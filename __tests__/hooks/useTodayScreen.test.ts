@@ -198,6 +198,7 @@ jest.mock('../../src/services/battery', () => ({
 
 import { act, renderHook } from '@testing-library/react-native';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
+import { useTodayScreenData } from '../../src/hooks/useTodayScreen/useTodayScreenData';
 import { noteHighAccuracyChange } from '../../src/services/highAccuracy';
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
@@ -351,6 +352,30 @@ describe('useTodayScreen — one-shot fetch', () => {
     await act(async () => {});
 
     expect(result.current.tasks.map(task => task.id)).toEqual(['undated', 'today']);
+  });
+});
+
+describe('useTodayScreenData — midnight refresh', () => {
+  // KAN-550 review: the midnight refresh is a full loadData, so it can still be
+  // in flight when the hook unmounts. It must not schedule another timer then.
+  it('does not reschedule the midnight timer after unmounting mid-refresh', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 5, 15, 23, 59, 50) });
+    try {
+      const { unmount } = renderHook(() => useTodayScreenData(UID));
+      await act(async () => {});
+      const scheduled = jest.spyOn(global, 'setTimeout');
+
+      // Fire the midnight timer, then unmount before its refresh settles.
+      jest.advanceTimersByTime(11_000);
+      unmount();
+      await act(async () => {});
+
+      const nextMidnightTimers = scheduled.mock.calls.filter(([, ms]) => (ms ?? 0) > 60 * 60 * 1000);
+      expect(nextMidnightTimers).toHaveLength(0);
+      scheduled.mockRestore();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });
 

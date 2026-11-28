@@ -348,7 +348,11 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   useEffect(() => {
     if (!uid) { return; }
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // The midnight refresh is a full loadData now (KAN-550), so it can still be
+    // in flight when this effect is cleaned up. Never reschedule after that.
+    let disposed = false;
     const scheduleNextMidnight = () => {
+      if (disposed) { return; }
       const now = new Date();
       const next = new Date(now);
       next.setHours(24, 0, 1, 0);
@@ -357,7 +361,10 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       }, next.getTime() - now.getTime());
     };
     scheduleNextMidnight();
-    return () => { if (timer) { clearTimeout(timer); } };
+    return () => {
+      disposed = true;
+      if (timer) { clearTimeout(timer); }
+    };
   }, [uid, ensureCurrentDayForLifecycle]);
 
   useEffect(() => {
