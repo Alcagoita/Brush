@@ -855,7 +855,9 @@ const APP_ONLY_TYPES = {
   mini_market: { en: 'Mini-market', 'pt-PT': 'Minimercado' },
   luggage_storage: { en: 'Luggage Storage', 'pt-PT': 'Depósito de Bagagem' },
   // KAN-542: hair_care reaches only hairdressers; barbers need their own entry.
-  barber_shop: { en: 'Barbershop', 'pt-PT': 'Barbearia' },
+  // Keyed on the catalog PoiType, not Google's barber_shop: the picker saves
+  // this key as task.poi, and the habitat cache and matching key on `barber`.
+  barber: { en: 'Barbershop', 'pt-PT': 'Barbearia' },
 };
 
 const enDictionary = {};

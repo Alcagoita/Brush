@@ -114,7 +114,7 @@ const POI_CONCEPTS: PoiConcept[] = [
   {
     // KAN-542: same words the title rules map to barber (poiInference.ts).
     intents: [],
-    types: ['barber_shop'],
+    types: ['barber'],
     terms: {
       en: ['barber', 'barbershop', 'barber shop'],
       'pt-PT': ['barbeiro', 'barbearia'],
