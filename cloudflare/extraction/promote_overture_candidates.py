@@ -45,6 +45,7 @@ from classify_and_load import (
     match_keyword_subtypes, normalize_text, replaces_generic_store, sql_escape,
     types_from_name,
 )
+from mall_footprints import mall_at
 from opening_hours import hours_for_poi_type
 
 CLOUDFLARE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -52,7 +53,7 @@ MAX_VALUES_TERMS = 500
 
 POI_INSERT_PREFIX = (
     'INSERT OR IGNORE INTO overture_poi '
-    '(overture_id, name, dedupe_name, lat, lng, geohash, primary_poi_type, brand, '
+    '(overture_id, name, name_local, name_local_lang, names_json, country_code, dedupe_name, lat, lng, geohash, primary_poi_type, brand, '
     'address, category, confidence, source_datasets, open_min, close_min, '
     'imported_at, updated_at) VALUES '
 )
@@ -484,6 +485,16 @@ def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
     if not normalized:
         return 'rejected', (), (), 'unnamed'
 
+    # KAN-439. A shopping centre's contents are manual-only (owner,
+    # 2026-10-04): the operator's published tenant list is the source of truth
+    # for what is inside, and Overture is a helper there, never a source. An
+    # automated decision inside one of these buildings will eventually
+    # disagree with that list, so it is never made. The row stays in
+    # `overture_candidate` with the reason on it; nothing is deleted.
+    mall = mall_at(row['lat'], row['lng']) if row.get('lat') is not None else None
+    if mall:
+        return 'rejected', (), (), f'inside {mall}; shopping centres are manual only'
+
     # Rejections come first, and the category outranks the name here. A
     # dentist named "Clínica Farmácia Silva" is still a dentist; letting a
     # name keyword rescue a category we have ruled out would reopen the
@@ -671,6 +682,9 @@ def poi_values(row, poi_type, brand_dictionary, refreshed):
     confidence = row.get('confidence')
     return (
         f"({sql_escape(row['overture_id'])},{sql_escape(name)},"
+        f"{sql_escape(row.get('name_local'))},"
+        f"{sql_escape(row.get('name_local_lang'))},"
+        f"{sql_escape(row.get('names_json'))},{sql_escape(row.get('country_code'))},"
         f"{sql_escape(normalize_text(name) or name.strip().lower())},"
         f"{row['lat']},{row['lng']},"
         f"{sql_escape(encode_geohash(row['lat'], row['lng']))},"
@@ -794,7 +808,7 @@ def run_country(batch, country_source_r2_key):
         f"{sql_escape(country_source_r2_key)}")
     rows = paged(
         'overture_candidate',
-        ('overture_id', 'name', 'lat', 'lng', 'address', 'category',
+        ('overture_id', 'name', 'name_local', 'name_local_lang', 'names_json', 'country_code', 'lat', 'lng', 'address', 'category',
          'category_path', 'confidence', 'source_datasets'),
         'overture_id', batch, where=where)
 
@@ -887,7 +901,7 @@ def run_country_repromote(batch, country_source_r2_key):
         f"{sql_escape(country_source_r2_key)}")
     rows = paged(
         'overture_candidate',
-        ('overture_id', 'name', 'lat', 'lng', 'address', 'category',
+        ('overture_id', 'name', 'name_local', 'name_local_lang', 'names_json', 'country_code', 'lat', 'lng', 'address', 'category',
          'category_path', 'confidence', 'source_datasets'),
         'overture_id', batch, where=where)
 
@@ -981,7 +995,7 @@ def run_country_overrides(country_source_r2_key, batch=None):
         requested = ids[start:start + MAX_VALUES_TERMS]
         values = ','.join(sql_escape(overture_id) for overture_id in requested)
         rows = d1_client.select(
-            'SELECT overture_id, name, lat, lng, address, category, category_path, '
+            'SELECT overture_id, name, name_local, name_local_lang, names_json, country_code, lat, lng, address, category, category_path, '
             'confidence, source_datasets FROM overture_candidate '
             "WHERE country_source_r2_key = "
             f"{sql_escape(country_source_r2_key)} AND overture_id IN ({values}) "
@@ -1017,7 +1031,7 @@ def run(batch, out_dir, dry_run, country_source_r2_key=None):
         where += f' AND country_source_r2_key = {sql_escape(country_source_r2_key)}'
     for row in paged(
         'overture_candidate',
-        ('overture_id', 'name', 'lat', 'lng', 'address', 'category',
+        ('overture_id', 'name', 'name_local', 'name_local_lang', 'names_json', 'country_code', 'lat', 'lng', 'address', 'category',
          'category_path', 'confidence', 'source_datasets'),
         'overture_id', batch,
         where=where,

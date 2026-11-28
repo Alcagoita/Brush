@@ -48,11 +48,12 @@ EXTRACTION_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, EXTRACTION_DIR)
 
 from classify_and_load import MAX_STATEMENT_BYTES, byte_len, encode_geohash, normalize_text, sql_escape  # noqa: E402
+from mall_footprints import mall_at  # noqa: E402
 
 D1_ID_BATCH = 150
 MAX_VALUES_TERMS = 500
 # The source fields whose change means the served row must be refreshed.
-COMPARED_FIELDS = ('name', 'lat', 'lng', 'address', 'category')
+COMPARED_FIELDS = ('name', 'name_local', 'name_local_lang', 'names_json', 'country_code', 'lat', 'lng', 'address', 'category')
 
 
 def archive_rows(csv_path):
@@ -69,7 +70,12 @@ def archive_rows(csv_path):
             if not overture_id or not name or not lat or not lng or overture_id in out:
                 continue
             out[overture_id] = {
-                'overture_id': overture_id, 'name': name, 'lat': float(lat), 'lng': float(lng),
+                'overture_id': overture_id, 'name': name,
+                'name_local': (row.get('name_local') or '').strip() or None,
+                'name_local_lang': (row.get('name_local_lang') or '').strip() or None,
+                'names_json': (row.get('names_json') or '').strip() or None,
+                'country_code': (row.get('country_code') or '').strip().upper() or None,
+                'lat': float(lat), 'lng': float(lng),
                 'address': (row.get('address') or '').strip() or None,
                 'category': (row.get('category') or '').strip() or None,
                 'confidence': float(row['confidence']) if (row.get('confidence') or '').strip() else None,
@@ -138,12 +144,29 @@ def repending_statements(ids, release):
 
 # UPDATE … FROM (SQLite ≥ 3.33; D1 is newer). SQLite has no `AS v(a, b)`
 # column-alias list, so the VALUES rows are named through a SELECT.
+# KAN-471. A reviewed native name is OURS, not the source's: it was looked
+# up in Wikidata, confirmed by the owner, or derived here, and
+# `name_local_source` records which. Overture supplies no language variants
+# at all (`names.common` is empty for every place in the theme), so taking
+# the archive's value unconditionally would wipe every reviewed name the
+# moment a refresh touched the row — which is what a refresh does to any row
+# whose name or coordinates moved. A row with a recorded source keeps its
+# name; one without still takes whatever the source offers, so a future
+# release that does start carrying variants is not locked out.
 SERVED_REFRESH_PREFIX = (
-    'UPDATE overture_poi SET name = v.name, dedupe_name = v.dedupe_name, lat = v.lat, lng = v.lng, '
+    'UPDATE overture_poi SET name = v.name, '
+    'name_local = CASE WHEN overture_poi.name_local_source IS NOT NULL '
+    'THEN overture_poi.name_local ELSE NULLIF(v.name_local, \'\') END, '
+    'name_local_lang = CASE WHEN overture_poi.name_local_source IS NOT NULL '
+    'THEN overture_poi.name_local_lang ELSE NULLIF(v.name_local_lang, \'\') END, '
+    'names_json = v.names_json, country_code = v.country_code, '
+    'dedupe_name = v.dedupe_name, lat = v.lat, lng = v.lng, '
     'geohash = v.geohash, address = v.address, category = v.category, confidence = v.confidence, '
-    'updated_at = v.updated_at FROM (SELECT column1 AS overture_id, column2 AS name, column3 AS dedupe_name, '
-    'column4 AS lat, column5 AS lng, column6 AS geohash, column7 AS address, column8 AS category, '
-    'column9 AS confidence, column10 AS updated_at FROM (VALUES '
+    'updated_at = v.updated_at FROM (SELECT column1 AS overture_id, column2 AS name, '
+    'column3 AS name_local, column4 AS name_local_lang, '
+    'column5 AS names_json, column6 AS country_code, column7 AS dedupe_name, '
+    'column8 AS lat, column9 AS lng, column10 AS geohash, column11 AS address, column12 AS category, '
+    'column13 AS confidence, column14 AS updated_at FROM (VALUES '
 )
 SERVED_REFRESH_SUFFIX = ')) AS v WHERE overture_poi.overture_id = v.overture_id;\n'
 
@@ -153,6 +176,9 @@ def served_refresh_value(row, refreshed):
     confidence = row.get('confidence')
     return (
         f"({sql_escape(row['overture_id'])},{sql_escape(name)},"
+        f"{sql_escape(row.get('name_local'))},"
+        f"{sql_escape(row.get('name_local_lang'))},"
+        f"{sql_escape(row.get('names_json'))},{sql_escape(row.get('country_code'))},"
         f"{sql_escape(normalize_text(name) or name.strip().lower())},"
         f"{row['lat']},{row['lng']},{sql_escape(encode_geohash(row['lat'], row['lng']))},"
         f"{sql_escape(row.get('address'))},{sql_escape(row.get('category'))},"
@@ -189,14 +215,39 @@ def currently_retired_ids():
         where='retired_in_release IS NOT NULL')}
 
 
+def in_a_mall(row):
+    """KAN-439. A row inside a shopping centre is manual-only.
+
+    The operator's published tenant list is the source of truth for what is
+    inside, so a refresh must not change such a row's served fields and must
+    not retire it because a release stopped listing it. Overture is a helper
+    inside these buildings, never a source.
+    """
+    lat, lng = row.get('lat'), row.get('lng')
+    return bool(lat is not None and lng is not None and mall_at(lat, lng))
+
+
 def apply(previous_csv, current_csv, release, refreshed, execute):
     """The refresh's own writes, after the loader has upserted the archive.
     Returns the report counts. `execute` is d1_client.execute."""
     previous = archive_rows(previous_csv)
     current = archive_rows(current_csv)
     sets = diff_archives(previous, current)
-    changed_ids = [i for i, _ in sets['changed']]
-    category_changed = [i for i, moved in sets['changed'] if 'category' in moved]
+    # Shopping centres are manual-only, in BOTH directions: a changed row
+    # inside one is not refreshed, and a row that vanished from the release is
+    # not retired — the operator's list decides that, not a data drop.
+    # BOTH positions matter. A release that nudges a tenant's point just
+    # outside the footprint would otherwise stop looking like a mall row, and
+    # the refresh would overwrite its served coordinates without an operator
+    # decision (review, 2026-10-24). A row inside the centre before OR after
+    # the release is held back.
+    held_by_hand = {i for i, _ in sets['changed']
+                    if in_a_mall(current[i]) or in_a_mall(previous.get(i, {}))}
+    retired_in_mall = {i for i in sets['retired'] if in_a_mall(previous[i])}
+    changed_ids = [i for i, _ in sets['changed'] if i not in held_by_hand]
+    category_changed = [i for i, moved in sets['changed']
+                        if 'category' in moved and i not in held_by_hand]
+    sets['retired'] = [i for i in sets['retired'] if i not in retired_in_mall]
 
     for statement in served_refresh_statements((current[i] for i in changed_ids), refreshed):
         execute(statement)
@@ -211,6 +262,7 @@ def apply(previous_csv, current_csv, release, refreshed, execute):
         'new_rows': len(sets['new']), 'changed_rows': len(changed_ids),
         'category_changed_rows': len(category_changed), 'retired_rows': len(sets['retired']),
         'unretired_rows': len(back), 'unchanged_rows': len(sets['unchanged']),
+        'mall_rows_held_by_hand': len(held_by_hand) + len(retired_in_mall),
     }
 
 

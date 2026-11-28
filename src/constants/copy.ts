@@ -57,6 +57,17 @@ const en = {
     proximityBody: (count: number) =>
       `You have ${count} thing${count === 1 ? '' : 's'} to brush away.`,
 
+    /** KAN-515 — the ONE notification inside a shopping centre, replacing the per-shop ones. */
+    centreTitle: (centre: string) => centre,
+    // Spelled out, not digits: it opens a sentence a person reads, so
+    // "Three waiting here" reads naturally (owner, 2026-11-14). 10+ stays a
+    // number — "Twelve waiting" reads worse than "12".
+    centreBody: (count: number) => {
+      const words = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+      const n = words[count - 1] ?? String(count);
+      return count === 1 ? `${n} waiting here. I'll show you the floor.` : `${n} waiting here. I'll show you the floors.`;
+    },
+
     /** Daily complete celebration. */
     dailyCompleteTitle: "You've brushed it all away today 🖌",
     dailyCompleteBody:  "Every task brushed. Clean canvas!",
@@ -260,7 +271,9 @@ const en = {
     screenTitle:  'One trip for all of these',
     cardLabel:    'Stop by stop',
     backA11y:     'Back',
+    refreshA11y:  'Show another route',
     loadingLabel: 'Finding the way…',
+    mallLoadingLabel: 'Finding shopping malls…',
     stopsCount:   (n: number) => (n === 1 ? '1 stop' : `${n} stops`),
     /** "{name} · your usual" — learned-place stop. */
     destinationLearned: (name: string) => `${name} · your usual`,
@@ -271,7 +284,7 @@ const en = {
     exclusionLine:  (n: number) => (n === 1 ? "Couldn't find a place for 1 of them" : `Couldn't find a place for ${n} of them`),
     openInMapsA11y: 'Open directions in Maps',
     emptyStateBody: "Couldn't find places for any of these right now.",
-    errorBody:      "Something went wrong finding the way.",
+    errorBody:      "We couldn't find a path for these tasks near you.",
     retryLabel:     'Try again',
     mapsOpenFailed: "Couldn't open Maps — try again.",
     // ── Mall card (KAN-282) ──
@@ -308,6 +321,12 @@ const en = {
     placeSheetCoverageLine: "I've learned the places around here.",
     mallSheetFreshnessLine: (date: string) => `Last learned ${date}`,
     placeRefreshErrorToast: "Couldn't refresh — check your connection and try again.",
+  },
+
+  // ─── High accuracy (KAN-515) — the Profile switch; the user's choice only ───
+  highAccuracy: {
+    rowLabel: 'High accuracy',
+    rowSublabel: 'I check where you are more precisely. It uses more battery.',
   },
 
   // ─── Mall snapshot (KAN-237) ───────────────────────────────────────────────
@@ -520,6 +539,10 @@ const en = {
     wifiOnlyDownloadsToggleA11y: 'Only download on Wi-Fi toggle',
     languageRowLabel: 'Language',
     languageSheetTitle: 'Choose a language',
+    placeNamesRowLabel: 'Place names',
+    placeNamesSheetTitle: 'Choose place-name language',
+    placeNamesNative: 'Country native',
+    placeNamesSource: 'As I found it',
     languageEnglish: 'English',
     languagePortuguese: 'Português',
     languageCancel: 'Cancel',
@@ -1211,21 +1234,28 @@ const en = {
     tryAnotherPlace: 'Try another place',
     tryAnotherPlaceA11y: 'Try another place',
     refreshLocationA11y: 'Refresh location',
-    storeTuningOn: 'Store tuning on',
     refreshUpdated: 'Updated',
     refreshFailed: 'Failed',
     alsoClose: 'Also close',
   },
 
+  // ── Mall Nearby card (KAN-514) — inside a shopping centre: floors, never distances ──
+  mallNearbyCard: {
+    title: (centre: string) => `While you're at ${centre}`,
+    waitingHere: (n: number) => `${n} waiting here`,
+    floor: (floor: string) => `Floor ${floor}`,
+    /** Two floors, lowest first: "Floors 0 and 2". */
+    floors: (a: string, b: string) => `Floors ${a} and ${b}`,
+    /** More than two: "Floors -1 and 0 +1". */
+    moreFloors: (n: number) => `+${n}`,
+    tryAnotherPlace: 'Try another place',
+    tryAnotherPlaceA11y: (task: string) => `Try another place for ${task}`,
+    rowA11y: (task: string, place: string) => `${task}, ${place}`,
+  },
+
   newTaskSheet2: {
     closeA11y: 'Close',
     moreDetailsA11y: 'More details',
-  },
-
-  storeTuningPromptSheet: {
-    dismissA11y: 'Dismiss prompt',
-    turnOnA11y: 'Turn on Store fine tuning',
-    notNowA11y: 'Not now',
   },
 
   importTasksSection: {
@@ -1362,6 +1392,14 @@ const ptPT: typeof en = {
     proximityTitle: (poiLabel: string) => `Estás perto de: ${poiLabel}`,
     proximityBody: (count: number) =>
       `Tens ${count} coisa${count === 1 ? '' : 's'} para tratar.`,
+
+    centreTitle: (centre: string) => centre,
+    // Feminine forms ("Uma", "Duas"): what's waiting is tarefas.
+    centreBody: (count: number) => {
+      const words = ['Uma', 'Duas', 'Três', 'Quatro', 'Cinco', 'Seis', 'Sete', 'Oito', 'Nove'];
+      const n = words[count - 1] ?? String(count);
+      return count === 1 ? `${n} à espera aqui. Mostro-te o piso.` : `${n} à espera aqui. Mostro-te os pisos.`;
+    },
 
     dailyCompleteTitle: 'Já trataste de tudo hoje 🖌',
     dailyCompleteBody:  'Todas as tarefas tratadas. Tela limpa!',
@@ -1516,7 +1554,9 @@ const ptPT: typeof en = {
     screenTitle:  'Uma viagem para todas estas',
     cardLabel:    'Paragem a paragem',
     backA11y:     'Voltar',
+    refreshA11y:  'Mostrar outro percurso',
     loadingLabel: 'A encontrar o caminho…',
+    mallLoadingLabel: 'A procurar centros comerciais…',
     stopsCount:   (n: number) => (n === 1 ? '1 paragem' : `${n} paragens`),
     destinationLearned: (name: string) => `${name} · o teu habitual`,
     destinationWithDistance: (name: string, distance: string) => `${name} · ${distance}`,
@@ -1524,7 +1564,7 @@ const ptPT: typeof en = {
     exclusionLine:  (n: number) => (n === 1 ? 'Não encontrei um local para 1 delas' : `Não encontrei um local para ${n} delas`),
     openInMapsA11y: 'Abrir direções no Maps',
     emptyStateBody: 'Não encontrei locais para nenhuma delas agora.',
-    errorBody:      'Algo correu mal ao encontrar o caminho.',
+    errorBody:      'Não conseguimos encontrar um percurso para estas tarefas perto de si.',
     retryLabel:     'Tentar novamente',
     mapsOpenFailed: 'Não consegui abrir o Maps — tenta outra vez.',
     // ── Mall card (KAN-282) ──
@@ -1554,6 +1594,11 @@ const ptPT: typeof en = {
     placeSheetCoverageLine: 'Aprendi os sítios aqui perto.',
     mallSheetFreshnessLine: (date: string) => `Última aprendizagem a ${date}`,
     placeRefreshErrorToast: 'Não consegui atualizar — verifica a tua ligação e tenta outra vez.',
+  },
+
+  highAccuracy: {
+    rowLabel: 'Alta precisão',
+    rowSublabel: 'Verifico onde estás com mais precisão. Gasta mais bateria.',
   },
 
   mallSnapshot: {
@@ -1717,6 +1762,10 @@ const ptPT: typeof en = {
     wifiOnlyDownloadsToggleA11y: 'Alternar descarregar só com Wi-Fi',
     languageRowLabel: 'Idioma',
     languageSheetTitle: 'Escolhe um idioma',
+    placeNamesRowLabel: 'Nomes dos locais',
+    placeNamesSheetTitle: 'Escolhe o idioma dos locais',
+    placeNamesNative: 'Idioma nativo do país',
+    placeNamesSource: 'Como encontrei',
     languageEnglish: 'English',
     languagePortuguese: 'Português',
     languageCancel: 'Cancelar',
@@ -2395,21 +2444,28 @@ const ptPT: typeof en = {
     tryAnotherPlace: 'Tentar outro local',
     tryAnotherPlaceA11y: 'Tentar outro local',
     refreshLocationA11y: 'Atualizar localização',
-    storeTuningOn: 'Ajuste de lojas ativo',
     refreshUpdated: 'Atualizado',
     refreshFailed: 'Falhou',
     alsoClose: 'Também perto',
   },
 
+  // ── Mall Nearby card (KAN-514) ──
+  mallNearbyCard: {
+    // "em" rather than "no/na": a centre's grammatical gender varies by name,
+    // and "em" reads correctly for every one of them.
+    title: (centre: string) => `Enquanto estás em ${centre}`,
+    waitingHere: (n: number) => `${n} à espera aqui`,
+    floor: (floor: string) => `Piso ${floor}`,
+    floors: (a: string, b: string) => `Pisos ${a} e ${b}`,
+    moreFloors: (n: number) => `+${n}`,
+    tryAnotherPlace: 'Tentar outro local',
+    tryAnotherPlaceA11y: (task: string) => `Tentar outro local para ${task}`,
+    rowA11y: (task: string, place: string) => `${task}, ${place}`,
+  },
+
   newTaskSheet2: {
     closeA11y: 'Fechar',
     moreDetailsA11y: 'Mais detalhes',
-  },
-
-  storeTuningPromptSheet: {
-    dismissA11y: 'Dispensar aviso',
-    turnOnA11y: 'Ativar afinação da loja',
-    notNowA11y: 'Agora não',
   },
 
   importTasksSection: {

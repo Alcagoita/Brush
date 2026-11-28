@@ -33,11 +33,8 @@ const DEFAULT_HOOK_RETURN = {
   nearbyPlace:             null,
   poiPlaces:               {},
   placeContext:            null,
+  learnedPlaces:           [],
   coords:                  null,
-  storeTuningActive:       false,
-  showStoreTuningPrompt:   false,
-  onStoreTuningTurnOn:     jest.fn(),
-  onStoreTuningNotNow:     jest.fn(),
   refreshProximity:        mockRefreshProximity,
   locationUnavailable:     false,
   sheetVisible:            false,
@@ -78,9 +75,10 @@ jest.mock('@react-native-firebase/auth', () => ({}));
 
 // ─── Navigation ───────────────────────────────────────────────────────────────
 
+const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => ({
   useFocusEffect: (fn: () => void) => fn(),
-  useNavigation: () => ({ navigate: jest.fn(), push: jest.fn() }),
+  useNavigation: () => ({ navigate: mockNavigate, push: jest.fn() }),
 }));
 jest.mock('@react-navigation/native-stack', () => ({}));
 
@@ -139,10 +137,21 @@ jest.mock('../../src/hooks/useLanternState', () => ({ useLanternState: () => ({ 
 jest.mock('../../src/hooks/useAreaCoverageNotice', () => ({
   useAreaCoverageNotice: () => ({ notice: null, recheck: jest.fn() }),
 }));
-jest.mock('../../src/components/NearbyCard',            () => () => null);
+jest.mock('../../src/components/NearbyCard', () => {
+  const { createElement } = require('react');
+  const { View } = require('react-native');
+  return () => createElement(View, { testID: 'nearby-card' });
+});
+// KAN-514 — the mall card and the hook that decides it, driven per test.
+let mockMallCard: unknown = null;
+jest.mock('../../src/hooks/useMallCard', () => ({ useMallCard: () => mockMallCard }));
+jest.mock('../../src/components/MallNearbyCard', () => {
+  const { createElement } = require('react');
+  const { View } = require('react-native');
+  return (props: { centreName: string }) => createElement(View, { testID: 'mall-nearby-card', accessibilityLabel: props.centreName });
+});
 jest.mock('../../src/components/ErrandBundleCard',      () => () => null);
 jest.mock('../../src/components/TripSuggestionCard',    () => () => null);
-jest.mock('../../src/components/StoreTuningPromptSheet',() => ({ __esModule: true, default: () => null }));
 jest.mock('../../src/components/NewTaskSheet', () => {
   const { forwardRef } = require('react');
   return { __esModule: true, default: forwardRef(() => null) };
@@ -293,5 +302,53 @@ describe('TodayScreen UI — KAN-60 interaction', () => {
       fireEvent.press(screen.getByTestId('task-row-task-1'));
     });
     expect(mockHandleToggle).toHaveBeenCalledWith('task-1', true);
+  });
+
+  it('keeps Books in the far-task anchors when only an unrelated store is nearby', () => {
+    mockHookReturn = {
+      ...mockHookReturn,
+      nearbyReady: true,
+      coords: { lat: 38.7, lng: -9.1 },
+      tasks: [
+        { ...TASK, poi: 'store', storeSubtype: 'books' },
+        { ...TASK, id: 'task-2', poi: 'atm' },
+      ],
+      poiPlaces: {
+        store: [{ placeId: 'generic-store', name: 'Generic Shop', lat: 38.7, lng: -9.1, distanceMeters: 20 }],
+      },
+    };
+
+    render(<TodayScreen />);
+    fireEvent.press(screen.getByLabelText('One trip for all of these'));
+
+    expect(mockNavigate).toHaveBeenCalledWith('ItineraryOptions', expect.objectContaining({
+      farTaskIds: expect.arrayContaining(['task-1']),
+    }));
+  });
+});
+
+describe('TodayScreen UI — KAN-514 Nearby card switch', () => {
+  const TASK = {
+    id: 'task-1', title: 'Buy a white shirt', category: 'errands', poi: 'store',
+    done: false, date: '2026-06-01', createdAt: { toDate: () => new Date() } as any,
+  };
+
+  beforeEach(() => {
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [TASK], totalTasks: 1 };
+    mockMallCard = null;
+  });
+
+  it('shows the outdoor Nearby card, and only it, outside a centre', () => {
+    render(<TodayScreen />);
+    expect(screen.getByTestId('nearby-card')).toBeTruthy();
+    expect(screen.queryByTestId('mall-nearby-card')).toBeNull();
+  });
+
+  it('shows the mall card, and only it, inside a centre', () => {
+    mockMallCard = { venueId: 'alma-shopping', name: 'Alma Shopping', rows: [] };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('mall-nearby-card')).toBeTruthy();
+    expect(screen.getByLabelText('Alma Shopping')).toBeTruthy();
+    expect(screen.queryByTestId('nearby-card')).toBeNull();
   });
 });

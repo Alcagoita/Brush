@@ -31,19 +31,51 @@ before they touch production and applied with
 """
 import argparse
 import csv
+import json
 import os
+import re
 import sys
 from datetime import datetime, timezone
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from classify_and_load import MAX_STATEMENT_BYTES, byte_len, sql_escape
+from promote_overture_candidates import REJECTED_CATEGORIES
+import rejection_registry
 
-INSERT_PREFIX = (
-    'INSERT OR IGNORE INTO overture_candidate '
-    '(overture_id, name, lat, lng, address, locality, category, basic_category, '
-    'category_path, confidence, source_datasets, imported_at, country_source_r2_key, last_seen_source_key) VALUES '
-)
+_COLUMNS = ('overture_candidate (overture_id, name, name_local, name_local_lang, names_json, country_code, lat, lng, '
+            'address, locality, category, basic_category, category_path, confidence, source_datasets, imported_at, '
+            'country_source_r2_key, last_seen_source_key)')
+# KAN-461. What is never staged, checked in the statement itself:
+#   * a GERS id on the rejection list (poi_source_correction, visible = 0);
+#   * a new row in a category we do not serve. A row already staged is
+#     still updated, so a refresh that moves a served row into such a
+#     category reaches it and the rules reject it.
+# Serving a category later (taking it out of REJECTED_CATEGORIES) stages
+# its rows on the next load, on purpose.
+_REJECTED_CATEGORY_SQL = ', '.join(sql_escape(c) for c in sorted(REJECTED_CATEGORIES))
+INSERT_PREFIX, GUARD = rejection_registry.guarded_values(
+    _COLUMNS,
+    f"NOT {rejection_registry.rejected_overture('v.column1')} "
+    f"AND (v.column11 IS NULL OR v.column11 NOT IN ({_REJECTED_CATEGORY_SQL}) "
+    f"OR v.column1 IN (SELECT overture_id FROM overture_candidate))")
+INSERT_PREFIX = INSERT_PREFIX.replace('INSERT INTO', 'INSERT OR IGNORE INTO', 1)
 MAX_VALUES_TERMS = 500
+
+
+def source_name_languages(csv_path):
+    """Language keys with a real Overture name anywhere in this country archive."""
+    languages = set()
+    with open(csv_path, newline='') as handle:
+        for row in csv.DictReader(handle):
+            try:
+                names = json.loads(row.get('names_json') or '{}')
+            except (TypeError, ValueError):
+                continue
+            if isinstance(names, dict):
+                languages.update(code for code, value in names.items()
+                                 if isinstance(code, str) and re.fullmatch(r'[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*', code)
+                                 and isinstance(value, str) and value.strip())
+    return sorted(languages)
 
 
 def candidate_rows(csv_path, country_source_r2_key=None):
@@ -63,7 +95,12 @@ def candidate_rows(csv_path, country_source_r2_key=None):
             seen.add(overture_id)
             confidence = (row.get('confidence') or '').strip()
             yield (
-                overture_id, name, float(lat), float(lng),
+                overture_id, name,
+                (row.get('name_local') or '').strip() or None,
+                (row.get('name_local_lang') or '').strip() or None,
+                (row.get('names_json') or '').strip() or None,
+                (row.get('country_code') or '').strip().upper() or None,
+                float(lat), float(lng),
                 (row.get('address') or '').strip() or None,
                 (row.get('locality') or '').strip() or None,
                 (row.get('category') or '').strip() or None,
@@ -76,11 +113,13 @@ def candidate_rows(csv_path, country_source_r2_key=None):
 
 
 def value_tuple(row):
-    (overture_id, name, lat, lng, address, locality, category,
+    (overture_id, name, name_local, name_local_lang, names_json, country_code, lat, lng, address, locality, category,
      basic_category, category_path, confidence, sources, imported_at,
      country_source_r2_key) = row
     return (
-        f'({sql_escape(overture_id)},{sql_escape(name)},{lat},{lng},'
+        f'({sql_escape(overture_id)},{sql_escape(name)},'
+        f'{sql_escape(name_local)},{sql_escape(name_local_lang)},'
+        f'{sql_escape(names_json)},{sql_escape(country_code)},{lat},{lng},'
         f'{sql_escape(address)},{sql_escape(locality)},{sql_escape(category)},'
         f'{sql_escape(basic_category)},{sql_escape(category_path)},'
         f'{"NULL" if confidence is None else confidence},'
@@ -90,7 +129,8 @@ def value_tuple(row):
 
 
 def batched(pieces):
-    values, size = [], byte_len(INSERT_PREFIX) + 2
+    overhead = byte_len(INSERT_PREFIX) + byte_len(GUARD) + 2
+    values, size = [], overhead
     for piece in pieces:
         # +2, not +1: join writes ',\n' between values. Undercounting by a
         # byte per value lets a 500-value statement exceed the cap it is
@@ -98,12 +138,12 @@ def batched(pieces):
         piece_size = byte_len(piece) + 2
         if values and (size + piece_size > MAX_STATEMENT_BYTES
                        or len(values) >= MAX_VALUES_TERMS):
-            yield INSERT_PREFIX + ',\n'.join(values) + ';\n'
-            values, size = [], byte_len(INSERT_PREFIX) + 2
+            yield INSERT_PREFIX + ',\n'.join(values) + GUARD + ';\n'
+            values, size = [], overhead
         values.append(piece)
         size += piece_size
     if values:
-        yield INSERT_PREFIX + ',\n'.join(values) + ';\n'
+        yield INSERT_PREFIX + ',\n'.join(values) + GUARD + ';\n'
 
 
 def _with_country_source(statement):
@@ -125,7 +165,9 @@ def _with_refresh(statement):
     diff. Idempotent: a second run writes the same values."""
     return statement[:-2] + (
         ' ON CONFLICT(overture_id) DO UPDATE SET '
-        'name = excluded.name, lat = excluded.lat, lng = excluded.lng, address = excluded.address, '
+        'name = excluded.name, name_local = excluded.name_local, '
+        'name_local_lang = excluded.name_local_lang, names_json = excluded.names_json, '
+        'country_code = excluded.country_code, lat = excluded.lat, lng = excluded.lng, address = excluded.address, '
         'locality = excluded.locality, category = excluded.category, basic_category = excluded.basic_category, '
         'category_path = excluded.category_path, confidence = excluded.confidence, '
         'source_datasets = excluded.source_datasets, '

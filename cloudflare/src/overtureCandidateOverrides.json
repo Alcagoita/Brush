@@ -2180,11 +2180,6 @@
       }
     },
     "reviewed_discount_store": {
-      "ebb38555-60d6-4b68-b9d2-71f49bffa074": {
-        "poi_type": "store",
-        "store_kind": "discount_store",
-        "reason": "reviewed discount store chain"
-      },
       "15ec0aac-0608-4513-be76-609c9f763517": {
         "poi_type": "store",
         "store_kind": "discount_store",
@@ -5567,6 +5562,13 @@
       "a7c7bfe7-cb54-4ac5-af67-3d27fc247760": {
         "decision": "rejected",
         "reason": "gas station, not a supermarket"
+      }
+    },
+    "kan462_brand_type_sets": {
+      "ebb38555-60d6-4b68-b9d2-71f49bffa074": {
+        "poi_type": "store",
+        "reason": "KAN-462: Flying Tiger Copenhagen carries one type set in every branch (owner, 2026-11-11/12)",
+        "store_kind": "gift"
       }
     }
   }

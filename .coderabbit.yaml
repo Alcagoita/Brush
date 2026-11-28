@@ -4,6 +4,9 @@
 
 language: "en-US"
 
+# Top level, at most 250 characters (CodeRabbit schema v2).
+tone_instructions: "React Native + Firebase app, Gitflow. Flag RN perf (re-renders, JS thread blocking, Animated vs Reanimated), Firestore rule gaps and query cost, and UI that breaks the design system (tokens, no shadows, Geist, tabular numerals)."
+
 early_access: true
 
 chat:
@@ -100,9 +103,3 @@ reviews:
         transformer configuration is optimal for project needs, source map generation is
         appropriate for environment, no security issues with resolver configuration.
 
-  tone_instructions: >
-    This is a React Native app (iOS + Android) with Firebase backend following
-    Gitflow. Be precise about React Native performance concerns (re-renders, JS thread
-    blocking, Animated vs Reanimated). Call out Firebase security rule gaps and
-    Firestore query inefficiencies. Reference the design system (tokens, no shadows,
-    Geist font, tabular numerals) when reviewing UI code.

@@ -1,6 +1,6 @@
 {
   "name": "brush",
-  "version": "0.20.0",
+  "version": "0.21.0",
   "private": true,
   "scripts": {
     "android": "expo run:android",
@@ -91,7 +91,7 @@
     "typescript": "~6.0.3"
   },
   "engines": {
-    "node": ">= 22.11.0"
+    "node": ">= 22.13.0"
   },
   "expo": {
     "doctor": {

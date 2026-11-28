@@ -29,10 +29,10 @@ RELEASE = '2026-10-15.0'
 
 def write_archive(path, rows):
     with open(path, 'w', newline='') as handle:
-        writer = csv.DictWriter(handle, fieldnames=('overture_id', 'name', 'lat', 'lng', 'address', 'category', 'confidence'))
+        writer = csv.DictWriter(handle, fieldnames=('overture_id', 'name', 'name_local', 'name_local_lang', 'lat', 'lng', 'address', 'category', 'confidence'))
         writer.writeheader()
         for row in rows:
-            writer.writerow(row)
+            writer.writerow({field: row.get(field, '') for field in writer.fieldnames})
 
 
 def row(overture_id, name, lat=38.7, lng=-9.1, address='Rua A', category='pharmacy', confidence='0.9'):
@@ -58,6 +58,15 @@ class DiffTest(unittest.TestCase):
             write_archive(new, [row('a', 'A'), {'overture_id': 'x', 'name': '', 'lat': '1', 'lng': '2'}])
             sets = refresh.diff_archives(refresh.archive_rows(old), refresh.archive_rows(new))
         self.assertEqual((sets['new'], sets['unchanged']), ([], ['a']))
+
+    def test_a_new_source_translation_refreshes_the_existing_place(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            old, new = os.path.join(tmp, 'old.csv'), os.path.join(tmp, 'new.csv')
+            write_archive(old, [row('a', 'Livraria')])
+            write_archive(new, [{**row('a', 'Livraria'), 'name_local': 'Livraria',
+                                 'name_local_lang': 'pt'}])
+            sets = refresh.diff_archives(refresh.archive_rows(old), refresh.archive_rows(new))
+        self.assertEqual(sets['changed'], [('a', ('name_local', 'name_local_lang'))])
 
 
 class StatementBoundsTest(unittest.TestCase):
@@ -125,8 +134,12 @@ class ApplyTest(unittest.TestCase):
             self.stage(new, NEW_KEY, refresh_mode=True)
             stats = refresh.apply(old, new, RELEASE, '2026-10-16', self.execute)
 
+        # `mall_rows_held_by_hand` is 0 here because none of these rows is
+        # inside a shopping centre. KAN-439 makes a centre's contents
+        # manual-only, so a row inside one is neither refreshed nor retired.
         self.assertEqual(stats, {'new_rows': 1, 'changed_rows': 2, 'category_changed_rows': 1, 'retired_rows': 1,
-                                 'unretired_rows': 1, 'unchanged_rows': 1})
+                                 'unretired_rows': 1, 'unchanged_rows': 1,
+                                 'mall_rows_held_by_hand': 0})
         cand = {r['overture_id']: r for r in self.select('SELECT * FROM overture_candidate')}
         # every seen row moved to the new key; the dropped row stayed on the old one
         self.assertEqual({i: c['country_source_r2_key'] for i, c in cand.items()},
@@ -231,9 +244,15 @@ class VerifyRefreshOverridesTest(unittest.TestCase):
         def d1_read(sql):
             if 'store_kind' in sql:
                 return [{'overture_id': i, 'value': v} for i, (_, _, _, kinds) in rows.items() for v in kinds if f"'{i}'" in sql]
+            # KAN-473: the checker reads every served type, not only the
+            # primary one, because an override may name a ranked list.
+            if 'FROM overture_poi_type' in sql:
+                return [{'overture_id': i, 'poi_type': t}
+                        for i, (_, t, _, _) in rows.items() if t and f"'{i}'" in sql]
             return [{'overture_id': i, 'promotion_status': s, 'primary_poi_type': t, 'retired_in_release': r}
                     for i, (s, t, r, _) in rows.items() if f"'{i}'" in sql]
-        verdicts = verify.compare(expected, verify.prod_state(expected, d1_read))
+        reachable = {'store': 'store', 'supermarket': 'supermarket', 'bank': 'bank'}
+        verdicts = verify.compare(expected, verify.prod_state(expected, d1_read), reachable)
         self.assertEqual(verdicts, {
             'kept-1': 'kept', 'kept-2': 'kept', 'retired-1': 'retired',
             'lost-type': 'lost: expected supermarket, served as store',
@@ -250,4 +269,7 @@ class VerifyRefreshOverridesTest(unittest.TestCase):
             return []
         verify.prod_state([f'id-{i}' for i in range(400)], d1_read)
         self.assertTrue(all(n <= 150 for n in seen))
-        self.assertEqual(len(seen), 6)
+        # 400 ids is 3 batches of <= 150, and KAN-473 added a third read per
+        # batch (the served types) alongside the candidate join and the
+        # store_kind attributes.
+        self.assertEqual(len(seen), 9)

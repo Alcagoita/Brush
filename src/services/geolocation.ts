@@ -12,7 +12,7 @@
  */
 
 import * as Location from 'expo-location';
-import { Alert, Linking, Platform } from 'react-native';
+import { Alert, Linking } from 'react-native';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -29,18 +29,6 @@ export type LocationCallback = (coords: Coordinates) => void;
 export type LocationErrorCallback = (error: Error) => void;
 
 export type PermissionStatus = 'granted' | 'denied' | 'blocked' | 'unavailable';
-
-/**
- * The current environment context inferred by the indoor detection service
- * (KAN-73). Consumed by the indoor proximity engine (KAN-75) and Nearby card.
- *
- * outdoor         — normal GPS signal; outdoor geofence engine is active
- * indoor_unmapped — GPS degraded, indoor context detected but the venue is not
- *                   confirmed in Places; falls back to the outdoor engine
- * indoor_mapped   — GPS degraded AND Places confirmed a mapped shopping mall;
- *                   indoor proximity engine (KAN-75) takes over
- */
-export type LocationContext = 'outdoor' | 'indoor_unmapped' | 'indoor_mapped';
 
 // ─── Permission helpers ───────────────────────────────────────────────────────
 
@@ -205,6 +193,34 @@ export function getCurrentPosition(): Promise<Coordinates> {
     accuracy:  position.coords.accuracy ?? 999,
     timestamp: position.timestamp,
   }));
+}
+
+/**
+ * Return a current fix when foreground permission is already granted.
+ * A settings lookup or GPS request that stalls is treated as unavailable.
+ */
+export async function getCurrentPositionIfPermitted(timeoutMs = 8_000): Promise<Coordinates | null> {
+  try {
+    const permission = await Location.getForegroundPermissionsAsync();
+    if (!permission.granted) return null;
+    return await new Promise<Coordinates | null>(resolve => {
+      let settled = false;
+      let timer: ReturnType<typeof setTimeout>;
+      const finish = (value: Coordinates | null) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      };
+      timer = setTimeout(() => {
+        settled = true;
+        resolve(null);
+      }, timeoutMs);
+      getCurrentPosition().then(finish).catch(() => finish(null));
+    });
+  } catch {
+    return null;
+  }
 }
 
 /**

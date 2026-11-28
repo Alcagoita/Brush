@@ -3,8 +3,7 @@
  *
  * ViewModel-layer hook for TodayScreen. Composes four focused sub-hooks:
  *   - useTodayScreenData    — Firestore fetch, loading/error, task/points state
- *   - useProximityEngine    — location permission, outdoor/indoor proximity,
- *                             Store fine tuning
+ *   - useProximityEngine    — location permission, proximity search
  *   - useTaskCompletion     — task-done toggle + achievements/challenges
  *   - useLearnedPlaces      — on-device learned-place ranking (KAN-230),
  *                             fed into the proximity engine and refreshed
@@ -22,6 +21,7 @@ import { useCallback, useEffect } from 'react';
 import type { NearbyPlace } from '../../services/maps';
 import { setLearnedPlaces } from '../../services/proximity';
 import type { PlacesMap, PlaceContext } from '../../services/proximity';
+import type { LearnedBrand } from '../../services/learnedPlaces';
 import type { Category, Task } from '../../types';
 import { useTodayScreenData } from './useTodayScreenData';
 import { useProximityEngine } from './useProximityEngine';
@@ -55,12 +55,10 @@ export interface TodayScreenState {
   poiPlaces:        PlacesMap;
   /** Mall/trip context for the last position fix (KAN-242) — feeds the Lantern. */
   placeContext:     PlaceContext;
+  /** On-device learned brands (KAN-230) — the mall card puts a learned brand first (KAN-514). */
+  learnedPlaces:    LearnedBrand[];
   /** Last settled-search position (KAN-301) — feeds the Lantern's home/outside resolution. Null before any fix. */
   coords:           { lat: number; lng: number } | null;
-  storeTuningActive:        boolean;
-  showStoreTuningPrompt:    boolean;
-  onStoreTuningTurnOn:      () => void;
-  onStoreTuningNotNow:      () => void;
   /** Custom categories from Firestore — passed to NewTaskSheet. */
   customCategories: Category[];
   totalTasks:   number;
@@ -103,8 +101,6 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     uid,
     data.tasks,
     data.latestTasksRef,
-    data.lowBatteryPausePref,
-    data.storeTuningEnabled,
   );
   const { handleToggle: handleToggleInner } = useTaskCompletion(
     uid,
@@ -182,11 +178,8 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     nearbyPlace: proximity.nearbyPlace,
     poiPlaces: proximity.poiPlaces,
     placeContext: proximity.placeContext,
+    learnedPlaces,
     coords: proximity.coords,
-    storeTuningActive:     proximity.storeTuningActive,
-    showStoreTuningPrompt: proximity.showStoreTuningPrompt,
-    onStoreTuningTurnOn: proximity.onStoreTuningTurnOn,
-    onStoreTuningNotNow: proximity.onStoreTuningNotNow,
     customCategories: data.customCategories,
     totalTasks,
     doneTasks,

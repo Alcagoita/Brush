@@ -118,7 +118,22 @@ CREATE TABLE IF NOT EXISTS overture_poi (
   -- KAN-456 (0048). The release that stopped carrying the row. Nearby serves
   -- only NULL; the row, its types, attributes and overrides stay, and a
   -- later release that lists the id again clears it.
-  retired_in_release  TEXT
+  retired_in_release  TEXT,
+  name_local          TEXT,
+  -- KAN-474. Dead: Overture carries no language variants, so this was NULL
+  -- on every row and read by nothing. No code path writes or selects it any
+  -- more; the column stays because cleanup means code paths, never data.
+  name_en             TEXT,
+  name_local_lang     TEXT,
+  -- KAN-471 (0054). Where `name_local` came from: 'wikidata' with its QID,
+  -- 'owner' for a name confirmed by hand, 'translated' for one derived from
+  -- a descriptor. Three different claims with three different licences, and
+  -- "where did this string come from" has to stay answerable.
+  name_local_source   TEXT,
+  name_local_source_ref TEXT,
+  name_local_updated_at TEXT,
+  names_json          TEXT,
+  country_code        TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_overture_poi_geo ON overture_poi (geohash);
 CREATE INDEX IF NOT EXISTS idx_overture_poi_retired ON overture_poi (retired_in_release);
@@ -148,7 +163,15 @@ CREATE TABLE IF NOT EXISTS overture_candidate (
   -- KAN-456 (0048). The archive key of the most recent release that carried
   -- the row; after a refresh, rows for the country still on an older key are
   -- the retired set.
-  last_seen_source_key TEXT
+  last_seen_source_key TEXT,
+  name_local TEXT,
+  -- KAN-474. Dead: Overture carries no language variants, so this was NULL
+  -- on every row and read by nothing. No code path writes or selects it any
+  -- more; the column stays because cleanup means code paths, never data.
+  name_en TEXT,
+  name_local_lang TEXT,
+  names_json TEXT,
+  country_code TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_overture_candidate_status ON overture_candidate (promotion_status);
 CREATE INDEX IF NOT EXISTS idx_overture_candidate_last_seen ON overture_candidate (last_seen_source_key);
@@ -180,7 +203,8 @@ CREATE TABLE IF NOT EXISTS overture_country_import (
   release TEXT,
   new_rows INTEGER NOT NULL DEFAULT 0,
   changed_rows INTEGER NOT NULL DEFAULT 0,
-  retired_rows INTEGER NOT NULL DEFAULT 0
+  retired_rows INTEGER NOT NULL DEFAULT 0,
+  name_languages_json TEXT
 );
 
 -- KAN-438. Frozen, deliberately narrow fallback copied from the 2026-08-29
@@ -411,7 +435,22 @@ CREATE TABLE IF NOT EXISTS curated_poi (
   origin_id                  TEXT,
   origin_licence             TEXT,
   imported_at                TEXT,
-  import_run_id              TEXT
+  import_run_id              TEXT,
+  name_local                 TEXT,
+  -- KAN-474. Dead: Overture carries no language variants, so this was NULL
+  -- on every row and read by nothing. No code path writes or selects it any
+  -- more; the column stays because cleanup means code paths, never data.
+  name_en                    TEXT,
+  name_local_lang            TEXT,
+  -- KAN-471 (0055). `selectPoiName` resolves the user's per-country choice
+  -- from the row's own country; without one a curated row takes the
+  -- no-country branch and can never show a native name.
+  country_code               TEXT,
+  -- KAN-474 (0057). The language map, for a country with two native
+  -- languages. `overture_poi` already has it; this was the only served
+  -- table without one. Declared after `country_code` because that is the
+  -- order the migrations add them in, and this file must match production.
+  names_json                 TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_curated_poi_geo ON curated_poi (geohash);
 CREATE INDEX IF NOT EXISTS idx_curated_poi_name ON curated_poi (dedupe_name);
@@ -482,3 +521,49 @@ CREATE TABLE IF NOT EXISTS poi_suppression (
   suppressed_by     TEXT NOT NULL,
   PRIMARY KEY (source, source_id)
 );
+
+
+CREATE TABLE IF NOT EXISTS landmark_cleanup_run (
+  run_id                 TEXT PRIMARY KEY,
+  country_code           TEXT NOT NULL,
+  mode                   TEXT NOT NULL CHECK (mode IN ('dry_run', 'emit')),
+  -- emit replays the decisions of this dry run, it never recomputes
+  source_run_id          TEXT REFERENCES landmark_cleanup_run(run_id),
+  -- 'safe' | 'all' on an emit run (0095); NULL on a dry run
+  emit_filter            TEXT,
+  status                 TEXT NOT NULL CHECK (status IN ('running', 'done', 'failed')),
+  started_at             TEXT NOT NULL,
+  completed_at           TEXT,
+  batch_worker_id        TEXT,
+  batch_lease_expires_at TEXT,
+  cancel_requested       INTEGER NOT NULL DEFAULT 0 CHECK (cancel_requested IN (0, 1)),
+  last_error             TEXT
+);
+
+CREATE TABLE IF NOT EXISTS landmark_cleanup_scope (
+  run_id           TEXT NOT NULL REFERENCES landmark_cleanup_run(run_id),
+  area_key         TEXT NOT NULL,
+  name             TEXT NOT NULL,
+  seq              INTEGER NOT NULL,
+  min_lat          REAL NOT NULL,
+  max_lat          REAL NOT NULL,
+  min_lng          REAL NOT NULL,
+  max_lng          REAL NOT NULL,
+  status           TEXT NOT NULL CHECK (status IN ('pending', 'running', 'completed', 'failed')),
+  worker_id        TEXT,
+  lease_expires_at TEXT,
+  attempts         INTEGER NOT NULL DEFAULT 0,
+  rows             INTEGER NOT NULL DEFAULT 0,
+  to_remove        INTEGER NOT NULL DEFAULT 0,
+  removed          INTEGER NOT NULL DEFAULT 0,
+  held_reason      TEXT,
+  report_r2_key    TEXT,
+  completed_at     TEXT,
+  last_error       TEXT,
+  PRIMARY KEY (run_id, area_key)
+);
+CREATE INDEX IF NOT EXISTS idx_landmark_cleanup_scope_claim
+  ON landmark_cleanup_scope (run_id, status, lease_expires_at);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_landmark_cleanup_one_running
+  ON landmark_cleanup_run (country_code) WHERE status = 'running';

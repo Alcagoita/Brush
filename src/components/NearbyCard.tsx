@@ -53,6 +53,7 @@ import { HERO_RADIUS_M, Task } from '../types';
 import { ChevronRightIcon, PoiIcon, RefreshIcon } from './AppIcon';
 import { logTap } from '../services/analytics';
 import { COPY } from '../constants/copy';
+import { displayPlaceName } from '../services/poiName';
 import { restaurantPlacesForTask, restaurantTaskMatchesAnyPlace } from '../services/restaurantFoodTypes';
 import { storePlacesForTask, storeTaskMatchesAnyPlace } from '../services/storeSubtypes';
 
@@ -87,11 +88,6 @@ interface NearbyCardProps {
   nearbyPoiType: string | null;
   /** All nearby places per POI type from the proximity service, ordered nearest-first. */
   poiPlaces:     PlacesMap;
-  /**
-   * When true Store fine tuning is active (KAN-74).
-   * A small indicator appears in the header.
-   */
-  storeTuningActive?: boolean;
   /** Called when user taps the refresh button in the header. */
   onRefreshLocation?: () => Promise<boolean>;
   /** Called on every render — true if content is visible, false if null. */
@@ -234,7 +230,7 @@ function HeroCard({
             {formatDistance(place.distanceMeters).toUpperCase()}
             {'  '}
             <Text style={styles.heroPlaceName}>
-              {place.name.toUpperCase()}
+              {displayPlaceName(place).toUpperCase()}
             </Text>
           </Text>
           <Text
@@ -251,9 +247,9 @@ function HeroCard({
           styles.ctaButton,
           { backgroundColor: palette.text, opacity: pressed ? 0.8 : 1 },
         ]}
-        onPress={() => { logTap('nearby_open_maps'); openInMaps(place.lat, place.lng, place.name); }}
+        onPress={() => { logTap('nearby_open_maps'); openInMaps(place.lat, place.lng, displayPlaceName(place)); }}
         accessibilityRole="button"
-        accessibilityLabel={COPY.nearbyCard.openInMapsA11y(place.name)}>
+        accessibilityLabel={COPY.nearbyCard.openInMapsA11y(displayPlaceName(place))}>
         <Text style={[styles.ctaLabel, { color: palette.bg }]}>{COPY.nearbyCard.openInMaps}</Text>
       </Pressable>
 
@@ -297,9 +293,9 @@ function AlsoCloseRow({
         !isFirst && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: separatorColor },
         { opacity: pressed && !!place ? 0.65 : 1 },
       ]}
-      onPress={place ? () => { logTap('nearby_open_maps'); openInMaps(place.lat, place.lng, place.name); } : undefined}
+      onPress={place ? () => { logTap('nearby_open_maps'); openInMaps(place.lat, place.lng, displayPlaceName(place)); } : undefined}
       accessibilityRole={place ? 'button' : 'text'}
-      accessibilityLabel={place ? COPY.nearbyCard.openInMapsA11y(place.name) : task.title}>
+      accessibilityLabel={place ? COPY.nearbyCard.openInMapsA11y(displayPlaceName(place)) : task.title}>
       <View style={[styles.idleIconTile, { backgroundColor: palette.surface2 }]}>
         <PoiIcon type={task.poi ?? 'atm'} color={palette.muted} size={20} />
       </View>
@@ -310,7 +306,7 @@ function AlsoCloseRow({
         </Text>
         <Text style={[styles.idleSub, { color: palette.muted }]} numberOfLines={1}>
           {place
-            ? `${place.name} · ${formatDistance(place.distanceMeters)}`
+            ? `${displayPlaceName(place)} · ${formatDistance(place.distanceMeters)}`
             : task.poi ? capitalizeFirstLetter(placeTypeLabel(task.poi)) : ''}
         </Text>
       </View>
@@ -326,7 +322,6 @@ function NearbyCard({
   tasks,
   nearbyPoiType,
   poiPlaces,
-  storeTuningActive = false,
   onRefreshLocation,
   onHasContent,
 }: NearbyCardProps) {
@@ -451,11 +446,6 @@ function NearbyCard({
         </View>
 
         <View style={styles.headerRight}>
-          {storeTuningActive && (
-            <Text style={[styles.tuningLabel, { color: palette.accent }]}>
-              {COPY.nearbyCard.storeTuningOn}
-            </Text>
-          )}
           <Animated.Text style={[styles.feedbackLabel, { color: refreshResult === 'ok' ? palette.accent : palette.muted }, feedbackStyle]}>
             {refreshResult === 'ok' ? COPY.nearbyCard.refreshUpdated : COPY.nearbyCard.refreshFailed}
           </Animated.Text>
@@ -570,12 +560,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems:    'center',
     gap:           8,
-  },
-  tuningLabel: {
-    fontSize:      10,
-    fontWeight:    '500',
-    fontFamily:    'Geist-Medium',
-    letterSpacing: 0.5,
   },
   placesCount: {
     fontSize:   11,

@@ -4,6 +4,12 @@ import { ExtractionContainer } from './extractionContainer';
 import { MANUAL_POI_TYPES, MANUAL_SUBTYPE_FILTERS, normalizePoiName, parseManualPoiInput, isManualPoiInput, type ManualPoiAttribute } from './manualPoi';
 import { POI_REMOVAL_REASONS, parsePoiRemovalInput, isPoiRemovalInput, type PoiRemovalReason, type PoiRemovalSource } from './poiRemoval';
 import { findHeldPois, type HeldPoiSource } from './heldPois';
+import { MANUAL_POI_DUPLICATE_DISTANCE_METERS, suppressDuplicates } from './duplicateSuppression';
+import { parseSourceNames } from './sourceNames';
+import {
+  listVenues, findVenue, queryVenueUnits, pageVenueUnits,
+  DEFAULT_PAGE_SIZE as VENUE_DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE as VENUE_MAX_PAGE_SIZE,
+} from './venueInventory';
 import { bearerToken, verifyFirebaseIdToken } from './firebaseAuth';
 import {
   OSM_SCOPE_BATCH_SIZE, claimBatch, completeScope, countriesAwaitingBatch, failScope,
@@ -17,9 +23,15 @@ import {
   releaseMultibancoBatch,
 } from './multibancoImport';
 import {
+  LANDMARK_CLEANUP_BATCH_SIZE, LANDMARK_CLEANUP_COUNTRIES, cancelLandmarkCleanup, claimCleanupBatch, cleanupCounts,
+  cleanupRunsAwaitingBatch, completeCleanupScope, failCleanupScope, landmarkCleanupStatus, parkExhaustedCleanupScopes, releaseCleanupBatch,
+  startLandmarkCleanup,
+} from './landmarkCleanup';
+import {
   checkpointOvertureCountrySource, completeOvertureCountryImport, failOvertureCountryImport,
   leaseOvertureRepromote, overtureCountryImportStatus, queueOvertureCountryImport, recordOvertureRepromote, releaseOvertureRepromote,
 } from './overtureCountryImport';
+import COUNTRY_LANGUAGES from './countryLanguages.json';
 import brandDictionary from '../../src/constants/brandDictionary.json';
 import financialServiceKindDictionary from '../../src/constants/financialServiceKindDictionary.json';
 
@@ -126,7 +138,7 @@ function json(data: unknown, status = 200): Response {
 // KAN-362's public form is intentionally a narrow CORS surface.  The POI
 // API itself remains Firebase-authenticated and must not become browser-open.
 const MANUAL_POI_PUBLIC_ORIGIN = 'https://brushaway.app';
-const MANUAL_POI_DUPLICATE_DISTANCE_METERS = 20;
+// MANUAL_POI_DUPLICATE_DISTANCE_METERS lives in duplicateSuppression.ts (KAN-382).
 // Exact-name matches inside a 20 m box: a chain with several branches in one
 // mall is the most a name can plausibly yield here.
 const MANUAL_POI_DUPLICATE_PER_SOURCE_LIMIT = 50;
@@ -1231,6 +1243,8 @@ type NearbyPoi = {
    */
   poi_id: string;
   name: string; lat: number; lng: number;
+  name_local?: string | null; name_local_lang?: string | null;
+  names?: Record<string, string>; country_code?: string | null;
   primary_poi_type: string; brand: string | null;
   category_label: string | null; address: string | null;
   /** KAN-318: default opening window, minutes from local midnight; null = always open. */
@@ -1370,6 +1384,8 @@ async function queryNearbyPoiDb(
       // Face, adidas, Triumph, Farmacia). Without the join those duplicates
       // ship, and a shop shown twice in Nearby is the failure users notice.
       `SELECT overture_poi.overture_id, overture_poi.dedupe_name, overture_poi.name,
+            overture_poi.name_local, overture_poi.name_local_lang,
+            overture_poi.names_json, overture_poi.country_code,
             overture_poi.lat, overture_poi.lng, overture_poi.primary_poi_type,
             overture_poi.brand, overture_poi.address, overture_poi.floor,
             overture_poi.open_min, overture_poi.close_min,
@@ -1388,7 +1404,9 @@ async function queryNearbyPoiDb(
      WHERE overture_poi.retired_in_release IS NULL
        AND (${geohashClauses.join(' OR ')}) AND (${poiRequestClauses.join(' OR ')})`,
     ).bind(...prefixes.flatMap(prefix => [prefix, `${prefix}~`]), ...poiRequestBinds).all<{
-      overture_id: string; dedupe_name: string; name: string; lat: number; lng: number;
+      overture_id: string; dedupe_name: string; name: string; name_local: string | null;
+      name_local_lang: string | null; names_json: string | null;
+      country_code: string | null; lat: number; lng: number;
       primary_poi_type: string; brand: string | null;
       address: string | null; floor: string | null;
       open_min: number | null; close_min: number | null; matched_type: string;
@@ -1397,7 +1415,10 @@ async function queryNearbyPoiDb(
       correction_dedupe_name_override: string | null;
     }>(),
     db.prepare(
-      `SELECT curated_poi.poi_id, curated_poi.dedupe_name, curated_poi.name, curated_poi.lat, curated_poi.lng,
+      `SELECT curated_poi.poi_id, curated_poi.dedupe_name, curated_poi.name,
+            curated_poi.name_local, curated_poi.name_local_lang,
+            curated_poi.names_json, curated_poi.country_code,
+            curated_poi.lat, curated_poi.lng,
             curated_poi.primary_poi_type, curated_poi.brand, curated_poi.address, curated_poi.floor,
             curated_poi_attribute.dimension AS attribute_dimension, curated_poi_attribute.value AS attribute_value
      FROM curated_poi
@@ -1407,7 +1428,9 @@ async function queryNearbyPoiDb(
        AND (${curatedGeohashClauses.join(' OR ')})
        AND (${curatedRequestClauses.join(' OR ')})`,
     ).bind(...prefixes.flatMap(prefix => [prefix, `${prefix}~`]), ...curatedRequestBinds).all<{
-      poi_id: string; dedupe_name: string; name: string; lat: number; lng: number;
+      poi_id: string; dedupe_name: string; name: string; name_local: string | null;
+      name_local_lang: string | null; names_json: string | null;
+      country_code: string | null; lat: number; lng: number;
       primary_poi_type: string; brand: string | null; address: string | null; floor: string | null;
       attribute_dimension: string | null; attribute_value: string | null;
     }>(),
@@ -1442,6 +1465,10 @@ async function queryNearbyPoiDb(
       candidates.set(candidateKey, {
         poi_id: row.overture_id,
         name: row.correction_name_override ?? row.name, lat: row.lat, lng: row.lng,
+        name_local: row.correction_name_override ? null : row.name_local,
+        name_local_lang: row.correction_name_override ? null : row.name_local_lang,
+        names: row.correction_name_override ? {} : parseSourceNames(row.names_json),
+        country_code: row.country_code,
         primary_poi_type: row.primary_poi_type, brand: row.brand,
         // Overture carries no equivalent of Foursquare's display category
         // label, and inventing one from the type would be a claim the source
@@ -1478,6 +1505,8 @@ async function queryNearbyPoiDb(
     } else {
       candidates.set(candidateKey, {
         poi_id: row.poi_id, name: row.name, lat: row.lat, lng: row.lng,
+        name_local: row.name_local, name_local_lang: row.name_local_lang,
+        names: parseSourceNames(row.names_json), country_code: row.country_code,
         primary_poi_type: row.primary_poi_type, brand: row.brand, category_label: null,
         // Community rows do not carry curated hours yet: NULL keeps KAN-318's
         // safe always-open behaviour rather than hiding an approved POI.
@@ -1492,19 +1521,6 @@ async function queryNearbyPoiDb(
     }
   }
 
-  // Two sources can hold the same shop at coordinates a few metres apart.
-  // Suppress the twin at read time so the user never sees one shop twice.
-  //
-  // Least authoritative first, so each source is suppressed by everything
-  // above it. Overture is the national base and curated mall tenants remain
-  // authoritative for a building and its floor. `legacy_poi` left this list
-  // at KAN-454 (empty since KAN-438, no longer read); `osm_poi` never joined
-  // it (KAN-442). Both tables still exist; nearby reads neither.
-  //
-  // The rule itself is unchanged and must stay: it matches on `dedupeName`
-  // plus proximity, never on source ids. An id identifies a row for a
-  // correction; it never decides which of two places a user sees.
-  const SUPPRESSION_ORDER = ['overture', 'community'] as const;
   for (const row of multibancoRows) {
     const distanceMeters = haversineMeters(lat, lng, row.lat, row.lng);
     if (distanceMeters > radiusMeters) continue;
@@ -1517,34 +1533,9 @@ async function queryNearbyPoiDb(
     });
   }
 
-  // Odivelas rollout: official MULTIBANCO ATMs take precedence at the same
-  // physical location. The lower-priority source remains stored for audit.
-  const officialDemoAtms = [...candidates.values()].filter(candidate =>
-    candidate.source === 'multibanco' && candidate.demoZone && candidate.primary_poi_type === 'atm');
-  for (const [key, candidate] of candidates) {
-    if (candidate.source === 'multibanco' || candidate.primary_poi_type !== 'atm') continue;
-    if (officialDemoAtms.some(official =>
-      haversineMeters(official.lat, official.lng, candidate.lat, candidate.lng) <= MANUAL_POI_DUPLICATE_DISTANCE_METERS)) {
-      candidates.delete(key);
-    }
-  }
-
-  const bySource = new Map<string, typeof candidates extends Map<string, infer V> ? V[] : never>();
-  for (const candidate of candidates.values()) {
-    const list = bySource.get(candidate.source ?? '') ?? [];
-    list.push(candidate);
-    bySource.set(candidate.source ?? '', list);
-  }
-
-  for (const [key, candidate] of candidates) {
-    const rank = SUPPRESSION_ORDER.indexOf(candidate.source as typeof SUPPRESSION_ORDER[number]);
-    if (rank < 0) continue;
-    const suppressors = SUPPRESSION_ORDER.slice(rank + 1)
-      .flatMap(source => bySource.get(source) ?? []);
-    if (suppressors.some(primary => primary.dedupeName === candidate.dedupeName && haversineMeters(primary.lat, primary.lng, candidate.lat, candidate.lng) <= MANUAL_POI_DUPLICATE_DISTANCE_METERS)) {
-      candidates.delete(key);
-    }
-  }
+  // Official MULTIBANCO precedence, then the read-time twin rule (see
+  // duplicateSuppression.ts). Shared with the venue inventory (KAN-382).
+  suppressDuplicates(candidates);
 
   const candidateCounts = { overture: 0, community: 0, openstreetmap: 0, multibanco: 0 };
   for (const candidate of candidates.values()) {
@@ -1559,6 +1550,11 @@ async function queryNearbyPoiDb(
     const poi: NearbyPoi = {
       poi_id: candidate.poi_id,
       name: candidate.name, lat: candidate.lat, lng: candidate.lng,
+      // Keep missing translations NULL in D1; the API falls back to the
+      // source name when there is no separate local-language name.
+      name_local: candidate.name_local?.trim() || candidate.name,
+      name_local_lang: candidate.name_local_lang ?? null,
+      names: candidate.names ?? {}, country_code: candidate.country_code ?? null,
       primary_poi_type: candidate.primary_poi_type, brand: candidate.brand,
       category_label: candidate.category_label, address: candidate.address,
       open_min: candidate.open_min, close_min: candidate.close_min,
@@ -1675,6 +1671,18 @@ const OSM_SCOPE_ERROR_CLASSES = new Set<OsmScopeErrorClass>([
  * is the one list a new country is added to. A code outside it is a 400,
  * never a silent PT.
  */
+/**
+ * KAN-474. A country's native languages, which decide the place-name choices
+ * the app offers: one language gives two choices (the country's name, or the
+ * source's), two or more give one per language. A country absent from the
+ * config has none recorded, and the app falls back to the source name.
+ */
+export function countryLanguages(countryCode: string | null | undefined): string[] {
+  if (!countryCode) return [];
+  const entry = (COUNTRY_LANGUAGES as Record<string, unknown>)[countryCode.toUpperCase()];
+  return Array.isArray(entry) ? entry.filter((code): code is string => typeof code === 'string') : [];
+}
+
 export const SUPPORTED_OVERTURE_COUNTRIES = ['PT'] as const;
 export type OvertureCountry = typeof SUPPORTED_OVERTURE_COUNTRIES[number];
 
@@ -1691,7 +1699,7 @@ const OVERTURE_RELEASE_PATTERN = /^\d{4}-\d{2}-\d{2}\.\d+$/;
 function triggerBuild(
   env: Env,
   ctx: ExecutionContext | undefined,
-  mode: 'place' | 'country' | 'country-reconcile' | 'settlements' | 'osm-country' | 'multibanco-country' | 'overture-country' | 'overture-overrides' | 'overture-repromote',
+  mode: 'place' | 'country' | 'country-reconcile' | 'settlements' | 'osm-country' | 'multibanco-country' | 'overture-country' | 'overture-overrides' | 'overture-repromote' | 'landmark-cleanup',
   target: string,
   countrySourceR2Key?: string,
   countryRunId?: string,
@@ -1714,6 +1722,8 @@ function triggerBuild(
       ...(mode === 'overture-country' ? { D1_INTERNAL: '1', OVERTURE_COUNTRY_RUN_ID: countryRunId ?? '' } : {}),
       ...(mode === 'overture-overrides' ? { D1_INTERNAL: '1', OVERTURE_OVERRIDE_BATCH: countryRunId ?? '' } : {}),
       ...(mode === 'overture-repromote' ? { D1_INTERNAL: '1', OVERTURE_REPROMOTE_RUN_ID: countryRunId ?? '' } : {}),
+      // KAN-461: the landmark cleanup reads and writes D1 through the binding only.
+      ...(mode === 'landmark-cleanup' ? { D1_INTERNAL: '1', LANDMARK_CLEANUP_RUN_ID: countryRunId ?? '' } : {}),
       // KAN-456: an Overture refresh names the archive it replaces and the
       // release to extract (OVERTURE_PREVIOUS_SOURCE_KEY, OVERTURE_RELEASE).
       ...extraEnv,
@@ -1743,6 +1753,11 @@ function triggerBuild(
       await failOvertureCountryImport(env, target, countryRunId ?? '', 'container start failed', Date.now());
     } else if (mode === 'overture-repromote') {
       await releaseOvertureRepromote(env, target, countryRunId ?? '');
+    } else if (mode === 'landmark-cleanup') {
+      // Nothing to undo: the run keeps its scopes, cron offers the batch again.
+      await env.REGISTRY_DB.prepare(
+        'UPDATE landmark_cleanup_run SET batch_worker_id = NULL, batch_lease_expires_at = NULL, last_error = ? WHERE run_id = ?',
+      ).bind('container start failed', countryRunId ?? '').run();
     } else {
       await env.REGISTRY_DB.prepare(
         "UPDATE country SET status = 'none' WHERE country_code = ? AND status = 'mapping'",
@@ -1851,6 +1866,16 @@ export default {
         continue;
       }
       triggerBuild(env, ctx, 'multibanco-country', country.country_code, undefined, country.active_run_id);
+    }
+    // KAN-461 — the landmark cleanup, same continuation as MULTIBANCO.
+    for (const run of await cleanupRunsAwaitingBatch(env, now)) {
+      await parkExhaustedCleanupScopes(env, run.run_id, now);
+      const counts = await cleanupCounts(env, run.run_id, now);
+      if (counts.claimable === 0) {
+        if (counts.running === 0) await releaseCleanupBatch(env, { runId: run.run_id, workerId: 'cron', now });
+        continue;
+      }
+      triggerBuild(env, ctx, 'landmark-cleanup', run.run_id, undefined, run.run_id);
     }
   },
 
@@ -2489,6 +2514,8 @@ export default {
           typeof body.backlogReportR2Key !== 'string' || !body.backlogReportR2Key.startsWith(`overture-country-reports/${countryCode}/`) ||
           counts.some(field => !Number.isSafeInteger(body[field]) || (body[field] as number) < 0) ||
           refreshCounts.some(field => body[field] !== undefined && (!Number.isSafeInteger(body[field]) || (body[field] as number) < 0)) ||
+          (body.nameLanguages !== undefined && (!Array.isArray(body.nameLanguages) ||
+            body.nameLanguages.length > 500 || body.nameLanguages.some(value => typeof value !== 'string' || !/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(value)))) ||
           (body.release !== undefined && body.release !== null && (typeof body.release !== 'string' || !OVERTURE_RELEASE_PATTERN.test(body.release)))) {
         return json({ error: 'invalid Overture completion payload' }, 400);
       }
@@ -2501,6 +2528,7 @@ export default {
         newRows: (body.newRows as number | undefined) ?? (body.stagedRows as number),
         changedRows: (body.changedRows as number | undefined) ?? 0,
         retiredRows: (body.retiredRows as number | undefined) ?? 0,
+        nameLanguages: body.nameLanguages as string[] | undefined,
       });
       if (!ok) return json({ error: 'run is not active or source accounting is invalid' }, 409);
       return json({ ok: true });
@@ -2909,6 +2937,69 @@ export default {
       });
     }
 
+    // KAN-461 — landmark cleanup as a container job (docs/kan-461/landmark-cleanup-job.md).
+    if (url.pathname.startsWith('/internal/landmark-cleanup/')) {
+      const internalAuthError = authenticateInternal(request, env);
+      if (internalAuthError) return internalAuthError;
+      const now = Date.now();
+      const route = url.pathname.slice('/internal/landmark-cleanup/'.length);
+      if (route === 'status' && request.method === 'GET') {
+        const status = await landmarkCleanupStatus(env, url.searchParams.get('runId') ?? '', now);
+        return status ? json(status) : json({ error: 'no such run' }, 404);
+      }
+      if (request.method !== 'POST') return json({ error: 'not found' }, 404);
+      const body = await request.json<Record<string, unknown>>().catch(() => null);
+      if (!body) return json({ error: 'invalid JSON body' }, 400);
+      const str = (value: unknown) => (typeof value === 'string' && value.length > 0 && value.length <= 200 ? value : null);
+      if (route === 'start') {
+        const countryCode = typeof body.countryCode === 'string' ? body.countryCode.toUpperCase() : '';
+        if (!(LANDMARK_CLEANUP_COUNTRIES as readonly string[]).includes(countryCode)) return json({ error: 'countryCode must be PT' }, 400);
+        const mode = body.mode === 'emit' ? 'emit' : body.mode === 'dry_run' ? 'dry_run' : null;
+        if (!mode) return json({ error: "mode must be 'dry_run' or 'emit'" }, 400);
+        const emitFilter = body.emitFilter === undefined ? 'safe' : body.emitFilter === 'safe' || body.emitFilter === 'all' ? body.emitFilter : null;
+        if (!emitFilter) return json({ error: "emitFilter must be 'safe' or 'all'" }, 400);
+        const areaLimit = body.areaLimit === undefined ? undefined
+          : Number.isSafeInteger(body.areaLimit) && (body.areaLimit as number) > 0 ? body.areaLimit as number : null;
+        if (areaLimit === null) return json({ error: 'areaLimit must be a positive integer' }, 400);
+        const started = await startLandmarkCleanup(env, { countryCode, mode, sourceRunId: str(body.sourceRunId) ?? undefined, emitFilter, areaLimit, now });
+        if ('error' in started) return json({ error: started.error }, 409);
+        if (started.started) triggerBuild(env, ctx, 'landmark-cleanup', started.runId, undefined, started.runId);
+        return json({ ok: true, ...started });
+      }
+      const runId = str(body.runId);
+      const workerId = str(body.workerId);
+      if (route === 'cancel') {
+        if (!runId) return json({ error: 'runId is required' }, 400);
+        return await cancelLandmarkCleanup(env, runId, now) ? json({ ok: true }) : json({ error: 'run is not running' }, 409);
+      }
+      if (!runId || !workerId) return json({ error: 'runId and workerId are required' }, 400);
+      if (route === 'claim') {
+        const batchSize = Number.isSafeInteger(body.batchSize) ? body.batchSize as number : LANDMARK_CLEANUP_BATCH_SIZE;
+        const jobVersion = Number.isSafeInteger(body.jobVersion) ? body.jobVersion as number : 0;
+        return json({ ok: true, ...await claimCleanupBatch(env, { runId, workerId, batchSize, jobVersion, now }) });
+      }
+      if (route === 'scope-result') {
+        const areaKey = str(body.areaKey);
+        if (!areaKey || (body.status !== 'completed' && body.status !== 'failed')) return json({ error: 'invalid scope-result payload' }, 400);
+        let ok: boolean;
+        if (body.status === 'completed') {
+          const fields = ['rows', 'toRemove', 'removed'] as const;
+          if (fields.some(field => !Number.isSafeInteger(body[field]) || (body[field] as number) < 0)) {
+            return json({ error: 'counts must be non-negative integers' }, 400);
+          }
+          ok = await completeCleanupScope(env, {
+            runId, areaKey, workerId, now, rows: body.rows as number, toRemove: body.toRemove as number,
+            removed: body.removed as number, heldReason: str(body.heldReason), reportR2Key: str(body.reportR2Key),
+          });
+        } else {
+          ok = await failCleanupScope(env, { runId, areaKey, workerId, error: typeof body.error === 'string' ? body.error : 'unknown' });
+        }
+        return ok ? json({ ok: true }) : json({ error: 'area is not leased by this worker' }, 409);
+      }
+      if (route === 'batch-release') return json({ ok: true, ...await releaseCleanupBatch(env, { runId, workerId, now }) });
+      return json({ error: 'not found' }, 404);
+    }
+
     if (url.pathname === '/internal/multibanco/claim' && request.method === 'POST') {
       const internalAuthError = authenticateInternal(request, env);
       if (internalAuthError) return internalAuthError;
@@ -3224,6 +3315,33 @@ export default {
     const caller = await authenticate(request, env);
     if (caller instanceof Response) return caller;
 
+    // Settings-only lookup: the country's own native languages, which decide
+    // the place-name choices the app offers. No POI search is run.
+    if (url.pathname === '/poi/name-languages' && request.method === 'GET') {
+      const limited = await enforceUserRateLimit(caller, env.POI_RATE_LIMITER, 'poiAll');
+      if (limited) return limited;
+      let countryCode = url.searchParams.get('countryCode')?.toUpperCase() ?? null;
+      if (!countryCode) {
+        if (!url.searchParams.has('lat') || !url.searchParams.has('lng')) {
+          return json({ error: 'valid coordinates or countryCode required' }, 400);
+        }
+        const lat = Number(url.searchParams.get('lat'));
+        const lng = Number(url.searchParams.get('lng'));
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+          return json({ error: 'valid coordinates or countryCode required' }, 400);
+        }
+        countryCode = (await findPlace(env, lat, lng))?.country_code ?? null;
+      }
+      if (!countryCode || !/^[A-Z]{2}$/.test(countryCode)) return json({ countryCode: null, languages: [] });
+      // KAN-474. The country's own languages, from a committed config.
+      // This used to read `overture_country_import.name_languages_json`,
+      // scanned out of the Overture archive — and Overture supplies no
+      // language variants at all, so that list was NULL and always would
+      // be. A country's languages are a fact about the country, not about
+      // what a data release happened to carry.
+      return json({ countryCode, languages: countryLanguages(countryCode) });
+    }
+
     // GET /poi/nearby?lat=&lng=&radius=&types=cafe,pharmacy&limitPerType=20
     // Backwards-compatible KAN-347 hot path. Coverage/Place resolution is
     // intentionally absent and happens only after a settled zero result.
@@ -3282,6 +3400,41 @@ export default {
         { results, placeName: areaNameForClient(place) },
         { d1: timings.d1Ms, filter: timings.filterMs, total: totalMs },
       );
+    }
+
+    // GET /venues — every shopping centre with an inventory (KAN-382): id,
+    // name, OSM id, centroid and strict outline. Static per deploy; the app
+    // uses it to decide which centres near the user to download.
+    if (url.pathname === '/venues' && request.method === 'GET') {
+      const limited = await enforceUserRateLimit(caller, env.POI_RATE_LIMITER, 'poiAll');
+      if (limited) return limited;
+      return json({ venues: listVenues() });
+    }
+
+    // GET /venues/:id/units?cursor=&limit= — one centre's full inventory,
+    // paged in a stable order (KAN-382). `version` changes when anything in
+    // the centre changes; a client that sees it change mid-download restarts.
+    const venueUnitsMatch = /^\/venues\/([a-z0-9-]{1,80})\/units$/.exec(url.pathname);
+    if (venueUnitsMatch && request.method === 'GET') {
+      const limited = await enforceUserRateLimit(caller, env.POI_RATE_LIMITER, 'poiAll');
+      if (limited) return limited;
+      const venue = findVenue(venueUnitsMatch[1]);
+      if (!venue) return json({ error: 'unknown venue' }, 404);
+      const rawLimit = url.searchParams.get('limit');
+      const limit = rawLimit === null ? VENUE_DEFAULT_PAGE_SIZE : Number(rawLimit);
+      if (!Number.isInteger(limit) || limit < 1 || limit > VENUE_MAX_PAGE_SIZE) {
+        return json({ error: `limit must be an integer between 1 and ${VENUE_MAX_PAGE_SIZE}` }, 400);
+      }
+      const cursor = url.searchParams.get('cursor');
+      if (cursor !== null && (cursor === '' || cursor.length > 200)) {
+        return json({ error: 'cursor must be a non-empty string of at most 200 characters' }, 400);
+      }
+      const { units, version } = await queryVenueUnits(env.REGISTRY_DB, venue);
+      const { page, nextCursor } = pageVenueUnits(units, cursor, limit);
+      return json({
+        venue: { id: venue.id, name: venue.name },
+        version, total: units.length, units: page, nextCursor,
+      });
     }
 
     // GET /coverage?lat=&lng=  — is this location ready / building / none?

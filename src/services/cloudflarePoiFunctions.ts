@@ -4,10 +4,8 @@
  * KAN-367: these three used to go through Firebase callables of the same
  * names; they now call poi-api.brushaway.app directly with the user's
  * Firebase ID token (see poiApi.ts). The exported names keep the `Proxy`
- * suffix on purpose — they are load-bearing across ~20 test files' module
- * mocks and every call site in maps.ts, and renaming them is churn this
- * ticket does not need. The Firebase functions themselves stay deployed as
- * the rollback path until this build is verified in production.
+ * suffix to avoid unrelated call-site churn. The old Firebase callables were
+ * retired in KAN-350.
  */
 
 import { poiApiGet, poiApiGetBinary, poiApiPost } from './poiApi';
@@ -59,6 +57,10 @@ interface PoiAllResponse {
     /** Which table the row came from — what makes `poi_id` interpretable (KAN-451). Absent from an older Worker; read as Overture. */
     source?: PoiRecordSource;
     name: string;
+    name_local?: string | null;
+    name_local_lang?: string | null;
+    names?: Record<string, string>;
+    country_code?: string | null;
     lat: number;
     lng: number;
     primary_poi_type: string;
@@ -68,9 +70,26 @@ interface PoiAllResponse {
     /** KAN-318: default opening window, minutes from local midnight; null = always open. */
     open_min: number | null;
     close_min: number | null;
+    /** Bare integer string ("-1", "2") or null (KAN-503). Absent from an older Worker. */
+    floor?: string | null;
     distanceMeters: number;
     attributes: Record<string, string[]>;
   }>>;
+}
+
+export interface PlaceNameLanguagesResponse {
+  countryCode: string | null;
+  languages: string[];
+}
+
+/** Small settings lookup; a country import publishes its actual Overture language keys. */
+export function cloudflarePlaceNameLanguages(
+  location: { lat: number; lng: number } | { countryCode: string },
+): Promise<PlaceNameLanguagesResponse> {
+  const query = 'countryCode' in location
+    ? `countryCode=${encodeURIComponent(location.countryCode)}`
+    : `lat=${encodeURIComponent(location.lat)}&lng=${encodeURIComponent(location.lng)}`;
+  return poiApiGet<PlaceNameLanguagesResponse>(`/poi/name-languages?${query}`);
 }
 
 export function cloudflareCoverageProxy(lat: number, lng: number): Promise<CoverageResponse> {

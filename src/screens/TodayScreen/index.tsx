@@ -48,11 +48,12 @@ import Header from '../../components/Header';
 import Lantern from '../../components/Lantern';
 import TaskRow from '../../components/TaskRow';
 import NearbyCard from '../../components/NearbyCard';
+import MallNearbyCard from '../../components/MallNearbyCard';
+import { useMallCard } from '../../hooks/useMallCard';
 import ErrandBundleCard from '../../components/ErrandBundleCard';
 import TripSuggestionCard from '../../components/TripSuggestionCard';
 import NewTaskSheetHost from '../../components/NewTaskSheetHost';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
-import StoreTuningPromptSheet from '../../components/StoreTuningPromptSheet';
 import { RootStackParamList } from '../../navigation/AppNavigator';
 import { useTodayScreen } from '../../hooks/useTodayScreen';
 import { useLanternState } from '../../hooks/useLanternState';
@@ -61,7 +62,10 @@ import { consumeTasksDirty } from '../../services/taskMutationSignal';
 import { COPY } from '../../constants/copy';
 import { localDateISO } from '../../utils/date';
 import { restaurantTaskMatchesAnyPlace } from '../../services/restaurantFoodTypes';
+import { storeTaskMatchesAnyPlace } from '../../services/storeSubtypes';
+import { financialServiceTaskMatchesPlace } from '../../services/financialServiceKinds';
 import type { PlacesMap } from '../../services/proximity';
+import type { Task } from '../../types';
 import {
   SECTION_H_REST,
   buildEmptyMessages,
@@ -77,10 +81,14 @@ import { styles } from './styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Today'>;
 
-function taskHasNearbyPlace(task: { poi?: string | null; title: string }, places: PlacesMap): boolean {
+/** A task is nearby only when a nearby venue matches its selected subtype. */
+function taskHasNearbyPlace(task: Task, places: PlacesMap): boolean {
   if (!task.poi) { return false; }
   const nearbyPlaces = places[task.poi];
-  return !!nearbyPlaces?.length && restaurantTaskMatchesAnyPlace(task, nearbyPlaces);
+  return !!nearbyPlaces?.length
+    && restaurantTaskMatchesAnyPlace(task, nearbyPlaces)
+    && storeTaskMatchesAnyPlace(task, nearbyPlaces)
+    && nearbyPlaces.some(place => financialServiceTaskMatchesPlace(task, place));
 }
 
 export default function TodayScreen() {
@@ -104,12 +112,9 @@ export default function TodayScreen() {
     nearbyPoiType,
     poiPlaces,
     placeContext,
+    learnedPlaces,
     coords,
     permissionGranted,
-    storeTuningActive,
-    showStoreTuningPrompt,
-    onStoreTuningTurnOn,
-    onStoreTuningNotNow,
     customCategories,
     inboxCount,
     socialUnreadCount,
@@ -175,6 +180,9 @@ export default function TodayScreen() {
     }),
     [tasks],
   );
+
+  // ── Mall Nearby card (KAN-514) — null outside a centre or without its inventory ──
+  const mallCard = useMallCard(placeContext, sortedTasks, learnedPlaces);
 
   // ── "One trip for all of these" entry row (KAN-281) ───────────────────────────
   // Pure sync check against data already in memory — no Firestore, no network,
@@ -259,17 +267,26 @@ export default function TodayScreen() {
 
   const listHeader = useMemo(() => (
     <>
-      {/* ── Nearby card (KAN-46 / KAN-52 / KAN-74) ── */}
-      {DEBUG_SHOW_NEARBY && (
+      {/* ── Nearby card (KAN-46 / KAN-52). Inside a shopping centre
+           with a complete inventory, the mall card takes its place — floors,
+           never distances (KAN-514). Keyed by centre so "Try another place"
+           choices reset on the next entry. ── */}
+      {DEBUG_SHOW_NEARBY && (mallCard ? (
+      <MallNearbyCard
+        key={mallCard.venueId}
+        centreName={mallCard.name}
+        rows={mallCard.rows}
+        onHasContent={setNearbyHasContent}
+      />
+      ) : (
       <NearbyCard
         tasks={sortedTasks}
         nearbyPoiType={nearbyPoiType}
         poiPlaces={poiPlaces}
-        storeTuningActive={storeTuningActive}
         onRefreshLocation={refreshProximity}
         onHasContent={setNearbyHasContent}
       />
-      )}
+      ))}
 
       {/* ── Errand bundle card (KAN-235) — absent by default ── */}
       {errandBundle && (
@@ -300,7 +317,7 @@ export default function TodayScreen() {
       </View>
     </>
   ), [
-    sortedTasks, nearbyPoiType, poiPlaces, storeTuningActive,
+    sortedTasks, nearbyPoiType, poiPlaces, mallCard,
     palette,
     nearbyHasContent, setNearbyHasContent,
     refreshProximity,
@@ -318,7 +335,14 @@ export default function TodayScreen() {
         <Pressable
           style={[styles.oneTripForAllRow, { borderColor: palette.line }]}
           hitSlop={4}
-          onPress={() => navigation.navigate('ItineraryOptions')}
+          onPress={() => {
+            if (!coords) { return; }
+            navigation.navigate('ItineraryOptions', {
+              tasks: sortedTasks.filter(task => !task.done && task.kind !== 'birthday' && task.poi),
+              origin: { lat: coords.lat, lng: coords.lng },
+              farTaskIds: sortedTasks.filter(task => !task.done && task.kind !== 'birthday' && task.poi && !taskHasNearbyPlace(task, poiPlaces)).map(task => task.id),
+            });
+          }}
           accessibilityRole="button"
           accessibilityLabel={COPY.oneTripForAll.entryA11y}>
           <NavigateIcon color={palette.muted} size={16} />
@@ -330,7 +354,7 @@ export default function TodayScreen() {
       )}
       <View style={styles.bottomPad} />
     </>
-  ), [oneTripVisible, navigation, palette]);
+  ), [oneTripVisible, navigation, palette, coords, sortedTasks, poiPlaces]);
 
   const listEmpty = isBusy ? (
     <View style={styles.rowPad}>
@@ -495,13 +519,6 @@ export default function TodayScreen() {
         uid={uid ?? ''}
         onTaskAdded={refresh}
         customCategories={customCategories}
-      />
-
-      {/* ── Store fine tuning opt-in prompt (KAN-74 / KAN-75) ── */}
-      <StoreTuningPromptSheet
-        visible={showStoreTuningPrompt}
-        onTurnOn={onStoreTuningTurnOn}
-        onNotNow={onStoreTuningNotNow}
       />
 
       {/* ── Loading overlay — blocks touches until initial fetch completes ── */}
