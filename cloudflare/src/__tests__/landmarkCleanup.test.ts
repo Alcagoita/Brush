@@ -142,6 +142,79 @@ describe('KAN-461 landmark cleanup job', () => {
     expect((await call(env, post('/internal/landmark-cleanup/start', { countryCode: 'PT', mode: 'emit', sourceRunId: runId, areaLimit: 0 }))).status).toBe(400);
   });
 
+  it('the run and its areas are written together, and a second start for the country is refused', async () => {
+    const db = testDb();
+    const env = envFor(db);
+    const first = await call(env, post('/internal/landmark-cleanup/start', { countryCode: 'PT', mode: 'dry_run' }));
+    expect(first.body.counts.total).toBe(4);
+    // the index refuses a second running row even if the read-first check is skipped
+    expect(() => db.prepare(`INSERT INTO landmark_cleanup_run (run_id, country_code, mode, status, started_at)
+      VALUES ('x', 'PT', 'dry_run', 'running', '2026-11-28')`).run()).toThrow(/UNIQUE/);
+    const second = await call(env, post('/internal/landmark-cleanup/start', { countryCode: 'PT', mode: 'dry_run' }));
+    expect(second.status).toBe(409);
+  });
+
+  it('an all emit still takes the areas a safe emit of the same dry run already did', async () => {
+    const env = envFor(testDb());
+    const { runId } = await finishDryRun(env);
+    const safe = await call(env, post('/internal/landmark-cleanup/start', { countryCode: 'PT', mode: 'emit', sourceRunId: runId, emitFilter: 'safe' }));
+    const claim = await call(env, post('/internal/landmark-cleanup/claim', { runId: safe.body.runId, workerId: 's', batchSize: 10, jobVersion: V }));
+    for (const scope of claim.body.scopes as Array<{ areaKey: string }>) {
+      await call(env, post('/internal/landmark-cleanup/scope-result', { runId: safe.body.runId, workerId: 's', areaKey: scope.areaKey, status: 'completed', rows: 10, toRemove: 1, removed: 1 }));
+    }
+    await call(env, post('/internal/landmark-cleanup/batch-release', { runId: safe.body.runId, workerId: 's' }));
+    const all = await call(env, post('/internal/landmark-cleanup/start', { countryCode: 'PT', mode: 'emit', sourceRunId: runId, emitFilter: 'all' }));
+    expect(all.body.counts.total).toBe(2);
+    const allClaim = await call(env, post('/internal/landmark-cleanup/claim', { runId: all.body.runId, workerId: 'a', batchSize: 10, jobVersion: V }));
+    for (const scope of allClaim.body.scopes as Array<{ areaKey: string }>) {
+      await call(env, post('/internal/landmark-cleanup/scope-result', { runId: all.body.runId, workerId: 'a', areaKey: scope.areaKey, status: 'completed', rows: 10, toRemove: 2, removed: 1 }));
+    }
+    await call(env, post('/internal/landmark-cleanup/batch-release', { runId: all.body.runId, workerId: 'a' }));
+    const again = await call(env, post('/internal/landmark-cleanup/start', { countryCode: 'PT', mode: 'emit', sourceRunId: runId, emitFilter: 'all' }));
+    expect(again.body.started).toBe(false);
+  });
+
+  it('a completion retried after a lost response is accepted once recorded', async () => {
+    const env = envFor(testDb());
+    const start = await call(env, post('/internal/landmark-cleanup/start', { countryCode: 'PT', mode: 'dry_run' }));
+    const runId = start.body.runId as string;
+    const claim = await call(env, post('/internal/landmark-cleanup/claim', { runId, workerId: 'w', batchSize: 1, jobVersion: V }));
+    const [scope] = claim.body.scopes as Array<{ areaKey: string }>;
+    const result = { runId, workerId: 'w', areaKey: scope.areaKey, status: 'completed', rows: 5, toRemove: 1, removed: 0 };
+    expect((await call(env, post('/internal/landmark-cleanup/scope-result', result))).status).toBe(200);
+    expect((await call(env, post('/internal/landmark-cleanup/scope-result', result))).status).toBe(200);
+    expect((await call(env, post('/internal/landmark-cleanup/scope-result', { ...result, rows: 6 }))).status).toBe(409);
+  });
+
+  it('an area out of attempts with an expired lease is parked, so the run can finish', async () => {
+    const db = testDb();
+    const env = envFor(db);
+    const start = await call(env, post('/internal/landmark-cleanup/start', { countryCode: 'PT', mode: 'dry_run' }));
+    const runId = start.body.runId as string;
+    db.prepare(`UPDATE landmark_cleanup_scope SET status = 'completed' WHERE run_id = ? AND area_key <> 'relation/1'`).run(runId);
+    db.prepare(`UPDATE landmark_cleanup_scope SET status = 'running', attempts = 3, worker_id = 'gone', lease_expires_at = '2000-01-01T00:00:00.000Z'
+      WHERE run_id = ? AND area_key = 'relation/1'`).run(runId);
+    const release = await call(env, post('/internal/landmark-cleanup/batch-release', { runId, workerId: 'cron' }));
+    expect(release.body.finalized).toBe(true);
+    const status = await call(env, get(`/internal/landmark-cleanup/status?runId=${runId}`));
+    expect(status.body.failed).toEqual([expect.objectContaining({ area_key: 'relation/1' })]);
+  });
+
+  it('the run is not finalized while another worker holds an area', async () => {
+    const db = testDb();
+    const env = envFor(db);
+    const start = await call(env, post('/internal/landmark-cleanup/start', { countryCode: 'PT', mode: 'dry_run' }));
+    const runId = start.body.runId as string;
+    db.prepare(`UPDATE landmark_cleanup_scope SET status = 'completed' WHERE run_id = ?`).run(runId);
+    db.prepare(`UPDATE landmark_cleanup_scope SET status = 'running', worker_id = 'other', lease_expires_at = '2999-01-01T00:00:00.000Z'
+      WHERE run_id = ? AND area_key = 'relation/1'`).run(runId);
+    db.prepare(`UPDATE landmark_cleanup_run SET batch_worker_id = 'other', batch_lease_expires_at = '2999-01-01T00:00:00.000Z' WHERE run_id = ?`).run(runId);
+    const release = await call(env, post('/internal/landmark-cleanup/batch-release', { runId, workerId: 'me' }));
+    expect(release.body.finalized).toBe(false);
+    const run = db.prepare('SELECT status, batch_worker_id FROM landmark_cleanup_run WHERE run_id = ?').get(runId) as { status: string; batch_worker_id: string };
+    expect(run).toEqual({ status: 'running', batch_worker_id: 'other' });
+  });
+
   it('a failed area goes back to pending, then to failed after three tries', async () => {
     const env = envFor(testDb());
     const start = await call(env, post('/internal/landmark-cleanup/start', { countryCode: 'PT', mode: 'dry_run' }));

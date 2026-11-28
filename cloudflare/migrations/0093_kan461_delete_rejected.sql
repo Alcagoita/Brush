@@ -41,7 +41,9 @@ SELECT 'overture', overture_id, 0, 'KAN-461 deleted: ' || COALESCE(promotion_not
   FROM overture_candidate
  WHERE promotion_status = 'rejected'
    AND (category IS NULL OR category NOT IN ('automobile_leasing', 'automotive_repair', 'boat_dealer', 'car_broker', 'car_dealer', 'commercial_vehicle_dealer', 'community_services_non_profits', 'dance_school', 'dentist', 'diagnostic_services', 'driving_school', 'holiday_rental_home', 'hospital', 'hotel', 'insurance_agency', 'lawyer', 'motorcycle_dealer', 'motorsport_vehicle_dealer', 'psychologist', 'restaurant_equipment_and_supply', 'restaurant_wholesale', 'scooter_dealers', 'truck_dealer', 'used_car_dealer'))
-ON CONFLICT (source, source_id) DO NOTHING;
+-- DO UPDATE, not DO NOTHING (review, 2026-11-28): a rejected candidate that already
+-- had a visible correction must end up hidden, or a replay lets it back in.
+ON CONFLICT (source, source_id) DO UPDATE SET visible = 0;
 
 -- 1. Withdrawn curated rows.
 DELETE FROM curated_poi_attribute WHERE poi_id IN (SELECT poi_id FROM curated_poi WHERE status = 'removed' AND source <> 'manual');

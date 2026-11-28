@@ -564,3 +564,6 @@ CREATE TABLE IF NOT EXISTS landmark_cleanup_scope (
 );
 CREATE INDEX IF NOT EXISTS idx_landmark_cleanup_scope_claim
   ON landmark_cleanup_scope (run_id, status, lease_expires_at);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_landmark_cleanup_one_running
+  ON landmark_cleanup_run (country_code) WHERE status = 'running';

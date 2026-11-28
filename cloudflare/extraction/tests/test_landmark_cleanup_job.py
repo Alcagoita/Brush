@@ -73,6 +73,9 @@ class FakeWorker:
     def landmark_cleanup_failed(self, run_id, area_key, worker_id, error):
         self.results[area_key] = {'error': error}
 
+    def landmark_cleanup_running(self, run_id):
+        return getattr(self, 'running', True)
+
     def landmark_cleanup_release(self, run_id, worker_id):
         return {'finalized': True}
 
@@ -228,6 +231,21 @@ class EmitFilterBackupRestoreTest(unittest.TestCase):
         self.assertEqual(self.d1.select("SELECT COUNT(*) AS n FROM overture_poi_type WHERE overture_id = 'g-street'")[0]['n'], 1)
         self.assertEqual(self.d1.select("SELECT COUNT(*) AS n FROM curated_poi_attribute WHERE poi_id = 'fsq:mad'")[0]['n'],
                          1 if 'fsq:mad' in before_rows else 0)
+
+    def test_a_retried_area_keeps_its_first_backup(self):
+        self.emit('e4', 'all')
+        first = self.r2.objects['reviews/kan-461/landmark-cleanup/e4/backup/relation/1.json']
+        self.emit('e4', 'all')  # the same run and area again, after the deletes
+        self.assertEqual(self.r2.objects['reviews/kan-461/landmark-cleanup/e4/backup/relation/1.json'], first)
+        self.assertTrue(any('/backup/relation/1.retry-' in k for k in self.r2.objects))
+
+    def test_a_cancelled_run_deletes_nothing_more(self):
+        before = self.served()
+        worker = FakeWorker([LISBOA], mode='emit', source='dry', emit_filter='all')
+        worker.running = False
+        job.run_batch('e5', self.d1, self.r2, worker, self.tmp)
+        self.assertEqual(self.served(), before)
+        self.assertNotIn('relation/1', worker.results)
 
     def test_no_backup_no_delete(self):
         class BrokenR2(FakeR2):

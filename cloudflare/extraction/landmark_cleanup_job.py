@@ -43,7 +43,8 @@ from classify_and_load import sql_escape  # noqa: E402
 # The Worker hands areas only to a container running at least the version it
 # requires (src/landmarkCleanup.ts LANDMARK_CLEANUP_JOB_VERSION). Bump both
 # together whenever the job's behaviour changes. 2 = emit filter + backup.
-JOB_VERSION = 5  # 3 = rule fixes of 2026-11-19; 4 = beaches and businesses; 5 = all words within
+JOB_VERSION = 6  # 3 = rule fixes of 2026-11-19; 4 = beaches and businesses; 5 = all words within;
+# 6 = a retried area keeps its first backup, and a cancelled run stops between areas (review, 2026-11-28)
 BATCH_SIZE = 10  # areas per batch; cron starts the next one (owner, 2026-11-18)
 PAGE = 5000
 IN_LIST = 150  # CLAUDE.md: IN lists of at most 150 ids
@@ -306,6 +307,16 @@ def restore_statements(backup):
     return out
 
 
+def r2_exists(r2, key, work_dir):
+    try:
+        r2.download_file(key, os.path.join(work_dir, 'probe.json'))
+        return True
+    except Exception as error:
+        if '404' in str(error) or 'not found' in str(error).lower():
+            return False
+        raise
+
+
 def emit_area(scope, source_run_id, run_id, d1, r2, work_dir, emit_filter='safe'):
     path = os.path.join(work_dir, f"decisions-{scope['areaKey'].replace('/', '_')}.json")
     r2.download_file(key_for(source_run_id, f"areas/{scope['areaKey']}.json"), path)
@@ -317,7 +328,13 @@ def emit_area(scope, source_run_id, run_id, d1, r2, work_dir, emit_filter='safe'
         return decisions.get('rows', 0), 0, 0, None, None
     # The backup is in R2 before anything is deleted; no backup, no delete.
     backup_key = key_for(run_id, f"backup/{scope['areaKey']}.json")
+    # A retried area (failed, or its lease expired mid-delete) must not overwrite the
+    # first backup with the already-reduced state: the first one is the complete copy.
+    # The retry's own copy goes beside it; restore-sql takes the first.
+    if r2_exists(r2, backup_key, work_dir):
+        backup_key = key_for(run_id, f"backup/{scope['areaKey']}.retry-{now_iso()}.json")
     r2.upload_bytes(json.dumps(backup_rows(d1, remove), ensure_ascii=False, default=str), backup_key)
+    backup_key = key_for(run_id, f"backup/{scope['areaKey']}.json")
     note = f"KAN-461 landmark cleanup {source_run_id} ({key_for(source_run_id, 'areas/' + scope['areaKey'] + '.md')})"
     removed = 0
     for statement in emit_statements(remove, note, now_iso()[:10]):
@@ -348,6 +365,11 @@ def run_batch(run_id, d1, r2, worker, work_dir='/tmp'):
         if scopes and claim.get('mode') == 'dry_run':
             context, terms = load_context(d1, r2, run_id, work_dir)
         for scope in scopes:
+            # Cancelling only changes D1; check it before each area, so a cancel stops
+            # the deletes of the rest of the batch (review, 2026-11-28).
+            if claim.get('mode') == 'emit' and not worker.landmark_cleanup_running(run_id):
+                print(f'[landmark-cleanup] {run_id}: cancelled — stopping before {scope["name"]}')
+                break
             try:
                 if claim.get('mode') == 'emit':
                     rows, to_remove, removed, held, report = emit_area(scope, claim['sourceRunId'], run_id, d1, r2, work_dir,

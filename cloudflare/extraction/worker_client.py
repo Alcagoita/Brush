@@ -269,3 +269,11 @@ def landmark_cleanup_failed(run_id, area_key, worker_id, error):
 
 def landmark_cleanup_release(run_id, worker_id):
     return _post('/internal/landmark-cleanup/batch-release', {'runId': run_id, 'workerId': worker_id})
+
+
+def landmark_cleanup_running(run_id):
+    """Is the run still running (not cancelled or finished)? Read before each emit area."""
+    res = requests.get(f'{_base_url()}/internal/landmark-cleanup/status', headers=_headers(), params={'runId': run_id}, timeout=30)
+    res.raise_for_status()
+    body = res.json()
+    return body.get('status') == 'running' and not body.get('cancel_requested')

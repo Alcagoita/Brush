@@ -13,7 +13,7 @@ OSM archive restaurants in the circle: 10. Already served by name: 4, new from O
 | Casa dos Frangos Alameda | overture | [map](https://www.google.com/maps?q=39.551343,-8.975228) |
 | Cervejaria Atrium | overture | [map](https://www.google.com/maps?q=39.549022,-8.980484) |
 | Chita de Sabores - Sandra Coito | overture | [map](https://www.google.com/maps?q=39.531350,-8.983280) |
-| Churrasqueira Cidália | Take Away | overture | [map](https://www.google.com/maps?q=39.551956,-8.980304) |
+| Churrasqueira Cidália \| Take Away | overture | [map](https://www.google.com/maps?q=39.551956,-8.980304) |
 | Churrasqueira Rei Dos Frangos | overture | [map](https://www.google.com/maps?q=39.550320,-8.973560) |
 | Churrasqueira Silvestre | overture | [map](https://www.google.com/maps?q=39.554467,-8.998295) |
 | Fiore di Zucca | overture | [map](https://www.google.com/maps?q=39.549366,-8.979958) |

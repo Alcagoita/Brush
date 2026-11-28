@@ -24,7 +24,7 @@ import {
 } from './multibancoImport';
 import {
   LANDMARK_CLEANUP_BATCH_SIZE, LANDMARK_CLEANUP_COUNTRIES, cancelLandmarkCleanup, claimCleanupBatch, cleanupCounts,
-  cleanupRunsAwaitingBatch, completeCleanupScope, failCleanupScope, landmarkCleanupStatus, releaseCleanupBatch,
+  cleanupRunsAwaitingBatch, completeCleanupScope, failCleanupScope, landmarkCleanupStatus, parkExhaustedCleanupScopes, releaseCleanupBatch,
   startLandmarkCleanup,
 } from './landmarkCleanup';
 import {
@@ -1869,6 +1869,7 @@ export default {
     }
     // KAN-461 — the landmark cleanup, same continuation as MULTIBANCO.
     for (const run of await cleanupRunsAwaitingBatch(env, now)) {
+      await parkExhaustedCleanupScopes(env, run.run_id, now);
       const counts = await cleanupCounts(env, run.run_id, now);
       if (counts.claimable === 0) {
         if (counts.running === 0) await releaseCleanupBatch(env, { runId: run.run_id, workerId: 'cron', now });

@@ -35,8 +35,13 @@ reads that file, so all areas judge with the same context.
 | **dry-run** (default) | only the job's own progress table | per-area report + one summary in R2, `reviews/kan-461/landmark-cleanup/<run>/` |
 | **emit** (separate start, owner's go) | per area: rejection marker first (`poi_source_correction`, `visible = 0`, reason), then delete — the 0093 pattern | the same reports, marked written |
 
-Emit replays the dry run's decisions from R2, it does not recompute — what the
-owner approved is exactly what is deleted. A row already gone is a no-op.
+Emit replays the dry run's decisions from R2, it does not recompute. Its filter
+chooses which decisions: `emitFilter: 'safe'` (the default) deletes only
+not-a-place rows and duplicates with the identical name; `emitFilter: 'all'`
+deletes every decision of the dry run. What is deleted is exactly the selected
+decisions the owner approved. A row already gone is a no-op; `areaLimit` runs a
+pilot of the first N areas, and a later emit of the same dry run skips the areas
+an earlier one finished with the same or a wider filter.
 
 ## Pieces
 

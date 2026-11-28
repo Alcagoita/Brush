@@ -25,7 +25,7 @@ export const LANDMARK_CLEANUP_COUNTRIES = ['PT'] as const;
  * had no filter and no backup, and deleted 84 rows it should not have).
  * Bump with landmark_cleanup_job.JOB_VERSION whenever the job's behaviour changes.
  */
-export const LANDMARK_CLEANUP_JOB_VERSION = 5;
+export const LANDMARK_CLEANUP_JOB_VERSION = 6;
 
 // Lisbon first, then every municipality-level place (some are stored as a
 // city or town), the county boxes, then one area for whatever no box covers —
@@ -87,23 +87,26 @@ export async function startLandmarkCleanup(
   const busy = await env.REGISTRY_DB.prepare(
     "SELECT run_id FROM landmark_cleanup_run WHERE country_code = ? AND status = 'running'",
   ).bind(countryCode).first<{ run_id: string }>();
-  if (busy) return { error: `run ${busy.run_id} is still running` as const };
+  if (busy) return { error: `run ${busy.run_id} is still running` as string };
   if (mode === 'emit') {
     const source = await env.REGISTRY_DB.prepare(
       "SELECT status, mode, country_code FROM landmark_cleanup_run WHERE run_id = ?",
     ).bind(options.sourceRunId ?? '').first<{ status: string; mode: string; country_code: string }>();
     if (!source || source.mode !== 'dry_run' || source.status !== 'done' || source.country_code !== countryCode) {
-      return { error: 'sourceRunId must be a finished dry run of this country' as const };
+      return { error: 'sourceRunId must be a finished dry run of this country' as string };
     }
   }
   const runId = crypto.randomUUID();
-  await env.REGISTRY_DB.prepare(
+  const emitFilter = mode === 'emit' ? (options.emitFilter ?? 'safe') : null;
+  // The run and its areas in one D1 batch (one transaction): cron can never
+  // see a running run with no areas and finalize it, and a failed area insert
+  // leaves no run behind (review, 2026-11-28).
+  const statements = [env.REGISTRY_DB.prepare(
     `INSERT INTO landmark_cleanup_run (run_id, country_code, mode, source_run_id, emit_filter, status, started_at)
      VALUES (?, ?, ?, ?, ?, 'running', ?)`,
-  ).bind(runId, countryCode, mode, mode === 'emit' ? options.sourceRunId : null,
-    mode === 'emit' ? (options.emitFilter ?? 'safe') : null, iso(now)).run();
+  ).bind(runId, countryCode, mode, mode === 'emit' ? options.sourceRunId : null, emitFilter, iso(now))];
   if (mode === 'dry_run') {
-    await env.REGISTRY_DB.prepare(
+    statements.push(env.REGISTRY_DB.prepare(
       `INSERT INTO landmark_cleanup_scope (run_id, area_key, name, seq, min_lat, max_lat, min_lng, max_lng, status)
        SELECT ?, place_id, name,
               ROW_NUMBER() OVER (ORDER BY name <> 'Lisboa', place_kind = 'county', name, place_id),
@@ -111,24 +114,33 @@ export async function startLandmarkCleanup(
        FROM place
        WHERE country_code = ? AND place_kind IN ${AREA_KINDS}
          AND min_lat IS NOT NULL AND max_lat IS NOT NULL AND min_lng IS NOT NULL AND max_lng IS NOT NULL`,
-    ).bind(runId, countryCode).run();
+    ).bind(runId, countryCode));
     const [minLat, maxLat, minLng, maxLng] = REST_OF_COUNTRY.box;
-    await env.REGISTRY_DB.prepare(
+    statements.push(env.REGISTRY_DB.prepare(
       `INSERT INTO landmark_cleanup_scope (run_id, area_key, name, seq, min_lat, max_lat, min_lng, max_lng, status)
        VALUES (?, ?, ?, 1000000, ?, ?, ?, ?, 'pending')`,
-    ).bind(runId, REST_OF_COUNTRY.areaKey, REST_OF_COUNTRY.name, minLat, maxLat, minLng, maxLng).run();
+    ).bind(runId, REST_OF_COUNTRY.areaKey, REST_OF_COUNTRY.name, minLat, maxLat, minLng, maxLng));
   } else {
-    await env.REGISTRY_DB.prepare(
+    statements.push(env.REGISTRY_DB.prepare(
       `INSERT INTO landmark_cleanup_scope (run_id, area_key, name, seq, min_lat, max_lat, min_lng, max_lng, status, report_r2_key)
        SELECT ?, area_key, name, seq, min_lat, max_lat, min_lng, max_lng, 'pending', report_r2_key
        FROM landmark_cleanup_scope
        WHERE run_id = ? AND status = 'completed' AND held_reason IS NULL AND to_remove > 0
-         -- an area an earlier emit of this dry run already finished is not emitted again
+         -- an area an earlier emit of this dry run already finished is not emitted again —
+         -- unless that emit covered less ('safe' before 'all'): then 'all' still owes it
          AND area_key NOT IN (
            SELECT s.area_key FROM landmark_cleanup_scope s JOIN landmark_cleanup_run r ON r.run_id = s.run_id
-           WHERE r.mode = 'emit' AND r.source_run_id = ? AND s.status = 'completed')
+           WHERE r.mode = 'emit' AND r.source_run_id = ? AND s.status = 'completed'
+             AND (r.emit_filter = 'all' OR r.emit_filter = ?))
        ORDER BY seq LIMIT ?`,
-    ).bind(runId, options.sourceRunId, options.sourceRunId, options.areaLimit ?? -1).run();
+    ).bind(runId, options.sourceRunId, options.sourceRunId, emitFilter, options.areaLimit ?? -1));
+  }
+  try {
+    await env.REGISTRY_DB.batch(statements);
+  } catch (error) {
+    // #16: idx_landmark_cleanup_one_running — another start won the race.
+    if (String(error).includes('UNIQUE')) return { error: 'another cleanup run is already running for this country' as string };
+    throw error;
   }
   const counts = await cleanupCounts(env, runId, now);
   if (counts.total === 0) {
@@ -194,7 +206,14 @@ export async function completeCleanupScope(env: Env, options: {
      WHERE run_id = ? AND area_key = ? AND worker_id = ? AND status = 'running'`,
   ).bind(iso(options.now), options.rows, options.toRemove, options.removed, options.heldReason,
     options.reportR2Key, options.runId, options.areaKey, options.workerId).run();
-  return result.meta.changes === 1;
+  if (result.meta.changes === 1) return true;
+  // The same completion, retried because its response was lost: already recorded.
+  const done = await env.REGISTRY_DB.prepare(
+    `SELECT 1 AS ok FROM landmark_cleanup_scope WHERE run_id = ? AND area_key = ? AND status = 'completed'
+       AND rows = ? AND to_remove = ? AND removed = ? AND held_reason IS ?`,
+  ).bind(options.runId, options.areaKey, options.rows, options.toRemove, options.removed, options.heldReason)
+    .first<{ ok: number }>();
+  return done?.ok === 1;
 }
 
 export async function failCleanupScope(env: Env, options: {
@@ -209,6 +228,20 @@ export async function failCleanupScope(env: Env, options: {
   return result.meta.changes === 1;
 }
 
+/**
+ * A scope at its attempt limit whose lease expired is claimable by nobody and
+ * finished by nobody: without this the run never ends and blocks the next
+ * start (review, 2026-11-28; the OSM job's parkExhaustedScopes).
+ */
+export async function parkExhaustedCleanupScopes(env: Env, runId: string, now: number): Promise<void> {
+  await env.REGISTRY_DB.prepare(
+    `UPDATE landmark_cleanup_scope SET status = 'failed', worker_id = NULL, lease_expires_at = NULL,
+       last_error = COALESCE(last_error, 'lease expired ${LANDMARK_CLEANUP_MAX_ATTEMPTS} times')
+     WHERE run_id = ? AND status = 'running' AND attempts >= ${LANDMARK_CLEANUP_MAX_ATTEMPTS}
+       AND (lease_expires_at IS NULL OR lease_expires_at <= ?)`,
+  ).bind(runId, iso(now)).run();
+}
+
 export async function releaseCleanupBatch(env: Env, options: { runId: string; workerId: string; now: number }) {
   await env.REGISTRY_DB.prepare(
     `UPDATE landmark_cleanup_scope SET status = 'pending', worker_id = NULL, lease_expires_at = NULL
@@ -218,13 +251,21 @@ export async function releaseCleanupBatch(env: Env, options: { runId: string; wo
     `UPDATE landmark_cleanup_run SET batch_worker_id = NULL, batch_lease_expires_at = NULL
      WHERE run_id = ? AND batch_worker_id = ?`,
   ).bind(options.runId, options.workerId).run();
+  await parkExhaustedCleanupScopes(env, options.runId, options.now);
   const counts = await cleanupCounts(env, options.runId, options.now);
   if (counts.claimable > 0 || counts.running > 0) return { finalized: false, counts };
+  // The checks above are separate reads; another worker can claim an area in
+  // between. The final update re-checks inside the statement itself, and does
+  // not take a lock another worker holds (review, 2026-11-28).
   const done = await env.REGISTRY_DB.prepare(
     `UPDATE landmark_cleanup_run SET status = 'done', completed_at = ?, batch_worker_id = NULL,
        batch_lease_expires_at = NULL, last_error = CASE WHEN ? > 0 THEN ? ELSE NULL END
-     WHERE run_id = ? AND status = 'running'`,
-  ).bind(iso(options.now), counts.failed, counts.failed ? `${counts.failed} area(s) failed` : null, options.runId).run();
+     WHERE run_id = ? AND status = 'running'
+       AND (batch_worker_id IS NULL OR batch_worker_id = ? OR batch_lease_expires_at <= ?)
+       AND NOT EXISTS (SELECT 1 FROM landmark_cleanup_scope
+                       WHERE run_id = ? AND status IN ('pending', 'running'))`,
+  ).bind(iso(options.now), counts.failed, counts.failed ? `${counts.failed} area(s) failed` : null, options.runId,
+    options.workerId, iso(options.now), options.runId).run();
   return { finalized: done.meta.changes === 1, counts };
 }
 

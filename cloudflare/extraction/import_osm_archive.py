@@ -169,6 +169,23 @@ def core_twin(record, grid):
     return None
 
 
+_BRAND_DICTIONARY = None
+
+
+def osm_brand(name, poi_type):
+    """The chain an OSM row belongs to, by the Overture pipeline's proven rule
+    (promote_overture_candidates.fallback_brand: the brand must LEAD the name,
+    a brand that is also an ordinary word counts only as the whole name).
+    KAN-461 review, 2026-11-28: the batches had their own matcher, which
+    compared accent-folded words anywhere in the name — the Portuguese word
+    'Nós' read as NOS and 'C & A Costa' (building materials) as C&A."""
+    global _BRAND_DICTIONARY
+    import promote_overture_candidates as promote
+    if _BRAND_DICTIONARY is None:
+        _BRAND_DICTIONARY = promote.load_brand_dictionary()
+    return promote.fallback_brand(name, poi_type, _BRAND_DICTIONARY)
+
+
 def decide(record, grid, footprints):
     if not record['dedupe_name']:
         return 'empty name'

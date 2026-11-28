@@ -15,7 +15,7 @@ Two clean-ups, one migration, nothing deleted:
     visible = 0).
 
     python3 dedupe_core_names.py --overture-csv <csv> --overture-key <key> \\
-        --imported <json from D1> --migration <sql> --report <md>
+        --imported <json from D1> --today 2026-11-16 --migration <sql> --report <md>
 """
 from __future__ import annotations
 
@@ -94,8 +94,21 @@ def main(argv=None):
     imported_ids = {r['poi_id'] for r in imported}
     addr = addresses(args.overture_csv)
 
-    # 1. today's imports that twin an older served row
-    older = [p for p in served + curated if p['type'] in ia.FOOD_FAMILY and p['id'] not in imported_ids]
+    # 1. Overture rows that twin each other. Proximity is not transitive (review,
+    #    2026-11-28): A, B, C at 0, 40 and 80 m form one group, but C is hidden only
+    #    if it is itself within 50 m of the row kept.
+    food = [p for p in served if p['type'] in ia.FOOD_FAMILY]
+    hide = []
+    for g in groups(food):
+        keep = sorted(g, key=lambda p: (0 if addr.get(p['id']) else 1, p['id']))[0]
+        hide += [(p, keep) for p in g if p is not keep
+                 and ia._metres(p['lat'], p['lng'], keep['lat'], keep['lng']) <= ia.CORE_TWIN_METRES ** 2]
+    hidden = {p['id'] for p, _ in hide}
+
+    # 2. today's imports that twin an older served row — matched only against the rows
+    #    that stay visible, so an import is never withdrawn in favour of a row step 1 hides.
+    older = [p for p in served + curated if p['type'] in ia.FOOD_FAMILY and p['id'] not in imported_ids
+             and p['id'] not in hidden]
     grid = preflight.grid_index(older)
     withdraw = []
     for r in imported:
@@ -103,13 +116,6 @@ def main(argv=None):
         twin = ia.core_twin(rec, grid)
         if twin:
             withdraw.append((r, twin))
-
-    # 2. Overture rows that twin each other
-    food = [p for p in served if p['type'] in ia.FOOD_FAMILY]
-    hide = []
-    for g in groups(food):
-        keep = sorted(g, key=lambda p: (0 if addr.get(p['id']) else 1, p['id']))[0]
-        hide += [(p, keep) for p in g if p is not keep]
 
     sql = [f'-- {TICKET}. One food-and-drink place, one row: same core name within 50 m (owner, 2026-11-16).\n'
            f'-- {len(withdraw)} KAN-461 imports withdrawn; {len(hide)} Overture twins hidden. Nothing deleted.\n\n']
