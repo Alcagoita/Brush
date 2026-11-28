@@ -767,6 +767,7 @@ export const PLACE_TYPE_LABELS: Record<string, string> = {
 
   // Shopping & retail
   beauty_salon:         'Beauty Salon',
+  barber_shop:          'Barbershop',
   bicycle_store:        'Bicycle Store',
   book_store:           'Book Store',
   car_dealer:           'Car Dealer',

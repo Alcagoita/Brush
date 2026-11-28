@@ -50,8 +50,9 @@ afterEach(() => {
 });
 
 describe('searchPlaceTypesCached', () => {
-  it('keeps the bundled POI dictionary to the curated allowlist plus Brush-only financial types', () => {
-    expect(Object.keys(enDictionary)).toHaveLength(SUPPORTED_GOOGLE_PLACE_TYPES.length + 3);
+  it('keeps the bundled POI dictionary to the curated allowlist plus Brush-only types', () => {
+    // 3 financial types, mini_market, luggage_storage, barber_shop (KAN-542).
+    expect(Object.keys(enDictionary)).toHaveLength(SUPPORTED_GOOGLE_PLACE_TYPES.length + 6);
     expect(enDictionary).toHaveProperty('cafe');
     expect(enDictionary).toHaveProperty('coffee_shop');
     expect(enDictionary).not.toHaveProperty('coffee_roastery');
@@ -74,6 +75,25 @@ describe('searchPlaceTypesCached', () => {
   ])('finds the worker-backed financial type for %p', async (language, query, type, label) => {
     setCopyLanguage(language as 'en' | 'pt-PT');
     await expect(searchPlaceTypesCached(query)).resolves.toContainEqual({ type, label });
+  });
+
+  // KAN-542: hair_care reaches only hairdressers, so barbers need their own entry.
+  it.each([
+    ['en', 'barber', 'Barbershop'],
+    ['en', 'barbershop', 'Barbershop'],
+    ['pt-PT', 'barbearia', 'Barbearia'],
+    ['pt-PT', 'barbeiro', 'Barbearia'],
+  ])('offers the barbershop for %p %p', async (language, query, label) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    const results = await searchPlaceTypesCached(query);
+    expect(results[0]).toEqual({ type: 'barber_shop', label });
+  });
+
+  it('still offers the hairdresser, not the barbershop, for cabeleireiro', async () => {
+    setCopyLanguage('pt-PT');
+    const results = await searchPlaceTypesCached('cabeleireiro');
+    expect(results[0]).toEqual({ type: 'hair_care', label: 'Cabeleireiro' });
+    expect(results.map(r => r.type)).not.toContain('barber_shop');
   });
 
   it('returns English labels from the bundled dictionary', async () => {

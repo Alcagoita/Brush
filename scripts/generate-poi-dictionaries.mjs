@@ -844,12 +844,18 @@ const mapsSource = fs.readFileSync(mapsPath, 'utf8');
 const types = extractQuotedValues(typesSource, 'export const SUPPORTED_GOOGLE_PLACE_TYPES');
 const englishOverrides = extractEnglishOverrides(mapsSource);
 
-// Brush-specific types are backed by the POI Worker rather than Google. Keep
-// them in the same bundled dictionary so More Details remains fully offline.
+// Types the picker offers beyond the Google allowlist, served by the POI
+// Worker. Keep them in the same bundled dictionary so More Details remains
+// fully offline. Not in SUPPORTED_GOOGLE_PLACE_TYPES because that list also
+// drives area downloads; the Worker already serves these through ALL_POI_TYPES.
 const APP_ONLY_TYPES = {
   currency_exchange: { en: 'Currency exchange', 'pt-PT': 'Câmbio' },
   money_transfer: { en: 'Money transfer', 'pt-PT': 'Transferência de dinheiro' },
   financial_service: { en: 'Financial service', 'pt-PT': 'Serviço financeiro' },
+  mini_market: { en: 'Mini-market', 'pt-PT': 'Minimercado' },
+  luggage_storage: { en: 'Luggage Storage', 'pt-PT': 'Depósito de Bagagem' },
+  // KAN-542: hair_care reaches only hairdressers; barbers need their own entry.
+  barber_shop: { en: 'Barbershop', 'pt-PT': 'Barbearia' },
 };
 
 const enDictionary = {};

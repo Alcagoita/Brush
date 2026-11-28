@@ -48,7 +48,6 @@
   "hotel": "Hotel",
   "ice_cream_shop": "Ice Cream Shop",
   "laundry": "Laundry",
-  "luggage_storage": "Luggage Storage",
   "library": "Library",
   "liquor_store": "Liquor Store",
   "local_government_office": "Local Government Office",
@@ -78,7 +77,6 @@
   "store": "Store",
   "subway_station": "Subway Station",
   "supermarket": "Supermarket",
-  "mini_market": "Mini-market",
   "synagogue": "Synagogue",
   "taxi_stand": "Taxi",
   "tennis_court": "Tennis Court",
@@ -93,5 +91,8 @@
   "zoo": "Zoo",
   "currency_exchange": "Currency exchange",
   "money_transfer": "Money transfer",
-  "financial_service": "Financial service"
+  "financial_service": "Financial service",
+  "mini_market": "Mini-market",
+  "luggage_storage": "Luggage Storage",
+  "barber_shop": "Barbershop"
 }
