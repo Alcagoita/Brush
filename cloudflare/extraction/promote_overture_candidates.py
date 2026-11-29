@@ -137,6 +137,22 @@ def counter_chain_types(normalized):
     return None, ()
 
 
+# KAN-478. A bulky-goods store's van-hire desk, which AllThePlaces files as a
+# car rental and names after its host: "Braga - Leroy Merlin", "Loures - IKEA".
+# Not an errand anyone tags (owner, 2026-10-04): the store is what a user
+# wants, and the store row is held on its own. A real rental business named
+# after a chain says so ("AKI Rent a Car"), so a rental word keeps the row.
+VAN_DESK_HOSTS = re.compile(
+    r'\b(leroy merlin|aki|ikea|bricot? depot|allmat|intermarche|bricomarche|maxmat|conforama)\b')
+_RENTAL_WORDS = re.compile(r'\b(rent|rental|aluguer|rentacar|car)\b')
+
+
+def is_van_desk(normalized_name, category):
+    return (category == 'car_rental_agency'
+            and bool(VAN_DESK_HOSTS.search(normalized_name))
+            and not _RENTAL_WORDS.search(normalized_name))
+
+
 # KAN-431. Decided, not undecided. `pending` means "nobody has ruled on this
 # yet" and is a backlog to work through; these have been ruled on, and
 # leaving them pending would keep re-presenting settled questions as open.
@@ -557,6 +573,8 @@ def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
     # decision one row at a time.
     if row['category'] in REJECTED_CATEGORIES:
         return 'rejected', (), (), f"rejected category: {row['category']}"
+    if is_van_desk(normalized, row['category']):
+        return 'rejected', (), (), 'van desk inside a store; the store is held on its own'
     if normalized.startswith(REJECTED_NAME_PREFIXES):
         return 'rejected', (), (), 'housing development, not a place'
 

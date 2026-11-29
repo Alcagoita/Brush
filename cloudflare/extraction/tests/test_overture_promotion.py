@@ -365,6 +365,31 @@ class LocksmithTest(DecideBase):
                 self.assertNotIn('locksmith', types)
 
 
+class VanDeskTest(DecideBase):
+    """KAN-478 — a store's van-hire desk is not a car rental, and not served."""
+
+    def test_a_desk_named_after_its_host_store_is_rejected(self):
+        for name in ('Braga - Leroy Merlin', 'Loures - IKEA', 'Setubal, AKI',
+                     'Vila Nova de Gaia - Bricot Depot Gaia', 'Barreiro - ALLMAT - Coina',
+                     'Guimaraes - Intermarche de Urgeses'):
+            with self.subTest(name=name):
+                status, types, _, reason = self.decide(name, 'car_rental_agency')
+                self.assertEqual(status, 'rejected')
+                self.assertEqual(reason, 'van desk inside a store; the store is held on its own')
+
+    def test_a_real_rental_business_keeps_its_type(self):
+        for name in ('AKI Rent a Car', 'Europcar Lisboa', 'Oporto - Rua de Santa Catarina 899'):
+            with self.subTest(name=name):
+                status, types, _, _ = self.decide(name, 'car_rental_agency')
+                self.assertEqual(status, 'promoted')
+                self.assertEqual(types[0], 'car_rental')
+
+    def test_the_store_itself_is_untouched(self):
+        status, types, _, _ = self.decide('Leroy Merlin Braga', 'hardware_store')
+        self.assertEqual(status, 'promoted')
+        self.assertEqual(types[0], 'store')
+
+
 class HairTypesFromNameTest(unittest.TestCase):
     def setUp(self):
         import promote_overture_candidates as promote
