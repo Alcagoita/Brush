@@ -114,6 +114,27 @@ def hair_types_from_name(normalized):
     return frozenset(t for t, said in (('barber', barber), ('hairdresser', hairdresser)) if said)
 
 
+# KAN-476. The key-counter chains are what they are on every branch, as
+# KAN-448 ruled for store chains: Overture files Chaviarte under grocery_store
+# and Bota Minuto under convenience_store and shoe_store, and the name adding
+# a type would leave a supermarket first. The chain's types replace the
+# category's. Matched as whole words of the normalized name.
+COUNTER_CHAIN_TYPES = {
+    'chaviarte': ('locksmith',),
+    'mister minit': ('shoe_repair', 'locksmith'),
+    'bota minuto': ('shoe_repair', 'locksmith'),
+    'botaminuto': ('shoe_repair', 'locksmith'),
+}
+
+
+def counter_chain_types(normalized):
+    padded = f' {normalized} '
+    for chain, chain_types in COUNTER_CHAIN_TYPES.items():
+        if f' {chain} ' in padded:
+            return chain, chain_types
+    return None, ()
+
+
 # KAN-431. Decided, not undecided. `pending` means "nobody has ruled on this
 # yet" and is a backlog to work through; these have been ruled on, and
 # leaving them pending would keep re-presenting settled questions as open.
@@ -133,6 +154,9 @@ REJECTED_CATEGORIES = frozenset({
     'car_dealer', 'used_car_dealer', 'motorcycle_dealer', 'truck_dealer',
     'boat_dealer', 'automobile_leasing', 'motorsport_vehicle_dealer',
     'car_broker', 'commercial_vehicle_dealer', 'scooter_dealers',
+    # KAN-476. A car-parts maker is not an errand either: `Brose Sistemas de
+    # Fechaduras para Automóveis` would otherwise become a locksmith by name.
+    'auto_manufacturers_and_distributors',
     'lawyer', 'insurance_agency', 'psychologist',
     'community_services_non_profits',
     'dance_school', 'driving_school',
@@ -666,6 +690,12 @@ def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
             if inferred not in types:
                 types.append(inferred)
                 reason = reason or f'name: {inferred}'
+
+    chain, chain_types = counter_chain_types(normalized)
+    if chain and all(t in reachable for t in chain_types):
+        types = [reachable[t] for t in chain_types]
+        attributes = [(d, v) for d, v in attributes if d not in ('store_kind', 'food_cuisine')]
+        reason = f"chain {chain}: {'+'.join(types)}"
 
     # KAN-475. The name settles barber vs hairdresser: drop the kind it
     # contradicts, add the kind it states. Untouched when the name is silent.

@@ -122,7 +122,7 @@ export type PoiType =
   // once they are standing in one. Vehicle repair is deliberately absent:
   // when a car breaks the user searches for it directly, so it is never a
   // "you happen to be nearby" errand.
-  | 'phone_repair' | 'shoe_repair' | 'clothing_repair'
+  | 'phone_repair' | 'shoe_repair' | 'clothing_repair' | 'locksmith'
   | 'lottery' | 'tobacco' | 'tea' | 'juice' | 'luggage_storage'
   // KAN-412. Types the classifiers were already writing with nowhere for a
   // search to reach them — 64 such types held 75,977 rows. These are the
@@ -188,6 +188,8 @@ export const POI_CATALOG: { type: PoiType }[] = [
   { type: 'ice_cream' }, { type: 'tea' }, { type: 'juice' },
   { type: 'tattoo' },
   { type: 'phone_repair' }, { type: 'shoe_repair' }, { type: 'clothing_repair' },
+  // KAN-476. Keys and locks; a shop that also repairs shoes carries both.
+  { type: 'locksmith' },
   { type: 'lottery' }, { type: 'tobacco' }, { type: 'luggage_storage' },
   // KAN-412. Catalog and free-text only — none of these joins
   // QUICK_ACTIONABLE_POI_TYPES. People reach for them specifically ("find a
@@ -426,7 +428,7 @@ export interface Category {
 
 /** Which POI types can appear on tasks of each category. */
 export const CATEGORY_POI_MAP: Record<CategoryKey, PoiType[]> = {
-  errands:  ['supermarket', 'mini_market', 'atm', 'pharmacy', 'bank', 'currency_exchange', 'money_transfer', 'financial_service', 'post', 'store', 'bakery', 'florist', 'tobacco', 'luggage_storage'],
+  errands:  ['supermarket', 'mini_market', 'atm', 'pharmacy', 'bank', 'currency_exchange', 'money_transfer', 'financial_service', 'post', 'store', 'bakery', 'florist', 'tobacco', 'luggage_storage', 'locksmith'],
   health:   ['pharmacy', 'clinic', 'gym'],
   personal: ['cafe', 'restaurant', 'bar', 'park', 'salon', 'ice_cream', 'tattoo', 'haircut', 'barber', 'hairdresser', 'nail_salon'],
   work:     ['library', 'school'],
@@ -599,6 +601,7 @@ export const POI_OSM_TAGS: Record<PoiType, OsmTagSelector> = {
   // repair-only tag.
   phone_repair:    { key: 'shop',  value: 'mobile_phone' },
   shoe_repair:     { key: 'craft', value: 'shoemaker' },
+  locksmith:       { key: 'shop',  value: 'locksmith' },
   clothing_repair: { key: 'craft', value: 'tailor' },
   lottery:         { key: 'shop',  value: 'lottery' },
   tobacco:         { key: 'shop',  value: 'tobacco' },
@@ -857,6 +860,7 @@ export const POI_GEOFENCE_RADIUS: Record<PoiType, number> = {
   // counter is a doorway, not a forecourt.
   phone_repair:    50,
   shoe_repair:     50,
+  locksmith:       50,
   clothing_repair: 50,
   lottery:         50,
   tobacco:         50,

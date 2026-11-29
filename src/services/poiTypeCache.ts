@@ -129,6 +129,15 @@ const POI_CONCEPTS: PoiConcept[] = [
     },
   },
   {
+    // KAN-476: the same words the title rules map to locksmith.
+    intents: [],
+    types: ['locksmith'],
+    terms: {
+      en: ['locksmith', 'key cutting', 'spare key', 'keys and locks'],
+      'pt-PT': ['chaves e fechaduras', 'cópia de chaves', 'fechadura', 'chaveiro'],
+    },
+  },
+  {
     // KAN-542: same words the title rules map to barber (poiInference.ts).
     intents: [],
     types: ['barber'],

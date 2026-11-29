@@ -125,6 +125,10 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     alterations: 'clothing_repair', 'clothing repair': 'clothing_repair',
     'take up trousers': 'clothing_repair', 'hem trousers': 'clothing_repair',
     seamstress: 'clothing_repair',
+    // ── locksmith (KAN-476) ──
+    locksmith: 'locksmith', 'key cutting': 'locksmith', 'cut a key': 'locksmith',
+    'cut keys': 'locksmith', 'spare key': 'locksmith', 'copy a key': 'locksmith',
+    'duplicate key': 'locksmith', 'change the lock': 'locksmith', 'new lock': 'locksmith',
     // ── lottery ──
     lottery: 'lottery', 'lottery ticket': 'lottery', euromillions: 'lottery',
     'scratch card': 'lottery',
@@ -280,6 +284,13 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     // retrosaria and tecidos are SHOPS, not alterations — same trap.
     'arranjos de roupa': 'clothing_repair', arranjos: 'clothing_repair',
     costureira: 'clothing_repair', 'bainha': 'clothing_repair',
+    // KAN-476. Phrases, never a bare `chave`: "levantar as chaves" is
+    // collecting keys from someone, not a locksmith errand.
+    'cópia de chave': 'locksmith', 'cópia da chave': 'locksmith', 'cópias de chaves': 'locksmith',
+    'copiar a chave': 'locksmith', 'copiar chave': 'locksmith', 'fazer uma chave': 'locksmith',
+    'chave suplente': 'locksmith', 'duplicar chave': 'locksmith', 'duplicar a chave': 'locksmith',
+    fechadura: 'locksmith', 'mudar a fechadura': 'locksmith', 'trocar a fechadura': 'locksmith',
+    'chaves e fechaduras': 'locksmith', chaveiro: 'locksmith',
     'apertar calças': 'clothing_repair',
     // ── lottery ──
     lotaria: 'lottery', lotarias: 'lottery', euromilhões: 'lottery',

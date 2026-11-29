@@ -330,6 +330,8 @@
   "sewing_and_alterations": { "poi_type": "clothing_repair" },
   "shaved_ice_shop": { "poi_type": "ice_cream" },
   "shoe_repair": { "poi_type": "shoe_repair" },
+  "key_and_locksmith": { "poi_type": "locksmith" },
+  "locksmith": { "poi_type": "locksmith" },
   "shoe_store": { "poi_type": "store", "store_kind": "shoes" },
   "skate_park": { "poi_type": "park" },
   "skate_shop": { "poi_type": "store", "store_kind": "sports" },

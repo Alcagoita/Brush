@@ -53,9 +53,9 @@ afterEach(() => {
 describe('searchPlaceTypesCached', () => {
   it('keeps the bundled POI dictionary to the curated allowlist plus Brush-only types', () => {
     // 3 financial types, mini_market, luggage_storage, barber (KAN-542),
-    // hairdresser and haircut (KAN-475), minus Google's hair_care, which
-    // hairdresser replaces.
-    expect(Object.keys(enDictionary)).toHaveLength(SUPPORTED_GOOGLE_PLACE_TYPES.length + 7);
+    // hairdresser and haircut (KAN-475), locksmith (KAN-476), minus Google's
+    // hair_care, which hairdresser replaces.
+    expect(Object.keys(enDictionary)).toHaveLength(SUPPORTED_GOOGLE_PLACE_TYPES.length + 8);
     expect(enDictionary).not.toHaveProperty('hair_care');
     expect(enDictionary).toHaveProperty('cafe');
     expect(enDictionary).toHaveProperty('coffee_shop');
@@ -113,6 +113,19 @@ describe('searchPlaceTypesCached', () => {
     setCopyLanguage(language as 'en' | 'pt-PT');
     const results = await searchPlaceTypesCached(query);
     expect(results[0]).toEqual({ type: 'haircut', label });
+    expect(isCatalogPoiType(results[0].type)).toBe(true);
+  });
+
+  // KAN-476: reachable from the dictionary in both languages, as the catalog type.
+  it.each([
+    ['en', 'locksmith', 'Locksmith'],
+    ['en', 'key cutting', 'Locksmith'],
+    ['pt-PT', 'chaves e fechaduras', 'Chaves e fechaduras'],
+    ['pt-PT', 'cópia de chaves', 'Chaves e fechaduras'],
+  ])('offers the locksmith for %p %p', async (language, query, label) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    const results = await searchPlaceTypesCached(query);
+    expect(results[0]).toEqual({ type: 'locksmith', label });
     expect(isCatalogPoiType(results[0].type)).toBe(true);
   });
 

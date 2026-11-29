@@ -320,6 +320,51 @@ class HairKindTest(DecideBase):
         self.assertEqual(list(types), ['tattoo', 'barber'])
 
 
+class LocksmithTest(DecideBase):
+    """KAN-476 — keys and locks have a type; the counter chains carry both."""
+
+    def test_a_keys_and_locks_shop_in_generic_shopping_is_a_locksmith(self):
+        status, types, _, _ = self.decide('Casa das Fechaduras de Mem Martins', 'shopping')
+        self.assertEqual(status, 'promoted')
+        self.assertEqual(types, ('locksmith',))
+
+    def test_a_counter_chain_is_both_shoe_repair_and_locksmith(self):
+        _, types, _, _ = self.decide('Mister Minit', 'shoe_repair')
+        self.assertEqual(types, ('shoe_repair', 'locksmith'))
+
+    def test_the_chain_replaces_a_wrong_category(self):
+        # Overture's own categories for real branches in production.
+        for name, category, expected in (
+                ('Chaviarte Caldas da Rainha', 'grocery_store', ('locksmith',)),
+                ('Botaminuto Lagoa- Serviços rápidos de conveniência', 'convenience_store',
+                 ('shoe_repair', 'locksmith')),
+                ('Bota Minuto, Atrium Saldanha', 'shoe_store', ('shoe_repair', 'locksmith')),
+                ('Mister Minit', 'hardware_store', ('shoe_repair', 'locksmith'))):
+            with self.subTest(name=name):
+                status, types, attributes, _ = self.decide(name, category)
+                self.assertEqual(status, 'promoted')
+                self.assertEqual(types, expected)
+                self.assertNotIn('store_kind', [d for d, _ in attributes])
+
+    def test_a_hardware_store_that_cuts_keys_keeps_its_category_first(self):
+        _, types, _, _ = self.decide('Locksmith Pro', 'hardware_store')
+        self.assertEqual(types[0], 'store')
+        self.assertIn('locksmith', types)
+
+    def test_the_overture_category_maps_to_locksmith(self):
+        _, types, _, _ = self.decide('Serviço 24h', 'key_and_locksmith')
+        self.assertEqual(types, ('locksmith',))
+
+    def test_the_town_the_surname_and_the_singular_are_not_locksmiths(self):
+        for name, category in (('Chaves Termas e Spa', 'hot_springs'),
+                               ('Café Fechadura', 'coffee_shop'),
+                               ('Deomilio Francisco Chaveiro', 'shopping'),
+                               ('Chaves e Casanova', 'pharmacy')):
+            with self.subTest(name=name):
+                _, types, _, _ = self.decide(name, category)
+                self.assertNotIn('locksmith', types)
+
+
 class HairTypesFromNameTest(unittest.TestCase):
     def setUp(self):
         import promote_overture_candidates as promote

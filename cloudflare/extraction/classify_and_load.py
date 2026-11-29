@@ -73,6 +73,15 @@ NAME_TYPE_KEYWORDS = {
     # these three repair phones alongside everything else they sell, and a
     # user with a cracked screen needs to find them.
     'iservices': 'phone_repair', 'worten': 'phone_repair', 'fnac': 'phone_repair',
+    # KAN-476. Keys and locks. `fechaduras` only in the plural, which is how
+    # a shop signs itself: the singular names a café and a rock-art station.
+    # Never `chaves` (a town, and a surname) or `chaveiro` (pt-BR, and a
+    # surname here). The two counter chains cut keys AND repair shoes.
+    'fechaduras': 'locksmith', 'locksmith': 'locksmith',
+    'copia de chaves': 'locksmith', 'duplicacao de chaves': 'locksmith',
+    'chaviarte': 'locksmith', 'fichet': 'locksmith',
+    'powerchav': 'locksmith', 'duplichaves': 'locksmith',
+    'mister minit': 'locksmith', 'bota minuto': 'locksmith', 'botaminuto': 'locksmith',
     'snack bar': 'cafe', 'snackbar': 'cafe', 'cafetaria': 'cafe', 'cafeteria': 'cafe',
     # KAN-401: four distinct errands. A barbearia is men's hair, a
     # cabeleireiro is hair for women and unisex, a salao is full service.
@@ -115,9 +124,17 @@ NAME_TYPE_KEYWORDS = {
 # Portuguese venue names pluralize freely ("Cabeleireiros Sofia"), so each
 # term matches an optional trailing s. Word boundaries keep `padaria` from
 # firing inside `empadaria`.
+# KAN-476. A name that states a second type: the counter chains cut keys AND
+# repair shoes. Kept apart so NAME_TYPE_KEYWORDS stays one type per term,
+# which its other readers rely on.
+NAME_ALSO_TYPES = {
+    'mister minit': 'shoe_repair', 'bota minuto': 'shoe_repair', 'botaminuto': 'shoe_repair',
+}
+
 _NAME_TYPE_PATTERNS = tuple(
     (re.compile(rf'\b{re.escape(term)}s?\b'), poi_type)
-    for term, poi_type in NAME_TYPE_KEYWORDS.items()
+    for keywords in (NAME_TYPE_KEYWORDS, NAME_ALSO_TYPES)
+    for term, poi_type in keywords.items()
 )
 
 
