@@ -16,7 +16,7 @@ import {
 } from '@react-native-firebase/firestore';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
 import { getCurrentWeekBoundaries, todayISO } from '../../utils/date';
-import type { Task, User } from '../../types';
+import type { PoiType, Task, User } from '../../types';
 import { tasksRef, taskRef, userRef, learnedPlaceCountsRef, learnedPlaceCountRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import type { LearnedPlace } from '../learnedPlaces';
@@ -137,6 +137,26 @@ async function applyTaskDoneOfflineFallback(
  * Add a new task for the given user.
  * Returns the auto-generated Firestore document ID.
  */
+
+/**
+ * KAN-475. Before the picker was keyed on catalog types, a hairdresser task
+ * was saved as Google's `hair_care`. The offline cache and the centre
+ * inventory only know `hairdresser`, so those tasks found nothing offline.
+ * Read them as `hairdresser`; the stored document is left as it is.
+ */
+const LEGACY_TASK_POI: Record<string, PoiType> = { hair_care: 'hairdresser' };
+
+export function normalizeLegacyTaskPoi(task: Task): Task {
+  const poi = task.poi && Object.prototype.hasOwnProperty.call(LEGACY_TASK_POI, task.poi)
+    ? LEGACY_TASK_POI[task.poi]
+    : undefined;
+  return poi ? { ...task, poi } : task;
+}
+
+function mapTaskDocs(snap: Parameters<typeof mapSnapshotDocs>[0]): Task[] {
+  return mapSnapshotDocs<Task>(snap).map(normalizeLegacyTaskPoi);
+}
+
 export async function addTask(
   uid: string,
   data: Omit<Task, 'id' | 'createdAt' | 'completedAt' | 'pendingSync'>,
@@ -158,7 +178,7 @@ export async function getScheduledTasksForDate(uid: string, date: string): Promi
     orderBy('createdAt', 'asc'),
   );
   const snap = await getDocs(q);
-  return mapSnapshotDocs<Task>(snap);
+  return mapTaskDocs(snap);
 }
 
 /**
@@ -246,7 +266,7 @@ export async function ensureCurrentDay(
     orderBy('createdAt', 'asc'),
   );
   const snap = await getDocs(activeQuery);
-  const tasks = sortTasksByCreatedAt(filterActiveTasksForDate(mapSnapshotDocs<Task>(snap), today));
+  const tasks = sortTasksByCreatedAt(filterActiveTasksForDate(mapTaskDocs(snap), today));
 
   return { tasks, persistence: Promise.resolve() };
 }
@@ -281,9 +301,9 @@ export async function getTasksForMonth(uid: string, yearMonth: string): Promise<
   ]);
 
   const byId = new Map<string, Task>();
-  for (const t of mapSnapshotDocs<Task>(byScheduledDate)) { byId.set(t.id, t); }
-  for (const t of mapSnapshotDocs<Task>(byDate))       { byId.set(t.id, t); }
-  for (const t of mapSnapshotDocs<Task>(byOriginDate)) { byId.set(t.id, t); }
+  for (const t of mapTaskDocs(byScheduledDate)) { byId.set(t.id, t); }
+  for (const t of mapTaskDocs(byDate))       { byId.set(t.id, t); }
+  for (const t of mapTaskDocs(byOriginDate)) { byId.set(t.id, t); }
   return [...byId.values()];
 }
 
@@ -496,7 +516,7 @@ export async function backfillLearnedPlaceCounts(uid: string): Promise<void> {
 
   const q = query(tasksRef(uid), where('completedPlaceId', '!=', null));
   const snap = await getDocs(q);
-  const tasks = mapSnapshotDocs<Task>(snap);
+  const tasks = mapTaskDocs(snap);
 
   const counts = new Map<string, { name: string; poiType: string; visitCount: number }>();
   for (const task of tasks) {

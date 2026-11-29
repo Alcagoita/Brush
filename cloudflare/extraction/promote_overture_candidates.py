@@ -29,6 +29,7 @@ arrived, not from reading a taxonomy.
 Usage:
   python3 promote_overture_candidates.py --sql-out <dir> [--batch 10000] [--dry-run]
 """
+import re
 import argparse
 import json
 import os
@@ -82,6 +83,35 @@ NAME_OUTRANKS_CATEGORY = frozenset({
     'spas', 'beauty_salon', 'hair_salon', 'barber',
     'personal_or_beauty_service', 'personal_care_services',
 })
+
+
+# KAN-475. A row typed both `barber` and `hairdresser` answers both searches,
+# so a man asking for a barbershop is offered women's salons and the reverse
+# (355 rows nationally). The name and the category each add a type, and
+# nothing removed the one the name contradicts. When the name says which
+# kind of hair place it is, the other kind goes; a name that says both
+# ("Cabeleireiro barbeiro ...") keeps both. A cabeleireiro "de homens" is a
+# barbershop. Matched on the normalized name (lower case, no accents).
+HAIR_TYPES = frozenset({'barber', 'hairdresser'})
+_BARBER_WORDS = re.compile(r'\b(barbearias?|barbeiros?|barbers?|barbershops?|barber shops?)\b')
+_HAIRDRESSER_WORDS = re.compile(
+    r'\b(cabeleireir[oa]s?|hairdressers?|hair salons?|hair studios?|hairstudios?)\b')
+_MENS_WORDS = re.compile(r'\b(homem|homens|masculin[oa]s?|men|mens|men s)\b')
+_WOMENS_OR_UNISEX_WORDS = re.compile(
+    r'\b(senhoras?|mulher(es)?|feminin[oa]s?|women|womens|women s|unisse?xo|unissex|unisex)\b')
+
+
+def hair_types_from_name(normalized):
+    """The hair place kinds a normalized name states: a subset of HAIR_TYPES."""
+    if not normalized:
+        return frozenset()
+    barber = bool(_BARBER_WORDS.search(normalized))
+    hairdresser = bool(_HAIRDRESSER_WORDS.search(normalized))
+    if (hairdresser and not barber and _MENS_WORDS.search(normalized)
+            and not _WOMENS_OR_UNISEX_WORDS.search(normalized)):
+        # "Cabeleireiro de Homens": a men's hairdresser is a barbershop.
+        return frozenset({'barber'})
+    return frozenset(t for t, said in (('barber', barber), ('hairdresser', hairdresser)) if said)
 
 
 # KAN-431. Decided, not undecided. `pending` means "nobody has ruled on this
@@ -636,6 +666,26 @@ def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
             if inferred not in types:
                 types.append(inferred)
                 reason = reason or f'name: {inferred}'
+
+    # KAN-475. The name settles barber vs hairdresser: drop the kind it
+    # contradicts, add the kind it states. Untouched when the name is silent.
+    stated = [reachable[t] for t in sorted(hair_types_from_name(normalized)) if t in reachable]
+    hair_served = {reachable[t] for t in HAIR_TYPES if t in reachable}
+    if stated and set(types) & hair_served:
+        # A contradicted kind is replaced in its own position, so the rank
+        # of everything else (a tattoo studio's `tattoo` first) never moves.
+        missing = [t for t in stated if t not in types]
+        kept = []
+        for t in types:
+            if t in hair_served and t not in stated:
+                if missing:
+                    kept.append(missing.pop(0))
+            else:
+                kept.append(t)
+        kept += missing
+        if kept != list(types):
+            types = kept
+            reason = f"name decides hair: {'+'.join(t for t in types if t in hair_served)}"
 
     # A miradouro, but only when the category already says outdoor place.
     if (VIEWPOINT_NAME in normalized and 'viewpoint' in reachable

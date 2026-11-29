@@ -41,7 +41,6 @@
   "golf_course": "Campo de golfe",
   "grocery_store": "Mercearia",
   "gym": "Ginásio",
-  "hair_care": "Cabeleireiro",
   "hiking_area": "Área de caminhadas",
   "historical_landmark": "Marco histórico",
   "hospital": "Hospital",
@@ -94,5 +93,7 @@
   "financial_service": "Serviço financeiro",
   "mini_market": "Minimercado",
   "luggage_storage": "Depósito de Bagagem",
-  "barber": "Barbearia"
+  "barber": "Barbearia",
+  "hairdresser": "Cabeleireiro",
+  "haircut": "Corte de cabelo"
 }

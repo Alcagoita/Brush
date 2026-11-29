@@ -112,6 +112,23 @@ const POI_CONCEPTS: PoiConcept[] = [
     },
   },
   {
+    // KAN-475: a haircut searches both kinds of place (POI_SEARCH_TYPES).
+    intents: [],
+    types: ['haircut'],
+    terms: {
+      en: ['haircut', 'hair cut', 'cut my hair'],
+      'pt-PT': ['corte de cabelo', 'cortar o cabelo', 'cortar cabelo'],
+    },
+  },
+  {
+    intents: [],
+    types: ['hairdresser'],
+    terms: {
+      en: ['hairdresser', 'hair salon'],
+      'pt-PT': ['cabeleireiro', 'cabeleireira'],
+    },
+  },
+  {
     // KAN-542: same words the title rules map to barber (poiInference.ts).
     intents: [],
     types: ['barber'],

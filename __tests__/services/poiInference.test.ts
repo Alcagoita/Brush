@@ -77,7 +77,10 @@ describe('inferPoiFromRules (en)', () => {
   });
 
   it('keeps the four hair and beauty errands apart', () => {
-    expect(inferPoiFromRules('need a haircut')).toBe('hairdresser');
+    // KAN-475: a haircut does not say whose hair, so it searches both places.
+    expect(inferPoiFromRules('need a haircut')).toBe('haircut');
+    expect(inferPoiFromRules('cut my hair')).toBe('haircut');
+    expect(inferPoiFromRules('go to the hairdresser')).toBe('hairdresser');
     expect(inferPoiFromRules('go to the barbershop')).toBe('barber');
     expect(inferPoiFromRules('book a manicure')).toBe('nail_salon');
   });
@@ -137,7 +140,8 @@ describe('inferPoiFromRules (pt-PT)', () => {
 
   it('keeps barbearia, cabeleireiro and manicure apart', () => {
     expect(inferPoiFromRules('ir à barbearia', 'pt-PT')).toBe('barber');
-    expect(inferPoiFromRules('cortar o cabelo', 'pt-PT')).toBe('hairdresser');
+    expect(inferPoiFromRules('cortar o cabelo', 'pt-PT')).toBe('haircut');
+    expect(inferPoiFromRules('ir à cabeleireira', 'pt-PT')).toBe('hairdresser');
     expect(inferPoiFromRules('fazer as unhas', 'pt-PT')).toBe('nail_salon');
   });
 
@@ -202,7 +206,7 @@ describe('inferPoiFromRules: all built-in types (en)', () => {
     ['shop at the mall',        'store'],
     ['buy flowers',             'florist'],
     ['dentist checkup',         'clinic'],
-    ['book a haircut',          'hairdresser'],
+    ['book a haircut',          'haircut'],
     ['catch the bus',           'bus'],
     ['pick up kids from school','school'],
     ['exchange money',          'currency_exchange'],
@@ -229,7 +233,7 @@ describe('inferPoiFromRules: extended types (pt-PT)', () => {
     ['comprar no centro comercial', 'store'],
     ['comprar flores',           'florist'],
     ['consulta no médico',       'clinic'],
-    ['corte de cabelo',          'hairdresser'],
+    ['corte de cabelo',          'haircut'],
     ['apanhar o autocarro',      'bus'],
     ['reunião de pais',          'school'],
     ['trocar câmbio',            'currency_exchange'],

@@ -27,7 +27,10 @@ def _row(name, category, **overrides):
     return row
 
 
-class DecideTest(unittest.TestCase):
+class DecideBase(unittest.TestCase):
+    """Fixture and helper only. No tests here, so subclasses run their own
+    tests and nothing is inherited and run twice."""
+
     def setUp(self):
         import analyse_poi_candidates as analyse
         import promote_overture_candidates as promote
@@ -52,6 +55,8 @@ class DecideTest(unittest.TestCase):
         return self.promote.decide(
             _row(name, category), self.mapping, self.reachable, self.brands)
 
+
+class DecideTest(DecideBase):
     def test_a_mapped_category_promotes_to_its_type(self):
         status, types, attributes, reason = self.decide('Farmácia Nabais', 'pharmacy')
         self.assertEqual(status, 'promoted')
@@ -271,7 +276,80 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(types[0], 'pharmacy')
 
 
-class ViewpointTest(DecideTest):
+class HairKindTest(DecideBase):
+    """KAN-475 — the name settles barber vs hairdresser; both only when it says both."""
+
+    def test_a_cabeleireiro_filed_under_barber_is_a_hairdresser_only(self):
+        _, types, _, reason = self.decide('Taveira Cabeleireiros', 'barber')
+        self.assertIn('hairdresser', types)
+        self.assertNotIn('barber', types)
+        self.assertEqual(reason, 'name decides hair: hairdresser')
+
+    def test_a_barbearia_filed_under_hairdresser_is_a_barber_only(self):
+        _, types, _, _ = self.decide('Barbearia Ritz', 'hairdresser')
+        self.assertEqual(types[0], 'barber')
+        self.assertNotIn('hairdresser', types)
+
+    def test_a_name_that_says_both_keeps_both(self):
+        _, types, _, _ = self.decide('Cabeleireiro barbeiro renascer de novo', 'hair_salon')
+        self.assertIn('barber', types)
+        self.assertIn('hairdresser', types)
+
+    def test_a_mens_cabeleireiro_is_a_barbershop(self):
+        _, types, _, _ = self.decide('Gusbarber Cabeleireiro de Homens Barbear', 'barber')
+        self.assertEqual([t for t in types if t in ('barber', 'hairdresser')], ['barber'])
+
+    def test_a_unisex_cabeleireiro_stays_a_hairdresser(self):
+        _, types, _, _ = self.decide('Cabeleireiro Unissexo Homens e Senhoras', 'hair_salon')
+        self.assertEqual([t for t in types if t in ('barber', 'hairdresser')], ['hairdresser'])
+
+    def test_a_silent_name_leaves_the_category(self):
+        _, types, _, _ = self.decide('Studio 21', 'barber')
+        self.assertEqual(types[0], 'barber')
+        self.assertNotIn('hairdresser', types)
+
+    def test_a_unissex_cabeleireiro_for_men_stays_a_hairdresser(self):
+        _, types, _, _ = self.decide('Cabeleireiro Unissex Homens', 'hair_salon')
+        self.assertEqual([t for t in types if t in ('barber', 'hairdresser')], ['hairdresser'])
+
+    def test_the_replacement_takes_the_contradicted_kinds_place(self):
+        # The name only settles the hair kind; whatever ranked first stays first.
+        mapping = {**self.mapping, 'tattoo_and_hair': {'poi_type': 'tattoo', 'also_types': ['hairdresser']}}
+        _, types, _, _ = self.promote.decide(
+            _row('Barbearia Tinta', 'tattoo_and_hair'), mapping, self.reachable, self.brands)
+        self.assertEqual(list(types), ['tattoo', 'barber'])
+
+
+class HairTypesFromNameTest(unittest.TestCase):
+    def setUp(self):
+        import promote_overture_candidates as promote
+        self.hair = promote.hair_types_from_name
+
+    def test_edge_cases(self):
+        cases = {
+            'barbearia do ze': {'barber'},
+            'barber shop lisboa': {'barber'},
+            'gusbarber': set(),              # not a word on its own
+            'cabeleireira rita': {'hairdresser'},
+            'hair studio 21': {'hairdresser'},
+            'cabeleireiro de homens': {'barber'},
+            'cabeleireiro masculino': {'barber'},
+            'cabeleireiro barbeiro': {'barber', 'hairdresser'},
+            'cabeleireiro unissexo homens': {'hairdresser'},
+            'cabeleireiro unissex homens': {'hairdresser'},
+            'cabeleireiro de homem casablanca': {'barber'},  # singular homem
+            '19 men s hair studio': {'barber'},
+            'cabeleireiro women': {'hairdresser'},
+            'women s hair studio men': {'hairdresser'},
+            'estetica e unhas': set(),
+            '': set(),
+        }
+        for name, expected in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(set(self.hair(name)), expected)
+
+
+class ViewpointTest(DecideBase):
     """KAN-431 — a miradouro is recovered by name, but only on an outdoor host."""
 
     def test_a_landmark_named_miradouro_gains_viewpoint(self):

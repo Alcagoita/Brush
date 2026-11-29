@@ -41,6 +41,7 @@ import NetInfo from '@react-native-community/netinfo';
 import { poiApiGet, PoiApiError } from './poiApi';
 import { getDistanceMeters } from './geoDistance';
 import { getWifiOnlyDownloads, HABITAT_RADIUS_M } from './habitatCache';
+import { searchTypesFor } from '../types';
 
 // ─── Wire shapes ──────────────────────────────────────────────────────────────
 
@@ -303,16 +304,26 @@ export function searchVenueUnits(venueId: string, query: VenueUnitQuery): VenueU
   try {
     const meta = getVenueInventory(venueId);
     if (!meta?.complete) { return []; }
+    // KAN-475. A search type (`haircut`) has no units of its own: ask for the
+    // real types it expands to. A unit carrying both is still one unit.
+    const rowTypes = searchTypesFor(query.poiType);
+    const typeList = rowTypes.map(() => '?').join(',');
     const rows = getDb().getAllSync<{
       unit_key: string; poi_type: string; primary_poi_type: string; source: VenueUnitWire['source'];
       poi_id: string; name: string; name_local: string | null; name_local_lang: string | null;
       names_json: string | null; country_code: string | null; lat: number; lng: number;
       floor: string | null; brand: string | null; attributes_json: string;
     }>(
-      `SELECT * FROM venue_unit WHERE venue_id = ? AND poi_type = ?${query.brand ? ' AND brand = ?' : ''}`,
-      query.brand ? [venueId, query.poiType, query.brand] : [venueId, query.poiType],
+      `SELECT * FROM venue_unit WHERE venue_id = ? AND poi_type IN (${typeList})${query.brand ? ' AND brand = ?' : ''}`,
+      query.brand ? [venueId, ...rowTypes, query.brand] : [venueId, ...rowTypes],
     );
-    const units = rows.map(row => ({
+    const seen = new Set<string>();
+    const uniqueRows = rows.filter(row => {
+      if (seen.has(row.unit_key)) { return false; }
+      seen.add(row.unit_key);
+      return true;
+    });
+    const units = uniqueRows.map(row => ({
       key: row.unit_key, poiId: row.poi_id, source: row.source, poiType: row.poi_type,
       primaryPoiType: row.primary_poi_type, name: row.name, nameLocal: row.name_local,
       nameLocalLang: row.name_local_lang,

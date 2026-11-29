@@ -20,7 +20,7 @@ const ALL_BUILT_IN_TYPES: PoiType[] = [
   'clinic', 'salon', 'bus', 'school', 'bakery', 'florist', 'bar',
   'currency_exchange', 'money_transfer',
   'financial_service', 'ice_cream', 'tattoo',
-  'barber', 'hairdresser', 'nail_salon',
+  'haircut', 'barber', 'hairdresser', 'nail_salon',
   // KAN-411
   'phone_repair', 'shoe_repair', 'clothing_repair', 'lottery', 'tobacco', 'tea', 'juice',
   // KAN-412
@@ -120,6 +120,8 @@ describe('POI_GOOGLE_TYPES', () => {
       'lake', 'island', 'surf_spot', 'hot_spring',
       'nature_preserve', 'plaza', 'bridge', 'lighthouse',
       'marina', 'theatre', 'music_venue',
+      // KAN-475: a search over barber + hairdresser, not a kind of place.
+      'haircut',
     ];
     const googleBackedTypes = ALL_BUILT_IN_TYPES.filter(
       type => !notGoogleBacked.includes(type),

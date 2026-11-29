@@ -271,3 +271,32 @@ describe('offline lookup', () => {
     expect(searchVenueUnits('alma-shopping', { poiType: 'store' })).toEqual([]);
   });
 });
+
+describe('KAN-475 haircut search in a centre', () => {
+  beforeEach(async () => {
+    serve({
+      'alma-shopping': {
+        version: 'v1',
+        units: [
+          unit('community:a:barbearia', 'Barbearia Alma', { primary_poi_type: 'barber', types: ['barber'], floor: '1' }),
+          unit('community:a:cabeleireiro', 'Cabeleireiro Rita', { primary_poi_type: 'hairdresser', types: ['hairdresser'], floor: '0' }),
+          unit('community:a:ambos', 'Cabeleireiro e Barbearia Sol', { primary_poi_type: 'hairdresser', types: ['hairdresser', 'barber'], floor: '2' }),
+          unit('community:a:unhas', 'Unhas Já', { primary_poi_type: 'nail_salon', types: ['nail_salon'], floor: '0' }),
+        ],
+      },
+    }, [ALMA]);
+    await refreshVenueInventoriesIfDue(NEAR_ALMA.lat, NEAR_ALMA.lng, T0);
+  });
+
+  it('a haircut finds barbershops and hairdressers, a shop doing both once', () => {
+    expect(searchVenueUnits('alma-shopping', { poiType: 'haircut' }).map(u => u.name))
+      .toEqual(['Cabeleireiro Rita', 'Barbearia Alma', 'Cabeleireiro e Barbearia Sol']);
+  });
+
+  it('barber and hairdresser still answer only their own type', () => {
+    expect(searchVenueUnits('alma-shopping', { poiType: 'barber' }).map(u => u.name))
+      .toEqual(['Barbearia Alma', 'Cabeleireiro e Barbearia Sol']);
+    expect(searchVenueUnits('alma-shopping', { poiType: 'hairdresser' }).map(u => u.name))
+      .toEqual(['Cabeleireiro Rita', 'Cabeleireiro e Barbearia Sol']);
+  });
+});

@@ -1,6 +1,10 @@
 import { SELF_DRAWN_ICON_TYPES, resolvePoiIconType } from '../../src/components/AppIcon/poi';
 
 describe('resolvePoiIconType', () => {
+  it('draws haircut with its own scissors, not the salon the hair heuristic gives', () => {
+    expect(resolvePoiIconType('haircut')).toBe('haircut');
+  });
+
   it('maps police to the official building icon family', () => {
     expect(resolvePoiIconType('police')).toBe('bank');
     expect(resolvePoiIconType('neighborhood_police_station')).toBe('bank');

@@ -52,8 +52,11 @@ afterEach(() => {
 
 describe('searchPlaceTypesCached', () => {
   it('keeps the bundled POI dictionary to the curated allowlist plus Brush-only types', () => {
-    // 3 financial types, mini_market, luggage_storage, barber (KAN-542).
-    expect(Object.keys(enDictionary)).toHaveLength(SUPPORTED_GOOGLE_PLACE_TYPES.length + 6);
+    // 3 financial types, mini_market, luggage_storage, barber (KAN-542),
+    // hairdresser and haircut (KAN-475), minus Google's hair_care, which
+    // hairdresser replaces.
+    expect(Object.keys(enDictionary)).toHaveLength(SUPPORTED_GOOGLE_PLACE_TYPES.length + 7);
+    expect(enDictionary).not.toHaveProperty('hair_care');
     expect(enDictionary).toHaveProperty('cafe');
     expect(enDictionary).toHaveProperty('coffee_shop');
     expect(enDictionary).not.toHaveProperty('coffee_roastery');
@@ -97,8 +100,20 @@ describe('searchPlaceTypesCached', () => {
   it('still offers the hairdresser, not the barbershop, for cabeleireiro', async () => {
     setCopyLanguage('pt-PT');
     const results = await searchPlaceTypesCached('cabeleireiro');
-    expect(results[0]).toEqual({ type: 'hair_care', label: 'Cabeleireiro' });
+    // KAN-475: keyed on the catalog type, not Google's hair_care.
+    expect(results[0]).toEqual({ type: 'hairdresser', label: 'Cabeleireiro' });
     expect(results.map(r => r.type)).not.toContain('barber');
+  });
+
+  it.each([
+    ['en', 'haircut', 'Haircut'],
+    ['en', 'get a haircut', 'Haircut'],
+    ['pt-PT', 'cortar o cabelo', 'Corte de cabelo'],
+  ])('offers Haircut, which searches both places, for %p %p', async (language, query, label) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    const results = await searchPlaceTypesCached(query);
+    expect(results[0]).toEqual({ type: 'haircut', label });
+    expect(isCatalogPoiType(results[0].type)).toBe(true);
   });
 
   it('returns English labels from the bundled dictionary', async () => {

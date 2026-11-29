@@ -284,6 +284,17 @@ describe('inferPoiForQuickAdd', () => {
     expect(await inferPoiForQuickAdd('call mom')).toBeNull();
   });
 
+  // KAN-475: haircut has no carousel tile, but its guess must still reach both
+  // task surfaces, or the Barbershop / Hairdresser pills never appear.
+  it.each([
+    ['get a haircut', 'haircut'],
+    ['cortar o cabelo', 'haircut'],
+    ['barbearia', 'barber'],
+    ['cabeleireiro', 'hairdresser'],
+  ])('lets the haircut family through for %s', async (title, expected) => {
+    expect(await inferPoiForQuickAdd(title)).toBe(expected);
+  });
+
   it('uses a learned type when it is in the quick-actionable list', async () => {
     registerLearnedKeyword('foobar', 'bakery', 'en');
     registerLearnedKeyword('foobar', 'pharmacy', 'pt-PT');

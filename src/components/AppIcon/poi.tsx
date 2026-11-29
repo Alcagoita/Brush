@@ -407,6 +407,7 @@ export function PoiIcon({ type, color, size = 24 }: PoiIconProps) {
         </Svg>
       );
 
+    case 'haircut':
     case 'hairdresser':
       return (
         <Svg {...p}>
@@ -1023,6 +1024,8 @@ export const SELF_DRAWN_ICON_TYPES = new Set([
   'cultural_center',, 'community_center',, 'historical_landmark',
   'tourist_attraction',
   'financial_service',
+  // KAN-475: its own scissors case; the `hair` heuristic would make it a salon.
+  'haircut',
   'butcher', 'fishmonger', 'laundry', 'veterinary_care', 'car_wash',
   'car_rental', 'movie_theater', 'yoga_studio', 'playground',
   'electric_vehicle_charging_station',
