@@ -27,7 +27,10 @@ def _row(name, category, **overrides):
     return row
 
 
-class DecideTest(unittest.TestCase):
+class DecideBase(unittest.TestCase):
+    """Fixture and helper only. No tests here, so subclasses run their own
+    tests and nothing is inherited and run twice."""
+
     def setUp(self):
         import analyse_poi_candidates as analyse
         import promote_overture_candidates as promote
@@ -52,6 +55,8 @@ class DecideTest(unittest.TestCase):
         return self.promote.decide(
             _row(name, category), self.mapping, self.reachable, self.brands)
 
+
+class DecideTest(DecideBase):
     def test_a_mapped_category_promotes_to_its_type(self):
         status, types, attributes, reason = self.decide('Farmácia Nabais', 'pharmacy')
         self.assertEqual(status, 'promoted')
@@ -271,7 +276,7 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(types[0], 'pharmacy')
 
 
-class HairKindTest(DecideTest):
+class HairKindTest(DecideBase):
     """KAN-475 — the name settles barber vs hairdresser; both only when it says both."""
 
     def test_a_cabeleireiro_filed_under_barber_is_a_hairdresser_only(self):
@@ -303,12 +308,16 @@ class HairKindTest(DecideTest):
         self.assertEqual(types[0], 'barber')
         self.assertNotIn('hairdresser', types)
 
-    def test_other_beauty_types_are_untouched(self):
-        # Cabeleireiro Ana keeps `salon` from beauty_salon: only the two hair
-        # kinds are settled by the name.
-        _, types, _, _ = self.decide('Cabeleireiro Ana', 'beauty_salon')
-        self.assertEqual(types[0], 'hairdresser')
-        self.assertIn('salon', types)
+    def test_a_unissex_cabeleireiro_for_men_stays_a_hairdresser(self):
+        _, types, _, _ = self.decide('Cabeleireiro Unissex Homens', 'hair_salon')
+        self.assertEqual([t for t in types if t in ('barber', 'hairdresser')], ['hairdresser'])
+
+    def test_the_replacement_takes_the_contradicted_kinds_place(self):
+        # The name only settles the hair kind; whatever ranked first stays first.
+        mapping = {**self.mapping, 'tattoo_and_hair': {'poi_type': 'tattoo', 'also_types': ['hairdresser']}}
+        _, types, _, _ = self.promote.decide(
+            _row('Barbearia Tinta', 'tattoo_and_hair'), mapping, self.reachable, self.brands)
+        self.assertEqual(list(types), ['tattoo', 'barber'])
 
 
 class HairTypesFromNameTest(unittest.TestCase):
@@ -327,6 +336,7 @@ class HairTypesFromNameTest(unittest.TestCase):
             'cabeleireiro masculino': {'barber'},
             'cabeleireiro barbeiro': {'barber', 'hairdresser'},
             'cabeleireiro unissexo homens': {'hairdresser'},
+            'cabeleireiro unissex homens': {'hairdresser'},
             'cabeleireiro de homem casablanca': {'barber'},  # singular homem
             '19 men s hair studio': {'barber'},
             'cabeleireiro women': {'hairdresser'},
@@ -339,7 +349,7 @@ class HairTypesFromNameTest(unittest.TestCase):
                 self.assertEqual(set(self.hair(name)), expected)
 
 
-class ViewpointTest(DecideTest):
+class ViewpointTest(DecideBase):
     """KAN-431 — a miradouro is recovered by name, but only on an outdoor host."""
 
     def test_a_landmark_named_miradouro_gains_viewpoint(self):

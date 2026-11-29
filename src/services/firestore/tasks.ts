@@ -147,7 +147,9 @@ async function applyTaskDoneOfflineFallback(
 const LEGACY_TASK_POI: Record<string, PoiType> = { hair_care: 'hairdresser' };
 
 export function normalizeLegacyTaskPoi(task: Task): Task {
-  const poi = task.poi ? LEGACY_TASK_POI[task.poi] : undefined;
+  const poi = task.poi && Object.prototype.hasOwnProperty.call(LEGACY_TASK_POI, task.poi)
+    ? LEGACY_TASK_POI[task.poi]
+    : undefined;
   return poi ? { ...task, poi } : task;
 }
 

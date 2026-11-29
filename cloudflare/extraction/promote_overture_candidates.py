@@ -98,7 +98,7 @@ _HAIRDRESSER_WORDS = re.compile(
     r'\b(cabeleireir[oa]s?|hairdressers?|hair salons?|hair studios?|hairstudios?)\b')
 _MENS_WORDS = re.compile(r'\b(homem|homens|masculin[oa]s?|men|mens|men s)\b')
 _WOMENS_OR_UNISEX_WORDS = re.compile(
-    r'\b(senhoras?|mulher(es)?|feminin[oa]s?|women|womens|women s|unisse?xo|unisex)\b')
+    r'\b(senhoras?|mulher(es)?|feminin[oa]s?|women|womens|women s|unisse?xo|unissex|unisex)\b')
 
 
 def hair_types_from_name(normalized):
@@ -672,8 +672,17 @@ def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
     stated = [reachable[t] for t in sorted(hair_types_from_name(normalized)) if t in reachable]
     hair_served = {reachable[t] for t in HAIR_TYPES if t in reachable}
     if stated and set(types) & hair_served:
-        kept = [t for t in types if t not in hair_served or t in stated]
-        kept = [t for t in stated if t not in kept] + kept
+        # A contradicted kind is replaced in its own position, so the rank
+        # of everything else (a tattoo studio's `tattoo` first) never moves.
+        missing = [t for t in stated if t not in types]
+        kept = []
+        for t in types:
+            if t in hair_served and t not in stated:
+                if missing:
+                    kept.append(missing.pop(0))
+            else:
+                kept.append(t)
+        kept += missing
         if kept != list(types):
             types = kept
             reason = f"name decides hair: {'+'.join(t for t in types if t in hair_served)}"

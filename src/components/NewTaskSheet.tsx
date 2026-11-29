@@ -547,7 +547,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
             learnFromClassification(uid, trimmed, suggestedPoi, 'en').catch(() => {});
           } else {
             // Replaced — the user's pick corrects the suggestion.
-            learnFromUserEdit(uid, trimmed, poi, 'en').catch(() => {});
+            learnFromUserEdit(uid, trimmed, poiSearchFamily(poi), 'en').catch(() => {});
           }
         }
 

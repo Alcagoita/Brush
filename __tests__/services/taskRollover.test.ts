@@ -43,6 +43,16 @@ describe('KAN-475 legacy hair_care tasks', () => {
 
     expect(result.tasks.map(task => [task.id, task.poi])).toEqual([['old', 'hairdresser'], ['new', 'barber']]);
   });
+
+  it('never treats an inherited name as a legacy mapping', async () => {
+    mockGetDocs.mockResolvedValue({ docs: [
+      doc('odd', { title: 'Odd', category: 'personal', done: false, poi: 'constructor', createdAt: { toMillis: () => 1 } }),
+    ] });
+
+    const result = await ensureCurrentDay('uid-1', '2026-06-16');
+
+    expect(result.tasks[0].poi).toBe('constructor');
+  });
 });
 
 describe('KAN-363 active-list date behavior', () => {

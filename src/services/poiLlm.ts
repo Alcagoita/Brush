@@ -27,7 +27,7 @@
 import { loadTensorflowModel, type TensorflowModel } from 'react-native-fast-tflite';
 import type { PoiType } from '../types';
 import {
-  isCatalogPoiType, isQuickActionablePoiType, POI_CATALOG,
+  isCatalogPoiType, isQuickActionablePoiType, POI_CATALOG, poiSearchFamily,
   POI_GOOGLE_TYPES, QUICK_ACTIONABLE_POI_TYPES,
 } from '../types';
 import {
@@ -198,6 +198,15 @@ export async function classifyPoi(
  * neither pass matches — never throws, both underlying calls already degrade
  * to `null` on failure, so this works fully offline (airplane mode).
  */
+/**
+ * A guess the quick-add surfaces may show: a quick-actionable type, or one of
+ * the haircut family (KAN-475). Haircut has no carousel tile of its own; it
+ * lives in the guess tile, with its Barbershop / Hairdresser pills below.
+ */
+function isQuickAddSuggestion(type: string | null | undefined): type is PoiType {
+  return isQuickActionablePoiType(type) || (type != null && poiSearchFamily(type) === 'haircut');
+}
+
 export async function inferPoiForQuickAdd(title: string): Promise<PoiResolution | null> {
   // Gym and Bank tasks are brand-specific. A recognised chain is therefore
   // stronger than generic title keywords and lets the form preselect both
@@ -212,19 +221,19 @@ export async function inferPoiForQuickAdd(title: string): Promise<PoiResolution 
 
   const localSuggestion = searchPlaceTypesLocal(title)[0]?.type ?? null;
   if (localSuggestion) {
-    return isQuickActionablePoiType(localSuggestion) ? localSuggestion : null;
+    return isQuickAddSuggestion(localSuggestion) ? localSuggestion : null;
   }
 
   if (inferStoreSubtypeForPoiInference(title)) { return 'store'; }
 
   const en = inferPoiFromRules(title, 'en');
-  if (en) { return isQuickActionablePoiType(en) ? en : null; }
+  if (en) { return isQuickAddSuggestion(en) ? en : null; }
 
   const pt = inferPoiFromRules(title, 'pt-PT');
-  if (pt) { return isQuickActionablePoiType(pt) ? pt : null; }
+  if (pt) { return isQuickAddSuggestion(pt) ? pt : null; }
 
   const classification = await classifyPoi(title, 'en');
-  return isQuickActionablePoiType(classification) ? classification : null;
+  return isQuickAddSuggestion(classification) ? classification : null;
 }
 
 /**

@@ -806,6 +806,7 @@ export function queryHabitatCache(
       }
     }
     const rowTypes = [...requestersByRowType.keys()];
+    const seenByType = new Map(poiTypes.map(poiType => [poiType, new Set<string>()]));
     const placeholders = rowTypes.map(() => '?').join(',');
     const rows = database.getAllSync<HabitatRow>(
       `SELECT * FROM habitat_places
@@ -839,7 +840,9 @@ export function queryHabitatCache(
       };
       for (const poiType of requestersByRowType.get(row.poi_type) ?? []) {
         // A place carrying both expanded types is one place, listed once.
-        if (!result[poiType].some(existing => existing.placeId === place.placeId)) {
+        const seen = seenByType.get(poiType)!;
+        if (!seen.has(place.placeId)) {
+          seen.add(place.placeId);
           result[poiType].push(place);
         }
       }
