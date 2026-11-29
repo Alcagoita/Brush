@@ -34,6 +34,15 @@ describe('brandDictionary', () => {
     expect(getBrandSuggestions('cafe', '')).toHaveLength(BRAND_SUGGESTION_LIMIT);
   });
 
+  // KAN-479: Jumbo is now Auchan, as AKI is now Leroy Merlin.
+  it('reads the retired Jumbo name as Auchan, for supermarkets and fuel only', () => {
+    expect(getCanonicalBrand('supermarket', 'Jumbo')).toBe('Auchan');
+    expect(findBrandInText('supermarket', 'Jumbo de Viseu')).toBe('Auchan');
+    expect(findBrandInText('gas', 'Jumbo Combustíveis')).toBe('Auchan');
+    expect(findBrandInText('restaurant', 'Restaurante Chinês Jumbo')).toBeNull();
+    expect(getCanonicalBrand('store', 'AKI')).toBe('Leroy Merlin');
+  });
+
   it('does not match brands from another POI type', () => {
     expect(getBrandSuggestions('gym', 'pingo')).toEqual([]);
     expect(getCanonicalBrand('gym', 'Pingo Doce')).toBeNull();

@@ -19,7 +19,7 @@
     { "name": "Continente", "aliases": [] },
     { "name": "Lidl", "aliases": [] },
     { "name": "Aldi", "aliases": [] },
-    { "name": "Auchan", "aliases": [] },
+    { "name": "Auchan", "aliases": ["Jumbo"] },
     { "name": "Mercadona", "aliases": [] },
     { "name": "Minipreço", "aliases": ["Minipreco"] },
     { "name": "Intermarché", "aliases": ["Intermarche"] },
@@ -37,7 +37,7 @@
     { "name": "Shell", "aliases": [] },
     { "name": "Avia", "aliases": [] },
     { "name": "Intermarché", "aliases": ["Intermarche"] },
-    { "name": "Auchan", "aliases": [] },
+    { "name": "Auchan", "aliases": ["Jumbo"] },
     { "name": "Q8", "aliases": [] }
   ],
   "gym": [
