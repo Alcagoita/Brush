@@ -96,8 +96,9 @@ HAIR_TYPES = frozenset({'barber', 'hairdresser'})
 _BARBER_WORDS = re.compile(r'\b(barbearias?|barbeiros?|barbers?|barbershops?|barber shops?)\b')
 _HAIRDRESSER_WORDS = re.compile(
     r'\b(cabeleireir[oa]s?|hairdressers?|hair salons?|hair studios?|hairstudios?)\b')
-_MENS_WORDS = re.compile(r'\b(homens?|masculin[oa]s?)\b')
-_WOMENS_OR_UNISEX_WORDS = re.compile(r'\b(senhoras?|mulher(es)?|feminin[oa]s?|unisse?xo|unisex)\b')
+_MENS_WORDS = re.compile(r'\b(homem|homens|masculin[oa]s?|men|mens|men s)\b')
+_WOMENS_OR_UNISEX_WORDS = re.compile(
+    r'\b(senhoras?|mulher(es)?|feminin[oa]s?|women|womens|women s|unisse?xo|unisex)\b')
 
 
 def hair_types_from_name(normalized):

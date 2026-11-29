@@ -327,6 +327,10 @@ class HairTypesFromNameTest(unittest.TestCase):
             'cabeleireiro masculino': {'barber'},
             'cabeleireiro barbeiro': {'barber', 'hairdresser'},
             'cabeleireiro unissexo homens': {'hairdresser'},
+            'cabeleireiro de homem casablanca': {'barber'},  # singular homem
+            '19 men s hair studio': {'barber'},
+            'cabeleireiro women': {'hairdresser'},
+            'women s hair studio men': {'hairdresser'},
             'estetica e unhas': set(),
             '': set(),
         }
