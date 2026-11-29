@@ -108,6 +108,8 @@ const en = {
     title:        'What do you need?',
     poiQuestion:  'Where does this happen?',
     subtypeQuestion: 'Specific type?',
+    // KAN-475: the haircut pill that searches barbershops and hairdressers.
+    haircutEither: 'Either',
     brandQuestion: 'Which brand?',
     storeDetailQuestion: 'What are you looking for?',
     storeDetailType: 'Type',
@@ -1432,6 +1434,7 @@ const ptPT: typeof en = {
     title:        'O que precisas de fazer?',
     poiQuestion:  'Onde é que isto acontece?',
     subtypeQuestion: 'Tipo específico?',
+    haircutEither: 'Qualquer um',
     brandQuestion: 'Que marca?',
     storeDetailQuestion: 'O que procuras?',
     storeDetailType: 'Tipo',

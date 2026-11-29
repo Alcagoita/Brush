@@ -11,7 +11,8 @@ import { useTheme } from '../theme';
 export interface SubtypePillOption<T extends string> {
   value: T;
   label: string;
-  renderIcon: (color: string) => React.ReactNode;
+  /** Omitted for a pill that names no single kind (KAN-475's Either). */
+  renderIcon?: (color: string) => React.ReactNode;
 }
 
 interface SubtypePillsProps<T extends string> {
@@ -47,9 +48,11 @@ export default function SubtypePills<T extends string>({ options, selected, onSe
                 borderColor: active ? palette.nearBorder : palette.line,
               },
             ]}>
-            <View style={[styles.iconPill, { backgroundColor: active ? palette.nearTint : palette.surface2 }]}>
-              {option.renderIcon(active ? palette.nearText : palette.muted)}
-            </View>
+            {option.renderIcon && (
+              <View style={[styles.iconPill, { backgroundColor: active ? palette.nearTint : palette.surface2 }]}>
+                {option.renderIcon(active ? palette.nearText : palette.muted)}
+              </View>
+            )}
             <Text style={[styles.label, { color: fg }]} numberOfLines={1}>
               {option.label}
             </Text>

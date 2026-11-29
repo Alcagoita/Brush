@@ -766,11 +766,11 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                   </View>
                   <View style={styles.foodTypePad}>
                   <HaircutPlaceSelector
-                    selected={poi === 'haircut' ? null : poi as HaircutPlace}
+                    selected={poi as HaircutPlace}
                     onSelect={place => {
                       userTouchedPoiRef.current = true;
                       setPoiTouched(true);
-                      setPoi(place ?? 'haircut');
+                      setPoi(place);
                     }}
                   />
                   </View>

@@ -977,13 +977,14 @@ describe('KAN-475 haircut place pills', () => {
     await act(async () => { await jest.advanceTimersByTimeAsync(400); });
   }
 
-  it('suggests Haircut with both pills unselected, and saves it as haircut', async () => {
+  it('suggests Haircut with Either selected, and saves it as haircut', async () => {
     await suggestHaircut();
 
     expect(screen.getByLabelText('Haircut, my guess?').props.accessibilityState?.selected).toBe(true);
     expect(screen.getByText(COPY.newTaskSheet.subtypeQuestion)).toBeTruthy();
     expect(screen.getByLabelText('Barbershop').props.accessibilityState?.selected).toBe(false);
     expect(screen.getByLabelText('Hairdresser').props.accessibilityState?.selected).toBe(false);
+    expect(screen.getByLabelText(COPY.newTaskSheet.haircutEither).props.accessibilityState?.selected).toBe(true);
 
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
     expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'haircut' }));
@@ -1004,12 +1005,25 @@ describe('KAN-475 haircut place pills', () => {
     expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
   });
 
+  it('Either takes the task back to both places', async () => {
+    await suggestHaircut();
+
+    fireEvent.press(screen.getByLabelText('Barbershop'));
+    fireEvent.press(screen.getByLabelText(COPY.newTaskSheet.haircutEither));
+    expect(screen.getByLabelText('Barbershop').props.accessibilityState?.selected).toBe(false);
+    expect(screen.getByLabelText(COPY.newTaskSheet.haircutEither).props.accessibilityState?.selected).toBe(true);
+
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'haircut' }));
+  });
+
   it('tapping the selected pill clears it back to both places', async () => {
     await suggestHaircut();
 
     fireEvent.press(screen.getByLabelText('Hairdresser'));
     fireEvent.press(screen.getByLabelText('Hairdresser'));
     expect(screen.getByLabelText('Hairdresser').props.accessibilityState?.selected).toBe(false);
+    expect(screen.getByLabelText(COPY.newTaskSheet.haircutEither).props.accessibilityState?.selected).toBe(true);
 
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
     expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'haircut' }));

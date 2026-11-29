@@ -987,11 +987,11 @@ export default function TaskFormScreen() {
                 </Text>
               </View>
               <HaircutPlaceSelector
-                selected={effectivePoi === 'haircut' ? null : effectivePoi as HaircutPlace}
+                selected={effectivePoi as HaircutPlace}
                 onSelect={place => {
                   userTouchedPoiRef.current = true;
                   setPoiTouched(true);
-                  setPoiKey(place ?? 'haircut');
+                  setPoiKey(place);
                   setCustomPoiType(null);
                   setQuery('');
                 }}
