@@ -390,6 +390,19 @@ class VanDeskTest(DecideBase):
         self.assertEqual(types[0], 'store')
 
 
+class RetiredBrandTest(unittest.TestCase):
+    """KAN-479 — a retired name carries its successor's brand, within its own type."""
+
+    def test_jumbo_is_auchan_and_aki_is_leroy_merlin(self):
+        from classify_and_load import find_brand, load_brand_dictionary
+        brands = load_brand_dictionary()
+        self.assertEqual(find_brand('Jumbo Sintra', ['supermarket'], brands), 'Auchan')
+        self.assertEqual(find_brand('Jumbo Vila Real', ['gas'], brands), 'Auchan')
+        self.assertEqual(find_brand('Aki, Cascais', ['store'], brands), 'Leroy Merlin')
+        self.assertIsNone(find_brand('Jumbo Cascais', ['bar'], brands))
+        self.assertEqual(find_brand("McDonald's CC Jumbo M", ['restaurant'], brands), "McDonald's")
+
+
 class HairTypesFromNameTest(unittest.TestCase):
     def setUp(self):
         import promote_overture_candidates as promote
