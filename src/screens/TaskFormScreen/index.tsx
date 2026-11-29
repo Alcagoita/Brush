@@ -36,7 +36,7 @@ import { inferPoiForQuickAdd, learnFromUserEdit } from '../../services/poiLlm';
 import { CakeIcon, CalendarIcon, ClockIcon, CloseIcon, NavigateIcon, PoiIcon } from '../../components/AppIcon';
 import type { Category, PoiType, Task } from '../../types';
 import { logTap } from '../../services/analytics';
-import { QUICK_ACTIONABLE_POI_TYPES, isCatalogPoiType, poiCatalogLabel } from '../../types';
+import { QUICK_ACTIONABLE_POI_TYPES, isCatalogPoiType, poiCatalogLabel, poiSearchFamily } from '../../types';
 import { todayISO, formatDateShort } from '../../utils/date';
 import type { RootStackParamList } from '../../navigation/AppNavigator';
 import { COPY } from '../../constants/copy';
@@ -45,6 +45,7 @@ import RotatingTitlePlaceholder from '../../components/RotatingTitlePlaceholder'
 import MiniCalendar from '../../components/MiniCalendar';
 import MiniTimePicker from '../../components/MiniTimePicker';
 import FoodTypeSelector from '../../components/FoodTypeSelector';
+import HaircutPlaceSelector, { type HaircutPlace } from '../../components/HaircutPlaceSelector';
 import FinancialServiceKindSelector from '../../components/FinancialServiceKindSelector';
 import { scheduleTaskReminder, cancelTaskReminder } from '../../services/notifications';
 import { refreshDatedTaskHandoff } from '../../services/datedTaskHandoff';
@@ -478,7 +479,9 @@ export default function TaskFormScreen() {
   const suggestionLabel = suggestionType
     ? (isCatalogPoiType(suggestionType) ? poiCatalogLabel(suggestionType) : localPoiLabel(suggestionType))
     : null;
-  const suggestionSelected = suggestionType !== null && effectivePoi === suggestionType;
+  // KAN-475: a Barbershop/Hairdresser pill refines a Haircut guess.
+  const suggestionSelected = suggestionType !== null && effectivePoi !== null
+    && poiSearchFamily(effectivePoi) === poiSearchFamily(suggestionType);
   const liveSuggestion = suggestionType !== null && (
     (suggestionSelected && !poiTouched)
     || (isEdit && !suggestionSelected && suggestionType !== existingTask?.poi)
@@ -598,7 +601,9 @@ export default function TaskFormScreen() {
       // (KAN-197) so future imports recognise it. The user is the source of
       // truth. Best-effort and non-blocking — never affects the save.
       if (effectivePoi) {
-        learnFromUserEdit(uid, trimmed, effectivePoi, 'en').catch(() => {});
+        // KAN-475: a haircut pill is learned as Haircut, never as the pill,
+        // so "get a haircut" does not quietly become "barbershop" next time.
+        learnFromUserEdit(uid, trimmed, poiSearchFamily(effectivePoi), 'en').catch(() => {});
       }
 
       navigation.goBack();
@@ -853,7 +858,7 @@ export default function TaskFormScreen() {
                 userTouchedPoiRef.current = true;
                 setPoiTouched(true);
                 if (isLiveGuess) { return; }
-                if (effectivePoi === suggestionType) {
+                if (effectivePoi !== null && poiSearchFamily(effectivePoi) === poiSearchFamily(suggestionType)) {
                   setPoiKey(null);
                   setCustomPoiType(null);
                   setQuery('');
@@ -967,6 +972,29 @@ export default function TaskFormScreen() {
               <FoodTypeSelector
                 selected={restaurantFoodType}
                 onSelect={setRestaurantFoodType}
+              />
+            </View>
+          )}
+
+          {effectivePoi !== null && poiSearchFamily(effectivePoi) === 'haircut' && (
+            <View style={styles.subtypeSection}>
+              <View style={styles.questionRow}>
+                <Text style={[styles.questionLabel, { color: palette.text }]}>
+                  {COPY.newTaskSheet.subtypeQuestion}
+                </Text>
+                <Text style={[styles.questionOptional, { color: palette.faint }]}>
+                  {COPY.newTaskSheet.catOptional}
+                </Text>
+              </View>
+              <HaircutPlaceSelector
+                selected={effectivePoi === 'haircut' ? null : effectivePoi as HaircutPlace}
+                onSelect={place => {
+                  userTouchedPoiRef.current = true;
+                  setPoiTouched(true);
+                  setPoiKey(place ?? 'haircut');
+                  setCustomPoiType(null);
+                  setQuery('');
+                }}
               />
             </View>
           )}

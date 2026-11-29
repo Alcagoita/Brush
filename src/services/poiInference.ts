@@ -195,8 +195,10 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     // ── salon ──
     // KAN-401: four errands, not one. A haircut is not a manicure.
     salon: 'salon', 'beauty salon': 'salon',
-    hairdresser: 'hairdresser', haircut: 'hairdresser',
-    'hair appointment': 'hairdresser', 'cut my hair': 'hairdresser',
+    // KAN-475: a haircut does not say whose hair, so it searches both kinds
+    // of place; only a word that names the place picks one.
+    hairdresser: 'hairdresser', haircut: 'haircut', 'hair cut': 'haircut',
+    'hair appointment': 'haircut', 'cut my hair': 'haircut',
     barber: 'barber', barbershop: 'barber', 'barber shop': 'barber',
     nails: 'nail_salon', 'nail salon': 'nail_salon',
     manicure: 'nail_salon', pedicure: 'nail_salon',
@@ -359,8 +361,9 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     // KAN-401: quatro recados distintos.
     'salão de beleza': 'salon',
     cabeleireiro: 'hairdresser', cabeleireira: 'hairdresser',
-    'corte de cabelo': 'hairdresser', 'cortar o cabelo': 'hairdresser',
-    'cortar cabelo': 'hairdresser',
+    // KAN-475: cortar o cabelo procura os dois sítios.
+    'corte de cabelo': 'haircut', 'cortar o cabelo': 'haircut',
+    'cortar cabelo': 'haircut',
     barbeiro: 'barber', barbearia: 'barber',
     unhas: 'nail_salon', manicure: 'nail_salon', pedicure: 'nail_salon',
     // ── bus ──

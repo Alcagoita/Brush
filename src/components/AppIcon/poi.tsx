@@ -407,6 +407,7 @@ export function PoiIcon({ type, color, size = 24 }: PoiIconProps) {
         </Svg>
       );
 
+    case 'haircut':
     case 'hairdresser':
       return (
         <Svg {...p}>

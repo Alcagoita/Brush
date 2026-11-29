@@ -81,3 +81,17 @@ describe('habitat_places.floor on real SQLite', () => {
     expect(queryHabitatCache(AT.lat, AT.lng, ['restaurant'], 200).restaurant.map(place => place.floor)).toEqual(['0']);
   });
 });
+
+describe('KAN-475 haircut search in the offline cache', () => {
+  it('reads barbershops and hairdressers for a haircut, never other types', () => {
+    upsertPlace({ poiType: 'barber', name: 'Barbearia Alma', ...AT, source: { overture: 'ov-barber' } });
+    upsertPlace({ poiType: 'hairdresser', name: 'Cabeleireiro Rita', lat: AT.lat + 0.0002, lng: AT.lng, source: { overture: 'ov-hair' } });
+    upsertPlace({ poiType: 'nail_salon', name: 'Unhas Já', ...AT, source: { overture: 'ov-nails' } });
+
+    const result = queryHabitatCache(AT.lat, AT.lng, ['haircut', 'barber'], 200);
+
+    expect(result.haircut.map(place => place.name)).toEqual(['Barbearia Alma', 'Cabeleireiro Rita']);
+    expect(result.barber.map(place => place.name)).toEqual(['Barbearia Alma']);
+    expect(result).not.toHaveProperty('nail_salon');
+  });
+});

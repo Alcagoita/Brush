@@ -45,7 +45,8 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 import { categories, fonts, spacing } from '../theme/tokens';
-import { PoiType, CategoryKey, Category, QUICK_ACTIONABLE_POI_TYPES, POI_CATALOG, poiCatalogLabel } from '../types';
+import { PoiType, CategoryKey, Category, QUICK_ACTIONABLE_POI_TYPES, POI_CATALOG, poiCatalogLabel, poiSearchFamily } from '../types';
+import HaircutPlaceSelector, { type HaircutPlace } from './HaircutPlaceSelector';
 import { addTask } from '../services/firestore';
 import { inferPoiForQuickAdd, learnFromClassification, learnFromUserEdit } from '../services/poiLlm';
 import { CloseIcon, PoiIcon } from './AppIcon';
@@ -502,7 +503,10 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         ? poiCatalogLabel(suggestionType as PoiType)
         : localPoiLabel(suggestionType))
       : null;
-    const suggestionSelected = suggestionType !== null && poi === suggestionType;
+    // KAN-475: a Barbershop/Hairdresser pill refines a Haircut guess, it does
+    // not replace it, so the guess tile stays selected.
+    const suggestionSelected = suggestionType !== null && poi !== null
+      && poiSearchFamily(poi) === poiSearchFamily(suggestionType);
     const suggestedStoreSubtype = poi === 'store' && storeSubtype && !storeSubtypeTouched && storeSubtype !== 'any'
       ? storeSubtype
       : null;
@@ -534,10 +538,13 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         // referring to a now-unrelated title; `suggestedTitle` guards against
         // persisting a learned mapping for the wrong keyword.
         if (suggestedPoi && suggestedTitle === trimmed) {
-          if (suggestedPoi === poi) {
+          if (poiSearchFamily(suggestedPoi) === poiSearchFamily(poi)) {
             // Confirmed (tapped the suggested chip) or Ignored (saved
             // untouched) — both are a positive signal on the same mapping.
-            learnFromClassification(uid, trimmed, poi, 'en').catch(() => {});
+            // KAN-475: a haircut pill confirms the Haircut guess and is never
+            // learned for the title — "get a haircut" must not quietly become
+            // "barbershop" for this user next time.
+            learnFromClassification(uid, trimmed, suggestedPoi, 'en').catch(() => {});
           } else {
             // Replaced — the user's pick corrects the suggestion.
             learnFromUserEdit(uid, trimmed, poi, 'en').catch(() => {});
@@ -700,7 +707,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                     userTouchedPoiRef.current = true;
                     setPoiTouched(true);
                     if (isLiveGuess) { return; }
-                    setPoi(prev => prev === suggestionType ? null : suggestionType);
+                    setPoi(prev => prev !== null && poiSearchFamily(prev) === poiSearchFamily(suggestionType) ? null : suggestionType);
                   }}
                   palette={palette}
                 />
@@ -742,6 +749,29 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                   <FoodTypeSelector
                     selected={restaurantFoodType}
                     onSelect={setRestaurantFoodType}
+                  />
+                  </View>
+                </View>
+              )}
+
+              {poi !== null && poiSearchFamily(poi) === 'haircut' && (
+                <View style={styles.foodTypeSection}>
+                  <View style={styles.questionRow}>
+                    <Text style={[styles.questionLabel, { color: palette.text }]}>
+                      {COPY.newTaskSheet.subtypeQuestion}
+                    </Text>
+                    <Text style={[styles.questionOptional, { color: palette.faint }]}>
+                      {COPY.newTaskSheet.catOptional}
+                    </Text>
+                  </View>
+                  <View style={styles.foodTypePad}>
+                  <HaircutPlaceSelector
+                    selected={poi === 'haircut' ? null : poi as HaircutPlace}
+                    onSelect={place => {
+                      userTouchedPoiRef.current = true;
+                      setPoiTouched(true);
+                      setPoi(place ?? 'haircut');
+                    }}
                   />
                   </View>
                 </View>

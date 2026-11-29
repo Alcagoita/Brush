@@ -30,6 +30,21 @@ function doc(id: string, data: Record<string, unknown>) {
   return { id, data: () => data };
 }
 
+describe('KAN-475 legacy hair_care tasks', () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it('reads a task saved as Google hair_care as the catalog hairdresser', async () => {
+    mockGetDocs.mockResolvedValue({ docs: [
+      doc('old', { title: 'Cabeleireiro', category: 'personal', done: false, poi: 'hair_care', createdAt: { toMillis: () => 1 } }),
+      doc('new', { title: 'Barbearia', category: 'personal', done: false, poi: 'barber', createdAt: { toMillis: () => 2 } }),
+    ] });
+
+    const result = await ensureCurrentDay('uid-1', '2026-06-16');
+
+    expect(result.tasks.map(task => [task.id, task.poi])).toEqual([['old', 'hairdresser'], ['new', 'barber']]);
+  });
+});
+
 describe('KAN-363 active-list date behavior', () => {
   const TODAY = '2026-06-16';
 

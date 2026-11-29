@@ -858,12 +858,22 @@ const APP_ONLY_TYPES = {
   // Keyed on the catalog PoiType, not Google's barber_shop: the picker saves
   // this key as task.poi, and the habitat cache and matching key on `barber`.
   barber: { en: 'Barbershop', 'pt-PT': 'Barbearia' },
+  // KAN-475: the same for hairdressers (replaces Google's hair_care, below),
+  // and the haircut search, which looks for both.
+  hairdresser: { en: 'Hairdresser', 'pt-PT': 'Cabeleireiro' },
+  haircut: { en: 'Haircut', 'pt-PT': 'Corte de cabelo' },
 };
+
+// KAN-475: Google types the picker must not offer under their Google key,
+// because the picker saves the key as task.poi and the offline cache and
+// matching only know the catalog type that replaces them above.
+const REPLACED_GOOGLE_TYPES = new Set(['hair_care']);
 
 const enDictionary = {};
 const ptDictionary = {};
 
 for (const type of types) {
+  if (REPLACED_GOOGLE_TYPES.has(type)) { continue; }
   const enLabel = englishOverrides[type] ?? humanizeType(type);
   enDictionary[type] = enLabel;
   ptDictionary[type] = translateType(type, enLabel);

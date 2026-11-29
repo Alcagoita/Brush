@@ -22,6 +22,7 @@
  */
 
 import type { Task } from '../types';
+import { searchTypesFor } from '../types';
 import type { LearnedBrand } from './learnedPlaces';
 import { brandTaskMatchesPlace } from './brandDictionary';
 import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
@@ -60,7 +61,8 @@ function asPlace(unit: VenueUnit) {
 
 /** Does this unit solve this task, by the outdoor Nearby rules? */
 export function unitSolvesTask(task: Task, unit: VenueUnit): boolean {
-  if (!task.poi || unit.poiType !== task.poi) { return false; }
+  // KAN-475: a haircut task is solved by a barbershop or a hairdresser.
+  if (!task.poi || !searchTypesFor(task.poi).includes(unit.poiType)) { return false; }
   const place = asPlace(unit);
   return restaurantTaskMatchesPlaceName(task, place)
     && storeTaskMatchesPlaceName(task, place)

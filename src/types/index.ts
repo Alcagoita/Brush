@@ -114,6 +114,9 @@ export type PoiType =
   | 'library' | 'post' | 'store' | 'clinic' | 'salon'
   | 'bus' | 'school' | 'bakery' | 'florist' | 'bar' | 'ice_cream' | 'tattoo'
   | 'barber' | 'hairdresser' | 'nail_salon'
+  // KAN-475. A search, not a kind of place: "get a haircut" does not say
+  // whose hair, so it looks for both (POI_SEARCH_TYPES). Never a row's type.
+  | 'haircut'
   | 'currency_exchange' | 'money_transfer' | 'financial_service'
   // KAN-411. Repairs people find in a shopping centre and remember only
   // once they are standing in one. Vehicle repair is deliberately absent:
@@ -194,7 +197,7 @@ export const POI_CATALOG: { type: PoiType }[] = [
   { type: 'veterinary_care' }, { type: 'car_wash' }, { type: 'car_rental' },
   { type: 'movie_theater' }, { type: 'yoga_studio' }, { type: 'playground' },
   { type: 'electric_vehicle_charging_station' },
-  { type: 'barber' }, { type: 'hairdresser' }, { type: 'nail_salon' },
+  { type: 'haircut' }, { type: 'barber' }, { type: 'hairdresser' }, { type: 'nail_salon' },
   { type: 'park' }, { type: 'gym' }, { type: 'bar' }, { type: 'library' }, { type: 'bank' },
   // Retained for existing documents and free-text lookup, but intentionally
   // outside the curated quick-actionable list below.
@@ -230,13 +233,44 @@ export function isCatalogPoiType(value: string | null | undefined): value is Poi
 }
 
 /**
+ * KAN-475. Task types that search for several place types at once. The
+ * Worker resolves them through `type_relation`; the offline cache and the
+ * centre inventory expand them with `searchTypesFor`, because their rows
+ * are stored under the real types.
+ */
+export const POI_SEARCH_TYPES: Partial<Record<PoiType, readonly PoiType[]>> = {
+  haircut: ['barber', 'hairdresser'],
+};
+
+/** The place types a task of `type` is solved at: itself, or its expansion. */
+export function searchTypesFor(type: string): readonly string[] {
+  return POI_SEARCH_TYPES[type as PoiType] ?? [type];
+}
+
+/**
+ * The search type a task type belongs to: `barber` and `hairdresser` are both
+ * a `haircut`. Lets the task form treat picking a pill as refining the same
+ * suggestion rather than replacing it. Any other type is its own family.
+ */
+export function poiSearchFamily(type: string): string {
+  for (const [search, members] of Object.entries(POI_SEARCH_TYPES)) {
+    if (type === search || members?.includes(type as PoiType)) { return search; }
+  }
+  return type;
+}
+
+/**
  * All built-in POI types, derived from POI_CATALOG. Used by the habitat
  * cache's prefetch (KAN-238) to warm the cache for every type regardless of
  * open tasks — a task created after caching (e.g. "buy aspirin" while
  * offline) must still find pharmacy candidates even though no pharmacy task
  * existed when the area was last refreshed online.
  */
-export const ALL_POI_TYPES: PoiType[] = POI_CATALOG.map(c => c.type);
+export const ALL_POI_TYPES: PoiType[] = POI_CATALOG
+  .map(c => c.type)
+  // A search type has no rows of its own: prefetching it would file the same
+  // barbershops twice, once under `haircut` and once under `barber`.
+  .filter(type => !(type in POI_SEARCH_TYPES));
 
 /**
  * POI types worth teaching a *brand* for (KAN-304): places that come as
@@ -394,7 +428,7 @@ export interface Category {
 export const CATEGORY_POI_MAP: Record<CategoryKey, PoiType[]> = {
   errands:  ['supermarket', 'mini_market', 'atm', 'pharmacy', 'bank', 'currency_exchange', 'money_transfer', 'financial_service', 'post', 'store', 'bakery', 'florist', 'tobacco', 'luggage_storage'],
   health:   ['pharmacy', 'clinic', 'gym'],
-  personal: ['cafe', 'restaurant', 'bar', 'park', 'salon', 'ice_cream', 'tattoo', 'barber', 'hairdresser', 'nail_salon'],
+  personal: ['cafe', 'restaurant', 'bar', 'park', 'salon', 'ice_cream', 'tattoo', 'haircut', 'barber', 'hairdresser', 'nail_salon'],
   work:     ['library', 'school'],
 };
 
@@ -540,6 +574,7 @@ export const POI_OSM_TAGS: Record<PoiType, OsmTagSelector> = {
   clinic:      { key: 'amenity', value: 'clinic' },
   // salon is full service; hairdresser is hair only; barber is men's.
   salon:       { key: 'shop',    value: 'beauty' },
+  haircut:     { key: 'shop',    value: 'hairdresser' },
   barber:      { key: 'shop',    value: 'hairdresser' },
   hairdresser: { key: 'shop',    value: 'hairdresser' },
   nail_salon:  { key: 'shop',    value: 'beauty' },
@@ -807,6 +842,7 @@ export const POI_GEOFENCE_RADIUS: Record<PoiType, number> = {
   store:       75,
   clinic:      75,
   salon:       50,
+  haircut:     50,
   barber:      50,
   hairdresser: 50,
   nail_salon:  50,

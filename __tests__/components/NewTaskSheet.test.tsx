@@ -961,3 +961,57 @@ describe('KAN-149 confirmation toast', () => {
     expect(useToastStore.getState().message).toBeNull();
   });
 });
+
+// ─── KAN-475 — haircut: which kind of place, never whose hair ─────────────────
+
+describe('KAN-475 haircut place pills', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  async function suggestHaircut() {
+    jest.useFakeTimers();
+    mockInferPoiForQuickAdd.mockResolvedValue('haircut');
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Get a haircut');
+    await act(async () => { await jest.advanceTimersByTimeAsync(400); });
+  }
+
+  it('suggests Haircut with both pills unselected, and saves it as haircut', async () => {
+    await suggestHaircut();
+
+    expect(screen.getByLabelText('Haircut, my guess?').props.accessibilityState?.selected).toBe(true);
+    expect(screen.getByText(COPY.newTaskSheet.subtypeQuestion)).toBeTruthy();
+    expect(screen.getByLabelText('Barbershop').props.accessibilityState?.selected).toBe(false);
+    expect(screen.getByLabelText('Hairdresser').props.accessibilityState?.selected).toBe(false);
+
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'haircut' }));
+  });
+
+  it('a pill narrows the task to that place and keeps the Haircut guess selected', async () => {
+    await suggestHaircut();
+
+    fireEvent.press(screen.getByLabelText('Barbershop'));
+    expect(screen.getByLabelText('Barbershop').props.accessibilityState?.selected).toBe(true);
+    expect(screen.getByLabelText(/^Haircut/).props.accessibilityState?.selected).toBe(true);
+
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'barber' }));
+    // Learned as Haircut, never as the pill: the next "get a haircut" must not
+    // quietly become a barbershop task for this person.
+    expect(mockLearnFromClassification).toHaveBeenCalledWith('test-uid', 'Get a haircut', 'haircut', 'en');
+    expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
+  });
+
+  it('tapping the selected pill clears it back to both places', async () => {
+    await suggestHaircut();
+
+    fireEvent.press(screen.getByLabelText('Hairdresser'));
+    fireEvent.press(screen.getByLabelText('Hairdresser'));
+    expect(screen.getByLabelText('Hairdresser').props.accessibilityState?.selected).toBe(false);
+
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'haircut' }));
+  });
+});

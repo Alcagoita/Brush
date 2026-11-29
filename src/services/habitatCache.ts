@@ -54,7 +54,7 @@ import type { NearbyPlace } from './maps';
 import { getDistanceMeters, searchNearbyPlaces } from './maps';
 import { parsePlaceNames } from './poiName';
 import { OverpassHttpError, OverpassRateLimitedError, searchOsmPlacesStrict } from './osmPlaces';
-import { POI_OSM_TAGS, SUPPLEMENTARY_OSM_TAGS, isPoiApiServableType } from '../types';
+import { POI_OSM_TAGS, SUPPLEMENTARY_OSM_TAGS, isPoiApiServableType, searchTypesFor } from '../types';
 import { placeSourceRef, isFreelyStorable as refIsFreelyStorable, type PlaceSourceRef } from './placeIdentity';
 import {
   inferRestaurantFoodTypeFromPlaceName,
@@ -797,19 +797,28 @@ export function queryHabitatCache(
   try {
     const database = getDb();
     const box = boundingBoxDeg(lat, lng, radiusMeters);
-    const placeholders = poiTypes.map(() => '?').join(',');
+    // KAN-475. A search type (`haircut`) has no rows of its own: read the real
+    // types it expands to and file each row under every requested type it solves.
+    const requestersByRowType = new Map<string, string[]>();
+    for (const poiType of poiTypes) {
+      for (const rowType of searchTypesFor(poiType)) {
+        requestersByRowType.set(rowType, [...(requestersByRowType.get(rowType) ?? []), poiType]);
+      }
+    }
+    const rowTypes = [...requestersByRowType.keys()];
+    const placeholders = rowTypes.map(() => '?').join(',');
     const rows = database.getAllSync<HabitatRow>(
       `SELECT * FROM habitat_places
        WHERE poi_type IN (${placeholders})
          AND lat BETWEEN ? AND ?
          AND ${longitudeRangePredicate(box.lngRanges)}`,
-      [...poiTypes, box.latMin, box.latMax, ...longitudeRangeParams(box.lngRanges)],
+      [...rowTypes, box.latMin, box.latMax, ...longitudeRangeParams(box.lngRanges)],
     );
 
     for (const row of rows) {
       const distanceMeters = getDistanceMeters(lat, lng, row.lat, row.lng);
       if (distanceMeters > radiusMeters) { continue; }
-      result[row.poi_type]?.push({
+      const place: NearbyPlace = {
         placeId: row.id,
         name:    row.name,
         nameOriginal: row.name,
@@ -827,7 +836,13 @@ export function queryHabitatCache(
         financialServiceKinds: normalizeCachedFinancialServiceKinds(row.financial_service_kinds),
         brand:              row.brand ?? getCanonicalBrand(row.poi_type, row.name) ?? undefined,
         floor:              row.floor ?? null,
-      });
+      };
+      for (const poiType of requestersByRowType.get(row.poi_type) ?? []) {
+        // A place carrying both expanded types is one place, listed once.
+        if (!result[poiType].some(existing => existing.placeId === place.placeId)) {
+          result[poiType].push(place);
+        }
+      }
     }
 
     for (const poiType of poiTypes) {

@@ -136,3 +136,21 @@ describe('floor wording', () => {
     expect(COPY.mallNearbyCard.tryAnotherPlace).toBe('Tentar outro local');
   });
 });
+
+describe('KAN-475 haircut tasks in a centre', () => {
+  const BARBER = unit('community:barber', 'Barbearia Alma', 'barber');
+  const HAIR = unit('community:hair', 'Cabeleireiro Rita', 'hairdresser');
+  const NAILS = unit('community:nails', 'Unhas Já', 'nail_salon');
+
+  it('a haircut is solved by a barbershop or a hairdresser, never a nail bar', () => {
+    const haircut = task('h', 'Get a haircut', 'haircut');
+    expect(unitSolvesTask(haircut, BARBER)).toBe(true);
+    expect(unitSolvesTask(haircut, HAIR)).toBe(true);
+    expect(unitSolvesTask(haircut, NAILS)).toBe(false);
+  });
+
+  it('a barbershop task is not solved by a hairdresser', () => {
+    expect(unitSolvesTask(task('b', 'Get a haircut', 'barber'), HAIR)).toBe(false);
+    expect(unitSolvesTask(task('b', 'Get a haircut', 'barber'), BARBER)).toBe(true);
+  });
+});

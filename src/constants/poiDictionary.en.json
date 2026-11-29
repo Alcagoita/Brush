@@ -41,7 +41,6 @@
   "golf_course": "Golf Course",
   "grocery_store": "Grocery Store",
   "gym": "Gym",
-  "hair_care": "Hair Salon",
   "hiking_area": "Hiking Area",
   "historical_landmark": "Historical Landmark",
   "hospital": "Hospital",
@@ -94,5 +93,7 @@
   "financial_service": "Financial service",
   "mini_market": "Mini-market",
   "luggage_storage": "Luggage Storage",
-  "barber": "Barbershop"
+  "barber": "Barbershop",
+  "hairdresser": "Hairdresser",
+  "haircut": "Haircut"
 }
