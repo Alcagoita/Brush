@@ -8,7 +8,7 @@
  *   - Legacy compatibility exports are harmless no-ops
  */
 
-import { setCopyLanguage } from '../../src/constants/copy';
+import { COPY, setCopyLanguage } from '../../src/constants/copy';
 import {
   __resetPoiTypeCacheDbForTests,
   lookupPoiTypeCache,
@@ -17,8 +17,7 @@ import {
   seedPoiTypeCacheIfEmpty,
 } from '../../src/services/poiTypeCache';
 import enDictionary from '../../src/constants/poiDictionary.en.json';
-import { SUPPORTED_GOOGLE_PLACE_TYPES } from '../../src/constants/googlePlaceTypes';
-import { isCatalogPoiType, poiCatalogLabel } from '../../src/types';
+import { POI_CATALOG, isCatalogPoiType, poiCatalogLabel } from '../../src/types';
 
 jest.mock('../../src/config/keys', () => ({
   GOOGLE_PLACES_API_KEY: 'TEST_KEY',
@@ -51,14 +50,12 @@ afterEach(() => {
 });
 
 describe('searchPlaceTypesCached', () => {
-  it('keeps the bundled POI dictionary to the curated allowlist plus Brush-only types', () => {
-    // 3 financial types, mini_market, luggage_storage, barber (KAN-542),
-    // hairdresser and haircut (KAN-475), locksmith (KAN-476), minus Google's
-    // hair_care, which hairdresser replaces.
-    expect(Object.keys(enDictionary)).toHaveLength(SUPPORTED_GOOGLE_PLACE_TYPES.length + 8);
+  it('keeps the bundled POI dictionary to the catalog, with no Google spellings (KAN-477)', () => {
+    expect(Object.keys(enDictionary)).toHaveLength(POI_CATALOG.length);
     expect(enDictionary).not.toHaveProperty('hair_care');
     expect(enDictionary).toHaveProperty('cafe');
-    expect(enDictionary).toHaveProperty('coffee_shop');
+    expect(enDictionary).not.toHaveProperty('coffee_shop');
+    expect(enDictionary).not.toHaveProperty('police');
     expect(enDictionary).not.toHaveProperty('coffee_roastery');
     expect(enDictionary).not.toHaveProperty('sushi_restaurant');
     expect(enDictionary).not.toHaveProperty('book_store');
@@ -315,13 +312,13 @@ describe('searchPlaceTypesCached', () => {
   it('surfaces post office for package-mail phrasing', async () => {
     const results = await searchPlaceTypesCached('send package');
 
-    expect(results[0]).toEqual({ type: 'post_office', label: 'Post Office' });
+    expect(results[0]).toEqual({ type: 'post', label: COPY.poiCatalog.post });
   });
 
   it('surfaces post office for mail phrasing', async () => {
     const results = await searchPlaceTypesCached('mail');
 
-    expect(results[0]).toEqual({ type: 'post_office', label: 'Post Office' });
+    expect(results[0]).toEqual({ type: 'post', label: COPY.poiCatalog.post });
   });
 
   it('keeps exact built-in label matches stable', async () => {

@@ -139,12 +139,17 @@ async function applyTaskDoneOfflineFallback(
  */
 
 /**
- * KAN-475. Before the picker was keyed on catalog types, a hairdresser task
- * was saved as Google's `hair_care`. The offline cache and the centre
- * inventory only know `hairdresser`, so those tasks found nothing offline.
- * Read them as `hairdresser`; the stored document is left as it is.
+ * KAN-475 / KAN-477. Before the picker was keyed on catalog types, a task was
+ * saved under Google's spelling (`hair_care`, `gas_station`, …). The offline
+ * cache and the centre inventory only know our type, so those tasks found
+ * nothing offline. Read them as our type; the stored document is left as it is.
  */
-const LEGACY_TASK_POI: Record<string, PoiType> = { hair_care: 'hairdresser' };
+const LEGACY_TASK_POI: Record<string, PoiType> = {
+  hair_care: 'hairdresser',
+  gas_station: 'gas', post_office: 'post', coffee_shop: 'cafe', grocery_store: 'supermarket',
+  fitness_center: 'gym', pub: 'bar', ice_cream_shop: 'ice_cream', beauty_salon: 'salon',
+  bus_station: 'bus', doctor: 'clinic',
+};
 
 export function normalizeLegacyTaskPoi(task: Task): Task {
   const poi = task.poi && Object.prototype.hasOwnProperty.call(LEGACY_TASK_POI, task.poi)

@@ -27,8 +27,7 @@
 import { loadTensorflowModel, type TensorflowModel } from 'react-native-fast-tflite';
 import type { PoiType } from '../types';
 import {
-  isCatalogPoiType, isQuickActionablePoiType, POI_CATALOG, poiSearchFamily,
-  POI_GOOGLE_TYPES, QUICK_ACTIONABLE_POI_TYPES,
+  isQuickActionablePoiType, POI_CATALOG, poiSearchFamily, QUICK_ACTIONABLE_POI_TYPES,
 } from '../types';
 import {
   inferPoiFromRules,
@@ -242,8 +241,7 @@ export async function inferPoiForQuickAdd(title: string): Promise<PoiResolution 
 
 /**
  * Returns static POI-inference targets that the suggestion dictionary cannot
- * represent. Built-in Brush IDs are compared through their external POI type
- * mapping, so `gas` correctly checks against `gas_station`, for example.
+ * represent. The dictionary is keyed on our own catalog types (KAN-477).
  */
 export function getUnsuggestedPoiInferenceTypes(): string[] {
   const inferredTypes = new Set<string>([
@@ -253,7 +251,6 @@ export function getUnsuggestedPoiInferenceTypes(): string[] {
 
   return Array.from(inferredTypes)
     .filter(isQuickActionablePoiType)
-    .map(type => isCatalogPoiType(type) ? POI_GOOGLE_TYPES[type] : type)
     .filter(type => !isSuggestedPoiType(type))
     .sort();
 }
