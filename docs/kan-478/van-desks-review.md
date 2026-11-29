@@ -7,8 +7,8 @@ Read from production 2026-11-29. Written by `cloudflare/migrations/0108_kan478_v
 | | Rows |
 |---|---|
 | Desks found (AllThePlaces, `car_rental_agency`, named after the host) | 40 |
-| Store already served — desk hidden | 35 |
-| Store not held — desk hidden, store handled below | 5 |
+| Store already served — desk hidden | 39 |
+| Store not held — desk hidden, store added | 1 |
 | `AKI Rent a Car` (Meta, a real Madeira rental) | untouched |
 | Other `car_rental` rows | 613, untouched |
 
@@ -29,7 +29,7 @@ The ticket (2026-10-04) counted 42 desks: 6 duplicates, 36 our only record of th
 | `5fed8c9d-f510-4eaa-8629-ba4dcd4c3655` | Braga - Leroy Merlin | 41.55254, -8.40698 | store held: Leroy Merlin Braga (962 m) |
 | `964bd355-deca-45cb-8327-8d3b6032087a` | Caldas da Rainha, AKI | 39.41003, -9.14267 | store held: AKI (540 m) |
 | `c5f01800-d451-4445-a80c-538e3ea77d46` | Cascais, Alcabideche - Leroy Merlin Cascais | 38.75430, -9.38902 | store held: Aki, Cascais (2161 m) |
-| `8eabd835-db13-400d-9d32-55172033880a` | Coimbra - Leroy Merlin | 40.01082, -8.35741 | store not held; position 20 km from Coimbra; awaiting the owner's address check |
+| `8eabd835-db13-400d-9d32-55172033880a` | Coimbra - Leroy Merlin | 40.01082, -8.35741 | store held: Leroy Merlin, Rua Luís A. Duarte Santos, Coimbra (desk position 20 km off) |
 | `1a3e6537-a474-4f66-83f8-05f531b197b4` | Evora, Quinta do Alcaide - Leroy Merlin Evora | 38.56039, -7.89262 | store held: Leroy Merlin Évora (189 m) |
 | `e19eaeec-2eb8-4942-be7e-8ca0469c5527` | Figueira da Foz, AKI | 40.16063, -8.84913 | store held: Leroy Merlin Figueira da Foz Essencial (73 m) |
 | `e078da6b-9b9e-438d-9857-bf190945dcfc` | Gondomar - Leroy Merlin | 41.18082, -8.57885 | store held: Leroy Merlin Construção - Gondomar (4242 m) |
@@ -44,7 +44,7 @@ The ticket (2026-10-04) counted 42 desks: 6 duplicates, 36 our only record of th
 | `2a328214-6146-4659-a7c9-56eb679b2758` | Loures - IKEA | 38.81572, -9.15364 | store held: IKEA (509 m) |
 | `65017db8-76d7-40e8-a0d1-56b508c4aee7` | Loures - Leroy Merlin Loures | 38.81664, -9.19118 | store held: AKI (1293 m) |
 | `a3a23768-05d4-4845-9bf8-88ad3160bfe6` | Madeira, Funchal, AKI | 32.65655, -16.94697 | store held: Leroy Merlin Construção - Funchal (1276 m) |
-| `b120aff0-9a50-4a5d-bef2-3b8993814376` | Maia - Leroy Merlin | 37.09877, -8.27038 | store not held; position is in the Algarve; awaiting the owner's address check |
+| `b120aff0-9a50-4a5d-bef2-3b8993814376` | Maia - Leroy Merlin | 37.09877, -8.27038 | store held: Leroy Merlin, R. de Domingos Oliveira, Maia (desk position is in the Algarve) |
 | `41cac320-8a3c-483d-bc43-4003169f9f37` | Matosinhos, Leca Palmeira Sta Cruz do Bispo - Leroy Merlin | 41.21012, -8.68395 | store held: Leroy Merlin Matosinhos (243 m) |
 | `72881db5-c355-4d8f-a134-ce3bfac85272` | Oeiras,Casal do Brejo - Leroy Merlin Oeiras | 38.70455, -9.30562 | store held: Leroy Merlin Oeiras Compact (111 m) |
 | `9d9a54cf-7f62-4a85-addb-d1d79048bd48` | Oporto, AKI | 41.17419, -8.67220 | store held: AKI (1424 m) |
@@ -53,8 +53,8 @@ The ticket (2026-10-04) counted 42 desks: 6 duplicates, 36 our only record of th
 | `d373875c-705b-4424-8f0c-f88e5a4a44b1` | Rio de Mouro - Bricot Depot | 38.77783, -9.33714 | store held: Brico Depôt Sintra (339 m) |
 | `2948b3e0-b958-4525-a2db-eebf9f79f83b` | Santarem Quinta das Cegonhas, Leroy Merlin | 39.23147, -8.68616 | store held: Leroy Merlin Construção - Santarém (583 m) |
 | `c59bc4e3-2c69-4231-87bc-37e6b6021dc4` | Setubal, AKI | 38.52484, -8.90582 | store held: Leroy Merlin Construção - Setúbal (29 m) |
-| `dd88b233-11b6-408f-872c-73ead3ddd7ab` | Sintra - Leroy Merlin | 38.84345, -9.33874 | store not held; awaiting the owner's address check |
-| `90a1faf4-141f-4c50-acc3-05e4da447302` | Sintra, Sao Pedro de Penaferim - Leroy Merlin Sintra Construcao | 38.79567, -9.38822 | store not held; awaiting the owner's address check |
+| `dd88b233-11b6-408f-872c-73ead3ddd7ab` | Sintra - Leroy Merlin | 38.84345, -9.33874 | store held: Leroy Merlin, Estrada Nacional, Sintra (the one Sintra store, owner 2026-11-29) |
+| `90a1faf4-141f-4c50-acc3-05e4da447302` | Sintra, Sao Pedro de Penaferim - Leroy Merlin Sintra Construcao | 38.79567, -9.38822 | store held: Leroy Merlin, Estrada Nacional, Sintra (the one Sintra store, owner 2026-11-29) |
 | `c44c2926-a581-4bad-a49a-afd54acf58eb` | Torres Vedras - Leroy Merlin | 39.56548, -8.46606 | store held: Leroy Merlin Torres Vedras Compact (85327 m) |
 | `ad7693af-3c76-40d9-8391-d27090312bcc` | Viana do Castelo, Darque - Leroy Merlin Viana do Castelo | 41.73594, -8.66840 | store held: LEROY MERLIN Construção - Viana do Castelo (10973 m) |
 | `0a148f15-065c-4fb8-b316-8839d4421a6f` | Vila Nova de Gaia - Bricot Depot Gaia | 41.12660, -8.63721 | store held: Brico Depôt Gaia (265 m) |
@@ -64,7 +64,7 @@ The ticket (2026-10-04) counted 42 desks: 6 duplicates, 36 our only record of th
 ## Stores not held
 
 * **ALLMAT Coina** — added as `manual:allmat-coina`, `store` + `hardware`, at the position on the operator's contacts page (https://allmat.pt/contactos/), GPS N 38º 35.365' W 9º 02.733'.
-* **Leroy Merlin Coimbra, Maia, Sintra Construção, Sintra** — leroymerlin.pt refuses automated reads, so the owner is checking the addresses. Added once confirmed.
+* **Leroy Merlin Coimbra, Maia and Sintra** looked unheld at first: their desks were far off and the held stores carry a bare "Leroy Merlin" name with no town. They are held — Coimbra at Rua Luís A. Duarte Santos, Maia at R. de Domingos Oliveira, Sintra 38 m from the position the owner gave for Sintra's one store (38.77855, −9.35360). Both Sintra desks are that store.
 
 ## So it does not come back
 

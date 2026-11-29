@@ -6,11 +6,11 @@
 --
 -- Read from production 2026-11-29: 40 AllThePlaces rows typed car_rental and named
 -- after their host (Leroy Merlin, AKI, IKEA, Brico Depôt, ALLMAT,
--- Intermarché). For 35 the store is already served under its own name or
--- its successor's (AKI is now Leroy Merlin, KAN-479); Intermarché de Urgeses
--- is the Pinheiro Manso store. The other desks are hidden too: ALLMAT Coina
--- is added below at the operator's published position, and the four Leroy
--- Merlin stores follow once their addresses are confirmed.
+-- Intermarché). For 39 the store is already served under its own name, a
+-- bare chain name, or its successor's (AKI is now Leroy Merlin, KAN-479);
+-- Intermarché de Urgeses is the Pinheiro Manso store, and both Sintra desks
+-- are Sintra's one store (owner, 2026-11-29). ALLMAT Coina is not held and
+-- is added below at the operator's published position.
 --
 -- Hidden, never deleted: poi_source_correction, as 0051-0053. The promoter
 -- now rejects this shape (is_van_desk), so a refresh does not bring them back.
@@ -26,7 +26,7 @@ INSERT INTO poi_source_correction (source, source_id, visible, review_note, crea
   ('overture', '5fed8c9d-f510-4eaa-8629-ba4dcd4c3655', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Leroy Merlin Braga (962 m)', '2026-11-29'),
   ('overture', '964bd355-deca-45cb-8327-8d3b6032087a', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: AKI (540 m)', '2026-11-29'),
   ('overture', 'c5f01800-d451-4445-a80c-538e3ea77d46', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Aki, Cascais (2161 m)', '2026-11-29'),
-  ('overture', '8eabd835-db13-400d-9d32-55172033880a', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store not held; position 20 km from Coimbra; awaiting the owner''s address check', '2026-11-29'),
+  ('overture', '8eabd835-db13-400d-9d32-55172033880a', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Leroy Merlin, Rua Luís A. Duarte Santos, Coimbra (desk position 20 km off)', '2026-11-29'),
   ('overture', '1a3e6537-a474-4f66-83f8-05f531b197b4', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Leroy Merlin Évora (189 m)', '2026-11-29'),
   ('overture', 'e19eaeec-2eb8-4942-be7e-8ca0469c5527', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Leroy Merlin Figueira da Foz Essencial (73 m)', '2026-11-29'),
   ('overture', 'e078da6b-9b9e-438d-9857-bf190945dcfc', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Leroy Merlin Construção - Gondomar (4242 m)', '2026-11-29'),
@@ -41,7 +41,7 @@ INSERT INTO poi_source_correction (source, source_id, visible, review_note, crea
   ('overture', '2a328214-6146-4659-a7c9-56eb679b2758', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: IKEA (509 m)', '2026-11-29'),
   ('overture', '65017db8-76d7-40e8-a0d1-56b508c4aee7', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: AKI (1293 m)', '2026-11-29'),
   ('overture', 'a3a23768-05d4-4845-9bf8-88ad3160bfe6', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Leroy Merlin Construção - Funchal (1276 m)', '2026-11-29'),
-  ('overture', 'b120aff0-9a50-4a5d-bef2-3b8993814376', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store not held; position is in the Algarve; awaiting the owner''s address check', '2026-11-29'),
+  ('overture', 'b120aff0-9a50-4a5d-bef2-3b8993814376', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Leroy Merlin, R. de Domingos Oliveira, Maia (desk position is in the Algarve)', '2026-11-29'),
   ('overture', '41cac320-8a3c-483d-bc43-4003169f9f37', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Leroy Merlin Matosinhos (243 m)', '2026-11-29'),
   ('overture', '72881db5-c355-4d8f-a134-ce3bfac85272', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Leroy Merlin Oeiras Compact (111 m)', '2026-11-29'),
   ('overture', '9d9a54cf-7f62-4a85-addb-d1d79048bd48', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: AKI (1424 m)', '2026-11-29'),
@@ -50,8 +50,8 @@ INSERT INTO poi_source_correction (source, source_id, visible, review_note, crea
   ('overture', 'd373875c-705b-4424-8f0c-f88e5a4a44b1', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Brico Depôt Sintra (339 m)', '2026-11-29'),
   ('overture', '2948b3e0-b958-4525-a2db-eebf9f79f83b', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Leroy Merlin Construção - Santarém (583 m)', '2026-11-29'),
   ('overture', 'c59bc4e3-2c69-4231-87bc-37e6b6021dc4', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Leroy Merlin Construção - Setúbal (29 m)', '2026-11-29'),
-  ('overture', 'dd88b233-11b6-408f-872c-73ead3ddd7ab', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store not held; awaiting the owner''s address check', '2026-11-29'),
-  ('overture', '90a1faf4-141f-4c50-acc3-05e4da447302', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store not held; awaiting the owner''s address check', '2026-11-29'),
+  ('overture', 'dd88b233-11b6-408f-872c-73ead3ddd7ab', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Leroy Merlin, Estrada Nacional, Sintra (the one Sintra store, owner 2026-11-29)', '2026-11-29'),
+  ('overture', '90a1faf4-141f-4c50-acc3-05e4da447302', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Leroy Merlin, Estrada Nacional, Sintra (the one Sintra store, owner 2026-11-29)', '2026-11-29'),
   ('overture', 'c44c2926-a581-4bad-a49a-afd54acf58eb', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Leroy Merlin Torres Vedras Compact (85327 m)', '2026-11-29'),
   ('overture', 'ad7693af-3c76-40d9-8391-d27090312bcc', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: LEROY MERLIN Construção - Viana do Castelo (10973 m)', '2026-11-29'),
   ('overture', '0a148f15-065c-4fb8-b316-8839d4421a6f', 0, 'KAN-478: van-hire desk inside a store, not an errand (owner 2026-10-04); store held: Brico Depôt Gaia (265 m)', '2026-11-29'),
