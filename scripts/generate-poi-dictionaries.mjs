@@ -862,6 +862,9 @@ const APP_ONLY_TYPES = {
   // and the haircut search, which looks for both.
   hairdresser: { en: 'Hairdresser', 'pt-PT': 'Cabeleireiro' },
   haircut: { en: 'Haircut', 'pt-PT': 'Corte de cabelo' },
+  // KAN-476: a Google type, but outside SUPPORTED_GOOGLE_PLACE_TYPES, so it
+  // was never offered. Same key as the catalog PoiType.
+  locksmith: { en: 'Locksmith', 'pt-PT': 'Chaves e fechaduras' },
 };
 
 // KAN-475: Google types the picker must not offer under their Google key,

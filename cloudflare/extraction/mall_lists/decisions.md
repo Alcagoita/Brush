@@ -668,7 +668,7 @@ strict outline unless the address says the row is the centre's:
 | unit | type |
 |---|---|
 | chocolate shops — `Lindt`, `LÄDERACH`, `Arcádia – Galleria` | `bakery`, as every Lindt we hold |
-| keys and locks — `Chaviarte`, `CHAVIARTE PREMIUM`, `Point Fort Fichet` | `shoe_repair`, as Mister Minit |
+| keys and locks — `Chaviarte`, `CHAVIARTE PREMIUM`, `Point Fort Fichet` | `locksmith` (KAN-476; `shoe_repair`, as Mister Minit, until the type existed). Mister Minit and Bota Minuto are `shoe_repair` + `locksmith` |
 | `IUMAN` — men's underwear | `store` + `mens_clothing` |
 | `Mimo.Cool` — children's clothing and shoes | `store` + `childrens_clothing` |
 | `QUAD` — sports clothing and equipment | `store` + `sports` |

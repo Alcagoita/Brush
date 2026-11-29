@@ -17,7 +17,8 @@
    "car_wash"
   ],
   "Mister Minit": [
-   "shoe_repair"
+   "shoe_repair",
+   "locksmith"
   ],
   "Real Transfer": [
    "money_transfer"
@@ -325,7 +326,8 @@
    "supermarket"
   ],
   "Botaminuto": [
-   "shoe_repair"
+   "shoe_repair",
+   "locksmith"
   ],
   "Capela das Amoreiras": [
    "church"
@@ -449,10 +451,10 @@
    "clothing"
   ],
   "Chaviarte": [
-   "shoe_repair"
+   "locksmith"
   ],
   "CHAVIARTE PREMIUM": [
-   "shoe_repair"
+   "locksmith"
   ],
   "CINEMAS NOS": [
    "movie_theater"
@@ -590,7 +592,7 @@
    "restaurant"
   ],
   "Point Fort Fichet": [
-   "shoe_repair"
+   "locksmith"
   ],
   "PORTUGÁLIA BALCÃO": [
    "restaurant"
@@ -795,7 +797,7 @@
    "watch"
   ],
   "Chaviarte Express": [
-   "shoe_repair"
+   "locksmith"
   ],
   "Digi": [
    "store",
@@ -1522,7 +1524,8 @@
    "womens_clothing"
   ],
   "BOTA MINUTO": [
-   "shoe_repair"
+   "shoe_repair",
+   "locksmith"
   ],
   "2 Life": [
    "store",

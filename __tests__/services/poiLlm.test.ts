@@ -295,6 +295,18 @@ describe('inferPoiForQuickAdd', () => {
     expect(await inferPoiForQuickAdd(title)).toBe(expected);
   });
 
+  // KAN-476: no carousel tile either, but a title that names it gets the guess.
+  // The real guess, not a stub: the sheet tests stub it, which hid the guard.
+  it.each([
+    'Need to duplicate keys',
+    'Find a locksmith',
+    'Get a spare key cut',
+    'Fazer cópia das chaves',
+    'Trocar a fechadura',
+  ])('guesses the locksmith for %s', async title => {
+    expect(await inferPoiForQuickAdd(title)).toBe('locksmith');
+  });
+
   it('uses a learned type when it is in the quick-actionable list', async () => {
     registerLearnedKeyword('foobar', 'bakery', 'en');
     registerLearnedKeyword('foobar', 'pharmacy', 'pt-PT');

@@ -570,6 +570,16 @@ export function PoiIcon({ type, color, size = 24 }: PoiIconProps) {
         </Svg>
       );
 
+    case 'locksmith':
+      return (
+        <Svg {...p}>
+          {/* Key: bow with its hole, shaft and two bits. */}
+          <Circle cx="7.5" cy="12" r="4" stroke={color} strokeWidth={1.6} {...S} />
+          <Circle cx="7.5" cy="12" r="1.2" stroke={color} strokeWidth={1.4} {...S} />
+          <Path d="M11.5 12H21M17.5 12v3M20.5 12v2.5" stroke={color} strokeWidth={1.6} {...S} />
+        </Svg>
+      );
+
     case 'clothing_repair':
       return (
         <Svg {...p}>
@@ -1026,6 +1036,8 @@ export const SELF_DRAWN_ICON_TYPES = new Set([
   'financial_service',
   // KAN-475: its own scissors case; the `hair` heuristic would make it a salon.
   'haircut',
+  // KAN-476: GOOGLE_TYPE_ICON maps Google's locksmith to the store icon.
+  'locksmith',
   'butcher', 'fishmonger', 'laundry', 'veterinary_care', 'car_wash',
   'car_rental', 'movie_theater', 'yoga_studio', 'playground',
   'electric_vehicle_charging_station',

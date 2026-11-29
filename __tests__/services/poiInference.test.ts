@@ -187,6 +187,23 @@ describe('inferPoiFromRules (pt-PT)', () => {
   });
 });
 
+// ─── KAN-476 locksmith ────────────────────────────────────────────────────────
+
+describe('inferPoiFromRules: locksmith (KAN-476)', () => {
+  it.each([
+    ['get a spare key cut', 'en'],
+    ['find a locksmith', 'en'],
+    ['fazer uma cópia da chave', 'pt-PT'],
+    ['trocar a fechadura', 'pt-PT'],
+  ] as const)('%s → locksmith', (title, lang) => {
+    expect(inferPoiFromRules(title, lang)).toBe('locksmith');
+  });
+
+  it('does not read collecting keys as a locksmith errand', () => {
+    expect(inferPoiFromRules('levantar as chaves', 'pt-PT')).not.toBe('locksmith');
+  });
+});
+
 // ─── All built-in POI types ────────────────────────────────────────────────────
 
 describe('inferPoiFromRules: all built-in types (en)', () => {

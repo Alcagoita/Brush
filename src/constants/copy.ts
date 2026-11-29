@@ -749,6 +749,7 @@ const en = {
     tattoo: 'Tattoo studio',
     phone_repair: 'Phone repair',
     shoe_repair: 'Shoe repair',
+    locksmith: 'Locksmith',
     clothing_repair: 'Clothing alterations',
     lottery: 'Lottery',
     tobacco: 'Tobacco',
@@ -1962,6 +1963,9 @@ const ptPT: typeof en = {
     tattoo: 'Estúdio de tatuagens',
     phone_repair: 'Reparação de telemóveis',
     shoe_repair: 'Sapateiro',
+    // KAN-476. How the shops sign themselves; chaveiro is pt-BR, and
+    // serralheiro also means the metalworker who makes gates.
+    locksmith: 'Chaves e fechaduras',
     clothing_repair: 'Arranjos de roupa',
     lottery: 'Jogos e lotarias',
     tobacco: 'Tabacaria',
