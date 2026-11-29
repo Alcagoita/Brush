@@ -76,7 +76,8 @@ NAME_TYPE_KEYWORDS = {
     # KAN-476. Keys and locks. `fechaduras` only in the plural, which is how
     # a shop signs itself: the singular names a café and a rock-art station.
     # Never `chaves` (a town, and a surname) or `chaveiro` (pt-BR, and a
-    # surname here). The two counter chains cut keys AND repair shoes.
+    # surname here). The two counter chains cut keys AND repair shoes; here
+    # the source's own type stays first (see NAME_ALSO_TYPES below).
     'fechaduras': 'locksmith', 'locksmith': 'locksmith',
     'copia de chaves': 'locksmith', 'duplicacao de chaves': 'locksmith',
     'chaviarte': 'locksmith', 'fichet': 'locksmith',
@@ -121,9 +122,6 @@ NAME_TYPE_KEYWORDS = {
 # POI types of their own, so mapping them to `store` here would only have to
 # be reversed. See the butcher/fishmonger ticket.
 
-# Portuguese venue names pluralize freely ("Cabeleireiros Sofia"), so each
-# term matches an optional trailing s. Word boundaries keep `padaria` from
-# firing inside `empadaria`.
 # KAN-476. A name that states a second type: the counter chains cut keys AND
 # repair shoes. Kept apart so NAME_TYPE_KEYWORDS stays one type per term,
 # which its other readers rely on.
@@ -138,6 +136,9 @@ NAME_ALSO_TYPES = {
     'mister minit': 'shoe_repair', 'bota minuto': 'shoe_repair', 'botaminuto': 'shoe_repair',
 }
 
+# Portuguese venue names pluralize freely ("Cabeleireiros Sofia"), so each
+# term matches an optional trailing s. Word boundaries keep `padaria` from
+# firing inside `empadaria`.
 _NAME_TYPE_PATTERNS = tuple(
     (re.compile(rf'\b{re.escape(term)}s?\b'), poi_type)
     for keywords in (NAME_TYPE_KEYWORDS, NAME_ALSO_TYPES)
