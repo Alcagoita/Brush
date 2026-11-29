@@ -133,7 +133,8 @@ const POI_CONCEPTS: PoiConcept[] = [
     intents: [],
     types: ['locksmith'],
     terms: {
-      en: ['locksmith', 'key cutting', 'spare key', 'keys and locks'],
+      en: ['locksmith', 'key cutting', 'spare key', 'keys and locks',
+        'copy a key', 'copy keys', 'cut a key', 'cut keys', 'duplicate key'],
       'pt-PT': ['chaves e fechaduras', 'cópia de chaves', 'fechadura', 'chaveiro'],
     },
   },

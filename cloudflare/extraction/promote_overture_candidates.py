@@ -118,7 +118,9 @@ def hair_types_from_name(normalized):
 # KAN-448 ruled for store chains: Overture files Chaviarte under grocery_store
 # and Bota Minuto under convenience_store and shoe_store, and the name adding
 # a type would leave a supermarket first. The chain's types replace the
-# category's. Matched as whole words of the normalized name.
+# category's. Matched as whole words of the normalized name. Overture only:
+# the OSM and Foursquare loaders keep the source type first and let the name
+# add the chain's types (see NAME_ALSO_TYPES in classify_and_load.py).
 COUNTER_CHAIN_TYPES = {
     'chaviarte': ('locksmith',),
     'mister minit': ('shoe_repair', 'locksmith'),

@@ -120,6 +120,8 @@ describe('searchPlaceTypesCached', () => {
   it.each([
     ['en', 'locksmith', 'Locksmith'],
     ['en', 'key cutting', 'Locksmith'],
+    ['en', 'copy a key', 'Locksmith'],
+    ['en', 'get a spare key cut', 'Locksmith'],
     ['pt-PT', 'chaves e fechaduras', 'Chaves e fechaduras'],
     ['pt-PT', 'cópia de chaves', 'Chaves e fechaduras'],
   ])('offers the locksmith for %p %p', async (language, query, label) => {

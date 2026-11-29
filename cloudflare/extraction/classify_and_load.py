@@ -127,6 +127,13 @@ NAME_TYPE_KEYWORDS = {
 # KAN-476. A name that states a second type: the counter chains cut keys AND
 # repair shoes. Kept apart so NAME_TYPE_KEYWORDS stays one type per term,
 # which its other readers rely on.
+#
+# Here the chain only ADDS types; the source's own type stays first. That is
+# deliberate and differs from the Overture promoter, where the chain replaces
+# the category (COUNTER_CHAIN_TYPES): Meta's category is a guess that filed
+# Chaviarte as a grocery store, while an OSM tag or a Foursquare category is
+# the source's explicit answer for that one place, and a wrong one is a
+# curation fix, not a rule.
 NAME_ALSO_TYPES = {
     'mister minit': 'shoe_repair', 'bota minuto': 'shoe_repair', 'botaminuto': 'shoe_repair',
 }
