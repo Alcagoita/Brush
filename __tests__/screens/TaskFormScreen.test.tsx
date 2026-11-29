@@ -386,15 +386,15 @@ describe('TaskFormScreen — POI free-text type', () => {
     expect(screen.getByPlaceholderText('A café, a pharmacy, a gym…')).toBeTruthy();
   });
 
-  it('shows Police in the local dropdown suggestions', () => {
+  it('shows Butcher in the local dropdown suggestions', () => {
     render(<TaskFormScreen />);
 
     fireEvent.changeText(
       screen.getByPlaceholderText('A café, a pharmacy, a gym…'),
-      'Police',
+      'Butcher',
     );
 
-    expect(screen.getByText('Police')).toBeTruthy();
+    expect(screen.getAllByText('Butcher').length).toBeGreaterThan(0);
   });
 
   it.each([

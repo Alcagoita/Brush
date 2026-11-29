@@ -36,12 +36,13 @@ describe('getTypeSuggestions', () => {
 
   it('matches labels from the shared bundled dictionary', () => {
     const results = getTypeSuggestions('bus');
-    expect(results.some(r => r.label === 'Bus Station')).toBe(true);
+    expect(results.some(r => r.type === 'bus' && r.label === 'Bus')).toBe(true);
   });
 
-  it('surfaces police from the shared bundled dictionary', () => {
-    const results = getTypeSuggestions('police');
-    expect(results.some(r => r.type === 'police')).toBe(true);
+  // KAN-477: the picker offers our catalog only. Police is not a place we serve.
+  it('offers a catalog type the picker could not reach before', () => {
+    expect(getTypeSuggestions('butcher').some(r => r.type === 'butcher')).toBe(true);
+    expect(getTypeSuggestions('police').some(r => r.type === 'police')).toBe(false);
   });
 
   it('routes store subtype intent through the generic store POI', () => {
@@ -63,8 +64,8 @@ describe('getTypeSuggestions', () => {
   it('returns localized labels for pt-PT', () => {
     setCopyLanguage('pt-PT');
 
-    const results = getTypeSuggestions('policia');
-    expect(results.some(r => r.label === 'Polícia')).toBe(true);
+    const results = getTypeSuggestions('talho');
+    expect(results.some(r => r.label === 'Talho')).toBe(true);
   });
 
   it('caps results at 6', () => {

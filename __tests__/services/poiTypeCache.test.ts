@@ -8,7 +8,7 @@
  *   - Legacy compatibility exports are harmless no-ops
  */
 
-import { setCopyLanguage } from '../../src/constants/copy';
+import { COPY, setCopyLanguage } from '../../src/constants/copy';
 import {
   __resetPoiTypeCacheDbForTests,
   lookupPoiTypeCache,
@@ -17,8 +17,7 @@ import {
   seedPoiTypeCacheIfEmpty,
 } from '../../src/services/poiTypeCache';
 import enDictionary from '../../src/constants/poiDictionary.en.json';
-import { SUPPORTED_GOOGLE_PLACE_TYPES } from '../../src/constants/googlePlaceTypes';
-import { isCatalogPoiType, poiCatalogLabel } from '../../src/types';
+import { POI_CATALOG, isCatalogPoiType, poiCatalogLabel } from '../../src/types';
 
 jest.mock('../../src/config/keys', () => ({
   GOOGLE_PLACES_API_KEY: 'TEST_KEY',
@@ -51,14 +50,12 @@ afterEach(() => {
 });
 
 describe('searchPlaceTypesCached', () => {
-  it('keeps the bundled POI dictionary to the curated allowlist plus Brush-only types', () => {
-    // 3 financial types, mini_market, luggage_storage, barber (KAN-542),
-    // hairdresser and haircut (KAN-475), locksmith (KAN-476), minus Google's
-    // hair_care, which hairdresser replaces.
-    expect(Object.keys(enDictionary)).toHaveLength(SUPPORTED_GOOGLE_PLACE_TYPES.length + 8);
+  it('keeps the bundled POI dictionary to the catalog, with no Google spellings (KAN-477)', () => {
+    expect(Object.keys(enDictionary)).toHaveLength(POI_CATALOG.length);
     expect(enDictionary).not.toHaveProperty('hair_care');
     expect(enDictionary).toHaveProperty('cafe');
-    expect(enDictionary).toHaveProperty('coffee_shop');
+    expect(enDictionary).not.toHaveProperty('coffee_shop');
+    expect(enDictionary).not.toHaveProperty('police');
     expect(enDictionary).not.toHaveProperty('coffee_roastery');
     expect(enDictionary).not.toHaveProperty('sushi_restaurant');
     expect(enDictionary).not.toHaveProperty('book_store');
@@ -114,6 +111,19 @@ describe('searchPlaceTypesCached', () => {
     const results = await searchPlaceTypesCached(query);
     expect(results[0]).toEqual({ type: 'haircut', label });
     expect(isCatalogPoiType(results[0].type)).toBe(true);
+  });
+
+  // KAN-477: the Google labels the picker used to offer still find our type.
+  it.each([
+    ['en', 'pub', 'bar'], ['pt-PT', 'pub', 'bar'],
+    ['en', 'grocery store', 'supermarket'], ['en', 'grocery', 'supermarket'],
+    ['pt-PT', 'mercearia', 'supermarket'], ['pt-PT', 'pastelaria', 'bakery'],
+    ['en', 'gas station', 'gas'], ['en', 'post office', 'post'], ['en', 'coffee shop', 'cafe'],
+    ['en', 'fitness center', 'gym'], ['en', 'ice cream shop', 'ice_cream'],
+    ['en', 'beauty salon', 'salon'], ['en', 'bus station', 'bus'], ['en', 'doctor', 'clinic'],
+  ])('finds our type for the old label %p %p', async (language, query, type) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    expect((await searchPlaceTypesCached(query))[0]?.type).toBe(type);
   });
 
   // KAN-476: reachable from the dictionary in both languages, as the catalog type.
@@ -315,13 +325,13 @@ describe('searchPlaceTypesCached', () => {
   it('surfaces post office for package-mail phrasing', async () => {
     const results = await searchPlaceTypesCached('send package');
 
-    expect(results[0]).toEqual({ type: 'post_office', label: 'Post Office' });
+    expect(results[0]).toEqual({ type: 'post', label: COPY.poiCatalog.post });
   });
 
   it('surfaces post office for mail phrasing', async () => {
     const results = await searchPlaceTypesCached('mail');
 
-    expect(results[0]).toEqual({ type: 'post_office', label: 'Post Office' });
+    expect(results[0]).toEqual({ type: 'post', label: COPY.poiCatalog.post });
   });
 
   it('keeps exact built-in label matches stable', async () => {

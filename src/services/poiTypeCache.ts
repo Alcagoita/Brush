@@ -10,7 +10,7 @@
 
 import { getCopyLanguage, type SupportedLanguage } from '../constants/copy';
 import { normalize } from './poiInference';
-import { isGenericPlaceType } from './maps';
+import { isGenericPlaceType, placeTypeLabel } from './maps';
 
 export type PlaceTypeSuggestion = {
   type: string;
@@ -95,8 +95,8 @@ const POI_CONCEPTS: PoiConcept[] = [
     intents: ['retail'],
     types: ['bakery'],
     terms: {
-      en: ['bread', 'loaf', 'pastry', 'cake', 'croissant', 'bakery'],
-      'pt-PT': ['pao', 'pão', 'broa', 'pastel', 'croissant', 'bolo', 'padaria'],
+      en: ['bread', 'loaf', 'pastry', 'cake', 'croissant', 'bakery', 'pastry shop'],
+      'pt-PT': ['pao', 'pão', 'broa', 'pastel', 'croissant', 'bolo', 'padaria', 'pastelaria'],
     },
   },
   {
@@ -126,6 +126,65 @@ const POI_CONCEPTS: PoiConcept[] = [
     terms: {
       en: ['hairdresser', 'hair salon'],
       'pt-PT': ['cabeleireiro', 'cabeleireira'],
+    },
+  },
+  {
+    // KAN-477. The dictionary is our catalog now, so the Google labels these
+    // types used to sit behind ("Gas Station", "Beauty Salon") stay findable
+    // as search words on our own type.
+    intents: [],
+    types: ['gas'],
+    terms: {
+      en: ['gas station', 'petrol station', 'fuel', 'petrol'],
+      'pt-PT': ['bomba de gasolina', 'posto de combustível', 'gasolina', 'gasóleo'],
+    },
+  },
+  {
+    intents: [],
+    types: ['bar'],
+    terms: {
+      en: ['pub'],
+      'pt-PT': ['pub'],
+    },
+  },
+  {
+    intents: [],
+    types: ['supermarket'],
+    terms: {
+      en: ['grocery store', 'grocery', 'groceries'],
+      'pt-PT': ['mercearia', 'hipermercado'],
+    },
+  },
+  {
+    intents: [],
+    types: ['bus'],
+    terms: {
+      en: ['bus station', 'bus stop'],
+      'pt-PT': ['paragem de autocarro', 'estação de autocarros', 'paragem'],
+    },
+  },
+  {
+    intents: [],
+    types: ['salon'],
+    terms: {
+      en: ['beauty salon'],
+      'pt-PT': ['salão de beleza', 'instituto de beleza'],
+    },
+  },
+  {
+    intents: [],
+    types: ['clinic'],
+    terms: {
+      en: ['doctor', 'medical centre', 'health centre'],
+      'pt-PT': ['médico', 'centro de saúde', 'consulta'],
+    },
+  },
+  {
+    intents: ['retail', 'food'],
+    types: ['ice_cream'],
+    terms: {
+      en: ['ice cream shop', 'gelato'],
+      'pt-PT': ['geladaria', 'gelataria', 'gelado'],
     },
   },
   {
@@ -213,7 +272,7 @@ const POI_CONCEPTS: PoiConcept[] = [
   },
   {
     intents: ['postal'],
-    types: ['post_office'],
+    types: ['post'],
     terms: {
       en: ['mail', 'post', 'ship', 'send package', 'post office'],
       'pt-PT': ['correio', 'posta', 'enviar encomenda', 'correios'],
@@ -393,7 +452,9 @@ function activeLabel(entry: PoiDictionaryEntry, lang: SupportedLanguage): string
 
 export function localPoiLabel(type: string): string {
   const lang = getCopyLanguage();
-  const enLabel = EN_DICTIONARY[type] ?? type;
+  // A task saved before KAN-477 may carry a key the picker no longer offers
+  // (`dentist`); it still gets a readable label, never the raw key.
+  const enLabel = EN_DICTIONARY[type] ?? placeTypeLabel(type);
   const ptLabel = PT_DICTIONARY[type] ?? enLabel;
   return lang === 'pt-PT' ? ptLabel : enLabel;
 }

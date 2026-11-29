@@ -216,7 +216,7 @@ describe('inferPoiForQuickAdd', () => {
   });
 
   it('does not use non-quick local suggestions', async () => {
-    expect(await inferPoiForQuickAdd('visit police')).toBeNull();
+    expect(await inferPoiForQuickAdd('visit the museum')).toBeNull();
     expect(mockLoad).not.toHaveBeenCalled();
   });
 

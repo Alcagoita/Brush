@@ -44,6 +44,21 @@ describe('KAN-475 legacy hair_care tasks', () => {
     expect(result.tasks.map(task => [task.id, task.poi])).toEqual([['old', 'hairdresser'], ['new', 'barber']]);
   });
 
+  it('reads every old Google spelling as our type (KAN-477)', async () => {
+    const legacy: [string, string][] = [
+      ['gas_station', 'gas'], ['post_office', 'post'], ['coffee_shop', 'cafe'],
+      ['grocery_store', 'supermarket'], ['fitness_center', 'gym'], ['pub', 'bar'],
+      ['ice_cream_shop', 'ice_cream'], ['beauty_salon', 'salon'], ['bus_station', 'bus'],
+      ['doctor', 'clinic'], ['dentist', 'dentist'],
+    ];
+    mockGetDocs.mockResolvedValue({ docs: legacy.map(([poi], i) =>
+      doc(`t${i}`, { title: poi, category: 'errands', done: false, poi, createdAt: { toMillis: () => i } })) });
+
+    const result = await ensureCurrentDay('uid-1', '2026-06-16');
+
+    expect(result.tasks.map(task => task.poi)).toEqual(legacy.map(([, expected]) => expected));
+  });
+
   it('never treats an inherited name as a legacy mapping', async () => {
     mockGetDocs.mockResolvedValue({ docs: [
       doc('odd', { title: 'Odd', category: 'personal', done: false, poi: 'constructor', createdAt: { toMillis: () => 1 } }),
