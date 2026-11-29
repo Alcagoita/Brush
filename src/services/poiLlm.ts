@@ -199,12 +199,16 @@ export async function classifyPoi(
  * to `null` on failure, so this works fully offline (airplane mode).
  */
 /**
- * A guess the quick-add surfaces may show: a quick-actionable type, or one of
- * the haircut family (KAN-475). Haircut has no carousel tile of its own; it
- * lives in the guess tile, with its Barbershop / Hairdresser pills below.
+ * Types with no carousel tile that the guess tile may still show, because
+ * the title names them plainly: the haircut family (KAN-475), with its
+ * Barbershop / Hairdresser pills below, and the locksmith (KAN-476).
  */
+const GUESS_ONLY_TYPES: ReadonlySet<string> = new Set(['locksmith']);
+
+/** A guess the quick-add surfaces may show. */
 function isQuickAddSuggestion(type: string | null | undefined): type is PoiType {
-  return isQuickActionablePoiType(type) || (type != null && poiSearchFamily(type) === 'haircut');
+  if (type == null) { return false; }
+  return isQuickActionablePoiType(type) || poiSearchFamily(type) === 'haircut' || GUESS_ONLY_TYPES.has(type);
 }
 
 export async function inferPoiForQuickAdd(title: string): Promise<PoiResolution | null> {

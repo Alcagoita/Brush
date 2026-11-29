@@ -129,6 +129,8 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     locksmith: 'locksmith', 'key cutting': 'locksmith', 'cut a key': 'locksmith',
     'cut keys': 'locksmith', 'spare key': 'locksmith', 'copy a key': 'locksmith',
     'duplicate key': 'locksmith', 'change the lock': 'locksmith', 'new lock': 'locksmith',
+    'duplicate keys': 'locksmith', 'copy keys': 'locksmith', 'spare keys': 'locksmith',
+    'keys cut': 'locksmith', 'key cut': 'locksmith', 'change the locks': 'locksmith',
     // ── lottery ──
     lottery: 'lottery', 'lottery ticket': 'lottery', euromillions: 'lottery',
     'scratch card': 'lottery',
@@ -291,6 +293,9 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     'chave suplente': 'locksmith', 'duplicar chave': 'locksmith', 'duplicar a chave': 'locksmith',
     fechadura: 'locksmith', 'mudar a fechadura': 'locksmith', 'trocar a fechadura': 'locksmith',
     'chaves e fechaduras': 'locksmith', chaveiro: 'locksmith',
+    'cópia das chaves': 'locksmith', 'cópias das chaves': 'locksmith', 'cópias da chave': 'locksmith',
+    'copiar as chaves': 'locksmith', 'copiar chaves': 'locksmith', 'duplicar as chaves': 'locksmith',
+    'duplicar chaves': 'locksmith', 'chaves suplentes': 'locksmith', 'fazer chaves': 'locksmith',
     'apertar calças': 'clothing_repair',
     // ── lottery ──
     lotaria: 'lottery', lotarias: 'lottery', euromilhões: 'lottery',
