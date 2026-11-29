@@ -113,6 +113,19 @@ describe('searchPlaceTypesCached', () => {
     expect(isCatalogPoiType(results[0].type)).toBe(true);
   });
 
+  // KAN-477: the Google labels the picker used to offer still find our type.
+  it.each([
+    ['en', 'pub', 'bar'], ['pt-PT', 'pub', 'bar'],
+    ['en', 'grocery store', 'supermarket'], ['en', 'grocery', 'supermarket'],
+    ['pt-PT', 'mercearia', 'supermarket'], ['pt-PT', 'pastelaria', 'bakery'],
+    ['en', 'gas station', 'gas'], ['en', 'post office', 'post'], ['en', 'coffee shop', 'cafe'],
+    ['en', 'fitness center', 'gym'], ['en', 'ice cream shop', 'ice_cream'],
+    ['en', 'beauty salon', 'salon'], ['en', 'bus station', 'bus'], ['en', 'doctor', 'clinic'],
+  ])('finds our type for the old label %p %p', async (language, query, type) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    expect((await searchPlaceTypesCached(query))[0]?.type).toBe(type);
+  });
+
   // KAN-476: reachable from the dictionary in both languages, as the catalog type.
   it.each([
     ['en', 'locksmith', 'Locksmith'],

@@ -95,8 +95,8 @@ const POI_CONCEPTS: PoiConcept[] = [
     intents: ['retail'],
     types: ['bakery'],
     terms: {
-      en: ['bread', 'loaf', 'pastry', 'cake', 'croissant', 'bakery'],
-      'pt-PT': ['pao', 'pão', 'broa', 'pastel', 'croissant', 'bolo', 'padaria'],
+      en: ['bread', 'loaf', 'pastry', 'cake', 'croissant', 'bakery', 'pastry shop'],
+      'pt-PT': ['pao', 'pão', 'broa', 'pastel', 'croissant', 'bolo', 'padaria', 'pastelaria'],
     },
   },
   {
@@ -137,6 +137,22 @@ const POI_CONCEPTS: PoiConcept[] = [
     terms: {
       en: ['gas station', 'petrol station', 'fuel', 'petrol'],
       'pt-PT': ['bomba de gasolina', 'posto de combustível', 'gasolina', 'gasóleo'],
+    },
+  },
+  {
+    intents: [],
+    types: ['bar'],
+    terms: {
+      en: ['pub'],
+      'pt-PT': ['pub'],
+    },
+  },
+  {
+    intents: [],
+    types: ['supermarket'],
+    terms: {
+      en: ['grocery store', 'grocery', 'groceries'],
+      'pt-PT': ['mercearia', 'hipermercado'],
     },
   },
   {
