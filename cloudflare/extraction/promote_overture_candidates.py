@@ -252,6 +252,24 @@ _NOT_AN_ESTATE_OFFICE = re.compile(
     r'obras|remodelac\w*|telefones|turistic\w*|summit)\b')
 
 
+# KAN-511. A person who sells property is not a place to walk up to (owner,
+# 2026-11-30). Said by the name: a seller's title beside a property word, or a
+# chain's name AFTER someone else's (`Arlete Fraga Remax Praia`). A chain that
+# leads the name is its office.
+_ESTATE_SELLER_TITLE = re.compile(r'\b(consultor|consultora|consultores|consultant|advis[eo]r|agent|agente|broker)\b')
+_ESTATE_WORD = re.compile(r'\b(imobiliari[oa]s?|real estate|remax|re max|century ?21|keller williams|kw)\b')
+_ESTATE_CHAIN_ANYWHERE = re.compile(r'\b(remax|re max|century ?21)\b')
+
+
+def is_estate_seller(normalized):
+    if _ESTATE_SELLER_TITLE.search(normalized) and _ESTATE_WORD.search(normalized):
+        return True
+    chain = _ESTATE_CHAIN_ANYWHERE.search(normalized)
+    # `Agência RE/MAX Centro` is an office: it says so before the chain.
+    return bool(chain and chain.start() > 0 and not _ESTATE_AGENCY_NAME.search(normalized)
+                and not normalized.startswith(('agencia ', 'loja ')))
+
+
 def is_estate_agency_office(raw_name, normalized):
     if _NOT_AN_ESTATE_OFFICE.search(normalized):
         return False
@@ -687,6 +705,8 @@ def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
         return 'rejected', (), (), 'van desk inside a store; the store is held on its own'
     if normalized.startswith(REJECTED_NAME_PREFIXES):
         return 'rejected', (), (), 'housing development, not a place'
+    if is_estate_seller(normalized):
+        return 'rejected', (), (), 'estate seller, not a place'
 
     override = (overrides or {}).get(row.get('overture_id'))
     if override:

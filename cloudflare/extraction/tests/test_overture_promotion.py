@@ -526,6 +526,27 @@ class EstateAgencyTest(DecideBase):
                 self.assertEqual((status, types, tuple(attributes)),
                                  ('promoted', ('real_estate_agency',), ()))
 
+    def test_a_seller_is_not_served_whatever_the_source_guessed(self):
+        for name, category in (('Arlete Fraga Remax Praia', 'beach'),
+                               ('Sónia Marreiros - Consultora Imobiliária RE/MAX', 'bakery'),
+                               ('Pedro Espada Consultor Imobiliário RE/MAX SIGA', 'grocery_store'),
+                               ('Claudia Faria - Licensed Real Estate Agent', 'music_venue'),
+                               ('Consultor Imobiliário KW', 'restaurant')):
+            with self.subTest(name=name):
+                status, types, _, _ = self.decide(name, category)
+                self.assertEqual((status, types), ('rejected', ()))
+
+    def test_the_seller_rule_leaves_other_places_alone(self):
+        for name, category in (('Iremax', 'mobile_phone_store'),
+                               ('Violets Decorações Imobiliárias', 'home_goods_store'),
+                               ('ESAI - Escola Superior de Actividades Imobiliárias', 'college_university'),
+                               ('Ana Fachada - Consultora de Beleza Mary Kay', 'beauty_salon'),
+                               ('Remax Golden Line', 'appraisal_services'),
+                               ('Agência RE/MAX Centro', 'appraisal_services')):
+            with self.subTest(name=name):
+                status, _, _, _ = self.decide(name, category)
+                self.assertNotEqual(status, 'rejected')
+
     def test_people_and_look_alike_firms_are_not_offices(self):
         for name, category in (('Sara Leite Remax ExpoGroup Moita', 'appraisal_services'),
                                ('Helena Silva, Consultora Imobiliária', 'appraisal_services'),

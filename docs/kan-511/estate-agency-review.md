@@ -8,7 +8,7 @@ Read from production D1 on 2026-11-30. Written by `cloudflare/migrations/0114_ka
 ## The rule
 
 * The name qualifies when a chain leads it (RE/MAX, Century 21, `ERA` in capitals) or it says `imobiliária`, `mediação imobiliária` or `real estate agency`. The type replaces the Overture category, which is a guess for these rows.
-* Left as they were: consultants, advisers and agents (people, not an office), and construction, investment, architecture, credit and insurance firms.
+* Not typed as agencies: consultants, advisers and agents (people, not an office), and construction, investment, architecture, credit and insurance firms. The 29 of these that were served under another type are hidden (below).
 * A bare `real estate` in a name does not qualify: it mostly names one person.
 * Our Overture import excludes `real_estate_service` (KAN-431), so most Portuguese agencies are not held at all. Importing them is a separate decision.
 * No confidence floor, as in earlier name promotions. Rows under 0.5 are marked.
@@ -63,3 +63,41 @@ Read from production D1 on 2026-11-30. Written by `cloudflare/migrations/0114_ka
 | `ec6dcb66-01ca-4d2d-8975-b665961b7ef8` | Domus Imobiliária Vila Real | — | 0.66 | — | promoted |
 | `mall:algarveshopping:century-21` | CENTURY 21 | operator list | — | Century 21 | curated, Piso 0 |
 | `mall:strada:remax-place` | Remax Place | operator list | — | RE/MAX | curated, Piso 2 |
+
+## Hidden (owner, 2026-11-30)
+
+`cloudflare/migrations/0115_kan511_hide_estate_sellers.sql`. Nothing is deleted.
+
+| overture_id | Name | Was served as | Why |
+|---|---|---|---|
+| `9173c2c0-c7a7-4d4a-97fd-ce228236a1a8` | Agente imobiliária Laura sousa | salon | person selling property |
+| `3cf7145f-0652-41b9-b2bc-37a24698ef3b` | Alexandra Campos Re/max | store | person selling property |
+| `b0de3ddf-220a-433a-bdeb-3fc9e892e6ec` | Arlete Fraga Remax Praia | beach | person selling property |
+| `f2967c54-4cae-4b4e-b095-db8dd07a1a2e` | Cathy & David Consultores Imobiliários | restaurant | person selling property |
+| `22d2968e-41c8-46e3-ba94-b212ae51b8d3` | Claudia Faria - Licensed Real Estate Agent | music_venue | person selling property |
+| `e22f5a38-7b2f-47ad-b554-72ef21932da5` | Consultor Imobiliário KW | restaurant | person selling property |
+| `742f5698-63c1-487b-b25a-c1357e76b8f5` | Consultora Imobiliária | restaurant | person selling property |
+| `f199a9ca-db31-4fa4-9eea-2ce5f72a286e` | Cristina Braga - Remax Lounge Alcochete | bar | person selling property |
+| `a208e016-f837-4eca-ba6f-087d379cb84e` | Ildze Kretaine - Lisbon Real Estate | store | person selling property |
+| `a3ed8e3c-4dab-43af-98b4-69f50ba9e439` | Imobiliário sem filtros | store | person selling property |
+| `d158f565-3da8-4f38-a7ab-eb4ed34bcdfa` | Isabel Benedito RE/MAX Grupo Praia | beach | person selling property |
+| `2cf24d56-16a5-425f-b5f8-5fd477de0868` | Johnny Real Estate | store | person selling property |
+| `dbcbd2c6-8ec3-476e-b7a9-8fc05f2ccbfa` | José Gravito - Consultor Imobiliario | restaurant | person selling property |
+| `0bec4cef-7647-4225-b4f4-0a9c83b586d5` | João Domingues - Consultor Imobiliário | store | person selling property |
+| `fe01e34b-ea4d-468b-ac99-6cb86bdf114d` | Lucian Chiscop - Remax Vantagem | ice_cream | person selling property |
+| `223573b4-e473-485c-9810-baffa1fc86ac` | Miguel Almeida - Imobiliário | bar | person selling property |
+| `ad960eea-8973-4d70-ad2e-87a878c01076` | Miguel Vieira - Consultor Imobiliário | cafe | person selling property |
+| `656bff9c-5437-41da-953f-c4dea1eb2741` | Mónica Costa - Remax Family | store | person selling property |
+| `10ebb2eb-ea12-4d28-93ea-780ba22acc9e` | Noel Estudante - Equipa Noel Estudante Remax | store | person selling property |
+| `063bfcb4-fd69-4f81-b738-ee149fe95d03` | Pedro Espada Consultor Imobiliário RE/MAX SIGA | supermarket | person selling property |
+| `ab9a4c33-6e0a-4189-afce-dcddb91a2f52` | Romba Real Estate | salon | person selling property |
+| `d854515d-f085-4dd8-b664-e4a474cf46be` | Sónia Marreiros - Consultora Imobiliária RE/MAX | bakery | person selling property |
+| `82202304-e299-4d52-bb74-9fd3ccdecc4e` | Credibilidade/Imobiliária/Créditos/Seguros | store | firm, not an errand |
+| `2b7e7c8e-04ff-4ee5-a62b-9191356fdc1e` | Fazamar - Construções e Transacções Imobiliárias | store | firm, not an errand |
+| `b1958270-ec68-4e54-9ab2-3f6bc0fa2d0a` | URBAN - Investimento Imobiliário | store | firm, not an errand |
+| `7e484b6d-b975-4f98-bc5f-76501840c3b3` | Solicitor Sara Thormann Magalhães – Legal Translator / Real Estate, Immigration, Wills & Corporate Law Solicitor Algarve | store | firm, not an errand |
+| `907a1363-c50c-4a87-8abe-fd09a2c716b8` | Galhote Imobiliária e Condomínios | historical_landmark | firm, not an errand |
+| `ffe8d8fa-7dac-4561-b07c-6049243fbe62` | Quadrar - Construção e Promoção Imobiliária | historical_landmark | firm, not an errand |
+| `7b4df378-0218-44ab-abce-2cce635565c0` | USC Paredes - ERA imobiliária Paredes - Hóquei em Patins | school | firm, not an errand |
+
+Left as stores: `Elsa Salgado Imobiliária & Design de Interiores` and `Violets Decorações Imobiliárias`, which may be decoration shops.
