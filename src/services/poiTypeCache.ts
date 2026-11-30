@@ -298,8 +298,17 @@ const POI_CONCEPTS: PoiConcept[] = [
     intents: ['retail'],
     types: ['financial_service'],
     terms: {
-      en: ['financial service', 'consumer credit', 'credit', 'insurance', 'financial intermediary', 'leasing', 'factoring', 'central bank', 'tax office'],
+      en: ['financial service', 'consumer credit', 'credit', 'insurance', 'real estate insurance', 'financial intermediary', 'leasing', 'factoring', 'central bank', 'tax office'],
       'pt-PT': ['serviço financeiro', 'crédito', 'crédito ao consumo', 'seguros', 'intermediário financeiro', 'leasing', 'factoring', 'banco central', 'finanças'],
+    },
+  },
+  {
+    // KAN-511: the same words the title rules map to real_estate_agency.
+    intents: [],
+    types: ['real_estate_agency'],
+    terms: {
+      en: ['estate agent', 'estate agency', 'real estate', 'realtor', 'century 21', 'century21', 'remax', 're max'],
+      'pt-PT': ['imobiliária', 'agência imobiliária', 'agente imobiliário', 'century 21', 'century21', 'remax', 're max'],
     },
   },
   {

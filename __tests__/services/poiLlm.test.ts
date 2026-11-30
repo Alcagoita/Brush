@@ -325,6 +325,14 @@ describe('inferPoiForQuickAdd', () => {
     expect(await inferPoiForQuickAdd(title)).toBe('pet_sitting');
   });
 
+  // KAN-511.
+  it.each([
+    'Visit the estate agent',
+    'Falar com a imobiliária',
+  ])('guesses the estate agency for %s', async title => {
+    expect(await inferPoiForQuickAdd(title)).toBe('real_estate_agency');
+  });
+
   // The vet ranks first and has no quick-add tile, so no guess is shown.
   it.each([
     'Deixar o cão no veterinário',

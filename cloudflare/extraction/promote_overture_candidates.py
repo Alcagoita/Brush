@@ -237,6 +237,54 @@ def apply_brand_type_set(name, normalized, types, attributes, reachable, brand_d
     return new_types, new_attributes
 
 
+# KAN-511. Estate agency OFFICES, read from the name: our import excludes
+# Overture's real-estate categories (KAN-431), so whatever category a held
+# agency carries is a wrong guess and is replaced. A name qualifies when a
+# chain leads it, or it says it is an agency. People who sell property, and
+# the construction, investment and credit firms that use the same words, are
+# not a counter to walk up to.
+_ESTATE_AGENCY_NAME = re.compile(r'\b(imobiliaria|mediacao imobiliaria|real estate agency)\b')
+_ESTATE_CHAIN_LEAD = re.compile(r'^(remax|re max|century 21|century21)\b')
+# `Agência RE/MAX Centro`, `Loja Century 21`: the name says office, then chain.
+_ESTATE_OFFICE_THEN_CHAIN = re.compile(r'^(agencia|loja) (remax|re max|century 21|century21)\b')
+_NOT_AN_ESTATE_OFFICE = re.compile(
+    r'\b(consultor\w*|consultant|consultoria|advis[eo]r\w*|agente?s?|broker|invest\w*|construc\w*|'
+    r'project\w*|promocao|gestao|arquit\w*|design|decorac\w*|leil\w*|seguros?|creditos?|law|'
+    r'solicitor|advogad\w*|escola|hoquei|condomini\w*|arqueologia|team|equipa|diretor|leads|'
+    r'obras|remodelac\w*|telefones|turistic\w*|summit)\b')
+
+
+# KAN-511. A person who sells property is not a place to walk up to (owner,
+# 2026-11-30). Said by the name: a seller's title beside a property word, or a
+# chain's name AFTER someone else's (`Arlete Fraga Remax Praia`). A chain that
+# leads the name is its office.
+_ESTATE_SELLER_TITLE = re.compile(r'\b(consultor|consultora|consultores|consultant|advis[eo]r|agent|agente|broker)\b')
+_ESTATE_WORD = re.compile(r'\b(imobiliari[oa]s?|real estate|remax|re max|century ?21|keller williams|kw)\b')
+_ESTATE_CHAIN_ANYWHERE = re.compile(r'\b(remax|re max|century ?21)\b')
+
+
+def is_estate_seller(normalized):
+    if _ESTATE_SELLER_TITLE.search(normalized) and _ESTATE_WORD.search(normalized):
+        return True
+    chain = _ESTATE_CHAIN_ANYWHERE.search(normalized)
+    # `Agência RE/MAX Centro` is an office: it says so before the chain.
+    return bool(chain and chain.start() > 0 and not _ESTATE_AGENCY_NAME.search(normalized)
+                and not normalized.startswith(('agencia ', 'loja ')))
+
+
+def is_estate_agency_office(raw_name, normalized):
+    if _NOT_AN_ESTATE_OFFICE.search(normalized):
+        return False
+    # ERA is also the Portuguese for "was" (`Era uma vez`), so only the
+    # chain's capitals count.
+    words = raw_name.split()
+    era_at = 1 if normalized.startswith(('agencia ', 'loja ')) else 0
+    era = (words[era_at:era_at + 1] == ['ERA']
+           and not normalized.startswith(('era uma', 'era outra', 'era de')))
+    return bool(era or _ESTATE_CHAIN_LEAD.search(normalized) or _ESTATE_OFFICE_THEN_CHAIN.search(normalized)
+                or _ESTATE_AGENCY_NAME.search(normalized))
+
+
 # KAN-431. Decided, not undecided. `pending` means "nobody has ruled on this
 # yet" and is a backlog to work through; these have been ruled on, and
 # leaving them pending would keep re-presenting settled questions as open.
@@ -663,6 +711,8 @@ def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
         return 'rejected', (), (), 'van desk inside a store; the store is held on its own'
     if normalized.startswith(REJECTED_NAME_PREFIXES):
         return 'rejected', (), (), 'housing development, not a place'
+    if is_estate_seller(normalized):
+        return 'rejected', (), (), 'estate seller, not a place'
 
     override = (overrides or {}).get(row.get('overture_id'))
     if override:
@@ -802,6 +852,11 @@ def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
         types = [reachable[t] for t in chain_types]
         attributes = [(d, v) for d, v in attributes if d not in ('store_kind', 'food_cuisine')]
         reason = f"chain {chain}: {'+'.join(types)}"
+
+    if 'real_estate_agency' in reachable and is_estate_agency_office(row['name'], normalized):
+        types = [reachable['real_estate_agency']]
+        attributes = []
+        reason = 'name: real_estate_agency'
 
     # KAN-475. The name settles barber vs hairdresser: drop the kind it
     # contradicts, add the kind it states. Untouched when the name is silent.

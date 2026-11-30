@@ -141,6 +141,34 @@ describe('searchPlaceTypesCached', () => {
     expect(isCatalogPoiType(results[0].type)).toBe(true);
   });
 
+  // KAN-511.
+  it.each([
+    ['en', 'estate agent', 'Estate agency'],
+    ['en', 'real estate', 'Estate agency'],
+    ['pt-PT', 'imobiliária', 'Imobiliária'],
+    ['pt-PT', 'agência imobiliária', 'Imobiliária'],
+  ])('offers the estate agency for %p %p', async (language, query, label) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    const results = await searchPlaceTypesCached(query);
+    expect(results[0]).toEqual({ type: 'real_estate_agency', label });
+    expect(isCatalogPoiType(results[0].type)).toBe(true);
+  });
+
+  it.each([
+    ['en', 'RE/MAX'],
+    ['en', 'century21'],
+    ['pt-PT', 're max'],
+    ['pt-PT', 'Century21'],
+  ])('finds the estate agency by brand in %p: %p', async (language, query) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    expect((await searchPlaceTypesCached(query))[0]?.type).toBe('real_estate_agency');
+  });
+
+  it.each(['en', 'pt-PT'])('ranks insurance first for real estate insurance in %p', async language => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    expect((await searchPlaceTypesCached('real estate insurance'))[0]?.type).toBe('financial_service');
+  });
+
   // KAN-510.
   it.each([
     ['en', 'dog daycare', 'Pet sitting'],

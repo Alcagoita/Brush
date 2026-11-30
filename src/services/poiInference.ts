@@ -186,6 +186,15 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     acp: 'motoring_services',
     // KAN-510. Buying for a pet is the pet shop's errand, not pet sitting.
     'pet food': 'store', 'dog food': 'store', 'cat food': 'store',
+    // ── estate agency (KAN-511) ──
+    // No bare `agency` (travel agencies) and no bare `ERA`. Insuring a
+    // property is insurance: longer than `real estate`, so it wins.
+    'real estate insurance': 'financial_service',
+    'estate agent': 'real_estate_agency', 'estate agents': 'real_estate_agency',
+    'estate agency': 'real_estate_agency', 'real estate': 'real_estate_agency',
+    'real estate agent': 'real_estate_agency', 'real estate agency': 'real_estate_agency',
+    realtor: 'real_estate_agency', 'century 21': 'real_estate_agency', century21: 'real_estate_agency',
+    remax: 'real_estate_agency', 're max': 'real_estate_agency', 'era estate agency': 'real_estate_agency',
     // ── pet sitting (KAN-510) ──
     // Phrases about leaving a pet, never a bare `pet` or `dog`: those belong
     // to the pet shop and the vet.
@@ -381,6 +390,13 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     acp: 'motoring_services',
     // KAN-510. Buying for a pet is the pet shop's errand, not pet sitting.
     ração: 'store', 'comida para o cão': 'store', 'comida para o gato': 'store',
+    // ── estate agency (KAN-511) ──
+    // Never a bare `ERA`: it is also "was" ("era para comprar leite").
+    imobiliária: 'real_estate_agency', imobiliárias: 'real_estate_agency',
+    'agência imobiliária': 'real_estate_agency', 'agente imobiliário': 'real_estate_agency',
+    'mediadora imobiliária': 'real_estate_agency', 'mediação imobiliária': 'real_estate_agency',
+    'era imobiliária': 'real_estate_agency', 'century 21': 'real_estate_agency', century21: 'real_estate_agency',
+    remax: 'real_estate_agency', 're max': 'real_estate_agency',
     // ── pet sitting (KAN-510) ──
     // Phrases about leaving a pet, never a bare `cão` or `animal`.
     'pet sitting': 'pet_sitting', 'hotel para cães': 'pet_sitting', 'hotel para gatos': 'pet_sitting',

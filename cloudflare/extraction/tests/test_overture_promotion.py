@@ -512,6 +512,63 @@ class PetSittingTest(DecideBase):
                 self.assertNotIn('pet_sitting', types)
 
 
+class EstateAgencyTest(DecideBase):
+    """KAN-511 - an agency office, read from its name."""
+
+    def test_an_office_replaces_whatever_category_it_was_guessed_as(self):
+        for name, category in (('Remax', 'convenience_store'),
+                               ('Century21 Munduskasa', 'parking'),
+                               ('ERA Expo Sul', 'mediator'),
+                               ('Imobiliária Passarinho', 'appraisal_services'),
+                               ('Tabamanos Imobiliária', 'tobacco_shop')):
+            with self.subTest(name=name):
+                status, types, attributes, _ = self.decide(name, category)
+                self.assertEqual((status, types, tuple(attributes)),
+                                 ('promoted', ('real_estate_agency',), ()))
+
+    def test_a_seller_is_not_served_whatever_the_source_guessed(self):
+        for name, category in (('Arlete Fraga Remax Praia', 'beach'),
+                               ('Sónia Marreiros - Consultora Imobiliária RE/MAX', 'bakery'),
+                               ('Pedro Espada Consultor Imobiliário RE/MAX SIGA', 'grocery_store'),
+                               ('Claudia Faria - Licensed Real Estate Agent', 'music_venue'),
+                               ('Consultor Imobiliário KW', 'restaurant')):
+            with self.subTest(name=name):
+                status, types, _, _ = self.decide(name, category)
+                self.assertEqual((status, types), ('rejected', ()))
+
+    def test_the_seller_rule_leaves_other_places_alone(self):
+        for name, category in (('Iremax', 'mobile_phone_store'),
+                               ('Violets Decorações Imobiliárias', 'home_goods_store'),
+                               ('ESAI - Escola Superior de Actividades Imobiliárias', 'college_university'),
+                               ('Ana Fachada - Consultora de Beleza Mary Kay', 'beauty_salon'),
+                               ('Remax Golden Line', 'appraisal_services'),
+                               ('Agência RE/MAX Centro', 'appraisal_services')):
+            with self.subTest(name=name):
+                status, _, _, _ = self.decide(name, category)
+                self.assertNotEqual(status, 'rejected')
+
+    def test_an_agency_or_shop_named_before_the_chain_is_an_office(self):
+        for name in ('Agência RE/MAX Centro', 'Loja Century 21 Porto', 'Agência ERA Cascais'):
+            with self.subTest(name=name):
+                status, types, _, _ = self.decide(name, 'appraisal_services')
+                self.assertEqual((status, types), ('promoted', ('real_estate_agency',)))
+        _, types, _, _ = self.decide('Loja Era Uma Vez', 'childrens_clothing_store')
+        self.assertNotIn('real_estate_agency', types)
+
+    def test_people_and_look_alike_firms_are_not_offices(self):
+        for name, category in (('Sara Leite Remax ExpoGroup Moita', 'appraisal_services'),
+                               ('Helena Silva, Consultora Imobiliária', 'appraisal_services'),
+                               ('Quadrar - Construção e Promoção Imobiliária', 'construction_services'),
+                               ('UCI - União de Créditos Imobiliários', 'financial_service'),
+                               ('Ana Santos Real Estate', 'appraisal_services'),
+                               ('ERA Arqueologia', 'shopping'),
+                               ('Era uma vez um sonho', 'arts_and_crafts'),
+                               ('ERA UMA VEZ', 'childrens_clothing_store')):
+            with self.subTest(name=name):
+                _, types, _, _ = self.decide(name, category)
+                self.assertNotIn('real_estate_agency', types)
+
+
 class HairTypesFromNameTest(unittest.TestCase):
     def setUp(self):
         import promote_overture_candidates as promote

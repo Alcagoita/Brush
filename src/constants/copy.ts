@@ -752,6 +752,7 @@ const en = {
     locksmith: 'Locksmith',
     motoring_services: 'Motoring services',
     pet_sitting: 'Pet sitting',
+    real_estate_agency: 'Estate agency',
     clothing_repair: 'Clothing alterations',
     lottery: 'Lottery',
     tobacco: 'Tobacco',
@@ -1972,6 +1973,8 @@ const ptPT: typeof en = {
     motoring_services: 'Serviços ao automobilista',
     // KAN-510. Daycare and pet hotel, for any animal.
     pet_sitting: 'Creche e hotel para animais',
+    // KAN-511.
+    real_estate_agency: 'Imobiliária',
     clothing_repair: 'Arranjos de roupa',
     lottery: 'Jogos e lotarias',
     tobacco: 'Tabacaria',

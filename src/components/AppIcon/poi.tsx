@@ -580,6 +580,15 @@ export function PoiIcon({ type, color, size = 24 }: PoiIconProps) {
         </Svg>
       );
 
+    case 'real_estate_agency':
+      return (
+        <Svg {...p}>
+          {/* A for-sale board on its post. */}
+          <Path d="M6 3v18M3.5 21h5M6 5.5h14v9H6" stroke={color} strokeWidth={1.6} {...S} />
+          <Path d="M10 10.8 13 8.3l3 2.5M11 10.3v2.2h4v-2.2" stroke={color} strokeWidth={1.4} {...S} />
+        </Svg>
+      );
+
     case 'pet_sitting':
       return (
         <Svg {...p}>
@@ -1064,6 +1073,8 @@ export const SELF_DRAWN_ICON_TYPES = new Set([
   'motoring_services',
   // KAN-510: its own paw-and-roof; a `pet` heuristic would make it the vet or shop.
   'pet_sitting',
+  // KAN-511: its own board; a house heuristic would draw a shop.
+  'real_estate_agency',
   'butcher', 'fishmonger', 'laundry', 'veterinary_care', 'car_wash',
   'car_rental', 'movie_theater', 'yoga_studio', 'playground',
   'electric_vehicle_charging_station',
