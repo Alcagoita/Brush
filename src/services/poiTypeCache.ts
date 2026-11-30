@@ -9,7 +9,7 @@
  */
 
 import { getCopyLanguage, type SupportedLanguage } from '../constants/copy';
-import { normalize } from './poiInference';
+import { isVetDropOff, normalize } from './poiInference';
 import { isGenericPlaceType, placeTypeLabel } from './maps';
 
 export type PlaceTypeSuggestion = {
@@ -300,6 +300,15 @@ const POI_CONCEPTS: PoiConcept[] = [
     terms: {
       en: ['financial service', 'consumer credit', 'credit', 'insurance', 'financial intermediary', 'leasing', 'factoring', 'central bank', 'tax office'],
       'pt-PT': ['serviço financeiro', 'crédito', 'crédito ao consumo', 'seguros', 'intermediário financeiro', 'leasing', 'factoring', 'banco central', 'finanças'],
+    },
+  },
+  {
+    // KAN-510: the same words the title rules map to pet_sitting.
+    intents: [],
+    types: ['pet_sitting'],
+    terms: {
+      en: ['pet sitting', 'dog sitting', 'dog daycare', 'pet hotel', 'dog hotel', 'pet boarding', 'kennel'],
+      'pt-PT': ['creche e hotel para animais', 'hotel para cães', 'hotel canino', 'creche canina', 'pet sitting', 'deixar o cão'],
     },
   },
   {
@@ -682,8 +691,16 @@ function localPoiSuggestions(query: string): PlaceTypeSuggestion[] {
     .filter((value): value is { suggestion: PlaceTypeSuggestion; score: number } => value !== null)
     .sort(sortSuggestions);
 
-  return [...directConceptSuggestions, ...ranked.map(item => item.suggestion)]
-    .slice(0, MAX_RESULTS);
+  const suggestions = [...directConceptSuggestions, ...ranked.map(item => item.suggestion)];
+
+  // KAN-510. `deixar o cão no veterinário` names the vet; the pet-sitting
+  // words in it must not put pet sitting first.
+  if (isVetDropOff(query, lang)) {
+    const vet = { type: 'veterinary_care', label: localPoiLabel('veterinary_care') };
+    return [vet, ...suggestions.filter(item => item.type !== vet.type)].slice(0, MAX_RESULTS);
+  }
+
+  return suggestions.slice(0, MAX_RESULTS);
 }
 
 /** Synchronous local search for UI paths that render suggestions inline. */

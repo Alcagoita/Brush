@@ -479,6 +479,39 @@ class BrandTypeSetTest(DecideBase):
                     self.assertEqual(bool(entry.get('store_kinds')), 'store' in entry['types'])
 
 
+class PetSittingTest(DecideBase):
+    """KAN-510 - a name that says daycare or pet hotel is somewhere to leave a pet."""
+
+    def test_a_pet_hotel_is_promoted_whatever_generic_category_it_has(self):
+        for name, category in (('Merrylegs PET HOTEL', 'pet_services'),
+                               ('Dog Zone - Creche Canina', 'pet_boarding'),
+                               ('Hotel para cães e gatos da Quinta Andorinha', 'pet_services')):
+            with self.subTest(name=name):
+                status, types, _, _ = self.decide(name, category)
+                self.assertEqual((status, types), ('promoted', ('pet_sitting',)))
+
+    def test_a_vet_with_a_creche_stays_a_vet_first(self):
+        _, types, _, _ = self.decide('Ativa Pet - Creche Canina', 'veterinarian')
+        self.assertEqual(types, ('veterinary_care', 'pet_sitting'))
+
+    def test_dogs_care_needs_a_hotel_or_daycare(self):
+        _, types, _, _ = self.decide("Dog's care Hotel", 'pet_services')
+        self.assertEqual(types, ('pet_sitting',))
+        _, types, _, _ = self.decide("Dog's Care", 'pet_services')
+        self.assertNotIn('pet_sitting', types)
+
+    def test_the_category_alone_types_nothing(self):
+        # Overture's own rows under these categories.
+        for name, category in (('Balcao Santander', 'pet_boarding'),
+                               ('Mercure Lisboa Hotel', 'pet_boarding'),
+                               ('Canil Municipal da Madalena', 'pet_boarding'),
+                               ('Pet Sitting Leiria - Casa da Joana', 'pet_sitting'),
+                               ('DoggyRade', 'pet_services')):
+            with self.subTest(name=name):
+                _, types, _, _ = self.decide(name, category)
+                self.assertNotIn('pet_sitting', types)
+
+
 class HairTypesFromNameTest(unittest.TestCase):
     def setUp(self):
         import promote_overture_candidates as promote

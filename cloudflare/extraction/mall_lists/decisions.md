@@ -948,7 +948,7 @@ operator lists on a separate page; each floor is on the unit's own page.
 Not written (owner): **Designer Outlet Algarve**, the outlet centre next
 door (its own outline, its own shops — left untouched); **Super Quinta**, a
 monthly discount event; **Woofland**, the centre's pet-sitting area, which
-waits for a pet-sitting type in its own ticket. Footprint `way/525348390`,
+waited for the `pet_sitting` type: KAN-510 writes it (migration 0113). Footprint `way/525348390`,
 buffer **75 m** — the outline is the mall alone and its units on "Complexo
 Comercial IKEA" addresses sit up to 72 m out. Address evidence: "MAR
 Shopping", "Complexo Comercial IKEA"; the Designer Outlet's shops share

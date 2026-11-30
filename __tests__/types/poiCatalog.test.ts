@@ -26,6 +26,8 @@ const ALL_BUILT_IN_TYPES: PoiType[] = [
   'locksmith',
   // KAN-502
   'motoring_services',
+  // KAN-510
+  'pet_sitting',
   // KAN-412
   'butcher', 'fishmonger', 'laundry', 'veterinary_care', 'car_wash',
   'car_rental', 'movie_theater', 'yoga_studio', 'playground',
@@ -129,6 +131,8 @@ describe('POI_GOOGLE_TYPES', () => {
       'locksmith',
       // KAN-502.
       'motoring_services',
+      // KAN-510.
+      'pet_sitting',
     ];
     const googleBackedTypes = ALL_BUILT_IN_TYPES.filter(
       type => !notGoogleBacked.includes(type),

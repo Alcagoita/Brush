@@ -580,6 +580,18 @@ export function PoiIcon({ type, color, size = 24 }: PoiIconProps) {
         </Svg>
       );
 
+    case 'pet_sitting':
+      return (
+        <Svg {...p}>
+          {/* A paw under a roof: somewhere a pet stays. */}
+          <Path d="M3.5 10.5 12 3.5l8.5 7M5.5 9.5V20.5h13V9.5" stroke={color} strokeWidth={1.6} {...S} />
+          <Circle cx="9.3" cy="12.6" r="1" stroke={color} strokeWidth={1.4} {...S} />
+          <Circle cx="12" cy="11.4" r="1" stroke={color} strokeWidth={1.4} {...S} />
+          <Circle cx="14.7" cy="12.6" r="1" stroke={color} strokeWidth={1.4} {...S} />
+          <Path d="M9.6 17.4c0-1.4 1.2-2.6 2.4-2.6s2.4 1.2 2.4 2.6c0 .9-1.2.8-2.4.8s-2.4.1-2.4-.8Z" stroke={color} strokeWidth={1.4} {...S} />
+        </Svg>
+      );
+
     case 'motoring_services':
       return (
         <Svg {...p}>
@@ -1050,6 +1062,8 @@ export const SELF_DRAWN_ICON_TYPES = new Set([
   'locksmith',
   // KAN-502: no Google type of its own.
   'motoring_services',
+  // KAN-510: its own paw-and-roof; a `pet` heuristic would make it the vet or shop.
+  'pet_sitting',
   'butcher', 'fishmonger', 'laundry', 'veterinary_care', 'car_wash',
   'car_rental', 'movie_theater', 'yoga_studio', 'playground',
   'electric_vehicle_charging_station',
