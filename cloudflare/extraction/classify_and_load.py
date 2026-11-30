@@ -83,6 +83,25 @@ NAME_TYPE_KEYWORDS = {
     'chaviarte': 'locksmith', 'fichet': 'locksmith',
     'powerchav': 'locksmith', 'duplichaves': 'locksmith',
     'mister minit': 'locksmith', 'bota minuto': 'locksmith', 'botaminuto': 'locksmith',
+    # KAN-510. Somewhere to leave a pet. Only a name that says so: Overture's
+    # `pet_boarding` and `pet_sitting` also hold banks, hotels for people and
+    # home-visit sitters, so neither category types a row. Never a bare
+    # `canil` (a municipal pound, a beer bar), `hotel` or `doggy` (a pet-shop
+    # chain, DoggyRade).
+    'creche canina': 'pet_sitting', 'creche para cae': 'pet_sitting',
+    'creche de cae': 'pet_sitting', 'creche animal': 'pet_sitting',
+    'hotel canino': 'pet_sitting', 'hotel para cae': 'pet_sitting',
+    'hotel de cae': 'pet_sitting', 'hotel para animai': 'pet_sitting',
+    'hotel animal': 'pet_sitting', 'hotel felino': 'pet_sitting',
+    'hotel para gato': 'pet_sitting', 'pet hotel': 'pet_sitting',
+    'dog hotel': 'pet_sitting', 'dog day care': 'pet_sitting',
+    'dog daycare': 'pet_sitting', 'doggy daycare': 'pet_sitting',
+    'pet resort': 'pet_sitting', 'dog resort': 'pet_sitting',
+    'resort canino': 'pet_sitting', 'cat hotel': 'pet_sitting',
+    'pethotel': 'pet_sitting', 'hotel animais': 'pet_sitting',
+    'hotel de animais': 'pet_sitting', 'hotel do meu gato': 'pet_sitting',
+    'dog s care': 'pet_sitting', 'hotel aldeia dos caes': 'pet_sitting',
+    'hotel e spa animal': 'pet_sitting',
     'snack bar': 'cafe', 'snackbar': 'cafe', 'cafetaria': 'cafe', 'cafeteria': 'cafe',
     # KAN-401: four distinct errands. A barbearia is men's hair, a
     # cabeleireiro is hair for women and unisex, a salao is full service.

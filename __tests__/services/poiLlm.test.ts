@@ -316,6 +316,13 @@ describe('inferPoiForQuickAdd', () => {
     expect(await inferPoiForQuickAdd(title)).toBe('motoring_services');
   });
 
+  it.each([
+    'Leave my dog before shopping',
+    'Deixar o cão antes das compras',
+  ])('guesses pet sitting for %s', async title => {
+    expect(await inferPoiForQuickAdd(title)).toBe('pet_sitting');
+  });
+
   it('uses a learned type when it is in the quick-actionable list', async () => {
     registerLearnedKeyword('foobar', 'bakery', 'en');
     registerLearnedKeyword('foobar', 'pharmacy', 'pt-PT');

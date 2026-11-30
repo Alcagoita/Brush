@@ -141,6 +141,19 @@ describe('searchPlaceTypesCached', () => {
     expect(isCatalogPoiType(results[0].type)).toBe(true);
   });
 
+  // KAN-510.
+  it.each([
+    ['en', 'dog daycare', 'Pet sitting'],
+    ['en', 'pet hotel', 'Pet sitting'],
+    ['pt-PT', 'hotel para cães', 'Creche e hotel para animais'],
+    ['pt-PT', 'creche canina', 'Creche e hotel para animais'],
+  ])('offers pet sitting for %p %p', async (language, query, label) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    const results = await searchPlaceTypesCached(query);
+    expect(results[0]).toEqual({ type: 'pet_sitting', label });
+    expect(isCatalogPoiType(results[0].type)).toBe(true);
+  });
+
   // KAN-502.
   it.each([
     ['en', 'motoring services', 'Motoring services'],

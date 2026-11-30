@@ -121,6 +121,9 @@ export type PoiType =
   // KAN-502. A motoring club's errands: licence renewal, international
   // permits, travel documents, roadside assistance. ACP is the one we hold.
   | 'motoring_services'
+  // KAN-510. Somewhere to leave a pet: dog daycare, pet hotel, a shopping
+  // centre's pet-sitting area.
+  | 'pet_sitting'
   // KAN-411. Repairs people find in a shopping centre and remember only
   // once they are standing in one. Vehicle repair is deliberately absent:
   // when a car breaks the user searches for it directly, so it is never a
@@ -211,6 +214,8 @@ export const POI_CATALOG: { type: PoiType }[] = [
   { type: 'currency_exchange' }, { type: 'money_transfer' }, { type: 'financial_service' },
   // KAN-502. Licences, travel documents, roadside assistance.
   { type: 'motoring_services' },
+  // KAN-510. Leaving a pet somewhere while you do something else.
+  { type: 'pet_sitting' },
 ];
 
 /**
@@ -433,7 +438,7 @@ export interface Category {
 
 /** Which POI types can appear on tasks of each category. */
 export const CATEGORY_POI_MAP: Record<CategoryKey, PoiType[]> = {
-  errands:  ['supermarket', 'mini_market', 'atm', 'pharmacy', 'bank', 'currency_exchange', 'money_transfer', 'financial_service', 'post', 'store', 'bakery', 'florist', 'tobacco', 'luggage_storage', 'locksmith', 'motoring_services'],
+  errands:  ['supermarket', 'mini_market', 'atm', 'pharmacy', 'bank', 'currency_exchange', 'money_transfer', 'financial_service', 'post', 'store', 'bakery', 'florist', 'tobacco', 'luggage_storage', 'locksmith', 'motoring_services', 'pet_sitting'],
   health:   ['pharmacy', 'clinic', 'gym'],
   personal: ['cafe', 'restaurant', 'bar', 'park', 'salon', 'ice_cream', 'tattoo', 'haircut', 'barber', 'hairdresser', 'nail_salon'],
   work:     ['library', 'school'],
@@ -576,6 +581,7 @@ export const POI_OSM_TAGS: Record<PoiType, OsmTagSelector> = {
   // KAN-502. OSM has no motoring-club tag; ACP offices are mapped as
   // associations, when at all. The brand narrows it so the offline fallback
   // under-matches rather than serving every association in the country.
+  pet_sitting: { key: 'amenity', value: 'animal_boarding' },
   motoring_services: { key: 'office', value: 'association', where: { key: 'brand', value: 'ACP' } },
   restaurant:  { key: 'amenity', value: 'restaurant' },
   park:        { key: 'leisure', value: 'park' },
@@ -848,6 +854,7 @@ export const POI_GEOFENCE_RADIUS: Record<PoiType, number> = {
   money_transfer: 50,
   financial_service: 50,
   motoring_services: 50,
+  pet_sitting: 50,
   restaurant:  75,
   park:        150,
   library:     75,

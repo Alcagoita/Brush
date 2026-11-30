@@ -751,6 +751,7 @@ const en = {
     shoe_repair: 'Shoe repair',
     locksmith: 'Locksmith',
     motoring_services: 'Motoring services',
+    pet_sitting: 'Pet sitting',
     clothing_repair: 'Clothing alterations',
     lottery: 'Lottery',
     tobacco: 'Tobacco',
@@ -1969,6 +1970,8 @@ const ptPT: typeof en = {
     locksmith: 'Chaves e fechaduras',
     // KAN-502. Licences, travel documents and roadside help, as ACP offers them.
     motoring_services: 'Serviços ao automobilista',
+    // KAN-510. Daycare and pet hotel, for any animal.
+    pet_sitting: 'Creche e hotel para animais',
     clothing_repair: 'Arranjos de roupa',
     lottery: 'Jogos e lotarias',
     tobacco: 'Tabacaria',

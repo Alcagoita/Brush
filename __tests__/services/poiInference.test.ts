@@ -421,3 +421,29 @@ describe('inferPoiFromRules: motoring services (KAN-502)', () => {
     expect(inferPoiFromRules('assistência técnica ao telemóvel', 'pt-PT')).toBe('phone_repair');
   });
 });
+
+// KAN-510: somewhere to leave a pet is not the pet shop or the vet.
+describe('inferPoiFromRules: pet sitting (KAN-510)', () => {
+  it.each([
+    ['Place to leave my pet before shopping', 'en'],
+    ['leave the dog somewhere before shopping', 'en'],
+    ['book a dog daycare', 'en'],
+    ['dog sitting on friday', 'en'],
+    ['sítio para deixar o cão antes das compras', 'pt-PT'],
+    ['deixar o meu animal antes das compras', 'pt-PT'],
+    ['hotel para cães', 'pt-PT'],
+    ['ver uma creche canina', 'pt-PT'],
+  ] as const)('%s → pet_sitting', (title, lang) => {
+    expect(inferPoiFromRules(title, lang)).toBe('pet_sitting');
+  });
+
+  it('keeps pet food with the pet shop', () => {
+    expect(inferPoiFromRules('pet food', 'en')).toBe('store');
+    expect(inferPoiFromRules('comprar ração para o cão', 'pt-PT')).toBe('store');
+  });
+
+  it('keeps a drop-off at the vet with the vet', () => {
+    expect(inferPoiFromRules('leave the dog at the vet', 'en')).toBe('veterinary_care');
+    expect(inferPoiFromRules('deixar o cão no veterinário', 'pt-PT')).toBe('veterinary_care');
+  });
+});

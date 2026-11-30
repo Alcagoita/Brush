@@ -303,6 +303,15 @@ const POI_CONCEPTS: PoiConcept[] = [
     },
   },
   {
+    // KAN-510: the same words the title rules map to pet_sitting.
+    intents: [],
+    types: ['pet_sitting'],
+    terms: {
+      en: ['pet sitting', 'dog sitting', 'dog daycare', 'pet hotel', 'dog hotel', 'pet boarding', 'kennel'],
+      'pt-PT': ['creche e hotel para animais', 'hotel para cães', 'hotel canino', 'creche canina', 'pet sitting', 'deixar o cão'],
+    },
+  },
+  {
     // KAN-502: the same words the title rules map to motoring_services.
     intents: [],
     types: ['motoring_services'],

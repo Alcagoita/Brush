@@ -200,10 +200,10 @@ export async function classifyPoi(
 /**
  * Types with no carousel tile that the guess tile may still show, because
  * the title names them plainly: the haircut family (KAN-475), with its
- * Barbershop / Hairdresser pills below, the locksmith (KAN-476) and motoring
- * services (KAN-502).
+ * Barbershop / Hairdresser pills below, the locksmith (KAN-476), motoring
+ * services (KAN-502) and pet sitting (KAN-510).
  */
-const GUESS_ONLY_TYPES: ReadonlySet<string> = new Set(['locksmith', 'motoring_services']);
+const GUESS_ONLY_TYPES: ReadonlySet<string> = new Set(['locksmith', 'motoring_services', 'pet_sitting']);
 
 /** A guess the quick-add surfaces may show. */
 function isQuickAddSuggestion(type: string | null | undefined): type is PoiType {

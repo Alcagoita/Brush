@@ -1,6 +1,10 @@
 import { SELF_DRAWN_ICON_TYPES, resolvePoiIconType } from '../../src/components/AppIcon/poi';
 
 describe('resolvePoiIconType', () => {
+  it('draws pet sitting with its own paw, not the vet or the pet shop', () => {
+    expect(resolvePoiIconType('pet_sitting')).toBe('pet_sitting');
+  });
+
   it('draws motoring services with its own steering wheel', () => {
     expect(resolvePoiIconType('motoring_services')).toBe('motoring_services');
   });
