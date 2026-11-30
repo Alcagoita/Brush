@@ -198,7 +198,31 @@ def replaces_generic_store(tag_types, inferred, has_store_kind):
 def load_brand_dictionary():
     # One canonical app/import/API catalogue. Every item has a persisted
     # `name` and source/title aliases that must resolve to that same value.
-    return load_mapping(os.path.join(REPO_ROOT, 'src', 'constants', 'brandDictionary.json'))
+    dictionary = load_mapping(os.path.join(REPO_ROOT, 'src', 'constants', 'brandDictionary.json'))
+    return apply_rebrands(dictionary, load_mapping(os.path.join(CLOUDFLARE_DIR, 'src', 'brandRebrands.json')))
+
+
+def apply_rebrands(dictionary, rebrands):
+    """KAN-479/480. Fold each retired brand into the one it trades as now, for
+    the import only: a row named `Minipreço Carvoeiro` gets brand Auchan. The
+    retired entry and its aliases become aliases of the successor, within the
+    same type, so `Jumbo Cascais` (a bar) is never touched."""
+    merged = {t: [dict(b, aliases=list(b.get('aliases', []))) for b in brands]
+              for t, brands in dictionary.items()}
+    for poi_type, renames in rebrands.items():
+        if poi_type.startswith('_') or poi_type not in merged:
+            continue
+        brands = merged[poi_type]
+        for retired, successor in renames.items():
+            target = next((b for b in brands if b['name'] == successor), None)
+            if target is None:
+                raise ValueError(f'brandRebrands.json: {successor!r} is not a {poi_type} brand')
+            old = next((b for b in brands if b['name'] == retired), None)
+            forms = [retired] + (old.get('aliases', []) if old else [])
+            target['aliases'].extend(f for f in forms if f not in target['aliases'])
+            if old is not None:
+                brands.remove(old)
+    return merged
 
 def is_ambiguous_brand_form(normalized_brand):
     """Is this brand form too weak to be matched by substring alone? (KAN-409)

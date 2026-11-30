@@ -23,7 +23,7 @@
     "Normal":      { "types": ["store"], "store_kinds": ["discount_store"] }
   },
   "name": {
-    "minipreco":             { "types": ["supermarket"], "brand": "Minipreço" },
+    "minipreco":             { "types": ["supermarket"] },
     "ponto ctt":             { "types": ["post"], "keep_if_present": ["bank"] },
     "loja ctt":              { "types": ["post"], "keep_if_present": ["bank"] },
     "cacifo locky":          { "types": ["post"] },

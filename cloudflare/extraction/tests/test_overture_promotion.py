@@ -400,7 +400,19 @@ class RetiredBrandTest(unittest.TestCase):
         self.assertEqual(find_brand('Jumbo Vila Real', ['gas'], brands), 'Auchan')
         self.assertEqual(find_brand('Aki, Cascais', ['store'], brands), 'Leroy Merlin')
         self.assertIsNone(find_brand('Jumbo Cascais', ['bar'], brands))
+        self.assertEqual(find_brand('Minipreço Carvoeiro', ['supermarket'], brands), 'Auchan')
         self.assertEqual(find_brand("McDonald's CC Jumbo M", ['restaurant'], brands), "McDonald's")
+
+    def test_rebrands_live_in_the_import_not_in_the_app_dictionary(self):
+        import json, os
+        import classify_and_load as c
+        app = json.load(open(os.path.join(c.REPO_ROOT, 'src', 'constants', 'brandDictionary.json')))
+        auchan = next(b for b in app['supermarket'] if b['name'] == 'Auchan')
+        self.assertNotIn('Jumbo', auchan['aliases'])
+        merged = c.apply_rebrands(app, {'supermarket': {'Minipreço': 'Auchan'}})
+        self.assertNotIn('Minipreço', [b['name'] for b in merged['supermarket']])
+        self.assertIn('Minipreco', next(b for b in merged['supermarket'] if b['name'] == 'Auchan')['aliases'])
+        self.assertIn('Minipreço', [b['name'] for b in app['supermarket']])  # the app's copy is untouched
 
 
 class BrandTypeSetTest(DecideBase):
