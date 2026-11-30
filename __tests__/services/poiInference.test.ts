@@ -390,3 +390,34 @@ describe('motoring errands in pt-PT', () => {
     }
   });
 });
+
+// KAN-502: licence renewal, travel documents and roadside help reach ACP.
+describe('inferPoiFromRules: motoring services (KAN-502)', () => {
+  it.each([
+    ['renew driving licence', 'en'],
+    ['international driving permit', 'en'],
+    ['travel documents', 'en'],
+    ['roadside assistance', 'en'],
+    ['renovar carta de condução', 'pt-PT'],
+    ['carta de condução internacional', 'pt-PT'],
+    ['documentos de viagem', 'pt-PT'],
+    ['assistência em viagem', 'pt-PT'],
+    ['tratar da carta de condução', 'pt-PT'],
+    ['renovar a carta', 'pt-PT'],
+  ] as const)('%s → motoring_services', (title, lang) => {
+    expect(inferPoiFromRules(title, lang)).toBe('motoring_services');
+  });
+
+  it('keeps insurance with the financial service, travel insurance included', () => {
+    expect(inferPoiFromRules('seguro de viagem', 'pt-PT')).toBe('financial_service');
+    expect(inferPoiFromRules('car insurance', 'en')).toBe('financial_service');
+  });
+
+  it('keeps an international letter at the post office', () => {
+    expect(inferPoiFromRules('enviar carta internacional', 'pt-PT')).toBe('post');
+  });
+
+  it('does not read phone repair as roadside help', () => {
+    expect(inferPoiFromRules('assistência técnica ao telemóvel', 'pt-PT')).toBe('phone_repair');
+  });
+});

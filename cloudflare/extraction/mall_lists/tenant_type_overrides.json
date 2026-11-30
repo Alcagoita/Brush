@@ -76,8 +76,8 @@
    "bakery"
   ],
   "Automóvel Club de Portugal": [
-   "store",
-   "auto_parts_and_supply"
+   "motoring_services",
+   "financial_service"
   ],
   "Mandarim": [
    "restaurant"
@@ -420,8 +420,8 @@
    "restaurant"
   ],
   "ACP": [
-   "store",
-   "auto_parts_and_supply"
+   "motoring_services",
+   "financial_service"
   ],
   "AMORINO – GELATO AL NATURALE": [
    "ice_cream"

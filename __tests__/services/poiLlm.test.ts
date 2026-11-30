@@ -307,6 +307,15 @@ describe('inferPoiForQuickAdd', () => {
     expect(await inferPoiForQuickAdd(title)).toBe('locksmith');
   });
 
+  it.each([
+    'Renew driving licence',
+    'Roadside assistance',
+    'Renovar carta de condução',
+    'Documentos de viagem',
+  ])('guesses motoring services for %s', async title => {
+    expect(await inferPoiForQuickAdd(title)).toBe('motoring_services');
+  });
+
   it('uses a learned type when it is in the quick-actionable list', async () => {
     registerLearnedKeyword('foobar', 'bakery', 'en');
     registerLearnedKeyword('foobar', 'pharmacy', 'pt-PT');

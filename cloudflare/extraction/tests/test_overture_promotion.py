@@ -448,6 +448,18 @@ class BrandTypeSetTest(DecideBase):
         new = self.promote.apply_brand_type_set('Loja CTT', 'loja ctt', ['store'], [('store_kind', 'any')], self.reachable, self.brands, sets)
         self.assertEqual(new[0], ['post'])
 
+    def test_acp_is_motoring_services_and_keeps_its_insurance(self):
+        # KAN-502. Every ACP branch: motoring first, then the insurance it sells.
+        sets = self.promote.load_brand_type_sets(brand_dictionary=self.brands)
+        new = self.promote.apply_brand_type_set(
+            'ACP', 'acp', ['store'],
+            [('store_kind', 'auto_parts_and_supply'), ('financial_service_kind', 'insurance')],
+            self.reachable, self.brands, sets)
+        self.assertEqual(new, (['motoring_services', 'financial_service'], [('financial_service_kind', 'insurance')]))
+        # A barber that shares the letters is not a branch.
+        self.assertIsNone(self.promote.apply_brand_type_set(
+            'Acp Barbearia', 'acp barbearia', ['barber'], [], self.reachable, self.brands, sets))
+
     def test_a_brand_must_lead_the_name(self):
         # The table does not turn a café into a Worten store. (The KAN-411
         # name keyword still adds phone_repair; that rule is not this one.)

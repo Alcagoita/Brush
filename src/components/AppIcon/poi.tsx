@@ -580,6 +580,16 @@ export function PoiIcon({ type, color, size = 24 }: PoiIconProps) {
         </Svg>
       );
 
+    case 'motoring_services':
+      return (
+        <Svg {...p}>
+          {/* Steering wheel: rim, hub and three spokes. */}
+          <Circle cx="12" cy="12" r="8.5" stroke={color} strokeWidth={1.6} {...S} />
+          <Circle cx="12" cy="12" r="2" stroke={color} strokeWidth={1.6} {...S} />
+          <Path d="M3.6 10.5 10 11.5M20.4 10.5 14 11.5M12 14v6.5" stroke={color} strokeWidth={1.6} {...S} />
+        </Svg>
+      );
+
     case 'clothing_repair':
       return (
         <Svg {...p}>
@@ -1038,6 +1048,8 @@ export const SELF_DRAWN_ICON_TYPES = new Set([
   'haircut',
   // KAN-476: GOOGLE_TYPE_ICON maps Google's locksmith to the store icon.
   'locksmith',
+  // KAN-502: no Google type of its own.
+  'motoring_services',
   'butcher', 'fishmonger', 'laundry', 'veterinary_care', 'car_wash',
   'car_rental', 'movie_theater', 'yoga_studio', 'playground',
   'electric_vehicle_charging_station',

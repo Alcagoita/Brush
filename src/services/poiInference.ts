@@ -173,6 +173,17 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     'western union': 'money_transfer', moneygram: 'money_transfer',
     'financial service': 'financial_service', credit: 'financial_service', insurance: 'financial_service',
     leasing: 'financial_service', factoring: 'financial_service',
+    // ── motoring services (KAN-502) ──
+    // Car insurance stays financial_service (KAN-500); ACP carries both.
+    'driving licence': 'motoring_services', 'driving license': 'motoring_services',
+    "driver's licence": 'motoring_services', "driver's license": 'motoring_services',
+    'renew driving licence': 'motoring_services', 'renew my driving licence': 'motoring_services',
+    'international driving permit': 'motoring_services', 'international driving licence': 'motoring_services',
+    'international driving license': 'motoring_services',
+    'travel documents': 'motoring_services', 'travel document': 'motoring_services',
+    'roadside assistance': 'motoring_services', 'breakdown cover': 'motoring_services',
+    'motoring club': 'motoring_services', 'automobile club': 'motoring_services',
+    acp: 'motoring_services',
     // ── restaurant ──
     restaurant: 'restaurant', lunch: 'restaurant', dinner: 'restaurant',
     'eat out': 'restaurant', 'dine out': 'restaurant', reservation: 'restaurant',
@@ -344,6 +355,18 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     'seguro auto': 'financial_service', 'seguro do carro': 'financial_service',
     'renovar seguro': 'financial_service', 'seguro de viagem': 'financial_service',
     'seguro de saúde': 'financial_service', 'seguro de casa': 'financial_service',
+    // ── motoring services (KAN-502) ──
+    // `carta de condução` outranks the post phrases by length; a bare
+    // `carta` maps to nothing (KAN-500). `seguro de viagem` stays insurance.
+    'carta de condução': 'motoring_services', 'renovar carta de condução': 'motoring_services',
+    'renovar a carta de condução': 'motoring_services', 'revalidar carta de condução': 'motoring_services',
+    'revalidar a carta de condução': 'motoring_services', 'renovar a carta': 'motoring_services',
+    'carta de condução internacional': 'motoring_services', 'licença internacional de condução': 'motoring_services',
+    'licença de condução internacional': 'motoring_services',
+    'documentos de viagem': 'motoring_services', 'documento de viagem': 'motoring_services',
+    'assistência em viagem': 'motoring_services', 'assistência na estrada': 'motoring_services',
+    'automóvel club': 'motoring_services', 'clube automóvel': 'motoring_services',
+    acp: 'motoring_services',
     // ── restaurant ──
     restaurante: 'restaurant', 'almoço': 'restaurant', jantar: 'restaurant',
     reserva: 'restaurant', 'refeição': 'restaurant',
