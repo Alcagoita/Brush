@@ -1,6 +1,10 @@
 import { SELF_DRAWN_ICON_TYPES, resolvePoiIconType } from '../../src/components/AppIcon/poi';
 
 describe('resolvePoiIconType', () => {
+  it('draws motoring services with its own steering wheel', () => {
+    expect(resolvePoiIconType('motoring_services')).toBe('motoring_services');
+  });
+
   it('draws locksmith with its own key, not the store Google maps it to', () => {
     expect(resolvePoiIconType('locksmith')).toBe('locksmith');
   });

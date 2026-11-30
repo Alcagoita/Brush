@@ -302,6 +302,17 @@ const POI_CONCEPTS: PoiConcept[] = [
       'pt-PT': ['serviço financeiro', 'crédito', 'crédito ao consumo', 'seguros', 'intermediário financeiro', 'leasing', 'factoring', 'banco central', 'finanças'],
     },
   },
+  {
+    // KAN-502: the same words the title rules map to motoring_services.
+    intents: [],
+    types: ['motoring_services'],
+    terms: {
+      en: ['motoring services', 'motoring club', 'automobile club', 'driving licence',
+        'international driving permit', 'travel documents', 'roadside assistance'],
+      'pt-PT': ['serviços ao automobilista', 'automóvel club', 'clube automóvel', 'carta de condução',
+        'documentos de viagem', 'assistência em viagem'],
+    },
+  },
 ];
 
 interface PoiDictionaryEntry {

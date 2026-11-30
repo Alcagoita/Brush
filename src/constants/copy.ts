@@ -750,6 +750,7 @@ const en = {
     phone_repair: 'Phone repair',
     shoe_repair: 'Shoe repair',
     locksmith: 'Locksmith',
+    motoring_services: 'Motoring services',
     clothing_repair: 'Clothing alterations',
     lottery: 'Lottery',
     tobacco: 'Tobacco',
@@ -1966,6 +1967,8 @@ const ptPT: typeof en = {
     // KAN-476. How the shops sign themselves; chaveiro is pt-BR, and
     // serralheiro also means the metalworker who makes gates.
     locksmith: 'Chaves e fechaduras',
+    // KAN-502. Licences, travel documents and roadside help, as ACP offers them.
+    motoring_services: 'Serviços ao automobilista',
     clothing_repair: 'Arranjos de roupa',
     lottery: 'Jogos e lotarias',
     tobacco: 'Tabacaria',

@@ -118,6 +118,9 @@ export type PoiType =
   // whose hair, so it looks for both (POI_SEARCH_TYPES). Never a row's type.
   | 'haircut'
   | 'currency_exchange' | 'money_transfer' | 'financial_service'
+  // KAN-502. A motoring club's errands: licence renewal, international
+  // permits, travel documents, roadside assistance. ACP is the one we hold.
+  | 'motoring_services'
   // KAN-411. Repairs people find in a shopping centre and remember only
   // once they are standing in one. Vehicle repair is deliberately absent:
   // when a car breaks the user searches for it directly, so it is never a
@@ -206,6 +209,8 @@ export const POI_CATALOG: { type: PoiType }[] = [
   { type: 'gas' }, { type: 'post' }, { type: 'clinic' },
   { type: 'salon' }, { type: 'bus' }, { type: 'school' },
   { type: 'currency_exchange' }, { type: 'money_transfer' }, { type: 'financial_service' },
+  // KAN-502. Licences, travel documents, roadside assistance.
+  { type: 'motoring_services' },
 ];
 
 /**
@@ -428,7 +433,7 @@ export interface Category {
 
 /** Which POI types can appear on tasks of each category. */
 export const CATEGORY_POI_MAP: Record<CategoryKey, PoiType[]> = {
-  errands:  ['supermarket', 'mini_market', 'atm', 'pharmacy', 'bank', 'currency_exchange', 'money_transfer', 'financial_service', 'post', 'store', 'bakery', 'florist', 'tobacco', 'luggage_storage', 'locksmith'],
+  errands:  ['supermarket', 'mini_market', 'atm', 'pharmacy', 'bank', 'currency_exchange', 'money_transfer', 'financial_service', 'post', 'store', 'bakery', 'florist', 'tobacco', 'luggage_storage', 'locksmith', 'motoring_services'],
   health:   ['pharmacy', 'clinic', 'gym'],
   personal: ['cafe', 'restaurant', 'bar', 'park', 'salon', 'ice_cream', 'tattoo', 'haircut', 'barber', 'hairdresser', 'nail_salon'],
   work:     ['library', 'school'],
@@ -568,6 +573,10 @@ export const POI_OSM_TAGS: Record<PoiType, OsmTagSelector> = {
   currency_exchange: { key: 'amenity', value: 'bureau_de_change' },
   money_transfer: { key: 'amenity', value: 'money_transfer' },
   financial_service: { key: 'office', value: 'financial' },
+  // KAN-502. OSM has no motoring-club tag; ACP offices are mapped as
+  // associations, when at all. The brand narrows it so the offline fallback
+  // under-matches rather than serving every association in the country.
+  motoring_services: { key: 'office', value: 'association', where: { key: 'brand', value: 'ACP' } },
   restaurant:  { key: 'amenity', value: 'restaurant' },
   park:        { key: 'leisure', value: 'park' },
   library:     { key: 'amenity', value: 'library' },
@@ -838,6 +847,7 @@ export const POI_GEOFENCE_RADIUS: Record<PoiType, number> = {
   currency_exchange: 50,
   money_transfer: 50,
   financial_service: 50,
+  motoring_services: 50,
   restaurant:  75,
   park:        150,
   library:     75,

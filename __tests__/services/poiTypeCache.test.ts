@@ -141,6 +141,20 @@ describe('searchPlaceTypesCached', () => {
     expect(isCatalogPoiType(results[0].type)).toBe(true);
   });
 
+  // KAN-502.
+  it.each([
+    ['en', 'motoring services', 'Motoring services'],
+    ['en', 'driving licence', 'Motoring services'],
+    ['en', 'roadside assistance', 'Motoring services'],
+    ['pt-PT', 'carta de condução', 'Serviços ao automobilista'],
+    ['pt-PT', 'documentos de viagem', 'Serviços ao automobilista'],
+  ])('offers motoring services for %p %p', async (language, query, label) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    const results = await searchPlaceTypesCached(query);
+    expect(results[0]).toEqual({ type: 'motoring_services', label });
+    expect(isCatalogPoiType(results[0].type)).toBe(true);
+  });
+
   it('returns English labels from the bundled dictionary', async () => {
     await expect(searchPlaceTypesCached('gym')).resolves.toEqual([
       { type: 'gym', label: 'Gym' },
