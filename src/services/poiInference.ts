@@ -187,7 +187,9 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     // KAN-510. Buying for a pet is the pet shop's errand, not pet sitting.
     'pet food': 'store', 'dog food': 'store', 'cat food': 'store',
     // ── estate agency (KAN-511) ──
-    // No bare `agency` (travel agencies) and no bare `ERA`.
+    // No bare `agency` (travel agencies) and no bare `ERA`. Insuring a
+    // property is insurance: longer than `real estate`, so it wins.
+    'real estate insurance': 'financial_service',
     'estate agent': 'real_estate_agency', 'estate agents': 'real_estate_agency',
     'estate agency': 'real_estate_agency', 'real estate': 'real_estate_agency',
     'real estate agent': 'real_estate_agency', 'real estate agency': 'real_estate_agency',

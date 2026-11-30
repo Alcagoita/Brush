@@ -245,6 +245,8 @@ def apply_brand_type_set(name, normalized, types, attributes, reachable, brand_d
 # not a counter to walk up to.
 _ESTATE_AGENCY_NAME = re.compile(r'\b(imobiliaria|mediacao imobiliaria|real estate agency)\b')
 _ESTATE_CHAIN_LEAD = re.compile(r'^(remax|re max|century 21|century21)\b')
+# `Agência RE/MAX Centro`, `Loja Century 21`: the name says office, then chain.
+_ESTATE_OFFICE_THEN_CHAIN = re.compile(r'^(agencia|loja) (remax|re max|century 21|century21)\b')
 _NOT_AN_ESTATE_OFFICE = re.compile(
     r'\b(consultor\w*|consultant|consultoria|advis[eo]r\w*|agente?s?|broker|invest\w*|construc\w*|'
     r'project\w*|promocao|gestao|arquit\w*|design|decorac\w*|leil\w*|seguros?|creditos?|law|'
@@ -275,8 +277,12 @@ def is_estate_agency_office(raw_name, normalized):
         return False
     # ERA is also the Portuguese for "was" (`Era uma vez`), so only the
     # chain's capitals count.
-    era = raw_name.strip().startswith('ERA ') and not normalized.startswith(('era uma', 'era outra', 'era de'))
-    return bool(era or _ESTATE_CHAIN_LEAD.search(normalized) or _ESTATE_AGENCY_NAME.search(normalized))
+    words = raw_name.split()
+    era_at = 1 if normalized.startswith(('agencia ', 'loja ')) else 0
+    era = (words[era_at:era_at + 1] == ['ERA']
+           and not normalized.startswith(('era uma', 'era outra', 'era de')))
+    return bool(era or _ESTATE_CHAIN_LEAD.search(normalized) or _ESTATE_OFFICE_THEN_CHAIN.search(normalized)
+                or _ESTATE_AGENCY_NAME.search(normalized))
 
 
 # KAN-431. Decided, not undecided. `pending` means "nobody has ruled on this

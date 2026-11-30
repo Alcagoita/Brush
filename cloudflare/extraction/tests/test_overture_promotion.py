@@ -547,6 +547,14 @@ class EstateAgencyTest(DecideBase):
                 status, _, _, _ = self.decide(name, category)
                 self.assertNotEqual(status, 'rejected')
 
+    def test_an_agency_or_shop_named_before_the_chain_is_an_office(self):
+        for name in ('Agência RE/MAX Centro', 'Loja Century 21 Porto', 'Agência ERA Cascais'):
+            with self.subTest(name=name):
+                status, types, _, _ = self.decide(name, 'appraisal_services')
+                self.assertEqual((status, types), ('promoted', ('real_estate_agency',)))
+        _, types, _, _ = self.decide('Loja Era Uma Vez', 'childrens_clothing_store')
+        self.assertNotIn('real_estate_agency', types)
+
     def test_people_and_look_alike_firms_are_not_offices(self):
         for name, category in (('Sara Leite Remax ExpoGroup Moita', 'appraisal_services'),
                                ('Helena Silva, Consultora Imobiliária', 'appraisal_services'),

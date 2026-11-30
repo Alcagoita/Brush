@@ -475,6 +475,11 @@ describe('inferPoiFromRules: estate agency (KAN-511)', () => {
     expect(inferPoiFromRules(title, lang)).toBe('real_estate_agency');
   });
 
+  it('reads real estate insurance as insurance', () => {
+    expect(inferPoiFromRules('real estate insurance', 'en')).toBe('financial_service');
+    expect(inferPoiFromRules('renew my real estate insurance', 'en')).toBe('financial_service');
+  });
+
   it('does not read "era" (was) as the ERA chain', () => {
     expect(inferPoiFromRules('era para comprar pão', 'pt-PT')).not.toBe('real_estate_agency');
   });
