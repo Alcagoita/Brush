@@ -459,3 +459,27 @@ describe('inferPoiFromRules: pet sitting (KAN-510)', () => {
     expect(inferPoiFromRules('deixar a cadela', 'pt-PT')).toBe('pet_sitting');
   });
 });
+
+// KAN-511: asking about a flat has somewhere to go.
+describe('inferPoiFromRules: estate agency (KAN-511)', () => {
+  it.each([
+    ['visit the estate agent', 'en'],
+    ['drop the keys at the real estate agency', 'en'],
+    ['call Century 21', 'en'],
+    ['go to RE/MAX', 'en'],
+    ['Falar com a imobiliária', 'pt-PT'],
+    ['ir à agência imobiliária', 'pt-PT'],
+    ['passar na ERA imobiliária', 'pt-PT'],
+    ['ligar à Remax', 'pt-PT'],
+  ] as const)('%s → real_estate_agency', (title, lang) => {
+    expect(inferPoiFromRules(title, lang)).toBe('real_estate_agency');
+  });
+
+  it('does not read "era" (was) as the ERA chain', () => {
+    expect(inferPoiFromRules('era para comprar pão', 'pt-PT')).not.toBe('real_estate_agency');
+  });
+
+  it('does not read a travel agency as an estate agency', () => {
+    expect(inferPoiFromRules('ir à agência de viagens', 'pt-PT')).not.toBe('real_estate_agency');
+  });
+});

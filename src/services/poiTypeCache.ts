@@ -303,6 +303,15 @@ const POI_CONCEPTS: PoiConcept[] = [
     },
   },
   {
+    // KAN-511: the same words the title rules map to real_estate_agency.
+    intents: [],
+    types: ['real_estate_agency'],
+    terms: {
+      en: ['estate agent', 'estate agency', 'real estate', 'realtor', 'century 21', 'remax'],
+      'pt-PT': ['imobiliária', 'agência imobiliária', 'agente imobiliário', 'century 21', 'remax'],
+    },
+  },
+  {
     // KAN-510: the same words the title rules map to pet_sitting.
     intents: [],
     types: ['pet_sitting'],

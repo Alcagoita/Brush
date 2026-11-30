@@ -141,6 +141,19 @@ describe('searchPlaceTypesCached', () => {
     expect(isCatalogPoiType(results[0].type)).toBe(true);
   });
 
+  // KAN-511.
+  it.each([
+    ['en', 'estate agent', 'Estate agency'],
+    ['en', 'real estate', 'Estate agency'],
+    ['pt-PT', 'imobiliária', 'Imobiliária'],
+    ['pt-PT', 'agência imobiliária', 'Imobiliária'],
+  ])('offers the estate agency for %p %p', async (language, query, label) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    const results = await searchPlaceTypesCached(query);
+    expect(results[0]).toEqual({ type: 'real_estate_agency', label });
+    expect(isCatalogPoiType(results[0].type)).toBe(true);
+  });
+
   // KAN-510.
   it.each([
     ['en', 'dog daycare', 'Pet sitting'],

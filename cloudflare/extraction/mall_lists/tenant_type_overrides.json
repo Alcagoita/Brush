@@ -1,6 +1,12 @@
 {
  "_note": "KAN-439. Typings a person has ruled, keyed on the tenant name as the operator writes it. Highest evidence: an owner ruling outranks a row we hold elsewhere, OSM, and the operator's category. Value is [poi_type] or [poi_type, store_kind], or several types for a unit that is genuinely more than one thing (Maria Croissant is a bakery AND a cafe).",
  "types": {
+  "CENTURY 21": [
+   "real_estate_agency"
+  ],
+  "Remax Place": [
+   "real_estate_agency"
+  ],
   "Woofland": [
    "pet_sitting"
   ],

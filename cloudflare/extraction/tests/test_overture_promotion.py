@@ -512,6 +512,34 @@ class PetSittingTest(DecideBase):
                 self.assertNotIn('pet_sitting', types)
 
 
+class EstateAgencyTest(DecideBase):
+    """KAN-511 - an agency office, read from its name."""
+
+    def test_an_office_replaces_whatever_category_it_was_guessed_as(self):
+        for name, category in (('Remax', 'convenience_store'),
+                               ('Century21 Munduskasa', 'parking'),
+                               ('ERA Expo Sul', 'mediator'),
+                               ('Imobiliária Passarinho', 'appraisal_services'),
+                               ('Tabamanos Imobiliária', 'tobacco_shop')):
+            with self.subTest(name=name):
+                status, types, attributes, _ = self.decide(name, category)
+                self.assertEqual((status, types, tuple(attributes)),
+                                 ('promoted', ('real_estate_agency',), ()))
+
+    def test_people_and_look_alike_firms_are_not_offices(self):
+        for name, category in (('Sara Leite Remax ExpoGroup Moita', 'appraisal_services'),
+                               ('Helena Silva, Consultora Imobiliária', 'appraisal_services'),
+                               ('Quadrar - Construção e Promoção Imobiliária', 'construction_services'),
+                               ('UCI - União de Créditos Imobiliários', 'financial_service'),
+                               ('Ana Santos Real Estate', 'appraisal_services'),
+                               ('ERA Arqueologia', 'shopping'),
+                               ('Era uma vez um sonho', 'arts_and_crafts'),
+                               ('ERA UMA VEZ', 'childrens_clothing_store')):
+            with self.subTest(name=name):
+                _, types, _, _ = self.decide(name, category)
+                self.assertNotIn('real_estate_agency', types)
+
+
 class HairTypesFromNameTest(unittest.TestCase):
     def setUp(self):
         import promote_overture_candidates as promote

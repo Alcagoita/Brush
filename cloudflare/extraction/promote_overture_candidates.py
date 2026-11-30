@@ -237,6 +237,30 @@ def apply_brand_type_set(name, normalized, types, attributes, reachable, brand_d
     return new_types, new_attributes
 
 
+# KAN-511. Estate agency OFFICES, read from the name: our import excludes
+# Overture's real-estate categories (KAN-431), so whatever category a held
+# agency carries is a wrong guess and is replaced. A name qualifies when a
+# chain leads it, or it says it is an agency. People who sell property, and
+# the construction, investment and credit firms that use the same words, are
+# not a counter to walk up to.
+_ESTATE_AGENCY_NAME = re.compile(r'\b(imobiliaria|mediacao imobiliaria|real estate agency)\b')
+_ESTATE_CHAIN_LEAD = re.compile(r'^(remax|re max|century 21|century21)\b')
+_NOT_AN_ESTATE_OFFICE = re.compile(
+    r'\b(consultor\w*|consultant|consultoria|advis[eo]r\w*|agente?s?|broker|invest\w*|construc\w*|'
+    r'project\w*|promocao|gestao|arquit\w*|design|decorac\w*|leil\w*|seguros?|creditos?|law|'
+    r'solicitor|advogad\w*|escola|hoquei|condomini\w*|arqueologia|team|equipa|diretor|leads|'
+    r'obras|remodelac\w*|telefones|turistic\w*|summit)\b')
+
+
+def is_estate_agency_office(raw_name, normalized):
+    if _NOT_AN_ESTATE_OFFICE.search(normalized):
+        return False
+    # ERA is also the Portuguese for "was" (`Era uma vez`), so only the
+    # chain's capitals count.
+    era = raw_name.strip().startswith('ERA ') and not normalized.startswith(('era uma', 'era outra', 'era de'))
+    return bool(era or _ESTATE_CHAIN_LEAD.search(normalized) or _ESTATE_AGENCY_NAME.search(normalized))
+
+
 # KAN-431. Decided, not undecided. `pending` means "nobody has ruled on this
 # yet" and is a backlog to work through; these have been ruled on, and
 # leaving them pending would keep re-presenting settled questions as open.
@@ -802,6 +826,11 @@ def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
         types = [reachable[t] for t in chain_types]
         attributes = [(d, v) for d, v in attributes if d not in ('store_kind', 'food_cuisine')]
         reason = f"chain {chain}: {'+'.join(types)}"
+
+    if 'real_estate_agency' in reachable and is_estate_agency_office(row['name'], normalized):
+        types = [reachable['real_estate_agency']]
+        attributes = []
+        reason = 'name: real_estate_agency'
 
     # KAN-475. The name settles barber vs hairdresser: drop the kind it
     # contradicts, add the kind it states. Untouched when the name is silent.

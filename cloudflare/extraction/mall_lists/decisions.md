@@ -339,7 +339,8 @@ the 27 the list never claimed (`Claire's`, `The Body Shop`, `Western Union`,
 * Typed from each store's page: `Páteo das Festas` party supplies (gift), `Cadena` women's
   clothing, `100 gramas` steakhouse, `Loja do Cidadão` and `Turismo de
   Odivelas` (the council's office) `local_government_office`.
-* **Not written yet:** `Remax Place` (real estate, waits on KAN-511).
+* `Remax Place` (real estate) waited for the `real_estate_agency` type:
+  KAN-511 writes it, Piso 2 (migration 0114).
 
 ## Colombo and Amoreiras, ruled 2026-11-15 (KAN-517)
 
@@ -957,8 +958,8 @@ Algarve 2 is not a unit and was out of the held set (the matcher had given
 it G-Shop, a Casio store).
 
 **AlgarveShopping — 116 units.** Footprint `relation/7759235` (outer ring),
-buffer **50 m**. **Century 21**, an estate agency, is held out until a
-real-estate type exists (owner).
+buffer **50 m**. **Century 21**, an estate agency, was held out until
+the `real_estate_agency` type existed (owner): KAN-511 writes it, Piso 0.
 
 **Floors (owner rule):** a unit with no published floor is Piso 0 — Açaí
 Algarve Express here; at MAR, Diana Studio, ELY Flowers, G-Shop,
