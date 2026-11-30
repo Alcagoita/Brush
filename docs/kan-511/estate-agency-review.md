@@ -1,6 +1,6 @@
 # KAN-511 — estate agencies in the registry
 
-Read from production D1 on 2026-11-30. Written by `cloudflare/migrations/0114_kan511_real_estate_agency.sql`.
+Read from production D1 on 2026-11-30. Written by `cloudflare/migrations/0114_kan511_real_estate_agency.sql`. 0114 and 0115 applied to production 2026-11-30.
 
 **Before:** no row anywhere was typed `real_estate_agency`.
 **After:** 38 promoted candidates, 6 retyped served rows and 2 mall units.
