@@ -1,6 +1,6 @@
 # KAN-510 — pet sitting in the registry
 
-Read from production D1 on 2026-11-30. Written by `cloudflare/migrations/0113_kan510_pet_sitting.sql`.
+Read from production D1 on 2026-11-30. Written by `cloudflare/migrations/0113_kan510_pet_sitting.sql`, applied to production 2026-11-30.
 
 **Before:** no row anywhere was typed `pet_sitting`.
 **After:** 43 promoted candidates, 6 served rows with a second type, and Woofland.
