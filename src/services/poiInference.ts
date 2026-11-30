@@ -196,9 +196,6 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     'pet boarding': 'pet_sitting', kennel: 'pet_sitting', kennels: 'pet_sitting',
     'leave my dog': 'pet_sitting', 'leave the dog': 'pet_sitting', 'leave my cat': 'pet_sitting',
     'leave the cat': 'pet_sitting', 'leave my pet': 'pet_sitting', 'leave the pet': 'pet_sitting',
-    // Longer than the phrases above, so a drop-off at the vet stays the vet's.
-    'leave my dog at the vet': 'veterinary_care', 'leave the dog at the vet': 'veterinary_care',
-    'leave my cat at the vet': 'veterinary_care', 'leave the cat at the vet': 'veterinary_care',
     // ── restaurant ──
     restaurant: 'restaurant', lunch: 'restaurant', dinner: 'restaurant',
     'eat out': 'restaurant', 'dine out': 'restaurant', reservation: 'restaurant',
@@ -392,9 +389,6 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     'deixar o cão': 'pet_sitting', 'deixar o meu cão': 'pet_sitting', 'deixar a cadela': 'pet_sitting',
     'deixar o gato': 'pet_sitting', 'deixar o meu gato': 'pet_sitting', 'deixar o animal': 'pet_sitting',
     'deixar o meu animal': 'pet_sitting',
-    // Longer than the phrases above, so a drop-off at the vet stays the vet's.
-    'deixar o cão no veterinário': 'veterinary_care', 'deixar o meu cão no veterinário': 'veterinary_care',
-    'deixar o gato no veterinário': 'veterinary_care', 'deixar o animal no veterinário': 'veterinary_care',
     // ── restaurant ──
     restaurante: 'restaurant', 'almoço': 'restaurant', jantar: 'restaurant',
     reserva: 'restaurant', 'refeição': 'restaurant',
@@ -542,6 +536,19 @@ function lookupEntries(lang: SupportedLang): [string, PoiResolution][] {
   ];
 }
 
+// KAN-510. Leaving a pet AT THE VET is the vet's errand, whichever animal or
+// wording: the named destination outranks the pet-sitting phrases. Matched on
+// normalized text (no accents).
+const VET_DROP_OFF: Record<SupportedLang, RegExp> = {
+  en: /\bleave\b.*\b(at|with|to) ((the|my|our|a) )?(vets?|veterinarian|veterinary|animal (hospital|clinic))\b/,
+  'pt-PT': /\bdeixar\b.*\b(no|na|num|numa|ao|a|com o|com a) ((meu|minha) )?((clinica|hospital|centro|consultorio) )?(vet|veterinari[oa])\b/,
+};
+
+/** Whether the text names a vet as the place a pet is being left. */
+export function isVetDropOff(text: string, lang: SupportedLang): boolean {
+  return VET_DROP_OFF[lang].test(normalize(text));
+}
+
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 /**
@@ -559,6 +566,7 @@ export function inferPoiFromRules(
   if (!title) { return null; }
   const normalized = normalize(title);
   if (!normalized) { return null; }
+  if (isVetDropOff(title, lang)) { return 'veterinary_care'; }
   const haystack = ` ${normalized} `;
 
   let best: { kw: string; poi: PoiResolution } | null = null;

@@ -494,6 +494,12 @@ class PetSittingTest(DecideBase):
         _, types, _, _ = self.decide('Ativa Pet - Creche Canina', 'veterinarian')
         self.assertEqual(types, ('veterinary_care', 'pet_sitting'))
 
+    def test_dogs_care_needs_a_hotel_or_daycare(self):
+        _, types, _, _ = self.decide("Dog's care Hotel", 'pet_services')
+        self.assertEqual(types, ('pet_sitting',))
+        _, types, _, _ = self.decide("Dog's Care", 'pet_services')
+        self.assertNotIn('pet_sitting', types)
+
     def test_the_category_alone_types_nothing(self):
         # Overture's own rows under these categories.
         for name, category in (('Balcao Santander', 'pet_boarding'),

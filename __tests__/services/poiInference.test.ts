@@ -442,8 +442,20 @@ describe('inferPoiFromRules: pet sitting (KAN-510)', () => {
     expect(inferPoiFromRules('comprar ração para o cão', 'pt-PT')).toBe('store');
   });
 
-  it('keeps a drop-off at the vet with the vet', () => {
-    expect(inferPoiFromRules('leave the dog at the vet', 'en')).toBe('veterinary_care');
-    expect(inferPoiFromRules('deixar o cão no veterinário', 'pt-PT')).toBe('veterinary_care');
+  it.each([
+    ['leave the dog at the vet', 'en'],
+    ['leave my pet at the vet', 'en'],
+    ['leave our puppy with the veterinarian', 'en'],
+    ['deixar o cão no veterinário', 'pt-PT'],
+    ['deixar a cadela no veterinário', 'pt-PT'],
+    ['deixar o meu gato na veterinária', 'pt-PT'],
+    ['deixar o animal na clínica veterinária', 'pt-PT'],
+  ] as const)('keeps a drop-off at the vet with the vet: %s', (title, lang) => {
+    expect(inferPoiFromRules(title, lang)).toBe('veterinary_care');
+  });
+
+  it('keeps a drop-off with no vet named as pet sitting', () => {
+    expect(inferPoiFromRules('leave my pet', 'en')).toBe('pet_sitting');
+    expect(inferPoiFromRules('deixar a cadela', 'pt-PT')).toBe('pet_sitting');
   });
 });

@@ -9,7 +9,7 @@
  */
 
 import { getCopyLanguage, type SupportedLanguage } from '../constants/copy';
-import { normalize } from './poiInference';
+import { isVetDropOff, normalize } from './poiInference';
 import { isGenericPlaceType, placeTypeLabel } from './maps';
 
 export type PlaceTypeSuggestion = {
@@ -691,8 +691,16 @@ function localPoiSuggestions(query: string): PlaceTypeSuggestion[] {
     .filter((value): value is { suggestion: PlaceTypeSuggestion; score: number } => value !== null)
     .sort(sortSuggestions);
 
-  return [...directConceptSuggestions, ...ranked.map(item => item.suggestion)]
-    .slice(0, MAX_RESULTS);
+  const suggestions = [...directConceptSuggestions, ...ranked.map(item => item.suggestion)];
+
+  // KAN-510. `deixar o cão no veterinário` names the vet; the pet-sitting
+  // words in it must not put pet sitting first.
+  if (isVetDropOff(query, lang)) {
+    const vet = { type: 'veterinary_care', label: localPoiLabel('veterinary_care') };
+    return [vet, ...suggestions.filter(item => item.type !== vet.type)].slice(0, MAX_RESULTS);
+  }
+
+  return suggestions.slice(0, MAX_RESULTS);
 }
 
 /** Synchronous local search for UI paths that render suggestions inline. */

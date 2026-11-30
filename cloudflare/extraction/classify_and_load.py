@@ -100,7 +100,10 @@ NAME_TYPE_KEYWORDS = {
     'resort canino': 'pet_sitting', 'cat hotel': 'pet_sitting',
     'pethotel': 'pet_sitting', 'hotel animais': 'pet_sitting',
     'hotel de animais': 'pet_sitting', 'hotel do meu gato': 'pet_sitting',
-    'dog s care': 'pet_sitting', 'hotel aldeia dos caes': 'pet_sitting',
+    # `Dog's Care` alone may be a groomer or a vet: it needs the hotel or daycare.
+    'dog s care hotel': 'pet_sitting', 'hotel dog s care': 'pet_sitting',
+    'dog s care daycare': 'pet_sitting', 'dog s care day care': 'pet_sitting',
+    'creche dog s care': 'pet_sitting', 'hotel aldeia dos caes': 'pet_sitting',
     'hotel e spa animal': 'pet_sitting',
     'snack bar': 'cafe', 'snackbar': 'cafe', 'cafetaria': 'cafe', 'cafeteria': 'cafe',
     # KAN-401: four distinct errands. A barbearia is men's hair, a

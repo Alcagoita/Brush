@@ -60,6 +60,8 @@ import {
 } from '../../src/services/poiLlm';
 import { inferPoiFromRules, registerLearnedKeyword, clearLearnedKeywords } from '../../src/services/poiInference';
 import { isQuickActionablePoiType } from '../../src/types';
+import { setCopyLanguage } from '../../src/constants/copy';
+import { searchPlaceTypesLocal } from '../../src/services/poiTypeCache';
 import labels from '../../assets/poi-model/labels.json';
 
 const LABELS = labels as string[];
@@ -321,6 +323,20 @@ describe('inferPoiForQuickAdd', () => {
     'Deixar o cão antes das compras',
   ])('guesses pet sitting for %s', async title => {
     expect(await inferPoiForQuickAdd(title)).toBe('pet_sitting');
+  });
+
+  // The vet ranks first and has no quick-add tile, so no guess is shown.
+  it.each([
+    'Deixar o cão no veterinário',
+    'Deixar o meu gato na veterinária',
+  ])('does not guess pet sitting for %s in pt-PT', async title => {
+    setCopyLanguage('pt-PT');
+    try {
+      expect(searchPlaceTypesLocal(title)[0]?.type).toBe('veterinary_care');
+      expect(await inferPoiForQuickAdd(title)).toBeNull();
+    } finally {
+      setCopyLanguage('en');
+    }
   });
 
   it('uses a learned type when it is in the quick-actionable list', async () => {
