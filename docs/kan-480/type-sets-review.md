@@ -1,9 +1,8 @@
 # KAN-480 — one type set per brand, in every branch
 
 Owner, 2026-10-08: "We can have multiple types for a brand, we just need for them
-to be same in every occurrence." Measured in production 2026-11-29. **For the
-owner to rule** — the recommendation column is evidence-based, never a vote:
-Nespresso's right answer is its minority type.
+to be same in every occurrence." Measured in production 2026-11-29. Recommendations were evidence-based, never a vote: Nespresso's right answer is
+its minority type. **Ruled by the owner 2026-11-29/30** — see the end.
 
 ## The real rate
 
@@ -87,3 +86,29 @@ the key counters (KAN-476). Every ruling above lands there and in the migration.
 
 Here. KAN-478's desks were not an errand at all; a Ponto CTT is one (send or
 collect a parcel), and only its extra types are wrong.
+
+## Rulings (owner, 2026-11-29 and 2026-11-30)
+
+1. MEO, NOS, Vodafone — **no** phone_repair: `store` + `phone`.
+2. L'Oréal Professionnel, Redken — **hairdresser**.
+3. Celeiro — a health-food store **and** a small market: `store` + `health_food` and `mini_market`. "Not on the same league as Auchan or Continente."
+4. Grab & Go — "loja de conveniência": `mini_market`.
+5. Action — the same as Normal: `store` + `discount_store`.
+6. Loja CTT, Ponto CTT — `post`. "They have stores that also have banks, but not all. We can't say that without sure." A branch whose source already says bank keeps `bank`; it is never added.
+
+Every recommendation above without a question was applied as written. All of it
+lives in `cloudflare/src/brandTypeSets.json`, which the promoter applies to every
+branch (`apply_brand_type_set`), with the same guards as the chain rules: a row
+named just the chain is the chain; a longer name only if it is already one of the
+chain's types and no venue word says otherwise (`MEO Suil Park` stays a park).
+
+## The migration
+
+`cloudflare/migrations/0110_kan480_brand_type_sets.sql`: 1640 rows of 6,004 rewritten, through
+the same function the promoter uses. Largest: l oreal professionnel 499, minipreco 281, redken 216, Banco CTT 110, grab go 101, NOS 67, Chip7 56, ponto ctt 34, grab and go 33, iServices 33, Vodafone 32, action 28.
+Dry-run on the real schema: every chain lands on one set (Loja CTT 410 post and
+96 post + bank; Ponto CTT 1,205 post and 14 post + bank); all 567 Minipreço rows
+are supermarket with brand Minipreço; idempotent.
+
+`health_food` and `childrens_clothing` are registry store kinds the app's store
+picker does not offer yet — the same kind of gap as KAN-552.

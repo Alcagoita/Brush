@@ -153,6 +153,90 @@ def is_van_desk(normalized_name, category):
             and not _RENTAL_WORDS.search(normalized_name))
 
 
+# KAN-480. A chain carries the same type set, and store kinds, in every
+# branch (owner, 2026-10-08). Overture's per-row category splits them —
+# Nespresso as cafe on 9 branches, store on 8 — so the reviewed table in
+# src/brandTypeSets.json decides, the way COUNTER_CHAIN_TYPES does above.
+BRAND_TYPE_SETS_PATH = os.path.join(CLOUDFLARE_DIR, 'src', 'brandTypeSets.json')
+
+
+def load_brand_type_sets(path=BRAND_TYPE_SETS_PATH, brand_dictionary=None):
+    """(by exact normalized name, [(normalized brand form, entry)])."""
+    with open(path) as handle:
+        table = json.load(handle)
+    if brand_dictionary is None:
+        brand_dictionary = load_brand_dictionary()
+    forms = []
+    for canonical, entry in table['brand'].items():
+        aliases = {canonical}
+        for brands in brand_dictionary.values():
+            for brand in brands:
+                if brand['name'] == canonical:
+                    aliases.update(brand.get('aliases', []))
+        forms.extend((normalize_text(alias), entry) for alias in aliases if normalize_text(alias))
+    return {normalize_text(k): v for k, v in table['name'].items()}, forms, dict(table['brand'])
+
+
+_BRAND_TYPE_SETS_CACHE = {}
+
+
+def _default_brand_type_sets(brand_dictionary):
+    # decide() runs once per row; read the table once per dictionary.
+    key = id(brand_dictionary)
+    if key not in _BRAND_TYPE_SETS_CACHE:
+        _BRAND_TYPE_SETS_CACHE[key] = load_brand_type_sets(brand_dictionary=brand_dictionary)
+    return _BRAND_TYPE_SETS_CACHE[key]
+
+
+def brand_type_set(normalized_name, raw_name, sets, brand=None):
+    """(entry, exact) for this row's chain, or (None, False). `exact` is a row
+    named just the chain; otherwise the brand must lead the name (`Worten
+    Colombo`), so `Café Worten` stays whatever it is."""
+    by_name, forms, by_brand = sets
+    if normalized_name in by_name:
+        return by_name[normalized_name], True
+    for form, entry in forms:
+        if normalized_name == form:
+            return entry, True
+        if brand_heads_name(form, normalized_name) and brand_form_matches(form, normalized_name, raw_name, form):
+            return entry, False
+    # `Loja MEO Braga`: the brand the dictionary assigns this row, if any.
+    if brand in by_brand:
+        return by_brand[brand], False
+    return None, False
+
+
+def apply_brand_type_set(name, normalized, types, attributes, reachable, brand_dictionary, sets):
+    """(types, attributes) brought to the chain's reviewed set, or None when
+    the row is not the chain or already carries the set.
+
+    Only for a row already typed as something. A row named just the chain is
+    the chain. A longer name is a branch only if it is already one of the
+    chain's types and no venue word says otherwise: `MEO Suil Park` is a park,
+    `Vodafone Portugal - Garagem` a car park (KAN-448's rules).
+    """
+    if not types:
+        return None
+    entry, exact = brand_type_set(normalized, name, sets, find_brand(name, list(types), brand_dictionary))
+    if not entry or not all(t in reachable for t in entry['types']):
+        return None
+    if not exact:
+        wanted = {reachable[t] for t in entry['types']}
+        if not (set(types) & wanted) or venue_contradiction(
+                normalized, '', entry['types'][0], tuple(entry.get('store_kinds', ()))):
+            return None
+    new_types = [reachable[t] for t in entry['types']]
+    # A type only some branches have, kept where the source already says so,
+    # never added: a Banco CTT counter in some Lojas CTT (owner, 2026-11-30).
+    new_types += [reachable[t] for t in entry.get('keep_if_present', ())
+                  if t in reachable and reachable[t] in types and reachable[t] not in new_types]
+    new_attributes = [(d, v) for d, v in attributes if d != 'store_kind']
+    new_attributes.extend(('store_kind', kind) for kind in entry.get('store_kinds', ()))
+    if (new_types, sorted(new_attributes)) == (list(types), sorted(attributes)):
+        return None
+    return new_types, new_attributes
+
+
 # KAN-431. Decided, not undecided. `pending` means "nobody has ruled on this
 # yet" and is a backlog to work through; these have been ruled on, and
 # leaving them pending would keep re-presenting settled questions as open.
@@ -539,7 +623,7 @@ def candidate_overrides(country_source_r2_key, batch=None):
 
 def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
            food_cuisine_aliases=None, financial_service_rules=None, store_brands=None,
-           overrides=None):
+           overrides=None, brand_type_sets=None):
     """(status, types, attributes, reason) for one candidate.
 
     `types` is ranked: the category's answer first, then anything the name
@@ -553,6 +637,8 @@ def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
         financial_service_rules = load_financial_service_name_rules()
     if store_brands is None:
         store_brands = store_brand_index()
+    if brand_type_sets is None:
+        brand_type_sets = _default_brand_type_sets(brand_dictionary)
     normalized = normalize_text(row['name'] or '')
     if not normalized:
         return 'rejected', (), (), 'unnamed'
@@ -743,6 +829,13 @@ def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
             and reachable['viewpoint'] not in types):
         types.append(reachable['viewpoint'])
         reason = reason or 'name: viewpoint'
+
+    new = apply_brand_type_set(row['name'], normalized, types, attributes, reachable,
+                               brand_dictionary, brand_type_sets)
+    if new:
+        types, attributes = new
+        if not (reason or '').startswith('brand:'):
+            reason = f"brand type set: {'+'.join(types)}"
 
     if not types:
         return 'pending', (), (), None

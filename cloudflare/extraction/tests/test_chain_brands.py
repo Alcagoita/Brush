@@ -60,7 +60,9 @@ class ChainConsistencyTest(unittest.TestCase):
 class OverrideScopeTest(unittest.TestCase):
     def test_a_commercial_category_is_never_overruled(self):
         for name, category, expected in (('Em Forma - Café Decathlon', 'cafe', 'cafe'),
-                                         ('Nespresso', 'coffee_shop', 'cafe'),
+                                         # KAN-480: the owner ruled Nespresso a coffee-supplies
+                                         # store in every branch (KAN-439), over KAN-448's café.
+                                         ('Nespresso', 'coffee_shop', 'store'),
                                          ('Decathlon Express Penafiel', 'hotel', None)):
             status, types, _, _ = Fixture.decide(name, category)
             self.assertEqual(types[0] if types else None, expected, name)
