@@ -400,7 +400,71 @@ class RetiredBrandTest(unittest.TestCase):
         self.assertEqual(find_brand('Jumbo Vila Real', ['gas'], brands), 'Auchan')
         self.assertEqual(find_brand('Aki, Cascais', ['store'], brands), 'Leroy Merlin')
         self.assertIsNone(find_brand('Jumbo Cascais', ['bar'], brands))
+        self.assertEqual(find_brand('Minipreço Carvoeiro', ['supermarket'], brands), 'Auchan')
         self.assertEqual(find_brand("McDonald's CC Jumbo M", ['restaurant'], brands), "McDonald's")
+
+    def test_rebrands_live_in_the_import_not_in_the_app_dictionary(self):
+        import json, os
+        import classify_and_load as c
+        app = json.load(open(os.path.join(c.REPO_ROOT, 'src', 'constants', 'brandDictionary.json')))
+        auchan = next(b for b in app['supermarket'] if b['name'] == 'Auchan')
+        self.assertNotIn('Jumbo', auchan['aliases'])
+        merged = c.apply_rebrands(app, {'supermarket': {'Minipreço': 'Auchan'}})
+        self.assertNotIn('Minipreço', [b['name'] for b in merged['supermarket']])
+        self.assertIn('Minipreco', next(b for b in merged['supermarket'] if b['name'] == 'Auchan')['aliases'])
+        self.assertIn('Minipreço', [b['name'] for b in app['supermarket']])  # the app's copy is untouched
+
+
+class BrandTypeSetTest(DecideBase):
+    """KAN-480 — a chain carries one type set, and store kinds, in every branch."""
+
+    def test_nespresso_is_a_coffee_supplies_store_whatever_the_category(self):
+        for category in ('coffee_shop', 'cafe', 'shopping', 'restaurant'):
+            with self.subTest(category=category):
+                status, types, attributes, _ = self.decide('Nespresso', category)
+                self.assertEqual(status, 'promoted')
+                self.assertEqual(types, ('store',))
+                self.assertEqual([v for d, v in attributes if d == 'store_kind'], ['coffee_supplies'])
+
+    def test_a_multi_type_brand_gets_both_types_everywhere(self):
+        _, types, _, _ = self.decide('Padaria do Bairro', 'bakery')
+        self.assertEqual(types, ('bakery', 'cafe'))
+
+    def test_phone_repair_on_every_branch_that_repairs_and_none_that_do_not(self):
+        _, types, attributes, _ = self.decide('Worten Colombo', 'electronics')
+        self.assertEqual(types, ('store', 'phone_repair'))
+        self.assertEqual(sorted(v for d, v in attributes if d == 'store_kind'), ['electronics', 'phone'])
+        _, types, _, _ = self.decide('MEO', 'mobile_phone_store')
+        self.assertEqual(types, ('store',))
+
+    def test_a_pickup_point_is_post_not_its_host(self):
+        _, types, _, _ = self.decide('Ponto CTT', 'cafe')
+        self.assertEqual(types, ('post',))
+
+    def test_a_bank_counter_stays_where_the_source_says_so_and_is_never_added(self):
+        sets = self.promote.load_brand_type_sets(brand_dictionary=self.brands)
+        new = self.promote.apply_brand_type_set('Loja CTT', 'loja ctt', ['bank'], [], self.reachable, self.brands, sets)
+        self.assertEqual(new[0], ['post', 'bank'])
+        new = self.promote.apply_brand_type_set('Loja CTT', 'loja ctt', ['store'], [('store_kind', 'any')], self.reachable, self.brands, sets)
+        self.assertEqual(new[0], ['post'])
+
+    def test_a_brand_must_lead_the_name(self):
+        # The table does not turn a café into a Worten store. (The KAN-411
+        # name keyword still adds phone_repair; that rule is not this one.)
+        _, types, attributes, _ = self.decide('Café Worten', 'coffee_shop')
+        self.assertEqual(types[0], 'cafe')
+        self.assertNotIn('store', types)
+
+    def test_every_type_and_kind_in_the_table_is_real(self):
+        import json
+        table = json.load(open(self.promote.BRAND_TYPE_SETS_PATH))
+        store_kinds = set(json.load(open(os.path.join(self.promote.CLOUDFLARE_DIR, 'src', 'storeSubtypeCategories.json'))))
+        for section in ('brand', 'name'):
+            for key, entry in table[section].items():
+                with self.subTest(key=key):
+                    self.assertTrue(all(t in self.reachable for t in entry['types']))
+                    self.assertTrue(set(entry.get('store_kinds', ())) <= store_kinds)
+                    self.assertEqual(bool(entry.get('store_kinds')), 'store' in entry['types'])
 
 
 class HairTypesFromNameTest(unittest.TestCase):
