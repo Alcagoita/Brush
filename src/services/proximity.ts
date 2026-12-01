@@ -91,7 +91,7 @@ import { markExitPromptSeen } from './firestore';
 import { COPY } from '../constants/copy';
 import { todayISO } from '../utils/date';
 import { recordLiveResult, refreshHabitatCacheIfStale, queryHabitatCache, findExistingPlaceId, hasCachedPlaces, hasCachedPlacesNear } from './habitatCache';
-import { refreshVenueInventoriesIfDue, getVenueInventory, searchVenueUnits, subscribeVenueInventory } from './venueInventory';
+import { refreshVenueInventoriesIfDue, downloadVenueAt, getVenueInventory, searchVenueUnits, subscribeVenueInventory } from './venueInventory';
 import { buildMallRows } from './mallSuggestions';
 import { updateCentreContext } from './centreDetection';
 import { saveProximitySnapshot, loadProximitySnapshot } from './proximitySnapshot';
@@ -680,6 +680,9 @@ function publishPlaceContext(lat: number, lng: number, tasks: Task[]): void {
   _lastTickTasks = tasks;
   ensureInventoryListener();
   maybeNotifyCentre(tasks);
+  // KAN-520 — saving battery, the background downloads are off except for the
+  // centre the user is inside. Its arrival re-runs the centre checks.
+  if (isBatterySaverActive()) { void downloadVenueAt(lat, lng); }
 }
 
 /**

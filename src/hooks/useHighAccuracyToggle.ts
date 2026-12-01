@@ -7,9 +7,9 @@
  * (useTodayScreenData restores it from the same preference at start).
  *
  * The app never turns it on by itself and never asks: it's the user's choice
- * (owner, 2026-11-14). It replaced the "Activate Mall mode" row; that row's
- * snapshot hook (useMallSnapshotToggle, KAN-237) stays in the codebase,
- * unused, until the post-testing decision.
+ * (owner, 2026-11-14). It replaced the shopping-centre pre-download row,
+ * removed for good in KAN-520: a centre's shops download on their own
+ * (venueInventory.ts).
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';

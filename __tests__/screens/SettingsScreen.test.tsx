@@ -5,7 +5,7 @@
  *   - All 5 sections render (TASKS, APPEARANCE, LOCATION & BATTERY, IMPORT TASKS, ACCOUNT)
  *   - Settings rows: Manage Categories, Notification Preferences, Dark mode,
  *     Pause nearby alerts, Home (KAN-247), import rows, Sign out
- *   - Dark mode toggle calls setDark
+ *   - Dark theme toggle calls setDark
  *   - Low battery pref: fetched once on mount + optimistic update on toggle
  *   - Sign out triggers confirmation Alert
  *   - Back navigation
@@ -243,12 +243,12 @@ describe('SettingsScreen — KAN-113: APPEARANCE section', () => {
 
   it('renders Dark mode row', async () => {
     await renderScreen();
-    expect(screen.getByText('Dark mode')).toBeTruthy();
+    expect(screen.getByText('Dark theme')).toBeTruthy();
   });
 
   it('calls setDark when dark mode switch is toggled', async () => {
     await renderScreen();
-    const toggle = screen.getByLabelText('Dark mode toggle');
+    const toggle = screen.getByLabelText('Dark theme toggle');
     fireEvent(toggle, 'valueChange', true);
     expect(mockSetDark).toHaveBeenCalledWith(true);
   });

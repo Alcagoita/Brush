@@ -39,7 +39,7 @@
 import * as SQLite from 'expo-sqlite';
 import NetInfo from '@react-native-community/netinfo';
 import { poiApiGet, PoiApiError } from './poiApi';
-import { getDistanceMeters } from './geoDistance';
+import { getDistanceMeters, insideRings } from './geoDistance';
 import { getWifiOnlyDownloads, HABITAT_RADIUS_M } from './habitatCache';
 import { searchTypesFor } from '../types';
 
@@ -145,6 +145,7 @@ function getDb(): SQLite.SQLiteDatabase {
 
 /** Test-only: drop the cached DB handle and in-memory state. */
 export function __resetVenueInventoryForTests(): void {
+  insideInFlight = null;
   db = null;
   venueList = null;
   inFlight = null;
@@ -445,4 +446,30 @@ export function refreshVenueInventoriesIfDue(lat: number, lng: number, now = Dat
     }
   })();
   return inFlight;
+}
+
+let insideInFlight: Promise<void> | null = null;
+
+/**
+ * KAN-520 — the battery saver's one download: the centre the user is standing
+ * inside, if I don't hold it complete. No other centre and no re-check of a
+ * held one. Asks the venue list (one request a day) because a centre I never
+ * saved has no stored outline to be detected by. Wi-Fi-only applies. Never
+ * throws; a call while one is running joins it.
+ */
+export function downloadVenueAt(lat: number, lng: number, now = Date.now()): Promise<void> {
+  if (insideInFlight) { return insideInFlight; }
+  insideInFlight = (async () => {
+    try {
+      if (!(await downloadAllowed())) { return; }
+      const venue = (await listVenues(now)).find(v => insideRings(lat, lng, v.rings));
+      if (!venue || getVenueInventory(venue.id)?.complete) { return; }
+      await refreshOne(venue, now);
+    } catch (err) {
+      console.warn('[venueInventory] downloadVenueAt failed', err);
+    } finally {
+      insideInFlight = null;
+    }
+  })();
+  return insideInFlight;
 }

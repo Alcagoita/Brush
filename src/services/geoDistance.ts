@@ -24,3 +24,19 @@ export function getDistanceMeters(
     Math.sin(dLng / 2) ** 2;
   return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
+
+/** Ray casting, even-odd across rings: a hole (inner ring) is outside. */
+export function insideRings(lat: number, lng: number, rings: [number, number][][]): boolean {
+  let inside = false;
+  for (const ring of rings) {
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const [latI, lngI] = ring[i];
+      const [latJ, lngJ] = ring[j];
+      if ((lngI > lng) !== (lngJ > lng)
+        && lat < ((latJ - latI) * (lng - lngI)) / (lngJ - lngI) + latI) {
+        inside = !inside;
+      }
+    }
+  }
+  return inside;
+}
