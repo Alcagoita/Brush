@@ -13,6 +13,7 @@
 
 import { setWifiOnlyDownloads } from '../../services/habitatCache';
 import { setTrackingAccuracy } from '../../services/geolocation';
+import { setBatterySaverEnabled } from '../../services/battery';
 import { highAccuracyGeneration } from '../../services/highAccuracy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
@@ -73,7 +74,6 @@ export interface TodayScreenData {
   setTotalPoints:    React.Dispatch<React.SetStateAction<number>>;
   inboxCount:        number;
   socialUnreadCount: number;
-  lowBatteryPausePref: boolean;
   /** Active trip areas + current mall snapshot (KAN-237) — fed into the
    *  proximity engine's cache-first check. Refetched on every load (boot
    *  fast path, initial non-boot fetch, and refresh) so cache-first coverage
@@ -98,7 +98,6 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   const [totalPoints,     setTotalPoints]     = useState(0);
   const [inboxCount,      setInboxCount]      = useState(0);
   const [socialUnreadCount, setSocialUnreadCount] = useState(0);
-  const [lowBatteryPausePref, setLowBatteryPausePref] = useState(false);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [mallSnapshot, setMallSnapshot] = useState<MallSnapshot | null>(null);
 
@@ -111,7 +110,6 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     totalPoints: 0,
     inboxCount: 0,
     socialUnreadCount: 0,
-    lowBatteryPausePref: false,
     trips: [] as Trip[],
     mallSnapshot: null as MallSnapshot | null,
   });
@@ -121,7 +119,6 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       totalPoints,
       inboxCount,
       socialUnreadCount,
-      lowBatteryPausePref,
       trips,
       mallSnapshot,
     };
@@ -130,7 +127,6 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     totalPoints,
     inboxCount,
     socialUnreadCount,
-    lowBatteryPausePref,
     trips,
     mallSnapshot,
   ]);
@@ -156,7 +152,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       setTotalPoints(0);
       setInboxCount(0);
       setSocialUnreadCount(0);
-      setLowBatteryPausePref(false);
+      setBatterySaverEnabled(false);
       setTrips([]);
       setMallSnapshot(null);
       setActiveTrips(null);
@@ -183,7 +179,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           setInboxCount(bootData.inboxCount);
           setSocialUnreadCount(bootData.socialUnreadCount ?? 0);
           if (bootData.userData) {
-            setLowBatteryPausePref(bootData.userData.poiPreferences?.lowBatteryPause ?? false);
+            setBatterySaverEnabled(bootData.userData.poiPreferences?.lowBatteryPause ?? false);
             setWifiOnlyDownloads(bootData.userData.poiPreferences?.wifiOnlyDownloads ?? false);
             // KAN-515 — the user's "High accuracy" choice, restored at start.
             setTrackingAccuracy(bootData.userData.poiPreferences?.highAccuracy ? 'fine' : 'coarse');
@@ -299,7 +295,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       if (userDataResult.status === 'fulfilled') {
         const userData = userDataResult.value;
         setHomeLocation(userData?.home ?? null);
-        setLowBatteryPausePref(userData?.poiPreferences?.lowBatteryPause ?? false);
+        setBatterySaverEnabled(userData?.poiPreferences?.lowBatteryPause ?? false);
         setWifiOnlyDownloads(userData?.poiPreferences?.wifiOnlyDownloads ?? false);
         // Skipped when the user flipped the switch after this fetch began:
         // what was read here is older than their choice.
@@ -397,7 +393,6 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     setTotalPoints,
     inboxCount,
     socialUnreadCount,
-    lowBatteryPausePref,
     trips,
     mallSnapshot,
     latestTasksRef,

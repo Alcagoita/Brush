@@ -4,7 +4,7 @@
  * Sections:
  *   TASKS            — Manage Categories, Notification Preferences (dynamic count)
  *   APPEARANCE       — Dark mode toggle
- *   LOCATION & BATTERY — Pause nearby alerts on low battery toggle
+ *   LOCATION & BATTERY — Save battery when it's low toggle
  *   IMPORT TASKS     — per-platform import sources (tap-to-import, inline state)
  *   ACCOUNT          — Sign out (danger)
  *
@@ -36,6 +36,7 @@ import {
   setWifiOnlyDownloadsPref,
   getUser,
 } from '../services/firestore';
+import { setBatterySaverEnabled } from '../services/battery';
 import { logout } from '../services/auth';
 import { logTap } from '../services/analytics';
 import {
@@ -428,10 +429,13 @@ export default function SettingsScreen() {
 
   const handleLowBatteryToggle = useCallback(async (value: boolean) => {
     setLowBatteryPause(value);
+    // Applies now, not on the next load (KAN-516).
+    setBatterySaverEnabled(value);
     try {
       await setLowBatteryPausePref(uid, value);
     } catch {
       setLowBatteryPause(!value);
+      setBatterySaverEnabled(!value);
     }
   }, [uid]);
 
@@ -591,14 +595,15 @@ export default function SettingsScreen() {
           />
           <SettingsRow
             Icon={BatteryIcon}
-            label={COPY.settings.pauseLowBattery}
+            label={COPY.settings.saveBattery}
+            sublabel={COPY.settings.saveBatterySublabel}
             trailing={
               <Switch
                 value={lowBatteryPause}
                 onValueChange={handleLowBatteryToggle}
                 trackColor={{ false: palette.surface2, true: palette.accent }}
                 thumbColor={palette.bg}
-                accessibilityLabel={COPY.settings.pauseLowBatteryToggleA11y}
+                accessibilityLabel={COPY.settings.saveBatteryToggleA11y}
               />
             }
           />

@@ -97,8 +97,21 @@ const COARSE_ACCURACY_OPTIONS: Location.LocationOptions = {
   timeInterval:   30_000,
 };
 
+/**
+ * KAN-516 — the light watcher of the low-battery saver. Wins over both accuracy
+ * modes, including the user's "High accuracy" choice, which stays saved and
+ * comes back when the saver ends.
+ */
+const SAVER_ACCURACY_OPTIONS: Location.LocationOptions = {
+  accuracy:       Location.Accuracy.Low,
+  distanceInterval: 200,
+  timeInterval:   60_000,
+};
+
 /** Currently active accuracy mode — module-level to avoid unnecessary restarts. */
 let currentAccuracyMode: AccuracyMode = 'coarse';
+
+let batterySaver = false;
 
 /** Active location callback — stored so we can restart tracking on mode switch. */
 let currentLocationCallback: LocationCallback | null = null;
@@ -133,7 +146,9 @@ export function startTracking(
   stopTracking();
 
   const generation = ++_trackingGeneration;
-  const opts = currentAccuracyMode === 'fine' ? FINE_ACCURACY_OPTIONS : COARSE_ACCURACY_OPTIONS;
+  const opts = batterySaver
+    ? SAVER_ACCURACY_OPTIONS
+    : currentAccuracyMode === 'fine' ? FINE_ACCURACY_OPTIONS : COARSE_ACCURACY_OPTIONS;
 
   Location.watchPositionAsync(opts, (position) => {
     onLocation({
@@ -173,6 +188,16 @@ export function stopTracking(): void {
 export function setTrackingAccuracy(mode: AccuracyMode): void {
   if (mode === currentAccuracyMode) { return; }
   currentAccuracyMode = mode;
+
+  if (watchSubscription !== null && currentLocationCallback) {
+    startTracking(currentLocationCallback, currentErrorCallback);
+  }
+}
+
+/** KAN-516 — puts the watcher on, or takes it off, the light battery-saver setting. */
+export function setTrackingBatterySaver(on: boolean): void {
+  if (on === batterySaver) { return; }
+  batterySaver = on;
 
   if (watchSubscription !== null && currentLocationCallback) {
     startTracking(currentLocationCallback, currentErrorCallback);

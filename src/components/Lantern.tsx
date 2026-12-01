@@ -247,7 +247,7 @@ export interface LanternProps {
    * displacing the place name for once the user has scrolled past it. The state
    * itself persists, so the line is there again at rest.
    */
-  notice?: AreaNotice | null;
+  notice?: AreaNotice | 'saving' | null;
   /** Test override for reduce-motion. */
   reduceMotionOverride?: boolean;
 }
@@ -276,7 +276,8 @@ export default function Lantern({
 
   const noticeText = notice === 'building' ? COPY.lantern.buildingArea
     : notice === 'degraded' ? COPY.lantern.degradedArea
-      : null;
+      : notice === 'saving' ? COPY.lantern.savingBattery
+        : null;
 
   // ── Rest layout — centred column ──
   const restContent = (

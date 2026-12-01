@@ -1,156 +1,104 @@
 /**
- * KAN-52 — Battery service tests.
- *
- * Covers:
- *   shouldPauseForBattery()
- *     - returns false when toggle is off, regardless of battery level
- *     - returns false when toggle is on but battery is above threshold
- *     - returns true  when toggle is on and battery is at threshold
- *     - returns true  when toggle is on and battery is below threshold
- *     - uses LOW_BATTERY_THRESHOLD (0.20) as the boundary value
- *
- *   useBatteryLevel()
- *     - returns 1.0 initially (safe default)
- *     - reads the initial level from getBatteryLevel() on mount
- *     - updates when a native level-change event fires
- *     - falls back to 1.0 when native module is unavailable
+ * battery.ts — the low-battery safe mode (KAN-516).
  */
-
-// ─── Mocks ────────────────────────────────────────────────────────────────────
-
-// We mock react-native so we can control NativeModules and NativeEventEmitter.
-const mockGetBatteryLevel = jest.fn();
-const mockAddListener     = jest.fn();
-const mockRemove          = jest.fn();
-
-jest.mock('react-native', () => ({
-  NativeModules: {
-    RNCDeviceBattery: {
-      getBatteryLevel: (...args: unknown[]) => mockGetBatteryLevel(...args),
-    },
-  },
-  NativeEventEmitter: jest.fn().mockImplementation(() => ({
-    addListener: (...args: unknown[]) => mockAddListener(...args),
-  })),
-  Platform: { OS: 'ios' },
-}));
-
-// ─── Imports (after mocks) ────────────────────────────────────────────────────
-
-import { renderHook, act } from '@testing-library/react-native';
+import * as Battery from 'expo-battery';
 import {
-  shouldPauseForBattery,
   LOW_BATTERY_THRESHOLD,
-  useBatteryLevel,
-  getBatteryLevel,
+  __resetBatterySaverForTests,
+  isBatterySaverActive,
+  refreshBatterySaver,
+  setBatterySaverEnabled,
+  shouldSaveBattery,
+  subscribeBatterySaver,
+  watchPower,
 } from '../../src/services/battery';
 
-// ─── shouldPauseForBattery ────────────────────────────────────────────────────
+const power = (over: Partial<Battery.PowerState> = {}): Battery.PowerState => ({
+  batteryLevel: 0.1,
+  batteryState: Battery.BatteryState.UNPLUGGED,
+  lowPowerMode: false,
+  ...over,
+});
+const getPower = Battery.getPowerStateAsync as jest.Mock;
+const flush = () => new Promise(resolve => setImmediate(resolve));
 
-describe('shouldPauseForBattery()', () => {
-  it('returns false when pauseEnabled is false, even with a critical battery level', () => {
-    expect(shouldPauseForBattery(0.0, false)).toBe(false);
+beforeEach(() => {
+  jest.clearAllMocks();
+  __resetBatterySaverForTests();
+  getPower.mockResolvedValue(power());
+});
+
+describe('shouldSaveBattery', () => {
+  it('saves when unplugged and under the threshold', () => {
+    expect(shouldSaveBattery(power(), true)).toBe(true);
   });
 
-  it('returns false when pauseEnabled is true but battery is above threshold', () => {
-    expect(shouldPauseForBattery(LOW_BATTERY_THRESHOLD + 0.01, true)).toBe(false);
+  it('does not save at or above the threshold', () => {
+    expect(shouldSaveBattery(power({ batteryLevel: LOW_BATTERY_THRESHOLD }), true)).toBe(false);
   });
 
-  it('returns false when pauseEnabled is true and battery is exactly at threshold', () => {
-    // Threshold is exclusive on the low side: level < threshold triggers pause.
-    // At exactly threshold the condition is not met.
-    expect(shouldPauseForBattery(LOW_BATTERY_THRESHOLD, true)).toBe(false);
+  it("saves when the phone's own battery saver is on, whatever the level", () => {
+    expect(shouldSaveBattery(power({ batteryLevel: 0.9, lowPowerMode: true }), true)).toBe(true);
   });
 
-  it('returns true when pauseEnabled is true and battery is below threshold', () => {
-    expect(shouldPauseForBattery(LOW_BATTERY_THRESHOLD - 0.01, true)).toBe(true);
+  it('never saves with the switch off', () => {
+    expect(shouldSaveBattery(power({ batteryLevel: 0, lowPowerMode: true }), false)).toBe(false);
   });
 
-  it('returns true when pauseEnabled is true and battery is 0 (empty)', () => {
-    expect(shouldPauseForBattery(0.0, true)).toBe(true);
+  it.each([
+    Battery.BatteryState.CHARGING,
+    Battery.BatteryState.FULL,
+    Battery.BatteryState.NOT_CHARGING,
+  ])('never saves while plugged in (state %p)', batteryState => {
+    expect(shouldSaveBattery(power({ batteryState, lowPowerMode: true }), true)).toBe(false);
   });
 
-  it('uses LOW_BATTERY_THRESHOLD (0.20) as the boundary', () => {
-    expect(LOW_BATTERY_THRESHOLD).toBe(0.20);
+  it('does not guess that an unknown level is low', () => {
+    expect(shouldSaveBattery(power({ batteryLevel: -1 }), true)).toBe(false);
   });
 });
 
-// ─── getBatteryLevel ──────────────────────────────────────────────────────────
-
-describe('getBatteryLevel()', () => {
-  beforeEach(() => jest.clearAllMocks());
-
-  it('returns the level from the native module', async () => {
-    mockGetBatteryLevel.mockResolvedValue(0.45);
-    const level = await getBatteryLevel();
-    expect(level).toBe(0.45);
+describe('the saver state', () => {
+  it('does not read the battery while the switch is off', async () => {
+    await expect(refreshBatterySaver()).resolves.toBe(false);
+    expect(getPower).not.toHaveBeenCalled();
   });
 
-  it('returns 1.0 when the native module throws', async () => {
-    mockGetBatteryLevel.mockRejectedValue(new Error('native error'));
-    const level = await getBatteryLevel();
-    expect(level).toBe(1.0);
-  });
-});
-
-// ─── useBatteryLevel ──────────────────────────────────────────────────────────
-
-describe('useBatteryLevel()', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockAddListener.mockReturnValue({ remove: mockRemove });
+  it('turns on with the switch and tells subscribers once', async () => {
+    const listener = jest.fn();
+    subscribeBatterySaver(listener);
+    setBatterySaverEnabled(true);
+    await flush();
+    await refreshBatterySaver();
+    expect(isBatterySaverActive()).toBe(true);
+    expect(listener).toHaveBeenCalledTimes(1);
   });
 
-  it('initialises to 1.0 before the native read resolves', async () => {
-    // Make the native read never resolve so we can inspect the initial state.
-    mockGetBatteryLevel.mockReturnValue(new Promise(() => {}));
-    const { result } = renderHook(() => useBatteryLevel());
-    // Check synchronously — the hook default is 1.0 before the async read.
-    expect(result.current).toBe(1.0);
-    // Drain the microtask queue to avoid act() warnings from pending state updates.
-    await act(async () => {});
+  it('ends as soon as the switch goes off', async () => {
+    setBatterySaverEnabled(true);
+    await flush();
+    setBatterySaverEnabled(false);
+    await flush();
+    expect(isBatterySaverActive()).toBe(false);
   });
 
-  it('updates to the level returned by getBatteryLevel() on mount', async () => {
-    mockGetBatteryLevel.mockResolvedValue(0.6);
-    const { result } = renderHook(() => useBatteryLevel());
-    // Wait for the async read to settle.
-    await act(async () => {});
-    expect(result.current).toBe(0.6);
+  it('keeps the last answer when a read fails', async () => {
+    setBatterySaverEnabled(true);
+    await flush();
+    jest.spyOn(console, 'warn').mockImplementationOnce(() => {});
+    getPower.mockRejectedValueOnce(new Error('no battery'));
+    await expect(refreshBatterySaver()).resolves.toBe(true);
   });
 
-  it('subscribes to the native level-change event on mount', async () => {
-    mockGetBatteryLevel.mockResolvedValue(0.6);
-    renderHook(() => useBatteryLevel());
-    expect(mockAddListener).toHaveBeenCalledWith(
-      'RNCDeviceBattery_batteryLevelDidChange',
-      expect.any(Function),
-    );
-    await act(async () => {});
-  });
-
-  it('updates when a native level-change event fires', async () => {
-    mockGetBatteryLevel.mockResolvedValue(0.8);
-    let eventCallback: ((level: number) => void) | null = null;
-    mockAddListener.mockImplementation((_event: string, cb: (level: number) => void) => {
-      eventCallback = cb;
-      return { remove: mockRemove };
-    });
-
-    const { result } = renderHook(() => useBatteryLevel());
-    await act(async () => {});
-
-    // Simulate a native battery-level event dropping to 15%
-    act(() => { eventCallback?.(0.15); });
-
-    expect(result.current).toBe(0.15);
-  });
-
-  it('removes the event subscription on unmount', async () => {
-    mockGetBatteryLevel.mockResolvedValue(0.9);
-    const { unmount } = renderHook(() => useBatteryLevel());
-    await act(async () => {});
-    unmount();
-    expect(mockRemove).toHaveBeenCalled();
+  it('listens for power changes and unsubscribes them all', async () => {
+    const stop = watchPower();
+    expect(Battery.addBatteryLevelListener).toHaveBeenCalled();
+    expect(Battery.addBatteryStateListener).toHaveBeenCalled();
+    expect(Battery.addLowPowerModeListener).toHaveBeenCalled();
+    stop();
+    for (const add of [Battery.addBatteryLevelListener, Battery.addBatteryStateListener, Battery.addLowPowerModeListener]) {
+      expect((add as jest.Mock).mock.results[0].value.remove).toHaveBeenCalled();
+    }
+    await flush();
   });
 });

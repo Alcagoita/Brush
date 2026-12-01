@@ -1,86 +1,101 @@
 /**
- * battery.ts — Cross-platform battery level monitoring (KAN-52).
+ * battery.ts — the low-battery safe mode (KAN-516, replaces KAN-52).
  *
- * Uses react-native's built-in NativeModules — no third-party library needed.
- * On Android: reads BatteryManager via DeviceBattery native module.
- * On iOS: reads UIDevice.batteryLevel via the same interface.
+ * The saver is active when the user's switch is on, the phone is not plugged
+ * in, and either the battery is under LOW_BATTERY_THRESHOLD or the phone's own
+ * battery saver is on. While it is active the location watcher runs light
+ * (geolocation.ts) and proximity.ts answers from the places saved on the
+ * phone.
  *
- * The module exposes:
- *   getBatteryLevel()   — one-shot read (0.0–1.0)
- *   useBatteryLevel()   — React hook that updates on every level change event
+ * Module-level state, so the proximity engine (not a React tree) and the UI
+ * read the same answer.
  */
 
-import { NativeModules, NativeEventEmitter, Platform } from 'react-native';
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
+import * as Battery from 'expo-battery';
 
-// ─── Threshold ────────────────────────────────────────────────────────────────
-
-/**
- * Battery level below which geofence monitoring is paused when the user
- * has enabled the "Pause nearby alerts on low battery" toggle (KAN-52).
- *
- * Value: 0.20 = 20%. Documented here so it can be changed in one place.
- */
+/** Battery level below which the saver starts. 0.20 = 20%. */
 export const LOW_BATTERY_THRESHOLD = 0.20;
 
-// ─── Native module access ─────────────────────────────────────────────────────
+export function shouldSaveBattery(power: Battery.PowerState, enabled: boolean): boolean {
+  if (!enabled || power.batteryState === Battery.BatteryState.CHARGING
+    || power.batteryState === Battery.BatteryState.FULL
+    || power.batteryState === Battery.BatteryState.NOT_CHARGING) {
+    return false;
+  }
+  // A level of -1 means the phone would not say: never guess it is low.
+  const low = power.batteryLevel >= 0 && power.batteryLevel < LOW_BATTERY_THRESHOLD;
+  return power.lowPowerMode || low;
+}
 
-// React Native exposes battery info via the DeviceBattery native module on
-// both platforms. If unavailable (e.g. simulator), we fall back to 1.0 (full).
-const { RNCDeviceBattery } = NativeModules;
+let _enabled = false;
+let _active = false;
+const _listeners = new Set<() => void>();
 
-const BATTERY_LEVEL_EVENT = 'RNCDeviceBattery_batteryLevelDidChange';
+function setActive(active: boolean): void {
+  if (active === _active) { return; }
+  _active = active;
+  _listeners.forEach(listener => listener());
+}
+
+export function isBatterySaverActive(): boolean {
+  return _active;
+}
+
+export function subscribeBatterySaver(listener: () => void): () => void {
+  _listeners.add(listener);
+  return () => { _listeners.delete(listener); };
+}
 
 /**
- * One-shot battery level read.
- * Returns a value between 0.0 (empty) and 1.0 (full).
- * Returns 1.0 if the native module is unavailable (simulator / test).
+ * Read the phone's power state and settle whether the saver is active. A read
+ * that fails keeps the last answer. Does not touch the battery at all while the
+ * switch is off.
  */
-export async function getBatteryLevel(): Promise<number> {
-  if (!RNCDeviceBattery) {
-    // Simulator or test environment — return full battery so the guard never fires.
-    return 1.0;
+export async function refreshBatterySaver(): Promise<boolean> {
+  if (!_enabled) {
+    setActive(false);
+    return false;
   }
   try {
-    const level = await RNCDeviceBattery.getBatteryLevel();
-    return typeof level === 'number' ? level : 1.0;
-  } catch {
-    return 1.0;
+    const power = await Battery.getPowerStateAsync();
+    // Re-read the switch: it may have been turned off while we were asking.
+    setActive(shouldSaveBattery(power, _enabled));
+  } catch (err) {
+    console.warn('[battery] power state read failed', err);
   }
+  return _active;
+}
+
+/** The user's switch. Applies immediately. */
+export function setBatterySaverEnabled(enabled: boolean): void {
+  _enabled = enabled;
+  void refreshBatterySaver();
 }
 
 /**
- * React hook that provides the current battery level and updates whenever
- * the battery level changes.
- *
- * Returns 1.0 until the first native event fires or a read completes.
+ * Re-settle whenever the phone reports a power change. Android only reports
+ * the level at its own low/okay marks, which is why proximity.ts also reads it
+ * on each search. Returns the unsubscribe.
  */
-export function useBatteryLevel(): number {
-  const [level, setLevel] = useState(1.0);
-
-  useEffect(() => {
-    // Read the current level immediately on mount.
-    getBatteryLevel().then(setLevel);
-
-    if (!RNCDeviceBattery) { return; }
-
-    // Subscribe to ongoing level change events.
-    const emitter      = new NativeEventEmitter(RNCDeviceBattery);
-    const subscription = emitter.addListener(
-      BATTERY_LEVEL_EVENT,
-      (newLevel: number) => { setLevel(newLevel); },
-    );
-
-    return () => subscription.remove();
-  }, []);
-
-  return level;
+export function watchPower(): () => void {
+  const onChange = () => { void refreshBatterySaver(); };
+  const subscriptions = [
+    Battery.addBatteryLevelListener(onChange),
+    Battery.addBatteryStateListener(onChange),
+    Battery.addLowPowerModeListener(onChange),
+  ];
+  onChange();
+  return () => subscriptions.forEach(subscription => subscription.remove());
 }
 
-/**
- * Returns true when the low-battery pause should be active.
- * Extracted as a pure helper so it is easy to unit-test.
- */
-export function shouldPauseForBattery(level: number, pauseEnabled: boolean): boolean {
-  return pauseEnabled && level < LOW_BATTERY_THRESHOLD;
+export function useBatterySaverActive(): boolean {
+  return useSyncExternalStore(subscribeBatterySaver, isBatterySaverActive);
+}
+
+/** Test-only. */
+export function __resetBatterySaverForTests(): void {
+  _enabled = false;
+  _active = false;
+  _listeners.clear();
 }

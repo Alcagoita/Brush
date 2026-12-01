@@ -12,7 +12,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
-import { requestLocationPermission, startTracking, stopTracking } from '../../services/geolocation';
+import {
+  requestLocationPermission, startTracking, stopTracking, setTrackingBatterySaver,
+} from '../../services/geolocation';
+import { useBatterySaverActive, watchPower } from '../../services/battery';
 import {
   runProximitySearch,
   runProximitySearchOrReuseSnapshot,
@@ -97,6 +100,15 @@ export function useProximityEngine(
   const [placeContext,        setPlaceContext]        = useState<PlaceContext>(null);
   const [coords,              setCoords]              = useState<{ lat: number; lng: number } | null>(null);
   const [locationUnavailable, setLocationUnavailable] = useState(false);
+
+  // ── Battery saver (KAN-516) ────────────────────────────────────────────────
+
+  const batterySaver = useBatterySaverActive();
+  useEffect(() => { setTrackingBatterySaver(batterySaver); }, [batterySaver]);
+  useEffect(() => {
+    if (DEBUG_DISABLE_BACKGROUND) { return; }
+    return watchPower();
+  }, []);
 
   // ── Foreground re-check ────────────────────────────────────────────────────
 
@@ -237,7 +249,9 @@ export function useProximityEngine(
       fix => {
         const last = getLastSearchCoords();
         if (!last || getDistanceMeters(fix.lat, fix.lng, last.lat, last.lng) >= SEARCH_MOVE_M) {
-          runProximitySearch(uid, latestTasksRef.current, onNearbyUpdate).catch(onSearchError);
+          // The watcher's own fix: asking for another one here was a second
+          // location read per search (KAN-516).
+          runProximitySearch(uid, latestTasksRef.current, onNearbyUpdate, fix).catch(onSearchError);
         }
       },
       // A watcher error is the OS refusing to look (permission pulled, location
@@ -291,7 +305,7 @@ export function useProximityEngine(
   const refreshProximity = useCallback(async (): Promise<boolean> => {
     if (!uid || !permissionGranted || !hasPOITasks) { return false; }
     try {
-      await runProximitySearch(uid, latestTasksRef.current, onNearbyUpdate);
+      await runProximitySearch(uid, latestTasksRef.current, onNearbyUpdate, undefined, true);
       return true;
     } catch {
       setLocationUnavailable(true);
