@@ -23,6 +23,7 @@ const mockGetPoiPreferencesMap   = jest.fn();
 const mockGetTotalPoints         = jest.fn();
 const mockSetTaskDone            = jest.fn();
 const mockRunProximitySearch     = jest.fn();
+const mockStartTracking          = jest.fn();
 const mockGetInboxUnreadCount    = jest.fn();
 const mockGetLearnedPlaceCounts = jest.fn().mockResolvedValue([]);
 const mockGetTrips = jest.fn().mockResolvedValue([]);
@@ -152,7 +153,8 @@ jest.mock('../../src/services/geolocation', () => ({
   // KAN-377 — the nearby search is driven by a foreground distance watcher
   // now, not a timer. These tests don't move the user, so the watcher never
   // fires; they only need it to exist.
-  startTracking:             jest.fn(),
+  startTracking:             (...args: unknown[]) => mockStartTracking(...args),
+  setTrackingBatterySaver: jest.fn(),
   setTrackingAccuracy:       (...args: unknown[]) => mockSetTrackingAccuracy(...args),
   stopTracking:              jest.fn(),
   LocationContext:           {},
@@ -187,12 +189,6 @@ jest.mock('../../src/services/maps', () => ({
   getDistanceMeters: jest.fn().mockReturnValue(0),
 }));
 
-jest.mock('../../src/services/battery', () => ({
-  useBatteryLevel:       () => 1.0,
-  getBatteryLevel:       jest.fn().mockResolvedValue(1.0),
-  shouldPauseForBattery: () => false,
-  LOW_BATTERY_THRESHOLD: 0.20,
-}));
 
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 
@@ -418,6 +414,20 @@ describe('useTodayScreen — proximity engine', () => {
       UID,
       expect.arrayContaining([expect.objectContaining({ id: 'poi-task-1' })]),
       expect.any(Function),
+    );
+  });
+
+  // KAN-516 — one location read per move, not two.
+  it("searches with the watcher's own fix when the user has moved", async () => {
+    mockGetTasksForDate.mockResolvedValue([POI_TASK]);
+    renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+
+    const fix = { lat: 38.7, lng: -9.1, accuracy: 20, timestamp: 1 };
+    await act(async () => { mockStartTracking.mock.calls.at(-1)?.[0](fix); });
+
+    expect(mockRunProximitySearch).toHaveBeenLastCalledWith(
+      UID, expect.any(Array), expect.any(Function), fix,
     );
   });
 

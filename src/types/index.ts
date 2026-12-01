@@ -71,8 +71,9 @@ export interface User {
   learnedPlaceCountsBackfilled?: boolean;
   poiPreferences?: {
     /**
-     * When true, geofence monitoring is paused whenever battery drops below
-     * LOW_BATTERY_THRESHOLD (20%). Default: false (opt-in). KAN-52.
+     * The Settings "Save battery when it's low" switch. When true, a low,
+     * unplugged battery (or the phone's battery saver) puts the app on its
+     * light search (services/battery.ts). Default: false (opt-in). KAN-516.
      */
     lowBatteryPause?: boolean;
     /**

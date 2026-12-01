@@ -264,6 +264,9 @@ jest.mock('../../src/services/geolocation', () => ({
   getPositionLowAccuracy:    jest.fn().mockResolvedValue({ lat: 0, lng: 0 }),
   LocationContext:           {},
   setTrackingAccuracy:       (...args: unknown[]) => mockSetTrackingAccuracy(...args),
+  setTrackingBatterySaver:   jest.fn(),
+  startTracking:             jest.fn(),
+  stopTracking:              jest.fn(),
 }));
 // KAN-59/KAN-214 review — there is no separate startProximityMonitoring/
 // stopProximityMonitoring pair anymore; useProximityEngine.ts drives the
@@ -306,12 +309,6 @@ jest.mock('../../src/services/proximity', () => ({
   setMallSnapshot:                jest.fn(),
 }));
 
-jest.mock('../../src/services/battery', () => ({
-  useBatteryLevel:        () => 1.0,
-  getBatteryLevel:        jest.fn().mockResolvedValue(1.0),
-  shouldPauseForBattery:  (_level: number, _enabled: boolean) => false,
-  LOW_BATTERY_THRESHOLD:  0.20,
-}));
 jest.mock('../../src/config/keys', () => ({ GOOGLE_PLACES_API_KEY: 'TEST' }));
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

@@ -337,7 +337,7 @@ describe('SettingsScreen — KAN-113: LOCATION & BATTERY section', () => {
 
   it('renders Pause nearby alerts row', async () => {
     await renderScreen();
-    expect(screen.getByText('Pause nearby alerts on low battery')).toBeTruthy();
+    expect(screen.getByText("Save battery when it's low")).toBeTruthy();
   });
 
   it('fetches low battery pref on mount', async () => {
@@ -348,13 +348,13 @@ describe('SettingsScreen — KAN-113: LOCATION & BATTERY section', () => {
   it('reflects the stored pref value', async () => {
     mockGetLowBatteryPausePref.mockResolvedValue(true);
     await renderScreen();
-    const toggle = screen.getByLabelText('Pause nearby alerts on low battery toggle');
+    const toggle = screen.getByLabelText('Save battery when it\'s low toggle');
     expect(toggle.props.value).toBe(true);
   });
 
   it('calls setLowBatteryPausePref when toggle is pressed', async () => {
     await renderScreen();
-    const toggle = screen.getByLabelText('Pause nearby alerts on low battery toggle');
+    const toggle = screen.getByLabelText('Save battery when it\'s low toggle');
     await act(async () => {
       fireEvent(toggle, 'valueChange', true);
     });
@@ -364,17 +364,36 @@ describe('SettingsScreen — KAN-113: LOCATION & BATTERY section', () => {
   it('renders without crashing when getLowBatteryPausePref rejects on mount', async () => {
     mockGetLowBatteryPausePref.mockRejectedValue(new Error('fetch failed'));
     await renderScreen();
-    expect(screen.getByText('Pause nearby alerts on low battery')).toBeTruthy();
+    expect(screen.getByText("Save battery when it's low")).toBeTruthy();
   });
 
   it('reverts the low battery toggle when setLowBatteryPausePref rejects', async () => {
     mockSetLowBatteryPausePref.mockRejectedValue(new Error('write failed'));
     await renderScreen();
-    const toggle = screen.getByLabelText('Pause nearby alerts on low battery toggle');
+    const toggle = screen.getByLabelText('Save battery when it\'s low toggle');
     await act(async () => {
       fireEvent(toggle, 'valueChange', true);
     });
     expect(toggle.props.value).toBe(false);
+  });
+
+  it('saves one flip at a time and goes back to what is saved when both fail', async () => {
+    const rejects: (() => void)[] = [];
+    mockSetLowBatteryPausePref.mockImplementation(
+      () => new Promise((_resolve, reject) => { rejects.push(() => reject(new Error('write failed'))); }),
+    );
+    await renderScreen();
+    const toggle = () => screen.getByLabelText('Save battery when it\'s low toggle');
+    await act(async () => { fireEvent(toggle(), 'valueChange', true); });
+    await act(async () => { fireEvent(toggle(), 'valueChange', false); });
+    expect(mockSetLowBatteryPausePref).toHaveBeenCalledTimes(1);
+
+    await act(async () => { rejects[0](); });
+    expect(mockSetLowBatteryPausePref).toHaveBeenCalledTimes(2);
+    await act(async () => { rejects[1](); });
+
+    // Nothing was saved, so it is off — not "the opposite of the last try".
+    expect(toggle().props.value).toBe(false);
   });
 });
 

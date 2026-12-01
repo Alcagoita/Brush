@@ -31,6 +31,7 @@ import { AppState } from 'react-native';
 import { checkAreaCoverage } from '../services/maps';
 import type { PoiCoverageStatus } from '../services/maps';
 import { getLastPoiSearchState } from '../services/proximity';
+import { useBatterySaverActive } from '../services/battery';
 import { resolveAreaNotice, type AreaNotice } from '../utils/lantern';
 
 /** Used when the server offers no `retryAfterSeconds` of its own. */
@@ -115,13 +116,16 @@ export function useAreaCoverageNotice(
     void runCheck();
   }, [hasNotice, runCheck]);
 
-  // Backoff timer — the server's own basis when it gives one.
+  // Backoff timer — the server's own basis when it gives one. Paused while
+  // saving battery (KAN-516): the line the user sees then is the saving one,
+  // and foreground and manual refresh still re-check.
+  const batterySaver = useBatterySaverActive();
   useEffect(() => {
-    if (!hasNotice) { return; }
+    if (!hasNotice || batterySaver) { return; }
     const delay = retryAfterSeconds != null ? retryAfterSeconds * 1_000 : RETRY_FALLBACK_MS;
     const timer = setTimeout(() => { void runCheck(); }, delay);
     return () => clearTimeout(timer);
-  }, [hasNotice, retryAfterSeconds, checkSeq, runCheck]);
+  }, [hasNotice, batterySaver, retryAfterSeconds, checkSeq, runCheck]);
 
   // Foreground.
   useEffect(() => {

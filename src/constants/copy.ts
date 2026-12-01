@@ -459,6 +459,8 @@ const en = {
     buildingArea: "Still getting to know this area — I'll have more soon.",
     /** Running on the fallback source. A fault, not progress — but still calm. */
     degradedArea: "I know less than usual around here right now. I'll top it up when I can.",
+    /** KAN-516 — the battery saver is on. */
+    savingBattery: "Saving battery, so I'm looking less often.",
     /** Pill a11y for the resolved states (label = current place word). */
     placesPillA11y: (label: string) => `${label} — see the places I know`,
     /** Pill a11y for the unset state. */
@@ -528,8 +530,9 @@ const en = {
     notificationPreferences: 'Notification Preferences',
     darkMode: 'Dark mode',
     darkModeToggleA11y: 'Dark mode toggle',
-    pauseLowBattery: 'Pause nearby alerts on low battery',
-    pauseLowBatteryToggleA11y: 'Pause nearby alerts on low battery toggle',
+    saveBattery: "Save battery when it's low",
+    saveBatterySublabel: 'When your battery runs low, I look for places less often.',
+    saveBatteryToggleA11y: "Save battery when it's low toggle",
     /**
      * KAN-366 — restraint, not permission. The download itself has no switch;
      * this only makes it wait. The size is stated because it is the one real
@@ -1704,6 +1707,7 @@ const ptPT: typeof en = {
     cantFindYou: 'Não te encontro',
     buildingArea: 'Ainda estou a conhecer esta zona — em breve sei mais.',
     degradedArea: 'Neste momento conheço menos por aqui do que é costume. Vou completar quando puder.',
+    savingBattery: 'A poupar bateria, por isso procuro menos vezes.',
     placesPillA11y: (label: string) => `${label} — vê os sítios que conheço`,
     setHomePillA11y: 'Diz-me onde é casa',
   },
@@ -1763,8 +1767,9 @@ const ptPT: typeof en = {
     notificationPreferences: 'Preferências de Notificação',
     darkMode: 'Modo escuro',
     darkModeToggleA11y: 'Alternar modo escuro',
-    pauseLowBattery: 'Pausar alertas próximos com bateria fraca',
-    pauseLowBatteryToggleA11y: 'Alternar pausa de alertas com bateria fraca',
+    saveBattery: 'Poupar bateria quando está fraca',
+    saveBatterySublabel: 'Com pouca bateria, procuro sítios menos vezes.',
+    saveBatteryToggleA11y: 'Alternar poupança de bateria fraca',
     wifiOnlyDownloads: 'Só descarregar com Wi-Fi',
     wifiOnlyDownloadsSublabel: 'Aprendo os sítios à tua volta antes de precisares deles — cerca de 30 KB por zona. Se deixares desligado, faço-o em qualquer ligação.',
     wifiOnlyDownloadsToggleA11y: 'Alternar descarregar só com Wi-Fi',

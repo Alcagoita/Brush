@@ -171,6 +171,11 @@ describe('Lantern — the area notice (KAN-349)', () => {
     }
   });
 
+  it('says when I am saving battery (KAN-516)', () => {
+    render(<Lantern state={HOME} notice="saving" reduceMotionOverride />);
+    expect(screen.getByText(COPY.lantern.savingBattery)).toBeTruthy();
+  });
+
   it('renders no line, and no empty placeholder, when there is nothing to say (AC4)', () => {
     render(<Lantern state={HOME} reduceMotionOverride />);
     expect(screen.queryByText(COPY.lantern.buildingArea)).toBeNull();

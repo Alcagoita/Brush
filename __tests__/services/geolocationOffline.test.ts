@@ -8,6 +8,7 @@
 
 const mockGetCurrentPositionAsync = jest.fn();
 const mockGetForegroundPermissionsAsync = jest.fn();
+const mockWatchPositionAsync = jest.fn().mockResolvedValue({ remove: jest.fn() });
 
 jest.mock('expo-location', () => ({
   Accuracy: {
@@ -18,7 +19,7 @@ jest.mock('expo-location', () => ({
   requestForegroundPermissionsAsync:  jest.fn(),
   getForegroundPermissionsAsync:      (...args: unknown[]) => mockGetForegroundPermissionsAsync(...args),
   requestBackgroundPermissionsAsync:  jest.fn(),
-  watchPositionAsync:                 jest.fn(),
+  watchPositionAsync:                 (...args: unknown[]) => mockWatchPositionAsync(...args),
   getCurrentPositionAsync:            (...args: unknown[]) => mockGetCurrentPositionAsync(...args),
 }));
 
@@ -29,7 +30,10 @@ jest.mock('react-native', () => ({
 }));
 
 import { Accuracy } from 'expo-location';
-import { getCurrentPositionIfPermitted, getPositionLowAccuracy } from '../../src/services/geolocation';
+import {
+  getCurrentPositionIfPermitted, getPositionLowAccuracy,
+  setTrackingAccuracy, setTrackingBatterySaver, startTracking, stopTracking,
+} from '../../src/services/geolocation';
 
 const makePosition = (lat: number, lng: number) => ({
   coords: { latitude: lat, longitude: lng, accuracy: 20 },
@@ -88,5 +92,55 @@ describe('getPositionLowAccuracy — GPS fallback', () => {
 
     await expect(getPositionLowAccuracy()).rejects.toThrow('GPS timeout');
     expect(mockGetCurrentPositionAsync).toHaveBeenCalledTimes(2);
+  });
+});
+
+// KAN-516 — the light watcher.
+describe('battery saver watcher', () => {
+  const lastOptions = () => mockWatchPositionAsync.mock.calls.at(-1)?.[0];
+
+  afterEach(() => {
+    stopTracking();
+    setTrackingBatterySaver(false);
+    setTrackingAccuracy('coarse');
+  });
+
+  it('restarts light, over High accuracy, and gives High accuracy back after', async () => {
+    mockWatchPositionAsync.mockClear();
+    setTrackingAccuracy('fine');
+    startTracking(jest.fn());
+    await Promise.resolve();
+
+    setTrackingBatterySaver(true);
+    expect(lastOptions()).toEqual({ accuracy: Accuracy.Low, distanceInterval: 200, timeInterval: 60_000 });
+    await Promise.resolve();
+
+    setTrackingBatterySaver(false);
+    expect(lastOptions()).toMatchObject({ accuracy: Accuracy.High, distanceInterval: 25 });
+  });
+
+  it('restarts a watcher that is still starting, and drops the old one', async () => {
+    const first = { remove: jest.fn() };
+    mockWatchPositionAsync.mockClear();
+    mockWatchPositionAsync.mockResolvedValueOnce(first);
+    startTracking(jest.fn());
+
+    setTrackingBatterySaver(true);
+    await Promise.resolve();
+
+    expect(mockWatchPositionAsync).toHaveBeenCalledTimes(2);
+    expect(lastOptions()).toMatchObject({ accuracy: Accuracy.Low });
+    expect(first.remove).toHaveBeenCalled();
+  });
+
+  it('leaves a stopped watcher stopped', () => {
+    startTracking(jest.fn());
+    stopTracking();
+    mockWatchPositionAsync.mockClear();
+
+    setTrackingBatterySaver(true);
+    setTrackingAccuracy('fine');
+
+    expect(mockWatchPositionAsync).not.toHaveBeenCalled();
   });
 });
