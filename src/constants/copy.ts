@@ -461,6 +461,8 @@ const en = {
     degradedArea: "I know less than usual around here right now. I'll top it up when I can.",
     /** KAN-516 — the battery saver is on. */
     savingBattery: "Saving battery, so I'm looking less often.",
+    /** KAN-519 — inside a centre that solves nothing on the list. */
+    nothingInCentre: 'Nothing on your list in here.',
     /** Pill a11y for the resolved states (label = current place word). */
     placesPillA11y: (label: string) => `${label} — see the places I know`,
     /** Pill a11y for the unset state. */
@@ -1708,6 +1710,7 @@ const ptPT: typeof en = {
     buildingArea: 'Ainda estou a conhecer esta zona — em breve sei mais.',
     degradedArea: 'Neste momento conheço menos por aqui do que é costume. Vou completar quando puder.',
     savingBattery: 'A poupar bateria, por isso procuro menos vezes.',
+    nothingInCentre: 'Nada da tua lista aqui dentro.',
     placesPillA11y: (label: string) => `${label} — vê os sítios que conheço`,
     setHomePillA11y: 'Diz-me onde é casa',
   },

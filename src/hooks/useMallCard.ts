@@ -26,6 +26,8 @@ export interface MallCard {
   venueId: string;
   name: string;
   rows: MallRow[];
+  /** There are open place tasks and this centre solves none of them (KAN-519). */
+  nothingToSolve: boolean;
 }
 
 export function useMallCard(
@@ -46,7 +48,8 @@ export function useMallCard(
     if (!venueId || !name) { return null; }
     if (!getVenueInventory(venueId)?.complete) { return null; }
     const rows = buildMallRows(tasks, poiType => searchVenueUnits(venueId, { poiType }), learned);
-    return { venueId, name, rows };
+    const openPlaceTasks = tasks.some(t => !t.done && !!t.poi && t.kind !== 'birthday');
+    return { venueId, name, rows, nothingToSolve: openPlaceTasks && rows.length === 0 };
   // inventoryVersion isn't read inside: it's the signal that a stored
   // inventory changed, so the same centre must be read again.
   // eslint-disable-next-line react-hooks/exhaustive-deps
