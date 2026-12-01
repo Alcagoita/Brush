@@ -1,84 +1,61 @@
 /**
- * useHighAccuracyToggle — KAN-515
+ * useHighAccuracyToggle — KAN-515 / KAN-521
  *
- * Profile's "High accuracy" / "Alta precisão" switch. On: the location
- * watcher runs at fine accuracy everywhere (KAN-55's `fine`); off: coarse.
- * It applies immediately and is saved, so it survives a restart
- * (useTodayScreenData restores it from the same preference at start).
+ * Profile's "Lots of shops close together?" switch. On opens the one-hour
+ * high-accuracy window; off closes it. This is the ONLY place that opens it:
+ * the app never does, and never asks the user to (owner, 2026-11-14).
  *
- * The app never turns it on by itself and never asks: it's the user's choice
- * (owner, 2026-11-14). It replaced the shopping-centre pre-download row,
- * removed for good in KAN-520: a centre's shops download on their own
- * (venueInventory.ts).
+ * With the battery low or the phone saving it, the user is told first and
+ * decides (owner, 2026-12-01).
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef } from 'react';
+import { Alert } from 'react-native';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import '@react-native-firebase/auth';
-import { setTrackingAccuracy } from '../services/geolocation';
-import { getHighAccuracyPref, setHighAccuracyPref } from '../services/firestore';
-import { highAccuracyGeneration, noteHighAccuracyChange } from '../services/highAccuracy';
+import { COPY } from '../constants/copy';
+import { isBatteryLow } from '../services/battery';
+import {
+  closeHighAccuracyWindow,
+  openHighAccuracyWindow,
+  useHighAccuracyUntil,
+} from '../services/highAccuracy';
 
 export interface HighAccuracyToggleState {
   enabled: boolean;
+  /** When the open window ends; null when none is open. */
+  until: number | null;
   toggle: (value: boolean) => Promise<void>;
 }
 
 export function useHighAccuracyToggle(): HighAccuracyToggleState {
   const uid = getAuth().currentUser?.uid ?? '';
-  const [enabled, setEnabled] = useState(false);
-
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => { mountedRef.current = false; };
-  }, []);
-
-  // The last value known to be saved. A failed save goes back to this, not
-  // to "the opposite of what was tried", which is wrong once two saves overlap.
-  const confirmedRef = useRef(false);
-  // Saves run one after another, in the order the user flipped the switch.
-  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
+  const until = useHighAccuracyUntil();
+  // The latest flip wins: a slow battery read must not open a window the user
+  // has since turned off.
   const latestOpRef = useRef(0);
 
-  useEffect(() => {
+  const toggle = useCallback(async (value: boolean) => {
     if (!uid) { return; }
-    const readGeneration = highAccuracyGeneration();
-    getHighAccuracyPref(uid)
-      .then(value => {
-        // The user flipped the switch while this read was in flight: their
-        // choice is newer than what was read.
-        if (highAccuracyGeneration() !== readGeneration) { return; }
-        confirmedRef.current = value;
-        if (mountedRef.current) { setEnabled(value); }
-      })
-      .catch(err => console.warn('[useHighAccuracyToggle] initial load failed', err));
-  }, [uid]);
-
-  const toggle = useCallback((value: boolean) => {
-    if (!uid) { return Promise.resolve(); }
-    noteHighAccuracyChange();
     const op = ++latestOpRef.current;
-    setEnabled(value);
-    setTrackingAccuracy(value ? 'fine' : 'coarse');
-    const run = saveChainRef.current.then(async () => {
-      try {
-        await setHighAccuracyPref(uid, value);
-        confirmedRef.current = value;
-      } catch (err) {
-        console.warn('[useHighAccuracyToggle] save failed', err);
-        // A newer flip is queued behind this one and will settle the state.
-        if (op !== latestOpRef.current) { return; }
-        // Not saved: put the switch and the watcher back on what is saved,
-        // so what the screen says matches what the app does.
-        const saved = confirmedRef.current;
-        setTrackingAccuracy(saved ? 'fine' : 'coarse');
-        if (mountedRef.current) { setEnabled(saved); }
-      }
-    });
-    saveChainRef.current = run;
-    return run;
+    if (!value) { closeHighAccuracyWindow(uid); return; }
+    const low = await isBatteryLow();
+    if (op !== latestOpRef.current) { return; }
+    if (!low) { openHighAccuracyWindow(uid); return; }
+    Alert.alert(
+      COPY.highAccuracy.batteryTitle,
+      COPY.highAccuracy.batteryOpenBody,
+      [
+        { text: COPY.highAccuracy.notNow, style: 'cancel' },
+        {
+          text: COPY.highAccuracy.turnOn,
+          onPress: () => {
+            if (op === latestOpRef.current) { openHighAccuracyWindow(uid, { batteryWarned: true }); }
+          },
+        },
+      ],
+    );
   }, [uid]);
 
-  return { enabled, toggle };
+  return { enabled: until != null, until, toggle };
 }

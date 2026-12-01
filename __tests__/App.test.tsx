@@ -95,6 +95,9 @@ jest.mock('../src/screens/SplashScreen', () => {
   return () => <View testID="splash-screen" />;
 });
 
+jest.mock('../src/services/highAccuracy', () => ({
+  handleHighAccuracyAction: jest.fn().mockResolvedValue(false),
+}));
 jest.mock('../src/services/firestore', () => ({
   getUser:               jest.fn().mockResolvedValue(null),
   markLastOpenedAt:      jest.fn().mockResolvedValue(undefined),

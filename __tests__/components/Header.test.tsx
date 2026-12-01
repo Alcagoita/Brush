@@ -8,7 +8,7 @@
  */
 
 import React from 'react';
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import Header from '../../src/components/Header';
 import { setCopyLanguage } from '../../src/constants/copy';
 
@@ -38,6 +38,7 @@ jest.mock('../../src/components/AppIcon', () => {
     BellIcon:     mock('BellIcon'),
     UsersIcon:    mock('UsersIcon'),
     CloudOffIcon: mock('CloudOffIcon'),
+    CrosshairIcon: mock('CrosshairIcon'),
   };
 });
 
@@ -53,6 +54,12 @@ jest.mock('../../src/services/proximity', () => ({
 
 jest.mock('../../src/utils/date', () => ({
   formatLocalTime: () => '18:00',
+  formatClockTime: () => '16:40',
+}));
+
+let mockHighAccuracyUntil: number | null = null;
+jest.mock('../../src/services/highAccuracy', () => ({
+  useHighAccuracyUntil: () => mockHighAccuracyUntil,
 }));
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -154,5 +161,27 @@ describe('Header — KAN-313 (offline and off-grid status indicators)', () => {
       render(<Header displayName="Manel" />);
       expect(screen.getByLabelText('Sem rede até às 18:00')).toBeTruthy();
     });
+  });
+});
+
+describe('Header — high-accuracy mark (KAN-521)', () => {
+  beforeEach(() => {
+    mockUseOfflineCoverage.mockReturnValue({ offline: false, hasCache: null });
+    mockGetActiveOffGridWindow.mockReturnValue(null);
+    mockHighAccuracyUntil = null;
+  });
+
+  it('shows nothing with no window open', () => {
+    render(<Header displayName="Manel" />);
+    expect(screen.queryByText('CrosshairIcon')).toBeNull();
+  });
+
+  it('says until when, and opens Profile', () => {
+    mockHighAccuracyUntil = 123;
+    const onAvatarPress = jest.fn();
+    render(<Header displayName="Manel" onAvatarPress={onAvatarPress} />);
+    expect(screen.getByText('until 16:40')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText("I'm looking more closely until 16:40"));
+    expect(onAvatarPress).toHaveBeenCalled();
   });
 });

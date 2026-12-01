@@ -12,6 +12,7 @@ const appName = appConfig.expo.name;
 import { navigateTo } from './src/navigation/navigationRef';
 import { EXIT_ACTION_MARK_DONE } from './src/services/notifications';
 import { setTaskDone } from './src/services/firestore';
+import { handleHighAccuracyAction } from './src/services/highAccuracy';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 
 /**
@@ -29,6 +30,10 @@ import { getAuth } from '@react-native-firebase/auth/lib/modular';
  */
 notifee.onBackgroundEvent(async ({ type, detail }) => {
   if (type === EventType.ACTION_PRESS) {
+    // KAN-521 — "Turn it off" on the high-accuracy notification.
+    if (await handleHighAccuracyAction(
+      detail.pressAction?.id, detail.notification?.data?.uid, getAuth().currentUser?.uid,
+    )) { return; }
     if (detail.pressAction?.id === EXIT_ACTION_MARK_DONE) {
       const taskId = detail.notification?.data?.taskId;
       const uid    = getAuth().currentUser?.uid;

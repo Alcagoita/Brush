@@ -17,6 +17,7 @@ import notifee, {
 } from '@notifee/react-native';
 import type { TimestampTrigger } from '@notifee/react-native';
 import { COPY } from '../constants/copy';
+import { HIGH_ACCURACY_ACTION_OFF, HIGH_ACCURACY_CATEGORY } from './highAccuracyNotification';
 
 // ─── Channel IDs ──────────────────────────────────────────────────────────────
 
@@ -244,6 +245,11 @@ export async function registerExitPromptCategory(): Promise<void> {
           title: 'Yes, brushed ✓',
         },
       ],
+    },
+    // KAN-521 — one call registers every category: a second call would replace these.
+    {
+      id: HIGH_ACCURACY_CATEGORY,
+      actions: [{ id: HIGH_ACCURACY_ACTION_OFF, title: COPY.highAccuracy.turnOff }],
     },
     {
       id: 'dated_task_handoff_single',

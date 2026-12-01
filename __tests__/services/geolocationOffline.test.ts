@@ -105,9 +105,8 @@ describe('battery saver watcher', () => {
     setTrackingAccuracy('coarse');
   });
 
-  it('restarts light, over High accuracy, and gives High accuracy back after', async () => {
+  it('restarts light while saving, and goes back after', async () => {
     mockWatchPositionAsync.mockClear();
-    setTrackingAccuracy('fine');
     startTracking(jest.fn());
     await Promise.resolve();
 
@@ -116,7 +115,19 @@ describe('battery saver watcher', () => {
     await Promise.resolve();
 
     setTrackingBatterySaver(false);
+    expect(lastOptions()).toMatchObject({ accuracy: Accuracy.Balanced });
+  });
+
+  // KAN-521 — the window the user opened wins over the saver.
+  it('stays fine while the high-accuracy window is open, saving or not', async () => {
+    setTrackingBatterySaver(true);
+    setTrackingAccuracy('fine');
+    startTracking(jest.fn());
+    await Promise.resolve();
     expect(lastOptions()).toMatchObject({ accuracy: Accuracy.High, distanceInterval: 25 });
+
+    setTrackingAccuracy('coarse');
+    expect(lastOptions()).toMatchObject({ accuracy: Accuracy.Low });
   });
 
   it('restarts a watcher that is still starting, and drops the old one', async () => {
