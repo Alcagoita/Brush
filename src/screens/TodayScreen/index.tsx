@@ -59,6 +59,7 @@ import { useTodayScreen } from '../../hooks/useTodayScreen';
 import { useLanternState } from '../../hooks/useLanternState';
 import { useAreaCoverageNotice } from '../../hooks/useAreaCoverageNotice';
 import { useBatterySaverActive } from '../../services/battery';
+import { resolveLanternNotice } from '../../utils/lantern';
 import { consumeTasksDirty } from '../../services/taskMutationSignal';
 import { COPY } from '../../constants/copy';
 import { localDateISO } from '../../utils/date';
@@ -164,7 +165,6 @@ export default function TodayScreen() {
   // flexes to explain a building or degraded area, and the same hook owns the
   // re-check that keeps that explanation's promise.
   const { notice: areaNotice } = useAreaCoverageNotice(coords, refreshProximity);
-  // KAN-516 — saying that I'm saving battery matters more than the area line.
   const batterySaver = useBatterySaverActive();
   const onLanternPill = useCallback(() => {
     // Unset points at the home-address flow; every other state opens Places
@@ -488,7 +488,11 @@ export default function TodayScreen() {
 
           <Lantern
             state={lanternState}
-            notice={batterySaver ? 'saving' : areaNotice}
+            notice={resolveLanternNotice({
+              areaNotice,
+              batterySaver,
+              nothingInCentre: mallCard?.nothingToSolve ?? false,
+            })}
             onPillPress={onLanternPill}
             restStyle={captionStyle}
             collapsedStyle={collapsedStyle}

@@ -10,9 +10,11 @@ import {
   resolveLanternState,
   resolveHomeProximity,
   resolveAreaNotice,
+  resolveLanternNotice,
   HOME_ENTER_M,
   HOME_LEAVE_M,
 } from '../../src/utils/lantern';
+import { COPY, getCopyLanguage, setCopyLanguage } from '../../src/constants/copy';
 import type { PlaceContext } from '../../src/services/proximity';
 
 const mallCtx = (name: string): PlaceContext =>
@@ -145,4 +147,36 @@ describe('resolveHomeProximity — hysteresis buffer (KAN-301 AC9, KAN-342 follo
     // because leaving needs >1200. One transition, total.
     expect(kinds).toEqual(['outside', 'home', 'home', 'home', 'home', 'home']);
   });
+});
+
+describe('resolveLanternNotice — one line, first wins (KAN-519)', () => {
+  const quiet = { areaNotice: null, batterySaver: false, nothingInCentre: false };
+
+  it('says nothing when there is nothing to say', () => {
+    expect(resolveLanternNotice(quiet)).toBeNull();
+  });
+
+  it('says a centre solves nothing on the list', () => {
+    expect(resolveLanternNotice({ ...quiet, nothingInCentre: true })).toBe('nothingInCentre');
+  });
+
+  it.each(['building', 'degraded'] as const)('lets %s win over the centre line', areaNotice => {
+    expect(resolveLanternNotice({ ...quiet, areaNotice, nothingInCentre: true })).toBe(areaNotice);
+  });
+
+  it('puts saving battery first', () => {
+    expect(resolveLanternNotice({ areaNotice: 'building', batterySaver: true, nothingInCentre: true })).toBe('saving');
+  });
+});
+
+it('has the centre line in both languages, naming no centre and no count (KAN-519)', () => {
+  const original = getCopyLanguage();
+  try {
+    setCopyLanguage('en');
+    expect(COPY.lantern.nothingInCentre).toBe('Nothing on your list in here.');
+    setCopyLanguage('pt-PT');
+    expect(COPY.lantern.nothingInCentre).toBe('Nada da tua lista aqui dentro.');
+  } finally {
+    setCopyLanguage(original);
+  }
 });

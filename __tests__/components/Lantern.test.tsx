@@ -171,6 +171,14 @@ describe('Lantern — the area notice (KAN-349)', () => {
     }
   });
 
+  it('says a centre solves nothing on the list, at rest only (KAN-519)', () => {
+    render(
+      <Lantern state={HOME} notice="nothingInCentre" restStyle={{ opacity: 1 }}
+        collapsedStyle={{ opacity: 1 }} collapsed reduceMotionOverride />,
+    );
+    expect(screen.getAllByText(COPY.lantern.nothingInCentre)).toHaveLength(1);
+  });
+
   it('says when I am saving battery (KAN-516)', () => {
     render(<Lantern state={HOME} notice="saving" reduceMotionOverride />);
     expect(screen.getByText(COPY.lantern.savingBattery)).toBeTruthy();

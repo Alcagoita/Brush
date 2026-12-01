@@ -299,11 +299,19 @@ export interface VenueUnitQuery {
  * its subtype or brand when asked. An incomplete or missing copy answers
  * nothing — a partial list would claim shops aren't there when they are.
  * Ordered by floor (lowest first, no floor last), then name. Never throws.
+ *
+ * `onUnanswered` is called when the empty list means "I couldn't look" (no
+ * complete copy, or the read failed), not "nothing here". A caller that says
+ * a centre has nothing must listen to it (KAN-519).
  */
-export function searchVenueUnits(venueId: string, query: VenueUnitQuery): VenueUnit[] {
+export function searchVenueUnits(
+  venueId: string,
+  query: VenueUnitQuery,
+  onUnanswered?: () => void,
+): VenueUnit[] {
   try {
     const meta = getVenueInventory(venueId);
-    if (!meta?.complete) { return []; }
+    if (!meta?.complete) { onUnanswered?.(); return []; }
     // KAN-475. A search type (`haircut`) has no units of its own: ask for the
     // real types it expands to. A unit carrying both is still one unit.
     const rowTypes = searchTypesFor(query.poiType);
@@ -336,6 +344,7 @@ export function searchVenueUnits(venueId: string, query: VenueUnitQuery): VenueU
     return units.sort((a, b) => floorRank(a.floor) - floorRank(b.floor) || a.name.localeCompare(b.name));
   } catch (err) {
     console.warn('[venueInventory] searchVenueUnits failed', err);
+    onUnanswered?.();
     return [];
   }
 }

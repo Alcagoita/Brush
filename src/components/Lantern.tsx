@@ -45,7 +45,7 @@ import { spacing } from '../theme/tokens';
 import type { Palette } from '../theme/tokens';
 import { SECTION_H_COLLAPSED } from '../screens/TodayScreen/constants';
 import { COPY } from '../constants/copy';
-import type { AreaNotice, LanternState } from '../utils/lantern';
+import type { LanternNotice, LanternState } from '../utils/lantern';
 import {
   ChevronRightIcon,
   CrosshairIcon,
@@ -247,7 +247,7 @@ export interface LanternProps {
    * displacing the place name for once the user has scrolled past it. The state
    * itself persists, so the line is there again at rest.
    */
-  notice?: AreaNotice | 'saving' | null;
+  notice?: LanternNotice | null;
   /** Test override for reduce-motion. */
   reduceMotionOverride?: boolean;
 }
@@ -277,7 +277,8 @@ export default function Lantern({
   const noticeText = notice === 'building' ? COPY.lantern.buildingArea
     : notice === 'degraded' ? COPY.lantern.degradedArea
       : notice === 'saving' ? COPY.lantern.savingBattery
-        : null;
+        : notice === 'nothingInCentre' ? COPY.lantern.nothingInCentre
+          : null;
 
   // ── Rest layout — centred column ──
   const restContent = (
