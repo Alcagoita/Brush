@@ -27,8 +27,9 @@ async function askIfBatteryTurnedLow(uid: string): Promise<void> {
   // A pop-up raised while the app is away would be lost; foreground asks again.
   if (until == null || isBatteryAnswered() || AppState.currentState !== 'active') { return; }
   if (!(await isBatteryLow())) { return; }
-  // Re-read: the window may have changed, or another check asked, while reading.
-  if (getHighAccuracyUntil() !== until || isBatteryAnswered()) { return; }
+  // Re-read: the window may have changed, another check asked, or the app left
+  // the screen while reading. Left unanswered, the next return to the app asks.
+  if (getHighAccuracyUntil() !== until || isBatteryAnswered() || AppState.currentState !== 'active') { return; }
   markBatteryAnswered();
   Alert.alert(
     COPY.highAccuracy.batteryTitle,

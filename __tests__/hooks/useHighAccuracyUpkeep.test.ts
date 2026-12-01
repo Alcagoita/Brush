@@ -55,6 +55,26 @@ it('asks whether to keep it on when the battery turns low, only once', async () 
   expect(mockClose).toHaveBeenCalledWith('uid-1');
 });
 
+it('leaves it unanswered when the app left the screen during the battery read', async () => {
+  renderHook(() => useHighAccuracyUpkeep('uid-1'));
+  await flush();
+  mockLow.mockImplementation(async () => {
+    Object.defineProperty(AppState, 'currentState', { value: 'background', configurable: true });
+    return true;
+  });
+  act(() => { mockPowerChange(); });
+  await flush();
+  expect(alert).not.toHaveBeenCalled();
+  expect(mockAnswered).toBe(false);
+
+  // Back on screen: asked then.
+  Object.defineProperty(AppState, 'currentState', { value: 'active', configurable: true });
+  mockLow.mockResolvedValue(true);
+  act(() => { mockPowerChange(); });
+  await flush();
+  expect(alert).toHaveBeenCalledTimes(1);
+});
+
 it('does not ask when the user was already warned', async () => {
   mockAnswered = true;
   mockLow.mockResolvedValue(true);

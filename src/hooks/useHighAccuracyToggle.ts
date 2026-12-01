@@ -39,8 +39,11 @@ export function useHighAccuracyToggle(): HighAccuracyToggleState {
     if (!uid) { return; }
     const op = ++latestOpRef.current;
     if (!value) { closeHighAccuracyWindow(uid); return; }
+    // Still the same account: the user may have signed out, or in as someone
+    // else, while the battery was read or the warning was open.
+    const stillHere = () => op === latestOpRef.current && getAuth().currentUser?.uid === uid;
     const low = await isBatteryLow();
-    if (op !== latestOpRef.current) { return; }
+    if (!stillHere()) { return; }
     if (!low) { openHighAccuracyWindow(uid); return; }
     Alert.alert(
       COPY.highAccuracy.batteryTitle,
@@ -50,7 +53,7 @@ export function useHighAccuracyToggle(): HighAccuracyToggleState {
         {
           text: COPY.highAccuracy.turnOn,
           onPress: () => {
-            if (op === latestOpRef.current) { openHighAccuracyWindow(uid, { batteryWarned: true }); }
+            if (stillHere()) { openHighAccuracyWindow(uid, { batteryWarned: true }); }
           },
         },
       ],

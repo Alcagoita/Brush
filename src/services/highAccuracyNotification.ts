@@ -23,8 +23,18 @@ export const HIGH_ACCURACY_ACTION_OFF = 'high-accuracy-off';
 /** iOS notification category carrying the button; registered in notifications.ts. */
 export const HIGH_ACCURACY_CATEGORY = 'high_accuracy';
 
-/** Post, or update in place, the notification for a window ending at `until`. */
-export async function showHighAccuracyNotification(uid: string, until: number, now = Date.now()): Promise<void> {
+/**
+ * Post, or update in place, the notification for a window ending at `until`.
+ * `isCurrent` says whether that window is still the open one: asked after the
+ * channel exists and before posting, and again after posting, so a window that
+ * closed or was replaced meanwhile leaves no notification behind.
+ */
+export async function showHighAccuracyNotification(
+  uid: string,
+  until: number,
+  isCurrent: () => boolean = () => true,
+  now = Date.now(),
+): Promise<void> {
   const remainingMs = until - now;
   if (remainingMs <= 0) { return; }
   try {
@@ -35,6 +45,7 @@ export async function showHighAccuracyNotification(uid: string, until: number, n
       vibration:  false,
       badge:      false,
     });
+    if (!isCurrent()) { return; }
     await notifee.displayNotification({
       id:    NOTIF_ID_HIGH_ACCURACY,
       title: COPY.highAccuracy.notificationTitle,
@@ -50,8 +61,13 @@ export async function showHighAccuracyNotification(uid: string, until: number, n
         pressAction:   { id: 'default' },
         actions: [{ title: COPY.highAccuracy.turnOff, pressAction: { id: HIGH_ACCURACY_ACTION_OFF } }],
       },
-      ios: { categoryId: HIGH_ACCURACY_CATEGORY },
+      // In the list and its button, but no banner, sound or badge on top of the app.
+      ios: {
+        categoryId: HIGH_ACCURACY_CATEGORY,
+        foregroundPresentationOptions: { banner: false, list: true, sound: false, badge: false },
+      },
     });
+    if (!isCurrent()) { await notifee.cancelNotification(NOTIF_ID_HIGH_ACCURACY); }
   } catch (err) {
     console.warn('[highAccuracyNotification] show failed', err);
   }

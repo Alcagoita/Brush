@@ -96,11 +96,17 @@ describe('opening', () => {
         ongoing: true, autoCancel: false, onlyAlertOnce: true, showTimestamp: false, timeoutAfter: HOUR,
         actions: [{ title: 'Turn it off', pressAction: { id: HIGH_ACCURACY_ACTION_OFF } }],
       }),
+      // Listed with its button, but no banner, sound or badge over the app.
+      ios: {
+        categoryId: 'high_accuracy',
+        foregroundPresentationOptions: { banner: false, list: true, sound: false, badge: false },
+      },
     }));
   });
 
   it('restarts the hour when opened again, updating the same notification', async () => {
     openHighAccuracyWindow('u1');
+    await flush();
     jest.advanceTimersByTime(30 * 60_000);
     openHighAccuracyWindow('u1');
     await flush();
@@ -118,6 +124,42 @@ describe('opening', () => {
     openHighAccuracyWindow('u1');
     await flush();
     expect(getHighAccuracyUntil()).toBe(NOW + HOUR);
+  });
+});
+
+describe('a window that closes while its notification is being posted', () => {
+  it('leaves nothing behind, whether it closes before or after the post', async () => {
+    let releaseChannel: () => void = () => {};
+    mockCreateChannel.mockReturnValueOnce(new Promise<void>(resolve => { releaseChannel = resolve; }));
+    openHighAccuracyWindow('u1');
+    closeHighAccuracyWindow('u1');
+    releaseChannel();
+    await flush();
+    expect(mockDisplay).not.toHaveBeenCalled();
+
+    let releaseDisplay: () => void = () => {};
+    mockDisplay.mockReturnValueOnce(new Promise<void>(resolve => { releaseDisplay = resolve; }));
+    openHighAccuracyWindow('u1');
+    await flush();
+    mockCancel.mockClear();
+    closeHighAccuracyWindow('u1');
+    releaseDisplay();
+    await flush();
+    // Cancelled once by the close and once more after the late post.
+    expect(mockCancel).toHaveBeenCalledTimes(2);
+  });
+
+  it('is replaced, not doubled, by a window opened over it', async () => {
+    let releaseChannel: () => void = () => {};
+    mockCreateChannel.mockReturnValueOnce(new Promise<void>(resolve => { releaseChannel = resolve; }));
+    openHighAccuracyWindow('u1');
+    jest.advanceTimersByTime(1_000);
+    openHighAccuracyWindow('u1');
+    releaseChannel();
+    await flush();
+    // The first post saw a newer window and stood down.
+    expect(mockDisplay).toHaveBeenCalledTimes(1);
+    expect(mockDisplay.mock.calls[0][0].android.timeoutAfter).toBe(HOUR);
   });
 });
 
@@ -178,6 +220,18 @@ describe('start-up', () => {
     expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('fine');
     expect(mockDisplay).toHaveBeenCalled();
     expect(mockSave).not.toHaveBeenCalled();
+  });
+
+  it('posts the end that was applied when the stored one is more than an hour away', async () => {
+    restoreHighAccuracyWindow('u1', NOW + 10 * HOUR);
+    await flush();
+    expect(getHighAccuracyUntil()).toBe(NOW + HOUR);
+    expect(mockDisplay.mock.calls[0][0].android.timeoutAfter).toBe(HOUR);
+  });
+
+  it('leaves an end within the hour as stored', async () => {
+    restoreHighAccuracyWindow('u1', NOW + 20 * 60_000);
+    expect(getHighAccuracyUntil()).toBe(NOW + 20 * 60_000);
   });
 
   it('never goes fine from an ended window, and clears it', () => {

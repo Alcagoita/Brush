@@ -15,8 +15,9 @@ jest.mock('../../src/services/highAccuracy', () => ({
 }));
 const mockLow = jest.fn();
 jest.mock('../../src/services/battery', () => ({ isBatteryLow: () => mockLow() }));
+let mockSignedIn: string | null = 'uid-1';
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({
-  getAuth: () => ({ currentUser: { uid: 'uid-1' } }),
+  getAuth: () => ({ currentUser: mockSignedIn ? { uid: mockSignedIn } : null }),
 }));
 jest.mock('@react-native-firebase/auth', () => ({}));
 
@@ -28,6 +29,7 @@ const buttons = () => alert.mock.calls[0][2] as { text: string; onPress?: () => 
 beforeEach(() => {
   jest.clearAllMocks();
   mockUntil = null;
+  mockSignedIn = 'uid-1';
   mockLow.mockResolvedValue(false);
 });
 
@@ -74,5 +76,24 @@ it('does not open when the switch went off while the battery was being read', as
   act(() => { pending = result.current.toggle(true); });
   await act(async () => { await result.current.toggle(false); });
   await act(async () => { resolve(false); await pending; });
+  expect(mockOpen).not.toHaveBeenCalled();
+});
+
+it('opens nothing when the account changed while the battery was being read', async () => {
+  let resolve: (low: boolean) => void = () => {};
+  mockLow.mockReturnValueOnce(new Promise<boolean>(r => { resolve = r; }));
+  const { result } = renderHook(() => useHighAccuracyToggle());
+  let pending: Promise<void> = Promise.resolve();
+  act(() => { pending = result.current.toggle(true); });
+  mockSignedIn = 'someone-else';
+  await act(async () => { resolve(false); await pending; });
+  expect(mockOpen).not.toHaveBeenCalled();
+});
+
+it('opens nothing when the account changed while the warning was open', async () => {
+  mockLow.mockResolvedValue(true);
+  await flip(true);
+  mockSignedIn = null;
+  act(() => { buttons()[1].onPress?.(); });
   expect(mockOpen).not.toHaveBeenCalled();
 });

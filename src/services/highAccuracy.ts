@@ -77,12 +77,21 @@ export function markBatteryAnswered(): void {
   batteryAnswered = true;
 }
 
+/** Posts the notification for the window that is open now, and only while it still is. */
+function showForOpenWindow(): Promise<void> {
+  const uid = openUid;
+  const until = openUntil;
+  if (!uid || until == null) { return Promise.resolve(); }
+  return showHighAccuracyNotification(uid, until, () => openUntil === until && openUid === uid);
+}
+
 /** Puts the app in the state `until` describes. Storage and notification are the callers'. */
 function apply(uid: string | null, until: number | null): void {
   if (timer) { clearTimeout(timer); timer = null; }
   const { on, remainingMs } = highAccuracyState(until);
   openUid = on ? uid : null;
-  openUntil = on ? Date.now() + remainingMs : null;
+  // The end that was applied: never more than one window from now.
+  openUntil = on ? Math.min(until as number, Date.now() + WINDOW_MS) : null;
   if (!on) { batteryAnswered = false; }
   setTrackingAccuracy(on ? 'fine' : 'coarse');
   if (on) {
@@ -106,7 +115,7 @@ export function openHighAccuracyWindow(uid: string, { batteryWarned = false } = 
   batteryAnswered = batteryWarned;
   apply(uid, until);
   save(uid, until);
-  void showHighAccuracyNotification(uid, until);
+  void showForOpenWindow();
 }
 
 /**
@@ -129,7 +138,8 @@ export function restoreHighAccuracyWindow(uid: string, until: number | null | un
     return;
   }
   apply(uid, until as number);
-  void showHighAccuracyNotification(uid, until as number);
+  // The end that was applied, not the stored one: they differ if the clock moved.
+  void showForOpenWindow();
 }
 
 /** Sign-out: forget the window on this phone without writing to the account. */
@@ -149,7 +159,7 @@ export async function checkHighAccuracyOnForeground(): Promise<void> {
   if (until == null || !uid) { return; }
   if (!highAccuracyState(until).on) { await closeHighAccuracyWindow(uid); return; }
   if (Platform.OS === 'android' && !(await isHighAccuracyNotificationShown()) && openUntil === until) {
-    await showHighAccuracyNotification(uid, until);
+    await showForOpenWindow();
   }
 }
 
