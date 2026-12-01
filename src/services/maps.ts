@@ -63,8 +63,7 @@ export interface NearbyPlace {
    *  IS shopping_mall can still be an individual store inside a real mall
    *  that Google (or OSM) mistagged, distinguishable by ALSO carrying a
    *  specific category type (e.g. "clothing_store", "supermarket") — a real
-   *  mall entity's types are just shopping_mall + generic boilerplate. See
-   *  isGenuineMallType (below), used by mallSnapshots.ts. */
+   *  mall entity's types are just shopping_mall + generic boilerplate. */
   types?: string[];
   /** Approximate building-footprint area in m² (KAN-282), carried through
    *  from OSM (osmPlaces.OsmPlace / the habitat cache) — a real destination
@@ -564,31 +563,6 @@ export async function searchNearbyPlaces(
     };
   }
   throw cf.error ?? new Error('Brush POI search unavailable');
-}
-
-/** Google types carried by every place regardless of what it actually is —
- *  seeing ONLY these (plus shopping_mall itself) alongside shopping_mall is
- *  what a real mall entity looks like. Anything else present means the
- *  place has its own specific category too (e.g. "clothing_store",
- *  "supermarket") — almost always an individual store inside a mall that
- *  got mistagged/miscategorized as shopping_mall as a secondary type, not
- *  the mall itself. */
-const MALL_GENERIC_TYPES = new Set(['shopping_mall', 'point_of_interest', 'establishment']);
-
-/**
- * True only when `place.primaryType` is genuinely `shopping_mall` AND its
- * full `types` array carries nothing else beyond generic boilerplate
- * (KAN-282 — primaryType alone wasn't enough: a store inside a real mall,
- * like an anchor clothing retailer, can have `primaryType: 'shopping_mall'`
- * as a genuine-looking but wrong Google data quirk, while ALSO carrying its
- * own real category like `clothing_store` in `types` — a real mall entity
- * never does). `types` is optional on NearbyPlace (not populated by every
- * caller); treated as failing this check if absent, since we can't verify.
- */
-export function isGenuineMallType(place: NearbyPlace): boolean {
-  if (place.primaryType !== 'shopping_mall') { return false; }
-  if (!place.types) { return false; }
-  return place.types.every(t => MALL_GENERIC_TYPES.has(t));
 }
 
 // ─── Deep-link to native Maps ─────────────────────────────────────────────────

@@ -3,7 +3,7 @@
  *
  * Sections:
  *   TASKS            — Manage Categories, Notification Preferences (dynamic count)
- *   APPEARANCE       — Dark mode toggle
+ *   APPEARANCE       — Dark theme toggle
  *   LOCATION & BATTERY — Save battery when it's low toggle
  *   IMPORT TASKS     — per-platform import sources (tap-to-import, inline state)
  *   ACCOUNT          — Sign out (danger)

@@ -189,7 +189,7 @@ describe('ItineraryOptionsScreen — resolved trip', () => {
     render(<ItineraryOptionsScreen />);
     await waitFor(() => expect(screen.getByTestId('itinerary-card')).toBeTruthy());
     expect(screen.getByTestId('mall-route-loading')).toBeTruthy();
-    expect(screen.getByText('Finding shopping malls…')).toBeTruthy();
+    expect(screen.getByText('Finding shopping centres…')).toBeTruthy();
 
     await act(async () => { finishSweep(); });
     expect(screen.queryByTestId('mall-route-loading')).toBeNull();
@@ -401,7 +401,7 @@ describe('ItineraryOptionsScreen — resolved trip', () => {
     }));
 
     render(<ItineraryOptionsScreen />);
-    await waitFor(() => expect(screen.getByText('Finding shopping malls…')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('Finding shopping centres…')).toBeTruthy());
     fireEvent.press(screen.getByTestId('refresh-itinerary-button'));
     expect(mockRefreshMallsIfDue).toHaveBeenCalledTimes(1);
     await act(async () => { finishSweep(); });

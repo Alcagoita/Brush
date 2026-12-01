@@ -21,6 +21,21 @@
 
 export type SupportedLanguage = 'en' | 'pt-PT';
 
+
+const COUNT_WORDS = {
+  en: ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'],
+  // Feminine: what is counted is a "tarefa".
+  'pt-PT': ['Uma', 'Duas', 'Três', 'Quatro', 'Cinco', 'Seis', 'Sete', 'Oito', 'Nove'],
+};
+
+/**
+ * A count that opens a sentence a person reads: spelled out from one to nine,
+ * digits from ten (owner, 2026-11-14; KAN-520).
+ */
+export function countWord(n: number, language: keyof typeof COUNT_WORDS): string {
+  return COUNT_WORDS[language][n - 1] ?? String(n);
+}
+
 const en = {
 
   // ─── Task row ─────────────────────────────────────────────────────────────
@@ -63,8 +78,7 @@ const en = {
     // "Three waiting here" reads naturally (owner, 2026-11-14). 10+ stays a
     // number — "Twelve waiting" reads worse than "12".
     centreBody: (count: number) => {
-      const words = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
-      const n = words[count - 1] ?? String(count);
+      const n = countWord(count, 'en');
       return count === 1 ? `${n} waiting here. I'll show you the floor.` : `${n} waiting here. I'll show you the floors.`;
     },
 
@@ -275,7 +289,7 @@ const en = {
     backA11y:     'Back',
     refreshA11y:  'Show another route',
     loadingLabel: 'Finding the way…',
-    mallLoadingLabel: 'Finding shopping malls…',
+    mallLoadingLabel: 'Finding shopping centres…',
     stopsCount:   (n: number) => (n === 1 ? '1 stop' : `${n} stops`),
     /** "{name} · your usual" — learned-place stop. */
     destinationLearned: (name: string) => `${name} · your usual`,
@@ -294,7 +308,7 @@ const en = {
     mallCardSubtitle:  (name: string) => name,
     mallCardDistance:  (distance: string) => `${distance} away`,
     mallCardA11y:      (name: string) => `All in one place — ${name}`,
-    mallOpenInMapsA11y: 'Open directions to the mall in Maps',
+    mallOpenInMapsA11y: 'Open directions to the shopping centre in Maps',
   },
 
   // ─── Context chip (KAN-241 / KAN-242) ──────────────────────────────────────
@@ -331,14 +345,6 @@ const en = {
     rowSublabel: 'I check where you are more precisely. It uses more battery.',
   },
 
-  // ─── Mall snapshot (KAN-237) ───────────────────────────────────────────────
-  mallSnapshot: {
-    rowLabel: 'Activate Mall mode',
-    rowSublabel: 'Download this mall\'s places so I can help you faster without a signal.',
-    downloadingLabel: 'Downloading Shopping mall data…',
-    noMallFoundToast: "I can't find a mall nearby — try this again once you're inside one.",
-    errorToast: "Couldn't learn this mall — check your connection and try again.",
-  },
 
   // ─── Errand bundling (KAN-235) ──────────────────────────────────────────────
   // "Can happen near each other" reveals opportunity — never "you should",
@@ -530,8 +536,8 @@ const en = {
     sectionAccount: 'ACCOUNT',
     manageCategories: 'Manage Categories',
     notificationPreferences: 'Notification Preferences',
-    darkMode: 'Dark mode',
-    darkModeToggleA11y: 'Dark mode toggle',
+    darkMode: 'Dark theme',
+    darkModeToggleA11y: 'Dark theme toggle',
     saveBattery: "Save battery when it's low",
     saveBatterySublabel: 'When your battery runs low, I look for places less often.',
     saveBatteryToggleA11y: "Save battery when it's low toggle",
@@ -1254,12 +1260,12 @@ const en = {
   // ── Mall Nearby card (KAN-514) — inside a shopping centre: floors, never distances ──
   mallNearbyCard: {
     title: (centre: string) => `While you're at ${centre}`,
-    waitingHere: (n: number) => `${n} waiting here`,
+    waitingHere: (n: number) => `${countWord(n, 'en')} waiting here`,
     floor: (floor: string) => `Floor ${floor}`,
     /** Two floors, lowest first: "Floors 0 and 2". */
     floors: (a: string, b: string) => `Floors ${a} and ${b}`,
-    /** More than two: "Floors -1 and 0 +1". */
-    moreFloors: (n: number) => `+${n}`,
+    /** More than two: "Floors -1, 0 and one more". */
+    moreFloors: (a: string, b: string, n: number) => `Floors ${a}, ${b} and ${n === 1 ? 'one' : n} more`,
     tryAnotherPlace: 'Try another place',
     tryAnotherPlaceA11y: (task: string) => `Try another place for ${task}`,
     rowA11y: (task: string, place: string) => `${task}, ${place}`,
@@ -1408,8 +1414,7 @@ const ptPT: typeof en = {
     centreTitle: (centre: string) => centre,
     // Feminine forms ("Uma", "Duas"): what's waiting is tarefas.
     centreBody: (count: number) => {
-      const words = ['Uma', 'Duas', 'Três', 'Quatro', 'Cinco', 'Seis', 'Sete', 'Oito', 'Nove'];
-      const n = words[count - 1] ?? String(count);
+      const n = countWord(count, 'pt-PT');
       return count === 1 ? `${n} à espera aqui. Mostro-te o piso.` : `${n} à espera aqui. Mostro-te os pisos.`;
     },
 
@@ -1614,13 +1619,6 @@ const ptPT: typeof en = {
     rowSublabel: 'Verifico onde estás com mais precisão. Gasta mais bateria.',
   },
 
-  mallSnapshot: {
-    rowLabel: 'Activar modo Shopping',
-    rowSublabel: 'Descarregue os locais deste Shopping para que eu te ajude mais rapidamente e sem internet.',
-    downloadingLabel: 'A descarregar dados do centro comercial…',
-    noMallFoundToast: 'Não encontro nenhum centro comercial por perto — tenta outra vez quando estiveres dentro de um.',
-    errorToast: 'Não consegui aprender este centro comercial — verifica a tua ligação e tenta outra vez.',
-  },
 
   errandBundle: {
     cardLine: (taskCount: number, anchorName: string) =>
@@ -2480,10 +2478,10 @@ const ptPT: typeof en = {
     // "em" rather than "no/na": a centre's grammatical gender varies by name,
     // and "em" reads correctly for every one of them.
     title: (centre: string) => `Enquanto estás em ${centre}`,
-    waitingHere: (n: number) => `${n} à espera aqui`,
+    waitingHere: (n: number) => `${countWord(n, 'pt-PT')} à espera aqui`,
     floor: (floor: string) => `Piso ${floor}`,
     floors: (a: string, b: string) => `Pisos ${a} e ${b}`,
-    moreFloors: (n: number) => `+${n}`,
+    moreFloors: (a: string, b: string, n: number) => `Pisos ${a}, ${b} e mais ${n === 1 ? 'um' : n}`,
     tryAnotherPlace: 'Tentar outro local',
     tryAnotherPlaceA11y: (task: string) => `Tentar outro local para ${task}`,
     rowA11y: (task: string, place: string) => `${task}, ${place}`,

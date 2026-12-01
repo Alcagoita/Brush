@@ -58,7 +58,7 @@ describe('MallNearbyCard', () => {
     render(<MallNearbyCard centreName="Alma Shopping" rows={ROWS} />);
 
     expect(screen.getByText("While you're at Alma Shopping")).toBeTruthy();
-    expect(screen.getByText('4 waiting here')).toBeTruthy();
+    expect(screen.getByText('Four waiting here')).toBeTruthy();
     expect(screen.getByText('Café Pans · Floor 0')).toBeTruthy();
     expect(screen.getByText('Zara · Floor 1')).toBeTruthy();
     expect(screen.getByText('OAKBERRY · Floors 0 and 2')).toBeTruthy();
@@ -123,11 +123,16 @@ describe('MallNearbyCard', () => {
     expect(screen.getByText('Zara · Floor 1')).toBeTruthy();
   });
 
-  it('gives "Try another place" a 44×44 touch target', () => {
+  it('is a quiet text action with a 44 px touch target (KAN-520)', () => {
     render(<MallNearbyCard centreName="Alma Shopping" rows={ROWS} />);
-    const style = StyleSheet.flatten(screen.getByLabelText('Try another place for Buy a white shirt').props.style);
-    expect(style.minHeight).toBeGreaterThanOrEqual(44);
-    expect(style.minWidth).toBeGreaterThanOrEqual(44);
+    const button = screen.getByLabelText('Try another place for Buy a white shirt');
+    const style = StyleSheet.flatten(button.props.style);
+    expect(style.borderWidth).toBeUndefined();
+    expect(style.backgroundColor).toBeUndefined();
+    expect(style.minHeight).toBeUndefined();
+    expect(style.marginTop).toBeUndefined();
+    const { lineHeight } = StyleSheet.flatten(screen.getByText('Try another place').props.style);
+    expect(lineHeight + button.props.hitSlop.top).toBeGreaterThanOrEqual(44);
   });
 
   it('renders nothing, and says so, when the centre solves no open task', () => {

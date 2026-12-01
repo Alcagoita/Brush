@@ -1,4 +1,4 @@
-import { COPY, __getCopyLanguageForTests, setCopyLanguage } from '../../src/constants/copy';
+import { COPY, __getCopyLanguageForTests, setCopyLanguage, countWord } from '../../src/constants/copy';
 
 describe('COPY language switching', () => {
   beforeEach(() => {
@@ -112,15 +112,6 @@ describe('COPY — pt-PT localized count strings', () => {
     expect(COPY.achievements.catalogue.firstBrushCondition).toBe('Brush away a tua primeira tarefa');
     expect(COPY.achievements.catalogue.explorerCondition).toBe('Brush 10 tarefas ligadas a localizações');
   });
-
-  it('localizes the mall snapshot row copy', () => {
-    setCopyLanguage('en');
-    expect(COPY.mallSnapshot.rowLabel).toBe('Activate Mall mode');
-    expect(COPY.mallSnapshot.rowSublabel).toBe("Download this mall's places so I can help you faster without a signal.");
-    setCopyLanguage('pt-PT');
-    expect(COPY.mallSnapshot.rowLabel).toBe('Activar modo Shopping');
-    expect(COPY.mallSnapshot.rowSublabel).toBe('Descarregue os locais deste Shopping para que eu te ajude mais rapidamente e sem internet.');
-  });
 });
 
 describe('COPY — attribution names every source that ships (KAN-451)', () => {
@@ -157,5 +148,48 @@ describe('centre notification copy (KAN-515)', () => {
     expect(COPY.notification.centreBody(2)).toBe('Duas à espera aqui. Mostro-te os pisos.');
     expect(COPY.notification.centreBody(3)).toBe('Três à espera aqui. Mostro-te os pisos.');
     expect(COPY.notification.centreBody(12)).toBe('12 à espera aqui. Mostro-te os pisos.');
+  });
+});
+
+// KAN-520: British spelling, and "mode" is a banned word.
+describe('COPY — no English text says "mall" or "mode"', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  it('holds for every string and every template', () => {
+    setCopyLanguage('en');
+    const offending: string[] = [];
+    const walk = (value: unknown, path: string) => {
+      if (typeof value === 'string') {
+        if (/\b(malls?|mode)\b/i.test(value)) { offending.push(`${path}: ${value}`); }
+      } else if (typeof value === 'function') {
+        walk((value as (...args: unknown[]) => unknown)('X', 'Y', 2, 3), `${path}()`);
+      } else if (value && typeof value === 'object') {
+        for (const [key, child] of Object.entries(value)) { walk(child, `${path}.${key}`); }
+      }
+    };
+    walk(COPY, 'COPY');
+    expect(offending).toEqual([]);
+  });
+});
+
+describe('countWord (KAN-520)', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  it('spells one to nine and uses digits from ten', () => {
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 23].map(n => countWord(n, 'en'))).toEqual(
+      ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', '10', '23']);
+    expect([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 23].map(n => countWord(n, 'pt-PT'))).toEqual(
+      ['Uma', 'Duas', 'Três', 'Quatro', 'Cinco', 'Seis', 'Sete', 'Oito', 'Nove', '10', '23']);
+  });
+
+  it('writes the centre card count as words, and leaves the notification as it was', () => {
+    setCopyLanguage('en');
+    expect(COPY.mallNearbyCard.waitingHere(3)).toBe('Three waiting here');
+    expect(COPY.mallNearbyCard.waitingHere(12)).toBe('12 waiting here');
+    expect(COPY.notification.centreBody(1)).toBe("One waiting here. I'll show you the floor.");
+    expect(COPY.notification.centreBody(3)).toBe("Three waiting here. I'll show you the floors.");
+    setCopyLanguage('pt-PT');
+    expect(COPY.mallNearbyCard.waitingHere(1)).toBe('Uma à espera aqui');
+    expect(COPY.notification.centreBody(2)).toBe('Duas à espera aqui. Mostro-te os pisos.');
   });
 });

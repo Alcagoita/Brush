@@ -33,6 +33,9 @@ interface MallNearbyCardProps {
   onHasContent?: (has: boolean) => void;
 }
 
+const TRY_ANOTHER_LINE_H = 16;
+const TRY_ANOTHER_HIT_SLOP = { top: 28, bottom: 10, left: 8, right: 8 };
+
 function MallRowView({ row, isLast }: { row: MallRow; isLast: boolean }) {
   const { palette } = useTheme();
   // The chosen place is held by its stable key, not its position: Today
@@ -65,10 +68,10 @@ function MallRowView({ row, isLast }: { row: MallRow; isLast: boolean }) {
         </Text>
         {row.candidates.length > 1 && (
           <Pressable
-            style={({ pressed }) => [
-              styles.tryAnother,
-              { borderColor: palette.mallBorder, opacity: pressed ? 0.6 : 1 },
-            ]}
+            style={({ pressed }) => [styles.tryAnother, { opacity: pressed ? 0.6 : 1 }]}
+            // A quiet line of text with a 44 px target (KAN-520). The slack is
+            // upwards: a parent's bounds cut it off below the last line.
+            hitSlop={TRY_ANOTHER_HIT_SLOP}
             onPress={() => setSelectedKey(row.candidates[nextCandidateIndex(index, row.candidates.length)].key)}
             accessibilityRole="button"
             accessibilityLabel={COPY.mallNearbyCard.tryAnotherPlaceA11y(row.task.title)}>
@@ -151,19 +154,11 @@ const styles = StyleSheet.create({
     marginTop:   2,
   },
   tryAnother: {
-    alignSelf:       'flex-start',
-    marginTop:       6,
-    borderRadius:    radius.chip,
-    borderWidth:     StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    // 44×44 is the smallest comfortable touch target.
-    minHeight:       44,
-    minWidth:        44,
-    alignItems:      'center',
-    justifyContent:  'center',
+    alignSelf: 'flex-start',
   },
   tryAnotherLabel: {
     fontSize:   12,
+    lineHeight: TRY_ANOTHER_LINE_H,
     fontFamily: 'Geist-Regular',
   },
 });
