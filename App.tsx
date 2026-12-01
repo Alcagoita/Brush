@@ -37,6 +37,7 @@ import {
   registerExitPromptCategory,
   cancelRetiredNotifications,
 } from './src/services/notifications';
+import { handleHighAccuracyAction } from './src/services/highAccuracy';
 import { forgetDatedTask, moveDatedTaskToTomorrow } from './src/services/datedTaskHandoff';
 import { updateExitPromptPref } from './src/services/proximity';
 import notifeeApp, { AndroidImportance as AppAndroidImportance } from '@notifee/react-native';
@@ -235,6 +236,8 @@ function AppShell() {
     return notifee.onForegroundEvent(({ type, detail }) => {
       const data = detail.notification?.data ?? {};
       if (type === EventType.ACTION_PRESS) {
+        handleHighAccuracyAction(detail.pressAction?.id, data.uid, displayUser?.uid)
+          .catch(err => console.warn('[App] high accuracy action failed', err));
         // Exit prompt quick-action: mark task done directly from notification.
         if (detail.pressAction?.id === EXIT_ACTION_MARK_DONE && data.taskId && displayUser) {
           setTaskDone(displayUser.uid, data.taskId as string, true).catch(err =>

@@ -21,6 +21,14 @@ import { setCopyLanguage } from '../../src/constants/copy';
 const mockGetUserPointsSummary = jest.fn();
 const mockGetUser              = jest.fn();
 
+jest.mock('../../src/services/highAccuracy', () => ({
+  HIGH_ACCURACY_WINDOW_MIN: 60,
+  useHighAccuracyUntil: () => null,
+  highAccuracyGeneration: () => 0,
+  restoreHighAccuracyWindow: jest.fn(),
+  resetHighAccuracyWindow: jest.fn(),
+}));
+
 jest.mock('../../src/services/firestore', () => ({
   getUserPointsSummary:   (...args: unknown[]) => mockGetUserPointsSummary(...args),
   getUser:                (...args: unknown[]) => mockGetUser(...args),
@@ -150,7 +158,10 @@ jest.mock('../../src/components/ShareProfileSheet', () => () => null);
 // imports expo-location (ESM, unparseable by this suite's jest config).
 // Screen tests only drive the toggle/enabled surface (KAN-515).
 const mockToggleHighAccuracy = jest.fn();
-const mockUseHighAccuracyToggle = jest.fn(() => ({ enabled: false, toggle: mockToggleHighAccuracy }));
+const mockUseHighAccuracyToggle = jest.fn(
+  (): { enabled: boolean; until: number | null; toggle: jest.Mock } =>
+    ({ enabled: false, until: null, toggle: mockToggleHighAccuracy }),
+);
 jest.mock('../../src/hooks/useHighAccuracyToggle', () => ({
   useHighAccuracyToggle: () => mockUseHighAccuracyToggle(),
 }));
@@ -450,30 +461,35 @@ describe('ProfileScreen — off-grid entry row (KAN-246)', () => {
 
 // ─── Mall snapshot toggle row (KAN-237) ───────────────────────────────────────
 
-describe('ProfileScreen — High accuracy switch (KAN-515)', () => {
+describe('ProfileScreen — high-accuracy window (KAN-521)', () => {
+  const LABEL = 'Lots of shops close together?';
+
   beforeEach(() => {
     jest.clearAllMocks();
     setupDefaultMocks();
-    mockUseHighAccuracyToggle.mockReturnValue({ enabled: false, toggle: mockToggleHighAccuracy });
+    mockUseHighAccuracyToggle.mockReturnValue({ enabled: false, until: null, toggle: mockToggleHighAccuracy });
   });
 
-  it('renders the "High accuracy" row in place of "Activate Mall mode"', async () => {
+  it('says what it is for, how long, and the cost', async () => {
     await renderScreen();
-    expect(screen.getByText('High accuracy')).toBeTruthy();
-    expect(screen.getByText('I check where you are more precisely. It uses more battery.')).toBeTruthy();
-    expect(screen.queryByText('Activate Mall mode')).toBeNull();
+    expect(screen.getByText(LABEL)).toBeTruthy();
+    expect(screen.getByText(
+      'I can look more closely for an hour, to tell one door from the next. It uses more battery.',
+    )).toBeTruthy();
   });
 
-  it('turns it on when the switch is pressed', async () => {
+  it('opens it when the switch is pressed', async () => {
     await renderScreen();
-    fireEvent(screen.getByLabelText('High accuracy'), 'valueChange', true);
+    fireEvent(screen.getByLabelText(LABEL), 'valueChange', true);
     expect(mockToggleHighAccuracy).toHaveBeenCalledWith(true);
   });
 
-  it('reflects enabled: true with the switch on', async () => {
-    mockUseHighAccuracyToggle.mockReturnValue({ enabled: true, toggle: mockToggleHighAccuracy });
+  it('says until when, while it is open', async () => {
+    const until = new Date(2026, 11, 1, 16, 40).getTime();
+    mockUseHighAccuracyToggle.mockReturnValue({ enabled: true, until, toggle: mockToggleHighAccuracy });
     await renderScreen();
-    expect(screen.getByLabelText('High accuracy').props.value).toBe(true);
+    expect(screen.getByLabelText(LABEL).props.value).toBe(true);
+    expect(screen.getByText(/^Looking more closely until (16:40|4:40 PM)\.$/)).toBeTruthy();
   });
 });
 

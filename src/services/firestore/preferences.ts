@@ -25,19 +25,15 @@ export async function setLowBatteryPausePref(
   await updateDoc(userRef(uid), { 'poiPreferences.lowBatteryPause': enabled });
 }
 
-/** KAN-515 — the Profile "High accuracy" switch. Default false (coarse). */
-export async function setHighAccuracyPref(
+/**
+ * KAN-521 — when the high-accuracy window ends (epoch ms), or null. The older
+ * `poiPreferences.highAccuracy` boolean is left on user documents, unread.
+ */
+export async function setHighAccuracyUntilPref(
   uid: string,
-  enabled: boolean,
+  until: number | null,
 ): Promise<void> {
-  await updateDoc(userRef(uid), { 'poiPreferences.highAccuracy': enabled });
-}
-
-/** KAN-515 — read the "High accuracy" switch once; `false` if never set. */
-export async function getHighAccuracyPref(uid: string): Promise<boolean> {
-  const snap = await getDoc(userRef(uid));
-  const data = snap.data() as User | undefined;
-  return data?.poiPreferences?.highAccuracy ?? false;
+  await updateDoc(userRef(uid), { 'poiPreferences.highAccuracyUntil': until });
 }
 
 /** KAN-366 — defer the proactive download to Wi-Fi. Default false (any connection). */

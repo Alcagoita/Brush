@@ -74,19 +74,39 @@ export function setBatterySaverEnabled(enabled: boolean): void {
 }
 
 /**
+ * Whether the battery is low or the phone is saving it, unplugged — whatever
+ * the app's own switch says. For warning before something that costs battery
+ * (KAN-521). A read that fails says no.
+ */
+export async function isBatteryLow(): Promise<boolean> {
+  try {
+    return shouldSaveBattery(await Battery.getPowerStateAsync(), true);
+  } catch (err) {
+    console.warn('[battery] power state read failed', err);
+    return false;
+  }
+}
+
+/** Calls `onChange` on every power change the phone reports. Returns the unsubscribe. */
+export function onPowerChange(onChange: () => void): () => void {
+  const subscriptions = [
+    Battery.addBatteryLevelListener(onChange),
+    Battery.addBatteryStateListener(onChange),
+    Battery.addLowPowerModeListener(onChange),
+  ];
+  return () => subscriptions.forEach(subscription => subscription.remove());
+}
+
+/**
  * Re-settle whenever the phone reports a power change. Android only reports
  * the level at its own low/okay marks, which is why proximity.ts also reads it
  * on each search. Returns the unsubscribe.
  */
 export function watchPower(): () => void {
   const onChange = () => { void refreshBatterySaver(); };
-  const subscriptions = [
-    Battery.addBatteryLevelListener(onChange),
-    Battery.addBatteryStateListener(onChange),
-    Battery.addLowPowerModeListener(onChange),
-  ];
+  const stop = onPowerChange(onChange);
   onChange();
-  return () => subscriptions.forEach(subscription => subscription.remove());
+  return stop;
 }
 
 export function useBatterySaverActive(): boolean {

@@ -340,9 +340,24 @@ const en = {
   },
 
   // ─── High accuracy (KAN-515) — the Profile switch; the user's choice only ───
+  // KAN-521 — a timed window the user opens, never a setting the app suggests.
   highAccuracy: {
-    rowLabel: 'High accuracy',
-    rowSublabel: 'I check where you are more precisely. It uses more battery.',
+    rowLabel: 'Lots of shops close together?',
+    rowSublabelOff: (minutes: number) =>
+      `I can look more closely for ${minutes === 60 ? 'an hour' : `${minutes} minutes`}, to tell one door from the next. It uses more battery.`,
+    rowSublabelOn: (time: string) => `Looking more closely until ${time}.`,
+    channelName: 'High accuracy',
+    notificationTitle: "I'm looking more closely",
+    notificationBody: (time: string) => `Until ${time}. It uses more battery.`,
+    turnOff: 'Turn it off',
+    batteryTitle: 'Careful with your battery',
+    batteryOpenBody: "Your phone is low or saving battery. Looking more closely will probably drain what's left.",
+    batteryKeepBody: "Your phone is low or saving battery, and I'm still looking more closely. That will probably drain what's left.",
+    turnOn: 'Turn it on',
+    keepOn: 'Keep it on',
+    notNow: 'Not now',
+    headerUntil: (time: string) => `until ${time}`,
+    headerA11y: (time: string) => `I'm looking more closely until ${time}`,
   },
 
 
@@ -1615,8 +1630,22 @@ const ptPT: typeof en = {
   },
 
   highAccuracy: {
-    rowLabel: 'Alta precisão',
-    rowSublabel: 'Verifico onde estás com mais precisão. Gasta mais bateria.',
+    rowLabel: 'Muitas lojas juntas?',
+    rowSublabelOff: (minutes: number) =>
+      `Posso ver com mais atenção durante ${minutes === 60 ? 'uma hora' : `${minutes} minutos`}, para distinguir uma porta da outra. Gasta mais bateria.`,
+    rowSublabelOn: (time: string) => `A ver com mais atenção até às ${time}.`,
+    channelName: 'Alta precisão',
+    notificationTitle: 'Estou a ver com mais atenção',
+    notificationBody: (time: string) => `Até às ${time}. Gasta mais bateria.`,
+    turnOff: 'Desligar',
+    batteryTitle: 'Cuidado com a bateria',
+    batteryOpenBody: 'O telemóvel está com pouca bateria ou a poupar. Ver com mais atenção deve gastar o que resta.',
+    batteryKeepBody: 'O telemóvel está com pouca bateria ou a poupar, e eu continuo a ver com mais atenção. Isso deve gastar o que resta.',
+    turnOn: 'Ligar',
+    keepOn: 'Manter ligado',
+    notNow: 'Agora não',
+    headerUntil: (time: string) => `até às ${time}`,
+    headerA11y: (time: string) => `Estou a ver com mais atenção até às ${time}`,
   },
 
 

@@ -1,4 +1,4 @@
-import { addLocalDays, toDateSafe, relativeTime, localDateISO } from '../../src/utils/date';
+import { addLocalDays, formatClockTime, toDateSafe, relativeTime, localDateISO } from '../../src/utils/date';
 
 describe('localDateISO', () => {
   it('formats a plain local date as YYYY-MM-DD', () => {
@@ -132,4 +132,23 @@ describe('relativeTime', () => {
     const ts = { toDate: () => new Date(NOW - 2 * 24 * 60 * 60_000) };
     expect(relativeTime(ts)).toBe('2d ago');
   });
+});
+
+describe('formatClockTime — the phone\'s clock (KAN-521)', () => {
+  const at = (h: number, m: number) => new Date(2026, 11, 1, h, m).getTime();
+  const clock = (hour12: boolean) => jest.spyOn(Intl, 'DateTimeFormat').mockImplementation(
+    () => ({ resolvedOptions: () => ({ hour12 }) }) as unknown as Intl.DateTimeFormat,
+  );
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  it('writes a 24-hour time', () => {
+    clock(false);
+    expect(formatClockTime(at(16, 40))).toBe('16:40');
+  });
+
+  it.each([[16, 40, '4:40 PM'], [0, 5, '12:05 AM'], [12, 0, '12:00 PM']])(
+    'writes %i:%i on a 12-hour clock', (h, m, expected) => {
+      clock(true);
+      expect(formatClockTime(at(h, m))).toBe(expected);
+    });
 });

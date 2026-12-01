@@ -12,9 +12,10 @@
  */
 
 import { setWifiOnlyDownloads } from '../../services/habitatCache';
-import { setTrackingAccuracy } from '../../services/geolocation';
 import { setBatterySaverEnabled } from '../../services/battery';
-import { highAccuracyGeneration } from '../../services/highAccuracy';
+import {
+  highAccuracyGeneration, resetHighAccuracyWindow, restoreHighAccuracyWindow,
+} from '../../services/highAccuracy';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import {
@@ -153,6 +154,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       setInboxCount(0);
       setSocialUnreadCount(0);
       setBatterySaverEnabled(false);
+      resetHighAccuracyWindow();
       setTrips([]);
       setMallSnapshot(null);
       setActiveTrips(null);
@@ -181,8 +183,12 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           if (bootData.userData) {
             setBatterySaverEnabled(bootData.userData.poiPreferences?.lowBatteryPause ?? false);
             setWifiOnlyDownloads(bootData.userData.poiPreferences?.wifiOnlyDownloads ?? false);
-            // KAN-515 — the user's "High accuracy" choice, restored at start.
-            setTrackingAccuracy(bootData.userData.poiPreferences?.highAccuracy ? 'fine' : 'coarse');
+            // KAN-521 — an open high-accuracy window, restored at start. Skipped
+            // if the user changed it since the app started (the notification's
+            // button), which is newer than the pre-loaded value.
+            if (highAccuracyGeneration() === 0) {
+              restoreHighAccuracyWindow(uid, bootData.userData.poiPreferences?.highAccuracyUntil);
+            }
           }
           setTrips(bootData.trips);
           setMallSnapshot(bootData.mallSnapshot);
@@ -300,7 +306,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
         // Skipped when the user flipped the switch after this fetch began:
         // what was read here is older than their choice.
         if (highAccuracyGeneration() === accuracyGeneration) {
-          setTrackingAccuracy(userData?.poiPreferences?.highAccuracy ? 'fine' : 'coarse');
+          restoreHighAccuracyWindow(uid, userData?.poiPreferences?.highAccuracyUntil);
         }
       }
 

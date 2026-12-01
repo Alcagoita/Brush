@@ -98,9 +98,8 @@ const COARSE_ACCURACY_OPTIONS: Location.LocationOptions = {
 };
 
 /**
- * KAN-516 — the light watcher of the low-battery saver. Wins over both accuracy
- * modes, including the user's "High accuracy" choice, which stays saved and
- * comes back when the saver ends.
+ * KAN-516 — the light watcher of the low-battery saver. Replaces coarse; the
+ * user's open high-accuracy window (`fine`) wins over it (KAN-521).
  */
 const SAVER_ACCURACY_OPTIONS: Location.LocationOptions = {
   accuracy:       Location.Accuracy.Low,
@@ -151,9 +150,9 @@ export function startTracking(
 
   const generation = ++_trackingGeneration;
   trackingWanted = true;
-  const opts = batterySaver
-    ? SAVER_ACCURACY_OPTIONS
-    : currentAccuracyMode === 'fine' ? FINE_ACCURACY_OPTIONS : COARSE_ACCURACY_OPTIONS;
+  const opts = currentAccuracyMode === 'fine'
+    ? FINE_ACCURACY_OPTIONS
+    : batterySaver ? SAVER_ACCURACY_OPTIONS : COARSE_ACCURACY_OPTIONS;
 
   Location.watchPositionAsync(opts, (position) => {
     onLocation({

@@ -1,105 +1,99 @@
 /**
- * KAN-515 — the Profile "High accuracy" switch: loads the saved choice,
- * switches the location watcher immediately, saves, and puts everything back
- * if the save fails.
+ * KAN-515 / KAN-521 — the Profile switch opens and closes the window, and
+ * warns first when the battery is low.
  */
 import { act, renderHook } from '@testing-library/react-native';
+import { Alert } from 'react-native';
 
-const mockSetTrackingAccuracy = jest.fn();
-jest.mock('../../src/services/geolocation', () => ({
-  setTrackingAccuracy: (...args: unknown[]) => mockSetTrackingAccuracy(...args),
+const mockOpen = jest.fn();
+const mockClose = jest.fn();
+let mockUntil: number | null = null;
+jest.mock('../../src/services/highAccuracy', () => ({
+  openHighAccuracyWindow: (...args: unknown[]) => mockOpen(...args),
+  closeHighAccuracyWindow: (...args: unknown[]) => mockClose(...args),
+  useHighAccuracyUntil: () => mockUntil,
 }));
-const mockGetHighAccuracyPref = jest.fn();
-const mockSetHighAccuracyPref = jest.fn();
-jest.mock('../../src/services/firestore', () => ({
-  getHighAccuracyPref: (...args: unknown[]) => mockGetHighAccuracyPref(...args),
-  setHighAccuracyPref: (...args: unknown[]) => mockSetHighAccuracyPref(...args),
-}));
+const mockLow = jest.fn();
+jest.mock('../../src/services/battery', () => ({ isBatteryLow: () => mockLow() }));
+let mockSignedIn: string | null = 'uid-1';
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({
-  getAuth: () => ({ currentUser: { uid: 'uid-1' } }),
+  getAuth: () => ({ currentUser: mockSignedIn ? { uid: mockSignedIn } : null }),
 }));
 jest.mock('@react-native-firebase/auth', () => ({}));
 
 import { useHighAccuracyToggle } from '../../src/hooks/useHighAccuracyToggle';
 
+const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+const buttons = () => alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
+
 beforeEach(() => {
   jest.clearAllMocks();
-  mockGetHighAccuracyPref.mockResolvedValue(false);
-  mockSetHighAccuracyPref.mockResolvedValue(undefined);
+  mockUntil = null;
+  mockSignedIn = 'uid-1';
+  mockLow.mockResolvedValue(false);
 });
 
-it('shows the saved choice', async () => {
-  mockGetHighAccuracyPref.mockResolvedValue(true);
+const flip = async (value: boolean) => {
   const { result } = renderHook(() => useHighAccuracyToggle());
-  await act(async () => {});
-  expect(result.current.enabled).toBe(true);
-  expect(mockGetHighAccuracyPref).toHaveBeenCalledWith('uid-1');
+  await act(async () => { await result.current.toggle(value); });
+  return result;
+};
+
+it('is on exactly while a window is open', () => {
+  expect(renderHook(() => useHighAccuracyToggle()).result.current.enabled).toBe(false);
+  mockUntil = 123;
+  const { result } = renderHook(() => useHighAccuracyToggle());
+  expect(result.current).toMatchObject({ enabled: true, until: 123 });
 });
 
-it('switches the watcher to fine at once and saves the choice', async () => {
-  const { result } = renderHook(() => useHighAccuracyToggle());
-  await act(async () => {});
-
-  await act(async () => { await result.current.toggle(true); });
-
-  expect(mockSetTrackingAccuracy).toHaveBeenCalledWith('fine');
-  expect(mockSetHighAccuracyPref).toHaveBeenCalledWith('uid-1', true);
-  expect(result.current.enabled).toBe(true);
+it('opens the window straight away with a healthy battery', async () => {
+  await flip(true);
+  expect(mockOpen).toHaveBeenCalledWith('uid-1');
+  expect(alert).not.toHaveBeenCalled();
 });
 
-it('switches back to coarse when turned off', async () => {
-  mockGetHighAccuracyPref.mockResolvedValue(true);
-  const { result } = renderHook(() => useHighAccuracyToggle());
-  await act(async () => {});
+it('closes it when switched off', async () => {
+  await flip(false);
+  expect(mockClose).toHaveBeenCalledWith('uid-1');
+});
 
+it('warns first when the battery is low, and opens nothing until the user says so', async () => {
+  mockLow.mockResolvedValue(true);
+  await flip(true);
+  expect(alert.mock.calls[0][0]).toBe('Careful with your battery');
+  expect(mockOpen).not.toHaveBeenCalled();
+  expect(buttons().map(b => b.text)).toEqual(['Not now', 'Turn it on']);
+
+  act(() => { buttons()[1].onPress?.(); });
+  expect(mockOpen).toHaveBeenCalledWith('uid-1', { batteryWarned: true });
+});
+
+it('does not open when the switch went off while the battery was being read', async () => {
+  let resolve: (low: boolean) => void = () => {};
+  mockLow.mockReturnValueOnce(new Promise<boolean>(r => { resolve = r; }));
+  const { result } = renderHook(() => useHighAccuracyToggle());
+  let pending: Promise<void> = Promise.resolve();
+  act(() => { pending = result.current.toggle(true); });
   await act(async () => { await result.current.toggle(false); });
-
-  expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('coarse');
-  expect(mockSetHighAccuracyPref).toHaveBeenCalledWith('uid-1', false);
+  await act(async () => { resolve(false); await pending; });
+  expect(mockOpen).not.toHaveBeenCalled();
 });
 
-it('puts the switch and the watcher back when the save fails', async () => {
-  mockSetHighAccuracyPref.mockRejectedValue(new Error('offline'));
+it('opens nothing when the account changed while the battery was being read', async () => {
+  let resolve: (low: boolean) => void = () => {};
+  mockLow.mockReturnValueOnce(new Promise<boolean>(r => { resolve = r; }));
   const { result } = renderHook(() => useHighAccuracyToggle());
-  await act(async () => {});
-
-  await act(async () => { await result.current.toggle(true); });
-
-  expect(mockSetTrackingAccuracy.mock.calls).toEqual([['fine'], ['coarse']]);
-  expect(result.current.enabled).toBe(false);
+  let pending: Promise<void> = Promise.resolve();
+  act(() => { pending = result.current.toggle(true); });
+  mockSignedIn = 'someone-else';
+  await act(async () => { resolve(false); await pending; });
+  expect(mockOpen).not.toHaveBeenCalled();
 });
 
-it('keeps the user\'s flip when the first read lands after it', async () => {
-  let resolveRead: (value: boolean) => void = () => {};
-  mockGetHighAccuracyPref.mockReturnValue(new Promise<boolean>(resolve => { resolveRead = resolve; }));
-  const { result } = renderHook(() => useHighAccuracyToggle());
-
-  await act(async () => { await result.current.toggle(true); });
-  await act(async () => { resolveRead(false); });
-
-  expect(result.current.enabled).toBe(true);
-  expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('fine');
-});
-
-it('ends on the saved value when two overlapping saves both fail', async () => {
-  const rejects: Array<(err: Error) => void> = [];
-  mockSetHighAccuracyPref.mockImplementation(() => new Promise<void>((_, reject) => { rejects.push(reject); }));
-  const { result } = renderHook(() => useHighAccuracyToggle());
-  await act(async () => {}); // saved value: false
-
-  let first: Promise<void> = Promise.resolve();
-  let second: Promise<void> = Promise.resolve();
-  act(() => { first = result.current.toggle(true); });
-  act(() => { second = result.current.toggle(false); });
-
-  // Saves run one at a time: fail the first, then the second once it starts.
-  await act(async () => { await Promise.resolve(); });
-  rejects[0](new Error('offline'));
-  await act(async () => { await first; });
-  expect(mockSetHighAccuracyPref).toHaveBeenCalledTimes(2);
-  rejects[1](new Error('offline'));
-  await act(async () => { await second; });
-
-  expect(result.current.enabled).toBe(false);
-  expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('coarse');
+it('opens nothing when the account changed while the warning was open', async () => {
+  mockLow.mockResolvedValue(true);
+  await flip(true);
+  mockSignedIn = null;
+  act(() => { buttons()[1].onPress?.(); });
+  expect(mockOpen).not.toHaveBeenCalled();
 });

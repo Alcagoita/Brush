@@ -6,6 +6,7 @@ import {
   LOW_BATTERY_THRESHOLD,
   __resetBatterySaverForTests,
   isBatterySaverActive,
+  isBatteryLow,
   refreshBatterySaver,
   setBatterySaverEnabled,
   shouldSaveBattery,
@@ -100,5 +101,23 @@ describe('the saver state', () => {
       expect((add as jest.Mock).mock.results[0].value.remove).toHaveBeenCalled();
     }
     await flush();
+  });
+});
+
+// KAN-521 — the warning applies whatever the app's own switch says.
+describe('isBatteryLow', () => {
+  it('is true for a low, unplugged phone with the switch off', async () => {
+    await expect(isBatteryLow()).resolves.toBe(true);
+  });
+
+  it('is false while plugged in', async () => {
+    getPower.mockResolvedValue(power({ batteryState: Battery.BatteryState.CHARGING }));
+    await expect(isBatteryLow()).resolves.toBe(false);
+  });
+
+  it('is false when the phone will not say', async () => {
+    jest.spyOn(console, 'warn').mockImplementationOnce(() => {});
+    getPower.mockRejectedValueOnce(new Error('no battery'));
+    await expect(isBatteryLow()).resolves.toBe(false);
   });
 });

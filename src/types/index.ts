@@ -77,11 +77,15 @@ export interface User {
      */
     lowBatteryPause?: boolean;
     /**
-     * KAN-515 — the Profile "High accuracy" switch. When true the location
-     * watcher runs at fine accuracy everywhere (KAN-55's `fine`); absent or
-     * false, coarse. A user choice: the app never turns it on by itself.
+     * Legacy (KAN-515): the old on/off switch. No end time is known for it, so
+     * it reads as off and nothing writes it. See `highAccuracyUntil`.
      */
     highAccuracy?: boolean;
+    /**
+     * KAN-521 — when the high-accuracy window the user opened ends (epoch ms).
+     * Null, absent or in the past: off.
+     */
+    highAccuracyUntil?: number | null;
     /**
      * Restraint, not permission (KAN-366). The proactive download is how the
      * app works and has no off switch; this only defers it to Wi-Fi for

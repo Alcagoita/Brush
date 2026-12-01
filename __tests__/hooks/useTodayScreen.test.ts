@@ -35,7 +35,15 @@ const mockSetHomeLocation            = jest.fn();
 const mockClearBootData = jest.fn();
 let mockBootData: any = null;
 
+jest.mock('../../src/services/highAccuracyNotification', () => ({
+  HIGH_ACCURACY_ACTION_OFF: 'high-accuracy-off',
+  showHighAccuracyNotification: jest.fn().mockResolvedValue(undefined),
+  cancelHighAccuracyNotification: jest.fn().mockResolvedValue(undefined),
+  isHighAccuracyNotificationShown: jest.fn().mockResolvedValue(true),
+}));
+
 jest.mock('../../src/services/firestore', () => ({
+  setHighAccuracyUntilPref: jest.fn().mockResolvedValue(undefined),
   getTasksForDate:      (...args: unknown[]) => mockGetTasksForDate(...args),
   ensureCurrentDay:     (...args: unknown[]) => mockEnsureCurrentDay(...args),
   filterActiveTasksForDate: (tasks: any[], today: string) => tasks.filter(task =>
@@ -195,7 +203,7 @@ jest.mock('../../src/services/maps', () => ({
 import { act, renderHook } from '@testing-library/react-native';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
 import { useTodayScreenData } from '../../src/hooks/useTodayScreen/useTodayScreenData';
-import { noteHighAccuracyChange } from '../../src/services/highAccuracy';
+import { __resetHighAccuracyForTests, closeHighAccuracyWindow } from '../../src/services/highAccuracy';
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -474,36 +482,43 @@ describe('useTodayScreen — cache-first proximity boot wiring (KAN-237)', () =>
   });
 });
 
-describe('useTodayScreen — High accuracy restored at start (KAN-515)', () => {
-  it('runs the watcher at fine accuracy when the user switched High accuracy on', async () => {
-    mockGetUser.mockResolvedValue({ poiPreferences: { highAccuracy: true } });
+describe('useTodayScreen — high-accuracy window restored at start (KAN-521)', () => {
+  afterEach(() => { __resetHighAccuracyForTests(); });
+
+  const start = async (poiPreferences: Record<string, unknown>) => {
+    mockGetUser.mockResolvedValue({ poiPreferences });
     renderHook(() => useTodayScreen(UID));
     await act(async () => {});
+  };
+
+  it('runs the watcher at fine accuracy while the window is open', async () => {
+    await start({ highAccuracyUntil: Date.now() + 600_000 });
     expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('fine');
   });
 
-  it('stays coarse when the switch is off or was never set', async () => {
-    mockGetUser.mockResolvedValue({ poiPreferences: {} });
-    renderHook(() => useTodayScreen(UID));
-    await act(async () => {});
+  it.each([
+    ['never opened', {}],
+    ['ended', { highAccuracyUntil: Date.now() - 1 }],
+    ['the old on/off switch', { highAccuracy: true }],
+  ])('never sets fine when the window is %s', async (_label, preferences) => {
+    await start(preferences);
+    expect(mockSetTrackingAccuracy).not.toHaveBeenCalledWith('fine');
     expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('coarse');
   });
 
-  it('does not undo a Profile flip made while the start-up fetch was still waiting', async () => {
-    // getUser has answered (switch off), but another read in the same batch is still pending.
-    mockGetUser.mockResolvedValue({ poiPreferences: { highAccuracy: false } });
+  it('does not reopen a window the user closed while the start-up fetch was waiting', async () => {
+    mockGetUser.mockResolvedValue({ poiPreferences: { highAccuracyUntil: Date.now() + 600_000 } });
     let resolveTrips: (value: unknown[]) => void = () => {};
     mockGetTrips.mockReturnValueOnce(new Promise(resolve => { resolveTrips = resolve; }));
     renderHook(() => useTodayScreen(UID));
     await act(async () => {});
 
-    // The user turns High accuracy on in Profile and the save succeeds.
-    noteHighAccuracyChange();
+    act(() => { closeHighAccuracyWindow(UID); });
     mockSetTrackingAccuracy.mockClear();
 
     await act(async () => { resolveTrips([]); });
 
-    expect(mockSetTrackingAccuracy).not.toHaveBeenCalledWith('coarse');
+    expect(mockSetTrackingAccuracy).not.toHaveBeenCalledWith('fine');
   });
 });
 
