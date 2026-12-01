@@ -25,7 +25,7 @@
  * poll). Automatic, no prompt, no toggle.
  */
 
-import { getDistanceMeters } from './geoDistance';
+import { getDistanceMeters, insideRings } from './geoDistance';
 import { listStoredVenues, type Venue } from './venueInventory';
 
 /** Leave only once this far outside the outline (KAN-512). */
@@ -38,21 +38,7 @@ export interface CentreContext {
   name: string;
 }
 
-/** Ray casting, even-odd across rings: a hole (inner ring) is outside. */
-export function insideRings(lat: number, lng: number, rings: Ring[]): boolean {
-  let inside = false;
-  for (const ring of rings) {
-    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-      const [latI, lngI] = ring[i];
-      const [latJ, lngJ] = ring[j];
-      if ((lngI > lng) !== (lngJ > lng)
-        && lat < ((latJ - latI) * (lng - lngI)) / (lngJ - lngI) + latI) {
-        inside = !inside;
-      }
-    }
-  }
-  return inside;
-}
+export { insideRings };
 
 /**
  * Metres from the point to the outline's nearest edge; 0 when inside.

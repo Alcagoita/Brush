@@ -38,6 +38,7 @@ const mockGetVenueInventory = jest.fn().mockReturnValue(null);
 const mockSearchVenueUnits = jest.fn().mockReturnValue([]);
 jest.mock('../../src/services/venueInventory', () => ({
   refreshVenueInventoriesIfDue: (...args: unknown[]) => mockRefreshVenues(...args),
+  downloadVenueAt: (...args: unknown[]) => mockDownloadVenueAt(...args),
   getVenueInventory: (...args: unknown[]) => mockGetVenueInventory(...args),
   searchVenueUnits: (...args: unknown[]) => mockSearchVenueUnits(...args),
   // The engine re-checks the centre notification when an inventory lands;
@@ -48,6 +49,7 @@ jest.mock('../../src/services/venueInventory', () => ({
   },
 }));
 const mockRefreshVenues = jest.fn().mockResolvedValue(undefined);
+const mockDownloadVenueAt = jest.fn();
 let mockInventoryListener: (() => void) | null = null;
 jest.mock('../../src/services/centreDetection', () => ({
   updateCentreContext: (...args: unknown[]) => mockUpdateCentreContext(...args),
@@ -211,6 +213,11 @@ describe('saving battery', () => {
     expect(mockRefreshHabitatCacheIfStale).not.toHaveBeenCalled();
   });
 
+  it('still downloads the centre the user is inside, even on a cache answer (KAN-520)', async () => {
+    await run();
+    expect(mockDownloadVenueAt).toHaveBeenCalledWith(fix.lat, fix.lng);
+  });
+
   it('searches live when the user asks', async () => {
     await run(true);
     expect(mockSearchOsmPlacesStrict).toHaveBeenCalledTimes(1);
@@ -240,6 +247,11 @@ describe('not saving battery', () => {
     expect(mockSearchOsmPlacesStrict).toHaveBeenCalledTimes(1);
     expect(mockRefreshHabitatCacheIfStale).toHaveBeenCalled();
     expect(mockRefreshVenues).toHaveBeenCalled();
+  });
+
+  it('leaves centre downloads to the usual refresh', async () => {
+    await run();
+    expect(mockDownloadVenueAt).not.toHaveBeenCalled();
   });
 
   it('does not read the position again when the watcher handed one over', async () => {

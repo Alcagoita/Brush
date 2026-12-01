@@ -27,7 +27,7 @@ jest.mock('../../src/services/poiApi', () => {
 });
 
 import {
-  __resetVenueInventoryForTests, getVenueInventory, refreshVenueInventoriesIfDue, searchVenueUnits,
+  __resetVenueInventoryForTests, downloadVenueAt, getVenueInventory, refreshVenueInventoriesIfDue, searchVenueUnits,
   writeVenueInventory, subscribeVenueInventory, VENUE_RECHECK_MS, type Venue, type VenueUnitWire,
 } from '../../src/services/venueInventory';
 import { PoiApiError } from '../../src/services/poiApi';
@@ -298,5 +298,49 @@ describe('KAN-475 haircut search in a centre', () => {
       .toEqual(['Barbearia Alma', 'Cabeleireiro e Barbearia Sol']);
     expect(searchVenueUnits('alma-shopping', { poiType: 'hairdresser' }).map(u => u.name))
       .toEqual(['Cabeleireiro Rita', 'Cabeleireiro e Barbearia Sol']);
+  });
+});
+
+// KAN-520 — saving battery, only the centre the user is standing in.
+describe('downloadVenueAt', () => {
+  const INSIDE = { lat: 40.2045, lng: -8.4075 };
+  const stock = { version: 'v1', units: [unit('community:a:zara', 'Zara')] };
+  // A second centre nearby whose outline does not contain the position.
+  const NEXT_DOOR: Venue = {
+    ...FORUM,
+    rings: [[[40.21, -8.45], [40.211, -8.45], [40.211, -8.449], [40.21, -8.449], [40.21, -8.45]]],
+  };
+
+  beforeEach(() => { serve({ 'alma-shopping': stock, 'forum-coimbra': stock }, [ALMA, NEXT_DOOR]); });
+
+  it('downloads the centre the position is inside, and no other', async () => {
+    await downloadVenueAt(INSIDE.lat, INSIDE.lng, T0);
+    expect(getVenueInventory('alma-shopping')?.complete).toBe(true);
+    expect(getVenueInventory('forum-coimbra')).toBeNull();
+  });
+
+  it('does nothing outside every centre', async () => {
+    await downloadVenueAt(40.3, -8.5, T0);
+    expect(unitPaths()).toEqual([]);
+  });
+
+  it('does not ask again for a centre it already holds', async () => {
+    await downloadVenueAt(INSIDE.lat, INSIDE.lng, T0);
+    mockPoiApiGet.mockClear();
+    await downloadVenueAt(INSIDE.lat, INSIDE.lng, T0 + VENUE_RECHECK_MS + 1);
+    expect(unitPaths()).toEqual([]);
+  });
+
+  it('waits for Wi-Fi when the user asked for it', async () => {
+    mockWifiOnly = true;
+    jest.spyOn(NetInfo, 'fetch').mockResolvedValue({ isConnected: true, type: 'cellular' } as never);
+    await downloadVenueAt(INSIDE.lat, INSIDE.lng, T0);
+    expect(mockPoiApiGet).not.toHaveBeenCalled();
+  });
+
+  it('never throws when the download fails', async () => {
+    jest.spyOn(console, 'warn').mockImplementationOnce(() => {});
+    mockPoiApiGet.mockRejectedValue(new Error('dropped'));
+    await expect(downloadVenueAt(INSIDE.lat, INSIDE.lng, T0)).resolves.toBeUndefined();
   });
 });
