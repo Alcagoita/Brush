@@ -95,7 +95,7 @@ import { refreshVenueInventoriesIfDue, getVenueInventory, searchVenueUnits, subs
 import { buildMallRows } from './mallSuggestions';
 import { updateCentreContext } from './centreDetection';
 import { saveProximitySnapshot, loadProximitySnapshot } from './proximitySnapshot';
-import { refreshBatterySaver } from './battery';
+import { isBatterySaverActive, refreshBatterySaver } from './battery';
 import { useToastStore } from '../store/toastStore';
 import { getLearnedPlaceForPoiType, type LearnedBrand } from './learnedPlaces';
 import {
@@ -732,16 +732,19 @@ export function setNavigateToTripPlanner(cb: (() => void) | null): void {
 /** ~1 km cells already asked of the network while saving, so each is asked once. */
 const _saverSearchedCells = new Set<string>();
 
+function saverCell({ lat, lng }: { lat: number; lng: number }): string {
+  return `${lat.toFixed(2)},${lng.toFixed(2)}`;
+}
+
 /**
  * Whether a saving search should be answered by the places on the phone. The
- * one exception: nothing saved around here and not asked yet, which gets one
- * live search so a new area is not blank.
+ * one exception: nothing saved around here and not answered by the network yet,
+ * which gets a live search so a new area is not blank. A search that fails
+ * leaves the area unasked.
  */
-function answerFromSavedPlaces({ lat, lng }: { lat: number; lng: number }): boolean {
-  const cell = `${lat.toFixed(2)},${lng.toFixed(2)}`;
-  if (_saverSearchedCells.has(cell) || hasCachedPlacesNear(lat, lng, NEARBY_RADIUS)) { return true; }
-  _saverSearchedCells.add(cell);
-  return false;
+function answerFromSavedPlaces(coords: { lat: number; lng: number }): boolean {
+  return _saverSearchedCells.has(saverCell(coords))
+    || hasCachedPlacesNear(coords.lat, coords.lng, NEARBY_RADIUS);
 }
 
 // ─── Core: one-shot proximity search ─────────────────────────────────────────
@@ -843,6 +846,7 @@ async function runProximitySearch(
         tickSource = search.source;
         tickCoverageStatus = search.coverageStatus;
         tickAreaName = search.areaName ?? null;
+        if (saving) { _saverSearchedCells.add(saverCell(coords)); }
       } catch (err) {
         // If offline, queue this search for retry when connection returns, and
         // answer from the habitat cache in the meantime (KAN-229) — the cache
@@ -958,8 +962,9 @@ async function runProximitySearch(
             }
           }
           // KAN-516 — no background downloads while saving battery. What this
-          // search found is already recorded above.
-          if (saving) { return; }
+          // search found is already recorded above. Asked now, not when the
+          // search began: the battery may have changed while this waited.
+          if (isBatterySaverActive()) { return; }
           // KAN-238 — refresh ALL built-in types + the user's custom
           // category types, not just this tick's open-task types
           // (uniquePoiTypes), so a task created after caching (no prior

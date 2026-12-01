@@ -121,6 +121,10 @@ let currentErrorCallback: LocationErrorCallback = defaultErrorHandler;
 
 let watchSubscription: Location.LocationSubscription | null = null;
 
+/** True from startTracking until an explicit stop or a failed start — including
+ *  while watchPositionAsync is still pending and there is no subscription yet. */
+let trackingWanted = false;
+
 /**
  * Guard incremented on every startTracking call. The .then() handler captures
  * the value at call time and discards the subscription if stopTracking() ran
@@ -146,6 +150,7 @@ export function startTracking(
   stopTracking();
 
   const generation = ++_trackingGeneration;
+  trackingWanted = true;
   const opts = batterySaver
     ? SAVER_ACCURACY_OPTIONS
     : currentAccuracyMode === 'fine' ? FINE_ACCURACY_OPTIONS : COARSE_ACCURACY_OPTIONS;
@@ -164,7 +169,10 @@ export function startTracking(
       return;
     }
     watchSubscription = sub;
-  }).catch(onError);
+  }).catch(error => {
+    if (generation === _trackingGeneration) { trackingWanted = false; }
+    onError(error);
+  });
 }
 
 /**
@@ -173,6 +181,7 @@ export function startTracking(
  */
 export function stopTracking(): void {
   _trackingGeneration++; // invalidates any in-flight watchPositionAsync promise
+  trackingWanted = false;
   if (watchSubscription !== null) {
     watchSubscription.remove();
     watchSubscription = null;
@@ -188,8 +197,13 @@ export function stopTracking(): void {
 export function setTrackingAccuracy(mode: AccuracyMode): void {
   if (mode === currentAccuracyMode) { return; }
   currentAccuracyMode = mode;
+  restartTracking();
+}
 
-  if (watchSubscription !== null && currentLocationCallback) {
+/** Re-opens an active or still-starting watcher with the current options. A
+ *  stopped watcher stays stopped. */
+function restartTracking(): void {
+  if (trackingWanted && currentLocationCallback) {
     startTracking(currentLocationCallback, currentErrorCallback);
   }
 }
@@ -198,10 +212,7 @@ export function setTrackingAccuracy(mode: AccuracyMode): void {
 export function setTrackingBatterySaver(on: boolean): void {
   if (on === batterySaver) { return; }
   batterySaver = on;
-
-  if (watchSubscription !== null && currentLocationCallback) {
-    startTracking(currentLocationCallback, currentErrorCallback);
-  }
+  restartTracking();
 }
 
 /**

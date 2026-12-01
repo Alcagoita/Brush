@@ -23,8 +23,10 @@ jest.mock('../../src/services/habitatCache', () => ({
 }));
 const mockHasCachedPlacesNear = jest.fn();
 const mockSaver = jest.fn();
+const mockSaverActive = jest.fn();
 jest.mock('../../src/services/battery', () => ({
   refreshBatterySaver: () => mockSaver(),
+  isBatterySaverActive: () => mockSaverActive(),
 }));
 
 jest.mock('../../src/services/proximitySnapshot');
@@ -157,6 +159,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   resetProximityState();
   mockSaver.mockResolvedValue(true);
+  mockSaverActive.mockReturnValue(true);
   mockHasCachedPlacesNear.mockReturnValue(true);
   mockQueryHabitatCache.mockReturnValue({
     atm: [{ placeId: 'hp1', name: 'Saved ATM', lat: 38.7, lng: -9.1, distanceMeters: 20 }],
@@ -184,6 +187,30 @@ describe('saving battery', () => {
     expect(mockSearchOsmPlacesStrict).toHaveBeenCalledTimes(1);
   });
 
+  it('asks again when the live look failed', async () => {
+    mockHasCachedPlacesNear.mockReturnValue(false);
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('timeout'));
+    await run();
+    await run();
+    await run();
+    expect(mockSearchOsmPlacesStrict).toHaveBeenCalledTimes(2);
+  });
+
+  it('counts an empty answer as asked', async () => {
+    mockHasCachedPlacesNear.mockReturnValue(false);
+    mockSearchOsmPlacesStrict.mockResolvedValueOnce({ atm: [] });
+    await run();
+    await run();
+    expect(mockSearchOsmPlacesStrict).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not download when saving starts while the downloads wait', async () => {
+    mockSaver.mockResolvedValue(false);
+    await run();
+    expect(mockRefreshHabitatCacheIfStale).not.toHaveBeenCalled();
+  });
+
   it('searches live when the user asks', async () => {
     await run(true);
     expect(mockSearchOsmPlacesStrict).toHaveBeenCalledTimes(1);
@@ -203,7 +230,10 @@ describe('saving battery', () => {
 });
 
 describe('not saving battery', () => {
-  beforeEach(() => { mockSaver.mockResolvedValue(false); });
+  beforeEach(() => {
+    mockSaver.mockResolvedValue(false);
+    mockSaverActive.mockReturnValue(false);
+  });
 
   it('searches the network and refreshes the downloads', async () => {
     await run();

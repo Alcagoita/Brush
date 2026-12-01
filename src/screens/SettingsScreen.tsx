@@ -381,9 +381,23 @@ export default function SettingsScreen() {
   const [lowBatteryPause, setLowBatteryPause] = useState(false);
   const [wifiOnlyDownloads, setWifiOnlyDownloadsState] = useState(false);
 
+  // As useHighAccuracyToggle (KAN-515): the last value known to be saved,
+  // which a failed save goes back to; saves run one after another, in the order
+  // the user flipped the switch.
+  const batteryConfirmedRef = useRef(false);
+  const batterySaveChainRef = useRef<Promise<void>>(Promise.resolve());
+  const batteryLatestOpRef = useRef(0);
+
   useEffect(() => {
     if (!uid) { return; }
-    getLowBatteryPausePref(uid).then(setLowBatteryPause).catch(() => {});
+    getLowBatteryPausePref(uid)
+      .then(value => {
+        // A flip made while this read was in flight is newer than the read.
+        if (batteryLatestOpRef.current !== 0) { return; }
+        batteryConfirmedRef.current = value;
+        setLowBatteryPause(value);
+      })
+      .catch(() => {});
   }, [uid]);
 
   // ── Home address (KAN-247) — re-fetched on every focus so returning from
@@ -427,16 +441,24 @@ export default function SettingsScreen() {
     setPlaceNameSheetOpen(false);
   }, [placeNameCountry, setPlaceNameChoice]);
 
-  const handleLowBatteryToggle = useCallback(async (value: boolean) => {
+  const handleLowBatteryToggle = useCallback((value: boolean) => {
+    const op = ++batteryLatestOpRef.current;
     setLowBatteryPause(value);
     // Applies now, not on the next load (KAN-516).
     setBatterySaverEnabled(value);
-    try {
-      await setLowBatteryPausePref(uid, value);
-    } catch {
-      setLowBatteryPause(!value);
-      setBatterySaverEnabled(!value);
-    }
+    const run = batterySaveChainRef.current.then(async () => {
+      try {
+        await setLowBatteryPausePref(uid, value);
+        batteryConfirmedRef.current = value;
+      } catch {
+        // A newer flip is queued behind this one and will settle the state.
+        if (op !== batteryLatestOpRef.current) { return; }
+        setLowBatteryPause(batteryConfirmedRef.current);
+        setBatterySaverEnabled(batteryConfirmedRef.current);
+      }
+    });
+    batterySaveChainRef.current = run;
+    return run;
   }, [uid]);
 
   const handleWifiOnlyDownloadsToggle = useCallback(async (value: boolean) => {

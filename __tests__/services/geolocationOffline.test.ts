@@ -118,4 +118,29 @@ describe('battery saver watcher', () => {
     setTrackingBatterySaver(false);
     expect(lastOptions()).toMatchObject({ accuracy: Accuracy.High, distanceInterval: 25 });
   });
+
+  it('restarts a watcher that is still starting, and drops the old one', async () => {
+    const first = { remove: jest.fn() };
+    mockWatchPositionAsync.mockClear();
+    mockWatchPositionAsync.mockResolvedValueOnce(first);
+    startTracking(jest.fn());
+
+    setTrackingBatterySaver(true);
+    await Promise.resolve();
+
+    expect(mockWatchPositionAsync).toHaveBeenCalledTimes(2);
+    expect(lastOptions()).toMatchObject({ accuracy: Accuracy.Low });
+    expect(first.remove).toHaveBeenCalled();
+  });
+
+  it('leaves a stopped watcher stopped', () => {
+    startTracking(jest.fn());
+    stopTracking();
+    mockWatchPositionAsync.mockClear();
+
+    setTrackingBatterySaver(true);
+    setTrackingAccuracy('fine');
+
+    expect(mockWatchPositionAsync).not.toHaveBeenCalled();
+  });
 });
