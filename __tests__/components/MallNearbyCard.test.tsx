@@ -225,12 +225,39 @@ describe('MallNearbyCard pages of three (KAN-522)', () => {
     fireEvent.press(screen.getByLabelText('Try another place for Task 1'));
     expect(screen.getByText('Place 1B · Floor 1')).toBeTruthy();
 
-    const area = screen.getByTestId('mall-row-area');
+    const area = screen.getByTestId('mall-page-dots');
     fireEvent(area, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
     expect(area.props.accessibilityValue.text).toBe('Page 2 of 2');
     fireEvent(area, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
 
     expect(screen.getByText('Place 1B · Floor 1')).toBeTruthy();
+  });
+
+  it('a "Try another place" choice survives the card regrouping rows (4 → 3 rows)', () => {
+    const { rerender } = render(<MallNearbyCard centreName="Alma Shopping" rows={many(4)} />);
+    fireEvent.press(screen.getByLabelText('Try another place for Task 2'));
+    expect(screen.getByText('Place 2B · Floor 1')).toBeTruthy();
+
+    rerender(<MallNearbyCard centreName="Alma Shopping" rows={many(3)} />);
+    expect(screen.getByText('Place 2B · Floor 1')).toBeTruthy();
+  });
+
+  it('the page and its action control do not wrap the row buttons (VoiceOver reachability)', () => {
+    render(<MallNearbyCard centreName="Alma Shopping" rows={many(4)} />);
+    expect(screen.getByTestId('mall-row-area').props.accessible).toBeUndefined();
+    expect(screen.getByTestId('mall-row-area').props.accessibilityRole).toBeUndefined();
+    expect(screen.getByTestId('mall-page-dots').props.accessibilityRole).toBe('adjustable');
+  });
+
+  it('starts on page one again when rows grow back after dropping to one page', () => {
+    const { rerender } = render(<MallNearbyCard centreName="Alma Shopping" rows={many(7)} />);
+    const dots = () => screen.getByTestId('mall-page-dots');
+    fireEvent(dots(), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+    fireEvent(dots(), 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+
+    rerender(<MallNearbyCard centreName="Alma Shopping" rows={many(2)} />);
+    rerender(<MallNearbyCard centreName="Alma Shopping" rows={many(7)} />);
+    expect(dots().props.accessibilityValue.text).toBe('Page 1 of 3');
   });
 
   it('dropping from four rows to three removes the dots', () => {
@@ -242,12 +269,12 @@ describe('MallNearbyCard pages of three (KAN-522)', () => {
 
   it('a page that no longer exists sends the card to the last page', () => {
     const { rerender } = render(<MallNearbyCard centreName="Alma Shopping" rows={many(7)} />);
-    const area = screen.getByTestId('mall-row-area');
+    const area = screen.getByTestId('mall-page-dots');
     fireEvent(area, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
     fireEvent(area, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
-    expect(screen.getByTestId('mall-row-area').props.accessibilityValue.text).toBe('Page 3 of 3');
+    expect(screen.getByTestId('mall-page-dots').props.accessibilityValue.text).toBe('Page 3 of 3');
 
     rerender(<MallNearbyCard centreName="Alma Shopping" rows={many(5)} />);
-    expect(screen.getByTestId('mall-row-area').props.accessibilityValue.text).toBe('Page 2 of 2');
+    expect(screen.getByTestId('mall-page-dots').props.accessibilityValue.text).toBe('Page 2 of 2');
   });
 });

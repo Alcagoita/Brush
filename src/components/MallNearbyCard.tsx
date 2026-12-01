@@ -52,14 +52,16 @@ export function chunkRows<T>(rows: T[], size: number = MALL_PAGE_SIZE): T[][] {
 const TRY_ANOTHER_LINE_H = 16;
 const TRY_ANOTHER_HIT_SLOP = { top: 28, bottom: 10, left: 8, right: 8 };
 
-function MallRowView({ row, isLast }: { row: MallRow; isLast: boolean }) {
+function MallRowView({ row, isLast, selectedKey, onSelect }: {
+  row: MallRow; isLast: boolean; selectedKey: string | undefined; onSelect: (taskId: string, key: string) => void;
+}) {
   const { palette } = useTheme();
   // The chosen place is held by its stable key, not its position: Today
   // rebuilds the candidates when tasks or the inventory change, and an index
   // would then point at a different place. A key no longer offered falls
-  // back to the first candidate.
-  const [selectedKey, setSelectedKey] = useState<string | null>(null);
-  const found = selectedKey == null ? -1 : row.candidates.findIndex(c => c.key === selectedKey);
+  // back to the first candidate. The card owns the choice (KAN-522), so a row
+  // that moves between pages, or between the list and a page, keeps it.
+  const found = selectedKey === undefined ? -1 : row.candidates.findIndex(c => c.key === selectedKey);
   const index = found < 0 ? 0 : found;
   const candidate = row.candidates[index];
   const floorLine = formatFloors(candidate.floors, COPY.mallNearbyCard);
@@ -88,7 +90,7 @@ function MallRowView({ row, isLast }: { row: MallRow; isLast: boolean }) {
             // A quiet line of text with a 44 px target (KAN-520). The slack is
             // upwards: a parent's bounds cut it off below the last line.
             hitSlop={TRY_ANOTHER_HIT_SLOP}
-            onPress={() => setSelectedKey(row.candidates[nextCandidateIndex(index, row.candidates.length)].key)}
+            onPress={() => onSelect(row.task.id, row.candidates[nextCandidateIndex(index, row.candidates.length)].key)}
             accessibilityRole="button"
             accessibilityLabel={COPY.mallNearbyCard.tryAnotherPlaceA11y(row.task.title)}>
             <Text style={[styles.tryAnotherLabel, { color: palette.mallText }]}>
@@ -107,6 +109,12 @@ export default function MallNearbyCard({ centreName, rows, onHasContent }: MallN
   const hasContent = rows.length > 0;
   useEffect(() => { onHasContent?.(hasContent); }, [hasContent, onHasContent]);
 
+  // The place chosen per task for this visit; the card remounts per centre.
+  const [selections, setSelections] = useState<Record<string, string>>({});
+  const onSelect = useCallback((taskId: string, key: string) => {
+    setSelections(prev => ({ ...prev, [taskId]: key }));
+  }, []);
+
   const pages = chunkRows(rows);
   const paged = pages.length > 1;
   const scrollRef = useRef<ScrollView>(null);
@@ -122,7 +130,11 @@ export default function MallNearbyCard({ centreName, rows, onHasContent }: MallN
 
   // Rows can drop while the card is open; a page that is gone sends us to the last one.
   useEffect(() => {
-    if (paged && pageIndex !== current) {
+    if (!paged) {
+      if (pageIndex !== 0) { setPageIndex(0); }
+      return;
+    }
+    if (pageIndex !== current) {
       setPageIndex(current);
       scrollRef.current?.scrollTo({ x: current * width, animated: false });
     }
@@ -168,11 +180,6 @@ export default function MallNearbyCard({ centreName, rows, onHasContent }: MallN
           <View
             style={[styles.rowArea, areaHeight > 0 && { height: areaHeight }]}
             onLayout={(e: LayoutChangeEvent) => setAreaWidth(e.nativeEvent.layout.width)}
-            accessible
-            accessibilityRole="adjustable"
-            accessibilityValue={{ text: COPY.mallNearbyCard.pageA11y(current + 1, pages.length) }}
-            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
-            onAccessibilityAction={onAccessibilityAction}
             testID="mall-row-area">
             <ScrollView
               ref={scrollRef}
@@ -190,13 +197,25 @@ export default function MallNearbyCard({ centreName, rows, onHasContent }: MallN
                   accessibilityElementsHidden={p !== current}
                   importantForAccessibility={p === current ? 'auto' : 'no-hide-descendants'}>
                   {page.map((row, i) => (
-                    <MallRowView key={row.task.id} row={row} isLast={i === page.length - 1} />
+                    <MallRowView
+                      key={row.task.id} row={row} isLast={i === page.length - 1}
+                      selectedKey={selections[row.task.id]} onSelect={onSelect}
+                    />
                   ))}
                 </View>
               ))}
             </ScrollView>
           </View>
-          <View style={styles.dots} importantForAccessibility="no-hide-descendants" testID="mall-page-dots">
+          {/* The one adjustable control: it sits beside the rows, not around them,
+              so each "Try another place" button stays reachable by a screen reader. */}
+          <View
+            style={styles.dots}
+            accessible
+            accessibilityRole="adjustable"
+            accessibilityValue={{ text: COPY.mallNearbyCard.pageA11y(current + 1, pages.length) }}
+            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+            onAccessibilityAction={onAccessibilityAction}
+            testID="mall-page-dots">
             {pages.map((_, p) => (
               <View
                 key={p}
@@ -207,7 +226,10 @@ export default function MallNearbyCard({ centreName, rows, onHasContent }: MallN
         </>
       ) : (
         rows.map((row, i) => (
-          <MallRowView key={row.task.id} row={row} isLast={i === rows.length - 1} />
+          <MallRowView
+            key={row.task.id} row={row} isLast={i === rows.length - 1}
+            selectedKey={selections[row.task.id]} onSelect={onSelect}
+          />
         ))
       )}
     </View>
@@ -240,8 +262,8 @@ const styles = StyleSheet.create({
     flexDirection:  'row',
     justifyContent: 'center',
     gap:            DOT,
-    marginTop:      2,
-    marginBottom:   12,
+    paddingVertical: 10,
+    marginBottom:   2,
   },
   dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
   row: {
