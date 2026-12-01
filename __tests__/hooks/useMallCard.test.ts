@@ -4,7 +4,7 @@
  * inventory.
  */
 import { act, renderHook } from '@testing-library/react-native';
-import { resetNodeSqlite } from '../helpers/expoSqliteNode';
+import { nodeSqlite, resetNodeSqlite } from '../helpers/expoSqliteNode';
 
 jest.mock('expo-sqlite', () => require('../helpers/expoSqliteNode').expoSqliteMock);
 jest.mock('../../src/services/habitatCache', () => ({ HABITAT_RADIUS_M: 5_000, getWifiOnlyDownloads: () => false }));
@@ -88,6 +88,14 @@ describe('nothingToSolve', () => {
 
   it('is true when there are open place tasks and the centre solves none', () => {
     expect(solve([task({})])?.nothingToSolve).toBe(true);
+  });
+
+  it('is false when I could not read the shops, even though no row came back', () => {
+    jest.spyOn(console, 'warn').mockImplementationOnce(() => {});
+    nodeSqlite().exec("UPDATE venue_unit SET attributes_json = 'not json'");
+    const card = solve(TASKS);
+    expect(card?.rows).toEqual([]);
+    expect(card?.nothingToSolve).toBe(false);
   });
 
   it('is false when the centre solves one', () => {

@@ -47,9 +47,14 @@ export function useMallCard(
   return useMemo(() => {
     if (!venueId || !name) { return null; }
     if (!getVenueInventory(venueId)?.complete) { return null; }
-    const rows = buildMallRows(tasks, poiType => searchVenueUnits(venueId, { poiType }), learned);
+    let unanswered = false;
+    const rows = buildMallRows(
+      tasks,
+      poiType => searchVenueUnits(venueId, { poiType }, () => { unanswered = true; }),
+      learned,
+    );
     const openPlaceTasks = tasks.some(t => !t.done && !!t.poi && t.kind !== 'birthday');
-    return { venueId, name, rows, nothingToSolve: openPlaceTasks && rows.length === 0 };
+    return { venueId, name, rows, nothingToSolve: openPlaceTasks && !unanswered && rows.length === 0 };
   // inventoryVersion isn't read inside: it's the signal that a stored
   // inventory changed, so the same centre must be read again.
   // eslint-disable-next-line react-hooks/exhaustive-deps
