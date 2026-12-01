@@ -18,8 +18,11 @@
  * and nothing is ever stored (no place is pinned).
  */
 
-import React, { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View,
+  type AccessibilityActionEvent, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent,
+} from 'react-native';
 import { useTheme } from '../theme';
 import { radius } from '../theme/tokens';
 import { PoiIcon } from './AppIcon';
@@ -31,6 +34,19 @@ interface MallNearbyCardProps {
   rows: MallRow[];
   /** Same contract as NearbyCard: tells Today whether the card shows anything. */
   onHasContent?: (has: boolean) => void;
+}
+
+/** Rows per page (KAN-522): more than this and the row area becomes a pager. */
+export const MALL_PAGE_SIZE = 3;
+const DOT = 6;
+// Page margin 22 ×2 + card padding 16 ×2: the row area's width before onLayout.
+const ROW_AREA_INSET = 22 * 2 + 16 * 2;
+
+/** Rows split into pages of `size`, order kept. */
+export function chunkRows<T>(rows: T[], size: number = MALL_PAGE_SIZE): T[][] {
+  const pages: T[][] = [];
+  for (let i = 0; i < rows.length; i += size) { pages.push(rows.slice(i, i + size)); }
+  return pages;
 }
 
 const TRY_ANOTHER_LINE_H = 16;
@@ -53,8 +69,8 @@ function MallRowView({ row, isLast }: { row: MallRow; isLast: boolean }) {
     <View
       style={[styles.row, !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.mallTint2 }]}
       accessible={false}>
-      <View style={[styles.tile, { backgroundColor: palette.mallTint2 }]}>
-        <PoiIcon type={candidate.poiType} color={palette.mallAccent} size={20} />
+      <View style={[styles.tile, { backgroundColor: palette.mallTile }]}>
+        <PoiIcon type={candidate.poiType} color={palette.onAccent} size={20} />
       </View>
       <View style={styles.rowText}>
         <Text
@@ -87,8 +103,54 @@ function MallRowView({ row, isLast }: { row: MallRow; isLast: boolean }) {
 
 export default function MallNearbyCard({ centreName, rows, onHasContent }: MallNearbyCardProps) {
   const { palette } = useTheme();
+  const { width: windowWidth } = useWindowDimensions();
   const hasContent = rows.length > 0;
   useEffect(() => { onHasContent?.(hasContent); }, [hasContent, onHasContent]);
+
+  const pages = chunkRows(rows);
+  const paged = pages.length > 1;
+  const scrollRef = useRef<ScrollView>(null);
+  const [areaWidth, setAreaWidth] = useState(0);
+  const [pageIndex, setPageIndex] = useState(0);
+  // The row area is as tall as its tallest page, so the box never resizes
+  // while swiping. One entry per page, kept so a shrinking page is re-measured.
+  const [pageHeights, setPageHeights] = useState<number[]>([]);
+
+  const width = areaWidth > 0 ? areaWidth : windowWidth - ROW_AREA_INSET;
+  const current = Math.min(pageIndex, pages.length - 1);
+  const areaHeight = paged ? Math.max(0, ...pageHeights.slice(0, pages.length)) : 0;
+
+  // Rows can drop while the card is open; a page that is gone sends us to the last one.
+  useEffect(() => {
+    if (paged && pageIndex !== current) {
+      setPageIndex(current);
+      scrollRef.current?.scrollTo({ x: current * width, animated: false });
+    }
+  }, [paged, pageIndex, current, width]);
+
+  const goToPage = useCallback((next: number) => {
+    const target = Math.max(0, Math.min(pages.length - 1, next));
+    setPageIndex(target);
+    scrollRef.current?.scrollTo({ x: target * width, animated: false });
+  }, [pages.length, width]);
+
+  const onMomentumScrollEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    setPageIndex(Math.round(e.nativeEvent.contentOffset.x / width));
+  };
+  const onPageLayout = (i: number) => (e: LayoutChangeEvent) => {
+    const h = e.nativeEvent.layout.height;
+    setPageHeights(prev => {
+      if (prev[i] === h) { return prev; }
+      const next = prev.slice();
+      next[i] = h;
+      return next;
+    });
+  };
+  const onAccessibilityAction = (e: AccessibilityActionEvent) => {
+    if (e.nativeEvent.actionName === 'increment') { goToPage(current + 1); }
+    if (e.nativeEvent.actionName === 'decrement') { goToPage(current - 1); }
+  };
+
   if (!hasContent) { return null; }
 
   return (
@@ -101,9 +163,53 @@ export default function MallNearbyCard({ centreName, rows, onHasContent }: MallN
       <Text style={[styles.count, { color: palette.mallAccent }]}>
         {COPY.mallNearbyCard.waitingHere(rows.length)}
       </Text>
-      {rows.map((row, i) => (
-        <MallRowView key={row.task.id} row={row} isLast={i === rows.length - 1} />
-      ))}
+      {paged ? (
+        <>
+          <View
+            style={[styles.rowArea, areaHeight > 0 && { height: areaHeight }]}
+            onLayout={(e: LayoutChangeEvent) => setAreaWidth(e.nativeEvent.layout.width)}
+            accessible
+            accessibilityRole="adjustable"
+            accessibilityValue={{ text: COPY.mallNearbyCard.pageA11y(current + 1, pages.length) }}
+            accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
+            onAccessibilityAction={onAccessibilityAction}
+            testID="mall-row-area">
+            <ScrollView
+              ref={scrollRef}
+              horizontal
+              pagingEnabled
+              nestedScrollEnabled
+              showsHorizontalScrollIndicator={false}
+              onMomentumScrollEnd={onMomentumScrollEnd}
+              contentContainerStyle={styles.pages}>
+              {pages.map((page, p) => (
+                <View
+                  key={p}
+                  style={{ width }}
+                  onLayout={onPageLayout(p)}
+                  accessibilityElementsHidden={p !== current}
+                  importantForAccessibility={p === current ? 'auto' : 'no-hide-descendants'}>
+                  {page.map((row, i) => (
+                    <MallRowView key={row.task.id} row={row} isLast={i === page.length - 1} />
+                  ))}
+                </View>
+              ))}
+            </ScrollView>
+          </View>
+          <View style={styles.dots} importantForAccessibility="no-hide-descendants" testID="mall-page-dots">
+            {pages.map((_, p) => (
+              <View
+                key={p}
+                style={[styles.dot, { backgroundColor: p === current ? palette.mallAccent : palette.mallBorder }]}
+              />
+            ))}
+          </View>
+        </>
+      ) : (
+        rows.map((row, i) => (
+          <MallRowView key={row.task.id} row={row} isLast={i === rows.length - 1} />
+        ))
+      )}
     </View>
   );
 }
@@ -128,6 +234,16 @@ const styles = StyleSheet.create({
     marginTop:   2,
     marginBottom: 6,
   },
+  rowArea: { overflow: 'hidden' },
+  pages: { alignItems: 'flex-start' },
+  dots: {
+    flexDirection:  'row',
+    justifyContent: 'center',
+    gap:            DOT,
+    marginTop:      2,
+    marginBottom:   12,
+  },
+  dot: { width: DOT, height: DOT, borderRadius: DOT / 2 },
   row: {
     flexDirection: 'row',
     alignItems:    'flex-start',

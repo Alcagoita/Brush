@@ -3,8 +3,8 @@
  * and its floor (never a distance), and "Try another place" per row.
  */
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { configure, fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet, type ViewStyle } from 'react-native';
 import { lightPalette, darkPalette } from '../../src/theme/tokens';
 
 /** WCAG 2 contrast ratio between two #rrggbb colours. */
@@ -18,12 +18,17 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
+// Pages that are not showing are hidden from the screen reader (KAN-522), which
+// RNTL honours by default; these tests look across every page.
+beforeAll(() => configure({ defaultIncludeHiddenElements: true }));
+afterAll(() => configure({ defaultIncludeHiddenElements: false }));
+
 jest.mock('../../src/theme', () => ({
   useTheme: () => ({ palette: jest.requireActual('../../src/theme/tokens').lightPalette }),
 }));
 jest.mock('../../src/components/AppIcon', () => ({ PoiIcon: () => null }));
 
-import MallNearbyCard from '../../src/components/MallNearbyCard';
+import MallNearbyCard, { chunkRows } from '../../src/components/MallNearbyCard';
 import type { MallRow } from '../../src/services/mallSuggestions';
 import type { Task } from '../../src/types';
 
@@ -144,7 +149,7 @@ describe('MallNearbyCard', () => {
 
   it('defines its own colours in both themes', () => {
     for (const palette of [lightPalette, darkPalette]) {
-      for (const token of ['mallTint', 'mallTint2', 'mallBorder', 'mallText', 'mallAccent'] as const) {
+      for (const token of ['mallTint', 'mallTint2', 'mallBorder', 'mallText', 'mallAccent', 'mallTile', 'haloMall'] as const) {
         expect(palette[token]).toMatch(/^#[0-9a-f]{6}$/i);
       }
     }
@@ -158,5 +163,91 @@ describe('MallNearbyCard', () => {
         expect(contrast(palette.mallText, tint)).toBeGreaterThanOrEqual(4.5);
       }
     }
+  });
+
+  it('keeps the card edge and the white tile icon visible (KAN-522)', () => {
+    for (const palette of [lightPalette, darkPalette]) {
+      expect(contrast(palette.onAccent, palette.mallTile)).toBeGreaterThanOrEqual(3);
+    }
+    for (const tint of [darkPalette.mallTint, darkPalette.mallTint2]) {
+      expect(contrast(darkPalette.mallBorder, tint)).toBeGreaterThanOrEqual(3);
+    }
+  });
+
+  it('keeps the dark halo its own brighter olive, not the light value (KAN-522)', () => {
+    expect(darkPalette.haloMall).not.toBe(lightPalette.haloMall);
+    expect(lightPalette.haloMall).not.toBe(lightPalette.haloPlace);
+  });
+});
+
+describe('chunkRows (KAN-522)', () => {
+  const make = (n: number) => Array.from({ length: n }, (_, i) => i);
+
+  it.each([[0, 0], [1, 1], [3, 1], [4, 2], [6, 2], [7, 3]])('%i rows → %i pages', (n, pages) => {
+    expect(chunkRows(make(n))).toHaveLength(pages);
+  });
+
+  it('keeps the order: 7 rows → 3 + 3 + 1', () => {
+    expect(chunkRows(make(7))).toEqual([[0, 1, 2], [3, 4, 5], [6]]);
+  });
+});
+
+describe('MallNearbyCard pages of three (KAN-522)', () => {
+  const many = (n: number): MallRow[] => Array.from({ length: n }, (_, i) => ({
+    task: task(`t${i}`, `Task ${i + 1}`, 'cafe'),
+    candidates: [
+      { key: `u${i}a`, name: `Place ${i + 1}A`, floors: ['0'], poiType: 'cafe' },
+      { key: `u${i}b`, name: `Place ${i + 1}B`, floors: ['1'], poiType: 'cafe' },
+    ],
+  }));
+
+  it('three rows or fewer: no dots, no pager', () => {
+    render(<MallNearbyCard centreName="Alma Shopping" rows={many(3)} />);
+    expect(screen.queryByTestId('mall-page-dots')).toBeNull();
+    expect(screen.queryByTestId('mall-row-area')).toBeNull();
+  });
+
+  it('seven rows: three dots, and the count is the total', () => {
+    render(<MallNearbyCard centreName="Alma Shopping" rows={many(7)} />);
+    expect(screen.getByTestId('mall-page-dots').children).toHaveLength(3);
+    expect(screen.getByText('Seven waiting here')).toBeTruthy();
+  });
+
+  it('the solid tile and the active dot use the olive tokens', () => {
+    render(<MallNearbyCard centreName="Alma Shopping" rows={many(4)} />);
+    const [first, second] = screen.getByTestId('mall-page-dots').children as unknown as Array<{ props: { style: ViewStyle } }>;
+    expect(StyleSheet.flatten(first.props.style).backgroundColor).toBe(lightPalette.mallAccent);
+    expect(StyleSheet.flatten(second.props.style).backgroundColor).toBe(lightPalette.mallBorder);
+  });
+
+  it('a row keeps its "Try another place" choice across a page change', () => {
+    render(<MallNearbyCard centreName="Alma Shopping" rows={many(4)} />);
+    fireEvent.press(screen.getByLabelText('Try another place for Task 1'));
+    expect(screen.getByText('Place 1B · Floor 1')).toBeTruthy();
+
+    const area = screen.getByTestId('mall-row-area');
+    fireEvent(area, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+    expect(area.props.accessibilityValue.text).toBe('Page 2 of 2');
+    fireEvent(area, 'accessibilityAction', { nativeEvent: { actionName: 'decrement' } });
+
+    expect(screen.getByText('Place 1B · Floor 1')).toBeTruthy();
+  });
+
+  it('dropping from four rows to three removes the dots', () => {
+    const { rerender } = render(<MallNearbyCard centreName="Alma Shopping" rows={many(4)} />);
+    expect(screen.getByTestId('mall-page-dots')).toBeTruthy();
+    rerender(<MallNearbyCard centreName="Alma Shopping" rows={many(3)} />);
+    expect(screen.queryByTestId('mall-page-dots')).toBeNull();
+  });
+
+  it('a page that no longer exists sends the card to the last page', () => {
+    const { rerender } = render(<MallNearbyCard centreName="Alma Shopping" rows={many(7)} />);
+    const area = screen.getByTestId('mall-row-area');
+    fireEvent(area, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+    fireEvent(area, 'accessibilityAction', { nativeEvent: { actionName: 'increment' } });
+    expect(screen.getByTestId('mall-row-area').props.accessibilityValue.text).toBe('Page 3 of 3');
+
+    rerender(<MallNearbyCard centreName="Alma Shopping" rows={many(5)} />);
+    expect(screen.getByTestId('mall-row-area').props.accessibilityValue.text).toBe('Page 2 of 2');
   });
 });

@@ -131,7 +131,7 @@ describe.each([
   const HALO_UNSET_OPACITY = 0.10;
 
   it('the icon stays readable over the lit halos (home / place)', () => {
-    for (const halo of [p.haloHome, p.haloPlace]) {
+    for (const halo of [p.haloHome, p.haloPlace, p.haloMall]) {
       const behindIcon = blendHexOntoBg(halo, HALO_LIT_OPACITY, p.bg);
       expect(contrastRatio(p.text, behindIcon)).toBeGreaterThanOrEqual(4.5);
     }
@@ -145,6 +145,7 @@ describe.each([
   it('every halo is visibly present on bg (not swallowed by the background)', () => {
     expect(contrastRatio(blendHexOntoBg(p.haloHome, HALO_LIT_OPACITY, p.bg), p.bg)).toBeGreaterThan(1.05);
     expect(contrastRatio(blendHexOntoBg(p.haloPlace, HALO_LIT_OPACITY, p.bg), p.bg)).toBeGreaterThan(1.05);
+    expect(contrastRatio(blendHexOntoBg(p.haloMall, HALO_LIT_OPACITY, p.bg), p.bg)).toBeGreaterThan(1.05);
     expect(contrastRatio(blendHexOntoBg(p.haloUnset, HALO_UNSET_OPACITY, p.bg), p.bg)).toBeGreaterThan(1.02);
   });
 });
