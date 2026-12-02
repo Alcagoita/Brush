@@ -194,8 +194,22 @@ describe('chunkRows (KAN-522)', () => {
     expect(chunkRows(make(n))).toHaveLength(pages);
   });
 
-  it('keeps the order: 7 rows → 3 + 3 + 1', () => {
-    expect(chunkRows(make(7))).toEqual([[0, 1, 2], [3, 4, 5], [6]]);
+  it.each([
+    [4, [2, 2]], [5, [3, 2]], [6, [3, 3]], [7, [3, 2, 2]], [8, [3, 3, 2]], [10, [3, 3, 2, 2]],
+  ])('%i rows are spread evenly: %j', (n, sizes) => {
+    expect(chunkRows(make(n)).map(page => page.length)).toEqual(sizes);
+  });
+
+  it('never leaves a lone row on the last page, and never holds more than three', () => {
+    for (let n = 4; n <= 40; n++) {
+      const sizes = chunkRows(make(n)).map(page => page.length);
+      expect(Math.max(...sizes)).toBeLessThanOrEqual(3);
+      expect(sizes[sizes.length - 1]).toBeGreaterThanOrEqual(2);
+    }
+  });
+
+  it('keeps the order: 7 rows → 0-2, 3-4, 5-6', () => {
+    expect(chunkRows(make(7))).toEqual([[0, 1, 2], [3, 4], [5, 6]]);
   });
 });
 

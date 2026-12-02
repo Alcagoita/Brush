@@ -36,16 +36,28 @@ interface MallNearbyCardProps {
   onHasContent?: (has: boolean) => void;
 }
 
-/** Rows per page (KAN-522): more than this and the row area becomes a pager. */
+/** Most rows on one page (KAN-522): more than this and the row area becomes a pager. */
 export const MALL_PAGE_SIZE = 3;
 const DOT = 6;
 // Page margin 22 ×2 + card padding 16 ×2: the row area's width before onLayout.
 const ROW_AREA_INSET = 22 * 2 + 16 * 2;
 
-/** Rows split into pages of `size`, order kept. */
+/**
+ * Rows split into the fewest pages of at most `size`, spread evenly, the extra
+ * rows going to the earlier pages: 4 → 2+2, 5 → 3+2, 7 → 3+2+2. A lone row on
+ * the last page left the card feeling unfinished (owner, 2026-12-02). Order kept.
+ */
 export function chunkRows<T>(rows: T[], size: number = MALL_PAGE_SIZE): T[][] {
+  const count = Math.ceil(rows.length / size);
+  const base = count === 0 ? 0 : Math.floor(rows.length / count);
+  const extra = rows.length - base * count;
   const pages: T[][] = [];
-  for (let i = 0; i < rows.length; i += size) { pages.push(rows.slice(i, i + size)); }
+  let at = 0;
+  for (let p = 0; p < count; p++) {
+    const take = base + (p < extra ? 1 : 0);
+    pages.push(rows.slice(at, at + take));
+    at += take;
+  }
   return pages;
 }
 
