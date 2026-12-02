@@ -21,3 +21,20 @@ Owner: is each one a real, open place?
 | 13 | Splash Burger SnackBar | 2024-02-20 | [map](https://www.google.com/maps/search/?api=1&query=37.1251158,-8.3156093) | [node/5759539836](https://www.openstreetmap.org/node/5759539836) | |
 | 14 | Servir Sabores | 2025-10-21 | [map](https://www.google.com/maps/search/?api=1&query=37.0278915,-7.9737483) | [node/13248699740](https://www.openstreetmap.org/node/13248699740) | |
 | 15 | Talho Santa | 2026-01-10 | [map](https://www.google.com/maps/search/?api=1&query=32.859798,-17.1911388) | [node/12468857234](https://www.openstreetmap.org/node/12468857234) | |
+
+## Tier D without a website
+
+75 rows: last OSM edit 2019–2023, only a phone, opening hours or a social page. 10 picked at random (seed 545), north to south.
+
+| # | name | last OSM edit | phone | map | OSM | real? |
+|---:|---|---|---|---|---|---|
+| 1 | Café Restaurante Jardim | 2019-10-02 | +351 276 325771 | [map](https://www.google.com/maps/search/?api=1&query=41.735719,-7.4654909) | [node/6845740634](https://www.openstreetmap.org/node/6845740634) | |
+| 2 | Restaurante “ A Vileira” | 2023-07-20 | +351 273 518 200 | [map](https://www.google.com/maps/search/?api=1&query=41.5834548,-6.532018) | [node/3317387554](https://www.openstreetmap.org/node/3317387554) | |
+| 3 | Restaurante Carmona | 2023-08-06 | +351 273 739 127 | [map](https://www.google.com/maps/search/?api=1&query=41.4003288,-6.3687115) | [node/6709764064](https://www.openstreetmap.org/node/6709764064) | |
+| 4 | Quinta dos Afonsos | 2022-12-28 | +351 22 467 2570 | [map](https://www.google.com/maps/search/?api=1&query=41.1102166,-8.4857705) | [way/587486357](https://www.openstreetmap.org/way/587486357) | |
+| 5 | Churrascaria Jardim das Beiras | 2019-08-22 | +351 938 839 191 | [map](https://www.google.com/maps/search/?api=1&query=40.8195912,-7.5449153) | [node/6736453927](https://www.openstreetmap.org/node/6736453927) | |
+| 6 | O Valdemar | 2021-10-20 | +351 234 746 101 | [map](https://www.google.com/maps/search/?api=1&query=40.4917053,-8.4456491) | [node/9186477664](https://www.openstreetmap.org/node/9186477664) | |
+| 7 | A locomotiva | 2022-11-16 | +351249543494 | [map](https://www.google.com/maps/search/?api=1&query=39.6720224,-8.5373252) | [node/2411765345](https://www.openstreetmap.org/node/2411765345) | |
+| 8 | Snack-Bar Dolphin | 2022-07-18 | +351 295 712 014;+351 918 181 060 | [map](https://www.google.com/maps/search/?api=1&query=39.0119218,-27.9615667) | [node/6516424189](https://www.openstreetmap.org/node/6516424189) | |
+| 9 | O Ardila | 2023-06-09 | +351 285 982 060 | [map](https://www.google.com/maps/search/?api=1&query=38.2114333,-7.2256569) | [node/6540961934](https://www.openstreetmap.org/node/6540961934) | |
+| 10 | Café o Emigrante | 2019-10-26 | +351 284 595 320 | [map](https://www.google.com/maps/search/?api=1&query=37.8068945,-7.499861) | [node/3683486556](https://www.openstreetmap.org/node/3683486556) | |

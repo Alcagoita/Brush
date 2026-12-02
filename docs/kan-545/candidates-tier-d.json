@@ -1,0 +1,50 @@
+[
+ {
+  "osm_id": "node/11278183508",
+  "name": "Restaurante Falesia",
+  "lat": 37.0936743,
+  "lng": -8.182837,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/3686195757",
+  "name": "A Casa do Cura",
+  "lat": 41.968226,
+  "lng": -6.8957185,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/5250314934",
+  "name": "Restaurante Corazón de Las Arribes",
+  "lat": 41.2172729,
+  "lng": -6.6107263,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/8063469669",
+  "name": "Mesón da Lamprea",
+  "lat": 42.1106579,
+  "lng": -8.3356619,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "relation/11842901",
+  "name": "Pousada do Crato",
+  "lat": 39.3068516,
+  "lng": -7.6485831,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "way/1146038834",
+  "name": "Cadafaz Restaurante & Sky Lounge",
+  "lat": 39.4813865,
+  "lng": -7.9569736,
+  "address": "Cadafaz, 6040-052, Gavião",
+  "cuisine_tag": "regional"
+ }
+]

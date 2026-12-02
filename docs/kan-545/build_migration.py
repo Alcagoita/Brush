@@ -14,6 +14,7 @@ Portugal, regional Portuguese food) -> portuguese.
 
     python3 docs/kan-545/build_migration.py > cloudflare/migrations/0119_kan545_osm_restaurants.sql
     python3 docs/kan-545/build_migration.py fastfood > cloudflare/migrations/0120_kan545_osm_fastfood.sql
+    python3 docs/kan-545/build_migration.py tierd > cloudflare/migrations/0121_kan545_osm_tier_d.sql
 
 Writes docs/kan-545/no-cuisine-tag.md alongside.
 """
@@ -40,6 +41,8 @@ NAME_FIX = {'node/11263445399': "Pizzaria D'Aldeia"}
 NAME_TYPE = {'churras': 'barbecue', 'wok': 'asian', 'tappas': 'tapas', 'taqueria': 'mexican',
              'francesinha': 'portuguese'}
 DEFAULT = 'portuguese'
+# The default is wrong across the border: these three are in Spain.
+CUISINE_FIX = {'node/3686195757': ['spanish'], 'node/5250314934': ['spanish'], 'node/8063469669': ['spanish']}
 
 
 def from_name(name):
@@ -68,6 +71,9 @@ BATCHES = {
     'fastfood': ('candidates-fastfood.json', 'kan545-osm-fastfood-20261202', '2026-12-02T22:22:00Z',
                  'OSM fast food (amenity=fast_food, served as restaurant), tiers A + B, each with a cuisine',
                  'no-cuisine-tag-fastfood.md'),
+    'tierd': ('candidates-tier-d.json', 'kan545-osm-tier-d-20261202', '2026-12-02T23:00:00Z',
+              'OSM restaurants from tier D (old edit, contact details) whose website is live and names the place',
+              'no-cuisine-tag-tier-d.md'),
 }
 
 
@@ -80,7 +86,10 @@ def main():
         r = dict(r, name=NAME_FIX.get(r['osm_id'], r['name']), type='restaurant')
         r['dedupe_name'] = normalize_text(r['name'])
         r['cuisines'] = cuisines(r['cuisine_tag'])
-        if not r['cuisines']:
+        if not r['cuisines'] and r['osm_id'] in CUISINE_FIX:
+            r['cuisines'] = CUISINE_FIX[r['osm_id']]
+            held.append(r)
+        elif not r['cuisines']:
             r['cuisines'] = from_name(r['name'])
             held.append(r)
         write.append(r)
