@@ -123,7 +123,7 @@ function getVisual(state: LanternState, palette: Palette): Visual {
     }
     case 'mall':
       return {
-        Icon: ShoppingBagIcon, haloToken: palette.haloPlace, iconColor: palette.text,
+        Icon: ShoppingBagIcon, haloToken: palette.haloMall, iconColor: palette.text,
         label: state.name, pillLabel: placesPill, pillA11y: COPY.lantern.placesPillA11y(state.name),
         ...lit,
       };

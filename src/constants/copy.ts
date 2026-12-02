@@ -1284,6 +1284,7 @@ const en = {
     tryAnotherPlace: 'Try another place',
     tryAnotherPlaceA11y: (task: string) => `Try another place for ${task}`,
     rowA11y: (task: string, place: string) => `${task}, ${place}`,
+    pageA11y: (page: number, total: number) => `Page ${page} of ${total}`,
   },
 
   newTaskSheet2: {
@@ -2514,6 +2515,7 @@ const ptPT: typeof en = {
     tryAnotherPlace: 'Tentar outro local',
     tryAnotherPlaceA11y: (task: string) => `Tentar outro local para ${task}`,
     rowA11y: (task: string, place: string) => `${task}, ${place}`,
+    pageA11y: (page: number, total: number) => `Página ${page} de ${total}`,
   },
 
   newTaskSheet2: {

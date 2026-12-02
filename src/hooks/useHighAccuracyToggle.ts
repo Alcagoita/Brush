@@ -10,11 +10,11 @@
  */
 
 import { useCallback, useRef } from 'react';
-import { Alert } from 'react-native';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import '@react-native-firebase/auth';
 import { COPY } from '../constants/copy';
 import { isBatteryLow } from '../services/battery';
+import { showDialog } from '../services/dialog';
 import {
   closeHighAccuracyWindow,
   openHighAccuracyWindow,
@@ -45,19 +45,20 @@ export function useHighAccuracyToggle(): HighAccuracyToggleState {
     const low = await isBatteryLow();
     if (!stillHere()) { return; }
     if (!low) { openHighAccuracyWindow(uid); return; }
-    Alert.alert(
-      COPY.highAccuracy.batteryTitle,
-      COPY.highAccuracy.batteryOpenBody,
-      [
-        { text: COPY.highAccuracy.notNow, style: 'cancel' },
+    showDialog({
+      title: COPY.highAccuracy.batteryTitle,
+      body: COPY.highAccuracy.batteryOpenBody,
+      actions: [
+        { label: COPY.highAccuracy.notNow },
         {
-          text: COPY.highAccuracy.turnOn,
+          label: COPY.highAccuracy.turnOn,
+          kind: 'primary',
           onPress: () => {
             if (stillHere()) { openHighAccuracyWindow(uid, { batteryWarned: true }); }
           },
         },
       ],
-    );
+    });
   }, [uid]);
 
   return { enabled: until != null, until, toggle };

@@ -3,7 +3,6 @@
  * warns first when the battery is low.
  */
 import { act, renderHook } from '@testing-library/react-native';
-import { Alert } from 'react-native';
 
 const mockOpen = jest.fn();
 const mockClose = jest.fn();
@@ -23,8 +22,9 @@ jest.mock('@react-native-firebase/auth', () => ({}));
 
 import { useHighAccuracyToggle } from '../../src/hooks/useHighAccuracyToggle';
 
-const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
-const buttons = () => alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
+const mockShowDialog = jest.fn();
+jest.mock('../../src/services/dialog', () => ({ showDialog: (...args: unknown[]) => mockShowDialog(...args) }));
+const buttons = () => mockShowDialog.mock.calls[0][0].actions as { label: string; onPress?: () => void }[];
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -49,7 +49,7 @@ it('is on exactly while a window is open', () => {
 it('opens the window straight away with a healthy battery', async () => {
   await flip(true);
   expect(mockOpen).toHaveBeenCalledWith('uid-1');
-  expect(alert).not.toHaveBeenCalled();
+  expect(mockShowDialog).not.toHaveBeenCalled();
 });
 
 it('closes it when switched off', async () => {
@@ -60,9 +60,9 @@ it('closes it when switched off', async () => {
 it('warns first when the battery is low, and opens nothing until the user says so', async () => {
   mockLow.mockResolvedValue(true);
   await flip(true);
-  expect(alert.mock.calls[0][0]).toBe('Careful with your battery');
+  expect(mockShowDialog.mock.calls[0][0].title).toBe('Careful with your battery');
   expect(mockOpen).not.toHaveBeenCalled();
-  expect(buttons().map(b => b.text)).toEqual(['Not now', 'Turn it on']);
+  expect(buttons().map(b => b.label)).toEqual(['Not now', 'Turn it on']);
 
   act(() => { buttons()[1].onPress?.(); });
   expect(mockOpen).toHaveBeenCalledWith('uid-1', { batteryWarned: true });

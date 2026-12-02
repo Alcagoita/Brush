@@ -2,7 +2,7 @@
  * KAN-521 — when the battery turns low with the window open, ask once.
  */
 import { act, renderHook } from '@testing-library/react-native';
-import { Alert, AppState } from 'react-native';
+import { AppState } from 'react-native';
 
 const mockLow = jest.fn();
 let mockPowerChange: () => void = () => {};
@@ -26,7 +26,9 @@ jest.mock('../../src/services/highAccuracy', () => ({
 
 import { useHighAccuracyUpkeep } from '../../src/hooks/useHighAccuracyUpkeep';
 
-const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+const mockDialog = jest.fn();
+const alert = mockDialog;
+jest.mock('../../src/services/dialog', () => ({ showDialog: (...args: unknown[]) => mockDialog(...args) }));
 const flush = () => act(async () => { for (let i = 0; i < 5; i++) { await Promise.resolve(); } });
 
 beforeEach(() => {
@@ -49,8 +51,8 @@ it('asks whether to keep it on when the battery turns low, only once', async () 
   await flush();
 
   expect(alert).toHaveBeenCalledTimes(1);
-  const buttons = alert.mock.calls[0][2] as { text: string; onPress?: () => void }[];
-  expect(buttons.map(b => b.text)).toEqual(['Turn it off', 'Keep it on']);
+  const buttons = alert.mock.calls[0][0].actions as { label: string; onPress?: () => void }[];
+  expect(buttons.map(b => b.label)).toEqual(['Turn it off', 'Keep it on']);
   act(() => { buttons[0].onPress?.(); });
   expect(mockClose).toHaveBeenCalledWith('uid-1');
 });

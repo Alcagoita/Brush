@@ -10,9 +10,10 @@
  */
 
 import { useEffect } from 'react';
-import { Alert, AppState } from 'react-native';
+import { AppState } from 'react-native';
 import { COPY } from '../constants/copy';
 import { isBatteryLow, onPowerChange, subscribeBatterySaver } from '../services/battery';
+import { showDialog } from '../services/dialog';
 import {
   checkHighAccuracyOnForeground,
   closeHighAccuracyWindow,
@@ -31,14 +32,14 @@ async function askIfBatteryTurnedLow(uid: string): Promise<void> {
   // the screen while reading. Left unanswered, the next return to the app asks.
   if (getHighAccuracyUntil() !== until || isBatteryAnswered() || AppState.currentState !== 'active') { return; }
   markBatteryAnswered();
-  Alert.alert(
-    COPY.highAccuracy.batteryTitle,
-    COPY.highAccuracy.batteryKeepBody,
-    [
-      { text: COPY.highAccuracy.turnOff, onPress: () => closeHighAccuracyWindow(uid) },
-      { text: COPY.highAccuracy.keepOn },
+  showDialog({
+    title: COPY.highAccuracy.batteryTitle,
+    body: COPY.highAccuracy.batteryKeepBody,
+    actions: [
+      { label: COPY.highAccuracy.turnOff, onPress: () => closeHighAccuracyWindow(uid) },
+      { label: COPY.highAccuracy.keepOn, kind: 'primary' },
     ],
-  );
+  });
 }
 
 export function useHighAccuracyUpkeep(uid: string | undefined): void {

@@ -20,7 +20,7 @@ jest.mock('../../src/theme', () => ({
       bg: '#fff', surface: '#f6f5f1', surface2: '#efeeea',
       text: '#000', muted: '#999', faint: '#ccc', line: '#ddd', accent: '#e8a86a',
       nearTint: '#fdf7f0', nearTint2: '#f9ede0', nearBorder: '#e8c9a0', nearText: '#7a4a20',
-      ringFill: '#db9657', haloHome: '#db9657', haloPlace: '#e8a86a', haloUnset: '#8b857a',
+      ringFill: '#db9657', haloHome: '#db9657', haloPlace: '#e8a86a', haloMall: '#8a8540',haloUnset: '#8b857a',
     },
   }),
 }));
