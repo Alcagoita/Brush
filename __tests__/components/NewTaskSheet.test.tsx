@@ -824,6 +824,17 @@ describe('"More details" navigation', () => {
     expect(saved).not.toHaveProperty('poiBrand');
   });
 
+  it('the name field sits below the tabs with the same spacing as the chain list (KAN-544)', () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A gym you name'));
+    const style = StyleSheet.flatten(screen.getByTestId('gym-name-field').props.style);
+    expect(style.paddingTop).toBe(8);
+    expect(style.paddingLeft).toBe(22);
+    expect(style.paddingRight).toBe(22);
+  });
+
   it('"Your gym" with only spaces typed cannot be added', () => {
     renderSheet();
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');

@@ -933,7 +933,9 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                     />
                   </View>
                   {gymChoice === 'name' && (
-                    <View style={styles.fieldPad}>
+                    // The same padding as the chain list and the Store brand
+                    // field below the selector: 22 at the sides, 8 above.
+                    <View style={[styles.foodTypePad, styles.storeBrandPad]} testID="gym-name-field">
                       <TextInput
                         style={[styles.titleInput, { backgroundColor: palette.surface, borderColor: palette.line, color: palette.text }]}
                         value={gymName}
