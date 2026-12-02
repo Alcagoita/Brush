@@ -327,6 +327,7 @@ service cloud.firestore {
           'restaurantFoodType',
           'financialServiceKind',
           'poiBrand',
+          'poiNameQuery',
           'completedPlaceId',
           'completedPlaceName',
           'completedPoiType',
@@ -353,6 +354,9 @@ service cloud.firestore {
         && (!('poi' in data.keys()) || validPoiType(data.poi))
         && (!('storeSubtype' in data.keys()) ||
           (data.poi == 'store' && !('poiBrand' in data.keys()) && validString(data.storeSubtype, 50)))
+        // KAN-544 "Your gym": a typed name, on a gym task, never beside a brand.
+        && (!('poiNameQuery' in data.keys()) ||
+          (data.poi == 'gym' && !('poiBrand' in data.keys()) && validNonEmptyString(data.poiNameQuery, 60)))
         && (!('restaurantFoodType' in data.keys()) ||
           (data.poi == 'restaurant' && validRestaurantFoodType(data.restaurantFoodType)))
         && (!('financialServiceKind' in data.keys()) ||

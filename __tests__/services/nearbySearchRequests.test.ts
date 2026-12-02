@@ -100,6 +100,17 @@ describe('buildNearbySearchRequests', () => {
       .toEqual([{ key: 'gym:brand:Solinca', type: 'gym', brand: 'Solinca' }]);
   });
 
+  it('a "Your gym" task asks for the plain gym type once, beside any chain requests (KAN-544)', () => {
+    expect(buildNearbySearchRequests([
+      { poi: 'gym', title: 'Walk there', poiNameQuery: 'Walk to Fitness' },
+      { poi: 'gym', title: 'Again', poiNameQuery: 'Fitness UP' },
+      { poi: 'gym', title: 'Train at Solinca', poiBrand: 'Solinca' },
+    ])).toEqual([
+      { key: 'gym', type: 'gym' },
+      { key: 'gym:brand:Solinca', type: 'gym', brand: 'Solinca' },
+    ]);
+  });
+
   it('uses precise Financial service kind buckets, with a broad bucket only for generic tasks', () => {
     expect(buildNearbySearchRequests([
       { poi: 'financial_service', title: 'Pay Cofidis', financialServiceKind: 'consumer_credit' },

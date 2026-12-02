@@ -66,8 +66,13 @@ import {
   inferStoreSubtype,
   type StoreSubtype,
 } from '../services/storeSubtypes';
-import { findBrandInText, isCanonicalBrandForType, poiTypeAllowsAnyBrand, poiTypeRequiresBrand } from '../services/brandDictionary';
+import { findBrandInText, GYM_NAME_MAX, isCanonicalBrandForType, poiTypeAllowsAnyBrand, poiTypeRequiresBrand } from '../services/brandDictionary';
 import { inferFinancialServiceKind, type FinancialServiceKind } from '../services/financialServiceKinds';
+
+/** A gym task that needs no chain: "Any gym", or "Your gym" with a name typed (KAN-544). */
+function gymAnswered(poi: string | null, choice: 'any' | 'chain' | 'name', name: string): boolean {
+  return poiTypeAllowsAnyBrand(poi) && (choice === 'any' || (choice === 'name' && name.trim().length > 0));
+}
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -235,7 +240,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     const [storeSubtypeTouched, setStoreSubtypeTouched] = useState(false);
     const [storeDetailMode, setStoreDetailMode] = useState<'type' | 'brand'>('type');
     // A gym is any gym, or one chain (KAN-544). Bank has no such choice.
-    const [gymChoice, setGymChoice] = useState<'any' | 'chain'>('any');
+    const [gymChoice, setGymChoice] = useState<'any' | 'chain' | 'name'>('any');
+    const [gymName, setGymName] = useState('');
     const [poiBrand, setPoiBrand] = useState<string | null>(null);
     const [poiBrandTouched, setPoiBrandTouched] = useState(false);
     const previousBrandPoiRef = useRef<string | null>(poi);
@@ -323,6 +329,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       setStoreSubtypeTouched(false);
       setStoreDetailMode('type');
       setGymChoice('any');
+      setGymName('');
       setPoiBrand(null);
       setPoiBrandTouched(false);
       setSuggestedPoi(null);
@@ -447,7 +454,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     );
     const canSubmit = title.trim().length > 0 && poi !== null && hasRequiredStoreDetail && (
       !poiTypeRequiresBrand(poi)
-      || (poiTypeAllowsAnyBrand(poi) && gymChoice === 'any')
+      || gymAnswered(poi, gymChoice, gymName)
       || isCanonicalBrandForType(poi, poiBrand)
     );
 
@@ -462,7 +469,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         setStoreSubtypeTouched(false);
         setStoreDetailMode('type');
       }
-      if (poi !== 'gym') { setGymChoice('any'); }
+      if (poi !== 'gym') { setGymChoice('any'); setGymName(''); }
       if (previousBrandPoiRef.current !== poi || (!poiTypeRequiresBrand(poi) && poi !== 'store')) {
         setPoiBrand(null);
         setPoiBrandTouched(false);
@@ -526,7 +533,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
           ? isCanonicalBrandForType('store', poiBrand)
           : Boolean(storeSubtype && storeSubtype !== 'any')
       );
-      if (!trimmed || !poi || !uid || submitting || !canSaveStoreDetail || (poiTypeRequiresBrand(poi) && !(poiTypeAllowsAnyBrand(poi) && gymChoice === 'any') && !isCanonicalBrandForType(poi, poiBrand))) { return; }
+      if (!trimmed || !poi || !uid || submitting || !canSaveStoreDetail || (poiTypeRequiresBrand(poi) && !gymAnswered(poi, gymChoice, gymName) && !isCanonicalBrandForType(poi, poiBrand))) { return; }
 
       setSubmitting(true);
       try {
@@ -538,7 +545,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
           ...(poi === 'store' && storeDetailMode === 'type' && storeSubtype && storeSubtype !== 'any' ? { storeSubtype } : {}),
           ...(poi === 'restaurant' && restaurantFoodType ? { restaurantFoodType } : {}),
           ...(poi === 'financial_service' && financialServiceKind ? { financialServiceKind } : {}),
-          ...((poiTypeRequiresBrand(poi) || poi === 'store') && !(poiTypeAllowsAnyBrand(poi) && gymChoice === 'any') && isCanonicalBrandForType(poi, poiBrand) ? { poiBrand: poiBrand! } : {}),
+          ...((poiTypeRequiresBrand(poi) || poi === 'store') && !(poiTypeAllowsAnyBrand(poi) && gymChoice !== 'chain') && isCanonicalBrandForType(poi, poiBrand) ? { poiBrand: poiBrand! } : {}),
+          ...(poiTypeAllowsAnyBrand(poi) && gymChoice === 'name' && gymName.trim() ? { poiNameQuery: gymName.trim().slice(0, GYM_NAME_MAX) } : {}),
         });
         // KAN-249 learn-back — only meaningful when a suggestion actually
         // fired for THIS title. Inference is skipped once the carousel is
@@ -567,7 +575,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         console.warn('[NewTaskSheet] addTask failed', err);
         setSubmitting(false);
       }
-    }, [title, category, poi, storeDetailMode, gymChoice, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, suggestedPoi, suggestedTitle, uid, submitting]);
+    }, [title, category, poi, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, suggestedPoi, suggestedTitle, uid, submitting]);
 
     const handleMoreDetails = useCallback(() => {
       handleClose();
@@ -587,12 +595,16 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
           initialFinancialServiceKind: financialServiceKind ?? undefined,
           initialFinancialServiceKindExplicitlySelected: financialServiceKindTouched,
         } : {}),
-        ...((poiTypeRequiresBrand(poi) || poi === 'store') && !(poiTypeAllowsAnyBrand(poi) && gymChoice === 'any') && poiBrand ? { initialPoiBrand: poiBrand } : {}),
-        // "A chain" with no chain picked yet must not reopen as "Any gym".
-        ...(poi === 'gym' && gymChoice === 'chain' ? { initialGymChain: true } : {}),
+        ...((poiTypeRequiresBrand(poi) || poi === 'store') && !(poiTypeAllowsAnyBrand(poi) && gymChoice !== 'chain') && poiBrand ? { initialPoiBrand: poiBrand } : {}),
+        // "A chain" with no chain picked yet, or "Your gym" with its name, must
+        // not reopen as "Any gym".
+        ...(poi === 'gym' && gymChoice !== 'any' ? {
+          initialGymChoice: gymChoice,
+          ...(gymChoice === 'name' && gymName.trim() ? { initialGymName: gymName.trim() } : {}),
+        } : {}),
         initialPoiExplicitlySelected: poiTouched,
       }), 80);
-    }, [handleClose, uid, title, category, poi, gymChoice, storeSubtype, storeSubtypeTouched, restaurantFoodType, financialServiceKind, financialServiceKindTouched, poiBrand, poiTouched]);
+    }, [handleClose, uid, title, category, poi, gymChoice, gymName, storeSubtype, storeSubtypeTouched, restaurantFoodType, financialServiceKind, financialServiceKindTouched, poiBrand, poiTouched]);
 
     const keyboardSafeSheetHeight = keyboardHeight > 0
       ? Math.max(SCREEN_H - keyboardHeight - insets.top, 0)
@@ -897,27 +909,44 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                   </View>
                   <View style={styles.storeDetailModePad}>
                     <StoreDetailModeSelector
-                      value={gymChoice === 'any' ? 'type' : 'brand'}
+                      value={gymChoice === 'any' ? 'type' : gymChoice === 'chain' ? 'brand' : 'name'}
                       labels={{
                         type: COPY.newTaskSheet.gymAny,
                         typeA11y: COPY.newTaskSheet.gymAnyA11y,
                         brand: COPY.newTaskSheet.gymChain,
                         brandA11y: COPY.newTaskSheet.gymChainA11y,
+                        name: COPY.newTaskSheet.gymName,
+                        nameA11y: COPY.newTaskSheet.gymNameA11y,
                       }}
                       onSelect={mode => {
-                        if (mode === 'type') {
-                          setGymChoice('any');
-                          setPoiBrand(null);
-                          // A deliberate choice must not be overwritten by the
-                          // title's automatic brand inference.
-                          setPoiBrandTouched(true);
-                        } else {
+                        if (mode === 'brand') {
                           setGymChoice('chain');
                           setPoiBrandTouched(false);
+                          return;
                         }
+                        setGymChoice(mode === 'name' ? 'name' : 'any');
+                        setPoiBrand(null);
+                        // A deliberate choice must not be overwritten by the
+                        // title's automatic brand inference.
+                        setPoiBrandTouched(true);
                       }}
                     />
                   </View>
+                  {gymChoice === 'name' && (
+                    <View style={styles.fieldPad}>
+                      <TextInput
+                        style={[styles.titleInput, { backgroundColor: palette.surface, borderColor: palette.line, color: palette.text }]}
+                        value={gymName}
+                        onChangeText={setGymName}
+                        placeholder={COPY.newTaskSheet.gymNamePlaceholder}
+                        placeholderTextColor={palette.muted}
+                        autoCapitalize="words"
+                        maxLength={GYM_NAME_MAX}
+                        returnKeyType="done"
+                        accessibilityLabel={COPY.newTaskSheet.gymNameInputA11y}
+                      />
+                    </View>
+                  )}
                   {gymChoice === 'chain' && (
                     <View style={styles.foodTypePad}>
                       <BrandSelector

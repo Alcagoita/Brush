@@ -792,7 +792,7 @@ describe('"More details" navigation', () => {
     fireEvent.press(screen.getByLabelText('More details'));
     await waitFor(() => {
       expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', expect.objectContaining({
-        initialPoi: 'gym', initialGymChain: true,
+        initialPoi: 'gym', initialGymChoice: 'chain',
       }));
     }, { timeout: 500 });
     expect(mockNavigateTo.mock.calls[0][1]).not.toHaveProperty('initialPoiBrand');
@@ -805,7 +805,58 @@ describe('"More details" navigation', () => {
     fireEvent.press(screen.getByLabelText('More details'));
     await waitFor(() => expect(mockNavigateTo).toHaveBeenCalled(), { timeout: 500 });
     expect(mockNavigateTo.mock.calls[0][1]).not.toHaveProperty('initialPoiBrand');
-    expect(mockNavigateTo.mock.calls[0][1]).not.toHaveProperty('initialGymChain');
+    expect(mockNavigateTo.mock.calls[0][1]).not.toHaveProperty('initialGymChoice');
+  });
+
+  it('adds a Gym task with the name the user typed for "Your gym" (KAN-544)', async () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A gym you name'));
+    expect(screen.queryByLabelText('Solinca')).toBeNull();
+    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+
+    fireEvent.changeText(screen.getByLabelText("Your gym's name"), '  Walk to Fitness ');
+    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(false);
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    const saved = mockAddTask.mock.calls[0][1];
+    expect(saved).toEqual(expect.objectContaining({ poi: 'gym', poiNameQuery: 'Walk to Fitness' }));
+    expect(saved).not.toHaveProperty('poiBrand');
+  });
+
+  it('"Your gym" with only spaces typed cannot be added', () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A gym you name'));
+    fireEvent.changeText(screen.getByLabelText("Your gym's name"), '   ');
+    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+  });
+
+  it('switching from "Your gym" back to "Any gym" drops the typed name', async () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A gym you name'));
+    fireEvent.changeText(screen.getByLabelText("Your gym's name"), 'Walk to Fitness');
+    fireEvent.press(screen.getByLabelText('Any gym, not a particular chain'));
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask.mock.calls[0][1]).not.toHaveProperty('poiNameQuery');
+  });
+
+  it('"Your gym" and its typed name go through More details (KAN-544)', async () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A gym you name'));
+    fireEvent.changeText(screen.getByLabelText("Your gym's name"), 'Walk to Fitness');
+    fireEvent.press(screen.getByLabelText('More details'));
+    await waitFor(() => {
+      expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', expect.objectContaining({
+        initialPoi: 'gym', initialGymChoice: 'name', initialGymName: 'Walk to Fitness',
+      }));
+    }, { timeout: 500 });
+    expect(mockNavigateTo.mock.calls[0][1]).not.toHaveProperty('initialPoiBrand');
   });
 
   it('a picked gym chain still goes through More details', async () => {

@@ -8,6 +8,7 @@ import {
   filterBrandPlacesForTasks,
   isCanonicalBrandForType,
   poiTypeAllowsAnyBrand,
+  placeNameMatchesQuery,
 } from '../../src/services/brandDictionary';
 
 describe('brandDictionary', () => {
@@ -95,6 +96,66 @@ describe('brandDictionary', () => {
     expect(brandTaskMatchesPlace({ poi: 'gym' }, { brand: null })).toBe(true);
     expect(brandTaskMatchesPlace({ poi: 'gym', poiBrand: '' }, { brand: 'Fitness Hut' })).toBe(true);
     expect(brandTaskMatchesPlace({ poi: 'gym', poiBrand: 'Solinca' }, { brand: null })).toBe(false);
+  });
+
+  describe('"Your gym": the name the user typed (KAN-544)', () => {
+    // The gyms the API served within 1.5 km of 38.79806, -9.17917 (Odivelas).
+    const places = [
+      { name: 'Walk to Fitness', brand: null },
+      { name: 'CrossFit Odivelas', brand: null },
+      { name: 'Rise Up Fitness Studio', brand: null },
+      { name: 'Fitnessworx Odivelas', brand: null },
+      { name: 'Fitness UP Odivelas', brand: null },
+      { name: 'Element Gyms - Odivelas', brand: 'Element' },
+    ];
+    const names = (query: string) => places
+      .filter(place => brandTaskMatchesPlace({ poi: 'gym', poiNameQuery: query }, place))
+      .map(place => place.name);
+
+    it('"Walk to Fitness" finds exactly that gym', () => {
+      expect(names('Walk to Fitness')).toEqual(['Walk to Fitness']);
+    });
+
+    it('a single word finds every gym carrying it as a whole word, not as part of another', () => {
+      expect(names('Fitness')).toEqual(['Walk to Fitness', 'Rise Up Fitness Studio', 'Fitness UP Odivelas']);
+    });
+
+    it('ignores case, accents, punctuation and word order', () => {
+      expect(placeNameMatchesQuery('Ginásio Clube Odivelas', 'ginasio  CLUBE')).toBe(true);
+      expect(placeNameMatchesQuery('Element Gyms - Odivelas', 'odivelas, element')).toBe(true);
+      expect(placeNameMatchesQuery("Fitness UP", "fitness-up")).toBe(true);
+    });
+
+    it('every typed word has to be there', () => {
+      expect(placeNameMatchesQuery('Walk to Fitness', 'Walk to Fitness Odivelas')).toBe(false);
+    });
+
+    it('a blank name matches nothing, never everything', () => {
+      expect(placeNameMatchesQuery('Walk to Fitness', '   ')).toBe(false);
+      expect(placeNameMatchesQuery('Walk to Fitness', null)).toBe(false);
+      expect(brandTaskMatchesPlace({ poi: 'gym', poiNameQuery: '   ' }, { name: 'Walk to Fitness' })).toBe(true);
+    });
+
+    it('a place with no name matches no typed name', () => {
+      expect(placeNameMatchesQuery(null, 'Fitness')).toBe(false);
+    });
+
+    it('a chain on the task still wins over a typed name', () => {
+      expect(brandTaskMatchesPlace({ poi: 'gym', poiBrand: 'Solinca', poiNameQuery: 'Fitness' },
+        { name: 'Walk to Fitness', brand: null })).toBe(false);
+    });
+
+    it('a typed name never touches a bank task', () => {
+      expect(brandTaskMatchesPlace({ poi: 'bank', poiNameQuery: 'Fitness' }, { name: 'Fitness', brand: null })).toBe(false);
+    });
+
+    it('filters a place list down to the gyms the typed name finds', () => {
+      expect(filterBrandPlacesForTasks('gym', places, [{ poi: 'gym', poiNameQuery: 'Walk to Fitness' }]))
+        .toEqual([places[0]]);
+      expect(filterBrandPlacesForTasks('gym', places, [
+        { poi: 'gym', poiNameQuery: 'Walk to Fitness' }, { poi: 'gym', poiBrand: 'Element' },
+      ])).toEqual([places[0], places[5]]);
+    });
   });
 
   it('keeps a local gym when any task wants any gym, and only the chain for a chain task', () => {
