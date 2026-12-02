@@ -13,6 +13,7 @@ kebab -> doner_kebab, italian_pizza -> pizza, and OSM's `regional` (in
 Portugal, regional Portuguese food) -> portuguese.
 
     python3 docs/kan-545/build_migration.py > cloudflare/migrations/0119_kan545_osm_restaurants.sql
+    python3 docs/kan-545/build_migration.py fastfood > cloudflare/migrations/0120_kan545_osm_fastfood.sql
 
 Writes docs/kan-545/no-cuisine-tag.md alongside.
 """
@@ -59,8 +60,21 @@ def cuisines(tag):
     return out
 
 
+BATCHES = {
+    # name: (candidates file, run id, imported at, header, no-cuisine doc)
+    'ab': ('candidates.json', RUN_ID, IMPORTED_AT,
+           'independent OSM restaurants, each with a cuisine (tiers A + B of docs/kan-545/osm-restaurants-evidence.md)',
+           'no-cuisine-tag.md'),
+    'fastfood': ('candidates-fastfood.json', 'kan545-osm-fastfood-20261202', '2026-12-02T22:22:00Z',
+                 'OSM fast food (amenity=fast_food, served as restaurant), tiers A + B, each with a cuisine',
+                 'no-cuisine-tag-fastfood.md'),
+}
+
+
 def main():
-    rows = json.load(open(os.path.join(HERE, 'candidates.json')))
+    batch = sys.argv[1] if len(sys.argv) > 1 else 'ab'
+    src, run_id, imported_at, header, doc = BATCHES[batch]
+    rows = json.load(open(os.path.join(HERE, src)))
     write, held = [], []
     for r in rows:
         r = dict(r, name=NAME_FIX.get(r['osm_id'], r['name']), type='restaurant')
@@ -71,14 +85,13 @@ def main():
             held.append(r)
         write.append(r)
 
-    print(f'-- KAN-545. {len(write)} independent OSM restaurants, each with a cuisine (tiers A + B of '
-          'docs/kan-545/osm-restaurants-evidence.md).')
-    print('-- Owner, 2026-12-02: all 112 valid unless already in the DB (none is); '
+    print(f'-- KAN-545. {len(write)} {header}.')
+    print(f'-- Owner, 2026-12-02: all {len(write)} valid unless already in the DB (none is); '
           f'{len(held)} without a cuisine tag take the type in the name, else portuguese '
-          '(docs/kan-545/no-cuisine-tag.md).')
+          f'(docs/kan-545/{doc}).')
     print('-- Built by docs/kan-545/build_migration.py. Rejection guard inside the SQL.')
-    print(f"-- Withdraw with: UPDATE curated_poi SET status = 'removed' WHERE import_run_id = '{RUN_ID}';")
-    for s in ia.statements(write, IMPORTED_AT, RUN_ID):
+    print(f"-- Withdraw with: UPDATE curated_poi SET status = 'removed' WHERE import_run_id = '{run_id}';")
+    for s in ia.statements(write, imported_at, run_id):
         print(s)
     attrs = [f"({sql_escape(ia.POI_ID_PREFIX + r['osm_id'])}, 'food_cuisine', {sql_escape(c)})"
              for r in write for c in r['cuisines']]
@@ -86,13 +99,13 @@ def main():
         print(s)
 
     lines = ['# KAN-545 — no cuisine in OSM', '',
-             f'{len(held)} of the 112 have no usable `cuisine` tag. Owner, 2026-12-02: written with the '
+             f'{len(held)} of the {len(write)} have no usable `cuisine` tag. Owner, 2026-12-02: written with the '
              'type the name states, else portuguese.', '',
              '| OSM | name | cuisine tag | written as | map |', '|---|---|---|---|---|']
     for r in held:
         lines.append(f"| [{r['osm_id']}](https://www.openstreetmap.org/{r['osm_id']}) | {r['name']} "
                      f"| {r['cuisine_tag'] or ''} | {', '.join(r['cuisines'])} | [map](https://www.google.com/maps?q={r['lat']},{r['lng']}) |")
-    open(os.path.join(HERE, 'no-cuisine-tag.md'), 'w').write('\n'.join(lines) + '\n')
+    open(os.path.join(HERE, doc), 'w').write('\n'.join(lines) + '\n')
 
 
 if __name__ == '__main__':
