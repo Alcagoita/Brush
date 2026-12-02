@@ -8,7 +8,7 @@ A CALDEIRA	restaurant			held elsewhere in Portugal
 Abbraccio	ice_cream			OSM ice_cream
 Açaí Concept	restaurant			held elsewhere in Portugal
 ACASCATA	restaurant			ruled by a person
-ACP	store	auto_parts_and_supply		ruled by a person
+ACP	motoring_services		financial_service	ruled by a person
 ACTIVOBANK	bank			held elsewhere in Portugal
 ADIDAS	store	shoes		held elsewhere in Portugal
 Adolfo Dominguez	store	clothing		held elsewhere in Portugal
@@ -32,7 +32,7 @@ BOSS	store	clothing		OSM clothes
 BOUTIQUE DOS RELÓGIOS PLUS	store	jewelry		held elsewhere in Portugal
 BOWLS	restaurant			held elsewhere in Portugal
 Braza	restaurant			OSM restaurant
-BROWNIE	store	clothing		OSM clothes
+BROWNIE	store	womens_clothing		ruled by a person
 BURGER KING	restaurant			held elsewhere in Portugal
 CAFÉ JERONYMO	cafe			ruled by a person
 CAFÉ JOYEUX	cafe			ruled by a person
@@ -42,8 +42,8 @@ CALZEDONIA	store	clothing		held elsewhere in Portugal
 Cata Vassalo	store	jewelry		held elsewhere in Portugal
 CELEIRO	supermarket			OSM supermarket
 CENTROXOGO	store	toys		held elsewhere in Portugal
-Chaviarte	shoe_repair			ruled by a person
-CHAVIARTE PREMIUM	shoe_repair			ruled by a person
+Chaviarte	locksmith			ruled by a person
+CHAVIARTE PREMIUM	locksmith			ruled by a person
 CHICCO	store	clothing		held elsewhere in Portugal
 CINEMAS NOS	movie_theater			ruled by a person
 Claudie Pierlot	store	womens_clothing		held elsewhere in Portugal
@@ -91,7 +91,7 @@ H3 – NEW HAMBURGOLOGY	restaurant			held elsewhere in Portugal
 HÄAGEN-DAZS	ice_cream			held elsewhere in Portugal
 HACKETT LONDON	store	clothing		OSM clothes
 HAPPY FOOD	restaurant			ruled by a person
-Hawkers	store	eyewear_and_optician		OSM optician
+Hawkers	store	sunglasses		ruled by a person
 HEBE GYROS	restaurant			held elsewhere in Portugal
 HeyDoc	clinic			ruled by a person
 HOFF	store	shoes		OSM shoes
@@ -99,7 +99,7 @@ HOSS INTROPIA	store	womens_clothing		ruled by a person
 Hummy	bakery			OSM confectionery
 INÊS PEREIRA CABELEIREIROS	hairdresser			ruled by a person
 INTIMISSIMI	store	clothing		held elsewhere in Portugal
-INTIMISSIMI UOMO	store	clothing		held elsewhere in Portugal
+INTIMISSIMI UOMO	store	mens_clothing		ruled by a person
 ISERVICES	phone_repair			ruled by a person
 ISTORE	store	electronics		held elsewhere in Portugal
 ITALIAN REPUBLIC	restaurant			held elsewhere in Portugal
@@ -195,7 +195,7 @@ PIZZA HUT	restaurant			held elsewhere in Portugal
 PIZZA HUT DELIVERY	restaurant			ruled by a person
 PLOOM	tobacco			OSM tobacco
 PLURICOSMÉTICA	store	beauty		ruled by a person
-Point Fort Fichet	shoe_repair			ruled by a person
+Point Fort Fichet	locksmith			ruled by a person
 Poke House	restaurant			held elsewhere in Portugal
 Polo Ralph Lauren	store	clothing		OSM clothes
 PORTUGÁLIA BALCÃO	restaurant			ruled by a person
@@ -250,7 +250,7 @@ THE BODY SHOP	store	beauty		held elsewhere in Portugal
 THE NORTH FACE	store	clothing		held elsewhere in Portugal
 TIENDA ANIMAL	store	pet		ruled by a person
 TIFFOSI	store	clothing		held elsewhere in Portugal
-TIMBERLAND	store	clothing		OSM clothes
+TIMBERLAND	store	shoes		ruled by a person
 TOMATINO	restaurant			held elsewhere in Portugal
 TOMMY HILFIGER	store	clothing		OSM clothes
 Top Atlântico	travel_agency			ruled by a person

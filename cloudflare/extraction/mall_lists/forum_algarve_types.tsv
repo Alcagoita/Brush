@@ -3,7 +3,7 @@
 # every other row of evidence here.
 name	poi_type	store_kind	extra_types	evidence
 1920 Barber Shop	barber			ruled by a person
-ACP	store	auto_parts_and_supply		ruled by a person
+ACP	motoring_services		financial_service	ruled by a person
 Alberto Oculista	store	eyewear_and_optician		held elsewhere in Portugal
 Aldo	store	shoes		held elsewhere in Portugal
 Arcádia	bakery		cafe	ruled by a person
@@ -52,7 +52,7 @@ Massimo Dutti	store	clothing		held elsewhere in Portugal
 Mayoral	store	clothing		held elsewhere in Portugal
 McDonald's	restaurant			ruled by a person
 MEO	store	phone		held elsewhere in Portugal
-Mister Minit	shoe_repair			ruled by a person
+Mister Minit	shoe_repair		locksmith	ruled by a person
 Mr. Blue	store	clothing		held elsewhere in Portugal
 MultiOpticas	store	eyewear_and_optician		held elsewhere in Portugal
 Mundo do Café	cafe			held elsewhere in Portugal

@@ -18,7 +18,7 @@ Area	store	furniture		held elsewhere in Portugal
 Arezzo	store	shoes		held elsewhere in Portugal
 Auchan Gourmet	supermarket			ruled by a person
 Auchan Tecnologia	store	home		OSM houseware
-Automóvel Club de Portugal	store	auto_parts_and_supply		ruled by a person
+Automóvel Club de Portugal	motoring_services		financial_service	ruled by a person
 Açaí Natura	restaurant			held elsewhere in Portugal
 BAEBE	store	beauty		ruled by a person
 Balthazar por Confeitaria Nacional	bakery			ruled by a person
@@ -31,7 +31,7 @@ Big Foot	store	shoes		ruled by a person
 Bimba Y Lola	store	clothing		OSM clothes
 Block House	restaurant			held elsewhere in Portugal
 Boss Store	store	clothing		ruled by a person
-Botaminuto	shoe_repair			ruled by a person
+Botaminuto	shoe_repair		locksmith	ruled by a person
 Boutique dos Relógios	store	jewelry		held elsewhere in Portugal
 Boutique dos Relógios Plus	store	jewelry		held elsewhere in Portugal
 Bricolage	store	hardware		ruled by a person

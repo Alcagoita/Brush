@@ -22,7 +22,7 @@ BOSS STORE	store	clothing		ruled by a person
 BOUTIQUE DOS RELÓGIOS	store	jewelry		held elsewhere in Portugal
 BOUTIQUE NESPRESSO	supermarket			held elsewhere in Portugal
 BRASA RIO	restaurant			held elsewhere in Portugal
-BROWNIE	store	clothing		OSM clothes
+BROWNIE	store	womens_clothing		ruled by a person
 CALZEDONIA	store	clothing		held elsewhere in Portugal
 CAMPO EM FLOR	florist			held elsewhere in Portugal
 CELEIRO	supermarket			OSM supermarket
@@ -70,7 +70,7 @@ MASSIMO DUTTI	store	clothing		held elsewhere in Portugal
 MCDONALD'S	restaurant			ruled by a person
 MEO	store	phone		held elsewhere in Portugal
 MERRELL CAT	store	shoes		ruled by a person
-MISTER MINIT	shoe_repair			ruled by a person
+MISTER MINIT	shoe_repair		locksmith	ruled by a person
 MR. BLUE	store	clothing		held elsewhere in Portugal
 MULTIOPTICAS	store	eyewear_and_optician		held elsewhere in Portugal
 NATA LISBOA	cafe			OSM cafe
