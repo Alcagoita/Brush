@@ -115,6 +115,14 @@ export function poiTypeRequiresBrand(poiType: string | null | undefined): poiTyp
   return poiType === 'gym' || poiType === 'bank';
 }
 
+/**
+ * A gym may be saved with no chain at all: "any gym" (KAN-544). A bank may not,
+ * because a bank task is about your bank.
+ */
+export function poiTypeAllowsAnyBrand(poiType: string | null | undefined): poiType is 'gym' {
+  return poiType === 'gym';
+}
+
 /** Store brands are optional, unlike the required Gym/Bank choices. */
 export function poiTypeSupportsBrand(poiType: string | null | undefined): poiType is 'gym' | 'bank' | 'store' {
   return poiTypeRequiresBrand(poiType) || poiType === 'store';
@@ -138,7 +146,9 @@ export function brandTaskMatchesPlace(task: BrandTaskLike, place: BrandPlaceLike
   if (typeof task.poiBrand === 'string' && task.poiBrand.length > 0) {
     return task.poiBrand === place.brand;
   }
-  return !poiTypeRequiresBrand(task.poi);
+  // No brand on the task: a store or an "any gym" task takes every place of
+  // the type; a bank task never does.
+  return !poiTypeRequiresBrand(task.poi) || poiTypeAllowsAnyBrand(task.poi);
 }
 
 export function filterBrandPlacesForTasks<T extends BrandPlaceLike>(

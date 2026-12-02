@@ -2,7 +2,7 @@ import type { Task } from '../types';
 import type { NearbySearchRequest } from './maps';
 import { restaurantTaskFoodType } from './restaurantFoodTypes';
 import { storeTaskSubtype } from './storeSubtypes';
-import { poiTypeRequiresBrand } from './brandDictionary';
+import { poiTypeAllowsAnyBrand, poiTypeRequiresBrand } from './brandDictionary';
 import { financialServiceTaskKind } from './financialServiceKinds';
 
 /**
@@ -58,9 +58,12 @@ export function buildNearbySearchRequests(tasks: readonly Pick<Task, 'poi' | 'ti
       continue;
     }
     if (poiTypeRequiresBrand(type)) {
-      // Legacy generic Gym/Bank tasks remain readable, but cannot receive a
-      // generic nearby recommendation. They become actionable once edited
-      // with one of the curated canonical brands.
+      // A Bank task without a brand cannot receive a generic recommendation:
+      // it is about your bank. A gym task without one is "any gym" (KAN-544)
+      // and asks for the plain type, beside the requests for any chain.
+      if (poiTypeAllowsAnyBrand(type) && typeTasks.some(task => !(typeof task.poiBrand === 'string' && task.poiBrand.length > 0))) {
+        requests.push({ key: type, type });
+      }
       const brands = new Set(typeTasks.map(task => task.poiBrand).filter((brand): brand is string => typeof brand === 'string' && brand.length > 0));
       for (const brand of brands) {
         requests.push({ key: `${type}:brand:${brand}`, type, brand });

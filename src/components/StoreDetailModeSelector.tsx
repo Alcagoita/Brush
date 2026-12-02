@@ -9,14 +9,24 @@ export type StoreDetailMode = 'type' | 'brand';
 interface StoreDetailModeSelectorProps {
   value: StoreDetailMode;
   onSelect: (value: StoreDetailMode) => void;
+  /** Other words for the same two-way choice, e.g. "Any gym" / "A chain" (KAN-544). */
+  labels?: { type: string; typeA11y?: string; brand: string; brandA11y: string };
 }
 
 /** Shared Store detail choice for quick create and the full task form. */
-export default function StoreDetailModeSelector({ value, onSelect }: StoreDetailModeSelectorProps) {
+export default function StoreDetailModeSelector({ value, onSelect, labels }: StoreDetailModeSelectorProps) {
   const { palette } = useTheme();
   const options: Array<{ value: StoreDetailMode; label: string; accessibilityLabel: string }> = [
-    { value: 'type', label: COPY.newTaskSheet.storeDetailType, accessibilityLabel: COPY.newTaskSheet.storeDetailType },
-    { value: 'brand', label: COPY.newTaskSheet.storeDetailBrand, accessibilityLabel: COPY.newTaskSheet.storeDetailBrandA11y },
+    {
+      value: 'type',
+      label: labels?.type ?? COPY.newTaskSheet.storeDetailType,
+      accessibilityLabel: labels?.typeA11y ?? labels?.type ?? COPY.newTaskSheet.storeDetailType,
+    },
+    {
+      value: 'brand',
+      label: labels?.brand ?? COPY.newTaskSheet.storeDetailBrand,
+      accessibilityLabel: labels?.brandA11y ?? COPY.newTaskSheet.storeDetailBrandA11y,
+    },
   ];
 
   return (

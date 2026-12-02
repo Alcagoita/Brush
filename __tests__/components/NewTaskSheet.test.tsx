@@ -162,10 +162,22 @@ describe('canSubmit: requires title AND POI', () => {
     expect(addBtn.props.accessibilityState?.disabled).toBe(false);
   });
 
-  it('requires a curated brand before a Gym task can be added', async () => {
+  it('adds a Gym task as any gym, with no chain, by default (KAN-544)', async () => {
     renderSheet();
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
     fireEvent.press(screen.getByLabelText('Gym'));
+    expect(screen.getByText('Which gym?')).toBeTruthy();
+    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(false);
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask.mock.calls[0][1].poi).toBe('gym');
+    expect(mockAddTask.mock.calls[0][1]).not.toHaveProperty('poiBrand');
+  });
+
+  it('requires a curated brand once "A chain" is chosen for a Gym task', async () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A specific chain'));
     expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
 
     fireEvent.press(screen.getByLabelText('Solinca'));
@@ -557,6 +569,7 @@ describe('addTask submission', () => {
       'Morning run',
     );
     fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A specific chain'));
     fireEvent.press(screen.getByLabelText('Solinca'));
     fireEvent.press(screen.getByLabelText('Health'));
 

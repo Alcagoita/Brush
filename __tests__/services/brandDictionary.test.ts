@@ -7,6 +7,7 @@ import {
   brandTaskMatchesPlace,
   filterBrandPlacesForTasks,
   isCanonicalBrandForType,
+  poiTypeAllowsAnyBrand,
 } from '../../src/services/brandDictionary';
 
 describe('brandDictionary', () => {
@@ -82,9 +83,25 @@ describe('brandDictionary', () => {
   it('matches required-brand tasks only with the Worker-provided canonical brand', () => {
     expect(brandTaskMatchesPlace({ poi: 'gym', poiBrand: 'Solinca' }, { brand: 'Solinca' })).toBe(true);
     expect(brandTaskMatchesPlace({ poi: 'gym', poiBrand: 'Solinca' }, { brand: 'Fitness Hut' })).toBe(false);
-    expect(brandTaskMatchesPlace({ poi: 'gym' }, { brand: 'Solinca' })).toBe(false);
+    expect(brandTaskMatchesPlace({ poi: 'bank' }, { brand: 'Novo Banco' })).toBe(false);
     expect(isCanonicalBrandForType('gym', 'Solinca')).toBe(true);
     expect(isCanonicalBrandForType('bank', 'Solinca')).toBe(false);
+  });
+
+  it('an "any gym" task matches every gym, and a Bank task still needs its bank (KAN-544)', () => {
+    expect(poiTypeAllowsAnyBrand('gym')).toBe(true);
+    expect(poiTypeAllowsAnyBrand('bank')).toBe(false);
+    expect(brandTaskMatchesPlace({ poi: 'gym' }, { brand: 'Solinca' })).toBe(true);
+    expect(brandTaskMatchesPlace({ poi: 'gym' }, { brand: null })).toBe(true);
+    expect(brandTaskMatchesPlace({ poi: 'gym', poiBrand: '' }, { brand: 'Fitness Hut' })).toBe(true);
+    expect(brandTaskMatchesPlace({ poi: 'gym', poiBrand: 'Solinca' }, { brand: null })).toBe(false);
+  });
+
+  it('keeps a local gym when any task wants any gym, and only the chain for a chain task', () => {
+    const places = [{ brand: 'Solinca' }, { brand: null }, { brand: 'Fitness Hut' }];
+    expect(filterBrandPlacesForTasks('gym', places, [{ poi: 'gym' }])).toEqual(places);
+    expect(filterBrandPlacesForTasks('gym', places, [{ poi: 'gym', poiBrand: 'Solinca' }])).toEqual([{ brand: 'Solinca' }]);
+    expect(filterBrandPlacesForTasks('gym', places, [{ poi: 'gym', poiBrand: 'Solinca' }, { poi: 'gym' }])).toEqual(places);
   });
 
   it('preserves generic types and combines results for distinct required brands', () => {

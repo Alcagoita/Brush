@@ -917,17 +917,53 @@ describe('TaskFormScreen — save (create)', () => {
     })));
   });
 
-  it('requires and saves a canonical Gym brand in create mode', async () => {
+  it('saves a Gym task as any gym, with no chain, by default (KAN-544)', async () => {
+    setRouteParams({ uid: 'user-123', initialPoi: 'gym', initialPoiExplicitlySelected: true });
+    mockAddTask.mockResolvedValueOnce('new-id');
+    render(<TaskFormScreen />);
+    expect(screen.getByText('Which gym?')).toBeTruthy();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBeFalsy();
+    expect(screen.queryByLabelText('Solinca')).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    await waitFor(() => expect(mockAddTask).toHaveBeenCalled());
+    const saved = mockAddTask.mock.calls[0][1];
+    expect(saved.poi).toBe('gym');
+    expect(saved).not.toHaveProperty('poiBrand');
+  });
+
+  it('requires and saves a canonical Gym brand once "A chain" is chosen', async () => {
     setRouteParams({ uid: 'user-123', initialPoi: 'gym', initialPoiExplicitlySelected: true });
     mockAddTask.mockResolvedValueOnce('new-id');
     render(<TaskFormScreen />);
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('A specific chain'));
     expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
     fireEvent.press(screen.getByLabelText('Solinca'));
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
     await waitFor(() => expect(mockAddTask).toHaveBeenCalledWith('user-123', expect.objectContaining({
       poi: 'gym', poiBrand: 'Solinca',
     })));
+  });
+
+  it('going back to "Any gym" drops the chain that was picked', async () => {
+    setRouteParams({ uid: 'user-123', initialPoi: 'gym', initialPoiExplicitlySelected: true });
+    mockAddTask.mockResolvedValueOnce('new-id');
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('A specific chain'));
+    fireEvent.press(screen.getByLabelText('Solinca'));
+    fireEvent.press(screen.getByLabelText('Any gym, not a particular chain'));
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    await waitFor(() => expect(mockAddTask).toHaveBeenCalled());
+    expect(mockAddTask.mock.calls[0][1]).not.toHaveProperty('poiBrand');
+  });
+
+  it('a gym title that names a chain starts on "A chain" with it suggested', () => {
+    setRouteParams({ uid: 'user-123', initialPoi: 'gym', initialPoiExplicitlySelected: true });
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Solinca tonight');
+    expect(screen.getByLabelText('Solinca')).toBeTruthy();
   });
 
   it('requires and saves a canonical Bank brand in create mode', async () => {
@@ -981,6 +1017,18 @@ describe('TaskFormScreen — save (edit)', () => {
       expect(mockAddTask).not.toHaveBeenCalled();
       expect(mockGoBack).toHaveBeenCalled();
     });
+  });
+
+  it('editing a chain gym into "Any gym" clears its brand', async () => {
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'gym', poiBrand: 'Solinca' }) });
+    mockUpdateTask.mockResolvedValueOnce(undefined);
+    render(<TaskFormScreen />);
+    expect(screen.getByLabelText('Solinca')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Any gym, not a particular chain'));
+    await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+    await waitFor(() => expect(mockUpdateTask).toHaveBeenCalledWith(
+      'user-123', 'task-1', expect.objectContaining({ poiBrand: DELETE_FIELD_SENTINEL }),
+    ));
   });
 
   it('hydrates and updates the store subtype in edit mode', async () => {
