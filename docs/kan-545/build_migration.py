@@ -40,18 +40,19 @@ NAME_FIX = {'node/11263445399': "Pizzaria D'Aldeia"}
 # words, plus churrasqueira/wok/tapas/taqueria), else portuguese.
 NAME_TYPE = {'churras': 'barbecue', 'wok': 'asian', 'tappas': 'tapas', 'taqueria': 'mexican',
              'francesinha': 'portuguese'}
-DEFAULT = 'portuguese'
-# The default is wrong across the border: these three are in Spain.
-CUISINE_FIX = {'node/3686195757': ['spanish'], 'node/5250314934': ['spanish'], 'node/8063469669': ['spanish']}
+# "portuguese" for the leftovers was the owner's decision for the 'ab' batch only.
+# Any other batch: a row without a cuisine is held and decided case by case.
+# (0120/0121 were built before this fix; 0122 withdraws the 9 rows it affected.)
+LEFTOVER_CUISINE = {'ab': 'portuguese'}
 
 
-def from_name(name):
+def from_name(name, batch):
     import re
     from mall_restaurant_cuisine import NAME_WORDS
     t = normalize_text(name)
     hits = {v for p, v in NAME_WORDS if re.search(p, t)}
     hits |= {v for w, v in NAME_TYPE.items() if w in t}
-    return sorted(hits) or [DEFAULT]
+    return sorted(hits) or ([LEFTOVER_CUISINE[batch]] if batch in LEFTOVER_CUISINE else [])
 
 
 def cuisines(tag):
@@ -86,13 +87,11 @@ def main():
         r = dict(r, name=NAME_FIX.get(r['osm_id'], r['name']), type='restaurant')
         r['dedupe_name'] = normalize_text(r['name'])
         r['cuisines'] = cuisines(r['cuisine_tag'])
-        if not r['cuisines'] and r['osm_id'] in CUISINE_FIX:
-            r['cuisines'] = CUISINE_FIX[r['osm_id']]
+        if not r['cuisines']:
+            r['cuisines'] = from_name(r['name'], batch)
             held.append(r)
-        elif not r['cuisines']:
-            r['cuisines'] = from_name(r['name'])
-            held.append(r)
-        write.append(r)
+        if r['cuisines']:
+            write.append(r)
 
     print(f'-- KAN-545. {len(write)} {header}.')
     print(f'-- Owner, 2026-12-02: all {len(write)} valid unless already in the DB (none is); '
