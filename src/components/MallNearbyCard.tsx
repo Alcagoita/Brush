@@ -24,7 +24,7 @@ import {
   type AccessibilityActionEvent, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent,
 } from 'react-native';
 import { useTheme } from '../theme';
-import { radius } from '../theme/tokens';
+import { radius, spacing } from '../theme/tokens';
 import { PoiIcon } from './AppIcon';
 import { COPY } from '../constants/copy';
 import { formatFloors, nextCandidateIndex, type MallRow } from '../services/mallSuggestions';
@@ -50,7 +50,9 @@ export function chunkRows<T>(rows: T[], size: number = MALL_PAGE_SIZE): T[][] {
 }
 
 const TRY_ANOTHER_LINE_H = 16;
-const TRY_ANOTHER_HIT_SLOP = { top: 28, bottom: 10, left: 8, right: 8 };
+// A bordered button of 16 + 2×4 px text box (KAN-522); the slack brings it to 44.
+const TRY_ANOTHER_V_PAD = 4;
+const TRY_ANOTHER_HIT_SLOP = { top: 10, bottom: 10, left: 8, right: 8 };
 
 function MallRowView({ row, isLast, selectedKey, onSelect }: {
   row: MallRow; isLast: boolean; selectedKey: string | undefined; onSelect: (taskId: string, key: string) => void;
@@ -86,9 +88,12 @@ function MallRowView({ row, isLast, selectedKey, onSelect }: {
         </Text>
         {row.candidates.length > 1 && (
           <Pressable
-            style={({ pressed }) => [styles.tryAnother, { opacity: pressed ? 0.6 : 1 }]}
-            // A quiet line of text with a 44 px target (KAN-520). The slack is
-            // upwards: a parent's bounds cut it off below the last line.
+            style={({ pressed }) => [
+              styles.tryAnother,
+              { borderColor: palette.mallBorder, opacity: pressed ? 0.6 : 1 },
+            ]}
+            // A small bordered button with a 44 px target. The row's own padding
+            // holds the slack, so a parent's bounds never cut it off.
             hitSlop={TRY_ANOTHER_HIT_SLOP}
             onPress={() => onSelect(row.task.id, row.candidates[nextCandidateIndex(index, row.candidates.length)].key)}
             accessibilityRole="button"
@@ -238,6 +243,9 @@ export default function MallNearbyCard({ centreName, rows, onHasContent }: MallN
 
 const styles = StyleSheet.create({
   card: {
+    // Same outer margins as NearbyCard: equal at start and end.
+    marginHorizontal: spacing.page,
+    marginTop:    14,
     borderRadius: radius.card,
     borderWidth:  StyleSheet.hairlineWidth,
     paddingHorizontal: 16,
@@ -292,7 +300,12 @@ const styles = StyleSheet.create({
     marginTop:   2,
   },
   tryAnother: {
-    alignSelf: 'flex-start',
+    alignSelf:         'flex-start',
+    marginTop:         8,
+    borderWidth:       StyleSheet.hairlineWidth,
+    borderRadius:      radius.ctaBtn,
+    paddingHorizontal: 10,
+    paddingVertical:   TRY_ANOTHER_V_PAD,
   },
   tryAnotherLabel: {
     fontSize:   12,

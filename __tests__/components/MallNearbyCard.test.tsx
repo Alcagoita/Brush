@@ -5,7 +5,7 @@
 import React from 'react';
 import { configure, fireEvent, render, screen } from '@testing-library/react-native';
 import { StyleSheet, type ViewStyle } from 'react-native';
-import { lightPalette, darkPalette } from '../../src/theme/tokens';
+import { lightPalette, darkPalette, spacing } from '../../src/theme/tokens';
 
 /** WCAG 2 contrast ratio between two #rrggbb colours. */
 function contrast(a: string, b: string): number {
@@ -128,16 +128,23 @@ describe('MallNearbyCard', () => {
     expect(screen.getByText('Zara · Floor 1')).toBeTruthy();
   });
 
-  it('is a quiet text action with a 44 px touch target (KAN-520)', () => {
+  it('is a bordered button with a 44 px touch target (KAN-522)', () => {
     render(<MallNearbyCard centreName="Alma Shopping" rows={ROWS} />);
     const button = screen.getByLabelText('Try another place for Buy a white shirt');
     const style = StyleSheet.flatten(button.props.style);
-    expect(style.borderWidth).toBeUndefined();
-    expect(style.backgroundColor).toBeUndefined();
-    expect(style.minHeight).toBeUndefined();
-    expect(style.marginTop).toBeUndefined();
+    expect(style.borderWidth).toBeGreaterThan(0);
+    expect(style.borderColor).toBe(lightPalette.mallBorder);
     const { lineHeight } = StyleSheet.flatten(screen.getByText('Try another place').props.style);
-    expect(lineHeight + button.props.hitSlop.top).toBeGreaterThanOrEqual(44);
+    const height = lineHeight + style.paddingVertical * 2 + button.props.hitSlop.top + button.props.hitSlop.bottom;
+    expect(height).toBeGreaterThanOrEqual(44);
+  });
+
+  it('sits inside the page margin, the same at start and end as NearbyCard', () => {
+    render(<MallNearbyCard centreName="Alma Shopping" rows={ROWS} />);
+    const style = StyleSheet.flatten(screen.getByTestId('mall-nearby-card').props.style);
+    expect(style.marginHorizontal).toBe(spacing.page);
+    expect(style.marginLeft).toBeUndefined();
+    expect(style.marginRight).toBeUndefined();
   });
 
   it('renders nothing, and says so, when the centre solves no open task', () => {
