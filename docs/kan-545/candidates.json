@@ -1,0 +1,898 @@
+[
+ {
+  "osm_id": "node/10089967180",
+  "name": "Bar Departamento Engenharia Mecânica",
+  "lat": 40.1848676,
+  "lng": -8.4122424,
+  "address": null,
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/11042054172",
+  "name": "Novo WOK",
+  "lat": 38.5377019,
+  "lng": -8.8578342,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/11047820686",
+  "name": "Bar Do Clube Desportivo De Odiáxere",
+  "lat": 37.1507978,
+  "lng": -8.650247,
+  "address": null,
+  "cuisine_tag": "barbecue;portuguese"
+ },
+ {
+  "osm_id": "node/11117020609",
+  "name": "Belluno - Restaurante & Bar Lounge",
+  "lat": 39.2337466,
+  "lng": -8.676758,
+  "address": "Largo Portas do Sol Jardim das portas do sol, 2000-110, santarém",
+  "cuisine_tag": "italian;french;portuguese"
+ },
+ {
+  "osm_id": "node/11171813286",
+  "name": "O Raul",
+  "lat": 38.7946145,
+  "lng": -27.2531706,
+  "address": null,
+  "cuisine_tag": "seafood"
+ },
+ {
+  "osm_id": "node/11263445399",
+  "name": "D'Aldeia",
+  "lat": 37.1331394,
+  "lng": -8.6667115,
+  "address": null,
+  "cuisine_tag": "pizza"
+ },
+ {
+  "osm_id": "node/11269949316",
+  "name": "Peiking II",
+  "lat": 37.109771,
+  "lng": -8.6666655,
+  "address": "Rua Fernão Vilarinho, 18, 8600",
+  "cuisine_tag": "chinese"
+ },
+ {
+  "osm_id": "node/11385915128",
+  "name": "Bentornato a Rum Bar - Restaurant",
+  "lat": 32.7222296,
+  "lng": -17.1779836,
+  "address": "Rua de Trás, 6, 9370-135, Calheta",
+  "cuisine_tag": "breakfast;coffee_shop;portuguese"
+ },
+ {
+  "osm_id": "node/11429554947",
+  "name": "O Nosso",
+  "lat": 39.9906287,
+  "lng": -8.8017502,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/11494005169",
+  "name": "Churrasqueira dos Fortios",
+  "lat": 39.3205907,
+  "lng": -7.4917196,
+  "address": "Rua do Baldio, 23, 7300-669",
+  "cuisine_tag": "barbecue;portuguese"
+ },
+ {
+  "osm_id": "node/11697915754",
+  "name": "Re-Canto Food Experiences",
+  "lat": 32.6543884,
+  "lng": -16.8835496,
+  "address": "Ladeira do Farrobo de Baixo, 33, 9060-105, São Gonçalo",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/12022624092",
+  "name": "Radioclube Agramonte",
+  "lat": 41.1548972,
+  "lng": -8.6357392,
+  "address": "Rua João Martins Branco, 180, 4150-431, Porto",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/12089726786",
+  "name": "Restaurante do Pingo Doce",
+  "lat": 40.7190939,
+  "lng": -8.1765032,
+  "address": null,
+  "cuisine_tag": "portuguese"
+ },
+ {
+  "osm_id": "node/12237774428",
+  "name": "O Troféu",
+  "lat": 39.1501392,
+  "lng": -9.159459,
+  "address": null,
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/12264362104",
+  "name": "Cabana do Zé",
+  "lat": 38.6266823,
+  "lng": -9.2243362,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/12264362105",
+  "name": "Barco do Amor",
+  "lat": 38.6267797,
+  "lng": -9.2241861,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/12351215790",
+  "name": "Mimos do Bosque",
+  "lat": 40.619274,
+  "lng": -8.6675434,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/12379386029",
+  "name": "Restaurante SOL",
+  "lat": 40.904785,
+  "lng": -8.6051662,
+  "address": "A 29",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/12379386030",
+  "name": "Restaurante SOL",
+  "lat": 40.9050962,
+  "lng": -8.6037675,
+  "address": "A 29",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/12478458847",
+  "name": "Wok Royal",
+  "lat": 41.1204065,
+  "lng": -8.6251343,
+  "address": "Rua Dom Henrique de Cernache, 4400-625, Vila Nova de Gaia",
+  "cuisine_tag": "asian;european;sushi;chinese;japanese"
+ },
+ {
+  "osm_id": "node/12899380401",
+  "name": "O Sole Mio São Vicente Ferreira",
+  "lat": 37.8102763,
+  "lng": -25.6737361,
+  "address": "Rua de Cidade, 78, 9545-528",
+  "cuisine_tag": "pizza"
+ },
+ {
+  "osm_id": "node/13034432801",
+  "name": "Resende dos Presuntos",
+  "lat": 40.8543125,
+  "lng": -8.4786875,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/13056165236",
+  "name": "Mesa Café",
+  "lat": 40.9060266,
+  "lng": -8.4976359,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/13098963601",
+  "name": "Pizza Nostra",
+  "lat": 37.1210372,
+  "lng": -8.5419111,
+  "address": "Rua das Ondas, 4, 8500-801",
+  "cuisine_tag": "burger;italian;italian_pizza"
+ },
+ {
+  "osm_id": "node/13108936375",
+  "name": "O Medalhão",
+  "lat": 38.5694251,
+  "lng": -9.1001289,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/13172894112",
+  "name": "O Rei dos Leitões",
+  "lat": 40.3171698,
+  "lng": -8.7526628,
+  "address": "Avenida Dom João Garcia Bacelar, 2090, 3060-704, Tocha",
+  "cuisine_tag": "portuguese"
+ },
+ {
+  "osm_id": "node/13387754301",
+  "name": "Bar AAUALG",
+  "lat": 37.0281622,
+  "lng": -7.9222138,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/13398909602",
+  "name": "Hamburgueria do Campo",
+  "lat": 38.5609687,
+  "lng": -7.9134581,
+  "address": "Rua da Horta das Figueiras, 7005-212, Évora",
+  "cuisine_tag": "burger"
+ },
+ {
+  "osm_id": "node/13591573301",
+  "name": "Churrasqueira do Bolhão",
+  "lat": 40.9890625,
+  "lng": -8.5320625,
+  "address": "Rua do Regato, 109, 4505-379",
+  "cuisine_tag": "barbecue"
+ },
+ {
+  "osm_id": "node/13598913090",
+  "name": "Tasquinha do Jardim",
+  "lat": 38.936333,
+  "lng": -7.934892,
+  "address": "Largo Domingos Silva, 7490-406, Malarranha",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/13724364935",
+  "name": "Café A Colmeia do Vicente",
+  "lat": 37.4408924,
+  "lng": -7.9186028,
+  "address": "Santa Cruz",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/13803576527",
+  "name": "Restaurante Vauban",
+  "lat": 38.5657669,
+  "lng": -7.9116055,
+  "address": "Praça da Muralha, 7005-140, Évora",
+  "cuisine_tag": "regional;cosmopolita"
+ },
+ {
+  "osm_id": "node/13811674170",
+  "name": "Casa Carneiro",
+  "lat": 41.3424531,
+  "lng": -8.4801214,
+  "address": "Largo de Domingos Moreira, 12, 4780-371, Santo Tirso",
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/13812244601",
+  "name": "Sabores da Marquesa",
+  "lat": 38.6956516,
+  "lng": -9.3162433,
+  "address": "Estação Agronómica, 2780-150",
+  "cuisine_tag": "breakfast;coffee_shop;diner;local;mediterranean;portuguese;regional"
+ },
+ {
+  "osm_id": "node/1389342306",
+  "name": "Jag's Bar",
+  "lat": 37.2575527,
+  "lng": -7.4204451,
+  "address": null,
+  "cuisine_tag": "indian"
+ },
+ {
+  "osm_id": "node/13963085742",
+  "name": "Pizza da Vila",
+  "lat": 40.8790948,
+  "lng": -8.4710583,
+  "address": null,
+  "cuisine_tag": "italian;pizza;pasta"
+ },
+ {
+  "osm_id": "node/13995090101",
+  "name": "Sabores d'Aldeia",
+  "lat": 41.2792235,
+  "lng": -7.7213189,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/14003140723",
+  "name": "Sushi love",
+  "lat": 40.864939,
+  "lng": -8.6118705,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/14019680606",
+  "name": "Casa Lino",
+  "lat": 42.0872639,
+  "lng": -8.4740027,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/14048995538",
+  "name": "Galé Taqueria",
+  "lat": 38.2044439,
+  "lng": -8.7752839,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/14058709411",
+  "name": "Youth Development Association Bar",
+  "lat": 39.4534772,
+  "lng": -31.2623905,
+  "address": null,
+  "cuisine_tag": "Fusion"
+ },
+ {
+  "osm_id": "node/14080871998",
+  "name": "Sabugal Kebab & Pizza",
+  "lat": 40.3531698,
+  "lng": -7.0859673,
+  "address": "Rua 25 de Abril, 18, 6320-345, Sabugal",
+  "cuisine_tag": "kebab"
+ },
+ {
+  "osm_id": "node/1491982169",
+  "name": "Restaurante Churrasqueira Marina",
+  "lat": 41.5821579,
+  "lng": -8.6357157,
+  "address": "Rua da Igreja",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/1493432293",
+  "name": "Adega Jardim",
+  "lat": 32.8270908,
+  "lng": -16.9127924,
+  "address": null,
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/1493432307",
+  "name": "João Isidro Fernandes",
+  "lat": 32.8272272,
+  "lng": -16.9115887,
+  "address": null,
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/1493441630",
+  "name": "ilha montanha",
+  "lat": 32.8104145,
+  "lng": -16.9064045,
+  "address": null,
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/1508888866",
+  "name": "Vista pro Pico",
+  "lat": 32.7495531,
+  "lng": -16.8726012,
+  "address": "9230-201",
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/1767609790",
+  "name": "Inter-cidades",
+  "lat": 32.705589,
+  "lng": -16.7689561,
+  "address": null,
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/1773916867",
+  "name": "Residencial Família",
+  "lat": 32.7149568,
+  "lng": -16.7657697,
+  "address": "Caminho do Cemitério, 22, 9200-088, Machico",
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/1811816465",
+  "name": "Estalagem da Encumeada",
+  "lat": 32.7493109,
+  "lng": -17.0246546,
+  "address": null,
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/2196247510",
+  "name": "Sal e Sabor",
+  "lat": 41.5382583,
+  "lng": -8.4339562,
+  "address": "Rua Cidade do Porto, 67",
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/2354604082",
+  "name": "Klenk's Cafe",
+  "lat": 32.6453021,
+  "lng": -16.8332203,
+  "address": "Estrada Ponta de Oliveira, 57, 9125-035, Caniço",
+  "cuisine_tag": "german"
+ },
+ {
+  "osm_id": "node/2617754868",
+  "name": "Os Arantes",
+  "lat": 41.5696509,
+  "lng": -8.451723,
+  "address": "Travessa Goja, 7, 400-155",
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/2625787775",
+  "name": "Casa Linda, Algarve Surf",
+  "lat": 37.3168835,
+  "lng": -8.857219,
+  "address": "J26, 8670-156, Vale Da Telha",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/2630083036",
+  "name": "D. Nuno",
+  "lat": 39.5747707,
+  "lng": -8.6429687,
+  "address": "EN 360, 326, 2495-079, Boleiros",
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/2808379915",
+  "name": "Aldeia da Cuada",
+  "lat": 39.4404115,
+  "lng": -31.2559589,
+  "address": "Aldeia da Cuada, 9960-070, Fajã Grande",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/3283023690",
+  "name": "O Adro",
+  "lat": 39.7122791,
+  "lng": -8.6029873,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/3354695417",
+  "name": "Taberna \"A Esquina\"",
+  "lat": 37.1601773,
+  "lng": -7.5779599,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/3645149884",
+  "name": "Real Churrascaria",
+  "lat": 41.5608801,
+  "lng": -8.4477567,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/3645151331",
+  "name": "Taberna Raízes",
+  "lat": 41.6458298,
+  "lng": -8.3278113,
+  "address": "Rua Principal, 2, Dornelas",
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/3808553991",
+  "name": "O Rodízio (Hotel São Lázaro)",
+  "lat": 41.8125343,
+  "lng": -6.7410278,
+  "address": "Av. Cidade de Zamora - 5300–111 Bragança",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/3934034550",
+  "name": "Campos Churrascaria Take-away",
+  "lat": 41.3383935,
+  "lng": -8.5590935,
+  "address": "Rua Dom Pedro V, 687, Trofa",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/3943444030",
+  "name": "Recanto do Vez",
+  "lat": 41.8140345,
+  "lng": -8.4187836,
+  "address": "Zona Industrial de Paçô, 4970-242, Arcos de Valdevez",
+  "cuisine_tag": "pizza"
+ },
+ {
+  "osm_id": "node/4217644247",
+  "name": "Lobo da Ria",
+  "lat": 37.1403912,
+  "lng": -8.5893017,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/4225228592",
+  "name": "Quinta da Aldeia",
+  "lat": 41.6610505,
+  "lng": -8.4242555,
+  "address": "travessa da Aldeia, 79, 4730",
+  "cuisine_tag": "portuguese"
+ },
+ {
+  "osm_id": "node/4349886097",
+  "name": "AL feruz",
+  "lat": 38.7620282,
+  "lng": -9.2271608,
+  "address": "Rua da Quinta da Bolacha, 4a, 2700-689",
+  "cuisine_tag": "burger;friture;arab;oriental;sandwich;pizza;kebab;coffee_shop;tea;crepe"
+ },
+ {
+  "osm_id": "node/4411464624",
+  "name": "Paisagem do Guadiana",
+  "lat": 37.375941,
+  "lng": -7.4406992,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/4680831390",
+  "name": "Casa das Francesinhas de Rana (Polima)/Cascais",
+  "lat": 38.7247623,
+  "lng": -9.3229221,
+  "address": "Rua Doutor Mário Madeira, 28 A",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/4769085271",
+  "name": "O Nobre",
+  "lat": 37.6545234,
+  "lng": -8.7593255,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/5026052964",
+  "name": "Café da Laura",
+  "lat": 39.4545606,
+  "lng": -31.2627925,
+  "address": "Rua do Senador André de Freitas, 20, 9960-030, Fajã Grande",
+  "cuisine_tag": "breakfast;cake;sandwich"
+ },
+ {
+  "osm_id": "node/5223919911",
+  "name": "Cafeteria Alcobaça",
+  "lat": 38.6680744,
+  "lng": -9.160162,
+  "address": "Estrada do Brejo, 27A, 2800, Cova da Piedade",
+  "cuisine_tag": "traditional;Tasco"
+ },
+ {
+  "osm_id": "node/5225653012",
+  "name": "A Ponte do Degebe",
+  "lat": 38.594005,
+  "lng": -7.8514047,
+  "address": "Estrada do Redondo, Bairro do Degebe",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/5529028134",
+  "name": "200 Pés",
+  "lat": 32.7006982,
+  "lng": -16.7817202,
+  "address": "Estrada Santo António da Serra, 3, 9100-036, Santa Cruz",
+  "cuisine_tag": "tapas"
+ },
+ {
+  "osm_id": "node/5844850085",
+  "name": "Garfo e Coitelo",
+  "lat": 41.8882999,
+  "lng": -8.8709218,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/6022295321",
+  "name": "Café Calhetense",
+  "lat": 38.6018113,
+  "lng": -28.0220069,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/6061067040",
+  "name": "Tappas do Bairro",
+  "lat": 39.4568874,
+  "lng": -8.4993338,
+  "address": "Rua da Cananoia, 2350-379, Riachos",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/6429007040",
+  "name": "Quinta dos Sabores",
+  "lat": 33.0746091,
+  "lng": -16.3456786,
+  "address": null,
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/6432570657",
+  "name": "Quinta das Carrascosas",
+  "lat": 39.5242305,
+  "lng": -8.5302049,
+  "address": "Ladeira de Nossa Senhora do Monte",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/6644730193",
+  "name": "Mountain Spot Café",
+  "lat": 32.7652856,
+  "lng": -16.9199338,
+  "address": null,
+  "cuisine_tag": "italian;burger;regional;coffee_shop"
+ },
+ {
+  "osm_id": "node/6709764007",
+  "name": "Restaurante \"Lombada\"",
+  "lat": 41.817561,
+  "lng": -6.629425,
+  "address": "Bairro S. Sebastião, 7 - 5300–421 Babe",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/6709764017",
+  "name": "Take Away – Paladares",
+  "lat": 41.500059,
+  "lng": -6.270922,
+  "address": "R. José Inácio Pinto, 11 - 5210-004 Miranda do Douro",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/6709764029",
+  "name": "Restaurante Santa Catarina",
+  "lat": 41.496644,
+  "lng": -6.27179,
+  "address": "Largo da Pousada - 5210-183 Miranda do Douro",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/6709764062",
+  "name": "Restaurante “Ascenção”",
+  "lat": 41.474747,
+  "lng": -6.576119,
+  "address": "Estrada Nacional 219 - 5230-010 Algoso",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/6709764065",
+  "name": "Turismo-Estalagem Turismo",
+  "lat": 41.788155,
+  "lng": -6.755597,
+  "address": "Estr. do Turismo, Cabeça Boa - 5300-852 Bragança",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/6823063397",
+  "name": "A Lareira",
+  "lat": 38.110603,
+  "lng": -8.357195,
+  "address": "Rua Doutor Jorge Dias Pablo, 11, 7900-308, Santa Margarida do Sado",
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/6983781518",
+  "name": "Cantina de Ventozelo",
+  "lat": 41.1764868,
+  "lng": -7.5142654,
+  "address": "EN222, 5130-135, Ervedosa do Douro",
+  "cuisine_tag": "portuguese;european"
+ },
+ {
+  "osm_id": "node/6995375792",
+  "name": "Black Bull Burger",
+  "lat": 42.0827489,
+  "lng": -8.5009448,
+  "address": "Rúa do Miño, 22, 36450, Salvaterra De Miño",
+  "cuisine_tag": "burger"
+ },
+ {
+  "osm_id": "node/7657015186",
+  "name": "Quarenta & Quatro",
+  "lat": 37.2408202,
+  "lng": -8.8417619,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/7735822775",
+  "name": "Dom Baco",
+  "lat": 39.8720961,
+  "lng": -8.6893983,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/8608552424",
+  "name": "Retiro do Raposo",
+  "lat": 38.8997612,
+  "lng": -9.1162739,
+  "address": "Rua Vasco da Gama, 32, 2670-633, Bucelas",
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "node/8932459416",
+  "name": "Restaurante Ribeira d'Ilhas",
+  "lat": 38.9880065,
+  "lng": -9.4181448,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/9558371782",
+  "name": "Braga 999",
+  "lat": 41.5380353,
+  "lng": -8.4341384,
+  "address": "Rua Tanque da Veiga, 81, 4705-279, Braga",
+  "cuisine_tag": "asian"
+ },
+ {
+  "osm_id": "node/9573994017",
+  "name": "Frango de Alburitel",
+  "lat": 39.6457583,
+  "lng": -8.5258089,
+  "address": "Estrada de Toucinhos, 1245, 2490",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/9997181417",
+  "name": "Amanti Praia do Vau - Pizza, Pasta & Ice Cream",
+  "lat": 37.1248281,
+  "lng": -8.5578409,
+  "address": "Avenida João Paulo II, 16, 8500-780, Portimão",
+  "cuisine_tag": "italian;pizza;italian_pizza;pasta;crepe;ice_cream"
+ },
+ {
+  "osm_id": "way/1117224295",
+  "name": "Taberna do Pascoal",
+  "lat": 38.6186982,
+  "lng": -7.9337292,
+  "address": null,
+  "cuisine_tag": "portuguese"
+ },
+ {
+  "osm_id": "way/1149728993",
+  "name": "Clube de Tiro Vale das Pedras",
+  "lat": 39.1115217,
+  "lng": -8.9654847,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "way/1283223083",
+  "name": "El Perro Verde",
+  "lat": 41.8765281,
+  "lng": -8.8704652,
+  "address": "Rúa Costa dos Soldados, 10, 36788",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "way/1299047528",
+  "name": "Taberna do Século XXI",
+  "lat": 40.3878088,
+  "lng": -8.1194368,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "way/1350036715",
+  "name": "Quinta de Cabriz - Restaurante e Loja de Vinhos (Global Wines)",
+  "lat": 40.4249415,
+  "lng": -8.0185382,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "way/1417943313",
+  "name": "Riacho Tasquinha",
+  "lat": 41.1639358,
+  "lng": -8.1656869,
+  "address": null,
+  "cuisine_tag": "portuguese"
+ },
+ {
+  "osm_id": "way/182974692",
+  "name": "Taberna Modesto",
+  "lat": 37.0120917,
+  "lng": -7.9344115,
+  "address": "Rua do Castelo, 2, 8000-149",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "way/221268672",
+  "name": "Rest Monte Redondo",
+  "lat": 39.9080653,
+  "lng": -8.8028575,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "way/222568866",
+  "name": "Pôr-do-Sol",
+  "lat": 37.8043734,
+  "lng": -8.7694859,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "way/254230058",
+  "name": "Churrascaria Pereira",
+  "lat": 40.8742181,
+  "lng": -8.6666074,
+  "address": "Rua Senhor da Piedade, 3880-392, Ovar",
+  "cuisine_tag": "regional"
+ },
+ {
+  "osm_id": "way/268954284",
+  "name": "Restaurante Area Grande",
+  "lat": 41.9106288,
+  "lng": -8.8764828,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "way/274463373",
+  "name": "Campo da Fonte",
+  "lat": 41.5495703,
+  "lng": -8.7713006,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "way/522292110",
+  "name": "Lorosae Rising Sun Beach Club",
+  "lat": 38.6612734,
+  "lng": -9.2554535,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "way/559939707",
+  "name": "Star Wok",
+  "lat": 38.723843,
+  "lng": -9.3390855,
+  "address": "Avenida Salgueiro Maia, 949, 2785-501, São Domingos de Rana",
+  "cuisine_tag": "asian"
+ },
+ {
+  "osm_id": "way/696949274",
+  "name": "Retiro do Volante",
+  "lat": 39.8784079,
+  "lng": -8.8377787,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "way/760251132",
+  "name": "Pescador do Guadiana",
+  "lat": 37.5842344,
+  "lng": -7.595673,
+  "address": "7750-221, Penha da Águia",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "way/837430092",
+  "name": "A Maria",
+  "lat": 37.5556687,
+  "lng": -7.5233622,
+  "address": "Estrada Municipal 514, 7750-411, Pomarão",
+  "cuisine_tag": "portuguese;regional"
+ },
+ {
+  "osm_id": "way/840332533",
+  "name": "Dom Abade",
+  "lat": 39.9602697,
+  "lng": -8.6280777,
+  "address": null,
+  "cuisine_tag": null
+ }
+]
