@@ -349,6 +349,13 @@ export interface Task {
   /** Canonical Gym/Bank brand required for matching, or an optional Store brand. */
   poiBrand?: string;
   /**
+   * "Your gym" (KAN-544): the name the user typed for a gym task, for a small
+   * chain the brand list does not have. It is text to match, never a place:
+   * every served gym whose name carries all its words answers it. Gym tasks
+   * only, and never alongside `poiBrand`.
+   */
+  poiNameQuery?: string;
+  /**
    * Google Places ID of the hero/nearby place the user was next to when this
    * task was brushed away — undefined when no matching place was known at
    * brush time (KAN-226). Prerequisite data for learned places (KAN-230).

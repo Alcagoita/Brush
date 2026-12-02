@@ -115,6 +115,14 @@ export function poiTypeRequiresBrand(poiType: string | null | undefined): poiTyp
   return poiType === 'gym' || poiType === 'bank';
 }
 
+/**
+ * A gym may be saved with no chain at all: "any gym" (KAN-544). A bank may not,
+ * because a bank task is about your bank.
+ */
+export function poiTypeAllowsAnyBrand(poiType: string | null | undefined): poiType is 'gym' {
+  return poiType === 'gym';
+}
+
 /** Store brands are optional, unlike the required Gym/Bank choices. */
 export function poiTypeSupportsBrand(poiType: string | null | undefined): poiType is 'gym' | 'bank' | 'store' {
   return poiTypeRequiresBrand(poiType) || poiType === 'store';
@@ -129,8 +137,25 @@ export function findRequiredBrandInText(text: string): { poiType: 'gym' | 'bank'
   return null;
 }
 
-type BrandTaskLike = { poi?: string | null; poiBrand?: string | null };
-type BrandPlaceLike = { brand?: string | null };
+type BrandTaskLike = { poi?: string | null; poiBrand?: string | null; poiNameQuery?: string | null };
+type BrandPlaceLike = { brand?: string | null; name?: string | null };
+
+/** Longest name a user may type for "Your gym" (KAN-544). */
+export const GYM_NAME_MAX = 60;
+
+/**
+ * Does a served place name answer what the user typed? Every word typed must
+ * be a whole word of the name, ignoring case, accents and punctuation:
+ * "Walk to Fitness" finds "Walk to Fitness", "Fitness" finds "Fitness UP
+ * Odivelas" but not "Fitnessworx". This reads the user's own words; it never
+ * rewrites what the API served (KAN-544).
+ */
+export function placeNameMatchesQuery(name: string | null | undefined, query: string | null | undefined): boolean {
+  const wanted = normalize(query ?? '').split(' ').filter(Boolean);
+  if (wanted.length === 0) { return false; }
+  const words = new Set(normalize(name ?? '').split(' ').filter(Boolean));
+  return wanted.every(word => words.has(word));
+}
 
 /** Uses the canonical value already returned by the Worker; never guesses from a place name. */
 export function brandTaskMatchesPlace(task: BrandTaskLike, place: BrandPlaceLike): boolean {
@@ -138,7 +163,13 @@ export function brandTaskMatchesPlace(task: BrandTaskLike, place: BrandPlaceLike
   if (typeof task.poiBrand === 'string' && task.poiBrand.length > 0) {
     return task.poiBrand === place.brand;
   }
-  return !poiTypeRequiresBrand(task.poi);
+  // "Your gym": the name the user typed, matched against the served name.
+  if (poiTypeAllowsAnyBrand(task.poi) && typeof task.poiNameQuery === 'string' && task.poiNameQuery.trim().length > 0) {
+    return placeNameMatchesQuery(place.name, task.poiNameQuery);
+  }
+  // No brand on the task: a store or an "any gym" task takes every place of
+  // the type; a bank task never does.
+  return !poiTypeRequiresBrand(task.poi) || poiTypeAllowsAnyBrand(task.poi);
 }
 
 export function filterBrandPlacesForTasks<T extends BrandPlaceLike>(
