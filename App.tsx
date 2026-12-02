@@ -27,6 +27,7 @@ import { navigationRef, navigateTo } from './src/navigation/navigationRef';
 import type { RootStackParamList } from './src/navigation/AppNavigator';
 import { getUser, markLastOpenedAt, setTaskDone, getUserPreferences, backfillUserDocument } from './src/services/firestore';
 import SplashScreen from './src/screens/SplashScreen';
+import AppDialogHost from './src/components/AppDialogHost';
 import { useAppStore } from './src/store/appStore';
 import { migratePointsToAchievementDerived } from './src/services/achievements';
 import { subscribeToSharedTaskNotifications } from './src/services/sharing';
@@ -419,6 +420,7 @@ function AppShell() {
           <LoginScreen />
         )}
       </Animated.View>
+      <AppDialogHost />
     </>
   );
 }
