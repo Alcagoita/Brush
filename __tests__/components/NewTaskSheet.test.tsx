@@ -784,6 +784,44 @@ describe('"More details" navigation', () => {
     }, { timeout: 500 });
   });
 
+  it('"A chain" with no chain picked yet stays "A chain" in the full form (KAN-544)', async () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A specific chain'));
+    fireEvent.press(screen.getByLabelText('More details'));
+    await waitFor(() => {
+      expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', expect.objectContaining({
+        initialPoi: 'gym', initialGymChain: true,
+      }));
+    }, { timeout: 500 });
+    expect(mockNavigateTo.mock.calls[0][1]).not.toHaveProperty('initialPoiBrand');
+  });
+
+  it('"Any gym" carries no chain and no chain flag through More details (KAN-544)', async () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('More details'));
+    await waitFor(() => expect(mockNavigateTo).toHaveBeenCalled(), { timeout: 500 });
+    expect(mockNavigateTo.mock.calls[0][1]).not.toHaveProperty('initialPoiBrand');
+    expect(mockNavigateTo.mock.calls[0][1]).not.toHaveProperty('initialGymChain');
+  });
+
+  it('a picked gym chain still goes through More details', async () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A specific chain'));
+    fireEvent.press(screen.getByLabelText('Solinca'));
+    fireEvent.press(screen.getByLabelText('More details'));
+    await waitFor(() => {
+      expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', expect.objectContaining({
+        initialPoi: 'gym', initialPoiBrand: 'Solinca',
+      }));
+    }, { timeout: 500 });
+  });
+
   it('passes an inferred Bank brand through More details', async () => {
     mockInferPoiForQuickAdd.mockResolvedValue('bank');
     renderSheet();

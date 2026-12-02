@@ -959,6 +959,41 @@ describe('TaskFormScreen — save (create)', () => {
     expect(mockAddTask.mock.calls[0][1]).not.toHaveProperty('poiBrand');
   });
 
+  it('opens on "A chain", chain list showing and Add disabled, when the sheet had it chosen with none picked (KAN-544)', () => {
+    setRouteParams({ uid: 'user-123', initialPoi: 'gym', initialPoiExplicitlySelected: true, initialGymChain: true });
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    expect(screen.getByLabelText('Solinca')).toBeTruthy();
+    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+  });
+
+  it('create → reopen → edit: a saved "Any gym" stays any gym even when the title names a chain (KAN-544)', async () => {
+    // Create: the title names a chain, the user chooses "Any gym" on purpose.
+    setRouteParams({ uid: 'user-123', initialPoi: 'gym', initialPoiExplicitlySelected: true });
+    mockAddTask.mockResolvedValueOnce('new-id');
+    const created = render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Solinca tonight');
+    fireEvent.press(screen.getByLabelText('Any gym, not a particular chain'));
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    await waitFor(() => expect(mockAddTask).toHaveBeenCalled());
+    const saved = mockAddTask.mock.calls[0][1];
+    expect(saved).not.toHaveProperty('poiBrand');
+    created.unmount();
+
+    // Reopen the saved task and edit something unrelated.
+    setRouteParams({ uid: 'user-123', task: makeTask({ ...saved, id: 'new-id' }) });
+    mockUpdateTask.mockResolvedValueOnce(undefined);
+    render(<TaskFormScreen />);
+    expect(screen.queryByLabelText('Solinca')).toBeNull();
+    fireEvent.changeText(screen.getByTestId('task-form-notes'), 'bring a towel');
+    await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+
+    await waitFor(() => expect(mockUpdateTask).toHaveBeenCalled());
+    const update = mockUpdateTask.mock.calls[0][2];
+    expect(update.poiBrand).toBe(DELETE_FIELD_SENTINEL);
+    expect(update.description).toBe('bring a towel');
+  });
+
   it('a gym title that names a chain starts on "A chain" with it suggested', () => {
     setRouteParams({ uid: 'user-123', initialPoi: 'gym', initialPoiExplicitlySelected: true });
     render(<TaskFormScreen />);

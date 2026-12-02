@@ -80,6 +80,8 @@ export interface TaskFormParams {
   initialFinancialServiceKindExplicitlySelected?: boolean;
   initialStoreSubtype?: StoreSubtype;
   initialPoiBrand?: string;
+  /** The quick-add sheet had "A chain" chosen but no chain picked yet (KAN-544). */
+  initialGymChain?: boolean;
   initialStoreSubtypeExplicitlySelected?: boolean;
   initialPoiExplicitlySelected?: boolean;
 }
@@ -92,7 +94,7 @@ export default function TaskFormScreen() {
   const insets       = useSafeAreaInsets();
   const route        = useRoute<RouteProp<RootStackParamList, 'TaskForm'>>();
 
-  const { uid, task: existingTask, initialDate, initialTitle, initialCategory, initialPoi, initialRestaurantFoodType, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected } = route.params;
+  const { uid, task: existingTask, initialDate, initialTitle, initialCategory, initialPoi, initialRestaurantFoodType, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChain, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected } = route.params;
   const isEdit = !!existingTask;
   const hasExplicitInitialPoi = Boolean(existingTask?.poi || initialPoiExplicitlySelected);
 
@@ -211,10 +213,15 @@ export default function TaskFormScreen() {
     poiTypeRequiresBrand(existingTask?.poi) || existingTask?.poi === 'store' ? existingTask?.poiBrand ?? null
       : poiTypeRequiresBrand(initialPoi) || initialPoi === 'store' ? initialPoiBrand ?? null : null,
   );
-  const [poiBrandTouched, setPoiBrandTouched] = useState(Boolean(existingTask?.poiBrand || initialPoiBrand));
+  // A saved gym task has its answer already, chain or none: a title that happens
+  // to name a chain must not undo "Any gym" when the task is reopened (KAN-544).
+  const [poiBrandTouched, setPoiBrandTouched] = useState(
+    Boolean(existingTask?.poiBrand || initialPoiBrand || existingTask?.poi === 'gym'),
+  );
   // A gym is any gym, or one chain (KAN-544). Bank has no such choice.
   const [gymChoice, setGymChoice] = useState<'any' | 'chain'>(
-    (existingTask?.poi === 'gym' && existingTask.poiBrand) || (initialPoi === 'gym' && initialPoiBrand) ? 'chain' : 'any',
+    (existingTask?.poi === 'gym' && existingTask.poiBrand)
+      || (initialPoi === 'gym' && (initialPoiBrand || initialGymChain)) ? 'chain' : 'any',
   );
   const previousBrandPoiRef = useRef<string | null>(poiKey ?? customPoiType);
   const [focused,       setFocused]       = useState(false);

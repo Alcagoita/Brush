@@ -588,6 +588,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
           initialFinancialServiceKindExplicitlySelected: financialServiceKindTouched,
         } : {}),
         ...((poiTypeRequiresBrand(poi) || poi === 'store') && !(poiTypeAllowsAnyBrand(poi) && gymChoice === 'any') && poiBrand ? { initialPoiBrand: poiBrand } : {}),
+        // "A chain" with no chain picked yet must not reopen as "Any gym".
+        ...(poi === 'gym' && gymChoice === 'chain' ? { initialGymChain: true } : {}),
         initialPoiExplicitlySelected: poiTouched,
       }), 80);
     }, [handleClose, uid, title, category, poi, gymChoice, storeSubtype, storeSubtypeTouched, restaurantFoodType, financialServiceKind, financialServiceKindTouched, poiBrand, poiTouched]);
