@@ -106,7 +106,10 @@ def fix_rows(rows, overrides, tenants=None):
             after = present[key][nth]
         elif key in overrides:
             inserts.append((after, ruled_row(name, overrides[key])))
-    for after, new_row in reversed(inserts):
+    # Highest position first, so one insert never shifts another's target; the
+    # list is reversed before the stable sort so additions that share a position
+    # end up in the list's order.
+    for after, new_row in sorted(reversed(inserts), key=lambda pair: -pair[0]):
         fixed.insert(after + 1, new_row)
     return fixed
 

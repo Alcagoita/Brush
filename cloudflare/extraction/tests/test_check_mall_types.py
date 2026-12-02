@@ -58,6 +58,16 @@ class FixTest(unittest.TestCase):
         self.assertEqual([r['name'] for r in fixed], ['Zara', 'DIGI', 'Zippy'])
         self.assertEqual(fixed[1]['evidence'], c.RULED)
 
+    def test_several_additions_land_beside_their_neighbours_when_the_table_is_in_another_order(self):
+        rows = [row('Alpha', 'store', 'clothing'), row('Bravo', 'store', 'clothing')]
+        fixed = c.fix_rows(rows, OVERRIDES, tenants=['Bravo', 'DIGI', 'Alpha', 'IQOS'])
+        self.assertEqual([r['name'] for r in fixed], ['Alpha', 'IQOS', 'Bravo', 'DIGI'])
+
+    def test_additions_after_the_same_line_keep_the_lists_order(self):
+        rows = [row('Alpha', 'store', 'clothing')]
+        fixed = c.fix_rows(rows, OVERRIDES, tenants=['Alpha', 'IQOS', 'DIGI'])
+        self.assertEqual([r['name'] for r in fixed], ['Alpha', 'IQOS', 'DIGI'])
+
     def test_existing_lines_never_move(self):
         rows = [row('Zippy', 'store', 'clothing'), row('Zara', 'store', 'clothing')]
         fixed = c.fix_rows(rows, OVERRIDES, tenants=['Zara', 'Zippy'])
