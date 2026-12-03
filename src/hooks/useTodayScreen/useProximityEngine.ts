@@ -89,8 +89,6 @@ export function useProximityEngine(
   const [permissionChecked, setPermissionChecked] = useState(DEBUG_DISABLE_BACKGROUND);
   const [hasCompletedScan,  setHasCompletedScan]  = useState(false);
 
-  /** True while a proximity search Promise is in-flight. */
-  const isSearchingRef    = useRef(false);
 
   const [nearbyPoiType,       setNearbyPoiType]       = useState<string | null>(null);
   const nearbyPoiTypeRef = useRef<string | null>(null);
@@ -140,7 +138,7 @@ export function useProximityEngine(
       }
     });
     return () => sub.remove();
-  }, []);
+  }, [latestTasksRef]);
 
   // ── Location permission (KAN-53) ──────────────────────────────────────────
 
@@ -311,7 +309,7 @@ export function useProximityEngine(
       setLocationUnavailable(true);
       return false;
     }
-  }, [uid, permissionGranted, hasPOITasks, onNearbyUpdate]);
+  }, [uid, permissionGranted, hasPOITasks, onNearbyUpdate, latestTasksRef]);
 
   // Settled once permission is known AND either nothing was ever going to
   // search (no permission, no POI tasks) or a real search attempt has
