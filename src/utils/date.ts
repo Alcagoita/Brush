@@ -58,6 +58,25 @@ export function formatDateShort(iso: string): string {
 }
 
 /**
+ * The day card's date block (KAN-527) for a YYYY-MM-DD in the app's language:
+ * `weekday` "Sat" / "sáb", `day` "21", `full` "Saturday 21 November" /
+ * "sábado, 21 de novembro". The short weekday is the first three letters of the
+ * long one: ICU builds disagree on pt-PT short names ("sáb." vs "sábado"), and
+ * three letters is the usual short form in both languages.
+ */
+export function dayDateParts(iso: string, language: 'en' | 'pt-PT'): { weekday: string; day: string; full: string } {
+  const [y, m, d] = iso.split('-').map(Number);
+  const date = new Date(y, m - 1, d);
+  const locale = language === 'pt-PT' ? 'pt-PT' : 'en-GB';
+  const long = date.toLocaleDateString(locale, { weekday: 'long' });
+  return {
+    weekday: long.slice(0, 3),
+    day: String(d),
+    full: date.toLocaleDateString(locale, { weekday: 'long', day: 'numeric', month: 'long' }),
+  };
+}
+
+/**
  * Returns the Monday 00:00:00.000 and Sunday 23:59:59.999 boundaries of the
  * current local calendar week (ISO week: Mon–Sun).
  */
