@@ -139,6 +139,8 @@ describe('POI_GOOGLE_TYPES', () => {
       'pet_sitting',
       // KAN-511.
       'real_estate_agency',
+      // KAN-432.
+      'mini_market', 'luggage_storage',
     ];
     const googleBackedTypes = ALL_BUILT_IN_TYPES.filter(
       type => !notGoogleBacked.includes(type),
