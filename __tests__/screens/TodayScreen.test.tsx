@@ -382,6 +382,13 @@ describe('KAN-279 — far-away indicator wiring', () => {
 
 describe('KAN-281 — "one trip for all of these" entry row', () => {
   const TASK_ATM = { ...TASK, id: 'task-2', poi: 'atm' };
+  const { getLastSearchCoords: mockGetLastSearchCoords } =
+    jest.requireMock('../../src/services/proximity') as { getLastSearchCoords: jest.Mock };
+
+  // A completed scan with a position, so the row's only remaining gate is
+  // which tasks are eligible (KAN-563 hides it when there is no position).
+  beforeEach(() => { mockGetLastSearchCoords.mockReturnValue({ lat: 0, lng: 0 }); });
+  afterAll(() => { mockGetLastSearchCoords.mockReturnValue(null); });
 
   it('does NOT render with fewer than 2 eligible tasks', async () => {
     setupFirestoreMocks([{ ...TASK, poi: 'pharmacy' } as any]);
@@ -403,10 +410,7 @@ describe('KAN-281 — "one trip for all of these" entry row', () => {
     expect(screen.queryByLabelText('One trip for all of these')).toBeNull();
   });
 
-  // Skipped: real bug KAN-563. The row renders while `coords` is still null
-  // (no completed scan), and the tap handler returns early, so it never
-  // navigates. Un-skip once KAN-563 decides the fix.
-  it.skip('renders — no Firestore/network call involved — when >=2 open POI tasks exist, and navigates to ItineraryOptions on tap', async () => {
+  it('renders — no Firestore/network call involved — when >=2 open POI tasks exist, and navigates to ItineraryOptions on tap', async () => {
     setupFirestoreMocks([{ ...TASK, poi: 'pharmacy' } as any, TASK_ATM as any]);
     render(<TodayScreen />);
     await act(async () => {});
@@ -416,6 +420,14 @@ describe('KAN-281 — "one trip for all of these" entry row', () => {
       tasks: expect.arrayContaining([expect.objectContaining({ poi: 'pharmacy' }), expect.objectContaining({ poi: 'atm' })]),
       origin: { lat: 0, lng: 0 },
     }));
+  });
+  it('does NOT render when no position is known yet, since the tap would have nowhere to start (KAN-563)', async () => {
+    mockGetLastSearchCoords.mockReturnValue(null);
+    setupFirestoreMocks([{ ...TASK, poi: 'pharmacy' } as any, TASK_ATM as any]);
+    render(<TodayScreen />);
+    await act(async () => {});
+
+    expect(screen.queryByLabelText('One trip for all of these')).toBeNull();
   });
 });
 
