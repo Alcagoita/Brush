@@ -168,4 +168,10 @@ describe.each([
   it('dayPaperLine is visibly present on dayPaper', () => {
     expect(contrastRatio(blendOntoBg(p.dayPaperLine, p.dayPaper), p.dayPaper)).toBeGreaterThan(1.3);
   });
+
+  // KAN-526 — the add sheet's back tab label, on either tab's colour.
+  it('tabBack reads at ≥4.5:1 on bg and on dayPaper', () => {
+    expect(contrastRatio(p.tabBack, p.bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(p.tabBack, p.dayPaper)).toBeGreaterThanOrEqual(4.5);
+  });
 });

@@ -161,6 +161,9 @@ jest.mock('../../src/components/MallNearbyCard', () => {
 });
 jest.mock('../../src/components/ErrandBundleCard',      () => () => null);
 jest.mock('../../src/components/TripSuggestionCard',    () => () => null);
+// KAN-526 — the sheet host also renders the Go out body; Today's tests don't drive it.
+jest.mock('../../src/components/day/GoOutSheetBody', () => () => null);
+jest.mock('../../src/hooks/useGoOut', () => ({ useGoOut: () => ({}) }));
 jest.mock('../../src/components/NewTaskSheet', () => {
   const { forwardRef } = require('react');
   return { __esModule: true, default: forwardRef(() => null) };

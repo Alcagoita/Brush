@@ -69,14 +69,16 @@ async function resolveLine(title: string): Promise<Pick<GoOutLine, 'poi' | 'poiB
 
 interface UseGoOutOptions {
   onDone: () => void;
+  /** Text for the place field when opened from elsewhere (KAN-526 `prefillPlace`). */
+  initialQuery?: string;
   /** For the toast's weekday. */
   language: string;
 }
 
-export function useGoOut({ onDone, language }: UseGoOutOptions) {
+export function useGoOut({ onDone, language, initialQuery }: UseGoOutOptions) {
   const uid = getAuth().currentUser?.uid ?? '';
 
-  const [query, setQueryState] = useState('');
+  const [query, setQueryState] = useState(initialQuery ?? '');
   const [suggestions, setSuggestions] = useState<PlaceAutocompleteSuggestion[]>([]);
   const [place, setPlace] = useState<GoOutPlace | null>(null);
   const [here, setHere] = useState(false);

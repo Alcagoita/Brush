@@ -435,6 +435,13 @@ const en = {
   // ─── A day out: "I know where" (KAN-414) ───────────────────────────────────
   // Never "outing", "plan", "planner" or "itinerary": the user reads the place
   // and the day. The app answers where, never what.
+  /** KAN-526 — the two tabs on the add sheet's top edge. */
+  addSheetTabs: {
+    todo:      'To do',
+    goOut:     'Go out',
+    todoA11y:  'Something to do',
+    goOutA11y: 'Going somewhere',
+  },
   goOut: {
     title:       'Where to?',
     placeholder: 'A place you have in mind',
@@ -1752,6 +1759,13 @@ const ptPT: typeof en = {
     changeDayA11y: (date: string) => `${date}, mudar o dia`,
   },
 
+  addSheetTabs: {
+    todo:      'Fazer',
+    // The one permitted use of "Passeio" in the UI (KAN-413, Naming).
+    goOut:     'Passeio',
+    todoA11y:  'Algo para fazer',
+    goOutA11y: 'Vou a algum lado',
+  },
   goOut: {
     title:       'Para onde?',
     placeholder: 'Um sítio que tens em mente',

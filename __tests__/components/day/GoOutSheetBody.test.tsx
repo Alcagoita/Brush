@@ -20,8 +20,8 @@ jest.mock('../../../src/components/AppIcon', () => ({
   ChevronRightIcon: () => null, CheckIcon: () => null, CloseIcon: () => null, PlusIcon: () => null,
 }));
 jest.mock('../../../src/components/MiniCalendar', () => () => null);
-jest.mock('../../../src/services/takeMeThere', () => ({
-  getPoiSearchLabel: (type: string) => ({ atm: 'ATM', florist: 'Florist', pharmacy: 'Pharmacy' } as Record<string, string>)[type] ?? type,
+jest.mock('../../../src/services/poiTypeCache', () => ({
+  localPoiLabel: (type: string) => ({ atm: 'ATM', florist: 'Florist', pharmacy: 'Pharmacy' } as Record<string, string>)[type] ?? type,
 }));
 
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({
