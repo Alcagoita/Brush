@@ -205,12 +205,16 @@ export default function TodayScreen() {
   // task read as "not nearby" — showing the button, then yanking it away
   // moments later once the real scan lands is worse than not showing it at
   // all, so it waits.
+  //
+  // Also needs a position to start the trip from (KAN-563): without one the
+  // tap has nowhere to route from, and a row that does nothing when tapped
+  // shouldn't be there at all.
   const oneTripVisible = useMemo(() => {
-    if (!nearbyReady) { return false; }
+    if (!nearbyReady || !coords) { return false; }
     const eligible = sortedTasks.filter(t => !t.done && t.kind !== 'birthday' && t.poi);
     if (eligible.length < 2) { return false; }
     return eligible.some(t => !taskHasNearbyPlace(t, poiPlaces));
-  }, [nearbyReady, sortedTasks, poiPlaces]);
+  }, [nearbyReady, coords, sortedTasks, poiPlaces]);
 
   // Stable row-press handler — an inline arrow here would change identity every
   // render and defeat React.memo on TaskRow.
