@@ -31,9 +31,6 @@
   },
   "submit": {
     "production": {
-      "ios": {
-        "appleId": "olegarioncnascimento@gmail.com"
-      },
       "android": {
         "track": "internal"
       }
