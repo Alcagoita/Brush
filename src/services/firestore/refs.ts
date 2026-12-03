@@ -108,6 +108,15 @@ export function taughtPlaceRef(uid: string, id: string) {
   return doc(getFirestore(), 'users', uid, 'places', id);
 }
 
+/** users/{uid}/outings/{outingId} — days out (KAN-414). */
+export function outingsRef(uid: string) {
+  return collection(getFirestore(), 'users', uid, 'outings');
+}
+
+export function outingRef(uid: string, outingId: string) {
+  return doc(getFirestore(), 'users', uid, 'outings', outingId);
+}
+
 /** users/{uid}/trips/{tripId} — manually-downloaded offline travel areas (KAN-234). */
 export function tripsRef(uid: string) {
   return collection(getFirestore(), 'users', uid, 'trips');

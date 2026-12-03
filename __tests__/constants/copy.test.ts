@@ -193,3 +193,46 @@ describe('countWord (KAN-520)', () => {
     expect(COPY.notification.centreBody(2)).toBe('Duas à espera aqui. Mostro-te os pisos.');
   });
 });
+
+describe('COPY — a day out (KAN-414)', () => {
+  afterEach(() => {
+    setCopyLanguage('en');
+  });
+
+  function strings(): string[] {
+    const block = COPY.goOut as Record<string, unknown>;
+    const numberFirst = new Set(['knownCount', 'bringAlong']);
+    return Object.entries(block).map(([key, value]) => {
+      if (typeof value !== 'function') { return String(value); }
+      const fn = value as (...a: unknown[]) => string;
+      return numberFirst.has(key) ? fn(3, 'Belém') : fn('Florist');
+    });
+  }
+
+  it('has the same keys in en and pt-PT', () => {
+    const en = Object.keys(COPY.goOut).sort();
+    setCopyLanguage('pt-PT');
+    expect(Object.keys(COPY.goOut).sort()).toEqual(en);
+  });
+
+  it.each(['en', 'pt-PT'] as const)('never says outing, plan, planner or itinerary in %s', lang => {
+    setCopyLanguage(lang);
+    for (const text of strings()) {
+      expect(text).not.toMatch(/outing|\bplan|planner|itinerar|passeio|plano|roteiro/i);
+    }
+  });
+
+  it('counts in words and keeps the singular', () => {
+    expect(COPY.goOut.knownCount(1, 'Belém')).toBe('I know one in Belém.');
+    expect(COPY.goOut.knownCount(3, 'Belém')).toBe('I know three in Belém.');
+    expect(COPY.goOut.knownCount(12, 'Belém')).toBe('I know 12 in Belém.');
+    expect(COPY.goOut.noneKnown('Florist')).toBe("I don't know a florist there yet.");
+    expect(COPY.goOut.noneKnown('ATM')).toBe("I don't know an ATM there yet.");
+    expect(COPY.goOut.bringAlong(1)).toBe('One thing on your list can be done there');
+    expect(COPY.goOut.bringAlong(2)).toBe('Two things on your list can be done there');
+    setCopyLanguage('pt-PT');
+    expect(COPY.goOut.knownCount(1, 'Belém')).toBe('Conheço um sítio em Belém.');
+    expect(COPY.goOut.knownCount(2, 'Belém')).toBe('Conheço dois sítios em Belém.');
+    expect(COPY.goOut.bringAlong(1)).toBe('Uma coisa da tua lista pode ser feita lá');
+  });
+});

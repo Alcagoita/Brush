@@ -304,6 +304,7 @@ service cloud.firestore {
           'completedPlaceName',
           'completedPoiType',
           'completedTripId',
+          'outingId',
           'poiAlertSeenDate',
           'exitPromptSeenDate',
           'pendingSync',
@@ -332,6 +333,7 @@ service cloud.firestore {
           'completedPlaceName',
           'completedPoiType',
           'completedTripId',
+          'outingId',
           'poiAlertSeenDate',
           'exitPromptSeenDate',
           'createdAt',
@@ -365,6 +367,8 @@ service cloud.firestore {
         && (!('completedPlaceName' in data.keys()) || validString(data.completedPlaceName, 200))
         && (!('completedPoiType' in data.keys()) || validPoiType(data.completedPoiType))
         && (!('completedTripId' in data.keys()) || validString(data.completedTripId, 200))
+        // KAN-414: the day out this task belongs to.
+        && (!('outingId' in data.keys()) || validNonEmptyString(data.outingId, 200))
         && (!('poiAlertSeenDate' in data.keys()) || validDateString(data.poiAlertSeenDate))
         && (!('exitPromptSeenDate' in data.keys()) || validDateString(data.exitPromptSeenDate))
         && data.createdAt is timestamp
@@ -385,6 +389,37 @@ service cloud.firestore {
         && data.color.matches('^#[0-9A-Fa-f]{6}$')
         && validPoiType(data.poi)
         && data.isBuiltIn == false;
+    }
+
+    // KAN-414: a day out — one place, one day. No end date, no radius, and no
+    // field that could hold a place id: the place is a label and a centre.
+    function validOutingData(data) {
+      return data.keys().hasOnly([
+          'destination',
+          'centerLat',
+          'centerLng',
+          'date',
+          'window',
+          'tripId',
+          'notifyMorning',
+          'arrivedAt',
+          'unplanned',
+          'createdAt',
+        ])
+        && validNonEmptyString(data.destination, 120)
+        && isNumber(data.centerLat)
+        && data.centerLat >= -90
+        && data.centerLat <= 90
+        && isNumber(data.centerLng)
+        && data.centerLng >= -180
+        && data.centerLng <= 180
+        && validDateString(data.date)
+        && (!('window' in data.keys()) || data.window in ['morning', 'afternoon', 'evening', 'allDay'])
+        && (!('tripId' in data.keys()) || validNonEmptyString(data.tripId, 200))
+        && (!('notifyMorning' in data.keys()) || data.notifyMorning is bool)
+        && (!('arrivedAt' in data.keys()) || data.arrivedAt is timestamp)
+        && (!('unplanned' in data.keys()) || data.unplanned is bool)
+        && data.createdAt is timestamp;
     }
 
     function validTripData(data) {
@@ -629,6 +664,13 @@ service cloud.firestore {
         allow read, delete: if isOwner(userId);
         allow create, update: if isOwner(userId)
           && validTripData(request.resource.data);
+      }
+
+      // ─── Days out (KAN-414) ──────────────────────────────────────────────────
+      match /outings/{outingId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && validOutingData(request.resource.data);
       }
 
       // ─── Taught places / favourites (KAN-304) ────────────────────────────────
