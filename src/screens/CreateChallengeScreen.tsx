@@ -149,7 +149,7 @@ export default function CreateChallengeScreen() {
       });
       logTap('challenge_create', { type: challengeType });
       setSent(true);
-    } catch (e) {
+    } catch {
       setError(COPY.createChallenge.sendFailed);
     } finally {
       setSending(false);

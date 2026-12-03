@@ -115,7 +115,7 @@ export default function ProfileScreen() {
 
   // ── Inline edit ───────────────────────────────────────────────────────────
   const [editOpen,        setEditOpen]        = useState(false);
-  const [editingField,    setEditingField]    = useState<'name' | 'username' | null>(null);
+  const [,                setEditingField]    = useState<'name' | 'username' | null>(null);
 
   // Name edit
   const [nameValue,    setNameValue]    = useState(currentUser?.displayName ?? '');

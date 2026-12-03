@@ -90,7 +90,7 @@ export default function ContactSuggestionsScreen() {
 
       if (filtered.length === 0) { setState({ status: 'empty' }); return; }
       setState({ status: 'results', matches: filtered });
-    } catch (e) {
+    } catch {
       setState({ status: 'error', message: COPY.contactSuggestions.errorGeneric });
     }
   };

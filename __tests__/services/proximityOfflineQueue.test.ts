@@ -83,7 +83,6 @@ import {
   runProximitySearch,
   resetProximityState,
   __getPendingQueue,
-  __clearPendingQueue,
   __setNetInfoUnsubscribe,
 } from '../../src/services/proximity';
 import { Task } from '../../src/types';

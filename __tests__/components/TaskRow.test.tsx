@@ -53,7 +53,7 @@ jest.mock('../../src/components/BrushStroke', () => {
   const { View } = require('react-native');
   return {
     __esModule: true,
-    default: ({ width, color }: { width: number; color: string }) =>
+    default: ({ width, color: _color }: { width: number; color: string }) =>
       width > 0 ? <View testID="brush-stroke" accessibilityLabel={`stroke-${width}`} /> : null,
   };
 });

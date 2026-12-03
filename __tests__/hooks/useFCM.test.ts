@@ -42,7 +42,7 @@ jest.mock('@react-native-firebase/firestore', () => ({
 
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 
-import { renderHook, act } from '@testing-library/react-native';
+import { renderHook } from '@testing-library/react-native';
 import { useFCM } from '../../src/hooks/useFCM';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

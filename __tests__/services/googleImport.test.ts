@@ -39,7 +39,6 @@ import {
   shouldSkipCalendarEvent,
   importFromGoogleTasks,
   importFromGoogleCalendar,
-  fetchExistingTitles,
 } from '../../src/services/import';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────

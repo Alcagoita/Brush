@@ -64,7 +64,6 @@ import {
   claimUsername,
   updateUsername,
   getUserByUsername,
-  USERNAME_MIN,
   USERNAME_MAX,
   USERNAME_GRACE_HOURS,
 } from '../../src/services/firestore';

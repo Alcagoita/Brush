@@ -3,6 +3,11 @@ module.exports = {
   extends: '@react-native',
   overrides: [
     {
+      // KAN-561 — the Jest setup file runs under Jest, which provides `jest`.
+      files: ['jest.setup.js'],
+      env: { jest: true },
+    },
+    {
       // KAN-259 — hardcoded-color guard. Colors live in src/theme/tokens.ts
       // and reach components via useTheme(); src/mockData is sample data,
       // not rendered UI, so it's exempt.

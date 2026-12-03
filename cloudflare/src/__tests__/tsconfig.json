@@ -5,5 +5,8 @@
   // base config isn't installed when only the Worker's dependencies are
   // (as in CI). `npm run typecheck` names its configs explicitly and is
   // unaffected.
-  "extends": "../../tsconfig.test.json"
+  "extends": "../../tsconfig.test.json",
+  // Relative to this file, so the test files count as included here and the
+  // lookup stops at this config.
+  "include": ["./**/*.ts"]
 }
