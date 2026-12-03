@@ -1,11 +1,15 @@
 # yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
 # CodeRabbit configuration for Brush
 # https://docs.coderabbit.ai/configure-coderabbit
+#
+# This file is the only place CodeRabbit learns Brush's rules: the agent
+# instruction files are local-only. Keep it in step with the project when a
+# rule changes.
 
 language: "en-US"
 
 # Top level, at most 250 characters (CodeRabbit schema v2).
-tone_instructions: "React Native + Firebase app, Gitflow. Flag RN perf (re-renders, JS thread blocking, Animated vs Reanimated), Firestore rule gaps and query cost, and UI that breaks the design system (tokens, no shadows, Geist, tabular numerals)."
+tone_instructions: "Brush: calm RN + Expo to-do app, Firebase, own Cloudflare POI API. Flag real bugs, data loss, security, perf and broken project rules. Skip style nitpicks the linter or formatter already covers."
 
 early_access: true
 
@@ -16,15 +20,15 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
-    # Skip auto-review if PR title contains these keywords
     ignore_title_keywords:
       - "WIP"
-    # Only auto-review PRs targeting these branches
     base_branches:
       - "develop"
       - "main"
 
-  profile: "assertive"
+  # chill: fewer, higher-value comments. The free OSS quota is limited, so
+  # each review should spend it on findings, not nitpicks.
+  profile: "chill"
   request_changes_workflow: false
   high_level_summary: true
   sequence_diagrams: true
@@ -44,19 +48,35 @@ reviews:
     - "!builds/**"
     - "!**/*.lock"
     - "!patches/**"
+    # Generated evidence and candidate data: review the scripts that build it
+    # and their tests, not the output.
+    - "!docs/kan-*/**/*.json"
+    - "!docs/kan-*/**/*.csv"
+    - "!docs/kan-*/**/*.jsonl"
 
   path_instructions:
     - path: "**/*.{ts,tsx}"
       instructions: |
         React Native best practices:
-        - Use FlatList/SectionList for lists — never ScrollView with .map()
+        - Use FlatList/SectionList for lists, never ScrollView with .map()
         - StyleSheet.create instead of inline styles
-        - React.memo, useMemo, useCallback where appropriate to avoid unnecessary re-renders
+        - React.memo, useMemo, useCallback where they prevent real re-renders
         - Clean up useEffect subscriptions, listeners and timers on unmount
-        - Avoid 'any' — use explicit TypeScript types. Prefer 'import type' for type-only imports
-        - Accessibility: touch targets min 44×44, screen reader support
-        - Safe area handling and platform-specific code (iOS vs Android)
-        - No exposed API keys or sensitive data in source
+        - Avoid 'any'; prefer 'import type' for type-only imports
+        - Accessibility: touch targets at least 44x44, screen reader labels
+        - No exposed API keys or secrets in source
+        - On Fabric, never animate layout props (height, width, top, left, margin)
+          per frame; use transform/opacity only
+
+    - path: "src/**"
+      instructions: |
+        The POI API's answer is final. The app shows and matches the name, brand
+        and types it is served; it never renames, normalises, aliases or derives
+        a name or brand from a served place. Alias and rebrand logic belongs in
+        the Worker or at import (cloudflare/src/brandRebrands.json). The only
+        exception is the Overpass fallback in src/services/osmPlaces.ts.
+        Matching what the user types against spelling variants is allowed.
+        A task never stores a place id; places match by type, then brand.
 
     - path: "src/theme/**"
       instructions: >
@@ -66,40 +86,84 @@ reviews:
 
     - path: "src/components/**"
       instructions: >
-        Check that useTheme() is used for all colors. No drop shadows allowed —
-        elevation and shadowColor props are forbidden. Dividers must use 1px solid
-        line token. Ensure Geist font is referenced and fontVariant: ['tabular-nums']
-        is applied on any numeric display. Never use emoji as icons; verify PoiIcon
-        or AppIcon components are used instead.
+        Check that useTheme() is used for all colors. No drop shadows: elevation
+        and shadowColor props are forbidden; dividers use the 1px line token.
+        Geist font only, weights 400/500/600. fontVariant ['tabular-nums'] on any
+        number that changes. Never use emoji as icons; PoiIcon or AppIcon only.
 
     - path: "src/screens/**"
       instructions: >
-        Verify horizontal page margin is 22. Confirm useTheme() for all colors.
-        Check navigation flows match the defined structure (Today + Profile tabs).
+        Horizontal page margin is 22. useTheme() for all colors. Navigation is a
+        native stack (createNativeStackNavigator) with Today as the root; there is
+        no bottom tab bar. On Today, Nearby must stay above the fold: the Lantern
+        header must never push it down.
 
-    - path: "src/services/firestore.ts"
+    - path: "src/constants/copy.ts"
+      instructions: |
+        UI copy rules:
+        - Every string exists in en and pt-PT (European Portuguese, never pt-BR).
+        - Sentence case; no ALL CAPS labels.
+        - Banned words in UI copy: POI, cache, snapshot, mode, geofence, optimize,
+          itinerary, overdue, missed, skipped, expired, deadline, edit, manage,
+          archive, history, best, optimal, recommended (and their pt-PT equivalents).
+        - Counts say "N waiting", never "left".
+        - The app speaks first person, so "my" means the app; the user's things are "your".
+        - No guilt, urgency or pressure; never promise a retry or refresh that isn't implemented.
+        - pt-PT copy says "pincelada", never the English "brush".
+
+    - path: "src/services/firestore/**"
       instructions: >
-        All Firestore reads and writes must be scoped to /users/{uid}/... — never
-        access another user's data. Verify PointsHistoryEntry.reason is a
-        discriminated union value. New point types must use a dedicated awardPoint*
-        function; do not repurpose awardPoint(uid, taskId, taskTitle).
+        All Firestore reads and writes are scoped to /users/{uid}/...; never access
+        another user's data. Fetches are one-shot (getDoc/getDocs), never persistent
+        onSnapshot listeners. PointsHistoryEntry.reason is a discriminated union; a
+        new point type gets a dedicated awardPoint* function, never a change to the
+        awardPoint(uid, taskId, taskTitle) signature.
 
     - path: "src/services/**"
       instructions: >
-        Firebase service calls must handle errors gracefully at system boundaries.
-        No secrets or API keys in source. Geolocation logic must request 'always'
-        permission and suppress duplicate notifications (once per geofence entry per day).
+        Location is foreground-only: flag any request for background or 'always'
+        permission and any native geofence. Position comes from the proximity
+        engine's settled search (getLastSearchCoords()); flag new location watchers
+        or polls. Coarse accuracy is the default and the app never raises it by
+        itself. Firebase and network calls handle errors at system boundaries.
+        Overpass and Nominatim: back off on failure and treat HTTP 429 as stop,
+        never retry harder. An empty result is an answer, not a failure: only
+        transport failures may fall through to the next source.
 
     - path: "__tests__/**"
       instructions: >
-        Unit tests are required for all business logic. Components and screens use
-        @testing-library/react-native; services and utilities use plain Jest.
-        Flag tests that mock the database — integration tests must hit a real Firestore
-        emulator, not mocks.
+        Unit tests are required for testable business logic. Components and screens
+        use @testing-library/react-native; services and utilities use plain Jest,
+        with Firebase and native modules mocked (see __mocks__/ and
+        src/services/__mocks__/). Flag tests that only assert a mock was called
+        without checking the behaviour.
+
+    - path: "cloudflare/**"
+      instructions: |
+        Brush's POI registry (Cloudflare Worker, D1, R2, Python extraction):
+        - The served set is exactly overture_poi + curated_poi + multibanco_poi.
+          Overture is the base; every other served place is a curated_poi row with
+          its source and licence recorded. No new rows keyed on an OSM or
+          Foursquare id; osm_poi and legacy_poi receive nothing.
+        - Google Places is never called by the Worker. The only permitted use is
+          the operator-run extraction/enrich_google_places.py, which edits existing
+          rows and never creates them.
+        - Cleanup changes code paths, never data: flag DELETE or DROP on
+          legacy_poi, osm_poi, poi or multibanco_poi.
+        - A duplicate is the same (or near-same) name AND close by, never distance
+          alone.
+        - D1 from scripts: batch IN (...) lists at 150 ids or fewer; retry transient
+          errors at most 3 times; HTTP 429 means stop.
+        - Validators read the committed schema and migrations, never live D1.
+        - Imports lean strict: if a candidate may already be a served place, skip it.
+
+    - path: "cloudflare/migrations/**"
+      instructions: >
+        Many migrations are generated data (long runs of INSERT or UPDATE). Check
+        the shape, the guards and any DELETE, not every row.
 
     - path: "metro.config.js"
       instructions: >
         Review Metro bundler configuration for: asset extensions are properly registered,
         transformer configuration is optimal for project needs, source map generation is
         appropriate for environment, no security issues with resolver configuration.
-
