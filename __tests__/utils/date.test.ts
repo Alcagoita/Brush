@@ -154,12 +154,19 @@ describe('formatClockTime — the phone\'s clock (KAN-521)', () => {
 });
 
 describe('dayDateParts — the day card date block (KAN-527)', () => {
+  // `full` comes from the ICU build, which may or may not put a comma after the weekday.
   it('en: short weekday, day and full date', () => {
-    expect(dayDateParts('2026-11-21', 'en')).toEqual({ weekday: 'Sat', day: '21', full: 'Saturday 21 November' });
+    const parts = dayDateParts('2026-11-21', 'en');
+    expect(parts.weekday).toBe('Sat');
+    expect(parts.day).toBe('21');
+    expect(parts.full).toMatch(/^Saturday,? 21 November$/);
   });
 
   it('pt-PT: three-letter weekday, lowercase', () => {
-    expect(dayDateParts('2026-11-21', 'pt-PT')).toEqual({ weekday: 'sáb', day: '21', full: 'sábado, 21 de novembro' });
+    const parts = dayDateParts('2026-11-21', 'pt-PT');
+    expect(parts.weekday).toBe('sáb');
+    expect(parts.day).toBe('21');
+    expect(parts.full).toMatch(/^sábado,? 21 de novembro$/);
   });
 
   it('pt-PT weekdays come out as the usual short forms', () => {

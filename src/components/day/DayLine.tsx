@@ -46,7 +46,8 @@ export default function DayLine({ title, sub, brushed = false, onToggle }: DayLi
       {onToggle ? (
         <Pressable
           onPress={onToggle}
-          hitSlop={8}
+          // 22 + 11 * 2 = a 44 pt target around the circle, without making the line taller.
+          hitSlop={11}
           accessibilityRole="checkbox"
           accessibilityLabel={brushed ? COPY.taskRow.unbrush(title) : COPY.taskRow.brushAway(title)}
           accessibilityState={{ checked: brushed }}

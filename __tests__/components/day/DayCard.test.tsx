@@ -4,7 +4,8 @@
  */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet, Text } from 'react-native';
+import { StyleSheet } from 'react-native';
+import Svg from 'react-native-svg';
 import { lightPalette, darkPalette } from '../../../src/theme/tokens';
 
 const mockTheme: { palette: typeof lightPalette | typeof darkPalette; language: 'en' | 'pt-PT' } = {
@@ -102,6 +103,11 @@ describe('DayCard', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
+  it('tells a screen reader what the pressable card holds', () => {
+    renderCard('waiting', { onPress: jest.fn(), accessibilitySummary: 'Four things' });
+    expect(screen.getByRole('button', { name: 'Belém, Saturday 21 November, Saturday afternoon, Four things' })).toBeTruthy();
+  });
+
   it('pins the footer to the bottom behind a paper-line divider', () => {
     renderCard('memory');
     const footer = screen.getByTestId('day-card-footer');
@@ -154,7 +160,10 @@ describe('DayLine', () => {
     const title = StyleSheet.flatten(screen.getByText('Pastéis de nata').props.style);
     expect(title.color).toBe(lightPalette.muted);
     expect(title.textDecorationLine).toBeUndefined();
-    expect(screen.getByTestId('day-line-stroke')).toBeTruthy();
+    // The stroke is drawn once the title has a width.
+    expect(screen.UNSAFE_queryByType(Svg)).toBeNull();
+    fireEvent(screen.getByText('Pastéis de nata'), 'layout', { nativeEvent: { layout: { width: 120 } } });
+    expect(screen.UNSAFE_getByType(Svg).props.width).toBe(120);
     expect(StyleSheet.flatten(screen.getByTestId('day-line-circle').props.style).backgroundColor).toBe(lightPalette.faint);
   });
 
@@ -163,6 +172,12 @@ describe('DayLine', () => {
     expect(StyleSheet.flatten(screen.getByText("There's one a short walk from here").props.style).color).toBe(lightPalette.muted);
     rerender(<DayLine title="Playground" />);
     expect(screen.queryByText("There's one a short walk from here")).toBeNull();
+  });
+
+  it('an open line never draws the stroke, even with a width', () => {
+    render(<DayLine title="Pastéis de nata" />);
+    fireEvent(screen.getByText('Pastéis de nata'), 'layout', { nativeEvent: { layout: { width: 120 } } });
+    expect(screen.UNSAFE_queryByType(Svg)).toBeNull();
   });
 
   it('the circle is a checkbox when onToggle is given', () => {
@@ -188,6 +203,7 @@ describe('DayCardRow', () => {
   it('renders without a sub-line', () => {
     render(<DayCardRow date={DATE} title="Belém tomorrow" />);
     expect(screen.getByText('Belém tomorrow')).toBeTruthy();
-    expect(screen.UNSAFE_queryAllByType(Text)).toHaveLength(3);
+    expect(screen.queryByText('Four things')).toBeNull();
+    expect(screen.getByTestId('day-card-row').props.accessibilityLabel).toBe('Belém tomorrow');
   });
 });

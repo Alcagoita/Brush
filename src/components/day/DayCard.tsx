@@ -39,6 +39,9 @@ export interface DayCardProps {
   /** One row pinned to the card's bottom (KAN-416, KAN-531). */
   footer?: React.ReactNode;
   onPress?: () => void;
+  /** What a pressable card's body says, for screen readers ("Four things"):
+   *  the button's label replaces its children's text. */
+  accessibilitySummary?: string;
   /** Fires only in 'making'. */
   onPressDate?: () => void;
 }
@@ -51,6 +54,7 @@ export default function DayCard({
   children,
   footer,
   onPress,
+  accessibilitySummary,
   onPressDate,
 }: DayCardProps) {
   const { palette, language } = useTheme();
@@ -94,7 +98,7 @@ export default function DayCard({
         testID="day-card"
         onPress={onPress}
         accessibilityRole="button"
-        accessibilityLabel={caption ? `${place}, ${full}, ${caption}` : `${place}, ${full}`}
+        accessibilityLabel={[place, full, caption, accessibilitySummary].filter(Boolean).join(', ')}
         style={({ pressed }) => [...cardStyle, { opacity: pressed ? 0.75 : 1 }]}>
         {content}
       </Pressable>

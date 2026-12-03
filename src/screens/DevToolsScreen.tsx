@@ -124,7 +124,7 @@ export default function DevToolsScreen() {
       </DayCard>
 
       <Text style={[styles.previewLabel, { color: palette.muted }]}>waiting</Text>
-      <DayCard state="waiting" date="2026-12-12" place="Belém" caption="Saturday afternoon" onPress={() => addLog('Waiting card pressed')}>
+      <DayCard state="waiting" date="2026-12-12" place="Belém" caption="Saturday afternoon" accessibilitySummary="Four things" onPress={() => addLog('Waiting card pressed')}>
         <DayCardText muted>Four things</DayCardText>
       </DayCard>
 
