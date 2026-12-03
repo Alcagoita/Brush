@@ -421,6 +421,12 @@ const en = {
     dismissA11y: 'Not now',
   },
 
+  // ─── The day card (KAN-527) ────────────────────────────────────────────────
+  dayCard: {
+    /** Date block while making a day: "Saturday 22 November, change day". */
+    changeDayA11y: (date: string) => `${date}, change day`,
+  },
+
   // ─── Off-grid window (KAN-246) ─────────────────────────────────────────────
   // Never "mode"/"offline mode"/"cache" — human words only. Sister feature to
   // tripPlanner above: now + duration instead of future + destination.
@@ -1705,6 +1711,10 @@ const ptPT: typeof en = {
     cardA11y: (place: string, day: string) =>
       `Vais a ${place} no dia ${day}? Posso aprender o sítio antes de saíres — toca para configurar`,
     dismissA11y: 'Agora não',
+  },
+
+  dayCard: {
+    changeDayA11y: (date: string) => `${date}, mudar o dia`,
   },
 
   offGrid: {

@@ -1,4 +1,4 @@
-import { addLocalDays, formatClockTime, toDateSafe, relativeTime, localDateISO } from '../../src/utils/date';
+import { addLocalDays, dayDateParts, formatClockTime, toDateSafe, relativeTime, localDateISO } from '../../src/utils/date';
 
 describe('localDateISO', () => {
   it('formats a plain local date as YYYY-MM-DD', () => {
@@ -151,4 +151,31 @@ describe('formatClockTime — the phone\'s clock (KAN-521)', () => {
       clock(true);
       expect(formatClockTime(at(h, m))).toBe(expected);
     });
+});
+
+describe('dayDateParts — the day card date block (KAN-527)', () => {
+  // `full` comes from the ICU build, which may or may not put a comma after the weekday.
+  it('en: short weekday, day and full date', () => {
+    const parts = dayDateParts('2026-11-21', 'en');
+    expect(parts.weekday).toBe('Sat');
+    expect(parts.day).toBe('21');
+    expect(parts.full).toMatch(/^Saturday,? 21 November$/);
+  });
+
+  it('pt-PT: three-letter weekday, lowercase', () => {
+    const parts = dayDateParts('2026-11-21', 'pt-PT');
+    expect(parts.weekday).toBe('sáb');
+    expect(parts.day).toBe('21');
+    expect(parts.full).toMatch(/^sábado,? 21 de novembro$/);
+  });
+
+  it('pt-PT weekdays come out as the usual short forms', () => {
+    const week = ['2026-11-16', '2026-11-17', '2026-11-18', '2026-11-19', '2026-11-20', '2026-11-21', '2026-11-22'];
+    expect(week.map(d => dayDateParts(d, 'pt-PT').weekday)).toEqual(['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom']);
+    expect(week.map(d => dayDateParts(d, 'en').weekday)).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+  });
+
+  it('reads the local calendar day, with no UTC drift', () => {
+    expect(dayDateParts('2026-01-01', 'en').day).toBe('1');
+  });
 });

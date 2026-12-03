@@ -1,0 +1,1683 @@
+// Jest Snapshot v1, https://goo.gl/fbAQLP
+
+exports[`DayCard snapshots live, dark 1`] = `
+<View
+  style={
+    [
+      {
+        "borderRadius": 16,
+        "borderWidth": 1,
+        "flexGrow": 1,
+        "paddingHorizontal": 16,
+        "paddingVertical": 14,
+      },
+      {
+        "backgroundColor": "#232321",
+        "borderColor": "rgba(255,255,255,0.18)",
+      },
+      false,
+    ]
+  }
+  testID="day-card"
+>
+  <View
+    style={
+      {
+        "alignItems": "center",
+        "flexDirection": "row",
+        "gap": 11,
+        "marginBottom": 10,
+      }
+    }
+  >
+    <View
+      accessibilityLabel="Saturday 21 November"
+      accessible={true}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "borderRadius": 10,
+            "borderWidth": 1,
+            "paddingBottom": 4,
+            "paddingTop": 3,
+            "width": 40,
+          },
+          {
+            "backgroundColor": "#0e0e0c",
+            "borderColor": "rgba(255,255,255,0.18)",
+          },
+        ]
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 11,
+              "lineHeight": 13,
+            },
+            {
+              "color": "#96968f",
+            },
+          ]
+        }
+      >
+        Sat
+      </Text>
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-SemiBold",
+              "fontSize": 16,
+              "fontVariant": [
+                "tabular-nums",
+              ],
+              "fontWeight": "600",
+              "lineHeight": 18,
+            },
+            {
+              "color": "#f6f5f2",
+            },
+          ]
+        }
+      >
+        21
+      </Text>
+    </View>
+    <View
+      style={
+        {
+          "flex": 1,
+        }
+      }
+    >
+      <Text
+        numberOfLines={1}
+        style={
+          [
+            {
+              "fontFamily": "Geist-SemiBold",
+              "fontSize": 16,
+              "fontWeight": "600",
+              "lineHeight": 19,
+            },
+            {
+              "color": "#f6f5f2",
+            },
+          ]
+        }
+      >
+        Belém
+      </Text>
+      <Text
+        numberOfLines={1}
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 12.5,
+              "lineHeight": 17,
+            },
+            {
+              "color": "#96968f",
+            },
+          ]
+        }
+      >
+        Saturday afternoon
+      </Text>
+    </View>
+  </View>
+  <View
+    style={
+      [
+        {
+          "alignItems": "center",
+          "borderTopWidth": 1,
+          "flexDirection": "row",
+          "gap": 12,
+          "paddingVertical": 8,
+        },
+        {
+          "borderTopColor": "rgba(255,255,255,0.18)",
+        },
+      ]
+    }
+  >
+    <View
+      style={
+        [
+          {
+            "borderRadius": 11,
+            "borderWidth": 1.5,
+            "height": 22,
+            "width": 22,
+          },
+          {
+            "backgroundColor": undefined,
+            "borderColor": "#f6f5f2",
+          },
+        ]
+      }
+      testID="day-line-circle"
+    />
+    <View
+      style={
+        {
+          "flex": 1,
+        }
+      }
+    >
+      <View
+        style={
+          {
+            "alignSelf": "flex-start",
+            "position": "relative",
+          }
+        }
+      >
+        <Text
+          onLayout={[Function]}
+          style={
+            [
+              {
+                "fontFamily": "Geist-Regular",
+                "fontSize": 14.5,
+                "lineHeight": 20,
+              },
+              {
+                "color": "#f6f5f2",
+              },
+            ]
+          }
+        >
+          Pastéis de nata
+        </Text>
+      </View>
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 12.5,
+              "lineHeight": 17,
+            },
+            {
+              "color": "#96968f",
+            },
+          ]
+        }
+      >
+        Café
+      </Text>
+    </View>
+  </View>
+</View>
+`;
+
+exports[`DayCard snapshots live, light 1`] = `
+<View
+  style={
+    [
+      {
+        "borderRadius": 16,
+        "borderWidth": 1,
+        "flexGrow": 1,
+        "paddingHorizontal": 16,
+        "paddingVertical": 14,
+      },
+      {
+        "backgroundColor": "#f1ede4",
+        "borderColor": "rgba(40,33,20,0.16)",
+      },
+      false,
+    ]
+  }
+  testID="day-card"
+>
+  <View
+    style={
+      {
+        "alignItems": "center",
+        "flexDirection": "row",
+        "gap": 11,
+        "marginBottom": 10,
+      }
+    }
+  >
+    <View
+      accessibilityLabel="Saturday 21 November"
+      accessible={true}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "borderRadius": 10,
+            "borderWidth": 1,
+            "paddingBottom": 4,
+            "paddingTop": 3,
+            "width": 40,
+          },
+          {
+            "backgroundColor": "#fdfcfa",
+            "borderColor": "rgba(40,33,20,0.16)",
+          },
+        ]
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 11,
+              "lineHeight": 13,
+            },
+            {
+              "color": "#8b857a",
+            },
+          ]
+        }
+      >
+        Sat
+      </Text>
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-SemiBold",
+              "fontSize": 16,
+              "fontVariant": [
+                "tabular-nums",
+              ],
+              "fontWeight": "600",
+              "lineHeight": 18,
+            },
+            {
+              "color": "#1f1c16",
+            },
+          ]
+        }
+      >
+        21
+      </Text>
+    </View>
+    <View
+      style={
+        {
+          "flex": 1,
+        }
+      }
+    >
+      <Text
+        numberOfLines={1}
+        style={
+          [
+            {
+              "fontFamily": "Geist-SemiBold",
+              "fontSize": 16,
+              "fontWeight": "600",
+              "lineHeight": 19,
+            },
+            {
+              "color": "#1f1c16",
+            },
+          ]
+        }
+      >
+        Belém
+      </Text>
+      <Text
+        numberOfLines={1}
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 12.5,
+              "lineHeight": 17,
+            },
+            {
+              "color": "#8b857a",
+            },
+          ]
+        }
+      >
+        Saturday afternoon
+      </Text>
+    </View>
+  </View>
+  <View
+    style={
+      [
+        {
+          "alignItems": "center",
+          "borderTopWidth": 1,
+          "flexDirection": "row",
+          "gap": 12,
+          "paddingVertical": 8,
+        },
+        {
+          "borderTopColor": "rgba(40,33,20,0.16)",
+        },
+      ]
+    }
+  >
+    <View
+      style={
+        [
+          {
+            "borderRadius": 11,
+            "borderWidth": 1.5,
+            "height": 22,
+            "width": 22,
+          },
+          {
+            "backgroundColor": undefined,
+            "borderColor": "#1f1c16",
+          },
+        ]
+      }
+      testID="day-line-circle"
+    />
+    <View
+      style={
+        {
+          "flex": 1,
+        }
+      }
+    >
+      <View
+        style={
+          {
+            "alignSelf": "flex-start",
+            "position": "relative",
+          }
+        }
+      >
+        <Text
+          onLayout={[Function]}
+          style={
+            [
+              {
+                "fontFamily": "Geist-Regular",
+                "fontSize": 14.5,
+                "lineHeight": 20,
+              },
+              {
+                "color": "#1f1c16",
+              },
+            ]
+          }
+        >
+          Pastéis de nata
+        </Text>
+      </View>
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 12.5,
+              "lineHeight": 17,
+            },
+            {
+              "color": "#8b857a",
+            },
+          ]
+        }
+      >
+        Café
+      </Text>
+    </View>
+  </View>
+</View>
+`;
+
+exports[`DayCard snapshots making, dark 1`] = `
+<View
+  style={
+    [
+      {
+        "borderRadius": 16,
+        "borderWidth": 1,
+        "flexGrow": 1,
+        "paddingHorizontal": 16,
+        "paddingVertical": 14,
+      },
+      {
+        "backgroundColor": "#232321",
+        "borderColor": "rgba(255,255,255,0.18)",
+      },
+      {
+        "borderWidth": 0,
+      },
+    ]
+  }
+  testID="day-card"
+>
+  <View
+    style={
+      {
+        "alignItems": "center",
+        "flexDirection": "row",
+        "gap": 11,
+        "marginBottom": 10,
+      }
+    }
+  >
+    <View
+      accessibilityLabel="Saturday 21 November"
+      accessible={true}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "borderRadius": 10,
+            "borderWidth": 1,
+            "paddingBottom": 4,
+            "paddingTop": 3,
+            "width": 40,
+          },
+          {
+            "backgroundColor": "#0e0e0c",
+            "borderColor": "rgba(255,255,255,0.18)",
+          },
+        ]
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 11,
+              "lineHeight": 13,
+            },
+            {
+              "color": "#96968f",
+            },
+          ]
+        }
+      >
+        Sat
+      </Text>
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-SemiBold",
+              "fontSize": 16,
+              "fontVariant": [
+                "tabular-nums",
+              ],
+              "fontWeight": "600",
+              "lineHeight": 18,
+            },
+            {
+              "color": "#f6f5f2",
+            },
+          ]
+        }
+      >
+        21
+      </Text>
+    </View>
+    <View
+      style={
+        {
+          "flex": 1,
+        }
+      }
+    >
+      <Text
+        numberOfLines={1}
+        style={
+          [
+            {
+              "fontFamily": "Geist-SemiBold",
+              "fontSize": 16,
+              "fontWeight": "600",
+              "lineHeight": 19,
+            },
+            {
+              "color": "#f6f5f2",
+            },
+          ]
+        }
+      >
+        Belém
+      </Text>
+      <Text
+        numberOfLines={1}
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 12.5,
+              "lineHeight": 17,
+            },
+            {
+              "color": "#96968f",
+            },
+          ]
+        }
+      >
+        Saturday afternoon
+      </Text>
+    </View>
+  </View>
+  <View
+    style={
+      [
+        {
+          "alignItems": "center",
+          "borderTopWidth": 1,
+          "flexDirection": "row",
+          "gap": 12,
+          "paddingVertical": 8,
+        },
+        {
+          "borderTopColor": "rgba(255,255,255,0.18)",
+        },
+      ]
+    }
+  >
+    <View
+      style={
+        [
+          {
+            "borderRadius": 11,
+            "borderWidth": 1.5,
+            "height": 22,
+            "width": 22,
+          },
+          {
+            "backgroundColor": undefined,
+            "borderColor": "#f6f5f2",
+          },
+        ]
+      }
+      testID="day-line-circle"
+    />
+    <View
+      style={
+        {
+          "flex": 1,
+        }
+      }
+    >
+      <View
+        style={
+          {
+            "alignSelf": "flex-start",
+            "position": "relative",
+          }
+        }
+      >
+        <Text
+          onLayout={[Function]}
+          style={
+            [
+              {
+                "fontFamily": "Geist-Regular",
+                "fontSize": 14.5,
+                "lineHeight": 20,
+              },
+              {
+                "color": "#f6f5f2",
+              },
+            ]
+          }
+        >
+          Pastéis de nata
+        </Text>
+      </View>
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 12.5,
+              "lineHeight": 17,
+            },
+            {
+              "color": "#96968f",
+            },
+          ]
+        }
+      >
+        Café
+      </Text>
+    </View>
+  </View>
+</View>
+`;
+
+exports[`DayCard snapshots making, light 1`] = `
+<View
+  style={
+    [
+      {
+        "borderRadius": 16,
+        "borderWidth": 1,
+        "flexGrow": 1,
+        "paddingHorizontal": 16,
+        "paddingVertical": 14,
+      },
+      {
+        "backgroundColor": "#f1ede4",
+        "borderColor": "rgba(40,33,20,0.16)",
+      },
+      {
+        "borderWidth": 0,
+      },
+    ]
+  }
+  testID="day-card"
+>
+  <View
+    style={
+      {
+        "alignItems": "center",
+        "flexDirection": "row",
+        "gap": 11,
+        "marginBottom": 10,
+      }
+    }
+  >
+    <View
+      accessibilityLabel="Saturday 21 November"
+      accessible={true}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "borderRadius": 10,
+            "borderWidth": 1,
+            "paddingBottom": 4,
+            "paddingTop": 3,
+            "width": 40,
+          },
+          {
+            "backgroundColor": "#fdfcfa",
+            "borderColor": "rgba(40,33,20,0.16)",
+          },
+        ]
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 11,
+              "lineHeight": 13,
+            },
+            {
+              "color": "#8b857a",
+            },
+          ]
+        }
+      >
+        Sat
+      </Text>
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-SemiBold",
+              "fontSize": 16,
+              "fontVariant": [
+                "tabular-nums",
+              ],
+              "fontWeight": "600",
+              "lineHeight": 18,
+            },
+            {
+              "color": "#1f1c16",
+            },
+          ]
+        }
+      >
+        21
+      </Text>
+    </View>
+    <View
+      style={
+        {
+          "flex": 1,
+        }
+      }
+    >
+      <Text
+        numberOfLines={1}
+        style={
+          [
+            {
+              "fontFamily": "Geist-SemiBold",
+              "fontSize": 16,
+              "fontWeight": "600",
+              "lineHeight": 19,
+            },
+            {
+              "color": "#1f1c16",
+            },
+          ]
+        }
+      >
+        Belém
+      </Text>
+      <Text
+        numberOfLines={1}
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 12.5,
+              "lineHeight": 17,
+            },
+            {
+              "color": "#8b857a",
+            },
+          ]
+        }
+      >
+        Saturday afternoon
+      </Text>
+    </View>
+  </View>
+  <View
+    style={
+      [
+        {
+          "alignItems": "center",
+          "borderTopWidth": 1,
+          "flexDirection": "row",
+          "gap": 12,
+          "paddingVertical": 8,
+        },
+        {
+          "borderTopColor": "rgba(40,33,20,0.16)",
+        },
+      ]
+    }
+  >
+    <View
+      style={
+        [
+          {
+            "borderRadius": 11,
+            "borderWidth": 1.5,
+            "height": 22,
+            "width": 22,
+          },
+          {
+            "backgroundColor": undefined,
+            "borderColor": "#1f1c16",
+          },
+        ]
+      }
+      testID="day-line-circle"
+    />
+    <View
+      style={
+        {
+          "flex": 1,
+        }
+      }
+    >
+      <View
+        style={
+          {
+            "alignSelf": "flex-start",
+            "position": "relative",
+          }
+        }
+      >
+        <Text
+          onLayout={[Function]}
+          style={
+            [
+              {
+                "fontFamily": "Geist-Regular",
+                "fontSize": 14.5,
+                "lineHeight": 20,
+              },
+              {
+                "color": "#1f1c16",
+              },
+            ]
+          }
+        >
+          Pastéis de nata
+        </Text>
+      </View>
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 12.5,
+              "lineHeight": 17,
+            },
+            {
+              "color": "#8b857a",
+            },
+          ]
+        }
+      >
+        Café
+      </Text>
+    </View>
+  </View>
+</View>
+`;
+
+exports[`DayCard snapshots memory, dark 1`] = `
+<View
+  style={
+    [
+      {
+        "borderRadius": 16,
+        "borderWidth": 1,
+        "flexGrow": 1,
+        "paddingHorizontal": 16,
+        "paddingVertical": 14,
+      },
+      {
+        "backgroundColor": "#232321",
+        "borderColor": "rgba(255,255,255,0.18)",
+      },
+      false,
+    ]
+  }
+  testID="day-card"
+>
+  <View
+    style={
+      {
+        "alignItems": "center",
+        "flexDirection": "row",
+        "gap": 11,
+        "marginBottom": 10,
+      }
+    }
+  >
+    <View
+      accessibilityLabel="Saturday 21 November"
+      accessible={true}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "borderRadius": 10,
+            "borderWidth": 1,
+            "paddingBottom": 4,
+            "paddingTop": 3,
+            "width": 40,
+          },
+          {
+            "backgroundColor": "#0e0e0c",
+            "borderColor": "rgba(255,255,255,0.18)",
+          },
+        ]
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 11,
+              "lineHeight": 13,
+            },
+            {
+              "color": "#96968f",
+            },
+          ]
+        }
+      >
+        Sat
+      </Text>
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-SemiBold",
+              "fontSize": 16,
+              "fontVariant": [
+                "tabular-nums",
+              ],
+              "fontWeight": "600",
+              "lineHeight": 18,
+            },
+            {
+              "color": "#f6f5f2",
+            },
+          ]
+        }
+      >
+        21
+      </Text>
+    </View>
+    <View
+      style={
+        {
+          "flex": 1,
+        }
+      }
+    >
+      <Text
+        numberOfLines={1}
+        style={
+          [
+            {
+              "fontFamily": "Geist-SemiBold",
+              "fontSize": 16,
+              "fontWeight": "600",
+              "lineHeight": 19,
+            },
+            {
+              "color": "#f6f5f2",
+            },
+          ]
+        }
+      >
+        Belém
+      </Text>
+      <Text
+        numberOfLines={1}
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 12.5,
+              "lineHeight": 17,
+            },
+            {
+              "color": "#96968f",
+            },
+          ]
+        }
+      >
+        Saturday afternoon
+      </Text>
+    </View>
+  </View>
+  <Text
+    style={
+      [
+        {
+          "fontFamily": "Geist-Regular",
+          "fontSize": 14.5,
+          "lineHeight": 20,
+        },
+        {
+          "color": "#f6f5f2",
+        },
+      ]
+    }
+  >
+    You brushed three things.
+  </Text>
+  <View
+    style={
+      [
+        {
+          "alignItems": "center",
+          "borderTopWidth": 1,
+          "flexDirection": "row",
+          "justifyContent": "space-between",
+          "marginTop": "auto",
+          "paddingTop": 10,
+        },
+        {
+          "borderTopColor": "rgba(255,255,255,0.18)",
+        },
+      ]
+    }
+    testID="day-card-footer"
+  >
+    <Text
+      style={
+        [
+          {
+            "fontFamily": "Geist-Regular",
+            "fontSize": 13,
+            "lineHeight": 18,
+          },
+          {
+            "color": "#96968f",
+          },
+        ]
+      }
+    >
+      Anything else from today?
+    </Text>
+  </View>
+</View>
+`;
+
+exports[`DayCard snapshots memory, light 1`] = `
+<View
+  style={
+    [
+      {
+        "borderRadius": 16,
+        "borderWidth": 1,
+        "flexGrow": 1,
+        "paddingHorizontal": 16,
+        "paddingVertical": 14,
+      },
+      {
+        "backgroundColor": "#f1ede4",
+        "borderColor": "rgba(40,33,20,0.16)",
+      },
+      false,
+    ]
+  }
+  testID="day-card"
+>
+  <View
+    style={
+      {
+        "alignItems": "center",
+        "flexDirection": "row",
+        "gap": 11,
+        "marginBottom": 10,
+      }
+    }
+  >
+    <View
+      accessibilityLabel="Saturday 21 November"
+      accessible={true}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "borderRadius": 10,
+            "borderWidth": 1,
+            "paddingBottom": 4,
+            "paddingTop": 3,
+            "width": 40,
+          },
+          {
+            "backgroundColor": "#fdfcfa",
+            "borderColor": "rgba(40,33,20,0.16)",
+          },
+        ]
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 11,
+              "lineHeight": 13,
+            },
+            {
+              "color": "#8b857a",
+            },
+          ]
+        }
+      >
+        Sat
+      </Text>
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-SemiBold",
+              "fontSize": 16,
+              "fontVariant": [
+                "tabular-nums",
+              ],
+              "fontWeight": "600",
+              "lineHeight": 18,
+            },
+            {
+              "color": "#1f1c16",
+            },
+          ]
+        }
+      >
+        21
+      </Text>
+    </View>
+    <View
+      style={
+        {
+          "flex": 1,
+        }
+      }
+    >
+      <Text
+        numberOfLines={1}
+        style={
+          [
+            {
+              "fontFamily": "Geist-SemiBold",
+              "fontSize": 16,
+              "fontWeight": "600",
+              "lineHeight": 19,
+            },
+            {
+              "color": "#1f1c16",
+            },
+          ]
+        }
+      >
+        Belém
+      </Text>
+      <Text
+        numberOfLines={1}
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 12.5,
+              "lineHeight": 17,
+            },
+            {
+              "color": "#8b857a",
+            },
+          ]
+        }
+      >
+        Saturday afternoon
+      </Text>
+    </View>
+  </View>
+  <Text
+    style={
+      [
+        {
+          "fontFamily": "Geist-Regular",
+          "fontSize": 14.5,
+          "lineHeight": 20,
+        },
+        {
+          "color": "#1f1c16",
+        },
+      ]
+    }
+  >
+    You brushed three things.
+  </Text>
+  <View
+    style={
+      [
+        {
+          "alignItems": "center",
+          "borderTopWidth": 1,
+          "flexDirection": "row",
+          "justifyContent": "space-between",
+          "marginTop": "auto",
+          "paddingTop": 10,
+        },
+        {
+          "borderTopColor": "rgba(40,33,20,0.16)",
+        },
+      ]
+    }
+    testID="day-card-footer"
+  >
+    <Text
+      style={
+        [
+          {
+            "fontFamily": "Geist-Regular",
+            "fontSize": 13,
+            "lineHeight": 18,
+          },
+          {
+            "color": "#8b857a",
+          },
+        ]
+      }
+    >
+      Anything else from today?
+    </Text>
+  </View>
+</View>
+`;
+
+exports[`DayCard snapshots waiting, dark 1`] = `
+<View
+  style={
+    [
+      {
+        "borderRadius": 16,
+        "borderWidth": 1,
+        "flexGrow": 1,
+        "paddingHorizontal": 16,
+        "paddingVertical": 14,
+      },
+      {
+        "backgroundColor": "#232321",
+        "borderColor": "rgba(255,255,255,0.18)",
+      },
+      false,
+    ]
+  }
+  testID="day-card"
+>
+  <View
+    style={
+      {
+        "alignItems": "center",
+        "flexDirection": "row",
+        "gap": 11,
+        "marginBottom": 10,
+      }
+    }
+  >
+    <View
+      accessibilityLabel="Saturday 21 November"
+      accessible={true}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "borderRadius": 10,
+            "borderWidth": 1,
+            "paddingBottom": 4,
+            "paddingTop": 3,
+            "width": 40,
+          },
+          {
+            "backgroundColor": "#0e0e0c",
+            "borderColor": "rgba(255,255,255,0.18)",
+          },
+        ]
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 11,
+              "lineHeight": 13,
+            },
+            {
+              "color": "#96968f",
+            },
+          ]
+        }
+      >
+        Sat
+      </Text>
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-SemiBold",
+              "fontSize": 16,
+              "fontVariant": [
+                "tabular-nums",
+              ],
+              "fontWeight": "600",
+              "lineHeight": 18,
+            },
+            {
+              "color": "#f6f5f2",
+            },
+          ]
+        }
+      >
+        21
+      </Text>
+    </View>
+    <View
+      style={
+        {
+          "flex": 1,
+        }
+      }
+    >
+      <Text
+        numberOfLines={1}
+        style={
+          [
+            {
+              "fontFamily": "Geist-SemiBold",
+              "fontSize": 16,
+              "fontWeight": "600",
+              "lineHeight": 19,
+            },
+            {
+              "color": "#f6f5f2",
+            },
+          ]
+        }
+      >
+        Belém
+      </Text>
+      <Text
+        numberOfLines={1}
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 12.5,
+              "lineHeight": 17,
+            },
+            {
+              "color": "#96968f",
+            },
+          ]
+        }
+      >
+        Saturday afternoon
+      </Text>
+    </View>
+  </View>
+  <View
+    style={
+      [
+        {
+          "alignItems": "center",
+          "borderTopWidth": 1,
+          "flexDirection": "row",
+          "gap": 12,
+          "paddingVertical": 8,
+        },
+        {
+          "borderTopColor": "rgba(255,255,255,0.18)",
+        },
+      ]
+    }
+  >
+    <View
+      style={
+        [
+          {
+            "borderRadius": 11,
+            "borderWidth": 1.5,
+            "height": 22,
+            "width": 22,
+          },
+          {
+            "backgroundColor": undefined,
+            "borderColor": "#f6f5f2",
+          },
+        ]
+      }
+      testID="day-line-circle"
+    />
+    <View
+      style={
+        {
+          "flex": 1,
+        }
+      }
+    >
+      <View
+        style={
+          {
+            "alignSelf": "flex-start",
+            "position": "relative",
+          }
+        }
+      >
+        <Text
+          onLayout={[Function]}
+          style={
+            [
+              {
+                "fontFamily": "Geist-Regular",
+                "fontSize": 14.5,
+                "lineHeight": 20,
+              },
+              {
+                "color": "#f6f5f2",
+              },
+            ]
+          }
+        >
+          Pastéis de nata
+        </Text>
+      </View>
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 12.5,
+              "lineHeight": 17,
+            },
+            {
+              "color": "#96968f",
+            },
+          ]
+        }
+      >
+        Café
+      </Text>
+    </View>
+  </View>
+</View>
+`;
+
+exports[`DayCard snapshots waiting, light 1`] = `
+<View
+  style={
+    [
+      {
+        "borderRadius": 16,
+        "borderWidth": 1,
+        "flexGrow": 1,
+        "paddingHorizontal": 16,
+        "paddingVertical": 14,
+      },
+      {
+        "backgroundColor": "#f1ede4",
+        "borderColor": "rgba(40,33,20,0.16)",
+      },
+      false,
+    ]
+  }
+  testID="day-card"
+>
+  <View
+    style={
+      {
+        "alignItems": "center",
+        "flexDirection": "row",
+        "gap": 11,
+        "marginBottom": 10,
+      }
+    }
+  >
+    <View
+      accessibilityLabel="Saturday 21 November"
+      accessible={true}
+      style={
+        [
+          {
+            "alignItems": "center",
+            "borderRadius": 10,
+            "borderWidth": 1,
+            "paddingBottom": 4,
+            "paddingTop": 3,
+            "width": 40,
+          },
+          {
+            "backgroundColor": "#fdfcfa",
+            "borderColor": "rgba(40,33,20,0.16)",
+          },
+        ]
+      }
+    >
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 11,
+              "lineHeight": 13,
+            },
+            {
+              "color": "#8b857a",
+            },
+          ]
+        }
+      >
+        Sat
+      </Text>
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-SemiBold",
+              "fontSize": 16,
+              "fontVariant": [
+                "tabular-nums",
+              ],
+              "fontWeight": "600",
+              "lineHeight": 18,
+            },
+            {
+              "color": "#1f1c16",
+            },
+          ]
+        }
+      >
+        21
+      </Text>
+    </View>
+    <View
+      style={
+        {
+          "flex": 1,
+        }
+      }
+    >
+      <Text
+        numberOfLines={1}
+        style={
+          [
+            {
+              "fontFamily": "Geist-SemiBold",
+              "fontSize": 16,
+              "fontWeight": "600",
+              "lineHeight": 19,
+            },
+            {
+              "color": "#1f1c16",
+            },
+          ]
+        }
+      >
+        Belém
+      </Text>
+      <Text
+        numberOfLines={1}
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 12.5,
+              "lineHeight": 17,
+            },
+            {
+              "color": "#8b857a",
+            },
+          ]
+        }
+      >
+        Saturday afternoon
+      </Text>
+    </View>
+  </View>
+  <View
+    style={
+      [
+        {
+          "alignItems": "center",
+          "borderTopWidth": 1,
+          "flexDirection": "row",
+          "gap": 12,
+          "paddingVertical": 8,
+        },
+        {
+          "borderTopColor": "rgba(40,33,20,0.16)",
+        },
+      ]
+    }
+  >
+    <View
+      style={
+        [
+          {
+            "borderRadius": 11,
+            "borderWidth": 1.5,
+            "height": 22,
+            "width": 22,
+          },
+          {
+            "backgroundColor": undefined,
+            "borderColor": "#1f1c16",
+          },
+        ]
+      }
+      testID="day-line-circle"
+    />
+    <View
+      style={
+        {
+          "flex": 1,
+        }
+      }
+    >
+      <View
+        style={
+          {
+            "alignSelf": "flex-start",
+            "position": "relative",
+          }
+        }
+      >
+        <Text
+          onLayout={[Function]}
+          style={
+            [
+              {
+                "fontFamily": "Geist-Regular",
+                "fontSize": 14.5,
+                "lineHeight": 20,
+              },
+              {
+                "color": "#1f1c16",
+              },
+            ]
+          }
+        >
+          Pastéis de nata
+        </Text>
+      </View>
+      <Text
+        style={
+          [
+            {
+              "fontFamily": "Geist-Regular",
+              "fontSize": 12.5,
+              "lineHeight": 17,
+            },
+            {
+              "color": "#8b857a",
+            },
+          ]
+        }
+      >
+        Café
+      </Text>
+    </View>
+  </View>
+</View>
+`;
