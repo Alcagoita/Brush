@@ -310,12 +310,12 @@ describe('toDescription', () => {
 
 describe('inferImportedPoi', () => {
   it('infers a POI via the EN rule map', async () => {
-    expect(await inferImportedPoi('Buy bread')).toBe('supermarket');
+    expect(await inferImportedPoi('Buy bread')).toBe('bakery'); // KAN-364
     expect(await inferImportedPoi('withdraw cash')).toBe('atm');
   });
 
   it('infers a POI via the pt-PT rule map', async () => {
-    expect(await inferImportedPoi('comprar pão')).toBe('supermarket');
+    expect(await inferImportedPoi('comprar pão')).toBe('bakery'); // KAN-364
     expect(await inferImportedPoi('ir à farmácia')).toBe('pharmacy');
   });
 

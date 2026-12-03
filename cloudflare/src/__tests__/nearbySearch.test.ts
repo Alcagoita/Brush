@@ -257,15 +257,15 @@ describe('POST /poi/nearby — KAN-344 cuisine groups end-to-end', () => {
     expect(body.results.restaurant).toEqual([expect.objectContaining({ poi_id: 'ovt-santo-amaro', source: 'overture' })]);
   });
 
-  it('a curated row outranks both, because a mall operator is the authority', async () => {
+  // OSM is no longer a nearby source (KAN-442, KAN-454): the curated row only
+  // has Overture to outrank. The third env() slot is source corrections now.
+  it('a curated row outranks Overture, because a mall operator is the authority', async () => {
     const res = await worker.fetch(nearbyRequest([
       { key: 'restaurant', type: 'restaurant' },
     ]), env([
       { overture_id: 'ovt-h3', name: 'H3' },
     ], [
       { poi_id: 'mall:way-1', name: 'H3', primary_poi_type: 'restaurant' },
-    ], [
-      { osm_element_id: 'node/9', name: 'H3', primary_poi_type: 'restaurant' },
     ]), CTX);
     const body = await res.json() as { results: Record<string, Array<{ poi_id: string; source: string }>> };
     expect(body.results.restaurant).toEqual([

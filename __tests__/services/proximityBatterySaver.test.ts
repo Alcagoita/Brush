@@ -42,15 +42,11 @@ jest.mock('../../src/services/venueInventory', () => ({
   getVenueInventory: (...args: unknown[]) => mockGetVenueInventory(...args),
   searchVenueUnits: (...args: unknown[]) => mockSearchVenueUnits(...args),
   // The engine re-checks the centre notification when an inventory lands;
-  // captured so a test can fire it.
-  subscribeVenueInventory: (listener: () => void) => {
-    mockInventoryListener = listener;
-    return () => { mockInventoryListener = null; };
-  },
+  // no test fires it yet, so the listener isn't kept.
+  subscribeVenueInventory: (_listener: () => void) => () => {},
 }));
 const mockRefreshVenues = jest.fn().mockResolvedValue(undefined);
 const mockDownloadVenueAt = jest.fn();
-let mockInventoryListener: (() => void) | null = null;
 jest.mock('../../src/services/centreDetection', () => ({
   updateCentreContext: (...args: unknown[]) => mockUpdateCentreContext(...args),
 }));

@@ -67,8 +67,7 @@ jest.mock('../src/theme/ThemeContext', () => ({
 }));
 
 jest.mock('../src/components/ErrorBoundary', () => {
-  const React = require('react');
-  return ({ children }: { children: React.ReactNode }) => children;
+  return ({ children }: { children: import('react').ReactNode }) => children;
 });
 
 jest.mock('../src/screens/LoginScreen', () => {

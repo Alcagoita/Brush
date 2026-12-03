@@ -24,6 +24,8 @@ const ALL_BUILT_IN_TYPES: PoiType[] = [
   // KAN-411
   'phone_repair', 'shoe_repair', 'clothing_repair', 'lottery', 'tobacco', 'tea', 'juice',
   'locksmith',
+  // KAN-432
+  'mini_market', 'luggage_storage',
   // KAN-502
   'motoring_services',
   // KAN-510
@@ -49,7 +51,7 @@ const ALL_BUILT_IN_TYPES: PoiType[] = [
 ];
 
 const QUICK_ACTIONABLE_TYPES: PoiType[] = [
-  'supermarket', 'pharmacy', 'atm', 'cafe', 'restaurant', 'store', 'tobacco',
+  'supermarket', 'mini_market', 'pharmacy', 'atm', 'cafe', 'restaurant', 'store', 'tobacco',
   'florist', 'bakery', 'ice_cream', 'park', 'gym', 'bar', 'library',
 ];
 
@@ -137,6 +139,8 @@ describe('POI_GOOGLE_TYPES', () => {
       'pet_sitting',
       // KAN-511.
       'real_estate_agency',
+      // KAN-432.
+      'mini_market', 'luggage_storage',
     ];
     const googleBackedTypes = ALL_BUILT_IN_TYPES.filter(
       type => !notGoogleBacked.includes(type),

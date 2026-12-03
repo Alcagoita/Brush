@@ -66,8 +66,6 @@ export async function createChallenge(params: CreateChallengeParams): Promise<st
     throw new Error('CHALLENGE_NO_PARTICIPANTS');
   }
 
-  const db = getFirestore();
-
   // Build participants map — creator starts as accepted, others as pending.
   const participantsMap: Record<string, ChallengeParticipant> = {
     [creatorUid]: {

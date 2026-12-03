@@ -180,8 +180,10 @@ describe('OnboardingScreen — Stage 3 → 4 (Create → Payoff)', () => {
     expect(mockAddTask).toHaveBeenCalledWith('uid-1', expect.objectContaining({
       title:    COPY.onboarding.chipBuyBread,
       category: 'errands',
-      date:     '2026-06-13',
     }));
+    // Tasks are dateless unless the user sets a date.
+    expect(mockAddTask.mock.calls[0][1]).not.toHaveProperty('date');
+    expect(mockAddTask.mock.calls[0][1]).not.toHaveProperty('scheduledDate');
   });
 
   it('shows the task title in Stage 4', async () => {

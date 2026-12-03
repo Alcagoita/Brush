@@ -208,7 +208,7 @@ describe('processFollower', () => {
     return {
       collection: () => ({
         doc: () => ({
-          collection: (subCol: string) => ({
+          collection: (_subCol: string) => ({
             doc: () => ({
               get:    jest.fn().mockResolvedValue({ data: () => prefs }),
               update: mockUpdate,

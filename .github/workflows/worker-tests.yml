@@ -1,0 +1,43 @@
+# KAN-561. The Cloudflare Worker's type check and tests (Vitest) on every pull
+# request into develop or main that touches cloudflare/. No Cloudflare token:
+# the suite runs against its own mocks, never live D1 or R2.
+name: worker-tests
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - 'cloudflare/**'
+      - '!cloudflare/extraction/**'
+      - '.github/workflows/worker-tests.yml'
+  push:
+    branches: [develop]
+    paths:
+      - 'cloudflare/**'
+      - '!cloudflare/extraction/**'
+permissions:
+  contents: read
+concurrency:
+  group: worker-tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: cloudflare
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: cloudflare/package-lock.json
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Type check
+        run: npm run typecheck
+      - name: Tests (Vitest)
+        run: npm test

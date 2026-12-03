@@ -24,7 +24,7 @@ import {
   increment,
 } from '@react-native-firebase/firestore';
 import { awardAchievement, hasAchievement, awardPointsAchievementBonus } from './firestore';
-import type { Task, AchievementType, AchievementEntry, AchievementsMap, User } from '../types';
+import type { Task, AchievementType, AchievementsMap, User } from '../types';
 import { COPY } from '../constants/copy';
 
 // ─── V1 achievement definitions ───────────────────────────────────────────────
