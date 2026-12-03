@@ -1373,7 +1373,9 @@ describe('TaskFormScreen — delete (edit mode)', () => {
     const alertSpy = jest
       .spyOn(require('react-native').Alert as typeof AlertType, 'alert')
       .mockImplementation((_title: any, _msg: any, buttons?: any[]) => {
+        // The confirmation must offer a Cancel button, or this test proves nothing.
         const cancelBtn = buttons?.find((b: any) => b.style === 'cancel');
+        expect(cancelBtn).toBeDefined();
         cancelBtn?.onPress?.();
       });
 
