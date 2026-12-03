@@ -136,17 +136,14 @@ describe('rolloverIncompleteTasks — offline-first timestamps', () => {
     mockBatchCommit.mockResolvedValue(undefined);
   });
 
-  it('uses Timestamp.now() for createdAt in batch updates', async () => {
+  it('writes nothing even when incomplete tasks exist (KAN-363 removed rollover)', async () => {
     const docs = [{ ref: { id: 't1' }, data: () => ({}) }, { ref: { id: 't2' }, data: () => ({}) }];
     mockGetDocs.mockResolvedValue({ empty: false, docs });
 
     await rolloverIncompleteTasks('uid-1', TODAY);
 
-    expect(mockBatchUpdate).toHaveBeenCalledTimes(2);
-    const payload = mockBatchUpdate.mock.calls[0][1];
-    expect(payload.createdAt).toBe(NOW_TIMESTAMP);
-    expect(payload.createdAt).not.toEqual({ _serverTimestamp: true });
-    expect(payload.date).toBe(TODAY);
+    expect(mockBatchUpdate).not.toHaveBeenCalled();
+    expect(mockBatchCommit).not.toHaveBeenCalled();
   });
 
   it('does nothing when no stale tasks', async () => {
