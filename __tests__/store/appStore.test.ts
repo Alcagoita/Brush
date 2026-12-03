@@ -7,6 +7,7 @@ const makeBootData = (overrides?: Partial<BootData>): BootData => ({
   customCategories: [],
   totalPoints:      0,
   inboxCount:       0,
+  socialUnreadCount: 0,
   userPrefs:        {},
   poiPrefsMap:      {},
   userData:         null,

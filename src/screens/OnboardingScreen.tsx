@@ -42,7 +42,7 @@ import { awardOnboardingBonus } from '../services/rewardFunctions';
 import { PoiIcon } from '../components/AppIcon';
 import PoiChip from '../components/PoiChip';
 import { categories, lightPalette, onboardingScrim } from '../theme/tokens';
-import type { PoiType, Category } from '../types';
+import type { PoiType } from '../types';
 import { useTheme } from '../theme';
 import { COPY } from '../constants/copy';
 
@@ -108,7 +108,8 @@ function buildOnboardingNudges(): NudgeMessage[] {
   }));
 }
 
-interface SuggestionChip { label: string; poi: PoiType; category: Category; }
+// Built-in categories only — onboarding runs before any custom category exists.
+interface SuggestionChip { label: string; poi: PoiType; category: keyof typeof categories; }
 
 function buildSuggestionChips(): SuggestionChip[] {
   return [
@@ -346,6 +347,7 @@ export default function OnboardingScreen({ uid, onComplete }: Props) {
         title:    taskTitle.trim(),
         category: chip?.category ?? 'errands',
         poi:      chip?.poi ?? 'supermarket',
+        done:     false,
       });
 
       setCreatedTaskId(id);
@@ -482,7 +484,7 @@ export default function OnboardingScreen({ uid, onComplete }: Props) {
                   keyExtractor={chip => chip.label}
                   renderItem={({ item: chip }) => {
                     const selected = taskTitle === chip.label;
-                    const catColor = categories[chip.category as keyof typeof categories]?.color ?? T.muted;
+                    const catColor = categories[chip.category]?.color ?? T.muted;
                     const selectedFg = chipFgColor(catColor);
                     return (
                       <Pressable
@@ -592,7 +594,7 @@ export default function OnboardingScreen({ uid, onComplete }: Props) {
             </View>
             {(() => {
               const chip = suggestionChips.find(c => c.label === taskTitle);
-              const cat  = categories[chip?.category as keyof typeof categories] ?? categories.errands;
+              const cat  = (chip ? categories[chip.category] : undefined) ?? categories.errands;
               return (
                 <View style={styles.chips}>
                   <View style={[styles.catChip, { backgroundColor: cat.color + '1a', borderColor: cat.color + '40' }]}>

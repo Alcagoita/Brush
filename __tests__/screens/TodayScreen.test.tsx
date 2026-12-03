@@ -298,7 +298,7 @@ jest.mock('../../src/services/proximity', () => ({
     onUpdate(null, null, {});
     return Promise.resolve();
   }),
-  runProximitySearchOrReuseSnapshot: (...args: unknown[]) => mockRunProximitySearchOrReuseSnapshot(...args),
+  runProximitySearchOrReuseSnapshot: (...args: Parameters<typeof mockRunProximitySearchOrReuseSnapshot>) => mockRunProximitySearchOrReuseSnapshot(...args),
   getLastSearchCoords:           jest.fn().mockReturnValue(null),
   // KAN-349 — the Lantern zone's notice reads the last search's source.
   // Default: nothing has answered yet, so no line and no coverage check.
@@ -335,7 +335,8 @@ const TASK = {
 /** One already-done task fixture. */
 const DONE_TASK = { ...TASK, id: 'task-done', done: true };
 
-function setupFirestoreMocks(tasks: typeof TASK[]) {
+// Any task-shaped fixture (TASK, POI_TASK, overrides); the mock just returns them.
+function setupFirestoreMocks(tasks: object[]) {
   mockGetTasksForDate.mockResolvedValue(tasks);
   mockGetCategories.mockResolvedValue([]);
   mockGetUser.mockResolvedValue(null);

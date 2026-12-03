@@ -19,13 +19,15 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 // ─── Mock useCategoriesScreen ─────────────────────────────────────────────────
 
+import type { CategoriesScreenState } from '../../src/hooks/useCategoriesScreen';
+
 const mockHandleAdd    = jest.fn();
 const mockHandleEdit   = jest.fn();
 const mockHandleDelete = jest.fn();
 const mockSetRetryKey  = jest.fn();
 
-const DEFAULT_HOOK_RETURN = {
-  categoriesState:  { status: 'loading' as const },
+const DEFAULT_HOOK_RETURN: CategoriesScreenState = {
+  categoriesState:  { status: 'loading' },
   retryKey:         0,
   setRetryKey:      mockSetRetryKey,
   customCategories: [],
@@ -42,7 +44,7 @@ jest.mock('../../src/hooks/useCategoriesScreen', () => ({
   useCategoriesScreen: () => mockHookReturn,
 }));
 
-let mockHookReturn = { ...DEFAULT_HOOK_RETURN };
+let mockHookReturn: CategoriesScreenState = { ...DEFAULT_HOOK_RETURN };
 
 // ─── Auth ─────────────────────────────────────────────────────────────────────
 

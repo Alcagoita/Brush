@@ -1,4 +1,5 @@
 import { buildNearbySearchRequests } from '../../src/services/nearbySearchRequests';
+import type { Task } from '../../src/types';
 
 describe('buildNearbySearchRequests', () => {
   it('requests only selected restaurant cuisines, each with its own key', () => {
@@ -101,11 +102,14 @@ describe('buildNearbySearchRequests', () => {
   });
 
   it('a "Your gym" task asks for the plain gym type once, beside any chain requests (KAN-544)', () => {
-    expect(buildNearbySearchRequests([
+    // Full task shapes: the "Your gym" name lives in poiNameQuery, which the
+    // request builder doesn't read.
+    const tasks: Pick<Task, 'poi' | 'title' | 'poiNameQuery' | 'poiBrand'>[] = [
       { poi: 'gym', title: 'Walk there', poiNameQuery: 'Walk to Fitness' },
       { poi: 'gym', title: 'Again', poiNameQuery: 'Fitness UP' },
       { poi: 'gym', title: 'Train at Solinca', poiBrand: 'Solinca' },
-    ])).toEqual([
+    ];
+    expect(buildNearbySearchRequests(tasks)).toEqual([
       { key: 'gym', type: 'gym' },
       { key: 'gym:brand:Solinca', type: 'gym', brand: 'Solinca' },
     ]);

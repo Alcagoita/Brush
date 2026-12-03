@@ -170,7 +170,6 @@ describe('distance accuracy — 400 m threshold', () => {
       id:          'atm-390',
       displayName: { text: 'Close ATM' },
       location:    { latitude: lat390m, longitude: 0 },
-      types:       ['atm'],
     }]);
 
     const onUpdate = jest.fn();
@@ -190,7 +189,6 @@ describe('distance accuracy — 400 m threshold', () => {
       id:          'atm-410',
       displayName: { text: 'Far ATM' },
       location:    { latitude: lat410m, longitude: 0 },
-      types:       ['atm'],
     }]);
 
     const onUpdate = jest.fn();
@@ -208,7 +206,6 @@ describe('distance accuracy — 400 m threshold', () => {
       id:          'atm-400',
       displayName: { text: 'Boundary ATM' },
       location:    { latitude: lat400m, longitude: 0 },
-      types:       ['atm'],
     }]);
 
     const onUpdate = jest.fn();
@@ -225,7 +222,6 @@ describe('distance accuracy — 400 m threshold', () => {
       id:          'atm-300',
       displayName: { text: 'Nearby ATM' },
       location:    { latitude: lat300m, longitude: 0 },
-      types:       ['atm'],
     }]);
 
     const onUpdate = jest.fn();

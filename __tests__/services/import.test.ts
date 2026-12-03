@@ -112,7 +112,7 @@ describe('runImportWithTimeout', () => {
   afterEach(() => { jest.useRealTimers(); });
 
   it('resolves with the import result when the connector finishes in time', async () => {
-    const result = { imported: 2, skipped: 0, failed: 0 };
+    const result = { imported: 2, skipped: 0, failed: 0, cancelled: 0 };
     const { promise } = runImportWithTimeout(() => Promise.resolve(result));
     await expect(promise).resolves.toEqual(result);
   });
@@ -125,7 +125,7 @@ describe('runImportWithTimeout', () => {
   });
 
   it('does not fire the timeout if the connector resolves first', async () => {
-    const result = { imported: 1, skipped: 0, failed: 0 };
+    const result = { imported: 1, skipped: 0, failed: 0, cancelled: 0 };
     const { promise } = runImportWithTimeout(() => Promise.resolve(result));
     await promise;
     // Advance past timeout window — no unhandled rejection should occur

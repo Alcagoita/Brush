@@ -50,7 +50,7 @@ jest.mock('../../src/services/poiInference', () => ({
 const mockBatchSet    = jest.fn();
 const mockBatchDelete = jest.fn();
 const mockBatchCommit = jest.fn();
-const mockCollection  = jest.fn(() => ({ _type: 'collection' }));
+const mockCollection  = jest.fn((..._args: unknown[]) => ({ _type: 'collection' }));
 const mockWriteBatch  = jest.fn(() => ({
   set:    mockBatchSet,
   delete: mockBatchDelete,

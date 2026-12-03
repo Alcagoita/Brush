@@ -1,7 +1,7 @@
 import { render, screen } from '@testing-library/react-native';
 import React from 'react';
 import EventCard from '../../src/components/EventCard';
-import { Event } from '../../src/types';
+import { Event, toDateString } from '../../src/types';
 
 jest.mock('../../src/theme', () => ({
   useTheme: () => ({
@@ -17,7 +17,7 @@ const mockEvent: Event = {
   id: '1',
   title: 'Team Standup',
   description: 'Daily sync with the engineering team',
-  date: '2026-05-20',
+  date: toDateString('2026-05-20'),
   startTime: '09:00',
   endTime: '09:30',
   color: '#6366f1',

@@ -49,7 +49,8 @@ const mockServerTimestamp = jest.fn(() => ({ _serverTimestamp: true }));
 
 jest.mock('@react-native-firebase/firestore', () => ({
   getFirestore:    jest.fn(() => ({})),
-  runTransaction:  (...args: unknown[]) => mockRunTransaction(...args),
+  doc:             () => mockUserDocRef,
+  runTransaction:  (...args: Parameters<typeof mockRunTransaction>) => mockRunTransaction(...args),
   serverTimestamp: () => mockServerTimestamp(),
   increment:       (n: number) => mockIncrement(n),
 }));
@@ -120,9 +121,7 @@ function makeUserSnap(overrides: Record<string, unknown> = {}) {
 }
 
 // Mock the `db.collection().doc()` chain used inside evaluateAchievements.
-// jest.mock('@react-native-firebase/firestore') stubs getFirestore(), but the
-// module also calls `db.collection('users').doc(uid)` on the returned object.
-// We attach the chain on the mock return value in beforeEach.
+// The user doc ref the module builds with doc(db, 'users', uid); reset per test.
 let mockUserDocRef: object;
 
 beforeEach(() => {
@@ -134,12 +133,6 @@ beforeEach(() => {
   mockTxUpdate.mockResolvedValue(undefined);
 
   mockUserDocRef = { _type: 'userDoc' };
-
-  const mockDocFn  = jest.fn(() => mockUserDocRef);
-  const mockColFn  = jest.fn(() => ({ doc: mockDocFn }));
-
-  const { getFirestore } = require('@react-native-firebase/firestore');
-  (getFirestore as jest.Mock).mockReturnValue({ collection: mockColFn });
 });
 
 // ─── ACHIEVEMENT_DEFS ─────────────────────────────────────────────────────────
@@ -185,8 +178,8 @@ describe('ACHIEVEMENT_DEFS', () => {
     for (const id of ALL_IDS) {
       const def = ACHIEVEMENT_DEFS[id];
       expect(typeof def.id).toBe('string');
-      expect(def.label).toBe(expectedCopy[id].label);
-      expect(def.desc).toBe(expectedCopy[id].desc);
+      expect(def.label).toBe(expectedCopy[id as keyof typeof expectedCopy].label);
+      expect(def.desc).toBe(expectedCopy[id as keyof typeof expectedCopy].desc);
       expect(typeof def.icon).toBe('string');
       expect(typeof def.points).toBe('number');
       expect(def.points).toBeGreaterThan(0);
@@ -308,7 +301,7 @@ describe('evaluateAchievements', () => {
     const updates = captureUpdates();
     expect(updates['achievements.on_a_roll.progress']).toBe(2);
     // No earnCount written directly
-    expect(updates['achievements.on_a_roll']?.earnCount).toBeUndefined();
+    expect((updates['achievements.on_a_roll'] as { earnCount?: number } | undefined)?.earnCount).toBeUndefined();
   });
 
   it('awards explorer for location task once progress hits target (10)', async () => {
@@ -362,7 +355,7 @@ describe('evaluateAchievements', () => {
     await evaluateAchievements('uid-1', BASE_TASK, { allTasksDone: false });
 
     const updates = captureUpdates();
-    expect(updates['achievements.centurion']?.earnCount).toBeUndefined();
+    expect((updates['achievements.centurion'] as { earnCount?: number } | undefined)?.earnCount).toBeUndefined();
   });
 
   it('increments totalPoints by the sum of awarded achievement points', async () => {

@@ -1,4 +1,4 @@
-import { initializeAppCheck, ReactNativeFirebaseAppCheckProvider } from '@react-native-firebase/app-check';
+import { initializeAppCheck } from '@react-native-firebase/app-check';
 
 let appCheckInitPromise: Promise<void> | null = null;
 
@@ -8,15 +8,19 @@ export function ensureAppCheckInitialized(): Promise<void> {
   }
 
   appCheckInitPromise = (async () => {
-    const provider = new ReactNativeFirebaseAppCheckProvider();
-    provider.configure({
-      android: {
-        provider: __DEV__ ? 'debug' : 'playIntegrity',
+    // The plain `{ providerOptions }` config is what the native side reads
+    // from a provider instance anyway; the class form isn't exported as a
+    // value in the library's typings.
+    const provider = {
+      providerOptions: {
+        android: {
+          provider: __DEV__ ? 'debug' as const : 'playIntegrity' as const,
+        },
+        apple: {
+          provider: __DEV__ ? 'debug' as const : 'appAttestWithDeviceCheckFallback' as const,
+        },
       },
-      apple: {
-        provider: __DEV__ ? 'debug' : 'appAttestWithDeviceCheckFallback',
-      },
-    });
+    };
 
     await initializeAppCheck(undefined, {
       provider,

@@ -14,7 +14,7 @@ const mockGetDocs   = jest.fn();
 const mockGetDoc    = jest.fn();
 const mockUpdateDoc = jest.fn();
 const mockDeleteDoc = jest.fn();
-const mockDeleteField = jest.fn(() => ({ _type: 'deleteField' }));
+const mockDeleteField = jest.fn((..._args: unknown[]) => ({ _type: 'deleteField' }));
 
 const NOW_TIMESTAMP = { _isNow: true };
 

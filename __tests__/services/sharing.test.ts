@@ -26,7 +26,7 @@ import { Task } from '../../src/types';
 const mockGetDocs     = jest.fn();
 const mockAddDoc      = jest.fn();
 const mockDeleteDoc   = jest.fn();
-const mockCollection  = jest.fn(() => ({ _type: 'collection' }));
+const mockCollection  = jest.fn((..._args: unknown[]) => ({ _type: 'collection' }));
 const mockBatchSet    = jest.fn();
 const mockBatchDelete = jest.fn();
 const mockBatchCommit = jest.fn();

@@ -66,7 +66,7 @@ jest.mock('../../src/services/rewardFunctions', () => ({
 
 jest.mock('../../src/utils/date', () => ({ todayISO: () => '2026-06-13' }));
 
-const mockScrRotatingNudge = jest.fn(() => {
+const mockScrRotatingNudge = jest.fn((..._args: unknown[]) => {
   const { Text } = require('react-native');
   return <Text>nudge</Text>;
 });

@@ -58,8 +58,8 @@ jest.mock('../../src/constants/tiers', () => ({
   },
 }));
 
-const mockTierMedal = jest.fn(() => null);
-jest.mock('../../src/components/TierMedal', () => (props: object) => {
+const mockTierMedal = jest.fn((_props: Record<string, unknown>) => null);
+jest.mock('../../src/components/TierMedal', () => (props: Record<string, unknown>) => {
   mockTierMedal(props);
   return null;
 });
@@ -294,7 +294,7 @@ describe('ProfileScreen — KAN-137: points hero card', () => {
   it('passes earned=true and pct=null to TierMedal when maxed', async () => {
     mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 3000, currentStreak: 0, achievements: {} });
     await renderScreen();
-    const lastCall = mockTierMedal.mock.calls[mockTierMedal.mock.calls.length - 1][0] as Record<string, unknown>;
+    const lastCall = mockTierMedal.mock.calls[mockTierMedal.mock.calls.length - 1][0];
     expect(lastCall.earned).toBe(true);
     expect(lastCall.pct).toBeNull();
   });
@@ -303,7 +303,7 @@ describe('ProfileScreen — KAN-137: points hero card', () => {
     mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 25, currentStreak: 0, achievements: {} });
     await renderScreen();
     // 25 pts → bandPct = 25/50 = 0.5
-    const lastCall = mockTierMedal.mock.calls[mockTierMedal.mock.calls.length - 1][0] as Record<string, unknown>;
+    const lastCall = mockTierMedal.mock.calls[mockTierMedal.mock.calls.length - 1][0];
     expect(lastCall.earned).toBe(false);
     expect(typeof lastCall.pct).toBe('number');
   });

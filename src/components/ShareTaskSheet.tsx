@@ -281,7 +281,7 @@ export default function ShareTaskSheet({
 
 const styles = StyleSheet.create({
   scrim: {
-    ...StyleSheet.absoluteFillObject,
+    ...StyleSheet.absoluteFill,
   },
   sheetWrapper: {
     flex:           1,

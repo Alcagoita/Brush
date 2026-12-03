@@ -55,7 +55,7 @@ export async function fetchReminders(): Promise<ReminderItem[]> {
   // — matches original BrushEventKitModule behaviour (all incomplete, no date filter).
   const pages = await Promise.all(
     reminderCalendars.map(cal =>
-      cal.listReminders(null, null, Calendar.ReminderStatus.Incomplete),
+      cal.listReminders(null, null, Calendar.ReminderStatus.INCOMPLETE),
     ),
   );
 

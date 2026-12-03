@@ -15,10 +15,10 @@ const mockRequestPermission = jest.fn();
 const mockGetToken          = jest.fn();
 const mockOnTokenRefresh    = jest.fn();
 const mockSetDoc            = jest.fn();
-const mockGetMessaging      = jest.fn(() => ({}));
+const mockGetMessaging      = jest.fn((..._args: unknown[]) => ({}));
 const mockGetFirestore      = jest.fn();
-const mockDoc               = jest.fn(() => ({ _type: 'doc' }));
-const mockServerTimestamp   = jest.fn(() => 'SERVER_TIMESTAMP');
+const mockDoc               = jest.fn((..._args: unknown[]) => ({ _type: 'doc' }));
+const mockServerTimestamp   = jest.fn((..._args: unknown[]) => 'SERVER_TIMESTAMP');
 
 jest.mock('@react-native-firebase/messaging', () => ({
   getMessaging:          (...args: unknown[]) => mockGetMessaging(...args),
@@ -145,7 +145,7 @@ describe('useFCM', () => {
   it('re-runs setup when userId changes from null to a value', async () => {
     grantPermission();
 
-    const { rerender } = renderHook(({ uid }) => useFCM(uid), {
+    const { rerender } = renderHook(({ uid }: { uid: string | null }) => useFCM(uid), {
       initialProps: { uid: null as string | null },
     });
     await new Promise(r => setTimeout(r, 0));

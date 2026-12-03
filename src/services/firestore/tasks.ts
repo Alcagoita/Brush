@@ -14,7 +14,6 @@ import {
   orderBy,
   Timestamp,
 } from '@react-native-firebase/firestore';
-import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
 import { getCurrentWeekBoundaries, todayISO } from '../../utils/date';
 import type { PoiType, Task, User } from '../../types';
 import { tasksRef, taskRef, userRef, learnedPlaceCountsRef, learnedPlaceCountRef } from './refs';
@@ -34,7 +33,7 @@ const BATCH_LIMIT = 500;
  */
 async function commitInChunks<T>(
   items: T[],
-  writeItem: (batch: FirebaseFirestoreTypes.WriteBatch, item: T) => void | Promise<void>,
+  writeItem: (batch: ReturnType<typeof writeBatch>, item: T) => void | Promise<void>,
 ): Promise<void> {
   const db = getFirestore();
   for (let i = 0; i < items.length; i += BATCH_LIMIT) {
