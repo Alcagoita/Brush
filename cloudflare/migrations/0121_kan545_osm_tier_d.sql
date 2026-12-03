@@ -1,5 +1,5 @@
 -- KAN-545. 6 OSM restaurants from tier D (old edit, contact details) whose website is live and names the place.
--- Owner, 2026-12-02: all 6 valid unless already in the DB (none is); 5 without a cuisine tag take the type in the name, else portuguese (docs/kan-545/no-cuisine-tag-tier-d.md).
+-- Owner, 2026-12-02: none already in the DB. As first applied, 5 rows without a cuisine tag were written with a guessed cuisine (portuguese, or spanish for the 3 in Spain); 0122 withdraws them (docs/kan-545/no-cuisine-tag-tier-d.md).
 -- Built by docs/kan-545/build_migration.py. Rejection guard inside the SQL.
 -- Withdraw with: UPDATE curated_poi SET status = 'removed' WHERE import_run_id = 'kan545-osm-tier-d-20261202';
 INSERT INTO curated_poi (poi_id, source, name, dedupe_name, lat, lng, geohash, primary_poi_type, address, status, created_at, created_by, updated_at, updated_by, origin_source, origin_id, origin_licence, imported_at, import_run_id) SELECT * FROM (VALUES

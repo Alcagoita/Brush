@@ -1,5 +1,5 @@
 -- KAN-545. 9 OSM fast food (amenity=fast_food, served as restaurant), tiers A + B, each with a cuisine.
--- Owner, 2026-12-02: all 9 valid unless already in the DB (none is); 4 without a cuisine tag take the type in the name, else portuguese (docs/kan-545/no-cuisine-tag-fastfood.md).
+-- Owner, 2026-12-02: none already in the DB. As first applied, 4 rows without a cuisine tag or a type in the name were written as portuguese; that default belonged to the 112 only, and 0122 withdraws them (docs/kan-545/no-cuisine-tag-fastfood.md).
 -- Built by docs/kan-545/build_migration.py. Rejection guard inside the SQL.
 -- Withdraw with: UPDATE curated_poi SET status = 'removed' WHERE import_run_id = 'kan545-osm-fastfood-20261202';
 INSERT INTO curated_poi (poi_id, source, name, dedupe_name, lat, lng, geohash, primary_poi_type, address, status, created_at, created_by, updated_at, updated_by, origin_source, origin_id, origin_licence, imported_at, import_run_id) SELECT * FROM (VALUES

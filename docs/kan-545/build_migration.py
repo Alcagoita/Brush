@@ -16,7 +16,9 @@ Portugal, regional Portuguese food) -> portuguese.
     python3 docs/kan-545/build_migration.py fastfood > cloudflare/migrations/0120_kan545_osm_fastfood.sql
     python3 docs/kan-545/build_migration.py tierd > cloudflare/migrations/0121_kan545_osm_tier_d.sql
 
-Writes docs/kan-545/no-cuisine-tag.md alongside.
+Writes the batch's no-cuisine doc alongside. 0120/0121 as applied predate the
+fix below (they wrote 9 rows as portuguese, withdrawn by 0122); rerunning
+fastfood/tierd today prints the post-fix result, not those files.
 """
 import json
 import os
@@ -44,6 +46,11 @@ NAME_TYPE = {'churras': 'barbecue', 'wok': 'asian', 'tappas': 'tapas', 'taqueria
 # Any other batch: a row without a cuisine is held and decided case by case.
 # (0120/0121 were built before this fix; 0122 withdraws the 9 rows it affected.)
 LEFTOVER_CUISINE = {'ab': 'portuguese'}
+# Written with a guessed cuisine by 0120/0121 before the fix; withdrawn by 0122.
+WITHDRAWN_0122 = {'node/10577983382': 'portuguese', 'node/12962330984': 'portuguese',
+                  'node/5773067742': 'portuguese', 'way/208553430': 'portuguese',
+                  'node/11278183508': 'portuguese', 'relation/11842901': 'portuguese',
+                  'node/3686195757': 'spanish', 'node/5250314934': 'spanish', 'node/8063469669': 'spanish'}
 
 
 def from_name(name, batch):
@@ -93,10 +100,15 @@ def main():
         if r['cuisines']:
             write.append(r)
 
+    unwritten = [r for r in held if not r['cuisines']]
     print(f'-- KAN-545. {len(write)} {header}.')
-    print(f'-- Owner, 2026-12-02: all {len(write)} valid unless already in the DB (none is); '
-          f'{len(held)} without a cuisine tag take the type in the name, else portuguese '
-          f'(docs/kan-545/{doc}).')
+    if batch in LEFTOVER_CUISINE:
+        print(f'-- Owner, 2026-12-02: all {len(write)} valid unless already in the DB (none is); '
+              f'{len(held)} without a cuisine tag take the type in the name, else portuguese '
+              f'(docs/kan-545/{doc}).')
+    else:
+        print(f'-- Owner, 2026-12-02: none already in the DB. {len(write)} written; {len(unwritten)} without a cuisine '
+              f'tag or a type in the name are held, not written (docs/kan-545/{doc}).')
     print('-- Built by docs/kan-545/build_migration.py. Rejection guard inside the SQL.')
     print(f"-- Withdraw with: UPDATE curated_poi SET status = 'removed' WHERE import_run_id = '{run_id}';")
     for s in ia.statements(write, imported_at, run_id):
@@ -106,13 +118,22 @@ def main():
     for s in fsq.batched(attrs, fsq.ATTRIBUTE_INSERT_PREFIX, fsq.ATTRIBUTE_INSERT_SUFFIX):
         print(s)
 
-    lines = ['# KAN-545 — no cuisine in OSM', '',
-             f'{len(held)} of the {len(write)} have no usable `cuisine` tag. Owner, 2026-12-02: written with the '
-             'type the name states, else portuguese.', '',
+    if batch in LEFTOVER_CUISINE:
+        intro = (f'{len(held)} of the {len(write)} have no usable `cuisine` tag. Owner, 2026-12-02: written with the '
+                 'type the name states, else portuguese.')
+    else:
+        intro = (f'{len(held)} of the {len(rows)} have no usable `cuisine` tag. A type stated in the name is written; '
+                 f'otherwise the row is held, not written ({len(unwritten)}). Rows marked "withdrawn by 0122" were '
+                 'written with a guessed cuisine by the first run (0120/0121), before the portuguese default was '
+                 'scoped to the 112, and withdrawn.')
+    lines = ['# KAN-545 — no cuisine in OSM', '', intro, '',
              '| OSM | name | cuisine tag | written as | map |', '|---|---|---|---|---|']
     for r in held:
+        written = ', '.join(r['cuisines']) or 'held, not written'
+        if r['osm_id'] in WITHDRAWN_0122:
+            written = f"{WITHDRAWN_0122[r['osm_id']]}, withdrawn by 0122"
         lines.append(f"| [{r['osm_id']}](https://www.openstreetmap.org/{r['osm_id']}) | {r['name']} "
-                     f"| {r['cuisine_tag'] or ''} | {', '.join(r['cuisines'])} | [map](https://www.google.com/maps?q={r['lat']},{r['lng']}) |")
+                     f"| {r['cuisine_tag'] or ''} | {written} | [map](https://www.google.com/maps?q={r['lat']},{r['lng']}) |")
     open(os.path.join(HERE, doc), 'w').write('\n'.join(lines) + '\n')
 
 
