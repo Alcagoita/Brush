@@ -48,11 +48,19 @@ reviews:
     - "!builds/**"
     - "!**/*.lock"
     - "!patches/**"
-    # Generated evidence and candidate data: review the scripts that build it
-    # and their tests, not the output.
-    - "!docs/kan-*/**/*.json"
-    - "!docs/kan-*/**/*.csv"
-    - "!docs/kan-*/**/*.jsonl"
+    # Generated run output in docs/kan-*: review the scripts that build it and
+    # their tests, not the output. Only output names are listed: hand-kept rule
+    # files there (leaf-type-map*.json, landmark-terms.json, landmark-kinds.json,
+    # keep-both.json, native-name-proposals.json, ...) are read by the
+    # extraction scripts and must stay reviewed.
+    - "!docs/kan-*/**/candidates*.json"
+    - "!docs/kan-*/**/*-candidates.json"
+    - "!docs/kan-*/**/preflight-*.json"
+    - "!docs/kan-*/**/verification-*.json"
+    - "!docs/kan-*/**/written-*.json"
+    - "!docs/kan-*/**/poc-control-*.json"
+    - "!docs/kan-*/**/*-report.json"
+    - "!docs/kan-*/**/import-*.jsonl"
 
   path_instructions:
     - path: "**/*.{ts,tsx}"
@@ -64,6 +72,7 @@ reviews:
         - Clean up useEffect subscriptions, listeners and timers on unmount
         - Avoid 'any'; prefer 'import type' for type-only imports
         - Accessibility: touch targets at least 44x44, screen reader labels
+        - Safe areas and platform differences (Android first, iOS second)
         - No exposed API keys or secrets in source
         - On Fabric, never animate layout props (height, width, top, left, margin)
           per frame; use transform/opacity only
@@ -109,7 +118,8 @@ reviews:
         - Counts say "N waiting", never "left".
         - The app speaks first person, so "my" means the app; the user's things are "your".
         - No guilt, urgency or pressure; never promise a retry or refresh that isn't implemented.
-        - pt-PT copy says "pincelada", never the English "brush".
+        - In pt-PT the act of brushing a task is "pincelada", never the English
+          verb "brush". The product name "Brush" / "Brush Away" stays as is.
 
     - path: "src/services/firestore/**"
       instructions: >
