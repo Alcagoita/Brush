@@ -22,6 +22,8 @@ import { ThemeProvider, useTheme } from '../../src/theme/ThemeContext';
 import { __getCopyLanguageForTests, setCopyLanguage } from '../../src/constants/copy';
 import { lightPalette, darkPalette } from '../../src/theme/tokens';
 
+type AppearanceListener = Parameters<typeof Appearance.addChangeListener>[0];
+
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
 const mockGetDoc = jest.fn();
@@ -30,7 +32,7 @@ const mockDoc    = jest.fn((_db: unknown, ...segments: string[]) => segments.joi
 
 jest.mock('@react-native-firebase/firestore', () => ({
   getFirestore: () => ({}),
-  doc:    (...args: unknown[]) => mockDoc(...args),
+  doc:    (...args: Parameters<typeof mockDoc>) => mockDoc(...args),
   getDoc: (...args: unknown[]) => mockGetDoc(...args),
   setDoc: (...args: unknown[]) => mockSetDoc(...args),
 }));
@@ -431,9 +433,9 @@ describe('Firestore read error', () => {
 describe('Appearance listener', () => {
   it('follows OS changes when signed out', async () => {
     signedOut();
-    let appearanceCallback!: (prefs: { colorScheme: string | null }) => void;
+    let appearanceCallback!: AppearanceListener;
     jest.spyOn(Appearance, 'addChangeListener').mockImplementation(
-      (cb: (prefs: { colorScheme: string | null }) => void) => {
+      (cb: AppearanceListener) => {
         appearanceCallback = cb;
         return { remove: jest.fn() };
       },
@@ -448,9 +450,9 @@ describe('Appearance listener', () => {
 
   it('ignores OS changes when signed in (Firestore is source of truth)', async () => {
     signedIn();
-    let appearanceCallback!: (prefs: { colorScheme: string | null }) => void;
+    let appearanceCallback!: AppearanceListener;
     jest.spyOn(Appearance, 'addChangeListener').mockImplementation(
-      (cb: (prefs: { colorScheme: string | null }) => void) => {
+      (cb: AppearanceListener) => {
         appearanceCallback = cb;
         return { remove: jest.fn() };
       },

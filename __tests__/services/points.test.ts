@@ -73,7 +73,7 @@ const mockServerTimestamp = jest.fn(() => ({ _serverTimestamp: true }));
 // getPointsHistory enforces uid === the authenticated user's uid — default to
 // 'uid-1' to match the uid used throughout the existing test suite; individual
 // tests override via mockGetAuth.mockReturnValueOnce(...) to exercise the guard.
-const mockGetAuth = jest.fn(() => ({ currentUser: { uid: 'uid-1' } }));
+const mockGetAuth = jest.fn((): { currentUser: { uid: string } | null } => ({ currentUser: { uid: 'uid-1' } }));
 jest.mock('@react-native-firebase/auth', () => ({
   getAuth: () => mockGetAuth(),
 }));
@@ -87,7 +87,7 @@ jest.mock('@react-native-firebase/firestore', () => ({
   updateDoc:       jest.fn(),
   setDoc:          (...args: unknown[]) => mockSetDoc(...args),
   writeBatch:      () => mockWriteBatch(),
-  runTransaction:  (...args: unknown[]) => mockRunTransaction(...args),
+  runTransaction:  (...args: Parameters<typeof mockRunTransaction>) => mockRunTransaction(...args),
   getDocs:         (...args: unknown[]) => mockGetDocs(...args),
   deleteDoc:       jest.fn(),
   query:           jest.fn((...a: unknown[]) => a[0]),
@@ -259,15 +259,15 @@ describe('awardAchievement', () => {
 
     await awardAchievement(
       'uid-1',
-      'daily_complete_2026-05-29',
-      'daily_complete',
+      'day_complete_2026-05-29',
+      'day_complete',
       { date: '2026-05-29' },
     );
 
     expect(mockSetDoc).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({
-        type:     'daily_complete',
+        type:     'day_complete',
         earnedAt: expect.anything(),
         metadata: { date: '2026-05-29' },
       }),

@@ -17,7 +17,7 @@ const mockSetDoc      = jest.fn().mockResolvedValue(undefined);
 const mockUpdateDoc   = jest.fn().mockResolvedValue(undefined);
 const mockBatchSet    = jest.fn();
 const mockBatchCommit = jest.fn().mockResolvedValue(undefined);
-const mockWriteBatch  = jest.fn(() => ({ set: mockBatchSet, commit: mockBatchCommit }));
+const mockWriteBatch  = jest.fn((..._args: unknown[]) => ({ set: mockBatchSet, commit: mockBatchCommit }));
 
 const USER_PATH = 'users/uid-1';
 

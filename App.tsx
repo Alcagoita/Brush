@@ -9,7 +9,7 @@ import {
   StatusBar,
 } from 'react-native';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
-import { NavigationContainer } from '@react-navigation/native';
+import { NavigationContainer, type LinkingOptions } from '@react-navigation/native';
 import { getMessaging, onMessage } from '@react-native-firebase/messaging';
 import notifee, { EventType } from '@notifee/react-native';
 import { useAuth } from './src/hooks/useAuth';
@@ -45,13 +45,13 @@ import notifeeApp, { AndroidImportance as AppAndroidImportance } from '@notifee/
 import ShareMenu from 'react-native-share-menu';
 
 // Deep link config (KAN-97 / KAN-87).
-const LINKING_CONFIG = {
+const LINKING_CONFIG: LinkingOptions<RootStackParamList> = {
   prefixes: ['https://brushaway.app', 'brushaway://'],
   config: {
     screens: {
       PublicProfile:   'u/:username',
       SharedTaskInbox: 'inbox',
-    } as Record<keyof RootStackParamList, unknown>,
+    },
   },
 };
 

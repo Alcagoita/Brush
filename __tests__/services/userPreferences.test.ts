@@ -18,12 +18,12 @@ import {
 const mockGetDoc  = jest.fn();
 const mockSetDoc  = jest.fn().mockResolvedValue(undefined);
 const mockDoc     = jest.fn((_db: any, ...segments: string[]) => ({ path: segments.join('/') }));
-const mockGetFirestore = jest.fn(() => ({}));
-const mockServerTimestamp = jest.fn(() => ({ _methodName: 'serverTimestamp' }));
+const mockGetFirestore = jest.fn((..._args: unknown[]) => ({}));
+const mockServerTimestamp = jest.fn((..._args: unknown[]) => ({ _methodName: 'serverTimestamp' }));
 
 jest.mock('@react-native-firebase/firestore', () => ({
   getFirestore:    (...args: any[]) => mockGetFirestore(...args),
-  doc:             (...args: any[]) => mockDoc(...args),
+  doc:             (...args: Parameters<typeof mockDoc>) => mockDoc(...args),
   collection:      jest.fn(() => ({})),
   getDoc:          (...args: any[]) => mockGetDoc(...args),
   getDocs:         jest.fn().mockResolvedValue({ docs: [] }),

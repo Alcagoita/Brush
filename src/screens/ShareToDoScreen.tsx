@@ -68,8 +68,9 @@ export default function ShareToDoScreen() {
 
   // Auto-open picker if a specific task was passed from task detail
   useEffect(() => {
-    if (!route.params?.taskId || tasks.length === 0) { return; }
-    const match = tasks.find(t => t.id === route.params.taskId);
+    const taskId = route.params?.taskId;
+    if (!taskId || tasks.length === 0) { return; }
+    const match = tasks.find(t => t.id === taskId);
     if (match) { setSelectedTask(match); setPickerVisible(true); }
   }, [route.params?.taskId, tasks]);
 

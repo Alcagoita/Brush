@@ -8,7 +8,7 @@
  */
 
 const mockUpdateDoc  = jest.fn();
-const mockDeleteField = jest.fn(() => ({ _type: 'deleteField' }));
+const mockDeleteField = jest.fn((..._args: unknown[]) => ({ _type: 'deleteField' }));
 
 const SERVER_TIMESTAMP = { _isServerTimestamp: true };
 
