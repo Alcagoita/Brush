@@ -8,7 +8,7 @@
  *   - Legacy compatibility exports are harmless no-ops
  */
 
-import { setCopyLanguage } from '../../src/constants/copy';
+import { COPY, setCopyLanguage } from '../../src/constants/copy';
 import {
   __resetPoiTypeCacheDbForTests,
   lookupPoiTypeCache,
@@ -17,7 +17,7 @@ import {
   seedPoiTypeCacheIfEmpty,
 } from '../../src/services/poiTypeCache';
 import enDictionary from '../../src/constants/poiDictionary.en.json';
-import { SUPPORTED_GOOGLE_PLACE_TYPES } from '../../src/constants/googlePlaceTypes';
+import { POI_CATALOG, isCatalogPoiType, poiCatalogLabel } from '../../src/types';
 
 jest.mock('../../src/config/keys', () => ({
   GOOGLE_PLACES_API_KEY: 'TEST_KEY',
@@ -50,10 +50,12 @@ afterEach(() => {
 });
 
 describe('searchPlaceTypesCached', () => {
-  it('keeps the bundled POI dictionary to the curated allowlist plus Brush-only financial types', () => {
-    expect(Object.keys(enDictionary)).toHaveLength(SUPPORTED_GOOGLE_PLACE_TYPES.length + 3);
+  it('keeps the bundled POI dictionary to the catalog, with no Google spellings (KAN-477)', () => {
+    expect(Object.keys(enDictionary)).toHaveLength(POI_CATALOG.length);
+    expect(enDictionary).not.toHaveProperty('hair_care');
     expect(enDictionary).toHaveProperty('cafe');
-    expect(enDictionary).toHaveProperty('coffee_shop');
+    expect(enDictionary).not.toHaveProperty('coffee_shop');
+    expect(enDictionary).not.toHaveProperty('police');
     expect(enDictionary).not.toHaveProperty('coffee_roastery');
     expect(enDictionary).not.toHaveProperty('sushi_restaurant');
     expect(enDictionary).not.toHaveProperty('book_store');
@@ -74,6 +76,124 @@ describe('searchPlaceTypesCached', () => {
   ])('finds the worker-backed financial type for %p', async (language, query, type, label) => {
     setCopyLanguage(language as 'en' | 'pt-PT');
     await expect(searchPlaceTypesCached(query)).resolves.toContainEqual({ type, label });
+  });
+
+  // KAN-542: hair_care reaches only hairdressers, so barbers need their own entry.
+  it.each([
+    ['en', 'barber', 'Barbershop'],
+    ['en', 'barbershop', 'Barbershop'],
+    ['pt-PT', 'barbearia', 'Barbearia'],
+    ['pt-PT', 'barbeiro', 'Barbearia'],
+  ])('offers the barbershop for %p %p', async (language, query, label) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    const results = await searchPlaceTypesCached(query);
+    expect(results[0]).toEqual({ type: 'barber', label });
+    // The picker saves this key as task.poi, so it must be the catalog type the
+    // habitat cache and matching use, not Google's barber_shop.
+    expect(isCatalogPoiType(results[0].type)).toBe(true);
+    expect(poiCatalogLabel(results[0].type as 'barber')).toBe(label);
+  });
+
+  it('still offers the hairdresser, not the barbershop, for cabeleireiro', async () => {
+    setCopyLanguage('pt-PT');
+    const results = await searchPlaceTypesCached('cabeleireiro');
+    // KAN-475: keyed on the catalog type, not Google's hair_care.
+    expect(results[0]).toEqual({ type: 'hairdresser', label: 'Cabeleireiro' });
+    expect(results.map(r => r.type)).not.toContain('barber');
+  });
+
+  it.each([
+    ['en', 'haircut', 'Haircut'],
+    ['en', 'get a haircut', 'Haircut'],
+    ['pt-PT', 'cortar o cabelo', 'Corte de cabelo'],
+  ])('offers Haircut, which searches both places, for %p %p', async (language, query, label) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    const results = await searchPlaceTypesCached(query);
+    expect(results[0]).toEqual({ type: 'haircut', label });
+    expect(isCatalogPoiType(results[0].type)).toBe(true);
+  });
+
+  // KAN-477: the Google labels the picker used to offer still find our type.
+  it.each([
+    ['en', 'pub', 'bar'], ['pt-PT', 'pub', 'bar'],
+    ['en', 'grocery store', 'supermarket'], ['en', 'grocery', 'supermarket'],
+    ['pt-PT', 'mercearia', 'supermarket'], ['pt-PT', 'pastelaria', 'bakery'],
+    ['en', 'gas station', 'gas'], ['en', 'post office', 'post'], ['en', 'coffee shop', 'cafe'],
+    ['en', 'fitness center', 'gym'], ['en', 'ice cream shop', 'ice_cream'],
+    ['en', 'beauty salon', 'salon'], ['en', 'bus station', 'bus'], ['en', 'doctor', 'clinic'],
+  ])('finds our type for the old label %p %p', async (language, query, type) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    expect((await searchPlaceTypesCached(query))[0]?.type).toBe(type);
+  });
+
+  // KAN-476: reachable from the dictionary in both languages, as the catalog type.
+  it.each([
+    ['en', 'locksmith', 'Locksmith'],
+    ['en', 'key cutting', 'Locksmith'],
+    ['en', 'copy a key', 'Locksmith'],
+    ['en', 'get a spare key cut', 'Locksmith'],
+    ['pt-PT', 'chaves e fechaduras', 'Chaves e fechaduras'],
+    ['pt-PT', 'cópia de chaves', 'Chaves e fechaduras'],
+  ])('offers the locksmith for %p %p', async (language, query, label) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    const results = await searchPlaceTypesCached(query);
+    expect(results[0]).toEqual({ type: 'locksmith', label });
+    expect(isCatalogPoiType(results[0].type)).toBe(true);
+  });
+
+  // KAN-511.
+  it.each([
+    ['en', 'estate agent', 'Estate agency'],
+    ['en', 'real estate', 'Estate agency'],
+    ['pt-PT', 'imobiliária', 'Imobiliária'],
+    ['pt-PT', 'agência imobiliária', 'Imobiliária'],
+  ])('offers the estate agency for %p %p', async (language, query, label) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    const results = await searchPlaceTypesCached(query);
+    expect(results[0]).toEqual({ type: 'real_estate_agency', label });
+    expect(isCatalogPoiType(results[0].type)).toBe(true);
+  });
+
+  it.each([
+    ['en', 'RE/MAX'],
+    ['en', 'century21'],
+    ['pt-PT', 're max'],
+    ['pt-PT', 'Century21'],
+  ])('finds the estate agency by brand in %p: %p', async (language, query) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    expect((await searchPlaceTypesCached(query))[0]?.type).toBe('real_estate_agency');
+  });
+
+  it.each(['en', 'pt-PT'])('ranks insurance first for real estate insurance in %p', async language => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    expect((await searchPlaceTypesCached('real estate insurance'))[0]?.type).toBe('financial_service');
+  });
+
+  // KAN-510.
+  it.each([
+    ['en', 'dog daycare', 'Pet sitting'],
+    ['en', 'pet hotel', 'Pet sitting'],
+    ['pt-PT', 'hotel para cães', 'Creche e hotel para animais'],
+    ['pt-PT', 'creche canina', 'Creche e hotel para animais'],
+  ])('offers pet sitting for %p %p', async (language, query, label) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    const results = await searchPlaceTypesCached(query);
+    expect(results[0]).toEqual({ type: 'pet_sitting', label });
+    expect(isCatalogPoiType(results[0].type)).toBe(true);
+  });
+
+  // KAN-502.
+  it.each([
+    ['en', 'motoring services', 'Motoring services'],
+    ['en', 'driving licence', 'Motoring services'],
+    ['en', 'roadside assistance', 'Motoring services'],
+    ['pt-PT', 'carta de condução', 'Serviços ao automobilista'],
+    ['pt-PT', 'documentos de viagem', 'Serviços ao automobilista'],
+  ])('offers motoring services for %p %p', async (language, query, label) => {
+    setCopyLanguage(language as 'en' | 'pt-PT');
+    const results = await searchPlaceTypesCached(query);
+    expect(results[0]).toEqual({ type: 'motoring_services', label });
+    expect(isCatalogPoiType(results[0].type)).toBe(true);
   });
 
   it('returns English labels from the bundled dictionary', async () => {
@@ -260,13 +380,13 @@ describe('searchPlaceTypesCached', () => {
   it('surfaces post office for package-mail phrasing', async () => {
     const results = await searchPlaceTypesCached('send package');
 
-    expect(results[0]).toEqual({ type: 'post_office', label: 'Post Office' });
+    expect(results[0]).toEqual({ type: 'post', label: COPY.poiCatalog.post });
   });
 
   it('surfaces post office for mail phrasing', async () => {
     const results = await searchPlaceTypesCached('mail');
 
-    expect(results[0]).toEqual({ type: 'post_office', label: 'Post Office' });
+    expect(results[0]).toEqual({ type: 'post', label: COPY.poiCatalog.post });
   });
 
   it('keeps exact built-in label matches stable', async () => {

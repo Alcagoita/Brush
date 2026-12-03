@@ -45,7 +45,7 @@ import { spacing } from '../theme/tokens';
 import type { Palette } from '../theme/tokens';
 import { SECTION_H_COLLAPSED } from '../screens/TodayScreen/constants';
 import { COPY } from '../constants/copy';
-import type { AreaNotice, LanternState } from '../utils/lantern';
+import type { LanternNotice, LanternState } from '../utils/lantern';
 import {
   ChevronRightIcon,
   CrosshairIcon,
@@ -123,7 +123,7 @@ function getVisual(state: LanternState, palette: Palette): Visual {
     }
     case 'mall':
       return {
-        Icon: ShoppingBagIcon, haloToken: palette.haloPlace, iconColor: palette.text,
+        Icon: ShoppingBagIcon, haloToken: palette.haloMall, iconColor: palette.text,
         label: state.name, pillLabel: placesPill, pillA11y: COPY.lantern.placesPillA11y(state.name),
         ...lit,
       };
@@ -247,7 +247,7 @@ export interface LanternProps {
    * displacing the place name for once the user has scrolled past it. The state
    * itself persists, so the line is there again at rest.
    */
-  notice?: AreaNotice | null;
+  notice?: LanternNotice | null;
   /** Test override for reduce-motion. */
   reduceMotionOverride?: boolean;
 }
@@ -276,7 +276,9 @@ export default function Lantern({
 
   const noticeText = notice === 'building' ? COPY.lantern.buildingArea
     : notice === 'degraded' ? COPY.lantern.degradedArea
-      : null;
+      : notice === 'saving' ? COPY.lantern.savingBattery
+        : notice === 'nothingInCentre' ? COPY.lantern.nothingInCentre
+          : null;
 
   // ── Rest layout — centred column ──
   const restContent = (

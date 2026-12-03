@@ -90,11 +90,12 @@ import { fireExitPrompt } from './notifications';
 import { markExitPromptSeen } from './firestore';
 import { COPY } from '../constants/copy';
 import { todayISO } from '../utils/date';
-import { recordLiveResult, refreshHabitatCacheIfStale, queryHabitatCache, findExistingPlaceId, hasCachedPlaces } from './habitatCache';
-import { refreshVenueInventoriesIfDue, getVenueInventory, searchVenueUnits, subscribeVenueInventory } from './venueInventory';
+import { recordLiveResult, refreshHabitatCacheIfStale, queryHabitatCache, findExistingPlaceId, hasCachedPlaces, hasCachedPlacesNear } from './habitatCache';
+import { refreshVenueInventoriesIfDue, downloadVenueAt, getVenueInventory, searchVenueUnits, subscribeVenueInventory } from './venueInventory';
 import { buildMallRows } from './mallSuggestions';
 import { updateCentreContext } from './centreDetection';
 import { saveProximitySnapshot, loadProximitySnapshot } from './proximitySnapshot';
+import { isBatterySaverActive, refreshBatterySaver } from './battery';
 import { useToastStore } from '../store/toastStore';
 import { getLearnedPlaceForPoiType, type LearnedBrand } from './learnedPlaces';
 import {
@@ -679,6 +680,9 @@ function publishPlaceContext(lat: number, lng: number, tasks: Task[]): void {
   _lastTickTasks = tasks;
   ensureInventoryListener();
   maybeNotifyCentre(tasks);
+  // KAN-520 — saving battery, the background downloads are off except for the
+  // centre the user is inside. Its arrival re-runs the centre checks.
+  if (isBatterySaverActive()) { void downloadVenueAt(lat, lng); }
 }
 
 /**
@@ -726,6 +730,26 @@ export function setNavigateToTripPlanner(cb: (() => void) | null): void {
   _navigateToTripPlanner = cb;
 }
 
+// ─── Battery saver (KAN-516) ─────────────────────────────────────────────────
+
+/** ~1 km cells already asked of the network while saving, so each is asked once. */
+const _saverSearchedCells = new Set<string>();
+
+function saverCell({ lat, lng }: { lat: number; lng: number }): string {
+  return `${lat.toFixed(2)},${lng.toFixed(2)}`;
+}
+
+/**
+ * Whether a saving search should be answered by the places on the phone. The
+ * one exception: nothing saved around here and not answered by the network yet,
+ * which gets a live search so a new area is not blank. A search that fails
+ * leaves the area unasked.
+ */
+function answerFromSavedPlaces(coords: { lat: number; lng: number }): boolean {
+  return _saverSearchedCells.has(saverCell(coords))
+    || hasCachedPlacesNear(coords.lat, coords.lng, NEARBY_RADIUS);
+}
+
 // ─── Core: one-shot proximity search ─────────────────────────────────────────
 
 /**
@@ -740,11 +764,17 @@ async function runProximitySearch(
   tasks: Task[],
   onUpdate: ProximityCallback,
   presetCoords?: Coordinates,
+  /** The user tapped refresh: always a live look, saver or not (KAN-516). */
+  userRequested = false,
 ): Promise<void> {
   if (_isSearching) { return; }
   _isSearching = true;
 
   try {
+    // KAN-516 — one cheap native read per search; Android reports level changes
+    // too rarely to rely on its events.
+    const saving = await refreshBatterySaver();
+
     // KAN-285 review fix — runProximitySearchOrReuseSnapshot's fallback path
     // already has a position fix by the time it falls through here; passing
     // it through avoids a second GPS read for the same tick.
@@ -755,7 +785,10 @@ async function runProximitySearch(
     // reporting failure over places we are holding and could have ranked. The
     // position may be minutes old; every distance below is still computed from
     // a real fix, just not the newest one.
-    const coords = presetCoords ?? await getPositionLowAccuracy().catch(async err => {
+    // KAN-516 — saving battery, an automatic search takes the OS's recent fix
+    // before asking for a new one.
+    const recent = !presetCoords && saving && !userRequested ? await getLastKnownPosition() : null;
+    const coords = presetCoords ?? recent ?? await getPositionLowAccuracy().catch(async err => {
       // The OS's cached fix is fresher than our own last search position and
       // costs nothing to read, so it goes first.
       const cached = await getLastKnownPosition();
@@ -806,7 +839,7 @@ async function runProximitySearch(
     // area, so the cache is trusted the same way the offline fallback below
     // already trusts it, without needing a failed live call first.
     const cacheAreaId = findActiveCacheArea(coords.lat, coords.lng);
-    if (cacheAreaId != null) {
+    if (cacheAreaId != null || (saving && !userRequested && answerFromSavedPlaces(coords))) {
       results = queryHabitatCache(coords.lat, coords.lng, uniquePoiTypes, NEARBY_RADIUS);
       answeredFromCache = true;
     } else {
@@ -816,6 +849,7 @@ async function runProximitySearch(
         tickSource = search.source;
         tickCoverageStatus = search.coverageStatus;
         tickAreaName = search.areaName ?? null;
+        if (saving) { _saverSearchedCells.add(saverCell(coords)); }
       } catch (err) {
         // If offline, queue this search for retry when connection returns, and
         // answer from the habitat cache in the meantime (KAN-229) — the cache
@@ -930,6 +964,10 @@ async function runProximitySearch(
               });
             }
           }
+          // KAN-516 — no background downloads while saving battery. What this
+          // search found is already recorded above. Asked now, not when the
+          // search began: the battery may have changed while this waited.
+          if (isBatterySaverActive()) { return; }
           // KAN-238 — refresh ALL built-in types + the user's custom
           // category types, not just this tick's open-task types
           // (uniquePoiTypes), so a task created after caching (no prior
@@ -1291,7 +1329,8 @@ export async function runProximitySearchOrReuseSnapshot(
 
   let coords: Coordinates;
   try {
-    coords = await getPositionLowAccuracy();
+    const saving = await refreshBatterySaver();
+    coords = (saving ? await getLastKnownPosition() : null) ?? await getPositionLowAccuracy();
   } catch {
     // No position available — let runProximitySearch handle this failure
     // the same way it always has (it'll hit the same error itself).
@@ -1372,6 +1411,7 @@ export function resetProximityState(): void {
   _lastPoiSearchCoverageStatus = undefined;
 
   geofenceEntryTimes.clear();
+  _saverSearchedCells.clear();
 }
 
 /**
@@ -1384,7 +1424,7 @@ export async function scanNow(
   onUpdate: ProximityCallback,
 ): Promise<void> {
   _lastSearchCoords = null; // force search regardless of movement
-  await runProximitySearch(uid, tasks, onUpdate);
+  await runProximitySearch(uid, tasks, onUpdate, undefined, true);
 }
 
 // ─── Test helpers ─────────────────────────────────────────────────────────────

@@ -28,15 +28,21 @@ const mockGetMallSnapshot      = jest.fn();
 const mockSetTaskDone          = jest.fn();
 const mockProcessTaskCompletionRewards = jest.fn();
 
+jest.mock('../../src/services/highAccuracy', () => ({
+  HIGH_ACCURACY_WINDOW_MIN: 60,
+  useHighAccuracyUntil: () => null,
+  highAccuracyGeneration: () => 0,
+  restoreHighAccuracyWindow: jest.fn(),
+  resetHighAccuracyWindow: jest.fn(),
+}));
+jest.mock('../../src/hooks/useHighAccuracyUpkeep', () => ({ useHighAccuracyUpkeep: jest.fn() }));
+
 jest.mock('../../src/services/sharing', () => ({
   getIncomingSharedTasksCount: jest.fn().mockResolvedValue(0),
 }));
 
 jest.mock('../../src/services/firestore', () => ({
-  subscribeToActiveTasks: jest.fn((_uid: string, _today: string, onNext: (tasks: unknown[]) => void, onError: (error: Error) => void) => {
-    Promise.resolve(mockGetTasksForDate()).then(onNext, onError);
-    return jest.fn();
-  }),
+  ensureCurrentDay: async () => ({ tasks: await mockGetTasksForDate(), persistence: Promise.resolve() }),
   getTasksForDate:      (...args: unknown[]) => mockGetTasksForDate(...args),
   getCategories:        (...args: unknown[]) => mockGetCategories(...args),
   getUser:              (...args: unknown[]) => mockGetUser(...args),
@@ -267,6 +273,9 @@ jest.mock('../../src/services/geolocation', () => ({
   getPositionLowAccuracy:    jest.fn().mockResolvedValue({ lat: 0, lng: 0 }),
   LocationContext:           {},
   setTrackingAccuracy:       (...args: unknown[]) => mockSetTrackingAccuracy(...args),
+  setTrackingBatterySaver:   jest.fn(),
+  startTracking:             jest.fn(),
+  stopTracking:              jest.fn(),
 }));
 // KAN-59/KAN-214 review — there is no separate startProximityMonitoring/
 // stopProximityMonitoring pair anymore; useProximityEngine.ts drives the
@@ -309,12 +318,6 @@ jest.mock('../../src/services/proximity', () => ({
   setMallSnapshot:                jest.fn(),
 }));
 
-jest.mock('../../src/services/battery', () => ({
-  useBatteryLevel:        () => 1.0,
-  getBatteryLevel:        jest.fn().mockResolvedValue(1.0),
-  shouldPauseForBattery:  (_level: number, _enabled: boolean) => false,
-  LOW_BATTERY_THRESHOLD:  0.20,
-}));
 jest.mock('../../src/config/keys', () => ({ GOOGLE_PLACES_API_KEY: 'TEST' }));
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────

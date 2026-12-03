@@ -9,8 +9,8 @@
  */
 
 import { getCopyLanguage, type SupportedLanguage } from '../constants/copy';
-import { normalize } from './poiInference';
-import { isGenericPlaceType } from './maps';
+import { isVetDropOff, normalize } from './poiInference';
+import { isGenericPlaceType, placeTypeLabel } from './maps';
 
 export type PlaceTypeSuggestion = {
   type: string;
@@ -95,8 +95,8 @@ const POI_CONCEPTS: PoiConcept[] = [
     intents: ['retail'],
     types: ['bakery'],
     terms: {
-      en: ['bread', 'loaf', 'pastry', 'cake', 'croissant', 'bakery'],
-      'pt-PT': ['pao', 'pão', 'broa', 'pastel', 'croissant', 'bolo', 'padaria'],
+      en: ['bread', 'loaf', 'pastry', 'cake', 'croissant', 'bakery', 'pastry shop'],
+      'pt-PT': ['pao', 'pão', 'broa', 'pastel', 'croissant', 'bolo', 'padaria', 'pastelaria'],
     },
   },
   {
@@ -109,6 +109,101 @@ const POI_CONCEPTS: PoiConcept[] = [
     terms: {
       en: ['book', 'books', 'book shop', 'bookstore', 'novel', 'notebook'],
       'pt-PT': ['livro', 'livros', 'livraria', 'romance', 'caderno'],
+    },
+  },
+  {
+    // KAN-475: a haircut searches both kinds of place (POI_SEARCH_TYPES).
+    intents: [],
+    types: ['haircut'],
+    terms: {
+      en: ['haircut', 'hair cut', 'cut my hair'],
+      'pt-PT': ['corte de cabelo', 'cortar o cabelo', 'cortar cabelo'],
+    },
+  },
+  {
+    intents: [],
+    types: ['hairdresser'],
+    terms: {
+      en: ['hairdresser', 'hair salon'],
+      'pt-PT': ['cabeleireiro', 'cabeleireira'],
+    },
+  },
+  {
+    // KAN-477. The dictionary is our catalog now, so the Google labels these
+    // types used to sit behind ("Gas Station", "Beauty Salon") stay findable
+    // as search words on our own type.
+    intents: [],
+    types: ['gas'],
+    terms: {
+      en: ['gas station', 'petrol station', 'fuel', 'petrol'],
+      'pt-PT': ['bomba de gasolina', 'posto de combustível', 'gasolina', 'gasóleo'],
+    },
+  },
+  {
+    intents: [],
+    types: ['bar'],
+    terms: {
+      en: ['pub'],
+      'pt-PT': ['pub'],
+    },
+  },
+  {
+    intents: [],
+    types: ['supermarket'],
+    terms: {
+      en: ['grocery store', 'grocery', 'groceries'],
+      'pt-PT': ['mercearia', 'hipermercado'],
+    },
+  },
+  {
+    intents: [],
+    types: ['bus'],
+    terms: {
+      en: ['bus station', 'bus stop'],
+      'pt-PT': ['paragem de autocarro', 'estação de autocarros', 'paragem'],
+    },
+  },
+  {
+    intents: [],
+    types: ['salon'],
+    terms: {
+      en: ['beauty salon'],
+      'pt-PT': ['salão de beleza', 'instituto de beleza'],
+    },
+  },
+  {
+    intents: [],
+    types: ['clinic'],
+    terms: {
+      en: ['doctor', 'medical centre', 'health centre'],
+      'pt-PT': ['médico', 'centro de saúde', 'consulta'],
+    },
+  },
+  {
+    intents: ['retail', 'food'],
+    types: ['ice_cream'],
+    terms: {
+      en: ['ice cream shop', 'gelato'],
+      'pt-PT': ['geladaria', 'gelataria', 'gelado'],
+    },
+  },
+  {
+    // KAN-476: the same words the title rules map to locksmith.
+    intents: [],
+    types: ['locksmith'],
+    terms: {
+      en: ['locksmith', 'key cutting', 'spare key', 'keys and locks',
+        'copy a key', 'copy keys', 'cut a key', 'cut keys', 'duplicate key'],
+      'pt-PT': ['chaves e fechaduras', 'cópia de chaves', 'fechadura', 'chaveiro'],
+    },
+  },
+  {
+    // KAN-542: same words the title rules map to barber (poiInference.ts).
+    intents: [],
+    types: ['barber'],
+    terms: {
+      en: ['barber', 'barbershop', 'barber shop'],
+      'pt-PT': ['barbeiro', 'barbearia'],
     },
   },
   {
@@ -177,7 +272,7 @@ const POI_CONCEPTS: PoiConcept[] = [
   },
   {
     intents: ['postal'],
-    types: ['post_office'],
+    types: ['post'],
     terms: {
       en: ['mail', 'post', 'ship', 'send package', 'post office'],
       'pt-PT': ['correio', 'posta', 'enviar encomenda', 'correios'],
@@ -203,8 +298,37 @@ const POI_CONCEPTS: PoiConcept[] = [
     intents: ['retail'],
     types: ['financial_service'],
     terms: {
-      en: ['financial service', 'consumer credit', 'credit', 'insurance', 'financial intermediary', 'leasing', 'factoring', 'central bank', 'tax office'],
+      en: ['financial service', 'consumer credit', 'credit', 'insurance', 'real estate insurance', 'financial intermediary', 'leasing', 'factoring', 'central bank', 'tax office'],
       'pt-PT': ['serviço financeiro', 'crédito', 'crédito ao consumo', 'seguros', 'intermediário financeiro', 'leasing', 'factoring', 'banco central', 'finanças'],
+    },
+  },
+  {
+    // KAN-511: the same words the title rules map to real_estate_agency.
+    intents: [],
+    types: ['real_estate_agency'],
+    terms: {
+      en: ['estate agent', 'estate agency', 'real estate', 'realtor', 'century 21', 'century21', 'remax', 're max'],
+      'pt-PT': ['imobiliária', 'agência imobiliária', 'agente imobiliário', 'century 21', 'century21', 'remax', 're max'],
+    },
+  },
+  {
+    // KAN-510: the same words the title rules map to pet_sitting.
+    intents: [],
+    types: ['pet_sitting'],
+    terms: {
+      en: ['pet sitting', 'dog sitting', 'dog daycare', 'pet hotel', 'dog hotel', 'pet boarding', 'kennel'],
+      'pt-PT': ['creche e hotel para animais', 'hotel para cães', 'hotel canino', 'creche canina', 'pet sitting', 'deixar o cão'],
+    },
+  },
+  {
+    // KAN-502: the same words the title rules map to motoring_services.
+    intents: [],
+    types: ['motoring_services'],
+    terms: {
+      en: ['motoring services', 'motoring club', 'automobile club', 'driving licence',
+        'international driving permit', 'travel documents', 'roadside assistance'],
+      'pt-PT': ['serviços ao automobilista', 'automóvel club', 'clube automóvel', 'carta de condução',
+        'documentos de viagem', 'assistência em viagem'],
     },
   },
 ];
@@ -357,7 +481,9 @@ function activeLabel(entry: PoiDictionaryEntry, lang: SupportedLanguage): string
 
 export function localPoiLabel(type: string): string {
   const lang = getCopyLanguage();
-  const enLabel = EN_DICTIONARY[type] ?? type;
+  // A task saved before KAN-477 may carry a key the picker no longer offers
+  // (`dentist`); it still gets a readable label, never the raw key.
+  const enLabel = EN_DICTIONARY[type] ?? placeTypeLabel(type);
   const ptLabel = PT_DICTIONARY[type] ?? enLabel;
   return lang === 'pt-PT' ? ptLabel : enLabel;
 }
@@ -574,8 +700,16 @@ function localPoiSuggestions(query: string): PlaceTypeSuggestion[] {
     .filter((value): value is { suggestion: PlaceTypeSuggestion; score: number } => value !== null)
     .sort(sortSuggestions);
 
-  return [...directConceptSuggestions, ...ranked.map(item => item.suggestion)]
-    .slice(0, MAX_RESULTS);
+  const suggestions = [...directConceptSuggestions, ...ranked.map(item => item.suggestion)];
+
+  // KAN-510. `deixar o cão no veterinário` names the vet; the pet-sitting
+  // words in it must not put pet sitting first.
+  if (isVetDropOff(query, lang)) {
+    const vet = { type: 'veterinary_care', label: localPoiLabel('veterinary_care') };
+    return [vet, ...suggestions.filter(item => item.type !== vet.type)].slice(0, MAX_RESULTS);
+  }
+
+  return suggestions.slice(0, MAX_RESULTS);
 }
 
 /** Synchronous local search for UI paths that render suggestions inline. */

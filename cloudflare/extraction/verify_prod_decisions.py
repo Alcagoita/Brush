@@ -56,9 +56,11 @@ CHECKS = [
     {'id': 'casa_das_dores_generic_shopping', 'lat': 38.72858, 'lng': -9.1584299, 'radius': 100, 'name': 'casa das dores',
      'expect': {'absent_or_not_kind': 'home'},
      'by': 'NO STEP YET — one of 329 generic-shopping "Casa …" rows served as home; needs the owner\'s decision (see runbook)'},
-    {'id': 'minipreco_carvoeiro_generic_shopping', 'lat': 37.098224, 'lng': -8.465716, 'radius': 100, 'name': 'minipre',
+    # KAN-480: Minipreço is now Auchan / My Auchan (owner, 2026-11-30). The
+    # Carvoeiro row is hidden as the same store as the Auchan beside it.
+    {'id': 'minipreco_carvoeiro_generic_shopping', 'lat': 37.098224, 'lng': -8.465716, 'radius': 300, 'name': 'auchan',
      'expect': {'type': 'supermarket'},
-     'by': 'NO STEP YET — pending row the current rule promotes as a supermarket; needs a promotion pass over pending (see runbook)'},
+     'by': '0111 (KAN-480) — the store trades as Auchan'},
     {'id': 'benfica_official_store_jardim_regedor', 'lat': 38.715261581189004, 'lng': -9.139722008113933, 'radius': 100, 'name': 'benfica official',
      'expect': {'type': 'store', 'kinds_include': ['club_store']},
      'by': '0041 (KAN-447/448)'},

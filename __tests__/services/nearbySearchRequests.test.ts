@@ -66,32 +66,49 @@ describe('buildNearbySearchRequests', () => {
     ]);
   });
 
-  it('creates separate canonical Gym/Bank brand requests and skips legacy generic tasks', () => {
+  it('creates separate canonical Gym/Bank brand requests, and a plain Gym request for an any-gym task (KAN-544)', () => {
     expect(buildNearbySearchRequests([
       { poi: 'gym', title: 'Train at Solinca', poiBrand: 'Solinca' },
-      { poi: 'gym', title: 'Old generic gym task' },
+      { poi: 'gym', title: 'Any gym will do' },
       { poi: 'bank', title: 'Go to Caixa', poiBrand: 'Caixa Geral de Depósitos' },
     ])).toEqual([
+      { key: 'gym', type: 'gym' },
       { key: 'gym:brand:Solinca', type: 'gym', brand: 'Solinca' },
       { key: 'bank:brand:Caixa Geral de Depósitos', type: 'bank', brand: 'Caixa Geral de Depósitos' },
     ]);
   });
 
-  it('deduplicates canonical brands, keeps distinct brands, and omits unbranded Gym/Bank tasks', () => {
+  it('deduplicates canonical brands, keeps distinct brands, asks for any gym once, and omits an unbranded Bank task', () => {
     expect(buildNearbySearchRequests([
       { poi: 'gym', title: 'Solinca one', poiBrand: 'Solinca' },
       { poi: 'gym', title: 'Solinca two', poiBrand: 'Solinca' },
       { poi: 'gym', title: 'Fitness Hut', poiBrand: 'Fitness Hut' },
       { poi: 'bank', title: 'Legacy bank' },
-      { poi: 'gym', title: 'Legacy gym' },
+      { poi: 'gym', title: 'Any gym' },
+      { poi: 'gym', title: 'Any gym again' },
     ])).toEqual([
+      { key: 'gym', type: 'gym' },
       { key: 'gym:brand:Solinca', type: 'gym', brand: 'Solinca' },
       { key: 'gym:brand:Fitness Hut', type: 'gym', brand: 'Fitness Hut' },
     ]);
     expect(buildNearbySearchRequests([
-      { poi: 'gym', title: 'Legacy gym' },
+      { poi: 'gym', title: 'Any gym' },
       { poi: 'bank', title: 'Legacy bank' },
-    ])).toEqual([]);
+    ])).toEqual([{ key: 'gym', type: 'gym' }]);
+    expect(buildNearbySearchRequests([{ poi: 'bank', title: 'Legacy bank' }])).toEqual([]);
+    expect(buildNearbySearchRequests([{ poi: 'gym', title: 'Solinca', poiBrand: 'Solinca' }]))
+      .toEqual([{ key: 'gym:brand:Solinca', type: 'gym', brand: 'Solinca' }]);
+  });
+
+  it('a "Your gym" task asks for the plain gym type once, beside any chain requests (KAN-544)', () => {
+    expect(buildNearbySearchRequests([
+      { poi: 'gym', title: 'Walk there', poiNameQuery: 'Walk to Fitness' },
+      { poi: 'gym', title: 'Again', poiNameQuery: 'Fitness UP' },
+      { poi: 'gym', title: 'Train at Solinca', poiBrand: 'Solinca' },
+    ])).toEqual([
+      { key: 'gym', type: 'gym' },
+      { key: 'gym:brand:Solinca', type: 'gym', brand: 'Solinca' },
+    ]);
   });
 
   it('uses precise Financial service kind buckets, with a broad bucket only for generic tasks', () => {

@@ -28,21 +28,25 @@ export const lightPalette = {
   nearTint2:  '#f9ede0',   // oklch(0.94 0.05 65)
   nearBorder: '#e8c9a0',   // oklch(0.85 0.09 65)
   nearText:   '#7a4a20',   // oklch(0.42 0.13 65)
-  // Mall Nearby card (KAN-514) — a muted teal, apart from the category hues
-  // (blue 250, sage 165, purple 305, peach 65–70). Text ≥ 6.9:1 on both tints;
-  // mallAccent carries small text, so it keeps ≥ 4.5:1 too (5.29 / 4.84).
-  mallTint:   '#eef6f6',
-  mallTint2:  '#dceeee',
-  mallBorder: '#7fb6b8',
-  mallText:   '#1f5658',
-  mallAccent: '#2c6f71',
+  // Mall Nearby card (KAN-514, recoloured KAN-522) — a warm olive, in the app's
+  // warm world yet not the amber of Nearby. mallText ≥ 7.2:1 on both tints;
+  // mallAccent carries small text, so it keeps ≥ 4.5:1 too (5.60 / 4.91).
+  // mallTile is the solid icon tile (white icon 3.81:1), one value in both themes
+  // like Nearby's orange.
+  mallTint:   '#f5f4e8',
+  mallTint2:  '#e8e6d0',
+  mallBorder: '#b5b086',
+  mallText:   '#4d4a1e',
+  mallAccent: '#676329',
+  mallTile:   '#8a8540',
   // Lantern halo tints (KAN-301) — the soft circular glow behind the header
   // icon, rendered as a low-opacity View fill (never an SVG). Home reuses the
   // peach ringFill hue; the "away" states (outside/mall/trip) use accent; the
   // unset state is neutral. Dark mode gets its own brighter values (see
   // darkPalette) so the halo doesn't vanish on OLED black at .10–.16 opacity.
   haloHome:   '#db9657',   // = ringFill (warm, steady)
-  haloPlace:  '#e8a86a',   // = accent (outside / mall / trip)
+  haloPlace:  '#e8a86a',   // = accent (outside / trip)
+  haloMall:   '#8a8540',   // = mallTile (inside a shopping centre, KAN-522)
   haloUnset:  '#8b857a',   // = muted (no home set)
   success:    '#4caf7d',   // accepted / positive status
   danger:     '#e05252',   // declined / error status
@@ -71,18 +75,20 @@ export const darkPalette = {
   nearTint2:  '#362514',   // oklch(0.27 0.06 65)
   nearBorder: '#a06f40',   // oklch(0.52 0.10 65) — ≥3:1 vs both nearTint and nearTint2
   nearText:   '#dba87a',   // oklch(0.86 0.10 65)
-  mallTint:   '#112629',
-  mallTint2:  '#163236',
-  mallBorder: '#3f8b8f',   // ≥3:1 vs both mallTint (3.98) and mallTint2 (3.43), as nearBorder
-  mallText:   '#93d2d2',   // 8.0:1 on mallTint2
-  mallAccent: '#5fb5b7',
+  mallTint:   '#1f1e10',
+  mallTint2:  '#2a2916',
+  mallBorder: '#7d7a3e',   // ≥3:1 vs both mallTint (3.78) and mallTint2 (3.31), as nearBorder
+  mallText:   '#d6d29a',   // 9.5:1 on mallTint2
+  mallAccent: '#b3ae6a',   // 7.3:1 on mallTint, 6.4:1 on mallTint2
+  mallTile:   '#8a8540',   // same as light, like Nearby's orange; white icon 3.81:1
   // Lantern halo tints (KAN-301) — dedicated dark values, NOT a dimmed
   // light-mode ramp: luminance can't be pushed lower on #0e0e0c without the
   // halo disappearing, so these are pitched brighter to stay visible at
   // .10–.16 opacity over the near-black background.
   haloHome:   '#f0b878',   // warm amber, brighter than dark accent
-  haloPlace:  '#e8a86a',   // brighter accent for outside / mall / trip
-  haloUnset:  '#9c9c94',   // brighter than dark muted so the unset halo reads
+  haloPlace:  '#e8a86a',   // brighter accent for outside / trip
+  haloMall:   '#b3ae6a',   // its own brighter olive for the centre state (KAN-522)
+  haloUnset:  '#9c9c94',  // brighter than dark muted so the unset halo reads
   success:    '#5fc090',   // accepted / positive status (brighter for dark bg)
   danger:     '#f06a6a',   // declined / error status (brighter for dark bg)
   onAccent:   '#ffffff',   // text/icons shown on an accent-coloured surface
@@ -115,8 +121,10 @@ export type Palette = {
   mallBorder: string;
   mallText: string;
   mallAccent: string;
+  mallTile: string;
   haloHome: string;
   haloPlace: string;
+  haloMall: string;
   haloUnset: string;
   success: string;
   danger: string;

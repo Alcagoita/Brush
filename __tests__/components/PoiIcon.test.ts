@@ -1,6 +1,26 @@
 import { SELF_DRAWN_ICON_TYPES, resolvePoiIconType } from '../../src/components/AppIcon/poi';
 
 describe('resolvePoiIconType', () => {
+  it('draws an estate agency with its own board', () => {
+    expect(resolvePoiIconType('real_estate_agency')).toBe('real_estate_agency');
+  });
+
+  it('draws pet sitting with its own paw, not the vet or the pet shop', () => {
+    expect(resolvePoiIconType('pet_sitting')).toBe('pet_sitting');
+  });
+
+  it('draws motoring services with its own steering wheel', () => {
+    expect(resolvePoiIconType('motoring_services')).toBe('motoring_services');
+  });
+
+  it('draws locksmith with its own key, not the store Google maps it to', () => {
+    expect(resolvePoiIconType('locksmith')).toBe('locksmith');
+  });
+
+  it('draws haircut with its own scissors, not the salon the hair heuristic gives', () => {
+    expect(resolvePoiIconType('haircut')).toBe('haircut');
+  });
+
   it('maps police to the official building icon family', () => {
     expect(resolvePoiIconType('police')).toBe('bank');
     expect(resolvePoiIconType('neighborhood_police_station')).toBe('bank');

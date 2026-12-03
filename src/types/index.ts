@@ -71,16 +71,21 @@ export interface User {
   learnedPlaceCountsBackfilled?: boolean;
   poiPreferences?: {
     /**
-     * When true, geofence monitoring is paused whenever battery drops below
-     * LOW_BATTERY_THRESHOLD (20%). Default: false (opt-in). KAN-52.
+     * The Settings "Save battery when it's low" switch. When true, a low,
+     * unplugged battery (or the phone's battery saver) puts the app on its
+     * light search (services/battery.ts). Default: false (opt-in). KAN-516.
      */
     lowBatteryPause?: boolean;
     /**
-     * KAN-515 — the Profile "High accuracy" switch. When true the location
-     * watcher runs at fine accuracy everywhere (KAN-55's `fine`); absent or
-     * false, coarse. A user choice: the app never turns it on by itself.
+     * Legacy (KAN-515): the old on/off switch. No end time is known for it, so
+     * it reads as off and nothing writes it. See `highAccuracyUntil`.
      */
     highAccuracy?: boolean;
+    /**
+     * KAN-521 — when the high-accuracy window the user opened ends (epoch ms).
+     * Null, absent or in the past: off.
+     */
+    highAccuracyUntil?: number | null;
     /**
      * Restraint, not permission (KAN-366). The proactive download is how the
      * app works and has no off switch; this only defers it to Wi-Fi for
@@ -114,12 +119,23 @@ export type PoiType =
   | 'library' | 'post' | 'store' | 'clinic' | 'salon'
   | 'bus' | 'school' | 'bakery' | 'florist' | 'bar' | 'ice_cream' | 'tattoo'
   | 'barber' | 'hairdresser' | 'nail_salon'
+  // KAN-475. A search, not a kind of place: "get a haircut" does not say
+  // whose hair, so it looks for both (POI_SEARCH_TYPES). Never a row's type.
+  | 'haircut'
   | 'currency_exchange' | 'money_transfer' | 'financial_service'
+  // KAN-502. A motoring club's errands: licence renewal, international
+  // permits, travel documents, roadside assistance. ACP is the one we hold.
+  | 'motoring_services'
+  // KAN-510. Somewhere to leave a pet: dog daycare, pet hotel, a shopping
+  // centre's pet-sitting area.
+  | 'pet_sitting'
+  // KAN-511. An estate agent's office.
+  | 'real_estate_agency'
   // KAN-411. Repairs people find in a shopping centre and remember only
   // once they are standing in one. Vehicle repair is deliberately absent:
   // when a car breaks the user searches for it directly, so it is never a
   // "you happen to be nearby" errand.
-  | 'phone_repair' | 'shoe_repair' | 'clothing_repair'
+  | 'phone_repair' | 'shoe_repair' | 'clothing_repair' | 'locksmith'
   | 'lottery' | 'tobacco' | 'tea' | 'juice' | 'luggage_storage'
   // KAN-412. Types the classifiers were already writing with nowhere for a
   // search to reach them — 64 such types held 75,977 rows. These are the
@@ -185,6 +201,8 @@ export const POI_CATALOG: { type: PoiType }[] = [
   { type: 'ice_cream' }, { type: 'tea' }, { type: 'juice' },
   { type: 'tattoo' },
   { type: 'phone_repair' }, { type: 'shoe_repair' }, { type: 'clothing_repair' },
+  // KAN-476. Keys and locks; a shop that also repairs shoes carries both.
+  { type: 'locksmith' },
   { type: 'lottery' }, { type: 'tobacco' }, { type: 'luggage_storage' },
   // KAN-412. Catalog and free-text only — none of these joins
   // QUICK_ACTIONABLE_POI_TYPES. People reach for them specifically ("find a
@@ -194,13 +212,19 @@ export const POI_CATALOG: { type: PoiType }[] = [
   { type: 'veterinary_care' }, { type: 'car_wash' }, { type: 'car_rental' },
   { type: 'movie_theater' }, { type: 'yoga_studio' }, { type: 'playground' },
   { type: 'electric_vehicle_charging_station' },
-  { type: 'barber' }, { type: 'hairdresser' }, { type: 'nail_salon' },
+  { type: 'haircut' }, { type: 'barber' }, { type: 'hairdresser' }, { type: 'nail_salon' },
   { type: 'park' }, { type: 'gym' }, { type: 'bar' }, { type: 'library' }, { type: 'bank' },
   // Retained for existing documents and free-text lookup, but intentionally
   // outside the curated quick-actionable list below.
   { type: 'gas' }, { type: 'post' }, { type: 'clinic' },
   { type: 'salon' }, { type: 'bus' }, { type: 'school' },
   { type: 'currency_exchange' }, { type: 'money_transfer' }, { type: 'financial_service' },
+  // KAN-502. Licences, travel documents, roadside assistance.
+  { type: 'motoring_services' },
+  // KAN-510. Leaving a pet somewhere while you do something else.
+  { type: 'pet_sitting' },
+  // KAN-511. Estate agencies.
+  { type: 'real_estate_agency' },
 ];
 
 /**
@@ -230,13 +254,44 @@ export function isCatalogPoiType(value: string | null | undefined): value is Poi
 }
 
 /**
+ * KAN-475. Task types that search for several place types at once. The
+ * Worker resolves them through `type_relation`; the offline cache and the
+ * centre inventory expand them with `searchTypesFor`, because their rows
+ * are stored under the real types.
+ */
+export const POI_SEARCH_TYPES: Partial<Record<PoiType, readonly PoiType[]>> = {
+  haircut: ['barber', 'hairdresser'],
+};
+
+/** The place types a task of `type` is solved at: itself, or its expansion. */
+export function searchTypesFor(type: string): readonly string[] {
+  return POI_SEARCH_TYPES[type as PoiType] ?? [type];
+}
+
+/**
+ * The search type a task type belongs to: `barber` and `hairdresser` are both
+ * a `haircut`. Lets the task form treat picking a pill as refining the same
+ * suggestion rather than replacing it. Any other type is its own family.
+ */
+export function poiSearchFamily(type: string): string {
+  for (const [search, members] of Object.entries(POI_SEARCH_TYPES)) {
+    if (type === search || members?.includes(type as PoiType)) { return search; }
+  }
+  return type;
+}
+
+/**
  * All built-in POI types, derived from POI_CATALOG. Used by the habitat
  * cache's prefetch (KAN-238) to warm the cache for every type regardless of
  * open tasks — a task created after caching (e.g. "buy aspirin" while
  * offline) must still find pharmacy candidates even though no pharmacy task
  * existed when the area was last refreshed online.
  */
-export const ALL_POI_TYPES: PoiType[] = POI_CATALOG.map(c => c.type);
+export const ALL_POI_TYPES: PoiType[] = POI_CATALOG
+  .map(c => c.type)
+  // A search type has no rows of its own: prefetching it would file the same
+  // barbershops twice, once under `haircut` and once under `barber`.
+  .filter(type => !(type in POI_SEARCH_TYPES));
 
 /**
  * POI types worth teaching a *brand* for (KAN-304): places that come as
@@ -293,6 +348,13 @@ export interface Task {
   financialServiceKind?: FinancialServiceKind;
   /** Canonical Gym/Bank brand required for matching, or an optional Store brand. */
   poiBrand?: string;
+  /**
+   * "Your gym" (KAN-544): the name the user typed for a gym task, for a small
+   * chain the brand list does not have. It is text to match, never a place:
+   * every served gym whose name carries all its words answers it. Gym tasks
+   * only, and never alongside `poiBrand`.
+   */
+  poiNameQuery?: string;
   /**
    * Google Places ID of the hero/nearby place the user was next to when this
    * task was brushed away — undefined when no matching place was known at
@@ -392,9 +454,9 @@ export interface Category {
 
 /** Which POI types can appear on tasks of each category. */
 export const CATEGORY_POI_MAP: Record<CategoryKey, PoiType[]> = {
-  errands:  ['supermarket', 'mini_market', 'atm', 'pharmacy', 'bank', 'currency_exchange', 'money_transfer', 'financial_service', 'post', 'store', 'bakery', 'florist', 'tobacco', 'luggage_storage'],
+  errands:  ['supermarket', 'mini_market', 'atm', 'pharmacy', 'bank', 'currency_exchange', 'money_transfer', 'financial_service', 'post', 'store', 'bakery', 'florist', 'tobacco', 'luggage_storage', 'locksmith', 'motoring_services', 'pet_sitting', 'real_estate_agency'],
   health:   ['pharmacy', 'clinic', 'gym'],
-  personal: ['cafe', 'restaurant', 'bar', 'park', 'salon', 'ice_cream', 'tattoo', 'barber', 'hairdresser', 'nail_salon'],
+  personal: ['cafe', 'restaurant', 'bar', 'park', 'salon', 'ice_cream', 'tattoo', 'haircut', 'barber', 'hairdresser', 'nail_salon'],
   work:     ['library', 'school'],
 };
 
@@ -532,6 +594,12 @@ export const POI_OSM_TAGS: Record<PoiType, OsmTagSelector> = {
   currency_exchange: { key: 'amenity', value: 'bureau_de_change' },
   money_transfer: { key: 'amenity', value: 'money_transfer' },
   financial_service: { key: 'office', value: 'financial' },
+  // KAN-502. OSM has no motoring-club tag; ACP offices are mapped as
+  // associations, when at all. The brand narrows it so the offline fallback
+  // under-matches rather than serving every association in the country.
+  pet_sitting: { key: 'amenity', value: 'animal_boarding' },
+  real_estate_agency: { key: 'office', value: 'estate_agent' },
+  motoring_services: { key: 'office', value: 'association', where: { key: 'brand', value: 'ACP' } },
   restaurant:  { key: 'amenity', value: 'restaurant' },
   park:        { key: 'leisure', value: 'park' },
   library:     { key: 'amenity', value: 'library' },
@@ -540,6 +608,7 @@ export const POI_OSM_TAGS: Record<PoiType, OsmTagSelector> = {
   clinic:      { key: 'amenity', value: 'clinic' },
   // salon is full service; hairdresser is hair only; barber is men's.
   salon:       { key: 'shop',    value: 'beauty' },
+  haircut:     { key: 'shop',    value: 'hairdresser' },
   barber:      { key: 'shop',    value: 'hairdresser' },
   hairdresser: { key: 'shop',    value: 'hairdresser' },
   nail_salon:  { key: 'shop',    value: 'beauty' },
@@ -564,6 +633,7 @@ export const POI_OSM_TAGS: Record<PoiType, OsmTagSelector> = {
   // repair-only tag.
   phone_repair:    { key: 'shop',  value: 'mobile_phone' },
   shoe_repair:     { key: 'craft', value: 'shoemaker' },
+  locksmith:       { key: 'shop',  value: 'locksmith' },
   clothing_repair: { key: 'craft', value: 'tailor' },
   lottery:         { key: 'shop',  value: 'lottery' },
   tobacco:         { key: 'shop',  value: 'tobacco' },
@@ -800,6 +870,9 @@ export const POI_GEOFENCE_RADIUS: Record<PoiType, number> = {
   currency_exchange: 50,
   money_transfer: 50,
   financial_service: 50,
+  motoring_services: 50,
+  pet_sitting: 50,
+  real_estate_agency: 50,
   restaurant:  75,
   park:        150,
   library:     75,
@@ -807,6 +880,7 @@ export const POI_GEOFENCE_RADIUS: Record<PoiType, number> = {
   store:       75,
   clinic:      75,
   salon:       50,
+  haircut:     50,
   barber:      50,
   hairdresser: 50,
   nail_salon:  50,
@@ -821,6 +895,7 @@ export const POI_GEOFENCE_RADIUS: Record<PoiType, number> = {
   // counter is a doorway, not a forecourt.
   phone_repair:    50,
   shoe_repair:     50,
+  locksmith:       50,
   clothing_repair: 50,
   lottery:         50,
   tobacco:         50,

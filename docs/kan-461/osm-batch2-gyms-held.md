@@ -1,5 +1,7 @@
 # KAN-461 — local gyms held for KAN-544
 
+> **Done (KAN-559, 2026-12-02).** These were checked one by one against OpenStreetMap and what we serve: see `osm-batch2-gyms-review.md`. 180 were imported; 3 duplicates, 5 probable yoga duplicates, 20 non-gyms and 1 gone place were not.
+
 209 OSM gyms not served today, without a known chain. A gym task can only match a chain until KAN-544 lands; then these go in as one migration.
 
 | name | address | map |

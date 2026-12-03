@@ -1,0 +1,5 @@
+{
+  "_note": "Brands that changed name, per type: the retired name -> the brand it trades as now. Import-side only: load_brand_dictionary (extraction/classify_and_load.py) folds each retired name into its successor, so a row named after the old brand gets the new brand. The app's brandDictionary.json is not touched; a retired name has no use there. Owner: Jumbo is Auchan (2026-10-05), Minipreço is Auchan / My Auchan (2026-11-30).",
+  "supermarket": { "Jumbo": "Auchan", "Minipreço": "Auchan" },
+  "gas": { "Jumbo": "Auchan" }
+}

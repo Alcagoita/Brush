@@ -23,6 +23,7 @@ const mockGetPoiPreferencesMap   = jest.fn();
 const mockGetTotalPoints         = jest.fn();
 const mockSetTaskDone            = jest.fn();
 const mockRunProximitySearch     = jest.fn();
+const mockStartTracking          = jest.fn();
 const mockGetInboxUnreadCount    = jest.fn();
 const mockGetLearnedPlaceCounts = jest.fn().mockResolvedValue([]);
 const mockGetTrips = jest.fn().mockResolvedValue([]);
@@ -34,11 +35,15 @@ const mockSetHomeLocation            = jest.fn();
 const mockClearBootData = jest.fn();
 let mockBootData: any = null;
 
+jest.mock('../../src/services/highAccuracyNotification', () => ({
+  HIGH_ACCURACY_ACTION_OFF: 'high-accuracy-off',
+  showHighAccuracyNotification: jest.fn().mockResolvedValue(undefined),
+  cancelHighAccuracyNotification: jest.fn().mockResolvedValue(undefined),
+  isHighAccuracyNotificationShown: jest.fn().mockResolvedValue(true),
+}));
+
 jest.mock('../../src/services/firestore', () => ({
-  subscribeToActiveTasks: jest.fn((_uid: string, _today: string, onNext: (tasks: unknown[]) => void, onError: (error: Error) => void) => {
-    Promise.resolve(mockGetTasksForDate()).then(onNext, onError);
-    return jest.fn();
-  }),
+  setHighAccuracyUntilPref: jest.fn().mockResolvedValue(undefined),
   getTasksForDate:      (...args: unknown[]) => mockGetTasksForDate(...args),
   ensureCurrentDay:     (...args: unknown[]) => mockEnsureCurrentDay(...args),
   filterActiveTasksForDate: (tasks: any[], today: string) => tasks.filter(task =>
@@ -156,7 +161,8 @@ jest.mock('../../src/services/geolocation', () => ({
   // KAN-377 — the nearby search is driven by a foreground distance watcher
   // now, not a timer. These tests don't move the user, so the watcher never
   // fires; they only need it to exist.
-  startTracking:             jest.fn(),
+  startTracking:             (...args: unknown[]) => mockStartTracking(...args),
+  setTrackingBatterySaver: jest.fn(),
   setTrackingAccuracy:       (...args: unknown[]) => mockSetTrackingAccuracy(...args),
   stopTracking:              jest.fn(),
   LocationContext:           {},
@@ -191,18 +197,13 @@ jest.mock('../../src/services/maps', () => ({
   getDistanceMeters: jest.fn().mockReturnValue(0),
 }));
 
-jest.mock('../../src/services/battery', () => ({
-  useBatteryLevel:       () => 1.0,
-  getBatteryLevel:       jest.fn().mockResolvedValue(1.0),
-  shouldPauseForBattery: () => false,
-  LOW_BATTERY_THRESHOLD: 0.20,
-}));
 
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 
 import { act, renderHook } from '@testing-library/react-native';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
-import { noteHighAccuracyChange } from '../../src/services/highAccuracy';
+import { useTodayScreenData } from '../../src/hooks/useTodayScreen/useTodayScreenData';
+import { __resetHighAccuracyForTests, closeHighAccuracyWindow } from '../../src/services/highAccuracy';
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -358,6 +359,30 @@ describe('useTodayScreen — one-shot fetch', () => {
   });
 });
 
+describe('useTodayScreenData — midnight refresh', () => {
+  // KAN-550 review: the midnight refresh is a full loadData, so it can still be
+  // in flight when the hook unmounts. It must not schedule another timer then.
+  it('does not reschedule the midnight timer after unmounting mid-refresh', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 5, 15, 23, 59, 50) });
+    try {
+      const { unmount } = renderHook(() => useTodayScreenData(UID));
+      await act(async () => {});
+      const scheduled = jest.spyOn(global, 'setTimeout');
+
+      // Fire the midnight timer, then unmount before its refresh settles.
+      jest.advanceTimersByTime(11_000);
+      unmount();
+      await act(async () => {});
+
+      const nextMidnightTimers = scheduled.mock.calls.filter(([, ms]) => (ms ?? 0) > 60 * 60 * 1000);
+      expect(nextMidnightTimers).toHaveLength(0);
+      scheduled.mockRestore();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+});
+
 describe('useTodayScreen — refresh', () => {
   it('re-runs the full fetch when refresh() is called (onTaskAdded path)', async () => {
     const { result } = renderHook(() => useTodayScreen(UID));
@@ -397,6 +422,20 @@ describe('useTodayScreen — proximity engine', () => {
       UID,
       expect.arrayContaining([expect.objectContaining({ id: 'poi-task-1' })]),
       expect.any(Function),
+    );
+  });
+
+  // KAN-516 — one location read per move, not two.
+  it("searches with the watcher's own fix when the user has moved", async () => {
+    mockGetTasksForDate.mockResolvedValue([POI_TASK]);
+    renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+
+    const fix = { lat: 38.7, lng: -9.1, accuracy: 20, timestamp: 1 };
+    await act(async () => { mockStartTracking.mock.calls.at(-1)?.[0](fix); });
+
+    expect(mockRunProximitySearch).toHaveBeenLastCalledWith(
+      UID, expect.any(Array), expect.any(Function), fix,
     );
   });
 
@@ -443,36 +482,43 @@ describe('useTodayScreen — cache-first proximity boot wiring (KAN-237)', () =>
   });
 });
 
-describe('useTodayScreen — High accuracy restored at start (KAN-515)', () => {
-  it('runs the watcher at fine accuracy when the user switched High accuracy on', async () => {
-    mockGetUser.mockResolvedValue({ poiPreferences: { highAccuracy: true } });
+describe('useTodayScreen — high-accuracy window restored at start (KAN-521)', () => {
+  afterEach(() => { __resetHighAccuracyForTests(); });
+
+  const start = async (poiPreferences: Record<string, unknown>) => {
+    mockGetUser.mockResolvedValue({ poiPreferences });
     renderHook(() => useTodayScreen(UID));
     await act(async () => {});
+  };
+
+  it('runs the watcher at fine accuracy while the window is open', async () => {
+    await start({ highAccuracyUntil: Date.now() + 600_000 });
     expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('fine');
   });
 
-  it('stays coarse when the switch is off or was never set', async () => {
-    mockGetUser.mockResolvedValue({ poiPreferences: {} });
-    renderHook(() => useTodayScreen(UID));
-    await act(async () => {});
+  it.each([
+    ['never opened', {}],
+    ['ended', { highAccuracyUntil: Date.now() - 1 }],
+    ['the old on/off switch', { highAccuracy: true }],
+  ])('never sets fine when the window is %s', async (_label, preferences) => {
+    await start(preferences);
+    expect(mockSetTrackingAccuracy).not.toHaveBeenCalledWith('fine');
     expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('coarse');
   });
 
-  it('does not undo a Profile flip made while the start-up fetch was still waiting', async () => {
-    // getUser has answered (switch off), but another read in the same batch is still pending.
-    mockGetUser.mockResolvedValue({ poiPreferences: { highAccuracy: false } });
+  it('does not reopen a window the user closed while the start-up fetch was waiting', async () => {
+    mockGetUser.mockResolvedValue({ poiPreferences: { highAccuracyUntil: Date.now() + 600_000 } });
     let resolveTrips: (value: unknown[]) => void = () => {};
     mockGetTrips.mockReturnValueOnce(new Promise(resolve => { resolveTrips = resolve; }));
     renderHook(() => useTodayScreen(UID));
     await act(async () => {});
 
-    // The user turns High accuracy on in Profile and the save succeeds.
-    noteHighAccuracyChange();
+    act(() => { closeHighAccuracyWindow(UID); });
     mockSetTrackingAccuracy.mockClear();
 
     await act(async () => { resolveTrips([]); });
 
-    expect(mockSetTrackingAccuracy).not.toHaveBeenCalledWith('coarse');
+    expect(mockSetTrackingAccuracy).not.toHaveBeenCalledWith('fine');
   });
 });
 

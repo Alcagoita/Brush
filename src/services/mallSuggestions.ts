@@ -22,6 +22,7 @@
  */
 
 import type { Task } from '../types';
+import { searchTypesFor } from '../types';
 import type { LearnedBrand } from './learnedPlaces';
 import { brandTaskMatchesPlace } from './brandDictionary';
 import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
@@ -60,7 +61,8 @@ function asPlace(unit: VenueUnit) {
 
 /** Does this unit solve this task, by the outdoor Nearby rules? */
 export function unitSolvesTask(task: Task, unit: VenueUnit): boolean {
-  if (!task.poi || unit.poiType !== task.poi) { return false; }
+  // KAN-475: a haircut task is solved by a barbershop or a hairdresser.
+  if (!task.poi || !searchTypesFor(task.poi).includes(unit.poiType)) { return false; }
   const place = asPlace(unit);
   return restaurantTaskMatchesPlaceName(task, place)
     && storeTaskMatchesPlaceName(task, place)
@@ -150,15 +152,20 @@ export function nextCandidateIndex(current: number, count: number): number {
 
 /**
  * The floor line for a candidate, in the user's language:
- * "Floor 1", "Floors 0 and 2", "Floors -1 and 0 +1"; null when no unit
+ * "Floor 1", "Floors 0 and 2", "Floors -1, 0 and one more"; null when no unit
  * states a floor (the row shows the name only).
  */
 export function formatFloors(
   floors: string[],
-  copy: { floor: (f: string) => string; floors: (a: string, b: string) => string; moreFloors: (n: number) => string },
+  copy: {
+    floor: (f: string) => string;
+    floors: (a: string, b: string) => string;
+    moreFloors: (a: string, b: string, n: number) => string;
+  },
 ): string | null {
   if (floors.length === 0) { return null; }
   if (floors.length === 1) { return copy.floor(floors[0]); }
-  const two = copy.floors(floors[0], floors[1]);
-  return floors.length > 2 ? `${two} ${copy.moreFloors(floors.length - 2)}` : two;
+  return floors.length > 2
+    ? copy.moreFloors(floors[0], floors[1], floors.length - 2)
+    : copy.floors(floors[0], floors[1]);
 }

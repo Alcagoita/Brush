@@ -52,7 +52,7 @@ Mayoral	store	clothing		held elsewhere in Portugal
 McDonald’s®	restaurant			ruled by a person
 Meo	store	phone		held elsewhere in Portugal
 Mineral Store	store	swimwear		ruled by a person
-Mister Minit	shoe_repair			ruled by a person
+Mister Minit	shoe_repair		locksmith	ruled by a person
 Mr. Blue	store	clothing		held elsewhere in Portugal
 Mr. Pizza/Ice It	restaurant		ice_cream	ruled by a person
 MultiOpticas	store	eyewear_and_optician		held elsewhere in Portugal
@@ -116,3 +116,4 @@ Zippy	store	clothing		held elsewhere in Portugal
 Benfica Official Outlet	store	club_store		ruled by a person
 100 gramas	restaurant			ruled by a person
 Cartório Notarial de Odivelas	local_government_office			ruled by a person
+Remax Place	real_estate_agency			ruled by a person

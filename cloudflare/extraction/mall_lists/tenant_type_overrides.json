@@ -1,6 +1,15 @@
 {
  "_note": "KAN-439. Typings a person has ruled, keyed on the tenant name as the operator writes it. Highest evidence: an owner ruling outranks a row we hold elsewhere, OSM, and the operator's category. Value is [poi_type] or [poi_type, store_kind], or several types for a unit that is genuinely more than one thing (Maria Croissant is a bakery AND a cafe).",
  "types": {
+  "CENTURY 21": [
+   "real_estate_agency"
+  ],
+  "Remax Place": [
+   "real_estate_agency"
+  ],
+  "Woofland": [
+   "pet_sitting"
+  ],
   "1920 Barber Shop": [
    "barber"
   ],
@@ -17,7 +26,8 @@
    "car_wash"
   ],
   "Mister Minit": [
-   "shoe_repair"
+   "shoe_repair",
+   "locksmith"
   ],
   "Real Transfer": [
    "money_transfer"
@@ -75,8 +85,8 @@
    "bakery"
   ],
   "Automóvel Club de Portugal": [
-   "store",
-   "auto_parts_and_supply"
+   "motoring_services",
+   "financial_service"
   ],
   "Mandarim": [
    "restaurant"
@@ -325,7 +335,8 @@
    "supermarket"
   ],
   "Botaminuto": [
-   "shoe_repair"
+   "shoe_repair",
+   "locksmith"
   ],
   "Capela das Amoreiras": [
    "church"
@@ -418,8 +429,8 @@
    "restaurant"
   ],
   "ACP": [
-   "store",
-   "auto_parts_and_supply"
+   "motoring_services",
+   "financial_service"
   ],
   "AMORINO – GELATO AL NATURALE": [
    "ice_cream"
@@ -449,10 +460,10 @@
    "clothing"
   ],
   "Chaviarte": [
-   "shoe_repair"
+   "locksmith"
   ],
   "CHAVIARTE PREMIUM": [
-   "shoe_repair"
+   "locksmith"
   ],
   "CINEMAS NOS": [
    "movie_theater"
@@ -590,7 +601,7 @@
    "restaurant"
   ],
   "Point Fort Fichet": [
-   "shoe_repair"
+   "locksmith"
   ],
   "PORTUGÁLIA BALCÃO": [
    "restaurant"
@@ -795,7 +806,7 @@
    "watch"
   ],
   "Chaviarte Express": [
-   "shoe_repair"
+   "locksmith"
   ],
   "Digi": [
    "store",
@@ -1522,7 +1533,8 @@
    "womens_clothing"
   ],
   "BOTA MINUTO": [
-   "shoe_repair"
+   "shoe_repair",
+   "locksmith"
   ],
   "2 Life": [
    "store",

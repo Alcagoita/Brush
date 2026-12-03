@@ -15,10 +15,11 @@ ALAIN AFFLELOU	store	eyewear_and_optician		held elsewhere in Portugal
 Aldo	store	shoes		held elsewhere in Portugal
 Ale-Hop	store	discount_store		OSM variety_store
 Alentejo	restaurant			held elsewhere in Portugal
-Amor aos Pedaços	cafe			operator category: Cafetaria, Gelataria e Doçaria
+Amor aos Pedaços	bakery			ruled by a person
 Ana Joalheiros	store	jewelry		held elsewhere in Portugal
 Arara	cafe			ruled by a person
 Arcádia	bakery		cafe	ruled by a person
+Auchan	supermarket			ruled by a person
 Auchan Ótica	store	eyewear_and_optician		operator category: Ótica
 Auchan Saúde e Bem Estar	store	drugstore		ruled by a person
 Auchan Tecnologia	store	electronics		operator category: Eletrodomésticos, Telecomunicações e Informática
@@ -27,7 +28,7 @@ AWA Massage	spa			ruled by a person
 BACHIYO	cafe			ruled by a person
 Barber Best Boss	barber			ruled by a person
 Belle Vogue	store	womens_clothing		operator category: Moda Feminina
-Beontime	store	jewelry		operator category: Ourivesaria, Joalharia e Relojoaria
+Beontime	store	watch		ruled by a person
 Bershka	store	clothing		held elsewhere in Portugal
 Bertrand	store	books		held elsewhere in Portugal
 Bifanas de Vendas Novas	restaurant			held elsewhere in Portugal
@@ -64,10 +65,10 @@ CTT	post			held elsewhere in Portugal
 Deichmann	store	shoes		held elsewhere in Portugal
 Delícias do Bairro	cafe			held elsewhere in Portugal
 Delta Espresso	cafe			held elsewhere in Portugal
-DIGI	store	electronics		operator category: Eletrodomésticos, Telecomunicações e Informática
+DIGI	store	phone		ruled by a person
 Dom Gelato	cafe			operator category: Cafetaria, Gelataria e Doçaria
 Don Ciccio	restaurant			operator category: Restauração
-Emma	store	home		operator category: Decoração, Casa e Bricolage
+Emma	store	mattress		ruled by a person
 Equivalenza	store	beauty		held elsewhere in Portugal
 Espaço Casa	store	home		operator category: Decoração, Casa e Bricolage
 Euro Sofás	store	home		operator category: Decoração, Casa e Bricolage
@@ -75,7 +76,8 @@ Fábrica dos Óculos	store	eyewear_and_optician		ruled by a person
 Farmácia Reis Barata	pharmacy			held elsewhere in Portugal
 Figu	store	jewelry		OSM jewelry
 Fireaway Pizza	restaurant			operator category: Restauração
-Flying Tiger Copenhagen	store	discount_store		held elsewhere in Portugal
+Flying Tiger Copenhagen	store	gift		ruled by a person
+Fnac	store	books		ruled by a person
 Fogo de Chão	restaurant			held elsewhere in Portugal
 Food&More	restaurant			operator category: Restauração
 Foot Locker	store	shoes		held elsewhere in Portugal
@@ -89,6 +91,7 @@ Glo – Quiosque	store	books		operator category: Livraria, Tabacaria e Papelaria
 Gold Suisse	store	pawn		ruled by a person
 Grace and Beauty	beauty_salon			ruled by a person
 Grace Hair	hairdresser			ruled by a person
+H&M	store	clothing		ruled by a person
 H3	restaurant			held elsewhere in Portugal
 Hair & Body	store	beauty		operator category: Perfumaria e Cosmética
 Hanami Sushi	restaurant			held elsewhere in Portugal
@@ -97,11 +100,11 @@ Hebe Gyros	restaurant			held elsewhere in Portugal
 Holmes Place	gym			held elsewhere in Portugal
 Holmes Place SPA	spa			ruled by a person
 Intimissimi	store	clothing		held elsewhere in Portugal
-IQOS	lottery	e_cigarette	store	held elsewhere in Portugal
+IQOS	tobacco			ruled by a person
 iServices	phone_repair			ruled by a person
 iStore	store	electronics		held elsewhere in Portugal
 Italian Republic	restaurant			held elsewhere in Portugal
-IUMAN Intimissimi Uomo	store	clothing		held elsewhere in Portugal
+IUMAN Intimissimi Uomo	store	mens_clothing		ruled by a person
 Jack & Jones	store	mens_clothing		held elsewhere in Portugal
 Japon Market	cafe			operator category: Cafetaria, Gelataria e Doçaria
 JD Sports	store	shoes		held elsewhere in Portugal
@@ -134,7 +137,7 @@ Mediterrâneo	restaurant			held elsewhere in Portugal
 MEO	store	phone		held elsewhere in Portugal
 Merrell CAT	store	shoes		ruled by a person
 MICO	store	jewelry		held elsewhere in Portugal
-Mister Minit	shoe_repair			ruled by a person
+Mister Minit	shoe_repair		locksmith	ruled by a person
 MO	store	clothing		ruled by a person
 Mobile Fix	phone_repair			ruled by a person
 Monster Cookies – Quiosque	bakery			ruled by a person
@@ -153,6 +156,7 @@ New Story	store	fashion_accessories		operator category: Acessórios de Moda e Bi
 New Yorker	store	clothing		OSM clothes
 Normal	store	discount_store		held elsewhere in Portugal
 NOS	store	phone		OSM mobile_phone
+O Boticário	store	beauty		ruled by a person
 O meu Olá	cafe			operator category: Cafetaria, Gelataria e Doçaria
 Oakberry	juice			ruled by a person
 Oakberry Truck	juice			ruled by a person
@@ -164,7 +168,7 @@ Oro Vivo	store	jewelry		held elsewhere in Portugal
 Ortopedia.pt	store	medical_supply		ruled by a person
 Outlet El Corte Inglés	store	clothing		ruled by a person
 Oysho	store	clothing		OSM clothes
-PACOMARTINEZ	store	fashion_accessories		operator category: Acessórios de Moda e Bijuteria
+PACOMARTINEZ	store	handbag		ruled by a person
 Padaria do Bairro	bakery		cafe	ruled by a person
 Pandora	store	jewelry		OSM jewelry
 Pans & Company	restaurant			held elsewhere in Portugal
@@ -175,7 +179,7 @@ Pet's Park	store	pet		held elsewhere in Portugal
 Pizza Hut	restaurant			held elsewhere in Portugal
 Pluricosmética	store	beauty		ruled by a person
 Poke House	restaurant			held elsewhere in Portugal
-Portugália	bar			OSM pub
+Portugália	restaurant			ruled by a person
 Prazeres Picanha	restaurant			operator category: Restauração
 Presse Linha	store	newspaper_and_magazines		ruled by a person
 Primark	store	clothing		held elsewhere in Portugal
@@ -212,7 +216,7 @@ Suits Inc	store	clothing		held elsewhere in Portugal
 Swarovski	store	jewelry		held elsewhere in Portugal
 Tabink	store	books		operator category: Livraria, Tabacaria e Papelaria
 Taco Bell	restaurant			held elsewhere in Portugal
-Talho Burger	butcher		restaurant	held elsewhere in Portugal
+Talho Burger	restaurant			ruled by a person
 Tezenis	store	clothing		held elsewhere in Portugal
 TGB – The Good Burger	restaurant			held elsewhere in Portugal
 Tiffosi	store	clothing		held elsewhere in Portugal
@@ -220,7 +224,7 @@ Tip Top Tailor	clothing_repair			ruled by a person
 Top Atlântico	travel_agency			ruled by a person
 Tous	store	jewelry		OSM jewelry
 Tramas Home	store	home		operator category: Decoração, Casa e Bricolage
-Tramas+	store	fabric		held elsewhere in Portugal
+Tramas+	store	home		ruled by a person
 Tudo4Mobile	phone_repair	phone	store	held elsewhere in Portugal
 UCI Luxe	movie_theater			held elsewhere in Portugal
 Under Blue	store	clothing		held elsewhere in Portugal
@@ -237,7 +241,7 @@ Wells	store	drugstore		OSM chemist
 Wiñk	nail_salon			ruled by a person
 Wok to Walk	restaurant			held elsewhere in Portugal
 Women'secret	store	clothing		held elsewhere in Portugal
-WOO	store	electronics		operator category: Eletrodomésticos, Telecomunicações e Informática
+WOO	store	phone		ruled by a person
 Worten	phone_repair	electronics	store	held elsewhere in Portugal
 Worten Mobile	phone_repair	electronics	store	held elsewhere in Portugal
 Zara	store	clothing		held elsewhere in Portugal

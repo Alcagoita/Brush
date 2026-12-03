@@ -276,10 +276,13 @@ service cloud.firestore {
     }
     // END GENERATED POI BRAND ALLOWLIST
 
+    // KAN-544: a bank task is about your bank, so its brand is required. A gym
+    // task may be "any gym" and omit it, like a store; a brand it does carry is
+    // still validated against the allowlist.
     function validTaskBrand(data) {
-      return ((('poi' in data.keys()) && data.poi in ['gym', 'bank'])
+      return ((('poi' in data.keys()) && data.poi == 'bank')
         ? ('poiBrand' in data.keys() && validPoiBrand(data.poi, data.poiBrand))
-        : (('poi' in data.keys()) && data.poi == 'store')
+        : (('poi' in data.keys()) && data.poi in ['gym', 'store'])
           ? (!('poiBrand' in data.keys()) || validPoiBrand(data.poi, data.poiBrand))
           : !('poiBrand' in data.keys()));
     }
@@ -324,6 +327,7 @@ service cloud.firestore {
           'restaurantFoodType',
           'financialServiceKind',
           'poiBrand',
+          'poiNameQuery',
           'completedPlaceId',
           'completedPlaceName',
           'completedPoiType',
@@ -350,6 +354,9 @@ service cloud.firestore {
         && (!('poi' in data.keys()) || validPoiType(data.poi))
         && (!('storeSubtype' in data.keys()) ||
           (data.poi == 'store' && !('poiBrand' in data.keys()) && validString(data.storeSubtype, 50)))
+        // KAN-544 "Your gym": a typed name, on a gym task, never beside a brand.
+        && (!('poiNameQuery' in data.keys()) ||
+          (data.poi == 'gym' && !('poiBrand' in data.keys()) && validNonEmptyString(data.poiNameQuery, 60)))
         && (!('restaurantFoodType' in data.keys()) ||
           (data.poi == 'restaurant' && validRestaurantFoodType(data.restaurantFoodType)))
         && (!('financialServiceKind' in data.keys()) ||

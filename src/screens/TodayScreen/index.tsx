@@ -58,6 +58,10 @@ import { RootStackParamList } from '../../navigation/AppNavigator';
 import { useTodayScreen } from '../../hooks/useTodayScreen';
 import { useLanternState } from '../../hooks/useLanternState';
 import { useAreaCoverageNotice } from '../../hooks/useAreaCoverageNotice';
+import { useBatterySaverActive } from '../../services/battery';
+import { useHighAccuracyUntil } from '../../services/highAccuracy';
+import { useHighAccuracyUpkeep } from '../../hooks/useHighAccuracyUpkeep';
+import { resolveLanternNotice } from '../../utils/lantern';
 import { consumeTasksDirty } from '../../services/taskMutationSignal';
 import { COPY } from '../../constants/copy';
 import { localDateISO } from '../../utils/date';
@@ -163,6 +167,10 @@ export default function TodayScreen() {
   // flexes to explain a building or degraded area, and the same hook owns the
   // re-check that keeps that explanation's promise.
   const { notice: areaNotice } = useAreaCoverageNotice(coords, refreshProximity);
+  const batterySaver = useBatterySaverActive();
+  // KAN-521 — looks after an open high-accuracy window.
+  useHighAccuracyUpkeep(uid);
+  const highAccuracyOpen = useHighAccuracyUntil() != null;
   const onLanternPill = useCallback(() => {
     // Unset points at the home-address flow; every other state opens Places
     // (KAN-304).
@@ -485,7 +493,12 @@ export default function TodayScreen() {
 
           <Lantern
             state={lanternState}
-            notice={areaNotice}
+            notice={resolveLanternNotice({
+              areaNotice,
+              // Not while the user has asked me to look closely: I am not looking less.
+              batterySaver: batterySaver && !highAccuracyOpen,
+              nothingInCentre: mallCard?.nothingToSolve ?? false,
+            })}
             onPillPress={onLanternPill}
             restStyle={captionStyle}
             collapsedStyle={collapsedStyle}

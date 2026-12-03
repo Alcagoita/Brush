@@ -162,10 +162,22 @@ describe('canSubmit: requires title AND POI', () => {
     expect(addBtn.props.accessibilityState?.disabled).toBe(false);
   });
 
-  it('requires a curated brand before a Gym task can be added', async () => {
+  it('adds a Gym task as any gym, with no chain, by default (KAN-544)', async () => {
     renderSheet();
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
     fireEvent.press(screen.getByLabelText('Gym'));
+    expect(screen.getByText('Which gym?')).toBeTruthy();
+    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(false);
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask.mock.calls[0][1].poi).toBe('gym');
+    expect(mockAddTask.mock.calls[0][1]).not.toHaveProperty('poiBrand');
+  });
+
+  it('requires a curated brand once "A chain" is chosen for a Gym task', async () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A specific chain'));
     expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
 
     fireEvent.press(screen.getByLabelText('Solinca'));
@@ -557,6 +569,7 @@ describe('addTask submission', () => {
       'Morning run',
     );
     fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A specific chain'));
     fireEvent.press(screen.getByLabelText('Solinca'));
     fireEvent.press(screen.getByLabelText('Health'));
 
@@ -771,6 +784,106 @@ describe('"More details" navigation', () => {
     }, { timeout: 500 });
   });
 
+  it('"A chain" with no chain picked yet stays "A chain" in the full form (KAN-544)', async () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A specific chain'));
+    fireEvent.press(screen.getByLabelText('More details'));
+    await waitFor(() => {
+      expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', expect.objectContaining({
+        initialPoi: 'gym', initialGymChoice: 'chain',
+      }));
+    }, { timeout: 500 });
+    expect(mockNavigateTo.mock.calls[0][1]).not.toHaveProperty('initialPoiBrand');
+  });
+
+  it('"Any gym" carries no chain and no chain flag through More details (KAN-544)', async () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('More details'));
+    await waitFor(() => expect(mockNavigateTo).toHaveBeenCalled(), { timeout: 500 });
+    expect(mockNavigateTo.mock.calls[0][1]).not.toHaveProperty('initialPoiBrand');
+    expect(mockNavigateTo.mock.calls[0][1]).not.toHaveProperty('initialGymChoice');
+  });
+
+  it('adds a Gym task with the name the user typed for "Your gym" (KAN-544)', async () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A gym you name'));
+    expect(screen.queryByLabelText('Solinca')).toBeNull();
+    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+
+    fireEvent.changeText(screen.getByLabelText("Your gym's name"), '  Walk to Fitness ');
+    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(false);
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    const saved = mockAddTask.mock.calls[0][1];
+    expect(saved).toEqual(expect.objectContaining({ poi: 'gym', poiNameQuery: 'Walk to Fitness' }));
+    expect(saved).not.toHaveProperty('poiBrand');
+  });
+
+  it('the name field sits below the tabs with the same spacing as the chain list (KAN-544)', () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A gym you name'));
+    const style = StyleSheet.flatten(screen.getByTestId('gym-name-field').props.style);
+    expect(style.paddingTop).toBe(8);
+    expect(style.paddingLeft).toBe(22);
+    expect(style.paddingRight).toBe(22);
+  });
+
+  it('"Your gym" with only spaces typed cannot be added', () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A gym you name'));
+    fireEvent.changeText(screen.getByLabelText("Your gym's name"), '   ');
+    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+  });
+
+  it('switching from "Your gym" back to "Any gym" drops the typed name', async () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A gym you name'));
+    fireEvent.changeText(screen.getByLabelText("Your gym's name"), 'Walk to Fitness');
+    fireEvent.press(screen.getByLabelText('Any gym, not a particular chain'));
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask.mock.calls[0][1]).not.toHaveProperty('poiNameQuery');
+  });
+
+  it('"Your gym" and its typed name go through More details (KAN-544)', async () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A gym you name'));
+    fireEvent.changeText(screen.getByLabelText("Your gym's name"), 'Walk to Fitness');
+    fireEvent.press(screen.getByLabelText('More details'));
+    await waitFor(() => {
+      expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', expect.objectContaining({
+        initialPoi: 'gym', initialGymChoice: 'name', initialGymName: 'Walk to Fitness',
+      }));
+    }, { timeout: 500 });
+    expect(mockNavigateTo.mock.calls[0][1]).not.toHaveProperty('initialPoiBrand');
+  });
+
+  it('a picked gym chain still goes through More details', async () => {
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
+    fireEvent.press(screen.getByLabelText('Gym'));
+    fireEvent.press(screen.getByLabelText('A specific chain'));
+    fireEvent.press(screen.getByLabelText('Solinca'));
+    fireEvent.press(screen.getByLabelText('More details'));
+    await waitFor(() => {
+      expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', expect.objectContaining({
+        initialPoi: 'gym', initialPoiBrand: 'Solinca',
+      }));
+    }, { timeout: 500 });
+  });
+
   it('passes an inferred Bank brand through More details', async () => {
     mockInferPoiForQuickAdd.mockResolvedValue('bank');
     renderSheet();
@@ -959,5 +1072,73 @@ describe('KAN-149 confirmation toast', () => {
     });
 
     expect(useToastStore.getState().message).toBeNull();
+  });
+});
+
+// ─── KAN-475 — haircut: which kind of place, never whose hair ─────────────────
+
+describe('KAN-475 haircut place pills', () => {
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  async function suggestHaircut() {
+    jest.useFakeTimers();
+    mockInferPoiForQuickAdd.mockResolvedValue('haircut');
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Get a haircut');
+    await act(async () => { await jest.advanceTimersByTimeAsync(400); });
+  }
+
+  it('suggests Haircut with Either selected, and saves it as haircut', async () => {
+    await suggestHaircut();
+
+    expect(screen.getByLabelText('Haircut, my guess?').props.accessibilityState?.selected).toBe(true);
+    expect(screen.getByText(COPY.newTaskSheet.subtypeQuestion)).toBeTruthy();
+    expect(screen.getByLabelText('Barbershop').props.accessibilityState?.selected).toBe(false);
+    expect(screen.getByLabelText('Hairdresser').props.accessibilityState?.selected).toBe(false);
+    expect(screen.getByLabelText(COPY.newTaskSheet.haircutEither).props.accessibilityState?.selected).toBe(true);
+
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'haircut' }));
+  });
+
+  it('a pill narrows the task to that place and keeps the Haircut guess selected', async () => {
+    await suggestHaircut();
+
+    fireEvent.press(screen.getByLabelText('Barbershop'));
+    expect(screen.getByLabelText('Barbershop').props.accessibilityState?.selected).toBe(true);
+    expect(screen.getByLabelText(/^Haircut/).props.accessibilityState?.selected).toBe(true);
+
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'barber' }));
+    // Learned as Haircut, never as the pill: the next "get a haircut" must not
+    // quietly become a barbershop task for this person.
+    expect(mockLearnFromClassification).toHaveBeenCalledWith('test-uid', 'Get a haircut', 'haircut', 'en');
+    expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
+  });
+
+  it('Either takes the task back to both places', async () => {
+    await suggestHaircut();
+
+    fireEvent.press(screen.getByLabelText('Barbershop'));
+    fireEvent.press(screen.getByLabelText(COPY.newTaskSheet.haircutEither));
+    expect(screen.getByLabelText('Barbershop').props.accessibilityState?.selected).toBe(false);
+    expect(screen.getByLabelText(COPY.newTaskSheet.haircutEither).props.accessibilityState?.selected).toBe(true);
+
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'haircut' }));
+  });
+
+  it('tapping the selected pill clears it back to both places', async () => {
+    await suggestHaircut();
+
+    fireEvent.press(screen.getByLabelText('Hairdresser'));
+    fireEvent.press(screen.getByLabelText('Hairdresser'));
+    expect(screen.getByLabelText('Hairdresser').props.accessibilityState?.selected).toBe(false);
+    expect(screen.getByLabelText(COPY.newTaskSheet.haircutEither).props.accessibilityState?.selected).toBe(true);
+
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'haircut' }));
   });
 });

@@ -4,7 +4,7 @@
  * inventory.
  */
 import { act, renderHook } from '@testing-library/react-native';
-import { resetNodeSqlite } from '../helpers/expoSqliteNode';
+import { nodeSqlite, resetNodeSqlite } from '../helpers/expoSqliteNode';
 
 jest.mock('expo-sqlite', () => require('../helpers/expoSqliteNode').expoSqliteMock);
 jest.mock('../../src/services/habitatCache', () => ({ HABITAT_RADIUS_M: 5_000, getWifiOnlyDownloads: () => false }));
@@ -77,4 +77,42 @@ it('appears when the inventory finishes downloading while the user is already in
   act(() => { writeVenueInventory(ALMA, 'v1', [ZARA]); });
 
   expect(result.current?.rows).toHaveLength(1);
+});
+
+// KAN-519 — "Nothing on your list in here." is claimed only on full knowledge.
+describe('nothingToSolve', () => {
+  const task = (over: Partial<Task>) => ({ id: 't', title: 't', done: false, poi: 'pharmacy', ...over } as Task);
+  const solve = (tasks: Task[]) => renderHook(() => useMallCard(IN_ALMA, tasks, [])).result.current;
+
+  beforeEach(() => { writeVenueInventory(ALMA, 'v1', [ZARA]); });
+
+  it('is true when there are open place tasks and the centre solves none', () => {
+    expect(solve([task({})])?.nothingToSolve).toBe(true);
+  });
+
+  it('is false when I could not read the shops, even though no row came back', () => {
+    jest.spyOn(console, 'warn').mockImplementationOnce(() => {});
+    nodeSqlite().exec("UPDATE venue_unit SET attributes_json = 'not json'");
+    const card = solve(TASKS);
+    expect(card?.rows).toEqual([]);
+    expect(card?.nothingToSolve).toBe(false);
+  });
+
+  it('is false when the centre solves one', () => {
+    expect(solve([task({}), ...TASKS])?.nothingToSolve).toBe(false);
+  });
+
+  it.each([
+    ['no tasks', []],
+    ['a finished task', [task({ done: true })]],
+    ['a task with no place', [task({ poi: undefined })]],
+    ['a birthday', [task({ kind: 'birthday' })]],
+  ] as const)('is false with only %s', (_label, tasks) => {
+    expect(solve([...tasks])?.nothingToSolve).toBe(false);
+  });
+});
+
+it('claims nothing about a centre it holds no complete inventory of', () => {
+  const { result } = renderHook(() => useMallCard(IN_ALMA, [{ id: 'p', poi: 'pharmacy', done: false } as Task], []));
+  expect(result.current?.nothingToSolve).toBeUndefined();
 });

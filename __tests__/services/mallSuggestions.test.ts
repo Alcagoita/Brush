@@ -123,7 +123,12 @@ describe('floor wording', () => {
     expect(formatFloors(['1'], COPY.mallNearbyCard)).toBe('Floor 1');
     expect(formatFloors(['-1'], COPY.mallNearbyCard)).toBe('Floor -1');
     expect(formatFloors(['0', '2'], COPY.mallNearbyCard)).toBe('Floors 0 and 2');
-    expect(formatFloors(['-1', '0', '3'], COPY.mallNearbyCard)).toBe('Floors -1 and 0 +1');
+    expect(formatFloors(['-1', '0', '3'], COPY.mallNearbyCard)).toBe('Floors -1, 0 and one more');
+    expect(formatFloors(['-1', '0', '2', '3'], COPY.mallNearbyCard)).toBe('Floors -1, 0 and 2 more');
+    setCopyLanguage('pt-PT');
+    expect(formatFloors(['-1', '0', '3'], COPY.mallNearbyCard)).toBe('Pisos -1, 0 e mais um');
+    expect(formatFloors(['-1', '0', '2', '3'], COPY.mallNearbyCard)).toBe('Pisos -1, 0 e mais 2');
+    setCopyLanguage('en');
     expect(formatFloors([], COPY.mallNearbyCard)).toBeNull();
   });
 
@@ -132,7 +137,25 @@ describe('floor wording', () => {
     expect(formatFloors(['1'], COPY.mallNearbyCard)).toBe('Piso 1');
     expect(formatFloors(['0', '2'], COPY.mallNearbyCard)).toBe('Pisos 0 e 2');
     expect(COPY.mallNearbyCard.title('Alma Shopping')).toBe('Enquanto estás em Alma Shopping');
-    expect(COPY.mallNearbyCard.waitingHere(3)).toBe('3 à espera aqui');
+    expect(COPY.mallNearbyCard.waitingHere(3)).toBe('Três à espera aqui');
     expect(COPY.mallNearbyCard.tryAnotherPlace).toBe('Tentar outro local');
+  });
+});
+
+describe('KAN-475 haircut tasks in a centre', () => {
+  const BARBER = unit('community:barber', 'Barbearia Alma', 'barber');
+  const HAIR = unit('community:hair', 'Cabeleireiro Rita', 'hairdresser');
+  const NAILS = unit('community:nails', 'Unhas Já', 'nail_salon');
+
+  it('a haircut is solved by a barbershop or a hairdresser, never a nail bar', () => {
+    const haircut = task('h', 'Get a haircut', 'haircut');
+    expect(unitSolvesTask(haircut, BARBER)).toBe(true);
+    expect(unitSolvesTask(haircut, HAIR)).toBe(true);
+    expect(unitSolvesTask(haircut, NAILS)).toBe(false);
+  });
+
+  it('a barbershop task is not solved by a hairdresser', () => {
+    expect(unitSolvesTask(task('b', 'Get a haircut', 'barber'), HAIR)).toBe(false);
+    expect(unitSolvesTask(task('b', 'Get a haircut', 'barber'), BARBER)).toBe(true);
   });
 });

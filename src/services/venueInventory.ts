@@ -39,8 +39,9 @@
 import * as SQLite from 'expo-sqlite';
 import NetInfo from '@react-native-community/netinfo';
 import { poiApiGet, PoiApiError } from './poiApi';
-import { getDistanceMeters } from './geoDistance';
+import { getDistanceMeters, insideRings } from './geoDistance';
 import { getWifiOnlyDownloads, HABITAT_RADIUS_M } from './habitatCache';
+import { searchTypesFor } from '../types';
 
 // ─── Wire shapes ──────────────────────────────────────────────────────────────
 
@@ -144,6 +145,7 @@ function getDb(): SQLite.SQLiteDatabase {
 
 /** Test-only: drop the cached DB handle and in-memory state. */
 export function __resetVenueInventoryForTests(): void {
+  insideInFlight = null;
   db = null;
   venueList = null;
   inFlight = null;
@@ -298,21 +300,39 @@ export interface VenueUnitQuery {
  * its subtype or brand when asked. An incomplete or missing copy answers
  * nothing — a partial list would claim shops aren't there when they are.
  * Ordered by floor (lowest first, no floor last), then name. Never throws.
+ *
+ * `onUnanswered` is called when the empty list means "I couldn't look" (no
+ * complete copy, or the read failed), not "nothing here". A caller that says
+ * a centre has nothing must listen to it (KAN-519).
  */
-export function searchVenueUnits(venueId: string, query: VenueUnitQuery): VenueUnit[] {
+export function searchVenueUnits(
+  venueId: string,
+  query: VenueUnitQuery,
+  onUnanswered?: () => void,
+): VenueUnit[] {
   try {
     const meta = getVenueInventory(venueId);
-    if (!meta?.complete) { return []; }
+    if (!meta?.complete) { onUnanswered?.(); return []; }
+    // KAN-475. A search type (`haircut`) has no units of its own: ask for the
+    // real types it expands to. A unit carrying both is still one unit.
+    const rowTypes = searchTypesFor(query.poiType);
+    const typeList = rowTypes.map(() => '?').join(',');
     const rows = getDb().getAllSync<{
       unit_key: string; poi_type: string; primary_poi_type: string; source: VenueUnitWire['source'];
       poi_id: string; name: string; name_local: string | null; name_local_lang: string | null;
       names_json: string | null; country_code: string | null; lat: number; lng: number;
       floor: string | null; brand: string | null; attributes_json: string;
     }>(
-      `SELECT * FROM venue_unit WHERE venue_id = ? AND poi_type = ?${query.brand ? ' AND brand = ?' : ''}`,
-      query.brand ? [venueId, query.poiType, query.brand] : [venueId, query.poiType],
+      `SELECT * FROM venue_unit WHERE venue_id = ? AND poi_type IN (${typeList})${query.brand ? ' AND brand = ?' : ''}`,
+      query.brand ? [venueId, ...rowTypes, query.brand] : [venueId, ...rowTypes],
     );
-    const units = rows.map(row => ({
+    const seen = new Set<string>();
+    const uniqueRows = rows.filter(row => {
+      if (seen.has(row.unit_key)) { return false; }
+      seen.add(row.unit_key);
+      return true;
+    });
+    const units = uniqueRows.map(row => ({
       key: row.unit_key, poiId: row.poi_id, source: row.source, poiType: row.poi_type,
       primaryPoiType: row.primary_poi_type, name: row.name, nameLocal: row.name_local,
       nameLocalLang: row.name_local_lang,
@@ -325,6 +345,7 @@ export function searchVenueUnits(venueId: string, query: VenueUnitQuery): VenueU
     return units.sort((a, b) => floorRank(a.floor) - floorRank(b.floor) || a.name.localeCompare(b.name));
   } catch (err) {
     console.warn('[venueInventory] searchVenueUnits failed', err);
+    onUnanswered?.();
     return [];
   }
 }
@@ -425,4 +446,30 @@ export function refreshVenueInventoriesIfDue(lat: number, lng: number, now = Dat
     }
   })();
   return inFlight;
+}
+
+let insideInFlight: Promise<void> | null = null;
+
+/**
+ * KAN-520 — the battery saver's one download: the centre the user is standing
+ * inside, if I don't hold it complete. No other centre and no re-check of a
+ * held one. Asks the venue list (one request a day) because a centre I never
+ * saved has no stored outline to be detected by. Wi-Fi-only applies. Never
+ * throws; a call while one is running joins it.
+ */
+export function downloadVenueAt(lat: number, lng: number, now = Date.now()): Promise<void> {
+  if (insideInFlight) { return insideInFlight; }
+  insideInFlight = (async () => {
+    try {
+      if (!(await downloadAllowed())) { return; }
+      const venue = (await listVenues(now)).find(v => insideRings(lat, lng, v.rings));
+      if (!venue || getVenueInventory(venue.id)?.complete) { return; }
+      await refreshOne(venue, now);
+    } catch (err) {
+      console.warn('[venueInventory] downloadVenueAt failed', err);
+    } finally {
+      insideInFlight = null;
+    }
+  })();
+  return insideInFlight;
 }

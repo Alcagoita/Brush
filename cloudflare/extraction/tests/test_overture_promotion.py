@@ -27,7 +27,10 @@ def _row(name, category, **overrides):
     return row
 
 
-class DecideTest(unittest.TestCase):
+class DecideBase(unittest.TestCase):
+    """Fixture and helper only. No tests here, so subclasses run their own
+    tests and nothing is inherited and run twice."""
+
     def setUp(self):
         import analyse_poi_candidates as analyse
         import promote_overture_candidates as promote
@@ -52,6 +55,8 @@ class DecideTest(unittest.TestCase):
         return self.promote.decide(
             _row(name, category), self.mapping, self.reachable, self.brands)
 
+
+class DecideTest(DecideBase):
     def test_a_mapped_category_promotes_to_its_type(self):
         status, types, attributes, reason = self.decide('Farmácia Nabais', 'pharmacy')
         self.assertEqual(status, 'promoted')
@@ -271,7 +276,329 @@ class DecideTest(unittest.TestCase):
         self.assertEqual(types[0], 'pharmacy')
 
 
-class ViewpointTest(DecideTest):
+class HairKindTest(DecideBase):
+    """KAN-475 — the name settles barber vs hairdresser; both only when it says both."""
+
+    def test_a_cabeleireiro_filed_under_barber_is_a_hairdresser_only(self):
+        _, types, _, reason = self.decide('Taveira Cabeleireiros', 'barber')
+        self.assertIn('hairdresser', types)
+        self.assertNotIn('barber', types)
+        self.assertEqual(reason, 'name decides hair: hairdresser')
+
+    def test_a_barbearia_filed_under_hairdresser_is_a_barber_only(self):
+        _, types, _, _ = self.decide('Barbearia Ritz', 'hairdresser')
+        self.assertEqual(types[0], 'barber')
+        self.assertNotIn('hairdresser', types)
+
+    def test_a_name_that_says_both_keeps_both(self):
+        _, types, _, _ = self.decide('Cabeleireiro barbeiro renascer de novo', 'hair_salon')
+        self.assertIn('barber', types)
+        self.assertIn('hairdresser', types)
+
+    def test_a_mens_cabeleireiro_is_a_barbershop(self):
+        _, types, _, _ = self.decide('Gusbarber Cabeleireiro de Homens Barbear', 'barber')
+        self.assertEqual([t for t in types if t in ('barber', 'hairdresser')], ['barber'])
+
+    def test_a_unisex_cabeleireiro_stays_a_hairdresser(self):
+        _, types, _, _ = self.decide('Cabeleireiro Unissexo Homens e Senhoras', 'hair_salon')
+        self.assertEqual([t for t in types if t in ('barber', 'hairdresser')], ['hairdresser'])
+
+    def test_a_silent_name_leaves_the_category(self):
+        _, types, _, _ = self.decide('Studio 21', 'barber')
+        self.assertEqual(types[0], 'barber')
+        self.assertNotIn('hairdresser', types)
+
+    def test_a_unissex_cabeleireiro_for_men_stays_a_hairdresser(self):
+        _, types, _, _ = self.decide('Cabeleireiro Unissex Homens', 'hair_salon')
+        self.assertEqual([t for t in types if t in ('barber', 'hairdresser')], ['hairdresser'])
+
+    def test_the_replacement_takes_the_contradicted_kinds_place(self):
+        # The name only settles the hair kind; whatever ranked first stays first.
+        mapping = {**self.mapping, 'tattoo_and_hair': {'poi_type': 'tattoo', 'also_types': ['hairdresser']}}
+        _, types, _, _ = self.promote.decide(
+            _row('Barbearia Tinta', 'tattoo_and_hair'), mapping, self.reachable, self.brands)
+        self.assertEqual(list(types), ['tattoo', 'barber'])
+
+
+class LocksmithTest(DecideBase):
+    """KAN-476 — keys and locks have a type; the counter chains carry both."""
+
+    def test_a_keys_and_locks_shop_in_generic_shopping_is_a_locksmith(self):
+        status, types, _, _ = self.decide('Casa das Fechaduras de Mem Martins', 'shopping')
+        self.assertEqual(status, 'promoted')
+        self.assertEqual(types, ('locksmith',))
+
+    def test_a_counter_chain_is_both_shoe_repair_and_locksmith(self):
+        _, types, _, _ = self.decide('Mister Minit', 'shoe_repair')
+        self.assertEqual(types, ('shoe_repair', 'locksmith'))
+
+    def test_the_chain_replaces_a_wrong_category(self):
+        # Overture's own categories for real branches in production.
+        for name, category, expected in (
+                ('Chaviarte Caldas da Rainha', 'grocery_store', ('locksmith',)),
+                ('Botaminuto Lagoa- Serviços rápidos de conveniência', 'convenience_store',
+                 ('shoe_repair', 'locksmith')),
+                ('Bota Minuto, Atrium Saldanha', 'shoe_store', ('shoe_repair', 'locksmith')),
+                ('Mister Minit', 'hardware_store', ('shoe_repair', 'locksmith'))):
+            with self.subTest(name=name):
+                status, types, attributes, _ = self.decide(name, category)
+                self.assertEqual(status, 'promoted')
+                self.assertEqual(types, expected)
+                self.assertNotIn('store_kind', [d for d, _ in attributes])
+
+    def test_a_hardware_store_that_cuts_keys_keeps_its_category_first(self):
+        _, types, _, _ = self.decide('Locksmith Pro', 'hardware_store')
+        self.assertEqual(types[0], 'store')
+        self.assertIn('locksmith', types)
+
+    def test_the_overture_category_maps_to_locksmith(self):
+        _, types, _, _ = self.decide('Serviço 24h', 'key_and_locksmith')
+        self.assertEqual(types, ('locksmith',))
+
+    def test_the_town_the_surname_and_the_singular_are_not_locksmiths(self):
+        for name, category in (('Chaves Termas e Spa', 'hot_springs'),
+                               ('Café Fechadura', 'coffee_shop'),
+                               ('Deomilio Francisco Chaveiro', 'shopping'),
+                               ('Chaves e Casanova', 'pharmacy')):
+            with self.subTest(name=name):
+                _, types, _, _ = self.decide(name, category)
+                self.assertNotIn('locksmith', types)
+
+
+class VanDeskTest(DecideBase):
+    """KAN-478 — a store's van-hire desk is not a car rental, and not served."""
+
+    def test_a_desk_named_after_its_host_store_is_rejected(self):
+        for name in ('Braga - Leroy Merlin', 'Loures - IKEA', 'Setubal, AKI',
+                     'Vila Nova de Gaia - Bricot Depot Gaia', 'Barreiro - ALLMAT - Coina',
+                     'Guimaraes - Intermarche de Urgeses'):
+            with self.subTest(name=name):
+                status, types, _, reason = self.decide(name, 'car_rental_agency')
+                self.assertEqual(status, 'rejected')
+                self.assertEqual(reason, 'van desk inside a store; the store is held on its own')
+
+    def test_a_real_rental_business_keeps_its_type(self):
+        for name in ('AKI Rent a Car', 'Europcar Lisboa', 'Oporto - Rua de Santa Catarina 899'):
+            with self.subTest(name=name):
+                status, types, _, _ = self.decide(name, 'car_rental_agency')
+                self.assertEqual(status, 'promoted')
+                self.assertEqual(types[0], 'car_rental')
+
+    def test_the_store_itself_is_untouched(self):
+        status, types, _, _ = self.decide('Leroy Merlin Braga', 'hardware_store')
+        self.assertEqual(status, 'promoted')
+        self.assertEqual(types[0], 'store')
+
+
+class RetiredBrandTest(unittest.TestCase):
+    """KAN-479 — a retired name carries its successor's brand, within its own type."""
+
+    def test_jumbo_is_auchan_and_aki_is_leroy_merlin(self):
+        from classify_and_load import find_brand, load_brand_dictionary
+        brands = load_brand_dictionary()
+        self.assertEqual(find_brand('Jumbo Sintra', ['supermarket'], brands), 'Auchan')
+        self.assertEqual(find_brand('Jumbo Vila Real', ['gas'], brands), 'Auchan')
+        self.assertEqual(find_brand('Aki, Cascais', ['store'], brands), 'Leroy Merlin')
+        self.assertIsNone(find_brand('Jumbo Cascais', ['bar'], brands))
+        self.assertEqual(find_brand('Minipreço Carvoeiro', ['supermarket'], brands), 'Auchan')
+        self.assertEqual(find_brand("McDonald's CC Jumbo M", ['restaurant'], brands), "McDonald's")
+
+    def test_rebrands_live_in_the_import_not_in_the_app_dictionary(self):
+        import json, os
+        import classify_and_load as c
+        app = json.load(open(os.path.join(c.REPO_ROOT, 'src', 'constants', 'brandDictionary.json')))
+        auchan = next(b for b in app['supermarket'] if b['name'] == 'Auchan')
+        self.assertNotIn('Jumbo', auchan['aliases'])
+        merged = c.apply_rebrands(app, {'supermarket': {'Minipreço': 'Auchan'}})
+        self.assertNotIn('Minipreço', [b['name'] for b in merged['supermarket']])
+        self.assertIn('Minipreco', next(b for b in merged['supermarket'] if b['name'] == 'Auchan')['aliases'])
+        self.assertIn('Minipreço', [b['name'] for b in app['supermarket']])  # the app's copy is untouched
+
+
+class BrandTypeSetTest(DecideBase):
+    """KAN-480 — a chain carries one type set, and store kinds, in every branch."""
+
+    def test_nespresso_is_a_coffee_supplies_store_whatever_the_category(self):
+        for category in ('coffee_shop', 'cafe', 'shopping', 'restaurant'):
+            with self.subTest(category=category):
+                status, types, attributes, _ = self.decide('Nespresso', category)
+                self.assertEqual(status, 'promoted')
+                self.assertEqual(types, ('store',))
+                self.assertEqual([v for d, v in attributes if d == 'store_kind'], ['coffee_supplies'])
+
+    def test_a_multi_type_brand_gets_both_types_everywhere(self):
+        _, types, _, _ = self.decide('Padaria do Bairro', 'bakery')
+        self.assertEqual(types, ('bakery', 'cafe'))
+
+    def test_phone_repair_on_every_branch_that_repairs_and_none_that_do_not(self):
+        _, types, attributes, _ = self.decide('Worten Colombo', 'electronics')
+        self.assertEqual(types, ('store', 'phone_repair'))
+        self.assertEqual(sorted(v for d, v in attributes if d == 'store_kind'), ['electronics', 'phone'])
+        _, types, _, _ = self.decide('MEO', 'mobile_phone_store')
+        self.assertEqual(types, ('store',))
+
+    def test_a_pickup_point_is_post_not_its_host(self):
+        _, types, _, _ = self.decide('Ponto CTT', 'cafe')
+        self.assertEqual(types, ('post',))
+
+    def test_a_bank_counter_stays_where_the_source_says_so_and_is_never_added(self):
+        sets = self.promote.load_brand_type_sets(brand_dictionary=self.brands)
+        new = self.promote.apply_brand_type_set('Loja CTT', 'loja ctt', ['bank'], [], self.reachable, self.brands, sets)
+        self.assertEqual(new[0], ['post', 'bank'])
+        new = self.promote.apply_brand_type_set('Loja CTT', 'loja ctt', ['store'], [('store_kind', 'any')], self.reachable, self.brands, sets)
+        self.assertEqual(new[0], ['post'])
+
+    def test_acp_is_motoring_services_and_keeps_its_insurance(self):
+        # KAN-502. Every ACP branch: motoring first, then the insurance it sells.
+        sets = self.promote.load_brand_type_sets(brand_dictionary=self.brands)
+        new = self.promote.apply_brand_type_set(
+            'ACP', 'acp', ['store'],
+            [('store_kind', 'auto_parts_and_supply'), ('financial_service_kind', 'insurance')],
+            self.reachable, self.brands, sets)
+        self.assertEqual(new, (['motoring_services', 'financial_service'], [('financial_service_kind', 'insurance')]))
+        # A barber that shares the letters is not a branch.
+        self.assertIsNone(self.promote.apply_brand_type_set(
+            'Acp Barbearia', 'acp barbearia', ['barber'], [], self.reachable, self.brands, sets))
+
+    def test_a_brand_must_lead_the_name(self):
+        # The table does not turn a café into a Worten store. (The KAN-411
+        # name keyword still adds phone_repair; that rule is not this one.)
+        _, types, attributes, _ = self.decide('Café Worten', 'coffee_shop')
+        self.assertEqual(types[0], 'cafe')
+        self.assertNotIn('store', types)
+
+    def test_every_type_and_kind_in_the_table_is_real(self):
+        import json
+        table = json.load(open(self.promote.BRAND_TYPE_SETS_PATH))
+        store_kinds = set(json.load(open(os.path.join(self.promote.CLOUDFLARE_DIR, 'src', 'storeSubtypeCategories.json'))))
+        for section in ('brand', 'name'):
+            for key, entry in table[section].items():
+                with self.subTest(key=key):
+                    self.assertTrue(all(t in self.reachable for t in entry['types']))
+                    self.assertTrue(set(entry.get('store_kinds', ())) <= store_kinds)
+                    self.assertEqual(bool(entry.get('store_kinds')), 'store' in entry['types'])
+
+
+class PetSittingTest(DecideBase):
+    """KAN-510 - a name that says daycare or pet hotel is somewhere to leave a pet."""
+
+    def test_a_pet_hotel_is_promoted_whatever_generic_category_it_has(self):
+        for name, category in (('Merrylegs PET HOTEL', 'pet_services'),
+                               ('Dog Zone - Creche Canina', 'pet_boarding'),
+                               ('Hotel para cães e gatos da Quinta Andorinha', 'pet_services')):
+            with self.subTest(name=name):
+                status, types, _, _ = self.decide(name, category)
+                self.assertEqual((status, types), ('promoted', ('pet_sitting',)))
+
+    def test_a_vet_with_a_creche_stays_a_vet_first(self):
+        _, types, _, _ = self.decide('Ativa Pet - Creche Canina', 'veterinarian')
+        self.assertEqual(types, ('veterinary_care', 'pet_sitting'))
+
+    def test_dogs_care_needs_a_hotel_or_daycare(self):
+        _, types, _, _ = self.decide("Dog's care Hotel", 'pet_services')
+        self.assertEqual(types, ('pet_sitting',))
+        _, types, _, _ = self.decide("Dog's Care", 'pet_services')
+        self.assertNotIn('pet_sitting', types)
+
+    def test_the_category_alone_types_nothing(self):
+        # Overture's own rows under these categories.
+        for name, category in (('Balcao Santander', 'pet_boarding'),
+                               ('Mercure Lisboa Hotel', 'pet_boarding'),
+                               ('Canil Municipal da Madalena', 'pet_boarding'),
+                               ('Pet Sitting Leiria - Casa da Joana', 'pet_sitting'),
+                               ('DoggyRade', 'pet_services')):
+            with self.subTest(name=name):
+                _, types, _, _ = self.decide(name, category)
+                self.assertNotIn('pet_sitting', types)
+
+
+class EstateAgencyTest(DecideBase):
+    """KAN-511 - an agency office, read from its name."""
+
+    def test_an_office_replaces_whatever_category_it_was_guessed_as(self):
+        for name, category in (('Remax', 'convenience_store'),
+                               ('Century21 Munduskasa', 'parking'),
+                               ('ERA Expo Sul', 'mediator'),
+                               ('Imobiliária Passarinho', 'appraisal_services'),
+                               ('Tabamanos Imobiliária', 'tobacco_shop')):
+            with self.subTest(name=name):
+                status, types, attributes, _ = self.decide(name, category)
+                self.assertEqual((status, types, tuple(attributes)),
+                                 ('promoted', ('real_estate_agency',), ()))
+
+    def test_a_seller_is_not_served_whatever_the_source_guessed(self):
+        for name, category in (('Arlete Fraga Remax Praia', 'beach'),
+                               ('Sónia Marreiros - Consultora Imobiliária RE/MAX', 'bakery'),
+                               ('Pedro Espada Consultor Imobiliário RE/MAX SIGA', 'grocery_store'),
+                               ('Claudia Faria - Licensed Real Estate Agent', 'music_venue'),
+                               ('Consultor Imobiliário KW', 'restaurant')):
+            with self.subTest(name=name):
+                status, types, _, _ = self.decide(name, category)
+                self.assertEqual((status, types), ('rejected', ()))
+
+    def test_the_seller_rule_leaves_other_places_alone(self):
+        for name, category in (('Iremax', 'mobile_phone_store'),
+                               ('Violets Decorações Imobiliárias', 'home_goods_store'),
+                               ('ESAI - Escola Superior de Actividades Imobiliárias', 'college_university'),
+                               ('Ana Fachada - Consultora de Beleza Mary Kay', 'beauty_salon'),
+                               ('Remax Golden Line', 'appraisal_services'),
+                               ('Agência RE/MAX Centro', 'appraisal_services')):
+            with self.subTest(name=name):
+                status, _, _, _ = self.decide(name, category)
+                self.assertNotEqual(status, 'rejected')
+
+    def test_an_agency_or_shop_named_before_the_chain_is_an_office(self):
+        for name in ('Agência RE/MAX Centro', 'Loja Century 21 Porto', 'Agência ERA Cascais'):
+            with self.subTest(name=name):
+                status, types, _, _ = self.decide(name, 'appraisal_services')
+                self.assertEqual((status, types), ('promoted', ('real_estate_agency',)))
+        _, types, _, _ = self.decide('Loja Era Uma Vez', 'childrens_clothing_store')
+        self.assertNotIn('real_estate_agency', types)
+
+    def test_people_and_look_alike_firms_are_not_offices(self):
+        for name, category in (('Sara Leite Remax ExpoGroup Moita', 'appraisal_services'),
+                               ('Helena Silva, Consultora Imobiliária', 'appraisal_services'),
+                               ('Quadrar - Construção e Promoção Imobiliária', 'construction_services'),
+                               ('UCI - União de Créditos Imobiliários', 'financial_service'),
+                               ('Ana Santos Real Estate', 'appraisal_services'),
+                               ('ERA Arqueologia', 'shopping'),
+                               ('Era uma vez um sonho', 'arts_and_crafts'),
+                               ('ERA UMA VEZ', 'childrens_clothing_store')):
+            with self.subTest(name=name):
+                _, types, _, _ = self.decide(name, category)
+                self.assertNotIn('real_estate_agency', types)
+
+
+class HairTypesFromNameTest(unittest.TestCase):
+    def setUp(self):
+        import promote_overture_candidates as promote
+        self.hair = promote.hair_types_from_name
+
+    def test_edge_cases(self):
+        cases = {
+            'barbearia do ze': {'barber'},
+            'barber shop lisboa': {'barber'},
+            'gusbarber': set(),              # not a word on its own
+            'cabeleireira rita': {'hairdresser'},
+            'hair studio 21': {'hairdresser'},
+            'cabeleireiro de homens': {'barber'},
+            'cabeleireiro masculino': {'barber'},
+            'cabeleireiro barbeiro': {'barber', 'hairdresser'},
+            'cabeleireiro unissexo homens': {'hairdresser'},
+            'cabeleireiro unissex homens': {'hairdresser'},
+            'cabeleireiro de homem casablanca': {'barber'},  # singular homem
+            '19 men s hair studio': {'barber'},
+            'cabeleireiro women': {'hairdresser'},
+            'women s hair studio men': {'hairdresser'},
+            'estetica e unhas': set(),
+            '': set(),
+        }
+        for name, expected in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(set(self.hair(name)), expected)
+
+
+class ViewpointTest(DecideBase):
     """KAN-431 — a miradouro is recovered by name, but only on an outdoor host."""
 
     def test_a_landmark_named_miradouro_gains_viewpoint(self):

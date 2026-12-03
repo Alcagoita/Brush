@@ -119,4 +119,11 @@ INSERT OR IGNORE INTO type_relation (search_type, include_type) VALUES
   ('barber', 'barber'),
   ('barber', 'barber_shop'),
   ('barber_shop', 'barber_shop'),
-  ('barber_shop', 'barber');
+  ('barber_shop', 'barber'),
+  -- KAN-475: a haircut searches both kinds of place. No row is ever typed
+  -- `haircut`; its self edge is the guard's rule. barber and hairdresser stay apart.
+  ('haircut', 'haircut'),
+  ('haircut', 'barber'),
+  ('haircut', 'barber_shop'),
+  ('haircut', 'hairdresser'),
+  ('haircut', 'hair_care');

@@ -21,6 +21,21 @@
 
 export type SupportedLanguage = 'en' | 'pt-PT';
 
+
+const COUNT_WORDS = {
+  en: ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'],
+  // Feminine: what is counted is a "tarefa".
+  'pt-PT': ['Uma', 'Duas', 'Três', 'Quatro', 'Cinco', 'Seis', 'Sete', 'Oito', 'Nove'],
+};
+
+/**
+ * A count that opens a sentence a person reads: spelled out from one to nine,
+ * digits from ten (owner, 2026-11-14; KAN-520).
+ */
+export function countWord(n: number, language: keyof typeof COUNT_WORDS): string {
+  return COUNT_WORDS[language][n - 1] ?? String(n);
+}
+
 const en = {
 
   // ─── Task row ─────────────────────────────────────────────────────────────
@@ -63,8 +78,7 @@ const en = {
     // "Three waiting here" reads naturally (owner, 2026-11-14). 10+ stays a
     // number — "Twelve waiting" reads worse than "12".
     centreBody: (count: number) => {
-      const words = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
-      const n = words[count - 1] ?? String(count);
+      const n = countWord(count, 'en');
       return count === 1 ? `${n} waiting here. I'll show you the floor.` : `${n} waiting here. I'll show you the floors.`;
     },
 
@@ -108,11 +122,24 @@ const en = {
     title:        'What do you need?',
     poiQuestion:  'Where does this happen?',
     subtypeQuestion: 'Specific type?',
+    // KAN-475: the haircut pill that searches barbershops and hairdressers.
+    haircutEither: 'Either',
     brandQuestion: 'Which brand?',
     storeDetailQuestion: 'What are you looking for?',
     storeDetailType: 'Type',
     storeDetailBrand: 'Store',
     storeDetailBrandA11y: 'Specific store',
+    // KAN-544 — a gym can be any gym, or one chain.
+    gymQuestion: 'Which gym?',
+    gymAny: 'Any gym',
+    gymAnyA11y: 'Any gym, not a particular chain',
+    gymChain: 'A chain',
+    gymChainA11y: 'A specific chain',
+    // "Your", not "my": in Brush's voice "my" is the app's.
+    gymName: 'Your gym',
+    gymNameA11y: 'A gym you name',
+    gymNamePlaceholder: 'What is it called?',
+    gymNameInputA11y: "Your gym's name",
     storeBrandPlaceholder: 'Search a store brand',
     storeBrandUnknown: "I don't know that shop yet — choose a store type instead.",
     bankBrandPlaceholder: 'Search a bank',
@@ -273,7 +300,7 @@ const en = {
     backA11y:     'Back',
     refreshA11y:  'Show another route',
     loadingLabel: 'Finding the way…',
-    mallLoadingLabel: 'Finding shopping malls…',
+    mallLoadingLabel: 'Finding shopping centres…',
     stopsCount:   (n: number) => (n === 1 ? '1 stop' : `${n} stops`),
     /** "{name} · your usual" — learned-place stop. */
     destinationLearned: (name: string) => `${name} · your usual`,
@@ -292,7 +319,7 @@ const en = {
     mallCardSubtitle:  (name: string) => name,
     mallCardDistance:  (distance: string) => `${distance} away`,
     mallCardA11y:      (name: string) => `All in one place — ${name}`,
-    mallOpenInMapsA11y: 'Open directions to the mall in Maps',
+    mallOpenInMapsA11y: 'Open directions to the shopping centre in Maps',
   },
 
   // ─── Context chip (KAN-241 / KAN-242) ──────────────────────────────────────
@@ -324,19 +351,26 @@ const en = {
   },
 
   // ─── High accuracy (KAN-515) — the Profile switch; the user's choice only ───
+  // KAN-521 — a timed window the user opens, never a setting the app suggests.
   highAccuracy: {
-    rowLabel: 'High accuracy',
-    rowSublabel: 'I check where you are more precisely. It uses more battery.',
+    rowLabel: 'Lots of shops close together?',
+    rowSublabelOff: (minutes: number) =>
+      `I can look more closely for ${minutes === 60 ? 'an hour' : `${minutes} minutes`}, to tell one door from the next. It uses more battery.`,
+    rowSublabelOn: (time: string) => `Looking more closely until ${time}.`,
+    channelName: 'High accuracy',
+    notificationTitle: "I'm looking more closely",
+    notificationBody: (time: string) => `Until ${time}. It uses more battery.`,
+    turnOff: 'Turn it off',
+    batteryTitle: 'Careful with your battery',
+    batteryOpenBody: "Your phone is low or saving battery. Looking more closely will probably drain what's left.",
+    batteryKeepBody: "Your phone is low or saving battery, and I'm still looking more closely. That will probably drain what's left.",
+    turnOn: 'Turn it on',
+    keepOn: 'Keep it on',
+    notNow: 'Not now',
+    headerUntil: (time: string) => `until ${time}`,
+    headerA11y: (time: string) => `I'm looking more closely until ${time}`,
   },
 
-  // ─── Mall snapshot (KAN-237) ───────────────────────────────────────────────
-  mallSnapshot: {
-    rowLabel: 'Activate Mall mode',
-    rowSublabel: 'Download this mall\'s places so I can help you faster without a signal.',
-    downloadingLabel: 'Downloading Shopping mall data…',
-    noMallFoundToast: "I can't find a mall nearby — try this again once you're inside one.",
-    errorToast: "Couldn't learn this mall — check your connection and try again.",
-  },
 
   // ─── Errand bundling (KAN-235) ──────────────────────────────────────────────
   // "Can happen near each other" reveals opportunity — never "you should",
@@ -457,6 +491,10 @@ const en = {
     buildingArea: "Still getting to know this area — I'll have more soon.",
     /** Running on the fallback source. A fault, not progress — but still calm. */
     degradedArea: "I know less than usual around here right now. I'll top it up when I can.",
+    /** KAN-516 — the battery saver is on. */
+    savingBattery: "Saving battery, so I'm looking less often.",
+    /** KAN-519 — inside a centre that solves nothing on the list. */
+    nothingInCentre: 'Nothing on your list in here.',
     /** Pill a11y for the resolved states (label = current place word). */
     placesPillA11y: (label: string) => `${label} — see the places I know`,
     /** Pill a11y for the unset state. */
@@ -524,10 +562,11 @@ const en = {
     sectionAccount: 'ACCOUNT',
     manageCategories: 'Manage Categories',
     notificationPreferences: 'Notification Preferences',
-    darkMode: 'Dark mode',
-    darkModeToggleA11y: 'Dark mode toggle',
-    pauseLowBattery: 'Pause nearby alerts on low battery',
-    pauseLowBatteryToggleA11y: 'Pause nearby alerts on low battery toggle',
+    darkMode: 'Dark theme',
+    darkModeToggleA11y: 'Dark theme toggle',
+    saveBattery: "Save battery when it's low",
+    saveBatterySublabel: 'When your battery runs low, I look for places less often.',
+    saveBatteryToggleA11y: "Save battery when it's low toggle",
     /**
      * KAN-366 — restraint, not permission. The download itself has no switch;
      * this only makes it wait. The size is stated because it is the one real
@@ -747,6 +786,10 @@ const en = {
     tattoo: 'Tattoo studio',
     phone_repair: 'Phone repair',
     shoe_repair: 'Shoe repair',
+    locksmith: 'Locksmith',
+    motoring_services: 'Motoring services',
+    pet_sitting: 'Pet sitting',
+    real_estate_agency: 'Estate agency',
     clothing_repair: 'Clothing alterations',
     lottery: 'Lottery',
     tobacco: 'Tobacco',
@@ -761,6 +804,7 @@ const en = {
     yoga_studio: 'Yoga studio',
     playground: 'Playground',
     electric_vehicle_charging_station: 'EV charging',
+    haircut: 'Haircut',
     barber: 'Barbershop',
     hairdresser: 'Hairdresser',
     nail_salon: 'Nail salon',
@@ -1242,15 +1286,16 @@ const en = {
   // ── Mall Nearby card (KAN-514) — inside a shopping centre: floors, never distances ──
   mallNearbyCard: {
     title: (centre: string) => `While you're at ${centre}`,
-    waitingHere: (n: number) => `${n} waiting here`,
+    waitingHere: (n: number) => `${countWord(n, 'en')} waiting here`,
     floor: (floor: string) => `Floor ${floor}`,
     /** Two floors, lowest first: "Floors 0 and 2". */
     floors: (a: string, b: string) => `Floors ${a} and ${b}`,
-    /** More than two: "Floors -1 and 0 +1". */
-    moreFloors: (n: number) => `+${n}`,
+    /** More than two: "Floors -1, 0 and one more". */
+    moreFloors: (a: string, b: string, n: number) => `Floors ${a}, ${b} and ${n === 1 ? 'one' : n} more`,
     tryAnotherPlace: 'Try another place',
     tryAnotherPlaceA11y: (task: string) => `Try another place for ${task}`,
     rowA11y: (task: string, place: string) => `${task}, ${place}`,
+    pageA11y: (page: number, total: number) => `Page ${page} of ${total}`,
   },
 
   newTaskSheet2: {
@@ -1396,8 +1441,7 @@ const ptPT: typeof en = {
     centreTitle: (centre: string) => centre,
     // Feminine forms ("Uma", "Duas"): what's waiting is tarefas.
     centreBody: (count: number) => {
-      const words = ['Uma', 'Duas', 'Três', 'Quatro', 'Cinco', 'Seis', 'Sete', 'Oito', 'Nove'];
-      const n = words[count - 1] ?? String(count);
+      const n = countWord(count, 'pt-PT');
       return count === 1 ? `${n} à espera aqui. Mostro-te o piso.` : `${n} à espera aqui. Mostro-te os pisos.`;
     },
 
@@ -1431,11 +1475,22 @@ const ptPT: typeof en = {
     title:        'O que precisas de fazer?',
     poiQuestion:  'Onde é que isto acontece?',
     subtypeQuestion: 'Tipo específico?',
+    haircutEither: 'Qualquer um',
     brandQuestion: 'Que marca?',
     storeDetailQuestion: 'O que procuras?',
     storeDetailType: 'Tipo',
     storeDetailBrand: 'Loja',
     storeDetailBrandA11y: 'Loja específica',
+    // KAN-544 — um ginásio pode ser qualquer um, ou de uma cadeia.
+    gymQuestion: 'Que ginásio?',
+    gymAny: 'Qualquer ginásio',
+    gymAnyA11y: 'Qualquer ginásio, não de uma cadeia em particular',
+    gymChain: 'Uma cadeia',
+    gymChainA11y: 'Uma cadeia específica',
+    gymName: 'O teu ginásio',
+    gymNameA11y: 'Um ginásio que indicas',
+    gymNamePlaceholder: 'Como se chama?',
+    gymNameInputA11y: 'Nome do teu ginásio',
     storeBrandPlaceholder: 'Procurar marca de loja',
     storeBrandUnknown: 'Ainda não conheço essa loja — escolhe antes um tipo de loja.',
     bankBrandPlaceholder: 'Procurar banco',
@@ -1597,17 +1652,24 @@ const ptPT: typeof en = {
   },
 
   highAccuracy: {
-    rowLabel: 'Alta precisão',
-    rowSublabel: 'Verifico onde estás com mais precisão. Gasta mais bateria.',
+    rowLabel: 'Muitas lojas juntas?',
+    rowSublabelOff: (minutes: number) =>
+      `Posso ver com mais atenção durante ${minutes === 60 ? 'uma hora' : `${minutes} minutos`}, para distinguir uma porta da outra. Gasta mais bateria.`,
+    rowSublabelOn: (time: string) => `A ver com mais atenção até às ${time}.`,
+    channelName: 'Alta precisão',
+    notificationTitle: 'Estou a ver com mais atenção',
+    notificationBody: (time: string) => `Até às ${time}. Gasta mais bateria.`,
+    turnOff: 'Desligar',
+    batteryTitle: 'Cuidado com a bateria',
+    batteryOpenBody: 'O telemóvel está com pouca bateria ou a poupar. Ver com mais atenção deve gastar o que resta.',
+    batteryKeepBody: 'O telemóvel está com pouca bateria ou a poupar, e eu continuo a ver com mais atenção. Isso deve gastar o que resta.',
+    turnOn: 'Ligar',
+    keepOn: 'Manter ligado',
+    notNow: 'Agora não',
+    headerUntil: (time: string) => `até às ${time}`,
+    headerA11y: (time: string) => `Estou a ver com mais atenção até às ${time}`,
   },
 
-  mallSnapshot: {
-    rowLabel: 'Activar modo Shopping',
-    rowSublabel: 'Descarregue os locais deste Shopping para que eu te ajude mais rapidamente e sem internet.',
-    downloadingLabel: 'A descarregar dados do centro comercial…',
-    noMallFoundToast: 'Não encontro nenhum centro comercial por perto — tenta outra vez quando estiveres dentro de um.',
-    errorToast: 'Não consegui aprender este centro comercial — verifica a tua ligação e tenta outra vez.',
-  },
 
   errandBundle: {
     cardLine: (taskCount: number, anchorName: string) =>
@@ -1696,6 +1758,8 @@ const ptPT: typeof en = {
     cantFindYou: 'Não te encontro',
     buildingArea: 'Ainda estou a conhecer esta zona — em breve sei mais.',
     degradedArea: 'Neste momento conheço menos por aqui do que é costume. Vou completar quando puder.',
+    savingBattery: 'A poupar bateria, por isso procuro menos vezes.',
+    nothingInCentre: 'Nada da tua lista aqui dentro.',
     placesPillA11y: (label: string) => `${label} — vê os sítios que conheço`,
     setHomePillA11y: 'Diz-me onde é casa',
   },
@@ -1755,8 +1819,9 @@ const ptPT: typeof en = {
     notificationPreferences: 'Preferências de Notificação',
     darkMode: 'Modo escuro',
     darkModeToggleA11y: 'Alternar modo escuro',
-    pauseLowBattery: 'Pausar alertas próximos com bateria fraca',
-    pauseLowBatteryToggleA11y: 'Alternar pausa de alertas com bateria fraca',
+    saveBattery: 'Poupar bateria quando está fraca',
+    saveBatterySublabel: 'Com pouca bateria, procuro sítios menos vezes.',
+    saveBatteryToggleA11y: 'Alternar poupança de bateria fraca',
     wifiOnlyDownloads: 'Só descarregar com Wi-Fi',
     wifiOnlyDownloadsSublabel: 'Aprendo os sítios à tua volta antes de precisares deles — cerca de 30 KB por zona. Se deixares desligado, faço-o em qualquer ligação.',
     wifiOnlyDownloadsToggleA11y: 'Alternar descarregar só com Wi-Fi',
@@ -1958,6 +2023,15 @@ const ptPT: typeof en = {
     tattoo: 'Estúdio de tatuagens',
     phone_repair: 'Reparação de telemóveis',
     shoe_repair: 'Sapateiro',
+    // KAN-476. How the shops sign themselves; chaveiro is pt-BR, and
+    // serralheiro also means the metalworker who makes gates.
+    locksmith: 'Chaves e fechaduras',
+    // KAN-502. Licences, travel documents and roadside help, as ACP offers them.
+    motoring_services: 'Serviços ao automobilista',
+    // KAN-510. Daycare and pet hotel, for any animal.
+    pet_sitting: 'Creche e hotel para animais',
+    // KAN-511.
+    real_estate_agency: 'Imobiliária',
     clothing_repair: 'Arranjos de roupa',
     lottery: 'Jogos e lotarias',
     tobacco: 'Tabacaria',
@@ -1975,6 +2049,7 @@ const ptPT: typeof en = {
     yoga_studio: 'Estúdio de ioga',
     playground: 'Parque infantil',
     electric_vehicle_charging_station: 'Carregamento elétrico',
+    haircut: 'Corte de cabelo',
     barber: 'Barbearia',
     hairdresser: 'Cabeleireiro',
     nail_salon: 'Manicure',
@@ -2454,13 +2529,14 @@ const ptPT: typeof en = {
     // "em" rather than "no/na": a centre's grammatical gender varies by name,
     // and "em" reads correctly for every one of them.
     title: (centre: string) => `Enquanto estás em ${centre}`,
-    waitingHere: (n: number) => `${n} à espera aqui`,
+    waitingHere: (n: number) => `${countWord(n, 'pt-PT')} à espera aqui`,
     floor: (floor: string) => `Piso ${floor}`,
     floors: (a: string, b: string) => `Pisos ${a} e ${b}`,
-    moreFloors: (n: number) => `+${n}`,
+    moreFloors: (a: string, b: string, n: number) => `Pisos ${a}, ${b} e mais ${n === 1 ? 'um' : n}`,
     tryAnotherPlace: 'Tentar outro local',
     tryAnotherPlaceA11y: (task: string) => `Tentar outro local para ${task}`,
     rowA11y: (task: string, place: string) => `${task}, ${place}`,
+    pageA11y: (page: number, total: number) => `Página ${page} de ${total}`,
   },
 
   newTaskSheet2: {

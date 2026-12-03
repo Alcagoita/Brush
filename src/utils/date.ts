@@ -34,6 +34,23 @@ export function formatLocalTime(ms: number): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
+/** Whether the phone shows times on a 12-hour clock. */
+export function uses12HourClock(): boolean {
+  try {
+    return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12 === true;
+  } catch {
+    return false;
+  }
+}
+
+/** A time of day in the phone's clock format: "16:40" or "4:40 PM". */
+export function formatClockTime(ms: number): string {
+  if (!uses12HourClock()) { return formatLocalTime(ms); }
+  const d = new Date(ms);
+  const hours = d.getHours();
+  return `${hours % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${hours < 12 ? 'AM' : 'PM'}`;
+}
+
 /** "May 22" — short month + day, locale-aware. Not COPY (relies on the device locale's Intl formatting, not the app's two-language dictionary). */
 export function formatDateShort(iso: string): string {
   const [, m, d] = iso.split('-').map(Number);

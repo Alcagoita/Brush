@@ -27,8 +27,7 @@
 import { loadTensorflowModel, type TensorflowModel } from 'react-native-fast-tflite';
 import type { PoiType } from '../types';
 import {
-  isCatalogPoiType, isQuickActionablePoiType, POI_CATALOG,
-  POI_GOOGLE_TYPES, QUICK_ACTIONABLE_POI_TYPES,
+  isQuickActionablePoiType, POI_CATALOG, poiSearchFamily, QUICK_ACTIONABLE_POI_TYPES,
 } from '../types';
 import {
   inferPoiFromRules,
@@ -198,6 +197,20 @@ export async function classifyPoi(
  * neither pass matches — never throws, both underlying calls already degrade
  * to `null` on failure, so this works fully offline (airplane mode).
  */
+/**
+ * Types with no carousel tile that the guess tile may still show, because
+ * the title names them plainly: the haircut family (KAN-475), with its
+ * Barbershop / Hairdresser pills below, the locksmith (KAN-476), motoring
+ * services (KAN-502), pet sitting (KAN-510) and estate agencies (KAN-511).
+ */
+const GUESS_ONLY_TYPES: ReadonlySet<string> = new Set(['locksmith', 'motoring_services', 'pet_sitting', 'real_estate_agency']);
+
+/** A guess the quick-add surfaces may show. */
+function isQuickAddSuggestion(type: string | null | undefined): type is PoiType {
+  if (type == null) { return false; }
+  return isQuickActionablePoiType(type) || poiSearchFamily(type) === 'haircut' || GUESS_ONLY_TYPES.has(type);
+}
+
 export async function inferPoiForQuickAdd(title: string): Promise<PoiResolution | null> {
   // Gym and Bank tasks are brand-specific. A recognised chain is therefore
   // stronger than generic title keywords and lets the form preselect both
@@ -212,25 +225,24 @@ export async function inferPoiForQuickAdd(title: string): Promise<PoiResolution 
 
   const localSuggestion = searchPlaceTypesLocal(title)[0]?.type ?? null;
   if (localSuggestion) {
-    return isQuickActionablePoiType(localSuggestion) ? localSuggestion : null;
+    return isQuickAddSuggestion(localSuggestion) ? localSuggestion : null;
   }
 
   if (inferStoreSubtypeForPoiInference(title)) { return 'store'; }
 
   const en = inferPoiFromRules(title, 'en');
-  if (en) { return isQuickActionablePoiType(en) ? en : null; }
+  if (en) { return isQuickAddSuggestion(en) ? en : null; }
 
   const pt = inferPoiFromRules(title, 'pt-PT');
-  if (pt) { return isQuickActionablePoiType(pt) ? pt : null; }
+  if (pt) { return isQuickAddSuggestion(pt) ? pt : null; }
 
   const classification = await classifyPoi(title, 'en');
-  return isQuickActionablePoiType(classification) ? classification : null;
+  return isQuickAddSuggestion(classification) ? classification : null;
 }
 
 /**
  * Returns static POI-inference targets that the suggestion dictionary cannot
- * represent. Built-in Brush IDs are compared through their external POI type
- * mapping, so `gas` correctly checks against `gas_station`, for example.
+ * represent. The dictionary is keyed on our own catalog types (KAN-477).
  */
 export function getUnsuggestedPoiInferenceTypes(): string[] {
   const inferredTypes = new Set<string>([
@@ -240,7 +252,6 @@ export function getUnsuggestedPoiInferenceTypes(): string[] {
 
   return Array.from(inferredTypes)
     .filter(isQuickActionablePoiType)
-    .map(type => isCatalogPoiType(type) ? POI_GOOGLE_TYPES[type] : type)
     .filter(type => !isSuggestedPoiType(type))
     .sort();
 }

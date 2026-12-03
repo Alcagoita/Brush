@@ -46,6 +46,8 @@ import {
 } from '../components/AppIcon';
 import Avatar from '../components/Avatar';
 import { useHighAccuracyToggle } from '../hooks/useHighAccuracyToggle';
+import { HIGH_ACCURACY_WINDOW_MIN } from '../services/highAccuracy';
+import { formatClockTime } from '../utils/date';
 import {
   getUserPointsSummary,
   updateDisplayName,
@@ -80,7 +82,9 @@ export default function ProfileScreen() {
   const userPhotoURL = currentUser?.photoURL ?? null;
 
   // ── Mall snapshot toggle (KAN-237) ────────────────────────────────────────
-  const { enabled: highAccuracyEnabled, toggle: toggleHighAccuracy } = useHighAccuracyToggle();
+  const {
+    enabled: highAccuracyEnabled, until: highAccuracyUntil, toggle: toggleHighAccuracy,
+  } = useHighAccuracyToggle();
 
   // ── Live data ──────────────────────────────────────────────────────────────
   const [totalPoints,   setTotalPoints]   = useState(0);
@@ -405,7 +409,11 @@ export default function ProfileScreen() {
           </View>
           <View style={styles.mallRowTextCol}>
             <Text style={[styles.shareRowLabel, { color: palette.text }]}>{COPY.highAccuracy.rowLabel}</Text>
-            <Text style={[styles.mallRowSublabel, { color: palette.muted }]}>{COPY.highAccuracy.rowSublabel}</Text>
+            <Text style={[styles.mallRowSublabel, styles.tabular, { color: palette.muted }]}>
+              {highAccuracyUntil != null
+                ? COPY.highAccuracy.rowSublabelOn(formatClockTime(highAccuracyUntil))
+                : COPY.highAccuracy.rowSublabelOff(HIGH_ACCURACY_WINDOW_MIN)}
+            </Text>
           </View>
           <Switch
             value={highAccuracyEnabled}
@@ -754,6 +762,7 @@ const styles = StyleSheet.create({
     flex: 1,
     gap:  2,
   },
+  tabular: { fontVariant: ['tabular-nums'] },
   mallRowSublabel: {
     fontSize:   12,
     fontFamily: 'Geist-Regular',

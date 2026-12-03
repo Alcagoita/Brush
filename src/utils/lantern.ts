@@ -92,6 +92,30 @@ export function resolveAreaNotice({ source, coverageStatus }: ResolveAreaNoticeI
   return coverageStatus === 'building' ? 'building' : 'degraded';
 }
 
+/** Every line the Lantern's one notice slot can show. */
+export type LanternNotice = AreaNotice | 'saving' | 'nothingInCentre';
+
+export interface ResolveLanternNoticeInput {
+  /** The coverage line owed here, from resolveAreaNotice. */
+  areaNotice: AreaNotice | null;
+  /** The battery saver is on (KAN-516). */
+  batterySaver: boolean;
+  /** Inside a centre we hold completely that solves none of the open place tasks (KAN-519). */
+  nothingInCentre: boolean;
+}
+
+/**
+ * The one line the zone shows, if any. First wins: saving battery (KAN-516),
+ * then the coverage line (KAN-349), then "nothing on your list in here".
+ */
+export function resolveLanternNotice(
+  { areaNotice, batterySaver, nothingInCentre }: ResolveLanternNoticeInput,
+): LanternNotice | null {
+  if (batterySaver) { return 'saving'; }
+  if (areaNotice) { return areaNotice; }
+  return nothingInCentre ? 'nothingInCentre' : null;
+}
+
 export interface ResolveLanternStateInput {
   /** Mall/trip context for the last position fix, or null (from proximity.ts). */
   placeContext: PlaceContext;

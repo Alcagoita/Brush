@@ -56,6 +56,15 @@ const DEFAULT_HOOK_RETURN = {
   dismissTripSuggestion:   jest.fn(),
 };
 
+jest.mock('../../src/services/highAccuracy', () => ({
+  HIGH_ACCURACY_WINDOW_MIN: 60,
+  useHighAccuracyUntil: () => null,
+  highAccuracyGeneration: () => 0,
+  restoreHighAccuracyWindow: jest.fn(),
+  resetHighAccuracyWindow: jest.fn(),
+}));
+jest.mock('../../src/hooks/useHighAccuracyUpkeep', () => ({ useHighAccuracyUpkeep: jest.fn() }));
+
 jest.mock('../../src/hooks/useTodayScreen', () => ({
   useTodayScreen: () => mockHookReturn,
 }));

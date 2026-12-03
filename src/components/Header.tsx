@@ -16,11 +16,12 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
-import { BellIcon, CloudOffIcon, UsersIcon } from './AppIcon';
+import { BellIcon, CloudOffIcon, CrosshairIcon, UsersIcon } from './AppIcon';
 import Avatar from './Avatar';
 import { useOfflineCoverage } from '../hooks/useOfflineCoverage';
 import { getActiveOffGridWindow } from '../services/proximity';
-import { formatLocalTime } from '../utils/date';
+import { formatClockTime, formatLocalTime } from '../utils/date';
+import { useHighAccuracyUntil } from '../services/highAccuracy';
 import { COPY } from '../constants/copy';
 
 interface Props {
@@ -55,6 +56,9 @@ export default function Header({
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
   const { offline } = useOfflineCoverage();
+  // KAN-521 — a quiet mark while the high-accuracy window is open, for when the
+  // notification is refused or swiped away. Profile holds the switch.
+  const highAccuracyUntil = useHighAccuracyUntil();
 
   const [offGridWindow, setOffGridWindow] = useState(() => getActiveOffGridWindow());
 
@@ -110,6 +114,19 @@ export default function Header({
               accessibilityLabel={COPY.header.offlineA11y}>
               <CloudOffIcon color={palette.muted} size={12} />
             </View>
+          ) : null}
+          {highAccuracyUntil != null ? (
+            <TouchableOpacity
+              style={styles.offGridWrap}
+              onPress={onAvatarPress}
+              hitSlop={{ top: 14, bottom: 14, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel={COPY.highAccuracy.headerA11y(formatClockTime(highAccuracyUntil))}>
+              <CrosshairIcon color={palette.muted} size={12} />
+              <Text style={[styles.offGridTime, { color: palette.muted }]}>
+                {COPY.highAccuracy.headerUntil(formatClockTime(highAccuracyUntil))}
+              </Text>
+            </TouchableOpacity>
           ) : null}
         </View>
         <View style={styles.nameRow}>

@@ -125,6 +125,12 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     alterations: 'clothing_repair', 'clothing repair': 'clothing_repair',
     'take up trousers': 'clothing_repair', 'hem trousers': 'clothing_repair',
     seamstress: 'clothing_repair',
+    // ── locksmith (KAN-476) ──
+    locksmith: 'locksmith', 'key cutting': 'locksmith', 'cut a key': 'locksmith',
+    'cut keys': 'locksmith', 'spare key': 'locksmith', 'copy a key': 'locksmith',
+    'duplicate key': 'locksmith', 'change the lock': 'locksmith', 'new lock': 'locksmith',
+    'duplicate keys': 'locksmith', 'copy keys': 'locksmith', 'spare keys': 'locksmith',
+    'keys cut': 'locksmith', 'key cut': 'locksmith', 'change the locks': 'locksmith',
     // ── lottery ──
     lottery: 'lottery', 'lottery ticket': 'lottery', euromillions: 'lottery',
     'scratch card': 'lottery',
@@ -167,6 +173,38 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     'western union': 'money_transfer', moneygram: 'money_transfer',
     'financial service': 'financial_service', credit: 'financial_service', insurance: 'financial_service',
     leasing: 'financial_service', factoring: 'financial_service',
+    // ── motoring services (KAN-502) ──
+    // Car insurance stays financial_service (KAN-500); ACP carries both.
+    'driving licence': 'motoring_services', 'driving license': 'motoring_services',
+    "driver's licence": 'motoring_services', "driver's license": 'motoring_services',
+    'renew driving licence': 'motoring_services', 'renew my driving licence': 'motoring_services',
+    'international driving permit': 'motoring_services', 'international driving licence': 'motoring_services',
+    'international driving license': 'motoring_services',
+    'travel documents': 'motoring_services', 'travel document': 'motoring_services',
+    'roadside assistance': 'motoring_services', 'breakdown cover': 'motoring_services',
+    'motoring club': 'motoring_services', 'automobile club': 'motoring_services',
+    acp: 'motoring_services',
+    // KAN-510. Buying for a pet is the pet shop's errand, not pet sitting.
+    'pet food': 'store', 'dog food': 'store', 'cat food': 'store',
+    // ── estate agency (KAN-511) ──
+    // No bare `agency` (travel agencies) and no bare `ERA`. Insuring a
+    // property is insurance: longer than `real estate`, so it wins.
+    'real estate insurance': 'financial_service',
+    'estate agent': 'real_estate_agency', 'estate agents': 'real_estate_agency',
+    'estate agency': 'real_estate_agency', 'real estate': 'real_estate_agency',
+    'real estate agent': 'real_estate_agency', 'real estate agency': 'real_estate_agency',
+    realtor: 'real_estate_agency', 'century 21': 'real_estate_agency', century21: 'real_estate_agency',
+    remax: 'real_estate_agency', 're max': 'real_estate_agency', 'era estate agency': 'real_estate_agency',
+    // ── pet sitting (KAN-510) ──
+    // Phrases about leaving a pet, never a bare `pet` or `dog`: those belong
+    // to the pet shop and the vet.
+    'pet sitting': 'pet_sitting', 'pet sitter': 'pet_sitting', 'dog sitting': 'pet_sitting',
+    'dog sitter': 'pet_sitting', 'dog daycare': 'pet_sitting', 'dog day care': 'pet_sitting',
+    'doggy daycare': 'pet_sitting', 'pet daycare': 'pet_sitting', 'pet hotel': 'pet_sitting',
+    'dog hotel': 'pet_sitting', 'cat hotel': 'pet_sitting', 'dog boarding': 'pet_sitting',
+    'pet boarding': 'pet_sitting', kennel: 'pet_sitting', kennels: 'pet_sitting',
+    'leave my dog': 'pet_sitting', 'leave the dog': 'pet_sitting', 'leave my cat': 'pet_sitting',
+    'leave the cat': 'pet_sitting', 'leave my pet': 'pet_sitting', 'leave the pet': 'pet_sitting',
     // ── restaurant ──
     restaurant: 'restaurant', lunch: 'restaurant', dinner: 'restaurant',
     'eat out': 'restaurant', 'dine out': 'restaurant', reservation: 'restaurant',
@@ -195,8 +233,10 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     // ── salon ──
     // KAN-401: four errands, not one. A haircut is not a manicure.
     salon: 'salon', 'beauty salon': 'salon',
-    hairdresser: 'hairdresser', haircut: 'hairdresser',
-    'hair appointment': 'hairdresser', 'cut my hair': 'hairdresser',
+    // KAN-475: a haircut does not say whose hair, so it searches both kinds
+    // of place; only a word that names the place picks one.
+    hairdresser: 'hairdresser', haircut: 'haircut', 'hair cut': 'haircut',
+    'hair appointment': 'haircut', 'cut my hair': 'haircut',
     barber: 'barber', barbershop: 'barber', 'barber shop': 'barber',
     nails: 'nail_salon', 'nail salon': 'nail_salon',
     manicure: 'nail_salon', pedicure: 'nail_salon',
@@ -278,6 +318,16 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     // retrosaria and tecidos are SHOPS, not alterations — same trap.
     'arranjos de roupa': 'clothing_repair', arranjos: 'clothing_repair',
     costureira: 'clothing_repair', 'bainha': 'clothing_repair',
+    // KAN-476. Phrases, never a bare `chave`: "levantar as chaves" is
+    // collecting keys from someone, not a locksmith errand.
+    'cópia de chave': 'locksmith', 'cópia da chave': 'locksmith', 'cópias de chaves': 'locksmith',
+    'copiar a chave': 'locksmith', 'copiar chave': 'locksmith', 'fazer uma chave': 'locksmith',
+    'chave suplente': 'locksmith', 'duplicar chave': 'locksmith', 'duplicar a chave': 'locksmith',
+    fechadura: 'locksmith', 'mudar a fechadura': 'locksmith', 'trocar a fechadura': 'locksmith',
+    'chaves e fechaduras': 'locksmith', chaveiro: 'locksmith',
+    'cópia das chaves': 'locksmith', 'cópias das chaves': 'locksmith', 'cópias da chave': 'locksmith',
+    'copiar as chaves': 'locksmith', 'copiar chaves': 'locksmith', 'duplicar as chaves': 'locksmith',
+    'duplicar chaves': 'locksmith', 'chaves suplentes': 'locksmith', 'fazer chaves': 'locksmith',
     'apertar calças': 'clothing_repair',
     // ── lottery ──
     lotaria: 'lottery', lotarias: 'lottery', euromilhões: 'lottery',
@@ -326,6 +376,35 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     'seguro auto': 'financial_service', 'seguro do carro': 'financial_service',
     'renovar seguro': 'financial_service', 'seguro de viagem': 'financial_service',
     'seguro de saúde': 'financial_service', 'seguro de casa': 'financial_service',
+    // ── motoring services (KAN-502) ──
+    // `carta de condução` outranks the post phrases by length; a bare
+    // `carta` maps to nothing (KAN-500). `seguro de viagem` stays insurance.
+    'carta de condução': 'motoring_services', 'renovar carta de condução': 'motoring_services',
+    'renovar a carta de condução': 'motoring_services', 'revalidar carta de condução': 'motoring_services',
+    'revalidar a carta de condução': 'motoring_services', 'renovar a carta': 'motoring_services',
+    'carta de condução internacional': 'motoring_services', 'licença internacional de condução': 'motoring_services',
+    'licença de condução internacional': 'motoring_services',
+    'documentos de viagem': 'motoring_services', 'documento de viagem': 'motoring_services',
+    'assistência em viagem': 'motoring_services', 'assistência na estrada': 'motoring_services',
+    'automóvel club': 'motoring_services', 'clube automóvel': 'motoring_services',
+    acp: 'motoring_services',
+    // KAN-510. Buying for a pet is the pet shop's errand, not pet sitting.
+    ração: 'store', 'comida para o cão': 'store', 'comida para o gato': 'store',
+    // ── estate agency (KAN-511) ──
+    // Never a bare `ERA`: it is also "was" ("era para comprar leite").
+    imobiliária: 'real_estate_agency', imobiliárias: 'real_estate_agency',
+    'agência imobiliária': 'real_estate_agency', 'agente imobiliário': 'real_estate_agency',
+    'mediadora imobiliária': 'real_estate_agency', 'mediação imobiliária': 'real_estate_agency',
+    'era imobiliária': 'real_estate_agency', 'century 21': 'real_estate_agency', century21: 'real_estate_agency',
+    remax: 'real_estate_agency', 're max': 'real_estate_agency',
+    // ── pet sitting (KAN-510) ──
+    // Phrases about leaving a pet, never a bare `cão` or `animal`.
+    'pet sitting': 'pet_sitting', 'hotel para cães': 'pet_sitting', 'hotel para gatos': 'pet_sitting',
+    'hotel para animais': 'pet_sitting', 'hotel canino': 'pet_sitting', 'hotel felino': 'pet_sitting',
+    'creche canina': 'pet_sitting', 'creche para cães': 'pet_sitting', 'creche para animais': 'pet_sitting',
+    'deixar o cão': 'pet_sitting', 'deixar o meu cão': 'pet_sitting', 'deixar a cadela': 'pet_sitting',
+    'deixar o gato': 'pet_sitting', 'deixar o meu gato': 'pet_sitting', 'deixar o animal': 'pet_sitting',
+    'deixar o meu animal': 'pet_sitting',
     // ── restaurant ──
     restaurante: 'restaurant', 'almoço': 'restaurant', jantar: 'restaurant',
     reserva: 'restaurant', 'refeição': 'restaurant',
@@ -359,8 +438,9 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     // KAN-401: quatro recados distintos.
     'salão de beleza': 'salon',
     cabeleireiro: 'hairdresser', cabeleireira: 'hairdresser',
-    'corte de cabelo': 'hairdresser', 'cortar o cabelo': 'hairdresser',
-    'cortar cabelo': 'hairdresser',
+    // KAN-475: cortar o cabelo procura os dois sítios.
+    'corte de cabelo': 'haircut', 'cortar o cabelo': 'haircut',
+    'cortar cabelo': 'haircut',
     barbeiro: 'barber', barbearia: 'barber',
     unhas: 'nail_salon', manicure: 'nail_salon', pedicure: 'nail_salon',
     // ── bus ──
@@ -472,6 +552,19 @@ function lookupEntries(lang: SupportedLang): [string, PoiResolution][] {
   ];
 }
 
+// KAN-510. Leaving a pet AT THE VET is the vet's errand, whichever animal or
+// wording: the named destination outranks the pet-sitting phrases. Matched on
+// normalized text (no accents).
+const VET_DROP_OFF: Record<SupportedLang, RegExp> = {
+  en: /\bleave\b.*\b(at|with|to) ((the|my|our|a) )?(vets?|veterinarian|veterinary|animal (hospital|clinic))\b/,
+  'pt-PT': /\bdeixar\b.*\b(no|na|num|numa|ao|a|com o|com a) ((meu|minha) )?((clinica|hospital|centro|consultorio) )?(vet|veterinari[oa])\b/,
+};
+
+/** Whether the text names a vet as the place a pet is being left. */
+export function isVetDropOff(text: string, lang: SupportedLang): boolean {
+  return VET_DROP_OFF[lang].test(normalize(text));
+}
+
 // ─── Public API ───────────────────────────────────────────────────────────────
 
 /**
@@ -489,6 +582,7 @@ export function inferPoiFromRules(
   if (!title) { return null; }
   const normalized = normalize(title);
   if (!normalized) { return null; }
+  if (isVetDropOff(title, lang)) { return 'veterinary_care'; }
   const haystack = ` ${normalized} `;
 
   let best: { kw: string; poi: PoiResolution } | null = null;

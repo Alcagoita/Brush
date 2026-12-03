@@ -20,7 +20,7 @@ jest.mock('../../src/theme', () => ({
       bg: '#fff', surface: '#f6f5f1', surface2: '#efeeea',
       text: '#000', muted: '#999', faint: '#ccc', line: '#ddd', accent: '#e8a86a',
       nearTint: '#fdf7f0', nearTint2: '#f9ede0', nearBorder: '#e8c9a0', nearText: '#7a4a20',
-      ringFill: '#db9657', haloHome: '#db9657', haloPlace: '#e8a86a', haloUnset: '#8b857a',
+      ringFill: '#db9657', haloHome: '#db9657', haloPlace: '#e8a86a', haloMall: '#8a8540',haloUnset: '#8b857a',
     },
   }),
 }));
@@ -169,6 +169,19 @@ describe('Lantern — the area notice (KAN-349)', () => {
     for (const line of [COPY.lantern.buildingArea, COPY.lantern.degradedArea]) {
       expect(line.toLowerCase()).not.toMatch(/api|server|servidor|osm|cloudflare|foursquare|cache|list[ai]?\b/);
     }
+  });
+
+  it('says a centre solves nothing on the list, at rest only (KAN-519)', () => {
+    render(
+      <Lantern state={HOME} notice="nothingInCentre" restStyle={{ opacity: 1 }}
+        collapsedStyle={{ opacity: 1 }} collapsed reduceMotionOverride />,
+    );
+    expect(screen.getAllByText(COPY.lantern.nothingInCentre)).toHaveLength(1);
+  });
+
+  it('says when I am saving battery (KAN-516)', () => {
+    render(<Lantern state={HOME} notice="saving" reduceMotionOverride />);
+    expect(screen.getByText(COPY.lantern.savingBattery)).toBeTruthy();
   });
 
   it('renders no line, and no empty placeholder, when there is nothing to say (AC4)', () => {

@@ -29,6 +29,7 @@ arrived, not from reading a taxonomy.
 Usage:
   python3 promote_overture_candidates.py --sql-out <dir> [--batch 10000] [--dry-run]
 """
+import re
 import argparse
 import json
 import os
@@ -84,6 +85,206 @@ NAME_OUTRANKS_CATEGORY = frozenset({
 })
 
 
+# KAN-475. A row typed both `barber` and `hairdresser` answers both searches,
+# so a man asking for a barbershop is offered women's salons and the reverse
+# (355 rows nationally). The name and the category each add a type, and
+# nothing removed the one the name contradicts. When the name says which
+# kind of hair place it is, the other kind goes; a name that says both
+# ("Cabeleireiro barbeiro ...") keeps both. A cabeleireiro "de homens" is a
+# barbershop. Matched on the normalized name (lower case, no accents).
+HAIR_TYPES = frozenset({'barber', 'hairdresser'})
+_BARBER_WORDS = re.compile(r'\b(barbearias?|barbeiros?|barbers?|barbershops?|barber shops?)\b')
+_HAIRDRESSER_WORDS = re.compile(
+    r'\b(cabeleireir[oa]s?|hairdressers?|hair salons?|hair studios?|hairstudios?)\b')
+_MENS_WORDS = re.compile(r'\b(homem|homens|masculin[oa]s?|men|mens|men s)\b')
+_WOMENS_OR_UNISEX_WORDS = re.compile(
+    r'\b(senhoras?|mulher(es)?|feminin[oa]s?|women|womens|women s|unisse?xo|unissex|unisex)\b')
+
+
+def hair_types_from_name(normalized):
+    """The hair place kinds a normalized name states: a subset of HAIR_TYPES."""
+    if not normalized:
+        return frozenset()
+    barber = bool(_BARBER_WORDS.search(normalized))
+    hairdresser = bool(_HAIRDRESSER_WORDS.search(normalized))
+    if (hairdresser and not barber and _MENS_WORDS.search(normalized)
+            and not _WOMENS_OR_UNISEX_WORDS.search(normalized)):
+        # "Cabeleireiro de Homens": a men's hairdresser is a barbershop.
+        return frozenset({'barber'})
+    return frozenset(t for t, said in (('barber', barber), ('hairdresser', hairdresser)) if said)
+
+
+# KAN-476. The key-counter chains are what they are on every branch, as
+# KAN-448 ruled for store chains: Overture files Chaviarte under grocery_store
+# and Bota Minuto under convenience_store and shoe_store, and the name adding
+# a type would leave a supermarket first. The chain's types replace the
+# category's. Matched as whole words of the normalized name. Overture only:
+# the OSM and Foursquare loaders keep the source type first and let the name
+# add the chain's types (see NAME_ALSO_TYPES in classify_and_load.py).
+COUNTER_CHAIN_TYPES = {
+    'chaviarte': ('locksmith',),
+    'mister minit': ('shoe_repair', 'locksmith'),
+    'bota minuto': ('shoe_repair', 'locksmith'),
+    'botaminuto': ('shoe_repair', 'locksmith'),
+}
+
+
+def counter_chain_types(normalized):
+    padded = f' {normalized} '
+    for chain, chain_types in COUNTER_CHAIN_TYPES.items():
+        if f' {chain} ' in padded:
+            return chain, chain_types
+    return None, ()
+
+
+# KAN-478. A bulky-goods store's van-hire desk, which AllThePlaces files as a
+# car rental and names after its host: "Braga - Leroy Merlin", "Loures - IKEA".
+# Not an errand anyone tags (owner, 2026-10-04): the store is what a user
+# wants, and the store row is held on its own. A real rental business named
+# after a chain says so ("AKI Rent a Car"), so a rental word keeps the row.
+VAN_DESK_HOSTS = re.compile(
+    r'\b(leroy merlin|aki|ikea|bricot? depot|allmat|intermarche|bricomarche|maxmat|conforama)\b')
+_RENTAL_WORDS = re.compile(r'\b(rent|rental|aluguer|rentacar|car)\b')
+
+
+def is_van_desk(normalized_name, category):
+    return (category == 'car_rental_agency'
+            and bool(VAN_DESK_HOSTS.search(normalized_name))
+            and not _RENTAL_WORDS.search(normalized_name))
+
+
+# KAN-480. A chain carries the same type set, and store kinds, in every
+# branch (owner, 2026-10-08). Overture's per-row category splits them —
+# Nespresso as cafe on 9 branches, store on 8 — so the reviewed table in
+# src/brandTypeSets.json decides, the way COUNTER_CHAIN_TYPES does above.
+BRAND_TYPE_SETS_PATH = os.path.join(CLOUDFLARE_DIR, 'src', 'brandTypeSets.json')
+
+
+def load_brand_type_sets(path=BRAND_TYPE_SETS_PATH, brand_dictionary=None):
+    """(by exact normalized name, [(normalized brand form, entry)])."""
+    with open(path) as handle:
+        table = json.load(handle)
+    if brand_dictionary is None:
+        brand_dictionary = load_brand_dictionary()
+    forms = []
+    for canonical, entry in table['brand'].items():
+        aliases = {canonical}
+        for brands in brand_dictionary.values():
+            for brand in brands:
+                if brand['name'] == canonical:
+                    aliases.update(brand.get('aliases', []))
+        forms.extend((normalize_text(alias), entry) for alias in aliases if normalize_text(alias))
+    return {normalize_text(k): v for k, v in table['name'].items()}, forms, dict(table['brand'])
+
+
+_BRAND_TYPE_SETS_CACHE = {}
+
+
+def _default_brand_type_sets(brand_dictionary):
+    # decide() runs once per row; read the table once per dictionary.
+    key = id(brand_dictionary)
+    if key not in _BRAND_TYPE_SETS_CACHE:
+        _BRAND_TYPE_SETS_CACHE[key] = load_brand_type_sets(brand_dictionary=brand_dictionary)
+    return _BRAND_TYPE_SETS_CACHE[key]
+
+
+def brand_type_set(normalized_name, raw_name, sets, brand=None):
+    """(entry, exact) for this row's chain, or (None, False). `exact` is a row
+    named just the chain; otherwise the brand must lead the name (`Worten
+    Colombo`), so `Café Worten` stays whatever it is."""
+    by_name, forms, by_brand = sets
+    if normalized_name in by_name:
+        return by_name[normalized_name], True
+    for form, entry in forms:
+        if normalized_name == form:
+            return entry, True
+        if brand_heads_name(form, normalized_name) and brand_form_matches(form, normalized_name, raw_name, form):
+            return entry, False
+    # `Loja MEO Braga`: the brand the dictionary assigns this row, if any.
+    if brand in by_brand:
+        return by_brand[brand], False
+    return None, False
+
+
+def apply_brand_type_set(name, normalized, types, attributes, reachable, brand_dictionary, sets):
+    """(types, attributes) brought to the chain's reviewed set, or None when
+    the row is not the chain or already carries the set.
+
+    Only for a row already typed as something. A row named just the chain is
+    the chain. A longer name is a branch only if it is already one of the
+    chain's types and no venue word says otherwise: `MEO Suil Park` is a park,
+    `Vodafone Portugal - Garagem` a car park (KAN-448's rules).
+    """
+    if not types:
+        return None
+    entry, exact = brand_type_set(normalized, name, sets, find_brand(name, list(types), brand_dictionary))
+    if not entry or not all(t in reachable for t in entry['types']):
+        return None
+    if not exact:
+        wanted = {reachable[t] for t in entry['types']}
+        if not (set(types) & wanted) or venue_contradiction(
+                normalized, '', entry['types'][0], tuple(entry.get('store_kinds', ()))):
+            return None
+    new_types = [reachable[t] for t in entry['types']]
+    # A type only some branches have, kept where the source already says so,
+    # never added: a Banco CTT counter in some Lojas CTT (owner, 2026-11-30).
+    new_types += [reachable[t] for t in entry.get('keep_if_present', ())
+                  if t in reachable and reachable[t] in types and reachable[t] not in new_types]
+    new_attributes = [(d, v) for d, v in attributes if d != 'store_kind']
+    new_attributes.extend(('store_kind', kind) for kind in entry.get('store_kinds', ()))
+    if (new_types, sorted(new_attributes)) == (list(types), sorted(attributes)):
+        return None
+    return new_types, new_attributes
+
+
+# KAN-511. Estate agency OFFICES, read from the name: our import excludes
+# Overture's real-estate categories (KAN-431), so whatever category a held
+# agency carries is a wrong guess and is replaced. A name qualifies when a
+# chain leads it, or it says it is an agency. People who sell property, and
+# the construction, investment and credit firms that use the same words, are
+# not a counter to walk up to.
+_ESTATE_AGENCY_NAME = re.compile(r'\b(imobiliaria|mediacao imobiliaria|real estate agency)\b')
+_ESTATE_CHAIN_LEAD = re.compile(r'^(remax|re max|century 21|century21)\b')
+# `Agência RE/MAX Centro`, `Loja Century 21`: the name says office, then chain.
+_ESTATE_OFFICE_THEN_CHAIN = re.compile(r'^(agencia|loja) (remax|re max|century 21|century21)\b')
+_NOT_AN_ESTATE_OFFICE = re.compile(
+    r'\b(consultor\w*|consultant|consultoria|advis[eo]r\w*|agente?s?|broker|invest\w*|construc\w*|'
+    r'project\w*|promocao|gestao|arquit\w*|design|decorac\w*|leil\w*|seguros?|creditos?|law|'
+    r'solicitor|advogad\w*|escola|hoquei|condomini\w*|arqueologia|team|equipa|diretor|leads|'
+    r'obras|remodelac\w*|telefones|turistic\w*|summit)\b')
+
+
+# KAN-511. A person who sells property is not a place to walk up to (owner,
+# 2026-11-30). Said by the name: a seller's title beside a property word, or a
+# chain's name AFTER someone else's (`Arlete Fraga Remax Praia`). A chain that
+# leads the name is its office.
+_ESTATE_SELLER_TITLE = re.compile(r'\b(consultor|consultora|consultores|consultant|advis[eo]r|agent|agente|broker)\b')
+_ESTATE_WORD = re.compile(r'\b(imobiliari[oa]s?|real estate|remax|re max|century ?21|keller williams|kw)\b')
+_ESTATE_CHAIN_ANYWHERE = re.compile(r'\b(remax|re max|century ?21)\b')
+
+
+def is_estate_seller(normalized):
+    if _ESTATE_SELLER_TITLE.search(normalized) and _ESTATE_WORD.search(normalized):
+        return True
+    chain = _ESTATE_CHAIN_ANYWHERE.search(normalized)
+    # `Agência RE/MAX Centro` is an office: it says so before the chain.
+    return bool(chain and chain.start() > 0 and not _ESTATE_AGENCY_NAME.search(normalized)
+                and not normalized.startswith(('agencia ', 'loja ')))
+
+
+def is_estate_agency_office(raw_name, normalized):
+    if _NOT_AN_ESTATE_OFFICE.search(normalized):
+        return False
+    # ERA is also the Portuguese for "was" (`Era uma vez`), so only the
+    # chain's capitals count.
+    words = raw_name.split()
+    era_at = 1 if normalized.startswith(('agencia ', 'loja ')) else 0
+    era = (words[era_at:era_at + 1] == ['ERA']
+           and not normalized.startswith(('era uma', 'era outra', 'era de')))
+    return bool(era or _ESTATE_CHAIN_LEAD.search(normalized) or _ESTATE_OFFICE_THEN_CHAIN.search(normalized)
+                or _ESTATE_AGENCY_NAME.search(normalized))
+
+
 # KAN-431. Decided, not undecided. `pending` means "nobody has ruled on this
 # yet" and is a backlog to work through; these have been ruled on, and
 # leaving them pending would keep re-presenting settled questions as open.
@@ -103,6 +304,9 @@ REJECTED_CATEGORIES = frozenset({
     'car_dealer', 'used_car_dealer', 'motorcycle_dealer', 'truck_dealer',
     'boat_dealer', 'automobile_leasing', 'motorsport_vehicle_dealer',
     'car_broker', 'commercial_vehicle_dealer', 'scooter_dealers',
+    # KAN-476. A car-parts maker is not an errand either: `Brose Sistemas de
+    # Fechaduras para Automóveis` would otherwise become a locksmith by name.
+    'auto_manufacturers_and_distributors',
     'lawyer', 'insurance_agency', 'psychologist',
     'community_services_non_profits',
     'dance_school', 'driving_school',
@@ -467,7 +671,7 @@ def candidate_overrides(country_source_r2_key, batch=None):
 
 def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
            food_cuisine_aliases=None, financial_service_rules=None, store_brands=None,
-           overrides=None):
+           overrides=None, brand_type_sets=None):
     """(status, types, attributes, reason) for one candidate.
 
     `types` is ranked: the category's answer first, then anything the name
@@ -481,6 +685,8 @@ def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
         financial_service_rules = load_financial_service_name_rules()
     if store_brands is None:
         store_brands = store_brand_index()
+    if brand_type_sets is None:
+        brand_type_sets = _default_brand_type_sets(brand_dictionary)
     normalized = normalize_text(row['name'] or '')
     if not normalized:
         return 'rejected', (), (), 'unnamed'
@@ -501,8 +707,12 @@ def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
     # decision one row at a time.
     if row['category'] in REJECTED_CATEGORIES:
         return 'rejected', (), (), f"rejected category: {row['category']}"
+    if is_van_desk(normalized, row['category']):
+        return 'rejected', (), (), 'van desk inside a store; the store is held on its own'
     if normalized.startswith(REJECTED_NAME_PREFIXES):
         return 'rejected', (), (), 'housing development, not a place'
+    if is_estate_seller(normalized):
+        return 'rejected', (), (), 'estate seller, not a place'
 
     override = (overrides or {}).get(row.get('overture_id'))
     if override:
@@ -637,12 +847,50 @@ def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
                 types.append(inferred)
                 reason = reason or f'name: {inferred}'
 
+    chain, chain_types = counter_chain_types(normalized)
+    if chain and all(t in reachable for t in chain_types):
+        types = [reachable[t] for t in chain_types]
+        attributes = [(d, v) for d, v in attributes if d not in ('store_kind', 'food_cuisine')]
+        reason = f"chain {chain}: {'+'.join(types)}"
+
+    if 'real_estate_agency' in reachable and is_estate_agency_office(row['name'], normalized):
+        types = [reachable['real_estate_agency']]
+        attributes = []
+        reason = 'name: real_estate_agency'
+
+    # KAN-475. The name settles barber vs hairdresser: drop the kind it
+    # contradicts, add the kind it states. Untouched when the name is silent.
+    stated = [reachable[t] for t in sorted(hair_types_from_name(normalized)) if t in reachable]
+    hair_served = {reachable[t] for t in HAIR_TYPES if t in reachable}
+    if stated and set(types) & hair_served:
+        # A contradicted kind is replaced in its own position, so the rank
+        # of everything else (a tattoo studio's `tattoo` first) never moves.
+        missing = [t for t in stated if t not in types]
+        kept = []
+        for t in types:
+            if t in hair_served and t not in stated:
+                if missing:
+                    kept.append(missing.pop(0))
+            else:
+                kept.append(t)
+        kept += missing
+        if kept != list(types):
+            types = kept
+            reason = f"name decides hair: {'+'.join(t for t in types if t in hair_served)}"
+
     # A miradouro, but only when the category already says outdoor place.
     if (VIEWPOINT_NAME in normalized and 'viewpoint' in reachable
             and types and types[0] in VIEWPOINT_HOSTS
             and reachable['viewpoint'] not in types):
         types.append(reachable['viewpoint'])
         reason = reason or 'name: viewpoint'
+
+    new = apply_brand_type_set(row['name'], normalized, types, attributes, reachable,
+                               brand_dictionary, brand_type_sets)
+    if new:
+        types, attributes = new
+        if not (reason or '').startswith('brand:'):
+            reason = f"brand type set: {'+'.join(types)}"
 
     if not types:
         return 'pending', (), (), None

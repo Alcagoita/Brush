@@ -20,7 +20,7 @@ Burger King	restaurant			held elsewhere in Portugal
 Calzedonia	store	clothing		held elsewhere in Portugal
 Celeiro	supermarket			OSM supermarket
 CeX	store	electronics		OSM electronics
-Chaviarte Express	shoe_repair			ruled by a person
+Chaviarte Express	locksmith			ruled by a person
 Cinemas NOS	movie_theater			ruled by a person
 Continente	supermarket			held elsewhere in Portugal
 Cortes de Lisboa	hairdresser			OSM hairdresser
@@ -45,7 +45,7 @@ HeyDoc	clinic			ruled by a person
 H&M	store	clothing		ruled by a person
 Ice It	ice_cream			held elsewhere in Portugal
 Intimissimi	store	clothing		held elsewhere in Portugal
-Intimissimi Uomo	store	clothing		held elsewhere in Portugal
+Intimissimi Uomo	store	mens_clothing		ruled by a person
 IQOS	tobacco			ruled by a person
 IServices	phone_repair			ruled by a person
 iStore	store	electronics		held elsewhere in Portugal
@@ -105,7 +105,7 @@ Swarovski	store	jewelry		held elsewhere in Portugal
 Tezenis	store	clothing		held elsewhere in Portugal
 Tienda Animal	store	pet		ruled by a person
 Tiffosi	store	clothing		held elsewhere in Portugal
-Timberland	store	clothing		OSM clothes
+Timberland	store	shoes		ruled by a person
 Tomatino	restaurant			held elsewhere in Portugal
 Tous	store	jewelry		OSM jewelry
 Triumph	store	clothing		held elsewhere in Portugal

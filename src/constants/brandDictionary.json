@@ -271,5 +271,10 @@
     { "name": "Wells", "aliases": [] },
     { "name": "Nails 4'Us", "aliases": ["Nails 4 Us"] },
     { "name": "Clínica do Pelo", "aliases": ["Clinica do Pelo"] }
+  ],
+  "real_estate_agency": [
+    {"name": "RE/MAX", "aliases": ["Remax", "Re Max"]},
+    {"name": "Century 21", "aliases": ["Century21"]},
+    {"name": "ERA", "aliases": ["ERA Imobiliária"]}
   ]
 }

@@ -30,19 +30,12 @@ import Animated, {
 import { useTheme } from '../theme';
 import { radius as radii, fonts } from '../theme/tokens';
 import { COPY } from '../constants/copy';
+import { uses12HourClock } from '../utils/date';
 
 export interface MiniTimePickerProps {
   /** Selected time ("HH:MM", 24h), or null if none picked yet. */
   value: string | null;
   onChange: (hhmm: string) => void;
-}
-
-function detectHour12(): boolean {
-  try {
-    return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12 === true;
-  } catch {
-    return false;
-  }
 }
 
 function to12Hour(hour24: number): { hour12: number; isPM: boolean } {
@@ -188,7 +181,7 @@ function Column({
 
 export default function MiniTimePicker({ value, onChange }: MiniTimePickerProps) {
   const { palette } = useTheme();
-  const deviceHour12 = useMemo(detectHour12, []);
+  const deviceHour12 = useMemo(uses12HourClock, []);
   const [hour12Override, setHour12Override] = useState<boolean | null>(null);
   const hour12Mode = hour12Override ?? deviceHour12;
 

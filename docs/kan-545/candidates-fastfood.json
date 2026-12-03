@@ -1,0 +1,74 @@
+[
+ {
+  "osm_id": "node/10577983382",
+  "name": "Flor da Charneca",
+  "lat": 38.4800369,
+  "lng": -9.0972321,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/11284347631",
+  "name": "Food & Friends",
+  "lat": 37.8385449,
+  "lng": -25.7939563,
+  "address": null,
+  "cuisine_tag": "burger"
+ },
+ {
+  "osm_id": "node/12089647865",
+  "name": "CK Burger",
+  "lat": 40.7295888,
+  "lng": -8.1717863,
+  "address": null,
+  "cuisine_tag": "burger"
+ },
+ {
+  "osm_id": "node/12962330984",
+  "name": "Messe Militar das Antas",
+  "lat": 41.1769006,
+  "lng": -8.5837139,
+  "address": "Rua Professor Duarte Leite, 81, 4200-101, Porto",
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/13753531654",
+  "name": "Petiscos do Pedro",
+  "lat": 32.7362727,
+  "lng": -16.7443061,
+  "address": "Caminho da Ribeira Natal, 9200-057, Caniçal",
+  "cuisine_tag": "burger;regional;sandwich"
+ },
+ {
+  "osm_id": "node/5249090551",
+  "name": "Nicos Burguer",
+  "lat": 32.6629354,
+  "lng": -16.9340677,
+  "address": "Rua Maximiano Sousa",
+  "cuisine_tag": "burger;fast_food"
+ },
+ {
+  "osm_id": "node/5773067742",
+  "name": "Bar de Engenharia II",
+  "lat": 41.453187,
+  "lng": -8.2892109,
+  "address": null,
+  "cuisine_tag": null
+ },
+ {
+  "osm_id": "node/6083687202",
+  "name": "O Chiringo",
+  "lat": 41.9146878,
+  "lng": -8.8297522,
+  "address": null,
+  "cuisine_tag": "american;burger"
+ },
+ {
+  "osm_id": "way/208553430",
+  "name": "Bar de Minas",
+  "lat": 41.1785076,
+  "lng": -8.5974698,
+  "address": null,
+  "cuisine_tag": null
+ }
+]

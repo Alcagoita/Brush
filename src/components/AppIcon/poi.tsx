@@ -407,6 +407,7 @@ export function PoiIcon({ type, color, size = 24 }: PoiIconProps) {
         </Svg>
       );
 
+    case 'haircut':
     case 'hairdresser':
       return (
         <Svg {...p}>
@@ -566,6 +567,47 @@ export function PoiIcon({ type, color, size = 24 }: PoiIconProps) {
           <Path d="M6 5h3.5l1 6.5c.3 1.6 1.4 2.3 3 2.6L20 15v3H6V5z" stroke={color} strokeWidth={1.6} {...S} />
           <Line x1="6" y1="18" x2="20" y2="18" stroke={color} strokeWidth={1.6} {...S} />
           <Line x1="9" y1="20.5" x2="17" y2="20.5" stroke={color} strokeWidth={1.6} strokeDasharray="1.6 1.8" {...S} />
+        </Svg>
+      );
+
+    case 'locksmith':
+      return (
+        <Svg {...p}>
+          {/* Key: bow with its hole, shaft and two bits. */}
+          <Circle cx="7.5" cy="12" r="4" stroke={color} strokeWidth={1.6} {...S} />
+          <Circle cx="7.5" cy="12" r="1.2" stroke={color} strokeWidth={1.4} {...S} />
+          <Path d="M11.5 12H21M17.5 12v3M20.5 12v2.5" stroke={color} strokeWidth={1.6} {...S} />
+        </Svg>
+      );
+
+    case 'real_estate_agency':
+      return (
+        <Svg {...p}>
+          {/* A for-sale board on its post. */}
+          <Path d="M6 3v18M3.5 21h5M6 5.5h14v9H6" stroke={color} strokeWidth={1.6} {...S} />
+          <Path d="M10 10.8 13 8.3l3 2.5M11 10.3v2.2h4v-2.2" stroke={color} strokeWidth={1.4} {...S} />
+        </Svg>
+      );
+
+    case 'pet_sitting':
+      return (
+        <Svg {...p}>
+          {/* A paw under a roof: somewhere a pet stays. */}
+          <Path d="M3.5 10.5 12 3.5l8.5 7M5.5 9.5V20.5h13V9.5" stroke={color} strokeWidth={1.6} {...S} />
+          <Circle cx="9.3" cy="12.6" r="1" stroke={color} strokeWidth={1.4} {...S} />
+          <Circle cx="12" cy="11.4" r="1" stroke={color} strokeWidth={1.4} {...S} />
+          <Circle cx="14.7" cy="12.6" r="1" stroke={color} strokeWidth={1.4} {...S} />
+          <Path d="M9.6 17.4c0-1.4 1.2-2.6 2.4-2.6s2.4 1.2 2.4 2.6c0 .9-1.2.8-2.4.8s-2.4.1-2.4-.8Z" stroke={color} strokeWidth={1.4} {...S} />
+        </Svg>
+      );
+
+    case 'motoring_services':
+      return (
+        <Svg {...p}>
+          {/* Steering wheel: rim, hub and three spokes. */}
+          <Circle cx="12" cy="12" r="8.5" stroke={color} strokeWidth={1.6} {...S} />
+          <Circle cx="12" cy="12" r="2" stroke={color} strokeWidth={1.6} {...S} />
+          <Path d="M3.6 10.5 10 11.5M20.4 10.5 14 11.5M12 14v6.5" stroke={color} strokeWidth={1.6} {...S} />
         </Svg>
       );
 
@@ -1023,6 +1065,16 @@ export const SELF_DRAWN_ICON_TYPES = new Set([
   'cultural_center',, 'community_center',, 'historical_landmark',
   'tourist_attraction',
   'financial_service',
+  // KAN-475: its own scissors case; the `hair` heuristic would make it a salon.
+  'haircut',
+  // KAN-476: GOOGLE_TYPE_ICON maps Google's locksmith to the store icon.
+  'locksmith',
+  // KAN-502: no Google type of its own.
+  'motoring_services',
+  // KAN-510: its own paw-and-roof; a `pet` heuristic would make it the vet or shop.
+  'pet_sitting',
+  // KAN-511: its own board; a house heuristic would draw a shop.
+  'real_estate_agency',
   'butcher', 'fishmonger', 'laundry', 'veterinary_care', 'car_wash',
   'car_rental', 'movie_theater', 'yoga_studio', 'playground',
   'electric_vehicle_charging_station',

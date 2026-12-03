@@ -77,7 +77,10 @@ describe('inferPoiFromRules (en)', () => {
   });
 
   it('keeps the four hair and beauty errands apart', () => {
-    expect(inferPoiFromRules('need a haircut')).toBe('hairdresser');
+    // KAN-475: a haircut does not say whose hair, so it searches both places.
+    expect(inferPoiFromRules('need a haircut')).toBe('haircut');
+    expect(inferPoiFromRules('cut my hair')).toBe('haircut');
+    expect(inferPoiFromRules('go to the hairdresser')).toBe('hairdresser');
     expect(inferPoiFromRules('go to the barbershop')).toBe('barber');
     expect(inferPoiFromRules('book a manicure')).toBe('nail_salon');
   });
@@ -137,7 +140,8 @@ describe('inferPoiFromRules (pt-PT)', () => {
 
   it('keeps barbearia, cabeleireiro and manicure apart', () => {
     expect(inferPoiFromRules('ir à barbearia', 'pt-PT')).toBe('barber');
-    expect(inferPoiFromRules('cortar o cabelo', 'pt-PT')).toBe('hairdresser');
+    expect(inferPoiFromRules('cortar o cabelo', 'pt-PT')).toBe('haircut');
+    expect(inferPoiFromRules('ir à cabeleireira', 'pt-PT')).toBe('hairdresser');
     expect(inferPoiFromRules('fazer as unhas', 'pt-PT')).toBe('nail_salon');
   });
 
@@ -183,6 +187,23 @@ describe('inferPoiFromRules (pt-PT)', () => {
   });
 });
 
+// ─── KAN-476 locksmith ────────────────────────────────────────────────────────
+
+describe('inferPoiFromRules: locksmith (KAN-476)', () => {
+  it.each([
+    ['get a spare key cut', 'en'],
+    ['find a locksmith', 'en'],
+    ['fazer uma cópia da chave', 'pt-PT'],
+    ['trocar a fechadura', 'pt-PT'],
+  ] as const)('%s → locksmith', (title, lang) => {
+    expect(inferPoiFromRules(title, lang)).toBe('locksmith');
+  });
+
+  it('does not read collecting keys as a locksmith errand', () => {
+    expect(inferPoiFromRules('levantar as chaves', 'pt-PT')).not.toBe('locksmith');
+  });
+});
+
 // ─── All built-in POI types ────────────────────────────────────────────────────
 
 describe('inferPoiFromRules: all built-in types (en)', () => {
@@ -202,7 +223,7 @@ describe('inferPoiFromRules: all built-in types (en)', () => {
     ['shop at the mall',        'store'],
     ['buy flowers',             'florist'],
     ['dentist checkup',         'clinic'],
-    ['book a haircut',          'hairdresser'],
+    ['book a haircut',          'haircut'],
     ['catch the bus',           'bus'],
     ['pick up kids from school','school'],
     ['exchange money',          'currency_exchange'],
@@ -229,7 +250,7 @@ describe('inferPoiFromRules: extended types (pt-PT)', () => {
     ['comprar no centro comercial', 'store'],
     ['comprar flores',           'florist'],
     ['consulta no médico',       'clinic'],
-    ['corte de cabelo',          'hairdresser'],
+    ['corte de cabelo',          'haircut'],
     ['apanhar o autocarro',      'bus'],
     ['reunião de pais',          'school'],
     ['trocar câmbio',            'currency_exchange'],
@@ -367,5 +388,103 @@ describe('motoring errands in pt-PT', () => {
       'enviar as cartas', 'pôr a carta no correio', 'cartas registadas']) {
       expect(inferPoiFromRules(title, 'pt-PT')).toBe('post');
     }
+  });
+});
+
+// KAN-502: licence renewal, travel documents and roadside help reach ACP.
+describe('inferPoiFromRules: motoring services (KAN-502)', () => {
+  it.each([
+    ['renew driving licence', 'en'],
+    ['international driving permit', 'en'],
+    ['travel documents', 'en'],
+    ['roadside assistance', 'en'],
+    ['renovar carta de condução', 'pt-PT'],
+    ['carta de condução internacional', 'pt-PT'],
+    ['documentos de viagem', 'pt-PT'],
+    ['assistência em viagem', 'pt-PT'],
+    ['tratar da carta de condução', 'pt-PT'],
+    ['renovar a carta', 'pt-PT'],
+  ] as const)('%s → motoring_services', (title, lang) => {
+    expect(inferPoiFromRules(title, lang)).toBe('motoring_services');
+  });
+
+  it('keeps insurance with the financial service, travel insurance included', () => {
+    expect(inferPoiFromRules('seguro de viagem', 'pt-PT')).toBe('financial_service');
+    expect(inferPoiFromRules('car insurance', 'en')).toBe('financial_service');
+  });
+
+  it('keeps an international letter at the post office', () => {
+    expect(inferPoiFromRules('enviar carta internacional', 'pt-PT')).toBe('post');
+  });
+
+  it('does not read phone repair as roadside help', () => {
+    expect(inferPoiFromRules('assistência técnica ao telemóvel', 'pt-PT')).toBe('phone_repair');
+  });
+});
+
+// KAN-510: somewhere to leave a pet is not the pet shop or the vet.
+describe('inferPoiFromRules: pet sitting (KAN-510)', () => {
+  it.each([
+    ['Place to leave my pet before shopping', 'en'],
+    ['leave the dog somewhere before shopping', 'en'],
+    ['book a dog daycare', 'en'],
+    ['dog sitting on friday', 'en'],
+    ['sítio para deixar o cão antes das compras', 'pt-PT'],
+    ['deixar o meu animal antes das compras', 'pt-PT'],
+    ['hotel para cães', 'pt-PT'],
+    ['ver uma creche canina', 'pt-PT'],
+  ] as const)('%s → pet_sitting', (title, lang) => {
+    expect(inferPoiFromRules(title, lang)).toBe('pet_sitting');
+  });
+
+  it('keeps pet food with the pet shop', () => {
+    expect(inferPoiFromRules('pet food', 'en')).toBe('store');
+    expect(inferPoiFromRules('comprar ração para o cão', 'pt-PT')).toBe('store');
+  });
+
+  it.each([
+    ['leave the dog at the vet', 'en'],
+    ['leave my pet at the vet', 'en'],
+    ['leave our puppy with the veterinarian', 'en'],
+    ['deixar o cão no veterinário', 'pt-PT'],
+    ['deixar a cadela no veterinário', 'pt-PT'],
+    ['deixar o meu gato na veterinária', 'pt-PT'],
+    ['deixar o animal na clínica veterinária', 'pt-PT'],
+  ] as const)('keeps a drop-off at the vet with the vet: %s', (title, lang) => {
+    expect(inferPoiFromRules(title, lang)).toBe('veterinary_care');
+  });
+
+  it('keeps a drop-off with no vet named as pet sitting', () => {
+    expect(inferPoiFromRules('leave my pet', 'en')).toBe('pet_sitting');
+    expect(inferPoiFromRules('deixar a cadela', 'pt-PT')).toBe('pet_sitting');
+  });
+});
+
+// KAN-511: asking about a flat has somewhere to go.
+describe('inferPoiFromRules: estate agency (KAN-511)', () => {
+  it.each([
+    ['visit the estate agent', 'en'],
+    ['drop the keys at the real estate agency', 'en'],
+    ['call Century 21', 'en'],
+    ['go to RE/MAX', 'en'],
+    ['Falar com a imobiliária', 'pt-PT'],
+    ['ir à agência imobiliária', 'pt-PT'],
+    ['passar na ERA imobiliária', 'pt-PT'],
+    ['ligar à Remax', 'pt-PT'],
+  ] as const)('%s → real_estate_agency', (title, lang) => {
+    expect(inferPoiFromRules(title, lang)).toBe('real_estate_agency');
+  });
+
+  it('reads real estate insurance as insurance', () => {
+    expect(inferPoiFromRules('real estate insurance', 'en')).toBe('financial_service');
+    expect(inferPoiFromRules('renew my real estate insurance', 'en')).toBe('financial_service');
+  });
+
+  it('does not read "era" (was) as the ERA chain', () => {
+    expect(inferPoiFromRules('era para comprar pão', 'pt-PT')).not.toBe('real_estate_agency');
+  });
+
+  it('does not read a travel agency as an estate agency', () => {
+    expect(inferPoiFromRules('ir à agência de viagens', 'pt-PT')).not.toBe('real_estate_agency');
   });
 });

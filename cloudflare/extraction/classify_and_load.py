@@ -73,6 +73,38 @@ NAME_TYPE_KEYWORDS = {
     # these three repair phones alongside everything else they sell, and a
     # user with a cracked screen needs to find them.
     'iservices': 'phone_repair', 'worten': 'phone_repair', 'fnac': 'phone_repair',
+    # KAN-476. Keys and locks. `fechaduras` only in the plural, which is how
+    # a shop signs itself: the singular names a café and a rock-art station.
+    # Never `chaves` (a town, and a surname) or `chaveiro` (pt-BR, and a
+    # surname here). The two counter chains cut keys AND repair shoes; here
+    # the source's own type stays first (see NAME_ALSO_TYPES below).
+    'fechaduras': 'locksmith', 'locksmith': 'locksmith',
+    'copia de chaves': 'locksmith', 'duplicacao de chaves': 'locksmith',
+    'chaviarte': 'locksmith', 'fichet': 'locksmith',
+    'powerchav': 'locksmith', 'duplichaves': 'locksmith',
+    'mister minit': 'locksmith', 'bota minuto': 'locksmith', 'botaminuto': 'locksmith',
+    # KAN-510. Somewhere to leave a pet. Only a name that says so: Overture's
+    # `pet_boarding` and `pet_sitting` also hold banks, hotels for people and
+    # home-visit sitters, so neither category types a row. Never a bare
+    # `canil` (a municipal pound, a beer bar), `hotel` or `doggy` (a pet-shop
+    # chain, DoggyRade).
+    'creche canina': 'pet_sitting', 'creche para cae': 'pet_sitting',
+    'creche de cae': 'pet_sitting', 'creche animal': 'pet_sitting',
+    'hotel canino': 'pet_sitting', 'hotel para cae': 'pet_sitting',
+    'hotel de cae': 'pet_sitting', 'hotel para animai': 'pet_sitting',
+    'hotel animal': 'pet_sitting', 'hotel felino': 'pet_sitting',
+    'hotel para gato': 'pet_sitting', 'pet hotel': 'pet_sitting',
+    'dog hotel': 'pet_sitting', 'dog day care': 'pet_sitting',
+    'dog daycare': 'pet_sitting', 'doggy daycare': 'pet_sitting',
+    'pet resort': 'pet_sitting', 'dog resort': 'pet_sitting',
+    'resort canino': 'pet_sitting', 'cat hotel': 'pet_sitting',
+    'pethotel': 'pet_sitting', 'hotel animais': 'pet_sitting',
+    'hotel de animais': 'pet_sitting', 'hotel do meu gato': 'pet_sitting',
+    # `Dog's Care` alone may be a groomer or a vet: it needs the hotel or daycare.
+    'dog s care hotel': 'pet_sitting', 'hotel dog s care': 'pet_sitting',
+    'dog s care daycare': 'pet_sitting', 'dog s care day care': 'pet_sitting',
+    'creche dog s care': 'pet_sitting', 'hotel aldeia dos caes': 'pet_sitting',
+    'hotel e spa animal': 'pet_sitting',
     'snack bar': 'cafe', 'snackbar': 'cafe', 'cafetaria': 'cafe', 'cafeteria': 'cafe',
     # KAN-401: four distinct errands. A barbearia is men's hair, a
     # cabeleireiro is hair for women and unisex, a salao is full service.
@@ -112,12 +144,27 @@ NAME_TYPE_KEYWORDS = {
 # POI types of their own, so mapping them to `store` here would only have to
 # be reversed. See the butcher/fishmonger ticket.
 
+# KAN-476. A name that states a second type: the counter chains cut keys AND
+# repair shoes. Kept apart so NAME_TYPE_KEYWORDS stays one type per term,
+# which its other readers rely on.
+#
+# Here the chain only ADDS types; the source's own type stays first. That is
+# deliberate and differs from the Overture promoter, where the chain replaces
+# the category (COUNTER_CHAIN_TYPES): Meta's category is a guess that filed
+# Chaviarte as a grocery store, while an OSM tag or a Foursquare category is
+# the source's explicit answer for that one place, and a wrong one is a
+# curation fix, not a rule.
+NAME_ALSO_TYPES = {
+    'mister minit': 'shoe_repair', 'bota minuto': 'shoe_repair', 'botaminuto': 'shoe_repair',
+}
+
 # Portuguese venue names pluralize freely ("Cabeleireiros Sofia"), so each
 # term matches an optional trailing s. Word boundaries keep `padaria` from
 # firing inside `empadaria`.
 _NAME_TYPE_PATTERNS = tuple(
     (re.compile(rf'\b{re.escape(term)}s?\b'), poi_type)
-    for term, poi_type in NAME_TYPE_KEYWORDS.items()
+    for keywords in (NAME_TYPE_KEYWORDS, NAME_ALSO_TYPES)
+    for term, poi_type in keywords.items()
 )
 
 
@@ -173,7 +220,31 @@ def replaces_generic_store(tag_types, inferred, has_store_kind):
 def load_brand_dictionary():
     # One canonical app/import/API catalogue. Every item has a persisted
     # `name` and source/title aliases that must resolve to that same value.
-    return load_mapping(os.path.join(REPO_ROOT, 'src', 'constants', 'brandDictionary.json'))
+    dictionary = load_mapping(os.path.join(REPO_ROOT, 'src', 'constants', 'brandDictionary.json'))
+    return apply_rebrands(dictionary, load_mapping(os.path.join(CLOUDFLARE_DIR, 'src', 'brandRebrands.json')))
+
+
+def apply_rebrands(dictionary, rebrands):
+    """KAN-479/480. Fold each retired brand into the one it trades as now, for
+    the import only: a row named `Minipreço Carvoeiro` gets brand Auchan. The
+    retired entry and its aliases become aliases of the successor, within the
+    same type, so `Jumbo Cascais` (a bar) is never touched."""
+    merged = {t: [dict(b, aliases=list(b.get('aliases', []))) for b in brands]
+              for t, brands in dictionary.items()}
+    for poi_type, renames in rebrands.items():
+        if poi_type.startswith('_') or poi_type not in merged:
+            continue
+        brands = merged[poi_type]
+        for retired, successor in renames.items():
+            target = next((b for b in brands if b['name'] == successor), None)
+            if target is None:
+                raise ValueError(f'brandRebrands.json: {successor!r} is not a {poi_type} brand')
+            old = next((b for b in brands if b['name'] == retired), None)
+            forms = [retired] + (old.get('aliases', []) if old else [])
+            target['aliases'].extend(f for f in forms if f not in target['aliases'])
+            if old is not None:
+                brands.remove(old)
+    return merged
 
 def is_ambiguous_brand_form(normalized_brand):
     """Is this brand form too weak to be matched by substring alone? (KAN-409)

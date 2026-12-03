@@ -60,6 +60,8 @@ import {
 } from '../../src/services/poiLlm';
 import { inferPoiFromRules, registerLearnedKeyword, clearLearnedKeywords } from '../../src/services/poiInference';
 import { isQuickActionablePoiType } from '../../src/types';
+import { setCopyLanguage } from '../../src/constants/copy';
+import { searchPlaceTypesLocal } from '../../src/services/poiTypeCache';
 import labels from '../../assets/poi-model/labels.json';
 
 const LABELS = labels as string[];
@@ -216,7 +218,7 @@ describe('inferPoiForQuickAdd', () => {
   });
 
   it('does not use non-quick local suggestions', async () => {
-    expect(await inferPoiForQuickAdd('visit police')).toBeNull();
+    expect(await inferPoiForQuickAdd('visit the museum')).toBeNull();
     expect(mockLoad).not.toHaveBeenCalled();
   });
 
@@ -282,6 +284,67 @@ describe('inferPoiForQuickAdd', () => {
   it('returns null when neither the rules nor the LLM match', async () => {
     mockRunSync.mockReturnValue([probs(idxOf('none'), 0.95)]);
     expect(await inferPoiForQuickAdd('call mom')).toBeNull();
+  });
+
+  // KAN-475: haircut has no carousel tile, but its guess must still reach both
+  // task surfaces, or the Barbershop / Hairdresser pills never appear.
+  it.each([
+    ['get a haircut', 'haircut'],
+    ['cortar o cabelo', 'haircut'],
+    ['barbearia', 'barber'],
+    ['cabeleireiro', 'hairdresser'],
+  ])('lets the haircut family through for %s', async (title, expected) => {
+    expect(await inferPoiForQuickAdd(title)).toBe(expected);
+  });
+
+  // KAN-476: no carousel tile either, but a title that names it gets the guess.
+  // The real guess, not a stub: the sheet tests stub it, which hid the guard.
+  it.each([
+    'Need to duplicate keys',
+    'Find a locksmith',
+    'Get a spare key cut',
+    'Fazer cópia das chaves',
+    'Trocar a fechadura',
+  ])('guesses the locksmith for %s', async title => {
+    expect(await inferPoiForQuickAdd(title)).toBe('locksmith');
+  });
+
+  it.each([
+    'Renew driving licence',
+    'Roadside assistance',
+    'Renovar carta de condução',
+    'Documentos de viagem',
+  ])('guesses motoring services for %s', async title => {
+    expect(await inferPoiForQuickAdd(title)).toBe('motoring_services');
+  });
+
+  it.each([
+    'Leave my dog before shopping',
+    'Deixar o cão antes das compras',
+  ])('guesses pet sitting for %s', async title => {
+    expect(await inferPoiForQuickAdd(title)).toBe('pet_sitting');
+  });
+
+  // KAN-511.
+  it.each([
+    'Visit the estate agent',
+    'Falar com a imobiliária',
+  ])('guesses the estate agency for %s', async title => {
+    expect(await inferPoiForQuickAdd(title)).toBe('real_estate_agency');
+  });
+
+  // The vet ranks first and has no quick-add tile, so no guess is shown.
+  it.each([
+    'Deixar o cão no veterinário',
+    'Deixar o meu gato na veterinária',
+  ])('does not guess pet sitting for %s in pt-PT', async title => {
+    setCopyLanguage('pt-PT');
+    try {
+      expect(searchPlaceTypesLocal(title)[0]?.type).toBe('veterinary_care');
+      expect(await inferPoiForQuickAdd(title)).toBeNull();
+    } finally {
+      setCopyLanguage('en');
+    }
   });
 
   it('uses a learned type when it is in the quick-actionable list', async () => {

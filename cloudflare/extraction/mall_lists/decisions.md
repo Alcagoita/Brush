@@ -339,7 +339,8 @@ the 27 the list never claimed (`Claire's`, `The Body Shop`, `Western Union`,
 * Typed from each store's page: `Páteo das Festas` party supplies (gift), `Cadena` women's
   clothing, `100 gramas` steakhouse, `Loja do Cidadão` and `Turismo de
   Odivelas` (the council's office) `local_government_office`.
-* **Not written yet:** `Remax Place` (real estate, waits on KAN-511).
+* `Remax Place` (real estate) waited for the `real_estate_agency` type:
+  KAN-511 writes it, Piso 2 (migration 0114).
 
 ## Colombo and Amoreiras, ruled 2026-11-15 (KAN-517)
 
@@ -668,7 +669,7 @@ strict outline unless the address says the row is the centre's:
 | unit | type |
 |---|---|
 | chocolate shops — `Lindt`, `LÄDERACH`, `Arcádia – Galleria` | `bakery`, as every Lindt we hold |
-| keys and locks — `Chaviarte`, `CHAVIARTE PREMIUM`, `Point Fort Fichet` | `shoe_repair`, as Mister Minit |
+| keys and locks — `Chaviarte`, `CHAVIARTE PREMIUM`, `Point Fort Fichet` | `locksmith` (KAN-476; `shoe_repair`, as Mister Minit, until the type existed). Mister Minit and Bota Minuto are `shoe_repair` + `locksmith` |
 | `IUMAN` — men's underwear | `store` + `mens_clothing` |
 | `Mimo.Cool` — children's clothing and shoes | `store` + `childrens_clothing` |
 | `QUAD` — sports clothing and equipment | `store` + `sports` |
@@ -948,7 +949,7 @@ operator lists on a separate page; each floor is on the unit's own page.
 Not written (owner): **Designer Outlet Algarve**, the outlet centre next
 door (its own outline, its own shops — left untouched); **Super Quinta**, a
 monthly discount event; **Woofland**, the centre's pet-sitting area, which
-waits for a pet-sitting type in its own ticket. Footprint `way/525348390`,
+waited for the `pet_sitting` type: KAN-510 writes it (migration 0113). Footprint `way/525348390`,
 buffer **75 m** — the outline is the mall alone and its units on "Complexo
 Comercial IKEA" addresses sit up to 72 m out. Address evidence: "MAR
 Shopping", "Complexo Comercial IKEA"; the Designer Outlet's shops share
@@ -957,8 +958,8 @@ Algarve 2 is not a unit and was out of the held set (the matcher had given
 it G-Shop, a Casio store).
 
 **AlgarveShopping — 116 units.** Footprint `relation/7759235` (outer ring),
-buffer **50 m**. **Century 21**, an estate agency, is held out until a
-real-estate type exists (owner).
+buffer **50 m**. **Century 21**, an estate agency, was held out until
+the `real_estate_agency` type existed (owner): KAN-511 writes it, Piso 0.
 
 **Floors (owner rule):** a unit with no published floor is Piso 0 — Açaí
 Algarve Express here; at MAR, Diana Studio, ELY Flowers, G-Shop,
