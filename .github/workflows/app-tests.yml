@@ -48,8 +48,8 @@ jobs:
       - name: Lint (ESLint)
         run: npm run lint
       # Type check: reported, not yet blocking. develop has known type errors
-      # (97 when this workflow was added); a follow-up ticket clears them and
-      # then removes continue-on-error.
+      # (83 when this workflow was added); KAN-564 clears them and then
+      # removes continue-on-error.
       - name: Type check (tsc, not blocking yet)
         continue-on-error: true
         run: npx tsc --noEmit -p tsconfig.json
