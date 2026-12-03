@@ -33,8 +33,12 @@ interface SheetTabsProps<K extends string> {
   onSelect: (key: K) => void;
 }
 
-/** Back tab height; the front tab is one more. Exported for the sheet's height cap. */
+/** Back tab height as drawn; the front tab is one more. */
 export const SHEET_TAB_HEIGHT = 40;
+/** The row's height: each tab's touch area is 44 pt tall inside it (a touch
+ *  outside a parent's bounds never arrives on Android, so no vertical hitSlop).
+ *  Exported for the sheet's height cap. */
+export const SHEET_TABS_ROW_HEIGHT = 44;
 
 export default function SheetTabs<K extends string>({ tabs, active, onSelect }: SheetTabsProps<K>) {
   const { palette } = useTheme();
@@ -49,22 +53,26 @@ export default function SheetTabs<K extends string>({ tabs, active, onSelect }: 
             key={tab.key}
             testID={`sheet-tab-${tab.key}`}
             onPress={() => { if (!front) { onSelect(tab.key); } }}
-            // 40 + 4 above = 44 pt tall; 3 a side fills the 6 pt gap.
-            hitSlop={{ top: 4, left: 3, right: 3 }}
+            // 44 pt tall inside the row; 3 a side fills the 6 pt gap, still inside the full-width row.
+            hitSlop={{ left: 3, right: 3 }}
             accessibilityRole="tab"
             accessibilityLabel={tab.a11yLabel}
             accessibilityState={{ selected: front }}
-            style={[
-              styles.tab,
-              front ? styles.front : styles.back,
-              { backgroundColor: tab.surface, borderColor: palette.separatorStrong },
-            ]}>
-            <tab.Icon color={color} size={15} />
-            <Text
-              numberOfLines={1}
-              style={[styles.label, { color, fontFamily: front ? fonts.families.semibold : fonts.families.medium }]}>
-              {tab.label}
-            </Text>
+            style={[styles.touch, front && styles.touchFront]}>
+            <View
+              testID={`sheet-tab-${tab.key}-face`}
+              style={[
+                styles.tab,
+                front ? styles.front : styles.back,
+                { backgroundColor: tab.surface, borderColor: palette.separatorStrong },
+              ]}>
+              <tab.Icon color={color} size={15} />
+              <Text
+                numberOfLines={1}
+                style={[styles.label, { color, fontFamily: front ? fonts.families.semibold : fonts.families.medium }]}>
+                {tab.label}
+              </Text>
+            </View>
           </Pressable>
         );
       })}
@@ -80,8 +88,18 @@ const styles = StyleSheet.create({
     // Lines the first tab up with the sheet's content margin, so both of the
     // sheet's top corners stay round.
     paddingLeft:   22,
-    height:        SHEET_TAB_HEIGHT + 1,
+    height:        SHEET_TABS_ROW_HEIGHT,
     zIndex:        1,
+  },
+  // The touch area: 44 pt tall, the drawn tab sits at its bottom.
+  touch: {
+    height:         SHEET_TABS_ROW_HEIGHT,
+    justifyContent: 'flex-end',
+  },
+  // The front tab hangs 1 pt below the row, over the card's top border.
+  touchFront: {
+    height:       SHEET_TABS_ROW_HEIGHT + 1,
+    marginBottom: -1,
   },
   tab: {
     flexDirection:        'row',
@@ -96,8 +114,7 @@ const styles = StyleSheet.create({
     borderBottomWidth:    0,
   },
   front: {
-    height:       SHEET_TAB_HEIGHT + 1,
-    marginBottom: -1,
+    height: SHEET_TAB_HEIGHT + 1,
   },
   back: {
     height: SHEET_TAB_HEIGHT,

@@ -50,7 +50,7 @@ import HaircutPlaceSelector, { type HaircutPlace } from './HaircutPlaceSelector'
 import { addTask } from '../services/firestore';
 import { inferPoiForQuickAdd, learnFromClassification, learnFromUserEdit } from '../services/poiLlm';
 import { CheckIcon, CloseIcon, PinIcon, PoiIcon } from './AppIcon';
-import SheetTabs, { SHEET_TAB_HEIGHT, type SheetTab } from './SheetTabs';
+import SheetTabs, { SHEET_TABS_ROW_HEIGHT, type SheetTab } from './SheetTabs';
 import type { AddSheetTab } from '../store/newTaskSheetStore';
 import { navigateTo } from '../navigation/navigationRef';
 import { COPY } from '../constants/copy';
@@ -234,7 +234,7 @@ function SuggestionTile({ type, label, selected, touched, onPress, palette }: Su
 
 const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
   function NewTaskSheet({ visible, uid, onClose, onTaskAdded, customCategories = [], tab = 'todo', onSelectTab, goOutBody }, ref) {
-    const { palette } = useTheme();
+    const { palette, language } = useTheme();
     const insets = useSafeAreaInsets();
 
     // Form state
@@ -326,7 +326,9 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     const sheetTabs = useMemo<SheetTab<AddSheetTab>[]>(() => [
       { key: 'todo',  label: COPY.addSheetTabs.todo,  a11yLabel: COPY.addSheetTabs.todoA11y,  surface: palette.bg,       Icon: CheckIcon },
       { key: 'goOut', label: COPY.addSheetTabs.goOut, a11yLabel: COPY.addSheetTabs.goOutA11y, surface: palette.dayPaper, Icon: PinIcon },
-    ], [palette.bg, palette.dayPaper]);
+      // COPY reads the active language, so the labels follow it.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    ], [palette.bg, palette.dayPaper, language]);
 
     // Android only — iOS keeps KeyboardAvoidingView's `padding` behavior,
     // which resets correctly on its own.
@@ -638,7 +640,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     // The tabs stand above the card, so they come out of the same budget:
     // with the keyboard up they must never go under the status bar.
     const keyboardSafeSheetHeight = keyboardHeight > 0
-      ? Math.max(SCREEN_H - keyboardHeight - insets.top - (SHEET_TAB_HEIGHT + 1), 0)
+      ? Math.max(SCREEN_H - keyboardHeight - insets.top - SHEET_TABS_ROW_HEIGHT, 0)
       : undefined;
     const onGoOut = tab === 'goOut' && goOutBody != null;
 

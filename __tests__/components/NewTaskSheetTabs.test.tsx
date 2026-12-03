@@ -14,7 +14,7 @@
 
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { lightPalette } from '../../src/theme/tokens';
 
 jest.mock('@react-navigation/native', () => ({
@@ -25,14 +25,16 @@ jest.mock('@react-native-firebase/auth/lib/modular', () => ({
   getAuth: () => ({ currentUser: { uid: 'uid-1' } }),
 }));
 jest.mock('@react-native-firebase/auth', () => ({}));
+const mockCreateOuting = jest.fn();
 jest.mock('../../src/services/firestore', () => ({
   addTask: jest.fn(),
-  createOuting: jest.fn(),
+  createOuting: (...args: unknown[]) => mockCreateOuting(...args),
   ensureCurrentDay: jest.fn().mockResolvedValue({ tasks: [] }),
 }));
+const mockAutocomplete = jest.fn();
 jest.mock('../../src/services/maps', () => ({
   ...jest.requireActual('../../src/services/maps'),
-  searchDestinationAutocomplete: jest.fn().mockResolvedValue([]),
+  searchDestinationAutocomplete: (...args: unknown[]) => mockAutocomplete(...args),
 }));
 jest.mock('../../src/services/proximity', () => ({ getLastSearchCoords: () => null }));
 jest.mock('../../src/services/cloudflarePoiFunctions', () => ({
@@ -60,7 +62,7 @@ jest.mock('../../src/services/achievements', () => ({ evaluateAddTaskAchievement
 jest.mock('../../src/navigation/navigationRef', () => ({ navigateTo: jest.fn() }));
 jest.mock('../../src/components/MiniCalendar', () => () => null);
 
-const mockTheme = { dark: false, palette: lightPalette, language: 'en' as const };
+const mockTheme: { dark: boolean; palette: typeof lightPalette; language: 'en' | 'pt-PT' } = { dark: false, palette: lightPalette, language: 'en' };
 jest.mock('../../src/theme', () => ({ useTheme: () => mockTheme }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
@@ -90,6 +92,9 @@ async function settle() {
 }
 
 beforeEach(() => {
+  mockTheme.language = 'en';
+  setCopyLanguage('en');
+  mockAutocomplete.mockResolvedValue([]);
   act(() => { useNewTaskSheetStore.setState({ visible: false, tab: 'todo', prefillPlace: undefined, openCount: 0 }); });
 });
 
@@ -193,11 +198,17 @@ describe('touch', () => {
     expect(inHandle(handle as never, tabs)).toBe(false);
   });
 
-  it('gives each tab a 44 pt tall target', () => {
+  it('gives each tab a 44 pt tall target inside the row, with no vertical hitSlop', () => {
     renderHost();
     act(() => { useNewTaskSheetStore.getState().open(); });
-    const slop = screen.getByTestId('sheet-tab-todo').props.hitSlop;
-    expect(40 + (slop.top ?? 0) + (slop.bottom ?? 0)).toBeGreaterThanOrEqual(44);
+    const rowHeight = StyleSheet.flatten(screen.getByTestId('sheet-tabs').props.style).height;
+    expect(rowHeight).toBeGreaterThanOrEqual(44);
+    for (const id of ['sheet-tab-todo', 'sheet-tab-goOut']) {
+      const tab = screen.getByTestId(id);
+      expect(StyleSheet.flatten(tab.props.style).height).toBeGreaterThanOrEqual(44);
+      expect(tab.props.hitSlop?.top ?? 0).toBe(0);
+      expect(tab.props.hitSlop?.bottom ?? 0).toBe(0);
+    }
   });
 });
 
@@ -223,21 +234,21 @@ describe('accessibility and look', () => {
     renderHost();
     act(() => { useNewTaskSheetStore.getState().open(); });
     const bgOf = (id: string) => StyleSheet.flatten(screen.getByTestId(id).props.style).backgroundColor;
-    expect(bgOf('sheet-tab-todo')).toBe(lightPalette.bg);
-    expect(bgOf('sheet-tab-goOut')).toBe(lightPalette.dayPaper);
+    expect(bgOf('sheet-tab-todo-face')).toBe(lightPalette.bg);
+    expect(bgOf('sheet-tab-goOut-face')).toBe(lightPalette.dayPaper);
     expect(bgOf('new-task-sheet-card')).toBe(lightPalette.bg);
 
     fireEvent.press(screen.getByTestId('sheet-tab-goOut'));
     await settle();
-    expect(bgOf('sheet-tab-todo')).toBe(lightPalette.bg);
-    expect(bgOf('sheet-tab-goOut')).toBe(lightPalette.dayPaper);
+    expect(bgOf('sheet-tab-todo-face')).toBe(lightPalette.bg);
+    expect(bgOf('sheet-tab-goOut-face')).toBe(lightPalette.dayPaper);
     expect(bgOf('new-task-sheet-card')).toBe(lightPalette.dayPaper);
   });
 
   it('has no nudge or animation on the tabs', () => {
     renderHost();
     act(() => { useNewTaskSheetStore.getState().open(); });
-    for (const id of ['sheet-tabs', 'sheet-tab-todo', 'sheet-tab-goOut']) {
+    for (const id of ['sheet-tabs', 'sheet-tab-todo', 'sheet-tab-goOut', 'sheet-tab-todo-face', 'sheet-tab-goOut-face']) {
       const style = StyleSheet.flatten(screen.getByTestId(id).props.style) ?? {};
       expect(style.transform).toBeUndefined();
       expect(style.opacity).toBeUndefined();
@@ -260,5 +271,44 @@ describe('labels', () => {
     setCopyLanguage('pt-PT');
     expect(COPY.addSheetTabs.todo).toBe('Fazer');
     expect(COPY.addSheetTabs.goOut).toBe('Passeio');
+  });
+});
+
+describe('review fixes', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  it('relabels the tabs when the language changes', () => {
+    const view = renderHost();
+    act(() => { useNewTaskSheetStore.getState().open(); });
+    expect(screen.getByText('Go out')).toBeTruthy();
+
+    setCopyLanguage('pt-PT');
+    mockTheme.language = 'pt-PT';
+    view.rerender(<NewTaskSheetHost uid="uid-1" customCategories={[]} onTaskAdded={jest.fn()} />);
+    expect(screen.getByText('Passeio')).toBeTruthy();
+    expect(screen.getByTestId('sheet-tab-goOut').props.accessibilityLabel).toBe('Vou a algum lado');
+  });
+
+  it('a save that lands after the sheet was reopened does not close the new open', async () => {
+    let finishSave: (id: string) => void = () => {};
+    mockCreateOuting.mockImplementation(() => new Promise<string>(resolve => { finishSave = resolve; }));
+    mockAutocomplete.mockResolvedValue([{ placeId: 'n-1', name: 'Belém', address: 'Lisboa', lat: 38.6971, lng: -9.2063 }]);
+    const onTaskAdded = jest.fn();
+    render(<NewTaskSheetHost uid="uid-1" customCategories={[]} onTaskAdded={onTaskAdded} />);
+
+    act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut' }); });
+    fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
+    await waitFor(() => expect(screen.getByTestId('go-out-suggestion')).toBeTruthy());
+    fireEvent.press(screen.getByTestId('go-out-suggestion'));
+    await settle();
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await settle();
+
+    act(() => { useNewTaskSheetStore.getState().close(); });
+    act(() => { useNewTaskSheetStore.getState().open(); });
+    await act(async () => { finishSave('o-1'); await Promise.resolve(); await Promise.resolve(); });
+
+    expect(useNewTaskSheetStore.getState().visible).toBe(true);
+    expect(onTaskAdded).toHaveBeenCalledTimes(1);
   });
 });

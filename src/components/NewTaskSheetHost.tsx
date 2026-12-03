@@ -49,8 +49,11 @@ export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded }:
   }, [visible, tab, openCount]);
   const goOutMounted = goOutOpen === openCount || (visible && tab === 'goOut');
 
-  const onGoOutDone = () => {
-    close();
+  // `session` is the open that started the save. A save that lands after the
+  // sheet was closed and opened again must not close the new open.
+  const onGoOutDone = (session: number) => {
+    const state = useNewTaskSheetStore.getState();
+    if (state.visible && state.openCount === session) { close(); }
     // A day's new lines are tasks: let Today refresh like after a new task.
     onTaskAdded();
   };
@@ -69,7 +72,7 @@ export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded }:
           key={openCount}
           active={visible && tab === 'goOut'}
           prefillPlace={prefillPlace}
-          onDone={onGoOutDone}
+          onDone={() => onGoOutDone(openCount)}
         />
       ) : <></>}
     />
