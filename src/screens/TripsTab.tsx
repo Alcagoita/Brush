@@ -33,7 +33,8 @@ export default function TripsTab({ palette, activeTrips, pastTripGroups, onForge
   const navigation = useNavigation<Nav>();
   const nextUpId = nextUpTripId(activeTrips);
 
-  const addTrip = () => navigation.navigate('TripPlanner', { doneReturnTo: 'Places' });
+  // KAN-414: a day out starts here until the add sheet's Go out tab lands (KAN-526).
+  const addTrip = () => navigation.navigate('GoOut');
   const editDates = (trip: Trip) =>
     navigation.navigate('TripPlanner', { editTripId: trip.id, initialStep: 'dates', doneReturnTo: 'Places' });
   const editArea = (trip: Trip) =>

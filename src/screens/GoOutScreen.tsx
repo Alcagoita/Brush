@@ -1,0 +1,61 @@
+/**
+ * GoOutScreen — KAN-414
+ *
+ * A temporary home for the Go out body until the add sheet's tabs land
+ * (KAN-526), reached from Places → Trips → "Going somewhere?". Rendering
+ * only: GoOutSheetBody draws the card, useGoOut holds the logic.
+ */
+
+import React from 'react';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useTheme } from '../theme';
+import { spacing } from '../theme/tokens';
+import { getScreenKeyboardAvoidingBehavior } from '../utils/keyboardAvoiding';
+import { ChevronLeftIcon } from '../components/AppIcon';
+import GoOutSheetBody from '../components/day/GoOutSheetBody';
+import { useGoOut } from '../hooks/useGoOut';
+import type { RootStackParamList } from '../navigation/AppNavigator';
+import { COPY } from '../constants/copy';
+
+type Nav = NativeStackNavigationProp<RootStackParamList, 'GoOut'>;
+
+export default function GoOutScreen() {
+  const { palette, language } = useTheme();
+  const insets = useSafeAreaInsets();
+  const navigation = useNavigation<Nav>();
+  const goOut = useGoOut({ onDone: () => navigation.goBack(), language });
+
+  return (
+    <KeyboardAvoidingView
+      style={[styles.root, { backgroundColor: palette.bg }]}
+      behavior={getScreenKeyboardAvoidingBehavior()}>
+      <View style={{ paddingTop: insets.top }}>
+        <View style={styles.topBar}>
+          <Pressable
+            style={styles.navBtn}
+            onPress={() => navigation.goBack()}
+            hitSlop={4}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.tripPlannerScreen.backA11y}>
+            <ChevronLeftIcon color={palette.text} size={22} />
+          </Pressable>
+        </View>
+      </View>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
+        <GoOutSheetBody goOut={goOut} />
+      </ScrollView>
+    </KeyboardAvoidingView>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1 },
+  topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.page, paddingVertical: 12 },
+  navBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  content: { paddingHorizontal: spacing.page, paddingTop: 8 },
+});

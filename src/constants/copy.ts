@@ -32,6 +32,11 @@ const COUNT_WORDS = {
  * A count that opens a sentence a person reads: spelled out from one to nine,
  * digits from ten (owner, 2026-11-14; KAN-520).
  */
+/** A place-type label inside a sentence: "Florist" → "florist", "ATM" stays "ATM". */
+function labelInSentence(label: string): string {
+  return /^[A-Z]{2}/.test(label) ? label : label.toLowerCase();
+}
+
 export function countWord(n: number, language: keyof typeof COUNT_WORDS): string {
   return COUNT_WORDS[language][n - 1] ?? String(n);
 }
@@ -425,6 +430,36 @@ const en = {
   dayCard: {
     /** Date block while making a day: "Saturday 22 November, change day". */
     changeDayA11y: (date: string) => `${date}, change day`,
+  },
+
+  // ─── A day out: "I know where" (KAN-414) ───────────────────────────────────
+  // Never "outing", "plan", "planner" or "itinerary": the user reads the place
+  // and the day. The app answers where, never what.
+  goOut: {
+    title:       'Where to?',
+    placeholder: 'A place you have in mind',
+    windowMorning:   'Morning',
+    windowAfternoon: 'Afternoon',
+    windowEvening:   'Evening',
+    windowAllDay:    'All day',
+    linePlaceholder: 'What do you want there?',
+    addLineA11y:     'Add it',
+    removeLineA11y:  (title: string) => `Remove ${title}`,
+    /** Under a line: how many places of its type the app knows there. */
+    knownCount: (n: number, place: string) => `I know ${n === 1 ? 'one' : countWord(n, 'en').toLowerCase()} in ${place}.`,
+    /** Only said after a real, complete answer from Brush's own source. */
+    noneKnown: (label: string) => {
+      const word = labelInSentence(label);
+      return `I don't know ${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word} there yet.`;
+    },
+    bringAlong: (n: number) => n === 1
+      ? 'One thing on your list can be done there'
+      : `${countWord(n, 'en')} things on your list can be done there`,
+    bringAlongTickA11y: (title: string) => `Bring ${title} along`,
+    keep: 'Keep this day',
+    footerAhead: "I'll help when we arrive.",
+    footerHere:  "I'm on it.",
+    keptToast: (place: string, weekday: string) => `${place}, ${weekday}. Kept.`,
   },
 
   // ─── Off-grid window (KAN-246) ─────────────────────────────────────────────
@@ -1715,6 +1750,32 @@ const ptPT: typeof en = {
 
   dayCard: {
     changeDayA11y: (date: string) => `${date}, mudar o dia`,
+  },
+
+  goOut: {
+    title:       'Para onde?',
+    placeholder: 'Um sítio que tens em mente',
+    windowMorning:   'Manhã',
+    windowAfternoon: 'Tarde',
+    windowEvening:   'Noite',
+    windowAllDay:    'Todo o dia',
+    linePlaceholder: 'O que queres fazer lá?',
+    addLineA11y:     'Adicionar',
+    removeLineA11y:  (title: string) => `Tirar ${title}`,
+    // Masculine: what is counted is a "sítio".
+    knownCount: (n: number, place: string) => {
+      const word = n === 1 ? 'um' : n === 2 ? 'dois' : countWord(n, 'pt-PT').toLowerCase();
+      return `Conheço ${word} ${n === 1 ? 'sítio' : 'sítios'} em ${place}.`;
+    },
+    noneKnown: (label: string) => `Ainda não conheço lá: ${labelInSentence(label)}.`,
+    bringAlong: (n: number) => n === 1
+      ? 'Uma coisa da tua lista pode ser feita lá'
+      : `${countWord(n, 'pt-PT')} coisas da tua lista podem ser feitas lá`,
+    bringAlongTickA11y: (title: string) => `Levar ${title}`,
+    keep: 'Guardar este dia',
+    footerAhead: 'Ajudo quando chegarmos.',
+    footerHere:  'Estou a tratar disso.',
+    keptToast: (place: string, weekday: string) => `${place}, ${weekday}. Guardado.`,
   },
 
   offGrid: {

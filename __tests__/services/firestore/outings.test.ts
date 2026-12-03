@@ -1,0 +1,173 @@
+/**
+ * KAN-414 — outings.ts: /users/{uid}/outings/{outingId}.
+ *
+ * Covers:
+ *   - createOuting writes the day, its new lines with outingId, and attaches
+ *     ticked tasks, in one batch (AC 1, AC 5)
+ *   - getOuting / getOutings read it back (AC 1)
+ *   - a task from the normal form carries no outingId (AC 5)
+ *   - Outing cannot express a span, and nothing carries a place id (AC 2, AC 7)
+ *   - an outingId on a task changes no existing task filter (AC 6)
+ */
+
+const mockBatchSet = jest.fn();
+const mockBatchUpdate = jest.fn();
+const mockBatchCommit = jest.fn();
+const mockGetDoc = jest.fn();
+const mockGetDocs = jest.fn();
+const mockAddDoc = jest.fn();
+let mockDocSeq = 0;
+
+jest.mock('@react-native-firebase/firestore', () => ({
+  getFirestore: jest.fn(),
+  collection:   jest.fn((_db: unknown, ...segments: string[]) => ({ path: segments.join('/') })),
+  doc:          jest.fn((parent: { path?: string } | unknown, ...segments: string[]) => {
+    const base = (parent as { path?: string })?.path ?? '';
+    const id = segments.length > 0 ? segments[segments.length - 1] : `auto-${++mockDocSeq}`;
+    return { id, path: [base, ...segments].filter(Boolean).join('/') || `${base}/${id}` };
+  }),
+  writeBatch:   jest.fn(() => ({ set: mockBatchSet, update: mockBatchUpdate, commit: mockBatchCommit })),
+  getDoc:       (...args: unknown[]) => mockGetDoc(...args),
+  getDocs:      (...args: unknown[]) => mockGetDocs(...args),
+  addDoc:       (...args: unknown[]) => mockAddDoc(...args),
+  Timestamp:    { now: jest.fn(() => ({ _now: true })) },
+}));
+
+const mockMarkTasksDirty = jest.fn();
+jest.mock('../../../src/services/taskMutationSignal', () => ({
+  markTasksDirty: () => mockMarkTasksDirty(),
+}));
+
+import { addTask, createOuting, getOuting, getOutings } from '../../../src/services/firestore';
+import { filterActiveTasksForDate } from '../../../src/services/firestore/tasks';
+import type { NewOutingLine } from '../../../src/services/firestore';
+import type { Outing, Task } from '../../../src/types';
+
+const PLACE_ID_FIELD = /place.?id|placeRef|fsq|osm.?id|google.?id/i;
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockDocSeq = 0;
+  mockBatchCommit.mockResolvedValue(undefined);
+});
+
+describe('createOuting', () => {
+  it('writes the day, its lines with outingId, and the ticked tasks in one batch', async () => {
+    const id = await createOuting(
+      'uid-1',
+      { destination: 'Belém', centerLat: 38.6971, centerLng: -9.2063, date: '2026-12-05', window: 'afternoon' },
+      [
+        { title: 'Withdraw cash', category: 'personal', poi: 'atm' },
+        { title: 'See Jerónimos', category: 'personal', poi: 'historical_landmark' },
+      ],
+      ['task-old'],
+    );
+
+    expect(id).toBe('auto-1');
+    expect(mockBatchCommit).toHaveBeenCalledTimes(1);
+
+    const [outingSet, cashSet, landmarkSet] = mockBatchSet.mock.calls;
+    expect(outingSet[0].path).toContain('users/uid-1/outings');
+    expect(outingSet[1]).toEqual({
+      destination: 'Belém', centerLat: 38.6971, centerLng: -9.2063, date: '2026-12-05', window: 'afternoon',
+      createdAt: { _now: true },
+    });
+    expect(cashSet[1]).toEqual({
+      title: 'Withdraw cash', category: 'personal', poi: 'atm', done: false, outingId: 'auto-1', createdAt: { _now: true },
+    });
+    // AC 8: the landmark line is written exactly like the errand.
+    expect(Object.keys(landmarkSet[1]).sort()).toEqual(Object.keys(cashSet[1]).sort());
+    expect(landmarkSet[1].outingId).toBe('auto-1');
+
+    expect(mockBatchUpdate).toHaveBeenCalledTimes(1);
+    expect(mockBatchUpdate.mock.calls[0][0].path).toBe('users/uid-1/tasks/task-old');
+    expect(mockBatchUpdate.mock.calls[0][1]).toEqual({ outingId: 'auto-1' });
+    expect(mockMarkTasksDirty).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows an empty list', async () => {
+    await createOuting('uid-1', { destination: 'Belém', centerLat: 1, centerLng: 2, date: '2026-12-05' }, [], []);
+    expect(mockBatchSet).toHaveBeenCalledTimes(1);
+    expect(mockBatchUpdate).not.toHaveBeenCalled();
+    expect(mockMarkTasksDirty).not.toHaveBeenCalled();
+  });
+
+  it('writes no place id on the day or its lines (AC 7)', async () => {
+    await createOuting(
+      'uid-1',
+      { destination: 'Belém', centerLat: 1, centerLng: 2, date: '2026-12-05' },
+      [{ title: 'See the tower', category: 'personal', poi: 'historical_landmark' }],
+      [],
+    );
+    for (const [, data] of mockBatchSet.mock.calls) {
+      for (const key of Object.keys(data)) { expect(key).not.toMatch(PLACE_ID_FIELD); }
+    }
+  });
+});
+
+describe('reading a day back', () => {
+  it('getOuting maps the doc', async () => {
+    mockGetDoc.mockResolvedValue({
+      id: 'o-1',
+      exists: () => true,
+      data: () => ({ destination: 'Belém', centerLat: 1, centerLng: 2, date: '2026-12-05' }),
+    });
+    expect(await getOuting('uid-1', 'o-1')).toEqual({
+      id: 'o-1', destination: 'Belém', centerLat: 1, centerLng: 2, date: '2026-12-05',
+    });
+  });
+
+  it('getOuting returns null for a missing doc', async () => {
+    mockGetDoc.mockResolvedValue({ exists: () => false });
+    expect(await getOuting('uid-1', 'gone')).toBeNull();
+  });
+
+  it('getOutings maps every doc', async () => {
+    mockGetDocs.mockResolvedValue({
+      docs: [{ id: 'o-1', data: () => ({ destination: 'Belém', date: '2026-12-05' }) }],
+    });
+    expect(await getOutings('uid-1')).toEqual([{ id: 'o-1', destination: 'Belém', date: '2026-12-05' }]);
+  });
+});
+
+describe('the normal task form', () => {
+  it('creates a task with no outingId (AC 5)', async () => {
+    mockAddDoc.mockResolvedValue({ id: 't-1' });
+    await addTask('uid-1', { title: 'Buy milk', category: 'errands', done: false, poi: 'supermarket' } as Parameters<typeof addTask>[1]);
+    expect(mockAddDoc.mock.calls[0][1]).not.toHaveProperty('outingId');
+  });
+});
+
+describe('the Outing shape', () => {
+  it('has a single date and no way to express a span (AC 2)', () => {
+    type Keys = keyof Outing;
+    // Compile-time: these must be `never` while Outing has no such fields.
+    const noEndDate: Extract<Keys, 'endDate' | 'startDate' | 'areaRadius' | 'expiresAt' | 'cacheAreaId'> extends never ? true : false = true;
+    expect(noEndDate).toBe(true);
+
+    const day: Outing = {
+      id: 'o', destination: 'Belém', centerLat: 1, centerLng: 2, date: '2026-12-05', createdAt: {} as Outing['createdAt'],
+    };
+    expect(Object.keys(day)).not.toContain('endDate');
+    expect(Object.keys(day)).not.toContain('areaRadius');
+  });
+
+  it('carries no place id field, and neither does a line it creates (AC 7)', () => {
+    // A line is written from NewOutingLine plus done/outingId/createdAt (see createOuting).
+    const noPlaceId: Extract<keyof Outing | keyof NewOutingLine, `${string}PlaceId` | `${string}placeId` | 'placeId' | 'placeRef'> extends never ? true : false = true;
+    expect(noPlaceId).toBe(true);
+  });
+});
+
+describe('existing task filters (AC 6)', () => {
+  it('return the same tasks whether or not they carry an outingId', () => {
+    const base: Task[] = [
+      { id: 'a', title: 'A', category: 'errands', done: false, createdAt: {} } as Task,
+      { id: 'b', title: 'B', category: 'errands', done: false, date: '2026-12-09', createdAt: {} } as Task,
+      { id: 'c', title: 'C', category: 'errands', done: false, date: '2026-12-01', createdAt: {} } as Task,
+    ];
+    const withDay = base.map(t => ({ ...t, outingId: 'o-1' }));
+    const ids = (tasks: Task[]) => filterActiveTasksForDate(tasks, '2026-12-03').map(t => t.id);
+    expect(ids(withDay)).toEqual(ids(base));
+  });
+});

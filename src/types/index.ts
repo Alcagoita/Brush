@@ -373,6 +373,11 @@ export interface Task {
    */
   completedTripId?: string;
   /**
+   * KAN-414 — the day out (`Outing`) this task belongs to. Undefined for every
+   * ordinary task, which behaves exactly as before.
+   */
+  outingId?: string;
+  /**
    * The date (YYYY-MM-DD) on which a geofence-entry notification was last
    * fired for this task. Suppresses repeat alerts on the same day (KAN-24).
    */
@@ -1288,6 +1293,37 @@ export interface Trip {
    * Tuesday hike is not a trip memory.
    */
   kind?: 'offgrid';
+  createdAt: FirebaseFirestoreTypes.Timestamp;
+}
+
+/** The coarse part of the day a day out is for (KAN-414). Never a clock time. */
+export type OutingWindow = 'morning' | 'afternoon' | 'evening' | 'allDay';
+
+/**
+ * /users/{uid}/outings/{outingId} — a day out (KAN-414): one place, one day,
+ * and the things the user wants out of it (tasks join by `Task.outingId`).
+ *
+ * Deliberately not a `Trip`: no radius, no cache area, no expiry, no end date.
+ * Anything longer than one day is a trip. The place is a label and a centre —
+ * never a place id (KAN-353).
+ */
+export interface Outing {
+  id: string;
+  /** "Belém" — as the user chose it. */
+  destination: string;
+  centerLat: number;
+  centerLng: number;
+  /** YYYY-MM-DD — the one day. */
+  date: string;
+  window?: OutingWindow;
+  /** The learned trip area this day sits inside, when there is one. */
+  tripId?: string;
+  /** KAN-530: one notification that morning, only when switched on. */
+  notifyMorning?: boolean;
+  /** KAN-415: when the user arrived. */
+  arrivedAt?: FirebaseFirestoreTypes.Timestamp;
+  /** KAN-532: a memory of a day nobody set up. */
+  unplanned?: boolean;
   createdAt: FirebaseFirestoreTypes.Timestamp;
 }
 
