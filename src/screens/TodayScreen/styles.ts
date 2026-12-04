@@ -166,6 +166,11 @@ export const styles = StyleSheet.create({
   rowPad: {
     paddingHorizontal: spacing.page,
   },
+  // KAN-530 — the quiet row for the days before a day out.
+  quietRow: {
+    paddingHorizontal: spacing.page,
+    marginTop:         12,
+  },
   debugRowText: {
     paddingVertical: 14,
   },

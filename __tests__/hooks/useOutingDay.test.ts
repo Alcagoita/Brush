@@ -26,6 +26,10 @@ jest.mock('../../src/services/firestore/outings', () => ({
   answerKeepsakes: (...a: unknown[]) => mockAnswerKeepsakes(...a),
   markOutingSeen: (...a: unknown[]) => mockMarkSeen(...a),
 }));
+const mockCancelMorning = jest.fn();
+jest.mock('../../src/services/notifications', () => ({
+  cancelDayMorning: (...a: unknown[]) => mockCancelMorning(...a),
+}));
 jest.mock('@react-native-firebase/firestore', () => ({
   Timestamp: { now: () => { const at = new Date(); return { toMillis: () => at.getTime(), toDate: () => at }; } },
 }));
@@ -69,6 +73,7 @@ beforeEach(() => {
   mockSetKeepsakeCount.mockResolvedValue(undefined);
   mockAnswerKeepsakes.mockResolvedValue(undefined);
   mockMarkSeen.mockResolvedValue(undefined);
+  mockCancelMorning.mockResolvedValue(undefined);
   mockGetOutingTasks.mockResolvedValue([]);
   brush.mockResolvedValue(true);
 });
@@ -89,6 +94,22 @@ function setup(coords: Fix, places: Places = NO_PLACES) {
 // A place `metres` north of a fix.
 const placeAt = (name: string, fix: { lat: number; lng: number }, metres: number) =>
   ({ placeId: `id-${name}`, name, lat: fix.lat + metres / 111_320, lng: fix.lng, distanceMeters: metres }) as unknown as NearbyPlace;
+
+it('cancels the morning notification on arrival and offers the nearest waiting day while waiting (KAN-530)', async () => {
+  mockGetOutings.mockResolvedValue([
+    day({ id: 'o-far', date: '2026-12-20' }),
+    day({ id: 'o-late', date: '2026-12-08' }),
+    day({ id: 'o-near', date: TODAY }),
+  ]);
+  const { result, rerender } = setup(north(10_000));
+  await waitFor(() => expect(result.current.upcoming?.id).toBe('o-near'));
+  expect(mockCancelMorning).not.toHaveBeenCalled();
+
+  rerender({ c: north(1_000) });
+  await waitFor(() => expect(result.current.state).toBe('live'));
+  expect(mockCancelMorning).toHaveBeenCalledWith('o-near');
+  expect(result.current.upcoming?.id).toBe('o-late');
+});
 
 it('shows no section while waiting, then arrives within 1 500 m (AC 2)', async () => {
   mockGetOutings.mockResolvedValue([day()]);

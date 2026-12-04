@@ -25,6 +25,10 @@ jest.mock('../../src/services/firestore', () => ({
   getAllOutingTasks: (...a: unknown[]) => mockGetAllOutingTasks(...a),
   forgetOuting: (...a: unknown[]) => mockForgetOuting(...a),
 }));
+const mockCancelDayMorning = jest.fn().mockResolvedValue(undefined);
+jest.mock('../../src/services/notifications', () => ({
+  cancelDayMorning: (...a: unknown[]) => mockCancelDayMorning(...a),
+}));
 jest.mock('../../src/services/tripActions', () => ({ forgetTrip: jest.fn() }));
 jest.mock('../../src/services/tripDownload', () => ({ refreshTripArea: jest.fn() }));
 jest.mock('../../src/services/habitatCache');
@@ -69,6 +73,8 @@ it('forgets a day at once: the memory goes, its tasks and learned areas stay (AC
   act(() => { result.current.forgetDay(result.current.pastDayGroups[0].outings[0]); });
   expect(result.current.pastDayGroups).toEqual([]);
   expect(mockForgetOuting).toHaveBeenCalledWith('u1', 'Cascais');
+  // Its morning notification goes with it (KAN-530).
+  expect(mockCancelDayMorning).toHaveBeenCalledWith('Cascais');
   expect(result.current.dayTasks.Cascais.map(t => t.id)).toEqual(['b']);
   for (const fn of Object.values(habitat)) {
     if (jest.isMockFunction(fn)) { expect(fn).not.toHaveBeenCalled(); }

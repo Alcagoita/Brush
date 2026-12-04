@@ -54,6 +54,8 @@ import ErrandBundleCard from '../../components/ErrandBundleCard';
 import TripSuggestionCard from '../../components/TripSuggestionCard';
 import NewTaskSheetHost from '../../components/NewTaskSheetHost';
 import DaySection from '../../components/day/DaySection';
+import DayCardRow from '../../components/day/DayCardRow';
+import { dayBeforeRow } from '../../services/dayBefore';
 import { useOutingDay } from '../../hooks/useOutingDay';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
 import { RootStackParamList } from '../../navigation/AppNavigator';
@@ -217,6 +219,20 @@ export default function TodayScreen() {
     if (dayId) { navigation.navigate('Day', { outingId: dayId }); }
   }, [navigation, dayId]);
 
+  // KAN-530 — the days before: the one quiet row, below Nearby, above the list.
+  // It is the only row that lives in this slot so far; each later one registers
+  // here, and the slot never shows more than one.
+  const upcomingDay = outingDay.upcoming;
+  const upcomingRow = useMemo(() => {
+    if (!upcomingDay) { return null; }
+    const count = tasks.filter(t => t.outingId === upcomingDay.id && !t.done).length;
+    return dayBeforeRow(upcomingDay, outingDay.today, count, language);
+  }, [upcomingDay, tasks, outingDay.today, language]);
+  const openUpcoming = useCallback(() => {
+    // A waiting day is edited on the Go out card, as from the Trips tab (KAN-417).
+    if (upcomingDay) { useNewTaskSheetStore.getState().open({ tab: 'goOut', editOutingId: upcomingDay.id }); }
+  }, [upcomingDay]);
+
   // ── "One trip for all of these" entry row (KAN-281) ───────────────────────────
   // Pure sync check against data already in memory — no Firestore, no network,
   // nothing async. Visible when there's more than one open POI task AND at
@@ -346,6 +362,18 @@ export default function TodayScreen() {
         />
       )}
 
+      {/* ── The days before a day out (KAN-530) — one quiet row ── */}
+      {upcomingRow ? (
+        <View style={styles.quietRow}>
+          <DayCardRow
+            date={upcomingRow.date}
+            title={upcomingRow.title}
+            sub={upcomingRow.sub}
+            onPress={openUpcoming}
+          />
+        </View>
+      ) : null}
+
       {/* ── A day out, live, or its memory once ended (KAN-415, KAN-416) ── */}
       {outingDay.day && outingDay.state ? (
         <DaySection
@@ -385,6 +413,7 @@ export default function TodayScreen() {
     dayId, outingDay.day, outingDay.today, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
     outingDay.leftAsked, outingDay.answerLeft,
+    upcomingRow, openUpcoming,
   ]);
 
   const listFooter = useMemo(() => (

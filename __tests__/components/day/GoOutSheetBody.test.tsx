@@ -63,6 +63,15 @@ jest.mock('../../../src/services/firestore', () => ({
   updateOuting: (...args: unknown[]) => mockUpdateOuting(...args),
 }));
 
+const mockEnsurePermission = jest.fn();
+const mockScheduleMorning = jest.fn();
+const mockCancelMorning = jest.fn();
+jest.mock('../../../src/services/notifications', () => ({
+  ensureNotificationPermission: (...args: unknown[]) => mockEnsurePermission(...args),
+  scheduleDayMorning: (...args: unknown[]) => mockScheduleMorning(...args),
+  cancelDayMorning: (...args: unknown[]) => mockCancelMorning(...args),
+}));
+
 const mockShowToast = jest.fn();
 jest.mock('../../../src/store/toastStore', () => ({
   useToastStore: { getState: () => ({ showToast: mockShowToast }) },
@@ -115,6 +124,9 @@ beforeEach(() => {
   mockEnsureCurrentDay.mockResolvedValue({ tasks: [] });
   mockPoiAll.mockResolvedValue({ results: {} });
   mockCreateOuting.mockResolvedValue('o-1');
+  mockEnsurePermission.mockResolvedValue(true);
+  mockScheduleMorning.mockResolvedValue(undefined);
+  mockCancelMorning.mockResolvedValue(undefined);
   mockInfer.mockImplementation(async (title: string) => (
     /cash/i.test(title) ? 'atm' : /flower/i.test(title) ? 'florist' : /meds/i.test(title) ? 'pharmacy' : null
   ));
@@ -383,6 +395,64 @@ describe('keep this day (AC 1, AC 5)', () => {
     render(<Harness />);
     await flush();
     expect(screen.queryByTestId('go-out-keep')).toBeNull();
+  });
+});
+
+// ─── KAN-530: "Tell me that morning" ─────────────────────────────────────────
+
+describe('the morning notification switch (KAN-530)', () => {
+  const sw = () => screen.getByTestId('go-out-tell-morning');
+
+  it('is off by default and absent before a place is chosen', async () => {
+    render(<Harness />);
+    await flush();
+    expect(screen.queryByTestId('go-out-tell-morning')).toBeNull();
+    await choose(BELEM);
+    expect(sw().props.value).toBe(false);
+  });
+
+  it('left off: nothing is scheduled and the day does not carry the flag', async () => {
+    render(<Harness />);
+    await choose(BELEM);
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    expect(mockEnsurePermission).not.toHaveBeenCalled();
+    expect(mockScheduleMorning).not.toHaveBeenCalled();
+    expect(mockCreateOuting.mock.calls[0][1]).not.toHaveProperty('notifyMorning');
+  });
+
+  it('on, once allowed: the day carries it and exactly one is scheduled for its date', async () => {
+    render(<Harness />);
+    await choose(BELEM);
+    await addLine('Say hello');
+    await act(async () => { fireEvent(sw(), 'valueChange', true); });
+    await flush();
+    expect(sw().props.value).toBe(true);
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    expect(mockCreateOuting.mock.calls[0][1]).toMatchObject({ notifyMorning: true });
+    expect(mockScheduleMorning).toHaveBeenCalledTimes(1);
+    expect(mockScheduleMorning).toHaveBeenCalledWith({ outingId: 'o-1', destination: 'Belém', date: todayISO(), count: 1 });
+  });
+
+  it('permission refused: the switch stays off, with no error text, and nothing is scheduled', async () => {
+    mockEnsurePermission.mockResolvedValue(false);
+    render(<Harness />);
+    await choose(BELEM);
+    await act(async () => { fireEvent(sw(), 'valueChange', true); });
+    await flush();
+    expect(sw().props.value).toBe(false);
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    expect(mockScheduleMorning).not.toHaveBeenCalled();
+    expect(mockCreateOuting.mock.calls[0][1]).not.toHaveProperty('notifyMorning');
+  });
+
+  it('is not offered when already there: no morning to wait for', async () => {
+    mockCoords = { lat: BELEM.lat, lng: BELEM.lng };
+    render(<Harness />);
+    await choose(BELEM);
+    expect(screen.queryByTestId('go-out-tell-morning')).toBeNull();
   });
 });
 

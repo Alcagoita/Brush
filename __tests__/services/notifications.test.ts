@@ -22,6 +22,10 @@ import {
   scheduleTaskReminder,
   scheduleDatedTaskHandoff,
   cancelDatedTaskHandoff,
+  scheduleDayMorning,
+  cancelDayMorning,
+  ensureNotificationPermission,
+  CHANNEL_DAY_MORNING,
   DATED_TASK_ACTION_FORGET,
   DATED_TASK_ACTION_TOMORROW,
 } from '../../src/services/notifications';
@@ -35,6 +39,7 @@ const mockCreateTriggerNotification  = jest.fn().mockResolvedValue(undefined);
 const mockCancelNotification         = jest.fn().mockResolvedValue(undefined);
 const mockDisplayNotification        = jest.fn().mockResolvedValue(undefined);
 const mockSetNotificationCategories  = jest.fn().mockResolvedValue(undefined);
+const mockRequestPermission          = jest.fn().mockResolvedValue({ authorizationStatus: 1 });
 
 jest.mock('@notifee/react-native', () => ({
   __esModule: true,
@@ -44,8 +49,10 @@ jest.mock('@notifee/react-native', () => ({
     cancelNotification:          (...args: any[]) => mockCancelNotification(...args),
     displayNotification:         (...args: any[]) => mockDisplayNotification(...args),
     setNotificationCategories:   (...args: any[]) => mockSetNotificationCategories(...args),
+    requestPermission:           (...args: any[]) => mockRequestPermission(...args),
   },
-  AndroidImportance: { DEFAULT: 3, HIGH: 4 },
+  AndroidImportance: { LOW: 2, DEFAULT: 3, HIGH: 4 },
+  AuthorizationStatus: { DENIED: 0, AUTHORIZED: 1 },
   AndroidVisibility: { PUBLIC: 1 },
   TriggerType:       { TIMESTAMP: 0 },
 }));
@@ -185,6 +192,52 @@ describe('scheduleTaskReminder', () => {
     const { date, time } = futureDateTime();
     await scheduleTaskReminder({ taskId: 't1', taskTitle: 'Buy milk', date, time });
     expect(mockCancelNotification).toHaveBeenCalledWith('task-reminder-t1');
+  });
+});
+
+describe('the morning of a day out (KAN-530)', () => {
+  const inTwoDays = () => ymd(new Date(Date.now() + 2 * 86_400_000));
+
+  it('schedules exactly one at 09:00 on the day, on its own LOW channel, opening Today', async () => {
+    const date = inTwoDays();
+    await scheduleDayMorning({ outingId: 'o1', destination: 'Belém', date, count: 4 });
+    expect(mockCreateTriggerNotification).toHaveBeenCalledTimes(1);
+    const [notification, trigger] = mockCreateTriggerNotification.mock.calls[0];
+    const at = new Date(trigger.timestamp);
+    expect([ymd(at), at.getHours(), at.getMinutes()]).toEqual([date, 9, 0]);
+    expect(notification.id).toBe('day-morning-o1');
+    expect(notification.title).toBe('Belém');
+    expect(notification.body).toBe('Today. Four things waiting.');
+    expect(notification.android.channelId).toBe(CHANNEL_DAY_MORNING);
+    expect(notification.data).toEqual({ screen: 'Today' });
+    expect(mockCreateChannel).toHaveBeenCalledWith(expect.objectContaining({ id: CHANNEL_DAY_MORNING, importance: 2, vibration: false }));
+    expect(CHANNEL_DAY_MORNING).not.toBe('high-accuracy');
+  });
+
+  it('says just "Today." for an empty list', async () => {
+    await scheduleDayMorning({ outingId: 'o1', destination: 'Belém', date: inTwoDays(), count: 0 });
+    expect(mockCreateTriggerNotification.mock.calls[0][0].body).toBe('Today.');
+  });
+
+  it('moves it when the day changes: the same id is replaced, never doubled', async () => {
+    await scheduleDayMorning({ outingId: 'o1', destination: 'Belém', date: inTwoDays(), count: 1 });
+    expect(mockCancelNotification).toHaveBeenCalledWith('day-morning-o1');
+  });
+
+  it('schedules nothing once 09:00 has passed', async () => {
+    await scheduleDayMorning({ outingId: 'o1', destination: 'Belém', date: ymd(new Date(Date.now() - 86_400_000)), count: 1 });
+    expect(mockCreateTriggerNotification).not.toHaveBeenCalled();
+  });
+
+  it('cancels by the day id', async () => {
+    await cancelDayMorning('o1');
+    expect(mockCancelNotification).toHaveBeenCalledWith('day-morning-o1');
+  });
+
+  it('asks the system once and reports whether it was allowed', async () => {
+    expect(await ensureNotificationPermission()).toBe(true);
+    mockRequestPermission.mockResolvedValueOnce({ authorizationStatus: 0 });
+    expect(await ensureNotificationPermission()).toBe(false);
   });
 });
 

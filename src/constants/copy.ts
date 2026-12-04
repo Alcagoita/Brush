@@ -522,6 +522,19 @@ const en = {
     footerAhead: "I'll help when we arrive.",
     footerHere:  "I'm on it.",
     keptToast: (place: string, weekday: string) => `${place}, ${weekday}. Kept.`,
+    /** KAN-530 — the days before: one quiet row on Today. */
+    rowOn:       (place: string, weekday: string) => `${place} on ${weekday}`,
+    rowTomorrow: (place: string) => `${place} tomorrow`,
+    rowToday:    (place: string) => `${place} today`,
+    /** Under the row: the count, in words when it opens the line. */
+    rowSub: (n: number) => (n === 1 ? 'One thing' : `${countWord(n, 'en')} things`),
+    /** The one opt-in switch on the Go out card. */
+    tellMeMorning: 'Tell me that morning',
+    /** The morning notification (09:00 on the day). */
+    morningTitle: (place: string) => place,
+    morningBody: (n: number) => (n === 0 ? 'Today.' : `Today. ${n === 1 ? 'One thing' : `${countWord(n, 'en')} things`} waiting.`),
+    /** The notification channel's name in Android settings. */
+    morningChannel: 'Days coming up',
   },
 
   // ─── Off-grid window (KAN-246) ─────────────────────────────────────────────
@@ -1905,6 +1918,14 @@ const ptPT: typeof en = {
     footerAhead: 'Ajudo quando chegarmos.',
     footerHere:  'Estou a tratar disso.',
     keptToast: (place: string, weekday: string) => `${place}, ${weekday}. Guardado.`,
+    rowOn:       (place: string, weekday: string) => `${place} ${/^(s[áa]bado|domingo)/i.test(weekday) ? 'no' : 'na'} ${weekday}`,
+    rowTomorrow: (place: string) => `${place} amanhã`,
+    rowToday:    (place: string) => `${place} hoje`,
+    rowSub: (n: number) => (n === 1 ? 'Uma coisa' : `${countWord(n, 'pt-PT')} coisas`),
+    tellMeMorning: 'Avisa-me nessa manhã',
+    morningTitle: (place: string) => place,
+    morningBody: (n: number) => (n === 0 ? 'Hoje.' : `Hoje. ${n === 1 ? 'Uma coisa' : `${countWord(n, 'pt-PT')} coisas`} à espera.`),
+    morningChannel: 'Dias que aí vêm',
   },
 
   offGrid: {
