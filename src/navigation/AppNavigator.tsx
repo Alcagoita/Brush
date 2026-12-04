@@ -33,6 +33,7 @@ import TripPlannerScreen from '../screens/TripPlannerScreen';
 import OffGridScreen from '../screens/OffGridScreen';
 import PlacesIKnowScreen from '../screens/PlacesIKnowScreen';
 import GoOutScreen from '../screens/GoOutScreen';
+import DayScreen from '../screens/DayScreen';
 import HomeAddressScreen from '../screens/HomeAddressScreen';
 import WhereWeveBeenScreen from '../screens/WhereWeveBeenScreen';
 import ItineraryOptionsScreen from '../screens/ItineraryOptionsScreen';
@@ -88,6 +89,8 @@ export type RootStackParamList = {
   PlacesIKnow: undefined;
   /** A day out: one place, one day (KAN-414). Reached from Places → Trips until the add sheet's Go out tab lands (KAN-526). */
   GoOut: undefined;
+  /** A day out opened from Today's section (KAN-415). */
+  Day: { outingId: string };
   /** Places — brands + trips + past trips, behind the Lantern pill (KAN-304). */
   Places: undefined;
   /** Explicit home address — set/edit/clear (KAN-247). */
@@ -138,6 +141,7 @@ export default function AppNavigator() {
       <Stack.Screen name="OffGrid"                    component={OffGridScreen} />
       <Stack.Screen name="PlacesIKnow"                component={PlacesIKnowScreen} />
       <Stack.Screen name="GoOut"                      component={GoOutScreen} />
+      <Stack.Screen name="Day"                        component={DayScreen} />
       <Stack.Screen name="Places"                     component={PlacesScreen} />
       <Stack.Screen name="HomeAddress"                component={HomeAddressScreen} />
       <Stack.Screen name="WhereWeveBeen"              component={WhereWeveBeenScreen} />

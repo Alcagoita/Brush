@@ -55,7 +55,8 @@ export function lineKind(line: Pick<GoOutLine, 'poi' | 'poiBrand'>): PlaceKind |
 }
 
 /** Type and brand for a typed line: the add sheet's inference, nothing new. */
-async function resolveLine(title: string): Promise<Pick<GoOutLine, 'poi' | 'poiBrand'>> {
+/** The kind of place a line names, if any (shared with the opened day, KAN-415). */
+export async function resolveLine(title: string): Promise<Pick<GoOutLine, 'poi' | 'poiBrand'>> {
   const poi = await inferPoiForQuickAdd(title);
   if (!poi) { return {}; }
   if (poiTypeRequiresBrand(poi)) {

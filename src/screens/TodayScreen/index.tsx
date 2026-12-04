@@ -53,6 +53,8 @@ import { useMallCard } from '../../hooks/useMallCard';
 import ErrandBundleCard from '../../components/ErrandBundleCard';
 import TripSuggestionCard from '../../components/TripSuggestionCard';
 import NewTaskSheetHost from '../../components/NewTaskSheetHost';
+import DaySection from '../../components/day/DaySection';
+import { useOutingDay } from '../../hooks/useOutingDay';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
 import { RootStackParamList } from '../../navigation/AppNavigator';
 import { useTodayScreen } from '../../hooks/useTodayScreen';
@@ -134,6 +136,15 @@ export default function TodayScreen() {
 
   const [nearbyHasContent, setNearbyHasContent] = useState(false);
 
+  // ── A day out on its day (KAN-415): a section above the list, never a mode ──
+  const outingDay = useOutingDay(uid, coords, handleToggle, refresh);
+  const { reload: reloadDays, reloadIfNewDay } = outingDay;
+  const dayId = outingDay.day?.id ?? null;
+  // Today's list refreshes; the day's section re-reads with it.
+  const refreshAll = useCallback(async () => {
+    await Promise.all([refresh(), reloadDays()]);
+  }, [refresh, reloadDays]);
+
   // Refresh tasks on focus — but only when a real mutation happened
   // somewhere since the last load (a task edited/added/deleted, a shared
   // task accepted, an import, a toggle from CalendarScreen). Every task
@@ -146,8 +157,8 @@ export default function TodayScreen() {
   useFocusEffect(useCallback(() => {
     if (!hasFocusedOnce.current) { hasFocusedOnce.current = true; return; }
     void ensureCurrentDay();
-    if (consumeTasksDirty()) { void refresh(); }
-  }, [ensureCurrentDay, refresh]));
+    if (consumeTasksDirty()) { void refreshAll(); } else { reloadIfNewDay(); }
+  }, [ensureCurrentDay, refreshAll, reloadIfNewDay]));
 
   // ── New Task sheet open trigger ───────────────────────────────────────────────
   // Visibility lives in useNewTaskSheetStore, NOT screen state. `openSheet` is
@@ -190,7 +201,17 @@ export default function TodayScreen() {
   );
 
   // ── Mall Nearby card (KAN-514) — null outside a centre or without its inventory ──
-  const mallCard = useMallCard(placeContext, sortedTasks, learnedPlaces);
+  const mallCard = useMallCard(placeContext, sortedTasks, learnedPlaces, dayId);
+
+  // The day's things sit in its section, above the rest of the list — moved,
+  // not hidden. Nearby and the mall card still get every task.
+  const listTasks = useMemo(
+    () => (dayId ? sortedTasks.filter(t => t.outingId !== dayId) : sortedTasks),
+    [sortedTasks, dayId],
+  );
+  const openDay = useCallback(() => {
+    if (dayId) { navigation.navigate('Day', { outingId: dayId }); }
+  }, [navigation, dayId]);
 
   // ── "One trip for all of these" entry row (KAN-281) ───────────────────────────
   // Pure sync check against data already in memory — no Firestore, no network,
@@ -236,7 +257,8 @@ export default function TodayScreen() {
 
   // ── Empty state flag ──────────────────────────────────────────────────────────
   const isBusy = isLoading || isRefreshing;
-  const isEmpty = !isBusy && !error && tasks.length === 0;
+  // A day out shown on Today keeps the list open, even with nothing else waiting.
+  const isEmpty = !isBusy && !error && tasks.length === 0 && !outingDay.day;
 
   // ── Virtualized task list (KAN-157 follow-up) ─────────────────────────────────
   // The active list can hold every undated task plus dated tasks whose selected
@@ -295,6 +317,7 @@ export default function TodayScreen() {
         tasks={sortedTasks}
         nearbyPoiType={nearbyPoiType}
         poiPlaces={poiPlaces}
+        dayId={dayId}
         onRefreshLocation={refreshProximity}
         onHasContent={setNearbyHasContent}
       />
@@ -319,6 +342,18 @@ export default function TodayScreen() {
         />
       )}
 
+      {/* ── A day out, live or just ended (KAN-415) ── */}
+      {outingDay.day && outingDay.state ? (
+        <DaySection
+          key={outingDay.day.id}
+          day={outingDay.day}
+          state={outingDay.state}
+          lines={outingDay.lines}
+          onToggle={outingDay.toggleLine}
+          onOpen={openDay}
+        />
+      ) : null}
+
       {/* ── Task list section header ── */}
       <View style={[styles.sectionHeaderBlock, (nearbyHasContent || !!errandBundle || !!tripSuggestion) && { marginTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.line }]}>
         <View style={styles.sectionHeader}>
@@ -336,6 +371,7 @@ export default function TodayScreen() {
     errandBundle, dismissErrandBundle,
     errandBundleLeisure,
     tripSuggestion, dismissTripSuggestion, handleTripSuggestionPress, language,
+    dayId, outingDay.day, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
   ]);
 
   const listFooter = useMemo(() => (
@@ -455,7 +491,7 @@ export default function TodayScreen() {
               styles.scrollContent,
               { backgroundColor: palette.bg },
             ]}
-            data={isBusy ? [] : sortedTasks}
+            data={isBusy ? [] : listTasks}
             renderItem={renderTask}
             keyExtractor={keyExtractor}
             ListHeaderComponent={listHeader}
@@ -534,7 +570,7 @@ export default function TodayScreen() {
           TodayScreen — only the host re-renders on a visibility toggle. */}
       <NewTaskSheetHost
         uid={uid ?? ''}
-        onTaskAdded={refresh}
+        onTaskAdded={refreshAll}
         customCategories={customCategories}
       />
 

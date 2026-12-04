@@ -17,8 +17,7 @@ import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '../../theme';
 import { fonts, radius } from '../../theme/tokens';
 import { COPY } from '../../constants/copy';
-import { localPoiLabel } from '../../services/poiTypeCache';
-import { isCatalogPoiType, poiCatalogLabel } from '../../types';
+import { placeTypeLabel } from './placeTypeLabel';
 import { addLocalDays, dayDateParts, todayISO } from '../../utils/date';
 import { CheckIcon, CloseIcon, PlusIcon } from '../AppIcon';
 import MiniCalendar from '../MiniCalendar';
@@ -26,11 +25,6 @@ import DayCard, { DayCardFooterText } from './DayCard';
 import DayLine from './DayLine';
 import type { useGoOut } from '../../hooks/useGoOut';
 import type { OutingWindow } from '../../types';
-
-/** A place type's name, as the add sheet shows it. */
-function placeTypeLabel(type: string): string {
-  return isCatalogPoiType(type) ? poiCatalogLabel(type) : localPoiLabel(type);
-}
 
 type GoOut = ReturnType<typeof useGoOut>;
 

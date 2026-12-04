@@ -15,7 +15,8 @@
  *   • Candidates per task: the user's learned brand first, then lowest floor,
  *     then name.
  *   • Rows: by their shown candidate's lowest floor, lowest first, no floor
- *     last; ties keep the task list's own order. Sorted once, when built —
+ *     last; on the same floor a live day out's tasks come first (KAN-415);
+ *     other ties keep the task list's own order. Nothing is ever dropped. Sorted once, when built —
  *     a swapped row keeps its place until the next entry (KAN-514).
  *
  * The user's own floor is never assumed, asked or inferred.
@@ -119,6 +120,7 @@ export function buildMallRows(
   tasks: Task[],
   unitsFor: (poiType: string) => VenueUnit[],
   learned: LearnedBrand[],
+  dayId: string | null = null,
 ): MallRow[] {
   const unitCache = new Map<string, VenueUnit[]>();
   const rows: Array<MallRow & { order: number }> = [];
@@ -141,7 +143,10 @@ export function buildMallRows(
     rows.push({ task, candidates, order });
   });
 
-  rows.sort((a, b) => lowestFloor(a.candidates[0]) - lowestFloor(b.candidates[0]) || a.order - b.order);
+  const dayRank = (row: MallRow) => (dayId != null && row.task.outingId === dayId ? 0 : 1);
+  rows.sort((a, b) => lowestFloor(a.candidates[0]) - lowestFloor(b.candidates[0])
+    || dayRank(a) - dayRank(b)
+    || a.order - b.order);
   return rows.map(({ task, candidates }) => ({ task, candidates }));
 }
 

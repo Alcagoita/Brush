@@ -403,6 +403,7 @@ service cloud.firestore {
           'tripId',
           'notifyMorning',
           'arrivedAt',
+          'endedAt',
           'unplanned',
           'createdAt',
         ])
@@ -418,6 +419,7 @@ service cloud.firestore {
         && (!('tripId' in data.keys()) || validNonEmptyString(data.tripId, 200))
         && (!('notifyMorning' in data.keys()) || data.notifyMorning is bool)
         && (!('arrivedAt' in data.keys()) || data.arrivedAt is timestamp)
+        && (!('endedAt' in data.keys()) || data.endedAt is timestamp)
         && (!('unplanned' in data.keys()) || data.unplanned is bool)
         && data.createdAt is timestamp;
     }

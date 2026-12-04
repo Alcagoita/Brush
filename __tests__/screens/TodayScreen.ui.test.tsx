@@ -139,7 +139,9 @@ jest.mock('react-native-reanimated', () => {
 // ─── Heavy component stubs ────────────────────────────────────────────────────
 
 jest.mock('../../src/components/Header',                () => () => null);
-jest.mock('../../src/components/Lantern',               () => () => null);
+// KAN-415 AC 7 records what the Lantern is given.
+const mockLanternProps: Record<string, unknown>[] = [];
+jest.mock('../../src/components/Lantern', () => (props: Record<string, unknown>) => { mockLanternProps.push(props); return null; });
 jest.mock('../../src/hooks/useLanternState', () => ({ useLanternState: () => ({ kind: 'unset' }) }));
 // Same reason as the line above: this hook reads proximity.ts, which pulls
 // notifee into a graph this UI test deliberately keeps lean (KAN-349).
@@ -161,6 +163,18 @@ jest.mock('../../src/components/MallNearbyCard', () => {
 });
 jest.mock('../../src/components/ErrandBundleCard',      () => () => null);
 jest.mock('../../src/components/TripSuggestionCard',    () => () => null);
+// KAN-415 — the day's section and the hook behind it, driven per test.
+const EMPTY_DAY = { day: null, state: null, lines: [], toggleLine: jest.fn(), reload: jest.fn(), reloadIfNewDay: jest.fn() };
+let mockOutingDay: any = EMPTY_DAY;
+jest.mock('../../src/hooks/useOutingDay', () => ({ useOutingDay: () => mockOutingDay }));
+jest.mock('../../src/components/day/DaySection', () => {
+  const { createElement } = require('react');
+  const { Text, View } = require('react-native');
+  return (props: { lines: { id: string; title: string }[] }) => createElement(
+    View, { testID: 'day-section' },
+    ...props.lines.map(line => createElement(Text, { key: line.id, testID: `day-line-${line.id}` }, line.title)),
+  );
+});
 // KAN-526 — the sheet host also renders the Go out body; Today's tests don't drive it.
 jest.mock('../../src/components/day/GoOutSheetBody', () => () => null);
 jest.mock('../../src/hooks/useGoOut', () => ({ useGoOut: () => ({}) }));
@@ -198,6 +212,7 @@ beforeEach(() => {
   mockRefresh.mockResolvedValue(undefined);
   mockRefreshProximity.mockResolvedValue(true);
   mockHookReturn = { ...DEFAULT_HOOK_RETURN };
+  mockOutingDay = EMPTY_DAY;
 });
 
 describe('TodayScreen UI — KAN-60 success state', () => {
@@ -362,5 +377,83 @@ describe('TodayScreen UI — KAN-514 Nearby card switch', () => {
     expect(screen.getByTestId('mall-nearby-card')).toBeTruthy();
     expect(screen.getByLabelText('Alma Shopping')).toBeTruthy();
     expect(screen.queryByTestId('nearby-card')).toBeNull();
+  });
+});
+
+/** testIDs in render order, top to bottom. */
+function testIdOrder(): string[] {
+  const ids: string[] = [];
+  const walk = (node: any) => {
+    if (!node || typeof node !== 'object') { return; }
+    if (Array.isArray(node)) { node.forEach(walk); return; }
+    if (node.props?.testID) { ids.push(node.props.testID); }
+    walk(node.children);
+  };
+  walk(screen.toJSON());
+  return ids;
+}
+
+describe('TodayScreen UI — KAN-415 a day out on its day', () => {
+  const day = { id: 'o-1', destination: 'Belém', centerLat: 38.69, centerLng: -9.2, date: '2026-12-05', createdAt: {} };
+  const dayTask = { id: 'd-1', title: 'Pastéis', category: 'personal', done: false, outingId: 'o-1', createdAt: {} as any };
+  const other = { id: 't-1', title: 'Buy milk', category: 'errands', done: false, createdAt: {} as any };
+
+  beforeEach(() => {
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [dayTask, other] };
+    mockOutingDay = { ...EMPTY_DAY, day, state: 'live', lines: [dayTask] };
+    mockMallCard = null;
+  });
+
+  it('shows the section above the list, and the rest of the list stays (AC 1)', () => {
+    render(<TodayScreen />);
+    expect(screen.getByTestId('day-section')).toBeTruthy();
+    // A task that is not the day's is still in the rendered list.
+    expect(screen.getByTestId('task-row-t-1')).toBeTruthy();
+    const order = testIdOrder();
+    expect(order.indexOf('day-section')).toBeLessThan(order.indexOf('task-row-t-1'));
+  });
+
+  it("moves the day's things into the section instead of listing them twice", () => {
+    render(<TodayScreen />);
+    expect(screen.getByTestId('day-line-d-1')).toBeTruthy();
+    expect(screen.queryByTestId('task-row-d-1')).toBeNull();
+  });
+
+  it('keeps Nearby above the section (AC 12)', () => {
+    render(<TodayScreen />);
+    const order = testIdOrder();
+    expect(order.indexOf('nearby-card')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('nearby-card')).toBeLessThan(order.indexOf('day-section'));
+  });
+
+  it('gives the Lantern exactly the same with and without a live day (AC 7)', () => {
+    const lanternInput = () => {
+      const last = mockLanternProps[mockLanternProps.length - 1];
+      return { keys: Object.keys(last).sort(), state: last.state, notice: last.notice, collapsed: last.collapsed };
+    };
+    mockLanternProps.length = 0;
+    const live = render(<TodayScreen />);
+    const withDay = lanternInput();
+    live.unmount();
+    mockOutingDay = EMPTY_DAY;
+    mockLanternProps.length = 0;
+    render(<TodayScreen />);
+    expect(lanternInput()).toEqual(withDay);
+  });
+
+  it('keeps the section when nothing else waits, with no empty state over it', () => {
+    // The day ended with every line brushed: the list holds nothing open.
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [] };
+    mockOutingDay = { ...EMPTY_DAY, day, state: 'ended', lines: [{ ...dayTask, done: true }] };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('day-section')).toBeTruthy();
+    expect(screen.queryByText('Nothing on today. That doesn’t mean nothing matters.')).toBeNull();
+  });
+
+  it('shows no section, and lists every task, without a live day', () => {
+    mockOutingDay = EMPTY_DAY;
+    render(<TodayScreen />);
+    expect(screen.queryByTestId('day-section')).toBeNull();
+    expect(screen.getByTestId('task-row-d-1')).toBeTruthy();
   });
 });
