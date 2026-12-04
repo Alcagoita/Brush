@@ -234,6 +234,19 @@ describe('past midnight (KAN-566)', () => {
       expect(arrivalFor([camping, sunday], SUNDAY, north(200))).toBeNull();
     });
 
+    it('never switches on the wrong day: Belém both days, at the second spot on the first', () => {
+      // Saturday: Jerónimos and the playground. Sunday: Padrão dos Descobrimentos, 1 km away.
+      const saturday = day({ arrivedAt: stamp(10 * 3_600_000) });
+      const sunday = day({ id: 'sun', date: SUNDAY, centerLat: north(1_000).lat });
+      // Saturday, standing at the Padrão: Saturday stays live, Sunday waits.
+      expect(arrivalFor([saturday, sunday], TODAY, north(1_000))).toBeNull();
+      expect(dayState(saturday, TODAY)).toBe('live');
+      expect(dayState(sunday, TODAY)).toBe('waiting');
+      expect(shownDay([saturday, sunday], TODAY)?.id).toBe('o-1');
+      // Sunday, at the Padrão: now it changes.
+      expect(arrivalFor([saturday, sunday], SUNDAY, north(1_000))?.id).toBe('sun');
+    });
+
     it('without yesterday live, today arrives within 1 500 m as before', () => {
       const sunday = day({ id: 'sun', date: SUNDAY, centerLat: north(1_200).lat });
       expect(arrivalFor([{ ...camping, endedAt: stamp(1, SUNDAY) }, sunday], SUNDAY, north(100))?.id).toBe('sun');
