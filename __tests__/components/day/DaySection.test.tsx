@@ -8,7 +8,7 @@ import { lightPalette } from '../../../src/theme/tokens';
 
 const mockTheme = { palette: lightPalette, language: 'en' as const };
 jest.mock('../../../src/theme', () => ({ useTheme: () => mockTheme }));
-jest.mock('../../../src/components/AppIcon', () => ({ ChevronRightIcon: () => null, PlusIcon: () => null, MinusIcon: () => null }));
+jest.mock('../../../src/components/AppIcon', () => ({ ChevronRightIcon: () => null, PlusIcon: () => null, MinusIcon: () => null, ShareIcon: () => null }));
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
 jest.mock('../../../src/services/poiTypeCache', () => ({ localPoiLabel: (t: string) => t }));
 
@@ -110,8 +110,11 @@ describe('DaySection — the memory (KAN-416)', () => {
     expect(screen.getByTestId('day-memory-question')).toBeTruthy();
     expect(screen.getByText('Anything else from today?')).toBeTruthy();
     expect(screen.queryByLabelText(/close|fechar|dismiss/i)).toBeNull();
+    // The send action sits in the same row (KAN-531), and goes while the user is answering.
+    expect(screen.getByLabelText(COPY.dayMemory.sendA11y)).toBeTruthy();
 
     fireEvent.press(screen.getByTestId('day-memory-question'));
+    expect(screen.queryByLabelText(COPY.dayMemory.sendA11y)).toBeNull();
     fireEvent.press(screen.getByTestId('keepsake-more-k'));
     expect(props.onKeepsakeCount).toHaveBeenCalledWith('k', 1);
     fireEvent.press(screen.getByTestId('day-memory-answered'));
@@ -124,7 +127,9 @@ describe('DaySection — the memory (KAN-416)', () => {
       keepsakes: [{ ...keepsake, keepsakeCount: 12 }, { ...keepsake, id: 'k2', title: 'The weather', keepsakeCount: 0 }],
     });
     expect(screen.queryByText(COPY.dayMemory.question)).toBeNull();
-    expect(screen.queryByTestId('day-card-footer')).toBeNull();
+    // The question is gone; the send action stays (KAN-531).
+    expect(screen.queryByTestId('day-memory-question')).toBeNull();
+    expect(screen.getByLabelText(COPY.dayMemory.sendA11y)).toBeTruthy();
     expect(screen.getByText('Take some pictures')).toBeTruthy();
     expect(screen.getByText('12')).toBeTruthy();
     expect(screen.queryByText('The weather')).toBeNull();

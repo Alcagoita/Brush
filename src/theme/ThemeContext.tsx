@@ -240,6 +240,23 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   );
 }
 
+// ─── Light scope (KAN-531) ────────────────────────────────────────────────────
+
+/**
+ * Everything inside draws with the light palette, whatever the phone is set
+ * to. For the picture of a day that leaves the app: it looks the same
+ * everywhere. Language stays the user's.
+ */
+export function LightThemeScope({ children }: { children: React.ReactNode }) {
+  const ctx = useContext(ThemeContext);
+  const value = useMemo<ThemeContextValue | null>(
+    () => (ctx ? { ...ctx, palette: lightPalette, dark: false } : null),
+    [ctx],
+  );
+  if (!value) { throw new Error('LightThemeScope must be used inside <ThemeProvider>'); }
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
 // ─── Hook ─────────────────────────────────────────────────────────────────────
 
 /**

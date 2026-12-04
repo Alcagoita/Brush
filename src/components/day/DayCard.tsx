@@ -20,7 +20,7 @@
  */
 
 import React from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useTheme } from '../../theme';
 import { fonts, radius } from '../../theme/tokens';
 import { dayDateParts } from '../../utils/date';
@@ -166,22 +166,14 @@ export default function DayCard({
     );
   }
 
-  const content = (
-    <>
-      {head}
-
-      {children}
-
-      {footer ? (
-        <View testID="day-card-footer" style={[styles.footer, { borderTopColor: palette.dayPaperLine }]}>
-          {footer}
-        </View>
-      ) : null}
-    </>
-  );
+  const footerNode = footer ? (
+    <View testID="day-card-footer" style={[styles.footer, { borderTopColor: palette.dayPaperLine }]}>
+      {footer}
+    </View>
+  ) : null;
 
   if (onPress || onLongPress) {
-    return (
+    const pressable = (style: StyleProp<ViewStyle>) => (
       <Pressable
         testID="day-card"
         onPress={onPress}
@@ -190,15 +182,27 @@ export default function DayCard({
         accessibilityActions={onLongPress && longPressLabel ? [{ name: 'longpress', label: longPressLabel }] : undefined}
         onAccessibilityAction={event => { if (event.nativeEvent.actionName === 'longpress') { onLongPress?.(); } }}
         accessibilityLabel={[place, full, caption, accessibilitySummary].filter(Boolean).join(', ')}
-        style={({ pressed }) => [...cardStyle, { opacity: pressed ? 0.75 : 1 }]}>
-        {content}
+        style={({ pressed }) => [style, { opacity: pressed ? 0.75 : 1 }]}>
+        {head}
+        {children}
       </Pressable>
+    );
+    if (!footerNode) { return pressable(cardStyle); }
+    // A footer holds its own controls (KAN-531): it sits beside the pressable
+    // body, not inside it, so a screen reader reaches it as a separate control.
+    return (
+      <View style={cardStyle}>
+        {pressable(undefined)}
+        {footerNode}
+      </View>
     );
   }
 
   return (
     <View testID="day-card" style={cardStyle}>
-      {content}
+      {head}
+      {children}
+      {footerNode}
     </View>
   );
 }

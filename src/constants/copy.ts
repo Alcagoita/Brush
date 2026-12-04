@@ -466,6 +466,9 @@ const en = {
     /** KAN-566: "Saturday evening into Sunday morning". */
     captionOvernight: (weekday: string, from: 'morning' | 'afternoon' | 'evening', next: string, to: 'morning' | 'afternoon' | 'evening') =>
       `${weekday} ${from} into ${next} ${to}`,
+    /** KAN-531: the share action on a memory, and the one failure it can have. */
+    sendA11y: 'Send this day',
+    sendFailed: "Couldn't make the picture. Try again.",
     brushed: (n: number) => (n === 1 ? 'You brushed one thing.' : `You brushed ${countWord(n, 'en').toLowerCase()} things.`),
     /** "You were near the Torre, Jerónimos and the playground." */
     near: (names: string[], more: number) => {
@@ -1869,6 +1872,8 @@ const ptPT: typeof en = {
       const at = { morning: 'de manhã', afternoon: 'à tarde', evening: 'à noite' };
       return `De ${weekday.toLocaleLowerCase('pt-PT')} ${at[from]} a ${next.toLocaleLowerCase('pt-PT')} ${at[to]}`;
     },
+    sendA11y: 'Enviar este dia',
+    sendFailed: 'Não consegui fazer a imagem. Tenta outra vez.',
     // pt-PT says "pincelada", never the English verb (feminine count words).
     brushed: (n: number) => (n === 1 ? 'Deste uma pincelada.' : `Deste ${countWord(n, 'pt-PT').toLowerCase()} pinceladas.`),
     near: (names: string[], more: number) => {
