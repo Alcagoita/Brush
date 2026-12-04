@@ -236,3 +236,31 @@ describe('COPY — a day out (KAN-414)', () => {
     expect(COPY.goOut.bringAlong(1)).toBe('Uma coisa da tua lista pode ser feita lá');
   });
 });
+
+describe('COPY — a day out on its day (KAN-415)', () => {
+  afterEach(() => {
+    setCopyLanguage('en');
+  });
+
+  it('has the same keys in en and pt-PT', () => {
+    const en = Object.keys(COPY.dayLive).sort();
+    setCopyLanguage('pt-PT');
+    expect(Object.keys(COPY.dayLive).sort()).toEqual(en);
+  });
+
+  it.each(['en', 'pt-PT'] as const)('never says outing, plan, planner or itinerary in %s (AC 14)', lang => {
+    setCopyLanguage(lang);
+    for (const text of Object.values(COPY.dayLive)) {
+      expect(text).not.toMatch(/outing|\bplan|planner|itinerar|passeio|plano|roteiro/i);
+    }
+  });
+
+  it('ends the day in the words of the ticket', () => {
+    expect(COPY.dayLive.end).toBe("That's the day");
+    expect(COPY.dayLive.windowAfternoon).toBe('This afternoon');
+    setCopyLanguage('pt-PT');
+    expect(COPY.dayLive.end).toBe('Por hoje é tudo');
+    expect(COPY.dayLive.windowAfternoon).toBe('Esta tarde');
+    expect(COPY.dayLive.noWindow).toBe('Hoje');
+  });
+});

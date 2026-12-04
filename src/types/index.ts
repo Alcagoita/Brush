@@ -1322,6 +1322,9 @@ export interface Outing {
   notifyMorning?: boolean;
   /** KAN-415: when the user arrived. */
   arrivedAt?: FirebaseFirestoreTypes.Timestamp;
+  /** KAN-415: when the day ended — the user ended it, brushed its last line,
+   *  left after arriving, or its date passed. Never unset. */
+  endedAt?: FirebaseFirestoreTypes.Timestamp;
   /** KAN-532: a memory of a day nobody set up. */
   unplanned?: boolean;
   createdAt: FirebaseFirestoreTypes.Timestamp;

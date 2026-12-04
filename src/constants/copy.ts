@@ -434,6 +434,21 @@ const en = {
     changePlaceA11y: (place: string) => `${place}, change place`,
   },
 
+  // ─── A day out on its day (KAN-415) ────────────────────────────────────────
+  dayLive: {
+    /** Under the place in Today's section: the window, or the day. */
+    windowMorning:   'This morning',
+    windowAfternoon: 'This afternoon',
+    windowEvening:   'This evening',
+    windowAllDay:    'All day',
+    noWindow:        'Today',
+    /** The opened day's way to end it. */
+    end:             "That's the day",
+    addLinePlaceholder: 'Something else for today?',
+    addLineA11y:     'Add it',
+    backA11y:        'Back',
+  },
+
   // ─── A day out: "I know where" (KAN-414) ───────────────────────────────────
   // Never "outing", "plan", "planner" or "itinerary": the user reads the place
   // and the day. The app answers where, never what.
@@ -1763,6 +1778,18 @@ const ptPT: typeof en = {
   dayCard: {
     changeDayA11y: (date: string) => `${date}, mudar o dia`,
     changePlaceA11y: (place: string) => `${place}, mudar o sítio`,
+  },
+
+  dayLive: {
+    windowMorning:   'Esta manhã',
+    windowAfternoon: 'Esta tarde',
+    windowEvening:   'Esta noite',
+    windowAllDay:    'Todo o dia',
+    noWindow:        'Hoje',
+    end:             'Por hoje é tudo',
+    addLinePlaceholder: 'Mais alguma coisa para hoje?',
+    addLineA11y:     'Acrescentar',
+    backA11y:        'Voltar',
   },
 
   addSheetTabs: {

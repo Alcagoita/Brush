@@ -34,6 +34,8 @@ export function useMallCard(
   placeContext: PlaceContext | null,
   tasks: Task[],
   learned: LearnedBrand[],
+  /** A live day out (KAN-415): its tasks come first among rows on the same floor. */
+  dayId: string | null = null,
 ): MallCard | null {
   const [inventoryVersion, setInventoryVersion] = useState(0);
   useEffect(() => subscribeVenueInventory(() => setInventoryVersion(v => v + 1)), []);
@@ -52,11 +54,12 @@ export function useMallCard(
       tasks,
       poiType => searchVenueUnits(venueId, { poiType }, () => { unanswered = true; }),
       learned,
+      dayId,
     );
     const openPlaceTasks = tasks.some(t => !t.done && !!t.poi && t.kind !== 'birthday');
     return { venueId, name, rows, nothingToSolve: openPlaceTasks && !unanswered && rows.length === 0 };
   // inventoryVersion isn't read inside: it's the signal that a stored
   // inventory changed, so the same centre must be read again.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [venueId, name, tasks, learned, inventoryVersion]);
+  }, [venueId, name, tasks, learned, dayId, inventoryVersion]);
 }

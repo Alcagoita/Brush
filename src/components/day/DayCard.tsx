@@ -52,6 +52,9 @@ export interface DayCardProps {
   onPressPlace?: () => void;
   /** 'making' only: the day picker is open, so the chevron points down. */
   dateOpen?: boolean;
+  /** Not 'making': the head row alone is a button (KAN-415 opens the day),
+   *  so lines inside the card keep their own buttons. */
+  onPressHead?: () => void;
 }
 
 export default function DayCard({
@@ -66,6 +69,7 @@ export default function DayCard({
   onPressDate,
   onPressPlace,
   dateOpen = false,
+  onPressHead,
 }: DayCardProps) {
   const { palette, language } = useTheme();
 
@@ -100,7 +104,20 @@ export default function DayCard({
   ) : null;
 
   let head: React.ReactNode;
-  if (changesDay && !placeIsButton) {
+  if (!making && onPressHead) {
+    head = (
+      <Pressable
+        testID="day-card-head"
+        onPress={onPressHead}
+        accessibilityRole="button"
+        accessibilityLabel={[place, full, caption].filter(Boolean).join(', ')}
+        style={({ pressed }) => [styles.head, styles.headTarget, { opacity: pressed ? 0.6 : 1 }]}>
+        <DateBlock date={date} />
+        {headText}
+        <ChevronRightIcon color={palette.faint} size={18} />
+      </Pressable>
+    );
+  } else if (changesDay && !placeIsButton) {
     // No place yet: the whole row is one target that changes the day.
     head = (
       <Pressable
