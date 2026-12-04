@@ -441,6 +441,15 @@ describe('TodayScreen UI — KAN-415 a day out on its day', () => {
     expect(lanternInput()).toEqual(withDay);
   });
 
+  it('keeps the section when nothing else waits, with no empty state over it', () => {
+    // The day ended with every line brushed: the list holds nothing open.
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [] };
+    mockOutingDay = { ...EMPTY_DAY, day, state: 'ended', lines: [{ ...dayTask, done: true }] };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('day-section')).toBeTruthy();
+    expect(screen.queryByText('Nothing on today. That doesn’t mean nothing matters.')).toBeNull();
+  });
+
   it('shows no section, and lists every task, without a live day', () => {
     mockOutingDay = EMPTY_DAY;
     render(<TodayScreen />);

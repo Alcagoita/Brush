@@ -5,13 +5,23 @@
  * add one more, and the way to end it ("That's the day"). The place and the
  * date of a live day are not offered for change (epic rulings).
  *
- * Brushing here ends the day when it was the last open line, as on Today.
- * Today re-reads the day when it is shown again (every write here marks the
- * task list dirty).
+ * Brushing goes through the same path as Today (brushTask), and ends the day
+ * when it was the last open line — once every brush here is saved. Today
+ * re-reads the day when it is shown again (every write marks the list dirty).
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  FlatList,
+  KeyboardAvoidingView,
+  Platform,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  Vibration,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -23,13 +33,13 @@ import { COPY } from '../constants/copy';
 import { getScreenKeyboardAvoidingBehavior } from '../utils/keyboardAvoiding';
 import { todayISO } from '../utils/date';
 import { ChevronLeftIcon, PlusIcon } from '../components/AppIcon';
-import DayCard from '../components/day/DayCard';
+import DateBlock from '../components/day/DateBlock';
 import DayLine from '../components/day/DayLine';
 import { dayLiveCaption } from '../components/day/DaySection';
 import { placeTypeLabel } from '../components/day/placeTypeLabel';
 import { dayState, lastLineBrushed, orderDayLines } from '../services/dayLive';
 import { addOutingLine, endOuting, getOuting, getOutingTasks } from '../services/firestore/outings';
-import { setTaskDone } from '../services/firestore/tasks';
+import { brushTask } from '../services/brushTask';
 import { markTasksDirty } from '../services/taskMutationSignal';
 import { resolveLine } from '../hooks/useGoOut';
 import type { Outing, Task } from '../types';
@@ -45,62 +55,152 @@ export default function DayScreen() {
   const uid = getAuth().currentUser?.uid ?? '';
 
   const [day, setDay] = useState<Outing | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [lines, setLines] = useState<Task[]>([]);
+  const linesRef = useRef<Task[]>([]);
+  linesRef.current = lines;
   const [draft, setDraft] = useState('');
   const [ending, setEnding] = useState(false);
+  const endingRef = useRef(false);
+  const pending = useRef(new Set<string>());
 
-  useEffect(() => {
+  const load = useCallback(() => {
     if (!uid) { return; }
+    setLoadFailed(false);
     Promise.all([getOuting(uid, outingId), getOutingTasks(uid, outingId)])
       .then(([outing, its]) => { setDay(outing); setLines(its); })
-      .catch(err => console.warn('[DayScreen] load failed', err));
+      .catch(err => {
+        console.warn('[DayScreen] load failed', err);
+        setLoadFailed(true);
+      });
   }, [uid, outingId]);
+
+  useEffect(() => { load(); }, [load]);
 
   const live = day != null && dayState(day, todayISO()) === 'live';
 
-  const end = useCallback(async (openIds: string[]) => {
-    if (!day || ending) { return; }
+  const end = useCallback(async () => {
+    if (!day || endingRef.current) { return; }
+    endingRef.current = true;
     setEnding(true);
     try {
-      await endOuting(uid, day.id, openIds);
+      // Reads the open lines itself and sends them back to the list.
+      await endOuting(uid, day.id);
       markTasksDirty();
       navigation.goBack();
     } catch (err) {
       console.warn('[DayScreen] end failed', err);
+      endingRef.current = false;
       setEnding(false);
     }
-  }, [day, ending, navigation, uid]);
+  }, [day, navigation, uid]);
 
   const toggle = useCallback(async (taskId: string, done: boolean) => {
-    const next = lines.map(line => (
+    const before = linesRef.current.find(line => line.id === taskId);
+    if (!before) { return; }
+    Vibration.vibrate(Platform.OS === 'android' ? 18 : 1);
+    setLines(prev => prev.map(line => (
       line.id === taskId ? { ...line, done, completedAt: done ? Timestamp.now() : undefined } : line
-    ));
-    setLines(next);
+    )));
+    pending.current.add(taskId);
     try {
-      await setTaskDone(uid, taskId, done);
-      if (done && lastLineBrushed(next)) { await end([]); }
+      await brushTask(uid, taskId, done, { task: before });
     } catch (err) {
       console.warn('[DayScreen] brush failed', err);
-      setLines(lines);
+      pending.current.delete(taskId);
+      // Put back only this line; others may have saved meanwhile.
+      setLines(prev => prev.map(line => (
+        line.id === taskId ? { ...line, done: before.done, completedAt: before.completedAt } : line
+      )));
+      return;
     }
-  }, [end, lines, uid]);
+    pending.current.delete(taskId);
+    markTasksDirty();
+    const now = linesRef.current.map(line => (line.id === taskId ? { ...line, done } : line));
+    if (done && pending.current.size === 0 && lastLineBrushed(now)) { await end(); }
+  }, [end, uid]);
 
   const addLine = useCallback(async () => {
     const title = draft.trim();
-    if (!title || !day) { return; }
+    if (!title || !day || endingRef.current) { return; }
     setDraft('');
     const kind = await resolveLine(title);
+    // The day may have started ending while the line's kind was looked up.
+    if (endingRef.current) { setDraft(current => current || title); return; }
     const line = { title, category: 'personal' as const, ...kind };
     try {
       const id = await addOutingLine(uid, day.id, line);
       setLines(prev => [...prev, { ...line, id, done: false, outingId: day.id, createdAt: Timestamp.now() } as Task]);
     } catch (err) {
       console.warn('[DayScreen] add failed', err);
-      setDraft(title);
+      // Keep anything typed since; bring the line back only into an empty field.
+      setDraft(current => current || title);
     }
   }, [day, draft, uid]);
 
   const shown = orderDayLines(live ? lines : lines.filter(line => line.done));
+
+  const header = day ? (
+    <View style={[styles.cardTop, { backgroundColor: palette.dayPaper, borderColor: palette.dayPaperLine }]}>
+      <View style={styles.head}>
+        <DateBlock date={day.date} />
+        <View style={styles.headText}>
+          <Text style={[styles.place, { color: palette.text }]} numberOfLines={1}>{day.destination}</Text>
+          <Text style={[styles.caption, { color: palette.muted }]} numberOfLines={1}>{dayLiveCaption(day.window)}</Text>
+        </View>
+      </View>
+    </View>
+  ) : loadFailed ? (
+    <View style={styles.failed}>
+      <Text style={[styles.failedText, { color: palette.muted }]} accessibilityRole="alert">{COPY.dayLive.loadFailed}</Text>
+      <Pressable
+        testID="day-retry"
+        onPress={load}
+        style={[styles.retry, { borderColor: palette.line }]}
+        accessibilityRole="button">
+        <Text style={[styles.retryLabel, { color: palette.text }]}>{COPY.today.retry}</Text>
+      </Pressable>
+    </View>
+  ) : null;
+
+  const footer = day ? (
+    <>
+      <View style={[styles.cardBottom, { backgroundColor: palette.dayPaper, borderColor: palette.dayPaperLine }]}>
+        {live ? (
+          <View style={[styles.addRow, { borderTopColor: palette.dayPaperLine }]}>
+            <TextInput
+              testID="day-add-line"
+              value={draft}
+              onChangeText={setDraft}
+              onSubmitEditing={() => { void addLine(); }}
+              editable={!ending}
+              returnKeyType="done"
+              placeholder={COPY.dayLive.addLinePlaceholder}
+              placeholderTextColor={palette.muted}
+              style={[styles.lineInput, { color: palette.text }]}
+            />
+            <Pressable
+              testID="day-add-line-button"
+              onPress={() => { void addLine(); }}
+              style={styles.addBtn}
+              accessibilityRole="button"
+              accessibilityLabel={COPY.dayLive.addLineA11y}>
+              <PlusIcon color={palette.text} size={20} />
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
+      {live ? (
+        <Pressable
+          testID="day-end"
+          onPress={() => { void end(); }}
+          accessibilityRole="button"
+          style={[styles.end, { borderColor: palette.line }]}>
+          <Text style={[styles.endLabel, { color: palette.text }]}>{COPY.dayLive.end}</Text>
+        </Pressable>
+      ) : null}
+    </>
+  ) : null;
 
   return (
     <KeyboardAvoidingView
@@ -116,66 +216,63 @@ export default function DayScreen() {
           <ChevronLeftIcon color={palette.text} size={22} />
         </Pressable>
       </View>
-      <ScrollView
+      {/* The card is drawn in three parts around a virtualized list: its top
+          (head row), the lines, and its bottom (the add field). */}
+      <FlatList
+        data={day ? shown : []}
+        keyExtractor={line => line.id}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
-        {day ? (
-          <DayCard state="live" date={day.date} place={day.destination} caption={dayLiveCaption(day.window)}>
-            {shown.map(line => (
-              <DayLine
-                key={line.id}
-                title={line.title}
-                sub={line.poi ? placeTypeLabel(line.poi) : undefined}
-                brushed={line.done}
-                onToggle={live ? () => { void toggle(line.id, !line.done); } : undefined}
-              />
-            ))}
-            {live ? (
-              <View style={[styles.addRow, { borderTopColor: palette.dayPaperLine }]}>
-                <TextInput
-                  testID="day-add-line"
-                  value={draft}
-                  onChangeText={setDraft}
-                  onSubmitEditing={() => { void addLine(); }}
-                  returnKeyType="done"
-                  placeholder={COPY.dayLive.addLinePlaceholder}
-                  placeholderTextColor={palette.muted}
-                  style={[styles.lineInput, { color: palette.text }]}
-                />
-                <Pressable
-                  testID="day-add-line-button"
-                  onPress={() => { void addLine(); }}
-                  hitSlop={11}
-                  accessibilityRole="button"
-                  accessibilityLabel={COPY.dayLive.addLineA11y}>
-                  <PlusIcon color={palette.text} size={20} />
-                </Pressable>
-              </View>
-            ) : null}
-          </DayCard>
-        ) : null}
-
-        {live ? (
-          <Pressable
-            testID="day-end"
-            onPress={() => { void end(lines.filter(line => !line.done).map(line => line.id)); }}
-            accessibilityRole="button"
-            style={[styles.end, { borderColor: palette.line }]}>
-            <Text style={[styles.endLabel, { color: palette.text }]}>{COPY.dayLive.end}</Text>
-          </Pressable>
-        ) : null}
-      </ScrollView>
+        ListHeaderComponent={header}
+        ListFooterComponent={footer}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
+        renderItem={({ item: line }) => (
+          <View style={[styles.cardMiddle, { backgroundColor: palette.dayPaper, borderColor: palette.dayPaperLine }]}>
+            <DayLine
+              title={line.title}
+              sub={line.poi ? placeTypeLabel(line.poi) : undefined}
+              brushed={line.done}
+              onToggle={live ? () => { void toggle(line.id, !line.done); } : undefined}
+            />
+          </View>
+        )}
+      />
     </KeyboardAvoidingView>
   );
 }
+
+const CARD_PAD = 16;
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
   topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.page, paddingBottom: 12 },
   navBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
-  content: { paddingHorizontal: spacing.page, paddingTop: 8, gap: 16 },
+  content: { paddingHorizontal: spacing.page, paddingTop: 8 },
+  // DayCard's paper and border, split so the lines between can be a list.
+  cardTop: {
+    borderWidth: 1, borderBottomWidth: 0,
+    borderTopLeftRadius: radius.card, borderTopRightRadius: radius.card,
+    paddingTop: 14, paddingHorizontal: CARD_PAD,
+  },
+  cardMiddle: { borderLeftWidth: 1, borderRightWidth: 1, paddingHorizontal: CARD_PAD },
+  cardBottom: {
+    borderWidth: 1, borderTopWidth: 0,
+    borderBottomLeftRadius: radius.card, borderBottomRightRadius: radius.card,
+    paddingHorizontal: CARD_PAD, paddingBottom: 6, minHeight: 8,
+  },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 11, marginBottom: 10 },
+  headText: { flex: 1 },
+  place: { fontSize: 16, lineHeight: 19, fontFamily: fonts.families.semibold },
+  caption: { fontSize: 12.5, lineHeight: 17, fontFamily: fonts.families.regular },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, minHeight: 44 },
   lineInput: { flex: 1, fontSize: 14.5, fontFamily: fonts.families.regular, paddingVertical: 10 },
-  end: { height: 52, borderWidth: 1, borderRadius: radius.ctaBtn, alignItems: 'center', justifyContent: 'center' },
+  addBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  end: {
+    marginTop: 16, height: 52, borderWidth: 1, borderRadius: radius.ctaBtn,
+    alignItems: 'center', justifyContent: 'center',
+  },
   endLabel: { fontSize: 16, fontFamily: fonts.families.medium },
+  failed: { paddingTop: 24, gap: 12, alignItems: 'flex-start' },
+  failedText: { fontSize: 14.5, fontFamily: fonts.families.regular },
+  retry: { minHeight: 44, paddingHorizontal: 16, borderWidth: 1, borderRadius: radius.ctaBtn, justifyContent: 'center' },
+  retryLabel: { fontSize: 14.5, fontFamily: fonts.families.medium },
 });

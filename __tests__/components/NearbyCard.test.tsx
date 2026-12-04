@@ -551,12 +551,17 @@ describe('NearbyCard — a live day out (KAN-415)', () => {
       makeTask({ id: 'mine', title: 'Pick up prescription' }),
       makeTask({ id: 'day', title: 'Plasters for the day', outingId: 'o-1' }),
     ];
+    // The hero is drawn first, so it is whichever title comes first.
     const heroTitle = (dayId: string | null) => {
       const view = render(<NearbyCard tasks={tasks} nearbyPoiType="pharmacy" poiPlaces={PLACES_MAP} dayId={dayId} />);
-      const text = screen.UNSAFE_getAllByType(Text).map(node => node.props.children).flat().join(' ');
+      const text = textOrder();
       view.unmount();
-      return text.includes('Pick up prescription') ? 'mine' : 'day';
+      const mine = text.indexOf('Pick up prescription');
+      const day = text.indexOf('Plasters for the day');
+      expect(mine).toBeGreaterThanOrEqual(0);
+      return day < 0 || mine < day ? 'Pick up prescription' : 'Plasters for the day';
     };
-    expect(heroTitle('o-1')).toBe(heroTitle(null));
+    expect(heroTitle(null)).toBe('Pick up prescription');
+    expect(heroTitle('o-1')).toBe('Pick up prescription');
   });
 });

@@ -43,7 +43,7 @@ jest.mock('../../../src/services/taskMutationSignal', () => ({
   markTasksDirty: () => mockMarkTasksDirty(),
 }));
 
-import { addOutingLine, addTask, createOuting, endOuting, getOuting, getOutings, getOutingTasks, markOutingArrived } from '../../../src/services/firestore';
+import { addOutingLine, addTask, createOuting, endOuting, getOuting, getOutings, getOutingTasks, markOutingArrived, releaseOpenLines } from '../../../src/services/firestore';
 import { filterActiveTasksForDate } from '../../../src/services/firestore/tasks';
 import type { NewOutingLine } from '../../../src/services/firestore';
 import type { Outing, Task } from '../../../src/types';
@@ -200,8 +200,15 @@ describe('a day on its day (KAN-415)', () => {
     );
   });
 
+  const dayLines = () => mockGetDocs.mockResolvedValue({ docs: [
+    { id: 't1', data: () => ({ title: 'Cash', done: false, outingId: 'o-1' }) },
+    { id: 't2', data: () => ({ title: 'Pastéis', done: true, outingId: 'o-1' }) },
+    { id: 't3', data: () => ({ title: 'Flowers', done: false, outingId: 'o-1' }) },
+  ] });
+
   it('ends the day and sends its open tasks home in one batch, deleting nothing (AC 11)', async () => {
-    await endOuting('uid-1', 'o-1', ['t1', 't3']);
+    dayLines();
+    await endOuting('uid-1', 'o-1');
     expect(mockBatchUpdate).toHaveBeenCalledWith(
       expect.objectContaining({ path: expect.stringContaining('outings/o-1') }),
       { endedAt: { _now: true } },
@@ -212,6 +219,30 @@ describe('a day on its day (KAN-415)', () => {
     expect(mockBatchSet).not.toHaveBeenCalled();
     expect(mockBatchCommit).toHaveBeenCalledTimes(1);
     expect(mockMarkTasksDirty).toHaveBeenCalled();
+  });
+
+  it('reads the open lines itself when ending, so a line it never loaded still goes home', async () => {
+    dayLines();
+    await endOuting('uid-1', 'o-1');
+    const q = mockGetDocs.mock.calls[0][0];
+    expect(q.clauses).toEqual([{ field: 'outingId', op: '==', value: 'o-1' }]);
+    expect(mockBatchUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ id: 't2' }), expect.anything());
+  });
+
+  it('releases the open lines still linked to an ended day, and only those', async () => {
+    dayLines();
+    await expect(releaseOpenLines('uid-1', 'o-1')).resolves.toBe(2);
+    expect(mockBatchUpdate).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }), { outingId: { _delete: true } });
+    expect(mockBatchUpdate).toHaveBeenCalledWith(expect.objectContaining({ id: 't3' }), { outingId: { _delete: true } });
+    expect(mockBatchUpdate).toHaveBeenCalledTimes(2);
+    expect(mockMarkTasksDirty).toHaveBeenCalled();
+  });
+
+  it('writes nothing when an ended day has no open line', async () => {
+    mockGetDocs.mockResolvedValue({ docs: [{ id: 't2', data: () => ({ title: 'Pastéis', done: true, outingId: 'o-1' }) }] });
+    await expect(releaseOpenLines('uid-1', 'o-1')).resolves.toBe(0);
+    expect(mockBatchCommit).not.toHaveBeenCalled();
+    expect(mockMarkTasksDirty).not.toHaveBeenCalled();
   });
 
   it('adds a line to a live day as an ordinary task with its id', async () => {

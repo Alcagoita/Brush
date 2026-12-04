@@ -71,8 +71,9 @@ export interface TodayScreenState {
   inboxCount:   number;
   /** Count of unread social inbox entries (follow notifications) for the people icon badge. */
   socialUnreadCount: number;
-  /** Task-done toggle — updates local state immediately, persists to Firestore. */
-  handleToggle: (taskId: string, done: boolean) => Promise<void>;
+  /** Task-done toggle — updates local state immediately, persists to Firestore.
+   *  Resolves true once saved, false when the write failed and the row was put back. */
+  handleToggle: (taskId: string, done: boolean) => Promise<boolean>;
   /** True when location permission has been granted. */
   permissionGranted: boolean;
   /** True once the Nearby list reflects a real, settled outcome — see
@@ -143,8 +144,9 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
   // (setTaskDone) — refresh after both so the ranking never drifts from
   // what's actually in Firestore.
   const handleToggle = useCallback(async (taskId: string, done: boolean) => {
-    await handleToggleInner(taskId, done);
+    const saved = await handleToggleInner(taskId, done);
     refreshLearnedPlaces().catch(() => undefined);
+    return saved;
   }, [handleToggleInner, refreshLearnedPlaces]);
 
   // Birthday tasks (KAN-248) are unscored — excluded from the ring/progress

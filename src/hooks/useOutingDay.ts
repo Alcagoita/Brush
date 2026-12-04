@@ -21,7 +21,7 @@ import {
   orderDayLines,
   shownDay,
 } from '../services/dayLive';
-import { endOuting, getOutings, getOutingTasks, markOutingArrived } from '../services/firestore/outings';
+import { endOuting, getOutings, getOutingTasks, markOutingArrived, releaseOpenLines } from '../services/firestore/outings';
 import { todayISO } from '../utils/date';
 
 export interface OutingDay {
@@ -46,8 +46,9 @@ function nowStamp(): Timestamp {
 export function useOutingDay(
   uid: string | undefined,
   coords: Coords | null,
-  /** The app's own brush (points, reminders, learned places). */
-  brush: (taskId: string, done: boolean) => Promise<void>,
+  /** The app's own brush (points, reminders, learned places). Resolves false
+   *  when the write failed and the row was put back. */
+  brush: (taskId: string, done: boolean) => Promise<boolean>,
   /** Today's task list, re-read after a day ends (its open lines return to it). */
   refreshTasks: () => Promise<void> | void,
 ): OutingDay {
@@ -60,18 +61,33 @@ export function useOutingDay(
   const [loadCount, setLoadCount] = useState(0);
   const linesRef = useRef<Task[]>([]);
   linesRef.current = lines;
+  // Days being ended right now, and brushes not yet saved.
   const ending = useRef(new Set<string>());
+  const pending = useRef(new Set<string>());
+  // The fix an end failed at: leaving is tried again only from a new fix, so a
+  // failing write never loops on the same one.
+  const failedFix = useRef<Coords | null>(null);
 
-  const end = useCallback(async (outing: Outing, openTaskIds: string[]) => {
+  const end = useCallback(async (outing: Outing, fix?: Coords) => {
     if (!uid || ending.current.has(outing.id)) { return; }
     ending.current.add(outing.id);
     setOutings(prev => prev.map(o => (o.id === outing.id ? { ...o, endedAt: nowStamp() } : o)));
-    setLines(prev => prev.filter(line => line.done));
     try {
-      await endOuting(uid, outing.id, openTaskIds);
-      if (openTaskIds.length > 0) { await refreshTasks(); }
+      // Reads the open lines itself: what this screen holds may not be loaded.
+      await endOuting(uid, outing.id);
     } catch (err) {
       console.warn('[useOutingDay] end failed', err);
+      if (fix) { failedFix.current = fix; }
+      // Not saved: the day is still live, and a later end may try again.
+      setOutings(prev => prev.map(o => (o.id === outing.id ? { ...o, endedAt: outing.endedAt } : o)));
+      return;
+    } finally {
+      ending.current.delete(outing.id);
+    }
+    try {
+      await refreshTasks();
+    } catch (err) {
+      console.warn('[useOutingDay] list refresh after end failed', err);
     }
   }, [uid, refreshTasks]);
 
@@ -84,11 +100,16 @@ export function useOutingDay(
       // A day whose date passed ends now, with no memory; its open lines go home.
       const stale = daysToClose(all, nowDay);
       for (const outing of stale) {
-        const its = await getOutingTasks(uid, outing.id);
-        await endOuting(uid, outing.id, its.filter(t => !t.done).map(t => t.id));
+        await endOuting(uid, outing.id);
       }
       const closed = new Set(stale.map(o => o.id));
-      setOutings(all.map(o => (closed.has(o.id) ? { ...o, endedAt: nowStamp() } : o)));
+      // A read that started before an end landed must not bring the day back:
+      // an end seen here is kept (endedAt is never unset).
+      setOutings(prev => all.map(o => {
+        if (closed.has(o.id)) { return { ...o, endedAt: nowStamp() }; }
+        const local = prev.find(p => p.id === o.id);
+        return !o.endedAt && local?.endedAt ? { ...o, endedAt: local.endedAt } : o;
+      }));
       setLoadCount(n => n + 1);
       if (stale.length > 0) { await refreshTasks(); }
     } catch (err) {
@@ -105,15 +126,27 @@ export function useOutingDay(
   const day = useMemo(() => shownDay(outings, today), [outings, today]);
   const state = day ? (dayState(day, today) === 'live' ? 'live' : 'ended') : null;
   const dayId = day?.id ?? null;
+  const endedRef = useRef(false);
+  endedRef.current = state === 'ended';
 
   // The shown day's lines, re-read when it changes or the days are reloaded.
   useEffect(() => {
     if (!uid || !dayId) { setLines([]); return; }
     let cancelled = false;
     getOutingTasks(uid, dayId)
-      .then(its => { if (!cancelled) { setLines(its); } })
+      .then(async its => {
+        if (cancelled) { return; }
+        setLines(its);
+        // An ended day keeps no open line: one added while it was ending, or
+        // a brush refused after the end, goes back to the list.
+        if (endedRef.current && its.some(task => !task.done)) {
+          const released = await releaseOpenLines(uid, dayId);
+          if (released > 0) { await refreshTasks(); }
+        }
+      })
       .catch(err => console.warn('[useOutingDay] lines failed', err));
     return () => { cancelled = true; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- re-read on these only (see loadCount)
   }, [uid, dayId, loadCount]);
 
   // Each settled fix: arrive at today's day, or leave the live one.
@@ -127,25 +160,30 @@ export function useOutingDay(
       return;
     }
     const live = outings.find(o => dayState(o, nowDay) === 'live');
-    if (live && hasLeft(live, nowDay, coords)) {
-      const open = live.id === dayId ? linesRef.current.filter(l => !l.done).map(l => l.id) : null;
-      if (open) { void end(live, open); }
-      else {
-        getOutingTasks(uid, live.id)
-          .then(its => end(live, its.filter(t => !t.done).map(t => t.id)))
-          .catch(err => console.warn('[useOutingDay] leave failed', err));
-      }
-    }
-  }, [uid, coords, outings, dayId, end]);
+    if (live && failedFix.current !== coords && hasLeft(live, nowDay, coords)) { void end(live, coords); }
+  }, [uid, coords, outings, end]);
 
   const toggleLine = useCallback(async (taskId: string, done: boolean) => {
     if (!day || state !== 'live') { return; }
-    const next = linesRef.current.map(line => (
+    const before = linesRef.current.find(line => line.id === taskId);
+    if (!before) { return; }
+    setLines(prev => prev.map(line => (
       line.id === taskId ? { ...line, done, completedAt: done ? nowStamp() : undefined } : line
-    ));
-    setLines(next);
-    await brush(taskId, done);
-    if (done && lastLineBrushed(next)) { await end(day, []); }
+    )));
+    pending.current.add(taskId);
+    const saved = await brush(taskId, done);
+    pending.current.delete(taskId);
+    if (!saved) {
+      // Put back only this line; others may have saved meanwhile.
+      setLines(prev => prev.map(line => (
+        line.id === taskId ? { ...line, done: before.done, completedAt: before.completedAt } : line
+      )));
+      return;
+    }
+    // The day ends on the last brush only once every brush is saved; the end
+    // itself reads which lines are still open.
+    const now = linesRef.current.map(line => (line.id === taskId ? { ...line, done } : line));
+    if (done && pending.current.size === 0 && lastLineBrushed(now)) { await end(day); }
   }, [day, state, brush, end]);
 
   const ordered = useMemo(() => {

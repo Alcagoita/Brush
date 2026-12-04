@@ -72,19 +72,46 @@ export async function markOutingArrived(uid: string, outingId: string): Promise<
   await updateDoc(outingRef(uid, outingId), { arrivedAt: Timestamp.now() });
 }
 
+/** The day's lines that are still open, as Firestore holds them now. */
+async function openLineIds(uid: string, outingId: string): Promise<string[]> {
+  const its = await getOutingTasks(uid, outingId);
+  return its.filter(task => !task.done).map(task => task.id);
+}
+
 /**
  * Ends a day (KAN-415), in one batch: the day gets `endedAt`, and each of its
  * open tasks goes back to the normal list without `outingId`. Brushed tasks
  * keep it — they are the day's record. Nothing is deleted.
+ *
+ * The open lines are read here, not passed in: a screen's copy may not have
+ * loaded yet, or may show a brush whose write failed.
  */
-export async function endOuting(uid: string, outingId: string, openTaskIds: string[]): Promise<void> {
+export async function endOuting(uid: string, outingId: string): Promise<void> {
+  const open = await openLineIds(uid, outingId);
   const batch = writeBatch(getFirestore());
   batch.update(outingRef(uid, outingId), { endedAt: Timestamp.now() });
-  for (const taskId of openTaskIds) {
+  for (const taskId of open) {
     batch.update(taskRef(uid, taskId), { outingId: deleteField() });
   }
   await batch.commit();
-  if (openTaskIds.length > 0) { markTasksDirty(); }
+  if (open.length > 0) { markTasksDirty(); }
+}
+
+/**
+ * An ended day keeps no open line (KAN-415): any that is still linked — a
+ * line added while the day was ending, or a brush whose write was refused
+ * after the end — goes back to the normal list. Returns how many went back.
+ */
+export async function releaseOpenLines(uid: string, outingId: string): Promise<number> {
+  const open = await openLineIds(uid, outingId);
+  if (open.length === 0) { return 0; }
+  const batch = writeBatch(getFirestore());
+  for (const taskId of open) {
+    batch.update(taskRef(uid, taskId), { outingId: deleteField() });
+  }
+  await batch.commit();
+  markTasksDirty();
+  return open.length;
 }
 
 /** A new line on a day already made (KAN-415): an ordinary task with the day's id. */

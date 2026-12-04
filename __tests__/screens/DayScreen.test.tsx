@@ -32,8 +32,8 @@ jest.mock('../../src/services/firestore/outings', () => ({
   endOuting: (...a: unknown[]) => mockEndOuting(...a),
   addOutingLine: (...a: unknown[]) => mockAddLine(...a),
 }));
-const mockSetTaskDone = jest.fn();
-jest.mock('../../src/services/firestore/tasks', () => ({ setTaskDone: (...a: unknown[]) => mockSetTaskDone(...a) }));
+const mockBrushTask = jest.fn();
+jest.mock('../../src/services/brushTask', () => ({ brushTask: (...a: unknown[]) => mockBrushTask(...a) }));
 const mockMarkDirty = jest.fn();
 jest.mock('../../src/services/taskMutationSignal', () => ({ markTasksDirty: () => mockMarkDirty() }));
 jest.mock('../../src/hooks/useGoOut', () => ({ resolveLine: async () => ({ poi: 'icecream' }) }));
@@ -54,7 +54,7 @@ beforeEach(() => {
   mockGetOuting.mockResolvedValue(live);
   mockGetOutingTasks.mockResolvedValue(lines);
   mockEndOuting.mockResolvedValue(undefined);
-  mockSetTaskDone.mockResolvedValue(undefined);
+  mockBrushTask.mockResolvedValue(undefined);
   mockAddLine.mockResolvedValue('new-1');
 });
 
@@ -66,7 +66,7 @@ async function open() {
 it("ends the day with \"That's the day\", sending open lines home (AC 10)", async () => {
   await open();
   await act(async () => { fireEvent.press(screen.getByText(COPY.dayLive.end)); });
-  expect(mockEndOuting).toHaveBeenCalledWith('u1', 'o-1', ['cash']);
+  expect(mockEndOuting).toHaveBeenCalledWith('u1', 'o-1');
   expect(mockMarkDirty).toHaveBeenCalled();
   expect(mockGoBack).toHaveBeenCalled();
 });
@@ -82,8 +82,9 @@ it('adds a line to the day with the kind of place it names', async () => {
 it('ends the day when the last open line is brushed here (AC 9)', async () => {
   await open();
   await act(async () => { fireEvent.press(screen.getByLabelText(COPY.taskRow.brushAway('Withdraw cash'))); });
-  expect(mockSetTaskDone).toHaveBeenCalledWith('u1', 'cash', true);
-  expect(mockEndOuting).toHaveBeenCalledWith('u1', 'o-1', []);
+  // The same brush as Today: points, reminders and the dated handoff.
+  expect(mockBrushTask).toHaveBeenCalledWith('u1', 'cash', true, { task: expect.objectContaining({ id: 'cash' }) });
+  expect(mockEndOuting).toHaveBeenCalledWith('u1', 'o-1');
 });
 
 it('offers no place or date change, and nothing to end on an ended day', async () => {
@@ -93,4 +94,42 @@ it('offers no place or date change, and nothing to end on an ended day', async (
   expect(screen.queryByText(COPY.dayLive.end)).toBeNull();
   expect(screen.queryByTestId('day-add-line')).toBeNull();
   expect(screen.queryByText('Withdraw cash')).toBeNull();
+});
+
+it('shows the line brushed at once, and puts it back when the write fails', async () => {
+  mockGetOutingTasks.mockResolvedValue([...lines, { id: 'flowers', title: 'Flowers', category: 'personal', done: false, outingId: 'o-1', createdAt: stamp }]);
+  let fail: (e: Error) => void = () => {};
+  mockBrushTask.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject; }));
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  await open();
+
+  await act(async () => { fireEvent.press(screen.getByLabelText(COPY.taskRow.brushAway('Withdraw cash'))); });
+  expect(screen.getByLabelText(COPY.taskRow.unbrush('Withdraw cash')).props.accessibilityState).toEqual({ checked: true });
+
+  await act(async () => { fail(new Error('offline')); });
+  expect(screen.getByLabelText(COPY.taskRow.brushAway('Withdraw cash')).props.accessibilityState).toEqual({ checked: false });
+  expect(mockEndOuting).not.toHaveBeenCalled();
+  warn.mockRestore();
+});
+
+it('says when the day could not be opened, and tries again on a tap', async () => {
+  mockGetOuting.mockRejectedValueOnce(new Error('offline'));
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  render(<DayScreen />);
+  await waitFor(() => expect(screen.getByText(COPY.dayLive.loadFailed)).toBeTruthy());
+
+  await act(async () => { fireEvent.press(screen.getByTestId('day-retry')); });
+  await waitFor(() => expect(screen.getByText('Withdraw cash')).toBeTruthy());
+  expect(screen.queryByText(COPY.dayLive.loadFailed)).toBeNull();
+  warn.mockRestore();
+});
+
+it('keeps what was typed since when adding a line fails', async () => {
+  mockAddLine.mockRejectedValueOnce(new Error('offline'));
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  await open();
+  fireEvent.changeText(screen.getByTestId('day-add-line'), 'Ice cream');
+  await act(async () => { fireEvent.press(screen.getByTestId('day-add-line-button')); });
+  expect(screen.getByTestId('day-add-line').props.value).toBe('Ice cream');
+  warn.mockRestore();
 });

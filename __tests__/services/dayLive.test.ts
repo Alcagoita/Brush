@@ -13,10 +13,12 @@ import {
   orderDayLines,
   shownDay,
 } from '../../src/services/dayLive';
-import type { Outing } from '../../src/types';
+import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
+import type { Outing, Task } from '../../src/types';
 
 const TODAY = '2026-12-05';
-const stamp = (ms: number) => ({ toMillis: () => ms }) as any;
+// Only toMillis is read by the code under test.
+const stamp = (ms: number) => ({ toMillis: () => ms }) as unknown as FirebaseFirestoreTypes.Timestamp;
 
 // Belém, and points due north of it at a given distance.
 const CENTRE = { lat: 38.6971, lng: -9.2063 };
@@ -128,7 +130,8 @@ describe('the lines (AC 8)', () => {
       { id: 'c', done: true, createdAt: stamp(3), completedAt: stamp(10) },
       { id: 'd', done: false, createdAt: stamp(0) },
     ];
-    expect(orderDayLines(lines as any[]).map((l: { id: string }) => l.id)).toEqual(['c', 'b', 'd', 'a']);
+    expect(orderDayLines(lines as Pick<Task, 'id' | 'done' | 'createdAt' | 'completedAt'>[]).map(l => l.id))
+      .toEqual(['c', 'b', 'd', 'a']);
   });
 });
 

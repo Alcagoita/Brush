@@ -447,6 +447,7 @@ const en = {
     addLinePlaceholder: 'Something else for today?',
     addLineA11y:     'Add it',
     backA11y:        'Back',
+    loadFailed:      "I couldn't open this day.",
   },
 
   // ─── A day out: "I know where" (KAN-414) ───────────────────────────────────
@@ -1790,6 +1791,7 @@ const ptPT: typeof en = {
     addLinePlaceholder: 'Mais alguma coisa para hoje?',
     addLineA11y:     'Acrescentar',
     backA11y:        'Voltar',
+    loadFailed:      'Não consegui abrir este dia.',
   },
 
   addSheetTabs: {

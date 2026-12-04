@@ -257,7 +257,8 @@ export default function TodayScreen() {
 
   // ── Empty state flag ──────────────────────────────────────────────────────────
   const isBusy = isLoading || isRefreshing;
-  const isEmpty = !isBusy && !error && tasks.length === 0;
+  // A day out shown on Today keeps the list open, even with nothing else waiting.
+  const isEmpty = !isBusy && !error && tasks.length === 0 && !outingDay.day;
 
   // ── Virtualized task list (KAN-157 follow-up) ─────────────────────────────────
   // The active list can hold every undated task plus dated tasks whose selected
