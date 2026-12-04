@@ -48,7 +48,7 @@ jest.mock('@react-navigation/native-stack', () => ({}));
 jest.mock('../../src/components/AppIcon', () => ({
   ChevronLeftIcon: () => null, PlusIcon: () => null, StarIcon: () => null, RefreshIcon: () => null,
   SuitcaseIcon: () => null, PinIcon: () => null, PoiIcon: () => null, CloseIcon: () => null,
-  TripMapIcon: () => null, FootstepsIcon: () => null, ChevronRightIcon: () => null, MinusIcon: () => null,
+  TripMapIcon: () => null, FootstepsIcon: () => null, ChevronRightIcon: () => null, MinusIcon: () => null, ShareIcon: () => null,
 }));
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
 jest.mock('../../src/components/NewTaskSheetHost', () => () => null);
@@ -238,6 +238,8 @@ describe('PlacesScreen — days out in the Trips tab (KAN-417)', () => {
     goToTrips();
     expect(screen.getByTestId('past-day-Cascais')).toBeTruthy();
     expect(screen.getByText(COPY.dayMemory.brushed(1))).toBeTruthy();
+    // The memory can be sent as a picture (KAN-531).
+    expect(screen.getByLabelText(COPY.dayMemory.sendA11y)).toBeTruthy();
     // One target: screen readers hear what the memory says (review).
     expect(screen.getByTestId('day-card').props.accessibilityLabel).toContain(COPY.dayMemory.brushed(1));
 

@@ -23,7 +23,8 @@ import TripCard from '../components/places/TripCard';
 import PastTripRow from '../components/places/PastTripRow';
 import DayCard, { DayCardText } from '../components/day/DayCard';
 import DayLine from '../components/day/DayLine';
-import { KeepsakeLine } from '../components/day/DaySection';
+import DayShareButton from '../components/day/DayShareButton';
+import { KeepsakeLine } from '../components/day/KeepsakeLine';
 import type { Palette } from '../components/places/shared';
 import { nextUp, type OutingYearGroup } from '../services/places';
 import { isKeepsake, weekdayOf, writeDayMemory } from '../services/dayMemory';
@@ -66,7 +67,8 @@ function DayMemory({ day, tasks, onForget }: { day: Outing; tasks: Task[]; onFor
       // The card is one target; screen readers hear what the memory says.
       accessibilitySummary={[memory.text, ...keepsakes.map(k => `${k.title} ${k.keepsakeCount}`)].filter(Boolean).join('. ')}
       onLongPress={onForget}
-      longPressLabel={COPY.places.forgetA11y(day.destination)}>
+      longPressLabel={COPY.places.forgetA11y(day.destination)}
+      footer={<DayShareButton day={day} lines={tasks} keepsakes={keepsakes} />}>
       {memory.text ? <DayCardText>{memory.text}</DayCardText> : null}
       {keepsakes.map(keepsake => <KeepsakeLine key={keepsake.id} keepsake={keepsake} counting={false} />)}
     </DayCard>

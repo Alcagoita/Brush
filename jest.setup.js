@@ -118,6 +118,18 @@ jest.mock('expo-sqlite', () => ({
   })),
 }));
 
+// KAN-531: the picture of a day. Both are native modules (and ESM), so any
+// test that reaches a memory card would crash on import. A stub is enough for
+// files that don't care; DayShareButton.test.tsx and shareImage.test.ts mock
+// them with their own richer versions, which take precedence.
+jest.mock('react-native-view-shot', () => ({
+  captureRef: jest.fn(() => Promise.resolve('file:///tmp/day.png')),
+}));
+jest.mock('expo-sharing', () => ({
+  isAvailableAsync: jest.fn(() => Promise.resolve(true)),
+  shareAsync: jest.fn(() => Promise.resolve()),
+}));
+
 // @react-native-community/netinfo has no native module under Jest either —
 // same story, different package. The library ships its own official Jest
 // mock; many test files already wire it in individually

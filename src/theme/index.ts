@@ -1,4 +1,4 @@
-export { ThemeProvider, useTheme } from './ThemeContext';
+export { ThemeProvider, LightThemeScope, useTheme } from './ThemeContext';
 export {
   lightPalette,
   darkPalette,

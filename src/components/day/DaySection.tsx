@@ -35,9 +35,11 @@ import { useTheme } from '../../theme';
 import { fonts } from '../../theme/tokens';
 import type { Outing, Task } from '../../types';
 import { dayPart, weekdayOf, writeDayMemory } from '../../services/dayMemory';
-import { MinusIcon, PlusIcon } from '../AppIcon';
+import { PlusIcon } from '../AppIcon';
 import DayCard, { DayCardFooterText, DayCardText } from './DayCard';
 import DayLine from './DayLine';
+import DayShareButton from './DayShareButton';
+import { KeepsakeLine } from './KeepsakeLine';
 import { placeTypeLabel } from './placeTypeLabel';
 
 /** How long the section, and its change into the memory, take to appear. */
@@ -72,46 +74,6 @@ interface DaySectionProps {
   /** KAN-566: the user seems to have left; ask whether that's the day. */
   leftAsked?: boolean;
   onLeftAnswer?: (ended: boolean) => void;
-}
-
-/** A keepsake on the card: muted, no circle, no stroke. */
-export function KeepsakeLine({ keepsake, counting, onCount }: {
-  keepsake: Task;
-  counting: boolean;
-  onCount?: (taskId: string, count: number) => void;
-}) {
-  const { palette } = useTheme();
-  const count = keepsake.keepsakeCount ?? 0;
-  return (
-    <View testID={`keepsake-${keepsake.id}`} style={[styles.keepsake, { borderTopColor: palette.dayPaperLine }]}>
-      <Text style={[styles.keepsakeTitle, { color: palette.muted }]} numberOfLines={2}>{keepsake.title}</Text>
-      {counting && onCount ? (
-        <View style={styles.counter}>
-          <Pressable
-            testID={`keepsake-less-${keepsake.id}`}
-            onPress={() => onCount(keepsake.id, count - 1)}
-            disabled={count === 0}
-            accessibilityRole="button"
-            accessibilityLabel={COPY.dayMemory.lowerA11y(keepsake.title)}
-            accessibilityState={{ disabled: count === 0 }}
-            style={({ pressed }) => [styles.stepper, { opacity: count === 0 ? 0.35 : pressed ? 0.6 : 1 }]}>
-            <MinusIcon color={palette.text} size={18} />
-          </Pressable>
-          <Text testID={`keepsake-count-${keepsake.id}`} style={[styles.count, { color: palette.text }]}>{count}</Text>
-          <Pressable
-            testID={`keepsake-more-${keepsake.id}`}
-            onPress={() => onCount(keepsake.id, count + 1)}
-            accessibilityRole="button"
-            accessibilityLabel={COPY.dayMemory.raiseA11y(keepsake.title)}
-            style={({ pressed }) => [styles.stepper, { opacity: pressed ? 0.6 : 1 }]}>
-            <PlusIcon color={palette.text} size={18} />
-          </Pressable>
-        </View>
-      ) : count > 0 ? (
-        <Text style={[styles.count, { color: palette.muted }]}>{count}</Text>
-      ) : null}
-    </View>
-  );
 }
 
 export default function DaySection({
@@ -206,16 +168,21 @@ export default function DaySection({
         date={day.date}
         place={day.destination}
         caption={memory.caption}
-        footer={!answered && !asking ? (
-          <Pressable
-            testID="day-memory-question"
-            onPress={() => setAsking(true)}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.question, { opacity: pressed ? 0.6 : 1 }]}>
-            <DayCardFooterText>
-              {day.date === today ? COPY.dayMemory.question : COPY.dayMemory.questionOn(weekdayOf(day.date))}
-            </DayCardFooterText>
-          </Pressable>
+        footer={!asking ? (
+          <>
+            {!answered ? (
+              <Pressable
+                testID="day-memory-question"
+                onPress={() => setAsking(true)}
+                accessibilityRole="button"
+                style={({ pressed }) => [styles.question, { opacity: pressed ? 0.6 : 1 }]}>
+                <DayCardFooterText>
+                  {day.date === today ? COPY.dayMemory.question : COPY.dayMemory.questionOn(weekdayOf(day.date))}
+                </DayCardFooterText>
+              </Pressable>
+            ) : null}
+            <DayShareButton day={day} lines={lines} keepsakes={keepsakes.filter(k => (k.keepsakeCount ?? 0) > 0)} />
+          </>
         ) : undefined}>
         <Animated.View testID="day-memory" entering={FadeIn.duration(DAY_SECTION_FADE_MS)}>
           {memory.text ? (
@@ -284,36 +251,11 @@ const styles = StyleSheet.create({
     borderTopWidth:  1,
     paddingVertical: 8,
   },
-  keepsake: {
-    flexDirection:   'row',
-    alignItems:      'center',
-    gap:             8,
-    borderTopWidth:  1,
-    minHeight:       38,
-    paddingVertical: 4,
-  },
-  keepsakeTitle: {
-    flex:       1,
-    fontSize:   14.5,
-    lineHeight: 20,
-    fontFamily: fonts.families.regular,
-  },
-  counter: {
-    flexDirection: 'row',
-    alignItems:    'center',
-  },
   stepper: {
     minWidth:       44,
     minHeight:      44,
     alignItems:     'center',
     justifyContent: 'center',
-  },
-  count: {
-    minWidth:    22,
-    textAlign:   'center',
-    fontSize:    14.5,
-    fontFamily:  fonts.families.medium,
-    fontVariant: ['tabular-nums'],
   },
   addRow: {
     flexDirection:  'row',
