@@ -133,7 +133,9 @@ CREATE TABLE IF NOT EXISTS overture_poi (
   name_local_source_ref TEXT,
   name_local_updated_at TEXT,
   names_json          TEXT,
-  country_code        TEXT
+  country_code        TEXT,
+  -- KAN-568 (0124). The smallest named area this place sits in; see `area`.
+  area_id             TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_overture_poi_geo ON overture_poi (geohash);
 CREATE INDEX IF NOT EXISTS idx_overture_poi_retired ON overture_poi (retired_in_release);
@@ -304,7 +306,8 @@ CREATE TABLE IF NOT EXISTS multibanco_poi (
   primary_poi_type TEXT NOT NULL CHECK (primary_poi_type = 'atm'), address TEXT NOT NULL,
   parish TEXT, store_type TEXT, campaign TEXT, source_url TEXT NOT NULL,
   raw_payload_json TEXT NOT NULL, fetched_at TEXT NOT NULL, imported_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL, is_demo_zone INTEGER NOT NULL DEFAULT 0 CHECK (is_demo_zone IN (0, 1))
+  updated_at TEXT NOT NULL, is_demo_zone INTEGER NOT NULL DEFAULT 0 CHECK (is_demo_zone IN (0, 1)),
+  area_id TEXT -- KAN-568 (0124)
 );
 CREATE INDEX IF NOT EXISTS idx_multibanco_poi_geo ON multibanco_poi (geohash);
 CREATE TABLE IF NOT EXISTS multibanco_import_staging (
@@ -450,7 +453,9 @@ CREATE TABLE IF NOT EXISTS curated_poi (
   -- languages. `overture_poi` already has it; this was the only served
   -- table without one. Declared after `country_code` because that is the
   -- order the migrations add them in, and this file must match production.
-  names_json                 TEXT
+  names_json                 TEXT,
+  -- KAN-568 (0124). The smallest named area this place sits in; see `area`.
+  area_id                    TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_curated_poi_geo ON curated_poi (geohash);
 CREATE INDEX IF NOT EXISTS idx_curated_poi_name ON curated_poi (dedupe_name);
@@ -567,3 +572,24 @@ CREATE INDEX IF NOT EXISTS idx_landmark_cleanup_scope_claim
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_landmark_cleanup_one_running
   ON landmark_cleanup_run (country_code) WHERE status = 'running';
+
+-- KAN-568 (0124, 0125). The smallest named area a place sits in. Filled by
+-- extraction/assign_areas.py from Overture's divisions; the indexes are applied
+-- after the backfill.
+CREATE TABLE IF NOT EXISTS area (
+  area_id      TEXT PRIMARY KEY,
+  name         TEXT NOT NULL,
+  level        TEXT NOT NULL CHECK (level IN ('macrohood', 'neighborhood', 'locality', 'county')),
+  lat          REAL NOT NULL,
+  lng          REAL NOT NULL,
+  country_code TEXT NOT NULL,
+  source_release TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_area_country_geo ON area (country_code, lat, lng);
+CREATE TABLE IF NOT EXISTS area_cell (
+  cell    TEXT PRIMARY KEY,
+  area_id TEXT NOT NULL REFERENCES area(area_id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS idx_overture_poi_area_type ON overture_poi (area_id, primary_poi_type);
+CREATE INDEX IF NOT EXISTS idx_curated_poi_area_type ON curated_poi (area_id, primary_poi_type);
+CREATE INDEX IF NOT EXISTS idx_multibanco_poi_area_type ON multibanco_poi (area_id, primary_poi_type);
