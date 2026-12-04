@@ -55,3 +55,10 @@ it('throws when the write fails, with no side effects', async () => {
   expect(mockCancelReminder).not.toHaveBeenCalled();
   expect(mockRewards).not.toHaveBeenCalled();
 });
+
+it('does nothing for a keepsake: no write, no points (KAN-416, AC 3, AC 4)', async () => {
+  await brushTask('u1', 'k1', true, { task: { kind: 'keepsake' } });
+  expect(mockSetTaskDone).not.toHaveBeenCalled();
+  expect(mockRewards).not.toHaveBeenCalled();
+  expect(mockChallenges).not.toHaveBeenCalled();
+});

@@ -450,6 +450,28 @@ const en = {
     loadFailed:      "I couldn't open this day.",
   },
 
+  // ─── What a day out leaves behind (KAN-416) ────────────────────────────────
+  // Only what happened: no target, no goal, no comparison with another day.
+  dayMemory: {
+    /** "Saturday afternoon", or "Saturday, afternoon into evening". */
+    caption: (weekday: string, from: 'morning' | 'afternoon' | 'evening', to: 'morning' | 'afternoon' | 'evening') =>
+      from === to ? `${weekday} ${from}` : `${weekday}, ${from} into ${to}`,
+    brushed: (n: number) => (n === 1 ? 'You brushed one thing.' : `You brushed ${countWord(n, 'en').toLowerCase()} things.`),
+    /** "You were near the Torre, Jerónimos and the playground." */
+    near: (names: string[], more: number) => {
+      const all = more > 0 ? [...names, `${more} more`] : names;
+      const list = all.length === 1 ? all[0] : `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`;
+      return `You were near ${list}.`;
+    },
+    /** The card's one question, asked once when the day is over. */
+    question:       'Anything else from today?',
+    keepsakePlaceholder: 'Pictures, the weather, a song',
+    addKeepsakeA11y: 'Add it',
+    raiseA11y:      (title: string) => `${title}, one more`,
+    lowerA11y:      (title: string) => `${title}, one less`,
+    answered:       "That's all",
+  },
+
   // ─── A day out: "I know where" (KAN-414) ───────────────────────────────────
   // Never "outing", "plan", "planner" or "itinerary": the user reads the place
   // and the day. The app answers where, never what.
@@ -1792,6 +1814,28 @@ const ptPT: typeof en = {
     addLineA11y:     'Acrescentar',
     backA11y:        'Voltar',
     loadFailed:      'Não consegui abrir este dia.',
+  },
+
+  dayMemory: {
+    caption: (weekday: string, from: 'morning' | 'afternoon' | 'evening', to: 'morning' | 'afternoon' | 'evening') => {
+      const at = { morning: 'de manhã', afternoon: 'à tarde', evening: 'à noite' };
+      const since = { morning: 'da manhã', afternoon: 'da tarde', evening: 'da noite' };
+      const until = { morning: 'à manhã', afternoon: 'à tarde', evening: 'à noite' };
+      return from === to ? `${weekday} ${at[from]}` : `${weekday}, ${since[from]} ${until[to]}`;
+    },
+    // pt-PT says "pincelada", never the English verb (feminine count words).
+    brushed: (n: number) => (n === 1 ? 'Deste uma pincelada.' : `Deste ${countWord(n, 'pt-PT').toLowerCase()} pinceladas.`),
+    near: (names: string[], more: number) => {
+      const all = more > 0 ? [...names, `mais ${more}`] : names;
+      const list = all.length === 1 ? all[0] : `${all.slice(0, -1).join(', ')} e ${all[all.length - 1]}`;
+      return `Passaste perto de ${list}.`;
+    },
+    question:       'Mais alguma coisa de hoje?',
+    keepsakePlaceholder: 'Fotografias, o tempo, uma música',
+    addKeepsakeA11y: 'Acrescentar',
+    raiseA11y:      (title: string) => `${title}, mais um`,
+    lowerA11y:      (title: string) => `${title}, menos um`,
+    answered:       'É tudo',
   },
 
   addSheetTabs: {

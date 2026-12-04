@@ -137,7 +137,8 @@ export default function TodayScreen() {
   const [nearbyHasContent, setNearbyHasContent] = useState(false);
 
   // ── A day out on its day (KAN-415): a section above the list, never a mode ──
-  const outingDay = useOutingDay(uid, coords, handleToggle, refresh);
+  // KAN-416: the engine's own places, so the day can keep the ones it passed.
+  const outingDay = useOutingDay(uid, coords, handleToggle, refresh, poiPlaces);
   const { reload: reloadDays, reloadIfNewDay } = outingDay;
   const dayId = outingDay.day?.id ?? null;
   // Today's list refreshes; the day's section re-reads with it.
@@ -342,15 +343,19 @@ export default function TodayScreen() {
         />
       )}
 
-      {/* ── A day out, live or just ended (KAN-415) ── */}
+      {/* ── A day out, live, or its memory once ended (KAN-415, KAN-416) ── */}
       {outingDay.day && outingDay.state ? (
         <DaySection
           key={outingDay.day.id}
           day={outingDay.day}
           state={outingDay.state}
           lines={outingDay.lines}
+          keepsakes={outingDay.keepsakes}
           onToggle={outingDay.toggleLine}
           onOpen={openDay}
+          onAddKeepsake={outingDay.addKeepsake}
+          onKeepsakeCount={outingDay.setKeepsakeCount}
+          onAnswer={outingDay.answerKeepsakes}
         />
       ) : null}
 
@@ -372,6 +377,7 @@ export default function TodayScreen() {
     errandBundleLeisure,
     tripSuggestion, dismissTripSuggestion, handleTripSuggestionPress, language,
     dayId, outingDay.day, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
+    outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
   ]);
 
   const listFooter = useMemo(() => (

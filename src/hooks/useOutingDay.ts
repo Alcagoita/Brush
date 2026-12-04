@@ -10,8 +10,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Timestamp } from '@react-native-firebase/firestore';
-import type { Outing, Task } from '../types';
+import type { NearPlace, Outing, Task } from '../types';
 import type { Coords } from '../services/dayOut';
+import type { PlacesMap } from '../services/proximity';
+import { isKeepsake, nearPlacesFrom } from '../services/dayMemory';
 import {
   arrivalFor,
   dayState,
@@ -21,7 +23,17 @@ import {
   orderDayLines,
   shownDay,
 } from '../services/dayLive';
-import { endOuting, getOutings, getOutingTasks, markOutingArrived, releaseOpenLines } from '../services/firestore/outings';
+import {
+  addKeepsake as writeKeepsake,
+  answerKeepsakes as writeAnswered,
+  endOuting,
+  getOutings,
+  getOutingTasks,
+  markOutingArrived,
+  releaseOpenLines,
+  setKeepsakeCount as writeKeepsakeCount,
+  setNearPlaces,
+} from '../services/firestore/outings';
 import { todayISO } from '../utils/date';
 
 export interface OutingDay {
@@ -29,8 +41,15 @@ export interface OutingDay {
   day: Outing | null;
   /** 'live' or 'ended' while `day` is set. */
   state: 'live' | 'ended' | null;
-  /** Brushed first in the order brushed, then open. Only brushed once ended. */
+  /** Brushed first in the order brushed, then open. Only brushed once ended.
+   *  Never a keepsake. */
   lines: Task[];
+  /** KAN-416: the day's keepsakes, in the order written. Never brushed. */
+  keepsakes: Task[];
+  addKeepsake: (title: string) => Promise<void>;
+  setKeepsakeCount: (taskId: string, count: number) => void;
+  /** "Anything else from today?" answered: not asked again for this day. */
+  answerKeepsakes: () => void;
   /** Brush or un-brush a line. Brushing the last open one ends the day. */
   toggleLine: (taskId: string, done: boolean) => Promise<void>;
   /** Re-read the days, e.g. when Today reloads its tasks. */
@@ -43,6 +62,8 @@ function nowStamp(): Timestamp {
   return Timestamp.now();
 }
 
+const NO_PLACES: PlacesMap = {};
+
 export function useOutingDay(
   uid: string | undefined,
   coords: Coords | null,
@@ -51,10 +72,14 @@ export function useOutingDay(
   brush: (taskId: string, done: boolean) => Promise<boolean>,
   /** Today's task list, re-read after a day ends (its open lines return to it). */
   refreshTasks: () => Promise<void> | void,
+  /** KAN-416: the proximity engine's places from its last settled search,
+   *  found around `coords`. Read, never searched for here. */
+  places: PlacesMap = NO_PLACES,
 ): OutingDay {
   const [outings, setOutings] = useState<Outing[]>([]);
   const [today, setToday] = useState(todayISO);
   const [lines, setLines] = useState<Task[]>([]);
+  const [keepsakes, setKeepsakes] = useState<Task[]>([]);
   // Bumped by each reload, so the lines are re-read then — and only then, or
   // when the shown day changes: a local brush must never be overwritten by a
   // read that raced it.
@@ -84,6 +109,8 @@ export function useOutingDay(
     } finally {
       ending.current.delete(outing.id);
     }
+    // Re-read the lines: the memory names where each was brushed (KAN-416).
+    setLoadCount(n => n + 1);
     try {
       await refreshTasks();
     } catch (err) {
@@ -108,7 +135,14 @@ export function useOutingDay(
       setOutings(prev => all.map(o => {
         if (closed.has(o.id)) { return { ...o, endedAt: nowStamp() }; }
         const local = prev.find(p => p.id === o.id);
-        return !o.endedAt && local?.endedAt ? { ...o, endedAt: local.endedAt } : o;
+        if (!local) { return o; }
+        // Writes only ever add to these, so the fuller copy is the newer one.
+        return {
+          ...o,
+          endedAt: o.endedAt ?? local.endedAt,
+          keepsakesAnswered: o.keepsakesAnswered ?? local.keepsakesAnswered,
+          nearPlaces: (local.nearPlaces?.length ?? 0) > (o.nearPlaces?.length ?? 0) ? local.nearPlaces : o.nearPlaces,
+        };
       }));
       setLoadCount(n => n + 1);
       if (stale.length > 0) { await refreshTasks(); }
@@ -126,20 +160,23 @@ export function useOutingDay(
   const day = useMemo(() => shownDay(outings, today), [outings, today]);
   const state = day ? (dayState(day, today) === 'live' ? 'live' : 'ended') : null;
   const dayId = day?.id ?? null;
+  const dayIdRef = useRef<string | null>(null);
+  dayIdRef.current = dayId;
   const endedRef = useRef(false);
   endedRef.current = state === 'ended';
 
   // The shown day's lines, re-read when it changes or the days are reloaded.
   useEffect(() => {
-    if (!uid || !dayId) { setLines([]); return; }
+    if (!uid || !dayId) { setLines([]); setKeepsakes([]); return; }
     let cancelled = false;
     getOutingTasks(uid, dayId)
       .then(async its => {
         if (cancelled) { return; }
-        setLines(its);
+        setLines(its.filter(task => !isKeepsake(task)));
+        setKeepsakes(its.filter(isKeepsake).sort((a, b) => a.createdAt.toMillis() - b.createdAt.toMillis()));
         // An ended day keeps no open line: one added while it was ending, or
         // a brush refused after the end, goes back to the list.
-        if (endedRef.current && its.some(task => !task.done)) {
+        if (endedRef.current && its.some(task => !task.done && !isKeepsake(task))) {
           const released = await releaseOpenLines(uid, dayId);
           if (released > 0) { await refreshTasks(); }
         }
@@ -186,10 +223,90 @@ export function useOutingDay(
     if (done && pending.current.size === 0 && lastLineBrushed(now)) { await end(day); }
   }, [day, state, brush, end]);
 
+  // KAN-416 — each settled search while live: the named places within
+  // HERO_RADIUS_M of a kind the day's lines carry (or a leisure kind) are kept
+  // on the day. Read from the engine's own results; no search of its own.
+  const lastPlaces = useRef<PlacesMap | null>(null);
+  // A list kept on screen whose write failed: tried again on the next search,
+  // even when that search adds nothing new.
+  const unsavedNear = useRef<{ dayId: string; list: NearPlace[] } | null>(null);
+  useEffect(() => {
+    if (!uid || !day || state !== 'live' || !coords || places === lastPlaces.current) { return; }
+    lastPlaces.current = places;
+    const lineTypes = linesRef.current.map(line => line.poi).filter((poi): poi is string => !!poi);
+    const found = nearPlacesFrom(day.nearPlaces, places, coords, lineTypes);
+    const retry = unsavedNear.current?.dayId === day.id ? unsavedNear.current.list : null;
+    const next = found ?? retry;
+    if (!next) { return; }
+    if (found) { setOutings(prev => prev.map(o => (o.id === day.id ? { ...o, nearPlaces: found } : o))); }
+    const id = day.id;
+    setNearPlaces(uid, id, next)
+      .then(() => {
+        if (unsavedNear.current?.dayId === id && unsavedNear.current.list.length <= next.length) { unsavedNear.current = null; }
+      })
+      .catch(err => {
+        console.warn('[useOutingDay] near places failed', err);
+        unsavedNear.current = { dayId: id, list: next };
+      });
+  }, [uid, day, state, coords, places]);
+
+  const addKeepsake = useCallback(async (title: string) => {
+    const clean = title.trim();
+    if (!uid || !day || !clean) { return; }
+    const writtenFor = day.id;
+    const id = await writeKeepsake(uid, writtenFor, clean);
+    // The shown day changed meanwhile (midnight): the keepsake is saved, and
+    // appears when its day is read again.
+    if (dayIdRef.current !== writtenFor) { return; }
+    setKeepsakes(prev => [...prev, {
+      id, title: clean, category: 'personal', kind: 'keepsake', keepsakeCount: 0,
+      done: false, outingId: day.id, createdAt: nowStamp(),
+    } as Task]);
+  }, [uid, day]);
+
+  // Per keepsake: the last count Firestore confirmed, and the latest write
+  // issued. Only the latest write settles what is shown: a success shows its
+  // count, a failure shows the last confirmed one.
+  const confirmedCount = useRef(new Map<string, number>());
+  const countSeq = useRef(new Map<string, number>());
+  const setKeepsakeCount = useCallback((taskId: string, count: number) => {
+    if (!uid) { return; }
+    const next = Math.max(0, count);
+    if (!confirmedCount.current.has(taskId)) {
+      confirmedCount.current.set(taskId, keepsakes.find(k => k.id === taskId)?.keepsakeCount ?? 0);
+    }
+    const seq = (countSeq.current.get(taskId) ?? 0) + 1;
+    countSeq.current.set(taskId, seq);
+    const show = (value: number) => setKeepsakes(prev => prev.map(k => (k.id === taskId ? { ...k, keepsakeCount: value } : k)));
+    show(next);
+    writeKeepsakeCount(uid, taskId, next)
+      .then(() => {
+        // Writes land in the order issued, so a later success is newer.
+        confirmedCount.current.set(taskId, next);
+      })
+      .catch(err => {
+        console.warn('[useOutingDay] keepsake count failed', err);
+        if (countSeq.current.get(taskId) === seq) { show(confirmedCount.current.get(taskId) ?? 0); }
+      });
+  }, [uid, keepsakes]);
+
+  const answerKeepsakes = useCallback(() => {
+    if (!uid || !day) { return; }
+    const id = day.id;
+    setOutings(prev => prev.map(o => (o.id === id ? { ...o, keepsakesAnswered: true } : o)));
+    writeAnswered(uid, id).catch(err => {
+      console.warn('[useOutingDay] answer failed', err);
+      setOutings(prev => prev.map(o => (o.id === id ? { ...o, keepsakesAnswered: undefined } : o)));
+    });
+  }, [uid, day]);
+
   const ordered = useMemo(() => {
     const shown = state === 'ended' ? lines.filter(line => line.done) : lines;
     return orderDayLines(shown);
   }, [lines, state]);
 
-  return { day, state, lines: ordered, toggleLine, reload, reloadIfNewDay };
+  return {
+    day, state, lines: ordered, keepsakes, toggleLine, reload, reloadIfNewDay,
+    addKeepsake, setKeepsakeCount, answerKeepsakes,
+  };
 }

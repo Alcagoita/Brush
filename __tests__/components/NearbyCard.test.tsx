@@ -565,3 +565,26 @@ describe('NearbyCard — a live day out (KAN-415)', () => {
     expect(heroTitle('o-1')).toBe('Pick up prescription');
   });
 });
+
+// KAN-416 — a keepsake has no place: never the hero, never in "also close".
+describe('NearbyCard — keepsakes (KAN-416)', () => {
+  const keepsake = makeTask({ id: 'k', title: 'Take some pictures', poi: undefined, kind: 'keepsake', outingId: 'o-1' });
+
+  it('is never the hero', () => {
+    render(<NearbyCard tasks={[keepsake, makeTask()]} nearbyPoiType="pharmacy" poiPlaces={PLACES_MAP} dayId="o-1" />);
+    expect(screen.getByText('Pick up prescription')).toBeTruthy();
+    expect(screen.queryByText('Take some pictures')).toBeNull();
+  });
+
+  it('is never in "also close"', () => {
+    const grey = makeTask({ id: 'grey', poi: 'supermarket', title: 'Buy bread' });
+    render(<NearbyCard tasks={[keepsake, grey]} nearbyPoiType={null} poiPlaces={{ supermarket: [GREY_PLACE] }} dayId="o-1" />);
+    expect(screen.getByText('Buy bread')).toBeTruthy();
+    expect(screen.queryByText('Take some pictures')).toBeNull();
+  });
+
+  it('renders no Nearby at all from a keepsake alone', () => {
+    const { toJSON } = render(<NearbyCard tasks={[keepsake]} nearbyPoiType="pharmacy" poiPlaces={PLACES_MAP} dayId="o-1" />);
+    expect(toJSON()).toBeNull();
+  });
+});

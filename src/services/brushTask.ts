@@ -6,7 +6,8 @@
  * it was brushed at), its reminder cancelled, the dated handoff rebuilt, and
  * points and challenges once the screen settles (KAN-157).
  *
- * Throws when the write fails, so the caller can restore its row.
+ * Throws when the write fails, so the caller can restore its row. A keepsake
+ * (KAN-416) is a no-op: nothing is written and nothing is scored.
  */
 
 import { InteractionManager } from 'react-native';
@@ -31,6 +32,8 @@ export interface BrushOptions {
 
 export async function brushTask(uid: string, taskId: string, done: boolean, options: BrushOptions = {}): Promise<void> {
   const { task, completedPlace, onPoints } = options;
+  // KAN-416: a keepsake is never brushed and never scored.
+  if (task?.kind === 'keepsake') { return; }
   // KAN-304 — the active trip id when brushing inside a trip area.
   const completedTripId = completedTripIdFor(getActivePlaceContext(), done);
 
