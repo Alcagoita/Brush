@@ -654,8 +654,16 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         {/* ── Scrim ── */}
         <Animated.View
           style={[StyleSheet.absoluteFill, styles.scrim, { backgroundColor: palette.scrim }, scrimStyle]}
-          pointerEvents={visible ? 'box-only' : 'none'}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
+          // 'auto', not 'box-only': box-only makes the scrim itself the only
+          // touch target, so the Pressable inside never fired and a tap
+          // outside the sheet never closed it.
+          pointerEvents={visible ? 'auto' : 'none'}>
+          <Pressable
+            testID="new-task-sheet-scrim"
+            style={StyleSheet.absoluteFill}
+            onPress={handleClose}
+            accessible={false}
+          />
         </Animated.View>
 
         {/* ── Sheet ── */}
@@ -701,20 +709,17 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
               </Pressable>
             </View>
 
+            {/* KAN-526 — the box never resizes between tabs. The To do form
+                always sets the card's height; on Go out it stays in the layout,
+                invisible and out of reach, and Go out fills the same space on
+                top of it and scrolls inside it. No measuring, no height animation. */}
             <Animated.View style={[styles.body, bodyStyle]}>
-            {goOutBody != null ? (
-              <View testID="go-out-card" style={[styles.body, !onGoOut && styles.hidden]}>
-                <ScrollView
-                  style={styles.formScroll}
-                  keyboardShouldPersistTaps="handled"
-                  showsVerticalScrollIndicator={false}>
-                  <View style={styles.goOutPad}>{goOutBody}</View>
-                  <View style={[styles.bottomSpacer, { height: 28 + insets.bottom }]} />
-                </ScrollView>
-              </View>
-            ) : null}
-
-            <View testID="todo-card" style={[styles.body, onGoOut && styles.hidden]}>
+            <View
+              testID="todo-card"
+              style={[styles.body, onGoOut && styles.underneath]}
+              pointerEvents={onGoOut ? 'none' : 'auto'}
+              accessibilityElementsHidden={onGoOut}
+              importantForAccessibility={onGoOut ? 'no-hide-descendants' : 'auto'}>
             <ScrollView
               style={styles.formScroll}
               keyboardShouldPersistTaps="handled"
@@ -746,7 +751,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                   {visible && !titleFocused && title.length === 0 && (
                     <RotatingTitlePlaceholder
                       examples={COPY.newTaskSheet.titleExamples}
-                      active={visible && !titleFocused}
+                      // Paused while Go out covers the form.
+                      active={visible && !titleFocused && !onGoOut}
                       style={[styles.titlePlaceholder, { color: palette.muted }]}
                     />
                   )}
@@ -1118,6 +1124,18 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
               <View style={[styles.bottomSpacer, { height: 28 + insets.bottom }]} />
             </ScrollView>
             </View>
+
+            {goOutBody != null ? (
+              <View testID="go-out-card" style={[StyleSheet.absoluteFill, !onGoOut && styles.hidden]}>
+                <ScrollView
+                  style={styles.goOutScroll}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}>
+                  <View style={styles.goOutPad}>{goOutBody}</View>
+                  <View style={[styles.bottomSpacer, { height: 28 + insets.bottom }]} />
+                </ScrollView>
+              </View>
+            ) : null}
             </Animated.View>
           </View>
           </Animated.View>
@@ -1155,6 +1173,13 @@ const styles = StyleSheet.create({
   },
   hidden: {
     display: 'none',
+  },
+  // To do under Go out: still sets the height, never seen.
+  underneath: {
+    opacity: 0,
+  },
+  goOutScroll: {
+    flex: 1,
   },
   // DayCard's own 16 pt padding + 6 = the sheet's 22 pt margin.
   goOutPad: {

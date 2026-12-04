@@ -80,7 +80,8 @@ import { COPY, setCopyLanguage } from '../../src/constants/copy';
 function isShown(testID: string): boolean {
   // Hidden elements are left out of queries by default; the hidden card is the point here.
   const node = screen.getByTestId(testID, { includeHiddenElements: true });
-  return StyleSheet.flatten(node.props.style)?.display !== 'none';
+  const style = StyleSheet.flatten(node.props.style) ?? {};
+  return style.display !== 'none' && style.opacity !== 0;
 }
 
 function renderHost() {
@@ -271,6 +272,58 @@ describe('labels', () => {
     setCopyLanguage('pt-PT');
     expect(COPY.addSheetTabs.todo).toBe('Fazer');
     expect(COPY.addSheetTabs.goOut).toBe('Passeio');
+  });
+});
+
+describe('one height for both tabs', () => {
+  it('keeps the To do form in the layout under Go out, out of reach and out of the screen reader', async () => {
+    renderHost();
+    act(() => { useNewTaskSheetStore.getState().open(); });
+    fireEvent.press(screen.getByTestId('sheet-tab-goOut'));
+    await settle();
+    const todo = screen.getByTestId('todo-card', { includeHiddenElements: true });
+    const style = StyleSheet.flatten(todo.props.style);
+    // Still laid out (sets the height), only invisible.
+    expect(style.display).not.toBe('none');
+    expect(style.opacity).toBe(0);
+    expect(todo.props.pointerEvents).toBe('none');
+    expect(todo.props.importantForAccessibility).toBe('no-hide-descendants');
+    expect(todo.props.accessibilityElementsHidden).toBe(true);
+    // Go out covers the same space instead of setting its own height.
+    const goOut = StyleSheet.flatten(screen.getByTestId('go-out-card').props.style);
+    expect(goOut).toMatchObject({ position: 'absolute', top: 0, bottom: 0, left: 0, right: 0 });
+  });
+
+  it('keeps the To do form laid out when the sheet opens straight on Go out', async () => {
+    renderHost();
+    act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut' }); });
+    await settle();
+    const todo = screen.getByTestId('todo-card', { includeHiddenElements: true });
+    expect(StyleSheet.flatten(todo.props.style).display).not.toBe('none');
+  });
+});
+
+describe('tap outside', () => {
+  it('lets the scrim\'s Pressable receive the tap, and closes the sheet', () => {
+    renderHost();
+    act(() => { useNewTaskSheetStore.getState().open(); });
+    const scrim = screen.getByTestId('new-task-sheet-scrim', { includeHiddenElements: true });
+    // box-only on the parent blocks this Pressable on a device.
+    expect(scrim.parent?.props.pointerEvents ?? scrim.parent?.parent?.props.pointerEvents).not.toBe('box-only');
+    fireEvent.press(scrim);
+    expect(useNewTaskSheetStore.getState().visible).toBe(false);
+  });
+
+  it('a draft typed on Go out is discarded by a tap outside, like the X', async () => {
+    renderHost();
+    act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut' }); });
+    await settle();
+    fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
+    fireEvent.press(screen.getByTestId('new-task-sheet-scrim', { includeHiddenElements: true }));
+    await settle();
+    act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut' }); });
+    await settle();
+    expect(screen.getByTestId('go-out-place').props.value).toBe('');
   });
 });
 
