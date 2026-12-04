@@ -210,10 +210,34 @@ describe('past midnight (KAN-566)', () => {
     expect(endsAtHome(camping, SUNDAY, HOME)).toBe(false);
   });
 
-  it("gives way to today's day: arriving at it is still possible", () => {
-    const sunday = day({ id: 'sun', date: SUNDAY });
-    expect(arrivalFor([camping, sunday], SUNDAY, north(50))?.id).toBe('sun');
-    expect(shownDay([camping, { ...sunday, arrivedAt: stamp(1, SUNDAY) }], SUNDAY)?.id).toBe('sun');
+  describe('two days in a row', () => {
+    it('same spot both days: the new date starts as soon as the user is there', () => {
+      const sunday = day({ id: 'sun', date: SUNDAY });
+      expect(arrivalFor([camping, sunday], SUNDAY, north(50))?.id).toBe('sun');
+      expect(shownDay([camping, { ...sunday, arrivedAt: stamp(1, SUNDAY) }], SUNDAY)?.id).toBe('sun');
+    });
+
+    it("close spots: yesterday's lasts until the user is nearer today's", () => {
+      // Sunday's spot 1 200 m north of Saturday's: inside each other's arrival radius.
+      const sunday = day({ id: 'sun', date: SUNDAY, centerLat: north(1_200).lat });
+      // Still at Saturday's spot: 1 200 m from Sunday's, yet nearer Saturday's.
+      expect(arrivalFor([camping, sunday], SUNDAY, north(100))).toBeNull();
+      expect(dayState(camping, SUNDAY)).toBe('live');
+      // Walked over: nearer Sunday's now.
+      expect(arrivalFor([camping, sunday], SUNDAY, north(700))?.id).toBe('sun');
+    });
+
+    it("far spots: yesterday's ends by leaving, today's starts on arriving", () => {
+      const sunday = day({ id: 'sun', date: SUNDAY, centerLat: north(20_000).lat });
+      expect(hasLeft(camping, SUNDAY, north(19_000))).toBe(true);
+      expect(arrivalFor([camping, sunday], SUNDAY, north(19_000))?.id).toBe('sun');
+      expect(arrivalFor([camping, sunday], SUNDAY, north(200))).toBeNull();
+    });
+
+    it('without yesterday live, today arrives within 1 500 m as before', () => {
+      const sunday = day({ id: 'sun', date: SUNDAY, centerLat: north(1_200).lat });
+      expect(arrivalFor([{ ...camping, endedAt: stamp(1, SUNDAY) }, sunday], SUNDAY, north(100))?.id).toBe('sun');
+    });
   });
 
   it('the window never ends a day, and neither does midnight once arrived (AC 10)', () => {

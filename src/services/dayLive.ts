@@ -57,16 +57,25 @@ function distanceTo(outing: Outing, position: Coords): number {
 /**
  * The one day this fix arrives at: today's, not yet arrived or ended, within
  * DAY_ARRIVE_M; the nearest when two qualify. Null when none does, or while
- * another day is already live (only the one the user stands in is live).
+ * another of today's days is already live (only the one the user stands in
+ * is live).
+ *
+ * Two days in a row (owner, 2026-12-04): a day still live from yesterday
+ * lasts until the user is at today's spot. Its own endings still apply
+ * (leaving, Home, the end of today); arriving at today's day is the other.
+ * When the two spots are close, being within DAY_ARRIVE_M of today's is not
+ * enough: the fix must also be nearer today's centre than yesterday's. The
+ * same spot on both days ties, and the new date wins: the user is already there.
  */
 export function arrivalFor(outings: Outing[], today: string, position: Coords | null): Outing | null {
   if (!position) { return null; }
-  // A day live since yesterday gives way to today's (a second day out).
   if (outings.some(o => o.date === today && dayState(o, today) === 'live')) { return null; }
+  const yesterday = outings.find(o => o.date < today && dayState(o, today) === 'live');
+  const stillThere = yesterday ? distanceTo(yesterday, position) : Infinity;
   const candidates = outings
     .filter(o => dayState(o, today) === 'waiting' && o.date === today)
     .map(o => ({ o, d: distanceTo(o, position) }))
-    .filter(({ d }) => d <= DAY_ARRIVE_M)
+    .filter(({ d }) => d <= DAY_ARRIVE_M && d <= stillThere)
     .sort((a, b) => a.d - b.d);
   return candidates[0]?.o ?? null;
 }

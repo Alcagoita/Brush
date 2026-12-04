@@ -490,6 +490,21 @@ describe('past midnight (KAN-566)', () => {
     expect(mockMarkSeen).not.toHaveBeenCalled();
   });
 
+  it("keeps yesterday's day while the user is still nearer it than today's close spot", async () => {
+    at(SUNDAY, '09:00:00');
+    mockGetOutings.mockResolvedValue([camping(), day({ id: 'sun', date: SUNDAY, centerLat: north(1_200).lat })]);
+    const { result, rerender } = setup(north(100));
+    await waitFor(() => expect(result.current.day?.id).toBe('o-1'));
+    expect(result.current.state).toBe('live');
+    expect(mockEndOuting).not.toHaveBeenCalled();
+    expect(mockMarkArrived).not.toHaveBeenCalled();
+
+    rerender({ c: north(1_000) });
+    await waitFor(() => expect(mockMarkArrived).toHaveBeenCalledWith('uid-1', 'sun'));
+    expect(mockEndOuting).toHaveBeenCalledWith('uid-1', 'o-1');
+    await waitFor(() => expect(result.current.day?.id).toBe('sun'));
+  });
+
   it("ends yesterday's day when the user arrives at today's", async () => {
     at(SUNDAY, '10:00:00');
     mockGetOutings.mockResolvedValue([camping(), day({ id: 'sun', date: SUNDAY })]);
