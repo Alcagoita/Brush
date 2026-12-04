@@ -133,3 +133,13 @@ it('keeps what was typed since when adding a line fails', async () => {
   expect(screen.getByTestId('day-add-line').props.value).toBe('Ice cream');
   warn.mockRestore();
 });
+
+it('shows a keepsake quietly below the lines, with nothing to brush (KAN-416)', async () => {
+  mockGetOutingTasks.mockResolvedValue([...lines, { id: 'k', title: 'Take some pictures', category: 'personal', kind: 'keepsake', done: false, outingId: 'o-1', createdAt: stamp }]);
+  await open();
+  expect(screen.getByTestId('keepsake-k')).toBeTruthy();
+  expect(screen.queryByLabelText(COPY.taskRow.brushAway('Take some pictures'))).toBeNull();
+  // Brushing the last real line still ends the day.
+  await act(async () => { fireEvent.press(screen.getByLabelText(COPY.taskRow.brushAway('Withdraw cash'))); });
+  expect(mockEndOuting).toHaveBeenCalledWith('u1', 'o-1');
+});

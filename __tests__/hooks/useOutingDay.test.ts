@@ -9,12 +9,20 @@ const mockGetOutingTasks = jest.fn();
 const mockMarkArrived = jest.fn();
 const mockEndOuting = jest.fn();
 const mockReleaseOpenLines = jest.fn();
+const mockSetNearPlaces = jest.fn();
+const mockAddKeepsake = jest.fn();
+const mockSetKeepsakeCount = jest.fn();
+const mockAnswerKeepsakes = jest.fn();
 jest.mock('../../src/services/firestore/outings', () => ({
   getOutings: (...a: unknown[]) => mockGetOutings(...a),
   getOutingTasks: (...a: unknown[]) => mockGetOutingTasks(...a),
   markOutingArrived: (...a: unknown[]) => mockMarkArrived(...a),
   endOuting: (...a: unknown[]) => mockEndOuting(...a),
   releaseOpenLines: (...a: unknown[]) => mockReleaseOpenLines(...a),
+  setNearPlaces: (...a: unknown[]) => mockSetNearPlaces(...a),
+  addKeepsake: (...a: unknown[]) => mockAddKeepsake(...a),
+  setKeepsakeCount: (...a: unknown[]) => mockSetKeepsakeCount(...a),
+  answerKeepsakes: (...a: unknown[]) => mockAnswerKeepsakes(...a),
 }));
 jest.mock('@react-native-firebase/firestore', () => ({
   Timestamp: { now: () => ({ toMillis: () => Date.now() }) },
@@ -22,6 +30,8 @@ jest.mock('@react-native-firebase/firestore', () => ({
 
 import { useOutingDay } from '../../src/hooks/useOutingDay';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
+import type { PlacesMap } from '../../src/services/proximity';
+import type { NearbyPlace } from '../../src/services/maps';
 import type { Outing, Task } from '../../src/types';
 
 const TODAY = '2026-12-05';
@@ -47,19 +57,30 @@ beforeEach(() => {
   mockMarkArrived.mockResolvedValue(undefined);
   mockEndOuting.mockResolvedValue(undefined);
   mockReleaseOpenLines.mockResolvedValue(0);
+  mockSetNearPlaces.mockResolvedValue(undefined);
+  mockAddKeepsake.mockResolvedValue('k-new');
+  mockSetKeepsakeCount.mockResolvedValue(undefined);
+  mockAnswerKeepsakes.mockResolvedValue(undefined);
   mockGetOutingTasks.mockResolvedValue([]);
   brush.mockResolvedValue(true);
 });
 afterEach(() => { jest.useRealTimers(); });
 
 type Fix = { lat: number; lng: number } | null;
+type Places = PlacesMap;
 
-function setup(coords: Fix) {
+const NO_PLACES: Places = {};
+
+function setup(coords: Fix, places: Places = NO_PLACES) {
   return renderHook(
-    ({ c }: { c: Fix }) => useOutingDay('uid-1', c, brush, refreshTasks),
-    { initialProps: { c: coords } },
+    ({ c, p = NO_PLACES }: { c: Fix; p?: Places }) => useOutingDay('uid-1', c, brush, refreshTasks, p),
+    { initialProps: { c: coords, p: places } },
   );
 }
+
+// A place `metres` north of a fix.
+const placeAt = (name: string, fix: { lat: number; lng: number }, metres: number) =>
+  ({ placeId: `id-${name}`, name, lat: fix.lat + metres / 111_320, lng: fix.lng, distanceMeters: metres }) as unknown as NearbyPlace;
 
 it('shows no section while waiting, then arrives within 1 500 m (AC 2)', async () => {
   mockGetOutings.mockResolvedValue([day()]);
@@ -94,6 +115,8 @@ it('ends the day when the last open line is brushed, never leaving a gap (AC 9)'
   const { result } = setup(north(200));
   await waitFor(() => expect(result.current.lines).toHaveLength(2));
 
+  // What Firestore holds once the brush is saved.
+  mockGetOutingTasks.mockResolvedValue([line('cash', true, { completedAt: stamp(9) }), line('pasteis', true, { completedAt: stamp(5) })]);
   await act(async () => { await result.current.toggleLine('cash', true); });
   expect(brush).toHaveBeenCalledWith('cash', true);
   expect(mockEndOuting).toHaveBeenCalledWith('uid-1', 'o-1');
@@ -181,4 +204,111 @@ it('sends home an open line still linked to an ended day', async () => {
   await waitFor(() => expect(mockReleaseOpenLines).toHaveBeenCalledWith('uid-1', 'o-1'));
   await waitFor(() => expect(refreshTasks).toHaveBeenCalled());
   expect(result.current.lines.map(l => l.id)).toEqual(['pasteis']);
+});
+
+// ─── KAN-416 ──────────────────────────────────────────────────────────────────
+
+const keepsake = (id: string, count = 0): Task => line(id, false, { kind: 'keepsake', keepsakeCount: count });
+
+it('keeps keepsakes apart from the lines, and ends the day without waiting on them', async () => {
+  mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
+  mockGetOutingTasks.mockResolvedValue([line('cash', false), keepsake('pictures')]);
+  const { result } = setup(north(200));
+  await waitFor(() => expect(result.current.lines).toHaveLength(1));
+  expect(result.current.keepsakes.map(k => k.id)).toEqual(['pictures']);
+
+  await act(async () => { await result.current.toggleLine('cash', true); });
+  expect(mockEndOuting).toHaveBeenCalledWith('uid-1', 'o-1');
+});
+
+it('never brushes a keepsake (AC 3)', async () => {
+  mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
+  mockGetOutingTasks.mockResolvedValue([line('cash', false), keepsake('pictures')]);
+  const { result } = setup(north(200));
+  await waitFor(() => expect(result.current.keepsakes).toHaveLength(1));
+  await act(async () => { await result.current.toggleLine('pictures', true); });
+  expect(brush).not.toHaveBeenCalled();
+});
+
+it('shows the memory in place when the user ends the day (AC 11)', async () => {
+  mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
+  const { result } = setup(north(200));
+  await waitFor(() => expect(result.current.state).toBe('live'));
+  // Ended from the opened day: Today re-reads it.
+  mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1), endedAt: stamp(2) })]);
+  await act(async () => { await result.current.reload(); });
+  expect(result.current.day?.id).toBe('o-1');
+  expect(result.current.state).toBe('ended');
+});
+
+it('counts keepsakes, adds one, and answers the question once', async () => {
+  mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1), endedAt: stamp(2) })]);
+  mockGetOutingTasks.mockResolvedValue([keepsake('pictures')]);
+  const { result } = setup(north(200));
+  await waitFor(() => expect(result.current.keepsakes).toHaveLength(1));
+
+  act(() => { result.current.setKeepsakeCount('pictures', 3); });
+  expect(result.current.keepsakes[0].keepsakeCount).toBe(3);
+  expect(mockSetKeepsakeCount).toHaveBeenCalledWith('uid-1', 'pictures', 3);
+
+  await act(async () => { await result.current.addKeepsake('The weather'); });
+  expect(mockAddKeepsake).toHaveBeenCalledWith('uid-1', 'o-1', 'The weather');
+  expect(result.current.keepsakes.map(k => k.title)).toEqual(['pictures', 'The weather']);
+
+  act(() => { result.current.answerKeepsakes(); });
+  expect(result.current.day?.keepsakesAnswered).toBe(true);
+  expect(mockAnswerKeepsakes).toHaveBeenCalledWith('uid-1', 'o-1');
+});
+
+describe('near places (AC 15)', () => {
+  it("records a place of a line's kind within 100 m while live, and not one at 250 m", async () => {
+    mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
+    mockGetOutingTasks.mockResolvedValue([line('meds', false, { poi: 'pharmacy' })]);
+    const fix = north(200);
+    const { result, rerender } = setup(fix);
+    await waitFor(() => expect(result.current.lines).toHaveLength(1));
+
+    rerender({ c: fix, p: { pharmacy: [placeAt('Farmácia Belém', fix, 80), placeAt('Farmácia Longe', fix, 250)] } });
+    await waitFor(() => expect(mockSetNearPlaces).toHaveBeenCalledTimes(1));
+    expect(mockSetNearPlaces).toHaveBeenCalledWith('uid-1', 'o-1', [{ name: 'Farmácia Belém', poiType: 'pharmacy' }]);
+    expect(result.current.day?.nearPlaces).toEqual([{ name: 'Farmácia Belém', poiType: 'pharmacy' }]);
+  });
+
+  it('records nothing before arriving', async () => {
+    mockGetOutings.mockResolvedValue([day()]);
+    const fix = north(10_000);
+    const { rerender } = setup(fix);
+    await waitFor(() => expect(mockGetOutings).toHaveBeenCalled());
+    rerender({ c: fix, p: { park: [placeAt('Jardim', fix, 20)] } });
+    await act(async () => {});
+    expect(mockSetNearPlaces).not.toHaveBeenCalled();
+  });
+
+  it('records nothing once the day has ended', async () => {
+    mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1), endedAt: stamp(2) })]);
+    const fix = north(200);
+    const { result, rerender } = setup(fix);
+    await waitFor(() => expect(result.current.state).toBe('ended'));
+    rerender({ c: fix, p: { park: [placeAt('Jardim', fix, 20)] } });
+    await act(async () => {});
+    expect(mockSetNearPlaces).not.toHaveBeenCalled();
+  });
+
+  it('reads the engine only: no search, watcher or timer of its own', async () => {
+    const timers = jest.spyOn(global, 'setInterval');
+    const searches = mockGetOutings.mock.calls.length;
+    mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
+    const fix = north(200);
+    const { rerender } = setup(fix);
+    await waitFor(() => expect(mockGetOutings).toHaveBeenCalledTimes(searches + 1));
+    rerender({ c: fix, p: { park: [placeAt('Jardim', fix, 20)] } });
+    await waitFor(() => expect(mockSetNearPlaces).toHaveBeenCalledTimes(1));
+    // The same search again writes nothing more.
+    rerender({ c: fix, p: { park: [placeAt('Jardim', fix, 20)] } });
+    await act(async () => {});
+    expect(mockSetNearPlaces).toHaveBeenCalledTimes(1);
+    expect(mockGetOutings).toHaveBeenCalledTimes(searches + 1);
+    expect(timers).not.toHaveBeenCalled();
+    timers.mockRestore();
+  });
 });

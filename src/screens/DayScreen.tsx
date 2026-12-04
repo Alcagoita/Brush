@@ -40,6 +40,7 @@ import { placeTypeLabel } from '../components/day/placeTypeLabel';
 import { dayState, lastLineBrushed, orderDayLines } from '../services/dayLive';
 import { addOutingLine, endOuting, getOuting, getOutingTasks } from '../services/firestore/outings';
 import { brushTask } from '../services/brushTask';
+import { isKeepsake } from '../services/dayMemory';
 import { markTasksDirty } from '../services/taskMutationSignal';
 import { resolveLine } from '../hooks/useGoOut';
 import type { Outing, Task } from '../types';
@@ -57,6 +58,8 @@ export default function DayScreen() {
   const [day, setDay] = useState<Outing | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [lines, setLines] = useState<Task[]>([]);
+  // KAN-416: keepsakes are not lines: shown quiet, below them, never brushed.
+  const [keepsakes, setKeepsakes] = useState<Task[]>([]);
   const linesRef = useRef<Task[]>([]);
   linesRef.current = lines;
   const [draft, setDraft] = useState('');
@@ -68,7 +71,11 @@ export default function DayScreen() {
     if (!uid) { return; }
     setLoadFailed(false);
     Promise.all([getOuting(uid, outingId), getOutingTasks(uid, outingId)])
-      .then(([outing, its]) => { setDay(outing); setLines(its); })
+      .then(([outing, its]) => {
+        setDay(outing);
+        setLines(its.filter(task => !isKeepsake(task)));
+        setKeepsakes(its.filter(isKeepsake));
+      })
       .catch(err => {
         console.warn('[DayScreen] load failed', err);
         setLoadFailed(true);
@@ -97,7 +104,7 @@ export default function DayScreen() {
 
   const toggle = useCallback(async (taskId: string, done: boolean) => {
     const before = linesRef.current.find(line => line.id === taskId);
-    if (!before) { return; }
+    if (!before || isKeepsake(before)) { return; }
     Vibration.vibrate(Platform.OS === 'android' ? 18 : 1);
     setLines(prev => prev.map(line => (
       line.id === taskId ? { ...line, done, completedAt: done ? Timestamp.now() : undefined } : line
@@ -166,6 +173,11 @@ export default function DayScreen() {
   const footer = day ? (
     <>
       <View style={[styles.cardBottom, { backgroundColor: palette.dayPaper, borderColor: palette.dayPaperLine }]}>
+        {keepsakes.map(keepsake => (
+          <View key={keepsake.id} testID={`keepsake-${keepsake.id}`} style={[styles.keepsake, { borderTopColor: palette.dayPaperLine }]}>
+            <Text style={[styles.keepsakeTitle, { color: palette.muted }]}>{keepsake.title}</Text>
+          </View>
+        ))}
         {live ? (
           <View style={[styles.addRow, { borderTopColor: palette.dayPaperLine }]}>
             <TextInput
@@ -263,6 +275,8 @@ const styles = StyleSheet.create({
   headText: { flex: 1 },
   place: { fontSize: 16, lineHeight: 19, fontFamily: fonts.families.semibold },
   caption: { fontSize: 12.5, lineHeight: 17, fontFamily: fonts.families.regular },
+  keepsake: { borderTopWidth: 1, paddingVertical: 9 },
+  keepsakeTitle: { fontSize: 14.5, lineHeight: 20, fontFamily: fonts.families.regular },
   addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, minHeight: 44 },
   lineInput: { flex: 1, fontSize: 14.5, fontFamily: fonts.families.regular, paddingVertical: 10 },
   addBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },

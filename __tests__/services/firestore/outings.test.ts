@@ -43,7 +43,7 @@ jest.mock('../../../src/services/taskMutationSignal', () => ({
   markTasksDirty: () => mockMarkTasksDirty(),
 }));
 
-import { addOutingLine, addTask, createOuting, endOuting, getOuting, getOutings, getOutingTasks, markOutingArrived, releaseOpenLines } from '../../../src/services/firestore';
+import { addOutingLine, addTask, createOuting, endOuting, getOuting, getOutings, getOutingTasks, markOutingArrived, releaseOpenLines, addKeepsake, setKeepsakeCount, answerKeepsakes, setNearPlaces } from '../../../src/services/firestore';
 import { filterActiveTasksForDate } from '../../../src/services/firestore/tasks';
 import type { NewOutingLine } from '../../../src/services/firestore';
 import type { Outing, Task } from '../../../src/types';
@@ -252,5 +252,55 @@ describe('a day on its day (KAN-415)', () => {
       expect.objectContaining({ title: 'Ice cream', done: false, outingId: 'o-1' }),
     );
     expect(mockMarkTasksDirty).toHaveBeenCalled();
+  });
+});
+
+// ─── KAN-416 ──────────────────────────────────────────────────────────────────
+
+describe('what a day leaves behind (KAN-416)', () => {
+  it('stores a keepsake as a task of its own kind, inside the day, with no place (AC 1)', async () => {
+    await addKeepsake('uid-1', 'o-1', 'Take some pictures');
+    const [, data] = mockBatchSet.mock.calls[0];
+    expect(data).toEqual(expect.objectContaining({
+      title: 'Take some pictures', kind: 'keepsake', keepsakeCount: 0, done: false, outingId: 'o-1',
+    }));
+    expect(data).not.toHaveProperty('poi');
+    expect(data).not.toHaveProperty('poiBrand');
+    // No target, ever (AC 5).
+    expect(Object.keys(data).filter(k => /goal|target|max|percent|best/i.test(k))).toEqual([]);
+    expect(mockMarkTasksDirty).not.toHaveBeenCalled();
+  });
+
+  it('never sends a keepsake to the list when the day ends', async () => {
+    mockGetDocs.mockResolvedValue({ docs: [
+      { id: 't1', data: () => ({ title: 'Cash', done: false, outingId: 'o-1' }) },
+      { id: 'k1', data: () => ({ title: 'Pictures', done: false, kind: 'keepsake', outingId: 'o-1' }) },
+    ] });
+    await endOuting('uid-1', 'o-1');
+    expect(mockBatchUpdate).toHaveBeenCalledWith(expect.objectContaining({ id: 't1' }), { outingId: { _delete: true } });
+    expect(mockBatchUpdate).not.toHaveBeenCalledWith(expect.objectContaining({ id: 'k1' }), expect.anything());
+  });
+
+  it('keeps a whole count of 0 or more, with no maximum', async () => {
+    mockUpdateDoc.mockResolvedValue(undefined);
+    await setKeepsakeCount('uid-1', 'k1', 140);
+    await setKeepsakeCount('uid-1', 'k1', -2);
+    expect(mockUpdateDoc.mock.calls.map(([, patch]) => patch)).toEqual([{ keepsakeCount: 140 }, { keepsakeCount: 0 }]);
+  });
+
+  it('marks the question answered, and stores near places as names and kinds only', async () => {
+    mockUpdateDoc.mockResolvedValue(undefined);
+    await answerKeepsakes('uid-1', 'o-1');
+    await setNearPlaces('uid-1', 'o-1', [{ name: 'Jerónimos', poiType: 'museum', lat: 1 } as never]);
+    expect(mockUpdateDoc.mock.calls[0][1]).toEqual({ keepsakesAnswered: true });
+    expect(mockUpdateDoc.mock.calls[1][1]).toEqual({ nearPlaces: [{ name: 'Jerónimos', poiType: 'museum' }] });
+  });
+
+  it('keeps a keepsake out of the active task list (AC 2, Today list)', () => {
+    const tasks = [
+      { id: 'a', title: 'A', category: 'personal', done: false },
+      { id: 'k', title: 'K', category: 'personal', done: false, kind: 'keepsake', outingId: 'o-1' },
+    ] as Task[];
+    expect(filterActiveTasksForDate(tasks, '2026-12-03').map(t => t.id)).toEqual(['a']);
   });
 });

@@ -6,13 +6,13 @@
  */
 
 import { deleteField, doc, getDoc, getDocs, getFirestore, query, Timestamp, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
-import type { Outing, Task } from '../../types';
+import type { NearPlace, Outing, Task } from '../../types';
 import { outingRef, outingsRef, taskRef, tasksRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { normalizeLegacyTaskPoi } from './tasks';
 import { markTasksDirty } from '../taskMutationSignal';
 
-export type NewOuting = Omit<Outing, 'id' | 'createdAt' | 'arrivedAt' | 'endedAt' | 'unplanned'>;
+export type NewOuting = Omit<Outing, 'id' | 'createdAt' | 'arrivedAt' | 'endedAt' | 'unplanned' | 'nearPlaces' | 'keepsakesAnswered'>;
 
 /** A new line of the day: an ordinary task, created with the day's id. */
 export type NewOutingLine = Pick<Task, 'title' | 'category'> & Partial<Pick<Task, 'poi' | 'poiBrand'>>;
@@ -72,10 +72,11 @@ export async function markOutingArrived(uid: string, outingId: string): Promise<
   await updateDoc(outingRef(uid, outingId), { arrivedAt: Timestamp.now() });
 }
 
-/** The day's lines that are still open, as Firestore holds them now. */
+/** The day's lines that are still open, as Firestore holds them now.
+ *  Keepsakes are not lines: they belong to the day and never go to the list. */
 async function openLineIds(uid: string, outingId: string): Promise<string[]> {
   const its = await getOutingTasks(uid, outingId);
-  return its.filter(task => !task.done).map(task => task.id);
+  return its.filter(task => !task.done && task.kind !== 'keepsake').map(task => task.id);
 }
 
 /**
@@ -122,4 +123,41 @@ export async function addOutingLine(uid: string, outingId: string, line: NewOuti
   await batch.commit();
   markTasksDirty();
   return ref.id;
+}
+
+// ─── What a day leaves behind (KAN-416) ──────────────────────────────────────
+
+/**
+ * A keepsake on a day ("Take some pictures"): a task of kind 'keepsake', with
+ * no place and a count of 0. It never joins the list and is never brushed.
+ */
+export async function addKeepsake(uid: string, outingId: string, title: string): Promise<string> {
+  const ref = doc(tasksRef(uid));
+  const batch = writeBatch(getFirestore());
+  batch.set(ref, {
+    title,
+    category: 'personal',
+    kind: 'keepsake',
+    keepsakeCount: 0,
+    done: false,
+    outingId,
+    createdAt: Timestamp.now(),
+  });
+  await batch.commit();
+  return ref.id;
+}
+
+/** The count the user gave a keepsake. 0 or more; there is no maximum. */
+export async function setKeepsakeCount(uid: string, taskId: string, count: number): Promise<void> {
+  await updateDoc(taskRef(uid, taskId), { keepsakeCount: Math.max(0, Math.floor(count)) });
+}
+
+/** "Anything else from today?" was answered; it is not asked again. */
+export async function answerKeepsakes(uid: string, outingId: string): Promise<void> {
+  await updateDoc(outingRef(uid, outingId), { keepsakesAnswered: true });
+}
+
+/** The places a live day passed close to (whole list, first-seen order). */
+export async function setNearPlaces(uid: string, outingId: string, places: NearPlace[]): Promise<void> {
+  await updateDoc(outingRef(uid, outingId), { nearPlaces: places.map(({ name, poiType }) => ({ name, poiType })) });
 }

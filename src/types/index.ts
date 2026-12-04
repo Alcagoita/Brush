@@ -428,8 +428,17 @@ export interface Task {
    * birthday event (or retroactively flagged via the edit-screen toggle).
    * It is a semantic task kind, not a POI type; birthdays have no place and
    * never earn points. Undefined for every other task.
+   *
+   * KAN-416 — 'keepsake': what a day out leaves behind ("Take some
+   * pictures"). Lives only inside its day (`outingId` always set): no place,
+   * never brushed, unscored, never in the task list, Nearby or a notification.
    */
-  kind?: 'birthday';
+  kind?: 'birthday' | 'keepsake';
+  /**
+   * KAN-416 — a keepsake's self-reported count, raised once the day ends.
+   * An integer, 0 or more. No target, maximum or comparison, ever.
+   */
+  keepsakeCount?: number;
 }
 
 // ─── Category ─────────────────────────────────────────────────────────────────
@@ -1327,7 +1336,19 @@ export interface Outing {
   endedAt?: FirebaseFirestoreTypes.Timestamp;
   /** KAN-532: a memory of a day nobody set up. */
   unplanned?: boolean;
+  /** KAN-416: named places the user was within HERO_RADIUS_M of while the day
+   *  was live, from the proximity engine's own settled searches. First-seen
+   *  order, at most NEAR_PLACES_MAX. No place id, no coordinates (KAN-353). */
+  nearPlaces?: NearPlace[];
+  /** KAN-416: "Anything else from today?" was answered; it is not asked again. */
+  keepsakesAnswered?: boolean;
   createdAt: FirebaseFirestoreTypes.Timestamp;
+}
+
+/** KAN-416 — a place a day out passed close to: its name and its kind only. */
+export interface NearPlace {
+  name: string;
+  poiType: string;
 }
 
 /**

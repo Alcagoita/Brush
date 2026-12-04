@@ -29,6 +29,15 @@ export function PlusIcon({ color, size = 24 }: IconProps) {
   );
 }
 
+// ── Minus (a keepsake's count, one less — KAN-416) ─────────────────────────────
+export function MinusIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Line x1="5"  y1="12" x2="19" y2="12" stroke={color} strokeWidth={2} {...S} />
+    </Svg>
+  );
+}
+
 // ── Close × (sheet dismiss) ────────────────────────────────────────────────────
 export function CloseIcon({ color, size = 24 }: IconProps) {
   return (

@@ -182,6 +182,16 @@ describe('handleGeofenceExit', () => {
     expect(mockFireExitPrompt).not.toHaveBeenCalled();
   });
 
+  it('never prompts for a keepsake (KAN-416, AC 2)', async () => {
+    __setGeofenceEntryTime('brush_geo_supermarket_task-1', DWELL_OVER_5_MIN);
+    // A keepsake has no place: the same task, without its POI.
+    const keepsake = { ...makeTask({ id: 'k1' }), poi: undefined, kind: 'keepsake' as const, outingId: 'o-1' };
+
+    await handleGeofenceExit('brush_geo_supermarket_task-1', UID, [keepsake as never]);
+
+    expect(mockFireExitPrompt).not.toHaveBeenCalled();
+  });
+
   it('fires exit prompt when all conditions are met', async () => {
     __setGeofenceEntryTime('brush_geo_supermarket_task-1', DWELL_OVER_5_MIN);
 
