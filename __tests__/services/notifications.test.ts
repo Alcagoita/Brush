@@ -220,8 +220,16 @@ describe('the morning of a day out (KAN-530)', () => {
   });
 
   it('moves it when the day changes: the same id is replaced, never doubled', async () => {
-    await scheduleDayMorning({ outingId: 'o1', destination: 'Belém', date: inTwoDays(), count: 1 });
+    const first = ymd(new Date(Date.now() + 2 * 86_400_000));
+    const second = ymd(new Date(Date.now() + 5 * 86_400_000));
+    await scheduleDayMorning({ outingId: 'o1', destination: 'Belém', date: first, count: 1 });
+    await scheduleDayMorning({ outingId: 'o1', destination: 'Belém', date: second, count: 1 });
     expect(mockCancelNotification).toHaveBeenCalledWith('day-morning-o1');
+    expect(mockCreateTriggerNotification).toHaveBeenCalledTimes(2);
+    const [[firstNotification, firstTrigger], [secondNotification, secondTrigger]] = mockCreateTriggerNotification.mock.calls;
+    expect(secondNotification.id).toBe(firstNotification.id);
+    expect(ymd(new Date(firstTrigger.timestamp))).toBe(first);
+    expect(ymd(new Date(secondTrigger.timestamp))).toBe(second);
   });
 
   it('schedules nothing once 09:00 has passed', async () => {

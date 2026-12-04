@@ -323,8 +323,9 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     setSaving(true);
     // From the day's own date on, its place is the one it already had.
     const at = isPlaceLocked() && editPlace.current ? editPlace.current : place;
-    // A day started now has no morning to wait for.
-    const wantsMorning = notifyMorning && !here;
+    // Only a day ahead has a morning to wait for: not one started now, not
+    // today's. Otherwise the flag is not kept and any notification goes.
+    const wantsMorning = notifyMorning && !here && date > todayISO();
     const outing: NewOuting = {
       destination: at.name,
       centerLat:   at.lat,
@@ -381,6 +382,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     timeWindow, setTimeWindow,
     lines, addLine, removeLine, answerFor,
     notifyMorning, setNotifyMorning,
+    morningOffered: place != null && !here && date > todayISO(),
     offered, ticked, toggleTick,
     canSave: place != null && !saving && loaded,
     saving, save,

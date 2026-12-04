@@ -19,7 +19,19 @@ jest.mock('../../../src/theme', () => ({ useTheme: () => mockTheme }));
 jest.mock('../../../src/components/AppIcon', () => ({
   ChevronRightIcon: () => null, CheckIcon: () => null, CloseIcon: () => null, PlusIcon: () => null,
 }));
-jest.mock('../../../src/components/MiniCalendar', () => () => null);
+let mockPickDays = 2;
+jest.mock('../../../src/components/MiniCalendar', () => {
+  const { createElement } = require('react');
+  const { Pressable } = require('react-native');
+  // One tap picks the day `mockPickDays` ahead (two by default).
+  return (props: { onChange: (iso: string) => void }) => createElement(Pressable, {
+    testID: 'mini-calendar-pick',
+    onPress: () => {
+      const d = new Date(); d.setDate(d.getDate() + mockPickDays);
+      props.onChange(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+    },
+  });
+});
 jest.mock('../../../src/services/poiTypeCache', () => ({
   localPoiLabel: (type: string) => ({ atm: 'ATM', florist: 'Florist', pharmacy: 'Pharmacy' } as Record<string, string>)[type] ?? type,
 }));
@@ -120,6 +132,7 @@ beforeEach(() => {
   jest.useFakeTimers();
   jest.clearAllMocks();
   mockTheme.palette = lightPalette;
+  mockPickDays = 2;
   mockCoords = LISBON;
   mockEnsureCurrentDay.mockResolvedValue({ tasks: [] });
   mockPoiAll.mockResolvedValue({ results: {} });
@@ -402,43 +415,74 @@ describe('keep this day (AC 1, AC 5)', () => {
 
 describe('the morning notification switch (KAN-530)', () => {
   const sw = () => screen.getByTestId('go-out-tell-morning');
+  /** Chooses a place, then a day two days ahead. */
+  async function chooseAhead() {
+    await choose(BELEM);
+    fireEvent.press(screen.getByLabelText(/change day/));
+    fireEvent.press(screen.getByTestId('mini-calendar-pick'));
+    await flush();
+  }
 
-  it('is off by default and absent before a place is chosen', async () => {
+  it('is absent before a place, and for today, and off by default for a day ahead', async () => {
     render(<Harness />);
     await flush();
     expect(screen.queryByTestId('go-out-tell-morning')).toBeNull();
     await choose(BELEM);
+    expect(screen.queryByTestId('go-out-tell-morning')).toBeNull();
+    fireEvent.press(screen.getByLabelText(/change day/));
+    fireEvent.press(screen.getByTestId('mini-calendar-pick'));
+    await flush();
     expect(sw().props.value).toBe(false);
   });
 
-  it('left off: nothing is scheduled and the day does not carry the flag', async () => {
+  it('left off: nothing is scheduled, the day does not carry the flag, and any earlier notice is cancelled', async () => {
     render(<Harness />);
-    await choose(BELEM);
+    await chooseAhead();
     fireEvent.press(screen.getByTestId('go-out-keep'));
     await flush();
     expect(mockEnsurePermission).not.toHaveBeenCalled();
     expect(mockScheduleMorning).not.toHaveBeenCalled();
     expect(mockCreateOuting.mock.calls[0][1]).not.toHaveProperty('notifyMorning');
+    expect(mockCancelMorning).toHaveBeenCalledWith('o-1');
   });
 
   it('on, once allowed: the day carries it and exactly one is scheduled for its date', async () => {
     render(<Harness />);
-    await choose(BELEM);
+    await chooseAhead();
     await addLine('Say hello');
     await act(async () => { fireEvent(sw(), 'valueChange', true); });
     await flush();
     expect(sw().props.value).toBe(true);
     fireEvent.press(screen.getByTestId('go-out-keep'));
     await flush();
+    const date = mockCreateOuting.mock.calls[0][1].date;
+    expect(date > todayISO()).toBe(true);
     expect(mockCreateOuting.mock.calls[0][1]).toMatchObject({ notifyMorning: true });
     expect(mockScheduleMorning).toHaveBeenCalledTimes(1);
-    expect(mockScheduleMorning).toHaveBeenCalledWith({ outingId: 'o-1', destination: 'Belém', date: todayISO(), count: 1 });
+    expect(mockScheduleMorning).toHaveBeenCalledWith({ outingId: 'o-1', destination: 'Belém', date, count: 1 });
+  });
+
+  it('switched on, then the day moved back to today: no flag kept, no notice', async () => {
+    render(<Harness />);
+    await chooseAhead();
+    await act(async () => { fireEvent(sw(), 'valueChange', true); });
+    await flush();
+    // Back to today: the switch is gone and the earlier choice is dropped.
+    mockPickDays = 0;
+    fireEvent.press(screen.getByLabelText(/change day/));
+    fireEvent.press(screen.getByTestId('mini-calendar-pick'));
+    await flush();
+    expect(screen.queryByTestId('go-out-tell-morning')).toBeNull();
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    expect(mockScheduleMorning).not.toHaveBeenCalled();
+    expect(mockCreateOuting.mock.calls[0][1]).not.toHaveProperty('notifyMorning');
   });
 
   it('permission refused: the switch stays off, with no error text, and nothing is scheduled', async () => {
     mockEnsurePermission.mockResolvedValue(false);
     render(<Harness />);
-    await choose(BELEM);
+    await chooseAhead();
     await act(async () => { fireEvent(sw(), 'valueChange', true); });
     await flush();
     expect(sw().props.value).toBe(false);

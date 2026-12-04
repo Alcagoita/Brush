@@ -68,7 +68,7 @@ export default function GoOutSheetBody({ goOut, active }: GoOutSheetBodyProps) {
     query, setQuery, suggestions, selectPlace,
     place, here, placeLocked, date, setDate, timeWindow, setTimeWindow,
     lines, addLine, removeLine, answerFor,
-    notifyMorning, setNotifyMorning, offered, ticked, toggleTick, canSave, save, loadFailed, retryLoad,
+    notifyMorning, setNotifyMorning, morningOffered, offered, ticked, toggleTick, canSave, save, loadFailed, retryLoad,
   } = goOut;
 
   const showField = !place || editingPlace;
@@ -269,8 +269,8 @@ export default function GoOutSheetBody({ goOut, active }: GoOutSheetBodyProps) {
       </DayCard>
 
       {/* KAN-530 — one switch, off unless the user asks. Only for a day ahead:
-          a day started now has no morning to wait for. */}
-      {place && !here ? (
+          a day started now, or today's, has no morning to wait for. */}
+      {morningOffered ? (
         <View style={styles.morningRow}>
           <Text style={[styles.morningLabel, { color: palette.text }]}>{COPY.goOut.tellMeMorning}</Text>
           <Switch
