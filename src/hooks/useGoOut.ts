@@ -111,7 +111,9 @@ export function useGoOut({ onDone, language, initialQuery }: UseGoOutOptions) {
     if (justSelectedRef.current) { justSelectedRef.current = false; return; }
     if (!query.trim()) { setSuggestions([]); return; }
     const timer = setTimeout(() => {
-      searchDestinationAutocomplete(query)
+      // Places near the user first: Belém in Lisbon before Belém in Brazil.
+      const near = getLastSearchCoords();
+      searchDestinationAutocomplete(query, near?.lat, near?.lng)
         .then(setSuggestions)
         .catch(err => console.warn('[useGoOut] searchDestinationAutocomplete failed', err));
     }, AUTOCOMPLETE_DEBOUNCE_MS);

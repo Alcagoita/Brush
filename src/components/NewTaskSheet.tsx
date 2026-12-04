@@ -697,8 +697,9 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
 
             {/* Header */}
             <View style={styles.header}>
-              <Text style={[styles.headerTitle, { color: palette.text }]}>
-                {onGoOut ? '' : COPY.newTaskSheet.title}
+              {/* Each tab asks its own question here (KAN-526). */}
+              <Text testID="new-task-sheet-title" accessibilityRole="header" style={[styles.headerTitle, { color: palette.text }]}>
+                {onGoOut ? COPY.goOut.title : COPY.newTaskSheet.title}
               </Text>
               <Pressable
                 style={[styles.closeBtn, { backgroundColor: palette.surface }]}

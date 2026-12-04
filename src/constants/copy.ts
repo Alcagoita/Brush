@@ -430,6 +430,8 @@ const en = {
   dayCard: {
     /** Date block while making a day: "Saturday 22 November, change day". */
     changeDayA11y: (date: string) => `${date}, change day`,
+    /** The place name while making a day (KAN-526): "Belém, change place". */
+    changePlaceA11y: (place: string) => `${place}, change place`,
   },
 
   // ─── A day out: "I know where" (KAN-414) ───────────────────────────────────
@@ -445,6 +447,9 @@ const en = {
   goOut: {
     title:       'Where to?',
     placeholder: 'A place you have in mind',
+    /** The day, beside the date block, before and after a place (KAN-526). */
+    dayToday:    'Today',
+    dayTomorrow: 'Tomorrow',
     windowMorning:   'Morning',
     windowAfternoon: 'Afternoon',
     windowEvening:   'Evening',
@@ -1757,6 +1762,7 @@ const ptPT: typeof en = {
 
   dayCard: {
     changeDayA11y: (date: string) => `${date}, mudar o dia`,
+    changePlaceA11y: (place: string) => `${place}, mudar o sítio`,
   },
 
   addSheetTabs: {
@@ -1769,6 +1775,8 @@ const ptPT: typeof en = {
   goOut: {
     title:       'Para onde?',
     placeholder: 'Um sítio que tens em mente',
+    dayToday:    'Hoje',
+    dayTomorrow: 'Amanhã',
     windowMorning:   'Manhã',
     windowAfternoon: 'Tarde',
     windowEvening:   'Noite',

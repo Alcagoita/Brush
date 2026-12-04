@@ -62,10 +62,10 @@ jest.mock('../../../src/store/toastStore', () => ({
   useToastStore: { getState: () => ({ showToast: mockShowToast }) },
 }));
 
-import GoOutSheetBody from '../../../src/components/day/GoOutSheetBody';
+import GoOutSheetBody, { dayWord } from '../../../src/components/day/GoOutSheetBody';
 import { useGoOut } from '../../../src/hooks/useGoOut';
 import { COPY } from '../../../src/constants/copy';
-import { todayISO } from '../../../src/utils/date';
+import { addLocalDays, todayISO } from '../../../src/utils/date';
 
 const LISBON = { lat: 38.7223, lng: -9.1393 };
 const BELEM = { placeId: 'n-1', name: 'Belém', address: 'Lisboa', lat: 38.6971, lng: -9.2063 };
@@ -85,6 +85,8 @@ async function flush() {
 
 async function choose(place: typeof BELEM) {
   mockAutocomplete.mockResolvedValue([place]);
+  // Once a place is picked the field folds into the head; its name brings it back.
+  if (!screen.queryByTestId('go-out-place')) { fireEvent.press(screen.getByTestId('day-card-place')); }
   fireEvent.changeText(screen.getByTestId('go-out-place'), place.name);
   await act(async () => { jest.advanceTimersByTime(300); });
   await flush();
@@ -121,7 +123,76 @@ describe('the card', () => {
     render(<Harness />);
     await flush();
     expect(screen.getByTestId('day-card')).toBeTruthy();
-    expect(screen.getByText(COPY.goOut.title)).toBeTruthy();
+    // The question is the sheet's header now; the card head shows the day.
+    expect(screen.queryByText(COPY.goOut.title)).toBeNull();
+    expect(screen.getByText(COPY.goOut.dayToday)).toBeTruthy();
+  });
+});
+
+describe('dayWord (KAN-526)', () => {
+  it('says Today, Tomorrow, then the full date in sentence case', () => {
+    const today = todayISO();
+    expect(dayWord(today, 'en')).toBe(COPY.goOut.dayToday);
+    expect(dayWord(addLocalDays(today, 1)!, 'en')).toBe(COPY.goOut.dayTomorrow);
+    expect(dayWord('2099-12-05', 'en')).toBe('Saturday 5 December');
+    expect(dayWord('2099-12-05', 'pt-PT')).toMatch(/^Sábado/);
+  });
+});
+
+describe('the first screen (KAN-526)', () => {
+  it('puts the place field before the card head', async () => {
+    render(<Harness />);
+    await flush();
+    const json = JSON.stringify(screen.toJSON());
+    expect(json.indexOf('go-out-place')).toBeLessThan(json.indexOf('day-card'));
+  });
+
+  it('changes the day from anywhere on the head row before a place', async () => {
+    render(<Harness />);
+    await flush();
+    const head = screen.getByTestId('day-card-head');
+    expect(head.props.accessibilityState).toEqual({ expanded: false });
+    fireEvent.press(head);
+    expect(screen.getByTestId('day-card-head').props.accessibilityState).toEqual({ expanded: true });
+  });
+
+  it('folds the field into the head once a place is picked, the day under the name', async () => {
+    render(<Harness />);
+    await choose(BELEM);
+    expect(screen.queryByTestId('go-out-place')).toBeNull();
+    expect(screen.getByText(BELEM.name)).toBeTruthy();
+    expect(screen.getByText(COPY.goOut.dayToday)).toBeTruthy();
+    expect(screen.getByLabelText(COPY.dayCard.changePlaceA11y(BELEM.name))).toBeTruthy();
+  });
+
+  it('brings the field back, holding the place, when the name is tapped', async () => {
+    render(<Harness />);
+    await choose(BELEM);
+    fireEvent.press(screen.getByTestId('day-card-place'));
+    expect(screen.getByTestId('go-out-place').props.value).toBe(BELEM.name);
+    // Leaving the field unchanged folds it back, the place kept.
+    fireEvent(screen.getByTestId('go-out-place'), 'blur');
+    expect(screen.queryByTestId('go-out-place')).toBeNull();
+    expect(screen.getByText(BELEM.name)).toBeTruthy();
+  });
+
+  it('shows at most five suggestions', async () => {
+    mockAutocomplete.mockResolvedValue(Array.from({ length: 7 }, (_, i) => ({ ...BELEM, placeId: `p-${i}`, name: `Belém ${i}` })));
+    render(<Harness />);
+    await flush();
+    fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
+    await act(async () => { jest.advanceTimersByTime(300); });
+    await flush();
+    expect(screen.getAllByTestId('go-out-suggestion')).toHaveLength(5);
+  });
+
+  it('shows Keep only once a place is picked, never disabled', async () => {
+    render(<Harness />);
+    await flush();
+    expect(screen.queryByTestId('go-out-keep')).toBeNull();
+    await choose(BELEM);
+    const keep = screen.getByTestId('go-out-keep');
+    expect(keep.props.accessibilityState?.disabled).toBeFalsy();
   });
 });
 
@@ -140,7 +211,8 @@ describe('the place field (AC 10)', () => {
     expect(mockAutocomplete).not.toHaveBeenCalled();
     await act(async () => { jest.advanceTimersByTime(1); });
     expect(mockAutocomplete).toHaveBeenCalledTimes(1);
-    expect(mockAutocomplete).toHaveBeenCalledWith('Bel');
+    // Biased to where the user is, so the nearby Belém comes first.
+    expect(mockAutocomplete).toHaveBeenCalledWith('Bel', LISBON.lat, LISBON.lng);
   });
 });
 

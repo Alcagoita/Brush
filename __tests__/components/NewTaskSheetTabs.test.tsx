@@ -132,6 +132,18 @@ describe('which card the sheet opens on', () => {
   });
 });
 
+describe('the header question', () => {
+  it('asks each tab its own question in the same place', async () => {
+    renderHost();
+    act(() => { useNewTaskSheetStore.getState().open(); });
+    await settle();
+    expect(screen.getByTestId('new-task-sheet-title')).toHaveTextContent(COPY.newTaskSheet.title);
+    fireEvent.press(screen.getByTestId('sheet-tab-goOut'));
+    await settle();
+    expect(screen.getByTestId('new-task-sheet-title')).toHaveTextContent(COPY.goOut.title);
+  });
+});
+
 describe('drafts', () => {
   it('survive a round trip between the tabs', async () => {
     renderHost();

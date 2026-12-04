@@ -10,7 +10,9 @@
  *
  * States:
  *   making  — the Go out sheet (KAN-414). No outer border: the sheet is the
- *             card. The date block is pressable (onPressDate).
+ *             card. With no place yet the whole head row changes the day;
+ *             once there is one, the name changes the place (onPressPlace)
+ *             and the date block or the faint chevron change the day.
  *   waiting — Places → Trips tab (KAN-417). The whole card is pressable.
  *   live    — the Today section (KAN-415). Lines are children.
  *   memory  — Today at the end of the day and Places (KAN-416). Text
@@ -22,6 +24,8 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../../theme';
 import { fonts, radius } from '../../theme/tokens';
 import { dayDateParts } from '../../utils/date';
+import { COPY } from '../../constants/copy';
+import { ChevronRightIcon } from '../AppIcon';
 import DateBlock from './DateBlock';
 
 export type DayCardState = 'making' | 'waiting' | 'live' | 'memory';
@@ -44,6 +48,10 @@ export interface DayCardProps {
   accessibilitySummary?: string;
   /** Fires only in 'making'. */
   onPressDate?: () => void;
+  /** 'making' only: the place name becomes its own button (KAN-526). */
+  onPressPlace?: () => void;
+  /** 'making' only: the day picker is open, so the chevron points down. */
+  dateOpen?: boolean;
 }
 
 export default function DayCard({
@@ -56,6 +64,8 @@ export default function DayCard({
   onPress,
   accessibilitySummary,
   onPressDate,
+  onPressPlace,
+  dateOpen = false,
 }: DayCardProps) {
   const { palette, language } = useTheme();
 
@@ -65,21 +75,77 @@ export default function DayCard({
     state === 'making' && styles.borderless,
   ];
 
+  const making = state === 'making';
+  const changesDay = making && onPressDate != null;
+  const placeIsButton = making && onPressPlace != null;
+  const full = dayDateParts(date, language).full;
+
+  const headText = (
+    <View style={styles.headText}>
+      <Text style={[styles.place, { color: palette.text }]} numberOfLines={1}>
+        {place}
+      </Text>
+      {caption ? (
+        <Text style={[styles.caption, { color: palette.muted }]} numberOfLines={1}>
+          {caption}
+        </Text>
+      ) : null}
+    </View>
+  );
+
+  const chevron = changesDay ? (
+    <View testID="day-card-chevron" style={dateOpen ? styles.chevronOpen : undefined}>
+      <ChevronRightIcon color={dateOpen ? palette.muted : palette.faint} size={18} />
+    </View>
+  ) : null;
+
+  let head: React.ReactNode;
+  if (changesDay && !placeIsButton) {
+    // No place yet: the whole row is one target that changes the day.
+    head = (
+      <Pressable
+        testID="day-card-head"
+        onPress={onPressDate}
+        accessibilityRole="button"
+        accessibilityLabel={COPY.dayCard.changeDayA11y(full)}
+        accessibilityState={{ expanded: dateOpen }}
+        style={({ pressed }) => [styles.head, styles.headTarget, { opacity: pressed ? 0.6 : 1 }]}>
+        <DateBlock date={date} />
+        {headText}
+        {chevron}
+      </Pressable>
+    );
+  } else {
+    head = (
+      <View style={making ? [styles.head, styles.headTarget] : styles.head}>
+        <DateBlock date={date} onPress={changesDay ? onPressDate : undefined} />
+        {placeIsButton ? (
+          <Pressable
+            testID="day-card-place"
+            onPress={onPressPlace}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.dayCard.changePlaceA11y(place)}
+            style={({ pressed }) => [styles.headText, styles.headTarget, styles.placeTarget, { opacity: pressed ? 0.6 : 1 }]}>
+            {headText}
+          </Pressable>
+        ) : headText}
+        {changesDay ? (
+          // The date block already says "change day" to screen readers.
+          <Pressable
+            onPress={onPressDate}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+            style={styles.chevronTarget}>
+            {chevron}
+          </Pressable>
+        ) : null}
+      </View>
+    );
+  }
+
   const content = (
     <>
-      <View style={styles.head}>
-        <DateBlock date={date} onPress={state === 'making' ? onPressDate : undefined} />
-        <View style={styles.headText}>
-          <Text style={[styles.place, { color: palette.text }]} numberOfLines={1}>
-            {place}
-          </Text>
-          {caption ? (
-            <Text style={[styles.caption, { color: palette.muted }]} numberOfLines={1}>
-              {caption}
-            </Text>
-          ) : null}
-        </View>
-      </View>
+      {head}
 
       {children}
 
@@ -92,7 +158,6 @@ export default function DayCard({
   );
 
   if (onPress) {
-    const { full } = dayDateParts(date, language);
     return (
       <Pressable
         testID="day-card"
@@ -147,6 +212,23 @@ const styles = StyleSheet.create({
   },
   headText: {
     flex: 1,
+  },
+  // Head rows that act as buttons are at least 44 pt tall.
+  headTarget: {
+    minHeight: 44,
+  },
+  placeTarget: {
+    justifyContent: 'center',
+  },
+  chevronTarget: {
+    width:          44,
+    height:         44,
+    marginRight:    -13,
+    alignItems:     'center',
+    justifyContent: 'center',
+  },
+  chevronOpen: {
+    transform: [{ rotate: '90deg' }],
   },
   place: {
     fontSize:   16,
