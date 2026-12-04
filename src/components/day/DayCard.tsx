@@ -55,6 +55,10 @@ export interface DayCardProps {
   /** Not 'making': the head row alone is a button (KAN-415 opens the day),
    *  so lines inside the card keep their own buttons. */
   onPressHead?: () => void;
+  /** Places → Trips (KAN-417): a long press forgets a memory. `longPressLabel`
+   *  names it for screen readers, as an action on the card. */
+  onLongPress?: () => void;
+  longPressLabel?: string;
 }
 
 export default function DayCard({
@@ -70,6 +74,8 @@ export default function DayCard({
   onPressPlace,
   dateOpen = false,
   onPressHead,
+  onLongPress,
+  longPressLabel,
 }: DayCardProps) {
   const { palette, language } = useTheme();
 
@@ -174,12 +180,15 @@ export default function DayCard({
     </>
   );
 
-  if (onPress) {
+  if (onPress || onLongPress) {
     return (
       <Pressable
         testID="day-card"
         onPress={onPress}
-        accessibilityRole="button"
+        onLongPress={onLongPress}
+        accessibilityRole={onPress ? 'button' : undefined}
+        accessibilityActions={onLongPress && longPressLabel ? [{ name: 'longpress', label: longPressLabel }] : undefined}
+        onAccessibilityAction={event => { if (event.nativeEvent.actionName === 'longpress') { onLongPress?.(); } }}
         accessibilityLabel={[place, full, caption, accessibilitySummary].filter(Boolean).join(', ')}
         style={({ pressed }) => [...cardStyle, { opacity: pressed ? 0.75 : 1 }]}>
         {content}

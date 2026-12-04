@@ -626,7 +626,8 @@ const en = {
     // Empty states (one icon + line each)
     emptyFavourites: "Star a place and it'll wait here for you.",
     emptyUsuals: 'The places you keep going back to turn up here on their own.',
-    emptyPlanned: "Tell me before you go and I'll learn the place ahead of time.",
+    /** KAN-417: nothing waiting yet. */
+    emptyPlanned: "Tell me where you're going and I'll get to know it first.",
     emptyPastTrips: "Trips you've finished come to rest here.",
     // Teach flow (TeachSheet)
     teachTitle: 'Somewhere you like?',
@@ -652,6 +653,13 @@ const en = {
     forgetTripBody: 'The memory goes; nothing else changes.',
     forgetTripConfirm: 'Forget this trip',
     forgetTripCancel: 'Keep it',
+    // KAN-417 — a day out in this tab. Never "outing", "plan" or "itinerary".
+    /** The waiting card's one line: how many things the day holds. */
+    dayThings: (n: number) => (n === 1 ? 'One thing' : `${countWord(n, 'en')} things`),
+    /** The waiting card's caption: "Saturday afternoon", "Saturday, all day". */
+    dayWhen: (weekday: string, window?: 'morning' | 'afternoon' | 'evening' | 'allDay') =>
+      !window ? weekday : window === 'allDay' ? `${weekday}, all day` : `${weekday} ${window}`,
+    forgetDayConfirm: 'Forget this day',
   },
 
   // ─── Settings (KAN-252) ─────────────────────────────────────────────────────
@@ -1973,7 +1981,7 @@ const ptPT: typeof en = {
     sectionWhereBeen: 'Onde estiveste',
     emptyFavourites: 'Marca um sítio com estrela e ele fica aqui à tua espera.',
     emptyUsuals: 'Os sítios onde voltas sempre aparecem aqui sozinhos.',
-    emptyPlanned: 'Diz-me antes de ires e aprendo o sítio com antecedência.',
+    emptyPlanned: 'Diz-me para onde vais e eu fico a conhecer primeiro.',
     emptyPastTrips: 'As viagens que terminaste vêm descansar aqui.',
     teachTitle: 'Um sítio de que gostas?',
     teachSubtitle: 'Quando houver mais do que um, escolho o teu.',
@@ -1997,6 +2005,13 @@ const ptPT: typeof en = {
     forgetTripBody: 'A memória vai-se; o resto fica.',
     forgetTripConfirm: 'Esquecer esta viagem',
     forgetTripCancel: 'Manter',
+    dayThings: (n: number) => (n === 1 ? 'Uma coisa' : `${countWord(n, 'pt-PT')} coisas`),
+    dayWhen: (weekday: string, window?: 'morning' | 'afternoon' | 'evening' | 'allDay') => {
+      if (!window) { return weekday; }
+      if (window === 'allDay') { return `${weekday}, todo o dia`; }
+      return `${weekday} ${({ morning: 'de manhã', afternoon: 'à tarde', evening: 'à noite' })[window]}`;
+    },
+    forgetDayConfirm: 'Esquecer este dia',
   },
 
   settings: {

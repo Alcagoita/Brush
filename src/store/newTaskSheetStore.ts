@@ -19,12 +19,15 @@ export interface OpenNewTaskSheetOptions {
   tab?: AddSheetTab;
   /** Text for the Go out place field ("Belém"); the user still picks the place. */
   prefillPlace?: string;
+  /** KAN-417: the waiting day the Go out tab edits instead of making a new one. */
+  editOutingId?: string;
 }
 
 interface NewTaskSheetStore {
   visible:      boolean;
   tab:          AddSheetTab;
   prefillPlace: string | undefined;
+  editOutingId: string | undefined;
   openCount:    number;
   open:   (options?: OpenNewTaskSheetOptions) => void;
   close:  () => void;
@@ -35,11 +38,13 @@ export const useNewTaskSheetStore = create<NewTaskSheetStore>((set) => ({
   visible:      false,
   tab:          'todo',
   prefillPlace: undefined,
+  editOutingId: undefined,
   openCount:    0,
   open: (options) => set(state => ({
     visible:      true,
     tab:          options?.tab ?? 'todo',
     prefillPlace: options?.prefillPlace,
+    editOutingId: options?.editOutingId,
     openCount:    state.openCount + 1,
   })),
   close:  () => set({ visible: false }),

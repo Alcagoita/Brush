@@ -144,6 +144,7 @@ jest.mock('@react-native-firebase/auth', () => ({}));
 
 const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => ({
+  useIsFocused: () => true,
   useNavigation: () => ({ navigate: (...args: unknown[]) => mockNavigate(...args), goBack: jest.fn() }),
   // useProximityEngine imports navigationRef.ts, which builds this once at
   // module load time regardless of whether this test ever navigates through it.

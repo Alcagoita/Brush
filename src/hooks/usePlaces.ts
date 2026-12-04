@@ -5,6 +5,7 @@
  *   1. Places I know — taught brands + learned brands, merged (mergePlaces).
  *   2. Trips         — current/upcoming trips (destination + dates).
  *   3. Places I've been — past trips.
+ *   KAN-417: days out take the Trips tab — waiting ones and their memories.
  *
  * One-shot fetches (repo rule: no persistent onSnapshot). Exposes teach/forget
  * actions that refresh the affected list.
@@ -16,16 +17,17 @@ import '@react-native-firebase/auth';
 import {
   getTaughtPlaces, addTaughtPlace, removeTaughtPlace,
   getLearnedPlaceCounts, removeLearnedBrand, getTrips, Timestamp,
+  getOutings, getAllOutingTasks, forgetOuting as forgetOutingDoc,
 } from '../services/firestore';
 import { taughtPlaceId, type TaughtPlace } from '../services/firestore/taughtPlaces';
 import { computeLearnedPlaces } from '../services/learnedPlaces';
-import { splitPlaces, type PlaceEntry } from '../services/places';
+import { pastOutingGroups, splitPlaces, upcomingOutings, type OutingYearGroup, type PlaceEntry } from '../services/places';
 import { forgetTrip as forgetTripAction } from '../services/tripActions';
 import { refreshTripArea } from '../services/tripDownload';
 import { groupTripsByYear, type TripYearGroup } from './useWhereWeveBeen';
 import { isTripPast, isPastMemorableTrip } from '../utils/contextChip';
 import { todayISO } from '../utils/date';
-import type { Trip } from '../types';
+import type { Outing, Task, Trip } from '../types';
 
 export interface PlacesState {
   loading: boolean;
@@ -43,6 +45,14 @@ export interface PlacesState {
   /** Forget a learned "usual" brand (deletes its visit tallies). */
   removeUsual: (poiType: string, name: string) => void;
   forgetTrip: (trip: Trip) => void;
+  /** KAN-417: days still waiting, soonest first. */
+  waitingDays: Outing[];
+  /** KAN-417: days that left a memory, by year. */
+  pastDayGroups: OutingYearGroup[];
+  /** KAN-417: each day's tasks (lines and keepsakes), by day id. */
+  dayTasks: Record<string, Task[]>;
+  /** KAN-417: the memory goes; nothing else changes. */
+  forgetDay: (outing: Outing) => void;
   /** Re-download a planned trip's area. */
   refreshTrip: (trip: Trip) => void;
   /** Trip id currently re-downloading, or null. */
@@ -60,6 +70,10 @@ export function usePlaces(): PlacesState {
   const [taught, setTaught] = useState<TaughtPlace[]>([]);
   const [learned, setLearned] = useState<ReturnType<typeof computeLearnedPlaces>>([]);
   const [trips, setTrips] = useState<Trip[]>([]);
+  const [outings, setOutings] = useState<Outing[]>([]);
+  const [outingTasks, setOutingTasks] = useState<Task[]>([]);
+  // Days forgotten here: a read that started before the forget never brings one back.
+  const forgotten = useRef(new Set<string>());
   const [refreshingTripId, setRefreshingTripId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -68,16 +82,20 @@ export function usePlaces(): PlacesState {
       setTaught([]);
       setLearned([]);
       setTrips([]);
+      setOutings([]);
+      setOutingTasks([]);
       setLoading(false);
       return;
     }
     if (!hasLoadedRef.current) { setLoading(true); } // spinner only on first load, not on every focus refetch
     // Settle each read independently: one collection failing (e.g. a rules gap)
     // must not blank the other lists.
-    const [taughtRes, countsRes, tripsRes] = await Promise.allSettled([
+    const [taughtRes, countsRes, tripsRes, outingsRes, outingTasksRes] = await Promise.allSettled([
       getTaughtPlaces(uid),
       getLearnedPlaceCounts(uid),
       getTrips(uid),
+      getOutings(uid),
+      getAllOutingTasks(uid),
     ]);
     if (uidRef.current !== uid) { return; }
     if (taughtRes.status === 'fulfilled') { setTaught(taughtRes.value); }
@@ -86,6 +104,10 @@ export function usePlaces(): PlacesState {
     else { console.warn('[usePlaces] learned places load failed', countsRes.reason); }
     if (tripsRes.status === 'fulfilled') { setTrips(tripsRes.value); }
     else { console.warn('[usePlaces] trips load failed', tripsRes.reason); }
+    if (outingsRes.status === 'fulfilled') { setOutings(outingsRes.value.filter(o => !forgotten.current.has(o.id))); }
+    else { console.warn('[usePlaces] days load failed', outingsRes.reason); }
+    if (outingTasksRes.status === 'fulfilled') { setOutingTasks(outingTasksRes.value); }
+    else { console.warn('[usePlaces] day lines load failed', outingTasksRes.reason); }
     hasLoadedRef.current = true;
     setLoading(false);
   }, [uid]);
@@ -108,6 +130,17 @@ export function usePlaces(): PlacesState {
     () => groupTripsByYear(trips.filter(t => isPastMemorableTrip(t, today))),
     [trips, today],
   );
+
+  const waitingDays = useMemo(() => upcomingOutings(outings, today), [outings, today]);
+  const pastDayGroups = useMemo(() => pastOutingGroups(outings, today), [outings, today]);
+  const dayTasks = useMemo(() => {
+    const byDay: Record<string, Task[]> = {};
+    for (const task of outingTasks) {
+      if (!task.outingId) { continue; }
+      (byDay[task.outingId] ??= []).push(task);
+    }
+    return byDay;
+  }, [outingTasks]);
 
   // All three actions are LOCAL-FIRST: update state now so it works fully
   // offline, then fire the Firestore write and let it sync when there's a
@@ -148,6 +181,13 @@ export function usePlaces(): PlacesState {
     forgetTripAction(uid, trip).catch(err => console.warn('[usePlaces] forgetTrip failed', err));
   }, [uid]);
 
+  const forgetDay = useCallback((outing: Outing) => {
+    if (!uid) { return; }
+    forgotten.current.add(outing.id);
+    setOutings(prev => prev.filter(o => o.id !== outing.id)); // local first
+    forgetOutingDoc(uid, outing.id).catch(err => console.warn('[usePlaces] forgetDay failed', err));
+  }, [uid]);
+
   const refreshTrip = useCallback((trip: Trip) => {
     if (!uid) { return; }
     setRefreshingTripId(trip.id);
@@ -159,5 +199,6 @@ export function usePlaces(): PlacesState {
   return {
     loading, favourites, usuals, activeTrips, pastTripGroups,
     addPlace, removePlace, removeUsual, forgetTrip, refreshTrip, refreshingTripId, refresh,
+    waitingDays, pastDayGroups, dayTasks, forgetDay,
   };
 }

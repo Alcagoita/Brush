@@ -67,9 +67,9 @@ export default function GoOutSheetBody({ goOut, active }: GoOutSheetBodyProps) {
   const [bringOpen, setBringOpen] = useState(false);
   const {
     query, setQuery, suggestions, selectPlace,
-    place, here, date, setDate, timeWindow, setTimeWindow,
+    place, here, placeLocked, date, setDate, timeWindow, setTimeWindow,
     lines, addLine, removeLine, answerFor,
-    offered, ticked, toggleTick, canSave, save,
+    offered, ticked, toggleTick, canSave, save, loadFailed, retryLoad,
   } = goOut;
 
   const showField = !place || editingPlace;
@@ -92,6 +92,22 @@ export default function GoOutSheetBody({ goOut, active }: GoOutSheetBodyProps) {
     addLine(lineDraft);
     setLineDraft('');
   };
+
+  // KAN-417: the day being edited could not be read.
+  if (loadFailed) {
+    return (
+      <View style={[styles.root, styles.failed]}>
+        <Text style={[styles.failedText, { color: palette.muted }]} accessibilityRole="alert">{COPY.dayLive.loadFailed}</Text>
+        <Pressable
+          testID="go-out-retry"
+          onPress={retryLoad}
+          accessibilityRole="button"
+          style={[styles.retry, { borderColor: palette.line }]}>
+          <Text style={[styles.retryLabel, { color: palette.text }]}>{COPY.today.retry}</Text>
+        </Pressable>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.root}>
@@ -136,7 +152,8 @@ export default function GoOutSheetBody({ goOut, active }: GoOutSheetBodyProps) {
         caption={caption}
         onPressDate={here ? undefined : () => setCalendarOpen(open => !open)}
         dateOpen={calendarOpen && !here}
-        onPressPlace={showField ? undefined : () => { setCalendarOpen(false); setEditingPlace(true); }}
+        // KAN-417: editing a day on its own date, the place stays as it is.
+        onPressPlace={showField || placeLocked ? undefined : () => { setCalendarOpen(false); setEditingPlace(true); }}
         footer={place ? (
           <DayCardFooterText>{here ? COPY.goOut.footerHere : COPY.goOut.footerAhead}</DayCardFooterText>
         ) : undefined}>
@@ -271,6 +288,10 @@ export default function GoOutSheetBody({ goOut, active }: GoOutSheetBodyProps) {
 
 const styles = StyleSheet.create({
   root: {},
+  failed: { paddingHorizontal: 16, paddingTop: 8, gap: 12, alignItems: 'flex-start' },
+  failedText: { fontSize: 14.5, fontFamily: fonts.families.regular },
+  retry: { minHeight: 44, paddingHorizontal: 16, borderWidth: 1, borderRadius: radius.ctaBtn, justifyContent: 'center' },
+  retryLabel: { fontSize: 14.5, fontFamily: fonts.families.medium },
   // Lines up with the card's own 16 pt padding.
   fieldWrap: { paddingHorizontal: 16 },
   // To do's title field (NewTaskSheet titleInput).

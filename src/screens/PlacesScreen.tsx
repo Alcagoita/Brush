@@ -6,8 +6,11 @@
  * TabControl, and the teach sheet. The two tab bodies (PlacesTab, TripsTab) and
  * every row/card live in their own files; this screen just wires data and
  * handlers down.
+ *
+ * KAN-417: it also hosts the add sheet, so "Going somewhere?" and a tap on a
+ * waiting day open its Go out tab here, over this screen.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -19,7 +22,11 @@ import TabControl from '../components/TabControl';
 import TeachSheet from '../components/TeachSheet';
 import PlacesTab from './PlacesTab';
 import TripsTab from './TripsTab';
+import NewTaskSheetHost from '../components/NewTaskSheetHost';
 import { usePlaces } from '../hooks/usePlaces';
+import { getCategories } from '../services/firestore';
+import { getAuth } from '@react-native-firebase/auth/lib/modular';
+import type { Category } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { COPY } from '../constants/copy';
 
@@ -32,7 +39,15 @@ export default function PlacesScreen() {
   const {
     loading, favourites, usuals, activeTrips, pastTripGroups,
     addPlace, removePlace, removeUsual, forgetTrip,
+    waitingDays, pastDayGroups, dayTasks, forgetDay, refresh,
   } = usePlaces();
+  const uid = getAuth().currentUser?.uid ?? '';
+  // The sheet's To do tab offers the user's own categories, as on Today.
+  const [categories, setCategories] = useState<Category[]>([]);
+  useEffect(() => {
+    if (!uid) { return; }
+    getCategories(uid).then(setCategories).catch(err => console.warn('[PlacesScreen] categories failed', err));
+  }, [uid]);
   const [tab, setTab] = useState<'places' | 'trips'>('places');
   const [teaching, setTeaching] = useState(false);
 
@@ -76,10 +91,16 @@ export default function PlacesScreen() {
               activeTrips={activeTrips}
               pastTripGroups={pastTripGroups}
               onForget={forgetTrip}
+              waitingDays={waitingDays}
+              pastDayGroups={pastDayGroups}
+              dayTasks={dayTasks}
+              onForgetDay={forgetDay}
             />
           )}
         </ScrollView>
       )}
+
+      <NewTaskSheetHost uid={uid} customCategories={categories} onTaskAdded={() => { void refresh(); }} />
 
       <TeachSheet
         visible={teaching}

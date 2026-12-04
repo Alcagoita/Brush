@@ -35,7 +35,9 @@ jest.mock('@react-native-firebase/firestore', () => ({
   where:        jest.fn((field: string, op: string, value: unknown) => ({ field, op, value })),
   updateDoc:    (...args: unknown[]) => mockUpdateDoc(...args),
   deleteField:  jest.fn(() => ({ _delete: true })),
+  deleteDoc:    (...args: unknown[]) => mockDeleteDoc(...args),
 }));
+const mockDeleteDoc = jest.fn();
 const mockUpdateDoc = jest.fn();
 
 const mockMarkTasksDirty = jest.fn();
@@ -43,7 +45,7 @@ jest.mock('../../../src/services/taskMutationSignal', () => ({
   markTasksDirty: () => mockMarkTasksDirty(),
 }));
 
-import { addOutingLine, addTask, createOuting, endOuting, getOuting, getOutings, getOutingTasks, markOutingArrived, releaseOpenLines, addKeepsake, setKeepsakeCount, answerKeepsakes, setNearPlaces } from '../../../src/services/firestore';
+import { addOutingLine, addTask, createOuting, updateOuting, forgetOuting, getAllOutingTasks, endOuting, getOuting, getOutings, getOutingTasks, markOutingArrived, releaseOpenLines, addKeepsake, setKeepsakeCount, answerKeepsakes, setNearPlaces } from '../../../src/services/firestore';
 import { filterActiveTasksForDate } from '../../../src/services/firestore/tasks';
 import type { NewOutingLine } from '../../../src/services/firestore';
 import type { Outing, Task } from '../../../src/types';
@@ -302,5 +304,52 @@ describe('what a day leaves behind (KAN-416)', () => {
       { id: 'k', title: 'K', category: 'personal', done: false, kind: 'keepsake', outingId: 'o-1' },
     ] as Task[];
     expect(filterActiveTasksForDate(tasks, '2026-12-03').map(t => t.id)).toEqual(['a']);
+  });
+});
+
+describe('the Trips tab (KAN-417)', () => {
+  it('updates a waiting day in one batch: place, day, new lines, lines taken off, ticked tasks', async () => {
+    await updateOuting(
+      'u1', 'o-1',
+      { destination: 'Sintra', centerLat: 38.8, centerLng: -9.39, date: '2026-12-12' },
+      [{ title: 'Travesseiros', category: 'personal' }],
+      ['t-removed'],
+      ['t-ticked'],
+    );
+    expect(mockBatchCommit).toHaveBeenCalledTimes(1);
+    const [dayRef, dayChanges] = mockBatchUpdate.mock.calls[0];
+    expect(dayRef.path).toBe('users/u1/outings/o-1');
+    // No window chosen: the old one is cleared, never left behind.
+    expect(dayChanges).toEqual({ destination: 'Sintra', centerLat: 38.8, centerLng: -9.39, date: '2026-12-12', window: { _delete: true } });
+    expect(mockBatchSet).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ title: 'Travesseiros', done: false, outingId: 'o-1' }));
+    // Taken off: back to the list, not deleted.
+    expect(mockBatchUpdate).toHaveBeenCalledWith(expect.objectContaining({ id: 't-removed' }), { outingId: { _delete: true } });
+    expect(mockBatchUpdate).toHaveBeenCalledWith(expect.objectContaining({ id: 't-ticked' }), { outingId: 'o-1' });
+    expect(mockDeleteDoc).not.toHaveBeenCalled();
+    expect(mockMarkTasksDirty).toHaveBeenCalled();
+  });
+
+  it('keeps the window it is given', async () => {
+    await updateOuting('u1', 'o-1', { destination: 'Belém', centerLat: 1, centerLng: 2, date: '2026-12-12', window: 'afternoon' }, [], [], []);
+    expect(mockBatchUpdate.mock.calls[0][1].window).toBe('afternoon');
+    expect(mockMarkTasksDirty).not.toHaveBeenCalled();
+  });
+
+  it('forgets a day by deleting its document only: no task is touched (AC 7)', async () => {
+    mockDeleteDoc.mockResolvedValue(undefined);
+    await forgetOuting('u1', 'o-1');
+    expect(mockDeleteDoc).toHaveBeenCalledTimes(1);
+    expect(mockDeleteDoc.mock.calls[0][0].path).toBe('users/u1/outings/o-1');
+    expect(mockBatchUpdate).not.toHaveBeenCalled();
+    expect(mockUpdateDoc).not.toHaveBeenCalled();
+    expect(mockBatchCommit).not.toHaveBeenCalled();
+  });
+
+  it('reads every task that belongs to some day in one query', async () => {
+    mockGetDocs.mockResolvedValue({ docs: [{ id: 't1', data: () => ({ title: 'Cash', outingId: 'o-1', done: false }) }] });
+    const tasks = await getAllOutingTasks('u1');
+    expect(mockGetDocs).toHaveBeenCalledTimes(1);
+    expect(mockGetDocs.mock.calls[0][0].clauses).toEqual([{ field: 'outingId', op: '!=', value: null }]);
+    expect(tasks.map(t => t.id)).toEqual(['t1']);
   });
 });
