@@ -6,6 +6,13 @@
  * Today reloads its tasks. Positions are the proximity engine's settled ones
  * (KAN-231: no watcher of its own), so an arrival is noticed the first time
  * the app is open there.
+ *
+ * KAN-566: a day the user arrived at runs past midnight. It ends when the user
+ * ends it, brushes the last line, arrives at the next day's spot, is at Home
+ * on the next date, or the next date is over. Leaving beyond 3 km never ends
+ * it: it asks, once per leave ("Not yet" holds until the user is back within
+ * 1.5 km). Each settled fix that finds the user still there is kept as
+ * `lastSeenAt`, so the memory never takes its hour from a backstop or a tap.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -18,7 +25,9 @@ import {
   arrivalFor,
   dayState,
   daysToClose,
+  endsAtHome,
   hasLeft,
+  isBack,
   lastLineBrushed,
   orderDayLines,
   shownDay,
@@ -30,6 +39,7 @@ import {
   getOutings,
   getOutingTasks,
   markOutingArrived,
+  markOutingSeen,
   releaseOpenLines,
   setKeepsakeCount as writeKeepsakeCount,
   setNearPlaces,
@@ -37,8 +47,11 @@ import {
 import { todayISO } from '../utils/date';
 
 export interface OutingDay {
-  /** The day with a section on Today: live, or ended today after arriving. */
+  /** The day with a section on Today: live (since today or, past midnight,
+   *  yesterday), or ended today after arriving. */
   day: Outing | null;
+  /** The local date the hook last read for (YYYY-MM-DD). */
+  today: string;
   /** 'live' or 'ended' while `day` is set. */
   state: 'live' | 'ended' | null;
   /** Brushed first in the order brushed, then open. Only brushed once ended.
@@ -56,10 +69,20 @@ export interface OutingDay {
   reload: () => Promise<void>;
   /** Re-read only if the local day changed since the last read (midnight). */
   reloadIfNewDay: () => void;
+  /** KAN-566: a fix beyond 3 km found the user gone: "Is that the day?". */
+  leftAsked: boolean;
+  /** The answer: true ends the day; false holds until the user is back. */
+  answerLeft: (ended: boolean) => void;
 }
 
 function nowStamp(): Timestamp {
   return Timestamp.now();
+}
+
+type Stamp = NonNullable<Outing['lastSeenAt']>;
+function later(a: Stamp | undefined, b: Stamp | undefined): Stamp | undefined {
+  if (!a || !b) { return a ?? b; }
+  return b.toMillis() > a.toMillis() ? b : a;
 }
 
 const NO_PLACES: PlacesMap = {};
@@ -141,6 +164,7 @@ export function useOutingDay(
           ...o,
           endedAt: o.endedAt ?? local.endedAt,
           keepsakesAnswered: o.keepsakesAnswered ?? local.keepsakesAnswered,
+          lastSeenAt: later(o.lastSeenAt, local.lastSeenAt),
           nearPlaces: (local.nearPlaces?.length ?? 0) > (o.nearPlaces?.length ?? 0) ? local.nearPlaces : o.nearPlaces,
         };
       }));
@@ -186,18 +210,49 @@ export function useOutingDay(
   // eslint-disable-next-line react-hooks/exhaustive-deps -- re-read on these only (see loadCount)
   }, [uid, dayId, loadCount]);
 
-  // Each settled fix: arrive at today's day, or leave the live one.
+  // Each settled fix: arrive at today's day, ask once the user has left the
+  // live one, or — on the date after it — find them at Home (KAN-566). A fix
+  // that finds the user still there is kept as lastSeenAt, once per fix.
+  const seenFix = useRef<Coords | null>(null);
+  // The day whose "Is that the day?" row is showing, and days answered
+  // "Not yet" until the user is back within DAY_ARRIVE_M. In memory only.
+  const [askedFor, setAskedFor] = useState<string | null>(null);
+  const notYet = useRef(new Set<string>());
   useEffect(() => {
     if (!uid || !coords) { return; }
     const nowDay = todayISO();
     const arriving = arrivalFor(outings, nowDay, coords);
     if (arriving) {
+      // A day still live from yesterday gives way to today's.
+      const earlier = outings.find(o => o.date < nowDay && dayState(o, nowDay) === 'live');
+      if (earlier) { void end(earlier); }
       setOutings(prev => prev.map(o => (o.id === arriving.id ? { ...o, arrivedAt: nowStamp() } : o)));
       markOutingArrived(uid, arriving.id).catch(err => console.warn('[useOutingDay] arrive failed', err));
       return;
     }
-    const live = outings.find(o => dayState(o, nowDay) === 'live');
-    if (live && failedFix.current !== coords && hasLeft(live, nowDay, coords)) { void end(live, coords); }
+    // Today's live day first, as the section shows it; yesterday's only alone.
+    const lives = outings.filter(o => dayState(o, nowDay) === 'live');
+    const live = lives.find(o => o.date === nowDay) ?? lives[0];
+    if (!live || ending.current.has(live.id)) { return; }
+    if (endsAtHome(live, nowDay, coords)) {
+      // An ending fix is never a sighting; a failed end waits for a new fix.
+      if (failedFix.current !== coords) { void end(live, coords); }
+      return;
+    }
+    if (hasLeft(live, nowDay, coords)) {
+      // Not a sighting: the memory's end stays at the last fix there.
+      if (!notYet.current.has(live.id)) { setAskedFor(live.id); }
+      return;
+    }
+    if (isBack(live, coords)) {
+      notYet.current.delete(live.id);
+      setAskedFor(prev => (prev === live.id ? null : prev));
+    }
+    if (seenFix.current === coords) { return; }
+    seenFix.current = coords;
+    const id = live.id;
+    setOutings(prev => prev.map(o => (o.id === id ? { ...o, lastSeenAt: nowStamp() } : o)));
+    markOutingSeen(uid, id).catch(err => console.warn('[useOutingDay] seen failed', err));
   }, [uid, coords, outings, end]);
 
   const toggleLine = useCallback(async (taskId: string, done: boolean) => {
@@ -300,13 +355,21 @@ export function useOutingDay(
     });
   }, [uid, day]);
 
+  const answerLeft = useCallback((ended: boolean) => {
+    if (!day || state !== 'live') { return; }
+    setAskedFor(null);
+    if (ended) { void end(day); } else { notYet.current.add(day.id); }
+  }, [day, state, end]);
+
   const ordered = useMemo(() => {
     const shown = state === 'ended' ? lines.filter(line => line.done) : lines;
     return orderDayLines(shown);
   }, [lines, state]);
 
   return {
-    day, state, lines: ordered, keepsakes, toggleLine, reload, reloadIfNewDay,
+    day, today, state, lines: ordered, keepsakes, toggleLine, reload, reloadIfNewDay,
     addKeepsake, setKeepsakeCount, answerKeepsakes,
+    leftAsked: state === 'live' && askedFor != null && askedFor === day?.id,
+    answerLeft,
   };
 }

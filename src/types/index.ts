@@ -1332,7 +1332,9 @@ export interface Outing {
   /** KAN-415: when the user arrived. */
   arrivedAt?: FirebaseFirestoreTypes.Timestamp;
   /** KAN-415: when the day ended — the user ended it, brushed its last line,
-   *  left after arriving, or its date passed. Never unset. */
+   *  left after arriving, or a backstop closed it (KAN-566: midnight for a day
+   *  never arrived at; Home or the end of the next date for one arrived at).
+   *  Never unset. */
   endedAt?: FirebaseFirestoreTypes.Timestamp;
   /** KAN-532: a memory of a day nobody set up. */
   unplanned?: boolean;
@@ -1342,6 +1344,10 @@ export interface Outing {
   nearPlaces?: NearPlace[];
   /** KAN-416: "Anything else from today?" was answered; it is not asked again. */
   keepsakesAnswered?: boolean;
+  /** KAN-566: the last settled fix that found the user still there while the
+   *  day was live. The memory's end hour comes from this, never from when a
+   *  backstop closed the day. */
+  lastSeenAt?: FirebaseFirestoreTypes.Timestamp;
   createdAt: FirebaseFirestoreTypes.Timestamp;
 }
 

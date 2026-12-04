@@ -27,7 +27,7 @@
  * Animation: react-native-reanimated — all interpolations run on the UI thread.
  */
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -145,6 +145,9 @@ export default function TodayScreen() {
   const refreshAll = useCallback(async () => {
     await Promise.all([refresh(), reloadDays()]);
   }, [refresh, reloadDays]);
+  // The midnight and foreground refreshes re-read the list (a new tasks
+  // array); the day's section follows them when the date changed.
+  useEffect(() => { reloadIfNewDay(); }, [tasks, reloadIfNewDay]);
 
   // Refresh tasks on focus — but only when a real mutation happened
   // somewhere since the last load (a task edited/added/deleted, a shared
@@ -348,6 +351,7 @@ export default function TodayScreen() {
         <DaySection
           key={outingDay.day.id}
           day={outingDay.day}
+          today={outingDay.today}
           state={outingDay.state}
           lines={outingDay.lines}
           keepsakes={outingDay.keepsakes}
@@ -356,6 +360,8 @@ export default function TodayScreen() {
           onAddKeepsake={outingDay.addKeepsake}
           onKeepsakeCount={outingDay.setKeepsakeCount}
           onAnswer={outingDay.answerKeepsakes}
+          leftAsked={outingDay.leftAsked}
+          onLeftAnswer={outingDay.answerLeft}
         />
       ) : null}
 
@@ -376,8 +382,9 @@ export default function TodayScreen() {
     errandBundle, dismissErrandBundle,
     errandBundleLeisure,
     tripSuggestion, dismissTripSuggestion, handleTripSuggestionPress, language,
-    dayId, outingDay.day, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
+    dayId, outingDay.day, outingDay.today, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
+    outingDay.leftAsked, outingDay.answerLeft,
   ]);
 
   const listFooter = useMemo(() => (

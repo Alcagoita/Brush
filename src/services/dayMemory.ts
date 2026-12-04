@@ -14,6 +14,7 @@ import { HERO_RADIUS_M, CLUSTER_LEISURE_TYPES, type NearPlace, type Outing, type
 import type { NearbyPlace } from './maps';
 import { getDistanceMeters } from './geoDistance';
 import type { Coords } from './dayOut';
+import { addLocalDays, localDateISO } from '../utils/date';
 
 /** The most places a day keeps as "near" (the rule allows no more). */
 export const NEAR_PLACES_MAX = 20;
@@ -73,39 +74,52 @@ export function dayPart(hour: number): DayPart {
   return 'evening';
 }
 
-function hourOf(stamp: Outing['arrivedAt']): number | null {
-  return stamp ? stamp.toDate().getHours() : null;
-}
+/** Before this hour on the next date, a day ran "into the night". */
+const NIGHT_ENDS_HOUR = 6;
 
-function isoOf(stamp: NonNullable<Outing['endedAt']>): string {
-  const d = stamp.toDate();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
+type Stamp = NonNullable<Outing['arrivedAt']>;
 
-function weekdayOf(iso: string): string {
+export function weekdayOf(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
   const locale = getCopyLanguage() === 'pt-PT' ? 'pt-PT' : 'en-GB';
   const long = new Date(y, m - 1, d).toLocaleDateString(locale, { weekday: 'long' });
   return long.charAt(0).toLocaleUpperCase() + long.slice(1);
 }
 
+export type CaptionDay = Pick<Outing, 'date' | 'arrivedAt' | 'endedAt' | 'lastSeenAt'>;
+
 /**
- * "Saturday afternoon", or "Saturday, afternoon into evening" when the day
- * ran on. From the hours the user arrived and the day ended — the window the
- * user chose labels nothing here (epic rule 5).
+ * The last moment the app actually knows the user was there (KAN-566): the
+ * arrival, the last fix that found them there, and the latest brush. Never
+ * the end itself: a backstop fires when the app is next opened, and "That's
+ * the day" may be tapped from anywhere.
  */
-export function dayMemoryCaption(outing: Pick<Outing, 'date' | 'arrivedAt' | 'endedAt'>): string {
+function lastKnown(outing: CaptionDay, latestBrush?: Stamp): Stamp | null {
+  if (!outing.arrivedAt) { return null; }
+  return [outing.arrivedAt, outing.lastSeenAt, latestBrush]
+    .filter((s): s is Stamp => s != null)
+    .reduce((a, b) => (b.toDate().getTime() > a.toDate().getTime() ? b : a));
+}
+
+/**
+ * "Saturday afternoon", "Saturday, afternoon into evening", or, past
+ * midnight, "Saturday, evening into the night" and "Saturday evening into
+ * Sunday morning". From the hour the user arrived to the last moment the app
+ * knows they were there — the window the user chose labels nothing here
+ * (epic rule 5), and a backstop's hour is never used (KAN-566).
+ */
+export function dayMemoryCaption(outing: CaptionDay, latestBrush?: Stamp): string {
   const weekday = weekdayOf(outing.date);
-  const start = hourOf(outing.arrivedAt);
-  if (start == null) { return weekday; }
-  const end = hourOf(outing.endedAt) ?? start;
-  const from = dayPart(start);
-  // A day still open at midnight is closed when the app is next opened, so an
-  // end stamped on a later date says when the app noticed, not when the user
-  // left. All that is known is that the day ran into the evening.
-  const endedLater = outing.endedAt != null && isoOf(outing.endedAt) > outing.date;
-  const to = endedLater ? 'evening' : dayPart(end);
-  return COPY.dayMemory.caption(weekday, from, to);
+  const end = lastKnown(outing, latestBrush);
+  if (!outing.arrivedAt || !end) { return weekday; }
+  const from = dayPart(outing.arrivedAt.toDate().getHours());
+  const endDate = end.toDate();
+  const endHour = endDate.getHours();
+  if (localDateISO(endDate) <= outing.date) { return COPY.dayMemory.caption(weekday, from, dayPart(endHour)); }
+  // Live past midnight: a day is never live beyond the next date.
+  if (endHour < NIGHT_ENDS_HOUR) { return COPY.dayMemory.captionIntoNight(weekday, from); }
+  const next = weekdayOf(addLocalDays(outing.date, 1) ?? outing.date);
+  return COPY.dayMemory.captionOvernight(weekday, from, next, dayPart(endHour));
 }
 
 // ─── The sentences ───────────────────────────────────────────────────────────
@@ -121,8 +135,8 @@ export interface DayMemory {
  * are ignored); `observedPlaces` the places the user passed close to.
  */
 export function writeDayMemory(
-  outing: Pick<Outing, 'date' | 'arrivedAt' | 'endedAt'>,
-  brushedTasks: Pick<Task, 'done' | 'kind' | 'completedPlaceName'>[],
+  outing: CaptionDay,
+  brushedTasks: Pick<Task, 'done' | 'kind' | 'completedPlaceName' | 'completedAt'>[],
   observedPlaces: NearPlace[],
 ): DayMemory {
   const brushed = brushedTasks.filter(task => task.done && !isKeepsake(task));
@@ -139,5 +153,9 @@ export function writeDayMemory(
     const shown = names.slice(0, MEMORY_NAMES_MAX);
     sentences.push(COPY.dayMemory.near(shown, names.length - shown.length));
   }
-  return { caption: dayMemoryCaption(outing), text: sentences.length > 0 ? sentences.join(' ') : null };
+  const latestBrush = brushed
+    .map(task => task.completedAt)
+    .filter((s): s is Stamp => s?.toDate != null)
+    .reduce<Stamp | undefined>((a, b) => (!a || b.toDate().getTime() > a.toDate().getTime() ? b : a), undefined);
+  return { caption: dayMemoryCaption(outing, latestBrush), text: sentences.length > 0 ? sentences.join(' ') : null };
 }

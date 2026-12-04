@@ -14,6 +14,15 @@
  * once, "Anything else from today?", and lets the user count keepsakes. There
  * is no close button, and no target on any count.
  *
+ * KAN-566: a day the user is still at runs past midnight. After midnight its
+ * caption says since when ("Since yesterday evening"), from the arrival, and
+ * a memory shown on a later date asks about its weekday ("Anything else from
+ * Saturday?").
+ *
+ * KAN-566: once a fix finds the user beyond 3 km, the live card asks under
+ * its head row, "Looks like you've left Belém. Is that the day?". Never a
+ * pop-up; ignoring it changes nothing.
+ *
  * Fades in over seconds, not frames (opacity only, KAN-157); Reanimated skips
  * it when Reduce Motion is on.
  */
@@ -24,8 +33,8 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { COPY } from '../../constants/copy';
 import { useTheme } from '../../theme';
 import { fonts } from '../../theme/tokens';
-import type { Outing, OutingWindow, Task } from '../../types';
-import { writeDayMemory } from '../../services/dayMemory';
+import type { Outing, Task } from '../../types';
+import { dayPart, weekdayOf, writeDayMemory } from '../../services/dayMemory';
 import { MinusIcon, PlusIcon } from '../AppIcon';
 import DayCard, { DayCardFooterText, DayCardText } from './DayCard';
 import DayLine from './DayLine';
@@ -34,8 +43,12 @@ import { placeTypeLabel } from './placeTypeLabel';
 /** How long the section, and its change into the memory, take to appear. */
 export const DAY_SECTION_FADE_MS = 1200;
 
-export function dayLiveCaption(window: OutingWindow | undefined): string {
-  switch (window) {
+/** Under the place while live: the window, or since when once past midnight. */
+export function dayLiveCaption(day: Pick<Outing, 'date' | 'window' | 'arrivedAt'>, today: string): string {
+  if (day.date < today && day.arrivedAt) {
+    return COPY.dayLive.sinceYesterday(dayPart(day.arrivedAt.toDate().getHours()));
+  }
+  switch (day.window) {
     case 'morning':   return COPY.dayLive.windowMorning;
     case 'afternoon': return COPY.dayLive.windowAfternoon;
     case 'evening':   return COPY.dayLive.windowEvening;
@@ -46,6 +59,8 @@ export function dayLiveCaption(window: OutingWindow | undefined): string {
 
 interface DaySectionProps {
   day: Outing;
+  /** Today's local date (YYYY-MM-DD): past midnight, the day's date is not it. */
+  today: string;
   state: 'live' | 'ended';
   lines: Task[];
   keepsakes?: Task[];
@@ -54,6 +69,9 @@ interface DaySectionProps {
   onAddKeepsake?: (title: string) => Promise<void>;
   onKeepsakeCount?: (taskId: string, count: number) => void;
   onAnswer?: () => void;
+  /** KAN-566: the user seems to have left; ask whether that's the day. */
+  leftAsked?: boolean;
+  onLeftAnswer?: (ended: boolean) => void;
 }
 
 /** A keepsake on the card: muted, no circle, no stroke. */
@@ -98,6 +116,7 @@ function KeepsakeLine({ keepsake, counting, onCount }: {
 
 export default function DaySection({
   day,
+  today,
   state,
   lines,
   keepsakes = [],
@@ -106,6 +125,8 @@ export default function DaySection({
   onAddKeepsake,
   onKeepsakeCount,
   onAnswer,
+  leftAsked = false,
+  onLeftAnswer,
 }: DaySectionProps) {
   const { palette } = useTheme();
   const [asking, setAsking] = useState(false);
@@ -118,8 +139,29 @@ export default function DaySection({
           state="live"
           date={day.date}
           place={day.destination}
-          caption={dayLiveCaption(day.window)}
+          caption={dayLiveCaption(day, today)}
           onPressHead={onOpen}>
+          {leftAsked && onLeftAnswer ? (
+            <View testID="day-left-question" style={[styles.leftQuestion, { borderTopColor: palette.dayPaperLine }]}>
+              <DayCardText>{COPY.dayLive.leftQuestion(day.destination)}</DayCardText>
+              <View style={styles.leftAnswers}>
+                <Pressable
+                  testID="day-left-end"
+                  onPress={() => onLeftAnswer(true)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.leftAnswer, { opacity: pressed ? 0.6 : 1 }]}>
+                  <Text style={[styles.answeredLabel, { color: palette.text }]}>{COPY.dayLive.end}</Text>
+                </Pressable>
+                <Pressable
+                  testID="day-left-not-yet"
+                  onPress={() => onLeftAnswer(false)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.leftAnswer, { opacity: pressed ? 0.6 : 1 }]}>
+                  <Text style={[styles.answeredLabel, { color: palette.muted }]}>{COPY.dayLive.notYet}</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
           {lines.map(line => (
             <DayLine
               key={line.id}
@@ -170,7 +212,9 @@ export default function DaySection({
             onPress={() => setAsking(true)}
             accessibilityRole="button"
             style={({ pressed }) => [styles.question, { opacity: pressed ? 0.6 : 1 }]}>
-            <DayCardFooterText>{COPY.dayMemory.question}</DayCardFooterText>
+            <DayCardFooterText>
+              {day.date === today ? COPY.dayMemory.question : COPY.dayMemory.questionOn(weekdayOf(day.date))}
+            </DayCardFooterText>
           </Pressable>
         ) : undefined}>
         <Animated.View testID="day-memory" entering={FadeIn.duration(DAY_SECTION_FADE_MS)}>
@@ -223,6 +267,18 @@ const styles = StyleSheet.create({
   wrap: {
     marginHorizontal: 22,
     marginTop:        14,
+  },
+  leftQuestion: {
+    borderTopWidth: 1,
+    paddingTop:     8,
+  },
+  leftAnswers: {
+    flexDirection: 'row',
+    gap:           16,
+  },
+  leftAnswer: {
+    minHeight:      44,
+    justifyContent: 'center',
   },
   memoryText: {
     borderTopWidth:  1,

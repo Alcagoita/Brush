@@ -81,25 +81,30 @@ describe('the sentences', () => {
 
 describe('the label: what happened, not what was chosen (AC 9)', () => {
   it('a morning window that stayed in the morning says morning', () => {
-    expect(dayMemoryCaption({ ...day({ arrivedAt: at(9), endedAt: at(11) }), window: 'morning' } as Outing))
+    expect(dayMemoryCaption({ ...day({ arrivedAt: at(9), lastSeenAt: at(11) }), window: 'morning' } as Outing))
       .toBe('Saturday morning');
   });
 
   it('an afternoon window that ran into the evening says so', () => {
-    expect(dayMemoryCaption({ ...day({ arrivedAt: at(15), endedAt: at(21) }), window: 'afternoon' } as Outing))
+    expect(dayMemoryCaption({ ...day({ arrivedAt: at(15), lastSeenAt: at(21) }), window: 'afternoon' } as Outing))
       .toBe('Saturday, afternoon into evening');
   });
 
   it('in pt-PT too', () => {
     setCopyLanguage('pt-PT');
-    expect(dayMemoryCaption(day({ arrivedAt: at(15), endedAt: at(16) }))).toBe('Sábado à tarde');
-    expect(dayMemoryCaption(day({ arrivedAt: at(10), endedAt: at(20) }))).toBe('Sábado, da manhã à noite');
+    expect(dayMemoryCaption(day({ arrivedAt: at(15), lastSeenAt: at(16) }))).toBe('Sábado à tarde');
+    expect(dayMemoryCaption(day({ arrivedAt: at(10), lastSeenAt: at(20) }))).toBe('Sábado, da manhã à noite');
   });
 
-  it('says only "into evening" when the day was still open at midnight', () => {
-    // Closed the next morning, when the app was opened again.
-    const nextMorning = { toDate: () => new Date(2026, 11, 6, 9, 0) } as unknown as FirebaseFirestoreTypes.Timestamp;
-    expect(dayMemoryCaption(day({ arrivedAt: at(15), endedAt: nextMorning }))).toBe('Saturday, afternoon into evening');
+  it('never takes the end hour from a backstop on a later date', () => {
+    // Closed on Monday morning, when the app was next opened: only the arrival is known.
+    const monday = { toDate: () => new Date(2026, 11, 7, 9, 0) } as unknown as FirebaseFirestoreTypes.Timestamp;
+    expect(dayMemoryCaption(day({ arrivedAt: at(15), endedAt: monday }))).toBe('Saturday afternoon');
+  });
+
+  it('never takes the end hour from the tap that ended the day (KAN-566)', () => {
+    // Left at 17:00 (last fix there), answered "That's the day" at 21:00 from elsewhere.
+    expect(dayMemoryCaption(day({ arrivedAt: at(15), lastSeenAt: at(17), endedAt: at(21) }))).toBe('Saturday afternoon');
   });
 
   it('places the hours in parts of the day', () => {
@@ -169,5 +174,36 @@ describe('keepsakes, no target ever (AC 5)', () => {
         expect(text).not.toMatch(/outing|plan|itinerary|passeio/i);
       }
     }
+  });
+});
+
+describe('past midnight (KAN-566)', () => {
+  const sunday = (hour: number) => ({ toDate: () => new Date(2026, 11, 6, hour, 0) }) as unknown as FirebaseFirestoreTypes.Timestamp;
+  const monday = { toDate: () => new Date(2026, 11, 7, 9, 0) } as unknown as FirebaseFirestoreTypes.Timestamp;
+  // Arrived Saturday 18:00; closed by a backstop on Monday 09:00.
+  const camping = (lastSeen: FirebaseFirestoreTypes.Timestamp) =>
+    day({ arrivedAt: at(18), endedAt: monday, lastSeenAt: lastSeen });
+
+  it('follows the copy table, one row each, in both languages (AC 7)', () => {
+    expect(dayMemoryCaption(camping(sunday(2)))).toBe('Saturday, evening into the night');
+    expect(dayMemoryCaption(camping(sunday(8)))).toBe('Saturday evening into Sunday morning');
+    expect(dayMemoryCaption(camping(sunday(14)))).toBe('Saturday evening into Sunday afternoon');
+    setCopyLanguage('pt-PT');
+    expect(dayMemoryCaption(camping(sunday(2)))).toBe('Sábado, da noite à madrugada');
+    expect(dayMemoryCaption(camping(sunday(8)))).toBe('De sábado à noite a domingo de manhã');
+    expect(dayMemoryCaption(camping(sunday(14)))).toBe('De sábado à noite a domingo à tarde');
+  });
+
+  it('takes its end hour from lastSeenAt, not from the backstop (AC 4)', () => {
+    expect(dayMemoryCaption(camping(at(22)))).toBe('Saturday evening');
+  });
+
+  it('takes the latest brush when it is later than lastSeenAt', () => {
+    const memory = writeDayMemory(camping(at(22)), [{ done: true, completedAt: sunday(9) }], []);
+    expect(memory.caption).toBe('Saturday evening into Sunday morning');
+  });
+
+  it('says nothing about the night without a fix or a brush after midnight', () => {
+    expect(dayMemoryCaption(day({ arrivedAt: at(18), endedAt: monday }))).toBe('Saturday evening');
   });
 });

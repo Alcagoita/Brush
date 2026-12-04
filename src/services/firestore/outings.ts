@@ -12,7 +12,7 @@ import { mapSnapshotDocs } from './snapshot';
 import { normalizeLegacyTaskPoi } from './tasks';
 import { markTasksDirty } from '../taskMutationSignal';
 
-export type NewOuting = Omit<Outing, 'id' | 'createdAt' | 'arrivedAt' | 'endedAt' | 'unplanned' | 'nearPlaces' | 'keepsakesAnswered'>;
+export type NewOuting = Omit<Outing, 'id' | 'createdAt' | 'arrivedAt' | 'endedAt' | 'unplanned' | 'nearPlaces' | 'keepsakesAnswered' | 'lastSeenAt'>;
 
 /** A new line of the day: an ordinary task, created with the day's id. */
 export type NewOutingLine = Pick<Task, 'title' | 'category'> & Partial<Pick<Task, 'poi' | 'poiBrand'>>;
@@ -70,6 +70,11 @@ export async function getOutingTasks(uid: string, outingId: string): Promise<Tas
 /** The user arrived (KAN-415). Set once; never unset. */
 export async function markOutingArrived(uid: string, outingId: string): Promise<void> {
   await updateDoc(outingRef(uid, outingId), { arrivedAt: Timestamp.now() });
+}
+
+/** KAN-566: a settled fix found the user still there while the day is live. */
+export async function markOutingSeen(uid: string, outingId: string): Promise<void> {
+  await updateDoc(outingRef(uid, outingId), { lastSeenAt: Timestamp.now() });
 }
 
 /** The day's lines that are still open, as Firestore holds them now.

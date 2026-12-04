@@ -14,7 +14,7 @@ jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
 jest.mock('../../src/services/poiTypeCache', () => ({ localPoiLabel: (t: string) => t }));
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({ getAuth: () => ({ currentUser: { uid: 'u1' } }) }));
-jest.mock('@react-native-firebase/firestore', () => ({ Timestamp: { now: () => ({ toMillis: () => Date.now() }) } }));
+jest.mock('@react-native-firebase/firestore', () => ({ Timestamp: { now: () => ({ toMillis: () => Date.now(), toDate: () => new Date() }) } }));
 
 const mockGoBack = jest.fn();
 jest.mock('@react-navigation/native', () => ({
@@ -41,8 +41,12 @@ jest.mock('../../src/hooks/useGoOut', () => ({ resolveLine: async () => ({ poi: 
 import DayScreen from '../../src/screens/DayScreen';
 import { COPY } from '../../src/constants/copy';
 import { todayISO } from '../../src/utils/date';
+import { writeDayMemory } from '../../src/services/dayMemory';
+import { dayLiveCaption } from '../../src/components/day/DaySection';
+import type { Outing, Task } from '../../src/types';
 
-const stamp = { toMillis: () => 1 };
+// Now: a moment on today's date.
+const stamp = { toMillis: () => Date.now(), toDate: () => new Date() };
 const live = { id: 'o-1', destination: 'Belém', centerLat: 1, centerLng: 1, date: todayISO(), arrivedAt: stamp, createdAt: stamp };
 const lines = [
   { id: 'cash', title: 'Withdraw cash', category: 'personal', done: false, outingId: 'o-1', createdAt: stamp },
@@ -94,6 +98,10 @@ it('offers no place or date change, and nothing to end on an ended day', async (
   expect(screen.queryByText(COPY.dayLive.end)).toBeNull();
   expect(screen.queryByTestId('day-add-line')).toBeNull();
   expect(screen.queryByText('Withdraw cash')).toBeNull();
+  // The memory's caption, as Today's card shows it, never the live one.
+  const ended = { ...live, endedAt: stamp } as unknown as Outing;
+  expect(screen.getByText(writeDayMemory(ended, lines as unknown as Task[], []).caption)).toBeTruthy();
+  expect(screen.queryByText(dayLiveCaption(ended, todayISO()))).toBeNull();
 });
 
 it('shows the line brushed at once, and puts it back when the write fails', async () => {
