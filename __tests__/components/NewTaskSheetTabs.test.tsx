@@ -17,6 +17,9 @@ import { StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { lightPalette } from '../../src/theme/tokens';
 
+jest.mock('../../src/services/notifications', () => ({
+  ensureNotificationPermission: jest.fn(), scheduleDayMorning: jest.fn(), cancelDayMorning: jest.fn(),
+}));
 jest.mock('@react-navigation/native', () => ({
   createNavigationContainerRef: () => ({ current: null, navigate: jest.fn() }),
   useNavigation: () => ({ navigate: jest.fn(), goBack: jest.fn() }),

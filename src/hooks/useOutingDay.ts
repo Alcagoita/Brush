@@ -44,6 +44,8 @@ import {
   setKeepsakeCount as writeKeepsakeCount,
   setNearPlaces,
 } from '../services/firestore/outings';
+import { upcomingDay } from '../services/dayBefore';
+import { cancelDayMorning } from '../services/notifications';
 import { todayISO } from '../utils/date';
 
 export interface OutingDay {
@@ -69,6 +71,8 @@ export interface OutingDay {
   reload: () => Promise<void>;
   /** Re-read only if the local day changed since the last read (midnight). */
   reloadIfNewDay: () => void;
+  /** KAN-530: the nearest waiting day in its last days, for Today's quiet row. */
+  upcoming: Outing | null;
   /** KAN-566: a fix beyond 3 km found the user gone: "Is that the day?". */
   leftAsked: boolean;
   /** The answer: true ends the day; false holds until the user is back. */
@@ -182,6 +186,7 @@ export function useOutingDay(
   }, [today, reload]);
 
   const day = useMemo(() => shownDay(outings, today), [outings, today]);
+  const upcoming = useMemo(() => upcomingDay(outings, today), [outings, today]);
   const state = day ? (dayState(day, today) === 'live' ? 'live' : 'ended') : null;
   const dayId = day?.id ?? null;
   const dayIdRef = useRef<string | null>(null);
@@ -228,6 +233,8 @@ export function useOutingDay(
       if (earlier) { void end(earlier); }
       setOutings(prev => prev.map(o => (o.id === arriving.id ? { ...o, arrivedAt: nowStamp() } : o)));
       markOutingArrived(uid, arriving.id).catch(err => console.warn('[useOutingDay] arrive failed', err));
+      // Arrived: the morning notification has nothing left to say (KAN-530).
+      cancelDayMorning(arriving.id).catch(err => console.warn('[useOutingDay] cancel morning failed', err));
       return;
     }
     // Today's live day first, as the section shows it; yesterday's only alone.
@@ -367,7 +374,7 @@ export function useOutingDay(
   }, [lines, state]);
 
   return {
-    day, today, state, lines: ordered, keepsakes, toggleLine, reload, reloadIfNewDay,
+    day, today, state, upcoming, lines: ordered, keepsakes, toggleLine, reload, reloadIfNewDay,
     addKeepsake, setKeepsakeCount, answerKeepsakes,
     leftAsked: state === 'live' && askedFor != null && askedFor === day?.id,
     answerLeft,

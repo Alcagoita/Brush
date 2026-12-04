@@ -70,7 +70,7 @@ export async function getOuting(uid: string, outingId: string): Promise<Outing |
 export async function updateOuting(
   uid: string,
   outingId: string,
-  changes: Pick<Outing, 'destination' | 'centerLat' | 'centerLng' | 'date'> & { window?: OutingWindow },
+  changes: Pick<Outing, 'destination' | 'centerLat' | 'centerLng' | 'date'> & { window?: OutingWindow; notifyMorning?: boolean },
   lines: NewOutingLine[],
   releaseTaskIds: string[],
   attachTaskIds: string[],
@@ -83,6 +83,7 @@ export async function updateOuting(
     centerLng:   changes.centerLng,
     date:        changes.date,
     window:      changes.window ?? deleteField(),
+    notifyMorning: changes.notifyMorning ? true : deleteField(),
   });
   for (const line of lines) {
     batch.set(doc(tasksRef(uid)), { ...line, done: false, outingId, createdAt: now });

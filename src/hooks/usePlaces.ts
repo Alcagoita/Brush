@@ -10,6 +10,7 @@
  * One-shot fetches (repo rule: no persistent onSnapshot). Exposes teach/forget
  * actions that refresh the affected list.
  */
+import { cancelDayMorning } from '../services/notifications';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
@@ -186,6 +187,8 @@ export function usePlaces(): PlacesState {
     forgotten.current.add(outing.id);
     setOutings(prev => prev.filter(o => o.id !== outing.id)); // local first
     forgetOutingDoc(uid, outing.id).catch(err => console.warn('[usePlaces] forgetDay failed', err));
+    // Its morning notification goes with it (KAN-530).
+    cancelDayMorning(outing.id).catch(err => console.warn('[usePlaces] cancel morning failed', err));
   }, [uid]);
 
   const refreshTrip = useCallback((trip: Trip) => {

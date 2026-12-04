@@ -205,6 +205,7 @@ jest.mock('../../src/components/AppIcon', () => ({
 // ─── Import (after mocks) ─────────────────────────────────────────────────────
 
 import TodayScreen from '../../src/screens/TodayScreen';
+import { useNewTaskSheetStore } from '../../src/store/newTaskSheetStore';
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
@@ -456,5 +457,48 @@ describe('TodayScreen UI — KAN-415 a day out on its day', () => {
     render(<TodayScreen />);
     expect(screen.queryByTestId('day-section')).toBeNull();
     expect(screen.getByTestId('task-row-d-1')).toBeTruthy();
+  });
+});
+
+describe('TodayScreen UI — KAN-530 the days before', () => {
+  const soon = { id: 'o-7', destination: 'Belém', centerLat: 38.69, centerLng: -9.2, date: '2026-12-05', createdAt: {} };
+  const line = (id: string, over: Record<string, unknown> = {}) =>
+    ({ id, title: id, category: 'personal', done: false, outingId: 'o-7', createdAt: {} as any, ...over });
+
+  beforeEach(() => {
+    mockMallCard = null;
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [line('a'), line('b'), line('c'), line('d'), line('e', { done: true })] };
+  });
+
+  it('shows one quiet row for a waiting day, with its open things counted in words', () => {
+    mockOutingDay = { ...EMPTY_DAY, today: '2026-12-02', upcoming: soon };
+    render(<TodayScreen />);
+    expect(screen.getAllByTestId('day-card-row')).toHaveLength(1);
+    expect(screen.getByText('Belém on Saturday')).toBeTruthy();
+    expect(screen.getByText('Four things')).toBeTruthy();
+  });
+
+  it('says "today" on the morning of the day, before arriving', () => {
+    mockOutingDay = { ...EMPTY_DAY, today: '2026-12-05', upcoming: soon };
+    render(<TodayScreen />);
+    expect(screen.getByText('Belém today')).toBeTruthy();
+  });
+
+  it('shows no row without a day coming up', () => {
+    mockOutingDay = { ...EMPTY_DAY, today: '2026-12-02', upcoming: null };
+    render(<TodayScreen />);
+    expect(screen.queryByTestId('day-card-row')).toBeNull();
+  });
+
+  it('sits below Nearby and opens the day on the Go out card', () => {
+    mockOutingDay = { ...EMPTY_DAY, today: '2026-12-02', upcoming: soon };
+    const open = jest.spyOn(useNewTaskSheetStore.getState(), 'open').mockImplementation(() => {});
+    render(<TodayScreen />);
+    const order = testIdOrder();
+    expect(order.indexOf('nearby-card')).toBeGreaterThanOrEqual(0);
+    expect(order.indexOf('nearby-card')).toBeLessThan(order.indexOf('day-card-row'));
+    fireEvent.press(screen.getByTestId('day-card-row'));
+    expect(open).toHaveBeenCalledWith({ tab: 'goOut', editOutingId: 'o-7' });
+    open.mockRestore();
   });
 });

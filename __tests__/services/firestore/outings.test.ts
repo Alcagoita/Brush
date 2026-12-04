@@ -308,6 +308,15 @@ describe('what a day leaves behind (KAN-416)', () => {
 });
 
 describe('the Trips tab (KAN-417)', () => {
+  it('keeps "Tell me that morning" when on and clears it when off (KAN-530)', async () => {
+    const base = { destination: 'Sintra', centerLat: 38.8, centerLng: -9.39, date: '2026-12-12' };
+    await updateOuting('u1', 'o-1', { ...base, notifyMorning: true }, [], [], []);
+    expect(mockBatchUpdate.mock.calls[0][1]).toMatchObject({ notifyMorning: true });
+    mockBatchUpdate.mockClear();
+    await updateOuting('u1', 'o-1', base, [], [], []);
+    expect(mockBatchUpdate.mock.calls[0][1]).toMatchObject({ notifyMorning: { _delete: true } });
+  });
+
   it('updates a waiting day in one batch: place, day, new lines, lines taken off, ticked tasks', async () => {
     await updateOuting(
       'u1', 'o-1',
@@ -320,7 +329,7 @@ describe('the Trips tab (KAN-417)', () => {
     const [dayRef, dayChanges] = mockBatchUpdate.mock.calls[0];
     expect(dayRef.path).toBe('users/u1/outings/o-1');
     // No window chosen: the old one is cleared, never left behind.
-    expect(dayChanges).toEqual({ destination: 'Sintra', centerLat: 38.8, centerLng: -9.39, date: '2026-12-12', window: { _delete: true } });
+    expect(dayChanges).toEqual({ destination: 'Sintra', centerLat: 38.8, centerLng: -9.39, date: '2026-12-12', window: { _delete: true }, notifyMorning: { _delete: true } });
     expect(mockBatchSet).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ title: 'Travesseiros', done: false, outingId: 'o-1' }));
     // Taken off: back to the list, not deleted.
     expect(mockBatchUpdate).toHaveBeenCalledWith(expect.objectContaining({ id: 't-removed' }), { outingId: { _delete: true } });

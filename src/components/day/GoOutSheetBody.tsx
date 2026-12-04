@@ -7,13 +7,12 @@
  * is the card — with the lines and the app's answer under each. All logic
  * lives in useGoOut.
  *
- * Slots left for later tickets, not rendered here: "Not sure where?"
- * (KAN-528) under the place field, "Tell me that morning" (KAN-530) above
- * the action.
+ * Slot left for a later ticket, not rendered here: "Not sure where?"
+ * (KAN-528) under the place field.
  */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useTheme } from '../../theme';
 import { fonts, radius } from '../../theme/tokens';
 import { COPY } from '../../constants/copy';
@@ -69,7 +68,7 @@ export default function GoOutSheetBody({ goOut, active }: GoOutSheetBodyProps) {
     query, setQuery, suggestions, selectPlace,
     place, here, placeLocked, date, setDate, timeWindow, setTimeWindow,
     lines, addLine, removeLine, answerFor,
-    offered, ticked, toggleTick, canSave, save, loadFailed, retryLoad,
+    notifyMorning, setNotifyMorning, morningOffered, offered, ticked, toggleTick, canSave, save, loadFailed, retryLoad,
   } = goOut;
 
   const showField = !place || editingPlace;
@@ -269,7 +268,20 @@ export default function GoOutSheetBody({ goOut, active }: GoOutSheetBodyProps) {
         ) : null}
       </DayCard>
 
-      {/* KAN-530 slot: "Tell me that morning" goes here. */}
+      {/* KAN-530 — one switch, off unless the user asks. Only for a day ahead:
+          a day started now, or today's, has no morning to wait for. */}
+      {morningOffered ? (
+        <View style={styles.morningRow}>
+          <Text style={[styles.morningLabel, { color: palette.text }]}>{COPY.goOut.tellMeMorning}</Text>
+          <Switch
+            testID="go-out-tell-morning"
+            value={notifyMorning}
+            onValueChange={on => { void setNotifyMorning(on); }}
+            accessibilityLabel={COPY.goOut.tellMeMorning}
+            trackColor={{ false: palette.line, true: palette.text }}
+          />
+        </View>
+      ) : null}
 
       {/* Only there when it can save; while a save runs it stays, undimmed,
           and ignores a second tap. */}
@@ -321,6 +333,8 @@ const styles = StyleSheet.create({
   tickRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   tickBox: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   tickTitle: { flex: 1, fontSize: 14.5, fontFamily: fonts.families.regular },
+  morningRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, marginHorizontal: 16, minHeight: 44 },
+  morningLabel: { flex: 1, fontSize: 14.5, fontFamily: fonts.families.regular },
   keep: { height: 52, marginTop: 16, marginHorizontal: 16, borderRadius: radius.ctaBtn, alignItems: 'center', justifyContent: 'center' },
   keepLabel: { fontSize: 16, fontFamily: fonts.families.semibold },
 });

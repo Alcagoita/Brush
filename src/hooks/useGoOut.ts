@@ -36,6 +36,7 @@ import {
   type NewOuting, type NewOutingLine,
 } from '../services/firestore';
 import { isKeepsake } from '../services/dayMemory';
+import { cancelDayMorning, ensureNotificationPermission, scheduleDayMorning } from '../services/notifications';
 import { useToastStore } from '../store/toastStore';
 import { todayISO } from '../utils/date';
 import { COPY } from '../constants/copy';
@@ -103,6 +104,8 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
   const [openTasks, setOpenTasks] = useState<Task[]>([]);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
+  // KAN-530: one notification that morning — only when switched on.
+  const [notifyMorning, setNotifyMorningState] = useState(false);
   // KAN-417: editing waits for the day to load; its place is fixed from its
   // own date on, checked against the clock each time (the sheet may stay open
   // past midnight).
@@ -193,6 +196,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
         setPlace(at);
         setDate(outing.date);
         setTimeWindow(outing.window);
+        setNotifyMorningState(outing.notifyMorning === true);
         setLines(dayLines);
         setEditDate(outing.date);
         setLoaded(true);
@@ -264,6 +268,18 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     ask(chosen, kinds);
   }, [ask, candidates, isPlaceLocked, lines, query]);
 
+  // Switching on asks for notification permission through the system prompt;
+  // refused, it stays off and says nothing more (KAN-530).
+  const setNotifyMorning = useCallback(async (on: boolean) => {
+    if (!on) { setNotifyMorningState(false); return; }
+    try {
+      setNotifyMorningState(await ensureNotificationPermission());
+    } catch (err) {
+      console.warn('[useGoOut] notification permission failed', err);
+      setNotifyMorningState(false);
+    }
+  }, []);
+
   const addLine = useCallback(async (rawTitle: string) => {
     const title = rawTitle.trim();
     if (!title) { return; }
@@ -307,12 +323,16 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     setSaving(true);
     // From the day's own date on, its place is the one it already had.
     const at = isPlaceLocked() && editPlace.current ? editPlace.current : place;
+    // Only a day ahead has a morning to wait for: not one started now, not
+    // today's. Otherwise the flag is not kept and any notification goes.
+    const wantsMorning = notifyMorning && !here && date > todayISO();
     const outing: NewOuting = {
       destination: at.name,
       centerLat:   at.lat,
       centerLng:   at.lng,
       date,
       ...(!here && timeWindow ? { window: timeWindow } : {}),
+      ...(wantsMorning ? { notifyMorning: true } : {}),
     };
     const newLines: NewOutingLine[] = lines.filter(line => !line.taskId).map(line => ({
       title:    line.title,
@@ -324,12 +344,24 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     const offeredIds = new Set(offered.map(task => task.id));
     const attach = [...ticked].filter(id => offeredIds.has(id));
     try {
+      let outingId = editOutingId;
       if (editOutingId) {
         const kept = new Set(lines.map(line => line.taskId).filter(Boolean));
         const release = editLineIds.current.filter(id => !kept.has(id));
         await updateOuting(uid, editOutingId, outing, newLines, release, attach);
       } else {
-        await createOuting(uid, outing, newLines, attach);
+        outingId = await createOuting(uid, outing, newLines, attach);
+      }
+      // Saved: the morning notification follows the day and the switch. A
+      // failure here never undoes the save.
+      try {
+        if (wantsMorning && outingId) {
+          await scheduleDayMorning({ outingId, destination: at.name, date, count: lines.length + attach.length });
+        } else if (outingId) {
+          await cancelDayMorning(outingId);
+        }
+      } catch (err) {
+        console.warn('[useGoOut] morning notification failed', err);
       }
       const weekday = new Date(`${date}T12:00:00`).toLocaleDateString(
         language === 'pt-PT' ? 'pt-PT' : 'en-GB',
@@ -341,7 +373,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
       console.warn('[useGoOut] save failed', err);
       setSaving(false);
     }
-  }, [date, editOutingId, here, isPlaceLocked, language, lines, loaded, offered, onDone, place, saving, ticked, timeWindow, uid]);
+  }, [date, editOutingId, here, isPlaceLocked, language, lines, loaded, notifyMorning, offered, onDone, place, saving, ticked, timeWindow, uid]);
 
   return {
     query, setQuery, suggestions, selectPlace,
@@ -349,6 +381,8 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     date, setDate,
     timeWindow, setTimeWindow,
     lines, addLine, removeLine, answerFor,
+    notifyMorning, setNotifyMorning,
+    morningOffered: place != null && !here && date > todayISO(),
     offered, ticked, toggleTick,
     canSave: place != null && !saving && loaded,
     saving, save,
