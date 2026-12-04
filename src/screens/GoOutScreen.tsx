@@ -7,12 +7,12 @@
  */
 
 import React from 'react';
-import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useTheme } from '../theme';
-import { spacing } from '../theme/tokens';
+import { fonts, spacing } from '../theme/tokens';
 import { getScreenKeyboardAvoidingBehavior } from '../utils/keyboardAvoiding';
 import { ChevronLeftIcon } from '../components/AppIcon';
 import GoOutSheetBody from '../components/day/GoOutSheetBody';
@@ -42,6 +42,8 @@ export default function GoOutScreen() {
             accessibilityLabel={COPY.tripPlannerScreen.backA11y}>
             <ChevronLeftIcon color={palette.text} size={22} />
           </Pressable>
+          {/* The card no longer asks it (KAN-526): the question lives here. */}
+          <Text accessibilityRole="header" style={[styles.title, { color: palette.text }]}>{COPY.goOut.title}</Text>
         </View>
       </View>
       <ScrollView
@@ -57,5 +59,6 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing.page, paddingVertical: 12 },
   navBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  title: { marginLeft: 6, fontSize: 17, fontFamily: fonts.families.medium },
   content: { paddingHorizontal: spacing.page, paddingTop: 8 },
 });

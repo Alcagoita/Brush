@@ -460,12 +460,17 @@ exports[`DayCard snapshots making, dark 1`] = `
 >
   <View
     style={
-      {
-        "alignItems": "center",
-        "flexDirection": "row",
-        "gap": 11,
-        "marginBottom": 10,
-      }
+      [
+        {
+          "alignItems": "center",
+          "flexDirection": "row",
+          "gap": 11,
+          "marginBottom": 10,
+        },
+        {
+          "minHeight": 44,
+        },
+      ]
     }
   >
     <View
@@ -680,12 +685,17 @@ exports[`DayCard snapshots making, light 1`] = `
 >
   <View
     style={
-      {
-        "alignItems": "center",
-        "flexDirection": "row",
-        "gap": 11,
-        "marginBottom": 10,
-      }
+      [
+        {
+          "alignItems": "center",
+          "flexDirection": "row",
+          "gap": 11,
+          "marginBottom": 10,
+        },
+        {
+          "minHeight": 44,
+        },
+      ]
     }
   >
     <View

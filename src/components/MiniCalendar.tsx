@@ -22,6 +22,9 @@ export interface MiniCalendarProps {
   onChange: (iso: string) => void;
   /** Dates before this (YYYY-MM-DD) are shown but not selectable. */
   minimumDate?: string;
+  /** Go out (KAN-526): the selected day in ink, never amber (amber is
+   *  Nearby's), and weekday letters without caps styling. */
+  ink?: boolean;
 }
 
 function toDateISO(year: number, month: number, day: number): string {
@@ -46,7 +49,7 @@ function buildGrid(year: number, month: number): (number | null)[] {
   return cells;
 }
 
-export default function MiniCalendar({ value, onChange, minimumDate }: MiniCalendarProps) {
+export default function MiniCalendar({ value, onChange, minimumDate, ink = false }: MiniCalendarProps) {
   const { palette } = useTheme();
 
   const initial = value ?? minimumDate ?? todayISO();
@@ -81,7 +84,7 @@ export default function MiniCalendar({ value, onChange, minimumDate }: MiniCalen
 
       <View style={styles.weekdayRow}>
         {COPY.calendar.weekdayLabels.map((label, i) => (
-          <Text key={i} style={[styles.weekdayLabel, { color: palette.muted }]}>{label}</Text>
+          <Text key={i} style={[styles.weekdayLabel, ink && styles.weekdayLabelPlain, { color: palette.muted }]}>{label}</Text>
         ))}
       </View>
 
@@ -100,14 +103,14 @@ export default function MiniCalendar({ value, onChange, minimumDate }: MiniCalen
               style={[
                 styles.cell,
                 styles.cellPressable,
-                isSelected && { backgroundColor: palette.accent },
+                isSelected && { backgroundColor: ink ? palette.text : palette.accent },
               ]}
               accessibilityRole="button"
               accessibilityLabel={`${COPY.calendar.monthNamesFull[displayMonth - 1]} ${day}, ${displayYear}`}
               accessibilityState={{ selected: isSelected, disabled: isDisabled }}>
               <Text style={[
                 styles.cellDay,
-                { color: isSelected ? palette.onAccent : isDisabled ? palette.faint : palette.text },
+                { color: isSelected ? (ink ? palette.bg : palette.onAccent) : isDisabled ? palette.faint : palette.text },
               ]}>
                 {day}
               </Text>
@@ -142,6 +145,7 @@ const styles = StyleSheet.create({
     width: CELL_SIZE, textAlign: 'center',
     fontSize: 10, fontFamily: 'Geist-Regular', letterSpacing: 0.5, textTransform: 'uppercase',
   },
+  weekdayLabelPlain: { letterSpacing: 0, textTransform: 'none', fontSize: 11 },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   cell: { width: CELL_SIZE, height: CELL_SIZE, alignItems: 'center', justifyContent: 'center' },
   cellPressable: { borderRadius: CELL_SIZE / 2 },

@@ -49,7 +49,9 @@ import { PoiType, CategoryKey, Category, QUICK_ACTIONABLE_POI_TYPES, POI_CATALOG
 import HaircutPlaceSelector, { type HaircutPlace } from './HaircutPlaceSelector';
 import { addTask } from '../services/firestore';
 import { inferPoiForQuickAdd, learnFromClassification, learnFromUserEdit } from '../services/poiLlm';
-import { CloseIcon, PoiIcon } from './AppIcon';
+import { CheckIcon, CloseIcon, PinIcon, PoiIcon } from './AppIcon';
+import SheetTabs, { SHEET_TABS_ROW_HEIGHT, type SheetTab } from './SheetTabs';
+import type { AddSheetTab } from '../store/newTaskSheetStore';
 import { navigateTo } from '../navigation/navigationRef';
 import { COPY } from '../constants/copy';
 import { useToastStore } from '../store/toastStore';
@@ -98,6 +100,12 @@ interface NewTaskSheetProps {
   uid: string;
   onClose: () => void;
   onTaskAdded?: () => void;
+  /** KAN-526 — which card the sheet shows. Defaults to the to-do card. */
+  tab?: AddSheetTab;
+  onSelectTab?: (tab: AddSheetTab) => void;
+  /** The Go out card's body (KAN-414), rendered by the host. Kept mounted
+   *  beside the to-do form so both drafts survive a switch. */
+  goOutBody?: React.ReactNode;
   customCategories?: Category[];
 }
 
@@ -225,8 +233,8 @@ function SuggestionTile({ type, label, selected, touched, onPress, palette }: Su
 // ─── Component ────────────────────────────────────────────────────────────────
 
 const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
-  function NewTaskSheet({ visible, uid, onClose, onTaskAdded, customCategories = [] }, ref) {
-    const { palette } = useTheme();
+  function NewTaskSheet({ visible, uid, onClose, onTaskAdded, customCategories = [], tab = 'todo', onSelectTab, goOutBody }, ref) {
+    const { palette, language } = useTheme();
     const insets = useSafeAreaInsets();
 
     // Form state
@@ -298,6 +306,29 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     const scrimStyle = useAnimatedStyle(() => ({
       opacity: scrimOpacity.value,
     }));
+
+    // KAN-526 — a tab switch cross-fades the card's content (opacity only;
+    // never a per-frame layout animation, see the Today freeze notes). Reduce
+    // Motion asks for no slide, and there is none: this is a plain fade.
+    const bodyOpacity = useSharedValue(1);
+    const bodyStyle = useAnimatedStyle(() => ({ opacity: bodyOpacity.value }));
+    const previousTabRef = useRef(tab);
+    useEffect(() => {
+      if (previousTabRef.current === tab) { return; }
+      previousTabRef.current = tab;
+      bodyOpacity.value = 0;
+      bodyOpacity.value = withTiming(1, { duration: 180, easing: Easing.out(Easing.quad) });
+      // Focus moves to the card's first field so the keyboard stays up; the
+      // Go out body focuses its own place field.
+      if (tab === 'todo' && visible) { titleRef.current?.focus(); }
+    }, [tab, visible, bodyOpacity]);
+
+    const sheetTabs = useMemo<SheetTab<AddSheetTab>[]>(() => [
+      { key: 'todo',  label: COPY.addSheetTabs.todo,  a11yLabel: COPY.addSheetTabs.todoA11y,  surface: palette.bg,       Icon: CheckIcon },
+      { key: 'goOut', label: COPY.addSheetTabs.goOut, a11yLabel: COPY.addSheetTabs.goOutA11y, surface: palette.dayPaper, Icon: PinIcon },
+      // COPY reads the active language, so the labels follow it.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    ], [palette.bg, palette.dayPaper, language]);
 
     // Android only — iOS keeps KeyboardAvoidingView's `padding` behavior,
     // which resets correctly on its own.
@@ -606,9 +637,12 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       }), 80);
     }, [handleClose, uid, title, category, poi, gymChoice, gymName, storeSubtype, storeSubtypeTouched, restaurantFoodType, financialServiceKind, financialServiceKindTouched, poiBrand, poiTouched]);
 
+    // The tabs stand above the card, so they come out of the same budget:
+    // with the keyboard up they must never go under the status bar.
     const keyboardSafeSheetHeight = keyboardHeight > 0
-      ? Math.max(SCREEN_H - keyboardHeight - insets.top, 0)
+      ? Math.max(SCREEN_H - keyboardHeight - insets.top - SHEET_TABS_ROW_HEIGHT, 0)
       : undefined;
+    const onGoOut = tab === 'goOut' && goOutBody != null;
 
     // Always mounted — built once, shown/hidden via transform. `pointerEvents`
     // goes inert when closed so the off-screen sheet never blocks the screen.
@@ -620,8 +654,16 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         {/* ── Scrim ── */}
         <Animated.View
           style={[StyleSheet.absoluteFill, styles.scrim, { backgroundColor: palette.scrim }, scrimStyle]}
-          pointerEvents={visible ? 'box-only' : 'none'}>
-          <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
+          // 'auto', not 'box-only': box-only makes the scrim itself the only
+          // touch target, so the Pressable inside never fired and a tap
+          // outside the sheet never closed it.
+          pointerEvents={visible ? 'auto' : 'none'}>
+          <Pressable
+            testID="new-task-sheet-scrim"
+            style={StyleSheet.absoluteFill}
+            onPress={handleClose}
+            accessible={false}
+          />
         </Animated.View>
 
         {/* ── Sheet ── */}
@@ -631,23 +673,33 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
           enabled={Platform.OS === 'ios'}
           pointerEvents="box-none">
 
-          <Animated.View
+          <Animated.View style={[styles.sheetFrame, sheetStyle]}>
+
+          {goOutBody != null && onSelectTab ? (
+            <SheetTabs tabs={sheetTabs} active={onGoOut ? 'goOut' : 'todo'} onSelect={onSelectTab} />
+          ) : null}
+
+          <View
+            testID="new-task-sheet-card"
             style={[
               styles.sheet,
               keyboardSafeSheetHeight != null && { maxHeight: keyboardSafeSheetHeight },
-              { backgroundColor: palette.bg, borderTopColor: palette.line },
-              sheetStyle,
+              {
+                backgroundColor: onGoOut ? palette.dayPaper : palette.bg,
+                borderTopColor:  goOutBody != null ? palette.separatorStrong : palette.line,
+              },
             ]}>
 
-            {/* Drag handle */}
-            <View style={styles.handleWrap} {...panResponder.panHandlers}>
+            {/* Drag handle — directly under the tabs; a tab is never part of it. */}
+            <View testID="new-task-sheet-handle" style={styles.handleWrap} {...panResponder.panHandlers}>
               <View style={[styles.handle, { backgroundColor: palette.faint }]} />
             </View>
 
             {/* Header */}
             <View style={styles.header}>
-              <Text style={[styles.headerTitle, { color: palette.text }]}>
-                {COPY.newTaskSheet.title}
+              {/* Each tab asks its own question here (KAN-526). */}
+              <Text testID="new-task-sheet-title" accessibilityRole="header" style={[styles.headerTitle, { color: palette.text }]}>
+                {onGoOut ? COPY.goOut.title : COPY.newTaskSheet.title}
               </Text>
               <Pressable
                 style={[styles.closeBtn, { backgroundColor: palette.surface }]}
@@ -658,6 +710,17 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
               </Pressable>
             </View>
 
+            {/* KAN-526 — the box never resizes between tabs. The To do form
+                always sets the card's height; on Go out it stays in the layout,
+                invisible and out of reach, and Go out fills the same space on
+                top of it and scrolls inside it. No measuring, no height animation. */}
+            <Animated.View style={[styles.body, bodyStyle]}>
+            <View
+              testID="todo-card"
+              style={[styles.body, onGoOut && styles.underneath]}
+              pointerEvents={onGoOut ? 'none' : 'auto'}
+              accessibilityElementsHidden={onGoOut}
+              importantForAccessibility={onGoOut ? 'no-hide-descendants' : 'auto'}>
             <ScrollView
               style={styles.formScroll}
               keyboardShouldPersistTaps="handled"
@@ -689,7 +752,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                   {visible && !titleFocused && title.length === 0 && (
                     <RotatingTitlePlaceholder
                       examples={COPY.newTaskSheet.titleExamples}
-                      active={visible && !titleFocused}
+                      // Paused while Go out covers the form.
+                      active={visible && !titleFocused && !onGoOut}
                       style={[styles.titlePlaceholder, { color: palette.muted }]}
                     />
                   )}
@@ -1060,6 +1124,21 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
 
               <View style={[styles.bottomSpacer, { height: 28 + insets.bottom }]} />
             </ScrollView>
+            </View>
+
+            {goOutBody != null ? (
+              <View testID="go-out-card" style={[StyleSheet.absoluteFill, !onGoOut && styles.hidden]}>
+                <ScrollView
+                  style={styles.goOutScroll}
+                  keyboardShouldPersistTaps="handled"
+                  showsVerticalScrollIndicator={false}>
+                  <View style={styles.goOutPad}>{goOutBody}</View>
+                  <View style={[styles.bottomSpacer, { height: 28 + insets.bottom }]} />
+                </ScrollView>
+              </View>
+            ) : null}
+            </Animated.View>
+          </View>
           </Animated.View>
         </KeyboardAvoidingView>
       </View>
@@ -1085,10 +1164,32 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     zIndex: 11,
   },
+  // KAN-526 — the tabs and the card move together; the frame carries the
+  // slide and the height cap, the card carries the colour.
+  sheetFrame: {
+    maxHeight: '90%',
+  },
+  body: {
+    flexShrink: 1,
+  },
+  hidden: {
+    display: 'none',
+  },
+  // To do under Go out: still sets the height, never seen.
+  underneath: {
+    opacity: 0,
+  },
+  goOutScroll: {
+    flex: 1,
+  },
+  // DayCard's own 16 pt padding + 6 = the sheet's 22 pt margin.
+  goOutPad: {
+    paddingHorizontal: 6,
+  },
   sheet: {
     borderTopLeftRadius:  24,
     borderTopRightRadius: 24,
-    maxHeight:            '90%',
+    flexShrink:           1,
     // No drop shadows (design spec) — a top border separates the sheet from
     // the scrim behind it instead. Color applied at the call site.
     borderTopWidth: StyleSheet.hairlineWidth,

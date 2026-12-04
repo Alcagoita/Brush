@@ -430,14 +430,26 @@ const en = {
   dayCard: {
     /** Date block while making a day: "Saturday 22 November, change day". */
     changeDayA11y: (date: string) => `${date}, change day`,
+    /** The place name while making a day (KAN-526): "Belém, change place". */
+    changePlaceA11y: (place: string) => `${place}, change place`,
   },
 
   // ─── A day out: "I know where" (KAN-414) ───────────────────────────────────
   // Never "outing", "plan", "planner" or "itinerary": the user reads the place
   // and the day. The app answers where, never what.
+  /** KAN-526 — the two tabs on the add sheet's top edge. */
+  addSheetTabs: {
+    todo:      'To do',
+    goOut:     'Go out',
+    todoA11y:  'Something to do',
+    goOutA11y: 'Going somewhere',
+  },
   goOut: {
     title:       'Where to?',
     placeholder: 'A place you have in mind',
+    /** The day, beside the date block, before and after a place (KAN-526). */
+    dayToday:    'Today',
+    dayTomorrow: 'Tomorrow',
     windowMorning:   'Morning',
     windowAfternoon: 'Afternoon',
     windowEvening:   'Evening',
@@ -1750,11 +1762,21 @@ const ptPT: typeof en = {
 
   dayCard: {
     changeDayA11y: (date: string) => `${date}, mudar o dia`,
+    changePlaceA11y: (place: string) => `${place}, mudar o sítio`,
   },
 
+  addSheetTabs: {
+    todo:      'Fazer',
+    // The one permitted use of "Passeio" in the UI (KAN-413, Naming).
+    goOut:     'Passeio',
+    todoA11y:  'Algo para fazer',
+    goOutA11y: 'Vou a algum lado',
+  },
   goOut: {
     title:       'Para onde?',
     placeholder: 'Um sítio que tens em mente',
+    dayToday:    'Hoje',
+    dayTomorrow: 'Amanhã',
     windowMorning:   'Manhã',
     windowAfternoon: 'Tarde',
     windowEvening:   'Noite',

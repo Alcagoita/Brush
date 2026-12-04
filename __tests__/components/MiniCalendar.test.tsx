@@ -1,0 +1,34 @@
+/**
+ * MiniCalendar — the selected day's colour (KAN-526).
+ * Go out passes `ink`: the selected day is drawn in ink, never amber; every
+ * other calendar keeps amber.
+ */
+import React from 'react';
+import { StyleSheet } from 'react-native';
+import { render, screen } from '@testing-library/react-native';
+import { lightPalette } from '../../src/theme/tokens';
+
+jest.mock('../../src/theme', () => ({
+  useTheme: () => ({ palette: jest.requireActual('../../src/theme/tokens').lightPalette, language: 'en' }),
+}));
+jest.mock('../../src/components/AppIcon', () => ({ ChevronLeftIcon: () => null, ChevronRightIcon: () => null }));
+
+import MiniCalendar from '../../src/components/MiniCalendar';
+
+function selectedBackground() {
+  const cell = screen.getByRole('button', { selected: true });
+  return StyleSheet.flatten(cell.props.style).backgroundColor;
+}
+
+describe('MiniCalendar selected day', () => {
+  it('is amber by default', () => {
+    render(<MiniCalendar value="2099-12-05" onChange={jest.fn()} />);
+    expect(selectedBackground()).toBe(lightPalette.accent);
+  });
+
+  it('is ink with `ink`, its number in the background colour', () => {
+    render(<MiniCalendar ink value="2099-12-05" onChange={jest.fn()} />);
+    expect(selectedBackground()).toBe(lightPalette.text);
+    expect(StyleSheet.flatten(screen.getByText('5').props.style).color).toBe(lightPalette.bg);
+  });
+});

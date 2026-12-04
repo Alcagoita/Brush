@@ -8,15 +8,40 @@ import { create } from 'zustand';
  * thin host that subscribes here re-renders on toggle. Callers that just need
  * to open/close (FAB, empty-state CTA) use `useNewTaskSheetStore.getState()`
  * so they never subscribe and never re-render.
+ *
+ * KAN-526: the sheet has two tabs. It opens on `todo` unless the caller asks
+ * for `goOut`; it never remembers the last tab. `openCount` changes on every
+ * open, so the host can start each open with fresh drafts.
  */
+export type AddSheetTab = 'todo' | 'goOut';
+
+export interface OpenNewTaskSheetOptions {
+  tab?: AddSheetTab;
+  /** Text for the Go out place field ("Belém"); the user still picks the place. */
+  prefillPlace?: string;
+}
+
 interface NewTaskSheetStore {
-  visible: boolean;
-  open:    () => void;
-  close:   () => void;
+  visible:      boolean;
+  tab:          AddSheetTab;
+  prefillPlace: string | undefined;
+  openCount:    number;
+  open:   (options?: OpenNewTaskSheetOptions) => void;
+  close:  () => void;
+  setTab: (tab: AddSheetTab) => void;
 }
 
 export const useNewTaskSheetStore = create<NewTaskSheetStore>((set) => ({
-  visible: false,
-  open:  () => set({ visible: true }),
-  close: () => set({ visible: false }),
+  visible:      false,
+  tab:          'todo',
+  prefillPlace: undefined,
+  openCount:    0,
+  open: (options) => set(state => ({
+    visible:      true,
+    tab:          options?.tab ?? 'todo',
+    prefillPlace: options?.prefillPlace,
+    openCount:    state.openCount + 1,
+  })),
+  close:  () => set({ visible: false }),
+  setTab: (tab) => set({ tab }),
 }));

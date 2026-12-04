@@ -60,6 +60,8 @@ export const lightPalette = {
   // muted 3.13:1 on dayPaper (held to the 3.0 light floor, like surface2).
   dayPaper:     '#f1ede4',
   dayPaperLine: 'rgba(40,33,20,0.16)',
+  // The add sheet's back tab label (KAN-526): about 6:1 on bg and dayPaper.
+  tabBack:      '#5e584e',
 } as const;
 
 export const darkPalette = {
@@ -104,6 +106,7 @@ export const darkPalette = {
   // The day card (KAN-527). Equals surface today; its own token so it can move alone.
   dayPaper:     '#232321',
   dayPaperLine: 'rgba(255,255,255,0.18)',
+  tabBack:      '#aaa69c',
 } as const;
 
 export type Palette = {
@@ -143,6 +146,7 @@ export type Palette = {
   separatorStrong: string;
   dayPaper: string;
   dayPaperLine: string;
+  tabBack: string;
 };
 
 // ─── Category colors ──────────────────────────────────────────────────────────

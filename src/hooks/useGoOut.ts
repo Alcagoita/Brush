@@ -69,14 +69,16 @@ async function resolveLine(title: string): Promise<Pick<GoOutLine, 'poi' | 'poiB
 
 interface UseGoOutOptions {
   onDone: () => void;
+  /** Text for the place field when opened from elsewhere (KAN-526 `prefillPlace`). */
+  initialQuery?: string;
   /** For the toast's weekday. */
   language: string;
 }
 
-export function useGoOut({ onDone, language }: UseGoOutOptions) {
+export function useGoOut({ onDone, language, initialQuery }: UseGoOutOptions) {
   const uid = getAuth().currentUser?.uid ?? '';
 
-  const [query, setQueryState] = useState('');
+  const [query, setQueryState] = useState(initialQuery ?? '');
   const [suggestions, setSuggestions] = useState<PlaceAutocompleteSuggestion[]>([]);
   const [place, setPlace] = useState<GoOutPlace | null>(null);
   const [here, setHere] = useState(false);
@@ -109,7 +111,9 @@ export function useGoOut({ onDone, language }: UseGoOutOptions) {
     if (justSelectedRef.current) { justSelectedRef.current = false; return; }
     if (!query.trim()) { setSuggestions([]); return; }
     const timer = setTimeout(() => {
-      searchDestinationAutocomplete(query)
+      // Places near the user first: Belém in Lisbon before Belém in Brazil.
+      const near = getLastSearchCoords();
+      searchDestinationAutocomplete(query, near?.lat, near?.lng)
         .then(setSuggestions)
         .catch(err => console.warn('[useGoOut] searchDestinationAutocomplete failed', err));
     }, AUTOCOMPLETE_DEBOUNCE_MS);

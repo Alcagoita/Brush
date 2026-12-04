@@ -1,22 +1,25 @@
 /**
  * GoOutSheetBody — KAN-414
  *
- * The Go out body: the card being made. Renders DayCard in its `making`
- * state — the sheet is the card — with the place field, the lines and the
- * app's answer under each. All logic lives in useGoOut.
+ * The Go out body: the card being made. The place field comes first; once a
+ * place is picked it folds into the card's head, and tapping the name brings
+ * the field back (KAN-526). Renders DayCard in its `making` state — the sheet
+ * is the card — with the lines and the app's answer under each. All logic
+ * lives in useGoOut.
  *
  * Slots left for later tickets, not rendered here: "Not sure where?"
  * (KAN-528) under the place field, "Tell me that morning" (KAN-530) above
  * the action.
  */
 
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useTheme } from '../../theme';
 import { fonts, radius } from '../../theme/tokens';
 import { COPY } from '../../constants/copy';
-import { getPoiSearchLabel } from '../../services/takeMeThere';
-import { todayISO } from '../../utils/date';
+import { localPoiLabel } from '../../services/poiTypeCache';
+import { isCatalogPoiType, poiCatalogLabel } from '../../types';
+import { addLocalDays, dayDateParts, todayISO } from '../../utils/date';
 import { CheckIcon, CloseIcon, PlusIcon } from '../AppIcon';
 import MiniCalendar from '../MiniCalendar';
 import DayCard, { DayCardFooterText } from './DayCard';
@@ -24,7 +27,24 @@ import DayLine from './DayLine';
 import type { useGoOut } from '../../hooks/useGoOut';
 import type { OutingWindow } from '../../types';
 
+/** A place type's name, as the add sheet shows it. */
+function placeTypeLabel(type: string): string {
+  return isCatalogPoiType(type) ? poiCatalogLabel(type) : localPoiLabel(type);
+}
+
 type GoOut = ReturnType<typeof useGoOut>;
+
+/** The day in words beside the date block: "Today", "Tomorrow", or the full date. */
+export function dayWord(iso: string, language: 'en' | 'pt-PT'): string {
+  const today = todayISO();
+  if (iso === today) { return COPY.goOut.dayToday; }
+  if (iso === addLocalDays(today, 1)) { return COPY.goOut.dayTomorrow; }
+  const { full } = dayDateParts(iso, language);
+  return full.charAt(0).toUpperCase() + full.slice(1);
+}
+
+/** At most this many place suggestions, like the store-brand picker. */
+const MAX_SUGGESTIONS = 5;
 
 const WINDOWS: { key: OutingWindow; label: () => string }[] = [
   { key: 'morning',   label: () => COPY.goOut.windowMorning },
@@ -33,8 +53,21 @@ const WINDOWS: { key: OutingWindow; label: () => string }[] = [
   { key: 'allDay',    label: () => COPY.goOut.windowAllDay },
 ];
 
-export default function GoOutSheetBody({ goOut }: { goOut: GoOut }) {
-  const { palette } = useTheme();
+interface GoOutSheetBodyProps {
+  goOut: GoOut;
+  /** In the add sheet (KAN-526): each time this turns true, the place field
+   *  takes focus, so the keyboard stays up across a tab switch. */
+  active?: boolean;
+}
+
+export default function GoOutSheetBody({ goOut, active }: GoOutSheetBodyProps) {
+  const { palette, language } = useTheme();
+  const placeRef = useRef<TextInput>(null);
+  useEffect(() => {
+    if (active) { placeRef.current?.focus(); }
+  }, [active]);
+  // The name in the head was tapped: the field is back, holding the place.
+  const [editingPlace, setEditingPlace] = useState(false);
   const [lineDraft, setLineDraft] = useState('');
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [bringOpen, setBringOpen] = useState(false);
@@ -45,11 +78,20 @@ export default function GoOutSheetBody({ goOut }: { goOut: GoOut }) {
     offered, ticked, toggleTick, canSave, save,
   } = goOut;
 
-  const caption = here
-    ? undefined
-    : timeWindow
-      ? WINDOWS.find(w => w.key === timeWindow)?.label()
-      : COPY.newTaskSheet.timePlaceholder;
+  const showField = !place || editingPlace;
+  useEffect(() => {
+    if (editingPlace) { placeRef.current?.focus(); }
+  }, [editingPlace]);
+
+  const day = dayWord(date, language);
+  const windowLabel = timeWindow && !here ? WINDOWS.find(w => w.key === timeWindow)?.label() : undefined;
+  // Before a place the day fills the head's slot; after one it sits under the name.
+  const caption = showField ? undefined : windowLabel ? `${day} · ${windowLabel}` : day;
+
+  const choose = (suggestion: Parameters<GoOut['selectPlace']>[0]) => {
+    selectPlace(suggestion);
+    setEditingPlace(false);
+  };
 
   const submitLine = () => {
     if (!lineDraft.trim()) { return; }
@@ -59,49 +101,60 @@ export default function GoOutSheetBody({ goOut }: { goOut: GoOut }) {
 
   return (
     <View style={styles.root}>
+      {showField ? (
+        <View style={styles.fieldWrap}>
+          <TextInput
+            ref={placeRef}
+            testID="go-out-place"
+            value={query}
+            onChangeText={setQuery}
+            onBlur={() => { if (place) { setEditingPlace(false); } }}
+            placeholder={COPY.goOut.placeholder}
+            placeholderTextColor={palette.muted}
+            accessibilityLabel={COPY.goOut.title}
+            style={[styles.input, { color: palette.text, backgroundColor: palette.surface, borderColor: palette.line }]}
+          />
+          {suggestions.length > 0 ? (
+            <View style={[styles.suggestions, { backgroundColor: palette.surface, borderColor: palette.line }]}>
+              {suggestions.slice(0, MAX_SUGGESTIONS).map(s => (
+                <Pressable
+                  key={s.placeId}
+                  testID="go-out-suggestion"
+                  onPress={() => choose(s)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.suggestion, pressed && { backgroundColor: palette.surface2 }]}>
+                  <Text style={[styles.suggestionName, { color: palette.text }]} numberOfLines={1}>{s.name}</Text>
+                  {s.address ? (
+                    <Text style={[styles.small, { color: palette.muted }]} numberOfLines={1}>{s.address}</Text>
+                  ) : null}
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+          {/* KAN-528 slot: "Not sure where?" goes here. */}
+        </View>
+      ) : null}
+
       <DayCard
         state="making"
         date={date}
-        place={place?.name ?? COPY.goOut.title}
-        caption={place ? caption : undefined}
+        place={showField || !place ? day : place.name}
+        caption={caption}
         onPressDate={here ? undefined : () => setCalendarOpen(open => !open)}
+        dateOpen={calendarOpen && !here}
+        onPressPlace={showField ? undefined : () => { setCalendarOpen(false); setEditingPlace(true); }}
         footer={place ? (
           <DayCardFooterText>{here ? COPY.goOut.footerHere : COPY.goOut.footerAhead}</DayCardFooterText>
         ) : undefined}>
 
         {calendarOpen && !here ? (
           <MiniCalendar
+            ink
             value={date}
             minimumDate={todayISO()}
             onChange={iso => { setDate(iso); setCalendarOpen(false); }}
           />
         ) : null}
-
-        <TextInput
-          testID="go-out-place"
-          value={query}
-          onChangeText={setQuery}
-          placeholder={COPY.goOut.placeholder}
-          placeholderTextColor={palette.faint}
-          accessibilityLabel={COPY.goOut.title}
-          style={[styles.input, { color: palette.text, borderColor: palette.dayPaperLine }]}
-        />
-        {suggestions.length > 0 ? (
-          <View style={[styles.suggestions, { borderColor: palette.dayPaperLine }]}>
-            {suggestions.map(s => (
-              <Pressable
-                key={s.placeId}
-                testID="go-out-suggestion"
-                onPress={() => selectPlace(s)}
-                accessibilityRole="button"
-                style={({ pressed }) => [styles.suggestion, { opacity: pressed ? 0.6 : 1 }]}>
-                <Text style={[styles.suggestionName, { color: palette.text }]}>{s.name}</Text>
-                {s.address ? <Text style={[styles.small, { color: palette.muted }]}>{s.address}</Text> : null}
-              </Pressable>
-            ))}
-          </View>
-        ) : null}
-        {/* KAN-528 slot: "Not sure where?" goes here. */}
 
         {place && !here ? (
           <View testID="go-out-when" style={styles.when}>
@@ -136,7 +189,7 @@ export default function GoOutSheetBody({ goOut }: { goOut: GoOut }) {
                 <View style={styles.lineBody}>
                   <DayLine
                     title={line.title}
-                    sub={line.poi ? answerFor(line, getPoiSearchLabel(line.poi)) : undefined}
+                    sub={line.poi ? answerFor(line, placeTypeLabel(line.poi)) : undefined}
                   />
                 </View>
                 <Pressable
@@ -207,14 +260,14 @@ export default function GoOutSheetBody({ goOut }: { goOut: GoOut }) {
 
       {/* KAN-530 slot: "Tell me that morning" goes here. */}
 
+      {/* Only there when it can save; while a save runs it stays, undimmed,
+          and ignores a second tap. */}
       {place ? (
         <Pressable
           testID="go-out-keep"
-          onPress={save}
-          disabled={!canSave}
+          onPress={canSave ? save : undefined}
           accessibilityRole="button"
-          accessibilityState={{ disabled: !canSave }}
-          style={[styles.keep, { backgroundColor: palette.text }, !canSave && styles.keepDisabled]}>
+          style={[styles.keep, { backgroundColor: palette.text }]}>
           <Text style={[styles.keepLabel, { color: palette.bg }]}>{COPY.goOut.keep}</Text>
         </Pressable>
       ) : null}
@@ -223,18 +276,21 @@ export default function GoOutSheetBody({ goOut }: { goOut: GoOut }) {
 }
 
 const styles = StyleSheet.create({
-  root: { gap: 16 },
+  root: {},
+  // Lines up with the card's own 16 pt padding.
+  fieldWrap: { paddingHorizontal: 16 },
+  // To do's title field (NewTaskSheet titleInput).
   input: {
-    marginTop:         12,
-    height:            44,
-    borderWidth:       1,
-    borderRadius:      radius.chip,
-    paddingHorizontal: 12,
-    fontSize:          15,
+    fontSize:          16,
     fontFamily:        fonts.families.regular,
+    paddingHorizontal: 16,
+    paddingVertical:   14,
+    borderRadius:      radius.ctaBtn,
+    borderWidth:       1,
   },
-  suggestions: { marginTop: 6, borderWidth: 1, borderRadius: radius.chip },
-  suggestion: { paddingHorizontal: 12, paddingVertical: 10, gap: 2 },
+  // The store-brand picker's list (StoreBrandInput).
+  suggestions: { marginTop: 6, borderWidth: 1, borderRadius: radius.ctaBtn, overflow: 'hidden' },
+  suggestion: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10, gap: 2 },
   suggestionName: { fontSize: 15, fontFamily: fonts.families.medium },
   small: { fontSize: 12.5, lineHeight: 17, fontFamily: fonts.families.regular },
   when: { marginTop: 12, gap: 6 },
@@ -250,7 +306,6 @@ const styles = StyleSheet.create({
   tickRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   tickBox: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   tickTitle: { flex: 1, fontSize: 14.5, fontFamily: fonts.families.regular },
-  keep: { height: 52, borderRadius: radius.ctaBtn, alignItems: 'center', justifyContent: 'center' },
-  keepDisabled: { opacity: 0.5 },
+  keep: { height: 52, marginTop: 16, marginHorizontal: 16, borderRadius: radius.ctaBtn, alignItems: 'center', justifyContent: 'center' },
   keepLabel: { fontSize: 16, fontFamily: fonts.families.semibold },
 });
