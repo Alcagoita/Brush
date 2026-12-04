@@ -67,7 +67,7 @@ export default function GoOutSheetBody({ goOut, active }: GoOutSheetBodyProps) {
   const [bringOpen, setBringOpen] = useState(false);
   const {
     query, setQuery, suggestions, selectPlace,
-    place, here, date, setDate, timeWindow, setTimeWindow,
+    place, here, placeLocked, date, setDate, timeWindow, setTimeWindow,
     lines, addLine, removeLine, answerFor,
     offered, ticked, toggleTick, canSave, save,
   } = goOut;
@@ -136,7 +136,8 @@ export default function GoOutSheetBody({ goOut, active }: GoOutSheetBodyProps) {
         caption={caption}
         onPressDate={here ? undefined : () => setCalendarOpen(open => !open)}
         dateOpen={calendarOpen && !here}
-        onPressPlace={showField ? undefined : () => { setCalendarOpen(false); setEditingPlace(true); }}
+        // KAN-417: editing a day on its own date, the place stays as it is.
+        onPressPlace={showField || placeLocked ? undefined : () => { setCalendarOpen(false); setEditingPlace(true); }}
         footer={place ? (
           <DayCardFooterText>{here ? COPY.goOut.footerHere : COPY.goOut.footerAhead}</DayCardFooterText>
         ) : undefined}>

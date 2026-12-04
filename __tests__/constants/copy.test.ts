@@ -267,3 +267,34 @@ describe('COPY — a day out on its day (KAN-415)', () => {
     expect(COPY.dayLive.noWindow).toBe('Hoje');
   });
 });
+
+describe('COPY — days out in the Trips tab (KAN-417)', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  const strings = () => [
+    COPY.places.emptyPlanned,
+    COPY.places.dayThings(1), COPY.places.dayThings(4), COPY.places.dayThings(12),
+    COPY.places.dayWhen('Saturday'), COPY.places.dayWhen('Saturday', 'afternoon'), COPY.places.dayWhen('Saturday', 'allDay'),
+    COPY.places.forgetDayConfirm,
+  ];
+
+  it.each(['en', 'pt-PT'] as const)('never says outing, plan, planner or itinerary in %s (AC 12)', lang => {
+    setCopyLanguage(lang);
+    for (const text of strings()) {
+      expect(text).toBeTruthy();
+      expect(text).not.toMatch(/outing|\bplan|planner|itinerar|passeio|plano|roteiro/i);
+    }
+  });
+
+  it('says the waiting card in both languages', () => {
+    expect(COPY.places.dayThings(4)).toBe('Four things');
+    expect(COPY.places.dayThings(1)).toBe('One thing');
+    expect(COPY.places.dayWhen('Saturday', 'afternoon')).toBe('Saturday afternoon');
+    expect(COPY.places.emptyPlanned).toBe("Tell me where you're going and I'll get to know it first.");
+    setCopyLanguage('pt-PT');
+    expect(COPY.places.dayThings(4)).toBe('Quatro coisas');
+    expect(COPY.places.dayThings(1)).toBe('Uma coisa');
+    expect(COPY.places.dayWhen('Sábado', 'afternoon')).toBe('Sábado à tarde');
+    expect(COPY.places.emptyPlanned).toBe('Diz-me para onde vais e eu fico a conhecer primeiro.');
+  });
+});

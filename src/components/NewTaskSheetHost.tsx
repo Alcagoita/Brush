@@ -11,9 +11,14 @@
  * NewTaskSheet; the Go out body (KAN-414) is mounted the first time its tab
  * is shown in an open, stays mounted until the next open (so its draft
  * survives a switch and the sheet slides out intact), then starts fresh.
+ *
+ * KAN-417: Today and Places each render a host. Only the one on the screen
+ * in front shows the sheet, so an open never draws it twice. An open may name
+ * a waiting day to edit (`editOutingId`).
  */
 
 import React, { useEffect, useState } from 'react';
+import { useIsFocused } from '@react-navigation/native';
 import NewTaskSheet from './NewTaskSheet';
 import GoOutSheetBody from './day/GoOutSheetBody';
 import { useGoOut } from '../hooks/useGoOut';
@@ -28,19 +33,21 @@ interface Props {
   onTaskAdded: () => void;
 }
 
-function GoOutTab({ active, prefillPlace, onDone }: { active: boolean; prefillPlace?: string; onDone: () => void }) {
+function GoOutTab({ active, prefillPlace, editOutingId, onDone }: { active: boolean; prefillPlace?: string; editOutingId?: string; onDone: () => void }) {
   const { language } = useTheme();
-  const goOut = useGoOut({ onDone, language, initialQuery: prefillPlace });
+  const goOut = useGoOut({ onDone, language, initialQuery: prefillPlace, editOutingId });
   return <GoOutSheetBody goOut={goOut} active={active} />;
 }
 
 export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded }: Props) {
-  const visible      = useNewTaskSheetStore(s => s.visible);
+  const focused      = useIsFocused();
+  const visible      = useNewTaskSheetStore(s => s.visible) && focused;
   const close        = useNewTaskSheetStore(s => s.close);
   const tab          = useNewTaskSheetStore(s => s.tab);
   const setTab       = useNewTaskSheetStore(s => s.setTab);
   const prefillPlace = useNewTaskSheetStore(s => s.prefillPlace);
   const openCount    = useNewTaskSheetStore(s => s.openCount);
+  const editOutingId = useNewTaskSheetStore(s => s.editOutingId);
 
   // The open in which the Go out body was first shown.
   const [goOutOpen, setGoOutOpen] = useState<number | null>(null);
@@ -72,6 +79,7 @@ export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded }:
           key={openCount}
           active={visible && tab === 'goOut'}
           prefillPlace={prefillPlace}
+          editOutingId={editOutingId}
           onDone={() => onGoOutDone(openCount)}
         />
       ) : <></>}

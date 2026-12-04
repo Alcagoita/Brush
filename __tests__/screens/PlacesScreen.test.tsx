@@ -23,6 +23,10 @@ function base() {
     refreshingTripId: null as string | null,
     addPlace: jest.fn(), removePlace: jest.fn(), removeUsual: jest.fn(),
     forgetTrip: jest.fn(), refreshTrip: jest.fn(), refresh: jest.fn(),
+    waitingDays: [] as unknown[],
+    pastDayGroups: [] as unknown[],
+    dayTasks: {} as Record<string, unknown[]>,
+    forgetDay: jest.fn(),
   };
 }
 function makeState(over: Partial<ReturnType<typeof base>> = {}) { return { ...base(), ...over }; }
@@ -38,15 +42,22 @@ jest.mock('../../src/theme', () => ({
   }),
 }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
-jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate: jest.fn(), goBack: jest.fn() }) }));
+const mockNavigate = jest.fn();
+jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate: mockNavigate, goBack: jest.fn() }), useIsFocused: () => true }));
 jest.mock('@react-navigation/native-stack', () => ({}));
 jest.mock('../../src/components/AppIcon', () => ({
   ChevronLeftIcon: () => null, PlusIcon: () => null, StarIcon: () => null, RefreshIcon: () => null,
   SuitcaseIcon: () => null, PinIcon: () => null, PoiIcon: () => null, CloseIcon: () => null,
-  TripMapIcon: () => null, FootstepsIcon: () => null,
+  TripMapIcon: () => null, FootstepsIcon: () => null, ChevronRightIcon: () => null, MinusIcon: () => null,
 }));
+jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
+jest.mock('../../src/components/NewTaskSheetHost', () => () => null);
+jest.mock('@react-native-firebase/auth/lib/modular', () => ({ getAuth: () => ({ currentUser: { uid: 'u1' } }) }));
+jest.mock('../../src/services/firestore', () => ({ getCategories: jest.fn().mockResolvedValue([]) }));
 
+import { Alert } from 'react-native';
 import PlacesScreen from '../../src/screens/PlacesScreen';
+import { useNewTaskSheetStore } from '../../src/store/newTaskSheetStore';
 
 const trip = (id: string, destination: string, startDate?: string, endDate?: string) =>
   ({ id, destination, startDate, endDate, kind: 'trip', cacheAreaId: id } as unknown as never);
@@ -148,6 +159,110 @@ describe('PlacesScreen — Trips tab', () => {
     expect(screen.getByText(COPY.places.emptyPlanned)).toBeTruthy();
     expect(screen.getByText(COPY.places.emptyPastTrips)).toBeTruthy();
     // Planned-trips empty state carries the add action as a pill.
+    expect(screen.getByText(COPY.places.tripsAddAction)).toBeTruthy();
+  });
+});
+
+// ─── KAN-417: days out take the Trips tab ────────────────────────────────────
+
+describe('PlacesScreen — days out in the Trips tab (KAN-417)', () => {
+  const goToTrips = () => fireEvent.press(screen.getByText(COPY.places.tabTrips));
+  const stamp = { toMillis: () => 0, toDate: () => new Date(2026, 10, 22, 15) };
+  const day = (id: string, date: string, over: Record<string, unknown> = {}) =>
+    ({ id, destination: id, centerLat: 0, centerLng: 0, date, createdAt: stamp, ...over });
+  const line = (id: string, outingId: string, over: Record<string, unknown> = {}) =>
+    ({ id, title: id, category: 'personal', done: false, outingId, createdAt: stamp, ...over });
+
+  afterEach(() => { useNewTaskSheetStore.setState({ visible: false, editOutingId: undefined }); });
+
+  it('shows a day made for later right away, before its date (AC 3)', () => {
+    mockReturn = makeState({ waitingDays: [day('Belém', '2026-12-12', { window: 'afternoon' })] });
+    render(<PlacesScreen />);
+    goToTrips();
+    expect(screen.getByTestId('waiting-day-Belém')).toBeTruthy();
+    expect(screen.getByText('Belém')).toBeTruthy();
+  });
+
+  it('a waiting card with four lines says "Four things" and the promise; with none, the promise alone (AC 13)', () => {
+    mockReturn = makeState({
+      waitingDays: [day('Belém', '2026-12-12'), day('Sintra', '2026-12-19')],
+      dayTasks: { 'Belém': ['a', 'b', 'c', 'd'].map(id => line(id, 'Belém')) },
+    });
+    render(<PlacesScreen />);
+    goToTrips();
+    expect(screen.getByText('Four things')).toBeTruthy();
+    expect(screen.getAllByText(COPY.goOut.footerAhead)).toHaveLength(2);
+    expect(screen.queryByText(/^Zero/)).toBeNull();
+  });
+
+  it('flags only the nearest waiting day as Next up (AC 2)', () => {
+    mockReturn = makeState({
+      waitingDays: [day('Belém', '2026-12-12'), day('Sintra', '2026-12-19')],
+      activeTrips: [trip('t', 'Faro', '2027-01-10')],
+    });
+    render(<PlacesScreen />);
+    goToTrips();
+    expect(screen.getAllByText(COPY.places.nextUp)).toHaveLength(1);
+  });
+
+  it('"Going somewhere?" opens the add sheet on its Go out tab, never the trip planner (AC 4)', () => {
+    mockReturn = makeState({ waitingDays: [day('Belém', '2026-12-12')] });
+    render(<PlacesScreen />);
+    goToTrips();
+    fireEvent.press(screen.getByText(COPY.places.tripsAddAction));
+    const state = useNewTaskSheetStore.getState();
+    expect(state.visible).toBe(true);
+    expect(state.tab).toBe('goOut');
+    expect(state.editOutingId).toBeUndefined();
+    expect(mockNavigate).not.toHaveBeenCalledWith('TripPlanner', expect.anything());
+  });
+
+  it('a tap on a waiting day opens the Go out tab editing that day (AC 14)', () => {
+    mockReturn = makeState({ waitingDays: [day('Belém', '2026-12-12')] });
+    render(<PlacesScreen />);
+    goToTrips();
+    fireEvent.press(screen.getByTestId('day-card'));
+    expect(useNewTaskSheetStore.getState()).toMatchObject({ visible: true, tab: 'goOut', editOutingId: 'Belém' });
+  });
+
+  it('shows an unplanned memory like any other, and a long press forgets it (AC 6, AC 7)', () => {
+    const forgetDay = jest.fn();
+    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const memory = day('Cascais', '2026-11-22', { arrivedAt: stamp, endedAt: stamp, unplanned: true });
+    mockReturn = makeState({
+      pastDayGroups: [{ year: '2026', outings: [memory] }],
+      dayTasks: { Cascais: [line('gelado', 'Cascais', { done: true, completedAt: stamp })] },
+      forgetDay,
+    });
+    render(<PlacesScreen />);
+    goToTrips();
+    expect(screen.getByTestId('past-day-Cascais')).toBeTruthy();
+    expect(screen.getByText(COPY.dayMemory.brushed(1))).toBeTruthy();
+
+    fireEvent(screen.getByTestId('day-card'), 'longPress');
+    expect(alert).toHaveBeenCalledWith(COPY.places.forgetTripTitle('Cascais'), COPY.places.forgetTripBody, expect.any(Array));
+    const buttons = alert.mock.calls[0][2] as Array<{ text: string; onPress?: () => void }>;
+    buttons.find(b => b.text === COPY.places.forgetDayConfirm)?.onPress?.();
+    expect(forgetDay).toHaveBeenCalledWith(memory);
+    alert.mockRestore();
+  });
+
+  it('shows no radius, area size or download figure for a day (AC 8)', () => {
+    mockReturn = makeState({
+      waitingDays: [day('Belém', '2026-12-12')],
+      pastDayGroups: [{ year: '2026', outings: [day('Cascais', '2026-11-22', { arrivedAt: stamp, endedAt: stamp })] }],
+    });
+    render(<PlacesScreen />);
+    goToTrips();
+    expect(screen.queryByText(/\d\s?(km|m|MB|KB)\b/)).toBeNull();
+    expect(screen.queryByText(COPY.tripPlanner.learnBiggerArea)).toBeNull();
+  });
+
+  it('with no days and no trips, shows the sentence and the add action (AC 11)', () => {
+    mockReturn = makeState();
+    render(<PlacesScreen />);
+    goToTrips();
+    expect(screen.getByText("Tell me where you're going and I'll get to know it first.")).toBeTruthy();
     expect(screen.getByText(COPY.places.tripsAddAction)).toBeTruthy();
   });
 });

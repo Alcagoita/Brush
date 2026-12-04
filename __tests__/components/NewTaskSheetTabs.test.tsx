@@ -20,7 +20,9 @@ import { lightPalette } from '../../src/theme/tokens';
 jest.mock('@react-navigation/native', () => ({
   createNavigationContainerRef: () => ({ current: null, navigate: jest.fn() }),
   useNavigation: () => ({ navigate: jest.fn(), goBack: jest.fn() }),
+  useIsFocused: () => mockFocused,
 }));
+let mockFocused = true;
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({
   getAuth: () => ({ currentUser: { uid: 'uid-1' } }),
 }));
@@ -129,6 +131,18 @@ describe('which card the sheet opens on', () => {
     expect(isShown('go-out-card')).toBe(true);
     expect(isShown('todo-card')).toBe(false);
     expect(screen.getByTestId('go-out-place').props.value).toBe('Belém');
+  });
+});
+
+describe('one sheet on screen (KAN-417)', () => {
+  afterEach(() => { mockFocused = true; });
+
+  it('a host on a screen not in front never shows the sheet', async () => {
+    mockFocused = false;
+    renderHost();
+    act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut' }); });
+    await settle();
+    expect(screen.queryByTestId('go-out-place')).toBeNull();
   });
 });
 

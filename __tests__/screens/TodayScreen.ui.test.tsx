@@ -86,6 +86,7 @@ jest.mock('@react-native-firebase/auth', () => ({}));
 
 const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => ({
+  useIsFocused: () => true,
   useFocusEffect: (fn: () => void) => fn(),
   useNavigation: () => ({ navigate: mockNavigate, push: jest.fn() }),
 }));

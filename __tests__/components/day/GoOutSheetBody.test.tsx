@@ -52,9 +52,15 @@ jest.mock('../../../src/services/habitatCache');
 
 const mockCreateOuting = jest.fn();
 const mockEnsureCurrentDay = jest.fn();
+const mockGetOuting = jest.fn();
+const mockGetOutingTasks = jest.fn();
+const mockUpdateOuting = jest.fn();
 jest.mock('../../../src/services/firestore', () => ({
   createOuting: (...args: unknown[]) => mockCreateOuting(...args),
   ensureCurrentDay: (...args: unknown[]) => mockEnsureCurrentDay(...args),
+  getOuting: (...args: unknown[]) => mockGetOuting(...args),
+  getOutingTasks: (...args: unknown[]) => mockGetOutingTasks(...args),
+  updateOuting: (...args: unknown[]) => mockUpdateOuting(...args),
 }));
 
 const mockShowToast = jest.fn();
@@ -377,5 +383,80 @@ describe('keep this day (AC 1, AC 5)', () => {
     render(<Harness />);
     await flush();
     expect(screen.queryByTestId('go-out-keep')).toBeNull();
+  });
+});
+
+// ─── KAN-417: editing a waiting day ──────────────────────────────────────────
+
+describe('editing a waiting day (KAN-417, AC 14)', () => {
+  const stamp = (ms: number) => ({ toMillis: () => ms, toDate: () => new Date(ms) });
+  const waiting = (date: string) => ({
+    id: 'o-9', destination: 'Belém', centerLat: BELEM.lat, centerLng: BELEM.lng, date, window: 'afternoon', createdAt: stamp(0),
+  });
+  const task = (id: string, title: string, ms: number, over: Record<string, unknown> = {}) =>
+    ({ id, title, category: 'personal', done: false, outingId: 'o-9', createdAt: stamp(ms), ...over });
+
+  function EditHarness() {
+    const goOut = useGoOut({ onDone, language: 'en', editOutingId: 'o-9' });
+    return <GoOutSheetBody goOut={goOut} />;
+  }
+
+  beforeEach(() => {
+    mockUpdateOuting.mockResolvedValue(undefined);
+    mockGetOutingTasks.mockResolvedValue([
+      task('t-cash', 'Withdraw cash', 1, { poi: 'atm' }),
+      task('t-hello', 'Say hello', 2),
+      task('k-pics', 'Pictures', 3, { kind: 'keepsake' }),
+    ]);
+  });
+
+  it('opens filled from the day, and saving updates it, never making a second one', async () => {
+    const ahead = addLocalDays(todayISO(), 3)!;
+    mockGetOuting.mockResolvedValue(waiting(ahead));
+    render(<EditHarness />);
+    await flush();
+    expect(screen.getByText('Belém')).toBeTruthy();
+    expect(screen.getByText('Withdraw cash')).toBeTruthy();
+    expect(screen.getByText('Say hello')).toBeTruthy();
+    // A keepsake is not a line.
+    expect(screen.queryByText('Pictures')).toBeNull();
+
+    fireEvent.press(screen.getByLabelText(COPY.goOut.removeLineA11y('Say hello')));
+    await addLine('Buy flowers');
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+
+    expect(mockCreateOuting).not.toHaveBeenCalled();
+    const [uid, id, changes, lines, release, attach] = mockUpdateOuting.mock.calls[0];
+    expect([uid, id]).toEqual(['uid-1', 'o-9']);
+    expect(changes).toEqual({ destination: 'Belém', centerLat: BELEM.lat, centerLng: BELEM.lng, date: ahead, window: 'afternoon' });
+    // Only the new line is written; the one taken off goes back to the list.
+    expect(lines).toEqual([{ title: 'Buy flowers', category: 'personal', poi: 'florist' }]);
+    expect(release).toEqual(['t-hello']);
+    expect(attach).toEqual([]);
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('lets the place change before the day, and never on the day itself', async () => {
+    mockGetOuting.mockResolvedValue(waiting(addLocalDays(todayISO(), 3)!));
+    const { unmount } = render(<EditHarness />);
+    await flush();
+    expect(screen.getByTestId('day-card-place')).toBeTruthy();
+    unmount();
+
+    mockGetOuting.mockResolvedValue(waiting(todayISO()));
+    render(<EditHarness />);
+    await flush();
+    expect(screen.getByText('Belém')).toBeTruthy();
+    expect(screen.queryByTestId('day-card-place')).toBeNull();
+    expect(screen.queryByTestId('go-out-place')).toBeNull();
+  });
+
+  it('does not save before the day has loaded', async () => {
+    mockGetOuting.mockReturnValue(new Promise(() => {}));
+    render(<EditHarness />);
+    await flush();
+    expect(screen.queryByTestId('go-out-keep')).toBeNull();
+    expect(mockUpdateOuting).not.toHaveBeenCalled();
   });
 });

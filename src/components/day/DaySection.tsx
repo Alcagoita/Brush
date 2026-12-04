@@ -75,7 +75,7 @@ interface DaySectionProps {
 }
 
 /** A keepsake on the card: muted, no circle, no stroke. */
-function KeepsakeLine({ keepsake, counting, onCount }: {
+export function KeepsakeLine({ keepsake, counting, onCount }: {
   keepsake: Task;
   counting: boolean;
   onCount?: (taskId: string, count: number) => void;

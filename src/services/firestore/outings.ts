@@ -5,8 +5,8 @@
  * `outingId`; nothing here touches the habitat cache or downloads an area.
  */
 
-import { deleteField, doc, getDoc, getDocs, getFirestore, query, Timestamp, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
-import type { NearPlace, Outing, Task } from '../../types';
+import { deleteDoc, deleteField, doc, getDoc, getDocs, getFirestore, query, Timestamp, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
+import type { NearPlace, Outing, OutingWindow, Task } from '../../types';
 import { outingRef, outingsRef, taskRef, tasksRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { normalizeLegacyTaskPoi } from './tasks';
@@ -59,6 +59,56 @@ export async function getOuting(uid: string, outingId: string): Promise<Outing |
   const snap = await getDoc(outingRef(uid, outingId));
   if (!snap.exists()) { return null; }
   return { id: snap.id, ...snap.data() } as Outing;
+}
+
+/**
+ * A waiting day changed in the Go out sheet (KAN-417), in one batch: its
+ * place, day and window, its new lines, the lines taken off it (they go back
+ * to the list without `outingId`; nothing is deleted) and the tasks ticked
+ * to come along.
+ */
+export async function updateOuting(
+  uid: string,
+  outingId: string,
+  changes: Pick<Outing, 'destination' | 'centerLat' | 'centerLng' | 'date'> & { window?: OutingWindow },
+  lines: NewOutingLine[],
+  releaseTaskIds: string[],
+  attachTaskIds: string[],
+): Promise<void> {
+  const batch = writeBatch(getFirestore());
+  const now = Timestamp.now();
+  batch.update(outingRef(uid, outingId), {
+    destination: changes.destination,
+    centerLat:   changes.centerLat,
+    centerLng:   changes.centerLng,
+    date:        changes.date,
+    window:      changes.window ?? deleteField(),
+  });
+  for (const line of lines) {
+    batch.set(doc(tasksRef(uid)), { ...line, done: false, outingId, createdAt: now });
+  }
+  for (const taskId of releaseTaskIds) {
+    batch.update(taskRef(uid, taskId), { outingId: deleteField() });
+  }
+  for (const taskId of attachTaskIds) {
+    batch.update(taskRef(uid, taskId), { outingId });
+  }
+  await batch.commit();
+  if (lines.length + releaseTaskIds.length + attachTaskIds.length > 0) { markTasksDirty(); }
+}
+
+/**
+ * Forget a day (KAN-417): the memory goes; nothing else changes. Its tasks
+ * keep what they hold, and no learned area is touched.
+ */
+export async function forgetOuting(uid: string, outingId: string): Promise<void> {
+  await deleteDoc(outingRef(uid, outingId));
+}
+
+/** Every task that belongs to some day, in one read (Places → Trips, KAN-417). */
+export async function getAllOutingTasks(uid: string): Promise<Task[]> {
+  const snap = await getDocs(query(tasksRef(uid), where('outingId', '!=', null)));
+  return mapSnapshotDocs<Task>(snap).map(normalizeLegacyTaskPoi);
 }
 
 /** Every task of one day, brushed or not (KAN-415). */
