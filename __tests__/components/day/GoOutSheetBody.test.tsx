@@ -452,6 +452,53 @@ describe('editing a waiting day (KAN-417, AC 14)', () => {
     expect(screen.queryByTestId('go-out-place')).toBeNull();
   });
 
+  it("asks about the day's place once it is in, as picking it would (review)", async () => {
+    mockGetOuting.mockResolvedValue(waiting(addLocalDays(todayISO(), 3)!));
+    mockPoiAll.mockResolvedValue({ results: { atm: rows(3) } });
+    render(<EditHarness />);
+    await flush();
+    await flush();
+    expect(mockPoiAll).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(COPY.goOut.knownCount(3, 'Belém'))).toBeTruthy();
+  });
+
+  it("keeps the place it had once the day's date arrives with the sheet open (review)", async () => {
+    const tomorrow = addLocalDays(todayISO(), 1)!;
+    mockGetOuting.mockResolvedValue(waiting(tomorrow));
+    render(<EditHarness />);
+    await flush();
+    await choose(NEAR);
+    expect(screen.getByText('Baixa')).toBeTruthy();
+    // Midnight passes: the day is today now.
+    jest.setSystemTime(new Date(`${tomorrow}T00:05:00`));
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    expect(mockUpdateOuting.mock.calls[0][2]).toMatchObject({ destination: 'Belém', centerLat: BELEM.lat, centerLng: BELEM.lng });
+  });
+
+  it('shows a failed read with a retry that reads again, and never saves meanwhile (review)', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockGetOuting.mockRejectedValueOnce(new Error('offline')).mockResolvedValue(waiting(addLocalDays(todayISO(), 3)!));
+    render(<EditHarness />);
+    await flush();
+    expect(screen.getByText(COPY.dayLive.loadFailed)).toBeTruthy();
+    expect(screen.queryByTestId('go-out-keep')).toBeNull();
+    fireEvent.press(screen.getByTestId('go-out-retry'));
+    await flush();
+    expect(mockGetOuting).toHaveBeenCalledTimes(2);
+    expect(mockGetOutingTasks).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Withdraw cash')).toBeTruthy();
+    warn.mockRestore();
+  });
+
+  it('closes when the day no longer exists (review)', async () => {
+    mockGetOuting.mockResolvedValue(null);
+    render(<EditHarness />);
+    await flush();
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(mockUpdateOuting).not.toHaveBeenCalled();
+  });
+
   it('does not save before the day has loaded', async () => {
     mockGetOuting.mockReturnValue(new Promise(() => {}));
     render(<EditHarness />);

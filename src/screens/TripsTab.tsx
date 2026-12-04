@@ -63,6 +63,8 @@ function DayMemory({ day, tasks, onForget }: { day: Outing; tasks: Task[]; onFor
       date={day.date}
       place={day.destination}
       caption={memory.caption}
+      // The card is one target; screen readers hear what the memory says.
+      accessibilitySummary={[memory.text, ...keepsakes.map(k => `${k.title} ${k.keepsakeCount}`)].filter(Boolean).join('. ')}
       onLongPress={onForget}
       longPressLabel={COPY.places.forgetA11y(day.destination)}>
       {memory.text ? <DayCardText>{memory.text}</DayCardText> : null}

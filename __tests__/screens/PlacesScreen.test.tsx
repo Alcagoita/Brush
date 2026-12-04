@@ -238,6 +238,8 @@ describe('PlacesScreen — days out in the Trips tab (KAN-417)', () => {
     goToTrips();
     expect(screen.getByTestId('past-day-Cascais')).toBeTruthy();
     expect(screen.getByText(COPY.dayMemory.brushed(1))).toBeTruthy();
+    // One target: screen readers hear what the memory says (review).
+    expect(screen.getByTestId('day-card').props.accessibilityLabel).toContain(COPY.dayMemory.brushed(1));
 
     fireEvent(screen.getByTestId('day-card'), 'longPress');
     expect(alert).toHaveBeenCalledWith(COPY.places.forgetTripTitle('Cascais'), COPY.places.forgetTripBody, expect.any(Array));

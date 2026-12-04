@@ -72,6 +72,8 @@ export function usePlaces(): PlacesState {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [outings, setOutings] = useState<Outing[]>([]);
   const [outingTasks, setOutingTasks] = useState<Task[]>([]);
+  // Days forgotten here: a read that started before the forget never brings one back.
+  const forgotten = useRef(new Set<string>());
   const [refreshingTripId, setRefreshingTripId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -102,7 +104,7 @@ export function usePlaces(): PlacesState {
     else { console.warn('[usePlaces] learned places load failed', countsRes.reason); }
     if (tripsRes.status === 'fulfilled') { setTrips(tripsRes.value); }
     else { console.warn('[usePlaces] trips load failed', tripsRes.reason); }
-    if (outingsRes.status === 'fulfilled') { setOutings(outingsRes.value); }
+    if (outingsRes.status === 'fulfilled') { setOutings(outingsRes.value.filter(o => !forgotten.current.has(o.id))); }
     else { console.warn('[usePlaces] days load failed', outingsRes.reason); }
     if (outingTasksRes.status === 'fulfilled') { setOutingTasks(outingTasksRes.value); }
     else { console.warn('[usePlaces] day lines load failed', outingTasksRes.reason); }
@@ -181,6 +183,7 @@ export function usePlaces(): PlacesState {
 
   const forgetDay = useCallback((outing: Outing) => {
     if (!uid) { return; }
+    forgotten.current.add(outing.id);
     setOutings(prev => prev.filter(o => o.id !== outing.id)); // local first
     forgetOutingDoc(uid, outing.id).catch(err => console.warn('[usePlaces] forgetDay failed', err));
   }, [uid]);

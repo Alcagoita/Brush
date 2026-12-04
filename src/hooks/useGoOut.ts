@@ -103,10 +103,19 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
   const [openTasks, setOpenTasks] = useState<Task[]>([]);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
-  // KAN-417: editing waits for the day to load; its place is fixed on its date.
+  // KAN-417: editing waits for the day to load; its place is fixed from its
+  // own date on, checked against the clock each time (the sheet may stay open
+  // past midnight).
   const [loaded, setLoaded] = useState(!editOutingId);
-  const [placeLocked, setPlaceLocked] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [loadSeq, setLoadSeq] = useState(0);
+  const [editDate, setEditDate] = useState<string | null>(null);
+  const editPlace = useRef<GoOutPlace | null>(null);
   const editLineIds = useRef<string[]>([]);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+  const isPlaceLocked = useCallback(() => editDate != null && editDate <= todayISO(), [editDate]);
+  const placeLocked = isPlaceLocked();
 
   const justSelectedRef = useRef(false);
   const lineSeqRef = useRef(0);
@@ -140,38 +149,6 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
 
   const candidates = useMemo(() => bringAlongCandidates(openTasks), [openTasks]);
 
-  // KAN-417: the day being edited, read once: its place, day, window and lines.
-  useEffect(() => {
-    if (!uid || !editOutingId) { return; }
-    let cancelled = false;
-    Promise.all([getOuting(uid, editOutingId), getOutingTasks(uid, editOutingId)])
-      .then(([outing, tasks]) => {
-        if (cancelled || !outing) { return; }
-        const at: GoOutPlace = { name: outing.destination, lat: outing.centerLat, lng: outing.centerLng };
-        const dayLines: GoOutLine[] = tasks
-          .filter(task => !task.done && !isKeepsake(task))
-          .sort((a, b) => a.createdAt.toMillis() - b.createdAt.toMillis())
-          .map(task => ({
-            key: `line-${lineSeqRef.current++}`,
-            title: task.title,
-            taskId: task.id,
-            ...(task.poi ? { poi: task.poi } : {}),
-            ...(task.poiBrand ? { poiBrand: task.poiBrand } : {}),
-          }));
-        editLineIds.current = dayLines.map(line => line.taskId as string);
-        justSelectedRef.current = true;
-        setQueryState(outing.destination);
-        setPlace(at);
-        setDate(outing.date);
-        setTimeWindow(outing.window);
-        setLines(dayLines);
-        setPlaceLocked(outing.date <= todayISO());
-        setLoaded(true);
-      })
-      .catch(err => console.warn('[useGoOut] edit load failed', err));
-    return () => { cancelled = true; };
-  }, [uid, editOutingId]);
-
   /** Asks about the kinds not yet asked for this place, in one lookup. */
   const ask = useCallback((at: GoOutPlace, kinds: PlaceKind[]) => {
     const fresh: PlaceKind[] = [];
@@ -189,8 +166,64 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
       .catch(err => console.warn('[useGoOut] lookup failed', err));
   }, []);
 
+  // KAN-417: the day being edited: its place, day, window and lines. A failed
+  // read shows itself with a retry; a day that no longer exists closes the sheet.
+  useEffect(() => {
+    if (!uid || !editOutingId) { return; }
+    let cancelled = false;
+    Promise.all([getOuting(uid, editOutingId), getOutingTasks(uid, editOutingId)])
+      .then(([outing, tasks]) => {
+        if (cancelled) { return; }
+        if (!outing) { onDoneRef.current(); return; }
+        const at: GoOutPlace = { name: outing.destination, lat: outing.centerLat, lng: outing.centerLng };
+        const dayLines: GoOutLine[] = tasks
+          .filter(task => !task.done && !isKeepsake(task))
+          .sort((a, b) => a.createdAt.toMillis() - b.createdAt.toMillis())
+          .map(task => ({
+            key: `line-${lineSeqRef.current++}`,
+            title: task.title,
+            taskId: task.id,
+            ...(task.poi ? { poi: task.poi } : {}),
+            ...(task.poiBrand ? { poiBrand: task.poiBrand } : {}),
+          }));
+        editLineIds.current = dayLines.map(line => line.taskId as string);
+        editPlace.current = at;
+        justSelectedRef.current = true;
+        setQueryState(outing.destination);
+        setPlace(at);
+        setDate(outing.date);
+        setTimeWindow(outing.window);
+        setLines(dayLines);
+        setEditDate(outing.date);
+        setLoaded(true);
+      })
+      .catch(err => {
+        if (cancelled) { return; }
+        console.warn('[useGoOut] edit load failed', err);
+        setLoadFailed(true);
+      });
+    return () => { cancelled = true; };
+  }, [uid, editOutingId, loadSeq]);
+
+  const retryLoad = useCallback(() => {
+    setLoadFailed(false);
+    setLoadSeq(n => n + 1);
+  }, []);
+
+  // KAN-417: once the edited day is in, ask about its place as picking it
+  // would: the lines' kinds and the tasks that could come along. `ask` keeps
+  // each kind to one lookup and drops answers for a place since changed.
+  useEffect(() => {
+    if (!editOutingId || !loaded || !place) { return; }
+    const kinds = [
+      ...lines.map(lineKind),
+      ...candidates.map(task => lineKind(task)),
+    ].filter((kind): kind is PlaceKind => kind != null);
+    ask(place, kinds);
+  }, [ask, candidates, editOutingId, lines, loaded, place]);
+
   const setQuery = useCallback((text: string) => {
-    if (placeLocked) { return; }
+    if (isPlaceLocked()) { return; }
     setQueryState(text);
     if (place) {
       // Typing again un-chooses the place; its answers go with it.
@@ -201,10 +234,10 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
       setCounts({});
       setTicked(new Set());
     }
-  }, [place, placeLocked]);
+  }, [isPlaceLocked, place]);
 
   const selectPlace = useCallback((suggestion: PlaceAutocompleteSuggestion) => {
-    if (placeLocked || suggestion.lat == null || suggestion.lng == null) { return; }
+    if (isPlaceLocked() || suggestion.lat == null || suggestion.lng == null) { return; }
     const chosen: GoOutPlace = { name: suggestion.name, lat: suggestion.lat, lng: suggestion.lng };
     // Skip the autocomplete only if the field's text actually changes; an
     // unchanged query never re-runs the effect, so the flag would linger.
@@ -229,7 +262,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
       ...candidates.map(task => lineKind(task)),
     ].filter((kind): kind is PlaceKind => kind != null);
     ask(chosen, kinds);
-  }, [ask, candidates, lines, placeLocked, query]);
+  }, [ask, candidates, isPlaceLocked, lines, query]);
 
   const addLine = useCallback(async (rawTitle: string) => {
     const title = rawTitle.trim();
@@ -272,10 +305,12 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
   const save = useCallback(async () => {
     if (!place || !uid || saving || !loaded) { return; }
     setSaving(true);
+    // From the day's own date on, its place is the one it already had.
+    const at = isPlaceLocked() && editPlace.current ? editPlace.current : place;
     const outing: NewOuting = {
-      destination: place.name,
-      centerLat:   place.lat,
-      centerLng:   place.lng,
+      destination: at.name,
+      centerLat:   at.lat,
+      centerLng:   at.lng,
       date,
       ...(!here && timeWindow ? { window: timeWindow } : {}),
     };
@@ -300,17 +335,17 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
         language === 'pt-PT' ? 'pt-PT' : 'en-GB',
         { weekday: 'long' },
       );
-      useToastStore.getState().showToast(COPY.goOut.keptToast(place.name, weekday));
+      useToastStore.getState().showToast(COPY.goOut.keptToast(at.name, weekday));
       onDone();
     } catch (err) {
       console.warn('[useGoOut] save failed', err);
       setSaving(false);
     }
-  }, [date, editOutingId, here, language, lines, loaded, offered, onDone, place, saving, ticked, timeWindow, uid]);
+  }, [date, editOutingId, here, isPlaceLocked, language, lines, loaded, offered, onDone, place, saving, ticked, timeWindow, uid]);
 
   return {
     query, setQuery, suggestions, selectPlace,
-    place, here, placeLocked,
+    place, here, placeLocked, loadFailed, retryLoad,
     date, setDate,
     timeWindow, setTimeWindow,
     lines, addLine, removeLine, answerFor,

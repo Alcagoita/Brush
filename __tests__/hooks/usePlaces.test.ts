@@ -85,3 +85,20 @@ it('keeps the other lists when the days fail to load', async () => {
   expect(result.current.favourites).toEqual([]);
   warn.mockRestore();
 });
+
+it('never brings back a day forgotten while a read was on its way (review)', async () => {
+  const memory = day('Cascais', '2026-11-22', { arrivedAt: stamp, endedAt: stamp });
+  mockGetOutings.mockResolvedValue([memory]);
+  mockGetAllOutingTasks.mockResolvedValue([]);
+  const { result } = renderHook(() => usePlaces());
+  await waitFor(() => expect(result.current.pastDayGroups).toHaveLength(1));
+
+  // A read starts, then the day is forgotten, then the read lands with it.
+  let land: (v: unknown) => void = () => {};
+  mockGetOutings.mockImplementationOnce(() => new Promise(resolve => { land = resolve; }));
+  let reading: Promise<void> = Promise.resolve();
+  act(() => { reading = result.current.refresh(); });
+  act(() => { result.current.forgetDay(memory as never); });
+  await act(async () => { land([memory]); await reading; });
+  expect(result.current.pastDayGroups).toEqual([]);
+});
