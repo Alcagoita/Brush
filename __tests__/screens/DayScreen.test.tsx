@@ -14,7 +14,7 @@ jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
 jest.mock('../../src/services/poiTypeCache', () => ({ localPoiLabel: (t: string) => t }));
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({ getAuth: () => ({ currentUser: { uid: 'u1' } }) }));
-jest.mock('@react-native-firebase/firestore', () => ({ Timestamp: { now: () => ({ toMillis: () => Date.now() }) } }));
+jest.mock('@react-native-firebase/firestore', () => ({ Timestamp: { now: () => ({ toMillis: () => Date.now(), toDate: () => new Date() }) } }));
 
 const mockGoBack = jest.fn();
 jest.mock('@react-navigation/native', () => ({
@@ -42,7 +42,8 @@ import DayScreen from '../../src/screens/DayScreen';
 import { COPY } from '../../src/constants/copy';
 import { todayISO } from '../../src/utils/date';
 
-const stamp = { toMillis: () => 1 };
+// Now: a moment on today's date.
+const stamp = { toMillis: () => Date.now(), toDate: () => new Date() };
 const live = { id: 'o-1', destination: 'Belém', centerLat: 1, centerLng: 1, date: todayISO(), arrivedAt: stamp, createdAt: stamp };
 const lines = [
   { id: 'cash', title: 'Withdraw cash', category: 'personal', done: false, outingId: 'o-1', createdAt: stamp },

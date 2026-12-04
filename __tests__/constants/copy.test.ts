@@ -250,7 +250,10 @@ describe('COPY — a day out on its day (KAN-415)', () => {
 
   it.each(['en', 'pt-PT'] as const)('never says outing, plan, planner or itinerary in %s (AC 14)', lang => {
     setCopyLanguage(lang);
-    for (const text of Object.values(COPY.dayLive)) {
+    const texts = Object.values(COPY.dayLive).flatMap(value => (
+      typeof value === 'function' ? (['morning', 'afternoon', 'evening'] as const).map(part => value(part)) : [value]
+    ));
+    for (const text of texts) {
       expect(text).not.toMatch(/outing|\bplan|planner|itinerar|passeio|plano|roteiro/i);
     }
   });

@@ -14,6 +14,11 @@
  * once, "Anything else from today?", and lets the user count keepsakes. There
  * is no close button, and no target on any count.
  *
+ * KAN-566: a day the user is still at runs past midnight. After midnight its
+ * caption says since when ("Since yesterday evening"), from the arrival, and
+ * a memory shown on a later date asks about its weekday ("Anything else from
+ * Saturday?").
+ *
  * Fades in over seconds, not frames (opacity only, KAN-157); Reanimated skips
  * it when Reduce Motion is on.
  */
@@ -24,8 +29,8 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { COPY } from '../../constants/copy';
 import { useTheme } from '../../theme';
 import { fonts } from '../../theme/tokens';
-import type { Outing, OutingWindow, Task } from '../../types';
-import { writeDayMemory } from '../../services/dayMemory';
+import type { Outing, Task } from '../../types';
+import { dayPart, weekdayOf, writeDayMemory } from '../../services/dayMemory';
 import { MinusIcon, PlusIcon } from '../AppIcon';
 import DayCard, { DayCardFooterText, DayCardText } from './DayCard';
 import DayLine from './DayLine';
@@ -34,8 +39,12 @@ import { placeTypeLabel } from './placeTypeLabel';
 /** How long the section, and its change into the memory, take to appear. */
 export const DAY_SECTION_FADE_MS = 1200;
 
-export function dayLiveCaption(window: OutingWindow | undefined): string {
-  switch (window) {
+/** Under the place while live: the window, or since when once past midnight. */
+export function dayLiveCaption(day: Pick<Outing, 'date' | 'window' | 'arrivedAt'>, today: string): string {
+  if (day.date < today && day.arrivedAt) {
+    return COPY.dayLive.sinceYesterday(dayPart(day.arrivedAt.toDate().getHours()));
+  }
+  switch (day.window) {
     case 'morning':   return COPY.dayLive.windowMorning;
     case 'afternoon': return COPY.dayLive.windowAfternoon;
     case 'evening':   return COPY.dayLive.windowEvening;
@@ -46,6 +55,8 @@ export function dayLiveCaption(window: OutingWindow | undefined): string {
 
 interface DaySectionProps {
   day: Outing;
+  /** Today's local date (YYYY-MM-DD): past midnight, the day's date is not it. */
+  today: string;
   state: 'live' | 'ended';
   lines: Task[];
   keepsakes?: Task[];
@@ -98,6 +109,7 @@ function KeepsakeLine({ keepsake, counting, onCount }: {
 
 export default function DaySection({
   day,
+  today,
   state,
   lines,
   keepsakes = [],
@@ -118,7 +130,7 @@ export default function DaySection({
           state="live"
           date={day.date}
           place={day.destination}
-          caption={dayLiveCaption(day.window)}
+          caption={dayLiveCaption(day, today)}
           onPressHead={onOpen}>
           {lines.map(line => (
             <DayLine
@@ -170,7 +182,9 @@ export default function DaySection({
             onPress={() => setAsking(true)}
             accessibilityRole="button"
             style={({ pressed }) => [styles.question, { opacity: pressed ? 0.6 : 1 }]}>
-            <DayCardFooterText>{COPY.dayMemory.question}</DayCardFooterText>
+            <DayCardFooterText>
+              {day.date === today ? COPY.dayMemory.question : COPY.dayMemory.questionOn(weekdayOf(day.date))}
+            </DayCardFooterText>
           </Pressable>
         ) : undefined}>
         <Animated.View testID="day-memory" entering={FadeIn.duration(DAY_SECTION_FADE_MS)}>

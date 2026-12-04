@@ -348,6 +348,7 @@ export default function TodayScreen() {
         <DaySection
           key={outingDay.day.id}
           day={outingDay.day}
+          today={outingDay.today}
           state={outingDay.state}
           lines={outingDay.lines}
           keepsakes={outingDay.keepsakes}
@@ -376,7 +377,7 @@ export default function TodayScreen() {
     errandBundle, dismissErrandBundle,
     errandBundleLeisure,
     tripSuggestion, dismissTripSuggestion, handleTripSuggestionPress, language,
-    dayId, outingDay.day, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
+    dayId, outingDay.day, outingDay.today, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
   ]);
 

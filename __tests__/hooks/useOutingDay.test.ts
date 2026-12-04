@@ -13,6 +13,7 @@ const mockSetNearPlaces = jest.fn();
 const mockAddKeepsake = jest.fn();
 const mockSetKeepsakeCount = jest.fn();
 const mockAnswerKeepsakes = jest.fn();
+const mockMarkSeen = jest.fn();
 jest.mock('../../src/services/firestore/outings', () => ({
   getOutings: (...a: unknown[]) => mockGetOutings(...a),
   getOutingTasks: (...a: unknown[]) => mockGetOutingTasks(...a),
@@ -23,12 +24,14 @@ jest.mock('../../src/services/firestore/outings', () => ({
   addKeepsake: (...a: unknown[]) => mockAddKeepsake(...a),
   setKeepsakeCount: (...a: unknown[]) => mockSetKeepsakeCount(...a),
   answerKeepsakes: (...a: unknown[]) => mockAnswerKeepsakes(...a),
+  markOutingSeen: (...a: unknown[]) => mockMarkSeen(...a),
 }));
 jest.mock('@react-native-firebase/firestore', () => ({
-  Timestamp: { now: () => ({ toMillis: () => Date.now() }) },
+  Timestamp: { now: () => { const at = new Date(); return { toMillis: () => at.getTime(), toDate: () => at }; } },
 }));
 
 import { useOutingDay } from '../../src/hooks/useOutingDay';
+import { __resetHomeLocation, setHomeLocation } from '../../src/services/home';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
 import type { PlacesMap } from '../../src/services/proximity';
 import type { NearbyPlace } from '../../src/services/maps';
@@ -37,8 +40,12 @@ import type { Outing, Task } from '../../src/types';
 const TODAY = '2026-12-05';
 const CENTRE = { lat: 38.6971, lng: -9.2063 };
 const north = (metres: number) => ({ lat: CENTRE.lat + metres / 111_320, lng: CENTRE.lng });
-// Only toMillis is read by the code under test.
-const stamp = (ms: number) => ({ toMillis: () => ms }) as unknown as FirebaseFirestoreTypes.Timestamp;
+// A moment `ms` past midnight on a date (Saturday by default).
+const stamp = (ms: number, date = TODAY) => {
+  const [y, m, d] = date.split('-').map(Number);
+  const at = new Date(y, m - 1, d, 0, 0, 0, ms);
+  return { toMillis: () => at.getTime(), toDate: () => at } as unknown as FirebaseFirestoreTypes.Timestamp;
+};
 
 const day = (over: Partial<Outing> = {}): Outing => ({
   id: 'o-1', destination: 'Belém', centerLat: CENTRE.lat, centerLng: CENTRE.lng,
@@ -61,6 +68,7 @@ beforeEach(() => {
   mockAddKeepsake.mockResolvedValue('k-new');
   mockSetKeepsakeCount.mockResolvedValue(undefined);
   mockAnswerKeepsakes.mockResolvedValue(undefined);
+  mockMarkSeen.mockResolvedValue(undefined);
   mockGetOutingTasks.mockResolvedValue([]);
   brush.mockResolvedValue(true);
 });
@@ -387,4 +395,107 @@ it('does not add a keepsake to a day that is no longer shown', async () => {
 
   await act(async () => { finish('k-late'); await adding; });
   expect(result.current.keepsakes).toEqual([]);
+});
+
+describe('past midnight (KAN-566)', () => {
+  const SUNDAY = '2026-12-06';
+  // Arrived Saturday 18:30.
+  const camping = () => day({ arrivedAt: stamp(18.5 * 3_600_000) });
+  const at = (date: string, time: string) => jest.setSystemTime(new Date(`${date}T${time}`));
+
+  afterEach(() => { __resetHomeLocation(); });
+
+  it('Sunday 08:00, 200 m away: still live, lines still there, nothing closed (AC 1)', async () => {
+    at(SUNDAY, '08:00:00');
+    mockGetOutings.mockResolvedValue([camping()]);
+    mockGetOutingTasks.mockResolvedValue([line('firewood', false), line('torch', true, { completedAt: stamp(20 * 3_600_000) })]);
+    const { result } = setup(north(200));
+    await waitFor(() => expect(result.current.lines).toHaveLength(2));
+    expect(result.current.state).toBe('live');
+    expect(result.current.today).toBe(SUNDAY);
+    expect(mockEndOuting).not.toHaveBeenCalled();
+  });
+
+  it('Sunday 08:00, at 4 km: ended, its memory in place, open lines sent home (AC 2)', async () => {
+    at(SUNDAY, '08:00:00');
+    mockGetOutings.mockResolvedValue([camping()]);
+    mockGetOutingTasks.mockResolvedValue([line('firewood', false), line('torch', true, { completedAt: stamp(5) })]);
+    const { result } = setup(north(4_000));
+    await waitFor(() => expect(mockEndOuting).toHaveBeenCalledWith('uid-1', 'o-1'));
+    await waitFor(() => expect(result.current.state).toBe('ended'));
+    expect(result.current.day?.id).toBe('o-1');
+    expect(refreshTasks).toHaveBeenCalled();
+  });
+
+  it('never arrived: closed at Sunday 00:01 with no memory (AC 3)', async () => {
+    at(SUNDAY, '00:01:00');
+    mockGetOutings.mockResolvedValue([day()]);
+    const { result } = setup(null);
+    await waitFor(() => expect(mockEndOuting).toHaveBeenCalledWith('uid-1', 'o-1'));
+    expect(result.current.day).toBeNull();
+  });
+
+  it('closed by the end of the next date, its memory shown on Monday (AC 4)', async () => {
+    at('2026-12-07', '09:00:00');
+    mockGetOutings.mockResolvedValue([camping()]);
+    const { result } = setup(null);
+    await waitFor(() => expect(mockEndOuting).toHaveBeenCalledWith('uid-1', 'o-1'));
+    await waitFor(() => expect(result.current.state).toBe('ended'));
+    expect(result.current.day?.id).toBe('o-1');
+  });
+
+  it('ends at Home on Sunday, not inside the home area (AC 5)', async () => {
+    at(SUNDAY, '10:00:00');
+    setHomeLocation({ address: 'Home', ...north(2_000) });
+    mockGetOutings.mockResolvedValue([camping()]);
+    setup(north(2_000));
+    await waitFor(() => expect(mockEndOuting).toHaveBeenCalledWith('uid-1', 'o-1'));
+  });
+
+  it('does not end at Home when the day sits inside the home area (AC 5)', async () => {
+    at(SUNDAY, '10:00:00');
+    setHomeLocation({ address: 'Home', ...north(300) });
+    mockGetOutings.mockResolvedValue([camping()]);
+    const { result } = setup(north(300));
+    await waitFor(() => expect(result.current.state).toBe('live'));
+    expect(mockEndOuting).not.toHaveBeenCalled();
+  });
+
+  it('keeps lastSeenAt once per settled fix while live, and never otherwise (AC 9)', async () => {
+    at(SUNDAY, '08:00:00');
+    mockGetOutings.mockResolvedValue([camping()]);
+    const fix = north(200);
+    const { result, rerender } = setup(fix);
+    await waitFor(() => expect(mockMarkSeen).toHaveBeenCalledTimes(1));
+    expect(mockMarkSeen).toHaveBeenCalledWith('uid-1', 'o-1');
+    expect(result.current.day?.lastSeenAt).toBeDefined();
+    // The same fix again (a re-render, a reload): no second write.
+    rerender({ c: fix });
+    await act(async () => { await result.current.reload(); });
+    expect(mockMarkSeen).toHaveBeenCalledTimes(1);
+    rerender({ c: north(250) });
+    await waitFor(() => expect(mockMarkSeen).toHaveBeenCalledTimes(2));
+    // Leaving ends it: that fix is not a sighting.
+    rerender({ c: north(4_000) });
+    await waitFor(() => expect(mockEndOuting).toHaveBeenCalled());
+    expect(mockMarkSeen).toHaveBeenCalledTimes(2);
+  });
+
+  it('writes no lastSeenAt for a day not yet arrived at, or already ended', async () => {
+    mockGetOutings.mockResolvedValue([day(), day({ id: 'o-2', arrivedAt: stamp(1), endedAt: stamp(2) })]);
+    const { rerender } = setup(north(10_000));
+    await waitFor(() => expect(mockGetOutings).toHaveBeenCalled());
+    rerender({ c: north(9_000) });
+    await act(async () => { await Promise.resolve(); });
+    expect(mockMarkSeen).not.toHaveBeenCalled();
+  });
+
+  it("ends yesterday's day when the user arrives at today's", async () => {
+    at(SUNDAY, '10:00:00');
+    mockGetOutings.mockResolvedValue([camping(), day({ id: 'sun', date: SUNDAY })]);
+    const { result } = setup(north(100));
+    await waitFor(() => expect(mockMarkArrived).toHaveBeenCalledWith('uid-1', 'sun'));
+    expect(mockEndOuting).toHaveBeenCalledWith('uid-1', 'o-1');
+    await waitFor(() => expect(result.current.day?.id).toBe('sun'));
+  });
 });

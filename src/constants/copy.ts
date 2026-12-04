@@ -442,6 +442,8 @@ const en = {
     windowEvening:   'This evening',
     windowAllDay:    'All day',
     noWindow:        'Today',
+    /** KAN-566: after midnight, from when the user arrived (never the window). */
+    sinceYesterday:  (part: 'morning' | 'afternoon' | 'evening') => `Since yesterday ${part}`,
     /** The opened day's way to end it. */
     end:             "That's the day",
     addLinePlaceholder: 'Something else for today?',
@@ -456,6 +458,11 @@ const en = {
     /** "Saturday afternoon", or "Saturday, afternoon into evening". */
     caption: (weekday: string, from: 'morning' | 'afternoon' | 'evening', to: 'morning' | 'afternoon' | 'evening') =>
       from === to ? `${weekday} ${from}` : `${weekday}, ${from} into ${to}`,
+    /** KAN-566: a day that ended before 06:00 on the next date. */
+    captionIntoNight: (weekday: string, from: 'morning' | 'afternoon' | 'evening') => `${weekday}, ${from} into the night`,
+    /** KAN-566: "Saturday evening into Sunday morning". */
+    captionOvernight: (weekday: string, from: 'morning' | 'afternoon' | 'evening', next: string, to: 'morning' | 'afternoon' | 'evening') =>
+      `${weekday} ${from} into ${next} ${to}`,
     brushed: (n: number) => (n === 1 ? 'You brushed one thing.' : `You brushed ${countWord(n, 'en').toLowerCase()} things.`),
     /** "You were near the Torre, Jerónimos and the playground." */
     near: (names: string[], more: number) => {
@@ -465,6 +472,8 @@ const en = {
     },
     /** The card's one question, asked once when the day is over. */
     question:       'Anything else from today?',
+    /** KAN-566: the same question, when the card is shown on a later date. */
+    questionOn:     (weekday: string) => `Anything else from ${weekday}?`,
     keepsakePlaceholder: 'Pictures, the weather, a song',
     addKeepsakeA11y: 'Add it',
     raiseA11y:      (title: string) => `${title}, one more`,
@@ -1809,6 +1818,8 @@ const ptPT: typeof en = {
     windowEvening:   'Esta noite',
     windowAllDay:    'Todo o dia',
     noWindow:        'Hoje',
+    sinceYesterday:  (part: 'morning' | 'afternoon' | 'evening') =>
+      ({ morning: 'Desde ontem de manhã', afternoon: 'Desde ontem à tarde', evening: 'Desde ontem à noite' })[part],
     end:             'Por hoje é tudo',
     addLinePlaceholder: 'Mais alguma coisa para hoje?',
     addLineA11y:     'Acrescentar',
@@ -1823,6 +1834,15 @@ const ptPT: typeof en = {
       const until = { morning: 'à manhã', afternoon: 'à tarde', evening: 'à noite' };
       return from === to ? `${weekday} ${at[from]}` : `${weekday}, ${since[from]} ${until[to]}`;
     },
+    captionIntoNight: (weekday: string, from: 'morning' | 'afternoon' | 'evening') => {
+      const since = { morning: 'da manhã', afternoon: 'da tarde', evening: 'da noite' };
+      return `${weekday}, ${since[from]} à madrugada`;
+    },
+    // Weekdays are lower case inside a pt-PT sentence.
+    captionOvernight: (weekday: string, from: 'morning' | 'afternoon' | 'evening', next: string, to: 'morning' | 'afternoon' | 'evening') => {
+      const at = { morning: 'de manhã', afternoon: 'à tarde', evening: 'à noite' };
+      return `De ${weekday.toLocaleLowerCase('pt-PT')} ${at[from]} a ${next.toLocaleLowerCase('pt-PT')} ${at[to]}`;
+    },
     // pt-PT says "pincelada", never the English verb (feminine count words).
     brushed: (n: number) => (n === 1 ? 'Deste uma pincelada.' : `Deste ${countWord(n, 'pt-PT').toLowerCase()} pinceladas.`),
     near: (names: string[], more: number) => {
@@ -1831,6 +1851,7 @@ const ptPT: typeof en = {
       return `Passaste perto de ${list}.`;
     },
     question:       'Mais alguma coisa de hoje?',
+    questionOn:     (weekday: string) => `Mais alguma coisa de ${weekday.toLocaleLowerCase('pt-PT')}?`,
     keepsakePlaceholder: 'Fotografias, o tempo, uma música',
     addKeepsakeA11y: 'Acrescentar',
     raiseA11y:      (title: string) => `${title}, mais um`,

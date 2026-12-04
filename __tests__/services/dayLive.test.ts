@@ -3,6 +3,7 @@
  */
 import {
   arrivalFor,
+  endsAtHome,
   dayFirst,
   dayState,
   daysToClose,
@@ -15,10 +16,15 @@ import {
 } from '../../src/services/dayLive';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
 import type { Outing, Task } from '../../src/types';
+import { __resetHomeLocation, setHomeLocation } from '../../src/services/home';
 
 const TODAY = '2026-12-05';
-// Only toMillis is read by the code under test.
-const stamp = (ms: number) => ({ toMillis: () => ms }) as unknown as FirebaseFirestoreTypes.Timestamp;
+// A moment on Saturday 5 December 2026 (ms past midnight), or on another date.
+const stamp = (ms: number, date = TODAY) => {
+  const [y, m, d] = date.split('-').map(Number);
+  const at = new Date(y, m - 1, d, 0, 0, 0, ms);
+  return { toMillis: () => at.getTime(), toDate: () => at } as unknown as FirebaseFirestoreTypes.Timestamp;
+};
 
 // Belém, and points due north of it at a given distance.
 const CENTRE = { lat: 38.6971, lng: -9.2063 };
@@ -102,9 +108,11 @@ describe('ending (AC 10)', () => {
     expect(hasLeft(live, TODAY, north(3_500))).toBe(true);
   });
 
-  it('is over when the day rolls over', () => {
-    expect(dayState(live, '2026-12-06')).toBe('over');
-    expect(daysToClose([live], '2026-12-06')).toHaveLength(1);
+  it('is not over at midnight once arrived at, and is over after the next date (KAN-566)', () => {
+    expect(dayState(live, '2026-12-06')).toBe('live');
+    expect(daysToClose([live], '2026-12-06')).toHaveLength(0);
+    expect(dayState(live, '2026-12-07')).toBe('over');
+    expect(daysToClose([live], '2026-12-07')).toHaveLength(1);
   });
 
   it("does not end when the named window's hour passes while still there", () => {
@@ -115,10 +123,15 @@ describe('ending (AC 10)', () => {
     jest.useRealTimers();
   });
 
-  it('keeps showing an ended day, after arriving, until the day rolls over', () => {
+  it('keeps showing an ended day, after arriving, until the date it ended on changes', () => {
     const ended = { ...live, endedAt: stamp(2) };
     expect(shownDay([ended], TODAY)?.id).toBe('o-1');
     expect(shownDay([ended], '2026-12-06')).toBeNull();
+    // Ended on Sunday: its memory is shown through Sunday.
+    const endedSunday = { ...live, endedAt: stamp(2, '2026-12-06') };
+    expect(dayState(endedSunday, '2026-12-06')).toBe('ended');
+    expect(shownDay([endedSunday], '2026-12-06')?.id).toBe('o-1');
+    expect(shownDay([endedSunday], '2026-12-07')).toBeNull();
   });
 });
 
@@ -146,5 +159,66 @@ describe('sort, never filter (AC 4)', () => {
   it('keeps the order without a live day', () => {
     const items = [{ id: 'a', outingId: 'o-1' }, { id: 'b', outingId: undefined }];
     expect(dayFirst(items, null)).toEqual(items);
+  });
+});
+
+describe('past midnight (KAN-566)', () => {
+  const SUNDAY = '2026-12-06';
+  // Arrived Saturday 18:30.
+  const camping = day({ arrivedAt: stamp(18.5 * 3_600_000) });
+  // Home 2 km north of the day's centre.
+  const HOME = north(2_000);
+
+  afterEach(() => __resetHomeLocation());
+
+  it('Sunday 08:00, 200 m away: still live, and shown (AC 1)', () => {
+    expect(dayState(camping, SUNDAY)).toBe('live');
+    expect(shownDay([camping], SUNDAY)?.id).toBe('o-1');
+    expect(hasLeft(camping, SUNDAY, north(200))).toBe(false);
+  });
+
+  it('Sunday 08:00, at 4 km: left (AC 2)', () => {
+    expect(hasLeft(camping, SUNDAY, north(4_000))).toBe(true);
+  });
+
+  it('never arrived: over at 00:01, closed with no memory (AC 3)', () => {
+    const waiting = day();
+    expect(dayState(waiting, SUNDAY)).toBe('over');
+    expect(daysToClose([waiting], SUNDAY).map(o => o.id)).toEqual(['o-1']);
+    expect(shownDay([{ ...waiting, endedAt: stamp(1, SUNDAY) }], SUNDAY)).toBeNull();
+  });
+
+  it('closes on Monday, and shows its memory there (AC 4)', () => {
+    expect(daysToClose([camping], '2026-12-08')).toHaveLength(1);
+    const closed = { ...camping, endedAt: stamp(9 * 3_600_000, '2026-12-07') };
+    expect(shownDay([closed], '2026-12-07')?.id).toBe('o-1');
+  });
+
+  it('ends at Home on the next date, never on its own date (AC 5)', () => {
+    setHomeLocation({ address: 'Home', ...HOME });
+    expect(endsAtHome(camping, SUNDAY, HOME)).toBe(true);
+    expect(endsAtHome(camping, TODAY, HOME)).toBe(false);
+    expect(endsAtHome(camping, SUNDAY, north(200))).toBe(false);
+  });
+
+  it('does not end at Home when the day itself is inside the home area (AC 5)', () => {
+    setHomeLocation({ address: 'Home', ...north(300) });
+    expect(endsAtHome(camping, SUNDAY, north(300))).toBe(false);
+  });
+
+  it('does not end at Home without a home set', () => {
+    expect(endsAtHome(camping, SUNDAY, HOME)).toBe(false);
+  });
+
+  it("gives way to today's day: arriving at it is still possible", () => {
+    const sunday = day({ id: 'sun', date: SUNDAY });
+    expect(arrivalFor([camping, sunday], SUNDAY, north(50))?.id).toBe('sun');
+    expect(shownDay([camping, { ...sunday, arrivedAt: stamp(1, SUNDAY) }], SUNDAY)?.id).toBe('sun');
+  });
+
+  it('the window never ends a day, and neither does midnight once arrived (AC 10)', () => {
+    const morning = { ...camping, window: 'morning' as const };
+    expect(dayState(morning, TODAY)).toBe('live');
+    expect(dayState(morning, SUNDAY)).toBe('live');
   });
 });

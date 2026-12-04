@@ -13,10 +13,11 @@ jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock
 jest.mock('../../../src/services/poiTypeCache', () => ({ localPoiLabel: (t: string) => t }));
 
 import DaySection, { dayLiveCaption } from '../../../src/components/day/DaySection';
-import { COPY } from '../../../src/constants/copy';
+import { COPY, setCopyLanguage } from '../../../src/constants/copy';
 import type { Outing, Task } from '../../../src/types';
 
 const stamp = (hour: number) => ({ toDate: () => new Date(2026, 11, 5, hour), toMillis: () => hour }) as unknown as FirebaseFirestoreTypes.Timestamp;
+const TODAY = '2026-12-05';
 const day: Outing = {
   id: 'o-1', destination: 'Belém', centerLat: 38.69, centerLng: -9.2,
   date: '2026-12-05', window: 'afternoon', createdAt: stamp(9),
@@ -29,25 +30,25 @@ const lines = [
 
 describe('DaySection', () => {
   it("heads the section with the day card's head row: place and window (AC 13)", () => {
-    render(<DaySection day={day} state="live" lines={lines} onToggle={jest.fn()} onOpen={jest.fn()} />);
+    render(<DaySection day={day} today={TODAY} state="live" lines={lines} onToggle={jest.fn()} onOpen={jest.fn()} />);
     expect(screen.getByText('Belém')).toBeTruthy();
     expect(screen.getByText(COPY.dayLive.windowAfternoon)).toBeTruthy();
   });
 
   it('says Today with no window', () => {
-    expect(dayLiveCaption(undefined)).toBe(COPY.dayLive.noWindow);
+    expect(dayLiveCaption({ ...day, window: undefined }, TODAY)).toBe(COPY.dayLive.noWindow);
   });
 
   it('opens the day from the head row', () => {
     const onOpen = jest.fn();
-    render(<DaySection day={day} state="live" lines={lines} onToggle={jest.fn()} onOpen={onOpen} />);
+    render(<DaySection day={day} today={TODAY} state="live" lines={lines} onToggle={jest.fn()} onOpen={onOpen} />);
     fireEvent.press(screen.getByTestId('day-card-head'));
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
   it('brushes and un-brushes a line while live', () => {
     const onToggle = jest.fn();
-    render(<DaySection day={day} state="live" lines={lines} onToggle={onToggle} onOpen={jest.fn()} />);
+    render(<DaySection day={day} today={TODAY} state="live" lines={lines} onToggle={onToggle} onOpen={jest.fn()} />);
     fireEvent.press(screen.getByLabelText(COPY.taskRow.brushAway('Withdraw cash')));
     expect(onToggle).toHaveBeenCalledWith('a', true);
     fireEvent.press(screen.getByLabelText(COPY.taskRow.unbrush('Pastéis')));
@@ -55,14 +56,14 @@ describe('DaySection', () => {
   });
 
   it('draws the stroke on a brushed line and shows no count or fraction (AC 8)', () => {
-    render(<DaySection day={day} state="live" lines={lines} onToggle={jest.fn()} onOpen={jest.fn()} />);
+    render(<DaySection day={day} today={TODAY} state="live" lines={lines} onToggle={jest.fn()} onOpen={jest.fn()} />);
     expect(screen.getAllByTestId('day-line-stroke')).toHaveLength(1);
     expect(screen.queryByText(/\d+\s*(of|\/|de)\s*\d+/)).toBeNull();
   });
 
   it('shows keepsakes below the lines, quiet, with no circle to brush', () => {
     const keepsake = { id: 'k', title: 'Take some pictures', category: 'personal', kind: 'keepsake', done: false, createdAt: stamp(1) } as Task;
-    render(<DaySection day={day} state="live" lines={lines} keepsakes={[keepsake]} onToggle={jest.fn()} onOpen={jest.fn()} />);
+    render(<DaySection day={day} today={TODAY} state="live" lines={lines} keepsakes={[keepsake]} onToggle={jest.fn()} onOpen={jest.fn()} />);
     expect(screen.getByTestId('keepsake-k')).toBeTruthy();
     expect(screen.queryByLabelText(COPY.taskRow.brushAway('Take some pictures'))).toBeNull();
     expect(screen.getAllByRole('checkbox')).toHaveLength(2);
@@ -76,7 +77,7 @@ describe('DaySection — the memory (KAN-416)', () => {
   function memory(over: Partial<React.ComponentProps<typeof DaySection>> = {}) {
     const props = {
       day: { ...ended, nearPlaces: [{ name: 'Jerónimos', poiType: 'museum' }] },
-      state: 'ended' as const, lines: brushed, keepsakes: [keepsake],
+      today: TODAY, state: 'ended' as const, lines: brushed, keepsakes: [keepsake],
       onToggle: jest.fn(), onOpen: jest.fn(), onAddKeepsake: jest.fn().mockResolvedValue(undefined),
       onKeepsakeCount: jest.fn(), onAnswer: jest.fn(), ...over,
     };
@@ -107,6 +108,7 @@ describe('DaySection — the memory (KAN-416)', () => {
     const footer = screen.getByTestId('day-card-footer');
     expect(footer).toBeTruthy();
     expect(screen.getByTestId('day-memory-question')).toBeTruthy();
+    expect(screen.getByText('Anything else from today?')).toBeTruthy();
     expect(screen.queryByLabelText(/close|fechar|dismiss/i)).toBeNull();
 
     fireEvent.press(screen.getByTestId('day-memory-question'));
@@ -153,5 +155,40 @@ describe('DaySection — the memory (KAN-416)', () => {
     fireEvent.press(screen.getByTestId('day-memory-question'));
     fireEvent.press(screen.getByTestId('keepsake-less-k'));
     expect(props.onKeepsakeCount).not.toHaveBeenCalled();
+  });
+});
+
+describe('DaySection — past midnight (KAN-566)', () => {
+  const SUNDAY = '2026-12-06';
+  const arrived = (hour: number): Outing => ({ ...day, window: 'evening', arrivedAt: stamp(hour) });
+
+  afterEach(() => setCopyLanguage('en'));
+
+  it('says since when, from the arrival, never the window (AC 6)', () => {
+    expect(dayLiveCaption(arrived(18), SUNDAY)).toBe('Since yesterday evening');
+    expect(dayLiveCaption(arrived(15), SUNDAY)).toBe('Since yesterday afternoon');
+    expect(dayLiveCaption(arrived(9), SUNDAY)).toBe('Since yesterday morning');
+    expect(dayLiveCaption(arrived(18), TODAY)).toBe(COPY.dayLive.windowEvening);
+    setCopyLanguage('pt-PT');
+    expect(dayLiveCaption(arrived(18), SUNDAY)).toBe('Desde ontem à noite');
+    expect(dayLiveCaption(arrived(15), SUNDAY)).toBe('Desde ontem à tarde');
+    expect(dayLiveCaption(arrived(9), SUNDAY)).toBe('Desde ontem de manhã');
+  });
+
+  it('keeps the lines on the card after midnight', () => {
+    render(<DaySection day={arrived(18)} today={SUNDAY} state="live" lines={lines} onToggle={jest.fn()} onOpen={jest.fn()} />);
+    expect(screen.getByText('Since yesterday evening')).toBeTruthy();
+    expect(screen.getByText('Withdraw cash')).toBeTruthy();
+  });
+
+  it('asks about the weekday when the memory is shown on a later date (AC 8)', () => {
+    render(<DaySection day={ended} today={SUNDAY} state="ended" lines={[]} onToggle={jest.fn()} onOpen={jest.fn()} />);
+    expect(screen.getByText('Anything else from Saturday?')).toBeTruthy();
+  });
+
+  it('in pt-PT too', () => {
+    setCopyLanguage('pt-PT');
+    render(<DaySection day={ended} today={SUNDAY} state="ended" lines={[]} onToggle={jest.fn()} onOpen={jest.fn()} />);
+    expect(screen.getByText('Mais alguma coisa de sábado?')).toBeTruthy();
   });
 });

@@ -1,21 +1,29 @@
 /**
  * dayLive.ts — a day out on its day (KAN-415). Pure rules, no React, no I/O.
  *
- * Three states on the day:
- *   waiting — the date is today and the user has not arrived
+ * Three states:
+ *   waiting — the date is today (or ahead) and the user has not arrived
  *   live    — the user has arrived (a fix within DAY_ARRIVE_M)
  *   ended   — the user ended it, brushed the last open line, or left after
- *             arriving (a fix beyond DAY_LEAVE_M)
- * A day whose date has passed is over, whatever state it was in.
+ *             arriving (a fix beyond DAY_LEAVE_M); it stays ended, and shown,
+ *             through the date it ended on
+ * Anything else is over.
  *
  * Never ended by a named window: "Afternoon" is a label, not a clock. The
  * gap between arriving (1 500 m) and leaving (3 000 m) keeps GPS jitter at
  * the edge from ending a day, as the home boundary does (utils/lantern.ts).
+ *
+ * KAN-566 — nor by midnight, once the user has arrived: a day runs into the
+ * night after while the user is still there (camping, a festival). The
+ * backstop is the end of the next date, or being at Home on it (`endsAtHome`).
+ * A day never arrived at still ends at midnight, with no memory.
  */
 
 import type { Outing, Task } from '../types';
+import { addLocalDays, localDateISO } from '../utils/date';
 import { getDistanceMeters } from './geoDistance';
 import { DAY_AREA_RADIUS_M, type Coords } from './dayOut';
+import { isNearHome } from './home';
 
 /** A fix this close to the day's centre, on its date, is arriving. */
 export const DAY_ARRIVE_M = DAY_AREA_RADIUS_M;
@@ -24,10 +32,22 @@ export const DAY_LEAVE_M = 3_000;
 
 export type DayState = 'waiting' | 'live' | 'ended' | 'over';
 
+/** The local date a stamp falls on. */
+function dateOf(stamp: NonNullable<Outing['endedAt']>): string {
+  return localDateISO(stamp.toDate());
+}
+
+/** The day was arrived at on its date, and today is the date after it. */
+export function isPastMidnight(outing: Outing, today: string): boolean {
+  return outing.arrivedAt != null && addLocalDays(outing.date, 1) === today;
+}
+
 export function dayState(outing: Outing, today: string): DayState {
-  if (outing.date !== today) { return outing.date < today ? 'over' : 'waiting'; }
-  if (outing.endedAt) { return 'ended'; }
-  return outing.arrivedAt ? 'live' : 'waiting';
+  if (outing.date > today) { return 'waiting'; }
+  if (outing.endedAt) { return dateOf(outing.endedAt) >= today ? 'ended' : 'over'; }
+  if (outing.date === today) { return outing.arrivedAt ? 'live' : 'waiting'; }
+  // Arrived at yesterday and not ended: still live until the end of today.
+  return isPastMidnight(outing, today) ? 'live' : 'over';
 }
 
 function distanceTo(outing: Outing, position: Coords): number {
@@ -41,7 +61,8 @@ function distanceTo(outing: Outing, position: Coords): number {
  */
 export function arrivalFor(outings: Outing[], today: string, position: Coords | null): Outing | null {
   if (!position) { return null; }
-  if (outings.some(o => dayState(o, today) === 'live')) { return null; }
+  // A day live since yesterday gives way to today's (a second day out).
+  if (outings.some(o => o.date === today && dayState(o, today) === 'live')) { return null; }
   const candidates = outings
     .filter(o => dayState(o, today) === 'waiting' && o.date === today)
     .map(o => ({ o, d: distanceTo(o, position) }))
@@ -57,23 +78,40 @@ export function hasLeft(outing: Outing, today: string, position: Coords | null):
     && distanceTo(outing, position) > DAY_LEAVE_M;
 }
 
+/**
+ * KAN-566 backstop: on the date after its own, a live day ends when the user
+ * is at Home — unless the day's own centre is inside the home area, so a park
+ * next to home never ends on arrival. Without a home set, nothing ends here.
+ */
+export function endsAtHome(outing: Outing, today: string, position: Coords | null): boolean {
+  return position != null
+    && dayState(outing, today) === 'live'
+    && outing.date < today
+    && isNearHome(position) === true
+    && isNearHome({ lat: outing.centerLat, lng: outing.centerLng }) !== true;
+}
+
 /** Brushing the last open line ends the day; a day with no lines never ends this way. */
 export function lastLineBrushed(lines: Pick<Task, 'done'>[]): boolean {
   return lines.length > 0 && lines.every(line => line.done);
 }
 
 /**
- * The day Today shows a section for: the live one, else one that ended today
- * after the user arrived (its struck lines stay until the day rolls over, the
- * stand-in for the memory until KAN-416). A day never arrived at shows none.
+ * The day Today shows a section for: the live one (today's first), else one
+ * that ended today after the user arrived — its memory stays until the date
+ * changes after it ended (KAN-416, KAN-566). A day never arrived at shows none.
  */
 export function shownDay(outings: Outing[], today: string): Outing | null {
-  const live = outings.find(o => dayState(o, today) === 'live');
-  if (live) { return live; }
+  const live = outings.filter(o => dayState(o, today) === 'live');
+  if (live.length > 0) { return live.find(o => o.date === today) ?? live[0]; }
   return outings.find(o => dayState(o, today) === 'ended' && o.arrivedAt != null) ?? null;
 }
 
-/** Days whose date has passed but which were never closed: they end now, with no memory. */
+/**
+ * Days that are over but were never closed: a day never arrived at, once its
+ * date passed, and a day arrived at, once the date after it passed (KAN-566).
+ * They end now; only one arrived at leaves a memory.
+ */
 export function daysToClose(outings: Outing[], today: string): Outing[] {
   return outings.filter(o => dayState(o, today) === 'over' && !o.endedAt);
 }
