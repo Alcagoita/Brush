@@ -40,7 +40,7 @@ import { placeTypeLabel } from '../components/day/placeTypeLabel';
 import { dayState, lastLineBrushed, orderDayLines } from '../services/dayLive';
 import { addOutingLine, endOuting, getOuting, getOutingTasks } from '../services/firestore/outings';
 import { brushTask } from '../services/brushTask';
-import { isKeepsake } from '../services/dayMemory';
+import { isKeepsake, writeDayMemory } from '../services/dayMemory';
 import { markTasksDirty } from '../services/taskMutationSignal';
 import { resolveLine } from '../hooks/useGoOut';
 import type { Outing, Task } from '../types';
@@ -154,7 +154,7 @@ export default function DayScreen() {
         <DateBlock date={day.date} />
         <View style={styles.headText}>
           <Text style={[styles.place, { color: palette.text }]} numberOfLines={1}>{day.destination}</Text>
-          <Text style={[styles.caption, { color: palette.muted }]} numberOfLines={1}>{dayLiveCaption(day, today)}</Text>
+          <Text style={[styles.caption, { color: palette.muted }]} numberOfLines={1}>{live ? dayLiveCaption(day, today) : writeDayMemory(day, lines, day.nearPlaces ?? []).caption}</Text>
         </View>
       </View>
     </View>

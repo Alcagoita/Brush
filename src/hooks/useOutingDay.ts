@@ -230,10 +230,13 @@ export function useOutingDay(
       markOutingArrived(uid, arriving.id).catch(err => console.warn('[useOutingDay] arrive failed', err));
       return;
     }
-    const live = outings.find(o => dayState(o, nowDay) === 'live');
+    // Today's live day first, as the section shows it; yesterday's only alone.
+    const lives = outings.filter(o => dayState(o, nowDay) === 'live');
+    const live = lives.find(o => o.date === nowDay) ?? lives[0];
     if (!live || ending.current.has(live.id)) { return; }
-    if (failedFix.current !== coords && endsAtHome(live, nowDay, coords)) {
-      void end(live, coords);
+    if (endsAtHome(live, nowDay, coords)) {
+      // An ending fix is never a sighting; a failed end waits for a new fix.
+      if (failedFix.current !== coords) { void end(live, coords); }
       return;
     }
     if (hasLeft(live, nowDay, coords)) {

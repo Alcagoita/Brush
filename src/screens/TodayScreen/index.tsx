@@ -27,7 +27,7 @@
  * Animation: react-native-reanimated — all interpolations run on the UI thread.
  */
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -145,6 +145,9 @@ export default function TodayScreen() {
   const refreshAll = useCallback(async () => {
     await Promise.all([refresh(), reloadDays()]);
   }, [refresh, reloadDays]);
+  // The midnight and foreground refreshes re-read the list (a new tasks
+  // array); the day's section follows them when the date changed.
+  useEffect(() => { reloadIfNewDay(); }, [tasks, reloadIfNewDay]);
 
   // Refresh tasks on focus — but only when a real mutation happened
   // somewhere since the last load (a task edited/added/deleted, a shared

@@ -41,6 +41,9 @@ jest.mock('../../src/hooks/useGoOut', () => ({ resolveLine: async () => ({ poi: 
 import DayScreen from '../../src/screens/DayScreen';
 import { COPY } from '../../src/constants/copy';
 import { todayISO } from '../../src/utils/date';
+import { writeDayMemory } from '../../src/services/dayMemory';
+import { dayLiveCaption } from '../../src/components/day/DaySection';
+import type { Outing, Task } from '../../src/types';
 
 // Now: a moment on today's date.
 const stamp = { toMillis: () => Date.now(), toDate: () => new Date() };
@@ -95,6 +98,10 @@ it('offers no place or date change, and nothing to end on an ended day', async (
   expect(screen.queryByText(COPY.dayLive.end)).toBeNull();
   expect(screen.queryByTestId('day-add-line')).toBeNull();
   expect(screen.queryByText('Withdraw cash')).toBeNull();
+  // The memory's caption, as Today's card shows it, never the live one.
+  const ended = { ...live, endedAt: stamp } as unknown as Outing;
+  expect(screen.getByText(writeDayMemory(ended, lines as unknown as Task[], []).caption)).toBeTruthy();
+  expect(screen.queryByText(dayLiveCaption(ended, todayISO()))).toBeNull();
 });
 
 it('shows the line brushed at once, and puts it back when the write fails', async () => {

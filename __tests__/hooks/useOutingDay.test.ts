@@ -464,8 +464,36 @@ describe('past midnight (KAN-566)', () => {
     at(SUNDAY, '10:00:00');
     setHomeLocation({ address: 'Home', ...north(2_000) });
     mockGetOutings.mockResolvedValue([camping()]);
-    setup(north(2_000));
+    const { result } = setup(north(2_000));
     await waitFor(() => expect(mockEndOuting).toHaveBeenCalledWith('uid-1', 'o-1'));
+    await waitFor(() => expect(result.current.state).toBe('ended'));
+    // The Home fix is not a sighting.
+    expect(mockMarkSeen).not.toHaveBeenCalled();
+    expect(result.current.day?.lastSeenAt).toBeUndefined();
+  });
+
+  it('a Home fix whose end failed is still not a sighting', async () => {
+    at(SUNDAY, '10:00:00');
+    setHomeLocation({ address: 'Home', ...north(2_000) });
+    mockGetOutings.mockResolvedValue([camping()]);
+    mockEndOuting.mockRejectedValueOnce(new Error('offline'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const { result } = setup(north(2_000));
+    await waitFor(() => expect(mockEndOuting).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(result.current.state).toBe('live'));
+    expect(mockMarkSeen).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it("with yesterday's end failed and today's arrived, asks about today's", async () => {
+    at(SUNDAY, '10:00:00');
+    const far = { lat: CENTRE.lat + 0.5, lng: CENTRE.lng };
+    mockGetOutings.mockResolvedValue([camping(), day({ id: 'sun', date: SUNDAY, centerLat: far.lat, arrivedAt: stamp(1, SUNDAY) })]);
+    // Near yesterday's spot, beyond 3 km of today's.
+    const { result } = setup(north(100));
+    await waitFor(() => expect(result.current.day?.id).toBe('sun'));
+    await waitFor(() => expect(result.current.leftAsked).toBe(true));
+    expect(mockMarkSeen).not.toHaveBeenCalled();
   });
 
   it('does not end at Home when the day sits inside the home area (AC 5)', async () => {
