@@ -192,3 +192,34 @@ describe('DaySection — past midnight (KAN-566)', () => {
     expect(screen.getByText('Mais alguma coisa de sábado?')).toBeTruthy();
   });
 });
+
+describe('DaySection — "Is that the day?" (KAN-566)', () => {
+  const live: Outing = { ...day, arrivedAt: stamp(15) };
+
+  afterEach(() => setCopyLanguage('en'));
+
+  it('asks under the head row, inside the card, with two answers', () => {
+    const onLeftAnswer = jest.fn();
+    render(<DaySection day={live} today={TODAY} state="live" lines={lines} onToggle={jest.fn()} onOpen={jest.fn()} leftAsked onLeftAnswer={onLeftAnswer} />);
+    expect(screen.getByText("Looks like you've left Belém. Is that the day?")).toBeTruthy();
+    fireEvent.press(screen.getByTestId('day-left-not-yet'));
+    expect(onLeftAnswer).toHaveBeenCalledWith(false);
+    fireEvent.press(screen.getByTestId('day-left-end'));
+    expect(onLeftAnswer).toHaveBeenCalledWith(true);
+    expect(screen.getByText("That's the day")).toBeTruthy();
+    expect(screen.getByText('Not yet')).toBeTruthy();
+  });
+
+  it('shows nothing when not asked', () => {
+    render(<DaySection day={live} today={TODAY} state="live" lines={lines} onToggle={jest.fn()} onOpen={jest.fn()} onLeftAnswer={jest.fn()} />);
+    expect(screen.queryByTestId('day-left-question')).toBeNull();
+  });
+
+  it('in pt-PT too', () => {
+    setCopyLanguage('pt-PT');
+    render(<DaySection day={live} today={TODAY} state="live" lines={lines} onToggle={jest.fn()} onOpen={jest.fn()} leftAsked onLeftAnswer={jest.fn()} />);
+    expect(screen.getByText('Parece que já saíste de Belém. Acabou o dia por lá?')).toBeTruthy();
+    expect(screen.getByText('Por hoje é tudo')).toBeTruthy();
+    expect(screen.getByText('Ainda não')).toBeTruthy();
+  });
+});

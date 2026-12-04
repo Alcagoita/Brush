@@ -8,9 +8,11 @@
  * the app is open there.
  *
  * KAN-566: a day the user arrived at runs past midnight. It ends when the user
- * ends it, brushes the last line, leaves, is at Home on the next date, or the
- * next date is over. Each settled fix that finds the user still there is
- * kept as `lastSeenAt`, so the memory never takes its hour from a backstop.
+ * ends it, brushes the last line, arrives at the next day's spot, is at Home
+ * on the next date, or the next date is over. Leaving beyond 3 km never ends
+ * it: it asks, once per leave ("Not yet" holds until the user is back within
+ * 1.5 km). Each settled fix that finds the user still there is kept as
+ * `lastSeenAt`, so the memory never takes its hour from a backstop or a tap.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -25,6 +27,7 @@ import {
   daysToClose,
   endsAtHome,
   hasLeft,
+  isBack,
   lastLineBrushed,
   orderDayLines,
   shownDay,
@@ -66,6 +69,10 @@ export interface OutingDay {
   reload: () => Promise<void>;
   /** Re-read only if the local day changed since the last read (midnight). */
   reloadIfNewDay: () => void;
+  /** KAN-566: a fix beyond 3 km found the user gone: "Is that the day?". */
+  leftAsked: boolean;
+  /** The answer: true ends the day; false holds until the user is back. */
+  answerLeft: (ended: boolean) => void;
 }
 
 function nowStamp(): Timestamp {
@@ -203,10 +210,14 @@ export function useOutingDay(
   // eslint-disable-next-line react-hooks/exhaustive-deps -- re-read on these only (see loadCount)
   }, [uid, dayId, loadCount]);
 
-  // Each settled fix: arrive at today's day, or leave the live one, or — on
-  // the date after it — find the user at Home (KAN-566). A fix that finds the
-  // user still there is kept as lastSeenAt, once per fix.
+  // Each settled fix: arrive at today's day, ask once the user has left the
+  // live one, or — on the date after it — find them at Home (KAN-566). A fix
+  // that finds the user still there is kept as lastSeenAt, once per fix.
   const seenFix = useRef<Coords | null>(null);
+  // The day whose "Is that the day?" row is showing, and days answered
+  // "Not yet" until the user is back within DAY_ARRIVE_M. In memory only.
+  const [askedFor, setAskedFor] = useState<string | null>(null);
+  const notYet = useRef(new Set<string>());
   useEffect(() => {
     if (!uid || !coords) { return; }
     const nowDay = todayISO();
@@ -221,9 +232,18 @@ export function useOutingDay(
     }
     const live = outings.find(o => dayState(o, nowDay) === 'live');
     if (!live || ending.current.has(live.id)) { return; }
-    if (failedFix.current !== coords && (hasLeft(live, nowDay, coords) || endsAtHome(live, nowDay, coords))) {
+    if (failedFix.current !== coords && endsAtHome(live, nowDay, coords)) {
       void end(live, coords);
       return;
+    }
+    if (hasLeft(live, nowDay, coords)) {
+      // Not a sighting: the memory's end stays at the last fix there.
+      if (!notYet.current.has(live.id)) { setAskedFor(live.id); }
+      return;
+    }
+    if (isBack(live, coords)) {
+      notYet.current.delete(live.id);
+      setAskedFor(prev => (prev === live.id ? null : prev));
     }
     if (seenFix.current === coords) { return; }
     seenFix.current = coords;
@@ -332,6 +352,12 @@ export function useOutingDay(
     });
   }, [uid, day]);
 
+  const answerLeft = useCallback((ended: boolean) => {
+    if (!day || state !== 'live') { return; }
+    setAskedFor(null);
+    if (ended) { void end(day); } else { notYet.current.add(day.id); }
+  }, [day, state, end]);
+
   const ordered = useMemo(() => {
     const shown = state === 'ended' ? lines.filter(line => line.done) : lines;
     return orderDayLines(shown);
@@ -340,5 +366,7 @@ export function useOutingDay(
   return {
     day, today, state, lines: ordered, keepsakes, toggleLine, reload, reloadIfNewDay,
     addKeepsake, setKeepsakeCount, answerKeepsakes,
+    leftAsked: state === 'live' && askedFor != null && askedFor === day?.id,
+    answerLeft,
   };
 }

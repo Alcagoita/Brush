@@ -19,6 +19,10 @@
  * a memory shown on a later date asks about its weekday ("Anything else from
  * Saturday?").
  *
+ * KAN-566: once a fix finds the user beyond 3 km, the live card asks under
+ * its head row, "Looks like you've left Belém. Is that the day?". Never a
+ * pop-up; ignoring it changes nothing.
+ *
  * Fades in over seconds, not frames (opacity only, KAN-157); Reanimated skips
  * it when Reduce Motion is on.
  */
@@ -65,6 +69,9 @@ interface DaySectionProps {
   onAddKeepsake?: (title: string) => Promise<void>;
   onKeepsakeCount?: (taskId: string, count: number) => void;
   onAnswer?: () => void;
+  /** KAN-566: the user seems to have left; ask whether that's the day. */
+  leftAsked?: boolean;
+  onLeftAnswer?: (ended: boolean) => void;
 }
 
 /** A keepsake on the card: muted, no circle, no stroke. */
@@ -118,6 +125,8 @@ export default function DaySection({
   onAddKeepsake,
   onKeepsakeCount,
   onAnswer,
+  leftAsked = false,
+  onLeftAnswer,
 }: DaySectionProps) {
   const { palette } = useTheme();
   const [asking, setAsking] = useState(false);
@@ -132,6 +141,27 @@ export default function DaySection({
           place={day.destination}
           caption={dayLiveCaption(day, today)}
           onPressHead={onOpen}>
+          {leftAsked && onLeftAnswer ? (
+            <View testID="day-left-question" style={[styles.leftQuestion, { borderTopColor: palette.dayPaperLine }]}>
+              <DayCardText>{COPY.dayLive.leftQuestion(day.destination)}</DayCardText>
+              <View style={styles.leftAnswers}>
+                <Pressable
+                  testID="day-left-end"
+                  onPress={() => onLeftAnswer(true)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.leftAnswer, { opacity: pressed ? 0.6 : 1 }]}>
+                  <Text style={[styles.answeredLabel, { color: palette.text }]}>{COPY.dayLive.end}</Text>
+                </Pressable>
+                <Pressable
+                  testID="day-left-not-yet"
+                  onPress={() => onLeftAnswer(false)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.leftAnswer, { opacity: pressed ? 0.6 : 1 }]}>
+                  <Text style={[styles.answeredLabel, { color: palette.muted }]}>{COPY.dayLive.notYet}</Text>
+                </Pressable>
+              </View>
+            </View>
+          ) : null}
           {lines.map(line => (
             <DayLine
               key={line.id}
@@ -237,6 +267,18 @@ const styles = StyleSheet.create({
   wrap: {
     marginHorizontal: 22,
     marginTop:        14,
+  },
+  leftQuestion: {
+    borderTopWidth: 1,
+    paddingTop:     8,
+  },
+  leftAnswers: {
+    flexDirection: 'row',
+    gap:           16,
+  },
+  leftAnswer: {
+    minHeight:      44,
+    justifyContent: 'center',
   },
   memoryText: {
     borderTopWidth:  1,

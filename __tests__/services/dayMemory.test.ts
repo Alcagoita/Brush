@@ -81,25 +81,30 @@ describe('the sentences', () => {
 
 describe('the label: what happened, not what was chosen (AC 9)', () => {
   it('a morning window that stayed in the morning says morning', () => {
-    expect(dayMemoryCaption({ ...day({ arrivedAt: at(9), endedAt: at(11) }), window: 'morning' } as Outing))
+    expect(dayMemoryCaption({ ...day({ arrivedAt: at(9), lastSeenAt: at(11) }), window: 'morning' } as Outing))
       .toBe('Saturday morning');
   });
 
   it('an afternoon window that ran into the evening says so', () => {
-    expect(dayMemoryCaption({ ...day({ arrivedAt: at(15), endedAt: at(21) }), window: 'afternoon' } as Outing))
+    expect(dayMemoryCaption({ ...day({ arrivedAt: at(15), lastSeenAt: at(21) }), window: 'afternoon' } as Outing))
       .toBe('Saturday, afternoon into evening');
   });
 
   it('in pt-PT too', () => {
     setCopyLanguage('pt-PT');
-    expect(dayMemoryCaption(day({ arrivedAt: at(15), endedAt: at(16) }))).toBe('Sábado à tarde');
-    expect(dayMemoryCaption(day({ arrivedAt: at(10), endedAt: at(20) }))).toBe('Sábado, da manhã à noite');
+    expect(dayMemoryCaption(day({ arrivedAt: at(15), lastSeenAt: at(16) }))).toBe('Sábado à tarde');
+    expect(dayMemoryCaption(day({ arrivedAt: at(10), lastSeenAt: at(20) }))).toBe('Sábado, da manhã à noite');
   });
 
   it('never takes the end hour from a backstop on a later date', () => {
     // Closed on Monday morning, when the app was next opened: only the arrival is known.
     const monday = { toDate: () => new Date(2026, 11, 7, 9, 0) } as unknown as FirebaseFirestoreTypes.Timestamp;
     expect(dayMemoryCaption(day({ arrivedAt: at(15), endedAt: monday }))).toBe('Saturday afternoon');
+  });
+
+  it('never takes the end hour from the tap that ended the day (KAN-566)', () => {
+    // Left at 17:00 (last fix there), answered "That's the day" at 21:00 from elsewhere.
+    expect(dayMemoryCaption(day({ arrivedAt: at(15), lastSeenAt: at(17), endedAt: at(21) }))).toBe('Saturday afternoon');
   });
 
   it('places the hours in parts of the day', () => {

@@ -446,6 +446,9 @@ const en = {
     sinceYesterday:  (part: 'morning' | 'afternoon' | 'evening') => `Since yesterday ${part}`,
     /** The opened day's way to end it. */
     end:             "That's the day",
+    /** KAN-566: a fix beyond 3 km. Hedged: the fix may be stale. */
+    leftQuestion:    (place: string) => `Looks like you've left ${place}. Is that the day?`,
+    notYet:          'Not yet',
     addLinePlaceholder: 'Something else for today?',
     addLineA11y:     'Add it',
     backA11y:        'Back',
@@ -1821,6 +1824,8 @@ const ptPT: typeof en = {
     sinceYesterday:  (part: 'morning' | 'afternoon' | 'evening') =>
       ({ morning: 'Desde ontem de manhã', afternoon: 'Desde ontem à tarde', evening: 'Desde ontem à noite' })[part],
     end:             'Por hoje é tudo',
+    leftQuestion:    (place: string) => `Parece que já saíste de ${place}. Acabou o dia por lá?`,
+    notYet:          'Ainda não',
     addLinePlaceholder: 'Mais alguma coisa para hoje?',
     addLineA11y:     'Acrescentar',
     backA11y:        'Voltar',

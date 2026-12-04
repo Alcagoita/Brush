@@ -17,6 +17,9 @@
  * night after while the user is still there (camping, a festival). The
  * backstop is the end of the next date, or being at Home on it (`endsAtHome`).
  * A day never arrived at still ends at midnight, with no memory.
+ *
+ * Nor by leaving (owner, 2026-12-04: "don't assume anything"): a fix beyond
+ * DAY_LEAVE_M only asks whether that's the day. The user answers.
  */
 
 import type { Outing, Task } from '../types';
@@ -80,11 +83,17 @@ export function arrivalFor(outings: Outing[], today: string, position: Coords | 
   return candidates[0]?.o ?? null;
 }
 
-/** A live day is left only by a fix beyond DAY_LEAVE_M; without a fix, nothing ends. */
+/** A fix beyond DAY_LEAVE_M after arriving: the app asks, it never ends the
+ *  day by itself (KAN-566). Without a fix, nothing is asked. */
 export function hasLeft(outing: Outing, today: string, position: Coords | null): boolean {
   return position != null
     && dayState(outing, today) === 'live'
     && distanceTo(outing, position) > DAY_LEAVE_M;
+}
+
+/** Back within DAY_ARRIVE_M of a live day: a "not yet" is spent. */
+export function isBack(outing: Outing, position: Coords | null): boolean {
+  return position != null && distanceTo(outing, position) <= DAY_ARRIVE_M;
 }
 
 /**

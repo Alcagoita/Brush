@@ -357,6 +357,8 @@ export default function TodayScreen() {
           onAddKeepsake={outingDay.addKeepsake}
           onKeepsakeCount={outingDay.setKeepsakeCount}
           onAnswer={outingDay.answerKeepsakes}
+          leftAsked={outingDay.leftAsked}
+          onLeftAnswer={outingDay.answerLeft}
         />
       ) : null}
 
@@ -379,6 +381,7 @@ export default function TodayScreen() {
     tripSuggestion, dismissTripSuggestion, handleTripSuggestionPress, language,
     dayId, outingDay.day, outingDay.today, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
+    outingDay.leftAsked, outingDay.answerLeft,
   ]);
 
   const listFooter = useMemo(() => (

@@ -90,14 +90,13 @@ export type CaptionDay = Pick<Outing, 'date' | 'arrivedAt' | 'endedAt' | 'lastSe
 
 /**
  * The last moment the app actually knows the user was there (KAN-566): the
- * arrival, the last fix that found them there, the latest brush, and the end
- * itself when it came on the day's own date. An end on a later date may be a
- * backstop firing when the app was next opened, so it says nothing.
+ * arrival, the last fix that found them there, and the latest brush. Never
+ * the end itself: a backstop fires when the app is next opened, and "That's
+ * the day" may be tapped from anywhere.
  */
 function lastKnown(outing: CaptionDay, latestBrush?: Stamp): Stamp | null {
   if (!outing.arrivedAt) { return null; }
-  const sameDayEnd = outing.endedAt && localDateISO(outing.endedAt.toDate()) === outing.date ? outing.endedAt : undefined;
-  return [outing.arrivedAt, outing.lastSeenAt, latestBrush, sameDayEnd]
+  return [outing.arrivedAt, outing.lastSeenAt, latestBrush]
     .filter((s): s is Stamp => s != null)
     .reduce((a, b) => (b.toDate().getTime() > a.toDate().getTime() ? b : a));
 }

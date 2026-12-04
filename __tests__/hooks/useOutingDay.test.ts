@@ -102,18 +102,24 @@ it('shows no section while waiting, then arrives within 1 500 m (AC 2)', async (
   expect(mockMarkArrived).toHaveBeenCalledWith('uid-1', 'o-1');
 });
 
-it('stays live at 2 000 m and ends beyond 3 000 m, sending open lines home (AC 2, AC 11)', async () => {
+it('stays live at 2 000 m, and beyond 3 000 m asks instead of ending (AC 2, AC 11)', async () => {
   mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
   mockGetOutingTasks.mockResolvedValue([line('cash', false), line('pasteis', true, { completedAt: stamp(5) })]);
   const { result, rerender } = setup(north(2_000));
   await waitFor(() => expect(result.current.lines).toHaveLength(2));
-  expect(mockEndOuting).not.toHaveBeenCalled();
+  expect(result.current.leftAsked).toBe(false);
 
   rerender({ c: north(3_500) });
+  await waitFor(() => expect(result.current.leftAsked).toBe(true));
+  expect(mockEndOuting).not.toHaveBeenCalled();
+  expect(result.current.state).toBe('live');
+
+  // "That's the day": ended, open lines home, the struck line stays.
+  await act(async () => { result.current.answerLeft(true); });
   await waitFor(() => expect(mockEndOuting).toHaveBeenCalledWith('uid-1', 'o-1'));
   expect(refreshTasks).toHaveBeenCalled();
-  // Ended after arriving: the struck line stays until the day rolls over.
   await waitFor(() => expect(result.current.state).toBe('ended'));
+  expect(result.current.leftAsked).toBe(false);
   expect(result.current.lines.map(l => l.id)).toEqual(['pasteis']);
 });
 
@@ -181,11 +187,15 @@ it('keeps the day live when ending fails, and lets a later end try again', async
   await waitFor(() => expect(result.current.lines).toHaveLength(1));
 
   rerender({ c: north(3_500) });
+  await waitFor(() => expect(result.current.leftAsked).toBe(true));
+  await act(async () => { result.current.answerLeft(true); });
   await waitFor(() => expect(mockEndOuting).toHaveBeenCalledTimes(1));
   await waitFor(() => expect(result.current.state).toBe('live'));
 
-  // The guard was released: the next fix away ends it.
+  // The guard was released: the next fix away asks again, and ends it.
   rerender({ c: north(3_600) });
+  await waitFor(() => expect(result.current.leftAsked).toBe(true));
+  await act(async () => { result.current.answerLeft(true); });
   await waitFor(() => expect(mockEndOuting).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(result.current.state).toBe('ended'));
   warn.mockRestore();
@@ -197,6 +207,8 @@ it('does not bring an ended day back when a read that raced the end lands', asyn
   const { result, rerender } = setup(north(200));
   await waitFor(() => expect(result.current.lines).toHaveLength(1));
   rerender({ c: north(3_500) });
+  await waitFor(() => expect(result.current.leftAsked).toBe(true));
+  await act(async () => { result.current.answerLeft(true); });
   await waitFor(() => expect(result.current.state).toBe('ended'));
 
   // The server copy has not caught up yet: still no endedAt.
@@ -416,11 +428,15 @@ describe('past midnight (KAN-566)', () => {
     expect(mockEndOuting).not.toHaveBeenCalled();
   });
 
-  it('Sunday 08:00, at 4 km: ended, its memory in place, open lines sent home (AC 2)', async () => {
+  it('Sunday 08:00, at 4 km: asks; "That\'s the day" ends it, memory in place, open lines home (AC 2)', async () => {
     at(SUNDAY, '08:00:00');
     mockGetOutings.mockResolvedValue([camping()]);
     mockGetOutingTasks.mockResolvedValue([line('firewood', false), line('torch', true, { completedAt: stamp(5) })]);
     const { result } = setup(north(4_000));
+    await waitFor(() => expect(result.current.leftAsked).toBe(true));
+    expect(result.current.state).toBe('live');
+    expect(mockEndOuting).not.toHaveBeenCalled();
+    await act(async () => { result.current.answerLeft(true); });
     await waitFor(() => expect(mockEndOuting).toHaveBeenCalledWith('uid-1', 'o-1'));
     await waitFor(() => expect(result.current.state).toBe('ended'));
     expect(result.current.day?.id).toBe('o-1');
@@ -475,10 +491,57 @@ describe('past midnight (KAN-566)', () => {
     expect(mockMarkSeen).toHaveBeenCalledTimes(1);
     rerender({ c: north(250) });
     await waitFor(() => expect(mockMarkSeen).toHaveBeenCalledTimes(2));
-    // Leaving ends it: that fix is not a sighting.
+    // A fix beyond 3 km asks, and is not a sighting.
     rerender({ c: north(4_000) });
-    await waitFor(() => expect(mockEndOuting).toHaveBeenCalled());
+    await waitFor(() => expect(result.current.leftAsked).toBe(true));
     expect(mockMarkSeen).toHaveBeenCalledTimes(2);
+  });
+
+  it('asks once per leave: "Not yet" holds until the user is back within 1 500 m', async () => {
+    mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
+    const { result, rerender } = setup(north(200));
+    await waitFor(() => expect(result.current.state).toBe('live'));
+
+    rerender({ c: north(3_500) });
+    await waitFor(() => expect(result.current.leftAsked).toBe(true));
+    await act(async () => { result.current.answerLeft(false); });
+    expect(result.current.leftAsked).toBe(false);
+
+    // Still away, a new fix: not asked again.
+    rerender({ c: north(5_000) });
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.leftAsked).toBe(false);
+    // Between 1 500 and 3 000 m is not back yet.
+    rerender({ c: north(2_000) });
+    rerender({ c: north(3_600) });
+    await act(async () => { await Promise.resolve(); });
+    expect(result.current.leftAsked).toBe(false);
+
+    // Back, then away again: a new leave, asked again.
+    rerender({ c: north(300) });
+    rerender({ c: north(3_700) });
+    await waitFor(() => expect(result.current.leftAsked).toBe(true));
+    expect(mockEndOuting).not.toHaveBeenCalled();
+  });
+
+  it('ignored, nothing happens: the day stays live and the row goes once the user is back', async () => {
+    mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
+    const { result, rerender } = setup(north(200));
+    await waitFor(() => expect(result.current.state).toBe('live'));
+    rerender({ c: north(3_500) });
+    await waitFor(() => expect(result.current.leftAsked).toBe(true));
+    rerender({ c: north(100) });
+    await waitFor(() => expect(result.current.leftAsked).toBe(false));
+    expect(result.current.state).toBe('live');
+    expect(mockEndOuting).not.toHaveBeenCalled();
+  });
+
+  it('at Home on the day itself, beyond 3 km: asks, never ends', async () => {
+    setHomeLocation({ address: 'Home', ...north(5_000) });
+    mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
+    const { result } = setup(north(5_000));
+    await waitFor(() => expect(result.current.leftAsked).toBe(true));
+    expect(mockEndOuting).not.toHaveBeenCalled();
   });
 
   it('writes no lastSeenAt for a day not yet arrived at, or already ended', async () => {
