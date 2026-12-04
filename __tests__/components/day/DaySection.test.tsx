@@ -39,7 +39,7 @@ describe('DaySection', () => {
     const onOpen = jest.fn();
     render(<DaySection day={day} state="live" lines={lines} onToggle={jest.fn()} onOpen={onOpen} />);
     fireEvent.press(screen.getByTestId('day-card-head'));
-    expect(onOpen).toHaveBeenCalled();
+    expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
   it('brushes and un-brushes a line while live', () => {
