@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Timestamp } from '@react-native-firebase/firestore';
-import type { Outing, Task } from '../types';
+import type { NearPlace, Outing, Task } from '../types';
 import type { Coords } from '../services/dayOut';
 import type { PlacesMap } from '../services/proximity';
 import { isKeepsake, nearPlacesFrom } from '../services/dayMemory';
@@ -160,6 +160,8 @@ export function useOutingDay(
   const day = useMemo(() => shownDay(outings, today), [outings, today]);
   const state = day ? (dayState(day, today) === 'live' ? 'live' : 'ended') : null;
   const dayId = day?.id ?? null;
+  const dayIdRef = useRef<string | null>(null);
+  dayIdRef.current = dayId;
   const endedRef = useRef(false);
   endedRef.current = state === 'ended';
 
@@ -225,35 +227,67 @@ export function useOutingDay(
   // HERO_RADIUS_M of a kind the day's lines carry (or a leisure kind) are kept
   // on the day. Read from the engine's own results; no search of its own.
   const lastPlaces = useRef<PlacesMap | null>(null);
+  // A list kept on screen whose write failed: tried again on the next search,
+  // even when that search adds nothing new.
+  const unsavedNear = useRef<{ dayId: string; list: NearPlace[] } | null>(null);
   useEffect(() => {
     if (!uid || !day || state !== 'live' || !coords || places === lastPlaces.current) { return; }
     lastPlaces.current = places;
     const lineTypes = linesRef.current.map(line => line.poi).filter((poi): poi is string => !!poi);
-    const next = nearPlacesFrom(day.nearPlaces, places, coords, lineTypes);
+    const found = nearPlacesFrom(day.nearPlaces, places, coords, lineTypes);
+    const retry = unsavedNear.current?.dayId === day.id ? unsavedNear.current.list : null;
+    const next = found ?? retry;
     if (!next) { return; }
-    setOutings(prev => prev.map(o => (o.id === day.id ? { ...o, nearPlaces: next } : o)));
-    setNearPlaces(uid, day.id, next).catch(err => console.warn('[useOutingDay] near places failed', err));
+    if (found) { setOutings(prev => prev.map(o => (o.id === day.id ? { ...o, nearPlaces: found } : o))); }
+    const id = day.id;
+    setNearPlaces(uid, id, next)
+      .then(() => {
+        if (unsavedNear.current?.dayId === id && unsavedNear.current.list.length <= next.length) { unsavedNear.current = null; }
+      })
+      .catch(err => {
+        console.warn('[useOutingDay] near places failed', err);
+        unsavedNear.current = { dayId: id, list: next };
+      });
   }, [uid, day, state, coords, places]);
 
   const addKeepsake = useCallback(async (title: string) => {
     const clean = title.trim();
     if (!uid || !day || !clean) { return; }
-    const id = await writeKeepsake(uid, day.id, clean);
+    const writtenFor = day.id;
+    const id = await writeKeepsake(uid, writtenFor, clean);
+    // The shown day changed meanwhile (midnight): the keepsake is saved, and
+    // appears when its day is read again.
+    if (dayIdRef.current !== writtenFor) { return; }
     setKeepsakes(prev => [...prev, {
       id, title: clean, category: 'personal', kind: 'keepsake', keepsakeCount: 0,
       done: false, outingId: day.id, createdAt: nowStamp(),
     } as Task]);
   }, [uid, day]);
 
+  // Per keepsake: the last count Firestore confirmed, and the latest write
+  // issued. Only the latest write settles what is shown: a success shows its
+  // count, a failure shows the last confirmed one.
+  const confirmedCount = useRef(new Map<string, number>());
+  const countSeq = useRef(new Map<string, number>());
   const setKeepsakeCount = useCallback((taskId: string, count: number) => {
     if (!uid) { return; }
     const next = Math.max(0, count);
-    const before = keepsakes.find(k => k.id === taskId)?.keepsakeCount ?? 0;
-    setKeepsakes(prev => prev.map(k => (k.id === taskId ? { ...k, keepsakeCount: next } : k)));
-    writeKeepsakeCount(uid, taskId, next).catch(err => {
-      console.warn('[useOutingDay] keepsake count failed', err);
-      setKeepsakes(prev => prev.map(k => (k.id === taskId && k.keepsakeCount === next ? { ...k, keepsakeCount: before } : k)));
-    });
+    if (!confirmedCount.current.has(taskId)) {
+      confirmedCount.current.set(taskId, keepsakes.find(k => k.id === taskId)?.keepsakeCount ?? 0);
+    }
+    const seq = (countSeq.current.get(taskId) ?? 0) + 1;
+    countSeq.current.set(taskId, seq);
+    const show = (value: number) => setKeepsakes(prev => prev.map(k => (k.id === taskId ? { ...k, keepsakeCount: value } : k)));
+    show(next);
+    writeKeepsakeCount(uid, taskId, next)
+      .then(() => {
+        // Writes land in the order issued, so a later success is newer.
+        confirmedCount.current.set(taskId, next);
+      })
+      .catch(err => {
+        console.warn('[useOutingDay] keepsake count failed', err);
+        if (countSeq.current.get(taskId) === seq) { show(confirmedCount.current.get(taskId) ?? 0); }
+      });
   }, [uid, keepsakes]);
 
   const answerKeepsakes = useCallback(() => {

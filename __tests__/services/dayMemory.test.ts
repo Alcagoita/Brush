@@ -58,9 +58,14 @@ describe('the sentences', () => {
 
   it('names each place once, and counts the rest past four', () => {
     const near: NearPlace[] = ['A', 'B', 'C', 'D', 'E', 'F'].map(name => ({ name, poiType: 'park' }));
-    const memory = writeDayMemory(day(), brushed(1, 'a'), near);
+    const memory = writeDayMemory(day(), brushed(1, 'A'), near);
     expect(MEMORY_NAMES_MAX).toBe(4);
-    expect(memory.text).toBe('You brushed one thing. You were near a, B, C, D and 2 more.');
+    expect(memory.text).toBe('You brushed one thing. You were near A, B, C, D and 2 more.');
+  });
+
+  it('shows served names exactly as served, and skips a blank one', () => {
+    const memory = writeDayMemory(day(), brushed(1, '   '), [{ name: 'café Lisboa ', poiType: 'cafe' }]);
+    expect(memory.text).toBe('You brushed one thing. You were near café Lisboa .');
   });
 
   it('spells counts out to nine and uses digits from ten, in both languages (AC 13)', () => {
@@ -91,6 +96,12 @@ describe('the label: what happened, not what was chosen (AC 9)', () => {
     expect(dayMemoryCaption(day({ arrivedAt: at(10), endedAt: at(20) }))).toBe('Sábado, da manhã à noite');
   });
 
+  it('says only "into evening" when the day was still open at midnight', () => {
+    // Closed the next morning, when the app was opened again.
+    const nextMorning = { toDate: () => new Date(2026, 11, 6, 9, 0) } as unknown as FirebaseFirestoreTypes.Timestamp;
+    expect(dayMemoryCaption(day({ arrivedAt: at(15), endedAt: nextMorning }))).toBe('Saturday, afternoon into evening');
+  });
+
   it('places the hours in parts of the day', () => {
     expect([4, 5, 11, 12, 17, 18, 23].map(dayPart))
       .toEqual(['evening', 'morning', 'morning', 'afternoon', 'afternoon', 'evening', 'evening']);
@@ -119,7 +130,13 @@ describe('near places (AC 15)', () => {
   });
 
   it('writes nothing when nothing new was seen', () => {
-    expect(nearPlacesFrom([{ name: 'Jardim', poiType: 'park' }], { park: [place('jardim', 50)] }, CENTRE, [])).toBeNull();
+    expect(nearPlacesFrom([{ name: 'Jardim', poiType: 'park' }], { park: [place('Jardim', 50)] }, CENTRE, [])).toBeNull();
+  });
+
+  it('keeps names exactly as served: no trimming, no case-folding, no blanks', () => {
+    const next = nearPlacesFrom([{ name: 'Jardim', poiType: 'park' }],
+      { park: [place('jardim ', 50), place('  ', 40)] }, CENTRE, []);
+    expect(next).toEqual([{ name: 'Jardim', poiType: 'park' }, { name: 'jardim ', poiType: 'park' }]);
   });
 
   it('stops at 20, in first-seen order', () => {

@@ -312,3 +312,79 @@ describe('near places (AC 15)', () => {
     timers.mockRestore();
   });
 });
+
+it('tries an unsaved near-places list again on the next search, even with nothing new', async () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
+  mockSetNearPlaces.mockRejectedValueOnce(new Error('offline'));
+  const fix = north(200);
+  const { rerender } = setup(fix);
+  await waitFor(() => expect(mockGetOutings).toHaveBeenCalled());
+  rerender({ c: fix, p: { park: [placeAt('Jardim', fix, 20)] } });
+  await waitFor(() => expect(mockSetNearPlaces).toHaveBeenCalledTimes(1));
+
+  // Next settled search: same place, nothing new — the list is written again.
+  rerender({ c: fix, p: { park: [placeAt('Jardim', fix, 20)] } });
+  await waitFor(() => expect(mockSetNearPlaces).toHaveBeenCalledTimes(2));
+  expect(mockSetNearPlaces).toHaveBeenLastCalledWith('uid-1', 'o-1', [{ name: 'Jardim', poiType: 'park' }]);
+
+  // Saved now: a further search with nothing new writes nothing.
+  rerender({ c: fix, p: { park: [placeAt('Jardim', fix, 20)] } });
+  await act(async () => {});
+  expect(mockSetNearPlaces).toHaveBeenCalledTimes(2);
+  warn.mockRestore();
+});
+
+it('shows the last confirmed count when the latest count write fails', async () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1), endedAt: stamp(2) })]);
+  mockGetOutingTasks.mockResolvedValue([keepsake('pictures', 1)]);
+  const { result } = setup(north(200));
+  await waitFor(() => expect(result.current.keepsakes).toHaveLength(1));
+
+  // 2 is saved, then 3 and 4 both fail: the count goes back to 2, not 3.
+  mockSetKeepsakeCount.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('x')).mockRejectedValueOnce(new Error('y'));
+  await act(async () => {
+    result.current.setKeepsakeCount('pictures', 2);
+    result.current.setKeepsakeCount('pictures', 3);
+    result.current.setKeepsakeCount('pictures', 4);
+  });
+  expect(result.current.keepsakes[0].keepsakeCount).toBe(2);
+  warn.mockRestore();
+});
+
+it('a failed earlier count write never overrides a later saved one', async () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1), endedAt: stamp(2) })]);
+  mockGetOutingTasks.mockResolvedValue([keepsake('pictures', 0)]);
+  const { result } = setup(north(200));
+  await waitFor(() => expect(result.current.keepsakes).toHaveLength(1));
+
+  mockSetKeepsakeCount.mockRejectedValueOnce(new Error('x')).mockResolvedValueOnce(undefined);
+  await act(async () => {
+    result.current.setKeepsakeCount('pictures', 1);
+    result.current.setKeepsakeCount('pictures', 2);
+  });
+  expect(result.current.keepsakes[0].keepsakeCount).toBe(2);
+  warn.mockRestore();
+});
+
+it('does not add a keepsake to a day that is no longer shown', async () => {
+  mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1), endedAt: stamp(2) })]);
+  const { result } = setup(north(200));
+  await waitFor(() => expect(result.current.day?.id).toBe('o-1'));
+
+  let finish: (id: string) => void = () => {};
+  mockAddKeepsake.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+  let adding: Promise<void> = Promise.resolve();
+  act(() => { adding = result.current.addKeepsake('Pictures'); });
+
+  // Midnight: the next read shows no day.
+  mockGetOutings.mockResolvedValue([]);
+  jest.setSystemTime(new Date('2026-12-06T00:05:00'));
+  await act(async () => { await result.current.reload(); });
+  expect(result.current.day).toBeNull();
+
+  await act(async () => { finish('k-late'); await adding; });
+  expect(result.current.keepsakes).toEqual([]);
+});

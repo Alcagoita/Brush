@@ -134,6 +134,18 @@ describe('DaySection — the memory (KAN-416)', () => {
     fireEvent.changeText(screen.getByTestId('keepsake-add'), 'The weather');
     await act(async () => { fireEvent.press(screen.getByTestId('keepsake-add-button')); });
     expect(props.onAddKeepsake).toHaveBeenCalledWith('The weather');
+    expect(screen.getByTestId('keepsake-add').props.value).toBe('');
+  });
+
+  it('puts the typed keepsake back when adding it fails', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const props = memory({ onAddKeepsake: jest.fn().mockRejectedValue(new Error('offline')) });
+    fireEvent.press(screen.getByTestId('day-memory-question'));
+    fireEvent.changeText(screen.getByTestId('keepsake-add'), 'The weather');
+    await act(async () => { fireEvent.press(screen.getByTestId('keepsake-add-button')); });
+    expect(props.onAddKeepsake).toHaveBeenCalledWith('The weather');
+    expect(screen.getByTestId('keepsake-add').props.value).toBe('The weather');
+    warn.mockRestore();
   });
 
   it('never lowers a count below zero', () => {

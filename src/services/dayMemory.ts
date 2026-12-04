@@ -28,8 +28,10 @@ export function isKeepsake(task: Pick<Task, 'kind'>): boolean {
 
 // ─── Near places ─────────────────────────────────────────────────────────────
 
-function sameName(a: string, b: string): boolean {
-  return a.trim().toLocaleLowerCase() === b.trim().toLocaleLowerCase();
+/** Served names are final (the API's answer is the truth): compared exactly,
+ *  stored and shown as served. A blank name is not a name. */
+function isNamed(name: string | undefined): name is string {
+  return !!name && name.trim().length > 0;
 }
 
 /**
@@ -51,10 +53,10 @@ export function nearPlacesFrom(
   for (const [poiType, found] of Object.entries(places)) {
     if (!wanted.has(poiType) || !found) { continue; }
     for (const place of found) {
-      const name = place.name?.trim();
-      if (!name || list.length >= NEAR_PLACES_MAX) { continue; }
+      const name = place.name;
+      if (!isNamed(name) || list.length >= NEAR_PLACES_MAX) { continue; }
       if (getDistanceMeters(at.lat, at.lng, place.lat, place.lng) > HERO_RADIUS_M) { continue; }
-      if (list.some(kept => sameName(kept.name, name))) { continue; }
+      if (list.some(kept => kept.name === name)) { continue; }
       list.push({ name, poiType });
       added = true;
     }
@@ -75,6 +77,11 @@ function hourOf(stamp: Outing['arrivedAt']): number | null {
   return stamp ? stamp.toDate().getHours() : null;
 }
 
+function isoOf(stamp: NonNullable<Outing['endedAt']>): string {
+  const d = stamp.toDate();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
 function weekdayOf(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
   const locale = getCopyLanguage() === 'pt-PT' ? 'pt-PT' : 'en-GB';
@@ -93,7 +100,11 @@ export function dayMemoryCaption(outing: Pick<Outing, 'date' | 'arrivedAt' | 'en
   if (start == null) { return weekday; }
   const end = hourOf(outing.endedAt) ?? start;
   const from = dayPart(start);
-  const to = end < start ? 'evening' : dayPart(end);
+  // A day still open at midnight is closed when the app is next opened, so an
+  // end stamped on a later date says when the app noticed, not when the user
+  // left. All that is known is that the day ran into the evening.
+  const endedLater = outing.endedAt != null && isoOf(outing.endedAt) > outing.date;
+  const to = endedLater ? 'evening' : dayPart(end);
   return COPY.dayMemory.caption(weekday, from, to);
 }
 
@@ -117,8 +128,7 @@ export function writeDayMemory(
   const brushed = brushedTasks.filter(task => task.done && !isKeepsake(task));
   const names: string[] = [];
   const keep = (name: string | undefined) => {
-    const clean = name?.trim();
-    if (clean && !names.some(n => sameName(n, clean))) { names.push(clean); }
+    if (isNamed(name) && !names.includes(name)) { names.push(name); }
   };
   brushed.forEach(task => keep(task.completedPlaceName));
   observedPlaces.forEach(place => keep(place.name));
