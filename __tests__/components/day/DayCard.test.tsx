@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import Svg from 'react-native-svg';
 import { lightPalette, darkPalette } from '../../../src/theme/tokens';
 
@@ -117,6 +117,13 @@ describe('DayCard', () => {
     expect(style.borderTopColor).toBe(lightPalette.dayPaperLine);
     expect(style.justifyContent).toBe('space-between');
     expect(StyleSheet.flatten(screen.getByText('Anything else from today?').props.style).color).toBe(lightPalette.muted);
+  });
+
+  it('keeps the footer outside a pressable card, so its controls are reachable on their own', () => {
+    render(<DayCard state="memory" date="2026-12-05" place="Belém" onLongPress={jest.fn()} footer={<Text>send</Text>} />);
+    const footer = screen.getByTestId('day-card-footer');
+    let node = footer.parent;
+    while (node) { expect(node.props.testID).not.toBe('day-card'); node = node.parent; }
   });
 
   it('renders no footer row when none is given', () => {

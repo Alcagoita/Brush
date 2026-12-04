@@ -73,6 +73,15 @@ beforeEach(() => {
   mockShareImage.mockResolvedValue(undefined);
 });
 
+it('starts one picture however many times the card lays out', async () => {
+  mockCapture.mockReturnValue(new Promise(() => {}));
+  await press();
+  await act(async () => {
+    fireEvent(screen.getByTestId('day-share-offscreen', HIDDEN), 'layout', { nativeEvent: { layout: { height: 420 } } });
+  });
+  expect(mockCapture).toHaveBeenCalledTimes(1);
+});
+
 it('has the send action, named for screen readers', () => {
   render(<DayShareButton day={day} lines={lines} keepsakes={keepsakes} />);
   expect(screen.getByLabelText(COPY.dayMemory.sendA11y)).toBeTruthy();

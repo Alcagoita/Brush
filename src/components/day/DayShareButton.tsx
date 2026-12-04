@@ -25,9 +25,12 @@ export default function DayShareButton(props: DayShareCardProps) {
   const shotRef = useRef<View>(null);
   // One picture at a time: a second tap while one is being made does nothing.
   const busy = useRef(false);
+  // A capture is under way: repeated layout events start no second one.
+  const capturing = useRef(false);
 
   const finish = useCallback(() => {
     busy.current = false;
+    capturing.current = false;
     setMaking(false);
   }, []);
 
@@ -40,7 +43,8 @@ export default function DayShareButton(props: DayShareCardProps) {
   // The card is laid out: its height is known, so the picture is the card's
   // own proportions at SHARE_IMAGE_WIDTH pixels wide.
   const onLaidOut = useCallback((height: number) => {
-    if (!shotRef.current || height <= 0) { return; }
+    if (!shotRef.current || height <= 0 || capturing.current) { return; }
+    capturing.current = true;
     captureRef(shotRef, {
       format: 'png',
       result: 'tmpfile',
