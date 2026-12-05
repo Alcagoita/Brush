@@ -158,6 +158,18 @@ describe('KAN-568 area assignment job', () => {
     expect(batch.body.scopes.map((s: { scopeKey: string }) => s.scopeKey).sort()).toEqual(['eyck', 'eycs']);
   });
 
+  it('an emit can skip named places, and only an emit can', async () => {
+    const env = envFor(schemaDb());
+    expect((await start(env, { mode: 'dry_run', release: '2026-10-21.0', excludeIds: ['a'] })).status).toBe(409);
+    const dry = await finishDryRun(env, key => (key === 'eycs' ? 1 : 0));
+    expect((await start(env, { mode: 'emit', sourceRunId: dry, excludeIds: [] })).status).toBe(409);
+    expect((await start(env, { mode: 'emit', sourceRunId: dry, excludeIds: ['has space'] })).status).toBe(409);
+    const emit = await start(env, { mode: 'emit', sourceRunId: dry, excludeIds: ['id-1', 'id-2'] });
+    expect(emit.status).toBe(200);
+    const batch = await claim(env, emit.body.runId);
+    expect(batch.body.excludeIds).toEqual(['id-1', 'id-2']);
+  });
+
   it('a normal run carries no narrow options', async () => {
     const env = envFor(schemaDb());
     const runId = (await start(env, { mode: 'dry_run', release: '2026-10-21.0' })).body.runId;

@@ -225,6 +225,24 @@ class EmitTest(unittest.TestCase):
         self.assertTrue(first[0].startswith('INSERT OR REPLACE INTO area '))
         self.assertTrue(any(s.startswith('INSERT OR REPLACE INTO area_cell') for s in first))
 
+    def test_an_excluded_place_is_never_written(self):
+        d1, r2 = FakeD1(), FakeR2()
+        r2.objects[job.key_for('dry', 'eyck')] = gzip.compress(json.dumps(self.decisions(['keep-1', 'skip-me', 'keep-2'])).encode())
+        with tempfile.TemporaryDirectory() as work:
+            summary, _ = job.emit_scope({'scopeKey': 'eyck'}, 'dry', RELEASE, d1, r2, work, ['skip-me'])
+        sql = '\n'.join(s for batch in d1.writes for s in batch)
+        self.assertIn('keep-1', sql)
+        self.assertIn('keep-2', sql)
+        self.assertNotIn('skip-me', sql)
+
+    def test_excluding_every_place_of_an_area_writes_no_update_for_it(self):
+        d1, r2 = FakeD1(), FakeR2()
+        r2.objects[job.key_for('dry', 'eyck')] = gzip.compress(json.dumps(self.decisions(['only'])).encode())
+        with tempfile.TemporaryDirectory() as work:
+            summary, _ = job.emit_scope({'scopeKey': 'eyck'}, 'dry', RELEASE, d1, r2, work, ['only'])
+        self.assertEqual(summary['written'], 0)
+        self.assertFalse(any(s.startswith('UPDATE') for batch in d1.writes for s in batch))
+
     def test_a_transient_failure_is_retried_not_lost(self):
         original = job.time.sleep
         job.time.sleep = lambda s: None

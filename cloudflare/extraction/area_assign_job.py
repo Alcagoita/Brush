@@ -146,6 +146,16 @@ def dry_run_scope(scope, release, run_id, d1, r2, work_dir, options=None):
     return dict(summary, written=0), key
 
 
+def without_excluded(decisions, exclude_ids):
+    """The decisions minus places the owner decided to leave without an area."""
+    if not exclude_ids:
+        return decisions
+    skip = set(exclude_ids)
+    members = {t: {a: [i for i in ids if i not in skip] for a, ids in by.items()} for t, by in decisions['members'].items()}
+    members = {t: {a: ids for a, ids in by.items() if ids} for t, by in members.items()}
+    return dict(decisions, members={t: by for t, by in members.items() if by})
+
+
 def emit_statements(decisions, release):
     """The writes of one scope: area rows, cell rows, then guarded updates."""
     statements = [aa.area_statement(a, release) for a in decisions['areas']]
@@ -168,14 +178,14 @@ def apply_in_batches(d1, statements):
     return changes
 
 
-def emit_scope(scope, source_run_id, release, d1, r2, work_dir):
+def emit_scope(scope, source_run_id, release, d1, r2, work_dir, exclude_ids=None):
     local = os.path.join(work_dir, f"area-emit-{scope['scopeKey']}.json.gz")
     r2.download_file(key_for(source_run_id, scope['scopeKey']), local)
     with gzip.open(local, 'rt', encoding='utf-8') as handle:
         report = json.load(handle)
     if report['release'] != release:
         raise RuntimeError(f"decisions were made on release {report['release']}, this run applies {release}")
-    statements, updates = emit_statements(report['decisions'], release)
+    statements, updates = emit_statements(without_excluded(report['decisions'], exclude_ids), release)
     apply_in_batches(d1, statements)
     written = sum(apply_in_batches(d1, [s for _, s in updates]))
     summary = report['summary']
@@ -207,7 +217,7 @@ def run_batch(run_id, d1, r2, worker, work_dir='/tmp'):
                 break
             try:
                 if claim.get('mode') == 'emit':
-                    summary, report = emit_scope(scope, claim['sourceRunId'], release, d1, r2, work_dir)
+                    summary, report = emit_scope(scope, claim['sourceRunId'], release, d1, r2, work_dir, claim.get('excludeIds'))
                 else:
                     summary, report = dry_run_scope(scope, release, run_id, d1, r2, work_dir, options)
                 worker.area_assign_completed(run_id, scope['scopeKey'], worker_id, summary, report)

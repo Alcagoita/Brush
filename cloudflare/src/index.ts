@@ -3048,6 +3048,7 @@ export default {
           nearestMetres: body.nearestMetres === undefined ? undefined : body.nearestMetres as number,
           tables: body.tables === undefined ? undefined : Array.isArray(body.tables) ? body.tables.map(String) : [],
           scopeKeys: body.scopeKeys === undefined ? undefined : Array.isArray(body.scopeKeys) ? body.scopeKeys.map(String) : [],
+          excludeIds: body.excludeIds === undefined ? undefined : Array.isArray(body.excludeIds) ? body.excludeIds.map(String) : [],
         });
         if ('error' in started) return json({ error: started.error }, 409);
         if (started.started) triggerBuild(env, ctx, 'area-assign', started.runId, undefined, started.runId);

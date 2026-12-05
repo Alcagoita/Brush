@@ -610,7 +610,8 @@ CREATE TABLE IF NOT EXISTS area_assign_run (
   cancel_requested       INTEGER NOT NULL DEFAULT 0 CHECK (cancel_requested IN (0, 1)),
   last_error             TEXT,
   nearest_m              INTEGER,
-  tables                 TEXT
+  tables                 TEXT,
+  exclude_ids            TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_area_assign_one_running
   ON area_assign_run (country_code) WHERE status = 'running';
