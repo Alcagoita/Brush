@@ -112,6 +112,8 @@ describe('migration 0042 — curated_poi provenance', () => {
     db.exec('ALTER TABLE curated_poi ADD COLUMN name_local TEXT; ALTER TABLE curated_poi ADD COLUMN name_en TEXT; ALTER TABLE curated_poi ADD COLUMN name_local_lang TEXT;');
     db.exec(readFileSync(join(ROOT, 'migrations', '0055_curated_country_code.sql'), 'utf8'));
     db.exec(readFileSync(join(ROOT, 'migrations', '0057_curated_names_json.sql'), 'utf8'));
+    // KAN-568: the area column and its index.
+    db.exec('ALTER TABLE curated_poi ADD COLUMN area_id TEXT; CREATE INDEX IF NOT EXISTS idx_curated_poi_area_type ON curated_poi (area_id, primary_poi_type);');
     const columns = (database: DatabaseSync) =>
       (database.prepare('PRAGMA table_info(curated_poi)').all() as Array<{ name: string }>).map(column => column.name);
     expect(columns(db)).toEqual(columns(schemaDb()));

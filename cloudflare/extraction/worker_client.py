@@ -32,6 +32,26 @@ def _post(path, body):
             time.sleep(attempt + 1)
     raise last_error
 
+def _post_patient(path, body, attempts=4):
+    """KAN-568. State transitions that must not be lost when D1 is briefly
+    overloaded ("Too many resources consumed within a 10 second window"):
+    the call and three retries, waiting longer between tries. HTTP 429 is stop."""
+    last_error = None
+    for attempt in range(attempts):
+        try:
+            res = requests.post(f'{_base_url()}{path}', headers=_headers(), json=body, timeout=30)
+            if res.status_code < 500:
+                res.raise_for_status()
+                return res.json()
+            last_error = requests.HTTPError(f'{res.status_code}: {res.text[:500]}')
+        except requests.RequestException as error:
+            if isinstance(error, requests.HTTPError) and error.response is not None and error.response.status_code == 429:
+                raise
+            last_error = error
+        if attempt < attempts - 1:
+            time.sleep(min(15 * (attempt + 1), 60))
+    raise last_error
+
 def build_complete(place_id, build_id, rows_loaded, rows_skipped, r2_key, extent=None, deduplicated=0):
     """extent, when given: {'min_lat','max_lat','min_lng','max_lng'} — the
     Worker writes these onto the Place row (KAN-354 AC3). Omitted (None)
@@ -274,6 +294,40 @@ def landmark_cleanup_release(run_id, worker_id):
 def landmark_cleanup_running(run_id):
     """Is the run still running (not cancelled or finished)? Read before each emit area."""
     res = requests.get(f'{_base_url()}/internal/landmark-cleanup/status', headers=_headers(), params={'runId': run_id}, timeout=30)
+    res.raise_for_status()
+    body = res.json()
+    return body.get('status') == 'running' and not body.get('cancel_requested')
+
+
+# KAN-568 — area assignment job (src/areaAssign.ts, area_assign_job.py).
+def area_assign_claim(run_id, worker_id, batch_size, job_version):
+    return _post_patient('/internal/area-assign/claim', {
+        'runId': run_id, 'workerId': worker_id, 'batchSize': batch_size, 'jobVersion': job_version,
+    })
+
+
+def area_assign_completed(run_id, scope_key, worker_id, summary, report_r2_key):
+    return _post_patient('/internal/area-assign/scope-result', {
+        'runId': run_id, 'scopeKey': scope_key, 'workerId': worker_id, 'status': 'completed',
+        'places': summary['places'], 'assigned': summary['assigned'], 'nearest': summary['nearest'],
+        'leftEmpty': summary['left_empty'], 'written': summary['written'], 'areas': summary['areas'],
+        'reportR2Key': report_r2_key,
+    })
+
+
+def area_assign_failed(run_id, scope_key, worker_id, error):
+    return _post_patient('/internal/area-assign/scope-result', {
+        'runId': run_id, 'scopeKey': scope_key, 'workerId': worker_id, 'status': 'failed', 'error': error,
+    })
+
+
+def area_assign_release(run_id, worker_id):
+    return _post_patient('/internal/area-assign/batch-release', {'runId': run_id, 'workerId': worker_id})
+
+
+def area_assign_running(run_id):
+    """Is the run still running (not cancelled or finished)? Read before each emit scope."""
+    res = requests.get(f'{_base_url()}/internal/area-assign/status', headers=_headers(), params={'runId': run_id}, timeout=30)
     res.raise_for_status()
     body = res.json()
     return body.get('status') == 'running' and not body.get('cancel_requested')
