@@ -44,7 +44,7 @@ from classify_and_load import sql_escape  # noqa: E402
 # The Worker hands scopes only to a container running at least the version it
 # requires (src/areaAssign.ts AREA_ASSIGN_JOB_VERSION). Bump both together.
 JOB_VERSION = 1
-BATCH_SIZE = 4          # scopes per batch; cron starts the next one
+BATCH_SIZE = 12         # scopes per batch; cron starts the next one
 PAGE = 5000
 WRITE_BATCH = 50        # the d1.internal limit on statements per request
 MARGIN_DEG = 0.002      # beyond the cell, so a polygon or a near area across its edge is seen

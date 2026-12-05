@@ -76,9 +76,9 @@ describe('KAN-568 area assignment job', () => {
   it('claims at most the batch size and gives a second worker nothing while the lock holds', async () => {
     const env = envFor(schemaDb());
     const runId = (await start(env, { mode: 'dry_run', release: '2026-10-21.0' })).body.runId;
-    const first = await claim(env, runId);
+    const first = await claim(env, runId, { batchSize: 99 });
     expect(first.body.locked).toBe(true);
-    expect(first.body.scopes).toHaveLength(4);
+    expect(first.body.scopes).toHaveLength(12);
     expect(first.body.mode).toBe('dry_run');
     const other = await call(env, post('/internal/area-assign/claim', { runId, workerId: 'w2', batchSize: 4, jobVersion: V }));
     expect(other.body.locked).toBe(false);

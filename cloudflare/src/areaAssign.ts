@@ -15,9 +15,9 @@ import { encodeGeohash } from './geohash';
  * emit run replays one finished dry run's decisions, so what was reviewed is
  * exactly what is written.
  */
-export const AREA_ASSIGN_BATCH_SIZE = 4;
-export const AREA_ASSIGN_LEASE_MS = 20 * 60 * 1_000;
-export const AREA_ASSIGN_LOCK_MS = 25 * 60 * 1_000;
+export const AREA_ASSIGN_BATCH_SIZE = 12;
+export const AREA_ASSIGN_LEASE_MS = 45 * 60 * 1_000;
+export const AREA_ASSIGN_LOCK_MS = 50 * 60 * 1_000;
 export const AREA_ASSIGN_MAX_ATTEMPTS = 3;
 export const AREA_ASSIGN_COUNTRIES = ['PT'] as const;
 /**
