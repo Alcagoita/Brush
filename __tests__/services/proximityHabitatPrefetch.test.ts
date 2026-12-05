@@ -252,6 +252,23 @@ describe('KAN-342: source-aware identity + source/coverageStatus threading', () 
     }
   });
 
+  it("KAN-569: a hit is recorded with its own area, and with the search's city only where the API named none", async () => {
+    mockCloudflarePoiAllProxy.mockResolvedValueOnce({
+      placeName: 'Lisboa',
+      results: {
+        atm: [
+          { poi_id: 'gers-1', source: 'overture', name: 'ATM Belém', area_name: 'Belém', lat: 0.0002, lng: 0, primary_poi_type: 'atm', brand: null, category_label: null, address: null, open_min: null, close_min: null, distanceMeters: 22, attributes: {} },
+          { poi_id: 'gers-2', source: 'overture', name: 'ATM Elsewhere', area_name: null, lat: 0.0003, lng: 0, primary_poi_type: 'atm', brand: null, category_label: null, address: null, open_min: null, close_min: null, distanceMeters: 33, attributes: {} },
+        ],
+      },
+    });
+
+    await runProximitySearch('uid-1', [makeTask({ poi: 'atm' })], jest.fn());
+
+    expect(mockRecordLiveResult).toHaveBeenCalledWith(expect.objectContaining({ name: 'ATM Belém', areaName: 'Belém' }));
+    expect(mockRecordLiveResult).toHaveBeenCalledWith(expect.objectContaining({ name: 'ATM Elsewhere', areaName: 'Lisboa' }));
+  });
+
   it('AC: source and coverageStatus are exposed via getLastPoiSearchState, degraded computed not stored', async () => {
     mockAtmSearchResponse();
 

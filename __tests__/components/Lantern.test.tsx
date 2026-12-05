@@ -9,7 +9,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { render, screen, fireEvent } from '@testing-library/react-native';
-import Lantern from '../../src/components/Lantern';
+import Lantern, { restLabelSize } from '../../src/components/Lantern';
 import type { LanternState } from '../../src/utils/lantern';
 import { COPY } from '../../src/constants/copy';
 import { SECTION_H_COLLAPSED, SECTION_H_REST } from '../../src/screens/TodayScreen/constants';
@@ -31,6 +31,41 @@ jest.mock('react-native-reanimated', () => {
 });
 
 const PLACES = COPY.tripPlanner.placesIKnowTitle;
+
+describe('Lantern — an area name that is long (KAN-569)', () => {
+  it('steps the rest label down in size, 32.4 then 26 then a floor of 22', () => {
+    expect(restLabelSize('Belém')).toBe(32.4);
+    expect(restLabelSize('Alcobaça')).toBe(32.4);
+    expect(restLabelSize('Vila Nova de Gaia')).toBe(26);
+    expect(restLabelSize('União das freguesias de Santo António')).toBe(22);
+    expect(restLabelSize('A'.repeat(200))).toBe(22);
+  });
+
+  it('applies the step to the area word and keeps the full name on screen and for a screen reader', () => {
+    const long = 'União das freguesias de Santo António';
+    render(<Lantern state={{ kind: 'outside', cityName: long }} reduceMotionOverride />);
+    const flat = StyleSheet.flatten(screen.getByText(long).props.style);
+    expect(flat.fontSize).toBe(22);
+    expect(flat.lineHeight).toBe(23);
+    expect(screen.getByLabelText(COPY.lantern.placesPillA11y(long))).toBeTruthy();
+  });
+
+  it('leaves a short name, and every other state, at the full size', () => {
+    render(<Lantern state={{ kind: 'outside', cityName: 'Belém' }} reduceMotionOverride />);
+    expect(StyleSheet.flatten(screen.getByText('Belém').props.style).fontSize).toBe(32.4);
+  });
+
+  it('never fits the Home word: it keeps its own size', () => {
+    render(<Lantern state={{ kind: 'home' }} reduceMotionOverride />);
+    expect(StyleSheet.flatten(screen.getByText(COPY.lantern.home).props.style).fontSize).toBe(32.4);
+  });
+
+  it('says "Out and about" (pt-PT "Por aí") when no name is known, never the old status word', () => {
+    expect(COPY.lantern.outside).toBe('Out and about');
+    render(<Lantern state={{ kind: 'outside', cityName: null }} reduceMotionOverride />);
+    expect(screen.getByText('Out and about')).toBeTruthy();
+  });
+});
 
 describe('Lantern — states (KAN-301 AC1)', () => {
   const cases: Array<{ name: string; state: LanternState; label: string; pill: string }> = [

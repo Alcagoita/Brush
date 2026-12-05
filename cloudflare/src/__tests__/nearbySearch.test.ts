@@ -133,7 +133,7 @@ function fakeDb(
           }
           return { results };
         }
-        if (trimmed.startsWith('SELECT source_id, dedupe_name, name, lat, lng, primary_poi_type, address, is_demo_zone')) {
+        if (trimmed.startsWith('SELECT multibanco_poi.source_id')) {
           return { results: multibancoPois.map(p => ({
             ...p, dedupe_name: p.name.toLowerCase(), lat: LAT, lng: LNG, address: 'Odivelas', is_demo_zone: p.is_demo_zone ?? 0,
           })) };

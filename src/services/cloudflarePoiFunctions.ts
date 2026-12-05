@@ -61,6 +61,8 @@ interface PoiAllResponse {
     name_local_lang?: string | null;
     names?: Record<string, string>;
     country_code?: string | null;
+    /** KAN-569: the smallest named area this place sits in, as served. Null where none is known; absent from an older Worker. */
+    area_name?: string | null;
     lat: number;
     lng: number;
     primary_poi_type: string;
