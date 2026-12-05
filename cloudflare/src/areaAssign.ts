@@ -16,8 +16,8 @@ import { encodeGeohash } from './geohash';
  * exactly what is written.
  */
 export const AREA_ASSIGN_BATCH_SIZE = 12;
-export const AREA_ASSIGN_LEASE_MS = 45 * 60 * 1_000;
-export const AREA_ASSIGN_LOCK_MS = 50 * 60 * 1_000;
+export const AREA_ASSIGN_LEASE_MS = 25 * 60 * 1_000;
+export const AREA_ASSIGN_LOCK_MS = 25 * 60 * 1_000;
 export const AREA_ASSIGN_MAX_ATTEMPTS = 3;
 export const AREA_ASSIGN_COUNTRIES = ['PT'] as const;
 /**
@@ -207,7 +207,19 @@ export async function completeAreaAssignScope(env: Env, options: {
      WHERE run_id = ? AND scope_key = ? AND worker_id = ? AND status = 'running'`,
   ).bind(iso(options.now), options.places, options.assigned, options.nearest, options.leftEmpty, options.written,
     options.areas, options.reportR2Key, options.runId, options.scopeKey, options.workerId).run();
-  if (result.meta.changes === 1) return true;
+  if (result.meta.changes === 1) {
+    // Progress renews the batch: a container that goes silent loses its lock and its
+    // scopes 25 minutes after its LAST scope, not after the first one it claimed.
+    const until = iso(options.now + AREA_ASSIGN_LEASE_MS);
+    await env.REGISTRY_DB.batch([
+      env.REGISTRY_DB.prepare('UPDATE area_assign_run SET batch_lease_expires_at = ? WHERE run_id = ? AND batch_worker_id = ?')
+        .bind(until, options.runId, options.workerId),
+      env.REGISTRY_DB.prepare(
+        "UPDATE area_assign_scope SET lease_expires_at = ? WHERE run_id = ? AND worker_id = ? AND status = 'running'",
+      ).bind(until, options.runId, options.workerId),
+    ]);
+    return true;
+  }
   // The same completion, retried because its response was lost: already recorded.
   const done = await env.REGISTRY_DB.prepare(
     `SELECT 1 AS ok FROM area_assign_scope WHERE run_id = ? AND scope_key = ? AND status = 'completed'

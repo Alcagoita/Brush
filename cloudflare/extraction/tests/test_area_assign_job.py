@@ -18,6 +18,9 @@ import area_assign_job as job  # noqa: E402
 import assign_areas as aa  # noqa: E402
 
 RELEASE = '2026-10-21.0'
+job.WRITE_PAUSE_S = 0  # no real waiting in tests
+import types
+job.time = types.SimpleNamespace(sleep=lambda seconds: None)  # this module only; the real time module is untouched
 
 
 class FakeD1:
@@ -192,6 +195,26 @@ class EmitTest(unittest.TestCase):
             job.time.sleep = original
         self.assertEqual(summary['written'], 1)
 
+    def test_an_overloaded_d1_is_waited_out_not_given_up_on(self):
+        waits = []
+        original = job.time.sleep
+        job.time.sleep = waits.append
+
+        class Overloaded(FakeD1):
+            def execute_many(self, statements):
+                if not waits:
+                    raise RuntimeError('D1 outbound batch failed (500): D1 DB is overloaded. Too many resources')
+                return super().execute_many(statements)
+        try:
+            d1, r2 = Overloaded(), FakeR2()
+            r2.objects[job.key_for('dry', 'eyck')] = gzip.compress(json.dumps(self.decisions(['a'])).encode())
+            with tempfile.TemporaryDirectory() as work:
+                summary, _ = job.emit_scope({'scopeKey': 'eyck'}, 'dry', RELEASE, d1, r2, work)
+        finally:
+            job.time.sleep = original
+        self.assertEqual(summary['written'], 1)
+        self.assertGreaterEqual(waits[0], 15)  # a long wait, not the 2 s of a plain failure
+
     def test_decisions_from_another_release_are_refused(self):
         with self.assertRaises(RuntimeError):
             self.emit(self.decisions(['a']), release='2026-11-01.0')
@@ -251,6 +274,25 @@ class RunBatchTest(unittest.TestCase):
             result = job.run_batch('r', FakeD1(), FakeR2(), worker, work)
         self.assertEqual(result['done'], 0)
         self.assertEqual(worker.released, 1)
+
+
+class SurvivesReportFailureTest(unittest.TestCase):
+    def test_a_report_that_cannot_be_sent_still_releases_the_batch(self):
+        worker = FakeWorker({'locked': True, 'mode': 'dry_run', 'release': RELEASE, 'sourceRunId': None,
+                             'scopes': [{'scopeKey': 'eyck', 'seq': 0}, {'scopeKey': 'eycn', 'seq': 1}]})
+
+        def broken(*args):
+            raise RuntimeError('500: D1 DB is overloaded')
+        worker.area_assign_completed = broken
+        worker.area_assign_failed = broken
+        original = aa.run_duckdb
+        aa.run_duckdb = divisions(lambda k: [BELEM])
+        try:
+            with tempfile.TemporaryDirectory() as work:
+                job.run_batch('r', FakeD1({'overture_poi': [{'id': 'o1', 'lat': 38.7, 'lng': -9.2}]}), FakeR2(), worker, work)
+        finally:
+            aa.run_duckdb = original
+        self.assertEqual(worker.released, 1)  # never dies holding the lock
 
 
 class BoundsTest(unittest.TestCase):

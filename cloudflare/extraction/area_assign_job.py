@@ -46,7 +46,8 @@ from classify_and_load import sql_escape  # noqa: E402
 JOB_VERSION = 1
 BATCH_SIZE = 12         # scopes per batch; cron starts the next one
 PAGE = 5000
-WRITE_BATCH = 50        # the d1.internal limit on statements per request
+WRITE_BATCH = 50           # the d1.internal limit on statements per request
+WRITE_PAUSE_S = 1.0        # between write requests, so a burst does not overload D1
 MARGIN_DEG = 0.002      # beyond the cell, so a polygon or a near area across its edge is seen
 PREFIX = 'reviews/kan-568/area-assign'
 COUNTRY = 'PT'
@@ -58,14 +59,15 @@ def key_for(run_id, scope_key):
 
 def _retry(call, *args):
     """7403/7500 happen on a valid binding: three tries, then fail with the text. 429 is stop."""
-    for attempt in range(3):
+    for attempt in range(6):
         try:
             return call(*args)
         except Exception as error:  # d1_client.D1Error, requests errors
             text = str(error)
-            if '429' in text or attempt == 2:
+            if '429' in text or attempt == 5:
                 raise
-            time.sleep(2 * (attempt + 1))
+            # "D1 DB is overloaded ... 10 second window" clears by waiting, not by retrying at once.
+            time.sleep(15 * (attempt + 1) if 'overloaded' in text else 2 * (attempt + 1))
 
 
 def scope_box(scope_key):
@@ -152,6 +154,7 @@ def apply_in_batches(d1, statements):
         meta = _retry(d1.execute_many, statements[start:start + WRITE_BATCH])
         metas = meta if isinstance(meta, list) else [meta]
         changes += [int((m or {}).get('changes', 0)) for m in metas]
+        time.sleep(WRITE_PAUSE_S)  # KAN-568: a heavy burst overloads D1 for a 10 second window
     return changes
 
 
@@ -204,8 +207,17 @@ def run_batch(run_id, d1, r2, worker, work_dir='/tmp'):
                 traceback.print_exc()
                 if '429' in str(error):
                     break
-                worker.area_assign_failed(run_id, scope['scopeKey'], worker_id, f'{type(error).__name__}: {error}')
+                try:
+                    worker.area_assign_failed(run_id, scope['scopeKey'], worker_id, f'{type(error).__name__}: {error}')
+                except Exception:
+                    # Never die holding the lock: the release below puts the scope back.
+                    traceback.print_exc()
+                    break
     finally:
-        released = worker.area_assign_release(run_id, worker_id)
+        try:
+            released = worker.area_assign_release(run_id, worker_id)
+        except Exception:
+            traceback.print_exc()
+            released = {'finalized': False}
     print(f"[area-assign] {run_id}: {done} of {len(scopes)} scopes this batch; finalized={released.get('finalized')}")
     return {'locked': True, 'done': done, 'released': released}

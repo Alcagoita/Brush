@@ -128,6 +128,21 @@ describe('KAN-568 area assignment job', () => {
     expect(batch.body.release).toBe('2026-10-21.0'); // the dry run's, not the one sent with the emit
   });
 
+  it('a finished scope renews the batch lock and the leases of the scopes still to do', async () => {
+    const db = schemaDb();
+    const env = envFor(db);
+    const runId = (await start(env, { mode: 'dry_run', release: '2026-10-21.0' })).body.runId;
+    const batch = await claim(env, runId, { batchSize: 99 });
+    const lockBefore = (db.prepare('SELECT batch_lease_expires_at AS t FROM area_assign_run WHERE run_id = ?').get(runId) as { t: string }).t;
+    await new Promise(resolve => setTimeout(resolve, 20));
+    await complete(env, runId, batch.body.scopes[0].scopeKey, 1);
+    const lockAfter = (db.prepare('SELECT batch_lease_expires_at AS t FROM area_assign_run WHERE run_id = ?').get(runId) as { t: string }).t;
+    expect(lockAfter > lockBefore).toBe(true);
+    const leases = db.prepare("SELECT DISTINCT lease_expires_at AS t FROM area_assign_scope WHERE run_id = ? AND status = 'running'").all(runId) as Array<{ t: string }>;
+    expect(leases).toHaveLength(1);
+    expect(leases[0].t).toBe(lockAfter);
+  });
+
   it('cancel stops further claims', async () => {
     const env = envFor(schemaDb());
     const runId = (await start(env, { mode: 'dry_run', release: '2026-10-21.0' })).body.runId;
