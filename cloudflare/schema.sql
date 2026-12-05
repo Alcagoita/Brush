@@ -608,7 +608,9 @@ CREATE TABLE IF NOT EXISTS area_assign_run (
   batch_worker_id        TEXT,
   batch_lease_expires_at TEXT,
   cancel_requested       INTEGER NOT NULL DEFAULT 0 CHECK (cancel_requested IN (0, 1)),
-  last_error             TEXT
+  last_error             TEXT,
+  nearest_m              INTEGER,
+  tables                 TEXT
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_area_assign_one_running
   ON area_assign_run (country_code) WHERE status = 'running';

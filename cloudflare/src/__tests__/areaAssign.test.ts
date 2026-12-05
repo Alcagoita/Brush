@@ -143,6 +143,29 @@ describe('KAN-568 area assignment job', () => {
     expect(leases[0].t).toBe(lockAfter);
   });
 
+  it('a narrow pass: only the named cells, tables and radius, capped at one kilometre', async () => {
+    const env = envFor(schemaDb());
+    expect((await start(env, { mode: 'dry_run', release: '2026-10-21.0', nearestMetres: 10000 })).status).toBe(409);
+    expect((await start(env, { mode: 'dry_run', release: '2026-10-21.0', tables: ['poi'] })).status).toBe(409);
+    expect((await start(env, { mode: 'dry_run', release: '2026-10-21.0', scopeKeys: ['not-a-cell'] })).status).toBe(409);
+    expect((await start(env, { mode: 'emit', sourceRunId: 'x', nearestMetres: 500 })).status).toBe(409);
+    const started = await start(env, { mode: 'dry_run', release: '2026-10-21.0', nearestMetres: 1000, tables: ['overture_poi'], scopeKeys: ['eycs', 'eyck', 'eycs'] });
+    expect(started.status).toBe(200);
+    expect(started.body.counts.total).toBe(2);
+    const batch = await claim(env, started.body.runId);
+    expect(batch.body.nearestMetres).toBe(1000);
+    expect(batch.body.tables).toEqual(['overture_poi']);
+    expect(batch.body.scopes.map((s: { scopeKey: string }) => s.scopeKey).sort()).toEqual(['eyck', 'eycs']);
+  });
+
+  it('a normal run carries no narrow options', async () => {
+    const env = envFor(schemaDb());
+    const runId = (await start(env, { mode: 'dry_run', release: '2026-10-21.0' })).body.runId;
+    const batch = await claim(env, runId);
+    expect(batch.body.nearestMetres).toBeNull();
+    expect(batch.body.tables).toBeNull();
+  });
+
   it('cancel stops further claims', async () => {
     const env = envFor(schemaDb());
     const runId = (await start(env, { mode: 'dry_run', release: '2026-10-21.0' })).body.runId;

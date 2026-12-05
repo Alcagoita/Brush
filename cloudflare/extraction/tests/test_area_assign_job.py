@@ -157,6 +157,45 @@ class DryRunTest(unittest.TestCase):
         self.assertEqual(r2.objects, {})
 
 
+class NarrowPassTest(unittest.TestCase):
+    def run_narrow(self, options, places):
+        seen = {}
+        d1, r2 = FakeD1(places), FakeR2()
+        original = aa.run_duckdb
+
+        def spy(statements):
+            seen['sql'] = '\n'.join(statements)
+            divisions(lambda k: [BELEM])(statements)
+        aa.run_duckdb = spy
+        try:
+            with tempfile.TemporaryDirectory() as work:
+                summary, key = job.dry_run_scope({'scopeKey': 'eyck'}, RELEASE, 'run-1', d1, r2, work, options)
+        finally:
+            aa.run_duckdb = original
+        return summary, key, d1, r2, seen['sql']
+
+    def test_a_wider_radius_is_used_and_no_cells_are_written(self):
+        places = {'overture_poi': [{'id': 'o1', 'lat': 38.7, 'lng': -9.2}]}
+        summary, key, d1, r2, sql = self.run_narrow({'nearestMetres': 1000, 'tables': ['overture_poi']}, places)
+        self.assertIn('1000', sql)
+        report = json.loads(gzip.decompress(r2.objects[key]))
+        self.assertEqual(report['decisions']['cells'], {})
+        self.assertEqual(summary['assigned'], 1)
+
+    def test_only_the_named_tables_are_read(self):
+        places = {'overture_poi': [{'id': 'o1', 'lat': 38.7, 'lng': -9.2}],
+                  'curated_poi': [{'id': 'c1', 'lat': 38.7, 'lng': -9.2}]}
+        summary, _, d1, _, _ = self.run_narrow({'nearestMetres': 1000, 'tables': ['overture_poi']}, places)
+        self.assertEqual(summary['places'], 1)
+        self.assertTrue(all('FROM curated_poi' not in q and 'FROM multibanco_poi' not in q for q in d1.selects))
+
+    def test_the_radius_can_never_go_past_one_kilometre(self):
+        places = {'overture_poi': [{'id': 'o1', 'lat': 38.7, 'lng': -9.2}]}
+        *_, sql = self.run_narrow({'nearestMetres': 9999, 'tables': ['overture_poi']}, places)
+        self.assertIn('1000', sql)
+        self.assertNotIn('9999', sql)
+
+
 class EmitTest(unittest.TestCase):
     def decisions(self, ids):
         return {'release': RELEASE, 'scope': 'eyck',

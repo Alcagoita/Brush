@@ -96,10 +96,34 @@ export async function areaAssignCounts(env: Env, runId: string, now: number) {
  * only the completed cells of `sourceRunId` that have something to assign.
  * One run at a time per country.
  */
+export const AREA_ASSIGN_TABLES = ['overture_poi', 'curated_poi', 'multibanco_poi'] as const;
+export const AREA_ASSIGN_MAX_NEAREST_M = 1_000;
+const GEOHASH_4 = /^[0-9b-hjkmnp-z]{4}$/;
+
 export async function startAreaAssign(
-  env: Env, options: { countryCode: string; mode: AreaAssignMode; sourceRunId?: string; release?: string; now: number },
+  env: Env, options: {
+    countryCode: string; mode: AreaAssignMode; sourceRunId?: string; release?: string; now: number;
+    // A narrow follow-up pass (dry run only): a wider nearest-area radius, some tables, some cells.
+    nearestMetres?: number; tables?: string[]; scopeKeys?: string[];
+  },
 ) {
   const { countryCode, mode, now } = options;
+  const narrow = options.nearestMetres !== undefined || options.tables !== undefined || options.scopeKeys !== undefined;
+  if (narrow) {
+    if (mode !== 'dry_run') return { error: 'a narrow pass is a dry run; an emit copies its source run' as string };
+    if (options.nearestMetres !== undefined &&
+        !(Number.isInteger(options.nearestMetres) && options.nearestMetres >= 1 && options.nearestMetres <= AREA_ASSIGN_MAX_NEAREST_M)) {
+      return { error: `nearestMetres must be a whole number from 1 to ${AREA_ASSIGN_MAX_NEAREST_M}` as string };
+    }
+    if (options.tables !== undefined &&
+        !(options.tables.length > 0 && options.tables.every(t => (AREA_ASSIGN_TABLES as readonly string[]).includes(t)))) {
+      return { error: `tables must be some of ${AREA_ASSIGN_TABLES.join(', ')}` as string };
+    }
+    if (options.scopeKeys !== undefined &&
+        !(options.scopeKeys.length > 0 && options.scopeKeys.length <= 200 && options.scopeKeys.every(k => GEOHASH_4.test(k)))) {
+      return { error: 'scopeKeys must be 1 to 200 geohash-4 cells' as string };
+    }
+  }
   const busy = await env.REGISTRY_DB.prepare(
     "SELECT run_id FROM area_assign_run WHERE country_code = ? AND status = 'running'",
   ).bind(countryCode).first<{ run_id: string }>();
@@ -122,11 +146,12 @@ export async function startAreaAssign(
   // The run and its scopes in one D1 batch (one transaction): cron can never see a
   // running run with no scopes and finalize it.
   const statements = [env.REGISTRY_DB.prepare(
-    `INSERT INTO area_assign_run (run_id, country_code, mode, source_run_id, release, status, started_at)
-     VALUES (?, ?, ?, ?, ?, 'running', ?)`,
-  ).bind(runId, countryCode, mode, mode === 'emit' ? options.sourceRunId : null, release, iso(now))];
+    `INSERT INTO area_assign_run (run_id, country_code, mode, source_run_id, release, status, started_at, nearest_m, tables)
+     VALUES (?, ?, ?, ?, ?, 'running', ?, ?, ?)`,
+  ).bind(runId, countryCode, mode, mode === 'emit' ? options.sourceRunId : null, release, iso(now),
+    options.nearestMetres ?? null, options.tables ? options.tables.join(',') : null)];
   if (mode === 'dry_run') {
-    scopeKeysForBoxes(PT_BOXES).forEach((key, index) => statements.push(env.REGISTRY_DB.prepare(
+    (options.scopeKeys ? [...new Set(options.scopeKeys)] : scopeKeysForBoxes(PT_BOXES)).forEach((key, index) => statements.push(env.REGISTRY_DB.prepare(
       `INSERT INTO area_assign_scope (run_id, scope_key, seq, status) VALUES (?, ?, ?, 'pending')`,
     ).bind(runId, key, index)));
   } else {
@@ -158,9 +183,9 @@ export async function startAreaAssign(
 
 export async function claimAreaAssignBatch(
   env: Env, options: { runId: string; workerId: string; now: number; batchSize: number; jobVersion: number },
-): Promise<{ locked: boolean; mode: AreaAssignMode | null; sourceRunId: string | null; release: string | null; scopes: AreaAssignScope[]; refused?: string }> {
+): Promise<{ locked: boolean; mode: AreaAssignMode | null; sourceRunId: string | null; release: string | null; nearestMetres: number | null; tables: string[] | null; scopes: AreaAssignScope[]; refused?: string }> {
   const { runId, workerId, now } = options;
-  const none = { locked: false, mode: null, sourceRunId: null, release: null, scopes: [] as AreaAssignScope[] };
+  const none = { locked: false, mode: null, sourceRunId: null, release: null, nearestMetres: null, tables: null, scopes: [] as AreaAssignScope[] };
   if (!(options.jobVersion >= AREA_ASSIGN_JOB_VERSION)) {
     const refused = `container job version ${options.jobVersion || 'none'} is older than ${AREA_ASSIGN_JOB_VERSION}`;
     await env.REGISTRY_DB.prepare('UPDATE area_assign_run SET last_error = ? WHERE run_id = ?').bind(refused, runId).run();
@@ -175,8 +200,8 @@ export async function claimAreaAssignBatch(
        AND (batch_lease_expires_at IS NULL OR batch_lease_expires_at <= ? OR batch_worker_id = ?)`,
   ).bind(workerId, lockUntil, runId, iso(now), workerId).run();
   if (lock.meta.changes !== 1) return none;
-  const run = await env.REGISTRY_DB.prepare('SELECT mode, source_run_id, release FROM area_assign_run WHERE run_id = ?')
-    .bind(runId).first<{ mode: AreaAssignMode; source_run_id: string | null; release: string }>();
+  const run = await env.REGISTRY_DB.prepare('SELECT mode, source_run_id, release, nearest_m, tables FROM area_assign_run WHERE run_id = ?')
+    .bind(runId).first<{ mode: AreaAssignMode; source_run_id: string | null; release: string; nearest_m: number | null; tables: string | null }>();
 
   await env.REGISTRY_DB.prepare(
     `UPDATE area_assign_scope SET status = 'running', worker_id = ?, lease_expires_at = ?,
@@ -191,6 +216,7 @@ export async function claimAreaAssignBatch(
   ).bind(runId, workerId, leaseUntil).all<{ scope_key: string; seq: number }>();
   return {
     locked: true, mode: run?.mode ?? null, sourceRunId: run?.source_run_id ?? null, release: run?.release ?? null,
+    nearestMetres: run?.nearest_m ?? null, tables: run?.tables ? run.tables.split(',') : null,
     scopes: (claimed.results ?? []).map(s => ({ scopeKey: s.scope_key, seq: s.seq })),
   };
 }

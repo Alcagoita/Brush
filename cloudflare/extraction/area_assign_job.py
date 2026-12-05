@@ -75,10 +75,13 @@ def scope_box(scope_key):
     return min_lat - MARGIN_DEG, min_lng - MARGIN_DEG, max_lat + MARGIN_DEG, max_lng + MARGIN_DEG
 
 
-def read_scope_places(d1, scope_key):
-    """The served places in a cell that still have no area, in keyset pages."""
+def read_scope_places(d1, scope_key, tables=None):
+    """The served places in a cell that still have no area, in keyset pages.
+    `tables` limits a narrow follow-up pass to some of the three."""
     places = []
     for table, id_column, served in aa.TABLES:
+        if tables and table not in tables:
+            continue
         after = ''
         while True:
             rows = _retry(d1.select, (
@@ -120,13 +123,20 @@ def summary_of(places, result):
     }
 
 
-def dry_run_scope(scope, release, run_id, d1, r2, work_dir):
-    rules = aa.load_granularity(COUNTRY)
-    places = read_scope_places(d1, scope['scopeKey'])
+def dry_run_scope(scope, release, run_id, d1, r2, work_dir, options=None):
+    """`options` ({'nearestMetres', 'tables'}) is a narrow follow-up pass: a wider nearest-area
+    radius over some tables. It never writes cells, so it cannot change where a cell points."""
+    options = options or {}
+    rules = dict(aa.load_granularity(COUNTRY))
+    if options.get('nearestMetres'):
+        rules['nearest_m'] = min(int(options['nearestMetres']), 1000)
+    places = read_scope_places(d1, scope['scopeKey'], options.get('tables'))
     if not places:
         return {'places': 0, 'assigned': 0, 'nearest': 0, 'left_empty': 0, 'areas': 0, 'written': 0}, None
     result = aa.compute_assignments(places, scope_box(scope['scopeKey']), release, rules,
                                     os.path.join(work_dir, f"area-{scope['scopeKey']}"))
+    if options.get('nearestMetres') or options.get('tables'):
+        result['cells'] = {}
     summary = summary_of(places, result)
     report = {'release': release, 'scope': scope['scopeKey'], 'summary': summary,
               'empty_sample': [], 'decisions': decisions_of(result)}
@@ -187,6 +197,7 @@ def run_batch(run_id, d1, r2, worker, work_dir='/tmp'):
         return {'locked': False}
     scopes = claim.get('scopes') or []
     release = claim['release']
+    options = {'nearestMetres': claim.get('nearestMetres'), 'tables': claim.get('tables')}
     done = 0
     try:
         for scope in scopes:
@@ -198,7 +209,7 @@ def run_batch(run_id, d1, r2, worker, work_dir='/tmp'):
                 if claim.get('mode') == 'emit':
                     summary, report = emit_scope(scope, claim['sourceRunId'], release, d1, r2, work_dir)
                 else:
-                    summary, report = dry_run_scope(scope, release, run_id, d1, r2, work_dir)
+                    summary, report = dry_run_scope(scope, release, run_id, d1, r2, work_dir, options)
                 worker.area_assign_completed(run_id, scope['scopeKey'], worker_id, summary, report)
                 done += 1
                 print(f"[area-assign] {scope['scopeKey']}: places {summary['places']}, assigned {summary['assigned']} "

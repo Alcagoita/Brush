@@ -3043,7 +3043,12 @@ export default {
         if (!(AREA_ASSIGN_COUNTRIES as readonly string[]).includes(countryCode)) return json({ error: 'countryCode must be PT' }, 400);
         const mode = body.mode === 'emit' ? 'emit' : body.mode === 'dry_run' ? 'dry_run' : null;
         if (!mode) return json({ error: "mode must be 'dry_run' or 'emit'" }, 400);
-        const started = await startAreaAssign(env, { countryCode, mode, sourceRunId: str(body.sourceRunId) ?? undefined, release: str(body.release) ?? undefined, now });
+        const started = await startAreaAssign(env, {
+          countryCode, mode, sourceRunId: str(body.sourceRunId) ?? undefined, release: str(body.release) ?? undefined, now,
+          nearestMetres: body.nearestMetres === undefined ? undefined : body.nearestMetres as number,
+          tables: body.tables === undefined ? undefined : Array.isArray(body.tables) ? body.tables.map(String) : [],
+          scopeKeys: body.scopeKeys === undefined ? undefined : Array.isArray(body.scopeKeys) ? body.scopeKeys.map(String) : [],
+        });
         if ('error' in started) return json({ error: started.error }, 409);
         if (started.started) triggerBuild(env, ctx, 'area-assign', started.runId, undefined, started.runId);
         return json({ ok: true, ...started });
