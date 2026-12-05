@@ -289,15 +289,19 @@ export function useLanternState(
     const cached = getCachedAreaName(lat, lng, NEARBY_RADIUS);
     if (cached) { setCityName(cached); return; }
 
+    // One request in flight per position. An empty answer or a failure frees it, so
+    // the next look (connectivity back, places written) tries again; a name keeps it.
     if (offline || geocodedForRef.current === here) { return; }
     geocodedForRef.current = here;
+    const release = (): void => { if (geocodedForRef.current === here) { geocodedForRef.current = null; } };
     reverseGeocode(lat, lng)
       .then(name => {
         // Still the same position, and something to say.
-        if (namedForRef.current !== here || !name) { return; }
+        if (namedForRef.current !== here) { return; }
+        if (!name) { release(); return; }
         setCityName(held => held ?? name);
       })
-      .catch(() => { /* no name: the Lantern says so itself */ });
+      .catch(release);
   }, [wantCity, lat, lng, offline, placesVersion]);
 
   return display;

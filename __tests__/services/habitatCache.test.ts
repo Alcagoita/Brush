@@ -119,7 +119,20 @@ function longitudeRangeCount(sql: string): number {
 let mockUserVersion = 1;
 
 const mockDb = {
-  execSync: jest.fn(),
+  // Models the two statements of the KAN-569 area-name clear on the persisted
+  // rows and on the stored version; every other statement is a no-op here.
+  execSync: jest.fn((sql: string) => {
+    const s = String(sql).replace(/\s+/g, ' ').trim();
+    if (s.startsWith('UPDATE habitat_places SET area_name = NULL')) {
+      for (const row of rows) {
+        if (row.area_name == null) { continue; }
+        row.area_name = null;
+        if (row.cache_area_id == null) { row.osm_fetched_at = 0; }
+      }
+    }
+    const version = /^PRAGMA user_version = (\d+)$/.exec(s);
+    if (version) { mockUserVersion = Number(version[1]); }
+  }),
   getAllSync: jest.fn(<T>(sql: string, params: unknown[] = []): T[] => {
     const s = sql.replace(/\s+/g, ' ').trim();
 
@@ -1719,21 +1732,49 @@ describe('hasCachedPlaces (KAN-236)', () => {
 });
 
 describe('area names of the cache (KAN-569)', () => {
-  it('clears the stored names once, because they used to hold a city and now hold an area', () => {
-    mockUserVersion = 0;
-    upsertPlace({ poiType: 'cafe', name: 'Corner Cafe', lat: 0, lng: 0, source: { osm: 'node/9' } });
+  const seedRow = (id: string, extra: Partial<MockHabitatRow>): MockHabitatRow => {
+    const row = {
+      id, poi_type: 'cafe', name: id, is_generic_name: 0, lat: 0, lng: 0,
+      google_place_id: null, osm_id: null, fsq_place_id: null, overture_id: null, brush_id: null,
+      osm_fetched_at: 5_000, last_matched_at: 5_000, cache_area_id: null, expires_at: null,
+      footprint_area_m2: null, website: null, restaurant_food_type: null, store_subtype: null,
+      financial_service_kinds: null, brand: null, area_name: null, floor: null,
+      name_local: null, name_local_lang: null, names_json: null, country_code: null,
+      ...extra,
+    } as MockHabitatRow;
+    rows.push(row);
+    return row;
+  };
 
-    const statements = mockDb.execSync.mock.calls.map(([sql]) => String(sql));
-    expect(statements).toContain('UPDATE habitat_places SET area_name = NULL');
-    expect(statements).toContain('PRAGMA user_version = 1');
+  it('clears the old city names once, keeps the places, marks ordinary rows stale, and advances the version', () => {
+    mockUserVersion = 0;
+    const ordinary = seedRow('ordinary', { area_name: 'Lisboa' });
+    const trip = seedRow('trip', { area_name: 'Lisboa', cache_area_id: 'trip-1', expires_at: 9_999 });
+    const unnamed = seedRow('unnamed', {});
+
+    upsertPlace({ poiType: 'cafe', name: 'Trigger', lat: 10, lng: 10, source: { osm: 'node/9' } });
+
+    expect(rows).toHaveLength(4);                                 // nothing deleted
+    expect(ordinary.area_name).toBeNull();
+    expect(ordinary.osm_fetched_at).toBe(0);                      // refetched on the next refresh
+    expect(trip.area_name).toBeNull();
+    expect(trip.osm_fetched_at).toBe(5_000);                      // a trip row keeps its own expiry
+    expect(unnamed.osm_fetched_at).toBe(5_000);                   // never named: nothing to redo
+    expect(mockUserVersion).toBe(1);
   });
 
-  it('does not clear them again on a device that already did', () => {
-    mockUserVersion = 1;
-    upsertPlace({ poiType: 'cafe', name: 'Corner Cafe', lat: 0, lng: 0, source: { osm: 'node/9' } });
+  it('keeps a name written after the clear when the cache is opened again', () => {
+    mockUserVersion = 0;
+    seedRow('old', { area_name: 'Lisboa' });
+    upsertPlace({ poiType: 'cafe', name: 'Trigger', lat: 10, lng: 10, source: { osm: 'node/9' } });
+    expect(mockUserVersion).toBe(1);
 
-    const statements = mockDb.execSync.mock.calls.map(([sql]) => String(sql));
-    expect(statements).not.toContain('UPDATE habitat_places SET area_name = NULL');
+    upsertPlace({ poiType: 'cafe', name: 'Belém Café', lat: 20, lng: 20, source: { overture: 'gers-9' }, areaName: 'Belém' });
+    __resetHabitatDbForTests();                                   // the app is opened again
+    upsertPlace({ poiType: 'cafe', name: 'Another', lat: 30, lng: 30, source: { osm: 'node/10' } });
+
+    expect(rows.find(r => r.name === 'Belém Café')?.area_name).toBe('Belém');
+    expect(mockUserVersion).toBe(1);
   });
 
   it('tells a subscriber once after a burst of writes, and stops after it unsubscribes', async () => {

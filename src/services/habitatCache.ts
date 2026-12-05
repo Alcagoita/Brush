@@ -319,11 +319,18 @@ function getDb(): SQLite.SQLiteDatabase {
     // KAN-569 — until now `area_name` held the CITY the search ran in ("Lisboa").
     // It now holds the place's own smallest area ("Belém"). A row cached before
     // keeps the city until it is next fetched, and the nearest row names the
-    // Lantern, so a stale city could beat a fresh district. Clear them once;
-    // the next search around the user fills them in again.
+    // Lantern, so a stale city could beat a fresh district. Clear them once, and
+    // mark the ordinary rows stale (as the KAN-282 repair above does) so the next
+    // refresh fetches them again and fills in their own area. The places
+    // themselves stay: only the name is dropped. Trip rows keep their own expiry.
     const schemaVersion = database.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
     if (schemaVersion < AREA_NAME_SCHEMA_VERSION) {
-      database.execSync('UPDATE habitat_places SET area_name = NULL');
+      database.execSync(
+        `UPDATE habitat_places
+            SET area_name = NULL,
+                osm_fetched_at = CASE WHEN cache_area_id IS NULL THEN 0 ELSE osm_fetched_at END
+          WHERE area_name IS NOT NULL`,
+      );
       database.execSync(`PRAGMA user_version = ${AREA_NAME_SCHEMA_VERSION}`);
     }
     db = database;

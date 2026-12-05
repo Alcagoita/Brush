@@ -340,6 +340,40 @@ describe('naming the area, smallest first (KAN-377 AC5/AC6, KAN-569)', () => {
     expect(result.current).toEqual({ kind: 'outside', cityName: 'Madrid' });
   });
 
+  it('asks again when connectivity returns after an empty geocode, and never twice at once', async () => {
+    mockGetCachedAreaName.mockReturnValue(null);
+    mockReverseGeocode.mockResolvedValue(null);
+
+    mockGetHomeLocation.mockReturnValue(HOME);
+    mockDistanceFromHome.mockReturnValue(4000);
+    const { result, rerender } = renderHook(() => useLanternState(null, AWAY, true));
+    await act(async () => {});
+    expect(mockReverseGeocode).toHaveBeenCalledTimes(1);
+    expect(result.current).toEqual({ kind: 'outside', cityName: null });
+
+    // Offline, then back: the empty answer must not have closed the door.
+    mockOfflineCoverage = { offline: true, hasCache: true };
+    await act(async () => { rerender({}); });
+    expect(mockReverseGeocode).toHaveBeenCalledTimes(1);
+    mockOfflineCoverage = { offline: false, hasCache: null };
+    mockReverseGeocode.mockResolvedValue('Madrid');
+    await act(async () => { rerender({}); });
+
+    expect(mockReverseGeocode).toHaveBeenCalledTimes(2);
+    expect(result.current).toEqual({ kind: 'outside', cityName: 'Madrid' });
+  });
+
+  it('does not start a second geocode while the first is still pending', async () => {
+    mockGetCachedAreaName.mockReturnValue(null);
+    mockReverseGeocode.mockReturnValue(new Promise(() => {}));
+
+    renderOutside();
+    await act(async () => {});
+    await act(async () => { mockWritesListener?.(); });
+
+    expect(mockReverseGeocode).toHaveBeenCalledTimes(1);
+  });
+
   it('keeps no name when neither the cache nor the geocoder has one', async () => {
     mockOfflineCoverage = { offline: true, hasCache: true };
     mockGetCachedAreaName.mockReturnValue(null);
