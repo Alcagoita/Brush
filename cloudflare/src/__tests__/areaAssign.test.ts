@@ -1,0 +1,143 @@
+import type { DatabaseSync } from 'node:sqlite';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { d1Binding, schemaDb } from './d1TestDb';
+
+const { mockStart } = vi.hoisted(() => ({ mockStart: vi.fn().mockResolvedValue(undefined) }));
+vi.mock('@cloudflare/containers', () => ({
+  getContainer: () => ({ start: mockStart }),
+  Container: class {},
+}));
+
+import worker, { type Env } from '../index';
+import { AREA_ASSIGN_JOB_VERSION as V } from '../areaAssign';
+
+const envFor = (db: DatabaseSync) =>
+  ({ BUILD_TRIGGER_SECRET: 'secret', REGISTRY_DB: d1Binding(db), EXTRACTION_CONTAINER: {} } as unknown as Env);
+const CTX = { waitUntil(_p: Promise<unknown>) {}, passThroughOnException() {} } as unknown as ExecutionContext;
+const post = (path: string, body: unknown, secret = 'secret') => new Request(`https://poi-api.test${path}`, {
+  method: 'POST', headers: { 'X-Build-Secret': secret, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+});
+const call = async (env: Env, request: Request) => {
+  const response = await worker.fetch(request, env, CTX);
+  return { status: response.status, body: await response.json<Record<string, any>>() };
+};
+const start = (env: Env, body: Record<string, unknown>) => call(env, post('/internal/area-assign/start', { countryCode: 'PT', ...body }));
+const claim = (env: Env, runId: string, extra: Record<string, unknown> = {}) =>
+  call(env, post('/internal/area-assign/claim', { runId, workerId: 'w1', batchSize: 10, jobVersion: V, ...extra }));
+const complete = (env: Env, runId: string, scopeKey: string, assigned: number) =>
+  call(env, post('/internal/area-assign/scope-result', {
+    runId, workerId: 'w1', scopeKey, status: 'completed', places: assigned + 1, assigned, nearest: 0, leftEmpty: 1,
+    written: 0, areas: 1, reportR2Key: `reviews/x/${scopeKey}.json.gz`,
+  }));
+const release = (env: Env, runId: string) => call(env, post('/internal/area-assign/batch-release', { runId, workerId: 'w1' }));
+
+async function finishDryRun(env: Env, assignedFor: (key: string) => number = () => 5) {
+  const started = await start(env, { mode: 'dry_run', release: '2026-10-21.0' });
+  const runId = started.body.runId as string;
+  for (;;) {
+    const batch = await claim(env, runId);
+    if (batch.body.scopes.length === 0) break;
+    for (const scope of batch.body.scopes) await complete(env, runId, scope.scopeKey, assignedFor(scope.scopeKey));
+    await release(env, runId);
+  }
+  return runId;
+}
+
+beforeEach(() => mockStart.mockClear());
+
+describe('KAN-568 area assignment job', () => {
+  it('seeds one scope per geohash-4 cell and starts the container', async () => {
+    const env = envFor(schemaDb());
+    const started = await start(env, { mode: 'dry_run', release: '2026-10-21.0' });
+    expect(started.status).toBe(200);
+    expect(started.body.started).toBe(true);
+    expect(started.body.counts.total).toBeGreaterThan(50);
+    expect(mockStart).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects bad input and a second run while one is running', async () => {
+    const env = envFor(schemaDb());
+    expect((await start(env, { mode: 'dry_run', release: 'latest' })).status).toBe(409);
+    expect((await start(env, { mode: 'nope', release: '2026-10-21.0' })).status).toBe(400);
+    expect((await start(env, { countryCode: 'ES', mode: 'dry_run', release: '2026-10-21.0' })).status).toBe(400);
+    expect((await start(env, { mode: 'dry_run', release: '2026-10-21.0' })).status).toBe(200);
+    expect((await start(env, { mode: 'dry_run', release: '2026-10-21.0' })).status).toBe(409);
+  });
+
+  it('refuses a container job older than the version gate', async () => {
+    const env = envFor(schemaDb());
+    const runId = (await start(env, { mode: 'dry_run', release: '2026-10-21.0' })).body.runId;
+    const refused = await claim(env, runId, { jobVersion: 0 });
+    expect(refused.body.refused).toMatch(/older/);
+    expect(refused.body.scopes).toEqual([]);
+  });
+
+  it('claims at most the batch size and gives a second worker nothing while the lock holds', async () => {
+    const env = envFor(schemaDb());
+    const runId = (await start(env, { mode: 'dry_run', release: '2026-10-21.0' })).body.runId;
+    const first = await claim(env, runId);
+    expect(first.body.locked).toBe(true);
+    expect(first.body.scopes).toHaveLength(4);
+    expect(first.body.mode).toBe('dry_run');
+    const other = await call(env, post('/internal/area-assign/claim', { runId, workerId: 'w2', batchSize: 4, jobVersion: V }));
+    expect(other.body.locked).toBe(false);
+  });
+
+  it('a dry run finishes once every scope is completed, and reports the emptiest scopes', async () => {
+    const env = envFor(schemaDb());
+    const runId = await finishDryRun(env);
+    const status = await call(env, new Request(`https://poi-api.test/internal/area-assign/status?runId=${runId}`, { headers: { 'X-Build-Secret': 'secret' } }));
+    expect(status.body.status).toBe('done');
+    expect(status.body.counts.pending).toBe(0);
+    expect(status.body.emptiest.length).toBeGreaterThan(0);
+  });
+
+  it('a scope that fails three times is parked and the run still finishes', async () => {
+    const env = envFor(schemaDb());
+    const runId = (await start(env, { mode: 'dry_run', release: '2026-10-21.0' })).body.runId;
+    let first: string | null = null;
+    for (let guard = 0; guard < 200; guard += 1) {
+      const batch = await claim(env, runId);
+      if (batch.body.scopes.length === 0) break;
+      for (const scope of batch.body.scopes) {
+        first ??= scope.scopeKey;
+        if (scope.scopeKey === first) {
+          await call(env, post('/internal/area-assign/scope-result', { runId, workerId: 'w1', scopeKey: scope.scopeKey, status: 'failed', error: 'boom' }));
+        } else await complete(env, runId, scope.scopeKey, 1);
+      }
+      await release(env, runId);
+    }
+    const status = await call(env, new Request(`https://poi-api.test/internal/area-assign/status?runId=${runId}`, { headers: { 'X-Build-Secret': 'secret' } }));
+    expect(status.body.status).toBe('done');
+    expect(status.body.counts.failed).toBe(1);
+    expect(status.body.failed[0].scope_key).toBe(first);
+  });
+
+  it('an emit run needs a finished dry run and seeds only scopes with something to assign, on the reviewed release', async () => {
+    const env = envFor(schemaDb());
+    expect((await start(env, { mode: 'emit', sourceRunId: 'nope' })).status).toBe(409);
+    let only: string | null = null;
+    const dry = await finishDryRun(env, key => { only ??= key; return key === only ? 7 : 0; });
+    const emit = await start(env, { mode: 'emit', sourceRunId: dry, release: '2030-01-01.0' });
+    expect(emit.status).toBe(200);
+    expect(emit.body.counts.total).toBe(1);
+    const batch = await claim(env, emit.body.runId);
+    expect(batch.body.mode).toBe('emit');
+    expect(batch.body.sourceRunId).toBe(dry);
+    expect(batch.body.release).toBe('2026-10-21.0'); // the dry run's, not the one sent with the emit
+  });
+
+  it('cancel stops further claims', async () => {
+    const env = envFor(schemaDb());
+    const runId = (await start(env, { mode: 'dry_run', release: '2026-10-21.0' })).body.runId;
+    expect((await call(env, post('/internal/area-assign/cancel', { runId }))).status).toBe(200);
+    expect((await claim(env, runId)).body.locked).toBe(false);
+  });
+
+  it('refuses a caller without the internal secret', async () => {
+    const env = envFor(schemaDb());
+    const response = await worker.fetch(post('/internal/area-assign/start', { countryCode: 'PT', mode: 'dry_run' }, 'wrong'), env, CTX);
+    expect(response.status).toBeGreaterThanOrEqual(401);
+  });
+});

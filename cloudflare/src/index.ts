@@ -28,6 +28,11 @@ import {
   startLandmarkCleanup,
 } from './landmarkCleanup';
 import {
+  AREA_ASSIGN_BATCH_SIZE, AREA_ASSIGN_COUNTRIES, areaAssignCounts, areaAssignRunsAwaitingBatch, areaAssignStatus,
+  cancelAreaAssign, claimAreaAssignBatch, completeAreaAssignScope, failAreaAssignScope,
+  parkExhaustedAreaAssignScopes, releaseAreaAssignBatch, startAreaAssign,
+} from './areaAssign';
+import {
   checkpointOvertureCountrySource, completeOvertureCountryImport, failOvertureCountryImport,
   leaseOvertureRepromote, overtureCountryImportStatus, queueOvertureCountryImport, recordOvertureRepromote, releaseOvertureRepromote,
 } from './overtureCountryImport';
@@ -1699,7 +1704,7 @@ const OVERTURE_RELEASE_PATTERN = /^\d{4}-\d{2}-\d{2}\.\d+$/;
 function triggerBuild(
   env: Env,
   ctx: ExecutionContext | undefined,
-  mode: 'place' | 'country' | 'country-reconcile' | 'settlements' | 'osm-country' | 'multibanco-country' | 'overture-country' | 'overture-overrides' | 'overture-repromote' | 'landmark-cleanup',
+  mode: 'place' | 'country' | 'country-reconcile' | 'settlements' | 'osm-country' | 'multibanco-country' | 'overture-country' | 'overture-overrides' | 'overture-repromote' | 'landmark-cleanup' | 'area-assign',
   target: string,
   countrySourceR2Key?: string,
   countryRunId?: string,
@@ -1724,6 +1729,8 @@ function triggerBuild(
       ...(mode === 'overture-repromote' ? { D1_INTERNAL: '1', OVERTURE_REPROMOTE_RUN_ID: countryRunId ?? '' } : {}),
       // KAN-461: the landmark cleanup reads and writes D1 through the binding only.
       ...(mode === 'landmark-cleanup' ? { D1_INTERNAL: '1', LANDMARK_CLEANUP_RUN_ID: countryRunId ?? '' } : {}),
+      // KAN-568: the area assignment reads and writes D1 through the binding only.
+      ...(mode === 'area-assign' ? { D1_INTERNAL: '1', AREA_ASSIGN_RUN_ID: countryRunId ?? '' } : {}),
       // KAN-456: an Overture refresh names the archive it replaces and the
       // release to extract (OVERTURE_PREVIOUS_SOURCE_KEY, OVERTURE_RELEASE).
       ...extraEnv,
@@ -1757,6 +1764,11 @@ function triggerBuild(
       // Nothing to undo: the run keeps its scopes, cron offers the batch again.
       await env.REGISTRY_DB.prepare(
         'UPDATE landmark_cleanup_run SET batch_worker_id = NULL, batch_lease_expires_at = NULL, last_error = ? WHERE run_id = ?',
+      ).bind('container start failed', countryRunId ?? '').run();
+    } else if (mode === 'area-assign') {
+      // Nothing to undo: the run keeps its scopes, cron offers the batch again.
+      await env.REGISTRY_DB.prepare(
+        'UPDATE area_assign_run SET batch_worker_id = NULL, batch_lease_expires_at = NULL, last_error = ? WHERE run_id = ?',
       ).bind('container start failed', countryRunId ?? '').run();
     } else {
       await env.REGISTRY_DB.prepare(
@@ -1876,6 +1888,16 @@ export default {
         continue;
       }
       triggerBuild(env, ctx, 'landmark-cleanup', run.run_id, undefined, run.run_id);
+    }
+    // KAN-568 — the area assignment, same continuation.
+    for (const run of await areaAssignRunsAwaitingBatch(env, now)) {
+      await parkExhaustedAreaAssignScopes(env, run.run_id, now);
+      const counts = await areaAssignCounts(env, run.run_id, now);
+      if (counts.claimable === 0) {
+        if (counts.running === 0) await releaseAreaAssignBatch(env, { runId: run.run_id, workerId: 'cron', now });
+        continue;
+      }
+      triggerBuild(env, ctx, 'area-assign', run.run_id, undefined, run.run_id);
     }
   },
 
@@ -2997,6 +3019,65 @@ export default {
         return ok ? json({ ok: true }) : json({ error: 'area is not leased by this worker' }, 409);
       }
       if (route === 'batch-release') return json({ ok: true, ...await releaseCleanupBatch(env, { runId, workerId, now }) });
+      return json({ error: 'not found' }, 404);
+    }
+
+    // KAN-568 — the area assignment as a container job (src/areaAssign.ts).
+    if (url.pathname.startsWith('/internal/area-assign/')) {
+      const internalAuthError = authenticateInternal(request, env);
+      if (internalAuthError) return internalAuthError;
+      const now = Date.now();
+      const route = url.pathname.slice('/internal/area-assign/'.length);
+      if (route === 'status' && request.method === 'GET') {
+        const status = await areaAssignStatus(env, url.searchParams.get('runId') ?? '', now);
+        return status ? json(status) : json({ error: 'no such run' }, 404);
+      }
+      if (request.method !== 'POST') return json({ error: 'not found' }, 404);
+      const body = await request.json<Record<string, unknown>>().catch(() => null);
+      if (!body) return json({ error: 'invalid JSON body' }, 400);
+      const str = (value: unknown) => (typeof value === 'string' && value.length > 0 && value.length <= 200 ? value : null);
+      if (route === 'start') {
+        const countryCode = typeof body.countryCode === 'string' ? body.countryCode.toUpperCase() : '';
+        if (!(AREA_ASSIGN_COUNTRIES as readonly string[]).includes(countryCode)) return json({ error: 'countryCode must be PT' }, 400);
+        const mode = body.mode === 'emit' ? 'emit' : body.mode === 'dry_run' ? 'dry_run' : null;
+        if (!mode) return json({ error: "mode must be 'dry_run' or 'emit'" }, 400);
+        const started = await startAreaAssign(env, { countryCode, mode, sourceRunId: str(body.sourceRunId) ?? undefined, release: str(body.release) ?? undefined, now });
+        if ('error' in started) return json({ error: started.error }, 409);
+        if (started.started) triggerBuild(env, ctx, 'area-assign', started.runId, undefined, started.runId);
+        return json({ ok: true, ...started });
+      }
+      const runId = str(body.runId);
+      const workerId = str(body.workerId);
+      if (route === 'cancel') {
+        if (!runId) return json({ error: 'runId is required' }, 400);
+        return await cancelAreaAssign(env, runId, now) ? json({ ok: true }) : json({ error: 'run is not running' }, 409);
+      }
+      if (!runId || !workerId) return json({ error: 'runId and workerId are required' }, 400);
+      if (route === 'claim') {
+        const batchSize = Number.isSafeInteger(body.batchSize) ? body.batchSize as number : AREA_ASSIGN_BATCH_SIZE;
+        const jobVersion = Number.isSafeInteger(body.jobVersion) ? body.jobVersion as number : 0;
+        return json({ ok: true, ...await claimAreaAssignBatch(env, { runId, workerId, batchSize, jobVersion, now }) });
+      }
+      if (route === 'scope-result') {
+        const scopeKey = str(body.scopeKey);
+        if (!scopeKey || (body.status !== 'completed' && body.status !== 'failed')) return json({ error: 'invalid scope-result payload' }, 400);
+        let ok: boolean;
+        if (body.status === 'completed') {
+          const fields = ['places', 'assigned', 'nearest', 'leftEmpty', 'written', 'areas'] as const;
+          if (fields.some(field => !Number.isSafeInteger(body[field]) || (body[field] as number) < 0)) {
+            return json({ error: 'counts must be non-negative integers' }, 400);
+          }
+          ok = await completeAreaAssignScope(env, {
+            runId, scopeKey, workerId, now, places: body.places as number, assigned: body.assigned as number,
+            nearest: body.nearest as number, leftEmpty: body.leftEmpty as number, written: body.written as number,
+            areas: body.areas as number, reportR2Key: str(body.reportR2Key),
+          });
+        } else {
+          ok = await failAreaAssignScope(env, { runId, scopeKey, workerId, error: typeof body.error === 'string' ? body.error : 'unknown' });
+        }
+        return ok ? json({ ok: true }) : json({ error: 'scope is not leased by this worker' }, 409);
+      }
+      if (route === 'batch-release') return json({ ok: true, ...await releaseAreaAssignBatch(env, { runId, workerId, now }) });
       return json({ error: 'not found' }, 404);
     }
 

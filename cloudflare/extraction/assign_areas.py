@@ -150,6 +150,24 @@ def geohash_prefixes(min_lat, min_lng, max_lat, max_lng, precision=5):
 _BASE32 = '0123456789bcdefghjkmnpqrstuvwxyz'
 
 
+def geohash_bounds(prefix):
+    """(min_lat, min_lng, max_lat, max_lng) of a geohash cell."""
+    lat_min, lat_max, lng_min, lng_max = -90.0, 90.0, -180.0, 180.0
+    even = True
+    for char in prefix:
+        value = _BASE32.index(char)
+        for bit in (16, 8, 4, 2, 1):
+            on = bool(value & bit)
+            if even:
+                mid = (lng_min + lng_max) / 2
+                lng_min, lng_max = (mid, lng_max) if on else (lng_min, mid)
+            else:
+                mid = (lat_min + lat_max) / 2
+                lat_min, lat_max = (mid, lat_max) if on else (lat_min, mid)
+            even = not even
+    return lat_min, lng_min, lat_max, lng_max
+
+
 def geohash_centre(cell):
     """The centre point (lat, lng) of a geohash cell."""
     lat_min, lat_max, lng_min, lng_max = -90.0, 90.0, -180.0, 180.0
@@ -168,13 +186,18 @@ def geohash_centre(cell):
     return (lat_min + lat_max) / 2, (lng_min + lng_max) / 2
 
 
-def update_statements(table, id_column, area_id, ids):
-    """`UPDATE` statements for one area, at most IDS_PER_STATEMENT ids each."""
+def update_statements(table, id_column, area_id, ids, only_missing=False):
+    """`UPDATE` statements for one area, at most IDS_PER_STATEMENT ids each.
+
+    `only_missing` adds a guard so a row that already has an area is never
+    overwritten: the job's emit run uses it, so a re-run changes nothing.
+    """
     ids = sorted(ids)
+    guard = ' AND area_id IS NULL' if only_missing else ''
     for start in range(0, len(ids), IDS_PER_STATEMENT):
         chunk = ids[start:start + IDS_PER_STATEMENT]
         listed = ', '.join(sql_escape(i) for i in chunk)
-        yield f"UPDATE {table} SET area_id = {sql_escape(area_id)} WHERE {id_column} IN ({listed});"
+        yield f"UPDATE {table} SET area_id = {sql_escape(area_id)} WHERE {id_column} IN ({listed}){guard};"
 
 
 def area_statement(area, release):
@@ -221,12 +244,14 @@ def read_places(prefixes, box, only_missing=False):
 
 # ── DuckDB join ─────────────────────────────────────────────────────────────
 
-def duckdb_script(release, points_csv, out_csv, box, nearest_m):
+def duckdb_statements(release, points_csv, out_csv, box, nearest_m):
+    """The DuckDB statements of one join, in order (the CLI and the Python module both run them)."""
     min_lat, min_lng, max_lat, max_lng = box
-    return f"""
-INSTALL httpfs; LOAD httpfs; INSTALL spatial; LOAD spatial; SET s3_region='us-west-2';
-CREATE TEMP TABLE pts AS SELECT * FROM read_csv('{points_csv}', header=true, types={{'key':'VARCHAR','lat':'DOUBLE','lng':'DOUBLE'}});
-CREATE TEMP TABLE div AS
+    return [
+        "INSTALL httpfs", "LOAD httpfs", "INSTALL spatial", "LOAD spatial", "SET s3_region='us-west-2'",
+        f"CREATE TEMP TABLE pts AS SELECT * FROM read_csv('{points_csv}', header=true, "
+        "types={'key':'VARCHAR','lat':'DOUBLE','lng':'DOUBLE'})",
+        f"""CREATE TEMP TABLE div AS
   SELECT a.division_id, a.subtype, a.names.primary AS name, a.country, a.geometry,
          ST_Area(a.geometry) AS size, v.population,
          ST_Y(ST_PointOnSurface(a.geometry)) AS clat, ST_X(ST_PointOnSurface(a.geometry)) AS clng
@@ -236,27 +261,44 @@ CREATE TEMP TABLE div AS
    WHERE a.class = 'land'
      AND a.subtype IN ('macrohood', 'neighborhood', 'locality', 'county')
      AND a.bbox.xmax >= {min_lng} AND a.bbox.xmin <= {max_lng}
-     AND a.bbox.ymax >= {min_lat} AND a.bbox.ymin <= {max_lat};
-CREATE TEMP TABLE inside AS
-  SELECT p.key, d.division_id, d.subtype, d.name, d.country, d.size, d.population, d.clat, d.clng
-    FROM pts p JOIN div d ON ST_Contains(d.geometry, ST_Point(p.lng, p.lat));
--- A place inside no polygon (a pier, a riverside spot, a sliver between two areas)
--- takes the nearest area within {nearest_m} m. `size` then carries the distance,
--- so among divisions of one level the nearest wins. Distance is in degrees of
--- latitude, a little stricter east-west.
-COPY (
+     AND a.bbox.ymax >= {min_lat} AND a.bbox.ymin <= {max_lat}""",
+        """CREATE TEMP TABLE inside AS
+  SELECT p.key, d.division_id, d.subtype, d.name, d.country, d.size, d.population, d.clat, d.clng, 0 AS near
+    FROM pts p JOIN div d ON ST_Contains(d.geometry, ST_Point(p.lng, p.lat))""",
+        # A place inside no polygon (a pier, a riverside spot, a sliver between two areas)
+        # takes the nearest area within nearest_m metres. `size` then carries the distance,
+        # so among divisions of one level the nearest wins. Distance is in degrees of
+        # latitude, a little stricter east-west.
+        f"""COPY (
   SELECT * FROM inside
   UNION ALL
   SELECT p.key, d.division_id, d.subtype, d.name, d.country,
-         ST_Distance(d.geometry, ST_Point(p.lng, p.lat)) * 111000 AS size, d.population, d.clat, d.clng
+         ST_Distance(d.geometry, ST_Point(p.lng, p.lat)) * 111000 AS size, d.population, d.clat, d.clng, 1 AS near
     FROM pts p JOIN div d ON ST_Distance(d.geometry, ST_Point(p.lng, p.lat)) * 111000 <= {nearest_m}
    WHERE p.key NOT IN (SELECT key FROM inside)
-) TO '{out_csv}' (HEADER, DELIMITER ',');
-"""
+) TO '{out_csv}' (HEADER, DELIMITER ',')""",
+    ]
 
 
-def run_duckdb(script):
-    run = subprocess.run(['duckdb'], input=script, capture_output=True, text=True)
+def duckdb_script(release, points_csv, out_csv, box, nearest_m):
+    return ';\n'.join(duckdb_statements(release, points_csv, out_csv, box, nearest_m)) + ';\n'
+
+
+def run_duckdb(statements):
+    """The container has the `duckdb` Python module and no CLI; a laptop usually has the CLI."""
+    try:
+        import duckdb
+    except ImportError:
+        duckdb = None
+    if duckdb is not None:
+        connection = duckdb.connect()
+        try:
+            for statement in statements:
+                connection.execute(statement)
+        finally:
+            connection.close()
+        return
+    run = subprocess.run(['duckdb'], input=';\n'.join(statements) + ';\n', capture_output=True, text=True)
     if run.returncode != 0:
         raise RuntimeError(f'duckdb failed: {(run.stdout + run.stderr)[-1500:]}')
 
@@ -269,7 +311,7 @@ def read_candidates(path):
                 'division_id': row['division_id'], 'subtype': row['subtype'], 'name': row['name'],
                 'country': row['country'], 'size': float(row['size']),
                 'population': int(row['population']) if row['population'] else None,
-                'lat': float(row['clat']), 'lng': float(row['clng']),
+                'lat': float(row['clat']), 'lng': float(row['clng']), 'near': row['near'] == '1',
             })
     return by_key
 
@@ -277,6 +319,48 @@ def read_candidates(path):
 def write_sql(path, statements):
     with open(path, 'w', encoding='utf-8') as handle:
         handle.write('\n'.join(statements) + '\n')
+
+
+def compute_assignments(places, box, release, rules, work_dir):
+    """Decide an area for each place, and for each geohash-6 cell they sit in.
+
+    `places` are dicts with `table`, `id`, `lat`, `lng`. The same join serves
+    both: a cell's area is the area of its centre, all a one-at-a-time insert
+    needs. Returns {areas, members, cells, nearest, empty}: `members` maps
+    (table, area_id) to place ids; `nearest` counts places given an area by the
+    nearest-within-limit rule; `empty` counts places given none.
+    """
+    os.makedirs(work_dir, exist_ok=True)
+    points = os.path.join(work_dir, 'points.csv')
+    cells = set()
+    with open(points, 'w', newline='', encoding='utf-8') as handle:
+        writer = csv.writer(handle)
+        writer.writerow(['key', 'lat', 'lng'])
+        for place in places:
+            writer.writerow([f"{place['table']}|{place['id']}", place['lat'], place['lng']])
+            cells.add(encode_geohash(place['lat'], place['lng'], 6))
+        for cell in sorted(cells):
+            lat, lng = geohash_centre(cell)
+            writer.writerow([f'cell|{cell}', lat, lng])
+
+    joined = os.path.join(work_dir, 'joined.csv')
+    run_duckdb(duckdb_statements(release, points, joined, box, rules['nearest_m']))
+    candidates = read_candidates(joined)
+
+    areas, members, cell_area, nearest = {}, {}, {}, 0
+    for key, found in candidates.items():
+        chosen = pick_area(found, rules)
+        if chosen is None:
+            continue
+        kind, ident = key.split('|', 1)
+        areas[chosen['division_id']] = chosen
+        if kind == 'cell':
+            cell_area[ident] = chosen['division_id']
+        else:
+            members.setdefault((kind, chosen['division_id']), []).append(ident)
+            nearest += 1 if chosen['near'] else 0
+    placed = sum(len(ids) for ids in members.values())
+    return {'areas': areas, 'members': members, 'cells': cell_area, 'nearest': nearest, 'empty': len(places) - placed}
 
 
 def main(argv=None):
@@ -297,51 +381,20 @@ def main(argv=None):
 
     places = read_places(geohash_prefixes(*box), box, args.only_missing)
     print(f'{args.country}: {len(places)} served places in the box', file=sys.stderr)
-
-    # Places and the geohash-6 cells they sit in share one join: a cell's area
-    # is the area of its centre, which is all a one-at-a-time insert needs.
-    points = os.path.join(args.out_dir, 'points.csv')
-    with open(points, 'w', newline='', encoding='utf-8') as handle:
-        writer = csv.writer(handle)
-        writer.writerow(['key', 'lat', 'lng'])
-        cells = set()
-        for place in places:
-            writer.writerow([f"{place['table']}|{place['id']}", place['lat'], place['lng']])
-            cells.add(encode_geohash(place['lat'], place['lng'], 6))
-        for cell in sorted(cells):
-            lat, lng = geohash_centre(cell)
-            writer.writerow([f'cell|{cell}', lat, lng])
-
-    joined = os.path.join(args.out_dir, 'joined.csv')
-    run_duckdb(duckdb_script(args.release, points, joined, box, rules['nearest_m']))
-    candidates = read_candidates(joined)
-
-    areas, members, cell_area = {}, {}, {}
-    for key, found in candidates.items():
-        chosen = pick_area(found, rules)
-        if chosen is None:
-            continue
-        kind, ident = key.split('|', 1)
-        areas[chosen['division_id']] = chosen
-        if kind == 'cell':
-            cell_area[ident] = chosen['division_id']
-        else:
-            members.setdefault((kind, chosen['division_id']), []).append(ident)
+    result = compute_assignments(places, box, args.release, rules, args.out_dir)
 
     write_sql(os.path.join(args.out_dir, '01-area.sql'),
-              [area_statement(a, args.release) for a in sorted(areas.values(), key=lambda a: a['division_id'])]
-              + [cell_statement(c, a) for c, a in sorted(cell_area.items())])
-
+              [area_statement(a, args.release) for a in sorted(result['areas'].values(), key=lambda a: a['division_id'])]
+              + [cell_statement(c, a) for c, a in sorted(result['cells'].items())])
     for table, id_column, _ in TABLES:
-        statements = [s for (t, area_id), ids in sorted(members.items()) if t == table
+        statements = [s for (t, area_id), ids in sorted(result['members'].items()) if t == table
                       for s in update_statements(table, id_column, area_id, ids)]
         for part, start in enumerate(range(0, len(statements), STATEMENTS_PER_FILE)):
             write_sql(os.path.join(args.out_dir, f'02-update-{table}-{part:03d}.sql'),
                       statements[start:start + STATEMENTS_PER_FILE])
-
-    placed = sum(len(ids) for ids in members.values())
-    print(f'{len(areas)} areas, {placed} of {len(places)} places assigned, '
-          f'{len(places) - placed} left empty, {len(cell_area)} cells -> {args.out_dir}', file=sys.stderr)
+    print(f"{len(result['areas'])} areas, {len(places) - result['empty']} of {len(places)} places assigned "
+          f"({result['nearest']} by proximity), {result['empty']} left empty, {len(result['cells'])} cells -> {args.out_dir}",
+          file=sys.stderr)
     return 0
 
 

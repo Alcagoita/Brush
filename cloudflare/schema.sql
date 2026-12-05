@@ -593,3 +593,44 @@ CREATE TABLE IF NOT EXISTS area_cell (
 CREATE INDEX IF NOT EXISTS idx_overture_poi_area_type ON overture_poi (area_id, primary_poi_type);
 CREATE INDEX IF NOT EXISTS idx_curated_poi_area_type ON curated_poi (area_id, primary_poi_type);
 CREATE INDEX IF NOT EXISTS idx_multibanco_poi_area_type ON multibanco_poi (area_id, primary_poi_type);
+
+-- KAN-568 (0126). The area assignment as a container job; see the migration.
+CREATE TABLE IF NOT EXISTS area_assign_run (
+  run_id                 TEXT PRIMARY KEY,
+  country_code           TEXT NOT NULL,
+  mode                   TEXT NOT NULL CHECK (mode IN ('dry_run', 'emit')),
+  source_run_id          TEXT REFERENCES area_assign_run(run_id),
+  -- The one pinned Overture release, written onto every `area` row.
+  release                TEXT NOT NULL,
+  status                 TEXT NOT NULL CHECK (status IN ('running', 'done', 'failed')),
+  started_at             TEXT NOT NULL,
+  completed_at           TEXT,
+  batch_worker_id        TEXT,
+  batch_lease_expires_at TEXT,
+  cancel_requested       INTEGER NOT NULL DEFAULT 0 CHECK (cancel_requested IN (0, 1)),
+  last_error             TEXT
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_area_assign_one_running
+  ON area_assign_run (country_code) WHERE status = 'running';
+
+CREATE TABLE IF NOT EXISTS area_assign_scope (
+  run_id           TEXT NOT NULL REFERENCES area_assign_run(run_id),
+  scope_key        TEXT NOT NULL,      -- a geohash-4 prefix
+  seq              INTEGER NOT NULL,
+  status           TEXT NOT NULL CHECK (status IN ('pending', 'running', 'completed', 'failed')),
+  worker_id        TEXT,
+  lease_expires_at TEXT,
+  attempts         INTEGER NOT NULL DEFAULT 0,
+  places           INTEGER NOT NULL DEFAULT 0,  -- served places in the scope still without an area
+  assigned         INTEGER NOT NULL DEFAULT 0,  -- of those, given an area (dry run: would be)
+  nearest          INTEGER NOT NULL DEFAULT 0,  -- of assigned, by the nearest-within-150 m rule
+  left_empty       INTEGER NOT NULL DEFAULT 0,
+  written          INTEGER NOT NULL DEFAULT 0,  -- emit: rows actually updated
+  areas            INTEGER NOT NULL DEFAULT 0,
+  report_r2_key    TEXT,
+  completed_at     TEXT,
+  last_error       TEXT,
+  PRIMARY KEY (run_id, scope_key)
+);
+CREATE INDEX IF NOT EXISTS idx_area_assign_scope_claim
+  ON area_assign_scope (run_id, status, lease_expires_at);

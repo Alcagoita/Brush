@@ -277,3 +277,37 @@ def landmark_cleanup_running(run_id):
     res.raise_for_status()
     body = res.json()
     return body.get('status') == 'running' and not body.get('cancel_requested')
+
+
+# KAN-568 — area assignment job (src/areaAssign.ts, area_assign_job.py).
+def area_assign_claim(run_id, worker_id, batch_size, job_version):
+    return _post('/internal/area-assign/claim', {
+        'runId': run_id, 'workerId': worker_id, 'batchSize': batch_size, 'jobVersion': job_version,
+    })
+
+
+def area_assign_completed(run_id, scope_key, worker_id, summary, report_r2_key):
+    return _post('/internal/area-assign/scope-result', {
+        'runId': run_id, 'scopeKey': scope_key, 'workerId': worker_id, 'status': 'completed',
+        'places': summary['places'], 'assigned': summary['assigned'], 'nearest': summary['nearest'],
+        'leftEmpty': summary['left_empty'], 'written': summary['written'], 'areas': summary['areas'],
+        'reportR2Key': report_r2_key,
+    })
+
+
+def area_assign_failed(run_id, scope_key, worker_id, error):
+    return _post('/internal/area-assign/scope-result', {
+        'runId': run_id, 'scopeKey': scope_key, 'workerId': worker_id, 'status': 'failed', 'error': error,
+    })
+
+
+def area_assign_release(run_id, worker_id):
+    return _post('/internal/area-assign/batch-release', {'runId': run_id, 'workerId': worker_id})
+
+
+def area_assign_running(run_id):
+    """Is the run still running (not cancelled or finished)? Read before each emit scope."""
+    res = requests.get(f'{_base_url()}/internal/area-assign/status', headers=_headers(), params={'runId': run_id}, timeout=30)
+    res.raise_for_status()
+    body = res.json()
+    return body.get('status') == 'running' and not body.get('cancel_requested')
