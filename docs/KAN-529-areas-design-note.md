@@ -80,6 +80,13 @@ every area's `missing`. Never an error, never dropped.
 popularity, review, price, sponsor or ranking field, now or later. A test asserts
 the exact keys.
 
+## Measured on the built table (production D1, 2026-12-05)
+
+`area_type` built: 17,648 rows, 356 areas, 101 types (secondary types included).
+The route's query for Lisbon, a 15 km reach and three types: 102 rows returned,
+**2.4 ms in D1** (18,551 rows read, a scan of the small table). Far inside the 2 s
+budget. End-to-end timing needs the Worker deployed.
+
 ## For the owner
 
 1. **A district can be big.** A concelho (small town) can span many kilometres, so
