@@ -45,6 +45,8 @@ export interface NearbyPlace {
   nameLocalLang?: string | null;
   names?: Record<string, string>;
   countryCode?: string | null;
+  /** KAN-569: the smallest named area this place sits in (Belém), as served; null/absent when none is known. */
+  areaName?: string | null;
   /** Latitude of the place. */
   lat: number;
   /** Longitude of the place. */
@@ -490,6 +492,7 @@ async function searchNearbyPlacesCloudflare(
           nameLocalLang: p.name_local_lang,
           names: p.names,
           countryCode: p.country_code,
+          areaName: p.area_name ?? null,
           lat: p.lat,
           lng: p.lng,
           distanceMeters: p.distanceMeters,

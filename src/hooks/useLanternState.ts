@@ -23,7 +23,7 @@ import type { PlaceContext } from '../services/proximity';
 import { distanceFromHome, getHomeLocation } from '../services/home';
 import { reverseGeocode } from '../services/maps';
 import { getLastKnownPosition, getPositionLowAccuracy } from '../services/geolocation';
-import { getCachedAreaName } from '../services/habitatCache';
+import { getCachedAreaName, subscribeHabitatWrites } from '../services/habitatCache';
 import { NEARBY_RADIUS } from '../services/proximity';
 import { useOfflineCoverage } from './useOfflineCoverage';
 import { resolveLanternState, resolveHomeProximity, type LanternState } from '../utils/lantern';
@@ -249,44 +249,56 @@ export function useLanternState(
     wasHomeRef.current = homeProximity;
   });
 
-  // Fetch a city name only when the resolved state is actually Outside — this
+  // Fetch a name only when the resolved state is actually Outside — this
   // respects the hysteresis band (no wasted geocode while the buffer still
   // reads Home) and skips it entirely for mall/trip/home/locating/unset.
   const wantCity = state.kind === 'outside' && effectiveCoords != null;
 
+  // KAN-569 — a search's places are written after the search settles, which is
+  // after the Lantern first looked. Looking again when they land is how the area
+  // of THIS position reaches the label without a timer.
+  const [placesVersion, setPlacesVersion] = useState(0);
+  useEffect(() => subscribeHabitatWrites(() => setPlacesVersion(v => v + 1)), []);
+  const namedForRef = useRef<string | null>(null);
+  const geocodedForRef = useRef<string | null>(null);
+
+  const lat = effectiveCoords?.lat;
+  const lng = effectiveCoords?.lng;
   useEffect(() => {
-    if (!wantCity || !effectiveCoords) { setCityName(null); return; }
-    // Clear the previous name before resolving the replacement so a move to a
-    // new area never briefly shows the old area's name (it reads "Outside"
-    // until the new one lands).
-    setCityName(null);
-    let cancelled = false;
+    if (!wantCity || lat == null || lng == null) {
+      setCityName(null);
+      namedForRef.current = null;
+      geocodedForRef.current = null;
+      return;
+    }
+    const here = `${lat},${lng}`;
+    // A move to a new position never briefly shows the old area's name (it
+    // reads "Out and about" until the new one lands). A re-look at the SAME
+    // position (new places written) keeps what is on screen until it has better.
+    if (namedForRef.current !== here) {
+      setCityName(null);
+      namedForRef.current = here;
+      geocodedForRef.current = null;
+    }
 
-    // KAN-377 — two sources, in order of precision. The reverse geocode is the
-    // fast path (and is itself cache-backed, so it often costs no request); the
-    // settlement name stored with the POIs cached around this position is the
-    // broad fallback. The stored name is why an offline user one street over
-    // from where they last stood still sees where they are: name coverage now
-    // matches POI coverage instead of the ~100 m cells they walked through.
-    //
-    // No Nominatim call is added by any of this (AC6) — offline we never reach
-    // reverseGeocode at all, and the fallback is a local SQLite read.
-    const nameFromCache = (): void => {
-      if (cancelled) { return; }
-      setCityName(getCachedAreaName(effectiveCoords.lat, effectiveCoords.lng, NEARBY_RADIUS));
-    };
+    // KAN-569 — the smallest area, in order: the area stored with the places
+    // cached within reach of this position (a local SQLite read, so it works
+    // offline and costs no request), then the city by reverse geocode. A
+    // geocoded city never replaces an area we hold: the cache answers first and
+    // the geocode only fills a name that is still empty.
+    const cached = getCachedAreaName(lat, lng, NEARBY_RADIUS);
+    if (cached) { setCityName(cached); return; }
 
-    if (offline) { nameFromCache(); return () => { cancelled = true; }; }
-
-    reverseGeocode(effectiveCoords.lat, effectiveCoords.lng)
+    if (offline || geocodedForRef.current === here) { return; }
+    geocodedForRef.current = here;
+    reverseGeocode(lat, lng)
       .then(name => {
-        if (cancelled) { return; }
-        if (name) { setCityName(name); } else { nameFromCache(); }
+        // Still the same position, and something to say.
+        if (namedForRef.current !== here || !name) { return; }
+        setCityName(held => held ?? name);
       })
-      .catch(nameFromCache);
-
-    return () => { cancelled = true; };
-  }, [wantCity, effectiveCoords, offline]);
+      .catch(() => { /* no name: the Lantern says so itself */ });
+  }, [wantCity, lat, lng, offline, placesVersion]);
 
   return display;
 }

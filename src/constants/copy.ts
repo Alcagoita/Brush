@@ -591,8 +591,8 @@ const en = {
   lantern: {
     /** Home state phrase — a relationship, not a place name. */
     home: 'Around home',
-    /** Outside state, offline fallback — never a stale or guessed place name. */
-    outside: 'Outside',
+    /** Outside state when no area or city is known — says nothing about where the user is, never a guessed place name (KAN-569). */
+    outside: 'Out and about',
     /** No-home-set state label — the question the pill answers. */
     whereIsHome: "Where's home?",
     /** No-home-set pill — the answer to the question above. */
@@ -1977,7 +1977,7 @@ const ptPT: typeof en = {
   // ─── Lantern — cabeçalho de familiaridade do Hoje (KAN-301) ──────────────────
   lantern: {
     home: 'À volta de casa',
-    outside: 'Fora',
+    outside: 'Por aí',
     whereIsHome: 'Onde é casa?',
     tellMe: 'Diz-me',
     lookingAround: 'À procura…',

@@ -179,6 +179,9 @@ function longitudeRangeParams(ranges: readonly LongitudeRange[]): number[] {
 
 // ─── DB handle (lazy, cached) ─────────────────────────────────────────────────
 
+/** KAN-569 — bump to clear every stored area name once (see getDb). */
+const AREA_NAME_SCHEMA_VERSION = 1;
+
 let db: SQLite.SQLiteDatabase | null = null;
 
 function getDb(): SQLite.SQLiteDatabase {
@@ -287,8 +290,8 @@ function getDb(): SQLite.SQLiteDatabase {
     // the only offline names were reverseGeocodeCache's ~100 m cells, i.e. the
     // ground the user had physically stood on while online, while the POI cache
     // spans kilometres. NULL means a row cached before this existed, or from a
-    // source that doesn't name areas (OSM) — the Lantern falls through to its
-    // usual "Outside" in that case, exactly as before.
+    // source that doesn't name areas (OSM) — the Lantern falls through to the
+    // geocoded city, then to its no-name word, in that case.
     if (!existingColumns.has('area_name')) {
       database.execSync('ALTER TABLE habitat_places ADD COLUMN area_name TEXT');
     }
@@ -313,6 +316,16 @@ function getDb(): SQLite.SQLiteDatabase {
       }
     }
     database.execSync('CREATE INDEX IF NOT EXISTS idx_habitat_cache_area ON habitat_places(cache_area_id);');
+    // KAN-569 — until now `area_name` held the CITY the search ran in ("Lisboa").
+    // It now holds the place's own smallest area ("Belém"). A row cached before
+    // keeps the city until it is next fetched, and the nearest row names the
+    // Lantern, so a stale city could beat a fresh district. Clear them once;
+    // the next search around the user fills them in again.
+    const schemaVersion = database.getFirstSync<{ user_version: number }>('PRAGMA user_version')?.user_version ?? 0;
+    if (schemaVersion < AREA_NAME_SCHEMA_VERSION) {
+      database.execSync('UPDATE habitat_places SET area_name = NULL');
+      database.execSync(`PRAGMA user_version = ${AREA_NAME_SCHEMA_VERSION}`);
+    }
     db = database;
   }
   return db;
@@ -657,9 +670,34 @@ function upsertPlaceCore(candidate: PlaceCandidate, trip?: TripStamp): string {
   return id;
 }
 
+const writeListeners = new Set<() => void>();
+let writeNotifyQueued = false;
+
+/**
+ * KAN-569 — told once after a burst of place writes, so the Lantern can look
+ * again for the area name of a search whose places landed AFTER it first
+ * looked. Not a poll: it fires only when something was written.
+ */
+export function subscribeHabitatWrites(listener: () => void): () => void {
+  writeListeners.add(listener);
+  return () => { writeListeners.delete(listener); };
+}
+
+function notifyHabitatWrite(): void {
+  if (writeNotifyQueued || writeListeners.size === 0) { return; }
+  writeNotifyQueued = true;
+  // A microtask, so a loop of upserts in one tick notifies once, after the last.
+  queueMicrotask(() => {
+    writeNotifyQueued = false;
+    writeListeners.forEach(listener => listener());
+  });
+}
+
 function upsertPlaceInternal(candidate: PlaceCandidate, trip?: TripStamp): string {
   try {
-    return upsertPlaceCore(candidate, trip);
+    const id = upsertPlaceCore(candidate, trip);
+    notifyHabitatWrite();
+    return id;
   } catch (err) {
     console.warn('[habitatCache] upsertPlace failed', err);
     return generateId();
@@ -1169,7 +1207,7 @@ export async function refreshHabitatCacheIfStale(
           website:         place.website,
           brand:           place.brand,
           financialServiceKinds: place.financialServiceKinds,
-          areaName:        search.areaName,
+          areaName:        place.areaName ?? search.areaName,
         });
         didUpsert = true;
       }

@@ -940,11 +940,11 @@ async function runProximitySearch(
                 brand: place.brand,
                 financialServiceKinds: place.financialServiceKinds,
                 floor: place.floor,
-                // KAN-377 — the settlement name rides along with the places it
-                // came with, so this area stays nameable offline everywhere we
-                // hold POIs. Undefined on an OSM tick: that source doesn't name
-                // settlements, and inventing one from elsewhere would be a guess.
-                areaName: tickAreaName,
+                // KAN-569 — the place's own smallest area (Belém) when the API
+                // named one; otherwise the settlement the search ran in
+                // (KAN-377), so a place outside the areas we hold still names
+                // its town offline. Never invented here.
+                areaName: place.areaName ?? tickAreaName,
               });
             }
           }

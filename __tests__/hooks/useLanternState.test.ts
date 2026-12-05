@@ -33,8 +33,14 @@ jest.mock('../../src/hooks/useOfflineCoverage', () => ({
 // mocking it keeps firebase/notifee out of this file's graph regardless.
 jest.mock('../../src/services/proximity', () => ({ NEARBY_RADIUS: 400 }));
 const mockGetCachedAreaName = jest.fn<string | null, [number, number, number?]>(() => null);
+// KAN-569 — the hook looks again when places are written; captured so a test can fire it.
+let mockWritesListener: (() => void) | null = null;
 jest.mock('../../src/services/habitatCache', () => ({
   getCachedAreaName: (lat: number, lng: number, radius?: number) => mockGetCachedAreaName(lat, lng, radius),
+  subscribeHabitatWrites: (listener: () => void) => {
+    mockWritesListener = listener;
+    return () => { mockWritesListener = null; };
+  },
 }));
 
 // KAN-513 — centre detection is driven per test; by default no outline covers the fix.
@@ -292,8 +298,8 @@ describe('the cached OS fix answers first (KAN-377)', () => {
   });
 });
 
-describe('naming the area from stored places (KAN-377 AC5/AC6)', () => {
-  const AWAY = { lat: 41.15, lng: -8.61 };
+describe('naming the area, smallest first (KAN-377 AC5/AC6, KAN-569)', () => {
+  const AWAY = { lat: 38.6979, lng: -9.2067 };
 
   const renderOutside = () => {
     mockGetHomeLocation.mockReturnValue(HOME);
@@ -301,57 +307,93 @@ describe('naming the area from stored places (KAN-377 AC5/AC6)', () => {
     return renderHook(() => useLanternState(null, AWAY, true));
   };
 
-  it('names the area offline from the settlement stored with the cached POIs', async () => {
-    // The KAN-377 case: POI coverage is kilometres wide, so the name should be
-    // too — not just the ~100 m cells the user stood in while online.
+  it('names the area offline from the area stored with the cached places', async () => {
     mockOfflineCoverage = { offline: true, hasCache: true };
-    mockGetCachedAreaName.mockReturnValue('Porto');
+    mockGetCachedAreaName.mockReturnValue('Belém');
 
     const { result } = renderOutside();
     await act(async () => {});
 
-    expect(result.current).toEqual({ kind: 'outside', cityName: 'Porto' });
+    expect(result.current).toEqual({ kind: 'outside', cityName: 'Belém' });
     expect(mockGetCachedAreaName).toHaveBeenCalledWith(AWAY.lat, AWAY.lng, 400);
-  });
-
-  it('adds no geocoding call offline — the fallback is a local read (AC6)', async () => {
-    mockOfflineCoverage = { offline: true, hasCache: true };
-    mockGetCachedAreaName.mockReturnValue('Porto');
-
-    renderOutside();
-    await act(async () => {});
-
     expect(mockReverseGeocode).not.toHaveBeenCalled();
   });
 
-  it('falls back to the stored name when a live geocode comes back empty', async () => {
-    mockReverseGeocode.mockResolvedValue(null);
-    mockGetCachedAreaName.mockReturnValue('Porto');
+  it('asks no geocoder when the cache already names an area, online too', async () => {
+    mockGetCachedAreaName.mockReturnValue('Belém');
+    mockReverseGeocode.mockResolvedValue('Lisboa');
 
     const { result } = renderOutside();
     await act(async () => {});
 
-    expect(result.current).toEqual({ kind: 'outside', cityName: 'Porto' });
+    expect(result.current).toEqual({ kind: 'outside', cityName: 'Belém' });
+    expect(mockReverseGeocode).not.toHaveBeenCalled();
   });
 
-  it('prefers the live geocode when it answers — the stored name is the fallback, not the source', async () => {
-    mockReverseGeocode.mockResolvedValue('Matosinhos');
-    mockGetCachedAreaName.mockReturnValue('Porto');
+  it('falls back to the geocoded city when no cached place names an area', async () => {
+    mockGetCachedAreaName.mockReturnValue(null);
+    mockReverseGeocode.mockResolvedValue('Madrid');
 
     const { result } = renderOutside();
     await act(async () => {});
 
-    expect(result.current).toEqual({ kind: 'outside', cityName: 'Matosinhos' });
-    expect(mockGetCachedAreaName).not.toHaveBeenCalled();
+    expect(result.current).toEqual({ kind: 'outside', cityName: 'Madrid' });
   });
 
-  it('still reads "Outside" when nothing can name the area', async () => {
+  it('keeps no name when neither the cache nor the geocoder has one', async () => {
     mockOfflineCoverage = { offline: true, hasCache: true };
     mockGetCachedAreaName.mockReturnValue(null);
 
     const { result } = renderOutside();
     await act(async () => {});
 
+    expect(result.current).toEqual({ kind: 'outside', cityName: null });
+  });
+
+  it('swaps the city for the area once the places of this search land, with no second geocode', async () => {
+    mockGetCachedAreaName.mockReturnValue(null);
+    mockReverseGeocode.mockResolvedValue('Lisboa');
+
+    const { result } = renderOutside();
+    await act(async () => {});
+    expect(result.current).toEqual({ kind: 'outside', cityName: 'Lisboa' });
+
+    mockGetCachedAreaName.mockReturnValue('Belém');
+    await act(async () => { mockWritesListener?.(); });
+
+    expect(result.current).toEqual({ kind: 'outside', cityName: 'Belém' });
+    expect(mockReverseGeocode).toHaveBeenCalledTimes(1);
+  });
+
+  it('never lets a late geocode replace an area it already holds', async () => {
+    mockGetCachedAreaName.mockReturnValue(null);
+    let answer: (name: string) => void = () => {};
+    mockReverseGeocode.mockReturnValue(new Promise<string>(resolve => { answer = resolve; }));
+
+    const { result } = renderOutside();
+    await act(async () => {});
+    mockGetCachedAreaName.mockReturnValue('Belém');
+    await act(async () => { mockWritesListener?.(); });
+    expect(result.current).toEqual({ kind: 'outside', cityName: 'Belém' });
+
+    await act(async () => { answer('Lisboa'); });
+    expect(result.current).toEqual({ kind: 'outside', cityName: 'Belém' });
+  });
+
+  it('does not keep the old area while the next position is still being named', async () => {
+    mockGetHomeLocation.mockReturnValue(HOME);
+    mockDistanceFromHome.mockReturnValue(4000);
+    mockGetCachedAreaName.mockReturnValue('Belém');
+    const { result, rerender } = renderHook(
+      ({ c }: { c: { lat: number; lng: number } }) => useLanternState(null, c, true),
+      { initialProps: { c: AWAY } },
+    );
+    await act(async () => {});
+    expect(result.current).toEqual({ kind: 'outside', cityName: 'Belém' });
+
+    mockGetCachedAreaName.mockReturnValue(null);
+    mockReverseGeocode.mockReturnValue(new Promise(() => {}));
+    await act(async () => { rerender({ c: { lat: 41.15, lng: -8.61 } }); });
     expect(result.current).toEqual({ kind: 'outside', cityName: null });
   });
 });

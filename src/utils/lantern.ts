@@ -176,7 +176,7 @@ export function resolveLanternState({
 
   if (resolveHomeProximity(homeDistanceM, wasHome)) { return { kind: 'home' }; }
 
-  // Outside. A null name still reads as the literal "Outside" (the component
-  // substitutes it) — that stays the last resort.
+  // Outside. A null name reads as "Out and about" (the component substitutes
+  // it) — the last resort, a word that claims no place.
   return { kind: 'outside', cityName };
 }

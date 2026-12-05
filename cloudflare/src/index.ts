@@ -1250,6 +1250,12 @@ type NearbyPoi = {
   name: string; lat: number; lng: number;
   name_local?: string | null; name_local_lang?: string | null;
   names?: Record<string, string>; country_code?: string | null;
+  /**
+   * KAN-569: the smallest named area the place sits in (Belém, Alcobaça), as
+   * Overture names it and as the area job stored it (KAN-568). Null where no
+   * area is known. The app shows it as given.
+   */
+  area_name?: string | null;
   primary_poi_type: string; brand: string | null;
   category_label: string | null; address: string | null;
   /** KAN-318: default opening window, minutes from local midnight; null = always open. */
@@ -1393,7 +1399,7 @@ async function queryNearbyPoiDb(
             overture_poi.names_json, overture_poi.country_code,
             overture_poi.lat, overture_poi.lng, overture_poi.primary_poi_type,
             overture_poi.brand, overture_poi.address, overture_poi.floor,
-            overture_poi.open_min, overture_poi.close_min,
+            overture_poi.open_min, overture_poi.close_min, overture_area.name AS area_name,
             overture_poi_type.poi_type AS matched_type,
             overture_poi_attribute.dimension AS attribute_dimension,
             overture_poi_attribute.value AS attribute_value,
@@ -1406,6 +1412,7 @@ async function queryNearbyPoiDb(
        AND overture_poi_attribute.dimension IN ('food_cuisine', 'store_kind', 'financial_service_kind')
      LEFT JOIN poi_source_correction AS overture_correction
        ON overture_correction.source = 'overture' AND overture_correction.source_id = overture_poi.overture_id
+     LEFT JOIN area AS overture_area ON overture_area.area_id = overture_poi.area_id
      WHERE overture_poi.retired_in_release IS NULL
        AND (${geohashClauses.join(' OR ')}) AND (${poiRequestClauses.join(' OR ')})`,
     ).bind(...prefixes.flatMap(prefix => [prefix, `${prefix}~`]), ...poiRequestBinds).all<{
@@ -1414,7 +1421,7 @@ async function queryNearbyPoiDb(
       country_code: string | null; lat: number; lng: number;
       primary_poi_type: string; brand: string | null;
       address: string | null; floor: string | null;
-      open_min: number | null; close_min: number | null; matched_type: string;
+      open_min: number | null; close_min: number | null; area_name: string | null; matched_type: string;
       attribute_dimension: string | null; attribute_value: string | null;
       correction_visible: number | null; correction_name_override: string | null;
       correction_dedupe_name_override: string | null;
@@ -1425,9 +1432,11 @@ async function queryNearbyPoiDb(
             curated_poi.names_json, curated_poi.country_code,
             curated_poi.lat, curated_poi.lng,
             curated_poi.primary_poi_type, curated_poi.brand, curated_poi.address, curated_poi.floor,
+            curated_area.name AS area_name,
             curated_poi_attribute.dimension AS attribute_dimension, curated_poi_attribute.value AS attribute_value
      FROM curated_poi
      LEFT JOIN curated_poi_attribute ON curated_poi_attribute.poi_id = curated_poi.poi_id
+     LEFT JOIN area AS curated_area ON curated_area.area_id = curated_poi.area_id
      WHERE curated_poi.status = 'active'
        AND curated_poi.poi_id NOT LIKE 'multibanco:%'
        AND (${curatedGeohashClauses.join(' OR ')})
@@ -1437,15 +1446,18 @@ async function queryNearbyPoiDb(
       name_local_lang: string | null; names_json: string | null;
       country_code: string | null; lat: number; lng: number;
       primary_poi_type: string; brand: string | null; address: string | null; floor: string | null;
-      attribute_dimension: string | null; attribute_value: string | null;
+      area_name: string | null; attribute_dimension: string | null; attribute_value: string | null;
     }>(),
     db.prepare(
-      `SELECT source_id, dedupe_name, name, lat, lng, primary_poi_type, address, is_demo_zone
+      `SELECT multibanco_poi.source_id, multibanco_poi.dedupe_name, multibanco_poi.name, multibanco_poi.lat,
+              multibanco_poi.lng, multibanco_poi.primary_poi_type, multibanco_poi.address, multibanco_poi.is_demo_zone,
+              multibanco_area.name AS area_name
        FROM multibanco_poi
+       LEFT JOIN area AS multibanco_area ON multibanco_area.area_id = multibanco_poi.area_id
        WHERE (${multibancoGeohashClauses.join(' OR ')}) AND (${multibancoRequestClauses.join(' OR ')})`,
     ).bind(...prefixes.flatMap(prefix => [prefix, `${prefix}~`]), ...multibancoRequestBinds).all<{
       source_id: string; dedupe_name: string; name: string; lat: number; lng: number;
-      primary_poi_type: string; address: string; is_demo_zone: number;
+      primary_poi_type: string; address: string; is_demo_zone: number; area_name: string | null;
     }>(),
   ]);
   const d1Ms = performance.now() - d1StartedAt;
@@ -1473,7 +1485,7 @@ async function queryNearbyPoiDb(
         name_local: row.correction_name_override ? null : row.name_local,
         name_local_lang: row.correction_name_override ? null : row.name_local_lang,
         names: row.correction_name_override ? {} : parseSourceNames(row.names_json),
-        country_code: row.country_code,
+        country_code: row.country_code, area_name: row.area_name,
         primary_poi_type: row.primary_poi_type, brand: row.brand,
         // Overture carries no equivalent of Foursquare's display category
         // label, and inventing one from the type would be a claim the source
@@ -1511,7 +1523,7 @@ async function queryNearbyPoiDb(
       candidates.set(candidateKey, {
         poi_id: row.poi_id, name: row.name, lat: row.lat, lng: row.lng,
         name_local: row.name_local, name_local_lang: row.name_local_lang,
-        names: parseSourceNames(row.names_json), country_code: row.country_code,
+        names: parseSourceNames(row.names_json), country_code: row.country_code, area_name: row.area_name,
         primary_poi_type: row.primary_poi_type, brand: row.brand, category_label: null,
         // Community rows do not carry curated hours yet: NULL keeps KAN-318's
         // safe always-open behaviour rather than hiding an approved POI.
@@ -1530,7 +1542,7 @@ async function queryNearbyPoiDb(
     const distanceMeters = haversineMeters(lat, lng, row.lat, row.lng);
     if (distanceMeters > radiusMeters) continue;
     candidates.set(`multibanco:${row.source_id}`, {
-      poi_id: row.source_id, name: row.name, lat: row.lat, lng: row.lng,
+      poi_id: row.source_id, name: row.name, lat: row.lat, lng: row.lng, area_name: row.area_name,
       primary_poi_type: row.primary_poi_type, brand: null, category_label: null, address: row.address,
       open_min: null, close_min: null, floor: null, source: 'multibanco', dedupeName: row.dedupe_name,
       distanceMeters, attributes: {}, matchedTypes: new Set([row.primary_poi_type]), rawCategoryLabels: null,
@@ -1560,6 +1572,7 @@ async function queryNearbyPoiDb(
       name_local: candidate.name_local?.trim() || candidate.name,
       name_local_lang: candidate.name_local_lang ?? null,
       names: candidate.names ?? {}, country_code: candidate.country_code ?? null,
+      area_name: candidate.area_name ?? null,
       primary_poi_type: candidate.primary_poi_type, brand: candidate.brand,
       category_label: candidate.category_label, address: candidate.address,
       open_min: candidate.open_min, close_min: candidate.close_min,

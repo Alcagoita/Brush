@@ -115,6 +115,9 @@ function longitudeRangeCount(sql: string): number {
   return (sql.match(/lng BETWEEN \? AND \?/g) ?? []).length;
 }
 
+// KAN-569 — a device that has run the area-name clear reports version 1.
+let mockUserVersion = 1;
+
 const mockDb = {
   execSync: jest.fn(),
   getAllSync: jest.fn(<T>(sql: string, params: unknown[] = []): T[] => {
@@ -202,6 +205,7 @@ const mockDb = {
   }),
   getFirstSync: jest.fn(<T>(sql: string, params: unknown[] = []): T | null => {
     const s = sql.replace(/\s+/g, ' ').trim();
+    if (s === 'PRAGMA user_version') { return { user_version: mockUserVersion } as unknown as T; }
     if (s.startsWith('SELECT * FROM habitat_places WHERE id = ?')) {
       const [id] = params as [string];
       return (rows.find(r => r.id === id) ?? null) as T | null;
@@ -352,7 +356,7 @@ jest.mock('../../src/services/maps', () => ({
 
 /** Shapes a searchNearbyPlaces answer the way the prefetch consumes it. */
 function nearbyAnswer(
-  results: Record<string, Array<{ placeId: string; name: string; lat: number; lng: number; sourceKind?: 'overture' | 'community' | 'manual' | 'multibanco' | 'legacy' }>>,
+  results: Record<string, Array<{ placeId: string; name: string; lat: number; lng: number; sourceKind?: 'overture' | 'community' | 'manual' | 'multibanco' | 'legacy'; areaName?: string | null }>>,
   source: 'cloudflare' | 'osm' = 'cloudflare',
   areaName: string | null = null,
 ) {
@@ -399,6 +403,7 @@ import {
   hasCachedPlaces,
   hasCachedPlacesNear,
   getCachedAreaName,
+  subscribeHabitatWrites,
   setWifiOnlyDownloads,
   getMostRecentHabitatUpdateAt,
   deleteTripAreaPlaces,
@@ -419,6 +424,7 @@ const ORIGIN = { lat: 0, lng: 0 };
 
 beforeEach(() => {
   rows = [];
+  mockUserVersion = 1;
   jest.clearAllMocks();
   __resetHabitatDbForTests();
   __resetEmptyResultAttemptsForTests();
@@ -1709,6 +1715,55 @@ describe('hasCachedPlaces (KAN-236)', () => {
 
     expect(warnSpy).toHaveBeenCalledWith('[habitatCache] hasCachedPlaces failed', expect.any(Error));
     warnSpy.mockRestore();
+  });
+});
+
+describe('area names of the cache (KAN-569)', () => {
+  it('clears the stored names once, because they used to hold a city and now hold an area', () => {
+    mockUserVersion = 0;
+    upsertPlace({ poiType: 'cafe', name: 'Corner Cafe', lat: 0, lng: 0, source: { osm: 'node/9' } });
+
+    const statements = mockDb.execSync.mock.calls.map(([sql]) => String(sql));
+    expect(statements).toContain('UPDATE habitat_places SET area_name = NULL');
+    expect(statements).toContain('PRAGMA user_version = 1');
+  });
+
+  it('does not clear them again on a device that already did', () => {
+    mockUserVersion = 1;
+    upsertPlace({ poiType: 'cafe', name: 'Corner Cafe', lat: 0, lng: 0, source: { osm: 'node/9' } });
+
+    const statements = mockDb.execSync.mock.calls.map(([sql]) => String(sql));
+    expect(statements).not.toContain('UPDATE habitat_places SET area_name = NULL');
+  });
+
+  it('tells a subscriber once after a burst of writes, and stops after it unsubscribes', async () => {
+    const listener = jest.fn();
+    const unsubscribe = subscribeHabitatWrites(listener);
+
+    upsertPlace({ poiType: 'cafe', name: 'One', lat: 0, lng: 0, source: { osm: 'node/1' } });
+    upsertPlace({ poiType: 'cafe', name: 'Two', lat: 0.1, lng: 0.1, source: { osm: 'node/2' } });
+    expect(listener).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    unsubscribe();
+    upsertPlace({ poiType: 'cafe', name: 'Three', lat: 0.2, lng: 0.2, source: { osm: 'node/3' } });
+    await Promise.resolve();
+    expect(listener).toHaveBeenCalledTimes(1);
+  });
+
+  it("a downloaded place keeps its own area, and falls back to the search's city only where it has none", async () => {
+    mockSearchNearbyPlaces.mockResolvedValue(nearbyAnswer({
+      atm: [
+        { placeId: 'gers-belem', name: 'ATM Belém', lat: 0, lng: 0, areaName: 'Belém' },
+        { placeId: 'gers-none', name: 'ATM Elsewhere', lat: 0.5, lng: 0.5 },
+      ],
+    }, 'cloudflare', 'Lisboa'));
+
+    await refreshHabitatCacheIfStale(ORIGIN.lat, ORIGIN.lng, ['atm']);
+
+    expect(rows.find(r => r.overture_id === 'gers-belem')?.area_name).toBe('Belém');
+    expect(rows.find(r => r.overture_id === 'gers-none')?.area_name).toBe('Lisboa');
   });
 });
 
