@@ -57,7 +57,7 @@ export function scopeKeysForBoxes(boxes: ReadonlyArray<readonly [number, number,
   return [...keys].sort((a, b) => (a === LISBON_FIRST ? -1 : b === LISBON_FIRST ? 1 : a.localeCompare(b)));
 }
 
-export type AreaAssignScope = { scopeKey: string; seq: number };
+export type AreaAssignScope = { scopeKey: string; seq: number; reportKey: string | null };
 
 function iso(at: number): string { return new Date(at).toISOString(); }
 
@@ -211,22 +211,33 @@ export async function claimAreaAssignBatch(
   const run = await env.REGISTRY_DB.prepare('SELECT mode, source_run_id, release, nearest_m, tables, exclude_ids FROM area_assign_run WHERE run_id = ?')
     .bind(runId).first<{ mode: AreaAssignMode; source_run_id: string | null; release: string; nearest_m: number | null; tables: string | null; exclude_ids: string | null }>();
 
-  await env.REGISTRY_DB.prepare(
-    `UPDATE area_assign_scope SET status = 'running', worker_id = ?, lease_expires_at = ?,
-       attempts = attempts + CASE WHEN status = 'running' THEN 1 ELSE 0 END
-     WHERE run_id = ? AND scope_key IN (
-       SELECT scope_key FROM area_assign_scope WHERE ${CLAIMABLE} ORDER BY seq LIMIT ?
-     )`,
-  ).bind(workerId, leaseUntil, runId, runId, iso(now), batchSize).run();
+  // The same worker asking again (its first answer was lost) gets the scopes it already holds
+  // back, not a second batch and not an empty one that would leave them leased for 25 minutes.
+  const held = await env.REGISTRY_DB.prepare(
+    "SELECT COUNT(*) AS n FROM area_assign_scope WHERE run_id = ? AND worker_id = ? AND status = 'running'",
+  ).bind(runId, workerId).first<{ n: number }>();
+  if (!held?.n) {
+    await env.REGISTRY_DB.prepare(
+      `UPDATE area_assign_scope SET status = 'running', worker_id = ?, lease_expires_at = ?,
+         attempts = attempts + CASE WHEN status = 'running' THEN 1 ELSE 0 END
+       WHERE run_id = ? AND scope_key IN (
+         SELECT scope_key FROM area_assign_scope WHERE ${CLAIMABLE} ORDER BY seq LIMIT ?
+       )`,
+    ).bind(workerId, leaseUntil, runId, runId, iso(now), batchSize).run();
+  }
+  // An emit run replays the report the dry run's accepted completion recorded.
   const claimed = await env.REGISTRY_DB.prepare(
-    `SELECT scope_key, seq FROM area_assign_scope
-     WHERE run_id = ? AND worker_id = ? AND status = 'running' AND lease_expires_at = ? ORDER BY seq`,
-  ).bind(runId, workerId, leaseUntil).all<{ scope_key: string; seq: number }>();
+    `SELECT s.scope_key, s.seq,
+            (SELECT r.report_r2_key FROM area_assign_scope r
+              WHERE r.run_id = ? AND r.scope_key = s.scope_key AND r.status = 'completed') AS report_key
+     FROM area_assign_scope s
+     WHERE s.run_id = ? AND s.worker_id = ? AND s.status = 'running' ORDER BY s.seq`,
+  ).bind(run?.source_run_id ?? '', runId, workerId).all<{ scope_key: string; seq: number; report_key: string | null }>();
   return {
     locked: true, mode: run?.mode ?? null, sourceRunId: run?.source_run_id ?? null, release: run?.release ?? null,
     nearestMetres: run?.nearest_m ?? null, tables: run?.tables ? run.tables.split(',') : null,
     excludeIds: run?.exclude_ids ? run.exclude_ids.split(',') : null,
-    scopes: (claimed.results ?? []).map(s => ({ scopeKey: s.scope_key, seq: s.seq })),
+    scopes: (claimed.results ?? []).map(s => ({ scopeKey: s.scope_key, seq: s.seq, reportKey: s.report_key })),
   };
 }
 
@@ -287,7 +298,11 @@ export async function parkExhaustedAreaAssignScopes(env: Env, runId: string, now
 
 export async function releaseAreaAssignBatch(env: Env, options: { runId: string; workerId: string; now: number }) {
   await env.REGISTRY_DB.prepare(
-    `UPDATE area_assign_scope SET status = 'pending', worker_id = NULL, lease_expires_at = NULL
+    // A scope already at its attempt limit is failed, not pending: nothing would ever claim it again.
+    `UPDATE area_assign_scope SET worker_id = NULL, lease_expires_at = NULL,
+       status = CASE WHEN attempts >= ${AREA_ASSIGN_MAX_ATTEMPTS} THEN 'failed' ELSE 'pending' END,
+       last_error = CASE WHEN attempts >= ${AREA_ASSIGN_MAX_ATTEMPTS}
+         THEN COALESCE(last_error, 'lease expired ${AREA_ASSIGN_MAX_ATTEMPTS} times') ELSE last_error END
      WHERE run_id = ? AND worker_id = ? AND status = 'running'`,
   ).bind(options.runId, options.workerId).run();
   await env.REGISTRY_DB.prepare(

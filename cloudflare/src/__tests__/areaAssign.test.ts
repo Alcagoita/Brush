@@ -12,6 +12,15 @@ vi.mock('@cloudflare/containers', () => ({
 import worker, { type Env } from '../index';
 import { AREA_ASSIGN_JOB_VERSION as V } from '../areaAssign';
 
+type ApiBody = {
+  runId: string; started: boolean; status: string; refused: string | null; locked: boolean;
+  mode: string | null; sourceRunId: string | null; release: string | null;
+  nearestMetres: number | null; tables: string[] | null; excludeIds: string[] | null;
+  counts: { total: number; pending: number; running: number; failed: number };
+  scopes: Array<{ scopeKey: string; seq: number; reportKey: string | null }>;
+  emptiest: unknown[]; failed: Array<{ scope_key: string }>;
+};
+
 const envFor = (db: DatabaseSync) =>
   ({ BUILD_TRIGGER_SECRET: 'secret', REGISTRY_DB: d1Binding(db), EXTRACTION_CONTAINER: {} } as unknown as Env);
 const CTX = { waitUntil(_p: Promise<unknown>) {}, passThroughOnException() {} } as unknown as ExecutionContext;
@@ -20,7 +29,7 @@ const post = (path: string, body: unknown, secret = 'secret') => new Request(`ht
 });
 const call = async (env: Env, request: Request) => {
   const response = await worker.fetch(request, env, CTX);
-  return { status: response.status, body: await response.json<Record<string, any>>() };
+  return { status: response.status, body: await response.json<ApiBody>() };
 };
 const start = (env: Env, body: Record<string, unknown>) => call(env, post('/internal/area-assign/start', { countryCode: 'PT', ...body }));
 const claim = (env: Env, runId: string, extra: Record<string, unknown> = {}) =>
@@ -155,7 +164,7 @@ describe('KAN-568 area assignment job', () => {
     const batch = await claim(env, started.body.runId);
     expect(batch.body.nearestMetres).toBe(1000);
     expect(batch.body.tables).toEqual(['overture_poi']);
-    expect(batch.body.scopes.map((s: { scopeKey: string }) => s.scopeKey).sort()).toEqual(['eyck', 'eycs']);
+    expect(batch.body.scopes.map(s => s.scopeKey).sort()).toEqual(['eyck', 'eycs']);
   });
 
   it('an emit can skip named places, and only an emit can', async () => {
@@ -176,6 +185,36 @@ describe('KAN-568 area assignment job', () => {
     const batch = await claim(env, runId);
     expect(batch.body.nearestMetres).toBeNull();
     expect(batch.body.tables).toBeNull();
+  });
+
+  it('the same worker asking again gets its own scopes back, not an empty batch or a second one', async () => {
+    const env = envFor(schemaDb());
+    const runId = (await start(env, { mode: 'dry_run', release: '2026-10-21.0' })).body.runId;
+    const first = await claim(env, runId);
+    const again = await claim(env, runId);
+    expect(again.body.locked).toBe(true);
+    expect(again.body.scopes.map(s => s.scopeKey)).toEqual(first.body.scopes.map(s => s.scopeKey));
+  });
+
+  it('releasing a scope that has used all its attempts fails it, so the run can still finish', async () => {
+    const db = schemaDb();
+    const env = envFor(db);
+    const runId = (await start(env, { mode: 'dry_run', release: '2026-10-21.0', scopeKeys: ['eyck'] })).body.runId;
+    await claim(env, runId);
+    db.prepare("UPDATE area_assign_scope SET attempts = 3 WHERE run_id = ?").run(runId);
+    await release(env, runId);
+    const row = db.prepare('SELECT status FROM area_assign_scope WHERE run_id = ?').get(runId) as { status: string };
+    expect(row.status).toBe('failed');
+    const run = db.prepare('SELECT status FROM area_assign_run WHERE run_id = ?').get(runId) as { status: string };
+    expect(run.status).toBe('done');
+  });
+
+  it('an emit claim carries the report each scope was completed with', async () => {
+    const env = envFor(schemaDb());
+    const dry = await finishDryRun(env, key => (key === 'eycs' ? 1 : 0));
+    const emit = await start(env, { mode: 'emit', sourceRunId: dry });
+    const batch = await claim(env, emit.body.runId);
+    expect(batch.body.scopes).toEqual([{ scopeKey: 'eycs', seq: expect.any(Number), reportKey: 'reviews/x/eycs.json.gz' }]);
   });
 
   it('cancel stops further claims', async () => {

@@ -32,10 +32,10 @@ def _post(path, body):
             time.sleep(attempt + 1)
     raise last_error
 
-def _post_patient(path, body, attempts=8):
+def _post_patient(path, body, attempts=4):
     """KAN-568. State transitions that must not be lost when D1 is briefly
     overloaded ("Too many resources consumed within a 10 second window"):
-    wait longer between tries, up to about four minutes in all."""
+    the call and three retries, waiting longer between tries. HTTP 429 is stop."""
     last_error = None
     for attempt in range(attempts):
         try:
@@ -45,9 +45,11 @@ def _post_patient(path, body, attempts=8):
                 return res.json()
             last_error = requests.HTTPError(f'{res.status_code}: {res.text[:500]}')
         except requests.RequestException as error:
+            if isinstance(error, requests.HTTPError) and error.response is not None and error.response.status_code == 429:
+                raise
             last_error = error
         if attempt < attempts - 1:
-            time.sleep(min(10 * (attempt + 1), 45))
+            time.sleep(min(15 * (attempt + 1), 60))
     raise last_error
 
 def build_complete(place_id, build_id, rows_loaded, rows_skipped, r2_key, extent=None, deduplicated=0):

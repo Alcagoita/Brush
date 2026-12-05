@@ -53,18 +53,21 @@ PREFIX = 'reviews/kan-568/area-assign'
 COUNTRY = 'PT'
 
 
-def key_for(run_id, scope_key):
-    return f'{PREFIX}/{run_id}/{scope_key}.json.gz'
+def key_for(run_id, scope_key, worker_id=None):
+    """A dry run writes one report per attempt (`worker_id` in the name), so a worker that lost
+    its lease cannot overwrite the report the accepted completion points at."""
+    suffix = f'.{worker_id}' if worker_id else ''
+    return f'{PREFIX}/{run_id}/{scope_key}{suffix}.json.gz'
 
 
 def _retry(call, *args):
-    """7403/7500 happen on a valid binding: three tries, then fail with the text. 429 is stop."""
-    for attempt in range(6):
+    """7403/7500 happen on a valid binding: the call, then three retries, then fail with the text. 429 is stop."""
+    for attempt in range(4):
         try:
             return call(*args)
         except Exception as error:  # d1_client.D1Error, requests errors
             text = str(error)
-            if '429' in text or attempt == 5:
+            if '429' in text or attempt == 3:
                 raise
             # "D1 DB is overloaded ... 10 second window" clears by waiting, not by retrying at once.
             time.sleep(15 * (attempt + 1) if 'overloaded' in text else 2 * (attempt + 1))
@@ -123,7 +126,7 @@ def summary_of(places, result):
     }
 
 
-def dry_run_scope(scope, release, run_id, d1, r2, work_dir, options=None):
+def dry_run_scope(scope, release, run_id, d1, r2, work_dir, options=None, worker_id=None):
     """`options` ({'nearestMetres', 'tables'}) is a narrow follow-up pass: a wider nearest-area
     radius over some tables. It never writes cells, so it cannot change where a cell points."""
     options = options or {}
@@ -140,7 +143,7 @@ def dry_run_scope(scope, release, run_id, d1, r2, work_dir, options=None):
     summary = summary_of(places, result)
     report = {'release': release, 'scope': scope['scopeKey'], 'summary': summary,
               'empty_sample': [], 'decisions': decisions_of(result)}
-    key = key_for(run_id, scope['scopeKey'])
+    key = key_for(run_id, scope['scopeKey'], worker_id)
     r2.upload_bytes(gzip.compress(json.dumps(report, ensure_ascii=False).encode('utf-8')), key,
                     content_type='application/gzip')
     return dict(summary, written=0), key
@@ -179,8 +182,12 @@ def apply_in_batches(d1, statements):
 
 
 def emit_scope(scope, source_run_id, release, d1, r2, work_dir, exclude_ids=None):
+    """Replays the report the dry run's accepted completion recorded (`reportKey`)."""
+    report_key = scope.get('reportKey')
+    if not report_key:
+        return {'places': 0, 'assigned': 0, 'nearest': 0, 'left_empty': 0, 'areas': 0, 'written': 0}, None
     local = os.path.join(work_dir, f"area-emit-{scope['scopeKey']}.json.gz")
-    r2.download_file(key_for(source_run_id, scope['scopeKey']), local)
+    r2.download_file(report_key, local)
     with gzip.open(local, 'rt', encoding='utf-8') as handle:
         report = json.load(handle)
     if report['release'] != release:
@@ -219,7 +226,7 @@ def run_batch(run_id, d1, r2, worker, work_dir='/tmp'):
                 if claim.get('mode') == 'emit':
                     summary, report = emit_scope(scope, claim['sourceRunId'], release, d1, r2, work_dir, claim.get('excludeIds'))
                 else:
-                    summary, report = dry_run_scope(scope, release, run_id, d1, r2, work_dir, options)
+                    summary, report = dry_run_scope(scope, release, run_id, d1, r2, work_dir, options, worker_id)
                 worker.area_assign_completed(run_id, scope['scopeKey'], worker_id, summary, report)
                 done += 1
                 print(f"[area-assign] {scope['scopeKey']}: places {summary['places']}, assigned {summary['assigned']} "

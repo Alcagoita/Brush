@@ -209,7 +209,7 @@ class EmitTest(unittest.TestCase):
         d1, r2 = FakeD1(fail_writes=fail_writes), FakeR2()
         r2.objects[job.key_for('dry', 'eyck')] = gzip.compress(json.dumps(report).encode())
         with tempfile.TemporaryDirectory() as work:
-            summary, _ = job.emit_scope({'scopeKey': 'eyck'}, 'dry', release, d1, r2, work)
+            summary, _ = job.emit_scope({'scopeKey': 'eyck', 'reportKey': job.key_for('dry', 'eyck')}, 'dry', release, d1, r2, work)
         return summary, d1
 
     def test_replays_the_decisions_with_guarded_updates_in_limited_batches(self):
@@ -229,7 +229,7 @@ class EmitTest(unittest.TestCase):
         d1, r2 = FakeD1(), FakeR2()
         r2.objects[job.key_for('dry', 'eyck')] = gzip.compress(json.dumps(self.decisions(['keep-1', 'skip-me', 'keep-2'])).encode())
         with tempfile.TemporaryDirectory() as work:
-            summary, _ = job.emit_scope({'scopeKey': 'eyck'}, 'dry', RELEASE, d1, r2, work, ['skip-me'])
+            summary, _ = job.emit_scope({'scopeKey': 'eyck', 'reportKey': job.key_for('dry', 'eyck')}, 'dry', RELEASE, d1, r2, work, ['skip-me'])
         sql = '\n'.join(s for batch in d1.writes for s in batch)
         self.assertIn('keep-1', sql)
         self.assertIn('keep-2', sql)
@@ -239,7 +239,7 @@ class EmitTest(unittest.TestCase):
         d1, r2 = FakeD1(), FakeR2()
         r2.objects[job.key_for('dry', 'eyck')] = gzip.compress(json.dumps(self.decisions(['only'])).encode())
         with tempfile.TemporaryDirectory() as work:
-            summary, _ = job.emit_scope({'scopeKey': 'eyck'}, 'dry', RELEASE, d1, r2, work, ['only'])
+            summary, _ = job.emit_scope({'scopeKey': 'eyck', 'reportKey': job.key_for('dry', 'eyck')}, 'dry', RELEASE, d1, r2, work, ['only'])
         self.assertEqual(summary['written'], 0)
         self.assertFalse(any(s.startswith('UPDATE') for batch in d1.writes for s in batch))
 
@@ -266,11 +266,37 @@ class EmitTest(unittest.TestCase):
             d1, r2 = Overloaded(), FakeR2()
             r2.objects[job.key_for('dry', 'eyck')] = gzip.compress(json.dumps(self.decisions(['a'])).encode())
             with tempfile.TemporaryDirectory() as work:
-                summary, _ = job.emit_scope({'scopeKey': 'eyck'}, 'dry', RELEASE, d1, r2, work)
+                summary, _ = job.emit_scope({'scopeKey': 'eyck', 'reportKey': job.key_for('dry', 'eyck')}, 'dry', RELEASE, d1, r2, work)
         finally:
             job.time.sleep = original
         self.assertEqual(summary['written'], 1)
         self.assertGreaterEqual(waits[0], 15)  # a long wait, not the 2 s of a plain failure
+
+    def test_a_scope_without_a_recorded_report_has_nothing_to_replay(self):
+        d1, r2 = FakeD1(), FakeR2()
+        with tempfile.TemporaryDirectory() as work:
+            summary, _ = job.emit_scope({'scopeKey': 'eyck', 'reportKey': None}, 'dry', RELEASE, d1, r2, work)
+        self.assertEqual(summary['written'], 0)
+        self.assertEqual(d1.writes, [])
+
+    def test_each_attempt_writes_its_own_report(self):
+        self.assertNotEqual(job.key_for('r', 'eyck', 'worker-a'), job.key_for('r', 'eyck', 'worker-b'))
+        self.assertTrue(job.key_for('r', 'eyck', 'worker-a').startswith('reviews/kan-568/area-assign/r/eyck.worker-a'))
+
+    def test_transient_failures_are_retried_three_times_at_most(self):
+        calls = []
+        original = job.time.sleep
+        job.time.sleep = lambda s: None
+
+        def always_fails():
+            calls.append(1)
+            raise RuntimeError('7500 transient')
+        try:
+            with self.assertRaises(RuntimeError):
+                job._retry(always_fails)
+        finally:
+            job.time.sleep = original
+        self.assertEqual(len(calls), 4)  # the call and three retries
 
     def test_decisions_from_another_release_are_refused(self):
         with self.assertRaises(RuntimeError):

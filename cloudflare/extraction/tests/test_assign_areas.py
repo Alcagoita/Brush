@@ -168,6 +168,62 @@ class ServedOnlyTest(unittest.TestCase):
         self.assertIn('<= 150', script)
         self.assertIn('key NOT IN (SELECT key FROM inside)', script)
 
+    def test_the_join_is_limited_to_one_country_and_reaches_past_the_box(self):
+        script = assign_areas.duckdb_script('r', 'p.csv', 'o.csv', (38.0, -9.0, 38.1, -8.9), 1000, 'PT')
+        self.assertIn("a.country = 'PT'", script)
+        self.assertNotIn("AND a.country =", assign_areas.duckdb_script('r', 'p.csv', 'o.csv', (1, 2, 3, 4), 150))
+        self.assertIn('a.bbox.ymax >= 37.99', script)  # 1 km is about 0.009 degrees of latitude
+
+    def test_the_nearest_distance_is_in_metres_not_stretched_degrees(self):
+        script = assign_areas.duckdb_script('r', 'p.csv', 'o.csv', (38.0, -9.0, 38.1, -8.9), 150)
+        self.assertIn('ST_Affine', script)
+        self.assertNotIn('* 111000 <=', script)
+        self.assertIn('dist <= 150', script)
+
+    def test_file_paths_with_a_quote_stay_inside_their_literals(self):
+        script = assign_areas.duckdb_script('r', "/tmp/owner's/p.csv", "/tmp/owner's/o.csv", (1, 2, 3, 4), 150)
+        self.assertIn("'/tmp/owner''s/p.csv'", script)
+        self.assertIn("'/tmp/owner''s/o.csv'", script)
+
+    def test_the_country_travels_with_its_rules(self):
+        self.assertEqual(assign_areas.load_granularity('PT')['country'], 'PT')
+
+
+class MainTest(unittest.TestCase):
+    """The CLI writes files an operator applies by hand: never a leftover, never an unguarded top-up."""
+
+    def run_main(self, out_dir, members, only_missing=False):
+        result = {'areas': {'a1': {'division_id': 'a1', 'name': 'Belém', 'subtype': 'locality', 'country': 'PT',
+                                   'lat': 38.7, 'lng': -9.2}},
+                  'members': members, 'cells': {}, 'nearest': 0, 'empty': 0}
+        saved = (assign_areas.read_places, assign_areas.compute_assignments)
+        assign_areas.read_places = lambda *a, **k: []
+        assign_areas.compute_assignments = lambda *a, **k: result
+        argv = ['--country', 'PT', '--release', 'r', '--bbox', '38,-9,39,-8', '--out-dir', out_dir]
+        try:
+            assign_areas.main(argv + (['--only-missing'] if only_missing else []))
+        finally:
+            assign_areas.read_places, assign_areas.compute_assignments = saved
+
+    def test_files_of_an_earlier_run_are_removed(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as out:
+            for name in ('01-area.sql', '02-update-curated_poi-000.sql', 'keep.txt'):
+                open(os.path.join(out, name), 'w').write('old')
+            self.run_main(out, {('overture_poi', 'a1'): ['x']})
+            names = sorted(os.listdir(out))
+            self.assertNotIn('02-update-curated_poi-000.sql', names)
+            self.assertIn('02-update-overture_poi-000.sql', names)
+            self.assertIn('keep.txt', names)
+
+    def test_a_top_up_writes_guarded_updates(self):
+        import tempfile
+        for only_missing, expected in ((True, True), (False, False)):
+            with tempfile.TemporaryDirectory() as out:
+                self.run_main(out, {('overture_poi', 'a1'): ['x']}, only_missing)
+                sql = open(os.path.join(out, '02-update-overture_poi-000.sql')).read()
+                self.assertEqual('AND area_id IS NULL' in sql, expected)
+
 
 class GeohashTest(unittest.TestCase):
     def test_centre_is_inside_the_cell_it_names(self):

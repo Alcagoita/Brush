@@ -49,6 +49,7 @@ One pinned Overture release, passed in and written onto every `area` row.
 import argparse
 import csv
 import json
+import math
 import os
 import re
 import subprocess
@@ -91,6 +92,7 @@ def load_granularity(country, path=GRANULARITY_PATH):
         raise SystemExit(f"{country} has no entry in {os.path.basename(path)}: say which Overture level is its "
                          'town before running it (Portugal: county; Spain is not the same).')
     return {
+        'country': country,
         'town_level': config['countries'][country]['townLevel'],
         'min_population': config['bigCityMinPopulation'],
         'nearest_m': config['nearestMaxMetres'],
@@ -244,44 +246,59 @@ def read_places(prefixes, box, only_missing=False):
 
 # ── DuckDB join ─────────────────────────────────────────────────────────────
 
-def duckdb_statements(release, points_csv, out_csv, box, nearest_m):
-    """The DuckDB statements of one join, in order (the CLI and the Python module both run them)."""
+def duckdb_statements(release, points_csv, out_csv, box, nearest_m, country=None):
+    """The DuckDB statements of one join, in order (the CLI and the Python module both run them).
+
+    `country` limits the divisions to one country, so a box across a border never writes
+    or matches another country's areas. The division query reaches `nearest_m` beyond the
+    box, so a polygon just outside it can still be the nearest area of a place at its edge.
+    """
     min_lat, min_lng, max_lat, max_lng = box
+    pad_lat = nearest_m / 111000.0
+    pad_lng = pad_lat / max(math.cos(math.radians(max(abs(min_lat), abs(max_lat)))), 0.01)
+    country_filter = f"\n     AND a.country = {sql_escape(country)}" if country else ''
     return [
         "INSTALL httpfs", "LOAD httpfs", "INSTALL spatial", "LOAD spatial", "SET s3_region='us-west-2'",
-        f"CREATE TEMP TABLE pts AS SELECT * FROM read_csv('{points_csv}', header=true, "
+        f"CREATE TEMP TABLE pts AS SELECT * FROM read_csv({sql_escape(points_csv)}, header=true, "
         "types={'key':'VARCHAR','lat':'DOUBLE','lng':'DOUBLE'})",
         f"""CREATE TEMP TABLE div AS
   SELECT a.division_id, a.subtype, a.names.primary AS name, a.country, a.geometry,
          ST_Area(a.geometry) AS size, v.population,
+         a.bbox.xmin AS xmin, a.bbox.xmax AS xmax, a.bbox.ymin AS ymin, a.bbox.ymax AS ymax,
          ST_Y(ST_PointOnSurface(a.geometry)) AS clat, ST_X(ST_PointOnSurface(a.geometry)) AS clng
     FROM read_parquet('s3://overturemaps-us-west-2/release/{release}/theme=divisions/type=division_area/*.parquet') a
     LEFT JOIN read_parquet('s3://overturemaps-us-west-2/release/{release}/theme=divisions/type=division/*.parquet') v
            ON v.id = a.division_id
    WHERE a.class = 'land'
      AND a.subtype IN ('macrohood', 'neighborhood', 'locality', 'county')
-     AND a.bbox.xmax >= {min_lng} AND a.bbox.xmin <= {max_lng}
-     AND a.bbox.ymax >= {min_lat} AND a.bbox.ymin <= {max_lat}""",
+     AND a.bbox.xmax >= {min_lng - pad_lng} AND a.bbox.xmin <= {max_lng + pad_lng}
+     AND a.bbox.ymax >= {min_lat - pad_lat} AND a.bbox.ymin <= {max_lat + pad_lat}{country_filter}""",
         """CREATE TEMP TABLE inside AS
   SELECT p.key, d.division_id, d.subtype, d.name, d.country, d.size, d.population, d.clat, d.clng, 0 AS near
     FROM pts p JOIN div d ON ST_Contains(d.geometry, ST_Point(p.lng, p.lat))""",
         # A place inside no polygon (a pier, a riverside spot, a sliver between two areas)
         # takes the nearest area within nearest_m metres. `size` then carries the distance,
-        # so among divisions of one level the nearest wins. Distance is in degrees of
-        # latitude, a little stricter east-west.
+        # so among divisions of one level the nearest wins. The distance is in metres: the
+        # polygon and the point are squeezed east-west by cos(latitude) first, and a polygon
+        # whose box is farther than the limit is never measured.
         f"""COPY (
   SELECT * FROM inside
   UNION ALL
-  SELECT p.key, d.division_id, d.subtype, d.name, d.country,
-         ST_Distance(d.geometry, ST_Point(p.lng, p.lat)) * 111000 AS size, d.population, d.clat, d.clng, 1 AS near
-    FROM pts p JOIN div d ON ST_Distance(d.geometry, ST_Point(p.lng, p.lat)) * 111000 <= {nearest_m}
-   WHERE p.key NOT IN (SELECT key FROM inside)
-) TO '{out_csv}' (HEADER, DELIMITER ',')""",
+  SELECT key, division_id, subtype, name, country, dist AS size, population, clat, clng, 1 AS near FROM (
+    SELECT p.key, d.division_id, d.subtype, d.name, d.country, d.population, d.clat, d.clng,
+           ST_Distance(ST_Affine(d.geometry, cos(radians(p.lat)), 0, 0, 1, 0, 0),
+                       ST_Point(p.lng * cos(radians(p.lat)), p.lat)) * 111320 AS dist
+      FROM pts p JOIN div d
+        ON p.lng >= d.xmin - {pad_lng} AND p.lng <= d.xmax + {pad_lng}
+       AND p.lat >= d.ymin - {pad_lat} AND p.lat <= d.ymax + {pad_lat}
+     WHERE p.key NOT IN (SELECT key FROM inside)
+  ) WHERE dist <= {nearest_m}
+) TO {sql_escape(out_csv)} (HEADER, DELIMITER ',')""",
     ]
 
 
-def duckdb_script(release, points_csv, out_csv, box, nearest_m):
-    return ';\n'.join(duckdb_statements(release, points_csv, out_csv, box, nearest_m)) + ';\n'
+def duckdb_script(release, points_csv, out_csv, box, nearest_m, country=None):
+    return ';\n'.join(duckdb_statements(release, points_csv, out_csv, box, nearest_m, country)) + ';\n'
 
 
 def run_duckdb(statements):
@@ -344,7 +361,7 @@ def compute_assignments(places, box, release, rules, work_dir):
             writer.writerow([f'cell|{cell}', lat, lng])
 
     joined = os.path.join(work_dir, 'joined.csv')
-    run_duckdb(duckdb_statements(release, points, joined, box, rules['nearest_m']))
+    run_duckdb(duckdb_statements(release, points, joined, box, rules['nearest_m'], rules.get('country')))
     candidates = read_candidates(joined)
 
     areas, members, cell_area, nearest = {}, {}, {}, 0
@@ -378,6 +395,10 @@ def main(argv=None):
     if len(box) != 4 or box[0] >= box[2] or box[1] >= box[3]:
         parser.error('--bbox must be min_lat,min_lng,max_lat,max_lng')
     os.makedirs(args.out_dir, exist_ok=True)
+    # A file from an earlier run would be applied with this run's, so it goes first.
+    for name in os.listdir(args.out_dir):
+        if name == '01-area.sql' or (name.startswith('02-update-') and name.endswith('.sql')):
+            os.remove(os.path.join(args.out_dir, name))
 
     places = read_places(geohash_prefixes(*box), box, args.only_missing)
     print(f'{args.country}: {len(places)} served places in the box', file=sys.stderr)
@@ -388,7 +409,7 @@ def main(argv=None):
               + [cell_statement(c, a) for c, a in sorted(result['cells'].items())])
     for table, id_column, _ in TABLES:
         statements = [s for (t, area_id), ids in sorted(result['members'].items()) if t == table
-                      for s in update_statements(table, id_column, area_id, ids)]
+                      for s in update_statements(table, id_column, area_id, ids, args.only_missing)]
         for part, start in enumerate(range(0, len(statements), STATEMENTS_PER_FILE)):
             write_sql(os.path.join(args.out_dir, f'02-update-{table}-{part:03d}.sql'),
                       statements[start:start + STATEMENTS_PER_FILE])

@@ -42,8 +42,20 @@ batch of scopes; a batch is 12 geohash-4 cells. The reports are in R2 under
 ## Changing the divisions release
 
 Rows that already have an area keep it. A new Overture divisions release does
-not re-assign them. To re-derive, clear `area_id` for the scope (a reviewed
-operator step) and run the job again; do not do it without a dry run first.
+not re-assign them. The dry run reads only places with no area, so a re-derive
+has an order, and it leaves those places without an area until the emit is done:
+
+1. Save the current assignments for the scope first, so a rejected review can be
+   undone: `SELECT <id column>, area_id FROM <table> WHERE geohash >= '<cell>' AND
+   geohash < '<cell>~' AND area_id IS NOT NULL`, kept outside the repo.
+2. Clear `area_id` for the scope (a reviewed operator step). From here those places
+   show no area; nothing in the app breaks, it falls back as it does for any place
+   without one.
+3. Dry run the scope (start it with `scopeKeys`), then read the status and the
+   `emptiest` list.
+4. Approve and emit. If the review rejects the result, restore the saved
+   assignments from step 1 with a guarded update (`WHERE area_id IS NULL`), change
+   the rules, and start again from step 2.
 
 ## Limits the job respects
 
