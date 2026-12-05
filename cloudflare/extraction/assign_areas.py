@@ -34,8 +34,11 @@ Rules, all decided in KAN-568 and kept in `src/areaGranularity.json`:
     municipality is `county`), so a country must be configured before it is
     run. An unconfigured country stops the script rather than guess;
   * microhoods, regions and countries are never used;
-  * a place inside no town polygon takes the finest area there is, and a place
-    inside none leaves `area_id` NULL: nothing is invented;
+  * a place inside no polygon takes the nearest area within `nearestMaxMetres`
+    (a pier, a riverside spot), and a place with none that close leaves `area_id`
+    NULL: nothing is invented;
+  * only places nearby serves are touched: no retired or hidden Overture row, no
+    removed curated row, nothing in the candidate tables. No place is imported;
   * the name is Overture's own-language primary name, in full and unchanged.
 
 One pinned Overture release, passed in and written onto every `area` row.
@@ -65,12 +68,20 @@ GRANULARITY_PATH = os.path.join(CLOUDFLARE_DIR, 'src', 'areaGranularity.json')
 IDS_PER_STATEMENT = 150
 STATEMENTS_PER_FILE = 400
 
-# (table, id column, extra WHERE so the script touches only served rows)
+# (table, id column, WHERE that keeps exactly the rows nearby serves). Not served,
+# so never touched: a retired Overture row, one a reviewer hid, a removed curated
+# row, and everything in the candidate tables.
 TABLES = (
-    ('overture_poi', 'overture_id', 'retired_in_release IS NULL'),
-    ('curated_poi', 'poi_id', "status = 'active'"),
+    ('overture_poi', 'overture_id',
+     "retired_in_release IS NULL AND NOT EXISTS (SELECT 1 FROM poi_source_correction c "
+     "WHERE c.source = 'overture' AND c.source_id = overture_poi.overture_id AND c.visible = 0)"),
+    ('curated_poi', 'poi_id', "status = 'active' AND poi_id NOT LIKE 'multibanco:%'"),
     ('multibanco_poi', 'source_id', '1 = 1'),
 )
+
+
+def served_where(served, only_missing):
+    return f"{served} AND area_id IS NULL" if only_missing else served
 
 def load_granularity(country, path=GRANULARITY_PATH):
     """The granularity rules for one country, or an error if it has none."""
@@ -82,6 +93,7 @@ def load_granularity(country, path=GRANULARITY_PATH):
     return {
         'town_level': config['countries'][country]['townLevel'],
         'min_population': config['bigCityMinPopulation'],
+        'nearest_m': config['nearestMaxMetres'],
         'include': {e['name'] for e in config['include'] if e['country'] == country},
         'exclude': {e['name'] for e in config['exclude'] if e['country'] == country},
     }
@@ -195,21 +207,21 @@ def d1_read(sql):
     raise RuntimeError(f'D1 read failed: {last}')
 
 
-def read_places(prefixes, box):
+def read_places(prefixes, box, only_missing=False):
     min_lat, min_lng, max_lat, max_lng = box
     rows = []
     for table, id_column, served in TABLES:
         for prefix in prefixes:
             rows += [dict(r, table=table) for r in d1_read(
                 f"SELECT {id_column} AS id, lat, lng FROM {table} "
-                f"WHERE geohash >= '{prefix}' AND geohash < '{prefix}~' AND {served} "
+                f"WHERE geohash >= '{prefix}' AND geohash < '{prefix}~' AND {served_where(served, only_missing)} "
                 f"AND lat BETWEEN {min_lat} AND {max_lat} AND lng BETWEEN {min_lng} AND {max_lng}")]
     return rows
 
 
 # ── DuckDB join ─────────────────────────────────────────────────────────────
 
-def duckdb_script(release, points_csv, out_csv, box):
+def duckdb_script(release, points_csv, out_csv, box, nearest_m):
     min_lat, min_lng, max_lat, max_lng = box
     return f"""
 INSTALL httpfs; LOAD httpfs; INSTALL spatial; LOAD spatial; SET s3_region='us-west-2';
@@ -225,9 +237,20 @@ CREATE TEMP TABLE div AS
      AND a.subtype IN ('macrohood', 'neighborhood', 'locality', 'county')
      AND a.bbox.xmax >= {min_lng} AND a.bbox.xmin <= {max_lng}
      AND a.bbox.ymax >= {min_lat} AND a.bbox.ymin <= {max_lat};
-COPY (
+CREATE TEMP TABLE inside AS
   SELECT p.key, d.division_id, d.subtype, d.name, d.country, d.size, d.population, d.clat, d.clng
-    FROM pts p JOIN div d ON ST_Contains(d.geometry, ST_Point(p.lng, p.lat))
+    FROM pts p JOIN div d ON ST_Contains(d.geometry, ST_Point(p.lng, p.lat));
+-- A place inside no polygon (a pier, a riverside spot, a sliver between two areas)
+-- takes the nearest area within {nearest_m} m. `size` then carries the distance,
+-- so among divisions of one level the nearest wins. Distance is in degrees of
+-- latitude, a little stricter east-west.
+COPY (
+  SELECT * FROM inside
+  UNION ALL
+  SELECT p.key, d.division_id, d.subtype, d.name, d.country,
+         ST_Distance(d.geometry, ST_Point(p.lng, p.lat)) * 111000 AS size, d.population, d.clat, d.clng
+    FROM pts p JOIN div d ON ST_Distance(d.geometry, ST_Point(p.lng, p.lat)) * 111000 <= {nearest_m}
+   WHERE p.key NOT IN (SELECT key FROM inside)
 ) TO '{out_csv}' (HEADER, DELIMITER ',');
 """
 
@@ -262,6 +285,8 @@ def main(argv=None):
     parser.add_argument('--release', required=True, help='pinned Overture release, e.g. 2026-10-21.0')
     parser.add_argument('--bbox', required=True, help='min_lat,min_lng,max_lat,max_lng')
     parser.add_argument('--out-dir', required=True)
+    parser.add_argument('--only-missing', action='store_true',
+                        help='touch only served places that have no area yet (a top-up, not a rewrite)')
     args = parser.parse_args(argv)
 
     rules = load_granularity(args.country)
@@ -270,7 +295,7 @@ def main(argv=None):
         parser.error('--bbox must be min_lat,min_lng,max_lat,max_lng')
     os.makedirs(args.out_dir, exist_ok=True)
 
-    places = read_places(geohash_prefixes(*box), box)
+    places = read_places(geohash_prefixes(*box), box, args.only_missing)
     print(f'{args.country}: {len(places)} served places in the box', file=sys.stderr)
 
     # Places and the geohash-6 cells they sit in share one join: a cell's area
@@ -288,7 +313,7 @@ def main(argv=None):
             writer.writerow([f'cell|{cell}', lat, lng])
 
     joined = os.path.join(args.out_dir, 'joined.csv')
-    run_duckdb(duckdb_script(args.release, points, joined, box))
+    run_duckdb(duckdb_script(args.release, points, joined, box, rules['nearest_m']))
     candidates = read_candidates(joined)
 
     areas, members, cell_area = {}, {}, {}

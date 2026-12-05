@@ -108,6 +108,9 @@ class GranularityConfigTest(unittest.TestCase):
         self.assertEqual(rules['town_level'], 'county')
         self.assertIn('Porto', rules['include'])
 
+    def test_the_nearest_area_reaches_150_metres(self):
+        self.assertEqual(assign_areas.load_granularity('PT')['nearest_m'], 150)
+
     def test_an_unconfigured_country_stops_rather_than_guesses(self):
         with self.assertRaises(SystemExit):
             assign_areas.load_granularity('ES')
@@ -135,6 +138,35 @@ class SqlTest(unittest.TestCase):
         self.assertEqual(
             assign_areas.cell_statement('eyckrg', 'belem'),
             "INSERT OR REPLACE INTO area_cell (cell, area_id) VALUES ('eyckrg', 'belem');")
+
+
+class ServedOnlyTest(unittest.TestCase):
+    """Only places nearby serves get an area; nothing else is read or imported."""
+
+    def tables(self):
+        return {table: served for table, _, served in assign_areas.TABLES}
+
+    def test_the_three_served_tables_and_nothing_else(self):
+        self.assertEqual(set(self.tables()), {'overture_poi', 'curated_poi', 'multibanco_poi'})
+
+    def test_a_retired_or_hidden_overture_row_is_not_touched(self):
+        served = self.tables()['overture_poi']
+        self.assertIn('retired_in_release IS NULL', served)
+        self.assertIn('c.visible = 0', served)
+
+    def test_a_removed_curated_row_and_the_multibanco_mirror_are_not_touched(self):
+        served = self.tables()['curated_poi']
+        self.assertIn("status = 'active'", served)
+        self.assertIn("NOT LIKE 'multibanco:%'", served)
+
+    def test_a_top_up_reads_only_places_without_an_area(self):
+        self.assertTrue(assign_areas.served_where('x = 1', True).endswith('AND area_id IS NULL'))
+        self.assertEqual(assign_areas.served_where('x = 1', False), 'x = 1')
+
+    def test_the_join_falls_back_to_the_nearest_area_within_the_limit(self):
+        script = assign_areas.duckdb_script('r', 'p.csv', 'o.csv', (1, 2, 3, 4), 150)
+        self.assertIn('<= 150', script)
+        self.assertIn('key NOT IN (SELECT key FROM inside)', script)
 
 
 class GeohashTest(unittest.TestCase):
