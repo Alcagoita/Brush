@@ -2051,9 +2051,11 @@ export default {
       const statements = [
         env.REGISTRY_DB.prepare(
           `INSERT INTO curated_poi
-             (poi_id, source, source_submission_id, name, dedupe_name, lat, lng, geohash, primary_poi_type, brand, address, status, created_at, created_by, updated_at, updated_by)
-           VALUES (?, 'community', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
-        ).bind(poiId, submissionId, submission.name, submission.dedupe_name, submission.lat, submission.lng, encodeGeohash(submission.lat, submission.lng, 7), submission.poi_type, brand, submission.address, reviewedAt, reviewer, reviewedAt, reviewer),
+             (poi_id, source, source_submission_id, name, dedupe_name, lat, lng, geohash, primary_poi_type, brand, address, status, created_at, created_by, updated_at, updated_by, area_id)
+           VALUES (?, 'community', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?,
+                   (SELECT area_id FROM area_cell WHERE cell = ?))`,
+        // KAN-568: a place added one at a time takes its area from the cell it sits in (NULL when the cell is unknown).
+        ).bind(poiId, submissionId, submission.name, submission.dedupe_name, submission.lat, submission.lng, encodeGeohash(submission.lat, submission.lng, 7), submission.poi_type, brand, submission.address, reviewedAt, reviewer, reviewedAt, reviewer, encodeGeohash(submission.lat, submission.lng, 6)),
         ...attributes.map(attribute => env.REGISTRY_DB.prepare(
           'INSERT INTO curated_poi_attribute (poi_id, dimension, value) VALUES (?, ?, ?)',
         ).bind(poiId, attribute.dimension, attribute.value)),
