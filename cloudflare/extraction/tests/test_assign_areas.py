@@ -13,73 +13,104 @@ stub_missing_dependencies()
 import assign_areas  # noqa: E402
 
 
-def division(division_id, subtype, name, size=1.0):
-    return {'division_id': division_id, 'subtype': subtype, 'name': name, 'size': size}
+RULES = {'town_level': 'county', 'min_population': 500000, 'include': {'Porto'}, 'exclude': set()}
+
+
+def division(division_id, subtype, name, size=1.0, population=None):
+    return {'division_id': division_id, 'subtype': subtype, 'name': name, 'size': size, 'population': population}
 
 
 class PickAreaTest(unittest.TestCase):
-    def test_smallest_named_level_wins(self):
-        # Gràcia: a macrohood inside the city locality, inside the county.
-        chosen = assign_areas.pick_area([
-            division('county', 'county', 'Barcelona', 90),
-            division('city', 'locality', 'Barcelona', 10),
-            division('gracia', 'macrohood', 'Gràcia', 1),
-        ])
-        self.assertEqual(chosen['division_id'], 'gracia')
+    def pick(self, *candidates, rules=RULES):
+        return assign_areas.pick_area(list(candidates), rules)
 
-    def test_belem_is_a_locality_and_beats_the_county(self):
-        chosen = assign_areas.pick_area([
-            division('lisboa', 'county', 'Lisboa', 50),
-            division('belem', 'locality', 'Belém', 2),
-        ])
+    def test_a_big_city_is_split_into_its_districts(self):
+        # Belém is inside Lisboa (546k), which is over the threshold.
+        chosen = self.pick(division('lisboa', 'county', 'Lisboa', 50, 545923), division('belem', 'locality', 'Belém', 2))
         self.assertEqual(chosen['division_id'], 'belem')
 
-    def test_a_town_with_nothing_smaller_keeps_its_own_name(self):
-        # Alcobaça: no neighbourhood level exists, so the larger area is shown.
-        chosen = assign_areas.pick_area([division('alcobaca', 'county', 'Alcobaça', 40)])
+    def test_a_small_town_is_one_area_named_for_the_town(self):
+        # Alcobaça (55k): the parish union inside it is not shown.
+        chosen = self.pick(
+            division('alcobaca', 'county', 'Alcobaça', 40, 54973),
+            division('uniao', 'locality', 'Alcobaça e Vestiaria', 3, 6017))
         self.assertEqual(chosen['division_id'], 'alcobaca')
+        self.assertEqual(chosen['name'], 'Alcobaça')
+
+    def test_sintra_is_bigger_than_porto_and_still_one_area(self):
+        sintra = self.pick(division('sintra', 'county', 'Sintra', 40, 385654), division('p', 'locality', 'Algueirão', 3))
+        self.assertEqual(sintra['division_id'], 'sintra')
+
+    def test_porto_is_split_because_it_is_listed_although_under_the_threshold(self):
+        chosen = self.pick(division('porto', 'county', 'Porto', 40, 231828), division('bonfim', 'locality', 'Bonfim', 2))
+        self.assertEqual(chosen['division_id'], 'bonfim')
+
+    def test_an_excluded_town_stays_whole_even_when_over_the_threshold(self):
+        rules = dict(RULES, exclude={'Lisboa'})
+        chosen = self.pick(division('lisboa', 'county', 'Lisboa', 50, 545923), division('belem', 'locality', 'Belém', 2), rules=rules)
+        self.assertEqual(chosen['division_id'], 'lisboa')
+
+    def test_in_a_big_city_a_parish_beats_a_housing_estate(self):
+        chosen = self.pick(
+            division('lisboa', 'county', 'Lisboa', 50, 545923),
+            division('freguesia', 'locality', 'Ajuda', 2),
+            division('bairro', 'neighborhood', 'Bairro do Alto da Ajuda', 0.5))
+        self.assertEqual(chosen['division_id'], 'freguesia')
+
+    def test_in_a_big_city_a_macrohood_beats_a_parish(self):
+        chosen = self.pick(
+            division('bcn', 'county', 'Barcelona', 50, 5000000),
+            division('gracia', 'macrohood', 'Gràcia', 2),
+            division('p', 'locality', 'Vila', 1))
+        self.assertEqual(chosen['division_id'], 'gracia')
+
+    def test_a_neighborhood_is_used_when_nothing_larger_names_the_district(self):
+        chosen = self.pick(
+            division('lisboa', 'county', 'Lisboa', 50, 545923),
+            division('bairro', 'neighborhood', 'Bairro Alto', 0.5))
+        self.assertEqual(chosen['division_id'], 'bairro')
+
+    def test_a_big_city_with_no_district_stays_whole(self):
+        chosen = self.pick(division('lisboa', 'county', 'Lisboa', 50, 545923))
+        self.assertEqual(chosen['division_id'], 'lisboa')
+
+    def test_outside_any_town_the_finest_area_there_is_is_used(self):
+        chosen = self.pick(division('l', 'locality', 'Aldeia', 1), division('m', 'macrohood', 'Bairro', 0.5))
+        self.assertEqual(chosen['division_id'], 'm')
 
     def test_microhoods_regions_and_countries_are_never_used(self):
-        self.assertIsNone(assign_areas.pick_area([
+        self.assertIsNone(self.pick(
             division('micro', 'microhood', 'Trafalgar', 0.1),
             division('region', 'region', 'Lisboa', 500),
-            division('country', 'country', 'Portugal', 9000),
-        ]))
+            division('country', 'country', 'Portugal', 9000)))
 
     def test_no_division_leaves_the_place_without_an_area(self):
-        self.assertIsNone(assign_areas.pick_area([]))
+        self.assertIsNone(self.pick())
 
     def test_a_blank_name_is_not_a_name(self):
-        chosen = assign_areas.pick_area([
-            division('blank', 'macrohood', '  ', 1),
-            division('city', 'locality', 'Madrid', 10),
-        ])
-        self.assertEqual(chosen['division_id'], 'city')
+        chosen = self.pick(division('blank', 'macrohood', '  ', 1), division('town', 'county', 'Alcobaça', 10, 54973))
+        self.assertEqual(chosen['division_id'], 'town')
 
-    def test_same_level_takes_the_smaller_polygon(self):
-        # "Barcelonès" and "Barcelona" are both localities; the town is meant.
-        chosen = assign_areas.pick_area([
-            division('comarca', 'locality', 'Barcelonès', 30),
-            division('town', 'locality', 'Barcelona', 10),
-        ])
+    def test_the_smaller_town_polygon_is_the_town(self):
+        chosen = self.pick(
+            division('wide', 'county', 'Comarca', 90, 2000000),
+            division('town', 'county', 'Vila', 10, 20000))
         self.assertEqual(chosen['division_id'], 'town')
 
     def test_a_tie_is_broken_by_id_so_a_rerun_agrees(self):
-        chosen = assign_areas.pick_area([division('b', 'locality', 'X', 5), division('a', 'locality', 'Y', 5)])
+        chosen = self.pick(division('b', 'locality', 'X', 5), division('a', 'locality', 'Y', 5))
         self.assertEqual(chosen['division_id'], 'a')
 
 
-class DisplayNameTest(unittest.TestCase):
-    def test_a_parish_list_is_dropped(self):
-        self.assertEqual(
-            assign_areas.display_name('Sintra (Santa Maria e São Miguel, São Martinho e São Pedro de Penaferrim)'),
-            'Sintra')
+class GranularityConfigTest(unittest.TestCase):
+    def test_portugal_town_level_and_porto_are_configured(self):
+        rules = assign_areas.load_granularity('PT')
+        self.assertEqual(rules['town_level'], 'county')
+        self.assertIn('Porto', rules['include'])
 
-    def test_a_plain_name_is_unchanged(self):
-        self.assertEqual(assign_areas.display_name('Belém'), 'Belém')
-
-    def test_a_name_that_is_only_a_parenthesis_is_kept(self):
-        self.assertEqual(assign_areas.display_name('(Centro)'), '(Centro)')
+    def test_an_unconfigured_country_stops_rather_than_guesses(self):
+        with self.assertRaises(SystemExit):
+            assign_areas.load_granularity('ES')
 
 
 class SqlTest(unittest.TestCase):
@@ -91,13 +122,12 @@ class SqlTest(unittest.TestCase):
         self.assertEqual(statements[0].count("'id-"), 150)
         self.assertEqual(statements[1].count("'id-"), 1)
 
-    def test_area_row_carries_level_country_and_release_and_a_short_name(self):
+    def test_area_row_carries_the_full_name_level_country_and_release(self):
         sql = assign_areas.area_statement({
-            'division_id': 'd1', 'subtype': 'county', 'name': 'Sintra (Santa Maria e São Miguel)',
+            'division_id': 'd1', 'subtype': 'locality', 'name': 'Alcobaça e Vestiaria',
             'country': 'PT', 'lat': 38.8, 'lng': -9.38}, '2026-10-21.0')
-        self.assertIn("'Sintra'", sql)
-        self.assertNotIn('Santa Maria', sql)
-        self.assertIn("'county'", sql)
+        self.assertIn("'Alcobaça e Vestiaria'", sql)
+        self.assertIn("'locality'", sql)
         self.assertIn("'PT'", sql)
         self.assertIn("'2026-10-21.0'", sql)
 

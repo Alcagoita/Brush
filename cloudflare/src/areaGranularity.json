@@ -1,0 +1,11 @@
+{
+  "_note": "KAN-568. How fine a place's area is. Small town: one name for the whole town (a tourist in Alcobaça wants 'Alcobaça', not one of its parishes). Big city: the district (Belém, Gràcia), because 'Lisboa' is too big to mean anything. A town is big when its population is at least bigCityMinPopulation, or it is in `include`; `exclude` wins over both. Names are as Overture writes them, in full. Owner: Lisboa and Porto are split into districts, Sintra and Alcobaça are not (2026-12-05).",
+  "bigCityMinPopulation": 500000,
+  "countries": {
+    "PT": { "townLevel": "county", "note": "Portugal's municipality (concelho) is Overture's `county`; its parishes are `locality`." }
+  },
+  "include": [
+    { "country": "PT", "name": "Porto" }
+  ],
+  "exclude": []
+}

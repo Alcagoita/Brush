@@ -23,15 +23,20 @@ It writes files and nothing else. Applying them is a separate, deliberate step:
   npx wrangler d1 execute brush-poi-registry --remote --file=<out-dir>/01-area.sql
   ... then each 02-update-*.sql, then migrations/0125_kan568_area_indexes.sql
 
-Rules, all decided in KAN-568:
+Rules, all decided in KAN-568 and kept in `src/areaGranularity.json`:
 
-  * the finest named level wins: macrohood, neighborhood, locality, county;
-  * microhoods are never used (too small), nor are regions or countries;
-  * a place with no smaller area gets the larger one (Alcobaça keeps its own
-    name), and a place inside none leaves `area_id` NULL — nothing is invented;
-  * the name is Overture's own-language primary name, with a trailing
-    parenthesised list of parishes removed ("Sintra (Santa Maria e São Miguel,
-    …)" is "Sintra").
+  * a small town is one area, named for the town: Alcobaça, Sintra. A tourist
+    in a small town does not want one of its parishes;
+  * a big city is split into its districts, the finest named level first
+    (macrohood, then locality, then neighborhood): Belém, not Lisboa. A town is big at
+    `bigCityMinPopulation`, or when listed in `include`; `exclude` beats both;
+  * "the town" is a different Overture level in each country (Portugal's
+    municipality is `county`), so a country must be configured before it is
+    run. An unconfigured country stops the script rather than guess;
+  * microhoods, regions and countries are never used;
+  * a place inside no town polygon takes the finest area there is, and a place
+    inside none leaves `area_id` NULL: nothing is invented;
+  * the name is Overture's own-language primary name, in full and unchanged.
 
 One pinned Overture release, passed in and written onto every `area` row.
 
@@ -51,8 +56,12 @@ from classify_and_load import encode_geohash, sql_escape  # noqa: E402
 
 CLOUDFLARE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# Finest first. The rank is the whole rule: a lower number wins.
-LEVEL_RANK = {'macrohood': 0, 'neighborhood': 1, 'locality': 2, 'county': 3}
+# Finest first; a lower number wins.
+# Parishes (locality) beat neighborhood: in Portugal a neighborhood is often a housing
+# estate or a condominium ("Condomínio Douro Foz"), far smaller than the district meant.
+LEVEL_RANK = {'macrohood': 0, 'locality': 1, 'neighborhood': 2, 'county': 3}
+FINE_LEVELS = frozenset({'macrohood', 'neighborhood', 'locality'})
+GRANULARITY_PATH = os.path.join(CLOUDFLARE_DIR, 'src', 'areaGranularity.json')
 IDS_PER_STATEMENT = 150
 STATEMENTS_PER_FILE = 400
 
@@ -63,29 +72,53 @@ TABLES = (
     ('multibanco_poi', 'source_id', '1 = 1'),
 )
 
-_PARISH_LIST = re.compile(r'\s*\([^)]*\)\s*$')
+def load_granularity(country, path=GRANULARITY_PATH):
+    """The granularity rules for one country, or an error if it has none."""
+    with open(path, encoding='utf-8') as handle:
+        config = json.load(handle)
+    if country not in config['countries']:
+        raise SystemExit(f"{country} has no entry in {os.path.basename(path)}: say which Overture level is its "
+                         'town before running it (Portugal: county; Spain is not the same).')
+    return {
+        'town_level': config['countries'][country]['townLevel'],
+        'min_population': config['bigCityMinPopulation'],
+        'include': {e['name'] for e in config['include'] if e['country'] == country},
+        'exclude': {e['name'] for e in config['exclude'] if e['country'] == country},
+    }
 
 
-def display_name(name):
-    """Overture's primary name without a trailing parenthesised parish list."""
-    shortened = _PARISH_LIST.sub('', name or '').strip()
-    return shortened or (name or '').strip()
+def is_big_city(town, rules):
+    name = town['name']
+    if name in rules['exclude']:
+        return False
+    return name in rules['include'] or (town.get('population') or 0) >= rules['min_population']
 
 
-def pick_area(candidates):
+def _finest(candidates):
+    return min(candidates, key=lambda c: (LEVEL_RANK[c['subtype']], c['size'], c['division_id']))
+
+
+def pick_area(candidates, rules):
     """The division a place is shown under, or None.
 
     `candidates` are the divisions containing the place, each a dict with
-    `division_id`, `subtype`, `name` and `size` (the polygon's area, any unit).
-    Finest level wins; among divisions of the same level the smallest polygon
-    does (Barcelona's "Barcelonès" and "Barcelona" are both localities, and the
-    town is the one meant). Ties after that go to the lower id so a re-run
-    chooses the same one.
+    `division_id`, `subtype`, `name`, `size` (polygon area, any unit) and, for a
+    town, `population`. A small town is one area; a big city is split into its
+    districts. Among divisions of one level the smallest polygon wins
+    (Barcelona's "Barcelonès" and "Barcelona" are both localities, and the town
+    is the one meant), and a tie goes to the lower id so a re-run agrees.
     """
     eligible = [c for c in candidates if c.get('subtype') in LEVEL_RANK and (c.get('name') or '').strip()]
     if not eligible:
         return None
-    return min(eligible, key=lambda c: (LEVEL_RANK[c['subtype']], c['size'], c['division_id']))
+    towns = [c for c in eligible if c['subtype'] == rules['town_level']]
+    if not towns:
+        return _finest(eligible)
+    town = min(towns, key=lambda c: (c['size'], c['division_id']))
+    if not is_big_city(town, rules):
+        return town
+    districts = [c for c in eligible if c['subtype'] in FINE_LEVELS and c['subtype'] != rules['town_level']]
+    return _finest(districts) if districts else town
 
 
 def geohash_prefixes(min_lat, min_lng, max_lat, max_lng, precision=5):
@@ -135,7 +168,7 @@ def update_statements(table, id_column, area_id, ids):
 def area_statement(area, release):
     return (
         'INSERT OR REPLACE INTO area (area_id, name, level, lat, lng, country_code, source_release) VALUES '
-        f"({sql_escape(area['division_id'])}, {sql_escape(display_name(area['name']))}, {sql_escape(area['subtype'])}, "
+        f"({sql_escape(area['division_id'])}, {sql_escape(area['name'].strip())}, {sql_escape(area['subtype'])}, "
         f"{area['lat']:.6f}, {area['lng']:.6f}, {sql_escape(area['country'])}, {sql_escape(release)});"
     )
 
@@ -182,16 +215,18 @@ def duckdb_script(release, points_csv, out_csv, box):
 INSTALL httpfs; LOAD httpfs; INSTALL spatial; LOAD spatial; SET s3_region='us-west-2';
 CREATE TEMP TABLE pts AS SELECT * FROM read_csv('{points_csv}', header=true, types={{'key':'VARCHAR','lat':'DOUBLE','lng':'DOUBLE'}});
 CREATE TEMP TABLE div AS
-  SELECT id AS division_id, subtype, names.primary AS name, country, geometry,
-         ST_Area(geometry) AS size,
-         ST_Y(ST_PointOnSurface(geometry)) AS clat, ST_X(ST_PointOnSurface(geometry)) AS clng
-    FROM read_parquet('s3://overturemaps-us-west-2/release/{release}/theme=divisions/type=division_area/*.parquet')
-   WHERE class = 'land'
-     AND subtype IN ('macrohood', 'neighborhood', 'locality', 'county')
-     AND bbox.xmax >= {min_lng} AND bbox.xmin <= {max_lng}
-     AND bbox.ymax >= {min_lat} AND bbox.ymin <= {max_lat};
+  SELECT a.division_id, a.subtype, a.names.primary AS name, a.country, a.geometry,
+         ST_Area(a.geometry) AS size, v.population,
+         ST_Y(ST_PointOnSurface(a.geometry)) AS clat, ST_X(ST_PointOnSurface(a.geometry)) AS clng
+    FROM read_parquet('s3://overturemaps-us-west-2/release/{release}/theme=divisions/type=division_area/*.parquet') a
+    LEFT JOIN read_parquet('s3://overturemaps-us-west-2/release/{release}/theme=divisions/type=division/*.parquet') v
+           ON v.id = a.division_id
+   WHERE a.class = 'land'
+     AND a.subtype IN ('macrohood', 'neighborhood', 'locality', 'county')
+     AND a.bbox.xmax >= {min_lng} AND a.bbox.xmin <= {max_lng}
+     AND a.bbox.ymax >= {min_lat} AND a.bbox.ymin <= {max_lat};
 COPY (
-  SELECT p.key, d.division_id, d.subtype, d.name, d.country, d.size, d.clat, d.clng
+  SELECT p.key, d.division_id, d.subtype, d.name, d.country, d.size, d.population, d.clat, d.clng
     FROM pts p JOIN div d ON ST_Contains(d.geometry, ST_Point(p.lng, p.lat))
 ) TO '{out_csv}' (HEADER, DELIMITER ',');
 """
@@ -210,6 +245,7 @@ def read_candidates(path):
             by_key.setdefault(row['key'], []).append({
                 'division_id': row['division_id'], 'subtype': row['subtype'], 'name': row['name'],
                 'country': row['country'], 'size': float(row['size']),
+                'population': int(row['population']) if row['population'] else None,
                 'lat': float(row['clat']), 'lng': float(row['clng']),
             })
     return by_key
@@ -228,6 +264,7 @@ def main(argv=None):
     parser.add_argument('--out-dir', required=True)
     args = parser.parse_args(argv)
 
+    rules = load_granularity(args.country)
     box = tuple(float(v) for v in args.bbox.split(','))
     if len(box) != 4 or box[0] >= box[2] or box[1] >= box[3]:
         parser.error('--bbox must be min_lat,min_lng,max_lat,max_lng')
@@ -256,7 +293,7 @@ def main(argv=None):
 
     areas, members, cell_area = {}, {}, {}
     for key, found in candidates.items():
-        chosen = pick_area(found)
+        chosen = pick_area(found, rules)
         if chosen is None:
             continue
         kind, ident = key.split('|', 1)
