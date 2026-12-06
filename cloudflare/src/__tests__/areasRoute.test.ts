@@ -150,3 +150,65 @@ describe('POST /poi/areas', () => {
     expect(belem?.missing).toEqual(['playground']);
   });
 });
+
+describe('the reach box', () => {
+  it('holds every point within reach, at any bearing and latitude', async () => {
+    const { reachBox } = await import('../areasSearch');
+    const { haversineMeters } = await import('../geohash');
+    for (const lat of [0, 38.72, 41.15, 60, 80]) {
+      for (const reach of [1000, 15000, 50000]) {
+        const box = reachBox(lat, -9.14, reach);
+        for (let degrees = 0; degrees < 360; degrees += 5) {
+          const rad = (degrees * Math.PI) / 180;
+          // Walk out from the centre until the haversine distance is just under reach.
+          let low = 0; let high = 3;
+          for (let step = 0; step < 40; step += 1) {
+            const mid = (low + high) / 2;
+            const dLat = mid * Math.cos(rad); const dLng = mid * Math.sin(rad);
+            if (haversineMeters(lat, -9.14, lat + dLat, -9.14 + dLng) <= reach) low = mid; else high = mid;
+          }
+          const pLat = lat + low * Math.cos(rad); const pLng = -9.14 + low * Math.sin(rad);
+          expect(pLat).toBeGreaterThanOrEqual(box.minLat);
+          expect(pLat).toBeLessThanOrEqual(box.maxLat);
+          expect(pLng).toBeGreaterThanOrEqual(box.minLng);
+          expect(pLng).toBeLessThanOrEqual(box.maxLng);
+        }
+      }
+    }
+  });
+});
+
+describe('refreshAreaTypes', () => {
+  function summary(database: DatabaseSync) {
+    return database.prepare('SELECT area_id, poi_type, members, lat, lng FROM area_type ORDER BY area_id, poi_type').all();
+  }
+
+  it('gives the same rows as the bulk build, area by area', async () => {
+    const { refreshAreaTypes } = await import('../areasSearch');
+    const database = fixtures();
+    const bulk = summary(database);
+    database.exec('DELETE FROM area_type');
+    await refreshAreaTypes(d1Binding(database), ['belem', 'sintra', 'baixa', 'empty', 'porto']);
+    expect(summary(database)).toEqual(bulk);
+  });
+
+  it('drops a type with no served member left and keeps the others', async () => {
+    const { refreshAreaTypes } = await import('../areasSearch');
+    const database = fixtures();
+    database.prepare("UPDATE overture_poi SET retired_in_release = 'old' WHERE overture_id = 'b2'").run();
+    await refreshAreaTypes(d1Binding(database), ['belem']);
+    const types = database.prepare("SELECT poi_type FROM area_type WHERE area_id = 'belem' ORDER BY poi_type").all();
+    expect(types).toEqual([{ poi_type: 'cafe' }, { poi_type: 'historical_landmark' }]);
+  });
+
+  it('updates the count and the representative when one of several members goes', async () => {
+    const { refreshAreaTypes } = await import('../areasSearch');
+    const database = fixtures();
+    place(database, 'b4', 'belem', 'cafe', 38.70, -9.20);
+    await refreshAreaTypes(d1Binding(database), ['belem']);
+    expect(database.prepare("SELECT members FROM area_type WHERE area_id='belem' AND poi_type='cafe'").get()).toEqual({ members: 2 });
+    database.prepare("UPDATE overture_poi SET retired_in_release = 'old' WHERE overture_id = 'b1'").run();
+    await refreshAreaTypes(d1Binding(database), ['belem']);
+    expect(database.prepare("SELECT members, lat FROM area_type WHERE area_id='belem' AND poi_type='cafe'").get()).toEqual({ members: 1, lat: 38.70 });
+  });
+});

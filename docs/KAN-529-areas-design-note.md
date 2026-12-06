@@ -52,8 +52,11 @@ CREATE TABLE area_type (
 - `span` is the largest distance between the chosen types' representative points
   in the area. Representatives are the members nearest the area's centre, not true
   nearest pairs: a stated approximation; the response never claims more.
-- Rebuilt after an emit run of the area job and after a curated place changes
-  type or area. Never per request.
+- Kept current two ways. A place added or removed one at a time (approved
+  submission or removal) refreshes its own area at once (`refreshAreaTypes`): types
+  with no served member left disappear, the others get a new count and
+  representative. A bulk change (an import, an area job emit, a cleanup such as
+  KAN-571) re-runs `area_type_build.sql`. Never per request.
 - **Measured before the route PR:** p95 on the built table, Lisbon, three types,
   budget under 2 s.
 
