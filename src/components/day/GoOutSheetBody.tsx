@@ -381,6 +381,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                   <Pressable
                     key={w.key}
                     onPress={() => setTimeWindow(selected ? undefined : w.key)}
+                    hitSlop={{ top: 2, bottom: 2 }}
                     accessibilityRole="radio"
                     accessibilityState={{ selected }}
                     style={[
@@ -549,21 +550,22 @@ const styles = StyleSheet.create({
   suggestion: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 10, gap: 2 },
   suggestionName: { fontSize: 15, fontFamily: fonts.families.medium },
   small: { fontSize: 12.5, lineHeight: 17, fontFamily: fonts.families.regular },
-  when: { marginTop: 12, gap: 6 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  chip: { borderWidth: 1, borderRadius: radius.chip, paddingHorizontal: 12, minHeight: 32, justifyContent: 'center' },
-  chipLabel: { fontSize: 13, fontFamily: fonts.families.medium },
+  // KAN-528 spacing: To do's rhythm (20 between blocks, 40 pt chips), the same as the find screen.
+  when: { marginTop: 20, marginBottom: 12, gap: 10 },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: { borderWidth: 1, borderRadius: radius.chip, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center' },
+  chipLabel: { fontSize: 14, fontFamily: fonts.families.medium },
   lineRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   lineBody: { flex: 1 },
-  addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, minHeight: 44 },
-  lineInput: { flex: 1, fontSize: 14.5, fontFamily: fonts.families.regular, paddingVertical: 10 },
-  bring: { borderTopWidth: 1, paddingTop: 10, gap: 4 },
-  bringLabel: { fontSize: 14, fontFamily: fonts.families.medium, paddingVertical: 4 },
-  tickRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
+  addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, minHeight: 52, marginTop: 4 },
+  lineInput: { flex: 1, fontSize: 15, fontFamily: fonts.families.regular, paddingVertical: 14 },
+  bring: { borderTopWidth: 1, marginTop: 8, paddingTop: 8, gap: 4 },
+  bringLabel: { fontSize: 15, fontFamily: fonts.families.medium, paddingVertical: 12 },
+  tickRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
   tickBox: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   tickTitle: { flex: 1, fontSize: 14.5, fontFamily: fonts.families.regular },
-  morningRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 12, marginHorizontal: 16, minHeight: 44 },
+  morningRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 20, marginHorizontal: 16, minHeight: 44 },
   morningLabel: { flex: 1, fontSize: 14.5, fontFamily: fonts.families.regular },
-  keep: { height: 52, marginTop: 16, marginHorizontal: 16, borderRadius: radius.ctaBtn, alignItems: 'center', justifyContent: 'center' },
+  keep: { height: 52, marginTop: 20, marginHorizontal: 16, borderRadius: radius.ctaBtn, alignItems: 'center', justifyContent: 'center' },
   keepLabel: { fontSize: 16, fontFamily: fonts.families.semibold },
 });
