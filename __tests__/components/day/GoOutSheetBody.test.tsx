@@ -57,8 +57,10 @@ jest.mock('../../../src/services/poiLlm', () => ({
 }));
 
 const mockPoiAll = jest.fn();
+const mockAreas = jest.fn();
 jest.mock('../../../src/services/cloudflarePoiFunctions', () => ({
   cloudflarePoiAllProxy: (...args: unknown[]) => mockPoiAll(...args),
+  cloudflarePoiAreasProxy: (...args: unknown[]) => mockAreas(...args),
 }));
 jest.mock('../../../src/services/habitatCache');
 
@@ -112,8 +114,12 @@ async function flush() {
 
 async function choose(place: typeof BELEM) {
   mockAutocomplete.mockResolvedValue([place]);
-  // Once a place is picked the field folds into the head; its name brings it back.
-  if (!screen.queryByTestId('go-out-place')) { fireEvent.press(screen.getByTestId('day-card-place')); }
+  // Nothing is focused on open: "I know where" opens the field. Once a place is
+  // picked, tapping its name in the head returns to the two choices.
+  if (!screen.queryByTestId('go-out-place')) {
+    if (!screen.queryByTestId('go-out-know')) { fireEvent.press(screen.getByTestId('day-card-place')); }
+    fireEvent.press(screen.getByTestId('go-out-know'));
+  }
   fireEvent.changeText(screen.getByTestId('go-out-place'), place.name);
   await act(async () => { jest.advanceTimersByTime(300); });
   await flush();
@@ -196,21 +202,38 @@ describe('the first screen (KAN-526)', () => {
     expect(screen.getByLabelText(COPY.dayCard.changePlaceA11y(BELEM.name))).toBeTruthy();
   });
 
-  it('brings the field back, holding the place, when the name is tapped', async () => {
+  it('returns to the two choices when the name is tapped, the place un-chosen', async () => {
     render(<Harness />);
     await choose(BELEM);
     fireEvent.press(screen.getByTestId('day-card-place'));
-    expect(screen.getByTestId('go-out-place').props.value).toBe(BELEM.name);
-    // Leaving the field unchanged folds it back, the place kept.
-    fireEvent(screen.getByTestId('go-out-place'), 'blur');
+    expect(screen.getByTestId('go-out-know')).toBeTruthy();
+    expect(screen.getByTestId('go-out-not-sure')).toBeTruthy();
     expect(screen.queryByTestId('go-out-place')).toBeNull();
-    expect(screen.getByText(BELEM.name)).toBeTruthy();
+  });
+
+  it('opens on the two choices with nothing focused, and "I know where" opens the field', async () => {
+    render(<Harness />);
+    await flush();
+    expect(screen.queryByTestId('go-out-place')).toBeNull();
+    expect(screen.getByText(COPY.goOut.find.knowTitle)).toBeTruthy();
+    expect(screen.getByText(COPY.goOut.find.notSureTitle)).toBeTruthy();
+    fireEvent.press(screen.getByTestId('go-out-know'));
+    expect(screen.getByTestId('go-out-place')).toBeTruthy();
+  });
+
+  it('returns to the two choices when the empty field is left', async () => {
+    render(<Harness />);
+    await flush();
+    fireEvent.press(screen.getByTestId('go-out-know'));
+    fireEvent(screen.getByTestId('go-out-place'), 'blur');
+    expect(screen.getByTestId('go-out-not-sure')).toBeTruthy();
   });
 
   it('shows at most five suggestions', async () => {
     mockAutocomplete.mockResolvedValue(Array.from({ length: 7 }, (_, i) => ({ ...BELEM, placeId: `p-${i}`, name: `Belém ${i}` })));
     render(<Harness />);
     await flush();
+    fireEvent.press(screen.getByTestId('go-out-know'));
     fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
     await act(async () => { jest.advanceTimersByTime(300); });
     await flush();
@@ -232,6 +255,7 @@ describe('the place field (AC 10)', () => {
     mockAutocomplete.mockResolvedValue([]);
     render(<Harness />);
     await flush();
+    fireEvent.press(screen.getByTestId('go-out-know'));
     const field = screen.getByTestId('go-out-place');
     fireEvent.changeText(field, 'B');
     act(() => { jest.advanceTimersByTime(100); });
@@ -619,5 +643,170 @@ describe('editing a waiting day (KAN-417, AC 14)', () => {
     await flush();
     expect(screen.queryByTestId('go-out-keep')).toBeNull();
     expect(mockUpdateOuting).not.toHaveBeenCalled();
+  });
+});
+
+
+// ─── KAN-528 — "Not sure where?" ──────────────────────────────────────────────
+const AREA = (id: string, name: string, city: string | null, over: Record<string, unknown> = {}) => ({
+  id, name, city, lat: LISBON.lat, lng: LISBON.lng, distance: 900, found: ['cafe', 'playground'], missing: [], span: 300, ...over,
+});
+
+async function openFind() {
+  render(<Harness />);
+  await flush();
+  fireEvent.press(screen.getByTestId('go-out-not-sure'));
+}
+
+async function settleRequest() {
+  await act(async () => { jest.advanceTimersByTime(800); });
+  await flush();
+}
+
+describe('not sure where (KAN-528)', () => {
+  beforeEach(() => {
+    mockAreas.mockResolvedValue({ areas: [AREA('a1', 'Arroios', 'Lisboa')], hasMore: false });
+  });
+
+  it('shows the question, the kinds with playground and landmarks, and nothing else: no request, no rows', async () => {
+    await openFind();
+    expect(screen.getByText(COPY.goOut.find.question)).toBeTruthy();
+    expect(screen.getByTestId('go-out-kind-playground')).toBeTruthy();
+    expect(screen.getByTestId('go-out-kind-historical_landmark')).toBeTruthy();
+    expect(screen.getByText(COPY.goOut.find.takesLonger)).toBeTruthy();
+    await act(async () => { jest.advanceTimersByTime(5000); });
+    expect(mockAreas).not.toHaveBeenCalled();
+  });
+
+  it('asks once, 800 ms after the last change, in the order the kinds were chosen', async () => {
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-playground'));
+    await act(async () => { jest.advanceTimersByTime(500); });
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await act(async () => { jest.advanceTimersByTime(799); });
+    expect(mockAreas).not.toHaveBeenCalled();
+    await act(async () => { jest.advanceTimersByTime(1); });
+    await flush();
+    expect(mockAreas).toHaveBeenCalledTimes(1);
+    expect(mockAreas).toHaveBeenCalledWith(LISBON.lat, LISBON.lng, 15000, ['playground', 'cafe'], 3, []);
+    expect(screen.getByTestId('go-out-area-a1')).toBeTruthy();
+  });
+
+  it('takes the answer away with the last chip: no rows, no placeholder', async () => {
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    expect(screen.getByTestId('go-out-area-a1')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await flush();
+    expect(screen.queryByTestId('go-out-area-a1')).toBeNull();
+    expect(screen.queryByTestId('go-out-none')).toBeNull();
+  });
+
+  it('puts the city after a short name, and first on the line for a long one', async () => {
+    mockAreas.mockResolvedValue({
+      areas: [AREA('a1', 'Arroios', 'Lisboa'), AREA('a2', 'Santo Condestável', 'Lisboa')],
+      hasMore: false,
+    });
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    expect(screen.getByText(', Lisboa')).toBeTruthy();
+    expect(screen.getAllByText(/^Lisboa\. /)).toHaveLength(1);
+  });
+
+  it('offers other areas only with a full page and more behind it, asking with the ids already shown', async () => {
+    mockAreas
+      .mockResolvedValueOnce({ areas: [AREA('a1', 'A', null), AREA('a2', 'B', null), AREA('a3', 'C', null)], hasMore: true })
+      .mockResolvedValueOnce({ areas: [AREA('a4', 'D', null)], hasMore: false });
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    expect(screen.queryByTestId('go-out-back-to-first')).toBeNull();
+    fireEvent.press(screen.getByTestId('go-out-other-areas'));
+    await flush();
+    expect(mockAreas).toHaveBeenLastCalledWith(LISBON.lat, LISBON.lng, 15000, ['cafe'], 3, ['a1', 'a2', 'a3']);
+    expect(screen.getByTestId('go-out-area-a4')).toBeTruthy();
+    // A short page the user asked for: the action leaves, one line stays.
+    expect(screen.queryByTestId('go-out-other-areas')).toBeNull();
+    expect(screen.getByText(COPY.goOut.find.thatsAll)).toBeTruthy();
+    fireEvent.press(screen.getByTestId('go-out-back-to-first'));
+    expect(screen.getByTestId('go-out-area-a1')).toBeTruthy();
+  });
+
+  it('does not offer other areas when fewer than three came back', async () => {
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    expect(screen.queryByTestId('go-out-other-areas')).toBeNull();
+    expect(screen.queryByText(COPY.goOut.find.thatsAll)).toBeNull();
+  });
+
+  it('says so when nothing matches, with a row back to "I know where"', async () => {
+    mockAreas.mockResolvedValue({ areas: [], hasMore: false });
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    expect(screen.getByText(COPY.goOut.find.noneNearby)).toBeTruthy();
+    fireEvent.press(screen.getByTestId('go-out-none-know'));
+    expect(screen.getByTestId('go-out-place')).toBeTruthy();
+  });
+
+  it('on a failure says it cannot look, and shows the place field', async () => {
+    mockAreas.mockRejectedValue(new Error('offline'));
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    expect(screen.getByText(COPY.goOut.find.offline)).toBeTruthy();
+    expect(screen.getByTestId('go-out-place')).toBeTruthy();
+  });
+
+  it('says it is still looking after 10 seconds', async () => {
+    mockAreas.mockReturnValue(new Promise(() => {}));
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await act(async () => { jest.advanceTimersByTime(800); });
+    expect(screen.queryByTestId('go-out-still-looking')).toBeNull();
+    await act(async () => { jest.advanceTimersByTime(10_000); });
+    expect(screen.getByText(COPY.goOut.find.stillLooking)).toBeTruthy();
+  });
+
+  it('moves the reach with the slider and asks again from the new reach', async () => {
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    fireEvent.press(screen.getByTestId('go-out-reach-toggle'));
+    fireEvent.press(screen.getByTestId('go-out-reach-5000'));
+    await settleRequest();
+    expect(mockAreas).toHaveBeenLastCalledWith(LISBON.lat, LISBON.lng, 5000, ['cafe'], 3, []);
+  });
+
+  it('lands on the card with the area as the place and one line for each kind no task covers', async () => {
+    mockEnsureCurrentDay.mockResolvedValue({
+      tasks: [{ id: 't1', title: 'Coffee beans', done: false, poi: 'cafe', createdAt: { toMillis: () => 1 } }],
+    });
+    await openFind();
+    await flush();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    fireEvent.press(screen.getByTestId('go-out-kind-playground'));
+    await settleRequest();
+    fireEvent.press(screen.getByTestId('go-out-area-a1'));
+    await flush();
+    expect(screen.getByText('Arroios')).toBeTruthy();
+    expect(screen.getByText('Playground')).toBeTruthy();
+    expect(screen.queryByText('Cafe')).toBeNull();
+    // Standing there on today's date starts the day now.
+    expect(screen.getByText(COPY.goOut.footerHere)).toBeTruthy();
+  });
+
+  it('keeps a day the user picked: standing at the area does not make it today', async () => {
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    fireEvent.press(screen.getByLabelText(/change day/));
+    fireEvent.press(screen.getByTestId('mini-calendar-pick'));
+    fireEvent.press(screen.getByTestId('go-out-area-a1'));
+    await flush();
+    expect(screen.getByText(COPY.goOut.footerAhead)).toBeTruthy();
   });
 });

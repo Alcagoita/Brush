@@ -7,8 +7,9 @@
  * is the card — with the lines and the app's answer under each. All logic
  * lives in useGoOut.
  *
- * Slot left for a later ticket, not rendered here: "Not sure where?"
- * (KAN-528) under the place field.
+ * KAN-528: nothing is focused on open. Two equal rows ask "I know where"
+ * (the place field) or "Not sure where?" (the find screen, inside the card:
+ * kinds, a reach, and up to three areas). Three modes: choose, know, find.
  */
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -19,6 +20,10 @@ import { COPY } from '../../constants/copy';
 import { placeTypeLabel } from './placeTypeLabel';
 import { addLocalDays, dayDateParts, todayISO } from '../../utils/date';
 import { CheckIcon, CloseIcon, PlusIcon } from '../AppIcon';
+import { useFindWhere } from '../../hooks/useFindWhere';
+import { logTap } from '../../services/analytics';
+import { FIND_BASE_KINDS, FIND_MORE_KINDS, areaRow, reachLine } from '../../services/findWhere';
+import ReachSlider from './ReachSlider';
 import MiniCalendar from '../MiniCalendar';
 import DayCard, { DayCardFooterText } from './DayCard';
 import DayLine from './DayLine';
@@ -51,40 +56,76 @@ interface GoOutSheetBodyProps {
   /** In the add sheet (KAN-526): each time this turns true, the place field
    *  takes focus, so the keyboard stays up across a tab switch. */
   active?: boolean;
+  /** The sheet header's back chevron: set while the find screen is open. */
+  onBackChange?: (back: (() => void) | null) => void;
 }
 
-export default function GoOutSheetBody({ goOut, active }: GoOutSheetBodyProps) {
+type Mode = 'choose' | 'know' | 'find';
+
+const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutSheetBodyProps) {
   const { palette, language } = useTheme();
   const placeRef = useRef<TextInput>(null);
-  useEffect(() => {
-    if (active) { placeRef.current?.focus(); }
-  }, [active]);
-  // The name in the head was tapped: the field is back, holding the place.
-  const [editingPlace, setEditingPlace] = useState(false);
   const [lineDraft, setLineDraft] = useState('');
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [bringOpen, setBringOpen] = useState(false);
+  const [reachOpen, setReachOpen] = useState(false);
+  const [offlineNote, setOfflineNote] = useState(false);
   const {
-    query, setQuery, suggestions, selectPlace,
+    query, setQuery, suggestions, selectPlace, selectArea,
     place, here, placeLocked, date, setDate, timeWindow, setTimeWindow,
     lines, addLine, removeLine, answerFor,
     notifyMorning, setNotifyMorning, morningOffered, offered, ticked, toggleTick, canSave, save, loadFailed, retryLoad,
   } = goOut;
+  const find = useFindWhere();
+  // Opened with a place or a prefill (edit, KAN-526): the field is already the answer.
+  const [mode, setMode] = useState<Mode>(() => (place || query ? 'know' : 'choose'));
 
-  const showField = !place || editingPlace;
+  // A place from anywhere (edit load, a chosen area) means the card is being made.
+  useEffect(() => { if (place) { setMode('know'); } }, [place]);
+  // Only the field takes focus, and only in `know`: nothing is focused on open.
   useEffect(() => {
-    if (editingPlace) { placeRef.current?.focus(); }
-  }, [editingPlace]);
+    if (active && mode === 'know' && !place) { placeRef.current?.focus(); }
+  }, [active, mode, place]);
+
+  const openFind = () => {
+    setOfflineNote(false);
+    setMode('find');
+    logTap('find_place_started');
+  };
+  const backToChoices = () => { setReachOpen(false); setMode('choose'); };
+  useEffect(() => {
+    if (!onBackChange) { return; }
+    onBackChange(mode === 'find' && !place ? backToChoices : null);
+    return () => onBackChange(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mode, place, onBackChange]);
+
+  // Offline or a server failure: say so, and the place field takes over.
+  useEffect(() => {
+    if (find.status === 'failed' && mode === 'find') { setOfflineNote(true); setMode('know'); }
+  }, [find.status, mode]);
+  useEffect(() => {
+    if (find.status === 'ok' || find.status === 'empty') {
+      logTap('find_place_answered', { kinds: find.kinds.length, areas: find.rows.length });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [find.status]);
+
+  const showField = mode === 'know' && !place;
+
+  const chooseArea = (row: ReturnType<typeof areaRow>) => {
+    logTap('find_place_chosen', { kinds: find.kinds.length, found: row.area.found.length, missing: row.area.missing.length });
+    selectArea({ name: row.name, lat: row.area.lat, lng: row.area.lng }, find.kinds);
+  };
 
   const day = dayWord(date, language);
   const windowLabel = timeWindow && !here ? WINDOWS.find(w => w.key === timeWindow)?.label() : undefined;
   // Before a place the day fills the head's slot; after one it sits under the name.
-  const caption = showField ? undefined : windowLabel ? `${day} · ${windowLabel}` : day;
+  const caption = !place ? undefined : windowLabel ? `${day} · ${windowLabel}` : day;
 
-  const choose = (suggestion: Parameters<GoOut['selectPlace']>[0]) => {
-    selectPlace(suggestion);
-    setEditingPlace(false);
-  };
+  const choose = (suggestion: Parameters<GoOut['selectPlace']>[0]) => { selectPlace(suggestion); };
 
   const submitLine = () => {
     if (!lineDraft.trim()) { return; }
@@ -110,52 +151,190 @@ export default function GoOutSheetBody({ goOut, active }: GoOutSheetBodyProps) {
 
   return (
     <View style={styles.root}>
-      {showField ? (
-        <View style={styles.fieldWrap}>
-          <TextInput
-            ref={placeRef}
-            testID="go-out-place"
-            value={query}
-            onChangeText={setQuery}
-            onBlur={() => { if (place) { setEditingPlace(false); } }}
-            placeholder={COPY.goOut.placeholder}
-            placeholderTextColor={palette.muted}
-            accessibilityLabel={COPY.goOut.title}
-            style={[styles.input, { color: palette.text, backgroundColor: palette.surface, borderColor: palette.line }]}
-          />
-          {suggestions.length > 0 ? (
-            <View style={[styles.suggestions, { backgroundColor: palette.surface, borderColor: palette.line }]}>
-              {suggestions.slice(0, MAX_SUGGESTIONS).map(s => (
-                <Pressable
-                  key={s.placeId}
-                  testID="go-out-suggestion"
-                  onPress={() => choose(s)}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [styles.suggestion, pressed && { backgroundColor: palette.surface2 }]}>
-                  <Text style={[styles.suggestionName, { color: palette.text }]} numberOfLines={1}>{s.name}</Text>
-                  {s.address ? (
-                    <Text style={[styles.small, { color: palette.muted }]} numberOfLines={1}>{s.address}</Text>
-                  ) : null}
-                </Pressable>
-              ))}
-            </View>
-          ) : null}
-          {/* KAN-528 slot: "Not sure where?" goes here. */}
-        </View>
-      ) : null}
-
       <DayCard
         state="making"
         date={date}
-        place={showField || !place ? day : place.name}
+        place={!place ? day : place.name}
         caption={caption}
         onPressDate={here ? undefined : () => setCalendarOpen(open => !open)}
         dateOpen={calendarOpen && !here}
         // KAN-417: editing a day on its own date, the place stays as it is.
-        onPressPlace={showField || placeLocked ? undefined : () => { setCalendarOpen(false); setEditingPlace(true); }}
+        onPressPlace={!place || placeLocked ? undefined : () => { setCalendarOpen(false); setQuery(''); setMode('choose'); }}
         footer={place ? (
           <DayCardFooterText>{here ? COPY.goOut.footerHere : COPY.goOut.footerAhead}</DayCardFooterText>
         ) : undefined}>
+
+
+        {!place && mode === 'choose' ? (
+          <View style={styles.choices}>
+            <Pressable
+              testID="go-out-know"
+              onPress={() => { setOfflineNote(false); setMode('know'); }}
+              accessibilityRole="button"
+              style={[styles.choice, { borderColor: palette.dayPaperLine }]}>
+              <Text style={[styles.choiceTitle, { color: palette.text }]}>{COPY.goOut.find.knowTitle}</Text>
+              <Text style={[styles.small, { color: palette.muted }]}>{COPY.goOut.find.knowSub}</Text>
+            </Pressable>
+            <Pressable
+              testID="go-out-not-sure"
+              onPress={openFind}
+              accessibilityRole="button"
+              style={[styles.choice, { borderColor: palette.dayPaperLine }]}>
+              <Text style={[styles.choiceTitle, { color: palette.text }]}>{COPY.goOut.find.notSureTitle}</Text>
+              <Text style={[styles.small, { color: palette.muted }]}>{COPY.goOut.find.notSureSub}</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {showField ? (
+          <View style={styles.fieldWrap}>
+            {offlineNote ? (
+              <Text testID="go-out-offline" style={[styles.small, styles.note, { color: palette.muted }]}>{COPY.goOut.find.offline}</Text>
+            ) : null}
+            <TextInput
+              ref={placeRef}
+              testID="go-out-place"
+              value={query}
+              onChangeText={text => { setOfflineNote(false); setQuery(text); }}
+              onBlur={() => { if (!place && !query.trim() && suggestions.length === 0) { setMode('choose'); } }}
+              placeholder={COPY.goOut.placeholder}
+              placeholderTextColor={palette.muted}
+              accessibilityLabel={COPY.goOut.title}
+              style={[styles.input, { color: palette.text, backgroundColor: palette.surface, borderColor: palette.line }]}
+            />
+            {suggestions.length > 0 ? (
+              <View style={[styles.suggestions, { backgroundColor: palette.surface, borderColor: palette.line }]}>
+                {suggestions.slice(0, MAX_SUGGESTIONS).map(s => (
+                  <Pressable
+                    key={s.placeId}
+                    testID="go-out-suggestion"
+                    onPress={() => choose(s)}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [styles.suggestion, pressed && { backgroundColor: palette.surface2 }]}>
+                    <Text style={[styles.suggestionName, { color: palette.text }]} numberOfLines={1}>{s.name}</Text>
+                    {s.address ? (
+                      <Text style={[styles.small, { color: palette.muted }]} numberOfLines={1}>{s.address}</Text>
+                    ) : null}
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
+
+        {!place && mode === 'find' ? (
+          <View testID="go-out-find" style={styles.find}>
+            <Text style={[styles.findQuestion, { color: palette.text }]}>{COPY.goOut.find.question}</Text>
+            <View style={styles.chips}>
+              {[...FIND_BASE_KINDS, ...(find.moreOpen ? FIND_MORE_KINDS : [])].map(kind => {
+                const selected = find.kinds.includes(kind);
+                return (
+                  <Pressable
+                    key={kind}
+                    testID={`go-out-kind-${kind}`}
+                    onPress={() => find.toggleKind(kind)}
+                    accessibilityRole="checkbox"
+                    accessibilityState={{ checked: selected }}
+                    style={[
+                      styles.chip,
+                      selected
+                        ? { backgroundColor: palette.text, borderColor: palette.text }
+                        : { backgroundColor: palette.surface2, borderColor: palette.dayPaperLine },
+                    ]}>
+                    <Text style={[styles.chipLabel, { color: selected ? palette.bg : palette.text }]}>
+                      {cap(placeTypeLabel(kind))}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+              <Pressable
+                testID="go-out-kind-more"
+                onPress={() => find.setMoreOpen(!find.moreOpen)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: find.moreOpen }}
+                style={[styles.chip, { borderColor: palette.dayPaperLine }]}>
+                <Text style={[styles.chipLabel, { color: palette.muted }]}>
+                  {find.moreOpen ? COPY.goOut.find.fewer : COPY.goOut.find.more}
+                </Text>
+              </Pressable>
+            </View>
+            <Text style={[styles.small, { color: palette.muted }]}>{COPY.goOut.find.takesLonger}</Text>
+
+            {find.kinds.length > 0 ? (
+              <View style={[styles.answers, { borderTopColor: palette.dayPaperLine }]}>
+                <View style={find.pending && find.rows.length > 0 ? styles.dim : undefined}>
+                  {find.rows.map(area => {
+                    const row = areaRow(area, find.kinds.length, kind => placeTypeLabel(kind).toLowerCase());
+                    return (
+                      <Pressable
+                        key={row.id}
+                        testID={`go-out-area-${row.id}`}
+                        onPress={() => chooseArea(row)}
+                        accessibilityRole="button"
+                        accessibilityLabel={COPY.goOut.find.areaA11y(row.area.city ? `${row.name}, ${row.area.city}` : row.name, row.line)}
+                        style={styles.areaRow}>
+                        <Text style={[styles.areaName, { color: palette.text }]} numberOfLines={2}>
+                          {row.name}
+                          {row.cityAfterName ? <Text style={{ color: palette.muted, fontFamily: fonts.families.regular }}>{`, ${row.cityAfterName}`}</Text> : null}
+                        </Text>
+                        <Text style={[styles.small, { color: palette.muted }]}>{row.line}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+
+                {find.slow ? (
+                  <Text testID="go-out-still-looking" style={[styles.small, { color: palette.muted }]}>{COPY.goOut.find.stillLooking}</Text>
+                ) : null}
+
+                {find.status === 'empty' && !find.pending ? (
+                  <>
+                    <Text testID="go-out-none" style={[styles.small, { color: palette.muted }]}>{COPY.goOut.find.noneNearby}</Text>
+                    <Pressable
+                      testID="go-out-none-know"
+                      onPress={() => { setMode('know'); }}
+                      accessibilityRole="button"
+                      style={[styles.choice, { borderColor: palette.dayPaperLine }]}>
+                      <Text style={[styles.choiceTitle, { color: palette.text }]}>{COPY.goOut.find.knowTitle}</Text>
+                      <Text style={[styles.small, { color: palette.muted }]}>{COPY.goOut.find.knowSub}</Text>
+                    </Pressable>
+                  </>
+                ) : null}
+
+                {find.rows.length > 0 ? (
+                  <View style={styles.actions}>
+                    {find.canShowOther ? (
+                      <Pressable testID="go-out-other-areas" onPress={find.showOther} accessibilityRole="button" style={styles.action}>
+                        <Text style={[styles.actionLabel, { color: palette.text }]}>{COPY.goOut.find.otherAreas}</Text>
+                      </Pressable>
+                    ) : null}
+                    {find.pageIndex > 0 ? (
+                      <Pressable testID="go-out-back-to-first" onPress={find.backToFirst} accessibilityRole="button" style={styles.action}>
+                        <Text style={[styles.actionLabel, { color: palette.muted }]}>{COPY.goOut.find.backToFirst}</Text>
+                      </Pressable>
+                    ) : null}
+                    {find.endedShort ? (
+                      <Text testID="go-out-thats-all" style={[styles.small, { color: palette.muted }]}>{COPY.goOut.find.thatsAll}</Text>
+                    ) : null}
+                  </View>
+                ) : null}
+
+                <View style={styles.reachRow}>
+                  <Text style={[styles.small, styles.reachText, { color: palette.muted }]}>{reachLine(find.reach, null)}</Text>
+                  <Pressable
+                    testID="go-out-reach-toggle"
+                    onPress={() => setReachOpen(open => !open)}
+                    accessibilityRole="button"
+                    accessibilityState={{ expanded: reachOpen }}
+                    style={styles.action}>
+                    <Text style={[styles.actionLabel, { color: palette.text }]}>{COPY.goOut.find.reachAction}</Text>
+                  </Pressable>
+                </View>
+                {reachOpen ? <ReachSlider value={find.reach} onChange={find.setReach} /> : null}
+              </View>
+            ) : null}
+          </View>
+        ) : null}
 
         {calendarOpen && !here ? (
           <MiniCalendar
@@ -305,7 +484,22 @@ const styles = StyleSheet.create({
   retry: { minHeight: 44, paddingHorizontal: 16, borderWidth: 1, borderRadius: radius.ctaBtn, justifyContent: 'center' },
   retryLabel: { fontSize: 14.5, fontFamily: fonts.families.medium },
   // Lines up with the card's own 16 pt padding.
-  fieldWrap: { paddingHorizontal: 16 },
+  fieldWrap: { paddingTop: 4 },
+  note: { marginBottom: 8 },
+  choices: { gap: 10, paddingTop: 4 },
+  choice: { borderWidth: 1, borderRadius: radius.ctaBtn, minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, justifyContent: 'center', gap: 2 },
+  choiceTitle: { fontSize: 16, fontFamily: fonts.families.medium },
+  find: { paddingTop: 4, gap: 10 },
+  findQuestion: { fontSize: 15, fontFamily: fonts.families.medium },
+  answers: { borderTopWidth: 1, paddingTop: 6, gap: 8 },
+  dim: { opacity: 0.6 },
+  areaRow: { minHeight: 44, justifyContent: 'center', paddingVertical: 8, gap: 2 },
+  areaName: { fontSize: 15, fontFamily: fonts.families.medium },
+  actions: { gap: 2 },
+  action: { minHeight: 44, justifyContent: 'center' },
+  actionLabel: { fontSize: 14, fontFamily: fonts.families.medium },
+  reachRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  reachText: { flex: 1 },
   // To do's title field (NewTaskSheet titleInput).
   input: {
     fontSize:          16,

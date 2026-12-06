@@ -49,7 +49,7 @@ import { PoiType, CategoryKey, Category, QUICK_ACTIONABLE_POI_TYPES, POI_CATALOG
 import HaircutPlaceSelector, { type HaircutPlace } from './HaircutPlaceSelector';
 import { addTask } from '../services/firestore';
 import { inferPoiForQuickAdd, learnFromClassification, learnFromUserEdit } from '../services/poiLlm';
-import { CheckIcon, CloseIcon, PinIcon, PoiIcon } from './AppIcon';
+import { CheckIcon, ChevronLeftIcon, CloseIcon, PinIcon, PoiIcon } from './AppIcon';
 import SheetTabs, { SHEET_TABS_ROW_HEIGHT, type SheetTab } from './SheetTabs';
 import type { AddSheetTab } from '../store/newTaskSheetStore';
 import { navigateTo } from '../navigation/navigationRef';
@@ -106,6 +106,8 @@ interface NewTaskSheetProps {
   /** The Go out card's body (KAN-414), rendered by the host. Kept mounted
    *  beside the to-do form so both drafts survive a switch. */
   goOutBody?: React.ReactNode;
+  /** KAN-528: a back chevron before the Go out title, while its find screen is open. */
+  goOutBack?: () => void;
   customCategories?: Category[];
 }
 
@@ -233,7 +235,7 @@ function SuggestionTile({ type, label, selected, touched, onPress, palette }: Su
 // ─── Component ────────────────────────────────────────────────────────────────
 
 const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
-  function NewTaskSheet({ visible, uid, onClose, onTaskAdded, customCategories = [], tab = 'todo', onSelectTab, goOutBody }, ref) {
+  function NewTaskSheet({ visible, uid, onClose, onTaskAdded, customCategories = [], tab = 'todo', onSelectTab, goOutBody, goOutBack }, ref) {
     const { palette, language } = useTheme();
     const insets = useSafeAreaInsets();
 
@@ -697,10 +699,23 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
 
             {/* Header */}
             <View style={styles.header}>
+              <View style={styles.headerLead}>
+              {onGoOut && goOutBack ? (
+                <Pressable
+                  testID="go-out-back"
+                  onPress={goOutBack}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={COPY.goOut.find.backA11y}
+                  style={styles.backBtn}>
+                  <ChevronLeftIcon color={palette.text} size={22} />
+                </Pressable>
+              ) : null}
               {/* Each tab asks its own question here (KAN-526). */}
               <Text testID="new-task-sheet-title" accessibilityRole="header" style={[styles.headerTitle, { color: palette.text }]}>
                 {onGoOut ? COPY.goOut.title : COPY.newTaskSheet.title}
               </Text>
+              </View>
               <Pressable
                 style={[styles.closeBtn, { backgroundColor: palette.surface }]}
                 onPress={handleClose}
@@ -1218,6 +1233,8 @@ const styles = StyleSheet.create({
     fontFamily:    'Geist-Medium',
     letterSpacing: -0.17,
   },
+  headerLead: { flexDirection: 'row', alignItems: 'center', flexShrink: 1 },
+  backBtn: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', marginLeft: -6 },
   closeBtn: {
     width:          32,
     height:         32,

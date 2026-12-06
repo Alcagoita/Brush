@@ -169,6 +169,7 @@ describe('drafts', () => {
 
     fireEvent.press(screen.getByTestId('sheet-tab-goOut'));
     await settle();
+    fireEvent.press(screen.getByTestId('go-out-know'));
     fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
 
     fireEvent.press(screen.getByTestId('sheet-tab-todo'));
@@ -184,13 +185,15 @@ describe('drafts', () => {
     renderHost();
     act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut' }); });
     await settle();
+    fireEvent.press(screen.getByTestId('go-out-know'));
     fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
 
     act(() => { useNewTaskSheetStore.getState().close(); });
     await settle();
     act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut' }); });
     await settle();
-    expect(screen.getByTestId('go-out-place').props.value).toBe('');
+    expect(screen.queryByTestId('go-out-place')).toBeNull();
+    expect(screen.getByTestId('go-out-not-sure')).toBeTruthy();
   });
 });
 
@@ -347,12 +350,14 @@ describe('tap outside', () => {
     renderHost();
     act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut' }); });
     await settle();
+    fireEvent.press(screen.getByTestId('go-out-know'));
     fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
     fireEvent.press(screen.getByTestId('new-task-sheet-scrim', { includeHiddenElements: true }));
     await settle();
     act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut' }); });
     await settle();
-    expect(screen.getByTestId('go-out-place').props.value).toBe('');
+    expect(screen.queryByTestId('go-out-place')).toBeNull();
+    expect(screen.getByTestId('go-out-not-sure')).toBeTruthy();
   });
 });
 
@@ -379,6 +384,7 @@ describe('review fixes', () => {
     render(<NewTaskSheetHost uid="uid-1" customCategories={[]} onTaskAdded={onTaskAdded} />);
 
     act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut' }); });
+    fireEvent.press(screen.getByTestId('go-out-know'));
     fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
     await waitFor(() => expect(screen.getByTestId('go-out-suggestion')).toBeTruthy());
     fireEvent.press(screen.getByTestId('go-out-suggestion'));

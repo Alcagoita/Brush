@@ -538,6 +538,43 @@ const en = {
     morningBody: (n: number) => (n === 0 ? 'Today.' : `Today. ${n === 1 ? 'One thing' : `${countWord(n, 'en')} things`} waiting.`),
     /** The notification channel's name in Android settings. */
     morningChannel: 'Days coming up',
+    /** KAN-528 — "Not sure where?": the user says what, the app answers where. */
+    find: {
+      knowTitle: 'I know where',
+      knowSub: 'Type the place.',
+      notSureTitle: 'Not sure where?',
+      notSureSub: "Tell me what you want. I'll find the place.",
+      question: 'What do you want out of it?',
+      more: 'More',
+      fewer: 'Fewer',
+      takesLonger: 'This takes longer, but I got you.',
+      stillLooking: 'Still looking.',
+      noneNearby: "I don't know a place with all of that nearby.",
+      offline: "I can't look right now. Tell me the place and I'll help when we arrive.",
+      otherAreas: 'Show me other areas',
+      backToFirst: 'Back to the first ones',
+      thatsAll: "That's all I know around here.",
+      backA11y: 'Back',
+      /** Straight-line, never a route: always "About". */
+      about: (meters: number) => `About ${meters < 1000 ? `${Math.max(Math.round(meters / 100), 1) * 100} m` : `${Math.round(meters / 1000)} km`}`,
+      /** One kind chosen and found there. */
+      one: (distance: string) => `It's there. ${distance}.`,
+      /** Every chosen kind found; `compact` = all within a short walk of each other. */
+      complete: (n: number, compact: boolean, distance: string) =>
+        `${n === 2 ? 'Both' : `All ${countWord(n, 'en').toLowerCase()}`}, ${compact ? 'a short walk apart' : 'spread out'}. ${distance}.`,
+      /** Some found: what is there, then the first thing that is not. */
+      partial: (found: string, missing: string, distance: string) =>
+        `${found.charAt(0).toUpperCase()}${found.slice(1)}. No ${missing} I know there. ${distance}.`,
+      /** The municipality first on the quiet line, when it does not fit beside the name. */
+      cityFirst: (city: string, line: string) => `${city}. ${line}`,
+      areaA11y: (name: string, line: string) => `${name}. ${line}`,
+      /** The reach, as the user's own limit: "Up to about 15 km from here". */
+      reachLine: (km: number, from: string | null, max: boolean) =>
+        `Up to about ${km} km from ${from ?? 'here'}${max ? ', as far as I look' : ''}`,
+      reachAction: 'Closer or further?',
+      reachA11y: 'How far I look',
+      reachValueA11y: (km: number) => `About ${km} km`,
+    },
   },
 
   // ─── Off-grid window (KAN-246) ─────────────────────────────────────────────
@@ -1931,6 +1968,40 @@ const ptPT: typeof en = {
     morningTitle: (place: string) => place,
     morningBody: (n: number) => (n === 0 ? 'Hoje.' : `Hoje. ${n === 1 ? 'Uma coisa' : `${countWord(n, 'pt-PT')} coisas`} à espera.`),
     morningChannel: 'Dias que aí vêm',
+    // KAN-528 — draft, owner to review. "zona", never "bairro".
+    find: {
+      knowTitle: 'Sei onde',
+      knowSub: 'Escreve o sítio.',
+      notSureTitle: 'Não sabes bem onde?',
+      notSureSub: 'Diz-me o que queres. Eu encontro o sítio.',
+      question: 'O que procuras?',
+      more: 'Mais',
+      fewer: 'Menos',
+      takesLonger: 'Isto demora mais um pouco, mas eu trato disso.',
+      stillLooking: 'Ainda à procura.',
+      noneNearby: 'Não conheço nenhum sítio com tudo isso por perto.',
+      offline: 'Agora não consigo procurar. Diz-me o sítio e ajudo quando chegarmos.',
+      otherAreas: 'Mostrar outras zonas',
+      backToFirst: 'Voltar às primeiras',
+      thatsAll: 'É tudo o que conheço por aqui.',
+      backA11y: 'Voltar',
+      about: (meters: number) => `Cerca de ${meters < 1000 ? `${Math.max(Math.round(meters / 100), 1) * 100} m` : `${Math.round(meters / 1000)} km`}`,
+      one: (distance: string) => `Está lá. ${distance}.`,
+      // Masculine: what is counted agrees with "sítios".
+      complete: (n: number, compact: boolean, distance: string) => {
+        const word = ['um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove'][n - 1] ?? String(n);
+        return `Os ${word}, ${compact ? 'a poucos passos uns dos outros' : 'espalhados'}. ${distance}.`;
+      },
+      partial: (found: string, missing: string, distance: string) =>
+        `${found.charAt(0).toUpperCase()}${found.slice(1)}. Sem ${missing} que eu conheça. ${distance}.`,
+      cityFirst: (city: string, line: string) => `${city}. ${line}`,
+      areaA11y: (name: string, line: string) => `${name}. ${line}`,
+      reachLine: (km: number, from: string | null, max: boolean) =>
+        `Até cerca de ${km} km ${from ? `de ${from}` : 'daqui'}${max ? ', o mais longe que procuro' : ''}`,
+      reachAction: 'Mais perto ou mais longe?',
+      reachA11y: 'Até onde procuro',
+      reachValueA11y: (km: number) => `Cerca de ${km} km`,
+    },
   },
 
   offGrid: {
