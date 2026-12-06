@@ -20,7 +20,7 @@ const ROOT = join(__dirname, '..', '..');
 const CTX = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
 const HERE = { lat: 38.72, lng: -9.14 };
 
-interface Answer { name: string; lat: number; lng: number; distance: number; found: string[]; missing: string[]; span: number }
+interface Answer { id: string; name: string; lat: number; lng: number; distance: number; found: string[]; missing: string[]; span: number }
 
 function addArea(database: DatabaseSync, id: string, name: string, lat: number, lng: number) {
   database.prepare(
@@ -107,7 +107,7 @@ describe('POST /poi/areas', () => {
     const database = fixtures();
     const response = await ask(database, { lat: 28.0, lng: -16.7, reach: 20000, types: TYPES });
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ areas: [] });
+    expect(await response.json()).toEqual({ areas: [], hasMore: false });
   });
 
   it('reports a type the registry does not hold as missing, not an error', async () => {
@@ -139,7 +139,9 @@ describe('POST /poi/areas', () => {
 
   it('answers with exactly the documented fields and nothing commercial', async () => {
     const [first] = await areas(fixtures());
-    expect(Object.keys(first).sort()).toEqual(['distance', 'found', 'lat', 'lng', 'missing', 'name', 'span']);
+    expect(Object.keys(first).sort()).toEqual(['distance', 'found', 'id', 'lat', 'lng', 'missing', 'name', 'span']);
+    const response = await ask(fixtures(), { ...HERE, reach: 20000, types: TYPES });
+    expect(Object.keys(await response.json() as object).sort()).toEqual(['areas', 'hasMore']);
   });
 
   it('leaves a hidden or retired place out of the summary', async () => {
@@ -148,6 +150,33 @@ describe('POST /poi/areas', () => {
     database.exec(readFileSync(join(ROOT, 'area_type_build.sql'), 'utf8'));
     const belem = (await areas(database)).find(area => area.name === 'Belém');
     expect(belem?.missing).toEqual(['playground']);
+  });
+});
+
+describe('asking for other areas', () => {
+  it('leaves out the areas already shown and never repeats one', async () => {
+    const database = fixtures();
+    const first = await areas(database, { limit: 2 });
+    expect(first.map(area => area.name)).toEqual(['Belém', 'Sintra']);
+    const next = await areas(database, { limit: 2, exclude: first.map(area => area.id) });
+    expect(next.map(area => area.name)).toEqual(['Baixa']);
+  });
+
+  it('says whether more areas exist', async () => {
+    const database = fixtures();
+    const more = await (await ask(database, { ...HERE, reach: 20000, types: TYPES, limit: 2 })).json() as { hasMore: boolean };
+    expect(more.hasMore).toBe(true);
+    const done = await (await ask(database, { ...HERE, reach: 20000, types: TYPES, limit: 3 })).json() as { hasMore: boolean };
+    expect(done.hasMore).toBe(false);
+    const none = await (await ask(database, { ...HERE, reach: 20000, types: TYPES, exclude: ['belem', 'sintra', 'baixa'] })).json();
+    expect(none).toEqual({ areas: [], hasMore: false });
+  });
+
+  it('refuses a bad exclude list', async () => {
+    const database = fixtures();
+    for (const exclude of ['belem', [1], ['has space'], Array.from({ length: 51 }, (_, i) => `a${i}`)]) {
+      expect((await ask(database, { ...HERE, reach: 5000, types: TYPES, exclude })).status).toBe(400);
+    }
   });
 });
 

@@ -11,10 +11,14 @@ export const AREAS_MAX_REACH_M = 50000;
 export const AREAS_MAX_TYPES = 8;
 export const AREAS_MAX_LIMIT = 5;
 export const AREAS_DEFAULT_LIMIT = 3;
+export const AREAS_MAX_EXCLUDE = 50;
 
-export interface AreasRequest { lat: number; lng: number; reach: number; types: string[]; limit: number }
+/** `exclude`: ids of areas already shown, so "other areas" never repeats one. */
+export interface AreasRequest { lat: number; lng: number; reach: number; types: string[]; limit: number; exclude: string[] }
 
 export interface AreaAnswer {
+  /** Stable id of the area (its Overture division id), to send back in `exclude`. */
+  id: string;
   name: string;
   lat: number;
   lng: number;
@@ -30,6 +34,7 @@ export interface AreaTypeRow {
 }
 
 const TYPE_PATTERN = /^[a-z0-9_]{1,64}$/;
+const AREA_ID_PATTERN = /^[A-Za-z0-9_.:-]{1,64}$/;
 
 /** A validation message, or the request. `reach` above the maximum is clamped. */
 export function parseAreasBody(body: unknown): AreasRequest | string {
@@ -56,7 +61,12 @@ export function parseAreasBody(body: unknown): AreasRequest | string {
   if (typeof limit !== 'number' || !Number.isInteger(limit) || limit < 1 || limit > AREAS_MAX_LIMIT) {
     return `limit must be an integer between 1 and ${AREAS_MAX_LIMIT}`;
   }
-  return { lat, lng, reach: Math.min(reach, AREAS_MAX_REACH_M), types, limit };
+  const rawExclude = data.exclude === undefined ? [] : data.exclude;
+  if (!Array.isArray(rawExclude) || rawExclude.length > AREAS_MAX_EXCLUDE
+    || rawExclude.some(id => typeof id !== 'string' || !AREA_ID_PATTERN.test(id))) {
+    return `exclude must be an array of at most ${AREAS_MAX_EXCLUDE} area ids`;
+  }
+  return { lat, lng, reach: Math.min(reach, AREAS_MAX_REACH_M), types, limit, exclude: [...new Set(rawExclude as string[])] };
 }
 
 /**
@@ -88,19 +98,21 @@ export async function queryAreaTypes(db: D1Database, request: AreasRequest): Pro
 }
 
 /**
- * Groups the rows into areas inside `reach`, then keeps the `limit` that miss the
- * fewest types, nearest first. An area with none of the types never appears (the
+ * Groups the rows into areas inside `reach`, leaves out the excluded ones, then keeps
+ * the `limit` that miss the fewest types, nearest first. `hasMore` says whether more
+ * qualify after those. An area with none of the types never appears (the
  * join cannot return it). `span` is the largest distance between the chosen
  * types' representative members in the area, 0 when only one type is found.
  */
-export function buildAreaAnswers(rows: AreaTypeRow[], request: AreasRequest): AreaAnswer[] {
+export function buildAreaAnswers(rows: AreaTypeRow[], request: AreasRequest): { areas: AreaAnswer[]; hasMore: boolean } {
   const byArea = new Map<string, AreaTypeRow[]>();
   for (const row of rows) {
     const list = byArea.get(row.area_id);
     if (list) list.push(row); else byArea.set(row.area_id, [row]);
   }
   const answers: AreaAnswer[] = [];
-  for (const members of byArea.values()) {
+  for (const [id, members] of byArea) {
+    if (request.exclude.includes(id)) continue;
     const { name, area_lat: lat, area_lng: lng } = members[0];
     const distance = haversineMeters(request.lat, request.lng, lat, lng);
     if (distance > request.reach) continue;
@@ -112,6 +124,7 @@ export function buildAreaAnswers(rows: AreaTypeRow[], request: AreasRequest): Ar
       }
     }
     answers.push({
+      id,
       name,
       lat,
       lng,
@@ -122,7 +135,7 @@ export function buildAreaAnswers(rows: AreaTypeRow[], request: AreasRequest): Ar
     });
   }
   answers.sort((a, b) => a.missing.length - b.missing.length || a.distance - b.distance);
-  return answers.slice(0, request.limit);
+  return { areas: answers.slice(0, request.limit), hasMore: answers.length > request.limit };
 }
 
 /**

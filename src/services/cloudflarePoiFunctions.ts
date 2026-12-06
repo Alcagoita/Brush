@@ -127,6 +127,8 @@ export function cloudflareRequestCoverageProxy(lat: number, lng: number): Promis
 
 /** KAN-529 — one area the Worker found, as served. No rating or ranking field exists. */
 export interface CloudflareArea {
+  /** Stable id of the area: send it back in `exclude` to ask for other areas. */
+  id: string;
   name: string;
   lat: number;
   lng: number;
@@ -138,13 +140,14 @@ export interface CloudflareArea {
   span: number;
 }
 
-/** KAN-529 — POST /poi/areas: which areas within `reach` hold the chosen types close together. An empty list is a complete answer. */
+/** KAN-529 — POST /poi/areas: which areas within `reach` hold the chosen types close together. `exclude` lists area ids already shown; `hasMore` says whether other areas qualify. An empty list is a complete answer. */
 export function cloudflarePoiAreasProxy(
   lat: number,
   lng: number,
   reach: number,
   types: string[],
   limit = 3,
-): Promise<{ areas: CloudflareArea[] }> {
-  return poiApiPost<{ areas: CloudflareArea[] }>('/poi/areas', { lat, lng, reach, types, limit });
+  exclude: string[] = [],
+): Promise<{ areas: CloudflareArea[]; hasMore: boolean }> {
+  return poiApiPost<{ areas: CloudflareArea[]; hasMore: boolean }>('/poi/areas', { lat, lng, reach, types, limit, exclude });
 }

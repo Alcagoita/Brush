@@ -3525,7 +3525,7 @@ export default {
       const parsed = parseAreasBody(await request.json().catch(() => null));
       if (typeof parsed === 'string') return json({ error: parsed }, 400);
       const rows = await queryAreaTypes(env.REGISTRY_DB, parsed);
-      return json({ areas: buildAreaAnswers(rows, parsed) });
+      return json(buildAreaAnswers(rows, parsed));
     }
 
     // GET /venues — every shopping centre with an inventory (KAN-382): id,

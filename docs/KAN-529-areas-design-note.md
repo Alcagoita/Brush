@@ -79,7 +79,7 @@ every area's `missing`. Never an error, never dropped.
 
 ## Response
 
-`name`, `lat`, `lng`, `distance`, `found`, `missing`, `span`. No rating,
+`id`, `name`, `lat`, `lng`, `distance`, `found`, `missing`, `span`, and a top-level `hasMore`. The request may carry `exclude` (area ids already shown) so "other areas" never repeats one. No rating,
 popularity, review, price, sponsor or ranking field, now or later. A test asserts
 the exact keys.
 
