@@ -25,7 +25,7 @@ export const LANDMARK_CLEANUP_COUNTRIES = ['PT'] as const;
  * had no filter and no backup, and deleted 84 rows it should not have).
  * Bump with landmark_cleanup_job.JOB_VERSION whenever the job's behaviour changes.
  */
-export const LANDMARK_CLEANUP_JOB_VERSION = 6;
+export const LANDMARK_CLEANUP_JOB_VERSION = 7;
 
 // Lisbon first, then every municipality-level place (some are stored as a
 // city or town), the county boxes, then one area for whatever no box covers —
@@ -34,8 +34,12 @@ const AREA_KINDS = "('municipality', 'city', 'town', 'city_district', 'county')"
 export const REST_OF_COUNTRY = { areaKey: 'rest-of-country', name: 'Resto de Portugal', box: [32.0, 42.2, -31.5, -6.1] } as const;
 
 export type CleanupMode = 'dry_run' | 'emit';
-/** 'safe': not-a-place rows and identical-name duplicates only; 'all': every decision. */
-export type EmitFilter = 'safe' | 'all';
+/**
+ * 'safe': not-a-place rows and identical-name duplicates only; 'all': every decision;
+ * 'reviewed' (KAN-571): only the categories the owner approved in docs/kan-571/landmark-cleanup-rules.json,
+ * and it hides rows, never deletes them.
+ */
+export type EmitFilter = 'safe' | 'all' | 'reviewed';
 export type CleanupScope = {
   areaKey: string; name: string; seq: number;
   minLat: number; maxLat: number; minLng: number; maxLng: number;
@@ -127,13 +131,14 @@ export async function startLandmarkCleanup(
        FROM landmark_cleanup_scope
        WHERE run_id = ? AND status = 'completed' AND held_reason IS NULL AND to_remove > 0
          -- an area an earlier emit of this dry run already finished is not emitted again —
-         -- unless that emit covered less ('safe' before 'all'): then 'all' still owes it
+         -- unless that emit covered less ('safe' before 'all'): then 'all' still owes it.
+         -- 'reviewed' is never skipped: the owner may approve more categories later, and it is idempotent.
          AND area_key NOT IN (
            SELECT s.area_key FROM landmark_cleanup_scope s JOIN landmark_cleanup_run r ON r.run_id = s.run_id
            WHERE r.mode = 'emit' AND r.source_run_id = ? AND s.status = 'completed'
-             AND (r.emit_filter = 'all' OR r.emit_filter = ?))
+             AND (r.emit_filter = 'all' OR (r.emit_filter = ? AND ? <> 'reviewed')))
        ORDER BY seq LIMIT ?`,
-    ).bind(runId, options.sourceRunId, options.sourceRunId, emitFilter, options.areaLimit ?? -1));
+    ).bind(runId, options.sourceRunId, options.sourceRunId, emitFilter, emitFilter, options.areaLimit ?? -1));
   }
   try {
     await env.REGISTRY_DB.batch(statements);

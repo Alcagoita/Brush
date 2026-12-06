@@ -32,6 +32,7 @@ COPY cloudflare/extraction ./cloudflare/extraction
 # REPO_ROOT-relative): kinds per language, PT place names, translations.
 COPY docs/kan-461/landmark-kinds.json docs/kan-461/place-names-PT.txt docs/kan-461/keep-both.json ./docs/kan-461/
 COPY docs/kan-433/landmark-terms.json ./docs/kan-433/
+COPY docs/kan-571/landmark-cleanup-rules.json ./docs/kan-571/
 
 WORKDIR /app/cloudflare/extraction
 RUN mkdir -p ../build

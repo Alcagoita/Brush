@@ -1,0 +1,71 @@
+{
+  "_comment": [
+    "KAN-571 - rules for the landmark cleanup that the KAN-461 identity rule does not cover.",
+    "Everything here was read off rows already in D1; nothing is imported. Reviewed by the owner before it is applied.",
+    "`approved` is the owner's switch per category: the emit filter 'reviewed' applies only decisions whose category is true here.",
+    "A rule that is not listed here never removes anything. Doubt means skip (CLAUDE.md, golden rule).",
+    "anchors: one real landmark each. `keeper` is the id of the row kept (its coordinates are read from D1 at run time, never typed here).",
+    "  names: every other row whose folded name equals one of these is that landmark. At most `radius_m` from the keeper it is a duplicate",
+    "  (alias, other language, typo); further away it is a pin in the wrong place (misplaced). No keeper in the data, nothing is removed.",
+    "  A name listed here must mean this landmark anywhere in Portugal: a plain 'Castelo dos Mouros' is not listed, there are several.",
+    "non_landmark: name patterns, each with the category it reports under and why (case_sensitive when it lists letters). Applied to historical_landmark and viewpoint rows only."
+  ],
+  "approved": {
+    "kan461-safe": false,
+    "kan461-other": false,
+    "alias": true,
+    "misplaced": true,
+    "event": true,
+    "commerce": true,
+    "promo": true,
+    "foreign": true
+  },
+  "anchors": [
+    {
+      "id": "castelo-de-sao-jorge", "keeper": "32dc611c-4ae7-428c-a6c4-9d86d0d3dad4", "radius_m": 400,
+      "names": [
+        "Castelo de S.Jorge, Lisboa", "San Jorge Castle", "Château Saint-Georges", "Zamek św. Jerzego", "Castel De San Jorge",
+        "Lisbonne Castel st Georges", "Lisbon Castle", "Castle of Sao Jorge", "Castello Sao Jorge", "Chateau Castelo De Sao Georges",
+        "Miraduro De Sao Jorge", "Castelo De Sao Jorge"
+      ]
+    },
+    {
+      "id": "torre-de-belem", "keeper": "b59d7b68-8e87-45a4-8c40-185baa1e4b9a", "radius_m": 150,
+      "names": ["Tour de Belém", "Belém Tower", "Belem Tower", "Torre de Belém", "Torre De Belém - Lisboa"]
+    },
+    {
+      "id": "mosteiro-dos-jeronimos", "keeper": "ee495395-584e-4a19-8cc7-0274a668ea40", "radius_m": 300,
+      "names": ["Mosterio Dos Jeronimos", "Mosteiro Dos Jeronimos", "San Jerônimos monastiry, Lisbon,Portugal", "Mosteiro dos Gerônimos - Lisboa"]
+    },
+    {
+      "id": "palacio-da-pena", "keeper": "df1720f0-914a-4a1b-8739-bd003ffc3576", "radius_m": 900,
+      "names": [
+        "Pena National Palace", "Palacio de la Peña", "Palacio Da Pena, Sintra", "Palácio Nacional da Pena", "Sintra - Castelo Pena",
+        "Castillo Da Pena", "Pena Palace", "Palácio da Pena", "Parque e Palácio Nacional da Pena", "Jardins Do Palácio da Pena"
+      ]
+    },
+    {
+      "id": "palacio-de-monserrate", "keeper": "d42064f4-d155-4ae9-9ded-b5a1ea598527", "radius_m": 500,
+      "names": ["Palacio De Monserrate", "Palace De Monserrate", "Parque E Palacio De Monserrate"]
+    },
+    {
+      "id": "castelo-dos-mouros-sintra", "keeper": "8e6e9c9b-6f95-4bdd-9481-621d9db24bf8", "radius_m": 400,
+      "names": ["Moorish Castle, Sintra", "Sintra, Castelo Do Mouro", "Castle of the Moors"]
+    }
+  ],
+  "non_landmark": [
+    { "id": "exd13", "cat": "event", "why": "a 2013 exhibition", "regex": "\\bexd['’]?\\s?13\\b" },
+    { "id": "date-range", "cat": "event", "why": "a dated event", "regex": "\\b\\d{1,2}\\s*(?:to|a|-)\\s*\\d{1,2}\\s*(?:jan|feb|mar|apr|abr|may|mai|jun|jul|aug|ago|sep|set|oct|out|nov|dec|dez)\\w*\\b" },
+    { "id": "arch-of-light", "cat": "event", "why": "a temporary light installation", "regex": "^arch of light\\b" },
+    { "id": "circo-de-luz", "cat": "event", "why": "a temporary light show", "regex": "\\bcirco de luz\\b" },
+    { "id": "fan-zone", "cat": "event", "why": "a match-day fan zone", "regex": "\\bfan zone\\b" },
+    { "id": "rental", "cat": "commerce", "why": "a rental business", "regex": "\\brental\\b|\\brent a\\b" },
+    { "id": "outlet", "cat": "commerce", "why": "a shop", "regex": "\\boutlet\\b" },
+    { "id": "sightseeing", "cat": "commerce", "why": "a tour operator", "regex": "\\bsightseeing\\b|\\bhop[- ]?on\\b" },
+    { "id": "housing", "cat": "commerce", "why": "a housing agency", "regex": "\\bhousing\\b" },
+    { "id": "promo-prefix", "cat": "promo", "why": "a tourism promotion page", "regex": "^(?:visit|explore|discover)\\b[ .]" },
+    { "id": "handle-or-link", "cat": "promo", "why": "a handle or a web address", "regex": "^[#@]|https?://|www\\." },
+    { "id": "foreign-country", "cat": "foreign", "why": "a place named in another country", "regex": ",\\s*(?:france|spain|españa|espana|turkey|türkiye|turkiye|italy|italia|germany|deutschland|brazil|brasil|usa|united states)\\s*$" },
+    { "id": "foreign-script", "cat": "foreign", "case_sensitive": true, "why": "a name with Vietnamese or Turkish letters, which Portuguese does not use", "regex": "[\\u0110\\u0111\\u1ea0-\\u1ef9ığşİĞŞ]" }
+  ]
+}

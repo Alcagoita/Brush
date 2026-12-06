@@ -174,6 +174,22 @@ describe('KAN-461 landmark cleanup job', () => {
     expect(again.body.started).toBe(false);
   });
 
+  it("a 'reviewed' emit is accepted and is not skipped after an earlier one: more categories may be approved later (KAN-571)", async () => {
+    const env = envFor(testDb());
+    const { runId } = await finishDryRun(env);
+    const first = await call(env, post('/internal/landmark-cleanup/start', { countryCode: 'PT', mode: 'emit', sourceRunId: runId, emitFilter: 'reviewed' }));
+    expect(first.status).toBe(200);
+    const claim = await call(env, post('/internal/landmark-cleanup/claim', { runId: first.body.runId, workerId: 'r', batchSize: 10, jobVersion: V }));
+    expect(claim.body.emitFilter).toBe('reviewed');
+    for (const scope of claim.body.scopes as Array<{ areaKey: string }>) {
+      await call(env, post('/internal/landmark-cleanup/scope-result', { runId: first.body.runId, workerId: 'r', areaKey: scope.areaKey, status: 'completed', rows: 10, toRemove: 1, removed: 1 }));
+    }
+    await call(env, post('/internal/landmark-cleanup/batch-release', { runId: first.body.runId, workerId: 'r' }));
+    const second = await call(env, post('/internal/landmark-cleanup/start', { countryCode: 'PT', mode: 'emit', sourceRunId: runId, emitFilter: 'reviewed' }));
+    expect(second.body.started).toBe(true);
+    expect(second.body.counts.total).toBe(2);
+  });
+
   it('a completion retried after a lost response is accepted once recorded', async () => {
     const env = envFor(testDb());
     const start = await call(env, post('/internal/landmark-cleanup/start', { countryCode: 'PT', mode: 'dry_run' }));
