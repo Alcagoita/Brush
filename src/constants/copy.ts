@@ -449,8 +449,7 @@ const en = {
     /** KAN-566: a fix beyond 3 km. Hedged: the fix may be stale. */
     leftQuestion:    (place: string) => `Looks like you've left ${place}. Is that the day?`,
     notYet:          'Not yet',
-    addLinePlaceholder: 'Something else for today?',
-    addLineA11y:     'Add it',
+    addLineQuestion: 'Something else for today?',
     backA11y:        'Back',
     loadFailed:      "I couldn't open this day.",
     /** KAN-418: a fact, never a plan. No distance, no invitation, no "best". */
@@ -511,8 +510,7 @@ const en = {
     windowAfternoon: 'Afternoon',
     windowEvening:   'Evening',
     windowAllDay:    'All day',
-    linePlaceholder: 'What do you want there?',
-    addLineA11y:     'Add it',
+    lineQuestion:    'What do you want there?',
     removeLineA11y:  (title: string) => `Remove ${title}`,
     /** Under a line: how many places of its type the app knows there. */
     knownCount: (n: number, place: string) => `I know ${n === 1 ? 'one' : countWord(n, 'en').toLowerCase()} in ${place}.`,
@@ -1900,8 +1898,7 @@ const ptPT: typeof en = {
     end:             'Por hoje é tudo',
     leftQuestion:    (place: string) => `Parece que já saíste de ${place}. Acabou o dia por lá?`,
     notYet:          'Ainda não',
-    addLinePlaceholder: 'Mais alguma coisa para hoje?',
-    addLineA11y:     'Acrescentar',
+    addLineQuestion: 'Mais alguma coisa para hoje?',
     backA11y:        'Voltar',
     loadFailed:      'Não consegui abrir este dia.',
     landmarkLine:    (place: string) => `${place} fica mesmo ali.`,
@@ -1959,8 +1956,7 @@ const ptPT: typeof en = {
     windowAfternoon: 'Tarde',
     windowEvening:   'Noite',
     windowAllDay:    'Todo o dia',
-    linePlaceholder: 'O que queres fazer lá?',
-    addLineA11y:     'Adicionar',
+    lineQuestion:    'O que queres fazer lá?',
     removeLineA11y:  (title: string) => `Tirar ${title}`,
     // Masculine: what is counted is a "sítio".
     knownCount: (n: number, place: string) => {

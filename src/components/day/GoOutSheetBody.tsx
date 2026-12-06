@@ -19,7 +19,7 @@ import { fonts, radius } from '../../theme/tokens';
 import { COPY } from '../../constants/copy';
 import { placeTypeLabel } from './placeTypeLabel';
 import { addLocalDays, dayDateParts, todayISO } from '../../utils/date';
-import { CheckIcon, CloseIcon, PlusIcon } from '../AppIcon';
+import { CheckIcon, CloseIcon } from '../AppIcon';
 import { useFindWhere } from '../../hooks/useFindWhere';
 import { logTap } from '../../services/analytics';
 import { FIND_BASE_KINDS, FIND_MAX_KINDS, FIND_MORE_KINDS, FIND_REACH_MAX_M, areaRow, reachLine, stepReach } from '../../services/findWhere';
@@ -27,6 +27,7 @@ import ReachSlider from './ReachSlider';
 import MiniCalendar from '../MiniCalendar';
 import DayCard, { DayCardFooterText } from './DayCard';
 import DayLine from './DayLine';
+import KindChips from './KindChips';
 import type { useGoOut } from '../../hooks/useGoOut';
 import type { OutingWindow } from '../../types';
 
@@ -67,7 +68,6 @@ const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutSheetBodyProps) {
   const { palette, language } = useTheme();
   const placeRef = useRef<TextInput>(null);
-  const [lineDraft, setLineDraft] = useState('');
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [bringOpen, setBringOpen] = useState(false);
   const [reachOpen, setReachOpen] = useState(false);
@@ -75,7 +75,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
   const {
     query, setQuery, suggestions, selectPlace, selectArea, clearPlace,
     place, here, placeLocked, date, setDate, timeWindow, setTimeWindow,
-    lines, addLine, removeLine, answerFor,
+    lines, toggleKind, removeLine, answerFor,
     notifyMorning, setNotifyMorning, morningOffered, offered, ticked, toggleTick, canSave, save, loadFailed, retryLoad,
   } = goOut;
   const find = useFindWhere();
@@ -135,12 +135,6 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
   const caption = !place ? undefined : windowLabel ? `${day} · ${windowLabel}` : day;
 
   const choose = (suggestion: Parameters<GoOut['selectPlace']>[0]) => { via.current = 'know'; selectPlace(suggestion); };
-
-  const submitLine = () => {
-    if (!lineDraft.trim()) { return; }
-    addLine(lineDraft);
-    setLineDraft('');
-  };
 
   // KAN-417: the day being edited could not be read.
   if (loadFailed) {
@@ -434,25 +428,13 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
               </View>
             ))}
 
-            <View style={[styles.addRow, { borderTopColor: palette.dayPaperLine }]}>
-              <TextInput
-                testID="go-out-line"
-                value={lineDraft}
-                onChangeText={setLineDraft}
-                onSubmitEditing={submitLine}
-                returnKeyType="done"
-                placeholder={COPY.goOut.linePlaceholder}
-                placeholderTextColor={palette.faint}
-                style={[styles.lineInput, { color: palette.text }]}
+            <View style={[styles.addKinds, { borderTopColor: palette.dayPaperLine }]}>
+              <Text style={[styles.findQuestion, { color: palette.text }]}>{COPY.goOut.lineQuestion}</Text>
+              <KindChips
+                idPrefix="go-out-line-kind"
+                selected={lines.flatMap(line => (line.poi ? [line.poi] : []))}
+                onToggle={toggleKind}
               />
-              <Pressable
-                testID="go-out-add-line"
-                onPress={submitLine}
-                hitSlop={11}
-                accessibilityRole="button"
-                accessibilityLabel={COPY.goOut.addLineA11y}>
-                <PlusIcon color={palette.text} size={20} />
-              </Pressable>
             </View>
 
             {offered.length > 0 ? (
@@ -573,8 +555,7 @@ const styles = StyleSheet.create({
   chipLabel: { fontSize: 14, fontFamily: fonts.families.medium },
   lineRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   lineBody: { flex: 1 },
-  addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, minHeight: 52, marginTop: 4 },
-  lineInput: { flex: 1, fontSize: 15, fontFamily: fonts.families.regular, paddingVertical: 14 },
+  addKinds: { borderTopWidth: 1, marginTop: 4, paddingTop: 16 },
   bring: { borderTopWidth: 1, marginTop: 8, paddingTop: 8, gap: 4 },
   bringLabel: { fontSize: 15, fontFamily: fonts.families.medium, paddingVertical: 12 },
   tickRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
