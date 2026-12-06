@@ -100,3 +100,16 @@ budget. End-to-end timing needs the Worker deployed.
    decided at build: proposal is every type, same as nearby matches today.
 3. **Areas with places but no area_id** (not Portugal, or the 150 m rule left them
    out) are invisible to this route. Same as the Lantern.
+
+## KAN-528 follow-up: the tightest group, not the area's centre (2026-12-06)
+
+`span` used to be measured between each type's member nearest the area's centre, which
+overstated the spread in big areas (Oeiras 1.7 km, Cascais 1.9 km, where the tightest real
+café + playground + landmark group is 82 m and 132 m). Now the route reads the shortlist
+from `area_type`, then the chosen kinds' places in the 30 best areas (one indexed query,
+about 3,000 rows, 90 to 330 ms on production) and finds the tightest group in each:
+anchored on the rarest kind, nearest place of every other kind. A group wider than
+`AREAS_WALK_LIMIT_M` (1,000 m) is not "close together": the kind that spreads it most
+drops out and is named in `missing`. `lat`/`lng` are the group's centre, `distance` is to
+it, `span` is its true widest gap. The app still shows the area's name only. The order
+rule is unchanged: fewest missing, then nearest.

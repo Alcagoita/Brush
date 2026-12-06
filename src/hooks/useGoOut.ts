@@ -37,6 +37,7 @@ import {
 } from '../services/firestore';
 import { isKeepsake } from '../services/dayMemory';
 import { cancelDayMorning, ensureNotificationPermission, scheduleDayMorning } from '../services/notifications';
+import { placeTypeLabel } from '../components/day/placeTypeLabel';
 import { useToastStore } from '../store/toastStore';
 import { todayISO } from '../utils/date';
 import { COPY } from '../constants/copy';
@@ -53,6 +54,8 @@ export interface GoOutLine {
   poiBrand?: string;
   /** KAN-417: a line already on the day being edited (its task's id). */
   taskId?: string;
+  /** KAN-528: made from a chosen kind of place, not typed; dropped if an open task turns out to cover it. */
+  generated?: boolean;
 }
 
 /**
@@ -152,6 +155,15 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
 
   const candidates = useMemo(() => bringAlongCandidates(openTasks), [openTasks]);
 
+  // KAN-528: an area can be chosen before the open tasks are read. A line made from a kind
+  // is dropped once a task is found that already covers it; typed lines stay.
+  useEffect(() => {
+    setLines(prev => {
+      const next = prev.filter(line => !(line.generated && candidates.some(task => task.poi === line.poi)));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [candidates]);
+
   /** Asks about the kinds not yet asked for this place, in one lookup. */
   const ask = useCallback((at: GoOutPlace, kinds: PlaceKind[]) => {
     const fresh: PlaceKind[] = [];
@@ -240,6 +252,24 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     }
   }, [isPlaceLocked, place]);
 
+  /**
+   * KAN-528: takes the chosen place back, so the user can choose again. Its answers, ticks and
+   * the lines made from chosen kinds go with it; lines the user typed stay.
+   */
+  const clearPlace = useCallback((keepText: boolean) => {
+    if (isPlaceLocked()) { return; }
+    placeSeqRef.current += 1;
+    askedRef.current = new Set();
+    justSelectedRef.current = false;
+    if (!keepText) { setQueryState(''); }
+    setSuggestions([]);
+    setPlace(null);
+    setHere(false);
+    setCounts({});
+    setTicked(new Set());
+    setLines(prev => prev.filter(line => !line.generated));
+  }, [isPlaceLocked]);
+
   const selectPlace = useCallback((suggestion: PlaceAutocompleteSuggestion) => {
     if (isPlaceLocked() || suggestion.lat == null || suggestion.lng == null) { return; }
     const chosen: GoOutPlace = { name: suggestion.name, lat: suggestion.lat, lng: suggestion.lng };
@@ -254,19 +284,50 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     setTicked(new Set());
     setPlace(chosen);
 
-    const atPlace = isAtPlace(getLastSearchCoords(), chosen);
+    // Standing at the place starts the day now only when the day is today: a
+    // day the user picked is never overwritten.
+    const atPlace = isAtPlace(getLastSearchCoords(), chosen) && date === todayISO();
     setHere(atPlace);
-    if (atPlace) {
-      setDate(todayISO());
-      setTimeWindow(undefined);
-    }
+    if (atPlace) { setTimeWindow(undefined); }
 
     const kinds = [
       ...lines.map(lineKind),
       ...candidates.map(task => lineKind(task)),
     ].filter((kind): kind is PlaceKind => kind != null);
     ask(chosen, kinds);
-  }, [ask, candidates, isPlaceLocked, lines, query]);
+  }, [ask, candidates, date, isPlaceLocked, lines, query]);
+
+  /**
+   * KAN-528: an area chosen from "Not sure where?" becomes the place. One line
+   * for each chosen kind no open task already covers, each with its honest answer.
+   */
+  const selectArea = useCallback((chosen: GoOutPlace, kinds: string[]) => {
+    if (isPlaceLocked()) { return; }
+    if (chosen.name !== query) { justSelectedRef.current = true; }
+    setQueryState(chosen.name);
+    setSuggestions([]);
+    placeSeqRef.current += 1;
+    askedRef.current = new Set();
+    setCounts({});
+    setTicked(new Set());
+    setPlace(chosen);
+    const atPlace = isAtPlace(getLastSearchCoords(), chosen) && date === todayISO();
+    setHere(atPlace);
+    if (atPlace) { setTimeWindow(undefined); }
+
+    const covered = (kind: string) => candidates.some(task => task.poi === kind) || lines.some(line => line.poi === kind);
+    const added: GoOutLine[] = kinds.filter(kind => !covered(kind)).map(kind => {
+      const label = placeTypeLabel(kind);
+      return { key: `line-${lineSeqRef.current++}`, title: label.charAt(0).toUpperCase() + label.slice(1), poi: kind, generated: true };
+    });
+    setLines(prev => [...prev, ...added]);
+    ask(chosen, [
+      ...kinds.map(kind => ({ poi: kind })),
+      ...lines.map(lineKind),
+      ...candidates.map(task => lineKind(task)),
+    ].filter((kind): kind is PlaceKind => kind != null));
+  }, [ask, candidates, date, isPlaceLocked, lines, query]);
+
 
   // Switching on asks for notification permission through the system prompt;
   // refused, it stays off and says nothing more (KAN-530).
@@ -376,8 +437,8 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
   }, [date, editOutingId, here, isPlaceLocked, language, lines, loaded, notifyMorning, offered, onDone, place, saving, ticked, timeWindow, uid]);
 
   return {
-    query, setQuery, suggestions, selectPlace,
-    place, here, placeLocked, loadFailed, retryLoad,
+    query, setQuery, suggestions, selectPlace, selectArea, clearPlace,
+    place, here, placeLocked, loadFailed, retryLoad, editing: editOutingId != null,
     date, setDate,
     timeWindow, setTimeWindow,
     lines, addLine, removeLine, answerFor,

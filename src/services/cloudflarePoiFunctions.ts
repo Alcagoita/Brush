@@ -142,7 +142,7 @@ export interface CloudflareArea {
   span: number;
 }
 
-/** KAN-529 — POST /poi/areas: which areas within `reach` hold the chosen types close together. `exclude` lists area ids already shown; `hasMore` says whether other areas qualify. An empty list is a complete answer. */
+/** KAN-529 — POST /poi/areas: which areas within `reach` hold the chosen types close together. `exclude` lists area ids already shown; `minDistance` leaves out areas closer than that (a "further" band); `hasMore` says whether other areas qualify. An empty list is a complete answer. */
 export function cloudflarePoiAreasProxy(
   lat: number,
   lng: number,
@@ -150,6 +150,7 @@ export function cloudflarePoiAreasProxy(
   types: string[],
   limit = 3,
   exclude: string[] = [],
+  minDistance = 0,
 ): Promise<{ areas: CloudflareArea[]; hasMore: boolean }> {
-  return poiApiPost<{ areas: CloudflareArea[]; hasMore: boolean }>('/poi/areas', { lat, lng, reach, types, limit, exclude });
+  return poiApiPost<{ areas: CloudflareArea[]; hasMore: boolean }>('/poi/areas', { lat, lng, reach, types, limit, exclude, minDistance });
 }

@@ -17,7 +17,7 @@
  * a waiting day to edit (`editOutingId`).
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useIsFocused } from '@react-navigation/native';
 import NewTaskSheet from './NewTaskSheet';
 import GoOutSheetBody from './day/GoOutSheetBody';
@@ -33,10 +33,10 @@ interface Props {
   onTaskAdded: () => void;
 }
 
-function GoOutTab({ active, prefillPlace, editOutingId, onDone }: { active: boolean; prefillPlace?: string; editOutingId?: string; onDone: () => void }) {
+function GoOutTab({ active, prefillPlace, editOutingId, onDone, onBackChange }: { active: boolean; prefillPlace?: string; editOutingId?: string; onDone: () => void; onBackChange: (back: (() => void) | null) => void }) {
   const { language } = useTheme();
   const goOut = useGoOut({ onDone, language, initialQuery: prefillPlace, editOutingId });
-  return <GoOutSheetBody goOut={goOut} active={active} />;
+  return <GoOutSheetBody goOut={goOut} active={active} onBackChange={onBackChange} />;
 }
 
 export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded }: Props) {
@@ -48,6 +48,10 @@ export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded }:
   const prefillPlace = useNewTaskSheetStore(s => s.prefillPlace);
   const openCount    = useNewTaskSheetStore(s => s.openCount);
   const editOutingId = useNewTaskSheetStore(s => s.editOutingId);
+
+  // KAN-528: the find screen's back chevron in the sheet header, while it is open.
+  const [goOutBack, setGoOutBack] = useState<(() => void) | null>(null);
+  const onBackChange = useCallback((back: (() => void) | null) => setGoOutBack(() => back), []);
 
   // The open in which the Go out body was first shown.
   const [goOutOpen, setGoOutOpen] = useState<number | null>(null);
@@ -74,6 +78,7 @@ export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded }:
       customCategories={customCategories}
       tab={tab}
       onSelectTab={setTab}
+      goOutBack={goOutBack ?? undefined}
       goOutBody={goOutMounted ? (
         <GoOutTab
           key={openCount}
@@ -81,6 +86,7 @@ export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded }:
           prefillPlace={prefillPlace}
           editOutingId={editOutingId}
           onDone={() => onGoOutDone(openCount)}
+          onBackChange={onBackChange}
         />
       ) : <></>}
     />
