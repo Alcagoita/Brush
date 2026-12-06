@@ -583,9 +583,19 @@ CREATE TABLE IF NOT EXISTS area (
   lat          REAL NOT NULL,
   lng          REAL NOT NULL,
   country_code TEXT NOT NULL,
-  source_release TEXT NOT NULL
+  source_release TEXT NOT NULL,
+  city         TEXT -- KAN-529 (0131): the municipality the area belongs to
 );
 CREATE INDEX IF NOT EXISTS idx_area_country_geo ON area (country_code, lat, lng);
+-- KAN-529 (0130). What each area holds, per place type, for POST /poi/areas.
+CREATE TABLE IF NOT EXISTS area_type (
+  area_id  TEXT NOT NULL REFERENCES area(area_id),
+  poi_type TEXT NOT NULL,
+  members  INTEGER NOT NULL,
+  lat      REAL NOT NULL,
+  lng      REAL NOT NULL,
+  PRIMARY KEY (area_id, poi_type)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS area_cell (
   cell    TEXT PRIMARY KEY,
   area_id TEXT NOT NULL REFERENCES area(area_id)

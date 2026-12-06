@@ -3,6 +3,7 @@ import { ContainerProxy, getContainer } from '@cloudflare/containers';
 import { ExtractionContainer } from './extractionContainer';
 import { MANUAL_POI_TYPES, MANUAL_SUBTYPE_FILTERS, normalizePoiName, parseManualPoiInput, isManualPoiInput, type ManualPoiAttribute } from './manualPoi';
 import { POI_REMOVAL_REASONS, parsePoiRemovalInput, isPoiRemovalInput, type PoiRemovalReason, type PoiRemovalSource } from './poiRemoval';
+import { buildAreaAnswers, parseAreasBody, queryAreaTypes, refreshAreaTypes } from './areasSearch';
 import { findHeldPois, type HeldPoiSource } from './heldPois';
 import { MANUAL_POI_DUPLICATE_DISTANCE_METERS, suppressDuplicates } from './duplicateSuppression';
 import { parseSourceNames } from './sourceNames';
@@ -2083,6 +2084,10 @@ export default {
         ).bind(crypto.randomUUID(), 'curated_poi', poiId, 'created', reviewer, JSON.stringify({ submissionId }), reviewedAt),
       ];
       await env.REGISTRY_DB.batch(statements);
+      // KAN-529: the new place may add a type to its area.
+      await refreshAreaTypes(env.REGISTRY_DB, [
+        (await env.REGISTRY_DB.prepare('SELECT area_id FROM curated_poi WHERE poi_id = ?').bind(poiId).first<{ area_id: string | null }>())?.area_id,
+      ]);
       return manualPoiJson(request, { submissionId, status: 'approved', approvedPoiId: poiId });
     }
 
@@ -2305,6 +2310,13 @@ export default {
         ).bind(crypto.randomUUID(), 'removal', submissionId, 'approved', reviewer, JSON.stringify({ targetSource: submission.target_source, targetId: submission.target_id, reason: submission.reason }), reviewedAt),
       ]);
       await sweepSuppressedPois(env.REGISTRY_DB);
+      // KAN-529: the removed place may have been the last of its type in its area.
+      const removedArea = await env.REGISTRY_DB.prepare(
+        submission.target_source === 'overture'
+          ? 'SELECT area_id FROM overture_poi WHERE overture_id = ?'
+          : 'SELECT area_id FROM curated_poi WHERE poi_id = ?',
+      ).bind(submission.target_id).first<{ area_id: string | null }>();
+      await refreshAreaTypes(env.REGISTRY_DB, [removedArea?.area_id]);
       return manualPoiJson(request, { submissionId, status: 'approved', suppressed: { source: submission.target_source, id: submission.target_id } });
     }
 
@@ -3502,6 +3514,18 @@ export default {
         { results, placeName: areaNameForClient(place) },
         { d1: timings.d1Ms, filter: timings.filterMs, total: totalMs },
       );
+    }
+
+    // POST /poi/areas — which areas near a point hold the chosen place types close
+    // together (KAN-529). Answered from the small `area_type` summary, never from
+    // raw places; nothing commercial or qualitative can travel through it.
+    if (url.pathname === '/poi/areas' && request.method === 'POST') {
+      const limited = await enforceUserRateLimit(caller, env.POI_RATE_LIMITER, 'poiAll');
+      if (limited) return limited;
+      const parsed = parseAreasBody(await request.json().catch(() => null));
+      if (typeof parsed === 'string') return json({ error: parsed }, 400);
+      const rows = await queryAreaTypes(env.REGISTRY_DB, parsed);
+      return json(buildAreaAnswers(rows, parsed));
     }
 
     // GET /venues — every shopping centre with an inventory (KAN-382): id,

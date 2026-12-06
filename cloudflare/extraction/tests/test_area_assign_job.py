@@ -222,7 +222,7 @@ class EmitTest(unittest.TestCase):
         self.assertTrue(all(s.count("'id-") <= job.IN_LIST for s in updates)) if hasattr(job, 'IN_LIST') else None
         self.assertEqual(summary['written'], 120)  # the fake counts one change per statement
         first = d1.writes[0]
-        self.assertTrue(first[0].startswith('INSERT OR REPLACE INTO area '))
+        self.assertTrue(first[0].startswith('INSERT INTO area '))
         self.assertTrue(any(s.startswith('INSERT OR REPLACE INTO area_cell') for s in first))
 
     def test_an_excluded_place_is_never_written(self):
