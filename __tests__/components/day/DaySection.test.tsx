@@ -10,6 +10,7 @@ const mockTheme = { palette: lightPalette, language: 'en' as const };
 jest.mock('../../../src/theme', () => ({ useTheme: () => mockTheme }));
 jest.mock('../../../src/components/AppIcon', () => ({ ChevronRightIcon: () => null, PlusIcon: () => null, MinusIcon: () => null, ShareIcon: () => null }));
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
+jest.mock('../../../src/services/poiName', () => ({ displayPlaceName: (p: { name: string }) => p.name }));
 jest.mock('../../../src/services/poiTypeCache', () => ({ localPoiLabel: (t: string) => t }));
 
 import DaySection, { dayLiveCaption } from '../../../src/components/day/DaySection';
@@ -226,5 +227,47 @@ describe('DaySection — "Is that the day?" (KAN-566)', () => {
     expect(screen.getByText('Parece que já saíste de Belém. Acabou o dia por lá?')).toBeTruthy();
     expect(screen.getByText('Por hoje é tudo')).toBeTruthy();
     expect(screen.getByText('Ainda não')).toBeTruthy();
+  });
+
+  describe('the landmark line (KAN-418)', () => {
+    const landmark = { place: { placeId: 'j', name: 'Jardim da Torre', lat: 0, lng: 0, distanceMeters: 0 }, type: 'park', distanceToStopMeters: 40 } as never;
+    const keepsakes = [{ id: 'k', title: 'The weather', category: 'personal', done: false, kind: 'keepsake', keepsakeCount: 0, createdAt: {} }] as unknown as Task[];
+
+    it('says only that the place is right there, with one "Not today" action, after the lines and keepsakes', () => {
+      const onDismiss = jest.fn();
+      render(<DaySection day={day} today={TODAY} state="live" lines={lines} keepsakes={keepsakes} onToggle={jest.fn()} onOpen={jest.fn()} landmark={landmark} onDismissLandmark={onDismiss} />);
+      expect(screen.getByText(COPY.dayLive.landmarkLine('Jardim da Torre'))).toBeTruthy();
+      fireEvent.press(screen.getByLabelText(COPY.dayLive.landmarkDismissA11y('Jardim da Torre')));
+      expect(onDismiss).toHaveBeenCalledTimes(1);
+      const row = screen.getByTestId('day-landmark');
+      const all = JSON.stringify(screen.toJSON());
+      expect(all.indexOf('The weather')).toBeLessThan(all.indexOf(COPY.dayLive.landmarkLine('Jardim da Torre')));
+      expect(row).toBeTruthy();
+      // No distance, ticket or add action rides with it.
+      expect(all).not.toMatch(/\d+\s?(m|km|min)\b|ticket|add to/i);
+    });
+
+    it('renders nothing in its place when there is no landmark, the day has ended, or the "left" question is showing', () => {
+      const { rerender } = render(<DaySection day={day} today={TODAY} state="live" lines={lines} onToggle={jest.fn()} onOpen={jest.fn()} landmark={null} onDismissLandmark={jest.fn()} />);
+      expect(screen.queryByTestId('day-landmark')).toBeNull();
+      rerender(<DaySection day={ended} today={TODAY} state="ended" lines={lines} onToggle={jest.fn()} onOpen={jest.fn()} landmark={landmark} onDismissLandmark={jest.fn()} />);
+      expect(screen.queryByTestId('day-landmark')).toBeNull();
+      rerender(<DaySection day={day} today={TODAY} state="live" lines={lines} onToggle={jest.fn()} onOpen={jest.fn()} landmark={landmark} onDismissLandmark={jest.fn()} leftAsked onLeftAnswer={jest.fn()} />);
+      expect(screen.queryByTestId('day-landmark')).toBeNull();
+      expect(screen.getByTestId('day-left-question')).toBeTruthy();
+    });
+
+    it('has no banned word in en or pt-PT', () => {
+      const banned = /\b(best|optimal|recommended|popular|top)\b|you should|melhor|recomendad|popular|deves/i;
+      for (const lang of ['en', 'pt-PT'] as const) {
+        setCopyLanguage(lang);
+        const strings = [COPY.dayLive.landmarkLine('X'), COPY.dayLive.landmarkDismiss, COPY.dayLive.landmarkDismissA11y('X')];
+        for (const text of strings) {
+          expect(text).not.toMatch(banned);
+          expect(text).not.toContain('\u2014');
+        }
+      }
+      setCopyLanguage('en');
+    });
   });
 });

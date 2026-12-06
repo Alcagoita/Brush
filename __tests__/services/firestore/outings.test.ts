@@ -45,7 +45,7 @@ jest.mock('../../../src/services/taskMutationSignal', () => ({
   markTasksDirty: () => mockMarkTasksDirty(),
 }));
 
-import { addOutingLine, addTask, createOuting, updateOuting, forgetOuting, getAllOutingTasks, endOuting, getOuting, getOutings, getOutingTasks, markOutingArrived, releaseOpenLines, addKeepsake, setKeepsakeCount, answerKeepsakes, setNearPlaces } from '../../../src/services/firestore';
+import { addOutingLine, addTask, createOuting, updateOuting, forgetOuting, getAllOutingTasks, endOuting, getOuting, getOutings, getOutingTasks, markOutingArrived, releaseOpenLines, addKeepsake, setKeepsakeCount, answerKeepsakes, setNearPlaces, dismissLeisure } from '../../../src/services/firestore';
 import { filterActiveTasksForDate } from '../../../src/services/firestore/tasks';
 import type { NewOutingLine } from '../../../src/services/firestore';
 import type { Outing, Task } from '../../../src/types';
@@ -288,6 +288,13 @@ describe('what a day leaves behind (KAN-416)', () => {
     await setKeepsakeCount('uid-1', 'k1', 140);
     await setKeepsakeCount('uid-1', 'k1', -2);
     expect(mockUpdateDoc.mock.calls.map(([, patch]) => patch)).toEqual([{ keepsakeCount: 140 }, { keepsakeCount: 0 }]);
+  });
+
+  it('puts the landmark line away for the day with one field', async () => {
+    mockUpdateDoc.mockResolvedValue(undefined);
+    await dismissLeisure('uid-1', 'o-1');
+    expect(mockUpdateDoc).toHaveBeenCalledTimes(1);
+    expect(mockUpdateDoc.mock.calls[0][1]).toEqual({ leisureDismissed: true });
   });
 
   it('marks the question answered, and stores near places as names and kinds only', async () => {

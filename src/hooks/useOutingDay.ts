@@ -35,6 +35,7 @@ import {
 import {
   addKeepsake as writeKeepsake,
   answerKeepsakes as writeAnswered,
+  dismissLeisure as writeLeisureDismissed,
   endOuting,
   getOutings,
   getOutingTasks,
@@ -45,6 +46,8 @@ import {
   setNearPlaces,
 } from '../services/firestore/outings';
 import { upcomingDay } from '../services/dayBefore';
+import { findLeisureAt } from '../services/clusterLeisure';
+import type { ClusterLeisureSuggestion } from '../services/clusterLeisure';
 import { cancelDayMorning } from '../services/notifications';
 import { todayISO } from '../utils/date';
 
@@ -75,6 +78,11 @@ export interface OutingDay {
   upcoming: Outing | null;
   /** KAN-566: a fix beyond 3 km found the user gone: "Is that the day?". */
   leftAsked: boolean;
+  /** KAN-418: the one landmark right where the user stands, while the day is
+   *  live; null otherwise. Read from the engine's places, never searched for. */
+  landmark: ClusterLeisureSuggestion | null;
+  /** "Not today": not offered again for this day. */
+  dismissLandmark: () => void;
   /** The answer: true ends the day; false holds until the user is back. */
   answerLeft: (ended: boolean) => void;
 }
@@ -168,6 +176,7 @@ export function useOutingDay(
           ...o,
           endedAt: o.endedAt ?? local.endedAt,
           keepsakesAnswered: o.keepsakesAnswered ?? local.keepsakesAnswered,
+          leisureDismissed: o.leisureDismissed ?? local.leisureDismissed,
           lastSeenAt: later(o.lastSeenAt, local.lastSeenAt),
           nearPlaces: (local.nearPlaces?.length ?? 0) > (o.nearPlaces?.length ?? 0) ? local.nearPlaces : o.nearPlaces,
         };
@@ -362,11 +371,37 @@ export function useOutingDay(
     });
   }, [uid, day]);
 
+  const dismissLandmark = useCallback(() => {
+    if (!uid || !day) { return; }
+    const id = day.id;
+    setOutings(prev => prev.map(o => (o.id === id ? { ...o, leisureDismissed: true } : o)));
+    writeLeisureDismissed(uid, id).catch(err => {
+      console.warn('[useOutingDay] landmark dismiss failed', err);
+      setOutings(prev => prev.map(o => (o.id === id ? { ...o, leisureDismissed: undefined } : o)));
+    });
+  }, [uid, day]);
+
   const answerLeft = useCallback((ended: boolean) => {
     if (!day || state !== 'live') { return; }
     setAskedFor(null);
     if (ended) { void end(day); } else { notYet.current.add(day.id); }
   }, [day, state, end]);
+
+  // KAN-418: the landmark line. One mention per day: once a place is shown it is
+  // the only one this day may show, so it leaves when no longer true and never
+  // gives way to another. Not while the "Is that the day?" row is showing.
+  const heldLandmark = useRef<{ dayId: string; placeId: string } | null>(null);
+  const leftAsked = state === 'live' && askedFor != null && askedFor === day?.id;
+  const landmark = useMemo(() => {
+    if (!day || state !== 'live' || !coords || day.leisureDismissed || leftAsked) { return null; }
+    const held = heldLandmark.current?.dayId === day.id ? heldLandmark.current.placeId : null;
+    const found = findLeisureAt(places, coords, {
+      skipTypes: lines.map(line => line.poi).filter((poi): poi is string => !!poi),
+      onlyPlaceId: held,
+    });
+    if (found && !held) { heldLandmark.current = { dayId: day.id, placeId: found.place.placeId }; }
+    return found;
+  }, [day, state, coords, places, lines, leftAsked]);
 
   const ordered = useMemo(() => {
     const shown = state === 'ended' ? lines.filter(line => line.done) : lines;
@@ -376,7 +411,8 @@ export function useOutingDay(
   return {
     day, today, state, upcoming, lines: ordered, keepsakes, toggleLine, reload, reloadIfNewDay,
     addKeepsake, setKeepsakeCount, answerKeepsakes,
-    leftAsked: state === 'live' && askedFor != null && askedFor === day?.id,
+    leftAsked,
     answerLeft,
+    landmark, dismissLandmark,
   };
 }

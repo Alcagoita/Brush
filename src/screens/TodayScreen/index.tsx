@@ -390,6 +390,8 @@ export default function TodayScreen() {
           onAnswer={outingDay.answerKeepsakes}
           leftAsked={outingDay.leftAsked}
           onLeftAnswer={outingDay.answerLeft}
+          landmark={outingDay.landmark}
+          onDismissLandmark={outingDay.dismissLandmark}
         />
       ) : null}
 
@@ -412,7 +414,7 @@ export default function TodayScreen() {
     tripSuggestion, dismissTripSuggestion, handleTripSuggestionPress, language,
     dayId, outingDay.day, outingDay.today, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
-    outingDay.leftAsked, outingDay.answerLeft,
+    outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
     upcomingRow, openUpcoming,
   ]);
 

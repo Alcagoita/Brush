@@ -35,6 +35,8 @@ import { useTheme } from '../../theme';
 import { fonts } from '../../theme/tokens';
 import type { Outing, Task } from '../../types';
 import { dayPart, weekdayOf, writeDayMemory } from '../../services/dayMemory';
+import type { ClusterLeisureSuggestion } from '../../services/clusterLeisure';
+import { displayPlaceName } from '../../services/poiName';
 import { PlusIcon } from '../AppIcon';
 import DayCard, { DayCardFooterText, DayCardText } from './DayCard';
 import DayLine from './DayLine';
@@ -74,6 +76,9 @@ interface DaySectionProps {
   /** KAN-566: the user seems to have left; ask whether that's the day. */
   leftAsked?: boolean;
   onLeftAnswer?: (ended: boolean) => void;
+  /** KAN-418: the one landmark right where the user stands, or none. */
+  landmark?: ClusterLeisureSuggestion | null;
+  onDismissLandmark?: () => void;
 }
 
 export default function DaySection({
@@ -89,6 +94,8 @@ export default function DaySection({
   onAnswer,
   leftAsked = false,
   onLeftAnswer,
+  landmark = null,
+  onDismissLandmark,
 }: DaySectionProps) {
   const { palette } = useTheme();
   const [asking, setAsking] = useState(false);
@@ -134,6 +141,22 @@ export default function DaySection({
             />
           ))}
           {keepsakes.map(keepsake => <KeepsakeLine key={keepsake.id} keepsake={keepsake} counting={false} />)}
+          {landmark && !leftAsked && onDismissLandmark ? (
+            <Animated.View
+              testID="day-landmark"
+              entering={FadeIn.duration(DAY_SECTION_FADE_MS)}
+              style={[styles.landmark, { borderTopColor: palette.dayPaperLine }]}>
+              <DayCardText muted>{COPY.dayLive.landmarkLine(displayPlaceName(landmark.place))}</DayCardText>
+              <Pressable
+                testID="day-landmark-dismiss"
+                onPress={onDismissLandmark}
+                accessibilityRole="button"
+                accessibilityLabel={COPY.dayLive.landmarkDismissA11y(displayPlaceName(landmark.place))}
+                style={({ pressed }) => [styles.leftAnswer, { opacity: pressed ? 0.6 : 1 }]}>
+                <Text style={[styles.answeredLabel, { color: palette.text }]}>{COPY.dayLive.landmarkDismiss}</Text>
+              </Pressable>
+            </Animated.View>
+          ) : null}
         </DayCard>
       </Animated.View>
     );
@@ -236,6 +259,10 @@ const styles = StyleSheet.create({
     marginTop:        14,
   },
   leftQuestion: {
+    borderTopWidth: 1,
+    paddingTop:     8,
+  },
+  landmark: {
     borderTopWidth: 1,
     paddingTop:     8,
   },
