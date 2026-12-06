@@ -36,7 +36,6 @@ import { fonts } from '../../theme/tokens';
 import type { Outing, Task } from '../../types';
 import { dayPart, weekdayOf, writeDayMemory } from '../../services/dayMemory';
 import type { ClusterLeisureSuggestion } from '../../services/clusterLeisure';
-import { displayPlaceName } from '../../services/poiName';
 import { PlusIcon } from '../AppIcon';
 import DayCard, { DayCardFooterText, DayCardText } from './DayCard';
 import DayLine from './DayLine';
@@ -146,12 +145,12 @@ export default function DaySection({
               testID="day-landmark"
               entering={FadeIn.duration(DAY_SECTION_FADE_MS)}
               style={[styles.landmark, { borderTopColor: palette.dayPaperLine }]}>
-              <DayCardText muted>{COPY.dayLive.landmarkLine(displayPlaceName(landmark.place))}</DayCardText>
+              <DayCardText muted>{COPY.dayLive.landmarkLine(landmark.place.name)}</DayCardText>
               <Pressable
                 testID="day-landmark-dismiss"
                 onPress={onDismissLandmark}
                 accessibilityRole="button"
-                accessibilityLabel={COPY.dayLive.landmarkDismissA11y(displayPlaceName(landmark.place))}
+                accessibilityLabel={COPY.dayLive.landmarkDismissA11y(landmark.place.name)}
                 style={({ pressed }) => [styles.leftAnswer, { opacity: pressed ? 0.6 : 1 }]}>
                 <Text style={[styles.answeredLabel, { color: palette.text }]}>{COPY.dayLive.landmarkDismiss}</Text>
               </Pressable>

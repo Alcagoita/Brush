@@ -83,6 +83,7 @@ import WearNotificationModule from '../native/WearNotificationModule';
 import { Coordinates, getLastKnownPosition, getPositionLowAccuracy } from './geolocation';
 import { getDistanceMeters, searchNearbyPlaces, NearbyPlace, placeTypeLabel, PoiSearchSource, PoiCoverageStatus, isPoiSearchDegraded } from './maps';
 import { markAllPoiAlertsSeen } from './firestore';
+import { LEISURE_NEAR_STOP_RADIUS_M } from './clusterLeisure';
 import { Task, ALL_POI_TYPES, CLUSTER_LEISURE_TYPES, HERO_RADIUS_M, Trip, MallSnapshot } from '../types';
 import { SUPPORTED_GOOGLE_PLACE_TYPES } from '../constants/googlePlaceTypes';
 import { fireExitPrompt } from './notifications';
@@ -735,6 +736,33 @@ function answerFromSavedPlaces(coords: { lat: number; lng: number }): boolean {
     || hasCachedPlacesNear(coords.lat, coords.lng, NEARBY_RADIUS);
 }
 
+/**
+ * KAN-418 — the leisure places the phone already holds around a fix, for the
+ * landmark line of a live day. Read from the habitat cache only: no request,
+ * and kept out of `allPlaces` so the hero, the notifications and the Nearby
+ * card never see them. Published whether or not an open task asks for these
+ * kinds.
+ */
+let _leisureListener: ((places: PlacesMap) => void) | null = null;
+
+/** KAN-418: who hears the leisure places each tick publishes. Pass null to unregister. */
+export function setLeisurePlacesListener(cb: ((places: PlacesMap) => void) | null): void {
+  _leisureListener = cb;
+}
+
+function publishLeisurePlaces(coords: { lat: number; lng: number }): void {
+  if (_leisureListener) { _leisureListener(leisurePlacesAround(coords)); }
+}
+
+function leisurePlacesAround(coords: { lat: number; lng: number }): PlacesMap {
+  const held = queryHabitatCache(coords.lat, coords.lng, [...CLUSTER_LEISURE_TYPES], LEISURE_NEAR_STOP_RADIUS_M);
+  const out: PlacesMap = {};
+  for (const type of CLUSTER_LEISURE_TYPES) {
+    if ((held[type] ?? []).length > 0) { out[type] = held[type]; }
+  }
+  return out;
+}
+
 // ─── Core: one-shot proximity search ─────────────────────────────────────────
 
 /**
@@ -797,6 +825,7 @@ async function runProximitySearch(
       // clear any in-progress dwell tracking.
       geofenceEntryTimes.clear();
       onUpdate(null, null, {});
+      publishLeisurePlaces(coords);
       _lastSearchCoords = { lat: coords.lat, lng: coords.lng };
       return;
     }
@@ -1218,6 +1247,7 @@ function processProximityTick(
   _lastAllPlaces = allPlaces;
   _lastSearchCoords = { lat: coords.lat, lng: coords.lng };
   onUpdate(heroType, heroPlace, allPlaces);
+  publishLeisurePlaces(coords);
   // KAN-285 — persist so the next automatic check (screen mount, app
   // reopen) can reuse this instead of re-hitting the Places API when
   // neither condition (moved >500m, POI types changed) actually holds.

@@ -94,10 +94,11 @@ type Places = PlacesMap;
 
 const NO_PLACES: Places = {};
 
-function setup(coords: Fix, places: Places = NO_PLACES) {
+function setup(coords: Fix, places: Places = NO_PLACES, leisure: Places = NO_PLACES) {
   return renderHook(
-    ({ c, p = NO_PLACES }: { c: Fix; p?: Places }) => useOutingDay('uid-1', c, brush, refreshTasks, p),
-    { initialProps: { c: coords, p: places } },
+    ({ c, p = NO_PLACES, l = NO_PLACES }: { c: Fix; p?: Places; l?: Places }) =>
+      useOutingDay('uid-1', c, brush, refreshTasks, p, l),
+    { initialProps: { c: coords, p: places, l: leisure } },
   );
 }
 
@@ -648,7 +649,7 @@ describe('the landmark line (KAN-418)', () => {
     expect(result.current.landmark).toBeNull();
     const writes = mockMarkSeen.mock.calls.length + mockSetNearPlaces.mock.calls.length;
 
-    rerender({ c: fix, p: {
+    rerender({ c: fix, l: {
       park: [placeAt('Jardim da Torre', fix, 40), placeAt('Jardim do Fundo', fix, 90)],
       museum: [placeAt('Museu Longe', fix, 300)],
     } });
@@ -661,44 +662,56 @@ describe('the landmark line (KAN-418)', () => {
   it('offers nothing when nothing qualifies, and nothing before arriving or after the day ends', async () => {
     mockGetOutings.mockResolvedValue([day()]);
     const fix = north(10_000);
-    const waiting = setup(fix, jardim(fix, 20));
+    const waiting = setup(fix, NO_PLACES, jardim(fix, 20));
     await waitFor(() => expect(mockGetOutings).toHaveBeenCalled());
     await act(async () => {});
     expect(waiting.result.current.landmark).toBeNull();
 
     mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1), endedAt: stamp(2) })]);
     const near = north(200);
-    const ended = setup(near, jardim(near, 20));
+    const ended = setup(near, NO_PLACES, jardim(near, 20));
     await waitFor(() => expect(ended.result.current.state).toBe('ended'));
     expect(ended.result.current.landmark).toBeNull();
   });
 
-  it('never mentions a kind the day\'s own lines carry (the user\'s task is not suppressed or duplicated)', async () => {
+  it('is not hidden by a leisure line of the day: only other kinds would hide it', async () => {
     mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
     mockGetOutingTasks.mockResolvedValue([line('see-tower', false, { poi: 'historical_landmark' })]);
     const fix = north(200);
-    const { result } = setup(fix, { historical_landmark: [placeAt('Torre de Belém', fix, 30)] });
-    await waitFor(() => expect(result.current.lines).toHaveLength(1));
-    expect(result.current.landmark).toBeNull();
+    const { result } = setup(fix, NO_PLACES, { historical_landmark: [placeAt('Torre de Belém', fix, 30)] });
+    await waitFor(() => expect(result.current.landmark?.place.name).toBe('Torre de Belém'));
     expect(result.current.lines.map(l => l.id)).toEqual(['see-tower']);
+  });
+
+  it("waits for the day's own lines: an empty list is not 'loaded' while the read is pending", async () => {
+    mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
+    let release: (v: unknown[]) => void = () => {};
+    mockGetOutingTasks.mockReturnValue(new Promise(resolve => { release = resolve as (v: unknown[]) => void; }));
+    const fix = north(200);
+    const { result } = setup(fix, NO_PLACES, jardim(fix));
+    await waitFor(() => expect(result.current.state).toBe('live'));
+    await act(async () => {});
+    expect(result.current.landmark).toBeNull();
+    await act(async () => { release([]); });
+    await waitFor(() => expect(result.current.landmark?.place.name).toBe('Jardim da Torre'));
   });
 
   it('keeps to the first place shown: never swaps it for another', async () => {
     mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
     const fix = north(200);
-    const { result, rerender } = setup(fix, jardim(fix));
+    const { result, rerender } = setup(fix, NO_PLACES, jardim(fix));
     await waitFor(() => expect(result.current.landmark?.place.name).toBe('Jardim da Torre'));
 
-    rerender({ c: fix, p: { museum: [placeAt('Museu do Mar', fix, 10)] } });
+    rerender({ c: fix, l: { museum: [placeAt('Museu do Mar', fix, 10)] } });
     await waitFor(() => expect(result.current.landmark).toBeNull());
-    rerender({ c: fix, p: { ...jardim(fix), museum: [placeAt('Museu do Mar', fix, 10)] } });
+    rerender({ c: fix, l: { ...jardim(fix), museum: [placeAt('Museu do Mar', fix, 10)] } });
     await waitFor(() => expect(result.current.landmark?.place.name).toBe('Jardim da Torre'));
   });
 
   it('is put away for good by "Not today": saved once, rolled back if the write fails', async () => {
     mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
     const fix = north(200);
-    const { result } = setup(fix, jardim(fix));
+    const { result } = setup(fix, NO_PLACES, jardim(fix));
     await waitFor(() => expect(result.current.landmark).not.toBeNull());
 
     act(() => { result.current.dismissLandmark(); });
@@ -712,7 +725,7 @@ describe('the landmark line (KAN-418)', () => {
     mockDismissLandmark.mockRejectedValue(new Error('offline'));
     mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
     const fix = north(200);
-    const { result } = setup(fix, jardim(fix));
+    const { result } = setup(fix, NO_PLACES, jardim(fix));
     await waitFor(() => expect(result.current.landmark).not.toBeNull());
     act(() => { result.current.dismissLandmark(); });
     await waitFor(() => expect(result.current.landmark).not.toBeNull());
@@ -721,7 +734,7 @@ describe('the landmark line (KAN-418)', () => {
   it('stays dismissed when the day already carries the dismissal', async () => {
     mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1), leisureDismissed: true })]);
     const fix = north(200);
-    const { result } = setup(fix, jardim(fix));
+    const { result } = setup(fix, NO_PLACES, jardim(fix));
     await waitFor(() => expect(result.current.state).toBe('live'));
     expect(result.current.landmark).toBeNull();
   });
@@ -729,7 +742,7 @@ describe('the landmark line (KAN-418)', () => {
   it('is not offered while "Is that the day?" is asking', async () => {
     mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
     const away = north(5_000);
-    const { result } = setup(away, jardim(away));
+    const { result } = setup(away, NO_PLACES, jardim(away));
     await waitFor(() => expect(result.current.leftAsked).toBe(true));
     expect(result.current.landmark).toBeNull();
   });

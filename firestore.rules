@@ -414,6 +414,7 @@ service cloud.firestore {
           'unplanned',
           'nearPlaces',
           'keepsakesAnswered',
+          'leisureDismissed',
           'lastSeenAt',
           'createdAt',
         ])
@@ -434,6 +435,8 @@ service cloud.firestore {
         // KAN-416: names and kinds of places passed close to, at most 20.
         && (!('nearPlaces' in data.keys()) || (data.nearPlaces is list && data.nearPlaces.size() <= 20))
         && (!('keepsakesAnswered' in data.keys()) || data.keepsakesAnswered is bool)
+        // KAN-418: the landmark line was put away for this day.
+        && (!('leisureDismissed' in data.keys()) || data.leisureDismissed is bool)
         // KAN-566: the last time a fix found the user still there.
         && (!('lastSeenAt' in data.keys()) || data.lastSeenAt is timestamp)
         && data.createdAt is timestamp;

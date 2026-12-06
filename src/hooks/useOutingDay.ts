@@ -17,6 +17,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Timestamp } from '@react-native-firebase/firestore';
+import { CLUSTER_LEISURE_TYPES } from '../types';
 import type { NearPlace, Outing, Task } from '../types';
 import type { Coords } from '../services/dayOut';
 import type { PlacesMap } from '../services/proximity';
@@ -110,10 +111,16 @@ export function useOutingDay(
   /** KAN-416: the proximity engine's places from its last settled search,
    *  found around `coords`. Read, never searched for here. */
   places: PlacesMap = NO_PLACES,
+  /** KAN-418: leisure places the engine holds around `coords`, published apart
+   *  from `places` whether or not a task asks for these kinds. */
+  leisurePlaces: PlacesMap = NO_PLACES,
 ): OutingDay {
   const [outings, setOutings] = useState<Outing[]>([]);
   const [today, setToday] = useState(todayISO);
   const [lines, setLines] = useState<Task[]>([]);
+  // The day the held lines were read for: an empty list is only "no lines" once
+  // that day's own read has finished (KAN-418).
+  const [linesFor, setLinesFor] = useState<string | null>(null);
   const [keepsakes, setKeepsakes] = useState<Task[]>([]);
   // Bumped by each reload, so the lines are re-read then — and only then, or
   // when the shown day changes: a local brush must never be overwritten by a
@@ -205,12 +212,13 @@ export function useOutingDay(
 
   // The shown day's lines, re-read when it changes or the days are reloaded.
   useEffect(() => {
-    if (!uid || !dayId) { setLines([]); setKeepsakes([]); return; }
+    if (!uid || !dayId) { setLines([]); setKeepsakes([]); setLinesFor(null); return; }
     let cancelled = false;
     getOutingTasks(uid, dayId)
       .then(async its => {
         if (cancelled) { return; }
         setLines(its.filter(task => !isKeepsake(task)));
+        setLinesFor(dayId);
         setKeepsakes(its.filter(isKeepsake).sort((a, b) => a.createdAt.toMillis() - b.createdAt.toMillis()));
         // An ended day keeps no open line: one added while it was ending, or
         // a brush refused after the end, goes back to the list.
@@ -392,16 +400,25 @@ export function useOutingDay(
   // gives way to another. Not while the "Is that the day?" row is showing.
   const heldLandmark = useRef<{ dayId: string; placeId: string } | null>(null);
   const leftAsked = state === 'live' && askedFor != null && askedFor === day?.id;
+  const linesLoaded = !!day && linesFor === day.id;
   const landmark = useMemo(() => {
-    if (!day || state !== 'live' || !coords || day.leisureDismissed || leftAsked) { return null; }
+    // Not before this day's own lines are read: an empty list is not yet "none".
+    if (!day || !linesLoaded || state !== 'live' || !coords || day.leisureDismissed || leftAsked) { return null; }
     const held = heldLandmark.current?.dayId === day.id ? heldLandmark.current.placeId : null;
-    const found = findLeisureAt(places, coords, {
-      skipTypes: lines.map(line => line.poi).filter((poi): poi is string => !!poi),
+    return findLeisureAt(leisurePlaces, coords, {
+      // A leisure line does not hide the leisure kinds: only the other kinds do.
+      skipTypes: lines
+        .map(line => line.poi)
+        .filter((poi): poi is string => !!poi && !(CLUSTER_LEISURE_TYPES as readonly string[]).includes(poi)),
       onlyPlaceId: held,
     });
-    if (found && !held) { heldLandmark.current = { dayId: day.id, placeId: found.place.placeId }; }
-    return found;
-  }, [day, state, coords, places, lines, leftAsked]);
+  }, [day, linesLoaded, state, coords, leisurePlaces, lines, leftAsked]);
+  // Reserved only once the render committed, so a discarded render holds nothing.
+  useEffect(() => {
+    if (day && landmark && heldLandmark.current?.dayId !== day.id) {
+      heldLandmark.current = { dayId: day.id, placeId: landmark.place.placeId };
+    }
+  }, [day, landmark]);
 
   const ordered = useMemo(() => {
     const shown = state === 'ended' ? lines.filter(line => line.done) : lines;

@@ -119,6 +119,7 @@ export default function TodayScreen() {
     ensureCurrentDay,
     nearbyPoiType,
     poiPlaces,
+    leisurePlaces,
     placeContext,
     learnedPlaces,
     coords,
@@ -140,7 +141,7 @@ export default function TodayScreen() {
 
   // ── A day out on its day (KAN-415): a section above the list, never a mode ──
   // KAN-416: the engine's own places, so the day can keep the ones it passed.
-  const outingDay = useOutingDay(uid, coords, handleToggle, refresh, poiPlaces);
+  const outingDay = useOutingDay(uid, coords, handleToggle, refresh, poiPlaces, leisurePlaces);
   const { reload: reloadDays, reloadIfNewDay } = outingDay;
   const dayId = outingDay.day?.id ?? null;
   // Today's list refreshes; the day's section re-reads with it.
