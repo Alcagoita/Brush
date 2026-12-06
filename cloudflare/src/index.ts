@@ -3005,8 +3005,9 @@ export default {
         if (!(LANDMARK_CLEANUP_COUNTRIES as readonly string[]).includes(countryCode)) return json({ error: 'countryCode must be PT' }, 400);
         const mode = body.mode === 'emit' ? 'emit' : body.mode === 'dry_run' ? 'dry_run' : null;
         if (!mode) return json({ error: "mode must be 'dry_run' or 'emit'" }, 400);
-        const emitFilter = body.emitFilter === undefined ? 'safe' : body.emitFilter === 'safe' || body.emitFilter === 'all' ? body.emitFilter : null;
-        if (!emitFilter) return json({ error: "emitFilter must be 'safe' or 'all'" }, 400);
+        const emitFilter = body.emitFilter === undefined ? 'safe'
+          : body.emitFilter === 'safe' || body.emitFilter === 'all' || body.emitFilter === 'reviewed' ? body.emitFilter : null;
+        if (!emitFilter) return json({ error: "emitFilter must be 'safe', 'all' or 'reviewed'" }, 400);
         const areaLimit = body.areaLimit === undefined ? undefined
           : Number.isSafeInteger(body.areaLimit) && (body.areaLimit as number) > 0 ? body.areaLimit as number : null;
         if (areaLimit === null) return json({ error: 'areaLimit must be a positive integer' }, 400);
