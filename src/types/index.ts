@@ -1344,6 +1344,8 @@ export interface Outing {
   nearPlaces?: NearPlace[];
   /** KAN-416: "Anything else from today?" was answered; it is not asked again. */
   keepsakesAnswered?: boolean;
+  /** KAN-418: "Not today" on the landmark line; it is not offered again for this day. */
+  leisureDismissed?: boolean;
   /** KAN-566: the last settled fix that found the user still there while the
    *  day was live. The memory's end hour comes from this, never from when a
    *  backstop closed the day. */

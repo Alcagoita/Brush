@@ -453,6 +453,10 @@ const en = {
     addLineA11y:     'Add it',
     backA11y:        'Back',
     loadFailed:      "I couldn't open this day.",
+    /** KAN-418: a fact, never a plan. No distance, no invitation, no "best". */
+    landmarkLine:    (place: string) => `${place} is right there.`,
+    landmarkDismiss: 'Not today',
+    landmarkDismissA11y: (place: string) => `Hide ${place} for today`,
   },
 
   // ─── What a day out leaves behind (KAN-416) ────────────────────────────────
@@ -1900,6 +1904,9 @@ const ptPT: typeof en = {
     addLineA11y:     'Acrescentar',
     backA11y:        'Voltar',
     loadFailed:      'Não consegui abrir este dia.',
+    landmarkLine:    (place: string) => `${place} fica mesmo ali.`,
+    landmarkDismiss: 'Hoje não',
+    landmarkDismissA11y: (place: string) => `Esconder ${place} por hoje`,
   },
 
   dayMemory: {
