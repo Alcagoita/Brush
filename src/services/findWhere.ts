@@ -19,7 +19,9 @@ export const AREA_COMPACT_M = 600;
 
 /** How far the app looks, in metres. Snapped, never continuous: the answer is straight-line and "about". */
 export const FIND_REACH_STEPS_M: readonly number[] = [2_000, 5_000, 10_000, 15_000, 25_000, 50_000];
-export const FIND_REACH_DEFAULT_M = 15_000;
+export const FIND_REACH_DEFAULT_M = 5_000;
+/** Up to this far a stop is a plain limit; past it, a stop is a band that starts at the stop before it. */
+export const FIND_NEAR_LIMIT_M = 5_000;
 export const FIND_REACH_MAX_M = 50_000;
 
 /** The chips shown first, then the ones behind "More". Mandatory: playground and historical_landmark. */
@@ -37,9 +39,19 @@ export function stepReach(meters: number, direction: 1 | -1): number {
   return FIND_REACH_STEPS_M[Math.min(Math.max(index, 0), FIND_REACH_STEPS_M.length - 1)];
 }
 
-/** "Up to about 15 km from here" (or from the day's place). */
-export function reachLine(meters: number, from: string | null): string {
-  return COPY.goOut.find.reachLine(Math.round(meters / 1000), from, meters >= FIND_REACH_MAX_M);
+/**
+ * Where a stop's band starts: 0 up to the near limit (everything inside the reach),
+ * otherwise the stop before it, so "further" shows places further than the last stop.
+ */
+export function reachFloor(meters: number): number {
+  const stop = snapReach(meters);
+  if (stop <= FIND_NEAR_LIMIT_M) { return 0; }
+  return FIND_REACH_STEPS_M[FIND_REACH_STEPS_M.indexOf(stop) - 1];
+}
+
+/** "Up to about 5 km from here", or "Between about 5 and 10 km from here" (or from the day's place). */
+export function reachLine(meters: number, from: string | null, floorMeters = reachFloor(meters)): string {
+  return COPY.goOut.find.reachLine(Math.round(meters / 1000), Math.round(floorMeters / 1000), from, meters >= FIND_REACH_MAX_M);
 }
 
 function fold(text: string): string {

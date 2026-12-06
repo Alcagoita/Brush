@@ -185,6 +185,28 @@ describe('asking for other areas', () => {
   });
 });
 
+describe('a further band (minDistance)', () => {
+  it('leaves out the areas closer than the floor, keeping the rest in order', async () => {
+    const database = fixtures();
+    const all = await areas(database, { reach: 20000, limit: 5 });
+    expect(all.map(area => area.name)).toEqual(['Belém', 'Sintra', 'Baixa']);
+    // Baixa is about 1.1 km away, Belém 6.3 km, Sintra 13 km.
+    const band = await areas(database, { reach: 20000, limit: 5, minDistance: 5000 });
+    expect(band.map(area => area.name)).toEqual(['Belém', 'Sintra']);
+  });
+
+  it('returns an empty answer when nothing lies beyond the floor', async () => {
+    const response = await ask(fixtures(), { ...HERE, reach: 20000, types: TYPES, minDistance: 20000 });
+    expect(await response.json()).toEqual({ areas: [], hasMore: false });
+  });
+
+  it('refuses a bad floor', async () => {
+    for (const minDistance of [-1, 'far', null]) {
+      expect((await ask(fixtures(), { ...HERE, reach: 5000, types: TYPES, minDistance })).status).toBe(400);
+    }
+  });
+});
+
 describe('the reach box', () => {
   it('holds every point within reach, at any bearing and latitude', async () => {
     const { reachBox } = await import('../areasSearch');

@@ -14,7 +14,11 @@ export const AREAS_DEFAULT_LIMIT = 3;
 export const AREAS_MAX_EXCLUDE = 50;
 
 /** `exclude`: ids of areas already shown, so "other areas" never repeats one. */
-export interface AreasRequest { lat: number; lng: number; reach: number; types: string[]; limit: number; exclude: string[] }
+export interface AreasRequest {
+  lat: number; lng: number; reach: number; types: string[]; limit: number; exclude: string[];
+  /** Areas closer than this many metres are left out (a "further" band); 0 leaves nothing out. */
+  minDistance: number;
+}
 
 export interface AreaAnswer {
   /** Stable id of the area (its Overture division id), to send back in `exclude`. */
@@ -68,7 +72,12 @@ export function parseAreasBody(body: unknown): AreasRequest | string {
     || rawExclude.some(id => typeof id !== 'string' || !AREA_ID_PATTERN.test(id))) {
     return `exclude must be an array of at most ${AREAS_MAX_EXCLUDE} area ids`;
   }
-  return { lat, lng, reach: Math.min(reach, AREAS_MAX_REACH_M), types, limit, exclude: [...new Set(rawExclude as string[])] };
+  const rawMin = data.minDistance === undefined ? 0 : data.minDistance;
+  if (typeof rawMin !== 'number' || !Number.isFinite(rawMin) || rawMin < 0) {
+    return 'minDistance must be a finite number of metres, 0 or more';
+  }
+  const reachM = Math.min(reach, AREAS_MAX_REACH_M);
+  return { lat, lng, reach: reachM, types, limit, exclude: [...new Set(rawExclude as string[])], minDistance: Math.min(rawMin, reachM) };
 }
 
 /**
@@ -100,7 +109,7 @@ export async function queryAreaTypes(db: D1Database, request: AreasRequest): Pro
 }
 
 /**
- * Groups the rows into areas inside `reach`, leaves out the excluded ones, then keeps
+ * Groups the rows into areas inside `reach` (and not closer than `minDistance`), leaves out the excluded ones, then keeps
  * the `limit` that miss the fewest types, nearest first. `hasMore` says whether more
  * qualify after those. An area with none of the types never appears (the
  * join cannot return it). `span` is the largest distance between the chosen
@@ -117,7 +126,7 @@ export function buildAreaAnswers(rows: AreaTypeRow[], request: AreasRequest): { 
     if (request.exclude.includes(id)) continue;
     const { name, city, area_lat: lat, area_lng: lng } = members[0];
     const distance = haversineMeters(request.lat, request.lng, lat, lng);
-    if (distance > request.reach) continue;
+    if (distance > request.reach || distance < request.minDistance) continue;
     const present = new Set(members.map(member => member.poi_type));
     let span = 0;
     for (let i = 0; i < members.length; i += 1) {

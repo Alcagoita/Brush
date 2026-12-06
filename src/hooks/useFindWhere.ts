@@ -15,7 +15,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getLastSearchCoords } from '../services/proximity';
 import { cloudflarePoiAreasProxy, type CloudflareArea } from '../services/cloudflarePoiFunctions';
-import { FIND_PAGE_SIZE, FIND_REACH_DEFAULT_M } from '../services/findWhere';
+import { FIND_PAGE_SIZE, FIND_REACH_DEFAULT_M, reachFloor } from '../services/findWhere';
 
 export const FIND_DEBOUNCE_MS = 800;
 export const FIND_SLOW_MS = 10_000;
@@ -25,7 +25,9 @@ export type FindStatus = 'idle' | 'ok' | 'empty' | 'failed';
 export function useFindWhere() {
   const [kinds, setKinds] = useState<string[]>([]);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [reach, setReach] = useState(FIND_REACH_DEFAULT_M);
+  const [reach, setReachState] = useState(FIND_REACH_DEFAULT_M);
+  // "Include the closer ones": the band's floor is dropped for this search only.
+  const [includeCloser, setIncludeCloser] = useState(false);
   const [pages, setPages] = useState<CloudflareArea[][]>([]);
   const [pageIndex, setPageIndex] = useState(0);
   const [hasMore, setHasMore] = useState(false);
@@ -39,7 +41,7 @@ export function useFindWhere() {
   pagesRef.current = pages;
 
   /** One request; the newest one wins. `append` adds a page, else starts over. */
-  const run = useCallback((chosen: string[], meters: number, append: boolean) => {
+  const run = useCallback((chosen: string[], meters: number, floor: number, append: boolean) => {
     const seq = ++seqRef.current;
     const at = getLastSearchCoords();
     if (!at) { setPending(false); setStatus('failed'); return; }
@@ -47,7 +49,7 @@ export function useFindWhere() {
     setPending(true);
     setSlow(false);
     const slowTimer = setTimeout(() => { if (seq === seqRef.current) { setSlow(true); } }, FIND_SLOW_MS);
-    cloudflarePoiAreasProxy(at.lat, at.lng, meters, chosen, FIND_PAGE_SIZE, exclude)
+    cloudflarePoiAreasProxy(at.lat, at.lng, meters, chosen, FIND_PAGE_SIZE, exclude, floor)
       .then(({ areas, hasMore: more }) => {
         if (seq !== seqRef.current) { return; }
         setHasMore(more);
@@ -76,7 +78,9 @@ export function useFindWhere() {
       });
   }, []);
 
-  // One request ~800 ms after the last change to the chips or the reach.
+  const floor = includeCloser ? 0 : reachFloor(reach);
+
+  // One request ~800 ms after the last change to the chips, the reach or the floor.
   useEffect(() => {
     if (kinds.length === 0) {
       seqRef.current += 1;
@@ -89,11 +93,14 @@ export function useFindWhere() {
       setEndedShort(false);
       return;
     }
-    const timer = setTimeout(() => run(kinds, reach, false), FIND_DEBOUNCE_MS);
+    const timer = setTimeout(() => run(kinds, reach, floor, false), FIND_DEBOUNCE_MS);
     return () => clearTimeout(timer);
-  }, [kinds, reach, run]);
+  }, [kinds, reach, floor, run]);
 
   useEffect(() => () => { seqRef.current += 1; }, []);
+
+  /** A new reach starts a new band: the floor comes back. */
+  const setReach = useCallback((meters: number) => { setIncludeCloser(false); setReachState(meters); }, []);
 
   const toggleKind = useCallback((kind: string) => {
     setKinds(prev => (prev.includes(kind) ? prev.filter(k => k !== kind) : [...prev, kind]));
@@ -102,14 +109,14 @@ export function useFindWhere() {
   const showOther = useCallback(() => {
     if (pageIndex < pages.length - 1) { setPageIndex(pageIndex + 1); return; }
     if (!hasMore || pending) { return; }
-    run(kinds, reach, true);
-  }, [hasMore, kinds, pageIndex, pages.length, pending, reach, run]);
+    run(kinds, reach, floor, true);
+  }, [floor, hasMore, kinds, pageIndex, pages.length, pending, reach, run]);
 
   const backToFirst = useCallback(() => { setPageIndex(0); setEndedShort(false); }, []);
 
   return {
     kinds, toggleKind, moreOpen, setMoreOpen,
-    reach, setReach,
+    reach, setReach, floor, includeCloser, includeTheCloser: () => setIncludeCloser(true),
     rows: pages[pageIndex] ?? [],
     pageIndex, showOther, backToFirst,
     // Never offered when fewer than a full page came back: there is nothing more to show.

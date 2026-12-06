@@ -1145,6 +1145,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
               <View testID="go-out-card" style={[StyleSheet.absoluteFill, !onGoOut && styles.hidden]}>
                 <ScrollView
                   style={styles.goOutScroll}
+                  // The same clearance To do keeps under its last row: nothing sits on the home indicator.
+                  contentContainerStyle={{ paddingBottom: 28 + insets.bottom }}
                   keyboardShouldPersistTaps="handled"
                   showsVerticalScrollIndicator={false}>
                   <View style={styles.goOutPad}>{goOutBody}</View>

@@ -18,7 +18,7 @@ describe('cloudflarePoiAreasProxy', () => {
     mockPost.mockResolvedValue({ areas: [], hasMore: false });
     await cloudflarePoiAreasProxy(38.72, -9.14, 15000, ['cafe', 'playground'], 2);
     expect(mockPost).toHaveBeenCalledWith('/poi/areas', {
-      lat: 38.72, lng: -9.14, reach: 15000, types: ['cafe', 'playground'], limit: 2, exclude: [],
+      lat: 38.72, lng: -9.14, reach: 15000, types: ['cafe', 'playground'], limit: 2, exclude: [], minDistance: 0,
     });
   });
 
@@ -39,5 +39,11 @@ describe('cloudflarePoiAreasProxy', () => {
     mockPost.mockResolvedValueOnce({ areas: [area], hasMore: true }).mockResolvedValueOnce({ areas: [], hasMore: false });
     expect(await cloudflarePoiAreasProxy(38.72, -9.14, 15000, ['cafe'])).toEqual({ areas: [area], hasMore: true });
     expect(await cloudflarePoiAreasProxy(28, -16.7, 15000, ['cafe'])).toEqual({ areas: [], hasMore: false });
+  });
+
+  it('sends the floor of a further band', async () => {
+    mockPost.mockResolvedValue({ areas: [], hasMore: false });
+    await cloudflarePoiAreasProxy(38.72, -9.14, 25000, ['cafe'], 3, [], 15000);
+    expect(mockPost.mock.calls[0][1]).toMatchObject({ reach: 25000, minDistance: 15000 });
   });
 });

@@ -22,7 +22,7 @@ import { addLocalDays, dayDateParts, todayISO } from '../../utils/date';
 import { CheckIcon, CloseIcon, PlusIcon } from '../AppIcon';
 import { useFindWhere } from '../../hooks/useFindWhere';
 import { logTap } from '../../services/analytics';
-import { FIND_BASE_KINDS, FIND_MORE_KINDS, areaRow, reachLine } from '../../services/findWhere';
+import { FIND_BASE_KINDS, FIND_MORE_KINDS, FIND_REACH_MAX_M, areaRow, reachLine, stepReach } from '../../services/findWhere';
 import ReachSlider from './ReachSlider';
 import MiniCalendar from '../MiniCalendar';
 import DayCard, { DayCardFooterText } from './DayCard';
@@ -225,7 +225,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
         {!place && mode === 'find' ? (
           <View testID="go-out-find" style={styles.find}>
             <Text style={[styles.findQuestion, { color: palette.text }]}>{COPY.goOut.find.question}</Text>
-            <View style={styles.chips}>
+            <View style={styles.findChips}>
               {[...FIND_BASE_KINDS, ...(find.moreOpen ? FIND_MORE_KINDS : [])].map(kind => {
                 const selected = find.kinds.includes(kind);
                 return (
@@ -233,15 +233,16 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                     key={kind}
                     testID={`go-out-kind-${kind}`}
                     onPress={() => find.toggleKind(kind)}
+                    hitSlop={{ top: 2, bottom: 2 }}
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: selected }}
                     style={[
-                      styles.chip,
+                      styles.findChip,
                       selected
                         ? { backgroundColor: palette.text, borderColor: palette.text }
                         : { backgroundColor: palette.surface2, borderColor: palette.dayPaperLine },
                     ]}>
-                    <Text style={[styles.chipLabel, { color: selected ? palette.bg : palette.text }]}>
+                    <Text style={[styles.findChipLabel, { color: selected ? palette.bg : palette.text }]}>
                       {cap(placeTypeLabel(kind))}
                     </Text>
                   </Pressable>
@@ -250,20 +251,44 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
               <Pressable
                 testID="go-out-kind-more"
                 onPress={() => find.setMoreOpen(!find.moreOpen)}
+                hitSlop={{ top: 2, bottom: 2 }}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: find.moreOpen }}
-                style={[styles.chip, { borderColor: palette.dayPaperLine }]}>
-                <Text style={[styles.chipLabel, { color: palette.muted }]}>
+                style={[styles.findChip, { borderColor: palette.dayPaperLine }]}>
+                <Text style={[styles.findChipLabel, { color: palette.muted }]}>
                   {find.moreOpen ? COPY.goOut.find.fewer : COPY.goOut.find.more}
                 </Text>
               </Pressable>
             </View>
-            <Text style={[styles.small, { color: palette.muted }]}>{COPY.goOut.find.takesLonger}</Text>
+
+            {/* The reach is a setting of the question, so it sits under the chips. */}
+            <View style={styles.reachRow}>
+              <Text testID="go-out-reach-line" style={[styles.reachText, { color: palette.muted }]}>
+                {reachLine(find.reach, null, find.floor)}
+              </Text>
+              <Pressable
+                testID="go-out-reach-toggle"
+                onPress={() => setReachOpen(open => !open)}
+                accessibilityRole="button"
+                accessibilityState={{ expanded: reachOpen }}
+                style={styles.reachAction}>
+                <Text style={[styles.actionLabel, { color: palette.text }]}>{COPY.goOut.find.reachAction}</Text>
+              </Pressable>
+            </View>
+            {reachOpen ? <ReachSlider value={find.reach} onChange={find.setReach} /> : null}
+
+            {find.floor > 0 ? (
+              <Pressable testID="go-out-include-closer" onPress={find.includeTheCloser} accessibilityRole="button" style={styles.action}>
+                <Text style={[styles.actionLabel, { color: palette.muted }]}>{COPY.goOut.find.reachCloser}</Text>
+              </Pressable>
+            ) : null}
+
+            <Text style={[styles.waitLine, { color: palette.muted }]}>{COPY.goOut.find.takesLonger}</Text>
 
             {find.kinds.length > 0 ? (
               <View style={[styles.answers, { borderTopColor: palette.dayPaperLine }]}>
                 <View style={find.pending && find.rows.length > 0 ? styles.dim : undefined}>
-                  {find.rows.map(area => {
+                  {find.rows.map((area, index) => {
                     const row = areaRow(area, find.kinds.length, kind => placeTypeLabel(kind).toLowerCase());
                     return (
                       <Pressable
@@ -272,24 +297,40 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                         onPress={() => chooseArea(row)}
                         accessibilityRole="button"
                         accessibilityLabel={COPY.goOut.find.areaA11y(row.area.city ? `${row.name}, ${row.area.city}` : row.name, row.line)}
-                        style={styles.areaRow}>
+                        style={[styles.areaRow, index > 0 && { borderTopWidth: 1, borderTopColor: palette.dayPaperLine }]}>
                         <Text style={[styles.areaName, { color: palette.text }]} numberOfLines={2}>
                           {row.name}
                           {row.cityAfterName ? <Text style={{ color: palette.muted, fontFamily: fonts.families.regular }}>{`, ${row.cityAfterName}`}</Text> : null}
                         </Text>
-                        <Text style={[styles.small, { color: palette.muted }]}>{row.line}</Text>
+                        <Text style={[styles.areaLine, { color: palette.text }]}>{row.line}</Text>
                       </Pressable>
                     );
                   })}
                 </View>
 
                 {find.slow ? (
-                  <Text testID="go-out-still-looking" style={[styles.small, { color: palette.muted }]}>{COPY.goOut.find.stillLooking}</Text>
+                  <Text testID="go-out-still-looking" style={[styles.note13, { color: palette.muted }]}>{COPY.goOut.find.stillLooking}</Text>
                 ) : null}
 
                 {find.status === 'empty' && !find.pending ? (
-                  <>
-                    <Text testID="go-out-none" style={[styles.small, { color: palette.muted }]}>{COPY.goOut.find.noneNearby}</Text>
+                  <View style={styles.none}>
+                    <Text testID="go-out-none" style={[styles.areaLine, { color: palette.text }]}>
+                      {find.floor > 0
+                        ? COPY.goOut.find.noneBand(Math.round(find.floor / 1000), Math.round(find.reach / 1000), find.reach >= FIND_REACH_MAX_M)
+                        : COPY.goOut.find.noneNearby}
+                    </Text>
+                    {find.floor > 0 ? (
+                      <>
+                        {find.reach < FIND_REACH_MAX_M ? (
+                          <Pressable testID="go-out-look-further" onPress={() => find.setReach(stepReach(find.reach, 1))} accessibilityRole="button" style={styles.action}>
+                            <Text style={[styles.actionLabel, { color: palette.text }]}>{COPY.goOut.find.reachFurther}</Text>
+                          </Pressable>
+                        ) : null}
+                        <Pressable testID="go-out-none-closer" onPress={find.includeTheCloser} accessibilityRole="button" style={styles.action}>
+                          <Text style={[styles.actionLabel, { color: palette.text }]}>{COPY.goOut.find.reachCloser}</Text>
+                        </Pressable>
+                      </>
+                    ) : null}
                     <Pressable
                       testID="go-out-none-know"
                       onPress={() => { setMode('know'); }}
@@ -298,7 +339,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                       <Text style={[styles.choiceTitle, { color: palette.text }]}>{COPY.goOut.find.knowTitle}</Text>
                       <Text style={[styles.small, { color: palette.muted }]}>{COPY.goOut.find.knowSub}</Text>
                     </Pressable>
-                  </>
+                  </View>
                 ) : null}
 
                 {find.rows.length > 0 ? (
@@ -314,23 +355,10 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                       </Pressable>
                     ) : null}
                     {find.endedShort ? (
-                      <Text testID="go-out-thats-all" style={[styles.small, { color: palette.muted }]}>{COPY.goOut.find.thatsAll}</Text>
+                      <Text testID="go-out-thats-all" style={[styles.note13, { color: palette.muted }]}>{COPY.goOut.find.thatsAll}</Text>
                     ) : null}
                   </View>
                 ) : null}
-
-                <View style={styles.reachRow}>
-                  <Text style={[styles.small, styles.reachText, { color: palette.muted }]}>{reachLine(find.reach, null)}</Text>
-                  <Pressable
-                    testID="go-out-reach-toggle"
-                    onPress={() => setReachOpen(open => !open)}
-                    accessibilityRole="button"
-                    accessibilityState={{ expanded: reachOpen }}
-                    style={styles.action}>
-                    <Text style={[styles.actionLabel, { color: palette.text }]}>{COPY.goOut.find.reachAction}</Text>
-                  </Pressable>
-                </View>
-                {reachOpen ? <ReachSlider value={find.reach} onChange={find.setReach} /> : null}
               </View>
             ) : null}
           </View>
@@ -489,17 +517,26 @@ const styles = StyleSheet.create({
   choices: { gap: 10, paddingTop: 4 },
   choice: { borderWidth: 1, borderRadius: radius.ctaBtn, minHeight: 64, paddingHorizontal: 16, paddingVertical: 12, justifyContent: 'center', gap: 2 },
   choiceTitle: { fontSize: 16, fontFamily: fonts.families.medium },
-  find: { paddingTop: 4, gap: 10 },
-  findQuestion: { fontSize: 15, fontFamily: fonts.families.medium },
-  answers: { borderTopWidth: 1, paddingTop: 6, gap: 8 },
+  // KAN-528: To do's rhythm (20 between blocks), not a slab of 6 and 10 pt gaps.
+  find: { paddingTop: 8, paddingBottom: 8 },
+  findQuestion: { fontSize: 15, fontFamily: fonts.families.medium, letterSpacing: -0.15, marginBottom: 12 },
+  findChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  findChip: { borderWidth: 1, borderRadius: radius.chip, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center' },
+  findChipLabel: { fontSize: 14, fontFamily: fonts.families.medium },
+  reachRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, minHeight: 44 },
+  reachText: { flex: 1, fontSize: 13.5, lineHeight: 19, fontFamily: fonts.families.regular, fontVariant: ['tabular-nums'] },
+  reachAction: { minHeight: 44, justifyContent: 'center', paddingLeft: 12 },
+  waitLine: { fontSize: 13, lineHeight: 18, fontFamily: fonts.families.regular, marginTop: 4, marginBottom: 20 },
+  answers: { borderTopWidth: 1 },
   dim: { opacity: 0.6 },
-  areaRow: { minHeight: 44, justifyContent: 'center', paddingVertical: 8, gap: 2 },
-  areaName: { fontSize: 15, fontFamily: fonts.families.medium },
-  actions: { gap: 2 },
+  areaRow: { minHeight: 64, justifyContent: 'center', paddingVertical: 12, gap: 3 },
+  areaName: { fontSize: 16, fontFamily: fonts.families.medium },
+  areaLine: { fontSize: 13.5, lineHeight: 19, fontFamily: fonts.families.regular, fontVariant: ['tabular-nums'] },
+  note13: { fontSize: 13, lineHeight: 18, fontFamily: fonts.families.regular, marginTop: 8 },
+  none: { paddingTop: 12, gap: 4 },
+  actions: { marginTop: 4 },
   action: { minHeight: 44, justifyContent: 'center' },
   actionLabel: { fontSize: 14, fontFamily: fonts.families.medium },
-  reachRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  reachText: { flex: 1 },
   // To do's title field (NewTaskSheet titleInput).
   input: {
     fontSize:          16,

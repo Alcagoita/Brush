@@ -688,7 +688,7 @@ describe('not sure where (KAN-528)', () => {
     await act(async () => { jest.advanceTimersByTime(1); });
     await flush();
     expect(mockAreas).toHaveBeenCalledTimes(1);
-    expect(mockAreas).toHaveBeenCalledWith(LISBON.lat, LISBON.lng, 15000, ['playground', 'cafe'], 3, []);
+    expect(mockAreas).toHaveBeenCalledWith(LISBON.lat, LISBON.lng, 5000, ['playground', 'cafe'], 3, [], 0);
     expect(screen.getByTestId('go-out-area-a1')).toBeTruthy();
   });
 
@@ -725,7 +725,7 @@ describe('not sure where (KAN-528)', () => {
     expect(screen.queryByTestId('go-out-back-to-first')).toBeNull();
     fireEvent.press(screen.getByTestId('go-out-other-areas'));
     await flush();
-    expect(mockAreas).toHaveBeenLastCalledWith(LISBON.lat, LISBON.lng, 15000, ['cafe'], 3, ['a1', 'a2', 'a3']);
+    expect(mockAreas).toHaveBeenLastCalledWith(LISBON.lat, LISBON.lng, 5000, ['cafe'], 3, ['a1', 'a2', 'a3'], 0);
     expect(screen.getByTestId('go-out-area-a4')).toBeTruthy();
     // A short page the user asked for: the action leaves, one line stays.
     expect(screen.queryByTestId('go-out-other-areas')).toBeNull();
@@ -771,14 +771,64 @@ describe('not sure where (KAN-528)', () => {
     expect(screen.getByText(COPY.goOut.find.stillLooking)).toBeTruthy();
   });
 
-  it('moves the reach with the slider and asks again from the new reach', async () => {
+  it('opens at 5 km, a plain limit, and says what the stop means', async () => {
+    await openFind();
+    expect(screen.getByTestId('go-out-reach-line').props.children).toBe('Up to about 5 km from here');
+    expect(screen.queryByTestId('go-out-include-closer')).toBeNull();
+  });
+
+  it('past 5 km a stop is a band: it names its floor and asks only for what is further', async () => {
     await openFind();
     fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
     await settleRequest();
     fireEvent.press(screen.getByTestId('go-out-reach-toggle'));
-    fireEvent.press(screen.getByTestId('go-out-reach-5000'));
+    fireEvent(screen.getByTestId('go-out-reach-slider'), 'layout', { nativeEvent: { layout: { width: 344, height: 70 } } });
+    // A drag to the 25 km stop (the fifth of six), ending near it.
+    const x = 22 + (344 - 44) * (4 / 5);
+    fireEvent(screen.getByTestId('go-out-reach-slider'), 'responderGrant', { nativeEvent: { locationX: x } });
     await settleRequest();
-    expect(mockAreas).toHaveBeenLastCalledWith(LISBON.lat, LISBON.lng, 5000, ['cafe'], 3, []);
+    expect(screen.getByTestId('go-out-reach-line').props.children).toBe('Between about 15 and 25 km from here');
+    expect(mockAreas).toHaveBeenLastCalledWith(LISBON.lat, LISBON.lng, 25000, ['cafe'], 3, [], 15000);
+  });
+
+  it('drops the floor for this search only when asked, and brings it back with a new reach', async () => {
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    fireEvent.press(screen.getByTestId('go-out-reach-toggle'));
+    fireEvent(screen.getByTestId('go-out-reach-slider'), 'layout', { nativeEvent: { layout: { width: 344, height: 70 } } });
+    fireEvent(screen.getByTestId('go-out-reach-slider'), 'responderGrant', { nativeEvent: { locationX: 22 + 300 * (2 / 5) } });
+    await settleRequest();
+    expect(mockAreas).toHaveBeenLastCalledWith(LISBON.lat, LISBON.lng, 10000, ['cafe'], 3, [], 5000);
+    fireEvent.press(screen.getByTestId('go-out-include-closer'));
+    await settleRequest();
+    expect(mockAreas).toHaveBeenLastCalledWith(LISBON.lat, LISBON.lng, 10000, ['cafe'], 3, [], 0);
+    expect(screen.getByTestId('go-out-reach-line').props.children).toBe('Up to about 10 km from here');
+  });
+
+  it('an empty band says what is true and offers both ways out', async () => {
+    mockAreas.mockResolvedValue({ areas: [], hasMore: false });
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    // At 5 km nothing is hidden: the plain sentence.
+    expect(screen.getByText(COPY.goOut.find.noneNearby)).toBeTruthy();
+    fireEvent.press(screen.getByTestId('go-out-reach-toggle'));
+    fireEvent(screen.getByTestId('go-out-reach-slider'), 'layout', { nativeEvent: { layout: { width: 344, height: 70 } } });
+    fireEvent(screen.getByTestId('go-out-reach-slider'), 'responderGrant', { nativeEvent: { locationX: 22 + 300 * (2 / 5) } });
+    await settleRequest();
+    expect(screen.getByText("I don't know a place with all of that between 5 and 10 km.")).toBeTruthy();
+    expect(screen.getByTestId('go-out-look-further')).toBeTruthy();
+    expect(screen.getByTestId('go-out-none-closer')).toBeTruthy();
+  });
+
+  it('a stop taps and drags to the nearest of six stops', () => {
+    const { stopAt } = require('../../../src/components/day/ReachSlider');
+    expect(stopAt(0, 344)).toBe(2000);
+    expect(stopAt(22, 344)).toBe(2000);
+    expect(stopAt(22 + 300 / 5, 344)).toBe(5000);
+    expect(stopAt(22 + 300 * 3 / 5 + 10, 344)).toBe(15000);
+    expect(stopAt(400, 344)).toBe(50000);
   });
 
   it('lands on the card with the area as the place and one line for each kind no task covers', async () => {

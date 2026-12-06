@@ -5,7 +5,7 @@
 import { getCopyLanguage, setCopyLanguage, COPY } from '../../src/constants/copy';
 import {
   FIND_BASE_KINDS, FIND_MORE_KINDS, FIND_REACH_DEFAULT_M, FIND_REACH_STEPS_M,
-  areaLine, areaRow, cityPlacement, reachLine, snapReach, stepReach,
+  areaLine, areaRow, cityPlacement, reachFloor, reachLine, snapReach, stepReach,
 } from '../../src/services/findWhere';
 import type { CloudflareArea } from '../../src/services/cloudflarePoiFunctions';
 
@@ -32,7 +32,7 @@ describe('the chips', () => {
 
 describe('the reach steps', () => {
   it('start at 15 km, which is one of the steps', () => {
-    expect(FIND_REACH_DEFAULT_M).toBe(15_000);
+    expect(FIND_REACH_DEFAULT_M).toBe(5_000);
     expect(FIND_REACH_STEPS_M).toContain(FIND_REACH_DEFAULT_M);
   });
   it('snap to the nearest step and move one step at a time, stopping at the ends', () => {
@@ -88,9 +88,28 @@ describe('the sentence under an area (en)', () => {
     expect(areaRow(area(), 3, label)).toMatchObject({ cityAfterName: 'Lisboa', line: 'All three, a short walk apart. About 6 km.' });
   });
   it('states the reach as the user\'s limit and never lies about the origin', () => {
-    expect(reachLine(15_000, null)).toBe('Up to about 15 km from here');
-    expect(reachLine(15_000, 'Alcobaça')).toBe('Up to about 15 km from Alcobaça');
-    expect(reachLine(50_000, null)).toBe('Up to about 50 km from here, as far as I look');
+    expect(reachLine(5_000, null)).toBe('Up to about 5 km from here');
+    expect(reachLine(2_000, 'Alcobaça')).toBe('Up to about 2 km from Alcobaça');
+  });
+  it('names the floor past 5 km, so a band is never silent', () => {
+    expect(reachLine(10_000, null)).toBe('Between about 5 and 10 km from here');
+    expect(reachLine(25_000, null)).toBe('Between about 15 and 25 km from here');
+    expect(reachLine(50_000, null)).toBe('Between about 25 and 50 km from here, as far as I look');
+    // "Include the closer ones" drops the floor for that search.
+    expect(reachLine(25_000, null, 0)).toBe('Up to about 25 km from here');
+  });
+  it('starts a band at the stop before it, and nothing closer than 5 km is ever hidden', () => {
+    expect([2_000, 5_000, 10_000, 15_000, 25_000, 50_000].map(reachFloor)).toEqual([0, 0, 5_000, 10_000, 15_000, 25_000]);
+    expect(FIND_REACH_DEFAULT_M).toBe(5_000);
+  });
+  it('words an empty band without claiming nothing exists', () => {
+    expect(COPY.goOut.find.noneBand(15, 25, false)).toBe("I don't know a place with all of that between 15 and 25 km.");
+    expect(COPY.goOut.find.noneBand(25, 50, true)).toBe("I don't know a place with all of that between 25 and 50 km, and that's as far as I look.");
+  });
+  it('reads a distance of 950 m and up in km, never "1000 m"', () => {
+    expect(COPY.goOut.find.about(960)).toBe('About 1 km');
+    expect(COPY.goOut.find.about(940)).toBe('About 900 m');
+    expect(COPY.goOut.find.about(3200)).toBe('About 3 km');
   });
 });
 
@@ -111,8 +130,11 @@ describe('the sentence under an area (pt-PT)', () => {
   });
   it('says zona, never bairro, and states the reach', () => {
     expect(COPY.goOut.find.otherAreas).toBe('Mostrar outras zonas');
-    expect(reachLine(15_000, null)).toBe('Até cerca de 15 km daqui');
-    expect(reachLine(15_000, 'Alcobaça')).toBe('Até cerca de 15 km de Alcobaça');
+    expect(reachLine(5_000, null)).toBe('Até cerca de 5 km daqui');
+    expect(reachLine(2_000, 'Alcobaça')).toBe('Até cerca de 2 km de Alcobaça');
+    expect(reachLine(25_000, null)).toBe('Entre cerca de 15 e 25 km daqui');
+    expect(reachLine(50_000, null)).toBe('Entre cerca de 25 e 50 km daqui, o mais longe que procuro');
+    expect(COPY.goOut.find.about(960)).toBe('Cerca de 1 km');
   });
 });
 
@@ -124,7 +146,7 @@ describe('the words', () => {
     const text = [
       find.knowTitle, find.knowSub, find.notSureTitle, find.notSureSub, find.question, find.more, find.fewer,
       find.takesLonger, find.stillLooking, find.noneNearby, find.offline, find.otherAreas, find.backToFirst,
-      find.thatsAll, find.reachAction, find.reachA11y, find.reachLine(15, null, false),
+      find.thatsAll, find.reachAction, find.reachA11y, find.reachLine(15, 10, null, false), find.reachCloser, find.reachFurther, find.noneBand(5, 10, false),
     ].join(' ').toLowerCase();
     setCopyLanguage(before);
     for (const banned of ['best', 'top', 'popular', 'recommended', 'interesting', 'perfect', 'ideal', 'optimal', 'passeio', 'outing', 'bairro']) {

@@ -556,7 +556,10 @@ const en = {
       thatsAll: "That's all I know around here.",
       backA11y: 'Back',
       /** Straight-line, never a route: always "About". */
-      about: (meters: number) => `About ${meters < 1000 ? `${Math.max(Math.round(meters / 100), 1) * 100} m` : `${Math.round(meters / 1000)} km`}`,
+      about: (meters: number) => {
+        const hundreds = Math.max(Math.round(meters / 100), 1) * 100;
+        return `About ${hundreds < 1000 ? `${hundreds} m` : `${Math.round(meters / 1000)} km`}`;
+      },
       /** One kind chosen and found there. */
       one: (distance: string) => `It's there. ${distance}.`,
       /** Every chosen kind found; `compact` = all within a short walk of each other. */
@@ -568,12 +571,18 @@ const en = {
       /** The municipality first on the quiet line, when it does not fit beside the name. */
       cityFirst: (city: string, line: string) => `${city}. ${line}`,
       areaA11y: (name: string, line: string) => `${name}. ${line}`,
-      /** The reach, as the user's own limit: "Up to about 15 km from here". */
-      reachLine: (km: number, from: string | null, max: boolean) =>
-        `Up to about ${km} km from ${from ?? 'here'}${max ? ', as far as I look' : ''}`,
+      /** The reach, as the user's own limit: "Up to about 5 km from here"; past 5 km a band that names its floor. */
+      reachLine: (km: number, floorKm: number, from: string | null, max: boolean) =>
+        `${floorKm > 0 ? `Between about ${floorKm} and ${km} km` : `Up to about ${km} km`} from ${from ?? 'here'}${max ? ', as far as I look' : ''}`,
       reachAction: 'Closer or further?',
       reachA11y: 'How far I look',
-      reachValueA11y: (km: number) => `About ${km} km`,
+      reachValueA11y: (km: number, floorKm: number) => (floorKm > 0 ? `Between about ${floorKm} and ${km} km` : `Up to about ${km} km`),
+      /** Drops the band's floor for this search only: the closer areas come back. */
+      reachCloser: 'Include the closer ones',
+      reachFurther: 'Look further',
+      /** Nothing in the band. Never says nothing exists, only that the app knows none. */
+      noneBand: (floorKm: number, km: number, max: boolean) =>
+        `I don't know a place with all of that between ${floorKm} and ${km} km${max ? ", and that's as far as I look" : ''}.`,
     },
   },
 
@@ -1985,7 +1994,10 @@ const ptPT: typeof en = {
       backToFirst: 'Voltar às primeiras',
       thatsAll: 'É tudo o que conheço por aqui.',
       backA11y: 'Voltar',
-      about: (meters: number) => `Cerca de ${meters < 1000 ? `${Math.max(Math.round(meters / 100), 1) * 100} m` : `${Math.round(meters / 1000)} km`}`,
+      about: (meters: number) => {
+        const hundreds = Math.max(Math.round(meters / 100), 1) * 100;
+        return `Cerca de ${hundreds < 1000 ? `${hundreds} m` : `${Math.round(meters / 1000)} km`}`;
+      },
       one: (distance: string) => `Está lá. ${distance}.`,
       // Masculine: what is counted agrees with "sítios".
       complete: (n: number, compact: boolean, distance: string) => {
@@ -1996,11 +2008,15 @@ const ptPT: typeof en = {
         `${found.charAt(0).toUpperCase()}${found.slice(1)}. Sem ${missing} que eu conheça. ${distance}.`,
       cityFirst: (city: string, line: string) => `${city}. ${line}`,
       areaA11y: (name: string, line: string) => `${name}. ${line}`,
-      reachLine: (km: number, from: string | null, max: boolean) =>
-        `Até cerca de ${km} km ${from ? `de ${from}` : 'daqui'}${max ? ', o mais longe que procuro' : ''}`,
+      reachLine: (km: number, floorKm: number, from: string | null, max: boolean) =>
+        `${floorKm > 0 ? `Entre cerca de ${floorKm} e ${km} km` : `Até cerca de ${km} km`} ${from ? `de ${from}` : 'daqui'}${max ? ', o mais longe que procuro' : ''}`,
       reachAction: 'Mais perto ou mais longe?',
       reachA11y: 'Até onde procuro',
-      reachValueA11y: (km: number) => `Cerca de ${km} km`,
+      reachValueA11y: (km: number, floorKm: number) => (floorKm > 0 ? `Entre cerca de ${floorKm} e ${km} km` : `Até cerca de ${km} km`),
+      reachCloser: 'Incluir as mais perto',
+      reachFurther: 'Procurar mais longe',
+      noneBand: (floorKm: number, km: number, max: boolean) =>
+        `Não conheço nenhum sítio com tudo isso entre ${floorKm} e ${km} km${max ? ', e é o mais longe que procuro' : ''}.`,
     },
   },
 
