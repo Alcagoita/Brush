@@ -75,7 +75,7 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
 jest.mock('../../src/components/AppIcon', () => ({
   CloseIcon: 'CloseIcon', PoiIcon: 'PoiIcon', CheckIcon: 'CheckIcon', PinIcon: 'PinIcon',
-  PlusIcon: 'PlusIcon', ChevronRightIcon: 'ChevronRightIcon',
+  PlusIcon: 'PlusIcon', ChevronRightIcon: 'ChevronRightIcon', ChevronLeftIcon: 'ChevronLeftIcon',
 }));
 
 import NewTaskSheetHost from '../../src/components/NewTaskSheetHost';
@@ -344,6 +344,19 @@ describe('tap outside', () => {
     expect(scrim.parent?.props.pointerEvents ?? scrim.parent?.parent?.props.pointerEvents).not.toBe('box-only');
     fireEvent.press(scrim);
     expect(useNewTaskSheetStore.getState().visible).toBe(false);
+  });
+
+  it('shows a back chevron in the header from the place field, and it returns to the two choices', async () => {
+    renderHost();
+    act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut' }); });
+    await settle();
+    expect(screen.queryByTestId('go-out-back')).toBeNull();
+    fireEvent.press(screen.getByTestId('go-out-know'));
+    await settle();
+    fireEvent.press(screen.getByTestId('go-out-back'));
+    await settle();
+    expect(screen.getByTestId('go-out-not-sure')).toBeTruthy();
+    expect(screen.queryByTestId('go-out-back')).toBeNull();
   });
 
   it('a draft typed on Go out is discarded by a tap outside, like the X', async () => {

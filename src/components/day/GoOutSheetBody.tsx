@@ -73,7 +73,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
   const [reachOpen, setReachOpen] = useState(false);
   const [offlineNote, setOfflineNote] = useState(false);
   const {
-    query, setQuery, suggestions, selectPlace, selectArea,
+    query, setQuery, suggestions, selectPlace, selectArea, clearPlace,
     place, here, placeLocked, date, setDate, timeWindow, setTimeWindow,
     lines, addLine, removeLine, answerFor,
     notifyMorning, setNotifyMorning, morningOffered, offered, ticked, toggleTick, canSave, save, loadFailed, retryLoad,
@@ -95,13 +95,26 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
     setMode('find');
     logTap('find_place_started');
   };
+  // Where the place was chosen from, so back returns there: the find screen keeps its chips and answer.
+  const via = useRef<'know' | 'find' | null>(null);
   const backToChoices = () => { setReachOpen(false); setMode('choose'); };
+  const backFromPlace = () => {
+    const from = via.current ?? 'know';
+    clearPlace(from === 'know');
+    setMode(from);
+  };
+  // The header's back chevron: from the find screen or the place field to the two choices,
+  // and from a chosen place to where it was chosen. Not when the day is being edited.
+  const canBackFromPlace = place != null && !placeLocked && via.current != null && !goOut.editing;
   useEffect(() => {
     if (!onBackChange) { return; }
-    onBackChange(mode === 'find' && !place ? backToChoices : null);
+    const back = place
+      ? (canBackFromPlace ? backFromPlace : null)
+      : (mode === 'find' || mode === 'know' ? backToChoices : null);
+    onBackChange(back);
     return () => onBackChange(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, place, onBackChange]);
+  }, [mode, place, canBackFromPlace, onBackChange]);
 
   // Offline or a server failure: say so, and the place field takes over.
   useEffect(() => {
@@ -111,6 +124,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
   const showField = mode === 'know' && !place;
 
   const chooseArea = (row: ReturnType<typeof areaRow>) => {
+    via.current = 'find';
     logTap('find_place_chosen', { kinds: find.answeredKinds.length, found: row.area.found.length, missing: row.area.missing.length });
     selectArea({ name: row.name, lat: row.area.lat, lng: row.area.lng }, find.answeredKinds);
   };
@@ -120,7 +134,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
   // Before a place the day fills the head's slot; after one it sits under the name.
   const caption = !place ? undefined : windowLabel ? `${day} · ${windowLabel}` : day;
 
-  const choose = (suggestion: Parameters<GoOut['selectPlace']>[0]) => { selectPlace(suggestion); };
+  const choose = (suggestion: Parameters<GoOut['selectPlace']>[0]) => { via.current = 'know'; selectPlace(suggestion); };
 
   const submitLine = () => {
     if (!lineDraft.trim()) { return; }
@@ -154,7 +168,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
         onPressDate={here ? undefined : () => setCalendarOpen(open => !open)}
         dateOpen={calendarOpen && !here}
         // KAN-417: editing a day on its own date, the place stays as it is.
-        onPressPlace={!place || placeLocked ? undefined : () => { setCalendarOpen(false); setQuery(''); setMode('choose'); }}
+        onPressPlace={!place || placeLocked ? undefined : () => { setCalendarOpen(false); clearPlace(false); setMode('choose'); }}
         footer={place ? (
           <DayCardFooterText>{here ? COPY.goOut.footerHere : COPY.goOut.footerAhead}</DayCardFooterText>
         ) : undefined}>
@@ -385,10 +399,12 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                     accessibilityRole="radio"
                     accessibilityState={{ selected }}
                     style={[
-                      styles.chip,
-                      { borderColor: selected ? palette.text : palette.dayPaperLine },
+                      styles.findChip,
+                      selected
+                        ? { backgroundColor: palette.text, borderColor: palette.text }
+                        : { backgroundColor: palette.surface2, borderColor: palette.dayPaperLine },
                     ]}>
-                    <Text style={[styles.chipLabel, { color: selected ? palette.text : palette.muted }]}>
+                    <Text style={[styles.findChipLabel, { color: selected ? palette.bg : palette.text }]}>
                       {w.label()}
                     </Text>
                   </Pressable>

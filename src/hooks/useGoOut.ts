@@ -252,6 +252,24 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     }
   }, [isPlaceLocked, place]);
 
+  /**
+   * KAN-528: takes the chosen place back, so the user can choose again. Its answers, ticks and
+   * the lines made from chosen kinds go with it; lines the user typed stay.
+   */
+  const clearPlace = useCallback((keepText: boolean) => {
+    if (isPlaceLocked()) { return; }
+    placeSeqRef.current += 1;
+    askedRef.current = new Set();
+    justSelectedRef.current = false;
+    if (!keepText) { setQueryState(''); }
+    setSuggestions([]);
+    setPlace(null);
+    setHere(false);
+    setCounts({});
+    setTicked(new Set());
+    setLines(prev => prev.filter(line => !line.generated));
+  }, [isPlaceLocked]);
+
   const selectPlace = useCallback((suggestion: PlaceAutocompleteSuggestion) => {
     if (isPlaceLocked() || suggestion.lat == null || suggestion.lng == null) { return; }
     const chosen: GoOutPlace = { name: suggestion.name, lat: suggestion.lat, lng: suggestion.lng };
@@ -419,8 +437,8 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
   }, [date, editOutingId, here, isPlaceLocked, language, lines, loaded, notifyMorning, offered, onDone, place, saving, ticked, timeWindow, uid]);
 
   return {
-    query, setQuery, suggestions, selectPlace, selectArea,
-    place, here, placeLocked, loadFailed, retryLoad,
+    query, setQuery, suggestions, selectPlace, selectArea, clearPlace,
+    place, here, placeLocked, loadFailed, retryLoad, editing: editOutingId != null,
     date, setDate,
     timeWindow, setTimeWindow,
     lines, addLine, removeLine, answerFor,

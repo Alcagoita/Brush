@@ -950,3 +950,88 @@ describe('not sure where (KAN-528)', () => {
     expect(screen.queryByText('Café')).toBeNull();
   });
 });
+
+// ─── Back, at every step (KAN-528) ────────────────────────────────────────────
+describe('going back', () => {
+  const onBackChange = jest.fn();
+  function HarnessWithBack() {
+    const goOut = useGoOut({ onDone, language: 'en' });
+    return <GoOutSheetBody goOut={goOut} onBackChange={onBackChange} />;
+  }
+  const lastBack = () => {
+    const calls = onBackChange.mock.calls;
+    for (let i = calls.length - 1; i >= 0; i -= 1) { if (calls[i][0] !== undefined) { return calls[i][0] as (() => void) | null; } }
+    return null;
+  };
+
+  beforeEach(() => {
+    onBackChange.mockClear();
+    mockAreas.mockResolvedValue({ areas: [AREA('a1', 'Arroios', 'Lisboa')], hasMore: false });
+  });
+
+  it('has no back on the two choices, and has one from the place field', async () => {
+    render(<HarnessWithBack />);
+    await flush();
+    expect(lastBack()).toBeNull();
+    fireEvent.press(screen.getByTestId('go-out-know'));
+    expect(lastBack()).toBeInstanceOf(Function);
+    act(() => { lastBack()!(); });
+    expect(screen.getByTestId('go-out-not-sure')).toBeTruthy();
+  });
+
+  it('goes back from a chosen place to the field, the text kept', async () => {
+    render(<HarnessWithBack />);
+    await flush();
+    await choose(BELEM);
+    expect(screen.queryByTestId('go-out-place')).toBeNull();
+    act(() => { lastBack()!(); });
+    expect(screen.getByTestId('go-out-place').props.value).toBe(BELEM.name);
+    expect(screen.queryByTestId('go-out-keep')).toBeNull();
+  });
+
+  it('goes back from a chosen area to the find screen, chips and answer kept, its lines gone', async () => {
+    render(<HarnessWithBack />);
+    await flush();
+    fireEvent.press(screen.getByTestId('go-out-not-sure'));
+    fireEvent.press(screen.getByTestId('go-out-kind-playground'));
+    await settleRequest();
+    fireEvent.press(screen.getByTestId('go-out-area-a1'));
+    await flush();
+    expect(screen.getByText('Playground')).toBeTruthy();
+    act(() => { lastBack()!(); });
+    expect(screen.getByTestId('go-out-find')).toBeTruthy();
+    expect(screen.getByTestId('go-out-kind-playground').props.accessibilityState.checked).toBe(true);
+    expect(screen.getByTestId('go-out-area-a1')).toBeTruthy();
+    expect(screen.queryByTestId('go-out-keep')).toBeNull();
+    // Choosing again adds the line once, not twice.
+    fireEvent.press(screen.getByTestId('go-out-area-a1'));
+    await flush();
+    expect(screen.getAllByText('Playground')).toHaveLength(1);
+  });
+
+  it('has no back from the place of a day being edited', async () => {
+    mockGetOuting.mockResolvedValue({ destination: 'Belém', centerLat: 38.6971, centerLng: -9.2063, date: addLocalDays(todayISO(), 3) });
+    mockGetOutingTasks.mockResolvedValue([]);
+    function EditHarness() {
+      const goOut = useGoOut({ onDone, language: 'en', editOutingId: 'o-1' });
+      return <GoOutSheetBody goOut={goOut} onBackChange={onBackChange} />;
+    }
+    render(<EditHarness />);
+    await flush();
+    await flush();
+    expect(lastBack()).toBeNull();
+  });
+
+  it('shows the time pills in the same style as the kind chips', async () => {
+    render(<Harness />);
+    await choose(BELEM);
+    fireEvent.press(screen.getByLabelText(/change day/));
+    fireEvent.press(screen.getByTestId('mini-calendar-pick'));
+    const morning = screen.getByText(COPY.goOut.windowMorning);
+    fireEvent.press(morning);
+    const pill = screen.getByText(COPY.goOut.windowMorning).parent!.parent!;
+    const flat = Object.assign({}, ...[pill.props.style].flat(2));
+    expect(flat.minHeight).toBe(40);
+    expect(flat.backgroundColor).toBe(lightPalette.text);
+  });
+});
