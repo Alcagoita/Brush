@@ -43,7 +43,7 @@ from classify_and_load import sql_escape  # noqa: E402
 
 # The Worker hands scopes only to a container running at least the version it
 # requires (src/areaAssign.ts AREA_ASSIGN_JOB_VERSION). Bump both together.
-JOB_VERSION = 1
+JOB_VERSION = 2
 BATCH_SIZE = 12         # scopes per batch; cron starts the next one
 PAGE = 5000
 WRITE_BATCH = 50           # the d1.internal limit on statements per request
@@ -106,7 +106,7 @@ def decisions_of(result):
         members.setdefault(table, {})[area_id] = sorted(ids)
     return {
         'areas': [
-            {k: area[k] for k in ('division_id', 'subtype', 'name', 'country', 'lat', 'lng')}
+            {k: area.get(k) for k in ('division_id', 'subtype', 'name', 'country', 'lat', 'lng', 'city')}
             for area in sorted(result['areas'].values(), key=lambda a: a['division_id'])],
         'members': members,
         'cells': result['cells'],

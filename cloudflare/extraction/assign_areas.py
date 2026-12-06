@@ -204,9 +204,15 @@ def update_statements(table, id_column, area_id, ids, only_missing=False):
 
 def area_statement(area, release):
     return (
-        'INSERT OR REPLACE INTO area (area_id, name, level, lat, lng, country_code, source_release) VALUES '
+        'INSERT INTO area (area_id, name, level, lat, lng, country_code, source_release, city) VALUES '
         f"({sql_escape(area['division_id'])}, {sql_escape(area['name'].strip())}, {sql_escape(area['subtype'])}, "
-        f"{area['lat']:.6f}, {area['lng']:.6f}, {sql_escape(area['country'])}, {sql_escape(release)});"
+        f"{area['lat']:.6f}, {area['lng']:.6f}, {sql_escape(area['country'])}, {sql_escape(release)}, "
+        f"{sql_escape(area.get('city'))}) "
+        # An upsert, not a replace: nothing the area row gained since (a city already filled)
+        # is thrown away by a re-run that does not know it.
+        'ON CONFLICT(area_id) DO UPDATE SET name = excluded.name, level = excluded.level, '
+        'lat = excluded.lat, lng = excluded.lng, country_code = excluded.country_code, '
+        'source_release = excluded.source_release, city = COALESCE(excluded.city, area.city);'
     )
 
 
@@ -264,6 +270,8 @@ def duckdb_statements(release, points_csv, out_csv, box, nearest_m, country=None
         f"""CREATE TEMP TABLE div AS
   SELECT a.division_id, a.subtype, a.names.primary AS name, a.country, a.geometry,
          ST_Area(a.geometry) AS size, v.population,
+         -- the municipality the area belongs to ("Lisboa" for Arroios, "Alcobaça" for itself)
+         list_filter(v.hierarchies[1], h -> h.subtype = 'county')[1].name AS city,
          a.bbox.xmin AS xmin, a.bbox.xmax AS xmax, a.bbox.ymin AS ymin, a.bbox.ymax AS ymax,
          ST_Y(ST_PointOnSurface(a.geometry)) AS clat, ST_X(ST_PointOnSurface(a.geometry)) AS clng
     FROM read_parquet('s3://overturemaps-us-west-2/release/{release}/theme=divisions/type=division_area/*.parquet') a
@@ -274,7 +282,7 @@ def duckdb_statements(release, points_csv, out_csv, box, nearest_m, country=None
      AND a.bbox.xmax >= {min_lng - pad_lng} AND a.bbox.xmin <= {max_lng + pad_lng}
      AND a.bbox.ymax >= {min_lat - pad_lat} AND a.bbox.ymin <= {max_lat + pad_lat}{country_filter}""",
         """CREATE TEMP TABLE inside AS
-  SELECT p.key, d.division_id, d.subtype, d.name, d.country, d.size, d.population, d.clat, d.clng, 0 AS near
+  SELECT p.key, d.division_id, d.subtype, d.name, d.country, d.size, d.population, d.city, d.clat, d.clng, 0 AS near
     FROM pts p JOIN div d ON ST_Contains(d.geometry, ST_Point(p.lng, p.lat))""",
         # A place inside no polygon (a pier, a riverside spot, a sliver between two areas)
         # takes the nearest area within nearest_m metres. `size` then carries the distance,
@@ -284,8 +292,8 @@ def duckdb_statements(release, points_csv, out_csv, box, nearest_m, country=None
         f"""COPY (
   SELECT * FROM inside
   UNION ALL
-  SELECT key, division_id, subtype, name, country, dist AS size, population, clat, clng, 1 AS near FROM (
-    SELECT p.key, d.division_id, d.subtype, d.name, d.country, d.population, d.clat, d.clng,
+  SELECT key, division_id, subtype, name, country, dist AS size, population, city, clat, clng, 1 AS near FROM (
+    SELECT p.key, d.division_id, d.subtype, d.name, d.country, d.population, d.city, d.clat, d.clng,
            ST_Distance(ST_Affine(d.geometry, cos(radians(p.lat)), 0, 0, 1, 0, 0),
                        ST_Point(p.lng * cos(radians(p.lat)), p.lat)) * 111320 AS dist
       FROM pts p JOIN div d
@@ -326,7 +334,7 @@ def read_candidates(path):
         for row in csv.DictReader(handle):
             by_key.setdefault(row['key'], []).append({
                 'division_id': row['division_id'], 'subtype': row['subtype'], 'name': row['name'],
-                'country': row['country'], 'size': float(row['size']),
+                'country': row['country'], 'size': float(row['size']), 'city': (row.get('city') or '').strip() or None,
                 'population': int(row['population']) if row['population'] else None,
                 'lat': float(row['clat']), 'lng': float(row['clng']), 'near': row['near'] == '1',
             })

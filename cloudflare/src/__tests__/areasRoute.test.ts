@@ -20,12 +20,12 @@ const ROOT = join(__dirname, '..', '..');
 const CTX = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
 const HERE = { lat: 38.72, lng: -9.14 };
 
-interface Answer { id: string; name: string; lat: number; lng: number; distance: number; found: string[]; missing: string[]; span: number }
+interface Answer { id: string; name: string; city: string | null; lat: number; lng: number; distance: number; found: string[]; missing: string[]; span: number }
 
-function addArea(database: DatabaseSync, id: string, name: string, lat: number, lng: number) {
+function addArea(database: DatabaseSync, id: string, name: string, lat: number, lng: number, city: string | null = 'Lisboa') {
   database.prepare(
-    "INSERT INTO area (area_id, name, level, lat, lng, country_code, source_release) VALUES (?, ?, 'locality', ?, ?, 'PT', 'r')",
-  ).run(id, name, lat, lng);
+    "INSERT INTO area (area_id, name, level, lat, lng, country_code, source_release, city) VALUES (?, ?, 'locality', ?, ?, 'PT', 'r', ?)",
+  ).run(id, name, lat, lng, city);
 }
 
 function place(database: DatabaseSync, id: string, areaId: string, type: string, lat: number, lng: number) {
@@ -47,7 +47,7 @@ function fixtures(): DatabaseSync {
   place(database, 'b2', 'belem', 'playground', 38.6974, -9.2064);
   place(database, 'b3', 'belem', 'historical_landmark', 38.6976, -9.2058);
   // A complete area whose types sit about 3 km apart.
-  addArea(database, 'sintra', 'Sintra', 38.80, -9.25);
+  addArea(database, 'sintra', 'Sintra', 38.80, -9.25, 'Sintra');
   place(database, 's1', 'sintra', 'cafe', 38.80, -9.25);
   place(database, 's2', 'sintra', 'playground', 38.80, -9.215);
   place(database, 's3', 'sintra', 'historical_landmark', 38.80, -9.25);
@@ -57,7 +57,7 @@ function fixtures(): DatabaseSync {
   // An area with none of the requested types, and one far out of reach.
   addArea(database, 'empty', 'Alvalade', 38.75, -9.15);
   place(database, 'e1', 'empty', 'pharmacy', 38.75, -9.15);
-  addArea(database, 'porto', 'Porto', 41.15, -8.61);
+  addArea(database, 'porto', 'Porto', 41.15, -8.61, 'Porto');
   place(database, 'p1', 'porto', 'cafe', 41.15, -8.61);
   database.exec(readFileSync(join(ROOT, 'area_type_build.sql'), 'utf8'));
   return database;
@@ -95,6 +95,11 @@ describe('POST /poi/areas', () => {
     expect(baixa.found).toEqual(['cafe']);
     expect(baixa.missing).toEqual(['playground', 'historical_landmark']);
     expect(baixa.span).toBe(0);
+  });
+
+  it('names the municipality of a district, and a town as itself', async () => {
+    const result = await areas(fixtures());
+    expect(Object.fromEntries(result.map(area => [area.name, area.city]))).toEqual({ 'Belém': 'Lisboa', Sintra: 'Sintra', Baixa: 'Lisboa' });
   });
 
   it('never returns an area with none of the types, or one beyond reach', async () => {
@@ -139,7 +144,7 @@ describe('POST /poi/areas', () => {
 
   it('answers with exactly the documented fields and nothing commercial', async () => {
     const [first] = await areas(fixtures());
-    expect(Object.keys(first).sort()).toEqual(['distance', 'found', 'id', 'lat', 'lng', 'missing', 'name', 'span']);
+    expect(Object.keys(first).sort()).toEqual(['city', 'distance', 'found', 'id', 'lat', 'lng', 'missing', 'name', 'span']);
     const response = await ask(fixtures(), { ...HERE, reach: 20000, types: TYPES });
     expect(Object.keys(await response.json() as object).sort()).toEqual(['areas', 'hasMore']);
   });

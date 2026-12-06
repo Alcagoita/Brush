@@ -24,7 +24,7 @@ export const AREA_ASSIGN_COUNTRIES = ['PT'] as const;
  * The job code a container must run to be handed scopes; an older image gets
  * none. Bump with area_assign_job.JOB_VERSION whenever behaviour changes.
  */
-export const AREA_ASSIGN_JOB_VERSION = 1;
+export const AREA_ASSIGN_JOB_VERSION = 2;
 /** Overture release ids look like `2026-10-21.0`. */
 export const OVERTURE_RELEASE = /^\d{4}-\d{2}-\d{2}\.\d+$/;
 

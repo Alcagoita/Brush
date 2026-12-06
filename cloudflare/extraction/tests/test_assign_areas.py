@@ -134,6 +134,19 @@ class SqlTest(unittest.TestCase):
         self.assertIn("'PT'", sql)
         self.assertIn("'2026-10-21.0'", sql)
 
+    def test_area_row_carries_its_city_and_a_rerun_never_loses_one(self):
+        sql = assign_areas.area_statement({
+            'division_id': 'd1', 'subtype': 'locality', 'name': 'Arroios', 'country': 'PT',
+            'lat': 38.73, 'lng': -9.13, 'city': 'Lisboa'}, '2026-10-21.0')
+        self.assertIn("'Lisboa')", sql)
+        self.assertIn('ON CONFLICT(area_id) DO UPDATE SET', sql)
+        self.assertNotIn('INSERT OR REPLACE', sql)
+        self.assertIn('city = COALESCE(excluded.city, area.city)', sql)
+        without = assign_areas.area_statement({
+            'division_id': 'd1', 'subtype': 'locality', 'name': 'Arroios', 'country': 'PT',
+            'lat': 38.73, 'lng': -9.13}, '2026-10-21.0')
+        self.assertIn(", NULL)", without)
+
     def test_cell_row(self):
         self.assertEqual(
             assign_areas.cell_statement('eyckrg', 'belem'),

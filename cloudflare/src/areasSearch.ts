@@ -20,6 +20,8 @@ export interface AreaAnswer {
   /** Stable id of the area (its Overture division id), to send back in `exclude`. */
   id: string;
   name: string;
+  /** The municipality the area belongs to ("Lisboa" for Arroios); the area's own name for a town; null where unknown. */
+  city: string | null;
   lat: number;
   lng: number;
   distance: number;
@@ -29,7 +31,7 @@ export interface AreaAnswer {
 }
 
 export interface AreaTypeRow {
-  area_id: string; name: string; area_lat: number; area_lng: number;
+  area_id: string; name: string; city: string | null; area_lat: number; area_lng: number;
   poi_type: string; type_lat: number; type_lng: number;
 }
 
@@ -87,7 +89,7 @@ export async function queryAreaTypes(db: D1Database, request: AreasRequest): Pro
   const box = reachBox(request.lat, request.lng, request.reach);
   const marks = request.types.map((_, index) => `?${index + 5}`).join(',');
   const { results } = await db.prepare(
-    `SELECT area.area_id, area.name, area.lat AS area_lat, area.lng AS area_lng,
+    `SELECT area.area_id, area.name, area.city, area.lat AS area_lat, area.lng AS area_lng,
             area_type.poi_type, area_type.lat AS type_lat, area_type.lng AS type_lng
        FROM area
        JOIN area_type ON area_type.area_id = area.area_id
@@ -113,7 +115,7 @@ export function buildAreaAnswers(rows: AreaTypeRow[], request: AreasRequest): { 
   const answers: AreaAnswer[] = [];
   for (const [id, members] of byArea) {
     if (request.exclude.includes(id)) continue;
-    const { name, area_lat: lat, area_lng: lng } = members[0];
+    const { name, city, area_lat: lat, area_lng: lng } = members[0];
     const distance = haversineMeters(request.lat, request.lng, lat, lng);
     if (distance > request.reach) continue;
     const present = new Set(members.map(member => member.poi_type));
@@ -126,6 +128,7 @@ export function buildAreaAnswers(rows: AreaTypeRow[], request: AreasRequest): { 
     answers.push({
       id,
       name,
+      city,
       lat,
       lng,
       distance: Math.round(distance),

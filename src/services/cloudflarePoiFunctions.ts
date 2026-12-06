@@ -130,6 +130,8 @@ export interface CloudflareArea {
   /** Stable id of the area: send it back in `exclude` to ask for other areas. */
   id: string;
   name: string;
+  /** The municipality the area belongs to; equals `name` for a town; null where unknown. */
+  city: string | null;
   lat: number;
   lng: number;
   /** Straight-line metres from the request point to the area's centre. */

@@ -35,7 +35,7 @@ describe('cloudflarePoiAreasProxy', () => {
   });
 
   it('returns the areas as served, and an empty list as an answer', async () => {
-    const area = { id: 'a1', name: 'Belém', lat: 38.697, lng: -9.206, distance: 6100, found: ['cafe'], missing: [], span: 420 };
+    const area = { id: 'a1', name: 'Belém', city: 'Lisboa', lat: 38.697, lng: -9.206, distance: 6100, found: ['cafe'], missing: [], span: 420 };
     mockPost.mockResolvedValueOnce({ areas: [area], hasMore: true }).mockResolvedValueOnce({ areas: [], hasMore: false });
     expect(await cloudflarePoiAreasProxy(38.72, -9.14, 15000, ['cafe'])).toEqual({ areas: [area], hasMore: true });
     expect(await cloudflarePoiAreasProxy(28, -16.7, 15000, ['cafe'])).toEqual({ areas: [], hasMore: false });
