@@ -3,7 +3,7 @@ import { ContainerProxy, getContainer } from '@cloudflare/containers';
 import { ExtractionContainer } from './extractionContainer';
 import { MANUAL_POI_TYPES, MANUAL_SUBTYPE_FILTERS, normalizePoiName, parseManualPoiInput, isManualPoiInput, type ManualPoiAttribute } from './manualPoi';
 import { POI_REMOVAL_REASONS, parsePoiRemovalInput, isPoiRemovalInput, type PoiRemovalReason, type PoiRemovalSource } from './poiRemoval';
-import { buildAreaAnswers, parseAreasBody, queryAreaTypes, refreshAreaTypes } from './areasSearch';
+import { answerAreas, parseAreasBody, queryAreaTypes, refreshAreaTypes } from './areasSearch';
 import { findHeldPois, type HeldPoiSource } from './heldPois';
 import { MANUAL_POI_DUPLICATE_DISTANCE_METERS, suppressDuplicates } from './duplicateSuppression';
 import { parseSourceNames } from './sourceNames';
@@ -3518,14 +3518,14 @@ export default {
 
     // POST /poi/areas — which areas near a point hold the chosen place types close
     // together (KAN-529). Answered from the small `area_type` summary, never from
-    // raw places; nothing commercial or qualitative can travel through it.
+    // the area_type shortlist and then the chosen kinds' places in the few areas that could answer; nothing commercial or qualitative can travel through it.
     if (url.pathname === '/poi/areas' && request.method === 'POST') {
       const limited = await enforceUserRateLimit(caller, env.POI_RATE_LIMITER, 'poiAll');
       if (limited) return limited;
       const parsed = parseAreasBody(await request.json().catch(() => null));
       if (typeof parsed === 'string') return json({ error: parsed }, 400);
       const rows = await queryAreaTypes(env.REGISTRY_DB, parsed);
-      return json(buildAreaAnswers(rows, parsed));
+      return json(await answerAreas(env.REGISTRY_DB, rows, parsed));
     }
 
     // GET /venues — every shopping centre with an inventory (KAN-382): id,

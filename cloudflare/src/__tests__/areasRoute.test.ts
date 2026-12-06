@@ -81,7 +81,7 @@ async function areas(database: DatabaseSync, extra: Record<string, unknown> = {}
 }
 
 describe('POST /poi/areas', () => {
-  it('names a complete compact area, a complete spread one and a partial one, fewest missing first', async () => {
+  it('names a complete compact area first, then the areas that miss kinds, fewest missing first', async () => {
     const result = await areas(fixtures());
     expect(result.map(area => area.name)).toEqual(['Belém', 'Sintra', 'Baixa']);
     const [belem, sintra, baixa] = result;
@@ -90,8 +90,9 @@ describe('POST /poi/areas', () => {
     expect(belem.span).toBeLessThan(100);
     expect(belem.distance).toBeGreaterThan(5000);
     expect(belem.distance).toBeLessThan(7000);
-    expect(sintra.missing).toEqual([]);
-    expect(sintra.span).toBeGreaterThan(2500);
+    // Sintra holds all three, but its playground is about 3 km from the rest: not close together.
+    expect(sintra.found).toEqual(['cafe', 'historical_landmark']);
+    expect(sintra.missing).toEqual(['playground']);
     expect(baixa.found).toEqual(['cafe']);
     expect(baixa.missing).toEqual(['playground', 'historical_landmark']);
     expect(baixa.span).toBe(0);
@@ -182,6 +183,51 @@ describe('asking for other areas', () => {
     for (const exclude of ['belem', [1], ['has space'], Array.from({ length: 51 }, (_, i) => `a${i}`)]) {
       expect((await ask(database, { ...HERE, reach: 5000, types: TYPES, exclude })).status).toBe(400);
     }
+  });
+});
+
+describe('the tightest group in an area', () => {
+  it('finds a compact group a long way from the area\'s centre, and says how wide it is', async () => {
+    const database = fixtures();
+    // A big area: a decoy café at the centre and the playground and landmark far out, but a
+    // café, a playground and a landmark within a street of each other at the edge.
+    addArea(database, 'big', 'Cascais', 38.70, -9.42, 'Cascais');
+    place(database, 'g0', 'big', 'cafe', 38.70, -9.42);
+    place(database, 'g1', 'big', 'cafe', 38.74, -9.40);
+    place(database, 'g2', 'big', 'playground', 38.7401, -9.4003);
+    place(database, 'g3', 'big', 'historical_landmark', 38.7403, -9.4001);
+    database.exec(readFileSync(join(ROOT, 'area_type_build.sql'), 'utf8'));
+    const cascais = (await areas(database, { reach: 30000 })).find(area => area.name === 'Cascais');
+    expect(cascais?.missing).toEqual([]);
+    expect(cascais?.span).toBeLessThan(100);
+    // Its place is the group, not the area's centre.
+    expect(cascais?.lat).toBeCloseTo(38.7401, 3);
+  });
+
+  it('never calls a group close together past the walking limit, and names what drops out', async () => {
+    const { tightestGroup, AREAS_WALK_LIMIT_M } = await import('../areasSearch');
+    const centre = { lat: 38.7, lng: -9.1 };
+    const points = [
+      { poi_type: 'cafe', lat: 38.7000, lng: -9.1000 },
+      { poi_type: 'playground', lat: 38.7005, lng: -9.1005 },
+      { poi_type: 'historical_landmark', lat: 38.7500, lng: -9.1000 },
+    ];
+    const group = tightestGroup(points, ['cafe', 'playground', 'historical_landmark'], AREAS_WALK_LIMIT_M, centre);
+    expect(group?.kinds).toEqual(['cafe', 'playground']);
+    expect(group!.spread).toBeLessThan(100);
+    expect(tightestGroup([], ['cafe'], AREAS_WALK_LIMIT_M, centre)).toBeNull();
+    // One kind alone is its place nearest the centre, with no spread.
+    const single = tightestGroup([
+      { poi_type: 'cafe', lat: 38.71, lng: -9.1 }, { poi_type: 'cafe', lat: 38.7001, lng: -9.1 },
+    ], ['cafe'], AREAS_WALK_LIMIT_M, centre);
+    expect(single).toMatchObject({ kinds: ['cafe'], spread: 0, lat: 38.7001 });
+  });
+
+  it('does not depend on the order the kinds were asked in', async () => {
+    const database = fixtures();
+    const forward = await areas(database);
+    const backward = await areas(database, { types: [...TYPES].reverse() });
+    expect(backward.map(area => [area.name, area.span, area.distance])).toEqual(forward.map(area => [area.name, area.span, area.distance]));
   });
 });
 

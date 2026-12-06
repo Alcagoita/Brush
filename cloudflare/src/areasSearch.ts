@@ -12,6 +12,16 @@ export const AREAS_MAX_TYPES = 8;
 export const AREAS_MAX_LIMIT = 5;
 export const AREAS_DEFAULT_LIMIT = 3;
 export const AREAS_MAX_EXCLUDE = 50;
+/**
+ * The widest spread, in metres, between the chosen kinds' places that still counts as "close
+ * together" (park once, walk). An area whose tightest group is wider than this does not get
+ * those kinds as found: the kind that spreads the group most is left out and named as missing.
+ */
+export const AREAS_WALK_LIMIT_M = 1000;
+/** Areas read place by place per request, nearest and fullest first. */
+export const AREAS_EVALUATE_MAX = 30;
+/** An area is bigger than a point: its centre may sit this far outside the reach while its group sits inside. */
+export const AREAS_CENTRE_SLACK_M = 3000;
 
 /** `exclude`: ids of areas already shown, so "other areas" never repeats one. */
 export interface AreasRequest {
@@ -95,7 +105,7 @@ export function reachBox(lat: number, lng: number, reach: number) {
 }
 
 export async function queryAreaTypes(db: D1Database, request: AreasRequest): Promise<AreaTypeRow[]> {
-  const box = reachBox(request.lat, request.lng, request.reach);
+  const box = reachBox(request.lat, request.lng, request.reach + AREAS_CENTRE_SLACK_M);
   const marks = request.types.map((_, index) => `?${index + 5}`).join(',');
   const { results } = await db.prepare(
     `SELECT area.area_id, area.name, area.city, area.lat AS area_lat, area.lng AS area_lng,
@@ -109,13 +119,11 @@ export async function queryAreaTypes(db: D1Database, request: AreasRequest): Pro
 }
 
 /**
- * Groups the rows into areas inside `reach` (and not closer than `minDistance`), leaves out the excluded ones, then keeps
- * the `limit` that miss the fewest types, nearest first. `hasMore` says whether more
- * qualify after those. An area with none of the types never appears (the
- * join cannot return it). `span` is the largest distance between the chosen
- * types' representative members in the area, 0 when only one type is found.
+ * First pass, from the `area_type` summary alone: the areas that could answer, fewest
+ * missing kinds first, nearest first. `found` here only says a kind exists somewhere in
+ * the area; `answerAreas` then looks at the places themselves.
  */
-export function buildAreaAnswers(rows: AreaTypeRow[], request: AreasRequest): { areas: AreaAnswer[]; hasMore: boolean } {
+export function shortlistAreas(rows: AreaTypeRow[], request: AreasRequest): AreaAnswer[] {
   const byArea = new Map<string, AreaTypeRow[]>();
   for (const row of rows) {
     const list = byArea.get(row.area_id);
@@ -126,14 +134,8 @@ export function buildAreaAnswers(rows: AreaTypeRow[], request: AreasRequest): { 
     if (request.exclude.includes(id)) continue;
     const { name, city, area_lat: lat, area_lng: lng } = members[0];
     const distance = haversineMeters(request.lat, request.lng, lat, lng);
-    if (distance > request.reach || distance < request.minDistance) continue;
+    if (distance > request.reach + AREAS_CENTRE_SLACK_M || distance < request.minDistance - AREAS_CENTRE_SLACK_M) continue;
     const present = new Set(members.map(member => member.poi_type));
-    let span = 0;
-    for (let i = 0; i < members.length; i += 1) {
-      for (let j = i + 1; j < members.length; j += 1) {
-        span = Math.max(span, haversineMeters(members[i].type_lat, members[i].type_lng, members[j].type_lat, members[j].type_lng));
-      }
-    }
     answers.push({
       id,
       name,
@@ -143,11 +145,164 @@ export function buildAreaAnswers(rows: AreaTypeRow[], request: AreasRequest): { 
       distance: Math.round(distance),
       found: request.types.filter(type => present.has(type)),
       missing: request.types.filter(type => !present.has(type)),
-      span: Math.round(span),
+      span: 0,
     });
   }
   answers.sort((a, b) => a.missing.length - b.missing.length || a.distance - b.distance);
-  return { areas: answers.slice(0, request.limit), hasMore: answers.length > request.limit };
+  return answers;
+}
+
+export interface AreaPoint { poi_type: string; lat: number; lng: number }
+
+interface Group { points: AreaPoint[]; spread: number }
+
+function spreadOf(points: AreaPoint[]): number {
+  let spread = 0;
+  for (let i = 0; i < points.length; i += 1) {
+    for (let j = i + 1; j < points.length; j += 1) {
+      spread = Math.max(spread, haversineMeters(points[i].lat, points[i].lng, points[j].lat, points[j].lng));
+    }
+  }
+  return spread;
+}
+
+/**
+ * The tightest group holding one place of each kind. Anchored on the kind with the fewest
+ * places: for each of its places, the nearest place of every other kind, and the group
+ * whose widest gap is smallest wins. An approximation (a group not built around an anchor
+ * place can be missed), never one that claims a tighter group than exists.
+ */
+function tightestOf(byKind: Map<string, AreaPoint[]>, kinds: string[]): Group {
+  const anchorKind = kinds.reduce((best, kind) => (byKind.get(kind)!.length < byKind.get(best)!.length ? kind : best));
+  let best: Group | null = null;
+  for (const anchor of byKind.get(anchorKind)!) {
+    const points = [anchor];
+    for (const kind of kinds) {
+      if (kind === anchorKind) continue;
+      let nearest = byKind.get(kind)![0];
+      let nearestDistance = Infinity;
+      for (const candidate of byKind.get(kind)!) {
+        const distance = haversineMeters(anchor.lat, anchor.lng, candidate.lat, candidate.lng);
+        if (distance < nearestDistance) { nearest = candidate; nearestDistance = distance; }
+      }
+      points.push(nearest);
+    }
+    const spread = spreadOf(points);
+    if (!best || spread < best.spread) best = { points, spread };
+  }
+  return best!;
+}
+
+/**
+ * The kinds of an area that sit close together, and where. All the kinds the area holds if
+ * their tightest group is within `limit`; otherwise the kind that spreads the group most is
+ * left out, again and again, until the rest fit. One kind alone is its place nearest the
+ * area's centre. `kinds` is in the order the user asked, which breaks ties and nothing else.
+ */
+export function tightestGroup(
+  points: AreaPoint[], kinds: string[], limit: number, centre: { lat: number; lng: number },
+): { kinds: string[]; spread: number; lat: number; lng: number } | null {
+  const byKind = new Map<string, AreaPoint[]>();
+  for (const point of points) {
+    const list = byKind.get(point.poi_type);
+    if (list) list.push(point); else byKind.set(point.poi_type, [point]);
+  }
+  let left = kinds.filter(kind => byKind.has(kind));
+  if (left.length === 0) return null;
+  while (left.length > 1) {
+    const group = tightestOf(byKind, left);
+    if (group.spread <= limit) {
+      return {
+        kinds: left,
+        spread: group.spread,
+        lat: group.points.reduce((sum, point) => sum + point.lat, 0) / group.points.length,
+        lng: group.points.reduce((sum, point) => sum + point.lng, 0) / group.points.length,
+      };
+    }
+    let drop = left[left.length - 1];
+    let dropSpread = Infinity;
+    for (const kind of left) {
+      const rest = left.filter(other => other !== kind);
+      const spread = rest.length === 1 ? 0 : tightestOf(byKind, rest).spread;
+      if (spread < dropSpread || (spread === dropSpread && left.indexOf(kind) > left.indexOf(drop))) { drop = kind; dropSpread = spread; }
+    }
+    left = left.filter(kind => kind !== drop);
+  }
+  const only = byKind.get(left[0])!;
+  const nearest = only.reduce((best, point) => (
+    haversineMeters(centre.lat, centre.lng, point.lat, point.lng) < haversineMeters(centre.lat, centre.lng, best.lat, best.lng) ? point : best
+  ));
+  return { kinds: left, spread: 0, lat: nearest.lat, lng: nearest.lng };
+}
+
+/** The served places of the given kinds in the given areas: the same set `area_type_build.sql` counts. */
+export async function queryAreaPoints(db: D1Database, areaIds: string[], types: string[]): Promise<Array<AreaPoint & { area_id: string }>> {
+  if (areaIds.length === 0) return [];
+  const areas = areaIds.map((_, index) => `?${index + 1}`).join(',');
+  const kinds = types.map((_, index) => `?${areaIds.length + index + 1}`).join(',');
+  const { results } = await db.prepare(
+    `SELECT area_id, poi_type, lat, lng FROM (
+       SELECT p.area_id, t.poi_type, p.lat, p.lng
+         FROM overture_poi p
+         JOIN overture_poi_type t ON t.overture_id = p.overture_id
+         LEFT JOIN poi_source_correction c ON c.source = 'overture' AND c.source_id = p.overture_id
+        WHERE p.area_id IN (${areas}) AND p.retired_in_release IS NULL
+          AND (c.visible IS NULL OR c.visible <> 0) AND t.poi_type IN (${kinds})
+       UNION ALL
+       SELECT area_id, primary_poi_type, lat, lng
+         FROM curated_poi
+        WHERE status = 'active' AND area_id IN (${areas}) AND poi_id NOT LIKE 'multibanco:%'
+          AND primary_poi_type IN (${kinds})
+       UNION ALL
+       SELECT p.area_id, x.value, p.lat, p.lng
+         FROM curated_poi p
+         JOIN curated_poi_attribute x ON x.poi_id = p.poi_id AND x.dimension = 'poi_type'
+        WHERE p.status = 'active' AND p.area_id IN (${areas}) AND p.poi_id NOT LIKE 'multibanco:%'
+          AND x.value <> p.primary_poi_type AND x.value IN (${kinds})
+       UNION ALL
+       SELECT area_id, primary_poi_type, lat, lng
+         FROM multibanco_poi
+        WHERE area_id IN (${areas}) AND primary_poi_type IN (${kinds})
+     )`,
+  ).bind(...areaIds, ...types).all<AreaPoint & { area_id: string }>();
+  return results;
+}
+
+/**
+ * The answer. The shortlist says which areas could hold the kinds; the places themselves
+ * say whether they sit close together. Each area is answered with the kinds that do, where
+ * that group is (its centre, the distance to it, its widest gap), and what is missing.
+ * Fewest missing first, nearest first. The group's centre is a straight-line point, never
+ * a road fact; the app shows the area's name only.
+ */
+export async function answerAreas(db: D1Database, rows: AreaTypeRow[], request: AreasRequest): Promise<{ areas: AreaAnswer[]; hasMore: boolean }> {
+  const candidates = shortlistAreas(rows, request);
+  const batch = candidates.slice(0, AREAS_EVALUATE_MAX);
+  const points = await queryAreaPoints(db, batch.map(area => area.id), request.types);
+  const byArea = new Map<string, AreaPoint[]>();
+  for (const point of points) {
+    const list = byArea.get(point.area_id);
+    if (list) list.push(point); else byArea.set(point.area_id, [point]);
+  }
+  const answers: AreaAnswer[] = [];
+  for (const area of batch) {
+    const group = tightestGroup(byArea.get(area.id) ?? [], request.types, AREAS_WALK_LIMIT_M, area);
+    if (!group) continue;
+    const distance = haversineMeters(request.lat, request.lng, group.lat, group.lng);
+    if (distance > request.reach || distance < request.minDistance) continue;
+    answers.push({
+      ...area,
+      lat: group.lat,
+      lng: group.lng,
+      distance: Math.round(distance),
+      found: request.types.filter(type => group.kinds.includes(type)),
+      missing: request.types.filter(type => !group.kinds.includes(type)),
+      span: Math.round(group.spread),
+    });
+  }
+  answers.sort((a, b) => a.missing.length - b.missing.length || a.distance - b.distance);
+  // Areas past the evaluated ones are unknown: say there may be more.
+  return { areas: answers.slice(0, request.limit), hasMore: answers.length > request.limit || candidates.length > batch.length };
 }
 
 /**
