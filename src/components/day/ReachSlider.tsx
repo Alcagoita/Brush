@@ -12,10 +12,12 @@ import { StyleSheet, Text, View, type AccessibilityActionEvent, type GestureResp
 import { useTheme } from '../../theme';
 import { fonts } from '../../theme/tokens';
 import { COPY } from '../../constants/copy';
-import { FIND_REACH_STEPS_M, reachFloor, snapReach, stepReach } from '../../services/findWhere';
+import { FIND_REACH_STEPS_M, snapReach, stepReach } from '../../services/findWhere';
 
 interface ReachSliderProps {
   value: number;
+  /** The floor the search really uses now (it is 0 after "Include the closer ones"). */
+  floor: number;
   onChange: (meters: number) => void;
 }
 
@@ -28,7 +30,7 @@ export function stopAt(x: number, width: number): number {
   return FIND_REACH_STEPS_M[Math.round(ratio * (FIND_REACH_STEPS_M.length - 1))];
 }
 
-export default function ReachSlider({ value, onChange }: ReachSliderProps) {
+export default function ReachSlider({ value, floor, onChange }: ReachSliderProps) {
   const { palette } = useTheme();
   const [width, setWidth] = useState(0);
   const current = snapReach(value);
@@ -50,7 +52,7 @@ export default function ReachSlider({ value, onChange }: ReachSliderProps) {
       accessible
       accessibilityRole="adjustable"
       accessibilityLabel={COPY.goOut.find.reachA11y}
-      accessibilityValue={{ text: COPY.goOut.find.reachValueA11y(km, Math.round(reachFloor(current) / 1000)) }}
+      accessibilityValue={{ text: COPY.goOut.find.reachValueA11y(km, Math.round(floor / 1000)) }}
       accessibilityActions={[{ name: 'increment' }, { name: 'decrement' }]}
       onAccessibilityAction={onAction}
       onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}

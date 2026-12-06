@@ -6,7 +6,7 @@
  * only: GoOutSheetBody draws the card, useGoOut holds the logic.
  */
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -27,6 +27,8 @@ export default function GoOutScreen() {
   const insets = useSafeAreaInsets();
   const navigation = useNavigation<Nav>();
   const goOut = useGoOut({ onDone: () => navigation.goBack(), language });
+  // KAN-528: while the find screen is open, the header back returns to the two choices first.
+  const backRef = useRef<(() => void) | null>(null);
 
   return (
     <KeyboardAvoidingView
@@ -36,7 +38,7 @@ export default function GoOutScreen() {
         <View style={styles.topBar}>
           <Pressable
             style={styles.navBtn}
-            onPress={() => navigation.goBack()}
+            onPress={() => (backRef.current ? backRef.current() : navigation.goBack())}
             hitSlop={4}
             accessibilityRole="button"
             accessibilityLabel={COPY.tripPlannerScreen.backA11y}>
@@ -49,7 +51,7 @@ export default function GoOutScreen() {
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
-        <GoOutSheetBody goOut={goOut} />
+        <GoOutSheetBody goOut={goOut} onBackChange={back => { backRef.current = back; }} />
       </ScrollView>
     </KeyboardAvoidingView>
   );

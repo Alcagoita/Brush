@@ -14,6 +14,10 @@ import type { CloudflareArea } from './cloudflarePoiFunctions';
 
 /** The areas shown at a time. */
 export const FIND_PAGE_SIZE = 3;
+/** The Worker takes at most this many ids to leave out (`AREAS_MAX_EXCLUDE`), so paging stops there: nothing repeats, nothing fails. */
+export const FIND_MAX_SHOWN = 50;
+/** The Worker takes at most this many kinds in one question (`AREAS_MAX_TYPES`). */
+export const FIND_MAX_KINDS = 8;
 /** "A short walk apart": every chosen kind within this many metres of the others. */
 export const AREA_COMPACT_M = 600;
 

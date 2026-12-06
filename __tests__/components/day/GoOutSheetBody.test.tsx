@@ -58,6 +58,8 @@ jest.mock('../../../src/services/poiLlm', () => ({
 
 const mockPoiAll = jest.fn();
 const mockAreas = jest.fn();
+const mockLogTap = jest.fn();
+jest.mock('../../../src/services/analytics', () => ({ logTap: (...args: unknown[]) => mockLogTap(...args) }));
 jest.mock('../../../src/services/cloudflarePoiFunctions', () => ({
   cloudflarePoiAllProxy: (...args: unknown[]) => mockPoiAll(...args),
   cloudflarePoiAreasProxy: (...args: unknown[]) => mockAreas(...args),
@@ -844,7 +846,7 @@ describe('not sure where (KAN-528)', () => {
     await flush();
     expect(screen.getByText('Arroios')).toBeTruthy();
     expect(screen.getByText('Playground')).toBeTruthy();
-    expect(screen.queryByText('Cafe')).toBeNull();
+    expect(screen.queryByText('Café')).toBeNull();
     // Standing there on today's date starts the day now.
     expect(screen.getByText(COPY.goOut.footerHere)).toBeTruthy();
   });
@@ -858,5 +860,93 @@ describe('not sure where (KAN-528)', () => {
     fireEvent.press(screen.getByTestId('go-out-area-a1'));
     await flush();
     expect(screen.getByText(COPY.goOut.footerAhead)).toBeTruthy();
+  });
+
+  it('records one answered event for each accepted answer, with counts only', async () => {
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    fireEvent.press(screen.getByTestId('go-out-kind-playground'));
+    await settleRequest();
+    const answered = mockLogTap.mock.calls.filter(call => call[0] === 'find_place_answered');
+    expect(answered).toHaveLength(2);
+    expect(answered[1][1]).toEqual({ kinds: 2, areas: 1 });
+  });
+
+  it('describes rows by the question they answered until the new answer lands', async () => {
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    mockAreas.mockReturnValue(new Promise(() => {}));
+    fireEvent.press(screen.getByTestId('go-out-kind-playground'));
+    // Two kinds are chosen now, but the row still answers the one that was asked.
+    expect(screen.queryByText(/^Both/)).toBeNull();
+    expect(screen.getByText(/It's there\./)).toBeTruthy();
+  });
+
+  it('lets a superseded answer land nowhere: the change of chips outdates it at once', async () => {
+    let finish: (value: { areas: unknown[]; hasMore: boolean }) => void = () => {};
+    mockAreas.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await act(async () => { jest.advanceTimersByTime(800); });
+    fireEvent.press(screen.getByTestId('go-out-kind-playground'));
+    await act(async () => { finish({ areas: [AREA('old', 'Old', null)], hasMore: false }); });
+    await flush();
+    expect(screen.queryByTestId('go-out-area-old')).toBeNull();
+  });
+
+  it('takes at most eight kinds, and a chosen one can always be taken off', async () => {
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-more'));
+    const kinds = ['cafe', 'playground', 'historical_landmark', 'bakery', 'park', 'pharmacy', 'supermarket', 'restaurant', 'museum'];
+    for (const kind of kinds) { fireEvent.press(screen.getByTestId(`go-out-kind-${kind}`)); }
+    expect(screen.getByTestId('go-out-kind-museum').props.accessibilityState.disabled).toBe(true);
+    expect(screen.getByTestId('go-out-kind-restaurant').props.accessibilityState.checked).toBe(true);
+    fireEvent.press(screen.getByTestId('go-out-kind-restaurant'));
+    expect(screen.getByTestId('go-out-kind-restaurant').props.accessibilityState.checked).toBe(false);
+    await settleRequest();
+    expect((mockAreas.mock.calls[0][3] as string[]).length).toBe(7);
+  });
+
+  it('does not ask for another page of an older question', async () => {
+    mockAreas.mockResolvedValue({ areas: [AREA('a1', 'A', null), AREA('a2', 'B', null), AREA('a3', 'C', null)], hasMore: true });
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    fireEvent.press(screen.getByTestId('go-out-kind-playground'));
+    expect(screen.queryByTestId('go-out-other-areas')).toBeNull();
+    expect(mockAreas).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again when the find screen is opened after a failure', async () => {
+    mockAreas.mockRejectedValueOnce(new Error('offline'));
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    expect(screen.getByTestId('go-out-place')).toBeTruthy();
+    // Leave the field empty: back to the choices, then into find again.
+    fireEvent(screen.getByTestId('go-out-place'), 'blur');
+    fireEvent.press(screen.getByTestId('go-out-not-sure'));
+    await flush();
+    expect(screen.getByTestId('go-out-find')).toBeTruthy();
+    await flush();
+    expect(screen.getByTestId('go-out-area-a1')).toBeTruthy();
+  });
+
+  it('drops a line made from a kind once a late open task is found to cover it', async () => {
+    let finish: (value: { tasks: unknown[] }) => void = () => {};
+    mockEnsureCurrentDay.mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    fireEvent.press(screen.getByTestId('go-out-area-a1'));
+    await flush();
+    expect(screen.getByText('Café')).toBeTruthy();
+    await act(async () => {
+      finish({ tasks: [{ id: 't1', title: 'Coffee beans', done: false, poi: 'cafe', createdAt: { toMillis: () => 1 } }] });
+    });
+    await flush();
+    expect(screen.queryByText('Café')).toBeNull();
   });
 });

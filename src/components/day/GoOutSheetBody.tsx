@@ -22,7 +22,7 @@ import { addLocalDays, dayDateParts, todayISO } from '../../utils/date';
 import { CheckIcon, CloseIcon, PlusIcon } from '../AppIcon';
 import { useFindWhere } from '../../hooks/useFindWhere';
 import { logTap } from '../../services/analytics';
-import { FIND_BASE_KINDS, FIND_MORE_KINDS, FIND_REACH_MAX_M, areaRow, reachLine, stepReach } from '../../services/findWhere';
+import { FIND_BASE_KINDS, FIND_MAX_KINDS, FIND_MORE_KINDS, FIND_REACH_MAX_M, areaRow, reachLine, stepReach } from '../../services/findWhere';
 import ReachSlider from './ReachSlider';
 import MiniCalendar from '../MiniCalendar';
 import DayCard, { DayCardFooterText } from './DayCard';
@@ -91,6 +91,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
 
   const openFind = () => {
     setOfflineNote(false);
+    find.retry();
     setMode('find');
     logTap('find_place_started');
   };
@@ -106,18 +107,12 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
   useEffect(() => {
     if (find.status === 'failed' && mode === 'find') { setOfflineNote(true); setMode('know'); }
   }, [find.status, mode]);
-  useEffect(() => {
-    if (find.status === 'ok' || find.status === 'empty') {
-      logTap('find_place_answered', { kinds: find.kinds.length, areas: find.rows.length });
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [find.status]);
 
   const showField = mode === 'know' && !place;
 
   const chooseArea = (row: ReturnType<typeof areaRow>) => {
-    logTap('find_place_chosen', { kinds: find.kinds.length, found: row.area.found.length, missing: row.area.missing.length });
-    selectArea({ name: row.name, lat: row.area.lat, lng: row.area.lng }, find.kinds);
+    logTap('find_place_chosen', { kinds: find.answeredKinds.length, found: row.area.found.length, missing: row.area.missing.length });
+    selectArea({ name: row.name, lat: row.area.lat, lng: row.area.lng }, find.answeredKinds);
   };
 
   const day = dayWord(date, language);
@@ -228,6 +223,8 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
             <View style={styles.findChips}>
               {[...FIND_BASE_KINDS, ...(find.moreOpen ? FIND_MORE_KINDS : [])].map(kind => {
                 const selected = find.kinds.includes(kind);
+                // At the Worker's limit of kinds only deselecting works.
+                const atLimit = !selected && find.kinds.length >= FIND_MAX_KINDS;
                 return (
                   <Pressable
                     key={kind}
@@ -235,8 +232,9 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                     onPress={() => find.toggleKind(kind)}
                     hitSlop={{ top: 2, bottom: 2 }}
                     accessibilityRole="checkbox"
-                    accessibilityState={{ checked: selected }}
+                    accessibilityState={{ checked: selected, disabled: atLimit }}
                     style={[
+                      atLimit && styles.dim,
                       styles.findChip,
                       selected
                         ? { backgroundColor: palette.text, borderColor: palette.text }
@@ -275,7 +273,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                 <Text style={[styles.actionLabel, { color: palette.text }]}>{COPY.goOut.find.reachAction}</Text>
               </Pressable>
             </View>
-            {reachOpen ? <ReachSlider value={find.reach} onChange={find.setReach} /> : null}
+            {reachOpen ? <ReachSlider value={find.reach} floor={find.floor} onChange={find.setReach} /> : null}
 
             {find.floor > 0 ? (
               <Pressable testID="go-out-include-closer" onPress={find.includeTheCloser} accessibilityRole="button" style={styles.action}>
@@ -289,7 +287,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
               <View style={[styles.answers, { borderTopColor: palette.dayPaperLine }]}>
                 <View style={find.pending && find.rows.length > 0 ? styles.dim : undefined}>
                   {find.rows.map((area, index) => {
-                    const row = areaRow(area, find.kinds.length, kind => placeTypeLabel(kind).toLowerCase());
+                    const row = areaRow(area, find.answeredKinds.length, kind => placeTypeLabel(kind).toLowerCase());
                     return (
                       <Pressable
                         key={row.id}

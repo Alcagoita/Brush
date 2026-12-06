@@ -15,10 +15,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getLastSearchCoords } from '../services/proximity';
 import { cloudflarePoiAreasProxy, type CloudflareArea } from '../services/cloudflarePoiFunctions';
-import { FIND_PAGE_SIZE, FIND_REACH_DEFAULT_M, reachFloor } from '../services/findWhere';
+import { logTap } from '../services/analytics';
+import { FIND_MAX_KINDS, FIND_MAX_SHOWN, FIND_PAGE_SIZE, FIND_REACH_DEFAULT_M, reachFloor } from '../services/findWhere';
 
 export const FIND_DEBOUNCE_MS = 800;
 export const FIND_SLOW_MS = 10_000;
+
+/** What a page of areas was asked: rows are only ever described by this, never by the chips as they are now. */
+interface FindPage { areas: CloudflareArea[]; kinds: string[]; key: string }
+
+const criteriaKey = (kinds: string[], meters: number, floor: number) => `${kinds.join(',')}|${meters}|${floor}`;
 
 export type FindStatus = 'idle' | 'ok' | 'empty' | 'failed';
 
@@ -28,7 +34,7 @@ export function useFindWhere() {
   const [reach, setReachState] = useState(FIND_REACH_DEFAULT_M);
   // "Include the closer ones": the band's floor is dropped for this search only.
   const [includeCloser, setIncludeCloser] = useState(false);
-  const [pages, setPages] = useState<CloudflareArea[][]>([]);
+  const [pages, setPages] = useState<FindPage[]>([]);
   const [pageIndex, setPageIndex] = useState(0);
   const [hasMore, setHasMore] = useState(false);
   const [status, setStatus] = useState<FindStatus>('idle');
@@ -37,7 +43,7 @@ export function useFindWhere() {
   // The user pressed "other areas" and the page that came was short: nothing more is left.
   const [endedShort, setEndedShort] = useState(false);
   const seqRef = useRef(0);
-  const pagesRef = useRef<CloudflareArea[][]>([]);
+  const pagesRef = useRef<FindPage[]>([]);
   pagesRef.current = pages;
 
   /** One request; the newest one wins. `append` adds a page, else starts over. */
@@ -45,7 +51,8 @@ export function useFindWhere() {
     const seq = ++seqRef.current;
     const at = getLastSearchCoords();
     if (!at) { setPending(false); setStatus('failed'); return; }
-    const exclude = append ? pagesRef.current.flat().map(area => area.id) : [];
+    const key = criteriaKey(chosen, meters, floor);
+    const exclude = append ? pagesRef.current.flatMap(page => page.areas.map(area => area.id)) : [];
     setPending(true);
     setSlow(false);
     const slowTimer = setTimeout(() => { if (seq === seqRef.current) { setSlow(true); } }, FIND_SLOW_MS);
@@ -55,17 +62,19 @@ export function useFindWhere() {
         setHasMore(more);
         if (append) {
           if (areas.length > 0) {
-            setPages(prev => [...prev, areas]);
+            setPages(prev => [...prev, { areas, kinds: chosen, key }]);
             setPageIndex(pagesRef.current.length);
           }
           setEndedShort(areas.length < FIND_PAGE_SIZE && !more);
         } else {
-          setPages(areas.length > 0 ? [areas] : []);
+          setPages(areas.length > 0 ? [{ areas, kinds: chosen, key }] : []);
           setPageIndex(0);
           setEndedShort(false);
           setStatus(areas.length > 0 ? 'ok' : 'empty');
         }
         if (append) { setStatus('ok'); }
+        // One per accepted answer, counts only: no names, no places.
+        logTap('find_place_answered', { kinds: chosen.length, areas: areas.length });
       })
       .catch(err => {
         if (seq !== seqRef.current) { return; }
@@ -82,8 +91,9 @@ export function useFindWhere() {
 
   // One request ~800 ms after the last change to the chips, the reach or the floor.
   useEffect(() => {
+    // A change of question outdates any answer still on its way, at once; only the start waits.
+    seqRef.current += 1;
     if (kinds.length === 0) {
-      seqRef.current += 1;
       setPages([]);
       setPageIndex(0);
       setHasMore(false);
@@ -103,24 +113,45 @@ export function useFindWhere() {
   const setReach = useCallback((meters: number) => { setIncludeCloser(false); setReachState(meters); }, []);
 
   const toggleKind = useCallback((kind: string) => {
-    setKinds(prev => (prev.includes(kind) ? prev.filter(k => k !== kind) : [...prev, kind]));
+    setKinds(prev => {
+      if (prev.includes(kind)) { return prev.filter(k => k !== kind); }
+      return prev.length >= FIND_MAX_KINDS ? prev : [...prev, kind];
+    });
   }, []);
+
+  const current = pages[pageIndex];
+  const lastPage = pages[pages.length - 1];
+  const shown = pages.reduce((n, page) => n + page.areas.length, 0);
+  const sameQuestion = lastPage?.key === criteriaKey(kinds, reach, floor);
 
   const showOther = useCallback(() => {
     if (pageIndex < pages.length - 1) { setPageIndex(pageIndex + 1); return; }
-    if (!hasMore || pending) { return; }
+    // Only a page of the question being asked now can lead to another.
+    if (!hasMore || pending || !sameQuestion) { return; }
+    if (shown >= FIND_MAX_SHOWN) { return; }
     run(kinds, reach, floor, true);
-  }, [floor, hasMore, kinds, pageIndex, pages.length, pending, reach, run]);
+  }, [floor, hasMore, kinds, pageIndex, pages.length, pending, reach, run, sameQuestion, shown]);
+
+  /** Coming back to the find screen after a failure: ask again at once. */
+  const retry = useCallback(() => {
+    if (status !== 'failed') { return; }
+    setStatus('idle');
+    if (kinds.length > 0) { run(kinds, reach, floor, false); }
+  }, [floor, kinds, reach, run, status]);
 
   const backToFirst = useCallback(() => { setPageIndex(0); setEndedShort(false); }, []);
 
   return {
     kinds, toggleKind, moreOpen, setMoreOpen,
     reach, setReach, floor, includeCloser, includeTheCloser: () => setIncludeCloser(true),
-    rows: pages[pageIndex] ?? [],
-    pageIndex, showOther, backToFirst,
-    // Never offered when fewer than a full page came back: there is nothing more to show.
-    canShowOther: pageIndex < pages.length - 1 || (hasMore && (pages[pageIndex]?.length ?? 0) >= FIND_PAGE_SIZE),
+    rows: current?.areas ?? [],
+    /** What the rows on screen were asked: they are described by this, never by the chips as they are now. */
+    answeredKinds: current?.kinds ?? [],
+    pageIndex, showOther, backToFirst, retry,
+    // Never offered when fewer than a full page came back, once the Worker's limit of ids to leave out is
+    // reached, or before the question being asked now has its own first page.
+    canShowOther: pageIndex < pages.length - 1
+      || (hasMore && sameQuestion && shown < FIND_MAX_SHOWN && (current?.areas.length ?? 0) >= FIND_PAGE_SIZE),
     status, pending, slow, endedShort,
   };
 }

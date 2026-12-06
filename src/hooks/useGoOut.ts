@@ -54,6 +54,8 @@ export interface GoOutLine {
   poiBrand?: string;
   /** KAN-417: a line already on the day being edited (its task's id). */
   taskId?: string;
+  /** KAN-528: made from a chosen kind of place, not typed; dropped if an open task turns out to cover it. */
+  generated?: boolean;
 }
 
 /**
@@ -152,6 +154,15 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
   }, [query]);
 
   const candidates = useMemo(() => bringAlongCandidates(openTasks), [openTasks]);
+
+  // KAN-528: an area can be chosen before the open tasks are read. A line made from a kind
+  // is dropped once a task is found that already covers it; typed lines stay.
+  useEffect(() => {
+    setLines(prev => {
+      const next = prev.filter(line => !(line.generated && candidates.some(task => task.poi === line.poi)));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [candidates]);
 
   /** Asks about the kinds not yet asked for this place, in one lookup. */
   const ask = useCallback((at: GoOutPlace, kinds: PlaceKind[]) => {
@@ -289,7 +300,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     const covered = (kind: string) => candidates.some(task => task.poi === kind) || lines.some(line => line.poi === kind);
     const added: GoOutLine[] = kinds.filter(kind => !covered(kind)).map(kind => {
       const label = placeTypeLabel(kind);
-      return { key: `line-${lineSeqRef.current++}`, title: label.charAt(0).toUpperCase() + label.slice(1), poi: kind };
+      return { key: `line-${lineSeqRef.current++}`, title: label.charAt(0).toUpperCase() + label.slice(1), poi: kind, generated: true };
     });
     setLines(prev => [...prev, ...added]);
     ask(chosen, [

@@ -4,7 +4,7 @@
  */
 import { getCopyLanguage, setCopyLanguage, COPY } from '../../src/constants/copy';
 import {
-  FIND_BASE_KINDS, FIND_MORE_KINDS, FIND_REACH_DEFAULT_M, FIND_REACH_STEPS_M,
+  FIND_BASE_KINDS, FIND_MAX_KINDS, FIND_MAX_SHOWN, FIND_MORE_KINDS, FIND_REACH_DEFAULT_M, FIND_REACH_STEPS_M,
   areaLine, areaRow, cityPlacement, reachFloor, reachLine, snapReach, stepReach,
 } from '../../src/services/findWhere';
 import type { CloudflareArea } from '../../src/services/cloudflarePoiFunctions';
@@ -135,6 +135,13 @@ describe('the sentence under an area (pt-PT)', () => {
     expect(reachLine(25_000, null)).toBe('Entre cerca de 15 e 25 km daqui');
     expect(reachLine(50_000, null)).toBe('Entre cerca de 25 e 50 km daqui, o mais longe que procuro');
     expect(COPY.goOut.find.about(960)).toBe('Cerca de 1 km');
+  });
+});
+
+describe('the Worker\'s limits', () => {
+  it('are met by the app, so no request is refused', () => {
+    expect(FIND_MAX_KINDS).toBe(8);
+    expect(FIND_MAX_SHOWN).toBe(50);
   });
 });
 
