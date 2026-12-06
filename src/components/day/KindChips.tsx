@@ -45,7 +45,7 @@ export default function KindChips({ selected, onToggle, locked = [], frozen = fa
           <Pressable
             key={kind}
             testID={`${idPrefix}-${kind}`}
-            onPress={() => onToggle(kind)}
+            onPress={() => { if (!disabled) { onToggle(kind); } }}
             hitSlop={{ top: 2, bottom: 2 }}
             accessibilityRole="checkbox"
             accessibilityState={{ checked: on, disabled }}
