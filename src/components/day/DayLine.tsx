@@ -22,9 +22,11 @@ interface DayLineProps {
   sub?: string;
   brushed?: boolean;
   onToggle?: () => void;
+  /** The making sheet's rows: no rule above and no circle, only the words. */
+  bare?: boolean;
 }
 
-export default function DayLine({ title, sub, brushed = false, onToggle }: DayLineProps) {
+export default function DayLine({ title, sub, brushed = false, onToggle, bare = false }: DayLineProps) {
   const { palette } = useTheme();
   const [titleWidth, setTitleWidth] = useState(0);
 
@@ -42,8 +44,8 @@ export default function DayLine({ title, sub, brushed = false, onToggle }: DayLi
   );
 
   return (
-    <View style={[styles.line, { borderTopColor: palette.dayPaperLine }]}>
-      {onToggle ? (
+    <View style={[styles.line, bare ? styles.bare : { borderTopColor: palette.dayPaperLine }]}>
+      {bare ? null : onToggle ? (
         <Pressable
           onPress={onToggle}
           // 22 + 11 * 2 = a 44 pt target around the circle, without making the line taller.
@@ -85,6 +87,7 @@ const styles = StyleSheet.create({
     borderTopWidth:  1,
     paddingVertical: 8,
   },
+  bare: { borderTopWidth: 0 },
   // Same circle as TaskRow's checkbox.
   circle: {
     width:        22,

@@ -19,7 +19,7 @@ import { fonts, radius } from '../../theme/tokens';
 import { COPY } from '../../constants/copy';
 import { placeTypeLabel } from './placeTypeLabel';
 import { addLocalDays, dayDateParts, todayISO } from '../../utils/date';
-import { CheckIcon, CloseIcon } from '../AppIcon';
+import { CheckIcon, ChevronRightIcon, CloseIcon } from '../AppIcon';
 import { useFindWhere } from '../../hooks/useFindWhere';
 import { logTap } from '../../services/analytics';
 import { FIND_BASE_KINDS, FIND_MAX_KINDS, FIND_MORE_KINDS, FIND_REACH_MAX_M, areaRow, reachLine, stepReach } from '../../services/findWhere';
@@ -246,7 +246,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                       styles.findChip,
                       selected
                         ? { backgroundColor: palette.text, borderColor: palette.text }
-                        : { backgroundColor: palette.surface2, borderColor: palette.dayPaperLine },
+                        : { backgroundColor: palette.bg, borderColor: palette.dayPaperLine },
                     ]}>
                     <Text style={[styles.findChipLabel, { color: selected ? palette.bg : palette.text }]}>
                       {cap(placeTypeLabel(kind))}
@@ -260,8 +260,8 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                 hitSlop={{ top: 2, bottom: 2 }}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: find.moreOpen }}
-                style={[styles.findChip, { borderColor: palette.dayPaperLine }]}>
-                <Text style={[styles.findChipLabel, { color: palette.muted }]}>
+                style={[styles.findChip, { backgroundColor: palette.bg, borderColor: palette.dayPaperLine }]}>
+                <Text style={[styles.findChipLabel, styles.findMoreLabel, { color: palette.text }]}>
                   {find.moreOpen ? COPY.goOut.find.fewer : COPY.goOut.find.more}
                 </Text>
               </Pressable>
@@ -396,7 +396,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                       styles.findChip,
                       selected
                         ? { backgroundColor: palette.text, borderColor: palette.text }
-                        : { backgroundColor: palette.surface2, borderColor: palette.dayPaperLine },
+                        : { backgroundColor: palette.bg, borderColor: palette.dayPaperLine },
                     ]}>
                     <Text style={[styles.findChipLabel, { color: selected ? palette.bg : palette.text }]}>
                       {w.label()}
@@ -410,25 +410,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
 
         {place ? (
           <>
-            {lines.map(line => (
-              <View key={line.key} style={styles.lineRow}>
-                <View style={styles.lineBody}>
-                  <DayLine
-                    title={line.title}
-                    sub={line.poi ? answerFor(line, placeTypeLabel(line.poi)) : undefined}
-                  />
-                </View>
-                <Pressable
-                  onPress={() => removeLine(line.key)}
-                  hitSlop={11}
-                  accessibilityRole="button"
-                  accessibilityLabel={COPY.goOut.removeLineA11y(line.title)}>
-                  <CloseIcon color={palette.muted} size={18} />
-                </Pressable>
-              </View>
-            ))}
-
-            <View style={[styles.addKinds, { borderTopColor: palette.dayPaperLine }]}>
+            <View style={styles.addKinds}>
               <Text style={[styles.findQuestion, { color: palette.text }]}>{COPY.goOut.lineQuestion}</Text>
               <KindChips
                 idPrefix="go-out-line-kind"
@@ -437,16 +419,41 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
               />
             </View>
 
+            <View style={styles.chosen}>
+            {lines.map(line => (
+              <View key={line.key} style={styles.lineRow}>
+                <View style={styles.lineBody}>
+                  <DayLine
+                    bare
+                    title={line.title}
+                    sub={line.poi ? answerFor(line, placeTypeLabel(line.poi)) : undefined}
+                  />
+                </View>
+                <Pressable
+                  onPress={() => removeLine(line.key)}
+                  hitSlop={13}
+                  accessibilityRole="button"
+                  accessibilityLabel={COPY.goOut.removeLineA11y(line.title)}>
+                  <CloseIcon color={palette.muted} size={18} />
+                </Pressable>
+              </View>
+            ))}
+            </View>
+
             {offered.length > 0 ? (
-              <View style={[styles.bring, { borderTopColor: palette.dayPaperLine }]}>
+              <View style={styles.bring}>
                 <Pressable
                   testID="go-out-bring-along"
                   onPress={() => setBringOpen(open => !open)}
                   accessibilityRole="button"
-                  accessibilityState={{ expanded: bringOpen }}>
-                  <Text style={[styles.bringLabel, { color: palette.text }]}>
+                  accessibilityState={{ expanded: bringOpen }}
+                  style={styles.bringAction}>
+                  <Text style={[styles.bringLabel, { color: palette.tabBack }]}>
                     {COPY.goOut.bringAlong(offered.length)}
                   </Text>
+                  <View style={bringOpen ? styles.chevronOpen : undefined}>
+                    <ChevronRightIcon color={palette.tabBack} size={16} />
+                  </View>
                 </Pressable>
                 {bringOpen ? offered.map(task => {
                   const on = ticked.has(task.id);
@@ -519,6 +526,7 @@ const styles = StyleSheet.create({
   findQuestion: { fontSize: 15, fontFamily: fonts.families.medium, letterSpacing: -0.15, marginBottom: 12 },
   findChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   findChip: { borderWidth: 1, borderRadius: radius.chip, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center' },
+  findMoreLabel: { fontFamily: fonts.families.regular },
   findChipLabel: { fontSize: 14, fontFamily: fonts.families.medium },
   reachRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, minHeight: 44 },
   reachText: { flex: 1, fontSize: 13.5, lineHeight: 19, fontFamily: fonts.families.regular, fontVariant: ['tabular-nums'] },
@@ -555,9 +563,13 @@ const styles = StyleSheet.create({
   chipLabel: { fontSize: 14, fontFamily: fonts.families.medium },
   lineRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   lineBody: { flex: 1 },
-  addKinds: { borderTopWidth: 1, marginTop: 4, paddingTop: 16 },
-  bring: { borderTopWidth: 1, marginTop: 8, paddingTop: 8, gap: 4 },
-  bringLabel: { fontSize: 15, fontFamily: fonts.families.medium, paddingVertical: 12 },
+  addKinds: { paddingTop: 20 },
+  chosen: { marginTop: 12, gap: 4 },
+  // A quiet offer, not a heading: no rules, small, regular.
+  bring: { marginTop: 12, gap: 4 },
+  bringAction: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, alignSelf: 'flex-start' },
+  bringLabel: { fontSize: 13.5, lineHeight: 19, fontFamily: fonts.families.regular, flexShrink: 1 },
+  chevronOpen: { transform: [{ rotate: '90deg' }] },
   tickRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
   tickBox: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   tickTitle: { flex: 1, fontSize: 14.5, fontFamily: fonts.families.regular },

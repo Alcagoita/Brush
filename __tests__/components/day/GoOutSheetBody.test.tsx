@@ -309,6 +309,17 @@ describe('a line is a kind of place, never typed (KAN-418)', () => {
     expect(screen.getByTestId('go-out-line-kind-park').props.accessibilityState).toEqual(expect.objectContaining({ checked: false }));
   });
 
+  it('puts the chosen lines below the chips, so nothing under the finger moves', async () => {
+    render(<Harness />);
+    await choose(BELEM);
+    await addKind('park');
+    const y = (id: string) => screen.UNSAFE_root.findAll((n: { props: { testID?: string } }) => n.props.testID === id)[0];
+    const tree = JSON.stringify(screen.toJSON());
+    // The making sheet's rows are only words: no circle that looks tappable.
+    expect(y('day-line-circle')).toBeUndefined();
+    expect(tree.indexOf('go-out-line-kind-park')).toBeLessThan(tree.lastIndexOf('Park'));
+  });
+
   it('shows the kinds chosen in "Not sure where" as selected', async () => {
     mockAreas.mockResolvedValue({ areas: [AREA('a1', 'Arroios', 'Lisboa', { found: ['park'] })], hasMore: false });
     await openFind();

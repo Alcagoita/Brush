@@ -54,7 +54,7 @@ export default function KindChips({ selected, onToggle, locked = [], frozen = fa
               styles.chip,
               on
                 ? { backgroundColor: palette.text, borderColor: palette.text }
-                : { backgroundColor: palette.surface2, borderColor: palette.dayPaperLine },
+                : { backgroundColor: palette.bg, borderColor: palette.dayPaperLine },
             ]}>
             <Text style={[styles.label, { color: on ? palette.bg : palette.text }]}>
               {cap(placeTypeLabel(kind))}
@@ -68,8 +68,8 @@ export default function KindChips({ selected, onToggle, locked = [], frozen = fa
         hitSlop={{ top: 2, bottom: 2 }}
         accessibilityRole="button"
         accessibilityState={{ expanded: moreOpen }}
-        style={[styles.chip, { borderColor: palette.dayPaperLine }]}>
-        <Text style={[styles.label, { color: palette.muted }]}>
+        style={[styles.chip, { backgroundColor: palette.bg, borderColor: palette.dayPaperLine }]}>
+        <Text style={[styles.label, styles.moreLabel, { color: palette.text }]}>
           {moreOpen ? COPY.goOut.find.fewer : COPY.goOut.find.more}
         </Text>
       </Pressable>
@@ -81,5 +81,7 @@ const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   chip: { borderWidth: 1, borderRadius: radius.chip, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center' },
   label: { fontSize: 14, fontFamily: fonts.families.medium },
+  // "More" is the odd one out: same chip, regular weight.
+  moreLabel: { fontFamily: fonts.families.regular },
   dim: { opacity: 0.6 },
 });
