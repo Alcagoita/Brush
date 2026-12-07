@@ -28,9 +28,17 @@ export function dayAreaId(outingId: string): string {
 
 /** Centres of downloads still running, so two days in one area start one download. */
 const inFlight: { lat: number; lng: number }[] = [];
+/** A day whose download is still running: the expiry its rows must end with (a date edit meanwhile). */
+const latestExpiry = new Map<string, number>();
 
 export function __resetDayAreaForTests(): void {
   inFlight.length = 0;
+  latestExpiry.clear();
+}
+
+function release(at: { lat: number; lng: number }): void {
+  const index = inFlight.indexOf(at);
+  if (index >= 0) { inFlight.splice(index, 1); }
 }
 
 async function canDownload(): Promise<boolean> {
@@ -45,6 +53,16 @@ async function canDownload(): Promise<boolean> {
 }
 
 /**
+ * The day's date changed: whatever was learned for it now expires at the new
+ * date + 5 days. Rows still being downloaded take it when they land.
+ */
+export function moveDayAreaExpiry(outingId: string, date: string): void {
+  const expiresAt = computeTripExpiresAt(date);
+  setAreaExpiry(dayAreaId(outingId), expiresAt);
+  if (latestExpiry.has(outingId)) { latestExpiry.set(outingId, expiresAt); }
+}
+
+/**
  * Starts learning a day's place when the phone holds nothing there. Returns
  * true only when a download really started, which is what lets Keep say
  * "I'll get to know it before then". The download itself is never awaited.
@@ -54,20 +72,28 @@ export async function learnDayArea(
   center: { lat: number; lng: number },
   date: string,
 ): Promise<boolean> {
-  const expiresAt = computeTripExpiresAt(date);
   // Already learned for this day (a date edit): the expiry follows the date.
-  setAreaExpiry(dayAreaId(outingId), expiresAt);
+  moveDayAreaExpiry(outingId, date);
   if (hasCachedPlacesNear(center.lat, center.lng, DAY_AREA_RADIUS_M)) { return false; }
   if (inFlight.some(at => getDistanceMeters(at.lat, at.lng, center.lat, center.lng) <= DAY_AREA_RADIUS_M)) { return false; }
-  if (!(await canDownload())) { return false; }
 
+  // Reserved before the network check, so a call made meanwhile sees it.
   const at = { lat: center.lat, lng: center.lng };
   inFlight.push(at);
-  downloadTripAreaWithCloudflare(at, DAY_AREA_RADIUS_M, dayAreaId(outingId), expiresAt)
+  if (!(await canDownload())) { release(at); return false; }
+
+  const id = dayAreaId(outingId);
+  const expiresAt = computeTripExpiresAt(date);
+  latestExpiry.set(outingId, expiresAt);
+  downloadTripAreaWithCloudflare(at, DAY_AREA_RADIUS_M, id, expiresAt)
+    .then(() => {
+      const latest = latestExpiry.get(outingId);
+      if (latest != null && latest !== expiresAt) { setAreaExpiry(id, latest); }
+    })
     .catch(err => console.warn('[dayArea] learning a day out place failed', err))
     .finally(() => {
-      const index = inFlight.indexOf(at);
-      if (index >= 0) { inFlight.splice(index, 1); }
+      release(at);
+      latestExpiry.delete(outingId);
     });
   return true;
 }

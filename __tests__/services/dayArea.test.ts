@@ -18,7 +18,7 @@ jest.mock('../../src/services/tripDownload', () => ({
   downloadTripAreaWithCloudflare: (...a: unknown[]) => mockDownload(...a),
 }));
 
-import { __resetDayAreaForTests, dayAreaId, learnDayArea, learnWaitingDayAreas } from '../../src/services/dayArea';
+import { __resetDayAreaForTests, dayAreaId, learnDayArea, learnWaitingDayAreas, moveDayAreaExpiry } from '../../src/services/dayArea';
 import { DAY_AREA_RADIUS_M } from '../../src/services/dayOut';
 import { computeTripExpiresAt } from '../../src/services/tripDownload';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
@@ -95,6 +95,35 @@ it('a failed fetch frees the area, so a later try can learn it', async () => {
 it('moves the expiry of an area already learned for the day when its date changes', async () => {
   mockHeld.mockReturnValue(true);
   await learnDayArea('o-1', FARO, '2026-12-27');
+  expect(mockSetExpiry).toHaveBeenCalledWith('day:o-1', computeTripExpiresAt('2026-12-27'));
+});
+
+it('two calls at once for one area start one download, even while the network check runs (review)', async () => {
+  let answer: (v: unknown) => void = () => {};
+  mockFetchNet.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+  const first = learnDayArea('o-1', FARO, '2026-12-20');
+  const second = learnDayArea('o-2', north(FARO, 500), '2026-12-21');
+  answer({ isConnected: true, type: 'wifi' });
+  await expect(first).resolves.toBe(true);
+  await expect(second).resolves.toBe(false);
+  expect(mockDownload).toHaveBeenCalledTimes(1);
+});
+
+it('frees the area when the network check says no', async () => {
+  mockFetchNet.mockResolvedValueOnce({ isConnected: false, type: 'none' });
+  await expect(learnDayArea('o-1', FARO, '2026-12-20')).resolves.toBe(false);
+  await expect(learnDayArea('o-1', FARO, '2026-12-20')).resolves.toBe(true);
+  expect(mockDownload).toHaveBeenCalledTimes(1);
+});
+
+it('a date edited while the download runs is the expiry the rows end with (review)', async () => {
+  let land: (v: unknown) => void = () => {};
+  mockDownload.mockReturnValueOnce(new Promise(resolve => { land = resolve; }));
+  await learnDayArea('o-1', FARO, '2026-12-20');
+  moveDayAreaExpiry('o-1', '2026-12-27');
+  mockSetExpiry.mockClear();
+  land({ placesWritten: 12 });
+  await new Promise(resolve => setImmediate(resolve));
   expect(mockSetExpiry).toHaveBeenCalledWith('day:o-1', computeTripExpiresAt('2026-12-27'));
 });
 

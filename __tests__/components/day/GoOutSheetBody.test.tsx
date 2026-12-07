@@ -63,8 +63,10 @@ jest.mock('../../../src/services/cloudflarePoiFunctions', () => ({
 }));
 jest.mock('../../../src/services/habitatCache');
 const mockLearnDayArea = jest.fn();
+const mockMoveDayAreaExpiry = jest.fn();
 jest.mock('../../../src/services/dayArea', () => ({
   learnDayArea: (...args: unknown[]) => mockLearnDayArea(...args),
+  moveDayAreaExpiry: (...args: unknown[]) => mockMoveDayAreaExpiry(...args),
 }));
 
 const mockCreateOuting = jest.fn();
