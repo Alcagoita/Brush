@@ -129,7 +129,10 @@ export async function startLandmarkCleanup(
       `INSERT INTO landmark_cleanup_scope (run_id, area_key, name, seq, min_lat, max_lat, min_lng, max_lng, status, report_r2_key)
        SELECT ?, area_key, name, seq, min_lat, max_lat, min_lng, max_lng, 'pending', report_r2_key
        FROM landmark_cleanup_scope
-       WHERE run_id = ? AND status = 'completed' AND held_reason IS NULL AND to_remove > 0
+       WHERE run_id = ? AND status = 'completed' AND held_reason IS NULL
+         -- 'reviewed' also adds second types, which a dry run counts in no column: every finished, not-held area
+         -- is emitted (an area with nothing to apply returns at once). 'safe' and 'all' only remove.
+         AND (to_remove > 0 OR ? = 'reviewed')
          -- an area an earlier emit of this dry run already finished is not emitted again —
          -- unless that emit covered less ('safe' before 'all'): then 'all' still owes it.
          -- 'reviewed' is never skipped: the owner may approve more categories later, and it is idempotent.
@@ -138,7 +141,7 @@ export async function startLandmarkCleanup(
            WHERE r.mode = 'emit' AND r.source_run_id = ? AND s.status = 'completed'
              AND (r.emit_filter = 'all' OR (r.emit_filter = ? AND ? <> 'reviewed')))
        ORDER BY seq LIMIT ?`,
-    ).bind(runId, options.sourceRunId, options.sourceRunId, emitFilter, emitFilter, options.areaLimit ?? -1));
+    ).bind(runId, options.sourceRunId, emitFilter, options.sourceRunId, emitFilter, emitFilter, options.areaLimit ?? -1));
   }
   try {
     await env.REGISTRY_DB.batch(statements);

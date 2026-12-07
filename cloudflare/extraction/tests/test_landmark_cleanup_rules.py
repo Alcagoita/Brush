@@ -259,6 +259,12 @@ class KAN572SecondTypeTest(unittest.TestCase):
                      'Parque Infantil do Sobralinho', 'Parque de merendas do Areeiro']:
             self.assertEqual(self.kind(name)[1], True, name)
 
+    def test_a_held_name_holds_with_a_qualifier_but_not_as_a_part_of_another_word(self):
+        for name in ['Ponte de Lima - Portugal', 'Ponte da Barca, Minho', 'Lagoa de Albufeira Norte']:
+            self.assertEqual(self.kind(name), ('bridge' if name.startswith('Ponte') else 'lake', True), name)
+        for name in ['Ponte de Limassol', 'Ponte Romana', 'Ponte Romana de Lima', 'Lagoa de Albufeiras']:
+            self.assertEqual(self.kind(name)[1], False, name)
+
     def test_no_lead_word_or_not_a_landmark_row_gets_nothing(self):
         self.assertIsNone(self.kind('Parque Nacional da Peneda-Gerês'))
         self.assertIsNone(self.kind('Castelo de São Jorge'))

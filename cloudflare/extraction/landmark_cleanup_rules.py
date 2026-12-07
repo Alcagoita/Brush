@@ -105,7 +105,10 @@ def second_type(row, rules=None):
     kind = second['lead'].get(text.split(' ')[0]) if text else None
     if kind is None or text.startswith(second['skip_prefix']):
         return None
-    return kind, text in second['hold_names'] or text.startswith(second['hold_prefix'])
+    # A held name holds as a whole leading phrase: "Ponte de Lima - Portugal" is the town too,
+    # "Ponte Romana" is not (a plain `startswith` would also catch "Ponte de Limassol").
+    held_name = any(text == h or text.startswith(h + ' ') for h in second['hold_names'])
+    return kind, held_name or text.startswith(second['hold_prefix'])
 
 
 def approved(cat, rules=None):
