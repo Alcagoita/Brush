@@ -93,7 +93,8 @@ class NonLandmarkTest(unittest.TestCase):
         shipped = rules.load_rules()
         self.assertTrue(shipped['anchors'] and shipped['patterns'])
         self.assertEqual(shipped['approved'], {'alias', 'misplaced', 'event', 'commerce', 'promo', 'foreign',
-                                               'housing', 'parish', 'business', 'civic', 'second-type'})  # owner, 2026-12-06 and 12-07
+                                               'housing', 'parish', 'business', 'civic', 'second-type',
+                                               'neighbourhood', 'private-house', 'shop-club', 'odd-name', 'place-name'})  # owner, 2026-12-06 and 12-07
 
 
 class DecideTest(unittest.TestCase):
@@ -209,6 +210,36 @@ class KAN572PatternTest(unittest.TestCase):
 
     def test_only_landmark_and_viewpoint_rows_are_judged(self):
         self.assertIsNone(rules.non_landmark(row('x', 'Condomínio Sereno', 38.7, -9.1, type_='church'), SHIPPED))
+
+
+class KAN572NamesTest(unittest.TestCase):
+    def cat(self, name, **extra):
+        hit = rules.non_landmark(row('x', name, 38.7, -9.1, **extra), SHIPPED)
+        return hit[0] if hit else None
+
+    def test_the_reviewed_names_hide_with_their_category(self):
+        for name, cat in [('Bairro da Covina', 'neighbourhood'), ('Alameda Santo André', 'neighbourhood'),
+                          ('Moradia Alves Soares', 'private-house'), ('Marilu Cabeleireiro', 'shop-club'),
+                          ('Casa do Futebol Clube do Porto', 'shop-club'), ('GIL', 'odd-name'), ('Sr. Vinho', 'odd-name'),
+                          ('Coimbra', 'place-name'), ('coimbra', 'place-name'), ('Queluz', 'place-name')]:
+            self.assertEqual(self.cat(name), cat, name)
+
+    def test_names_the_owner_held_or_left_out_stay(self):
+        for name in ['Bairro Alto', 'Bairro da Lapa', 'Alameda - Fonte Luminosa', 'Monsaraz', 'Sortelha', 'Cruzeiro', 'Vale do Côa',
+                     'Santo André', 'Palace Hotel do Bussaco', 'Antigo Clube Inglês', 'Doutor António Granja', 'Cabo da Roca']:
+            self.assertIsNone(self.cat(name), name)
+
+    def test_a_name_matches_whole_not_a_part(self):
+        self.assertIsNone(self.cat('Castelo de Coimbra'))
+        self.assertIsNone(self.cat('Quinta de Queluz'))
+
+    def test_only_landmark_and_viewpoint_rows_are_judged(self):
+        self.assertIsNone(self.cat('Coimbra', type_='church'))
+        self.assertEqual(self.cat('Coimbra', type_='viewpoint'), 'place-name')
+
+    def test_every_reviewed_category_is_approved_in_the_shipped_file(self):
+        names = {b['cat'] for b in json.load(open(rules.RULES_PATH, encoding='utf-8'))['non_landmark_names']}
+        self.assertTrue(names <= SHIPPED['approved'])
 
 
 class KAN572SecondTypeTest(unittest.TestCase):

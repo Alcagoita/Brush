@@ -39,12 +39,16 @@ def load_rules(path=RULES_PATH):
     for a in data['anchors']:
         anchors.append({**a, 'variants': {folded(n) for n in a['names']} - {''}})
     patterns = [{**p, 'compiled': re.compile(p['regex'], 0 if p.get('case_sensitive') else re.I)} for p in data['non_landmark']]
+    names = {}
+    for block in data.get('non_landmark_names') or []:
+        for n in block['names']:
+            names.setdefault(folded(n), (block['cat'], block['why'], block['id']))
     st = data.get('second_types') or {}
     second = {'lead': {w: kind for kind, words in (st.get('lead') or {}).items() for w in words},
               'skip_prefix': tuple(st.get('skip_prefix') or ()), 'hold_names': set(st.get('hold_names') or ()),
               'hold_prefix': tuple(st.get('hold_prefix') or ())}
     return {'approved': {k for k, v in data['approved'].items() if v}, 'anchors': anchors, 'patterns': patterns,
-            'second': second}
+            'second': second, 'names': names}
 
 
 RULES = load_rules()
@@ -86,7 +90,7 @@ def non_landmark(row, rules=None):
     for p in rules['patterns']:
         if p['compiled'].search(text if p.get('folded') else name):
             return p['cat'], p['why'], p['id']
-    return None
+    return (rules.get('names') or {}).get(text)
 
 
 def second_type(row, rules=None):
