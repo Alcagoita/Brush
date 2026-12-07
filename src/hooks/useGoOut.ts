@@ -36,6 +36,7 @@ import {
 } from '../services/firestore';
 import { isKeepsake } from '../services/dayMemory';
 import { keptLine } from '../services/dayBefore';
+import { learnDayArea } from '../services/dayArea';
 import { cancelDayMorning, ensureNotificationPermission, scheduleDayMorning } from '../services/notifications';
 import { placeTypeLabel } from '../components/day/placeTypeLabel';
 import { useToastStore } from '../store/toastStore';
@@ -421,7 +422,17 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
       } catch (err) {
         console.warn('[useGoOut] morning notification failed', err);
       }
-      useToastStore.getState().showToast(keptLine(at.name, date, here, todayISO(), language === 'pt-PT' ? 'pt-PT' : 'en'));
+      // KAN-567: a day ahead in a place the phone knows nothing about starts
+      // learning it now. Never a reason to fail the save.
+      let learning = false;
+      if (!here && outingId) {
+        try {
+          learning = await learnDayArea(outingId, { lat: at.lat, lng: at.lng }, date);
+        } catch (err) {
+          console.warn('[useGoOut] learning the place failed', err);
+        }
+      }
+      useToastStore.getState().showToast(keptLine(at.name, date, here, todayISO(), language === 'pt-PT' ? 'pt-PT' : 'en', learning));
       onDone();
     } catch (err) {
       console.warn('[useGoOut] save failed', err);

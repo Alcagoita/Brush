@@ -37,6 +37,8 @@ const capFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
  * KAN-573 — what Keep says, so the user knows where the day went: standing
  * there (it is on Today now), inside the row window (it shows on Today from
  * DAY_SOON_DAYS before), or further ahead (it waits in Places I know).
+ * KAN-567: when Keep started learning the place (`learning`), the second
+ * sentence says so instead, on either side of the row window.
  */
 export function keptLine(
   place: string,
@@ -44,18 +46,20 @@ export function keptLine(
   here: boolean,
   today: string,
   language: 'en' | 'pt-PT',
+  learning = false,
 ): string {
   if (here) { return COPY.goOut.keptHere(place); }
   const gap = daysUntil(date, today);
-  if (gap <= DAY_SOON_DAYS) {
-    const day = gap <= 0
+  const soon = gap <= DAY_SOON_DAYS;
+  const day = !soon
+    ? capFirst(dayDateParts(date, language).full)
+    : gap <= 0
       ? COPY.goOut.dayToday
       : gap === 1
         ? COPY.goOut.dayTomorrow
         : capFirst(weekdayName(date, language));
-    return COPY.goOut.keptSoon(day, place);
-  }
-  return COPY.goOut.keptLater(capFirst(dayDateParts(date, language).full), place);
+  if (learning) { return COPY.goOut.keptLearning(day, place); }
+  return soon ? COPY.goOut.keptSoon(day, place) : COPY.goOut.keptLater(day, place);
 }
 
 /** The nearest waiting day inside the window, or null. Days arrived at or ended are never here. */
