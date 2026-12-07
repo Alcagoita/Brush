@@ -187,7 +187,26 @@ describe('KAN-461 landmark cleanup job', () => {
     await call(env, post('/internal/landmark-cleanup/batch-release', { runId: first.body.runId, workerId: 'r' }));
     const second = await call(env, post('/internal/landmark-cleanup/start', { countryCode: 'PT', mode: 'emit', sourceRunId: runId, emitFilter: 'reviewed' }));
     expect(second.body.started).toBe(true);
-    expect(second.body.counts.total).toBe(2);
+    expect(second.body.counts.total).toBe(3);
+  });
+
+  it("a 'reviewed' emit also takes an area with nothing to remove, because it may hold second types; 'safe' does not (KAN-572)", async () => {
+    const env = envFor(testDb());
+    const { runId } = await finishDryRun(env);                       // relation/2 finished with toRemove 0
+    const reviewed = await call(env, post('/internal/landmark-cleanup/start', { countryCode: 'PT', mode: 'emit', sourceRunId: runId, emitFilter: 'reviewed' }));
+    const claim = await call(env, post('/internal/landmark-cleanup/claim', { runId: reviewed.body.runId, workerId: 'r', batchSize: 10, jobVersion: V }));
+    const keys = (claim.body.scopes as Array<{ areaKey: string }>).map(s => s.areaKey);
+    expect(keys).toContain('relation/2');
+    expect(keys).not.toContain('relation/3');                        // held stays out
+    await call(env, post('/internal/landmark-cleanup/batch-release', { runId: reviewed.body.runId, workerId: 'r' }));
+  });
+
+  it("a 'safe' emit leaves out an area with nothing to remove", async () => {
+    const env = envFor(testDb());
+    const { runId } = await finishDryRun(env);
+    const safe = await call(env, post('/internal/landmark-cleanup/start', { countryCode: 'PT', mode: 'emit', sourceRunId: runId, emitFilter: 'safe' }));
+    const claim = await call(env, post('/internal/landmark-cleanup/claim', { runId: safe.body.runId, workerId: 's', batchSize: 10, jobVersion: V }));
+    expect((claim.body.scopes as Array<{ areaKey: string }>).map(s => s.areaKey)).not.toContain('relation/2');
   });
 
   it('a completion retried after a lost response is accepted once recorded', async () => {

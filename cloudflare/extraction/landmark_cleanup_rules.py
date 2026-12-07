@@ -39,7 +39,16 @@ def load_rules(path=RULES_PATH):
     for a in data['anchors']:
         anchors.append({**a, 'variants': {folded(n) for n in a['names']} - {''}})
     patterns = [{**p, 'compiled': re.compile(p['regex'], 0 if p.get('case_sensitive') else re.I)} for p in data['non_landmark']]
-    return {'approved': {k for k, v in data['approved'].items() if v}, 'anchors': anchors, 'patterns': patterns}
+    names = {}
+    for block in data.get('non_landmark_names') or []:
+        for n in block['names']:
+            names.setdefault(folded(n), (block['cat'], block['why'], block['id']))
+    st = data.get('second_types') or {}
+    second = {'lead': {w: kind for kind, words in (st.get('lead') or {}).items() for w in words},
+              'skip_prefix': tuple(st.get('skip_prefix') or ()), 'hold_names': set(st.get('hold_names') or ()),
+              'hold_prefix': tuple(st.get('hold_prefix') or ())}
+    return {'approved': {k for k, v in data['approved'].items() if v}, 'anchors': anchors, 'patterns': patterns,
+            'second': second, 'names': names}
 
 
 RULES = load_rules()
@@ -76,10 +85,30 @@ def non_landmark(row, rules=None):
     rules = rules or RULES
     if row.get('type') not in NON_LANDMARK_TYPES:
         return None
+    name = row['name'] or ''
+    text = folded(name)
     for p in rules['patterns']:
-        if p['compiled'].search(row['name'] or ''):
+        if p['compiled'].search(text if p.get('folded') else name):
             return p['cat'], p['why'], p['id']
-    return None
+    return (rules.get('names') or {}).get(text)
+
+
+def second_type(row, rules=None):
+    """KAN-572: (type, held) for a landmark row whose name starts with another type's word, else None.
+
+    The row keeps landmark as its primary type; the answer is the second type to add. `held` is True for
+    a name that looks like the word but is a town or another kind of place: it gets nothing (doubt means skip)."""
+    second = (rules or RULES)['second']
+    if row.get('type') != 'historical_landmark':
+        return None
+    text = folded(row['name'] or '')
+    kind = second['lead'].get(text.split(' ')[0]) if text else None
+    if kind is None or text.startswith(second['skip_prefix']):
+        return None
+    # A held name holds as a whole leading phrase: "Ponte de Lima - Portugal" is the town too,
+    # "Ponte Romana" is not (a plain `startswith` would also catch "Ponte de Limassol").
+    held_name = any(text == h or text.startswith(h + ' ') for h in second['hold_names'])
+    return kind, held_name or text.startswith(second['hold_prefix'])
 
 
 def approved(cat, rules=None):

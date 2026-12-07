@@ -44,7 +44,7 @@ from classify_and_load import sql_escape  # noqa: E402
 # The Worker hands areas only to a container running at least the version it
 # requires (src/landmarkCleanup.ts LANDMARK_CLEANUP_JOB_VERSION). Bump both
 # together whenever the job's behaviour changes. 2 = emit filter + backup.
-JOB_VERSION = 7  # 3 = rule fixes of 2026-11-19; 4 = beaches and businesses; 5 = all words within;
+JOB_VERSION = 8  # 3 = rule fixes of 2026-11-19; 4 = beaches and businesses; 5 = all words within;
 # 6 = a retried area keeps its first backup, and a cancelled run stops between areas (review, 2026-11-28)
 # 7 = KAN-571: other-language aliases, misplaced pins and reviewed non-landmark patterns; categories; 'reviewed' emit that hides, never deletes
 BATCH_SIZE = 10  # areas per batch; cron starts the next one (owner, 2026-11-18)
@@ -90,18 +90,22 @@ def paged(d1, sql_page):
 def build_context(d1, run_id):
     """One snapshot of what is served, taken once per run."""
     overture = paged(d1, lambda after: (
-        "SELECT o.overture_id AS id, COALESCE(c.name_override, o.name) AS name, o.lat, o.lng, o.primary_poi_type AS type "
+        "SELECT o.overture_id AS id, COALESCE(c.name_override, o.name) AS name, o.lat, o.lng, o.primary_poi_type AS type, "
+        "(SELECT GROUP_CONCAT(t.poi_type) FROM overture_poi_type t WHERE t.overture_id = o.overture_id) AS types "
         "FROM overture_poi o LEFT JOIN poi_source_correction c ON c.source = 'overture' AND c.source_id = o.overture_id "
         f"WHERE (c.visible IS NULL OR c.visible = 1) AND o.retired_in_release IS NULL "
         f"AND o.primary_poi_type IN ({LANDMARK_TYPES_SQL}) AND o.overture_id > {sql_escape(after)} "
         f"ORDER BY o.overture_id LIMIT {PAGE}"))
     curated = paged(d1, lambda after: (
-        "SELECT poi_id AS id, name, lat, lng, primary_poi_type AS type, source AS curated_source FROM curated_poi "
+        "SELECT poi_id AS id, name, lat, lng, primary_poi_type AS type, source AS curated_source, "
+        "(SELECT GROUP_CONCAT(a.value) FROM curated_poi_attribute a WHERE a.poi_id = curated_poi.poi_id AND a.dimension = 'poi_type') AS types "
+        "FROM curated_poi "
         f"WHERE status = 'active' AND primary_poi_type IN ({LANDMARK_TYPES_SQL}) AND poi_id > {sql_escape(after)} "
         f"ORDER BY poi_id LIMIT {PAGE}"))
     rows = [dict(r, source='overture') for r in overture] + [dict(r, source='curated') for r in curated]
     for r in rows:
         r['lat'], r['lng'] = float(r['lat']), float(r['lng'])
+        r['types'] = [t for t in (r.get('types') or '').split(',') if t]
     localities = sorted({r['locality'] for r in _retry(d1.select,
                          "SELECT DISTINCT locality FROM overture_candidate WHERE locality IS NOT NULL AND locality <> ''")})
     areas = _retry(d1.select, f"SELECT area_key, name, seq, min_lat, max_lat, min_lng, max_lng FROM landmark_cleanup_scope "
@@ -217,26 +221,45 @@ def decide_area_kan571(rows, terms, keepers):
     return out, held
 
 
-def render(scope, rows, remove, held, by_id):
+def second_type_decisions(rows, remove):
+    """KAN-572: [(row, type, held)] for rows kept by the cleanup whose name starts with another type's word
+    and which do not carry that type yet. A contributor's row (`manual`) is left as it is."""
+    gone = {r['id'] for r, _, _, _ in remove}
+    out = []
+    for r in rows:
+        hit = None if r['id'] in gone or r.get('curated_source') == 'manual' else k571.second_type(r)
+        if hit and hit[0] not in (r.get('types') or []):
+            out.append((r, hit[0], hit[1]))
+    return out
+
+
+def render(scope, rows, remove, held, by_id, second=()):
     lines = [f"# KAN-461 landmark cleanup — {scope['name']} — {'HELD' if held else 'dry run'}", '',
              f"Served landmark rows: {len(rows):,}. To remove: {len(remove):,}." + (f' **HELD: {held}.**' if held else ''), '',
              '| removed | source | category | why | kept |', '|---|---|---|---|---|']
     for r, why, keep, cat in remove:
         kept = by_id.get(keep, {}).get('name', '') if keep else ''
         lines.append(f"| {r['name']} | {r['source']} | {cat} | {why} | {kept} |")
+    if second:
+        lines += ['', '## Second types', '', '| name | source | adds | held |', '|---|---|---|---|']
+        lines += [f"| {r['name']} | {r['source']} | {kind} | {'held' if hold else ''} |" for r, kind, hold in second]
     return '\n'.join(lines) + '\n'
 
 
 def dry_run_area(scope, context, terms, run_id, r2, keepers):
     rows = [r for r in context['rows'] if r.get('area') == scope['areaKey']]
     remove, held = decide_area_kan571(rows, terms, keepers)
+    second = [] if held else second_type_decisions(rows, remove)
     by_id = {r['id']: r for r in context['rows']}
     decisions = {'area': scope['areaKey'], 'name': scope['name'], 'held': held, 'rows': len(rows),
                  'remove': [] if held else [{'id': r['id'], 'source': r['source'], 'name': r['name'], 'why': why,
-                                             'keeper': keep, 'cat': cat} for r, why, keep, cat in remove]}
+                                             'keeper': keep, 'cat': cat} for r, why, keep, cat in remove],
+                 'add_types': [{'id': r['id'], 'source': r['source'], 'name': r['name'], 'type': kind}
+                               for r, kind, hold in second if not hold],
+                 'held_types': [{'id': r['id'], 'name': r['name'], 'type': kind} for r, kind, hold in second if hold]}
     r2.upload_bytes(json.dumps(decisions, ensure_ascii=False), key_for(run_id, f"areas/{scope['areaKey']}.json"))
     report_key = key_for(run_id, f"areas/{scope['areaKey']}.md")
-    r2.upload_bytes(render(scope, rows, remove, held, by_id), report_key, 'text/markdown')
+    r2.upload_bytes(render(scope, rows, remove, held, by_id, second), report_key, 'text/markdown')
     return len(rows), 0 if held else len(remove), held, report_key
 
 
@@ -296,6 +319,20 @@ def soft_statements(remove, note, date):
                    'WHERE COALESCE(poi_source_correction.visible, 1) <> 0;')
         out.append("UPDATE curated_poi SET status = 'removed', removed_at = " + sql_escape(date) + ", removed_by = 'kan-571', "
                    f"removal_reason = {sql_escape(note)} WHERE poi_id IN ({ids}) AND status = 'active' AND source <> 'manual';")
+    return out
+
+
+def second_type_statements(add):
+    """KAN-572: a second type is added, never swapped for the primary one. INSERT OR IGNORE: a rerun adds nothing."""
+    over = [x for x in add if x['source'] == 'overture']
+    cur = [x for x in add if x['source'] != 'overture']
+    out = []
+    for i in range(0, len(over), IN_LIST):
+        out.append('INSERT OR IGNORE INTO overture_poi_type (overture_id, poi_type, rank) VALUES '
+                   + ', '.join(f"({sql_escape(x['id'])}, {sql_escape(x['type'])}, 1)" for x in over[i:i + IN_LIST]) + ';')
+    for i in range(0, len(cur), IN_LIST):
+        out.append('INSERT OR IGNORE INTO curated_poi_attribute (poi_id, dimension, value) VALUES '
+                   + ', '.join(f"({sql_escape(x['id'])}, 'poi_type', {sql_escape(x['type'])})" for x in cur[i:i + IN_LIST]) + ';')
     return out
 
 
@@ -381,6 +418,9 @@ def emit_area(scope, source_run_id, run_id, d1, r2, work_dir, emit_filter='safe'
     if emit_filter == 'reviewed':
         # Only the categories the owner approved in the rules file; hides, never deletes.
         remove = [x for x in decisions['remove'] if k571.approved(x.get('cat'))]
+        add = decisions.get('add_types') or [] if k571.approved('second-type') else []
+        for statement in second_type_statements(add):
+            _retry(d1.execute, statement)
         if not remove:
             return decisions.get('rows', 0), 0, 0, None, None
         note = f"KAN-571 landmark cleanup {source_run_id} (owner reviewed)"
