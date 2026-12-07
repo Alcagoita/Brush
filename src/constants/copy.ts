@@ -533,6 +533,8 @@ const en = {
     keptHere:  (place: string) => `${place}, today. It sits above your list.`,
     keptSoon:  (day: string, place: string) => `${day} in ${place}. Leave it with me.`,
     keptLater: (date: string, place: string) => `${date} in ${place}. It waits in Places I know.`,
+    // KAN-567: only when Keep really started learning a place the app didn't know.
+    keptLearning: (day: string, place: string) => `${day} in ${place}. I'll get to know it before then.`,
     /** KAN-530 — the days before: one quiet row on Today. */
     rowOn:       (place: string, weekday: string) => `${place} on ${weekday}`,
     rowTomorrow: (place: string) => `${place} tomorrow`,
@@ -1989,6 +1991,8 @@ const ptPT: typeof en = {
     // The name first, never after "em" (owner, 2026-12-07).
     keptSoon:  (day: string, place: string) => `${place}, ${day.charAt(0).toLowerCase()}${day.slice(1)}. Deixa comigo.`,
     keptLater: (date: string, place: string) => `${place}, ${date.charAt(0).toLowerCase()}${date.slice(1)}. Fica à espera em Sítios que conheço.`,
+    // "a zona": a pronoun would have to agree with the place name.
+    keptLearning: (day: string, place: string) => `${place}, ${day.charAt(0).toLowerCase()}${day.slice(1)}. Vou conhecer a zona antes disso.`,
     rowOn:       (place: string, weekday: string) => `${place} ${/^(s[áa]bado|domingo)/i.test(weekday) ? 'no' : 'na'} ${weekday}`,
     rowTomorrow: (place: string) => `${place} amanhã`,
     rowToday:    (place: string) => `${place} hoje`,

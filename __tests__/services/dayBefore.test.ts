@@ -96,10 +96,19 @@ describe('keptLine (KAN-573): Keep says where the day went', () => {
     expect(keptLine('Belém', '2026-12-06', false, TODAY, 'en')).toBe('Sunday 6 December in Belém. It waits in Places I know.');
   });
 
+  it('when Keep started learning the place, says so instead (KAN-567)', () => {
+    expect(keptLine('Belém', '2026-12-05', false, TODAY, 'en', true)).toBe("Saturday in Belém. I'll get to know it before then.");
+    expect(keptLine('Belém', '2026-12-06', false, TODAY, 'en', true)).toBe("Sunday 6 December in Belém. I'll get to know it before then.");
+    // Standing there, nothing is learned ahead: the line stays.
+    expect(keptLine('Belém', TODAY, true, TODAY, 'en', true)).toBe('Belém, today. It sits above your list.');
+  });
+
   it('says the same three in pt-PT', () => {
     setCopyLanguage('pt-PT');
     expect(keptLine('Belém', TODAY, true, TODAY, 'pt-PT')).toBe('Belém, hoje. Fica por cima da tua lista.');
     expect(keptLine('Belém', '2026-12-05', false, TODAY, 'pt-PT')).toBe('Belém, sábado. Deixa comigo.');
     expect(keptLine('Belém', '2026-12-20', false, TODAY, 'pt-PT')).toBe('Belém, domingo, 20 de dezembro. Fica à espera em Sítios que conheço.');
+    // KAN-567: "a zona", never a pronoun that must agree with the name.
+    expect(keptLine('Ericeira', '2026-12-05', false, TODAY, 'pt-PT', true)).toBe('Ericeira, sábado. Vou conhecer a zona antes disso.');
   });
 });

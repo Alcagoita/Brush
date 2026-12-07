@@ -62,6 +62,12 @@ jest.mock('../../../src/services/cloudflarePoiFunctions', () => ({
   cloudflarePoiAreasProxy: (...args: unknown[]) => mockAreas(...args),
 }));
 jest.mock('../../../src/services/habitatCache');
+const mockLearnDayArea = jest.fn();
+const mockMoveDayAreaExpiry = jest.fn();
+jest.mock('../../../src/services/dayArea', () => ({
+  learnDayArea: (...args: unknown[]) => mockLearnDayArea(...args),
+  moveDayAreaExpiry: (...args: unknown[]) => mockMoveDayAreaExpiry(...args),
+}));
 
 const mockCreateOuting = jest.fn();
 const mockEnsureCurrentDay = jest.fn();
@@ -143,6 +149,7 @@ beforeEach(() => {
   mockEnsureCurrentDay.mockResolvedValue({ tasks: [] });
   mockPoiAll.mockResolvedValue({ results: {} });
   mockCreateOuting.mockResolvedValue('o-1');
+  mockLearnDayArea.mockResolvedValue(false);
   mockEnsurePermission.mockResolvedValue(true);
   mockScheduleMorning.mockResolvedValue(undefined);
   mockCancelMorning.mockResolvedValue(undefined);
@@ -519,6 +526,29 @@ describe('keep this day (AC 1, AC 5)', () => {
     // Today, but not standing there (Lisbon centre is about 6 km away): it shows on Today.
     expect(mockShowToast).toHaveBeenCalledWith('Today in Belém. Leave it with me.');
     expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('says it will get to know the place only when Keep started learning it (KAN-567)', async () => {
+    mockLearnDayArea.mockResolvedValueOnce(true);
+    render(<Harness />);
+    await choose(BELEM);
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    expect(mockLearnDayArea).toHaveBeenCalledWith('o-1', { lat: BELEM.lat, lng: BELEM.lng }, todayISO());
+    expect(mockShowToast).toHaveBeenCalledWith("Today in Belém. I'll get to know it before then.");
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+
+  it('still keeps the day when learning the place throws (KAN-567)', async () => {
+    mockLearnDayArea.mockRejectedValueOnce(new Error('sqlite'));
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<Harness />);
+    await choose(BELEM);
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    expect(mockShowToast).toHaveBeenCalledWith('Today in Belém. Leave it with me.');
+    expect(onDone).toHaveBeenCalledTimes(1);
+    warn.mockRestore();
   });
 
   it('keeps the sheet open when saving fails', async () => {

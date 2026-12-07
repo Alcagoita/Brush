@@ -50,6 +50,7 @@ import { upcomingDay } from '../services/dayBefore';
 import { findLeisureAt } from '../services/clusterLeisure';
 import type { ClusterLeisureSuggestion } from '../services/clusterLeisure';
 import { cancelDayMorning } from '../services/notifications';
+import { learnWaitingDayAreas } from '../services/dayArea';
 import { todayISO } from '../utils/date';
 
 export interface OutingDay {
@@ -189,6 +190,9 @@ export function useOutingDay(
         };
       }));
       setLoadCount(n => n + 1);
+      // KAN-567: a waiting day whose place is still unknown gets another go.
+      learnWaitingDayAreas(all.filter(o => !closed.has(o.id)), nowDay)
+        .catch(err => console.warn('[useOutingDay] learning waiting days failed', err));
       if (stale.length > 0) { await refreshTasks(); }
     } catch (err) {
       console.warn('[useOutingDay] load failed', err);

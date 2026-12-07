@@ -1416,6 +1416,15 @@ export function deleteTripAreaPlaces(cacheAreaId: string): void {
   }
 }
 
+/** KAN-567: moves the expiry of every row tagged with cacheAreaId (a day out's date changed). No rows, no change. */
+export function setAreaExpiry(cacheAreaId: string, expiresAt: number): void {
+  try {
+    getDb().runSync('UPDATE habitat_places SET expires_at = ? WHERE cache_area_id = ?', [expiresAt, cacheAreaId]);
+  } catch (err) {
+    console.warn('[habitatCache] setAreaExpiry failed', err);
+  }
+}
+
 /** Deletes any row (trip or not) whose expires_at has passed. Ordinary habitat rows have expires_at IS NULL and are never touched here — run once per boot alongside the trip pre-refresh check. */
 export function deleteExpiredTripPlaces(): void {
   try {

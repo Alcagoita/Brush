@@ -39,6 +39,10 @@ const mockCancelMorning = jest.fn();
 jest.mock('../../src/services/notifications', () => ({
   cancelDayMorning: (...a: unknown[]) => mockCancelMorning(...a),
 }));
+const mockLearnWaiting = jest.fn();
+jest.mock('../../src/services/dayArea', () => ({
+  learnWaitingDayAreas: (...a: unknown[]) => mockLearnWaiting(...a),
+}));
 jest.mock('@react-native-firebase/firestore', () => ({
   Timestamp: { now: () => { const at = new Date(); return { toMillis: () => at.getTime(), toDate: () => at }; } },
 }));
@@ -86,6 +90,7 @@ beforeEach(() => {
   mockCancelMorning.mockResolvedValue(undefined);
   mockGetOutingTasks.mockResolvedValue([]);
   brush.mockResolvedValue(true);
+  mockLearnWaiting.mockResolvedValue(undefined);
 });
 afterEach(() => { jest.useRealTimers(); });
 
@@ -746,4 +751,16 @@ describe('the landmark line (KAN-418)', () => {
     await waitFor(() => expect(result.current.leftAsked).toBe(true));
     expect(result.current.landmark).toBeNull();
   });
+});
+
+it('gives every day still to come another go at learning its place, never a closed one (KAN-567)', async () => {
+  mockGetOutings.mockResolvedValue([
+    day({ id: 'o-ahead', date: '2026-12-20' }),
+    day({ id: 'o-gone', date: '2026-12-01' }),
+  ]);
+  setup(north(10_000));
+  await waitFor(() => expect(mockLearnWaiting).toHaveBeenCalled());
+  const [passed, today] = mockLearnWaiting.mock.calls[0] as [Outing[], string];
+  expect(passed.map(o => o.id)).toEqual(['o-ahead']);
+  expect(today).toBe(TODAY);
 });
