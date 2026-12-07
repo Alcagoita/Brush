@@ -92,7 +92,8 @@ class NonLandmarkTest(unittest.TestCase):
     def test_the_shipped_file_approves_the_six_reviewed_groups_and_not_the_old_rule(self):
         shipped = rules.load_rules()
         self.assertTrue(shipped['anchors'] and shipped['patterns'])
-        self.assertEqual(shipped['approved'], {'alias', 'misplaced', 'event', 'commerce', 'promo', 'foreign'})  # owner, 2026-12-06
+        self.assertEqual(shipped['approved'], {'alias', 'misplaced', 'event', 'commerce', 'promo', 'foreign',
+                                               'housing', 'parish', 'business', 'civic', 'second-type'})  # owner, 2026-12-06 and 12-07
 
 
 class DecideTest(unittest.TestCase):
@@ -179,6 +180,137 @@ class SoftEmitTest(unittest.TestCase):
         self.assertEqual(self.emit(set())['removed'], 0)
         self.emit({'misplaced', 'event'})
         self.assertEqual(self.emit({'misplaced', 'event'})['removed'], 0)
+
+
+SHIPPED = rules.load_rules()
+
+
+class KAN572PatternTest(unittest.TestCase):
+    def cat(self, name):
+        hit = rules.non_landmark(row('x', name, 38.7, -9.1), SHIPPED)
+        return hit[0] if hit else None
+
+    def test_the_four_reviewed_groups_hide_what_the_owner_saw(self):
+        for name, cat in [('Condomínio Villa Amélia', 'housing'), ('Ideal Condomínios', 'housing'),
+                          ('Residencial Leitão', 'housing'), ('Residência Universitária de Gandra', 'housing'),
+                          ('Freguesia de Marvila', 'parish'), ('União das Freguesias de Almada, Cova da Piedade', 'parish'),
+                          ('Master Póvoa, Lda', 'business'), ('Clay-Arqueologia Unipessoal', 'business'),
+                          ('Dgarv Condomínios Limitada', 'housing'),
+                          ('Junta de Freguesia do Bonfim', 'civic'), ('Tribunal do Trabalho de Viseu', 'civic'),
+                          ('Embaixada da República Federal da Alemanha', 'civic'), ('Posto de Correio CTT', 'civic')]:
+            self.assertEqual(self.cat(name), cat, name)
+
+    def test_real_places_with_the_same_words_stay(self):
+        for name in ['Embaixada dos Vinhos', 'Antigos Paços do Concelho', 'Paços do Concelho no Porto',
+                     'Regaleira Palace and Gardens', 'Residência de Eça de Queirós', 'Aldeia Histórica do Piodão',
+                     'Palace Hotel do Bussaco', 'Casa Grande de Sá', 'Esquadrão Presidencial/GNR/Palácio Nacional de Belém',
+                     'Praia das Maçãs - Sintra, Portugal']:
+            self.assertIsNone(self.cat(name), name)
+
+    def test_only_landmark_and_viewpoint_rows_are_judged(self):
+        self.assertIsNone(rules.non_landmark(row('x', 'Condomínio Sereno', 38.7, -9.1, type_='church'), SHIPPED))
+
+
+class KAN572SecondTypeTest(unittest.TestCase):
+    def kind(self, name, **extra):
+        return rules.second_type(row('x', name, 38.7, -9.1, **extra), SHIPPED)
+
+    def test_a_name_led_by_a_type_word_gets_that_type(self):
+        for name, kind in [('Igreja do Carmo', 'church'), ('Sé de Elvas', 'church'), ('Ermida de São João', 'church'),
+                           ('Praça da Ribeira', 'plaza'), ('Largo da Sé - Lisboa', 'plaza'), ('Ponte Romana', 'bridge'),
+                           ('Jardins de Birre', 'park'), ('Farol de Peniche', 'lighthouse'), ('Lagoa do Fogo', 'lake'),
+                           ('Praia da Consolação', 'beach'), ('Miradouro do Bom Jesus.', 'viewpoint'),
+                           ('Museu do Molde', 'museum'), ('Teatro Romano de Lisboa', 'theatre')]:
+            self.assertEqual(self.kind(name), (kind, False), name)
+
+    def test_a_town_or_another_kind_of_place_is_held_not_typed(self):
+        for name in ['Ponte de Lima', 'Ponte De Peniche', 'Ponte da Barca', 'Lagoa de Albufeira',
+                     'Parque Infantil do Sobralinho', 'Parque de merendas do Areeiro']:
+            self.assertEqual(self.kind(name)[1], True, name)
+
+    def test_no_lead_word_or_not_a_landmark_row_gets_nothing(self):
+        self.assertIsNone(self.kind('Parque Nacional da Peneda-Gerês'))
+        self.assertIsNone(self.kind('Castelo de São Jorge'))
+        self.assertIsNone(self.kind('Igreja do Carmo', type_='viewpoint'))
+
+    def test_a_removed_row_a_typed_row_and_a_contributors_row_are_left_alone(self):
+        rows = [row('a', 'Igreja A', 38.7, -9.1), row('b', 'Igreja B', 38.7, -9.1, types=['historical_landmark', 'church']),
+                row('c', 'Igreja C', 38.7, -9.1, curated_source='manual'), row('d', 'Igreja D', 38.7, -9.1),
+                row('e', 'Ponte de Lima', 38.7, -9.1)]
+        gone = [(rows[3], 'w', None, 'event')]
+        original = rules.RULES
+        rules.RULES = SHIPPED
+        try:
+            got = job.second_type_decisions(rows, gone)
+        finally:
+            rules.RULES = original
+        self.assertEqual([(r['id'], kind, hold) for r, kind, hold in got], [('a', 'church', False), ('e', 'bridge', True)])
+
+
+class KAN572EmitTest(unittest.TestCase):
+    def setUp(self):
+        self.d1, self.tmp = FakeD1(), tempfile.mkdtemp()
+        self.d1.db.executescript("""
+          DROP TABLE overture_poi_type; DROP TABLE curated_poi_attribute;
+          CREATE TABLE overture_poi_type (overture_id TEXT NOT NULL, poi_type TEXT NOT NULL, rank INTEGER NOT NULL, PRIMARY KEY (overture_id, poi_type));
+          CREATE TABLE curated_poi_attribute (poi_id TEXT NOT NULL, dimension TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY (poi_id, dimension, value));
+          INSERT INTO overture_poi VALUES ('o1', 'Igreja do Carmo', 38.7, -9.1, 'historical_landmark', NULL);
+          INSERT INTO overture_poi_type VALUES ('o1', 'historical_landmark', 0);
+          INSERT INTO curated_poi (poi_id, source, name, lat, lng, primary_poi_type, status)
+            VALUES ('c1', 'community', 'Ponte Romana', 38.7, -9.1, 'historical_landmark', 'active');""")
+        self.r2 = FakeR2()
+        decisions = {'area': 'relation/1', 'name': 'Lisboa', 'held': None, 'rows': 40, 'remove': [], 'add_types': [
+            {'id': 'o1', 'source': 'overture', 'name': 'Igreja do Carmo', 'type': 'church'},
+            {'id': 'c1', 'source': 'curated', 'name': 'Ponte Romana', 'type': 'bridge'}]}
+        self.r2.upload_bytes(json.dumps(decisions), 'reviews/kan-461/landmark-cleanup/dry/areas/relation/1.json')
+        self.scope = {'areaKey': 'relation/1', 'name': 'Lisboa', 'seq': 1, 'minLat': 0, 'maxLat': 90, 'minLng': -90, 'maxLng': 0}
+        self.original = rules.RULES
+
+    def tearDown(self):
+        rules.RULES = self.original
+
+    def emit(self, approved):
+        rules.RULES = {**R, 'approved': set(approved)}
+        worker = FakeWorker([self.scope], mode='emit', source='dry', emit_filter='reviewed')
+        job.run_batch('e', self.d1, self.r2, worker, self.tmp)
+
+    def types(self):
+        return (sorted(r['poi_type'] for r in self.d1.select("SELECT poi_type FROM overture_poi_type WHERE overture_id = 'o1'")),
+                sorted(r['value'] for r in self.d1.select("SELECT value FROM curated_poi_attribute WHERE poi_id = 'c1'")))
+
+    def test_the_second_type_is_added_beside_the_primary_one(self):
+        self.emit({'second-type'})
+        self.assertEqual(self.types(), (['church', 'historical_landmark'], ['bridge']))
+        self.assertEqual(self.d1.select("SELECT rank FROM overture_poi_type WHERE poi_type = 'church'")[0]['rank'], 1)
+        self.assertEqual(self.d1.select("SELECT primary_poi_type p FROM overture_poi WHERE overture_id = 'o1'")[0]['p'], 'historical_landmark')
+
+    def test_a_rerun_adds_nothing_more(self):
+        self.emit({'second-type'})
+        self.emit({'second-type'})
+        self.assertEqual(self.types(), (['church', 'historical_landmark'], ['bridge']))
+
+    def test_without_the_owners_switch_nothing_is_added(self):
+        self.emit(set())
+        self.assertEqual(self.types(), (['historical_landmark'], []))
+
+
+class KAN572DryRunTest(unittest.TestCase):
+    def test_the_dry_run_lists_second_types_and_the_held_names_apart(self):
+        r2, original = FakeR2(), rules.RULES
+        rules.RULES = SHIPPED
+        try:
+            rows = [row('a', 'Igreja do Carmo', 38.7, -9.1, area='relation/1', types=['historical_landmark']),
+                    row('b', 'Ponte de Lima', 38.8, -9.1, area='relation/1', types=['historical_landmark']),
+                    row('c', 'Castelo de São Jorge', 38.9, -9.1, area='relation/1', types=['historical_landmark']),
+                    *[row(f'k{i}', f'Moinho {i}', 38.5 + i / 100, -9.1, area='relation/1', types=['historical_landmark']) for i in range(7)]]
+            scope = {'areaKey': 'relation/1', 'name': 'Lisboa'}
+            job.dry_run_area(scope, {'rows': rows}, job.li.load_terms(), 'dry', r2, {})
+        finally:
+            rules.RULES = original
+        out = json.loads(r2.objects['reviews/kan-461/landmark-cleanup/dry/areas/relation/1.json'])
+        self.assertEqual([(x['id'], x['type']) for x in out['add_types']], [('a', 'church')])
+        self.assertEqual([(x['id'], x['type']) for x in out['held_types']], [('b', 'bridge')])
+        self.assertEqual(out['remove'], [])
 
 
 if __name__ == '__main__':

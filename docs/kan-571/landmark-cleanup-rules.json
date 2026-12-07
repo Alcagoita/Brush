@@ -8,7 +8,9 @@
     "  names: every other row whose folded name equals one of these is that landmark. At most `radius_m` from the keeper it is a duplicate",
     "  (alias, other language, typo); further away it is a pin in the wrong place (misplaced). No keeper in the data, nothing is removed.",
     "  A name listed here must mean this landmark anywhere in Portugal: a plain 'Castelo dos Mouros' is not listed, there are several.",
-    "non_landmark: name patterns, each with the category it reports under and why (case_sensitive when it lists letters). Applied to historical_landmark and viewpoint rows only."
+    "non_landmark: name patterns, each with the category it reports under and why (case_sensitive when it lists letters). Applied to historical_landmark and viewpoint rows only. folded: matched against the accent-free, lower-case name words.",
+    "second_types: a historical_landmark row whose name starts with another type's word gets that type as a second type (landmark stays primary).",
+    "  hold_names / hold_prefix: names that look like the word but are a town or another kind of place; they get no second type (doubt means skip). Switch: approved['second-type']."
   ],
   "approved": {
     "kan461-safe": false,
@@ -18,7 +20,12 @@
     "event": true,
     "commerce": true,
     "promo": true,
-    "foreign": true
+    "foreign": true,
+    "housing": true,
+    "parish": true,
+    "business": true,
+    "civic": true,
+    "second-type": true
   },
   "anchors": [
     {
@@ -66,6 +73,28 @@
     { "id": "promo-prefix", "cat": "promo", "why": "a tourism promotion page", "regex": "^(?:visit|explore|discover)\\b[ .]" },
     { "id": "handle-or-link", "cat": "promo", "why": "a handle or a web address", "regex": "^[#@]|https?://|www\\." },
     { "id": "foreign-country", "cat": "foreign", "why": "a place named in another country", "regex": ",\\s*(?:france|spain|españa|espana|turkey|türkiye|turkiye|italy|italia|germany|deutschland|brazil|brasil|usa|united states)\\s*$" },
-    { "id": "foreign-script", "cat": "foreign", "case_sensitive": true, "why": "a name with Vietnamese or Turkish letters, which Portuguese does not use", "regex": "[\\u0110\\u0111\\u1ea0-\\u1ef9ığşİĞŞ]" }
-  ]
+    { "id": "foreign-script", "cat": "foreign", "case_sensitive": true, "why": "a name with Vietnamese or Turkish letters, which Portuguese does not use", "regex": "[\\u0110\\u0111\\u1ea0-\\u1ef9ığşİĞŞ]" },
+    { "id": "condominium", "cat": "housing", "folded": true, "why": "a condominium or its management firm", "regex": "\\bcondomin\\w*" },
+    { "id": "residence", "cat": "housing", "folded": true, "why": "a residence or guest house", "regex": "^(?:residencias|residencial|residencia universitaria)\\b" },
+    { "id": "parish", "cat": "parish", "folded": true, "why": "a parish or municipality, not a landmark", "regex": "^(?:freguesia|concelho|distrito|municipio|uniao (?:das|de) freguesias)\\b" },
+    { "id": "company-suffix", "cat": "business", "folded": true, "why": "a company name", "regex": "\\b(?:lda|unipessoal)\\b|\\blimitada$" },
+    { "id": "civic-office", "cat": "civic", "folded": true, "why": "a public office or service", "regex": "^(?:embaixada (?!dos vinhos)|consulado|junta de freguesia|camara municipal|tribunal|posto de correio|esquadra\\b|escola de danca|centro de saude)" }
+  ],
+  "second_types": {
+    "lead": {
+      "church":     ["igreja", "capela", "ermida", "se", "catedral", "basilica", "church", "chapel", "cathedral"],
+      "plaza":      ["praca", "largo", "praceta", "rossio", "terreiro", "plaza", "square"],
+      "bridge":     ["ponte", "bridge", "viaduto"],
+      "park":       ["jardim", "jardins", "parque", "park", "garden", "gardens"],
+      "lighthouse": ["farol", "lighthouse"],
+      "lake":       ["lagoa", "lago", "lake"],
+      "beach":      ["praia", "beach"],
+      "viewpoint":  ["miradouro", "viewpoint"],
+      "museum":     ["museu", "museum"],
+      "theatre":    ["teatro", "cineteatro", "theatre", "theater"]
+    },
+    "skip_prefix": ["parque nacional", "parque natural", "parque arqueologico"],
+    "hold_names": ["ponte da barca", "ponte de canaveses", "ponte de mertola", "ponte de peniche", "ponte de valenca", "ponte de lima", "lagoa de albufeira"],
+    "hold_prefix": ["parque infantil", "parque de merendas"]
+  }
 }
