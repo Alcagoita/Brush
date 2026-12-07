@@ -152,7 +152,7 @@ describe('the words', () => {
     const find = COPY.goOut.find;
     const text = [
       find.knowTitle, find.knowSub, find.notSureTitle, find.notSureSub, find.question, find.more, find.fewer,
-      find.takesLonger, find.stillLooking, find.noneNearby, find.offline, find.otherAreas, find.backToFirst,
+      find.pickToLook, find.takesLonger, find.stillLooking, find.noneWithin(5, false), find.noneWithin(50, true), find.offline, find.otherAreas, find.backToFirst,
       find.thatsAll, find.reachAction, find.reachA11y, find.reachLine(15, 10, null, false), find.reachCloser, find.reachFurther, find.noneBand(5, 10, false),
     ].join(' ').toLowerCase();
     setCopyLanguage(before);

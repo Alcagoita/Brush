@@ -207,16 +207,16 @@ describe('the morning of a day out (KAN-530)', () => {
     expect([ymd(at), at.getHours(), at.getMinutes()]).toEqual([date, 9, 0]);
     expect(notification.id).toBe('day-morning-o1');
     expect(notification.title).toBe('Belém');
-    expect(notification.body).toBe('Today. Four things waiting.');
+    expect(notification.body).toBe("Today's the day. Four things waiting.");
     expect(notification.android.channelId).toBe(CHANNEL_DAY_MORNING);
     expect(notification.data).toEqual({ screen: 'Today' });
     expect(mockCreateChannel).toHaveBeenCalledWith(expect.objectContaining({ id: CHANNEL_DAY_MORNING, importance: 2, vibration: false }));
     expect(CHANNEL_DAY_MORNING).not.toBe('high-accuracy');
   });
 
-  it('says just "Today." for an empty list', async () => {
+  it('says just "Today\'s the day." for an empty list', async () => {
     await scheduleDayMorning({ outingId: 'o1', destination: 'Belém', date: inTwoDays(), count: 0 });
-    expect(mockCreateTriggerNotification.mock.calls[0][0].body).toBe('Today.');
+    expect(mockCreateTriggerNotification.mock.calls[0][0].body).toBe("Today's the day.");
   });
 
   it('moves it when the day changes: the same id is replaced, never doubled', async () => {

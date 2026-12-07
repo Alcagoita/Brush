@@ -79,20 +79,21 @@ export default function DayCard({
 }: DayCardProps) {
   const { palette, language } = useTheme();
 
+  const making = state === 'making';
   const cardStyle = [
     styles.card,
     { backgroundColor: palette.dayPaper, borderColor: palette.dayPaperLine },
     state === 'making' && styles.borderless,
   ];
 
-  const making = state === 'making';
   const changesDay = making && onPressDate != null;
   const placeIsButton = making && onPressPlace != null;
   const full = dayDateParts(date, language).full;
 
   const headText = (
     <View style={styles.headText}>
-      <Text style={[styles.place, { color: palette.text }]} numberOfLines={1}>
+      {/* KAN-573: in the Go out sheet the day or place leads, and a long name may take two lines. */}
+      <Text style={making ? [styles.place, styles.placeMaking, { color: palette.text }] : [styles.place, { color: palette.text }]} numberOfLines={making ? 2 : 1}>
         {place}
       </Text>
       {caption ? (
@@ -133,7 +134,7 @@ export default function DayCard({
         accessibilityLabel={COPY.dayCard.changeDayA11y(full)}
         accessibilityState={{ expanded: dateOpen }}
         style={({ pressed }) => [styles.head, styles.headTarget, { opacity: pressed ? 0.6 : 1 }]}>
-        <DateBlock date={date} />
+        <DateBlock date={date} ink />
         {headText}
         {chevron}
       </Pressable>
@@ -141,7 +142,7 @@ export default function DayCard({
   } else {
     head = (
       <View style={making ? [styles.head, styles.headTarget] : styles.head}>
-        <DateBlock date={date} onPress={changesDay ? onPressDate : undefined} />
+        <DateBlock date={date} ink={making} onPress={changesDay ? onPressDate : undefined} />
         {placeIsButton ? (
           <Pressable
             testID="day-card-place"
@@ -265,6 +266,11 @@ const styles = StyleSheet.create({
     lineHeight: 19,
     fontWeight: fonts.weights.semibold,
     fontFamily: fonts.families.semibold,
+  },
+  placeMaking: {
+    fontSize:      22,
+    lineHeight:    27,
+    letterSpacing: -0.3,
   },
   caption: {
     fontSize:   12.5,

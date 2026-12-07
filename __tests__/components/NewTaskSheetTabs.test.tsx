@@ -72,9 +72,9 @@ jest.mock('../../src/theme', () => ({ useTheme: () => mockTheme }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
-jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
+jest.mock('react-native-reanimated', () => ({ ...require('react-native-reanimated/mock'), useReducedMotion: () => false }));
 jest.mock('../../src/components/AppIcon', () => ({
-  CloseIcon: 'CloseIcon', PoiIcon: 'PoiIcon', CheckIcon: 'CheckIcon', PinIcon: 'PinIcon',
+  CloseIcon: 'CloseIcon', PoiIcon: 'PoiIcon', CheckIcon: 'CheckIcon', PinIcon: 'PinIcon', AreaIcon: 'AreaIcon',
   PlusIcon: 'PlusIcon', ChevronRightIcon: 'ChevronRightIcon', ChevronLeftIcon: 'ChevronLeftIcon',
 }));
 
@@ -386,7 +386,7 @@ describe('review fixes', () => {
     mockTheme.language = 'pt-PT';
     view.rerender(<NewTaskSheetHost uid="uid-1" customCategories={[]} onTaskAdded={jest.fn()} />);
     expect(screen.getByText('Passeio')).toBeTruthy();
-    expect(screen.getByTestId('sheet-tab-goOut').props.accessibilityLabel).toBe('Vou a algum lado');
+    expect(screen.getByTestId('sheet-tab-goOut').props.accessibilityLabel).toBe('Ir a algum lado');
   });
 
   it('a save that lands after the sheet was reopened does not close the new open', async () => {

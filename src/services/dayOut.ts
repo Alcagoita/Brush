@@ -17,7 +17,16 @@ import { poiTypeRequiresBrand } from './brandDictionary';
 export const DAY_AREA_RADIUS_M = 1_500;
 
 /** Places asked for per kind: enough to count, small enough to stay light. */
-const LOOKUP_LIMIT_PER_KIND = 20;
+export const LOOKUP_LIMIT_PER_KIND = 20;
+
+/**
+ * KAN-573: a count at the lookup cap may be cut short, and the phone's own
+ * store counts past it, so the same place could read 20 one time and 34 the
+ * next. At or above the cap the app says "plenty" and never shows a number.
+ */
+export function isPlenty(n: number): boolean {
+  return n >= LOOKUP_LIMIT_PER_KIND;
+}
 
 export interface Coords { lat: number; lng: number }
 

@@ -16,6 +16,7 @@ import { useTheme } from '../../theme';
 import { fonts } from '../../theme/tokens';
 import { COPY } from '../../constants/copy';
 import BrushStroke from '../BrushStroke';
+import FadeIn from './FadeIn';
 
 interface DayLineProps {
   title: string;
@@ -24,9 +25,11 @@ interface DayLineProps {
   onToggle?: () => void;
   /** The making sheet's rows: no rule above and no circle, only the words. */
   bare?: boolean;
+  /** KAN-573: the sub-line is the app's answer; it fades in when it arrives. */
+  fadeSub?: boolean;
 }
 
-export default function DayLine({ title, sub, brushed = false, onToggle, bare = false }: DayLineProps) {
+export default function DayLine({ title, sub, brushed = false, onToggle, bare = false, fadeSub = false }: DayLineProps) {
   const { palette } = useTheme();
   const [titleWidth, setTitleWidth] = useState(0);
 
@@ -61,7 +64,7 @@ export default function DayLine({ title, sub, brushed = false, onToggle, bare = 
       <View style={styles.body}>
         <View style={styles.titleWrapper}>
           <Text
-            style={[styles.title, { color: brushed ? palette.muted : palette.text }]}
+            style={bare ? [styles.title, styles.bareTitle, { color: brushed ? palette.muted : palette.text }] : [styles.title, { color: brushed ? palette.muted : palette.text }]}
             onLayout={e => setTitleWidth(e.nativeEvent.layout.width)}>
             {title}
           </Text>
@@ -72,7 +75,13 @@ export default function DayLine({ title, sub, brushed = false, onToggle, bare = 
           ) : null}
         </View>
         {sub ? (
-          <Text style={[styles.sub, { color: palette.muted }]}>{sub}</Text>
+          fadeSub ? (
+            <FadeIn duration={180}>
+              <Text style={[styles.sub, styles.bareSub, { color: palette.tabBack }]}>{sub}</Text>
+            </FadeIn>
+          ) : (
+            <Text style={bare ? [styles.sub, styles.bareSub, { color: palette.tabBack }] : [styles.sub, { color: palette.muted }]}>{sub}</Text>
+          )
         ) : null}
       </View>
     </View>
@@ -112,6 +121,14 @@ const styles = StyleSheet.create({
     fontSize:   14.5,
     lineHeight: 20,
     fontFamily: fonts.families.regular,
+  },
+  // KAN-573: in the making sheet a line leads a little more, and its answer is the app's voice.
+  bareTitle: {
+    fontFamily: fonts.families.medium,
+  },
+  bareSub: {
+    fontSize:   13,
+    lineHeight: 18,
   },
   sub: {
     fontSize:   12.5,

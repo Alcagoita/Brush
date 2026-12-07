@@ -332,6 +332,20 @@ export function PinIcon({ color, size = 24 }: IconProps) {
   );
 }
 
+// ── Area: three small pins in a loose triangle (KAN-573 "Not sure where?") ─────
+// Places that sit together, never a map: the app never shows one.
+export function AreaIcon({ color, size = 24 }: IconProps) {
+  const pin = (x: number, y: number) =>
+    `M${x} ${y + 6.2}s-3.2-3.6-3.2-5.9a3.2 3.2 0 0 1 6.4 0c0 2.3-3.2 5.9-3.2 5.9z`;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d={pin(12, 3.8)} stroke={color} strokeWidth={1.6} strokeLinejoin="round" />
+      <Path d={pin(6, 13.2)} stroke={color} strokeWidth={1.6} strokeLinejoin="round" />
+      <Path d={pin(18, 12.2)} stroke={color} strokeWidth={1.6} strokeLinejoin="round" />
+    </Svg>
+  );
+}
+
 // ── Footsteps: the places you usually go (KAN-304 "Your usuals") ────────────────
 export function FootstepsIcon({ color, size = 24 }: IconProps) {
   return (

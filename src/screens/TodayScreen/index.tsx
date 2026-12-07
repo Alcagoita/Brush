@@ -55,6 +55,7 @@ import TripSuggestionCard from '../../components/TripSuggestionCard';
 import NewTaskSheetHost from '../../components/NewTaskSheetHost';
 import DaySection from '../../components/day/DaySection';
 import DayCardRow from '../../components/day/DayCardRow';
+import FadeIn from '../../components/day/FadeIn';
 import { dayBeforeRow } from '../../services/dayBefore';
 import { useOutingDay } from '../../hooks/useOutingDay';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
@@ -364,36 +365,38 @@ export default function TodayScreen() {
       )}
 
       {/* ── The days before a day out (KAN-530) — one quiet row ── */}
+      {/* KAN-573: a day just kept fades in when it arrives here, opacity only. */}
       {upcomingRow ? (
-        <View style={styles.quietRow}>
+        <FadeIn key={upcomingRow.outingId} style={styles.quietRow}>
           <DayCardRow
             date={upcomingRow.date}
             title={upcomingRow.title}
             sub={upcomingRow.sub}
             onPress={openUpcoming}
           />
-        </View>
+        </FadeIn>
       ) : null}
 
       {/* ── A day out, live, or its memory once ended (KAN-415, KAN-416) ── */}
       {outingDay.day && outingDay.state ? (
-        <DaySection
-          key={outingDay.day.id}
-          day={outingDay.day}
-          today={outingDay.today}
-          state={outingDay.state}
-          lines={outingDay.lines}
-          keepsakes={outingDay.keepsakes}
-          onToggle={outingDay.toggleLine}
-          onOpen={openDay}
-          onAddKeepsake={outingDay.addKeepsake}
-          onKeepsakeCount={outingDay.setKeepsakeCount}
-          onAnswer={outingDay.answerKeepsakes}
-          leftAsked={outingDay.leftAsked}
-          onLeftAnswer={outingDay.answerLeft}
-          landmark={outingDay.landmark}
-          onDismissLandmark={outingDay.dismissLandmark}
-        />
+        <FadeIn key={outingDay.day.id}>
+          <DaySection
+            day={outingDay.day}
+            today={outingDay.today}
+            state={outingDay.state}
+            lines={outingDay.lines}
+            keepsakes={outingDay.keepsakes}
+            onToggle={outingDay.toggleLine}
+            onOpen={openDay}
+            onAddKeepsake={outingDay.addKeepsake}
+            onKeepsakeCount={outingDay.setKeepsakeCount}
+            onAnswer={outingDay.answerKeepsakes}
+            leftAsked={outingDay.leftAsked}
+            onLeftAnswer={outingDay.answerLeft}
+            landmark={outingDay.landmark}
+            onDismissLandmark={outingDay.dismissLandmark}
+          />
+        </FadeIn>
       ) : null}
 
       {/* ── Task list section header ── */}

@@ -12,12 +12,14 @@
  */
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { StyleSheet } from 'react-native';
 import { lightPalette } from '../../../src/theme/tokens';
 
 const mockTheme = { palette: {} as typeof lightPalette, language: 'en' as const };
 jest.mock('../../../src/theme', () => ({ useTheme: () => mockTheme }));
 jest.mock('../../../src/components/AppIcon', () => ({
   ChevronRightIcon: () => null, CheckIcon: () => null, CloseIcon: () => null, PlusIcon: () => null,
+  PinIcon: () => null, AreaIcon: () => null, PoiIcon: () => null,
 }));
 let mockPickDays = 2;
 jest.mock('../../../src/components/MiniCalendar', () => {
@@ -148,6 +150,35 @@ beforeEach(() => {
 
 afterEach(() => {
   jest.useRealTimers();
+});
+
+describe('paper and ink (KAN-573)', () => {
+  it('puts the day in ink and leads with it', async () => {
+    render(<Harness />);
+    await flush();
+    expect(screen.getByTestId('date-block-ink')).toBeTruthy();
+    expect(StyleSheet.flatten(screen.getByText(COPY.goOut.dayToday).props.style).fontSize).toBe(22);
+  });
+
+  it('shows two filled 80 pt choice rows on bg, never surface', async () => {
+    render(<Harness />);
+    await flush();
+    for (const id of ['go-out-know', 'go-out-not-sure']) {
+      const style = StyleSheet.flatten(screen.getByTestId(id).props.style);
+      expect(style).toEqual(expect.objectContaining({ minHeight: 80, backgroundColor: lightPalette.bg }));
+    }
+    expect(StyleSheet.flatten(screen.getByText(COPY.goOut.find.knowSub).props.style).color).toBe(lightPalette.tabBack);
+  });
+
+  it('puts the place field on bg with a paper border, never surface', async () => {
+    render(<Harness />);
+    await flush();
+    fireEvent.press(screen.getByTestId('go-out-know'));
+    const style = StyleSheet.flatten(screen.getByTestId('go-out-place').props.style);
+    expect(style.backgroundColor).toBe(lightPalette.bg);
+    expect(style.backgroundColor).not.toBe(lightPalette.surface);
+    expect(style.borderColor).toBe(lightPalette.dayPaperLine);
+  });
 });
 
 describe('the card', () => {
@@ -360,12 +391,37 @@ describe('what the app knows under each line (AC 12)', () => {
     expect(mockPoiAll).not.toHaveBeenCalled();
 
     await addKind('atm');
-    expect(screen.getByText('I know three in Belém.')).toBeTruthy();
+    expect(screen.getByText('I know three around Belém.')).toBeTruthy();
     await addKind('pharmacy');
-    expect(screen.getByText('I know one in Belém.')).toBeTruthy();
+    expect(screen.getByText('I know one around Belém.')).toBeTruthy();
     await addKind('bakery');
-    expect(screen.getByText(/I don't know a .* there yet\./)).toBeTruthy();
+    expect(screen.getByText(/I don't know a .* around Belém yet\./)).toBeTruthy();
     expect(mockPoiAll).toHaveBeenCalledTimes(3);
+  });
+
+  it('says plenty at the lookup cap, never the capped number (KAN-573)', async () => {
+    // The test above leaves an unused once-value queued: start clean.
+    mockPoiAll.mockReset();
+    mockPoiAll
+      .mockResolvedValueOnce({ results: { atm: rows(19) } })
+      .mockResolvedValueOnce({ results: { pharmacy: rows(20) } });
+    render(<Harness />);
+    await choose(BELEM);
+    await addKind('atm');
+    expect(screen.getByText('I know 19 around Belém.')).toBeTruthy();
+    await addKind('pharmacy');
+    expect(screen.getByText('I know plenty around Belém.')).toBeTruthy();
+    expect(screen.queryByText(/I know 20/)).toBeNull();
+  });
+
+  it('speaks its answers in tabBack, not muted (KAN-573)', async () => {
+    // The test above leaves an unused once-value queued: start clean.
+    mockPoiAll.mockReset();
+    mockPoiAll.mockResolvedValueOnce({ results: { atm: rows(3) } });
+    render(<Harness />);
+    await choose(BELEM);
+    await addKind('atm');
+    expect(StyleSheet.flatten(screen.getByText('I know three around Belém.').props.style).color).toBe(lightPalette.tabBack);
   });
 
   it('renders nothing when the lookup fails', async () => {
@@ -460,8 +516,8 @@ describe('keep this day (AC 1, AC 5)', () => {
       { title: 'Park', category: 'personal', poi: 'park' },
     ]);
     expect(attach).toEqual([]);
-    const weekday = new Date(`${todayISO()}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' });
-    expect(mockShowToast).toHaveBeenCalledWith(COPY.goOut.keptToast('Belém', weekday));
+    // Today, but not standing there (Lisbon centre is about 6 km away): it shows on Today.
+    expect(mockShowToast).toHaveBeenCalledWith('Today in Belém. Leave it with me.');
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
@@ -720,7 +776,9 @@ describe('not sure where (KAN-528)', () => {
     expect(screen.getByText(COPY.goOut.find.question)).toBeTruthy();
     expect(screen.getByTestId('go-out-kind-playground')).toBeTruthy();
     expect(screen.getByTestId('go-out-kind-historical_landmark')).toBeTruthy();
-    expect(screen.getByText(COPY.goOut.find.takesLonger)).toBeTruthy();
+    // Before any chip the app says what it will do.
+    expect(screen.getByText(COPY.goOut.find.pickToLook)).toBeTruthy();
+    expect(screen.queryByText(COPY.goOut.find.takesLonger)).toBeNull();
     await act(async () => { jest.advanceTimersByTime(5000); });
     expect(mockAreas).not.toHaveBeenCalled();
   });
@@ -794,7 +852,7 @@ describe('not sure where (KAN-528)', () => {
     await openFind();
     fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
     await settleRequest();
-    expect(screen.getByText(COPY.goOut.find.noneNearby)).toBeTruthy();
+    expect(screen.getByText("Up to about 5 km from here, I don't know a place with all of that.")).toBeTruthy();
     fireEvent.press(screen.getByTestId('go-out-none-know'));
     expect(screen.getByTestId('go-out-place')).toBeTruthy();
   });
@@ -858,8 +916,10 @@ describe('not sure where (KAN-528)', () => {
     await openFind();
     fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
     await settleRequest();
-    // At 5 km nothing is hidden: the plain sentence.
-    expect(screen.getByText(COPY.goOut.find.noneNearby)).toBeTruthy();
+    // At 5 km nothing is hidden: the plain sentence, and the app offers to look further.
+    expect(screen.getByText("Up to about 5 km from here, I don't know a place with all of that.")).toBeTruthy();
+    expect(screen.getByTestId('go-out-look-further')).toBeTruthy();
+    expect(screen.queryByTestId('go-out-none-closer')).toBeNull();
     fireEvent.press(screen.getByTestId('go-out-reach-toggle'));
     fireEvent(screen.getByTestId('go-out-reach-slider'), 'layout', { nativeEvent: { layout: { width: 344, height: 70 } } });
     fireEvent(screen.getByTestId('go-out-reach-slider'), 'responderGrant', { nativeEvent: { locationX: 22 + 300 * (2 / 5) } });
@@ -867,6 +927,43 @@ describe('not sure where (KAN-528)', () => {
     expect(screen.getByText("I don't know a place with all of that between 5 and 10 km.")).toBeTruthy();
     expect(screen.getByTestId('go-out-look-further')).toBeTruthy();
     expect(screen.getByTestId('go-out-none-closer')).toBeTruthy();
+  });
+
+  it('keeps telling an empty answer in its own reach while a new one is asked (KAN-573 review)', async () => {
+    mockAreas.mockResolvedValue({ areas: [], hasMore: false });
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    expect(screen.getByText("Up to about 5 km from here, I don't know a place with all of that.")).toBeTruthy();
+    // Look further: until the 10 km search answers, the line still speaks of 5 km.
+    fireEvent.press(screen.getByTestId('go-out-look-further'));
+    await flush();
+    expect(screen.getByText("Up to about 5 km from here, I don't know a place with all of that.")).toBeTruthy();
+    expect(screen.queryByText("I don't know a place with all of that between 5 and 10 km.")).toBeNull();
+    await settleRequest();
+    expect(screen.getByText("I don't know a place with all of that between 5 and 10 km.")).toBeTruthy();
+  });
+
+  it('at the furthest reach says so, with no "Look further" (KAN-573)', async () => {
+    mockAreas.mockResolvedValue({ areas: [], hasMore: false });
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    fireEvent.press(screen.getByTestId('go-out-reach-toggle'));
+    fireEvent(screen.getByTestId('go-out-reach-slider'), 'layout', { nativeEvent: { layout: { width: 344, height: 70 } } });
+    fireEvent(screen.getByTestId('go-out-reach-slider'), 'responderGrant', { nativeEvent: { locationX: 400 } });
+    await settleRequest();
+    fireEvent.press(screen.getByTestId('go-out-none-closer'));
+    await settleRequest();
+    expect(screen.getByText("Up to about 50 km from here, I don't know a place with all of that, and that's as far as I look.")).toBeTruthy();
+    expect(screen.queryByTestId('go-out-look-further')).toBeNull();
+  });
+
+  it('says what it will do before a chip, and that it is on it after (KAN-573)', async () => {
+    await openFind();
+    expect(screen.getByTestId('go-out-wait-line').props.children).toBe(COPY.goOut.find.pickToLook);
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    expect(screen.getByTestId('go-out-wait-line').props.children).toBe(COPY.goOut.find.takesLonger);
   });
 
   it('a stop taps and drags to the nearest of six stops', () => {

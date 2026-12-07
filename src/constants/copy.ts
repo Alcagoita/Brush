@@ -512,21 +512,27 @@ const en = {
     windowAllDay:    'All day',
     lineQuestion:    'What do you want there?',
     removeLineA11y:  (title: string) => `Remove ${title}`,
-    /** Under a line: how many places of its type the app knows there. */
-    knownCount: (n: number, place: string) => `I know ${n === 1 ? 'one' : countWord(n, 'en').toLowerCase()} in ${place}.`,
+    /** Under a line: how many places of its type the app knows around the place
+     *  (a circle, so "around", never "in"; KAN-573). */
+    knownCount: (n: number, place: string, _here = false) => `I know ${n === 1 ? 'one' : countWord(n, 'en').toLowerCase()} around ${place}.`,
+    /** At the lookup cap the number is not the whole story: never show it (KAN-573). */
+    knownPlenty: (place: string, _here = false) => `I know plenty around ${place}.`,
     /** Only said after a real, complete answer from Brush's own source. */
-    noneKnown: (label: string) => {
+    noneKnown: (label: string, place: string, _here = false) => {
       const word = labelInSentence(label);
-      return `I don't know ${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word} there yet.`;
+      return `I don't know ${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word} around ${place} yet.`;
     },
     bringAlong: (n: number) => n === 1
-      ? 'One thing on your list can be done there'
-      : `${countWord(n, 'en')} things on your list can be done there`,
+      ? 'I found one thing on your list you can do there'
+      : `I found ${countWord(n, 'en').toLowerCase()} things on your list you can do there`,
     bringAlongTickA11y: (title: string) => `Bring ${title} along`,
     keep: 'Keep this day',
     footerAhead: "I'll help when we arrive.",
     footerHere:  "I'm on it.",
-    keptToast: (place: string, weekday: string) => `${place}, ${weekday}. Kept.`,
+    /** After Keep (KAN-573): standing there, inside Today's row window, or further ahead. */
+    keptHere:  (place: string) => `${place}, today. It sits above your list.`,
+    keptSoon:  (day: string, place: string) => `${day} in ${place}. Leave it with me.`,
+    keptLater: (date: string, place: string) => `${date} in ${place}. It waits in Places I know.`,
     /** KAN-530 — the days before: one quiet row on Today. */
     rowOn:       (place: string, weekday: string) => `${place} on ${weekday}`,
     rowTomorrow: (place: string) => `${place} tomorrow`,
@@ -537,21 +543,25 @@ const en = {
     tellMeMorning: 'Tell me that morning',
     /** The morning notification (09:00 on the day). */
     morningTitle: (place: string) => place,
-    morningBody: (n: number) => (n === 0 ? 'Today.' : `Today. ${n === 1 ? 'One thing' : `${countWord(n, 'en')} things`} waiting.`),
+    morningBody: (n: number) => (n === 0 ? "Today's the day." : `Today's the day. ${n === 1 ? 'One thing' : `${countWord(n, 'en')} things`} waiting.`),
     /** The notification channel's name in Android settings. */
     morningChannel: 'Days coming up',
     /** KAN-528 — "Not sure where?": the user says what, the app answers where. */
     find: {
-      knowTitle: 'I know where',
-      knowSub: 'Type the place.',
+      knowTitle: 'Know where?',
+      knowSub: 'Tell me the place.',
       notSureTitle: 'Not sure where?',
       notSureSub: "Tell me what you want. I'll find the place.",
       question: 'What do you want out of it?',
       more: 'More',
       fewer: 'Fewer',
+      /** Before any chip is on: what the app will do (KAN-573). */
+      pickToLook: "Pick one or more and I'll look.",
       takesLonger: 'This takes longer, but I got you.',
       stillLooking: 'Still looking.',
-      noneNearby: "I don't know a place with all of that nearby.",
+      /** Nothing within the reach. Never says nothing exists, only that the app knows none. */
+      noneWithin: (km: number, max: boolean) =>
+        `Up to about ${km} km from here, I don't know a place with all of that${max ? ", and that's as far as I look" : ''}.`,
       offline: "I can't look right now. Tell me the place and I'll help when we arrive.",
       otherAreas: 'Show me other areas',
       backToFirst: 'Back to the first ones',
@@ -1945,7 +1955,7 @@ const ptPT: typeof en = {
     // The one permitted use of "Passeio" in the UI (KAN-413, Naming).
     goOut:     'Passeio',
     todoA11y:  'Algo para fazer',
-    goOutA11y: 'Vou a algum lado',
+    goOutA11y: 'Ir a algum lado',
   },
   goOut: {
     title:       'Para onde?',
@@ -1959,39 +1969,48 @@ const ptPT: typeof en = {
     lineQuestion:    'O que queres fazer lá?',
     removeLineA11y:  (title: string) => `Tirar ${title}`,
     // Masculine: what is counted is a "sítio".
-    knownCount: (n: number, place: string) => {
+    // Owner, 2026-12-07: no preposition ever touches a place name in pt-PT (the
+    // article belongs to each name: o Porto, a Amadora). The card's head already
+    // names the place, so the line says "por lá", or "por aqui" when standing there.
+    knownCount: (n: number, _place: string, here = false) => {
       const word = n === 1 ? 'um' : n === 2 ? 'dois' : countWord(n, 'pt-PT').toLowerCase();
-      return `Conheço ${word} ${n === 1 ? 'sítio' : 'sítios'} em ${place}.`;
+      return `Conheço ${word} ${n === 1 ? 'sítio' : 'sítios'} ${here ? 'por aqui' : 'por lá'}.`;
     },
-    noneKnown: (label: string) => `Ainda não conheço lá: ${labelInSentence(label)}.`,
+    knownPlenty: (_place: string, here = false) => `Conheço muitos sítios ${here ? 'por aqui' : 'por lá'}.`,
+    noneKnown: (_label: string, _place: string, here = false) => `Ainda não conheço nenhum sítio destes ${here ? 'por aqui' : 'por lá'}.`,
     bringAlong: (n: number) => n === 1
-      ? 'Uma coisa da tua lista pode ser feita lá'
-      : `${countWord(n, 'pt-PT')} coisas da tua lista podem ser feitas lá`,
+      ? 'Encontrei uma coisa da tua lista que podes fazer lá'
+      : `Encontrei ${countWord(n, 'pt-PT').toLowerCase()} coisas da tua lista que podes fazer lá`,
     bringAlongTickA11y: (title: string) => `Levar ${title}`,
     keep: 'Guardar este dia',
     footerAhead: 'Ajudo quando chegarmos.',
     footerHere:  'Estou a tratar disso.',
-    keptToast: (place: string, weekday: string) => `${place}, ${weekday}. Guardado.`,
+    keptHere:  (place: string) => `${place}, hoje. Fica por cima da tua lista.`,
+    // The name first, never after "em" (owner, 2026-12-07).
+    keptSoon:  (day: string, place: string) => `${place}, ${day.charAt(0).toLowerCase()}${day.slice(1)}. Deixa comigo.`,
+    keptLater: (date: string, place: string) => `${place}, ${date.charAt(0).toLowerCase()}${date.slice(1)}. Fica à espera em Sítios que conheço.`,
     rowOn:       (place: string, weekday: string) => `${place} ${/^(s[áa]bado|domingo)/i.test(weekday) ? 'no' : 'na'} ${weekday}`,
     rowTomorrow: (place: string) => `${place} amanhã`,
     rowToday:    (place: string) => `${place} hoje`,
     rowSub: (n: number) => (n === 1 ? 'Uma coisa' : `${countWord(n, 'pt-PT')} coisas`),
     tellMeMorning: 'Avisa-me nessa manhã',
     morningTitle: (place: string) => place,
-    morningBody: (n: number) => (n === 0 ? 'Hoje.' : `Hoje. ${n === 1 ? 'Uma coisa' : `${countWord(n, 'pt-PT')} coisas`} à espera.`),
+    morningBody: (n: number) => (n === 0 ? 'É hoje.' : `É hoje. ${n === 1 ? 'Uma coisa' : `${countWord(n, 'pt-PT')} coisas`} à espera.`),
     morningChannel: 'Dias que aí vêm',
     // KAN-528 — draft, owner to review. "zona", never "bairro".
     find: {
-      knowTitle: 'Sei onde',
-      knowSub: 'Escreve o sítio.',
+      knowTitle: 'Já sabes onde?',
+      knowSub: 'Diz-me o sítio.',
       notSureTitle: 'Não sabes bem onde?',
       notSureSub: 'Diz-me o que queres. Eu encontro o sítio.',
       question: 'O que procuras?',
       more: 'Mais',
       fewer: 'Menos',
+      pickToLook: 'Escolhe um ou mais e eu procuro.',
       takesLonger: 'Isto demora mais um pouco, mas eu trato disso.',
       stillLooking: 'Ainda à procura.',
-      noneNearby: 'Não conheço nenhum sítio com tudo isso por perto.',
+      noneWithin: (km: number, max: boolean) =>
+        `Até cerca de ${km} km daqui, não conheço nenhum sítio com tudo isso${max ? ', e é o mais longe que procuro' : ''}.`,
       offline: 'Agora não consigo procurar. Diz-me o sítio e ajudo quando chegarmos.',
       otherAreas: 'Mostrar outras zonas',
       backToFirst: 'Voltar às primeiras',

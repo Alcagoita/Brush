@@ -42,6 +42,11 @@ export function useFindWhere() {
   const [slow, setSlow] = useState(false);
   // The user pressed "other areas" and the page that came was short: nothing more is left.
   const [endedShort, setEndedShort] = useState(false);
+  // KAN-573: which fresh answer is on screen, so its rows fade in once when it lands (paging does not change it).
+  const [answerId, setAnswerId] = useState(0);
+  // The reach and floor the answer on screen was asked with: an empty answer is told in its own bounds,
+  // never in a reach the user has just changed and not yet asked about.
+  const [answeredBounds, setAnsweredBounds] = useState({ reach: FIND_REACH_DEFAULT_M, floor: 0 });
   const seqRef = useRef(0);
   const pagesRef = useRef<FindPage[]>([]);
   pagesRef.current = pages;
@@ -69,6 +74,8 @@ export function useFindWhere() {
         } else {
           setPages(areas.length > 0 ? [{ areas, kinds: chosen, key }] : []);
           setPageIndex(0);
+          setAnswerId(seq);
+          setAnsweredBounds({ reach: meters, floor });
           setEndedShort(false);
           setStatus(areas.length > 0 ? 'ok' : 'empty');
         }
@@ -152,6 +159,7 @@ export function useFindWhere() {
     // reached, or before the question being asked now has its own first page.
     canShowOther: pageIndex < pages.length - 1
       || (hasMore && sameQuestion && shown < FIND_MAX_SHOWN && (current?.areas.length ?? 0) >= FIND_PAGE_SIZE),
-    status, pending, slow, endedShort,
+    status, pending, slow, endedShort, answerId,
+    answeredReach: answeredBounds.reach, answeredFloor: answeredBounds.floor,
   };
 }

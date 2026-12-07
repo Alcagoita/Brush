@@ -30,8 +30,10 @@ import * as path from 'path';
 import * as habitatCache from '../../src/services/habitatCache';
 import {
   DAY_AREA_RADIUS_M,
+  LOOKUP_LIMIT_PER_KIND,
   bringAlongCandidates,
   isAtPlace,
+  isPlenty,
   lookupKnownCounts,
   placeKindKey,
   tasksThePlaceServes,
@@ -207,5 +209,14 @@ describe('tourism types take the errand path (AC 8)', () => {
       const src = fs.readFileSync(path.join(__dirname, '../..', file), 'utf8');
       expect(src).not.toMatch(/tourism|isTourist|landmark/i);
     }
+  });
+});
+
+describe('isPlenty (KAN-573): a capped count is never shown as a number', () => {
+  it('is plenty at and above the lookup cap, a number below it', () => {
+    expect(LOOKUP_LIMIT_PER_KIND).toBe(20);
+    expect(isPlenty(19)).toBe(false);
+    expect(isPlenty(20)).toBe(true);
+    expect(isPlenty(34)).toBe(true);
   });
 });

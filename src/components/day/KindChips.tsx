@@ -15,6 +15,7 @@ import { COPY } from '../../constants/copy';
 import { placeTypeLabel } from './placeTypeLabel';
 import { FIND_BASE_KINDS, FIND_MAX_KINDS, FIND_MORE_KINDS } from '../../services/findWhere';
 import { poiTypeRequiresBrand } from '../../services/brandDictionary';
+import { PoiIcon } from '../AppIcon';
 
 const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
@@ -56,6 +57,7 @@ export default function KindChips({ selected, onToggle, locked = [], frozen = fa
                 ? { backgroundColor: palette.text, borderColor: palette.text }
                 : { backgroundColor: palette.bg, borderColor: palette.dayPaperLine },
             ]}>
+            <PoiIcon type={kind} color={on ? palette.bg : palette.muted} size={16} />
             <Text style={[styles.label, { color: on ? palette.bg : palette.text }]}>
               {cap(placeTypeLabel(kind))}
             </Text>
@@ -68,7 +70,7 @@ export default function KindChips({ selected, onToggle, locked = [], frozen = fa
         hitSlop={{ top: 2, bottom: 2 }}
         accessibilityRole="button"
         accessibilityState={{ expanded: moreOpen }}
-        style={[styles.chip, { backgroundColor: palette.bg, borderColor: palette.dayPaperLine }]}>
+        style={[styles.chip, styles.moreChip, { backgroundColor: palette.bg, borderColor: palette.dayPaperLine }]}>
         <Text style={[styles.label, styles.moreLabel, { color: palette.text }]}>
           {moreOpen ? COPY.goOut.find.fewer : COPY.goOut.find.more}
         </Text>
@@ -79,7 +81,10 @@ export default function KindChips({ selected, onToggle, locked = [], frozen = fa
 
 const styles = StyleSheet.create({
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  chip: { borderWidth: 1, borderRadius: radius.chip, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center' },
+  // KAN-573: a place icon leads each chip, so the left side is a little tighter.
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderWidth: 1, borderRadius: radius.chip, paddingLeft: 12, paddingRight: 14, minHeight: 40 },
+  // "More" carries no icon: even padding.
+  moreChip: { paddingLeft: 14 },
   label: { fontSize: 14, fontFamily: fonts.families.medium },
   // "More" is the odd one out: same chip, regular weight.
   moreLabel: { fontFamily: fonts.families.regular },

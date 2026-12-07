@@ -11,6 +11,7 @@
 import { COPY } from '../constants/copy';
 import type { Outing } from '../types';
 import { dayState } from './dayLive';
+import { dayDateParts } from '../utils/date';
 
 /** A waiting day shows on Today from this many days before its date. */
 export const DAY_SOON_DAYS = 3;
@@ -28,6 +29,33 @@ function daysUntil(date: string, today: string): number {
 function weekdayName(date: string, language: 'en' | 'pt-PT'): string {
   const [y, m, d] = date.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(language === 'pt-PT' ? 'pt-PT' : 'en-GB', { weekday: 'long' });
+}
+
+const capFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/**
+ * KAN-573 — what Keep says, so the user knows where the day went: standing
+ * there (it is on Today now), inside the row window (it shows on Today from
+ * DAY_SOON_DAYS before), or further ahead (it waits in Places I know).
+ */
+export function keptLine(
+  place: string,
+  date: string,
+  here: boolean,
+  today: string,
+  language: 'en' | 'pt-PT',
+): string {
+  if (here) { return COPY.goOut.keptHere(place); }
+  const gap = daysUntil(date, today);
+  if (gap <= DAY_SOON_DAYS) {
+    const day = gap <= 0
+      ? COPY.goOut.dayToday
+      : gap === 1
+        ? COPY.goOut.dayTomorrow
+        : capFirst(weekdayName(date, language));
+    return COPY.goOut.keptSoon(day, place);
+  }
+  return COPY.goOut.keptLater(capFirst(dayDateParts(date, language).full), place);
 }
 
 /** The nearest waiting day inside the window, or null. Days arrived at or ended are never here. */
