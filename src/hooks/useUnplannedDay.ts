@@ -17,7 +17,8 @@ import { UNPLANNED_AREA_M, unplannedBlocked, unplannedDates, unplannedFind, type
 import { readPrompt, writePrompt } from '../services/dayPrompts';
 import { addLocalDays } from '../utils/date';
 
-const PROMPT_KEY = 'unplanned';
+/** Per user: two people signing in on one phone never share it. */
+const promptKey = (uid: string) => `unplanned:${uid}`;
 /** Looks again at most this often (each Today focus asks). */
 const LOOK_EVERY_MS = 10 * 60 * 1000;
 
@@ -43,7 +44,7 @@ export function useUnplannedDay(
   today: string,
   keepDay: (outing: Outing) => void,
 ): { row: UnplannedRow | null; look: () => void; opened: (id: string) => void } {
-  const [prompt, setPrompt] = useState<UnplannedPrompt>(() => readPrompt(PROMPT_KEY, NOTHING));
+  const [prompt, setPrompt] = useState<UnplannedPrompt>(() => (uid ? readPrompt(promptKey(uid), NOTHING) : NOTHING));
   const outingsRef = useRef(outings);
   outingsRef.current = outings;
   const promptRef = useRef(prompt);
@@ -51,11 +52,22 @@ export function useUnplannedDay(
   const lastLook = useRef(0);
   const looking = useRef(false);
 
+  // A new user reads their own.
+  const promptFor = useRef(uid);
+  useEffect(() => {
+    if (promptFor.current === uid) { return; }
+    promptFor.current = uid;
+    const next = uid ? readPrompt(promptKey(uid), NOTHING) : NOTHING;
+    promptRef.current = next;
+    setPrompt(next);
+    lastLook.current = 0;
+  }, [uid]);
+
   const save = useCallback((next: UnplannedPrompt) => {
     promptRef.current = next;
-    writePrompt(PROMPT_KEY, next);
+    if (uid) { writePrompt(promptKey(uid), next); }
     setPrompt(next);
-  }, []);
+  }, [uid]);
 
   const look = useCallback(() => {
     if (!uid || !loaded || looking.current || Date.now() - lastLook.current < LOOK_EVERY_MS) { return; }
@@ -86,7 +98,12 @@ export function useUnplannedDay(
             found.endedAt,
             found.taskIds,
           );
-          saved.catch(err => console.warn('[useUnplannedDay] save failed', err));
+          saved.catch(err => {
+            console.warn('[useUnplannedDay] save failed', err);
+            // The server refused it, so it was never made: it must not hold
+            // the 30 days.
+            if (promptRef.current.last?.id === outing.id) { save({ ...promptRef.current, last: undefined }); }
+          });
           keepDay(outing);
           save({ ...promptRef.current, last: { id: outing.id, date, count: found.taskIds.length } });
           return;

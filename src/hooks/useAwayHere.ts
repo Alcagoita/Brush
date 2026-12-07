@@ -13,7 +13,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { LanternStateKind } from '../utils/lantern';
 import type { PlacesMap } from '../services/proximity';
 import type { Task } from '../types';
-import { queryHabitatCache } from '../services/habitatCache';
+import { queryHabitatCache, subscribeHabitatWrites } from '../services/habitatCache';
 import { AWAY_REACH_M, NO_PACE, awayKinds, awayTasks, paceForToday, paceTapped, type AwayPace } from '../services/awayHere';
 import { readPrompt, writePrompt } from '../services/dayPrompts';
 import { useNewTaskSheetStore } from '../store/newTaskSheetStore';
@@ -35,8 +35,10 @@ export function useAwayHere(input: {
   coords: { lat: number; lng: number } | null;
   tasks: Task[];
   nearby: PlacesMap;
+  /** No other row holds Today's quiet slot: only then does showing count. */
+  slotFree: boolean;
 }): AwayHereRow | null {
-  const { lantern, areaName, homeDistanceM, hasDayToday, areaNotice, coords, tasks, nearby } = input;
+  const { lantern, areaName, homeDistanceM, hasDayToday, areaNotice, coords, tasks, nearby, slotFree } = input;
   const today = todayISO();
 
   const kinds = useMemo(
@@ -46,11 +48,14 @@ export function useAwayHere(input: {
   const lat = coords?.lat;
   const lng = coords?.lng;
   const kindsKey = kinds.join(',');
+  // Places the phone learns while the user stands still count too.
+  const [placesVersion, setPlacesVersion] = useState(0);
+  useEffect(() => subscribeHabitatWrites(() => setPlacesVersion(v => v + 1)), []);
   // Only what the phone holds: a SQLite read, never a request.
   const inReach = useMemo(
     () => (lat != null && lng != null && kinds.length > 0 ? queryHabitatCache(lat, lng, kinds, AWAY_REACH_M) : {}),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- kindsKey stands for kinds
-    [lat, lng, kindsKey],
+    [lat, lng, kindsKey, placesVersion],
   );
   const found = useMemo(
     () => awayTasks({ lantern, areaName, homeDistanceM, hasDayToday, areaNotice, tasks, nearby, inReach }),
@@ -59,7 +64,8 @@ export function useAwayHere(input: {
 
   // Pacing is read once and settled the first time the row would show today.
   const [pace, setPace] = useState<AwayPace>(() => readPrompt(PACE_KEY, NO_PACE));
-  const decision = useMemo(() => (found ? paceForToday(pace, today) : null), [found, pace, today]);
+  // Only a row that really takes the slot is shown, so only then is it paced.
+  const decision = useMemo(() => (found && slotFree ? paceForToday(pace, today) : null), [found, slotFree, pace, today]);
   useEffect(() => {
     if (!decision || decision.next === pace) { return; }
     writePrompt(PACE_KEY, decision.next);

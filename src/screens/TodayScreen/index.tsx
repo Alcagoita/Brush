@@ -260,6 +260,7 @@ export default function TodayScreen() {
     coords,
     tasks,
     nearby: poiPlaces,
+    slotFree: !upcomingRow && !unplannedRow,
   });
   const awayRow = upcomingRow || unplannedRow ? null : awayHere;
 

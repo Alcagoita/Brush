@@ -5,8 +5,10 @@
 import { act, renderHook } from '@testing-library/react-native';
 
 const mockQueryCache = jest.fn();
+let mockHabitatListener: (() => void) | null = null;
 jest.mock('../../src/services/habitatCache', () => ({
   queryHabitatCache: (...a: unknown[]) => mockQueryCache(...a),
+  subscribeHabitatWrites: (listener: () => void) => { mockHabitatListener = listener; return () => { mockHabitatListener = null; }; },
 }));
 const mockPrompts = new Map<string, unknown>();
 jest.mock('../../src/services/dayPrompts', () => ({
@@ -30,7 +32,7 @@ const task = (id: string, poi: string) => ({ id, title: id, category: 'errands',
 const TASKS = [task('cash', 'atm'), task('meds', 'pharmacy')];
 const input = {
   lantern: 'outside' as const, areaName: 'Sintra', homeDistanceM: 22_000, hasDayToday: false, areaNotice: false,
-  coords: SINTRA, tasks: TASKS, nearby: {},
+  coords: SINTRA, tasks: TASKS, nearby: {}, slotFree: true,
 };
 
 const fetchSpy = jest.fn();
@@ -72,4 +74,23 @@ it('the tap opens Go out on this area, today, with the tasks brought along, and 
   });
   expect(mockCreateOuting).not.toHaveBeenCalled();
   expect(mockPrompts.get('awayHere.pace')).toEqual(expect.objectContaining({ tappedOn: todayISO() }));
+});
+
+it('records no showing while another row holds the slot (review)', () => {
+  const { result } = renderHook(() => useAwayHere({ ...input, slotFree: false }));
+  expect(result.current).toBeNull();
+  expect(mockPrompts.has('awayHere.pace')).toBe(false);
+});
+
+it('places the phone learns while the user stands still bring the row (review)', () => {
+  mockQueryCache.mockReturnValue({});
+  const { result } = renderHook(() => useAwayHere(input));
+  expect(result.current).toBeNull();
+  mockQueryCache.mockReturnValue({
+    atm: [{ placeId: 'a', name: 'a', lat: 0, lng: 0, distanceMeters: 700 }],
+    pharmacy: [{ placeId: 'p', name: 'p', lat: 0, lng: 0, distanceMeters: 1_100 }],
+  });
+  act(() => { mockHabitatListener?.(); });
+  expect(result.current?.count).toBe(2);
+  expect(fetchSpy).not.toHaveBeenCalled();
 });

@@ -13,8 +13,15 @@ let db: SQLite.SQLiteDatabase | null = null;
 
 function getDb(): SQLite.SQLiteDatabase {
   if (!db) {
-    db = SQLite.openDatabaseSync(DB_NAME);
-    db.execSync('CREATE TABLE IF NOT EXISTS prompts (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)');
+    const opened = SQLite.openDatabaseSync(DB_NAME);
+    try {
+      opened.execSync('CREATE TABLE IF NOT EXISTS prompts (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL)');
+    } catch (err) {
+      // Not kept: the next call opens and tries again.
+      try { opened.closeSync(); } catch { /* already unusable */ }
+      throw err;
+    }
+    db = opened;
   }
   return db;
 }

@@ -123,15 +123,29 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId, initial
   const askedRef = useRef<Set<string>>(new Set());
   const placeSeqRef = useRef(0);
 
-  // The user's own open tasks, read once.
+  // The user's own open tasks, read once (again on a retry).
+  // KAN-532: opened with tasks brought along, Keep waits for them: saving
+  // before they are read would make the day without them. A failed read
+  // shows the retry instead.
+  const bringing = (initialBring?.length ?? 0) > 0;
+  const [tasksLoaded, setTasksLoaded] = useState(false);
   useEffect(() => {
     if (!uid) { return; }
     let cancelled = false;
     ensureCurrentDay(uid)
-      .then(({ tasks }) => { if (!cancelled) { setOpenTasks(tasks); } })
-      .catch(err => console.warn('[useGoOut] open tasks failed', err));
+      .then(({ tasks }) => {
+        if (cancelled) { return; }
+        setOpenTasks(tasks);
+        setTasksLoaded(true);
+      })
+      .catch(err => {
+        console.warn('[useGoOut] open tasks failed', err);
+        if (!cancelled && bringing) { setLoadFailed(true); }
+      });
     return () => { cancelled = true; };
-  }, [uid]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- bringing is fixed for the sheet's life
+  }, [uid, loadSeq]);
+  const ready = loaded && (!bringing || tasksLoaded);
 
   // Debounced place autocomplete — one call per 300 ms of typing.
   useEffect(() => {
@@ -382,8 +396,12 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId, initial
   const offered = useMemo(() => {
     if (!place) { return []; }
     const served = tasksThePlaceServes(candidates, counts);
+    // Brought tasks come along only to the area they were found for: another
+    // place gets only what it serves.
+    if (place !== initialArea) { return served; }
     const extra = candidates.filter(task => brought.current.has(task.id) && !served.includes(task));
     return [...served, ...extra];
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- initialArea is fixed for the sheet's life
   }, [candidates, counts, place]);
 
   /** What the app knows under a line: a count, "none", or nothing. */
@@ -398,7 +416,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId, initial
   }, [counts, here, place]);
 
   const save = useCallback(async () => {
-    if (!place || !uid || saving || !loaded) { return; }
+    if (!place || !uid || saving || !ready) { return; }
     setSaving(true);
     // From the day's own date on, its place is the one it already had.
     const at = isPlaceLocked() && editPlace.current ? editPlace.current : place;
@@ -464,7 +482,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId, initial
       console.warn('[useGoOut] save failed', err);
       setSaving(false);
     }
-  }, [date, editOutingId, here, isPlaceLocked, language, lines, loaded, notifyMorning, offered, onDone, place, saving, ticked, timeWindow, uid]);
+  }, [date, editOutingId, here, isPlaceLocked, language, lines, notifyMorning, offered, onDone, place, ready, saving, ticked, timeWindow, uid]);
 
   return {
     query, setQuery, suggestions, selectPlace, selectArea, clearPlace,
@@ -475,7 +493,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId, initial
     notifyMorning, setNotifyMorning,
     morningOffered: place != null && !here && date > todayISO(),
     offered, ticked, toggleTick,
-    canSave: place != null && !saving && loaded,
+    canSave: place != null && !saving && ready,
     /** KAN-532: opened with tasks brought along, so Bring along starts open. */
     bringOpenAtStart: (initialBring?.length ?? 0) > 0,
     saving, save,

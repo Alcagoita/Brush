@@ -144,6 +144,9 @@ export function useOutingDay(
   // The fix an end failed at: leaving is tried again only from a new fix, so a
   // failing write never loops on the same one.
   const failedFix = useRef<Coords | null>(null);
+  // KAN-532: days kept here before any read returned them (the unplanned
+  // memory). A read that started earlier must not drop them.
+  const keptLocally = useRef(new Set<string>());
 
   const end = useCallback(async (outing: Outing, fix?: Coords) => {
     if (!uid || ending.current.has(outing.id)) { return; }
@@ -182,9 +185,11 @@ export function useOutingDay(
         await endOuting(uid, outing.id);
       }
       const closed = new Set(stale.map(o => o.id));
+      const read = new Set(all.map(o => o.id));
+      for (const id of read) { keptLocally.current.delete(id); }
       // A read that started before an end landed must not bring the day back:
       // an end seen here is kept (endedAt is never unset).
-      setOutings(prev => all.map(o => {
+      setOutings(prev => [...all.map(o => {
         if (closed.has(o.id)) { return { ...o, endedAt: nowStamp() }; }
         const local = prev.find(p => p.id === o.id);
         if (!local) { return o; }
@@ -197,7 +202,7 @@ export function useOutingDay(
           lastSeenAt: later(o.lastSeenAt, local.lastSeenAt),
           nearPlaces: (local.nearPlaces?.length ?? 0) > (o.nearPlaces?.length ?? 0) ? local.nearPlaces : o.nearPlaces,
         };
-      }));
+      }), ...prev.filter(o => keptLocally.current.has(o.id) && !read.has(o.id))]);
       setLoaded(true);
       setLoadCount(n => n + 1);
       // KAN-567: a waiting day whose place is still unknown gets another go.
@@ -442,6 +447,7 @@ export function useOutingDay(
     [outings, today],
   );
   const keepDay = useCallback((outing: Outing) => {
+    keptLocally.current.add(outing.id);
     setOutings(prev => (prev.some(o => o.id === outing.id) ? prev : [...prev, outing]));
   }, []);
 

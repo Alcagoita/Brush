@@ -35,6 +35,15 @@ export interface BrushSpot {
   at: number;
 }
 
+/** The mean of nearby longitudes, across the antimeridian too: each is taken
+ *  relative to the first, so 179.99 and -179.99 average near 180, not 0. */
+function meanLongitude(lngs: number[]): number {
+  const base = lngs[0];
+  const wrap = (d: number) => ((d + 540) % 360) - 180;
+  const mean = base + lngs.reduce((sum, lng) => sum + wrap(lng - base), 0) / lngs.length;
+  return wrap(mean);
+}
+
 export interface UnplannedFind {
   taskIds: string[];
   center: { lat: number; lng: number };
@@ -52,13 +61,15 @@ export function unplannedDates(now: Date): string[] {
 }
 
 /** No unplanned memory may fire at all: the user made a day, or one fired
- *  within the gap before `date`. `lastDate` is the last one the phone made,
- *  kept even after that memory is forgotten. */
+ *  less than the gap away from `date`, before or after it (yesterday can be
+ *  looked at after today's was made). `lastDate` is the last one the phone
+ *  made, kept even after that memory is forgotten. */
 export function unplannedBlocked(outings: Outing[], date: string, lastDate?: string): boolean {
   if (outings.some(o => !o.unplanned)) { return true; }
   if (outings.some(o => o.date === date)) { return true; }
   const gapStart = addLocalDays(date, -UNPLANNED_GAP_DAYS);
-  const recent = (d: string) => gapStart != null && d > gapStart && d <= date;
+  const gapEnd = addLocalDays(date, UNPLANNED_GAP_DAYS);
+  const recent = (d: string) => gapStart != null && gapEnd != null && d > gapStart && d < gapEnd;
   if (lastDate && recent(lastDate)) { return true; }
   return outings.some(o => o.unplanned && recent(o.date));
 }
@@ -91,7 +102,7 @@ export function unplannedFind(
     taskIds: away.map(spot => spot.taskId),
     center: {
       lat: away.reduce((sum, s) => sum + s.lat, 0) / away.length,
-      lng: away.reduce((sum, s) => sum + s.lng, 0) / away.length,
+      lng: meanLongitude(away.map(s => s.lng)),
     },
     endedAt: Math.max(...away.map(spot => spot.at)),
   };

@@ -47,6 +47,13 @@ describe('unplannedFind', () => {
     expect(found?.taskIds).toEqual(['a', 'b', 'c']);
   });
 
+  it('finds the centre across the antimeridian (review)', () => {
+    const found = unplannedFind([
+      spot('a', { lat: 0, lng: 179.99 }), spot('b', { lat: 0, lng: -179.99 }), spot('c', { lat: 0, lng: 179.99 }),
+    ], () => 10_000);
+    expect(Math.abs(Math.abs(found!.center.lng) - 180)).toBeLessThan(0.02);
+  });
+
   it('no home set: none', () => {
     expect(unplannedFind([spot('a', SINTRA), spot('b', SINTRA), spot('c', SINTRA)], () => null)).toBeNull();
   });
@@ -70,6 +77,12 @@ describe('unplannedBlocked', () => {
 
   it('a memory forgotten in Places still counts for the gap', () => {
     expect(unplannedBlocked([], DATE, addLocalDays(DATE, -20)!)).toBe(true);
+  });
+
+  it("a later memory blocks too: yesterday is looked at after today's was made (review)", () => {
+    expect(unplannedBlocked([outing('u', '2026-12-07', { unplanned: true })], DATE)).toBe(true);
+    expect(unplannedBlocked([], DATE, addLocalDays(DATE, 20)!)).toBe(true);
+    expect(unplannedBlocked([outing('u', addLocalDays(DATE, UNPLANNED_GAP_DAYS)!, { unplanned: true })], DATE)).toBe(false);
   });
 
   it('one memory per date', () => {

@@ -548,6 +548,50 @@ describe('opened from the "around here" row (KAN-532)', () => {
     expect(mockCreateOuting.mock.calls[0][3]).toEqual(['cash']);
   });
 
+  it('waits for the tasks before Keep, so the day is never made without them (review)', async () => {
+    mockCoords = { lat: AREA.lat, lng: AREA.lng };
+    let give: (v: unknown) => void = () => {};
+    mockEnsureCurrentDay.mockReturnValue(new Promise(resolve => { give = resolve; }));
+    render(<AwayHarness />);
+    await flush();
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    expect(mockCreateOuting).not.toHaveBeenCalled();
+
+    await act(async () => { give({ tasks: open }); });
+    await flush();
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    expect(mockCreateOuting.mock.calls[0][3]).toEqual(['cash', 'meds']);
+  });
+
+  it('shows the retry when the tasks cannot be read, and reads again on a tap (review)', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockEnsureCurrentDay.mockRejectedValueOnce(new Error('offline'));
+    render(<AwayHarness />);
+    await flush();
+    expect(screen.getByTestId('go-out-retry')).toBeTruthy();
+    expect(mockCreateOuting).not.toHaveBeenCalled();
+    mockEnsureCurrentDay.mockResolvedValue({ tasks: open });
+    fireEvent.press(screen.getByTestId('go-out-retry'));
+    await flush();
+    await flush();
+    expect(screen.queryByTestId('go-out-retry')).toBeNull();
+    expect(screen.getByTestId('go-out-tick-cash')).toBeTruthy();
+    warn.mockRestore();
+  });
+
+  it('another place gets only what it serves, never the brought tasks (review)', async () => {
+    mockEnsureCurrentDay.mockResolvedValue({ tasks: open });
+    mockPoiAll.mockResolvedValue({ results: { atm: [], pharmacy: [], florist: [] } });
+    render(<AwayHarness />);
+    await flush();
+    await flush();
+    await choose(BELEM);
+    expect(screen.queryByTestId('go-out-tick-cash')).toBeNull();
+    expect(screen.queryByTestId('go-out-tick-meds')).toBeNull();
+  });
+
   it('keeps Bring along folded on every other opening', async () => {
     mockEnsureCurrentDay.mockResolvedValue({ tasks: open });
     mockPoiAll.mockResolvedValue({ results: { atm: rows(2) } });

@@ -111,3 +111,28 @@ it('before 20:00 today is not looked at yet', async () => {
   expect(mockBrushedOn.mock.calls.map(c => c[1])).toEqual(['2026-12-06']);
   expect(mockCreate).not.toHaveBeenCalled();
 });
+
+it('a memory the server refuses gives back the 30 days (review)', async () => {
+  let refuse: (e: Error) => void = () => {};
+  mockCreate.mockImplementation((_uid: string, day: Omit<Outing, 'id' | 'createdAt'>) => ({
+    outing: { id: `unplanned-${day.date}`, ...day, unplanned: true, createdAt: {} },
+    saved: new Promise<void>((_, reject) => { refuse = reject; }),
+  }));
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  setup();
+  await flush();
+  expect(mockPrompts.get('unplanned:uid-1')).toEqual(expect.objectContaining({ last: expect.objectContaining({ date: TODAY }) }));
+  refuse(new Error('task deleted'));
+  await flush();
+  expect((mockPrompts.get('unplanned:uid-1') as { last?: unknown }).last).toBeUndefined();
+  warn.mockRestore();
+});
+
+it("keeps each user's memories apart on one phone (review)", async () => {
+  mockPrompts.set('unplanned:someone-else', { last: { id: 'unplanned-2026-12-01', date: '2026-12-01', count: 3 }, opened: [] });
+  setup();
+  await flush();
+  // Another user's memory five days ago does not hold this user's 30 days.
+  expect(mockCreate).toHaveBeenCalledTimes(1);
+  expect(mockPrompts.has('unplanned:uid-1')).toBe(true);
+});
