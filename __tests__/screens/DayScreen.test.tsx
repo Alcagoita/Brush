@@ -37,6 +37,10 @@ jest.mock('../../src/services/brushTask', () => ({ brushTask: (...a: unknown[]) 
 const mockMarkDirty = jest.fn();
 jest.mock('../../src/services/taskMutationSignal', () => ({ markTasksDirty: () => mockMarkDirty() }));
 jest.mock('../../src/hooks/useGoOut', () => ({ resolveLine: async () => ({ poi: 'icecream' }) }));
+const mockOpenSheet = jest.fn();
+jest.mock('../../src/store/newTaskSheetStore', () => ({
+  useNewTaskSheetStore: { getState: () => ({ open: mockOpenSheet }) },
+}));
 
 import DayScreen from '../../src/screens/DayScreen';
 import { COPY } from '../../src/constants/copy';
@@ -162,4 +166,26 @@ it('shows a keepsake quietly below the lines, with nothing to brush (KAN-416)', 
   // Brushing the last real line still ends the day.
   await act(async () => { fireEvent.press(screen.getByLabelText(COPY.taskRow.brushAway('Withdraw cash'))); });
   expect(mockEndOuting).toHaveBeenCalledWith('u1', 'o-1');
+});
+
+describe('the memory of a day nobody set up (KAN-532)', () => {
+  const unplanned = { id: 'unplanned-x', destination: 'Sintra', centerLat: 1, centerLng: 1, date: todayISO(), unplanned: true, endedAt: stamp, createdAt: stamp };
+
+  it('says once that the day can be set up first, and "Show me how" opens Go out', async () => {
+    mockGetOuting.mockResolvedValue(unplanned);
+    render(<DayScreen />);
+    await waitFor(() => expect(screen.getByText(COPY.goOut.unplannedNext)).toBeTruthy());
+    expect(screen.queryByText(COPY.dayLive.end)).toBeNull();
+    fireEvent.press(screen.getByText(COPY.goOut.unplannedShowMe));
+    expect(mockGoBack).toHaveBeenCalled();
+    expect(mockOpenSheet).toHaveBeenCalledWith({ tab: 'goOut' });
+  });
+
+  it('a day the user set up has neither', async () => {
+    mockGetOuting.mockResolvedValue({ ...live, endedAt: stamp });
+    render(<DayScreen />);
+    await waitFor(() => expect(screen.getByText('Pastéis')).toBeTruthy());
+    expect(screen.queryByText(COPY.goOut.unplannedNext)).toBeNull();
+    expect(screen.queryByText(COPY.goOut.unplannedShowMe)).toBeNull();
+  });
 });

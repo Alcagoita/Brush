@@ -471,6 +471,22 @@ export async function getWeeklyCompletedCount(uid: string): Promise<number> {
 }
 
 /**
+ * KAN-532: the tasks brushed on one local date. One range on `completedAt`,
+ * so no composite index; served from the phone's copy when offline.
+ */
+export async function getTasksBrushedOn(uid: string, date: string): Promise<Task[]> {
+  const [y, m, d] = date.split('-').map(Number);
+  const start = new Date(y, m - 1, d);
+  const end = new Date(y, m - 1, d + 1);
+  const snap = await getDocs(query(
+    tasksRef(uid),
+    where('completedAt', '>=', Timestamp.fromDate(start)),
+    where('completedAt', '<', Timestamp.fromDate(end)),
+  ));
+  return mapTaskDocs(snap).filter(task => task.done);
+}
+
+/**
  * Fetch the per-place visit-count ranking source for learnedPlaces.ts
  * (KAN-240). Reads `/users/{uid}/learnedPlaceCounts/{placeId}` — one small
  * doc per distinct venue the user has ever brushed a task at, kept current by

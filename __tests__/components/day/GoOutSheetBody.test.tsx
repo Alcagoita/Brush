@@ -502,6 +502,61 @@ describe('bring along (AC 13)', () => {
   });
 });
 
+describe('opened from the "around here" row (KAN-532)', () => {
+  const open = [
+    { id: 'cash', title: 'Get cash', category: 'errands', done: false, poi: 'atm', createdAt: {} },
+    { id: 'meds', title: 'Meds', category: 'health', done: false, poi: 'pharmacy', createdAt: {} },
+    { id: 'gift', title: 'Flowers', category: 'personal', done: false, poi: 'florist', createdAt: {} },
+  ];
+  const AREA = { name: 'Sintra', lat: 38.8029, lng: -9.3817 };
+  function AwayHarness() {
+    const goOut = useGoOut({ onDone, language: 'en', initialArea: AREA, initialBring: ['cash', 'meds'] });
+    return <GoOutSheetBody goOut={goOut} />;
+  }
+
+  it('lands on the card being made: the area, today, the brought tasks ticked and in view', async () => {
+    mockCoords = { lat: AREA.lat, lng: AREA.lng };
+    mockEnsureCurrentDay.mockResolvedValue({ tasks: open });
+    render(<AwayHarness />);
+    await flush();
+    await flush();
+
+    expect(screen.getByText('Sintra')).toBeTruthy();
+    // Bring along starts open on this path only, the brought tasks in it.
+    expect(screen.getByTestId('go-out-tick-cash')).toBeTruthy();
+    expect(screen.getByTestId('go-out-tick-meds')).toBeTruthy();
+    expect(screen.queryByTestId('go-out-tick-gift')).toBeNull();
+    // Nothing is made until the user keeps it.
+    expect(mockCreateOuting).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    const [, outing, , attach] = mockCreateOuting.mock.calls[0];
+    expect(outing).toEqual(expect.objectContaining({ destination: 'Sintra', date: todayISO() }));
+    expect(attach).toEqual(['cash', 'meds']);
+  });
+
+  it('a brought task can be left behind before keeping', async () => {
+    mockCoords = { lat: AREA.lat, lng: AREA.lng };
+    mockEnsureCurrentDay.mockResolvedValue({ tasks: open });
+    render(<AwayHarness />);
+    await flush();
+    await flush();
+    fireEvent.press(screen.getByTestId('go-out-tick-meds'));
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    expect(mockCreateOuting.mock.calls[0][3]).toEqual(['cash']);
+  });
+
+  it('keeps Bring along folded on every other opening', async () => {
+    mockEnsureCurrentDay.mockResolvedValue({ tasks: open });
+    mockPoiAll.mockResolvedValue({ results: { atm: rows(2) } });
+    render(<Harness />);
+    await choose(BELEM);
+    expect(screen.queryByTestId('go-out-tick-cash')).toBeNull();
+  });
+});
+
 describe('keep this day (AC 1, AC 5)', () => {
   it('saves the day with its lines, shows the toast and closes', async () => {
     render(<Harness />);

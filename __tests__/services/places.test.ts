@@ -85,6 +85,10 @@ describe('pastOutingGroups', () => {
       ['2025', ['porto']],
     ]);
   });
+  it('keeps the memory of a day nobody set up, never arrived at (KAN-532)', () => {
+    const groups = pastOutingGroups([day('unplanned-2026-12-01', '2026-12-01', { endedAt: at, unplanned: true })], TODAY);
+    expect(groups.map(g => g.outings.map(o => o.id))).toEqual([['unplanned-2026-12-01']]);
+  });
 });
 
 describe('nextUp', () => {

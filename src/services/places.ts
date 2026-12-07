@@ -87,14 +87,16 @@ export interface OutingYearGroup {
 }
 
 /**
- * Days that left a memory — arrived at, then ended — by the year of their
- * date, most recent year and day first. A day never arrived at left none.
+ * Days that left a memory — arrived at, then ended, or an unplanned day
+ * (KAN-532) — by the year of their date, most recent year and day first. A
+ * day set up and never arrived at left none.
  */
 export function pastOutingGroups(outings: Outing[], today: string): OutingYearGroup[] {
   const byYear = new Map<string, Outing[]>();
   for (const outing of outings) {
     const state = dayState(outing, today);
-    if (!outing.arrivedAt || (state !== 'ended' && state !== 'over')) { continue; }
+    // KAN-532: a day nobody set up was never "arrived at", but is a memory.
+    if ((!outing.arrivedAt && !outing.unplanned) || (state !== 'ended' && state !== 'over')) { continue; }
     const year = outing.date.slice(0, 4);
     if (!byYear.has(year)) { byYear.set(year, []); }
     byYear.get(year)!.push(outing);

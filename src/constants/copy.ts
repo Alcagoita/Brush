@@ -541,6 +541,15 @@ const en = {
     rowToday:    (place: string) => `${place} today`,
     /** Under the row: the count, in words when it opens the line. */
     rowSub: (n: number) => (n === 1 ? 'One thing' : `${countWord(n, 'en')} things`),
+    // KAN-532: far from home, outside a centre: what on the list can be done around here.
+    aroundHere: (n: number) => n === 1
+      ? 'I found one thing on your list you can do around here'
+      : `I found ${countWord(n, 'en').toLowerCase()} things on your list you can do around here`,
+    // KAN-532: the memory of a day nobody set up.
+    unplannedSub: (n: number, today: boolean) =>
+      `You brushed ${n === 1 ? 'one thing' : `${countWord(n, 'en').toLowerCase()} things`} there ${today ? 'today' : 'yesterday'}.`,
+    unplannedNext: "Next time, tell me the day and I'll have it ready.",
+    unplannedShowMe: 'Show me how',
     /** The one opt-in switch on the Go out card. */
     tellMeMorning: 'Tell me that morning',
     /** The morning notification (09:00 on the day). */
@@ -1997,6 +2006,13 @@ const ptPT: typeof en = {
     rowTomorrow: (place: string) => `${place} amanhã`,
     rowToday:    (place: string) => `${place} hoje`,
     rowSub: (n: number) => (n === 1 ? 'Uma coisa' : `${countWord(n, 'pt-PT')} coisas`),
+    aroundHere: (n: number) => n === 1
+      ? 'Encontrei uma coisa da tua lista que podes fazer por aqui'
+      : `Encontrei ${countWord(n, 'pt-PT').toLowerCase()} coisas da tua lista que podes fazer por aqui`,
+    unplannedSub: (n: number, today: boolean) =>
+      `Deste ${n === 1 ? 'uma pincelada' : `${countWord(n, 'pt-PT').toLowerCase()} pinceladas`} lá ${today ? 'hoje' : 'ontem'}.`,
+    unplannedNext: 'Da próxima vez, diz-me o dia e eu deixo tudo pronto.',
+    unplannedShowMe: 'Mostra-me como',
     tellMeMorning: 'Avisa-me nessa manhã',
     morningTitle: (place: string) => place,
     morningBody: (n: number) => (n === 0 ? 'É hoje.' : `É hoje. ${n === 1 ? 'Uma coisa' : `${countWord(n, 'pt-PT')} coisas`} à espera.`),

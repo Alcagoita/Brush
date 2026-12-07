@@ -42,6 +42,7 @@ import { addOutingLine, endOuting, getOuting, getOutingTasks } from '../services
 import { brushTask } from '../services/brushTask';
 import { isKeepsake, writeDayMemory } from '../services/dayMemory';
 import { markTasksDirty } from '../services/taskMutationSignal';
+import { useNewTaskSheetStore } from '../store/newTaskSheetStore';
 import type { Outing, Task } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 
@@ -194,6 +195,22 @@ export default function DayScreen() {
           <Text style={[styles.endLabel, { color: palette.text }]}>{COPY.dayLive.end}</Text>
         </Pressable>
       ) : null}
+      {/* KAN-532: a day nobody set up says once that it can be set up first. */}
+      {day.unplanned ? (
+        <>
+          <Text testID="day-unplanned-next" style={[styles.unplannedNext, { color: palette.muted }]}>{COPY.goOut.unplannedNext}</Text>
+          <Pressable
+            testID="day-show-me-how"
+            onPress={() => {
+              navigation.goBack();
+              useNewTaskSheetStore.getState().open({ tab: 'goOut' });
+            }}
+            accessibilityRole="button"
+            style={[styles.end, { borderColor: palette.line }]}>
+            <Text style={[styles.endLabel, { color: palette.text }]}>{COPY.goOut.unplannedShowMe}</Text>
+          </Pressable>
+        </>
+      ) : null}
     </>
   ) : null;
 
@@ -267,6 +284,7 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center',
   },
   endLabel: { fontSize: 16, fontFamily: fonts.families.medium },
+  unplannedNext: { marginTop: 18, fontSize: 14.5, lineHeight: 20, fontFamily: fonts.families.regular },
   failed: { paddingTop: 24, gap: 12, alignItems: 'flex-start' },
   failedText: { fontSize: 14.5, fontFamily: fonts.families.regular },
   retry: { minHeight: 44, paddingHorizontal: 16, borderWidth: 1, borderRadius: radius.ctaBtn, justifyContent: 'center' },
