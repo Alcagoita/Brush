@@ -372,9 +372,9 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     if (!kind) { return undefined; }
     const n = counts[placeKindKey(kind)];
     if (typeof n !== 'number') { return undefined; }
-    if (n === 0) { return COPY.goOut.noneKnown(label, place.name); }
-    return isPlenty(n) ? COPY.goOut.knownPlenty(place.name) : COPY.goOut.knownCount(n, place.name);
-  }, [counts, place]);
+    if (n === 0) { return COPY.goOut.noneKnown(label, place.name, here); }
+    return isPlenty(n) ? COPY.goOut.knownPlenty(place.name, here) : COPY.goOut.knownCount(n, place.name, here);
+  }, [counts, here, place]);
 
   const save = useCallback(async () => {
     if (!place || !uid || saving || !loaded) { return; }

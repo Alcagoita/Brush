@@ -99,7 +99,7 @@ describe('keptLine (KAN-573): Keep says where the day went', () => {
   it('says the same three in pt-PT', () => {
     setCopyLanguage('pt-PT');
     expect(keptLine('Belém', TODAY, true, TODAY, 'pt-PT')).toBe('Belém, hoje. Fica por cima da tua lista.');
-    expect(keptLine('Belém', '2026-12-05', false, TODAY, 'pt-PT')).toBe('Sábado em Belém. Deixa comigo.');
-    expect(keptLine('Belém', '2026-12-20', false, TODAY, 'pt-PT')).toBe('Domingo, 20 de dezembro, em Belém. Fica à espera em Sítios que conheço.');
+    expect(keptLine('Belém', '2026-12-05', false, TODAY, 'pt-PT')).toBe('Belém, sábado. Deixa comigo.');
+    expect(keptLine('Belém', '2026-12-20', false, TODAY, 'pt-PT')).toBe('Belém, domingo, 20 de dezembro. Fica à espera em Sítios que conheço.');
   });
 });

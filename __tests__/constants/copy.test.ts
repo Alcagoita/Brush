@@ -232,13 +232,22 @@ describe('COPY — a day out (KAN-414)', () => {
     expect(COPY.goOut.bringAlong(1)).toBe('I found one thing on your list you can do there');
     expect(COPY.goOut.bringAlong(2)).toBe('I found two things on your list you can do there');
     setCopyLanguage('pt-PT');
-    expect(COPY.goOut.knownCount(1, 'Belém')).toBe('Conheço um sítio em Belém.');
-    expect(COPY.goOut.knownCount(2, 'Belém')).toBe('Conheço dois sítios em Belém.');
-    expect(COPY.goOut.knownPlenty('Belém')).toBe('Conheço muitos sítios em Belém.');
-    expect(COPY.goOut.noneKnown('Farmácia', 'Belém')).toBe('Ainda não conheço nenhum sítio destes em Belém.');
+    // No preposition before a name in pt-PT: "por lá" ahead, "por aqui" standing there.
+    expect(COPY.goOut.knownCount(1, 'Porto')).toBe('Conheço um sítio por lá.');
+    expect(COPY.goOut.knownCount(2, 'Porto', true)).toBe('Conheço dois sítios por aqui.');
+    expect(COPY.goOut.knownPlenty('Porto')).toBe('Conheço muitos sítios por lá.');
+    expect(COPY.goOut.noneKnown('Farmácia', 'Porto', true)).toBe('Ainda não conheço nenhum sítio destes por aqui.');
     expect(COPY.goOut.bringAlong(1)).toBe('Encontrei uma coisa da tua lista que podes fazer lá');
     expect(COPY.goOut.bringAlong(2)).toBe('Encontrei duas coisas da tua lista que podes fazer lá');
   });
+
+  it.each(['knownCount', 'knownPlenty', 'noneKnown', 'keptHere', 'keptSoon', 'keptLater'] as const)(
+    'never puts a preposition right before the place name in pt-PT: %s', key => {
+      setCopyLanguage('pt-PT');
+      const fn = COPY.goOut[key] as (...a: unknown[]) => string;
+      const line = key === 'knownCount' ? fn(3, 'Porto') : key.startsWith('kept') && key !== 'keptHere' ? fn('Sábado', 'Porto') : fn('Porto', 'Porto');
+      expect(line).not.toMatch(/\b(em|de|a|por|para|no|na|do|da|ao) Porto\b/);
+    });
 
   it('starts the morning notification with the day itself (KAN-573)', () => {
     expect(COPY.goOut.morningBody(0)).toBe("Today's the day.");

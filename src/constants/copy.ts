@@ -514,11 +514,11 @@ const en = {
     removeLineA11y:  (title: string) => `Remove ${title}`,
     /** Under a line: how many places of its type the app knows around the place
      *  (a circle, so "around", never "in"; KAN-573). */
-    knownCount: (n: number, place: string) => `I know ${n === 1 ? 'one' : countWord(n, 'en').toLowerCase()} around ${place}.`,
+    knownCount: (n: number, place: string, _here = false) => `I know ${n === 1 ? 'one' : countWord(n, 'en').toLowerCase()} around ${place}.`,
     /** At the lookup cap the number is not the whole story: never show it (KAN-573). */
-    knownPlenty: (place: string) => `I know plenty around ${place}.`,
+    knownPlenty: (place: string, _here = false) => `I know plenty around ${place}.`,
     /** Only said after a real, complete answer from Brush's own source. */
-    noneKnown: (label: string, place: string) => {
+    noneKnown: (label: string, place: string, _here = false) => {
       const word = labelInSentence(label);
       return `I don't know ${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word} around ${place} yet.`;
     },
@@ -1969,13 +1969,15 @@ const ptPT: typeof en = {
     lineQuestion:    'O que queres fazer lá?',
     removeLineA11y:  (title: string) => `Tirar ${title}`,
     // Masculine: what is counted is a "sítio".
-    knownCount: (n: number, place: string) => {
+    // Owner, 2026-12-07: no preposition ever touches a place name in pt-PT (the
+    // article belongs to each name: o Porto, a Amadora). The card's head already
+    // names the place, so the line says "por lá", or "por aqui" when standing there.
+    knownCount: (n: number, _place: string, here = false) => {
       const word = n === 1 ? 'um' : n === 2 ? 'dois' : countWord(n, 'pt-PT').toLowerCase();
-      return `Conheço ${word} ${n === 1 ? 'sítio' : 'sítios'} em ${place}.`;
+      return `Conheço ${word} ${n === 1 ? 'sítio' : 'sítios'} ${here ? 'por aqui' : 'por lá'}.`;
     },
-    // Owner, 2026-12-07: "em", as already shipped.
-    knownPlenty: (place: string) => `Conheço muitos sítios em ${place}.`,
-    noneKnown: (_label: string, place: string) => `Ainda não conheço nenhum sítio destes em ${place}.`,
+    knownPlenty: (_place: string, here = false) => `Conheço muitos sítios ${here ? 'por aqui' : 'por lá'}.`,
+    noneKnown: (_label: string, _place: string, here = false) => `Ainda não conheço nenhum sítio destes ${here ? 'por aqui' : 'por lá'}.`,
     bringAlong: (n: number) => n === 1
       ? 'Encontrei uma coisa da tua lista que podes fazer lá'
       : `Encontrei ${countWord(n, 'pt-PT').toLowerCase()} coisas da tua lista que podes fazer lá`,
@@ -1984,8 +1986,9 @@ const ptPT: typeof en = {
     footerAhead: 'Ajudo quando chegarmos.',
     footerHere:  'Estou a tratar disso.',
     keptHere:  (place: string) => `${place}, hoje. Fica por cima da tua lista.`,
-    keptSoon:  (day: string, place: string) => `${day} em ${place}. Deixa comigo.`,
-    keptLater: (date: string, place: string) => `${date}, em ${place}. Fica à espera em Sítios que conheço.`,
+    // The name first, never after "em" (owner, 2026-12-07).
+    keptSoon:  (day: string, place: string) => `${place}, ${day.charAt(0).toLowerCase()}${day.slice(1)}. Deixa comigo.`,
+    keptLater: (date: string, place: string) => `${place}, ${date.charAt(0).toLowerCase()}${date.slice(1)}. Fica à espera em Sítios que conheço.`,
     rowOn:       (place: string, weekday: string) => `${place} ${/^(s[áa]bado|domingo)/i.test(weekday) ? 'no' : 'na'} ${weekday}`,
     rowTomorrow: (place: string) => `${place} amanhã`,
     rowToday:    (place: string) => `${place} hoje`,
