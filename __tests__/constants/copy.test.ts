@@ -205,7 +205,7 @@ describe('COPY — a day out (KAN-414)', () => {
     return Object.entries(block).map(([key, value]) => {
       if (typeof value !== 'function') { return String(value); }
       const fn = value as (...a: unknown[]) => string;
-      return numberFirst.has(key) ? fn(3, 'Belém') : fn('Florist');
+      return numberFirst.has(key) ? fn(3, 'Belém') : fn('Florist', 'Belém');
     });
   }
 
@@ -222,18 +222,49 @@ describe('COPY — a day out (KAN-414)', () => {
     }
   });
 
-  it('counts in words and keeps the singular', () => {
-    expect(COPY.goOut.knownCount(1, 'Belém')).toBe('I know one in Belém.');
-    expect(COPY.goOut.knownCount(3, 'Belém')).toBe('I know three in Belém.');
-    expect(COPY.goOut.knownCount(12, 'Belém')).toBe('I know 12 in Belém.');
-    expect(COPY.goOut.noneKnown('Florist')).toBe("I don't know a florist there yet.");
-    expect(COPY.goOut.noneKnown('ATM')).toBe("I don't know an ATM there yet.");
-    expect(COPY.goOut.bringAlong(1)).toBe('One thing on your list can be done there');
-    expect(COPY.goOut.bringAlong(2)).toBe('Two things on your list can be done there');
+  it('counts in words and keeps the singular, around the place (KAN-573)', () => {
+    expect(COPY.goOut.knownCount(1, 'Belém')).toBe('I know one around Belém.');
+    expect(COPY.goOut.knownCount(3, 'Belém')).toBe('I know three around Belém.');
+    expect(COPY.goOut.knownCount(12, 'Belém')).toBe('I know 12 around Belém.');
+    expect(COPY.goOut.knownPlenty('Belém')).toBe('I know plenty around Belém.');
+    expect(COPY.goOut.noneKnown('Florist', 'Belém')).toBe("I don't know a florist around Belém yet.");
+    expect(COPY.goOut.noneKnown('ATM', 'Belém')).toBe("I don't know an ATM around Belém yet.");
+    expect(COPY.goOut.bringAlong(1)).toBe('I found one thing on your list you can do there');
+    expect(COPY.goOut.bringAlong(2)).toBe('I found two things on your list you can do there');
     setCopyLanguage('pt-PT');
     expect(COPY.goOut.knownCount(1, 'Belém')).toBe('Conheço um sítio em Belém.');
     expect(COPY.goOut.knownCount(2, 'Belém')).toBe('Conheço dois sítios em Belém.');
-    expect(COPY.goOut.bringAlong(1)).toBe('Uma coisa da tua lista pode ser feita lá');
+    expect(COPY.goOut.knownPlenty('Belém')).toBe('Conheço muitos sítios em Belém.');
+    expect(COPY.goOut.noneKnown('Farmácia', 'Belém')).toBe('Ainda não conheço nenhum sítio destes em Belém.');
+    expect(COPY.goOut.bringAlong(1)).toBe('Encontrei uma coisa da tua lista que podes fazer lá');
+    expect(COPY.goOut.bringAlong(2)).toBe('Encontrei duas coisas da tua lista que podes fazer lá');
+  });
+
+  it('starts the morning notification with the day itself (KAN-573)', () => {
+    expect(COPY.goOut.morningBody(0)).toBe("Today's the day.");
+    expect(COPY.goOut.morningBody(2)).toBe("Today's the day. Two things waiting.");
+    setCopyLanguage('pt-PT');
+    expect(COPY.goOut.morningBody(0)).toBe('É hoje.');
+    expect(COPY.addSheetTabs.goOutA11y).toBe('Ir a algum lado');
+  });
+
+  it.each(['en', 'pt-PT'] as const)('carries no banned UI word in %s (CLAUDE.md Voice)', lang => {
+    setCopyLanguage(lang);
+    const banned = /\b(poi|cache|snapshot|mode|geofence|optimi[sz]e|itinerary|overdue|missed|skipped|expired|deadline|edit|manage|archive|history|best|optimal|recommended)\b/i;
+    const text = [
+      ...strings(),
+      ...Object.values(COPY.goOut.find).map(v => {
+        if (typeof v !== 'function') { return String(v); }
+        const fn = v as (...a: unknown[]) => string;
+        // Number-led lines first; the word-led ones (partial, cityFirst, areaA11y) take words.
+        try { return fn(3, 10, null, false); } catch { return fn('cafes', 'bakery', 'About 1 km'); }
+      }),
+    ];
+    for (const line of text) {
+      expect(line).not.toMatch(banned);
+      // "Passeio" only as the tab label.
+      expect(line).not.toMatch(/passeio/i);
+    }
   });
 });
 

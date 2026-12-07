@@ -152,6 +152,20 @@ describe('DateBlock', () => {
     render(<DateBlock date={DATE} />);
     expect(StyleSheet.flatten(screen.getByText('21').props.style).fontVariant).toEqual(['tabular-nums']);
   });
+  it('in ink (KAN-573) is 48 x 52, filled with text, the day in bg', () => {
+    render(<DateBlock date={DATE} ink />);
+    const block = StyleSheet.flatten(screen.getByTestId('date-block-ink').props.style);
+    expect(block).toEqual(expect.objectContaining({ width: 48, height: 52, backgroundColor: lightPalette.text }));
+    const dayStyle = StyleSheet.flatten(screen.getByText('21').props.style);
+    expect(dayStyle).toEqual(expect.objectContaining({ fontSize: 20, color: lightPalette.bg, fontVariant: ['tabular-nums'] }));
+    expect(StyleSheet.flatten(screen.getByText('Sat').props.style).color).toBe(lightPalette.faint);
+  });
+
+  it('is plain by default: on bg, 40 wide, no ink', () => {
+    render(<DateBlock date={DATE} />);
+    expect(screen.queryByTestId('date-block-ink')).toBeNull();
+    expect(StyleSheet.flatten(screen.getByText('21').props.style).color).toBe(lightPalette.text);
+  });
 });
 
 describe('DayLine', () => {

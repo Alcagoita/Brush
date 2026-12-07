@@ -487,22 +487,31 @@ exports[`DayCard snapshots making, dark 1`] = `
             "width": 40,
           },
           {
-            "backgroundColor": "#0e0e0c",
-            "borderColor": "rgba(255,255,255,0.18)",
+            "borderRadius": 14,
+            "height": 52,
+            "justifyContent": "center",
+            "paddingBottom": 0,
+            "paddingTop": 0,
+            "width": 48,
+          },
+          {
+            "backgroundColor": "#f6f5f2",
+            "borderColor": "#f6f5f2",
           },
         ]
       }
+      testID="date-block-ink"
     >
       <Text
         style={
           [
             {
-              "fontFamily": "Geist-Regular",
-              "fontSize": 11,
-              "lineHeight": 13,
+              "fontFamily": "Geist-Medium",
+              "fontSize": 11.5,
+              "lineHeight": 14,
             },
             {
-              "color": "#96968f",
+              "color": "#6e6e69",
             },
           ]
         }
@@ -522,7 +531,11 @@ exports[`DayCard snapshots making, dark 1`] = `
               "lineHeight": 18,
             },
             {
-              "color": "#f6f5f2",
+              "fontSize": 20,
+              "lineHeight": 24,
+            },
+            {
+              "color": "#0e0e0c",
             },
           ]
         }
@@ -538,7 +551,7 @@ exports[`DayCard snapshots making, dark 1`] = `
       }
     >
       <Text
-        numberOfLines={1}
+        numberOfLines={2}
         style={
           [
             {
@@ -546,6 +559,11 @@ exports[`DayCard snapshots making, dark 1`] = `
               "fontSize": 16,
               "fontWeight": "600",
               "lineHeight": 19,
+            },
+            {
+              "fontSize": 22,
+              "letterSpacing": -0.3,
+              "lineHeight": 27,
             },
             {
               "color": "#f6f5f2",
@@ -712,22 +730,31 @@ exports[`DayCard snapshots making, light 1`] = `
             "width": 40,
           },
           {
-            "backgroundColor": "#fdfcfa",
-            "borderColor": "rgba(40,33,20,0.16)",
+            "borderRadius": 14,
+            "height": 52,
+            "justifyContent": "center",
+            "paddingBottom": 0,
+            "paddingTop": 0,
+            "width": 48,
+          },
+          {
+            "backgroundColor": "#1f1c16",
+            "borderColor": "#1f1c16",
           },
         ]
       }
+      testID="date-block-ink"
     >
       <Text
         style={
           [
             {
-              "fontFamily": "Geist-Regular",
-              "fontSize": 11,
-              "lineHeight": 13,
+              "fontFamily": "Geist-Medium",
+              "fontSize": 11.5,
+              "lineHeight": 14,
             },
             {
-              "color": "#8b857a",
+              "color": "#c1bbac",
             },
           ]
         }
@@ -747,7 +774,11 @@ exports[`DayCard snapshots making, light 1`] = `
               "lineHeight": 18,
             },
             {
-              "color": "#1f1c16",
+              "fontSize": 20,
+              "lineHeight": 24,
+            },
+            {
+              "color": "#fdfcfa",
             },
           ]
         }
@@ -763,7 +794,7 @@ exports[`DayCard snapshots making, light 1`] = `
       }
     >
       <Text
-        numberOfLines={1}
+        numberOfLines={2}
         style={
           [
             {
@@ -771,6 +802,11 @@ exports[`DayCard snapshots making, light 1`] = `
               "fontSize": 16,
               "fontWeight": "600",
               "lineHeight": 19,
+            },
+            {
+              "fontSize": 22,
+              "letterSpacing": -0.3,
+              "lineHeight": 27,
             },
             {
               "color": "#1f1c16",

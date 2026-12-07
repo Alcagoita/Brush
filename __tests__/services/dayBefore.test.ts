@@ -4,7 +4,7 @@
  */
 import { setCopyLanguage } from '../../src/constants/copy';
 import {
-  DAY_SOON_DAYS, dayBeforeRow, morningFireAt, upcomingDay,
+  DAY_SOON_DAYS, dayBeforeRow, keptLine, morningFireAt, upcomingDay,
 } from '../../src/services/dayBefore';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
 import type { Outing } from '../../src/types';
@@ -77,5 +77,29 @@ describe('morningFireAt', () => {
 
   it('is null once 09:00 has passed, so nothing is scheduled backwards', () => {
     expect(morningFireAt('2026-12-02', new Date(2026, 11, 2, 9, 30))).toBeNull();
+  });
+});
+
+describe('keptLine (KAN-573): Keep says where the day went', () => {
+  it('standing there: the day is on Today now', () => {
+    expect(keptLine('Belém', TODAY, true, TODAY, 'en')).toBe('Belém, today. It sits above your list.');
+  });
+
+  it('inside the row window: today, tomorrow, or the weekday', () => {
+    expect(keptLine('Belém', TODAY, false, TODAY, 'en')).toBe('Today in Belém. Leave it with me.');
+    expect(keptLine('Belém', '2026-12-03', false, TODAY, 'en')).toBe('Tomorrow in Belém. Leave it with me.');
+    expect(keptLine('Belém', '2026-12-05', false, TODAY, 'en')).toBe('Saturday in Belém. Leave it with me.');
+    expect(DAY_SOON_DAYS).toBe(3);
+  });
+
+  it('further ahead: the full date, and where it waits', () => {
+    expect(keptLine('Belém', '2026-12-06', false, TODAY, 'en')).toBe('Sunday 6 December in Belém. It waits in Places I know.');
+  });
+
+  it('says the same three in pt-PT', () => {
+    setCopyLanguage('pt-PT');
+    expect(keptLine('Belém', TODAY, true, TODAY, 'pt-PT')).toBe('Belém, hoje. Fica por cima da tua lista.');
+    expect(keptLine('Belém', '2026-12-05', false, TODAY, 'pt-PT')).toBe('Sábado em Belém. Deixa comigo.');
+    expect(keptLine('Belém', '2026-12-20', false, TODAY, 'pt-PT')).toBe('Domingo, 20 de dezembro, em Belém. Fica à espera em Sítios que conheço.');
   });
 });

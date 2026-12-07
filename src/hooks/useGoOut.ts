@@ -23,6 +23,7 @@ import { getLastSearchCoords } from '../services/proximity';
 import {
   bringAlongCandidates,
   isAtPlace,
+  isPlenty,
   lookupKnownCounts,
   placeKindKey,
   tasksThePlaceServes,
@@ -34,6 +35,7 @@ import {
   type NewOuting, type NewOutingLine,
 } from '../services/firestore';
 import { isKeepsake } from '../services/dayMemory';
+import { keptLine } from '../services/dayBefore';
 import { cancelDayMorning, ensureNotificationPermission, scheduleDayMorning } from '../services/notifications';
 import { placeTypeLabel } from '../components/day/placeTypeLabel';
 import { useToastStore } from '../store/toastStore';
@@ -370,7 +372,8 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     if (!kind) { return undefined; }
     const n = counts[placeKindKey(kind)];
     if (typeof n !== 'number') { return undefined; }
-    return n > 0 ? COPY.goOut.knownCount(n, place.name) : COPY.goOut.noneKnown(label);
+    if (n === 0) { return COPY.goOut.noneKnown(label, place.name); }
+    return isPlenty(n) ? COPY.goOut.knownPlenty(place.name) : COPY.goOut.knownCount(n, place.name);
   }, [counts, place]);
 
   const save = useCallback(async () => {
@@ -418,11 +421,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
       } catch (err) {
         console.warn('[useGoOut] morning notification failed', err);
       }
-      const weekday = new Date(`${date}T12:00:00`).toLocaleDateString(
-        language === 'pt-PT' ? 'pt-PT' : 'en-GB',
-        { weekday: 'long' },
-      );
-      useToastStore.getState().showToast(COPY.goOut.keptToast(at.name, weekday));
+      useToastStore.getState().showToast(keptLine(at.name, date, here, todayISO(), language === 'pt-PT' ? 'pt-PT' : 'en'));
       onDone();
     } catch (err) {
       console.warn('[useGoOut] save failed', err);
