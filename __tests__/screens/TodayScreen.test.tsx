@@ -103,6 +103,7 @@ jest.mock('../../src/hooks/useOffGridWelcomeBack', () => ({
 
 jest.mock('../../src/services/home', () => ({
   setHomeLocation: jest.fn(),
+  distanceFromHome: jest.fn(() => null),
 }));
 
 // KAN-271 — achievement/points evaluation moved server-side, behind this

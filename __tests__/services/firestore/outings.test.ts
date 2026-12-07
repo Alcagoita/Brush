@@ -369,3 +369,26 @@ describe('the Trips tab (KAN-417)', () => {
     expect(tasks.map(t => t.id)).toEqual(['t1']);
   });
 });
+
+describe('createUnplannedOuting (KAN-532)', () => {
+  it('writes one memory per date, ended at the last brush, with its brushes, and returns it before the server answers', () => {
+    const { createUnplannedOuting } = require('../../../src/services/firestore/outings');
+    const { Timestamp } = require('@react-native-firebase/firestore');
+    Timestamp.fromMillis = jest.fn((ms: number) => ({ _ms: ms }));
+    mockBatchCommit.mockReturnValue(new Promise(() => {})); // offline: never lands
+
+    const { outing } = createUnplannedOuting('uid-1', { destination: 'Sintra', centerLat: 38.8, centerLng: -9.38, date: '2026-12-06' }, 5_000, ['a', 'b', 'c']);
+
+    expect(outing).toEqual(expect.objectContaining({ id: 'unplanned-2026-12-06', unplanned: true, destination: 'Sintra', endedAt: { _ms: 5_000 } }));
+    expect(outing.arrivedAt).toBeUndefined();
+    const [ref, data] = mockBatchSet.mock.calls[0];
+    expect(ref.id).toBe('unplanned-2026-12-06');
+    expect(data).not.toHaveProperty('arrivedAt');
+    expect(mockBatchUpdate.mock.calls.map(([r, d]) => [r.id, d])).toEqual([
+      ['a', { outingId: 'unplanned-2026-12-06' }],
+      ['b', { outingId: 'unplanned-2026-12-06' }],
+      ['c', { outingId: 'unplanned-2026-12-06' }],
+    ]);
+    expect(mockMarkTasksDirty).toHaveBeenCalled();
+  });
+});

@@ -58,6 +58,9 @@ import DayCardRow from '../../components/day/DayCardRow';
 import FadeIn from '../../components/day/FadeIn';
 import { dayBeforeRow } from '../../services/dayBefore';
 import { useOutingDay } from '../../hooks/useOutingDay';
+import { useAwayHere } from '../../hooks/useAwayHere';
+import { useUnplannedDay } from '../../hooks/useUnplannedDay';
+import { distanceFromHome } from '../../services/home';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
 import { RootStackParamList } from '../../navigation/AppNavigator';
 import { useTodayScreen } from '../../hooks/useTodayScreen';
@@ -144,6 +147,9 @@ export default function TodayScreen() {
   // KAN-416: the engine's own places, so the day can keep the ones it passed.
   const outingDay = useOutingDay(uid, coords, handleToggle, refresh, poiPlaces, leisurePlaces);
   const { reload: reloadDays, reloadIfNewDay } = outingDay;
+  // KAN-532: the memory of a day nobody set up, looked for on each focus.
+  const unplanned = useUnplannedDay(uid, outingDay.outings, outingDay.loaded, outingDay.today, outingDay.keepDay);
+  const lookUnplanned = unplanned.look;
   const dayId = outingDay.day?.id ?? null;
   // Today's list refreshes; the day's section re-reads with it.
   const refreshAll = useCallback(async () => {
@@ -166,7 +172,8 @@ export default function TodayScreen() {
     if (!hasFocusedOnce.current) { hasFocusedOnce.current = true; return; }
     void ensureCurrentDay();
     if (consumeTasksDirty()) { void refreshAll(); } else { reloadIfNewDay(); }
-  }, [ensureCurrentDay, refreshAll, reloadIfNewDay]));
+    lookUnplanned();
+  }, [ensureCurrentDay, refreshAll, reloadIfNewDay, lookUnplanned]));
 
   // ── New Task sheet open trigger ───────────────────────────────────────────────
   // Visibility lives in useNewTaskSheetStore, NOT screen state. `openSheet` is
@@ -234,6 +241,28 @@ export default function TodayScreen() {
     // A waiting day is edited on the Go out card, as from the Trips tab (KAN-417).
     if (upcomingDay) { useNewTaskSheetStore.getState().open({ tab: 'goOut', editOutingId: upcomingDay.id }); }
   }, [upcomingDay]);
+
+  // KAN-532 — next in the slot: the memory of a day nobody set up, then, far
+  // from home and outside a centre, what on the list can be done around here.
+  const unplannedRow = upcomingRow ? null : unplanned.row;
+  const markUnplannedOpened = unplanned.opened;
+  const openUnplanned = useCallback(() => {
+    if (!unplannedRow) { return; }
+    markUnplannedOpened(unplannedRow.outing.id);
+    navigation.navigate('Day', { outingId: unplannedRow.outing.id });
+  }, [unplannedRow, markUnplannedOpened, navigation]);
+  const awayHere = useAwayHere({
+    lantern: lanternState.kind,
+    areaName: lanternState.kind === 'outside' ? lanternState.cityName : null,
+    homeDistanceM: coords ? distanceFromHome(coords) : null,
+    hasDayToday: outingDay.hasDayToday,
+    areaNotice: areaNotice != null,
+    coords,
+    tasks,
+    nearby: poiPlaces,
+    slotFree: !upcomingRow && !unplannedRow,
+  });
+  const awayRow = upcomingRow || unplannedRow ? null : awayHere;
 
   // ── "One trip for all of these" entry row (KAN-281) ───────────────────────────
   // Pure sync check against data already in memory — no Firestore, no network,
@@ -376,6 +405,31 @@ export default function TodayScreen() {
           />
         </FadeIn>
       ) : null}
+      {unplannedRow ? (
+        <FadeIn key={unplannedRow.outing.id} style={styles.quietRow}>
+          <DayCardRow
+            date={unplannedRow.outing.date}
+            title={unplannedRow.outing.destination}
+            sub={COPY.goOut.unplannedSub(unplannedRow.count, unplannedRow.isToday)}
+            onPress={openUnplanned}
+          />
+        </FadeIn>
+      ) : null}
+      {awayRow ? (
+        <FadeIn key="away-here">
+          <Pressable
+            testID="away-here-row"
+            style={[styles.oneTripForAllRow, { borderColor: palette.line }]}
+            hitSlop={4}
+            onPress={awayRow.open}
+            accessibilityRole="button">
+            <Text style={[styles.oneTripForAllLabel, { color: palette.text }]}>
+              {COPY.goOut.aroundHere(awayRow.count)}
+            </Text>
+            <ChevronRightIcon color={palette.faint} size={14} strokeWidth={1.8} />
+          </Pressable>
+        </FadeIn>
+      ) : null}
 
       {/* ── A day out, live, or its memory once ended (KAN-415, KAN-416) ── */}
       {outingDay.day && outingDay.state ? (
@@ -420,6 +474,7 @@ export default function TodayScreen() {
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
     outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
     upcomingRow, openUpcoming,
+    unplannedRow, openUnplanned, awayRow,
   ]);
 
   const listFooter = useMemo(() => (

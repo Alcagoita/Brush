@@ -764,3 +764,23 @@ it('gives every day still to come another go at learning its place, never a clos
   expect(passed.map(o => o.id)).toEqual(['o-ahead']);
   expect(today).toBe(TODAY);
 });
+
+it('a read that started before a day was kept here does not drop it (KAN-532 review)', async () => {
+  mockGetOutings.mockResolvedValueOnce([]);
+  const { result } = setup(null);
+  await waitFor(() => expect(result.current.loaded).toBe(true));
+
+  let answer: (v: Outing[]) => void = () => {};
+  mockGetOutings.mockReturnValueOnce(new Promise<Outing[]>(resolve => { answer = resolve; }));
+  let reading: Promise<void> = Promise.resolve();
+  act(() => { reading = result.current.reload(); });
+  const memory = day({ id: 'unplanned-2026-12-06', date: '2026-12-06', unplanned: true });
+  act(() => { result.current.keepDay(memory); });
+  await act(async () => { answer([]); await reading; });
+  expect(result.current.outings.map(o => o.id)).toEqual(['unplanned-2026-12-06']);
+
+  // Once a read returns it, the read's copy is the one kept.
+  mockGetOutings.mockResolvedValueOnce([{ ...memory, destination: 'Sintra (read)' }]);
+  await act(async () => { await result.current.reload(); });
+  expect(result.current.outings.map(o => o.destination)).toEqual(['Sintra (read)']);
+});

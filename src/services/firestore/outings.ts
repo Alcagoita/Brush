@@ -49,6 +49,31 @@ export async function createOuting(
   return ref.id;
 }
 
+/**
+ * KAN-532: the memory of a day nobody set up, with the brushes it came from.
+ * Its id is the date, so two phones (or two looks) never make two. Returns the
+ * day as written and the write itself: the caller shows the day at once and
+ * lets the write reach the server when it can (offline first).
+ */
+export function createUnplannedOuting(
+  uid: string,
+  day: Pick<Outing, 'destination' | 'centerLat' | 'centerLng' | 'date'>,
+  endedAt: number,
+  taskIds: string[],
+): { outing: Outing; saved: Promise<void> } {
+  const batch = writeBatch(getFirestore());
+  const ref = doc(outingsRef(uid), `unplanned-${day.date}`);
+  const data = { ...day, unplanned: true, endedAt: Timestamp.fromMillis(endedAt), createdAt: Timestamp.now() };
+  batch.set(ref, data);
+  for (const taskId of taskIds) {
+    batch.update(taskRef(uid, taskId), { outingId: ref.id });
+  }
+  // The phone's copy holds the write at once; the server gets it when it can.
+  const saved = batch.commit();
+  if (taskIds.length > 0) { markTasksDirty(); }
+  return { outing: { id: ref.id, ...data }, saved };
+}
+
 /** Every day out the user has. No ordering guarantee. */
 export async function getOutings(uid: string): Promise<Outing[]> {
   const snap = await getDocs(outingsRef(uid));

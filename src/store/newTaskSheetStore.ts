@@ -21,6 +21,10 @@ export interface OpenNewTaskSheetOptions {
   prefillPlace?: string;
   /** KAN-417: the waiting day the Go out tab edits instead of making a new one. */
   editOutingId?: string;
+  /** KAN-532: a place already chosen (the area the user is in), so the card opens being made. */
+  prefillArea?: { name: string; lat: number; lng: number };
+  /** KAN-532: open tasks brought along from the start, with Bring along open. */
+  bringTaskIds?: string[];
 }
 
 interface NewTaskSheetStore {
@@ -28,6 +32,8 @@ interface NewTaskSheetStore {
   tab:          AddSheetTab;
   prefillPlace: string | undefined;
   editOutingId: string | undefined;
+  prefillArea:  OpenNewTaskSheetOptions['prefillArea'];
+  bringTaskIds: string[] | undefined;
   openCount:    number;
   open:   (options?: OpenNewTaskSheetOptions) => void;
   close:  () => void;
@@ -39,12 +45,16 @@ export const useNewTaskSheetStore = create<NewTaskSheetStore>((set) => ({
   tab:          'todo',
   prefillPlace: undefined,
   editOutingId: undefined,
+  prefillArea:  undefined,
+  bringTaskIds: undefined,
   openCount:    0,
   open: (options) => set(state => ({
     visible:      true,
     tab:          options?.tab ?? 'todo',
     prefillPlace: options?.prefillPlace,
     editOutingId: options?.editOutingId,
+    prefillArea:  options?.prefillArea,
+    bringTaskIds: options?.bringTaskIds,
     openCount:    state.openCount + 1,
   })),
   close:  () => set({ visible: false }),

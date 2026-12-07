@@ -87,6 +87,14 @@ export interface OutingDay {
   dismissLandmark: () => void;
   /** The answer: true ends the day; false holds until the user is back. */
   answerLeft: (ended: boolean) => void;
+  /** KAN-532: every day the user has, once the first read finished. */
+  outings: Outing[];
+  /** The first read of the days finished: until then, "no days" is unknown. */
+  loaded: boolean;
+  /** KAN-532: a day live, or waiting for today. */
+  hasDayToday: boolean;
+  /** KAN-532: a day written elsewhere (the unplanned memory), shown at once. */
+  keepDay: (outing: Outing) => void;
 }
 
 function nowStamp(): Timestamp {
@@ -118,6 +126,7 @@ export function useOutingDay(
 ): OutingDay {
   const [outings, setOutings] = useState<Outing[]>([]);
   const [today, setToday] = useState(todayISO);
+  const [loaded, setLoaded] = useState(false);
   const [lines, setLines] = useState<Task[]>([]);
   // The day the held lines were read for: an empty list is only "no lines" once
   // that day's own read has finished (KAN-418).
@@ -135,6 +144,9 @@ export function useOutingDay(
   // The fix an end failed at: leaving is tried again only from a new fix, so a
   // failing write never loops on the same one.
   const failedFix = useRef<Coords | null>(null);
+  // KAN-532: days kept here before any read returned them (the unplanned
+  // memory). A read that started earlier must not drop them.
+  const keptLocally = useRef(new Set<string>());
 
   const end = useCallback(async (outing: Outing, fix?: Coords) => {
     if (!uid || ending.current.has(outing.id)) { return; }
@@ -173,9 +185,11 @@ export function useOutingDay(
         await endOuting(uid, outing.id);
       }
       const closed = new Set(stale.map(o => o.id));
+      const read = new Set(all.map(o => o.id));
+      for (const id of read) { keptLocally.current.delete(id); }
       // A read that started before an end landed must not bring the day back:
       // an end seen here is kept (endedAt is never unset).
-      setOutings(prev => all.map(o => {
+      setOutings(prev => [...all.map(o => {
         if (closed.has(o.id)) { return { ...o, endedAt: nowStamp() }; }
         const local = prev.find(p => p.id === o.id);
         if (!local) { return o; }
@@ -188,7 +202,8 @@ export function useOutingDay(
           lastSeenAt: later(o.lastSeenAt, local.lastSeenAt),
           nearPlaces: (local.nearPlaces?.length ?? 0) > (o.nearPlaces?.length ?? 0) ? local.nearPlaces : o.nearPlaces,
         };
-      }));
+      }), ...prev.filter(o => keptLocally.current.has(o.id) && !read.has(o.id))]);
+      setLoaded(true);
       setLoadCount(n => n + 1);
       // KAN-567: a waiting day whose place is still unknown gets another go.
       learnWaitingDayAreas(all.filter(o => !closed.has(o.id)), nowDay)
@@ -424,6 +439,18 @@ export function useOutingDay(
     }
   }, [day, landmark]);
 
+  const hasDayToday = useMemo(
+    () => outings.some(o => {
+      const s = dayState(o, today);
+      return s === 'live' || (s === 'waiting' && o.date === today);
+    }),
+    [outings, today],
+  );
+  const keepDay = useCallback((outing: Outing) => {
+    keptLocally.current.add(outing.id);
+    setOutings(prev => (prev.some(o => o.id === outing.id) ? prev : [...prev, outing]));
+  }, []);
+
   const ordered = useMemo(() => {
     const shown = state === 'ended' ? lines.filter(line => line.done) : lines;
     return orderDayLines(shown);
@@ -435,5 +462,6 @@ export function useOutingDay(
     leftAsked,
     answerLeft,
     landmark, dismissLandmark,
+    outings, loaded, hasDayToday, keepDay,
   };
 }
