@@ -361,9 +361,10 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                 {find.status === 'empty' && !find.pending ? (
                   <View style={styles.none}>
                     <Text testID="go-out-none" style={[styles.areaLine, { color: palette.tabBack }]}>
-                      {find.floor > 0
-                        ? COPY.goOut.find.noneBand(Math.round(find.floor / 1000), Math.round(find.reach / 1000), find.reach >= FIND_REACH_MAX_M)
-                        : COPY.goOut.find.noneWithin(Math.round(find.reach / 1000), find.reach >= FIND_REACH_MAX_M)}
+                      {/* Told in the bounds that answer was asked with, not a reach changed since. */}
+                      {find.answeredFloor > 0
+                        ? COPY.goOut.find.noneBand(Math.round(find.answeredFloor / 1000), Math.round(find.answeredReach / 1000), find.answeredReach >= FIND_REACH_MAX_M)
+                        : COPY.goOut.find.noneWithin(Math.round(find.answeredReach / 1000), find.answeredReach >= FIND_REACH_MAX_M)}
                     </Text>
                     {/* Below the furthest the app looks, it offers to look further. */}
                     {find.reach < FIND_REACH_MAX_M ? (
@@ -561,7 +562,7 @@ const styles = StyleSheet.create({
   note: { marginBottom: 8 },
   choices: { gap: 10, paddingTop: 4 },
   // KAN-573: both rows the same fixed height, filled, with an icon tile.
-  choice: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: radius.ctaBtn, height: 80, paddingHorizontal: 16, paddingVertical: 14 },
+  choice: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1, borderRadius: radius.ctaBtn, minHeight: 80, paddingHorizontal: 16, paddingVertical: 14 },
   choiceTile: { width: 36, height: 36, borderRadius: radius.listIcon, alignItems: 'center', justifyContent: 'center' },
   choiceBody: { flex: 1, gap: 2 },
   choiceTitle: { fontSize: 16, lineHeight: 21, fontFamily: fonts.families.semibold },

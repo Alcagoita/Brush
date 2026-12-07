@@ -165,7 +165,7 @@ describe('paper and ink (KAN-573)', () => {
     await flush();
     for (const id of ['go-out-know', 'go-out-not-sure']) {
       const style = StyleSheet.flatten(screen.getByTestId(id).props.style);
-      expect(style).toEqual(expect.objectContaining({ height: 80, backgroundColor: lightPalette.bg }));
+      expect(style).toEqual(expect.objectContaining({ minHeight: 80, backgroundColor: lightPalette.bg }));
     }
     expect(StyleSheet.flatten(screen.getByText(COPY.goOut.find.knowSub).props.style).color).toBe(lightPalette.tabBack);
   });
@@ -927,6 +927,21 @@ describe('not sure where (KAN-528)', () => {
     expect(screen.getByText("I don't know a place with all of that between 5 and 10 km.")).toBeTruthy();
     expect(screen.getByTestId('go-out-look-further')).toBeTruthy();
     expect(screen.getByTestId('go-out-none-closer')).toBeTruthy();
+  });
+
+  it('keeps telling an empty answer in its own reach while a new one is asked (KAN-573 review)', async () => {
+    mockAreas.mockResolvedValue({ areas: [], hasMore: false });
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-cafe'));
+    await settleRequest();
+    expect(screen.getByText("Up to about 5 km from here, I don't know a place with all of that.")).toBeTruthy();
+    // Look further: until the 10 km search answers, the line still speaks of 5 km.
+    fireEvent.press(screen.getByTestId('go-out-look-further'));
+    await flush();
+    expect(screen.getByText("Up to about 5 km from here, I don't know a place with all of that.")).toBeTruthy();
+    expect(screen.queryByText("I don't know a place with all of that between 5 and 10 km.")).toBeNull();
+    await settleRequest();
+    expect(screen.getByText("I don't know a place with all of that between 5 and 10 km.")).toBeTruthy();
   });
 
   it('at the furthest reach says so, with no "Look further" (KAN-573)', async () => {
