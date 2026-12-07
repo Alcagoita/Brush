@@ -18,6 +18,7 @@ import {
 import { useBatterySaverActive, watchPower } from '../../services/battery';
 import {
   runProximitySearch,
+  setLeisurePlacesListener,
   runProximitySearchOrReuseSnapshot,
   getLastSearchCoords,
   setPlaceContextTap,
@@ -54,6 +55,8 @@ export interface ProximityEngine {
   /** Mirror of nearbyPlace for stable callbacks (e.g. useTaskCompletion, KAN-226). */
   nearbyPlaceRef:     React.RefObject<NearbyPlace | null>;
   poiPlaces:          PlacesMap;
+  /** KAN-418: leisure places held around the last fix, apart from poiPlaces. */
+  leisurePlaces:      PlacesMap;
   /** Mall/trip context for the last position fix (KAN-242) — feeds the header ContextChip / Lantern. */
   placeContext:       PlaceContext;
   /** Last settled-search position (KAN-301) — feeds the Lantern's home/outside
@@ -95,6 +98,7 @@ export function useProximityEngine(
   const [nearbyPlace,         setNearbyPlace]         = useState<NearbyPlace | null>(null);
   const nearbyPlaceRef = useRef<NearbyPlace | null>(null);
   const [poiPlaces,           setPoiPlaces]           = useState<PlacesMap>({});
+  const [leisurePlaces,       setLeisurePlaces]       = useState<PlacesMap>({});
   const [placeContext,        setPlaceContext]        = useState<PlaceContext>(null);
   const [coords,              setCoords]              = useState<{ lat: number; lng: number } | null>(null);
   const [locationUnavailable, setLocationUnavailable] = useState(false);
@@ -193,6 +197,11 @@ export function useProximityEngine(
     },
     [],
   );
+  // KAN-418: the leisure places each tick holds, kept apart from poiPlaces.
+  useEffect(() => {
+    setLeisurePlacesListener(setLeisurePlaces);
+    return () => setLeisurePlacesListener(null);
+  }, []);
   const onNearbyUpdateRef = useRef(onNearbyUpdate);
   useEffect(() => { onNearbyUpdateRef.current = onNearbyUpdate; }, [onNearbyUpdate]);
 
@@ -206,6 +215,7 @@ export function useProximityEngine(
         nearbyPlaceRef.current = null;
         setNearbyPlace(null);
         setPoiPlaces({});
+        setLeisurePlaces({});
         // Otherwise the header ContextChip keeps showing a mall/trip context
         // from the last tick before the engine stopped searching (KAN-242
         // review fix) — e.g. the user's last POI task got completed while
@@ -324,6 +334,7 @@ export function useProximityEngine(
     nearbyPlace,
     nearbyPlaceRef,
     poiPlaces,
+    leisurePlaces,
     placeContext,
     coords,
     locationUnavailable,

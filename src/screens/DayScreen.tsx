@@ -18,7 +18,6 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   Vibration,
   View,
 } from 'react-native';
@@ -32,9 +31,10 @@ import { fonts, radius, spacing } from '../theme/tokens';
 import { COPY } from '../constants/copy';
 import { getScreenKeyboardAvoidingBehavior } from '../utils/keyboardAvoiding';
 import { todayISO } from '../utils/date';
-import { ChevronLeftIcon, PlusIcon } from '../components/AppIcon';
+import { ChevronLeftIcon } from '../components/AppIcon';
 import DateBlock from '../components/day/DateBlock';
 import DayLine from '../components/day/DayLine';
+import KindChips from '../components/day/KindChips';
 import { dayLiveCaption } from '../components/day/DaySection';
 import { placeTypeLabel } from '../components/day/placeTypeLabel';
 import { dayState, lastLineBrushed, orderDayLines } from '../services/dayLive';
@@ -42,7 +42,6 @@ import { addOutingLine, endOuting, getOuting, getOutingTasks } from '../services
 import { brushTask } from '../services/brushTask';
 import { isKeepsake, writeDayMemory } from '../services/dayMemory';
 import { markTasksDirty } from '../services/taskMutationSignal';
-import { resolveLine } from '../hooks/useGoOut';
 import type { Outing, Task } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 
@@ -62,7 +61,6 @@ export default function DayScreen() {
   const [keepsakes, setKeepsakes] = useState<Task[]>([]);
   const linesRef = useRef<Task[]>([]);
   linesRef.current = lines;
-  const [draft, setDraft] = useState('');
   const [ending, setEnding] = useState(false);
   const endingRef = useRef(false);
   const pending = useRef(new Set<string>());
@@ -128,23 +126,18 @@ export default function DayScreen() {
     if (done && pending.current.size === 0 && lastLineBrushed(now)) { await end(); }
   }, [end, uid]);
 
-  const addLine = useCallback(async () => {
-    const title = draft.trim();
-    if (!title || !day || endingRef.current) { return; }
-    setDraft('');
-    const kind = await resolveLine(title);
-    // The day may have started ending while the line's kind was looked up.
-    if (endingRef.current) { setDraft(current => current || title); return; }
-    const line = { title, category: 'personal' as const, ...kind };
+  // A line is a kind of place chosen from the chips: never typed, so never without a `poi`.
+  const addLine = useCallback(async (kind: string) => {
+    if (!day || endingRef.current) { return; }
+    const label = placeTypeLabel(kind);
+    const line = { title: label.charAt(0).toUpperCase() + label.slice(1), category: 'personal' as const, poi: kind };
     try {
       const id = await addOutingLine(uid, day.id, line);
       setLines(prev => [...prev, { ...line, id, done: false, outingId: day.id, createdAt: Timestamp.now() } as Task]);
     } catch (err) {
       console.warn('[DayScreen] add failed', err);
-      // Keep anything typed since; bring the line back only into an empty field.
-      setDraft(current => current || title);
     }
-  }, [day, draft, uid]);
+  }, [day, uid]);
 
   const shown = orderDayLines(live ? lines : lines.filter(line => line.done));
 
@@ -180,26 +173,15 @@ export default function DayScreen() {
           </View>
         ))}
         {live ? (
-          <View style={[styles.addRow, { borderTopColor: palette.dayPaperLine }]}>
-            <TextInput
-              testID="day-add-line"
-              value={draft}
-              onChangeText={setDraft}
-              onSubmitEditing={() => { void addLine(); }}
-              editable={!ending}
-              returnKeyType="done"
-              placeholder={COPY.dayLive.addLinePlaceholder}
-              placeholderTextColor={palette.muted}
-              style={[styles.lineInput, { color: palette.text }]}
+          <View style={[styles.addKinds, { borderTopColor: palette.dayPaperLine }]}>
+            <Text style={[styles.addQuestion, { color: palette.text }]}>{COPY.dayLive.addLineQuestion}</Text>
+            <KindChips
+              idPrefix="day-add-kind"
+              frozen={ending}
+              selected={lines.flatMap(line => (line.poi ? [line.poi] : []))}
+              locked={lines.flatMap(line => (line.poi ? [line.poi] : []))}
+              onToggle={kind => { void addLine(kind); }}
             />
-            <Pressable
-              testID="day-add-line-button"
-              onPress={() => { void addLine(); }}
-              style={styles.addBtn}
-              accessibilityRole="button"
-              accessibilityLabel={COPY.dayLive.addLineA11y}>
-              <PlusIcon color={palette.text} size={20} />
-            </Pressable>
           </View>
         ) : null}
       </View>
@@ -278,9 +260,8 @@ const styles = StyleSheet.create({
   caption: { fontSize: 12.5, lineHeight: 17, fontFamily: fonts.families.regular },
   keepsake: { borderTopWidth: 1, paddingVertical: 9 },
   keepsakeTitle: { fontSize: 14.5, lineHeight: 20, fontFamily: fonts.families.regular },
-  addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, minHeight: 44 },
-  lineInput: { flex: 1, fontSize: 14.5, fontFamily: fonts.families.regular, paddingVertical: 10 },
-  addBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  addKinds: { borderTopWidth: 1, paddingVertical: 12, gap: 12 },
+  addQuestion: { fontSize: 14.5, fontFamily: fonts.families.medium },
   end: {
     marginTop: 16, height: 52, borderWidth: 1, borderRadius: radius.ctaBtn,
     alignItems: 'center', justifyContent: 'center',

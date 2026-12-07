@@ -75,12 +75,25 @@ it("ends the day with \"That's the day\", sending open lines home (AC 10)", asyn
   expect(mockGoBack).toHaveBeenCalled();
 });
 
-it('adds a line to the day with the kind of place it names', async () => {
+it('adds a line to the day from a kind chip, always with its place type', async () => {
   await open();
-  fireEvent.changeText(screen.getByTestId('day-add-line'), 'Ice cream');
-  await act(async () => { fireEvent.press(screen.getByTestId('day-add-line-button')); });
-  expect(mockAddLine).toHaveBeenCalledWith('u1', 'o-1', { title: 'Ice cream', category: 'personal', poi: 'icecream' });
-  expect(screen.getByText('Ice cream')).toBeTruthy();
+  await act(async () => { fireEvent.press(screen.getByTestId('day-add-kind-cafe')); });
+  expect(mockAddLine).toHaveBeenCalledWith('u1', 'o-1', { title: 'Café', category: 'personal', poi: 'cafe' });
+  // The chip, the new line's title and its kind underneath.
+  expect(screen.getAllByText('Café')).toHaveLength(3);
+  // Shown selected once on the day, and not added a second time.
+  expect(screen.getByTestId('day-add-kind-cafe').props.accessibilityState).toEqual(expect.objectContaining({ checked: true }));
+  await act(async () => { fireEvent.press(screen.getByTestId('day-add-kind-cafe')); });
+  expect(mockAddLine).toHaveBeenCalledTimes(1);
+});
+
+it('offers no free text for a line, and no gym or bank chip', async () => {
+  await open();
+  expect(screen.queryByTestId('day-add-line')).toBeNull();
+  fireEvent.press(screen.getByTestId('day-add-kind-more'));
+  expect(screen.queryByTestId('day-add-kind-gym')).toBeNull();
+  expect(screen.queryByTestId('day-add-kind-bank')).toBeNull();
+  expect(screen.getByTestId('day-add-kind-museum')).toBeTruthy();
 });
 
 it('ends the day when the last open line is brushed here (AC 9)', async () => {
@@ -96,7 +109,7 @@ it('offers no place or date change, and nothing to end on an ended day', async (
   render(<DayScreen />);
   await waitFor(() => expect(screen.getByText('Pastéis')).toBeTruthy());
   expect(screen.queryByText(COPY.dayLive.end)).toBeNull();
-  expect(screen.queryByTestId('day-add-line')).toBeNull();
+  expect(screen.queryByTestId('day-add-kind-cafe')).toBeNull();
   expect(screen.queryByText('Withdraw cash')).toBeNull();
   // The memory's caption, as Today's card shows it, never the live one.
   const ended = { ...live, endedAt: stamp } as unknown as Outing;
@@ -132,13 +145,12 @@ it('says when the day could not be opened, and tries again on a tap', async () =
   warn.mockRestore();
 });
 
-it('keeps what was typed since when adding a line fails', async () => {
+it('adds nothing when saving the line fails', async () => {
   mockAddLine.mockRejectedValueOnce(new Error('offline'));
   const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
   await open();
-  fireEvent.changeText(screen.getByTestId('day-add-line'), 'Ice cream');
-  await act(async () => { fireEvent.press(screen.getByTestId('day-add-line-button')); });
-  expect(screen.getByTestId('day-add-line').props.value).toBe('Ice cream');
+  await act(async () => { fireEvent.press(screen.getByTestId('day-add-kind-cafe')); });
+  expect(screen.getAllByText('Café')).toHaveLength(1);
   warn.mockRestore();
 });
 

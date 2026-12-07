@@ -20,8 +20,6 @@ import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import '@react-native-firebase/auth';
 import { searchDestinationAutocomplete, type PlaceAutocompleteSuggestion } from '../services/maps';
 import { getLastSearchCoords } from '../services/proximity';
-import { inferPoiForQuickAdd } from '../services/poiLlm';
-import { findRequiredBrandInText, poiTypeRequiresBrand } from '../services/brandDictionary';
 import {
   bringAlongCandidates,
   isAtPlace,
@@ -67,20 +65,6 @@ export function lineKind(line: Pick<GoOutLine, 'poi' | 'poiBrand'>): PlaceKind |
   if (!line.poi) { return null; }
   if (line.poi === 'store' && line.poiBrand) { return null; }
   return { poi: line.poi, poiBrand: line.poiBrand };
-}
-
-/** Type and brand for a typed line: the add sheet's inference, nothing new. */
-/** The kind of place a line names, if any (shared with the opened day, KAN-415). */
-export async function resolveLine(title: string): Promise<Pick<GoOutLine, 'poi' | 'poiBrand'>> {
-  const poi = await inferPoiForQuickAdd(title);
-  if (!poi) { return {}; }
-  if (poiTypeRequiresBrand(poi)) {
-    const required = findRequiredBrandInText(title);
-    if (required?.poiType === poi) { return { poi, poiBrand: required.brand }; }
-    // A bank only matches through its brand; without one it stays a plain line.
-    return poi === 'bank' ? {} : { poi };
-  }
-  return { poi };
 }
 
 interface UseGoOutOptions {
@@ -341,16 +325,26 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     }
   }, []);
 
-  const addLine = useCallback(async (rawTitle: string) => {
-    const title = rawTitle.trim();
-    if (!title) { return; }
-    const key = `line-${lineSeqRef.current++}`;
-    setLines(prev => [...prev, { key, title }]);
-    const resolved = await resolveLine(title);
-    setLines(prev => prev.map(line => (line.key === key ? { ...line, ...resolved } : line)));
-    const kind = lineKind(resolved);
-    if (place && kind) { ask(place, [kind]); }
-  }, [ask, place]);
+  /**
+   * A line is a kind of place, chosen from the chips: a first tap adds it (the
+   * shape selectArea makes, but chosen on purpose: no open task and no change of
+   * place drops it), a second takes it back. Never typed, so never
+   * without a `poi`.
+   */
+  const toggleKind = useCallback((kind: string) => {
+    const existing = lines.find(line => line.poi === kind);
+    if (existing) {
+      setLines(prev => prev.filter(line => line.key !== existing.key));
+      return;
+    }
+    const label = placeTypeLabel(kind);
+    setLines(prev => [...prev, {
+      key: `line-${lineSeqRef.current++}`,
+      title: label.charAt(0).toUpperCase() + label.slice(1),
+      poi: kind,
+    }]);
+    if (place) { ask(place, [{ poi: kind }]); }
+  }, [ask, lines, place]);
 
   const removeLine = useCallback((key: string) => {
     setLines(prev => prev.filter(line => line.key !== key));
@@ -441,7 +435,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     place, here, placeLocked, loadFailed, retryLoad, editing: editOutingId != null,
     date, setDate,
     timeWindow, setTimeWindow,
-    lines, addLine, removeLine, answerFor,
+    lines, toggleKind, removeLine, answerFor,
     notifyMorning, setNotifyMorning,
     morningOffered: place != null && !here && date > todayISO(),
     offered, ticked, toggleTick,

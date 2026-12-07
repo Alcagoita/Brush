@@ -19,7 +19,7 @@ import { fonts, radius } from '../../theme/tokens';
 import { COPY } from '../../constants/copy';
 import { placeTypeLabel } from './placeTypeLabel';
 import { addLocalDays, dayDateParts, todayISO } from '../../utils/date';
-import { CheckIcon, CloseIcon, PlusIcon } from '../AppIcon';
+import { CheckIcon, ChevronRightIcon, CloseIcon } from '../AppIcon';
 import { useFindWhere } from '../../hooks/useFindWhere';
 import { logTap } from '../../services/analytics';
 import { FIND_BASE_KINDS, FIND_MAX_KINDS, FIND_MORE_KINDS, FIND_REACH_MAX_M, areaRow, reachLine, stepReach } from '../../services/findWhere';
@@ -27,6 +27,7 @@ import ReachSlider from './ReachSlider';
 import MiniCalendar from '../MiniCalendar';
 import DayCard, { DayCardFooterText } from './DayCard';
 import DayLine from './DayLine';
+import KindChips from './KindChips';
 import type { useGoOut } from '../../hooks/useGoOut';
 import type { OutingWindow } from '../../types';
 
@@ -67,7 +68,6 @@ const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutSheetBodyProps) {
   const { palette, language } = useTheme();
   const placeRef = useRef<TextInput>(null);
-  const [lineDraft, setLineDraft] = useState('');
   const [calendarOpen, setCalendarOpen] = useState(false);
   const [bringOpen, setBringOpen] = useState(false);
   const [reachOpen, setReachOpen] = useState(false);
@@ -75,7 +75,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
   const {
     query, setQuery, suggestions, selectPlace, selectArea, clearPlace,
     place, here, placeLocked, date, setDate, timeWindow, setTimeWindow,
-    lines, addLine, removeLine, answerFor,
+    lines, toggleKind, removeLine, answerFor,
     notifyMorning, setNotifyMorning, morningOffered, offered, ticked, toggleTick, canSave, save, loadFailed, retryLoad,
   } = goOut;
   const find = useFindWhere();
@@ -135,12 +135,6 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
   const caption = !place ? undefined : windowLabel ? `${day} · ${windowLabel}` : day;
 
   const choose = (suggestion: Parameters<GoOut['selectPlace']>[0]) => { via.current = 'know'; selectPlace(suggestion); };
-
-  const submitLine = () => {
-    if (!lineDraft.trim()) { return; }
-    addLine(lineDraft);
-    setLineDraft('');
-  };
 
   // KAN-417: the day being edited could not be read.
   if (loadFailed) {
@@ -252,7 +246,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                       styles.findChip,
                       selected
                         ? { backgroundColor: palette.text, borderColor: palette.text }
-                        : { backgroundColor: palette.surface2, borderColor: palette.dayPaperLine },
+                        : { backgroundColor: palette.bg, borderColor: palette.dayPaperLine },
                     ]}>
                     <Text style={[styles.findChipLabel, { color: selected ? palette.bg : palette.text }]}>
                       {cap(placeTypeLabel(kind))}
@@ -266,8 +260,8 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                 hitSlop={{ top: 2, bottom: 2 }}
                 accessibilityRole="button"
                 accessibilityState={{ expanded: find.moreOpen }}
-                style={[styles.findChip, { borderColor: palette.dayPaperLine }]}>
-                <Text style={[styles.findChipLabel, { color: palette.muted }]}>
+                style={[styles.findChip, { backgroundColor: palette.bg, borderColor: palette.dayPaperLine }]}>
+                <Text style={[styles.findChipLabel, styles.findMoreLabel, { color: palette.text }]}>
                   {find.moreOpen ? COPY.goOut.find.fewer : COPY.goOut.find.more}
                 </Text>
               </Pressable>
@@ -402,7 +396,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                       styles.findChip,
                       selected
                         ? { backgroundColor: palette.text, borderColor: palette.text }
-                        : { backgroundColor: palette.surface2, borderColor: palette.dayPaperLine },
+                        : { backgroundColor: palette.bg, borderColor: palette.dayPaperLine },
                     ]}>
                     <Text style={[styles.findChipLabel, { color: selected ? palette.bg : palette.text }]}>
                       {w.label()}
@@ -416,55 +410,50 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
 
         {place ? (
           <>
+            <View style={styles.addKinds}>
+              <Text style={[styles.findQuestion, { color: palette.text }]}>{COPY.goOut.lineQuestion}</Text>
+              <KindChips
+                idPrefix="go-out-line-kind"
+                selected={lines.flatMap(line => (line.poi ? [line.poi] : []))}
+                onToggle={toggleKind}
+              />
+            </View>
+
+            <View style={styles.chosen}>
             {lines.map(line => (
               <View key={line.key} style={styles.lineRow}>
                 <View style={styles.lineBody}>
                   <DayLine
+                    bare
                     title={line.title}
                     sub={line.poi ? answerFor(line, placeTypeLabel(line.poi)) : undefined}
                   />
                 </View>
                 <Pressable
                   onPress={() => removeLine(line.key)}
-                  hitSlop={11}
+                  hitSlop={13}
                   accessibilityRole="button"
                   accessibilityLabel={COPY.goOut.removeLineA11y(line.title)}>
                   <CloseIcon color={palette.muted} size={18} />
                 </Pressable>
               </View>
             ))}
-
-            <View style={[styles.addRow, { borderTopColor: palette.dayPaperLine }]}>
-              <TextInput
-                testID="go-out-line"
-                value={lineDraft}
-                onChangeText={setLineDraft}
-                onSubmitEditing={submitLine}
-                returnKeyType="done"
-                placeholder={COPY.goOut.linePlaceholder}
-                placeholderTextColor={palette.faint}
-                style={[styles.lineInput, { color: palette.text }]}
-              />
-              <Pressable
-                testID="go-out-add-line"
-                onPress={submitLine}
-                hitSlop={11}
-                accessibilityRole="button"
-                accessibilityLabel={COPY.goOut.addLineA11y}>
-                <PlusIcon color={palette.text} size={20} />
-              </Pressable>
             </View>
 
             {offered.length > 0 ? (
-              <View style={[styles.bring, { borderTopColor: palette.dayPaperLine }]}>
+              <View style={styles.bring}>
                 <Pressable
                   testID="go-out-bring-along"
                   onPress={() => setBringOpen(open => !open)}
                   accessibilityRole="button"
-                  accessibilityState={{ expanded: bringOpen }}>
-                  <Text style={[styles.bringLabel, { color: palette.text }]}>
+                  accessibilityState={{ expanded: bringOpen }}
+                  style={styles.bringAction}>
+                  <Text style={[styles.bringLabel, { color: palette.tabBack }]}>
                     {COPY.goOut.bringAlong(offered.length)}
                   </Text>
+                  <View style={bringOpen ? styles.chevronOpen : undefined}>
+                    <ChevronRightIcon color={palette.tabBack} size={16} />
+                  </View>
                 </Pressable>
                 {bringOpen ? offered.map(task => {
                   const on = ticked.has(task.id);
@@ -537,6 +526,7 @@ const styles = StyleSheet.create({
   findQuestion: { fontSize: 15, fontFamily: fonts.families.medium, letterSpacing: -0.15, marginBottom: 12 },
   findChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   findChip: { borderWidth: 1, borderRadius: radius.chip, paddingHorizontal: 14, minHeight: 40, justifyContent: 'center' },
+  findMoreLabel: { fontFamily: fonts.families.regular },
   findChipLabel: { fontSize: 14, fontFamily: fonts.families.medium },
   reachRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 8, minHeight: 44 },
   reachText: { flex: 1, fontSize: 13.5, lineHeight: 19, fontFamily: fonts.families.regular, fontVariant: ['tabular-nums'] },
@@ -573,10 +563,13 @@ const styles = StyleSheet.create({
   chipLabel: { fontSize: 14, fontFamily: fonts.families.medium },
   lineRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   lineBody: { flex: 1 },
-  addRow: { flexDirection: 'row', alignItems: 'center', gap: 8, borderTopWidth: 1, minHeight: 52, marginTop: 4 },
-  lineInput: { flex: 1, fontSize: 15, fontFamily: fonts.families.regular, paddingVertical: 14 },
-  bring: { borderTopWidth: 1, marginTop: 8, paddingTop: 8, gap: 4 },
-  bringLabel: { fontSize: 15, fontFamily: fonts.families.medium, paddingVertical: 12 },
+  addKinds: { paddingTop: 20 },
+  chosen: { marginTop: 12, gap: 4 },
+  // A quiet offer, not a heading: no rules, small, regular.
+  bring: { marginTop: 12, gap: 4 },
+  bringAction: { flexDirection: 'row', alignItems: 'center', gap: 4, minHeight: 44, alignSelf: 'flex-start' },
+  bringLabel: { fontSize: 13.5, lineHeight: 19, fontFamily: fonts.families.regular, flexShrink: 1 },
+  chevronOpen: { transform: [{ rotate: '90deg' }] },
   tickRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 48 },
   tickBox: { width: 20, height: 20, borderRadius: 10, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   tickTitle: { flex: 1, fontSize: 14.5, fontFamily: fonts.families.regular },

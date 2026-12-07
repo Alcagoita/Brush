@@ -167,7 +167,7 @@ export default function DayCard({
   }
 
   const footerNode = footer ? (
-    <View testID="day-card-footer" style={[styles.footer, { borderTopColor: palette.dayPaperLine }]}>
+    <View testID="day-card-footer" style={[styles.footer, state === 'making' ? styles.footerQuiet : { borderTopColor: palette.dayPaperLine }]}>
       {footer}
     </View>
   ) : null;
@@ -284,6 +284,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     paddingTop:     10,
   },
+  // The making sheet ends in space, not a rule.
+  footerQuiet: { borderTopWidth: 0, paddingTop: 16 },
   footerText: {
     fontSize:   13,
     lineHeight: 18,

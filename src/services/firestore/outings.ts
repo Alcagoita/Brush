@@ -12,7 +12,7 @@ import { mapSnapshotDocs } from './snapshot';
 import { normalizeLegacyTaskPoi } from './tasks';
 import { markTasksDirty } from '../taskMutationSignal';
 
-export type NewOuting = Omit<Outing, 'id' | 'createdAt' | 'arrivedAt' | 'endedAt' | 'unplanned' | 'nearPlaces' | 'keepsakesAnswered' | 'lastSeenAt'>;
+export type NewOuting = Omit<Outing, 'id' | 'createdAt' | 'arrivedAt' | 'endedAt' | 'unplanned' | 'nearPlaces' | 'keepsakesAnswered' | 'leisureDismissed' | 'lastSeenAt'>;
 
 /** A new line of the day: an ordinary task, created with the day's id. */
 export type NewOutingLine = Pick<Task, 'title' | 'category'> & Partial<Pick<Task, 'poi' | 'poiBrand'>>;
@@ -211,6 +211,11 @@ export async function setKeepsakeCount(uid: string, taskId: string, count: numbe
 /** "Anything else from today?" was answered; it is not asked again. */
 export async function answerKeepsakes(uid: string, outingId: string): Promise<void> {
   await updateDoc(outingRef(uid, outingId), { keepsakesAnswered: true });
+}
+
+/** KAN-418: the leisure line was put away for this day; it is not offered again. */
+export async function dismissLeisure(uid: string, outingId: string): Promise<void> {
+  await updateDoc(outingRef(uid, outingId), { leisureDismissed: true });
 }
 
 /** The places a live day passed close to (whole list, first-seen order). */

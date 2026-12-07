@@ -51,11 +51,6 @@ jest.mock('../../../src/services/proximity', () => ({
   getLastSearchCoords: () => mockCoords,
 }));
 
-const mockInfer = jest.fn();
-jest.mock('../../../src/services/poiLlm', () => ({
-  inferPoiForQuickAdd: (...args: unknown[]) => mockInfer(...args),
-}));
-
 const mockPoiAll = jest.fn();
 const mockAreas = jest.fn();
 const mockLogTap = jest.fn();
@@ -129,9 +124,10 @@ async function choose(place: typeof BELEM) {
   await flush();
 }
 
-async function addLine(title: string) {
-  fireEvent.changeText(screen.getByTestId('go-out-line'), title);
-  fireEvent.press(screen.getByTestId('go-out-add-line'));
+// A line is a kind chosen from the chips (KAN-418): tap it, "More" first when it is there.
+async function addKind(kind: string) {
+  if (!screen.queryByTestId(`go-out-line-kind-${kind}`)) { fireEvent.press(screen.getByTestId('go-out-line-kind-more')); }
+  fireEvent.press(screen.getByTestId(`go-out-line-kind-${kind}`));
   await flush();
   await flush();
 }
@@ -148,9 +144,6 @@ beforeEach(() => {
   mockEnsurePermission.mockResolvedValue(true);
   mockScheduleMorning.mockResolvedValue(undefined);
   mockCancelMorning.mockResolvedValue(undefined);
-  mockInfer.mockImplementation(async (title: string) => (
-    /cash/i.test(title) ? 'atm' : /flower/i.test(title) ? 'florist' : /meds/i.test(title) ? 'pharmacy' : null
-  ));
 });
 
 afterEach(() => {
@@ -304,24 +297,74 @@ describe('ahead or already there (AC 4, AC 14)', () => {
   });
 });
 
+describe('a line is a kind of place, never typed (KAN-418)', () => {
+  it('a chip tap adds a line with its place type, and a second tap takes it back', async () => {
+    render(<Harness />);
+    await choose(BELEM);
+    await addKind('park');
+    expect(screen.getAllByText('Park')).toHaveLength(2);
+    expect(screen.getByTestId('go-out-line-kind-park').props.accessibilityState).toEqual(expect.objectContaining({ checked: true }));
+    await addKind('park');
+    expect(screen.getAllByText('Park')).toHaveLength(1);
+    expect(screen.getByTestId('go-out-line-kind-park').props.accessibilityState).toEqual(expect.objectContaining({ checked: false }));
+  });
+
+  it('puts the chosen lines below the chips, so nothing under the finger moves', async () => {
+    render(<Harness />);
+    await choose(BELEM);
+    await addKind('park');
+    const y = (id: string) => screen.UNSAFE_root.findAll((n: { props: { testID?: string } }) => n.props.testID === id)[0];
+    const tree = JSON.stringify(screen.toJSON());
+    // The making sheet's rows are only words: no circle that looks tappable.
+    expect(y('day-line-circle')).toBeUndefined();
+    expect(tree.indexOf('go-out-line-kind-park')).toBeLessThan(tree.lastIndexOf('Park'));
+  });
+
+  it('shows the kinds chosen in "Not sure where" as selected', async () => {
+    mockAreas.mockResolvedValue({ areas: [AREA('a1', 'Arroios', 'Lisboa', { found: ['park'] })], hasMore: false });
+    await openFind();
+    fireEvent.press(screen.getByTestId('go-out-kind-park'));
+    await settleRequest();
+    fireEvent.press(screen.getByTestId('go-out-area-a1'));
+    await flush();
+    expect(screen.getByTestId('go-out-line-kind-park').props.accessibilityState).toEqual(expect.objectContaining({ checked: true }));
+  });
+
+  it('cannot make a line without a place type: no text field, and no gym or bank chip', async () => {
+    render(<Harness />);
+    await choose(BELEM);
+    expect(screen.queryByTestId('go-out-line')).toBeNull();
+    expect(screen.queryByTestId('go-out-add-line')).toBeNull();
+    fireEvent.press(screen.getByTestId('go-out-line-kind-more'));
+    expect(screen.queryByTestId('go-out-line-kind-gym')).toBeNull();
+    expect(screen.queryByTestId('go-out-line-kind-bank')).toBeNull();
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    await addKind('park');
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    expect(mockCreateOuting.mock.calls[0][2].every((line: { poi?: string }) => !!line.poi)).toBe(true);
+  });
+});
+
 describe('what the app knows under each line (AC 12)', () => {
   it('says three, one and none, and nothing without an answer', async () => {
     mockPoiAll
       .mockResolvedValueOnce({ results: { atm: rows(3) } })
       .mockResolvedValueOnce({ results: { pharmacy: rows(1) } })
-      .mockResolvedValueOnce({ results: { florist: [] } })
+      .mockResolvedValueOnce({ results: { bakery: [] } })
       .mockRejectedValueOnce(new Error('offline'));
     render(<Harness />);
     await choose(BELEM);
     // No lines yet: nothing to ask.
     expect(mockPoiAll).not.toHaveBeenCalled();
 
-    await addLine('Withdraw cash');
+    await addKind('atm');
     expect(screen.getByText('I know three in Belém.')).toBeTruthy();
-    await addLine('Pick up meds');
+    await addKind('pharmacy');
     expect(screen.getByText('I know one in Belém.')).toBeTruthy();
-    await addLine('Buy flowers');
-    expect(screen.getByText("I don't know a florist there yet.")).toBeTruthy();
+    await addKind('bakery');
+    expect(screen.getByText(/I don't know a .* there yet\./)).toBeTruthy();
     expect(mockPoiAll).toHaveBeenCalledTimes(3);
   });
 
@@ -329,8 +372,8 @@ describe('what the app knows under each line (AC 12)', () => {
     mockPoiAll.mockRejectedValue(new Error('offline'));
     render(<Harness />);
     await choose(BELEM);
-    await addLine('Withdraw cash');
-    expect(screen.getByText('Withdraw cash')).toBeTruthy();
+    await addKind('atm');
+    expect(screen.getByTestId('go-out-line-kind-atm').props.accessibilityState).toEqual(expect.objectContaining({ checked: true }));
     expect(screen.queryByText(/I know|I don't know/)).toBeNull();
   });
 
@@ -338,8 +381,10 @@ describe('what the app knows under each line (AC 12)', () => {
     mockPoiAll.mockResolvedValue({ results: { atm: rows(2) } });
     render(<Harness />);
     await choose(BELEM);
-    await addLine('Withdraw cash');
-    await addLine('More cash');
+    await addKind('atm');
+    // Taken back and chosen again: the kind was already asked.
+    await addKind('atm');
+    await addKind('atm');
     expect(mockPoiAll).toHaveBeenCalledTimes(1);
   });
 
@@ -347,13 +392,13 @@ describe('what the app knows under each line (AC 12)', () => {
     mockPoiAll.mockResolvedValue({ results: {} });
     render(<Harness />);
     await choose(BELEM);
-    await addLine('Withdraw cash');
-    await addLine('Buy flowers');
+    await addKind('atm');
+    await addKind('bakery');
     mockPoiAll.mockClear();
     // Choose another place: one lookup for both kinds.
     await choose(NEAR);
     expect(mockPoiAll).toHaveBeenCalledTimes(1);
-    expect(mockPoiAll.mock.calls[0][3].map((r: { key: string }) => r.key)).toEqual(['atm', 'florist']);
+    expect(mockPoiAll.mock.calls[0][3].map((r: { key: string }) => r.key)).toEqual(['atm', 'bakery']);
   });
 });
 
@@ -399,8 +444,8 @@ describe('keep this day (AC 1, AC 5)', () => {
     render(<Harness />);
     await choose(BELEM);
     fireEvent.press(screen.getByText(COPY.goOut.windowAfternoon));
-    await addLine('Withdraw cash');
-    await addLine('Say hello');
+    await addKind('atm');
+    await addKind('park');
 
     fireEvent.press(screen.getByTestId('go-out-keep'));
     await flush();
@@ -411,8 +456,8 @@ describe('keep this day (AC 1, AC 5)', () => {
       destination: 'Belém', centerLat: BELEM.lat, centerLng: BELEM.lng, date: todayISO(), window: 'afternoon',
     });
     expect(lines).toEqual([
-      { title: 'Withdraw cash', category: 'personal', poi: 'atm' },
-      { title: 'Say hello', category: 'personal' },
+      { title: 'ATM', category: 'personal', poi: 'atm' },
+      { title: 'Park', category: 'personal', poi: 'park' },
     ]);
     expect(attach).toEqual([]);
     const weekday = new Date(`${todayISO()}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' });
@@ -475,7 +520,7 @@ describe('the morning notification switch (KAN-530)', () => {
   it('on, once allowed: the day carries it and exactly one is scheduled for its date', async () => {
     render(<Harness />);
     await chooseAhead();
-    await addLine('Say hello');
+    await addKind('park');
     await act(async () => { fireEvent(sw(), 'valueChange', true); });
     await flush();
     expect(sw().props.value).toBe(true);
@@ -562,7 +607,7 @@ describe('editing a waiting day (KAN-417, AC 14)', () => {
     expect(screen.queryByText('Pictures')).toBeNull();
 
     fireEvent.press(screen.getByLabelText(COPY.goOut.removeLineA11y('Say hello')));
-    await addLine('Buy flowers');
+    await addKind('park');
     fireEvent.press(screen.getByTestId('go-out-keep'));
     await flush();
 
@@ -571,7 +616,7 @@ describe('editing a waiting day (KAN-417, AC 14)', () => {
     expect([uid, id]).toEqual(['uid-1', 'o-9']);
     expect(changes).toEqual({ destination: 'Belém', centerLat: BELEM.lat, centerLng: BELEM.lng, date: ahead, window: 'afternoon' });
     // Only the new line is written; the one taken off goes back to the list.
-    expect(lines).toEqual([{ title: 'Buy flowers', category: 'personal', poi: 'florist' }]);
+    expect(lines).toEqual([{ title: 'Park', category: 'personal', poi: 'park' }]);
     expect(release).toEqual(['t-hello']);
     expect(attach).toEqual([]);
     expect(onDone).toHaveBeenCalledTimes(1);
@@ -845,8 +890,9 @@ describe('not sure where (KAN-528)', () => {
     fireEvent.press(screen.getByTestId('go-out-area-a1'));
     await flush();
     expect(screen.getByText('Arroios')).toBeTruthy();
-    expect(screen.getByText('Playground')).toBeTruthy();
-    expect(screen.queryByText('Café')).toBeNull();
+    // The line and its chip carry the same name; café has only its chip.
+    expect(screen.getAllByText('Playground')).toHaveLength(2);
+    expect(screen.getAllByText('Café')).toHaveLength(1);
     // Standing there on today's date starts the day now.
     expect(screen.getByText(COPY.goOut.footerHere)).toBeTruthy();
   });
@@ -942,12 +988,12 @@ describe('not sure where (KAN-528)', () => {
     await settleRequest();
     fireEvent.press(screen.getByTestId('go-out-area-a1'));
     await flush();
-    expect(screen.getByText('Café')).toBeTruthy();
+    expect(screen.getAllByText('Café')).toHaveLength(2);
     await act(async () => {
       finish({ tasks: [{ id: 't1', title: 'Coffee beans', done: false, poi: 'cafe', createdAt: { toMillis: () => 1 } }] });
     });
     await flush();
-    expect(screen.queryByText('Café')).toBeNull();
+    expect(screen.getAllByText('Café')).toHaveLength(1);
   });
 });
 
@@ -997,7 +1043,7 @@ describe('going back', () => {
     await settleRequest();
     fireEvent.press(screen.getByTestId('go-out-area-a1'));
     await flush();
-    expect(screen.getByText('Playground')).toBeTruthy();
+    expect(screen.getAllByText('Playground')).toHaveLength(2);
     act(() => { lastBack()!(); });
     expect(screen.getByTestId('go-out-find')).toBeTruthy();
     expect(screen.getByTestId('go-out-kind-playground').props.accessibilityState.checked).toBe(true);
@@ -1006,7 +1052,7 @@ describe('going back', () => {
     // Choosing again adds the line once, not twice.
     fireEvent.press(screen.getByTestId('go-out-area-a1'));
     await flush();
-    expect(screen.getAllByText('Playground')).toHaveLength(1);
+    expect(screen.getAllByText('Playground')).toHaveLength(2);
   });
 
   it('has no back from the place of a day being edited', async () => {

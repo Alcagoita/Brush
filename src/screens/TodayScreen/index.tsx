@@ -119,6 +119,7 @@ export default function TodayScreen() {
     ensureCurrentDay,
     nearbyPoiType,
     poiPlaces,
+    leisurePlaces,
     placeContext,
     learnedPlaces,
     coords,
@@ -140,7 +141,7 @@ export default function TodayScreen() {
 
   // ── A day out on its day (KAN-415): a section above the list, never a mode ──
   // KAN-416: the engine's own places, so the day can keep the ones it passed.
-  const outingDay = useOutingDay(uid, coords, handleToggle, refresh, poiPlaces);
+  const outingDay = useOutingDay(uid, coords, handleToggle, refresh, poiPlaces, leisurePlaces);
   const { reload: reloadDays, reloadIfNewDay } = outingDay;
   const dayId = outingDay.day?.id ?? null;
   // Today's list refreshes; the day's section re-reads with it.
@@ -390,6 +391,8 @@ export default function TodayScreen() {
           onAnswer={outingDay.answerKeepsakes}
           leftAsked={outingDay.leftAsked}
           onLeftAnswer={outingDay.answerLeft}
+          landmark={outingDay.landmark}
+          onDismissLandmark={outingDay.dismissLandmark}
         />
       ) : null}
 
@@ -412,7 +415,7 @@ export default function TodayScreen() {
     tripSuggestion, dismissTripSuggestion, handleTripSuggestionPress, language,
     dayId, outingDay.day, outingDay.today, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
-    outingDay.leftAsked, outingDay.answerLeft,
+    outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
     upcomingRow, openUpcoming,
   ]);
 

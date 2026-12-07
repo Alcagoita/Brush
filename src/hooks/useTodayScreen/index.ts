@@ -53,6 +53,8 @@ export interface TodayScreenState {
   nearbyPlace:      NearbyPlace | null;
   /** Nearest known place per POI type — drives NearbyCard "Also close" rows. */
   poiPlaces:        PlacesMap;
+  /** KAN-418: leisure places held around the last fix, apart from poiPlaces. */
+  leisurePlaces:    PlacesMap;
   /** Mall/trip context for the last position fix (KAN-242) — feeds the Lantern. */
   placeContext:     PlaceContext;
   /** On-device learned brands (KAN-230) — the mall card puts a learned brand first (KAN-514). */
@@ -179,6 +181,7 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     nearbyPoiType: proximity.nearbyPoiType,
     nearbyPlace: proximity.nearbyPlace,
     poiPlaces: proximity.poiPlaces,
+    leisurePlaces: proximity.leisurePlaces,
     placeContext: proximity.placeContext,
     learnedPlaces,
     coords: proximity.coords,
