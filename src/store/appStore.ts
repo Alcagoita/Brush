@@ -1,12 +1,13 @@
 import { create } from 'zustand';
-import type { Task, Category, User, UserPreferences, Trip, MallSnapshot } from '../types';
+import type { Task, Category, User, UserPreferences, Trip, MallSnapshot, SharedTask } from '../types';
 
 export interface BootData {
   ownerUid:          string;
   tasks:             Task[];
   customCategories:  Category[];
   totalPoints:       number;
-  inboxCount:        number;
+  /** Shared to-dos waiting for an answer (KAN-505); the bell's count is its length. */
+  sharedInbox:       SharedTask[];
   socialUnreadCount: number;
   userPrefs:         Partial<UserPreferences>;
   poiPrefsMap:       Record<string, number>;

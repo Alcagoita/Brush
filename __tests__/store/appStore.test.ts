@@ -6,7 +6,7 @@ const makeBootData = (overrides?: Partial<BootData>): BootData => ({
   tasks:            [],
   customCategories: [],
   totalPoints:      0,
-  inboxCount:       0,
+  sharedInbox:      [],
   socialUnreadCount: 0,
   userPrefs:        {},
   poiPrefsMap:      {},
@@ -24,7 +24,7 @@ beforeEach(() => {
 describe('appStore', () => {
   describe('setBootData', () => {
     it('stores boot data', () => {
-      const data = makeBootData({ totalPoints: 42, inboxCount: 3 });
+      const data = makeBootData({ totalPoints: 42, sharedInbox: [{ id: 's1' }] as any });
       useAppStore.getState().setBootData(data);
 
       expect(useAppStore.getState().bootData).toEqual(data);
@@ -64,12 +64,12 @@ describe('appStore', () => {
     });
 
     it('preserves other boot data fields when updating tasks', () => {
-      useAppStore.getState().setBootData(makeBootData({ totalPoints: 10, inboxCount: 5 }));
+      useAppStore.getState().setBootData(makeBootData({ totalPoints: 10, sharedInbox: [{ id: 's1' }] as any }));
       useAppStore.getState().setTasks([]);
 
       const boot = useAppStore.getState().bootData!;
       expect(boot.totalPoints).toBe(10);
-      expect(boot.inboxCount).toBe(5);
+      expect(boot.sharedInbox).toHaveLength(1);
     });
 
     it('is a no-op when boot data is null', () => {

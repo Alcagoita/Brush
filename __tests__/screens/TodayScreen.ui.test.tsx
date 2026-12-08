@@ -46,6 +46,7 @@ const DEFAULT_HOOK_RETURN = {
   nearbyCount:             0,
   totalPoints:             0,
   inboxCount:              0,
+  sharedInbox:             [],
   socialUnreadCount:       0,
   handleToggle:            mockHandleToggle,
   permissionGranted:       false,
@@ -201,6 +202,7 @@ jest.mock('../../src/components/AppIcon', () => ({
   ChevronRightIcon: () => null,
   NavigateIcon:     () => null,
   PlusIcon:         () => null,
+  UsersIcon:        () => null,
 }));
 
 // ─── Import (after mocks) ─────────────────────────────────────────────────────
@@ -501,5 +503,42 @@ describe('TodayScreen UI — KAN-530 the days before', () => {
     fireEvent.press(screen.getByTestId('day-card-row'));
     expect(open).toHaveBeenCalledWith({ tab: 'goOut', editOutingId: 'o-7' });
     open.mockRestore();
+  });
+});
+
+describe('TodayScreen UI — KAN-505 a friend brushed a to-do your way', () => {
+  const shared = (id: string, sentBy: string, name: string, ms: number) => ({
+    id, taskId: id, title: `Task ${id}`, category: 'errands', sentBy, sentByName: name,
+    sentAt: { toMillis: () => ms }, status: 'pending',
+  });
+  const soon = { id: 'o-7', destination: 'Belém', centerLat: 38.69, centerLng: -9.2, date: '2026-12-05', createdAt: {} };
+
+  beforeEach(() => {
+    mockMallCard = null;
+    mockOutingDay = EMPTY_DAY;
+    mockNavigate.mockClear();
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, createdAt: {} }] };
+  });
+
+  it('names the sender and the to-do, and opens the shared to-dos', () => {
+    mockHookReturn = { ...mockHookReturn, sharedInbox: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
+    render(<TodayScreen />);
+    expect(screen.getByText('Maya brushed a to-do your way')).toBeTruthy();
+    expect(screen.getByText('Task a')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('friend-row'));
+    expect(mockNavigate).toHaveBeenCalledWith('SharedTaskInbox');
+  });
+
+  it('shows no row with nothing waiting', () => {
+    render(<TodayScreen />);
+    expect(screen.queryByTestId('friend-row')).toBeNull();
+  });
+
+  it('takes the slot over another quiet row: only one shows', () => {
+    mockOutingDay = { ...EMPTY_DAY, today: '2026-12-02', upcoming: soon };
+    mockHookReturn = { ...mockHookReturn, sharedInbox: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('friend-row')).toBeTruthy();
+    expect(screen.queryByTestId('day-card-row')).toBeNull();
   });
 });

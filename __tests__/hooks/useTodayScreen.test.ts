@@ -97,7 +97,7 @@ jest.mock('../../src/services/errandBundles', () => ({
 }));
 
 jest.mock('../../src/services/sharing', () => ({
-  getIncomingSharedTasksCount: jest.fn().mockResolvedValue(0),
+  getIncomingSharedTasks: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock('../../src/services/wearSync', () => ({
@@ -251,6 +251,31 @@ beforeEach(() => {
   setupDefaults();
 });
 
+describe('useTodayScreen — shared to-dos waiting (KAN-505)', () => {
+  const { getIncomingSharedTasks } = jest.requireMock('../../src/services/sharing') as { getIncomingSharedTasks: jest.Mock };
+
+  it('reads the list once and counts the bell from it', async () => {
+    const list = [{ id: 's1' }, { id: 's2' }];
+    getIncomingSharedTasks.mockResolvedValueOnce(list);
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    expect(getIncomingSharedTasks).toHaveBeenCalledTimes(1);
+    expect(result.current.sharedInbox).toEqual(list);
+    expect(result.current.inboxCount).toBe(2);
+  });
+
+  it('a failed read leaves no row and no count, and nothing else breaks', async () => {
+    mockGetTasksForDate.mockResolvedValue([TASK]);
+    getIncomingSharedTasks.mockRejectedValueOnce(new Error('offline'));
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    expect(result.current.sharedInbox).toEqual([]);
+    expect(result.current.inboxCount).toBe(0);
+    expect(result.current.tasks).toEqual([TASK]);
+    expect(result.current.error).toBeNull();
+  });
+});
+
 describe('useTodayScreen — one-shot fetch', () => {
   it('starts in loading state before the fetch resolves', () => {
     // Never resolves — stays in loading
@@ -349,7 +374,7 @@ describe('useTodayScreen — one-shot fetch', () => {
         { ...TASK, id: 'past', scheduledDate: '2026-06-14' },
         { ...TASK, id: 'today', scheduledDate: '2026-06-15' },
       ],
-      customCategories: [], totalPoints: 0, inboxCount: 0, socialUnreadCount: 0,
+      customCategories: [], totalPoints: 0, sharedInbox: [], socialUnreadCount: 0,
       trips: [], mallSnapshot: null, userData: null, userPrefs: {}, poiPrefsMap: {},
     };
 

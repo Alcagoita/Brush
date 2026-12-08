@@ -22,7 +22,7 @@ import type { NearbyPlace } from '../../services/maps';
 import { setLearnedPlaces } from '../../services/proximity';
 import type { PlacesMap, PlaceContext } from '../../services/proximity';
 import type { LearnedBrand } from '../../services/learnedPlaces';
-import type { Category, Task } from '../../types';
+import type { Category, SharedTask, Task } from '../../types';
 import { useTodayScreenData } from './useTodayScreenData';
 import { useProximityEngine } from './useProximityEngine';
 import { useTaskCompletion } from './useTaskCompletion';
@@ -71,6 +71,8 @@ export interface TodayScreenState {
   totalPoints:  number;
   /** Count of pending shared tasks for the inbox bell badge. */
   inboxCount:   number;
+  /** The shared to-dos waiting for an answer (KAN-505). */
+  sharedInbox:  SharedTask[];
   /** Count of unread social inbox entries (follow notifications) for the people icon badge. */
   socialUnreadCount: number;
   /** Task-done toggle — updates local state immediately, persists to Firestore.
@@ -191,7 +193,8 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     progress,
     nearbyCount,
     totalPoints: data.totalPoints,
-    inboxCount: data.inboxCount,
+    inboxCount: data.sharedInbox.length,
+    sharedInbox: data.sharedInbox,
     socialUnreadCount: data.socialUnreadCount,
     handleToggle,
     permissionGranted: proximity.permissionGranted,
