@@ -93,7 +93,7 @@ export function resolveAreaNotice({ source, coverageStatus }: ResolveAreaNoticeI
 }
 
 /** Every line the Lantern's one notice slot can show. */
-export type LanternNotice = AreaNotice | 'saving' | 'nothingInCentre';
+export type LanternNotice = AreaNotice | 'saving' | 'nothingInCentre' | 'nothingNear';
 
 export interface ResolveLanternNoticeInput {
   /** The coverage line owed here, from resolveAreaNotice. */
@@ -102,18 +102,28 @@ export interface ResolveLanternNoticeInput {
   batterySaver: boolean;
   /** Inside a centre we hold completely that solves none of the open place tasks (KAN-519). */
   nothingInCentre: boolean;
+  /**
+   * Outside a centre, nothing on the list within Nearby's reach (KAN-504,
+   * resolveClusterRow's `sentence`). Never true together with nothingInCentre:
+   * one needs the mall state, the other excludes it.
+   */
+  nothingNear: boolean;
 }
 
 /**
  * The one line the zone shows, if any. First wins: saving battery (KAN-516),
- * then the coverage line (KAN-349), then "nothing on your list in here".
+ * then the coverage line (KAN-349), then "nothing on your list in here"
+ * (KAN-519) or "nothing on your list close by" (KAN-504). The last two are
+ * claims of knowledge, so they never show while the area is still learning
+ * or degraded.
  */
 export function resolveLanternNotice(
-  { areaNotice, batterySaver, nothingInCentre }: ResolveLanternNoticeInput,
+  { areaNotice, batterySaver, nothingInCentre, nothingNear }: ResolveLanternNoticeInput,
 ): LanternNotice | null {
   if (batterySaver) { return 'saving'; }
   if (areaNotice) { return areaNotice; }
-  return nothingInCentre ? 'nothingInCentre' : null;
+  if (nothingInCentre) { return 'nothingInCentre'; }
+  return nothingNear ? 'nothingNear' : null;
 }
 
 export interface ResolveLanternStateInput {

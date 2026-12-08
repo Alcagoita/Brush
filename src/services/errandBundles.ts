@@ -54,13 +54,24 @@ export interface ErrandBundle {
  * threshold) returns an empty array — absence is the default, same as
  * ContextChip.
  */
-export function computeErrandBundles(tasks: Task[], poiPlaces: PlacesMap): ErrandBundle[] {
+export function computeErrandBundles(
+  tasks: Task[],
+  poiPlaces: PlacesMap,
+  options: {
+    /** Defaults to ERRAND_BUNDLE_RADIUS_M, the errand card's walk. */
+    radiusM?: number;
+    /** Whether a place can solve this task; every place of its type by default. */
+    serves?: (task: Task, place: NearbyPlace) => boolean;
+  } = {},
+): ErrandBundle[] {
+  const radiusM = options.radiusM ?? ERRAND_BUNDLE_RADIUS_M;
+  const serves = options.serves ?? (() => true);
   const openPoiTasks = tasks.filter((t): t is Task & { poi: string } => !t.done && !!t.poi);
   if (openPoiTasks.length < MIN_BUNDLE_TASKS) { return []; }
 
   const allCandidates: NearbyPlace[] = [];
   for (const task of openPoiTasks) {
-    for (const place of poiPlaces[task.poi] ?? []) { allCandidates.push(place); }
+    for (const place of poiPlaces[task.poi] ?? []) { if (serves(task, place)) { allCandidates.push(place); } }
   }
 
   const bundlesByTaskSet = new Map<string, ErrandBundle>();
@@ -72,8 +83,9 @@ export function computeErrandBundles(tasks: Task[], poiPlaces: PlacesMap): Erran
       let nearest: NearbyPlace | null = null;
       let nearestDist = Infinity;
       for (const place of poiPlaces[task.poi] ?? []) {
+        if (!serves(task, place)) { continue; }
         const dist = getDistanceMeters(anchor.lat, anchor.lng, place.lat, place.lng);
-        if (dist <= ERRAND_BUNDLE_RADIUS_M && dist < nearestDist) {
+        if (dist <= radiusM && dist < nearestDist) {
           nearest = place;
           nearestDist = dist;
         }

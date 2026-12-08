@@ -1,0 +1,51 @@
+/**
+ * useClusterRow — KAN-504. The Lantern's "Nothing on your list close by."
+ * and Today's cluster row, from what the phone already holds.
+ *
+ * No new sensing: the cache is read again only when the settled search
+ * position, the task kinds or the cache's own contents change. No watcher,
+ * no timer, no request (KAN-231).
+ */
+
+import { useEffect, useMemo, useState } from 'react';
+import type { LanternStateKind } from '../utils/lantern';
+import type { Task } from '../types';
+import { CLUSTER_REACH_M } from '../types';
+import type { LearnedBrand } from '../services/learnedPlaces';
+import { queryHabitatCache, subscribeHabitatWrites } from '../services/habitatCache';
+import { clusterRowKinds, resolveClusterRow, type ClusterRowResult } from '../services/clusterRow';
+
+export function useClusterRow(input: {
+  coords: { lat: number; lng: number } | null;
+  nearbyReady: boolean;
+  lantern: LanternStateKind;
+  areaNotice: boolean;
+  tasks: Task[];
+  nearbySilent: boolean;
+  learned: LearnedBrand[];
+}): ClusterRowResult {
+  const { coords, nearbyReady, lantern, areaNotice, tasks, nearbySilent, learned } = input;
+  const lat = coords?.lat;
+  const lng = coords?.lng;
+  const kindsKey = useMemo(() => clusterRowKinds(tasks).join(','), [tasks]);
+
+  // Uncapped: the reach and task filters run first, then the cap
+  // (CLUSTER_PLACES_PER_KIND). Places the phone learns while the user stands
+  // still count too.
+  const [placesVersion, setPlacesVersion] = useState(0);
+  useEffect(() => subscribeHabitatWrites(() => setPlacesVersion(v => v + 1)), []);
+
+  const inReach = useMemo(
+    () => (lat != null && lng != null && kindsKey ? queryHabitatCache(lat, lng, kindsKey.split(','), CLUSTER_REACH_M, { maxResultsPerType: null }) : {}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- placesVersion re-reads after a cache write
+    [lat, lng, kindsKey, placesVersion],
+  );
+
+  return useMemo(
+    () => resolveClusterRow({
+      coords: lat != null && lng != null ? { lat, lng } : null,
+      nearbyReady, lantern, areaNotice, tasks, nearbySilent, inReach, learned,
+    }),
+    [lat, lng, nearbyReady, lantern, areaNotice, tasks, nearbySilent, inReach, learned],
+  );
+}

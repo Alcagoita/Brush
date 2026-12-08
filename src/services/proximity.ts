@@ -84,7 +84,7 @@ import { Coordinates, getLastKnownPosition, getPositionLowAccuracy } from './geo
 import { getDistanceMeters, searchNearbyPlaces, NearbyPlace, placeTypeLabel, PoiSearchSource, PoiCoverageStatus, isPoiSearchDegraded } from './maps';
 import { markAllPoiAlertsSeen } from './firestore';
 import { LEISURE_NEAR_STOP_RADIUS_M } from './clusterLeisure';
-import { Task, ALL_POI_TYPES, CLUSTER_LEISURE_TYPES, HERO_RADIUS_M, Trip, MallSnapshot } from '../types';
+import { Task, ALL_POI_TYPES, CLUSTER_LEISURE_TYPES, HERO_RADIUS_M, NEARBY_RADIUS, Trip, MallSnapshot } from '../types';
 import { SUPPORTED_GOOGLE_PLACE_TYPES } from '../constants/googlePlaceTypes';
 import { fireExitPrompt } from './notifications';
 import { markExitPromptSeen } from './firestore';
@@ -99,28 +99,22 @@ import { isBatterySaverActive, refreshBatterySaver } from './battery';
 import { useToastStore } from '../store/toastStore';
 import { getLearnedPlaceForPoiType, type LearnedBrand } from './learnedPlaces';
 import {
-  filterRestaurantPlacesForTasks,
-  groupRestaurantPlaceCandidates,
-  mergeRestaurantPlaceCandidates,
   parseRestaurantFoodTypeFavouriteName,
   restaurantPlaceMatchesFoodType,
   restaurantTaskFoodType,
   restaurantTaskMatchesPlaceName,
 } from './restaurantFoodTypes';
 import {
-  filterStorePlacesForTasks,
-  groupStorePlaceCandidates,
-  mergeStorePlaceCandidates,
   parseStoreSubtypeFavouriteName,
   storePlaceMatchesSubtype,
   storeTaskMatchesPlaceName,
   storeTaskSubtype,
 } from './storeSubtypes';
 import { buildNearbySearchRequests } from './nearbySearchRequests';
-import { isOpenNow } from './openingHours';
+import { servablePlaces } from './servablePlaces';
 import { placeSourceRef } from './placeIdentity';
-import { brandTaskMatchesPlace, filterBrandPlacesForTasks } from './brandDictionary';
-import { filterFinancialServicePlacesForTasks, financialServiceTaskMatchesPlace } from './financialServiceKinds';
+import { brandTaskMatchesPlace } from './brandDictionary';
+import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
 
 // ─── Error reporting ──────────────────────────────────────────────────────────
 //
@@ -188,8 +182,8 @@ export type ProximityCallback = (
 // HERO_RADIUS_M lives in ../types: NearbyCard needs the same number and
 // cannot take a runtime import from this module (KAN-419).
 
-/** Under this distance: show grey approaching card. Max search radius. */
-export const NEARBY_RADIUS = 400; // metres — exported for copy.ts reference
+/** Under this distance: show grey approaching card. Max search radius. Lives in ../types (KAN-504). */
+export { NEARBY_RADIUS };
 
 
 /**
@@ -1061,26 +1055,9 @@ function processProximityTick(
   const allPlaces: PlacesMap = {};
 
   for (const poiType of uniquePoiTypes) {
-    const rawPlaces = results[poiType] ?? [];
-    const restaurantGroups = groupRestaurantPlaceCandidates(poiType, rawPlaces, undonePoiTasks);
-    const storeGroups = groupStorePlaceCandidates(poiType, rawPlaces, undonePoiTasks);
-    const typedPlaces = poiType === 'restaurant'
-      ? mergeRestaurantPlaceCandidates(restaurantGroups)
-      : poiType === 'store'
-        ? mergeStorePlaceCandidates(storeGroups)
-        : filterFinancialServicePlacesForTasks(
-          poiType,
-          filterStorePlacesForTasks(poiType, filterRestaurantPlacesForTasks(poiType, rawPlaces, undonePoiTasks), undonePoiTasks),
-          undonePoiTasks,
-        );
-    // KAN-318: never surface a place that is closed right now. A place with no
-    // known hours (OSM/cache rows, 24h, unknown) is always kept — closed is
-    // only ever asserted on a real window from the POI backend. `poiType` is
-    // the searched type: an ATM search also returns bank branches, whose 24h
-    // ATMs must not be hidden on the bank's closing time.
-    const now = new Date();
-    const brandMatchedPlaces = filterBrandPlacesForTasks(poiType, typedPlaces, undonePoiTasks);
-    const places = brandMatchedPlaces.filter(place => isOpenNow(place, now, poiType));
+    // Type, subtype, brand and opening-hours filters (KAN-318), shared with
+    // the cluster row (KAN-504) so both read the same places.
+    const { places, restaurantGroups, storeGroups } = servablePlaces(poiType, results[poiType] ?? [], undonePoiTasks);
 
     // Reconcile live results against the cache's cross-source identity
     // (KAN-229): a place already known to both Google and the OSM cache

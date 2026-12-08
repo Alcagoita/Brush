@@ -32,14 +32,14 @@ import { computeLearnedPlaces } from './learnedPlaces';
 import { filterRoutePlacesForTask, resolveTaskDestination, ROUTE_MAX_RADIUS_M, type ResolvedPlace } from './destinationResolver';
 import { buildNearbySearchRequests } from './nearbySearchRequests';
 import type { PlacesMap } from './proximity';
-import type { Task } from '../types';
+import { ROUTE_CLUSTER_RADIUS_M, type Task } from '../types';
 
 /** Google Maps' directions URL supports ~9 waypoints total. */
 export const MAX_WAYPOINTS = 9;
 /** Bounds local route enumeration so a large cache cannot stall refresh. */
 export const MAX_LOCAL_ALTERNATIVES = 100;
 /** Maximum distance between the chosen far-away anchor and the companion stops. */
-export const ROUTE_CLUSTER_RADIUS_M = 200;
+export { ROUTE_CLUSTER_RADIUS_M };
 /** The POI API rejects radii above 4.5 km, even though legacy resolution allows 5 km. */
 const ROUTE_SEARCH_RADIUS_M = Math.min(ROUTE_MAX_RADIUS_M, 4_500);
 /** The POI API's maximum per-request result count; a full bucket is not exhaustive. */

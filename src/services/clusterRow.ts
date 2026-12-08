@@ -1,0 +1,168 @@
+/**
+ * clusterRow.ts — KAN-504: when Nearby is silent, say so, and offer the next
+ * true thing out there. Pure rules, no I/O.
+ *
+ * Two outputs from one resolver:
+ *   • `sentence` — the Lantern's "Nothing on your list close by." line.
+ *   • `row` — the quiet cluster row: two or more tasks whose places sit close
+ *     together (cluster form), else the single nearest place (nearest form).
+ *
+ * The places come from the habitat cache the caller already holds (a SQLite
+ * read, never a request), filtered exactly as Nearby filters them
+ * (servablePlaces). Nothing within NEARBY_RADIUS is ever offered: that is
+ * Nearby's job, and when Nearby is silent it found nothing there.
+ */
+
+import type { NearbyPlace } from './maps';
+import { getDistanceMeters } from './maps';
+import type { PlacesMap } from './proximity';
+import type { LanternStateKind } from '../utils/lantern';
+import { CLUSTER_REACH_M, NEARBY_RADIUS, ROUTE_CLUSTER_RADIUS_M, type Task } from '../types';
+import { computeErrandBundles } from './errandBundles';
+import { servablePlaces } from './servablePlaces';
+import { getLearnedPlaceForPoiType, type LearnedBrand } from './learnedPlaces';
+import { brandTaskMatchesPlace } from './brandDictionary';
+import { restaurantTaskMatchesPlaceName } from './restaurantFoodTypes';
+import { storeTaskMatchesPlaceName } from './storeSubtypes';
+import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
+
+export type ClusterRow =
+  | { kind: 'cluster'; tasks: Task[]; distanceM: number }
+  | { kind: 'nearest'; task: Task; place: NearbyPlace; distanceM: number };
+
+export interface ClusterRowResult {
+  sentence: boolean;
+  row: ClusterRow | null;
+}
+
+export interface ClusterRowInput {
+  /** The engine's settled search position (getLastSearchCoords). */
+  coords: { lat: number; lng: number } | null;
+  /** The engine finished a search for this position. */
+  nearbyReady: boolean;
+  lantern: LanternStateKind;
+  /** The Lantern is explaining a building or degraded area (KAN-349). */
+  areaNotice: boolean;
+  tasks: Task[];
+  /** Nearby shows nothing: no Nearby card content and no errand bundle card. */
+  nearbySilent: boolean;
+  /** Cache places of the open tasks' kinds within CLUSTER_REACH_M. */
+  inReach: Record<string, NearbyPlace[]>;
+  /** The user's usual brands (KAN-230): one outranks a nearer place of its type. */
+  learned: LearnedBrand[];
+  now?: Date;
+}
+
+const NOTHING: ClusterRowResult = { sentence: false, row: null };
+
+/**
+ * Places kept per kind once they are filtered: the nearest ones that can
+ * solve a task. The cache is read uncapped, so a far branch of the brand a
+ * task asks for is not crowded out by nearer places of the same type.
+ */
+export const CLUSTER_PLACES_PER_KIND = 50;
+
+/** Open tasks tied to a place kind; birthdays are never errands. */
+export function clusterRowTasks(tasks: Task[]): Task[] {
+  return tasks.filter(task => !task.done && !!task.poi && task.kind !== 'birthday');
+}
+
+/** The kinds worth looking up in the cache. */
+export function clusterRowKinds(tasks: Task[]): string[] {
+  return [...new Set(clusterRowTasks(tasks).map(task => task.poi!))];
+}
+
+function gatesPass(input: ClusterRowInput, openTasks: Task[]): boolean {
+  return input.coords != null
+    && input.nearbyReady
+    && (input.lantern === 'home' || input.lantern === 'outside' || input.lantern === 'trip')
+    && !input.areaNotice
+    && openTasks.length > 0
+    && input.nearbySilent;
+}
+
+/** Same task-to-place match the engine uses before it notifies (proximity.ts). */
+function placeServesTask(task: Task, place: NearbyPlace): boolean {
+  return restaurantTaskMatchesPlaceName(task, place)
+    && storeTaskMatchesPlaceName(task, place)
+    && financialServiceTaskMatchesPlace(task, place)
+    && brandTaskMatchesPlace(task, place);
+}
+
+/**
+ * A usual brand represents its type when a branch of it is in reach (KAN-304:
+ * by brand name, never a place id). Food-type and store-subtype usuals are
+ * kinds, not brands, and are left alone here.
+ */
+function preferLearned(poiType: string, places: NearbyPlace[], learned: LearnedBrand[]): NearbyPlace[] {
+  const usual = getLearnedPlaceForPoiType(learned, poiType);
+  if (!usual || usual.name.startsWith('__')) { return places; }
+  const index = places.findIndex(place => place.name === usual.name);
+  if (index <= 0) { return places; }
+  return [places[index], ...places.slice(0, index), ...places.slice(index + 1)];
+}
+
+export function resolveClusterRow(input: ClusterRowInput): ClusterRowResult {
+  const openTasks = clusterRowTasks(input.tasks);
+  if (!gatesPass(input, openTasks)) { return NOTHING; }
+  const { lat, lng } = input.coords!;
+  const now = input.now ?? new Date();
+
+  // Out there only: beyond Nearby's ruler, within the reach of an offer.
+  const placesMap: PlacesMap = {};
+  for (const kind of clusterRowKinds(openTasks)) {
+    const raw = (input.inReach[kind] ?? [])
+      .filter(place => place.distanceMeters >= NEARBY_RADIUS && place.distanceMeters <= CLUSTER_REACH_M)
+      .sort((a, b) => a.distanceMeters - b.distanceMeters);
+    const kindTasks = openTasks.filter(task => task.poi === kind);
+    const places = servablePlaces(kind, raw, openTasks, now).places
+      .filter(place => kindTasks.some(task => placeServesTask(task, place)))
+      .slice(0, CLUSTER_PLACES_PER_KIND);
+    if (places.length > 0) { placesMap[kind] = preferLearned(kind, places, input.learned); }
+  }
+
+  // Counted with One trip's own ruler (KAN-281), each task by a place that
+  // solves it, so the trip the row opens can be planned.
+  const top = computeErrandBundles(openTasks, placesMap, {
+    radiusM: ROUTE_CLUSTER_RADIUS_M,
+    serves: placeServesTask,
+  })[0];
+  if (top) {
+    return {
+      sentence: true,
+      row: {
+        kind: 'cluster',
+        tasks: top.entries.map(entry => entry.task),
+        distanceM: getDistanceMeters(lat, lng, top.anchor.lat, top.anchor.lng),
+      },
+    };
+  }
+
+  // The type is decided on true distance; a usual brand only decides which
+  // place stands for it (the hero's rule, KAN-230).
+  let nearest: { task: Task; place: NearbyPlace } | null = null;
+  let nearestDistance = Infinity;
+  for (const [kind, places] of Object.entries(placesMap)) {
+    if (!places?.length) { continue; }
+    const trueNearest = Math.min(...places.map(place => place.distanceMeters));
+    if (trueNearest >= nearestDistance) { continue; }
+    const place = places[0];
+    const task = openTasks.find(t => t.poi === kind && placeServesTask(t, place));
+    if (!task) { continue; }
+    nearest = { task, place };
+    nearestDistance = trueNearest;
+  }
+  if (!nearest) { return { sentence: true, row: null }; }
+  return { sentence: true, row: { kind: 'nearest', ...nearest, distanceM: nearest.place.distanceMeters } };
+}
+
+/**
+ * The footer "One trip for all of these" (KAN-281) steps aside only when the
+ * cluster row offers exactly its tasks: the same offer twice. Covering more
+ * tasks, the footer is a different offer and stays.
+ */
+export function clusterRowCoversFooter(row: ClusterRow | null, footerTasks: Task[]): boolean {
+  if (row?.kind !== 'cluster' || row.tasks.length !== footerTasks.length) { return false; }
+  const ids = new Set(row.tasks.map(task => task.id));
+  return footerTasks.every(task => ids.has(task.id));
+}
