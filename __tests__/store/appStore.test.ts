@@ -1,5 +1,17 @@
 import { useAppStore } from '../../src/store/appStore';
 import type { BootData } from '../../src/store/appStore';
+import type { SharedTask } from '../../src/types';
+
+const sharedTask = (id: string): SharedTask => ({
+  id,
+  taskId: `task-${id}`,
+  title: 'Pick up the parcel',
+  category: 'errands',
+  sentBy: 'uid-friend',
+  sentByName: 'Maya',
+  sentAt: { toMillis: () => 0 } as SharedTask['sentAt'],
+  status: 'pending',
+});
 
 const makeBootData = (overrides?: Partial<BootData>): BootData => ({
   ownerUid:         'uid-test',
@@ -24,7 +36,7 @@ beforeEach(() => {
 describe('appStore', () => {
   describe('setBootData', () => {
     it('stores boot data', () => {
-      const data = makeBootData({ totalPoints: 42, sharedInbox: [{ id: 's1' }] as any });
+      const data = makeBootData({ totalPoints: 42, sharedInbox: [sharedTask('s1')] });
       useAppStore.getState().setBootData(data);
 
       expect(useAppStore.getState().bootData).toEqual(data);
@@ -64,7 +76,7 @@ describe('appStore', () => {
     });
 
     it('preserves other boot data fields when updating tasks', () => {
-      useAppStore.getState().setBootData(makeBootData({ totalPoints: 10, sharedInbox: [{ id: 's1' }] as any }));
+      useAppStore.getState().setBootData(makeBootData({ totalPoints: 10, sharedInbox: [sharedTask('s1')] }));
       useAppStore.getState().setTasks([]);
 
       const boot = useAppStore.getState().bootData!;

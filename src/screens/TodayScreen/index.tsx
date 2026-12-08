@@ -252,7 +252,8 @@ export default function TodayScreen() {
   }, [upcomingDay]);
 
   // KAN-505 — a friend brushed a to-do your way: the highest in the slot.
-  const friendRow = useMemo(() => sharedInboxRow(sharedInbox), [sharedInbox]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
+  const friendRow = useMemo(() => sharedInboxRow(sharedInbox), [sharedInbox, language]);
   const openSharedInbox = useCallback(() => navigation.navigate('SharedTaskInbox'), [navigation]);
 
   // KAN-532 — the memory of a day nobody set up, then, far from home and
@@ -298,6 +299,21 @@ export default function TodayScreen() {
     navigation.navigate('Day', { outingId: unplannedRow.outing.id });
   }, [unplannedRow, markUnplannedOpened, navigation]);
   const awayRow = quietKind === 'aroundHere' ? awayHere : null;
+  // KAN-505 — also shown over the empty state: a to-do can be waiting with
+  // nothing yet on the list.
+  const friendRowView = useMemo(() => (quietKind === 'friend' && friendRow ? (
+    <FadeIn key="friend-row">
+      <QuietRow
+        testID="friend-row"
+        icon={<UsersIcon color={palette.muted} size={16} />}
+        title={friendRow.title}
+        subtitle={friendRow.subtitle}
+        trailing={<ChevronRightIcon color={palette.faint} size={14} strokeWidth={1.8} />}
+        a11yLabel={COPY.today.sharedRowA11y(friendRow.title, friendRow.subtitle)}
+        onPress={openSharedInbox}
+      />
+    </FadeIn>
+  ) : null), [quietKind, friendRow, palette, openSharedInbox]);
   const clusterRow = quietKind === 'cluster' ? cluster.row : null;
 
   // ── "One trip for all of these" entry row (KAN-281) ───────────────────────────
@@ -435,19 +451,7 @@ export default function TodayScreen() {
       )}
 
       {/* ── A friend brushed a to-do your way (KAN-505) ── */}
-      {quietKind === 'friend' && friendRow ? (
-        <FadeIn key="friend-row">
-          <QuietRow
-            testID="friend-row"
-            icon={<UsersIcon color={palette.muted} size={16} />}
-            title={friendRow.title}
-            subtitle={friendRow.subtitle}
-            trailing={<ChevronRightIcon color={palette.faint} size={14} strokeWidth={1.8} />}
-            a11yLabel={COPY.today.sharedRowA11y(friendRow.title, friendRow.subtitle)}
-            onPress={openSharedInbox}
-          />
-        </FadeIn>
-      ) : null}
+      {friendRowView}
       {/* ── The days before a day out (KAN-530) — one quiet row ── */}
       {/* KAN-573: a day just kept fades in when it arrives here, opacity only. */}
       {quietKind === 'comingUp' && upcomingRow ? (
@@ -533,7 +537,7 @@ export default function TodayScreen() {
     dayId, outingDay.day, outingDay.today, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
     outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
-    upcomingRow, openUpcoming, quietKind, friendRow, openSharedInbox,
+    upcomingRow, openUpcoming, quietKind, friendRowView,
     unplannedRow, openUnplanned, awayRow, clusterRow, coords,
   ]);
 
@@ -615,6 +619,7 @@ export default function TodayScreen() {
         {DEBUG_SHOW_LIST && (isEmpty ? (
           /* ── Empty state body (KAN-139) — no scroll, nudge + CTA ── */
           <View style={[StyleSheet.absoluteFill, { paddingTop: SECTION_H_REST }]}>
+            {friendRowView}
             <ScrRotatingNudge
               messages={buildEmptyMessages(() => navigation.push('TripPlanner'))}
               pace={5}

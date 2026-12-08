@@ -529,6 +529,15 @@ describe('TodayScreen UI — KAN-505 a friend brushed a to-do your way', () => {
     expect(mockNavigate).toHaveBeenCalledWith('SharedTaskInbox');
   });
 
+  it('shows the row over the empty state when nothing is on the list yet', () => {
+    mockHookReturn = { ...mockHookReturn, tasks: [], sharedInbox: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
+    render(<TodayScreen />);
+    expect(screen.getByText('Nothing on today. That doesn’t mean nothing matters.')).toBeTruthy();
+    expect(screen.getByText('Maya brushed a to-do your way')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('friend-row'));
+    expect(mockNavigate).toHaveBeenCalledWith('SharedTaskInbox');
+  });
+
   it('shows no row with nothing waiting', () => {
     render(<TodayScreen />);
     expect(screen.queryByTestId('friend-row')).toBeNull();
