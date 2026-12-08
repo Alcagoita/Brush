@@ -307,6 +307,7 @@ describe('KAN-408 tourism groups', () => {
   it('resolves a group for the types that have one', () => {
     expect(tourismGroupFor('beach')).toBe('nature');
     expect(tourismGroupFor('historical_landmark')).toBe('historic');
+    expect(tourismGroupFor('heritage_landmark')).toBe('historic');
     expect(tourismGroupFor('pharmacy')).toBeNull();
   });
 });

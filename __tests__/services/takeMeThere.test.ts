@@ -86,3 +86,11 @@ describe('openTakeMeThereMaps', () => {
     expect(mockOpenMapsSearch).not.toHaveBeenCalled();
   });
 });
+
+describe('the landmark kinds in a sentence (KAN-578)', () => {
+  it('say the singular, never the chip plural', () => {
+    expect(getTakeMeThereA11yLabel('heritage_landmark')).toContain('Historic place');
+    expect(getTakeMeThereA11yLabel('historical_landmark')).toContain('Landmark');
+    expect(getTakeMeThereA11yLabel('heritage_landmark')).not.toContain('sites');
+  });
+});

@@ -31,7 +31,8 @@ export function getPoiSearchLabel(poiType: string): string {
 }
 
 export function getTakeMeThereA11yLabel(poiType: string): string {
-  return COPY.takeMeThere.a11yFor(getPoiSearchLabel(poiType));
+  // A sentence about one place: the singular of a landmark kind, never its chip plural (KAN-578).
+  return COPY.takeMeThere.a11yFor(COPY.poiCatalogSingular[poiType] ?? getPoiSearchLabel(poiType));
 }
 
 /**

@@ -314,3 +314,43 @@ describe('refreshAreaTypes', () => {
     expect(database.prepare("SELECT members, lat FROM area_type WHERE area_id='belem' AND poi_type='cafe'").get()).toEqual({ members: 1, lat: 38.70 });
   });
 });
+
+describe('Historic landmarks (KAN-578)', () => {
+  /** Belém's landmark b3 is a castle: the Historic second type, beside its primary landmark type. */
+  function withCastle(): DatabaseSync {
+    const database = fixtures();
+    database.prepare("INSERT INTO overture_poi_type (overture_id, poi_type, rank) VALUES ('b3', 'heritage_landmark', 1)").run();
+    database.exec(readFileSync(join(ROOT, 'area_type_build.sql'), 'utf8'));
+    return database;
+  }
+
+  it('finds the castle under the Historic kind', async () => {
+    const belem = (await areas(withCastle(), { types: ['cafe', 'playground', 'heritage_landmark'] })).find(area => area.name === 'Belém');
+    expect(belem?.missing).toEqual([]);
+  });
+
+  it('does not count the castle as a plain landmark: the Landmarks kind is the rest', async () => {
+    const belem = (await areas(withCastle())).find(area => area.name === 'Belém');
+    expect(belem?.missing).toEqual(['historical_landmark']);
+  });
+
+  it('still counts a landmark that is not a castle, and answers a search that asks for both kinds', async () => {
+    const database = withCastle();
+    place(database, 'b4', 'belem', 'historical_landmark', 38.6975, -9.2061);
+    database.exec(readFileSync(join(ROOT, 'area_type_build.sql'), 'utf8'));
+    const both = (await areas(database, { types: ['historical_landmark', 'heritage_landmark'] })).find(area => area.name === 'Belém');
+    expect(both?.missing).toEqual([]);
+    expect(both?.found).toEqual(['historical_landmark', 'heritage_landmark']);
+  });
+
+  it('keeps the area-by-area refresh in step with the bulk build', async () => {
+    const { refreshAreaTypes } = await import('../areasSearch');
+    const database = withCastle();
+    const read = () => database.prepare('SELECT area_id, poi_type, members, lat, lng FROM area_type ORDER BY area_id, poi_type').all();
+    const bulk = read();
+    database.exec('DELETE FROM area_type');
+    await refreshAreaTypes(d1Binding(database), ['belem', 'sintra', 'baixa', 'empty', 'porto']);
+    expect(read()).toEqual(bulk);
+    expect(database.prepare("SELECT members FROM area_type WHERE area_id = 'belem' AND poi_type = 'historical_landmark'").all()).toEqual([]);
+  });
+});

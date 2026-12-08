@@ -46,7 +46,7 @@ def load_rules(path=RULES_PATH):
     st = data.get('second_types') or {}
     second = {'lead': {w: kind for kind, words in (st.get('lead') or {}).items() for w in words},
               'skip_prefix': tuple(st.get('skip_prefix') or ()), 'hold_names': set(st.get('hold_names') or ()),
-              'hold_prefix': tuple(st.get('hold_prefix') or ())}
+              'hold_prefix': tuple(st.get('hold_prefix') or ()), 'hold_exact': set(st.get('hold_exact') or ())}
     return {'approved': {k for k, v in data['approved'].items() if v}, 'anchors': anchors, 'patterns': patterns,
             'second': second, 'names': names}
 
@@ -108,7 +108,7 @@ def second_type(row, rules=None):
     # A held name holds as a whole leading phrase: "Ponte de Lima - Portugal" is the town too,
     # "Ponte Romana" is not (a plain `startswith` would also catch "Ponte de Limassol").
     held_name = any(text == h or text.startswith(h + ' ') for h in second['hold_names'])
-    return kind, held_name or text.startswith(second['hold_prefix'])
+    return kind, held_name or text in second['hold_exact'] or text.startswith(second['hold_prefix'])
 
 
 def approved(cat, rules=None):

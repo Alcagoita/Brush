@@ -28,8 +28,8 @@ export const FIND_REACH_DEFAULT_M = 5_000;
 export const FIND_NEAR_LIMIT_M = 5_000;
 export const FIND_REACH_MAX_M = 50_000;
 
-/** The chips shown first, then the ones behind "More". Mandatory: playground and historical_landmark. */
-export const FIND_BASE_KINDS: readonly string[] = ['cafe', 'playground', 'historical_landmark', 'bakery', 'park', 'pharmacy'];
+/** The chips shown first, then the ones behind "More". Mandatory: playground and historical_landmark; heritage_landmark (castles, forts, palaces, monasteries) sits beside it (KAN-578). */
+export const FIND_BASE_KINDS: readonly string[] = ['cafe', 'playground', 'historical_landmark', 'heritage_landmark', 'bakery', 'park', 'pharmacy'];
 export const FIND_MORE_KINDS: readonly string[] = ['supermarket', 'restaurant', 'museum', 'beach', 'atm'];
 
 /** The nearest allowed step to a value (a stored or moved reach). */

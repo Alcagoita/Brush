@@ -229,6 +229,9 @@ describe('COPY — a day out (KAN-414)', () => {
     expect(COPY.goOut.knownPlenty('Belém')).toBe('I know plenty around Belém.');
     expect(COPY.goOut.noneKnown('Florist', 'Belém')).toBe("I don't know a florist around Belém yet.");
     expect(COPY.goOut.noneKnown('ATM', 'Belém')).toBe("I don't know an ATM around Belém yet.");
+    // KAN-578: the landmark kinds are plural on chips, singular in a sentence.
+    expect(COPY.goOut.noneKnown(COPY.poiCatalogSingular.heritage_landmark!, 'Belém')).toBe("I don't know a historic place around Belém yet.");
+    expect(COPY.goOut.noneKnown(COPY.poiCatalogSingular.historical_landmark!, 'Belém')).toBe("I don't know a landmark around Belém yet.");
     expect(COPY.goOut.bringAlong(1)).toBe('I found one thing on your list you can do there');
     expect(COPY.goOut.bringAlong(2)).toBe('I found two things on your list you can do there');
     setCopyLanguage('pt-PT');

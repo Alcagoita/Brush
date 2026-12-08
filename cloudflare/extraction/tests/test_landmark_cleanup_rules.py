@@ -267,7 +267,7 @@ class KAN572SecondTypeTest(unittest.TestCase):
 
     def test_no_lead_word_or_not_a_landmark_row_gets_nothing(self):
         self.assertIsNone(self.kind('Parque Nacional da Peneda-Gerês'))
-        self.assertIsNone(self.kind('Castelo de São Jorge'))
+        self.assertIsNone(self.kind('Cruzeiro de São Jorge'))
         self.assertIsNone(self.kind('Igreja do Carmo', type_='viewpoint'))
 
     def test_a_removed_row_a_typed_row_and_a_contributors_row_are_left_alone(self):
@@ -282,6 +282,65 @@ class KAN572SecondTypeTest(unittest.TestCase):
         finally:
             rules.RULES = original
         self.assertEqual([(r['id'], kind, hold) for r, kind, hold in got], [('a', 'church', False), ('e', 'bridge', True)])
+
+
+class KAN578HeritageTest(unittest.TestCase):
+    """KAN-578: Historic landmarks are a second type, named by the first word of the name."""
+
+    def kind(self, name, **extra):
+        return rules.second_type(row('x', name, 38.7, -9.1, **extra), SHIPPED)
+
+    def test_the_named_words_get_heritage_landmark(self):
+        for name in ['Castelo de São Jorge', 'Forte de São Julião da Barra', 'Fortaleza de Sagres', 'Palácio Nacional de Queluz',
+                     'Mosteiro da Batalha', 'Convento de Cristo', 'Muralha de Viseu', 'Muralhas de Évora', 'Aqueduto da Amoreira',
+                     'Palacio de Estoi', 'CASTELO DE ÓBIDOS']:
+            self.assertEqual(self.kind(name), ('heritage_landmark', False), name)
+
+    def test_paco_torre_and_castro_are_not_judged_by_word(self):
+        for name in ['Paço dos Duques', 'Torre de Belém', 'Torre Vasco da Gama', 'Castro Daire', 'Castro Marim', 'Castro de Santa Luzia']:
+            self.assertIsNone(self.kind(name), name)
+
+    def test_a_town_or_an_odd_name_is_held_not_typed(self):
+        for name in ['Castelo Branco', 'Castelo Branco - Açores', 'Castelo de Paiva', 'Castelo de Vide', 'Castelo Novo', 'Castelo Rodrigo',
+                     'Forte da Casa', 'Palácio da Justiça', 'Palácio da Justiça (Tribunal de Trabalho)', 'Mosteiró (Vila do Conde)', 'Aqueduto']:
+            self.assertEqual(self.kind(name), ('heritage_landmark', True), name)
+
+    def test_the_castle_of_a_town_is_not_the_town(self):
+        for name in ['Castelo de Castelo Branco', 'Castelo de Castelo de Vide', 'Castelo de Paiva - ruínas']:
+            self.assertEqual(self.kind(name)[1], name == 'Castelo de Paiva - ruínas', name)
+
+    def test_a_held_exact_name_holds_only_as_a_whole(self):
+        self.assertEqual(self.kind('Aqueduto da Amoreira'), ('heritage_landmark', False))
+        self.assertEqual(self.kind('Forte de Santo António da Pedra da Galé'), ('heritage_landmark', False))
+        self.assertEqual(self.kind('Palácio Fonte da Pipa'), ('heritage_landmark', False))
+        self.assertEqual(self.kind('Forte de Santo'), ('heritage_landmark', True))
+        self.assertEqual(self.kind('Palácio-Fonte'), ('heritage_landmark', True))
+
+    def test_only_landmark_rows_are_typed_and_the_primary_type_is_never_swapped(self):
+        self.assertIsNone(self.kind('Castelo de Leiria', type_='viewpoint'))
+        self.assertIsNone(self.kind('Castelo Pizzaria', type_='restaurant'))
+
+    def test_a_row_that_already_has_it_a_removed_row_and_a_contributors_row_get_nothing(self):
+        rows = [row('a', 'Castelo A', 38.7, -9.1), row('b', 'Castelo B', 38.7, -9.1, types=['historical_landmark', 'heritage_landmark']),
+                row('c', 'Castelo C', 38.7, -9.1, curated_source='manual'), row('d', 'Castelo D', 38.7, -9.1),
+                row('e', 'Igreja E', 38.7, -9.1)]
+        gone = [(rows[3], 'w', None, 'event')]
+        original = rules.RULES
+        rules.RULES = SHIPPED
+        try:
+            got = job.second_type_decisions(rows, gone)
+        finally:
+            rules.RULES = original
+        self.assertEqual([(r['id'], kind, hold) for r, kind, hold in got], [('a', 'heritage_landmark', False), ('e', 'church', False)])
+
+    def test_a_row_can_take_a_museum_too_but_this_rule_adds_only_its_own_kind(self):
+        self.assertEqual(self.kind('Museu do Castelo'), ('museum', False))
+
+    def test_the_id_cannot_be_mistaken_for_the_broad_type(self):
+        kinds = set(SHIPPED['second']['lead'].values())
+        self.assertIn('heritage_landmark', kinds)
+        self.assertNotIn('historic_landmark', kinds)
+        self.assertNotEqual('heritage_landmark', 'historical_landmark')
 
 
 class KAN572EmitTest(unittest.TestCase):
@@ -338,7 +397,7 @@ class KAN572DryRunTest(unittest.TestCase):
         try:
             rows = [row('a', 'Igreja do Carmo', 38.7, -9.1, area='relation/1', types=['historical_landmark']),
                     row('b', 'Ponte de Lima', 38.8, -9.1, area='relation/1', types=['historical_landmark']),
-                    row('c', 'Castelo de São Jorge', 38.9, -9.1, area='relation/1', types=['historical_landmark']),
+                    row('c', 'Cruzeiro de São Jorge', 38.9, -9.1, area='relation/1', types=['historical_landmark']),
                     *[row(f'k{i}', f'Moinho {i}', 38.5 + i / 100, -9.1, area='relation/1', types=['historical_landmark']) for i in range(7)]]
             scope = {'areaKey': 'relation/1', 'name': 'Lisboa'}
             job.dry_run_area(scope, {'rows': rows}, job.li.load_terms(), 'dry', r2, {})

@@ -11,6 +11,8 @@
     "non_landmark: name patterns, each with the category it reports under and why (case_sensitive when it lists letters). Applied to historical_landmark and viewpoint rows only. folded: matched against the accent-free, lower-case name words.",
     "non_landmark_names: exact names the owner reviewed one by one (KAN-572, 2026-12-07), matched on the folded name, same category and `approved` switch as the patterns.",
     "second_types: a historical_landmark row whose name starts with another type's word gets that type as a second type (landmark stays primary).",
+    "  KAN-578: the kind heritage_landmark (Historic landmarks) comes the same way from the first word: castelo, forte, fortaleza, palacio, mosteiro, convento, muralha(s), aqueduto. Not by word: paco, torre, castro (town names, modern towers).",
+    "  hold_exact: the whole name only (a bare Aqueduto is held, Aqueduto da Amoreira is not).",
     "  hold_names / hold_prefix: names that look like the word but are a town or another kind of place; they get no second type (doubt means skip). Switch: approved['second-type']."
   ],
   "approved": {
@@ -375,10 +377,17 @@
       "beach":      ["praia", "beach"],
       "viewpoint":  ["miradouro", "viewpoint"],
       "museum":     ["museu", "museum"],
-      "theatre":    ["teatro", "cineteatro", "theatre", "theater"]
+      "theatre":    ["teatro", "cineteatro", "theatre", "theater"],
+      "heritage_landmark": ["castelo", "forte", "fortaleza", "palacio", "mosteiro", "convento", "muralha", "muralhas", "aqueduto"]
     },
     "skip_prefix": ["parque nacional", "parque natural", "parque arqueologico"],
-    "hold_names": ["ponte da barca", "ponte de canaveses", "ponte de mertola", "ponte de peniche", "ponte de valenca", "ponte de lima", "lagoa de albufeira"],
-    "hold_prefix": ["parque infantil", "parque de merendas"]
+    "hold_names": ["ponte da barca", "ponte de canaveses", "ponte de mertola", "ponte de peniche", "ponte de valenca", "ponte de lima", "lagoa de albufeira",
+      "castelo branco", "castelo de paiva", "castelo de vide", "castelo novo", "castelo melhor", "castelo rodrigo", "castelo mendo", "castelo bom", "castelo do neiva",
+      "castelo kg", "castelo artilheiro", "castelo dom diniz", "castelo don diogo", "castelo engenheiro silva", "castelo velho 4", "castelo zimbra cooperativa agricola",
+      "forte da casa", "forte da feira", "forte mil regos", "forte dos fortes", "forte da rua longa", "forte do trinta",
+      "palacio br avenida", "palacio atlantico", "palacio na rua dos cavaleiros", "palacio do tenente", "palacio do gremio lusitano",
+      "mosteiro vila do conde", "mosteiro 1514"],
+    "hold_exact": ["aqueduto", "forte de santo", "palacio fonte"],
+    "hold_prefix": ["parque infantil", "parque de merendas", "palacio da justica"]
   }
 }

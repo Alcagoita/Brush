@@ -344,7 +344,7 @@ describe('findLeisureAt — KAN-418, the landmark line in a day out', () => {
   it('leaves the errand-bundle behaviour alone and adds nothing to PoiType', () => {
     expect([...CLUSTER_LEISURE_TYPES]).toEqual(['park', 'museum', 'aquarium', 'historical_landmark', 'tourist_attraction']);
     const { ALL_POI_TYPES } = require('../../src/types');
-    // KAN-418 adds no PoiType: the catalog is the 93 types it was.
-    expect(ALL_POI_TYPES).toHaveLength(93);
+    // KAN-418 adds no PoiType: the catalog is the 93 types it was; KAN-578 adds one (heritage_landmark).
+    expect(ALL_POI_TYPES).toHaveLength(94);
   });
 });

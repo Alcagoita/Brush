@@ -235,7 +235,10 @@ export function tightestGroup(
   return { kinds: left, spread: 0, lat: nearest.lat, lng: nearest.lng };
 }
 
-/** The served places of the given kinds in the given areas: the same set `area_type_build.sql` counts. */
+/**
+ * The served places of the given kinds in the given areas: the same set `area_type_build.sql` counts.
+ * KAN-578: a place with the Historic second type (`heritage_landmark`) is not a `historical_landmark` here.
+ */
 export async function queryAreaPoints(db: D1Database, areaIds: string[], types: string[]): Promise<Array<AreaPoint & { area_id: string }>> {
   if (areaIds.length === 0) return [];
   const areas = areaIds.map((_, index) => `?${index + 1}`).join(',');
@@ -248,17 +251,20 @@ export async function queryAreaPoints(db: D1Database, areaIds: string[], types: 
          LEFT JOIN poi_source_correction c ON c.source = 'overture' AND c.source_id = p.overture_id
         WHERE p.area_id IN (${areas}) AND p.retired_in_release IS NULL
           AND (c.visible IS NULL OR c.visible <> 0) AND t.poi_type IN (${kinds})
+          AND NOT (t.poi_type = 'historical_landmark' AND EXISTS (SELECT 1 FROM overture_poi_type h WHERE h.overture_id = p.overture_id AND h.poi_type = 'heritage_landmark'))
        UNION ALL
        SELECT area_id, primary_poi_type, lat, lng
          FROM curated_poi
         WHERE status = 'active' AND area_id IN (${areas}) AND poi_id NOT LIKE 'multibanco:%'
           AND primary_poi_type IN (${kinds})
+          AND NOT (primary_poi_type = 'historical_landmark' AND EXISTS (SELECT 1 FROM curated_poi_attribute h WHERE h.poi_id = curated_poi.poi_id AND h.dimension = 'poi_type' AND h.value = 'heritage_landmark'))
        UNION ALL
        SELECT p.area_id, x.value, p.lat, p.lng
          FROM curated_poi p
          JOIN curated_poi_attribute x ON x.poi_id = p.poi_id AND x.dimension = 'poi_type'
         WHERE p.status = 'active' AND p.area_id IN (${areas}) AND p.poi_id NOT LIKE 'multibanco:%'
           AND x.value <> p.primary_poi_type AND x.value IN (${kinds})
+          AND NOT (x.value = 'historical_landmark' AND EXISTS (SELECT 1 FROM curated_poi_attribute h WHERE h.poi_id = p.poi_id AND h.dimension = 'poi_type' AND h.value = 'heritage_landmark'))
        UNION ALL
        SELECT area_id, primary_poi_type, lat, lng
          FROM multibanco_poi
@@ -326,16 +332,19 @@ SELECT area_id, poi_type, members, lat, lng FROM (
       LEFT JOIN poi_source_correction c ON c.source = 'overture' AND c.source_id = p.overture_id
      WHERE p.area_id = ?1 AND p.retired_in_release IS NULL
        AND (c.visible IS NULL OR c.visible <> 0)
+       AND NOT (t.poi_type = 'historical_landmark' AND EXISTS (SELECT 1 FROM overture_poi_type h WHERE h.overture_id = p.overture_id AND h.poi_type = 'heritage_landmark'))
     UNION ALL
     SELECT area_id, primary_poi_type, lat, lng
       FROM curated_poi
      WHERE status = 'active' AND area_id = ?1 AND poi_id NOT LIKE 'multibanco:%'
+       AND NOT (primary_poi_type = 'historical_landmark' AND EXISTS (SELECT 1 FROM curated_poi_attribute h WHERE h.poi_id = curated_poi.poi_id AND h.dimension = 'poi_type' AND h.value = 'heritage_landmark'))
     UNION ALL
     SELECT p.area_id, x.value, p.lat, p.lng
       FROM curated_poi p
       JOIN curated_poi_attribute x ON x.poi_id = p.poi_id AND x.dimension = 'poi_type'
      WHERE p.status = 'active' AND p.area_id = ?1 AND p.poi_id NOT LIKE 'multibanco:%'
        AND x.value <> p.primary_poi_type
+       AND NOT (x.value = 'historical_landmark' AND EXISTS (SELECT 1 FROM curated_poi_attribute h WHERE h.poi_id = p.poi_id AND h.dimension = 'poi_type' AND h.value = 'heritage_landmark'))
     UNION ALL
     SELECT area_id, primary_poi_type, lat, lng
       FROM multibanco_poi

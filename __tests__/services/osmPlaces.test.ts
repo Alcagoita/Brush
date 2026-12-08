@@ -87,6 +87,26 @@ describe('searchOsmPlaces', () => {
     expect(result.historical_landmark[0].name).toBe('Padrão dos Descobrimentos');
   });
 
+  it('keeps a castle under both the landmark and the historic kind, in either order (KAN-578)', async () => {
+    for (const kinds of [['historical_landmark', 'heritage_landmark'], ['heritage_landmark', 'historical_landmark']]) {
+      mockOverpassResponse([
+        { id: 1, lat: 0.0001, lon: 0, tags: { historic: 'castle', name: 'Castelo de Leiria' } },
+        { id: 2, lat: 0.0002, lon: 0, tags: { historic: 'monument', name: 'Padrão' } },
+      ]);
+      const result = await searchOsmPlaces(ORIGIN.lat, ORIGIN.lng, kinds, 5000);
+      expect(result.historical_landmark.map(p => p.name)).toEqual(['Castelo de Leiria', 'Padrão']);
+      // A monument is not one of the historic kinds: only the castle is filed there.
+      expect(result.heritage_landmark.map(p => p.name)).toEqual(['Castelo de Leiria']);
+    }
+  });
+
+  it('still files an element under the first kind only, for kinds that are not the two landmark ones', async () => {
+    mockOverpassResponse([{ id: 3, lat: 0.0001, lon: 0, tags: { shop: 'convenience', name: 'Minimercado' } }]);
+    const result = await searchOsmPlaces(ORIGIN.lat, ORIGIN.lng, ['mini_market', 'store'], 5000);
+    expect(result.mini_market).toHaveLength(1);
+    expect(result.store).toHaveLength(0);
+  });
+
   it('still rejects an element whose tag value is outside the accepted set', async () => {
     // Guards the alternation from becoming "any historic=* at all" — the
     // filter must stay as narrow as the query.

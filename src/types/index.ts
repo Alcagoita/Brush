@@ -168,7 +168,7 @@ export type PoiType =
   | 'amusement_park' | 'aquarium' | 'art_gallery' | 'beach'
   | 'botanical_garden' | 'bowling_alley' | 'brewery' | 'campground'
   | 'casino' | 'cemetery' | 'church' | 'community_center'
-  | 'cultural_center' | 'golf_course' | 'hiking_area' | 'historical_landmark'
+  | 'cultural_center' | 'golf_course' | 'hiking_area' | 'historical_landmark' | 'heritage_landmark'
   | 'mosque' | 'museum' | 'night_club' | 'rv_park'
   | 'spa' | 'stadium' | 'synagogue' | 'tennis_court'
   | 'tourist_attraction' | 'water_park' | 'winery' | 'zoo'
@@ -192,7 +192,7 @@ export const POI_CATALOG: { type: PoiType }[] = [
   { type: 'amusement_park' }, { type: 'aquarium' }, { type: 'art_gallery' }, { type: 'beach' },
   { type: 'botanical_garden' }, { type: 'bowling_alley' }, { type: 'brewery' }, { type: 'campground' },
   { type: 'casino' }, { type: 'cemetery' }, { type: 'church' }, { type: 'community_center' },
-  { type: 'cultural_center' }, { type: 'golf_course' }, { type: 'hiking_area' }, { type: 'historical_landmark' },
+  { type: 'cultural_center' }, { type: 'golf_course' }, { type: 'hiking_area' }, { type: 'historical_landmark' }, { type: 'heritage_landmark' },
   { type: 'mosque' }, { type: 'museum' }, { type: 'night_club' }, { type: 'rv_park' },
   { type: 'spa' }, { type: 'stadium' }, { type: 'synagogue' }, { type: 'tennis_court' },
   { type: 'tourist_attraction' }, { type: 'water_park' }, { type: 'winery' }, { type: 'zoo' },
@@ -585,6 +585,13 @@ export const POI_OSM_TAGS: Record<PoiType, OsmTagSelector> = {
       'fort', 'manor', 'monastery', 'tower', 'city_gate', 'aqueduct',
     ],
   },
+  // KAN-578. Castles, forts, palaces and monasteries: a second type the registry gives a
+  // landmark by the first word of its name. The OSM selector is only the Overpass fallback's.
+  heritage_landmark:                    {
+    key: 'historic',
+    value: 'castle',
+    values: ['castle', 'fort', 'monastery', 'aqueduct', 'city_gate'],
+  },
   mosque:                               { key: 'building', value: 'mosque' },
   museum:                               { key: 'tourism', value: 'museum' },
   night_club:                           { key: 'amenity', value: 'nightclub' },
@@ -745,7 +752,7 @@ export const TOURISM_GROUPS = {
   // three faiths are one group because the intent is shared.
   religion: ['church', 'mosque', 'synagogue'],
   // Built, and old.
-  historic: ['cemetery', 'historical_landmark'],
+  historic: ['cemetery', 'historical_landmark', 'heritage_landmark'],
   // Built, and worth stopping at. `bridge`, `lighthouse` and `plaza` live
   // here rather than in nature: they are structures you go and look at.
   landmark: ['bridge', 'lighthouse', 'marina', 'plaza', 'tourist_attraction'],
@@ -861,6 +868,7 @@ export const POI_GEOFENCE_RADIUS: Record<PoiType, number> = {
   golf_course:                          500,
   hiking_area:                          1000,
   historical_landmark:                  200,
+  heritage_landmark:                    200,
   mosque:                               100,
   museum:                               100,
   night_club:                           75,

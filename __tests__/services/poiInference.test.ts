@@ -488,3 +488,16 @@ describe('inferPoiFromRules: estate agency (KAN-511)', () => {
     expect(inferPoiFromRules('ir à agência de viagens', 'pt-PT')).not.toBe('real_estate_agency');
   });
 });
+
+describe('Historic sites (KAN-578)', () => {
+  it('a castle, fort or palace typed in pt-PT, or a "historic site" in English, is a historic site', () => {
+    for (const title of ['visitar o castelo', 'ver o forte', 'passear no palacio']) {
+      expect(inferPoiFromRules(title, 'pt-PT')).toBe('heritage_landmark');
+    }
+    expect(inferPoiFromRules('historic site')).toBe('heritage_landmark');
+  });
+  it('a plain landmark or monument stays the broad kind, so what was saved keeps matching', () => {
+    expect(inferPoiFromRules('landmark')).toBe('historical_landmark');
+    expect(inferPoiFromRules('monumento', 'pt-PT')).toBe('historical_landmark');
+  });
+});
