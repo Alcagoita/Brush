@@ -38,7 +38,7 @@ jest.mock('../../src/services/highAccuracy', () => ({
 jest.mock('../../src/hooks/useHighAccuracyUpkeep', () => ({ useHighAccuracyUpkeep: jest.fn() }));
 
 jest.mock('../../src/services/sharing', () => ({
-  getIncomingSharedTasksCount: jest.fn().mockResolvedValue(0),
+  getIncomingSharedTasks: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock('../../src/services/firestore', () => ({

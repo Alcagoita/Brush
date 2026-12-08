@@ -30,12 +30,12 @@ import {
   filterActiveTasksForDate,
 } from '../../services/firestore';
 import { getMallSnapshot } from '../../services/mallSnapshots';
-import { getIncomingSharedTasksCount } from '../../services/sharing';
+import { getIncomingSharedTasks } from '../../services/sharing';
 import { setHomeLocation } from '../../services/home';
 import { updateNotifNearbyEnabled, updateProximityPoiPreferences, setActiveTrips, setMallSnapshot as setProximityMallSnapshot } from '../../services/proximity';
 import { updateExitPromptPref } from '../../services/proximity';
 import { syncTasksToWatch } from '../../services/wearSync';
-import type { Category, MallSnapshot, Task, Trip } from '../../types';
+import type { Category, MallSnapshot, SharedTask, Task, Trip } from '../../types';
 import { todayISO } from '../../utils/date';
 import { useAppStore } from '../../store/appStore';
 import { DEBUG_DISABLE_BACKGROUND } from './debugFlags';
@@ -73,7 +73,8 @@ export interface TodayScreenData {
   customCategories:  Category[];
   totalPoints:       number;
   setTotalPoints:    React.Dispatch<React.SetStateAction<number>>;
-  inboxCount:        number;
+  /** Shared to-dos waiting for an answer (KAN-505), one read: the bell counts them. */
+  sharedInbox:       SharedTask[];
   socialUnreadCount: number;
   /** Active trip areas + current mall snapshot (KAN-237) — fed into the
    *  proximity engine's cache-first check. Refetched on every load (boot
@@ -97,7 +98,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   const [error,           setError]           = useState<string | null>(null);
   const [customCategories, setCustomCategories] = useState<Category[]>([]);
   const [totalPoints,     setTotalPoints]     = useState(0);
-  const [inboxCount,      setInboxCount]      = useState(0);
+  const [sharedInbox,     setSharedInbox]     = useState<SharedTask[]>([]);
   const [socialUnreadCount, setSocialUnreadCount] = useState(0);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [mallSnapshot, setMallSnapshot] = useState<MallSnapshot | null>(null);
@@ -109,7 +110,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   const latestDataRef = useRef({
     customCategories: [] as Category[],
     totalPoints: 0,
-    inboxCount: 0,
+    sharedInbox: [] as SharedTask[],
     socialUnreadCount: 0,
     trips: [] as Trip[],
     mallSnapshot: null as MallSnapshot | null,
@@ -118,7 +119,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     latestDataRef.current = {
       customCategories,
       totalPoints,
-      inboxCount,
+      sharedInbox,
       socialUnreadCount,
       trips,
       mallSnapshot,
@@ -126,7 +127,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   }, [
     customCategories,
     totalPoints,
-    inboxCount,
+    sharedInbox,
     socialUnreadCount,
     trips,
     mallSnapshot,
@@ -151,7 +152,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       setTasks([]);
       setCustomCategories([]);
       setTotalPoints(0);
-      setInboxCount(0);
+      setSharedInbox([]);
       setSocialUnreadCount(0);
       setBatterySaverEnabled(false);
       resetHighAccuracyWindow();
@@ -178,7 +179,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           setTasks(filterActiveTasksForDate(bootData.tasks, bootToday));
           setCustomCategories(bootData.customCategories.filter(c => !c.isBuiltIn));
           setTotalPoints(bootData.totalPoints);
-          setInboxCount(bootData.inboxCount);
+          setSharedInbox(bootData.sharedInbox);
           setSocialUnreadCount(bootData.socialUnreadCount ?? 0);
           if (bootData.userData) {
             setBatterySaverEnabled(bootData.userData.poiPreferences?.lowBatteryPause ?? false);
@@ -237,7 +238,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
         withTimeout(getPoiPreferencesMap(uid), 'poiPrefs'),
         withTimeout(getCategories(uid), 'categories'),
         withTimeout(getTotalPoints(uid), 'points'),
-        withTimeout(getIncomingSharedTasksCount(uid), 'sharedInbox'),
+        withTimeout(getIncomingSharedTasks(uid), 'sharedInbox'),
         withTimeout(getInboxUnreadCount(uid), 'socialInbox'),
         withTimeout(getTrips(uid), 'trips'),
         withTimeout(getMallSnapshot(uid), 'mallSnapshot'),
@@ -275,10 +276,10 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           ? pointsResult.value
           : latestDataRef.current.totalPoints,
       );
-      setInboxCount(
+      setSharedInbox(
         inboxResult.status === 'fulfilled'
           ? inboxResult.value
-          : latestDataRef.current.inboxCount,
+          : latestDataRef.current.sharedInbox,
       );
       setSocialUnreadCount(
         socialUnreadResult.status === 'fulfilled'
@@ -397,7 +398,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     customCategories,
     totalPoints,
     setTotalPoints,
-    inboxCount,
+    sharedInbox,
     socialUnreadCount,
     trips,
     mallSnapshot,

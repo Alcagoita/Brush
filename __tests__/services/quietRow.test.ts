@@ -16,6 +16,12 @@ describe('pickQuietRow', () => {
     expect(pickQuietRow(all)).toEqual(c('friend'));
   });
 
+  it('gives the slot to a friend over every other row (KAN-505)', () => {
+    for (const kind of QUIET_ROW_ORDER.filter(k => k !== 'friend')) {
+      expect(pickQuietRow([c(kind), c('friend')])?.kind).toBe('friend');
+    }
+  });
+
   it('keeps the order agreed for the slot', () => {
     expect(QUIET_ROW_ORDER).toEqual([
       'friend', 'tripOffer', 'comingUp', 'unplannedDay', 'aroundHere', 'favourite', 'cluster',

@@ -51,7 +51,7 @@ import {
   getUserPreferences,
   loadLearnedKeywords,
 } from '../services/firestore';
-import { getIncomingSharedTasksCount } from '../services/sharing';
+import { getIncomingSharedTasks } from '../services/sharing';
 import { checkAndRunTripPreRefresh, getAreaDownloadPoiTypes } from '../services/tripDownload';
 import { deleteExpiredTripPlaces, refreshHabitatCacheIfStale } from '../services/habitatCache';
 import { getMallSnapshot } from '../services/mallSnapshots';
@@ -376,7 +376,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         getPoiPreferencesMap(uid),
         getCategories(uid),
         getTotalPoints(uid),
-        getIncomingSharedTasksCount(uid),
+        getIncomingSharedTasks(uid),
         getInboxUnreadCount(uid),
         getTrips(uid),
         getMallSnapshot(uid),
@@ -388,7 +388,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         poiPrefsMapResult,
         categoriesResult,
         totalPointsResult,
-        inboxCountResult,
+        sharedInboxResult,
         socialUnreadCountResult,
         tripsResult,
         mallSnapshotResult,
@@ -401,7 +401,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         if (poiPrefsMapResult.status === 'rejected') { console.warn('[SplashScreen] getPoiPreferencesMap failed (non-critical)', poiPrefsMapResult.reason); }
         if (categoriesResult.status === 'rejected') { console.warn('[SplashScreen] getCategories failed (non-critical)', categoriesResult.reason); }
         if (totalPointsResult.status === 'rejected') { console.warn('[SplashScreen] getTotalPoints failed (non-critical)', totalPointsResult.reason); }
-        if (inboxCountResult.status === 'rejected') { console.warn('[SplashScreen] getIncomingSharedTasksCount failed (non-critical)', inboxCountResult.reason); }
+        if (sharedInboxResult.status === 'rejected') { console.warn('[SplashScreen] getIncomingSharedTasks failed (non-critical)', sharedInboxResult.reason); }
         if (socialUnreadCountResult.status === 'rejected') { console.warn('[SplashScreen] getInboxUnreadCount failed (non-critical)', socialUnreadCountResult.reason); }
         if (tripsResult.status === 'rejected') { console.warn('[SplashScreen] getTrips failed (non-critical)', tripsResult.reason); }
         if (mallSnapshotResult.status === 'rejected') { console.warn('[SplashScreen] getMallSnapshot failed (non-critical)', mallSnapshotResult.reason); }
@@ -418,7 +418,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         const poiPrefsMap = poiPrefsMapResult.status === 'fulfilled' ? poiPrefsMapResult.value : {};
         const categories = categoriesResult.status === 'fulfilled' ? categoriesResult.value : [];
         const totalPoints = totalPointsResult.status === 'fulfilled' ? totalPointsResult.value : 0;
-        const inboxCount = inboxCountResult.status === 'fulfilled' ? inboxCountResult.value : 0;
+        const sharedInbox = sharedInboxResult.status === 'fulfilled' ? sharedInboxResult.value : [];
         const socialUnreadCount = socialUnreadCountResult.status === 'fulfilled' ? socialUnreadCountResult.value : 0;
         const trips = tripsResult.status === 'fulfilled' ? tripsResult.value : [];
         const mallSnapshot = mallSnapshotResult.status === 'fulfilled' ? mallSnapshotResult.value : null;
@@ -430,7 +430,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
           userData,
           customCategories: categories,
           totalPoints,
-          inboxCount,
+          sharedInbox,
           socialUnreadCount,
           userPrefs,
           poiPrefsMap,

@@ -35,7 +35,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { ChevronRightIcon, NavigateIcon, PlusIcon } from '../../components/AppIcon';
+import { ChevronRightIcon, NavigateIcon, PlusIcon, UsersIcon } from '../../components/AppIcon';
 import ScrRotatingNudge from '../../components/ScrRotatingNudge';
 import Animated from 'react-native-reanimated';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -65,6 +65,7 @@ import ClusterRow from '../../components/ClusterRow';
 import { clusterRowCoversFooter } from '../../services/clusterRow';
 import QuietRow from '../../components/QuietRow';
 import { pickQuietRow, quietSlotFreeFor, type QuietRowCandidate } from '../../services/quietRow';
+import { sharedInboxRow } from '../../services/sharedInboxRow';
 import { useUnplannedDay } from '../../hooks/useUnplannedDay';
 import { distanceFromHome } from '../../services/home';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
@@ -136,6 +137,7 @@ export default function TodayScreen() {
     permissionGranted,
     customCategories,
     inboxCount,
+    sharedInbox,
     socialUnreadCount,
     handleToggle,
     nearbyReady,
@@ -249,9 +251,15 @@ export default function TodayScreen() {
     if (upcomingDay) { useNewTaskSheetStore.getState().open({ tab: 'goOut', editOutingId: upcomingDay.id }); }
   }, [upcomingDay]);
 
+  // KAN-505 — a friend brushed a to-do your way: the highest in the slot.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
+  const friendRow = useMemo(() => sharedInboxRow(sharedInbox), [sharedInbox, language]);
+  const openSharedInbox = useCallback(() => navigation.navigate('SharedTaskInbox'), [navigation]);
+
   // KAN-532 — the memory of a day nobody set up, then, far from home and
   // outside a centre, what on the list can be done around here.
   const aboveAway: QuietRowCandidate[] = [];
+  if (friendRow) { aboveAway.push({ kind: 'friend' }); }
   if (upcomingRow) { aboveAway.push({ kind: 'comingUp' }); }
   if (unplanned.row) { aboveAway.push({ kind: 'unplannedDay' }); }
   const awayHere = useAwayHere({
@@ -291,6 +299,21 @@ export default function TodayScreen() {
     navigation.navigate('Day', { outingId: unplannedRow.outing.id });
   }, [unplannedRow, markUnplannedOpened, navigation]);
   const awayRow = quietKind === 'aroundHere' ? awayHere : null;
+  // KAN-505 — also shown over the empty state: a to-do can be waiting with
+  // nothing yet on the list.
+  const friendRowView = useMemo(() => (quietKind === 'friend' && friendRow ? (
+    <FadeIn key="friend-row">
+      <QuietRow
+        testID="friend-row"
+        icon={<UsersIcon color={palette.muted} size={16} />}
+        title={friendRow.title}
+        subtitle={friendRow.subtitle}
+        trailing={<ChevronRightIcon color={palette.faint} size={14} strokeWidth={1.8} />}
+        a11yLabel={COPY.today.sharedRowA11y(friendRow.title, friendRow.subtitle)}
+        onPress={openSharedInbox}
+      />
+    </FadeIn>
+  ) : null), [quietKind, friendRow, palette, openSharedInbox]);
   const clusterRow = quietKind === 'cluster' ? cluster.row : null;
 
   // ── "One trip for all of these" entry row (KAN-281) ───────────────────────────
@@ -427,6 +450,8 @@ export default function TodayScreen() {
         />
       )}
 
+      {/* ── A friend brushed a to-do your way (KAN-505) ── */}
+      {friendRowView}
       {/* ── The days before a day out (KAN-530) — one quiet row ── */}
       {/* KAN-573: a day just kept fades in when it arrives here, opacity only. */}
       {quietKind === 'comingUp' && upcomingRow ? (
@@ -512,7 +537,7 @@ export default function TodayScreen() {
     dayId, outingDay.day, outingDay.today, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
     outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
-    upcomingRow, openUpcoming, quietKind,
+    upcomingRow, openUpcoming, quietKind, friendRowView,
     unplannedRow, openUnplanned, awayRow, clusterRow, coords,
   ]);
 
@@ -594,6 +619,7 @@ export default function TodayScreen() {
         {DEBUG_SHOW_LIST && (isEmpty ? (
           /* ── Empty state body (KAN-139) — no scroll, nudge + CTA ── */
           <View style={[StyleSheet.absoluteFill, { paddingTop: SECTION_H_REST }]}>
+            {friendRowView}
             <ScrRotatingNudge
               messages={buildEmptyMessages(() => navigation.push('TripPlanner'))}
               pace={5}

@@ -1089,6 +1089,10 @@ const en = {
 
   // ─── Today screen (KAN-45, KAN-252) ─────────────────────────────────────────
   today: {
+    /** KAN-505 — several shared to-dos waiting; one uses share.activityFeedReceived. */
+    sharedWaitingMany: (n: number) => `${countWord(n, 'en')} to-dos brushed your way`,
+    sharedFromAndOthers: (name: string) => `${name} and others`,
+    sharedRowA11y: (title: string, subtitle: string) => `${title}. ${subtitle}. Open shared to-dos.`,
     weekdays: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
     months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
     emptyMessages: [
@@ -2516,6 +2520,11 @@ const ptPT: typeof en = {
   },
 
   today: {
+    // "to-do" is masculine: dois, not duas.
+    sharedWaitingMany: (n: number) =>
+      `Enviaram-te ${n === 2 ? 'dois' : countWord(n, 'pt-PT').toLowerCase()} to-dos`,
+    sharedFromAndOthers: (name: string) => `${name} e outros`,
+    sharedRowA11y: (title: string, subtitle: string) => `${title}. ${subtitle}. Abrir to-dos partilhados.`,
     weekdays: ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'],
     months: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'],
     emptyMessages: [
