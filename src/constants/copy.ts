@@ -32,6 +32,11 @@ const COUNT_WORDS = {
  * A count that opens a sentence a person reads: spelled out from one to nine,
  * digits from ten (owner, 2026-11-14; KAN-520).
  */
+/** A place-type label inside a sentence: "Florist" → "florist", "ATM" stays "ATM". */
+function labelInSentence(label: string): string {
+  return /^[A-Z]{2}/.test(label) ? label : label.toLowerCase();
+}
+
 export function countWord(n: number, language: keyof typeof COUNT_WORDS): string {
   return COUNT_WORDS[language][n - 1] ?? String(n);
 }
@@ -421,6 +426,189 @@ const en = {
     dismissA11y: 'Not now',
   },
 
+  // ─── The day card (KAN-527) ────────────────────────────────────────────────
+  dayCard: {
+    /** Date block while making a day: "Saturday 22 November, change day". */
+    changeDayA11y: (date: string) => `${date}, change day`,
+    /** The place name while making a day (KAN-526): "Belém, change place". */
+    changePlaceA11y: (place: string) => `${place}, change place`,
+  },
+
+  // ─── A day out on its day (KAN-415) ────────────────────────────────────────
+  dayLive: {
+    /** Under the place in Today's section: the window, or the day. */
+    windowMorning:   'This morning',
+    windowAfternoon: 'This afternoon',
+    windowEvening:   'This evening',
+    windowAllDay:    'All day',
+    noWindow:        'Today',
+    /** KAN-566: after midnight, from when the user arrived (never the window). */
+    sinceYesterday:  (part: 'morning' | 'afternoon' | 'evening') => `Since yesterday ${part}`,
+    /** The opened day's way to end it. */
+    end:             "That's the day",
+    /** KAN-566: a fix beyond 3 km. Hedged: the fix may be stale. */
+    leftQuestion:    (place: string) => `Looks like you've left ${place}. Is that the day?`,
+    notYet:          'Not yet',
+    addLineQuestion: 'Something else for today?',
+    backA11y:        'Back',
+    loadFailed:      "I couldn't open this day.",
+    /** KAN-418: a fact, never a plan. No distance, no invitation, no "best". */
+    landmarkLine:    (place: string) => `${place} is right there.`,
+    landmarkDismiss: 'Not today',
+    landmarkDismissA11y: (place: string) => `Hide ${place} for today`,
+  },
+
+  // ─── What a day out leaves behind (KAN-416) ────────────────────────────────
+  // Only what happened: no target, no goal, no comparison with another day.
+  dayMemory: {
+    /** "Saturday afternoon", or "Saturday, afternoon into evening". */
+    caption: (weekday: string, from: 'morning' | 'afternoon' | 'evening', to: 'morning' | 'afternoon' | 'evening') =>
+      from === to ? `${weekday} ${from}` : `${weekday}, ${from} into ${to}`,
+    /** KAN-566: a day that ended before 06:00 on the next date. */
+    captionIntoNight: (weekday: string, from: 'morning' | 'afternoon' | 'evening') => `${weekday}, ${from} into the night`,
+    /** KAN-566: "Saturday evening into Sunday morning". */
+    captionOvernight: (weekday: string, from: 'morning' | 'afternoon' | 'evening', next: string, to: 'morning' | 'afternoon' | 'evening') =>
+      `${weekday} ${from} into ${next} ${to}`,
+    /** KAN-531: the share action on a memory, and the one failure it can have. */
+    sendA11y: 'Send this day',
+    sendFailed: "Couldn't make the picture. Try again.",
+    brushed: (n: number) => (n === 1 ? 'You brushed one thing.' : `You brushed ${countWord(n, 'en').toLowerCase()} things.`),
+    /** "You were near the Torre, Jerónimos and the playground." */
+    near: (names: string[], more: number) => {
+      const all = more > 0 ? [...names, `${more} more`] : names;
+      const list = all.length === 1 ? all[0] : `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`;
+      return `You were near ${list}.`;
+    },
+    /** The card's one question, asked once when the day is over. */
+    question:       'Anything else from today?',
+    /** KAN-566: the same question, when the card is shown on a later date. */
+    questionOn:     (weekday: string) => `Anything else from ${weekday}?`,
+    keepsakePlaceholder: 'Pictures, the weather, a song',
+    addKeepsakeA11y: 'Add it',
+    raiseA11y:      (title: string) => `${title}, one more`,
+    lowerA11y:      (title: string) => `${title}, one less`,
+    answered:       "That's all",
+  },
+
+  // ─── A day out: "I know where" (KAN-414) ───────────────────────────────────
+  // Never "outing", "plan", "planner" or "itinerary": the user reads the place
+  // and the day. The app answers where, never what.
+  /** KAN-526 — the two tabs on the add sheet's top edge. */
+  addSheetTabs: {
+    todo:      'To do',
+    goOut:     'Go out',
+    todoA11y:  'Something to do',
+    goOutA11y: 'Going somewhere',
+  },
+  goOut: {
+    title:       'Where to?',
+    placeholder: 'A place you have in mind',
+    /** The day, beside the date block, before and after a place (KAN-526). */
+    dayToday:    'Today',
+    dayTomorrow: 'Tomorrow',
+    windowMorning:   'Morning',
+    windowAfternoon: 'Afternoon',
+    windowEvening:   'Evening',
+    windowAllDay:    'All day',
+    lineQuestion:    'What do you want there?',
+    removeLineA11y:  (title: string) => `Remove ${title}`,
+    /** Under a line: how many places of its type the app knows around the place
+     *  (a circle, so "around", never "in"; KAN-573). */
+    knownCount: (n: number, place: string, _here = false) => `I know ${n === 1 ? 'one' : countWord(n, 'en').toLowerCase()} around ${place}.`,
+    /** At the lookup cap the number is not the whole story: never show it (KAN-573). */
+    knownPlenty: (place: string, _here = false) => `I know plenty around ${place}.`,
+    /** Only said after a real, complete answer from Brush's own source. */
+    noneKnown: (label: string, place: string, _here = false) => {
+      const word = labelInSentence(label);
+      return `I don't know ${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word} around ${place} yet.`;
+    },
+    bringAlong: (n: number) => n === 1
+      ? 'I found one thing on your list you can do there'
+      : `I found ${countWord(n, 'en').toLowerCase()} things on your list you can do there`,
+    bringAlongTickA11y: (title: string) => `Bring ${title} along`,
+    keep: 'Keep this day',
+    footerAhead: "I'll help when we arrive.",
+    footerHere:  "I'm on it.",
+    /** After Keep (KAN-573): standing there, inside Today's row window, or further ahead. */
+    keptHere:  (place: string) => `${place}, today. It sits above your list.`,
+    keptSoon:  (day: string, place: string) => `${day} in ${place}. Leave it with me.`,
+    keptLater: (date: string, place: string) => `${date} in ${place}. It waits in Places I know.`,
+    // KAN-567: only when Keep really started learning a place the app didn't know.
+    keptLearning: (day: string, place: string) => `${day} in ${place}. I'll get to know it before then.`,
+    /** KAN-530 — the days before: one quiet row on Today. */
+    rowOn:       (place: string, weekday: string) => `${place} on ${weekday}`,
+    rowTomorrow: (place: string) => `${place} tomorrow`,
+    rowToday:    (place: string) => `${place} today`,
+    /** Under the row: the count, in words when it opens the line. */
+    rowSub: (n: number) => (n === 1 ? 'One thing' : `${countWord(n, 'en')} things`),
+    // KAN-532: far from home, outside a centre: what on the list can be done around here.
+    aroundHere: (n: number) => n === 1
+      ? 'I found one thing on your list you can do around here'
+      : `I found ${countWord(n, 'en').toLowerCase()} things on your list you can do around here`,
+    // KAN-532: the memory of a day nobody set up.
+    unplannedSub: (n: number, today: boolean) =>
+      `You brushed ${n === 1 ? 'one thing' : `${countWord(n, 'en').toLowerCase()} things`} there ${today ? 'today' : 'yesterday'}.`,
+    unplannedNext: "Next time, tell me the day and I'll have it ready.",
+    unplannedShowMe: 'Show me how',
+    /** The one opt-in switch on the Go out card. */
+    tellMeMorning: 'Tell me that morning',
+    /** The morning notification (09:00 on the day). */
+    morningTitle: (place: string) => place,
+    morningBody: (n: number) => (n === 0 ? "Today's the day." : `Today's the day. ${n === 1 ? 'One thing' : `${countWord(n, 'en')} things`} waiting.`),
+    /** The notification channel's name in Android settings. */
+    morningChannel: 'Days coming up',
+    /** KAN-528 — "Not sure where?": the user says what, the app answers where. */
+    find: {
+      knowTitle: 'Know where?',
+      knowSub: 'Tell me the place.',
+      notSureTitle: 'Not sure where?',
+      notSureSub: "Tell me what you want. I'll find the place.",
+      question: 'What do you want out of it?',
+      more: 'More',
+      fewer: 'Fewer',
+      /** Before any chip is on: what the app will do (KAN-573). */
+      pickToLook: "Pick one or more and I'll look.",
+      takesLonger: 'This takes longer, but I got you.',
+      stillLooking: 'Still looking.',
+      /** Nothing within the reach. Never says nothing exists, only that the app knows none. */
+      noneWithin: (km: number, max: boolean) =>
+        `Up to about ${km} km from here, I don't know a place with all of that${max ? ", and that's as far as I look" : ''}.`,
+      offline: "I can't look right now. Tell me the place and I'll help when we arrive.",
+      otherAreas: 'Show me other areas',
+      backToFirst: 'Back to the first ones',
+      thatsAll: "That's all I know around here.",
+      backA11y: 'Back',
+      /** Straight-line, never a route: always "About". */
+      about: (meters: number) => {
+        const hundreds = Math.max(Math.round(meters / 100), 1) * 100;
+        return `About ${hundreds < 1000 ? `${hundreds} m` : `${Math.round(meters / 1000)} km`}`;
+      },
+      /** One kind chosen and found there. */
+      one: (distance: string) => `It's there. ${distance}.`,
+      /** Every chosen kind found; `compact` = all within a short walk of each other. */
+      complete: (n: number, compact: boolean, distance: string) =>
+        `${n === 2 ? 'Both' : `All ${countWord(n, 'en').toLowerCase()}`}, ${compact ? 'a short walk apart' : 'spread out'}. ${distance}.`,
+      /** Some found: what is there, then the first thing that is not. */
+      partial: (found: string, missing: string, distance: string) =>
+        `${found.charAt(0).toUpperCase()}${found.slice(1)}. No ${missing} I know there. ${distance}.`,
+      /** The municipality first on the quiet line, when it does not fit beside the name. */
+      cityFirst: (city: string, line: string) => `${city}. ${line}`,
+      areaA11y: (name: string, line: string) => `${name}. ${line}`,
+      /** The reach, as the user's own limit: "Up to about 5 km from here"; past 5 km a band that names its floor. */
+      reachLine: (km: number, floorKm: number, from: string | null, max: boolean) =>
+        `${floorKm > 0 ? `Between about ${floorKm} and ${km} km` : `Up to about ${km} km`} from ${from ?? 'here'}${max ? ', as far as I look' : ''}`,
+      reachAction: 'Closer or further?',
+      reachA11y: 'How far I look',
+      reachValueA11y: (km: number, floorKm: number) => (floorKm > 0 ? `Between about ${floorKm} and ${km} km` : `Up to about ${km} km`),
+      /** Drops the band's floor for this search only: the closer areas come back. */
+      reachCloser: 'Include the closer ones',
+      reachFurther: 'Look further',
+      /** Nothing in the band. Never says nothing exists, only that the app knows none. */
+      noneBand: (floorKm: number, km: number, max: boolean) =>
+        `I don't know a place with all of that between ${floorKm} and ${km} km${max ? ", and that's as far as I look" : ''}.`,
+    },
+  },
+
   // ─── Off-grid window (KAN-246) ─────────────────────────────────────────────
   // Never "mode"/"offline mode"/"cache" — human words only. Sister feature to
   // tripPlanner above: now + duration instead of future + destination.
@@ -472,8 +660,8 @@ const en = {
   lantern: {
     /** Home state phrase — a relationship, not a place name. */
     home: 'Around home',
-    /** Outside state, offline fallback — never a stale or guessed place name. */
-    outside: 'Outside',
+    /** Outside state when no area or city is known — says nothing about where the user is, never a guessed place name (KAN-569). */
+    outside: 'Out and about',
     /** No-home-set state label — the question the pill answers. */
     whereIsHome: "Where's home?",
     /** No-home-set pill — the answer to the question above. */
@@ -523,7 +711,8 @@ const en = {
     // Empty states (one icon + line each)
     emptyFavourites: "Star a place and it'll wait here for you.",
     emptyUsuals: 'The places you keep going back to turn up here on their own.',
-    emptyPlanned: "Tell me before you go and I'll learn the place ahead of time.",
+    /** KAN-417: nothing waiting yet. */
+    emptyPlanned: "Tell me where you're going and I'll get to know it first.",
     emptyPastTrips: "Trips you've finished come to rest here.",
     // Teach flow (TeachSheet)
     teachTitle: 'Somewhere you like?',
@@ -549,6 +738,13 @@ const en = {
     forgetTripBody: 'The memory goes; nothing else changes.',
     forgetTripConfirm: 'Forget this trip',
     forgetTripCancel: 'Keep it',
+    // KAN-417 — a day out in this tab. Never "outing", "plan" or "itinerary".
+    /** The waiting card's one line: how many things the day holds. */
+    dayThings: (n: number) => (n === 1 ? 'One thing' : `${countWord(n, 'en')} things`),
+    /** The waiting card's caption: "Saturday afternoon", "Saturday, all day". */
+    dayWhen: (weekday: string, window?: 'morning' | 'afternoon' | 'evening' | 'allDay') =>
+      !window ? weekday : window === 'allDay' ? `${weekday}, all day` : `${weekday} ${window}`,
+    forgetDayConfirm: 'Forget this day',
   },
 
   // ─── Settings (KAN-252) ─────────────────────────────────────────────────────
@@ -732,6 +928,12 @@ const en = {
   // ─── Built-in POI catalog labels (KAN-252) — read live via
   // poiCatalogLabel(type) in types/index.ts, same reasoning as categories
   // above. ─────────────────────────────────────────────────────────────────
+  // KAN-578. The two landmark kinds read as plurals on chips ("Landmarks", "Historic sites");
+  // a sentence about one place needs the singular. Types not listed read as their catalog label.
+  poiCatalogSingular: {
+    historical_landmark: 'Landmark',
+    heritage_landmark:   'Historic place',
+  } as Partial<Record<string, string>>,
   poiCatalog: {
     // KAN-408 — Nature and Landmarks.
     viewpoint:                            'Viewpoint',
@@ -764,7 +966,8 @@ const en = {
     cultural_center:                      'Cultural centre',
     golf_course:                          'Golf course',
     hiking_area:                          'Hiking area',
-    historical_landmark:                  'Historic place',
+    historical_landmark:                  'Landmarks',
+    heritage_landmark:                    'Historic sites',
     mosque:                               'Mosque',
     museum:                               'Museum',
     night_club:                           'Night club',
@@ -1707,6 +1910,165 @@ const ptPT: typeof en = {
     dismissA11y: 'Agora não',
   },
 
+  dayCard: {
+    changeDayA11y: (date: string) => `${date}, mudar o dia`,
+    changePlaceA11y: (place: string) => `${place}, mudar o sítio`,
+  },
+
+  dayLive: {
+    windowMorning:   'Esta manhã',
+    windowAfternoon: 'Esta tarde',
+    windowEvening:   'Esta noite',
+    windowAllDay:    'Todo o dia',
+    noWindow:        'Hoje',
+    sinceYesterday:  (part: 'morning' | 'afternoon' | 'evening') =>
+      ({ morning: 'Desde ontem de manhã', afternoon: 'Desde ontem à tarde', evening: 'Desde ontem à noite' })[part],
+    end:             'Por hoje é tudo',
+    leftQuestion:    (place: string) => `Parece que já saíste de ${place}. Acabou o dia por lá?`,
+    notYet:          'Ainda não',
+    addLineQuestion: 'Mais alguma coisa para hoje?',
+    backA11y:        'Voltar',
+    loadFailed:      'Não consegui abrir este dia.',
+    landmarkLine:    (place: string) => `${place} fica mesmo ali.`,
+    landmarkDismiss: 'Hoje não',
+    landmarkDismissA11y: (place: string) => `Esconder ${place} por hoje`,
+  },
+
+  dayMemory: {
+    caption: (weekday: string, from: 'morning' | 'afternoon' | 'evening', to: 'morning' | 'afternoon' | 'evening') => {
+      const at = { morning: 'de manhã', afternoon: 'à tarde', evening: 'à noite' };
+      const since = { morning: 'da manhã', afternoon: 'da tarde', evening: 'da noite' };
+      const until = { morning: 'à manhã', afternoon: 'à tarde', evening: 'à noite' };
+      return from === to ? `${weekday} ${at[from]}` : `${weekday}, ${since[from]} ${until[to]}`;
+    },
+    captionIntoNight: (weekday: string, from: 'morning' | 'afternoon' | 'evening') => {
+      const since = { morning: 'da manhã', afternoon: 'da tarde', evening: 'da noite' };
+      return `${weekday}, ${since[from]} à madrugada`;
+    },
+    // Weekdays are lower case inside a pt-PT sentence.
+    captionOvernight: (weekday: string, from: 'morning' | 'afternoon' | 'evening', next: string, to: 'morning' | 'afternoon' | 'evening') => {
+      const at = { morning: 'de manhã', afternoon: 'à tarde', evening: 'à noite' };
+      return `De ${weekday.toLocaleLowerCase('pt-PT')} ${at[from]} a ${next.toLocaleLowerCase('pt-PT')} ${at[to]}`;
+    },
+    sendA11y: 'Enviar este dia',
+    sendFailed: 'Não consegui fazer a imagem. Tenta outra vez.',
+    // pt-PT says "pincelada", never the English verb (feminine count words).
+    brushed: (n: number) => (n === 1 ? 'Deste uma pincelada.' : `Deste ${countWord(n, 'pt-PT').toLowerCase()} pinceladas.`),
+    near: (names: string[], more: number) => {
+      const all = more > 0 ? [...names, `mais ${more}`] : names;
+      const list = all.length === 1 ? all[0] : `${all.slice(0, -1).join(', ')} e ${all[all.length - 1]}`;
+      return `Passaste perto de ${list}.`;
+    },
+    question:       'Mais alguma coisa de hoje?',
+    questionOn:     (weekday: string) => `Mais alguma coisa de ${weekday.toLocaleLowerCase('pt-PT')}?`,
+    keepsakePlaceholder: 'Fotografias, o tempo, uma música',
+    addKeepsakeA11y: 'Acrescentar',
+    raiseA11y:      (title: string) => `${title}, mais um`,
+    lowerA11y:      (title: string) => `${title}, menos um`,
+    answered:       'É tudo',
+  },
+
+  addSheetTabs: {
+    todo:      'Fazer',
+    // The one permitted use of "Passeio" in the UI (KAN-413, Naming).
+    goOut:     'Passeio',
+    todoA11y:  'Algo para fazer',
+    goOutA11y: 'Ir a algum lado',
+  },
+  goOut: {
+    title:       'Para onde?',
+    placeholder: 'Um sítio que tens em mente',
+    dayToday:    'Hoje',
+    dayTomorrow: 'Amanhã',
+    windowMorning:   'Manhã',
+    windowAfternoon: 'Tarde',
+    windowEvening:   'Noite',
+    windowAllDay:    'Todo o dia',
+    lineQuestion:    'O que queres fazer lá?',
+    removeLineA11y:  (title: string) => `Tirar ${title}`,
+    // Masculine: what is counted is a "sítio".
+    // Owner, 2026-12-07: no preposition ever touches a place name in pt-PT (the
+    // article belongs to each name: o Porto, a Amadora). The card's head already
+    // names the place, so the line says "por lá", or "por aqui" when standing there.
+    knownCount: (n: number, _place: string, here = false) => {
+      const word = n === 1 ? 'um' : n === 2 ? 'dois' : countWord(n, 'pt-PT').toLowerCase();
+      return `Conheço ${word} ${n === 1 ? 'sítio' : 'sítios'} ${here ? 'por aqui' : 'por lá'}.`;
+    },
+    knownPlenty: (_place: string, here = false) => `Conheço muitos sítios ${here ? 'por aqui' : 'por lá'}.`,
+    noneKnown: (_label: string, _place: string, here = false) => `Ainda não conheço nenhum sítio destes ${here ? 'por aqui' : 'por lá'}.`,
+    bringAlong: (n: number) => n === 1
+      ? 'Encontrei uma coisa da tua lista que podes fazer lá'
+      : `Encontrei ${countWord(n, 'pt-PT').toLowerCase()} coisas da tua lista que podes fazer lá`,
+    bringAlongTickA11y: (title: string) => `Levar ${title}`,
+    keep: 'Guardar este dia',
+    footerAhead: 'Ajudo quando chegarmos.',
+    footerHere:  'Estou a tratar disso.',
+    keptHere:  (place: string) => `${place}, hoje. Fica por cima da tua lista.`,
+    // The name first, never after "em" (owner, 2026-12-07).
+    keptSoon:  (day: string, place: string) => `${place}, ${day.charAt(0).toLowerCase()}${day.slice(1)}. Deixa comigo.`,
+    keptLater: (date: string, place: string) => `${place}, ${date.charAt(0).toLowerCase()}${date.slice(1)}. Fica à espera em Sítios que conheço.`,
+    // "a zona": a pronoun would have to agree with the place name.
+    keptLearning: (day: string, place: string) => `${place}, ${day.charAt(0).toLowerCase()}${day.slice(1)}. Vou conhecer a zona antes disso.`,
+    rowOn:       (place: string, weekday: string) => `${place} ${/^(s[áa]bado|domingo)/i.test(weekday) ? 'no' : 'na'} ${weekday}`,
+    rowTomorrow: (place: string) => `${place} amanhã`,
+    rowToday:    (place: string) => `${place} hoje`,
+    rowSub: (n: number) => (n === 1 ? 'Uma coisa' : `${countWord(n, 'pt-PT')} coisas`),
+    aroundHere: (n: number) => n === 1
+      ? 'Encontrei uma coisa da tua lista que podes fazer por aqui'
+      : `Encontrei ${countWord(n, 'pt-PT').toLowerCase()} coisas da tua lista que podes fazer por aqui`,
+    unplannedSub: (n: number, today: boolean) =>
+      `Deste ${n === 1 ? 'uma pincelada' : `${countWord(n, 'pt-PT').toLowerCase()} pinceladas`} lá ${today ? 'hoje' : 'ontem'}.`,
+    unplannedNext: 'Da próxima vez, diz-me o dia e eu deixo tudo pronto.',
+    unplannedShowMe: 'Mostra-me como',
+    tellMeMorning: 'Avisa-me nessa manhã',
+    morningTitle: (place: string) => place,
+    morningBody: (n: number) => (n === 0 ? 'É hoje.' : `É hoje. ${n === 1 ? 'Uma coisa' : `${countWord(n, 'pt-PT')} coisas`} à espera.`),
+    morningChannel: 'Dias que aí vêm',
+    // KAN-528 — draft, owner to review. "zona", never "bairro".
+    find: {
+      knowTitle: 'Já sabes onde?',
+      knowSub: 'Diz-me o sítio.',
+      notSureTitle: 'Não sabes bem onde?',
+      notSureSub: 'Diz-me o que queres. Eu encontro o sítio.',
+      question: 'O que procuras?',
+      more: 'Mais',
+      fewer: 'Menos',
+      pickToLook: 'Escolhe um ou mais e eu procuro.',
+      takesLonger: 'Isto demora mais um pouco, mas eu trato disso.',
+      stillLooking: 'Ainda à procura.',
+      noneWithin: (km: number, max: boolean) =>
+        `Até cerca de ${km} km daqui, não conheço nenhum sítio com tudo isso${max ? ', e é o mais longe que procuro' : ''}.`,
+      offline: 'Agora não consigo procurar. Diz-me o sítio e ajudo quando chegarmos.',
+      otherAreas: 'Mostrar outras zonas',
+      backToFirst: 'Voltar às primeiras',
+      thatsAll: 'É tudo o que conheço por aqui.',
+      backA11y: 'Voltar',
+      about: (meters: number) => {
+        const hundreds = Math.max(Math.round(meters / 100), 1) * 100;
+        return `Cerca de ${hundreds < 1000 ? `${hundreds} m` : `${Math.round(meters / 1000)} km`}`;
+      },
+      one: (distance: string) => `Está lá. ${distance}.`,
+      // Masculine: what is counted agrees with "sítios".
+      complete: (n: number, compact: boolean, distance: string) => {
+        const word = ['um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove'][n - 1] ?? String(n);
+        return `Os ${word}, ${compact ? 'a poucos passos uns dos outros' : 'espalhados'}. ${distance}.`;
+      },
+      partial: (found: string, missing: string, distance: string) =>
+        `${found.charAt(0).toUpperCase()}${found.slice(1)}. Sem ${missing} que eu conheça. ${distance}.`,
+      cityFirst: (city: string, line: string) => `${city}. ${line}`,
+      areaA11y: (name: string, line: string) => `${name}. ${line}`,
+      reachLine: (km: number, floorKm: number, from: string | null, max: boolean) =>
+        `${floorKm > 0 ? `Entre cerca de ${floorKm} e ${km} km` : `Até cerca de ${km} km`} ${from ? `de ${from}` : 'daqui'}${max ? ', o mais longe que procuro' : ''}`,
+      reachAction: 'Mais perto ou mais longe?',
+      reachA11y: 'Até onde procuro',
+      reachValueA11y: (km: number, floorKm: number) => (floorKm > 0 ? `Entre cerca de ${floorKm} e ${km} km` : `Até cerca de ${km} km`),
+      reachCloser: 'Incluir as mais perto',
+      reachFurther: 'Procurar mais longe',
+      noneBand: (floorKm: number, km: number, max: boolean) =>
+        `Não conheço nenhum sítio com tudo isso entre ${floorKm} e ${km} km${max ? ', e é o mais longe que procuro' : ''}.`,
+    },
+  },
+
   offGrid: {
     profileRowLabel: 'Vais ficar sem rede?',
     profileRowSublabel: 'Vais para algum sítio sem rede por umas horas? Posso preparar-me.',
@@ -1751,7 +2113,7 @@ const ptPT: typeof en = {
   // ─── Lantern — cabeçalho de familiaridade do Hoje (KAN-301) ──────────────────
   lantern: {
     home: 'À volta de casa',
-    outside: 'Fora',
+    outside: 'Por aí',
     whereIsHome: 'Onde é casa?',
     tellMe: 'Diz-me',
     lookingAround: 'À procura…',
@@ -1781,7 +2143,7 @@ const ptPT: typeof en = {
     sectionWhereBeen: 'Onde estiveste',
     emptyFavourites: 'Marca um sítio com estrela e ele fica aqui à tua espera.',
     emptyUsuals: 'Os sítios onde voltas sempre aparecem aqui sozinhos.',
-    emptyPlanned: 'Diz-me antes de ires e aprendo o sítio com antecedência.',
+    emptyPlanned: 'Diz-me para onde vais e eu fico a conhecer primeiro.',
     emptyPastTrips: 'As viagens que terminaste vêm descansar aqui.',
     teachTitle: 'Um sítio de que gostas?',
     teachSubtitle: 'Quando houver mais do que um, escolho o teu.',
@@ -1805,6 +2167,13 @@ const ptPT: typeof en = {
     forgetTripBody: 'A memória vai-se; o resto fica.',
     forgetTripConfirm: 'Esquecer esta viagem',
     forgetTripCancel: 'Manter',
+    dayThings: (n: number) => (n === 1 ? 'Uma coisa' : `${countWord(n, 'pt-PT')} coisas`),
+    dayWhen: (weekday: string, window?: 'morning' | 'afternoon' | 'evening' | 'allDay') => {
+      if (!window) { return weekday; }
+      if (window === 'allDay') { return `${weekday}, todo o dia`; }
+      return `${weekday} ${({ morning: 'de manhã', afternoon: 'à tarde', evening: 'à noite' })[window]}`;
+    },
+    forgetDayConfirm: 'Esquecer este dia',
   },
 
   settings: {
@@ -1967,6 +2336,10 @@ const ptPT: typeof en = {
     personal: 'Pessoal',
   },
 
+  poiCatalogSingular: {
+    historical_landmark: 'Ponto de interesse',
+    heritage_landmark:   'Local histórico',
+  } as Partial<Record<string, string>>,
   poiCatalog: {
     // KAN-408 — Nature and Landmarks.
     viewpoint:                            'Miradouro',
@@ -1999,7 +2372,8 @@ const ptPT: typeof en = {
     cultural_center:                      'Centro cultural',
     golf_course:                          'Campo de golfe',
     hiking_area:                          'Percurso pedestre',
-    historical_landmark:                  'Local histórico',
+    historical_landmark:                  'Pontos de interesse',
+    heritage_landmark:                    'Locais históricos',
     mosque:                               'Mesquita',
     museum:                               'Museu',
     night_club:                           'Discoteca',

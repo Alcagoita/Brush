@@ -69,6 +69,23 @@ describe('searchNearbyPlaces — Brush API routing', () => {
     expect(displayPlaceName(result.results.store[0])).toBe('Bookshop');
   });
 
+  it('KAN-569: carries the area each place was served with, and null where the API named none', async () => {
+    mockPoiAll.mockResolvedValue({ results: { store: [
+      { poi_id: 'in-belem', name: 'Loja A', area_name: 'Belém', lat: LAT, lng: LNG, primary_poi_type: 'store',
+        brand: null, category_label: null, address: null, distanceMeters: 20 },
+      { poi_id: 'nowhere', name: 'Loja B', area_name: null, lat: LAT, lng: LNG, primary_poi_type: 'store',
+        brand: null, category_label: null, address: null, distanceMeters: 30 },
+      { poi_id: 'older-worker', name: 'Loja C', lat: LAT, lng: LNG, primary_poi_type: 'store',
+        brand: null, category_label: null, address: null, distanceMeters: 40 },
+    ] } });
+
+    const { results } = await searchNearbyPlaces(LAT, LNG, ['store'], RADIUS);
+
+    expect(results.store.map(place => [place.placeId, place.areaName])).toEqual([
+      ['in-belem', 'Belém'], ['nowhere', null], ['older-worker', null],
+    ]);
+  });
+
   it('splits more than 32 nearby buckets so a large Store-brand task list stays searchable', async () => {
     const requests = Array.from({ length: 33 }, (_, index) => ({
       key: `store:brand:Brand ${index + 1}`,

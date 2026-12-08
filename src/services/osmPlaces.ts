@@ -278,6 +278,9 @@ export async function searchOsmPlacesStrict(
   return fetchOsmPlaces(lat, lng, poiTypes, radiusMeters, timeoutMs, false);
 }
 
+/** Kinds an Overpass element may be filed under together: the broad landmark and its historic second type. */
+const KINDS_THAT_SHARE_AN_ELEMENT: ReadonlySet<string> = new Set(['historical_landmark', 'heritage_landmark']);
+
 async function fetchOsmPlaces(
   lat: number,
   lng: number,
@@ -375,7 +378,9 @@ async function fetchOsmPlaces(
           brand:          getCanonicalBrand(poiType, el.tags.brand ?? '') ?? undefined,
           distanceMeters: getDistanceMeters(lat, lng, elLat, elLon),
         });
-        break;
+        // An element is filed under the first kind it matches, except a historic place: a castle
+        // is both a landmark and a historic site (KAN-578), whichever order they were asked in.
+        if (!KINDS_THAT_SHARE_AN_ELEMENT.has(poiType)) { break; }
       }
     }
   }

@@ -56,6 +56,12 @@ export const lightPalette = {
   selectedRingTrack: 'rgba(255,255,255,0.20)', // CalendarRing inside a selected cell (bg = palette.text) — opposite tone of the theme
   selectedRingArc:   'rgba(255,255,255,0.88)',
   separatorStrong:   'rgba(20,20,18,0.14)',    // NearbyCard row divider — stronger than the default `line` token
+  // The day card (KAN-527): told apart by paper tone, not a hue. text 14.5:1,
+  // muted 3.13:1 on dayPaper (held to the 3.0 light floor, like surface2).
+  dayPaper:     '#f1ede4',
+  dayPaperLine: 'rgba(40,33,20,0.16)',
+  // The add sheet's back tab label (KAN-526): about 6:1 on bg and dayPaper.
+  tabBack:      '#5e584e',
 } as const;
 
 export const darkPalette = {
@@ -97,6 +103,10 @@ export const darkPalette = {
   selectedRingTrack: 'rgba(0,0,0,0.16)',       // CalendarRing inside a selected cell (bg = palette.text) — opposite tone of the theme
   selectedRingArc:   'rgba(20,18,14,0.82)',
   separatorStrong:   'rgba(255,255,255,0.14)', // NearbyCard row divider — stronger than the default `line` token
+  // The day card (KAN-527). Equals surface today; its own token so it can move alone.
+  dayPaper:     '#232321',
+  dayPaperLine: 'rgba(255,255,255,0.18)',
+  tabBack:      '#aaa69c',
 } as const;
 
 export type Palette = {
@@ -134,6 +144,9 @@ export type Palette = {
   selectedRingTrack: string;
   selectedRingArc: string;
   separatorStrong: string;
+  dayPaper: string;
+  dayPaperLine: string;
+  tabBack: string;
 };
 
 // ─── Category colors ──────────────────────────────────────────────────────────

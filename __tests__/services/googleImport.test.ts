@@ -39,7 +39,6 @@ import {
   shouldSkipCalendarEvent,
   importFromGoogleTasks,
   importFromGoogleCalendar,
-  fetchExistingTitles,
 } from '../../src/services/import';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
@@ -152,6 +151,13 @@ function mockExistingTitles(titles: string[]) {
 }
 
 // ─── formatDateString ─────────────────────────────────────────────────────────
+
+/** YYYY-MM-DD for today plus `days`, in UTC like formatDateString. */
+function daysFromToday(days: number): string {
+  const d = new Date();
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
 
 describe('formatDateString', () => {
   it('formats a date as YYYY-MM-DD', () => {
@@ -283,15 +289,16 @@ describe('importFromGoogleTasks', () => {
     expect(result.skipped).toBe(1);
   });
 
-  it('uses today as the date when no due date is present', async () => {
+  it('leaves the task dateless when no due date is present', async () => {
+    // Tasks are dateless unless a date is set explicitly.
     mockAccessToken();
     mockExistingTitles([]);
     mockTasksResponse([{ id: '1', title: 'No due date task', status: 'needsAction' }]);
 
     await importFromGoogleTasks('uid-1');
     const setCall = mockBatchSet.mock.calls[0][1];
-    // date should be a YYYY-MM-DD string
-    expect(setCall.date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+    expect('scheduledDate' in setCall).toBe(false);
+    expect('date' in setCall).toBe(false);
   });
 
   it('uses the due date when present', async () => {
@@ -304,7 +311,8 @@ describe('importFromGoogleTasks', () => {
 
     await importFromGoogleTasks('uid-1');
     const setCall = mockBatchSet.mock.calls[0][1];
-    expect(setCall.date).toBe('2026-08-01');
+    expect(setCall.scheduledDate).toBe('2026-08-01');
+    expect(setCall.originalScheduledDate).toBe('2026-08-01');
   });
 
   it('maps the task notes field to Task.description (KAN-95)', async () => {
@@ -349,7 +357,7 @@ describe('importFromGoogleTasks', () => {
 
     await importFromGoogleTasks('uid-1');
     const setCall = mockBatchSet.mock.calls[0][1];
-    expect(setCall.poi).toBe('supermarket');
+    expect(setCall.poi).toBe('bakery'); // KAN-364
   });
 
   it('omits poi when neither rule map nor classifier matches (KAN-197)', async () => {
@@ -480,9 +488,10 @@ describe('importFromGoogleCalendar', () => {
   it('skips all-day events more than 30 days out', async () => {
     mockAccessToken();
     mockExistingTitles([]);
-    // far future all-day event (date only, no dateTime)
+    // all-day event (date only, no dateTime) 60 days from today, so the test
+    // never ages into the 30-day window
     mockCalendarResponse([
-      { id: '1', summary: 'Far future event', start: { date: '2027-01-01' } },
+      { id: '1', summary: 'Far future event', start: { date: daysFromToday(60) } },
     ]);
 
     const result = await importFromGoogleCalendar('uid-1');
@@ -516,14 +525,15 @@ describe('importFromGoogleCalendar', () => {
   it('uses start.date for all-day events within 30 days', async () => {
     mockAccessToken();
     mockExistingTitles([]);
+    const soon = daysFromToday(10);
     mockCalendarResponse([
-      { id: '1', summary: 'All-day soon', start: { date: '2026-06-20' } },
+      { id: '1', summary: 'All-day soon', start: { date: soon } },
     ]);
 
     const result = await importFromGoogleCalendar('uid-1');
     expect(result.imported).toBe(1);
     const setCall = mockBatchSet.mock.calls[0][1];
-    expect(setCall.date).toBe('2026-06-20');
+    expect(setCall.scheduledDate).toBe(soon);
   });
 
   it('strips HTML from the event description and maps it to Task.description (KAN-95)', async () => {

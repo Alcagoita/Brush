@@ -520,3 +520,71 @@ describe('NearbyCard — pt-PT localization', () => {
     expect(screen.getByText(COPY.nearbyCard.alsoClose.toUpperCase())).toBeTruthy();
   });
 });
+
+// KAN-415 — a live day out sorts its things first; Nearby never filters.
+// This must fail if anyone adds an outing filter to the Nearby path.
+describe('NearbyCard — a live day out (KAN-415)', () => {
+  const textOrder = () => screen.UNSAFE_getAllByType(Text).map(node => node.props.children).flat().join(' ');
+
+  it('shows both, the day one first, though the other is closer (AC 4)', () => {
+    const closer = makeTask({ id: 'closer', poi: 'atm', title: 'Get cash' });
+    const dayTask = makeTask({ id: 'day', poi: 'supermarket', title: 'Buy picnic', outingId: 'o-1' });
+    render(
+      <NearbyCard
+        tasks={[closer, dayTask]}
+        nearbyPoiType={null}
+        dayId="o-1"
+        poiPlaces={{
+          supermarket: [{ ...GREY_PLACE, name: 'Far market', distanceMeters: 300 }],
+          atm: [{ ...GREY_PLACE, placeId: 'atm-place', name: 'Near ATM', distanceMeters: 140 }],
+        }}
+      />,
+    );
+    const text = textOrder();
+    expect(text).toContain('Get cash');
+    expect(text).toContain('Buy picnic');
+    expect(text.indexOf('Buy picnic')).toBeLessThan(text.indexOf('Get cash'));
+  });
+
+  it('picks the same hero with or without a live day (AC 5)', () => {
+    const tasks = [
+      makeTask({ id: 'mine', title: 'Pick up prescription' }),
+      makeTask({ id: 'day', title: 'Plasters for the day', outingId: 'o-1' }),
+    ];
+    // The hero is drawn first, so it is whichever title comes first.
+    const heroTitle = (dayId: string | null) => {
+      const view = render(<NearbyCard tasks={tasks} nearbyPoiType="pharmacy" poiPlaces={PLACES_MAP} dayId={dayId} />);
+      const text = textOrder();
+      view.unmount();
+      const mine = text.indexOf('Pick up prescription');
+      const day = text.indexOf('Plasters for the day');
+      expect(mine).toBeGreaterThanOrEqual(0);
+      return day < 0 || mine < day ? 'Pick up prescription' : 'Plasters for the day';
+    };
+    expect(heroTitle(null)).toBe('Pick up prescription');
+    expect(heroTitle('o-1')).toBe('Pick up prescription');
+  });
+});
+
+// KAN-416 — a keepsake has no place: never the hero, never in "also close".
+describe('NearbyCard — keepsakes (KAN-416)', () => {
+  const keepsake = makeTask({ id: 'k', title: 'Take some pictures', poi: undefined, kind: 'keepsake', outingId: 'o-1' });
+
+  it('is never the hero', () => {
+    render(<NearbyCard tasks={[keepsake, makeTask()]} nearbyPoiType="pharmacy" poiPlaces={PLACES_MAP} dayId="o-1" />);
+    expect(screen.getByText('Pick up prescription')).toBeTruthy();
+    expect(screen.queryByText('Take some pictures')).toBeNull();
+  });
+
+  it('is never in "also close"', () => {
+    const grey = makeTask({ id: 'grey', poi: 'supermarket', title: 'Buy bread' });
+    render(<NearbyCard tasks={[keepsake, grey]} nearbyPoiType={null} poiPlaces={{ supermarket: [GREY_PLACE] }} dayId="o-1" />);
+    expect(screen.getByText('Buy bread')).toBeTruthy();
+    expect(screen.queryByText('Take some pictures')).toBeNull();
+  });
+
+  it('renders no Nearby at all from a keepsake alone', () => {
+    const { toJSON } = render(<NearbyCard tasks={[keepsake]} nearbyPoiType="pharmacy" poiPlaces={PLACES_MAP} dayId="o-1" />);
+    expect(toJSON()).toBeNull();
+  });
+});

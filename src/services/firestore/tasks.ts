@@ -14,7 +14,6 @@ import {
   orderBy,
   Timestamp,
 } from '@react-native-firebase/firestore';
-import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
 import { getCurrentWeekBoundaries, todayISO } from '../../utils/date';
 import type { PoiType, Task, User } from '../../types';
 import { tasksRef, taskRef, userRef, learnedPlaceCountsRef, learnedPlaceCountRef } from './refs';
@@ -34,7 +33,7 @@ const BATCH_LIMIT = 500;
  */
 async function commitInChunks<T>(
   items: T[],
-  writeItem: (batch: FirebaseFirestoreTypes.WriteBatch, item: T) => void | Promise<void>,
+  writeItem: (batch: ReturnType<typeof writeBatch>, item: T) => void | Promise<void>,
 ): Promise<void> {
   const db = getFirestore();
   for (let i = 0; i < items.length; i += BATCH_LIMIT) {
@@ -251,7 +250,8 @@ function sortTasksByCreatedAt(tasks: Task[]): Task[] {
 
 /** Filter an already-fetched task list using the active-list date rule. */
 export function filterActiveTasksForDate(tasks: Task[], today: string): Task[] {
-  return tasks.filter(task => !task.done && (!task.scheduledDate || task.scheduledDate >= today));
+  // KAN-416: a keepsake lives only inside its day, never in the active list.
+  return tasks.filter(task => !task.done && task.kind !== 'keepsake' && (!task.scheduledDate || task.scheduledDate >= today));
 }
 
 /**
@@ -468,6 +468,22 @@ export async function getWeeklyCompletedCount(uid: string): Promise<number> {
 
   const snap = await getDocs(q);
   return snap.docs.length;
+}
+
+/**
+ * KAN-532: the tasks brushed on one local date. One range on `completedAt`,
+ * so no composite index; served from the phone's copy when offline.
+ */
+export async function getTasksBrushedOn(uid: string, date: string): Promise<Task[]> {
+  const [y, m, d] = date.split('-').map(Number);
+  const start = new Date(y, m - 1, d);
+  const end = new Date(y, m - 1, d + 1);
+  const snap = await getDocs(query(
+    tasksRef(uid),
+    where('completedAt', '>=', Timestamp.fromDate(start)),
+    where('completedAt', '<', Timestamp.fromDate(end)),
+  ));
+  return mapTaskDocs(snap).filter(task => task.done);
 }
 
 /**

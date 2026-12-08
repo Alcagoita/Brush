@@ -304,6 +304,7 @@ service cloud.firestore {
           'completedPlaceName',
           'completedPoiType',
           'completedTripId',
+          'outingId',
           'poiAlertSeenDate',
           'exitPromptSeenDate',
           'pendingSync',
@@ -332,6 +333,7 @@ service cloud.firestore {
           'completedPlaceName',
           'completedPoiType',
           'completedTripId',
+          'outingId',
           'poiAlertSeenDate',
           'exitPromptSeenDate',
           'createdAt',
@@ -343,6 +345,7 @@ service cloud.firestore {
           'originDate',
           'pendingSync',
           'kind',
+          'keepsakeCount',
         ])
         && (!('id' in data.keys()) || validString(data.id, 200))
         && validNonEmptyString(data.title, 500)
@@ -365,6 +368,8 @@ service cloud.firestore {
         && (!('completedPlaceName' in data.keys()) || validString(data.completedPlaceName, 200))
         && (!('completedPoiType' in data.keys()) || validPoiType(data.completedPoiType))
         && (!('completedTripId' in data.keys()) || validString(data.completedTripId, 200))
+        // KAN-414: the day out this task belongs to.
+        && (!('outingId' in data.keys()) || validNonEmptyString(data.outingId, 200))
         && (!('poiAlertSeenDate' in data.keys()) || validDateString(data.poiAlertSeenDate))
         && (!('exitPromptSeenDate' in data.keys()) || validDateString(data.exitPromptSeenDate))
         && data.createdAt is timestamp
@@ -375,7 +380,13 @@ service cloud.firestore {
         && (!('dateHandoff' in data.keys()) || validDateHandoff(data.dateHandoff))
         && (!('originDate' in data.keys()) || validDateString(data.originDate))
         && (!('pendingSync' in data.keys()) || data.pendingSync is bool)
-        && (!('kind' in data.keys()) || data.kind == 'birthday');
+        && (!('kind' in data.keys()) || data.kind in ['birthday', 'keepsake'])
+        // KAN-416: a keepsake lives only inside its day, has no place, and
+        // carries a count with no maximum. Nothing else carries a count.
+        && (!('kind' in data.keys()) || data.kind != 'keepsake'
+          || ('outingId' in data.keys() && !('poi' in data.keys()) && !('poiBrand' in data.keys())))
+        && (!('keepsakeCount' in data.keys())
+          || (data.get('kind', '') == 'keepsake' && data.keepsakeCount is int && data.keepsakeCount >= 0));
     }
 
     function validCategoryData(data) {
@@ -385,6 +396,50 @@ service cloud.firestore {
         && data.color.matches('^#[0-9A-Fa-f]{6}$')
         && validPoiType(data.poi)
         && data.isBuiltIn == false;
+    }
+
+    // KAN-414: a day out — one place, one day. No end date, no radius, and no
+    // field that could hold a place id: the place is a label and a centre.
+    function validOutingData(data) {
+      return data.keys().hasOnly([
+          'destination',
+          'centerLat',
+          'centerLng',
+          'date',
+          'window',
+          'tripId',
+          'notifyMorning',
+          'arrivedAt',
+          'endedAt',
+          'unplanned',
+          'nearPlaces',
+          'keepsakesAnswered',
+          'leisureDismissed',
+          'lastSeenAt',
+          'createdAt',
+        ])
+        && validNonEmptyString(data.destination, 120)
+        && isNumber(data.centerLat)
+        && data.centerLat >= -90
+        && data.centerLat <= 90
+        && isNumber(data.centerLng)
+        && data.centerLng >= -180
+        && data.centerLng <= 180
+        && validDateString(data.date)
+        && (!('window' in data.keys()) || data.window in ['morning', 'afternoon', 'evening', 'allDay'])
+        && (!('tripId' in data.keys()) || validNonEmptyString(data.tripId, 200))
+        && (!('notifyMorning' in data.keys()) || data.notifyMorning is bool)
+        && (!('arrivedAt' in data.keys()) || data.arrivedAt is timestamp)
+        && (!('endedAt' in data.keys()) || data.endedAt is timestamp)
+        && (!('unplanned' in data.keys()) || data.unplanned is bool)
+        // KAN-416: names and kinds of places passed close to, at most 20.
+        && (!('nearPlaces' in data.keys()) || (data.nearPlaces is list && data.nearPlaces.size() <= 20))
+        && (!('keepsakesAnswered' in data.keys()) || data.keepsakesAnswered is bool)
+        // KAN-418: the landmark line was put away for this day.
+        && (!('leisureDismissed' in data.keys()) || data.leisureDismissed is bool)
+        // KAN-566: the last time a fix found the user still there.
+        && (!('lastSeenAt' in data.keys()) || data.lastSeenAt is timestamp)
+        && data.createdAt is timestamp;
     }
 
     function validTripData(data) {
@@ -629,6 +684,13 @@ service cloud.firestore {
         allow read, delete: if isOwner(userId);
         allow create, update: if isOwner(userId)
           && validTripData(request.resource.data);
+      }
+
+      // ─── Days out (KAN-414) ──────────────────────────────────────────────────
+      match /outings/{outingId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && validOutingData(request.resource.data);
       }
 
       // ─── Taught places / favourites (KAN-304) ────────────────────────────────

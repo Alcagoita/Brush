@@ -118,6 +118,9 @@ function fakeDb(tables: Tables): Env['REGISTRY_DB'] {
           const row = tables.poi.find(entry => entry.id === args[0]);
           return row ? { date_refreshed: row.date_refreshed ?? null } : null;
         }
+        // KAN-529: the approval looks up the removed place's area to refresh `area_type`.
+        // These fixtures have no areas, so there is nothing to refresh.
+        if (/^SELECT area_id FROM (overture_poi|curated_poi) WHERE/.test(trimmed)) return null;
         throw new Error(`unhandled first(): ${trimmed}`);
       },
 

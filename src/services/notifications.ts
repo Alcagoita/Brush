@@ -13,10 +13,12 @@
 import notifee, {
   AndroidImportance,
   AndroidVisibility,
+  AuthorizationStatus,
   TriggerType,
 } from '@notifee/react-native';
 import type { TimestampTrigger } from '@notifee/react-native';
 import { COPY } from '../constants/copy';
+import { morningFireAt } from './dayBefore';
 import { HIGH_ACCURACY_ACTION_OFF, HIGH_ACCURACY_CATEGORY } from './highAccuracyNotification';
 
 // ─── Channel IDs ──────────────────────────────────────────────────────────────
@@ -374,4 +376,77 @@ export async function scheduleTaskReminder(options: {
 /** Cancel any pending reminder for a task (brush, delete, time cleared/edited). */
 export async function cancelTaskReminder(taskId: string): Promise<void> {
   await notifee.cancelNotification(taskReminderNotifId(taskId));
+}
+
+// ─── KAN-530: the morning of a day out, only when asked for ───────────────────
+
+export const CHANNEL_DAY_MORNING = 'day-morning';
+
+function dayMorningNotifId(outingId: string): string {
+  return `day-morning-${outingId}`;
+}
+
+/** Its own quiet channel: never the reminders', never High accuracy's. */
+export async function createDayMorningChannel(): Promise<void> {
+  await notifee.createChannel({
+    id:         CHANNEL_DAY_MORNING,
+    name:       COPY.goOut.morningChannel,
+    importance: AndroidImportance.LOW,
+    vibration:  false,
+    visibility: AndroidVisibility.PUBLIC,
+  });
+}
+
+/** Whether the app may post notifications, asking once through the system prompt. */
+export async function ensureNotificationPermission(): Promise<boolean> {
+  const settings = await notifee.requestPermission();
+  return settings.authorizationStatus >= AuthorizationStatus.AUTHORIZED;
+}
+
+/** Cancel the morning notification of a day (forgotten, arrived, switched off). */
+export async function cancelDayMorning(outingId: string): Promise<void> {
+  await notifee.cancelNotification(dayMorningNotifId(outingId));
+}
+
+/**
+ * The one notification for a day out: 09:00 on its date, tapping it opens
+ * Today. Replaces any earlier one for the same day, so a changed date moves
+ * it. Nothing is scheduled when 09:00 has already passed.
+ */
+export async function scheduleDayMorning(options: {
+  outingId:    string;
+  destination: string;
+  date:        string; // "YYYY-MM-DD"
+  count:       number;
+}): Promise<void> {
+  const { outingId, destination, date, count } = options;
+
+  await cancelDayMorning(outingId);
+
+  const fireAt = morningFireAt(date);
+  if (!fireAt) { return; }
+
+  await createDayMorningChannel();
+
+  const trigger: TimestampTrigger = {
+    type:      TriggerType.TIMESTAMP,
+    timestamp: fireAt.getTime(),
+  };
+
+  await notifee.createTriggerNotification(
+    {
+      id:    dayMorningNotifId(outingId),
+      title: COPY.goOut.morningTitle(destination),
+      body:  COPY.goOut.morningBody(count),
+      android: {
+        channelId:   CHANNEL_DAY_MORNING,
+        importance:  AndroidImportance.LOW,
+        pressAction: { id: 'default', launchActivity: 'default' },
+        visibility:  AndroidVisibility.PUBLIC,
+        smallIcon:   'ic_notification',
+      },
+      data: { screen: 'Today' },
+    },
+    trigger,
+  );
 }

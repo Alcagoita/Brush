@@ -27,6 +27,7 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
 } from 'react-native-reanimated';
+import type { SharedValue } from 'react-native-reanimated';
 import { useTheme } from '../theme';
 import { radius as radii, fonts } from '../theme/tokens';
 import { COPY } from '../constants/copy';
@@ -76,7 +77,7 @@ function Row({
   isSelected: boolean;
   onPress: () => void;
   index: number;
-  scrollY: Animated.SharedValue<number>;
+  scrollY: SharedValue<number>;
   palette: ReturnType<typeof useTheme>['palette'];
 }) {
   // Fades a non-selected row toward `faint` the further it drifts from the

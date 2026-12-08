@@ -112,7 +112,7 @@ describe('runImportWithTimeout', () => {
   afterEach(() => { jest.useRealTimers(); });
 
   it('resolves with the import result when the connector finishes in time', async () => {
-    const result = { imported: 2, skipped: 0, failed: 0 };
+    const result = { imported: 2, skipped: 0, failed: 0, cancelled: 0 };
     const { promise } = runImportWithTimeout(() => Promise.resolve(result));
     await expect(promise).resolves.toEqual(result);
   });
@@ -125,7 +125,7 @@ describe('runImportWithTimeout', () => {
   });
 
   it('does not fire the timeout if the connector resolves first', async () => {
-    const result = { imported: 1, skipped: 0, failed: 0 };
+    const result = { imported: 1, skipped: 0, failed: 0, cancelled: 0 };
     const { promise } = runImportWithTimeout(() => Promise.resolve(result));
     await promise;
     // Advance past timeout window — no unhandled rejection should occur
@@ -310,12 +310,12 @@ describe('toDescription', () => {
 
 describe('inferImportedPoi', () => {
   it('infers a POI via the EN rule map', async () => {
-    expect(await inferImportedPoi('Buy bread')).toBe('supermarket');
+    expect(await inferImportedPoi('Buy bread')).toBe('bakery'); // KAN-364
     expect(await inferImportedPoi('withdraw cash')).toBe('atm');
   });
 
   it('infers a POI via the pt-PT rule map', async () => {
-    expect(await inferImportedPoi('comprar pão')).toBe('supermarket');
+    expect(await inferImportedPoi('comprar pão')).toBe('bakery'); // KAN-364
     expect(await inferImportedPoi('ir à farmácia')).toBe('pharmacy');
   });
 

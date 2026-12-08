@@ -26,7 +26,7 @@ const mockAddTask               = jest.fn();
 const mockUpdateTask            = jest.fn();
 const mockDeleteTask            = jest.fn();
 const mockAddCategory           = jest.fn();
-const mockSubscribeToCategories = jest.fn(() => jest.fn());
+const mockSubscribeToCategories = jest.fn((..._args: unknown[]) => jest.fn());
 const mockGoBack                = jest.fn();
 const mockInferPoiForQuickAdd   = jest.fn();
 const mockLearnFromUserEdit     = jest.fn();
@@ -175,6 +175,11 @@ type RouteParams = {
   initialStoreSubtype?: string;
   initialPoiBrand?: string;
   initialPoiExplicitlySelected?: boolean;
+  initialFinancialServiceKind?: string;
+  initialFinancialServiceKindExplicitlySelected?: boolean;
+  initialGymChoice?: 'chain' | 'name';
+  initialGymName?: string;
+  initialStoreSubtypeExplicitlySelected?: boolean;
 };
 
 let mockRouteParams: RouteParams = { uid: 'user-123' };
@@ -1297,7 +1302,7 @@ describe('TaskFormScreen — reminder scheduling', () => {
     mockDeleteTask.mockResolvedValueOnce(undefined);
     setRouteParams({ uid: 'user-123', task: makeTask({ time: '14:00' }) });
     const alertSpy = jest
-      .spyOn(require('react-native').Alert, 'alert')
+      .spyOn(require('react-native').Alert as typeof AlertType, 'alert')
       .mockImplementation(((_title: string, _msg?: string, buttons?: Parameters<typeof AlertType.alert>[2]) => {
         const destructive = buttons?.find(b => b.style === 'destructive');
         destructive?.onPress?.();
@@ -1346,9 +1351,9 @@ describe('TaskFormScreen — delete (edit mode)', () => {
     mockDeleteTask.mockResolvedValueOnce(undefined);
 
     const alertSpy = jest
-      .spyOn(require('react-native').Alert, 'alert')
-      .mockImplementation((_title: any, _msg: any, buttons: any[]) => {
-        const destructive = buttons.find((b: any) => b.style === 'destructive');
+      .spyOn(require('react-native').Alert as typeof AlertType, 'alert')
+      .mockImplementation((_title: any, _msg: any, buttons?: any[]) => {
+        const destructive = buttons?.find((b: any) => b.style === 'destructive');
         destructive?.onPress?.();
       });
 
@@ -1366,9 +1371,11 @@ describe('TaskFormScreen — delete (edit mode)', () => {
 
   it('does NOT call deleteTask when user cancels the confirmation', async () => {
     const alertSpy = jest
-      .spyOn(require('react-native').Alert, 'alert')
-      .mockImplementation((_title: any, _msg: any, buttons: any[]) => {
-        const cancelBtn = buttons.find((b: any) => b.style === 'cancel');
+      .spyOn(require('react-native').Alert as typeof AlertType, 'alert')
+      .mockImplementation((_title: any, _msg: any, buttons?: any[]) => {
+        // The confirmation must offer a Cancel button, or this test proves nothing.
+        const cancelBtn = buttons?.find((b: any) => b.style === 'cancel');
+        expect(cancelBtn).toBeDefined();
         cancelBtn?.onPress?.();
       });
 
@@ -1457,9 +1464,9 @@ describe('TaskFormScreen — confirmation toast', () => {
 /** Presses whichever Alert.alert button matches `label`, mimicking the user tapping it. */
 function mockAlertPress(label: string) {
   return jest
-    .spyOn(require('react-native').Alert, 'alert')
-    .mockImplementation((_title: any, _msg: any, buttons: any[]) => {
-      buttons.find((b: any) => b.text === label)?.onPress?.();
+    .spyOn(require('react-native').Alert as typeof AlertType, 'alert')
+    .mockImplementation((_title: any, _msg: any, buttons?: any[]) => {
+      buttons?.find((b: any) => b.text === label)?.onPress?.();
     });
 }
 

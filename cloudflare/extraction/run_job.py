@@ -632,6 +632,15 @@ if __name__ == '__main__':
         os.environ['D1_INTERNAL'] = '1'
         import landmark_cleanup_job
         landmark_cleanup_job.run_batch(run_id, d1_client, r2_client, worker_client, extract.BUILD_DIR)
+    elif mode == 'area-assign':
+        # KAN-568 — the neighbourhood of every served place (area_assign_job.py).
+        run_id = os.environ.get('AREA_ASSIGN_RUN_ID')
+        if not run_id:
+            print('AREA_ASSIGN_RUN_ID is required for area-assign mode', file=sys.stderr)
+            sys.exit(2)
+        os.environ['D1_INTERNAL'] = '1'
+        import area_assign_job
+        area_assign_job.run_batch(run_id, d1_client, r2_client, worker_client, extract.BUILD_DIR)
     elif mode == 'overture-repromote':
         source_key = os.environ.get('COUNTRY_SOURCE_R2_KEY')
         run_id = os.environ.get('OVERTURE_REPROMOTE_RUN_ID')
@@ -640,5 +649,5 @@ if __name__ == '__main__':
             sys.exit(2)
         run_overture_repromote(target.upper(), run_id, source_key)
     else:
-        print(f"unknown MODE '{mode}' — expected 'place', 'country', 'country-reconcile', 'settlements', 'osm-country', 'multibanco-country', 'overture-country', 'overture-overrides', 'overture-repromote', or 'landmark-cleanup'")
+        print(f"unknown MODE '{mode}' — expected 'place', 'country', 'country-reconcile', 'settlements', 'osm-country', 'multibanco-country', 'overture-country', 'overture-overrides', 'overture-repromote', 'landmark-cleanup', or 'area-assign'")
         sys.exit(2)

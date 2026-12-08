@@ -6,10 +6,9 @@
  *   2. Results split by distance:
  *        < HERO_RADIUS_M   → orange hero card (nearbyPoiType set)
  *        < NEARBY_RADIUS_M → grey "approaching" card (poiPlaces entry)
- *   3. Every POSITION_CHECK_INTERVAL_MS: get device position.
- *      If moved ≥ MIN_MOVEMENT_M from last search origin → re-run search.
- *      This keeps battery impact minimal — the API is never called unless
- *      the user has meaningfully changed location.
+ *   3. The foreground position watcher (useProximityEngine, KAN-377)
+ *      re-runs the search when the user has moved far enough from the last
+ *      search origin — distance, not time, triggers it.
  *   4. No native geofences needed for card display — distance is computed
  *      directly from the search results.
  *
@@ -84,6 +83,7 @@ import WearNotificationModule from '../native/WearNotificationModule';
 import { Coordinates, getLastKnownPosition, getPositionLowAccuracy } from './geolocation';
 import { getDistanceMeters, searchNearbyPlaces, NearbyPlace, placeTypeLabel, PoiSearchSource, PoiCoverageStatus, isPoiSearchDegraded } from './maps';
 import { markAllPoiAlertsSeen } from './firestore';
+import { LEISURE_NEAR_STOP_RADIUS_M } from './clusterLeisure';
 import { Task, ALL_POI_TYPES, CLUSTER_LEISURE_TYPES, HERO_RADIUS_M, Trip, MallSnapshot } from '../types';
 import { SUPPORTED_GOOGLE_PLACE_TYPES } from '../constants/googlePlaceTypes';
 import { fireExitPrompt } from './notifications';
@@ -191,19 +191,14 @@ export type ProximityCallback = (
 /** Under this distance: show grey approaching card. Max search radius. */
 export const NEARBY_RADIUS = 400; // metres — exported for copy.ts reference
 
-/** How often we check the device position for movement. */
-const POSITION_CHECK_INTERVAL_MS = 3 * 60 * 1_000; // 3 minutes
-
-/** Minimum movement from last search origin before re-calling the Places API. */
-const MIN_MOVEMENT_M = 200;
 
 /**
  * KAN-285 — how close a persisted snapshot's origin must be to the current
  * position to reuse it instead of re-hitting the Places API on an
  * automatic/incidental re-check (screen mount, app reopen, a same-type task
- * added). Deliberately wider than MIN_MOVEMENT_M's 200m: that constant
- * governs the *background* freshness poll while the app stays open and the
- * user may be actively walking; this one governs "does a persisted result
+ * added). Deliberately wider than the watcher's re-search distance
+ * (SEARCH_MOVE_M in useProximityEngine), which governs freshness while the
+ * app stays open and the user may be actively walking; this one governs "does a persisted result
  * from possibly hours or days ago still basically describe where I am."
  */
 const SNAPSHOT_REUSE_RADIUS_M = 500;
@@ -240,19 +235,12 @@ export function getLastPoiSearchState(): { source: PoiSearchSource | null; cover
   };
 }
 
-/** Sorted nearby-request identities the last search covered (KAN-285) — the
- *  "did the POI list change" half of the snapshot-reuse gate. */
-let _lastSearchPoiTypesKey: string | null = null;
-
 /** Currently active orange-hero POI type. Null when nothing is < HERO_RADIUS_M. */
 let _currentNearbyType: string | null = null;
 
 /** Every POI type with ≥1 place within NEARBY_RADIUS_M from the last search —
  *  the same set NearbyCard's hero+grey lists are built from (KAN-279). */
 let _lastAllPlaces: PlacesMap = {};
-
-/** Count of undone POI tasks from the last search call. Detects new POI tasks. */
-let _prevUndonePoiTaskCount = 0;
 
 /**
  * POI types that have already triggered a notification today.
@@ -307,9 +295,6 @@ let _notifiedCentreId: string | null = null;
 
 /** Whether exit-prompt notifications are enabled. */
 let exitPromptEnabled = true;
-
-/** User-saved POI radius preferences (KAN-25). */
-let poiRadiusPrefs: Record<string, number> = {};
 
 // ─── Offline queue (KAN-205) ──────────────────────────────────────────────────
 
@@ -403,8 +388,9 @@ export function updateExitPromptPref(enabled: boolean): void {
   }
 }
 
-export function updateProximityPoiPreferences(prefs: Record<string, number>): void {
-  poiRadiusPrefs = prefs;
+// The saved radii no longer change what counts as nearby (the display
+// thresholds are fixed); a change still forces a fresh search.
+export function updateProximityPoiPreferences(_prefs: Record<string, number>): void {
   // Force a re-search on next position check by resetting the movement gate.
   _lastSearchCoords = null;
 }
@@ -750,6 +736,33 @@ function answerFromSavedPlaces(coords: { lat: number; lng: number }): boolean {
     || hasCachedPlacesNear(coords.lat, coords.lng, NEARBY_RADIUS);
 }
 
+/**
+ * KAN-418 — the leisure places the phone already holds around a fix, for the
+ * landmark line of a live day. Read from the habitat cache only: no request,
+ * and kept out of `allPlaces` so the hero, the notifications and the Nearby
+ * card never see them. Published whether or not an open task asks for these
+ * kinds.
+ */
+let _leisureListener: ((places: PlacesMap) => void) | null = null;
+
+/** KAN-418: who hears the leisure places each tick publishes. Pass null to unregister. */
+export function setLeisurePlacesListener(cb: ((places: PlacesMap) => void) | null): void {
+  _leisureListener = cb;
+}
+
+function publishLeisurePlaces(coords: { lat: number; lng: number }): void {
+  if (_leisureListener) { _leisureListener(leisurePlacesAround(coords)); }
+}
+
+function leisurePlacesAround(coords: { lat: number; lng: number }): PlacesMap {
+  const held = queryHabitatCache(coords.lat, coords.lng, [...CLUSTER_LEISURE_TYPES], LEISURE_NEAR_STOP_RADIUS_M);
+  const out: PlacesMap = {};
+  for (const type of CLUSTER_LEISURE_TYPES) {
+    if ((held[type] ?? []).length > 0) { out[type] = held[type]; }
+  }
+  return out;
+}
+
 // ─── Core: one-shot proximity search ─────────────────────────────────────────
 
 /**
@@ -812,8 +825,8 @@ async function runProximitySearch(
       // clear any in-progress dwell tracking.
       geofenceEntryTimes.clear();
       onUpdate(null, null, {});
+      publishLeisurePlaces(coords);
       _lastSearchCoords = { lat: coords.lat, lng: coords.lng };
-      _lastSearchPoiTypesKey = poiTypesKey;
       return;
     }
 
@@ -956,11 +969,11 @@ async function runProximitySearch(
                 brand: place.brand,
                 financialServiceKinds: place.financialServiceKinds,
                 floor: place.floor,
-                // KAN-377 — the settlement name rides along with the places it
-                // came with, so this area stays nameable offline everywhere we
-                // hold POIs. Undefined on an OSM tick: that source doesn't name
-                // settlements, and inventing one from elsewhere would be a guess.
-                areaName: tickAreaName,
+                // KAN-569 — the place's own smallest area (Belém) when the API
+                // named one; otherwise the settlement the search ran in
+                // (KAN-377), so a place outside the areas we hold still names
+                // its town offline. Never invented here.
+                areaName: place.areaName ?? tickAreaName,
               });
             }
           }
@@ -1232,9 +1245,9 @@ function processProximityTick(
   // first real hero of the same type after walking out wouldn't alert.
   _currentNearbyType = insideCentre ? null : heroType;
   _lastAllPlaces = allPlaces;
-  _lastSearchPoiTypesKey = poiTypesKey;
   _lastSearchCoords = { lat: coords.lat, lng: coords.lng };
   onUpdate(heroType, heroPlace, allPlaces);
+  publishLeisurePlaces(coords);
   // KAN-285 — persist so the next automatic check (screen mount, app
   // reopen) can reuse this instead of re-hitting the Places API when
   // neither condition (moved >500m, POI types changed) actually holds.
@@ -1242,36 +1255,6 @@ function processProximityTick(
     lat: coords.lat, lng: coords.lng, poiTypesKey,
     nearbyPoiType: heroType, nearbyPlace: heroPlace, poiPlaces: allPlaces,
   });
-}
-
-// ─── Position check (runs on 3-minute timer) ──────────────────────────────────
-
-async function checkPositionAndMaybeSearch(
-  uid: string,
-  getLatestTasks: () => Task[],
-  onUpdate: ProximityCallback,
-): Promise<void> {
-  let coords: Coordinates;
-  try {
-    coords = await getPositionLowAccuracy();
-  } catch {
-    return; // location unavailable — skip this tick silently
-  }
-
-  // Always search on first tick (no previous origin).
-  if (!_lastSearchCoords) {
-    await runProximitySearch(uid, getLatestTasks(), onUpdate);
-    return;
-  }
-
-  const moved = getDistanceMeters(
-    coords.lat, coords.lng,
-    _lastSearchCoords.lat, _lastSearchCoords.lng,
-  );
-
-  if (moved >= MIN_MOVEMENT_M) {
-    await runProximitySearch(uid, getLatestTasks(), onUpdate);
-  }
 }
 
 // ─── Public API ───────────────────────────────────────────────────────────────
@@ -1301,7 +1284,7 @@ export { runProximitySearch };
  * POI-task types is identical to what that snapshot covered.
  *
  * Deliberately NOT used by runProximitySearch's other callers — the
- * periodic movement-poll timer (already gates itself on MIN_MOVEMENT_M) and
+ * foreground position watcher (already gates itself on SEARCH_MOVE_M) and
  * the explicit manual "refresh location" action (an intentional request for
  * a fresh check, not an incidental one) both call runProximitySearch
  * directly and always hit the real path.
@@ -1392,11 +1375,8 @@ export function resetProximityState(): void {
   _currentNearbyType      = null;
   _lastAllPlaces          = {};
   _lastSearchCoords       = null;
-  _lastSearchPoiTypesKey  = null;
   _isSearching            = false;
-  _prevUndonePoiTaskCount = 0;
   _alertedTodayTypes.clear();
-  poiRadiusPrefs = {};
   _pendingQueue   = [];
   _netInfoUnsubscribe?.();
   _netInfoUnsubscribe = null;

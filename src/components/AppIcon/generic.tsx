@@ -29,6 +29,15 @@ export function PlusIcon({ color, size = 24 }: IconProps) {
   );
 }
 
+// ── Minus (a keepsake's count, one less — KAN-416) ─────────────────────────────
+export function MinusIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Line x1="5"  y1="12" x2="19" y2="12" stroke={color} strokeWidth={2} {...S} />
+    </Svg>
+  );
+}
+
 // ── Close × (sheet dismiss) ────────────────────────────────────────────────────
 export function CloseIcon({ color, size = 24 }: IconProps) {
   return (
@@ -319,6 +328,20 @@ export function PinIcon({ color, size = 24 }: IconProps) {
         d="M12 2C8.69 2 6 4.69 6 8c0 4.5 6 12 6 12s6-7.5 6-12c0-3.31-2.69-6-6-6z"
         stroke={color} strokeWidth={1.6} strokeLinejoin="round" />
       <Circle cx="12" cy="8" r="2" stroke={color} strokeWidth={1.6} />
+    </Svg>
+  );
+}
+
+// ── Area: three small pins in a loose triangle (KAN-573 "Not sure where?") ─────
+// Places that sit together, never a map: the app never shows one.
+export function AreaIcon({ color, size = 24 }: IconProps) {
+  const pin = (x: number, y: number) =>
+    `M${x} ${y + 6.2}s-3.2-3.6-3.2-5.9a3.2 3.2 0 0 1 6.4 0c0 2.3-3.2 5.9-3.2 5.9z`;
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d={pin(12, 3.8)} stroke={color} strokeWidth={1.6} strokeLinejoin="round" />
+      <Path d={pin(6, 13.2)} stroke={color} strokeWidth={1.6} strokeLinejoin="round" />
+      <Path d={pin(18, 12.2)} stroke={color} strokeWidth={1.6} strokeLinejoin="round" />
     </Svg>
   );
 }

@@ -54,6 +54,7 @@ import { ChevronRightIcon, PoiIcon, RefreshIcon } from './AppIcon';
 import { logTap } from '../services/analytics';
 import { COPY } from '../constants/copy';
 import { displayPlaceName } from '../services/poiName';
+import { dayFirst } from '../services/dayLive';
 import { restaurantPlacesForTask, restaurantTaskMatchesAnyPlace } from '../services/restaurantFoodTypes';
 import { storePlacesForTask, storeTaskMatchesAnyPlace } from '../services/storeSubtypes';
 
@@ -92,6 +93,8 @@ interface NearbyCardProps {
   onRefreshLocation?: () => Promise<boolean>;
   /** Called on every render — true if content is visible, false if null. */
   onHasContent?: (has: boolean) => void;
+  /** A live day out (KAN-415): its tasks come first in "also close". Never a filter. */
+  dayId?: string | null;
 }
 
 // ─── Pulsing dot (header) ─────────────────────────────────────────────────────
@@ -324,6 +327,7 @@ function NearbyCard({
   poiPlaces,
   onRefreshLocation,
   onHasContent,
+  dayId = null,
 }: NearbyCardProps) {
 
   const { palette } = useTheme();
@@ -401,11 +405,13 @@ function NearbyCard({
 
   // Grey-zone tasks: have a known nearby place but are NOT already in the hero carousel.
   const heroPoiTypes = new Set(heroEntries.map(e => e.poiType));
-  const greyTasks = poiTasks.filter(t => {
+  // The hero above is chosen exactly as before; only this list sorts a live
+  // day's things first (KAN-415).
+  const greyTasks = dayFirst(poiTasks.filter(t => {
     if (!t.poi || heroPoiTypes.has(t.poi)) { return false; }
     const places = placesForTask(t, poiPlaces[t.poi] ?? []);
     return !!places?.length && taskMatchesAnyPlace(t, places);
-  }).sort((a, b) => nearestDistanceForTask(a, poiPlaces) - nearestDistanceForTask(b, poiPlaces));
+  }).sort((a, b) => nearestDistanceForTask(a, poiPlaces) - nearestDistanceForTask(b, poiPlaces)), dayId);
 
   const hasContent = poiTasks.length > 0 && (heroEntries.length > 0 || greyTasks.length > 0);
 

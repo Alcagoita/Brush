@@ -18,13 +18,14 @@
 import { Platform } from 'react-native';
 import notifee, { AndroidImportance } from '@notifee/react-native';
 import {
+  doc,
   getFirestore,
   runTransaction,
   serverTimestamp,
   increment,
 } from '@react-native-firebase/firestore';
 import { awardAchievement, hasAchievement, awardPointsAchievementBonus } from './firestore';
-import type { Task, AchievementType, AchievementEntry, AchievementsMap, User } from '../types';
+import type { Task, AchievementType, AchievementsMap, User } from '../types';
 import { COPY } from '../constants/copy';
 
 // ─── V1 achievement definitions ───────────────────────────────────────────────
@@ -93,7 +94,7 @@ export async function evaluateAchievements(
   ctx:  { allTasksDone: boolean; remainingTaskCount?: number; isNearby?: boolean },
 ): Promise<{ nudgeCandidate: AchievementNudgeCandidate | null }> {
   const db = getFirestore();
-  const userDocRef = db.collection('users').doc(uid);
+  const userDocRef = doc(db, 'users', uid);
   const completedHour = new Date().getHours();
 
   const nudgeCandidate = await runTransaction(db, async tx => {
@@ -324,7 +325,7 @@ export async function evaluateAchievements(
  */
 export async function evaluateAddTaskAchievement(uid: string): Promise<void> {
   const db = getFirestore();
-  const userDocRef = db.collection('users').doc(uid);
+  const userDocRef = doc(db, 'users', uid);
 
   await runTransaction(db, async tx => {
     const snap = await tx.get(userDocRef);
@@ -352,7 +353,7 @@ export async function evaluateAddTaskAchievement(uid: string): Promise<void> {
  */
 export async function evaluateCustomCatAchievement(uid: string): Promise<void> {
   const db = getFirestore();
-  const userDocRef = db.collection('users').doc(uid);
+  const userDocRef = doc(db, 'users', uid);
 
   await runTransaction(db, async tx => {
     const snap = await tx.get(userDocRef);
@@ -388,7 +389,7 @@ export async function evaluateCustomCatAchievement(uid: string): Promise<void> {
  */
 export async function migratePointsToAchievementDerived(uid: string): Promise<void> {
   const db = getFirestore();
-  const userDocRef = db.collection('users').doc(uid);
+  const userDocRef = doc(db, 'users', uid);
 
   await runTransaction(db, async tx => {
     const snap = await tx.get(userDocRef);

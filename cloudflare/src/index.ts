@@ -3,6 +3,7 @@ import { ContainerProxy, getContainer } from '@cloudflare/containers';
 import { ExtractionContainer } from './extractionContainer';
 import { MANUAL_POI_TYPES, MANUAL_SUBTYPE_FILTERS, normalizePoiName, parseManualPoiInput, isManualPoiInput, type ManualPoiAttribute } from './manualPoi';
 import { POI_REMOVAL_REASONS, parsePoiRemovalInput, isPoiRemovalInput, type PoiRemovalReason, type PoiRemovalSource } from './poiRemoval';
+import { answerAreas, parseAreasBody, queryAreaTypes, refreshAreaTypes } from './areasSearch';
 import { findHeldPois, type HeldPoiSource } from './heldPois';
 import { MANUAL_POI_DUPLICATE_DISTANCE_METERS, suppressDuplicates } from './duplicateSuppression';
 import { parseSourceNames } from './sourceNames';
@@ -27,6 +28,11 @@ import {
   cleanupRunsAwaitingBatch, completeCleanupScope, failCleanupScope, landmarkCleanupStatus, parkExhaustedCleanupScopes, releaseCleanupBatch,
   startLandmarkCleanup,
 } from './landmarkCleanup';
+import {
+  AREA_ASSIGN_BATCH_SIZE, AREA_ASSIGN_COUNTRIES, areaAssignCounts, areaAssignRunsAwaitingBatch, areaAssignStatus,
+  cancelAreaAssign, claimAreaAssignBatch, completeAreaAssignScope, failAreaAssignScope,
+  parkExhaustedAreaAssignScopes, releaseAreaAssignBatch, startAreaAssign,
+} from './areaAssign';
 import {
   checkpointOvertureCountrySource, completeOvertureCountryImport, failOvertureCountryImport,
   leaseOvertureRepromote, overtureCountryImportStatus, queueOvertureCountryImport, recordOvertureRepromote, releaseOvertureRepromote,
@@ -1245,6 +1251,12 @@ type NearbyPoi = {
   name: string; lat: number; lng: number;
   name_local?: string | null; name_local_lang?: string | null;
   names?: Record<string, string>; country_code?: string | null;
+  /**
+   * KAN-569: the smallest named area the place sits in (Belém, Alcobaça), as
+   * Overture names it and as the area job stored it (KAN-568). Null where no
+   * area is known. The app shows it as given.
+   */
+  area_name?: string | null;
   primary_poi_type: string; brand: string | null;
   category_label: string | null; address: string | null;
   /** KAN-318: default opening window, minutes from local midnight; null = always open. */
@@ -1388,7 +1400,7 @@ async function queryNearbyPoiDb(
             overture_poi.names_json, overture_poi.country_code,
             overture_poi.lat, overture_poi.lng, overture_poi.primary_poi_type,
             overture_poi.brand, overture_poi.address, overture_poi.floor,
-            overture_poi.open_min, overture_poi.close_min,
+            overture_poi.open_min, overture_poi.close_min, overture_area.name AS area_name,
             overture_poi_type.poi_type AS matched_type,
             overture_poi_attribute.dimension AS attribute_dimension,
             overture_poi_attribute.value AS attribute_value,
@@ -1401,6 +1413,7 @@ async function queryNearbyPoiDb(
        AND overture_poi_attribute.dimension IN ('food_cuisine', 'store_kind', 'financial_service_kind')
      LEFT JOIN poi_source_correction AS overture_correction
        ON overture_correction.source = 'overture' AND overture_correction.source_id = overture_poi.overture_id
+     LEFT JOIN area AS overture_area ON overture_area.area_id = overture_poi.area_id
      WHERE overture_poi.retired_in_release IS NULL
        AND (${geohashClauses.join(' OR ')}) AND (${poiRequestClauses.join(' OR ')})`,
     ).bind(...prefixes.flatMap(prefix => [prefix, `${prefix}~`]), ...poiRequestBinds).all<{
@@ -1409,7 +1422,7 @@ async function queryNearbyPoiDb(
       country_code: string | null; lat: number; lng: number;
       primary_poi_type: string; brand: string | null;
       address: string | null; floor: string | null;
-      open_min: number | null; close_min: number | null; matched_type: string;
+      open_min: number | null; close_min: number | null; area_name: string | null; matched_type: string;
       attribute_dimension: string | null; attribute_value: string | null;
       correction_visible: number | null; correction_name_override: string | null;
       correction_dedupe_name_override: string | null;
@@ -1420,9 +1433,11 @@ async function queryNearbyPoiDb(
             curated_poi.names_json, curated_poi.country_code,
             curated_poi.lat, curated_poi.lng,
             curated_poi.primary_poi_type, curated_poi.brand, curated_poi.address, curated_poi.floor,
+            curated_area.name AS area_name,
             curated_poi_attribute.dimension AS attribute_dimension, curated_poi_attribute.value AS attribute_value
      FROM curated_poi
      LEFT JOIN curated_poi_attribute ON curated_poi_attribute.poi_id = curated_poi.poi_id
+     LEFT JOIN area AS curated_area ON curated_area.area_id = curated_poi.area_id
      WHERE curated_poi.status = 'active'
        AND curated_poi.poi_id NOT LIKE 'multibanco:%'
        AND (${curatedGeohashClauses.join(' OR ')})
@@ -1432,15 +1447,18 @@ async function queryNearbyPoiDb(
       name_local_lang: string | null; names_json: string | null;
       country_code: string | null; lat: number; lng: number;
       primary_poi_type: string; brand: string | null; address: string | null; floor: string | null;
-      attribute_dimension: string | null; attribute_value: string | null;
+      area_name: string | null; attribute_dimension: string | null; attribute_value: string | null;
     }>(),
     db.prepare(
-      `SELECT source_id, dedupe_name, name, lat, lng, primary_poi_type, address, is_demo_zone
+      `SELECT multibanco_poi.source_id, multibanco_poi.dedupe_name, multibanco_poi.name, multibanco_poi.lat,
+              multibanco_poi.lng, multibanco_poi.primary_poi_type, multibanco_poi.address, multibanco_poi.is_demo_zone,
+              multibanco_area.name AS area_name
        FROM multibanco_poi
+       LEFT JOIN area AS multibanco_area ON multibanco_area.area_id = multibanco_poi.area_id
        WHERE (${multibancoGeohashClauses.join(' OR ')}) AND (${multibancoRequestClauses.join(' OR ')})`,
     ).bind(...prefixes.flatMap(prefix => [prefix, `${prefix}~`]), ...multibancoRequestBinds).all<{
       source_id: string; dedupe_name: string; name: string; lat: number; lng: number;
-      primary_poi_type: string; address: string; is_demo_zone: number;
+      primary_poi_type: string; address: string; is_demo_zone: number; area_name: string | null;
     }>(),
   ]);
   const d1Ms = performance.now() - d1StartedAt;
@@ -1468,7 +1486,7 @@ async function queryNearbyPoiDb(
         name_local: row.correction_name_override ? null : row.name_local,
         name_local_lang: row.correction_name_override ? null : row.name_local_lang,
         names: row.correction_name_override ? {} : parseSourceNames(row.names_json),
-        country_code: row.country_code,
+        country_code: row.country_code, area_name: row.area_name,
         primary_poi_type: row.primary_poi_type, brand: row.brand,
         // Overture carries no equivalent of Foursquare's display category
         // label, and inventing one from the type would be a claim the source
@@ -1506,7 +1524,7 @@ async function queryNearbyPoiDb(
       candidates.set(candidateKey, {
         poi_id: row.poi_id, name: row.name, lat: row.lat, lng: row.lng,
         name_local: row.name_local, name_local_lang: row.name_local_lang,
-        names: parseSourceNames(row.names_json), country_code: row.country_code,
+        names: parseSourceNames(row.names_json), country_code: row.country_code, area_name: row.area_name,
         primary_poi_type: row.primary_poi_type, brand: row.brand, category_label: null,
         // Community rows do not carry curated hours yet: NULL keeps KAN-318's
         // safe always-open behaviour rather than hiding an approved POI.
@@ -1525,7 +1543,7 @@ async function queryNearbyPoiDb(
     const distanceMeters = haversineMeters(lat, lng, row.lat, row.lng);
     if (distanceMeters > radiusMeters) continue;
     candidates.set(`multibanco:${row.source_id}`, {
-      poi_id: row.source_id, name: row.name, lat: row.lat, lng: row.lng,
+      poi_id: row.source_id, name: row.name, lat: row.lat, lng: row.lng, area_name: row.area_name,
       primary_poi_type: row.primary_poi_type, brand: null, category_label: null, address: row.address,
       open_min: null, close_min: null, floor: null, source: 'multibanco', dedupeName: row.dedupe_name,
       distanceMeters, attributes: {}, matchedTypes: new Set([row.primary_poi_type]), rawCategoryLabels: null,
@@ -1555,6 +1573,7 @@ async function queryNearbyPoiDb(
       name_local: candidate.name_local?.trim() || candidate.name,
       name_local_lang: candidate.name_local_lang ?? null,
       names: candidate.names ?? {}, country_code: candidate.country_code ?? null,
+      area_name: candidate.area_name ?? null,
       primary_poi_type: candidate.primary_poi_type, brand: candidate.brand,
       category_label: candidate.category_label, address: candidate.address,
       open_min: candidate.open_min, close_min: candidate.close_min,
@@ -1699,7 +1718,7 @@ const OVERTURE_RELEASE_PATTERN = /^\d{4}-\d{2}-\d{2}\.\d+$/;
 function triggerBuild(
   env: Env,
   ctx: ExecutionContext | undefined,
-  mode: 'place' | 'country' | 'country-reconcile' | 'settlements' | 'osm-country' | 'multibanco-country' | 'overture-country' | 'overture-overrides' | 'overture-repromote' | 'landmark-cleanup',
+  mode: 'place' | 'country' | 'country-reconcile' | 'settlements' | 'osm-country' | 'multibanco-country' | 'overture-country' | 'overture-overrides' | 'overture-repromote' | 'landmark-cleanup' | 'area-assign',
   target: string,
   countrySourceR2Key?: string,
   countryRunId?: string,
@@ -1724,6 +1743,8 @@ function triggerBuild(
       ...(mode === 'overture-repromote' ? { D1_INTERNAL: '1', OVERTURE_REPROMOTE_RUN_ID: countryRunId ?? '' } : {}),
       // KAN-461: the landmark cleanup reads and writes D1 through the binding only.
       ...(mode === 'landmark-cleanup' ? { D1_INTERNAL: '1', LANDMARK_CLEANUP_RUN_ID: countryRunId ?? '' } : {}),
+      // KAN-568: the area assignment reads and writes D1 through the binding only.
+      ...(mode === 'area-assign' ? { D1_INTERNAL: '1', AREA_ASSIGN_RUN_ID: countryRunId ?? '' } : {}),
       // KAN-456: an Overture refresh names the archive it replaces and the
       // release to extract (OVERTURE_PREVIOUS_SOURCE_KEY, OVERTURE_RELEASE).
       ...extraEnv,
@@ -1757,6 +1778,11 @@ function triggerBuild(
       // Nothing to undo: the run keeps its scopes, cron offers the batch again.
       await env.REGISTRY_DB.prepare(
         'UPDATE landmark_cleanup_run SET batch_worker_id = NULL, batch_lease_expires_at = NULL, last_error = ? WHERE run_id = ?',
+      ).bind('container start failed', countryRunId ?? '').run();
+    } else if (mode === 'area-assign') {
+      // Nothing to undo: the run keeps its scopes, cron offers the batch again.
+      await env.REGISTRY_DB.prepare(
+        'UPDATE area_assign_run SET batch_worker_id = NULL, batch_lease_expires_at = NULL, last_error = ? WHERE run_id = ?',
       ).bind('container start failed', countryRunId ?? '').run();
     } else {
       await env.REGISTRY_DB.prepare(
@@ -1876,6 +1902,16 @@ export default {
         continue;
       }
       triggerBuild(env, ctx, 'landmark-cleanup', run.run_id, undefined, run.run_id);
+    }
+    // KAN-568 — the area assignment, same continuation.
+    for (const run of await areaAssignRunsAwaitingBatch(env, now)) {
+      await parkExhaustedAreaAssignScopes(env, run.run_id, now);
+      const counts = await areaAssignCounts(env, run.run_id, now);
+      if (counts.claimable === 0) {
+        if (counts.running === 0) await releaseAreaAssignBatch(env, { runId: run.run_id, workerId: 'cron', now });
+        continue;
+      }
+      triggerBuild(env, ctx, 'area-assign', run.run_id, undefined, run.run_id);
     }
   },
 
@@ -2029,9 +2065,11 @@ export default {
       const statements = [
         env.REGISTRY_DB.prepare(
           `INSERT INTO curated_poi
-             (poi_id, source, source_submission_id, name, dedupe_name, lat, lng, geohash, primary_poi_type, brand, address, status, created_at, created_by, updated_at, updated_by)
-           VALUES (?, 'community', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?)`,
-        ).bind(poiId, submissionId, submission.name, submission.dedupe_name, submission.lat, submission.lng, encodeGeohash(submission.lat, submission.lng, 7), submission.poi_type, brand, submission.address, reviewedAt, reviewer, reviewedAt, reviewer),
+             (poi_id, source, source_submission_id, name, dedupe_name, lat, lng, geohash, primary_poi_type, brand, address, status, created_at, created_by, updated_at, updated_by, area_id)
+           VALUES (?, 'community', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?, ?, ?,
+                   (SELECT area_id FROM area_cell WHERE cell = ?))`,
+        // KAN-568: a place added one at a time takes its area from the cell it sits in (NULL when the cell is unknown).
+        ).bind(poiId, submissionId, submission.name, submission.dedupe_name, submission.lat, submission.lng, encodeGeohash(submission.lat, submission.lng, 7), submission.poi_type, brand, submission.address, reviewedAt, reviewer, reviewedAt, reviewer, encodeGeohash(submission.lat, submission.lng, 6)),
         ...attributes.map(attribute => env.REGISTRY_DB.prepare(
           'INSERT INTO curated_poi_attribute (poi_id, dimension, value) VALUES (?, ?, ?)',
         ).bind(poiId, attribute.dimension, attribute.value)),
@@ -2046,6 +2084,10 @@ export default {
         ).bind(crypto.randomUUID(), 'curated_poi', poiId, 'created', reviewer, JSON.stringify({ submissionId }), reviewedAt),
       ];
       await env.REGISTRY_DB.batch(statements);
+      // KAN-529: the new place may add a type to its area.
+      await refreshAreaTypes(env.REGISTRY_DB, [
+        (await env.REGISTRY_DB.prepare('SELECT area_id FROM curated_poi WHERE poi_id = ?').bind(poiId).first<{ area_id: string | null }>())?.area_id,
+      ]);
       return manualPoiJson(request, { submissionId, status: 'approved', approvedPoiId: poiId });
     }
 
@@ -2268,6 +2310,13 @@ export default {
         ).bind(crypto.randomUUID(), 'removal', submissionId, 'approved', reviewer, JSON.stringify({ targetSource: submission.target_source, targetId: submission.target_id, reason: submission.reason }), reviewedAt),
       ]);
       await sweepSuppressedPois(env.REGISTRY_DB);
+      // KAN-529: the removed place may have been the last of its type in its area.
+      const removedArea = await env.REGISTRY_DB.prepare(
+        submission.target_source === 'overture'
+          ? 'SELECT area_id FROM overture_poi WHERE overture_id = ?'
+          : 'SELECT area_id FROM curated_poi WHERE poi_id = ?',
+      ).bind(submission.target_id).first<{ area_id: string | null }>();
+      await refreshAreaTypes(env.REGISTRY_DB, [removedArea?.area_id]);
       return manualPoiJson(request, { submissionId, status: 'approved', suppressed: { source: submission.target_source, id: submission.target_id } });
     }
 
@@ -2956,8 +3005,9 @@ export default {
         if (!(LANDMARK_CLEANUP_COUNTRIES as readonly string[]).includes(countryCode)) return json({ error: 'countryCode must be PT' }, 400);
         const mode = body.mode === 'emit' ? 'emit' : body.mode === 'dry_run' ? 'dry_run' : null;
         if (!mode) return json({ error: "mode must be 'dry_run' or 'emit'" }, 400);
-        const emitFilter = body.emitFilter === undefined ? 'safe' : body.emitFilter === 'safe' || body.emitFilter === 'all' ? body.emitFilter : null;
-        if (!emitFilter) return json({ error: "emitFilter must be 'safe' or 'all'" }, 400);
+        const emitFilter = body.emitFilter === undefined ? 'safe'
+          : body.emitFilter === 'safe' || body.emitFilter === 'all' || body.emitFilter === 'reviewed' ? body.emitFilter : null;
+        if (!emitFilter) return json({ error: "emitFilter must be 'safe', 'all' or 'reviewed'" }, 400);
         const areaLimit = body.areaLimit === undefined ? undefined
           : Number.isSafeInteger(body.areaLimit) && (body.areaLimit as number) > 0 ? body.areaLimit as number : null;
         if (areaLimit === null) return json({ error: 'areaLimit must be a positive integer' }, 400);
@@ -2997,6 +3047,71 @@ export default {
         return ok ? json({ ok: true }) : json({ error: 'area is not leased by this worker' }, 409);
       }
       if (route === 'batch-release') return json({ ok: true, ...await releaseCleanupBatch(env, { runId, workerId, now }) });
+      return json({ error: 'not found' }, 404);
+    }
+
+    // KAN-568 — the area assignment as a container job (src/areaAssign.ts).
+    if (url.pathname.startsWith('/internal/area-assign/')) {
+      const internalAuthError = authenticateInternal(request, env);
+      if (internalAuthError) return internalAuthError;
+      const now = Date.now();
+      const route = url.pathname.slice('/internal/area-assign/'.length);
+      if (route === 'status' && request.method === 'GET') {
+        const status = await areaAssignStatus(env, url.searchParams.get('runId') ?? '', now);
+        return status ? json(status) : json({ error: 'no such run' }, 404);
+      }
+      if (request.method !== 'POST') return json({ error: 'not found' }, 404);
+      const body = await request.json<Record<string, unknown>>().catch(() => null);
+      if (!body) return json({ error: 'invalid JSON body' }, 400);
+      const str = (value: unknown) => (typeof value === 'string' && value.length > 0 && value.length <= 200 ? value : null);
+      if (route === 'start') {
+        const countryCode = typeof body.countryCode === 'string' ? body.countryCode.toUpperCase() : '';
+        if (!(AREA_ASSIGN_COUNTRIES as readonly string[]).includes(countryCode)) return json({ error: 'countryCode must be PT' }, 400);
+        const mode = body.mode === 'emit' ? 'emit' : body.mode === 'dry_run' ? 'dry_run' : null;
+        if (!mode) return json({ error: "mode must be 'dry_run' or 'emit'" }, 400);
+        const started = await startAreaAssign(env, {
+          countryCode, mode, sourceRunId: str(body.sourceRunId) ?? undefined, release: str(body.release) ?? undefined, now,
+          nearestMetres: body.nearestMetres === undefined ? undefined : body.nearestMetres as number,
+          tables: body.tables === undefined ? undefined : Array.isArray(body.tables) ? body.tables.map(String) : [],
+          scopeKeys: body.scopeKeys === undefined ? undefined : Array.isArray(body.scopeKeys) ? body.scopeKeys.map(String) : [],
+          excludeIds: body.excludeIds === undefined ? undefined : Array.isArray(body.excludeIds) ? body.excludeIds.map(String) : [],
+        });
+        if ('error' in started) return json({ error: started.error }, 409);
+        if (started.started) triggerBuild(env, ctx, 'area-assign', started.runId, undefined, started.runId);
+        return json({ ok: true, ...started });
+      }
+      const runId = str(body.runId);
+      const workerId = str(body.workerId);
+      if (route === 'cancel') {
+        if (!runId) return json({ error: 'runId is required' }, 400);
+        return await cancelAreaAssign(env, runId, now) ? json({ ok: true }) : json({ error: 'run is not running' }, 409);
+      }
+      if (!runId || !workerId) return json({ error: 'runId and workerId are required' }, 400);
+      if (route === 'claim') {
+        const batchSize = Number.isSafeInteger(body.batchSize) ? body.batchSize as number : AREA_ASSIGN_BATCH_SIZE;
+        const jobVersion = Number.isSafeInteger(body.jobVersion) ? body.jobVersion as number : 0;
+        return json({ ok: true, ...await claimAreaAssignBatch(env, { runId, workerId, batchSize, jobVersion, now }) });
+      }
+      if (route === 'scope-result') {
+        const scopeKey = str(body.scopeKey);
+        if (!scopeKey || (body.status !== 'completed' && body.status !== 'failed')) return json({ error: 'invalid scope-result payload' }, 400);
+        let ok: boolean;
+        if (body.status === 'completed') {
+          const fields = ['places', 'assigned', 'nearest', 'leftEmpty', 'written', 'areas'] as const;
+          if (fields.some(field => !Number.isSafeInteger(body[field]) || (body[field] as number) < 0)) {
+            return json({ error: 'counts must be non-negative integers' }, 400);
+          }
+          ok = await completeAreaAssignScope(env, {
+            runId, scopeKey, workerId, now, places: body.places as number, assigned: body.assigned as number,
+            nearest: body.nearest as number, leftEmpty: body.leftEmpty as number, written: body.written as number,
+            areas: body.areas as number, reportR2Key: str(body.reportR2Key),
+          });
+        } else {
+          ok = await failAreaAssignScope(env, { runId, scopeKey, workerId, error: typeof body.error === 'string' ? body.error : 'unknown' });
+        }
+        return ok ? json({ ok: true }) : json({ error: 'scope is not leased by this worker' }, 409);
+      }
+      if (route === 'batch-release') return json({ ok: true, ...await releaseAreaAssignBatch(env, { runId, workerId, now }) });
       return json({ error: 'not found' }, 404);
     }
 
@@ -3400,6 +3515,18 @@ export default {
         { results, placeName: areaNameForClient(place) },
         { d1: timings.d1Ms, filter: timings.filterMs, total: totalMs },
       );
+    }
+
+    // POST /poi/areas — which areas near a point hold the chosen place types close
+    // together (KAN-529). Answered from the small `area_type` summary, never from
+    // the area_type shortlist and then the chosen kinds' places in the few areas that could answer; nothing commercial or qualitative can travel through it.
+    if (url.pathname === '/poi/areas' && request.method === 'POST') {
+      const limited = await enforceUserRateLimit(caller, env.POI_RATE_LIMITER, 'poiAll');
+      if (limited) return limited;
+      const parsed = parseAreasBody(await request.json().catch(() => null));
+      if (typeof parsed === 'string') return json({ error: parsed }, 400);
+      const rows = await queryAreaTypes(env.REGISTRY_DB, parsed);
+      return json(await answerAreas(env.REGISTRY_DB, rows, parsed));
     }
 
     // GET /venues — every shopping centre with an inventory (KAN-382): id,

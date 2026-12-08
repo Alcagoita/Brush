@@ -103,6 +103,7 @@ jest.mock('../../src/hooks/useOffGridWelcomeBack', () => ({
 
 jest.mock('../../src/services/home', () => ({
   setHomeLocation: jest.fn(),
+  distanceFromHome: jest.fn(() => null),
 }));
 
 // KAN-271 — achievement/points evaluation moved server-side, behind this
@@ -144,6 +145,7 @@ jest.mock('@react-native-firebase/auth', () => ({}));
 
 const mockNavigate = jest.fn();
 jest.mock('@react-navigation/native', () => ({
+  useIsFocused: () => true,
   useNavigation: () => ({ navigate: (...args: unknown[]) => mockNavigate(...args), goBack: jest.fn() }),
   // useProximityEngine imports navigationRef.ts, which builds this once at
   // module load time regardless of whether this test ever navigates through it.
@@ -298,7 +300,7 @@ jest.mock('../../src/services/proximity', () => ({
     onUpdate(null, null, {});
     return Promise.resolve();
   }),
-  runProximitySearchOrReuseSnapshot: (...args: unknown[]) => mockRunProximitySearchOrReuseSnapshot(...args),
+  runProximitySearchOrReuseSnapshot: (...args: Parameters<typeof mockRunProximitySearchOrReuseSnapshot>) => mockRunProximitySearchOrReuseSnapshot(...args),
   getLastSearchCoords:           jest.fn().mockReturnValue(null),
   // KAN-349 — the Lantern zone's notice reads the last search's source.
   // Default: nothing has answered yet, so no line and no coverage check.
@@ -311,6 +313,7 @@ jest.mock('../../src/services/proximity', () => ({
   resumeGeofenceMonitoring:      jest.fn(),
   setPlaceContextTap:            jest.fn(),
   setNavigateToTripPlanner:      jest.fn(),
+  setLeisurePlacesListener:      jest.fn(),
   updateNotifNearbyEnabled:      jest.fn(),
   updateExitPromptPref:          jest.fn(),
   setLearnedPlaces:              jest.fn(),
@@ -335,7 +338,8 @@ const TASK = {
 /** One already-done task fixture. */
 const DONE_TASK = { ...TASK, id: 'task-done', done: true };
 
-function setupFirestoreMocks(tasks: typeof TASK[]) {
+// Any task-shaped fixture (TASK, POI_TASK, overrides); the mock just returns them.
+function setupFirestoreMocks(tasks: object[]) {
   mockGetTasksForDate.mockResolvedValue(tasks);
   mockGetCategories.mockResolvedValue([]);
   mockGetUser.mockResolvedValue(null);
@@ -382,6 +386,13 @@ describe('KAN-279 — far-away indicator wiring', () => {
 
 describe('KAN-281 — "one trip for all of these" entry row', () => {
   const TASK_ATM = { ...TASK, id: 'task-2', poi: 'atm' };
+  const { getLastSearchCoords: mockGetLastSearchCoords } =
+    jest.requireMock('../../src/services/proximity') as { getLastSearchCoords: jest.Mock };
+
+  // A completed scan with a position, so the row's only remaining gate is
+  // which tasks are eligible (KAN-563 hides it when there is no position).
+  beforeEach(() => { mockGetLastSearchCoords.mockReturnValue({ lat: 0, lng: 0 }); });
+  afterAll(() => { mockGetLastSearchCoords.mockReturnValue(null); });
 
   it('does NOT render with fewer than 2 eligible tasks', async () => {
     setupFirestoreMocks([{ ...TASK, poi: 'pharmacy' } as any]);
@@ -413,6 +424,14 @@ describe('KAN-281 — "one trip for all of these" entry row', () => {
       tasks: expect.arrayContaining([expect.objectContaining({ poi: 'pharmacy' }), expect.objectContaining({ poi: 'atm' })]),
       origin: { lat: 0, lng: 0 },
     }));
+  });
+  it('does NOT render when no position is known yet, since the tap would have nowhere to start (KAN-563)', async () => {
+    mockGetLastSearchCoords.mockReturnValue(null);
+    setupFirestoreMocks([{ ...TASK, poi: 'pharmacy' } as any, TASK_ATM as any]);
+    render(<TodayScreen />);
+    await act(async () => {});
+
+    expect(screen.queryByLabelText('One trip for all of these')).toBeNull();
   });
 });
 

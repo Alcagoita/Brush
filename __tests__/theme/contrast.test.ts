@@ -149,3 +149,29 @@ describe.each([
     expect(contrastRatio(blendHexOntoBg(p.haloUnset, HALO_UNSET_OPACITY, p.bg), p.bg)).toBeGreaterThan(1.02);
   });
 });
+
+// KAN-527 — the day card's paper. text keeps AA on it in both themes; muted
+// captions are held to the light-mode floor of 3.0:1 (owner, 2026-12-03), like
+// surface2. The paper line stays visible on the paper.
+describe.each([
+  ['darkPalette', darkPalette],
+  ['lightPalette', lightPalette],
+])('%s day card paper (KAN-527)', (_name, p) => {
+  it('text reads at ≥4.5:1 on dayPaper', () => {
+    expect(contrastRatio(p.text, p.dayPaper)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('muted reads at ≥3:1 on dayPaper', () => {
+    expect(contrastRatio(p.muted, p.dayPaper)).toBeGreaterThanOrEqual(3);
+  });
+
+  it('dayPaperLine is visibly present on dayPaper', () => {
+    expect(contrastRatio(blendOntoBg(p.dayPaperLine, p.dayPaper), p.dayPaper)).toBeGreaterThan(1.3);
+  });
+
+  // KAN-526 — the add sheet's back tab label, on either tab's colour.
+  it('tabBack reads at ≥4.5:1 on bg and on dayPaper', () => {
+    expect(contrastRatio(p.tabBack, p.bg)).toBeGreaterThanOrEqual(4.5);
+    expect(contrastRatio(p.tabBack, p.dayPaper)).toBeGreaterThanOrEqual(4.5);
+  });
+});

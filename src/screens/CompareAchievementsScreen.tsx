@@ -26,7 +26,7 @@ import { useNavigation, useRoute, type RouteProp } from '@react-navigation/nativ
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import { useTheme } from '../theme';
-import { spacing, radius as radii } from '../theme/tokens';
+import { spacing } from '../theme/tokens';
 import { ChevronLeftIcon } from '../components/AppIcon';
 import {
   getUser,

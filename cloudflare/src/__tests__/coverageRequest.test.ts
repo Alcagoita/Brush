@@ -167,7 +167,7 @@ function createFakeDb(
           }
           // KAN-440 adds the official MULTIBANCO source. These fixtures are
           // intentionally Foursquare-only unless a dedicated test supplies it.
-          if (trimmed.startsWith('SELECT source_id, dedupe_name, name, lat, lng, primary_poi_type, address, is_demo_zone')) {
+          if (trimmed.startsWith('SELECT multibanco_poi.source_id')) {
             return { results: [] as T[] };
           }
           if (trimmed.startsWith('SELECT source, source_id, visible, name_override, dedupe_name_override')) {

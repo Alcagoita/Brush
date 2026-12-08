@@ -80,6 +80,8 @@ interface Visual {
   haloToken: string;
   iconColor: string;
   label: string;
+  /** KAN-569 — an area name can be long (a union of parishes): its rest label steps down in size. */
+  fitLabel?: boolean;
   pillLabel: string;
   pillA11y: string;
   isUnset: boolean;
@@ -117,7 +119,7 @@ function getVisual(state: LanternState, palette: Palette): Visual {
       const label = state.cityName ?? COPY.lantern.outside;
       return {
         Icon: PinIcon, haloToken: palette.haloPlace, iconColor: palette.text,
-        label, pillLabel: placesPill, pillA11y: COPY.lantern.placesPillA11y(label),
+        label, fitLabel: true, pillLabel: placesPill, pillA11y: COPY.lantern.placesPillA11y(label),
         ...lit,
       };
     }
@@ -229,6 +231,14 @@ function Pill({
   );
 }
 
+/** Rest-label size for a name of this length: the full 32.4 for a short name, then two steps down to a 22 floor (KAN-569). */
+export function restLabelSize(label: string): number {
+  const length = [...label].length;
+  if (length <= 12) { return 32.4; }
+  if (length <= 22) { return 26; }
+  return 22;
+}
+
 export interface LanternProps {
   state: LanternState;
   /** Pill press handler. The unset state should navigate to HomeAddress; other
@@ -280,6 +290,10 @@ export default function Lantern({
         : notice === 'nothingInCentre' ? COPY.lantern.nothingInCentre
           : null;
 
+  const restSize = v.fitLabel ? restLabelSize(v.label) : null;
+  const restLabelFit = restSize == null ? null
+    : { fontSize: restSize, letterSpacing: -0.025 * restSize, lineHeight: Math.round(restSize * 1.05) };
+
   // ── Rest layout — centred column ──
   const restContent = (
     <>
@@ -290,7 +304,10 @@ export default function Lantern({
       />
       <View style={styles.restLabelRow}>
         <Text
-          style={[styles.restLabel, themedStyles.restLabel]}
+          style={[
+            styles.restLabel, themedStyles.restLabel,
+            restLabelFit,
+          ]}
           numberOfLines={2}
           accessibilityRole="text">
           {v.label}

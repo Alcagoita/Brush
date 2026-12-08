@@ -29,6 +29,7 @@ jest.mock('../../src/services/habitatCache', () => ({
 
 import {
   findClusterLeisure,
+  findLeisureAt,
   LEISURE_NEAR_STOP_RADIUS_M,
 } from '../../src/services/clusterLeisure';
 import type { NearbyPlace } from '../../src/services/maps';
@@ -293,5 +294,57 @@ describe('findClusterLeisure — cost', () => {
   it('asks the cache not to cap leisure candidates before ranking sees them', () => {
     findClusterLeisure(makeBundle());
     expect(mockQueryHabitatCache.mock.calls[0][4]).toEqual({ maxResultsPerType: null });
+  });
+});
+
+describe('findLeisureAt — KAN-418, the landmark line in a day out', () => {
+  const at = { lat: 0, lng: 0 };
+  const near = (id: string, name: string, metres: number, extra: Partial<NearbyPlace> = {}) =>
+    makePlace({ placeId: id, name, lat: latOffset(metres), lng: 0, ...extra });
+
+  it('returns exactly one place when several qualify: larger footprint first, then nearest', () => {
+    const found = findLeisureAt({
+      park: [near('a', 'Jardim A', 30), near('b', 'Jardim B', 60, { footprintAreaM2: 5_000 })],
+      museum: [near('c', 'Museu C', 10)],
+    }, at);
+    expect(found?.place.name).toBe('Jardim B');
+    const tie = findLeisureAt({ park: [near('a', 'Jardim A', 60), near('c', 'Jardim C', 20)] }, at);
+    expect(tie?.place.name).toBe('Jardim C');
+  });
+
+  it('is silent when nothing qualifies: out of range, unnamed, not a leisure type', () => {
+    expect(findLeisureAt({}, at)).toBeNull();
+    expect(findLeisureAt({ park: [near('a', 'Jardim', LEISURE_NEAR_STOP_RADIUS_M + 20)] }, at)).toBeNull();
+    expect(findLeisureAt({ park: [near('a', 'Park', 10)] }, at)).toBeNull();
+    expect(findLeisureAt({ park: [near('a', '  ', 10)] }, at)).toBeNull();
+    expect(findLeisureAt({ pharmacy: [near('a', 'Farmácia Central', 10)] }, at)).toBeNull();
+  });
+
+  it('skips a kind the day already carries, and holds to one place when asked', () => {
+    const places = { historical_landmark: [near('t', 'Torre', 10)], park: [near('p', 'Jardim', 20)] };
+    expect(findLeisureAt(places, at, { skipTypes: ['historical_landmark'] })?.place.name).toBe('Jardim');
+    expect(findLeisureAt(places, at, { onlyPlaceId: 't' })?.place.name).toBe('Torre');
+    expect(findLeisureAt(places, at, { onlyPlaceId: 'gone' })).toBeNull();
+  });
+
+  it('issues no request of its own: it reads what it is given and nothing else', () => {
+    findLeisureAt({ park: [near('a', 'Jardim', 10)] }, at);
+    expect(mockQueryHabitatCache).not.toHaveBeenCalled();
+  });
+
+  it('uses only physical signals: no popularity, rating, review or quality field', () => {
+    const src = require('fs').readFileSync(require('path').join(__dirname, '../../src/services/clusterLeisure.ts'), 'utf8');
+    const code = src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    expect(code).not.toMatch(/popular|rating|review|score|sponsor|partner|bid\b|revenue/i);
+    const { footprintAreaM2, ...rest } = makePlace({ footprintAreaM2: 1 });
+    expect(Object.keys(rest).join()).not.toMatch(/popular|rating|review|score/i);
+    expect(footprintAreaM2).toBe(1);
+  });
+
+  it('leaves the errand-bundle behaviour alone and adds nothing to PoiType', () => {
+    expect([...CLUSTER_LEISURE_TYPES]).toEqual(['park', 'museum', 'aquarium', 'historical_landmark', 'tourist_attraction']);
+    const { ALL_POI_TYPES } = require('../../src/types');
+    // KAN-418 adds no PoiType: the catalog is the 93 types it was; KAN-578 adds one (heritage_landmark).
+    expect(ALL_POI_TYPES).toHaveLength(94);
   });
 });

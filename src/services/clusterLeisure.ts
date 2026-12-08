@@ -35,6 +35,7 @@ import { queryHabitatCache } from './habitatCache';
 import { CLUSTER_LEISURE_TYPES } from '../types';
 import type { ClusterLeisureType } from '../types';
 import type { ErrandBundle } from './errandBundles';
+import type { PlacesMap } from './proximity';
 
 /**
  * How close a leisure place must be to one of the cluster's stops to be worth
@@ -122,6 +123,48 @@ export function findClusterLeisure(bundle: ErrandBundle): ClusterLeisureSuggesti
     return best;
   } catch (err) {
     console.warn('[clusterLeisure] findClusterLeisure failed', err);
+    return null;
+  }
+}
+
+/**
+ * KAN-418 — the one leisure place right where the user stands during a day
+ * out, or null. The same physical rules as findClusterLeisure, pointed at the
+ * user's own settled position instead of an errand cluster's stops:
+ *  - candidates come only from `places`, the proximity engine's own last
+ *    settled results (cache-only: no request of this module's own)
+ *  - only CLUSTER_LEISURE_TYPES, with a real name, within
+ *    LEISURE_NEAR_STOP_RADIUS_M of `at`
+ *  - a type the day's own lines already carry is never mentioned: that is the
+ *    user's task, not a discovery (`skipTypes`)
+ *  - `onlyPlaceId` holds the mention to the place already shown, so a day
+ *    never swaps one landmark for another
+ *  - footprint tier, then distance; exactly one result
+ *
+ * Same commercial neutrality as the rest of this file: no partner, rating,
+ * popularity or review input exists on this path. Never throws.
+ */
+export function findLeisureAt(
+  places: PlacesMap,
+  at: { lat: number; lng: number },
+  opts: { skipTypes?: readonly string[]; onlyPlaceId?: string | null } = {},
+): ClusterLeisureSuggestion | null {
+  try {
+    let best: ClusterLeisureSuggestion | null = null;
+    for (const type of CLUSTER_LEISURE_TYPES) {
+      if (opts.skipTypes?.includes(type)) { continue; }
+      for (const place of places[type] ?? []) {
+        if (opts.onlyPlaceId && place.placeId !== opts.onlyPlaceId) { continue; }
+        if (!hasRealName(place, type)) { continue; }
+        const dist = getDistanceMeters(at.lat, at.lng, place.lat, place.lng);
+        if (dist > LEISURE_NEAR_STOP_RADIUS_M) { continue; }
+        const candidate = { place, type, distanceToStopMeters: dist };
+        if (!best || compareSuggestions(candidate, best) < 0) { best = candidate; }
+      }
+    }
+    return best;
+  } catch (err) {
+    console.warn('[clusterLeisure] findLeisureAt failed', err);
     return null;
   }
 }

@@ -11,7 +11,7 @@
 let _netInfoListener: ((state: { isConnected: boolean }) => void) | null = null;
 let _mockIsConnected = true;
 
-const mockNetInfoFetch = jest.fn(() => Promise.resolve({ isConnected: _mockIsConnected }));
+const mockNetInfoFetch = jest.fn((..._args: unknown[]) => Promise.resolve({ isConnected: _mockIsConnected }));
 const mockNetInfoAddEventListener = jest.fn((cb: (state: { isConnected: boolean }) => void) => {
   _netInfoListener = cb;
   return jest.fn(); // unsubscribe
@@ -21,7 +21,7 @@ jest.mock('@react-native-community/netinfo', () => ({
   __esModule: true,
   default: {
     fetch:            (...args: unknown[]) => mockNetInfoFetch(...args),
-    addEventListener: (...args: unknown[]) => mockNetInfoAddEventListener(...args),
+    addEventListener: (...args: Parameters<typeof mockNetInfoAddEventListener>) => mockNetInfoAddEventListener(...args),
   },
 }));
 
@@ -83,7 +83,6 @@ import {
   runProximitySearch,
   resetProximityState,
   __getPendingQueue,
-  __clearPendingQueue,
   __setNetInfoUnsubscribe,
 } from '../../src/services/proximity';
 import { Task } from '../../src/types';

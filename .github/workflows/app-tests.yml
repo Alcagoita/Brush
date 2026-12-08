@@ -1,0 +1,52 @@
+# KAN-561. The app's unit tests (Jest), lint (ESLint) and type check on every
+# pull request into develop or main. No secrets: Firebase and native modules
+# are mocked (jest.setup.js, __mocks__/), and the git-ignored src/config/keys.ts
+# resolves to keys.example.ts in Jest (KAN-548).
+name: app-tests
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - 'src/**'
+      - '__tests__/**'
+      - '__mocks__/**'
+      - 'App.tsx'
+      - 'index.js'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'patches/**'
+      - 'scripts/**'
+      - 'jest.config.js'
+      - 'jest.setup.js'
+      - 'babel.config.js'
+      - 'tsconfig.json'
+      - '.eslintrc.js'
+      - '.github/workflows/app-tests.yml'
+  push:
+    branches: [develop]
+permissions:
+  contents: read
+concurrency:
+  group: app-tests-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install
+        run: npm ci --no-audit --no-fund
+      - name: Unit tests (Jest)
+        run: npx jest --ci
+      - name: Lint (ESLint)
+        run: npm run lint
+      # Blocking since KAN-564 cleared develop's type errors.
+      - name: Type check (tsc)
+        run: npx tsc --noEmit -p tsconfig.json

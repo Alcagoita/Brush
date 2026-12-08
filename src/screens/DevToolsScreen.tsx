@@ -15,6 +15,7 @@ import {
 } from 'react-native';
 import { getCrashlytics, crash, log, recordError, setAttribute } from '@react-native-firebase/crashlytics';
 import { useTheme } from '../theme';
+import { DayCard, DayCardFooterText, DayCardRow, DayCardText, DayLine } from '../components/day';
 
 // Deliberate fixed terminal palette for the diagnostic log console below —
 // a raw black/lime console readout, not themed brand UI (dev-only, __DEV__ gated).
@@ -27,7 +28,7 @@ const TERMINAL = {
 /* eslint-enable no-restricted-syntax */
 
 export default function DevToolsScreen() {
-  const { palette } = useTheme();
+  const { palette, dark, setDark } = useTheme();
   const [log_output, setLog] = useState<string[]>([]);
 
   function addLog(msg: string) {
@@ -106,6 +107,47 @@ export default function DevToolsScreen() {
         <Text style={[styles.buttonHint, { color: palette.muted }]}>Sets test_key=dev_value on the session</Text>
       </TouchableOpacity>
 
+      {/* KAN-527 — the day card in all four states and the row, for the owner's review. */}
+      <Text style={[styles.subheading, { color: palette.muted }]}>Day card (KAN-527)</Text>
+
+      <TouchableOpacity
+        style={[styles.button, { backgroundColor: palette.surface, borderColor: palette.line }]}
+        onPress={() => setDark(!dark)}>
+        <Text style={[styles.buttonText, { color: palette.text }]}>Switch to {dark ? 'light' : 'dark'}</Text>
+        <Text style={[styles.buttonHint, { color: palette.muted }]}>Review the card in both themes</Text>
+      </TouchableOpacity>
+
+      <Text style={[styles.previewLabel, { color: palette.muted }]}>making</Text>
+      <DayCard state="making" date="2026-12-12" place="Belém" caption="Afternoon" onPressDate={() => addLog('Change day pressed')}>
+        <DayLine title="Pastéis de nata" sub="Café" />
+        <DayLine title="A playground for the kids" sub="Playground" />
+      </DayCard>
+
+      <Text style={[styles.previewLabel, { color: palette.muted }]}>waiting</Text>
+      <DayCard state="waiting" date="2026-12-12" place="Belém" caption="Saturday afternoon" accessibilitySummary="Four things" onPress={() => addLog('Waiting card pressed')}>
+        <DayCardText muted>Four things</DayCardText>
+      </DayCard>
+
+      <Text style={[styles.previewLabel, { color: palette.muted }]}>live</Text>
+      <DayCard state="live" date="2026-12-12" place="Belém" caption="This afternoon">
+        <DayLine title="Pastéis de nata" sub="Café" brushed />
+        <DayLine title="A playground for the kids" sub="There's one a short walk from here" onToggle={() => addLog('Line toggled')} />
+        <DayLine title="See the Torre" />
+      </DayCard>
+
+      <Text style={[styles.previewLabel, { color: palette.muted }]}>memory</Text>
+      <DayCard
+        state="memory"
+        date="2026-12-12"
+        place="Belém"
+        caption="Saturday afternoon"
+        footer={<DayCardFooterText>Anything else from today?</DayCardFooterText>}>
+        <DayCardText>You brushed three things. You were near the Torre and Jerónimos.</DayCardText>
+      </DayCard>
+
+      <Text style={[styles.previewLabel, { color: palette.muted }]}>row</Text>
+      <DayCardRow date="2026-12-12" title="Belém on Saturday" sub="Four things" onPress={() => addLog('Row pressed')} />
+
       {log_output.length > 0 && (
         <View style={[styles.logBox, { backgroundColor: TERMINAL.bg }]}>
           <Text style={[styles.logTitle, { color: TERMINAL.title }]}>Output</Text>
@@ -152,6 +194,11 @@ const styles = StyleSheet.create({
   },
   buttonHint: {
     fontSize: 12,
+  },
+  previewLabel: {
+    fontSize: 12,
+    marginTop: 16,
+    marginBottom: 6,
   },
   logBox: {
     marginTop: 24,

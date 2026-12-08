@@ -193,3 +193,151 @@ describe('countWord (KAN-520)', () => {
     expect(COPY.notification.centreBody(2)).toBe('Duas à espera aqui. Mostro-te os pisos.');
   });
 });
+
+describe('COPY — a day out (KAN-414)', () => {
+  afterEach(() => {
+    setCopyLanguage('en');
+  });
+
+  function strings(): string[] {
+    const block = COPY.goOut as Record<string, unknown>;
+    const numberFirst = new Set(['knownCount', 'bringAlong']);
+    return Object.entries(block).map(([key, value]) => {
+      if (typeof value !== 'function') { return String(value); }
+      const fn = value as (...a: unknown[]) => string;
+      return numberFirst.has(key) ? fn(3, 'Belém') : fn('Florist', 'Belém');
+    });
+  }
+
+  it('has the same keys in en and pt-PT', () => {
+    const en = Object.keys(COPY.goOut).sort();
+    setCopyLanguage('pt-PT');
+    expect(Object.keys(COPY.goOut).sort()).toEqual(en);
+  });
+
+  it.each(['en', 'pt-PT'] as const)('never says outing, plan, planner or itinerary in %s', lang => {
+    setCopyLanguage(lang);
+    for (const text of strings()) {
+      expect(text).not.toMatch(/outing|\bplan|planner|itinerar|passeio|plano|roteiro/i);
+    }
+  });
+
+  it('counts in words and keeps the singular, around the place (KAN-573)', () => {
+    expect(COPY.goOut.knownCount(1, 'Belém')).toBe('I know one around Belém.');
+    expect(COPY.goOut.knownCount(3, 'Belém')).toBe('I know three around Belém.');
+    expect(COPY.goOut.knownCount(12, 'Belém')).toBe('I know 12 around Belém.');
+    expect(COPY.goOut.knownPlenty('Belém')).toBe('I know plenty around Belém.');
+    expect(COPY.goOut.noneKnown('Florist', 'Belém')).toBe("I don't know a florist around Belém yet.");
+    expect(COPY.goOut.noneKnown('ATM', 'Belém')).toBe("I don't know an ATM around Belém yet.");
+    // KAN-578: the landmark kinds are plural on chips, singular in a sentence.
+    expect(COPY.goOut.noneKnown(COPY.poiCatalogSingular.heritage_landmark!, 'Belém')).toBe("I don't know a historic place around Belém yet.");
+    expect(COPY.goOut.noneKnown(COPY.poiCatalogSingular.historical_landmark!, 'Belém')).toBe("I don't know a landmark around Belém yet.");
+    expect(COPY.goOut.bringAlong(1)).toBe('I found one thing on your list you can do there');
+    expect(COPY.goOut.bringAlong(2)).toBe('I found two things on your list you can do there');
+    setCopyLanguage('pt-PT');
+    // No preposition before a name in pt-PT: "por lá" ahead, "por aqui" standing there.
+    expect(COPY.goOut.knownCount(1, 'Porto')).toBe('Conheço um sítio por lá.');
+    expect(COPY.goOut.knownCount(2, 'Porto', true)).toBe('Conheço dois sítios por aqui.');
+    expect(COPY.goOut.knownPlenty('Porto')).toBe('Conheço muitos sítios por lá.');
+    expect(COPY.goOut.noneKnown('Farmácia', 'Porto', true)).toBe('Ainda não conheço nenhum sítio destes por aqui.');
+    expect(COPY.goOut.bringAlong(1)).toBe('Encontrei uma coisa da tua lista que podes fazer lá');
+    expect(COPY.goOut.bringAlong(2)).toBe('Encontrei duas coisas da tua lista que podes fazer lá');
+  });
+
+  it.each(['knownCount', 'knownPlenty', 'noneKnown', 'keptHere', 'keptSoon', 'keptLater'] as const)(
+    'never puts a preposition right before the place name in pt-PT: %s', key => {
+      setCopyLanguage('pt-PT');
+      const fn = COPY.goOut[key] as (...a: unknown[]) => string;
+      const line = key === 'knownCount' ? fn(3, 'Porto') : key.startsWith('kept') && key !== 'keptHere' ? fn('Sábado', 'Porto') : fn('Porto', 'Porto');
+      expect(line).not.toMatch(/\b(em|de|a|por|para|no|na|do|da|ao) Porto\b/);
+    });
+
+  it('starts the morning notification with the day itself (KAN-573)', () => {
+    expect(COPY.goOut.morningBody(0)).toBe("Today's the day.");
+    expect(COPY.goOut.morningBody(2)).toBe("Today's the day. Two things waiting.");
+    setCopyLanguage('pt-PT');
+    expect(COPY.goOut.morningBody(0)).toBe('É hoje.');
+    expect(COPY.addSheetTabs.goOutA11y).toBe('Ir a algum lado');
+  });
+
+  it.each(['en', 'pt-PT'] as const)('carries no banned UI word in %s (CLAUDE.md Voice)', lang => {
+    setCopyLanguage(lang);
+    const banned = /\b(poi|cache|snapshot|mode|geofence|optimi[sz]e|itinerary|overdue|missed|skipped|expired|deadline|edit|manage|archive|history|best|optimal|recommended)\b/i;
+    const text = [
+      ...strings(),
+      ...Object.values(COPY.goOut.find).map(v => {
+        if (typeof v !== 'function') { return String(v); }
+        const fn = v as (...a: unknown[]) => string;
+        // Number-led lines first; the word-led ones (partial, cityFirst, areaA11y) take words.
+        try { return fn(3, 10, null, false); } catch { return fn('cafes', 'bakery', 'About 1 km'); }
+      }),
+    ];
+    for (const line of text) {
+      expect(line).not.toMatch(banned);
+      // "Passeio" only as the tab label.
+      expect(line).not.toMatch(/passeio/i);
+    }
+  });
+});
+
+describe('COPY — a day out on its day (KAN-415)', () => {
+  afterEach(() => {
+    setCopyLanguage('en');
+  });
+
+  it('has the same keys in en and pt-PT', () => {
+    const en = Object.keys(COPY.dayLive).sort();
+    setCopyLanguage('pt-PT');
+    expect(Object.keys(COPY.dayLive).sort()).toEqual(en);
+  });
+
+  it.each(['en', 'pt-PT'] as const)('never says outing, plan, planner or itinerary in %s (AC 14)', lang => {
+    setCopyLanguage(lang);
+    const texts = Object.values(COPY.dayLive).flatMap(value => (
+      typeof value === 'function' ? (['morning', 'afternoon', 'evening'] as const).map(part => value(part)) : [value]
+    ));
+    for (const text of texts) {
+      expect(text).not.toMatch(/outing|\bplan|planner|itinerar|passeio|plano|roteiro/i);
+    }
+  });
+
+  it('ends the day in the words of the ticket', () => {
+    expect(COPY.dayLive.end).toBe("That's the day");
+    expect(COPY.dayLive.windowAfternoon).toBe('This afternoon');
+    setCopyLanguage('pt-PT');
+    expect(COPY.dayLive.end).toBe('Por hoje é tudo');
+    expect(COPY.dayLive.windowAfternoon).toBe('Esta tarde');
+    expect(COPY.dayLive.noWindow).toBe('Hoje');
+  });
+});
+
+describe('COPY — days out in the Trips tab (KAN-417)', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  const strings = () => [
+    COPY.places.emptyPlanned,
+    COPY.places.dayThings(1), COPY.places.dayThings(4), COPY.places.dayThings(12),
+    COPY.places.dayWhen('Saturday'), COPY.places.dayWhen('Saturday', 'afternoon'), COPY.places.dayWhen('Saturday', 'allDay'),
+    COPY.places.forgetDayConfirm,
+  ];
+
+  it.each(['en', 'pt-PT'] as const)('never says outing, plan, planner or itinerary in %s (AC 12)', lang => {
+    setCopyLanguage(lang);
+    for (const text of strings()) {
+      expect(text).toBeTruthy();
+      expect(text).not.toMatch(/outing|\bplan|planner|itinerar|passeio|plano|roteiro/i);
+    }
+  });
+
+  it('says the waiting card in both languages', () => {
+    expect(COPY.places.dayThings(4)).toBe('Four things');
+    expect(COPY.places.dayThings(1)).toBe('One thing');
+    expect(COPY.places.dayWhen('Saturday', 'afternoon')).toBe('Saturday afternoon');
+    expect(COPY.places.emptyPlanned).toBe("Tell me where you're going and I'll get to know it first.");
+    setCopyLanguage('pt-PT');
+    expect(COPY.places.dayThings(4)).toBe('Quatro coisas');
+    expect(COPY.places.dayThings(1)).toBe('Uma coisa');
+    expect(COPY.places.dayWhen('Sábado', 'afternoon')).toBe('Sábado à tarde');
+    expect(COPY.places.emptyPlanned).toBe('Diz-me para onde vais e eu fico a conhecer primeiro.');
+  });
+});

@@ -270,7 +270,7 @@ export default function FriendPickerSheet({
 }
 
 const styles = StyleSheet.create({
-  scrim: { ...StyleSheet.absoluteFillObject },
+  scrim: { ...StyleSheet.absoluteFill },
   wrapper: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
     borderTopLeftRadius:  20,

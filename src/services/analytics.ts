@@ -24,7 +24,11 @@ export type AnalyticsEvent =
   | 'errand_bundle_leisure_keep'
   | 'errand_bundle_leisure_tickets'
   | 'trip_suggestion_open'
-  | 'trip_suggestion_dismiss';
+  | 'trip_suggestion_dismiss'
+  // KAN-528: never a place name or a coordinate.
+  | 'find_place_started'
+  | 'find_place_answered'
+  | 'find_place_chosen';
 
 type EventParams = Record<string, string | number | boolean>;
 

@@ -9,6 +9,7 @@
  *   - No duplicate types in catalog
  */
 
+import { setCopyLanguage } from '../../src/constants/copy';
 import {
   POI_CATALOG, POI_GEOFENCE_RADIUS, POI_GOOGLE_TYPES, PoiType,
   QUICK_ACTIONABLE_POI_TYPES, isQuickActionablePoiType, poiCatalogLabel,
@@ -24,6 +25,8 @@ const ALL_BUILT_IN_TYPES: PoiType[] = [
   // KAN-411
   'phone_repair', 'shoe_repair', 'clothing_repair', 'lottery', 'tobacco', 'tea', 'juice',
   'locksmith',
+  // KAN-432
+  'mini_market', 'luggage_storage',
   // KAN-502
   'motoring_services',
   // KAN-510
@@ -38,7 +41,7 @@ const ALL_BUILT_IN_TYPES: PoiType[] = [
   'amusement_park', 'aquarium', 'art_gallery', 'beach',
   'botanical_garden', 'bowling_alley', 'brewery', 'campground',
   'casino', 'cemetery', 'church', 'community_center',
-  'cultural_center', 'golf_course', 'hiking_area', 'historical_landmark',
+  'cultural_center', 'golf_course', 'hiking_area', 'historical_landmark', 'heritage_landmark',
   'mosque', 'museum', 'night_club', 'rv_park',
   'spa', 'stadium', 'synagogue', 'tennis_court',
   'tourist_attraction', 'water_park', 'winery', 'zoo',
@@ -49,7 +52,7 @@ const ALL_BUILT_IN_TYPES: PoiType[] = [
 ];
 
 const QUICK_ACTIONABLE_TYPES: PoiType[] = [
-  'supermarket', 'pharmacy', 'atm', 'cafe', 'restaurant', 'store', 'tobacco',
+  'supermarket', 'mini_market', 'pharmacy', 'atm', 'cafe', 'restaurant', 'store', 'tobacco',
   'florist', 'bakery', 'ice_cream', 'park', 'gym', 'bar', 'library',
 ];
 
@@ -119,7 +122,7 @@ describe('POI_GOOGLE_TYPES', () => {
       'amusement_park', 'aquarium', 'art_gallery', 'beach',
       'botanical_garden', 'bowling_alley', 'brewery', 'campground',
       'casino', 'cemetery', 'church', 'community_center',
-      'cultural_center', 'golf_course', 'hiking_area', 'historical_landmark',
+      'cultural_center', 'golf_course', 'hiking_area', 'historical_landmark', 'heritage_landmark',
       'mosque', 'museum', 'night_club', 'rv_park',
       'spa', 'stadium', 'synagogue', 'tennis_court',
       'tourist_attraction', 'water_park', 'winery', 'zoo',
@@ -137,6 +140,8 @@ describe('POI_GOOGLE_TYPES', () => {
       'pet_sitting',
       // KAN-511.
       'real_estate_agency',
+      // KAN-432.
+      'mini_market', 'luggage_storage',
     ];
     const googleBackedTypes = ALL_BUILT_IN_TYPES.filter(
       type => !notGoogleBacked.includes(type),
@@ -149,5 +154,21 @@ describe('POI_GOOGLE_TYPES', () => {
     expect(POI_GOOGLE_TYPES.currency_exchange).toBeUndefined();
     expect(POI_GOOGLE_TYPES.money_transfer).toBeUndefined();
     expect(POI_GOOGLE_TYPES.financial_service).toBeUndefined();
+  });
+});
+
+describe('Historic sites (KAN-578)', () => {
+  it('is a taggable type of its own beside the broad landmark, with its own id', () => {
+    const types = POI_CATALOG.map(entry => entry.type);
+    expect(types).toContain('heritage_landmark');
+    expect(types).toContain('historical_landmark');
+    expect('heritage_landmark').not.toBe('historical_landmark');
+  });
+  it('reads differently in both languages, so the two chips are not mistaken for each other', () => {
+    for (const language of ['en', 'pt-PT'] as const) {
+      setCopyLanguage(language);
+      expect(poiCatalogLabel('heritage_landmark')).not.toBe(poiCatalogLabel('historical_landmark'));
+    }
+    setCopyLanguage('en');
   });
 });

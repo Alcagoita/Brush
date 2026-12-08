@@ -30,7 +30,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { useTheme } from '../theme';
-import { radius, spacing } from '../theme/tokens';
+import { spacing } from '../theme/tokens';
 import { logTap } from '../services/analytics';
 import {
   CheckIcon,

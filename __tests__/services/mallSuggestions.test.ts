@@ -159,3 +159,21 @@ describe('KAN-475 haircut tasks in a centre', () => {
     expect(unitSolvesTask(task('b', 'Get a haircut', 'barber'), BARBER)).toBe(true);
   });
 });
+
+describe('a live day out inside a centre (KAN-415, AC 6)', () => {
+  it("puts the day's task first on the same floor, and drops nothing", () => {
+    const rows = buildMallRows(
+      [task('mine', 'Shirt', 'store'), task('day', 'Shirt for the day', 'store', { outingId: 'o-1' })],
+      byType([ZARA_1]), [], 'o-1',
+    );
+    expect(rows.map(r => r.task.id)).toEqual(['day', 'mine']);
+  });
+
+  it('still puts a lower floor first, whoever it belongs to', () => {
+    const rows = buildMallRows(
+      [task('day', 'Shirt for the day', 'store', { outingId: 'o-1' }), task('coffee', 'Coffee', 'cafe')],
+      byType([ZARA_1, PANS]), [], 'o-1',
+    );
+    expect(rows.map(r => r.task.id)).toEqual(['coffee', 'day']);
+  });
+});
