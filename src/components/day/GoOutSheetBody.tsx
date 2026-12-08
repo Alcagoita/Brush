@@ -20,7 +20,7 @@ import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-nati
 import { useTheme } from '../../theme';
 import { fonts, radius } from '../../theme/tokens';
 import { COPY } from '../../constants/copy';
-import { placeTypeLabel } from './placeTypeLabel';
+import { placeTypeLabel, placeTypeLabelSingular } from './placeTypeLabel';
 import { addLocalDays, dayDateParts, todayISO } from '../../utils/date';
 import { AreaIcon, CheckIcon, ChevronRightIcon, CloseIcon, PinIcon, PoiIcon } from '../AppIcon';
 import FadeIn from './FadeIn';
@@ -468,7 +468,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                   <DayLine
                     bare
                     title={line.title}
-                    sub={line.poi ? answerFor(line, placeTypeLabel(line.poi)) : undefined}
+                    sub={line.poi ? answerFor(line, placeTypeLabelSingular(line.poi)) : undefined}
                     fadeSub
                   />
                 </View>

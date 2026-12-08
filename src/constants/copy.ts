@@ -928,6 +928,12 @@ const en = {
   // ─── Built-in POI catalog labels (KAN-252) — read live via
   // poiCatalogLabel(type) in types/index.ts, same reasoning as categories
   // above. ─────────────────────────────────────────────────────────────────
+  // KAN-578. The two landmark kinds read as plurals on chips ("Landmarks", "Historic sites");
+  // a sentence about one place needs the singular. Types not listed read as their catalog label.
+  poiCatalogSingular: {
+    historical_landmark: 'Landmark',
+    heritage_landmark:   'Historic place',
+  } as Partial<Record<string, string>>,
   poiCatalog: {
     // KAN-408 — Nature and Landmarks.
     viewpoint:                            'Viewpoint',
@@ -2330,6 +2336,10 @@ const ptPT: typeof en = {
     personal: 'Pessoal',
   },
 
+  poiCatalogSingular: {
+    historical_landmark: 'Ponto de interesse',
+    heritage_landmark:   'Local histórico',
+  } as Partial<Record<string, string>>,
   poiCatalog: {
     // KAN-408 — Nature and Landmarks.
     viewpoint:                            'Miradouro',
