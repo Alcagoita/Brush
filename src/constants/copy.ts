@@ -2363,7 +2363,7 @@ const ptPT: typeof en = {
     golf_course:                          'Campo de golfe',
     hiking_area:                          'Percurso pedestre',
     historical_landmark:                  'Pontos de interesse',
-    heritage_landmark:                    'Património histórico',
+    heritage_landmark:                    'Locais históricos',
     mosque:                               'Mesquita',
     museum:                               'Museu',
     night_club:                           'Discoteca',
