@@ -8,6 +8,8 @@
 -- and after curated places change type or area: `d1 execute --remote --file`.
 -- The distance is a rough planar one (longitude scaled by cos 39 deg, Portugal):
 -- it only picks which member is nearest the centre.
+-- KAN-578: a place that carries the Historic second type (`heritage_landmark`) is not counted under
+-- `historical_landmark` here: the Landmarks chip is the rest, the Historic chip is those.
 DELETE FROM area_type;
 INSERT INTO area_type (area_id, poi_type, members, lat, lng)
 SELECT area_id, poi_type, members, lat, lng FROM (
@@ -25,16 +27,19 @@ SELECT area_id, poi_type, members, lat, lng FROM (
       LEFT JOIN poi_source_correction c ON c.source = 'overture' AND c.source_id = p.overture_id
      WHERE p.area_id IS NOT NULL AND p.retired_in_release IS NULL
        AND (c.visible IS NULL OR c.visible <> 0)
+       AND NOT (t.poi_type = 'historical_landmark' AND EXISTS (SELECT 1 FROM overture_poi_type h WHERE h.overture_id = p.overture_id AND h.poi_type = 'heritage_landmark'))
     UNION ALL
     SELECT area_id, primary_poi_type, lat, lng
       FROM curated_poi
      WHERE status = 'active' AND area_id IS NOT NULL AND poi_id NOT LIKE 'multibanco:%'
+       AND NOT (primary_poi_type = 'historical_landmark' AND EXISTS (SELECT 1 FROM curated_poi_attribute h WHERE h.poi_id = curated_poi.poi_id AND h.dimension = 'poi_type' AND h.value = 'heritage_landmark'))
     UNION ALL
     SELECT p.area_id, x.value, p.lat, p.lng
       FROM curated_poi p
       JOIN curated_poi_attribute x ON x.poi_id = p.poi_id AND x.dimension = 'poi_type'
      WHERE p.status = 'active' AND p.area_id IS NOT NULL AND p.poi_id NOT LIKE 'multibanco:%'
        AND x.value <> p.primary_poi_type
+       AND NOT (x.value = 'historical_landmark' AND EXISTS (SELECT 1 FROM curated_poi_attribute h WHERE h.poi_id = p.poi_id AND h.dimension = 'poi_type' AND h.value = 'heritage_landmark'))
     UNION ALL
     SELECT area_id, primary_poi_type, lat, lng
       FROM multibanco_poi

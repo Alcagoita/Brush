@@ -905,6 +905,8 @@ describe('not sure where (KAN-528)', () => {
     expect(screen.getByText(COPY.goOut.find.question)).toBeTruthy();
     expect(screen.getByTestId('go-out-kind-playground')).toBeTruthy();
     expect(screen.getByTestId('go-out-kind-historical_landmark')).toBeTruthy();
+    // KAN-578: Historic sites is its own chip beside Landmarks.
+    expect(screen.getByTestId('go-out-kind-heritage_landmark')).toBeTruthy();
     // Before any chip the app says what it will do.
     expect(screen.getByText(COPY.goOut.find.pickToLook)).toBeTruthy();
     expect(screen.queryByText(COPY.goOut.find.takesLonger)).toBeNull();

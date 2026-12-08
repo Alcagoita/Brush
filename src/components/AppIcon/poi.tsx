@@ -214,6 +214,7 @@ export const GOOGLE_TYPE_ICON: Record<string, string> = {
   garden:               'park',
   hiking_area:          'park',
   historical_landmark:  'park',
+  heritage_landmark:    'park',
   marina:               'park',
   national_park:        'park',
   natural_feature:      'park',
@@ -912,6 +913,12 @@ export function PoiIcon({ type, color, size = 24 }: PoiIconProps) {
           <Path d="M4 20V10l8-5 8 5v10z" stroke={color} strokeWidth={1.6} {...S} /><Circle cx="9.5" cy="14" r="1.4" stroke={color} strokeWidth={1.6} {...S} /><Circle cx="14.5" cy="14" r="1.4" stroke={color} strokeWidth={1.6} {...S} />
         </Svg>
       );
+    case 'heritage_landmark':
+      return (
+        <Svg {...p}>
+          <Path d="M4 20V7h3v2h2V7h2v2h2V7h3v13z" stroke={color} strokeWidth={1.6} {...S} /><Path d="M10 20v-4h4v4" stroke={color} strokeWidth={1.6} {...S} />
+        </Svg>
+      );
     case 'historical_landmark':
       return (
         <Svg {...p}>
@@ -1062,7 +1069,7 @@ export const SELF_DRAWN_ICON_TYPES = new Set([
   'brewery', 'winery', 'spa',
   'cemetery', 'church', 'mosque',
   'synagogue', 'museum', 'art_gallery',
-  'cultural_center', 'community_center', 'historical_landmark',
+  'cultural_center', 'community_center', 'historical_landmark', 'heritage_landmark',
   'tourist_attraction',
   'financial_service',
   // KAN-475: its own scissors case; the `hair` heuristic would make it a salon.

@@ -25,6 +25,12 @@ describe('the chips', () => {
   it('always offer playground and landmark, in the first row', () => {
     expect(FIND_BASE_KINDS).toEqual(expect.arrayContaining(['playground', 'historical_landmark', 'cafe']));
   });
+  it('offer Historic sites beside Landmarks, as two kinds (KAN-578)', () => {
+    const at = (kind: string) => FIND_BASE_KINDS.indexOf(kind);
+    expect(at('historical_landmark')).toBeGreaterThanOrEqual(0);
+    expect(at('heritage_landmark')).toBe(at('historical_landmark') + 1);
+    expect(FIND_BASE_KINDS.length).toBeLessThanOrEqual(FIND_MAX_KINDS);
+  });
   it('never list a kind twice', () => {
     expect(new Set([...FIND_BASE_KINDS, ...FIND_MORE_KINDS]).size).toBe(FIND_BASE_KINDS.length + FIND_MORE_KINDS.length);
   });
