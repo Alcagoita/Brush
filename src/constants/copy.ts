@@ -683,10 +683,32 @@ const en = {
     savingBattery: "Saving battery, so I'm looking less often.",
     /** KAN-519 — inside a centre that solves nothing on the list. */
     nothingInCentre: 'Nothing on your list in here.',
+    /** KAN-504 — outside a centre, nothing on the list within Nearby's reach. */
+    nothingNear: 'Nothing on your list close by.',
     /** Pill a11y for the resolved states (label = current place word). */
     placesPillA11y: (label: string) => `${label} — see the places I know`,
     /** Pill a11y for the unset state. */
     setHomePillA11y: 'Tell me where home is',
+  },
+
+  // ─── Cluster row — Today's quiet row when Nearby is silent (KAN-504) ─────────
+  // Straight-line distances only, always after "about", never with a travel
+  // word (KAN-470).
+  clusterRow: {
+    clusterTitle: (n: number) => `${countWord(n, 'en')} of these are close together`,
+    nearestTitle: (poiLabel: string) => {
+      const label = labelInSentence(poiLabel);
+      const article = /^[aeiou]/i.test(label) ? 'an' : 'a';
+      return `Nearest is ${article} ${label}`;
+    },
+    about: (distance: string) => `about ${distance}`,
+    clusterA11y: (n: number, distance: string) =>
+      `${countWord(n, 'en')} of these are close together, about ${distance}. One trip for all of these.`,
+    nearestA11y: (poiLabel: string, distance: string) => {
+      const label = labelInSentence(poiLabel);
+      const article = /^[aeiou]/i.test(label) ? 'an' : 'a';
+      return `Nearest is ${article} ${label}, about ${distance}. Open in Maps.`;
+    },
   },
 
   // ─── Places — screen behind the Lantern pill (KAN-304) ───────────────────────
@@ -2122,8 +2144,21 @@ const ptPT: typeof en = {
     degradedArea: 'Neste momento conheço menos por aqui do que é costume. Vou completar quando puder.',
     savingBattery: 'A poupar bateria, por isso procuro menos vezes.',
     nothingInCentre: 'Nada da tua lista aqui dentro.',
+    nothingNear: 'Nada da tua lista aqui perto.',
     placesPillA11y: (label: string) => `${label} — vê os sítios que conheço`,
     setHomePillA11y: 'Diz-me onde é casa',
+  },
+
+  clusterRow: {
+    // Feminino: o que se conta são tarefas (countWord pt-PT).
+    clusterTitle: (n: number) => `${countWord(n, 'pt-PT')} destas ficam perto umas das outras`,
+    // Sem artigo, como notification.proximityTitle.
+    nearestTitle: (poiLabel: string) => `Mais perto: ${labelInSentence(poiLabel)}`,
+    about: (distance: string) => `cerca de ${distance}`,
+    clusterA11y: (n: number, distance: string) =>
+      `${countWord(n, 'pt-PT')} destas ficam perto umas das outras, cerca de ${distance}. Uma viagem para todas estas.`,
+    nearestA11y: (poiLabel: string, distance: string) =>
+      `Mais perto: ${labelInSentence(poiLabel)}, cerca de ${distance}. Abrir no Mapas.`,
   },
 
   // ─── Places — ecrã atrás do botão da Lanterna (KAN-304) ──────────────────────

@@ -688,6 +688,22 @@ export function formatDistance(meters: number): string {
   return `${(meters / 1000).toFixed(1)} km`;
 }
 
+/**
+ * KAN-504 — a straight-line distance said loosely, for "about …":
+ *   under 1 km → nearest 100 m, never below "500 m" (nearer is Nearby's job)
+ *   from 1 km  → one decimal ("1.1 km")
+ * 950 m rounds up to a kilometre, so it reads "1.0 km", not "1000 m".
+ */
+export function formatApproxDistance(meters: number): string {
+  const hundreds = Math.max(500, Math.round(meters / 100) * 100);
+  if (hundreds < 1000) {
+    return `${hundreds} m`;
+  }
+  // Rounded in whole hundreds first: 950 / 1000 is 0.95, which toFixed(1)
+  // would print as "0.9".
+  return `${(Math.round(meters / 100) / 10).toFixed(1)} km`;
+}
+
 // ─── Place type search ────────────────────────────────────────────────────────
 
 /**

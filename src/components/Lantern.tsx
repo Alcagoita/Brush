@@ -288,7 +288,8 @@ export default function Lantern({
     : notice === 'degraded' ? COPY.lantern.degradedArea
       : notice === 'saving' ? COPY.lantern.savingBattery
         : notice === 'nothingInCentre' ? COPY.lantern.nothingInCentre
-          : null;
+          : notice === 'nothingNear' ? COPY.lantern.nothingNear
+            : null;
 
   const restSize = v.fitLabel ? restLabelSize(v.label) : null;
   const restLabelFit = restSize == null ? null

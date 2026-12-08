@@ -341,3 +341,47 @@ describe('COPY — days out in the Trips tab (KAN-417)', () => {
     expect(COPY.places.emptyPlanned).toBe('Diz-me para onde vais e eu fico a conhecer primeiro.');
   });
 });
+
+describe('COPY — the cluster row and the Lantern line (KAN-504)', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  it('spells the count as a word up to nine, digits from ten', () => {
+    expect(COPY.clusterRow.clusterTitle(2)).toBe('Two of these are close together');
+    expect(COPY.clusterRow.clusterTitle(9)).toBe('Nine of these are close together');
+    expect(COPY.clusterRow.clusterTitle(10)).toBe('10 of these are close together');
+  });
+
+  it('uses the feminine count in pt-PT', () => {
+    setCopyLanguage('pt-PT');
+    expect(COPY.clusterRow.clusterTitle(2)).toBe('Duas destas ficam perto umas das outras');
+    expect(COPY.clusterRow.clusterTitle(3)).toBe('Três destas ficam perto umas das outras');
+  });
+
+  it('names the nearest kind with the right article, and none in pt-PT', () => {
+    expect(COPY.clusterRow.nearestTitle('Pharmacy')).toBe('Nearest is a pharmacy');
+    expect(COPY.clusterRow.nearestTitle('Optician')).toBe('Nearest is an optician');
+    expect(COPY.clusterRow.nearestTitle('ATM')).toBe('Nearest is an ATM');
+    setCopyLanguage('pt-PT');
+    expect(COPY.clusterRow.nearestTitle('Farmácia')).toBe('Mais perto: farmácia');
+  });
+
+  it('says every distance loosely and never as travel', () => {
+    const lines = (): string[] => [
+      COPY.lantern.nothingNear,
+      COPY.clusterRow.clusterTitle(3),
+      COPY.clusterRow.nearestTitle('Pharmacy'),
+      COPY.clusterRow.about('900 m'),
+      COPY.clusterRow.clusterA11y(3, '900 m'),
+      COPY.clusterRow.nearestA11y('Pharmacy', '600 m'),
+    ];
+    expect(COPY.clusterRow.about('900 m')).toBe('about 900 m');
+    for (const line of lines()) {
+      expect(line).not.toMatch(/\baway\b|from here|from home|outing|—/i);
+    }
+    setCopyLanguage('pt-PT');
+    expect(COPY.clusterRow.about('900 m')).toBe('cerca de 900 m');
+    for (const line of lines()) {
+      expect(line).not.toMatch(/\ba cerca\b|daqui|de casa|—/i);
+    }
+  });
+});

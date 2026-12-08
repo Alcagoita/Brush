@@ -214,6 +214,14 @@ describe('Lantern — the area notice (KAN-349)', () => {
     expect(screen.getAllByText(COPY.lantern.nothingInCentre)).toHaveLength(1);
   });
 
+  it('says nothing on the list is close by, at rest only (KAN-504)', () => {
+    render(
+      <Lantern state={HOME} notice="nothingNear" restStyle={{ opacity: 1 }}
+        collapsedStyle={{ opacity: 1 }} collapsed reduceMotionOverride />,
+    );
+    expect(screen.getAllByText(COPY.lantern.nothingNear)).toHaveLength(1);
+  });
+
   it('says when I am saving battery (KAN-516)', () => {
     render(<Lantern state={HOME} notice="saving" reduceMotionOverride />);
     expect(screen.getByText(COPY.lantern.savingBattery)).toBeTruthy();

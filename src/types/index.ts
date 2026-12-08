@@ -833,6 +833,22 @@ export function isPoiApiServableType(poiType: string): boolean {
  */
 export const HERO_RADIUS_M = 100;
 
+/**
+ * Nearby's ruler: under this distance a place is in the Nearby card (hero or
+ * "also close"). Lives here, beside HERO_RADIUS_M, for the same reason:
+ * dependency-light modules (the cluster row, KAN-504) need the number without
+ * a runtime import from proximity.ts, which re-exports it.
+ */
+export const NEARBY_RADIUS = 400;
+
+/**
+ * KAN-504 — how far an offer may reach: when Nearby is silent, the quiet
+ * cluster row may name places up to this far. Its own meaning: not
+ * NEARBY_RADIUS (what is "here"), not HABITAT_RADIUS_M (how far prefetch
+ * learns, never what the user is shown). Owner, 2026-12-08: 2 000 m.
+ */
+export const CLUSTER_REACH_M = 2_000;
+
 /** Default geofence radius in metres per POI type. */
 export const POI_GEOFENCE_RADIUS: Record<PoiType, number> = {
   // KAN-408 — an area, not a shopfront: a beach or a hiking route is

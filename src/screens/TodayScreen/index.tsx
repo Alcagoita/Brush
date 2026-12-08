@@ -59,6 +59,11 @@ import FadeIn from '../../components/day/FadeIn';
 import { dayBeforeRow } from '../../services/dayBefore';
 import { useOutingDay } from '../../hooks/useOutingDay';
 import { useAwayHere } from '../../hooks/useAwayHere';
+import { useClusterRow } from '../../hooks/useClusterRow';
+import ClusterRow from '../../components/ClusterRow';
+import { clusterRowCoversFooter } from '../../services/clusterRow';
+import QuietRow from '../../components/QuietRow';
+import { pickQuietRow, quietSlotFreeFor, type QuietRowCandidate } from '../../services/quietRow';
 import { useUnplannedDay } from '../../hooks/useUnplannedDay';
 import { distanceFromHome } from '../../services/home';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
@@ -228,9 +233,10 @@ export default function TodayScreen() {
     if (dayId) { navigation.navigate('Day', { outingId: dayId }); }
   }, [navigation, dayId]);
 
-  // KAN-530 — the days before: the one quiet row, below Nearby, above the list.
-  // It is the only row that lives in this slot so far; each later one registers
-  // here, and the slot never shows more than one.
+  // ── The quiet-row slot (KAN-504): below Nearby, above the list, at most one
+  // row. Each row is a candidate; pickQuietRow decides in the one order kept in
+  // services/quietRow.ts.
+  // KAN-530 — the days before a day out.
   const upcomingDay = outingDay.upcoming;
   const upcomingRow = useMemo(() => {
     if (!upcomingDay) { return null; }
@@ -242,15 +248,11 @@ export default function TodayScreen() {
     if (upcomingDay) { useNewTaskSheetStore.getState().open({ tab: 'goOut', editOutingId: upcomingDay.id }); }
   }, [upcomingDay]);
 
-  // KAN-532 — next in the slot: the memory of a day nobody set up, then, far
-  // from home and outside a centre, what on the list can be done around here.
-  const unplannedRow = upcomingRow ? null : unplanned.row;
-  const markUnplannedOpened = unplanned.opened;
-  const openUnplanned = useCallback(() => {
-    if (!unplannedRow) { return; }
-    markUnplannedOpened(unplannedRow.outing.id);
-    navigation.navigate('Day', { outingId: unplannedRow.outing.id });
-  }, [unplannedRow, markUnplannedOpened, navigation]);
+  // KAN-532 — the memory of a day nobody set up, then, far from home and
+  // outside a centre, what on the list can be done around here.
+  const aboveAway: QuietRowCandidate[] = [];
+  if (upcomingRow) { aboveAway.push({ kind: 'comingUp' }); }
+  if (unplanned.row) { aboveAway.push({ kind: 'unplannedDay' }); }
   const awayHere = useAwayHere({
     lantern: lanternState.kind,
     areaName: lanternState.kind === 'outside' ? lanternState.cityName : null,
@@ -260,9 +262,32 @@ export default function TodayScreen() {
     coords,
     tasks,
     nearby: poiPlaces,
-    slotFree: !upcomingRow && !unplannedRow,
+    slotFree: quietSlotFreeFor('aroundHere', aboveAway),
   });
-  const awayRow = upcomingRow || unplannedRow ? null : awayHere;
+  // KAN-504 — when Nearby is silent: the Lantern's line, and the cluster row.
+  const cluster = useClusterRow({
+    coords,
+    nearbyReady,
+    lantern: lanternState.kind,
+    areaNotice: areaNotice != null,
+    tasks,
+    nearbySilent: !nearbyHasContent && !errandBundle,
+    learned: learnedPlaces,
+  });
+  const quietKind = pickQuietRow<QuietRowCandidate>([
+    ...aboveAway,
+    awayHere ? { kind: 'aroundHere' } : null,
+    cluster.row ? { kind: 'cluster' } : null,
+  ])?.kind ?? null;
+  const unplannedRow = quietKind === 'unplannedDay' ? unplanned.row : null;
+  const markUnplannedOpened = unplanned.opened;
+  const openUnplanned = useCallback(() => {
+    if (!unplannedRow) { return; }
+    markUnplannedOpened(unplannedRow.outing.id);
+    navigation.navigate('Day', { outingId: unplannedRow.outing.id });
+  }, [unplannedRow, markUnplannedOpened, navigation]);
+  const awayRow = quietKind === 'aroundHere' ? awayHere : null;
+  const clusterRow = quietKind === 'cluster' ? cluster.row : null;
 
   // ── "One trip for all of these" entry row (KAN-281) ───────────────────────────
   // Pure sync check against data already in memory — no Firestore, no network,
@@ -281,12 +306,17 @@ export default function TodayScreen() {
   // Also needs a position to start the trip from (KAN-563): without one the
   // tap has nowhere to route from, and a row that does nothing when tapped
   // shouldn't be there at all.
+  //
+  // KAN-504: with the cluster row offering exactly the same tasks, the footer
+  // would be the same offer twice, so it steps aside. Covering more tasks, it
+  // is a different offer and stays.
   const oneTripVisible = useMemo(() => {
     if (!nearbyReady || !coords) { return false; }
     const eligible = sortedTasks.filter(t => !t.done && t.kind !== 'birthday' && t.poi);
     if (eligible.length < 2) { return false; }
+    if (clusterRowCoversFooter(clusterRow, eligible)) { return false; }
     return eligible.some(t => !taskHasNearbyPlace(t, poiPlaces));
-  }, [nearbyReady, coords, sortedTasks, poiPlaces]);
+  }, [nearbyReady, coords, sortedTasks, poiPlaces, clusterRow]);
 
   // Stable row-press handler — an inline arrow here would change identity every
   // render and defeat React.memo on TaskRow.
@@ -395,7 +425,7 @@ export default function TodayScreen() {
 
       {/* ── The days before a day out (KAN-530) — one quiet row ── */}
       {/* KAN-573: a day just kept fades in when it arrives here, opacity only. */}
-      {upcomingRow ? (
+      {quietKind === 'comingUp' && upcomingRow ? (
         <FadeIn key={upcomingRow.outingId} style={styles.quietRow}>
           <DayCardRow
             date={upcomingRow.date}
@@ -417,17 +447,22 @@ export default function TodayScreen() {
       ) : null}
       {awayRow ? (
         <FadeIn key="away-here">
-          <Pressable
+          <QuietRow
             testID="away-here-row"
-            style={[styles.oneTripForAllRow, { borderColor: palette.line }]}
-            hitSlop={4}
+            title={COPY.goOut.aroundHere(awayRow.count)}
+            trailing={<ChevronRightIcon color={palette.faint} size={14} strokeWidth={1.8} />}
+            a11yLabel={COPY.goOut.aroundHere(awayRow.count)}
             onPress={awayRow.open}
-            accessibilityRole="button">
-            <Text style={[styles.oneTripForAllLabel, { color: palette.text }]}>
-              {COPY.goOut.aroundHere(awayRow.count)}
-            </Text>
-            <ChevronRightIcon color={palette.faint} size={14} strokeWidth={1.8} />
-          </Pressable>
+          />
+        </FadeIn>
+      ) : null}
+      {/* ── KAN-504 — things close together, or the nearest place ── */}
+      {clusterRow && coords ? (
+        <FadeIn key="cluster-row">
+          <ClusterRow
+            row={clusterRow}
+            origin={{ lat: coords.lat, lng: coords.lng }}
+          />
         </FadeIn>
       ) : null}
 
@@ -473,8 +508,8 @@ export default function TodayScreen() {
     dayId, outingDay.day, outingDay.today, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
     outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
-    upcomingRow, openUpcoming,
-    unplannedRow, openUnplanned, awayRow,
+    upcomingRow, openUpcoming, quietKind,
+    unplannedRow, openUnplanned, awayRow, clusterRow, coords,
   ]);
 
   const listFooter = useMemo(() => (
@@ -641,6 +676,7 @@ export default function TodayScreen() {
               // Not while the user has asked me to look closely: I am not looking less.
               batterySaver: batterySaver && !highAccuracyOpen,
               nothingInCentre: mallCard?.nothingToSolve ?? false,
+              nothingNear: cluster.sentence,
             })}
             onPillPress={onLanternPill}
             restStyle={captionStyle}

@@ -150,7 +150,7 @@ describe('resolveHomeProximity — hysteresis buffer (KAN-301 AC9, KAN-342 follo
 });
 
 describe('resolveLanternNotice — one line, first wins (KAN-519)', () => {
-  const quiet = { areaNotice: null, batterySaver: false, nothingInCentre: false };
+  const quiet = { areaNotice: null, batterySaver: false, nothingInCentre: false, nothingNear: false };
 
   it('says nothing when there is nothing to say', () => {
     expect(resolveLanternNotice(quiet)).toBeNull();
@@ -164,8 +164,20 @@ describe('resolveLanternNotice — one line, first wins (KAN-519)', () => {
     expect(resolveLanternNotice({ ...quiet, areaNotice, nothingInCentre: true })).toBe(areaNotice);
   });
 
+  it('says nothing on the list is close by (KAN-504)', () => {
+    expect(resolveLanternNotice({ ...quiet, nothingNear: true })).toBe('nothingNear');
+  });
+
+  it.each(['building', 'degraded'] as const)('never claims nothing is close by while %s', areaNotice => {
+    expect(resolveLanternNotice({ ...quiet, areaNotice, nothingNear: true })).toBe(areaNotice);
+  });
+
+  it('puts saving battery above nothing close by', () => {
+    expect(resolveLanternNotice({ ...quiet, batterySaver: true, nothingNear: true })).toBe('saving');
+  });
+
   it('puts saving battery first', () => {
-    expect(resolveLanternNotice({ areaNotice: 'building', batterySaver: true, nothingInCentre: true })).toBe('saving');
+    expect(resolveLanternNotice({ areaNotice: 'building', batterySaver: true, nothingInCentre: true, nothingNear: false })).toBe('saving');
   });
 });
 
