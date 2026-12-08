@@ -96,6 +96,46 @@ describe('resolveClusterRow — which row', () => {
     expect(row).toMatchObject({ kind: 'nearest', task: { id: 'cash' }, place: { placeId: 'atm-1' } });
   });
 
+  it('counts a pair only within One trip\'s ruler: 600 m apart is the nearest form', () => {
+    const { row } = resolveClusterRow(base({
+      inReach: { atm: [place('atm-1', 0.008)], pharmacy: [place('ph-1', 0.0134)] },
+    }));
+    expect(row).toMatchObject({ kind: 'nearest', task: { id: 'cash' } });
+  });
+
+  it('keeps the cluster for a pair within One trip\'s ruler', () => {
+    const { row } = resolveClusterRow(base({
+      inReach: { atm: [place('atm-1', 0.008)], pharmacy: [place('ph-1', 0.0096)] },
+    }));
+    expect(row?.kind).toBe('cluster');
+  });
+
+  it('counts each task only by a place that solves it, brand included', () => {
+    const { row } = resolveClusterRow(base({
+      tasks: [
+        task('cash', 'atm'),
+        task('cgd', 'bank', { poiBrand: 'CGD' } as Partial<Task>),
+        task('bpi', 'bank', { poiBrand: 'BPI' } as Partial<Task>),
+      ],
+      inReach: {
+        atm: [place('atm-1', 0.008)],
+        bank: [place('bpi-1', 0.0082, { brand: 'BPI' }), place('cgd-1', 0.016, { brand: 'CGD' })],
+      },
+    }));
+    expect(row?.kind).toBe('cluster');
+    if (row?.kind !== 'cluster') { return; }
+    expect(row.tasks.map(t => t.id).sort()).toEqual(['bpi', 'cash']);
+  });
+
+  it('is not crowded out by many places inside Nearby\'s 400 m', () => {
+    const crowd = Array.from({ length: 60 }, (_, i) => place(`near-${i}`, 0.002));
+    const { row } = resolveClusterRow(base({
+      tasks: [task('meds', 'pharmacy')],
+      inReach: { pharmacy: [...crowd, place('ph-far', 0.009)] },
+    }));
+    expect(row).toMatchObject({ kind: 'nearest', place: { placeId: 'ph-far' } });
+  });
+
   it('gives the nearest form when only one task has a place', () => {
     const { row } = resolveClusterRow(base({ inReach: { pharmacy: [place('ph-1', 0.0085)] } }));
     expect(row).toMatchObject({ kind: 'nearest', task: { id: 'meds' } });

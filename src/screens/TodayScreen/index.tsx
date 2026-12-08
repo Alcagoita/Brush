@@ -48,6 +48,7 @@ import Header from '../../components/Header';
 import Lantern from '../../components/Lantern';
 import TaskRow from '../../components/TaskRow';
 import NearbyCard from '../../components/NearbyCard';
+import { nearbyCardHasContent } from '../../services/nearbyContent';
 import MallNearbyCard from '../../components/MallNearbyCard';
 import { useMallCard } from '../../hooks/useMallCard';
 import ErrandBundleCard from '../../components/ErrandBundleCard';
@@ -265,13 +266,16 @@ export default function TodayScreen() {
     slotFree: quietSlotFreeFor('aroundHere', aboveAway),
   });
   // KAN-504 — when Nearby is silent: the Lantern's line, and the cluster row.
+  // Read from this render's scan, the same rule the cards render from, never
+  // from their last effect report.
+  const nearbyShowsSomething = mallCard ? mallCard.rows.length > 0 : nearbyCardHasContent(sortedTasks, poiPlaces);
   const cluster = useClusterRow({
     coords,
     nearbyReady,
     lantern: lanternState.kind,
     areaNotice: areaNotice != null,
     tasks,
-    nearbySilent: !nearbyHasContent && !errandBundle,
+    nearbySilent: !nearbyShowsSomething && !errandBundle,
     learned: learnedPlaces,
   });
   const quietKind = pickQuietRow<QuietRowCandidate>([

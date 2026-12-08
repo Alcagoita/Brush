@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import { render, screen, fireEvent } from '@testing-library/react-native';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react-native';
 import type { Task } from '../../src/types';
 import type { NearbyPlace } from '../../src/services/maps';
 
@@ -42,6 +42,7 @@ jest.mock('../../src/components/AppIcon', () => ({
 
 import ClusterRow from '../../src/components/ClusterRow';
 import { COPY } from '../../src/constants/copy';
+import { useToastStore } from '../../src/store/toastStore';
 
 const task = (id: string, poi: string): Task =>
   ({ id, title: id, category: 'errands', done: false, poi, createdAt: {} } as unknown as Task);
@@ -101,6 +102,18 @@ describe('ClusterRow — nearest form', () => {
     fireEvent.press(screen.getByTestId('cluster-row'));
     expect(mockOpenInMaps).toHaveBeenCalledWith(PHARMACY.lat, PHARMACY.lng, 'Farmácia Central');
     expect(mockNavigate).not.toHaveBeenCalled();
+  });
+
+  it('says so when Maps cannot open, and stays quiet when it can', async () => {
+    useToastStore.getState().hideToast();
+    render(<ClusterRow row={row} origin={ORIGIN} />);
+    fireEvent.press(screen.getByTestId('cluster-row'));
+    await waitFor(() => expect(mockOpenInMaps).toHaveBeenCalled());
+    expect(useToastStore.getState().message).toBeNull();
+
+    mockOpenInMaps.mockRejectedValueOnce(new Error('no maps'));
+    fireEvent.press(screen.getByTestId('cluster-row'));
+    await waitFor(() => expect(useToastStore.getState().message).toBe(COPY.itineraryOptionsScreen.mapsOpenFailed));
   });
 
   it('uses no Nearby tint and no amber', () => {

@@ -20,6 +20,7 @@ import type { ClusterRow as ClusterRowData } from '../services/clusterRow';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { ChevronRightIcon, NavigateIcon, PinIcon } from './AppIcon';
 import QuietRow from './QuietRow';
+import { useToastStore } from '../store/toastStore';
 
 interface ClusterRowProps {
   row: ClusterRowData;
@@ -61,7 +62,9 @@ export default function ClusterRow({ row, origin }: ClusterRowProps) {
       subtitle={COPY.clusterRow.about(distance)}
       trailing={<NavigateIcon color={palette.faint} size={13} />}
       a11yLabel={COPY.clusterRow.nearestA11y(kindLabel, distance)}
-      onPress={() => { openInMaps(place.lat, place.lng, displayPlaceName(place)).catch(() => {}); }}
+      onPress={() => { openInMaps(place.lat, place.lng, displayPlaceName(place)).catch(() => {
+        useToastStore.getState().showToast(COPY.itineraryOptionsScreen.mapsOpenFailed);
+      }); }}
     />
   );
 }

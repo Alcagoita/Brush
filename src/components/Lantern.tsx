@@ -362,10 +362,10 @@ export default function Lantern({
 
   return (
     <>
-      <Reanimated.View style={[styles.restLayer, restStyle]} pointerEvents={collapsed ? 'none' : 'box-none'}>
+      <Reanimated.View testID="lantern-rest" style={[styles.restLayer, restStyle]} pointerEvents={collapsed ? 'none' : 'box-none'}>
         {restContent}
       </Reanimated.View>
-      <Reanimated.View style={[styles.collapsedLayer, collapsedStyle]} pointerEvents={collapsed ? 'box-none' : 'none'}>
+      <Reanimated.View testID="lantern-collapsed" style={[styles.collapsedLayer, collapsedStyle]} pointerEvents={collapsed ? 'box-none' : 'none'}>
         {collapsedContent}
       </Reanimated.View>
     </>

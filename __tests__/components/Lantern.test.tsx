@@ -8,7 +8,7 @@
  */
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import { render, screen, fireEvent } from '@testing-library/react-native';
+import { render, screen, fireEvent, within } from '@testing-library/react-native';
 import Lantern, { restLabelSize } from '../../src/components/Lantern';
 import type { LanternState } from '../../src/utils/lantern';
 import { COPY } from '../../src/constants/copy';
@@ -219,7 +219,8 @@ describe('Lantern — the area notice (KAN-349)', () => {
       <Lantern state={HOME} notice="nothingNear" restStyle={{ opacity: 1 }}
         collapsedStyle={{ opacity: 1 }} collapsed reduceMotionOverride />,
     );
-    expect(screen.getAllByText(COPY.lantern.nothingNear)).toHaveLength(1);
+    expect(within(screen.getByTestId('lantern-rest')).getByText(COPY.lantern.nothingNear)).toBeTruthy();
+    expect(within(screen.getByTestId('lantern-collapsed')).queryByText(COPY.lantern.nothingNear)).toBeNull();
   });
 
   it('says when I am saving battery (KAN-516)', () => {

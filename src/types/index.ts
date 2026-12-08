@@ -849,6 +849,13 @@ export const NEARBY_RADIUS = 400;
  */
 export const CLUSTER_REACH_M = 2_000;
 
+/**
+ * One trip's stops sit within this of the stop it is planned around
+ * (KAN-281, oneTripForAll.ts). The cluster row (KAN-504) counts tasks with the
+ * same ruler, so the trip it opens can always be planned.
+ */
+export const ROUTE_CLUSTER_RADIUS_M = 200;
+
 /** Default geofence radius in metres per POI type. */
 export const POI_GEOFENCE_RADIUS: Record<PoiType, number> = {
   // KAN-408 — an area, not a shopfront: a beach or a hiking route is

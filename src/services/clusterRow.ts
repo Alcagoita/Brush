@@ -17,7 +17,7 @@ import type { NearbyPlace } from './maps';
 import { getDistanceMeters } from './maps';
 import type { PlacesMap } from './proximity';
 import type { LanternStateKind } from '../utils/lantern';
-import { CLUSTER_REACH_M, NEARBY_RADIUS, type Task } from '../types';
+import { CLUSTER_REACH_M, NEARBY_RADIUS, ROUTE_CLUSTER_RADIUS_M, type Task } from '../types';
 import { computeErrandBundles } from './errandBundles';
 import { servablePlaces } from './servablePlaces';
 import { getLearnedPlaceForPoiType, type LearnedBrand } from './learnedPlaces';
@@ -54,6 +54,13 @@ export interface ClusterRowInput {
 }
 
 const NOTHING: ClusterRowResult = { sentence: false, row: null };
+
+/**
+ * Places kept per kind once they are filtered: the nearest ones that can
+ * solve a task. The cache is read uncapped, so a far branch of the brand a
+ * task asks for is not crowded out by nearer places of the same type.
+ */
+export const CLUSTER_PLACES_PER_KIND = 50;
 
 /** Open tasks tied to a place kind; birthdays are never errands. */
 export function clusterRowTasks(tasks: Task[]): Task[] {
@@ -107,11 +114,19 @@ export function resolveClusterRow(input: ClusterRowInput): ClusterRowResult {
     const raw = (input.inReach[kind] ?? [])
       .filter(place => place.distanceMeters >= NEARBY_RADIUS && place.distanceMeters <= CLUSTER_REACH_M)
       .sort((a, b) => a.distanceMeters - b.distanceMeters);
-    const places = servablePlaces(kind, raw, openTasks, now).places;
+    const kindTasks = openTasks.filter(task => task.poi === kind);
+    const places = servablePlaces(kind, raw, openTasks, now).places
+      .filter(place => kindTasks.some(task => placeServesTask(task, place)))
+      .slice(0, CLUSTER_PLACES_PER_KIND);
     if (places.length > 0) { placesMap[kind] = preferLearned(kind, places, input.learned); }
   }
 
-  const top = computeErrandBundles(openTasks, placesMap)[0];
+  // Counted with One trip's own ruler (KAN-281), each task by a place that
+  // solves it, so the trip the row opens can be planned.
+  const top = computeErrandBundles(openTasks, placesMap, {
+    radiusM: ROUTE_CLUSTER_RADIUS_M,
+    serves: placeServesTask,
+  })[0];
   if (top) {
     return {
       sentence: true,

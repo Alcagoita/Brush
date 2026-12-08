@@ -29,12 +29,14 @@ export function useClusterRow(input: {
   const lng = coords?.lng;
   const kindsKey = useMemo(() => clusterRowKinds(tasks).join(','), [tasks]);
 
-  // Places the phone learns while the user stands still count too.
+  // Uncapped: the reach and task filters run first, then the cap
+  // (CLUSTER_PLACES_PER_KIND). Places the phone learns while the user stands
+  // still count too.
   const [placesVersion, setPlacesVersion] = useState(0);
   useEffect(() => subscribeHabitatWrites(() => setPlacesVersion(v => v + 1)), []);
 
   const inReach = useMemo(
-    () => (lat != null && lng != null && kindsKey ? queryHabitatCache(lat, lng, kindsKey.split(','), CLUSTER_REACH_M) : {}),
+    () => (lat != null && lng != null && kindsKey ? queryHabitatCache(lat, lng, kindsKey.split(','), CLUSTER_REACH_M, { maxResultsPerType: null }) : {}),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- placesVersion re-reads after a cache write
     [lat, lng, kindsKey, placesVersion],
   );

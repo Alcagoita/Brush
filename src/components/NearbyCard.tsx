@@ -55,8 +55,7 @@ import { logTap } from '../services/analytics';
 import { COPY } from '../constants/copy';
 import { displayPlaceName } from '../services/poiName';
 import { dayFirst } from '../services/dayLive';
-import { restaurantPlacesForTask, restaurantTaskMatchesAnyPlace } from '../services/restaurantFoodTypes';
-import { storePlacesForTask, storeTaskMatchesAnyPlace } from '../services/storeSubtypes';
+import { nearbyCardHasContent, placesForTask, taskMatchesAnyPlace } from '../services/nearbyContent';
 
 
 function nearestDistanceForTask(task: Task, poiPlaces: PlacesMap): number {
@@ -65,17 +64,6 @@ function nearestDistanceForTask(task: Task, poiPlaces: PlacesMap): number {
   return places[0]?.distanceMeters ?? Number.POSITIVE_INFINITY;
 }
 
-function placesForTask(task: Task, places: NearbyPlace[]): NearbyPlace[] {
-  if (task.poi === 'restaurant') { return restaurantPlacesForTask(task, places); }
-  if (task.poi === 'store') { return storePlacesForTask(task, places); }
-  return places;
-}
-
-function taskMatchesAnyPlace(task: Task, places: NearbyPlace[]): boolean {
-  if (task.poi === 'restaurant') { return restaurantTaskMatchesAnyPlace(task, places); }
-  if (task.poi === 'store') { return storeTaskMatchesAnyPlace(task, places); }
-  return true;
-}
 
 function capitalizeFirstLetter(text: string): string {
   if (!text) { return text; }
@@ -413,7 +401,7 @@ function NearbyCard({
     return !!places?.length && taskMatchesAnyPlace(t, places);
   }).sort((a, b) => nearestDistanceForTask(a, poiPlaces) - nearestDistanceForTask(b, poiPlaces)), dayId);
 
-  const hasContent = poiTasks.length > 0 && (heroEntries.length > 0 || greyTasks.length > 0);
+  const hasContent = nearbyCardHasContent(poiTasks, poiPlaces);
 
   // Notify parent after render — never during render (avoids setState-in-render warning).
   React.useEffect(() => { onHasContent?.(hasContent); }, [hasContent, onHasContent]);
