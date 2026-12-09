@@ -15,6 +15,7 @@
 
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import type { Task } from '../../src/types';
 
 // ─── Mock useTodayScreen ──────────────────────────────────────────────────────
 
@@ -554,8 +555,11 @@ describe('TodayScreen UI — KAN-505 a friend brushed a to-do your way', () => {
 });
 
 describe('TodayScreen UI — KAN-506 you wanted this today', () => {
-  const t = (id: string, over: Record<string, unknown> = {}) =>
-    ({ id, title: id, category: 'errands', done: false, createdAt: {} as any, ...over });
+  const t = (id: string, over: Partial<Task> = {}): Task => ({
+    id, title: id, category: 'errands', done: false,
+    createdAt: { toMillis: () => 0 } as Task['createdAt'],
+    ...over,
+  });
 
   beforeEach(() => {
     mockMallCard = null;
