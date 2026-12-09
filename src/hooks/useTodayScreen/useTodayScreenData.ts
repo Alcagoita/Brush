@@ -85,6 +85,8 @@ export interface TodayScreenData {
   /** Always-current tasks array, readable from stable callbacks without
    *  needing `tasks` in their dependency array (avoids identity churn). */
   latestTasksRef:    React.RefObject<Task[]>;
+  /** The local day the list was read for; moves at midnight and on foreground (KAN-506). */
+  currentDay:        string;
 }
 
 export function useTodayScreenData(uid: string | undefined): TodayScreenData {
@@ -105,6 +107,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
 
   const latestTasksRef = useRef<Task[]>([]);
   const currentDayRef = useRef(todayISO());
+  const [currentDay, setCurrentDay] = useState(currentDayRef.current);
   useEffect(() => { latestTasksRef.current = tasks; }, [tasks]);
 
   const latestDataRef = useRef({
@@ -176,6 +179,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           // against a fresh local day before showing it as the active list.
           const bootToday = todayISO();
           currentDayRef.current = bootToday;
+          setCurrentDay(bootToday);
           setTasks(filterActiveTasksForDate(bootData.tasks, bootToday));
           setCustomCategories(bootData.customCategories.filter(c => !c.isBuiltIn));
           setTotalPoints(bootData.totalPoints);
@@ -343,6 +347,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     const currentDay = todayISO();
     if (currentDay === currentDayRef.current) { return; }
     currentDayRef.current = currentDay;
+    setCurrentDay(currentDay);
     await loadData(true);
   }, [loadData]);
 
@@ -403,5 +408,6 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     trips,
     mallSnapshot,
     latestTasksRef,
+    currentDay,
   };
 }

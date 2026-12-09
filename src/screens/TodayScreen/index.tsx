@@ -71,6 +71,7 @@ import { distanceFromHome } from '../../services/home';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
 import { RootStackParamList } from '../../navigation/AppNavigator';
 import { useTodayScreen } from '../../hooks/useTodayScreen';
+import { splitWantedToday } from '../../hooks/useTodayScreen/wantedToday';
 import { useLanternState } from '../../hooks/useLanternState';
 import { useAreaCoverageNotice } from '../../hooks/useAreaCoverageNotice';
 import { useBatterySaverActive } from '../../services/battery';
@@ -128,6 +129,7 @@ export default function TodayScreen() {
     error,
     refresh,
     ensureCurrentDay,
+    currentDay,
     nearbyPoiType,
     poiPlaces,
     leisurePlaces,
@@ -228,9 +230,12 @@ export default function TodayScreen() {
 
   // The day's things sit in its section, above the rest of the list — moved,
   // not hidden. Nearby and the mall card still get every task.
-  const listTasks = useMemo(
-    () => (dayId ? sortedTasks.filter(t => t.outingId !== dayId) : sortedTasks),
-    [sortedTasks, dayId],
+  // KAN-506: what the user set for today sits on top, under its own header;
+  // the rest stays in the FlatList. Nearby, isFar and One trip still read
+  // sortedTasks, every task.
+  const { wantedToday, rest: listTasks } = useMemo(
+    () => splitWantedToday(dayId ? sortedTasks.filter(t => t.outingId !== dayId) : sortedTasks, currentDay),
+    [sortedTasks, dayId, currentDay],
   );
   const openDay = useCallback(() => {
     if (dayId) { navigation.navigate('Day', { outingId: dayId }); }
@@ -405,6 +410,9 @@ export default function TodayScreen() {
     [nearbyReady, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text],
   );
 
+  // The day's group shows with the list, not over its loading skeleton.
+  const showWanted = wantedToday.length > 0 && !isBusy;
+
   const keyExtractor = useCallback((t: typeof tasks[number]) => t.id, []);
 
   const listHeader = useMemo(() => (
@@ -517,8 +525,24 @@ export default function TodayScreen() {
         </FadeIn>
       ) : null}
 
+      {/* ── KAN-506 — what the user set for today, above the rest. A few rows,
+           so they render here, in the list's header, and the rest stays
+           virtualized in the one FlatList. ── */}
+      {showWanted ? (
+        <>
+          <View style={[styles.sectionHeaderBlock, (nearbyHasContent || !!errandBundle || !!tripSuggestion) && { marginTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.line }]}>
+            <View style={styles.sectionHeader}>
+              <Text style={[styles.sectionTitle, { color: palette.muted }]} accessibilityRole="header">
+                {COPY.today.wantedToday(wantedToday.length)}
+              </Text>
+            </View>
+          </View>
+          {wantedToday.map(item => <React.Fragment key={item.id}>{renderTask({ item })}</React.Fragment>)}
+        </>
+      ) : null}
+
       {/* ── Task list section header ── */}
-      <View style={[styles.sectionHeaderBlock, (nearbyHasContent || !!errandBundle || !!tripSuggestion) && { marginTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.line }]}>
+      <View style={[styles.sectionHeaderBlock, !showWanted && (nearbyHasContent || !!errandBundle || !!tripSuggestion) && { marginTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.line }]}>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: palette.muted }]}>
             {COPY.today.sectionTitlePrefix}
@@ -539,6 +563,7 @@ export default function TodayScreen() {
     outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
     upcomingRow, openUpcoming, quietKind, friendRowView,
     unplannedRow, openUnplanned, awayRow, clusterRow, coords,
+    wantedToday, renderTask, showWanted,
   ]);
 
   const listFooter = useMemo(() => (
