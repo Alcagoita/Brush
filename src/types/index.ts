@@ -16,6 +16,13 @@ export function toDateString(value: string): DateString {
 // ─── User ─────────────────────────────────────────────────────────────────────
 
 /** /users/{uid} */
+/** KAN-509 — see User.lanternUsuals. */
+export interface LanternUsualsState {
+  told: string[];
+  /** The usual being announced, from the day it was found (YYYY-MM-DD). */
+  pending?: { key: string; poiType: string; name: string; since: string } | null;
+}
+
 export interface User {
   uid: string;
   email: string;
@@ -66,6 +73,12 @@ export interface User {
   lanternHintOpens?: number;
   /** KAN-508 — set on the first tap on the light: the hint never shows again. */
   lanternTapped?: boolean;
+  /**
+   * KAN-509 — the usuals the Lantern has already told the user about (the
+   * (POI type, brand) key places.ts uses), and the one it is telling now.
+   * Seeded silently on first run; written only when it changes.
+   */
+  lanternUsuals?: LanternUsualsState;
   /**
    * Set to true once this user's historical `completedPlaceId` brush data has
    * been tallied into `/users/{uid}/learnedPlaceCounts/{placeId}` (KAN-240).

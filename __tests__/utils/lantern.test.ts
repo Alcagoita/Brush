@@ -11,6 +11,7 @@ import {
   resolveHomeProximity,
   resolveAreaNotice,
   resolveLanternNotice,
+  isLanternCall,
   HOME_ENTER_M,
   HOME_LEAVE_M,
 } from '../../src/utils/lantern';
@@ -210,4 +211,44 @@ it('has the centre line in both languages, naming no centre and no count (KAN-51
   } finally {
     setCopyLanguage(original);
   }
+});
+
+// KAN-509 — the two calls, in the owner's order (2026-12-08): favourite close
+// by > saving > building/degraded > new usual > hint > nothing lines.
+describe('resolveLanternNotice — the Lantern calls (KAN-509)', () => {
+  const quiet = { areaNotice: null, batterySaver: false, nothingInCentre: false, nothingNear: false };
+
+  it('puts a favourite close by first, even while saving battery', () => {
+    expect(resolveLanternNotice({ ...quiet, favouriteNear: true, newUsual: true, firstDaysHint: true, nothingNear: true })).toBe('favouriteNear');
+    expect(resolveLanternNotice({ ...quiet, batterySaver: true, favouriteNear: true })).toBe('favouriteNear');
+  });
+
+  it.each(['building', 'degraded'] as const)('never calls about a favourite while %s', areaNotice => {
+    expect(resolveLanternNotice({ ...quiet, areaNotice, favouriteNear: true })).toBe(areaNotice);
+  });
+
+  it('lets saving and the coverage lines beat a new usual', () => {
+    expect(resolveLanternNotice({ ...quiet, batterySaver: true, newUsual: true })).toBe('saving');
+    expect(resolveLanternNotice({ ...quiet, areaNotice: 'building', newUsual: true })).toBe('building');
+    expect(resolveLanternNotice({ ...quiet, areaNotice: 'degraded', newUsual: true })).toBe('degraded');
+  });
+
+  it('puts a new usual above the hint and the nothing lines', () => {
+    expect(resolveLanternNotice({ ...quiet, newUsual: true, firstDaysHint: true })).toBe('newUsual');
+    expect(resolveLanternNotice({ ...quiet, newUsual: true, nothingNear: true })).toBe('newUsual');
+    expect(resolveLanternNotice({ ...quiet, newUsual: true, nothingInCentre: true })).toBe('newUsual');
+  });
+
+  it('gives the dot to the two calls and nothing else', () => {
+    expect(isLanternCall('favouriteNear')).toBe(true);
+    expect(isLanternCall('newUsual')).toBe(true);
+    for (const n of ['saving', 'building', 'degraded', 'firstDaysHint', 'nothingInCentre', 'nothingNear', null] as const) {
+      expect(isLanternCall(n)).toBe(false);
+    }
+  });
+
+  it('no dot while saving unless the favourite line shows', () => {
+    expect(isLanternCall(resolveLanternNotice({ ...quiet, batterySaver: true, newUsual: true }))).toBe(false);
+    expect(isLanternCall(resolveLanternNotice({ ...quiet, batterySaver: true, favouriteNear: true }))).toBe(true);
+  });
 });

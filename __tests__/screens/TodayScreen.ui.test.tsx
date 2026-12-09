@@ -157,6 +157,13 @@ let mockHintShow = false;
 jest.mock('../../src/hooks/useLanternHint', () => ({
   useLanternHint: () => ({ show: mockHintShow, onLanternTap: mockOnLanternTap }),
 }));
+// KAN-509 — the light's calls, driven per test.
+const mockOnCallTap = jest.fn();
+let mockCalls: { favourite: unknown; usual: unknown } = { favourite: null, usual: null };
+jest.mock('../../src/hooks/useLanternCalls', () => ({
+  useLanternCalls: () => ({ ...mockCalls, onLanternTap: mockOnCallTap }),
+  useLanternCallShownLog: jest.fn(),
+}));
 const mockLogTap = jest.fn();
 jest.mock('../../src/services/analytics', () => ({ logTap: (...args: unknown[]) => mockLogTap(...args) }));
 // Same reason as the line above: this hook reads proximity.ts, which pulls
@@ -755,5 +762,60 @@ describe('TodayScreen UI — KAN-508 the light opens Places I know', () => {
     render(<TodayScreen />);
     fireEvent.press(screen.getByTestId('trip-soon-row'));
     expect(mockLogTap).toHaveBeenCalledWith('places_open', { via: 'trip_row' });
+  });
+});
+
+describe('TodayScreen UI — KAN-509 the light calls', () => {
+  const lastLantern = () => mockLanternProps[mockLanternProps.length - 1] as {
+    onPress: () => void; notice: unknown; callName: unknown; callTypeLabel: unknown;
+  };
+
+  beforeEach(() => {
+    mockMallCard = null;
+    mockHintShow = false;
+    mockLanternProps.length = 0;
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, createdAt: {} }] };
+  });
+  afterEach(() => { mockCalls = { favourite: null, usual: null }; });
+
+  it('gives the Lantern the favourite close by, named', () => {
+    mockLanternState = { kind: 'outside', cityName: 'Alto do Rio' };
+    mockCalls = { favourite: { key: 'cafe café marés', name: 'Café Marés', poiType: 'cafe' }, usual: null };
+    render(<TodayScreen />);
+    expect(lastLantern().notice).toBe('favouriteNear');
+    expect(lastLantern().callName).toBe('Café Marés');
+  });
+
+  it('gives the Lantern the new usual with its type', () => {
+    mockLanternState = { kind: 'home' };
+    mockCalls = { favourite: null, usual: { name: 'Café Marés', poiType: 'cafe' } };
+    render(<TodayScreen />);
+    expect(lastLantern().notice).toBe('newUsual');
+    expect(lastLantern().callName).toBe('Café Marés');
+    expect(typeof lastLantern().callTypeLabel).toBe('string');
+  });
+
+  it('a call beats the first-days hint', () => {
+    mockLanternState = { kind: 'home' };
+    mockHintShow = true;
+    mockCalls = { favourite: null, usual: { name: 'Café Marés', poiType: 'cafe' } };
+    render(<TodayScreen />);
+    expect(lastLantern().notice).toBe('newUsual');
+  });
+
+  it('a tap while calling opens Places, hears the call and says so', () => {
+    mockLanternState = { kind: 'outside', cityName: 'Alto do Rio' };
+    mockCalls = { favourite: { key: 'k', name: 'Café Marés', poiType: 'cafe' }, usual: null };
+    render(<TodayScreen />);
+    act(() => lastLantern().onPress());
+    expect(mockNavigate).toHaveBeenCalledWith('Places');
+    expect(mockOnCallTap).toHaveBeenCalledTimes(1);
+    expect(mockLogTap).toHaveBeenCalledWith('places_open', { via: 'lantern_call' });
+  });
+
+  it('no call, no name', () => {
+    mockLanternState = { kind: 'home' };
+    render(<TodayScreen />);
+    expect(lastLantern().callName).toBeNull();
   });
 });

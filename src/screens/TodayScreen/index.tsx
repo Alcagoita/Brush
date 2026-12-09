@@ -82,6 +82,9 @@ import { useBatterySaverActive } from '../../services/battery';
 import { useHighAccuracyUntil } from '../../services/highAccuracy';
 import { useHighAccuracyUpkeep } from '../../hooks/useHighAccuracyUpkeep';
 import { resolveLanternNotice } from '../../utils/lantern';
+import { useLanternCalls, useLanternCallShownLog } from '../../hooks/useLanternCalls';
+import { brandKey } from '../../services/places';
+import { typeLabel } from '../../services/placesFormat';
 import { consumeTasksDirty } from '../../services/taskMutationSignal';
 import { COPY } from '../../constants/copy';
 import { formatDateShort, localDateISO } from '../../utils/date';
@@ -141,6 +144,7 @@ export default function TodayScreen() {
     leisurePlaces,
     placeContext,
     learnedPlaces,
+    placesKnown,
     coords,
     permissionGranted,
     customCategories,
@@ -219,14 +223,10 @@ export default function TodayScreen() {
     || lanternState.kind === 'mall' || lanternState.kind === 'trip';
   const lanternHint = useLanternHint(uid, firstSession, lanternResolved);
   const { onLanternTap } = lanternHint;
-  const onLanternPress = useCallback(() => {
-    // Unset's pill points at the home-address flow; in every other state the
-    // whole light opens Places (KAN-304, KAN-508).
-    if (lanternState.kind === 'unset') { navigation.navigate('HomeAddress'); return; }
-    onLanternTap();
-    logTap('places_open', { via: 'lantern' });
-    navigation.navigate('Places');
-  }, [lanternState.kind, navigation, onLanternTap]);
+  // KAN-509 — the light calls when it has news: a favourite close by, a new usual.
+  const lanternCalls = useLanternCalls({
+    uid, firstSession, lantern: lanternState.kind, areaNotice, coords, nearby: poiPlaces, tasks, places: placesKnown,
+  });
 
   // ── Task display order: undone first, done at bottom ─────────────────────────
   // Memoized so a nearby-data change (which leaves `tasks` untouched) doesn't
@@ -314,6 +314,33 @@ export default function TodayScreen() {
     nearbySilent: !nearbyShowsSomething && !errandBundle,
     learned: learnedPlaces,
   });
+
+  // ── The one line under the word, and the light's press (KAN-508, KAN-509) ──
+  const lanternNotice = resolveLanternNotice({
+    areaNotice,
+    // Not while the user has asked me to look closely: I am not looking less.
+    batterySaver: batterySaver && !highAccuracyOpen,
+    nothingInCentre: mallCard?.nothingToSolve ?? false,
+    firstDaysHint: lanternHint.show && lanternResolved,
+    favouriteNear: lanternCalls.favourite != null,
+    newUsual: lanternCalls.usual != null,
+    nothingNear: cluster.sentence,
+  });
+  const lanternCall = lanternNotice === 'favouriteNear' ? lanternCalls.favourite
+    : lanternNotice === 'newUsual' ? lanternCalls.usual
+      : null;
+  useLanternCallShownLog(lanternNotice, lanternCall ? brandKey(lanternCall.poiType, lanternCall.name) : null);
+  const lanternCallOn = lanternCall != null;
+  const { onLanternTap: onLanternCallTap } = lanternCalls;
+  const onLanternPress = useCallback(() => {
+    // Unset's pill points at the home-address flow; in every other state the
+    // whole light opens Places (KAN-304, KAN-508).
+    if (lanternState.kind === 'unset') { navigation.navigate('HomeAddress'); return; }
+    onLanternTap();
+    onLanternCallTap();
+    logTap('places_open', { via: lanternCallOn ? 'lantern_call' : 'lantern' });
+    navigation.navigate('Places');
+  }, [lanternState.kind, navigation, onLanternTap, onLanternCallTap, lanternCallOn]);
   const quietKind = pickQuietRow<QuietRowCandidate>([
     ...aboveAway,
     awayHere ? { kind: 'aroundHere' } : null,
@@ -769,14 +796,9 @@ export default function TodayScreen() {
 
           <Lantern
             state={lanternState}
-            notice={resolveLanternNotice({
-              areaNotice,
-              // Not while the user has asked me to look closely: I am not looking less.
-              batterySaver: batterySaver && !highAccuracyOpen,
-              nothingInCentre: mallCard?.nothingToSolve ?? false,
-              firstDaysHint: lanternHint.show && lanternResolved,
-              nothingNear: cluster.sentence,
-            })}
+            notice={lanternNotice}
+            callName={lanternCall?.name ?? null}
+            callTypeLabel={lanternCall ? typeLabel(lanternCall.poiType) : null}
             onPress={onLanternPress}
             restStyle={captionStyle}
             collapsedStyle={collapsedStyle}

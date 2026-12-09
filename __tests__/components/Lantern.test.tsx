@@ -360,3 +360,64 @@ describe('Lantern — collapsed layout (AC7)', () => {
     expect(screen.getAllByRole('button')).toHaveLength(2);
   });
 });
+
+// KAN-509 — the light calls: a dot beside the halo and one warm line.
+describe('Lantern — the light calls (KAN-509)', () => {
+  const OUTSIDE: LanternState = { kind: 'outside', cityName: 'Alto do Rio' };
+  const favourite = COPY.lantern.favouriteNear('Café Marés');
+  const usual = COPY.lantern.newUsual('Café Marés', 'café');
+
+  it.each([
+    ['favouriteNear', favourite],
+    ['newUsual', usual],
+  ] as const)('shows the dot at rest and collapsed, and the line, for %s', (notice, line) => {
+    render(<Lantern state={OUTSIDE} notice={notice} callName="Café Marés" callTypeLabel="café" {...BOTH_LAYERS} reduceMotionOverride />);
+    expect(within(screen.getByTestId('lantern-rest')).getByTestId('lantern-dot')).toBeTruthy();
+    expect(within(screen.getByTestId('lantern-collapsed')).getByTestId('lantern-dot-collapsed')).toBeTruthy();
+    expect(screen.getByTestId('lantern-call-line').props.children).toBe(line);
+    // The line is rest-only: the collapsed layer carries the dot, never the line.
+    expect(within(screen.getByTestId('lantern-collapsed')).queryByText(line)).toBeNull();
+  });
+
+  it.each(['saving', 'building', 'degraded', 'firstDaysHint', 'nothingInCentre', 'nothingNear', null] as const)(
+    'no dot for %s',
+    notice => {
+      render(<Lantern state={OUTSIDE} notice={notice} callName="Café Marés" {...BOTH_LAYERS} reduceMotionOverride />);
+      expect(screen.queryByTestId('lantern-dot')).toBeNull();
+      expect(screen.queryByTestId('lantern-dot-collapsed')).toBeNull();
+    },
+  );
+
+  it('a call without a name is no call: no dot, no line', () => {
+    render(<Lantern state={OUTSIDE} notice="favouriteNear" {...BOTH_LAYERS} reduceMotionOverride />);
+    expect(screen.queryByTestId('lantern-dot')).toBeNull();
+    expect(screen.queryByTestId('lantern-call-line')).toBeNull();
+  });
+
+  it('the dot is a plain View beside the halo, never a child of the icon, and carries no number', () => {
+    render(<Lantern state={OUTSIDE} notice="favouriteNear" callName="Café Marés" {...BOTH_LAYERS} reduceMotionOverride />);
+    const dot = screen.getByTestId('lantern-dot');
+    expect(dot.type).toBe('View');
+    expect(dot.props.children).toBeUndefined();
+    const style = StyleSheet.flatten(dot.props.style);
+    expect(style.width).toBe(14);
+    expect(style.borderWidth).toBe(2);
+    expect(style.backgroundColor).toBe('#e8a86a');
+    expect(style.borderColor).toBe('#fff');
+    expect(screen.getByTestId('lantern-call-line').props.children).not.toMatch(/\d/);
+  });
+
+  it('the line reads warmer than the quiet lines', () => {
+    render(<Lantern state={OUTSIDE} notice="favouriteNear" callName="Café Marés" reduceMotionOverride />);
+    expect(StyleSheet.flatten(screen.getByTestId('lantern-call-line').props.style).color).toBe('#7a4a20');
+  });
+
+  it('says the call to a screen reader, and the tap still opens Places', () => {
+    const onPress = jest.fn();
+    render(<Lantern state={OUTSIDE} notice="favouriteNear" callName="Café Marés" onPress={onPress} reduceMotionOverride />);
+    const light = screen.getByTestId('lantern-light');
+    expect(light.props.accessibilityLabel).toBe(COPY.lantern.callA11y('Alto do Rio', favourite));
+    fireEvent.press(light);
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});

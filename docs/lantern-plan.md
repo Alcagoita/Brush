@@ -58,6 +58,7 @@ Priority order (as implemented in `resolveLanternState`, mirroring `resolveConte
 - State transitions take **seconds, not frames**. Nothing snaps.
 - All text sits on the background, never inside the lit area (the open white-on-amber ~2.5:1 contrast issue must not be made worse).
 - The whole Lantern (halo, word and a small chevron after the word) is one tap target and opens **your places**. Only that group is pressable, never the whole zone, so the list under it still scrolls. The pill stays only in the unset state, where it points at the home-address flow. (KAN-508, 2026-12-09: a permanent "Places I know" pill advertised something the user does only from time to time; Settings and Profile now carry permanent rows into the same screen.)
+- The Lantern's dot means **"I learned or noticed something about a place"**. It is never a reminder, never a count, never about tasks. Anything that would make it appear most days does not belong on it. Two calls pass it (KAN-509, 2026-12-09): a starred favourite brand close by (outside or on a trip, within 400 m, open, not already in Nearby, once a day), and a brand that just became your usual. The call is the dot and one line under the word; tapping the light hears it.
 
 ---
 

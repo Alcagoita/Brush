@@ -29,8 +29,11 @@ export type AnalyticsEvent =
   | 'find_place_started'
   | 'find_place_answered'
   | 'find_place_chosen'
-  // KAN-508: `via` = lantern | settings | profile | trip_row. No place names.
-  | 'places_open';
+  // KAN-508: `via` = lantern | settings | profile | trip_row, and KAN-509's
+  // lantern_call (the light was calling when tapped). No place names.
+  | 'places_open'
+  // KAN-509: `kind` = favourite_near | new_usual. No place names, no coordinates.
+  | 'lantern_call_shown';
 
 type EventParams = Record<string, string | number | boolean>;
 
