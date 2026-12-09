@@ -19,7 +19,7 @@ export const DAY_SOON_DAYS = 3;
 export const MORNING_HOUR = 9;
 
 /** Whole local days from `today` to `date` (both YYYY-MM-DD). */
-function daysUntil(date: string, today: string): number {
+export function daysUntil(date: string, today: string): number {
   const [ty, tm, td] = today.split('-').map(Number);
   const [dy, dm, dd] = date.split('-').map(Number);
   return Math.round((Date.UTC(dy, dm - 1, dd) - Date.UTC(ty, tm - 1, td)) / 86_400_000);

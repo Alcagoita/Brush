@@ -92,7 +92,8 @@ export type RootStackParamList = {
   /** A day out opened from Today's section (KAN-415). */
   Day: { outingId: string };
   /** Places — brands + trips + past trips, behind the Lantern pill (KAN-304). */
-  Places: undefined;
+  /** `tab: 'trips'` opens on the Trips tab (KAN-507, Today's trip row). */
+  Places: { tab?: 'trips' } | undefined;
   /** Explicit home address — set/edit/clear (KAN-247). */
   HomeAddress: undefined;
   /** Off-grid window — "I'll be offline for a while, keep my tasks going" (KAN-246). Now + duration, never dated like TripPlanner. */

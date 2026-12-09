@@ -49,6 +49,7 @@ const DEFAULT_HOOK_RETURN = {
   totalPoints:             0,
   inboxCount:              0,
   sharedInbox:             [],
+  trips:                   [],
   socialUnreadCount:       0,
   handleToggle:            mockHandleToggle,
   permissionGranted:       false,
@@ -204,7 +205,14 @@ jest.mock('../../src/components/AppIcon', () => ({
   ChevronRightIcon: () => null,
   NavigateIcon:     () => null,
   PlusIcon:         () => null,
+  SuitcaseIcon:     () => null,
   UsersIcon:        () => null,
+}));
+// KAN-507 — whether a trip's learned area is on the phone, driven per test.
+let mockAreaOnPhone = true;
+jest.mock('../../src/services/habitatCache', () => ({
+  ...jest.requireActual('../../src/services/habitatCache'),
+  tripAreaOnPhone: () => mockAreaOnPhone,
 }));
 
 // ─── Import (after mocks) ─────────────────────────────────────────────────────
@@ -606,5 +614,73 @@ describe('TodayScreen UI — KAN-506 you wanted this today', () => {
     expect(mockNavigate).toHaveBeenCalledWith('ItineraryOptions', expect.objectContaining({
       farTaskIds: ['meds', 'cash'],
     }));
+  });
+});
+
+describe('TodayScreen UI — KAN-507 a trip that starts soon', () => {
+  const faro = { id: 'faro', destination: 'Faro', cacheAreaId: 'trip:faro', startDate: '2026-12-11', endDate: '2026-12-15' };
+  const shared = { id: 's', taskId: 's', title: 'Task s', category: 'errands', sentBy: 'u2', sentByName: 'Maya', sentAt: { toMillis: () => 1 }, status: 'pending' };
+  const dayOut = (date: string) => ({ id: 'o-7', destination: 'Belém', centerLat: 38.69, centerLng: -9.2, date, createdAt: {} });
+
+  beforeEach(() => {
+    mockMallCard = null;
+    mockOutingDay = EMPTY_DAY;
+    mockAreaOnPhone = true;
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, createdAt: {} }], trips: [faro] };
+  });
+
+  it('says the trip is coming, and opens the trips list', () => {
+    render(<TodayScreen />);
+    expect(screen.getByText('Off to Faro soon')).toBeTruthy();
+    expect(screen.getByText(/^I'll know my way around · until /)).toBeTruthy();
+    expect(screen.getByLabelText('Off to Faro soon — see your trips')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('trip-soon-row'));
+    expect(mockNavigate).toHaveBeenCalledWith('Places', { tab: 'trips' });
+  });
+
+  it('says only the first half without an end date', () => {
+    mockHookReturn = { ...mockHookReturn, trips: [{ ...faro, endDate: undefined }] };
+    render(<TodayScreen />);
+    expect(screen.getByText("I'll know my way around")).toBeTruthy();
+  });
+
+  it('shows nothing on the day of departure', () => {
+    mockHookReturn = { ...mockHookReturn, currentDay: '2026-12-11' };
+    render(<TodayScreen />);
+    expect(screen.queryByTestId('trip-soon-row')).toBeNull();
+  });
+
+  it('shows nothing when the area is not on the phone', () => {
+    mockAreaOnPhone = false;
+    render(<TodayScreen />);
+    expect(screen.queryByTestId('trip-soon-row')).toBeNull();
+  });
+
+  it('yields to a friend row', () => {
+    mockHookReturn = { ...mockHookReturn, sharedInbox: [shared], inboxCount: 1 };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('friend-row')).toBeTruthy();
+    expect(screen.queryByTestId('trip-soon-row')).toBeNull();
+  });
+
+  it('shows before a day out that starts later', () => {
+    mockOutingDay = { ...EMPTY_DAY, today: '2026-12-09', upcoming: dayOut('2026-12-12') };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('trip-soon-row')).toBeTruthy();
+    expect(screen.queryByTestId('day-card-row')).toBeNull();
+  });
+
+  it('yields to a day out that starts first', () => {
+    mockOutingDay = { ...EMPTY_DAY, today: '2026-12-09', upcoming: dayOut('2026-12-10') };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('day-card-row')).toBeTruthy();
+    expect(screen.queryByTestId('trip-soon-row')).toBeNull();
+  });
+
+  it('yields to a day out on the same date', () => {
+    mockOutingDay = { ...EMPTY_DAY, today: '2026-12-09', upcoming: dayOut('2026-12-11') };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('day-card-row')).toBeTruthy();
+    expect(screen.queryByTestId('trip-soon-row')).toBeNull();
   });
 });

@@ -22,7 +22,7 @@ import type { NearbyPlace } from '../../services/maps';
 import { setLearnedPlaces } from '../../services/proximity';
 import type { PlacesMap, PlaceContext } from '../../services/proximity';
 import type { LearnedBrand } from '../../services/learnedPlaces';
-import type { Category, SharedTask, Task } from '../../types';
+import type { Category, SharedTask, Task, Trip } from '../../types';
 import { useTodayScreenData } from './useTodayScreenData';
 import { useProximityEngine } from './useProximityEngine';
 import { useTaskCompletion } from './useTaskCompletion';
@@ -50,6 +50,8 @@ export interface TodayScreenState {
   ensureCurrentDay: () => Promise<void>;
   /** The local day the list was read for (KAN-506). */
   currentDay: string;
+  /** The trips already loaded for the Lantern and suggestions (KAN-507 reads them too). */
+  trips: Trip[];
   /** Active nearby POI type from the proximity engine. Null when none nearby. */
   nearbyPoiType:    string | null;
   nearbyPlace:      NearbyPlace | null;
@@ -183,6 +185,7 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     refresh: data.refresh,
     ensureCurrentDay: data.ensureCurrentDay,
     currentDay: data.currentDay,
+    trips: data.trips,
     nearbyPoiType: proximity.nearbyPoiType,
     nearbyPlace: proximity.nearbyPlace,
     poiPlaces: proximity.poiPlaces,

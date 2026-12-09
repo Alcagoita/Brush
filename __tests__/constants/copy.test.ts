@@ -399,3 +399,15 @@ describe('KAN-506 copy — the day the user set', () => {
     expect(COPY.datedTaskHandoff.multipleBody).toBe(COPY.today.wantedToday(2));
   });
 });
+
+describe('KAN-507 copy — a trip that starts soon', () => {
+  afterEach(() => setCopyLanguage('en'));
+
+  it('says the first half of the subtitle without an end date, in both languages', () => {
+    expect(COPY.tripPlanner.tripUpcomingRowSubtitle('15 Dec').startsWith(`${COPY.tripPlanner.tripUpcomingRowSubtitleOpen} · `)).toBe(true);
+    expect(COPY.tripPlanner.tripSoonA11y('Faro')).toBe('Off to Faro soon — see your trips');
+    setCopyLanguage('pt-PT');
+    expect(COPY.tripPlanner.tripUpcomingRowSubtitle('15 dez').startsWith(`${COPY.tripPlanner.tripUpcomingRowSubtitleOpen} · `)).toBe(true);
+    expect(COPY.tripPlanner.tripSoonA11y('Faro')).toBe('Vou a Faro em breve — ver as tuas viagens');
+  });
+});
