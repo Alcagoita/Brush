@@ -52,6 +52,7 @@ import {
   ListCheckIcon,
   LogOutIcon,
   MoonIcon,
+  PinIcon,
   SunIcon,
 } from '../components/AppIcon';
 import { RootStackParamList } from '../navigation/AppNavigator';
@@ -614,6 +615,17 @@ export default function SettingsScreen() {
             sublabel={homeAddress ?? COPY.home.settingsRowEmptySublabel}
             onPress={() => navigation.navigate('HomeAddress')}
             accessibilityLabel={COPY.home.settingsRowLabel}
+          />
+          {/* KAN-508 — a permanent door into Places I know, beside the first place it knows. */}
+          <SettingsRow
+            Icon={PinIcon}
+            label={COPY.places.screenTitle}
+            sublabel={COPY.places.rowSublabel}
+            onPress={() => {
+              logTap('places_open', { via: 'settings' });
+              navigation.navigate('Places');
+            }}
+            accessibilityLabel={COPY.places.screenTitle}
           />
           <SettingsRow
             Icon={BatteryIcon}

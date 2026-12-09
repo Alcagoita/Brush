@@ -28,7 +28,9 @@ export type AnalyticsEvent =
   // KAN-528: never a place name or a coordinate.
   | 'find_place_started'
   | 'find_place_answered'
-  | 'find_place_chosen';
+  | 'find_place_chosen'
+  // KAN-508: `via` = lantern | settings | profile | trip_row. No place names.
+  | 'places_open';
 
 type EventParams = Record<string, string | number | boolean>;
 

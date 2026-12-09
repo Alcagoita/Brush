@@ -30,7 +30,7 @@ import { useLearnedPlaces } from './useLearnedPlaces';
 import { useErrandBundle } from '../useErrandBundle';
 import type { ErrandBundle } from '../../services/errandBundles';
 import type { ClusterLeisureSuggestion } from '../../services/clusterLeisure';
-import { useFirstSessionGate } from './useFirstSessionGate';
+import { useFirstSessionState, type FirstSessionState } from './useFirstSessionGate';
 import { useTripSuggestion } from './useTripSuggestion';
 import type { CalendarSuggestion } from '../../services/tripSuggestions';
 import { useOffGridWelcomeBack } from '../useOffGridWelcomeBack';
@@ -50,6 +50,8 @@ export interface TodayScreenState {
   ensureCurrentDay: () => Promise<void>;
   /** The local day the list was read for (KAN-506). */
   currentDay: string;
+  /** The first-session read, shared with the Lantern's first-days hint (KAN-508). */
+  firstSession: FirstSessionState;
   /** The trips already loaded for the Lantern and suggestions (KAN-507 reads them too). */
   trips: Trip[];
   /** Active nearby POI type from the proximity engine. Null when none nearby. */
@@ -122,7 +124,8 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
 
   const { learnedPlaces, refresh: refreshLearnedPlaces } = useLearnedPlaces(uid);
 
-  const isFirstSession = useFirstSessionGate(uid);
+  const firstSession = useFirstSessionState(uid);
+  const isFirstSession = firstSession.isFirstSession;
   const { suggestion: tripSuggestion, dismiss: dismissTripSuggestion } =
     useTripSuggestion(isFirstSession, data.trips, data.mallSnapshot);
 
@@ -186,6 +189,7 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     ensureCurrentDay: data.ensureCurrentDay,
     currentDay: data.currentDay,
     trips: data.trips,
+    firstSession,
     nearbyPoiType: proximity.nearbyPoiType,
     nearbyPlace: proximity.nearbyPlace,
     poiPlaces: proximity.poiPlaces,

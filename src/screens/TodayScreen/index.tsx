@@ -75,6 +75,8 @@ import { RootStackParamList } from '../../navigation/AppNavigator';
 import { useTodayScreen } from '../../hooks/useTodayScreen';
 import { splitWantedToday } from '../../hooks/useTodayScreen/wantedToday';
 import { useLanternState } from '../../hooks/useLanternState';
+import { useLanternHint } from '../../hooks/useLanternHint';
+import { logTap } from '../../services/analytics';
 import { useAreaCoverageNotice } from '../../hooks/useAreaCoverageNotice';
 import { useBatterySaverActive } from '../../services/battery';
 import { useHighAccuracyUntil } from '../../services/highAccuracy';
@@ -133,6 +135,7 @@ export default function TodayScreen() {
     ensureCurrentDay,
     currentDay,
     trips,
+    firstSession,
     nearbyPoiType,
     poiPlaces,
     leisurePlaces,
@@ -210,12 +213,20 @@ export default function TodayScreen() {
   // KAN-521 — looks after an open high-accuracy window.
   useHighAccuracyUpkeep(uid);
   const highAccuracyOpen = useHighAccuracyUntil() != null;
-  const onLanternPill = useCallback(() => {
-    // Unset points at the home-address flow; every other state opens Places
-    // (KAN-304).
-    if (lanternState.kind === 'unset') { navigation.navigate('HomeAddress'); }
-    else { navigation.navigate('Places'); }
-  }, [lanternState.kind, navigation]);
+  // KAN-508 — the first-days hint: after the first session, a few opens, or
+  // until the first tap on the light.
+  const lanternResolved = lanternState.kind === 'home' || lanternState.kind === 'outside'
+    || lanternState.kind === 'mall' || lanternState.kind === 'trip';
+  const lanternHint = useLanternHint(uid, firstSession, lanternResolved);
+  const { onLanternTap } = lanternHint;
+  const onLanternPress = useCallback(() => {
+    // Unset's pill points at the home-address flow; in every other state the
+    // whole light opens Places (KAN-304, KAN-508).
+    if (lanternState.kind === 'unset') { navigation.navigate('HomeAddress'); return; }
+    onLanternTap();
+    logTap('places_open', { via: 'lantern' });
+    navigation.navigate('Places');
+  }, [lanternState.kind, navigation, onLanternTap]);
 
   // ── Task display order: undone first, done at bottom ─────────────────────────
   // Memoized so a nearby-data change (which leaves `tasks` untouched) doesn't
@@ -263,7 +274,10 @@ export default function TodayScreen() {
   // "coming up" level with the day out: the one starting first shows.
   const tripSoon = useMemo(() => resolveTripSoon(trips, currentDay, tripAreaOnPhone), [trips, currentDay]);
   const comingUp = comingUpWinner(upcomingRow?.date ?? null, tripSoon?.startDate ?? null);
-  const openTrips = useCallback(() => navigation.navigate('Places', { tab: 'trips' }), [navigation]);
+  const openTrips = useCallback(() => {
+    logTap('places_open', { via: 'trip_row' });
+    navigation.navigate('Places', { tab: 'trips' });
+  }, [navigation]);
 
   // KAN-505 — a friend brushed a to-do your way: the highest in the slot.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
@@ -732,12 +746,12 @@ export default function TodayScreen() {
         {/* ── Collapsible Lantern section — absolutely positioned ON TOP of content (KAN-301) ── */}
         {/*                                                                         */}
         {/* Replaces the progress ring. The Lantern owns two static layouts (rest  */}
-        {/* centred; collapsed = icon+label left, pill right) that cross-fade via   */}
+        {/* centred; collapsed = one centred group, KAN-508) that cross-fade via    */}
         {/* captionStyle / collapsedStyle — nothing animates per frame, matching    */}
         {/* the KAN-157 doctrine. The breathing halo is a View, never SVG.          */}
         {/*                                                                         */}
         {/* pointerEvents="box-none" lets scroll gestures pass through to the       */}
-        {/* FlatList while the Lantern's pill stays tappable.                       */}
+        {/* FlatList while the light itself stays tappable (KAN-508).              */}
         {DEBUG_SHOW_RING && (
         <View
           pointerEvents="box-none"
@@ -760,9 +774,10 @@ export default function TodayScreen() {
               // Not while the user has asked me to look closely: I am not looking less.
               batterySaver: batterySaver && !highAccuracyOpen,
               nothingInCentre: mallCard?.nothingToSolve ?? false,
+              firstDaysHint: lanternHint.show && lanternResolved,
               nothingNear: cluster.sentence,
             })}
-            onPillPress={onLanternPill}
+            onPress={onLanternPress}
             restStyle={captionStyle}
             collapsedStyle={collapsedStyle}
             collapsed={collapsed}

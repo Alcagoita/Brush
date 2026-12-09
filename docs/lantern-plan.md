@@ -57,7 +57,7 @@ Priority order (as implemented in `resolveLanternState`, mirroring `resolveConte
 - Breathing motion only — 4.5s cycle (6s unset), imperceptible. If a user can tell it's animating, it's too fast. Runs on the halo View via `useNativeDriver`, never on the SVG icon (KAN-157). Respects reduce-motion.
 - State transitions take **seconds, not frames**. Nothing snaps.
 - All text sits on the background, never inside the lit area (the open white-on-amber ~2.5:1 contrast issue must not be made worse).
-- Only the pill is tappable; it opens **your places** (the unset state points at the home-address flow; other destinations are KAN-304).
+- The whole Lantern (halo, word and a small chevron after the word) is one tap target and opens **your places**. Only that group is pressable, never the whole zone, so the list under it still scrolls. The pill stays only in the unset state, where it points at the home-address flow. (KAN-508, 2026-12-09: a permanent "Places I know" pill advertised something the user does only from time to time; Settings and Profile now carry permanent rows into the same screen.)
 
 ---
 

@@ -93,7 +93,7 @@ export function resolveAreaNotice({ source, coverageStatus }: ResolveAreaNoticeI
 }
 
 /** Every line the Lantern's one notice slot can show. */
-export type LanternNotice = AreaNotice | 'saving' | 'nothingInCentre' | 'nothingNear';
+export type LanternNotice = AreaNotice | 'saving' | 'firstDaysHint' | 'nothingInCentre' | 'nothingNear';
 
 export interface ResolveLanternNoticeInput {
   /** The coverage line owed here, from resolveAreaNotice. */
@@ -102,6 +102,8 @@ export interface ResolveLanternNoticeInput {
   batterySaver: boolean;
   /** Inside a centre we hold completely that solves none of the open place tasks (KAN-519). */
   nothingInCentre: boolean;
+  /** The first-days hint is owed on this open (KAN-508, useLanternHint). */
+  firstDaysHint?: boolean;
   /**
    * Outside a centre, nothing on the list within Nearby's reach (KAN-504,
    * resolveClusterRow's `sentence`). Never true together with nothingInCentre:
@@ -111,17 +113,19 @@ export interface ResolveLanternNoticeInput {
 }
 
 /**
- * The one line the zone shows, if any. First wins: saving battery (KAN-516),
- * then the coverage line (KAN-349), then "nothing on your list in here"
- * (KAN-519) or "nothing on your list close by" (KAN-504). The last two are
- * claims of knowledge, so they never show while the area is still learning
- * or degraded.
+ * The one line the zone shows, if any. First wins (owner, 2026-12-08): saving
+ * battery (KAN-516), then the coverage line (KAN-349), then the first-days
+ * hint (KAN-508), then "nothing on your list in here" (KAN-519) or "nothing
+ * on your list close by" (KAN-504). The last two are claims of knowledge, so
+ * they never show while the area is still learning or degraded.
+ * KAN-509 adds its two lines around these.
  */
 export function resolveLanternNotice(
-  { areaNotice, batterySaver, nothingInCentre, nothingNear }: ResolveLanternNoticeInput,
+  { areaNotice, batterySaver, nothingInCentre, firstDaysHint = false, nothingNear }: ResolveLanternNoticeInput,
 ): LanternNotice | null {
   if (batterySaver) { return 'saving'; }
   if (areaNotice) { return areaNotice; }
+  if (firstDaysHint) { return 'firstDaysHint'; }
   if (nothingInCentre) { return 'nothingInCentre'; }
   return nothingNear ? 'nothingNear' : null;
 }
