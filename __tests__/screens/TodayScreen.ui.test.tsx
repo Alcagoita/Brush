@@ -813,6 +813,19 @@ describe('TodayScreen UI — KAN-509 the light calls', () => {
     expect(mockLogTap).toHaveBeenCalledWith('places_open', { via: 'lantern_call' });
   });
 
+  it('reads the places again on focus after a favourite changed elsewhere, and only then', () => {
+    const { markPlacesDirty } = jest.requireActual('../../src/services/taskMutationSignal');
+    const refreshPlacesKnown = jest.fn(() => Promise.resolve());
+    mockHookReturn = { ...mockHookReturn, refreshPlacesKnown, ensureCurrentDay: jest.fn(() => Promise.resolve()), refresh: jest.fn(() => Promise.resolve()) };
+    mockLanternState = { kind: 'home' };
+    const { rerender } = render(<TodayScreen />);
+    rerender(<TodayScreen />);
+    expect(refreshPlacesKnown).not.toHaveBeenCalled();
+    markPlacesDirty();
+    rerender(<TodayScreen />);
+    expect(refreshPlacesKnown).toHaveBeenCalledTimes(1);
+  });
+
   it('no call, no name', () => {
     mockLanternState = { kind: 'home' };
     render(<TodayScreen />);

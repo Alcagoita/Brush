@@ -85,7 +85,7 @@ import { resolveLanternNotice } from '../../utils/lantern';
 import { useLanternCalls, useLanternCallShownLog } from '../../hooks/useLanternCalls';
 import { brandKey } from '../../services/places';
 import { typeLabel } from '../../services/placesFormat';
-import { consumeTasksDirty } from '../../services/taskMutationSignal';
+import { consumePlacesDirty, consumeTasksDirty } from '../../services/taskMutationSignal';
 import { COPY } from '../../constants/copy';
 import { formatDateShort, localDateISO } from '../../utils/date';
 import { restaurantTaskMatchesAnyPlace } from '../../services/restaurantFoodTypes';
@@ -145,6 +145,8 @@ export default function TodayScreen() {
     placeContext,
     learnedPlaces,
     placesKnown,
+    lastBrushed,
+    refreshPlacesKnown,
     coords,
     permissionGranted,
     customCategories,
@@ -192,8 +194,10 @@ export default function TodayScreen() {
     if (!hasFocusedOnce.current) { hasFocusedOnce.current = true; return; }
     void ensureCurrentDay();
     if (consumeTasksDirty()) { void refreshAll(); } else { reloadIfNewDay(); }
+    // KAN-509 — a favourite starred or forgotten on the Places screen.
+    if (consumePlacesDirty()) { refreshPlacesKnown().catch(() => undefined); }
     lookUnplanned();
-  }, [ensureCurrentDay, refreshAll, reloadIfNewDay, lookUnplanned]));
+  }, [ensureCurrentDay, refreshAll, reloadIfNewDay, lookUnplanned, refreshPlacesKnown]));
 
   // ── New Task sheet open trigger ───────────────────────────────────────────────
   // Visibility lives in useNewTaskSheetStore, NOT screen state. `openSheet` is
@@ -225,7 +229,7 @@ export default function TodayScreen() {
   const { onLanternTap } = lanternHint;
   // KAN-509 — the light calls when it has news: a favourite close by, a new usual.
   const lanternCalls = useLanternCalls({
-    uid, firstSession, lantern: lanternState.kind, areaNotice, coords, nearby: poiPlaces, tasks, places: placesKnown,
+    uid, lantern: lanternState.kind, areaNotice, coords, nearby: poiPlaces, lastBrushed, places: placesKnown,
   });
 
   // ── Task display order: undone first, done at bottom ─────────────────────────

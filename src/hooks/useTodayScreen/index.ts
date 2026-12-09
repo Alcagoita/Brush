@@ -68,6 +68,10 @@ export interface TodayScreenState {
   learnedPlaces:    LearnedBrand[];
   /** KAN-509 — the same read kept apart (starred, learned) for the Lantern's calls. */
   placesKnown:      { taught: TaughtPlace[]; learned: LearnedBrand[]; loaded: boolean };
+  /** KAN-509 — the brand of the last brush at a known place, from the brush itself. */
+  lastBrushed:      { poiType: string; name: string } | null;
+  /** KAN-509 — re-reads the starred and learned places (after favourites change elsewhere). */
+  refreshPlacesKnown: () => Promise<void>;
   /** Last settled-search position (KAN-301) — feeds the Lantern's home/outside resolution. Null before any fix. */
   coords:           { lat: number; lng: number } | null;
   /** Custom categories from Firestore — passed to NewTaskSheet. */
@@ -116,7 +120,7 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     data.tasks,
     data.latestTasksRef,
   );
-  const { handleToggle: handleToggleInner } = useTaskCompletion(
+  const { handleToggle: handleToggleInner, lastBrushed } = useTaskCompletion(
     uid,
     data.setTasks,
     data.latestTasksRef,
@@ -201,6 +205,8 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     placeContext: proximity.placeContext,
     learnedPlaces,
     placesKnown,
+    lastBrushed,
+    refreshPlacesKnown: refreshLearnedPlaces,
     coords: proximity.coords,
     customCategories: data.customCategories,
     totalTasks,

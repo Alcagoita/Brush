@@ -5,6 +5,7 @@ import {
   brandFavourites,
   favouriteKinds,
   foldUsualNews,
+  placeIsFavourite,
   resolveFavouriteNear,
   usualCallLive,
   usualNewsTapped,
@@ -171,5 +172,36 @@ describe('foldUsualNews', () => {
     const demoted = foldUsualNews(state, [], '2026-12-09', null).state;
     expect(demoted.pending).toBeNull();
     expect(foldUsualNews(demoted, [MARES_U], '2026-12-09', null).state.pending).toBeNull();
+  });
+});
+
+describe('placeIsFavourite — by the served brand, the name only without one', () => {
+  const CONTINENTE = { poiType: 'supermarket', name: 'Continente' };
+
+  it('a branch named for its street still matches by its brand', () => {
+    expect(placeIsFavourite({ name: 'Continente Bom Dia Odivelas', brand: 'Continente' }, CONTINENTE)).toBe(true);
+  });
+
+  it('a row with a different brand never matches, whatever its name says', () => {
+    expect(placeIsFavourite({ name: 'Continente', brand: 'Pingo Doce' }, CONTINENTE)).toBe(false);
+  });
+
+  it('a row with no brand matches on its exact name only', () => {
+    expect(placeIsFavourite({ name: 'Continente', brand: null }, CONTINENTE)).toBe(true);
+    expect(placeIsFavourite({ name: 'Continente Bom Dia', brand: undefined }, CONTINENTE)).toBe(false);
+  });
+
+  it('a branded branch already in Nearby keeps the call quiet', () => {
+    expect(resolveFavouriteNear({
+      ...base,
+      favourites: [CONTINENTE],
+      inReach: { supermarket: [place('Continente Modelo', 200, { brand: 'Continente' })] },
+      nearby: { supermarket: [place('Continente Bom Dia', 60, { brand: 'Continente' })] },
+    })).toBeNull();
+    expect(resolveFavouriteNear({
+      ...base,
+      favourites: [CONTINENTE],
+      inReach: { supermarket: [place('Continente Modelo', 200, { brand: 'Continente' })] },
+    })?.name).toBe('Continente');
   });
 });

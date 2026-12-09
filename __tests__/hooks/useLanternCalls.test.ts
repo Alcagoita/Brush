@@ -14,32 +14,29 @@ jest.mock('../../src/services/dayPrompts', () => ({
   readPrompt: (key: string, fallback: unknown) => (mockPrompts.has(key) ? mockPrompts.get(key) : fallback),
   writePrompt: (key: string, value: unknown) => { mockPrompts.set(key, value); },
 }));
-const mockUpsertUser = jest.fn((..._a: unknown[]) => Promise.resolve());
-jest.mock('../../src/services/firestore', () => ({ upsertUser: (...a: unknown[]) => mockUpsertUser(...a) }));
 const mockLogTap = jest.fn();
 jest.mock('../../src/services/analytics', () => ({ logTap: (...a: unknown[]) => mockLogTap(...a) }));
 const mockWatch = jest.fn();
 jest.mock('expo-location', () => ({ watchPositionAsync: (...a: unknown[]) => mockWatch(...a) }), { virtual: true });
 
-import { lastBrushedKey, useLanternCalls, useLanternCallShownLog } from '../../src/hooks/useLanternCalls';
+import { useLanternCalls, useLanternCallShownLog } from '../../src/hooks/useLanternCalls';
 import { NEARBY_RADIUS } from '../../src/types';
-import type { LanternUsualsState, Task, User } from '../../src/types';
+import type { LanternUsualsState } from '../../src/types';
 import type { TaughtPlace } from '../../src/services/firestore/taughtPlaces';
 import { brandKey } from '../../src/services/places';
 import { todayISO } from '../../src/utils/date';
 
 const AT = { lat: 38.72, lng: -9.14 };
 const MARES = { id: 'cafe_mares', poiType: 'cafe', name: 'Café Marés', createdAt: {} } as unknown as TaughtPlace;
-const firstSession = (lanternUsuals?: LanternUsualsState) =>
-  ({ known: true, isFirstSession: false, user: { uid: 'u', lanternUsuals } as unknown as User });
+const USUALS_KEY = 'lanternCalls.usuals.u';
+const told = (state: LanternUsualsState) => mockPrompts.set(USUALS_KEY, state);
 const base = {
   uid: 'u',
-  firstSession: firstSession({ told: [], pending: null }),
   lantern: 'outside' as const,
   areaNotice: null,
   coords: AT,
   nearby: {},
-  tasks: [] as Task[],
+  lastBrushed: null as { poiType: string; name: string } | null,
   places: { taught: [MARES], learned: [], loaded: true },
 };
 
@@ -55,7 +52,8 @@ describe('a favourite close by', () => {
   it('comes from a cache read alone: no request, no location subscription', () => {
     const { result } = renderHook(() => useLanternCalls(base));
     expect(result.current.favourite?.name).toBe('Café Marés');
-    expect(mockQueryCache).toHaveBeenCalledWith(AT.lat, AT.lng, ['cafe'], NEARBY_RADIUS);
+    // Every cached place within 400 m, not the first 50: the favourite may be further down.
+    expect(mockQueryCache).toHaveBeenCalledWith(AT.lat, AT.lng, ['cafe'], NEARBY_RADIUS, { maxResultsPerType: null });
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(mockWatch).not.toHaveBeenCalled();
   });
@@ -98,39 +96,46 @@ describe('a favourite close by', () => {
 describe('a place that became your usual', () => {
   const LEARNED = [{ poiType: 'cafe', name: 'Pastelaria Sol', visitCount: 3 }];
 
-  it('seeds silently on first run and writes the user doc', () => {
+  it('seeds silently on first run, on the phone', () => {
     const { result } = renderHook(() => useLanternCalls({
-      ...base, lantern: 'home', firstSession: firstSession(undefined), places: { taught: [], learned: LEARNED, loaded: true },
+      ...base, lantern: 'home', places: { taught: [], learned: LEARNED, loaded: true },
     }));
     expect(result.current.usual).toBeNull();
-    expect(mockUpsertUser).toHaveBeenCalledWith('u', { lanternUsuals: { told: [brandKey('cafe', 'Pastelaria Sol')], pending: null } });
+    expect(mockPrompts.get(USUALS_KEY)).toEqual({ told: [brandKey('cafe', 'Pastelaria Sol')], pending: null });
   });
 
-  it('waits for both reads before seeding', () => {
-    renderHook(() => useLanternCalls({
-      ...base, firstSession: { known: false, isFirstSession: false, user: null }, places: { taught: [], learned: LEARNED, loaded: true },
-    }));
-    renderHook(() => useLanternCalls({
-      ...base, firstSession: firstSession(undefined), places: { taught: [], learned: [], loaded: false },
-    }));
-    expect(mockUpsertUser).not.toHaveBeenCalled();
+  it('waits for the places read before seeding', () => {
+    renderHook(() => useLanternCalls({ ...base, places: { taught: [], learned: [], loaded: false } }));
+    expect(mockPrompts.has(USUALS_KEY)).toBe(false);
   });
 
   it('announces a later promotion, in any known place, until tapped', () => {
+    told({ told: [], pending: null });
     const { result } = renderHook(() => useLanternCalls({
       ...base, lantern: 'mall', places: { taught: [], learned: LEARNED, loaded: true },
     }));
     expect(result.current.usual).toEqual({ name: 'Pastelaria Sol', poiType: 'cafe' });
-    expect(mockUpsertUser).toHaveBeenLastCalledWith('u', { lanternUsuals: {
+    expect(mockPrompts.get(USUALS_KEY)).toEqual({
       told: [brandKey('cafe', 'Pastelaria Sol')],
       pending: { key: brandKey('cafe', 'Pastelaria Sol'), poiType: 'cafe', name: 'Pastelaria Sol', since: todayISO() },
-    } });
+    });
     act(() => result.current.onLanternTap());
     expect(result.current.usual).toBeNull();
-    expect(mockUpsertUser).toHaveBeenLastCalledWith('u', { lanternUsuals: { told: [brandKey('cafe', 'Pastelaria Sol')], pending: null } });
+    expect(mockPrompts.get(USUALS_KEY)).toEqual({ told: [brandKey('cafe', 'Pastelaria Sol')], pending: null });
+  });
+
+  it('two at once: the brand the brush itself reported is the one shown', () => {
+    told({ told: [], pending: null });
+    const { result } = renderHook(() => useLanternCalls({
+      ...base, lantern: 'home',
+      lastBrushed: { poiType: 'cafe', name: 'Pastelaria Sol' },
+      places: { taught: [], learned: [{ poiType: 'cafe', name: 'A Brasileira', visitCount: 4 }, ...LEARNED], loaded: true },
+    }));
+    expect(result.current.usual?.name).toBe('Pastelaria Sol');
   });
 
   it('a favourite that reaches three visits is not announced as a usual', () => {
+    told({ told: [], pending: null });
     const { result } = renderHook(() => useLanternCalls({
       ...base, lantern: 'home', places: { taught: [MARES], learned: [{ poiType: 'cafe', name: 'Café Marés', visitCount: 3 }], loaded: true },
     }));
@@ -138,6 +143,7 @@ describe('a place that became your usual', () => {
   });
 
   it('not without a known place', () => {
+    told({ told: [], pending: null });
     const { result } = renderHook(() => useLanternCalls({
       ...base, lantern: 'locating', places: { taught: [], learned: LEARNED, loaded: true },
     }));
@@ -145,16 +151,14 @@ describe('a place that became your usual', () => {
   });
 });
 
-describe('lastBrushedKey', () => {
-  const brushed = (name: string, ms: number | null) => ({
-    id: name, done: true, completedPoiType: 'cafe', completedPlaceName: name,
-    completedAt: ms == null ? undefined : { toMillis: () => ms },
-  } as unknown as Task);
-
-  it('is the latest brush at a known place, an unconfirmed one counting as latest', () => {
-    expect(lastBrushedKey([brushed('A', 1), brushed('B', 2)])).toBe(brandKey('cafe', 'B'));
-    expect(lastBrushedKey([brushed('A', 5), brushed('B', null)])).toBe(brandKey('cafe', 'B'));
-    expect(lastBrushedKey([])).toBeNull();
+describe('a favourite whose day rolls over while it shows', () => {
+  it('is marked for the new day, so a tap ends it for that day too', () => {
+    mockPrompts.set('lanternCalls.favouriteShown.u', { [brandKey('cafe', 'Café Marés')]: '2000-01-01' });
+    const { result } = renderHook(() => useLanternCalls(base));
+    expect(result.current.favourite).not.toBeNull();
+    expect(mockPrompts.get('lanternCalls.favouriteShown.u')).toEqual({ [brandKey('cafe', 'Café Marés')]: todayISO() });
+    act(() => result.current.onLanternTap());
+    expect(result.current.favourite).toBeNull();
   });
 });
 

@@ -8,8 +8,9 @@
  * remembered on the phone like the "around here" row's pacing.
  *
  * A new usual: folded from the learned brands Today already reads, after
- * every recount (a brush refreshes them). The usuals already told live on the
- * user doc beside the first-days hint flags, written only when they change.
+ * every recount (a brush refreshes them). The usuals already told stay on the
+ * phone, never on the user doc (other signed-in users can read it), written
+ * only when they change. A reinstall seeds them again, silently.
  *
  * The tap on the light hears both: the dot and the line go.
  */
@@ -19,11 +20,10 @@ import type { AreaNotice, LanternNotice, LanternStateKind } from '../utils/lante
 import type { PlacesMap } from '../services/proximity';
 import type { LearnedBrand } from '../services/learnedPlaces';
 import type { TaughtPlace } from '../services/firestore/taughtPlaces';
-import type { LanternUsualsState, Task } from '../types';
+import type { LanternUsualsState } from '../types';
 import { NEARBY_RADIUS } from '../types';
 import { queryHabitatCache, subscribeHabitatWrites } from '../services/habitatCache';
 import { readPrompt, writePrompt } from '../services/dayPrompts';
-import { upsertUser } from '../services/firestore';
 import { brandKey, splitPlaces } from '../services/places';
 import {
   favouriteKinds,
@@ -34,7 +34,6 @@ import {
   type FavouriteNear,
 } from '../services/lanternCalls';
 import { logTap } from '../services/analytics';
-import type { FirstSessionState } from './useTodayScreen/useFirstSessionGate';
 import { todayISO } from '../utils/date';
 
 export interface LanternCalls {
@@ -44,28 +43,17 @@ export interface LanternCalls {
   onLanternTap: () => void;
 }
 
-/** The brand of the last brush at a known place, or null. An unconfirmed brush counts as the latest. */
-export function lastBrushedKey(tasks: Task[]): string | null {
-  let best: { key: string; at: number } | null = null;
-  for (const task of tasks) {
-    if (!task.done || !task.completedPoiType || !task.completedPlaceName) { continue; }
-    const at = task.completedAt?.toMillis?.() ?? Number.POSITIVE_INFINITY;
-    if (!best || at > best.at) { best = { key: brandKey(task.completedPoiType, task.completedPlaceName), at }; }
-  }
-  return best?.key ?? null;
-}
-
 export function useLanternCalls(input: {
   uid: string | undefined;
-  firstSession: FirstSessionState;
   lantern: LanternStateKind;
   areaNotice: AreaNotice | null;
   coords: { lat: number; lng: number } | null;
   nearby: PlacesMap;
-  tasks: Task[];
+  /** The brand of the last brush at a known place, from the brush itself. */
+  lastBrushed: { poiType: string; name: string } | null;
   places: { taught: TaughtPlace[]; learned: LearnedBrand[]; loaded: boolean };
 }): LanternCalls {
-  const { uid, firstSession, lantern, areaNotice, coords, nearby, tasks, places } = input;
+  const { uid, lantern, areaNotice, coords, nearby, lastBrushed, places } = input;
   const today = todayISO();
 
   // ── A favourite close by ──
@@ -79,7 +67,7 @@ export function useLanternCalls(input: {
   const [placesVersion, setPlacesVersion] = useState(0);
   useEffect(() => subscribeHabitatWrites(() => setPlacesVersion(v => v + 1)), []);
   const inReach = useMemo(
-    () => (lat != null && lng != null && kinds.length > 0 ? queryHabitatCache(lat, lng, kinds, NEARBY_RADIUS) : {}),
+    () => (lat != null && lng != null && kinds.length > 0 ? queryHabitatCache(lat, lng, kinds, NEARBY_RADIUS, { maxResultsPerType: null }) : {}),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- kindsKey stands for kinds
     [lat, lng, kindsKey, placesVersion],
   );
@@ -102,7 +90,8 @@ export function useLanternCalls(input: {
       if (activeKey) { setActiveKey(null); }
       return;
     }
-    if (favourite.key === activeKey) { return; }
+    // Already showing and already marked for today: nothing to record.
+    if (favourite.key === activeKey && shownOn[favourite.key] === today) { return; }
     // Only today's marks are worth keeping.
     const next = { [favourite.key]: today, ...Object.fromEntries(Object.entries(shownOn).filter(([, day]) => day === today)) };
     writePrompt(shownKey, next);
@@ -111,22 +100,20 @@ export function useLanternCalls(input: {
   }, [favourite, activeKey, shownOn, shownKey, today]);
 
   // ── A place that became your usual ──
-  const [usuals, setUsuals] = useState<LanternUsualsState | undefined>(undefined);
-  const usualsRead = useRef(false);
-  useEffect(() => { usualsRead.current = false; setUsuals(undefined); }, [uid]);
+  const usualsKey = `lanternCalls.usuals.${uid ?? ''}`;
+  const [usuals, setUsuals] = useState<LanternUsualsState | null>(() => readPrompt(usualsKey, null));
+  useEffect(() => { setUsuals(readPrompt(usualsKey, null)); }, [usualsKey]);
   const usualList = useMemo(() => splitPlaces(places.taught, places.learned).usuals, [places.taught, places.learned]);
-  const brushedKey = useMemo(() => lastBrushedKey(tasks), [tasks]);
+  const brushedKey = lastBrushed ? brandKey(lastBrushed.poiType, lastBrushed.name) : null;
 
   useEffect(() => {
-    // Both reads must have answered, or a seed would record the wrong usuals.
-    if (!uid || !firstSession.known || !places.loaded) { return; }
-    const stored = usualsRead.current ? usuals : firstSession.user?.lanternUsuals;
-    const { state, changed } = foldUsualNews(stored, usualList, today, brushedKey);
-    usualsRead.current = true;
-    if (!changed) { if (usuals !== state) { setUsuals(state); } return; }
+    // The places read must have answered, or a seed would record the wrong usuals.
+    if (!uid || !places.loaded) { return; }
+    const { state, changed } = foldUsualNews(usuals ?? undefined, usualList, today, brushedKey);
+    if (!changed) { return; }
+    writePrompt(usualsKey, state);
     setUsuals(state);
-    upsertUser(uid, { lanternUsuals: state }).catch(() => {});
-  }, [uid, firstSession.known, firstSession.user, places.loaded, usualList, brushedKey, today, usuals]);
+  }, [uid, places.loaded, usualList, brushedKey, today, usuals, usualsKey]);
 
   const resolved = lantern === 'home' || lantern === 'outside' || lantern === 'mall' || lantern === 'trip';
   const pending = usuals?.pending ?? null;
@@ -139,10 +126,10 @@ export function useLanternCalls(input: {
     setActiveKey(null);
     if (uid && usuals?.pending) {
       const next = usualNewsTapped(usuals);
+      writePrompt(usualsKey, next);
       setUsuals(next);
-      upsertUser(uid, { lanternUsuals: next }).catch(() => {});
     }
-  }, [uid, usuals]);
+  }, [uid, usuals, usualsKey]);
 
   return useMemo(() => ({ favourite, usual, onLanternTap }), [favourite, usual, onLanternTap]);
 }

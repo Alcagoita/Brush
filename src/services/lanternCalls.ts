@@ -72,6 +72,15 @@ export interface FavouriteNearInput extends FavouriteGateInput {
   now: Date;
 }
 
+/**
+ * A served place is a branch of this favourite: by the brand the API sent
+ * when it sent one, by the name only for rows with no brand. Nothing is
+ * derived from the name.
+ */
+export function placeIsFavourite(place: Pick<NearbyPlace, 'name' | 'brand'>, fav: Brand): boolean {
+  return place.brand ? place.brand === fav.name : place.name === fav.name;
+}
+
 /** The closest favourite worth calling about, or null. */
 export function resolveFavouriteNear(input: FavouriteNearInput): FavouriteNear | null {
   if (!favouriteGatesPass(input)) { return null; }
@@ -79,10 +88,9 @@ export function resolveFavouriteNear(input: FavouriteNearInput): FavouriteNear |
   for (const fav of brandFavourites(input.favourites)) {
     const key = brandKey(fav.poiType, fav.name);
     if (input.shownOn[key] === input.today && key !== input.activeKey) { continue; }
-    // The same match the proximity engine uses for a preferred brand: the name.
-    if ((input.nearby[fav.poiType] ?? []).some(place => place.name === fav.name)) { continue; }
+    if ((input.nearby[fav.poiType] ?? []).some(place => placeIsFavourite(place, fav))) { continue; }
     for (const place of input.inReach[fav.poiType] ?? []) {
-      if (place.name !== fav.name) { continue; }
+      if (!placeIsFavourite(place, fav)) { continue; }
       if (place.distanceMeters > NEARBY_RADIUS) { continue; }
       if (!isOpenNow(place, input.now, fav.poiType)) { continue; }
       if (!best || place.distanceMeters < best.distance) {

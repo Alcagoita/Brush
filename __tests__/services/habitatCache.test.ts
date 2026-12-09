@@ -87,6 +87,9 @@ interface MockHabitatRow {
   brand?: string | null;
   /** KAN-382 — floor inside a shopping centre, bare integer string. */
   floor?: string | null;
+  /** KAN-509 — opening window in minutes of the day. */
+  open_min?: number | null;
+  close_min?: number | null;
 }
 
 // ─── In-memory expo-sqlite mock ────────────────────────────────────────────────
@@ -144,7 +147,7 @@ const mockDb = {
         { name: 'osm_fetched_at' }, { name: 'last_matched_at' }, { name: 'cache_area_id' }, { name: 'expires_at' },
         { name: 'footprint_area_m2' }, { name: 'website' }, { name: 'restaurant_food_type' }, { name: 'store_subtype' }, { name: 'financial_service_kinds' },
         { name: 'area_name' }, { name: 'brand' }, { name: 'name_local' }, { name: 'name_local_lang' },
-        { name: 'names_json' }, { name: 'country_code' }, { name: 'floor' },
+        { name: 'names_json' }, { name: 'country_code' }, { name: 'floor' }, { name: 'open_min' }, { name: 'close_min' },
       ] as unknown as T[];
     }
     if (s.startsWith('SELECT MAX(last_matched_at) as maxTs FROM habitat_places WHERE cache_area_id IS NULL')) {
@@ -229,27 +232,29 @@ const mockDb = {
     const s = sql.replace(/\s+/g, ' ').trim();
 
     if (s.startsWith('INSERT INTO habitat_places')) {
-      const [id, poi_type, name, name_local, name_local_lang, names_json, country_code, is_generic_name, lat, lng, google_place_id, osm_id, fsq_place_id, overture_id, brush_id, osm_fetched_at, last_matched_at, cache_area_id, expires_at, footprint_area_m2, website, restaurant_food_type, store_subtype, financial_service_kinds, brand, area_name, floor] = params as [
+      const [id, poi_type, name, name_local, name_local_lang, names_json, country_code, is_generic_name, lat, lng, google_place_id, osm_id, fsq_place_id, overture_id, brush_id, osm_fetched_at, last_matched_at, cache_area_id, expires_at, footprint_area_m2, website, restaurant_food_type, store_subtype, financial_service_kinds, brand, area_name, floor, open_min, close_min] = params as [
         string, string, string, string | null, string | null, string | null, string | null, number, number, number,
         string | null, string | null, string | null, string | null, string | null, number, number, string | null, number | null,
         number | null, string | null, string | null, string | null, string | null, string | null, string | null,
-        string | null,
+        string | null, number | null, number | null,
       ];
-      rows.push({ id, poi_type, name, name_local, name_local_lang, names_json, country_code, is_generic_name, lat, lng, google_place_id, osm_id, fsq_place_id, overture_id, brush_id, osm_fetched_at, last_matched_at, cache_area_id, expires_at, footprint_area_m2, website, restaurant_food_type, store_subtype, financial_service_kinds, brand, area_name, floor });
+      rows.push({ id, poi_type, name, name_local, name_local_lang, names_json, country_code, is_generic_name, lat, lng, google_place_id, osm_id, fsq_place_id, overture_id, brush_id, osm_fetched_at, last_matched_at, cache_area_id, expires_at, footprint_area_m2, website, restaurant_food_type, store_subtype, financial_service_kinds, brand, area_name, floor, open_min, close_min });
       return {} as any;
     }
     if (s.startsWith('UPDATE habitat_places')) {
       const [
         google, osm, fsq, overture, brush, osmFlag1, lat, osmFlag2, lng, osmFlag3, osmFetchedAt,
         footprintAreaM2, website,
-        restaurantFoodType, storeSubtype, financialServiceKinds, brand, floor, nameLocal, nameLocalLang, namesJson, countryCode,
+        restaurantFoodType, storeSubtype, financialServiceKinds, brand, floor, openMin, closeMin,
+        nameLocal, nameLocalLang, namesJson, countryCode,
         areaName,
         tripCacheAreaId, tripExpiresAtA, tripExpiresAtB, tripExpiresAtC,
         lastMatchedAt, id,
       ] = params as [
         string | null, string | null, string | null, string | null, string | null, number, number, number, number, number, number,
         number | null, string | null,
-        string | null, string | null, string | null, string | null, string | null, string | null, string | null, string | null, string | null,
+        string | null, string | null, string | null, string | null, string | null, number | null, number | null,
+        string | null, string | null, string | null, string | null,
         string | null,
         string | null, number | null, number | null, number | null,
         number, string,
@@ -275,6 +280,8 @@ const mockDb = {
         row.financial_service_kinds = financialServiceKinds ?? row.financial_service_kinds ?? null;
         row.brand = brand ?? row.brand ?? null;
         row.floor = floor ?? row.floor ?? null;
+        row.open_min = openMin ?? row.open_min ?? null;
+        row.close_min = closeMin ?? row.close_min ?? null;
         row.name_local = nameLocal ?? row.name_local ?? null;
         row.name_local_lang = nameLocalLang ?? row.name_local_lang ?? null;
         row.names_json = namesJson ?? row.names_json ?? null;
