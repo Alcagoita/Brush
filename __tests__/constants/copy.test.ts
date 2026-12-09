@@ -385,3 +385,17 @@ describe('COPY — the cluster row and the Lantern line (KAN-504)', () => {
     }
   });
 });
+
+describe('KAN-506 copy — the day the user set', () => {
+  afterEach(() => setCopyLanguage('en'));
+
+  it('says what the notification says, in both languages', () => {
+    expect(COPY.today.wantedToday(1)).toBe('You wanted this today');
+    expect(COPY.today.wantedToday(3)).toBe('You wanted these today');
+    expect(COPY.datedTaskHandoff.multipleBody).toBe(COPY.today.wantedToday(2));
+    setCopyLanguage('pt-PT');
+    expect(COPY.today.wantedToday(1)).toBe('Querias isto hoje');
+    expect(COPY.today.wantedToday(3)).toBe('Querias estas coisas hoje');
+    expect(COPY.datedTaskHandoff.multipleBody).toBe(COPY.today.wantedToday(2));
+  });
+});

@@ -251,6 +251,14 @@ beforeEach(() => {
   setupDefaults();
 });
 
+describe('useTodayScreen — the day the list was read for (KAN-506)', () => {
+  it('exposes the local day', async () => {
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    expect(result.current.currentDay).toBe('2026-06-15');
+  });
+});
+
 describe('useTodayScreen — shared to-dos waiting (KAN-505)', () => {
   const { getIncomingSharedTasks } = jest.requireMock('../../src/services/sharing') as { getIncomingSharedTasks: jest.Mock };
 

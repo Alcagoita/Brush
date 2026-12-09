@@ -48,6 +48,8 @@ export interface TodayScreenState {
   refresh:          () => Promise<void>;
   /** Ensures the displayed task day advances after a local midnight. */
   ensureCurrentDay: () => Promise<void>;
+  /** The local day the list was read for (KAN-506). */
+  currentDay: string;
   /** Active nearby POI type from the proximity engine. Null when none nearby. */
   nearbyPoiType:    string | null;
   nearbyPlace:      NearbyPlace | null;
@@ -180,6 +182,7 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     error: data.error,
     refresh: data.refresh,
     ensureCurrentDay: data.ensureCurrentDay,
+    currentDay: data.currentDay,
     nearbyPoiType: proximity.nearbyPoiType,
     nearbyPlace: proximity.nearbyPlace,
     poiPlaces: proximity.poiPlaces,

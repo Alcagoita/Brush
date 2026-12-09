@@ -15,6 +15,7 @@
 
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import type { Task } from '../../src/types';
 
 // ─── Mock useTodayScreen ──────────────────────────────────────────────────────
 
@@ -23,6 +24,7 @@ const mockRefresh = jest.fn().mockResolvedValue(undefined);
 const mockRefreshProximity = jest.fn().mockResolvedValue(true);
 
 const DEFAULT_HOOK_RETURN = {
+  currentDay:              '2026-12-09',
   tasks:                   [],
   isLoading:               true,
   isRefreshing:            false,
@@ -189,9 +191,9 @@ jest.mock('../../src/components/NewTaskSheet', () => {
 // TaskRow stub — renders task title as a pressable so interaction tests work
 jest.mock('../../src/components/TaskRow', () => {
   const { TouchableOpacity, Text } = require('react-native');
-  return function MockTaskRow({ task, onToggle }: any) {
+  return function MockTaskRow({ task, onToggle, isFar }: any) {
     return (
-      <TouchableOpacity testID={`task-row-${task.id}`} onPress={() => onToggle(task.id, !task.done)}>
+      <TouchableOpacity testID={`task-row-${task.id}`} accessibilityHint={isFar ? 'far' : 'near'} onPress={() => onToggle(task.id, !task.done)}>
         <Text>{task.title}</Text>
       </TouchableOpacity>
     );
@@ -549,5 +551,60 @@ describe('TodayScreen UI — KAN-505 a friend brushed a to-do your way', () => {
     render(<TodayScreen />);
     expect(screen.getByTestId('friend-row')).toBeTruthy();
     expect(screen.queryByTestId('day-card-row')).toBeNull();
+  });
+});
+
+describe('TodayScreen UI — KAN-506 you wanted this today', () => {
+  const t = (id: string, over: Partial<Task> = {}): Task => ({
+    id, title: id, category: 'errands', done: false,
+    createdAt: { toMillis: () => 0 } as Task['createdAt'],
+    ...over,
+  });
+
+  beforeEach(() => {
+    mockMallCard = null;
+    mockOutingDay = EMPTY_DAY;
+    mockNavigate.mockClear();
+  });
+
+  it('shows no group, and no header, when nothing is set for today', () => {
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [t('a'), t('b', { scheduledDate: '2026-12-10' })] };
+    render(<TodayScreen />);
+    expect(screen.queryByText('You wanted this today')).toBeNull();
+    expect(screen.queryByText('You wanted these today')).toBeNull();
+    expect(testIdOrder().filter(id => id.startsWith('task-row-'))).toEqual(['task-row-a', 'task-row-b']);
+  });
+
+  it('puts the one task set for today on top, above "What I need"', () => {
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [t('a'), t('today', { scheduledDate: '2026-12-09' })] };
+    render(<TodayScreen />);
+    const header = screen.getByText('You wanted this today');
+    expect(header.props.accessibilityRole).toBe('header');
+    expect(testIdOrder().filter(id => id.startsWith('task-row-'))).toEqual(['task-row-today', 'task-row-a']);
+  });
+
+  it('says "these" for several, timed first', () => {
+    mockHookReturn = {
+      ...DEFAULT_HOOK_RETURN, isLoading: false,
+      tasks: [t('x', { scheduledDate: '2026-12-09' }), t('y', { scheduledDate: '2026-12-09', time: '10:30' }), t('z')],
+    };
+    render(<TodayScreen />);
+    expect(screen.getByText('You wanted these today')).toBeTruthy();
+    expect(testIdOrder().filter(id => id.startsWith('task-row-'))).toEqual(['task-row-y', 'task-row-x', 'task-row-z']);
+  });
+
+  it('leaves isFar and "One trip for all of these" reading every task', () => {
+    mockHookReturn = {
+      ...DEFAULT_HOOK_RETURN, isLoading: false, nearbyReady: true, coords: { lat: 38.7, lng: -9.1 },
+      tasks: [t('meds', { poi: 'pharmacy', scheduledDate: '2026-12-09' }), t('cash', { poi: 'atm' })],
+      poiPlaces: {},
+    };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('task-row-meds').props.accessibilityHint).toBe('far');
+    expect(screen.getByTestId('task-row-cash').props.accessibilityHint).toBe('far');
+    fireEvent.press(screen.getByLabelText('One trip for all of these'));
+    expect(mockNavigate).toHaveBeenCalledWith('ItineraryOptions', expect.objectContaining({
+      farTaskIds: ['meds', 'cash'],
+    }));
   });
 });

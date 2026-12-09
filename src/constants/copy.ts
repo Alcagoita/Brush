@@ -1089,6 +1089,8 @@ const en = {
 
   // ─── Today screen (KAN-45, KAN-252) ─────────────────────────────────────────
   today: {
+    /** KAN-506 — the tasks set for today, on top. Same words as datedTaskHandoff. */
+    wantedToday: (n: number): string => (n === 1 ? 'You wanted this today' : 'You wanted these today'),
     /** KAN-505 — several shared to-dos waiting; one uses share.activityFeedReceived. */
     sharedWaitingMany: (n: number) => `${countWord(n, 'en')} to-dos brushed your way`,
     sharedFromAndOthers: (name: string) => `${name} and others`,
@@ -2520,6 +2522,8 @@ const ptPT: typeof en = {
   },
 
   today: {
+    /** KAN-506 — as datedTaskHandoff.body / multipleBody. */
+    wantedToday: (n: number) => (n === 1 ? 'Querias isto hoje' : 'Querias estas coisas hoje'),
     // "to-do" is masculine: dois, not duas.
     sharedWaitingMany: (n: number) =>
       `Enviaram-te ${n === 2 ? 'dois' : countWord(n, 'pt-PT').toLowerCase()} to-dos`,
