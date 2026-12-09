@@ -638,6 +638,20 @@ describe('TodayScreen UI — KAN-507 a trip that starts soon', () => {
     expect(mockNavigate).toHaveBeenCalledWith('Places', { tab: 'trips' });
   });
 
+  it('shows the row, once, over the empty state when nothing is on the list yet', () => {
+    mockHookReturn = { ...mockHookReturn, tasks: [] };
+    render(<TodayScreen />);
+    expect(screen.getByText('Nothing on today. That doesn’t mean nothing matters.')).toBeTruthy();
+    expect(screen.getAllByTestId('trip-soon-row')).toHaveLength(1);
+    fireEvent.press(screen.getByTestId('trip-soon-row'));
+    expect(mockNavigate).toHaveBeenCalledWith('Places', { tab: 'trips' });
+  });
+
+  it('shows the row once with the list', () => {
+    render(<TodayScreen />);
+    expect(screen.getAllByTestId('trip-soon-row')).toHaveLength(1);
+  });
+
   it('says only the first half without an end date', () => {
     mockHookReturn = { ...mockHookReturn, trips: [{ ...faro, endDate: undefined }] };
     render(<TodayScreen />);

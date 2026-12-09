@@ -328,6 +328,23 @@ export default function TodayScreen() {
       />
     </FadeIn>
   ) : null), [quietKind, friendRow, palette, openSharedInbox]);
+  // KAN-507 — like the friend row, also over the empty state.
+  const tripRowView = useMemo(() => (quietKind === 'comingUp' && comingUp === 'trip' && tripSoon ? (
+    <FadeIn key={`trip-soon-${tripSoon.id}`}>
+      <QuietRow
+        testID="trip-soon-row"
+        icon={<SuitcaseIcon color={palette.muted} size={16} />}
+        title={COPY.tripPlanner.tripUpcomingRowLabel(tripSoon.destination)}
+        subtitle={tripSoon.endDate
+          ? COPY.tripPlanner.tripUpcomingRowSubtitle(formatDateShort(tripSoon.endDate))
+          : COPY.tripPlanner.tripUpcomingRowSubtitleOpen}
+        trailing={<ChevronRightIcon color={palette.faint} size={14} strokeWidth={1.8} />}
+        a11yLabel={COPY.tripPlanner.tripSoonA11y(tripSoon.destination)}
+        onPress={openTrips}
+      />
+    </FadeIn>
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
+  ) : null), [quietKind, comingUp, tripSoon, palette, openTrips, language]);
   const clusterRow = quietKind === 'cluster' ? cluster.row : null;
 
   // ── "One trip for all of these" entry row (KAN-281) ───────────────────────────
@@ -482,21 +499,7 @@ export default function TodayScreen() {
         </FadeIn>
       ) : null}
       {/* ── A trip that starts soon (KAN-507) — date-based, never presence ── */}
-      {quietKind === 'comingUp' && comingUp === 'trip' && tripSoon ? (
-        <FadeIn key={`trip-soon-${tripSoon.id}`}>
-          <QuietRow
-            testID="trip-soon-row"
-            icon={<SuitcaseIcon color={palette.muted} size={16} />}
-            title={COPY.tripPlanner.tripUpcomingRowLabel(tripSoon.destination)}
-            subtitle={tripSoon.endDate
-              ? COPY.tripPlanner.tripUpcomingRowSubtitle(formatDateShort(tripSoon.endDate))
-              : COPY.tripPlanner.tripUpcomingRowSubtitleOpen}
-            trailing={<ChevronRightIcon color={palette.faint} size={14} strokeWidth={1.8} />}
-            a11yLabel={COPY.tripPlanner.tripSoonA11y(tripSoon.destination)}
-            onPress={openTrips}
-          />
-        </FadeIn>
-      ) : null}
+      {tripRowView}
       {unplannedRow ? (
         <FadeIn key={unplannedRow.outing.id} style={styles.quietRow}>
           <DayCardRow
@@ -586,7 +589,7 @@ export default function TodayScreen() {
     dayId, outingDay.day, outingDay.today, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
     outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
-    upcomingRow, openUpcoming, quietKind, friendRowView, comingUp, tripSoon, openTrips,
+    upcomingRow, openUpcoming, quietKind, friendRowView, comingUp, tripRowView,
     unplannedRow, openUnplanned, awayRow, clusterRow, coords,
     wantedToday, renderTask, showWanted,
   ]);
@@ -670,6 +673,7 @@ export default function TodayScreen() {
           /* ── Empty state body (KAN-139) — no scroll, nudge + CTA ── */
           <View style={[StyleSheet.absoluteFill, { paddingTop: SECTION_H_REST }]}>
             {friendRowView}
+            {tripRowView}
             <ScrRotatingNudge
               messages={buildEmptyMessages(() => navigation.push('TripPlanner'))}
               pace={5}

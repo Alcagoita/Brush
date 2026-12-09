@@ -11,6 +11,7 @@ import { getDocs, getDoc, addDoc, updateDoc, deleteDoc, deleteField, Timestamp }
 import type { Trip } from '../../types';
 import { tripsRef, tripRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
+import { markTasksDirty } from '../taskMutationSignal';
 
 /** Creates a new trip. Returns the auto-generated Firestore document ID. */
 export async function addTrip(
@@ -18,6 +19,8 @@ export async function addTrip(
   data: Omit<Trip, 'id' | 'createdAt'>,
 ): Promise<string> {
   const ref = await addDoc(tripsRef(uid), { ...data, createdAt: Timestamp.now() });
+  // Today reads trips (KAN-507): a trip write makes its next focus re-read them.
+  markTasksDirty();
   return ref.id;
 }
 
@@ -50,9 +53,11 @@ export async function updateTrip(
   if ('endDate' in data && data.endDate === undefined) { patch.endDate = deleteField(); }
   if ('preRefreshedAt' in data && data.preRefreshedAt === undefined) { patch.preRefreshedAt = deleteField(); }
   await updateDoc(tripRef(uid, tripId), patch);
+  markTasksDirty();
 }
 
 /** Deletes the trip document. Caller must also delete its habitat_places rows via deleteTripAreaPlaces(trip.cacheAreaId). */
 export async function deleteTrip(uid: string, tripId: string): Promise<void> {
   await deleteDoc(tripRef(uid, tripId));
+  markTasksDirty();
 }
