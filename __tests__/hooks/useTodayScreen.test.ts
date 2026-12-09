@@ -800,6 +800,22 @@ describe('useTodayScreen — optimistic toggle', () => {
     }, undefined);
   });
 
+  // KAN-509 — the Lantern's new-usual call needs the brand of the last brush
+  // now; the task list only learns completedPlace* on its next read.
+  it('reports the brand of the last brush at a known place, and nothing for a brush without one', async () => {
+    mockGetTasksForDate.mockResolvedValue([POI_TASK]);
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    expect(result.current.lastBrushed).toBeNull();
+
+    const onUpdate = mockRunProximitySearch.mock.calls[0][2];
+    const place = { placeId: 'place-abc', name: 'Corner Pharmacy', lat: 1, lng: 2, distanceMeters: 30 };
+    await act(async () => { onUpdate('pharmacy', place, { pharmacy: [place] }); });
+    await act(async () => { await result.current.handleToggle('poi-task-1', true); });
+
+    expect(result.current.lastBrushed).toEqual({ poiType: 'pharmacy', name: 'Corner Pharmacy' });
+  });
+
   it('does NOT pass completedPlace when the nearby place does not match the task POI type', async () => {
     mockGetTasksForDate.mockResolvedValue([POI_TASK]);
 

@@ -310,6 +310,13 @@ function getDb(): SQLite.SQLiteDatabase {
     if (!existingColumns.has('floor')) {
       database.execSync('ALTER TABLE habitat_places ADD COLUMN floor TEXT');
     }
+    // KAN-509 — the opening window the API serves, so a place read back from
+    // the phone still knows whether it is open. NULL keeps meaning unknown.
+    for (const column of ['open_min', 'close_min']) {
+      if (!existingColumns.has(column)) {
+        database.execSync(`ALTER TABLE habitat_places ADD COLUMN ${column} INTEGER`);
+      }
+    }
     for (const column of ['name_local', 'name_local_lang', 'names_json', 'country_code']) {
       if (!existingColumns.has(column)) {
         database.execSync(`ALTER TABLE habitat_places ADD COLUMN ${column} TEXT`);
@@ -386,6 +393,9 @@ export interface HabitatRow {
   brand: string | null;
   /** Floor inside a shopping centre, bare integer string (KAN-382/503); null elsewhere. */
   floor: string | null;
+  /** KAN-509 — opening window in minutes of the day, as served; NULL when unknown. */
+  open_min: number | null;
+  close_min: number | null;
 }
 
 /** SQL predicate: the row is anchored by a source whose coordinates we may keep (see placeIdentity.isFreelyStorable). */
@@ -438,6 +448,9 @@ export interface PlaceCandidate {
   brand?: string | null;
   /** Floor inside a shopping centre, bare integer string (KAN-382/503). Omitted or null elsewhere. */
   floor?: string | null;
+  /** KAN-509 — opening window as served (minutes of the day); omitted or null when unknown. */
+  openMin?: number | null;
+  closeMin?: number | null;
 }
 
 function candidateRestaurantFoodType(candidate: PlaceCandidate): RestaurantFoodType | null {
@@ -609,6 +622,8 @@ function upsertPlaceCore(candidate: PlaceCandidate, trip?: TripStamp): string {
            financial_service_kinds = COALESCE(?, financial_service_kinds),
            brand                = COALESCE(?, brand),
            floor                = COALESCE(?, floor),
+           open_min             = COALESCE(?, open_min),
+           close_min            = COALESCE(?, close_min),
            name_local           = COALESCE(?, name_local),
            name_local_lang      = COALESCE(?, name_local_lang),
            names_json           = COALESCE(?, names_json),
@@ -637,6 +652,8 @@ function upsertPlaceCore(candidate: PlaceCandidate, trip?: TripStamp): string {
         financialServiceKinds,
         candidate.brand ?? null,
         candidate.floor ?? null,
+        candidate.openMin ?? null,
+        candidate.closeMin ?? null,
         candidate.nameLocal ?? null,
         candidate.nameLocalLang ?? null,
         serializePlaceNames(candidate.names),
@@ -663,8 +680,8 @@ function upsertPlaceCore(candidate: PlaceCandidate, trip?: TripStamp): string {
     : null;
   database.runSync(
     `INSERT INTO habitat_places
-       (id, poi_type, name, name_local, name_local_lang, names_json, country_code, is_generic_name, lat, lng, google_place_id, osm_id, fsq_place_id, overture_id, brush_id, osm_fetched_at, last_matched_at, cache_area_id, expires_at, footprint_area_m2, website, restaurant_food_type, store_subtype, financial_service_kinds, brand, area_name, floor)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, poi_type, name, name_local, name_local_lang, names_json, country_code, is_generic_name, lat, lng, google_place_id, osm_id, fsq_place_id, overture_id, brush_id, osm_fetched_at, last_matched_at, cache_area_id, expires_at, footprint_area_m2, website, restaurant_food_type, store_subtype, financial_service_kinds, brand, area_name, floor, open_min, close_min)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [id, candidate.poiType, candidate.name, candidate.nameLocal ?? null,
       candidate.nameLocalLang ?? null, serializePlaceNames(candidate.names),
       candidate.countryCode ?? null, candidate.isGenericName === true ? 1 : 0, candidate.lat, candidate.lng,
@@ -672,7 +689,7 @@ function upsertPlaceCore(candidate: PlaceCandidate, trip?: TripStamp): string {
       candidate.source.overture ?? null, candidate.source.brush ?? null, now, now,
       trip?.cacheAreaId ?? null, trip?.expiresAt ?? null, candidate.footprintAreaM2 ?? null,
       candidate.website ?? null, restaurantFoodType, storeSubtype, financialServiceKinds, candidate.brand ?? null, candidate.areaName ?? null,
-      candidate.floor ?? null],
+      candidate.floor ?? null, candidate.openMin ?? null, candidate.closeMin ?? null],
   );
   return id;
 }
@@ -793,6 +810,9 @@ export function recordLiveResult(candidate: {
   financialServiceKinds?: FinancialServiceKind[];
   /** Floor inside a shopping centre from the same live answer (KAN-382). */
   floor?: string | null;
+  /** KAN-509 — opening window from the same live answer. */
+  openMin?: number | null;
+  closeMin?: number | null;
 }): void {
   upsertPlace({
     poiType: candidate.poiType,
@@ -808,6 +828,8 @@ export function recordLiveResult(candidate: {
     areaName: candidate.areaName,
     financialServiceKinds: candidate.financialServiceKinds,
     floor: candidate.floor,
+    openMin: candidate.openMin,
+    closeMin: candidate.closeMin,
   });
 }
 
@@ -882,6 +904,8 @@ export function queryHabitatCache(
         financialServiceKinds: normalizeCachedFinancialServiceKinds(row.financial_service_kinds),
         brand:              row.brand ?? getCanonicalBrand(row.poi_type, row.name) ?? undefined,
         floor:              row.floor ?? null,
+        openMin:            row.open_min ?? null,
+        closeMin:           row.close_min ?? null,
       };
       for (const poiType of requestersByRowType.get(row.poi_type) ?? []) {
         // A place carrying both expanded types is one place, listed once.
@@ -945,6 +969,8 @@ export function getHabitatPlaceById(id: string): NearbyPlace | null {
       financialServiceKinds: normalizeCachedFinancialServiceKinds(row.financial_service_kinds),
       brand:              row.brand ?? getCanonicalBrand(row.poi_type, row.name) ?? undefined,
       floor:              row.floor ?? null,
+      openMin:            row.open_min ?? null,
+      closeMin:           row.close_min ?? null,
     };
   } catch (err) {
     console.warn('[habitatCache] getHabitatPlaceById failed', err);
@@ -1215,6 +1241,8 @@ export async function refreshHabitatCacheIfStale(
           brand:           place.brand,
           financialServiceKinds: place.financialServiceKinds,
           areaName:        place.areaName ?? search.areaName,
+          openMin:         place.openMin,
+          closeMin:        place.closeMin,
         });
         didUpsert = true;
       }

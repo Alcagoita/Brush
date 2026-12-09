@@ -16,6 +16,18 @@ export function toDateString(value: string): DateString {
 // ─── User ─────────────────────────────────────────────────────────────────────
 
 /** /users/{uid} */
+/**
+ * KAN-509 — the usuals the Lantern has already told the user about (the
+ * (POI type, brand) key places.ts uses), and the one it is telling now. Kept
+ * on the phone, never on the user doc: other signed-in users can read that
+ * doc, and which brands someone frequents is theirs alone.
+ */
+export interface LanternUsualsState {
+  told: string[];
+  /** The usual being announced, from the day it was found (YYYY-MM-DD). */
+  pending?: { key: string; poiType: string; name: string; since: string } | null;
+}
+
 export interface User {
   uid: string;
   email: string;

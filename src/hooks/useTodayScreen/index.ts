@@ -17,11 +17,12 @@
  * No JSX — independently testable with renderHook.
  */
 
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import type { NearbyPlace } from '../../services/maps';
 import { setLearnedPlaces } from '../../services/proximity';
 import type { PlacesMap, PlaceContext } from '../../services/proximity';
 import type { LearnedBrand } from '../../services/learnedPlaces';
+import type { TaughtPlace } from '../../services/firestore/taughtPlaces';
 import type { Category, SharedTask, Task, Trip } from '../../types';
 import { useTodayScreenData } from './useTodayScreenData';
 import { useProximityEngine } from './useProximityEngine';
@@ -65,6 +66,12 @@ export interface TodayScreenState {
   placeContext:     PlaceContext;
   /** On-device learned brands (KAN-230) — the mall card puts a learned brand first (KAN-514). */
   learnedPlaces:    LearnedBrand[];
+  /** KAN-509 — the same read kept apart (starred, learned) for the Lantern's calls. */
+  placesKnown:      { taught: TaughtPlace[]; learned: LearnedBrand[]; loaded: boolean };
+  /** KAN-509 — the brand of the last brush at a known place, from the brush itself. */
+  lastBrushed:      { poiType: string; name: string } | null;
+  /** KAN-509 — re-reads the starred and learned places (after favourites change elsewhere). */
+  refreshPlacesKnown: () => Promise<void>;
   /** Last settled-search position (KAN-301) — feeds the Lantern's home/outside resolution. Null before any fix. */
   coords:           { lat: number; lng: number } | null;
   /** Custom categories from Firestore — passed to NewTaskSheet. */
@@ -113,7 +120,7 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     data.tasks,
     data.latestTasksRef,
   );
-  const { handleToggle: handleToggleInner } = useTaskCompletion(
+  const { handleToggle: handleToggleInner, lastBrushed } = useTaskCompletion(
     uid,
     data.setTasks,
     data.latestTasksRef,
@@ -122,7 +129,8 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     proximity.nearbyPlaceRef,
   );
 
-  const { learnedPlaces, refresh: refreshLearnedPlaces } = useLearnedPlaces(uid);
+  const { learnedPlaces, taught, learned, loaded: placesLoaded, refresh: refreshLearnedPlaces } = useLearnedPlaces(uid);
+  const placesKnown = useMemo(() => ({ taught, learned, loaded: placesLoaded }), [taught, learned, placesLoaded]);
 
   const firstSession = useFirstSessionState(uid);
   const isFirstSession = firstSession.isFirstSession;
@@ -196,6 +204,9 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     leisurePlaces: proximity.leisurePlaces,
     placeContext: proximity.placeContext,
     learnedPlaces,
+    placesKnown,
+    lastBrushed,
+    refreshPlacesKnown: refreshLearnedPlaces,
     coords: proximity.coords,
     customCategories: data.customCategories,
     totalTasks,

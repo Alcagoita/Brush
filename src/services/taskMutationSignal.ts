@@ -36,7 +36,24 @@ export function consumeTasksDirty(): boolean {
   return was;
 }
 
+// KAN-509 — the same idea for starred favourites: added or forgotten on the
+// Places screen, Today reads them again when it regains focus.
+let _placesDirty = false;
+
+/** Call when a starred favourite is added or forgotten. */
+export function markPlacesDirty(): void {
+  _placesDirty = true;
+}
+
+/** Reads and clears the favourites flag — call once per focus event. */
+export function consumePlacesDirty(): boolean {
+  const was = _placesDirty;
+  _placesDirty = false;
+  return was;
+}
+
 /** Test-only. */
 export function __resetTasksDirtyForTests(): void {
+  _placesDirty = false;
   _dirty = false;
 }

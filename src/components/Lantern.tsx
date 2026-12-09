@@ -48,7 +48,7 @@ import { spacing } from '../theme/tokens';
 import type { Palette } from '../theme/tokens';
 import { SECTION_H_COLLAPSED } from '../screens/TodayScreen/constants';
 import { COPY } from '../constants/copy';
-import type { LanternNotice, LanternState } from '../utils/lantern';
+import { isLanternCall, type LanternNotice, type LanternState } from '../utils/lantern';
 import {
   ChevronRightIcon,
   CrosshairIcon,
@@ -299,12 +299,20 @@ export interface LanternProps {
    * itself persists, so the line is there again at rest.
    */
   notice?: LanternNotice | null;
+  /**
+   * KAN-509 — the place a call names: the favourite close by, or the brand
+   * that became a usual (with its type, lower-cased). Read only when `notice`
+   * is one of the two calls.
+   */
+  callName?: string | null;
+  callTypeLabel?: string | null;
   /** Test override for reduce-motion. */
   reduceMotionOverride?: boolean;
 }
 
 export default function Lantern({
-  state, notice = null, onPress, restStyle, collapsedStyle, collapsed = false, reduceMotionOverride,
+  state, notice = null, callName = null, callTypeLabel = null, onPress, restStyle, collapsedStyle, collapsed = false,
+  reduceMotionOverride,
 }: LanternProps) {
   const { palette } = useTheme();
   // The three text colours, memoized per palette instead of re-allocated as
@@ -313,6 +321,8 @@ export default function Lantern({
     restLabel:      { color: palette.text },
     collapsedLabel: { color: palette.text },
     notice:         { color: palette.muted },
+    call:           { color: palette.nearText },
+    dot:            { backgroundColor: palette.accent, borderColor: palette.bg },
   }), [palette]);
   const [reduceMotion, setReduceMotion] = useState(reduceMotionOverride ?? false);
 
@@ -325,7 +335,16 @@ export default function Lantern({
 
   const v = getVisual(state, palette);
 
-  const noticeText = notice === 'building' ? COPY.lantern.buildingArea
+  // KAN-509 — a call needs the place it names; without one it is no call.
+  const call = isLanternCall(notice) && callName ? notice : null;
+  const callText = call === 'favouriteNear' ? COPY.lantern.favouriteNear(callName!)
+    : call === 'newUsual' ? COPY.lantern.newUsual(callName!, callTypeLabel ?? '')
+      : null;
+  const a11y = callText != null ? COPY.lantern.callA11y(v.label, callText) : v.a11y;
+
+  const noticeText = callText != null ? callText
+    : isLanternCall(notice) ? null
+    : notice === 'building' ? COPY.lantern.buildingArea
     : notice === 'degraded' ? COPY.lantern.degradedArea
       : notice === 'saving' ? COPY.lantern.savingBattery
         : notice === 'firstDaysHint' ? COPY.lantern.firstDaysHint
@@ -340,16 +359,28 @@ export default function Lantern({
   // The chevron reads as part of the word: about half its cap height (KAN-508).
   const restChevron = Math.round((restSize ?? 32.4) / 2);
   const noticeView = noticeText != null && (
-    <Text style={[styles.notice, themedStyles.notice]} numberOfLines={2} accessibilityRole="text">
+    <Text
+      testID={call ? 'lantern-call-line' : undefined}
+      style={[styles.notice, call ? themedStyles.call : themedStyles.notice]}
+      numberOfLines={2}
+      accessibilityRole="text">
       {noticeText}
     </Text>
   );
+  // The dot: a plain View beside the halo, never inside or animated with the
+  // SVG icon (KAN-157). No pulse, no number.
+  const dot = (testID: string) => call && (
+    <View testID={testID} style={[styles.dot, themedStyles.dot]} pointerEvents="none" />
+  );
   const restHalo = (
-    <Halo
-      token={v.haloToken} iconColor={v.iconColor} Icon={v.Icon}
-      size={HALO_EXPANDED} iconSize={ICON_EXPANDED}
-      baseOpacity={v.baseOpacity} breathe={v.breathe} cycleMs={v.cycleMs} reduceMotion={reduceMotion}
-    />
+    <View>
+      <Halo
+        token={v.haloToken} iconColor={v.iconColor} Icon={v.Icon}
+        size={HALO_EXPANDED} iconSize={ICON_EXPANDED}
+        baseOpacity={v.baseOpacity} breathe={v.breathe} cycleMs={v.cycleMs} reduceMotion={reduceMotion}
+      />
+      {dot('lantern-dot')}
+    </View>
   );
   const restLabel = (
     <Text style={[styles.restLabel, themedStyles.restLabel, restLabelFit]} numberOfLines={2}>
@@ -369,7 +400,7 @@ export default function Lantern({
     </>
   ) : (
     <>
-      <LightButton testID="lantern-light" onPress={onPress} a11yLabel={v.a11y} reduceMotion={reduceMotion} style={styles.restGroup}>
+      <LightButton testID="lantern-light" onPress={onPress} a11yLabel={a11y} reduceMotion={reduceMotion} style={styles.restGroup}>
         {restHalo}
         <View style={styles.restLabelRow}>
           {restLabel}
@@ -381,11 +412,14 @@ export default function Lantern({
   );
 
   const collapsedHalo = (
-    <Halo
-      token={v.haloToken} iconColor={v.iconColor} Icon={v.Icon}
-      size={HALO_COLLAPSED} iconSize={ICON_COLLAPSED}
-      baseOpacity={v.baseOpacity} breathe={v.breathe} cycleMs={v.cycleMs} reduceMotion={reduceMotion}
-    />
+    <View>
+      <Halo
+        token={v.haloToken} iconColor={v.iconColor} Icon={v.Icon}
+        size={HALO_COLLAPSED} iconSize={ICON_COLLAPSED}
+        baseOpacity={v.baseOpacity} breathe={v.breathe} cycleMs={v.cycleMs} reduceMotion={reduceMotion}
+      />
+      {dot('lantern-dot-collapsed')}
+    </View>
   );
 
   // ── Collapsed layout. Unset keeps its two zones: icon over label on the
@@ -409,7 +443,7 @@ export default function Lantern({
     </>
   ) : (
     <View style={styles.collapsedCentre}>
-      <LightButton testID="lantern-light-collapsed" onPress={onPress} a11yLabel={v.a11y} reduceMotion={reduceMotion} style={styles.collapsedGroup}>
+      <LightButton testID="lantern-light-collapsed" onPress={onPress} a11yLabel={a11y} reduceMotion={reduceMotion} style={styles.collapsedGroup}>
         {collapsedHalo}
         <View style={styles.collapsedLabelRow}>
           <Text style={[styles.collapsedLabel, themedStyles.collapsedLabel]} numberOfLines={2}>
@@ -534,6 +568,17 @@ const styles = StyleSheet.create({
     fontWeight: '400',
     lineHeight: 17,
     textAlign: 'center',
+  },
+  // KAN-509 — the call's dot at the halo's top-right: 10 px, a 2 px ring in
+  // the page colour so it separates from the halo.
+  dot: {
+    position: 'absolute',
+    top: -1,
+    right: -1,
+    width: 14,
+    height: 14,
+    borderRadius: 7,
+    borderWidth: 2,
   },
   // ── Pill (static layout; colours + press transform stay inline) ──
   pillBase: {

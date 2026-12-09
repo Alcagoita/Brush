@@ -690,9 +690,13 @@ const en = {
     /** KAN-504 — outside a centre, nothing on the list within Nearby's reach. */
     nothingNear: 'Nothing on your list close by.',
     /** KAN-508 — the first-days hint: what tapping the light opens. */
-    firstDaysHint: 'Tap the light for your places and trips.',
+    firstDaysHint: 'Tap the light to see the places I know.',
+    // KAN-509 — the Lantern's two calls, the place named first.
+    favouriteNear: (name: string) => `${name} is close by. One of your favourites.`,
+    newUsual: (name: string, typeLabel: string) => `${name} is your usual ${typeLabel} now.`,
+    callA11y: (label: string, line: string) => `${label}. ${line} See the places I know.`,
     /** The light's a11y in the resolved states (label = current place word). */
-    placesPillA11y: (label: string) => `${label} — see the places I know`,
+    placesPillA11y: (label: string) => `${label}. See the places I know.`,
     /** Pill a11y for the unset state. */
     setHomePillA11y: 'Tell me where home is',
   },
@@ -2160,8 +2164,12 @@ const ptPT: typeof en = {
     savingBattery: 'A poupar bateria, por isso procuro menos vezes.',
     nothingInCentre: 'Nada da tua lista aqui dentro.',
     nothingNear: 'Nada da tua lista aqui perto.',
-    firstDaysHint: 'Toca na luz para veres os teus sítios e viagens.',
-    placesPillA11y: (label: string) => `${label} — vê os sítios que conheço`,
+    firstDaysHint: 'Toca na luz para veres os sítios que conheço.',
+    favouriteNear: (name: string) => `${name} fica aqui perto. Um dos teus favoritos.`,
+    // usualSecondary is masculine only ("o teu farmácia"): "habituais" fits every type.
+    newUsual: (name: string, _typeLabel: string) => `${name} passou a ser um dos teus habituais.`,
+    callA11y: (label: string, line: string) => `${label}. ${line} Vê os sítios que conheço.`,
+    placesPillA11y: (label: string) => `${label}. Vê os sítios que conheço.`,
     setHomePillA11y: 'Diz-me onde é casa',
   },
 

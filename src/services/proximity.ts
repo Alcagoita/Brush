@@ -963,6 +963,8 @@ async function runProximitySearch(
                 brand: place.brand,
                 financialServiceKinds: place.financialServiceKinds,
                 floor: place.floor,
+                openMin: place.openMin,
+                closeMin: place.closeMin,
                 // KAN-569 — the place's own smallest area (Belém) when the API
                 // named one; otherwise the settlement the search ran in
                 // (KAN-377), so a place outside the areas we hold still names

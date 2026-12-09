@@ -13,6 +13,7 @@ import { getDocs, setDoc, deleteDoc, Timestamp } from '@react-native-firebase/fi
 import { taughtPlacesRef, taughtPlaceRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { normalize } from '../poiInference';
+import { markPlacesDirty } from '../taskMutationSignal';
 
 export interface TaughtPlace {
   id: string;
@@ -38,6 +39,8 @@ export function taughtPlaceId(poiType: string, name: string): string {
 /** Adds (or re-adds) a taught brand at its deterministic id; returns that id. */
 export async function addTaughtPlace(uid: string, place: { poiType: string; name: string }): Promise<string> {
   const id = taughtPlaceId(place.poiType, place.name);
+  // Marked before the write lands: the local cache already holds it.
+  markPlacesDirty();
   await setDoc(taughtPlaceRef(uid, id), {
     poiType: place.poiType,
     name: place.name,
@@ -55,5 +58,6 @@ export async function getTaughtPlaces(uid: string): Promise<TaughtPlace[]> {
 
 /** Removes ("forgets") a taught brand. */
 export async function removeTaughtPlace(uid: string, id: string): Promise<void> {
+  markPlacesDirty();
   await deleteDoc(taughtPlaceRef(uid, id));
 }

@@ -416,13 +416,34 @@ describe('KAN-508 copy — the light as the door to Places I know', () => {
   afterEach(() => setCopyLanguage('en'));
 
   it('has the hint and the row sublabel in both languages, never naming the Lantern', () => {
-    expect(COPY.lantern.firstDaysHint).toBe('Tap the light for your places and trips.');
+    expect(COPY.lantern.firstDaysHint).toBe('Tap the light to see the places I know.');
     expect(COPY.places.rowSublabel).toBe('Your favourites, your usuals and your trips.');
     setCopyLanguage('pt-PT');
-    expect(COPY.lantern.firstDaysHint).toBe('Toca na luz para veres os teus sítios e viagens.');
+    expect(COPY.lantern.firstDaysHint).toBe('Toca na luz para veres os sítios que conheço.');
     expect(COPY.places.rowSublabel).toBe('Os teus favoritos, os teus habituais e as tuas viagens.');
     expect(COPY.lantern.firstDaysHint.toLowerCase()).not.toMatch(/lanterna/);
     setCopyLanguage('en');
     expect(COPY.lantern.firstDaysHint.toLowerCase()).not.toMatch(/lantern/);
+  });
+});
+
+describe('KAN-509 copy — the Lantern calls', () => {
+  afterEach(() => setCopyLanguage('en'));
+
+  it('names the place first in both languages, with no dash and no number', () => {
+    expect(COPY.lantern.favouriteNear('Café Marés')).toBe('Café Marés is close by. One of your favourites.');
+    expect(COPY.lantern.newUsual('Café Marés', 'café')).toBe('Café Marés is your usual café now.');
+    expect(COPY.lantern.callA11y('Alto do Rio', 'Café Marés is close by. One of your favourites.'))
+      .toBe('Alto do Rio. Café Marés is close by. One of your favourites. See the places I know.');
+    expect(COPY.lantern.placesPillA11y('Home')).toBe('Home. See the places I know.');
+    setCopyLanguage('pt-PT');
+    expect(COPY.lantern.favouriteNear('Café Marés')).toBe('Café Marés fica aqui perto. Um dos teus favoritos.');
+    expect(COPY.lantern.newUsual('Farmácia Avenida', 'farmácia')).toBe('Farmácia Avenida passou a ser um dos teus habituais.');
+    expect(COPY.lantern.callA11y('Casa', 'X fica aqui perto. Um dos teus favoritos.'))
+      .toBe('Casa. X fica aqui perto. Um dos teus favoritos. Vê os sítios que conheço.');
+    expect(COPY.lantern.placesPillA11y('Casa')).toBe('Casa. Vê os sítios que conheço.');
+    for (const line of [COPY.lantern.favouriteNear('X'), COPY.lantern.newUsual('X', 'y'), COPY.lantern.placesPillA11y('X')]) {
+      expect(line).not.toMatch(/[—–]|\d/);
+    }
   });
 });
