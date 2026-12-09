@@ -247,6 +247,10 @@ const en = {
     tripUpcomingRowLabel: (destination: string) => `Off to ${destination} soon`,
     tripUpcomingRowSubtitle: (untilDate: string) => `I'll know my way around · until ${untilDate}`,
     tripUpcomingRowA11y: (destination: string) => `Off to ${destination} soon`,
+    /** KAN-507 — the trip row on Today without an end date: the subtitle's first half. */
+    tripUpcomingRowSubtitleOpen: "I'll know my way around",
+    /** KAN-507 — the trip row on Today opens the trips list. */
+    tripSoonA11y: (destination: string) => `Off to ${destination} soon — see your trips`,
     tripActiveRowLabel: (destination: string, untilDate: string) => `${destination} · until ${untilDate}`,
     tripActiveRowA11y: (destination: string) => `${destination} — trip in progress`,
     /** KAN-257 — Calendar's day CTA when the selected day falls inside a trip whose dates are over. Replaces the states above for that day; navigates to the "Where we've been" timeline instead of Places I Know. */
@@ -1799,6 +1803,8 @@ const ptPT: typeof en = {
     tripUpcomingRowLabel: (destination: string) => `Vou a ${destination} em breve`,
     tripUpcomingRowSubtitle: (untilDate: string) => `Vou saber orientar-me · até ${untilDate}`,
     tripUpcomingRowA11y: (destination: string) => `Vou a ${destination} em breve`,
+    tripUpcomingRowSubtitleOpen: 'Vou saber orientar-me',
+    tripSoonA11y: (destination: string) => `Vou a ${destination} em breve — ver as tuas viagens`,
     tripActiveRowLabel: (destination: string, untilDate: string) => `${destination} · até ${untilDate}`,
     tripActiveRowA11y: (destination: string) => `${destination} — viagem em curso`,
     whereWeveBeenRowLabel: (destination: string) => `Onde já estivemos · ${destination}`,

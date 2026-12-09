@@ -43,7 +43,8 @@ jest.mock('../../src/theme', () => ({
 }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 const mockNavigate = jest.fn();
-jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate: mockNavigate, goBack: jest.fn() }), useIsFocused: () => true }));
+let mockRouteParams: { tab?: 'trips' } | undefined;
+jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate: mockNavigate, goBack: jest.fn() }), useRoute: () => ({ params: mockRouteParams }), useIsFocused: () => true }));
 jest.mock('@react-navigation/native-stack', () => ({}));
 jest.mock('../../src/components/AppIcon', () => ({
   ChevronLeftIcon: () => null, PlusIcon: () => null, StarIcon: () => null, RefreshIcon: () => null,
@@ -78,6 +79,18 @@ describe('PlacesScreen — tabs', () => {
     expect(screen.queryByText(COPY.places.sectionWhereBeen)).toBeNull();
 
     fireEvent.press(screen.getByText(COPY.places.tabTrips));
+    expect(screen.getByText(COPY.places.sectionWhereBeen)).toBeTruthy();
+    expect(screen.queryByText(COPY.places.sectionFavourites)).toBeNull();
+  });
+});
+
+describe('PlacesScreen — opened on the Trips tab (KAN-507)', () => {
+  afterEach(() => { mockRouteParams = undefined; });
+
+  it("opens on Trips when Today's trip row asks for it", () => {
+    mockReturn = makeState();
+    mockRouteParams = { tab: 'trips' };
+    render(<PlacesScreen />);
     expect(screen.getByText(COPY.places.sectionWhereBeen)).toBeTruthy();
     expect(screen.queryByText(COPY.places.sectionFavourites)).toBeNull();
   });

@@ -1408,6 +1408,22 @@ export function enforceSizeBudget(): void {
 export const HABITAT_BYTES_PER_ROW = 200;
 
 /** Deletes every row tagged with cacheAreaId. Used when a trip is deleted. */
+/**
+ * KAN-507 — whether a trip's learned area is on the phone: any row tagged
+ * with its cacheAreaId (indexed). A failed or deleted download has none.
+ * Never throws: a DB failure reads as "not on the phone".
+ */
+export function tripAreaOnPhone(cacheAreaId: string): boolean {
+  try {
+    return getDb().getFirstSync<{ one: number }>(
+      'SELECT 1 AS one FROM habitat_places WHERE cache_area_id = ? LIMIT 1', [cacheAreaId],
+    ) != null;
+  } catch (err) {
+    console.warn('[habitatCache] tripAreaOnPhone failed', err);
+    return false;
+  }
+}
+
 export function deleteTripAreaPlaces(cacheAreaId: string): void {
   try {
     getDb().runSync('DELETE FROM habitat_places WHERE cache_area_id = ?', [cacheAreaId]);

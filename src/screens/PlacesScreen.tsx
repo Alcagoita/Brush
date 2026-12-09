@@ -13,7 +13,7 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useTheme } from '../theme';
 import { spacing } from '../theme/tokens';
@@ -35,6 +35,7 @@ type Nav = NativeStackNavigationProp<RootStackParamList, 'Places'>;
 export default function PlacesScreen() {
   const { palette } = useTheme();
   const navigation = useNavigation<Nav>();
+  const route = useRoute<RouteProp<RootStackParamList, 'Places'>>();
   const insets = useSafeAreaInsets();
   const {
     loading, favourites, usuals, activeTrips, pastTripGroups,
@@ -48,7 +49,7 @@ export default function PlacesScreen() {
     if (!uid) { return; }
     getCategories(uid).then(setCategories).catch(err => console.warn('[PlacesScreen] categories failed', err));
   }, [uid]);
-  const [tab, setTab] = useState<'places' | 'trips'>('places');
+  const [tab, setTab] = useState<'places' | 'trips'>(route.params?.tab ?? 'places');
   const [teaching, setTeaching] = useState(false);
 
   return (

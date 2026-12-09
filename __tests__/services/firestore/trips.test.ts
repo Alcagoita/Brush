@@ -33,6 +33,7 @@ jest.mock('@react-native-firebase/firestore', () => ({
 
 import { addTrip, getTrips, getTrip, updateTrip, deleteTrip } from '../../../src/services/firestore';
 import type { Trip } from '../../../src/types';
+import { __resetTasksDirtyForTests, consumeTasksDirty } from '../../../src/services/taskMutationSignal';
 
 function fakeSnap(docs: Array<{ id: string; data: Record<string, unknown> }>) {
   return { docs: docs.map(d => ({ id: d.id, data: () => d.data })) };
@@ -209,5 +210,27 @@ describe('deleteTrip', () => {
     await deleteTrip('uid-1', 'trip-1');
 
     expect(mockDeleteDoc).toHaveBeenCalledWith({ _type: 'doc' });
+  });
+});
+
+describe('trip writes mark Today for a re-read (KAN-507)', () => {
+  beforeEach(() => __resetTasksDirtyForTests());
+
+  it('marks after add, update and delete', async () => {
+    mockAddDoc.mockResolvedValue({ id: 'trip-1' });
+    await addTrip('u1', { destination: 'Faro' } as Omit<Trip, 'id' | 'createdAt'>);
+    expect(consumeTasksDirty()).toBe(true);
+    mockUpdateDoc.mockResolvedValue(undefined);
+    await updateTrip('u1', 'trip-1', { startDate: '2026-12-11' });
+    expect(consumeTasksDirty()).toBe(true);
+    mockDeleteDoc.mockResolvedValue(undefined);
+    await deleteTrip('u1', 'trip-1');
+    expect(consumeTasksDirty()).toBe(true);
+  });
+
+  it('marks nothing when the delete fails', async () => {
+    mockDeleteDoc.mockRejectedValue(new Error('offline'));
+    await expect(deleteTrip('u1', 'trip-1')).rejects.toThrow('offline');
+    expect(consumeTasksDirty()).toBe(false);
   });
 });
