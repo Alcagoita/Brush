@@ -119,6 +119,9 @@ jest.mock('../../src/components/AppIcon', () => ({
   SunIcon:          () => null,
 }));
 
+const mockLogTap = jest.fn();
+jest.mock('../../src/services/analytics', () => ({ logTap: (...args: unknown[]) => mockLogTap(...args) }));
+
 // ─── Imports ──────────────────────────────────────────────────────────────────
 
 import SettingsScreen from '../../src/screens/SettingsScreen';
@@ -419,6 +422,18 @@ describe('SettingsScreen — KAN-247: Home row', () => {
     await renderScreen();
     fireEvent.press(screen.getByLabelText('Home'));
     expect(mockNavigate).toHaveBeenCalledWith('HomeAddress');
+  });
+
+  it('has Places I know beside Home, saying what is inside, and opens it (KAN-508)', async () => {
+    await renderScreen();
+    expect(screen.getByText('Places I know')).toBeTruthy();
+    expect(screen.getByText('Your favourites, your usuals and your trips.')).toBeTruthy();
+    const json = JSON.stringify(screen.toJSON());
+    expect(json.indexOf('Places I know')).toBeGreaterThan(json.indexOf('"Home"'));
+    expect(json.indexOf('Places I know')).toBeLessThan(json.indexOf('Save battery'));
+    fireEvent.press(screen.getByLabelText('Places I know'));
+    expect(mockNavigate).toHaveBeenCalledWith('Places');
+    expect(mockLogTap).toHaveBeenCalledWith('places_open', { via: 'settings' });
   });
 });
 

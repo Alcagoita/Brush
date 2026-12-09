@@ -62,6 +62,10 @@ export interface User {
    * Never overwritten once set.
    */
   firstSessionSeenAt?: FirebaseFirestoreTypes.Timestamp;
+  /** KAN-508 — Today opens, after the first session, that showed the light's first-days hint. */
+  lanternHintOpens?: number;
+  /** KAN-508 — set on the first tap on the light: the hint never shows again. */
+  lanternTapped?: boolean;
   /**
    * Set to true once this user's historical `completedPlaceId` brush data has
    * been tallied into `/users/{uid}/learnedPlaceCounts/{placeId}` (KAN-240).

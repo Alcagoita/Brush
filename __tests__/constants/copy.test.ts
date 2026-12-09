@@ -411,3 +411,18 @@ describe('KAN-507 copy — a trip that starts soon', () => {
     expect(COPY.tripPlanner.tripSoonA11y('Faro')).toBe('Vou a Faro em breve — ver as tuas viagens');
   });
 });
+
+describe('KAN-508 copy — the light as the door to Places I know', () => {
+  afterEach(() => setCopyLanguage('en'));
+
+  it('has the hint and the row sublabel in both languages, never naming the Lantern', () => {
+    expect(COPY.lantern.firstDaysHint).toBe('Tap the light for your places and trips.');
+    expect(COPY.places.rowSublabel).toBe('Your favourites, your usuals and your trips.');
+    setCopyLanguage('pt-PT');
+    expect(COPY.lantern.firstDaysHint).toBe('Toca na luz para veres os teus sítios e viagens.');
+    expect(COPY.places.rowSublabel).toBe('Os teus favoritos, os teus habituais e as tuas viagens.');
+    expect(COPY.lantern.firstDaysHint.toLowerCase()).not.toMatch(/lanterna/);
+    setCopyLanguage('en');
+    expect(COPY.lantern.firstDaysHint.toLowerCase()).not.toMatch(/lantern/);
+  });
+});

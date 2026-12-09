@@ -689,7 +689,9 @@ const en = {
     nothingInCentre: 'Nothing on your list in here.',
     /** KAN-504 — outside a centre, nothing on the list within Nearby's reach. */
     nothingNear: 'Nothing on your list close by.',
-    /** Pill a11y for the resolved states (label = current place word). */
+    /** KAN-508 — the first-days hint: what tapping the light opens. */
+    firstDaysHint: 'Tap the light for your places and trips.',
+    /** The light's a11y in the resolved states (label = current place word). */
     placesPillA11y: (label: string) => `${label} — see the places I know`,
     /** Pill a11y for the unset state. */
     setHomePillA11y: 'Tell me where home is',
@@ -717,8 +719,9 @@ const en = {
 
   // ─── Places — screen behind the Lantern pill (KAN-304) ───────────────────────
   places: {
-    // Shares its name with the Lantern pill that opens it (KAN-301).
     screenTitle: 'Places I know',
+    /** KAN-508 — the Settings and Profile rows into this screen. */
+    rowSublabel: 'Your favourites, your usuals and your trips.',
     backA11y: 'Back',
     // Tabs
     tabPlaces: 'Places',
@@ -2157,6 +2160,7 @@ const ptPT: typeof en = {
     savingBattery: 'A poupar bateria, por isso procuro menos vezes.',
     nothingInCentre: 'Nada da tua lista aqui dentro.',
     nothingNear: 'Nada da tua lista aqui perto.',
+    firstDaysHint: 'Toca na luz para veres os teus sítios e viagens.',
     placesPillA11y: (label: string) => `${label} — vê os sítios que conheço`,
     setHomePillA11y: 'Diz-me onde é casa',
   },
@@ -2176,6 +2180,7 @@ const ptPT: typeof en = {
   // ─── Places — ecrã atrás do botão da Lanterna (KAN-304) ──────────────────────
   places: {
     screenTitle: 'Sítios que conheço',
+    rowSublabel: 'Os teus favoritos, os teus habituais e as tuas viagens.',
     backA11y: 'Voltar',
     tabPlaces: 'Sítios',
     tabTrips: 'Viagens',

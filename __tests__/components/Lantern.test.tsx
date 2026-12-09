@@ -1,9 +1,9 @@
 /**
  * Lantern.tsx — KAN-301 component tests.
  *
- * Covers AC1 (every state renders the right label + pill), AC6 (only the pill
- * is pressable), AC7 (collapsed layout renders icon+label+pill), and AC8 (pill
- * press fires its handler). State-resolution and hysteresis live in
+ * Covers AC1 (every state renders the right label), KAN-508 (the whole light
+ * is the tap target, a chevron after the word, the pill only in `unset`), and
+ * the collapsed layout. State-resolution and hysteresis live in
  * utils/lantern.test.ts; the halo-tint palette in theme/contrast.test.ts.
  */
 import React from 'react';
@@ -25,12 +25,27 @@ jest.mock('../../src/theme', () => ({
   }),
 }));
 
+// KAN-508 — the chevron, made findable; every other icon stays real.
+jest.mock('../../src/components/AppIcon', () => {
+  const { createElement } = require('react');
+  const { View } = require('react-native');
+  return {
+    ...jest.requireActual('../../src/components/AppIcon'),
+    ChevronRightIcon: () => createElement(View, { testID: 'chevron-right-icon' }),
+  };
+});
+
 jest.mock('react-native-reanimated', () => {
   const { View } = require('react-native');
   return { __esModule: true, default: { View } };
 });
 
 const PLACES = COPY.tripPlanner.placesIKnowTitle;
+const RESOLVED: LanternState[] = [
+  { kind: 'home' }, { kind: 'outside', cityName: 'Porto' }, { kind: 'mall', name: 'Colombo' },
+  { kind: 'trip', destination: 'Faro' }, { kind: 'locating' }, { kind: 'unavailable' },
+];
+const BOTH_LAYERS = { restStyle: { opacity: 1 }, collapsedStyle: { opacity: 1 } };
 
 describe('Lantern — an area name that is long (KAN-569)', () => {
   it('steps the rest label down in size, 32.4 then 26 then a floor of 22', () => {
@@ -67,48 +82,100 @@ describe('Lantern — an area name that is long (KAN-569)', () => {
   });
 });
 
-describe('Lantern — states (KAN-301 AC1)', () => {
-  const cases: Array<{ name: string; state: LanternState; label: string; pill: string }> = [
-    { name: 'home',    state: { kind: 'home' },                label: COPY.lantern.home,          pill: PLACES },
-    { name: 'outside', state: { kind: 'outside', cityName: 'Porto' }, label: 'Porto',             pill: PLACES },
-    { name: 'outside offline', state: { kind: 'outside', cityName: null }, label: COPY.lantern.outside, pill: PLACES },
-    { name: 'mall',    state: { kind: 'mall', name: 'Colombo' }, label: 'Colombo',                pill: PLACES },
-    { name: 'trip',    state: { kind: 'trip', destination: 'Faro' }, label: 'Faro',               pill: PLACES },
-    { name: 'unset',   state: { kind: 'unset' },                                  label: COPY.lantern.whereIsHome,   pill: COPY.lantern.tellMe },
-    { name: 'locating',    state: { kind: 'locating' },                           label: COPY.lantern.lookingAround, pill: PLACES },
-    { name: 'unavailable', state: { kind: 'unavailable' },                        label: COPY.lantern.cantFindYou,   pill: PLACES },
+describe('Lantern — states (KAN-301 AC1, KAN-508)', () => {
+  const cases: Array<{ name: string; state: LanternState; label: string }> = [
+    { name: 'home',    state: { kind: 'home' },                label: COPY.lantern.home },
+    { name: 'outside', state: { kind: 'outside', cityName: 'Porto' }, label: 'Porto' },
+    { name: 'outside offline', state: { kind: 'outside', cityName: null }, label: COPY.lantern.outside },
+    { name: 'mall',    state: { kind: 'mall', name: 'Colombo' }, label: 'Colombo' },
+    { name: 'trip',    state: { kind: 'trip', destination: 'Faro' }, label: 'Faro' },
+    { name: 'unset',   state: { kind: 'unset' },               label: COPY.lantern.whereIsHome },
+    { name: 'locating',    state: { kind: 'locating' },        label: COPY.lantern.lookingAround },
+    { name: 'unavailable', state: { kind: 'unavailable' },     label: COPY.lantern.cantFindYou },
   ];
 
-  it.each(cases)('$name renders its label and pill', ({ state, label, pill }) => {
+  it.each(cases)('$name renders its label and exactly one tap target', ({ state, label }) => {
     render(<Lantern state={state} reduceMotionOverride />);
     expect(screen.getByText(label)).toBeTruthy();
-    expect(screen.getByText(pill)).toBeTruthy();
-  });
-
-  it('every state renders a non-empty, structurally identical block (never empty; AC height parity)', () => {
-    // The Lantern sits in a fixed-height section and every state renders the
-    // same halo + label + single pill structure, so nothing on Today shifts as
-    // the state settles. Assert each state is non-empty with exactly one pill.
-    for (const { state } of cases) {
-      const { toJSON, getAllByRole, unmount } = render(<Lantern state={state} reduceMotionOverride />);
-      expect(toJSON()).not.toBeNull();
-      expect(getAllByRole('button')).toHaveLength(1);
-      unmount();
-    }
-  });
-});
-
-describe('Lantern — interaction', () => {
-  it('only the pill is pressable (AC6) — exactly one button in the tree', () => {
-    render(<Lantern state={{ kind: 'home' }} reduceMotionOverride />);
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
-  it('pressing the pill fires onPillPress (AC8)', () => {
-    const onPillPress = jest.fn();
-    render(<Lantern state={{ kind: 'unset' }} onPillPress={onPillPress} reduceMotionOverride />);
-    fireEvent.press(screen.getByRole('button'));
-    expect(onPillPress).toHaveBeenCalledTimes(1);
+  it.each(RESOLVED.map(s => [s.kind, s] as const))('%s has no pill, only the light', (_kind, state) => {
+    render(<Lantern state={state} reduceMotionOverride />);
+    expect(screen.queryByText(PLACES)).toBeNull();
+    expect(screen.queryByTestId('lantern-pill')).toBeNull();
+    expect(screen.getByTestId('lantern-light')).toBeTruthy();
+  });
+
+  it('unset keeps its pill ("Tell me"), and the light is not a button', () => {
+    render(<Lantern state={{ kind: 'unset' }} reduceMotionOverride />);
+    expect(screen.getByText(COPY.lantern.tellMe)).toBeTruthy();
+    expect(screen.getByTestId('lantern-pill')).toBeTruthy();
+    expect(screen.queryByTestId('lantern-light')).toBeNull();
+  });
+});
+
+describe('Lantern — the light is the door (KAN-508)', () => {
+  it('follows the word with a chevron in the resolved states, and not in unset', () => {
+    const { unmount } = render(<Lantern state={{ kind: 'home' }} reduceMotionOverride />);
+    expect(within(screen.getByTestId('lantern-light')).getAllByTestId('chevron-right-icon')).toHaveLength(1);
+    unmount();
+    render(<Lantern state={{ kind: 'unset' }} reduceMotionOverride />);
+    // Unset's only chevron is the pill's own.
+    expect(screen.getAllByTestId('chevron-right-icon')).toHaveLength(1);
+    expect(within(screen.getByTestId('lantern-pill')).getByTestId('chevron-right-icon')).toBeTruthy();
+  });
+
+  it('presses as a whole: halo, word and chevron sit inside the one button', () => {
+    const onPress = jest.fn();
+    render(<Lantern state={{ kind: 'outside', cityName: 'Porto' }} onPress={onPress} reduceMotionOverride />);
+    const light = screen.getByTestId('lantern-light');
+    expect(within(light).getByText('Porto')).toBeTruthy();
+    expect(within(light).getByTestId('chevron-right-icon')).toBeTruthy();
+    fireEvent.press(within(light).getByText('Porto'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+    expect(light.props.accessibilityRole).toBe('button');
+    expect(light.props.accessibilityLabel).toBe(COPY.lantern.placesPillA11y('Porto'));
+  });
+
+  it('in unset, the pill fires onPress', () => {
+    const onPress = jest.fn();
+    render(<Lantern state={{ kind: 'unset' }} onPress={onPress} reduceMotionOverride />);
+    fireEvent.press(screen.getByTestId('lantern-pill'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('never covers the zone: the button is sized to its content, not absolutely filled', () => {
+    render(<Lantern state={{ kind: 'home' }} {...BOTH_LAYERS} reduceMotionOverride />);
+    for (const id of ['lantern-light', 'lantern-light-collapsed']) {
+      const flat = StyleSheet.flatten(screen.getByTestId(id).props.style);
+      expect(flat.position).toBeUndefined();
+      expect(flat.flex).toBeUndefined();
+      expect(flat.width).toBeUndefined();
+      expect(flat.height).toBeUndefined();
+    }
+    // The layers themselves still let touches through to the list.
+    expect(screen.getByTestId('lantern-rest').props.pointerEvents).toBe('box-none');
+  });
+
+  it('collapsed: one pressable group with the chevron, no pill', () => {
+    const onPress = jest.fn();
+    render(<Lantern state={{ kind: 'mall', name: 'Colombo' }} {...BOTH_LAYERS} collapsed onPress={onPress} reduceMotionOverride />);
+    const collapsed = within(screen.getByTestId('lantern-collapsed'));
+    expect(collapsed.queryByTestId('lantern-pill')).toBeNull();
+    fireEvent.press(collapsed.getByText('Colombo'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('collapsed unset keeps its pill on the right', () => {
+    render(<Lantern state={{ kind: 'unset' }} {...BOTH_LAYERS} collapsed reduceMotionOverride />);
+    expect(within(screen.getByTestId('lantern-collapsed')).getByTestId('lantern-pill')).toBeTruthy();
+  });
+
+  it('shows the first-days hint at rest only', () => {
+    render(<Lantern state={{ kind: 'home' }} notice="firstDaysHint" {...BOTH_LAYERS} reduceMotionOverride />);
+    expect(within(screen.getByTestId('lantern-rest')).getByText(COPY.lantern.firstDaysHint)).toBeTruthy();
+    expect(within(screen.getByTestId('lantern-collapsed')).queryByText(COPY.lantern.firstDaysHint)).toBeNull();
   });
 });
 
@@ -170,10 +237,9 @@ describe('Lantern — no offline mark, in any state (KAN-349 removal)', () => {
     },
   );
 
-  it('leaves the icon, label and pill layout untouched', () => {
+  it('leaves the icon and label layout untouched', () => {
     render(<Lantern state={{ kind: 'mall', name: 'Colombo' }} reduceMotionOverride />);
     expect(screen.getByText('Colombo')).toBeTruthy();
-    expect(screen.getByText(PLACES)).toBeTruthy();
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
@@ -232,15 +298,15 @@ describe('Lantern — the area notice (KAN-349)', () => {
     render(<Lantern state={HOME} reduceMotionOverride />);
     expect(screen.queryByText(COPY.lantern.buildingArea)).toBeNull();
     expect(screen.queryByText(COPY.lantern.degradedArea)).toBeNull();
-    // The zone's own structure is unchanged: same label, same single pill.
+    // The zone's own structure is unchanged: same label, one tap target.
     expect(screen.getByText(COPY.lantern.home)).toBeTruthy();
     expect(screen.getAllByRole('button')).toHaveLength(1);
   });
 
-  it('keeps the Lantern intact — the line never replaces the place name or the pill (AC3)', () => {
+  it('keeps the Lantern intact — the line never replaces the place name or the light (AC3)', () => {
     render(<Lantern state={{ kind: 'outside', cityName: 'Porto' }} notice="building" reduceMotionOverride />);
     expect(screen.getByText('Porto')).toBeTruthy();
-    expect(screen.getByText(PLACES)).toBeTruthy();
+    expect(screen.getByTestId('lantern-light')).toBeTruthy();
     expect(screen.getByText(COPY.lantern.buildingArea)).toBeTruthy();
   });
 
@@ -278,7 +344,7 @@ describe('Lantern — the area notice (KAN-349)', () => {
 });
 
 describe('Lantern — collapsed layout (AC7)', () => {
-  it('renders both the rest and collapsed layers (icon + label + pill) when collapse styles are supplied', () => {
+  it('renders both the rest and collapsed layers (icon + label, each one button) when collapse styles are supplied', () => {
     render(
       <Lantern
         state={{ kind: 'home' }}
@@ -288,9 +354,9 @@ describe('Lantern — collapsed layout (AC7)', () => {
         reduceMotionOverride
       />,
     );
-    // Both layers render the label and pill — the collapsed row is present.
+    // Both layers render the label — the collapsed row is present.
     expect(screen.getAllByText(COPY.lantern.home)).toHaveLength(2);
-    expect(screen.getAllByText(PLACES)).toHaveLength(2);
+    expect(screen.queryByText(PLACES)).toBeNull();
     expect(screen.getAllByRole('button')).toHaveLength(2);
   });
 });

@@ -63,6 +63,7 @@ import { deriveTierStanding } from '../constants/tiers';
 import TierMedal from '../components/TierMedal';
 import ShareProfileSheet from '../components/ShareProfileSheet';
 import { COPY } from '../constants/copy';
+import { logTap } from '../services/analytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Profile'>;
 
@@ -579,6 +580,27 @@ export default function ProfileScreen() {
             <Text style={[styles.settingsTitle, { color: palette.text }]}>{COPY.offGrid.profileRowLabel}</Text>
             <Text style={[styles.settingsSub, { color: palette.muted }]} numberOfLines={1}>
               {COPY.offGrid.profileRowSublabel}
+            </Text>
+          </View>
+          <ChevronRightIcon color={palette.faint} size={18} />
+        </Pressable>
+
+        {/* ── 7. Places I know (KAN-508) — a permanent door beside Going off-grid ── */}
+        <Pressable
+          style={[styles.settingsRow, { borderColor: palette.line }]}
+          onPress={() => {
+            logTap('places_open', { via: 'profile' });
+            navigation.navigate('Places');
+          }}
+          accessibilityRole="button"
+          accessibilityLabel={COPY.places.screenTitle}>
+          <View style={[styles.iconTile, { backgroundColor: palette.surface2 }]}>
+            <PinIcon color={palette.muted} size={20} />
+          </View>
+          <View style={styles.settingsTextBlock}>
+            <Text style={[styles.settingsTitle, { color: palette.text }]}>{COPY.places.screenTitle}</Text>
+            <Text style={[styles.settingsSub, { color: palette.muted }]} numberOfLines={2}>
+              {COPY.places.rowSublabel}
             </Text>
           </View>
           <ChevronRightIcon color={palette.faint} size={18} />

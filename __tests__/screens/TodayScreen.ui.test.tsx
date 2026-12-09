@@ -50,6 +50,7 @@ const DEFAULT_HOOK_RETURN = {
   inboxCount:              0,
   sharedInbox:             [],
   trips:                   [],
+  firstSession:            { known: true, isFirstSession: false, user: null },
   socialUnreadCount:       0,
   handleToggle:            mockHandleToggle,
   permissionGranted:       false,
@@ -148,7 +149,16 @@ jest.mock('../../src/components/Header',                () => () => null);
 // KAN-415 AC 7 records what the Lantern is given.
 const mockLanternProps: Record<string, unknown>[] = [];
 jest.mock('../../src/components/Lantern', () => (props: Record<string, unknown>) => { mockLanternProps.push(props); return null; });
-jest.mock('../../src/hooks/useLanternState', () => ({ useLanternState: () => ({ kind: 'unset' }) }));
+let mockLanternState: Record<string, unknown> = { kind: 'unset' };
+jest.mock('../../src/hooks/useLanternState', () => ({ useLanternState: () => mockLanternState }));
+// KAN-508 — the first-days hint, driven per test.
+const mockOnLanternTap = jest.fn();
+let mockHintShow = false;
+jest.mock('../../src/hooks/useLanternHint', () => ({
+  useLanternHint: () => ({ show: mockHintShow, onLanternTap: mockOnLanternTap }),
+}));
+const mockLogTap = jest.fn();
+jest.mock('../../src/services/analytics', () => ({ logTap: (...args: unknown[]) => mockLogTap(...args) }));
 // Same reason as the line above: this hook reads proximity.ts, which pulls
 // notifee into a graph this UI test deliberately keeps lean (KAN-349).
 jest.mock('../../src/hooks/useAreaCoverageNotice', () => ({
@@ -228,6 +238,8 @@ beforeEach(() => {
   mockRefreshProximity.mockResolvedValue(true);
   mockHookReturn = { ...DEFAULT_HOOK_RETURN };
   mockOutingDay = EMPTY_DAY;
+  mockLanternState = { kind: 'unset' };
+  mockHintShow = false;
 });
 
 describe('TodayScreen UI — KAN-60 success state', () => {
@@ -696,5 +708,52 @@ describe('TodayScreen UI — KAN-507 a trip that starts soon', () => {
     render(<TodayScreen />);
     expect(screen.getByTestId('day-card-row')).toBeTruthy();
     expect(screen.queryByTestId('trip-soon-row')).toBeNull();
+  });
+});
+
+describe('TodayScreen UI — KAN-508 the light opens Places I know', () => {
+  const lastLantern = () => mockLanternProps[mockLanternProps.length - 1] as { onPress: () => void; notice: unknown };
+
+  beforeEach(() => {
+    mockMallCard = null;
+    mockLanternProps.length = 0;
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, createdAt: {} }] };
+  });
+
+  it('opens Places from a known place, counts it, and ends the hint', () => {
+    mockLanternState = { kind: 'home' };
+    render(<TodayScreen />);
+    act(() => lastLantern().onPress());
+    expect(mockNavigate).toHaveBeenCalledWith('Places');
+    expect(mockLogTap).toHaveBeenCalledWith('places_open', { via: 'lantern' });
+    expect(mockOnLanternTap).toHaveBeenCalledTimes(1);
+  });
+
+  it('still sends unset to the home question, not Places', () => {
+    render(<TodayScreen />);
+    act(() => lastLantern().onPress());
+    expect(mockNavigate).toHaveBeenCalledWith('HomeAddress');
+    expect(mockLogTap).not.toHaveBeenCalled();
+  });
+
+  it('gives the Lantern the hint when it is owed and the light has a place', () => {
+    mockLanternState = { kind: 'outside', cityName: 'Porto' };
+    mockHintShow = true;
+    render(<TodayScreen />);
+    expect(lastLantern().notice).toBe('firstDaysHint');
+  });
+
+  it('never gives the hint without a place', () => {
+    mockLanternState = { kind: 'locating' };
+    mockHintShow = true;
+    render(<TodayScreen />);
+    expect(lastLantern().notice).toBeNull();
+  });
+
+  it('counts the trip row as a door too', () => {
+    mockHookReturn = { ...mockHookReturn, trips: [{ id: 'faro', destination: 'Faro', cacheAreaId: 'trip:faro', startDate: '2026-12-11' }] };
+    render(<TodayScreen />);
+    fireEvent.press(screen.getByTestId('trip-soon-row'));
+    expect(mockLogTap).toHaveBeenCalledWith('places_open', { via: 'trip_row' });
   });
 });

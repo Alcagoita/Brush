@@ -176,6 +176,25 @@ describe('resolveLanternNotice — one line, first wins (KAN-519)', () => {
     expect(resolveLanternNotice({ ...quiet, batterySaver: true, nothingNear: true })).toBe('saving');
   });
 
+  // KAN-508 — the first-days hint: below saving and the coverage lines, above
+  // the "nothing" lines (owner, 2026-12-08).
+  it('shows the first-days hint when nothing above it speaks', () => {
+    expect(resolveLanternNotice({ ...quiet, firstDaysHint: true })).toBe('firstDaysHint');
+  });
+
+  it('never shows the hint while saving battery', () => {
+    expect(resolveLanternNotice({ ...quiet, batterySaver: true, firstDaysHint: true })).toBe('saving');
+  });
+
+  it.each(['building', 'degraded'] as const)('lets %s win over the hint', areaNotice => {
+    expect(resolveLanternNotice({ ...quiet, areaNotice, firstDaysHint: true })).toBe(areaNotice);
+  });
+
+  it('puts the hint above nothing close by and nothing in here', () => {
+    expect(resolveLanternNotice({ ...quiet, firstDaysHint: true, nothingNear: true })).toBe('firstDaysHint');
+    expect(resolveLanternNotice({ ...quiet, firstDaysHint: true, nothingInCentre: true })).toBe('firstDaysHint');
+  });
+
   it('puts saving battery first', () => {
     expect(resolveLanternNotice({ areaNotice: 'building', batterySaver: true, nothingInCentre: true, nothingNear: false })).toBe('saving');
   });
