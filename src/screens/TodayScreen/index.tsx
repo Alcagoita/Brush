@@ -403,10 +403,10 @@ export default function TodayScreen() {
         testID="trip-offer-row"
         icon={<SuitcaseIcon color={palette.muted} size={16} />}
         title={tripOffer.line}
-        trailing={(
+        action={(
           <Pressable
             testID="trip-offer-dismiss"
-            hitSlop={14}
+            style={styles.rowAction}
             onPress={tripOffer.dismiss}
             accessibilityRole="button"
             accessibilityLabel={COPY.tripOffer.dismissA11y}>

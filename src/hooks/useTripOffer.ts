@@ -6,7 +6,9 @@
  *
  * Kept on the phone (dayPrompts.ts, uid in the key) and in Firebase, so a new
  * phone does not ask again where the user said no. Firebase is read once and
- * merged in; a failed write never undoes what the phone remembers.
+ * merged in first; nothing goes up until that read has answered, so a phone
+ * that is behind never overwrites what another phone kept. A failed write
+ * never undoes what the phone remembers.
  *
  * Two separate questions, never mixed:
  *   - tapping the row: how long (A few days / Just today / Not now)
@@ -15,6 +17,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import { useNetInfo } from '@react-native-community/netinfo';
 import type { LanternStateKind } from '../utils/lantern';
 import type { Trip } from '../types';
@@ -22,7 +25,8 @@ import type { TripPlannerStart } from './useTripPlanner';
 import { readPrompt, writePrompt } from '../services/dayPrompts';
 import { getTripOfferMemory, setTripOfferMemory } from '../services/firestore/preferences';
 import {
-  NO_TRIP_OFFER_MEMORY, mergeMemory, stepTripOffer, withAnswered, withBlocked, type TripOfferMemory,
+  NO_TRIP_OFFER_MEMORY, mergeMemory, nextTripOfferCheck, stepTripOffer, withAnswered, withBlocked,
+  type TripOfferMemory, type TripOfferNote,
 } from '../services/tripOffer';
 import { showDialog } from '../services/dialog';
 import { logTap } from '../services/analytics';
@@ -58,28 +62,48 @@ export function useTripOffer(input: {
     () => (uid ? readPrompt(key, NO_TRIP_OFFER_MEMORY) : NO_TRIP_OFFER_MEMORY),
   );
   const memoryRef = useRef(memory);
+  // Firebase has been read and merged: only then may anything go up.
+  const hydratedRef = useRef(false);
+  // The clock: moves when a wait or a day ends, and when the app comes back.
+  const [tick, setTick] = useState(0);
 
   const keep = useCallback((next: TripOfferMemory, toFirebase = true) => {
     memoryRef.current = next;
     setMemory(next);
     if (!uid) { return; }
     writePrompt(key, next);
-    if (toFirebase) { setTripOfferMemory(uid, next).catch(err => console.warn('[useTripOffer] firebase write failed', err)); }
+    if (toFirebase && hydratedRef.current) {
+      setTripOfferMemory(uid, next).catch(err => console.warn('[useTripOffer] firebase write failed', err));
+    }
   }, [uid, key]);
 
   // Firebase is read once: what another phone remembered joins this one's.
   useEffect(() => {
     if (!uid) { return; }
     let cancelled = false;
+    hydratedRef.current = false;
     getTripOfferMemory(uid)
       .then(remote => {
-        if (cancelled || !remote) { return; }
+        if (cancelled) { return; }
+        hydratedRef.current = true;
+        // What the phone held before the read goes up with it, merged.
         const merged = mergeMemory(memoryRef.current, remote);
-        if (merged !== memoryRef.current) { keep(merged, false); }
+        if (merged !== memoryRef.current || remote == null) { keep(merged); }
       })
       .catch(err => console.warn('[useTripOffer] firebase read failed', err));
     return () => { cancelled = true; };
   }, [uid, keep]);
+
+  useEffect(() => {
+    const wait = nextTripOfferCheck(memory.note, Date.now());
+    if (wait == null) { return; }
+    const timer = setTimeout(() => setTick(n => n + 1), Math.min(wait + 50, 2 ** 31 - 1));
+    return () => clearTimeout(timer);
+  }, [memory.note, tick]);
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', state => { if (state === 'active') { setTick(n => n + 1); } });
+    return () => sub.remove();
+  }, []);
 
   const lat = coords?.lat;
   const lng = coords?.lng;
@@ -87,10 +111,10 @@ export function useTripOffer(input: {
     () => (uid
       ? stepTripOffer({
         lantern, coords: lat != null && lng != null ? { lat, lng } : null, areaName, online, homeDistanceM,
-        trips, today, firstSession, slotFree, memory, now: Date.now(),
+        trips, today, firstSession, slotFree, memory, now: Date.now() + tick * 0, // tick: the clock moved, ask again
       })
       : { note: memory.note, show: false }),
-    [uid, lantern, lat, lng, areaName, online, homeDistanceM, trips, today, firstSession, slotFree, memory],
+    [uid, lantern, lat, lng, areaName, online, homeDistanceM, trips, today, firstSession, slotFree, memory, tick],
   );
 
   // A new note, or the day's first showing: written down once.
@@ -101,9 +125,13 @@ export function useTripOffer(input: {
     if (step.note?.shownAt != null && before?.shownAt == null) { logTap('trip_offer_shown'); }
   }, [step.note, keep]);
 
-  const answer = useCallback((value: 'trip' | 'today' | 'notNow' | 'notHere') => {
-    const here = memoryRef.current.note;
-    keep(value === 'notHere' && here ? withBlocked(memoryRef.current, here) : withAnswered(memoryRef.current));
+  // `asked` is the stay the dialog was opened for: an answer given later never
+  // lands on a newer stay or another area.
+  const answer = useCallback((value: 'trip' | 'today' | 'notNow' | 'notHere', asked: TripOfferNote) => {
+    const current = memoryRef.current;
+    const sameStay = current.note?.firstSeenAt === asked.firstSeenAt;
+    const blocked = value === 'notHere' ? withBlocked({ note: null, blocked: current.blocked }, asked).blocked : current.blocked;
+    keep({ note: sameStay ? withAnswered(current).note : current.note, blocked });
     logTap('trip_offer_answer', { answer: value });
   }, [keep]);
 
@@ -122,9 +150,9 @@ export function useTripOffer(input: {
       title: here.name,
       body: COPY.tripOffer.body,
       actions: [
-        { label: COPY.tripOffer.notNow, onPress: () => answer('notNow') },
-        { label: COPY.tripOffer.justToday, onPress: () => { answer('today'); start('radius'); } },
-        { label: COPY.tripOffer.aFewDays, kind: 'primary', onPress: () => { answer('trip'); start('dates'); } },
+        { label: COPY.tripOffer.notNow, onPress: () => answer('notNow', here) },
+        { label: COPY.tripOffer.justToday, onPress: () => { answer('today', here); start('radius'); } },
+        { label: COPY.tripOffer.aFewDays, kind: 'primary', onPress: () => { answer('trip', here); start('dates'); } },
       ],
     });
   }, [answer, startPlanner]);
@@ -136,8 +164,8 @@ export function useTripOffer(input: {
       title: here.name,
       body: COPY.tripOffer.dismissBody,
       actions: [
-        { label: COPY.tripOffer.notNow, onPress: () => answer('notNow') },
-        { label: COPY.tripOffer.notForArea, kind: 'primary', onPress: () => answer('notHere') },
+        { label: COPY.tripOffer.notNow, onPress: () => answer('notNow', here) },
+        { label: COPY.tripOffer.notForArea, kind: 'primary', onPress: () => answer('notHere', here) },
       ],
     });
   }, [answer]);

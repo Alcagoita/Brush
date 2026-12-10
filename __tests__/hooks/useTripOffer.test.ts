@@ -55,8 +55,16 @@ beforeEach(() => {
 });
 
 describe('the stay', () => {
-  it('the first time in a new area only takes a note, on the phone and in Firebase', () => {
+  it('nothing goes up to Firebase before its read has answered', async () => {
+    renderHook(() => useTripOffer(input));
+    expect(mockSetRemote).not.toHaveBeenCalled();
+    await act(async () => { await Promise.resolve(); });
+    expect(mockSetRemote).toHaveBeenCalled();
+  });
+
+  it('the first time in a new area only takes a note, on the phone and in Firebase', async () => {
     const { result } = renderHook(() => useTripOffer(input));
+    await act(async () => { await Promise.resolve(); });
     expect(result.current).toBeNull();
     expect(stored().note).toMatchObject({ name: 'Vila Serena', ...HERE });
     expect(mockSetRemote).toHaveBeenCalledWith('u1', expect.objectContaining({ note: expect.objectContaining({ ...HERE }) }));
@@ -167,14 +175,26 @@ describe('the x', () => {
     expect(result.current).toBeNull();
   });
 
-  it('"Not for this area" is kept for good, on the phone and in Firebase', () => {
+  it('"Not for this area" is kept for good, on the phone and in Firebase', async () => {
     const { result } = renderHook(() => useTripOffer(input));
+    await act(async () => { await Promise.resolve(); });
     act(() => result.current!.dismiss());
     act(() => dialogAction(COPY.tripOffer.notForArea).onPress!());
     expect(stored().blocked).toEqual([HERE]);
     expect(mockSetRemote).toHaveBeenLastCalledWith('u1', expect.objectContaining({ blocked: [HERE] }));
     expect(mockLogTap).toHaveBeenCalledWith('trip_offer_answer', { answer: 'notHere' });
     expect(result.current).toBeNull();
+  });
+
+  it('an answer lands on the stay the dialog was opened for, never on a newer one', () => {
+    const { result, rerender } = renderHook((p: typeof input) => useTripOffer(p), { initialProps: input });
+    act(() => result.current!.dismiss());
+    // The user moves on: a new stay is noted before the answer is given.
+    rerender({ ...input, coords: { lat: HERE.lat + 0.2, lng: HERE.lng }, areaName: 'Sintra' });
+    expect(stored().note?.name).toBe('Sintra');
+    act(() => dialogAction(COPY.tripOffer.notForArea).onPress!());
+    expect(stored().blocked).toEqual([HERE]);
+    expect(stored().note?.answered).toBeUndefined();
   });
 
   it('closing the question without choosing keeps the row', () => {
@@ -199,7 +219,8 @@ describe('Firebase', () => {
     const { result } = renderHook(() => useTripOffer(input));
     await waitFor(() => expect(result.current).toBeNull());
     expect(stored().blocked).toEqual([HERE]);
-    expect(mockSetRemote).not.toHaveBeenCalledWith('u1', expect.objectContaining({ blocked: [HERE] }));
+    // The merge goes up whole: what this phone held and what the other kept.
+    expect(mockSetRemote).toHaveBeenLastCalledWith('u1', expect.objectContaining({ blocked: [HERE] }));
   });
 
   it('a failed write or read never breaks the row', async () => {

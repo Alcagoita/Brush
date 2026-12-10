@@ -87,13 +87,18 @@ export function isBlocked(blocked: TripOfferArea[], coords: TripOfferArea): bool
  */
 export function stepTripOffer(input: TripOfferInput): { note: TripOfferNote | null; show: boolean } {
   const { lantern, coords, areaName, online, homeDistanceM, trips, today, firstSession, slotFree, memory, now } = input;
-  const { note, blocked } = memory;
+  const { blocked } = memory;
+  // The user is seen outside the stay's area, or the stay is long over: the note
+  // goes, whether or not this position can start a new one.
+  const over = memory.note != null && coords != null
+    && (now - memory.note.firstSeenAt >= TRIP_OFFER_STALE_MS || !within(memory.note, coords, TRIP_OFFER_AREA_M));
+  const note = over ? null : memory.note;
   if (firstSession || lantern !== 'outside' || !coords || !areaName || !online) { return { note, show: false }; }
   if (homeDistanceM == null || homeDistanceM < TRIP_OFFER_MIN_M) { return { note, show: false }; }
   if (tripCoversHere(trips, coords, today) || isBlocked(blocked, coords)) { return { note, show: false }; }
 
-  // A new area (or a stay long over) starts a new note. The wait begins there.
-  if (!note || now - note.firstSeenAt >= TRIP_OFFER_STALE_MS || !within(note, coords, TRIP_OFFER_AREA_M)) {
+  // No note: a new area. The wait begins there.
+  if (!note) {
     return { note: { name: areaName, lat: coords.lat, lng: coords.lng, firstSeenAt: now }, show: false };
   }
   if (note.answered || now - note.firstSeenAt < TRIP_OFFER_WAIT_MS) { return { note, show: false }; }
@@ -102,6 +107,19 @@ export function stepTripOffer(input: TripOfferInput): { note: TripOfferNote | nu
   }
   // The day's clock starts only when the row really takes the slot.
   return { note: slotFree ? { ...note, shownAt: now } : note, show: slotFree };
+}
+
+/**
+ * Milliseconds until the row's answer can change by the clock alone (the wait
+ * ends, the day ends, the stay goes stale), or null when nothing is pending.
+ */
+export function nextTripOfferCheck(note: TripOfferNote | null, now: number): number | null {
+  if (!note || note.answered) { return null; }
+  const at = [
+    note.firstSeenAt + TRIP_OFFER_STALE_MS,
+    note.shownAt != null ? note.shownAt + TRIP_OFFER_SHOWN_MS : note.firstSeenAt + TRIP_OFFER_WAIT_MS,
+  ].filter(t => t > now);
+  return at.length ? Math.min(...at) - now : null;
 }
 
 /** "Not now", or any answer: the row is gone for the rest of the stay. */
@@ -118,12 +136,21 @@ export function withBlocked(memory: TripOfferMemory, area: TripOfferArea): TripO
 /** The phone's memory and Firebase's, as one: every dismissed area, and the newer note. */
 export function mergeMemory(local: TripOfferMemory, remote: TripOfferMemory | null): TripOfferMemory {
   if (!remote) { return local; }
+  // Only identical centres are one; two centres whose areas overlap are both kept.
   const blocked = remote.blocked.reduce(
-    (all, area) => (isBlocked(all, area) ? all : [...all, area]),
+    (all, area) => (all.some(a => a.lat === area.lat && a.lng === area.lng) ? all : [...all, area]),
     local.blocked,
   );
-  const note = !remote.note ? local.note
-    : !local.note || remote.note.firstSeenAt > local.note.firstSeenAt ? remote.note
-      : local.note;
-  return { note, blocked };
+  return { note: mergeNote(local.note, remote.note), blocked };
+}
+
+/** The newer stay wins. Two copies of the same stay keep any answer and the earliest showing. */
+function mergeNote(a: TripOfferNote | null, b: TripOfferNote | null): TripOfferNote | null {
+  if (!a || !b) { return a ?? b; }
+  if (a.firstSeenAt !== b.firstSeenAt) { return b.firstSeenAt > a.firstSeenAt ? b : a; }
+  const shown = [a.shownAt, b.shownAt].filter((t): t is number => t != null);
+  const merged: TripOfferNote = { ...a };
+  if (shown.length) { merged.shownAt = Math.min(...shown); }
+  if (a.answered || b.answered) { merged.answered = true; }
+  return JSON.stringify(merged) === JSON.stringify(a) ? a : merged;
 }

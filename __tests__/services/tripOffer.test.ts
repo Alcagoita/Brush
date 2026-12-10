@@ -4,7 +4,7 @@
  */
 import {
   NO_TRIP_OFFER_MEMORY, TRIP_OFFER_MIN_M, TRIP_OFFER_SHOWN_MS, TRIP_OFFER_STALE_MS, TRIP_OFFER_WAIT_MS,
-  isBlocked, mergeMemory, stepTripOffer, tripCoversHere, withAnswered, withBlocked,
+  isBlocked, mergeMemory, nextTripOfferCheck, stepTripOffer, tripCoversHere, withAnswered, withBlocked,
   type TripOfferInput, type TripOfferMemory, type TripOfferNote,
 } from '../../src/services/tripOffer';
 import type { Trip } from '../../src/types';
@@ -140,6 +140,30 @@ describe('the gates', () => {
   });
 });
 
+describe('leaving the stay', () => {
+  it('a position outside the noted area clears the note, even where no new note can start', () => {
+    const near = stepTripOffer(base({ coords: NORTH_6_KM, homeDistanceM: 20_000 }));
+    expect(near).toEqual({ note: null, show: false });
+    expect(stepTripOffer(base({ coords: NORTH_6_KM, online: false })).note).toBeNull();
+  });
+
+  it('the same area keeps the note, whatever else blocks the row', () => {
+    const mem = memory();
+    expect(stepTripOffer(base({ homeDistanceM: 20_000, memory: mem })).note).toBe(mem.note);
+  });
+});
+
+describe('nextTripOfferCheck', () => {
+  it('names the next moment the clock alone changes the answer', () => {
+    expect(nextTripOfferCheck(note({ firstSeenAt: NOW - HOUR }), NOW)).toBe(3 * HOUR);
+    expect(nextTripOfferCheck(note({ shownAt: NOW - 2 * HOUR }), NOW)).toBe(22 * HOUR);
+  });
+  it('nothing pending without a note or after an answer', () => {
+    expect(nextTripOfferCheck(null, NOW)).toBeNull();
+    expect(nextTripOfferCheck(note({ answered: true }), NOW)).toBeNull();
+  });
+});
+
 describe('"Not for this area"', () => {
   it('is kept for good: the row never shows within 5 km of it, and no note is started there', () => {
     const blocked = withBlocked(NO_TRIP_OFFER_MEMORY, HERE);
@@ -163,9 +187,16 @@ describe('"Not for this area"', () => {
 });
 
 describe('mergeMemory: the phone and Firebase as one', () => {
-  it('keeps every dismissed area, once', () => {
-    const merged = mergeMemory(memory(null, [HERE]), memory(null, [NORTH_4_KM, NORTH_6_KM]));
-    expect(merged.blocked).toEqual([HERE, NORTH_6_KM]);
+  it('keeps every dismissed centre, once: identical ones are one, near ones both stay', () => {
+    const merged = mergeMemory(memory(null, [HERE]), memory(null, [HERE, NORTH_4_KM, NORTH_6_KM]));
+    expect(merged.blocked).toEqual([HERE, NORTH_4_KM, NORTH_6_KM]);
+  });
+
+  it('two copies of one stay keep the answer and the earliest showing', () => {
+    const a = note({ shownAt: NOW - 3 * HOUR });
+    const b = note({ shownAt: NOW - 4 * HOUR, answered: true });
+    expect(mergeMemory(memory(a), memory(b)).note).toEqual({ ...a, shownAt: NOW - 4 * HOUR, answered: true });
+    expect(mergeMemory(memory(b), memory(a)).note).toEqual({ ...a, shownAt: NOW - 4 * HOUR, answered: true });
   });
 
   it('keeps the newer note', () => {
