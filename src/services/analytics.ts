@@ -34,7 +34,7 @@ export type AnalyticsEvent =
   | 'places_open'
   // KAN-509: `kind` = favourite_near | new_usual. No place names, no coordinates.
   | 'lantern_call_shown'
-  // KAN-524: `known` on shown; `answer` = trip | today | notNow. No place names, no coordinates.
+  // KAN-524: `answer` = trip | today | notNow | notHere. No place names, no coordinates.
   | 'trip_offer_shown'
   | 'trip_offer_answer';
 

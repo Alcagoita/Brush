@@ -1,24 +1,28 @@
 /**
- * useTripOffer — KAN-524: far from home and outside a centre, the one quiet
- * row asks "On a trip?" (or offers to learn a place the app does not know).
+ * useTripOffer — KAN-524: far from home and outside a centre, the one quiet row
+ * asks "On a trip?". The rules are in services/tripOffer.ts; this feeds them and
+ * keeps what must outlive a visit: a note of the stay (where the user first
+ * was, and when) and the areas where the user said "Not for this area".
  *
- * The rules are in services/tripOffer.ts; this feeds them and remembers what
- * little must outlive a visit: the answers (kept 14 days) and the days the row
- * really held the slot. On the phone only, in the same store as the other two
- * far-from-home prompts (dayPrompts.ts), with the uid in the key.
+ * Kept on the phone (dayPrompts.ts, uid in the key) and in Firebase, so a new
+ * phone does not ask again where the user said no. Firebase is read once and
+ * merged in; a failed write never undoes what the phone remembers.
  *
- * The three answers all end in the trip planner or in nothing: the planner
- * begins at the step the answer decides, with this place already filled in.
+ * Two separate questions, never mixed:
+ *   - tapping the row: how long (A few days / Just today / Not now)
+ *   - its x: why not (Not now / Not for this area, which is for good)
+ * "Not now", either way, only ends this stay.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useNetInfo } from '@react-native-community/netinfo';
 import type { LanternStateKind } from '../utils/lantern';
 import type { Trip } from '../types';
 import type { TripPlannerStart } from './useTripPlanner';
 import { readPrompt, writePrompt } from '../services/dayPrompts';
+import { getTripOfferMemory, setTripOfferMemory } from '../services/firestore/preferences';
 import {
-  NO_TRIP_OFFER_MEMORY, ignoredToday, resolveTripOffer, showingCounted, withAnswer, withShowing,
-  type TripOfferAnswer, type TripOfferMemory,
+  NO_TRIP_OFFER_MEMORY, mergeMemory, stepTripOffer, withAnswered, withBlocked, type TripOfferMemory,
 } from '../services/tripOffer';
 import { showDialog } from '../services/dialog';
 import { logTap } from '../services/analytics';
@@ -26,9 +30,11 @@ import { todayISO } from '../utils/date';
 import { COPY } from '../constants/copy';
 
 export interface TripOfferRow {
-  kind: 'known' | 'unknown';
   line: string;
+  /** Tapping the row: how long are you here. */
   open: () => void;
+  /** Its x: not now, or not for this area. */
+  dismiss: () => void;
 }
 
 export function useTripOffer(input: {
@@ -39,67 +45,81 @@ export function useTripOffer(input: {
   homeDistanceM: number | null;
   trips: Trip[];
   firstSession: boolean;
-  areaNotice: boolean;
   /** No row above this one holds Today's quiet slot: only then does showing count. */
   slotFree: boolean;
   startPlanner: (params: { prefillStartDate: string; start: TripPlannerStart }) => void;
 }): TripOfferRow | null {
-  const { uid, lantern, areaName, coords, homeDistanceM, trips, firstSession, areaNotice, slotFree, startPlanner } = input;
+  const { uid, lantern, areaName, coords, homeDistanceM, trips, firstSession, slotFree, startPlanner } = input;
   const key = `tripOffer:${uid ?? ''}`;
   const today = todayISO();
+  const online = useNetInfo().isConnected === true;
 
-  const [memory, setMemory] = useState<TripOfferMemory>(() => (uid ? readPrompt(key, NO_TRIP_OFFER_MEMORY) : NO_TRIP_OFFER_MEMORY));
+  const [memory, setMemory] = useState<TripOfferMemory>(
+    () => (uid ? readPrompt(key, NO_TRIP_OFFER_MEMORY) : NO_TRIP_OFFER_MEMORY),
+  );
   const memoryRef = useRef(memory);
-  const remember = useCallback((next: TripOfferMemory) => {
+
+  const keep = useCallback((next: TripOfferMemory, toFirebase = true) => {
     memoryRef.current = next;
     setMemory(next);
-    if (uid) { writePrompt(key, next); }
+    if (!uid) { return; }
+    writePrompt(key, next);
+    if (toFirebase) { setTripOfferMemory(uid, next).catch(err => console.warn('[useTripOffer] firebase write failed', err)); }
   }, [uid, key]);
+
+  // Firebase is read once: what another phone remembered joins this one's.
+  useEffect(() => {
+    if (!uid) { return; }
+    let cancelled = false;
+    getTripOfferMemory(uid)
+      .then(remote => {
+        if (cancelled || !remote) { return; }
+        const merged = mergeMemory(memoryRef.current, remote);
+        if (merged !== memoryRef.current) { keep(merged, false); }
+      })
+      .catch(err => console.warn('[useTripOffer] firebase read failed', err));
+    return () => { cancelled = true; };
+  }, [uid, keep]);
 
   const lat = coords?.lat;
   const lng = coords?.lng;
-  const ignored = !!coords && ignoredToday(memory, coords, today);
-  const kind = useMemo(
-    () => (uid && !ignored
-      ? resolveTripOffer({
-        lantern, coords: lat != null && lng != null ? { lat, lng } : null, homeDistanceM, trips, today,
-        firstSession, areaNotice, answers: memory.answers, now: Date.now(),
+  const step = useMemo(
+    () => (uid
+      ? stepTripOffer({
+        lantern, coords: lat != null && lng != null ? { lat, lng } : null, areaName, online, homeDistanceM,
+        trips, today, firstSession, slotFree, memory, now: Date.now(),
       })
-      : null),
-    [uid, ignored, lantern, lat, lng, homeDistanceM, trips, today, firstSession, areaNotice, memory.answers],
+      : { note: memory.note, show: false }),
+    [uid, lantern, lat, lng, areaName, online, homeDistanceM, trips, today, firstSession, slotFree, memory],
   );
 
-  // Three days shown without a tap: today is the answer "not now".
+  // A new note, or the day's first showing: written down once.
   useEffect(() => {
-    if (ignored && coords) { remember(withAnswer(memoryRef.current, coords, 'notNow', Date.now())); }
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- coords' parts stand for coords
-  }, [ignored, lat, lng, remember]);
+    const before = memoryRef.current.note;
+    if (step.note === before) { return; }
+    keep({ ...memoryRef.current, note: step.note });
+    if (step.note?.shownAt != null && before?.shownAt == null) { logTap('trip_offer_shown'); }
+  }, [step.note, keep]);
 
-  // Only a row that really takes the slot is shown, so only then is it counted.
-  useEffect(() => {
-    if (!kind || !slotFree || !coords || showingCounted(memoryRef.current, coords, today)) { return; }
-    remember(withShowing(memoryRef.current, coords, today));
-    logTap('trip_offer_shown', { known: kind === 'known' });
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- coords' parts stand for coords
-  }, [kind, slotFree, lat, lng, today, remember]);
+  const answer = useCallback((value: 'trip' | 'today' | 'notNow' | 'notHere') => {
+    const here = memoryRef.current.note;
+    keep(value === 'notHere' && here ? withBlocked(memoryRef.current, here) : withAnswered(memoryRef.current));
+    logTap('trip_offer_answer', { answer: value });
+  }, [keep]);
 
   const open = useCallback(() => {
-    if (!coords) { return; }
-    const place = { lat: coords.lat, lng: coords.lng };
-    const name = areaName ?? COPY.tripOffer.here;
-    const answer = (value: TripOfferAnswer) => {
-      remember(withAnswer(memoryRef.current, place, value, Date.now()));
-      logTap('trip_offer_answer', { answer: value });
-    };
-    const start = (step: 'dates' | 'radius') => {
+    const here = memoryRef.current.note;
+    if (!here) { return; }
+    const place = { lat: here.lat, lng: here.lng };
+    const start = (stepName: 'dates' | 'radius') => {
       const day = todayISO();
       startPlanner({
         prefillStartDate: day,
-        start: { step, destination: { name, ...place }, ...(step === 'radius' ? { endDate: day } : {}) },
+        start: { step: stepName, destination: { name: here.name, ...place }, ...(stepName === 'radius' ? { endDate: day } : {}) },
       });
     };
     showDialog({
-      title: name,
+      title: here.name,
       body: COPY.tripOffer.body,
       actions: [
         { label: COPY.tripOffer.notNow, onPress: () => answer('notNow') },
@@ -107,11 +127,24 @@ export function useTripOffer(input: {
         { label: COPY.tripOffer.aFewDays, kind: 'primary', onPress: () => { answer('trip'); start('dates'); } },
       ],
     });
-  }, [coords, areaName, remember, startPlanner]);
+  }, [answer, startPlanner]);
+
+  const dismiss = useCallback(() => {
+    const here = memoryRef.current.note;
+    if (!here) { return; }
+    showDialog({
+      title: here.name,
+      body: COPY.tripOffer.dismissBody,
+      actions: [
+        { label: COPY.tripOffer.notNow, onPress: () => answer('notNow') },
+        { label: COPY.tripOffer.notForArea, kind: 'primary', onPress: () => answer('notHere') },
+      ],
+    });
+  }, [answer]);
 
   return useMemo(
-    () => (kind ? { kind, line: kind === 'known' ? COPY.tripOffer.knownLine : COPY.tripOffer.unknownLine, open } : null),
+    () => (step.show ? { line: COPY.tripOffer.line, open, dismiss } : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
-    [kind, open, COPY.tripOffer.knownLine],
+    [step.show, open, dismiss, COPY.tripOffer.line],
   );
 }

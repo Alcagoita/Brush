@@ -1,18 +1,20 @@
 /**
- * tripOffer — KAN-524: far from home, outside a centre, the app asks once.
- * The decision, the quiet window and the three-showings rule.
+ * tripOffer — KAN-524: far from home, the row waits four hours in a new area,
+ * stays a day, and "Not for this area" is the one answer kept for good.
  */
 import {
-  NO_TRIP_OFFER_MEMORY, TRIP_OFFER_MIN_M, ignoredToday, resolveTripOffer, showingCounted, tripCoversHere, withAnswer, withShowing,
-  type TripOfferInput, type TripOfferMemory,
+  NO_TRIP_OFFER_MEMORY, TRIP_OFFER_MIN_M, TRIP_OFFER_SHOWN_MS, TRIP_OFFER_STALE_MS, TRIP_OFFER_WAIT_MS,
+  isBlocked, mergeMemory, stepTripOffer, tripCoversHere, withAnswered, withBlocked,
+  type TripOfferInput, type TripOfferMemory, type TripOfferNote,
 } from '../../src/services/tripOffer';
 import type { Trip } from '../../src/types';
 
-const DAY = 86_400_000;
+const HOUR = 3_600_000;
 const NOW = Date.UTC(2026, 11, 10, 12);
 const HERE = { lat: 38.5, lng: -9.1 };
 // One degree of latitude is about 111 km.
-const NORTH_40_KM = { lat: HERE.lat + 0.36, lng: HERE.lng };
+const NORTH_4_KM = { lat: HERE.lat + 0.036, lng: HERE.lng };
+const NORTH_6_KM = { lat: HERE.lat + 0.054, lng: HERE.lng };
 
 const trip = (over: Partial<Trip> = {}): Trip =>
   ({
@@ -20,123 +22,162 @@ const trip = (over: Partial<Trip> = {}): Trip =>
     startDate: '2026-12-09', endDate: '2026-12-12', areaRadius: 10_000, ...over,
   } as unknown as Trip);
 
+const note = (over: Partial<TripOfferNote> = {}): TripOfferNote =>
+  ({ name: 'Vila Serena', ...HERE, firstSeenAt: NOW - 5 * HOUR, ...over });
+const memory = (n: TripOfferNote | null = note(), blocked: { lat: number; lng: number }[] = []): TripOfferMemory => ({ note: n, blocked });
+
 const base = (over: Partial<TripOfferInput> = {}): TripOfferInput => ({
   lantern: 'outside',
   coords: HERE,
+  areaName: 'Vila Serena',
+  online: true,
   homeDistanceM: 150_000,
   trips: [],
   today: '2026-12-10',
   firstSession: false,
-  areaNotice: false,
-  answers: [],
+  slotFree: true,
+  memory: memory(),
   now: NOW,
   ...over,
 });
 
-describe('resolveTripOffer', () => {
-  it('asks when far from home, outside, with no trip and nothing answered', () => {
-    expect(resolveTripOffer(base())).toBe('known');
+describe('a new area', () => {
+  it('starts a note and waits: nothing shows the first time', () => {
+    const step = stepTripOffer(base({ memory: NO_TRIP_OFFER_MEMORY }));
+    expect(step.show).toBe(false);
+    expect(step.note).toEqual({ name: 'Vila Serena', ...HERE, firstSeenAt: NOW });
+  });
+
+  it('more than 5 km from the noted place is a new area: the note is replaced', () => {
+    const old = note({ answered: true, shownAt: NOW - 2 * HOUR });
+    const step = stepTripOffer(base({ coords: NORTH_6_KM, areaName: 'Sintra', memory: memory(old) }));
+    expect(step.show).toBe(false);
+    expect(step.note).toEqual({ name: 'Sintra', ...NORTH_6_KM, firstSeenAt: NOW });
+  });
+
+  it('within 5 km it is the same place: the note stays', () => {
+    const step = stepTripOffer(base({ coords: NORTH_4_KM }));
+    expect(step.note).toEqual({ ...note(), shownAt: NOW });
+    expect(step.show).toBe(true);
+  });
+
+  it('a note a fortnight old is a stay long over: the same city starts again', () => {
+    const old = note({ firstSeenAt: NOW - TRIP_OFFER_STALE_MS, answered: true });
+    const step = stepTripOffer(base({ memory: memory(old) }));
+    expect(step.show).toBe(false);
+    expect(step.note).toEqual({ name: 'Vila Serena', ...HERE, firstSeenAt: NOW });
+  });
+});
+
+describe('the wait and the day', () => {
+  it('shows only once four hours have passed since the first sighting', () => {
+    expect(stepTripOffer(base({ memory: memory(note({ firstSeenAt: NOW - TRIP_OFFER_WAIT_MS + 1 })) })).show).toBe(false);
+    expect(stepTripOffer(base({ memory: memory(note({ firstSeenAt: NOW - TRIP_OFFER_WAIT_MS })) })).show).toBe(true);
+  });
+
+  it('the first showing is written down', () => {
+    expect(stepTripOffer(base()).note).toEqual({ ...note(), shownAt: NOW });
+  });
+
+  it('a row hidden behind another is no showing: the day does not start', () => {
+    const mem = memory();
+    const step = stepTripOffer(base({ slotFree: false, memory: mem }));
+    expect(step.show).toBe(false);
+    expect(step.note).toBe(mem.note);
+  });
+
+  it('stays up to 24 hours from the first showing, then it is ignored for the stay', () => {
+    const shown = (ago: number) => memory(note({ shownAt: NOW - ago }));
+    expect(stepTripOffer(base({ memory: shown(TRIP_OFFER_SHOWN_MS - 1) })).show).toBe(true);
+    expect(stepTripOffer(base({ memory: shown(TRIP_OFFER_SHOWN_MS) })).show).toBe(false);
+  });
+
+  it('an answer keeps it away for the rest of the stay', () => {
+    expect(stepTripOffer(base({ memory: withAnswered(memory()) })).show).toBe(false);
+  });
+});
+
+describe('the gates', () => {
+  it('asks when everything holds', () => {
+    expect(stepTripOffer(base()).show).toBe(true);
   });
 
   it('the distance is 100 km: 99.9 km is next door, 100 km is a trip', () => {
     expect(TRIP_OFFER_MIN_M).toBe(100_000);
-    expect(resolveTripOffer(base({ homeDistanceM: 99_900 }))).toBeNull();
-    expect(resolveTripOffer(base({ homeDistanceM: 100_000 }))).toBe('known');
+    expect(stepTripOffer(base({ homeDistanceM: 99_900 })).show).toBe(false);
+    expect(stepTripOffer(base({ homeDistanceM: 100_000 })).show).toBe(true);
   });
 
-  it('never without a home or a fix', () => {
-    expect(resolveTripOffer(base({ homeDistanceM: null }))).toBeNull();
-    expect(resolveTripOffer(base({ coords: null }))).toBeNull();
+  it.each([
+    ['without a home', { homeDistanceM: null }],
+    ['without a fix', { coords: null }],
+    ['without a place name', { areaName: null }],
+    ['offline', { online: false }],
+    ['on the first session', { firstSession: true }],
+  ] as const)('never %s', (_label, over) => {
+    expect(stepTripOffer(base(over as Partial<TripOfferInput>))).toEqual({ note: base().memory.note, show: false });
   });
 
   it.each(['mall', 'trip', 'home', 'locating', 'unavailable', 'unset'] as const)(
     'never in the %s state, however far',
-    lantern => { expect(resolveTripOffer(base({ lantern, homeDistanceM: 300_000 }))).toBeNull(); },
+    lantern => { expect(stepTripOffer(base({ lantern, homeDistanceM: 300_000 })).show).toBe(false); },
   );
-
-  it('never during the first session', () => {
-    expect(resolveTripOffer(base({ firstSession: true }))).toBeNull();
-  });
-
-  it('the wording follows the area notice: an area still being learned is "unknown"', () => {
-    expect(resolveTripOffer(base({ areaNotice: true }))).toBe('unknown');
-    expect(resolveTripOffer(base({ areaNotice: false }))).toBe('known');
-  });
 
   describe('a trip that covers today here', () => {
     it('silences it', () => {
-      expect(resolveTripOffer(base({ trips: [trip()] }))).toBeNull();
+      expect(stepTripOffer(base({ trips: [trip()] })).show).toBe(false);
     });
     it('not when its dates are past, or not yet', () => {
-      expect(resolveTripOffer(base({ trips: [trip({ startDate: '2026-12-01', endDate: '2026-12-09' })] }))).toBe('known');
-      expect(resolveTripOffer(base({ trips: [trip({ startDate: '2026-12-11', endDate: '2026-12-14' })] }))).toBe('known');
+      expect(stepTripOffer(base({ trips: [trip({ startDate: '2026-12-01', endDate: '2026-12-09' })] })).show).toBe(true);
+      expect(stepTripOffer(base({ trips: [trip({ startDate: '2026-12-11', endDate: '2026-12-14' })] })).show).toBe(true);
     });
     it('not when its area is somewhere else', () => {
-      expect(resolveTripOffer(base({ trips: [trip({ centerLat: HERE.lat + 1 })] }))).toBe('known');
+      expect(stepTripOffer(base({ trips: [trip({ centerLat: HERE.lat + 1 })] })).show).toBe(true);
     });
     it('a trip without dates does not cover a day', () => {
       expect(tripCoversHere([trip({ startDate: undefined, endDate: undefined })], HERE, '2026-12-10')).toBe(false);
     });
   });
+});
 
-  describe('the quiet window: 14 days, 30 km', () => {
-    const answered = (daysAgo: number, at = HERE) =>
-      [{ ...at, answeredAt: NOW - daysAgo * DAY, answer: 'notNow' as const }];
+describe('"Not for this area"', () => {
+  it('is kept for good: the row never shows within 5 km of it, and no note is started there', () => {
+    const blocked = withBlocked(NO_TRIP_OFFER_MEMORY, HERE);
+    const step = stepTripOffer(base({ memory: blocked, coords: NORTH_4_KM }));
+    expect(step).toEqual({ note: null, show: false });
+  });
 
-    it('answered 13 days ago within 30 km: nothing', () => {
-      expect(resolveTripOffer(base({ answers: answered(13) }))).toBeNull();
-    });
-    it('answered 15 days ago: shown again', () => {
-      expect(resolveTripOffer(base({ answers: answered(15) }))).toBe('known');
-    });
-    it('answered 10 days ago, 40 km away: a different place, shown', () => {
-      expect(resolveTripOffer(base({ answers: answered(10, NORTH_40_KM) }))).toBe('known');
-    });
-    it.each(['trip', 'today', 'notNow'] as const)('any answer ("%s") silences the place', answer => {
-      expect(resolveTripOffer(base({ answers: [{ ...HERE, answeredAt: NOW - DAY, answer }] }))).toBeNull();
-    });
+  it('another area still shows it', () => {
+    const blocked = withBlocked(memory(), HERE);
+    const step = stepTripOffer(base({ memory: blocked, coords: NORTH_6_KM }));
+    expect(step.note?.firstSeenAt).toBe(NOW);
+  });
+
+  it('is remembered once, and ends the stay', () => {
+    const once = withBlocked(memory(), HERE);
+    expect(once.blocked).toEqual([HERE]);
+    expect(once.note?.answered).toBe(true);
+    expect(withBlocked(once, NORTH_4_KM).blocked).toHaveLength(1);
+    expect(isBlocked(once.blocked, NORTH_6_KM)).toBe(false);
   });
 });
 
-describe('withAnswer', () => {
-  it('remembers the answer and drops entries past the window', () => {
-    const old = { ...HERE, answeredAt: NOW - 15 * DAY, answer: 'trip' as const };
-    const memory: TripOfferMemory = { answers: [old], showing: { ...HERE, days: ['2026-12-09'] } };
-    const next = withAnswer(memory, NORTH_40_KM, 'today', NOW);
-    expect(next.answers).toEqual([{ ...NORTH_40_KM, answeredAt: NOW, answer: 'today' }]);
-    expect(next.showing).toBeNull();
-  });
-});
-
-describe('withShowing: three days unanswered, then "not now"', () => {
-  const day = (n: number) => `2026-12-${String(n).padStart(2, '0')}`;
-
-  it('counts each day once', () => {
-    const once = withShowing(NO_TRIP_OFFER_MEMORY, HERE, day(8));
-    expect(once.showing?.days).toEqual([day(8)]);
-    expect(withShowing(once, HERE, day(8))).toBe(once);
-    expect(showingCounted(once, HERE, day(8))).toBe(true);
-    expect(showingCounted(once, HERE, day(9))).toBe(false);
+describe('mergeMemory: the phone and Firebase as one', () => {
+  it('keeps every dismissed area, once', () => {
+    const merged = mergeMemory(memory(null, [HERE]), memory(null, [NORTH_4_KM, NORTH_6_KM]));
+    expect(merged.blocked).toEqual([HERE, NORTH_6_KM]);
   });
 
-  it('the row is seen on all three days; the fourth is the ignore', () => {
-    let memory = NO_TRIP_OFFER_MEMORY;
-    for (const n of [8, 9, 10]) {
-      expect(ignoredToday(memory, HERE, day(n))).toBe(false);
-      memory = withShowing(memory, HERE, day(n));
-    }
-    expect(ignoredToday(memory, HERE, day(10))).toBe(false);
-    expect(ignoredToday(memory, HERE, day(11))).toBe(true);
-    const answered = withAnswer(memory, HERE, 'notNow', NOW);
-    expect(answered.showing).toBeNull();
-    expect(resolveTripOffer(base({ answers: answered.answers }))).toBeNull();
+  it('keeps the newer note', () => {
+    const older = note({ firstSeenAt: NOW - 2 * HOUR });
+    const newer = note({ name: 'Sintra', ...NORTH_6_KM, firstSeenAt: NOW });
+    expect(mergeMemory(memory(older), memory(newer)).note).toBe(newer);
+    expect(mergeMemory(memory(newer), memory(older)).note).toBe(newer);
+    expect(mergeMemory(memory(null), memory(older)).note).toBe(older);
   });
 
-  it('a new place starts the count again', () => {
-    let memory = withShowing(NO_TRIP_OFFER_MEMORY, HERE, day(8));
-    memory = withShowing(memory, HERE, day(9));
-    memory = withShowing(memory, NORTH_40_KM, day(10));
-    expect(memory.showing?.days).toEqual([day(10)]);
-    expect(ignoredToday(memory, NORTH_40_KM, day(11))).toBe(false);
+  it('nothing remote leaves the phone as it is', () => {
+    const local = memory();
+    expect(mergeMemory(local, null)).toBe(local);
   });
 });

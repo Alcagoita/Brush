@@ -424,16 +424,17 @@ const en = {
   // urgency copy — a quiet, dismissible offer, never a notification-style nag.
   // ─── Far from home: "On a trip?" (KAN-524) ─────────────────────────────────
   tripOffer: {
-    knownLine: 'A long way from home. On a trip?',
-    unknownLine: "I don't know this place yet. Want me to learn it?",
-    /** The question under the area's name, with the three answers below it. */
+    line: 'On a trip?',
+    /** Tapping the row: the question under the area's name, with three answers. */
     body: 'How long are you here?',
     aFewDays: 'A few days',
     justToday: 'Just today',
     notNow: 'Not now',
-    /** The place's name when the Lantern has none. */
-    here: 'Here',
+    /** The row's x: why not. "Not for this area" is kept for good. */
+    dismissBody: 'Should I stop asking here?',
+    notForArea: 'Not for this area',
     rowA11y: (line: string) => `${line} Tap to answer`,
+    dismissA11y: 'Dismiss',
   },
 
   tripSuggestion: {
@@ -1958,14 +1959,15 @@ const ptPT: typeof en = {
   },
 
   tripOffer: {
-    knownLine: 'Longe de casa. Estás em viagem?',
-    unknownLine: 'Ainda não conheço este sítio. Queres que o aprenda?',
+    line: 'Estás em viagem?',
     body: 'Quanto tempo ficas?',
     aFewDays: 'Uns dias',
     justToday: 'Só hoje',
     notNow: 'Agora não',
-    here: 'Aqui',
+    dismissBody: 'Paro de perguntar aqui?',
+    notForArea: 'Aqui não',
     rowA11y: (line: string) => `${line} Toca para responder`,
+    dismissA11y: 'Dispensar',
   },
 
   tripSuggestion: {

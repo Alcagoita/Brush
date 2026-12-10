@@ -35,7 +35,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { ChevronRightIcon, NavigateIcon, PlusIcon, SuitcaseIcon, UsersIcon } from '../../components/AppIcon';
+import { ChevronRightIcon, CloseIcon, NavigateIcon, PlusIcon, SuitcaseIcon, UsersIcon } from '../../components/AppIcon';
 import ScrRotatingNudge from '../../components/ScrRotatingNudge';
 import Animated from 'react-native-reanimated';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -306,7 +306,6 @@ export default function TodayScreen() {
     trips,
     // Until the gate knows, it is treated as the first session: no flash of the row.
     firstSession: !firstSession.known || firstSession.isFirstSession,
-    areaNotice: areaNotice != null,
     slotFree: quietSlotFreeFor('tripOffer', friendRow ? [{ kind: 'friend' }] : []),
     startPlanner: startTripPlanner,
   });
@@ -404,7 +403,16 @@ export default function TodayScreen() {
         testID="trip-offer-row"
         icon={<SuitcaseIcon color={palette.muted} size={16} />}
         title={tripOffer.line}
-        trailing={<ChevronRightIcon color={palette.faint} size={14} strokeWidth={1.8} />}
+        trailing={(
+          <Pressable
+            testID="trip-offer-dismiss"
+            hitSlop={14}
+            onPress={tripOffer.dismiss}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.tripOffer.dismissA11y}>
+            <CloseIcon color={palette.faint} size={14} />
+          </Pressable>
+        )}
         a11yLabel={COPY.tripOffer.rowA11y(tripOffer.line)}
         onPress={tripOffer.open}
       />
