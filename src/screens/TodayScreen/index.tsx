@@ -62,6 +62,7 @@ import { comingUpWinner, resolveTripSoon } from '../../services/tripSoon';
 import { tripAreaOnPhone } from '../../services/habitatCache';
 import { useOutingDay } from '../../hooks/useOutingDay';
 import { useAwayHere } from '../../hooks/useAwayHere';
+import { useTripOffer } from '../../hooks/useTripOffer';
 import { useClusterRow } from '../../hooks/useClusterRow';
 import ClusterRow from '../../components/ClusterRow';
 import { clusterRowCoversFooter } from '../../services/clusterRow';
@@ -93,6 +94,7 @@ import { storeTaskMatchesAnyPlace } from '../../services/storeSubtypes';
 import { financialServiceTaskMatchesPlace } from '../../services/financialServiceKinds';
 import type { PlacesMap } from '../../services/proximity';
 import type { Task } from '../../types';
+import type { TripPlannerStart } from '../../hooks/useTripPlanner';
 import {
   SECTION_H_REST,
   buildEmptyMessages,
@@ -288,10 +290,32 @@ export default function TodayScreen() {
   const friendRow = useMemo(() => sharedInboxRow(sharedInbox), [sharedInbox, language]);
   const openSharedInbox = useCallback(() => navigation.navigate('SharedTaskInbox'), [navigation]);
 
+  // KAN-524 — far from home, outside a centre: "On a trip?" Second in the slot,
+  // right after the friend row. Its three answers go to the trip planner, which
+  // begins at the step the answer decides with this place already filled in.
+  const startTripPlanner = useCallback(
+    (params: { prefillStartDate: string; start: TripPlannerStart }) => navigation.push('TripPlanner', params),
+    [navigation],
+  );
+  const tripOffer = useTripOffer({
+    uid,
+    lantern: lanternState.kind,
+    areaName: lanternState.kind === 'outside' ? lanternState.cityName : null,
+    coords,
+    homeDistanceM: coords ? distanceFromHome(coords) : null,
+    trips,
+    // Until the gate knows, it is treated as the first session: no flash of the row.
+    firstSession: !firstSession.known || firstSession.isFirstSession,
+    areaNotice: areaNotice != null,
+    slotFree: quietSlotFreeFor('tripOffer', friendRow ? [{ kind: 'friend' }] : []),
+    startPlanner: startTripPlanner,
+  });
+
   // KAN-532 — the memory of a day nobody set up, then, far from home and
   // outside a centre, what on the list can be done around here.
   const aboveAway: QuietRowCandidate[] = [];
   if (friendRow) { aboveAway.push({ kind: 'friend' }); }
+  if (tripOffer) { aboveAway.push({ kind: 'tripOffer' }); }
   if (comingUp) { aboveAway.push({ kind: 'comingUp' }); }
   if (unplanned.row) { aboveAway.push({ kind: 'unplannedDay' }); }
   const awayHere = useAwayHere({
@@ -373,6 +397,19 @@ export default function TodayScreen() {
       />
     </FadeIn>
   ) : null), [quietKind, friendRow, palette, openSharedInbox]);
+  // KAN-524 — also over the empty state, like the friend row.
+  const tripOfferView = useMemo(() => (quietKind === 'tripOffer' && tripOffer ? (
+    <FadeIn key="trip-offer-row">
+      <QuietRow
+        testID="trip-offer-row"
+        icon={<SuitcaseIcon color={palette.muted} size={16} />}
+        title={tripOffer.line}
+        trailing={<ChevronRightIcon color={palette.faint} size={14} strokeWidth={1.8} />}
+        a11yLabel={COPY.tripOffer.rowA11y(tripOffer.line)}
+        onPress={tripOffer.open}
+      />
+    </FadeIn>
+  ) : null), [quietKind, tripOffer, palette]);
   // KAN-507 — like the friend row, also over the empty state.
   const tripRowView = useMemo(() => (quietKind === 'comingUp' && comingUp === 'trip' && tripSoon ? (
     <FadeIn key={`trip-soon-${tripSoon.id}`}>
@@ -531,6 +568,8 @@ export default function TodayScreen() {
 
       {/* ── A friend brushed a to-do your way (KAN-505) ── */}
       {friendRowView}
+      {/* ── Far from home: "On a trip?" (KAN-524) ── */}
+      {tripOfferView}
       {/* ── The days before a day out (KAN-530) — one quiet row ── */}
       {/* KAN-573: a day just kept fades in when it arrives here, opacity only. */}
       {quietKind === 'comingUp' && comingUp === 'dayOut' && upcomingRow ? (
@@ -634,7 +673,7 @@ export default function TodayScreen() {
     dayId, outingDay.day, outingDay.today, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
     outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
-    upcomingRow, openUpcoming, quietKind, friendRowView, comingUp, tripRowView,
+    upcomingRow, openUpcoming, quietKind, friendRowView, tripOfferView, comingUp, tripRowView,
     unplannedRow, openUnplanned, awayRow, clusterRow, coords,
     wantedToday, renderTask, showWanted,
   ]);
@@ -718,6 +757,7 @@ export default function TodayScreen() {
           /* ── Empty state body (KAN-139) — no scroll, nudge + CTA ── */
           <View style={[StyleSheet.absoluteFill, { paddingTop: SECTION_H_REST }]}>
             {friendRowView}
+            {tripOfferView}
             {tripRowView}
             <ScrRotatingNudge
               messages={buildEmptyMessages(() => navigation.push('TripPlanner'))}

@@ -33,7 +33,10 @@ export type AnalyticsEvent =
   // lantern_call (the light was calling when tapped). No place names.
   | 'places_open'
   // KAN-509: `kind` = favourite_near | new_usual. No place names, no coordinates.
-  | 'lantern_call_shown';
+  | 'lantern_call_shown'
+  // KAN-524: `known` on shown; `answer` = trip | today | notNow. No place names, no coordinates.
+  | 'trip_offer_shown'
+  | 'trip_offer_answer';
 
 type EventParams = Record<string, string | number | boolean>;
 

@@ -422,6 +422,20 @@ const en = {
   // ─── Contextual trip suggestions (KAN-245) ─────────────────────────────────
   // Discoverability through moments, not menus. No badges, no counters, no
   // urgency copy — a quiet, dismissible offer, never a notification-style nag.
+  // ─── Far from home: "On a trip?" (KAN-524) ─────────────────────────────────
+  tripOffer: {
+    knownLine: 'A long way from home. On a trip?',
+    unknownLine: "I don't know this place yet. Want me to learn it?",
+    /** The question under the area's name, with the three answers below it. */
+    body: 'How long are you here?',
+    aFewDays: 'A few days',
+    justToday: 'Just today',
+    notNow: 'Not now',
+    /** The place's name when the Lantern has none. */
+    here: 'Here',
+    rowA11y: (line: string) => `${line} Tap to answer`,
+  },
+
   tripSuggestion: {
     cardLine: (place: string, day: string) =>
       `Off to ${place} on ${day}? I can learn it before you go.`,
@@ -1941,6 +1955,17 @@ const ptPT: typeof en = {
     leisureKeptConfirmation: (placeName: string) => `${placeName} vai entrar nesta rota do Maps.`,
     leisureGetTickets: 'Comprar bilhetes',
     leisureGetTicketsA11y: (placeName: string) => `Abrir o site de ${placeName}`,
+  },
+
+  tripOffer: {
+    knownLine: 'Longe de casa. Estás em viagem?',
+    unknownLine: 'Ainda não conheço este sítio. Queres que o aprenda?',
+    body: 'Quanto tempo ficas?',
+    aFewDays: 'Uns dias',
+    justToday: 'Só hoje',
+    notNow: 'Agora não',
+    here: 'Aqui',
+    rowA11y: (line: string) => `${line} Toca para responder`,
   },
 
   tripSuggestion: {
