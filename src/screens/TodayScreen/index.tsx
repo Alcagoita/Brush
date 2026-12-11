@@ -306,6 +306,8 @@ export default function TodayScreen() {
     trips,
     // Until the gate knows, it is treated as the first session: no flash of the row.
     firstSession: !firstSession.known || firstSession.isFirstSession,
+    // Go out has the day: the two never ask at once.
+    dayOutToday: outingDay.hasDayToday,
     slotFree: quietSlotFreeFor('tripOffer', friendRow ? [{ kind: 'friend' }] : []),
     startPlanner: startTripPlanner,
   });

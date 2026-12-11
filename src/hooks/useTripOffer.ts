@@ -49,11 +49,13 @@ export function useTripOffer(input: {
   homeDistanceM: number | null;
   trips: Trip[];
   firstSession: boolean;
+  /** A day out is live or waiting for today (useOutingDay.hasDayToday). */
+  dayOutToday: boolean;
   /** No row above this one holds Today's quiet slot: only then does showing count. */
   slotFree: boolean;
   startPlanner: (params: { prefillStartDate: string; start: TripPlannerStart }) => void;
 }): TripOfferRow | null {
-  const { uid, lantern, areaName, coords, homeDistanceM, trips, firstSession, slotFree, startPlanner } = input;
+  const { uid, lantern, areaName, coords, homeDistanceM, trips, firstSession, dayOutToday, slotFree, startPlanner } = input;
   const key = `tripOffer:${uid ?? ''}`;
   const today = todayISO();
   const online = useNetInfo().isConnected === true;
@@ -111,10 +113,10 @@ export function useTripOffer(input: {
     () => (uid
       ? stepTripOffer({
         lantern, coords: lat != null && lng != null ? { lat, lng } : null, areaName, online, homeDistanceM,
-        trips, today, firstSession, slotFree, memory, now: Date.now() + tick * 0, // tick: the clock moved, ask again
+        trips, today, firstSession, dayOutToday, slotFree, memory, now: Date.now() + tick * 0, // tick: the clock moved, ask again
       })
       : { note: memory.note, show: false }),
-    [uid, lantern, lat, lng, areaName, online, homeDistanceM, trips, today, firstSession, slotFree, memory, tick],
+    [uid, lantern, lat, lng, areaName, online, homeDistanceM, trips, today, firstSession, dayOutToday, slotFree, memory, tick],
   );
 
   // A new note, or the day's first showing: written down once.

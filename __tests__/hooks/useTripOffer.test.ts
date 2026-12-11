@@ -33,7 +33,7 @@ const HERE = { lat: 38.5, lng: -9.1 };
 const startPlanner = jest.fn();
 const input = {
   uid: 'u1', lantern: 'outside' as const, areaName: 'Vila Serena', coords: HERE, homeDistanceM: 150_000,
-  trips: [], firstSession: false, slotFree: true, startPlanner,
+  trips: [], firstSession: false, dayOutToday: false, slotFree: true, startPlanner,
 };
 const KEY = 'tripOffer:u1';
 const stored = () => mockPrompts.get(KEY) as TripOfferMemory;
@@ -100,6 +100,7 @@ describe('the stay', () => {
     ['near home', { homeDistanceM: 60_000 }],
     ['inside a centre', { lantern: 'mall' as const }],
     ['on the first session', { firstSession: true }],
+    ['while a day out is live or waiting for today', { dayOutToday: true }],
   ])('never %s', (label, over) => {
     seen(5);
     if ('online' in over) { mockOnline = over.online as boolean; }

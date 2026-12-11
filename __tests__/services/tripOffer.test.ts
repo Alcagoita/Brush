@@ -35,6 +35,7 @@ const base = (over: Partial<TripOfferInput> = {}): TripOfferInput => ({
   trips: [],
   today: '2026-12-10',
   firstSession: false,
+  dayOutToday: false,
   slotFree: true,
   memory: memory(),
   now: NOW,
@@ -114,6 +115,7 @@ describe('the gates', () => {
     ['without a place name', { areaName: null }],
     ['offline', { online: false }],
     ['on the first session', { firstSession: true }],
+    ['while a day out is live or waiting for today', { dayOutToday: true }],
   ] as const)('never %s', (_label, over) => {
     expect(stepTripOffer(base(over as Partial<TripOfferInput>))).toEqual({ note: base().memory.note, show: false });
   });

@@ -59,6 +59,8 @@ export interface TripOfferInput {
   /** YYYY-MM-DD. */
   today: string;
   firstSession: boolean;
+  /** A day out is live, or waiting for today: Go out has the day, so the trip row stays away. */
+  dayOutToday: boolean;
   /** No row above this one holds Today's quiet slot: only then does showing count. */
   slotFree: boolean;
   memory: TripOfferMemory;
@@ -86,14 +88,14 @@ export function isBlocked(blocked: TripOfferArea[], coords: TripOfferArea): bool
  * nothing changes) and whether the row shows.
  */
 export function stepTripOffer(input: TripOfferInput): { note: TripOfferNote | null; show: boolean } {
-  const { lantern, coords, areaName, online, homeDistanceM, trips, today, firstSession, slotFree, memory, now } = input;
+  const { lantern, coords, areaName, online, homeDistanceM, trips, today, firstSession, dayOutToday, slotFree, memory, now } = input;
   const { blocked } = memory;
   // The user is seen outside the stay's area, or the stay is long over: the note
   // goes, whether or not this position can start a new one.
   const over = memory.note != null && coords != null
     && (now - memory.note.firstSeenAt >= TRIP_OFFER_STALE_MS || !within(memory.note, coords, TRIP_OFFER_AREA_M));
   const note = over ? null : memory.note;
-  if (firstSession || lantern !== 'outside' || !coords || !areaName || !online) { return { note, show: false }; }
+  if (firstSession || dayOutToday || lantern !== 'outside' || !coords || !areaName || !online) { return { note, show: false }; }
   if (homeDistanceM == null || homeDistanceM < TRIP_OFFER_MIN_M) { return { note, show: false }; }
   if (tripCoversHere(trips, coords, today) || isBlocked(blocked, coords)) { return { note, show: false }; }
 
