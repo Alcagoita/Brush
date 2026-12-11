@@ -218,16 +218,22 @@ describe('PlacesScreen — days out in the Trips tab (KAN-417)', () => {
     expect(screen.getAllByText(COPY.places.nextUp)).toHaveLength(1);
   });
 
-  it('"Going somewhere?" opens the add sheet on its Go out tab, never the trip planner (AC 4)', () => {
+  it('"Going somewhere?" under the list opens the trip planner, never the Go out sheet (KAN-597)', () => {
     mockReturn = makeState({ waitingDays: [day('Belém', '2026-12-12')] });
     render(<PlacesScreen />);
     goToTrips();
     fireEvent.press(screen.getByText(COPY.places.tripsAddAction));
-    const state = useNewTaskSheetStore.getState();
-    expect(state.visible).toBe(true);
-    expect(state.tab).toBe('goOut');
-    expect(state.editOutingId).toBeUndefined();
-    expect(mockNavigate).not.toHaveBeenCalledWith('TripPlanner', expect.anything());
+    expect(mockNavigate).toHaveBeenCalledWith('TripPlanner', { doneReturnTo: 'Places' });
+    expect(useNewTaskSheetStore.getState().visible).toBe(false);
+  });
+
+  it('"Going somewhere?" in the empty state opens the trip planner too (KAN-597)', () => {
+    mockReturn = makeState({});
+    render(<PlacesScreen />);
+    goToTrips();
+    fireEvent.press(screen.getByText(COPY.places.tripsAddAction));
+    expect(mockNavigate).toHaveBeenCalledWith('TripPlanner', { doneReturnTo: 'Places' });
+    expect(useNewTaskSheetStore.getState().visible).toBe(false);
   });
 
   it('a tap on a waiting day opens the Go out tab editing that day (AC 14)', () => {

@@ -97,8 +97,9 @@ export default function TripsTab({
   const navigation = useNavigation<Nav>();
   const flagged = nextUp(activeTrips, waitingDays);
 
-  // KAN-417: "Going somewhere?" opens the add sheet on its Go out tab.
-  const addDay = () => useNewTaskSheetStore.getState().open({ tab: 'goOut' });
+  // KAN-597: "Going somewhere?" opens the Trip planner, as it did before the days out.
+  // A waiting day (below) still opens its own Go out card.
+  const addTrip = () => navigation.navigate('TripPlanner', { doneReturnTo: 'Places' });
   const editDay = (day: Outing) => useNewTaskSheetStore.getState().open({ tab: 'goOut', editOutingId: day.id });
   const editDates = (trip: Trip) =>
     navigation.navigate('TripPlanner', { editTripId: trip.id, initialStep: 'dates', doneReturnTo: 'Places' });
@@ -147,7 +148,7 @@ export default function TripsTab({
           icon={SuitcaseIcon}
           line={COPY.places.emptyPlanned}
           palette={palette}
-          action={{ label: COPY.places.tripsAddAction, onPress: addDay }}
+          action={{ label: COPY.places.tripsAddAction, onPress: addTrip }}
         />
       ) : (
         <>
@@ -171,7 +172,7 @@ export default function TripsTab({
           )))}
           {/* Add button AFTER the bounded list. */}
           <View style={styles.tripsAddWrap}>
-            <AddButton label={COPY.places.tripsAddAction} onPress={addDay} palette={palette} />
+            <AddButton label={COPY.places.tripsAddAction} onPress={addTrip} palette={palette} />
           </View>
         </>
       )}
