@@ -1655,8 +1655,10 @@ async function queryNearbyPoiDb(
 
 /** The farthest a trip area may reach. The planner offers 5 and 15 km; 40 km keeps a trip saved with the old region size refreshable. */
 export const AREA_MAX_RADIUS_METERS = 40_000;
-/** Geohash cells (about 4 x 5 km each) answered per request; a 15 km area is a handful of pages. */
+/** The most geohash cells (about 4 x 5 km each) one request answers. */
 const AREA_PAGE_CELLS = 4;
+/** A request stops taking more cells once it holds this many places: a dense city cell is a page of its own, an empty countryside one is not worth a round trip. */
+const AREA_PAGE_PLACES = 1500;
 const AREA_MAX_TYPES = 600;
 
 interface AreaQueryResult {
@@ -1669,8 +1671,10 @@ interface AreaQueryResult {
  * KAN-600. The places inside a circle, for the Trip planner's offline area:
  * the same served set as the nearby search (same tables, same corrections,
  * same twin rule, same related types) without its per-request limit, answered
- * a few geohash cells at a time. Types are matched here rather than in SQL, so
- * the whole catalogue costs three queries a page and never reaches D1's bound
+ * a few geohash cells at a time. A page ends after at most AREA_PAGE_CELLS
+ * cells, or sooner once it holds AREA_PAGE_PLACES places, so a dense city is
+ * read a cell at a time. Types are matched here rather than in SQL, so the
+ * whole catalogue costs three queries a cell and never reaches D1's bound
  * variable limit.
  */
 async function queryAreaPoiDb(
@@ -1682,71 +1686,74 @@ async function queryAreaPoiDb(
   cursor: number,
 ): Promise<AreaQueryResult> {
   const cells = areaCellPrefixes(lat, lng, radiusMeters);
-  const page = cells.slice(cursor, cursor + AREA_PAGE_CELLS);
   const results = Object.fromEntries(types.map(type => [type, [] as NearbyPoi[]])) as Record<string, NearbyPoi[]>;
-  const nextCursor = cursor + page.length < cells.length ? cursor + page.length : null;
-  if (page.length === 0) return { results, nextCursor: null };
-
   const relatedTypes = await Promise.all(types.map(type => typesForSearch(db, type)));
-  const ranges = page.flatMap(prefix => [prefix, `${prefix}~`]);
-  const within = (column: string) => page.map(() => `(${column} >= ? AND ${column} < ?)`).join(' OR ');
-  const [{ results: rows }, { results: curatedRows }, { results: multibancoRows }] = await Promise.all([
-    db.prepare(
-      // Keep this SELECT in step with queryNearbyPoiDb's.
-      `SELECT overture_poi.overture_id, overture_poi.dedupe_name, overture_poi.name,
-            overture_poi.name_local, overture_poi.name_local_lang,
-            overture_poi.names_json, overture_poi.country_code,
-            overture_poi.lat, overture_poi.lng, overture_poi.primary_poi_type,
-            overture_poi.brand, overture_poi.address, overture_poi.floor,
-            overture_poi.open_min, overture_poi.close_min, overture_area.name AS area_name,
-            overture_poi_type.poi_type AS matched_type,
-            overture_poi_attribute.dimension AS attribute_dimension,
-            overture_poi_attribute.value AS attribute_value,
-            overture_correction.visible AS correction_visible,
-            overture_correction.name_override AS correction_name_override,
-            overture_correction.dedupe_name_override AS correction_dedupe_name_override
-     FROM overture_poi
-     INNER JOIN overture_poi_type ON overture_poi_type.overture_id = overture_poi.overture_id
-     LEFT JOIN overture_poi_attribute ON overture_poi_attribute.overture_id = overture_poi.overture_id
-       AND overture_poi_attribute.dimension IN ('food_cuisine', 'store_kind', 'financial_service_kind')
-     LEFT JOIN poi_source_correction AS overture_correction
-       ON overture_correction.source = 'overture' AND overture_correction.source_id = overture_poi.overture_id
-     LEFT JOIN area AS overture_area ON overture_area.area_id = overture_poi.area_id
-     WHERE overture_poi.retired_in_release IS NULL AND (${within('overture_poi.geohash')})`,
-    ).bind(...ranges).all<OvertureCandidateRow>(),
-    db.prepare(
-      `SELECT curated_poi.poi_id, curated_poi.dedupe_name, curated_poi.name,
-            curated_poi.name_local, curated_poi.name_local_lang,
-            curated_poi.names_json, curated_poi.country_code,
-            curated_poi.lat, curated_poi.lng,
-            curated_poi.primary_poi_type, curated_poi.brand, curated_poi.address, curated_poi.floor,
-            curated_area.name AS area_name,
-            curated_poi_attribute.dimension AS attribute_dimension, curated_poi_attribute.value AS attribute_value
-     FROM curated_poi
-     LEFT JOIN curated_poi_attribute ON curated_poi_attribute.poi_id = curated_poi.poi_id
-     LEFT JOIN area AS curated_area ON curated_area.area_id = curated_poi.area_id
-     WHERE curated_poi.status = 'active'
-       AND curated_poi.poi_id NOT LIKE 'multibanco:%'
-       AND (${within('curated_poi.geohash')})`,
-    ).bind(...ranges).all<CuratedCandidateRow>(),
-    db.prepare(
-      `SELECT multibanco_poi.source_id, multibanco_poi.dedupe_name, multibanco_poi.name, multibanco_poi.lat,
-              multibanco_poi.lng, multibanco_poi.primary_poi_type, multibanco_poi.address, multibanco_poi.is_demo_zone,
-              multibanco_area.name AS area_name
-       FROM multibanco_poi
-       LEFT JOIN area AS multibanco_area ON multibanco_area.area_id = multibanco_poi.area_id
-       WHERE ${within('multibanco_poi.geohash')}`,
-    ).bind(...ranges).all<MultibancoCandidateRow>(),
-  ]);
 
-  const candidates = assembleNearbyCandidates(rows, curatedRows, multibancoRows, lat, lng, radiusMeters);
-  for (const candidate of [...candidates.values()].sort((a, b) => a.distanceMeters - b.distanceMeters)) {
-    const poi = toNearbyPoi(candidate);
-    for (let index = 0; index < types.length; index++) {
-      if (relatedTypes[index].some(type => candidate.matchedTypes.has(type))) results[types[index]].push(poi);
+  let next = cursor;
+  let placesInPage = 0;
+  while (next < cells.length && next - cursor < AREA_PAGE_CELLS && placesInPage < AREA_PAGE_PLACES) {
+    const ranges = [cells[next], `${cells[next]}~`];
+    const within = (column: string) => `(${column} >= ? AND ${column} < ?)`;
+    const [{ results: rows }, { results: curatedRows }, { results: multibancoRows }] = await Promise.all([
+      db.prepare(
+        // Keep this SELECT in step with queryNearbyPoiDb's.
+        `SELECT overture_poi.overture_id, overture_poi.dedupe_name, overture_poi.name,
+              overture_poi.name_local, overture_poi.name_local_lang,
+              overture_poi.names_json, overture_poi.country_code,
+              overture_poi.lat, overture_poi.lng, overture_poi.primary_poi_type,
+              overture_poi.brand, overture_poi.address, overture_poi.floor,
+              overture_poi.open_min, overture_poi.close_min, overture_area.name AS area_name,
+              overture_poi_type.poi_type AS matched_type,
+              overture_poi_attribute.dimension AS attribute_dimension,
+              overture_poi_attribute.value AS attribute_value,
+              overture_correction.visible AS correction_visible,
+              overture_correction.name_override AS correction_name_override,
+              overture_correction.dedupe_name_override AS correction_dedupe_name_override
+       FROM overture_poi
+       INNER JOIN overture_poi_type ON overture_poi_type.overture_id = overture_poi.overture_id
+       LEFT JOIN overture_poi_attribute ON overture_poi_attribute.overture_id = overture_poi.overture_id
+         AND overture_poi_attribute.dimension IN ('food_cuisine', 'store_kind', 'financial_service_kind')
+       LEFT JOIN poi_source_correction AS overture_correction
+         ON overture_correction.source = 'overture' AND overture_correction.source_id = overture_poi.overture_id
+       LEFT JOIN area AS overture_area ON overture_area.area_id = overture_poi.area_id
+       WHERE overture_poi.retired_in_release IS NULL AND ${within('overture_poi.geohash')}`,
+      ).bind(...ranges).all<OvertureCandidateRow>(),
+      db.prepare(
+        `SELECT curated_poi.poi_id, curated_poi.dedupe_name, curated_poi.name,
+              curated_poi.name_local, curated_poi.name_local_lang,
+              curated_poi.names_json, curated_poi.country_code,
+              curated_poi.lat, curated_poi.lng,
+              curated_poi.primary_poi_type, curated_poi.brand, curated_poi.address, curated_poi.floor,
+              curated_area.name AS area_name,
+              curated_poi_attribute.dimension AS attribute_dimension, curated_poi_attribute.value AS attribute_value
+       FROM curated_poi
+       LEFT JOIN curated_poi_attribute ON curated_poi_attribute.poi_id = curated_poi.poi_id
+       LEFT JOIN area AS curated_area ON curated_area.area_id = curated_poi.area_id
+       WHERE curated_poi.status = 'active'
+         AND curated_poi.poi_id NOT LIKE 'multibanco:%'
+         AND ${within('curated_poi.geohash')}`,
+      ).bind(...ranges).all<CuratedCandidateRow>(),
+      db.prepare(
+        `SELECT multibanco_poi.source_id, multibanco_poi.dedupe_name, multibanco_poi.name, multibanco_poi.lat,
+                multibanco_poi.lng, multibanco_poi.primary_poi_type, multibanco_poi.address, multibanco_poi.is_demo_zone,
+                multibanco_area.name AS area_name
+         FROM multibanco_poi
+         LEFT JOIN area AS multibanco_area ON multibanco_area.area_id = multibanco_poi.area_id
+         WHERE ${within('multibanco_poi.geohash')}`,
+      ).bind(...ranges).all<MultibancoCandidateRow>(),
+    ]);
+
+    const candidates = assembleNearbyCandidates(rows, curatedRows, multibancoRows, lat, lng, radiusMeters);
+    placesInPage += candidates.size;
+    for (const candidate of [...candidates.values()].sort((x, y) => x.distanceMeters - y.distanceMeters)) {
+      const poi = toNearbyPoi(candidate);
+      for (let index = 0; index < types.length; index++) {
+        if (relatedTypes[index].some(type => candidate.matchedTypes.has(type))) results[types[index]].push(poi);
+      }
     }
+    next += 1;
   }
-  return { results, nextCursor };
+  return { results, nextCursor: next < cells.length ? next : null };
 }
 
 function parseAreaBody(body: unknown): Response | { lat: number; lng: number; radius: number; types: string[]; cursor: number } {

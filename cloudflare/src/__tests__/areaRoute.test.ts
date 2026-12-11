@@ -182,6 +182,28 @@ describe('POST /poi/area', () => {
     expect(served.cafe.length + served.pharmacy.length).toBe(12);
   });
 
+  it('ends a page after a dense cell instead of piling more cells onto it', async () => {
+    const database = fixtures();
+    const cells = areaCellPrefixes(LISBON.lat, LISBON.lng, 15_000);
+    const dense = encodeGeohash(LISBON.lat, LISBON.lng, 5);
+    // 1,600 places inside the cell that holds the centre.
+    database.exec('BEGIN');
+    let placed = 0;
+    for (let index = 0; placed < 1_600 && index < 40_000; index++) {
+      const point = at(((index % 200) - 100) * 15, (Math.floor(index / 200) - 100) * 15);
+      if (encodeGeohash(point.lat, point.lng, 5) !== dense) continue;
+      overture(database, `d${placed}`, 'cafe', point.lat, point.lng);
+      placed++;
+    }
+    database.exec('COMMIT');
+    expect(placed).toBe(1_600);
+
+    const index = cells.indexOf(dense);
+    const page = await (await post(database, '/poi/area', { ...LISBON, radius: 15_000, types: ['cafe'], cursor: index })).json() as Page;
+    expect(page.results.cafe).toHaveLength(1_600);
+    expect(page.nextCursor).toBe(index + 1);
+  });
+
   it('keeps every place within the radius it was asked for', async () => {
     const database = fixtures();
     const edge = at(4_900, 0);
