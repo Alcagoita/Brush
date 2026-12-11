@@ -24,6 +24,14 @@ export function userPrefsRef(uid: string) {
   return doc(getFirestore(), 'users', uid, 'userPreferences', 'prefs');
 }
 
+/**
+ * users/{uid}/private/tripOffer — KAN-606. Owner-only: the root user document is
+ * readable by any signed-in user, so where a user was never goes there.
+ */
+export function tripOfferMemoryRef(uid: string) {
+  return doc(getFirestore(), 'users', uid, 'private', 'tripOffer');
+}
+
 export function poisRef(uid: string) {
   return collection(getFirestore(), 'users', uid, 'pois');
 }
