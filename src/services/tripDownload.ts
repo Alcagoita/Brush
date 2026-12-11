@@ -236,8 +236,8 @@ export async function getCloudflareTripExportSize(
   }
 }
 
-/** More pages than any real circle has (a 40 km one is a few dozen); a cursor that never ends stops here. */
-const AREA_MAX_PAGES = 100;
+/** A page holds at least one of the Worker's cells and a circle has at most 400 of them (MAX_AREA_CELLS): a cursor that never ends stops here. */
+const AREA_MAX_PAGES = 400;
 
 /**
  * KAN-600 — reads a trip's area from Brush's own API: every place of every

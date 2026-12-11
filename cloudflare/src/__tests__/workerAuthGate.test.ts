@@ -173,6 +173,35 @@ describe('per-uid rate limiting', () => {
     expect(limitCalls).toEqual([]);
   });
 
+  it('counts a trip area\'s pages on their own budget, leaving the search budget alone (KAN-600)', async () => {
+    mockVerify.mockResolvedValue('uid-abc');
+    const searchCalls: Array<{ key: string }> = [];
+    const areaCalls: Array<{ key: string }> = [];
+    const env = makeEnv({
+      POI_RATE_LIMITER: { limit: async (o: { key: string }) => { searchCalls.push(o); return { success: false }; } },
+      POI_AREA_RATE_LIMITER: { limit: async (o: { key: string }) => { areaCalls.push(o); return { success: true }; } },
+    });
+    const response = await worker.fetch(new Request('https://poi-api.brushaway.app/poi/area', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer good.token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat: 38.7, lng: -9.1, radius: 5000, types: ['cafe'], cursor: 0 }),
+    }), env);
+    expect(response.status).toBe(200);
+    expect(areaCalls).toEqual([{ key: 'uid-abc:poiArea' }]);
+    expect(searchCalls).toEqual([]);
+  });
+
+  it('turns a caller away with 429 once the area budget is spent (KAN-600)', async () => {
+    mockVerify.mockResolvedValue('uid-abc');
+    const env = makeEnv({ POI_AREA_RATE_LIMITER: { limit: async () => ({ success: false }) } });
+    const response = await worker.fetch(new Request('https://poi-api.brushaway.app/poi/area', {
+      method: 'POST',
+      headers: { Authorization: 'Bearer good.token', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ lat: 38.7, lng: -9.1, radius: 5000, types: ['cafe'], cursor: 0 }),
+    }), env);
+    expect(response.status).toBe(429);
+  });
+
   it('serves the request when no limiter binding is configured', async () => {
     mockVerify.mockResolvedValue('uid-abc');
     const env = makeEnv({ POI_RATE_LIMITER: undefined });

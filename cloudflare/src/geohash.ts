@@ -184,6 +184,26 @@ export function neighborPrefixes(lat: number, lng: number, precision: number, ra
 /** The most geohash cells (precision 5) one trip area may span; a larger circle is rejected, not cut short. */
 export const MAX_AREA_CELLS = 400;
 
+/** The bounds of the cell a geohash prefix names. */
+export function geohashPrefixBounds(prefix: string) {
+  let latMin = -90, latMax = 90, lngMin = -180, lngMax = 180, evenBit = true;
+  for (const char of prefix) {
+    const value = BASE32.indexOf(char);
+    for (let bit = 4; bit >= 0; bit--) {
+      const on = (value >> bit) & 1;
+      if (evenBit) {
+        const mid = (lngMin + lngMax) / 2;
+        if (on) lngMin = mid; else lngMax = mid;
+      } else {
+        const mid = (latMin + latMax) / 2;
+        if (on) latMin = mid; else latMax = mid;
+      }
+      evenBit = !evenBit;
+    }
+  }
+  return { latMin, latMax, lngMin, lngMax };
+}
+
 /**
  * KAN-600. Every precision-5 geohash cell that touches the circle, in a fixed
  * order, so a trip area can be served page by page: cells never overlap, so no
@@ -202,18 +222,24 @@ export function areaCellPrefixes(lat: number, lng: number, radiusMeters: number,
   const dLng = radiusMeters / (METERS_PER_DEGREE_LAT * Math.cos((widestLat * Math.PI) / 180));
   const south = Math.max(-89.999, lat - dLat);
   const north = Math.min(89.999, lat + dLat);
-  const west = Math.max(-179.999, lng - dLng);
-  const east = Math.min(179.999, lng + dLng);
+  // Longitude is walked unwrapped, so a circle that crosses the antimeridian
+  // runs past +-180: each sample is wrapped to find its cell, and the cell is
+  // shifted back by the same turn to be measured against the unwrapped centre.
+  const west = lng - dLng;
+  const east = lng + dLng;
+  const wrap = (value: number) => ((((value + 180) % 360) + 360) % 360) - 180;
   const prefixes = new Set<string>();
   for (let la = south; la < north + latDeg * 0.9; la += latDeg * 0.9) {
     for (let lo = west; lo < east + lngDeg * 0.9; lo += lngDeg * 0.9) {
       const sampleLat = Math.min(la, north);
       const sampleLng = Math.min(lo, east);
-      const cell = geohashCellBounds(sampleLat, sampleLng, precision);
+      const wrappedLng = wrap(sampleLng);
+      const turn = sampleLng - wrappedLng;
+      const cell = geohashCellBounds(sampleLat, wrappedLng, precision);
       const nearestLat = Math.min(Math.max(lat, cell.latMin), cell.latMax);
-      const nearestLng = Math.min(Math.max(lng, cell.lngMin), cell.lngMax);
+      const nearestLng = Math.min(Math.max(lng, cell.lngMin + turn), cell.lngMax + turn);
       if (haversineMeters(lat, lng, nearestLat, nearestLng) <= radiusMeters) {
-        prefixes.add(encodeGeohash(sampleLat, sampleLng, precision));
+        prefixes.add(encodeGeohash(sampleLat, wrappedLng, precision));
       }
     }
   }

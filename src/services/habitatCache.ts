@@ -453,14 +453,31 @@ export interface PlaceCandidate {
   closeMin?: number | null;
 }
 
+/**
+ * Brush's own API is the truth (KAN-600 review): what it served, or left
+ * unclassified, is cached as it came. Only the Overpass fallback, which has no
+ * API in front of it, gets a guess from the place's name.
+ */
+function servedByBrushApi(source: { overture?: string | null; brush?: string | null }): boolean {
+  return !!(source.overture || source.brush);
+}
+
 function candidateRestaurantFoodType(candidate: PlaceCandidate): RestaurantFoodType | null {
   if (candidate.poiType !== 'restaurant') { return null; }
+  if (servedByBrushApi(candidate.source)) { return candidate.restaurantFoodType ?? null; }
   return candidate.restaurantFoodType ?? inferRestaurantFoodTypeFromPlaceName(candidate.name);
 }
 
 function candidateStoreSubtype(candidate: PlaceCandidate): StoreSubtype | null {
   if (candidate.poiType !== 'store') { return null; }
+  if (servedByBrushApi(candidate.source)) { return candidate.storeSubtype ?? null; }
   return candidate.storeSubtype ?? inferStoreSubtypeFromPlaceName(candidate.name);
+}
+
+/** The served brand, null included, for an API row; a name-derived one only for rows the API never served. */
+function cachedBrand(row: HabitatRow): string | null | undefined {
+  if (servedByBrushApi({ overture: row.overture_id, brush: row.brush_id })) { return row.brand; }
+  return row.brand ?? getCanonicalBrand(row.poi_type, row.name) ?? undefined;
 }
 
 function normalizeCachedRestaurantFoodType(value: RestaurantFoodType | string | null): RestaurantFoodType | undefined {
@@ -902,7 +919,7 @@ export function queryHabitatCache(
         restaurantFoodType: normalizeCachedRestaurantFoodType(row.restaurant_food_type),
         storeSubtype:       normalizeCachedStoreSubtype(row.store_subtype),
         financialServiceKinds: normalizeCachedFinancialServiceKinds(row.financial_service_kinds),
-        brand:              row.brand ?? getCanonicalBrand(row.poi_type, row.name) ?? undefined,
+        brand:              cachedBrand(row),
         floor:              row.floor ?? null,
         openMin:            row.open_min ?? null,
         closeMin:           row.close_min ?? null,
@@ -967,7 +984,7 @@ export function getHabitatPlaceById(id: string): NearbyPlace | null {
       restaurantFoodType: normalizeCachedRestaurantFoodType(row.restaurant_food_type),
       storeSubtype:       normalizeCachedStoreSubtype(row.store_subtype),
       financialServiceKinds: normalizeCachedFinancialServiceKinds(row.financial_service_kinds),
-      brand:              row.brand ?? getCanonicalBrand(row.poi_type, row.name) ?? undefined,
+      brand:              cachedBrand(row),
       floor:              row.floor ?? null,
       openMin:            row.open_min ?? null,
       closeMin:           row.close_min ?? null,

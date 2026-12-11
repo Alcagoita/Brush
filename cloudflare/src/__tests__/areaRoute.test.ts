@@ -9,7 +9,7 @@ vi.mock('@cloudflare/containers', () => ({
 }));
 
 import worker, { type Env } from '../index';
-import { areaCellPrefixes, encodeGeohash, haversineMeters } from '../geohash';
+import { areaCellPrefixes, encodeGeohash, geohashPrefixBounds, haversineMeters } from '../geohash';
 import { d1Binding, schemaDb } from './d1TestDb';
 
 /**
@@ -95,6 +95,16 @@ async function wholeArea(database: DatabaseSync, radius: number, types: string[]
 }
 
 describe('areaCellPrefixes', () => {
+  it('wraps a circle that crosses the antimeridian onto both sides (KAN-600 review)', () => {
+    const cells = areaCellPrefixes(0, 179.99, 10_000);
+    const bounds = cells.map(geohashPrefixBounds);
+    expect(bounds.some(cell => cell.lngMin >= 179)).toBe(true);
+    expect(bounds.some(cell => cell.lngMax <= -179)).toBe(true);
+    // The ordinary case keeps its cells: nothing wraps, nothing is added.
+    const lisbon = areaCellPrefixes(LISBON.lat, LISBON.lng, 15_000);
+    expect(geohashPrefixBounds(lisbon[0]).lngMax).toBeLessThan(0);
+  });
+
   it('lists each cell once, in a fixed order, and covers every point of the circle', () => {
     const cells = areaCellPrefixes(LISBON.lat, LISBON.lng, 15_000);
     expect(new Set(cells).size).toBe(cells.length);
@@ -202,6 +212,46 @@ describe('POST /poi/area', () => {
     const page = await (await post(database, '/poi/area', { ...LISBON, radius: 15_000, types: ['cafe'], cursor: index })).json() as Page;
     expect(page.results.cafe).toHaveLength(1_600);
     expect(page.nextCursor).toBe(index + 1);
+  });
+
+  it('judges a twin pair split by a cell edge the same on every page (KAN-600 review)', async () => {
+    const database = fixtures();
+    const cells = areaCellPrefixes(LISBON.lat, LISBON.lng, 15_000);
+    const home = encodeGeohash(LISBON.lat, LISBON.lng, 5);
+    const edge = geohashPrefixBounds(home).lngMax;
+    const lat = LISBON.lat + 0.001;
+    const metresToLng = 1 / (111_195 * Math.cos((lat * Math.PI) / 180));
+    // The same shop held twice, 10 m apart, one row on each side of the edge.
+    overture(database, 'twin-west', 'cafe', lat, edge - 5 * metresToLng);
+    curated(database, 'twin-east', 'cafe', lat, edge + 5 * metresToLng);
+    database.exec("UPDATE overture_poi SET dedupe_name = 'same shop'; UPDATE curated_poi SET dedupe_name = 'same shop'");
+    const westCell = encodeGeohash(lat, edge - 5 * metresToLng, 5);
+    const eastCell = encodeGeohash(lat, edge + 5 * metresToLng, 5);
+    expect(westCell).not.toBe(eastCell);
+
+    const everything = await wholeArea(database, 15_000, ['cafe']);
+    expect(everything.ids.cafe).toEqual(['twin-east']);
+
+    // Whatever page starts at the west cell, the hidden twin stays hidden.
+    const fromWest = await (await post(database, '/poi/area', { ...LISBON, radius: 15_000, types: ['cafe'], cursor: cells.indexOf(westCell) })).json() as Page;
+    expect(fromWest.results.cafe.map(poi => poi.poi_id)).not.toContain('twin-west');
+    const fromEast = await (await post(database, '/poi/area', { ...LISBON, radius: 15_000, types: ['cafe'], cursor: cells.indexOf(eastCell) })).json() as Page;
+    expect(fromEast.results.cafe.map(poi => poi.poi_id)).toContain('twin-east');
+  });
+
+  it('lets only requested types take part in the twin rule (KAN-600 review)', async () => {
+    const database = fixtures();
+    const point = at(100, 100);
+    overture(database, 'cafe-1', 'cafe', point.lat, point.lng);
+    curated(database, 'pharmacy-1', 'pharmacy', point.lat, point.lng);
+    database.exec("UPDATE overture_poi SET dedupe_name = 'same shop'; UPDATE curated_poi SET dedupe_name = 'same shop'");
+
+    const cafesOnly = await wholeArea(database, 5_000, ['cafe']);
+    expect(cafesOnly.ids.cafe).toEqual(['cafe-1']);
+    // Asked for both, the twin rule applies as it does for nearby.
+    const both = await wholeArea(database, 5_000, ['cafe', 'pharmacy']);
+    expect(both.ids.cafe).toEqual([]);
+    expect(both.ids.pharmacy).toEqual(['pharmacy-1']);
   });
 
   it('keeps every place within the radius it was asked for', async () => {

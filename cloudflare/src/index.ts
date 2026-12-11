@@ -1,4 +1,4 @@
-import { areaCellPrefixes, encodeGeohash, haversineMeters, neighborPrefixes, precisionForRadius, requiredGridCells, MAX_AREA_CELLS, MAX_GRID_CELLS_PER_AXIS, MAX_RADIUS_METERS } from './geohash';
+import { areaCellPrefixes, encodeGeohash, geohashPrefixBounds, haversineMeters, neighborPrefixes, precisionForRadius, requiredGridCells, MAX_AREA_CELLS, MAX_GRID_CELLS_PER_AXIS, MAX_RADIUS_METERS } from './geohash';
 import { ContainerProxy, getContainer } from '@cloudflare/containers';
 import { ExtractionContainer } from './extractionContainer';
 import { MANUAL_POI_TYPES, MANUAL_SUBTYPE_FILTERS, normalizePoiName, parseManualPoiInput, isManualPoiInput, type ManualPoiAttribute } from './manualPoi';
@@ -86,6 +86,8 @@ export interface Env {
   FIREBASE_PROJECT_ID?: string;
   /** Per-uid limits, replacing the Firestore counters the removed Firebase proxy kept. */
   POI_RATE_LIMITER?: RateLimit;
+  /** KAN-600: the trip area's pages, counted apart from the searches. */
+  POI_AREA_RATE_LIMITER?: RateLimit;
   COVERAGE_REQUEST_RATE_LIMITER?: RateLimit;
 }
 
@@ -1403,6 +1405,8 @@ function assembleNearbyCandidates(
   lat: number,
   lng: number,
   radiusMeters: number,
+  /** Only rows of these types take part in the twin rule: a place nobody asked for must not hide one somebody did. */
+  typeScope?: ReadonlySet<string>,
 ): Map<string, NearbyCandidate> {
   const candidates = new Map<string, NearbyCandidate>();
   for (const row of rows) {
@@ -1487,6 +1491,12 @@ function assembleNearbyCandidates(
       distanceMeters, attributes: {}, matchedTypes: new Set([row.primary_poi_type]), rawCategoryLabels: null,
       demoZone: row.is_demo_zone === 1,
     });
+  }
+
+  if (typeScope) {
+    for (const [key, candidate] of candidates) {
+      if (![...candidate.matchedTypes].some(type => typeScope.has(type))) candidates.delete(key);
+    }
   }
 
   // Official MULTIBANCO precedence, then the read-time twin rule (see
@@ -1660,6 +1670,8 @@ const AREA_PAGE_CELLS = 4;
 /** A request stops taking more cells once it holds this many places: a dense city cell is a page of its own, an empty countryside one is not worth a round trip. */
 const AREA_PAGE_PLACES = 1500;
 const AREA_MAX_TYPES = 600;
+/** How far past a cell's edge its neighbours' rows are read, so the twin rule sees a twin on the other side. */
+const AREA_TWIN_MARGIN_METERS = MANUAL_POI_DUPLICATE_DISTANCE_METERS * 2;
 
 interface AreaQueryResult {
   results: Record<string, NearbyPoi[]>;
@@ -1687,13 +1699,31 @@ async function queryAreaPoiDb(
 ): Promise<AreaQueryResult> {
   const cells = areaCellPrefixes(lat, lng, radiusMeters);
   const results = Object.fromEntries(types.map(type => [type, [] as NearbyPoi[]])) as Record<string, NearbyPoi[]>;
-  const relatedTypes = await Promise.all(types.map(type => typesForSearch(db, type)));
+  const relations = await loadTypeRelations(db);
+  const relatedTypes = types.map(type => (Object.hasOwn(relations, type) ? relations[type] : [type]));
+  const typeScope = new Set(relatedTypes.flat());
 
   let next = cursor;
   let placesInPage = 0;
   while (next < cells.length && next - cursor < AREA_PAGE_CELLS && placesInPage < AREA_PAGE_PLACES) {
-    const ranges = [cells[next], `${cells[next]}~`];
-    const within = (column: string) => `(${column} >= ? AND ${column} < ?)`;
+    const cell = cells[next];
+    // The twin rule looks across a cell's edge, so each cell is read with a
+    // margin of its neighbours' rows (AREA_TWIN_MARGIN_METERS wide) and only
+    // the places that stand inside the cell are kept: a pair split by the
+    // edge is judged the same wherever the pages are cut.
+    const bounds = geohashPrefixBounds(cell);
+    const marginLat = AREA_TWIN_MARGIN_METERS / 111_195;
+    const marginLng = marginLat / Math.max(0.01, Math.cos((Math.max(Math.abs(bounds.latMin), Math.abs(bounds.latMax)) * Math.PI) / 180));
+    const halo = neighborPrefixes((bounds.latMin + bounds.latMax) / 2, (bounds.lngMin + bounds.lngMax) / 2, 5, AREA_TWIN_MARGIN_METERS);
+    const ranges = [
+      ...halo.flatMap(prefix => [prefix, `${prefix}~`]),
+      bounds.latMin - marginLat, bounds.latMax + marginLat, bounds.lngMin - marginLng, bounds.lngMax + marginLng,
+    ];
+    const within = (column: string) => {
+      const table = column.split('.')[0];
+      return `(${halo.map(() => `(${column} >= ? AND ${column} < ?)`).join(' OR ')})
+         AND ${table}.lat BETWEEN ? AND ? AND ${table}.lng BETWEEN ? AND ?`;
+    };
     const [{ results: rows }, { results: curatedRows }, { results: multibancoRows }] = await Promise.all([
       db.prepare(
         // Keep this SELECT in step with queryNearbyPoiDb's.
@@ -1743,9 +1773,10 @@ async function queryAreaPoiDb(
       ).bind(...ranges).all<MultibancoCandidateRow>(),
     ]);
 
-    const candidates = assembleNearbyCandidates(rows, curatedRows, multibancoRows, lat, lng, radiusMeters);
-    placesInPage += candidates.size;
-    for (const candidate of [...candidates.values()].sort((x, y) => x.distanceMeters - y.distanceMeters)) {
+    const candidates = assembleNearbyCandidates(rows, curatedRows, multibancoRows, lat, lng, radiusMeters, typeScope);
+    const owned = [...candidates.values()].filter(candidate => encodeGeohash(candidate.lat, candidate.lng, 5) === cell);
+    placesInPage += owned.length;
+    for (const candidate of owned.sort((x, y) => x.distanceMeters - y.distanceMeters)) {
       const poi = toNearbyPoi(candidate);
       for (let index = 0; index < types.length; index++) {
         if (relatedTypes[index].some(type => candidate.matchedTypes.has(type))) results[types[index]].push(poi);
@@ -3690,7 +3721,7 @@ export default {
     // nearby search's served set; `nextCursor` names where the next request
     // starts and is null on the last page.
     if (url.pathname === '/poi/area' && request.method === 'POST') {
-      const limited = await enforceUserRateLimit(caller, env.POI_RATE_LIMITER, 'poiArea');
+      const limited = await enforceUserRateLimit(caller, env.POI_AREA_RATE_LIMITER, 'poiArea');
       if (limited) return limited;
       const parsed = parseAreaBody(await request.json().catch(() => null));
       if (parsed instanceof Response) return parsed;
