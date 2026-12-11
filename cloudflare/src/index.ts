@@ -1729,6 +1729,9 @@ async function queryAreaPoiDb(
          AND ${table}.lat BETWEEN ? AND ? AND ${table}.lng BETWEEN ? AND ?`;
     };
     const ownCell = (column: string) => `${column} >= ? AND ${column} < ?`;
+    // The unary + on retired_in_release keeps SQLite on the geohash index: left
+    // alone it walks every non-retired Overture row in the country, five times
+    // the reads on a dense cell.
     const [{ results: rows }, { results: curatedRows }, { results: multibancoRows }] = await Promise.all([
       db.prepare(
         // Keep this SELECT in step with queryNearbyPoiDb's.
@@ -1751,7 +1754,7 @@ async function queryAreaPoiDb(
        LEFT JOIN poi_source_correction AS overture_correction
          ON overture_correction.source = 'overture' AND overture_correction.source_id = overture_poi.overture_id
        LEFT JOIN area AS overture_area ON overture_area.area_id = overture_poi.area_id
-       WHERE overture_poi.retired_in_release IS NULL AND ${ownCell('overture_poi.geohash')}`,
+       WHERE +overture_poi.retired_in_release IS NULL AND ${ownCell('overture_poi.geohash')}`,
       ).bind(cell, `${cell}~`).all<OvertureCandidateRow>(),
       db.prepare(
         `SELECT curated_poi.poi_id, curated_poi.dedupe_name, curated_poi.name,
