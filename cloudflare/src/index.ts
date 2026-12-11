@@ -1714,6 +1714,10 @@ async function queryAreaPoiDb(
     const bounds = geohashPrefixBounds(cell);
     const marginLat = AREA_TWIN_MARGIN_METERS / 111_195;
     const marginLng = marginLat / Math.max(0.01, Math.cos((Math.max(Math.abs(bounds.latMin), Math.abs(bounds.latMax)) * Math.PI) / 180));
+    // Only curated and MULTIBANCO rows ever suppress a twin (Overture is only
+    // suppressed), and those tables are small. Overture is read for its own
+    // cell alone: a halo of Overture rows would be nine times the reads and
+    // overloads D1 on a dense area.
     const halo = neighborPrefixes((bounds.latMin + bounds.latMax) / 2, (bounds.lngMin + bounds.lngMax) / 2, 5, AREA_TWIN_MARGIN_METERS);
     const ranges = [
       ...halo.flatMap(prefix => [prefix, `${prefix}~`]),
@@ -1724,6 +1728,7 @@ async function queryAreaPoiDb(
       return `(${halo.map(() => `(${column} >= ? AND ${column} < ?)`).join(' OR ')})
          AND ${table}.lat BETWEEN ? AND ? AND ${table}.lng BETWEEN ? AND ?`;
     };
+    const ownCell = (column: string) => `${column} >= ? AND ${column} < ?`;
     const [{ results: rows }, { results: curatedRows }, { results: multibancoRows }] = await Promise.all([
       db.prepare(
         // Keep this SELECT in step with queryNearbyPoiDb's.
@@ -1746,8 +1751,8 @@ async function queryAreaPoiDb(
        LEFT JOIN poi_source_correction AS overture_correction
          ON overture_correction.source = 'overture' AND overture_correction.source_id = overture_poi.overture_id
        LEFT JOIN area AS overture_area ON overture_area.area_id = overture_poi.area_id
-       WHERE overture_poi.retired_in_release IS NULL AND ${within('overture_poi.geohash')}`,
-      ).bind(...ranges).all<OvertureCandidateRow>(),
+       WHERE overture_poi.retired_in_release IS NULL AND ${ownCell('overture_poi.geohash')}`,
+      ).bind(cell, `${cell}~`).all<OvertureCandidateRow>(),
       db.prepare(
         `SELECT curated_poi.poi_id, curated_poi.dedupe_name, curated_poi.name,
               curated_poi.name_local, curated_poi.name_local_lang,
