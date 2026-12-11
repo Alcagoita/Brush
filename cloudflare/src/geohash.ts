@@ -180,3 +180,42 @@ export function neighborPrefixes(lat: number, lng: number, precision: number, ra
   }
   return [...prefixes];
 }
+
+/** The most geohash cells (precision 5) one trip area may span; a larger circle is rejected, not cut short. */
+export const MAX_AREA_CELLS = 400;
+
+/**
+ * KAN-600. Every precision-5 geohash cell that touches the circle, in a fixed
+ * order, so a trip area can be served page by page: cells never overlap, so no
+ * place is sent twice, and the same circle always yields the same list.
+ *
+ * Cells are found by stepping across the circle's bounding box one cell at a
+ * time (slightly under a cell, so floating error never skips one) and keeping
+ * those whose rectangle comes within `radiusMeters` of the centre. Longitude
+ * is widened for the highest latitude the circle reaches, since a degree of
+ * longitude is shortest there.
+ */
+export function areaCellPrefixes(lat: number, lng: number, radiusMeters: number, precision = 5): string[] {
+  const { latDeg, lngDeg } = cellDimensionsDeg(precision);
+  const dLat = radiusMeters / METERS_PER_DEGREE_LAT;
+  const widestLat = Math.min(89, Math.abs(lat) + dLat);
+  const dLng = radiusMeters / (METERS_PER_DEGREE_LAT * Math.cos((widestLat * Math.PI) / 180));
+  const south = Math.max(-89.999, lat - dLat);
+  const north = Math.min(89.999, lat + dLat);
+  const west = Math.max(-179.999, lng - dLng);
+  const east = Math.min(179.999, lng + dLng);
+  const prefixes = new Set<string>();
+  for (let la = south; la < north + latDeg * 0.9; la += latDeg * 0.9) {
+    for (let lo = west; lo < east + lngDeg * 0.9; lo += lngDeg * 0.9) {
+      const sampleLat = Math.min(la, north);
+      const sampleLng = Math.min(lo, east);
+      const cell = geohashCellBounds(sampleLat, sampleLng, precision);
+      const nearestLat = Math.min(Math.max(lat, cell.latMin), cell.latMax);
+      const nearestLng = Math.min(Math.max(lng, cell.lngMin), cell.lngMax);
+      if (haversineMeters(lat, lng, nearestLat, nearestLng) <= radiusMeters) {
+        prefixes.add(encodeGeohash(sampleLat, sampleLng, precision));
+      }
+    }
+  }
+  return [...prefixes].sort();
+}

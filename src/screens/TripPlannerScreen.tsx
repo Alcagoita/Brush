@@ -49,7 +49,6 @@ function radiusPresetLabel(key: TripRadiusPreset): string {
   switch (key) {
     case 'town':            return COPY.tripPlanner.radiusTown;
     case 'town_and_around': return COPY.tripPlanner.radiusTownAndAround;
-    case 'region':           return COPY.tripPlanner.radiusRegion;
   }
 }
 

@@ -216,7 +216,6 @@ const en = {
     datesSkip:     "I'll skip the dates",
     radiusTown:          'Just the town',
     radiusTownAndAround: 'Town and around',
-    radiusRegion:        'The whole region',
     /** The pre-download "one honest line" — untilDate is set only for a dated trip. */
     sizeEstimateLine: (mb: string, untilDate?: string) =>
       untilDate
@@ -1804,7 +1803,6 @@ const ptPT: typeof en = {
     datesSkip:     'Vou saltar as datas',
     radiusTown:          'Só a cidade',
     radiusTownAndAround: 'Cidade e arredores',
-    radiusRegion:        'A região toda',
     sizeEstimateLine: (mb: string, untilDate?: string) =>
       untilDate
         ? `Cerca de ${mb} — vou saber até ${untilDate}.`

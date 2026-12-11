@@ -132,7 +132,7 @@ export function useTripPlanner(
   const [endDate, setEndDate] = useState<string | undefined>(
     isValidIsoDate(start?.endDate) ? start?.endDate : undefined,
   );
-  const [radiusKey, setRadiusKey] = useState<TripRadiusPreset>('town_and_around');
+  const [radiusKey, setRadiusKey] = useState<TripRadiusPreset>('town');
   const [exactDownloadBytes, setExactDownloadBytes] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
@@ -228,7 +228,7 @@ export function useTripPlanner(
     setRadiusKey(key);
   }, []);
 
-  const preset = TRIP_RADIUS_PRESETS.find(p => p.key === radiusKey) ?? TRIP_RADIUS_PRESETS[1];
+  const preset = TRIP_RADIUS_PRESETS.find(p => p.key === radiusKey) ?? TRIP_RADIUS_PRESETS[0];
   // Matches downloadTripArea's exact allowlist semantics, so the size
   // estimate can't drift from what's actually downloaded.
   const poiTypeCount = getAreaDownloadPoiTypes().length;
@@ -253,21 +253,19 @@ export function useTripPlanner(
         const isOnline = (await NetInfo.fetch()).isConnected !== false;
 
         if (grewArea && isOnline) {
-          const result = await downloadTripAreaWithCloudflare(
+          await downloadTripAreaWithCloudflare(
             { lat: editingTrip.centerLat, lng: editingTrip.centerLng },
             preset.radiusMeters,
             editingTrip.cacheAreaId,
             expiresAt,
-            editingTrip.cloudflareExport,
           );
           const preRefreshedAt = Date.now();
           await updateTrip(uid, editingTrip.id, {
             areaRadius: preset.radiusMeters,
             expiresAt,
             preRefreshedAt,
-            cloudflareExport: result.cloudflareExport,
           });
-          setEditingTrip({ ...editingTrip, areaRadius: preset.radiusMeters, expiresAt, preRefreshedAt, cloudflareExport: result.cloudflareExport });
+          setEditingTrip({ ...editingTrip, areaRadius: preset.radiusMeters, expiresAt, preRefreshedAt });
         } else if (grewArea) {
           await updateTrip(uid, editingTrip.id, { expiresAt });
           setEditingTrip({ ...editingTrip, expiresAt });
@@ -303,7 +301,7 @@ export function useTripPlanner(
     const expiresAt = computeTripExpiresAt(endDate);
 
     try {
-      const result = await downloadTripAreaWithCloudflare(
+      await downloadTripAreaWithCloudflare(
         { lat: destination.lat, lng: destination.lng },
         preset.radiusMeters,
         cacheAreaId,
@@ -320,7 +318,6 @@ export function useTripPlanner(
           areaRadius: preset.radiusMeters,
           cacheAreaId,
           expiresAt,
-          cloudflareExport: result.cloudflareExport,
         });
       } catch (err) {
         // The habitat rows were already written under cacheAreaId — without

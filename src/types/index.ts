@@ -1298,7 +1298,7 @@ export interface InboxEntry {
 // ─── Trip (KAN-234) ───────────────────────────────────────────────────────────
 
 /** The 3 area-size presets offered in the Trip Planner flow. */
-export type TripRadiusPreset = 'town' | 'town_and_around' | 'region';
+export type TripRadiusPreset = 'town' | 'town_and_around';
 
 /**
  * /users/{uid}/trips/{tripId} — a manually-downloaded offline area for

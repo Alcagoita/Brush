@@ -95,6 +95,9 @@ const EDIT_TRIP = {
   createdAt: {} as unknown,
 };
 
+/** A trip saved at the town size, which the planner can still grow. */
+const TOWN_TRIP = { ...EDIT_TRIP, areaRadius: 5_000 };
+
 describe('destination step', () => {
   it('debounces autocomplete search as the user types', async () => {
     jest.useFakeTimers();
@@ -332,10 +335,13 @@ describe('radius step', () => {
     const result = await goToRadiusStep();
     const initialEstimate = result.current.estimatedBytes;
 
-    act(() => { result.current.setRadiusKey('region'); });
+    expect(result.current.radiusKey).toBe('town');
+    expect(result.current.radiusMeters).toBe(5_000);
+
+    act(() => { result.current.setRadiusKey('town_and_around'); });
 
     expect(result.current.estimatedBytes).toBeGreaterThan(initialEstimate);
-    expect(result.current.radiusMeters).toBe(40_000);
+    expect(result.current.radiusMeters).toBe(15_000);
   });
 });
 
@@ -405,21 +411,21 @@ describe('edit mode (KAN-266)', () => {
   });
 
   it('downloads into the existing cache area when the radius grows online', async () => {
-    mockGetTrip.mockResolvedValue(EDIT_TRIP);
+    mockGetTrip.mockResolvedValue(TOWN_TRIP);
     const { result } = renderHook(() =>
       useTripPlanner(jest.fn(), undefined, undefined, { editTripId: 'trip-1', initialStep: 'radius' }),
     );
     await waitFor(() => expect(result.current.destination?.name).toBe('Faro'));
 
-    act(() => { result.current.setRadiusKey('region'); });
+    act(() => { result.current.setRadiusKey('town_and_around'); });
     await act(async () => { await result.current.confirmDownload(); });
 
-    expect(mockUpdateTrip).toHaveBeenCalledWith('test-uid', 'trip-1', expect.objectContaining({ areaRadius: 40_000 }));
+    expect(mockUpdateTrip).toHaveBeenCalledWith('test-uid', 'trip-1', expect.objectContaining({ areaRadius: 15_000 }));
     expect(mockDownloadTripAreaWithCloudflare).toHaveBeenCalledWith(
       { lat: 37.0179, lng: -7.9304 },
-      40_000,
+      15_000,
       'ta_existing',
-      expect.any(Number), undefined,
+      expect.any(Number),
     );
     expect(mockAddTrip).not.toHaveBeenCalled();
   });
@@ -440,7 +446,7 @@ describe('edit mode (KAN-266)', () => {
   });
 
   it('keeps the previous radius for offline growth so a later online edit still downloads the larger area', async () => {
-    mockGetTrip.mockResolvedValue(EDIT_TRIP);
+    mockGetTrip.mockResolvedValue(TOWN_TRIP);
     (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: false });
     const firstDone = jest.fn();
     const first = renderHook(() =>
@@ -448,14 +454,14 @@ describe('edit mode (KAN-266)', () => {
     );
     await waitFor(() => expect(first.result.current.destination?.name).toBe('Faro'));
 
-    act(() => { first.result.current.setRadiusKey('region'); });
+    act(() => { first.result.current.setRadiusKey('town_and_around'); });
     await act(async () => { await first.result.current.confirmDownload(); });
 
     expect(mockDownloadTripAreaWithCloudflare).not.toHaveBeenCalled();
-    expect(mockUpdateTrip).toHaveBeenCalledWith('test-uid', 'trip-1', expect.not.objectContaining({ areaRadius: 40_000 }));
+    expect(mockUpdateTrip).toHaveBeenCalledWith('test-uid', 'trip-1', expect.not.objectContaining({ areaRadius: 15_000 }));
     expect(firstDone).toHaveBeenCalled();
 
-    mockGetTrip.mockResolvedValue(EDIT_TRIP);
+    mockGetTrip.mockResolvedValue(TOWN_TRIP);
     mockUpdateTrip.mockClear();
     mockDownloadTripAreaWithCloudflare.mockClear();
     (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
@@ -465,16 +471,16 @@ describe('edit mode (KAN-266)', () => {
     );
     await waitFor(() => expect(second.result.current.destination?.name).toBe('Faro'));
 
-    act(() => { second.result.current.setRadiusKey('region'); });
+    act(() => { second.result.current.setRadiusKey('town_and_around'); });
     await act(async () => { await second.result.current.confirmDownload(); });
 
     expect(mockDownloadTripAreaWithCloudflare).toHaveBeenCalledWith(
       { lat: 37.0179, lng: -7.9304 },
-      40_000,
+      15_000,
       'ta_existing',
-      expect.any(Number), undefined,
+      expect.any(Number),
     );
-    expect(mockUpdateTrip).toHaveBeenCalledWith('test-uid', 'trip-1', expect.objectContaining({ areaRadius: 40_000 }));
+    expect(mockUpdateTrip).toHaveBeenCalledWith('test-uid', 'trip-1', expect.objectContaining({ areaRadius: 15_000 }));
   });
 });
 

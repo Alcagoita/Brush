@@ -42,10 +42,10 @@ async function authHeader(): Promise<string> {
   return `Bearer ${await user.getIdToken()}`;
 }
 
-async function request<T>(path: string, init: { method: 'GET' } | { method: 'POST'; body: unknown }): Promise<T> {
+async function request<T>(path: string, init: { method: 'GET' } | { method: 'POST'; body: unknown }, timeoutMs = POI_API_TIMEOUT_MS): Promise<T> {
   const authorization = await authHeader();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), POI_API_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(`${POI_API_BASE_URL}${path}`, {
@@ -81,8 +81,8 @@ export function poiApiGet<T>(path: string): Promise<T> {
   return request<T>(path, { method: 'GET' });
 }
 
-export function poiApiPost<T>(path: string, body: unknown): Promise<T> {
-  return request<T>(path, { method: 'POST', body });
+export function poiApiPost<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
+  return request<T>(path, { method: 'POST', body }, timeoutMs);
 }
 
 /** Fetches an authenticated binary POI export. The Worker streams its R2 body;
