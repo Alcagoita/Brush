@@ -14,31 +14,36 @@ interface QuietRowProps {
   icon?: React.ReactNode;
   title: string;
   subtitle?: string;
-  trailing: React.ReactNode;
+  trailing?: React.ReactNode;
+  /** A control of its own beside the row (an x): a sibling of the press target, never nested in it. */
+  action?: React.ReactNode;
   onPress: () => void;
   a11yLabel: string;
   testID?: string;
 }
 
-export default function QuietRow({ icon, title, subtitle, trailing, onPress, a11yLabel, testID }: QuietRowProps) {
+export default function QuietRow({ icon, title, subtitle, trailing, action, onPress, a11yLabel, testID }: QuietRowProps) {
   const { palette } = useTheme();
   return (
-    <Pressable
-      testID={testID}
-      style={[styles.row, { borderColor: palette.line }]}
-      hitSlop={4}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={a11yLabel}>
-      {icon}
-      <View style={styles.text}>
-        <Text style={[styles.title, { color: palette.text }]}>{title}</Text>
-        {subtitle ? (
-          <Text style={[styles.subtitle, { color: palette.muted }]} numberOfLines={1}>{subtitle}</Text>
-        ) : null}
-      </View>
-      {trailing}
-    </Pressable>
+    <View style={[styles.row, { borderColor: palette.line }]}>
+      <Pressable
+        testID={testID}
+        style={styles.press}
+        hitSlop={4}
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={a11yLabel}>
+        {icon}
+        <View style={styles.text}>
+          <Text style={[styles.title, { color: palette.text }]}>{title}</Text>
+          {subtitle ? (
+            <Text style={[styles.subtitle, { color: palette.muted }]} numberOfLines={1}>{subtitle}</Text>
+          ) : null}
+        </View>
+        {trailing}
+      </Pressable>
+      {action}
+    </View>
   );
 }
 
@@ -47,14 +52,19 @@ const styles = StyleSheet.create({
   row: {
     flexDirection:     'row',
     alignItems:        'center',
-    gap:               8,
     minHeight:         44,
     marginHorizontal:  spacing.page,
     marginTop:         10,
-    paddingVertical:   10,
-    paddingHorizontal: 12,
     borderRadius:      radius.ctaBtn,
     borderWidth:       1,
+  },
+  press: {
+    flex:              1,
+    flexDirection:     'row',
+    alignItems:        'center',
+    gap:               8,
+    paddingVertical:   10,
+    paddingHorizontal: 12,
   },
   text: {
     flex: 1,

@@ -12,6 +12,7 @@
 import { getDoc, setDoc, updateDoc, serverTimestamp } from '@react-native-firebase/firestore';
 import type { User, UserPreferences } from '../../types';
 import { userRef, userPrefsRef } from './refs';
+import type { TripOfferMemory } from '../tripOffer';
 
 /**
  * Persist the user's "Pause nearby alerts on low battery" preference.
@@ -42,6 +43,21 @@ export async function setWifiOnlyDownloadsPref(
   enabled: boolean,
 ): Promise<void> {
   await updateDoc(userRef(uid), { 'poiPreferences.wifiOnlyDownloads': enabled });
+}
+
+/**
+ * KAN-524 — what the "On a trip?" row remembers: the stay's note and the areas
+ * where the user said "Not for this area". One field on the root user document,
+ * like the other user-controlled flags; read once, never listened to.
+ */
+export async function getTripOfferMemory(uid: string): Promise<TripOfferMemory | null> {
+  const snap = await getDoc(userRef(uid));
+  const data = snap.data() as { tripOffer?: TripOfferMemory } | undefined;
+  return data?.tripOffer ?? null;
+}
+
+export async function setTripOfferMemory(uid: string, memory: TripOfferMemory): Promise<void> {
+  await updateDoc(userRef(uid), { tripOffer: memory });
 }
 
 /**

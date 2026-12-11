@@ -74,6 +74,7 @@ export default function TripPlannerScreen() {
     route.params?.prefillStartDate,
     route.params?.prefillDestinationQuery,
     editOptions,
+    route.params?.start,
   );
 
   const [openPicker, setOpenPicker] = React.useState<'start' | 'end' | null>(null);
@@ -106,7 +107,7 @@ export default function TripPlannerScreen() {
         <View style={[styles.topBar, { borderBottomColor: palette.line }]}>
           <Pressable
             style={styles.navBtn}
-            onPress={() => (isEditing && step === editInitialStep) || stepIndex <= 0 ? navigation.goBack() : goBack()}
+            onPress={() => (isEditing && step === editInitialStep) || step === route.params?.start?.step || stepIndex <= 0 ? navigation.goBack() : goBack()}
             accessibilityRole="button"
             accessibilityLabel={COPY.tripPlannerScreen.backA11y}>
             <ChevronLeftIcon color={palette.text} size={22} />

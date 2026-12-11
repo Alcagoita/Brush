@@ -171,6 +171,13 @@ export const styles = StyleSheet.create({
     paddingHorizontal: spacing.page,
     marginTop:         12,
   },
+  // A quiet row's own control (an x): a 44 x 44 target with the icon centred.
+  rowAction: {
+    width:          44,
+    height:         44,
+    alignItems:     'center',
+    justifyContent: 'center',
+  },
   debugRowText: {
     paddingVertical: 14,
   },

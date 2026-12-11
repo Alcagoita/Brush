@@ -422,6 +422,21 @@ const en = {
   // ─── Contextual trip suggestions (KAN-245) ─────────────────────────────────
   // Discoverability through moments, not menus. No badges, no counters, no
   // urgency copy — a quiet, dismissible offer, never a notification-style nag.
+  // ─── Far from home: "On a trip?" (KAN-524) ─────────────────────────────────
+  tripOffer: {
+    line: 'On a trip?',
+    /** Tapping the row: the question under the area's name, with three answers. */
+    body: 'How long are you here?',
+    aFewDays: 'A few days',
+    justToday: 'Just today',
+    notNow: 'Not now',
+    /** The row's x: why not. "Not for this area" is kept for good. */
+    dismissBody: 'Should I stop asking here?',
+    notForArea: 'Not for this area',
+    rowA11y: (line: string) => `${line} Tap to answer`,
+    dismissA11y: 'Dismiss',
+  },
+
   tripSuggestion: {
     cardLine: (place: string, day: string) =>
       `Off to ${place} on ${day}? I can learn it before you go.`,
@@ -1941,6 +1956,18 @@ const ptPT: typeof en = {
     leisureKeptConfirmation: (placeName: string) => `${placeName} vai entrar nesta rota do Maps.`,
     leisureGetTickets: 'Comprar bilhetes',
     leisureGetTicketsA11y: (placeName: string) => `Abrir o site de ${placeName}`,
+  },
+
+  tripOffer: {
+    line: 'Estás em viagem?',
+    body: 'Quanto tempo ficas?',
+    aFewDays: 'Uns dias',
+    justToday: 'Só hoje',
+    notNow: 'Agora não',
+    dismissBody: 'Paro de perguntar aqui?',
+    notForArea: 'Aqui não',
+    rowA11y: (line: string) => `${line} Toca para responder`,
+    dismissA11y: 'Dispensar',
   },
 
   tripSuggestion: {

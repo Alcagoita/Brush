@@ -271,6 +271,53 @@ describe('initialDestinationQuery prefill (KAN-245)', () => {
   });
 });
 
+describe('start at a known place (KAN-524)', () => {
+  const here = { name: 'Vila Serena', lat: 38.5, lng: -9.1 };
+
+  it('begins on the dates step with the place set, and never searches', async () => {
+    jest.useFakeTimers();
+    const { result } = renderHook(() => useTripPlanner(jest.fn(), '2026-12-10', undefined, undefined, { step: 'dates', destination: here }));
+    expect(result.current.step).toBe('dates');
+    expect(result.current.destination).toEqual({ placeId: '', ...here });
+    expect(result.current.startDate).toBe('2026-12-10');
+    expect(result.current.endDate).toBeUndefined();
+
+    await act(async () => { jest.advanceTimersByTime(300); });
+    expect(mockSearchDestinationAutocomplete).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
+
+  it('begins on the radius step with both dates set when started "just today"', () => {
+    const { result } = renderHook(() => useTripPlanner(
+      jest.fn(), '2026-12-10', undefined, undefined, { step: 'radius', destination: here, endDate: '2026-12-10' },
+    ));
+    expect(result.current.step).toBe('radius');
+    expect(result.current.startDate).toBe('2026-12-10');
+    expect(result.current.endDate).toBe('2026-12-10');
+  });
+
+  it('downloads the known place and saves the trip with an empty place ref', async () => {
+    mockAddTrip.mockResolvedValue('trip-1');
+    const { result } = renderHook(() => useTripPlanner(
+      jest.fn(), '2026-12-10', undefined, undefined, { step: 'radius', destination: here, endDate: '2026-12-10' },
+    ));
+
+    await act(async () => { await result.current.confirmDownload(); });
+
+    expect(mockAddTrip).toHaveBeenCalledWith('test-uid', expect.objectContaining({
+      destination: 'Vila Serena', placeRef: '', centerLat: 38.5, centerLng: -9.1,
+      startDate: '2026-12-10', endDate: '2026-12-10',
+    }));
+  });
+
+  it('ignores an invalid end date', () => {
+    const { result } = renderHook(() => useTripPlanner(
+      jest.fn(), undefined, undefined, undefined, { step: 'radius', destination: here, endDate: 'tomorrow' },
+    ));
+    expect(result.current.endDate).toBeUndefined();
+  });
+});
+
 describe('radius step', () => {
   async function goToRadiusStep() {
     const { result } = renderHook(() => useTripPlanner(jest.fn()));

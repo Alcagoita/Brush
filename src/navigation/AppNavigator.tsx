@@ -40,6 +40,7 @@ import ItineraryOptionsScreen from '../screens/ItineraryOptionsScreen';
 import PlacesScreen from '../screens/PlacesScreen';
 import EndOfDayHandoffScreen from '../screens/EndOfDayHandoffScreen';
 import type { Task } from '../types';
+import type { TripPlannerStart } from '../hooks/useTripPlanner';
 
 export type RootStackParamList = {
   Today: undefined;
@@ -81,6 +82,8 @@ export type RootStackParamList = {
     prefillDestinationQuery?: string;
     editTripId?: string;
     initialStep?: 'dates' | 'radius';
+    /** KAN-524: begin at `dates` or `radius` with the place already known (the "far from home" row). */
+    start?: TripPlannerStart;
     /** Where to land after a successful download — defaults to PlacesIKnow. The
      *  Places screen (KAN-304) passes 'Places' so back returns there, refreshed. */
     doneReturnTo?: 'Places' | 'PlacesIKnow';

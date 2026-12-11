@@ -50,6 +50,16 @@ export interface ResolvedDestination {
   lng: number;
 }
 
+/** KAN-524: start the flow at a later step with the place already known
+ *  (the "far from home" row knows where the user stands). Same screen, same
+ *  steps; only where it begins and what is already filled in. */
+export interface TripPlannerStart {
+  step: 'dates' | 'radius';
+  destination: { name: string; lat: number; lng: number };
+  /** YYYY-MM-DD — "just today" starts and ends on the same day. */
+  endDate?: string;
+}
+
 export interface TripPlannerEditOptions {
   editTripId: string;
   initialStep: 'dates' | 'radius';
@@ -92,29 +102,36 @@ export function useTripPlanner(
   initialStartDate?: string,
   initialDestinationQuery?: string,
   editOptions?: TripPlannerEditOptions,
+  start?: TripPlannerStart,
 ): TripPlannerState {
   const uid = getAuth().currentUser?.uid ?? '';
   const editTripId = editOptions?.editTripId;
   const editInitialStep = editOptions?.initialStep;
   const isEditing = !!editTripId && !!editInitialStep;
 
-  const [step, setStep] = useState<TripPlannerStep>(editInitialStep ?? 'destination');
+  const [step, setStep] = useState<TripPlannerStep>(editInitialStep ?? start?.step ?? 'destination');
   // KAN-245 — pre-filled from the calendar signal's free-text event location.
   // Only ever a search-box seed, never a resolved place: the calendar signal
   // deliberately never geocodes (on-device text match only), so there are no
   // coordinates to hand the destination step directly — the user still picks
   // from the resulting autocomplete suggestions, same as typing it manually.
-  const [query, setQuery] = useState(initialDestinationQuery?.trim() ?? '');
+  const [query, setQuery] = useState(start?.destination.name ?? initialDestinationQuery?.trim() ?? '');
   const [suggestions, setSuggestions] = useState<PlaceAutocompleteSuggestion[]>([]);
   const [searching, setSearching] = useState(false);
-  const [destination, setDestination] = useState<ResolvedDestination | null>(null);
+  // A known start has no autocomplete suggestion behind it, so no place id:
+  // the trip keeps an empty placeRef, as the off-grid window does.
+  const [destination, setDestination] = useState<ResolvedDestination | null>(
+    start ? { placeId: '', ...start.destination } : null,
+  );
   // Pre-filled when opened from a future Calendar day (KAN-243) — still just
   // the dates step's normal state, so the user can change or clear it same
   // as any other trip.
   const [startDate, setStartDate] = useState<string | undefined>(
     isValidIsoDate(initialStartDate) ? initialStartDate : undefined,
   );
-  const [endDate, setEndDate] = useState<string | undefined>(undefined);
+  const [endDate, setEndDate] = useState<string | undefined>(
+    isValidIsoDate(start?.endDate) ? start?.endDate : undefined,
+  );
   const [radiusKey, setRadiusKey] = useState<TripRadiusPreset>('town_and_around');
   const [exactDownloadBytes, setExactDownloadBytes] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -123,7 +140,7 @@ export function useTripPlanner(
   // Set right before selectDestination or edit-mode hydration changes `query`
   // itself, so the debounced effect below can tell those controlled changes
   // apart from "user is typing".
-  const justSelectedRef = useRef(false);
+  const justSelectedRef = useRef(!!start);
   const onDoneRef = useRef(onDone);
 
   useEffect(() => {
