@@ -13,15 +13,14 @@ import '@react-native-firebase/auth';
 import { searchDestinationAutocomplete } from '../services/maps';
 import type { PlaceAutocompleteSuggestion } from '../services/maps';
 import { addTrip, getTrip, updateTrip } from '../services/firestore';
+import { cancelTripAreaDownload, startTripAreaDownload } from '../services/tripAreaDownloads';
 import {
-  downloadTripAreaWithCloudflare,
   getCloudflareTripExportSize,
   computeTripExpiresAt,
   estimateTripDownloadBytes,
   getAreaDownloadPoiTypes,
   TRIP_RADIUS_PRESETS,
 } from '../services/tripDownload';
-import { deleteTripAreaPlaces } from '../services/habitatCache';
 import type { TripRadiusPreset } from '../types';
 import { useToastStore } from '../store/toastStore';
 import { COPY } from '../constants/copy';
@@ -253,12 +252,15 @@ export function useTripPlanner(
         const isOnline = (await NetInfo.fetch()).isConnected !== false;
 
         if (grewArea && isOnline) {
-          await downloadTripAreaWithCloudflare(
-            { lat: editingTrip.centerLat, lng: editingTrip.centerLng },
-            preset.radiusMeters,
-            editingTrip.cacheAreaId,
+          // Started, not finished: the area keeps learning on its own and the
+          // user is told when it is done.
+          await startTripAreaDownload({
+            destination: editingTrip.destination,
+            center: { lat: editingTrip.centerLat, lng: editingTrip.centerLng },
+            radiusMeters: preset.radiusMeters,
+            cacheAreaId: editingTrip.cacheAreaId,
             expiresAt,
-          );
+          });
           const preRefreshedAt = Date.now();
           await updateTrip(uid, editingTrip.id, {
             areaRadius: preset.radiusMeters,
@@ -266,6 +268,9 @@ export function useTripPlanner(
             preRefreshedAt,
           });
           setEditingTrip({ ...editingTrip, areaRadius: preset.radiusMeters, expiresAt, preRefreshedAt });
+          useToastStore.getState().showToast(COPY.tripPlanner.downloadStartedToast(editingTrip.destination));
+          onDone();
+          return;
         } else if (grewArea) {
           await updateTrip(uid, editingTrip.id, { expiresAt });
           setEditingTrip({ ...editingTrip, expiresAt });
@@ -300,40 +305,47 @@ export function useTripPlanner(
     const cacheAreaId = `ta_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
     const expiresAt = computeTripExpiresAt(endDate);
 
+    // The wait is only for the download to start. Whatever fails here fails
+    // before the user has been told anything, so the retry is honest.
     try {
-      await downloadTripAreaWithCloudflare(
-        { lat: destination.lat, lng: destination.lng },
-        preset.radiusMeters,
+      await startTripAreaDownload({
+        destination: destination.name,
+        center: { lat: destination.lat, lng: destination.lng },
+        radiusMeters: preset.radiusMeters,
         cacheAreaId,
         expiresAt,
-      );
-      try {
-        await addTrip(uid, {
-          destination: destination.name,
-          placeRef: destination.placeId,
-          centerLat: destination.lat,
-          centerLng: destination.lng,
-          startDate,
-          endDate,
-          areaRadius: preset.radiusMeters,
-          cacheAreaId,
-          expiresAt,
-        });
-      } catch (err) {
-        // The habitat rows were already written under cacheAreaId — without
-        // this rollback they'd be orphaned (never surfaced in "Places I
-        // know", never cleaned up, since deletion is normally driven by the
-        // Trip doc this addTrip call just failed to create).
-        deleteTripAreaPlaces(cacheAreaId);
-        throw err;
-      }
-      useToastStore.getState().showToast(COPY.tripPlanner.downloadSuccessToast(destination.name));
-      onDone();
+      });
     } catch (err) {
-      console.warn('[useTripPlanner] download failed', err);
+      console.warn('[useTripPlanner] download could not start', err);
       setError(COPY.tripPlanner.downloadErrorToast);
       setStep('radius');
+      return;
     }
+
+    try {
+      await addTrip(uid, {
+        destination: destination.name,
+        placeRef: destination.placeId,
+        centerLat: destination.lat,
+        centerLng: destination.lng,
+        startDate,
+        endDate,
+        areaRadius: preset.radiusMeters,
+        cacheAreaId,
+        expiresAt,
+      });
+    } catch (err) {
+      // The area is already being learned under cacheAreaId; without the
+      // trip document nothing would ever surface or clean it up, so it is
+      // dropped as soon as it ends.
+      cancelTripAreaDownload(cacheAreaId);
+      console.warn('[useTripPlanner] trip could not be saved', err);
+      setError(COPY.tripPlanner.downloadErrorToast);
+      setStep('radius');
+      return;
+    }
+    useToastStore.getState().showToast(COPY.tripPlanner.downloadStartedToast(destination.name));
+    onDone();
   }, [
     isEditing, editingTrip, uid, endDate, startDate, preset.radiusMeters,
     editInitialStep, onDone, destination, exactDownloadBytes,

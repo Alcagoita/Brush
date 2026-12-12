@@ -1663,8 +1663,8 @@ async function queryNearbyPoiDb(
   };
 }
 
-/** The farthest a trip area may reach. The planner offers 5 and 15 km; 40 km keeps a trip saved with the old region size refreshable. */
-export const AREA_MAX_RADIUS_METERS = 40_000;
+/** The farthest a trip area may reach: the largest size the planner offers. */
+export const AREA_MAX_RADIUS_METERS = 15_000;
 /** The most geohash cells (about 4 x 5 km each) one request answers. */
 const AREA_PAGE_CELLS = 4;
 /** A request stops taking more cells once it holds this many places: a dense city cell is a page of its own, an empty countryside one is not worth a round trip. */

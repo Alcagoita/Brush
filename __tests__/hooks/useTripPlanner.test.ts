@@ -61,6 +61,8 @@ jest.mock('../../src/services/tripDownload', () => {
   };
 });
 
+jest.mock('../../src/services/notifications', () => ({ notifyTripAreaDone: jest.fn() }));
+
 const mockShowToast = jest.fn();
 jest.mock('../../src/store/toastStore', () => ({
   useToastStore: { getState: () => ({ showToast: mockShowToast }) },
@@ -68,6 +70,7 @@ jest.mock('../../src/store/toastStore', () => ({
 
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import NetInfo from '@react-native-community/netinfo';
+import { COPY } from '../../src/constants/copy';
 import { useTripPlanner } from '../../src/hooks/useTripPlanner';
 import { deleteTripAreaPlaces as mockDeleteTripAreaPlaces } from '../../src/services/habitatCache';
 
@@ -76,7 +79,11 @@ beforeEach(() => {
   mockGetCategories.mockResolvedValue([]);
   mockGetTrip.mockResolvedValue(null);
   mockUpdateTrip.mockResolvedValue(undefined);
-  mockDownloadTripAreaWithCloudflare.mockResolvedValue({ placesWritten: 5 });
+  // The real download calls onStarted once the API answers its first page.
+  mockDownloadTripAreaWithCloudflare.mockImplementation(async (...args: unknown[]) => {
+    (args[4] as (() => void) | undefined)?.();
+    return { placesWritten: 5 };
+  });
   mockGetCloudflareTripExportSize.mockResolvedValue(undefined);
   (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
 });
@@ -426,6 +433,7 @@ describe('edit mode (KAN-266)', () => {
       15_000,
       'ta_existing',
       expect.any(Number),
+      expect.any(Function),
     );
     expect(mockAddTrip).not.toHaveBeenCalled();
   });
@@ -479,6 +487,7 @@ describe('edit mode (KAN-266)', () => {
       15_000,
       'ta_existing',
       expect.any(Number),
+      expect.any(Function),
     );
     expect(mockUpdateTrip).toHaveBeenCalledWith('test-uid', 'trip-1', expect.objectContaining({ areaRadius: 15_000 }));
   });
@@ -504,12 +513,13 @@ describe('confirmDownload', () => {
     await act(async () => { await result.current.confirmDownload(); });
 
     expect(mockDownloadTripAreaWithCloudflare).toHaveBeenCalledWith(
-      { lat: 1, lng: 2 }, expect.any(Number), expect.any(String), expect.any(Number),
+      { lat: 1, lng: 2 }, expect.any(Number), expect.any(String), expect.any(Number), expect.any(Function),
     );
     expect(mockAddTrip).toHaveBeenCalledWith('test-uid', expect.objectContaining({
       destination: 'Faro', placeRef: 'p1', centerLat: 1, centerLng: 2,
     }));
-    expect(mockShowToast).toHaveBeenCalled();
+    // The user moves on once it has started: the toast says it is being learned, not that it is done.
+    expect(mockShowToast).toHaveBeenCalledWith(COPY.tripPlanner.downloadStartedToast('Faro'));
     expect(onDoneMock).toHaveBeenCalled();
   });
 
@@ -527,7 +537,7 @@ describe('confirmDownload', () => {
     await act(async () => { await result.current.confirmDownload(); });
 
     expect(mockDownloadTripAreaWithCloudflare).toHaveBeenCalledWith(
-      { lat: 1, lng: 2 }, expect.any(Number), expect.any(String), expect.any(Number),
+      { lat: 1, lng: 2 }, expect.any(Number), expect.any(String), expect.any(Number), expect.any(Function),
     );
   });
 

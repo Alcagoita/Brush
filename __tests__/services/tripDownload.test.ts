@@ -280,6 +280,27 @@ describe('downloadTripAreaFromApi (KAN-600)', () => {
     expect(mockSearchOsmPlaces).not.toHaveBeenCalled();
   });
 
+  it('reports that it started after the first page is answered, not before, and not when the API errors', async () => {
+    const onStarted = jest.fn();
+    mockArea
+      .mockImplementationOnce(async () => {
+        expect(onStarted).not.toHaveBeenCalled();
+        return { results: { cafe: [servedPlace('a')] }, nextCursor: 4 };
+      })
+      .mockImplementationOnce(async () => {
+        expect(onStarted).toHaveBeenCalledTimes(1);
+        return { results: { cafe: [servedPlace('b')] }, nextCursor: null };
+      });
+    await downloadTripAreaWithCloudflare(CENTRE, 5_000, 'ta_1', 100, onStarted);
+    expect(onStarted).toHaveBeenCalledTimes(1);
+
+    mockArea.mockReset();
+    mockArea.mockRejectedValue(new PoiApiError(500, 'POI API /poi/area failed with 500'));
+    const failed = jest.fn();
+    await expect(downloadTripAreaWithCloudflare(CENTRE, 5_000, 'ta_2', 100, failed)).rejects.toThrow('failed with 500');
+    expect(failed).not.toHaveBeenCalled();
+  });
+
   it('files a place under each type it was served for, and keeps what the API said about it', async () => {
     mockArea.mockResolvedValue({
       results: {

@@ -268,7 +268,8 @@ describe('POST /poi/area', () => {
   it('rejects a body that cannot be answered', async () => {
     const database = fixtures();
     const bad = async (patch: Record<string, unknown>) => (await post(database, '/poi/area', { ...LISBON, radius: 5_000, types: ['cafe'], ...patch })).status;
-    expect(await bad({ radius: 40_001 })).toBe(400);
+    expect(await bad({ radius: 15_001 })).toBe(400);
+    expect(await bad({ radius: 15_000 })).toBe(200);
     expect(await bad({ radius: 0 })).toBe(400);
     expect(await bad({ types: [] })).toBe(400);
     expect(await bad({ types: [''] })).toBe(400);

@@ -255,6 +255,7 @@ export async function downloadTripAreaFromApi(
   radiusMeters: number,
   cacheAreaId: string,
   expiresAt: number,
+  onStarted?: () => void,
 ): Promise<number> {
   const poiTypes = getAreaDownloadPoiTypes();
   const places = new Map<string, PlaceCandidate>();
@@ -262,6 +263,8 @@ export async function downloadTripAreaFromApi(
   for (let page = 0; cursor !== null; page++) {
     if (page >= AREA_MAX_PAGES) { throw new Error('Area download did not end'); }
     const answer: PoiAreaResponse = await cloudflareAreaProxy(center.lat, center.lng, radiusMeters, poiTypes, cursor);
+    // The API accepted the request and answered: the download has started.
+    if (page === 0) { onStarted?.(); }
     for (const poiType of poiTypes) {
       for (const place of answer.results[poiType] ?? []) {
         places.set(`${poiType}|${place.poi_id}`, {
@@ -311,13 +314,16 @@ export async function downloadTripAreaWithCloudflare(
   radiusMeters: number,
   cacheAreaId: string,
   expiresAt: number,
+  /** Called once the download has started: the API answered its first page, or the OSM fallback began. */
+  onStarted?: () => void,
 ): Promise<TripDownloadResult> {
   try {
-    return { placesWritten: await downloadTripAreaFromApi(center, radiusMeters, cacheAreaId, expiresAt) };
+    return { placesWritten: await downloadTripAreaFromApi(center, radiusMeters, cacheAreaId, expiresAt, onStarted) };
   } catch (error) {
     if (!isTransportFailure(error)) { throw error; }
     console.warn('[tripDownload] Brush API unreachable; falling back to OSM', error);
   }
+  onStarted?.();
   return { placesWritten: await downloadTripArea(center, radiusMeters, cacheAreaId, expiresAt) };
 }
 
