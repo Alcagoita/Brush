@@ -1500,6 +1500,7 @@ export function extendAreaExpiry(cacheAreaId: string, expiresAt: number): void {
     );
   } catch (err) {
     console.warn('[habitatCache] extendAreaExpiry failed', err);
+    throw err; // the trip must not be saved with dates its places do not have
   }
 }
 

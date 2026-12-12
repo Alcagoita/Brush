@@ -25,6 +25,7 @@ jest.mock('../../src/store/toastStore', () => ({
 import { AppState } from 'react-native';
 import { formatDateShort } from '../../src/utils/date';
 import { COPY } from '../../src/constants/copy';
+import { noteTripDates } from '../../src/services/tripDateChanges';
 import {
   cancelTripAreaDownload,
   isTripAreaDownloading,
@@ -160,5 +161,22 @@ describe('startTripAreaDownload', () => {
     mockDeletePlaces.mockClear();
     cancelTripAreaDownload('ta_1');
     expect(mockDeletePlaces).toHaveBeenCalledWith('ta_1');
+  });
+});
+
+describe('dates changed while the area was being learned (KAN-587)', () => {
+  it('says the new end date, not the one the download started with', async () => {
+    const control = controlledDownload();
+    const started = startTripAreaDownload({ ...request, endDate: '2026-07-20' });
+    control.start();
+    await started;
+
+    noteTripDates('ta_1', { endDate: '2026-07-30', expiresAt: 456 });
+    control.finish();
+    await flush();
+
+    expect(mockShowToast).toHaveBeenCalledWith(
+      COPY.tripPlanner.downloadSuccessToast('Faro', formatDateShort('2026-07-30')), undefined, true,
+    );
   });
 });

@@ -19,6 +19,7 @@ import { useToastStore } from '../store/toastStore';
 import { deleteTripAreaPlaces } from './habitatCache';
 import { notifyTripAreaDone } from './notifications';
 import { downloadTripAreaWithCloudflare } from './tripDownload';
+import { latestTripDates, noteTripDates } from './tripDateChanges';
 import { isTripAreaDownloading, mark, running, type Job } from './tripAreaLearning';
 
 export { isTripAreaDownloading };
@@ -47,7 +48,9 @@ export function cancelTripAreaDownload(cacheAreaId: string): void {
 }
 
 async function tell(request: TripAreaDownloadRequest, ok: boolean): Promise<void> {
-  const until = request.endDate ? formatDateShort(request.endDate) : undefined;
+  // The dates may have changed while the area was being learned.
+  const { endDate } = latestTripDates(request.cacheAreaId) ?? request;
+  const until = endDate ? formatDateShort(endDate) : undefined;
   if (AppState.currentState === 'active') {
     useToastStore.getState().showToast(ok
       ? COPY.tripPlanner.downloadSuccessToast(request.destination, until)
@@ -66,6 +69,7 @@ export function startTripAreaDownload(request: TripAreaDownloadRequest): Promise
   return new Promise<void>((resolve, reject) => {
     const job: Job = { cancelled: false };
     mark(request.cacheAreaId, job);
+    noteTripDates(request.cacheAreaId, { endDate: request.endDate, expiresAt: request.expiresAt });
     let started = false;
     const onStarted = () => { started = true; resolve(); };
 

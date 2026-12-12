@@ -1689,6 +1689,14 @@ describe('extendAreaExpiry (KAN-587)', () => {
 
     expect(expiryOf('trip-1')).toBe(9_000);
   });
+
+  it('throws when the write fails, so the trip is not saved with dates its places lack', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockDb.runSync.mockImplementationOnce(() => { throw new Error('disk full'); });
+
+    expect(() => extendAreaExpiry('trip-1', 5_000)).toThrow('disk full');
+    warn.mockRestore();
+  });
 });
 
 describe('deleteExpiredTripPlaces', () => {

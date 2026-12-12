@@ -14,6 +14,7 @@ import { searchDestinationAutocomplete } from '../services/maps';
 import type { PlaceAutocompleteSuggestion } from '../services/maps';
 import { addTrip, getTrip, updateTrip } from '../services/firestore';
 import { cancelTripAreaDownload, startTripAreaDownload } from '../services/tripAreaDownloads';
+import { noteTripDates } from '../services/tripDateChanges';
 import { extendAreaExpiry } from '../services/habitatCache';
 import {
   getCloudflareTripExportSize,
@@ -244,6 +245,8 @@ export function useTripPlanner(
         if (editInitialStep === 'dates') {
           // The phone first: the cloud write does not answer while offline.
           extendAreaExpiry(editingTrip.cacheAreaId, expiresAt);
+          // A download still running finishes with the new dates.
+          noteTripDates(editingTrip.cacheAreaId, { endDate, expiresAt });
           await updateTrip(uid, editingTrip.id, { startDate, endDate, expiresAt });
           setEditingTrip({ ...editingTrip, startDate, endDate, expiresAt });
           useToastStore.getState().showToast(COPY.tripPlanner.editDatesSuccessToast(editingTrip.destination));

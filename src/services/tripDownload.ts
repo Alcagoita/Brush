@@ -25,7 +25,8 @@ import { ALL_POI_TYPES } from '../types';
 import { SUPPORTED_GOOGLE_PLACE_TYPES } from '../constants/googlePlaceTypes';
 import type { Trip, TripRadiusPreset } from '../types';
 import { searchOsmPlacesStrict } from './osmPlaces';
-import { writeTripAreaPlaces, HABITAT_BYTES_PER_ROW } from './habitatCache';
+import { writeTripAreaPlaces, setAreaExpiry, HABITAT_BYTES_PER_ROW } from './habitatCache';
+import { latestTripDates } from './tripDateChanges';
 import { updateTrip } from './firestore/trips';
 import { todayISO } from '../utils/date';
 import { cloudflareAreaProxy, cloudflareCoverageProxy, type PoiAreaResponse } from './cloudflarePoiFunctions';
@@ -319,6 +320,20 @@ export async function downloadTripAreaWithCloudflare(
   /** Called once the download has started: the API answered its first page, or the OSM fallback began. */
   onStarted?: () => void,
 ): Promise<TripDownloadResult> {
+  const result = await downloadTripAreaFromChain(center, radiusMeters, cacheAreaId, expiresAt, onStarted);
+  // The trip's dates changed while the area was being learned: the places follow.
+  const moved = latestTripDates(cacheAreaId);
+  if (moved && moved.expiresAt !== expiresAt) { setAreaExpiry(cacheAreaId, moved.expiresAt); }
+  return result;
+}
+
+async function downloadTripAreaFromChain(
+  center: { lat: number; lng: number },
+  radiusMeters: number,
+  cacheAreaId: string,
+  expiresAt: number,
+  onStarted?: () => void,
+): Promise<TripDownloadResult> {
   try {
     return { placesWritten: await downloadTripAreaFromApi(center, radiusMeters, cacheAreaId, expiresAt, onStarted) };
   } catch (error) {
@@ -349,7 +364,7 @@ export async function refreshTripArea(
     expiresAt,
   );
   await updateTrip(uid, trip.id, {
-    expiresAt,
+    expiresAt: latestTripDates(trip.cacheAreaId)?.expiresAt ?? expiresAt,
     preRefreshedAt: Date.now(),
     ...(areaRadius !== trip.areaRadius ? { areaRadius } : {}),
   });
