@@ -33,7 +33,7 @@ import { useTheme } from '../theme';
 import { categories, fallbackCategoryColor } from '../theme/tokens';
 import PoiChip from './PoiChip';
 import BrushStroke from './BrushStroke';
-import { CakeIcon, NavigateIcon } from './AppIcon';
+import { CakeIcon, NavigateIcon, SuitcaseIcon } from './AppIcon';
 import { COPY } from '../constants/copy';
 import { Task, Category } from '../types';
 import { logTap } from '../services/analytics';
@@ -63,6 +63,17 @@ const FALLBACK_CAT = { color: fallbackCategoryColor, label: 'Other' };
 /** DEBUG — strip the react-native-svg pieces (BrushStroke overlay + brush-away
  *  sweep gradient) to test whether SVG-per-row is what locks the Today screen. */
 const DEBUG_TASKROW_LIGHT = false;
+
+/** KAN-601 — the suitcase the Lantern uses for a trip, with its word. */
+function TripTag() {
+  const { palette } = useTheme();
+  return (
+    <View testID="trip-tag" style={[styles.catChip, styles.tripTag, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
+      <SuitcaseIcon color={palette.muted} size={12} />
+      <Text style={[styles.catLabel, { color: palette.muted }]}>{COPY.taskRow.tripTag}</Text>
+    </View>
+  );
+}
 
 function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategories = [], isFar = false }: TaskRowProps) {
   const { palette, language } = useTheme();
@@ -210,6 +221,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
               {task.poi && (
                 <PoiChip poi={task.poi} isNearby={task.poi === nearbyPoiType} />
               )}
+              {task.tripId && <TripTag />}
               {task.kind === 'birthday' && (
                 <View
                   testID="birthday-cake-icon"
@@ -341,6 +353,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
               </View>
             )}
 
+            {task.tripId && <TripTag />}
             {/* Birthday glyph (KAN-248) — quiet, no chip background, just the icon */}
             {task.kind === 'birthday' && (
               <View
@@ -470,6 +483,7 @@ const styles = StyleSheet.create({
     borderRadius:      9999,
     borderWidth:       StyleSheet.hairlineWidth,
   },
+  tripTag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   catLabel: {
     fontSize:   11,
     fontWeight: '600',

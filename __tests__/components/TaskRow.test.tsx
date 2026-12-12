@@ -16,6 +16,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import TaskRow from '../../src/components/TaskRow';
+import { COPY } from '../../src/constants/copy';
 import type { Task, Category } from '../../src/types';
 import { Timestamp } from '@react-native-firebase/firestore';
 
@@ -325,5 +326,18 @@ describe('TaskRow — far-away indicator (KAN-279)', () => {
 
     expect(mockOpenTakeMeThereMaps).toHaveBeenCalledWith('pharmacy');
     expect(onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe('the trip tag (KAN-601)', () => {
+  it('marks a task that belongs to a trip', () => {
+    render(<TaskRow task={{ ...BASE_TASK, tripId: 'trip-1', tripStartDate: '2026-07-01' }} onToggle={jest.fn()} />);
+    expect(screen.getByTestId('trip-tag')).toBeTruthy();
+    expect(screen.getByText(COPY.taskRow.tripTag)).toBeTruthy();
+  });
+
+  it('is not on an ordinary task', () => {
+    render(<TaskRow task={BASE_TASK} onToggle={jest.fn()} />);
+    expect(screen.queryByTestId('trip-tag')).toBeNull();
   });
 });

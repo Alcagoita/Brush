@@ -70,6 +70,7 @@ import QuietRow from '../../components/QuietRow';
 import { pickQuietRow, quietSlotFreeFor, type QuietRowCandidate } from '../../services/quietRow';
 import { sharedInboxRow } from '../../services/sharedInboxRow';
 import { useUnplannedDay } from '../../hooks/useUnplannedDay';
+import { useTripTaskCleanup } from '../../hooks/useTripTaskCleanup';
 import { distanceFromHome } from '../../services/home';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
 import { RootStackParamList } from '../../navigation/AppNavigator';
@@ -179,6 +180,8 @@ export default function TodayScreen() {
   const refreshAll = useCallback(async () => {
     await Promise.all([refresh(), reloadDays()]);
   }, [refresh, reloadDays]);
+  // KAN-601: tasks from finished trips leave when the app is opened.
+  useTripTaskCleanup(uid, refreshAll);
   // The midnight and foreground refreshes re-read the list (a new tasks
   // array); the day's section follows them when the date changed.
   useEffect(() => { reloadIfNewDay(); }, [tasks, reloadIfNewDay]);

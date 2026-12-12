@@ -333,6 +333,8 @@ service cloud.firestore {
           'completedPlaceName',
           'completedPoiType',
           'completedTripId',
+          'tripId',
+          'tripStartDate',
           'outingId',
           'poiAlertSeenDate',
           'exitPromptSeenDate',
@@ -368,6 +370,10 @@ service cloud.firestore {
         && (!('completedPlaceName' in data.keys()) || validString(data.completedPlaceName, 200))
         && (!('completedPoiType' in data.keys()) || validPoiType(data.completedPoiType))
         && (!('completedTripId' in data.keys()) || validString(data.completedTripId, 200))
+        // KAN-601: a trip task carries its trip and the day it starts, together.
+        && (('tripId' in data.keys()) == ('tripStartDate' in data.keys()))
+        && (!('tripId' in data.keys()) || validNonEmptyString(data.tripId, 200))
+        && (!('tripStartDate' in data.keys()) || validDateString(data.tripStartDate))
         // KAN-414: the day out this task belongs to.
         && (!('outingId' in data.keys()) || validNonEmptyString(data.outingId, 200))
         && (!('poiAlertSeenDate' in data.keys()) || validDateString(data.poiAlertSeenDate))

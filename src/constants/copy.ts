@@ -50,6 +50,8 @@ const en = {
     /** Reverse action — mark a done task as undone. */
     unbrush:     (title: string) => `Unbrush ${title}`,
     syncingA11y: 'Syncing',
+    /** KAN-601 — marks a task that belongs to a trip. */
+    tripTag:     'Trip',
     editA11y:    (title: string) => `Edit ${title}`,
   },
 
@@ -1678,6 +1680,7 @@ const ptPT: typeof en = {
     brushAway: (title: string) => `Brush away ${title}`,
     unbrush:   (title: string) => `Unbrush ${title}`,
     syncingA11y: 'A sincronizar',
+    tripTag:     'Viagem',
     editA11y:    (title: string) => `Editar ${title}`,
   },
 

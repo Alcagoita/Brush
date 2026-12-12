@@ -389,6 +389,16 @@ export interface Task {
    */
   completedTripId?: string;
   /**
+   * KAN-601 — the trip this task was added to, in the trip flow. Undefined for
+   * every ordinary task. Not `completedTripId`, which is where it was brushed.
+   */
+  tripId?: string;
+  /**
+   * The trip's first day (YYYY-MM-DD), copied from the trip and moved with it:
+   * the task is not listed before this day. Set whenever `tripId` is.
+   */
+  tripStartDate?: string;
+  /**
    * KAN-414 — the day out (`Outing`) this task belongs to. Undefined for every
    * ordinary task, which behaves exactly as before.
    */
