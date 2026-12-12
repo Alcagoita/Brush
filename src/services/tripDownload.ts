@@ -49,6 +49,8 @@ export const TRIP_RADIUS_PRESETS: { key: TripRadiusPreset; radiusMeters: number 
   { key: 'town',            radiusMeters: 5_000 },  // == HABITAT_RADIUS_M — the same "walkable metro area" assumption already validated by the opportunistic habitat cache
   { key: 'town_and_around', radiusMeters: 15_000 },
 ];
+/** The widest area any size offers; no trip is learned wider. */
+export const TRIP_MAX_RADIUS_METERS = Math.max(...TRIP_RADIUS_PRESETS.map(preset => preset.radiusMeters));
 
 export function getAreaDownloadPoiTypes(): string[] {
   return [...new Set([
@@ -337,13 +339,20 @@ export async function refreshTripArea(
   trip: Trip,
 ): Promise<void> {
   const expiresAt = computeTripExpiresAt(trip.endDate);
+  // A trip saved with the old "whole region" size stores a radius no size offers
+  // any more, and the API does not answer it: it is learned at the largest size.
+  const areaRadius = Math.min(trip.areaRadius, TRIP_MAX_RADIUS_METERS);
   await downloadTripAreaWithCloudflare(
     { lat: trip.centerLat, lng: trip.centerLng },
-    trip.areaRadius,
+    areaRadius,
     trip.cacheAreaId,
     expiresAt,
   );
-  await updateTrip(uid, trip.id, { expiresAt, preRefreshedAt: Date.now() });
+  await updateTrip(uid, trip.id, {
+    expiresAt,
+    preRefreshedAt: Date.now(),
+    ...(areaRadius !== trip.areaRadius ? { areaRadius } : {}),
+  });
 }
 
 /**

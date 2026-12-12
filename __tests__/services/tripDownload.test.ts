@@ -433,6 +433,24 @@ describe('refreshTripArea', () => {
   });
 });
 
+describe('refreshTripArea with an old region-size trip', () => {
+  it('learns it at the largest size and records that size, instead of asking for a radius the API refuses', async () => {
+    mockArea.mockResolvedValue({ results: { cafe: [servedPlace('a')] }, nextCursor: null });
+    const trip = makeTrip({ endDate: '2026-07-27', areaRadius: 40_000 });
+
+    await refreshTripArea('uid-1', trip);
+
+    expect(mockArea.mock.calls[0].slice(0, 3)).toEqual([trip.centerLat, trip.centerLng, 15_000]);
+    expect(mockUpdateTrip).toHaveBeenCalledWith('uid-1', 'trip-1', expect.objectContaining({ areaRadius: 15_000 }));
+  });
+
+  it('leaves the stored radius alone when it is one a size offers', async () => {
+    mockArea.mockResolvedValue({ results: { cafe: [servedPlace('a')] }, nextCursor: null });
+    await refreshTripArea('uid-1', makeTrip({ endDate: '2026-07-27', areaRadius: 5_000 }));
+    expect(mockUpdateTrip.mock.calls[0][2]).not.toHaveProperty('areaRadius');
+  });
+});
+
 describe('checkAndRunTripPreRefresh', () => {
   it('only refreshes trips that are due', async () => {
     mockArea.mockResolvedValue({ results: { cafe: [servedPlace('a')] }, nextCursor: null });
