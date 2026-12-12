@@ -4,7 +4,7 @@
  * Covers independently-testable hook behaviour (no JSX):
  *   - destination search: debounced autocomplete, selecting a suggestion
  *     uses its lat/lng (Nominatim, KAN-320) and advances to the dates step
- *   - dates step: skipDates / goToRadius both advance to the radius step
+ *   - dates step: both dates are needed (KAN-598); goToRadius keeps them
  *   - radius step: estimatedBytes and radiusMeters update when radiusKey changes
  *   - confirmDownload: calls downloadTripArea then addTrip with a fresh
  *     cacheAreaId/expiresAt, shows a toast, and calls onDone
@@ -210,17 +210,16 @@ describe('dates step', () => {
     return result;
   }
 
-  it('skipDates clears dates and advances to radius', async () => {
+  it('has both dates only when both are set (KAN-598)', async () => {
     const result = await goToDatesStep();
+    expect(result.current.hasDates).toBe(false);
     act(() => { result.current.setStartDate('2026-07-20'); });
-    act(() => { result.current.skipDates(); });
-
-    expect(result.current.step).toBe('radius');
-    expect(result.current.startDate).toBeUndefined();
-    expect(result.current.endDate).toBeUndefined();
+    expect(result.current.hasDates).toBe(false);
+    act(() => { result.current.setEndDate('2026-07-27'); });
+    expect(result.current.hasDates).toBe(true);
   });
 
-  it('goToRadius keeps whatever dates were set', async () => {
+  it('goToRadius keeps the dates', async () => {
     const result = await goToDatesStep();
     act(() => { result.current.setStartDate('2026-07-20'); result.current.setEndDate('2026-07-27'); });
     act(() => { result.current.goToRadius(); });
@@ -238,15 +237,10 @@ describe('initialStartDate prefill (KAN-243)', () => {
     expect(result.current.startDate).toBe('2026-07-24');
   });
 
-  it('is still editable/clearable like any other trip date', async () => {
+  it('is still editable like any other trip date', async () => {
     const { result } = renderHook(() => useTripPlanner(jest.fn(), '2026-07-24'));
-    await act(async () => {
-      await result.current.selectDestination({ placeId: 'p1', name: 'Faro', address: '', lat: 1, lng: 2 });
-    });
-    expect(result.current.startDate).toBe('2026-07-24');
-
-    act(() => { result.current.skipDates(); });
-    expect(result.current.startDate).toBeUndefined();
+    act(() => { result.current.setStartDate('2026-07-25'); });
+    expect(result.current.startDate).toBe('2026-07-25');
   });
 
   it('defaults to undefined when omitted (manual "Going somewhere?" entry)', () => {
@@ -336,7 +330,8 @@ describe('radius step', () => {
     await act(async () => {
       await result.current.selectDestination({ placeId: 'p1', name: 'Faro', address: '', lat: 1, lng: 2 });
     });
-    act(() => { result.current.skipDates(); });
+    act(() => { result.current.setStartDate('2026-07-20'); result.current.setEndDate('2026-07-27'); });
+    act(() => { result.current.goToRadius(); });
     return result;
   }
 
@@ -506,7 +501,8 @@ describe('confirmDownload', () => {
     await act(async () => {
       await result.current.selectDestination({ placeId: 'p1', name: 'Faro', address: '', lat: 1, lng: 2 });
     });
-    act(() => { result.current.skipDates(); });
+    act(() => { result.current.setStartDate('2026-07-20'); result.current.setEndDate('2026-07-27'); });
+    act(() => { result.current.goToRadius(); });
     return result;
   }
 
@@ -571,6 +567,40 @@ describe('confirmDownload', () => {
     expect(result.current.step).toBe('radius');
     expect(result.current.error).not.toBeNull();
     expect(onDoneMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('a trip always has both dates (KAN-598)', () => {
+  it.each([
+    ['no dates', undefined, undefined],
+    ['only a start date', '2026-07-20', undefined],
+    ['only an end date', undefined, '2026-07-27'],
+  ])('does not create a trip with %s', async (_name, start, end) => {
+    const { result } = renderHook(() => useTripPlanner(jest.fn()));
+    await act(async () => {
+      await result.current.selectDestination({ placeId: 'p1', name: 'Faro', address: '', lat: 1, lng: 2 });
+    });
+    act(() => { result.current.setStartDate(start); result.current.setEndDate(end); });
+
+    await act(async () => { await result.current.confirmDownload(); });
+
+    expect(mockDownloadTripAreaWithCloudflare).not.toHaveBeenCalled();
+    expect(mockAddTrip).not.toHaveBeenCalled();
+  });
+
+  it('does not save an edit that removes a date', async () => {
+    mockGetTrip.mockResolvedValue(EDIT_TRIP);
+    const onDone = jest.fn();
+    const { result } = renderHook(() =>
+      useTripPlanner(onDone, undefined, undefined, { editTripId: 'trip-1', initialStep: 'dates' }),
+    );
+    await waitFor(() => expect(result.current.destination?.name).toBe('Faro'));
+
+    act(() => { result.current.setEndDate(undefined); });
+    await act(async () => { await result.current.confirmDownload(); });
+
+    expect(mockUpdateTrip).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
   });
 });
 

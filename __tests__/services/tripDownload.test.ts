@@ -4,11 +4,11 @@
  * Covers:
  *   - estimateTripDownloadBytes: monotonic in radius and poiTypeCount, sane
  *     (non-zero, non-negative) for each of the 3 radius presets
- *   - computeTripExpiresAt: dateless → now + TRIP_DEFAULT_STALE_MS; dated →
+ *   - computeTripExpiresAt: the end date plus the grace days;
  *     endDate + TRIP_END_GRACE_MS
  *   - shouldPreRefreshTrip: true/false matrix (online/offline, before/at/
- *     after the pre-departure window, already-refreshed, dateless, trip
- *     already ended)
+ *     after the pre-departure window, already-refreshed, missing date, off-grid,
+ *     trip already ended)
  *   - downloadTripArea: requests the curated area-download allowlist, ignores
  *     unsupported custom types, and upserts every returned place tagged with
  *     cacheAreaId/expiresAt
@@ -62,7 +62,6 @@ jest.mock('../../src/utils/date', () => ({
 
 import {
   TRIP_RADIUS_PRESETS,
-  TRIP_DEFAULT_STALE_MS,
   TRIP_END_GRACE_MS,
   estimateTripDownloadBytes,
   computeTripExpiresAt,
@@ -92,6 +91,7 @@ function makeTrip(overrides: Partial<Trip> = {}): Trip {
     centerLat: 37.0179,
     centerLng: -7.9304,
     areaRadius: 15_000,
+    endDate: '2026-07-27',
     cacheAreaId: 'ta_123',
     expiresAt: 1_800_000_000_000,
     createdAt: { toDate: () => new Date() } as unknown as Trip['createdAt'],
@@ -133,15 +133,9 @@ describe('estimateTripDownloadBytes', () => {
 });
 
 describe('computeTripExpiresAt', () => {
-  const NOW = 1_700_000_000_000;
-
-  it('dateless — now + TRIP_DEFAULT_STALE_MS', () => {
-    expect(computeTripExpiresAt(undefined, NOW)).toBe(NOW + TRIP_DEFAULT_STALE_MS);
-  });
-
   it('dated — endDate + TRIP_END_GRACE_MS', () => {
     const endDateMs = new Date('2026-07-27T00:00:00').getTime();
-    expect(computeTripExpiresAt('2026-07-27', NOW)).toBe(endDateMs + TRIP_END_GRACE_MS);
+    expect(computeTripExpiresAt('2026-07-27')).toBe(endDateMs + TRIP_END_GRACE_MS);
   });
 });
 
@@ -161,8 +155,9 @@ describe('shouldPreRefreshTrip', () => {
     expect(shouldPreRefreshTrip(makeTrip({ startDate: '2026-07-20' }), TODAY, false)).toBe(false);
   });
 
-  it('false for a dateless trip', () => {
+  it('false for a trip missing a date', () => {
     expect(shouldPreRefreshTrip(makeTrip({ startDate: undefined }), TODAY, true)).toBe(false);
+    expect(shouldPreRefreshTrip(makeTrip({ endDate: undefined }), TODAY, true)).toBe(false);
   });
 
   it('false when already pre-refreshed', () => {
@@ -176,9 +171,12 @@ describe('shouldPreRefreshTrip', () => {
   it('false once the trip\'s endDate has passed', () => {
     expect(shouldPreRefreshTrip(makeTrip({ startDate: '2026-07-01', endDate: '2026-07-10' }), TODAY, true)).toBe(false);
   });
+});
 
-  it('false for a dateless-end trip more than a week past its start', () => {
-    expect(shouldPreRefreshTrip(makeTrip({ startDate: '2026-07-01', endDate: undefined }), TODAY, true)).toBe(false);
+describe('off-grid windows are not trips to refresh (KAN-598)', () => {
+  it('leaves an open window alone: it ends at its own time', () => {
+    const window = makeTrip({ kind: 'offgrid', startDate: '2026-07-19', endDate: undefined });
+    expect(shouldPreRefreshTrip(window, '2026-07-19', true)).toBe(false);
   });
 });
 

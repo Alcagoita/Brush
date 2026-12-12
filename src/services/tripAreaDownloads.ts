@@ -30,8 +30,8 @@ export interface TripAreaDownloadRequest {
   radiusMeters: number;
   cacheAreaId: string;
   expiresAt: number;
-  /** The trip's end date, the one shown to the user; absent for a trip without dates. */
-  endDate?: string;
+  /** The trip's end date, the one shown to the user. */
+  endDate: string;
 }
 
 /**
@@ -50,7 +50,7 @@ export function cancelTripAreaDownload(cacheAreaId: string): void {
 async function tell(request: TripAreaDownloadRequest, ok: boolean): Promise<void> {
   // The dates may have changed while the area was being learned.
   const { endDate } = latestTripDates(request.cacheAreaId) ?? request;
-  const until = endDate ? formatDateShort(endDate) : undefined;
+  const until = formatDateShort(endDate);
   if (AppState.currentState === 'active') {
     useToastStore.getState().showToast(ok
       ? COPY.tripPlanner.downloadSuccessToast(request.destination, until)

@@ -4,7 +4,7 @@
  * A download carries the dates it started with. The user can change them while
  * it runs, so whatever finishes later reads them from here.
  */
-export interface TripDates { endDate?: string; expiresAt: number }
+export interface TripDates { endDate: string; expiresAt: number }
 
 const latest = new Map<string, TripDates>();
 

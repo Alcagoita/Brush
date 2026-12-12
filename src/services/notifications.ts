@@ -465,7 +465,7 @@ export async function notifyTripAreaDone(options: {
   destination: string;
   ok:          boolean;
   /** KAN-587 — the trip's end date as shown; absent for a trip without dates. */
-  until?:      string;
+  until:       string;
 }): Promise<void> {
   const { cacheAreaId, destination, ok, until } = options;
 
