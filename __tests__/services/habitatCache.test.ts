@@ -95,6 +95,14 @@ interface MockHabitatRow {
 // ─── In-memory expo-sqlite mock ────────────────────────────────────────────────
 
 let rows: MockHabitatRow[] = [];
+/** KAN-600 — which areas hold each place. What the statements do to shared places is tested against real SQLite (habitatTripSharing.test.ts). */
+let links: { place_id: string; cache_area_id: string; expires_at: number }[] = [];
+const areasOf = (placeId: string) => links.filter(l => l.place_id === placeId);
+function summarise(row: MockHabitatRow) {
+  const held = areasOf(row.id);
+  row.cache_area_id = held[0]?.cache_area_id ?? null;
+  row.expires_at = held.length ? Math.max(...held.map(l => l.expires_at)) : null;
+}
 
 function matchesBox(
   row: MockHabitatRow,
@@ -138,6 +146,10 @@ const mockDb = {
   }),
   getAllSync: jest.fn(<T>(sql: string, params: unknown[] = []): T[] => {
     const s = sql.replace(/\s+/g, ' ').trim();
+
+    if (s.startsWith('SELECT place_id FROM habitat_place_areas WHERE cache_area_id = ?')) {
+      return links.filter(l => l.cache_area_id === params[0]) as unknown as T[];
+    }
 
     if (s.startsWith('PRAGMA table_info(habitat_places)')) {
       return [
@@ -222,6 +234,9 @@ const mockDb = {
   getFirstSync: jest.fn(<T>(sql: string, params: unknown[] = []): T | null => {
     const s = sql.replace(/\s+/g, ' ').trim();
     if (s === 'PRAGMA user_version') { return { user_version: mockUserVersion } as unknown as T; }
+    if (s.startsWith('SELECT 1 AS one FROM habitat_place_areas')) {
+      return (links.some(l => l.cache_area_id === params[0]) ? { one: 1 } : null) as unknown as T | null;
+    }
     if (s.startsWith('SELECT * FROM habitat_places WHERE id = ?')) {
       const [id] = params as [string];
       return (rows.find(r => r.id === id) ?? null) as T | null;
@@ -231,6 +246,54 @@ const mockDb = {
   runSync: jest.fn((sql: string, params: unknown[] = []) => {
     const s = sql.replace(/\s+/g, ' ').trim();
 
+    if (s.startsWith('INSERT INTO habitat_place_areas')) {
+      const [placeId, cacheAreaId, expiresAt] = params as [string, string, number];
+      const held = areasOf(placeId).find(l => l.cache_area_id === cacheAreaId);
+      if (held) { held.expires_at = Math.max(held.expires_at, expiresAt); }
+      else { links.push({ place_id: placeId, cache_area_id: cacheAreaId, expires_at: expiresAt }); }
+      return {} as any;
+    }
+    if (s.startsWith('UPDATE habitat_place_areas SET expires_at = ?')) {
+      const [expiresAt, cacheAreaId] = params as [number, string];
+      links.forEach(l => { if (l.cache_area_id === cacheAreaId) { l.expires_at = expiresAt; } });
+      return {} as any;
+    }
+    if (s.startsWith('UPDATE habitat_places SET cache_area_id = (SELECT a.cache_area_id') && s.includes('WHERE id IN')) {
+      rows.filter(r => areasOf(r.id).some(l => l.cache_area_id === params[0])).forEach(summarise);
+      return {} as any;
+    }
+    const elsewhere = (id: string, area: unknown) => areasOf(id).filter(l => l.cache_area_id !== area);
+    if (s.startsWith('DELETE FROM habitat_places WHERE id IN (SELECT place_id FROM habitat_place_areas')) {
+      const area = params[0];
+      rows = rows.filter(r => !(areasOf(r.id).some(l => l.cache_area_id === area) && elsewhere(r.id, area).length === 0));
+      return {} as any;
+    }
+    if (s.startsWith('UPDATE habitat_places SET cache_area_id = (SELECT a.cache_area_id') && s.includes('a.cache_area_id != ?')) {
+      const area = params[0];
+      rows.filter(r => areasOf(r.id).some(l => l.cache_area_id === area)).forEach(r => {
+        const left = elsewhere(r.id, area);
+        r.cache_area_id = left[0]?.cache_area_id ?? null;
+        r.expires_at = left.length ? Math.max(...left.map(l => l.expires_at)) : null;
+      });
+      return {} as any;
+    }
+    if (s.startsWith('DELETE FROM habitat_place_areas WHERE cache_area_id = ?')) {
+      links = links.filter(l => l.cache_area_id !== params[0]);
+      return {} as any;
+    }
+    if (s.startsWith('DELETE FROM habitat_place_areas WHERE expires_at < ?')) {
+      links = links.filter(l => l.expires_at >= (params[0] as number));
+      return {} as any;
+    }
+    if (s.startsWith('UPDATE habitat_places SET cache_area_id = (SELECT a.cache_area_id') && s.includes('NOT EXISTS')) {
+      rows.forEach(r => {
+        if (r.cache_area_id != null && !areasOf(r.id).some(l => l.cache_area_id === r.cache_area_id)) {
+          r.cache_area_id = areasOf(r.id)[0]?.cache_area_id ?? null;
+        }
+      });
+      return {} as any;
+    }
+
     if (s.startsWith('INSERT INTO habitat_places')) {
       const [id, poi_type, name, name_local, name_local_lang, names_json, country_code, is_generic_name, lat, lng, google_place_id, osm_id, fsq_place_id, overture_id, brush_id, osm_fetched_at, last_matched_at, cache_area_id, expires_at, footprint_area_m2, website, restaurant_food_type, store_subtype, financial_service_kinds, brand, area_name, floor, open_min, close_min] = params as [
         string, string, string, string | null, string | null, string | null, string | null, number, number, number,
@@ -239,11 +302,6 @@ const mockDb = {
         string | null, number | null, number | null,
       ];
       rows.push({ id, poi_type, name, name_local, name_local_lang, names_json, country_code, is_generic_name, lat, lng, google_place_id, osm_id, fsq_place_id, overture_id, brush_id, osm_fetched_at, last_matched_at, cache_area_id, expires_at, footprint_area_m2, website, restaurant_food_type, store_subtype, financial_service_kinds, brand, area_name, floor, open_min, close_min });
-      return {} as any;
-    }
-    if (s.startsWith('UPDATE habitat_places SET expires_at = ? WHERE cache_area_id = ? AND expires_at < ?')) {
-      const [expiresAt, cacheAreaId, before] = params as [number, string, number];
-      rows.forEach(r => { if (r.cache_area_id === cacheAreaId && r.expires_at != null && r.expires_at < before) { r.expires_at = expiresAt; } });
       return {} as any;
     }
     if (s.startsWith('UPDATE habitat_places')) {
@@ -338,10 +396,12 @@ const mockDb = {
   // throws, so a mid-batch failure genuinely undoes earlier deletes/inserts.
   withTransactionSync: jest.fn((task: () => void) => {
     const snapshot = rows.map(r => ({ ...r }));
+    const linkSnapshot = links.map(l => ({ ...l }));
     try {
       task();
     } catch (err) {
       rows = snapshot;
+      links = linkSnapshot;
       throw err;
     }
   }),
@@ -432,7 +492,6 @@ import {
   setWifiOnlyDownloads,
   getMostRecentHabitatUpdateAt,
   deleteTripAreaPlaces,
-  extendAreaExpiry,
   deleteExpiredTripPlaces,
   writeTripAreaPlaces,
   estimateHabitatAreaSizeBytes,
@@ -450,6 +509,7 @@ const ORIGIN = { lat: 0, lng: 0 };
 
 beforeEach(() => {
   rows = [];
+  links = [];
   mockUserVersion = 1;
   jest.clearAllMocks();
   __resetHabitatDbForTests();
@@ -1666,28 +1726,6 @@ describe('writeTripAreaPlaces (KAN-234 review fix — atomic delete+reinsert)', 
     expect(() => writeTripAreaPlaces('trip-1', 2_000, [
       { poiType: 'cafe', name: 'New Cafe', lat: 1, lng: 1, source: { osm: 'node/new1' } },
     ])).toThrow('disk full');
-  });
-});
-
-describe('extendAreaExpiry (KAN-587)', () => {
-  const expiryOf = (area: string) => rows.find(r => r.cache_area_id === area)?.expires_at;
-
-  it('moves that trip\'s places later, and no other trip\'s', () => {
-    upsertTripPlace({ poiType: 'atm', name: 'A', lat: 0, lng: 0, source: { osm: 'node/1' }, cacheAreaId: 'trip-1', expiresAt: 1_000 });
-    upsertTripPlace({ poiType: 'cafe', name: 'B', lat: 10, lng: 10, source: { osm: 'node/2' }, cacheAreaId: 'trip-2', expiresAt: 1_000 });
-
-    extendAreaExpiry('trip-1', 5_000);
-
-    expect(expiryOf('trip-1')).toBe(5_000);
-    expect(expiryOf('trip-2')).toBe(1_000);
-  });
-
-  it('never brings the date earlier: another trip over the same streets may still need the place', () => {
-    upsertTripPlace({ poiType: 'atm', name: 'A', lat: 0, lng: 0, source: { osm: 'node/1' }, cacheAreaId: 'trip-1', expiresAt: 9_000 });
-
-    extendAreaExpiry('trip-1', 2_000);
-
-    expect(expiryOf('trip-1')).toBe(9_000);
   });
 });
 
