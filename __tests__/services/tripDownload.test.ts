@@ -4,8 +4,7 @@
  * Covers:
  *   - estimateTripDownloadBytes: monotonic in radius and poiTypeCount, sane
  *     (non-zero, non-negative) for each of the 3 radius presets
- *   - computeTripExpiresAt: the end date plus the grace days;
- *     endDate + TRIP_END_GRACE_MS
+ *   - computeTripExpiresAt: endDate + TRIP_END_GRACE_MS
  *   - shouldPreRefreshTrip: true/false matrix (online/offline, before/at/
  *     after the pre-departure window, already-refreshed, missing date, off-grid,
  *     trip already ended)
@@ -157,7 +156,7 @@ describe('shouldPreRefreshTrip', () => {
 
   it('false for a trip missing a date', () => {
     expect(shouldPreRefreshTrip(makeTrip({ startDate: undefined }), TODAY, true)).toBe(false);
-    expect(shouldPreRefreshTrip(makeTrip({ endDate: undefined }), TODAY, true)).toBe(false);
+    expect(shouldPreRefreshTrip(makeTrip({ startDate: '2026-07-20', endDate: undefined }), TODAY, true)).toBe(false);
   });
 
   it('false when already pre-refreshed', () => {
@@ -446,6 +445,18 @@ describe('refreshTripArea with an old region-size trip', () => {
     mockArea.mockResolvedValue({ results: { cafe: [servedPlace('a')] }, nextCursor: null });
     await refreshTripArea('uid-1', makeTrip({ endDate: '2026-07-27', areaRadius: 5_000 }));
     expect(mockUpdateTrip.mock.calls[0][2]).not.toHaveProperty('areaRadius');
+  });
+});
+
+describe('refreshTripArea on an off-grid window (KAN-598)', () => {
+  it('learns it again and keeps the time it ends at', async () => {
+    mockArea.mockResolvedValue({ results: { cafe: [servedPlace('a')] }, nextCursor: null });
+    const window = makeTrip({ kind: 'offgrid', endDate: undefined, areaRadius: 5_000, expiresAt: 1_234 });
+
+    await refreshTripArea('uid-1', window);
+
+    expect(mockWriteTripAreaPlaces.mock.calls[0].slice(0, 2)).toEqual(['ta_123', 1_234]);
+    expect(mockUpdateTrip).toHaveBeenCalledWith('uid-1', 'trip-1', expect.objectContaining({ expiresAt: 1_234 }));
   });
 });
 

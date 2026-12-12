@@ -1,8 +1,8 @@
 /**
  * useTripPlanner — KAN-234
  *
- * State/logic for the Trip Planner flow: destination search → optional
- * dates → radius + size estimate → download. No JSX — independently
+ * State/logic for the Trip Planner flow: destination search → start and end
+ * date → radius + size estimate → download. No JSX — independently
  * testable, matching the rest of this codebase's screen/hook split.
  */
 

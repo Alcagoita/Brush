@@ -65,8 +65,6 @@ const AREA_DOWNLOAD_TIMEOUT_MS = 20_000;
 
 // ─── Expiry ───────────────────────────────────────────────────────────────────
 
-/** Dateless downloads' default lifetime — a distinct constant from HABITAT_CACHE_STALE_MS (14d, which governs per-row OSM re-fetch freshness for the opportunistic pool, a different concept from "how long should this whole trip area live"). */
-
 /** Internal safety margin only, added past a dated trip's endDate — never shown to the user as the "know until" date, which is always endDate itself (see copy.ts's tripRowKnownUntil / sizeEstimateLine). */
 export const TRIP_END_GRACE_MS = 5 * 24 * 60 * 60 * 1_000; // 5 days
 
@@ -347,9 +345,9 @@ export async function refreshTripArea(
   uid: string,
   trip: Trip,
 ): Promise<void> {
-  // Only a trip is refreshed, and a trip has an end date; an off-grid window has its own end.
-  if (!trip.endDate) { throw new Error('A trip without an end date cannot be refreshed'); }
-  const expiresAt = computeTripExpiresAt(trip.endDate);
+  // A trip expires by its end date. An off-grid window has none: it keeps the time it already ends at.
+  if (!trip.endDate && trip.kind !== 'offgrid') { throw new Error('A trip without an end date cannot be refreshed'); }
+  const expiresAt = trip.endDate ? computeTripExpiresAt(trip.endDate) : trip.expiresAt;
   // A trip saved with the old "whole region" size stores a radius no size offers
   // any more, and the API does not answer it: it is learned at the largest size.
   const areaRadius = Math.min(trip.areaRadius, TRIP_MAX_RADIUS_METERS);

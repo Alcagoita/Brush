@@ -12,8 +12,8 @@ jest.mock('../../src/hooks/useTripPlanner', () => ({
   TRIP_PREVIEW_HEIGHT: 200,
 }));
 jest.mock('@maplibre/maplibre-react-native', () => ({}));
-jest.mock('../../src/services/maps', () => ({}));
-jest.mock('../../src/services/tripDownload', () => ({ TRIP_RADIUS_PRESETS: [] }));
+jest.mock('../../src/services/maps', () => ({ computeTripPreviewZoom: () => null, buildTripPreviewCircle: () => null }));
+jest.mock('../../src/services/tripDownload', () => ({ TRIP_RADIUS_PRESETS: [], formatTripSizeMb: () => '1 MB' }));
 jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
@@ -28,15 +28,21 @@ jest.mock('../../src/components/MiniCalendar', () => () => null);
 
 import TripPlannerScreen from '../../src/screens/TripPlannerScreen';
 
-const goToRadius = jest.fn();
+/** Holds the step the way the hook does, so the screen really moves. */
 function onDatesStep(hasDates: boolean) {
-  mockPlanner.mockReturnValue({
-    step: 'dates', query: '', suggestions: [], destination: null,
-    hasDates, goToRadius, isEditing: false, editInitialStep: null, radiusKey: 'town',
+  mockPlanner.mockImplementation(() => {
+    const [step, setStep] = React.useState('dates');
+    return {
+      step, goToRadius: () => setStep('radius'), hasDates,
+      query: '', suggestions: [], destination: { name: 'Faro', lat: 37, lng: -8 },
+      isEditing: false, editInitialStep: null, radiusKey: 'town', radiusMeters: 5_000,
+      estimatedBytes: 1, exactDownloadBytes: null,
+    };
   });
   render(<TripPlannerScreen />);
 }
 const next = () => screen.getByRole('button', { name: COPY.tripPlannerScreen.continueA11y });
+const onRadiusStep = () => screen.queryByRole('button', { name: COPY.tripPlanner.downloadButton });
 
 beforeEach(() => jest.clearAllMocks());
 
@@ -44,14 +50,14 @@ it('does not move on without both dates, and offers no way to skip them', () => 
   onDatesStep(false);
   fireEvent.press(next());
 
-  expect(goToRadius).not.toHaveBeenCalled();
+  expect(onRadiusStep()).toBeNull();
   expect(next().props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
   expect(screen.queryByText(/skip|optional/i)).toBeNull();
 });
 
-it('moves on once both dates are set', () => {
+it('moves on to the area step once both dates are set', () => {
   onDatesStep(true);
   fireEvent.press(next());
 
-  expect(goToRadius).toHaveBeenCalled();
+  expect(onRadiusStep()).not.toBeNull();
 });
