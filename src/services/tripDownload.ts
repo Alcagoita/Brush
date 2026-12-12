@@ -65,15 +65,11 @@ const AREA_DOWNLOAD_TIMEOUT_MS = 20_000;
 
 // ─── Expiry ───────────────────────────────────────────────────────────────────
 
-/** Dateless downloads' default lifetime — a distinct constant from HABITAT_CACHE_STALE_MS (14d, which governs per-row OSM re-fetch freshness for the opportunistic pool, a different concept from "how long should this whole trip area live"). */
-export const TRIP_DEFAULT_STALE_MS = 30 * 24 * 60 * 60 * 1_000; // 30 days
-
 /** Internal safety margin only, added past a dated trip's endDate — never shown to the user as the "know until" date, which is always endDate itself (see copy.ts's tripRowKnownUntil / sizeEstimateLine). */
 export const TRIP_END_GRACE_MS = 5 * 24 * 60 * 60 * 1_000; // 5 days
 
-/** No endDate → now + TRIP_DEFAULT_STALE_MS. With endDate → endDate + TRIP_END_GRACE_MS (internal only — the displayed date is always endDate). */
-export function computeTripExpiresAt(endDate: string | undefined, now: number = Date.now()): number {
-  if (!endDate) { return now + TRIP_DEFAULT_STALE_MS; }
+/** endDate + TRIP_END_GRACE_MS (internal only — the displayed date is always endDate). */
+export function computeTripExpiresAt(endDate: string): number {
   const endDateMs = new Date(`${endDate}T00:00:00`).getTime();
   return endDateMs + TRIP_END_GRACE_MS;
 }
@@ -86,21 +82,17 @@ function daysBetween(fromIso: string, toIso: string): number {
 
 /**
  * True only when today is the day before departure (or later, tolerating a
- * skipped day — up to a week past a dateless-end trip's start, as a sane
- * fallback bound), the device is online, and the pre-refresh hasn't already
- * run for this trip. False for dateless trips (nothing to pre-refresh
- * toward) and for trips whose endDate has already passed.
+ * skipped day, until the trip ends), the device is online, and the
+ * pre-refresh hasn't already run for this trip. False for off-grid windows:
+ * they start now and end at their own time.
  */
 export function shouldPreRefreshTrip(trip: Trip, todayIso: string, isOnline: boolean): boolean {
   if (!isOnline) { return false; }
-  if (!trip.startDate) { return false; }
+  if (trip.kind === 'offgrid') { return false; }
+  if (!trip.startDate || !trip.endDate) { return false; }
   if (trip.preRefreshedAt != null) { return false; }
-  if (trip.endDate && todayIso > trip.endDate) { return false; }
-
-  const daysUntilStart = daysBetween(todayIso, trip.startDate);
-  if (daysUntilStart > 1) { return false; } // too early
-  if (!trip.endDate && daysUntilStart < -7) { return false; } // no end date, more than a week past start — stop trying
-  return true;
+  if (todayIso > trip.endDate) { return false; }
+  return daysBetween(todayIso, trip.startDate) <= 1;
 }
 
 // ─── Size estimate ────────────────────────────────────────────────────────────
@@ -353,7 +345,9 @@ export async function refreshTripArea(
   uid: string,
   trip: Trip,
 ): Promise<void> {
-  const expiresAt = computeTripExpiresAt(trip.endDate);
+  // A trip expires by its end date. An off-grid window has none: it keeps the time it already ends at.
+  if (!trip.endDate && trip.kind !== 'offgrid') { throw new Error('A trip without an end date cannot be refreshed'); }
+  const expiresAt = trip.endDate ? computeTripExpiresAt(trip.endDate) : trip.expiresAt;
   // A trip saved with the old "whole region" size stores a radius no size offers
   // any more, and the API does not answer it: it is learned at the largest size.
   const areaRadius = Math.min(trip.areaRadius, TRIP_MAX_RADIUS_METERS);

@@ -154,7 +154,7 @@ export default function PlacesIKnowScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={COPY.tripPlanner.changeTripDatesA11y(trip.destination)}>
                         <Text style={[styles.inlineActionLabel, { color: palette.accent }]}>
-                          {trip.startDate || trip.endDate ? COPY.tripPlanner.changeTripDates : COPY.tripPlanner.addTripDates}
+                          {COPY.tripPlanner.changeTripDates}
                         </Text>
                       </Pressable>
                       <Text style={[styles.actionDot, { color: palette.faint }]}>·</Text>

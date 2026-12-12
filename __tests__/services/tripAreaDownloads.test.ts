@@ -38,6 +38,7 @@ const request = {
   radiusMeters: 5_000,
   cacheAreaId: 'ta_1',
   expiresAt: 123,
+  endDate: '2026-07-20',
 };
 
 /** A download the test finishes by hand, after it has "started". */
@@ -97,7 +98,7 @@ describe('startTripAreaDownload', () => {
     await started;
     control.finish();
     await flush();
-    expect(mockShowToast).toHaveBeenCalledWith(COPY.tripPlanner.downloadSuccessToast('Faro'), undefined, true);
+    expect(mockShowToast).toHaveBeenCalledWith(COPY.tripPlanner.downloadSuccessToast('Faro', formatDateShort('2026-07-20')), undefined, true);
     expect(mockNotify).not.toHaveBeenCalled();
   });
 
@@ -109,7 +110,7 @@ describe('startTripAreaDownload', () => {
     await started;
     control.finish();
     await flush();
-    expect(mockNotify).toHaveBeenCalledWith({ cacheAreaId: 'ta_1', destination: 'Faro', ok: true, until: undefined });
+    expect(mockNotify).toHaveBeenCalledWith({ cacheAreaId: 'ta_1', destination: 'Faro', ok: true, until: formatDateShort('2026-07-20') });
     expect(mockShowToast).not.toHaveBeenCalled();
   });
 
@@ -123,9 +124,7 @@ describe('startTripAreaDownload', () => {
     const until = formatDateShort('2026-12-23');
     expect(mockShowToast).toHaveBeenCalledWith(COPY.tripPlanner.downloadSuccessToast('Faro', until), undefined, true);
     expect(COPY.tripPlanner.downloadSuccessToast('Faro', until)).toContain(`until ${until}`);
-    expect(COPY.tripPlanner.downloadSuccessToast('Faro')).toContain('for 30 days');
     expect(COPY.tripPlanner.downloadReadyBody(until)).toContain(`until ${until}`);
-    expect(COPY.tripPlanner.downloadReadyBody()).toContain('for 30 days');
   });
 
   it('says it could not finish when it fails after it started', async () => {

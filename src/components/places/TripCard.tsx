@@ -25,7 +25,6 @@ export default function TripCard({ trip, nextUp, palette, onEditDates, onEditAre
   const learning = useTripAreaLearning(trip.cacheAreaId);
   const failed = !learning && trip.kind !== 'offgrid' && !tripAreaOnPhone(trip.cacheAreaId);
   const statusColor = nextUp ? palette.nearText : palette.muted;
-  const hasDates = !!(trip.startDate || trip.endDate);
   return (
     <View
       style={[
@@ -76,7 +75,7 @@ export default function TripCard({ trip, nextUp, palette, onEditDates, onEditAre
           accessibilityRole="button"
           accessibilityLabel={COPY.tripPlanner.changeTripDatesA11y(trip.destination)}>
           <Text style={[styles.inlineActionLabel, { color: palette.accent }]}>
-            {hasDates ? COPY.tripPlanner.changeTripDates : COPY.tripPlanner.addTripDates}
+            {COPY.tripPlanner.changeTripDates}
           </Text>
         </Pressable>
         <Text style={[styles.actionDot, { color: palette.faint }]}>·</Text>

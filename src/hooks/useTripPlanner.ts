@@ -1,8 +1,8 @@
 /**
  * useTripPlanner — KAN-234
  *
- * State/logic for the Trip Planner flow: destination search → optional
- * dates → radius + size estimate → download. No JSX — independently
+ * State/logic for the Trip Planner flow: destination search → start and end
+ * date → radius + size estimate → download. No JSX — independently
  * testable, matching the rest of this codebase's screen/hook split.
  */
 
@@ -86,7 +86,8 @@ export interface TripPlannerState {
   setStartDate: (d: string | undefined) => void;
   setEndDate: (d: string | undefined) => void;
   goToRadius: () => void;
-  skipDates: () => void;
+  /** Both dates are set; nothing moves on or is saved without them (KAN-598). */
+  hasDates: boolean;
 
   radiusKey: TripRadiusPreset;
   setRadiusKey: (k: TripRadiusPreset) => void;
@@ -223,11 +224,6 @@ export function useTripPlanner(
   }, []);
 
   const goToRadius = useCallback(() => setStep('radius'), []);
-  const skipDates = useCallback(() => {
-    setStartDate(undefined);
-    setEndDate(undefined);
-    setStep('radius');
-  }, []);
 
   const setTripRadiusKey = useCallback((key: TripRadiusPreset) => {
     setExactDownloadBytes(null);
@@ -241,6 +237,7 @@ export function useTripPlanner(
   const estimatedBytes = estimateTripDownloadBytes(preset.radiusMeters, poiTypeCount);
 
   const confirmDownload = useCallback(async () => {
+    if (!startDate || !endDate) { return; }
     if (isEditing) {
       if (!editingTrip || !uid) { return; }
       setError(null);
@@ -379,7 +376,7 @@ export function useTripPlanner(
   return {
     step,
     query, setQuery, suggestions, searching, selectDestination, destination,
-    startDate, endDate, setStartDate, setEndDate, goToRadius, skipDates,
+    startDate, endDate, setStartDate, setEndDate, goToRadius, hasDates: !!startDate && !!endDate,
     radiusKey, setRadiusKey: setTripRadiusKey, estimatedBytes, radiusMeters: preset.radiusMeters, exactDownloadBytes,
     confirmDownload, error, goBack,
     isEditing, editInitialStep: editInitialStep ?? null,
