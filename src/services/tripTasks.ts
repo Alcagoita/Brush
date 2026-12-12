@@ -6,13 +6,13 @@
  * and taken away when the trip is over. What was brushed stays, out of the
  * list, as what was done on that trip.
  */
-import { getDocs, query, where, writeBatch, getFirestore } from '@react-native-firebase/firestore';
+import { getDocs, query, where, runTransaction, getFirestore } from '@react-native-firebase/firestore';
 import type { Task, Trip } from '../types';
-import { tasksRef, taskRef } from './firestore/refs';
+import { tasksRef, taskRef, tripRef } from './firestore/refs';
 import { addTask } from './firestore/tasks';
 import { getTrips } from './firestore/trips';
 import { getUser } from './firestore/users';
-import { getCurrentPositionIfPermitted } from './geolocation';
+import { getLastKnownPosition } from './geolocation';
 import { getDistanceMeters } from './geoDistance';
 import { HOME_RADIUS_M } from './home';
 import { markTasksDirty } from './taskMutationSignal';
@@ -27,40 +27,68 @@ export async function addTripTask(uid: string, trip: Pick<Trip, 'id' | 'startDat
 }
 
 /**
- * Takes away the tasks still waiting from trips that are over. With a home set,
+ * Which finished trips may lose their tasks now, by end date. With a home set,
  * only once the user is back there; an unknown position keeps them. With no
- * home set, a full day after the trip's last one. Returns how many left.
+ * home set, a full day after the trip's last one.
  */
-export async function endTripTasks(uid: string, today: string = todayISO()): Promise<number> {
-  const open = await getDocs(query(tasksRef(uid), where('done', '==', false)));
-  const waiting = open.docs
-    .map((d: { id: string; data: () => unknown }) => ({ ...(d.data() as Task), id: d.id }))
-    .filter((task: Task) => !!task.tripId);
-  if (waiting.length === 0) { return 0; }
-
-  const endDates = new Map((await getTrips(uid)).map(trip => [trip.id, trip.endDate]));
-  let over = waiting.filter((task: Task) => {
-    const end = endDates.get(task.tripId!);
-    return !!end && end < today;
-  });
-  if (over.length === 0) { return 0; }
-
+async function endRule(uid: string, today: string): Promise<(endDate: string) => boolean> {
+  const never = () => false;
   // Read from the account, not the in-memory copy: at launch "not loaded yet"
   // must never pass for "no home".
   const user = await getUser(uid);
-  if (!user) { return 0; }
-  if (user.home) {
-    const here = await getCurrentPositionIfPermitted();
-    if (!here || getDistanceMeters(user.home.lat, user.home.lng, here.lat, here.lng) > HOME_RADIUS_M) { return 0; }
-  } else {
-    over = over.filter((task: Task) => (addLocalDays(endDates.get(task.tripId!)!, 2) ?? today) <= today);
-    if (over.length === 0) { return 0; }
-  }
+  if (!user) { return never; }
+  if (!user.home) { return end => (addLocalDays(end, 2) ?? '9999') <= today; }
+  // The OS's last fix, a few minutes old at most: no new location request, and
+  // never a position from before the user travelled.
+  const here = await getLastKnownPosition();
+  if (!here || getDistanceMeters(user.home.lat, user.home.lng, here.lat, here.lng) > HOME_RADIUS_M) { return never; }
+  return end => end < today;
+}
 
-  const batch = writeBatch(getFirestore());
-  over.forEach((task: Task) => batch.delete(taskRef(uid, task.id)));
-  // Offline the commit answers only when the server does; the phone's copy is already updated.
-  batch.commit().catch(err => console.warn('[tripTasks] could not remove finished trip tasks', err));
-  markTasksDirty();
-  return over.length;
+/**
+ * Brings trip tasks in line with their trips, each time the app is opened:
+ * takes away the waiting tasks of a finished trip, and repairs what an edit
+ * made offline could not reach (a task saved on another phone, not yet here).
+ * Every change is checked again on the server, so it waits when offline.
+ * Returns how many tasks changed.
+ */
+export async function reconcileTripTasks(uid: string, today: string = todayISO()): Promise<number> {
+  const snap = await getDocs(query(tasksRef(uid), where('tripId', '>', '')));
+  const tasks: Task[] = snap.docs.map((d: { id: string; data: () => unknown }) => ({ ...(d.data() as Task), id: d.id }));
+  if (tasks.length === 0) { return 0; }
+
+  const trips = new Map((await getTrips(uid)).map(trip => [trip.id, trip]));
+  const isPast = (task: Task) => !task.done && (trips.get(task.tripId!)?.endDate ?? today) < today;
+  const suspects = tasks.filter(task => {
+    const trip = trips.get(task.tripId!);
+    if (!trip) { return true; }
+    return !task.done && (isPast(task) || (!!trip.startDate && trip.startDate !== task.tripStartDate));
+  });
+  if (suspects.length === 0) { return 0; }
+
+  const mayEnd = suspects.some(isPast) ? await endRule(uid, today) : () => false;
+
+  let changed = 0;
+  for (const task of suspects) {
+    try {
+      const applied = await runTransaction(getFirestore(), async tx => {
+        const ref = taskRef(uid, task.id);
+        const current = (await tx.get(ref)).data() as Task | undefined;
+        if (!current?.tripId) { return false; }
+        const tripSnap = await tx.get(tripRef(uid, current.tripId));
+        if (!tripSnap.exists()) { tx.delete(ref); return true; }
+        // Brushed in the meantime: it is the trip's history now.
+        if (current.done) { return false; }
+        const { startDate, endDate } = tripSnap.data() as Trip;
+        if (endDate && mayEnd(endDate)) { tx.delete(ref); return true; }
+        if (startDate && startDate !== current.tripStartDate) { tx.update(ref, { tripStartDate: startDate }); return true; }
+        return false;
+      });
+      if (applied) { changed += 1; }
+    } catch (err) {
+      console.warn('[tripTasks] could not check a trip task; keeping it', err);
+    }
+  }
+  if (changed > 0) { markTasksDirty(); }
+  return changed;
 }

@@ -336,6 +336,11 @@ describe('the trip tag (KAN-601)', () => {
     expect(screen.getByText(COPY.taskRow.tripTag)).toBeTruthy();
   });
 
+  it('is read out with the task', () => {
+    render(<TaskRow task={{ ...BASE_TASK, tripId: 'trip-1' }} onToggle={jest.fn()} />);
+    expect(screen.getByLabelText(`${BASE_TASK.title}, ${COPY.taskRow.tripTag}`)).toBeTruthy();
+  });
+
   it('is not on an ordinary task', () => {
     render(<TaskRow task={BASE_TASK} onToggle={jest.fn()} />);
     expect(screen.queryByTestId('trip-tag')).toBeNull();

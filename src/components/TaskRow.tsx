@@ -91,7 +91,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
       : task.poi === 'financial_service' && task.financialServiceKind
         ? financialServiceKindDisplayLabel(task.financialServiceKind, language)
       : null;
-  const bodyAccessibilityLabel = `${onPress ? COPY.taskRow.editA11y(task.title) : task.title}${subtypeLabel ? `, ${subtypeLabel}` : ''}`;
+  const bodyAccessibilityLabel = `${onPress ? COPY.taskRow.editA11y(task.title) : task.title}${subtypeLabel ? `, ${subtypeLabel}` : ''}${task.tripId ? `, ${COPY.taskRow.tripTag}` : ''}`;
 
   // ── Checkbox fill animation ──
   const fillProgress = useSharedValue(task.done ? 1 : 0);

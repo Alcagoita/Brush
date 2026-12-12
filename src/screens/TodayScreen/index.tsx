@@ -180,8 +180,8 @@ export default function TodayScreen() {
   const refreshAll = useCallback(async () => {
     await Promise.all([refresh(), reloadDays()]);
   }, [refresh, reloadDays]);
-  // KAN-601: tasks from finished trips leave when the app is opened.
-  useTripTaskCleanup(uid, refreshAll);
+  // KAN-601: trip tasks are brought in line with their trips when the app is opened.
+  useTripTaskCleanup(uid, coords != null, refreshAll);
   // The midnight and foreground refreshes re-read the list (a new tasks
   // array); the day's section follows them when the date changed.
   useEffect(() => { reloadIfNewDay(); }, [tasks, reloadIfNewDay]);
