@@ -79,13 +79,15 @@ type Going = { kind: 'outing'; day: Outing; at: string } | { kind: 'trip'; trip:
 type Been = { kind: 'outing'; day: Outing; at: string } | { kind: 'trip'; trip: Trip; at: string };
 
 export default function TripsTab({
-  palette, activeTrips, pastTripGroups, onForget,
+  palette, activeTrips, pastTripGroups, onForget, onRetryTrip,
   waitingDays = [], pastDayGroups = [], dayTasks = {}, onForgetDay,
 }: {
   palette: Palette;
   activeTrips: Trip[];
   pastTripGroups: TripYearGroup[];
   onForget: (trip: Trip) => void;
+  /** KAN-600: learn a trip's area again after it could not finish. */
+  onRetryTrip?: (trip: Trip) => void;
   /** KAN-417: days still waiting, soonest first. */
   waitingDays?: Outing[];
   /** KAN-417: days that left a memory, by year. */
@@ -168,6 +170,7 @@ export default function TripsTab({
               onEditDates={() => editDates(item.trip)}
               onEditArea={() => editArea(item.trip)}
               onRemove={() => confirmForget(item.trip)}
+              onRetry={onRetryTrip ? () => onRetryTrip(item.trip) : undefined}
             />
           )))}
           {/* Add button AFTER the bounded list. */}

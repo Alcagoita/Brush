@@ -1,4 +1,4 @@
-import { encodeGeohash, haversineMeters, neighborPrefixes, precisionForRadius, requiredGridCells, MAX_GRID_CELLS_PER_AXIS, MAX_RADIUS_METERS } from './geohash';
+import { areaCellPrefixes, encodeGeohash, geohashPrefixBounds, haversineMeters, neighborPrefixes, precisionForRadius, requiredGridCells, MAX_AREA_CELLS, MAX_GRID_CELLS_PER_AXIS, MAX_RADIUS_METERS } from './geohash';
 import { ContainerProxy, getContainer } from '@cloudflare/containers';
 import { ExtractionContainer } from './extractionContainer';
 import { MANUAL_POI_TYPES, MANUAL_SUBTYPE_FILTERS, normalizePoiName, parseManualPoiInput, isManualPoiInput, type ManualPoiAttribute } from './manualPoi';
@@ -86,6 +86,8 @@ export interface Env {
   FIREBASE_PROJECT_ID?: string;
   /** Per-uid limits, replacing the Firestore counters the removed Firebase proxy kept. */
   POI_RATE_LIMITER?: RateLimit;
+  /** KAN-600: the trip area's pages, counted apart from the searches. */
+  POI_AREA_RATE_LIMITER?: RateLimit;
   COVERAGE_REQUEST_RATE_LIMITER?: RateLimit;
 }
 
@@ -1344,6 +1346,165 @@ export function curatedTypeClause(types: string[], offset: number, brand?: strin
   };
 }
 
+type OvertureCandidateRow = {
+  overture_id: string; dedupe_name: string; name: string; name_local: string | null;
+  name_local_lang: string | null; names_json: string | null;
+  country_code: string | null; lat: number; lng: number;
+  primary_poi_type: string; brand: string | null;
+  address: string | null; floor: string | null;
+  open_min: number | null; close_min: number | null; area_name: string | null; matched_type: string;
+  attribute_dimension: string | null; attribute_value: string | null;
+  correction_visible: number | null; correction_name_override: string | null;
+  correction_dedupe_name_override: string | null;
+};
+type CuratedCandidateRow = {
+  poi_id: string; dedupe_name: string; name: string; name_local: string | null;
+  name_local_lang: string | null; names_json: string | null;
+  country_code: string | null; lat: number; lng: number;
+  primary_poi_type: string; brand: string | null; address: string | null; floor: string | null;
+  area_name: string | null; attribute_dimension: string | null; attribute_value: string | null;
+};
+type MultibancoCandidateRow = {
+  source_id: string; dedupe_name: string; name: string; lat: number; lng: number;
+  primary_poi_type: string; address: string; is_demo_zone: number; area_name: string | null;
+};
+type NearbyCandidate = NearbyPoi & {
+  dedupeName: string; matchedTypes: Set<string>; rawCategoryLabels: string | null; demoZone: boolean;
+};
+
+/** The wire shape of one served place; shared by the nearby search and the trip area. */
+function toNearbyPoi(candidate: NearbyCandidate): NearbyPoi {
+  return {
+    poi_id: candidate.poi_id,
+    name: candidate.name, lat: candidate.lat, lng: candidate.lng,
+    // Keep missing translations NULL in D1; the API falls back to the
+    // source name when there is no separate local-language name.
+    name_local: candidate.name_local?.trim() || candidate.name,
+    name_local_lang: candidate.name_local_lang ?? null,
+    names: candidate.names ?? {}, country_code: candidate.country_code ?? null,
+    area_name: candidate.area_name ?? null,
+    primary_poi_type: candidate.primary_poi_type, brand: candidate.brand,
+    category_label: candidate.category_label, address: candidate.address,
+    open_min: candidate.open_min, close_min: candidate.close_min,
+    floor: candidate.floor,
+    source: candidate.source,
+    distanceMeters: candidate.distanceMeters, attributes: candidate.attributes,
+  };
+}
+
+/**
+ * One served set, whichever question is asked: the rows of the three tables
+ * inside `radiusMeters` of the point become one candidate each, after source
+ * corrections and the read-time twin rule. Shared by the nearby search and the
+ * trip area (KAN-600), so a place is served or hidden the same way in both.
+ */
+function assembleNearbyCandidates(
+  rows: OvertureCandidateRow[],
+  curatedRows: CuratedCandidateRow[],
+  multibancoRows: MultibancoCandidateRow[],
+  lat: number,
+  lng: number,
+  radiusMeters: number,
+  /** Only rows of these types take part in the twin rule: a place nobody asked for must not hide one somebody did. */
+  typeScope?: ReadonlySet<string>,
+): Map<string, NearbyCandidate> {
+  const candidates = new Map<string, NearbyCandidate>();
+  for (const row of rows) {
+    if (row.correction_visible === 0) continue;
+    const distanceMeters = haversineMeters(lat, lng, row.lat, row.lng);
+    if (distanceMeters > radiusMeters) continue;
+    const candidateKey = `overture:${row.overture_id}`;
+    const existing = candidates.get(candidateKey);
+    if (existing) {
+      existing.matchedTypes.add(row.matched_type);
+      if (row.attribute_dimension && row.attribute_value) {
+        const values = existing.attributes[row.attribute_dimension] ??= [];
+        if (!values.includes(row.attribute_value)) values.push(row.attribute_value);
+      }
+    } else {
+      candidates.set(candidateKey, {
+        poi_id: row.overture_id,
+        name: row.correction_name_override ?? row.name, lat: row.lat, lng: row.lng,
+        name_local: row.correction_name_override ? null : row.name_local,
+        name_local_lang: row.correction_name_override ? null : row.name_local_lang,
+        names: row.correction_name_override ? {} : parseSourceNames(row.names_json),
+        country_code: row.country_code, area_name: row.area_name,
+        primary_poi_type: row.primary_poi_type, brand: row.brand,
+        // Overture carries no equivalent of Foursquare's display category
+        // label, and inventing one from the type would be a claim the source
+        // does not make.
+        category_label: null, address: row.address, floor: row.floor,
+        open_min: row.open_min, close_min: row.close_min,
+        source: 'overture',
+        dedupeName: row.correction_dedupe_name_override ?? row.dedupe_name,
+        distanceMeters, attributes: row.attribute_dimension && row.attribute_value
+          ? { [row.attribute_dimension]: [row.attribute_value] }
+          : {},
+        matchedTypes: new Set([row.matched_type]),
+        rawCategoryLabels: null, demoZone: false,
+      });
+    }
+  }
+
+  for (const row of curatedRows) {
+    const distanceMeters = haversineMeters(lat, lng, row.lat, row.lng);
+    if (distanceMeters > radiusMeters) continue;
+    const candidateKey = `curated:${row.poi_id}`;
+    // A `poi_type` attribute is the row's second type (KAN-433), not a
+    // subtype the app filters on: it widens matchedTypes, so the row lands
+    // in that request's bucket once, and stays out of `attributes`.
+    const extraType = row.attribute_dimension === CURATED_EXTRA_TYPE_DIMENSION ? row.attribute_value : null;
+    const existing = candidates.get(candidateKey);
+    if (existing) {
+      if (extraType) {
+        existing.matchedTypes.add(extraType);
+      } else if (row.attribute_dimension && row.attribute_value) {
+        const values = existing.attributes[row.attribute_dimension] ??= [];
+        if (!values.includes(row.attribute_value)) values.push(row.attribute_value);
+      }
+    } else {
+      candidates.set(candidateKey, {
+        poi_id: row.poi_id, name: row.name, lat: row.lat, lng: row.lng,
+        name_local: row.name_local, name_local_lang: row.name_local_lang,
+        names: parseSourceNames(row.names_json), country_code: row.country_code, area_name: row.area_name,
+        primary_poi_type: row.primary_poi_type, brand: row.brand, category_label: null,
+        // Community rows do not carry curated hours yet: NULL keeps KAN-318's
+        // safe always-open behaviour rather than hiding an approved POI.
+        address: row.address, floor: row.floor,
+        open_min: null, close_min: null, source: 'community', dedupeName: row.dedupe_name,
+        distanceMeters, attributes: row.attribute_dimension && row.attribute_value && !extraType
+          ? { [row.attribute_dimension]: [row.attribute_value] }
+          : {},
+        matchedTypes: new Set(extraType ? [row.primary_poi_type, extraType] : [row.primary_poi_type]),
+        rawCategoryLabels: null, demoZone: false,
+      });
+    }
+  }
+
+  for (const row of multibancoRows) {
+    const distanceMeters = haversineMeters(lat, lng, row.lat, row.lng);
+    if (distanceMeters > radiusMeters) continue;
+    candidates.set(`multibanco:${row.source_id}`, {
+      poi_id: row.source_id, name: row.name, lat: row.lat, lng: row.lng, area_name: row.area_name,
+      primary_poi_type: row.primary_poi_type, brand: null, category_label: null, address: row.address,
+      open_min: null, close_min: null, floor: null, source: 'multibanco', dedupeName: row.dedupe_name,
+      distanceMeters, attributes: {}, matchedTypes: new Set([row.primary_poi_type]), rawCategoryLabels: null,
+      demoZone: row.is_demo_zone === 1,
+    });
+  }
+
+  if (typeScope) {
+    for (const [key, candidate] of candidates) {
+      if (![...candidate.matchedTypes].some(type => typeScope.has(type))) candidates.delete(key);
+    }
+  }
+
+  // Official MULTIBANCO precedence, then the read-time twin rule (see
+  // duplicateSuppression.ts). Shared with the venue inventory (KAN-382).
+  suppressDuplicates(candidates);
+  return candidates;
+}
+
 async function queryNearbyPoiDb(
   db: D1Database,
   lat: number,
@@ -1464,96 +1625,7 @@ async function queryNearbyPoiDb(
   const d1Ms = performance.now() - d1StartedAt;
 
   const filteringStartedAt = performance.now();
-  const candidates = new Map<string, NearbyPoi & {
-    dedupeName: string; matchedTypes: Set<string>; rawCategoryLabels: string | null; demoZone: boolean;
-  }>();
-  for (const row of rows) {
-    if (row.correction_visible === 0) continue;
-    const distanceMeters = haversineMeters(lat, lng, row.lat, row.lng);
-    if (distanceMeters > radiusMeters) continue;
-    const candidateKey = `overture:${row.overture_id}`;
-    const existing = candidates.get(candidateKey);
-    if (existing) {
-      existing.matchedTypes.add(row.matched_type);
-      if (row.attribute_dimension && row.attribute_value) {
-        const values = existing.attributes[row.attribute_dimension] ??= [];
-        if (!values.includes(row.attribute_value)) values.push(row.attribute_value);
-      }
-    } else {
-      candidates.set(candidateKey, {
-        poi_id: row.overture_id,
-        name: row.correction_name_override ?? row.name, lat: row.lat, lng: row.lng,
-        name_local: row.correction_name_override ? null : row.name_local,
-        name_local_lang: row.correction_name_override ? null : row.name_local_lang,
-        names: row.correction_name_override ? {} : parseSourceNames(row.names_json),
-        country_code: row.country_code, area_name: row.area_name,
-        primary_poi_type: row.primary_poi_type, brand: row.brand,
-        // Overture carries no equivalent of Foursquare's display category
-        // label, and inventing one from the type would be a claim the source
-        // does not make.
-        category_label: null, address: row.address, floor: row.floor,
-        open_min: row.open_min, close_min: row.close_min,
-        source: 'overture',
-        dedupeName: row.correction_dedupe_name_override ?? row.dedupe_name,
-        distanceMeters, attributes: row.attribute_dimension && row.attribute_value
-          ? { [row.attribute_dimension]: [row.attribute_value] }
-          : {},
-        matchedTypes: new Set([row.matched_type]),
-        rawCategoryLabels: null, demoZone: false,
-      });
-    }
-  }
-
-  for (const row of curatedRows) {
-    const distanceMeters = haversineMeters(lat, lng, row.lat, row.lng);
-    if (distanceMeters > radiusMeters) continue;
-    const candidateKey = `curated:${row.poi_id}`;
-    // A `poi_type` attribute is the row's second type (KAN-433), not a
-    // subtype the app filters on: it widens matchedTypes, so the row lands
-    // in that request's bucket once, and stays out of `attributes`.
-    const extraType = row.attribute_dimension === CURATED_EXTRA_TYPE_DIMENSION ? row.attribute_value : null;
-    const existing = candidates.get(candidateKey);
-    if (existing) {
-      if (extraType) {
-        existing.matchedTypes.add(extraType);
-      } else if (row.attribute_dimension && row.attribute_value) {
-        const values = existing.attributes[row.attribute_dimension] ??= [];
-        if (!values.includes(row.attribute_value)) values.push(row.attribute_value);
-      }
-    } else {
-      candidates.set(candidateKey, {
-        poi_id: row.poi_id, name: row.name, lat: row.lat, lng: row.lng,
-        name_local: row.name_local, name_local_lang: row.name_local_lang,
-        names: parseSourceNames(row.names_json), country_code: row.country_code, area_name: row.area_name,
-        primary_poi_type: row.primary_poi_type, brand: row.brand, category_label: null,
-        // Community rows do not carry curated hours yet: NULL keeps KAN-318's
-        // safe always-open behaviour rather than hiding an approved POI.
-        address: row.address, floor: row.floor,
-        open_min: null, close_min: null, source: 'community', dedupeName: row.dedupe_name,
-        distanceMeters, attributes: row.attribute_dimension && row.attribute_value && !extraType
-          ? { [row.attribute_dimension]: [row.attribute_value] }
-          : {},
-        matchedTypes: new Set(extraType ? [row.primary_poi_type, extraType] : [row.primary_poi_type]),
-        rawCategoryLabels: null, demoZone: false,
-      });
-    }
-  }
-
-  for (const row of multibancoRows) {
-    const distanceMeters = haversineMeters(lat, lng, row.lat, row.lng);
-    if (distanceMeters > radiusMeters) continue;
-    candidates.set(`multibanco:${row.source_id}`, {
-      poi_id: row.source_id, name: row.name, lat: row.lat, lng: row.lng, area_name: row.area_name,
-      primary_poi_type: row.primary_poi_type, brand: null, category_label: null, address: row.address,
-      open_min: null, close_min: null, floor: null, source: 'multibanco', dedupeName: row.dedupe_name,
-      distanceMeters, attributes: {}, matchedTypes: new Set([row.primary_poi_type]), rawCategoryLabels: null,
-      demoZone: row.is_demo_zone === 1,
-    });
-  }
-
-  // Official MULTIBANCO precedence, then the read-time twin rule (see
-  // duplicateSuppression.ts). Shared with the venue inventory (KAN-382).
-  suppressDuplicates(candidates);
+  const candidates = assembleNearbyCandidates(rows, curatedRows, multibancoRows, lat, lng, radiusMeters);
 
   const candidateCounts = { overture: 0, community: 0, openstreetmap: 0, multibanco: 0 };
   for (const candidate of candidates.values()) {
@@ -1565,22 +1637,7 @@ async function queryNearbyPoiDb(
   const result = Object.fromEntries(requestedSearches.map(request => [request.key, [] as NearbyPoi[]])) as Record<string, NearbyPoi[]>;
   const nearestCandidates = [...candidates.values()].sort((a, b) => a.distanceMeters - b.distanceMeters);
   for (const candidate of nearestCandidates) {
-    const poi: NearbyPoi = {
-      poi_id: candidate.poi_id,
-      name: candidate.name, lat: candidate.lat, lng: candidate.lng,
-      // Keep missing translations NULL in D1; the API falls back to the
-      // source name when there is no separate local-language name.
-      name_local: candidate.name_local?.trim() || candidate.name,
-      name_local_lang: candidate.name_local_lang ?? null,
-      names: candidate.names ?? {}, country_code: candidate.country_code ?? null,
-      area_name: candidate.area_name ?? null,
-      primary_poi_type: candidate.primary_poi_type, brand: candidate.brand,
-      category_label: candidate.category_label, address: candidate.address,
-      open_min: candidate.open_min, close_min: candidate.close_min,
-      floor: candidate.floor,
-      source: candidate.source,
-      distanceMeters: candidate.distanceMeters, attributes: candidate.attributes,
-    };
+    const poi = toNearbyPoi(candidate);
     for (let index = 0; index < requestedSearches.length; index++) {
       const request = requestedSearches[index];
       if (result[request.key].length >= limitPerRequest) continue;
@@ -1604,6 +1661,156 @@ async function queryNearbyPoiDb(
       resultCount,
     },
   };
+}
+
+/** The farthest a trip area may reach: the largest size the planner offers. */
+export const AREA_MAX_RADIUS_METERS = 15_000;
+/** The most geohash cells (about 4 x 5 km each) one request answers. */
+const AREA_PAGE_CELLS = 4;
+/** A request stops taking more cells once it holds this many places: a dense city cell is a page of its own, an empty countryside one is not worth a round trip. */
+const AREA_PAGE_PLACES = 1500;
+const AREA_MAX_TYPES = 600;
+/** How far past a cell's edge its neighbours' rows are read, so the twin rule sees a twin on the other side. */
+const AREA_TWIN_MARGIN_METERS = MANUAL_POI_DUPLICATE_DISTANCE_METERS * 2;
+
+interface AreaQueryResult {
+  results: Record<string, NearbyPoi[]>;
+  /** Where the next request starts; null when this was the last page. */
+  nextCursor: number | null;
+}
+
+/**
+ * KAN-600. The places inside a circle, for the Trip planner's offline area:
+ * the same served set as the nearby search (same tables, same corrections,
+ * same twin rule, same related types) without its per-request limit, answered
+ * a few geohash cells at a time. A page ends after at most AREA_PAGE_CELLS
+ * cells, or sooner once it holds AREA_PAGE_PLACES places, so a dense city is
+ * read a cell at a time. Types are matched here rather than in SQL, so the
+ * whole catalogue costs three queries a cell and never reaches D1's bound
+ * variable limit.
+ */
+async function queryAreaPoiDb(
+  db: D1Database,
+  lat: number,
+  lng: number,
+  radiusMeters: number,
+  types: string[],
+  cursor: number,
+): Promise<AreaQueryResult> {
+  const cells = areaCellPrefixes(lat, lng, radiusMeters);
+  const results = Object.fromEntries(types.map(type => [type, [] as NearbyPoi[]])) as Record<string, NearbyPoi[]>;
+  const relations = await loadTypeRelations(db);
+  const relatedTypes = types.map(type => (Object.hasOwn(relations, type) ? relations[type] : [type]));
+  const typeScope = new Set(relatedTypes.flat());
+
+  let next = cursor;
+  let placesInPage = 0;
+  while (next < cells.length && next - cursor < AREA_PAGE_CELLS && placesInPage < AREA_PAGE_PLACES) {
+    const cell = cells[next];
+    // The twin rule looks across a cell's edge, so each cell is read with a
+    // margin of its neighbours' rows (AREA_TWIN_MARGIN_METERS wide) and only
+    // the places that stand inside the cell are kept: a pair split by the
+    // edge is judged the same wherever the pages are cut.
+    const bounds = geohashPrefixBounds(cell);
+    const marginLat = AREA_TWIN_MARGIN_METERS / 111_195;
+    const marginLng = marginLat / Math.max(0.01, Math.cos((Math.max(Math.abs(bounds.latMin), Math.abs(bounds.latMax)) * Math.PI) / 180));
+    // Only curated and MULTIBANCO rows ever suppress a twin (Overture is only
+    // suppressed), and those tables are small. Overture is read for its own
+    // cell alone: a halo of Overture rows would be nine times the reads and
+    // overloads D1 on a dense area.
+    const halo = neighborPrefixes((bounds.latMin + bounds.latMax) / 2, (bounds.lngMin + bounds.lngMax) / 2, 5, AREA_TWIN_MARGIN_METERS);
+    const ranges = [
+      ...halo.flatMap(prefix => [prefix, `${prefix}~`]),
+      bounds.latMin - marginLat, bounds.latMax + marginLat, bounds.lngMin - marginLng, bounds.lngMax + marginLng,
+    ];
+    const within = (column: string) => {
+      const table = column.split('.')[0];
+      return `(${halo.map(() => `(${column} >= ? AND ${column} < ?)`).join(' OR ')})
+         AND ${table}.lat BETWEEN ? AND ? AND ${table}.lng BETWEEN ? AND ?`;
+    };
+    const ownCell = (column: string) => `${column} >= ? AND ${column} < ?`;
+    // The unary + on retired_in_release keeps SQLite on the geohash index: left
+    // alone it walks every non-retired Overture row in the country, five times
+    // the reads on a dense cell.
+    const [{ results: rows }, { results: curatedRows }, { results: multibancoRows }] = await Promise.all([
+      db.prepare(
+        // Keep this SELECT in step with queryNearbyPoiDb's.
+        `SELECT overture_poi.overture_id, overture_poi.dedupe_name, overture_poi.name,
+              overture_poi.name_local, overture_poi.name_local_lang,
+              overture_poi.names_json, overture_poi.country_code,
+              overture_poi.lat, overture_poi.lng, overture_poi.primary_poi_type,
+              overture_poi.brand, overture_poi.address, overture_poi.floor,
+              overture_poi.open_min, overture_poi.close_min, overture_area.name AS area_name,
+              overture_poi_type.poi_type AS matched_type,
+              overture_poi_attribute.dimension AS attribute_dimension,
+              overture_poi_attribute.value AS attribute_value,
+              overture_correction.visible AS correction_visible,
+              overture_correction.name_override AS correction_name_override,
+              overture_correction.dedupe_name_override AS correction_dedupe_name_override
+       FROM overture_poi
+       INNER JOIN overture_poi_type ON overture_poi_type.overture_id = overture_poi.overture_id
+       LEFT JOIN overture_poi_attribute ON overture_poi_attribute.overture_id = overture_poi.overture_id
+         AND overture_poi_attribute.dimension IN ('food_cuisine', 'store_kind', 'financial_service_kind')
+       LEFT JOIN poi_source_correction AS overture_correction
+         ON overture_correction.source = 'overture' AND overture_correction.source_id = overture_poi.overture_id
+       LEFT JOIN area AS overture_area ON overture_area.area_id = overture_poi.area_id
+       WHERE +overture_poi.retired_in_release IS NULL AND ${ownCell('overture_poi.geohash')}`,
+      ).bind(cell, `${cell}~`).all<OvertureCandidateRow>(),
+      db.prepare(
+        `SELECT curated_poi.poi_id, curated_poi.dedupe_name, curated_poi.name,
+              curated_poi.name_local, curated_poi.name_local_lang,
+              curated_poi.names_json, curated_poi.country_code,
+              curated_poi.lat, curated_poi.lng,
+              curated_poi.primary_poi_type, curated_poi.brand, curated_poi.address, curated_poi.floor,
+              curated_area.name AS area_name,
+              curated_poi_attribute.dimension AS attribute_dimension, curated_poi_attribute.value AS attribute_value
+       FROM curated_poi
+       LEFT JOIN curated_poi_attribute ON curated_poi_attribute.poi_id = curated_poi.poi_id
+       LEFT JOIN area AS curated_area ON curated_area.area_id = curated_poi.area_id
+       WHERE curated_poi.status = 'active'
+         AND curated_poi.poi_id NOT LIKE 'multibanco:%'
+         AND ${within('curated_poi.geohash')}`,
+      ).bind(...ranges).all<CuratedCandidateRow>(),
+      db.prepare(
+        `SELECT multibanco_poi.source_id, multibanco_poi.dedupe_name, multibanco_poi.name, multibanco_poi.lat,
+                multibanco_poi.lng, multibanco_poi.primary_poi_type, multibanco_poi.address, multibanco_poi.is_demo_zone,
+                multibanco_area.name AS area_name
+         FROM multibanco_poi
+         LEFT JOIN area AS multibanco_area ON multibanco_area.area_id = multibanco_poi.area_id
+         WHERE ${within('multibanco_poi.geohash')}`,
+      ).bind(...ranges).all<MultibancoCandidateRow>(),
+    ]);
+
+    const candidates = assembleNearbyCandidates(rows, curatedRows, multibancoRows, lat, lng, radiusMeters, typeScope);
+    const owned = [...candidates.values()].filter(candidate => encodeGeohash(candidate.lat, candidate.lng, 5) === cell);
+    placesInPage += owned.length;
+    for (const candidate of owned.sort((x, y) => x.distanceMeters - y.distanceMeters)) {
+      const poi = toNearbyPoi(candidate);
+      for (let index = 0; index < types.length; index++) {
+        if (relatedTypes[index].some(type => candidate.matchedTypes.has(type))) results[types[index]].push(poi);
+      }
+    }
+    next += 1;
+  }
+  return { results, nextCursor: next < cells.length ? next : null };
+}
+
+function parseAreaBody(body: unknown): Response | { lat: number; lng: number; radius: number; types: string[]; cursor: number } {
+  const input = body as Record<string, unknown> | null;
+  if (!input || typeof input !== 'object') return json({ error: 'body must be a JSON object' }, 400);
+  const { lat, lng, radius, types, cursor = 0 } = input;
+  if (typeof lat !== 'number' || !Number.isFinite(lat) || lat < -90 || lat > 90) return json({ error: 'lat must be a finite number between -90 and 90' }, 400);
+  if (typeof lng !== 'number' || !Number.isFinite(lng) || lng < -180 || lng > 180) return json({ error: 'lng must be a finite number between -180 and 180' }, 400);
+  if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0 || radius > AREA_MAX_RADIUS_METERS) {
+    return json({ error: `radius must be a finite positive number <= ${AREA_MAX_RADIUS_METERS}` }, 400);
+  }
+  if (!Array.isArray(types) || types.length === 0 || types.length > AREA_MAX_TYPES
+    || types.some(type => typeof type !== 'string' || type.length === 0 || type.length > 64)) {
+    return json({ error: `types must be 1-${AREA_MAX_TYPES} non-empty strings` }, 400);
+  }
+  if (typeof cursor !== 'number' || !Number.isSafeInteger(cursor) || cursor < 0) return json({ error: 'cursor must be a non-negative integer' }, 400);
+  if (areaCellPrefixes(lat, lng, radius).length > MAX_AREA_CELLS) return json({ error: 'area is too large' }, 400);
+  return { lat, lng, radius, types: [...new Set(types as string[])], cursor };
 }
 
 function jsonWithServerTiming(data: unknown, timings: Record<string, number>): Response {
@@ -3515,6 +3722,18 @@ export default {
         { results, placeName: areaNameForClient(place) },
         { d1: timings.d1Ms, filter: timings.filterMs, total: totalMs },
       );
+    }
+
+    // POST /poi/area — the places inside a circle, a few geohash cells at a
+    // time, for the Trip planner's offline area (KAN-600). The answer is the
+    // nearby search's served set; `nextCursor` names where the next request
+    // starts and is null on the last page.
+    if (url.pathname === '/poi/area' && request.method === 'POST') {
+      const limited = await enforceUserRateLimit(caller, env.POI_AREA_RATE_LIMITER, 'poiArea');
+      if (limited) return limited;
+      const parsed = parseAreaBody(await request.json().catch(() => null));
+      if (parsed instanceof Response) return parsed;
+      return json(await queryAreaPoiDb(env.REGISTRY_DB, parsed.lat, parsed.lng, parsed.radius, parsed.types, parsed.cursor));
     }
 
     // POST /poi/areas — which areas near a point hold the chosen place types close

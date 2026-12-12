@@ -216,7 +216,6 @@ const en = {
     datesSkip:     "I'll skip the dates",
     radiusTown:          'Just the town',
     radiusTownAndAround: 'Town and around',
-    radiusRegion:        'The whole region',
     /** The pre-download "one honest line" — untilDate is set only for a dated trip. */
     sizeEstimateLine: (mb: string, untilDate?: string) =>
       untilDate
@@ -230,6 +229,16 @@ const en = {
     downloadingLabel: 'Learning the area…',
     downloadErrorToast: "Couldn't learn this area — check your connection and try again.",
     downloadSuccessToast: (destination: string) => `Got it — I know ${destination} now.`,
+    /** The download runs on its own once it has started; the user moves on. */
+    downloadStartedToast: (destination: string) => `I'm learning ${destination}. I'll tell you when I know it.`,
+    downloadReadyTitle: (destination: string) => `I know ${destination} now`,
+    downloadReadyBody: "I'll find the places there even without a connection.",
+    downloadFailedBody: (destination: string) => `I couldn't finish learning ${destination}. Open the trip to try again.`,
+    learningLine: "I'm learning this area.",
+    learnFailedLine: "I couldn't finish learning this area.",
+    learnRetry: 'Try again',
+    learnRetryA11y: (destination: string) => `Try learning ${destination} again`,
+    downloadChannel: "Places I'm learning",
     editDatesSuccessToast: (destination: string) => `Dates updated for ${destination}.`,
     editRadiusSuccessToast: (destination: string) => `Area updated for ${destination}.`,
     changeDatesTitle: 'Change the dates',
@@ -1804,7 +1813,6 @@ const ptPT: typeof en = {
     datesSkip:     'Vou saltar as datas',
     radiusTown:          'Só a cidade',
     radiusTownAndAround: 'Cidade e arredores',
-    radiusRegion:        'A região toda',
     sizeEstimateLine: (mb: string, untilDate?: string) =>
       untilDate
         ? `Cerca de ${mb} — vou saber até ${untilDate}.`
@@ -1817,6 +1825,15 @@ const ptPT: typeof en = {
     downloadingLabel: 'A aprender a zona…',
     downloadErrorToast: 'Não consegui aprender esta zona — verifica a tua ligação e tenta outra vez.',
     downloadSuccessToast: (destination: string) => `Entendido — já conheço ${destination}.`,
+    downloadStartedToast: (destination: string) => `Estou a aprender ${destination}. Aviso-te quando a conhecer.`,
+    downloadReadyTitle: (destination: string) => `Já conheço ${destination}`,
+    downloadReadyBody: 'Encontro os sítios aí mesmo sem ligação.',
+    downloadFailedBody: (destination: string) => `Não consegui acabar de aprender ${destination}. Abre a viagem para tentar outra vez.`,
+    learningLine: 'Estou a aprender esta zona.',
+    learnFailedLine: 'Não consegui acabar de aprender esta zona.',
+    learnRetry: 'Tentar outra vez',
+    learnRetryA11y: (destination: string) => `Tentar aprender ${destination} outra vez`,
+    downloadChannel: 'Zonas que estou a aprender',
     editDatesSuccessToast: (destination: string) => `Datas atualizadas para ${destination}.`,
     editRadiusSuccessToast: (destination: string) => `Zona atualizada para ${destination}.`,
     changeDatesTitle: 'Alterar as datas',

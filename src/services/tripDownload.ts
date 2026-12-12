@@ -28,12 +28,17 @@ import { searchOsmPlacesStrict } from './osmPlaces';
 import { writeTripAreaPlaces, HABITAT_BYTES_PER_ROW } from './habitatCache';
 import { updateTrip } from './firestore/trips';
 import { todayISO } from '../utils/date';
-import { cloudflareCoverageProxy } from './cloudflarePoiFunctions';
-import { importCloudflareTripExport } from './cloudflareTripExport';
+import { cloudflareAreaProxy, cloudflareCoverageProxy, type PoiAreaResponse } from './cloudflarePoiFunctions';
+import type { RestaurantFoodType } from './restaurantFoodTypes';
+import type { StoreSubtype } from './storeSubtypes';
+import type { FinancialServiceKind } from './financialServiceKinds';
+import { PoiApiError } from './poiApi';
+import { placeSourceRef } from './placeIdentity';
+import type { PlaceCandidate } from './habitatCache';
 // ─── Radius presets ───────────────────────────────────────────────────────────
 
 /**
- * The 3 area-size presets offered in the Trip Planner flow.
+ * The 2 area-size presets offered in the Trip Planner flow.
  * No `label` here on purpose (KAN-252 review) — COPY is language-dynamic, and
  * this is a module-scope constant evaluated once at import time. Reading
  * COPY.* here would freeze the label in whatever language was active on
@@ -43,8 +48,9 @@ import { importCloudflareTripExport } from './cloudflareTripExport';
 export const TRIP_RADIUS_PRESETS: { key: TripRadiusPreset; radiusMeters: number }[] = [
   { key: 'town',            radiusMeters: 5_000 },  // == HABITAT_RADIUS_M — the same "walkable metro area" assumption already validated by the opportunistic habitat cache
   { key: 'town_and_around', radiusMeters: 15_000 },
-  { key: 'region',          radiusMeters: 40_000 },
 ];
+/** The widest area any size offers; no trip is learned wider. */
+export const TRIP_MAX_RADIUS_METERS = Math.max(...TRIP_RADIUS_PRESETS.map(preset => preset.radiusMeters));
 
 export function getAreaDownloadPoiTypes(): string[] {
   return [...new Set([
@@ -213,7 +219,6 @@ export async function downloadTripArea(
 
 export type TripDownloadResult = {
   placesWritten: number;
-  cloudflareExport?: NonNullable<Trip['cloudflareExport']>;
 };
 
 /**
@@ -233,37 +238,94 @@ export async function getCloudflareTripExportSize(
   }
 }
 
-/** Cloudflare is preferred for covered destinations; every unavailable or
- * failed export falls back to the established OSM path without touching the
- * existing cache until a complete replacement is ready. */
+/** A page holds at least one of the Worker's cells and a circle has at most 400 of them (MAX_AREA_CELLS): a cursor that never ends stops here. */
+const AREA_MAX_PAGES = 400;
+
+/**
+ * KAN-600 — reads a trip's area from Brush's own API: every place of every
+ * supported type inside the circle, a few geohash cells a page, then written to
+ * the cache in one replacement. Nothing is written until every page has
+ * arrived, so a failure part-way leaves an existing area exactly as it was.
+ *
+ * The API's answer is final (an empty circle included): it is not an error to
+ * ask and be told nothing is there, but an area with no places at all is
+ * reported as a failed download rather than saved as an empty trip, as the
+ * Overpass path always did. (An area the API has never imported is KAN-605.)
+ */
+export async function downloadTripAreaFromApi(
+  center: { lat: number; lng: number },
+  radiusMeters: number,
+  cacheAreaId: string,
+  expiresAt: number,
+  onStarted?: () => void,
+): Promise<number> {
+  const poiTypes = getAreaDownloadPoiTypes();
+  const places = new Map<string, PlaceCandidate>();
+  let cursor: number | null = 0;
+  for (let page = 0; cursor !== null; page++) {
+    if (page >= AREA_MAX_PAGES) { throw new Error('Area download did not end'); }
+    const answer: PoiAreaResponse = await cloudflareAreaProxy(center.lat, center.lng, radiusMeters, poiTypes, cursor);
+    // The API accepted the request and answered: the download has started.
+    if (page === 0) { onStarted?.(); }
+    for (const poiType of poiTypes) {
+      for (const place of answer.results[poiType] ?? []) {
+        places.set(`${poiType}|${place.poi_id}`, {
+          poiType,
+          name:                  place.name,
+          nameLocal:             place.name_local,
+          nameLocalLang:         place.name_local_lang,
+          names:                 place.names,
+          countryCode:           place.country_code,
+          lat:                   place.lat,
+          lng:                   place.lng,
+          source:                placeSourceRef(place.poi_id, 'cloudflare', place.source),
+          brand:                 place.brand,
+          areaName:              place.area_name ?? null,
+          floor:                 place.floor ?? null,
+          openMin:               place.open_min,
+          closeMin:              place.close_min,
+          restaurantFoodType:    place.attributes?.food_cuisine?.[0] as RestaurantFoodType | undefined,
+          storeSubtype:          place.attributes?.store_kind?.[0] as StoreSubtype | undefined,
+          financialServiceKinds: place.attributes?.financial_service_kind as FinancialServiceKind[] | undefined,
+        });
+      }
+    }
+    cursor = answer.nextCursor;
+  }
+  if (places.size === 0) { throw new Error('Area download returned no places'); }
+  return writeTripAreaPlaces(cacheAreaId, expiresAt, [...places.values()]);
+}
+
+/** The API could not be reached at all (no network, a timeout) — not an answer from it, whatever that answer says. */
+function isTransportFailure(error: unknown): boolean {
+  if (error instanceof PoiApiError) { return false; }
+  // React Native's fetch rejects an unreachable host with `TypeError: Network request failed`
+  // and a timeout (our AbortController) with an AbortError. Any other error is a bug or an
+  // answer, and must not be hidden behind a fallback.
+  if (error instanceof TypeError) { return /network/i.test(error.message); }
+  return error instanceof Error && error.name === 'AbortError';
+}
+
+/**
+ * Brush's own API first (KAN-600). Overpass answers only when the API cannot be
+ * reached, never because it said something unwelcome: the POI data chain.
+ * Either way nothing in the cache changes until a complete replacement is ready.
+ */
 export async function downloadTripAreaWithCloudflare(
   center: { lat: number; lng: number },
   radiusMeters: number,
   cacheAreaId: string,
   expiresAt: number,
-  cachedExport?: Trip['cloudflareExport'],
+  /** Called once the download has started: the API answered its first page, or the OSM fallback began. */
+  onStarted?: () => void,
 ): Promise<TripDownloadResult> {
   try {
-    const coverage = await cloudflareCoverageProxy(center.lat, center.lng);
-    if (coverage.status === 'ready' && coverage.placeId && coverage.buildId) {
-      if (
-        cachedExport?.placeId === coverage.placeId
-        && cachedExport.buildId === coverage.buildId
-        && cachedExport.radiusMeters >= radiusMeters
-      ) {
-        return { placesWritten: 0, cloudflareExport: cachedExport };
-      }
-      const placesWritten = await importCloudflareTripExport(
-        coverage.placeId, center, radiusMeters, cacheAreaId, expiresAt, getAreaDownloadPoiTypes(),
-      );
-      return {
-        placesWritten,
-        cloudflareExport: { placeId: coverage.placeId, buildId: coverage.buildId, radiusMeters, downloadedAt: Date.now() },
-      };
-    }
+    return { placesWritten: await downloadTripAreaFromApi(center, radiusMeters, cacheAreaId, expiresAt, onStarted) };
   } catch (error) {
-    console.warn('[tripDownload] Cloudflare export failed; falling back to OSM', error);
+    if (!isTransportFailure(error)) { throw error; }
+    console.warn('[tripDownload] Brush API unreachable; falling back to OSM', error);
   }
+  onStarted?.();
   return { placesWritten: await downloadTripArea(center, radiusMeters, cacheAreaId, expiresAt) };
 }
 
@@ -277,14 +339,20 @@ export async function refreshTripArea(
   trip: Trip,
 ): Promise<void> {
   const expiresAt = computeTripExpiresAt(trip.endDate);
-  const result = await downloadTripAreaWithCloudflare(
+  // A trip saved with the old "whole region" size stores a radius no size offers
+  // any more, and the API does not answer it: it is learned at the largest size.
+  const areaRadius = Math.min(trip.areaRadius, TRIP_MAX_RADIUS_METERS);
+  await downloadTripAreaWithCloudflare(
     { lat: trip.centerLat, lng: trip.centerLng },
-    trip.areaRadius,
+    areaRadius,
     trip.cacheAreaId,
     expiresAt,
-    trip.cloudflareExport,
   );
-  await updateTrip(uid, trip.id, { expiresAt, preRefreshedAt: Date.now(), cloudflareExport: result.cloudflareExport });
+  await updateTrip(uid, trip.id, {
+    expiresAt,
+    preRefreshedAt: Date.now(),
+    ...(areaRadius !== trip.areaRadius ? { areaRadius } : {}),
+  });
 }
 
 /**

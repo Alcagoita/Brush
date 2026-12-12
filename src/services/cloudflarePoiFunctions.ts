@@ -120,6 +120,26 @@ export function cloudflarePoiAllProxy(
   });
 }
 
+/** A page of a trip area is thousands of places, so it gets a longer transport budget than a nearby search. */
+const POI_AREA_TIMEOUT_MS = 30_000;
+
+/** KAN-600 — one page of the places inside a circle. `nextCursor` is null on the last page. */
+export interface PoiAreaResponse {
+  results: PoiAllResponse['results'];
+  nextCursor: number | null;
+}
+
+/** KAN-600 — POST /poi/area: the Trip planner's offline area, a few geohash cells at a time. */
+export function cloudflareAreaProxy(
+  lat: number,
+  lng: number,
+  radiusMeters: number,
+  types: string[],
+  cursor: number,
+): Promise<PoiAreaResponse> {
+  return poiApiPost<PoiAreaResponse>('/poi/area', { lat, lng, radius: radiusMeters, types, cursor }, POI_AREA_TIMEOUT_MS);
+}
+
 /** KAN-346 — records demand for an uncovered location. See searchNearbyPlacesCloudflare (maps.ts) for the deduped fire-and-forget caller. */
 export function cloudflareRequestCoverageProxy(lat: number, lng: number): Promise<RequestCoverageResponse> {
   return poiApiPost<RequestCoverageResponse>('/coverage/request', { lat, lng });

@@ -25,6 +25,7 @@ import { spacing, radius as radii } from '../theme/tokens';
 import { ChevronLeftIcon, SuitcaseIcon, CloudOffIcon, RefreshIcon } from '../components/AppIcon';
 import { usePlacesIKnow } from '../hooks/usePlacesIKnow';
 import { formatTripSizeMb } from '../services/tripDownload';
+import { isTripAreaDownloading, useTripAreasLearning } from '../services/tripAreaLearning';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { Trip } from '../types';
 import { COPY } from '../constants/copy';
@@ -44,6 +45,7 @@ export default function PlacesIKnowScreen() {
   const insets = useSafeAreaInsets();
 
   const { loading, habitatSizeBytes, trips, refresh, refreshingTripId, refreshTrip, deleteTrip } = usePlacesIKnow();
+  useTripAreasLearning(); // a trip learning from the Trips list shows its spinner here too
   const [refreshing, setRefreshing] = useState(false);
 
   const onPullToRefresh = async () => {
@@ -161,7 +163,7 @@ export default function PlacesIKnowScreen() {
                     </View>
                   )}
                 </View>
-                {refreshingTripId === trip.id ? (
+                {refreshingTripId === trip.id || isTripAreaDownloading(trip.cacheAreaId) ? (
                   <ActivityIndicator color={palette.muted} size="small" />
                 ) : (
                   <>

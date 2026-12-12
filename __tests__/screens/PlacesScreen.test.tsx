@@ -31,6 +31,7 @@ function base() {
 }
 function makeState(over: Partial<ReturnType<typeof base>> = {}) { return { ...base(), ...over }; }
 
+jest.mock('../../src/services/habitatCache', () => ({ tripAreaOnPhone: () => true }));
 jest.mock('../../src/hooks/usePlaces', () => ({ usePlaces: () => mockReturn }));
 jest.mock('../../src/theme', () => ({
   useTheme: () => ({

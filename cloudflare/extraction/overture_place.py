@@ -51,6 +51,7 @@ import worker_client
 import nominatim_client
 import extract
 import extract_overture
+import candidate_memory
 import load_overture_candidates
 import promote_overture_candidates
 from analyse_poi_candidates import paged
@@ -223,7 +224,8 @@ def map_place(place_id):
         open_build(place_id, build_id, datetime.datetime.now(datetime.timezone.utc).isoformat())
         opened = True
         stage = 'stage_candidates'
-        staged = load_overture_candidates.load(csv_path, raw_key)
+        staged = load_overture_candidates.load(
+            csv_path, raw_key, unserved=candidate_memory.read(country_code))
         stage = 'promote'
         decisions = promote_overture_candidates.run_country(PROMOTION_PAGE_SIZE, raw_key)
         stage = 'export'

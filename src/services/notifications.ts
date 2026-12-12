@@ -450,3 +450,42 @@ export async function scheduleDayMorning(options: {
     trigger,
   );
 }
+
+// ─── KAN-600: a trip area that finished learning in the background ───────────
+
+export const CHANNEL_TRIP_AREA = 'trip-area';
+
+function tripAreaNotifId(cacheAreaId: string): string {
+  return `trip-area-${cacheAreaId}`;
+}
+
+/** One quiet notice when a trip area finished (or could not finish) while the user was away. */
+export async function notifyTripAreaDone(options: {
+  cacheAreaId: string;
+  destination: string;
+  ok:          boolean;
+}): Promise<void> {
+  const { cacheAreaId, destination, ok } = options;
+
+  await notifee.createChannel({
+    id:         CHANNEL_TRIP_AREA,
+    name:       COPY.tripPlanner.downloadChannel,
+    importance: AndroidImportance.LOW,
+    vibration:  false,
+    visibility: AndroidVisibility.PUBLIC,
+  });
+
+  await notifee.displayNotification({
+    id:    tripAreaNotifId(cacheAreaId),
+    title: ok ? COPY.tripPlanner.downloadReadyTitle(destination) : destination,
+    body:  ok ? COPY.tripPlanner.downloadReadyBody : COPY.tripPlanner.downloadFailedBody(destination),
+    android: {
+      channelId:   CHANNEL_TRIP_AREA,
+      importance:  AndroidImportance.LOW,
+      pressAction: { id: 'default', launchActivity: 'default' },
+      visibility:  AndroidVisibility.PUBLIC,
+      smallIcon:   'ic_notification',
+    },
+    data: { screen: 'Today' },
+  });
+}

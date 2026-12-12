@@ -4,7 +4,7 @@
  * State/logic for the off-grid setup flow: pick a duration (defaults area
  * to current location), optionally override the area with a chosen
  * destination (reuses Trip Planner's destination autocomplete), confirm →
- * downloads the area (same downloadTripArea machinery as Trip Planner) and
+ * downloads the area (same download as Trip Planner) and
  * writes a `kind: 'offgrid'` Trip. No JSX — independently testable, same
  * split as useTripPlanner.
  */
@@ -15,7 +15,7 @@ import '@react-native-firebase/auth';
 import { searchDestinationAutocomplete } from '../services/maps';
 import type { PlaceAutocompleteSuggestion } from '../services/maps';
 import { addTrip } from '../services/firestore';
-import { downloadTripArea } from '../services/tripDownload';
+import { downloadTripAreaWithCloudflare } from '../services/tripDownload';
 import { deleteTripAreaPlaces } from '../services/habitatCache';
 import { computeOffGridExpiresAt, OFFGRID_AREA_RADIUS_M } from '../services/offGrid';
 import type { OffGridDurationKey } from '../services/offGrid';
@@ -117,7 +117,7 @@ export function useOffGridWindow(onDone: () => void): OffGridWindowState {
       const expiresAt = computeOffGridExpiresAt(duration, pickedTime);
       cacheAreaId = `og_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
-      await downloadTripArea(center, OFFGRID_AREA_RADIUS_M, cacheAreaId, expiresAt);
+      await downloadTripAreaWithCloudflare(center, OFFGRID_AREA_RADIUS_M, cacheAreaId, expiresAt);
 
       await addTrip(uid, {
         destination: destinationOverride?.name ?? COPY.offGrid.currentAreaLabel,

@@ -39,7 +39,7 @@ export default function PlacesScreen() {
   const insets = useSafeAreaInsets();
   const {
     loading, favourites, usuals, activeTrips, pastTripGroups,
-    addPlace, removePlace, removeUsual, forgetTrip,
+    addPlace, removePlace, removeUsual, forgetTrip, refreshTrip,
     waitingDays, pastDayGroups, dayTasks, forgetDay, refresh,
   } = usePlaces();
   const uid = getAuth().currentUser?.uid ?? '';
@@ -92,6 +92,7 @@ export default function PlacesScreen() {
               activeTrips={activeTrips}
               pastTripGroups={pastTripGroups}
               onForget={forgetTrip}
+              onRetryTrip={refreshTrip}
               waitingDays={waitingDays}
               pastDayGroups={pastDayGroups}
               dayTasks={dayTasks}
