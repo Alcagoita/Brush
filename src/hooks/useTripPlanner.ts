@@ -15,7 +15,7 @@ import type { PlaceAutocompleteSuggestion } from '../services/maps';
 import { addTrip, getTrip, updateTrip } from '../services/firestore';
 import { cancelTripAreaDownload, startTripAreaDownload } from '../services/tripAreaDownloads';
 import { noteTripDates } from '../services/tripDateChanges';
-import { extendAreaExpiry } from '../services/habitatCache';
+import { setAreaExpiry } from '../services/habitatCache';
 import {
   getCloudflareTripExportSize,
   computeTripExpiresAt,
@@ -39,6 +39,11 @@ function isValidIsoDate(iso: string | undefined): iso is string {
 }
 
 const AUTOCOMPLETE_DEBOUNCE_MS = 300;
+
+/** The trip is not saved with dates its places on the phone do not have. */
+function movePhoneExpiry(cacheAreaId: string, expiresAt: number): void {
+  if (setAreaExpiry(cacheAreaId, expiresAt) === false) { throw new Error('Could not update the places on the phone'); }
+}
 
 /** Map preview frame size — exported so the screen's MapView/Circle can size itself to match (see maps.ts's computeTripPreviewRegion, which zooms to keep the circle at a fixed fraction of this frame regardless of which radius preset is selected). */
 export const TRIP_PREVIEW_WIDTH = 320;
@@ -244,7 +249,7 @@ export function useTripPlanner(
       try {
         if (editInitialStep === 'dates') {
           // The phone first: the cloud write does not answer while offline.
-          extendAreaExpiry(editingTrip.cacheAreaId, expiresAt);
+          movePhoneExpiry(editingTrip.cacheAreaId, expiresAt);
           // A download still running finishes with the new dates.
           noteTripDates(editingTrip.cacheAreaId, { endDate, expiresAt });
           await updateTrip(uid, editingTrip.id, { startDate, endDate, expiresAt });
@@ -279,11 +284,11 @@ export function useTripPlanner(
           onDone();
           return;
         } else if (grewArea) {
-          extendAreaExpiry(editingTrip.cacheAreaId, expiresAt);
+          movePhoneExpiry(editingTrip.cacheAreaId, expiresAt);
           await updateTrip(uid, editingTrip.id, { expiresAt });
           setEditingTrip({ ...editingTrip, expiresAt });
         } else {
-          extendAreaExpiry(editingTrip.cacheAreaId, expiresAt);
+          movePhoneExpiry(editingTrip.cacheAreaId, expiresAt);
           await updateTrip(uid, editingTrip.id, { areaRadius: preset.radiusMeters, expiresAt });
           setEditingTrip({ ...editingTrip, areaRadius: preset.radiusMeters, expiresAt });
         }
