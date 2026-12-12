@@ -167,10 +167,10 @@ export default function PlacesIKnowScreen() {
                       </Pressable>
                     </View>
                   )}
-                  {trip.kind !== 'offgrid' && !(trip.endDate && trip.endDate < todayISO()) && (
+                  {trip.kind !== 'offgrid' && !!trip.startDate && !(trip.endDate && trip.endDate < todayISO()) && (
                     <Pressable
                       onPress={() => navigation.navigate('TripThings', { tripId: trip.id })}
-                      hitSlop={{ top: 8, bottom: 16, left: 12, right: 12 }}
+                      hitSlop={{ left: 12, right: 12 }}
                       style={styles.things}
                       accessibilityRole="button"
                       accessibilityLabel={COPY.tripThings.entryA11y(trip.destination)}>
@@ -232,7 +232,7 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: 2 },
   rowTitle: { fontSize: 15, fontFamily: 'Geist-Medium', fontWeight: '500' },
   rowSub: { fontSize: 12, fontFamily: 'Geist-Regular', fontVariant: ['tabular-nums'] },
-  things: { alignSelf: 'flex-start', marginTop: 4 },
+  things: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   inlineActions: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4 },
   inlineActionLabel: { fontSize: 12, fontFamily: 'Geist-Medium', fontWeight: '500' },
   actionDot: { fontSize: 13, fontFamily: 'Geist-Regular' },

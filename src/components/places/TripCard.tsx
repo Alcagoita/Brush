@@ -23,8 +23,9 @@ export default function TripCard({ trip, nextUp, palette, onEditDates, onEditAre
   onRetry?: () => void;
   onThings: () => void;
 }) {
-  // KAN-602: a finished trip takes nothing new; it would leave at once.
-  const open = trip.kind !== 'offgrid' && !(trip.endDate && trip.endDate < todayISO());
+  // KAN-602: a finished trip takes nothing new (it would leave at once), and a
+  // task needs the trip's first day, which trips saved before KAN-598 may lack.
+  const open = trip.kind !== 'offgrid' && !!trip.startDate && !(trip.endDate && trip.endDate < todayISO());
   // Ready is today's card. Learning and "couldn't finish" replace only line 3.
   // No places on the phone and nothing running means the download did not finish.
   const learning = useTripAreaLearning(trip.cacheAreaId);
@@ -97,7 +98,7 @@ export default function TripCard({ trip, nextUp, palette, onEditDates, onEditAre
       {open && (
         <Pressable
           onPress={onThings}
-          hitSlop={{ top: 8, bottom: 12, left: 8, right: 8 }}
+          hitSlop={{ left: 8, right: 8 }}
           style={styles.things}
           accessibilityRole="button"
           accessibilityLabel={COPY.tripThings.entryA11y(trip.destination)}>
@@ -119,5 +120,5 @@ const styles = StyleSheet.create({
   actionDot: { fontSize: 13 },
   statusLine: { fontSize: 13, fontFamily: 'Geist-Regular', minHeight: 24, textAlignVertical: 'center' },
   failed: { rowGap: 4 },
-  things: { alignSelf: 'flex-start', marginTop: 4 },
+  things: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center', marginBottom: -12 },
 });

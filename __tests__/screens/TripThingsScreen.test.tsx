@@ -16,6 +16,7 @@ jest.mock('@react-native-firebase/auth/lib/modular', () => ({ getAuth: () => ({ 
 jest.mock('@react-native-firebase/auth', () => ({}));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('../../src/theme', () => ({ useTheme: () => ({ palette: {} }) }));
+jest.mock('../../src/components/LoadingDots', () => () => null);
 jest.mock('../../src/components/AppIcon', () => ({ ChevronLeftIcon: () => null, PoiIcon: () => null }));
 jest.mock('../../src/utils/date', () => ({ ...jest.requireActual('../../src/utils/date'), todayISO: () => '2026-07-05' }));
 const mockGetTrip = jest.fn();
@@ -165,11 +166,40 @@ describe('the going-away line', () => {
   });
 });
 
-it('says so when the trip cannot be read', async () => {
-  mockGetTrip.mockResolvedValue(null);
-  const { useToastStore } = require('../../src/store/toastStore');
-  await open();
-  expect(useToastStore.getState().message).toBe(COPY.tripThings.loadFailed);
+describe('loading and saving', () => {
+  const toast = () => require('../../src/store/toastStore').useToastStore.getState();
+
+  it('offers nothing to pick until what is saved has been read', async () => {
+    mockThings.mockReturnValue(new Promise(() => {}));
+    await open();
+    expect(screen.queryByTestId('trip-kind-beach')).toBeNull();
+    expect(button(COPY.tripThings.keep)).toBeNull();
+    expect(button(COPY.tripThings.nothing)).toBeTruthy();
+  });
+
+  it.each([
+    ['the trip is missing', () => mockGetTrip.mockResolvedValueOnce(null)],
+    ['its things cannot be read', () => mockThings.mockRejectedValueOnce(new Error('offline'))],
+  ])('says so when %s, and reads again on request', async (_case, arrange) => {
+    arrange();
+    await open();
+    expect(screen.getByText(COPY.tripThings.loadFailed)).toBeTruthy();
+    expect(screen.queryByTestId('trip-kind-beach')).toBeNull();
+    fireEvent.press(screen.getByRole('button', { name: COPY.tripPlanner.learnRetry }));
+    await act(async () => {});
+    expect(screen.getByTestId('trip-kind-beach')).toBeTruthy();
+  });
+
+  it('keeps what was picked for another try when a save is refused', async () => {
+    mockSave.mockRejectedValueOnce(new Error('permission-denied'));
+    await open();
+    pick('beach');
+    await act(async () => { fireEvent.press(screen.getByRole('button', { name: COPY.tripThings.keep })); });
+    expect(toast().message).toBe(COPY.tripThings.saveFailed);
+    await act(async () => { toast().action.onPress(); });
+    expect(mockSave).toHaveBeenCalledTimes(2);
+    expect(mockSave.mock.calls[1]).toEqual(mockSave.mock.calls[0]);
+  });
 });
 
 it('suggests holiday places, not the day-out ones', async () => {

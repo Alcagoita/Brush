@@ -17,6 +17,7 @@ import '@react-native-firebase/auth';
 import { useTheme } from '../theme';
 import { fonts, radius, spacing } from '../theme/tokens';
 import { ChevronLeftIcon, PoiIcon } from '../components/AppIcon';
+import LoadingDots from '../components/LoadingDots';
 import KindChips from '../components/day/KindChips';
 import { placeTypeLabel } from '../components/day/placeTypeLabel';
 import { getTypeSuggestions } from './TaskFormScreen/poiSuggestions';
@@ -71,6 +72,8 @@ export default function TripThingsScreen() {
   /** The lines as saved, by id: what a change is measured against. */
   const [saved, setSaved] = useState<Record<string, string>>({});
   const nextKey = useRef(0);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [attempt, setAttempt] = useState(0);
   const learning = useTripAreaLearning(trip?.cacheAreaId ?? '');
 
   const leave = useCallback(() => {
@@ -87,35 +90,31 @@ export default function TripThingsScreen() {
     return () => sub.remove();
   }, [fromFlow, leave]);
 
+  // Nothing can be picked until the trip and what it already holds are both
+  // read: a pick made before that would be saved a second time.
   useEffect(() => {
     let cancelled = false;
-    getTrip(uid, tripId)
-      .then(found => {
+    setStatus('loading');
+    Promise.all([getTrip(uid, tripId), getTripThings(uid, tripId)])
+      .then(([found, tasks]) => {
         if (!found) { throw new Error('No such trip'); }
-        if (!cancelled) { setTrip(found); }
+        if (cancelled) { return; }
+        const known = tasks.flatMap(task => (task.poi ? [{ key: task.id, id: task.id, poi: task.poi as string, title: task.title }] : []));
+        setTrip(found);
+        setSaved(Object.fromEntries(known.map(line => [line.id, line.title])));
+        setLines(known);
+        setStatus('ready');
       })
       .catch(err => {
-        // Without the trip nothing can be kept: say so rather than a dead button.
-        console.warn('[TripThings] getTrip failed', err);
-        if (!cancelled) { useToastStore.getState().showToast(COPY.tripThings.loadFailed); }
+        console.warn('[TripThings] load failed', err);
+        if (!cancelled) { setStatus('failed'); }
       });
     // Unknown is not "no home": without an answer no sentence is shown.
     getUser(uid)
       .then(user => { if (!cancelled && user) { setHasHome(!!user.home); } })
       .catch(err => console.warn('[TripThings] getUser failed', err));
-    getTripThings(uid, tripId)
-      .then(tasks => {
-        if (cancelled) { return; }
-        const known = tasks.flatMap(task => (task.poi ? [{ key: task.id, id: task.id, poi: task.poi as string, title: task.title }] : []));
-        setSaved(Object.fromEntries(known.map(line => [line.id, line.title])));
-        setLines(current => [...known, ...current]);
-      })
-      .catch(err => {
-        console.warn('[TripThings] getTripThings failed', err);
-        if (!cancelled) { useToastStore.getState().showToast(COPY.tripThings.loadFailed); }
-      });
     return () => { cancelled = true; };
-  }, [uid, tripId]);
+  }, [uid, tripId, attempt]);
 
   const kinds = [...new Set(lines.map(line => line.poi))];
 
@@ -144,10 +143,14 @@ export default function TripThingsScreen() {
 
   const keep = () => {
     if (!trip) { return; }
-    saveTripThings(uid, trip, change).catch(err => {
-      console.warn('[TripThings] save failed', err);
-      useToastStore.getState().showToast(COPY.tripThings.saveFailed);
-    });
+    // The screen is gone by the time a save is refused, so the retry holds what was picked.
+    const send = () => {
+      saveTripThings(uid, trip, change).catch(err => {
+        console.warn('[TripThings] save failed', err);
+        useToastStore.getState().showToast(COPY.tripThings.saveFailed, { label: COPY.tripPlanner.learnRetry, onPress: send });
+      });
+    };
+    send();
     leave();
   };
 
@@ -175,68 +178,81 @@ export default function TripThingsScreen() {
         {fromFlow && learning && trip ? (
           <Text style={[styles.note, { color: palette.tabBack }]}>{COPY.tripPlanner.downloadStartedToast(trip.destination)}</Text>
         ) : null}
-        <Text style={[styles.question, { color: palette.text }]}>{COPY.tripThings.question}</Text>
-        <KindChips selected={kinds} onToggle={toggleKind} idPrefix="trip-kind" base={TRIP_BASE_KINDS} more={TRIP_MORE_KINDS} />
-
-        <View style={[styles.field, { backgroundColor: palette.surface, borderColor: palette.line }]}>
-          <PoiIcon type="store" color={palette.faint} size={16} />
-          <TextInput
-            style={[styles.fieldInput, { color: palette.text }]}
-            placeholder={COPY.newTaskSheet.poiSearchPlaceholder}
-            placeholderTextColor={palette.muted}
-            value={query}
-            onChangeText={setQuery}
-            returnKeyType="done"
-            accessibilityLabel={COPY.tripThings.fieldA11y}
-          />
-        </View>
-        {suggestions.length > 0 && (
-          <View style={[styles.dropdown, { backgroundColor: palette.bg, borderColor: palette.line }]}>
-            {suggestions.map((suggestion, i) => (
-              <Pressable
-                key={suggestion.type}
-                style={[styles.dropdownRow, i < suggestions.length - 1 && { borderBottomWidth: 1, borderBottomColor: palette.line }]}
-                onPress={() => { addLine(suggestion.type); setQuery(''); }}
-                accessibilityRole="button">
-                <PoiIcon type={suggestion.type} color={palette.muted} size={18} />
-                <Text style={[styles.dropdownLabel, { color: palette.text }]}>{suggestion.label}</Text>
-              </Pressable>
-            ))}
+        {status === 'loading' ? <LoadingDots color={palette.accent} size={6} /> : null}
+        {status === 'failed' ? (
+          <View style={styles.failed}>
+            <Text style={[styles.note, { color: palette.text }]} accessibilityLiveRegion="polite">{COPY.tripThings.loadFailed}</Text>
+            <Pressable style={styles.retry} onPress={() => setAttempt(n => n + 1)} accessibilityRole="button">
+              <Text style={[styles.quietLabel, { color: palette.accent }]}>{COPY.tripPlanner.learnRetry}</Text>
+            </Pressable>
           </View>
-        )}
+        ) : null}
+        {status === 'ready' ? (
+          <>
+            <Text style={[styles.question, { color: palette.text }]}>{COPY.tripThings.question}</Text>
+            <KindChips selected={kinds} onToggle={toggleKind} idPrefix="trip-kind" base={TRIP_BASE_KINDS} more={TRIP_MORE_KINDS} />
 
-        {lines.length > 0 && (
-          <View>
-            {lines.map(line => (
-              <View key={line.key} testID={`trip-line-${line.poi}`} style={[styles.line, { borderTopColor: palette.line }]}>
-                <View style={[styles.tile, { backgroundColor: palette.surface2 }]}>
-                  <PoiIcon type={line.poi} color={palette.muted} size={20} />
-                </View>
-                <View style={styles.lineText}>
-                  <TextInput
-                    style={[styles.lineTitle, { color: palette.text }]}
-                    value={line.title}
-                    placeholder={typeName(line.poi)}
-                    placeholderTextColor={palette.muted}
-                    onChangeText={title => setLines(current => current.map(l => (l.key === line.key ? { ...l, title } : l)))}
-                    maxLength={200}
-                    returnKeyType="done"
-                    accessibilityLabel={COPY.tripThings.lineA11y(typeName(line.poi))}
-                  />
-                  <Text style={[styles.lineSub, { color: palette.muted }]}>{typeName(line.poi)}</Text>
-                </View>
-                <Pressable
-                  style={styles.remove}
-                  onPress={() => setLines(current => current.filter(l => l.key !== line.key))}
-                  accessibilityRole="button"
-                  accessibilityLabel={COPY.tripThings.removeA11y(savedTitle(line))}>
-                  <Text style={[styles.removeX, { color: palette.muted }]}>×</Text>
-                </Pressable>
+            <View style={[styles.field, { backgroundColor: palette.surface, borderColor: palette.line }]}>
+              <PoiIcon type="store" color={palette.faint} size={16} />
+              <TextInput
+                style={[styles.fieldInput, { color: palette.text }]}
+                placeholder={COPY.newTaskSheet.poiSearchPlaceholder}
+                placeholderTextColor={palette.muted}
+                value={query}
+                onChangeText={setQuery}
+                returnKeyType="done"
+                accessibilityLabel={COPY.tripThings.fieldA11y}
+              />
+            </View>
+            {suggestions.length > 0 && (
+              <View style={[styles.dropdown, { backgroundColor: palette.bg, borderColor: palette.line }]}>
+                {suggestions.map((suggestion, i) => (
+                  <Pressable
+                    key={suggestion.type}
+                    style={[styles.dropdownRow, i < suggestions.length - 1 && { borderBottomWidth: 1, borderBottomColor: palette.line }]}
+                    onPress={() => { addLine(suggestion.type); setQuery(''); }}
+                    accessibilityRole="button">
+                    <PoiIcon type={suggestion.type} color={palette.muted} size={18} />
+                    <Text style={[styles.dropdownLabel, { color: palette.text }]}>{suggestion.label}</Text>
+                  </Pressable>
+                ))}
               </View>
-            ))}
-          </View>
-        )}
-        {goingAway ? <Text style={[styles.note, { color: palette.tabBack }]}>{goingAway}</Text> : null}
+            )}
+
+            {lines.length > 0 && (
+              <View>
+                {lines.map(line => (
+                  <View key={line.key} testID={`trip-line-${line.poi}`} style={[styles.line, { borderTopColor: palette.line }]}>
+                    <View style={[styles.tile, { backgroundColor: palette.surface2 }]}>
+                      <PoiIcon type={line.poi} color={palette.muted} size={20} />
+                    </View>
+                    <View style={styles.lineText}>
+                      <TextInput
+                        style={[styles.lineTitle, { color: palette.text }]}
+                        value={line.title}
+                        placeholder={typeName(line.poi)}
+                        placeholderTextColor={palette.muted}
+                        onChangeText={title => setLines(current => current.map(l => (l.key === line.key ? { ...l, title } : l)))}
+                        maxLength={200}
+                        returnKeyType="done"
+                        accessibilityLabel={COPY.tripThings.lineA11y(typeName(line.poi))}
+                      />
+                      <Text style={[styles.lineSub, { color: palette.muted }]}>{typeName(line.poi)}</Text>
+                    </View>
+                    <Pressable
+                      style={styles.remove}
+                      onPress={() => setLines(current => current.filter(l => l.key !== line.key))}
+                      accessibilityRole="button"
+                      accessibilityLabel={COPY.tripThings.removeA11y(savedTitle(line))}>
+                      <Text style={[styles.removeX, { color: palette.muted }]}>×</Text>
+                    </Pressable>
+                  </View>
+                ))}
+              </View>
+            )}
+            {goingAway ? <Text style={[styles.note, { color: palette.tabBack }]}>{goingAway}</Text> : null}
+          </>
+        ) : null}
       </ScrollView>
 
       {(showKeep || fromFlow) && (
@@ -266,9 +282,9 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   topBar: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10,
-    paddingHorizontal: spacing.page, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: spacing.page, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  navBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  navBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   title: { flex: 1, textAlign: 'center', fontSize: 17, fontFamily: fonts.families.semibold },
   content: { paddingHorizontal: spacing.page, paddingTop: 20, gap: 20 },
   note: { fontSize: 13, lineHeight: 18, fontFamily: fonts.families.regular },
@@ -290,4 +306,6 @@ const styles = StyleSheet.create({
   ctaLabel: { fontSize: 16, fontFamily: fonts.families.semibold },
   quietLabel: { fontSize: 15, fontFamily: fonts.families.medium },
   pressed: { opacity: 0.8 },
+  failed: { gap: 4 },
+  retry: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
 });

@@ -89,7 +89,7 @@ describe('TripCard — the things for the trip (KAN-602)', () => {
     expect(onThings).toHaveBeenCalledTimes(1);
   });
 
-  it.each([{ endDate: '2026-12-11' }, { kind: 'offgrid' as const }])('is not offered on a finished or off-grid trip (%o)', patch => {
+  it.each([{ endDate: '2026-12-11' }, { kind: 'offgrid' as const }, { startDate: undefined }])('is not offered on a finished, off-grid or undated trip (%o)', patch => {
     expect(card(patch).queryByText(COPY.tripThings.entry)).toBeNull();
   });
 });

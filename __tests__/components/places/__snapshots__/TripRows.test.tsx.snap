@@ -461,10 +461,8 @@ exports[`keeps the planned trip card unchanged 1`] = `
     focusable={true}
     hitSlop={
       {
-        "bottom": 12,
         "left": 8,
         "right": 8,
-        "top": 8,
       }
     }
     onBlur={[Function]}
@@ -479,7 +477,9 @@ exports[`keeps the planned trip card unchanged 1`] = `
     style={
       {
         "alignSelf": "flex-start",
-        "marginTop": 4,
+        "justifyContent": "center",
+        "marginBottom": -12,
+        "minHeight": 44,
       }
     }
   >
