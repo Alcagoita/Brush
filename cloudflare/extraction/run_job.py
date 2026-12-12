@@ -37,6 +37,7 @@ import supplement_osm_pois
 import enrich_osm_cuisine
 import multibanco_import
 import extract_overture
+import candidate_memory
 import load_overture_candidates
 import promote_overture_candidates
 import report_overture_backlog
@@ -101,7 +102,8 @@ def run_overture_country(country_code, run_id, source_r2_key=None, previous_sour
         report_key = f'overture-country-reports/{country_code}/{run_id}.tsv'
         r2_client.upload_file(report_path, report_key)
 
-        staged_rows = load_overture_candidates.load(csv_path, raw_key, refresh=refresh)
+        staged_rows = load_overture_candidates.load(
+            csv_path, raw_key, refresh=refresh, unserved=candidate_memory.read(country_code))
         name_languages = load_overture_candidates.source_name_languages(csv_path)
         refresh_stats = {'new_rows': staged_rows, 'changed_rows': 0, 'retired_rows': 0}
         if refresh:

@@ -132,6 +132,8 @@ class _Patched:
         if self.promote_fn:
             self.saved['run_country'] = overture_place.promote_overture_candidates.run_country
             overture_place.promote_overture_candidates.run_country = self.promote_fn
+        self.saved['memory_read'] = overture_place.candidate_memory.read
+        overture_place.candidate_memory.read = lambda country_code: {}
         if self.load_fn:
             self.saved['load'] = overture_place.load_overture_candidates.load
             overture_place.load_overture_candidates.load = self.load_fn
@@ -158,6 +160,7 @@ class _Patched:
             overture_place.extract_overture.extract_bbox = self.saved['extract_bbox']
         if 'run_country' in self.saved:
             overture_place.promote_overture_candidates.run_country = self.saved['run_country']
+        overture_place.candidate_memory.read = self.saved['memory_read']
         if 'load' in self.saved:
             overture_place.load_overture_candidates.load = self.saved['load']
         import supplement_osm_pois
@@ -178,7 +181,7 @@ class MapPlaceTest(unittest.TestCase):
                 handle.write('overture_id,name,lat,lng\n')
             return out_path
 
-        def load(csv_path, key):
+        def load(csv_path, key, unserved=None):
             self.calls['load'].append(key)
             return 2
 
