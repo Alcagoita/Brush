@@ -23,6 +23,7 @@ jest.mock('../../src/store/toastStore', () => ({
 }));
 
 import { AppState } from 'react-native';
+import { formatDateShort } from '../../src/utils/date';
 import { COPY } from '../../src/constants/copy';
 import {
   cancelTripAreaDownload,
@@ -95,7 +96,7 @@ describe('startTripAreaDownload', () => {
     await started;
     control.finish();
     await flush();
-    expect(mockShowToast).toHaveBeenCalledWith(COPY.tripPlanner.downloadSuccessToast('Faro'));
+    expect(mockShowToast).toHaveBeenCalledWith(COPY.tripPlanner.downloadSuccessToast('Faro'), undefined, true);
     expect(mockNotify).not.toHaveBeenCalled();
   });
 
@@ -107,8 +108,23 @@ describe('startTripAreaDownload', () => {
     await started;
     control.finish();
     await flush();
-    expect(mockNotify).toHaveBeenCalledWith({ cacheAreaId: 'ta_1', destination: 'Faro', ok: true });
+    expect(mockNotify).toHaveBeenCalledWith({ cacheAreaId: 'ta_1', destination: 'Faro', ok: true, until: undefined });
     expect(mockShowToast).not.toHaveBeenCalled();
+  });
+
+  it('says until when the places stay, using the trip\'s end date and never the grace days', async () => {
+    const control = controlledDownload();
+    const started = startTripAreaDownload({ ...request, endDate: '2026-12-23' });
+    control.start();
+    await started;
+    control.finish();
+    await flush();
+    const until = formatDateShort('2026-12-23');
+    expect(mockShowToast).toHaveBeenCalledWith(COPY.tripPlanner.downloadSuccessToast('Faro', until), undefined, true);
+    expect(COPY.tripPlanner.downloadSuccessToast('Faro', until)).toContain(`until ${until}`);
+    expect(COPY.tripPlanner.downloadSuccessToast('Faro')).toContain('for 30 days');
+    expect(COPY.tripPlanner.downloadReadyBody(until)).toContain(`until ${until}`);
+    expect(COPY.tripPlanner.downloadReadyBody()).toContain('for 30 days');
   });
 
   it('says it could not finish when it fails after it started', async () => {
@@ -118,7 +134,7 @@ describe('startTripAreaDownload', () => {
     await started;
     control.fail(new Error('dropped'));
     await flush();
-    expect(mockShowToast).toHaveBeenCalledWith(COPY.tripPlanner.downloadFailedBody('Faro'));
+    expect(mockShowToast).toHaveBeenCalledWith(COPY.tripPlanner.downloadFailedBody('Faro'), undefined, true);
   });
 
   it('does not tell anyone about a download whose trip was cancelled, and removes what it wrote', async () => {

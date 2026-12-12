@@ -18,7 +18,7 @@ import { useTheme } from '../theme';
 import { useToastStore } from '../store/toastStore';
 
 const AUTO_DISMISS_MS = 2500;
-const AUTO_DISMISS_WITH_ACTION_MS = 4500;
+const AUTO_DISMISS_LONG_MS = 4500;
 const FADE_MS = 220;
 
 export default function Toast() {
@@ -26,6 +26,7 @@ export default function Toast() {
   const insets = useSafeAreaInsets();
   const message = useToastStore(s => s.message);
   const action = useToastStore(s => s.action);
+  const long = useToastStore(s => s.long);
   const hideToast = useToastStore(s => s.hideToast);
 
   const opacity = useRef(new Animated.Value(0)).current;
@@ -50,13 +51,13 @@ export default function Toast() {
         Animated.timing(opacity,    { toValue: 0, duration: FADE_MS, useNativeDriver: true }),
         Animated.timing(translateY, { toValue: 12, duration: FADE_MS, useNativeDriver: true }),
       ]).start(() => hideToast());
-    }, action ? AUTO_DISMISS_WITH_ACTION_MS : AUTO_DISMISS_MS);
+    }, action || long ? AUTO_DISMISS_LONG_MS : AUTO_DISMISS_MS);
 
     return () => {
       if (dismissTimer.current !== null) { clearTimeout(dismissTimer.current); }
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [message, action]);
+  }, [message, action, long]);
 
   if (!message) { return null; }
 

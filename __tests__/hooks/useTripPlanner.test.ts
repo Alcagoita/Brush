@@ -24,6 +24,8 @@ jest.mock('@react-native-community/netinfo', () =>
   require('@react-native-community/netinfo/jest/netinfo-mock'),
 );
 jest.mock('../../src/services/habitatCache');
+import { extendAreaExpiry } from '../../src/services/habitatCache';
+import { computeTripExpiresAt } from '../../src/services/tripDownload';
 
 const mockSearchDestinationAutocomplete = jest.fn();
 jest.mock('../../src/services/maps', () => ({
@@ -413,6 +415,11 @@ describe('edit mode (KAN-266)', () => {
       startDate: '2026-07-25',
       endDate:   '2026-07-30',
     }));
+    // KAN-587: the places on the phone last as long as the new dates, written
+    // before the cloud answers (it does not while offline).
+    const extend = jest.mocked(extendAreaExpiry);
+    expect(extend).toHaveBeenCalledWith(EDIT_TRIP.cacheAreaId, computeTripExpiresAt('2026-07-30'));
+    expect(extend.mock.invocationCallOrder[0]).toBeLessThan(mockUpdateTrip.mock.invocationCallOrder[0]);
     expect(mockAddTrip).not.toHaveBeenCalled();
     expect(onDone).toHaveBeenCalled();
   });

@@ -241,6 +241,11 @@ const mockDb = {
       rows.push({ id, poi_type, name, name_local, name_local_lang, names_json, country_code, is_generic_name, lat, lng, google_place_id, osm_id, fsq_place_id, overture_id, brush_id, osm_fetched_at, last_matched_at, cache_area_id, expires_at, footprint_area_m2, website, restaurant_food_type, store_subtype, financial_service_kinds, brand, area_name, floor, open_min, close_min });
       return {} as any;
     }
+    if (s.startsWith('UPDATE habitat_places SET expires_at = ? WHERE cache_area_id = ? AND expires_at < ?')) {
+      const [expiresAt, cacheAreaId, before] = params as [number, string, number];
+      rows.forEach(r => { if (r.cache_area_id === cacheAreaId && r.expires_at != null && r.expires_at < before) { r.expires_at = expiresAt; } });
+      return {} as any;
+    }
     if (s.startsWith('UPDATE habitat_places')) {
       const [
         google, osm, fsq, overture, brush, osmFlag1, lat, osmFlag2, lng, osmFlag3, osmFetchedAt,
@@ -427,6 +432,7 @@ import {
   setWifiOnlyDownloads,
   getMostRecentHabitatUpdateAt,
   deleteTripAreaPlaces,
+  extendAreaExpiry,
   deleteExpiredTripPlaces,
   writeTripAreaPlaces,
   estimateHabitatAreaSizeBytes,
@@ -1660,6 +1666,28 @@ describe('writeTripAreaPlaces (KAN-234 review fix — atomic delete+reinsert)', 
     expect(() => writeTripAreaPlaces('trip-1', 2_000, [
       { poiType: 'cafe', name: 'New Cafe', lat: 1, lng: 1, source: { osm: 'node/new1' } },
     ])).toThrow('disk full');
+  });
+});
+
+describe('extendAreaExpiry (KAN-587)', () => {
+  const expiryOf = (area: string) => rows.find(r => r.cache_area_id === area)?.expires_at;
+
+  it('moves that trip\'s places later, and no other trip\'s', () => {
+    upsertTripPlace({ poiType: 'atm', name: 'A', lat: 0, lng: 0, source: { osm: 'node/1' }, cacheAreaId: 'trip-1', expiresAt: 1_000 });
+    upsertTripPlace({ poiType: 'cafe', name: 'B', lat: 10, lng: 10, source: { osm: 'node/2' }, cacheAreaId: 'trip-2', expiresAt: 1_000 });
+
+    extendAreaExpiry('trip-1', 5_000);
+
+    expect(expiryOf('trip-1')).toBe(5_000);
+    expect(expiryOf('trip-2')).toBe(1_000);
+  });
+
+  it('never brings the date earlier: another trip over the same streets may still need the place', () => {
+    upsertTripPlace({ poiType: 'atm', name: 'A', lat: 0, lng: 0, source: { osm: 'node/1' }, cacheAreaId: 'trip-1', expiresAt: 9_000 });
+
+    extendAreaExpiry('trip-1', 2_000);
+
+    expect(expiryOf('trip-1')).toBe(9_000);
   });
 });
 
