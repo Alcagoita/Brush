@@ -1535,15 +1535,17 @@ export function deleteTripAreaPlaces(cacheAreaId: string): void {
 }
 
 /** KAN-567: moves the expiry of every row tagged with cacheAreaId (a day out's date changed). No rows, no change. */
-export function setAreaExpiry(cacheAreaId: string, expiresAt: number): void {
+export function setAreaExpiry(cacheAreaId: string, expiresAt: number): boolean {
   try {
     const database = getDb();
     database.withTransactionSync(() => {
       database.runSync('UPDATE habitat_place_areas SET expires_at = ? WHERE cache_area_id = ?', [expiresAt, cacheAreaId]);
       database.runSync(SUMMARISE_AREA_PLACES, [cacheAreaId]);
     });
+    return true;
   } catch (err) {
     console.warn('[habitatCache] setAreaExpiry failed', err);
+    return false;
   }
 }
 

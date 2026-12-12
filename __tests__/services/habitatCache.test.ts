@@ -492,6 +492,7 @@ import {
   setWifiOnlyDownloads,
   getMostRecentHabitatUpdateAt,
   deleteTripAreaPlaces,
+  setAreaExpiry,
   deleteExpiredTripPlaces,
   writeTripAreaPlaces,
   estimateHabitatAreaSizeBytes,
@@ -1726,6 +1727,16 @@ describe('writeTripAreaPlaces (KAN-234 review fix — atomic delete+reinsert)', 
     expect(() => writeTripAreaPlaces('trip-1', 2_000, [
       { poiType: 'cafe', name: 'New Cafe', lat: 1, lng: 1, source: { osm: 'node/new1' } },
     ])).toThrow('disk full');
+  });
+});
+
+describe('setAreaExpiry when the write fails (KAN-587)', () => {
+  it('says so, so the trip is not saved with dates its places lack', () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockDb.runSync.mockImplementationOnce(() => { throw new Error('disk full'); });
+
+    expect(setAreaExpiry('trip-1', 5_000)).toBe(false);
+    warn.mockRestore();
   });
 });
 
