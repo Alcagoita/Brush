@@ -14,20 +14,28 @@ const mockGetDocs   = jest.fn();
 const mockGetDoc    = jest.fn();
 const mockUpdateDoc = jest.fn();
 const mockDeleteDoc = jest.fn();
+const mockBatch = { update: jest.fn(), delete: jest.fn(), commit: jest.fn() };
 const mockDeleteField = jest.fn((..._args: unknown[]) => ({ _type: 'deleteField' }));
+
+const mockDoc = jest.fn((..._args: unknown[]): unknown => ({ _type: 'doc' }));
+const mockQuery = jest.fn();
+const mockWhere = jest.fn();
 
 const NOW_TIMESTAMP = { _isNow: true };
 
 jest.mock('@react-native-firebase/firestore', () => ({
   getFirestore: jest.fn(),
   collection:   jest.fn(() => ({ _type: 'collection' })),
-  doc:          jest.fn(() => ({ _type: 'doc' })),
+  doc:          (...args: unknown[]) => mockDoc(...args),
 	  addDoc:       (...args: unknown[]) => mockAddDoc(...args),
 	  getDocs:      (...args: unknown[]) => mockGetDocs(...args),
 	  getDoc:       (...args: unknown[]) => mockGetDoc(...args),
 	  updateDoc:    (...args: unknown[]) => mockUpdateDoc(...args),
 	  deleteDoc:    (...args: unknown[]) => mockDeleteDoc(...args),
 	  deleteField:  (...args: unknown[]) => mockDeleteField(...args),
+  writeBatch:   () => mockBatch,
+  query:        (...args: unknown[]) => mockQuery(...args),
+  where:        (...args: unknown[]) => mockWhere(...args),
 	  Timestamp:    { now: jest.fn(() => NOW_TIMESTAMP) },
 	}));
 
@@ -41,6 +49,7 @@ function fakeSnap(docs: Array<{ id: string; data: Record<string, unknown> }>) {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockGetDocs.mockResolvedValue({ docs: [] });
 });
 
 describe('addTrip', () => {
@@ -232,5 +241,45 @@ describe('trip writes mark Today for a re-read (KAN-507)', () => {
     mockDeleteDoc.mockRejectedValue(new Error('offline'));
     await expect(deleteTrip('u1', 'trip-1')).rejects.toThrow('offline');
     expect(consumeTasksDirty()).toBe(false);
+  });
+});
+
+describe('a trip and its tasks (KAN-601)', () => {
+  beforeEach(() => {
+    // Keep each reference's path, so the writes can be told apart.
+    mockDoc.mockImplementation((_db: unknown, ...path: unknown[]) => path.join('/'));
+    mockWhere.mockImplementation((...args: unknown[]) => args.join(' '));
+    mockGetDocs.mockResolvedValue(fakeSnap([{ id: 'a', data: {} }, { id: 'b', data: {} }]));
+  });
+  afterEach(() => mockDoc.mockImplementation(() => ({ _type: 'doc' })));
+
+  it('moves them with its first day, in the same write', async () => {
+    await updateTrip('uid-1', 'trip-1', { startDate: '2026-08-01', endDate: '2026-08-05' });
+
+    expect(mockQuery).toHaveBeenCalledWith(expect.anything(), 'tripId == trip-1');
+    expect(mockBatch.update.mock.calls).toEqual([
+      ['users/uid-1/trips/trip-1', { startDate: '2026-08-01', endDate: '2026-08-05' }],
+      ['users/uid-1/tasks/a', { tripStartDate: '2026-08-01' }],
+      ['users/uid-1/tasks/b', { tripStartDate: '2026-08-01' }],
+    ]);
+    expect(mockBatch.commit).toHaveBeenCalledTimes(1);
+    expect(mockUpdateDoc).not.toHaveBeenCalled();
+  });
+
+  it('leaves them alone when the dates do not change', async () => {
+    await updateTrip('uid-1', 'trip-1', { areaRadius: 5_000 });
+
+    expect(mockBatch.update).not.toHaveBeenCalled();
+    expect(mockUpdateDoc).toHaveBeenCalledTimes(1);
+  });
+
+  it('deletes them with the trip', async () => {
+    await deleteTrip('uid-1', 'trip-1');
+
+    expect(mockQuery).toHaveBeenCalledWith(expect.anything(), 'tripId == trip-1');
+    expect(mockBatch.delete.mock.calls).toEqual([
+      ['users/uid-1/tasks/a'], ['users/uid-1/tasks/b'], ['users/uid-1/trips/trip-1'],
+    ]);
+    expect(mockBatch.commit).toHaveBeenCalledTimes(1);
   });
 });

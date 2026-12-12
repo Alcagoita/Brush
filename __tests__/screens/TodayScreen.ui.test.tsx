@@ -68,6 +68,7 @@ jest.mock('../../src/services/highAccuracy', () => ({
   restoreHighAccuracyWindow: jest.fn(),
   resetHighAccuracyWindow: jest.fn(),
 }));
+jest.mock('../../src/hooks/useTripTaskCleanup', () => ({ useTripTaskCleanup: jest.fn() }));
 jest.mock('../../src/hooks/useHighAccuracyUpkeep', () => ({ useHighAccuracyUpkeep: jest.fn() }));
 
 jest.mock('../../src/hooks/useTodayScreen', () => ({

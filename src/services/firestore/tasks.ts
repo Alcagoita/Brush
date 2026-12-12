@@ -251,7 +251,10 @@ function sortTasksByCreatedAt(tasks: Task[]): Task[] {
 /** Filter an already-fetched task list using the active-list date rule. */
 export function filterActiveTasksForDate(tasks: Task[], today: string): Task[] {
   // KAN-416: a keepsake lives only inside its day, never in the active list.
-  return tasks.filter(task => !task.done && task.kind !== 'keepsake' && (!task.scheduledDate || task.scheduledDate >= today));
+  return tasks.filter(task => !task.done && task.kind !== 'keepsake'
+    && (!task.scheduledDate || task.scheduledDate >= today)
+    // KAN-601: a trip task waits for the trip's first day.
+    && (!task.tripStartDate || task.tripStartDate <= today));
 }
 
 /**

@@ -28,6 +28,7 @@ const mockGetMallSnapshot      = jest.fn();
 const mockSetTaskDone          = jest.fn();
 const mockProcessTaskCompletionRewards = jest.fn();
 
+jest.mock('../../src/hooks/useTripTaskCleanup', () => ({ useTripTaskCleanup: jest.fn() }));
 jest.mock('../../src/services/highAccuracy', () => ({
   HIGH_ACCURACY_WINDOW_MIN: 60,
   useHighAccuracyUntil: () => null,
