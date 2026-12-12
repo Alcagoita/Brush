@@ -320,11 +320,12 @@ export default function TripPlannerScreen() {
 	        </View>
 	      )}
 
-      {step === 'dates' && hasDates && (
+      {step === 'dates' && (
         <View style={[styles.footer, { paddingBottom: insets.bottom + 16, borderTopColor: palette.line, backgroundColor: palette.bg }]}>
 	          <Pressable
-	            style={({ pressed }) => [styles.cta, { backgroundColor: palette.text }, pressed && { opacity: 0.8 }]}
+	            style={({ pressed }) => [styles.cta, { backgroundColor: palette.text, opacity: hasDates ? 1 : 0.5 }, pressed && { opacity: 0.8 }]}
 	            onPress={isEditing ? confirmDownload : goToRadius}
+	            disabled={!hasDates}
 	            accessibilityRole="button"
 	            accessibilityLabel={isEditing ? COPY.tripPlanner.saveDatesButton : COPY.tripPlannerScreen.continueA11y}>
 	            <Text style={[styles.ctaLabel, { color: palette.bg }]}>
