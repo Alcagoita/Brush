@@ -29,7 +29,7 @@ import { isTripAreaDownloading, useTripAreasLearning } from '../services/tripAre
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { Trip } from '../types';
 import { COPY } from '../constants/copy';
-import { formatLocalTime, formatDateShort } from '../utils/date';
+import { formatLocalTime, formatDateShort, todayISO } from '../utils/date';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'PlacesIKnow'>;
 
@@ -79,11 +79,11 @@ export default function PlacesIKnowScreen() {
   };
 
   const editTripDates = (trip: Trip) => {
-    navigation.navigate('TripPlanner', { editTripId: trip.id, initialStep: 'dates' });
+    navigation.navigate('TripPlanner', { editTripId: trip.id, initialStep: 'dates', doneReturnTo: 'PlacesIKnow' });
   };
 
   const editTripRadius = (trip: Trip) => {
-    navigation.navigate('TripPlanner', { editTripId: trip.id, initialStep: 'radius' });
+    navigation.navigate('TripPlanner', { editTripId: trip.id, initialStep: 'radius', doneReturnTo: 'PlacesIKnow' });
   };
 
   return (
@@ -167,6 +167,16 @@ export default function PlacesIKnowScreen() {
                       </Pressable>
                     </View>
                   )}
+                  {trip.kind !== 'offgrid' && !!trip.startDate && !(trip.endDate && trip.endDate < todayISO()) && (
+                    <Pressable
+                      onPress={() => navigation.navigate('TripThings', { tripId: trip.id })}
+                      hitSlop={{ left: 12, right: 12 }}
+                      style={styles.things}
+                      accessibilityRole="button"
+                      accessibilityLabel={COPY.tripThings.entryA11y(trip.destination)}>
+                      <Text style={[styles.inlineActionLabel, { color: palette.accent }]}>{COPY.tripThings.entry}</Text>
+                    </Pressable>
+                  )}
                 </View>
                 {refreshingTripId === trip.id || isTripAreaDownloading(trip.cacheAreaId) ? (
                   <ActivityIndicator color={palette.muted} size="small" />
@@ -222,6 +232,7 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: 2 },
   rowTitle: { fontSize: 15, fontFamily: 'Geist-Medium', fontWeight: '500' },
   rowSub: { fontSize: 12, fontFamily: 'Geist-Regular', fontVariant: ['tabular-nums'] },
+  things: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   inlineActions: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4 },
   inlineActionLabel: { fontSize: 12, fontFamily: 'Geist-Medium', fontWeight: '500' },
   actionDot: { fontSize: 13, fontFamily: 'Geist-Regular' },

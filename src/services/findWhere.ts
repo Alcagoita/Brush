@@ -31,6 +31,9 @@ export const FIND_REACH_MAX_M = 50_000;
 /** The chips shown first, then the ones behind "More". Mandatory: playground and historical_landmark; heritage_landmark (castles, forts, palaces, monasteries) sits beside it (KAN-578). */
 export const FIND_BASE_KINDS: readonly string[] = ['cafe', 'playground', 'historical_landmark', 'heritage_landmark', 'bakery', 'park', 'pharmacy'];
 export const FIND_MORE_KINDS: readonly string[] = ['supermarket', 'restaurant', 'museum', 'beach', 'atm'];
+/** KAN-602: the same two rows for a trip, which is a holiday rather than a day out. */
+export const TRIP_BASE_KINDS: readonly string[] = ['beach', 'water_park', 'historical_landmark', 'heritage_landmark', 'museum', 'restaurant', 'luggage_storage', 'pharmacy'];
+export const TRIP_MORE_KINDS: readonly string[] = ['zoo', 'aquarium', 'amusement_park', 'viewpoint', 'supermarket', 'currency_exchange', 'car_rental', 'atm'];
 
 /** The nearest allowed step to a value (a stored or moved reach). */
 export function snapReach(meters: number): number {

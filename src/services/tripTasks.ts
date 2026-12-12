@@ -6,10 +6,11 @@
  * and taken away when the trip is over. What was brushed stays, out of the
  * list, as what was done on that trip.
  */
-import { getDocs, query, where, runTransaction, getFirestore } from '@react-native-firebase/firestore';
+import {
+  getDocs, query, where, runTransaction, getFirestore, writeBatch, doc, Timestamp,
+} from '@react-native-firebase/firestore';
 import type { Task, Trip } from '../types';
 import { tasksRef, taskRef, tripRef } from './firestore/refs';
-import { addTask } from './firestore/tasks';
 import { getTrips } from './firestore/trips';
 import { getUser } from './firestore/users';
 import { getLastKnownPosition } from './geolocation';
@@ -18,12 +19,43 @@ import { HOME_RADIUS_M } from './home';
 import { markTasksDirty } from './taskMutationSignal';
 import { addLocalDays, todayISO } from '../utils/date';
 
-type NewTripTask = Omit<Parameters<typeof addTask>[1], 'tripId' | 'tripStartDate'>;
+/** The trip's tasks still waiting, oldest first. The brushed ones are its history. */
+export async function getTripThings(uid: string, tripId: string): Promise<Task[]> {
+  const snap = await getDocs(query(tasksRef(uid), where('tripId', '==', tripId)));
+  return snap.docs
+    .map((d: { id: string; data: () => unknown }) => ({ ...(d.data() as Task), id: d.id }))
+    .filter((task: Task) => !task.done)
+    .sort((a: Task, b: Task) => (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0));
+}
 
-/** Saves a task with its trip. */
-export async function addTripTask(uid: string, trip: Pick<Trip, 'id' | 'startDate'>, data: NewTripTask): Promise<string> {
-  if (!trip.startDate) { throw new Error('A trip task needs a trip with a start date'); }
-  return addTask(uid, { ...data, tripId: trip.id, tripStartDate: trip.startDate });
+export interface TripThingsChange {
+  added: { title: string; poi: string }[];
+  renamed: { id: string; title: string }[];
+  removed: string[];
+}
+
+/**
+ * Saves what the trip-things screen changed, in one write. The phone has it at
+ * once; the promise answers only when the server does, so do not wait on it
+ * before moving on.
+ */
+export function saveTripThings(uid: string, trip: Pick<Trip, 'id' | 'startDate'>, change: TripThingsChange): Promise<void> {
+  if (!trip.startDate) { return Promise.reject(new Error('A trip task needs a trip with a start date')); }
+  const batch = writeBatch(getFirestore());
+  change.added.forEach(({ title, poi }) => batch.set(doc(tasksRef(uid)), {
+    title,
+    poi,
+    category: 'personal',
+    tripId: trip.id,
+    tripStartDate: trip.startDate,
+    done: false,
+    createdAt: Timestamp.now(),
+  }));
+  change.renamed.forEach(({ id, title }) => batch.update(taskRef(uid, id), { title }));
+  change.removed.forEach(id => batch.delete(taskRef(uid, id)));
+  const saved = batch.commit();
+  markTasksDirty();
+  return saved;
 }
 
 /**

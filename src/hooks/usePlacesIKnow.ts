@@ -5,7 +5,8 @@
  * trip, each refreshable/deletable. No JSX — independently testable.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import '@react-native-firebase/auth';
 import { getTrips, deleteTrip as deleteTripDoc } from '../services/firestore';
@@ -33,7 +34,6 @@ export function usePlacesIKnow(): PlacesIKnowState {
 
   const refresh = useCallback(async () => {
     if (!uid) { setLoading(false); return; }
-    setLoading(true);
     try {
       const fetchedTrips = await getTrips(uid);
       // Trip docs outlive their downloaded data (SplashScreen's
@@ -51,7 +51,8 @@ export function usePlacesIKnow(): PlacesIKnowState {
     }
   }, [uid]);
 
-  useEffect(() => { void refresh(); }, [refresh]);
+  // On focus, not on mount: the trip screens come back to this one.
+  useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
 
   const refreshTrip = useCallback(async (trip: Trip) => {
     if (!uid) { return; }

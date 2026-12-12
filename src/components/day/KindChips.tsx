@@ -29,12 +29,15 @@ interface KindChipsProps {
   frozen?: boolean;
   /** Prefix of the chips' testIDs. */
   idPrefix: string;
+  /** The chips shown first, and the ones behind "More". Go out's unless given. */
+  base?: readonly string[];
+  more?: readonly string[];
 }
 
-export default function KindChips({ selected, onToggle, locked = [], frozen = false, idPrefix }: KindChipsProps) {
+export default function KindChips({ selected, onToggle, locked = [], frozen = false, idPrefix, base = FIND_BASE_KINDS, more = FIND_MORE_KINDS }: KindChipsProps) {
   const { palette } = useTheme();
   const [moreOpen, setMoreOpen] = useState(false);
-  const kinds = [...FIND_BASE_KINDS, ...(moreOpen ? FIND_MORE_KINDS : [])].filter(kind => !poiTypeRequiresBrand(kind));
+  const kinds = [...base, ...(moreOpen ? more : [])].filter(kind => !poiTypeRequiresBrand(kind));
 
   return (
     <View style={styles.chips}>

@@ -105,7 +105,8 @@ export interface TripPlannerState {
 }
 
 export function useTripPlanner(
-  onDone: () => void,
+  /** `newTripId` is set when a new trip was just saved (KAN-602). */
+  onDone: (newTripId?: string) => void,
   initialStartDate?: string,
   initialDestinationQuery?: string,
   editOptions?: TripPlannerEditOptions,
@@ -334,8 +335,9 @@ export function useTripPlanner(
       return;
     }
 
+    let tripId: string;
     try {
-      await addTrip(uid, {
+      tripId = await addTrip(uid, {
         destination: destination.name,
         placeRef: destination.placeId,
         centerLat: destination.lat,
@@ -356,8 +358,8 @@ export function useTripPlanner(
       setStep('radius');
       return;
     }
-    useToastStore.getState().showToast(COPY.tripPlanner.downloadStartedToast(destination.name));
-    onDone();
+    // KAN-602: the next screen says it is learning, so no toast here.
+    onDone(tripId);
   }, [
     isEditing, editingTrip, uid, endDate, startDate, preset.radiusMeters,
     editInitialStep, onDone, destination, exactDownloadBytes,

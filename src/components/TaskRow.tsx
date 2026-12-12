@@ -55,6 +55,8 @@ interface TaskRowProps {
   /** True when this task's POI is far from here (KAN-279) — shows a quiet
    *  nav-arrow indicator so the user knows "Take me there" is available. */
   isFar?: boolean;
+  /** KAN-602: where the task's trip goes, for what a screen reader hears. */
+  tripName?: string;
 }
 
 /** Fallback for tasks whose category ID doesn't match any known category. */
@@ -65,17 +67,21 @@ const FALLBACK_CAT = { color: fallbackCategoryColor, label: 'Other' };
 const DEBUG_TASKROW_LIGHT = false;
 
 /** KAN-601 — the suitcase the Lantern uses for a trip, with its word. */
-function TripTag() {
+function TripTag({ a11y }: { a11y: string }) {
   const { palette } = useTheme();
   return (
-    <View testID="trip-tag" style={[styles.catChip, styles.tripTag, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
+    <View
+      testID="trip-tag"
+      accessible
+      accessibilityLabel={a11y}
+      style={[styles.catChip, styles.tripTag, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
       <SuitcaseIcon color={palette.muted} size={12} />
-      <Text style={[styles.catLabel, { color: palette.muted }]}>{COPY.taskRow.tripTag}</Text>
+      <Text style={[styles.tripTagLabel, { color: palette.muted }]}>{COPY.taskRow.tripTag}</Text>
     </View>
   );
 }
 
-function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategories = [], isFar = false }: TaskRowProps) {
+function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategories = [], isFar = false, tripName }: TaskRowProps) {
   const { palette, language } = useTheme();
   const builtIn = categories[task.category as keyof typeof categories];
   const custom  = customCategories.find(c => c.id === task.category);
@@ -91,7 +97,8 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
       : task.poi === 'financial_service' && task.financialServiceKind
         ? financialServiceKindDisplayLabel(task.financialServiceKind, language)
       : null;
-  const bodyAccessibilityLabel = `${onPress ? COPY.taskRow.editA11y(task.title) : task.title}${subtypeLabel ? `, ${subtypeLabel}` : ''}${task.tripId ? `, ${COPY.taskRow.tripTag}` : ''}`;
+  const tripA11y = tripName ? COPY.tripThings.tagA11y(tripName) : COPY.taskRow.tripTag;
+  const bodyAccessibilityLabel = `${onPress ? COPY.taskRow.editA11y(task.title) : task.title}${subtypeLabel ? `, ${subtypeLabel}` : ''}${task.tripId ? `, ${tripA11y}` : ''}`;
 
   // ── Checkbox fill animation ──
   const fillProgress = useSharedValue(task.done ? 1 : 0);
@@ -221,7 +228,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
               {task.poi && (
                 <PoiChip poi={task.poi} isNearby={task.poi === nearbyPoiType} />
               )}
-              {task.tripId && <TripTag />}
+              {task.tripId && <TripTag a11y={tripA11y} />}
               {task.kind === 'birthday' && (
                 <View
                   testID="birthday-cake-icon"
@@ -353,7 +360,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
               </View>
             )}
 
-            {task.tripId && <TripTag />}
+            {task.tripId && <TripTag a11y={tripA11y} />}
             {/* Birthday glyph (KAN-248) — quiet, no chip background, just the icon */}
             {task.kind === 'birthday' && (
               <View
@@ -484,6 +491,7 @@ const styles = StyleSheet.create({
     borderWidth:       StyleSheet.hairlineWidth,
   },
   tripTag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  tripTagLabel: { fontSize: 12, fontWeight: '500', fontFamily: 'Geist-Medium' },
   catLabel: {
     fontSize:   11,
     fontWeight: '600',
