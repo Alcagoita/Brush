@@ -79,11 +79,11 @@ export default function PlacesIKnowScreen() {
   };
 
   const editTripDates = (trip: Trip) => {
-    navigation.navigate('TripPlanner', { editTripId: trip.id, initialStep: 'dates' });
+    navigation.navigate('TripPlanner', { editTripId: trip.id, initialStep: 'dates', doneReturnTo: 'PlacesIKnow' });
   };
 
   const editTripRadius = (trip: Trip) => {
-    navigation.navigate('TripPlanner', { editTripId: trip.id, initialStep: 'radius' });
+    navigation.navigate('TripPlanner', { editTripId: trip.id, initialStep: 'radius', doneReturnTo: 'PlacesIKnow' });
   };
 
   return (

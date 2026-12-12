@@ -70,8 +70,13 @@ export default function TripPlannerScreen() {
     confirmDownload, error, goBack, isEditing, editInitialStep,
   } = useTripPlanner(
     newTripId => {
-      const returnTo = route.params?.doneReturnTo ?? 'PlacesIKnow';
-      if (!newTripId) { navigation.navigate(returnTo); return; }
+      const returnTo = route.params?.doneReturnTo ?? 'Places';
+      // popTo, not navigate: navigate would stack a second list on top of this
+      // screen, and back would return here.
+      if (!newTripId) {
+        if (returnTo === 'Places') { navigation.popTo('Places', { tab: 'trips' }); } else { navigation.popTo(returnTo); }
+        return;
+      }
       // KAN-602: the flow ends on the things for the trip. Replaced, not pushed:
       // going back to the area step would start the download again.
       navigation.replace('TripThings', { tripId: newTripId, fromFlow: true, returnTo });

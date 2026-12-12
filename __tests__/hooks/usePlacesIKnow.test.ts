@@ -40,6 +40,9 @@ jest.mock('../../src/services/tripDownload', () => ({
   refreshTripArea: (...args: unknown[]) => mockRefreshTripArea(...args),
 }));
 
+jest.mock('@react-navigation/native', () => ({
+  useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
+}));
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { usePlacesIKnow } from '../../src/hooks/usePlacesIKnow';
 import type { Trip } from '../../src/types';

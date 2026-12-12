@@ -61,7 +61,7 @@ export default function TripThingsScreen() {
   const { palette } = useTheme();
   const navigation = useNavigation<Nav>();
   const insets = useSafeAreaInsets();
-  const { tripId, fromFlow = false, returnTo = 'PlacesIKnow' } = useRoute<Route>().params;
+  const { tripId, fromFlow = false, returnTo = 'Places' } = useRoute<Route>().params;
   const uid = getAuth().currentUser?.uid ?? '';
 
   const [trip, setTrip] = useState<Trip | null>(null);
@@ -74,7 +74,9 @@ export default function TripThingsScreen() {
   const learning = useTripAreaLearning(trip?.cacheAreaId ?? '');
 
   const leave = useCallback(() => {
-    if (fromFlow) { navigation.popTo(returnTo); } else { navigation.goBack(); }
+    if (!fromFlow) { navigation.goBack(); } else if (returnTo === 'Places') {
+      navigation.popTo('Places', { tab: 'trips' });
+    } else { navigation.popTo(returnTo); }
   }, [fromFlow, navigation, returnTo]);
 
   // At the end of the flow there is no way back to the area step: Android's

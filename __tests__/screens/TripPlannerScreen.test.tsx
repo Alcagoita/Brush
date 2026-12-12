@@ -6,8 +6,10 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { COPY } from '../../src/constants/copy';
 
 const mockPlanner = jest.fn();
+const mockNav = { navigate: jest.fn(), goBack: jest.fn(), popTo: jest.fn(), replace: jest.fn() };
+let mockParams: Record<string, unknown> = {};
 jest.mock('../../src/hooks/useTripPlanner', () => ({
-  useTripPlanner: () => mockPlanner(),
+  useTripPlanner: (...args: unknown[]) => mockPlanner(...args),
   TRIP_PREVIEW_WIDTH: 320,
   TRIP_PREVIEW_HEIGHT: 200,
 }));
@@ -18,8 +20,8 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ navigate: jest.fn(), goBack: jest.fn() }),
-  useRoute: () => ({ params: {} }),
+  useNavigation: () => mockNav,
+  useRoute: () => ({ params: mockParams }),
 }));
 jest.mock('../../src/theme', () => ({ useTheme: () => ({ palette: {} }) }));
 jest.mock('../../src/components/AppIcon', () => ({ ChevronLeftIcon: () => null, SuitcaseIcon: () => null }));
@@ -44,7 +46,7 @@ function onDatesStep(hasDates: boolean) {
 const next = () => screen.getByRole('button', { name: COPY.tripPlannerScreen.continueA11y });
 const onRadiusStep = () => screen.queryByRole('button', { name: COPY.tripPlanner.downloadButton });
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => { jest.clearAllMocks(); mockParams = {}; });
 
 it('does not move on without both dates, and offers no way to skip them', () => {
   onDatesStep(false);
@@ -60,4 +62,28 @@ it('moves on to the area step once both dates are set', () => {
   fireEvent.press(next());
 
   expect(onRadiusStep()).not.toBeNull();
+});
+
+/** What the screen does when the planner says it is finished. */
+function finish(newTripId?: string, params: Record<string, unknown> = {}) {
+  mockParams = params;
+  onDatesStep(true);
+  const onDone = mockPlanner.mock.calls[0][0] as (id?: string) => void;
+  onDone(newTripId);
+}
+
+it('goes back to the Trips tab after an edit, leaving nothing of itself behind', () => {
+  finish();
+  expect(mockNav.popTo).toHaveBeenCalledWith('Places', { tab: 'trips' });
+  expect(mockNav.navigate).not.toHaveBeenCalled();
+});
+
+it('goes back to the list it was opened from', () => {
+  finish(undefined, { doneReturnTo: 'PlacesIKnow' });
+  expect(mockNav.popTo).toHaveBeenCalledWith('PlacesIKnow');
+});
+
+it('ends a new trip on the things screen, in place of this one', () => {
+  finish('t1');
+  expect(mockNav.replace).toHaveBeenCalledWith('TripThings', { tripId: 't1', fromFlow: true, returnTo: 'Places' });
 });

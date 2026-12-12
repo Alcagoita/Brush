@@ -151,7 +151,7 @@ describe('PlacesIKnowScreen — trip edit actions (KAN-266)', () => {
     render(<PlacesIKnowScreen />);
     fireEvent.press(screen.getByText('Edit dates'));
 
-    expect(mockNavigate).toHaveBeenCalledWith('TripPlanner', { editTripId: 'trip-1', initialStep: 'dates' });
+    expect(mockNavigate).toHaveBeenCalledWith('TripPlanner', { editTripId: 'trip-1', initialStep: 'dates', doneReturnTo: 'PlacesIKnow' });
   });
 
   it('opens the radius editor for regular trips', () => {
@@ -174,7 +174,7 @@ describe('PlacesIKnowScreen — trip edit actions (KAN-266)', () => {
     expect(screen.getByText('Edit dates')).toBeTruthy();
     fireEvent.press(screen.getByText('Edit area size'));
 
-    expect(mockNavigate).toHaveBeenCalledWith('TripPlanner', { editTripId: 'trip-1', initialStep: 'radius' });
+    expect(mockNavigate).toHaveBeenCalledWith('TripPlanner', { editTripId: 'trip-1', initialStep: 'radius', doneReturnTo: 'PlacesIKnow' });
   });
 });
 

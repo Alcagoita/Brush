@@ -59,7 +59,7 @@ describe('at the end of the trip flow', () => {
     expect(button(COPY.tripPlannerScreen.backA11y)).toBeNull();
     expect(button(COPY.tripThings.keep)).toBeNull();
     fireEvent.press(screen.getByRole('button', { name: COPY.tripThings.nothing }));
-    expect(mockNav.popTo).toHaveBeenCalledWith('Places');
+    expect(mockNav.popTo).toHaveBeenCalledWith('Places', { tab: 'trips' });
     expect(mockSave).not.toHaveBeenCalled();
   });
 
@@ -68,7 +68,7 @@ describe('at the end of the trip flow', () => {
     await open();
     const handler = spy.mock.calls[spy.mock.calls.length - 1][1] as () => boolean;
     expect(handler()).toBe(true);
-    expect(mockNav.popTo).toHaveBeenCalledWith('Places');
+    expect(mockNav.popTo).toHaveBeenCalledWith('Places', { tab: 'trips' });
     spy.mockRestore();
   });
 
@@ -81,7 +81,7 @@ describe('at the end of the trip flow', () => {
     expect(mockSave).toHaveBeenCalledWith('u1', AHEAD, {
       added: [{ poi: 'beach', title: 'Beach' }, { poi: 'pharmacy', title: 'Sunscreen' }], renamed: [], removed: [],
     });
-    expect(mockNav.popTo).toHaveBeenCalledWith('Places');
+    expect(mockNav.popTo).toHaveBeenCalledWith('Places', { tab: 'trips' });
   });
 
   it('adds a written kind, and offers no gym or bank', async () => {

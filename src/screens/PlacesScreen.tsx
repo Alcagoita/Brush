@@ -51,6 +51,10 @@ export default function PlacesScreen() {
   }, [uid]);
   const [tab, setTab] = useState<'places' | 'trips'>(route.params?.tab ?? 'places');
   const [teaching, setTeaching] = useState(false);
+  // A trip screen that returns here names the tab; this screen may already be open.
+  useEffect(() => {
+    if (route.params?.tab) { setTab(route.params.tab); }
+  }, [route.params]);
 
   return (
     <View style={[styles.root, { backgroundColor: palette.bg, paddingTop: insets.top }]}>
