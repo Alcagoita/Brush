@@ -24,7 +24,7 @@ import { taughtPlaceId, type TaughtPlace } from '../services/firestore/taughtPla
 import { computeLearnedPlaces } from '../services/learnedPlaces';
 import { pastOutingGroups, splitPlaces, upcomingOutings, type OutingYearGroup, type PlaceEntry } from '../services/places';
 import { forgetTrip as forgetTripAction } from '../services/tripActions';
-import { refreshTripArea } from '../services/tripDownload';
+import { retryTripAreaDownload } from '../services/tripAreaLearning';
 import { groupTripsByYear, type TripYearGroup } from './useWhereWeveBeen';
 import { isTripPast, isPastMemorableTrip } from '../utils/contextChip';
 import { todayISO } from '../utils/date';
@@ -194,7 +194,7 @@ export function usePlaces(): PlacesState {
   const refreshTrip = useCallback((trip: Trip) => {
     if (!uid) { return; }
     setRefreshingTripId(trip.id);
-    refreshTripArea(uid, trip)
+    retryTripAreaDownload(uid, trip)
       .catch(err => console.warn('[usePlaces] refreshTrip failed', err))
       .finally(() => { if (uidRef.current === uid) { setRefreshingTripId(null); } });
   }, [uid]);

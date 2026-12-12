@@ -10,7 +10,7 @@ import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import '@react-native-firebase/auth';
 import { getTrips, deleteTrip as deleteTripDoc } from '../services/firestore';
 import { estimateHabitatAreaSizeBytes, deleteTripAreaPlaces } from '../services/habitatCache';
-import { refreshTripArea } from '../services/tripDownload';
+import { retryTripAreaDownload } from '../services/tripAreaLearning';
 import type { Trip } from '../types';
 
 export interface PlacesIKnowState {
@@ -57,7 +57,7 @@ export function usePlacesIKnow(): PlacesIKnowState {
     if (!uid) { return; }
     setRefreshingTripId(trip.id);
     try {
-      await refreshTripArea(uid, trip);
+      await retryTripAreaDownload(uid, trip);
       await refresh();
     } catch (err) {
       console.warn('[usePlacesIKnow] refreshTrip failed', err);

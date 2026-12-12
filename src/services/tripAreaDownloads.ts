@@ -9,8 +9,8 @@
  * open, a quiet notification when it is not.
  *
  * Only while the app is alive. If it closes mid-way nothing was written (the
- * area is written once, at the end), so the trip simply has no cached places
- * yet and Places I know offers the refresh.
+ * area is written once, at the end), so the trip simply has no places on the phone
+ * and the Trips list says so and offers "Try again".
  */
 import { AppState } from 'react-native';
 import { COPY } from '../constants/copy';
@@ -18,10 +18,9 @@ import { useToastStore } from '../store/toastStore';
 import { deleteTripAreaPlaces } from './habitatCache';
 import { notifyTripAreaDone } from './notifications';
 import { downloadTripAreaWithCloudflare } from './tripDownload';
+import { isTripAreaDownloading, mark, running, type Job } from './tripAreaLearning';
 
-interface Job { cancelled: boolean }
-
-const running = new Map<string, Job>();
+export { isTripAreaDownloading };
 
 export interface TripAreaDownloadRequest {
   destination: string;
@@ -29,11 +28,6 @@ export interface TripAreaDownloadRequest {
   radiusMeters: number;
   cacheAreaId: string;
   expiresAt: number;
-}
-
-/** Whether this area is still being learned. */
-export function isTripAreaDownloading(cacheAreaId: string): boolean {
-  return running.has(cacheAreaId);
 }
 
 /**
@@ -67,18 +61,18 @@ async function tell(request: TripAreaDownloadRequest, ok: boolean): Promise<void
 export function startTripAreaDownload(request: TripAreaDownloadRequest): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     const job: Job = { cancelled: false };
-    running.set(request.cacheAreaId, job);
+    mark(request.cacheAreaId, job);
     let started = false;
     const onStarted = () => { started = true; resolve(); };
 
     downloadTripAreaWithCloudflare(request.center, request.radiusMeters, request.cacheAreaId, request.expiresAt, onStarted)
       .then(() => {
-        running.delete(request.cacheAreaId);
+        mark(request.cacheAreaId, null);
         if (job.cancelled) { deleteTripAreaPlaces(request.cacheAreaId); return undefined; }
         return tell(request, true);
       })
       .catch((error: unknown) => {
-        running.delete(request.cacheAreaId);
+        mark(request.cacheAreaId, null);
         if (!started) { reject(error); return undefined; }
         console.warn('[tripAreaDownloads] download failed after it started', error);
         return job.cancelled ? undefined : tell(request, false);
