@@ -20,7 +20,7 @@ import { ChevronLeftIcon, PoiIcon } from '../components/AppIcon';
 import KindChips from '../components/day/KindChips';
 import { placeTypeLabel } from '../components/day/placeTypeLabel';
 import { getTypeSuggestions } from './TaskFormScreen/poiSuggestions';
-import { FIND_MAX_KINDS } from '../services/findWhere';
+import { FIND_MAX_KINDS, TRIP_BASE_KINDS, TRIP_MORE_KINDS } from '../services/findWhere';
 import { poiTypeRequiresBrand } from '../services/brandDictionary';
 import { getTrip } from '../services/firestore/trips';
 import { getUser } from '../services/firestore/users';
@@ -174,7 +174,7 @@ export default function TripThingsScreen() {
           <Text style={[styles.note, { color: palette.tabBack }]}>{COPY.tripPlanner.downloadStartedToast(trip.destination)}</Text>
         ) : null}
         <Text style={[styles.question, { color: palette.text }]}>{COPY.tripThings.question}</Text>
-        <KindChips selected={kinds} onToggle={toggleKind} idPrefix="trip-kind" />
+        <KindChips selected={kinds} onToggle={toggleKind} idPrefix="trip-kind" base={TRIP_BASE_KINDS} more={TRIP_MORE_KINDS} />
 
         <View style={[styles.field, { backgroundColor: palette.surface, borderColor: palette.line }]}>
           <PoiIcon type="store" color={palette.faint} size={16} />

@@ -74,12 +74,12 @@ describe('at the end of the trip flow', () => {
 
   it('saves a picked kind under its own name, or under the title written for it', async () => {
     await open();
-    pick('cafe');
+    pick('beach');
     pick('pharmacy');
     fireEvent.changeText(screen.getByLabelText(COPY.tripThings.lineA11y('Pharmacy')), 'Sunscreen');
     fireEvent.press(screen.getByRole('button', { name: COPY.tripThings.keep }));
     expect(mockSave).toHaveBeenCalledWith('u1', AHEAD, {
-      added: [{ poi: 'cafe', title: 'Café' }, { poi: 'pharmacy', title: 'Sunscreen' }], renamed: [], removed: [],
+      added: [{ poi: 'beach', title: 'Beach' }, { poi: 'pharmacy', title: 'Sunscreen' }], renamed: [], removed: [],
     });
     expect(mockNav.popTo).toHaveBeenCalledWith('Places');
   });
@@ -96,9 +96,9 @@ describe('at the end of the trip flow', () => {
 
   it('takes a picked kind back', async () => {
     await open();
-    pick('cafe');
-    pick('cafe');
-    expect(screen.queryByTestId('trip-line-cafe')).toBeNull();
+    pick('beach');
+    pick('beach');
+    expect(screen.queryByTestId('trip-line-beach')).toBeNull();
     expect(button(COPY.tripThings.nothing)).toBeTruthy();
   });
 
@@ -124,10 +124,10 @@ describe('from a saved trip', () => {
   });
 
   it('saves a removal and a new title', async () => {
-    mockThings.mockResolvedValue([...saved, { id: 'k2', title: 'Café', poi: 'cafe' }]);
+    mockThings.mockResolvedValue([...saved, { id: 'k2', title: 'Beach', poi: 'beach' }]);
     await open({ tripId: 't1' });
     fireEvent.press(screen.getByRole('button', { name: COPY.tripThings.removeA11y('Sunscreen') }));
-    fireEvent.changeText(screen.getByDisplayValue('Café'), 'Pastel de nata');
+    fireEvent.changeText(screen.getByDisplayValue('Beach'), 'Pastel de nata');
     fireEvent.press(screen.getByRole('button', { name: COPY.tripThings.keep }));
     expect(mockSave).toHaveBeenCalledWith('u1', AHEAD, {
       added: [], renamed: [{ id: 'k2', title: 'Pastel de nata' }], removed: ['k1'],
@@ -150,7 +150,7 @@ describe('the going-away line', () => {
     mockGetUser.mockResolvedValue(user);
     await open();
     expect(screen.queryByText(expected)).toBeNull();
-    pick('cafe');
+    pick('beach');
     expect(screen.getByText(expected)).toBeTruthy();
   });
 
@@ -160,7 +160,7 @@ describe('the going-away line', () => {
   ])('is not said when %s', async (_case, arrange) => {
     arrange();
     await open();
-    pick('cafe');
+    pick('beach');
     Object.values(lines).forEach(line => expect(screen.queryByText(line)).toBeNull());
   });
 });
@@ -170,4 +170,13 @@ it('says so when the trip cannot be read', async () => {
   const { useToastStore } = require('../../src/store/toastStore');
   await open();
   expect(useToastStore.getState().message).toBe(COPY.tripThings.loadFailed);
+});
+
+it('suggests holiday places, not the day-out ones', async () => {
+  await open();
+  ['beach', 'water_park', 'luggage_storage'].forEach(kind => expect(screen.getByTestId(`trip-kind-${kind}`)).toBeTruthy());
+  expect(screen.queryByTestId('trip-kind-playground')).toBeNull();
+  expect(screen.queryByTestId('trip-kind-zoo')).toBeNull();
+  fireEvent.press(screen.getByTestId('trip-kind-more'));
+  expect(screen.getByTestId('trip-kind-zoo')).toBeTruthy();
 });
