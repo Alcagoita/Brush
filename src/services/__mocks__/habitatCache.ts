@@ -26,6 +26,7 @@ export const estimateHabitatAreaSizeBytes = jest.fn().mockReturnValue(0);
 export const __resetHabitatDbForTests = jest.fn();
 export const getWifiOnlyDownloads = jest.fn().mockReturnValue(false);
 export const setAreaExpiry = jest.fn();
+export const extendAreaExpiry = jest.fn();
 export const setWifiOnlyDownloads = jest.fn();
 export const HABITAT_CACHE_STALE_MS = 14 * 24 * 60 * 60 * 1_000;
 export const HABITAT_RADIUS_M = 5_000;

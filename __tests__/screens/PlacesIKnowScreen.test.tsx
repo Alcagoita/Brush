@@ -7,6 +7,8 @@
  * the back button must always navigate to Calendar, not goBack().
  */
 
+import { COPY } from '../../src/constants/copy';
+import { formatDateShort } from '../../src/utils/date';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
@@ -193,6 +195,17 @@ describe('PlacesIKnowScreen — cancel/forget delete-confirm copy (KAN-251)', ()
 
   beforeEach(() => {
     mockDeleteTrip.mockClear();
+  });
+
+  it('promises a dated trip\'s places until its end date, not the grace days (KAN-587)', () => {
+    setupTrips([{
+      id: 'trip-1', destination: 'Faro', placeRef: 'p1', centerLat: 0, centerLng: 0, areaRadius: 5_000,
+      cacheAreaId: 'ta_1', startDate: '2026-12-20', endDate: '2026-12-23',
+      expiresAt: new Date('2026-12-28T00:00:00').getTime(), createdAt: {} as unknown,
+    }]);
+    render(<PlacesIKnowScreen />);
+    expect(screen.getByText(new RegExp(COPY.tripPlanner.tripRowKnownUntil(formatDateShort('2026-12-23'))))).toBeTruthy();
+    expect(screen.queryByText(new RegExp(formatDateShort('2026-12-28')))).toBeNull();
   });
 
   it('an upcoming/active trip\'s delete confirm reads "Not going anymore" throughout — never "forget"', () => {

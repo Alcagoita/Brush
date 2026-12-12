@@ -464,8 +464,10 @@ export async function notifyTripAreaDone(options: {
   cacheAreaId: string;
   destination: string;
   ok:          boolean;
+  /** KAN-587 — the trip's end date as shown; absent for a trip without dates. */
+  until?:      string;
 }): Promise<void> {
-  const { cacheAreaId, destination, ok } = options;
+  const { cacheAreaId, destination, ok, until } = options;
 
   await notifee.createChannel({
     id:         CHANNEL_TRIP_AREA,
@@ -478,7 +480,7 @@ export async function notifyTripAreaDone(options: {
   await notifee.displayNotification({
     id:    tripAreaNotifId(cacheAreaId),
     title: ok ? COPY.tripPlanner.downloadReadyTitle(destination) : destination,
-    body:  ok ? COPY.tripPlanner.downloadReadyBody : COPY.tripPlanner.downloadFailedBody(destination),
+    body:  ok ? COPY.tripPlanner.downloadReadyBody(until) : COPY.tripPlanner.downloadFailedBody(destination),
     android: {
       channelId:   CHANNEL_TRIP_AREA,
       importance:  AndroidImportance.LOW,

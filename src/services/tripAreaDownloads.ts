@@ -14,10 +14,12 @@
  */
 import { AppState } from 'react-native';
 import { COPY } from '../constants/copy';
+import { formatDateShort } from '../utils/date';
 import { useToastStore } from '../store/toastStore';
 import { deleteTripAreaPlaces } from './habitatCache';
 import { notifyTripAreaDone } from './notifications';
 import { downloadTripAreaWithCloudflare } from './tripDownload';
+import { latestTripDates, noteTripDates } from './tripDateChanges';
 import { isTripAreaDownloading, mark, running, type Job } from './tripAreaLearning';
 
 export { isTripAreaDownloading };
@@ -28,6 +30,8 @@ export interface TripAreaDownloadRequest {
   radiusMeters: number;
   cacheAreaId: string;
   expiresAt: number;
+  /** The trip's end date, the one shown to the user; absent for a trip without dates. */
+  endDate?: string;
 }
 
 /**
@@ -44,14 +48,17 @@ export function cancelTripAreaDownload(cacheAreaId: string): void {
 }
 
 async function tell(request: TripAreaDownloadRequest, ok: boolean): Promise<void> {
+  // The dates may have changed while the area was being learned.
+  const { endDate } = latestTripDates(request.cacheAreaId) ?? request;
+  const until = endDate ? formatDateShort(endDate) : undefined;
   if (AppState.currentState === 'active') {
     useToastStore.getState().showToast(ok
-      ? COPY.tripPlanner.downloadSuccessToast(request.destination)
-      : COPY.tripPlanner.downloadFailedBody(request.destination));
+      ? COPY.tripPlanner.downloadSuccessToast(request.destination, until)
+      : COPY.tripPlanner.downloadFailedBody(request.destination), undefined, true);
     return;
   }
   try {
-    await notifyTripAreaDone({ cacheAreaId: request.cacheAreaId, destination: request.destination, ok });
+    await notifyTripAreaDone({ cacheAreaId: request.cacheAreaId, destination: request.destination, ok, until });
   } catch (error) {
     console.warn('[tripAreaDownloads] could not post the notice', error);
   }
@@ -62,6 +69,7 @@ export function startTripAreaDownload(request: TripAreaDownloadRequest): Promise
   return new Promise<void>((resolve, reject) => {
     const job: Job = { cancelled: false };
     mark(request.cacheAreaId, job);
+    noteTripDates(request.cacheAreaId, { endDate: request.endDate, expiresAt: request.expiresAt });
     let started = false;
     const onStarted = () => { started = true; resolve(); };
 

@@ -33,10 +33,15 @@ import { formatLocalTime, formatDateShort } from '../utils/date';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'PlacesIKnow'>;
 
-function formatExpiry(expiresAt: number): string {
-  return COPY.tripPlanner.tripRowKnownUntil(
-    new Date(expiresAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
-  );
+/**
+ * The date a trip's places are promised until: its end date. `expiresAt` carries
+ * a few days of grace that are never shown; it is the date only for a trip
+ * without one.
+ */
+function formatKnownUntil(trip: Trip): string {
+  return COPY.tripPlanner.tripRowKnownUntil(trip.endDate
+    ? formatDateShort(trip.endDate)
+    : new Date(trip.expiresAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
 }
 
 export default function PlacesIKnowScreen() {
@@ -139,7 +144,7 @@ export default function PlacesIKnowScreen() {
                       : (trip.startDate && trip.endDate
                         ? COPY.tripPlanner.tripRowDates(formatDateShort(trip.startDate), formatDateShort(trip.endDate))
                         : COPY.tripPlanner.tripRowNoDates)}
-                    {trip.kind !== 'offgrid' && (<>{' · '}{formatExpiry(trip.expiresAt)}</>)}
+                    {trip.kind !== 'offgrid' && (<>{' · '}{formatKnownUntil(trip)}</>)}
                   </Text>
                   {trip.kind !== 'offgrid' && (
                     <View style={styles.inlineActions}>
