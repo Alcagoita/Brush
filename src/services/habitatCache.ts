@@ -1486,6 +1486,23 @@ export function setAreaExpiry(cacheAreaId: string, expiresAt: number): void {
   }
 }
 
+/**
+ * KAN-587: a trip's dates changed, so its places on the phone must last as long.
+ * Only ever later: a place belongs to one area's tag but another trip over the
+ * same streets may need it for longer, so an earlier date never cuts it short.
+ * No rows, no change.
+ */
+export function extendAreaExpiry(cacheAreaId: string, expiresAt: number): void {
+  try {
+    getDb().runSync(
+      'UPDATE habitat_places SET expires_at = ? WHERE cache_area_id = ? AND expires_at < ?',
+      [expiresAt, cacheAreaId, expiresAt],
+    );
+  } catch (err) {
+    console.warn('[habitatCache] extendAreaExpiry failed', err);
+  }
+}
+
 /** Deletes any row (trip or not) whose expires_at has passed. Ordinary habitat rows have expires_at IS NULL and are never touched here — run once per boot alongside the trip pre-refresh check. */
 export function deleteExpiredTripPlaces(): void {
   try {

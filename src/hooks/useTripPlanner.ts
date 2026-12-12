@@ -14,6 +14,7 @@ import { searchDestinationAutocomplete } from '../services/maps';
 import type { PlaceAutocompleteSuggestion } from '../services/maps';
 import { addTrip, getTrip, updateTrip } from '../services/firestore';
 import { cancelTripAreaDownload, startTripAreaDownload } from '../services/tripAreaDownloads';
+import { extendAreaExpiry } from '../services/habitatCache';
 import {
   getCloudflareTripExportSize,
   computeTripExpiresAt,
@@ -241,6 +242,8 @@ export function useTripPlanner(
       const expiresAt = computeTripExpiresAt(endDate);
       try {
         if (editInitialStep === 'dates') {
+          // The phone first: the cloud write does not answer while offline.
+          extendAreaExpiry(editingTrip.cacheAreaId, expiresAt);
           await updateTrip(uid, editingTrip.id, { startDate, endDate, expiresAt });
           setEditingTrip({ ...editingTrip, startDate, endDate, expiresAt });
           useToastStore.getState().showToast(COPY.tripPlanner.editDatesSuccessToast(editingTrip.destination));
@@ -260,6 +263,7 @@ export function useTripPlanner(
             radiusMeters: preset.radiusMeters,
             cacheAreaId: editingTrip.cacheAreaId,
             expiresAt,
+            endDate,
           });
           const preRefreshedAt = Date.now();
           await updateTrip(uid, editingTrip.id, {
@@ -272,9 +276,11 @@ export function useTripPlanner(
           onDone();
           return;
         } else if (grewArea) {
+          extendAreaExpiry(editingTrip.cacheAreaId, expiresAt);
           await updateTrip(uid, editingTrip.id, { expiresAt });
           setEditingTrip({ ...editingTrip, expiresAt });
         } else {
+          extendAreaExpiry(editingTrip.cacheAreaId, expiresAt);
           await updateTrip(uid, editingTrip.id, { areaRadius: preset.radiusMeters, expiresAt });
           setEditingTrip({ ...editingTrip, areaRadius: preset.radiusMeters, expiresAt });
         }
@@ -314,6 +320,7 @@ export function useTripPlanner(
         radiusMeters: preset.radiusMeters,
         cacheAreaId,
         expiresAt,
+        endDate,
       });
     } catch (err) {
       console.warn('[useTripPlanner] download could not start', err);
