@@ -580,6 +580,26 @@ service cloud.firestore {
         && validTimeString(data.time);
     }
 
+    function validTripOfferNote(note) {
+      return note == null || (
+        note is map
+        && note.keys().hasOnly(['lat', 'lng', 'name', 'firstSeenAt', 'shownAt', 'answered'])
+        && isNumber(note.lat) && note.lat >= -90 && note.lat <= 90
+        && isNumber(note.lng) && note.lng >= -180 && note.lng <= 180
+        && validNonEmptyString(note.name, 200)
+        && isNumber(note.firstSeenAt)
+        && (!('shownAt' in note.keys()) || isNumber(note.shownAt))
+        && (!('answered' in note.keys()) || note.answered is bool)
+      );
+    }
+
+    function validTripOfferMemory(data) {
+      return data.keys().hasOnly(['note', 'blocked'])
+        && validTripOfferNote(data.note)
+        && data.blocked is list
+        && data.blocked.size() <= 200;
+    }
+
     function validUserPreferencesData(data) {
       return data.keys().hasOnly([
           'exitPrompt',
@@ -775,6 +795,14 @@ service cloud.firestore {
       // ─── Notification preferences ────────────────────────────────────────────
       match /notificationPreferences/{doc} {
         allow read, write: if isOwner(userId);
+      }
+
+      // ─── Trip offer memory (KAN-606): positions, so owner-only ───────────────
+      match /private/tripOffer {
+        allow read: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && validTripOfferMemory(request.resource.data);
+        allow delete: if false;
       }
 
       // ─── User preferences (exitPrompt, lastOpenedAt, etc.) ───────────────────
