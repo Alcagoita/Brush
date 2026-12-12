@@ -6,20 +6,22 @@ const mockGetDocs = jest.fn();
 const mockWhere = jest.fn();
 const mockTx = { get: jest.fn(), delete: jest.fn(), update: jest.fn() };
 const mockRunTransaction = jest.fn();
+const mockBatch = { set: jest.fn(), update: jest.fn(), delete: jest.fn(), commit: jest.fn() };
 jest.mock('@react-native-firebase/firestore', () => ({
   getFirestore: jest.fn(),
   getDocs: (...args: unknown[]) => mockGetDocs(...args),
   query: jest.fn(),
   where: (...args: unknown[]) => mockWhere(...args),
   runTransaction: (...args: unknown[]) => mockRunTransaction(...args),
+  writeBatch: () => mockBatch,
+  doc: () => 'tasks/new',
+  Timestamp: { now: () => 'now' },
 }));
 jest.mock('../../src/services/firestore/refs', () => ({
   tasksRef: jest.fn(),
   taskRef: (_uid: string, id: string) => `tasks/${id}`,
   tripRef: (_uid: string, id: string) => `trips/${id}`,
 }));
-const mockAddTask = jest.fn().mockResolvedValue('task-1');
-jest.mock('../../src/services/firestore/tasks', () => ({ addTask: (...args: unknown[]) => mockAddTask(...args) }));
 const mockGetTrips = jest.fn();
 jest.mock('../../src/services/firestore/trips', () => ({ getTrips: () => mockGetTrips() }));
 const mockGetUser = jest.fn();
@@ -27,7 +29,7 @@ jest.mock('../../src/services/firestore/users', () => ({ getUser: () => mockGetU
 const mockPosition = jest.fn();
 jest.mock('../../src/services/geolocation', () => ({ getLastKnownPosition: () => mockPosition() }));
 
-import { addTripTask, reconcileTripTasks } from '../../src/services/tripTasks';
+import { getTripThings, saveTripThings, reconcileTripTasks } from '../../src/services/tripTasks';
 
 const HOME = { address: 'Home', lat: 38.7, lng: -9.1 };
 const NEAR_HOME = { lat: 38.701, lng: -9.1 };
@@ -60,14 +62,30 @@ beforeEach(() => {
   mockPosition.mockResolvedValue(NEAR_HOME);
 });
 
-describe('addTripTask', () => {
-  it('saves the task with its trip and first day', async () => {
-    await addTripTask('uid', TRIP, { title: 'Sunscreen', category: 'personal', done: false });
-    expect(mockAddTask).toHaveBeenCalledWith('uid', expect.objectContaining({ tripId: 'trip-1', tripStartDate: '2026-07-01' }));
+describe('the trip\'s things', () => {
+  it('reads the waiting ones, oldest first', async () => {
+    const at = (ms: number) => ({ toMillis: () => ms });
+    phoneHolds([{ id: 'b', createdAt: at(2) }, { id: 'brushed', done: true }, { id: 'a', createdAt: at(1) }], []);
+    await expect(getTripThings('uid', 'trip-1')).resolves.toEqual([expect.objectContaining({ id: 'a' }), expect.objectContaining({ id: 'b' })]);
+  });
+
+  it('saves what changed in one write, the new ones carrying the trip and its first day', async () => {
+    mockBatch.commit.mockResolvedValue(undefined);
+    await saveTripThings('uid', TRIP, {
+      added: [{ title: 'Sunscreen', poi: 'pharmacy' }], renamed: [{ id: 'r', title: 'Bread' }], removed: ['x'],
+    });
+    expect(mockBatch.set).toHaveBeenCalledWith('tasks/new', {
+      title: 'Sunscreen', poi: 'pharmacy', category: 'personal', done: false, createdAt: 'now',
+      tripId: 'trip-1', tripStartDate: '2026-07-01',
+    });
+    expect(mockBatch.update).toHaveBeenCalledWith('tasks/r', { title: 'Bread' });
+    expect(mockBatch.delete).toHaveBeenCalledWith('tasks/x');
+    expect(mockBatch.commit).toHaveBeenCalledTimes(1);
   });
 
   it('refuses a trip without a start date', async () => {
-    await expect(addTripTask('uid', { id: 'trip-1' }, { title: 'x', category: 'personal', done: false })).rejects.toThrow('start date');
+    await expect(saveTripThings('uid', { id: 'trip-1' }, { added: [], renamed: [], removed: [] })).rejects.toThrow('start date');
+    expect(mockBatch.commit).not.toHaveBeenCalled();
   });
 });
 

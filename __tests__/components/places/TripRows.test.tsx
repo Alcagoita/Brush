@@ -8,6 +8,7 @@ import { lightPalette } from '../../../src/theme/tokens';
 
 const mockOnPhone = jest.fn(() => true);
 jest.mock('../../../src/services/habitatCache', () => ({ tripAreaOnPhone: () => mockOnPhone() }));
+jest.mock('../../../src/utils/date', () => ({ ...jest.requireActual('../../../src/utils/date'), todayISO: () => '2026-12-12' }));
 jest.mock('../../../src/services/tripDownload', () => ({ refreshTripArea: jest.fn() }));
 jest.mock('../../../src/components/AppIcon', () => ({ PinIcon: () => null, CloseIcon: () => null }));
 
@@ -21,7 +22,7 @@ const trip = { id: 't1', cacheAreaId: 'area-1', destination: 'Faro', startDate: 
 
 it('keeps the planned trip card unchanged', () => {
   const tree = render(
-    <TripCard trip={trip} nextUp palette={lightPalette} onEditDates={jest.fn()} onEditArea={jest.fn()} onRemove={jest.fn()} />,
+    <TripCard trip={trip} nextUp palette={lightPalette} onEditDates={jest.fn()} onEditArea={jest.fn()} onRemove={jest.fn()} onThings={jest.fn()} />,
   ).toJSON();
   expect(tree).toMatchSnapshot();
 });
@@ -33,7 +34,7 @@ it('keeps the past trip row unchanged', () => {
 
 describe('TripCard — what the area is doing (KAN-600)', () => {
   const card = (onRetry = jest.fn()) => render(
-    <TripCard trip={trip} nextUp={false} palette={lightPalette} onEditDates={jest.fn()} onEditArea={jest.fn()} onRemove={jest.fn()} onRetry={onRetry} />,
+    <TripCard trip={trip} nextUp={false} palette={lightPalette} onEditDates={jest.fn()} onEditArea={jest.fn()} onRemove={jest.fn()} onThings={jest.fn()} onRetry={onRetry} />,
   );
   afterEach(() => { mockOnPhone.mockReturnValue(true); mark('area-1', null); });
 
@@ -69,8 +70,26 @@ describe('TripCard — what the area is doing (KAN-600)', () => {
   it('never calls an off-grid trip unfinished', () => {
     mockOnPhone.mockReturnValue(false);
     const { queryByText } = render(
-      <TripCard trip={{ ...trip, kind: 'offgrid' } as Trip} nextUp={false} palette={lightPalette} onEditDates={jest.fn()} onEditArea={jest.fn()} onRemove={jest.fn()} />,
+      <TripCard trip={{ ...trip, kind: 'offgrid' } as Trip} nextUp={false} palette={lightPalette} onEditDates={jest.fn()} onEditArea={jest.fn()} onRemove={jest.fn()} onThings={jest.fn()} />,
     );
     expect(queryByText(COPY.tripPlanner.learnFailedLine)).toBeNull();
+  });
+});
+
+describe('TripCard — the things for the trip (KAN-602)', () => {
+  const card = (patch: Partial<Trip> = {}, onThings = jest.fn()) => render(
+    <TripCard trip={{ ...trip, ...patch } as Trip} nextUp={false} palette={lightPalette} onEditDates={jest.fn()} onEditArea={jest.fn()} onRemove={jest.fn()} onThings={onThings} />,
+  );
+  afterEach(() => mark('area-1', null));
+
+  it('opens them, also while the area is being learned', () => {
+    mark('area-1', { cancelled: false });
+    const onThings = jest.fn();
+    fireEvent.press(card({}, onThings).getByText(COPY.tripThings.entry));
+    expect(onThings).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([{ endDate: '2026-12-11' }, { kind: 'offgrid' as const }])('is not offered on a finished or off-grid trip (%o)', patch => {
+    expect(card(patch).queryByText(COPY.tripThings.entry)).toBeNull();
   });
 });

@@ -169,6 +169,7 @@ export default function TripsTab({
               palette={palette}
               onEditDates={() => editDates(item.trip)}
               onEditArea={() => editArea(item.trip)}
+              onThings={() => navigation.navigate('TripThings', { tripId: item.trip.id })}
               onRemove={() => confirmForget(item.trip)}
               onRetry={onRetryTrip ? () => onRetryTrip(item.trip) : undefined}
             />

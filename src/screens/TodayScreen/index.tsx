@@ -524,11 +524,12 @@ export default function TodayScreen() {
           onToggle={handleToggle}
           onPress={handleTaskPress}
           customCategories={customCategories}
+          tripName={item.tripId ? trips.find(trip => trip.id === item.tripId)?.destination : undefined}
         />
       </View>
       )
     ),
-    [nearbyReady, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text],
+    [nearbyReady, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text, trips],
   );
 
   // The day's group shows with the list, not over its loading skeleton.

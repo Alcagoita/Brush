@@ -283,3 +283,23 @@ describe('PlacesIKnowScreen — cancel/forget delete-confirm copy (KAN-251)', ()
     alertSpy.mockRestore();
   });
 });
+
+describe('PlacesIKnowScreen — the things for a trip (KAN-602)', () => {
+  const rows = (endDate: string) => mockUsePlacesIKnow.mockReturnValue({
+    loading: false, habitatSizeBytes: 0, refresh: jest.fn(), refreshingTripId: null, refreshTrip: jest.fn(), deleteTrip: jest.fn(),
+    trips: [{ id: 't1', destination: 'Faro', cacheAreaId: 'a1', startDate: '2000-01-01', endDate, expiresAt: 1 }],
+  });
+
+  it('opens them from the trip row', () => {
+    rows('2999-01-01');
+    const { getByText } = render(<PlacesIKnowScreen />);
+    fireEvent.press(getByText(COPY.tripThings.entry));
+    expect(mockNavigate).toHaveBeenCalledWith('TripThings', { tripId: 't1' });
+  });
+
+  it('is not offered once the trip is finished', () => {
+    rows('2000-01-02');
+    const { queryByText } = render(<PlacesIKnowScreen />);
+    expect(queryByText(COPY.tripThings.entry)).toBeNull();
+  });
+});

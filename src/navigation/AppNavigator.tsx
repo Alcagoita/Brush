@@ -30,6 +30,7 @@ import SettingsScreen from '../screens/SettingsScreen';
 import NotificationPreferencesScreen from '../screens/NotificationPreferencesScreen';
 import AchievementsScreen from '../screens/AchievementsScreen';
 import TripPlannerScreen from '../screens/TripPlannerScreen';
+import TripThingsScreen from '../screens/TripThingsScreen';
 import OffGridScreen from '../screens/OffGridScreen';
 import PlacesIKnowScreen from '../screens/PlacesIKnowScreen';
 import GoOutScreen from '../screens/GoOutScreen';
@@ -88,6 +89,8 @@ export type RootStackParamList = {
      *  Places screen (KAN-304) passes 'Places' so back returns there, refreshed. */
     doneReturnTo?: 'Places' | 'PlacesIKnow';
   } | undefined;
+  /** KAN-602: the things for a trip. `fromFlow` is the last screen of the trip flow. */
+  TripThings: { tripId: string; fromFlow?: boolean; returnTo?: 'Places' | 'PlacesIKnow' };
   /** "Places I know" — the always-on habitat area + downloaded trips, with refresh/delete (KAN-234). */
   PlacesIKnow: undefined;
   /** A day out: one place, one day (KAN-414). Reached from Places → Trips until the add sheet's Go out tab lands (KAN-526). */
@@ -142,6 +145,11 @@ export default function AppNavigator() {
       <Stack.Screen name="NotificationPreferences"    component={NotificationPreferencesScreen} />
       <Stack.Screen name="Achievements"               component={AchievementsScreen} />
       <Stack.Screen name="TripPlanner"                component={TripPlannerScreen} />
+      <Stack.Screen
+        name="TripThings"
+        component={TripThingsScreen}
+        options={({ route }) => ({ gestureEnabled: !route.params?.fromFlow })}
+      />
       <Stack.Screen name="OffGrid"                    component={OffGridScreen} />
       <Stack.Screen name="PlacesIKnow"                component={PlacesIKnowScreen} />
       <Stack.Screen name="GoOut"                      component={GoOutScreen} />

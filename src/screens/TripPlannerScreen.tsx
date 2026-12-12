@@ -69,7 +69,13 @@ export default function TripPlannerScreen() {
     radiusKey, setRadiusKey, estimatedBytes, radiusMeters, exactDownloadBytes,
     confirmDownload, error, goBack, isEditing, editInitialStep,
   } = useTripPlanner(
-    () => navigation.navigate(route.params?.doneReturnTo ?? 'PlacesIKnow'),
+    newTripId => {
+      const returnTo = route.params?.doneReturnTo ?? 'PlacesIKnow';
+      if (!newTripId) { navigation.navigate(returnTo); return; }
+      // KAN-602: the flow ends on the things for the trip. Replaced, not pushed:
+      // going back to the area step would start the download again.
+      navigation.replace('TripThings', { tripId: newTripId, fromFlow: true, returnTo });
+    },
     route.params?.prefillStartDate,
     route.params?.prefillDestinationQuery,
     editOptions,
@@ -314,12 +320,11 @@ export default function TripPlannerScreen() {
 	        </View>
 	      )}
 
-      {step === 'dates' && (
+      {step === 'dates' && hasDates && (
         <View style={[styles.footer, { paddingBottom: insets.bottom + 16, borderTopColor: palette.line, backgroundColor: palette.bg }]}>
 	          <Pressable
-	            style={({ pressed }) => [styles.cta, { backgroundColor: palette.text, opacity: hasDates ? 1 : 0.5 }, pressed && { opacity: 0.8 }]}
+	            style={({ pressed }) => [styles.cta, { backgroundColor: palette.text }, pressed && { opacity: 0.8 }]}
 	            onPress={isEditing ? confirmDownload : goToRadius}
-	            disabled={!hasDates}
 	            accessibilityRole="button"
 	            accessibilityLabel={isEditing ? COPY.tripPlanner.saveDatesButton : COPY.tripPlannerScreen.continueA11y}>
 	            <Text style={[styles.ctaLabel, { color: palette.bg }]}>

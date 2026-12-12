@@ -509,7 +509,7 @@ describe('confirmDownload', () => {
   let onDoneMock: jest.Mock;
   beforeEach(() => { onDoneMock = jest.fn(); });
 
-  it('downloads the area, creates the trip, shows a toast, and calls onDone', async () => {
+  it('downloads the area, creates the trip, and hands the new trip to onDone', async () => {
     mockAddTrip.mockResolvedValue('trip-1');
     const result = await goToRadiusStep();
 
@@ -521,9 +521,9 @@ describe('confirmDownload', () => {
     expect(mockAddTrip).toHaveBeenCalledWith('test-uid', expect.objectContaining({
       destination: 'Faro', placeRef: 'p1', centerLat: 1, centerLng: 2,
     }));
-    // The user moves on once it has started: the toast says it is being learned, not that it is done.
-    expect(mockShowToast).toHaveBeenCalledWith(COPY.tripPlanner.downloadStartedToast('Faro'));
-    expect(onDoneMock).toHaveBeenCalled();
+    // KAN-602: the next screen says it is learning, so no toast here.
+    expect(mockShowToast).not.toHaveBeenCalledWith(COPY.tripPlanner.downloadStartedToast('Faro'));
+    expect(onDoneMock).toHaveBeenCalledWith('trip-1');
   });
 
   it('shows the exact R2 export size after the first tap, then downloads only after confirmation', async () => {

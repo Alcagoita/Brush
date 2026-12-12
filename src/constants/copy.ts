@@ -1526,6 +1526,27 @@ const en = {
     loadMoreA11y: 'Load more history',
   },
 
+  /** KAN-602 — the things added to a trip: the last screen of the trip flow, and from a saved trip. */
+  tripThings: {
+    question:      "Anything to sort out while you're there?",
+    fieldA11y:     'Write a kind of place',
+    lineA11y:      (type: string) => `What to do: ${type}`,
+    removeA11y:    (title: string) => `Remove ${title}`,
+    nothing:       'Nothing for now',
+    keep:          'Keep them for the trip',
+    goingAway: {
+      homeAhead:      "These wait until the trip starts. Once you're back home after it, I take them off your list, done or not.",
+      noHomeAhead:    'These wait until the trip starts. A day after it ends, I take them off your list, done or not.',
+      homeStarted:    "Once you're back home after the trip, I take them off your list, done or not.",
+      noHomeStarted:  'A day after the trip ends, I take them off your list, done or not.',
+    },
+    entry:         'Things for the trip',
+    entryA11y:     (destination: string) => `Things for the trip: ${destination}`,
+    tagA11y:       (destination: string) => `For your trip: ${destination}`,
+    loadFailed:    "I couldn't get the things for this trip.",
+    saveFailed:    "I couldn't keep that for your trip.",
+  },
+
   tripPlannerScreen: {
     backA11y: 'Back',
     startDateA11y: 'Start date',
@@ -2982,6 +3003,26 @@ const ptPT: typeof en = {
     backA11y: 'Voltar',
     loadingA11y: 'A carregar histórico de pontos',
     loadMoreA11y: 'Carregar mais histórico',
+  },
+
+  tripThings: {
+    question:      'Alguma coisa a tratar enquanto lá estás?',
+    fieldA11y:     'Escreve um tipo de sítio',
+    lineA11y:      (type: string) => `O que fazer: ${type}`,
+    removeA11y:    (title: string) => `Tirar ${title}`,
+    nothing:       'Nada, por agora',
+    keep:          'Guardar para a viagem',
+    goingAway: {
+      homeAhead:      'Ficam à espera até a viagem começar. Quando voltares a casa, tiro-as da lista, tratadas ou não.',
+      noHomeAhead:    'Ficam à espera até a viagem começar. Um dia depois de a viagem acabar, tiro-as da lista, tratadas ou não.',
+      homeStarted:    'Quando voltares a casa depois da viagem, tiro-as da lista, tratadas ou não.',
+      noHomeStarted:  'Um dia depois de a viagem acabar, tiro-as da lista, tratadas ou não.',
+    },
+    entry:         'Coisas para a viagem',
+    entryA11y:     (destination: string) => `Coisas para a viagem: ${destination}`,
+    tagA11y:       (destination: string) => `Para a viagem: ${destination}`,
+    loadFailed:    'Não consegui ir buscar as coisas desta viagem.',
+    saveFailed:    'Não consegui guardar isso para a viagem.',
   },
 
   tripPlannerScreen: {

@@ -436,5 +436,69 @@ exports[`keeps the planned trip card unchanged 1`] = `
       </Text>
     </View>
   </View>
+  <View
+    accessibilityLabel="Things for the trip: Faro"
+    accessibilityRole="button"
+    accessibilityState={
+      {
+        "busy": undefined,
+        "checked": undefined,
+        "disabled": undefined,
+        "expanded": undefined,
+        "selected": undefined,
+      }
+    }
+    accessibilityValue={
+      {
+        "max": undefined,
+        "min": undefined,
+        "now": undefined,
+        "text": undefined,
+      }
+    }
+    accessible={true}
+    collapsable={false}
+    focusable={true}
+    hitSlop={
+      {
+        "bottom": 12,
+        "left": 8,
+        "right": 8,
+        "top": 8,
+      }
+    }
+    onBlur={[Function]}
+    onClick={[Function]}
+    onFocus={[Function]}
+    onResponderGrant={[Function]}
+    onResponderMove={[Function]}
+    onResponderRelease={[Function]}
+    onResponderTerminate={[Function]}
+    onResponderTerminationRequest={[Function]}
+    onStartShouldSetResponder={[Function]}
+    style={
+      {
+        "alignSelf": "flex-start",
+        "marginTop": 4,
+      }
+    }
+  >
+    <Text
+      style={
+        [
+          {
+            "fontFamily": "Geist-Medium",
+            "fontSize": 13,
+            "fontWeight": "500",
+          },
+          {
+            "color": "#e8a86a",
+          },
+        ]
+      }
+    >
+      Things for the trip
+    </Text>
+  </View>
 </View>
 `;

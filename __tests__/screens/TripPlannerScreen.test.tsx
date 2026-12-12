@@ -48,10 +48,9 @@ beforeEach(() => jest.clearAllMocks());
 
 it('does not move on without both dates, and offers no way to skip them', () => {
   onDatesStep(false);
-  fireEvent.press(next());
 
+  expect(screen.queryByRole('button', { name: COPY.tripPlannerScreen.continueA11y })).toBeNull();
   expect(onRadiusStep()).toBeNull();
-  expect(next().props.accessibilityState).toEqual(expect.objectContaining({ disabled: true }));
   expect(screen.queryByText(/skip|optional/i)).toBeNull();
 });
 
