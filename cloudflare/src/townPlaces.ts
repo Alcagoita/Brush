@@ -3,8 +3,11 @@
  *
  * One object per town. It asks Google for the places of each type once, keeps
  * them for every user of that town, and drops them when our own data is ready.
- * Requests for one type queue behind each other, so users arriving together
- * cause one call. Nothing here is ever written to the registry.
+ * Requests for a town queue behind each other, so users arriving together cause
+ * one set of calls. Nothing here is ever written to the registry.
+ *
+ * Calls are paid, so they are rationed: so many new towns a day, so many per
+ * user in a town, and a monthly stop.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { haversineMeters } from './geohash';
@@ -26,6 +29,12 @@ export const GOOGLE_TYPE_BY_POI_TYPE: Readonly<Record<string, string>> = {
 
 /** Under Google's 5,000 free Nearby Search Pro calls a month, with room for calls made elsewhere. */
 export const MONTHLY_CALL_CAP = 4_500;
+/** New towns that get Google places in one day; any further one waits for our own data. */
+export const DAILY_TOWN_CAP = 10;
+/** A user's first ask in a town calls Google for at most this many types... */
+export const FIRST_ASK_TYPES = 7;
+/** ...and after it, this many more asks, one type each. */
+export const EXTRA_ASKS = 2;
 const SEARCH_RADIUS_M = 5_000;
 const MAX_RESULTS = 20;
 /** The app lists places up to this far: a type with none inside it shows as zero. */
@@ -48,12 +57,17 @@ export interface TownPlacesEnv {
 }
 
 export class TownPlaces extends DurableObject<TownPlacesEnv> {
-  private readonly queue = new Map<string, Promise<unknown>>();
+  private queue: Promise<unknown> = Promise.resolve();
 
-  /** The town's places for each type, asking Google only for what is missing. */
-  async forTypes(types: string[], lat: number, lng: number): Promise<Record<string, TownPlace[]>> {
-    const entries = await Promise.all(types.map(async type => [type, await this.forType(type, lat, lng)] as const));
-    return Object.fromEntries(entries.filter(([, places]) => places.length > 0));
+  /**
+   * The town's places for each type, asking Google only for what is missing and
+   * only as far as this user's share allows. What the town holds is given to
+   * everyone, whatever their share.
+   */
+  forTypes(types: string[], lat: number, lng: number, uid: string): Promise<Record<string, TownPlace[]>> {
+    const run = this.queue.then(() => this.answer(types, lat, lng, uid));
+    this.queue = run.catch(() => {});
+    return run;
   }
 
   /** Counts one Google call against the month; false once the cap is reached. */
@@ -62,6 +76,15 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
     const used = (await this.ctx.storage.get<number>(key)) ?? 0;
     if (used >= MONTHLY_CALL_CAP) return false;
     await this.ctx.storage.put(key, used + 1);
+    return true;
+  }
+
+  /** Counts one new town against the day; false once the day is full. */
+  async openTown(): Promise<boolean> {
+    const key = `towns:${new Date().toISOString().slice(0, 10)}`;
+    const opened = (await this.ctx.storage.get<number>(key)) ?? 0;
+    if (opened >= DAILY_TOWN_CAP) return false;
+    await this.ctx.storage.put(key, opened + 1);
     return true;
   }
 
@@ -75,18 +98,46 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
     await this.ctx.storage.deleteAll();
   }
 
-  private forType(type: string, lat: number, lng: number): Promise<TownPlace[]> {
-    const run = (this.queue.get(type) ?? Promise.resolve()).then(() => this.load(type, lat, lng));
-    this.queue.set(type, run.catch(() => {}));
-    return run;
+  private async answer(types: string[], lat: number, lng: number, uid: string): Promise<Record<string, TownPlace[]>> {
+    const due: string[] = [];
+    for (const type of types) {
+      const stored = await this.ctx.storage.get<StoredType>(`type:${type}`);
+      if (!stored || wouldFindMore(stored, lat, lng)) due.push(type);
+    }
+    await Promise.all((await this.ration(due, uid)).map(type => this.load(type, lat, lng)));
+
+    const places: Record<string, TownPlace[]> = {};
+    for (const type of types) {
+      const stored = await this.ctx.storage.get<StoredType>(`type:${type}`);
+      if (stored && stored.places.length > 0) places[type] = stored.places;
+    }
+    return places;
   }
 
-  private async load(type: string, lat: number, lng: number): Promise<TownPlace[]> {
-    const stored = await this.ctx.storage.get<StoredType>(`type:${type}`);
-    if (stored && !wouldFindMore(stored, lat, lng)) return stored.places;
+  /** Of the types that need a call, the ones this user may cause now, each already counted. */
+  private async ration(due: string[], uid: string): Promise<string[]> {
+    const budget = this.env.TOWN_PLACES?.getByName('budget');
+    if (due.length === 0 || !this.env.GOOGLE_PLACES_API_KEY || !budget) return [];
+    const asks = (await this.ctx.storage.get<number>(`asks:${uid}`)) ?? 0;
+    if (asks > EXTRA_ASKS) return [];
+    if (!(await this.ctx.storage.get<boolean>('open'))) {
+      if (!(await budget.openTown())) return [];
+      await this.ctx.storage.put('open', true);
+      await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
+    }
+    const allowed: string[] = [];
+    for (const type of due.slice(0, asks === 0 ? FIRST_ASK_TYPES : 1)) {
+      if (!(await budget.spend())) break;
+      allowed.push(type);
+    }
+    if (allowed.length > 0) await this.ctx.storage.put(`asks:${uid}`, asks + 1);
+    return allowed;
+  }
 
+  private async load(type: string, lat: number, lng: number): Promise<void> {
+    const stored = await this.ctx.storage.get<StoredType>(`type:${type}`);
     const found = await this.search(type, lat, lng);
-    if (!found) return stored?.places ?? [];
+    if (!found) return;
 
     const known = new Set(stored?.places.map(p => p.id));
     // A full answer only covers as far as its last place; a short one covers the whole circle.
@@ -97,15 +148,12 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
       places: [...(stored?.places ?? []), ...found.filter(p => !known.has(p.id))],
       asked: [...(stored?.asked ?? []), { lat, lng, radiusM }],
     };
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
     await this.ctx.storage.put(`type:${type}`, next);
-    return next.places;
   }
 
   private async search(type: string, lat: number, lng: number): Promise<TownPlace[] | null> {
     const key = this.env.GOOGLE_PLACES_API_KEY;
-    const budget = this.env.TOWN_PLACES?.getByName('budget');
-    if (!key || !budget || !(await budget.spend())) return null;
+    if (!key) return null;
     try {
       const response = await fetch(GOOGLE_URL, {
         method: 'POST',

@@ -929,7 +929,7 @@ const NOMINATIM_USER_AGENT = 'BrushPoiBackend/1 (poi-api.brushaway.app)';
 // A short per-attempt deadline keeps an uncovered-area recovery request
 // responsive when the external provider is slow or unavailable.
 const NOMINATIM_TIMEOUT_MS = 2_000;
-const NOMINATIM_RESOLUTION_BUDGET_MS = 6_000;
+const NOMINATIM_RESOLUTION_BUDGET_MS = 3_000;
 const NOMINATIM_REQUEST_INTERVAL_MS = 1_000;
 
 /**
@@ -1883,6 +1883,11 @@ function respondCoverageRequest(place: PlaceRow | null, places?: Record<string, 
  * KAN-605 — places to show while a town is being built. Signed-in users only,
  * and never for a town we already hold. A failure here never fails the request.
  */
+/** Three decimals (~100 m): what leaves us for a lookup or for Google says no more than that. */
+function coarse(degrees: number): number {
+  return Number(degrees.toFixed(3));
+}
+
 async function firstPlaces(
   env: Env, caller: Caller, place: PlaceRow, types: unknown, lat: number, lng: number,
 ): Promise<Record<string, TownPlace[]> | undefined> {
@@ -1892,7 +1897,8 @@ async function firstPlaces(
   );
   if (wanted.length === 0) return undefined;
   try {
-    return await env.TOWN_PLACES.getByName(place.place_id).forTypes(wanted, lat, lng);
+    return await env.TOWN_PLACES.getByName(place.place_id)
+      .forTypes(wanted, coarse(lat), coarse(lng), caller.uid);
   } catch (error) {
     console.warn('first places failed', error instanceof Error ? error.message : 'unknown');
     return undefined;
@@ -3933,8 +3939,8 @@ export default {
       }
 
       const geo = env.NOMINATIM_RESOLVER
-        ? await env.NOMINATIM_RESOLVER.getByName('global').resolve(lat, lng)
-        : await resolvePlaceIdentityDirect(lat, lng);
+        ? await env.NOMINATIM_RESOLVER.getByName('global').resolve(coarse(lat), coarse(lng))
+        : await resolvePlaceIdentityDirect(coarse(lat), coarse(lng));
       if (!geo) {
         // Transport failure or an unresolvable point — genuinely unknown,
         // not a real Place. Don't fabricate a demand record without a

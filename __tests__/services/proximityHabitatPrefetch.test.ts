@@ -102,7 +102,7 @@ jest.mock('../../src/services/placesFunctions', () => ({
 }));
 const mockCloudflarePoiAllProxy = jest.fn();
 jest.mock('../../src/services/cloudflarePoiFunctions', () => ({
-  cloudflareCoverageProxy: jest.fn(),
+  cloudflareCoverageProxy: jest.fn(async () => ({ status: 'none', placeId: null })),
   cloudflarePoiAllProxy:   (...args: unknown[]) => mockCloudflarePoiAllProxy(...args),
   cloudflareRequestCoverageProxy: jest.fn(),
 }));

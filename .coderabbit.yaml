@@ -162,8 +162,9 @@ reviews:
           coordinate enters the registry. (1) src/townPlaces.ts, the Worker's only runtime call: the
           first answer in a town whose coverage is not mapped, for signed-in
           callers, one shared copy per town, one call per place type, field mask
-          id/displayName/location only, under the monthly call cap, deleted when
-          the town is ready or after 30 days. (2) The operator-run
+          id/displayName/location only, position rounded to three decimals, under
+          the daily-town, per-user and monthly call limits, deleted when the town
+          is ready or after 30 days. (2) The operator-run
           extraction/enrich_google_places.py, which edits existing rows and never
           creates them. Flag any other call, any added field, a call that skips
           the cap, or a Google place, name or coordinate written to D1. Tests must mock fetch.

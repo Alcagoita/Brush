@@ -501,7 +501,7 @@ describe('NominatimResolver', () => {
     expect(alarm()).toBeGreaterThan(Date.now());
   });
 
-  it('returns none after six seconds when the resolver is still queued', async () => {
+  it('returns none after three seconds when the resolver is still queued', async () => {
     vi.useFakeTimers();
     const { state } = createResolverState();
     const resolver = new NominatimResolver(state, {} as Env);
@@ -509,7 +509,7 @@ describe('NominatimResolver', () => {
 
     const active = resolver.resolve(38.79, -9.38);
     const queued = resolver.resolve(38.8, -9.39);
-    await vi.advanceTimersByTimeAsync(6_000);
+    await vi.advanceTimersByTimeAsync(3_000);
 
     await expect(active).resolves.toBeNull();
     await expect(queued).resolves.toBeNull();
@@ -1327,7 +1327,22 @@ describe('POST /coverage/request — first places (KAN-605)', () => {
     const response = await worker.fetch(ask({ Authorization: 'Bearer t' }, ['cafe', 'nonsense', 'toString', 'cafe']), value);
 
     expect(await response.json()).toMatchObject({ coverageStatus: 'building', places: PLACES });
-    expect(town.forTypes).toHaveBeenCalledWith(['cafe'], 38.79, -9.38);
+    expect(town.forTypes).toHaveBeenCalledWith(['cafe'], 38.79, -9.38, expect.any(String));
+  });
+
+  it('sends the lookup and Google three decimals, never the exact position', async () => {
+    mockNominatim();
+    const { value, town } = env();
+    await worker.fetch(new Request('https://poi-api.brushaway.app/coverage/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer t' },
+      body: JSON.stringify({ lat: 38.790449, lng: -9.380751, types: ['cafe'] }),
+    }), value);
+
+    expect(town.forTypes).toHaveBeenCalledWith(['cafe'], 38.79, -9.381, expect.any(String));
+    const lookups = vi.mocked(globalThis.fetch).mock.calls.map(([input]) => String(input)).join(' ');
+    expect(lookups).toContain('lat=38.79');
+    expect(lookups).not.toContain('38.790449');
   });
 
   it('never calls for a key-authenticated caller', async () => {

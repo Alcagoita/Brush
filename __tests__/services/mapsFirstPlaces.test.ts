@@ -1,6 +1,7 @@
 jest.mock('../../src/services/cloudflarePoiFunctions', () => ({
   cloudflarePoiAllProxy: jest.fn(),
   cloudflareRequestCoverageProxy: jest.fn(),
+  cloudflareCoverageProxy: jest.fn(),
 }));
 jest.mock('../../src/services/reverseGeocodeCache', () => ({
   getCachedReverseGeocode: jest.fn(),
@@ -14,13 +15,16 @@ jest.mock('../../src/services/firstPlaces', () => ({
 }));
 
 import { searchNearbyPlaces } from '../../src/services/maps';
-import { cloudflarePoiAllProxy, cloudflareRequestCoverageProxy } from '../../src/services/cloudflarePoiFunctions';
-import { forgetTown, keepTown, loadTown } from '../../src/services/firstPlaces';
+import { cloudflareCoverageProxy, cloudflarePoiAllProxy, cloudflareRequestCoverageProxy } from '../../src/services/cloudflarePoiFunctions';
+import { forgetTown, keepTown, loadTown, townPlacesAround } from '../../src/services/firstPlaces';
 
 const mockPoiAll = cloudflarePoiAllProxy as jest.Mock;
 const mockCoverage = cloudflareRequestCoverageProxy as jest.Mock;
 const mockLoad = loadTown as jest.Mock;
 const mockKeep = keepTown as jest.Mock;
+const mockReady = cloudflareCoverageProxy as jest.Mock;
+const mockAround = townPlacesAround as jest.Mock;
+const HELD = [{ placeId: 'google:a', name: 'Held', distanceMeters: 10 }];
 
 const PLACES = { cafe: [{ id: 'a', name: 'Held', lat: 1, lng: 1 }] };
 const TOWN = { placeId: 'town-1', lat: 1, lng: 1, savedAt: 0, places: PLACES };
@@ -30,6 +34,8 @@ beforeEach(() => {
   global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ address: { city: 'Town', country_code: 'es' } }) } as Response);
   mockPoiAll.mockResolvedValue({ results: { cafe: [] } });
   mockLoad.mockReturnValue(null);
+  mockReady.mockResolvedValue({ status: 'none', placeId: null });
+  mockAround.mockReturnValue(HELD);
 });
 
 describe('searchNearbyPlaces — a town still being built (KAN-605)', () => {
@@ -63,14 +69,35 @@ describe('searchNearbyPlaces — a town still being built (KAN-605)', () => {
   it('keeps showing them with no connection', async () => {
     mockLoad.mockReturnValue(TOWN);
     mockPoiAll.mockRejectedValue(new Error('offline'));
-    mockCoverage.mockRejectedValue(new Error('offline'));
+    mockReady.mockRejectedValue(new Error('offline'));
 
     await expect(searchNearbyPlaces(1, 1, ['cafe'], 400, undefined, 20, true)).resolves.toMatchObject({ firstPlaces: true });
   });
 
+  it('looks nothing up while every type on the list is showing', async () => {
+    mockLoad.mockReturnValue(TOWN);
+
+    await searchNearbyPlaces(2, 2, ['cafe'], 400, undefined, 20, true);
+
+    expect(mockReady).toHaveBeenCalledWith(2, 2);
+    expect(mockCoverage).not.toHaveBeenCalled();
+  });
+
+  it('asks only for the type showing nothing, once from the same spot', async () => {
+    mockLoad.mockReturnValue(TOWN);
+    mockAround.mockImplementation((_town, type) => (type === 'cafe' ? HELD : []));
+    mockCoverage.mockResolvedValue({ coverageStatus: 'building', placeId: 'town-1' });
+
+    await searchNearbyPlaces(3, 3, ['cafe', 'atm'], 400, undefined, 20, true);
+    await searchNearbyPlaces(3, 3, ['cafe', 'atm'], 400, undefined, 20, true);
+
+    expect(mockCoverage).toHaveBeenCalledTimes(1);
+    expect(mockCoverage).toHaveBeenCalledWith(3, 3, ['atm']);
+  });
+
   it('forgets them once the town is ready', async () => {
     mockLoad.mockReturnValue(TOWN);
-    mockCoverage.mockResolvedValue({ coverageStatus: 'ready', placeId: 'town-1' });
+    mockReady.mockResolvedValue({ status: 'ready', placeId: 'town-1' });
 
     const answer = await searchNearbyPlaces(1, 1, ['cafe'], 400, undefined, 20, true);
 
@@ -81,7 +108,7 @@ describe('searchNearbyPlaces — a town still being built (KAN-605)', () => {
 
   it('leaves them alone, unused, in the town next door', async () => {
     mockLoad.mockReturnValue(TOWN);
-    mockCoverage.mockResolvedValue({ coverageStatus: 'ready', placeId: 'other' });
+    mockReady.mockResolvedValue({ status: 'ready', placeId: 'other' });
 
     const answer = await searchNearbyPlaces(1, 1, ['cafe'], 400, undefined, 20, true);
 

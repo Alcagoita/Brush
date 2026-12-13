@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { MONTHLY_CALL_CAP, TownPlaces, type TownPlacesEnv } from '../townPlaces';
+import { DAILY_TOWN_CAP, MONTHLY_CALL_CAP, TownPlaces, type TownPlacesEnv } from '../townPlaces';
 
 const HERE = { lat: 38.889, lng: -3.712 };
 /** About `metres` north of the first position. */
@@ -20,7 +20,7 @@ function fakeState() {
 }
 
 function town() {
-  const budget = { spend: vi.fn(async () => true) };
+  const budget = { spend: vi.fn(async () => true), openTown: vi.fn(async () => true) };
   const env = { GOOGLE_PLACES_API_KEY: 'k', TOWN_PLACES: { getByName: () => budget } } as unknown as TownPlacesEnv;
   const { state, data } = fakeState();
   return { places: new TownPlaces(state, env), budget, data };
@@ -42,7 +42,7 @@ describe('TownPlaces', () => {
   it('asks once when users arrive together and gives them all the places', async () => {
     const fetch = google(3);
     const { places } = town();
-    const answers = await Promise.all(Array.from({ length: 10 }, () => places.forTypes(['cafe'], HERE.lat, HERE.lng)));
+    const answers = await Promise.all(Array.from({ length: 10 }, () => places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1')));
 
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(answers.every(a => a.cafe.length === 3)).toBe(true);
@@ -51,8 +51,8 @@ describe('TownPlaces', () => {
   it('calls once per type, sending the Google type', async () => {
     const fetch = google(1);
     const { places } = town();
-    await places.forTypes(['gas', 'cafe'], HERE.lat, HERE.lng);
-    await places.forTypes(['gas'], HERE.lat, HERE.lng);
+    await places.forTypes(['gas', 'cafe'], HERE.lat, HERE.lng, 'u1');
+    await places.forTypes(['gas'], HERE.lat, HERE.lng, 'u1');
 
     const sent = fetch.mock.calls.map(([, init]) => JSON.parse(String(init!.body)).includedTypes[0]);
     expect(sent.sort()).toEqual(['cafe', 'gas_station']);
@@ -61,8 +61,8 @@ describe('TownPlaces', () => {
   it('does not ask again when fewer than 20 came back: zero is true', async () => {
     const fetch = google(4);
     const { places } = town();
-    await places.forTypes(['atm'], HERE.lat, HERE.lng);
-    await places.forTypes(['atm'], north(2_000), HERE.lng);
+    await places.forTypes(['atm'], HERE.lat, HERE.lng, 'u1');
+    await places.forTypes(['atm'], north(2_000), HERE.lng, 'u1');
 
     expect(fetch).toHaveBeenCalledTimes(1);
   });
@@ -70,11 +70,11 @@ describe('TownPlaces', () => {
   it('asks again for a full type once the user sees none and has left what was covered', async () => {
     const fetch = google(20, 200);
     const { places } = town();
-    await places.forTypes(['restaurant'], HERE.lat, HERE.lng);
-    await places.forTypes(['restaurant'], north(500), HERE.lng);
+    await places.forTypes(['restaurant'], HERE.lat, HERE.lng, 'u1');
+    await places.forTypes(['restaurant'], north(500), HERE.lng, 'u1');
     expect(fetch).toHaveBeenCalledTimes(1);
 
-    await places.forTypes(['restaurant'], north(900), HERE.lng);
+    await places.forTypes(['restaurant'], north(900), HERE.lng, 'u1');
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
@@ -83,10 +83,10 @@ describe('TownPlaces', () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     const { places, data } = town();
 
-    await expect(places.forTypes(['cafe'], HERE.lat, HERE.lng)).resolves.toEqual({});
-    await places.forTypes(['cafe'], HERE.lat, HERE.lng);
+    await expect(places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1')).resolves.toEqual({});
+    await places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1');
     expect(fetch).toHaveBeenCalledTimes(2);
-    expect(data.size).toBe(0);
+    expect([...data.keys()].filter(key => key.startsWith('type:'))).toEqual([]);
   });
 
   it('makes no call once the month is used up', async () => {
@@ -94,7 +94,7 @@ describe('TownPlaces', () => {
     const { places, budget } = town();
     budget.spend.mockResolvedValue(false);
 
-    await expect(places.forTypes(['cafe'], HERE.lat, HERE.lng)).resolves.toEqual({});
+    await expect(places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1')).resolves.toEqual({});
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -106,10 +106,63 @@ describe('TownPlaces', () => {
     await expect(places.spend()).resolves.toBe(false);
   });
 
+  const NINE = ['cafe', 'atm', 'gym', 'bank', 'park', 'bar', 'bakery', 'post', 'florist'];
+
+  it('calls for seven types on a first ask, then one type at a time, twice', async () => {
+    const fetch = google(1);
+    const { places } = town();
+    const ask = () => places.forTypes(NINE, HERE.lat, HERE.lng, 'u1');
+
+    expect(Object.keys(await ask())).toEqual(NINE.slice(0, 7));
+    expect(Object.keys(await ask())).toEqual(NINE.slice(0, 8));
+    expect(Object.keys(await ask())).toEqual(NINE);
+    await places.forTypes(['library'], HERE.lat, HERE.lng, 'u1');
+
+    expect(fetch).toHaveBeenCalledTimes(9);
+  });
+
+  it('gives what the town holds to a user with no share left, and a new user their own', async () => {
+    const fetch = google(1);
+    const { places } = town();
+    for (const type of ['cafe', 'atm', 'gym']) await places.forTypes([type], HERE.lat, HERE.lng, 'u1');
+
+    await expect(places.forTypes(['cafe', 'bar'], HERE.lat, HERE.lng, 'u1')).resolves.toHaveProperty('cafe');
+    expect(fetch).toHaveBeenCalledTimes(3);
+
+    await expect(places.forTypes(['bar'], HERE.lat, HERE.lng, 'u2')).resolves.toHaveProperty('bar');
+    expect(fetch).toHaveBeenCalledTimes(4);
+  });
+
+  it('makes no call for a town once the day is full', async () => {
+    const fetch = google(1);
+    const { places, budget } = town();
+    budget.openTown.mockResolvedValue(false);
+
+    await expect(places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1')).resolves.toEqual({});
+    expect(fetch).not.toHaveBeenCalled();
+    expect(budget.spend).not.toHaveBeenCalled();
+  });
+
+  it('counts a town once, however many ask in it', async () => {
+    google(1);
+    const { places, budget } = town();
+    await places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1');
+    await places.forTypes(['atm'], HERE.lat, HERE.lng, 'u2');
+
+    expect(budget.openTown).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens only so many towns in a day', async () => {
+    const { places } = town();
+    for (let i = 0; i < DAILY_TOWN_CAP; i++) await expect(places.openTown()).resolves.toBe(true);
+
+    await expect(places.openTown()).resolves.toBe(false);
+  });
+
   it('forgets everything on clear', async () => {
     google(2);
     const { places, data } = town();
-    await places.forTypes(['cafe'], HERE.lat, HERE.lng);
+    await places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1');
     await places.clear();
 
     expect(data.size).toBe(0);
