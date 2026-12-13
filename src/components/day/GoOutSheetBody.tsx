@@ -100,8 +100,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
   const { palette, language } = useTheme();
   const placeRef = useRef<TextInput>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
-  // KAN-532: opened with tasks already brought along, the user sees them.
-  const [bringOpen, setBringOpen] = useState(goOut.bringOpenAtStart);
+  const [bringOpen, setBringOpen] = useState(false);
   const [reachOpen, setReachOpen] = useState(false);
   const [offlineNote, setOfflineNote] = useState(false);
   const [fieldFocused, setFieldFocused] = useState(false);
