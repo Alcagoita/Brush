@@ -453,7 +453,7 @@ const NOMINATIM_RESPONSE = {
   osm_id: 1294136,
   name: 'Sintra',
   addresstype: 'town',
-  address: { country_code: 'pt' },
+  address: { country_code: 'es' },
 };
 
 function mockNominatim(body: unknown = NOMINATIM_RESPONSE) {
@@ -727,8 +727,8 @@ describe('POST /coverage/request', () => {
     const fakeDb = env.REGISTRY_DB as unknown as { rows: Map<string, FakePlaceRow>; countryRows: Map<string, FakeCountryRow> };
     const stored = fakeDb.rows.get('osm-relation-1294136');
     expect(stored?.status).toBe('mapping');
-    expect(stored?.country_code).toBe('PT');
-    expect(fakeDb.countryRows.get('PT')).toMatchObject({ country_code: 'PT', status: 'none' });
+    expect(stored?.country_code).toBe('ES');
+    expect(fakeDb.countryRows.get('ES')).toMatchObject({ country_code: 'ES', status: 'none' });
 
     expect(mockGetContainer).toHaveBeenCalledWith(env.EXTRACTION_CONTAINER, expect.stringContaining('place:osm-relation-1294136:'));
     // KAN-450: an Overture build — D1 through the binding, and no Foursquare
@@ -737,7 +737,7 @@ describe('POST /coverage/request', () => {
       // KAN-605: the build starts around the point that asked, rounded to ~100 m.
       envVars: {
         MODE: 'place', TARGET: 'osm-relation-1294136', BUILD_TRIGGER_SECRET: BUILD_SECRET, D1_INTERNAL: '1',
-        PLACE_LAT: expect.stringMatching(/^-?\d+\.\d{3}$/), PLACE_LNG: expect.stringMatching(/^-?\d+\.\d{3}$/), PLACE_COUNTRY: 'PT',
+        PLACE_LAT: expect.stringMatching(/^-?\d+\.\d{3}$/), PLACE_LNG: expect.stringMatching(/^-?\d+\.\d{3}$/), PLACE_COUNTRY: 'ES',
       },
     });
     // A new Place is one Place build. A country run is only ever started by hand.
@@ -780,10 +780,10 @@ describe('POST /coverage/request', () => {
 
   it('a Place already mapping is found by stable id (no bbox yet) and does not re-trigger', async () => {
     mockNominatim({
-      osm_type: 'relation', osm_id: 3382149, name: 'Porto', addresstype: 'city', address: { country_code: 'pt' },
+      osm_type: 'relation', osm_id: 3382149, name: 'Porto', addresstype: 'city', address: { country_code: 'es' },
     });
     const env = makeEnv([{
-      place_id: 'osm-relation-3382149', name: 'Porto', country_code: 'PT', place_kind: 'city',
+      place_id: 'osm-relation-3382149', name: 'Porto', country_code: 'ES', place_kind: 'city',
       min_lat: null, max_lat: null, min_lng: null, max_lng: null,
       status: 'mapping', build_id: null, mapped_at: null,
       request_count: 3, first_requested_at: '2026-08-01T00:00:00.000Z', last_requested_at: '2026-08-01T00:00:00.000Z',
@@ -1356,6 +1356,18 @@ describe('POST /coverage/request — first places (KAN-605)', () => {
     ), value);
 
     expect(await response.json()).toMatchObject({ status: 'ready', placeId: 'held' });
+  });
+
+  it('neither builds nor asks Google in Portugal, whose import is done', async () => {
+    mockNominatim({ ...NOMINATIM_RESPONSE, address: { country_code: 'pt' } });
+    const { value, town } = env();
+    const response = await worker.fetch(ask({ Authorization: 'Bearer t' }, ['cafe']), value);
+
+    expect(await response.json()).toMatchObject({ coverageStatus: 'ready' });
+    expect(town.forTypes).not.toHaveBeenCalled();
+    expect(mockGetContainer).not.toHaveBeenCalled();
+    const fakeDb = value.REGISTRY_DB as unknown as { rows: Map<string, FakePlaceRow> };
+    expect(fakeDb.rows.get('osm-relation-1294136')?.status).not.toBe('mapping');
   });
 
   it('never calls for a key-authenticated caller', async () => {

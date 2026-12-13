@@ -1851,6 +1851,8 @@ function logNearbyTiming(
 // promotes it to 'mapping' and starts the Container in the same request),
 // but this still guards the window before that start actually lands.
 const MAX_PENDING_DEMAND_PLACES = 50;
+/** Imports that are finished. Only the owner starts anything new for these. */
+const IMPORTED_COUNTRIES: ReadonlySet<string> = new Set(['PT']);
 // How long the client should wait before checking again while a Place is
 // 'mapping' (KAN-354). Not measured against a real build yet — revisit once
 // actual Container run durations are known; a flat guess is fine for now
@@ -2065,6 +2067,10 @@ async function queueSettlementRegistry(
  * every other concurrent/later request for the same Place just re-reads
  * the now-'mapping' row and does nothing further. A no-op for a Place
  * that's already 'mapping' or 'mapped'.
+ *
+ * KAN-605 — a country whose import is done (owner, 2026-12-13) is never built
+ * again from a request: the caller is told it is ready, which also means no
+ * Google places, and the stored row is left as it is.
  */
 async function startPlaceMapping(
   env: Env,
@@ -2072,6 +2078,7 @@ async function startPlaceMapping(
   place: PlaceRow,
   at: { lat: number; lng: number },
 ): Promise<PlaceRow> {
+  if (place.country_code && IMPORTED_COUNTRIES.has(place.country_code)) return { ...place, status: 'mapped' };
   if (place.status !== 'none') return place;
   const result = await env.REGISTRY_DB.prepare(
     "UPDATE place SET status = 'mapping' WHERE place_id = ? AND status = 'none'",
