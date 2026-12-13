@@ -38,6 +38,24 @@ export type LanternState =
   | { kind: 'unset' };
 
 /**
+ * What the Lantern draws: a place state, or a day out on top of it (KAN-595).
+ * The day is only shown. Everything that decides something from the Lantern
+ * (quiet rows, calls, hints) keeps reading the place state, so no rule
+ * changes while a day is live.
+ */
+export type LanternShown = LanternState | { kind: 'day'; name: string };
+
+/**
+ * A live day out wins over every state but a shopping centre, where the floor
+ * leads (owner, 2026-12-13): centre, then day, then trip and the rest.
+ * `liveDayName` is null while a day is waiting or has ended.
+ */
+export function showDayOut(state: LanternState, liveDayName: string | null): LanternShown {
+  if (!liveDayName || state.kind === 'mall') { return state; }
+  return { kind: 'day', name: liveDayName };
+}
+
+/**
  * Home-boundary hysteresis (KAN-301). GPS jitter at a boundary would otherwise
  * flip Home → Outside → Home every few seconds, so we use a distance buffer,
  * not a timer: enter Home at ≤1000 m, but leave only past 1200 m.

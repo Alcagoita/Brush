@@ -461,19 +461,28 @@ describe('TodayScreen UI — KAN-415 a day out on its day', () => {
     expect(order.indexOf('nearby-card')).toBeLessThan(order.indexOf('day-section'));
   });
 
-  it('gives the Lantern exactly the same with and without a live day (AC 7)', () => {
-    const lanternInput = () => {
-      const last = mockLanternProps[mockLanternProps.length - 1];
-      return { keys: Object.keys(last).sort(), state: last.state, notice: last.notice, collapsed: last.collapsed };
-    };
+  const lastLanternProps = () => mockLanternProps[mockLanternProps.length - 1];
+
+  it('shows the day on the Lantern while it is live, and nothing else changes (KAN-595)', () => {
+    mockLanternState = { kind: 'home' };
     mockLanternProps.length = 0;
     const live = render(<TodayScreen />);
-    const withDay = lanternInput();
+    const withDay = lastLanternProps();
+    expect(withDay.state).toEqual({ kind: 'day', name: 'Belém' });
     live.unmount();
     mockOutingDay = EMPTY_DAY;
     mockLanternProps.length = 0;
     render(<TodayScreen />);
-    expect(lanternInput()).toEqual(withDay);
+    expect(lastLanternProps().state).toEqual({ kind: 'home' });
+    expect(lastLanternProps().notice).toEqual(withDay.notice);
+  });
+
+  it('leaves the Lantern as it was once the day has ended (KAN-595)', () => {
+    mockLanternState = { kind: 'home' };
+    mockOutingDay = { ...EMPTY_DAY, day, state: 'ended', lines: [] };
+    mockLanternProps.length = 0;
+    render(<TodayScreen />);
+    expect(lastLanternProps().state).toEqual({ kind: 'home' });
   });
 
   it('keeps the section when nothing else waits, with no empty state over it', () => {

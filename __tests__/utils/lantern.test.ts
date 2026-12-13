@@ -8,6 +8,7 @@
  */
 import {
   resolveLanternState,
+  showDayOut,
   resolveHomeProximity,
   resolveAreaNotice,
   resolveLanternNotice,
@@ -250,5 +251,23 @@ describe('resolveLanternNotice — the Lantern calls (KAN-509)', () => {
   it('no dot while saving unless the favourite line shows', () => {
     expect(isLanternCall(resolveLanternNotice({ ...quiet, batterySaver: true, newUsual: true }))).toBe(false);
     expect(isLanternCall(resolveLanternNotice({ ...quiet, batterySaver: true, favouriteNear: true }))).toBe(true);
+  });
+});
+
+describe('showDayOut (KAN-595)', () => {
+  it('shows a live day over every state but a shopping centre', () => {
+    const states = [
+      { kind: 'home' }, { kind: 'outside', cityName: 'Viseu' }, { kind: 'trip', destination: 'Faro' },
+      { kind: 'locating' }, { kind: 'unavailable' }, { kind: 'unset' },
+    ] as const;
+    states.forEach(state => expect(showDayOut(state, 'Viseu')).toEqual({ kind: 'day', name: 'Viseu' }));
+  });
+
+  it('leaves the centre leading inside one', () => {
+    expect(showDayOut({ kind: 'mall', name: 'Colombo' }, 'Viseu')).toEqual({ kind: 'mall', name: 'Colombo' });
+  });
+
+  it('changes nothing without a live day', () => {
+    expect(showDayOut({ kind: 'home' }, null)).toEqual({ kind: 'home' });
   });
 });

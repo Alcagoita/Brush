@@ -82,7 +82,7 @@ import { useAreaCoverageNotice } from '../../hooks/useAreaCoverageNotice';
 import { useBatterySaverActive } from '../../services/battery';
 import { useHighAccuracyUntil } from '../../services/highAccuracy';
 import { useHighAccuracyUpkeep } from '../../hooks/useHighAccuracyUpkeep';
-import { resolveLanternNotice } from '../../utils/lantern';
+import { resolveLanternNotice, showDayOut } from '../../utils/lantern';
 import { useLanternCalls, useLanternCallShownLog } from '../../hooks/useLanternCalls';
 import { brandKey } from '../../services/places';
 import { typeLabel } from '../../services/placesFormat';
@@ -217,6 +217,8 @@ export default function TodayScreen() {
 
   // ── Lantern — persistent place-familiarity header (KAN-301) ───────────────────
   const lanternState = useLanternState(placeContext, coords, permissionGranted);
+  // KAN-595 — what the Lantern draws; every rule below reads lanternState.
+  const lanternShown = showDayOut(lanternState, outingDay.state === 'live' ? outingDay.day?.destination ?? null : null);
   // KAN-349 — the other half of what the Lantern says about here: the zone
   // flexes to explain a building or degraded area, and the same hook owns the
   // re-check that keeps that explanation's promise.
@@ -354,12 +356,12 @@ export default function TodayScreen() {
   const onLanternPress = useCallback(() => {
     // Unset's pill points at the home-address flow; in every other state the
     // whole light opens Places (KAN-304, KAN-508).
-    if (lanternState.kind === 'unset') { navigation.navigate('HomeAddress'); return; }
+    if (lanternShown.kind === 'unset') { navigation.navigate('HomeAddress'); return; }
     onLanternTap();
     onLanternCallTap();
     logTap('places_open', { via: lanternCallOn ? 'lantern_call' : 'lantern' });
     navigation.navigate('Places');
-  }, [lanternState.kind, navigation, onLanternTap, onLanternCallTap, lanternCallOn]);
+  }, [lanternShown.kind, navigation, onLanternTap, onLanternCallTap, lanternCallOn]);
   const quietKind = pickQuietRow<QuietRowCandidate>([
     ...upperRows,
     cluster.row ? { kind: 'cluster' } : null,
@@ -831,7 +833,7 @@ export default function TodayScreen() {
           />
 
           <Lantern
-            state={lanternState}
+            state={lanternShown}
             notice={lanternNotice}
             callName={lanternCall?.name ?? null}
             callTypeLabel={lanternCall ? typeLabel(lanternCall.poiType) : null}

@@ -714,6 +714,8 @@ const en = {
     callA11y: (label: string, line: string) => `${label}. ${line} See the places I know.`,
     /** The light's a11y in the resolved states (label = current place word). */
     placesPillA11y: (label: string) => `${label}. See the places I know.`,
+    /** KAN-595 — a live day out; the word alone is the day's place. */
+    dayOutA11y: (place: string) => `${place}. Your day out. See the places I know.`,
     /** Pill a11y for the unset state. */
     setHomePillA11y: 'Tell me where home is',
   },
@@ -2223,6 +2225,7 @@ const ptPT: typeof en = {
     newUsual: (name: string, _typeLabel: string) => `${name} passou a ser um dos teus habituais.`,
     callA11y: (label: string, line: string) => `${label}. ${line} Vê os sítios que conheço.`,
     placesPillA11y: (label: string) => `${label}. Vê os sítios que conheço.`,
+    dayOutA11y: (place: string) => `${place}. O teu dia fora. Vê os sítios que conheço.`,
     setHomePillA11y: 'Diz-me onde é casa',
   },
 

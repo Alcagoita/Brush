@@ -48,10 +48,11 @@ import { spacing } from '../theme/tokens';
 import type { Palette } from '../theme/tokens';
 import { SECTION_H_COLLAPSED } from '../screens/TodayScreen/constants';
 import { COPY } from '../constants/copy';
-import { isLanternCall, type LanternNotice, type LanternState } from '../utils/lantern';
+import { isLanternCall, type LanternNotice, type LanternShown } from '../utils/lantern';
 import {
   ChevronRightIcon,
   CrosshairIcon,
+  FootstepsIcon,
   HomeIcon,
   PinIcon,
   ShoppingBagIcon,
@@ -94,10 +95,10 @@ interface Visual {
   cycleMs: number;
 }
 
-/** Maps a resolved LanternState to its icon, halo tint, label and a11y. Every
+/** Maps a shown Lantern state to its icon, halo tint, label and a11y. Every
  *  kind renders (the Lantern is never empty); `locating`/`unavailable` reuse
  *  the unset state's neutral halo, differing only in the word. */
-function getVisual(state: LanternState, palette: Palette): Visual {
+function getVisual(state: LanternShown, palette: Palette): Visual {
   const lit = {
     baseOpacity: HALO_OPACITY_LIT,
     breathe: BREATHE_LIT,
@@ -129,6 +130,12 @@ function getVisual(state: LanternState, palette: Palette): Visual {
       return {
         Icon: ShoppingBagIcon, haloToken: palette.haloMall, iconColor: palette.text,
         label: state.name, a11y: COPY.lantern.placesPillA11y(state.name),
+        ...lit,
+      };
+    case 'day':
+      return {
+        Icon: FootstepsIcon, haloToken: palette.haloDay, iconColor: palette.text,
+        label: state.name, fitLabel: true, a11y: COPY.lantern.dayOutA11y(state.name),
         ...lit,
       };
     case 'trip':
@@ -281,7 +288,7 @@ export function restLabelSize(label: string): number {
 }
 
 export interface LanternProps {
-  state: LanternState;
+  state: LanternShown;
   /** Press handler: the pill in `unset` (→ HomeAddress), the whole light in
    *  every other state (→ Places, KAN-508). */
   onPress?: () => void;
