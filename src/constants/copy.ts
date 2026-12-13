@@ -55,16 +55,9 @@ const en = {
     editA11y:    (title: string) => `Edit ${title}`,
   },
 
-  // ─── Progress ring / counters ──────────────────────────────────────────────
-  progress: {
-    /** Ring accessibility label: "3 of 5 tasks brushed" */
-    ringA11y: (done: number, total: number) => `${done} of ${total} tasks brushed`,
-  },
-
   // ─── Empty states ──────────────────────────────────────────────────────────
   emptyState: {
     todayNoTasks:    'Nothing to brush away today',
-    todayAllBrushed: 'Clean canvas. 🖌',
     calendarNoTasks: 'Nothing to brush away',
     inboxNoShared:   "No one's brushed anything your way yet",
   },
@@ -90,7 +83,7 @@ const en = {
     },
 
     /** Daily complete celebration. */
-    dailyCompleteTitle: "You've brushed it all away today 🖌",
+    dailyCompleteTitle: "You've brushed it all away today",
     dailyCompleteBody:  "Every task brushed. Clean canvas!",
   },
 
@@ -99,7 +92,7 @@ const en = {
     challengeWinnerTitle:    'First to brush it away',
     challengeWonBody:        'Achievement unlocked: First to brush it away',
     challengeEndedBody:      'Better luck next time!',
-    challengeWonNotifTitle:  '🏆 You won the challenge!',
+    challengeWonNotifTitle:  'You won the challenge!',
     dailyCompleteTitle:      "All brushed for today!",
     dailyCompleteBody:       "You've brushed every task on your list. Great work!",
   },
@@ -108,12 +101,12 @@ const en = {
   challenge: {
     goalTypeLabel:   (count: number) => `First to brush away ${count} tasks`,
     inviteTitle:     (handle: string, typeLabel: string) =>
-      `${handle} challenged you: [${typeLabel}] 🏆 — Accept?`,
+      `${handle} challenged you: [${typeLabel}] — Accept?`,
   },
 
   // ─── Share flow ───────────────────────────────────────────────────────────
   share: {
-    screenTitle:          'Brush a To-do with a friend',
+    screenTitle:          'Send a task to a friend',
     sendButton:           (name: string) => `Brush this over to ${name}`,
     activityFeedReceived: (senderName: string) => `${senderName} brushed a to-do your way`,
     /** Same phrase as activityFeedReceived, without the name prefix — for
@@ -858,7 +851,6 @@ const en = {
 
   // ─── Login (KAN-252) ────────────────────────────────────────────────────────
   login: {
-    // "Brush away" is the brand verb — kept in English (see taskRow above).
     tagline: 'Brush away your to-dos, as you pass them.',
     emailLabel: 'Email',
     emailPlaceholder: 'you@example.com',
@@ -933,8 +925,7 @@ const en = {
 
   // ─── Onboarding (KAN-140, KAN-252) ──────────────────────────────────────────
   onboarding: {
-    // "BRUSH AWAY" is the app name — kept in English (see taskRow above).
-    eyebrow: 'BRUSH AWAY',
+    eyebrow: 'Brush Away',
     welcomeTagline: 'A calm home for the things your days keep quietly asking for.',
     letsBegin: 'Let’s begin',
     reassurance: 'No setup. No tour. Just your day.',
@@ -951,7 +942,6 @@ const en = {
     doneCountPending: '0 / 1',
     defaultTaskTitle: 'Your task',
     hintPrefix: 'Tap the circle to ',
-    // "brush it away" is the brand verb — kept in English (see taskRow above).
     hintBold: 'brush it away.',
     rewardHeadline: 'That’s one. Brushed away.',
     rewardCaption: 'Day 1 of your streak starts here. That’s the whole app, really — see it, pass it, let it go.',
@@ -1233,8 +1223,7 @@ const en = {
     refreshA11y: 'Refresh',
     loadError: 'Could not load Friends. Check your connection.',
     retry: 'Retry',
-    // "Brush a To-do" is the brand verb — kept in English (see taskRow above).
-    brushToDoAction: 'Brush a To-do',
+    brushToDoAction: 'Send a task',
     challengeAction: 'Challenge',
     sectionSharedTasks: 'SHARED TASKS',
     noSharedTasks: 'No shared tasks yet.',
@@ -1277,7 +1266,7 @@ const en = {
 
   friendPicker: {
     followingLoadError: 'Could not load your friends list. Check your connection.',
-    title: 'Brush this over to…', // brand verb — stays literal
+    title: 'Brush this over to…',
     closeA11y: 'Close',
     taskLabel: 'Task',
     searchPlaceholder: 'Search friends…',
@@ -1285,11 +1274,11 @@ const en = {
     loadingA11y: 'Loading friends',
     notFollowingAnyone: "You're not following anyone yet.",
     noMatches: (query: string) => `No friends match "${query}".`,
-    sentToHandle: (username: string) => `Brushed to @${username}`, // brand verb
-    sentCheck: 'Brushed ✓', // brand verb
-    sendAtLeastOneA11y: (count: number) => `Brush it over to ${count} friend${count > 1 ? 's' : ''}`, // brand verb
+    sentToHandle: (username: string) => `Brushed to @${username}`,
+    sentCheck: 'Brushed',
+    sendAtLeastOneA11y: (count: number) => `Brush it over to ${count} friend${count > 1 ? 's' : ''}`,
     selectFriendsFirstA11y: 'Select friends first',
-    sendButton: 'Brush it over', // brand verb
+    sendButton: 'Brush it over',
     selectFriendsFirstButton: 'Select friends first',
     sendFailed: (names: string) => `Could not send to: ${names}`,
   },
@@ -1349,7 +1338,7 @@ const en = {
     notFollowingAnyone: "You're not following anyone yet.",
     noMatches: (query: string) => `No friends match "${query}".`,
     addMessageOptional: 'Add a message (optional)',
-    messagePlaceholder: "Let's see what you've got! 💪",
+    messagePlaceholder: "Let's see what you've got!",
     messageA11y: 'Challenge message',
     challengeSummary: 'Challenge summary',
     typeGoalSummary: (n: number | string) => `Type: First to ${n} tasks`,
@@ -1370,16 +1359,16 @@ const en = {
     discardA11y: 'Discard',
     navTitle: 'Add from message',
     parsingMessage: 'Parsing message…',
-    couldntParse: "We couldn't parse a brush automatically. Add the details manually.",
+    couldntParse: "I couldn't read the details. Add them yourself.",
     tryAgainA11y: 'Try again',
     tryAgain: 'Try again',
-    aiSuggestion: 'AI suggestion — tap to edit',
-    titlePlaceholder: 'Brush title', // brand noun — stays literal
+    aiSuggestion: 'AI suggestion — tap to change',
+    titlePlaceholder: 'What do you need to do?',
     titleA11y: 'Title',
     titleRequired: 'Title is required.',
     sectionLocation: 'LOCATION',
     sectionTime: 'TIME',
-    sectionDueDate: 'DUE DATE',
+    sectionDueDate: 'When by',
     sectionCategory: 'CATEGORY',
     clearTimeA11y: 'Clear time',
     setTimeA11y: 'Set time',
@@ -1387,8 +1376,8 @@ const en = {
     clearDateA11y: 'Clear date',
     setDateA11y: 'Set due date',
     setDate: 'Set date',
-    addBrushA11y: 'Add brush', // brand noun — stays literal
-    addBrush: 'Add brush', // brand noun — stays literal
+    addBrushA11y: 'Add a task',
+    addBrush: 'Add a task',
     saving: 'Saving…',
     discard: 'Discard',
   },
@@ -1405,7 +1394,7 @@ const en = {
     findA11y: 'Find user',
     find: 'Find',
     noUserFound: 'No user found with that email.',
-    sentTo: (name: string) => `✓ Task sent to ${name}`,
+    sentTo: (name: string) => `Task sent to ${name}`,
   },
 
   shareProfileSheet: {
@@ -1620,7 +1609,7 @@ const en = {
   },
 
   datedTaskHandoff: {
-    title: 'Brush',
+    title: 'Brush Away',
     sheetTitle: 'What would you like to do?',
     body: (taskTitle: string) => `You wanted this today — ${taskTitle}`,
     multipleBody: 'You wanted these today',
@@ -1675,7 +1664,7 @@ const en = {
   shareToDo: {
     shareA11y: (title: string) => `Share ${title}`,
     backA11y: 'Back',
-    subtitle: 'Brush this over to a friend', // brand verb — stays literal
+    subtitle: 'Brush this over to a friend',
     noOpenTasks: 'No open tasks for today.',
   },
 
@@ -1701,24 +1690,19 @@ const en = {
 
 const ptPT: typeof en = {
 
-  // "Brush"/"brush away"/"unbrush"/"brushed" — the app's own name and its
-  // defining completion-verb wordplay — are kept in English even here, per
-  // an explicit product decision: the brand verb never gets localized.
+  // In Portuguese "Brush Away" is the app's name and stays in English; the verb
+  // never does. Finishing a task is a "pincelada", or "tratar" once done
+  // (owner, KAN-498 and KAN-565).
   taskRow: {
-    brushAway: (title: string) => `Brush away ${title}`,
-    unbrush:   (title: string) => `Unbrush ${title}`,
+    brushAway: (title: string) => `Dar a pincelada: ${title}`,
+    unbrush:   (title: string) => `Desfazer a pincelada: ${title}`,
     syncingA11y: 'A sincronizar',
     tripTag:     'Viagem',
     editA11y:    (title: string) => `Editar ${title}`,
   },
 
-  progress: {
-    ringA11y: (done: number, total: number) => `${done} of ${total} tasks brushed`,
-  },
-
   emptyState: {
     todayNoTasks:    'Nada para tratar hoje',
-    todayAllBrushed: 'Tela limpa. 🖌',
     calendarNoTasks: 'Nada para tratar',
     inboxNoShared:   'Ainda ninguém te enviou nada',
   },
@@ -1739,7 +1723,7 @@ const ptPT: typeof en = {
       return count === 1 ? `${n} à espera aqui. Mostro-te o piso.` : `${n} à espera aqui. Mostro-te os pisos.`;
     },
 
-    dailyCompleteTitle: 'Já trataste de tudo hoje 🖌',
+    dailyCompleteTitle: 'Já trataste de tudo hoje',
     dailyCompleteBody:  'Todas as tarefas tratadas. Tela limpa!',
   },
 
@@ -1747,7 +1731,7 @@ const ptPT: typeof en = {
     challengeWinnerTitle:    'Primeiro a tratá-la',
     challengeWonBody:        'Conquista desbloqueada: primeiro a tratá-la',
     challengeEndedBody:      'Mais sorte para a próxima!',
-    challengeWonNotifTitle:  '🏆 Ganhaste o desafio!',
+    challengeWonNotifTitle:  'Ganhaste o desafio!',
     dailyCompleteTitle:      'Tudo tratado por hoje!',
     dailyCompleteBody:       'Trataste de todas as tarefas da tua lista. Bom trabalho!',
   },
@@ -1755,14 +1739,14 @@ const ptPT: typeof en = {
   challenge: {
     goalTypeLabel: (count: number) => `Primeiro a tratar ${count} tarefas`,
     inviteTitle:   (handle: string, typeLabel: string) =>
-      `${handle} desafiou-te: [${typeLabel}] 🏆 — Aceitar?`,
+      `${handle} desafiou-te: [${typeLabel}] — Aceitar?`,
   },
 
   share: {
-    screenTitle:          'Partilha um to-do com um amigo',
+    screenTitle:          'Partilha uma tarefa com um amigo',
     sendButton:           (name: string) => `Envia isto para ${name}`,
-    activityFeedReceived: (senderName: string) => `${senderName} enviou-te um to-do`,
-    activityFeedSuffix:   'enviou-te um to-do',
+    activityFeedReceived: (senderName: string) => `${senderName} enviou-te uma tarefa`,
+    activityFeedSuffix:   'enviou-te uma tarefa',
   },
 
   newTaskSheet: {
@@ -2347,11 +2331,11 @@ const ptPT: typeof en = {
     signOutErrorTitle: 'Erro',
     signOutErrorBody: 'Falha ao terminar sessão. Tenta outra vez.',
     footerVersion: (version: string) => `Brush Away · v${version}`,
-    footerAttribution: 'Dados de locais e localização © Overture Maps Foundation (CDLA-Permissive 2.0) e colaboradores do OpenStreetMap (ODbL), com correções da comunidade Brush e dados oficiais de caixas MULTIBANCO. Google Maps enquanto conheço uma zona nova',
+    footerAttribution: 'Dados de locais e localização © Overture Maps Foundation (CDLA-Permissive 2.0) e colaboradores do OpenStreetMap (ODbL), com correções da comunidade Brush Away e dados oficiais de caixas MULTIBANCO. Google Maps enquanto conheço uma zona nova',
   },
 
   login: {
-    tagline: 'Brush away your to-dos, as you pass them.',
+    tagline: 'Uma pincelada de cada vez, pelo caminho.',
     emailLabel: 'Email',
     emailPlaceholder: 'tu@exemplo.com',
     passwordLabel: 'Palavra-passe',
@@ -2412,7 +2396,7 @@ const ptPT: typeof en = {
     proximityLabel: 'Avisos por perto',
     proximitySublabel: 'Quando estiveres perto de um sítio a que uma tarefa pertence, eu aviso-te.',
     exitPromptLabel: 'Conseguiste?',
-    exitPromptSublabel: 'Depois de saíres de um sítio, uma verificação discreta se o riscaste.',
+    exitPromptSublabel: 'Depois de saíres de um sítio, uma verificação discreta se trataste dele.',
     eodLabel: 'Ponto da manhã',
     eodSublabel: 'Um toque calmo de manhã para imaginares o que podes precisar quando saíres.',
     reminderTimeLabel: 'Hora do lembrete',
@@ -2422,7 +2406,7 @@ const ptPT: typeof en = {
   },
 
   onboarding: {
-    eyebrow: 'BRUSH AWAY',
+    eyebrow: 'Brush Away',
     welcomeTagline: 'Um lugar calmo para as coisas que os teus dias andam a pedir em silêncio.',
     letsBegin: 'Vamos começar',
     reassurance: 'Sem configurações. Sem tour. Só o teu dia.',
@@ -2434,12 +2418,12 @@ const ptPT: typeof en = {
     addTaskA11y: 'Adicionar tarefa',
     addItButton: 'Adicionar',
     greeting: 'Bom dia',
-    todayLabel: 'HOJE',
+    todayLabel: 'Hoje',
     doneCountDone: '1 / 1 feita',
     doneCountPending: '0 / 1',
     defaultTaskTitle: 'A tua tarefa',
     hintPrefix: 'Toca no círculo para ',
-    hintBold: 'brush it away.',
+    hintBold: 'dar a pincelada.',
     rewardHeadline: 'Essa foi uma. Já foi tratada.',
     rewardCaption: 'O dia 1 da tua sequência começa aqui. É basicamente a app toda, no fundo: vês, passas por ela, deixas ir.',
     seeFullDay: 'Ver um dia completo →',
@@ -2682,26 +2666,26 @@ const ptPT: typeof en = {
     catalogue: {
       firstTaskLabel: 'Tirado da cabeça',
       firstTaskCondition: 'Adiciona a tua primeira tarefa',
-      firstBrushLabel: 'Primeira Brush',
-      firstBrushCondition: 'Brush away a tua primeira tarefa',
+      firstBrushLabel: 'Primeira pincelada',
+      firstBrushCondition: 'Trata da tua primeira tarefa',
       rightPlaceLabel: 'No sítio certo, à hora certa',
-      rightPlaceCondition: 'Brush uma tarefa quando estás perto do sítio onde acontece',
+      rightPlaceCondition: 'Trata de uma tarefa perto do sítio onde ela acontece',
       worthWaitLabel: 'Valeu a pena esperar',
-      worthWaitCondition: 'Brush uma tarefa que ficou aí uns dias',
+      worthWaitCondition: 'Trata de uma tarefa que ficou à espera uns dias',
       customCatLabel: 'Torna-a tua',
       customCatCondition: 'Cria uma categoria personalizada',
       outAboutLabel: 'Por aí fora',
-      outAboutCondition: 'Brush tarefas em vários tipos de sítios',
+      outAboutCondition: 'Trata de tarefas em vários tipos de sítios',
       challengeWinnerLabel: 'Primeiro a tratar',
       challengeWinnerCondition: 'Ganha um desafio contra um amigo',
       earlyBirdLabel: 'Madrugador',
-      earlyBirdCondition: 'Brush uma tarefa antes das 9:00',
+      earlyBirdCondition: 'Trata de uma tarefa antes das 9:00',
       dayCompleteLabel: 'Dia concluído',
-      dayCompleteCondition: 'Brush todas as tarefas num só dia',
+      dayCompleteCondition: 'Trata de todas as tarefas num só dia',
       onARollLabel: 'Em sequência',
-      onARollCondition: 'Brush tarefas durante 3 dias seguidos',
+      onARollCondition: 'Trata de tarefas durante 3 dias seguidos',
       explorerLabel: 'Explorador',
-      explorerCondition: 'Brush 10 tarefas ligadas a localizações',
+      explorerCondition: 'Trata de 10 tarefas ligadas a um sítio',
       centurionLabel: 'Centurião',
       centurionCondition: 'Alcança 100 pontos de conquistas',
     },
@@ -2723,7 +2707,7 @@ const ptPT: typeof en = {
     refreshA11y: 'Atualizar',
     loadError: 'Não consegui carregar os Amigos. Verifica a tua ligação.',
     retry: 'Tentar novamente',
-    brushToDoAction: 'Brush a To-do',
+    brushToDoAction: 'Enviar uma tarefa',
     challengeAction: 'Desafio',
     sectionSharedTasks: 'TAREFAS PARTILHADAS',
     noSharedTasks: 'Ainda não há tarefas partilhadas.',
@@ -2765,7 +2749,7 @@ const ptPT: typeof en = {
 
   friendPicker: {
     followingLoadError: 'Não foi possível carregar a tua lista de amigos. Verifica a tua ligação.',
-    title: 'Brush this over to…',
+    title: 'Para quem é?',
     closeA11y: 'Fechar',
     taskLabel: 'Tarefa',
     searchPlaceholder: 'Procurar amigos…',
@@ -2773,11 +2757,11 @@ const ptPT: typeof en = {
     loadingA11y: 'A carregar amigos',
     notFollowingAnyone: 'Ainda não segues ninguém.',
     noMatches: (query: string) => `Nenhum amigo corresponde a "${query}".`,
-    sentToHandle: (username: string) => `Brushed to @${username}`,
-    sentCheck: 'Brushed ✓',
-    sendAtLeastOneA11y: (count: number) => `Brush it over to ${count} friend${count > 1 ? 's' : ''}`,
+    sentToHandle: (username: string) => `Enviada para @${username}`,
+    sentCheck: 'Enviada',
+    sendAtLeastOneA11y: (count: number) => `Enviar a ${count} ${count === 1 ? 'amigo' : 'amigos'}`,
     selectFriendsFirstA11y: 'Seleciona amigos primeiro',
-    sendButton: 'Brush it over',
+    sendButton: 'Enviar',
     selectFriendsFirstButton: 'Seleciona amigos primeiro',
     sendFailed: (names: string) => `Não foi possível enviar para: ${names}`,
   },
@@ -2837,7 +2821,7 @@ const ptPT: typeof en = {
     notFollowingAnyone: 'Ainda não segues ninguém.',
     noMatches: (query: string) => `Nenhum amigo corresponde a "${query}".`,
     addMessageOptional: 'Adicionar mensagem (opcional)',
-    messagePlaceholder: 'Vamos ver do que és capaz! 💪',
+    messagePlaceholder: 'Vamos ver do que és capaz!',
     messageA11y: 'Mensagem do desafio',
     challengeSummary: 'Resumo do desafio',
     typeGoalSummary: (n: number | string) => `Tipo: Primeiro a ${n} tarefas`,
@@ -2861,13 +2845,13 @@ const ptPT: typeof en = {
     couldntParse: 'Não conseguimos analisar automaticamente. Adiciona os detalhes manualmente.',
     tryAgainA11y: 'Tentar novamente',
     tryAgain: 'Tentar novamente',
-    aiSuggestion: 'Sugestão da IA — toca para editar',
-    titlePlaceholder: 'Brush title',
+    aiSuggestion: 'Sugestão da IA — toca para mudar',
+    titlePlaceholder: 'O que precisas de fazer?',
     titleA11y: 'Título',
     titleRequired: 'O título é obrigatório.',
     sectionLocation: 'LOCALIZAÇÃO',
     sectionTime: 'HORA',
-    sectionDueDate: 'DATA LIMITE',
+    sectionDueDate: 'Para quando',
     sectionCategory: 'CATEGORIA',
     clearTimeA11y: 'Limpar hora',
     setTimeA11y: 'Definir hora',
@@ -2875,8 +2859,8 @@ const ptPT: typeof en = {
     clearDateA11y: 'Limpar data',
     setDateA11y: 'Definir data limite',
     setDate: 'Definir data',
-    addBrushA11y: 'Add brush',
-    addBrush: 'Add brush',
+    addBrushA11y: 'Adicionar tarefa',
+    addBrush: 'Adicionar tarefa',
     saving: 'A guardar…',
     discard: 'Descartar',
   },
@@ -2893,7 +2877,7 @@ const ptPT: typeof en = {
     findA11y: 'Procurar utilizador',
     find: 'Procurar',
     noUserFound: 'Nenhum utilizador encontrado com esse email.',
-    sentTo: (name: string) => `✓ Tarefa enviada para ${name}`,
+    sentTo: (name: string) => `Tarefa enviada para ${name}`,
   },
 
   shareProfileSheet: {
@@ -3102,7 +3086,7 @@ const ptPT: typeof en = {
   },
 
   datedTaskHandoff: {
-    title: 'Brush',
+    title: 'Brush Away',
     sheetTitle: 'O que gostavas de fazer?',
     body: (taskTitle: string) => `Querias isto hoje — ${taskTitle}`,
     multipleBody: 'Querias estas coisas hoje',
@@ -3149,14 +3133,13 @@ const ptPT: typeof en = {
     nothingOnThisDay: 'Nada para este dia.',
     openTodayA11y: 'Abrir hoje',
     openToday: 'Abrir hoje',
-    // "Brush away" stays in English here too — brand verb, never localized (see taskRow's note above).
-    brushedAwayOn: (weekday: string) => `Brushed away on ${weekday}`,
+    brushedAwayOn: (weekday: string) => `Pincelada de ${weekday.toLowerCase()}`,
   },
 
   shareToDo: {
     shareA11y: (title: string) => `Partilhar ${title}`,
     backA11y: 'Voltar',
-    subtitle: 'Brush this over to a friend',
+    subtitle: 'Envia isto para um amigo',
     noOpenTasks: 'Sem tarefas por fazer hoje.',
   },
 

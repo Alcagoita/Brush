@@ -102,15 +102,15 @@ describe('COPY — pt-PT localized count strings', () => {
     expect(COPY.nearbyCard.alsoClose).toBe('Também perto');
   });
 
-  it('keeps Brush in English and localizes achievements tiers', () => {
+  it('says pincelada and tratar, and localizes achievements tiers', () => {
     expect(COPY.achievements.earnedSection(3)).toBe('DESBLOQUEADAS · 3');
     expect(COPY.achievements.onItsWay('Bronze')).toBe(' · Bronze está perto');
     expect(COPY.achievements.tierLabel('Tin')).toBe('Estanho');
     expect(COPY.achievements.tierLabel('Silver')).toBe('Prata');
     expect(COPY.achievements.tierLabel('Vibranium')).toBe('Vibrânio');
-    expect(COPY.achievements.catalogue.firstBrushLabel).toBe('Primeira Brush');
-    expect(COPY.achievements.catalogue.firstBrushCondition).toBe('Brush away a tua primeira tarefa');
-    expect(COPY.achievements.catalogue.explorerCondition).toBe('Brush 10 tarefas ligadas a localizações');
+    expect(COPY.achievements.catalogue.firstBrushLabel).toBe('Primeira pincelada');
+    expect(COPY.achievements.catalogue.firstBrushCondition).toBe('Trata da tua primeira tarefa');
+    expect(COPY.achievements.catalogue.explorerCondition).toBe('Trata de 10 tarefas ligadas a um sítio');
   });
 });
 
@@ -129,6 +129,41 @@ describe('COPY — attribution names every source that ships (KAN-451)', () => {
     // KAN-605: Google's places are shown while a town is being built.
     expect(attribution).toContain('Google Maps');
     expect(attribution).not.toContain('Foursquare');
+  });
+});
+
+describe('no English verb and no glyph in the copy (KAN-565)', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  /** Every string the dictionary can produce; functions are called with sample values. */
+  function strings(node: unknown, out: string[] = []): string[] {
+    if (typeof node === 'string') { out.push(node); }
+    else if (typeof node === 'function') {
+      try { strings((node as (...args: unknown[]) => unknown)(2, 'x', 2), out); } catch { /* needs a richer argument */ }
+    } else if (node && typeof node === 'object') {
+      Object.keys(node).forEach(key => strings((node as Record<string, unknown>)[key], out));
+    }
+    return out;
+  }
+
+  it('pt-PT never says brush, except in the name Brush Away', () => {
+    setCopyLanguage('pt-PT');
+    const all = strings(COPY);
+    expect(all.length).toBeGreaterThan(500);
+    const english = all.filter(s => /\bbrush(ed|es)?\b|unbrush|traço/i.test(s.replace(/Brush Away/g, '')));
+    expect(english).toEqual([]);
+  });
+
+  it.each(['en', 'pt-PT'] as const)('%s has no emoji or check glyph', (language) => {
+    setCopyLanguage(language);
+    expect(strings(COPY).filter(s => /[\u{1F300}-\u{1FAFF}\u2713\u2714]/u.test(s))).toEqual([]);
+  });
+
+  it('counts friends in Portuguese', () => {
+    setCopyLanguage('pt-PT');
+    expect(COPY.friendPicker.sendAtLeastOneA11y(1)).toBe('Enviar a 1 amigo');
+    expect(COPY.friendPicker.sendAtLeastOneA11y(2)).toBe('Enviar a 2 amigos');
+    expect(COPY.friendPicker.sendButton).toBe('Enviar');
   });
 });
 
