@@ -20,7 +20,7 @@ function fakeState() {
 }
 
 function town() {
-  const budget = { reserve: vi.fn(async (wanted: number, _newTown: boolean) => wanted) };
+  const budget = { reserve: vi.fn(async (wanted: number, _newTown: boolean) => wanted), refuse: vi.fn(async () => {}) };
   const env = { GOOGLE_PLACES_API_KEY: 'k', TOWN_PLACES: { getByName: () => budget } } as unknown as TownPlacesEnv;
   const { state, data } = fakeState();
   return { places: new TownPlaces(state, env), budget, data };
@@ -78,15 +78,79 @@ describe('TownPlaces', () => {
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it('keeps nothing from a failed call, so the next request tries again', async () => {
-    const fetch = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('no', { status: 500 }));
+  /** Google answering every call with this status. */
+  function failing(status: number, body = 'no') {
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const { places, data } = town();
+    return vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(body, { status }));
+  }
+
+  it('keeps nothing from a failed call, and waits an hour before trying that type again', async () => {
+    const fetch = failing(500);
+    const { places, budget, data } = town();
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(now);
 
     await expect(places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1')).resolves.toEqual({});
-    await places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1');
-    expect(fetch).toHaveBeenCalledTimes(2);
+    await places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u2');
+    expect(fetch).toHaveBeenCalledTimes(1);
     expect([...data.keys()].filter(key => key.startsWith('type:'))).toEqual([]);
+    expect(budget.refuse).not.toHaveBeenCalled();
+
+    clock.mockReturnValue(now + 60 * 60 * 1_000 + 1);
+    await places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u2');
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    [429, 'slow down'], [403, 'denied'], [401, 'who'], [400, '{"reason":"API_KEY_INVALID"}'],
+  ])('stops every call for the day when Google refuses with %i', async (status, body) => {
+    failing(status, body);
+    const { places, budget } = town();
+    await places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1');
+
+    expect(budget.refuse).toHaveBeenCalled();
+  });
+
+  it('does not stop the day for one request Google cannot read', async () => {
+    failing(400, '{"status":"INVALID_ARGUMENT"}');
+    const { places, budget } = town();
+    await places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1');
+
+    expect(budget.refuse).not.toHaveBeenCalled();
+  });
+
+  it('grants nothing on the day of a refusal, and again the next', async () => {
+    const { places, data } = town();
+    await places.refuse();
+    await expect(places.reserve(1, true)).resolves.toBe(0);
+
+    data.set('refused', '2000-01-01');
+    await expect(places.reserve(1, true)).resolves.toBe(1);
+  });
+
+  it('asks nothing more in the 5 km circle of a first request that found nothing', async () => {
+    const fetch = google(0);
+    const { places } = town();
+    await places.forTypes(['cafe', 'atm'], HERE.lat, HERE.lng, 'u1');
+    await places.forTypes(['restaurant', 'gym'], north(4_900), HERE.lng, 'u2');
+    expect(fetch).toHaveBeenCalledTimes(2);
+
+    await places.forTypes(['restaurant'], north(5_200), HERE.lng, 'u2');
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps the circle open when only some types found nothing', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+      const none = String(init?.body).includes('"atm"');
+      return new Response(JSON.stringify({
+        places: none ? [] : [{ id: 'p', displayName: { text: 'P' }, location: { latitude: HERE.lat, longitude: HERE.lng } }],
+      }), { status: 200 });
+    });
+    const { places } = town();
+    await places.forTypes(['cafe', 'atm'], HERE.lat, HERE.lng, 'u1');
+    await places.forTypes(['gym'], HERE.lat, HERE.lng, 'u2');
+
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it('makes no call once the month is used up', async () => {

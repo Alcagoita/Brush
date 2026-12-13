@@ -7,7 +7,10 @@
  * one set of calls. Nothing here is ever written to the registry.
  *
  * Calls are paid, so they are rationed: so many new towns a day, so many per
- * user in a town, and a monthly stop.
+ * user in a town, and a monthly stop. Nothing is asked again and again either:
+ * a town's first request that finds nothing closes that 5 km circle, a refusal
+ * from Google stops every call for the day, and any other failure makes that
+ * type wait.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { haversineMeters } from './geohash';
@@ -41,6 +44,8 @@ const MAX_RESULTS = 20;
 const SHOWN_RADIUS_M = 400;
 const KEEP_MS = 30 * 24 * 60 * 60 * 1_000;
 const GOOGLE_TIMEOUT_MS = 4_000;
+/** How long a type waits in a town after a call that failed. */
+const RETRY_AFTER_MS = 60 * 60 * 1_000;
 const GOOGLE_URL = 'https://places.googleapis.com/v1/places:searchNearby';
 
 export interface TownPlace { id: string; name: string; lat: number; lng: number }
@@ -48,8 +53,15 @@ export interface TownPlace { id: string; name: string; lat: number; lng: number 
 interface StoredType {
   places: TownPlace[];
   /** The circles already asked about; inside one, asking again returns the same places. */
-  asked: Array<{ lat: number; lng: number; radiusM: number }>;
+  asked: Circle[];
 }
+
+interface Circle { lat: number; lng: number; radiusM: number }
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+/** What one type's call came to. `refused` is Google turning us away, whatever was asked. */
+type Outcome = 'found' | 'empty' | 'failed' | 'refused';
 
 export interface TownPlacesEnv {
   GOOGLE_PLACES_API_KEY?: string;
@@ -74,18 +86,24 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
    * so a town is never counted for a day on which it got no call.
    */
   async reserve(wanted: number, newTown: boolean): Promise<number> {
-    const today = new Date().toISOString().slice(0, 10);
-    const month = `calls:${today.slice(0, 7)}`;
+    const day = today();
+    if ((await this.ctx.storage.get<string>('refused')) === day) return 0;
+    const month = `calls:${day.slice(0, 7)}`;
     const used = (await this.ctx.storage.get<number>(month)) ?? 0;
     const granted = Math.min(wanted, MONTHLY_CALL_CAP - used);
     if (granted <= 0) return 0;
     if (newTown) {
-      const opened = (await this.ctx.storage.get<number>(`towns:${today}`)) ?? 0;
+      const opened = (await this.ctx.storage.get<number>(`towns:${day}`)) ?? 0;
       if (opened >= DAILY_TOWN_CAP) return 0;
-      await this.ctx.storage.put(`towns:${today}`, opened + 1);
+      await this.ctx.storage.put(`towns:${day}`, opened + 1);
     }
     await this.ctx.storage.put(month, used + granted);
     return granted;
+  }
+
+  /** Google turned a call away: no more calls, from any town, until tomorrow (UTC). */
+  async refuse(): Promise<void> {
+    await this.ctx.storage.put('refused', today());
   }
 
   /** Our own data is ready: forget Google's. */
@@ -109,11 +127,20 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
 
   private async answer(types: string[], lat: number, lng: number, uid: string): Promise<Record<string, TownPlace[]>> {
     const due: string[] = [];
-    for (const type of types) {
-      const stored = await this.ctx.storage.get<StoredType>(`type:${type}`);
-      if (!stored || wouldFindMore(stored, lat, lng)) due.push(type);
+    const dead = await this.ctx.storage.get<Circle>('dead');
+    if (!dead || !inside(dead, lat, lng)) {
+      for (const type of types) {
+        if (((await this.ctx.storage.get<number>(`wait:${type}`)) ?? 0) > Date.now()) continue;
+        const stored = await this.ctx.storage.get<StoredType>(`type:${type}`);
+        if (!stored || wouldFindMore(stored, lat, lng)) due.push(type);
+      }
     }
-    await Promise.all((await this.ration(due, uid)).map(type => this.load(type, lat, lng)));
+    const first = (await this.ctx.storage.get<boolean>('open')) !== true;
+    const outcomes = await Promise.all((await this.ration(due, uid)).map(type => this.load(type, lat, lng)));
+    // Nothing of any kind the first time: there may be nothing to find, or the request is wrong.
+    if (first && outcomes.length > 0 && outcomes.every(outcome => outcome === 'empty')) {
+      await this.ctx.storage.put('dead', { lat, lng, radiusM: SEARCH_RADIUS_M });
+    }
 
     const places: Record<string, TownPlace[]> = {};
     for (const type of types) {
@@ -141,10 +168,17 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
     return wanted.slice(0, granted);
   }
 
-  private async load(type: string, lat: number, lng: number): Promise<void> {
+  private async load(type: string, lat: number, lng: number): Promise<Outcome> {
     const stored = await this.ctx.storage.get<StoredType>(`type:${type}`);
     const found = await this.search(type, lat, lng);
-    if (!found) return;
+    if (found === 'refused') {
+      await this.env.TOWN_PLACES?.getByName('budget').refuse();
+      return found;
+    }
+    if (found === 'failed') {
+      await this.ctx.storage.put(`wait:${type}`, Date.now() + RETRY_AFTER_MS);
+      return found;
+    }
 
     const known = new Set(stored?.places.map(p => p.id));
     // A full answer only covers as far as its last place; a short one covers the whole circle.
@@ -156,11 +190,12 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
       asked: [...(stored?.asked ?? []), { lat, lng, radiusM }],
     };
     await this.ctx.storage.put(`type:${type}`, next);
+    return found.length > 0 ? 'found' : 'empty';
   }
 
-  private async search(type: string, lat: number, lng: number): Promise<TownPlace[] | null> {
+  private async search(type: string, lat: number, lng: number): Promise<TownPlace[] | 'failed' | 'refused'> {
     const key = this.env.GOOGLE_PLACES_API_KEY;
-    if (!key) return null;
+    if (!key) return 'failed';
     try {
       const response = await fetch(GOOGLE_URL, {
         method: 'POST',
@@ -180,7 +215,9 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
       });
       if (!response.ok) {
         console.warn('Google Places search failed', type, response.status);
-        return null;
+        // A wrong key answers 400, like a request Google cannot read; only the key stops everything.
+        const badKey = response.status === 400 && (await response.text()).includes('API_KEY_INVALID');
+        return badKey || [401, 403, 429].includes(response.status) ? 'refused' : 'failed';
       }
       const body = (await response.json()) as {
         places?: Array<{ id?: string; displayName?: { text?: string }; location?: { latitude?: number; longitude?: number } }>;
@@ -194,7 +231,7 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
       });
     } catch (error) {
       console.warn('Google Places search failed', type, error instanceof Error ? error.name : 'unknown');
-      return null;
+      return 'failed';
     }
   }
 }
@@ -202,5 +239,9 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
 /** True when the user would see nothing of this type and stands where Google was never asked. */
 function wouldFindMore(stored: StoredType, lat: number, lng: number): boolean {
   return !stored.places.some(p => haversineMeters(lat, lng, p.lat, p.lng) <= SHOWN_RADIUS_M)
-    && !stored.asked.some(c => haversineMeters(lat, lng, c.lat, c.lng) <= c.radiusM);
+    && !stored.asked.some(c => inside(c, lat, lng));
+}
+
+function inside(circle: Circle, lat: number, lng: number): boolean {
+  return haversineMeters(lat, lng, circle.lat, circle.lng) <= circle.radiusM;
 }
