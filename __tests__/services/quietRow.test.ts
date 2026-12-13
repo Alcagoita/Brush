@@ -24,7 +24,7 @@ describe('pickQuietRow', () => {
 
   it('keeps the order agreed for the slot', () => {
     expect(QUIET_ROW_ORDER).toEqual([
-      'friend', 'tripOffer', 'comingUp', 'unplannedDay', 'aroundHere', 'favourite', 'cluster',
+      'friend', 'tripOffer', 'comingUp', 'unplannedDay', 'favourite', 'cluster',
     ]);
   });
 
@@ -34,33 +34,16 @@ describe('pickQuietRow', () => {
     }
     expect(pickQuietRow([c('cluster')])?.kind).toBe('cluster');
   });
-
-  // The chain this replaced: upcoming day → unplanned day → around here.
-  it('picks the same row the old chain did, for every combination of the three existing rows', () => {
-    for (const upcoming of [false, true]) {
-      for (const unplanned of [false, true]) {
-        for (const away of [false, true]) {
-          const old = upcoming ? 'comingUp' : unplanned ? 'unplannedDay' : away ? 'aroundHere' : null;
-          const picked = pickQuietRow([
-            upcoming ? c('comingUp') : null,
-            unplanned ? c('unplannedDay') : null,
-            away ? c('aroundHere') : null,
-          ]);
-          expect(picked?.kind ?? null).toBe(old);
-        }
-      }
-    }
-  });
 });
 
 describe('quietSlotFreeFor', () => {
   it('is free when nothing above wants the slot', () => {
-    expect(quietSlotFreeFor('aroundHere', [])).toBe(true);
-    expect(quietSlotFreeFor('aroundHere', [c('cluster')])).toBe(true);
+    expect(quietSlotFreeFor('favourite', [])).toBe(true);
+    expect(quietSlotFreeFor('favourite', [c('cluster')])).toBe(true);
   });
 
   it('is taken when a row above wants it', () => {
-    expect(quietSlotFreeFor('aroundHere', [c('comingUp')])).toBe(false);
-    expect(quietSlotFreeFor('aroundHere', [null, c('unplannedDay')])).toBe(false);
+    expect(quietSlotFreeFor('favourite', [c('comingUp')])).toBe(false);
+    expect(quietSlotFreeFor('favourite', [null, c('unplannedDay')])).toBe(false);
   });
 });

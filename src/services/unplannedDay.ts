@@ -14,7 +14,9 @@
 import type { Outing } from '../types';
 import { addLocalDays, localDateISO } from '../utils/date';
 import { getDistanceMeters } from './geoDistance';
-import { AWAY_MIN_M } from './awayHere';
+
+/** Beyond the user's everyday area, well short of a trip (KAN-524's 50 km). */
+export const AWAY_MIN_M = 5_000;
 
 export const UNPLANNED_MIN_BRUSHES = 3;
 /** Every brush within this of every other. */

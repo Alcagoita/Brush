@@ -8,13 +8,12 @@
  *   tripOffer      — far from home, "On a trip?" (KAN-524)
  *   comingUp       — the days before a day out (KAN-530) or a trip (KAN-507)
  *   unplannedDay   — the memory of a day nobody set up (KAN-532)
- *   aroundHere     — what on the list can be done around here (KAN-532)
  *   favourite      — the favourite question (KAN-525)
  *   cluster        — things close together, or the nearest place (KAN-504)
  */
 
 export const QUIET_ROW_ORDER = [
-  'friend', 'tripOffer', 'comingUp', 'unplannedDay', 'aroundHere', 'favourite', 'cluster',
+  'friend', 'tripOffer', 'comingUp', 'unplannedDay', 'favourite', 'cluster',
 ] as const;
 
 export type QuietRowKind = typeof QUIET_ROW_ORDER[number];

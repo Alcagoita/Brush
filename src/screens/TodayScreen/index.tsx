@@ -61,7 +61,6 @@ import { dayBeforeRow } from '../../services/dayBefore';
 import { comingUpWinner, resolveTripSoon } from '../../services/tripSoon';
 import { tripAreaOnPhone } from '../../services/habitatCache';
 import { useOutingDay } from '../../hooks/useOutingDay';
-import { useAwayHere } from '../../hooks/useAwayHere';
 import { useTripOffer } from '../../hooks/useTripOffer';
 import { useClusterRow } from '../../hooks/useClusterRow';
 import ClusterRow from '../../components/ClusterRow';
@@ -315,24 +314,12 @@ export default function TodayScreen() {
     startPlanner: startTripPlanner,
   });
 
-  // KAN-532 — the memory of a day nobody set up, then, far from home and
-  // outside a centre, what on the list can be done around here.
-  const aboveAway: QuietRowCandidate[] = [];
-  if (friendRow) { aboveAway.push({ kind: 'friend' }); }
-  if (tripOffer) { aboveAway.push({ kind: 'tripOffer' }); }
-  if (comingUp) { aboveAway.push({ kind: 'comingUp' }); }
-  if (unplanned.row) { aboveAway.push({ kind: 'unplannedDay' }); }
-  const awayHere = useAwayHere({
-    lantern: lanternState.kind,
-    areaName: lanternState.kind === 'outside' ? lanternState.cityName : null,
-    homeDistanceM: coords ? distanceFromHome(coords) : null,
-    hasDayToday: outingDay.hasDayToday,
-    areaNotice: areaNotice != null,
-    coords,
-    tasks,
-    nearby: poiPlaces,
-    slotFree: quietSlotFreeFor('aroundHere', aboveAway),
-  });
+  // KAN-532 — the memory of a day nobody set up.
+  const upperRows: QuietRowCandidate[] = [];
+  if (friendRow) { upperRows.push({ kind: 'friend' }); }
+  if (tripOffer) { upperRows.push({ kind: 'tripOffer' }); }
+  if (comingUp) { upperRows.push({ kind: 'comingUp' }); }
+  if (unplanned.row) { upperRows.push({ kind: 'unplannedDay' }); }
   // KAN-504 — when Nearby is silent: the Lantern's line, and the cluster row.
   // Read from this render's scan, the same rule the cards render from, never
   // from their last effect report.
@@ -374,8 +361,7 @@ export default function TodayScreen() {
     navigation.navigate('Places');
   }, [lanternState.kind, navigation, onLanternTap, onLanternCallTap, lanternCallOn]);
   const quietKind = pickQuietRow<QuietRowCandidate>([
-    ...aboveAway,
-    awayHere ? { kind: 'aroundHere' } : null,
+    ...upperRows,
     cluster.row ? { kind: 'cluster' } : null,
   ])?.kind ?? null;
   const unplannedRow = quietKind === 'unplannedDay' ? unplanned.row : null;
@@ -385,7 +371,6 @@ export default function TodayScreen() {
     markUnplannedOpened(unplannedRow.outing.id);
     navigation.navigate('Day', { outingId: unplannedRow.outing.id });
   }, [unplannedRow, markUnplannedOpened, navigation]);
-  const awayRow = quietKind === 'aroundHere' ? awayHere : null;
   // KAN-505 — also shown over the empty state: a to-do can be waiting with
   // nothing yet on the list.
   const friendRowView = useMemo(() => (quietKind === 'friend' && friendRow ? (
@@ -611,17 +596,6 @@ export default function TodayScreen() {
           />
         </FadeIn>
       ) : null}
-      {awayRow ? (
-        <FadeIn key="away-here">
-          <QuietRow
-            testID="away-here-row"
-            title={COPY.goOut.aroundHere(awayRow.count)}
-            trailing={<ChevronRightIcon color={palette.faint} size={14} strokeWidth={1.8} />}
-            a11yLabel={COPY.goOut.aroundHere(awayRow.count)}
-            onPress={awayRow.open}
-          />
-        </FadeIn>
-      ) : null}
       {/* ── KAN-504 — things close together, or the nearest place ── */}
       {clusterRow && coords ? (
         <FadeIn key="cluster-row">
@@ -692,7 +666,7 @@ export default function TodayScreen() {
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
     outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
     upcomingRow, openUpcoming, quietKind, friendRowView, tripOfferView, comingUp, tripRowView,
-    unplannedRow, openUnplanned, awayRow, clusterRow, coords,
+    unplannedRow, openUnplanned, clusterRow, coords,
     wantedToday, renderTask, showWanted,
   ]);
 

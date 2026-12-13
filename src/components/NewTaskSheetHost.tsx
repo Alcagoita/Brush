@@ -33,17 +33,15 @@ interface Props {
   onTaskAdded: () => void;
 }
 
-function GoOutTab({ active, prefillPlace, editOutingId, prefillArea, bringTaskIds, onDone, onBackChange }: {
+function GoOutTab({ active, prefillPlace, editOutingId, onDone, onBackChange }: {
   active: boolean;
   prefillPlace?: string;
   editOutingId?: string;
-  prefillArea?: { name: string; lat: number; lng: number };
-  bringTaskIds?: string[];
   onDone: () => void;
   onBackChange: (back: (() => void) | null) => void;
 }) {
   const { language } = useTheme();
-  const goOut = useGoOut({ onDone, language, initialQuery: prefillPlace, editOutingId, initialArea: prefillArea, initialBring: bringTaskIds });
+  const goOut = useGoOut({ onDone, language, initialQuery: prefillPlace, editOutingId });
   return <GoOutSheetBody goOut={goOut} active={active} onBackChange={onBackChange} />;
 }
 
@@ -56,8 +54,6 @@ export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded }:
   const prefillPlace = useNewTaskSheetStore(s => s.prefillPlace);
   const openCount    = useNewTaskSheetStore(s => s.openCount);
   const editOutingId = useNewTaskSheetStore(s => s.editOutingId);
-  const prefillArea  = useNewTaskSheetStore(s => s.prefillArea);
-  const bringTaskIds = useNewTaskSheetStore(s => s.bringTaskIds);
 
   // KAN-528: the find screen's back chevron in the sheet header, while it is open.
   const [goOutBack, setGoOutBack] = useState<(() => void) | null>(null);
@@ -95,8 +91,6 @@ export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded }:
           active={visible && tab === 'goOut'}
           prefillPlace={prefillPlace}
           editOutingId={editOutingId}
-          prefillArea={prefillArea}
-          bringTaskIds={bringTaskIds}
           onDone={() => onGoOutDone(openCount)}
           onBackChange={onBackChange}
         />
