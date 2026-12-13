@@ -1851,8 +1851,6 @@ function logNearbyTiming(
 // promotes it to 'mapping' and starts the Container in the same request),
 // but this still guards the window before that start actually lands.
 const MAX_PENDING_DEMAND_PLACES = 50;
-/** Imports that are finished. Only the owner starts anything new for these. */
-const IMPORTED_COUNTRIES: ReadonlySet<string> = new Set(['PT']);
 // How long the client should wait before checking again while a Place is
 // 'mapping' (KAN-354). Not measured against a real build yet — revisit once
 // actual Container run durations are known; a flat guess is fine for now
@@ -2060,6 +2058,20 @@ async function queueSettlementRegistry(
 }
 
 /**
+ * True once a country has had a full sweep, under either pipeline. A later
+ * refresh of the same country does not undo it.
+ */
+async function isCountryDone(env: Env, countryCode: string): Promise<boolean> {
+  const done = await env.REGISTRY_DB.prepare(
+    `SELECT country_code FROM country WHERE country_code = ? AND status = 'mapped'
+     UNION
+     SELECT country_code FROM overture_country_import
+     WHERE country_code = ? AND (status = 'mapped' OR previous_source_r2_key IS NOT NULL)`,
+  ).bind(countryCode, countryCode).first<{ country_code: string }>();
+  return done !== null;
+}
+
+/**
  * Atomically promotes a 'none' Place to 'mapping' and fires the build
  * trigger exactly once — WHERE status = 'none' in the UPDATE is what makes
  * "exactly once per Place" (KAN-354 AC4) hold under concurrent requests:
@@ -2068,9 +2080,9 @@ async function queueSettlementRegistry(
  * the now-'mapping' row and does nothing further. A no-op for a Place
  * that's already 'mapping' or 'mapped'.
  *
- * KAN-605 — a country whose import is done (owner, 2026-12-13) is never built
- * again from a request: the caller is told it is ready, which also means no
- * Google places, and the stored row is left as it is.
+ * KAN-605 — a country that had its full sweep is done (owner, 2026-12-13): a
+ * request never builds there. The caller is told it is ready, which also means
+ * no Google places, and the stored row is left as it is.
  */
 async function startPlaceMapping(
   env: Env,
@@ -2078,7 +2090,9 @@ async function startPlaceMapping(
   place: PlaceRow,
   at: { lat: number; lng: number },
 ): Promise<PlaceRow> {
-  if (place.country_code && IMPORTED_COUNTRIES.has(place.country_code)) return { ...place, status: 'mapped' };
+  if (place.status !== 'mapped' && place.country_code && await isCountryDone(env, place.country_code)) {
+    return { ...place, status: 'mapped' };
+  }
   if (place.status !== 'none') return place;
   const result = await env.REGISTRY_DB.prepare(
     "UPDATE place SET status = 'mapping' WHERE place_id = ? AND status = 'none'",

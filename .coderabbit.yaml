@@ -164,8 +164,9 @@ reviews:
           callers, one shared copy per town, one call per place type, field mask
           id/displayName/location only, position rounded to three decimals, under
           the daily-town, per-user and monthly call limits, deleted when the town
-          is ready or after 30 days. Never in Portugal: its import is done, so a
-          request there must neither call Google nor start a build. (2) The operator-run
+          is ready or after 30 days. Never in a country with a full sweep recorded: a
+          request there must neither call Google nor start a build. Flag any
+          hardcoded country list used for this. (2) The operator-run
           extraction/enrich_google_places.py, which edits existing rows and never
           creates them. Flag any other call, any added field, a call that skips
           the cap, or a Google place, name or coordinate written to D1. Tests must mock fetch.

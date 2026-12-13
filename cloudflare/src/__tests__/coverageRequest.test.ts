@@ -120,6 +120,10 @@ function createFakeDb(
           return statement(nextArgs);
         },
         async first<T>(): Promise<T | null> {
+          if (trimmed.startsWith("SELECT country_code FROM country WHERE country_code = ? AND status = 'mapped'")) {
+            const row = countryRows.get(args[0] as string);
+            return (row?.status === 'mapped' ? { country_code: row.country_code } : null) as T | null;
+          }
           if (trimmed.startsWith('SELECT * FROM place WHERE place_id = ?')) {
             return (rows.get(args[0] as string) ?? null) as T | null;
           }
@@ -1358,16 +1362,21 @@ describe('POST /coverage/request — first places (KAN-605)', () => {
     expect(await response.json()).toMatchObject({ status: 'ready', placeId: 'held' });
   });
 
-  it('neither builds nor asks Google in Portugal, whose import is done', async () => {
-    mockNominatim({ ...NOMINATIM_RESPONSE, address: { country_code: 'pt' } });
-    const { value, town } = env();
+  it('neither builds nor asks Google in a country that had its full sweep', async () => {
+    mockNominatim();
+    const town = { forTypes: vi.fn().mockResolvedValue(PLACES), clear: vi.fn() };
+    const value = {
+      ...makeEnv([], { countrySeed: [{
+        country_code: 'ES', name: 'Spain', status: 'mapped', build_id: 'b', mapped_at: '2026-12-01T00:00:00.000Z', place_count: 1,
+        active_run_id: null, last_failure_stage: null, last_failure_error: null, last_failed_at: null,
+      }] }),
+      TOWN_PLACES: { getByName: vi.fn(() => town) },
+    } as unknown as Env;
     const response = await worker.fetch(ask({ Authorization: 'Bearer t' }, ['cafe']), value);
 
     expect(await response.json()).toMatchObject({ coverageStatus: 'ready' });
     expect(town.forTypes).not.toHaveBeenCalled();
     expect(mockGetContainer).not.toHaveBeenCalled();
-    const fakeDb = value.REGISTRY_DB as unknown as { rows: Map<string, FakePlaceRow> };
-    expect(fakeDb.rows.get('osm-relation-1294136')?.status).not.toBe('mapping');
   });
 
   it('never calls for a key-authenticated caller', async () => {
