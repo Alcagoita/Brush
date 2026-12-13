@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS country (
   last_failed_at TEXT,
   source_raw_extract_r2_key TEXT,
   active_run_id TEXT,
-  completed_at TEXT   -- KAN-605: every step done, sweep and after; see migrations/0069
+  completed_at TEXT   -- KAN-605: every step done, sweep and after; see migrations/0132
 );
 
 -- A callback delivery is counted once per country run. This prevents an HTTP
