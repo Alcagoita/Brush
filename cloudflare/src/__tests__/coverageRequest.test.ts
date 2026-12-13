@@ -52,6 +52,7 @@ interface FakePlaceRow {
 }
 
 interface FakeCountryRow {
+  completed_at?: string | null;
   country_code: string;
   name: string;
   status: 'none' | 'mapping' | 'mapped';
@@ -120,9 +121,9 @@ function createFakeDb(
           return statement(nextArgs);
         },
         async first<T>(): Promise<T | null> {
-          if (trimmed.startsWith("SELECT country_code FROM country WHERE country_code = ? AND status = 'mapped'")) {
+          if (trimmed.startsWith('SELECT country_code FROM country WHERE country_code = ? AND completed_at IS NOT NULL')) {
             const row = countryRows.get(args[0] as string);
-            return (row?.status === 'mapped' ? { country_code: row.country_code } : null) as T | null;
+            return (row?.completed_at ? { country_code: row.country_code } : null) as T | null;
           }
           if (trimmed.startsWith('SELECT * FROM place WHERE place_id = ?')) {
             return (rows.get(args[0] as string) ?? null) as T | null;
@@ -1362,21 +1363,47 @@ describe('POST /coverage/request — first places (KAN-605)', () => {
     expect(await response.json()).toMatchObject({ status: 'ready', placeId: 'held' });
   });
 
-  it('neither builds nor asks Google in a country that had its full sweep', async () => {
-    mockNominatim();
+  const spain = (completedAt: string | null) => {
     const town = { forTypes: vi.fn().mockResolvedValue(PLACES), clear: vi.fn() };
     const value = {
       ...makeEnv([], { countrySeed: [{
         country_code: 'ES', name: 'Spain', status: 'mapped', build_id: 'b', mapped_at: '2026-12-01T00:00:00.000Z', place_count: 1,
-        active_run_id: null, last_failure_stage: null, last_failure_error: null, last_failed_at: null,
+        active_run_id: null, last_failure_stage: null, last_failure_error: null, last_failed_at: null, completed_at: completedAt,
       }] }),
       TOWN_PLACES: { getByName: vi.fn(() => town) },
     } as unknown as Env;
+    return { value, town };
+  };
+
+  it('neither builds nor asks Google in a country that is done', async () => {
+    mockNominatim();
+    const { value, town } = spain('2026-12-13T00:00:00.000Z');
     const response = await worker.fetch(ask({ Authorization: 'Bearer t' }, ['cafe']), value);
 
     expect(await response.json()).toMatchObject({ coverageStatus: 'ready' });
     expect(town.forTypes).not.toHaveBeenCalled();
     expect(mockGetContainer).not.toHaveBeenCalled();
+  });
+
+  it('still builds and asks Google where only the sweep ran', async () => {
+    mockNominatim();
+    const { value, town } = spain(null);
+    await worker.fetch(ask({ Authorization: 'Bearer t' }, ['cafe']), value);
+
+    expect(town.forTypes).toHaveBeenCalled();
+    expect(mockGetContainer).toHaveBeenCalled();
+  });
+
+  it('never asks Google for a place we already hold', async () => {
+    mockNominatim();
+    const { value, town } = env([{
+      place_id: 'osm-relation-1294136', name: 'Sintra', country_code: 'ES', place_kind: 'town', status: 'mapped',
+      min_lat: null, max_lat: null, min_lng: null, max_lng: null, build_id: 'b', mapped_at: null,
+      request_count: 0, first_requested_at: null, last_requested_at: null,
+    }]);
+    await worker.fetch(ask({ Authorization: 'Bearer t' }, ['cafe']), value);
+
+    expect(town.forTypes).not.toHaveBeenCalled();
   });
 
   it('never calls for a key-authenticated caller', async () => {

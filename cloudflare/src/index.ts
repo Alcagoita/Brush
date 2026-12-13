@@ -1891,7 +1891,12 @@ function coarse(degrees: number): number {
 async function firstPlaces(
   env: Env, caller: Caller, place: PlaceRow, types: unknown, lat: number, lng: number,
 ): Promise<Record<string, TownPlace[]> | undefined> {
-  if (!caller.uid || !env.TOWN_PLACES || place.status === 'mapped' || !Array.isArray(types)) return undefined;
+  if (!caller.uid || !env.TOWN_PLACES || !Array.isArray(types)) return undefined;
+  // Both must hold before Google is asked (owner, 2026-12-13): we do not hold
+  // this place yet, and its country is not done. Checked here, at the only door
+  // to Google, whatever the caller worked out before.
+  if (place.status === 'mapped') return undefined;
+  if (place.country_code && await isCountryDone(env, place.country_code)) return undefined;
   const wanted = [...new Set(types)].filter(
     (t): t is string => typeof t === 'string' && Object.hasOwn(GOOGLE_TYPE_BY_POI_TYPE, t),
   );
@@ -2058,16 +2063,13 @@ async function queueSettlementRegistry(
 }
 
 /**
- * True once a country has had a full sweep, under either pipeline. A later
- * refresh of the same country does not undo it.
+ * True once every step ran for a country: the sweep and all the work after it.
+ * A sweep alone does not count.
  */
 async function isCountryDone(env: Env, countryCode: string): Promise<boolean> {
   const done = await env.REGISTRY_DB.prepare(
-    `SELECT country_code FROM country WHERE country_code = ? AND status = 'mapped'
-     UNION
-     SELECT country_code FROM overture_country_import
-     WHERE country_code = ? AND (status = 'mapped' OR previous_source_r2_key IS NOT NULL)`,
-  ).bind(countryCode, countryCode).first<{ country_code: string }>();
+    'SELECT country_code FROM country WHERE country_code = ? AND completed_at IS NOT NULL',
+  ).bind(countryCode).first<{ country_code: string }>();
   return done !== null;
 }
 
@@ -2080,7 +2082,7 @@ async function isCountryDone(env: Env, countryCode: string): Promise<boolean> {
  * the now-'mapping' row and does nothing further. A no-op for a Place
  * that's already 'mapping' or 'mapped'.
  *
- * KAN-605 — a country that had its full sweep is done (owner, 2026-12-13): a
+ * KAN-605 — a country that is done (owner, 2026-12-13): a
  * request never builds there. The caller is told it is ready, which also means
  * no Google places, and the stored row is left as it is.
  */
