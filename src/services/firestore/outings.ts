@@ -5,11 +5,11 @@
  * `outingId`; nothing here touches the habitat cache or downloads an area.
  */
 
-import { deleteDoc, deleteField, doc, getDoc, getDocs, getFirestore, query, Timestamp, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
+import { deleteField, doc, getDoc, getDocs, getFirestore, query, Timestamp, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
 import type { NearPlace, Outing, OutingWindow, Task } from '../../types';
 import { outingRef, outingsRef, taskRef, tasksRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
-import { normalizeLegacyTaskPoi } from './tasks';
+import { countBeforeDelete, normalizeLegacyTaskPoi } from './tasks';
 import { markTasksDirty } from '../taskMutationSignal';
 
 export type NewOuting = Omit<Outing, 'id' | 'createdAt' | 'arrivedAt' | 'endedAt' | 'unplanned' | 'nearPlaces' | 'keepsakesAnswered' | 'leisureDismissed' | 'lastSeenAt'>;
@@ -124,11 +124,25 @@ export async function updateOuting(
 }
 
 /**
- * Forget a day (KAN-417): the memory goes; nothing else changes. Its tasks
- * keep what they hold, and no learned area is touched.
+ * Forget a day (KAN-417): the memory goes, and what was brushed or kept for it
+ * (KAN-604). A line still open goes back to the normal list. No learned area is
+ * touched, and points and usual places are counted elsewhere.
  */
 export async function forgetOuting(uid: string, outingId: string): Promise<void> {
-  await deleteDoc(outingRef(uid, outingId));
+  const tasks = await getOutingTasks(uid, outingId);
+  const batch = writeBatch(getFirestore());
+  tasks.forEach(task => {
+    if (task.done || task.kind === 'keepsake') {
+      countBeforeDelete(batch, uid, task);
+      batch.delete(taskRef(uid, task.id));
+    } else {
+      batch.update(taskRef(uid, task.id), { outingId: deleteField() });
+    }
+  });
+  batch.delete(outingRef(uid, outingId));
+  const saved = batch.commit();
+  markTasksDirty();
+  await saved;
 }
 
 /** Every task that belongs to some day, in one read (Places → Trips, KAN-417). */

@@ -120,7 +120,7 @@ describe('DayCard', () => {
   });
 
   it('keeps the footer outside a pressable card, so its controls are reachable on their own', () => {
-    render(<DayCard state="memory" date="2026-12-05" place="Belém" onLongPress={jest.fn()} footer={<Text>send</Text>} />);
+    render(<DayCard state="memory" date="2026-12-05" place="Belém" onPress={jest.fn()} footer={<Text>send</Text>} />);
     const footer = screen.getByTestId('day-card-footer');
     let node = footer.parent;
     while (node) { expect(node.props.testID).not.toBe('day-card'); node = node.parent; }
@@ -226,5 +226,22 @@ describe('DayCardRow', () => {
     expect(screen.getByText('Belém tomorrow')).toBeTruthy();
     expect(screen.queryByText('Four things')).toBeNull();
     expect(screen.getByTestId('day-card-row').props.accessibilityLabel).toBe('Belém tomorrow');
+  });
+});
+
+describe('a card that opens and closes (KAN-604)', () => {
+  it('says whether it is open, and keeps its × as a control of its own', () => {
+    const onPressHead = jest.fn();
+    const onForget = jest.fn();
+    render(
+      <DayCard state="memory" date="2026-12-05" place="Belém" open={false} onPressHead={onPressHead}
+        headAction={<Text onPress={onForget}>×</Text>} />,
+    );
+    const head = screen.getByTestId('day-card-head');
+    expect(head.props.accessibilityState).toEqual(expect.objectContaining({ expanded: false }));
+    fireEvent.press(head);
+    fireEvent.press(screen.getByText('×'));
+    expect(onPressHead).toHaveBeenCalledTimes(1);
+    expect(onForget).toHaveBeenCalledTimes(1);
   });
 });

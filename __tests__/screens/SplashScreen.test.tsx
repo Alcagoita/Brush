@@ -25,6 +25,7 @@ jest.mock('../../src/services/firestore', () => ({
   getTrips:                   jest.fn(),
   loadLearnedKeywords:        jest.fn(),
   backfillLearnedPlaceCounts: jest.fn().mockResolvedValue(undefined),
+  tidyBrushedTasks:           jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock('../../src/services/sharing', () => ({

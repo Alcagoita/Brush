@@ -10,10 +10,11 @@
 import {
   getFirestore, getDocs, getDoc, addDoc, updateDoc, deleteDoc, deleteField, writeBatch, query, where, Timestamp,
 } from '@react-native-firebase/firestore';
-import type { Trip } from '../../types';
+import type { Task, Trip } from '../../types';
 import { tripsRef, tripRef, tasksRef, taskRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { markTasksDirty } from '../taskMutationSignal';
+import { countBeforeDelete } from './tasks';
 
 /** Creates a new trip. Returns the auto-generated Firestore document ID. */
 export async function addTrip(
@@ -32,6 +33,12 @@ export async function getTrips(uid: string): Promise<Trip[]> {
   return mapSnapshotDocs<Trip>(snap);
 }
 
+/** Every task that belongs to some trip, in one read (Places → Trips, KAN-604). */
+export async function getAllTripTasks(uid: string): Promise<Task[]> {
+  const snap = await getDocs(query(tasksRef(uid), where('tripId', '!=', null)));
+  return mapSnapshotDocs<Task>(snap);
+}
+
 /** Fetches a single trip by id. */
 export async function getTrip(uid: string, tripId: string): Promise<Trip | null> {
   const snap = await getDoc(tripRef(uid, tripId));
@@ -44,10 +51,10 @@ type TripUpdate = Partial<Pick<
   'startDate' | 'endDate' | 'areaRadius' | 'expiresAt' | 'preRefreshedAt' | 'cloudflareExport'
 >>;
 
-/** The ids of the tasks added to this trip (KAN-601). */
-async function tripTaskIds(uid: string, tripId: string): Promise<string[]> {
+/** The tasks added to this trip (KAN-601). */
+async function tripTasks(uid: string, tripId: string): Promise<Task[]> {
   const snap = await getDocs(query(tasksRef(uid), where('tripId', '==', tripId)));
-  return snap.docs.map((d: { id: string }) => d.id);
+  return mapSnapshotDocs<Task>(snap);
 }
 
 /** Updates mutable trip metadata after user edits or a (re)download. */
@@ -62,7 +69,7 @@ export async function updateTrip(
   if ('preRefreshedAt' in data && data.preRefreshedAt === undefined) { patch.preRefreshedAt = deleteField(); }
   // KAN-601: the trip's tasks follow its first day, in the same write, so an
   // edit made offline never leaves one without the other.
-  const ids = data.startDate ? await tripTaskIds(uid, tripId) : [];
+  const ids = data.startDate ? (await tripTasks(uid, tripId)).map(task => task.id) : [];
   if (ids.length === 0) {
     await updateDoc(tripRef(uid, tripId), patch);
   } else {
@@ -76,12 +83,15 @@ export async function updateTrip(
 
 /** Deletes the trip and its tasks (KAN-601). Caller must also delete its habitat_places rows via deleteTripAreaPlaces(trip.cacheAreaId). */
 export async function deleteTrip(uid: string, tripId: string): Promise<void> {
-  const ids = await tripTaskIds(uid, tripId);
-  if (ids.length === 0) {
+  const tasks = await tripTasks(uid, tripId);
+  if (tasks.length === 0) {
     await deleteDoc(tripRef(uid, tripId));
   } else {
     const batch = writeBatch(getFirestore());
-    ids.forEach(id => batch.delete(taskRef(uid, id)));
+    tasks.forEach(task => {
+      countBeforeDelete(batch, uid, task);
+      batch.delete(taskRef(uid, task.id));
+    });
     batch.delete(tripRef(uid, tripId));
     await batch.commit();
   }

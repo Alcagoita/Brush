@@ -100,7 +100,7 @@ jest.mock('@react-native-firebase/firestore', () => ({
   orderBy:         jest.fn(),
   onSnapshot:      jest.fn(),
   serverTimestamp: jest.fn(),
-  increment:       jest.fn(),
+  increment:       jest.fn((by: number) => ({ _increment: by })),
   Timestamp:       { now: jest.fn(() => NOW_TIMESTAMP) },
   runTransaction:  (...args: [unknown, (tx: unknown) => Promise<void>]) => mockRunTransaction(...args),
 }));
@@ -124,12 +124,13 @@ describe('setTaskDone', () => {
     expect(mockTxUpdate).toHaveBeenCalledWith(TASK_PATH, {
       done: true,
       completedAt: NOW_TIMESTAMP,
+      countedOn: expect.any(String),
       completedPlaceId: DELETE_FIELD_SENTINEL,
       completedPlaceName: DELETE_FIELD_SENTINEL,
       completedPoiType: DELETE_FIELD_SENTINEL,
       completedTripId: DELETE_FIELD_SENTINEL,
     });
-    expect(mockTxSet).not.toHaveBeenCalled();
+    expect(mockTxSet).not.toHaveBeenCalledWith(expect.stringContaining('learnedPlaceCounts'), expect.anything());
     expect(mockTxDelete).not.toHaveBeenCalled();
   });
 
@@ -145,6 +146,7 @@ describe('setTaskDone', () => {
     expect(mockTxUpdate).toHaveBeenCalledWith(TASK_PATH, {
       done: true,
       completedAt: NOW_TIMESTAMP,
+      countedOn: expect.any(String),
       completedPlaceId: 'place-abc',
       completedPlaceName: 'Whole Foods',
       completedPoiType: 'supermarket',
@@ -276,7 +278,7 @@ describe('setTaskDone', () => {
       poiType: 'supermarket',
     });
 
-    expect(mockTxSet).not.toHaveBeenCalled();
+    expect(mockTxSet).not.toHaveBeenCalledWith(expect.stringContaining('learnedPlaceCounts'), expect.anything());
     expect(mockTxUpdate).toHaveBeenCalledTimes(1); // task doc only
     expect(mockTxDelete).not.toHaveBeenCalled();
   });
@@ -292,7 +294,7 @@ describe('setTaskDone', () => {
     await setTaskDone('uid-1', 'task-1', false);
     await setTaskDone('uid-1', 'task-1', true);
 
-    expect(mockStore[TASK_PATH]).toEqual({ done: true, completedAt: NOW_TIMESTAMP });
+    expect(mockStore[TASK_PATH]).toEqual({ done: true, completedAt: NOW_TIMESTAMP, countedOn: expect.any(String) });
     expect(mockStore[COUNTER_PATH('place-abc')]).toBeUndefined();
   });
 
@@ -309,6 +311,7 @@ describe('setTaskDone', () => {
     expect(mockBatchUpdate).toHaveBeenCalledWith(TASK_PATH, {
       done: true,
       completedAt: NOW_TIMESTAMP,
+      countedOn: expect.any(String),
       completedPlaceId: 'place-abc',
       completedPlaceName: 'Whole Foods',
       completedPoiType: 'supermarket',
@@ -343,5 +346,38 @@ describe('setTaskDone', () => {
 
     expect(mockBatchCommit).not.toHaveBeenCalled();
     expect(mockUpdateDoc).not.toHaveBeenCalled();
+  });
+
+  // KAN-604 — the number brushed per day, which outlives the task.
+  it('adds one to the day when brushing, and takes it from that day on undo', async () => {
+    mockStore[TASK_PATH] = {};
+    await setTaskDone('uid-1', 'task-1', true);
+    const day = mockStore[TASK_PATH]?.countedOn as string;
+    expect(mockTxSet).toHaveBeenCalledWith(`users/uid-1/brushDays/${day}`, { date: day, count: { _increment: 1 } });
+
+    mockStore[TASK_PATH] = { done: true, countedOn: '2026-10-01' };
+    mockTxSet.mockClear();
+    await setTaskDone('uid-1', 'task-1', false);
+    expect(mockTxSet).toHaveBeenCalledWith('users/uid-1/brushDays/2026-10-01', { date: '2026-10-01', count: { _increment: -1 } });
+    expect(mockStore[TASK_PATH]?.countedOn).toBeUndefined();
+  });
+
+  it('does not count a task already counted', async () => {
+    mockStore[TASK_PATH] = { done: true, countedOn: '2026-10-01' };
+
+    await setTaskDone('uid-1', 'task-1', true);
+
+    expect(mockTxSet).not.toHaveBeenCalled();
+  });
+
+  it('counts the brush on the day it was made, even when the read ends after midnight', async () => {
+    jest.useFakeTimers().setSystemTime(new Date(2026, 9, 1, 23, 59, 59));
+    mockStore[TASK_PATH] = {};
+    mockTxGet.mockImplementationOnce(() => { jest.setSystemTime(new Date(2026, 9, 2, 0, 0, 1)); });
+
+    await setTaskDone('uid-1', 'task-1', true);
+    jest.useRealTimers();
+
+    expect(mockStore[TASK_PATH]?.countedOn).toBe('2026-10-01');
   });
 });

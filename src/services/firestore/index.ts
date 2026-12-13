@@ -14,6 +14,7 @@
 
 export * from './users';
 export * from './tasks';
+export * from './brushDays';
 export * from './poiPreferences';
 export * from './categories';
 export * from './points';
