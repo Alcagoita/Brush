@@ -271,7 +271,7 @@ def duckdb_statements(release, points_csv, out_csv, box, nearest_m, country=None
   SELECT a.division_id, a.subtype, a.names.primary AS name, a.country, a.geometry,
          ST_Area(a.geometry) AS size, v.population,
          -- the municipality the area belongs to ("Lisboa" for Arroios, "Alcobaça" for itself)
-         list_filter(v.hierarchies[1], h -> h.subtype = 'county')[1].name AS city,
+         list_filter(v.hierarchies[1], lambda h: h.subtype = 'county')[1].name AS city,
          a.bbox.xmin AS xmin, a.bbox.xmax AS xmax, a.bbox.ymin AS ymin, a.bbox.ymax AS ymax,
          ST_Y(ST_PointOnSurface(a.geometry)) AS clat, ST_X(ST_PointOnSurface(a.geometry)) AS clng
     FROM read_parquet('s3://overturemaps-us-west-2/release/{release}/theme=divisions/type=division_area/*.parquet') a

@@ -10,9 +10,10 @@ nobody was refreshing.
 
 The Place path is now the country path in miniature, on the same code:
 
-  1. Nominatim bbox and country for the Place (one lookup, as before);
-  2. `extract_overture.extract_bbox`, filtered on `addresses[].country` so a
-     border town does not import the neighbour;
+  1. the point of the user who asked and its country, from the Worker;
+  2. for 500 m and then for 5 km around it (KAN-605):
+     `extract_overture.extract_bbox` on the newest release, filtered on
+     `addresses[].country` so a border town does not import the neighbour;
   3. the raw CSV archived to R2 under `overture-place-sources/`, the key
      that `overture_candidate.country_source_r2_key` records and that
      `overtureCandidateOverrides.json` is keyed on — so reviewed overrides
@@ -20,7 +21,7 @@ The Place path is now the country path in miniature, on the same code:
   4. `load_overture_candidates.load` and `promote_overture_candidates
      .run_country`, scoped to that key: chain rules, evidence batches and
      the category map are the same decision the country run makes;
-  5. an Overture SQLite export of the served rows inside the bbox, the
+  5. an Overture SQLite export of the served rows inside the 5 km box, the
      contract the app's trip download reads (KAN-451), uploaded to
      `exports/<place_id>/<build_id>.sqlite` where `/export/` already looks;
   6. `build_complete` with the extent actually pulled.
@@ -36,9 +37,11 @@ starts is reset by the Worker. The export is also written for every mapped
 settlement after a country run, so PT towns stop serving the snapshot.
 """
 import datetime
+import math
 import os
 import sqlite3
 import sys
+import time
 import traceback
 import uuid
 
@@ -48,7 +51,6 @@ sys.path.insert(0, EXTRACTION_DIR)
 import d1_client
 import r2_client
 import worker_client
-import nominatim_client
 import extract
 import extract_overture
 import candidate_memory
@@ -58,6 +60,9 @@ from analyse_poi_candidates import paged
 from load_overture_candidates import sql_escape
 
 EXPORT_VERSION = 'overture-export-v2'
+# The first pull is what the user waits for; the last one is the Place.
+BUILD_RADII_M = (500, 5_000)
+METERS_PER_DEGREE = 111_320
 BUILD_SOURCE = 'overture_places'
 PROMOTION_PAGE_SIZE = 500
 EXPORT_PAGE_SIZE = 1000
@@ -193,41 +198,53 @@ def extent_of(pois):
 
 # --------------------------------------------------------------------------- place
 
+def bbox_around(lat, lng, radius_m):
+    """(min_lat, max_lat, min_lng, max_lng) of the square holding the circle."""
+    lat_span = radius_m / METERS_PER_DEGREE
+    lng_span = radius_m / (METERS_PER_DEGREE * max(math.cos(math.radians(lat)), 0.01))
+    return (lat - lat_span, lat + lat_span, lng - lng_span, lng + lng_span)
+
+
 def map_place(place_id):
-    """The Overture Place build. Raises after reporting, like the old path."""
+    """The Overture Place build, around the user who asked (KAN-605): 500 m
+    first so there is something to show, then 5 km. Raises after reporting."""
     print(f'[overture_place] mapping place: {place_id}')
     # Reads through the binding, as run_overture_country does; the Worker
     # sets this too, and a propagation regression must not reach npx.
     os.environ['D1_INTERNAL'] = '1'
+    started = time.monotonic()
     stage = 'resolve_place_bounds'
-    try:
-        bbox, country_code = nominatim_client.lookup_place(place_id)
-    except Exception as error:
-        print(f'[overture_place] {error} — cannot scope extraction, failing the Place')
-        worker_client.place_failed(place_id, stage, type(error).__name__)
-        raise
-    if not country_code:
-        print(f'[overture_place] {place_id}: Nominatim gave no country; the bbox pull is unfiltered')
-
     build_id = str(uuid.uuid4())
-    work_dir = os.path.join(extract.BUILD_DIR, f'overture-place-{build_id}')
-    os.makedirs(work_dir, exist_ok=True)
-    csv_path = os.path.join(work_dir, f'{place_id}.csv')
-    raw_key = f'overture-place-sources/{place_id}/{build_id}.csv'
     opened = False
     try:
-        stage = 'overture_extract'
-        extract_overture.extract_bbox(*bbox, out_path=csv_path, country=country_code)
-        stage = 'raw_extract_upload'
-        r2_client.upload_file(csv_path, raw_key)
-        stage = 'build_log'
-        open_build(place_id, build_id, datetime.datetime.now(datetime.timezone.utc).isoformat())
-        opened = True
-        stage = 'stage_candidates'
-        staged = load_overture_candidates.load(
-            csv_path, raw_key, unserved=candidate_memory.read(country_code))
-        stage = 'promote'
-        decisions = promote_overture_candidates.run_country(PROMOTION_PAGE_SIZE, raw_key)
+        lat, lng = float(os.environ['PLACE_LAT']), float(os.environ['PLACE_LNG'])
+        country_code = os.environ.get('PLACE_COUNTRY') or None
+        if not country_code:
+            print(f'[overture_place] {place_id}: no country given; the bbox pull is unfiltered')
+        stage = 'overture_release'
+        release = extract_overture.latest_release()
+        work_dir = os.path.join(extract.BUILD_DIR, f'overture-place-{build_id}')
+        os.makedirs(work_dir, exist_ok=True)
+        staged, decisions = 0, {}
+        for radius_m in BUILD_RADII_M:
+            bbox = bbox_around(lat, lng, radius_m)
+            csv_path = os.path.join(work_dir, f'{radius_m}.csv')
+            raw_key = f'overture-place-sources/{place_id}/{build_id}-{radius_m}.csv'
+            stage = f'overture_extract_{radius_m}'
+            extract_overture.extract_bbox(*bbox, out_path=csv_path, release=release, country=country_code)
+            stage = f'raw_extract_upload_{radius_m}'
+            r2_client.upload_file(csv_path, raw_key)
+            if not opened:
+                stage = 'build_log'
+                open_build(place_id, build_id, datetime.datetime.now(datetime.timezone.utc).isoformat())
+                opened = True
+            stage = f'stage_candidates_{radius_m}'
+            staged += load_overture_candidates.load(
+                csv_path, raw_key, unserved=candidate_memory.read(country_code))
+            stage = f'promote_{radius_m}'
+            for status, count in promote_overture_candidates.run_country(PROMOTION_PAGE_SIZE, raw_key).items():
+                decisions[status] = decisions.get(status, 0) + count
+            print(f'[overture_place] {place_id}: {radius_m} m served after {time.monotonic() - started:.1f}s')
         stage = 'export'
         rows_loaded, extent = export_place(place_id, build_id, bbox)
         stage = 'build_complete_callback'

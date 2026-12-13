@@ -1,4 +1,5 @@
 import { areaCellPrefixes, encodeGeohash, geohashPrefixBounds, haversineMeters, neighborPrefixes, precisionForRadius, requiredGridCells, MAX_AREA_CELLS, MAX_GRID_CELLS_PER_AXIS, MAX_RADIUS_METERS } from './geohash';
+import { DurableObject } from 'cloudflare:workers';
 import { ContainerProxy, getContainer } from '@cloudflare/containers';
 import { ExtractionContainer } from './extractionContainer';
 import { MANUAL_POI_TYPES, MANUAL_SUBTYPE_FILTERS, normalizePoiName, parseManualPoiInput, isManualPoiInput, type ManualPoiAttribute } from './manualPoi';
@@ -1074,8 +1075,9 @@ async function coordinateCacheKey(lat: number, lng: number): Promise<string> {
 }
 
 /** Global provider guard and bounded stable-result cache for coverage resolution. */
-export class NominatimResolver {
-  constructor(private readonly ctx: DurableObjectState, _env: Env) {}
+export class NominatimResolver extends DurableObject<Env> {
+  // `extends DurableObject` is what lets the Worker call resolve() on the stub
+  // (RPC); without it every request for a new Place threw (KAN-605).
   private queue: Promise<unknown> = Promise.resolve();
 
   async resolve(lat: number, lng: number): Promise<PlaceGeo | null> {
@@ -2033,13 +2035,24 @@ async function queueSettlementRegistry(
  * the now-'mapping' row and does nothing further. A no-op for a Place
  * that's already 'mapping' or 'mapped'.
  */
-async function startPlaceMapping(env: Env, ctx: ExecutionContext | undefined, place: PlaceRow): Promise<PlaceRow> {
+async function startPlaceMapping(
+  env: Env,
+  ctx: ExecutionContext | undefined,
+  place: PlaceRow,
+  at: { lat: number; lng: number },
+): Promise<PlaceRow> {
   if (place.status !== 'none') return place;
   const result = await env.REGISTRY_DB.prepare(
     "UPDATE place SET status = 'mapping' WHERE place_id = ? AND status = 'none'",
   ).bind(place.place_id).run();
   if (result.meta.changes === 1) {
-    triggerBuild(env, ctx, 'place', place.place_id);
+    // KAN-605: the build starts around whoever asked. Three decimals (~100 m)
+    // is enough to centre a 500 m box and says less about where they stand.
+    triggerBuild(env, ctx, 'place', place.place_id, undefined, undefined, {
+      PLACE_LAT: at.lat.toFixed(3),
+      PLACE_LNG: at.lng.toFixed(3),
+      PLACE_COUNTRY: place.country_code ?? '',
+    });
     return { ...place, status: 'mapping' };
   }
   // Lost the race — another concurrent request already promoted it (or it
@@ -3913,7 +3926,7 @@ export default {
         .bind(geo.placeId).first<PlaceRow>();
       if (byStableId) {
         await bumpCoverageDemand(env, byStableId);
-        return respondCoverageRequest(await startPlaceMapping(env, ctx, byStableId));
+        return respondCoverageRequest(await startPlaceMapping(env, ctx, byStableId, { lat, lng }));
       }
 
       // Brand new Place. Budget guard: cap total not-yet-mapped ('none')
@@ -3962,7 +3975,7 @@ export default {
       const created = await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?')
         .bind(geo.placeId).first<PlaceRow>();
       if (!created) return respondCoverageRequest(null);
-      return respondCoverageRequest(await startPlaceMapping(env, ctx, created));
+      return respondCoverageRequest(await startPlaceMapping(env, ctx, created, { lat, lng }));
     }
 
     return json({ error: 'not found' }, 404);

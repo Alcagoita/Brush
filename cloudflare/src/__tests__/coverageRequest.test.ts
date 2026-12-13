@@ -18,6 +18,7 @@ vi.mock('@cloudflare/containers', () => ({
   Container: class {},
 }));
 
+import { DurableObject } from 'cloudflare:workers';
 import worker, { NominatimResolver, type Env } from '../index';
 
 /**
@@ -476,6 +477,12 @@ beforeEach(() => {
 });
 
 describe('NominatimResolver', () => {
+  // KAN-605 — the Worker calls resolve() on a stub: only a DurableObject
+  // subclass answers that, anything else throws at runtime.
+  it('is a DurableObject, so the Worker can call it', () => {
+    expect(Object.getPrototypeOf(NominatimResolver)).toBe(DurableObject);
+  });
+
   it('caches a successful resolution and schedules expiry cleanup', async () => {
     mockNominatim();
     const { state, seed, alarm } = createResolverState();
@@ -722,8 +729,14 @@ describe('POST /coverage/request', () => {
     // KAN-450: an Overture build — D1 through the binding, and no Foursquare
     // JWT anywhere in the Place container's environment.
     expect(mockContainerStart).toHaveBeenCalledWith({
-      envVars: { MODE: 'place', TARGET: 'osm-relation-1294136', BUILD_TRIGGER_SECRET: BUILD_SECRET, D1_INTERNAL: '1' },
+      // KAN-605: the build starts around the point that asked, rounded to ~100 m.
+      envVars: {
+        MODE: 'place', TARGET: 'osm-relation-1294136', BUILD_TRIGGER_SECRET: BUILD_SECRET, D1_INTERNAL: '1',
+        PLACE_LAT: expect.stringMatching(/^-?\d+\.\d{3}$/), PLACE_LNG: expect.stringMatching(/^-?\d+\.\d{3}$/), PLACE_COUNTRY: 'PT',
+      },
     });
+    // A new Place is one Place build. A country run is only ever started by hand.
+    expect(mockContainerStart).toHaveBeenCalledTimes(1);
   });
 
   it('dedupes: a second request for the same Place does not queue a second build — the row is already mapping', async () => {

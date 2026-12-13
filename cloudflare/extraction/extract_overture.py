@@ -108,6 +108,22 @@ def _connect():
     return connection
 
 
+RELEASE_LIST_URL = 'https://overturemaps-us-west-2.s3.amazonaws.com/?list-type=2&prefix=release/&delimiter=/'
+
+
+def latest_release():
+    """The newest release Overture still stores. It keeps only the last two or
+    so, so a pinned id stops resolving after a couple of months (KAN-605)."""
+    import requests
+
+    response = requests.get(RELEASE_LIST_URL, timeout=15)
+    response.raise_for_status()
+    releases = re.findall(r'<Prefix>release/(\d{4}-\d{2}-\d{2}\.\d+)/</Prefix>', response.text)
+    if not releases:
+        raise RuntimeError('Overture lists no release')
+    return max(releases, key=lambda release: (release[:10], int(release[11:])))
+
+
 def extract_bbox(min_lat, max_lat, min_lng, max_lng, out_path,
                  release=OVERTURE_RELEASE, country=None):
     """Every named Overture place in the box, minus the excluded categories.
@@ -142,18 +158,18 @@ def extract_bbox(min_lat, max_lat, min_lng, max_lng, out_path,
                  ST_X(geometry) AS lng,
                  addresses[1].freeform AS address,
                  addresses[1].locality AS locality,
-                 categories.primary AS category,
+                 taxonomy.primary AS category,
                  basic_category,
                  array_to_string(taxonomy.hierarchy, '|') AS category_path,
                  confidence,
                  array_to_string(list_distinct(
-                   list_transform(sources, s -> s.dataset)), '|') AS source_datasets
+                   list_transform(sources, lambda s: s.dataset)), '|') AS source_datasets
           FROM read_parquet('{OVERTURE_PLACES % release}')
           WHERE bbox.ymin BETWEEN ? AND ?
             AND bbox.xmin BETWEEN ? AND ?
 {country_filter}            AND names.primary IS NOT NULL
             AND (basic_category IS NULL OR basic_category NOT IN ({excluded}))
-            AND (categories.primary IS NULL OR categories.primary NOT IN ({excluded}))
+            AND (taxonomy.primary IS NULL OR taxonomy.primary NOT IN ({excluded}))
         ) TO {_sql_literal(out_path)} (FORMAT CSV, HEADER)
         """,
         [min_lat, max_lat, min_lng, max_lng] + ([country.upper()] if country else []),
@@ -198,17 +214,17 @@ def extract_country(country_code, out_path, release=OVERTURE_RELEASE):
                  ST_X(geometry) AS lng,
                  addresses[1].freeform AS address,
                  addresses[1].locality AS locality,
-                 categories.primary AS category,
+                 taxonomy.primary AS category,
                  basic_category,
                  array_to_string(taxonomy.hierarchy, '|') AS category_path,
                  confidence,
                  array_to_string(list_distinct(
-                   list_transform(sources, s -> s.dataset)), '|') AS source_datasets
+                   list_transform(sources, lambda s: s.dataset)), '|') AS source_datasets
           FROM read_parquet('{OVERTURE_PLACES % release}')
           WHERE addresses[1].country = ?
             AND names.primary IS NOT NULL
             AND (basic_category IS NULL OR basic_category NOT IN ({excluded}))
-            AND (categories.primary IS NULL OR categories.primary NOT IN ({excluded}))
+            AND (taxonomy.primary IS NULL OR taxonomy.primary NOT IN ({excluded}))
         ) TO {_sql_literal(out_path)} (FORMAT CSV, HEADER)
         """,
         [country_code.upper()],
