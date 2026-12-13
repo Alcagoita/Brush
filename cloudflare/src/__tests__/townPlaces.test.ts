@@ -128,29 +128,15 @@ describe('TownPlaces', () => {
     await expect(places.reserve(1, true)).resolves.toBe(1);
   });
 
-  it('asks nothing more in the 5 km circle of a first request that found nothing', async () => {
+  it('remembers an empty answer for its own type only, never closing the area to others', async () => {
     const fetch = google(0);
     const { places } = town();
-    await places.forTypes(['cafe', 'atm'], HERE.lat, HERE.lng, 'u1');
-    await places.forTypes(['restaurant', 'gym'], north(4_900), HERE.lng, 'u2');
+    await places.forTypes(['aquarium'], HERE.lat, HERE.lng, 'u1');
+    await places.forTypes(['aquarium'], north(4_900), HERE.lng, 'u2');
+    expect(fetch).toHaveBeenCalledTimes(1);
+
+    await places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u2');
     expect(fetch).toHaveBeenCalledTimes(2);
-
-    await places.forTypes(['restaurant'], north(5_200), HERE.lng, 'u2');
-    expect(fetch).toHaveBeenCalledTimes(3);
-  });
-
-  it('keeps the circle open when only some types found nothing', async () => {
-    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
-      const none = String(init?.body).includes('"atm"');
-      return new Response(JSON.stringify({
-        places: none ? [] : [{ id: 'p', displayName: { text: 'P' }, location: { latitude: HERE.lat, longitude: HERE.lng } }],
-      }), { status: 200 });
-    });
-    const { places } = town();
-    await places.forTypes(['cafe', 'atm'], HERE.lat, HERE.lng, 'u1');
-    await places.forTypes(['gym'], HERE.lat, HERE.lng, 'u2');
-
-    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it('makes no call once the month is used up', async () => {

@@ -8,9 +8,9 @@
  *
  * Calls are paid, so they are rationed: so many new towns a day, so many per
  * user in a town, and a monthly stop. Nothing is asked again and again either:
- * a town's first request that finds nothing closes that 5 km circle, a refusal
- * from Google stops every call for the day, and any other failure makes that
- * type wait.
+ * an empty answer is remembered for its type and circle only (another type may
+ * still be there), a refusal from Google stops every call for the day, and any
+ * other failure makes that type wait.
  */
 import { DurableObject } from 'cloudflare:workers';
 import { haversineMeters } from './geohash';
@@ -60,8 +60,6 @@ interface Circle { lat: number; lng: number; radiusM: number }
 
 const today = () => new Date().toISOString().slice(0, 10);
 
-/** What one type's call came to. `refused` is Google turning us away, whatever was asked. */
-type Outcome = 'found' | 'empty' | 'failed' | 'refused';
 
 export interface TownPlacesEnv {
   GOOGLE_PLACES_API_KEY?: string;
@@ -127,20 +125,12 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
 
   private async answer(types: string[], lat: number, lng: number, uid: string): Promise<Record<string, TownPlace[]>> {
     const due: string[] = [];
-    const dead = await this.ctx.storage.get<Circle>('dead');
-    if (!dead || !inside(dead, lat, lng)) {
-      for (const type of types) {
-        if (((await this.ctx.storage.get<number>(`wait:${type}`)) ?? 0) > Date.now()) continue;
-        const stored = await this.ctx.storage.get<StoredType>(`type:${type}`);
-        if (!stored || wouldFindMore(stored, lat, lng)) due.push(type);
-      }
+    for (const type of types) {
+      if (((await this.ctx.storage.get<number>(`wait:${type}`)) ?? 0) > Date.now()) continue;
+      const stored = await this.ctx.storage.get<StoredType>(`type:${type}`);
+      if (!stored || wouldFindMore(stored, lat, lng)) due.push(type);
     }
-    const first = (await this.ctx.storage.get<boolean>('open')) !== true;
-    const outcomes = await Promise.all((await this.ration(due, uid)).map(type => this.load(type, lat, lng)));
-    // Nothing of any kind the first time: there may be nothing to find, or the request is wrong.
-    if (first && outcomes.length > 0 && outcomes.every(outcome => outcome === 'empty')) {
-      await this.ctx.storage.put('dead', { lat, lng, radiusM: SEARCH_RADIUS_M });
-    }
+    await Promise.all((await this.ration(due, uid)).map(type => this.load(type, lat, lng)));
 
     const places: Record<string, TownPlace[]> = {};
     for (const type of types) {
@@ -168,16 +158,16 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
     return wanted.slice(0, granted);
   }
 
-  private async load(type: string, lat: number, lng: number): Promise<Outcome> {
+  private async load(type: string, lat: number, lng: number): Promise<void> {
     const stored = await this.ctx.storage.get<StoredType>(`type:${type}`);
     const found = await this.search(type, lat, lng);
     if (found === 'refused') {
       await this.env.TOWN_PLACES?.getByName('budget').refuse();
-      return found;
+      return;
     }
     if (found === 'failed') {
       await this.ctx.storage.put(`wait:${type}`, Date.now() + RETRY_AFTER_MS);
-      return found;
+      return;
     }
 
     const known = new Set(stored?.places.map(p => p.id));
@@ -190,7 +180,6 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
       asked: [...(stored?.asked ?? []), { lat, lng, radiusM }],
     };
     await this.ctx.storage.put(`type:${type}`, next);
-    return found.length > 0 ? 'found' : 'empty';
   }
 
   private async search(type: string, lat: number, lng: number): Promise<TownPlace[] | 'failed' | 'refused'> {

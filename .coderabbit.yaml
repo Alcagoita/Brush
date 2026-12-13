@@ -164,8 +164,8 @@ reviews:
           callers, one shared copy per town, one call per place type, field mask
           id/displayName/location only, position rounded to three decimals, under
           the daily-town, per-user and monthly call limits, deleted when the town
-          is ready or after 30 days. No path may call again and again: an all-empty first
-          request closes its 5 km circle, a refusal stops the day, a failure
+          is ready or after 30 days. No path may call again and again: an empty answer is
+          remembered per type only (it must not block other types or users), a refusal stops the day, a failure
           waits an hour. A call needs both: the place is not mapped, and
           country.completed_at is empty. That mark means every step ran, so a
           country sweep alone must not set it. Flag any hardcoded country list. (2) The operator-run
