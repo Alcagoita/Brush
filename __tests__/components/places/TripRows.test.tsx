@@ -10,7 +10,7 @@ const mockOnPhone = jest.fn(() => true);
 jest.mock('../../../src/services/habitatCache', () => ({ tripAreaOnPhone: () => mockOnPhone() }));
 jest.mock('../../../src/utils/date', () => ({ ...jest.requireActual('../../../src/utils/date'), todayISO: () => '2026-12-12' }));
 jest.mock('../../../src/services/tripDownload', () => ({ refreshTripArea: jest.fn() }));
-jest.mock('../../../src/components/AppIcon', () => ({ PinIcon: () => null, CloseIcon: () => null }));
+jest.mock('../../../src/components/AppIcon', () => ({ PinIcon: () => null, SuitcaseIcon: () => null, ChevronRightIcon: () => null, CloseIcon: () => null }));
 
 import TripCard from '../../../src/components/places/TripCard';
 import PastTripRow from '../../../src/components/places/PastTripRow';
@@ -91,5 +91,41 @@ describe('TripCard — the things for the trip (KAN-602)', () => {
 
   it.each([{ endDate: '2026-12-11' }, { kind: 'offgrid' as const }, { startDate: undefined }])('is not offered on a finished, off-grid or undated trip (%o)', patch => {
     expect(card(patch).queryByText(COPY.tripThings.entry)).toBeNull();
+  });
+});
+
+describe('PastTripRow — what was brushed on the trip (KAN-604)', () => {
+  const at = (ms: number) => ({ toMillis: () => ms });
+  const things = [
+    { id: 'late', title: 'Gift for Ana', done: true, completedAt: at(2), completedPlaceName: 'Livraria Lello' },
+    { id: 'no-place', title: 'Phone charger', done: true },
+    { id: 'first', title: 'Sunscreen', done: true, completedAt: at(1) },
+    { id: 'waiting', title: 'Map', done: false },
+  ] as never[];
+  const row = (props: Record<string, unknown>) => render(
+    <PastTripRow trip={trip} palette={lightPalette} onRemove={jest.fn()} {...props} />,
+  );
+
+  it('is a plain row, with nothing to open, when nothing was brushed', () => {
+    const { queryByRole, queryByText } = row({ tasks: [things[3]], open: true });
+    expect(queryByRole('button', { name: /Faro,/ })).toBeNull();
+    expect(queryByText(COPY.tripMemory.brushed(1))).toBeNull();
+  });
+
+  it('is closed until asked', () => {
+    const onToggle = jest.fn();
+    const { getByRole, queryByText } = row({ tasks: things, onToggle });
+    expect(queryByText('Sunscreen')).toBeNull();
+    fireEvent.press(getByRole('button', { name: /Faro,/ }));
+    expect(onToggle).toHaveBeenCalledTimes(1);
+  });
+
+  it('lists what was brushed, in the order brushed, with a place only when one was recorded', () => {
+    const { getByTestId, getByText, queryByText } = row({ tasks: things, open: true });
+    expect(getByText('Livraria Lello')).toBeTruthy();
+    expect(queryByText('Map')).toBeNull();
+    expect(getByTestId('trip-memory-t1').props.accessibilityLabel).toBe(
+      'You brushed three things for the trip. Brushed: Sunscreen. Brushed: Gift for Ana. Livraria Lello. Brushed: Phone charger.',
+    );
   });
 });

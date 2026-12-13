@@ -40,7 +40,7 @@ export default function PlacesScreen() {
   const {
     loading, favourites, usuals, activeTrips, pastTripGroups,
     addPlace, removePlace, removeUsual, forgetTrip, refreshTrip,
-    waitingDays, pastDayGroups, dayTasks, forgetDay, refresh,
+    waitingDays, pastDayGroups, dayTasks, tripTasks, forgetDay, refresh,
   } = usePlaces();
   const uid = getAuth().currentUser?.uid ?? '';
   // The sheet's To do tab offers the user's own categories, as on Today.
@@ -100,6 +100,7 @@ export default function PlacesScreen() {
               waitingDays={waitingDays}
               pastDayGroups={pastDayGroups}
               dayTasks={dayTasks}
+              tripTasks={tripTasks}
               onForgetDay={forgetDay}
             />
           )}

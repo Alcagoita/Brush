@@ -500,11 +500,11 @@ const en = {
     sendA11y: 'Send this day',
     sendFailed: "Couldn't make the picture. Try again.",
     brushed: (n: number) => (n === 1 ? 'You brushed one thing.' : `You brushed ${countWord(n, 'en').toLowerCase()} things.`),
-    /** "You were near the Torre, Jerónimos and the playground." */
+    /** "You were near: Torre, Jerónimos and the playground." No article before a name. */
     near: (names: string[], more: number) => {
       const all = more > 0 ? [...names, `${more} more`] : names;
       const list = all.length === 1 ? all[0] : `${all.slice(0, -1).join(', ')} and ${all[all.length - 1]}`;
-      return `You were near ${list}.`;
+      return `You were near: ${list}.`;
     },
     /** The card's one question, asked once when the day is over. */
     question:       'Anything else from today?',
@@ -791,7 +791,7 @@ const en = {
     forgetPlaceConfirm: 'Forget it',
     forgetPlaceCancel: 'Keep it',
     forgetTripTitle: (dest: string) => `Forget ${dest}?`,
-    forgetTripBody: 'The memory goes; nothing else changes.',
+    forgetTripBody: 'The memory goes, and what you brushed for it.',
     forgetTripConfirm: 'Forget this trip',
     forgetTripCancel: 'Keep it',
     // KAN-417 — a day out in this tab. Never "outing", "plan" or "itinerary".
@@ -1547,6 +1547,12 @@ const en = {
     saveFailed:    "I couldn't keep that for your trip.",
   },
 
+  /** KAN-604 — what was brushed on a past trip, under its row. */
+  tripMemory: {
+    brushed: (n: number) => (n === 1 ? 'You brushed one thing for the trip.' : `You brushed ${countWord(n, 'en').toLowerCase()} things for the trip.`),
+    lineA11y: (title: string, place?: string) => (place ? `Brushed: ${title}. ${place}.` : `Brushed: ${title}.`),
+  },
+
   tripPlannerScreen: {
     backA11y: 'Back',
     startDateA11y: 'Start date',
@@ -2060,7 +2066,7 @@ const ptPT: typeof en = {
     near: (names: string[], more: number) => {
       const all = more > 0 ? [...names, `mais ${more}`] : names;
       const list = all.length === 1 ? all[0] : `${all.slice(0, -1).join(', ')} e ${all[all.length - 1]}`;
-      return `Passaste perto de ${list}.`;
+      return `Passaste perto: ${list}.`;
     },
     question:       'Mais alguma coisa de hoje?',
     questionOn:     (weekday: string) => `Mais alguma coisa de ${weekday.toLocaleLowerCase('pt-PT')}?`,
@@ -2286,7 +2292,7 @@ const ptPT: typeof en = {
     forgetPlaceConfirm: 'Esquecer',
     forgetPlaceCancel: 'Manter',
     forgetTripTitle: (dest: string) => `Esquecer ${dest}?`,
-    forgetTripBody: 'A memória vai-se; o resto fica.',
+    forgetTripBody: 'A memória vai, e o que pincelaste para ela.',
     forgetTripConfirm: 'Esquecer esta viagem',
     forgetTripCancel: 'Manter',
     dayThings: (n: number) => (n === 1 ? 'Uma coisa' : `${countWord(n, 'pt-PT')} coisas`),
@@ -3023,6 +3029,11 @@ const ptPT: typeof en = {
     tagA11y:       (destination: string) => `Para a viagem: ${destination}`,
     loadFailed:    'Não consegui ir buscar as coisas desta viagem.',
     saveFailed:    'Não consegui guardar isso para a viagem.',
+  },
+
+  tripMemory: {
+    brushed: (n: number) => (n === 1 ? 'Deste uma pincelada para a viagem.' : `Deste ${countWord(n, 'pt-PT').toLowerCase()} pinceladas para a viagem.`),
+    lineA11y: (title: string, place?: string) => (place ? `Pincelada: ${title}. ${place}.` : `Pincelada: ${title}.`),
   },
 
   tripPlannerScreen: {

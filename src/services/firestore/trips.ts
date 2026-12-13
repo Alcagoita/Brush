@@ -10,7 +10,7 @@
 import {
   getFirestore, getDocs, getDoc, addDoc, updateDoc, deleteDoc, deleteField, writeBatch, query, where, Timestamp,
 } from '@react-native-firebase/firestore';
-import type { Trip } from '../../types';
+import type { Task, Trip } from '../../types';
 import { tripsRef, tripRef, tasksRef, taskRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { markTasksDirty } from '../taskMutationSignal';
@@ -30,6 +30,12 @@ export async function addTrip(
 export async function getTrips(uid: string): Promise<Trip[]> {
   const snap = await getDocs(tripsRef(uid));
   return mapSnapshotDocs<Trip>(snap);
+}
+
+/** Every task that belongs to some trip, in one read (Places → Trips, KAN-604). */
+export async function getAllTripTasks(uid: string): Promise<Task[]> {
+  const snap = await getDocs(query(tasksRef(uid), where('tripId', '!=', null)));
+  return mapSnapshotDocs<Task>(snap);
 }
 
 /** Fetches a single trip by id. */

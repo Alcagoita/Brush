@@ -18,7 +18,7 @@ import '@react-native-firebase/auth';
 import {
   getTaughtPlaces, addTaughtPlace, removeTaughtPlace,
   getLearnedPlaceCounts, removeLearnedBrand, getTrips, Timestamp,
-  getOutings, getAllOutingTasks, forgetOuting as forgetOutingDoc,
+  getOutings, getAllOutingTasks, getAllTripTasks, forgetOuting as forgetOutingDoc,
 } from '../services/firestore';
 import { taughtPlaceId, type TaughtPlace } from '../services/firestore/taughtPlaces';
 import { computeLearnedPlaces } from '../services/learnedPlaces';
@@ -52,7 +52,9 @@ export interface PlacesState {
   pastDayGroups: OutingYearGroup[];
   /** KAN-417: each day's tasks (lines and keepsakes), by day id. */
   dayTasks: Record<string, Task[]>;
-  /** KAN-417: the memory goes; nothing else changes. */
+  /** KAN-604: each trip's tasks, by trip id. */
+  tripTasks: Record<string, Task[]>;
+  /** KAN-417: the memory goes, and what was brushed for it (KAN-604). */
   forgetDay: (outing: Outing) => void;
   /** Re-download a planned trip's area. */
   refreshTrip: (trip: Trip) => void;
@@ -73,6 +75,7 @@ export function usePlaces(): PlacesState {
   const [trips, setTrips] = useState<Trip[]>([]);
   const [outings, setOutings] = useState<Outing[]>([]);
   const [outingTasks, setOutingTasks] = useState<Task[]>([]);
+  const [allTripTasks, setAllTripTasks] = useState<Task[]>([]);
   // Days forgotten here: a read that started before the forget never brings one back.
   const forgotten = useRef(new Set<string>());
   const [refreshingTripId, setRefreshingTripId] = useState<string | null>(null);
@@ -85,18 +88,20 @@ export function usePlaces(): PlacesState {
       setTrips([]);
       setOutings([]);
       setOutingTasks([]);
+      setAllTripTasks([]);
       setLoading(false);
       return;
     }
     if (!hasLoadedRef.current) { setLoading(true); } // spinner only on first load, not on every focus refetch
     // Settle each read independently: one collection failing (e.g. a rules gap)
     // must not blank the other lists.
-    const [taughtRes, countsRes, tripsRes, outingsRes, outingTasksRes] = await Promise.allSettled([
+    const [taughtRes, countsRes, tripsRes, outingsRes, outingTasksRes, tripTasksRes] = await Promise.allSettled([
       getTaughtPlaces(uid),
       getLearnedPlaceCounts(uid),
       getTrips(uid),
       getOutings(uid),
       getAllOutingTasks(uid),
+      getAllTripTasks(uid),
     ]);
     if (uidRef.current !== uid) { return; }
     if (taughtRes.status === 'fulfilled') { setTaught(taughtRes.value); }
@@ -109,6 +114,8 @@ export function usePlaces(): PlacesState {
     else { console.warn('[usePlaces] days load failed', outingsRes.reason); }
     if (outingTasksRes.status === 'fulfilled') { setOutingTasks(outingTasksRes.value); }
     else { console.warn('[usePlaces] day lines load failed', outingTasksRes.reason); }
+    if (tripTasksRes.status === 'fulfilled') { setAllTripTasks(tripTasksRes.value); }
+    else { console.warn('[usePlaces] trip things load failed', tripTasksRes.reason); }
     hasLoadedRef.current = true;
     setLoading(false);
   }, [uid]);
@@ -142,6 +149,14 @@ export function usePlaces(): PlacesState {
     }
     return byDay;
   }, [outingTasks]);
+
+  const tripTasks = useMemo(() => {
+    const byTrip: Record<string, Task[]> = {};
+    for (const task of allTripTasks) {
+      if (task.tripId) { (byTrip[task.tripId] ??= []).push(task); }
+    }
+    return byTrip;
+  }, [allTripTasks]);
 
   // All three actions are LOCAL-FIRST: update state now so it works fully
   // offline, then fire the Firestore write and let it sync when there's a
@@ -202,6 +217,6 @@ export function usePlaces(): PlacesState {
   return {
     loading, favourites, usuals, activeTrips, pastTripGroups,
     addPlace, removePlace, removeUsual, forgetTrip, refreshTrip, refreshingTripId, refresh,
-    waitingDays, pastDayGroups, dayTasks, forgetDay,
+    waitingDays, pastDayGroups, dayTasks, tripTasks, forgetDay,
   };
 }

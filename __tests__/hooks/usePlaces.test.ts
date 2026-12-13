@@ -23,6 +23,7 @@ jest.mock('../../src/services/firestore', () => ({
   Timestamp: { now: () => ({ toMillis: () => 0 }) },
   getOutings: (...a: unknown[]) => mockGetOutings(...a),
   getAllOutingTasks: (...a: unknown[]) => mockGetAllOutingTasks(...a),
+  getAllTripTasks: jest.fn().mockResolvedValue([{ id: 'a', tripId: 't1' }, { id: 'b', tripId: 't2' }, { id: 'c', tripId: 't1' }]),
   forgetOuting: (...a: unknown[]) => mockForgetOuting(...a),
 }));
 const mockCancelDayMorning = jest.fn().mockResolvedValue(undefined);
@@ -107,4 +108,10 @@ it('never brings back a day forgotten while a read was on its way (review)', asy
   act(() => { result.current.forgetDay(memory as never); });
   await act(async () => { land([memory]); await reading; });
   expect(result.current.pastDayGroups).toEqual([]);
+});
+
+it('groups trip tasks by their trip (KAN-604)', async () => {
+  const { result } = renderHook(() => usePlaces());
+  await waitFor(() => expect(result.current.tripTasks.t1?.map(t => t.id)).toEqual(['a', 'c']));
+  expect(result.current.tripTasks.t2).toHaveLength(1);
 });

@@ -245,7 +245,7 @@ describe('PlacesScreen — days out in the Trips tab (KAN-417)', () => {
     expect(useNewTaskSheetStore.getState()).toMatchObject({ visible: true, tab: 'goOut', editOutingId: 'Belém' });
   });
 
-  it('shows an unplanned memory like any other, and a long press forgets it (AC 6, AC 7)', () => {
+  it('shows an unplanned memory like any other, closed until tapped, and its × forgets it (AC 6, AC 7)', () => {
     const forgetDay = jest.fn();
     const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
     const memory = day('Cascais', '2026-11-22', { arrivedAt: stamp, endedAt: stamp, unplanned: true });
@@ -257,13 +257,13 @@ describe('PlacesScreen — days out in the Trips tab (KAN-417)', () => {
     render(<PlacesScreen />);
     goToTrips();
     expect(screen.getByTestId('past-day-Cascais')).toBeTruthy();
+    expect(screen.queryByText(COPY.dayMemory.brushed(1))).toBeNull();
+    fireEvent.press(screen.getByTestId('day-card-head'));
     expect(screen.getByText(COPY.dayMemory.brushed(1))).toBeTruthy();
     // The memory can be sent as a picture (KAN-531).
     expect(screen.getByLabelText(COPY.dayMemory.sendA11y)).toBeTruthy();
-    // One target: screen readers hear what the memory says (review).
-    expect(screen.getByTestId('day-card').props.accessibilityLabel).toContain(COPY.dayMemory.brushed(1));
 
-    fireEvent(screen.getByTestId('day-card'), 'longPress');
+    fireEvent.press(screen.getByLabelText(COPY.places.forgetA11y('Cascais')));
     expect(alert).toHaveBeenCalledWith(COPY.places.forgetTripTitle('Cascais'), COPY.places.forgetTripBody, expect.any(Array));
     const buttons = alert.mock.calls[0][2] as Array<{ text: string; onPress?: () => void }>;
     buttons.find(b => b.text === COPY.places.forgetDayConfirm)?.onPress?.();

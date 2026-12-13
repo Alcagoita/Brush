@@ -6,15 +6,15 @@
  *
  * KAN-417: days out take this tab. A waiting day is the day card in its
  * `waiting` state (tap: the Go out sheet, editing that day); a day that left
- * a memory is the card in its `memory` state (long press: forget). Existing
- * trips keep their own rows, untouched. Nothing here shows a radius, an area
- * size or a download figure.
+ * a memory is the card in its `memory` state. Everything in "Where you've
+ * been" starts closed, opens on a tap, and is forgotten by its × (KAN-604).
+ * Nothing here shows a radius, an area size or a download figure.
  */
-import React from 'react';
+import React, { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { SuitcaseIcon, PinIcon } from '../components/AppIcon';
+import { SuitcaseIcon } from '../components/AppIcon';
 import { sectionTitleStyle } from '../theme/tokens';
 import SectionHeader from '../components/places/SectionHeader';
 import AddButton from '../components/places/AddButton';
@@ -25,7 +25,7 @@ import DayCard, { DayCardText } from '../components/day/DayCard';
 import DayLine from '../components/day/DayLine';
 import DayShareButton from '../components/day/DayShareButton';
 import { KeepsakeLine } from '../components/day/KeepsakeLine';
-import type { Palette } from '../components/places/shared';
+import { RemoveX, type Palette } from '../components/places/shared';
 import { nextUp, type OutingYearGroup } from '../services/places';
 import { isKeepsake, weekdayOf, writeDayMemory } from '../services/dayMemory';
 import { useNewTaskSheetStore } from '../store/newTaskSheetStore';
@@ -55,7 +55,9 @@ function WaitingDay({ day, tasks, onPress }: { day: Outing; tasks: Task[]; onPre
 }
 
 /** A day's memory, as Today showed it once the day was over. */
-function DayMemory({ day, tasks, onForget }: { day: Outing; tasks: Task[]; onForget: () => void }) {
+function DayMemory({ day, tasks, palette, open, onToggle, onForget }: {
+  day: Outing; tasks: Task[]; palette: Palette; open: boolean; onToggle: () => void; onForget: () => void;
+}) {
   const memory = writeDayMemory(day, tasks, day.nearPlaces ?? []);
   const keepsakes = tasks.filter(task => isKeepsake(task) && (task.keepsakeCount ?? 0) > 0);
   return (
@@ -64,13 +66,16 @@ function DayMemory({ day, tasks, onForget }: { day: Outing; tasks: Task[]; onFor
       date={day.date}
       place={day.destination}
       caption={memory.caption}
-      // The card is one target; screen readers hear what the memory says.
-      accessibilitySummary={[memory.text, ...keepsakes.map(k => `${k.title} ${k.keepsakeCount}`)].filter(Boolean).join('. ')}
-      onLongPress={onForget}
-      longPressLabel={COPY.places.forgetA11y(day.destination)}
-      footer={<DayShareButton day={day} lines={tasks} keepsakes={keepsakes} />}>
-      {memory.text ? <DayCardText>{memory.text}</DayCardText> : null}
-      {keepsakes.map(keepsake => <KeepsakeLine key={keepsake.id} keepsake={keepsake} counting={false} />)}
+      open={open}
+      onPressHead={onToggle}
+      headAction={<RemoveX onPress={onForget} label={COPY.places.forgetA11y(day.destination)} palette={palette} />}
+      footer={open ? <DayShareButton day={day} lines={tasks} keepsakes={keepsakes} /> : undefined}>
+      {open ? (
+        <>
+          {memory.text ? <DayCardText>{memory.text}</DayCardText> : null}
+          {keepsakes.map(keepsake => <KeepsakeLine key={keepsake.id} keepsake={keepsake} counting={false} />)}
+        </>
+      ) : null}
     </DayCard>
   );
 }
@@ -80,7 +85,7 @@ type Been = { kind: 'outing'; day: Outing; at: string } | { kind: 'trip'; trip: 
 
 export default function TripsTab({
   palette, activeTrips, pastTripGroups, onForget, onRetryTrip,
-  waitingDays = [], pastDayGroups = [], dayTasks = {}, onForgetDay,
+  waitingDays = [], pastDayGroups = [], dayTasks = {}, tripTasks = {}, onForgetDay,
 }: {
   palette: Palette;
   activeTrips: Trip[];
@@ -94,10 +99,19 @@ export default function TripsTab({
   pastDayGroups?: OutingYearGroup[];
   /** KAN-417: each day's tasks, by day id. */
   dayTasks?: Record<string, Task[]>;
+  /** KAN-604: each trip's tasks, by trip id. */
+  tripTasks?: Record<string, Task[]>;
   onForgetDay?: (day: Outing) => void;
 }) {
   const navigation = useNavigation<Nav>();
   const flagged = nextUp(activeTrips, waitingDays);
+  // KAN-604: everything in "Where you've been" starts closed; nothing is saved.
+  const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
+  const toggle = (key: string) => setOpenKeys(current => {
+    const next = new Set(current);
+    if (!next.delete(key)) { next.add(key); }
+    return next;
+  });
 
   // KAN-597: "Going somewhere?" opens the Trip planner, as it did before the days out.
   // A waiting day (below) still opens its own Go out card.
@@ -184,17 +198,32 @@ export default function TripsTab({
       {/* Double the gap before the second section. */}
       <SectionHeader label={COPY.places.sectionWhereBeen} palette={palette} style={styles.secondSection} />
       {been.length === 0 ? (
-        <EmptyPanel icon={PinIcon} line={COPY.places.emptyPastTrips} palette={palette} />
+        <EmptyPanel icon={SuitcaseIcon} line={COPY.places.emptyPastTrips} palette={palette} />
       ) : (
         been.map(group => (
           <View key={group.year}>
             <Text style={[styles.yearLabel, { color: palette.faint }]}>{group.year}</Text>
             {group.items.map(item => (item.kind === 'outing' ? (
               <View key={`day-${item.day.id}`} testID={`past-day-${item.day.id}`} style={styles.dayWrap}>
-                <DayMemory day={item.day} tasks={dayTasks[item.day.id] ?? []} onForget={() => confirmForgetDay(item.day)} />
+                <DayMemory
+                  day={item.day}
+                  tasks={dayTasks[item.day.id] ?? []}
+                  palette={palette}
+                  open={openKeys.has(`day-${item.day.id}`)}
+                  onToggle={() => toggle(`day-${item.day.id}`)}
+                  onForget={() => confirmForgetDay(item.day)}
+                />
               </View>
             ) : (
-              <PastTripRow key={item.trip.id} trip={item.trip} palette={palette} onRemove={() => confirmForget(item.trip)} />
+              <PastTripRow
+                key={item.trip.id}
+                trip={item.trip}
+                palette={palette}
+                tasks={tripTasks[item.trip.id]}
+                open={openKeys.has(`trip-${item.trip.id}`)}
+                onToggle={() => toggle(`trip-${item.trip.id}`)}
+                onRemove={() => confirmForget(item.trip)}
+              />
             )))}
           </View>
         ))
