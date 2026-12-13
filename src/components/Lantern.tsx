@@ -345,6 +345,7 @@ export default function Lantern({
   const noticeText = callText != null ? callText
     : isLanternCall(notice) ? null
     : notice === 'building' ? COPY.lantern.buildingArea
+    : notice === 'nearestOnly' ? COPY.lantern.nearestOnly
     : notice === 'degraded' ? COPY.lantern.degradedArea
       : notice === 'saving' ? COPY.lantern.savingBattery
         : notice === 'firstDaysHint' ? COPY.lantern.firstDaysHint
@@ -362,7 +363,7 @@ export default function Lantern({
     <Text
       testID={call ? 'lantern-call-line' : undefined}
       style={[styles.notice, call ? themedStyles.call : themedStyles.notice]}
-      numberOfLines={2}
+      numberOfLines={notice === 'nearestOnly' ? 3 : 2}
       accessibilityRole="text">
       {noticeText}
     </Text>

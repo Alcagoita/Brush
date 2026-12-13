@@ -170,6 +170,7 @@ describe('runProximitySearchOrReuseSnapshot', () => {
     expect(mockSearchNearbyPlaces).toHaveBeenCalledWith(
       expect.any(Number), expect.any(Number), ['gym'], expect.any(Number),
       [{ key: 'gym:brand:Fitness Hut', type: 'gym', brand: 'Fitness Hut' }],
+      undefined, true,
     );
   });
 

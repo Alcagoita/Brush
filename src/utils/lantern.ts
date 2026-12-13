@@ -59,13 +59,15 @@ export function resolveHomeProximity(distanceM: number, wasHome: boolean): boole
 }
 
 /** What the Lantern zone owes the user an explanation about (KAN-349). */
-export type AreaNotice = 'building' | 'degraded';
+export type AreaNotice = 'building' | 'degraded' | 'nearestOnly';
 
 export interface ResolveAreaNoticeInput {
   /** Which source answered the last search (getLastPoiSearchState). */
   source: PoiSearchSource | null;
   /** The Worker's latest answer for this location, from checkAreaCoverage — undefined until one lands. */
   coverageStatus: PoiCoverageStatus | undefined;
+  /** KAN-605 — showing the temporary places of a town still being built. */
+  firstPlaces?: boolean;
 }
 
 /**
@@ -87,7 +89,8 @@ export interface ResolveAreaNoticeInput {
  * lines here require `source === 'osm'`. The two are mutually exclusive by
  * construction — verified in the tests, never enforced by suppression logic.
  */
-export function resolveAreaNotice({ source, coverageStatus }: ResolveAreaNoticeInput): AreaNotice | null {
+export function resolveAreaNotice({ source, coverageStatus, firstPlaces }: ResolveAreaNoticeInput): AreaNotice | null {
+  if (firstPlaces) { return 'nearestOnly'; }
   if (source !== 'osm') { return null; }
   return coverageStatus === 'building' ? 'building' : 'degraded';
 }

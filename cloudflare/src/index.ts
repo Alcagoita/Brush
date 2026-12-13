@@ -2,6 +2,7 @@ import { areaCellPrefixes, encodeGeohash, geohashPrefixBounds, haversineMeters, 
 import { DurableObject } from 'cloudflare:workers';
 import { ContainerProxy, getContainer } from '@cloudflare/containers';
 import { ExtractionContainer } from './extractionContainer';
+import { GOOGLE_TYPE_BY_POI_TYPE, TownPlaces, type TownPlace } from './townPlaces';
 import { MANUAL_POI_TYPES, MANUAL_SUBTYPE_FILTERS, normalizePoiName, parseManualPoiInput, isManualPoiInput, type ManualPoiAttribute } from './manualPoi';
 import { POI_REMOVAL_REASONS, parsePoiRemovalInput, isPoiRemovalInput, type PoiRemovalReason, type PoiRemovalSource } from './poiRemoval';
 import { answerAreas, parseAreasBody, queryAreaTypes, refreshAreaTypes } from './areasSearch';
@@ -45,7 +46,7 @@ import financialServiceKindDictionary from '../../src/constants/financialService
 // Re-exported (not just imported) — the Workers runtime resolves the
 // `durable_objects` binding's `class_name` against this module's exports,
 // per wrangler.jsonc. See extractionContainer.ts for what it actually runs.
-export { ContainerProxy, ExtractionContainer };
+export { ContainerProxy, ExtractionContainer, TownPlaces };
 
 export interface Env {
   // One shared D1 database for everything — 10GB is D1's hard per-database
@@ -67,6 +68,9 @@ export interface Env {
     };
   };
   BUILD_TRIGGER_SECRET?: string;
+  /** KAN-605 — the first answer in an unknown town. A secret, never sent to the app. */
+  GOOGLE_PLACES_API_KEY?: string;
+  TOWN_PLACES?: DurableObjectNamespace<TownPlaces>;
   // Foursquare Places Portal JWT (expires, manual renewal — see
   // cloudflare/README.md's Extraction pipeline section). Passed to the
   // Container as an env var; the Worker itself never calls Foursquare.
@@ -1865,13 +1869,34 @@ async function bumpCoverageDemand(env: Env, place: PlaceRow): Promise<void> {
   ).bind(new Date().toISOString(), place.place_id).run();
 }
 
-function respondCoverageRequest(place: PlaceRow | null): Response {
+function respondCoverageRequest(place: PlaceRow | null, places?: Record<string, TownPlace[]>): Response {
   if (!place) return json({ coverageStatus: 'none', placeId: null });
   return json({
+    ...(places ? { places } : {}),
     coverageStatus: toApiStatus(place.status),
     placeId: place.place_id,
     ...(place.status === 'mapping' ? { retryAfterSeconds: COVERAGE_BUILDING_RETRY_AFTER_SECONDS } : {}),
   });
+}
+
+/**
+ * KAN-605 — places to show while a town is being built. Signed-in users only,
+ * and never for a town we already hold. A failure here never fails the request.
+ */
+async function firstPlaces(
+  env: Env, caller: Caller, place: PlaceRow, types: unknown, lat: number, lng: number,
+): Promise<Record<string, TownPlace[]> | undefined> {
+  if (!caller.uid || !env.TOWN_PLACES || place.status === 'mapped' || !Array.isArray(types)) return undefined;
+  const wanted = [...new Set(types)].filter(
+    (t): t is string => typeof t === 'string' && Object.hasOwn(GOOGLE_TYPE_BY_POI_TYPE, t),
+  );
+  if (wanted.length === 0) return undefined;
+  try {
+    return await env.TOWN_PLACES.getByName(place.place_id).forTypes(wanted, lat, lng);
+  } catch (error) {
+    console.warn('first places failed', error instanceof Error ? error.message : 'unknown');
+    return undefined;
+  }
 }
 
 /**
@@ -2643,6 +2668,10 @@ export default {
         // stayed stuck in 'mapping' forever with nothing to explain why.
         return json({ error: `no place row matched cityId '${body.cityId}'` }, 404);
       }
+      // KAN-605: our data serves this town now, so Google's copy of it goes.
+      await env.TOWN_PLACES?.getByName(body.cityId).clear().catch(error => {
+        console.warn('town places clear failed', error instanceof Error ? error.message : 'unknown');
+      });
       if (buildLogResult.meta.changes !== 1) {
         // The place row already flipped to 'mapped' above — don't roll that
         // back over a missing build_log row (e.g. an older loader run that
@@ -3881,7 +3910,7 @@ export default {
     if (url.pathname === '/coverage/request' && request.method === 'POST') {
       const limited = await enforceUserRateLimit(caller, env.COVERAGE_REQUEST_RATE_LIMITER, 'requestCoverage');
       if (limited) return limited;
-      const body = await request.json<{ lat: number; lng: number }>().catch(() => null);
+      const body = await request.json<{ lat: number; lng: number; types?: unknown }>().catch(() => null);
       if (!body || typeof body.lat !== 'number' || typeof body.lng !== 'number') {
         return json({ error: 'lat/lng required' }, 400);
       }
@@ -3926,7 +3955,8 @@ export default {
         .bind(geo.placeId).first<PlaceRow>();
       if (byStableId) {
         await bumpCoverageDemand(env, byStableId);
-        return respondCoverageRequest(await startPlaceMapping(env, ctx, byStableId, { lat, lng }));
+        const current = await startPlaceMapping(env, ctx, byStableId, { lat, lng });
+        return respondCoverageRequest(current, await firstPlaces(env, caller, current, body.types, lat, lng));
       }
 
       // Brand new Place. Budget guard: cap total not-yet-mapped ('none')
@@ -3975,7 +4005,8 @@ export default {
       const created = await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?')
         .bind(geo.placeId).first<PlaceRow>();
       if (!created) return respondCoverageRequest(null);
-      return respondCoverageRequest(await startPlaceMapping(env, ctx, created, { lat, lng }));
+      const current = await startPlaceMapping(env, ctx, created, { lat, lng });
+      return respondCoverageRequest(current, await firstPlaces(env, caller, current, body.types, lat, lng));
     }
 
     return json({ error: 'not found' }, 404);

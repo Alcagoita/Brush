@@ -560,6 +560,9 @@ export default function TodayScreen() {
         onHasContent={setNearbyHasContent}
       />
       ))}
+      {areaNotice === 'nearestOnly' && nearbyHasContent && (
+        <Text style={[styles.placesCredit, { color: palette.faint }]}>{COPY.lantern.googleCredit}</Text>
+      )}
 
       {/* ── Errand bundle card (KAN-235) — absent by default ── */}
       {errandBundle && (
@@ -678,6 +681,7 @@ export default function TodayScreen() {
     </>
   ), [
     sortedTasks, nearbyPoiType, poiPlaces, mallCard,
+    areaNotice,
     palette,
     nearbyHasContent, setNearbyHasContent,
     refreshProximity,

@@ -280,4 +280,16 @@ describe('KAN-342: source-aware identity + source/coverageStatus threading', () 
     expect(state.degraded).toBe(false);
     expect(state).not.toHaveProperty('_degraded');
   });
+
+  it('KAN-605: the temporary places of a new town are never stored in the habitat cache', async () => {
+    jest.spyOn(require('../../src/services/firstPlaces'), 'loadTown').mockReturnValue({
+      placeId: 'town-1', lat: 0, lng: 0, savedAt: Date.now(),
+      places: { atm: [{ id: 'g', name: 'Held ATM', lat: 0.0002, lng: 0 }] },
+    });
+
+    await runProximitySearch('uid-1', [makeTask({ poi: 'atm' })], jest.fn());
+
+    expect(getLastPoiSearchState().firstPlaces).toBe(true);
+    expect(mockRecordLiveResult).not.toHaveBeenCalled();
+  });
 });

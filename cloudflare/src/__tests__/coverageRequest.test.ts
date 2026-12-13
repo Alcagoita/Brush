@@ -18,6 +18,11 @@ vi.mock('@cloudflare/containers', () => ({
   Container: class {},
 }));
 
+vi.mock('../firebaseAuth', () => ({
+  bearerToken: (request: Request) => request.headers.get('Authorization')?.replace('Bearer ', '') ?? null,
+  verifyFirebaseIdToken: async () => 'uid-1',
+}));
+
 import { DurableObject } from 'cloudflare:workers';
 import worker, { NominatimResolver, type Env } from '../index';
 
@@ -1296,5 +1301,41 @@ describe('POST /internal/country-progress / country-complete / country-failed', 
     expect(staleFailure.status).toBe(200);
     const fakeDb = env.REGISTRY_DB as unknown as { countryRows: Map<string, FakeCountryRow> };
     expect(fakeDb.countryRows.get('PT')).toMatchObject({ status: 'mapping', place_count: 12, active_run_id: 'run-new' });
+  });
+});
+
+describe('POST /coverage/request — first places (KAN-605)', () => {
+  const PLACES = { cafe: [{ id: 'g', name: 'Café', lat: 38.79, lng: -9.38 }] };
+
+  function env(seed: FakePlaceRow[] = []) {
+    const town = { forTypes: vi.fn().mockResolvedValue(PLACES), clear: vi.fn() };
+    const value = { ...makeEnv(seed), TOWN_PLACES: { getByName: vi.fn(() => town) } } as unknown as Env;
+    return { value, town };
+  }
+
+  function ask(headers: Record<string, string>, types: unknown) {
+    return new Request('https://poi-api.brushaway.app/coverage/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({ lat: 38.79, lng: -9.38, types }),
+    });
+  }
+
+  it('hands a signed-in user the places of an unknown town, for the types we can ask for', async () => {
+    mockNominatim();
+    const { value, town } = env();
+    const response = await worker.fetch(ask({ Authorization: 'Bearer t' }, ['cafe', 'nonsense', 'toString', 'cafe']), value);
+
+    expect(await response.json()).toMatchObject({ coverageStatus: 'building', places: PLACES });
+    expect(town.forTypes).toHaveBeenCalledWith(['cafe'], 38.79, -9.38);
+  });
+
+  it('never calls for a key-authenticated caller', async () => {
+    mockNominatim();
+    const { value, town } = env();
+    const response = await worker.fetch(ask({ 'X-Api-Key': API_KEY }, ['cafe']), value);
+
+    expect(await response.json()).not.toHaveProperty('places');
+    expect(town.forTypes).not.toHaveBeenCalled();
   });
 });

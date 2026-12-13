@@ -12,3 +12,5 @@
 export const saveProximitySnapshot = jest.fn();
 export const loadProximitySnapshot = jest.fn().mockReturnValue(null);
 export const __resetProximitySnapshotDbForTests = jest.fn();
+
+export const clearProximitySnapshot = jest.fn();

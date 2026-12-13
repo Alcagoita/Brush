@@ -704,6 +704,11 @@ const en = {
      * if that loop is ever removed, cut the second sentence with it.
      */
     buildingArea: "Still getting to know this area — I'll have more soon.",
+    /** KAN-605 — a town still being built: temporary places, the nearest of each kind. */
+    nearestOnly: 'Still getting to know this town. For now I only have the nearest 20 places of each kind.',
+    townReady: 'I know this town now.',
+    /** Required beside Google's places; a name, the same in every language. */
+    googleCredit: 'Google Maps',
     /** Running on the fallback source. A fault, not progress — but still calm. */
     degradedArea: "I know less than usual around here right now. I'll top it up when I can.",
     /** KAN-516 — the battery saver is on. */
@@ -852,7 +857,7 @@ const en = {
     signOutErrorTitle: 'Error',
     signOutErrorBody: 'Failed to sign out. Please try again.',
     footerVersion: (version: string) => `Brush Away · v${version}`,
-    footerAttribution: 'Place & location data © Overture Maps Foundation (CDLA-Permissive 2.0) and OpenStreetMap contributors (ODbL), with Brush community corrections and official MULTIBANCO ATM data',
+    footerAttribution: 'Place & location data © Overture Maps Foundation (CDLA-Permissive 2.0) and OpenStreetMap contributors (ODbL), with Brush community corrections and official MULTIBANCO ATM data. Google Maps while I get to know a new town',
   },
 
   // ─── Login (KAN-252) ────────────────────────────────────────────────────────
@@ -2228,6 +2233,9 @@ const ptPT: typeof en = {
     lookingAround: 'À procura…',
     cantFindYou: 'Não te encontro',
     buildingArea: 'Ainda estou a conhecer esta zona — em breve sei mais.',
+    nearestOnly: 'Ainda estou a conhecer esta zona. Para já só tenho os 20 sítios de cada tipo mais próximos.',
+    townReady: 'Já conheço esta zona.',
+    googleCredit: 'Google Maps',
     degradedArea: 'Neste momento conheço menos por aqui do que é costume. Vou completar quando puder.',
     savingBattery: 'A poupar bateria, por isso procuro menos vezes.',
     nothingInCentre: 'Nada da tua lista aqui dentro.',
@@ -2346,7 +2354,7 @@ const ptPT: typeof en = {
     signOutErrorTitle: 'Erro',
     signOutErrorBody: 'Falha ao terminar sessão. Tenta outra vez.',
     footerVersion: (version: string) => `Brush Away · v${version}`,
-    footerAttribution: 'Dados de locais e localização © Overture Maps Foundation (CDLA-Permissive 2.0) e colaboradores do OpenStreetMap (ODbL), com correções da comunidade Brush e dados oficiais de caixas MULTIBANCO',
+    footerAttribution: 'Dados de locais e localização © Overture Maps Foundation (CDLA-Permissive 2.0) e colaboradores do OpenStreetMap (ODbL), com correções da comunidade Brush e dados oficiais de caixas MULTIBANCO. Google Maps enquanto conheço uma zona nova',
   },
 
   login: {

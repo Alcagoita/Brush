@@ -30,6 +30,8 @@ export interface RequestCoverageResponse {
   coverageStatus: 'none' | 'building' | 'ready';
   placeId: string | null;
   retryAfterSeconds?: number;
+  /** KAN-605 — places to show while the town is built, by type. */
+  places?: Record<string, Array<{ id: string; name: string; lat: number; lng: number }>>;
 }
 
 export interface CloudflareNearbyRequest {
@@ -141,8 +143,8 @@ export function cloudflareAreaProxy(
 }
 
 /** KAN-346 — records demand for an uncovered location. See searchNearbyPlacesCloudflare (maps.ts) for the deduped fire-and-forget caller. */
-export function cloudflareRequestCoverageProxy(lat: number, lng: number): Promise<RequestCoverageResponse> {
-  return poiApiPost<RequestCoverageResponse>('/coverage/request', { lat, lng });
+export function cloudflareRequestCoverageProxy(lat: number, lng: number, types?: string[]): Promise<RequestCoverageResponse> {
+  return poiApiPost<RequestCoverageResponse>('/coverage/request', types?.length ? { lat, lng, types } : { lat, lng });
 }
 
 /** KAN-529 — one area the Worker found, as served. No rating or ranking field exists. */
