@@ -47,6 +47,7 @@ export const lightPalette = {
   haloHome:   '#db9657',   // = ringFill (warm, steady)
   haloPlace:  '#e8a86a',   // = accent (outside / trip)
   haloMall:   '#8a8540',   // = mallTile (inside a shopping centre, KAN-522)
+  haloDay:    '#3f918a',   // teal: a live day out (KAN-595)
   haloUnset:  '#8b857a',   // = muted (no home set)
   success:    '#4caf7d',   // accepted / positive status
   danger:     '#e05252',   // declined / error status
@@ -94,6 +95,7 @@ export const darkPalette = {
   haloHome:   '#f0b878',   // warm amber, brighter than dark accent
   haloPlace:  '#e8a86a',   // brighter accent for outside / trip
   haloMall:   '#b3ae6a',   // its own brighter olive for the centre state (KAN-522)
+  haloDay:    '#6fbdb6',   // brighter teal for a live day out (KAN-595)
   haloUnset:  '#9c9c94',  // brighter than dark muted so the unset halo reads
   success:    '#5fc090',   // accepted / positive status (brighter for dark bg)
   danger:     '#f06a6a',   // declined / error status (brighter for dark bg)
@@ -135,6 +137,7 @@ export type Palette = {
   haloHome: string;
   haloPlace: string;
   haloMall: string;
+  haloDay: string;
   haloUnset: string;
   success: string;
   danger: string;

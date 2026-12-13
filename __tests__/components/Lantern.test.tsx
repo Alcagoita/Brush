@@ -94,6 +94,12 @@ describe('Lantern — states (KAN-301 AC1, KAN-508)', () => {
     { name: 'unavailable', state: { kind: 'unavailable' },     label: COPY.lantern.cantFindYou },
   ];
 
+  it('a day out shows the place, and says it is the day to a screen reader (KAN-595)', () => {
+    render(<Lantern state={{ kind: 'day', name: 'Viseu' }} reduceMotionOverride />);
+    expect(screen.getByText('Viseu')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Viseu. Your day out. See the places I know.' })).toBeTruthy();
+  });
+
   it.each(cases)('$name renders its label and exactly one tap target', ({ state, label }) => {
     render(<Lantern state={state} reduceMotionOverride />);
     expect(screen.getByText(label)).toBeTruthy();
