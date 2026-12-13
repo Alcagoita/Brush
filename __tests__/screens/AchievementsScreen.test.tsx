@@ -301,7 +301,7 @@ describe('AchievementsScreen — pt-PT localization', () => {
     setCopyLanguage('en');
   });
 
-  it('keeps Brush in English and localizes the tier copy', async () => {
+  it('localizes the tier copy and says pincelada', async () => {
     mockGetUserPointsSummary.mockResolvedValue({
       totalPoints: 10,
       currentStreak: 0,
@@ -315,6 +315,6 @@ describe('AchievementsScreen — pt-PT localization', () => {
     expect(screen.getByText(/Estanho/)).toBeTruthy();
     expect(screen.getByText(/Bronze está perto/)).toBeTruthy();
     expect(screen.getByText(/DESBLOQUEADAS · 1/)).toBeTruthy();
-    expect(screen.getByText('Primeira Brush')).toBeTruthy();
+    expect(screen.getByText('Primeira pincelada')).toBeTruthy();
   });
 });

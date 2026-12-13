@@ -56,6 +56,6 @@ describe('KAN-505 copy', () => {
     expect(COPY.today.sharedWaitingMany(3)).toBe('Enviaram-te três to-dos');
     expect(COPY.today.sharedFromAndOthers('Rui')).toBe('Rui e outros');
     expect(COPY.today.sharedRowA11y('A', 'B')).toBe('A. B. Abrir to-dos partilhados.');
-    expect(COPY.share.activityFeedReceived('Maya')).toBe('Maya enviou-te um to-do');
+    expect(COPY.share.activityFeedReceived('Maya')).toBe('Maya enviou-te uma tarefa');
   });
 });
