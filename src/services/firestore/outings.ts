@@ -9,7 +9,7 @@ import { deleteField, doc, getDoc, getDocs, getFirestore, query, Timestamp, upda
 import type { NearPlace, Outing, OutingWindow, Task } from '../../types';
 import { outingRef, outingsRef, taskRef, tasksRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
-import { normalizeLegacyTaskPoi } from './tasks';
+import { countBeforeDelete, normalizeLegacyTaskPoi } from './tasks';
 import { markTasksDirty } from '../taskMutationSignal';
 
 export type NewOuting = Omit<Outing, 'id' | 'createdAt' | 'arrivedAt' | 'endedAt' | 'unplanned' | 'nearPlaces' | 'keepsakesAnswered' | 'leisureDismissed' | 'lastSeenAt'>;
@@ -132,7 +132,10 @@ export async function forgetOuting(uid: string, outingId: string): Promise<void>
   const tasks = await getOutingTasks(uid, outingId);
   const batch = writeBatch(getFirestore());
   tasks.forEach(task => {
-    if (task.done || task.kind === 'keepsake') { batch.delete(taskRef(uid, task.id)); } else {
+    if (task.done || task.kind === 'keepsake') {
+      countBeforeDelete(batch, uid, task);
+      batch.delete(taskRef(uid, task.id));
+    } else {
       batch.update(taskRef(uid, task.id), { outingId: deleteField() });
     }
   });

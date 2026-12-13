@@ -32,6 +32,7 @@ jest.mock('@react-native-firebase/firestore', () => ({
   getDocs:      (...args: unknown[]) => mockGetDocs(...args),
   addDoc:       (...args: unknown[]) => mockAddDoc(...args),
   Timestamp:    { now: jest.fn(() => ({ _now: true })) },
+  increment:    jest.fn((by: number) => ({ _increment: by })),
   query:        jest.fn((ref: unknown, ...clauses: unknown[]) => ({ ref, clauses })),
   where:        jest.fn((field: string, op: string, value: unknown) => ({ field, op, value })),
   updateDoc:    (...args: unknown[]) => mockUpdateDoc(...args),
@@ -361,6 +362,17 @@ describe('the Trips tab (KAN-417)', () => {
     expect(deleted).toEqual(['users/u1/tasks/brushed', 'users/u1/tasks/keep', 'users/u1/outings/o-1']);
     expect(mockBatchUpdate).toHaveBeenCalledTimes(1);
     expect(mockBatchUpdate.mock.calls[0][0].path).toBe('users/u1/tasks/open');
+    expect(mockBatchUpdate.mock.calls[0][1]).toEqual({ outingId: { _delete: true } });
+    expect(mockBatchCommit).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts a brush not yet counted in the batch that forgets it (KAN-604)', async () => {
+    const completedAt = { toDate: () => new Date('2026-10-01T12:00:00') };
+    const held = (id: string, over: Record<string, unknown>) => ({ id, data: () => ({ title: id, outingId: 'o-1', done: true, completedAt, ...over }) });
+    mockGetDocs.mockResolvedValue({ docs: [held('uncounted', {}), held('counted', { countedOn: '2026-10-01' })] });
+    await forgetOuting('u1', 'o-1');
+    expect(mockBatchSet).toHaveBeenCalledTimes(1);
+    expect(mockBatchSet.mock.calls[0][0].path).toBe('users/u1/brushDays/2026-10-01');
     expect(mockBatchCommit).toHaveBeenCalledTimes(1);
   });
 

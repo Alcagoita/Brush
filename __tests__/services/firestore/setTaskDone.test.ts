@@ -369,4 +369,15 @@ describe('setTaskDone', () => {
 
     expect(mockTxSet).not.toHaveBeenCalled();
   });
+
+  it('counts the brush on the day it was made, even when the read ends after midnight', async () => {
+    jest.useFakeTimers().setSystemTime(new Date(2026, 9, 1, 23, 59, 59));
+    mockStore[TASK_PATH] = {};
+    mockTxGet.mockImplementationOnce(() => { jest.setSystemTime(new Date(2026, 9, 2, 0, 0, 1)); });
+
+    await setTaskDone('uid-1', 'task-1', true);
+    jest.useRealTimers();
+
+    expect(mockStore[TASK_PATH]?.countedOn).toBe('2026-10-01');
+  });
 });

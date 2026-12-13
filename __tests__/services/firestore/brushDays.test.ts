@@ -4,7 +4,13 @@
  */
 
 const mockDocs: Record<string, Array<Record<string, unknown>>> = {};
-const mockWrites: Array<[string, string, unknown?]> = [];
+type Write = [string, string, unknown?];
+/** Writes of transactions that committed. */
+const mockWrites: Write[] = [];
+/** Writes of every transaction, committed or refused. */
+const mockAttempts: Write[] = [];
+/** How a task reads inside a transaction, when it changed since the query. */
+const mockNow: Record<string, Record<string, unknown> | undefined> = {};
 const mockGetDocsFromServer = jest.fn(async (ref: { path: string }) => ({
   docs: (mockDocs[ref.path] ?? []).map(row => ({ id: row.id, data: () => row })),
 }));
@@ -18,12 +24,22 @@ jest.mock('@react-native-firebase/firestore', () => ({
   where: jest.fn(),
   increment: jest.fn((by: number) => by),
   getDocsFromServer: (ref: { path: string }) => mockGetDocsFromServer(ref),
-  writeBatch: jest.fn(() => ({
-    set: (ref: { path: string }, data: unknown) => mockWrites.push(['set', ref.path, data]),
-    update: (ref: { path: string }, data: unknown) => mockWrites.push(['update', ref.path, data]),
-    delete: (ref: { path: string }) => mockWrites.push(['delete', ref.path]),
-    commit: () => mockCommit(),
-  })),
+  runTransaction: jest.fn(async (_db: unknown, run: (tx: unknown) => Promise<void>) => {
+    const writes: Write[] = [];
+    await run({
+      get: async (ref: { path: string }) => {
+        const id = ref.path.split('/')[1];
+        const row = id in mockNow ? mockNow[id] : (mockDocs.tasks ?? []).find(t => t.id === id);
+        return { data: () => row };
+      },
+      set: (ref: { path: string }, data: unknown) => writes.push(['set', ref.path, data]),
+      update: (ref: { path: string }, data: unknown) => writes.push(['update', ref.path, data]),
+      delete: (ref: { path: string }) => writes.push(['delete', ref.path]),
+    });
+    mockAttempts.push(...writes);
+    await mockCommit();
+    mockWrites.push(...writes);
+  }),
 }));
 
 import { tidyBrushedTasks } from '../../../src/services/firestore/brushDays';
@@ -37,6 +53,8 @@ const counted = () => mockWrites.filter(w => w[0] === 'set').map(w => w[1]);
 beforeEach(() => {
   jest.clearAllMocks();
   mockWrites.length = 0;
+  mockAttempts.length = 0;
+  Object.keys(mockNow).forEach(key => delete mockNow[key]);
   Object.keys(mockDocs).forEach(key => delete mockDocs[key]);
 });
 
@@ -114,5 +132,26 @@ it('carries on when one old task cannot be marked', async () => {
 
   await tidyBrushedTasks('uid', TODAY);
 
-  expect(mockCommit).toHaveBeenCalledTimes(2);
+  expect(mockAttempts).toContainEqual(['update', 'tasks/a', { countedOn: TODAY }]);
+  expect(mockWrites).toEqual([
+    ['update', 'tasks/b', { countedOn: TODAY }],
+    ['set', `brushDays/${TODAY}`, { date: TODAY, count: 1 }],
+  ]);
+});
+
+it('leaves what another phone already did, or the user undid', async () => {
+  mockDocs.tasks = [
+    brushed('gone', '2026-10-01'),
+    brushed('undone', '2026-10-01'),
+    brushed('counted', '2026-10-01'),
+    brushed('marked', TODAY),
+  ];
+  mockNow.gone = undefined;
+  mockNow.undone = { id: 'undone', done: false };
+  mockNow.counted = brushed('counted', '2026-10-01', { countedOn: '2026-10-01' });
+  mockNow.marked = brushed('marked', TODAY, { countedOn: TODAY });
+
+  await tidyBrushedTasks('uid', TODAY);
+
+  expect(mockWrites).toEqual([['delete', 'tasks/counted']]);
 });

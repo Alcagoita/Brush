@@ -3,6 +3,7 @@ import {
   addDoc,
   getDoc,
   getDocs,
+  getDocsFromServer,
   updateDoc,
   deleteDoc,
   deleteField,
@@ -15,7 +16,7 @@ import {
   Timestamp,
   increment,
 } from '@react-native-firebase/firestore';
-import { getCurrentWeekBoundaries, todayISO } from '../../utils/date';
+import { getCurrentWeekBoundaries, localDateISO, todayISO } from '../../utils/date';
 import type { PoiType, Task, User } from '../../types';
 import { tasksRef, taskRef, userRef, learnedPlaceCountsRef, learnedPlaceCountRef, brushDayRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
@@ -76,16 +77,27 @@ function buildTaskDonePatch(
 function dayCountChange(
   done: boolean,
   task: Task | undefined,
+  brushedOn: string,
 ): { patch: Record<string, unknown>; date: string; by: 1 | -1 } | null {
   const counted = task?.countedOn;
   if (done && !counted) {
-    const date = todayISO();
-    return { patch: { countedOn: date }, date, by: 1 };
+    return { patch: { countedOn: brushedOn }, date: brushedOn, by: 1 };
   }
   if (!done && counted) {
     return { patch: { countedOn: deleteField() }, date: counted, by: -1 };
   }
   return null;
+}
+
+/**
+ * KAN-604: a brushed task about to be deleted with its day or trip may never
+ * have been counted (an older one, or brushed on the watch). Its day is added
+ * in the same batch.
+ */
+export function countBeforeDelete(batch: ReturnType<typeof writeBatch>, uid: string, task: Task): void {
+  if (!task.done || task.kind === 'keepsake' || task.countedOn || !task.completedAt) { return; }
+  const date = localDateISO(task.completedAt.toDate());
+  batch.set(brushDayRef(uid, date), { date, count: increment(1) }, { merge: true });
 }
 
 function isOfflineLikeFirestoreError(error: unknown): boolean {
@@ -108,6 +120,7 @@ async function applyTaskDoneOfflineFallback(
   taskId: string,
   taskPatch: ReturnType<typeof buildTaskDonePatch>,
   done: boolean,
+  brushedOn: string,
   completedPlace?: { placeId: string; name: string; poiType: string },
 ): Promise<void> {
   const hasPlace = done && !!completedPlace;
@@ -117,7 +130,7 @@ async function applyTaskDoneOfflineFallback(
   const taskSnap = await getDoc(tRef);
   const task = taskSnap.data() as Task | undefined;
   const prevPlaceId = task?.completedPlaceId;
-  const dayCount = dayCountChange(done, task);
+  const dayCount = dayCountChange(done, task, brushedOn);
 
   const decrementPrev = !!prevPlaceId && prevPlaceId !== nextPlaceId;
   const incrementNext = hasPlace && completedPlace!.placeId !== prevPlaceId;
@@ -376,13 +389,15 @@ export async function setTaskDone(
   const db   = getFirestore();
   const tRef = taskRef(uid, taskId);
   const taskPatch = buildTaskDonePatch(done, completedPlace, completedTripId);
+  // Taken with `completedAt`, before any read: the reads can cross midnight.
+  const brushedOn = todayISO();
 
   try {
     await runTransaction(db, async (tx) => {
       const taskSnap    = await tx.get(tRef);
       const task        = taskSnap.data() as Task | undefined;
       const prevPlaceId = task?.completedPlaceId;
-      const dayCount    = dayCountChange(done, task);
+      const dayCount    = dayCountChange(done, task, brushedOn);
 
       const decrementPrev = !!prevPlaceId && prevPlaceId !== nextPlaceId;
       const incrementNext = hasPlace && completedPlace!.placeId !== prevPlaceId;
@@ -423,7 +438,7 @@ export async function setTaskDone(
     // Firestore transactions do not reliably queue offline. Rebuild the same
     // task + learned-place writes in a batch so they can still queue together.
     console.warn('[tasks] setTaskDone transaction failed, falling back to offline batch update', error);
-    await applyTaskDoneOfflineFallback(uid, taskId, taskPatch, done, completedPlace);
+    await applyTaskDoneOfflineFallback(uid, taskId, taskPatch, done, brushedOn, completedPlace);
   }
   markTasksDirty();
 }
@@ -571,8 +586,10 @@ export async function backfillLearnedPlaceCounts(uid: string): Promise<void> {
   const userSnap = await getDoc(userRef(uid));
   if ((userSnap.data() as User | undefined)?.learnedPlaceCountsBackfilled) { return; }
 
+  // From the server: the flag below must not be set from a partial local copy,
+  // and brushed tasks are removed once this has run (KAN-604).
   const q = query(tasksRef(uid), where('completedPlaceId', '!=', null));
-  const snap = await getDocs(q);
+  const snap = await getDocsFromServer(q);
   const tasks = mapTaskDocs(snap);
 
   const counts = new Map<string, { name: string; poiType: string; visitCount: number }>();
