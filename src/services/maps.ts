@@ -601,6 +601,9 @@ export async function searchNearbyPlaces(
   let cf = await search();
 
   // KAN-605 — a town we do not hold yet.
+  /** The plain types our own answer has nothing of. */
+  const nothingOfOurs = () => requestedSearches.filter(r => plainTypes([r]).length > 0
+    && (cf.results?.[r.type]?.length ?? 0) === 0);
   let town = showFirstPlaces ? loadTown(lat, lng) : null;
   let townReady = false;
   if (!showFirstPlaces) {
@@ -613,8 +616,7 @@ export async function searchNearbyPlaces(
     const covered = await cloudflareCoverageProxy(lat, lng, held.placeId).catch(() => undefined);
     let ready = covered?.status === 'ready';
     if (!ready) {
-      const missing = requestedSearches.filter(r => plainTypes([r]).length > 0
-        && townPlacesAround(held, r.type, lat, lng, radiusMeters, 1).length === 0);
+      const missing = nothingOfOurs().filter(r => townPlacesAround(held, r.type, lat, lng, radiusMeters, 1).length === 0);
       const answer = missing.length > 0 ? await askTown(lat, lng, missing, true) : undefined;
       if (answer?.placeId && answer.placeId !== held.placeId) { town = null; }
       if (answer?.coverageStatus === 'ready') {
@@ -635,8 +637,10 @@ export async function searchNearbyPlaces(
         town = null;
       }
     }
-  } else if (cf.ok && cf.settledEmpty) {
-    const answer = await askTown(lat, lng, requestedSearches, false);
+  } else if (cf.ok && (cf.settledEmpty || nothingOfOurs().length > 0)) {
+    // A town still being built can answer in part: ask for what it lacks. The
+    // Worker gives nothing for a town we hold.
+    const answer = await askTown(lat, lng, nothingOfOurs(), false);
     if (answer?.coverageStatus !== 'ready' && answer?.placeId && answer.places && Object.keys(answer.places).length > 0) {
       town = keepTown(answer.placeId, lat, lng, answer.places);
     }

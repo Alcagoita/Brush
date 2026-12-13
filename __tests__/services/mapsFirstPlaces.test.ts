@@ -163,6 +163,31 @@ describe('searchNearbyPlaces — a town still being built (KAN-605)', () => {
     expect(answer.firstPlaces).toBeUndefined();
   });
 
+  const OURS_ATM = { poi_id: 'o', name: 'Our ATM', lat: 1, lng: 1, primary_poi_type: 'atm', brand: null, category_label: null, address: null, distanceMeters: 5, attributes: {} };
+
+  it('asks only for what our partial answer lacks, and keeps what it has', async () => {
+    mockPoiAll.mockResolvedValue({ results: { atm: [OURS_ATM], cafe: [] } });
+    mockCoverage.mockResolvedValue({ coverageStatus: 'building', placeId: 'town-1', places: PLACES });
+    mockKeep.mockReturnValue(TOWN);
+    mockAround.mockImplementation((_town, type) => (type === 'cafe' ? HELD : []));
+
+    const answer = await searchNearbyPlaces(50, 50, ['atm', 'cafe'], 400, undefined, 20, true);
+
+    expect(mockCoverage).toHaveBeenCalledWith(50, 50, ['cafe']);
+    expect(answer.results.atm.map(p => p.name)).toEqual(['Our ATM']);
+    expect(answer.results.cafe.map(p => p.name)).toEqual(['Held']);
+  });
+
+  it('never pays for a type we show ourselves while holding a town', async () => {
+    mockLoad.mockReturnValue(TOWN);
+    mockPoiAll.mockResolvedValue({ results: { atm: [OURS_ATM], cafe: [] } });
+    mockAround.mockImplementation((_town, type) => (type === 'cafe' ? HELD : []));
+
+    await searchNearbyPlaces(51, 51, ['atm', 'cafe'], 400, undefined, 20, true);
+
+    expect(mockCoverage).not.toHaveBeenCalled();
+  });
+
   it('gives them to no other caller, which might store them', async () => {
     mockLoad.mockReturnValue(TOWN);
 
