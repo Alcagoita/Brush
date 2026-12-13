@@ -41,6 +41,7 @@ import { useAuth } from '../hooks/useAuth';
 import { useAppStore } from '../store/appStore';
 import {
   backfillLearnedPlaceCounts,
+  tidyBrushedTasks,
   getCategories,
   getInboxUnreadCount,
   getPoiPreferencesMap,
@@ -360,8 +361,11 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
     // learnedPlaceCounts counter existed — no-ops after the first successful
     // run (gated by a flag on the user doc). Non-fatal: worst case is the
     // learned-places ranking is missing historical visits until next boot.
+    // KAN-604: only then are old brushed tasks removed, so the backfill has
+    // read them first. Needs the server; offline it waits for another launch.
     backfillLearnedPlaceCounts(uid)
-      .catch(err => console.warn('[SplashScreen] backfillLearnedPlaceCounts failed (non-critical)', err));
+      .then(() => tidyBrushedTasks(uid))
+      .catch(err => console.warn('[SplashScreen] brushed tasks tidy-up failed (non-critical)', err));
     // Resolve stale tasks into today's in-memory list before loading the
     // screen, but do not make splash navigation wait for their Firestore
     // write. ensureCurrentDay keeps the per-device local-day behaviour and

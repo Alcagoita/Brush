@@ -342,6 +342,7 @@ service cloud.firestore {
           'completedPlaceName',
           'completedPoiType',
           'completedTripId',
+          'countedOn',
           'outingId',
           'poiAlertSeenDate',
           'exitPromptSeenDate',
@@ -371,6 +372,7 @@ service cloud.firestore {
           'completedPlaceName',
           'completedPoiType',
           'completedTripId',
+          'countedOn',
           'tripId',
           'tripStartDate',
           'outingId',
@@ -408,6 +410,8 @@ service cloud.firestore {
         && (!('completedPlaceName' in data.keys()) || validString(data.completedPlaceName, 200))
         && (!('completedPoiType' in data.keys()) || validPoiType(data.completedPoiType))
         && (!('completedTripId' in data.keys()) || validString(data.completedTripId, 200))
+        // KAN-604: the day whose brushed count includes this task.
+        && (!('countedOn' in data.keys()) || validDateString(data.countedOn))
         // KAN-601: a trip task carries its trip and the day it starts, together.
         && (('tripId' in data.keys()) == ('tripStartDate' in data.keys()))
         && (!('tripId' in data.keys()) || validNonEmptyString(data.tripId, 200))
@@ -813,6 +817,16 @@ service cloud.firestore {
           && validRequiredPoiType(request.resource.data.poiType)
           && request.resource.data.visitCount is int
           && request.resource.data.visitCount >= 0;
+      }
+
+      // ─── Brushed per day (KAN-604): a date and a number, nothing about tasks ──
+      match /brushDays/{date} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && request.resource.data.keys().hasOnly(['date', 'count'])
+          && request.resource.data.date == date
+          && validDateString(request.resource.data.date)
+          && request.resource.data.count is int;
       }
 
       // ─── Achievements ────────────────────────────────────────────────────────
