@@ -23,6 +23,7 @@ import run_job  # noqa: E402
 import extract_overture  # noqa: E402
 
 BBOX = (38.70, 38.75, -9.20, -9.10)
+TOWN = (38.60, 38.85, -9.30, -9.00)
 POIS = [
     {'overture_id': 'g1', 'name': 'Farmácia Central', 'name_local': 'Farmácia Central',
      'name_local_lang': 'pt', 'lat': 38.71, 'lng': -9.15, 'primary_poi_type': 'pharmacy',
@@ -132,6 +133,8 @@ class _Patched:
             overture_place.promote_overture_candidates.run_country = self.promote_fn
         self.saved['memory_read'] = overture_place.candidate_memory.read
         overture_place.candidate_memory.read = lambda country_code: {}
+        self.saved['lookup_place'] = overture_place.nominatim_client.lookup_place
+        overture_place.nominatim_client.lookup_place = lambda place_id: (TOWN, 'PT')
         if self.load_fn:
             self.saved['load'] = overture_place.load_overture_candidates.load
             overture_place.load_overture_candidates.load = self.load_fn
@@ -157,6 +160,7 @@ class _Patched:
         if 'run_country' in self.saved:
             overture_place.promote_overture_candidates.run_country = self.saved['run_country']
         overture_place.candidate_memory.read = self.saved['memory_read']
+        overture_place.nominatim_client.lookup_place = self.saved['lookup_place']
         if 'load' in self.saved:
             overture_place.load_overture_candidates.load = self.saved['load']
         import supplement_osm_pois
@@ -199,27 +203,39 @@ class MapPlaceTest(unittest.TestCase):
             result = overture_place.map_place('osm-relation-1')
         self.assertEqual(patched.overpass_calls, [], 'KAN-454: a Place build makes no Overpass call')
         build_id = result['build_id']
-        near, city = self.calls['extract']
+        near, city, town = self.calls['extract']
+        self.assertEqual(town['bbox'], TOWN, 'the whole Place, after the pulls around the user')
         self.assertEqual((near['country'], near['release']), ('PT', '2026-11-18.0'))
         self.assertAlmostEqual((near['bbox'][1] - near['bbox'][0]) * 111_320, 1_000, delta=1)
         self.assertAlmostEqual((city['bbox'][1] - city['bbox'][0]) * 111_320, 10_000, delta=1)
-        keys = [f'overture-place-sources/osm-relation-1/{build_id}-{radius}.csv' for radius in (500, 5000)]
+        keys = [f'overture-place-sources/osm-relation-1/{build_id}-{radius}.csv' for radius in (500, 5000, 'place')]
         self.assertEqual(self.calls['load'], keys, 'overrides key on the Place archive')
         self.assertEqual(self.calls['promote'], keys)
         self.assertEqual([k for _, k in self.r2.uploads], [*keys, f'exports/osm-relation-1/{build_id}.sqlite'])
         self.assertTrue(any('INSERT INTO build_log' in s and "'overture_places'" in s for s in self.d1.executed))
         done = self.worker.complete[0]
         self.assertEqual((done['place_id'], done['build_id'], done['rows_loaded'], done['r2_key']),
-                         ('osm-relation-1', build_id, 2, keys[1]))
+                         ('osm-relation-1', build_id, 2, keys[2]))
         self.assertEqual(done['extent'], {'min_lat': 38.71, 'max_lat': 38.72, 'min_lng': -9.15, 'max_lng': -9.14})
 
-    def test_the_500_m_pull_is_served_before_the_5_km_pull_starts(self):
+    def test_each_pull_is_served_before_the_next_one_starts(self):
         order = []
         self.patch['extract'] = lambda *a, out_path, **k: (order.append('extract'), open(out_path, 'w').close())
         self.patch['promote'] = lambda batch, key: order.append('serve') or {}
         with _Patched(**self.patch):
             overture_place.map_place('osm-relation-1')
-        self.assertEqual(order, ['extract', 'serve', 'extract', 'serve'])
+        self.assertEqual(order, ['extract', 'serve'] * 3)
+
+    def test_a_town_that_cannot_be_looked_up_is_not_reported_built(self):
+        def lookup(place_id):
+            raise RuntimeError('nominatim down')
+        with _Patched(**self.patch):
+            overture_place.nominatim_client.lookup_place = lookup
+            with self.assertRaises(RuntimeError):
+                overture_place.map_place('osm-relation-1')
+        self.assertEqual(len(self.calls['promote']), 2, 'what is around the user is still served')
+        self.assertEqual(self.worker.complete, [])
+        self.assertEqual(len(self.worker.build_failed_calls), 1)
 
     def test_no_country_means_an_unfiltered_pull(self):
         os.environ['PLACE_COUNTRY'] = ''
