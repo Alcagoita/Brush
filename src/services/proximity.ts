@@ -1366,6 +1366,11 @@ export function isPoiTypeNearby(poiType: string): boolean {
 }
 
 /** Reset deduplication state (call on sign-out or day boundary). */
+/** With no POI task left there are no places, so none of them is temporary. */
+export function clearFirstPlacesState(): void {
+  _lastPoiSearchFirstPlaces = false;
+}
+
 export function resetProximityState(): void {
   _currentNearbyType      = null;
   _lastAllPlaces          = {};

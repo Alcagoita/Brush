@@ -1345,6 +1345,19 @@ describe('POST /coverage/request — first places (KAN-605)', () => {
     expect(lookups).not.toContain('38.790449');
   });
 
+  it('answers about a held town by its id, wherever the user stands', async () => {
+    const { value } = env([{
+      place_id: 'held', country_code: 'PT', name: 'Held', place_kind: 'town', status: 'mapped',
+      min_lat: null, max_lat: null, min_lng: null, max_lng: null, build_id: null, mapped_at: null,
+      request_count: 0, first_requested_at: null, last_requested_at: null,
+    }]);
+    const response = await worker.fetch(new Request(
+      'https://poi-api.brushaway.app/coverage?lat=1&lng=1&placeId=held', { headers: { 'X-Api-Key': API_KEY } },
+    ), value);
+
+    expect(await response.json()).toMatchObject({ status: 'ready', placeId: 'held' });
+  });
+
   it('never calls for a key-authenticated caller', async () => {
     mockNominatim();
     const { value, town } = env();

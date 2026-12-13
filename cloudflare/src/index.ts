@@ -3842,7 +3842,12 @@ export default {
       if (parsed instanceof Response) return parsed;
       const { lat, lng } = parsed;
 
-      const place = await findPlace(env, lat, lng);
+      // KAN-605 — a phone holding a town's temporary places asks about that town
+      // by its id: the stored extent may not reach where the user stands.
+      const heldId = url.searchParams.get('placeId');
+      const place = heldId
+        ? await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?').bind(heldId).first<PlaceRow>()
+        : await findPlace(env, lat, lng);
       // The curated records live in D1, while the client-downloadable SQLite
       // build lives in R2. HEAD avoids transferring that build merely to tell
       // the user its exact download size.

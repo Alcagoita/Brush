@@ -314,6 +314,7 @@ jest.mock('../../src/services/proximity', () => ({
   resumeGeofenceMonitoring:      jest.fn(),
   setPlaceContextTap:            jest.fn(),
   setNavigateToTripPlanner:      jest.fn(),
+  clearFirstPlacesState:      jest.fn(),
   setLeisurePlacesListener:      jest.fn(),
   updateNotifNearbyEnabled:      jest.fn(),
   updateExitPromptPref:          jest.fn(),

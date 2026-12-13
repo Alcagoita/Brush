@@ -23,6 +23,7 @@ import {
   getLastSearchCoords,
   setPlaceContextTap,
   setNavigateToTripPlanner,
+  clearFirstPlacesState,
 } from '../../services/proximity';
 import type { PlacesMap, PlaceContext } from '../../services/proximity';
 import { navigateTo } from '../../navigation/navigationRef';
@@ -216,6 +217,7 @@ export function useProximityEngine(
         setNearbyPlace(null);
         setPoiPlaces({});
         setLeisurePlaces({});
+        clearFirstPlacesState();
         // Otherwise the header ContextChip keeps showing a mall/trip context
         // from the last tick before the engine stopped searching (KAN-242
         // review fix) — e.g. the user's last POI task got completed while

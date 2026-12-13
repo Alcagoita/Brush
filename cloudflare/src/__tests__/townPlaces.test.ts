@@ -20,7 +20,7 @@ function fakeState() {
 }
 
 function town() {
-  const budget = { spend: vi.fn(async () => true), openTown: vi.fn(async () => true) };
+  const budget = { reserve: vi.fn(async (wanted: number, _newTown: boolean) => wanted) };
   const env = { GOOGLE_PLACES_API_KEY: 'k', TOWN_PLACES: { getByName: () => budget } } as unknown as TownPlacesEnv;
   const { state, data } = fakeState();
   return { places: new TownPlaces(state, env), budget, data };
@@ -92,18 +92,42 @@ describe('TownPlaces', () => {
   it('makes no call once the month is used up', async () => {
     const fetch = google(1);
     const { places, budget } = town();
-    budget.spend.mockResolvedValue(false);
+    budget.reserve.mockResolvedValue(0);
 
     await expect(places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1')).resolves.toEqual({});
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('stops counting at the monthly cap', async () => {
+  it('grants no more than the month has left', async () => {
     const { places, data } = town();
-    data.set(`calls:${new Date().toISOString().slice(0, 7)}`, MONTHLY_CALL_CAP - 1);
+    data.set(`calls:${new Date().toISOString().slice(0, 7)}`, MONTHLY_CALL_CAP - 2);
 
-    await expect(places.spend()).resolves.toBe(true);
-    await expect(places.spend()).resolves.toBe(false);
+    await expect(places.reserve(7, false)).resolves.toBe(2);
+    await expect(places.reserve(1, false)).resolves.toBe(0);
+  });
+
+  it('does not count a town for a day on which the month gave it nothing', async () => {
+    const { places, data } = town();
+    data.set(`calls:${new Date().toISOString().slice(0, 7)}`, MONTHLY_CALL_CAP);
+
+    await expect(places.reserve(1, true)).resolves.toBe(0);
+    expect([...data.keys()].filter(key => key.startsWith('towns:'))).toEqual([]);
+  });
+
+  it('leaves nothing behind when cleared while a call is in flight', async () => {
+    let answer: (response: Response) => void = () => {};
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(resolve => { answer = resolve; }));
+    const { places, data } = town();
+
+    const asking = places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1');
+    await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalled());
+    const clearing = places.clear();
+    answer(new Response(JSON.stringify({
+      places: [{ id: 'p', displayName: { text: 'P' }, location: { latitude: HERE.lat, longitude: HERE.lng } }],
+    }), { status: 200 }));
+    await Promise.all([asking, clearing]);
+
+    expect(data.size).toBe(0);
   });
 
   const NINE = ['cafe', 'atm', 'gym', 'bank', 'park', 'bar', 'bakery', 'post', 'florist'];
@@ -136,11 +160,10 @@ describe('TownPlaces', () => {
   it('makes no call for a town once the day is full', async () => {
     const fetch = google(1);
     const { places, budget } = town();
-    budget.openTown.mockResolvedValue(false);
+    budget.reserve.mockResolvedValue(0);
 
     await expect(places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1')).resolves.toEqual({});
     expect(fetch).not.toHaveBeenCalled();
-    expect(budget.spend).not.toHaveBeenCalled();
   });
 
   it('counts a town once, however many ask in it', async () => {
@@ -149,14 +172,14 @@ describe('TownPlaces', () => {
     await places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1');
     await places.forTypes(['atm'], HERE.lat, HERE.lng, 'u2');
 
-    expect(budget.openTown).toHaveBeenCalledTimes(1);
+    expect(budget.reserve.mock.calls.map(([, newTown]) => newTown)).toEqual([true, false]);
   });
 
   it('opens only so many towns in a day', async () => {
     const { places } = town();
-    for (let i = 0; i < DAILY_TOWN_CAP; i++) await expect(places.openTown()).resolves.toBe(true);
+    for (let i = 0; i < DAILY_TOWN_CAP; i++) await expect(places.reserve(1, true)).resolves.toBe(1);
 
-    await expect(places.openTown()).resolves.toBe(false);
+    await expect(places.reserve(1, true)).resolves.toBe(0);
   });
 
   it('forgets everything on clear', async () => {

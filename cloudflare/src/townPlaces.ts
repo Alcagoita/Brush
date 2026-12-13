@@ -19,7 +19,7 @@ export const GOOGLE_TYPE_BY_POI_TYPE: Readonly<Record<string, string>> = {
   park: 'park', library: 'library', post: 'post_office', store: 'store', clinic: 'doctor',
   salon: 'beauty_salon', barber: 'barber_shop', hairdresser: 'hair_care', nail_salon: 'nail_salon',
   bus: 'bus_station', school: 'school', bakery: 'bakery', ice_cream: 'ice_cream_shop',
-  tattoo: 'tattoo_parlor', florist: 'florist', bar: 'bar',
+  florist: 'florist', bar: 'bar',
   historical_landmark: 'historical_landmark', museum: 'museum', art_gallery: 'art_gallery',
   aquarium: 'aquarium', amusement_park: 'amusement_park', beach: 'beach', church: 'church',
   mosque: 'mosque', cemetery: 'cemetery', community_center: 'community_center',
@@ -65,37 +65,46 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
    * everyone, whatever their share.
    */
   forTypes(types: string[], lat: number, lng: number, uid: string): Promise<Record<string, TownPlace[]>> {
-    const run = this.queue.then(() => this.answer(types, lat, lng, uid));
-    this.queue = run.catch(() => {});
-    return run;
+    return this.inTurn(() => this.answer(types, lat, lng, uid));
   }
 
-  /** Counts one Google call against the month; false once the cap is reached. */
-  async spend(): Promise<boolean> {
-    const key = `calls:${new Date().toISOString().slice(0, 7)}`;
-    const used = (await this.ctx.storage.get<number>(key)) ?? 0;
-    if (used >= MONTHLY_CALL_CAP) return false;
-    await this.ctx.storage.put(key, used + 1);
-    return true;
-  }
-
-  /** Counts one new town against the day; false once the day is full. */
-  async openTown(): Promise<boolean> {
-    const key = `towns:${new Date().toISOString().slice(0, 10)}`;
-    const opened = (await this.ctx.storage.get<number>(key)) ?? 0;
-    if (opened >= DAILY_TOWN_CAP) return false;
-    await this.ctx.storage.put(key, opened + 1);
-    return true;
+  /**
+   * Counts Google calls against the month and, for a town not yet open, the town
+   * against the day. Returns how many of the wanted calls may be made. One step,
+   * so a town is never counted for a day on which it got no call.
+   */
+  async reserve(wanted: number, newTown: boolean): Promise<number> {
+    const today = new Date().toISOString().slice(0, 10);
+    const month = `calls:${today.slice(0, 7)}`;
+    const used = (await this.ctx.storage.get<number>(month)) ?? 0;
+    const granted = Math.min(wanted, MONTHLY_CALL_CAP - used);
+    if (granted <= 0) return 0;
+    if (newTown) {
+      const opened = (await this.ctx.storage.get<number>(`towns:${today}`)) ?? 0;
+      if (opened >= DAILY_TOWN_CAP) return 0;
+      await this.ctx.storage.put(`towns:${today}`, opened + 1);
+    }
+    await this.ctx.storage.put(month, used + granted);
+    return granted;
   }
 
   /** Our own data is ready: forget Google's. */
-  async clear(): Promise<void> {
-    await this.ctx.storage.deleteAlarm();
-    await this.ctx.storage.deleteAll();
+  clear(): Promise<void> {
+    return this.inTurn(async () => {
+      await this.ctx.storage.deleteAlarm();
+      await this.ctx.storage.deleteAll();
+    });
   }
 
-  async alarm(): Promise<void> {
-    await this.ctx.storage.deleteAll();
+  alarm(): Promise<void> {
+    return this.inTurn(() => this.ctx.storage.deleteAll());
+  }
+
+  /** Behind whatever is running, so a call still in flight cannot write after a clear. */
+  private inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const run = this.queue.then(work);
+    this.queue = run.catch(() => {});
+    return run;
   }
 
   private async answer(types: string[], lat: number, lng: number, uid: string): Promise<Record<string, TownPlace[]>> {
@@ -120,18 +129,16 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
     if (due.length === 0 || !this.env.GOOGLE_PLACES_API_KEY || !budget) return [];
     const asks = (await this.ctx.storage.get<number>(`asks:${uid}`)) ?? 0;
     if (asks > EXTRA_ASKS) return [];
-    if (!(await this.ctx.storage.get<boolean>('open'))) {
-      if (!(await budget.openTown())) return [];
+    const open = (await this.ctx.storage.get<boolean>('open')) === true;
+    const wanted = due.slice(0, asks === 0 ? FIRST_ASK_TYPES : 1);
+    const granted = await budget.reserve(wanted.length, !open);
+    if (granted === 0) return [];
+    if (!open) {
       await this.ctx.storage.put('open', true);
       await this.ctx.storage.setAlarm(Date.now() + KEEP_MS);
     }
-    const allowed: string[] = [];
-    for (const type of due.slice(0, asks === 0 ? FIRST_ASK_TYPES : 1)) {
-      if (!(await budget.spend())) break;
-      allowed.push(type);
-    }
-    if (allowed.length > 0) await this.ctx.storage.put(`asks:${uid}`, asks + 1);
-    return allowed;
+    await this.ctx.storage.put(`asks:${uid}`, asks + 1);
+    return wanted.slice(0, granted);
   }
 
   private async load(type: string, lat: number, lng: number): Promise<void> {

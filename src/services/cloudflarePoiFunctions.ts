@@ -96,9 +96,10 @@ export function cloudflarePlaceNameLanguages(
   return poiApiGet<PlaceNameLanguagesResponse>(`/poi/name-languages?${query}`);
 }
 
-export function cloudflareCoverageProxy(lat: number, lng: number): Promise<CoverageResponse> {
+export function cloudflareCoverageProxy(lat: number, lng: number, placeId?: string): Promise<CoverageResponse> {
+  const held = placeId ? `&placeId=${encodeURIComponent(placeId)}` : '';
   return poiApiGet<CoverageResponse>(
-    `/coverage?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`,
+    `/coverage?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}${held}`,
   );
 }
 

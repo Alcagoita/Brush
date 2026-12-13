@@ -24,7 +24,7 @@ const mockLoad = loadTown as jest.Mock;
 const mockKeep = keepTown as jest.Mock;
 const mockReady = cloudflareCoverageProxy as jest.Mock;
 const mockAround = townPlacesAround as jest.Mock;
-const HELD = [{ placeId: 'google:a', name: 'Held', distanceMeters: 10 }];
+const HELD = [{ placeId: 'google:a', name: 'Held', lat: 1, lng: 1, distanceMeters: 10 }];
 
 const PLACES = { cafe: [{ id: 'a', name: 'Held', lat: 1, lng: 1 }] };
 const TOWN = { placeId: 'town-1', lat: 1, lng: 1, savedAt: 0, places: PLACES };
@@ -79,40 +79,87 @@ describe('searchNearbyPlaces — a town still being built (KAN-605)', () => {
 
     await searchNearbyPlaces(2, 2, ['cafe'], 400, undefined, 20, true);
 
-    expect(mockReady).toHaveBeenCalledWith(2, 2);
+    expect(mockReady).toHaveBeenCalledWith(2, 2, 'town-1');
     expect(mockCoverage).not.toHaveBeenCalled();
   });
 
-  it('asks only for the type showing nothing, once from the same spot', async () => {
+  it('asks only for the type showing nothing, and stops after three empty answers', async () => {
     mockLoad.mockReturnValue(TOWN);
     mockAround.mockImplementation((_town, type) => (type === 'cafe' ? HELD : []));
     mockCoverage.mockResolvedValue({ coverageStatus: 'building', placeId: 'town-1' });
 
-    await searchNearbyPlaces(3, 3, ['cafe', 'atm'], 400, undefined, 20, true);
-    await searchNearbyPlaces(3, 3, ['cafe', 'atm'], 400, undefined, 20, true);
+    for (let i = 0; i < 5; i++) {
+      const answer = await searchNearbyPlaces(3, 3, ['cafe', 'atm'], 400, undefined, 20, true);
+      expect(answer.results.cafe.map(p => p.name)).toEqual(['Held']);
+    }
 
-    expect(mockCoverage).toHaveBeenCalledTimes(1);
+    expect(mockCoverage).toHaveBeenCalledTimes(3);
     expect(mockCoverage).toHaveBeenCalledWith(3, 3, ['atm']);
   });
 
-  it('forgets them once the town is ready', async () => {
+  it('asks once from a spot when the answer brought places', async () => {
+    mockLoad.mockReturnValue(TOWN);
+    mockKeep.mockReturnValue(TOWN);
+    mockAround.mockImplementation((_town, type) => (type === 'cafe' ? HELD : []));
+    mockCoverage.mockResolvedValue({ coverageStatus: 'building', placeId: 'town-1', places: PLACES });
+
+    await searchNearbyPlaces(4, 4, ['cafe', 'atm'], 400, undefined, 20, true);
+    await searchNearbyPlaces(4, 4, ['cafe', 'atm'], 400, undefined, 20, true);
+
+    expect(mockCoverage).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not let a request for no places block the first one that wants them', async () => {
+    mockCoverage.mockResolvedValue({ coverageStatus: 'building', placeId: 'town-1', places: PLACES });
+    mockKeep.mockReturnValue(TOWN);
+
+    await searchNearbyPlaces(40, 40, ['cafe'], 400);
+    await new Promise(resolve => setImmediate(resolve));
+    await searchNearbyPlaces(40, 40, ['cafe'], 400, undefined, 20, true);
+
+    expect(mockCoverage.mock.calls.map(call => call[2])).toEqual([[], ['cafe']]);
+  });
+
+  it('keeps our brand match beside the temporary places', async () => {
+    mockLoad.mockReturnValue(TOWN);
+    mockPoiAll.mockResolvedValue({ results: { 'store:brand:Lidl': [
+      { poi_id: 'l', name: 'Lidl', lat: 1, lng: 1, primary_poi_type: 'store', brand: 'Lidl', category_label: null, address: null, distanceMeters: 50, attributes: {} },
+    ] } });
+
+    const answer = await searchNearbyPlaces(5, 5, ['store'], 400, [{ key: 'store:brand:Lidl', type: 'store', brand: 'Lidl' }], 20, true);
+
+    expect(answer.results.store.map(p => p.name)).toEqual(['Lidl']);
+  });
+
+  it('forgets them once the town is ready, and answers from a fresh search', async () => {
     mockLoad.mockReturnValue(TOWN);
     mockReady.mockResolvedValue({ status: 'ready', placeId: 'town-1' });
+    mockPoiAll
+      .mockResolvedValueOnce({ results: { cafe: [] } })
+      .mockResolvedValue({ results: { cafe: [
+        { poi_id: 'o', name: 'Ours', lat: 1, lng: 1, primary_poi_type: 'cafe', brand: null, category_label: null, address: null, distanceMeters: 5, attributes: {} },
+      ] } });
 
     const answer = await searchNearbyPlaces(1, 1, ['cafe'], 400, undefined, 20, true);
 
     expect(forgetTown).toHaveBeenCalled();
     expect(answer).toMatchObject({ townReady: true, coverageStatus: 'ready' });
+    expect(answer.results.cafe.map(p => p.name)).toEqual(['Ours']);
     expect(answer.firstPlaces).toBeUndefined();
   });
 
-  it('leaves them alone, unused, in the town next door', async () => {
+  it('leaves them alone, unused, away from the town where we have our own', async () => {
     mockLoad.mockReturnValue(TOWN);
-    mockReady.mockResolvedValue({ status: 'ready', placeId: 'other' });
+    mockAround.mockReturnValue([]);
+    mockCoverage.mockResolvedValue({ coverageStatus: 'ready', placeId: 'other' });
+    mockPoiAll.mockResolvedValue({ results: { cafe: [
+      { poi_id: 'o', name: 'Ours', lat: 1, lng: 1, primary_poi_type: 'cafe', brand: null, category_label: null, address: null, distanceMeters: 5, attributes: {} },
+    ] } });
 
-    const answer = await searchNearbyPlaces(1, 1, ['cafe'], 400, undefined, 20, true);
+    const answer = await searchNearbyPlaces(6, 6, ['cafe'], 400, undefined, 20, true);
 
     expect(forgetTown).not.toHaveBeenCalled();
+    expect(answer.results.cafe.map(p => p.name)).toEqual(['Ours']);
     expect(answer.firstPlaces).toBeUndefined();
   });
 
