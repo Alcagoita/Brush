@@ -216,6 +216,7 @@ describe('runProximitySearch — multiple results per type', () => {
     expect(mockSearchNearbyPlaces).toHaveBeenCalledWith(
       expect.any(Number), expect.any(Number), ['gym'], expect.any(Number),
       [{ key: 'gym:brand:Solinca', type: 'gym', brand: 'Solinca' }],
+      undefined, true,
     );
     const [heroType, heroPlace, allPlaces] = mockOnUpdate.mock.calls[0];
     expect(heroType).toBe('gym');

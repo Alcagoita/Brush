@@ -119,14 +119,16 @@ describe('COPY — attribution names every source that ships (KAN-451)', () => {
     setCopyLanguage('en');
   });
 
-  it.each(['en', 'pt-PT'] as const)('%s credits Overture and OpenStreetMap and nothing that no longer ships', (language) => {
+  it.each(['en', 'pt-PT'] as const)('%s credits every source that ships and nothing that no longer does', (language) => {
     setCopyLanguage(language);
     const attribution = COPY.settings.footerAttribution;
     expect(attribution).toContain('Overture Maps Foundation');
     expect(attribution).toContain('OpenStreetMap');
     expect(attribution).toContain('MULTIBANCO');
     // Retired sources must not be credited: the footer is a licence statement, not a history.
-    expect(attribution).not.toMatch(/Foursquare|Google/);
+    // KAN-605: Google's places are shown while a town is being built.
+    expect(attribution).toContain('Google Maps');
+    expect(attribution).not.toContain('Foursquare');
   });
 });
 

@@ -10,6 +10,13 @@ import {
 } from './constants';
 
 export const styles = StyleSheet.create({
+  placesCredit: {
+    fontFamily: 'Geist-Regular',
+    fontSize: 11,
+    textAlign: 'right',
+    paddingHorizontal: 22,
+    marginTop: 4,
+  },
   root:         { flex: 1 },
   loadingOverlay: {
     position: 'absolute',

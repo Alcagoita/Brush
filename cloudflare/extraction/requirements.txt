@@ -1,2 +1,2 @@
 requests>=2.31
-duckdb>=1.0
+duckdb>=1.3

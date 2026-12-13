@@ -21,13 +21,17 @@ Foursquare snapshot, or a 404 for a Place that only existed through Overture.
 
 `cloudflare/extraction/overture_place.py`, wired as `run_job.run_place`:
 
-1. one Nominatim `/lookup` for the bbox **and** the country
-   (`nominatim_client.lookup_place`);
-2. `extract_overture.extract_bbox(..., country=…)` — the bbox pull filtered
-   on `addresses[].country`, so Elvas does not import Badajoz; unfiltered,
-   with a log line, when Nominatim gives no country;
-3. raw CSV archived to R2 as `overture-place-sources/<place_id>/<build_id>.csv`
-   — this key is the row's `country_source_r2_key`, and the key
+KAN-605 changed the area and the order: the build starts around the user who
+asked, and the app never runs a country.
+
+1. the user's point (3 decimals) and the country, passed by the Worker;
+2. for **500 m** around it, then **5 km**: `extract_overture.extract_bbox` on
+   the newest release Overture still stores, filtered on
+   `addresses[].country`, so Elvas does not import Badajoz;
+3. each raw CSV archived to R2 as
+   `overture-place-sources/<place_id>/<build_id>-<radius>.csv`, then staged and
+   promoted, so the 500 m rows are served before the 5 km pull starts. This
+   key is the row's `country_source_r2_key`, and the key
    `overtureCandidateOverrides.json` is indexed by, so reviewed overrides
    apply to a Place build exactly as to a country build;
 4. `build_log` row opened with `source = 'overture_places'`;

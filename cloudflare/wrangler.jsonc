@@ -95,6 +95,10 @@
       {
         "name": "NOMINATIM_RESOLVER",
         "class_name": "NominatimResolver"
+      },
+      {
+        "name": "TOWN_PLACES",
+        "class_name": "TownPlaces"
       }
     ]
   },
@@ -106,6 +110,10 @@
     {
       "tag": "v2",
       "new_sqlite_classes": ["NominatimResolver"]
+    },
+    {
+      "tag": "v3",
+      "new_sqlite_classes": ["TownPlaces"]
     }
   ]
 }

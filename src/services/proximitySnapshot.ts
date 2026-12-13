@@ -93,6 +93,15 @@ export function saveProximitySnapshot(uid: string, snapshot: ProximitySnapshot):
   }
 }
 
+/** Drops the given uid's snapshot, so the next automatic check searches again. */
+export function clearProximitySnapshot(uid: string): void {
+  try {
+    getDb().runSync('DELETE FROM proximity_snapshot WHERE uid = ?', [uid]);
+  } catch (err) {
+    console.warn('[proximitySnapshot] delete failed', err);
+  }
+}
+
 /** Returns the given uid's last persisted snapshot, or null if none exists / on error. */
 export function loadProximitySnapshot(uid: string): ProximitySnapshot | null {
   try {

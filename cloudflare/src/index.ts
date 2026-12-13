@@ -1,6 +1,8 @@
 import { areaCellPrefixes, encodeGeohash, geohashPrefixBounds, haversineMeters, neighborPrefixes, precisionForRadius, requiredGridCells, MAX_AREA_CELLS, MAX_GRID_CELLS_PER_AXIS, MAX_RADIUS_METERS } from './geohash';
+import { DurableObject } from 'cloudflare:workers';
 import { ContainerProxy, getContainer } from '@cloudflare/containers';
 import { ExtractionContainer } from './extractionContainer';
+import { GOOGLE_TYPE_BY_POI_TYPE, TownPlaces, type TownPlace } from './townPlaces';
 import { MANUAL_POI_TYPES, MANUAL_SUBTYPE_FILTERS, normalizePoiName, parseManualPoiInput, isManualPoiInput, type ManualPoiAttribute } from './manualPoi';
 import { POI_REMOVAL_REASONS, parsePoiRemovalInput, isPoiRemovalInput, type PoiRemovalReason, type PoiRemovalSource } from './poiRemoval';
 import { answerAreas, parseAreasBody, queryAreaTypes, refreshAreaTypes } from './areasSearch';
@@ -44,7 +46,7 @@ import financialServiceKindDictionary from '../../src/constants/financialService
 // Re-exported (not just imported) — the Workers runtime resolves the
 // `durable_objects` binding's `class_name` against this module's exports,
 // per wrangler.jsonc. See extractionContainer.ts for what it actually runs.
-export { ContainerProxy, ExtractionContainer };
+export { ContainerProxy, ExtractionContainer, TownPlaces };
 
 export interface Env {
   // One shared D1 database for everything — 10GB is D1's hard per-database
@@ -66,6 +68,9 @@ export interface Env {
     };
   };
   BUILD_TRIGGER_SECRET?: string;
+  /** KAN-605 — the first answer in an unknown town. A secret, never sent to the app. */
+  GOOGLE_PLACES_API_KEY?: string;
+  TOWN_PLACES?: DurableObjectNamespace<TownPlaces>;
   // Foursquare Places Portal JWT (expires, manual renewal — see
   // cloudflare/README.md's Extraction pipeline section). Passed to the
   // Container as an env var; the Worker itself never calls Foursquare.
@@ -924,7 +929,7 @@ const NOMINATIM_USER_AGENT = 'BrushPoiBackend/1 (poi-api.brushaway.app)';
 // A short per-attempt deadline keeps an uncovered-area recovery request
 // responsive when the external provider is slow or unavailable.
 const NOMINATIM_TIMEOUT_MS = 2_000;
-const NOMINATIM_RESOLUTION_BUDGET_MS = 6_000;
+const NOMINATIM_RESOLUTION_BUDGET_MS = 3_000;
 const NOMINATIM_REQUEST_INTERVAL_MS = 1_000;
 
 /**
@@ -1074,8 +1079,9 @@ async function coordinateCacheKey(lat: number, lng: number): Promise<string> {
 }
 
 /** Global provider guard and bounded stable-result cache for coverage resolution. */
-export class NominatimResolver {
-  constructor(private readonly ctx: DurableObjectState, _env: Env) {}
+export class NominatimResolver extends DurableObject<Env> {
+  // `extends DurableObject` is what lets the Worker call resolve() on the stub
+  // (RPC); without it every request for a new Place threw (KAN-605).
   private queue: Promise<unknown> = Promise.resolve();
 
   async resolve(lat: number, lng: number): Promise<PlaceGeo | null> {
@@ -1863,13 +1869,45 @@ async function bumpCoverageDemand(env: Env, place: PlaceRow): Promise<void> {
   ).bind(new Date().toISOString(), place.place_id).run();
 }
 
-function respondCoverageRequest(place: PlaceRow | null): Response {
+function respondCoverageRequest(place: PlaceRow | null, places?: Record<string, TownPlace[]>): Response {
   if (!place) return json({ coverageStatus: 'none', placeId: null });
   return json({
+    ...(places ? { places } : {}),
     coverageStatus: toApiStatus(place.status),
     placeId: place.place_id,
     ...(place.status === 'mapping' ? { retryAfterSeconds: COVERAGE_BUILDING_RETRY_AFTER_SECONDS } : {}),
   });
+}
+
+/**
+ * KAN-605 — places to show while a town is being built. Signed-in users only,
+ * and never for a town we already hold. A failure here never fails the request.
+ */
+/** Three decimals (~100 m): what leaves us for a lookup or for Google says no more than that. */
+function coarse(degrees: number): number {
+  return Number(degrees.toFixed(3));
+}
+
+async function firstPlaces(
+  env: Env, caller: Caller, place: PlaceRow, types: unknown, lat: number, lng: number,
+): Promise<Record<string, TownPlace[]> | undefined> {
+  if (!caller.uid || !env.TOWN_PLACES || !Array.isArray(types)) return undefined;
+  // Both must hold before Google is asked (owner, 2026-12-13): we do not hold
+  // this place yet, and its country is not done. Checked here, at the only door
+  // to Google, whatever the caller worked out before.
+  if (place.status === 'mapped') return undefined;
+  if (place.country_code && await isCountryDone(env, place.country_code)) return undefined;
+  const wanted = [...new Set(types)].filter(
+    (t): t is string => typeof t === 'string' && Object.hasOwn(GOOGLE_TYPE_BY_POI_TYPE, t),
+  );
+  if (wanted.length === 0) return undefined;
+  try {
+    return await env.TOWN_PLACES.getByName(place.place_id)
+      .forTypes(wanted, coarse(lat), coarse(lng), caller.uid);
+  } catch (error) {
+    console.warn('first places failed', error instanceof Error ? error.message : 'unknown');
+    return undefined;
+  }
 }
 
 /**
@@ -2025,6 +2063,17 @@ async function queueSettlementRegistry(
 }
 
 /**
+ * True once every step ran for a country: the sweep and all the work after it.
+ * A sweep alone does not count.
+ */
+async function isCountryDone(env: Env, countryCode: string): Promise<boolean> {
+  const done = await env.REGISTRY_DB.prepare(
+    'SELECT country_code FROM country WHERE country_code = ? AND completed_at IS NOT NULL',
+  ).bind(countryCode).first<{ country_code: string }>();
+  return done !== null;
+}
+
+/**
  * Atomically promotes a 'none' Place to 'mapping' and fires the build
  * trigger exactly once — WHERE status = 'none' in the UPDATE is what makes
  * "exactly once per Place" (KAN-354 AC4) hold under concurrent requests:
@@ -2032,14 +2081,32 @@ async function queueSettlementRegistry(
  * every other concurrent/later request for the same Place just re-reads
  * the now-'mapping' row and does nothing further. A no-op for a Place
  * that's already 'mapping' or 'mapped'.
+ *
+ * KAN-605 — a country that is done (owner, 2026-12-13): a
+ * request never builds there. The caller is told it is ready, which also means
+ * no Google places, and the stored row is left as it is.
  */
-async function startPlaceMapping(env: Env, ctx: ExecutionContext | undefined, place: PlaceRow): Promise<PlaceRow> {
+async function startPlaceMapping(
+  env: Env,
+  ctx: ExecutionContext | undefined,
+  place: PlaceRow,
+  at: { lat: number; lng: number },
+): Promise<PlaceRow> {
+  if (place.status !== 'mapped' && place.country_code && await isCountryDone(env, place.country_code)) {
+    return { ...place, status: 'mapped' };
+  }
   if (place.status !== 'none') return place;
   const result = await env.REGISTRY_DB.prepare(
     "UPDATE place SET status = 'mapping' WHERE place_id = ? AND status = 'none'",
   ).bind(place.place_id).run();
   if (result.meta.changes === 1) {
-    triggerBuild(env, ctx, 'place', place.place_id);
+    // KAN-605: the build starts around whoever asked. Three decimals (~100 m)
+    // is enough to centre a 500 m box and says less about where they stand.
+    triggerBuild(env, ctx, 'place', place.place_id, undefined, undefined, {
+      PLACE_LAT: at.lat.toFixed(3),
+      PLACE_LNG: at.lng.toFixed(3),
+      PLACE_COUNTRY: place.country_code ?? '',
+    });
     return { ...place, status: 'mapping' };
   }
   // Lost the race — another concurrent request already promoted it (or it
@@ -2630,6 +2697,10 @@ export default {
         // stayed stuck in 'mapping' forever with nothing to explain why.
         return json({ error: `no place row matched cityId '${body.cityId}'` }, 404);
       }
+      // KAN-605: our data serves this town now, so Google's copy of it goes.
+      await env.TOWN_PLACES?.getByName(body.cityId).clear().catch(error => {
+        console.warn('town places clear failed', error instanceof Error ? error.message : 'unknown');
+      });
       if (buildLogResult.meta.changes !== 1) {
         // The place row already flipped to 'mapped' above — don't roll that
         // back over a missing build_log row (e.g. an older loader run that
@@ -3794,7 +3865,12 @@ export default {
       if (parsed instanceof Response) return parsed;
       const { lat, lng } = parsed;
 
-      const place = await findPlace(env, lat, lng);
+      // KAN-605 — a phone holding a town's temporary places asks about that town
+      // by its id: the stored extent may not reach where the user stands.
+      const heldId = url.searchParams.get('placeId');
+      const place = heldId
+        ? await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?').bind(heldId).first<PlaceRow>()
+        : await findPlace(env, lat, lng);
       // The curated records live in D1, while the client-downloadable SQLite
       // build lives in R2. HEAD avoids transferring that build merely to tell
       // the user its exact download size.
@@ -3868,7 +3944,7 @@ export default {
     if (url.pathname === '/coverage/request' && request.method === 'POST') {
       const limited = await enforceUserRateLimit(caller, env.COVERAGE_REQUEST_RATE_LIMITER, 'requestCoverage');
       if (limited) return limited;
-      const body = await request.json<{ lat: number; lng: number }>().catch(() => null);
+      const body = await request.json<{ lat: number; lng: number; types?: unknown }>().catch(() => null);
       if (!body || typeof body.lat !== 'number' || typeof body.lng !== 'number') {
         return json({ error: 'lat/lng required' }, 400);
       }
@@ -3891,8 +3967,8 @@ export default {
       }
 
       const geo = env.NOMINATIM_RESOLVER
-        ? await env.NOMINATIM_RESOLVER.getByName('global').resolve(lat, lng)
-        : await resolvePlaceIdentityDirect(lat, lng);
+        ? await env.NOMINATIM_RESOLVER.getByName('global').resolve(coarse(lat), coarse(lng))
+        : await resolvePlaceIdentityDirect(coarse(lat), coarse(lng));
       if (!geo) {
         // Transport failure or an unresolvable point — genuinely unknown,
         // not a real Place. Don't fabricate a demand record without a
@@ -3913,7 +3989,8 @@ export default {
         .bind(geo.placeId).first<PlaceRow>();
       if (byStableId) {
         await bumpCoverageDemand(env, byStableId);
-        return respondCoverageRequest(await startPlaceMapping(env, ctx, byStableId));
+        const current = await startPlaceMapping(env, ctx, byStableId, { lat, lng });
+        return respondCoverageRequest(current, await firstPlaces(env, caller, current, body.types, lat, lng));
       }
 
       // Brand new Place. Budget guard: cap total not-yet-mapped ('none')
@@ -3962,7 +4039,8 @@ export default {
       const created = await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?')
         .bind(geo.placeId).first<PlaceRow>();
       if (!created) return respondCoverageRequest(null);
-      return respondCoverageRequest(await startPlaceMapping(env, ctx, created));
+      const current = await startPlaceMapping(env, ctx, created, { lat, lng });
+      return respondCoverageRequest(current, await firstPlaces(env, caller, current, body.types, lat, lng));
     }
 
     return json({ error: 'not found' }, 404);

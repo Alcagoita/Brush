@@ -62,8 +62,8 @@ export function useAreaCoverageNotice(
 
   // Read at render like KAN-316's gate: the engine's last settled answer, in
   // step with every re-render the Today screen already does.
-  const { source } = getLastPoiSearchState();
-  const notice = resolveAreaNotice({ source, coverageStatus });
+  const { source, firstPlaces } = getLastPoiSearchState();
+  const notice = resolveAreaNotice({ source, coverageStatus, firstPlaces });
 
   // Refs so the effects below never take coords or the refresh callback as
   // dependencies — see the header on why position must not drive re-checks.

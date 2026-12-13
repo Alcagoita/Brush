@@ -7,7 +7,9 @@
 
 import { Linking, Platform } from 'react-native';
 import type { Feature, Polygon } from 'geojson';
-import { cloudflarePoiAllProxy, cloudflareRequestCoverageProxy, type CloudflareNearbyRequest } from './cloudflarePoiFunctions';
+import { cloudflareCoverageProxy, cloudflarePoiAllProxy, cloudflareRequestCoverageProxy, type CloudflareNearbyRequest, type RequestCoverageResponse } from './cloudflarePoiFunctions';
+import { forgetTown, keepTown, loadTown, townPlacesAround } from './firstPlaces';
+import { getDistanceMeters } from './geoDistance';
 import { getCachedCity, putCachedCity } from './reverseGeocodeCache';
 import { PoiType, poiCatalogLabel } from '../types';
 import type { RestaurantFoodType } from './restaurantFoodTypes';
@@ -276,6 +278,10 @@ export interface PoiSearchResult {
    * name settlements, and a cache answer already has whatever name it stored.
    */
   areaName?: string | null;
+  /** KAN-605 — these are the temporary places of a town still being built: show them, never store them with ours. */
+  firstPlaces?: boolean;
+  /** KAN-605 — our own data has just taken over from them. */
+  townReady?: boolean;
 }
 
 /**
@@ -393,18 +399,54 @@ export async function checkAreaCoverage(
   }
 }
 
-/** Fire-and-forget, deduped — never awaited by callers, never throws. */
-function requestCoverageDemandOnce(lat: number, lng: number): void {
+/**
+ * KAN-605 — record demand for the town and take the places to show while it is
+ * built. Asked once per cell for the same types; one that asked for places and
+ * got none may be repeated, up to three times. Undefined means there was no
+ * answer.
+ */
+async function askTown(
+  lat: number,
+  lng: number,
+  requests: NearbySearchRequest[],
+  holding: boolean,
+): Promise<RequestCoverageResponse | undefined> {
+  if (!holding && await classifyLocation(lat, lng) !== 'settlement') { return undefined; }
+  const types = plainTypes(requests);
   const cell = coverageDemandCellKey(lat, lng);
-  if (coverageDemandRequestedCells.has(cell)) { return; }
-  coverageDemandRequestedCells.add(cell);
-  cloudflareRequestCoverageProxy(lat, lng).catch(() => {
-    // Best-effort — losing this one demand-recording call changes nothing
-    // about the current settled search answer.
-    // Un-mark the cell so a later proximity tick retries instead of the
-    // failure permanently suppressing this area's demand for the session.
-    coverageDemandRequestedCells.delete(cell);
-  });
+  const key = `${cell}|${types.join()}`;
+  if (coverageDemandRequestedCells.has(key)) { return undefined; }
+  coverageDemandRequestedCells.add(key);
+  try {
+    const answer = await cloudflareRequestCoverageProxy(lat, lng, types);
+    // A lookup or a Google call that failed looks like this: worth another try.
+    const empty = answer.coverageStatus !== 'ready' && Object.keys(answer.places ?? {}).length === 0;
+    if (empty && types.length > 0) {
+      const tries = (emptyAnswers.get(key) ?? 0) + 1;
+      emptyAnswers.set(key, tries);
+      if (tries < MAX_EMPTY_ANSWERS) { coverageDemandRequestedCells.delete(key); }
+    }
+    return answer;
+  } catch {
+    // Un-mark the cell so a later proximity tick retries.
+    coverageDemandRequestedCells.delete(key);
+    return undefined;
+  }
+}
+
+const MAX_EMPTY_ANSWERS = 3;
+const emptyAnswers = new Map<string, number>();
+
+/** Ours first; a temporary place with the same name within 50 m is the same shop. */
+function mergeNearby(ours: NearbyPlace[], held: NearbyPlace[]): NearbyPlace[] {
+  const extra = held.filter(h => !ours.some(o => o.name.toLowerCase() === h.name.toLowerCase()
+    && getDistanceMeters(o.lat, o.lng, h.lat, h.lng) <= 50));
+  return [...ours, ...extra].sort((a, b) => a.distanceMeters - b.distanceMeters);
+}
+
+/** Google knows no brand or kind, so a narrowed task waits for our own data. */
+function plainTypes(requests: NearbySearchRequest[]): string[] {
+  return [...new Set(requests.filter(r => !r.brand && !r.attribute).map(r => r.type))];
 }
 
 /** Queries typed Cloudflare buckets with the caller's per-bucket result limit. */
@@ -547,22 +589,103 @@ export async function searchNearbyPlaces(
   radiusMeters: number,
   requestedSearches: NearbySearchRequest[] = poiTypes.map(type => ({ key: type, type })),
   limitPerRequest = 20,
+  /**
+   * KAN-605 — only the live nearby search shows a new town's temporary places.
+   * Every other caller may store what it gets, so it never receives them.
+   */
+  showFirstPlaces = false,
 ): Promise<PoiSearchResult> {
   if (poiTypes.length === 0) { return { results: {}, source: 'cloudflare' }; }
 
-  const cf = await searchNearbyPlacesCloudflare(lat, lng, poiTypes, radiusMeters, requestedSearches, limitPerRequest);
-  if (cf.ok && cf.results) {
-    if (cf.settledEmpty) {
-      void classifyLocation(lat, lng).then(classification => {
-        if (classification === 'settlement') { requestCoverageDemandOnce(lat, lng); }
-      });
+  const search = () => searchNearbyPlacesCloudflare(lat, lng, poiTypes, radiusMeters, requestedSearches, limitPerRequest);
+  let cf = await search();
+
+  // KAN-605 — a town we do not hold yet.
+  /** The plain types our own answer has nothing of. */
+  const nothingOfOurs = () => requestedSearches.filter(r => plainTypes([r]).length > 0
+    && (cf.results?.[r.type]?.length ?? 0) === 0);
+  let town = showFirstPlaces ? loadTown(lat, lng) : null;
+  let townReady = false;
+  if (!showFirstPlaces) {
+    // Still record the demand, without asking for places and without waiting.
+    if (cf.ok && cf.settledEmpty) { void askTown(lat, lng, [], false); }
+  } else if (town) {
+    // Whether it is ready comes from our database alone; the request that looks
+    // the town up, and may cost a call, is only for a type showing nothing.
+    const held = town;
+    const covered = await cloudflareCoverageProxy(lat, lng, held.placeId).catch(() => undefined);
+    let ready = covered?.status === 'ready';
+    if (!ready) {
+      const missing = nothingOfOurs().filter(r => townPlacesAround(held, r.type, lat, lng, radiusMeters, 1).length === 0);
+      const answer = missing.length > 0 ? await askTown(lat, lng, missing, true) : undefined;
+      if (answer?.placeId && answer.placeId !== held.placeId) { town = null; }
+      if (answer?.coverageStatus === 'ready') {
+        ready = answer.placeId === held.placeId;
+        town = ready ? held : null;
+      } else if (answer?.placeId && answer.places && Object.keys(answer.places).length > 0) {
+        town = keepTown(answer.placeId, lat, lng, answer.places);
+      }
     }
+    if (ready) {
+      // Our answer above may be from before the build ended: ask again, and
+      // keep the temporary places if that fails.
+      const fresh = await search();
+      if (fresh.ok) {
+        cf = fresh;
+        forgetTown();
+        townReady = true;
+        town = null;
+      }
+    }
+  } else if (cf.ok && (cf.settledEmpty || nothingOfOurs().length > 0)) {
+    // A town still being built can answer in part: ask for what it lacks. The
+    // Worker gives nothing for a town we hold.
+    const answer = await askTown(lat, lng, nothingOfOurs(), false);
+    if (answer?.coverageStatus !== 'ready' && answer?.placeId && answer.places && Object.keys(answer.places).length > 0) {
+      town = keepTown(answer.placeId, lat, lng, answer.places);
+    }
+  }
+
+  if (town) {
+    // Our own answer is empty or partial until the build ends, so it never
+    // replaces a type we are already showing. It does keep what Google cannot
+    // know: a brand or a kind.
+    const results: Record<string, NearbyPlace[]> = {};
+    const plain = plainTypes(requestedSearches);
+    let temporary = false;
+    for (const type of poiTypes) {
+      const ours = cf.results?.[type] ?? [];
+      const held = plain.includes(type)
+        ? townPlacesAround(town, type, lat, lng, radiusMeters, limitPerRequest)
+        : [];
+      if (held.length === 0) {
+        results[type] = ours;
+        continue;
+      }
+      temporary = true;
+      const narrowed = requestedSearches.some(r => r.type === type && (r.brand || r.attribute));
+      results[type] = narrowed ? mergeNearby(ours, held) : held;
+    }
+    // Nothing temporary showing where we have places of our own: that is an ordinary answer.
+    if (temporary || !cf.ok || cf.settledEmpty) {
+      return {
+        results,
+        source: 'cloudflare',
+        coverageStatus: 'building',
+        areaName: cf.placeName ?? null,
+        firstPlaces: true,
+      };
+    }
+  }
+
+  if (cf.ok && cf.results) {
     return {
       results: cf.results,
       source: 'cloudflare',
       coverageStatus: 'ready',
       areaName: cf.placeName ?? null,
       cloudflareSettledEmpty: cf.settledEmpty === true,
+      ...(townReady ? { townReady } : {}),
     };
   }
   throw cf.error ?? new Error('Brush POI search unavailable');
