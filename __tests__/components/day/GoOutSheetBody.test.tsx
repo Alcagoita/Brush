@@ -1289,6 +1289,44 @@ describe('one day per date, All day by default (KAN-596)', () => {
     expect(onDone).not.toHaveBeenCalled();
   });
 
+  it('a failed read at Keep saves nothing, and Keep stays to try again', async () => {
+    mockGetOutings.mockResolvedValueOnce([]).mockRejectedValueOnce(new Error('offline')).mockResolvedValue([]);
+    render(<Harness />);
+    await flush();
+    await choose(BELEM);
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    await flush();
+    expect(mockCreateOuting).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    await flush();
+    expect(mockCreateOuting).toHaveBeenCalledTimes(1);
+  });
+
+  it('editing a day onto a date another day holds: nothing is saved, the line offers that day', async () => {
+    const ahead = addLocalDays(todayISO(), 2)!;
+    const edited = day({ id: 'o-9', date: addLocalDays(todayISO(), 5)!, destination: 'Belém' });
+    mockGetOuting.mockResolvedValue(edited);
+    mockGetOutingTasks.mockResolvedValue([]);
+    mockGetOutings.mockResolvedValue([edited, day({ date: ahead })]);
+    function EditHarness() {
+      const goOut = useGoOut({ onDone, language: 'en', editOutingId: 'o-9' });
+      return <GoOutSheetBody goOut={goOut} />;
+    }
+    render(<EditHarness />);
+    await flush();
+    await flush();
+    // Its own date is free to keep.
+    expect(screen.queryByTestId('go-out-held')).toBeNull();
+    fireEvent.press(screen.getByLabelText(/change day/));
+    fireEvent.press(screen.getByTestId('mini-calendar-pick'));
+    expect(screen.getByTestId('go-out-held')).toBeTruthy();
+    expect(screen.queryByTestId('go-out-keep')).toBeNull();
+    expect(mockUpdateOuting).not.toHaveBeenCalled();
+  });
+
   it('an ended day, or one still live from yesterday, leaves today free', async () => {
     const yesterday = addLocalDays(todayISO(), -1)!;
     mockGetOutings.mockResolvedValue([

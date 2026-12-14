@@ -403,10 +403,9 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
   }, [counts, here, place]);
 
   // KAN-596: the day that already holds the chosen date (not the one edited).
-  const held = useMemo(
-    () => dayHolding(outings, date, todayISO(), new Date(), editOutingId),
-    [outings, date, editOutingId],
-  );
+  // Checked against the clock on every render, so a timed day whose hour
+  // passed while the sheet was open frees its date without a timer.
+  const held = dayHolding(outings, date, todayISO(), new Date(), editOutingId);
   const lang = language === 'pt-PT' ? 'pt-PT' : 'en';
   const heldText = held ? heldLine(held, todayISO(), lang, dayState(held, todayISO()) === 'live') : undefined;
   /** Opens the day that holds the date, to add to it instead (KAN-417's edit). */
@@ -415,21 +414,23 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
   }, [held]);
 
   const save = useCallback(async () => {
-    if (!place || !uid || saving || !loaded || held) { return; }
+    if (!place || !uid || saving || !loaded) { return; }
+    if (dayHolding(outings, date, todayISO(), new Date(), editOutingId)) { return; }
     setSaving(true);
     // KAN-596: read the days again, so a day kept elsewhere meanwhile (or one
-    // gone live) is never doubled. Nothing is made; the line offers its edit.
-    if (!editOutingId) {
-      try {
-        const fresh = await getOutings(uid);
-        if (dayHolding(fresh, date, todayISO(), new Date())) {
-          setOutings(fresh);
-          setSaving(false);
-          return;
-        }
-      } catch (err) {
-        console.warn('[useGoOut] days check failed', err);
+    // gone live) is never doubled, new or edited. Nothing is saved; the line
+    // offers its edit. A failed read saves nothing either: Keep stays to retry.
+    try {
+      const fresh = await getOutings(uid);
+      if (dayHolding(fresh, date, todayISO(), new Date(), editOutingId)) {
+        setOutings(fresh);
+        setSaving(false);
+        return;
       }
+    } catch (err) {
+      console.warn('[useGoOut] days check failed', err);
+      setSaving(false);
+      return;
     }
     // From the day's own date on, its place is the one it already had.
     const at = isPlaceLocked() && editPlace.current ? editPlace.current : place;
@@ -495,7 +496,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
       console.warn('[useGoOut] save failed', err);
       setSaving(false);
     }
-  }, [date, editOutingId, held, here, isPlaceLocked, language, lines, notifyMorning, offered, onDone, loaded, place, saving, ticked, timeWindow, uid]);
+  }, [date, editOutingId, here, isPlaceLocked, language, lines, notifyMorning, offered, onDone, loaded, outings, place, saving, ticked, timeWindow, uid]);
 
   return {
     query, setQuery, suggestions, selectPlace, selectArea, clearPlace,

@@ -812,6 +812,23 @@ describe('timed days (KAN-596)', () => {
     expect(result.current.hasDayToday).toBe(false);
   });
 
+  it('a close that fails at 13:00 is tried again at the next check', async () => {
+    jest.setSystemTime(new Date(`${TODAY}T12:00:00`));
+    mockGetOutings.mockResolvedValue([day({ window: 'morning', arrivedAt: stamp(9 * 3_600_000) })]);
+    const { result } = setup(north(200));
+    await waitFor(() => expect(result.current.state).toBe('live'));
+
+    jest.setSystemTime(new Date(`${TODAY}T13:05:00`));
+    mockEndOuting.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => { result.current.reloadIfNewDay(); });
+    await waitFor(() => expect(mockEndOuting).toHaveBeenCalledTimes(1));
+    expect(result.current.state).toBe('live');
+
+    await act(async () => { result.current.reloadIfNewDay(); });
+    await waitFor(() => expect(mockEndOuting).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.state).toBe('ended'));
+  });
+
   it('an All day day: 13:00 and 19:00 pass with no re-read and no end', async () => {
     jest.setSystemTime(new Date(`${TODAY}T12:00:00`));
     mockGetOutings.mockResolvedValue([day({ window: 'allDay', arrivedAt: stamp(1) })]);

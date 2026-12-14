@@ -152,6 +152,9 @@ export function useOutingDay(
   // KAN-532: days kept here before any read returned them (the unplanned
   // memory). A read that started earlier must not drop them.
   const keptLocally = useRef(new Set<string>());
+  // KAN-596: a read (and its closes) under way: a foreground check never
+  // starts a second one that would close the same days again.
+  const reading = useRef(false);
 
   const end = useCallback(async (outing: Outing, fix?: Coords) => {
     if (!uid || ending.current.has(outing.id)) { return; }
@@ -183,7 +186,7 @@ export function useOutingDay(
     const now = new Date();
     const nowDay = todayISO();
     setToday(nowDay);
-    setReadAt(now);
+    reading.current = true;
     try {
       const all = await getOutings(uid);
       // A day whose date (or, timed, whose hour) passed ends now; its open
@@ -192,6 +195,9 @@ export function useOutingDay(
       for (const outing of stale) {
         await endOuting(uid, outing.id);
       }
+      // Only a read whose closes all landed moves the clock on: a failed one
+      // is tried again at the next foreground check.
+      setReadAt(now);
       const closed = new Set(stale.map(o => o.id));
       const read = new Set(all.map(o => o.id));
       for (const id of read) { keptLocally.current.delete(id); }
@@ -219,6 +225,8 @@ export function useOutingDay(
       if (stale.length > 0) { await refreshTasks(); }
     } catch (err) {
       console.warn('[useOutingDay] load failed', err);
+    } finally {
+      reading.current = false;
     }
   }, [uid, refreshTasks]);
 
@@ -228,6 +236,7 @@ export function useOutingDay(
   // noticed the first time the app is open after it, never by a timer.
   const reloadIfNewDay = useCallback(() => {
     const now = new Date();
+    if (reading.current) { return; }
     const hourPassed = outings.some(o => !o.endedAt && isTimeOver(o, now) && !isTimeOver(o, readAt));
     if (todayISO() !== today || hourPassed) { void reload(); }
   }, [today, readAt, outings, reload]);
