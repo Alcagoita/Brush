@@ -125,6 +125,7 @@ jest.mock('../../src/services/analytics', () => ({ logTap: (...args: unknown[]) 
 // ─── Imports ──────────────────────────────────────────────────────────────────
 
 import SettingsScreen from '../../src/screens/SettingsScreen';
+import AppDialogHost from '../../src/components/AppDialogHost';
 import * as dialog from '../../src/services/dialog';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -485,12 +486,16 @@ describe('SettingsScreen — KAN-113: ACCOUNT section', () => {
     expect(screen.getByLabelText('Sign out')).toBeTruthy();
   });
 
-  it('asks before signing out', async () => {
-    const spy = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
-    await renderScreen();
+  it('asks before signing out, and Cancel closes without signing out', async () => {
+    render(<><SettingsScreen /><AppDialogHost /></>);
+    await act(async () => {});
     fireEvent.press(screen.getByLabelText('Sign out'));
-    expect(spy).toHaveBeenCalledWith(expect.objectContaining({ title: 'Sign out' }));
-    spy.mockRestore();
+    expect(screen.getByTestId('app-dialog')).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText('Cancel'));
+
+    expect(screen.queryByTestId('app-dialog')).toBeNull();
+    expect(mockLogout).not.toHaveBeenCalled();
   });
 
   it('calls logout when signing out is confirmed, and says so if it fails', async () => {

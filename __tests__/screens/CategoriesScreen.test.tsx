@@ -336,9 +336,10 @@ describe('CategoriesScreen — delete category', () => {
     await renderWith([CUSTOM_CATEGORY]);
     fireEvent.press(screen.getByRole('button', { name: 'Delete Shopping' }));
 
-    action('Delete')?.onPress?.();
+    await act(async () => { action('Delete')?.onPress?.(); });
 
     expect(mockDeleteCategory).toHaveBeenCalledWith('test-uid', 'custom-1');
+    expect(screen.queryByText('Shopping')).toBeNull();
   });
 
   it('does not call deleteCategory when the user keeps it', async () => {
