@@ -3,6 +3,7 @@ import {
   addDoc,
   getDoc,
   getDocs,
+  getDocsFromCache,
   getDocsFromServer,
   updateDoc,
   deleteDoc,
@@ -295,6 +296,14 @@ export function filterActiveTasksForDate(tasks: Task[], today: string): Task[] {
     && (!task.tripStartDate || task.tripStartDate <= today));
 }
 
+function activeTasksQuery(uid: string) {
+  return query(
+    tasksRef(uid),
+    where('done', '==', false),
+    orderBy('createdAt', 'asc'),
+  );
+}
+
 /**
  * Resolves the active task list for the device's current local calendar day.
  *
@@ -306,15 +315,20 @@ export async function ensureCurrentDay(
   uid: string,
   today: string = todayISO(),
 ): Promise<CurrentDayTasks> {
-  const activeQuery = query(
-    tasksRef(uid),
-    where('done', '==', false),
-    orderBy('createdAt', 'asc'),
-  );
-  const snap = await getDocs(activeQuery);
+  const snap = await getDocs(activeTasksQuery(uid));
   const tasks = sortTasksByCreatedAt(filterActiveTasksForDate(mapTaskDocs(snap), today));
 
   return { tasks, persistence: Promise.resolve() };
+}
+
+/**
+ * KAN-611: the same list from the phone's own copy, without asking the server.
+ * `getDocs` asks the server first and can take longer than Today waits on a weak
+ * signal. Empty when the phone holds nothing.
+ */
+export async function getSavedActiveTasks(uid: string, today: string = todayISO()): Promise<Task[]> {
+  const snap = await getDocsFromCache(activeTasksQuery(uid));
+  return sortTasksByCreatedAt(filterActiveTasksForDate(mapTaskDocs(snap), today));
 }
 
 /**

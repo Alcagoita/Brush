@@ -21,6 +21,7 @@ import { AppState } from 'react-native';
 import {
   getCategories,
   ensureCurrentDay,
+  getSavedActiveTasks,
   getUserPreferences,
   getPoiPreferencesMap,
   getUser,
@@ -224,6 +225,22 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     const accuracyGeneration = highAccuracyGeneration();
 
     try {
+      // KAN-611: with nothing on screen, show the phone's copy without waiting
+      // for the server, so a weak signal never leaves the list empty.
+      let serverAnswered = false;
+      if (latestTasksRef.current.length === 0) {
+        getSavedActiveTasks(uid, currentDayRef.current)
+          .then(saved => {
+            if (isStale() || serverAnswered || saved.length === 0) { return; }
+            latestTasksRef.current = saved;
+            setTasks(saved);
+            setError(null);
+            setIsLoading(false);
+          })
+          .catch(err => console.warn('[useTodayScreenData] saved tasks read failed', err));
+      }
+
+      const tasksRead = ensureCurrentDay(uid, currentDayRef.current);
       const [
         fetchedTasksResult,
         userDataResult,
@@ -236,7 +253,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
         fetchedTripsResult,
         fetchedMallSnapshotResult,
       ] = await Promise.allSettled([
-        withTimeout(ensureCurrentDay(uid, currentDayRef.current), 'tasks'),
+        withTimeout(tasksRead, 'tasks'),
         withTimeout(getUser(uid), 'user'),
         withTimeout(getUserPreferences(uid), 'userPrefs'),
         withTimeout(getPoiPreferencesMap(uid), 'poiPrefs'),
@@ -262,12 +279,21 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       logFetchFailure('mallSnapshot', fetchedMallSnapshotResult);
 
       // KAN-550: a failed read (offline, timeout) never replaces tasks already
-      // on screen. getDocs serves Firestore's offline cache, so a rejection
-      // here means there is truly nothing to show only when the list is empty.
+      // on screen, the phone's copy read above included (KAN-611).
       if (fetchedTasksResult.status === 'fulfilled') {
+        serverAnswered = true;
         setTasks(fetchedTasksResult.value.tasks);
-      } else if (latestTasksRef.current.length === 0) {
-        setError(TASKS_LOAD_ERROR);
+      } else {
+        if (latestTasksRef.current.length === 0) {
+          setError(TASKS_LOAD_ERROR);
+        }
+        // Timed out, not given up: a late answer still replaces what is shown.
+        tasksRead.then(late => {
+          if (isStale()) { return; }
+          serverAnswered = true;
+          setTasks(late.tasks);
+          setError(null);
+        }).catch(() => {});
       }
 
       const categories = categoriesResult.status === 'fulfilled'

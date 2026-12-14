@@ -32,6 +32,7 @@ const mockSetLearnedPlaces           = jest.fn();
 const mockSetActiveTrips             = jest.fn();
 const mockSetMallSnapshot            = jest.fn();
 const mockSetHomeLocation            = jest.fn();
+const mockGetSavedActiveTasks = jest.fn();
 const mockClearBootData = jest.fn();
 let mockBootData: any = null;
 
@@ -46,6 +47,7 @@ jest.mock('../../src/services/firestore', () => ({
   setHighAccuracyUntilPref: jest.fn().mockResolvedValue(undefined),
   getTasksForDate:      (...args: unknown[]) => mockGetTasksForDate(...args),
   ensureCurrentDay:     (...args: unknown[]) => mockEnsureCurrentDay(...args),
+  getSavedActiveTasks:  (...args: unknown[]) => mockGetSavedActiveTasks(...args),
   filterActiveTasksForDate: (tasks: any[], today: string) => tasks.filter(task =>
     !task.done && (!task.scheduledDate || task.scheduledDate >= today),
   ),
@@ -229,6 +231,7 @@ const POI_TASK = {
 // ─── Helper ───────────────────────────────────────────────────────────────────
 
 function setupDefaults() {
+  mockGetSavedActiveTasks.mockResolvedValue([]);
   mockGetTasksForDate.mockResolvedValue([]);
   mockEnsureCurrentDay.mockImplementation(async (uid: string) => ({
     tasks: await mockGetTasksForDate(uid, '2026-06-15'),
@@ -391,6 +394,70 @@ describe('useTodayScreen — one-shot fetch', () => {
     await act(async () => {});
 
     expect(result.current.tasks.map(task => task.id)).toEqual(['undated', 'today']);
+  });
+});
+
+describe('useTodayScreen — the phone\'s copy first (KAN-611)', () => {
+  const SAVED = { ...TASK, id: 'saved' };
+  const FRESH = { ...TASK, id: 'fresh' };
+  const answer = (tasks: unknown[]) => ({ tasks, persistence: Promise.resolve() });
+
+  it('shows the saved tasks while the server has not answered', async () => {
+    mockGetSavedActiveTasks.mockResolvedValue([SAVED]);
+    mockEnsureCurrentDay.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+
+    expect(result.current.tasks).toEqual([SAVED]);
+    expect(result.current.isLoading).toBe(false);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('keeps them past the timeout, and takes the late answer', async () => {
+    jest.useFakeTimers();
+    try {
+      mockGetSavedActiveTasks.mockResolvedValue([SAVED]);
+      let resolve: (value: unknown) => void = () => {};
+      mockEnsureCurrentDay.mockReturnValue(new Promise(r => { resolve = r; }));
+      const { result } = renderHook(() => useTodayScreen(UID));
+      await act(async () => {});
+      await act(async () => { jest.advanceTimersByTime(5_000); });
+
+      expect(result.current.tasks).toEqual([SAVED]);
+      expect(result.current.error).toBeNull();
+
+      await act(async () => { resolve(answer([FRESH])); });
+      expect(result.current.tasks).toEqual([FRESH]);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('with nothing saved, a late answer replaces the error', async () => {
+    jest.useFakeTimers();
+    try {
+      let resolve: (value: unknown) => void = () => {};
+      mockEnsureCurrentDay.mockReturnValue(new Promise(r => { resolve = r; }));
+      const { result } = renderHook(() => useTodayScreen(UID));
+      await act(async () => {});
+      await act(async () => { jest.advanceTimersByTime(5_000); });
+      expect(result.current.error).toBe('Could not load tasks. Check your connection.');
+
+      await act(async () => { resolve(answer([FRESH])); });
+      expect(result.current.tasks).toEqual([FRESH]);
+      expect(result.current.error).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('a failed saved read still asks the server', async () => {
+    mockGetSavedActiveTasks.mockRejectedValue(new Error('cache'));
+    mockGetTasksForDate.mockResolvedValue([FRESH]);
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+
+    expect(result.current.tasks).toEqual([FRESH]);
   });
 });
 
