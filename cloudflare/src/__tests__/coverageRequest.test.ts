@@ -128,6 +128,10 @@ function createFakeDb(
           if (trimmed.startsWith('SELECT * FROM place WHERE place_id = ?')) {
             return (rows.get(args[0] as string) ?? null) as T | null;
           }
+          // KAN-610's emails read the town; these tests send none.
+          if (trimmed.startsWith('SELECT place.place_id, place.name') || trimmed.startsWith('SELECT name, country_code FROM place')) {
+            return null;
+          }
           if (trimmed.startsWith('SELECT * FROM country WHERE country_code = ?')) {
             return (countryRows.get(args[0] as string) ?? null) as T | null;
           }
@@ -212,6 +216,12 @@ function createFakeDb(
             const row = rows.get(placeId);
             if (!row || row.status !== 'none') return { meta: { changes: 0 } };
             row.status = 'mapping';
+            return { meta: { changes: 1 } };
+          }
+          if (trimmed.startsWith('UPDATE place SET last_failure_stage = ?')) {
+            const row = rows.get(args[3] as string);
+            if (!row) return { meta: { changes: 0 } };
+            Object.assign(row, { last_failure_stage: args[0], last_failure_error: args[1], last_failed_at: args[2] });
             return { meta: { changes: 1 } };
           }
           if (trimmed.startsWith("UPDATE place SET status = 'none' WHERE place_id = ? AND status = 'mapping'")) {
@@ -1332,7 +1342,7 @@ describe('POST /coverage/request — first places (KAN-605)', () => {
     const response = await worker.fetch(ask({ Authorization: 'Bearer t' }, ['cafe', 'nonsense', 'toString', 'cafe']), value);
 
     expect(await response.json()).toMatchObject({ coverageStatus: 'building', places: PLACES });
-    expect(town.forTypes).toHaveBeenCalledWith(['cafe'], 38.79, -9.38, expect.any(String));
+    expect(town.forTypes).toHaveBeenCalledWith(['cafe'], 38.79, -9.38, expect.any(String), expect.any(String));
   });
 
   it('sends the lookup and Google three decimals, never the exact position', async () => {
@@ -1344,7 +1354,7 @@ describe('POST /coverage/request — first places (KAN-605)', () => {
       body: JSON.stringify({ lat: 38.790449, lng: -9.380751, types: ['cafe'] }),
     }), value);
 
-    expect(town.forTypes).toHaveBeenCalledWith(['cafe'], 38.79, -9.381, expect.any(String));
+    expect(town.forTypes).toHaveBeenCalledWith(['cafe'], 38.79, -9.381, expect.any(String), expect.any(String));
     const lookups = vi.mocked(globalThis.fetch).mock.calls.map(([input]) => String(input)).join(' ');
     expect(lookups).toContain('lat=38.79');
     expect(lookups).not.toContain('38.790449');

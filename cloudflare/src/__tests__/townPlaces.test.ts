@@ -12,6 +12,7 @@ function fakeState() {
     get: async (key: string) => data.get(key),
     put: async (key: string, value: unknown) => { data.set(key, value); },
     deleteAll: async () => { data.clear(); },
+    list: async ({ prefix }: { prefix: string }) => new Map([...data].filter(([key]) => key.startsWith(prefix))),
     getAlarm: async () => alarm,
     setAlarm: async (at: number) => { alarm = at; },
     deleteAlarm: async () => { alarm = null; },
@@ -20,7 +21,7 @@ function fakeState() {
 }
 
 function town() {
-  const budget = { reserve: vi.fn(async (wanted: number, _newTown: boolean) => wanted), refuse: vi.fn(async () => {}) };
+  const budget = { reserve: vi.fn(async (wanted: number, _newTown: boolean, _town?: string) => wanted), refuse: vi.fn(async () => {}) };
   const env = { GOOGLE_PLACES_API_KEY: 'k', TOWN_PLACES: { getByName: () => budget } } as unknown as TownPlacesEnv;
   const { state, data } = fakeState();
   return { places: new TownPlaces(state, env), budget, data };
@@ -146,6 +147,23 @@ describe('TownPlaces', () => {
 
     await expect(places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1')).resolves.toEqual({});
     expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it('counts the calls of each town apart, for the admin page (KAN-610)', async () => {
+    const { places } = town();
+    await places.reserve(3, true, 'osm-relation-1');
+    await places.reserve(2, true, 'osm-relation-2');
+    await places.reserve(1, false, 'osm-relation-1');
+    await expect(places.usage()).resolves.toMatchObject({
+      calls: 6, townsToday: 2, byTown: { 'osm-relation-1': 4, 'osm-relation-2': 2 },
+    });
+  });
+
+  it('asks the budget for this town by name', async () => {
+    google(1);
+    const { places, budget } = town();
+    await places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1', 'osm-relation-9');
+    expect(budget.reserve).toHaveBeenCalledWith(1, true, 'osm-relation-9');
   });
 
   it('grants no more than the month has left', async () => {
