@@ -555,6 +555,11 @@ const en = {
     keptLater: (date: string, place: string) => `${date} in ${place}. It waits in Places I know.`,
     // KAN-567: only when Keep really started learning a place the app didn't know.
     keptLearning: (day: string, place: string) => `${day} in ${place}. I'll get to know it before then.`,
+    /** KAN-596 — the date already has a day out: one line, its tap edits that day. */
+    heldLive:     (place: string) => `You're on ${place} today. Add to it?`,
+    heldToday:    (place: string) => `You already have ${place} today. Add to it?`,
+    heldTomorrow: (place: string) => `You already have ${place} tomorrow. Add to it?`,
+    heldOn:       (place: string, day: string) => `You already have ${place} on ${day}. Add to it?`,
     /** KAN-530 — the days before: one quiet row on Today. */
     rowOn:       (place: string, weekday: string) => `${place} on ${weekday}`,
     rowTomorrow: (place: string) => `${place} tomorrow`,
@@ -2105,6 +2110,11 @@ const ptPT: typeof en = {
     keptLater: (date: string, place: string) => `${place}, ${date.charAt(0).toLowerCase()}${date.slice(1)}. Fica à espera em Sítios que conheço.`,
     // "a zona": a pronoun would have to agree with the place name.
     keptLearning: (day: string, place: string) => `${place}, ${day.charAt(0).toLowerCase()}${day.slice(1)}. Vou conhecer a zona antes disso.`,
+    // KAN-596. The name first, never after "em" (owner, 2026-12-07).
+    heldLive:     (place: string) => `${place}, hoje. Já lá estás. Acrescentar?`,
+    heldToday:    (place: string) => `Já tens ${place} hoje. Acrescentar?`,
+    heldTomorrow: (place: string) => `Já tens ${place} amanhã. Acrescentar?`,
+    heldOn:       (place: string, day: string) => `Já tens ${place} ${/^(s[áa]bado|domingo)/i.test(day) ? 'no' : 'na'} ${day}. Acrescentar?`,
     rowOn:       (place: string, weekday: string) => `${place} ${/^(s[áa]bado|domingo)/i.test(weekday) ? 'no' : 'na'} ${weekday}`,
     rowTomorrow: (place: string) => `${place} amanhã`,
     rowToday:    (place: string) => `${place} hoje`,

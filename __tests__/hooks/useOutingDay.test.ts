@@ -784,3 +784,62 @@ it('a read that started before a day was kept here does not drop it (KAN-532 rev
   await act(async () => { await result.current.reload(); });
   expect(result.current.outings.map(o => o.destination)).toEqual(['Sintra (read)']);
 });
+
+// ─── KAN-596: a timed day ends when its time is over ────────────────────────
+
+describe('timed days (KAN-596)', () => {
+  it('a morning day arrived at: live at 12:59; the first check after 13:00 ends it into its memory', async () => {
+    jest.setSystemTime(new Date(`${TODAY}T12:59:00`));
+    mockGetOutings.mockResolvedValue([day({ window: 'morning', arrivedAt: stamp(9 * 3_600_000) })]);
+    const { result } = setup(north(200));
+    await waitFor(() => expect(result.current.state).toBe('live'));
+
+    jest.setSystemTime(new Date(`${TODAY}T13:05:00`));
+    await act(async () => { result.current.reloadIfNewDay(); });
+    await waitFor(() => expect(mockEndOuting).toHaveBeenCalledWith('uid-1', 'o-1'));
+    // Its open lines went home: the list is read again.
+    expect(refreshTasks).toHaveBeenCalled();
+    await waitFor(() => expect(result.current.state).toBe('ended'));
+    expect(result.current.day?.id).toBe('o-1');
+  });
+
+  it('a morning day never arrived at: over after 13:00, with no memory', async () => {
+    jest.setSystemTime(new Date(`${TODAY}T13:05:00`));
+    mockGetOutings.mockResolvedValue([day({ window: 'morning' })]);
+    const { result } = setup(north(10_000));
+    await waitFor(() => expect(mockEndOuting).toHaveBeenCalledWith('uid-1', 'o-1'));
+    expect(result.current.day).toBeNull();
+    expect(result.current.hasDayToday).toBe(false);
+  });
+
+  it('a close that fails at 13:00 is tried again at the next check', async () => {
+    jest.setSystemTime(new Date(`${TODAY}T12:00:00`));
+    mockGetOutings.mockResolvedValue([day({ window: 'morning', arrivedAt: stamp(9 * 3_600_000) })]);
+    const { result } = setup(north(200));
+    await waitFor(() => expect(result.current.state).toBe('live'));
+
+    jest.setSystemTime(new Date(`${TODAY}T13:05:00`));
+    mockEndOuting.mockRejectedValueOnce(new Error('offline'));
+    await act(async () => { result.current.reloadIfNewDay(); });
+    await waitFor(() => expect(mockEndOuting).toHaveBeenCalledTimes(1));
+    expect(result.current.state).toBe('live');
+
+    await act(async () => { result.current.reloadIfNewDay(); });
+    await waitFor(() => expect(mockEndOuting).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.state).toBe('ended'));
+  });
+
+  it('an All day day: 13:00 and 19:00 pass with no re-read and no end', async () => {
+    jest.setSystemTime(new Date(`${TODAY}T12:00:00`));
+    mockGetOutings.mockResolvedValue([day({ window: 'allDay', arrivedAt: stamp(1) })]);
+    const { result } = setup(north(200));
+    await waitFor(() => expect(result.current.state).toBe('live'));
+    const reads = mockGetOutings.mock.calls.length;
+
+    jest.setSystemTime(new Date(`${TODAY}T19:30:00`));
+    await act(async () => { result.current.reloadIfNewDay(); });
+    expect(mockGetOutings).toHaveBeenCalledTimes(reads);
+    expect(mockEndOuting).not.toHaveBeenCalled();
+    expect(result.current.state).toBe('live');
+  });
+});

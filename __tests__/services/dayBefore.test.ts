@@ -4,7 +4,7 @@
  */
 import { setCopyLanguage } from '../../src/constants/copy';
 import {
-  DAY_SOON_DAYS, dayBeforeRow, keptLine, morningFireAt, upcomingDay,
+  DAY_SOON_DAYS, dayBeforeRow, heldLine, keptLine, morningFireAt, upcomingDay,
 } from '../../src/services/dayBefore';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
 import type { Outing } from '../../src/types';
@@ -110,5 +110,23 @@ describe('keptLine (KAN-573): Keep says where the day went', () => {
     expect(keptLine('Belém', '2026-12-20', false, TODAY, 'pt-PT')).toBe('Belém, domingo, 20 de dezembro. Fica à espera em Sítios que conheço.');
     // KAN-567: "a zona", never a pronoun that must agree with the name.
     expect(keptLine('Ericeira', '2026-12-05', false, TODAY, 'pt-PT', true)).toBe('Ericeira, sábado. Vou conhecer a zona antes disso.');
+  });
+});
+
+describe('heldLine (KAN-596)', () => {
+  it('"You\'re on" only once arrived; a waiting day is one you already have', () => {
+    expect(heldLine(day('a', TODAY), TODAY, 'en', true)).toBe("You're on Belém today. Add to it?");
+    expect(heldLine(day('a', TODAY), TODAY, 'en', false)).toBe('You already have Belém today. Add to it?');
+    expect(heldLine(day('a', '2026-12-03'), TODAY, 'en', false)).toBe('You already have Belém tomorrow. Add to it?');
+    expect(heldLine(day('a', '2026-12-05'), TODAY, 'en', false)).toBe('You already have Belém on Saturday. Add to it?');
+    expect(heldLine(day('a', '2026-12-19'), TODAY, 'en', false)).toBe('You already have Belém on Saturday 19 December. Add to it?');
+  });
+
+  it('pt-PT: the name first, never after "em"; no/na by the weekday', () => {
+    setCopyLanguage('pt-PT');
+    expect(heldLine(day('a', TODAY), TODAY, 'pt-PT', true)).toBe('Belém, hoje. Já lá estás. Acrescentar?');
+    expect(heldLine(day('a', TODAY), TODAY, 'pt-PT', false)).toBe('Já tens Belém hoje. Acrescentar?');
+    expect(heldLine(day('a', '2026-12-05'), TODAY, 'pt-PT', false)).toBe('Já tens Belém no sábado. Acrescentar?');
+    expect(heldLine(day('a', '2026-12-04'), TODAY, 'pt-PT', false)).toBe('Já tens Belém na sexta-feira. Acrescentar?');
   });
 });
