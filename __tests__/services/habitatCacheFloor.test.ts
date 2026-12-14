@@ -95,3 +95,15 @@ describe('KAN-475 haircut search in the offline cache', () => {
     expect(result).not.toHaveProperty('nail_salon');
   });
 });
+
+describe('café search in the offline cache', () => {
+  it('lists a bakery once for a café, even when it is stored under both types', () => {
+    upsertPlace({ poiType: 'bakery', name: 'Padaria Sol', ...AT, source: { overture: 'ov-sol' } });
+    upsertPlace({ poiType: 'cafe', name: 'Padaria Sol', ...AT, source: { overture: 'ov-sol' } });
+
+    const result = queryHabitatCache(AT.lat, AT.lng, ['cafe', 'bakery'], 200);
+
+    expect(result.cafe.map(place => place.name)).toEqual(['Padaria Sol']);
+    expect(result.bakery.map(place => place.name)).toEqual(['Padaria Sol']);
+  });
+});

@@ -77,8 +77,11 @@ INSERT OR IGNORE INTO type_relation (search_type, include_type) VALUES
   ('post_office', 'post'),
   ('cafe', 'cafe'),
   ('cafe', 'coffee_shop'),
+  -- Owner, 2026-12-14: a café search takes bakeries. Not the other way round.
+  ('cafe', 'bakery'),
   ('coffee_shop', 'coffee_shop'),
   ('coffee_shop', 'cafe'),
+  ('coffee_shop', 'bakery'),
   -- KAN-432: buying cigarettes is a composite errand. Tobacco/vape shops
   -- are classified as lottery alongside their store kind; cafés and lottery
   -- counters are useful answers too. Specialist cigar shops stay separate.

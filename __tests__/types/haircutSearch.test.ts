@@ -19,7 +19,8 @@ describe('KAN-475 haircut search type', () => {
   it('searches barbershops and hairdressers; every other type searches itself', () => {
     expect(searchTypesFor('haircut')).toEqual(['barber', 'hairdresser']);
     expect(searchTypesFor('barber')).toEqual(['barber']);
-    expect(searchTypesFor('cafe')).toEqual(['cafe']);
+    expect(searchTypesFor('cafe')).toEqual(['cafe', 'bakery']);
+    expect(searchTypesFor('bakery')).toEqual(['bakery']);
   });
 
   it('groups barber and hairdresser under haircut, and nothing else', () => {

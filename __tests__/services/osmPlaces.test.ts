@@ -264,6 +264,18 @@ describe('searchOsmPlaces', () => {
   });
 });
 
+describe('searchOsmPlaces — a café search takes bakeries', () => {
+  it('asks for both and files the bakery under café, nearest first', async () => {
+    mockOverpassResponse([
+      { id: 1, lat: 0.0009, lon: 0, tags: { amenity: 'cafe', name: 'Café' } },
+      { id: 2, lat: 0.0001, lon: 0, tags: { shop: 'bakery', name: 'Padaria' } },
+    ]);
+    const result = await searchOsmPlaces(ORIGIN.lat, ORIGIN.lng, ['cafe'], 5000);
+    expect(result.cafe.map(place => place.name)).toEqual(['Padaria', 'Café']);
+    expect(Object.keys(result)).toEqual(['cafe']);
+  });
+});
+
 describe('searchOsmPlacesStrict (KAN-234 trip downloads)', () => {
   it('preserves the HTTP status after both endpoints reject the request', async () => {
     mockFetch.mockResolvedValue({ ok: false, status: 400 });

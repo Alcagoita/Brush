@@ -982,10 +982,12 @@ export function queryHabitatCache(
         closeMin:           row.close_min ?? null,
       };
       for (const poiType of requestersByRowType.get(row.poi_type) ?? []) {
-        // A place carrying both expanded types is one place, listed once.
+        // A place carrying both expanded types is one place, listed once. It has
+        // one row per type, so it is known by name and position, not row id.
         const seen = seenByType.get(poiType)!;
-        if (!seen.has(place.placeId)) {
-          seen.add(place.placeId);
+        const samePlace = `${place.name}|${place.lat.toFixed(5)}|${place.lng.toFixed(5)}`;
+        if (!seen.has(samePlace)) {
+          seen.add(samePlace);
           result[poiType].push(place);
         }
       }

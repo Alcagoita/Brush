@@ -279,9 +279,18 @@ export const POI_SEARCH_TYPES: Partial<Record<PoiType, readonly PoiType[]>> = {
   haircut: ['barber', 'hairdresser'],
 };
 
-/** The place types a task of `type` is solved at: itself, or its expansion. */
+/**
+ * Types that keep their own places and are solved at another type's too: a
+ * bakery answers a café task (owner, 2026-12-14), never the other way round.
+ * The Worker's `type_relation` says the same for what it serves.
+ */
+export const POI_ALSO_SEARCH: Partial<Record<PoiType, readonly PoiType[]>> = {
+  cafe: ['bakery'],
+};
+
+/** The place types a task of `type` is solved at: its expansion, or itself and any it also takes. */
 export function searchTypesFor(type: string): readonly string[] {
-  return POI_SEARCH_TYPES[type as PoiType] ?? [type];
+  return POI_SEARCH_TYPES[type as PoiType] ?? [type, ...(POI_ALSO_SEARCH[type as PoiType] ?? [])];
 }
 
 /**
