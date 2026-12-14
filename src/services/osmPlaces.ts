@@ -259,10 +259,10 @@ export async function searchOsmPlaces(
     const found = await fetchOsmPlaces(lat, lng, asked, radiusMeters, timeoutMs, true);
     const result: Record<string, OsmPlace[]> = {};
     for (const poiType of poiTypes) {
-      result[poiType] = also(poiType).length === 0
-        ? found[poiType]
-        : [found[poiType], ...also(poiType).map(type => found[type])].flat()
-          .sort((a, b) => a.distanceMeters - b.distanceMeters);
+      // An element tagged both café and bakery can come back under each.
+      const merged = [found[poiType], ...also(poiType).map(type => found[type])].flat();
+      result[poiType] = [...new Map(merged.map(place => [place.osmId, place])).values()]
+        .sort((a, b) => a.distanceMeters - b.distanceMeters);
     }
     return result;
   } catch {

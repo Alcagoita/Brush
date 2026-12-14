@@ -947,7 +947,7 @@ export function queryHabitatCache(
       }
     }
     const rowTypes = [...requestersByRowType.keys()];
-    const seenByType = new Map(poiTypes.map(poiType => [poiType, new Set<string>()]));
+    const seenByType = new Map(poiTypes.map(poiType => [poiType, new Map<string, (string | null)[]>()]));
     const placeholders = rowTypes.map(() => '?').join(',');
     const rows = database.getAllSync<HabitatRow>(
       `SELECT * FROM habitat_places
@@ -983,11 +983,13 @@ export function queryHabitatCache(
       };
       for (const poiType of requestersByRowType.get(row.poi_type) ?? []) {
         // A place carrying both expanded types is one place, listed once. It has
-        // one row per type, so it is known by name and position, not row id.
+        // one row per type, so it is known by name and position, not row id;
+        // two different known floors are two places.
         const seen = seenByType.get(poiType)!;
         const samePlace = `${place.name}|${place.lat.toFixed(5)}|${place.lng.toFixed(5)}`;
-        if (!seen.has(samePlace)) {
-          seen.add(samePlace);
+        const floors = seen.get(samePlace) ?? [];
+        if (!floors.some(floor => floor == null || place.floor == null || floor === place.floor)) {
+          seen.set(samePlace, [...floors, place.floor ?? null]);
           result[poiType].push(place);
         }
       }

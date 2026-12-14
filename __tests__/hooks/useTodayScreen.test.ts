@@ -33,6 +33,7 @@ const mockSetActiveTrips             = jest.fn();
 const mockSetMallSnapshot            = jest.fn();
 const mockSetHomeLocation            = jest.fn();
 const mockGetSavedActiveTasks = jest.fn();
+const mockGetSavedUserPreferences = jest.fn();
 const mockClearBootData = jest.fn();
 let mockBootData: any = null;
 
@@ -48,6 +49,7 @@ jest.mock('../../src/services/firestore', () => ({
   getTasksForDate:      (...args: unknown[]) => mockGetTasksForDate(...args),
   ensureCurrentDay:     (...args: unknown[]) => mockEnsureCurrentDay(...args),
   getSavedActiveTasks:  (...args: unknown[]) => mockGetSavedActiveTasks(...args),
+  getSavedUserPreferences: (...args: unknown[]) => mockGetSavedUserPreferences(...args),
   filterActiveTasksForDate: (tasks: any[], today: string) => tasks.filter(task =>
     !task.done && (!task.scheduledDate || task.scheduledDate >= today),
   ),
@@ -232,6 +234,7 @@ const POI_TASK = {
 
 function setupDefaults() {
   mockGetSavedActiveTasks.mockResolvedValue([]);
+  mockGetSavedUserPreferences.mockResolvedValue({});
   mockGetTasksForDate.mockResolvedValue([]);
   mockEnsureCurrentDay.mockImplementation(async (uid: string) => ({
     tasks: await mockGetTasksForDate(uid, '2026-06-15'),
@@ -446,6 +449,43 @@ describe('useTodayScreen — the phone\'s copy first (KAN-611)', () => {
       await act(async () => { resolve(answer([FRESH])); });
       expect(result.current.tasks).toEqual([FRESH]);
       expect(result.current.error).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it.each([
+    ['switched off', () => mockGetSavedUserPreferences.mockResolvedValue({ notif_nearby_enabled: false })],
+    ['not on the phone', () => mockGetSavedUserPreferences.mockRejectedValue(new Error('cache'))],
+  ])('keeps nearby notifications off before showing saved tasks (%s)', async (_case, arrange) => {
+    const notif = jest.requireMock('../../src/services/proximity').updateNotifNearbyEnabled as jest.Mock;
+    notif.mockClear();
+    arrange();
+    mockGetSavedActiveTasks.mockResolvedValue([SAVED]);
+    mockEnsureCurrentDay.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+
+    expect(result.current.tasks).toEqual([SAVED]);
+    expect(notif.mock.calls).toEqual([[false]]);
+  });
+
+  it('keeps a brush made while another read was still pending', async () => {
+    jest.useFakeTimers();
+    try {
+      // The server answers the tasks at once; the points read never does.
+      mockGetTotalPoints.mockReturnValue(new Promise(() => {}));
+      let resolve: (value: unknown) => void = () => {};
+      mockEnsureCurrentDay.mockReturnValue(new Promise(r => { resolve = r; }));
+      mockGetSavedActiveTasks.mockResolvedValue([SAVED]);
+      const { result } = renderHook(() => useTodayScreen(UID));
+      await act(async () => {});
+      await act(async () => { resolve(answer([SAVED, FRESH])); });
+
+      await act(async () => { await result.current.handleToggle('saved', true); });
+      await act(async () => { jest.advanceTimersByTime(5_000); });
+
+      expect(result.current.tasks.map(t => [t.id, t.done])).toEqual([['saved', true], ['fresh', false]]);
     } finally {
       jest.useRealTimers();
     }

@@ -22,6 +22,7 @@ import {
   getCategories,
   ensureCurrentDay,
   getSavedActiveTasks,
+  getSavedUserPreferences,
   getUserPreferences,
   getPoiPreferencesMap,
   getUser,
@@ -52,6 +53,24 @@ function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
     ),
   ]);
 }
+
+/**
+ * KAN-611: a server answer replaces the list, except the rows the user changed
+ * while it was on its way (a brush takes the task out of the server's list).
+ */
+function keepLocalChanges(server: Task[], current: Task[], shown: Map<string, Task>): Task[] {
+  const changed = new Map(
+    current.filter(t => shown.has(t.id) && shown.get(t.id) !== t).map(t => [t.id, t]),
+  );
+  if (changed.size === 0) { return server; }
+  const inServer = new Set(server.map(t => t.id));
+  return [
+    ...server.map(t => changed.get(t.id) ?? t),
+    ...[...changed.values()].filter(t => !inServer.has(t.id)),
+  ].sort((a, b) => (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0));
+}
+
+const byId = (tasks: Task[]) => new Map(tasks.map(t => [t.id, t]));
 
 function logFetchFailure(label: string, result: PromiseSettledResult<unknown>) {
   if (result.status === 'rejected') {
@@ -228,10 +247,24 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       // KAN-611: with nothing on screen, show the phone's copy without waiting
       // for the server, so a weak signal never leaves the list empty.
       let serverAnswered = false;
+      // The rows as last shown: one that differs later was changed by the user.
+      let shown = byId(latestTasksRef.current);
+      const applyServerTasks = (server: Task[]) => {
+        serverAnswered = true;
+        setTasks(prev => keepLocalChanges(server, prev, shown));
+      };
       if (latestTasksRef.current.length === 0) {
         getSavedActiveTasks(uid, currentDayRef.current)
-          .then(saved => {
+          .then(async saved => {
             if (isStale() || serverAnswered || saved.length === 0) { return; }
+            const prefs = await getSavedUserPreferences(uid).catch(() => null);
+            if (isStale() || serverAnswered) { return; }
+            // Before the tasks reach the proximity engine, so a switched-off
+            // notification stays off. With no saved copy, hold both until the
+            // server answers.
+            updateNotifNearbyEnabled(prefs ? prefs.notif_nearby_enabled ?? true : false);
+            updateExitPromptPref(prefs ? prefs.exitPrompt ?? true : false);
+            shown = byId(saved);
             latestTasksRef.current = saved;
             setTasks(saved);
             setError(null);
@@ -281,8 +314,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       // KAN-550: a failed read (offline, timeout) never replaces tasks already
       // on screen, the phone's copy read above included (KAN-611).
       if (fetchedTasksResult.status === 'fulfilled') {
-        serverAnswered = true;
-        setTasks(fetchedTasksResult.value.tasks);
+        applyServerTasks(fetchedTasksResult.value.tasks);
       } else {
         if (latestTasksRef.current.length === 0) {
           setError(TASKS_LOAD_ERROR);
@@ -290,8 +322,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
         // Timed out, not given up: a late answer still replaces what is shown.
         tasksRead.then(late => {
           if (isStale()) { return; }
-          serverAnswered = true;
-          setTasks(late.tasks);
+          applyServerTasks(late.tasks);
           setError(null);
         }).catch(() => {});
       }

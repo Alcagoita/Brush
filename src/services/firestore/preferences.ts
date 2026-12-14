@@ -9,7 +9,7 @@
  * /users/{uid}/userPreferences/prefs.
  */
 
-import { getDoc, setDoc, updateDoc, serverTimestamp, deleteField } from '@react-native-firebase/firestore';
+import { getDoc, getDocFromCache, setDoc, updateDoc, serverTimestamp, deleteField } from '@react-native-firebase/firestore';
 import type { User, UserPreferences } from '../../types';
 import { userRef, userPrefsRef, tripOfferMemoryRef } from './refs';
 import type { TripOfferMemory } from '../tripOffer';
@@ -82,6 +82,14 @@ export async function getUserPreferences(
   uid: string,
 ): Promise<Partial<UserPreferences>> {
   const snap = await getDoc(userPrefsRef(uid));
+  return (snap.data() as Partial<UserPreferences>) ?? {};
+}
+
+/** KAN-611: the phone's own copy of the preferences. Throws when the phone holds none. */
+export async function getSavedUserPreferences(
+  uid: string,
+): Promise<Partial<UserPreferences>> {
+  const snap = await getDocFromCache(userPrefsRef(uid));
   return (snap.data() as Partial<UserPreferences>) ?? {};
 }
 

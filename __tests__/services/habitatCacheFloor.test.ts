@@ -107,3 +107,14 @@ describe('café search in the offline cache', () => {
     expect(result.bakery.map(place => place.name)).toEqual(['Padaria Sol']);
   });
 });
+
+describe('two places at one point', () => {
+  it('keeps the same name on two known floors apart', () => {
+    upsertPlace({ poiType: 'restaurant', name: 'OAKBERRY', ...AT, source: { overture: 'ov-0' }, floor: '0' });
+    upsertPlace({ poiType: 'restaurant', name: 'OAKBERRY', ...AT, source: { overture: 'ov-2' }, floor: '2' });
+
+    const floors = queryHabitatCache(AT.lat, AT.lng, ['restaurant'], 200).restaurant.map(place => place.floor).sort();
+
+    expect(floors).toEqual(['0', '2']);
+  });
+});
