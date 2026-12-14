@@ -74,16 +74,18 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
    * only as far as this user's share allows. What the town holds is given to
    * everyone, whatever their share.
    */
-  forTypes(types: string[], lat: number, lng: number, uid: string): Promise<Record<string, TownPlace[]>> {
-    return this.inTurn(() => this.answer(types, lat, lng, uid));
+  forTypes(types: string[], lat: number, lng: number, uid: string, town?: string): Promise<Record<string, TownPlace[]>> {
+    return this.inTurn(() => this.answer(types, lat, lng, uid, town));
   }
 
   /**
    * Counts Google calls against the month and, for a town not yet open, the town
    * against the day. Returns how many of the wanted calls may be made. One step,
-   * so a town is never counted for a day on which it got no call.
+   * so a town is never counted for a day on which it got no call. The calls are
+   * also counted for the town by name (KAN-610), here and not in the town's own
+   * storage, so the count outlives the clear when the town is ready.
    */
-  async reserve(wanted: number, newTown: boolean): Promise<number> {
+  async reserve(wanted: number, newTown: boolean, town?: string): Promise<number> {
     const day = today();
     if ((await this.ctx.storage.get<string>('refused')) === day) return 0;
     const month = `calls:${day.slice(0, 7)}`;
@@ -96,7 +98,26 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
       await this.ctx.storage.put(`towns:${day}`, opened + 1);
     }
     await this.ctx.storage.put(month, used + granted);
+    if (town) {
+      const key = `town:${day.slice(0, 7)}:${town}`;
+      await this.ctx.storage.put(key, ((await this.ctx.storage.get<number>(key)) ?? 0) + granted);
+    }
     return granted;
+  }
+
+  /** KAN-610. This month's calls, in all and by town, and today's new towns, for the admin page. */
+  async usage(): Promise<{ month: string; calls: number; townsToday: number; byTown: Record<string, number> }> {
+    const day = today();
+    const month = day.slice(0, 7);
+    const prefix = `town:${month}:`;
+    const byTown: Record<string, number> = {};
+    for (const [key, calls] of await this.ctx.storage.list<number>({ prefix })) byTown[key.slice(prefix.length)] = calls;
+    return {
+      month,
+      calls: (await this.ctx.storage.get<number>(`calls:${month}`)) ?? 0,
+      townsToday: (await this.ctx.storage.get<number>(`towns:${day}`)) ?? 0,
+      byTown,
+    };
   }
 
   /** Google turned a call away: no more calls, from any town, until tomorrow (UTC). */
@@ -123,14 +144,14 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
     return run;
   }
 
-  private async answer(types: string[], lat: number, lng: number, uid: string): Promise<Record<string, TownPlace[]>> {
+  private async answer(types: string[], lat: number, lng: number, uid: string, town?: string): Promise<Record<string, TownPlace[]>> {
     const due: string[] = [];
     for (const type of types) {
       if (((await this.ctx.storage.get<number>(`wait:${type}`)) ?? 0) > Date.now()) continue;
       const stored = await this.ctx.storage.get<StoredType>(`type:${type}`);
       if (!stored || wouldFindMore(stored, lat, lng)) due.push(type);
     }
-    await Promise.all((await this.ration(due, uid)).map(type => this.load(type, lat, lng)));
+    await Promise.all((await this.ration(due, uid, town)).map(type => this.load(type, lat, lng)));
 
     const places: Record<string, TownPlace[]> = {};
     for (const type of types) {
@@ -141,14 +162,14 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
   }
 
   /** Of the types that need a call, the ones this user may cause now, each already counted. */
-  private async ration(due: string[], uid: string): Promise<string[]> {
+  private async ration(due: string[], uid: string, town?: string): Promise<string[]> {
     const budget = this.env.TOWN_PLACES?.getByName('budget');
     if (due.length === 0 || !this.env.GOOGLE_PLACES_API_KEY || !budget) return [];
     const asks = (await this.ctx.storage.get<number>(`asks:${uid}`)) ?? 0;
     if (asks > EXTRA_ASKS) return [];
     const open = (await this.ctx.storage.get<boolean>('open')) === true;
     const wanted = due.slice(0, asks === 0 ? FIRST_ASK_TYPES : 1);
-    const granted = await budget.reserve(wanted.length, !open);
+    const granted = await budget.reserve(wanted.length, !open, town);
     if (granted === 0) return [];
     if (!open) {
       await this.ctx.storage.put('open', true);

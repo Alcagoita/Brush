@@ -51,6 +51,11 @@
   "triggers": {
     "crons": ["*/5 * * * *"]
   },
+  // KAN-610. The owner's town emails. No recipient here: the address is the
+  // OWNER_EMAIL secret and must be a verified Email Routing destination.
+  "send_email": [
+    { "name": "EMAIL", "allowed_sender_addresses": ["places@brushaway.app"] }
+  ],
   "d1_databases": [
     {
       "binding": "REGISTRY_DB",

@@ -35,5 +35,9 @@ CREATE TABLE IF NOT EXISTS place (
   -- to prioritize.
   request_count      INTEGER NOT NULL DEFAULT 0,
   first_requested_at TEXT,
-  last_requested_at  TEXT
+  last_requested_at  TEXT,
+  -- KAN-610: the step the town's last build stopped at; cleared when it builds.
+  last_failure_stage TEXT,
+  last_failure_error TEXT,
+  last_failed_at     TEXT
 );

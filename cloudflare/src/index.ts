@@ -3,6 +3,9 @@ import { DurableObject } from 'cloudflare:workers';
 import { ContainerProxy, getContainer } from '@cloudflare/containers';
 import { ExtractionContainer } from './extractionContainer';
 import { GOOGLE_TYPE_BY_POI_TYPE, TownPlaces, type TownPlace } from './townPlaces';
+import {
+  emailTownFailed, emailTownReady, markCentreDone, markTownsSeen, recordTownFailure, setBigCentreMin, summary as placesAdminSummary,
+} from './placesAdmin';
 import { MANUAL_POI_TYPES, MANUAL_SUBTYPE_FILTERS, normalizePoiName, parseManualPoiInput, isManualPoiInput, type ManualPoiAttribute } from './manualPoi';
 import { POI_REMOVAL_REASONS, parsePoiRemovalInput, isPoiRemovalInput, type PoiRemovalReason, type PoiRemovalSource } from './poiRemoval';
 import { answerAreas, parseAreasBody, queryAreaTypes, refreshAreaTypes } from './areasSearch';
@@ -83,6 +86,10 @@ export interface Env {
   /** Access audience for the same-origin reviewer route on brushaway.app. */
   ACCESS_REVIEW_AUD?: string;
   MANUAL_POI_ADMIN_EMAILS?: string;
+  /** KAN-610: Cloudflare Email Service binding for the owner's town emails. */
+  EMAIL?: { send(message: { from: string | { email: string; name: string }; to: string; subject: string; text: string }): Promise<unknown> };
+  /** KAN-610: the owner's verified destination address. A secret, never in the repo. */
+  OWNER_EMAIL?: string;
   /**
    * KAN-367 — the Firebase project whose ID tokens this Worker accepts. A
    * plain var, not a secret: it is the public project id, and it must be
@@ -577,6 +584,47 @@ async function verifyManualPoiAdmin(request: Request, env: Env): Promise<string 
  * Cloudflare Access session. The Worker keeps its existing API route too, but
  * treats this local route as the identical moderation endpoint.
  */
+const PLACES_ADMIN_API = '/places-admin/api';
+
+/** Work that must not hold up the answer, such as an email; awaited where there is no context. */
+async function afterResponse(ctx: ExecutionContext | undefined, work: Promise<unknown>): Promise<void> {
+  // An email that fails is logged, never the callback's failure.
+  const safe = work.catch(error => console.warn('[places-admin] after-response work failed', error instanceof Error ? error.message : 'unknown'));
+  if (ctx) ctx.waitUntil(safe);
+  else await safe;
+}
+
+/**
+ * KAN-610. The owner's places page data. Every route needs the review page's
+ * Cloudflare Access login, checked by the same function; anything else is 403.
+ */
+async function placesAdmin(request: Request, env: Env, path: string): Promise<Response> {
+  const owner = await verifyManualPoiAdmin(request, env);
+  if (!owner) return json({ error: 'forbidden' }, 403);
+  const now = new Date().toISOString();
+  if (path === '/summary' && request.method === 'GET') {
+    const google = env.TOWN_PLACES
+      ? await env.TOWN_PLACES.getByName('budget').usage().catch(() => null)
+      : null;
+    return json(await placesAdminSummary(env.REGISTRY_DB, google));
+  }
+  if (path === '/seen' && request.method === 'POST') {
+    await markTownsSeen(env.REGISTRY_DB, now);
+    return json({ ok: true });
+  }
+  if (path === '/big-centre-min' && request.method === 'POST') {
+    const body = await request.json<{ value?: unknown }>().catch(() => null);
+    if (!await setBigCentreMin(env.REGISTRY_DB, body?.value)) return json({ error: 'value must be a whole number from 1 to 10000' }, 400);
+    return json({ ok: true });
+  }
+  const centre = path.match(/^\/centres\/([^/]+)\/done$/);
+  if (centre && request.method === 'POST') {
+    if (!await markCentreDone(env.REGISTRY_DB, decodeURIComponent(centre[1]), now)) return json({ error: 'unknown centre' }, 404);
+    return json({ ok: true });
+  }
+  return json({ error: 'not found' }, 404);
+}
+
 function manualPoiAdminPathname(pathname: string): string {
   const reviewApiPrefix = '/manual-poi/review/api';
   return pathname.startsWith(`${reviewApiPrefix}/`)
@@ -1903,7 +1951,7 @@ async function firstPlaces(
   if (wanted.length === 0) return undefined;
   try {
     return await env.TOWN_PLACES.getByName(place.place_id)
-      .forTypes(wanted, coarse(lat), coarse(lng), caller.uid);
+      .forTypes(wanted, coarse(lat), coarse(lng), caller.uid, place.place_id);
   } catch (error) {
     console.warn('first places failed', error instanceof Error ? error.message : 'unknown');
     return undefined;
@@ -2261,6 +2309,12 @@ export default {
       return manualPoiJson(request, { submissionId, status: 'pending' }, 202);
     }
 
+    // KAN-610: the owner's places page. Same Cloudflare Access login and the
+    // same check as the review page; the page calls this on its own hostname.
+    if (url.pathname.startsWith(`${PLACES_ADMIN_API}/`)) {
+      return placesAdmin(request, env, url.pathname.slice(PLACES_ADMIN_API.length));
+    }
+
     if (manualAdminPath === '/manual-poi/admin/submissions' && request.method === 'GET') {
       const reviewer = await verifyManualPoiAdmin(request, env);
       if (!reviewer) return manualPoiJson(request, { error: 'forbidden' }, 403);
@@ -2600,7 +2654,7 @@ export default {
       const internalAuthError = authenticateInternal(request, env);
       if (internalAuthError) return internalAuthError;
       const body = await request.json<{
-        cityId?: unknown; buildId?: unknown; rowsLoaded?: unknown; rowsSkipped?: unknown; deduplicated?: unknown; status?: unknown; r2Key?: unknown;
+        cityId?: unknown; buildId?: unknown; rowsLoaded?: unknown; rowsSkipped?: unknown; deduplicated?: unknown; status?: unknown; r2Key?: unknown; stage?: unknown;
         minLat?: unknown; maxLat?: unknown; minLng?: unknown; maxLng?: unknown;
       }>();
       if (typeof body.cityId !== 'string' || body.cityId.trim() === '') {
@@ -2638,6 +2692,11 @@ export default {
       if (body.status === 'failed') {
         const place = await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?')
           .bind(body.cityId).first<PlaceRow>();
+        if (place) {
+          const stage = typeof body.stage === 'string' && body.stage.trim() !== '' ? body.stage : 'build_complete';
+          await recordTownFailure(env.REGISTRY_DB, body.cityId, stage, null, now);
+          await afterResponse(ctx, emailTownFailed(env, body.cityId, stage, now));
+        }
         if (place && place.build_id === null) {
           await env.REGISTRY_DB.prepare(
             "UPDATE place SET status = 'none' WHERE place_id = ? AND status = 'mapping'",
@@ -2661,6 +2720,7 @@ export default {
       const [placeResult, buildLogResult] = await env.REGISTRY_DB.batch([
         env.REGISTRY_DB.prepare(
           `UPDATE place SET status = 'mapped', build_id = ?, mapped_at = ?,
+             last_failure_stage = NULL, last_failure_error = NULL, last_failed_at = NULL,
              min_lat = COALESCE(?, min_lat), max_lat = COALESCE(?, max_lat),
              min_lng = COALESCE(?, min_lng), max_lng = COALESCE(?, max_lng)
            WHERE place_id = ?`,
@@ -2697,6 +2757,8 @@ export default {
         // stayed stuck in 'mapping' forever with nothing to explain why.
         return json({ error: `no place row matched cityId '${body.cityId}'` }, 404);
       }
+      // KAN-610: one email to the owner, after the answer goes back.
+      await afterResponse(ctx, emailTownReady(env, body.cityId, body.buildId, now));
       // KAN-605: our data serves this town now, so Google's copy of it goes.
       await env.TOWN_PLACES?.getByName(body.cityId).clear().catch(error => {
         console.warn('town places clear failed', error instanceof Error ? error.message : 'unknown');
@@ -2744,6 +2806,13 @@ export default {
         await env.REGISTRY_DB.prepare(
           "UPDATE place SET status = 'none' WHERE place_id = ? AND status = 'mapping'",
         ).bind(body.cityId).run();
+      }
+      // KAN-610: the town keeps the step it stopped at, and the owner gets one email.
+      if (place) {
+        const failedAt = new Date().toISOString();
+        const stage = typeof body.stage === 'string' && body.stage.trim() !== '' ? body.stage : 'unknown';
+        await recordTownFailure(env.REGISTRY_DB, body.cityId, stage, typeof body.error === 'string' ? body.error : null, failedAt);
+        await afterResponse(ctx, emailTownFailed(env, body.cityId, stage, failedAt));
       }
       return json({ ok: true });
     }
