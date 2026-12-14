@@ -4,7 +4,7 @@
  */
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
-import { StyleSheet } from 'react-native';
+import { Modal, Platform, StyleSheet } from 'react-native';
 import { lightPalette } from '../../src/theme/tokens';
 
 jest.mock('../../src/theme', () => ({
@@ -69,4 +69,17 @@ it('shows a second request after the first is answered, never both at once', () 
 
   fireEvent.press(screen.getByLabelText('Not now'));
   expect(screen.getByText('Second')).toBeTruthy();
+});
+
+// KAN-558: a Modal cannot show over a screen presented as a modal on iOS, so the
+// dialog is drawn in a window overlay there; Android keeps the Modal.
+it.each([['ios', 0], ['android', 1]] as const)('on %s shows %i Modal', (os, modals) => {
+  const original = Platform.OS;
+  Platform.OS = os;
+  render(<AppDialogHost />);
+  act(() => showDialog(spec('Above the task form')));
+
+  expect(screen.getByTestId('app-dialog')).toBeTruthy();
+  expect(screen.UNSAFE_queryAllByType(Modal)).toHaveLength(modals);
+  Platform.OS = original;
 });

@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   AppState,
   StyleSheet,
@@ -28,6 +27,8 @@ import type { RootStackParamList } from './src/navigation/AppNavigator';
 import { getUser, markLastOpenedAt, setTaskDone, getUserPreferences, backfillUserDocument } from './src/services/firestore';
 import SplashScreen from './src/screens/SplashScreen';
 import AppDialogHost from './src/components/AppDialogHost';
+import { showDialog } from './src/services/dialog';
+import { COPY } from './src/constants/copy';
 import { useAppStore } from './src/store/appStore';
 import { migratePointsToAchievementDerived } from './src/services/achievements';
 import { subscribeToSharedTaskNotifications } from './src/services/sharing';
@@ -219,12 +220,14 @@ function AppShell() {
     }
   }, [user, loading]);
 
-  // Foreground FCM handler — show an Alert while the app is active.
+  // Foreground FCM handler — show the app's own dialog while it is active.
   useEffect(() => {
     const unsubscribe = onMessage(getMessaging(), async remoteMessage => {
-      const title = remoteMessage.notification?.title ?? 'New notification';
-      const body = remoteMessage.notification?.body ?? '';
-      Alert.alert(title, body);
+      showDialog({
+        title: remoteMessage.notification?.title ?? COPY.dialog.newMessage,
+        body: remoteMessage.notification?.body ?? '',
+        actions: [{ label: COPY.dialog.ok, kind: 'primary' }],
+      });
     });
     return unsubscribe;
   }, []);

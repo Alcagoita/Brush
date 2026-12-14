@@ -17,7 +17,7 @@
  */
 
 import React from 'react';
-import { Alert, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
@@ -96,6 +96,7 @@ jest.mock('../../src/components/AppIcon', () => ({
 
 import CategoriesScreen, { CATEGORY_COLORS } from '../../src/screens/CategoriesScreen';
 import type { Category } from '../../src/types';
+import * as dialog from '../../src/services/dialog';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -127,7 +128,7 @@ async function openAddSheet() {
 
 beforeEach(() => {
   jest.clearAllMocks();
-  jest.spyOn(Alert, 'alert');
+  jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
   jest.useFakeTimers();
 });
 
@@ -319,14 +320,15 @@ describe('CategoriesScreen — edit category', () => {
 // ── Delete category ───────────────────────────────────────────────────────────
 
 describe('CategoriesScreen — delete category', () => {
-  it('shows a confirmation alert when × is pressed', async () => {
+  const action = (label: string) =>
+    jest.mocked(dialog.showDialog).mock.calls[0][0].actions.find(a => a.label === label);
+
+  it('asks before deleting when × is pressed', async () => {
     await renderWith([CUSTOM_CATEGORY]);
     fireEvent.press(screen.getByRole('button', { name: 'Delete Shopping' }));
-    expect(Alert.alert).toHaveBeenCalledWith(
-      'Delete Category',
-      expect.stringContaining('Shopping'),
-      expect.any(Array),
-    );
+    expect(dialog.showDialog).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Delete "Shopping"?',
+    }));
   });
 
   it('calls deleteCategory when the user confirms', async () => {
@@ -334,20 +336,17 @@ describe('CategoriesScreen — delete category', () => {
     await renderWith([CUSTOM_CATEGORY]);
     fireEvent.press(screen.getByRole('button', { name: 'Delete Shopping' }));
 
-    const alertButtons = (Alert.alert as jest.Mock).mock.calls[0][2] as Array<{ text: string; onPress?: () => void }>;
-    const deleteBtn = alertButtons.find(b => b.text === 'Delete');
-    deleteBtn?.onPress?.();
+    action('Delete')?.onPress?.();
 
     expect(mockDeleteCategory).toHaveBeenCalledWith('test-uid', 'custom-1');
   });
 
-  it('does not call deleteCategory when the user cancels', async () => {
+  it('does not call deleteCategory when the user keeps it', async () => {
     await renderWith([CUSTOM_CATEGORY]);
     fireEvent.press(screen.getByRole('button', { name: 'Delete Shopping' }));
 
-    const alertButtons = (Alert.alert as jest.Mock).mock.calls[0][2] as Array<{ text: string; onPress?: () => void }>;
-    const cancelBtn = alertButtons.find(b => b.text === 'Cancel');
-    cancelBtn?.onPress?.();
+    expect(action('Keep it')?.kind).toBe('primary');
+    action('Keep it')?.onPress?.();
 
     expect(mockDeleteCategory).not.toHaveBeenCalled();
   });

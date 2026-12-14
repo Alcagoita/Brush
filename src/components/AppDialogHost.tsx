@@ -8,7 +8,8 @@
  */
 
 import React from 'react';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Modal, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
+import { FullWindowOverlay } from 'react-native-screens';
 import { useTheme } from '../theme';
 import { radius, spacing } from '../theme/tokens';
 import { dismissDialog, useCurrentDialog, type DialogAction } from '../services/dialog';
@@ -28,7 +29,7 @@ function DialogButton({ action }: { action: DialogAction }) {
       onPress={() => { dismissDialog(); action.onPress?.(); }}
       accessibilityRole="button"
       accessibilityLabel={action.label}>
-      <Text style={[styles.buttonLabel, { color: primary ? palette.bg : palette.text }]} numberOfLines={1}>
+      <Text style={[styles.buttonLabel, { color: primary ? palette.bg : palette.text }]} numberOfLines={2}>
         {action.label}
       </Text>
     </Pressable>
@@ -40,29 +41,38 @@ export default function AppDialogHost() {
   const dialog = useCurrentDialog();
   if (!dialog) { return null; }
 
-  return (
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={dismissDialog}>
-      <View style={[styles.scrim, { backgroundColor: palette.scrim }]}>
-        <View
-          style={[styles.card, { backgroundColor: palette.bg, borderColor: palette.line }]}
-          accessibilityViewIsModal
-          testID="app-dialog">
-          <Text style={[styles.title, { color: palette.text }]} accessibilityRole="header">
-            {dialog.title}
-          </Text>
-          <Text style={[styles.body, { color: palette.muted }]}>{dialog.body}</Text>
-          <View style={styles.actions}>
-            {dialog.actions.map(action => <DialogButton key={action.label} action={action} />)}
-          </View>
+  const content = (
+    <View style={[StyleSheet.absoluteFill, styles.scrim, { backgroundColor: palette.scrim }]}>
+      <View
+        style={[styles.card, { backgroundColor: palette.bg, borderColor: palette.line }]}
+        accessibilityViewIsModal
+        testID="app-dialog">
+        <Text style={[styles.title, { color: palette.text }]} accessibilityRole="header">
+          {dialog.title}
+        </Text>
+        <Text style={[styles.body, { color: palette.muted }]}>{dialog.body}</Text>
+        <View style={styles.actions}>
+          {dialog.actions.map(action => <DialogButton key={action.label} action={action} />)}
         </View>
       </View>
+    </View>
+  );
+
+  // KAN-558: on iOS a Modal is presented from the root screen, so it cannot show
+  // while a screen is itself presented as a modal (the task form). The overlay is
+  // drawn above everything.
+  if (Platform.OS === 'ios') {
+    return <FullWindowOverlay>{content}</FullWindowOverlay>;
+  }
+  return (
+    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={dismissDialog}>
+      {content}
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
   scrim: {
-    flex:              1,
     justifyContent:    'center',
     paddingHorizontal: spacing.page,
   },
@@ -100,5 +110,6 @@ const styles = StyleSheet.create({
     fontSize:   15,
     fontWeight: '600',
     fontFamily: 'Geist-SemiBold',
+    textAlign:  'center',
   },
 });

@@ -14,7 +14,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert,
   Keyboard,
   KeyboardAvoidingView,
   LayoutChangeEvent,
@@ -40,6 +39,7 @@ import { QUICK_ACTIONABLE_POI_TYPES, isCatalogPoiType, poiCatalogLabel, poiSearc
 import { todayISO, formatDateShort } from '../../utils/date';
 import type { RootStackParamList } from '../../navigation/AppNavigator';
 import { COPY } from '../../constants/copy';
+import { showDialog } from '../../services/dialog';
 import { useToastStore } from '../../store/toastStore';
 import RotatingTitlePlaceholder from '../../components/RotatingTitlePlaceholder';
 import MiniCalendar from '../../components/MiniCalendar';
@@ -131,13 +131,14 @@ export default function TaskFormScreen() {
 
   const handleBirthdayToggle = useCallback((next: boolean) => {
     if (next) {
-      Alert.alert(
-        COPY.taskFormScreen.birthdayWarningTitle,
-        COPY.taskFormScreen.birthdayWarningBody,
-        [
-          { text: COPY.taskFormScreen.cancel, style: 'cancel' },
+      showDialog({
+        title: COPY.taskFormScreen.birthdayWarningTitle,
+        body: COPY.taskFormScreen.birthdayWarningBody,
+        actions: [
+          { label: COPY.taskFormScreen.cancel },
           {
-            text: COPY.taskFormScreen.birthdayWarningConfirm,
+            label: COPY.taskFormScreen.birthdayWarningConfirm,
+            kind: 'primary',
             onPress: () => {
               setIsBirthday(true);
               userTouchedPoiRef.current = true;
@@ -148,20 +149,16 @@ export default function TaskFormScreen() {
             },
           },
         ],
-      );
+      });
     } else {
-      Alert.alert(
-        COPY.taskFormScreen.birthdayUnsetWarningTitle,
-        COPY.taskFormScreen.birthdayUnsetWarningBody,
-        [
-          { text: COPY.taskFormScreen.cancel, style: 'cancel' },
-          {
-            text: COPY.taskFormScreen.birthdayUnsetWarningConfirm,
-            style: 'destructive',
-            onPress: () => setIsBirthday(false),
-          },
+      showDialog({
+        title: COPY.taskFormScreen.birthdayUnsetWarningTitle,
+        body: COPY.taskFormScreen.birthdayUnsetWarningBody,
+        actions: [
+          { label: COPY.taskFormScreen.cancel, kind: 'primary' },
+          { label: COPY.taskFormScreen.birthdayUnsetWarningConfirm, onPress: () => setIsBirthday(false) },
         ],
-      );
+      });
     }
   }, []);
 
@@ -658,14 +655,13 @@ export default function TaskFormScreen() {
 
   const handleDelete = useCallback(() => {
     if (!existingTask) { return; }
-    Alert.alert(
-      COPY.taskFormScreen.deleteConfirmTitle,
-      existingTask.title,
-      [
-        { text: COPY.taskFormScreen.cancel, style: 'cancel' },
+    showDialog({
+      title: COPY.taskFormScreen.deleteConfirmTitle,
+      body: existingTask.title,
+      actions: [
+        { label: COPY.taskFormScreen.cancel, kind: 'primary' },
         {
-          text: COPY.taskFormScreen.delete,
-          style: 'destructive',
+          label: COPY.taskFormScreen.delete,
           onPress: async () => {
             setDeleting(true);
             try {
@@ -685,7 +681,7 @@ export default function TaskFormScreen() {
           },
         },
       ],
-    );
+    });
   }, [uid, existingTask, navigation]);
 
   // ── Category list ───────────────────────────────────────────────────────────
