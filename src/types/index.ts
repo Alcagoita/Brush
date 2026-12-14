@@ -1364,8 +1364,19 @@ export interface Trip {
   createdAt: FirebaseFirestoreTypes.Timestamp;
 }
 
-/** The coarse part of the day a day out is for (KAN-414). Never a clock time. */
+/** The coarse part of the day a day out is for (KAN-414). A day with none is
+ *  All day (KAN-596). */
 export type OutingWindow = 'morning' | 'afternoon' | 'evening' | 'allDay';
+
+/**
+ * KAN-596: the local hour a timed day out ends at, on its own date (24 is
+ * midnight). All day has none: it keeps KAN-415's and KAN-566's endings.
+ */
+export const OUTING_WINDOW_END_HOUR: Record<Exclude<OutingWindow, 'allDay'>, number> = {
+  morning:   13,
+  afternoon: 19,
+  evening:   24,
+};
 
 /**
  * /users/{uid}/outings/{outingId} — a day out (KAN-414): one place, one day,

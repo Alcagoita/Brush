@@ -74,7 +74,9 @@ const mockEnsureCurrentDay = jest.fn();
 const mockGetOuting = jest.fn();
 const mockGetOutingTasks = jest.fn();
 const mockUpdateOuting = jest.fn();
+const mockGetOutings = jest.fn();
 jest.mock('../../../src/services/firestore', () => ({
+  getOutings: (...args: unknown[]) => mockGetOutings(...args),
   createOuting: (...args: unknown[]) => mockCreateOuting(...args),
   ensureCurrentDay: (...args: unknown[]) => mockEnsureCurrentDay(...args),
   getOuting: (...args: unknown[]) => mockGetOuting(...args),
@@ -147,6 +149,7 @@ beforeEach(() => {
   mockPickDays = 2;
   mockCoords = LISBON;
   mockEnsureCurrentDay.mockResolvedValue({ tasks: [] });
+  mockGetOutings.mockResolvedValue([]);
   mockPoiAll.mockResolvedValue({ results: {} });
   mockCreateOuting.mockResolvedValue('o-1');
   mockLearnDayArea.mockResolvedValue(false);
@@ -1220,5 +1223,85 @@ describe('going back', () => {
     const flat = Object.assign({}, ...[pill.props.style].flat(2));
     expect(flat.minHeight).toBe(40);
     expect(flat.backgroundColor).toBe(lightPalette.text);
+  });
+});
+
+// ─── KAN-596: All day by default, one day per date ───────────────────────────
+
+describe('one day per date, All day by default (KAN-596)', () => {
+  const { useNewTaskSheetStore } = require('../../../src/store/newTaskSheetStore');
+  const stamp = (ms: number) => ({ toMillis: () => ms, toDate: () => new Date(ms) });
+  const day = (over: Record<string, unknown>) => ({
+    id: 'o-held', destination: 'Sintra', centerLat: 38.8, centerLng: -9.38, date: todayISO(), createdAt: stamp(0), ...over,
+  });
+
+  it('starts "Around when?" on All day and saves it', async () => {
+    render(<Harness />);
+    await choose(BELEM);
+    const allDay = screen.getByText(COPY.goOut.windowAllDay).parent!.parent!;
+    expect(allDay.props.accessibilityState).toEqual({ selected: true });
+    // A second tap keeps a window chosen: there is always one.
+    fireEvent.press(screen.getByText(COPY.goOut.windowAllDay));
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    expect(mockCreateOuting.mock.calls[0][1].window).toBe('allDay');
+  });
+
+  it('a live day today: the new card starts tomorrow, never "already there"', async () => {
+    mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(Date.now()) })]);
+    mockCoords = { lat: NEAR.lat, lng: NEAR.lng };
+    render(<Harness />);
+    await flush();
+    await choose(NEAR);
+    expect(screen.getByText(COPY.goOut.footerAhead)).toBeTruthy();
+    expect(screen.queryByTestId('go-out-held')).toBeNull();
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    await flush();
+    expect(mockCreateOuting.mock.calls[0][1].date).toBe(addLocalDays(todayISO(), 1));
+  });
+
+  it('a waiting day on the chosen date: its line replaces Keep, and opens that day', async () => {
+    const ahead = addLocalDays(todayISO(), 2)!;
+    mockGetOutings.mockResolvedValue([day({ date: ahead })]);
+    render(<Harness />);
+    await flush();
+    await choose(BELEM);
+    fireEvent.press(screen.getByLabelText(/change day/));
+    fireEvent.press(screen.getByTestId('mini-calendar-pick'));
+    const weekday = new Date(`${ahead}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' });
+    expect(screen.getByText(COPY.goOut.heldOn('Sintra', weekday))).toBeTruthy();
+    expect(screen.queryByTestId('go-out-keep')).toBeNull();
+    fireEvent.press(screen.getByTestId('go-out-held'));
+    expect(useNewTaskSheetStore.getState()).toMatchObject({ visible: true, tab: 'goOut', editOutingId: 'o-held' });
+  });
+
+  it('a day kept elsewhere while the card was open: Keep makes nothing and offers its edit', async () => {
+    mockGetOutings.mockResolvedValueOnce([]).mockResolvedValue([day({})]);
+    render(<Harness />);
+    await flush();
+    await choose(BELEM);
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    await flush();
+    expect(mockCreateOuting).not.toHaveBeenCalled();
+    expect(screen.getByText(COPY.goOut.heldToday('Sintra'))).toBeTruthy();
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  it('an ended day, or one still live from yesterday, leaves today free', async () => {
+    const yesterday = addLocalDays(todayISO(), -1)!;
+    mockGetOutings.mockResolvedValue([
+      day({ arrivedAt: stamp(Date.now()), endedAt: stamp(Date.now()) }),
+      day({ id: 'o-y', date: yesterday, arrivedAt: stamp(Date.now() - 86_400_000) }),
+    ]);
+    render(<Harness />);
+    await flush();
+    await choose(BELEM);
+    expect(screen.queryByTestId('go-out-held')).toBeNull();
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    await flush();
+    expect(mockCreateOuting.mock.calls[0][1].date).toBe(todayISO());
   });
 });

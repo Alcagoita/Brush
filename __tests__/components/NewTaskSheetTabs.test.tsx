@@ -35,6 +35,7 @@ jest.mock('../../src/services/firestore', () => ({
   addTask: jest.fn(),
   createOuting: (...args: unknown[]) => mockCreateOuting(...args),
   ensureCurrentDay: jest.fn().mockResolvedValue({ tasks: [] }),
+  getOutings: jest.fn().mockResolvedValue([]),
 }));
 const mockAutocomplete = jest.fn();
 jest.mock('../../src/services/maps', () => ({

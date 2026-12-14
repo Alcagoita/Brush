@@ -62,6 +62,19 @@ export function keptLine(
   return soon ? COPY.goOut.keptSoon(day, place) : COPY.goOut.keptLater(day, place);
 }
 
+/**
+ * KAN-596 — the line under a date another day out already holds. "You're on"
+ * only once the user has arrived; a waiting day is one they "already have".
+ * Within a week the weekday is enough; further ahead, the full date.
+ */
+export function heldLine(outing: Outing, today: string, language: 'en' | 'pt-PT', live: boolean): string {
+  const place = outing.destination;
+  const gap = daysUntil(outing.date, today);
+  if (gap <= 0) { return live ? COPY.goOut.heldLive(place) : COPY.goOut.heldToday(place); }
+  if (gap === 1) { return COPY.goOut.heldTomorrow(place); }
+  return COPY.goOut.heldOn(place, gap < 7 ? weekdayName(outing.date, language) : dayDateParts(outing.date, language).full);
+}
+
 /** The nearest waiting day inside the window, or null. Days arrived at or ended are never here. */
 export function upcomingDay(outings: Outing[], today: string): Outing | null {
   let nearest: Outing | null = null;
