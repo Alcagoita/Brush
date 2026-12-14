@@ -14,7 +14,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Modal,
   Platform,
   Pressable,
@@ -58,6 +57,7 @@ import {
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { ImportResult } from '../types';
 import { COPY, type SupportedLanguage } from '../constants/copy';
+import { showDialog } from '../services/dialog';
 import { setWifiOnlyDownloads } from '../services/habitatCache';
 import { resolvePlaceNameCountry } from '../services/placeNameCountry';
 import { NATIVE_CHOICE, SOURCE_CHOICE, defaultPlaceNameChoice, placeNameOptions } from '../services/poiName';
@@ -239,7 +239,7 @@ function languageLabel(lang: SupportedLanguage): string {
 
 // ─── Language picker sheet ────────────────────────────────────────────────────
 //
-// A native Alert.alert has OS chrome that never matches the app's own theme
+// A native system alert has OS chrome that never matches the app's own theme
 // (radius, palette, typography) — this is a themed bottom sheet instead,
 // styled the same way as the rest of Settings (card + row + divider).
 
@@ -477,25 +477,28 @@ export default function SettingsScreen() {
   }, [uid]);
 
   const handleSignOut = useCallback(() => {
-    Alert.alert(
-      COPY.settings.signOutConfirmTitle,
-      COPY.settings.signOutConfirmBody,
-      [
-        { text: COPY.settings.signOutCancelAction, style: 'cancel' },
+    showDialog({
+      title: COPY.settings.signOutConfirmTitle,
+      body: COPY.settings.signOutConfirmBody,
+      actions: [
+        { label: COPY.settings.signOutCancelAction, kind: 'primary' },
         {
-          text: COPY.settings.signOutConfirmAction,
-          style: 'destructive',
+          label: COPY.settings.signOutConfirmAction,
           onPress: async () => {
             try {
               await logout();
               logTap('logout');
             } catch {
-              Alert.alert(COPY.settings.signOutErrorTitle, COPY.settings.signOutErrorBody);
+              showDialog({
+                title: COPY.settings.signOutErrorTitle,
+                body: COPY.settings.signOutErrorBody,
+                actions: [{ label: COPY.dialog.ok, kind: 'primary' }],
+              });
             }
           },
         },
       ],
-    );
+    });
   }, []);
 
   // Stable across the component's lifetime — the platform-specific connector

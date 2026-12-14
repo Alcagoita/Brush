@@ -10,7 +10,6 @@
 import React from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -27,6 +26,7 @@ import { useWhereWeveBeen } from '../hooks/useWhereWeveBeen';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { Trip } from '../types';
 import { COPY } from '../constants/copy';
+import { showDialog } from '../services/dialog';
 import { formatDateShort } from '../utils/date';
 
 type Nav   = NativeStackNavigationProp<RootStackParamList, 'WhereWeveBeen'>;
@@ -42,14 +42,14 @@ export default function WhereWeveBeenScreen() {
   const highlightTripId = route.params?.highlightTripId;
 
   const confirmForget = (trip: Trip) => {
-    Alert.alert(
-      COPY.whereWeveBeenScreen.forgetConfirmTitle(trip.destination),
-      COPY.whereWeveBeenScreen.forgetConfirmBody,
-      [
-        { text: COPY.whereWeveBeenScreen.cancel, style: 'cancel' },
-        { text: COPY.whereWeveBeenScreen.forgetConfirmAction, style: 'destructive', onPress: () => forgetTrip(trip) },
+    showDialog({
+      title: COPY.whereWeveBeenScreen.forgetConfirmTitle(trip.destination),
+      body: COPY.whereWeveBeenScreen.forgetConfirmBody,
+      actions: [
+        { label: COPY.whereWeveBeenScreen.cancel, kind: 'primary' },
+        { label: COPY.whereWeveBeenScreen.forgetConfirmAction, onPress: () => forgetTrip(trip) },
       ],
-    );
+    });
   };
 
   return (

@@ -9,7 +9,6 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -29,6 +28,7 @@ import { isTripAreaDownloading, useTripAreasLearning } from '../services/tripAre
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { Trip } from '../types';
 import { COPY } from '../constants/copy';
+import { showDialog } from '../services/dialog';
 import { formatLocalTime, formatDateShort, todayISO } from '../utils/date';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'PlacesIKnow'>;
@@ -64,18 +64,17 @@ export default function PlacesIKnowScreen() {
   // memories, KAN-257). Off-grid windows are untouched, keep the original copy.
   const confirmDelete = (trip: Trip) => {
     const isOffGrid = trip.kind === 'offgrid';
-    Alert.alert(
-      isOffGrid ? COPY.tripPlanner.deleteConfirmTitle(trip.destination) : COPY.tripPlanner.cancelConfirmTitle(trip.destination),
-      isOffGrid ? COPY.tripPlanner.deleteConfirmBody : COPY.tripPlanner.cancelConfirmBody,
-      [
-        { text: COPY.tripPlanner.deleteCancelAction, style: 'cancel' },
+    showDialog({
+      title: isOffGrid ? COPY.tripPlanner.deleteConfirmTitle(trip.destination) : COPY.tripPlanner.cancelConfirmTitle(trip.destination),
+      body: isOffGrid ? COPY.tripPlanner.deleteConfirmBody : COPY.tripPlanner.cancelConfirmBody,
+      actions: [
+        { label: COPY.tripPlanner.deleteCancelAction, kind: 'primary' },
         {
-          text: isOffGrid ? COPY.tripPlanner.deleteConfirmAction : COPY.tripPlanner.cancelConfirmAction,
-          style: 'destructive',
+          label: isOffGrid ? COPY.tripPlanner.deleteConfirmAction : COPY.tripPlanner.cancelConfirmAction,
           onPress: () => deleteTrip(trip),
         },
       ],
-    );
+    });
   };
 
   const editTripDates = (trip: Trip) => {

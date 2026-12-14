@@ -13,7 +13,6 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   KeyboardAvoidingView,
   Pressable,
   ScrollView,
@@ -33,6 +32,7 @@ import LoadingDots from '../components/LoadingDots';
 import { useHomeAddress } from '../hooks/useHomeAddress';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { COPY } from '../constants/copy';
+import { showDialog } from '../services/dialog';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'HomeAddress'>;
 
@@ -52,14 +52,14 @@ export default function HomeAddressScreen() {
   const [searchMode, setSearchMode] = useState(false);
 
   const handleClear = () => {
-    Alert.alert(
-      COPY.home.clearConfirmTitle,
-      COPY.home.clearConfirmBody,
-      [
-        { text: COPY.home.clearCancelAction, style: 'cancel' },
-        { text: COPY.home.clearConfirmAction, style: 'destructive', onPress: () => { clear(); } },
+    showDialog({
+      title: COPY.home.clearConfirmTitle,
+      body: COPY.home.clearConfirmBody,
+      actions: [
+        { label: COPY.home.clearCancelAction, kind: 'primary' },
+        { label: COPY.home.clearConfirmAction, onPress: () => { clear(); } },
       ],
-    );
+    });
   };
 
   const showSearch = searchMode || (!loading && !home);

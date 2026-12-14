@@ -12,7 +12,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   InteractionManager,
   Linking,
   Pressable,
@@ -63,6 +62,7 @@ import { deriveTierStanding } from '../constants/tiers';
 import TierMedal from '../components/TierMedal';
 import ShareProfileSheet from '../components/ShareProfileSheet';
 import { COPY } from '../constants/copy';
+import { showDialog } from '../services/dialog';
 import { logTap } from '../services/analytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Profile'>;
@@ -212,7 +212,11 @@ export default function ProfileScreen() {
   // so this URL leaves the app for the browser as intended (KAN-374).
   const handleSuggestMissingPlace = useCallback(() => {
     Linking.openURL('https://brushaway.app/manual-poi').catch(() => {
-      Alert.alert(COPY.profile.suggestMissingPlaceErrorTitle, COPY.profile.suggestMissingPlaceError);
+      showDialog({
+        title: COPY.profile.suggestMissingPlaceErrorTitle,
+        body: COPY.profile.suggestMissingPlaceError,
+        actions: [{ label: COPY.dialog.ok, kind: 'primary' }],
+      });
     });
   }, []);
 

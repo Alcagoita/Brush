@@ -11,7 +11,7 @@
  * Nothing here shows a radius, an area size or a download figure.
  */
 import React, { useState } from 'react';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SuitcaseIcon } from '../components/AppIcon';
@@ -33,6 +33,7 @@ import type { TripYearGroup } from '../hooks/useWhereWeveBeen';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { Outing, Task, Trip } from '../types';
 import { COPY } from '../constants/copy';
+import { showDialog } from '../services/dialog';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Places'>;
 
@@ -123,17 +124,25 @@ export default function TripsTab({
     navigation.navigate('TripPlanner', { editTripId: trip.id, initialStep: 'radius', doneReturnTo: 'Places' });
 
   const confirmForget = (trip: Trip) => {
-    Alert.alert(COPY.places.forgetTripTitle(trip.destination), COPY.places.forgetTripBody, [
-      { text: COPY.places.forgetTripCancel, style: 'cancel' },
-      { text: COPY.places.forgetTripConfirm, style: 'destructive', onPress: () => onForget(trip) },
-    ]);
+    showDialog({
+      title: COPY.places.forgetTripTitle(trip.destination),
+      body: COPY.places.forgetTripBody,
+      actions: [
+        { label: COPY.places.forgetTripCancel, kind: 'primary' },
+        { label: COPY.places.forgetTripConfirm, onPress: () => onForget(trip) },
+      ],
+    });
   };
   // The same promise as a trip's: the memory goes; nothing else changes.
   const confirmForgetDay = (day: Outing) => {
-    Alert.alert(COPY.places.forgetTripTitle(day.destination), COPY.places.forgetTripBody, [
-      { text: COPY.places.forgetTripCancel, style: 'cancel' },
-      { text: COPY.places.forgetDayConfirm, style: 'destructive', onPress: () => onForgetDay?.(day) },
-    ]);
+    showDialog({
+      title: COPY.places.forgetTripTitle(day.destination),
+      body: COPY.places.forgetTripBody,
+      actions: [
+        { label: COPY.places.forgetTripCancel, kind: 'primary' },
+        { label: COPY.places.forgetDayConfirm, onPress: () => onForgetDay?.(day) },
+      ],
+    });
   };
 
   // Days and trips in one list, soonest first; a day before a trip on the same date.

@@ -57,9 +57,9 @@ jest.mock('../../src/components/NewTaskSheetHost', () => () => null);
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({ getAuth: () => ({ currentUser: { uid: 'u1' } }) }));
 jest.mock('../../src/services/firestore', () => ({ getCategories: jest.fn().mockResolvedValue([]) }));
 
-import { Alert } from 'react-native';
 import PlacesScreen from '../../src/screens/PlacesScreen';
 import { useNewTaskSheetStore } from '../../src/store/newTaskSheetStore';
+import * as dialog from '../../src/services/dialog';
 
 const trip = (id: string, destination: string, startDate?: string, endDate?: string) =>
   ({ id, destination, startDate, endDate, kind: 'trip', cacheAreaId: id } as unknown as never);
@@ -247,7 +247,7 @@ describe('PlacesScreen — days out in the Trips tab (KAN-417)', () => {
 
   it('shows an unplanned memory like any other, closed until tapped, and its × forgets it (AC 6, AC 7)', () => {
     const forgetDay = jest.fn();
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const showDialog = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
     const memory = day('Cascais', '2026-11-22', { arrivedAt: stamp, endedAt: stamp, unplanned: true });
     mockReturn = makeState({
       pastDayGroups: [{ year: '2026', outings: [memory] }],
@@ -264,11 +264,13 @@ describe('PlacesScreen — days out in the Trips tab (KAN-417)', () => {
     expect(screen.getByLabelText(COPY.dayMemory.sendA11y)).toBeTruthy();
 
     fireEvent.press(screen.getByLabelText(COPY.places.forgetA11y('Cascais')));
-    expect(alert).toHaveBeenCalledWith(COPY.places.forgetTripTitle('Cascais'), COPY.places.forgetTripBody, expect.any(Array));
-    const buttons = alert.mock.calls[0][2] as Array<{ text: string; onPress?: () => void }>;
-    buttons.find(b => b.text === COPY.places.forgetDayConfirm)?.onPress?.();
+    expect(showDialog).toHaveBeenCalledWith(expect.objectContaining({
+      title: COPY.places.forgetTripTitle('Cascais'),
+      body: COPY.places.forgetTripBody,
+    }));
+    showDialog.mock.calls[0][0].actions.find(a => a.label === COPY.places.forgetDayConfirm)?.onPress?.();
     expect(forgetDay).toHaveBeenCalledWith(memory);
-    alert.mockRestore();
+    showDialog.mockRestore();
   });
 
   it('shows no radius, area size or download figure for a day (AC 8)', () => {

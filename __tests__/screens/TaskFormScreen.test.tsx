@@ -8,17 +8,17 @@
  *   - POI quick-pick: selecting/deselecting tiles
  *   - Save (create): calls addTask with correct payload, navigates back
  *   - Save (edit): calls updateTask, navigates back
- *   - Delete: edit mode only, requires Alert confirmation
+ *   - Delete: edit mode only, requires a confirmation dialog
  *   - Go back: calls navigation.goBack
  */
 
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Keyboard, ScrollView, StyleSheet } from 'react-native';
-import type { Alert as AlertType } from 'react-native';
 import TaskFormScreen from '../../src/screens/TaskFormScreen';
 import { COPY } from '../../src/constants/copy';
 import { todayISO } from '../../src/utils/date';
+import * as dialog from '../../src/services/dialog';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -1301,12 +1301,7 @@ describe('TaskFormScreen — reminder scheduling', () => {
   it('delete: cancels the task\'s reminder', async () => {
     mockDeleteTask.mockResolvedValueOnce(undefined);
     setRouteParams({ uid: 'user-123', task: makeTask({ time: '14:00' }) });
-    const alertSpy = jest
-      .spyOn(require('react-native').Alert as typeof AlertType, 'alert')
-      .mockImplementation(((_title: string, _msg?: string, buttons?: Parameters<typeof AlertType.alert>[2]) => {
-        const destructive = buttons?.find(b => b.style === 'destructive');
-        destructive?.onPress?.();
-      }) as typeof AlertType.alert);
+    const dialogSpy = mockDialogPress('Delete');
     render(<TaskFormScreen />);
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Delete task'));
@@ -1315,9 +1310,18 @@ describe('TaskFormScreen — reminder scheduling', () => {
       expect(mockDeleteTask).toHaveBeenCalledWith('user-123', 'task-1');
       expect(mockCancelTaskReminder).toHaveBeenCalledWith('task-1');
     });
-    alertSpy.mockRestore();
+    dialogSpy.mockRestore();
   });
 });
+
+/** Presses whichever dialog button matches `label`, mimicking the user tapping it. */
+function mockDialogPress(label: string) {
+  return jest
+    .spyOn(dialog, 'showDialog')
+    .mockImplementation(({ actions }) => {
+      actions.find(a => a.label === label)?.onPress?.();
+    });
+}
 
 // ── Go back ───────────────────────────────────────────────────────────────────
 
@@ -1350,12 +1354,7 @@ describe('TaskFormScreen — delete (edit mode)', () => {
   it('calls deleteTask + goBack after user confirms', async () => {
     mockDeleteTask.mockResolvedValueOnce(undefined);
 
-    const alertSpy = jest
-      .spyOn(require('react-native').Alert as typeof AlertType, 'alert')
-      .mockImplementation((_title: any, _msg: any, buttons?: any[]) => {
-        const destructive = buttons?.find((b: any) => b.style === 'destructive');
-        destructive?.onPress?.();
-      });
+    const dialogSpy = mockDialogPress('Delete');
 
     render(<TaskFormScreen />);
     await act(async () => {
@@ -1366,17 +1365,17 @@ describe('TaskFormScreen — delete (edit mode)', () => {
       expect(mockGoBack).toHaveBeenCalled();
     });
 
-    alertSpy.mockRestore();
+    dialogSpy.mockRestore();
   });
 
   it('does NOT call deleteTask when user cancels the confirmation', async () => {
-    const alertSpy = jest
-      .spyOn(require('react-native').Alert as typeof AlertType, 'alert')
-      .mockImplementation((_title: any, _msg: any, buttons?: any[]) => {
+    const dialogSpy = jest
+      .spyOn(dialog, 'showDialog')
+      .mockImplementation(({ actions }) => {
         // The confirmation must offer a Cancel button, or this test proves nothing.
-        const cancelBtn = buttons?.find((b: any) => b.style === 'cancel');
-        expect(cancelBtn).toBeDefined();
-        cancelBtn?.onPress?.();
+        const cancel = actions.find(x => x.label === 'Cancel');
+        expect(cancel?.kind).toBe('primary');
+        cancel?.onPress?.();
       });
 
     render(<TaskFormScreen />);
@@ -1384,7 +1383,7 @@ describe('TaskFormScreen — delete (edit mode)', () => {
     expect(mockDeleteTask).not.toHaveBeenCalled();
     expect(mockGoBack).not.toHaveBeenCalled();
 
-    alertSpy.mockRestore();
+    dialogSpy.mockRestore();
   });
 });
 
@@ -1461,18 +1460,9 @@ describe('TaskFormScreen — confirmation toast', () => {
 
 // ── Birthday toggle (KAN-248) ───────────────────────────────────────────────
 
-/** Presses whichever Alert.alert button matches `label`, mimicking the user tapping it. */
-function mockAlertPress(label: string) {
-  return jest
-    .spyOn(require('react-native').Alert as typeof AlertType, 'alert')
-    .mockImplementation((_title: any, _msg: any, buttons?: any[]) => {
-      buttons?.find((b: any) => b.text === label)?.onPress?.();
-    });
-}
-
 describe('TaskFormScreen — birthday toggle (KAN-248)', () => {
   afterEach(() => {
-    (require('react-native').Alert.alert as jest.Mock).mockRestore?.();
+    jest.mocked(dialog.showDialog).mockRestore?.();
   });
 
   it('does not render the birthday toggle in create mode', () => {
@@ -1497,16 +1487,12 @@ describe('TaskFormScreen — birthday toggle (KAN-248)', () => {
 
   it('shows a warning before turning the toggle on, and does nothing if cancelled', () => {
     setRouteParams({ uid: 'user-123', task: makeTask() });
-    const alertSpy = mockAlertPress('Cancel');
+    const dialogSpy = mockDialogPress('Cancel');
     render(<TaskFormScreen />);
 
     fireEvent.press(screen.getByLabelText('Mark as a birthday'));
 
-    expect(alertSpy).toHaveBeenCalledWith(
-      'Mark this as a birthday?',
-      expect.any(String),
-      expect.any(Array),
-    );
+    expect(dialogSpy).toHaveBeenCalledWith(expect.objectContaining({ title: 'Mark this as a birthday?' }));
     expect(screen.getByLabelText('Mark as a birthday').props.accessibilityState?.checked).toBe(false);
     // Still in the normal flow — POI section untouched.
     expect(screen.getByText('Where does this happen?')).toBeTruthy();
@@ -1514,7 +1500,7 @@ describe('TaskFormScreen — birthday toggle (KAN-248)', () => {
 
   it('turning the toggle on (confirmed) hides the POI and category sections', () => {
     setRouteParams({ uid: 'user-123', task: makeTask() });
-    mockAlertPress('Mark as birthday');
+    mockDialogPress('Mark as birthday');
     render(<TaskFormScreen />);
 
     fireEvent.press(screen.getByLabelText('Mark as a birthday'));
@@ -1526,7 +1512,7 @@ describe('TaskFormScreen — birthday toggle (KAN-248)', () => {
 
   it('saves with kind:birthday, category:personal, and poi cleared once confirmed on', async () => {
     setRouteParams({ uid: 'user-123', task: makeTask() });
-    mockAlertPress('Mark as birthday');
+    mockDialogPress('Mark as birthday');
     mockUpdateTask.mockResolvedValueOnce(undefined);
     render(<TaskFormScreen />);
 
@@ -1550,7 +1536,7 @@ describe('TaskFormScreen — birthday toggle (KAN-248)', () => {
 
   it('does not require a POI to save once the toggle is on', async () => {
     setRouteParams({ uid: 'user-123', task: makeTask() });
-    mockAlertPress('Mark as birthday');
+    mockDialogPress('Mark as birthday');
     render(<TaskFormScreen />);
 
     fireEvent.press(screen.getByLabelText('Mark as a birthday'));
@@ -1560,7 +1546,7 @@ describe('TaskFormScreen — birthday toggle (KAN-248)', () => {
 
   it('shows an unmark warning when turning an existing birthday task off, and clears kind once confirmed', async () => {
     setRouteParams({ uid: 'user-123', task: makeTask({ kind: 'birthday', poi: undefined }) });
-    mockAlertPress('Unmark');
+    mockDialogPress('Unmark');
     mockUpdateTask.mockResolvedValueOnce(undefined);
     render(<TaskFormScreen />);
 

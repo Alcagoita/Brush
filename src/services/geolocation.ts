@@ -12,7 +12,9 @@
  */
 
 import * as Location from 'expo-location';
-import { Alert, Linking } from 'react-native';
+import { Linking } from 'react-native';
+import { showDialog } from './dialog';
+import { COPY } from '../constants/copy';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -59,17 +61,14 @@ export async function requestLocationPermission(): Promise<PermissionStatus> {
 }
 
 function showBlockedAlert(): void {
-  Alert.alert(
-    'Location permission required',
-    'Brush needs location access while the app is in use to alert you when you\'re near a task\'s location. Please enable it in Settings.',
-    [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Open Settings',
-        onPress: () => Linking.openSettings(),
-      },
+  showDialog({
+    title: COPY.locationBlocked.title,
+    body: COPY.locationBlocked.body,
+    actions: [
+      { label: COPY.locationBlocked.notNow },
+      { label: COPY.locationBlocked.openSettings, kind: 'primary', onPress: () => Linking.openSettings() },
     ],
-  );
+  });
 }
 
 // ─── Adaptive accuracy (KAN-55) ───────────────────────────────────────────────

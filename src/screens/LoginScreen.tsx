@@ -20,7 +20,7 @@
  *   - All colours via useTheme() — no hardcoded values
  *   - Accent colour is peach #e8a86a — no green anywhere
  *   - Geist font throughout
- *   - No Alert.alert — errors shown inline
+ *   - No system pop-ups — errors shown inline
  *   - Light + dark mode supported automatically
  */
 

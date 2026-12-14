@@ -171,6 +171,7 @@ jest.mock('../../src/hooks/useHighAccuracyToggle', () => ({
 // ─── Imports ──────────────────────────────────────────────────────────────────
 
 import ProfileScreen from '../../src/screens/ProfileScreen';
+import * as dialog from '../../src/services/dialog';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -546,11 +547,14 @@ describe('ProfileScreen — community section (KAN-374)', () => {
 
   it('warns instead of failing silently when the page cannot be opened', async () => {
     jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no handler'));
-    const alert = jest.spyOn(require('react-native').Alert, 'alert').mockImplementation(() => {});
+    const showDialog = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
     await renderScreen();
 
     await act(async () => { fireEvent.press(screen.getByLabelText('Suggest a missing place')); });
 
-    expect(alert).toHaveBeenCalledWith('Error', 'Could not open the suggestion page. Please try again.');
+    expect(showDialog).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Error',
+      body: 'Could not open the suggestion page. Please try again.',
+    }));
   });
 });

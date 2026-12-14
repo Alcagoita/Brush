@@ -58,6 +58,7 @@ jest.mock('../../src/components/AppIcon', () => ({
 }));
 
 import PlacesIKnowScreen from '../../src/screens/PlacesIKnowScreen';
+import * as dialog from '../../src/services/dialog';
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -216,21 +217,17 @@ describe('PlacesIKnowScreen — cancel/forget delete-confirm copy (KAN-251)', ()
       createdAt: {} as unknown,
     }]);
 
-    const alertSpy = jest
-      .spyOn(require('react-native').Alert, 'alert')
-      .mockImplementation(() => {});
+    const dialogSpy = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
 
     render(<PlacesIKnowScreen />);
     fireEvent.press(screen.getByLabelText('Delete Faro'));
 
-    expect(alertSpy).toHaveBeenCalledWith(
-      'Not going to Faro anymore?',
-      "I'll stop preparing for this trip.",
-      expect.arrayContaining([
-        expect.objectContaining({ text: 'Not going anymore', style: 'destructive' }),
-      ]),
-    );
-    alertSpy.mockRestore();
+    expect(dialogSpy).toHaveBeenCalledWith({
+      title: 'Not going to Faro anymore?',
+      body: "I'll stop preparing for this trip.",
+      actions: expect.arrayContaining([expect.objectContaining({ label: 'Not going anymore' })]),
+    });
+    dialogSpy.mockRestore();
   });
 
   it('an off-grid window keeps the original "Forget it" copy, unaffected', () => {
@@ -242,21 +239,17 @@ describe('PlacesIKnowScreen — cancel/forget delete-confirm copy (KAN-251)', ()
       createdAt: {} as unknown,
     }]);
 
-    const alertSpy = jest
-      .spyOn(require('react-native').Alert, 'alert')
-      .mockImplementation(() => {});
+    const dialogSpy = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
 
     render(<PlacesIKnowScreen />);
     fireEvent.press(screen.getByLabelText('Delete this area'));
 
-    expect(alertSpy).toHaveBeenCalledWith(
-      'Forget this area?',
-      "I'll stop recognizing places there. You can always learn it again later.",
-      expect.arrayContaining([
-        expect.objectContaining({ text: 'Forget it', style: 'destructive' }),
-      ]),
-    );
-    alertSpy.mockRestore();
+    expect(dialogSpy).toHaveBeenCalledWith({
+      title: 'Forget this area?',
+      body: "I'll stop recognizing places there. You can always learn it again later.",
+      actions: expect.arrayContaining([expect.objectContaining({ label: 'Forget it' })]),
+    });
+    dialogSpy.mockRestore();
   });
 
   it('calls deleteTrip when the destructive action is confirmed', () => {
@@ -268,19 +261,17 @@ describe('PlacesIKnowScreen — cancel/forget delete-confirm copy (KAN-251)', ()
     };
     setupTrips([trip]);
 
-	    const alertSpy = jest
-	      .spyOn(require('react-native').Alert, 'alert')
-	      .mockImplementation((...args: unknown[]) => {
-	        const buttons = args[2] as Array<{ style?: string; onPress?: () => void }> | undefined;
-	        const destructive = buttons?.find(b => b.style === 'destructive');
-	        destructive?.onPress?.();
-	      });
+    const dialogSpy = jest
+      .spyOn(dialog, 'showDialog')
+      .mockImplementation(({ actions }) => {
+        actions.find(a => a.label === 'Not going anymore')?.onPress?.();
+      });
 
     render(<PlacesIKnowScreen />);
     fireEvent.press(screen.getByLabelText('Delete Faro'));
 
     expect(mockDeleteTrip).toHaveBeenCalledWith(trip);
-    alertSpy.mockRestore();
+    dialogSpy.mockRestore();
   });
 });
 

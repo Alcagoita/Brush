@@ -9,7 +9,6 @@
  */
 
 import React from 'react';
-import { Alert } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 const mockUseWhereWeveBeen = jest.fn();
@@ -43,6 +42,8 @@ jest.mock('../../src/components/AppIcon', () => ({
 }));
 
 import WhereWeveBeenScreen from '../../src/screens/WhereWeveBeenScreen';
+import { COPY } from '../../src/constants/copy';
+import * as dialog from '../../src/services/dialog';
 
 function makeTrip(overrides: Partial<any> = {}) {
   return {
@@ -128,32 +129,33 @@ describe('WhereWeveBeenScreen — Forget this trip', () => {
   });
 
   it('calls forgetTrip after the user confirms', () => {
-    const alertSpy = jest
-      .spyOn(Alert, 'alert')
-      .mockImplementation((_title, _msg, buttons) => {
-        const destructive = buttons?.find(b => b.style === 'destructive');
-        destructive?.onPress?.();
+    const dialogSpy = jest
+      .spyOn(dialog, 'showDialog')
+      .mockImplementation(({ actions }) => {
+        actions.find(a => a.label === COPY.whereWeveBeenScreen.forgetConfirmAction)?.onPress?.();
       });
 
     render(<WhereWeveBeenScreen />);
     fireEvent.press(screen.getByLabelText('Forget this trip — Faro'));
 
     expect(mockForgetTrip).toHaveBeenCalledWith(expect.objectContaining({ id: 'trip-1' }));
-    alertSpy.mockRestore();
+    dialogSpy.mockRestore();
   });
 
   it('does not call forgetTrip when the user cancels', () => {
-    const alertSpy = jest
-      .spyOn(Alert, 'alert')
-      .mockImplementation((_title, _msg, buttons) => {
-        const cancelBtn = buttons?.find(b => b.style === 'cancel');
-        cancelBtn?.onPress?.();
+    const dialogSpy = jest
+      .spyOn(dialog, 'showDialog')
+      .mockImplementation(({ actions }) => {
+        // Keeping it is the filled button, so the forget is the quieter one.
+        const keep = actions.find(a => a.kind === 'primary');
+        expect(keep?.label).toBe(COPY.whereWeveBeenScreen.cancel);
+        keep?.onPress?.();
       });
 
     render(<WhereWeveBeenScreen />);
     fireEvent.press(screen.getByLabelText('Forget this trip — Faro'));
 
     expect(mockForgetTrip).not.toHaveBeenCalled();
-    alertSpy.mockRestore();
+    dialogSpy.mockRestore();
   });
 });

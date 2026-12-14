@@ -1087,8 +1087,23 @@ const en = {
     school: 'School',
   },
 
+  // KAN-558: the app's own dialog, where a system pop-up used to be.
+  dialog: {
+    ok: 'OK',
+    newMessage: 'New notification',
+  },
+  locationBlocked: {
+    title: 'I need to know where you are',
+    body: 'I only look while you\'re using the app, to tell you when something on your list is close. You can turn this on in Settings.',
+    notNow: 'Not now',
+    openSettings: 'Open Settings',
+  },
   // ─── Categories screen (KAN-16, KAN-252) ───────────────────────────────────
   categoriesScreen: {
+    deleteTitle: (name: string) => `Delete "${name}"?`,
+    deleteBody: 'Tasks in it stay as they are.',
+    deleteCancel: 'Keep it',
+    deleteConfirm: 'Delete',
     screenTitle: 'Categories',
     backA11y: 'Back',
     sectionBuiltIn: 'BUILT-IN',
@@ -2575,7 +2590,21 @@ const ptPT: typeof en = {
     school: 'Escola',
   },
 
+  dialog: {
+    ok: 'OK',
+    newMessage: 'Nova notificação',
+  },
+  locationBlocked: {
+    title: 'Preciso de saber onde estás',
+    body: 'Só vejo onde estás enquanto usas a app, para te avisar quando algo da tua lista está perto. Podes ligar isto nas Definições.',
+    notNow: 'Agora não',
+    openSettings: 'Abrir Definições',
+  },
   categoriesScreen: {
+    deleteTitle: (name: string) => `Eliminar "${name}"?`,
+    deleteBody: 'As tarefas desta categoria ficam como estão.',
+    deleteCancel: 'Manter',
+    deleteConfirm: 'Eliminar',
     screenTitle: 'Categorias',
     backA11y: 'Voltar',
     sectionBuiltIn: 'PRÉ-DEFINIDAS',
