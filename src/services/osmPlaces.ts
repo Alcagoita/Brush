@@ -26,7 +26,7 @@
  */
 
 import type { PoiType } from '../types';
-import { POI_OSM_TAGS, SUPPLEMENTARY_OSM_TAGS, osmTagValues, poiCatalogLabel } from '../types';
+import { POI_ALSO_SEARCH, POI_OSM_TAGS, SUPPLEMENTARY_OSM_TAGS, osmTagValues, poiCatalogLabel } from '../types';
 import type { OsmTagSelector } from '../types';
 import { getDistanceMeters } from './geoDistance';
 import { getCanonicalBrand } from './brandDictionary';
@@ -253,7 +253,18 @@ export async function searchOsmPlaces(
   timeoutMs: number = FETCH_TIMEOUT_MS,
 ): Promise<Record<string, OsmPlace[]>> {
   try {
-    return await fetchOsmPlaces(lat, lng, poiTypes, radiusMeters, timeoutMs, true);
+    // A café search takes bakeries here too, as it does from our own API.
+    const also = (type: string): readonly string[] => POI_ALSO_SEARCH[type as PoiType] ?? [];
+    const asked = [...poiTypes, ...new Set(poiTypes.flatMap(also).filter(type => !poiTypes.includes(type)))];
+    const found = await fetchOsmPlaces(lat, lng, asked, radiusMeters, timeoutMs, true);
+    const result: Record<string, OsmPlace[]> = {};
+    for (const poiType of poiTypes) {
+      // An element tagged both café and bakery can come back under each.
+      const merged = [found[poiType], ...also(poiType).map(type => found[type])].flat();
+      result[poiType] = [...new Map(merged.map(place => [place.osmId, place])).values()]
+        .sort((a, b) => a.distanceMeters - b.distanceMeters);
+    }
+    return result;
   } catch {
     const result: Record<string, OsmPlace[]> = {};
     for (const poiType of poiTypes) { result[poiType] = []; }

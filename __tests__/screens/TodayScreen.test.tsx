@@ -43,6 +43,7 @@ jest.mock('../../src/services/sharing', () => ({
 }));
 
 jest.mock('../../src/services/firestore', () => ({
+  getSavedActiveTasks: () => Promise.resolve([]),
   ensureCurrentDay: async () => ({ tasks: await mockGetTasksForDate(), persistence: Promise.resolve() }),
   getTasksForDate:      (...args: unknown[]) => mockGetTasksForDate(...args),
   getCategories:        (...args: unknown[]) => mockGetCategories(...args),

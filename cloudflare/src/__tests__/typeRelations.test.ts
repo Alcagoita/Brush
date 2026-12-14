@@ -83,8 +83,18 @@ describe('KAN-398 classifier vocabulary bridges', () => {
     expect(migrationOnly(ICE_CREAM_MIGRATION, 2)).toEqual(expected);
   });
 
-  it('lets cafe reach the coffee shops it was missing', () => {
-    expect(relations().get('cafe')).toEqual(new Set(['cafe', 'coffee_shop']));
+  it('lets cafe reach the coffee shops it was missing, and bakeries', () => {
+    expect(relations().get('cafe')).toEqual(new Set(['cafe', 'coffee_shop', 'bakery']));
+  });
+
+  it('takes bakeries into a café search, never cafés into a bakery search', () => {
+    const migration = readFileSync(join(ROOT, 'migrations', '0133_cafe_search_takes_bakery.sql'), 'utf8');
+    expect(migrationOnly(migration, 2)).toEqual(new Map([
+      ['cafe', new Set(['bakery'])],
+      ['coffee_shop', new Set(['bakery'])],
+    ]));
+    // No row of its own: a bakery search matches bakeries alone.
+    expect(relations().has('bakery')).toBe(false);
   });
 
   it('makes tobacco a deliberate composite errand without opening all stores', () => {
@@ -191,7 +201,7 @@ describe('KAN-398 classifier vocabulary bridges', () => {
     const map = relations();
     expect(map.get('gas_station')).toEqual(new Set(['gas_station', 'gas']));
     expect(map.get('post_office')).toEqual(new Set(['post_office', 'post']));
-    expect(map.get('coffee_shop')).toEqual(new Set(['coffee_shop', 'cafe']));
+    expect(map.get('coffee_shop')).toEqual(new Set(['coffee_shop', 'cafe', 'bakery']));
     expect(map.get('doctor')).toEqual(new Set(['doctor', 'clinic']));
     expect(map.get('bus_station')).toEqual(new Set(['bus_station', 'bus']));
   });
