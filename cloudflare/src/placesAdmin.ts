@@ -69,11 +69,17 @@ function stopped(row: TownRow): boolean {
   return row.last_failed_at !== null && (row.mapped_at === null || row.last_failed_at > row.mapped_at);
 }
 
-export function townFrom(row: TownRow, googleCalls: number): Town {
+/**
+ * `countryDone`: in a done country every town is served from the country's
+ * own data (`isCountryDone`), so a town row the old country build left
+ * half-made reads as part of that build, never as building.
+ */
+export function townFrom(row: TownRow, googleCalls: number, countryDone = false): Town {
   const isStopped = stopped(row);
   const ownBuild = row.source === 'overture_places';
+  const building = row.status === 'mapping' && !countryDone;
   const label = isStopped ? stepLabel(row.last_failure_stage ?? 'unknown')
-    : row.status === 'mapping' ? 'Building'
+    : building ? 'Building'
       : ownBuild ? 'Overture' : 'Country build';
   return {
     id: row.place_id,
@@ -82,7 +88,7 @@ export function townFrom(row: TownRow, googleCalls: number): Town {
     builtAt: row.status === 'mapped' ? row.mapped_at : null,
     places: ownBuild && row.status === 'mapped' ? row.rows_loaded : null,
     steps: {
-      state: isStopped ? 'stopped' : row.status === 'mapping' ? 'building' : 'ready',
+      state: isStopped ? 'stopped' : building ? 'building' : 'ready',
       label,
       stoppedAt: isStopped ? row.last_failure_stage : null,
       error: isStopped ? row.last_failure_error : null,
@@ -192,13 +198,15 @@ export async function summary(db: D1Database, google: GoogleUsage | null, venues
     setting(db, 'towns_seen_at'),
     bigCentreMin(db),
   ]);
-  const towns = townRows.results.map(row => townFrom(row, google?.byTown[row.place_id] ?? 0));
+  const done = new Set(countryRows.results.filter(row => row.completed_at !== null).map(row => row.country_code));
+  const townOf = (row: TownRow) => townFrom(row, google?.byTown[row.place_id] ?? 0, done.has(row.country_code ?? ''));
+  const towns = townRows.results.map(townOf);
 
   const newRows = townRows.results.filter(row =>
     row.status === 'mapped' && row.mapped_at !== null && (seenAt === null || row.mapped_at > seenAt));
   const newTowns = [];
   for (const row of newRows) {
-    newTowns.push({ ...townFrom(row, google?.byTown[row.place_id] ?? 0), centres: await bigCentresIn(db, row, min, venues) });
+    newTowns.push({ ...townOf(row), centres: await bigCentresIn(db, row, min, venues) });
   }
 
   const townCount = new Map<string, number>();
