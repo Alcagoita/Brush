@@ -51,7 +51,7 @@ export interface Town {
   steps: {
     state: 'ready' | 'building' | 'stopped'; label: string; stoppedAt: string | null; error: string | null; failedAt: string | null;
     /** KAN-609: the steps that have finished, in order. */
-    finished: { step: string; name: string; at: string }[];
+    finished: { step: string; name: string; at: string; note: string | null }[];
   };
   googleCalls: number;
 }
@@ -95,12 +95,12 @@ function stopped(row: TownRow): boolean {
  * own data (`isCountryDone`), so a town row the old country build left
  * half-made reads as part of that build, never as building.
  */
-export function townFrom(row: TownRow, googleCalls: number, done: Map<string, string> = new Map(), countryDone = false): Town {
+export function townFrom(row: TownRow, googleCalls: number, done: Map<string, { at: string; note: string | null }> = new Map(), countryDone = false): Town {
   const isStopped = stopped(row);
   const ownBuild = row.source === 'overture_places';
   const building = row.status === 'mapping' && !countryDone;
   const finished = TOWN_STEPS.filter(([step]) => done.has(step))
-    .map(([step, name]) => ({ step, name, at: done.get(step)! }));
+    .map(([step, name]) => ({ step, name, ...done.get(step)! }));
   const latest = finished[finished.length - 1];
   const label = isStopped ? numbered(row.last_failure_stage ?? 'unknown')
     : building ? (latest ? numbered(`step_${latest.step}`) : 'Building')
@@ -239,12 +239,12 @@ export async function summary(db: D1Database, google: GoogleUsage | null, venues
     servedByCountry(db),
     setting(db, 'towns_seen_at'),
     bigCentreMin(db),
-    db.prepare('SELECT place_id, step, finished_at FROM place_step')
-      .all<{ place_id: string; step: string; finished_at: string }>(),
+    db.prepare('SELECT place_id, step, finished_at, note FROM place_step')
+      .all<{ place_id: string; step: string; finished_at: string; note: string | null }>(),
   ]);
-  const stepsDone = new Map<string, Map<string, string>>();
+  const stepsDone = new Map<string, Map<string, { at: string; note: string | null }>>();
   for (const row of stepRows.results) {
-    stepsDone.set(row.place_id, (stepsDone.get(row.place_id) ?? new Map()).set(row.step, row.finished_at));
+    stepsDone.set(row.place_id, (stepsDone.get(row.place_id) ?? new Map()).set(row.step, { at: row.finished_at, note: row.note }));
   }
   const done = new Set(countryRows.results.filter(row => row.completed_at !== null).map(row => row.country_code));
   const townOf = (row: TownRow) => townFrom(row, google?.byTown[row.place_id] ?? 0, stepsDone.get(row.place_id), done.has(row.country_code ?? ''));

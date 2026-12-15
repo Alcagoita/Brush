@@ -28,7 +28,7 @@ class FakeD1:
         if 'FROM place_step' in sql:
             return [{'step': s} for s in self.finished]
         if 'FROM place ' in sql:
-            return [{'name': 'Almagro'}]
+            return [{'name': 'Almagro', 'region': 'ES-CM'}]
         if 'FROM overture_poi ' in sql:
             return self.served_rows
         return []
@@ -121,7 +121,7 @@ class LaterStepsTest(unittest.TestCase):
         self.assertNotIn('DELETE', ''.join(d1.executed))
 
     def test_a_step_with_no_rule_for_the_country_finishes_and_writes_nothing(self):
-        for step in (town_steps.tourism, town_steps.name_types, town_steps.neighbourhoods, town_steps.local_names):
+        for step in (town_steps.tourism, town_steps.name_types, town_steps.neighbourhoods):
             d1 = FakeD1(served=[served('Pastelaria Sol', 'bakery')])
             self.assertIn('ES', self.run_step(step, d1))
             self.assertEqual(d1.executed, [])

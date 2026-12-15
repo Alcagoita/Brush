@@ -41,3 +41,7 @@ CREATE TABLE IF NOT EXISTS area_import (
   note         TEXT,
   updated_at   TEXT NOT NULL
 );
+
+-- The town's ISO 3166-2 region, from the same Nominatim answer as the town.
+-- It picks the local language in a country with several.
+ALTER TABLE place ADD COLUMN region TEXT;

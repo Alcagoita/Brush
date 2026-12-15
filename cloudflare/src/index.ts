@@ -988,9 +988,9 @@ async function startTownInImportedArea(env: Env, ctx: ExecutionContext | undefin
   await env.REGISTRY_DB.prepare("INSERT OR IGNORE INTO country (country_code, name, status) VALUES (?, ?, 'none')")
     .bind(geo.countryCode, geo.countryName ?? geo.countryCode).run();
   await env.REGISTRY_DB.prepare(
-    `INSERT OR IGNORE INTO place (place_id, country_code, name, place_kind, status, request_count, first_requested_at, last_requested_at)
-     VALUES (?, ?, ?, ?, 'none', 1, ?, ?)`,
-  ).bind(geo.placeId, geo.countryCode, geo.name, geo.placeKind, now, now).run();
+    `INSERT OR IGNORE INTO place (place_id, country_code, name, place_kind, status, request_count, first_requested_at, last_requested_at, region)
+     VALUES (?, ?, ?, ?, 'none', 1, ?, ?, ?)`,
+  ).bind(geo.placeId, geo.countryCode, geo.name, geo.placeKind, now, now, geo.region ?? null).run();
   const place = await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?').bind(geo.placeId).first<PlaceRow>();
   if (place) await startPlaceMapping(env, ctx, place, { lat, lng });
 }
@@ -1061,6 +1061,8 @@ interface PlaceGeo {
   countryCode: string | null;
   countryName: string | null;
   placeKind: string | null;
+  /** ISO 3166-2, e.g. CH-GE (KAN-609). Absent in answers cached before it. */
+  region?: string | null;
 }
 
 /** Same preference order as the app's own extractCityName (maps.ts) — most specific populated-place field wins. Do not write this twice; keep in sync if either changes. */
@@ -1078,6 +1080,7 @@ interface NominatimReverseResult {
   addresstype: string | null;
   countryCode: string | null;
   countryName: string | null;
+  region: string | null;
   settlementName: string | null;
 }
 
@@ -1123,6 +1126,7 @@ async function nominatimReverse(lat: number, lng: number, zoom: number, timeoutM
     addresstype: typeof record.addresstype === 'string' ? record.addresstype : null,
     countryCode: typeof address.country_code === 'string' ? address.country_code.toUpperCase() : null,
     countryName: typeof address.country === 'string' ? address.country : null,
+    region: typeof address['ISO3166-2-lvl4'] === 'string' ? address['ISO3166-2-lvl4'] : null,
     settlementName,
   };
 }
@@ -1171,6 +1175,7 @@ async function resolvePlaceIdentityDirect(
         countryCode: result.countryCode,
         countryName: result.countryName,
         placeKind: result.addresstype,
+        region: result.region,
       };
     }
   }
@@ -4187,12 +4192,13 @@ export default {
       // the extent the worker actually ingests.
       await env.REGISTRY_DB.prepare(
         `INSERT INTO place
-           (place_id, country_code, name, place_kind, status, request_count, first_requested_at, last_requested_at)
-         VALUES (?, ?, ?, ?, 'none', 1, ?, ?)
-         ON CONFLICT(place_id) DO UPDATE SET request_count = request_count + 1, last_requested_at = excluded.last_requested_at
+           (place_id, country_code, name, place_kind, status, request_count, first_requested_at, last_requested_at, region)
+         VALUES (?, ?, ?, ?, 'none', 1, ?, ?, ?)
+         ON CONFLICT(place_id) DO UPDATE SET request_count = request_count + 1, last_requested_at = excluded.last_requested_at,
+           region = COALESCE(place.region, excluded.region)
          WHERE status = 'none'`,
       ).bind(
-        geo.placeId, geo.countryCode, geo.name, geo.placeKind, now, now,
+        geo.placeId, geo.countryCode, geo.name, geo.placeKind, now, now, geo.region ?? null,
       ).run();
 
       const created = await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?')

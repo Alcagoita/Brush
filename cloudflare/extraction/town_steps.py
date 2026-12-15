@@ -25,6 +25,7 @@ import import_osm_archive as ia
 import import_foursquare_tourism as fsq
 import landmark_cleanup_job as cleanup
 import landmark_identity as li
+import local_names as names
 import mall_footprints
 import osm_town
 import preflight_foursquare_archive as preflight
@@ -33,7 +34,7 @@ from classify_and_load import encode_geohash, normalize_text, sql_escape, types_
 
 ACTOR = 'kan-609'
 MARGIN_DEG = 0.004   # ~400 m: a served row just outside the box still counts
-COLUMNS = (*fsq.CURATED_COLUMNS, 'brand', 'country_code')
+COLUMNS = (*fsq.CURATED_COLUMNS, 'brand', 'country_code', 'names_json')
 # The words that read a type from a name are Portuguese. On another language
 # they would invent places' types, so they run only where the names are.
 NAME_WORD_COUNTRIES = frozenset({'BR', 'AO', 'MZ', 'CV'})
@@ -105,6 +106,13 @@ def listed_centres(town):
 
 # --------------------------------------------------------------------------- writing
 
+def other_names(tags):
+    """The names OpenStreetMap records by language, as `names_json` holds them."""
+    names = {key[5:]: name for key, name in tags.items()
+             if key.startswith('name:') and len(key) in (7, 8) and name}
+    return json.dumps(names, ensure_ascii=False, sort_keys=True) if names else None
+
+
 def value(town, row, imported_at):
     fields = (
         sql_escape('osm:' + row['id']), sql_escape('community'), sql_escape(row['name']),
@@ -115,6 +123,7 @@ def value(town, row, imported_at):
         sql_escape(ia.ORIGIN_SOURCE), sql_escape(row['id']), sql_escape(ia.ORIGIN_LICENCE),
         sql_escape(imported_at), sql_escape(f'town:{town.place_id}'),
         sql_escape(ia.osm_brand(row['name'], row['types'][0])), sql_escape(town.country_code),
+        sql_escape(other_names(row.get('tags') or {})),
     )
     return '(' + ', '.join(fields) + ')'
 
@@ -258,8 +267,40 @@ def neighbourhoods(town):
 
 
 def local_names(town):
-    # Finding English names and their local ones is built for Portuguese only.
-    return f'no local-name rule for {town.country_code}'
+    place = d1_client.select(f'SELECT name, region FROM place WHERE place_id = {sql_escape(town.place_id)}')
+    place = place[0] if place else {'name': '', 'region': None}
+    language = names.language_of(town.country_code, place['region'])
+    if not language:
+        return f'no single local language for {place["region"] or town.country_code}'
+    english = []
+    for table, key, live in (('overture_poi', 'overture_id', 'retired_in_release IS NULL'),
+                             ('curated_poi', 'poi_id', "status = 'active'")):
+        rows = d1_client.select(
+            f'SELECT {key} AS id, name, lat, lng, primary_poi_type AS type FROM {table} '
+            f"WHERE {town.box_where()} AND {live} AND (name_local IS NULL OR name_local = '')")
+        english += [{**r, 'table': table, 'key': key} for r in rows if names.in_english(r)]
+    if not english:
+        return f'no English names ({language})'
+    outings = town.osm()['outings']
+    found = {r['id']: local for r in english if (local := names.from_osm(r, outings, language))}
+    missing = [r for r in english if r['id'] not in found]
+    if missing:
+        found.update(names.from_wikidata(missing, language, os.path.join(extract.BUILD_DIR, 'wikidata')))
+    recorded = len(found)
+    for r in english:
+        if r['id'] not in found:
+            translated = names.translate(r['name'], language, place['name'])
+            if translated:
+                found[r['id']] = translated
+    for r in english:
+        if r['id'] in found:
+            d1_client.execute(
+                f"UPDATE {r['table']} SET name_local = {sql_escape(found[r['id']])}, "
+                f'name_local_lang = {sql_escape(language)}, updated_at = {sql_escape(now_iso())} '
+                f"WHERE {r['key']} = {sql_escape(r['id'])}")
+    kept = sorted(r['name'] for r in english if r['id'] not in found)
+    note = f'{recorded} recorded and {len(found) - recorded} translated ({language}), {len(kept)} left in English'
+    return note + (': ' + '; '.join(kept[:30]) if kept else '')
 
 
 # (name in `place_step`, the function). The order is the ticket's.
