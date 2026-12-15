@@ -333,7 +333,10 @@ describe('KAN-609 town steps on the places page', () => {
     place_id: 'osm-relation-1', name: 'Almagro', country_code: 'ES', status: 'mapped', mapped_at: '2026-12-15T10:00:00Z',
     last_failure_stage: null, last_failure_error: null, last_failed_at: null, rows_loaded: 2627, source: 'overture_places',
   };
-  const done = new Map([['cafes_bakeries', '2026-12-15T09:00:00Z'], ['atms_banks', '2026-12-15T09:01:00Z']]);
+  const done = new Map([
+    ['cafes_bakeries', { at: '2026-12-15T09:00:00Z', note: null }],
+    ['atms_banks', { at: '2026-12-15T09:01:00Z', note: null }],
+  ]);
 
   it('names the step a town stopped at and the last one that finished', () => {
     expect(stepLabel('step_atms_banks')).toBe('ATMs and banks');
