@@ -171,6 +171,16 @@ describe('KAN-610 counts', () => {
     expect(data.countries.find((c: any) => c.code === 'ES').doneAt).toBeNull();
   });
 
+  it('reads a town left half-made in a done country as its country build, and one elsewhere as building', async () => {
+    const db = registry();
+    db.exec(`INSERT INTO place (place_id, country_code, name, status, request_count) VALUES
+             ('osm-relation-3', 'PT', 'Nordestinho', 'mapping', 0),
+             ('osm-relation-4', 'ES', 'Soria', 'mapping', 1)`);
+    const towns = (await summary(envFor(db))).towns;
+    expect(towns.find((t: any) => t.name === 'Nordestinho').steps).toMatchObject({ state: 'ready', label: 'Country build' });
+    expect(towns.find((t: any) => t.name === 'Soria').steps).toMatchObject({ state: 'building', label: 'Building' });
+  });
+
   it('gives Google calls this month, in all and by town', async () => {
     const db = registry();
     lisbonTown(db, '2026-11-01T00:00:00.000Z');
