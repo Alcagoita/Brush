@@ -168,6 +168,10 @@ def write_export(place_id, build_id, pois, types, attributes, out_path):
 def export_place(place_id, build_id, bbox):
     """Write and upload the export for one Place; returns (rows, extent)."""
     pois, types, attributes = served_rows(*bbox)
+    # A hidden row (a twin, a cleaned-up landmark) is not served, so not downloaded.
+    hidden = {r['source_id'] for r in d1_client.select(
+        "SELECT source_id FROM poi_source_correction WHERE source = 'overture' AND visible = 0")}
+    pois = [p for p in pois if p['overture_id'] not in hidden]
     local = os.path.join(extract.BUILD_DIR, f'export_{place_id}_{build_id}.sqlite')
     try:
         write_export(place_id, build_id, pois, types, attributes, local)

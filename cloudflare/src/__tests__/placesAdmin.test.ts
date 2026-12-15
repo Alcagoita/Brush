@@ -338,8 +338,8 @@ describe('KAN-609 town steps on the places page', () => {
   it('names the step a town stopped at and the last one that finished', () => {
     expect(stepLabel('step_atms_banks')).toBe('ATMs and banks');
     const stopped = townFrom({ ...row, status: 'none', mapped_at: null, last_failure_stage: 'step_landmarks', last_failed_at: '2026-12-15T09:02:00Z' } as never, 0, done);
-    expect(stopped.steps.label).toBe('3 of 3 · Landmarks');
-    expect(townFrom({ ...row, status: 'mapping', mapped_at: null } as never, 0, done).steps.label).toBe('2 of 3 · ATMs and banks');
+    expect(stopped.steps.label).toBe('3 of 8 · Landmarks');
+    expect(townFrom({ ...row, status: 'mapping', mapped_at: null } as never, 0, done).steps.label).toBe('2 of 8 · ATMs and banks');
     const ready = townFrom(row as never, 0, done);
     expect(ready.steps.label).toBe('Ready');
     expect(ready.steps.finished.map(s => s.name)).toEqual(['Cafés and bakeries', 'ATMs and banks']);
@@ -352,5 +352,20 @@ describe('KAN-609 town steps on the places page', () => {
     const ids = (await pageVenues(d1Binding(db))).map(v => v.id);
     expect(ids).toContain('osm-way-9');
     expect(listVenues().map(v => v.id)).not.toContain('osm-way-9');
+  });
+});
+
+describe('KAN-609 a stopped town', () => {
+  it('waits an hour before a search starts its build again', async () => {
+    const db = registry();
+    db.prepare("INSERT INTO place (place_id, country_code, name, status, last_failed_at) VALUES ('osm-relation-7', 'ES', 'Almagro', 'none', ?)")
+      .run(new Date().toISOString());
+    const env = envFor(db);
+    const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
+    env.NOMINATIM_RESOLVER = { getByName: () => ({ resolve: async () => ({ placeId: 'osm-relation-7', placeKind: 'town', name: 'Almagro', countryCode: 'ES' }) }) } as never;
+    await worker.fetch(new Request('https://x.test/coverage/request', {
+      method: 'POST', headers: { 'X-Api-Key': env.API_KEY }, body: JSON.stringify({ lat: 38.88, lng: -3.71 }),
+    }), env, ctx);
+    expect(db.prepare("SELECT status FROM place WHERE place_id = 'osm-relation-7'").get()).toEqual({ status: 'none' });
   });
 });

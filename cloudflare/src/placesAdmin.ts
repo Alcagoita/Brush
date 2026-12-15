@@ -61,6 +61,11 @@ export const TOWN_STEPS: [step: string, name: string][] = [
   ['cafes_bakeries', 'Cafés and bakeries'],
   ['atms_banks', 'ATMs and banks'],
   ['landmarks', 'Landmarks'],
+  ['tourism', 'Tourism'],
+  ['twins_cleanup', 'Twins and cleanup'],
+  ['name_types', 'Types from names'],
+  ['neighbourhoods', 'Neighbourhoods'],
+  ['local_names', 'Local names'],
 ];
 
 /**

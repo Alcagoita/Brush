@@ -15,20 +15,28 @@ import datetime
 import json
 import os
 
+import assign_areas
 import d1_client
+import dedupe_core_names
+import extract
+import extract_overture
 import import_landmarks
 import import_osm_archive as ia
 import import_foursquare_tourism as fsq
+import landmark_cleanup_job as cleanup
 import landmark_identity as li
 import mall_footprints
 import osm_town
 import preflight_foursquare_archive as preflight
 import rejection_registry
-from classify_and_load import encode_geohash, normalize_text, sql_escape
+from classify_and_load import encode_geohash, normalize_text, sql_escape, types_from_name
 
 ACTOR = 'kan-609'
 MARGIN_DEG = 0.004   # ~400 m: a served row just outside the box still counts
 COLUMNS = (*fsq.CURATED_COLUMNS, 'brand', 'country_code')
+# The words that read a type from a name are Portuguese. On another language
+# they would invent places' types, so they run only where the names are.
+NAME_WORD_COUNTRIES = frozenset({'BR', 'AO', 'MZ', 'CV'})
 
 
 def now_iso():
@@ -178,11 +186,92 @@ def landmarks(town):
     return f'{write(town, keep)} of {len(candidates)} added'
 
 
+def tourism(town):
+    # The only Foursquare archive the pipeline has is Portugal's, and Portugal is done.
+    return f'no Foursquare archive for {town.country_code}'
+
+
+def twins_cleanup(town):
+    """Overture's own twins, then the landmark cleanup. Rows are hidden, never
+    deleted, and an area the cleanup would hollow out is left as it is."""
+    food = [s for s in town.served() if s['source'] == 'overture' and s['type'] in ia.FOOD_FAMILY]
+    hide = []
+    for group in dedupe_core_names.groups(food):
+        keep = min(group, key=lambda p: p['id'])
+        hide += [{'id': p['id'], 'source': 'overture', 'why': f'same place as "{keep["name"]}"'}
+                 for p in group if p is not keep
+                 and ia._metres(p['lat'], p['lng'], keep['lat'], keep['lng']) <= ia.CORE_TWIN_METRES ** 2]
+
+    terms = li.load_terms()
+    rows = [{**s, 'types': [s['type']]} for s in town.served() if s['type'] in li.LANDMARK_TYPES]
+    li.add_place_names([town.name])
+    li.learn_common_words(rows, terms)
+    remove, held = cleanup.decide_area(rows, terms)
+    if not held:
+        hide += [{'id': r['id'], 'source': r['source'], 'why': why} for r, why, _ in remove]
+    for statement in cleanup.soft_statements(hide, f'{ACTOR} cleanup', now_iso()):
+        d1_client.execute(statement)
+    gone = {x['id'] for x in hide}
+    town.served()[:] = [s for s in town.served() if s['id'] not in gone]
+    return f'{len(hide)} hidden' + (f'; landmarks left as they are: {held}' if held else '')
+
+
+def name_types(town):
+    if town.country_code not in NAME_WORD_COUNTRIES:
+        return f'no word list for {town.country_code}'
+    added = 0
+    for place in town.served():
+        for poi_type in types_from_name(place['name'], (place['type'],)):
+            if place['source'] == 'overture':
+                statement = ('INSERT OR IGNORE INTO overture_poi_type (overture_id, poi_type, rank) '
+                             f"SELECT {sql_escape(place['id'])}, {sql_escape(poi_type)}, "
+                             'COALESCE(MAX(rank), 0) + 1 FROM overture_poi_type '
+                             f"WHERE overture_id = {sql_escape(place['id'])}")
+            else:
+                statement = ('INSERT OR IGNORE INTO curated_poi_attribute (poi_id, dimension, value) VALUES ('
+                             f"{sql_escape(place['id'])}, {sql_escape(fsq.EXTRA_TYPE_DIMENSION)}, "
+                             f'{sql_escape(poi_type)})')
+            added += (d1_client.execute(statement) or {}).get('changes', 0)
+    return f'{added} types added'
+
+
+def neighbourhoods(town):
+    try:
+        rules = assign_areas.load_granularity(town.country_code)
+    except SystemExit:
+        return f'no area rule for {town.country_code}'
+    places = [{**s, 'table': 'overture_poi' if s['source'] == 'overture' else 'curated_poi'} for s in town.served()]
+    min_lat, max_lat, min_lng, max_lng = town.bbox
+    release = extract_overture.latest_release()
+    result = assign_areas.compute_assignments(
+        places, (min_lat, min_lng, max_lat, max_lng), release, rules,
+        os.path.join(extract.BUILD_DIR, f'areas-{town.place_id}'))
+    statements = [assign_areas.area_statement(a, release) for a in result['areas'].values()]
+    statements += [assign_areas.cell_statement(c, a) for c, a in result['cells'].items()]
+    for table, id_column, _ in assign_areas.TABLES:
+        for (member_table, area_id), ids in result['members'].items():
+            if member_table == table:
+                statements += assign_areas.update_statements(table, id_column, area_id, ids, only_missing=True)
+    for statement in statements:
+        d1_client.execute(statement)
+    return f'{len(places) - result["empty"]} of {len(places)} places named'
+
+
+def local_names(town):
+    # Finding English names and their local ones is built for Portuguese only.
+    return f'no local-name rule for {town.country_code}'
+
+
 # (name in `place_step`, the function). The order is the ticket's.
 STEPS = (
     ('cafes_bakeries', cafes_bakeries),
     ('atms_banks', atms_banks),
     ('landmarks', landmarks),
+    ('tourism', tourism),
+    ('twins_cleanup', twins_cleanup),
+    ('name_types', name_types),
+    ('neighbourhoods', neighbourhoods),
+    ('local_names', local_names),
 )
 
 

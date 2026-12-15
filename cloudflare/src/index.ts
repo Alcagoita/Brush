@@ -133,6 +133,8 @@ interface PlaceRow {
   max_lng: number | null;
   build_id: string | null;
   mapped_at: string | null;
+  /** KAN-610: when the town's last build stopped. */
+  last_failed_at?: string | null;
   // KAN-346: demand recording — bumped every time a 'none' row is hit again
   // by a real zero-check request, so we know which unmapped Places to
   // prioritize. Not touched once a row leaves 'none'.
@@ -2121,6 +2123,9 @@ async function isCountryDone(env: Env, countryCode: string): Promise<boolean> {
   return done !== null;
 }
 
+/** KAN-609: how long a town whose build stopped waits before the next try. */
+const TOWN_RETRY_MS = 60 * 60 * 1000;
+
 /**
  * Atomically promotes a 'none' Place to 'mapping' and fires the build
  * trigger exactly once — WHERE status = 'none' in the UPDATE is what makes
@@ -2144,6 +2149,9 @@ async function startPlaceMapping(
     return { ...place, status: 'mapped' };
   }
   if (place.status !== 'none') return place;
+  // KAN-609: a build that just stopped is not started again by the next search.
+  // It now calls OpenStreetMap, where asking again at once is how we get blocked.
+  if (place.last_failed_at && Date.now() - Date.parse(place.last_failed_at) < TOWN_RETRY_MS) return place;
   const result = await env.REGISTRY_DB.prepare(
     "UPDATE place SET status = 'mapping' WHERE place_id = ? AND status = 'none'",
   ).bind(place.place_id).run();

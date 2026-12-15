@@ -109,6 +109,24 @@ class OpenStreetMapStepsTest(unittest.TestCase):
         self.assertIn("'osm:node/1'", d1.inserted())
 
 
+class LaterStepsTest(unittest.TestCase):
+    def run_step(self, step, d1, country='ES'):
+        with mock.patch.object(town_steps, 'd1_client', d1):
+            return step(town_steps.Town('osm-relation-1', country, BBOX))
+
+    def test_a_twin_is_hidden_and_nothing_is_deleted(self):
+        d1 = FakeD1(served=[served('Café Sol', 'cafe'), served('Sol', 'cafe')])
+        self.assertEqual(self.run_step(town_steps.twins_cleanup, d1), '1 hidden')
+        self.assertIn('poi_source_correction', ''.join(d1.executed))
+        self.assertNotIn('DELETE', ''.join(d1.executed))
+
+    def test_a_step_with_no_rule_for_the_country_finishes_and_writes_nothing(self):
+        for step in (town_steps.tourism, town_steps.name_types, town_steps.neighbourhoods, town_steps.local_names):
+            d1 = FakeD1(served=[served('Pastelaria Sol', 'bakery')])
+            self.assertIn('ES', self.run_step(step, d1))
+            self.assertEqual(d1.executed, [])
+
+
 class OutlineTest(unittest.TestCase):
     def test_a_relations_ways_are_joined_into_one_ring(self):
         way = lambda *p: {'type': 'way', 'geometry': [{'lat': a, 'lon': b} for a, b in p]}
