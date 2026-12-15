@@ -19,7 +19,7 @@ function registry(rows: [scope: string, status: string, updatedAt: string, attem
     db.prepare('INSERT INTO area_import (scope_key, country_code, place_id, status, attempts, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
       .run(scope, scope, `town-${scope}`, status, attempts ?? 0, updatedAt);
   }
-  return { db, env: { REGISTRY_DB: d1Binding(db), BUILD_TRIGGER_SECRET: 's' } as unknown as Env };
+  return { db, env: { REGISTRY_DB: d1Binding(db), BUILD_TRIGGER_SECRET: 's', AREA_IMPORT: 'on' } as unknown as Env };
 }
 
 const statuses = (db: ReturnType<typeof schemaDb>) =>
@@ -27,6 +27,13 @@ const statuses = (db: ReturnType<typeof schemaDb>) =>
 
 describe('area import cron', () => {
   beforeEach(() => start.mockClear());
+
+  it('starts nothing while the switch is off', async () => {
+    const { db, env } = registry([['ES', 'queued', '2026-12-15T09:00:00.000Z']]);
+    await resumeAreaImport({ ...env, AREA_IMPORT: 'off' }, undefined, NOW);
+    expect(start).not.toHaveBeenCalled();
+    expect(statuses(db)).toEqual([{ scope_key: 'ES', status: 'queued' }]);
+  });
 
   it('leaves a live import alone and starts nothing beside it', async () => {
     const { db, env } = registry([['ES', 'running', '2026-12-15T11:50:00.000Z'], ['FR', 'queued', '2026-12-15T09:00:00.000Z']]);

@@ -52,6 +52,8 @@ import financialServiceKindDictionary from '../../src/constants/financialService
 export { ContainerProxy, ExtractionContainer, TownPlaces };
 
 export interface Env {
+  /** KAN-609: 'on' lets a town's build start its country or state import. Off otherwise. */
+  AREA_IMPORT?: string;
   // One shared D1 database for everything — 10GB is D1's hard per-database
   // ceiling regardless of plan tier, so per-place databases don't scale.
   // Holds `place`, `country`, `poi`, `poi_type`, `poi_attribute`,
@@ -943,6 +945,7 @@ const AREA_IMPORT_MAX_ATTEMPTS = 6;
 
 /** KAN-609: the container decides whether this town's country or state is still to come. */
 async function startAreaImport(env: Env, ctx: ExecutionContext | undefined, placeId: string): Promise<void> {
+  if (env.AREA_IMPORT !== 'on') return;
   const built = await env.REGISTRY_DB.prepare('SELECT country_code FROM place WHERE place_id = ?')
     .bind(placeId).first<{ country_code: string | null }>();
   if (built?.country_code && !await isCountryDone(env, built.country_code)) {
@@ -952,6 +955,7 @@ async function startAreaImport(env: Env, ctx: ExecutionContext | undefined, plac
 
 /** KAN-609: one area is imported at a time. Start the dead one again, or the next queued. */
 export async function resumeAreaImport(env: Env, ctx: ExecutionContext | undefined, now: number): Promise<void> {
+  if (env.AREA_IMPORT !== 'on') return;
   const next = await env.REGISTRY_DB.prepare(
     `SELECT scope_key, place_id, status, attempts, updated_at FROM area_import
      WHERE status IN ('running', 'queued') ORDER BY status = 'queued', updated_at LIMIT 1`,
