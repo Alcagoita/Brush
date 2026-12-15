@@ -1,0 +1,51 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+import { d1Binding, schemaDb } from './d1TestDb';
+const start = vi.fn(async () => {});
+vi.mock('@cloudflare/containers', () => ({ getContainer: () => ({ start }), Container: class {} }));
+
+import { resumeAreaImport, type Env } from '../index';
+
+/** KAN-609. The cron keeps one area import going at a time. */
+
+const NOW = Date.parse('2026-12-15T12:00:00.000Z');
+
+function registry(rows: [scope: string, status: string, updatedAt: string, attempts?: number][]) {
+  const db = schemaDb();
+  db.exec(readFileSync(join(__dirname, '..', '..', 'migrations', '0136_kan609_town_steps.sql'), 'utf8'));
+  for (const [scope, status, updatedAt, attempts] of rows) {
+    db.prepare('INSERT INTO area_import (scope_key, country_code, place_id, status, attempts, updated_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .run(scope, scope, `town-${scope}`, status, attempts ?? 0, updatedAt);
+  }
+  return { db, env: { REGISTRY_DB: d1Binding(db), BUILD_TRIGGER_SECRET: 's' } as unknown as Env };
+}
+
+const statuses = (db: ReturnType<typeof schemaDb>) =>
+  db.prepare('SELECT scope_key, status FROM area_import ORDER BY scope_key').all();
+
+describe('area import cron', () => {
+  beforeEach(() => start.mockClear());
+
+  it('leaves a live import alone and starts nothing beside it', async () => {
+    const { db, env } = registry([['ES', 'running', '2026-12-15T11:50:00.000Z'], ['FR', 'queued', '2026-12-15T09:00:00.000Z']]);
+    await resumeAreaImport(env, undefined, NOW);
+    expect(start).not.toHaveBeenCalled();
+    expect(statuses(db)).toEqual([{ scope_key: 'ES', status: 'running' }, { scope_key: 'FR', status: 'queued' }]);
+  });
+
+  it('queues a dead import again and starts it', async () => {
+    const { db, env } = registry([['ES', 'running', '2026-12-15T09:00:00.000Z', 1]]);
+    await resumeAreaImport(env, undefined, NOW);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(statuses(db)).toEqual([{ scope_key: 'ES', status: 'queued' }]);
+  });
+
+  it('gives up after too many runs', async () => {
+    const { db, env } = registry([['ES', 'running', '2026-12-15T09:00:00.000Z', 6]]);
+    await resumeAreaImport(env, undefined, NOW);
+    expect(start).not.toHaveBeenCalled();
+    expect(statuses(db)).toEqual([{ scope_key: 'ES', status: 'stopped' }]);
+  });
+});

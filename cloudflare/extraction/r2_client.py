@@ -34,6 +34,11 @@ def upload_bytes(data, r2_key, content_type='application/json'):
         raise R2Error(f'R2 outbound upload failed ({res.status_code}) for {r2_key}: {res.text[:500]}')
     return r2_key
 
+def delete_file(r2_key):
+    res = requests.delete(R2_BASE_URL + urllib.parse.quote(r2_key, safe=''), timeout=60)
+    if not res.ok:
+        raise R2Error(f'R2 outbound delete failed ({res.status_code}) for {r2_key}: {res.text[:500]}')
+
 def download_file(r2_key, local_path):
     """Restore a durable raw extract for a reconciliation-only retry."""
     url = R2_BASE_URL + urllib.parse.quote(r2_key, safe='')

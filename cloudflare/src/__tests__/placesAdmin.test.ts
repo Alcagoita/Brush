@@ -369,3 +369,31 @@ describe('KAN-609 a stopped town', () => {
     expect(db.prepare("SELECT status FROM place WHERE place_id = 'osm-relation-7'").get()).toEqual({ status: 'none' });
   });
 });
+
+describe('KAN-609 a search inside an imported area', () => {
+  async function search(db: Db) {
+    const waiting: Promise<unknown>[] = [];
+    db.exec(readFileSync(join(__dirname, '..', '..', 'type_relation_schema.sql'), 'utf8'));
+    const env = envFor(db);
+    env.NOMINATIM_RESOLVER = { getByName: () => ({ resolve: async () => ({ placeId: 'osm-relation-8', placeKind: 'town', name: 'Daimiel', countryCode: 'ES', countryName: 'Spain' }) }) } as never;
+    const ctx = { waitUntil: (p: Promise<unknown>) => { waiting.push(p); }, passThroughOnException: () => {} } as unknown as ExecutionContext;
+    const res = await worker.fetch(new Request('https://x.test/poi/nearby', {
+      method: 'POST', headers: { 'X-Api-Key': env.API_KEY },
+      body: JSON.stringify({ lat: 39.07, lng: -3.61, radius: 500, requests: [{ key: 'cafe', type: 'cafe' }], limitPerRequest: 5 }),
+    }), env, ctx);
+    await Promise.all(waiting);
+    expect(res.status).toBe(200);
+    return db.prepare("SELECT status FROM place WHERE place_id = 'osm-relation-8'").get();
+  }
+
+  it('starts that town without the app asking', async () => {
+    const db = registry();
+    db.exec(`INSERT INTO area_import (scope_key, country_code, place_id, status, min_lat, max_lat, min_lng, max_lng, updated_at)
+             VALUES ('ES', 'ES', 'osm-relation-1', 'done', 36, 44, -10, 4, 't')`);
+    expect(await search(db)).toEqual({ status: 'mapping' });
+  });
+
+  it('does nothing outside an imported area', async () => {
+    expect(await search(registry())).toBeUndefined();
+  });
+});

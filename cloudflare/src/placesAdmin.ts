@@ -347,6 +347,17 @@ export async function emailTownReady(env: PlacesAdminEnv, placeId: string, build
   ]);
 }
 
+/** KAN-609: one email when an area import stops; the owner decides what next. */
+export async function emailImportStopped(env: PlacesAdminEnv, scope: string, now: string): Promise<void> {
+  if (!await firstTime(env.REGISTRY_DB, `import-stopped:${scope}`, now)) return;
+  const row = await env.REGISTRY_DB.prepare('SELECT note FROM area_import WHERE scope_key = ?')
+    .bind(scope).first<{ note: string | null }>();
+  await send(env, `The import of ${scope} stopped`, [
+    `The import of ${scope} stopped: ${row?.note ?? 'unknown reason'}.`,
+    'Towns are still built one by one.',
+  ]);
+}
+
 /** One email when a town's build stops: which town and which step. */
 export async function emailTownFailed(env: PlacesAdminEnv, placeId: string, stage: string, now: string): Promise<void> {
   const row = await env.REGISTRY_DB.prepare('SELECT name, country_code FROM place WHERE place_id = ?')

@@ -20,3 +20,24 @@ CREATE TABLE IF NOT EXISTS town_venue (
   lng        REAL NOT NULL,
   rings_json TEXT NOT NULL
 );
+
+-- The whole country's Overture places, or one state's for a large country,
+-- brought in after its first town. One row per area, so it happens once.
+CREATE TABLE IF NOT EXISTS area_import (
+  scope_key    TEXT PRIMARY KEY,   -- 'ES', or 'US-NY'
+  country_code TEXT NOT NULL,
+  region       TEXT,               -- NULL for a whole country
+  place_id     TEXT NOT NULL,      -- the town that started it
+  status       TEXT NOT NULL CHECK (status IN ('queued', 'running', 'done', 'stopped')),
+  r2_key       TEXT,               -- the downloaded places; deleted when done
+  chunks       INTEGER,
+  chunks_done  INTEGER NOT NULL DEFAULT 0,
+  places       INTEGER,
+  attempts     INTEGER NOT NULL DEFAULT 0,
+  min_lat      REAL,
+  max_lat      REAL,
+  min_lng      REAL,
+  max_lng      REAL,
+  note         TEXT,
+  updated_at   TEXT NOT NULL
+);

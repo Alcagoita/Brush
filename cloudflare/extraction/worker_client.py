@@ -87,6 +87,9 @@ def place_failed(place_id, stage=None, error=None):
         body['error'] = str(error)[:1_000]
     return _post('/internal/place-failed', body)
 
+def area_import_stopped(scope_key):
+    return _post('/internal/area-import-stopped', {'scope': scope_key})
+
 def ensure_place(place_id, country_code, name, place_kind):
     """Create a coverage row for a Place discovered by country mode.
 

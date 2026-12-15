@@ -4,7 +4,7 @@ import { ContainerProxy, getContainer } from '@cloudflare/containers';
 import { ExtractionContainer } from './extractionContainer';
 import { GOOGLE_TYPE_BY_POI_TYPE, TownPlaces, type TownPlace } from './townPlaces';
 import {
-  emailTownFailed, emailTownReady, markCentreDone, markTownsSeen, recordTownFailure, setBigCentreMin, summary as placesAdminSummary,
+  emailTownFailed, emailImportStopped, emailTownReady, markCentreDone, markTownsSeen, recordTownFailure, setBigCentreMin, summary as placesAdminSummary,
 } from './placesAdmin';
 import { MANUAL_POI_TYPES, MANUAL_SUBTYPE_FILTERS, normalizePoiName, parseManualPoiInput, isManualPoiInput, type ManualPoiAttribute } from './manualPoi';
 import { POI_REMOVAL_REASONS, parsePoiRemovalInput, isPoiRemovalInput, type PoiRemovalReason, type PoiRemovalSource } from './poiRemoval';
@@ -935,6 +935,64 @@ function parseNearbySearchBody(body: unknown): NearbySearchBody | Response {
 function areaNameForClient(place: PlaceRow | null): string | null {
   if (!place || place.place_kind === 'country' || place.place_kind === 'generic') { return null; }
   return place.name;
+}
+
+/** KAN-609: an import quiet for this long has died and is started again. */
+const AREA_IMPORT_STALE_MS = 45 * 60 * 1000;
+const AREA_IMPORT_MAX_ATTEMPTS = 6;
+
+/** KAN-609: the container decides whether this town's country or state is still to come. */
+async function startAreaImport(env: Env, ctx: ExecutionContext | undefined, placeId: string): Promise<void> {
+  const built = await env.REGISTRY_DB.prepare('SELECT country_code FROM place WHERE place_id = ?')
+    .bind(placeId).first<{ country_code: string | null }>();
+  if (built?.country_code && !await isCountryDone(env, built.country_code)) {
+    triggerBuild(env, ctx, 'area-import', placeId);
+  }
+}
+
+/** KAN-609: one area is imported at a time. Start the dead one again, or the next queued. */
+export async function resumeAreaImport(env: Env, ctx: ExecutionContext | undefined, now: number): Promise<void> {
+  const next = await env.REGISTRY_DB.prepare(
+    `SELECT scope_key, place_id, status, attempts, updated_at FROM area_import
+     WHERE status IN ('running', 'queued') ORDER BY status = 'queued', updated_at LIMIT 1`,
+  ).first<{ scope_key: string; place_id: string; status: string; attempts: number; updated_at: string }>();
+  if (!next || (next.status === 'running' && now - Date.parse(next.updated_at) < AREA_IMPORT_STALE_MS)) return;
+  const at = new Date(now).toISOString();
+  if (next.attempts >= AREA_IMPORT_MAX_ATTEMPTS) {
+    await env.REGISTRY_DB.prepare("UPDATE area_import SET status = 'stopped', note = 'failed too often', updated_at = ? WHERE scope_key = ?")
+      .bind(at, next.scope_key).run();
+    await emailImportStopped(env, next.scope_key, at);
+    return;
+  }
+  // A dead one goes back to the queue; the run that starts takes it.
+  await env.REGISTRY_DB.prepare("UPDATE area_import SET status = 'queued', updated_at = ? WHERE scope_key = ?")
+    .bind(at, next.scope_key).run();
+  triggerBuild(env, ctx, 'area-import', next.place_id);
+}
+
+/**
+ * KAN-609: a search inside an imported area has Overture places at once, so
+ * the app never asks for coverage. This does it: the town's own build and
+ * steps start in the background. One small read for everyone else.
+ */
+async function startTownInImportedArea(env: Env, ctx: ExecutionContext | undefined, lat: number, lng: number): Promise<void> {
+  const area = await env.REGISTRY_DB.prepare(
+    `SELECT 1 AS found FROM area_import WHERE ? BETWEEN min_lat AND max_lat AND ? BETWEEN min_lng AND max_lng LIMIT 1`,
+  ).bind(lat, lng).first();
+  if (!area) return;
+  const geo = env.NOMINATIM_RESOLVER
+    ? await env.NOMINATIM_RESOLVER.getByName('global').resolve(coarse(lat), coarse(lng))
+    : await resolvePlaceIdentityDirect(coarse(lat), coarse(lng));
+  if (!geo || geo.placeKind === 'country' || !geo.countryCode) return;
+  const now = new Date().toISOString();
+  await env.REGISTRY_DB.prepare("INSERT OR IGNORE INTO country (country_code, name, status) VALUES (?, ?, 'none')")
+    .bind(geo.countryCode, geo.countryName ?? geo.countryCode).run();
+  await env.REGISTRY_DB.prepare(
+    `INSERT OR IGNORE INTO place (place_id, country_code, name, place_kind, status, request_count, first_requested_at, last_requested_at)
+     VALUES (?, ?, ?, ?, 'none', 1, ?, ?)`,
+  ).bind(geo.placeId, geo.countryCode, geo.name, geo.placeKind, now, now).run();
+  const place = await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?').bind(geo.placeId).first<PlaceRow>();
+  if (place) await startPlaceMapping(env, ctx, place, { lat, lng });
 }
 
 async function findPlace(env: Env, lat: number, lng: number): Promise<PlaceRow | null> {
@@ -2013,7 +2071,7 @@ const OVERTURE_RELEASE_PATTERN = /^\d{4}-\d{2}-\d{2}\.\d+$/;
 function triggerBuild(
   env: Env,
   ctx: ExecutionContext | undefined,
-  mode: 'place' | 'country' | 'country-reconcile' | 'settlements' | 'osm-country' | 'multibanco-country' | 'overture-country' | 'overture-overrides' | 'overture-repromote' | 'landmark-cleanup' | 'area-assign',
+  mode: 'place' | 'country' | 'country-reconcile' | 'settlements' | 'osm-country' | 'multibanco-country' | 'overture-country' | 'overture-overrides' | 'overture-repromote' | 'landmark-cleanup' | 'area-assign' | 'area-import',
   target: string,
   countrySourceR2Key?: string,
   countryRunId?: string,
@@ -2028,7 +2086,7 @@ function triggerBuild(
       BUILD_TRIGGER_SECRET: env.BUILD_TRIGGER_SECRET ?? '',
       // KAN-450: an on-demand Place is an Overture build and reads D1 through
       // the binding; the Foursquare JWT stays with the legacy country modes.
-      ...(mode === 'place' ? { D1_INTERNAL: '1' } : { FOURSQUARE_JWT: env.FOURSQUARE_JWT ?? '' }),
+      ...(mode === 'place' || mode === 'area-import' ? { D1_INTERNAL: '1' } : { FOURSQUARE_JWT: env.FOURSQUARE_JWT ?? '' }),
       ...(countrySourceR2Key ? { COUNTRY_SOURCE_R2_KEY: countrySourceR2Key } : {}),
       ...(countryRunId ? { COUNTRY_RUN_ID: countryRunId } : {}),
       ...(mode === 'osm-country' ? { D1_INTERNAL: '1', OSM_SUPPLEMENT_RUN_ID: countryRunId ?? '' } : {}),
@@ -2187,6 +2245,10 @@ export default {
    */
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     const now = Date.now();
+    // Its own failure must not stop the other imports' batches.
+    await resumeAreaImport(env, ctx, now).catch(error => {
+      console.warn('area import resume failed', error instanceof Error ? error.message : 'unknown');
+    });
     for (const country of await countriesAwaitingBatch(env, now)) {
       if (!country.active_run_id) continue;
       // Before counting: a scope left 'running' with an expired lease and no
@@ -2765,6 +2827,10 @@ export default {
         // stayed stuck in 'mapping' forever with nothing to explain why.
         return json({ error: `no place row matched cityId '${body.cityId}'` }, 404);
       }
+      // KAN-609: the town is ready, so the rest of its country (or state) follows.
+      await startAreaImport(env, ctx, body.cityId).catch(error => {
+        console.warn('area import start failed', error instanceof Error ? error.message : 'unknown');
+      });
       // KAN-610: one email to the owner, after the answer goes back.
       await afterResponse(ctx, emailTownReady(env, body.cityId, body.buildId, now));
       // KAN-605: our data serves this town now, so Google's copy of it goes.
@@ -2777,6 +2843,16 @@ export default {
         // predates this table). Surface it, don't fail the whole request.
         return json({ ok: true, warning: `no build_log row matched buildId '${body.buildId}' for cityId '${body.cityId}'` });
       }
+      return json({ ok: true });
+    }
+
+    // KAN-609: the database is full, so an area import stopped. Tell the owner.
+    if (url.pathname === '/internal/area-import-stopped' && request.method === 'POST') {
+      const internalAuthError = authenticateInternal(request, env);
+      if (internalAuthError) return internalAuthError;
+      const body = await request.json<{ scope?: unknown }>().catch(() => null);
+      if (typeof body?.scope !== 'string' || !body.scope) return json({ error: 'scope is required' }, 400);
+      await afterResponse(ctx, emailImportStopped(env, body.scope, new Date().toISOString()));
       return json({ ok: true });
     }
 
@@ -3866,6 +3942,12 @@ export default {
         timings.candidateCounts,
         timings.resultCount,
       );
+      if (place?.status !== 'mapped') {
+        // Never waited for, and never allowed to fail the search.
+        ctx?.waitUntil(startTownInImportedArea(env, ctx, lat, lng).catch(error => {
+          console.warn('town in imported area failed', error instanceof Error ? error.message : 'unknown');
+        }));
+      }
       return jsonWithServerTiming(
         { results, placeName: areaNameForClient(place) },
         { d1: timings.d1Ms, filter: timings.filterMs, total: totalMs },
