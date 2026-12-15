@@ -7,8 +7,8 @@ vi.mock('@cloudflare/containers', () => ({ getContainer: () => ({ start: vi.fn()
 
 import worker, { type Env } from '../index';
 import { encodeGeohash } from '../geohash';
-import { findVenue } from '../venueInventory';
-import { stepLabel } from '../placesAdmin';
+import { findVenue, listVenues } from '../venueInventory';
+import { pageVenues, stepLabel, townFrom } from '../placesAdmin';
 
 /** KAN-610. The owner's places page data and the town emails. */
 
@@ -37,6 +37,7 @@ function registry() {
   for (const file of ['build_log_schema.sql', 'poi_type_schema.sql', 'poi_attribute_schema.sql']) {
     db.exec(readFileSync(join(__dirname, '..', '..', file), 'utf8'));
   }
+  db.exec(readFileSync(join(__dirname, '..', '..', 'migrations', '0136_kan609_town_steps.sql'), 'utf8'));
   db.exec(`INSERT INTO admin_setting (key, value) VALUES ('towns_seen_at', '${SEEN}'), ('big_centre_min', '20')`);
   db.exec(`INSERT INTO country (country_code, name, status, completed_at) VALUES ('PT', 'Portugal', 'mapped', '2026-12-13T00:00:00.000Z')`);
   db.exec(`INSERT INTO country (country_code, name, status) VALUES ('ES', 'Spain', 'none')`);
@@ -324,5 +325,32 @@ describe('KAN-610 step names', () => {
       expect(stepLabel(stage)).toBe('Overture');
     }
     expect(stepLabel('osm_cafes')).toBe('osm_cafes');
+  });
+});
+
+describe('KAN-609 town steps on the places page', () => {
+  const row = {
+    place_id: 'osm-relation-1', name: 'Almagro', country_code: 'ES', status: 'mapped', mapped_at: '2026-12-15T10:00:00Z',
+    last_failure_stage: null, last_failure_error: null, last_failed_at: null, rows_loaded: 2627, source: 'overture_places',
+  };
+  const done = new Map([['cafes_bakeries', '2026-12-15T09:00:00Z'], ['atms_banks', '2026-12-15T09:01:00Z']]);
+
+  it('names the step a town stopped at and the last one that finished', () => {
+    expect(stepLabel('step_atms_banks')).toBe('ATMs and banks');
+    const stopped = townFrom({ ...row, status: 'none', mapped_at: null, last_failure_stage: 'step_landmarks', last_failed_at: '2026-12-15T09:02:00Z' } as never, 0, done);
+    expect(stopped.steps.label).toBe('3 of 3 · Landmarks');
+    expect(townFrom({ ...row, status: 'mapping', mapped_at: null } as never, 0, done).steps.label).toBe('2 of 3 · ATMs and banks');
+    const ready = townFrom(row as never, 0, done);
+    expect(ready.steps.label).toBe('Ready');
+    expect(ready.steps.finished.map(s => s.name)).toEqual(['Cafés and bakeries', 'ATMs and banks']);
+  });
+
+  it('adds a new town\'s shopping centre outlines to the page, not to the app\'s list', async () => {
+    const db = registry();
+    db.prepare('INSERT INTO town_venue (venue_id, place_id, name, osm, lat, lng, rings_json) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('osm-way-9', 'osm-relation-1', 'El Centro', 'way/9', 38.9, -3.7, '[[[38.9,-3.7],[38.9,-3.6],[39,-3.6],[38.9,-3.7]]]');
+    const ids = (await pageVenues(d1Binding(db))).map(v => v.id);
+    expect(ids).toContain('osm-way-9');
+    expect(listVenues().map(v => v.id)).not.toContain('osm-way-9');
   });
 });

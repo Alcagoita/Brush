@@ -72,8 +72,9 @@ class FakeWorker:
     def build_complete(self, **kwargs):
         self.complete.append(kwargs)
 
-    def build_failed(self, place_id, build_id):
+    def build_failed(self, place_id, build_id, stage=None):
         self.build_failed_calls.append((place_id, build_id))
+        self.build_failed_stage = stage
 
     def place_failed(self, place_id, stage=None, error=None):
         self.failed.append((place_id, stage, error))
@@ -115,6 +116,7 @@ class _Patched:
         self.extract_fn, self.promote_fn, self.load_fn = extract, promote, load
         self.saved = {}
         self.overpass_calls = []
+        self.step_calls = []
 
     def __enter__(self):
         import analyse_poi_candidates
@@ -134,6 +136,9 @@ class _Patched:
         self.saved['memory_read'] = overture_place.candidate_memory.read
         overture_place.candidate_memory.read = lambda country_code: {}
         self.saved['lookup_place'] = overture_place.nominatim_client.lookup_place
+        # KAN-609: the steps have their own tests (test_town_steps.py).
+        self.saved['town_steps'] = overture_place.town_steps.run
+        overture_place.town_steps.run = lambda *a, **k: self.step_calls.append(a)
         overture_place.nominatim_client.lookup_place = lambda place_id: (TOWN, 'PT')
         if self.load_fn:
             self.saved['load'] = overture_place.load_overture_candidates.load
@@ -161,6 +166,7 @@ class _Patched:
             overture_place.promote_overture_candidates.run_country = self.saved['run_country']
         overture_place.candidate_memory.read = self.saved['memory_read']
         overture_place.nominatim_client.lookup_place = self.saved['lookup_place']
+        overture_place.town_steps.run = self.saved['town_steps']
         if 'load' in self.saved:
             overture_place.load_overture_candidates.load = self.saved['load']
         import supplement_osm_pois

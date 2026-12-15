@@ -48,20 +48,36 @@ export interface Town {
   id: string; name: string; countryCode: string | null; builtAt: string | null;
   /** Places the town's own build loaded; null for a town that came with its country. */
   places: number | null;
-  steps: { state: 'ready' | 'building' | 'stopped'; label: string; stoppedAt: string | null; error: string | null; failedAt: string | null };
+  steps: {
+    state: 'ready' | 'building' | 'stopped'; label: string; stoppedAt: string | null; error: string | null; failedAt: string | null;
+    /** KAN-609: the steps that have finished, in order. */
+    finished: { step: string; name: string; at: string }[];
+  };
   googleCalls: number;
 }
 
+/** KAN-609: a town's steps in the order `extraction/town_steps.py` runs them. */
+export const TOWN_STEPS: [step: string, name: string][] = [
+  ['cafes_bakeries', 'Cafés and bakeries'],
+  ['atms_banks', 'ATMs and banks'],
+  ['landmarks', 'Landmarks'],
+];
+
 /**
- * The step a stage of the build belongs to. Every stage of the Overture build
- * (`extraction/overture_place.py`) is the Overture step; KAN-609 adds its own
- * steps here. A stage this does not know is shown as it was reported.
+ * The step a stage of the build belongs to. Every stage before the town's own
+ * steps is the Overture pull. A stage this does not know is shown as reported.
  */
 export function stepLabel(stage: string): string {
   if (/^(resolve_place_bounds|overture_|raw_extract_upload_|build_log|stage_candidates_|promote_|export|build_complete)/.test(stage)) {
     return 'Overture';
   }
-  return stage;
+  return TOWN_STEPS.find(([step]) => stage === `step_${step}`)?.[1] ?? stage;
+}
+
+/** "2 of 3 · ATMs and banks" for a step of the town's own; the plain label otherwise. */
+function numbered(stage: string): string {
+  const index = TOWN_STEPS.findIndex(([step]) => stage === `step_${step}`);
+  return index < 0 ? stepLabel(stage) : `${index + 1} of ${TOWN_STEPS.length} · ${TOWN_STEPS[index][1]}`;
 }
 
 /** True when the town's last build stopped and it has not built since. */
@@ -74,13 +90,17 @@ function stopped(row: TownRow): boolean {
  * own data (`isCountryDone`), so a town row the old country build left
  * half-made reads as part of that build, never as building.
  */
-export function townFrom(row: TownRow, googleCalls: number, countryDone = false): Town {
+export function townFrom(row: TownRow, googleCalls: number, done: Map<string, string> = new Map(), countryDone = false): Town {
   const isStopped = stopped(row);
   const ownBuild = row.source === 'overture_places';
   const building = row.status === 'mapping' && !countryDone;
-  const label = isStopped ? stepLabel(row.last_failure_stage ?? 'unknown')
-    : building ? 'Building'
-      : ownBuild ? 'Overture' : 'Country build';
+  const finished = TOWN_STEPS.filter(([step]) => done.has(step))
+    .map(([step, name]) => ({ step, name, at: done.get(step)! }));
+  const latest = finished[finished.length - 1];
+  const label = isStopped ? numbered(row.last_failure_stage ?? 'unknown')
+    : building ? (latest ? numbered(`step_${latest.step}`) : 'Building')
+      : finished.length > 0 ? 'Ready'
+        : ownBuild ? 'Overture' : 'Country build';
   return {
     id: row.place_id,
     name: row.name,
@@ -93,6 +113,7 @@ export function townFrom(row: TownRow, googleCalls: number, countryDone = false)
       stoppedAt: isStopped ? row.last_failure_stage : null,
       error: isStopped ? row.last_failure_error : null,
       failedAt: isStopped ? row.last_failed_at : null,
+      finished,
     },
     googleCalls,
   };
@@ -114,6 +135,22 @@ function inBox(venue: Venue, row: Pick<TownRow, 'min_lat' | 'max_lat' | 'min_lng
   return lat >= row.min_lat && lat <= row.max_lat && lng >= row.min_lng && lng <= row.max_lng;
 }
 
+/**
+ * The centres the page knows: the app's file, and the outlines each new town's
+ * OpenStreetMap request found (KAN-609). The app's own list stays the file
+ * (owner, 2026-12-15).
+ */
+export async function pageVenues(db: D1Database): Promise<Venue[]> {
+  const { results } = await db.prepare('SELECT venue_id, name, osm, lat, lng, rings_json FROM town_venue')
+    .all<{ venue_id: string; name: string; osm: string; lat: number; lng: number; rings_json: string }>();
+  const file = listVenues();
+  const held = new Set(file.map(v => v.osm));
+  return [...file, ...results.filter(row => !held.has(row.osm)).map(row => ({
+    id: row.venue_id, name: row.name, osm: row.osm,
+    centroid: [row.lat, row.lng] as [number, number], rings: JSON.parse(row.rings_json) as Venue['rings'],
+  }))];
+}
+
 /** A centre whose store list was added: an operator-list row of ours inside its outline. */
 async function hasStoreList(db: D1Database, venue: Venue): Promise<boolean> {
   const points = venue.rings.flat();
@@ -133,10 +170,10 @@ async function hasStoreList(db: D1Database, venue: Venue): Promise<boolean> {
  * inside, not marked done, no store list yet.
  */
 export async function bigCentresIn(
-  db: D1Database, town: Pick<TownRow, 'min_lat' | 'max_lat' | 'min_lng' | 'max_lng'>, min: number, venues: Venue[] = listVenues(),
+  db: D1Database, town: Pick<TownRow, 'min_lat' | 'max_lat' | 'min_lng' | 'max_lng'>, min: number, venues?: Venue[],
 ): Promise<Centre[]> {
   const centres: Centre[] = [];
-  for (const venue of venues.filter(v => inBox(v, town))) {
+  for (const venue of (venues ?? await pageVenues(db)).filter(v => inBox(v, town))) {
     const done = await db.prepare('SELECT 1 AS done FROM centre_review WHERE centre_id = ?').bind(venue.id).first();
     if (done) continue;
     const { units } = await queryVenueUnits(db, venue);
@@ -189,18 +226,25 @@ async function servedByCountry(db: D1Database): Promise<Map<string, { overture: 
   return counts;
 }
 
-export async function summary(db: D1Database, google: GoogleUsage | null, venues: Venue[] = listVenues()) {
-  const [countryRows, townRows, served, seenAt, min] = await Promise.all([
+export async function summary(db: D1Database, google: GoogleUsage | null, venues?: Venue[]) {
+  const [countryRows, townRows, served, seenAt, min, stepRows] = await Promise.all([
     db.prepare('SELECT country_code, name, completed_at FROM country ORDER BY name')
       .all<{ country_code: string; name: string; completed_at: string | null }>(),
     db.prepare(`${TOWN_SELECT} WHERE place.status != 'none' OR place.last_failed_at IS NOT NULL`).all<TownRow>(),
     servedByCountry(db),
     setting(db, 'towns_seen_at'),
     bigCentreMin(db),
+    db.prepare('SELECT place_id, step, finished_at FROM place_step')
+      .all<{ place_id: string; step: string; finished_at: string }>(),
   ]);
+  const stepsDone = new Map<string, Map<string, string>>();
+  for (const row of stepRows.results) {
+    stepsDone.set(row.place_id, (stepsDone.get(row.place_id) ?? new Map()).set(row.step, row.finished_at));
+  }
   const done = new Set(countryRows.results.filter(row => row.completed_at !== null).map(row => row.country_code));
-  const townOf = (row: TownRow) => townFrom(row, google?.byTown[row.place_id] ?? 0, done.has(row.country_code ?? ''));
+  const townOf = (row: TownRow) => townFrom(row, google?.byTown[row.place_id] ?? 0, stepsDone.get(row.place_id), done.has(row.country_code ?? ''));
   const towns = townRows.results.map(townOf);
+  venues ??= await pageVenues(db);
 
   const newRows = townRows.results.filter(row =>
     row.status === 'mapped' && row.mapped_at !== null && (seenAt === null || row.mapped_at > seenAt));
@@ -249,8 +293,8 @@ export async function setBigCentreMin(db: D1Database, value: unknown): Promise<b
   return true;
 }
 
-export async function markCentreDone(db: D1Database, centreId: string, now: string, venues: Venue[] = listVenues()): Promise<boolean> {
-  if (!venues.some(v => v.id === centreId)) return false;
+export async function markCentreDone(db: D1Database, centreId: string, now: string, venues?: Venue[]): Promise<boolean> {
+  if (!(venues ?? await pageVenues(db)).some(v => v.id === centreId)) return false;
   await db.prepare('INSERT OR IGNORE INTO centre_review (centre_id, done_at) VALUES (?, ?)').bind(centreId, now).run();
   return true;
 }
@@ -283,7 +327,7 @@ async function send(env: PlacesAdminEnv, subject: string, lines: string[]): Prom
 }
 
 /** One email when a town is ready: town, country, places, big centres found. */
-export async function emailTownReady(env: PlacesAdminEnv, placeId: string, buildId: string, now: string, venues: Venue[] = listVenues()): Promise<void> {
+export async function emailTownReady(env: PlacesAdminEnv, placeId: string, buildId: string, now: string, venues?: Venue[]): Promise<void> {
   const row = await env.REGISTRY_DB.prepare(`${TOWN_SELECT} WHERE place.place_id = ?`).bind(placeId).first<TownRow>();
   if (!row || row.source !== 'overture_places') return;
   if (!await firstTime(env.REGISTRY_DB, `ready:${buildId}`, now)) return;

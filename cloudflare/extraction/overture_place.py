@@ -26,10 +26,9 @@ The Place path is now the country path in miniature, on the same code:
      `exports/<place_id>/<build_id>.sqlite` where `/export/` already looks;
   6. `build_complete` with the extent actually pulled.
 
-There is no OSM step (KAN-454). The per-Place Overpass supplement wrote
-`osm_poi`, which `/poi/nearby` stopped reading at KAN-442; whatever OSM
-still has to contribute arrives as a curated row through a reviewed import
-(KAN-461), never from a build. A Place build makes no Overpass call.
+After the Overture pull come the town's own steps (KAN-609, `town_steps.py`):
+what OpenStreetMap has and we lack is added as curated rows of ours, from one
+Overpass request per town. `build_complete` is sent only after the last step.
 
 Same failure contract as the Foursquare path: `place-failed` before a
 build id exists, `build_complete{failed}` after; a container that never
@@ -57,6 +56,7 @@ import candidate_memory
 import load_overture_candidates
 import nominatim_client
 import promote_overture_candidates
+import town_steps
 from analyse_poi_candidates import paged
 from load_overture_candidates import sql_escape
 
@@ -252,6 +252,11 @@ def map_place(place_id):
             for status, count in promote_overture_candidates.run_country(PROMOTION_PAGE_SIZE, raw_key).items():
                 decisions[status] = decisions.get(status, 0) + count
             print(f'[overture_place] {place_id}: {step} served after {time.monotonic() - started:.1f}s')
+        # KAN-609: the town is reported built only after every step.
+        def on_step(name):
+            nonlocal stage
+            stage = name
+        town_steps.run(place_id, country_code, bbox, on_step)
         stage = 'export'
         rows_loaded, extent = export_place(place_id, build_id, bbox)
         stage = 'build_complete_callback'
@@ -264,7 +269,7 @@ def map_place(place_id):
     except Exception as error:
         traceback.print_exc()
         if opened:
-            worker_client.build_failed(place_id, build_id)
+            worker_client.build_failed(place_id, build_id, stage)
         else:
             worker_client.place_failed(place_id, stage, type(error).__name__)
         raise
