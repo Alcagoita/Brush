@@ -3,13 +3,13 @@
  *
  * No destination resolution: the only in-app logic is "is this POI type
  * NOT in the Nearby list right now" (isTaskPoiFarAway, backed by
- * proximity.ts's isPoiTypeNearby). Tapping opens a plain Maps text search
+ * the Nearby list's places). Tapping opens a plain Maps text search
  * anchored at the current position — Maps finds the nearest match itself.
  */
 
-const mockIsPoiTypeNearby = jest.fn();
+const mockGetNearbyPlacesOfType = jest.fn();
 jest.mock('../../src/services/proximity', () => ({
-  isPoiTypeNearby: (...args: unknown[]) => mockIsPoiTypeNearby(...args),
+  getNearbyPlacesOfType: (...args: unknown[]) => mockGetNearbyPlacesOfType(...args),
 }));
 
 const mockGetPositionLowAccuracy = jest.fn();
@@ -24,25 +24,32 @@ jest.mock('../../src/services/maps', () => ({
 }));
 
 import {
-  isTaskPoiFarAway,
+  isTaskFarAway,
   getPoiSearchLabel,
   getTakeMeThereA11yLabel,
   openTakeMeThereMaps,
   getTaskSearchLabel,
 } from '../../src/services/takeMeThere';
 
-describe('isTaskPoiFarAway', () => {
+describe('isTaskFarAway', () => {
   beforeEach(() => jest.clearAllMocks());
 
-  it('is true when the POI type is NOT in the Nearby list', () => {
-    mockIsPoiTypeNearby.mockReturnValue(false);
-    expect(isTaskPoiFarAway('pharmacy')).toBe(true);
-    expect(mockIsPoiTypeNearby).toHaveBeenCalledWith('pharmacy');
+  const task = (poi: string, title: string) => ({ poi, title }) as never;
+
+  it('is true when nothing of the type is nearby', () => {
+    mockGetNearbyPlacesOfType.mockReturnValue([]);
+    expect(isTaskFarAway(task('pharmacy', 'Buy aspirin'))).toBe(true);
+    expect(mockGetNearbyPlacesOfType).toHaveBeenCalledWith('pharmacy');
   });
 
-  it('is false when the POI type IS in the Nearby list', () => {
-    mockIsPoiTypeNearby.mockReturnValue(true);
-    expect(isTaskPoiFarAway('pharmacy')).toBe(false);
+  it('is true when the nearby shops are not the kind the task needs', () => {
+    mockGetNearbyPlacesOfType.mockReturnValue([{ name: 'Shoe corner', storeSubtypes: ['shoes'] }]);
+    expect(isTaskFarAway(task('store', 'Buy a book'))).toBe(true);
+  });
+
+  it('is false when a nearby shop is that kind', () => {
+    mockGetNearbyPlacesOfType.mockReturnValue([{ name: 'LibreriaLapecera', storeSubtypes: ['books'] }]);
+    expect(isTaskFarAway(task('store', 'Buy a book'))).toBe(false);
   });
 });
 

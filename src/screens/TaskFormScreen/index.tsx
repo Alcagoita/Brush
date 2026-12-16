@@ -49,7 +49,7 @@ import HaircutPlaceSelector, { type HaircutPlace } from '../../components/Haircu
 import FinancialServiceKindSelector from '../../components/FinancialServiceKindSelector';
 import { scheduleTaskReminder, cancelTaskReminder } from '../../services/notifications';
 import { refreshDatedTaskHandoff } from '../../services/datedTaskHandoff';
-import { isTaskPoiFarAway, openTakeMeThereMaps, getTakeMeThereA11yLabel } from '../../services/takeMeThere';
+import { isTaskFarAway, openTakeMeThereMaps, getTakeMeThereA11yLabel } from '../../services/takeMeThere';
 import { getTypeSuggestions } from './poiSuggestions';
 import { PoiTile } from './PoiTile';
 import { POI_TILE_WIDTH, styles } from './styles';
@@ -252,12 +252,12 @@ export default function TaskFormScreen() {
   }, [uid]);
 
   // "Take me there" (KAN-279) — edit mode only. Only question the app asks
-  // itself: is this task's POI type NOT the one currently on the Nearby
-  // card? Synchronous, no location fetch — visibility never depends on a
+  // itself: is there NO place nearby that solves this task (its brand or
+  // kind, not only its place type)? Synchronous, no location fetch — visibility never depends on a
   // permission/GPS round-trip. The actual position is only fetched at tap
   // time, right before opening Maps.
   const takeMeThereFar = isEdit && !!existingTask && !isBirthday
-    && !!existingTask.poi && isTaskPoiFarAway(existingTask.poi);
+    && isTaskFarAway(existingTask);
 
   // Inline new-category editor
   const [addingCat,   setAddingCat]   = useState(false);

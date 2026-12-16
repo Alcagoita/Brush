@@ -1354,15 +1354,9 @@ export function getLastSearchCoords(): { lat: number; lng: number } | null {
   return _lastSearchCoords;
 }
 
-/**
- * Is `poiType` currently in the Nearby list — the same hero+grey set
- * NearbyCard renders (anything with ≥1 place within NEARBY_RADIUS_M), not
- * just the single orange-hero type. Used by KAN-279's "Take me there"
- * action so a task showing in the Nearby card's grey ("also close") rows
- * never gets flagged as far away too.
- */
-export function isPoiTypeNearby(poiType: string): boolean {
-  return !!_lastAllPlaces[poiType]?.length;
+/** The places of `poiType` in the Nearby list, for a caller that narrows them further. */
+export function getNearbyPlacesOfType(poiType: string): NearbyPlace[] {
+  return _lastAllPlaces[poiType] ?? [];
 }
 
 /** Reset deduplication state (call on sign-out or day boundary). */

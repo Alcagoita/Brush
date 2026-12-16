@@ -18,7 +18,8 @@ import { isCatalogPoiType, poiCatalogLabel } from '../types';
 import { localPoiLabel } from './poiTypeCache';
 import { getPositionLowAccuracy } from './geolocation';
 import { openMapsSearch } from './maps';
-import { isPoiTypeNearby } from './proximity';
+import { getNearbyPlacesOfType } from './proximity';
+import { taskHasNearbyPlace } from './nearbyContent';
 import { COPY, getCopyLanguage } from '../constants/copy';
 import { storeTaskSubtype } from './storeSubtypes';
 import { restaurantTaskFoodType, restaurantFoodTypeDisplayLabel } from './restaurantFoodTypes';
@@ -27,8 +28,9 @@ import type { Task } from '../types';
 
 type MapsTask = Pick<Task, 'poi' | 'title' | 'poiBrand' | 'storeSubtype' | 'restaurantFoodType' | 'financialServiceKind'>;
 
-export function isTaskPoiFarAway(poiType: string): boolean {
-  return !isPoiTypeNearby(poiType);
+/** The same question the Today list asks: is a place that solves this task nearby? */
+export function isTaskFarAway(task: Task): boolean {
+  return !!task.poi && !taskHasNearbyPlace(task, { [task.poi]: getNearbyPlacesOfType(task.poi) });
 }
 
 /** Human label for a POI type — catalog label for the 16 built-ins, the

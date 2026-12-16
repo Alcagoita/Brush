@@ -9,6 +9,7 @@ import type { PlacesMap } from './proximity';
 import type { Task } from '../types';
 import { restaurantPlacesForTask, restaurantTaskMatchesAnyPlace } from './restaurantFoodTypes';
 import { storePlacesForTask, storeTaskMatchesAnyPlace } from './storeSubtypes';
+import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
 
 /** The places of a task's type that fit its food type or store subtype. */
 export function placesForTask(task: Task, places: NearbyPlace[]): NearbyPlace[] {
@@ -30,4 +31,14 @@ export function nearbyCardHasContent(tasks: Task[], poiPlaces: PlacesMap): boole
     const places = placesForTask(t, poiPlaces[t.poi] ?? []);
     return places.length > 0 && taskMatchesAnyPlace(t, places);
   });
+}
+
+/** A task is nearby only when a nearby place matches its selected kind. */
+export function taskHasNearbyPlace(task: Task, places: PlacesMap): boolean {
+  if (!task.poi) { return false; }
+  const nearbyPlaces = places[task.poi];
+  return !!nearbyPlaces?.length
+    && restaurantTaskMatchesAnyPlace(task, nearbyPlaces)
+    && storeTaskMatchesAnyPlace(task, nearbyPlaces)
+    && nearbyPlaces.some(place => financialServiceTaskMatchesPlace(task, place));
 }
