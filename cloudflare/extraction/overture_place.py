@@ -294,7 +294,7 @@ def run_steps(place_id, build_id, country_code, bbox=None):
         # Again: it clears an earlier failure and records what is served now.
         worker_client.build_complete(
             place_id=place_id, build_id=build_id, rows_loaded=rows_loaded,
-            rows_skipped=0, r2_key='', extent=extent)
+            rows_skipped=0, r2_key='', extent=extent, steps_done=True)
     except Exception as error:
         traceback.print_exc()
         worker_client.place_failed(place_id, stage, f'{type(error).__name__}: {error}')

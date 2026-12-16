@@ -369,12 +369,16 @@ export async function emailImportStopped(env: PlacesAdminEnv, scope: string, now
 }
 
 /** One email when a town's build stops: which town and which step. */
-export async function emailTownFailed(env: PlacesAdminEnv, placeId: string, stage: string, now: string): Promise<void> {
+export async function emailTownFailed(
+  env: PlacesAdminEnv, placeId: string, stage: string, now: string,
+  /** What makes two failures one event: by default the hour they happened in. */
+  event: string = now.slice(0, 13),
+): Promise<void> {
   const row = await env.REGISTRY_DB.prepare('SELECT name, country_code FROM place WHERE place_id = ?')
     .bind(placeId).first<{ name: string; country_code: string | null }>();
   if (!row) return;
   // A retry of the same failure within the hour is the same event.
-  if (!await firstTime(env.REGISTRY_DB, `failed:${placeId}:${stage}:${now.slice(0, 13)}`, now)) return;
+  if (!await firstTime(env.REGISTRY_DB, `failed:${placeId}:${stage}:${event}`, now)) return;
   await send(env, `${row.name} stopped at ${stepLabel(stage)}`, [
     `The build of ${row.name}, ${row.country_code ?? 'unknown country'}, stopped.`,
     `Step: ${stepLabel(stage)} (${stage}).`,

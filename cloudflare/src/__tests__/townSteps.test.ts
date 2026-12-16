@@ -13,25 +13,27 @@ import { resumeTownSteps, type Env } from '../index';
 const NOW = Date.parse('2026-12-16T12:00:00.000Z');
 const HOUR = 60 * 60 * 1000;
 
-function registry(status: string, stage: string | null, failedAt: string | null) {
+function registry(status: string, owedAt: string | null, failedAt: string | null = null) {
   const db = schemaDb();
   db.exec(readFileSync(join(__dirname, '..', '..', 'migrations', '0135_kan610_places_admin.sql'), 'utf8')
     .match(/CREATE TABLE IF NOT EXISTS town_event[\s\S]*?;/)![0]);
   db.exec("INSERT OR IGNORE INTO country (country_code, name, status) VALUES ('ES', 'Spain', 'none')");
   db.prepare(
-    `INSERT INTO place (place_id, country_code, name, place_kind, status, build_id, last_failure_stage, last_failed_at)
-     VALUES ('town', 'ES', 'Town', 'town', ?, 'build-1', ?, ?)`,
-  ).run(status, stage, failedAt);
+    `INSERT INTO place (place_id, country_code, name, place_kind, status, build_id, last_failed_at)
+     VALUES ('town', 'ES', 'Town', 'town', ?, 'build-1', ?)`,
+  ).run(status, failedAt);
+  if (owedAt) db.prepare('INSERT INTO town_event (event_id, sent_at) VALUES (?, ?)').run('steps-owed:town', owedAt);
   return { db, env: { REGISTRY_DB: d1Binding(db), BUILD_TRIGGER_SECRET: 's' } as unknown as Env };
 }
 
-const LONG_AGO = '2026-12-16T01:00:00.000Z';
+const MINUTE = 60 * 1000;
+const at = (ms: number) => new Date(ms).toISOString();
 
 describe('town steps retry', () => {
   beforeEach(() => start.mockClear());
 
-  it('runs a ready town again, with its build and country', async () => {
-    const { env } = registry('mapped', 'step_cafes_bakeries', LONG_AGO);
+  it('runs an owed town again, with its build and country', async () => {
+    const { env } = registry('mapped', at(NOW - HOUR));
     await resumeTownSteps(env, undefined, NOW);
     await resumeTownSteps(env, undefined, NOW);
     expect(start).toHaveBeenCalledTimes(1);
@@ -40,19 +42,24 @@ describe('town steps retry', () => {
     });
   });
 
-  it('gives up after three tries', async () => {
-    const { env } = registry('mapped', 'step_landmarks', LONG_AGO);
-    for (let tick = 0; tick < 6; tick++) await resumeTownSteps(env, undefined, NOW + tick * 6 * HOUR);
-    expect(start).toHaveBeenCalledTimes(3);
+  it('waits longer each time, then once a day, and never gives up', async () => {
+    const { env } = registry('mapped', at(NOW));
+    let now = NOW;
+    for (const [tries, wait] of [15, 60, 360, 1440, 1440, 1440].entries()) {
+      await resumeTownSteps(env, undefined, now + (wait - 1) * MINUTE);
+      expect(start).toHaveBeenCalledTimes(tries);
+      now += wait * MINUTE;
+      await resumeTownSteps(env, undefined, now);
+      expect(start).toHaveBeenCalledTimes(tries + 1);
+    }
   });
 
   it.each([
-    ['a town that is not ready', 'none', 'step_landmarks', LONG_AGO],
-    ['a build that stopped before the steps', 'mapped', 'overture_extract_place', LONG_AGO],
-    ['a failure an hour old', 'mapped', 'step_landmarks', '2026-12-16T11:00:00.000Z'],
-    ['a town with no failure', 'mapped', null, null],
-  ])('leaves %s alone', async (_label, status, stage, failedAt) => {
-    const { env } = registry(status, stage, failedAt);
+    ['a town that is not ready', 'none', at(NOW - HOUR), null],
+    ['a town owed nothing', 'mapped', null, null],
+    ['a failure a minute old', 'mapped', at(NOW - HOUR), at(NOW - MINUTE)],
+  ])('leaves %s alone', async (_label, status, owedAt, failedAt) => {
+    const { env } = registry(status, owedAt, failedAt);
     await resumeTownSteps(env, undefined, NOW);
     expect(start).not.toHaveBeenCalled();
   });

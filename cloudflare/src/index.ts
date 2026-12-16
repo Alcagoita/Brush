@@ -988,25 +988,39 @@ export async function resumeAreaImport(env: Env, ctx: ExecutionContext | undefin
   triggerBuild(env, ctx, 'area-import', next.place_id);
 }
 
-const STEP_RETRY_MS = 6 * 60 * 60 * 1000;
-/** Three more tries: asking a source that refuses us, over and over, gets us blocked. */
-const STEP_RETRIES = 3;
+/**
+ * How long after the last try the next one waits. The last figure repeats until
+ * the steps succeed (owner, 2026-12-13). Spaced out, so that a source which
+ * refuses us is not asked over and over and then blocks us.
+ */
+const STEP_RETRY_MS = [15, 60, 6 * 60, 24 * 60].map(minutes => minutes * 60 * 1000);
 
-/** KAN-609: a ready town whose step failed gets it run again, one town a tick. */
+/**
+ * KAN-609: a ready town still owed its steps gets them run again, one town a
+ * tick. The row `steps-owed:` is written when the town is ready and removed only
+ * when every step is in, so a container that died without a word is covered too.
+ */
 export async function resumeTownSteps(env: Env, ctx: ExecutionContext | undefined, now: number): Promise<void> {
-  const at = new Date(now).toISOString();
-  const town = await env.REGISTRY_DB.prepare(
-    `SELECT place_id, build_id, country_code FROM place
-     WHERE status = 'mapped' AND substr(last_failure_stage, 1, 5) = 'step_' AND build_id IS NOT NULL
-       AND last_failed_at < ?
-       AND (SELECT COUNT(*) FROM town_event WHERE event_id LIKE 'step-retry:' || place.place_id || ':%') < ?
-     ORDER BY last_failed_at LIMIT 1`,
-  ).bind(new Date(now - STEP_RETRY_MS).toISOString(), STEP_RETRIES)
-    .first<{ place_id: string; build_id: string; country_code: string | null }>();
+  const { results } = await env.REGISTRY_DB.prepare(
+    `SELECT p.place_id, p.build_id, p.country_code, p.last_failed_at, e.sent_at AS owed_at,
+       (SELECT COUNT(*) FROM town_event r WHERE r.event_id LIKE 'step-retry:' || p.place_id || ':%') AS tries,
+       (SELECT MAX(sent_at) FROM town_event r WHERE r.event_id LIKE 'step-retry:' || p.place_id || ':%') AS tried_at
+     FROM town_event e JOIN place p ON e.event_id = 'steps-owed:' || p.place_id
+     WHERE p.status = 'mapped' AND p.build_id IS NOT NULL
+     ORDER BY e.sent_at`,
+  ).all<{
+    place_id: string; build_id: string; country_code: string | null;
+    last_failed_at: string | null; owed_at: string; tries: number; tried_at: string | null;
+  }>();
+  const town = results.find(row => {
+    const last = [row.owed_at, row.last_failed_at, row.tried_at]
+      .reduce((latest, at) => Math.max(latest, at ? Date.parse(at) : 0), 0);
+    return now - last >= STEP_RETRY_MS[Math.min(row.tries, STEP_RETRY_MS.length - 1)];
+  });
   if (!town) return;
-  // One row per try; the insert is also the claim, one per town per window.
+  // One row per try; the insert is also the claim.
   const claimed = await env.REGISTRY_DB.prepare('INSERT OR IGNORE INTO town_event (event_id, sent_at) VALUES (?, ?)')
-    .bind(`step-retry:${town.place_id}:${Math.floor(now / STEP_RETRY_MS)}`, at).run();
+    .bind(`step-retry:${town.place_id}:${town.tries}`, new Date(now).toISOString()).run();
   if (claimed.meta.changes !== 1) return;
   triggerBuild(env, ctx, 'town-steps', town.place_id, undefined, undefined, {
     PLACE_BUILD_ID: town.build_id,
@@ -2776,7 +2790,7 @@ export default {
       const internalAuthError = authenticateInternal(request, env);
       if (internalAuthError) return internalAuthError;
       const body = await request.json<{
-        cityId?: unknown; buildId?: unknown; rowsLoaded?: unknown; rowsSkipped?: unknown; deduplicated?: unknown; status?: unknown; r2Key?: unknown; stage?: unknown; error?: unknown;
+        cityId?: unknown; buildId?: unknown; rowsLoaded?: unknown; rowsSkipped?: unknown; deduplicated?: unknown; status?: unknown; r2Key?: unknown; stage?: unknown; error?: unknown; stepsDone?: unknown;
         minLat?: unknown; maxLat?: unknown; minLng?: unknown; maxLng?: unknown;
       }>();
       if (typeof body.cityId !== 'string' || body.cityId.trim() === '') {
@@ -2892,7 +2906,14 @@ export default {
       await env.TOWN_PLACES?.getByName(body.cityId).clear().catch(error => {
         console.warn('town places clear failed', error instanceof Error ? error.message : 'unknown');
       });
-      // KAN-609: the phones waiting for this town are told, once.
+      // KAN-609: a town just made ready is owed its steps until they report in.
+      if (body.stepsDone === true) {
+        await env.REGISTRY_DB.prepare('DELETE FROM town_event WHERE event_id = ?').bind(`steps-owed:${body.cityId}`).run();
+      } else if (before && before.status !== 'mapped') {
+        await env.REGISTRY_DB.prepare('INSERT OR IGNORE INTO town_event (event_id, sent_at) VALUES (?, ?)')
+          .bind(`steps-owed:${body.cityId}`, now).run();
+      }
+      // The phones waiting for this town are told, once.
       if (before && before.status !== 'mapped') {
         await afterResponse(ctx, sendTownReady(env.FIREBASE_SERVICE_ACCOUNT, body.cityId));
       }
@@ -2955,7 +2976,9 @@ export default {
         const failedAt = new Date().toISOString();
         const stage = typeof body.stage === 'string' && body.stage.trim() !== '' ? body.stage : 'unknown';
         await recordTownFailure(env.REGISTRY_DB, body.cityId, stage, typeof body.error === 'string' ? body.error : null, failedAt);
-        await afterResponse(ctx, emailTownFailed(env, body.cityId, stage, failedAt));
+        // A ready town's steps are retried until they work: one email, not one a try.
+        const event = place.status === 'mapped' && stage.startsWith('step_') ? `build:${place.build_id}` : undefined;
+        await afterResponse(ctx, emailTownFailed(env, body.cityId, stage, failedAt, event));
       }
       return json({ ok: true });
     }

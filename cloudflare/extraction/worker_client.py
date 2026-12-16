@@ -52,7 +52,7 @@ def _post_patient(path, body, attempts=4):
             time.sleep(min(15 * (attempt + 1), 60))
     raise last_error
 
-def build_complete(place_id, build_id, rows_loaded, rows_skipped, r2_key, extent=None, deduplicated=0):
+def build_complete(place_id, build_id, rows_loaded, rows_skipped, r2_key, extent=None, deduplicated=0, steps_done=False):
     """extent, when given: {'min_lat','max_lat','min_lng','max_lng'} — the
     Worker writes these onto the Place row (KAN-354 AC3). Omitted (None)
     when classify() loaded zero rows — an empty extent isn't a real one."""
@@ -63,6 +63,8 @@ def build_complete(place_id, build_id, rows_loaded, rows_skipped, r2_key, extent
     }
     if extent is not None:
         body.update(minLat=extent['min_lat'], maxLat=extent['max_lat'], minLng=extent['min_lng'], maxLng=extent['max_lng'])
+    if steps_done:
+        body['stepsDone'] = True
     return _post('/internal/build-complete', body)
 
 def build_failed(place_id, build_id, stage=None, error=None):
