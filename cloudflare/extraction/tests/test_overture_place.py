@@ -218,7 +218,8 @@ class MapPlaceTest(unittest.TestCase):
         keys = [f'overture-place-sources/osm-relation-1/{build_id}-{radius}.csv' for radius in (500, 5000, 'place')]
         self.assertEqual(self.calls['load'], keys, 'overrides key on the Place archive')
         self.assertEqual(self.calls['promote'], keys)
-        self.assertEqual([k for _, k in self.r2.uploads], [*keys, f'exports/osm-relation-1/{build_id}.sqlite'])
+        self.assertEqual([k for _, k in self.r2.uploads], [*keys, *[f'exports/osm-relation-1/{build_id}.sqlite'] * 2],
+                         'the export, then again with what the steps added')
         self.assertTrue(any('INSERT INTO build_log' in s and "'overture_places'" in s for s in self.d1.executed))
         done = self.worker.complete[0]
         self.assertEqual((done['place_id'], done['build_id'], done['rows_loaded'], done['r2_key']),
@@ -268,6 +269,25 @@ class MapPlaceTest(unittest.TestCase):
         self.assertEqual(self.worker.failed, [])
         self.assertEqual(self.worker.complete, [])
 
+    def test_a_failed_step_leaves_the_town_ready(self):
+        def steps(*a, **k):
+            raise RuntimeError('all Overpass endpoints failed')
+        with _Patched(**self.patch):
+            overture_place.town_steps.run = steps
+            overture_place.map_place('osm-relation-1')
+        self.assertEqual(len(self.worker.complete), 1)
+        self.assertEqual(self.worker.build_failed_calls, [])
+        self.assertEqual(self.worker.failed[0][0], 'osm-relation-1')
+        self.assertIn('Overpass', self.worker.failed[0][2])
+
+    def test_the_town_is_reported_ready_before_the_steps_run(self):
+        seen = []
+        with _Patched(**self.patch):
+            overture_place.town_steps.run = lambda *a, **k: seen.append(len(self.worker.complete))
+            overture_place.map_place('osm-relation-1')
+        self.assertEqual(seen, [1])
+        self.assertEqual(len(self.worker.complete), 2, 'reported again once the steps are in')
+
     def test_a_place_build_writes_no_osm_poi(self):
         # KAN-454: nothing a Place build executes touches osm_poi — the
         # supplement is gone, not merely skipped.
@@ -275,7 +295,7 @@ class MapPlaceTest(unittest.TestCase):
             overture_place.map_place('osm-relation-1')
         self.assertEqual(patched.overpass_calls, [])
         self.assertFalse(any('osm_poi' in s for s in self.d1.executed))
-        self.assertEqual(len(self.worker.complete), 1)
+        self.assertEqual(len(self.worker.complete), 2)
 
     def test_run_job_place_mode_is_the_overture_build(self):
         with _Patched(**self.patch):

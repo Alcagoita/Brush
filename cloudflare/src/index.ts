@@ -985,6 +985,32 @@ export async function resumeAreaImport(env: Env, ctx: ExecutionContext | undefin
   triggerBuild(env, ctx, 'area-import', next.place_id);
 }
 
+const STEP_RETRY_MS = 6 * 60 * 60 * 1000;
+/** Three more tries: asking a source that refuses us, over and over, gets us blocked. */
+const STEP_RETRIES = 3;
+
+/** KAN-609: a ready town whose step failed gets it run again, one town a tick. */
+export async function resumeTownSteps(env: Env, ctx: ExecutionContext | undefined, now: number): Promise<void> {
+  const at = new Date(now).toISOString();
+  const town = await env.REGISTRY_DB.prepare(
+    `SELECT place_id, build_id, country_code FROM place
+     WHERE status = 'mapped' AND substr(last_failure_stage, 1, 5) = 'step_' AND build_id IS NOT NULL
+       AND last_failed_at < ?
+       AND (SELECT COUNT(*) FROM town_event WHERE event_id LIKE 'step-retry:' || place.place_id || ':%') < ?
+     ORDER BY last_failed_at LIMIT 1`,
+  ).bind(new Date(now - STEP_RETRY_MS).toISOString(), STEP_RETRIES)
+    .first<{ place_id: string; build_id: string; country_code: string | null }>();
+  if (!town) return;
+  // One row per try; the insert is also the claim, one per town per window.
+  const claimed = await env.REGISTRY_DB.prepare('INSERT OR IGNORE INTO town_event (event_id, sent_at) VALUES (?, ?)')
+    .bind(`step-retry:${town.place_id}:${Math.floor(now / STEP_RETRY_MS)}`, at).run();
+  if (claimed.meta.changes !== 1) return;
+  triggerBuild(env, ctx, 'town-steps', town.place_id, undefined, undefined, {
+    PLACE_BUILD_ID: town.build_id,
+    PLACE_COUNTRY: town.country_code ?? '',
+  });
+}
+
 /**
  * KAN-609: a search inside an imported area has Overture places at once, so
  * the app never asks for coverage. This does it: the town's own build and
@@ -2091,7 +2117,7 @@ const OVERTURE_RELEASE_PATTERN = /^\d{4}-\d{2}-\d{2}\.\d+$/;
 function triggerBuild(
   env: Env,
   ctx: ExecutionContext | undefined,
-  mode: 'place' | 'country' | 'country-reconcile' | 'settlements' | 'osm-country' | 'multibanco-country' | 'overture-country' | 'overture-overrides' | 'overture-repromote' | 'landmark-cleanup' | 'area-assign' | 'area-import',
+  mode: 'place' | 'country' | 'country-reconcile' | 'settlements' | 'osm-country' | 'multibanco-country' | 'overture-country' | 'overture-overrides' | 'overture-repromote' | 'landmark-cleanup' | 'area-assign' | 'area-import' | 'town-steps',
   target: string,
   countrySourceR2Key?: string,
   countryRunId?: string,
@@ -2106,7 +2132,7 @@ function triggerBuild(
       BUILD_TRIGGER_SECRET: env.BUILD_TRIGGER_SECRET ?? '',
       // KAN-450: an on-demand Place is an Overture build and reads D1 through
       // the binding; the Foursquare JWT stays with the legacy country modes.
-      ...(mode === 'place' || mode === 'area-import' ? { D1_INTERNAL: '1' } : { FOURSQUARE_JWT: env.FOURSQUARE_JWT ?? '' }),
+      ...(mode === 'place' || mode === 'area-import' || mode === 'town-steps' ? { D1_INTERNAL: '1' } : { FOURSQUARE_JWT: env.FOURSQUARE_JWT ?? '' }),
       ...(countrySourceR2Key ? { COUNTRY_SOURCE_R2_KEY: countrySourceR2Key } : {}),
       ...(countryRunId ? { COUNTRY_RUN_ID: countryRunId } : {}),
       ...(mode === 'osm-country' ? { D1_INTERNAL: '1', OSM_SUPPLEMENT_RUN_ID: countryRunId ?? '' } : {}),
@@ -2268,6 +2294,9 @@ export default {
     // Its own failure must not stop the other imports' batches.
     await resumeAreaImport(env, ctx, now).catch(error => {
       console.warn('area import resume failed', error instanceof Error ? error.message : 'unknown');
+    });
+    await resumeTownSteps(env, ctx, now).catch(error => {
+      console.warn('town steps resume failed', error instanceof Error ? error.message : 'unknown');
     });
     for (const country of await countriesAwaitingBatch(env, now)) {
       if (!country.active_run_id) continue;

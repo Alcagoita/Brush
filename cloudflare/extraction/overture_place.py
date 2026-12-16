@@ -256,11 +256,6 @@ def map_place(place_id):
             for status, count in promote_overture_candidates.run_country(PROMOTION_PAGE_SIZE, raw_key).items():
                 decisions[status] = decisions.get(status, 0) + count
             print(f'[overture_place] {place_id}: {step} served after {time.monotonic() - started:.1f}s')
-        # KAN-609: the town is reported built only after every step.
-        def on_step(name):
-            nonlocal stage
-            stage = name
-        town_steps.run(place_id, country_code, bbox, on_step)
         stage = 'export'
         rows_loaded, extent = export_place(place_id, build_id, bbox)
         stage = 'build_complete_callback'
@@ -269,7 +264,6 @@ def map_place(place_id):
             rows_loaded=rows_loaded, rows_skipped=max(staged - rows_loaded, 0),
             r2_key=raw_key, extent=extent)
         print(f'[overture_place] place {place_id} mapped: {rows_loaded} rows served, decisions {decisions}')
-        return {'build_id': build_id, 'rows_loaded': rows_loaded, 'staged': staged, 'decisions': decisions}
     except Exception as error:
         traceback.print_exc()
         if opened:
@@ -277,6 +271,33 @@ def map_place(place_id):
         else:
             worker_client.place_failed(place_id, stage, type(error).__name__)
         raise
+    # KAN-609: the town is ready and stays ready. The steps only add to it.
+    run_steps(place_id, build_id, country_code, bbox)
+    return {'build_id': build_id, 'rows_loaded': rows_loaded, 'staged': staged, 'decisions': decisions}
+
+
+def run_steps(place_id, build_id, country_code, bbox=None):
+    """The steps a ready town still lacks, then its export again. A failure is
+    recorded on the town, which stays ready; the Worker tries again later."""
+    stage = 'resolve_place_bounds'
+
+    def on_step(name):
+        nonlocal stage
+        stage = name
+
+    try:
+        bbox = bbox or nominatim_client.lookup_place(place_id)[0]
+        town_steps.run(place_id, country_code, bbox, on_step)
+        stage = 'step_export'
+        rows_loaded, extent = export_place(place_id, build_id, bbox)
+        stage = 'step_report'
+        # Again: it clears an earlier failure and records what is served now.
+        worker_client.build_complete(
+            place_id=place_id, build_id=build_id, rows_loaded=rows_loaded,
+            rows_skipped=0, r2_key='', extent=extent)
+    except Exception as error:
+        traceback.print_exc()
+        worker_client.place_failed(place_id, stage, f'{type(error).__name__}: {error}')
 
 
 # --------------------------------------------------------------------------- country

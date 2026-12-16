@@ -578,6 +578,10 @@ if __name__ == '__main__':
 
     if mode == 'place':
         run_place(target)
+    elif mode == 'town-steps':
+        # KAN-609: a ready town's unfinished steps.
+        overture_place.run_steps(
+            target, os.environ['PLACE_BUILD_ID'], os.environ.get('PLACE_COUNTRY') or None)
     elif mode == 'country':
         run_id = os.environ.get('COUNTRY_RUN_ID')
         if not run_id:
