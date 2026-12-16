@@ -22,24 +22,31 @@ being built one by one.
 from __future__ import annotations
 
 import csv
+import contextlib
 import datetime
 import os
+import threading
 
 import candidate_memory
 import d1_client
 import extract
 import extract_overture
+import import_osm_archive as ia
 import load_overture_candidates
+import preflight_foursquare_archive as preflight
 import promote_overture_candidates as promote
 import r2_client
 import worker_client
 from analyse_poi_candidates import reachable_types
+from classify_and_load import normalize_text
 from load_overture_candidates import sql_escape
-from overture_place import PROMOTION_PAGE_SIZE
 
 MAX_PLACES = 1_000_000
 DB_STOP_BYTES = 8_000_000_000
 CHUNK_ROWS = 5_000
+# One decision per id in an `IN (…)` list, so a page is D1's limit on ids.
+PROMOTION_PAGE_SIZE = 150
+HEARTBEAT_SECONDS = 300   # well inside the cron's 45 minutes of silence
 # A town's places name its state on nearly every row, or it cannot be cut out.
 MIN_REGION_SHARE = 0.9
 
@@ -54,10 +61,43 @@ def database_full():
     return meta.get('size_after', 0) >= DB_STOP_BYTES
 
 
-def save(scope_key, **values):
+class Superseded(RuntimeError):
+    """The cron gave this area to another run; this one must write no more."""
+
+
+def save(scope_key, claim_no, **values):
+    """A write under this run's claim: `attempts` is its number, and a run the
+    cron has replaced no longer matches."""
     values['updated_at'] = now_iso()
     sets = ', '.join(f'{k} = {v if isinstance(v, (int, float)) else sql_escape(v)}' for k, v in values.items())
-    d1_client.execute(f'UPDATE area_import SET {sets} WHERE scope_key = {sql_escape(scope_key)}')
+    done = d1_client.execute(
+        f'UPDATE area_import SET {sets} WHERE scope_key = {sql_escape(scope_key)} '
+        f"AND attempts = {int(claim_no)} AND status = 'running'")
+    if (done or {}).get('changes') != 1:
+        raise Superseded(f'{scope_key}: another run has this area')
+
+
+@contextlib.contextmanager
+def heartbeat(scope_key, claim_no):
+    """Says this run is alive through the phases that save nothing for long."""
+    stop = threading.Event()
+
+    def beat():
+        while not stop.wait(HEARTBEAT_SECONDS):
+            try:
+                save(scope_key, claim_no)
+            except Superseded:
+                return
+            except Exception as error:   # one missed beat is not a death
+                print(f'[area_import] {scope_key}: heartbeat failed: {error}')
+
+    thread = threading.Thread(target=beat, daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join()
 
 
 def scope_for(country_code, bbox):
@@ -97,7 +137,10 @@ def claim(place_id):
             return None
         town = rows[0]
         if d1_client.select(f"SELECT 1 AS done FROM country WHERE country_code = {sql_escape(town['country_code'])} "
-                            'AND completed_at IS NOT NULL') or database_full():
+                            'AND completed_at IS NOT NULL'):
+            return None
+        if database_full():
+            worker_client.area_import_stopped(town['country_code'])
             return None
         found = scope_for(town['country_code'], (town['min_lat'], town['max_lat'], town['min_lng'], town['max_lng']))
         if not found:
@@ -112,15 +155,38 @@ def claim(place_id):
     # Only a queued area is taken (the cron queues a dead one again), so two
     # runs can never work on the same one.
     taken = d1_client.execute(
-        "UPDATE area_import SET status = 'running', updated_at = " + sql_escape(now_iso())
+        "UPDATE area_import SET status = 'running', attempts = attempts + 1, updated_at = " + sql_escape(now_iso())
         + f" WHERE scope_key = {sql_escape(area['scope_key'])} AND status = 'queued' "
         "AND NOT EXISTS (SELECT 1 FROM area_import WHERE status = 'running')")
-    return area if (taken or {}).get('changes') == 1 else None
+    if (taken or {}).get('changes') != 1:
+        return None
+    return {**area, 'attempts': area['attempts'] + 1}
 
 
-def keep_served(source_path, out_path):
-    """Only the rows the promoter would serve go on to D1 (owner, 2026-12-15).
-    Returns (rows kept, bbox)."""
+def our_places(country_code):
+    """The places of ours already served in the country: Overture's copy of one
+    is not added beside it."""
+    rows, after = [], ''
+    while True:
+        page = d1_client.select(
+            'SELECT poi_id AS id, name, lat, lng, primary_poi_type AS type FROM curated_poi '
+            f"WHERE status = 'active' AND (country_code = {sql_escape(country_code)} OR country_code IS NULL) "
+            f'AND poi_id > {sql_escape(after)} ORDER BY poi_id LIMIT 5000')
+        rows += [{**r, 'dedupe_name': normalize_text(r['name'] or ''), 'source': 'curated'} for r in page]
+        if len(page) < 5000:
+            return preflight.grid_index(rows)
+        after = page[-1]['id']
+
+
+def already_ours(row, grid):
+    record = {'name': row.get('name') or '', 'dedupe_name': normalize_text(row.get('name') or ''),
+              'lat': float(row['lat']), 'lng': float(row['lng']), 'type': None, 'locality': row.get('locality')}
+    return bool(record['dedupe_name']) and ia.decide(record, grid, {}) != 'import'
+
+
+def keep_served(source_path, out_path, ours):
+    """Only the rows the promoter would serve, and that we do not serve as our
+    own place already, go on to D1 (owner, 2026-12-15). Returns (rows kept, bbox)."""
     mapping, reachable = promote.category_map(), reachable_types()
     brands = promote.load_brand_dictionary()
     kinds, cuisines = promote.store_kind_alias_index(), promote.food_cuisine_alias_index()
@@ -133,7 +199,7 @@ def keep_served(source_path, out_path):
         writer.writeheader()
         for row in reader:
             status = promote.decide(row, mapping, reachable, brands, kinds, cuisines, financial, store_brands, {})[0]
-            if status != 'promoted' or not row.get('lat'):
+            if status != 'promoted' or not row.get('lat') or already_ours(row, ours):
                 continue
             writer.writerow(row)
             kept += 1
@@ -170,26 +236,43 @@ def run(place_id):
     area = claim(place_id)
     if not area:
         return
+    with heartbeat(area['scope_key'], area['attempts']):
+        import_area(area)
+
+
+def import_area(area):
     scope_key, country_code, region = area['scope_key'], area['country_code'], area['region']
+    claim_no, key = area['attempts'], area['r2_key']
+
+    def finish(**values):
+        if key:
+            save(scope_key, claim_no)   # still ours, so the download is ours to delete
+            r2_client.delete_file(key)
+        save(scope_key, claim_no, status='done', **values)
+        print(f'[area_import] {scope_key}: done')
+
+    # Everything was loaded by a run that died while cleaning up: the download
+    # may be gone, and nothing needs it.
+    if key and area['chunks'] and area['chunks_done'] >= area['chunks']:
+        finish()
+        return
+
     work_dir = os.path.join(extract.BUILD_DIR, f'area-{scope_key}')
     os.makedirs(work_dir, exist_ok=True)
     needed = os.path.join(work_dir, 'needed.csv')
-    save(scope_key, attempts=area['attempts'] + 1)
-
-    key = area['r2_key']
     if key:
         r2_client.download_file(key, needed)
     else:
         raw = os.path.join(work_dir, 'download.csv')
         extract_overture.extract_country(country_code, raw, release=extract_overture.latest_release(), region=region)
-        places, bbox = keep_served(raw, needed)
+        places, bbox = keep_served(raw, needed, our_places(country_code))
         os.remove(raw)
         if not places:
-            save(scope_key, status='done', places=0, note='nothing to serve')
+            finish(places=0, note='nothing to serve')
             return
         key = f'overture-area-sources/{scope_key}.csv'
         r2_client.upload_file(needed, key)
-        save(scope_key, r2_key=key, places=places, chunks=-(-places // CHUNK_ROWS),
+        save(scope_key, claim_no, r2_key=key, places=places, chunks=-(-places // CHUNK_ROWS),
              min_lat=bbox[0], max_lat=bbox[1], min_lng=bbox[2], max_lng=bbox[3])
 
     unserved = candidate_memory.read(country_code)
@@ -197,13 +280,12 @@ def run(place_id):
         if index < area['chunks_done']:
             continue
         if database_full():
-            save(scope_key, status='stopped', note='the database reached 8 GB')
+            save(scope_key, claim_no, status='stopped', note='the database reached 8 GB')
             worker_client.area_import_stopped(scope_key)
             return
+        save(scope_key, claim_no)
         load_overture_candidates.load(path, key, unserved=unserved)
         promote.run_country(PROMOTION_PAGE_SIZE, key)
         os.remove(path)
-        save(scope_key, chunks_done=index + 1)
-    r2_client.delete_file(key)
-    save(scope_key, status='done')
-    print(f'[area_import] {scope_key}: done')
+        save(scope_key, claim_no, chunks_done=index + 1)
+    finish()

@@ -956,6 +956,11 @@ async function startAreaImport(env: Env, ctx: ExecutionContext | undefined, plac
 /** KAN-609: one area is imported at a time. Start the dead one again, or the next queued. */
 export async function resumeAreaImport(env: Env, ctx: ExecutionContext | undefined, now: number): Promise<void> {
   if (env.AREA_IMPORT !== 'on') return;
+  const owed = await env.REGISTRY_DB.prepare(
+    `SELECT scope_key FROM area_import WHERE status = 'stopped'
+       AND NOT EXISTS (SELECT 1 FROM town_event WHERE event_id = 'import-stopped:' || scope_key) LIMIT 1`,
+  ).first<{ scope_key: string }>();
+  if (owed) await emailImportStopped(env, owed.scope_key, new Date(now).toISOString());
   const next = await env.REGISTRY_DB.prepare(
     `SELECT scope_key, place_id, status, attempts, updated_at FROM area_import
      WHERE status IN ('running', 'queued') ORDER BY status = 'queued', updated_at LIMIT 1`,
@@ -963,14 +968,18 @@ export async function resumeAreaImport(env: Env, ctx: ExecutionContext | undefin
   if (!next || (next.status === 'running' && now - Date.parse(next.updated_at) < AREA_IMPORT_STALE_MS)) return;
   const at = new Date(now).toISOString();
   if (next.attempts >= AREA_IMPORT_MAX_ATTEMPTS) {
-    await env.REGISTRY_DB.prepare("UPDATE area_import SET status = 'stopped', note = 'failed too often', updated_at = ? WHERE scope_key = ?")
-      .bind(at, next.scope_key).run();
-    await emailImportStopped(env, next.scope_key, at);
+    const stopped = await env.REGISTRY_DB.prepare(
+      "UPDATE area_import SET status = 'stopped', note = 'failed too often', updated_at = ? WHERE scope_key = ? AND status = ? AND updated_at = ?",
+    ).bind(at, next.scope_key, next.status, next.updated_at).run();
+    if (stopped.meta.changes === 1) await emailImportStopped(env, next.scope_key, at);
     return;
   }
   // A dead one goes back to the queue; the run that starts takes it.
-  await env.REGISTRY_DB.prepare("UPDATE area_import SET status = 'queued', updated_at = ? WHERE scope_key = ?")
-    .bind(at, next.scope_key).run();
+  // Only if nothing moved since the read: a run that finished must stay finished.
+  const queued = await env.REGISTRY_DB.prepare(
+    "UPDATE area_import SET status = 'queued', updated_at = ? WHERE scope_key = ? AND status = ? AND updated_at = ?",
+  ).bind(at, next.scope_key, next.status, next.updated_at).run();
+  if (queued.meta.changes !== 1) return;
   triggerBuild(env, ctx, 'area-import', next.place_id);
 }
 

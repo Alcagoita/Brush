@@ -39,7 +39,11 @@ class TranslateTest(unittest.TestCase):
                 ('Museum of Lace', None),
                 ('Church of the Assumption', None),
                 ("St John's Church", None),
-                ('Santa Cruz Old Bridge', None)):
+                ('Santa Cruz Old Bridge', None),
+                ('Santa Cruz Roman Bridge', None),
+                ('Santiago Roman Bridge', None),
+                ('Chapel Santa María de Gracia', 'Capilla de Santa María de Gracia'),
+                ('Santa Barbara Castle', 'Castillo de Santa Barbara')):
             self.assertEqual(local_names.translate(name, 'es', 'Almagro'), expected, name)
 
     def test_portuguese_does_not_anchor_on_the_town(self):
@@ -48,6 +52,11 @@ class TranslateTest(unittest.TestCase):
 
     def test_a_language_without_words_is_not_translated(self):
         self.assertIsNone(local_names.translate('Church San Juan', 'fr', 'x'))
+
+
+class EnglishTest(unittest.TestCase):
+    def test_a_museum_is_english(self):
+        self.assertTrue(local_names.in_english({'name': 'Lace Museum', 'type': 'museum'}))
 
 
 class OsmNameTest(unittest.TestCase):

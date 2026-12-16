@@ -28,6 +28,7 @@ import landmark_identity as li
 import local_names as names
 import mall_footprints
 import osm_town
+from osm_food_candidates import types_for as food_types
 import preflight_foursquare_archive as preflight
 import rejection_registry
 from classify_and_load import encode_geohash, normalize_text, sql_escape, types_from_name
@@ -35,9 +36,15 @@ from classify_and_load import encode_geohash, normalize_text, sql_escape, types_
 ACTOR = 'kan-609'
 MARGIN_DEG = 0.004   # ~400 m: a served row just outside the box still counts
 COLUMNS = (*fsq.CURATED_COLUMNS, 'brand', 'country_code', 'names_json')
-# The words that read a type from a name are Portuguese. On another language
-# they would invent places' types, so they run only where the names are.
-NAME_WORD_COUNTRIES = frozenset({'BR', 'AO', 'MZ', 'CV'})
+NOT_HIDDEN = ("overture_id NOT IN (SELECT source_id FROM poi_source_correction "
+              "WHERE source = 'overture' AND visible = 0)")
+BORDER_M = 400
+
+
+def portuguese_names(country_code):
+    """The words that read a type from a name are Portuguese. On another
+    language they would invent places' types."""
+    return names.language_of(country_code, None) == 'pt'
 
 
 def now_iso():
@@ -61,14 +68,27 @@ class Town:
         return (f'lat BETWEEN {min_lat - MARGIN_DEG!r} AND {max_lat + MARGIN_DEG!r} '
                 f'AND lng BETWEEN {min_lng - MARGIN_DEG!r} AND {max_lng + MARGIN_DEG!r}')
 
+    def own(self):
+        """The served places a step may change. The box can cross a border, and
+        another country's rows are not this town's to touch."""
+        return [s for s in self.served() if s['country'] == self.country_code]
+
+    def abroad(self, lat, lng):
+        """Whether the nearest served place says this is another country."""
+        near = [s for s in self.served() if ia._metres(lat, lng, s['lat'], s['lng']) <= BORDER_M ** 2]
+        if not near:
+            return False
+        nearest = min(near, key=lambda s: ia._metres(lat, lng, s['lat'], s['lng']))
+        return nearest['country'] not in (None, self.country_code)
+
     def served(self):
         if self._served is None:
             where = self.box_where()
             rows = d1_client.select(
-                'SELECT overture_id AS id, name, lat, lng, primary_poi_type AS type, '
-                f"'overture' AS source FROM overture_poi WHERE {where} AND retired_in_release IS NULL")
+                'SELECT overture_id AS id, name, lat, lng, primary_poi_type AS type, country_code AS country, '
+                f"'overture' AS source FROM overture_poi WHERE {where} AND retired_in_release IS NULL AND {NOT_HIDDEN}")
             rows += d1_client.select(
-                'SELECT poi_id AS id, name, lat, lng, primary_poi_type AS type, '
+                'SELECT poi_id AS id, name, lat, lng, primary_poi_type AS type, country_code AS country, '
                 f"'curated' AS source FROM curated_poi WHERE {where} AND status = 'active'")
             self._served = [{**r, 'dedupe_name': normalize_text(r['name'] or '')} for r in rows]
         return self._served
@@ -128,8 +148,12 @@ def value(town, row, imported_at):
     return '(' + ', '.join(fields) + ')'
 
 
-def write(town, rows):
-    """The rows as curated places of ours; returns how many were new."""
+def write(town, rows, found=()):
+    """The rows as curated places of ours; returns how many are stored.
+
+    `found` is everything OpenStreetMap gave: a row written by a run that
+    stopped before its other types gets them now (the statement only touches
+    rows that exist)."""
     imported_at = now_iso()
     prefix, where = rejection_registry.guarded_values(
         f'curated_poi ({", ".join(COLUMNS)})',
@@ -137,15 +161,23 @@ def write(town, rows):
             f"v.column{COLUMNS.index('origin_source') + 1}", f"v.column{COLUMNS.index('origin_id') + 1}"))
     statements = list(fsq.batched((value(town, r, imported_at) for r in rows), prefix,
                                   fsq.CURATED_INSERT_SUFFIX.replace(fsq._CURATED_WHERE, where)))
+    typed = {r['id']: r for r in [*found, *rows]}.values()
     extra = [f"({sql_escape('osm:' + r['id'])}, {sql_escape(fsq.EXTRA_TYPE_DIMENSION)}, {sql_escape(t)})"
-             for r in rows for t in r['types'][1:] if t != r['types'][0]]
+             for r in typed for t in r['types'][1:] if t != r['types'][0]]
     statements += list(fsq.batched(extra, fsq.ATTRIBUTE_INSERT_PREFIX, fsq.ATTRIBUTE_INSERT_SUFFIX))
     for statement in statements:
         d1_client.execute(statement)
+    # A rejected element is refused without an error: count what is there.
+    ids, stored = ['osm:' + r['id'] for r in rows], set()
+    for start in range(0, len(ids), 150):
+        stored |= {r['poi_id'] for r in d1_client.select(
+            'SELECT poi_id FROM curated_poi WHERE poi_id IN ('
+            + ', '.join(sql_escape(i) for i in ids[start:start + 150]) + ')')}
     town.served().extend(
         {'id': 'osm:' + r['id'], 'name': r['name'], 'dedupe_name': normalize_text(r['name']),
-         'lat': r['lat'], 'lng': r['lng'], 'type': r['types'][0], 'source': 'curated'} for r in rows)
-    return len(rows)
+         'lat': r['lat'], 'lng': r['lng'], 'type': r['types'][0], 'source': 'curated',
+         'country': town.country_code} for r in rows if 'osm:' + r['id'] in stored)
+    return len(stored)
 
 
 # --------------------------------------------------------------------------- steps
@@ -166,7 +198,7 @@ def new_beside(town, candidates, same_type_only=False):
         else:
             grid = everything
         record = {**c, 'type': poi_type, 'dedupe_name': normalize_text(c['name']), 'locality': town.name}
-        if ia.decide(record, grid, footprints) != 'import':
+        if town.abroad(c['lat'], c['lng']) or ia.decide(record, grid, footprints) != 'import':
             continue
         picked.append(c)
         # Two OpenStreetMap elements for one place: the first one wins.
@@ -176,23 +208,27 @@ def new_beside(town, candidates, same_type_only=False):
 
 def cafes_bakeries(town):
     found = town.osm()['food']
-    return f'{write(town, new_beside(town, found))} of {len(found)} added'
+    if not portuguese_names(town.country_code):
+        # Without the name, only OpenStreetMap's own tags say what it sells.
+        found = [{**r, 'types': food_types({k: v for k, v in r['tags'].items() if k != 'name'})} for r in found]
+    return f'{write(town, new_beside(town, found), found)} of {len(found)} added'
 
 
 def atms_banks(town):
     found = town.osm()['money']
-    return f'{write(town, new_beside(town, found, same_type_only=True))} of {len(found)} added'
+    return f'{write(town, new_beside(town, found, same_type_only=True), found)} of {len(found)} added'
 
 
 def landmarks(town):
     footprints = listed_centres(town)
     candidates = [dict(r, type=r['types'][0]) for r in town.osm()['outings']
-                  if not mall_footprints.mall_at(r['lat'], r['lng'], footprints)]
+                  if not mall_footprints.mall_at(r['lat'], r['lng'], footprints)
+                  and not town.abroad(r['lat'], r['lng'])]
     served = [s for s in town.served() if s['type'] in li.LANDMARK_TYPES]
     keep, _ = import_landmarks.plan(candidates, served, li.load_terms())
     for row in keep:
         row['types'] = list(dict.fromkeys([row['type'], *row['types']]))
-    return f'{write(town, keep)} of {len(candidates)} added'
+    return f'{write(town, keep, candidates)} of {len(candidates)} added'
 
 
 def tourism(town):
@@ -203,7 +239,7 @@ def tourism(town):
 def twins_cleanup(town):
     """Overture's own twins, then the landmark cleanup. Rows are hidden, never
     deleted, and an area the cleanup would hollow out is left as it is."""
-    food = [s for s in town.served() if s['source'] == 'overture' and s['type'] in ia.FOOD_FAMILY]
+    food = [s for s in town.own() if s['source'] == 'overture' and s['type'] in ia.FOOD_FAMILY]
     hide = []
     for group in dedupe_core_names.groups(food):
         keep = min(group, key=lambda p: p['id'])
@@ -212,7 +248,7 @@ def twins_cleanup(town):
                  and ia._metres(p['lat'], p['lng'], keep['lat'], keep['lng']) <= ia.CORE_TWIN_METRES ** 2]
 
     terms = li.load_terms()
-    rows = [{**s, 'types': [s['type']]} for s in town.served() if s['type'] in li.LANDMARK_TYPES]
+    rows = [{**s, 'types': [s['type']]} for s in town.own() if s['type'] in li.LANDMARK_TYPES]
     li.add_place_names([town.name])
     li.learn_common_words(rows, terms)
     remove, held = cleanup.decide_area(rows, terms)
@@ -226,10 +262,10 @@ def twins_cleanup(town):
 
 
 def name_types(town):
-    if town.country_code not in NAME_WORD_COUNTRIES:
+    if not portuguese_names(town.country_code):
         return f'no word list for {town.country_code}'
     added = 0
-    for place in town.served():
+    for place in town.own():
         for poi_type in types_from_name(place['name'], (place['type'],)):
             if place['source'] == 'overture':
                 statement = ('INSERT OR IGNORE INTO overture_poi_type (overture_id, poi_type, rank) '
@@ -249,7 +285,7 @@ def neighbourhoods(town):
         rules = assign_areas.load_granularity(town.country_code)
     except SystemExit:
         return f'no area rule for {town.country_code}'
-    places = [{**s, 'table': 'overture_poi' if s['source'] == 'overture' else 'curated_poi'} for s in town.served()]
+    places = [{**s, 'table': 'overture_poi' if s['source'] == 'overture' else 'curated_poi'} for s in town.own()]
     min_lat, max_lat, min_lng, max_lng = town.bbox
     release = extract_overture.latest_release()
     result = assign_areas.compute_assignments(
@@ -275,9 +311,12 @@ def local_names(town):
     english = []
     for table, key, live in (('overture_poi', 'overture_id', 'retired_in_release IS NULL'),
                              ('curated_poi', 'poi_id', "status = 'active'")):
+        if table == 'overture_poi':
+            live += f' AND {NOT_HIDDEN}'
         rows = d1_client.select(
             f'SELECT {key} AS id, name, lat, lng, primary_poi_type AS type FROM {table} '
-            f"WHERE {town.box_where()} AND {live} AND (name_local IS NULL OR name_local = '')")
+            f"WHERE {town.box_where()} AND {live} AND (name_local IS NULL OR name_local = '') "
+            f'AND country_code = {sql_escape(town.country_code)}')
         english += [{**r, 'table': table, 'key': key} for r in rows if names.in_english(r)]
     if not english:
         return f'no English names ({language})'

@@ -45,9 +45,9 @@ class ScopeTest(unittest.TestCase):
 
 class RunTest(unittest.TestCase):
     AREA = {'scope_key': 'ES', 'country_code': 'ES', 'region': None, 'attempts': 0, 'chunks_done': 1,
-            'r2_key': 'overture-area-sources/ES.csv'}
+            'r2_key': 'overture-area-sources/ES.csv', 'chunks': 3}
 
-    def run_import(self, full=False):
+    def run_import(self, full=False, **area):
         loaded, saved, deleted, told = [], [], [], []
 
         def download(key, path):
@@ -59,12 +59,13 @@ class RunTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, \
                 mock.patch.object(area_import.extract, 'BUILD_DIR', tmp), \
                 mock.patch.object(area_import, 'CHUNK_ROWS', 1), \
-                mock.patch.object(area_import, 'claim', lambda place_id: dict(self.AREA)), \
+                mock.patch.object(area_import, 'claim', lambda place_id: {**self.AREA, **area}), \
                 mock.patch.object(area_import, 'database_full', lambda: full), \
-                mock.patch.object(area_import, 'save', lambda key, **v: saved.append(v)), \
+                mock.patch.object(area_import, 'save', lambda key, claim_no, **v: saved.append(v) if v else None), \
                 mock.patch.object(area_import.r2_client, 'download_file', download), \
                 mock.patch.object(area_import.r2_client, 'delete_file', deleted.append), \
                 mock.patch.object(area_import.worker_client, 'area_import_stopped', told.append), \
+                mock.patch.object(area_import, 'our_places', lambda cc: {}), \
                 mock.patch.object(area_import.candidate_memory, 'read', lambda cc: {}), \
                 mock.patch.object(area_import.load_overture_candidates, 'load',
                                   lambda path, key, unserved=None: loaded.append(os.path.basename(path))), \
@@ -77,6 +78,23 @@ class RunTest(unittest.TestCase):
         self.assertEqual(loaded, ['chunk-1.csv', 'chunk-2.csv'])
         self.assertEqual(saved[-1], {'status': 'done'})
         self.assertEqual(deleted, ['overture-area-sources/ES.csv'])
+
+    def test_a_fully_loaded_area_only_cleans_up(self):
+        loaded, saved, deleted, told = self.run_import(chunks_done=3)
+        self.assertEqual((loaded, deleted), ([], ['overture-area-sources/ES.csv']))
+        self.assertEqual(saved[-1], {'status': 'done'})
+
+    def test_a_replaced_run_writes_no_more(self):
+        with mock.patch.object(area_import.d1_client, 'execute', lambda sql: {'changes': 0}), \
+                self.assertRaises(area_import.Superseded):
+            area_import.save('ES', 2, chunks_done=1)
+
+    def test_a_place_of_ours_is_not_added_again(self):
+        ours = area_import.preflight.grid_index([{'id': 'c', 'name': 'Café Sol', 'dedupe_name': 'cafe sol',
+                                                  'lat': 38.0, 'lng': -3.7, 'type': 'cafe', 'source': 'curated'}])
+        row = {'name': 'Café Sol', 'lat': '38.0', 'lng': '-3.7'}
+        self.assertTrue(area_import.already_ours(row, ours))
+        self.assertFalse(area_import.already_ours({**row, 'name': 'Farmacia Luz'}, ours))
 
     def test_a_full_database_stops_the_import_and_tells_the_owner(self):
         loaded, saved, deleted, told = self.run_import(full=True)

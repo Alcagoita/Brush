@@ -1,5 +1,6 @@
 """KAN-609 — the steps a new town goes through after Overture."""
 import os
+import re
 import sys
 import unittest
 from unittest import mock
@@ -29,6 +30,8 @@ class FakeD1:
             return [{'step': s} for s in self.finished]
         if 'FROM place ' in sql:
             return [{'name': 'Almagro', 'region': 'ES-CM'}]
+        if 'SELECT poi_id FROM curated_poi WHERE poi_id IN' in sql:
+            return [{'poi_id': i} for i in re.findall(r"'(osm:[^']+)'", sql) if i in self.inserted()]
         if 'FROM overture_poi ' in sql:
             return self.served_rows
         return []
@@ -44,7 +47,7 @@ class FakeD1:
 
 
 def served(name, poi_type, lat=38.1, lng=-3.8):
-    return {'id': name, 'name': name, 'lat': lat, 'lng': lng, 'type': poi_type, 'source': 'overture'}
+    return {'id': name, 'name': name, 'lat': lat, 'lng': lng, 'type': poi_type, 'source': 'overture', 'country': 'ES'}
 
 
 def node(node_id, lat=38.1, lng=-3.8, **tags):

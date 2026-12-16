@@ -103,9 +103,10 @@ def cells_near(lat, lng, max_distance=None):
     # Degrees of slack, generous at this latitude: 1 degree of latitude is
     # ~111 km, and longitude is shorter still away from the equator.
     slack = max_distance / 111_000.0
+    lng_slack = slack / max(math.cos(math.radians(lat)), 0.1)
     cells = set()
     for corner_lat in (lat - slack, lat + slack):
-        for corner_lng in (lng - slack, lng + slack):
+        for corner_lng in (lng - lng_slack, lng + lng_slack):
             cells.add(cell_of(corner_lat, corner_lng))
     return cells
 

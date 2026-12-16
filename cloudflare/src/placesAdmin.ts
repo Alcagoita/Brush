@@ -317,8 +317,8 @@ async function firstTime(db: D1Database, eventId: string, now: string): Promise<
   return result.meta.changes === 1;
 }
 
-async function send(env: PlacesAdminEnv, subject: string, lines: string[]): Promise<void> {
-  if (!env.EMAIL || !env.OWNER_EMAIL) return;
+async function send(env: PlacesAdminEnv, subject: string, lines: string[]): Promise<boolean> {
+  if (!env.EMAIL || !env.OWNER_EMAIL) return false;
   try {
     await env.EMAIL.send({
       from: { email: 'places@brushaway.app', name: 'Brush places' },
@@ -326,8 +326,10 @@ async function send(env: PlacesAdminEnv, subject: string, lines: string[]): Prom
       subject,
       text: [...lines, '', PAGE_URL].join('\n'),
     });
+    return true;
   } catch (error) {
     console.warn('[places-admin] email failed', error instanceof Error ? error.message : 'unknown');
+    return false;
   }
 }
 
@@ -347,15 +349,21 @@ export async function emailTownReady(env: PlacesAdminEnv, placeId: string, build
   ]);
 }
 
-/** KAN-609: one email when an area import stops; the owner decides what next. */
+/**
+ * KAN-609: one email when an area import stops; the owner decides what next.
+ * It counts as sent only once it went, so a failed send is tried again.
+ */
 export async function emailImportStopped(env: PlacesAdminEnv, scope: string, now: string): Promise<void> {
-  if (!await firstTime(env.REGISTRY_DB, `import-stopped:${scope}`, now)) return;
+  const event = `import-stopped:${scope}`;
+  if (await env.REGISTRY_DB.prepare('SELECT 1 AS sent FROM town_event WHERE event_id = ?').bind(event).first()) return;
   const row = await env.REGISTRY_DB.prepare('SELECT note FROM area_import WHERE scope_key = ?')
     .bind(scope).first<{ note: string | null }>();
-  await send(env, `The import of ${scope} stopped`, [
-    `The import of ${scope} stopped: ${row?.note ?? 'unknown reason'}.`,
+  // No row: the database was full before this import could start.
+  const sent = await send(env, `The import of ${scope} stopped`, [
+    `The import of ${scope} stopped: ${row?.note ?? 'the database reached 8 GB'}.`,
     'Towns are still built one by one.',
   ]);
+  if (sent) await firstTime(env.REGISTRY_DB, event, now);
 }
 
 /** One email when a town's build stops: which town and which step. */

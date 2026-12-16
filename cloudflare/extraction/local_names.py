@@ -13,7 +13,8 @@ import os
 import re
 
 import wikidata_native_names as wikidata
-from detect_english_names import HERITAGE_TYPES, english_place_words, looks_like_a_business
+from detect_english_names import HERITAGE_TYPES, PLACE_WORDS, english_place_words, looks_like_a_business
+from translate_place_names import ADJECTIVES
 
 SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'src')
 MATCH_M = 100
@@ -42,7 +43,12 @@ SAINTS = {
 # Spanish takes a bare "de" before a town's name; Portuguese often does not
 # ("do Porto"), so there the town's name is not an anchor.
 TOWN_ANCHORS = frozenset({'es'})
-NOT_IN_A_NAME = frozenset({'of', 'the', 'and', 'parish', 'old', 'new', 'royal', 'national'})
+NOT_IN_A_NAME = frozenset({'of', 'the', 'and', 'parish', 'royal', 'stone', 'ruins', *ADJECTIVES,
+                           *(word for phrase in PLACE_WORDS for word in phrase.split())})
+# After the saint: one name, at most joined by "de" and the like. More words
+# than that may be an English description, so the name stays as it is.
+ONE_NAME = re.compile(
+    r'^(?:(?:(?:de|del|da|do|das|dos|la|las|los) )*[a-z0-9]+(?: (?:de|del|da|do) (?:(?:la|las|los) )?[a-z0-9]+)?)?$')
 
 
 def _load(name):
@@ -73,8 +79,9 @@ def translate(name, language, town_name):
             continue
         rest = found['rest'].strip()
         folded = wikidata.fold(rest)
-        anchored = folded.startswith(SAINTS.get(language, ())) or (
-            language in TOWN_ANCHORS and folded == wikidata.fold(town_name))
+        saint = next((s for s in SAINTS.get(language, ()) if folded.startswith(s)), None)
+        anchored = (language in TOWN_ANCHORS and folded == wikidata.fold(town_name)) or (
+            saint is not None and bool(ONE_NAME.match(folded[len(saint):].strip())))
         if anchored and not (set(folded.split()) & (NOT_IN_A_NAME | set(words))) and "'s" not in rest:
             return f"{words[found['word'].lower()]} de {rest}"
     return None
