@@ -35,6 +35,17 @@ describe('area import cron', () => {
     expect(statuses(db)).toEqual([{ scope_key: 'ES', status: 'queued' }]);
   });
 
+  it('tries an owed stop email again until it goes, and sends it once', async () => {
+    const { db, env } = registry([]);
+    db.exec(readFileSync(join(__dirname, '..', '..', 'migrations', '0135_kan610_places_admin.sql'), 'utf8')
+      .match(/CREATE TABLE IF NOT EXISTS town_event[\s\S]*?;/)![0]);
+    db.exec("INSERT INTO town_event (event_id, sent_at) VALUES ('import-owed:ES', 't')");
+    const send = vi.fn().mockRejectedValueOnce(new Error('down')).mockResolvedValue(undefined);
+    const mail = { ...env, EMAIL: { send }, OWNER_EMAIL: 'owner@example.test' } as unknown as Env;
+    for (let tick = 0; tick < 3; tick++) await resumeAreaImport(mail, undefined, NOW);
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
   it('leaves a live import alone and starts nothing beside it', async () => {
     const { db, env } = registry([['ES', 'running', '2026-12-15T11:50:00.000Z'], ['FR', 'queued', '2026-12-15T09:00:00.000Z']]);
     await resumeAreaImport(env, undefined, NOW);

@@ -30,7 +30,7 @@ class FakeD1:
             return [{'step': s} for s in self.finished]
         if 'FROM place ' in sql:
             return [{'name': 'Almagro', 'region': 'ES-CM'}]
-        if 'SELECT poi_id FROM curated_poi WHERE poi_id IN' in sql:
+        if "SELECT poi_id FROM curated_poi WHERE status = 'active'" in sql:
             return [{'poi_id': i} for i in re.findall(r"'(osm:[^']+)'", sql) if i in self.inserted()]
         if 'FROM overture_poi ' in sql:
             return self.served_rows
@@ -128,6 +128,27 @@ class LaterStepsTest(unittest.TestCase):
             d1 = FakeD1(served=[served('Pastelaria Sol', 'bakery')])
             self.assertIn('ES', self.run_step(step, d1))
             self.assertEqual(d1.executed, [])
+
+
+class WriteTest(unittest.TestCase):
+    def test_a_place_across_the_border_gets_no_type(self):
+        foreign = {**served('Padaria', 'cafe'), 'country': 'PT'}
+        d1 = FakeD1(served=[foreign])
+        with mock.patch.object(town_steps, 'd1_client', d1):
+            town = town_steps.Town('t', 'ES', BBOX)
+            town_steps.write(town, [], [{'id': 'node/1', 'lat': 38.1, 'lng': -3.8, 'types': ['cafe', 'bakery']}])
+        self.assertEqual(d1.executed, [])
+
+    def test_a_retry_still_writes_a_gardens_other_type(self):
+        d1 = FakeD1()
+        with mock.patch.object(town_steps, 'd1_client', d1):
+            town = town_steps.Town('t', 'ES', BBOX)
+            town._served = [{**served('Jardin Real', 'park'), 'dedupe_name': 'jardin real', 'source': 'curated'}]
+            town._osm = {'malls': [], 'outings': [{'id': 'node/1', 'name': 'Jardin Real', 'lat': 38.1, 'lng': -3.8,
+                                                   'address': '', 'types': ['botanical_garden'],
+                                                   'tags': {'leisure': 'garden', 'name': 'Jardin Real'}}]}
+            town_steps.landmarks(town)
+        self.assertIn('botanical_garden', ''.join(s for s in d1.executed if 'curated_poi_attribute' in s))
 
 
 class OutlineTest(unittest.TestCase):

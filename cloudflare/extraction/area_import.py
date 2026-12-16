@@ -140,6 +140,9 @@ def claim(place_id):
                             'AND completed_at IS NOT NULL'):
             return None
         if database_full():
+            # Kept until the email goes: there is no import row to hold it.
+            d1_client.execute('INSERT OR IGNORE INTO town_event (event_id, sent_at) VALUES ('
+                              f"{sql_escape('import-owed:' + town['country_code'])}, {sql_escape(now_iso())})")
             worker_client.area_import_stopped(town['country_code'])
             return None
         found = scope_for(town['country_code'], (town['min_lat'], town['max_lat'], town['min_lng'], town['max_lng']))
@@ -178,9 +181,9 @@ def our_places(country_code):
         after = page[-1]['id']
 
 
-def already_ours(row, grid):
+def already_ours(row, poi_type, grid):
     record = {'name': row.get('name') or '', 'dedupe_name': normalize_text(row.get('name') or ''),
-              'lat': float(row['lat']), 'lng': float(row['lng']), 'type': None, 'locality': row.get('locality')}
+              'lat': float(row['lat']), 'lng': float(row['lng']), 'type': poi_type, 'locality': row.get('locality')}
     return bool(record['dedupe_name']) and ia.decide(record, grid, {}) != 'import'
 
 
@@ -198,8 +201,8 @@ def keep_served(source_path, out_path, ours):
         writer = csv.DictWriter(out, reader.fieldnames)
         writer.writeheader()
         for row in reader:
-            status = promote.decide(row, mapping, reachable, brands, kinds, cuisines, financial, store_brands, {})[0]
-            if status != 'promoted' or not row.get('lat') or already_ours(row, ours):
+            status, types = promote.decide(row, mapping, reachable, brands, kinds, cuisines, financial, store_brands, {})[:2]
+            if status != 'promoted' or not row.get('lat') or already_ours(row, types[0] if types else None, ours):
                 continue
             writer.writerow(row)
             kept += 1
@@ -270,7 +273,8 @@ def import_area(area):
         if not places:
             finish(places=0, note='nothing to serve')
             return
-        key = f'overture-area-sources/{scope_key}.csv'
+        # The claim's own file: a run that was replaced cannot overwrite the next one's.
+        key = f'overture-area-sources/{scope_key}-{claim_no}.csv'
         r2_client.upload_file(needed, key)
         save(scope_key, claim_no, r2_key=key, places=places, chunks=-(-places // CHUNK_ROWS),
              min_lat=bbox[0], max_lat=bbox[1], min_lng=bbox[2], max_lng=bbox[3])

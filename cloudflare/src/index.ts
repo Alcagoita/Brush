@@ -957,8 +957,10 @@ async function startAreaImport(env: Env, ctx: ExecutionContext | undefined, plac
 export async function resumeAreaImport(env: Env, ctx: ExecutionContext | undefined, now: number): Promise<void> {
   if (env.AREA_IMPORT !== 'on') return;
   const owed = await env.REGISTRY_DB.prepare(
-    `SELECT scope_key FROM area_import WHERE status = 'stopped'
-       AND NOT EXISTS (SELECT 1 FROM town_event WHERE event_id = 'import-stopped:' || scope_key) LIMIT 1`,
+    `SELECT scope_key FROM (
+       SELECT scope_key FROM area_import WHERE status = 'stopped'
+       UNION SELECT substr(event_id, 13) FROM town_event WHERE event_id LIKE 'import-owed:%'
+     ) WHERE NOT EXISTS (SELECT 1 FROM town_event WHERE event_id = 'import-stopped:' || scope_key) LIMIT 1`,
   ).first<{ scope_key: string }>();
   if (owed) await emailImportStopped(env, owed.scope_key, new Date(now).toISOString());
   const next = await env.REGISTRY_DB.prepare(

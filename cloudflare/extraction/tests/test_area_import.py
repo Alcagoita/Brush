@@ -93,8 +93,14 @@ class RunTest(unittest.TestCase):
         ours = area_import.preflight.grid_index([{'id': 'c', 'name': 'Café Sol', 'dedupe_name': 'cafe sol',
                                                   'lat': 38.0, 'lng': -3.7, 'type': 'cafe', 'source': 'curated'}])
         row = {'name': 'Café Sol', 'lat': '38.0', 'lng': '-3.7'}
-        self.assertTrue(area_import.already_ours(row, ours))
-        self.assertFalse(area_import.already_ours({**row, 'name': 'Farmacia Luz'}, ours))
+        self.assertTrue(area_import.already_ours(row, 'cafe', ours))
+        self.assertFalse(area_import.already_ours({**row, 'name': 'Farmacia Luz'}, 'pharmacy', ours))
+
+    def test_a_near_same_cafe_of_ours_is_not_added_again(self):
+        ours = area_import.preflight.grid_index([{'id': 'c', 'name': 'Café Encontro', 'dedupe_name': 'cafe encontro',
+                                                  'lat': 38.0, 'lng': -3.7, 'type': 'cafe', 'source': 'curated'}])
+        row = {'name': 'O Encontro - Odivelas', 'lat': '38.0002', 'lng': '-3.7', 'locality': 'Odivelas'}
+        self.assertTrue(area_import.already_ours(row, 'cafe', ours))
 
     def test_a_full_database_stops_the_import_and_tells_the_owner(self):
         loaded, saved, deleted, told = self.run_import(full=True)

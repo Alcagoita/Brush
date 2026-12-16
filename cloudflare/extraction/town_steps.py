@@ -161,7 +161,9 @@ def write(town, rows, found=()):
             f"v.column{COLUMNS.index('origin_source') + 1}", f"v.column{COLUMNS.index('origin_id') + 1}"))
     statements = list(fsq.batched((value(town, r, imported_at) for r in rows), prefix,
                                   fsq.CURATED_INSERT_SUFFIX.replace(fsq._CURATED_WHERE, where)))
-    typed = {r['id']: r for r in [*found, *rows]}.values()
+    # Not the ones across a border: their rows are another country's.
+    here = [r for r in found if not town.abroad(r['lat'], r['lng'])]
+    typed = {r['id']: r for r in [*here, *rows]}.values()
     extra = [f"({sql_escape('osm:' + r['id'])}, {sql_escape(fsq.EXTRA_TYPE_DIMENSION)}, {sql_escape(t)})"
              for r in typed for t in r['types'][1:] if t != r['types'][0]]
     statements += list(fsq.batched(extra, fsq.ATTRIBUTE_INSERT_PREFIX, fsq.ATTRIBUTE_INSERT_SUFFIX))
@@ -171,7 +173,7 @@ def write(town, rows, found=()):
     ids, stored = ['osm:' + r['id'] for r in rows], set()
     for start in range(0, len(ids), 150):
         stored |= {r['poi_id'] for r in d1_client.select(
-            'SELECT poi_id FROM curated_poi WHERE poi_id IN ('
+            "SELECT poi_id FROM curated_poi WHERE status = 'active' AND poi_id IN ("
             + ', '.join(sql_escape(i) for i in ids[start:start + 150]) + ')')}
     town.served().extend(
         {'id': 'osm:' + r['id'], 'name': r['name'], 'dedupe_name': normalize_text(r['name']),
@@ -226,7 +228,9 @@ def landmarks(town):
                   and not town.abroad(r['lat'], r['lng'])]
     served = [s for s in town.served() if s['type'] in li.LANDMARK_TYPES]
     keep, _ = import_landmarks.plan(candidates, served, li.load_terms())
-    for row in keep:
+    # Every candidate, not only the new ones: the plan can change a type (a
+    # garden to a park), and a retry writes the extra type from here.
+    for row in candidates:
         row['types'] = list(dict.fromkeys([row['type'], *row['types']]))
     return f'{write(town, keep, candidates)} of {len(candidates)} added'
 

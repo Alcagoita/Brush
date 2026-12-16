@@ -355,7 +355,8 @@ export async function emailTownReady(env: PlacesAdminEnv, placeId: string, build
  */
 export async function emailImportStopped(env: PlacesAdminEnv, scope: string, now: string): Promise<void> {
   const event = `import-stopped:${scope}`;
-  if (await env.REGISTRY_DB.prepare('SELECT 1 AS sent FROM town_event WHERE event_id = ?').bind(event).first()) return;
+  // Taken before the send, so the callback and the cron cannot both send it.
+  if (!await firstTime(env.REGISTRY_DB, event, now)) return;
   const row = await env.REGISTRY_DB.prepare('SELECT note FROM area_import WHERE scope_key = ?')
     .bind(scope).first<{ note: string | null }>();
   // No row: the database was full before this import could start.
@@ -363,7 +364,7 @@ export async function emailImportStopped(env: PlacesAdminEnv, scope: string, now
     `The import of ${scope} stopped: ${row?.note ?? 'the database reached 8 GB'}.`,
     'Towns are still built one by one.',
   ]);
-  if (sent) await firstTime(env.REGISTRY_DB, event, now);
+  if (!sent) await env.REGISTRY_DB.prepare('DELETE FROM town_event WHERE event_id = ?').bind(event).run();
 }
 
 /** One email when a town's build stops: which town and which step. */
