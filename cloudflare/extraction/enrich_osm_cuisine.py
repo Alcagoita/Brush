@@ -127,9 +127,13 @@ def fetch_overpass(query):
                 if e.code == 429:
                     raise OverpassRateLimited(f'Overpass rate limited at {endpoint}') from e
                 last_error = e
+                print(f'[overpass] {endpoint}: HTTP {e.code}', flush=True)
                 time.sleep(2)
             except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as e:
                 last_error = e
+                # A page instead of JSON says who refused us in its first words.
+                said = f' {e.doc[:200]!r}' if isinstance(e, json.JSONDecodeError) else ''
+                print(f'[overpass] {endpoint}: {type(e).__name__}: {e}{said}', flush=True)
                 time.sleep(2)
     raise RuntimeError(f"all Overpass endpoints failed: {last_error}")
 
