@@ -72,9 +72,10 @@ class FakeWorker:
     def build_complete(self, **kwargs):
         self.complete.append(kwargs)
 
-    def build_failed(self, place_id, build_id, stage=None):
+    def build_failed(self, place_id, build_id, stage=None, error=None):
         self.build_failed_calls.append((place_id, build_id))
         self.build_failed_stage = stage
+        self.build_failed_error = error
 
     def place_failed(self, place_id, stage=None, error=None):
         self.failed.append((place_id, stage, error))
@@ -241,6 +242,7 @@ class MapPlaceTest(unittest.TestCase):
                 overture_place.map_place('osm-relation-1')
         self.assertEqual(len(self.calls['promote']), 2, 'what is around the user is still served')
         self.assertEqual(self.worker.complete, [])
+        self.assertIn('Error: ', self.worker.build_failed_error)
         self.assertEqual(len(self.worker.build_failed_calls), 1)
 
     def test_no_country_means_an_unfiltered_pull(self):

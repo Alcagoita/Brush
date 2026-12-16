@@ -273,7 +273,7 @@ def map_place(place_id):
     except Exception as error:
         traceback.print_exc()
         if opened:
-            worker_client.build_failed(place_id, build_id, stage)
+            worker_client.build_failed(place_id, build_id, stage, f'{type(error).__name__}: {error}')
         else:
             worker_client.place_failed(place_id, stage, type(error).__name__)
         raise

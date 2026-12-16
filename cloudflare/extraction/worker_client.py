@@ -65,12 +65,14 @@ def build_complete(place_id, build_id, rows_loaded, rows_skipped, r2_key, extent
         body.update(minLat=extent['min_lat'], maxLat=extent['max_lat'], minLng=extent['min_lng'], maxLng=extent['max_lng'])
     return _post('/internal/build-complete', body)
 
-def build_failed(place_id, build_id, stage=None):
+def build_failed(place_id, build_id, stage=None, error=None):
     """Close out a build_log row that was opened: the Worker resets a
     never-mapped Place to 'none' and marks the build failed."""
     body = {'cityId': place_id, 'buildId': build_id, 'status': 'failed'}
     if stage:
         body['stage'] = stage
+    if error:
+        body['error'] = str(error)[:1_000]
     return _post('/internal/build-complete', body)
 
 

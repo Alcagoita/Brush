@@ -2744,7 +2744,7 @@ export default {
       const internalAuthError = authenticateInternal(request, env);
       if (internalAuthError) return internalAuthError;
       const body = await request.json<{
-        cityId?: unknown; buildId?: unknown; rowsLoaded?: unknown; rowsSkipped?: unknown; deduplicated?: unknown; status?: unknown; r2Key?: unknown; stage?: unknown;
+        cityId?: unknown; buildId?: unknown; rowsLoaded?: unknown; rowsSkipped?: unknown; deduplicated?: unknown; status?: unknown; r2Key?: unknown; stage?: unknown; error?: unknown;
         minLat?: unknown; maxLat?: unknown; minLng?: unknown; maxLng?: unknown;
       }>();
       if (typeof body.cityId !== 'string' || body.cityId.trim() === '') {
@@ -2784,7 +2784,8 @@ export default {
           .bind(body.cityId).first<PlaceRow>();
         if (place) {
           const stage = typeof body.stage === 'string' && body.stage.trim() !== '' ? body.stage : 'build_complete';
-          await recordTownFailure(env.REGISTRY_DB, body.cityId, stage, null, now);
+          const reason = typeof body.error === 'string' ? body.error : null;
+          await recordTownFailure(env.REGISTRY_DB, body.cityId, stage, reason, now);
           await afterResponse(ctx, emailTownFailed(env, body.cityId, stage, now));
         }
         if (place && place.build_id === null) {
