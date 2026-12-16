@@ -9,6 +9,7 @@ import { Linking, Platform } from 'react-native';
 import type { Feature, Polygon } from 'geojson';
 import { cloudflareCoverageProxy, cloudflarePoiAllProxy, cloudflareRequestCoverageProxy, type CloudflareNearbyRequest, type RequestCoverageResponse } from './cloudflarePoiFunctions';
 import { forgetTown, keepTown, loadTown, townPlacesAround } from './firstPlaces';
+import { stopWatchingTown, watchTown } from './townReady';
 import { getDistanceMeters } from './geoDistance';
 import { getCachedCity, putCachedCity } from './reverseGeocodeCache';
 import { PoiType, poiCatalogLabel } from '../types';
@@ -419,6 +420,7 @@ async function askTown(
   coverageDemandRequestedCells.add(key);
   try {
     const answer = await cloudflareRequestCoverageProxy(lat, lng, types);
+    if (answer.coverageStatus === 'building' && answer.placeId) { watchTown(answer.placeId); }
     // A lookup or a Google call that failed looks like this: worth another try.
     const empty = answer.coverageStatus !== 'ready' && Object.keys(answer.places ?? {}).length === 0;
     if (empty && types.length > 0) {
@@ -633,6 +635,7 @@ export async function searchNearbyPlaces(
       if (fresh.ok) {
         cf = fresh;
         forgetTown();
+        stopWatchingTown(held.placeId);
         townReady = true;
         town = null;
       }

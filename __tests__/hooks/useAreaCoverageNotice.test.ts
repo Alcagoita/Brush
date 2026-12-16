@@ -20,6 +20,11 @@ jest.mock('../../src/services/proximity', () => ({
   getLastPoiSearchState: () => mockPoiSearchState(),
 }));
 
+let townReady: (() => void) | undefined;
+jest.mock('../../src/services/townReady', () => ({
+  onTownReady: (cb: () => void) => { townReady = cb; return () => {}; },
+}));
+
 import { useAreaCoverageNotice, RETRY_FALLBACK_MS } from '../../src/hooks/useAreaCoverageNotice';
 
 const HERE = { lat: 38.72, lng: -9.14 };
@@ -72,6 +77,9 @@ it('shows nothing at all when our own API answered (AC2)', async () => {
 });
 
 describe('the refresh loop (AC6/AC7/AC8)', () => {
+  // The timer runs only while our own API is not answering (KAN-609).
+  beforeEach(() => { mockCheckAreaCoverage.mockResolvedValue({ coverageStatus: 'none', retryAfterSeconds: 30 }); });
+
   it('re-checks on the server’s retryAfterSeconds, not on a fixed interval', async () => {
     const { result } = renderNotice();
     await act(async () => {});
@@ -82,7 +90,7 @@ describe('the refresh loop (AC6/AC7/AC8)', () => {
     expect(mockCheckAreaCoverage).toHaveBeenCalledTimes(1);
     await act(async () => { jest.advanceTimersByTime(1_000); });
     expect(mockCheckAreaCoverage).toHaveBeenCalledTimes(2);
-    expect(result.current.notice).toBe('building');
+    expect(result.current.notice).toBe('degraded');
   });
 
   it('keeps re-checking when the answer does not change', async () => {
@@ -97,7 +105,7 @@ describe('the refresh loop (AC6/AC7/AC8)', () => {
   });
 
   it('falls back to its own backoff when the server offers no ETA', async () => {
-    mockCheckAreaCoverage.mockResolvedValue({ coverageStatus: 'building' });
+    mockCheckAreaCoverage.mockResolvedValue({ coverageStatus: 'none' });
     renderNotice();
     await act(async () => {});
     await act(async () => { jest.advanceTimersByTime(RETRY_FALLBACK_MS - 1); });
@@ -141,7 +149,7 @@ describe('the refresh loop (AC6/AC7/AC8)', () => {
   it('refreshes nearby places and clears the line by itself once coverage is ready (AC7/AC8)', async () => {
     const { result, refresh } = renderNotice();
     await act(async () => {});
-    expect(result.current.notice).toBe('building');
+    expect(result.current.notice).toBe('degraded');
 
     // The area finishes; the next re-check finds it ready.
     mockCheckAreaCoverage.mockResolvedValue({ coverageStatus: 'ready' });
@@ -161,11 +169,11 @@ describe('the refresh loop (AC6/AC7/AC8)', () => {
   it('leaves the line alone when a re-check fails — no twitching on a blip', async () => {
     const { result } = renderNotice();
     await act(async () => {});
-    expect(result.current.notice).toBe('building');
+    expect(result.current.notice).toBe('degraded');
 
     mockCheckAreaCoverage.mockResolvedValue(null); // transport failure
     await act(async () => { jest.advanceTimersByTime(30_000); });
-    expect(result.current.notice).toBe('building');
+    expect(result.current.notice).toBe('degraded');
   });
 
   it('never runs two checks at once', async () => {
@@ -178,5 +186,21 @@ describe('the refresh loop (AC6/AC7/AC8)', () => {
     expect(mockCheckAreaCoverage).toHaveBeenCalledTimes(1);
 
     await act(async () => { resolveCheck({ coverageStatus: 'building', retryAfterSeconds: 30 }); });
+  });
+});
+
+describe('a town being built (KAN-609)', () => {
+  it('never asks on a timer', async () => {
+    renderNotice();
+    await act(async () => {});
+    await act(async () => { jest.advanceTimersByTime(RETRY_FALLBACK_MS * 5); });
+    expect(mockCheckAreaCoverage).toHaveBeenCalledTimes(1);
+  });
+
+  it('refreshes when the server says the town is ready', async () => {
+    const { refresh } = renderNotice();
+    await act(async () => {});
+    await act(async () => { townReady?.(); });
+    expect(refresh).toHaveBeenCalledTimes(1);
   });
 });

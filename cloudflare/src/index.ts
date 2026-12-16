@@ -6,6 +6,7 @@ import { GOOGLE_TYPE_BY_POI_TYPE, TownPlaces, type TownPlace } from './townPlace
 import {
   emailTownFailed, emailImportStopped, emailTownReady, markCentreDone, markTownsSeen, recordTownFailure, setBigCentreMin, summary as placesAdminSummary,
 } from './placesAdmin';
+import { sendTownReady } from './townReadyPush';
 import { MANUAL_POI_TYPES, MANUAL_SUBTYPE_FILTERS, normalizePoiName, parseManualPoiInput, isManualPoiInput, type ManualPoiAttribute } from './manualPoi';
 import { POI_REMOVAL_REASONS, parsePoiRemovalInput, isPoiRemovalInput, type PoiRemovalReason, type PoiRemovalSource } from './poiRemoval';
 import { answerAreas, parseAreasBody, queryAreaTypes, refreshAreaTypes } from './areasSearch';
@@ -98,6 +99,8 @@ export interface Env {
    * wrong-project-proof by comparison, not by concealment.
    */
   FIREBASE_PROJECT_ID?: string;
+  /** KAN-609: a service account that may send FCM messages. The owner sets it. */
+  FIREBASE_SERVICE_ACCOUNT?: string;
   /** Per-uid limits, replacing the Firestore counters the removed Firebase proxy kept. */
   POI_RATE_LIMITER?: RateLimit;
   /** KAN-600: the trip area's pages, counted apart from the searches. */
@@ -2837,6 +2840,8 @@ export default {
       // and never ran at all. Batch atomicity only covers real execution
       // failures, not "0 rows matched" (a successful UPDATE that matched
       // nothing isn't a batch error) — those are still checked afterward.
+      const before = await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?')
+        .bind(body.cityId).first<PlaceRow>();
       const [placeResult, buildLogResult] = await env.REGISTRY_DB.batch([
         env.REGISTRY_DB.prepare(
           `UPDATE place SET status = 'mapped', build_id = ?, mapped_at = ?,
@@ -2887,6 +2892,10 @@ export default {
       await env.TOWN_PLACES?.getByName(body.cityId).clear().catch(error => {
         console.warn('town places clear failed', error instanceof Error ? error.message : 'unknown');
       });
+      // KAN-609: the phones waiting for this town are told, once.
+      if (before && before.status !== 'mapped') {
+        await afterResponse(ctx, sendTownReady(env.FIREBASE_SERVICE_ACCOUNT, body.cityId));
+      }
       if (buildLogResult.meta.changes !== 1) {
         // The place row already flipped to 'mapped' above — don't roll that
         // back over a missing build_log row (e.g. an older loader run that

@@ -8,9 +8,12 @@
  * this hook is ever removed, the second sentence of both lines goes with it.
  *
  * ── What re-checks, and what deliberately does not ──
- * Re-checks fire on exactly three triggers:
- *   • the server's own `retryAfterSeconds` (falling back to RETRY_FALLBACK_MS
- *     when it offers none),
+ * A town being built is never asked about on a timer (KAN-609): the server
+ * sends a message when it is ready. Re-checks fire on:
+ *   • that message,
+ *   • a timer only while our own API is not answering (`degraded`), on the
+ *     server's `retryAfterSeconds` or RETRY_FALLBACK_MS — nothing can send us
+ *     a message then,
  *   • app foreground,
  *   • an explicit manual refresh.
  *
@@ -29,6 +32,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { checkAreaCoverage } from '../services/maps';
+import { onTownReady } from '../services/townReady';
 import type { PoiCoverageStatus } from '../services/maps';
 import { getLastPoiSearchState } from '../services/proximity';
 import { useBatterySaverActive } from '../services/battery';
@@ -121,11 +125,14 @@ export function useAreaCoverageNotice(
   // and foreground and manual refresh still re-check.
   const batterySaver = useBatterySaverActive();
   useEffect(() => {
-    if (!hasNotice || batterySaver) { return; }
+    if (notice !== 'degraded' || batterySaver) { return; }
     const delay = retryAfterSeconds != null ? retryAfterSeconds * 1_000 : RETRY_FALLBACK_MS;
     const timer = setTimeout(() => { void runCheck(); }, delay);
     return () => clearTimeout(timer);
-  }, [hasNotice, batterySaver, retryAfterSeconds, checkSeq, runCheck]);
+  }, [notice, batterySaver, retryAfterSeconds, checkSeq, runCheck]);
+
+  // The server says the town is ready.
+  useEffect(() => onTownReady(() => { void refreshRef.current().catch(() => {}); }), []);
 
   // Foreground.
   useEffect(() => {
