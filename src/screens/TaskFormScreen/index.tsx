@@ -729,7 +729,7 @@ export default function TaskFormScreen() {
         </Text>
         {takeMeThereFar ? (
           <Pressable
-            onPress={() => { openTakeMeThereMaps(existingTask!.poi!).catch(() => {}); }}
+            onPress={() => { openTakeMeThereMaps(existingTask!).catch(() => {}); }}
             hitSlop={12}
             style={styles.topBarRight}
             accessibilityRole="button"

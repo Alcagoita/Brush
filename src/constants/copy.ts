@@ -1530,6 +1530,32 @@ const en = {
       const article = /^[aeiou]/i.test(poiLabel) ? 'an' : 'a';
       return `Take me to ${article} ${poiLabel}`;
     },
+    /** What the Maps search asks for when the thing to do names a kind of shop or food. */
+    storeSearch: {
+      discount_store: 'Discount store',
+      coffee_supplies: 'Coffee shop supplies',
+      household_supplies: 'Household goods store',
+      clothing: 'Clothing store',
+      shoes: 'Shoe store',
+      electronics: 'Electronics store',
+      eyewear_and_optician: 'Optician',
+      books: 'Bookstore',
+      cards_and_stationery: 'Stationery store',
+      furniture: 'Furniture store',
+      hardware: 'Hardware store',
+      bicycle: 'Bicycle shop',
+      jewelry: 'Jewelry store',
+      toys: 'Toy store',
+      pet: 'Pet store',
+      club_store: 'Warehouse club',
+      sports: 'Sports store',
+      home: 'Home goods store',
+      beauty: 'Beauty store',
+      wine_and_spirits: 'Wine shop',
+      phone: 'Phone store',
+      gift: 'Gift shop',
+    } as Record<string, string>,
+    restaurantSearch: (cuisine: string) => `${cuisine} restaurant`,
   },
 
   pointsHistoryScreen: {
@@ -3030,6 +3056,31 @@ const ptPT: typeof en = {
   takeMeThere: {
     /** "até" sidesteps o/a gender agreement on the POI label. */
     a11yFor: (poiLabel: string) => `Leva-me até ${poiLabel}`,
+    storeSearch: {
+      discount_store: 'Loja de descontos',
+      coffee_supplies: 'Loja de café',
+      household_supplies: 'Loja de utilidades domésticas',
+      clothing: 'Loja de roupa',
+      shoes: 'Sapataria',
+      electronics: 'Loja de eletrónica',
+      eyewear_and_optician: 'Ótica',
+      books: 'Livraria',
+      cards_and_stationery: 'Papelaria',
+      furniture: 'Loja de móveis',
+      hardware: 'Loja de ferragens',
+      bicycle: 'Loja de bicicletas',
+      jewelry: 'Ourivesaria',
+      toys: 'Loja de brinquedos',
+      pet: 'Loja de animais',
+      club_store: 'Clube de compras',
+      sports: 'Loja de desporto',
+      home: 'Loja de artigos para o lar',
+      beauty: 'Perfumaria',
+      wine_and_spirits: 'Garrafeira',
+      phone: 'Loja de telemóveis',
+      gift: 'Loja de presentes',
+    } as Record<string, string>,
+    restaurantSearch: (cuisine: string) => `Restaurante ${cuisine}`,
   },
 
   pointsHistoryScreen: {

@@ -1633,7 +1633,7 @@ describe('TaskFormScreen — take me there', () => {
       fireEvent.press(screen.getByLabelText('Take me to a Pharmacy'));
     });
 
-    expect(mockOpenTakeMeThereMaps).toHaveBeenCalledWith('pharmacy');
+    expect(mockOpenTakeMeThereMaps).toHaveBeenCalledWith(expect.objectContaining({ poi: 'pharmacy' }));
   });
 });
 

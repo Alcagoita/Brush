@@ -244,7 +244,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
               {task.time ? <Text style={[styles.time, { color: palette.muted }]}>{task.time}</Text> : null}
               {isFar && task.poi ? (
                 <Pressable
-                  onPress={() => { openTakeMeThereMaps(task.poi!).catch(() => {}); }}
+                  onPress={() => { openTakeMeThereMaps(task).catch(() => {}); }}
                   hitSlop={16}
                   style={styles.farAwayIcon}
                   accessibilityRole="button"
@@ -384,7 +384,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
             ) : null}
             {isFar && task.poi ? (
               <Pressable
-                onPress={() => { openTakeMeThereMaps(task.poi!).catch(() => {}); }}
+                onPress={() => { openTakeMeThereMaps(task).catch(() => {}); }}
                 hitSlop={16}
                 style={styles.farAwayIcon}
                 accessibilityRole="button"

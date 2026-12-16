@@ -7,7 +7,9 @@
  * separate distance computation to get wrong or fall out of sync.
  *
  * No destination resolution/ranking — tapping opens a Maps text search
- * anchored at the current position; Maps finds the nearest match itself.
+ * anchored at the current position; Maps finds the nearest match itself. The
+ * search asks for what the task asks for: its brand, else its kind of shop or
+ * food, else the place type.
  * Shared here so the edit-screen header action and each Today row's icon
  * stay in sync (same label, same a11y phrasing, same tap behavior).
  */
@@ -17,7 +19,13 @@ import { localPoiLabel } from './poiTypeCache';
 import { getPositionLowAccuracy } from './geolocation';
 import { openMapsSearch } from './maps';
 import { isPoiTypeNearby } from './proximity';
-import { COPY } from '../constants/copy';
+import { COPY, getCopyLanguage } from '../constants/copy';
+import { storeTaskSubtype } from './storeSubtypes';
+import { restaurantTaskFoodType, restaurantFoodTypeDisplayLabel } from './restaurantFoodTypes';
+import { financialServiceTaskKind, financialServiceKindDisplayLabel } from './financialServiceKinds';
+import type { Task } from '../types';
+
+type MapsTask = Pick<Task, 'poi' | 'title' | 'poiBrand' | 'storeSubtype' | 'restaurantFoodType' | 'financialServiceKind'>;
 
 export function isTaskPoiFarAway(poiType: string): boolean {
   return !isPoiTypeNearby(poiType);
@@ -35,11 +43,25 @@ export function getTakeMeThereA11yLabel(poiType: string): string {
   return COPY.takeMeThere.a11yFor(COPY.poiCatalogSingular[poiType] ?? getPoiSearchLabel(poiType));
 }
 
+/** What Maps is asked for: a bookshop task must not search for any store. */
+export function getTaskSearchLabel(task: MapsTask): string {
+  if (task.poiBrand) { return task.poiBrand; }
+  const language = getCopyLanguage();
+  const storeKind = storeTaskSubtype(task);
+  if (storeKind && COPY.takeMeThere.storeSearch[storeKind]) { return COPY.takeMeThere.storeSearch[storeKind]; }
+  const food = task.poi === 'restaurant' ? restaurantTaskFoodType(task) : null;
+  if (food) { return COPY.takeMeThere.restaurantSearch(restaurantFoodTypeDisplayLabel(food, language)); }
+  const service = financialServiceTaskKind(task);
+  if (service) { return financialServiceKindDisplayLabel(service, language); }
+  return getPoiSearchLabel(task.poi!);
+}
+
 /**
- * Fetches the current position and opens a Maps search for `poiType` —
+ * Fetches the current position and opens a Maps search for what `task` needs —
  * shared by the edit-screen header action and each Today row's icon.
  */
-export async function openTakeMeThereMaps(poiType: string): Promise<void> {
+export async function openTakeMeThereMaps(task: MapsTask): Promise<void> {
+  if (!task.poi) { return; }
   const coords = await getPositionLowAccuracy();
-  await openMapsSearch(coords.lat, coords.lng, getPoiSearchLabel(poiType));
+  await openMapsSearch(coords.lat, coords.lng, getTaskSearchLabel(task));
 }
