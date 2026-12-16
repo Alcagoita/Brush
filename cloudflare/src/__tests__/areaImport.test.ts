@@ -46,6 +46,19 @@ describe('area import cron', () => {
     expect(send).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps a notice owed when the note cannot be read', async () => {
+    const { db, env } = registry([['ES', 'stopped', '2026-12-15T09:00:00.000Z']]);
+    db.exec(readFileSync(join(__dirname, '..', '..', 'migrations', '0135_kan610_places_admin.sql'), 'utf8')
+      .match(/CREATE TABLE IF NOT EXISTS town_event[\s\S]*?;/)![0]);
+    const real = env.REGISTRY_DB;
+    const broken = { prepare: (sql: string) => {
+      if (sql.includes('SELECT note FROM area_import')) throw new Error('d1 down');
+      return real.prepare(sql);
+    } } as unknown as typeof real;
+    await expect(resumeAreaImport({ ...env, REGISTRY_DB: broken }, undefined, NOW)).rejects.toThrow('d1 down');
+    expect(db.prepare('SELECT count(*) AS n FROM town_event').get()).toEqual({ n: 0 });
+  });
+
   it('leaves a live import alone and starts nothing beside it', async () => {
     const { db, env } = registry([['ES', 'running', '2026-12-15T11:50:00.000Z'], ['FR', 'queued', '2026-12-15T09:00:00.000Z']]);
     await resumeAreaImport(env, undefined, NOW);

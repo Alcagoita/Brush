@@ -148,38 +148,46 @@ def value(town, row, imported_at):
     return '(' + ', '.join(fields) + ')'
 
 
+def stored_ids(ids, where=''):
+    """Which of these places are in `curated_poi`, asked 150 ids at a time."""
+    out = set()
+    for start in range(0, len(ids), 150):
+        out |= {r['poi_id'] for r in d1_client.select(
+            f'SELECT poi_id FROM curated_poi WHERE {where}poi_id IN ('
+            + ', '.join(sql_escape(i) for i in ids[start:start + 150]) + ')')}
+    return out
+
+
 def write(town, rows, found=()):
-    """The rows as curated places of ours; returns how many are stored.
+    """The rows as curated places of ours; returns how many are new.
 
     `found` is everything OpenStreetMap gave: a row written by a run that
-    stopped before its other types gets them now (the statement only touches
-    rows that exist)."""
+    stopped before its other types gets them now."""
     imported_at = now_iso()
     prefix, where = rejection_registry.guarded_values(
         f'curated_poi ({", ".join(COLUMNS)})',
         'NOT ' + rejection_registry.rejected_origin(
             f"v.column{COLUMNS.index('origin_source') + 1}", f"v.column{COLUMNS.index('origin_id') + 1}"))
-    statements = list(fsq.batched((value(town, r, imported_at) for r in rows), prefix,
-                                  fsq.CURATED_INSERT_SUFFIX.replace(fsq._CURATED_WHERE, where)))
-    # Not the ones across a border: their rows are another country's.
-    here = [r for r in found if not town.abroad(r['lat'], r['lng'])]
-    typed = {r['id']: r for r in [*here, *rows]}.values()
-    extra = [f"({sql_escape('osm:' + r['id'])}, {sql_escape(fsq.EXTRA_TYPE_DIMENSION)}, {sql_escape(t)})"
-             for r in typed for t in r['types'][1:] if t != r['types'][0]]
-    statements += list(fsq.batched(extra, fsq.ATTRIBUTE_INSERT_PREFIX, fsq.ATTRIBUTE_INSERT_SUFFIX))
-    for statement in statements:
+    before = stored_ids(['osm:' + r['id'] for r in rows])
+    for statement in fsq.batched((value(town, r, imported_at) for r in rows), prefix,
+                                 fsq.CURATED_INSERT_SUFFIX.replace(fsq._CURATED_WHERE, where)):
         d1_client.execute(statement)
-    # A rejected element is refused without an error: count what is there.
-    ids, stored = ['osm:' + r['id'] for r in rows], set()
-    for start in range(0, len(ids), 150):
-        stored |= {r['poi_id'] for r in d1_client.select(
-            "SELECT poi_id FROM curated_poi WHERE status = 'active' AND poi_id IN ("
-            + ', '.join(sql_escape(i) for i in ids[start:start + 150]) + ')')}
+    typed = {r['id']: r for r in [*found, *rows]}.values()
+    # A rejected element is refused without an error, a removed row stays
+    # removed, and another country's row is not this town's: ask what is ours.
+    ours = stored_ids(['osm:' + r['id'] for r in typed],
+                      f"status = 'active' AND country_code = {sql_escape(town.country_code)} AND ")
+    extra = [f"({sql_escape('osm:' + r['id'])}, {sql_escape(fsq.EXTRA_TYPE_DIMENSION)}, {sql_escape(t)})"
+             for r in typed if 'osm:' + r['id'] in ours for t in r['types'][1:] if t != r['types'][0]]
+    for statement in fsq.batched(extra, fsq.ATTRIBUTE_INSERT_PREFIX, fsq.ATTRIBUTE_INSERT_SUFFIX):
+        d1_client.execute(statement)
+    # A row that was there already is served as it is stored, not as found now.
+    new = [r for r in rows if 'osm:' + r['id'] in ours - before]
     town.served().extend(
         {'id': 'osm:' + r['id'], 'name': r['name'], 'dedupe_name': normalize_text(r['name']),
          'lat': r['lat'], 'lng': r['lng'], 'type': r['types'][0], 'source': 'curated',
-         'country': town.country_code} for r in rows if 'osm:' + r['id'] in stored)
-    return len(stored)
+         'country': town.country_code} for r in new)
+    return len(new)
 
 
 # --------------------------------------------------------------------------- steps

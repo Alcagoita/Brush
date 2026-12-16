@@ -355,10 +355,11 @@ export async function emailTownReady(env: PlacesAdminEnv, placeId: string, build
  */
 export async function emailImportStopped(env: PlacesAdminEnv, scope: string, now: string): Promise<void> {
   const event = `import-stopped:${scope}`;
-  // Taken before the send, so the callback and the cron cannot both send it.
-  if (!await firstTime(env.REGISTRY_DB, event, now)) return;
+  // Read first: nothing may fail between taking the notice and sending it.
   const row = await env.REGISTRY_DB.prepare('SELECT note FROM area_import WHERE scope_key = ?')
     .bind(scope).first<{ note: string | null }>();
+  // Taken before the send, so the callback and the cron cannot both send it.
+  if (!await firstTime(env.REGISTRY_DB, event, now)) return;
   // No row: the database was full before this import could start.
   const sent = await send(env, `The import of ${scope} stopped`, [
     `The import of ${scope} stopped: ${row?.note ?? 'the database reached 8 GB'}.`,

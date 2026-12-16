@@ -1,6 +1,8 @@
 """KAN-609 — the steps a new town goes through after Overture."""
+import glob
 import os
 import re
+import sqlite3
 import sys
 import unittest
 from unittest import mock
@@ -32,6 +34,8 @@ class FakeD1:
             return [{'name': 'Almagro', 'region': 'ES-CM'}]
         if "SELECT poi_id FROM curated_poi WHERE status = 'active'" in sql:
             return [{'poi_id': i} for i in re.findall(r"'(osm:[^']+)'", sql) if i in self.inserted()]
+        if 'SELECT poi_id FROM curated_poi WHERE poi_id IN' in sql:
+            return []
         if 'FROM overture_poi ' in sql:
             return self.served_rows
         return []
@@ -130,25 +134,71 @@ class LaterStepsTest(unittest.TestCase):
             self.assertEqual(d1.executed, [])
 
 
+class SqliteD1:
+    """The writes against the repo's own schema."""
+
+    def __init__(self):
+        self.db = sqlite3.connect(':memory:')
+        root = os.path.dirname(EXTRACTION_DIR)
+        for path in ['country_schema.sql', 'place_schema.sql', 'schema.sql', 'overture_schema.sql',
+                     *sorted(glob.glob(os.path.join(root, 'migrations', '*.sql')))]:
+            with open(os.path.join(root, path), encoding='utf-8') as handle:
+                for statement in re.split(r';\s*\n', handle.read()):
+                    if re.search(r'\b(CREATE|ALTER)\b', statement):
+                        try:
+                            self.db.execute(statement)
+                        except sqlite3.Error:
+                            pass   # later migrations restate earlier ones
+
+    def execute(self, sql):
+        return {'changes': self.db.execute(sql).rowcount}
+
+    def select(self, sql):
+        cursor = self.db.execute(sql)
+        names = [column[0] for column in cursor.description]
+        return [dict(zip(names, row)) for row in cursor.fetchall()]
+
+    def types(self):
+        return [r['value'] for r in self.select('SELECT value FROM curated_poi_attribute')]
+
+
+def bakery(*types):
+    return {'id': 'node/1', 'name': 'Padaria', 'lat': 38.1, 'lng': -3.8, 'address': '', 'types': list(types)}
+
+
 class WriteTest(unittest.TestCase):
-    def test_a_place_across_the_border_gets_no_type(self):
-        foreign = {**served('Padaria', 'cafe'), 'country': 'PT'}
-        d1 = FakeD1(served=[foreign])
+    def write(self, d1, rows, found=()):
         with mock.patch.object(town_steps, 'd1_client', d1):
-            town = town_steps.Town('t', 'ES', BBOX)
-            town_steps.write(town, [], [{'id': 'node/1', 'lat': 38.1, 'lng': -3.8, 'types': ['cafe', 'bakery']}])
-        self.assertEqual(d1.executed, [])
+            return town_steps.write(town_steps.Town('t', 'ES', BBOX), rows, found)
+
+    def test_a_retry_writes_the_missing_type_and_counts_nothing_new(self):
+        d1 = SqliteD1()
+        self.assertEqual(self.write(d1, [bakery('cafe')]), 1)
+        self.assertEqual(self.write(d1, [], [bakery('cafe', 'bakery')]), 0)
+        self.assertEqual(d1.types(), ['bakery'])
+
+    def test_another_countrys_row_gets_no_type(self):
+        d1 = SqliteD1()
+        self.write(d1, [bakery('cafe')])
+        d1.execute("UPDATE curated_poi SET country_code = 'PT'")
+        self.write(d1, [], [bakery('cafe', 'bakery')])
+        self.assertEqual(d1.types(), [])
+
+    def test_a_row_already_there_is_not_counted_as_the_new_type(self):
+        d1 = SqliteD1()
+        self.write(d1, [bakery('bank')])
+        self.assertEqual(self.write(d1, [bakery('atm')]), 0)
+        self.assertEqual([r['primary_poi_type'] for r in d1.select('SELECT primary_poi_type FROM curated_poi')], ['bank'])
 
     def test_a_retry_still_writes_a_gardens_other_type(self):
-        d1 = FakeD1()
+        d1 = SqliteD1()
+        self.write(d1, [{**bakery('park'), 'name': 'Jardin Real'}])
         with mock.patch.object(town_steps, 'd1_client', d1):
             town = town_steps.Town('t', 'ES', BBOX)
-            town._served = [{**served('Jardin Real', 'park'), 'dedupe_name': 'jardin real', 'source': 'curated'}]
-            town._osm = {'malls': [], 'outings': [{'id': 'node/1', 'name': 'Jardin Real', 'lat': 38.1, 'lng': -3.8,
-                                                   'address': '', 'types': ['botanical_garden'],
+            town._osm = {'malls': [], 'outings': [{**bakery('botanical_garden'), 'name': 'Jardin Real',
                                                    'tags': {'leisure': 'garden', 'name': 'Jardin Real'}}]}
             town_steps.landmarks(town)
-        self.assertIn('botanical_garden', ''.join(s for s in d1.executed if 'curated_poi_attribute' in s))
+        self.assertEqual(d1.types(), ['botanical_garden'])
 
 
 class OutlineTest(unittest.TestCase):
