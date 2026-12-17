@@ -150,7 +150,7 @@ class LaterStepsTest(unittest.TestCase):
             self.assertEqual(d1.executed, [])
 
     def test_a_french_name_adds_the_type_it_states(self):
-        d1 = FakeD1(served=[served('Boulangerie Librairie du Parc', 'cafe')])
+        d1 = FakeD1(served=[{**served('Boulangerie Librairie du Parc', 'cafe'), 'country': 'FR'}])
         self.assertEqual(self.run_step(town_steps.name_types, d1, country='FR'), '2 types added')
 
     def test_a_spanish_name_adds_the_type_it_states(self):

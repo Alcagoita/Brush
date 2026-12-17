@@ -75,7 +75,7 @@ class RunTest(unittest.TestCase):
         return loaded, saved, deleted, told
 
     def test_it_pauses_between_chunks_and_a_pause_is_not_a_try(self):
-        loaded, saved, deleted, told = self.run_import(pause=True)
+        loaded, saved, deleted, told = self.run_import(pause=True, attempts=1)
         self.assertEqual((loaded, deleted), ([], []))
         self.assertEqual((saved[-1]['status'], saved[-1]['attempts']), ('queued', 0))
 
