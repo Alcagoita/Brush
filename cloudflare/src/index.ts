@@ -2954,8 +2954,9 @@ export default {
           console.warn('town places clear failed', error instanceof Error ? error.message : 'unknown');
         });
       }
-      // The phones waiting for this town are told, once.
-      if (before && before.status !== 'mapped') {
+      // The phones waiting for this town are told when it is ready and when its
+      // steps are in.
+      if (before && (before.status !== 'mapped' || body.stepsDone === true)) {
         await afterResponse(ctx, sendTownReady(env.FIREBASE_SERVICE_ACCOUNT, body.cityId));
       }
       if (buildLogResult.meta.changes !== 1) {
@@ -2987,6 +2988,18 @@ export default {
     // Place's last-good state untouched. No build_log row to close out
     // here — the Containers dashboard's own logs are the diagnosable
     // record for a failure this early.
+    // KAN-609: more of a town is in D1; the phones waiting for it are told.
+    if (url.pathname === '/internal/build-stage' && request.method === 'POST') {
+      const internalAuthError = authenticateInternal(request, env);
+      if (internalAuthError) return internalAuthError;
+      const body = await request.json<{ cityId?: unknown }>();
+      if (typeof body.cityId !== 'string' || body.cityId.trim() === '') {
+        return json({ error: 'cityId must be a non-empty string' }, 400);
+      }
+      await afterResponse(ctx, sendTownReady(env.FIREBASE_SERVICE_ACCOUNT, body.cityId));
+      return json({ ok: true });
+    }
+
     if (url.pathname === '/internal/place-failed' && request.method === 'POST') {
       const internalAuthError = authenticateInternal(request, env);
       if (internalAuthError) return internalAuthError;

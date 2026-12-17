@@ -67,7 +67,10 @@ class FakeR2:
 
 class FakeWorker:
     def __init__(self):
-        self.complete, self.failed, self.build_failed_calls = [], [], []
+        self.complete, self.failed, self.build_failed_calls, self.stages = [], [], [], []
+
+    def build_stage(self, place_id):
+        self.stages.append(place_id)
 
     def build_complete(self, **kwargs):
         self.complete.append(kwargs)
@@ -177,6 +180,17 @@ class _Patched:
         return False
 
 
+class QuicklyTest(unittest.TestCase):
+    def test_overture_is_asked_again_within_seconds_and_then_gives_up(self):
+        call, waited = mock.Mock(side_effect=[OSError('reset'), 'rows']), []
+        with mock.patch.object(overture_place.time, 'sleep', waited.append):
+            self.assertEqual(overture_place.quickly(call), 'rows')
+            self.assertEqual(waited, [10])
+            with self.assertRaises(OSError):
+                overture_place.quickly(mock.Mock(side_effect=OSError('down')))
+        self.assertEqual(waited, [10, 10, 30, 60])
+
+
 class MapPlaceTest(unittest.TestCase):
     def setUp(self):
         self.d1, self.r2, self.worker = FakeD1(), FakeR2(), FakeWorker()
@@ -185,6 +199,9 @@ class MapPlaceTest(unittest.TestCase):
         env = mock.patch.dict(os.environ, {'PLACE_LAT': '38.720', 'PLACE_LNG': '-9.150', 'PLACE_COUNTRY': 'PT'})
         env.start()
         self.addCleanup(env.stop)
+        waits = mock.patch.object(overture_place, 'QUICK_WAITS_S', ())
+        waits.start()
+        self.addCleanup(waits.stop)
         release = mock.patch.object(extract_overture, 'latest_release', lambda: '2026-11-18.0')
         release.start()
         self.addCleanup(release.stop)
@@ -225,6 +242,11 @@ class MapPlaceTest(unittest.TestCase):
         self.assertEqual((done['place_id'], done['build_id'], done['rows_loaded'], done['r2_key']),
                          ('osm-relation-1', build_id, 2, keys[2]))
         self.assertEqual(done['extent'], {'min_lat': 38.71, 'max_lat': 38.72, 'min_lng': -9.15, 'max_lng': -9.14})
+
+    def test_the_app_is_told_after_500m_and_after_5km(self):
+        with self._patched():
+            overture_place.map_place('osm-relation-1')
+        self.assertEqual(self.worker.stages, ['osm-relation-1', 'osm-relation-1'])
 
     def test_each_pull_is_served_before_the_next_one_starts(self):
         order = []

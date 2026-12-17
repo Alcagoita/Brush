@@ -67,6 +67,14 @@ def build_complete(place_id, build_id, rows_loaded, rows_skipped, r2_key, extent
         body['stepsDone'] = True
     return _post('/internal/build-complete', body)
 
+def build_stage(place_id):
+    """KAN-609. More of a town is in D1: the Worker tells the phones waiting for
+    it. Never fails the build; the next stage or the next search catches up."""
+    try:
+        _post('/internal/build-stage', {'cityId': place_id})
+    except requests.RequestException as error:
+        print(f'[worker_client] {place_id}: stage message not sent ({error})')
+
 def build_failed(place_id, build_id, stage=None, error=None):
     """Close out a build_log row that was opened: the Worker resets a
     never-mapped Place to 'none' and marks the build failed."""

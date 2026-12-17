@@ -376,7 +376,7 @@ def country_done(country_code):
         'AND completed_at IS NOT NULL'))
 
 
-def run(place_id, country_code, bbox, on_step, steps=None):
+def run(place_id, country_code, bbox, on_step, steps=None, on_done=None):
     """Run what the town still lacks. `on_step` names the stage, for the
     failure report. An exception leaves the finished steps recorded."""
     if country_done(country_code):
@@ -394,3 +394,5 @@ def run(place_id, country_code, bbox, on_step, steps=None):
             'INSERT OR IGNORE INTO place_step (place_id, step, finished_at, note) VALUES ('
             f'{sql_escape(place_id)}, {sql_escape(name)}, {sql_escape(now_iso())}, {sql_escape(note)})')
         print(f'[town_steps] {place_id}: {name} finished ({note})')
+        if on_done:
+            on_done()

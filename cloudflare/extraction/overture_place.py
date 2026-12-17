@@ -210,6 +210,20 @@ def bbox_around(lat, lng, radius_m):
     return (lat - lat_span, lat + lat_span, lng - lng_span, lng + lng_span)
 
 
+# KAN-609: a user is waiting, so Overture is asked again within seconds.
+QUICK_WAITS_S = (10, 30, 60)
+
+
+def quickly(call, *args, **kwargs):
+    for wait in QUICK_WAITS_S:
+        try:
+            return call(*args, **kwargs)
+        except Exception as error:
+            print(f'[overture_place] Overture did not answer, again in {wait}s: {error}')
+            time.sleep(wait)
+    return call(*args, **kwargs)
+
+
 def map_place(place_id):
     """The Overture Place build (KAN-605): 500 m around the user who asked so
     there is something to show, then 5 km, then the whole Place. Only after all
@@ -228,7 +242,7 @@ def map_place(place_id):
         if not country_code:
             print(f'[overture_place] {place_id}: no country given; the bbox pull is unfiltered')
         stage = 'overture_release'
-        release = extract_overture.latest_release()
+        release = quickly(extract_overture.latest_release)
         work_dir = os.path.join(extract.BUILD_DIR, f'overture-place-{build_id}')
         os.makedirs(work_dir, exist_ok=True)
         staged, decisions = 0, {}
@@ -242,7 +256,7 @@ def map_place(place_id):
             csv_path = os.path.join(work_dir, f'{step}.csv')
             raw_key = f'overture-place-sources/{place_id}/{build_id}-{step}.csv'
             stage = f'overture_extract_{step}'
-            extract_overture.extract_bbox(*bbox, out_path=csv_path, release=release, country=country_code)
+            quickly(extract_overture.extract_bbox, *bbox, out_path=csv_path, release=release, country=country_code)
             stage = f'raw_extract_upload_{step}'
             r2_client.upload_file(csv_path, raw_key)
             if not opened:
@@ -256,6 +270,8 @@ def map_place(place_id):
             for status, count in promote_overture_candidates.run_country(PROMOTION_PAGE_SIZE, raw_key).items():
                 decisions[status] = decisions.get(status, 0) + count
             print(f'[overture_place] {place_id}: {step} served after {time.monotonic() - started:.1f}s')
+            if step != 'place':   # the whole Place is told by build-complete
+                worker_client.build_stage(place_id)
         stage = 'export'
         rows_loaded, extent = export_place(place_id, build_id, bbox)
         stage = 'build_complete_callback'
@@ -287,7 +303,8 @@ def run_steps(place_id, build_id, country_code, bbox=None):
 
     try:
         bbox = bbox or nominatim_client.lookup_place(place_id)[0]
-        town_steps.run(place_id, country_code, bbox, on_step)
+        town_steps.run(place_id, country_code, bbox, on_step,
+                       on_done=lambda: worker_client.build_stage(place_id))
         stage = 'step_export'
         rows_loaded, extent = export_place(place_id, build_id, bbox)
         stage = 'step_report'

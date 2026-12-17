@@ -63,6 +63,13 @@ class RunTest(unittest.TestCase):
         with mock.patch.object(town_steps, 'd1_client', d1):
             town_steps.run('osm-relation-1', 'ES', BBOX, (stages if stages is not None else []).append, steps)
 
+    def test_the_app_is_told_after_each_step(self):
+        told = []
+        with mock.patch.object(town_steps, 'd1_client', FakeD1()):
+            town_steps.run('osm-relation-1', 'ES', BBOX, lambda name: None,
+                           (('one', lambda t: 'a'), ('two', lambda t: 'b')), on_done=lambda: told.append(1))
+        self.assertEqual(len(told), 2)
+
     def test_steps_run_in_order_and_each_is_recorded(self):
         order, stages, d1 = [], [], FakeD1()
         self.run_steps(d1, (('one', lambda t: order.append(1) or 'a'), ('two', lambda t: order.append(2) or 'b')), stages)
