@@ -2171,6 +2171,11 @@ async function firstPlaces(
   );
   if (wanted.length === 0) return undefined;
   try {
+    // KAN-609 (owner, 2026-12-17): once our first stage is in, Google is not
+    // asked again; only what is already held is served.
+    const ours = await env.REGISTRY_DB.prepare('SELECT 1 AS found FROM town_event WHERE event_id = ?')
+      .bind(`has-data:${place.place_id}`).first().catch(() => null);
+    if (ours) return await env.TOWN_PLACES.getByName(place.place_id).held(wanted);
     return await env.TOWN_PLACES.getByName(place.place_id)
       .forTypes(wanted, coarse(lat), coarse(lng), caller.uid, place.place_id);
   } catch (error) {
@@ -3081,6 +3086,8 @@ export default {
       if (typeof body.cityId !== 'string' || body.cityId.trim() === '') {
         return json({ error: 'cityId must be a non-empty string' }, 400);
       }
+      await env.REGISTRY_DB.prepare('INSERT OR IGNORE INTO town_event (event_id, sent_at) VALUES (?, ?)')
+        .bind(`has-data:${body.cityId}`, new Date().toISOString()).run();
       await afterResponse(ctx, sendTownReady(env.FIREBASE_SERVICE_ACCOUNT, body.cityId));
       return json({ ok: true });
     }

@@ -54,7 +54,7 @@ describe('searchNearbyPlaces — a town still being built (KAN-605)', () => {
     expect(answer.results.cafe[0].name).toBe('Held');
   });
 
-  it('keeps showing the held places over a partial answer of ours', async () => {
+  it('shows our places and the held ones together', async () => {
     mockLoad.mockReturnValue(TOWN);
     mockPoiAll.mockResolvedValue({ results: { cafe: [
       { poi_id: 'o', name: 'Ours', lat: 1, lng: 1, primary_poi_type: 'cafe', brand: null, distanceMeters: 5, attributes: {} },
@@ -63,7 +63,7 @@ describe('searchNearbyPlaces — a town still being built (KAN-605)', () => {
 
     const answer = await searchNearbyPlaces(1, 1, ['cafe'], 400, undefined, 20, true);
 
-    expect(answer.results.cafe.map(p => p.name)).toEqual(['Held']);
+    expect(answer.results.cafe.map(p => p.name).sort()).toEqual(['Held', 'Ours']);
   });
 
   it('keeps showing them with no connection', async () => {

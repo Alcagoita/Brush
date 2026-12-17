@@ -650,9 +650,8 @@ export async function searchNearbyPlaces(
   }
 
   if (town) {
-    // Our own answer is empty or partial until the build ends, so it never
-    // replaces a type we are already showing. It does keep what Google cannot
-    // know: a brand or a kind.
+    // Until the build ends, ours and the places already paid for are shown
+    // together; only ours knows a brand or a kind.
     const results: Record<string, NearbyPlace[]> = {};
     const plain = plainTypes(requestedSearches);
     let temporary = false;
@@ -666,8 +665,8 @@ export async function searchNearbyPlaces(
         continue;
       }
       temporary = true;
-      const narrowed = requestedSearches.some(r => r.type === type && (r.brand || r.attribute));
-      results[type] = narrowed ? mergeNearby(ours, held) : held;
+      // Ours and the ones already paid for, side by side (owner, 2026-12-17).
+      results[type] = mergeNearby(ours, held);
     }
     // Nothing temporary showing where we have places of our own: that is an ordinary answer.
     if (temporary || !cf.ok || cf.settledEmpty) {

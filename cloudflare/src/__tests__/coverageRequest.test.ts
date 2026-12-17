@@ -1385,6 +1385,29 @@ describe('POST /coverage/request — first places (KAN-605)', () => {
     return { value, town };
   };
 
+  it('asks Google nothing more once our first stage is in', async () => {
+    mockNominatim();
+    const town = { forTypes: vi.fn(), held: vi.fn().mockResolvedValue(PLACES), holdsPlaces: vi.fn(), clear: vi.fn() };
+    const base = makeEnv();
+    const db = base.REGISTRY_DB;
+    const value = {
+      ...base,
+      TOWN_PLACES: { getByName: vi.fn(() => town) },
+      REGISTRY_DB: {
+        ...db,
+        batch: db.batch?.bind(db),
+        prepare: (sql: string) => (sql.startsWith('SELECT 1 AS found FROM town_event')
+          ? { bind: () => ({ first: async () => ({ found: 1 }) }) }
+          : db.prepare(sql)),
+      },
+    } as unknown as Env;
+    const response = await worker.fetch(ask({ Authorization: 'Bearer t' }, ['cafe']), value);
+
+    expect(await response.json()).toMatchObject({ coverageStatus: 'building', places: PLACES });
+    expect(town.forTypes).not.toHaveBeenCalled();
+    expect(town.held).toHaveBeenCalledWith(['cafe']);
+  });
+
   it('neither builds nor asks Google in a country that is done', async () => {
     mockNominatim();
     const { value, town } = spain('2026-12-13T00:00:00.000Z');
