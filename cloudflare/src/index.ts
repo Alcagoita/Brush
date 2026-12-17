@@ -2059,6 +2059,44 @@ function coarse(degrees: number): number {
   return Number(degrees.toFixed(3));
 }
 
+/** KAN-609: whether a ready town's steps have still to report in. */
+async function stepsOwed(env: Env, placeId: string): Promise<boolean> {
+  return !!await env.REGISTRY_DB.prepare('SELECT 1 AS owed FROM town_event WHERE event_id = ?')
+    .bind(`steps-owed:${placeId}`).first();
+}
+
+/**
+ * KAN-609: a ready town still owed its steps keeps the Google places already
+ * paid for (owner, 2026-12-17): ours may lack what the steps add. A failure
+ * here never fails the request, and nothing here calls Google.
+ */
+export async function keptCopy(env: Env, place: PlaceRow): Promise<DurableObjectStub<TownPlaces> | undefined> {
+  if (place.status !== 'mapped' || !env.TOWN_PLACES) return undefined;
+  try {
+    if (!await stepsOwed(env, place.place_id)) return undefined;
+    const copy = env.TOWN_PLACES.getByName(place.place_id);
+    return await copy.holdsPlaces() ? copy : undefined;
+  } catch (error) {
+    console.warn('kept places failed', error instanceof Error ? error.message : 'unknown');
+    return undefined;
+  }
+}
+
+/** The coverage answer for a town, with the Google places to show in it, if any. */
+async function answerCoverage(
+  env: Env, caller: Caller, place: PlaceRow, types: unknown, lat: number, lng: number,
+): Promise<Response> {
+  if (caller.uid && Array.isArray(types) && types.length > 0) {
+    const copy = await keptCopy(env, place);
+    if (copy) {
+      const places = await copy.held(types.filter((t): t is string => typeof t === 'string'));
+      // Not 'ready' to the phone yet, so it keeps showing them.
+      return json({ places, coverageStatus: 'building', placeId: place.place_id });
+    }
+  }
+  return respondCoverageRequest(place, await firstPlaces(env, caller, place, types, lat, lng));
+}
+
 async function firstPlaces(
   env: Env, caller: Caller, place: PlaceRow, types: unknown, lat: number, lng: number,
 ): Promise<Record<string, TownPlace[]> | undefined> {
@@ -2902,16 +2940,18 @@ export default {
       });
       // KAN-610: one email to the owner, after the answer goes back.
       await afterResponse(ctx, emailTownReady(env, body.cityId, body.buildId, now));
-      // KAN-605: our data serves this town now, so Google's copy of it goes.
-      await env.TOWN_PLACES?.getByName(body.cityId).clear().catch(error => {
-        console.warn('town places clear failed', error instanceof Error ? error.message : 'unknown');
-      });
       // KAN-609: a town just made ready is owed its steps until they report in.
       if (body.stepsDone === true) {
         await env.REGISTRY_DB.prepare('DELETE FROM town_event WHERE event_id = ?').bind(`steps-owed:${body.cityId}`).run();
       } else if (before && before.status !== 'mapped') {
         await env.REGISTRY_DB.prepare('INSERT OR IGNORE INTO town_event (event_id, sent_at) VALUES (?, ?)')
           .bind(`steps-owed:${body.cityId}`, now).run();
+      }
+      // KAN-605: Google's copy goes once the town has all of our data, steps included.
+      if (!await stepsOwed(env, body.cityId)) {
+        await env.TOWN_PLACES?.getByName(body.cityId).clear().catch(error => {
+          console.warn('town places clear failed', error instanceof Error ? error.message : 'unknown');
+        });
       }
       // The phones waiting for this town are told, once.
       if (before && before.status !== 'mapped') {
@@ -4119,7 +4159,8 @@ export default {
         ? await env.POI_EXPORTS.head(`exports/${place.place_id}/${place.build_id}.sqlite`)
         : null;
       return json({
-        status: toApiStatus(place?.status ?? 'none'),
+        // A phone holding this town's Google places keeps them until the steps are in.
+        status: heldId && place && await keptCopy(env, place) ? 'building' : toApiStatus(place?.status ?? 'none'),
         placeId: place?.place_id ?? null,
         buildId: place?.build_id ?? null,
         exportBytes: exportObject?.size ?? null,
@@ -4204,7 +4245,7 @@ export default {
         // startPlaceMapping; that only applies to the 'none'/byStableId
         // branches below.
         await bumpCoverageDemand(env, existing);
-        return respondCoverageRequest(existing);
+        return answerCoverage(env, caller, existing, body.types, lat, lng);
       }
 
       const geo = env.NOMINATIM_RESOLVER
@@ -4231,7 +4272,7 @@ export default {
       if (byStableId) {
         await bumpCoverageDemand(env, byStableId);
         const current = await startPlaceMapping(env, ctx, byStableId, { lat, lng });
-        return respondCoverageRequest(current, await firstPlaces(env, caller, current, body.types, lat, lng));
+        return answerCoverage(env, caller, current, body.types, lat, lng);
       }
 
       // Brand new Place. Budget guard: cap total not-yet-mapped ('none')
@@ -4282,7 +4323,7 @@ export default {
         .bind(geo.placeId).first<PlaceRow>();
       if (!created) return respondCoverageRequest(null);
       const current = await startPlaceMapping(env, ctx, created, { lat, lng });
-      return respondCoverageRequest(current, await firstPlaces(env, caller, current, body.types, lat, lng));
+      return answerCoverage(env, caller, current, body.types, lat, lng);
     }
 
     return json({ error: 'not found' }, 404);

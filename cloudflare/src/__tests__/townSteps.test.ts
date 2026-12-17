@@ -6,7 +6,7 @@ import { d1Binding, schemaDb } from './d1TestDb';
 const start = vi.fn(async (_options: unknown) => {});
 vi.mock('@cloudflare/containers', () => ({ getContainer: () => ({ start }), Container: class {} }));
 
-import { resumeTownSteps, type Env } from '../index';
+import { keptCopy, resumeTownSteps, type Env } from '../index';
 
 /** KAN-609. A ready town whose step failed gets it run again, a few times. */
 
@@ -62,5 +62,27 @@ describe('town steps retry', () => {
     const { env } = registry(status, owedAt, failedAt);
     await resumeTownSteps(env, undefined, NOW);
     expect(start).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Google places of a ready town', () => {
+  const place = (status: string) => ({ place_id: 'town', status }) as unknown as Parameters<typeof keptCopy>[1];
+  const holding = (env: Env, holds: boolean) => {
+    const copy = { holdsPlaces: async () => holds };
+    return { env: { ...env, TOWN_PLACES: { getByName: () => copy } } as unknown as Env, copy };
+  };
+
+  it('are kept while the steps are owed', async () => {
+    const { env, copy } = holding(registry('mapped', at(NOW)).env, true);
+    await expect(keptCopy(env, place('mapped'))).resolves.toBe(copy);
+  });
+
+  it.each([
+    ['the steps are in', 'mapped', null, true],
+    ['the town is still building', 'mapping', at(NOW), true],
+    ['there are none', 'mapped', at(NOW), false],
+  ])('are not kept when %s', async (_label, status, owedAt, holds) => {
+    const { env } = holding(registry(status === 'mapping' ? 'none' : status, owedAt).env, holds);
+    await expect(keptCopy(env, place(status))).resolves.toBeUndefined();
   });
 });
