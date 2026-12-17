@@ -14,8 +14,8 @@ The Place path is now the country path in miniature, on the same code:
   2. for 500 m and then for 5 km around it (KAN-605):
      `extract_overture.extract_bbox` on the newest release, filtered on
      `addresses[].country` so a border town does not import the neighbour;
-  3. the raw CSV archived to R2 under `overture-place-sources/`, the key
-     that `overture_candidate.country_source_r2_key` records and that
+  3. the raw CSV is not kept (owner, 2026-12-17: open data we can fetch again
+     is not stored); its `overture-place-sources/` name is still the key that `overture_candidate.country_source_r2_key` records and that
      `overtureCandidateOverrides.json` is keyed on — so reviewed overrides
      apply to a Place build exactly as to a country build;
   4. `load_overture_candidates.load` and `promote_overture_candidates
@@ -257,8 +257,6 @@ def map_place(place_id):
             raw_key = f'overture-place-sources/{place_id}/{build_id}-{step}.csv'
             stage = f'overture_extract_{step}'
             quickly(extract_overture.extract_bbox, *bbox, out_path=csv_path, release=release, country=country_code)
-            stage = f'raw_extract_upload_{step}'
-            r2_client.upload_file(csv_path, raw_key)
             if not opened:
                 stage = 'build_log'
                 open_build(place_id, build_id, datetime.datetime.now(datetime.timezone.utc).isoformat())
@@ -278,7 +276,7 @@ def map_place(place_id):
         worker_client.build_complete(
             place_id=place_id, build_id=build_id,
             rows_loaded=rows_loaded, rows_skipped=max(staged - rows_loaded, 0),
-            r2_key=raw_key, extent=extent)
+            r2_key='', extent=extent)
         print(f'[overture_place] place {place_id} mapped: {rows_loaded} rows served, decisions {decisions}')
     except Exception as error:
         traceback.print_exc()

@@ -6,7 +6,7 @@ import { d1Binding, schemaDb } from './d1TestDb';
 const start = vi.fn(async (_options: unknown) => {});
 vi.mock('@cloudflare/containers', () => ({ getContainer: () => ({ start }), Container: class {} }));
 
-import { keptCopy, resumeTownSteps, type Env } from '../index';
+import { dropReplacedExport, keptCopy, resumeTownSteps, type Env } from '../index';
 
 /** KAN-609. A ready town whose step failed gets it run again, a few times. */
 
@@ -84,5 +84,18 @@ describe('the Google places of a ready town', () => {
   ])('are not kept when %s', async (_label, status, owedAt, holds) => {
     const { env } = holding(registry(status === 'mapping' ? 'none' : status, owedAt).env, holds);
     await expect(keptCopy(env, place(status))).resolves.toBeUndefined();
+  });
+});
+
+describe('a town keeps one download', () => {
+  it.each([
+    ['a newer build replaces it', 'build-1', ['exports/town/build-1.sqlite']],
+    ['the same build reports again', 'build-2', []],
+    ['there was none', null, []],
+  ])('when %s', async (_label, old, gone) => {
+    const deleted: string[] = [];
+    const env = { POI_EXPORTS: { delete: async (key: string) => { deleted.push(key); } } } as unknown as Env;
+    await dropReplacedExport(env, 'town', old, 'build-2');
+    expect(deleted).toEqual(gone);
   });
 });

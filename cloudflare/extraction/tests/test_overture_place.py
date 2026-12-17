@@ -235,12 +235,12 @@ class MapPlaceTest(unittest.TestCase):
         keys = [f'overture-place-sources/osm-relation-1/{build_id}-{radius}.csv' for radius in (500, 5000, 'place')]
         self.assertEqual(self.calls['load'], keys, 'overrides key on the Place archive')
         self.assertEqual(self.calls['promote'], keys)
-        self.assertEqual([k for _, k in self.r2.uploads], [*keys, *[f'exports/osm-relation-1/{build_id}.sqlite'] * 2],
+        self.assertEqual([k for _, k in self.r2.uploads], [f'exports/osm-relation-1/{build_id}.sqlite'] * 2,
                          'the export, then again with what the steps added')
         self.assertTrue(any('INSERT INTO build_log' in s and "'overture_places'" in s for s in self.d1.executed))
         done = self.worker.complete[0]
         self.assertEqual((done['place_id'], done['build_id'], done['rows_loaded'], done['r2_key']),
-                         ('osm-relation-1', build_id, 2, keys[2]))
+                         ('osm-relation-1', build_id, 2, ''), 'no raw file is kept')
         self.assertEqual(done['extent'], {'min_lat': 38.71, 'max_lat': 38.72, 'min_lng': -9.15, 'max_lng': -9.14})
 
     def test_the_app_is_told_after_500m_and_after_5km(self):

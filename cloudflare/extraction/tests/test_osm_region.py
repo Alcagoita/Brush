@@ -37,41 +37,20 @@ class PickTest(unittest.TestCase):
 
 
 class RegionFileTest(unittest.TestCase):
-    def fetch(self, in_r2, upload_error=None):
-        calls = []
-
-        def from_r2(key, path):
-            calls.append(('r2', key))
-            if not in_r2:
-                raise osm_region.r2_client.R2Error('404')
+    def test_the_file_comes_from_geofabrik_each_time_and_is_not_kept(self):
+        asked = []
 
         def from_geofabrik(url, path):
-            calls.append(('download', url))
+            asked.append(url)
             open(path, 'wb').close()
-
-        def to_r2(path, key):
-            calls.append(('keep', key))
-            if upload_error:
-                raise upload_error
 
         with tempfile.TemporaryDirectory() as folder, \
                 mock.patch.object(osm_region.extract, 'BUILD_DIR', folder), \
                 mock.patch.object(osm_region.requests, 'get', lambda *a, **k: mock.Mock(json=lambda: INDEX)), \
-                mock.patch.object(osm_region.r2_client, 'download_file', from_r2), \
-                mock.patch.object(osm_region.r2_client, 'upload_file', to_r2), \
                 mock.patch.object(osm_region, '_download', from_geofabrik):
             osm_region.region_file(BBOX)
-        return [c[0] for c in calls]
-
-    def test_the_first_town_downloads_and_keeps_the_file(self):
-        self.assertEqual(self.fetch(in_r2=False), ['r2', 'download', 'keep'])
-
-    def test_a_later_town_reads_the_copy_and_asks_nobody(self):
-        self.assertEqual(self.fetch(in_r2=True), ['r2'])
-
-    def test_a_copy_that_cannot_be_kept_does_not_stop_the_town(self):
-        error = osm_region.r2_client.R2Error('too big')
-        self.assertEqual(self.fetch(in_r2=False, upload_error=error), ['r2', 'download', 'keep'])
+            osm_region.region_file(BBOX)
+        self.assertEqual(asked, ['https://x/mancha.pbf'] * 2)
 
 
 class Obj:

@@ -1028,6 +1028,14 @@ export async function resumeTownSteps(env: Env, ctx: ExecutionContext | undefine
   });
 }
 
+/** KAN-609: a town keeps one download. The app asks for the current build's. */
+export async function dropReplacedExport(env: Env, placeId: string, oldBuildId: string | null | undefined, buildId: string): Promise<void> {
+  if (!oldBuildId || oldBuildId === buildId) return;
+  await env.POI_EXPORTS.delete(`exports/${placeId}/${oldBuildId}.sqlite`).catch(error => {
+    console.warn('old export delete failed', error instanceof Error ? error.message : 'unknown');
+  });
+}
+
 /**
  * KAN-609: a search inside an imported area has Overture places at once, so
  * the app never asks for coverage. This does it: the town's own build and
@@ -2954,6 +2962,7 @@ export default {
           console.warn('town places clear failed', error instanceof Error ? error.message : 'unknown');
         });
       }
+      await dropReplacedExport(env, body.cityId, before?.build_id, body.buildId);
       // The phones waiting for this town are told when it is ready and when its
       // steps are in.
       if (before && (before.status !== 'mapped' || body.stepsDone === true)) {

@@ -12,10 +12,8 @@ import os
 import requests
 
 import extract
-import r2_client
 
 INDEX_URL = 'https://download.geofabrik.de/index-v1.json'
-R2_PREFIX = 'osm-regions/'
 HEADERS = {'User-Agent': 'BrushPoiBackend/1.0'}
 CHUNK = 1 << 20
 
@@ -69,26 +67,15 @@ def _download(url, path):
 
 
 def region_file(bbox):
-    """The region's file on this container: from R2, else from Geofabrik."""
+    """The region's file on this container, from Geofabrik. Nothing is kept
+    (owner, 2026-12-17): open data we can fetch again is not stored."""
     index = requests.get(INDEX_URL, headers=HEADERS, timeout=120)
     index.raise_for_status()
     region, url = pick(index.json(), bbox)
-    key = f'{R2_PREFIX}{region}.osm.pbf'
     os.makedirs(extract.BUILD_DIR, exist_ok=True)
     path = os.path.join(extract.BUILD_DIR, region.replace('/', '-') + '.osm.pbf')
-    try:
-        r2_client.download_file(key, path)
-        print(f'[osm_region] {region} read from R2')
-        return path
-    except r2_client.R2Error as error:
-        print(f'[osm_region] {region} not taken from R2: {error}')
     _download(url, path)
     print(f'[osm_region] {region} downloaded, {os.path.getsize(path) >> 20} MB')
-    try:
-        r2_client.upload_file(path, key)
-    except (r2_client.R2Error, requests.RequestException) as error:
-        # This town still has the file; the next one downloads it again.
-        print(f'[osm_region] {region} not kept in R2: {error}')
     return path
 
 
