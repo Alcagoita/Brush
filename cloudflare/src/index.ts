@@ -2948,7 +2948,8 @@ export default {
           .bind(`steps-owed:${body.cityId}`, now).run();
       }
       // KAN-605: Google's copy goes once the town has all of our data, steps included.
-      if (!await stepsOwed(env, body.cityId)) {
+      // If that cannot be read, the paid copy stays; its alarm still ends it.
+      if (!await stepsOwed(env, body.cityId).catch(() => true)) {
         await env.TOWN_PLACES?.getByName(body.cityId).clear().catch(error => {
           console.warn('town places clear failed', error instanceof Error ? error.message : 'unknown');
         });
