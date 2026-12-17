@@ -68,22 +68,12 @@ def _download(url, path):
     os.replace(path + '.part', path)
 
 
-def _region(bbox):
+def region_file(bbox):
+    """The region's file on this container: from R2, else from Geofabrik."""
     index = requests.get(INDEX_URL, headers=HEADERS, timeout=120)
     index.raise_for_status()
     region, url = pick(index.json(), bbox)
-    return region, url, f'{R2_PREFIX}{region}.osm.pbf'
-
-
-def drop(bbox):
-    """Delete our copy of the town's region file. Only for a caller that knows
-    nothing still needs it (owner, 2026-12-17); Geofabrik still has it."""
-    r2_client.delete_file(_region(bbox)[2])
-
-
-def region_file(bbox):
-    """The region's file on this container: from R2, else from Geofabrik."""
-    region, url, key = _region(bbox)
+    key = f'{R2_PREFIX}{region}.osm.pbf'
     os.makedirs(extract.BUILD_DIR, exist_ok=True)
     path = os.path.join(extract.BUILD_DIR, region.replace('/', '-') + '.osm.pbf')
     try:

@@ -55,7 +55,6 @@ import extract_overture
 import candidate_memory
 import load_overture_candidates
 import nominatim_client
-import osm_region
 import promote_overture_candidates
 import town_steps
 from analyse_poi_candidates import paged
@@ -293,17 +292,14 @@ def map_place(place_id):
     return {'build_id': build_id, 'rows_loaded': rows_loaded, 'staged': staged, 'decisions': decisions}
 
 
-def release_sources(place_id, build_id, bbox):
+def release_sources(place_id, build_id):
     """KAN-609. Data is kept while it is needed and deleted once we know it is
-    not (owner, 2026-12-17). The town's raw Overture files: once its steps are
-    in. The region's OpenStreetMap file, shared by towns and read again by a
-    retry: once no town anywhere still owes a step. A file that cannot be
-    deleted stays; that never fails the town."""
+    not (owner, 2026-12-17). The town's raw Overture files go once its steps are
+    in. The region's OpenStreetMap file stays: it goes only when the whole
+    region is marked done. A file that cannot be deleted never fails the town."""
     try:
         for step in (*BUILD_RADII_M, 'place'):
             r2_client.delete_file(f'overture-place-sources/{place_id}/{build_id}-{step}.csv')
-        if not d1_client.select("SELECT 1 FROM town_event WHERE event_id LIKE 'steps-owed:%' LIMIT 1"):
-            osm_region.drop(bbox)
     except Exception as error:
         print(f'[overture_place] {place_id}: files not deleted: {error}')
 
@@ -328,7 +324,7 @@ def run_steps(place_id, build_id, country_code, bbox=None):
         worker_client.build_complete(
             place_id=place_id, build_id=build_id, rows_loaded=rows_loaded,
             rows_skipped=0, r2_key='', extent=extent, steps_done=True)
-        release_sources(place_id, build_id, bbox)
+        release_sources(place_id, build_id)
     except Exception as error:
         traceback.print_exc()
         worker_client.place_failed(place_id, stage, f'{type(error).__name__}: {error}')

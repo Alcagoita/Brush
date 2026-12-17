@@ -125,7 +125,6 @@ class _Patched:
         self.saved = {}
         self.overpass_calls = []
         self.step_calls = []
-        self.dropped = []
 
     def __enter__(self):
         import analyse_poi_candidates
@@ -148,8 +147,6 @@ class _Patched:
         # KAN-609: the steps have their own tests (test_town_steps.py).
         self.saved['town_steps'] = overture_place.town_steps.run
         overture_place.town_steps.run = lambda *a, **k: self.step_calls.append(a)
-        self.saved['drop'] = overture_place.osm_region.drop
-        overture_place.osm_region.drop = self.dropped.append
         overture_place.nominatim_client.lookup_place = lambda place_id: (TOWN, 'PT')
         if self.load_fn:
             self.saved['load'] = overture_place.load_overture_candidates.load
@@ -178,7 +175,6 @@ class _Patched:
         overture_place.candidate_memory.read = self.saved['memory_read']
         overture_place.nominatim_client.lookup_place = self.saved['lookup_place']
         overture_place.town_steps.run = self.saved['town_steps']
-        overture_place.osm_region.drop = self.saved['drop']
         if 'load' in self.saved:
             overture_place.load_overture_candidates.load = self.saved['load']
         import supplement_osm_pois
@@ -256,25 +252,17 @@ class MapPlaceTest(unittest.TestCase):
             overture_place.map_place('osm-relation-1')
         self.assertEqual(self.worker.stages, ['osm-relation-1', 'osm-relation-1'])
 
-    def test_the_files_go_only_once_the_steps_are_in(self):
-        with _Patched(**self.patch) as patched:
+    def test_the_raw_files_go_only_once_the_steps_are_in(self):
+        with _Patched(**self.patch):
             build_id = overture_place.map_place('osm-relation-1')['build_id']
         self.assertEqual(self.r2.deleted, [f'overture-place-sources/osm-relation-1/{build_id}-{step}.csv'
                                            for step in (500, 5000, 'place')])
-        self.assertEqual(patched.dropped, [TOWN])
 
     def test_a_failed_step_keeps_every_file(self):
-        with _Patched(**self.patch) as patched:
+        with _Patched(**self.patch):
             overture_place.town_steps.run = mock.Mock(side_effect=RuntimeError('step'))
             overture_place.map_place('osm-relation-1')
-        self.assertEqual((self.r2.deleted, patched.dropped), ([], []))
-
-    def test_the_region_file_stays_while_another_town_owes_a_step(self):
-        select = self.d1.select
-        self.d1.select = lambda sql: [{'1': 1}] if 'steps-owed' in sql else select(sql)
-        with _Patched(**self.patch) as patched:
-            overture_place.map_place('osm-relation-1')
-        self.assertEqual(patched.dropped, [])
+        self.assertEqual(self.r2.deleted, [])
 
     def test_each_pull_is_served_before_the_next_one_starts(self):
         order = []
