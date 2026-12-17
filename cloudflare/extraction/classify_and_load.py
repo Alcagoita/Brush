@@ -158,17 +158,40 @@ NAME_ALSO_TYPES = {
     'mister minit': 'shoe_repair', 'bota minuto': 'shoe_repair', 'botaminuto': 'shoe_repair',
 }
 
+# KAN-609. The same, for Spanish names, as conservative: `cervecería`, `mesón`,
+# `asador` and `estanco` say too little and are left out.
+NAME_TYPE_KEYWORDS_ES = {
+    'panaderia': 'bakery', 'pasteleria': 'bakery', 'confiteria': 'bakery',
+    'heladeria': 'ice_cream', 'cafeteria': 'cafe',
+    'restaurante': 'restaurant', 'pizzeria': 'restaurant', 'hamburgueseria': 'restaurant',
+    'marisqueria': 'restaurant',
+    'supermercado': 'supermarket', 'farmacia': 'pharmacy', 'gimnasio': 'gym',
+    'floristeria': 'florist', 'carniceria': 'butcher', 'pescaderia': 'fishmonger',
+    'lavanderia': 'laundry', 'tintoreria': 'laundry',
+    'peluqueria': 'hairdresser', 'barberia': 'barber', 'manicura': 'nail_salon', 'pedicura': 'nail_salon',
+    'libreria': 'store', 'papeleria': 'store', 'drogueria': 'store', 'biblioteca': 'library',
+    'veterinario': 'veterinary_care', 'veterinaria': 'veterinary_care',
+    'cerrajeria': 'locksmith', 'cerrajero': 'locksmith',
+    'tattoo': 'tattoo', 'tatuaje': 'tattoo',
+    'administracion de loteria': 'lottery', 'parque infantil': 'playground',
+}
+
 # Portuguese venue names pluralize freely ("Cabeleireiros Sofia"), so each
 # term matches an optional trailing s. Word boundaries keep `padaria` from
 # firing inside `empadaria`.
-_NAME_TYPE_PATTERNS = tuple(
-    (re.compile(rf'\b{re.escape(term)}s?\b'), poi_type)
-    for keywords in (NAME_TYPE_KEYWORDS, NAME_ALSO_TYPES)
-    for term, poi_type in keywords.items()
-)
+def _patterns(*keyword_tables):
+    return tuple((re.compile(rf'\b{re.escape(term)}s?\b'), poi_type)
+                 for keywords in keyword_tables for term, poi_type in keywords.items())
 
 
-def types_from_name(name, existing=()):
+_NAME_TYPE_PATTERNS = {
+    'pt': _patterns(NAME_TYPE_KEYWORDS, NAME_ALSO_TYPES),
+    'es': _patterns(NAME_TYPE_KEYWORDS_ES),
+}
+NAME_TYPE_LANGUAGES = frozenset(_NAME_TYPE_PATTERNS)
+
+
+def types_from_name(name, existing=(), language='pt'):
     """Types the venue's own name states that nobody tagged.
 
     Additive only, and never the sole basis for a POI: a row with no
@@ -186,7 +209,7 @@ def types_from_name(name, existing=()):
         return []
     have = set(existing)
     found = []
-    for pattern, poi_type in _NAME_TYPE_PATTERNS:
+    for pattern, poi_type in _NAME_TYPE_PATTERNS.get(language, ()):
         if poi_type in have or poi_type in found:
             continue
         if pattern.search(normalized):

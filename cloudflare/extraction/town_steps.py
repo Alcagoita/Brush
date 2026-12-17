@@ -31,7 +31,7 @@ import osm_town
 from osm_food_candidates import types_for as food_types
 import preflight_foursquare_archive as preflight
 import rejection_registry
-from classify_and_load import encode_geohash, normalize_text, sql_escape, types_from_name
+from classify_and_load import NAME_TYPE_LANGUAGES, encode_geohash, normalize_text, sql_escape, types_from_name
 
 ACTOR = 'kan-609'
 MARGIN_DEG = 0.004   # ~400 m: a served row just outside the box still counts
@@ -274,11 +274,14 @@ def twins_cleanup(town):
 
 
 def name_types(town):
-    if not portuguese_names(town.country_code):
+    place = d1_client.select(f'SELECT region FROM place WHERE place_id = {sql_escape(town.place_id)}')
+    # A country with several languages reads names in the region's.
+    language = names.language_of(town.country_code, place[0].get('region') if place else None)
+    if language not in NAME_TYPE_LANGUAGES:
         return f'no word list for {town.country_code}'
     added = 0
     for place in town.own():
-        for poi_type in types_from_name(place['name'], (place['type'],)):
+        for poi_type in types_from_name(place['name'], (place['type'],), language):
             if place['source'] == 'overture':
                 statement = ('INSERT OR IGNORE INTO overture_poi_type (overture_id, poi_type, rank) '
                              f"SELECT {sql_escape(place['id'])}, {sql_escape(poi_type)}, "

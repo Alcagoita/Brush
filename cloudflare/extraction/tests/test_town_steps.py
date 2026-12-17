@@ -131,8 +131,15 @@ class LaterStepsTest(unittest.TestCase):
     def test_a_step_with_no_rule_for_the_country_finishes_and_writes_nothing(self):
         for step in (town_steps.tourism, town_steps.name_types, town_steps.neighbourhoods):
             d1 = FakeD1(served=[served('Pastelaria Sol', 'bakery')])
-            self.assertIn('ES', self.run_step(step, d1))
+            self.assertIn('FR', self.run_step(step, d1, country='FR'))
             self.assertEqual(d1.executed, [])
+
+    def test_a_spanish_name_adds_the_type_it_states(self):
+        d1 = FakeD1(served=[served('Panadería y Librería Sol', 'cafe')])
+        self.assertEqual(self.run_step(town_steps.name_types, d1), '2 types added')
+        written = ''.join(d1.executed)
+        self.assertIn('bakery', written)
+        self.assertIn('store', written)
 
 
 class SqliteD1:
