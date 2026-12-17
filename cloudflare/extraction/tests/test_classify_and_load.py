@@ -625,5 +625,15 @@ class TypesFromNameTest(unittest.TestCase):
         self.assertEqual(classify_and_load.types_from_name('Casa do Benfica', ['store']), [])
 
 
+class SpanishFoodWordsTest(unittest.TestCase):
+    def test_a_spanish_name_states_its_food(self):
+        foods = classify_and_load.build_alias_index(
+            classify_and_load.load_keyword_dictionary('restaurantFoodDictionary.json'))
+        for name, food in (('Gasolinera Hamburguesas Ricas', 'burger'), ('Asador Luisma', 'bbq'),
+                           ('Marisquería El Puerto', 'seafood'), ('Restaurante Chino Feliz', 'asian')):
+            self.assertIn(food, classify_and_load.match_keyword_subtypes(name, foods), name)
+        self.assertEqual(classify_and_load.match_keyword_subtypes('Bar Lozano', foods), set())
+
+
 if __name__ == '__main__':
     unittest.main()

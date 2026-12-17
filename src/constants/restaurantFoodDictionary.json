@@ -35,7 +35,7 @@
   "gluten_free": {
     "label": "Gluten-free",
     "labelPt": "Sem glúten",
-    "aliases": ["gluten free", "gluten-free", "sem glúten", "sem gluten"],
+    "aliases": ["gluten free", "gluten-free", "sem glúten", "sem gluten", "sin gluten"],
     "restaurants": [
       "Glutenfreak",
       "Longe da Espiga"
@@ -83,7 +83,7 @@
   "burger": {
     "label": "Burgers",
     "labelPt": "Hambúrguer",
-    "aliases": ["burger", "burgers", "hamburger", "hambúrguer", "hamburguer", "hambúrgueres", "hamburgueres"],
+    "aliases": ["burger", "burgers", "hamburger", "hambúrguer", "hamburguer", "hambúrgueres", "hamburgueres", "hamburguesa", "hamburguesas", "hamburgueseria"],
     "restaurants": [
       "H3",
       "Honorato",
@@ -174,7 +174,7 @@
   "seafood": {
     "label": "Seafood",
     "labelPt": "Marisco",
-    "aliases": ["seafood", "marisco", "mariscos", "marisqueira"],
+    "aliases": ["seafood", "marisco", "mariscos", "marisqueira", "marisqueria"],
     "restaurants": [
       "Cervejaria Ramiro",
       "Sea Me",
@@ -186,7 +186,7 @@
   "bbq": {
     "label": "BBQ",
     "labelPt": "Churrasco",
-    "aliases": ["bbq", "barbecue", "barbeque", "churrasco", "churrascaria"],
+    "aliases": ["bbq", "barbecue", "barbeque", "churrasco", "churrascaria", "asador", "barbacoa", "parrilla", "parrillada"],
     "restaurants": [
       "Bonjardim",
       "Churrasqueira O Corvo",
@@ -218,7 +218,7 @@
   "asian": {
     "label": "Asian",
     "labelPt": "Asiático",
-    "aliases": ["asian", "asiatico", "asiático", "asiatica", "asiática", "chinese", "chines", "chinês", "chinesa", "china", "korean", "coreano", "vietnamita"],
+    "aliases": ["asian", "asiatico", "asiático", "asiatica", "asiática", "chinese", "chines", "chinês", "chinesa", "china", "korean", "coreano", "vietnamita", "chino"],
     "restaurants": [
       "Wok to Walk",
       "Fu Hao",
