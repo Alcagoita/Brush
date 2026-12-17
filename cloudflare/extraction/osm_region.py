@@ -14,7 +14,7 @@ import requests
 import extract
 import r2_client
 
-INDEX_URL = 'https://download.geofabrik.de/index-v001.json'
+INDEX_URL = 'https://download.geofabrik.de/index-v1.json'
 R2_PREFIX = 'osm-regions/'
 HEADERS = {'User-Agent': 'BrushPoiBackend/1.0'}
 CHUNK = 1 << 20
