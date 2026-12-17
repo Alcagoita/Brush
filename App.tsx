@@ -223,6 +223,8 @@ function AppShell() {
   // Foreground FCM handler — show the app's own dialog while it is active.
   useEffect(() => {
     const unsubscribe = onMessage(getMessaging(), async remoteMessage => {
+      // A message with nothing to show is for the app alone (KAN-609).
+      if (!remoteMessage.notification) { return; }
       showDialog({
         title: remoteMessage.notification?.title ?? COPY.dialog.newMessage,
         body: remoteMessage.notification?.body ?? '',

@@ -143,3 +143,17 @@ test('renders correctly', async () => {
     ReactTestRenderer.create(<App />);
   });
 });
+
+test('a silent message shows nothing; one with a notification shows the dialog (KAN-609)', async () => {
+  const { onMessage } = require('@react-native-firebase/messaging');
+  const show = jest.spyOn(require('../src/services/dialog'), 'showDialog').mockImplementation(() => {});
+  onMessage.mockClear();
+  await ReactTestRenderer.act(() => {
+    ReactTestRenderer.create(<App />);
+  });
+  const receive = onMessage.mock.calls[0][1];
+  await receive({ data: { type: 'town-ready', placeId: 'x' } });
+  expect(show).not.toHaveBeenCalled();
+  await receive({ notification: { title: 'Hello', body: 'There' } });
+  expect(show).toHaveBeenCalledTimes(1);
+});
