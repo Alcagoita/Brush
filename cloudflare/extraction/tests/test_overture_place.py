@@ -244,7 +244,7 @@ class MapPlaceTest(unittest.TestCase):
         self.assertEqual(done['extent'], {'min_lat': 38.71, 'max_lat': 38.72, 'min_lng': -9.15, 'max_lng': -9.14})
 
     def test_the_app_is_told_after_500m_and_after_5km(self):
-        with self._patched():
+        with _Patched(**self.patch):
             overture_place.map_place('osm-relation-1')
         self.assertEqual(self.worker.stages, ['osm-relation-1', 'osm-relation-1'])
 
