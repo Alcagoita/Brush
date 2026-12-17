@@ -130,7 +130,7 @@ describe('KAN-610 access', () => {
 
   it('refuses the changes too without the login', async () => {
     const db = registry();
-    const response = await worker.fetch(new Request('https://brushaway.app/places-admin/api/seen', { method: 'POST' }), envFor(db));
+    const response = await worker.fetch(new Request('https://brushaway.app/places-admin/api/towns/osm-relation-1/seen', { method: 'POST' }), envFor(db));
     expect(response.status).toBe(403);
     expect(db.prepare("SELECT value FROM admin_setting WHERE key = 'towns_seen_at'").get()).toEqual({ value: SEEN });
   });
@@ -229,15 +229,27 @@ describe('KAN-610 needs you', () => {
     expect((await summary(env)).needsYou.newTowns[0].centres).toEqual([]);
   });
 
-  it('keeps towns built before the last Seen out, and Seen clears the new ones', async () => {
+  it('keeps older towns out, and removes one new town at a time', async () => {
     const db = registry();
     lisbonTown(db, '2026-11-01T00:00:00.000Z');
     const env = envFor(db);
     expect((await summary(env)).needsYou.newTowns).toEqual([]);
     db.exec("UPDATE place SET mapped_at = '2026-12-13T22:00:00.000Z'");
     expect((await summary(env)).needsYou.newTowns).toHaveLength(1);
-    expect((await admin(env, '/seen', { method: 'POST' })).status).toBe(200);
+    expect((await admin(env, '/towns/osm-relation-1/seen', { method: 'POST' })).status).toBe(200);
     expect((await summary(env)).needsYou.newTowns).toEqual([]);
+    expect((await admin(env, '/towns/no-such-town/seen', { method: 'POST' })).status).toBe(404);
+  });
+
+  it('does not let a town with an open centre be removed (KAN-618)', async () => {
+    const db = registry();
+    lisbonTown(db, '2026-12-13T22:00:00.000Z');
+    shopsInCentre(db, 21);
+    const env = envFor(db);
+    expect((await admin(env, '/towns/osm-relation-1/seen', { method: 'POST' })).status).toBe(409);
+    const data = await summary(env);
+    expect(data.needsYou.newTowns).toHaveLength(1);
+    expect(data.towns[0].centres).toHaveLength(1);
   });
 
   it('lists a town whose build stopped, with its step, until it builds', async () => {

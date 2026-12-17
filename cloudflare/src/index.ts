@@ -4,7 +4,7 @@ import { ContainerProxy, getContainer } from '@cloudflare/containers';
 import { ExtractionContainer } from './extractionContainer';
 import { GOOGLE_TYPE_BY_POI_TYPE, TownPlaces, type TownPlace } from './townPlaces';
 import {
-  emailTownFailed, emailImportStopped, emailTownReady, markCentreDone, markTownsSeen, recordTownFailure, setBigCentreMin, summary as placesAdminSummary,
+  emailTownFailed, emailImportStopped, emailTownReady, markCentreDone, recordTownFailure, removeTown, setBigCentreMin, summary as placesAdminSummary,
 } from './placesAdmin';
 import { sendTownReady } from './townReadyPush';
 import {
@@ -618,8 +618,11 @@ async function placesAdmin(request: Request, env: Env, path: string): Promise<Re
       : null;
     return json(await placesAdminSummary(env.REGISTRY_DB, google));
   }
-  if (path === '/seen' && request.method === 'POST') {
-    await markTownsSeen(env.REGISTRY_DB, now);
+  const town = path.match(/^\/towns\/([^/]+)\/seen$/);
+  if (town && request.method === 'POST') {
+    const removed = await removeTown(env.REGISTRY_DB, decodeURIComponent(town[1]), now);
+    if (removed === 'unknown') return json({ error: 'unknown town' }, 404);
+    if (removed === 'open') return json({ error: 'the town is not completed' }, 409);
     return json({ ok: true });
   }
   if (path === '/big-centre-min' && request.method === 'POST') {

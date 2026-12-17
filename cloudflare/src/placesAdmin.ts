@@ -12,8 +12,10 @@
  * A centre's places are the ones inside its outline (`venueInventory.ts`),
  * never a radius. Outlines exist today only where `footprints.json` has them;
  * KAN-609 brings them for new towns. A centre is big at `big_centre_min`
- * places inside (20 unless the owner changes it), and leaves "Needs you" when
- * the owner marks it done or its store list is added.
+ * places inside (20 unless the owner changes it), and stops being work when
+ * the owner marks it done or its store list is added. A town with such a
+ * centre is not completed and stays in "Needs you"; any other new town leaves
+ * when the owner removes it, one town at a time (KAN-618).
  */
 import { insideRings, listVenues, queryVenueUnits, type Venue } from './venueInventory';
 import { DAILY_TOWN_CAP, MONTHLY_CALL_CAP } from './townPlaces';
@@ -54,6 +56,8 @@ export interface Town {
     finished: { step: string; name: string; at: string; note: string | null }[];
   };
   googleCalls: number;
+  /** KAN-618: big centres still waiting for the owner; any means not completed. */
+  centres: Centre[];
 }
 
 /** KAN-609: a town's steps in the order `extraction/town_steps.py` runs them. */
@@ -121,6 +125,7 @@ export function townFrom(row: TownRow, googleCalls: number, done: Map<string, { 
       finished,
     },
     googleCalls,
+    centres: [],
   };
 }
 
@@ -251,11 +256,26 @@ export async function summary(db: D1Database, google: GoogleUsage | null, venues
   const towns = townRows.results.map(townOf);
   venues ??= await pageVenues(db);
 
-  const newRows = townRows.results.filter(row =>
-    row.status === 'mapped' && row.mapped_at !== null && (seenAt === null || row.mapped_at > seenAt));
+  const { results: seenRows } = await db.prepare("SELECT key FROM admin_setting WHERE key LIKE 'town_seen:%'")
+    .all<{ key: string }>();
+  const removed = new Set(seenRows.map(row => row.key.slice('town_seen:'.length)));
+  const isNew = (row: TownRow) =>
+    (seenAt === null || (row.mapped_at as string) > seenAt) && !removed.has(row.place_id);
+  // Oldest first, so a centre two towns cover is listed under one of them only.
+  const built = townRows.results
+    .filter(row => row.status === 'mapped' && row.mapped_at !== null)
+    .sort((a, b) => (a.mapped_at as string).localeCompare(b.mapped_at as string));
+  const listed = new Set<string>();
   const newTowns = [];
-  for (const row of newRows) {
-    newTowns.push({ ...townOf(row), centres: await bigCentresIn(db, row, min, venues) });
+  for (const row of built) {
+    // A done country's towns are looked at only while new.
+    if (!isNew(row) && (row.source !== 'overture_places' || done.has(row.country_code ?? ''))) continue;
+    const centres = (await bigCentresIn(db, row, min, venues)).filter(c => !listed.has(c.id));
+    centres.forEach(c => listed.add(c.id));
+    if (!isNew(row) && centres.length === 0) continue;
+    const town = towns.find(t => t.id === row.place_id) as Town;
+    town.centres = centres;
+    newTowns.push(town);
   }
 
   const townCount = new Map<string, number>();
@@ -284,10 +304,17 @@ export async function summary(db: D1Database, google: GoogleUsage | null, venues
   };
 }
 
-export async function markTownsSeen(db: D1Database, now: string): Promise<void> {
+/** Takes one town off "Needs you"; refused while it still has work (KAN-618). */
+export async function removeTown(
+  db: D1Database, placeId: string, now: string, venues?: Venue[],
+): Promise<'ok' | 'unknown' | 'open'> {
+  const row = await db.prepare(`${TOWN_SELECT} WHERE place.place_id = ?`).bind(placeId).first<TownRow>();
+  if (!row) return 'unknown';
+  if ((await bigCentresIn(db, row, await bigCentreMin(db), venues)).length > 0) return 'open';
   await db.prepare(
-    "INSERT INTO admin_setting (key, value) VALUES ('towns_seen_at', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-  ).bind(now).run();
+    'INSERT INTO admin_setting (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+  ).bind(`town_seen:${placeId}`, now).run();
+  return 'ok';
 }
 
 export async function setBigCentreMin(db: D1Database, value: unknown): Promise<boolean> {
@@ -344,7 +371,7 @@ export async function emailTownReady(env: PlacesAdminEnv, placeId: string, build
     `${row.name}, ${country}, is ready.`,
     `Places: ${row.rows_loaded ?? 'not counted'}.`,
     centres.length > 0
-      ? `Big shopping centres: ${centres.map(c => `${c.name} (${c.places})`).join(', ')}.`
+      ? `Not completed. These big shopping centres need store lists: ${centres.map(c => `${c.name} (${c.places})`).join(', ')}.`
       : 'No big shopping centres found.',
   ]);
 }
