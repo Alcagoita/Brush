@@ -42,9 +42,11 @@ def delete_file(r2_key):
 def download_file(r2_key, local_path):
     """Restore a durable raw extract for a reconciliation-only retry."""
     url = R2_BASE_URL + urllib.parse.quote(r2_key, safe='')
-    res = requests.get(url, timeout=120)
-    if not res.ok:
-        raise R2Error(f'R2 outbound download failed ({res.status_code}) for {r2_key}: {res.text[:500]}')
-    with open(local_path, 'wb') as f:
-        f.write(res.content)
+    # In pieces: a region file is bigger than should be held in memory.
+    with requests.get(url, timeout=120, stream=True) as res:
+        if not res.ok:
+            raise R2Error(f'R2 outbound download failed ({res.status_code}) for {r2_key}: {res.text[:500]}')
+        with open(local_path, 'wb') as f:
+            for chunk in res.iter_content(1 << 20):
+                f.write(chunk)
     return local_path

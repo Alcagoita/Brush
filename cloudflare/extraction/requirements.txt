@@ -1,2 +1,3 @@
 requests>=2.31
 duckdb>=1.3
+osmium>=4.0

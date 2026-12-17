@@ -91,7 +91,8 @@ class RunTest(unittest.TestCase):
 class OpenStreetMapStepsTest(unittest.TestCase):
     def run_step(self, step, elements, d1):
         with mock.patch.object(town_steps, 'd1_client', d1), \
-                mock.patch.object(osm_town, 'fetch_overpass', lambda q: {'elements': elements}):
+                mock.patch.object(osm_town.osm_region, 'region_file', lambda bbox: 'region.osm.pbf'), \
+                mock.patch.object(osm_town.osm_region, 'read', lambda *a: elements):
             return step(town_steps.Town('osm-relation-1', 'ES', BBOX))
 
     def test_a_cafe_we_already_serve_is_not_added_again(self):
@@ -212,11 +213,6 @@ class OutlineTest(unittest.TestCase):
 
     def test_an_outline_that_never_closes_is_dropped(self):
         self.assertEqual(osm_town.stitch([[[0, 0], [0, 1]], [[1, 1], [1, 0]]]), [])
-
-    def test_a_half_answer_from_overpass_is_a_failure(self):
-        with mock.patch.object(osm_town, 'fetch_overpass', lambda q: {'elements': [], 'remark': 'runtime error: Query timed out'}):
-            with self.assertRaises(RuntimeError):
-                osm_town.fetch(BBOX)
 
 
 if __name__ == '__main__':

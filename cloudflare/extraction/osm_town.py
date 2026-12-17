@@ -1,31 +1,27 @@
-"""KAN-609. The one OpenStreetMap request a town build makes.
+"""KAN-609. What a town build takes from OpenStreetMap.
 
-Everything the town's steps need comes back in it: cafés and bakeries, ATMs
+Everything the town's steps need is read in one pass of the region's file:
+cafés and bakeries, ATMs
 and banks, places to visit, and the outlines of its shopping centres. What a
 tag means is decided by the code Portugal's imports already use
 (`osm_food_candidates`, `supplement_osm_pois`).
 """
 from __future__ import annotations
 
-from enrich_osm_cuisine import fetch_overpass
+import osm_region
 from osm_food_candidates import BAKERY_SHOPS, OUTING_TYPES, closed, outing_types, types_for as food_types
 from supplement_osm_pois import TAG_TYPES
 
-TIMEOUT_S = 90
-
-
-def town_query(min_lat, max_lat, min_lng, max_lng):
-    bbox = f'({min_lat},{min_lng},{max_lat},{max_lng})'
-    selectors = {('amenity', 'cafe'), ('amenity', 'atm'), ('amenity', 'bank')}
-    selectors |= {('shop', value) for value in BAKERY_SHOPS}
-    selectors |= {(rule[0], rule[1]) for rule in TAG_TYPES if rule[2] in OUTING_TYPES}
+def selectors():
+    """{key: values} of everything the town's steps read."""
+    pairs = {('amenity', 'cafe'), ('amenity', 'atm'), ('amenity', 'bank')}
+    pairs |= {('shop', value) for value in BAKERY_SHOPS}
+    pairs |= {('shop', 'mall')}
+    pairs |= {(rule[0], rule[1]) for rule in TAG_TYPES if rule[2] in OUTING_TYPES}
     by_key = {}
-    for key, value in selectors:
+    for key, value in pairs:
         by_key.setdefault(key, set()).add(value)
-    lines = ''.join(f'nwr["{key}"~"^({"|".join(sorted(values))})$"]{bbox};'
-                    for key, values in sorted(by_key.items()))
-    return (f'[out:json][timeout:{TIMEOUT_S}];({lines});out center meta;'
-            f'(way["shop"="mall"]["name"]{bbox};relation["shop"="mall"]["name"]{bbox};);out geom;')
+    return by_key
 
 
 def stitch(segments):
@@ -108,9 +104,13 @@ def parse(elements):
 
 
 def fetch(bbox):
-    answer = fetch_overpass(town_query(*bbox))
-    # Overpass answers 200 with a remark when it ran out of time or memory:
-    # part of a town must never pass for all of it.
-    if 'runtime error' in answer.get('remark', ''):
-        raise RuntimeError(f'Overpass: {answer["remark"][:200]}')
-    return parse(answer.get('elements', []))
+    by_key = selectors()
+
+    def wanted(tags):
+        if not any(tags.get(key) in values for key, values in by_key.items()):
+            return False
+        # A shopping centre is listed by its name; an unnamed one is skipped.
+        return tags.get('shop') != 'mall' or bool((tags.get('name') or '').strip())
+
+    path = osm_region.region_file(bbox)
+    return parse(osm_region.read(path, bbox, wanted, sorted(by_key)))
