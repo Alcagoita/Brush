@@ -176,6 +176,20 @@ NAME_TYPE_KEYWORDS_ES = {
     'administracion de loteria': 'lottery', 'parque infantil': 'playground',
 }
 
+# KAN-609. And for French names. `brasserie` and `glacier` say too little.
+NAME_TYPE_KEYWORDS_FR = {
+    'boulangerie': 'bakery', 'patisserie': 'bakery', 'cafeteria': 'cafe',
+    'restaurant': 'restaurant', 'pizzeria': 'restaurant', 'creperie': 'restaurant',
+    'supermarche': 'supermarket', 'epicerie': 'supermarket', 'pharmacie': 'pharmacy',
+    'salle de sport': 'gym', 'fleuriste': 'florist', 'boucherie': 'butcher', 'poissonnerie': 'fishmonger',
+    'laverie': 'laundry', 'pressing': 'laundry',
+    'coiffeur': 'hairdresser', 'coiffure': 'hairdresser', 'barbier': 'barber', 'onglerie': 'nail_salon',
+    'librairie': 'store', 'papeterie': 'store', 'droguerie': 'store',
+    'bibliotheque': 'library', 'mediatheque': 'library', 'veterinaire': 'veterinary_care',
+    'serrurerie': 'locksmith', 'serrurier': 'locksmith', 'tatouage': 'tattoo', 'tattoo': 'tattoo',
+    'tabac': 'lottery', 'aire de jeux': 'playground',
+}
+
 # Portuguese venue names pluralize freely ("Cabeleireiros Sofia"), so each
 # term matches an optional trailing s. Word boundaries keep `padaria` from
 # firing inside `empadaria`.
@@ -187,6 +201,7 @@ def _patterns(*keyword_tables):
 _NAME_TYPE_PATTERNS = {
     'pt': _patterns(NAME_TYPE_KEYWORDS, NAME_ALSO_TYPES),
     'es': _patterns(NAME_TYPE_KEYWORDS_ES),
+    'fr': _patterns(NAME_TYPE_KEYWORDS_FR),
 }
 NAME_TYPE_LANGUAGES = frozenset(_NAME_TYPE_PATTERNS)
 

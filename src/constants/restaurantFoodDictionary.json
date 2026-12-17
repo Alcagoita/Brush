@@ -2,7 +2,7 @@
   "sushi": {
     "label": "Sushi",
     "labelPt": "Sushi",
-    "aliases": ["sushi", "japanese", "japonês", "japones"],
+    "aliases": ["sushi", "japanese", "japonês", "japones", "japonais"],
     "restaurants": [
       "Yakuza by Olivier",
       "Aron Sushi",
@@ -19,7 +19,7 @@
   "vegetarian": {
     "label": "Vegetarian",
     "labelPt": "Vegetariano",
-    "aliases": ["vegetarian", "vegetarian food", "vegan", "vegetariano", "vegetariana", "vegano", "vegana"],
+    "aliases": ["vegetarian", "vegetarian food", "vegan", "vegetariano", "vegetariana", "vegano", "vegana", "végétarien", "végétarienne"],
     "restaurants": [
       "The Green Affair",
       "O Botanista",
@@ -35,7 +35,7 @@
   "gluten_free": {
     "label": "Gluten-free",
     "labelPt": "Sem glúten",
-    "aliases": ["gluten free", "gluten-free", "sem glúten", "sem gluten", "sin gluten"],
+    "aliases": ["gluten free", "gluten-free", "sem glúten", "sem gluten", "sin gluten", "sans gluten"],
     "restaurants": [
       "Glutenfreak",
       "Longe da Espiga"
@@ -53,7 +53,7 @@
   "portuguese": {
     "label": "Portuguese",
     "labelPt": "Português",
-    "aliases": ["portuguese", "português", "portuguesa", "tasca", "comida portuguesa"],
+    "aliases": ["portuguese", "português", "portuguesa", "tasca", "comida portuguesa", "portugais"],
     "restaurants": [
       "Portugália",
       "A Valenciana",
@@ -68,7 +68,7 @@
   "italian": {
     "label": "Italian",
     "labelPt": "Italiano",
-    "aliases": ["italian", "italiano", "italiana", "pasta"],
+    "aliases": ["italian", "italiano", "italiana", "pasta", "italien", "italienne"],
     "restaurants": [
       "ZeroZero",
       "Mercantina",
@@ -111,7 +111,7 @@
   "indian": {
     "label": "Indian",
     "labelPt": "Indiano",
-    "aliases": ["indian", "indiano", "indiana", "caril", "curry"],
+    "aliases": ["indian", "indiano", "indiana", "caril", "curry", "indien", "indienne"],
     "restaurants": [
       "Natraj",
       "Chutnify",
@@ -136,7 +136,7 @@
   "mexican": {
     "label": "Mexican",
     "labelPt": "Mexicano",
-    "aliases": ["mexican", "mexicano", "mexicana", "taco", "tacos", "burrito", "burritos"],
+    "aliases": ["mexican", "mexicano", "mexicana", "taco", "tacos", "burrito", "burritos", "mexicain"],
     "restaurants": [
       "Taco Bell",
       "Coyo Taco",
@@ -174,7 +174,7 @@
   "seafood": {
     "label": "Seafood",
     "labelPt": "Marisco",
-    "aliases": ["seafood", "marisco", "mariscos", "marisqueira", "marisqueria"],
+    "aliases": ["seafood", "marisco", "mariscos", "marisqueira", "marisqueria", "fruits de mer"],
     "restaurants": [
       "Cervejaria Ramiro",
       "Sea Me",
@@ -186,7 +186,7 @@
   "bbq": {
     "label": "BBQ",
     "labelPt": "Churrasco",
-    "aliases": ["bbq", "barbecue", "barbeque", "churrasco", "churrascaria", "asador", "barbacoa", "parrilla", "parrillada"],
+    "aliases": ["bbq", "barbecue", "barbeque", "churrasco", "churrascaria", "asador", "barbacoa", "parrilla", "parrillada", "grillades"],
     "restaurants": [
       "Bonjardim",
       "Churrasqueira O Corvo",
@@ -218,7 +218,7 @@
   "asian": {
     "label": "Asian",
     "labelPt": "Asiático",
-    "aliases": ["asian", "asiatico", "asiático", "asiatica", "asiática", "chinese", "chines", "chinês", "chinesa", "china", "korean", "coreano", "vietnamita", "chino"],
+    "aliases": ["asian", "asiatico", "asiático", "asiatica", "asiática", "chinese", "chines", "chinês", "chinesa", "china", "korean", "coreano", "vietnamita", "chino", "chinois"],
     "restaurants": [
       "Wok to Walk",
       "Fu Hao",

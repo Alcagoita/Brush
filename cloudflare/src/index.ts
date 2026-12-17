@@ -8,7 +8,7 @@ import {
 } from './placesAdmin';
 import { sendTownReady } from './townReadyPush';
 import {
-  buildsPending, claimBuild, pauseSteps, queueBuild, releaseBuild, releaseSteps, stepsRunning, takeWaiting,
+  buildsPending, claimBuild, isImportNight, pauseSteps, queueBuild, releaseBuild, releaseSteps, stepsRunning, takeWaiting,
 } from './buildQueue';
 import { MANUAL_POI_TYPES, MANUAL_SUBTYPE_FILTERS, normalizePoiName, parseManualPoiInput, isManualPoiInput, type ManualPoiAttribute } from './manualPoi';
 import { POI_REMOVAL_REASONS, parsePoiRemovalInput, isPoiRemovalInput, type PoiRemovalReason, type PoiRemovalSource } from './poiRemoval';
@@ -955,8 +955,20 @@ async function startAreaImport(env: Env, ctx: ExecutionContext | undefined, plac
   const built = await env.REGISTRY_DB.prepare('SELECT country_code FROM place WHERE place_id = ?')
     .bind(placeId).first<{ country_code: string | null }>();
   if (built?.country_code && !await isCountryDone(env, built.country_code)) {
-    triggerBuild(env, ctx, 'area-import', placeId);
+    // Wanted, not started: the cron starts it at night, when nothing waits.
+    await env.REGISTRY_DB.prepare('INSERT OR IGNORE INTO town_event (event_id, sent_at) VALUES (?, ?)')
+      .bind(`import-wanted:${placeId}`, new Date().toISOString()).run();
   }
+}
+
+/** The town that asked longest ago gets its country or state counted and imported. */
+async function startWantedImport(env: Env, ctx: ExecutionContext | undefined): Promise<void> {
+  const row = await env.REGISTRY_DB.prepare(
+    "SELECT event_id FROM town_event WHERE event_id LIKE 'import-wanted:%' ORDER BY sent_at LIMIT 1",
+  ).first<{ event_id: string }>();
+  if (!row) return;
+  await env.REGISTRY_DB.prepare('DELETE FROM town_event WHERE event_id = ?').bind(row.event_id).run();
+  triggerBuild(env, ctx, 'area-import', row.event_id.slice('import-wanted:'.length));
 }
 
 /** KAN-609: one area is imported at a time. Start the dead one again, or the next queued. */
@@ -969,11 +981,16 @@ export async function resumeAreaImport(env: Env, ctx: ExecutionContext | undefin
      ) WHERE NOT EXISTS (SELECT 1 FROM town_event WHERE event_id = 'import-stopped:' || scope_key) LIMIT 1`,
   ).first<{ scope_key: string }>();
   if (owed) await emailImportStopped(env, owed.scope_key, new Date(now).toISOString());
+  // KAN-609: only at night, and only with no town building, waiting or getting
+  // its OpenStreetMap. A town waiting for a later retry does not hold it up.
+  if (!isImportNight(now)) return;
+  if (await buildsPending(env.REGISTRY_DB, now) || await stepsRunning(env.REGISTRY_DB, now)) return;
   const next = await env.REGISTRY_DB.prepare(
     `SELECT scope_key, place_id, status, attempts, updated_at FROM area_import
      WHERE status IN ('running', 'queued') ORDER BY status = 'queued', updated_at LIMIT 1`,
   ).first<{ scope_key: string; place_id: string; status: string; attempts: number; updated_at: string }>();
-  if (!next || (next.status === 'running' && now - Date.parse(next.updated_at) < AREA_IMPORT_STALE_MS)) return;
+  if (!next) return startWantedImport(env, ctx);
+  if (next.status === 'running' && now - Date.parse(next.updated_at) < AREA_IMPORT_STALE_MS) return;
   const at = new Date(now).toISOString();
   if (next.attempts >= AREA_IMPORT_MAX_ATTEMPTS) {
     const stopped = await env.REGISTRY_DB.prepare(
@@ -2396,11 +2413,11 @@ export default {
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     const now = Date.now();
     // Its own failure must not stop the other imports' batches.
-    await resumeAreaImport(env, ctx, now).catch(error => {
-      console.warn('area import resume failed', error instanceof Error ? error.message : 'unknown');
-    });
     await dispatchTownWork(env, ctx, now).catch(error => {
       console.warn('town dispatch failed', error instanceof Error ? error.message : 'unknown');
+    });
+    await resumeAreaImport(env, ctx, now).catch(error => {
+      console.warn('area import resume failed', error instanceof Error ? error.message : 'unknown');
     });
     for (const country of await countriesAwaitingBatch(env, now)) {
       if (!country.active_run_id) continue;

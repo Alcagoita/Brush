@@ -14,6 +14,16 @@ export const MAX_TOWN_BUILDS = 3;
 const BUILD_STALE_MS = 30 * 60 * 1000;
 const STEPS_STALE_MS = 60 * 60 * 1000;
 
+/**
+ * The country and region imports run only at night, Portugal time (owner,
+ * 2026-12-17). `extraction/area_import.py` holds the same hours.
+ */
+export function isImportNight(now: number): boolean {
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Lisbon', hour: '2-digit', hourCycle: 'h23' })
+    .format(now));
+  return hour >= 23 || hour < 6;
+}
+
 const since = (now: number, ms: number) => new Date(now - ms).toISOString();
 
 async function count(db: D1Database, like: string, after: string): Promise<number> {

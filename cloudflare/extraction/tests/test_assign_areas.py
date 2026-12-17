@@ -113,7 +113,7 @@ class GranularityConfigTest(unittest.TestCase):
 
     def test_an_unconfigured_country_stops_rather_than_guesses(self):
         with self.assertRaises(SystemExit):
-            assign_areas.load_granularity('FR')
+            assign_areas.load_granularity('IT')
 
     def test_spain_shows_its_municipality_which_is_a_locality(self):
         self.assertEqual(assign_areas.load_granularity('ES')['town_level'], 'locality')

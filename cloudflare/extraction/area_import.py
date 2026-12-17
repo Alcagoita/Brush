@@ -26,6 +26,7 @@ import contextlib
 import datetime
 import os
 import threading
+from zoneinfo import ZoneInfo
 
 import candidate_memory
 import d1_client
@@ -166,6 +167,27 @@ def claim(place_id):
     return {**area, 'attempts': area['attempts'] + 1}
 
 
+# The same hours as `isImportNight` in src/buildQueue.ts (owner, 2026-12-17).
+NIGHT_FROM, NIGHT_TO = 23, 6
+
+
+def is_night(now=None):
+    hour = (now or datetime.datetime.now(datetime.timezone.utc)).astimezone(ZoneInfo('Europe/Lisbon')).hour
+    return hour >= NIGHT_FROM or hour < NIGHT_TO
+
+
+def should_pause():
+    """Stop between chunks: the night is over, or a town needs the backend."""
+    if not is_night():
+        return True
+    now = datetime.datetime.now(datetime.timezone.utc)
+    build, steps = ((now - datetime.timedelta(minutes=m)).strftime('%Y-%m-%dT%H:%M:%S.000Z') for m in (30, 60))
+    return bool(d1_client.select(
+        "SELECT 1 FROM town_event WHERE event_id LIKE 'build-wait:%' "
+        f"OR (event_id LIKE 'building:%' AND sent_at > '{build}') "
+        f"OR (event_id LIKE 'steps-running:%' AND sent_at > '{steps}') LIMIT 1"))
+
+
 def our_places(country_code):
     """The places of ours already served in the country: Overture's copy of one
     is not added beside it."""
@@ -286,6 +308,11 @@ def import_area(area):
         if database_full():
             save(scope_key, claim_no, status='stopped', note='the database reached 8 GB')
             worker_client.area_import_stopped(scope_key)
+            return
+        if should_pause():
+            # Back in the line for the next quiet night; a pause is not a try.
+            save(scope_key, claim_no, status='queued', attempts=claim_no - 1)
+            print(f'[area_import] {scope_key}: paused at chunk {index}')
             return
         save(scope_key, claim_no)
         load_overture_candidates.load(path, key, unserved=unserved)

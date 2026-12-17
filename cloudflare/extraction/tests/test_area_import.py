@@ -47,7 +47,7 @@ class RunTest(unittest.TestCase):
     AREA = {'scope_key': 'ES', 'country_code': 'ES', 'region': None, 'attempts': 0, 'chunks_done': 1,
             'r2_key': 'overture-area-sources/ES.csv', 'chunks': 3}
 
-    def run_import(self, full=False, **area):
+    def run_import(self, full=False, pause=False, **area):
         loaded, saved, deleted, told = [], [], [], []
 
         def download(key, path):
@@ -61,6 +61,7 @@ class RunTest(unittest.TestCase):
                 mock.patch.object(area_import, 'CHUNK_ROWS', 1), \
                 mock.patch.object(area_import, 'claim', lambda place_id: {**self.AREA, **area}), \
                 mock.patch.object(area_import, 'database_full', lambda: full), \
+                mock.patch.object(area_import, 'should_pause', lambda: pause), \
                 mock.patch.object(area_import, 'save', lambda key, claim_no, **v: saved.append(v) if v else None), \
                 mock.patch.object(area_import.r2_client, 'download_file', download), \
                 mock.patch.object(area_import.r2_client, 'delete_file', deleted.append), \
@@ -72,6 +73,17 @@ class RunTest(unittest.TestCase):
                 mock.patch.object(area_import.promote, 'run_country', lambda *a: {}):
             area_import.run('osm-relation-1')
         return loaded, saved, deleted, told
+
+    def test_it_pauses_between_chunks_and_a_pause_is_not_a_try(self):
+        loaded, saved, deleted, told = self.run_import(pause=True)
+        self.assertEqual((loaded, deleted), ([], []))
+        self.assertEqual((saved[-1]['status'], saved[-1]['attempts']), ('queued', 0))
+
+    def test_the_night_is_23_to_6_in_portugal(self):
+        at = lambda hour, month=12: area_import.datetime.datetime(2026, month, 15, hour, 0,
+                                                                  tzinfo=area_import.datetime.timezone.utc)
+        self.assertEqual([area_import.is_night(at(h)) for h in (22, 23, 5, 6, 12)], [False, True, True, False, False])
+        self.assertTrue(area_import.is_night(at(22, month=7)), 'summer time')
 
     def test_a_restarted_import_carries_on_and_deletes_the_download(self):
         loaded, saved, deleted, told = self.run_import()
