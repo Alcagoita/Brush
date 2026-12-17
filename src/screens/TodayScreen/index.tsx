@@ -89,8 +89,6 @@ import { typeLabel } from '../../services/placesFormat';
 import { consumePlacesDirty, consumeTasksDirty } from '../../services/taskMutationSignal';
 import { COPY } from '../../constants/copy';
 import { formatDateShort, localDateISO } from '../../utils/date';
-import type { PlacesMap } from '../../services/proximity';
-import type { Task } from '../../types';
 import type { TripPlannerStart } from '../../hooks/useTripPlanner';
 import {
   SECTION_H_REST,
