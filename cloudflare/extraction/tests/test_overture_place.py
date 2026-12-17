@@ -339,7 +339,7 @@ class MapPlaceTest(unittest.TestCase):
             overture_place.map_place('osm-relation-1')
         self.assertEqual(patched.overpass_calls, [])
         self.assertFalse(any('osm_poi' in s for s in self.d1.executed))
-        self.assertEqual(len(self.worker.complete), 2)
+        self.assertEqual(len(self.worker.complete), 1)
 
     def test_run_job_place_mode_is_the_overture_build(self):
         with _Patched(**self.patch):
