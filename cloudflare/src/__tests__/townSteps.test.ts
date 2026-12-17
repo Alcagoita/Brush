@@ -6,7 +6,8 @@ import { d1Binding, schemaDb } from './d1TestDb';
 const start = vi.fn(async (_options: unknown) => {});
 vi.mock('@cloudflare/containers', () => ({ getContainer: () => ({ start }), Container: class {} }));
 
-import { dropReplacedExport, keptCopy, resumeTownSteps, type Env } from '../index';
+import { MAX_TOWN_BUILDS, claimBuild, pauseSteps, queueBuild, releaseBuild, releaseSteps } from '../buildQueue';
+import { dispatchTownWork, dropReplacedExport, keptCopy, resumeTownSteps, type Env } from '../index';
 
 /** KAN-609. A ready town whose step failed gets it run again, a few times. */
 
@@ -42,16 +43,42 @@ describe('town steps retry', () => {
     });
   });
 
-  it('waits longer each time, then once a day, and never gives up', async () => {
+  it('starts at once, then waits longer after each try, and never gives up', async () => {
     const { env } = registry('mapped', at(NOW));
     let now = NOW;
-    for (const [tries, wait] of [15, 60, 360, 1440, 1440, 1440].entries()) {
+    await resumeTownSteps(env, undefined, now);
+    expect(start).toHaveBeenCalledTimes(1);
+    for (const [index, wait] of [15, 60, 360, 1440, 1440].entries()) {
+      // The run ended without its steps in: its mark goes, the town is still owed.
+      await releaseSteps(env.REGISTRY_DB, 'town');
       await resumeTownSteps(env, undefined, now + (wait - 1) * MINUTE);
-      expect(start).toHaveBeenCalledTimes(tries);
+      expect(start).toHaveBeenCalledTimes(index + 1);
       now += wait * MINUTE;
       await resumeTownSteps(env, undefined, now);
-      expect(start).toHaveBeenCalledTimes(tries + 1);
+      expect(start).toHaveBeenCalledTimes(index + 2);
     }
+  });
+
+  it('runs one town at a time', async () => {
+    const { env, db } = registry('mapped', at(NOW));
+    db.prepare('INSERT INTO town_event (event_id, sent_at) VALUES (?, ?)').run('steps-running:other', at(NOW - MINUTE));
+    await resumeTownSteps(env, undefined, NOW);
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('waits while a new town is building or in line', async () => {
+    const { env } = registry('mapped', at(NOW));
+    await queueBuild(env.REGISTRY_DB, 'new', '38.996', '-3.372', NOW);
+    await resumeTownSteps(env, undefined, NOW);
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('a pause for a new town is not counted as a try', async () => {
+    const { env } = registry('mapped', at(NOW));
+    await resumeTownSteps(env, undefined, NOW);
+    await pauseSteps(env.REGISTRY_DB, 'town');
+    await resumeTownSteps(env, undefined, NOW + MINUTE);
+    expect(start).toHaveBeenCalledTimes(2);
   });
 
   it.each([
@@ -97,5 +124,25 @@ describe('a town keeps one download', () => {
     const env = { POI_EXPORTS: { delete: async (key: string) => { deleted.push(key); } } } as unknown as Env;
     await dropReplacedExport(env, 'town', old, 'build-2');
     expect(deleted).toEqual(gone);
+  });
+});
+
+describe('the waiting line for new towns', () => {
+  beforeEach(() => start.mockClear());
+
+  it('takes three at once, keeps the fourth waiting and starts it when one ends', async () => {
+    const { env } = registry('none', null);
+    const db = env.REGISTRY_DB;
+    expect(MAX_TOWN_BUILDS).toBe(3);
+    for (const id of ['a', 'b', 'c']) await expect(claimBuild(db, id, '1', '2', NOW)).resolves.toBe(true);
+    await expect(claimBuild(db, 'town', '38.996', '-3.372', NOW)).resolves.toBe(false);
+    await dispatchTownWork(env, undefined, NOW);
+    expect(start).not.toHaveBeenCalled();
+    await releaseBuild(db, 'a');
+    await dispatchTownWork(env, undefined, NOW + MINUTE);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start.mock.calls[0][0]).toMatchObject({
+      envVars: { MODE: 'place', TARGET: 'town', PLACE_LAT: '38.996', PLACE_LNG: '-3.372', PLACE_COUNTRY: 'ES' },
+    });
   });
 });

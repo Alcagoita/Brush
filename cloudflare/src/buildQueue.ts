@@ -1,0 +1,82 @@
+/**
+ * KAN-609 — the waiting line for town builds (owner, 2026-12-17).
+ *
+ * Overture first: every new town gets its Overture places before any town gets
+ * OpenStreetMap. OpenStreetMap runs one town at a time, and steps aside while a
+ * new town is waiting. Kept in `town_event` rows:
+ *   building:<place>              a build holding a container
+ *   build-wait:<place>:<lat>:<lng> a town waiting for one
+ *   steps-running:<place>         the one town getting OpenStreetMap
+ */
+/** `max_instances` of the container (wrangler.jsonc). */
+export const MAX_TOWN_BUILDS = 3;
+/** A row older than this belongs to a container that died without reporting. */
+const BUILD_STALE_MS = 30 * 60 * 1000;
+const STEPS_STALE_MS = 60 * 60 * 1000;
+
+const since = (now: number, ms: number) => new Date(now - ms).toISOString();
+
+async function count(db: D1Database, like: string, after: string): Promise<number> {
+  const row = await db.prepare('SELECT COUNT(*) AS n FROM town_event WHERE event_id LIKE ? AND sent_at > ?')
+    .bind(like, after).first<{ n: number }>();
+  return row?.n ?? 0;
+}
+
+export function stepsRunning(db: D1Database, now: number): Promise<boolean> {
+  return count(db, 'steps-running:%', since(now, STEPS_STALE_MS)).then(n => n > 0);
+}
+
+/** Whether a new town is being built or waiting to be. */
+export async function buildsPending(db: D1Database, now: number): Promise<boolean> {
+  return (await count(db, 'building:%', since(now, BUILD_STALE_MS))) > 0
+    || (await count(db, 'build-wait:%', '')) > 0;
+}
+
+export async function queueBuild(db: D1Database, placeId: string, lat: string, lng: string, now: number): Promise<void> {
+  await db.prepare('DELETE FROM town_event WHERE event_id = ?').bind(`building:${placeId}`).run();
+  await db.prepare('INSERT OR IGNORE INTO town_event (event_id, sent_at) VALUES (?, ?)')
+    .bind(`build-wait:${placeId}:${lat}:${lng}`, new Date(now).toISOString()).run();
+}
+
+/** Takes a container for this town, or puts it in the line. True: start it now. */
+export async function claimBuild(db: D1Database, placeId: string, lat: string, lng: string, now: number): Promise<boolean> {
+  const busy = (await count(db, 'building:%', since(now, BUILD_STALE_MS)))
+    + (await count(db, 'steps-running:%', since(now, STEPS_STALE_MS)));
+  if (busy >= MAX_TOWN_BUILDS) {
+    await queueBuild(db, placeId, lat, lng, now);
+    return false;
+  }
+  await db.prepare('INSERT OR REPLACE INTO town_event (event_id, sent_at) VALUES (?, ?)')
+    .bind(`building:${placeId}`, new Date(now).toISOString()).run();
+  return true;
+}
+
+/** The town waiting longest, taken off the line. */
+export async function takeWaiting(db: D1Database): Promise<{ placeId: string; lat: string; lng: string } | null> {
+  const row = await db.prepare(
+    "SELECT event_id FROM town_event WHERE event_id LIKE 'build-wait:%' ORDER BY sent_at LIMIT 1",
+  ).first<{ event_id: string }>();
+  if (!row) return null;
+  const taken = await db.prepare('DELETE FROM town_event WHERE event_id = ?').bind(row.event_id).run();
+  if (taken.meta.changes !== 1) return null;
+  const [, placeId, lat, lng] = row.event_id.split(':');
+  return { placeId, lat, lng };
+}
+
+/** A build ended, well or badly. */
+export async function releaseBuild(db: D1Database, placeId: string): Promise<void> {
+  await db.prepare('DELETE FROM town_event WHERE event_id = ?').bind(`building:${placeId}`).run();
+}
+
+export async function releaseSteps(db: D1Database, placeId: string): Promise<void> {
+  await db.prepare('DELETE FROM town_event WHERE event_id = ?').bind(`steps-running:${placeId}`).run();
+}
+
+/** A pause for a new town is not a try: the newest retry row goes. */
+export async function pauseSteps(db: D1Database, placeId: string): Promise<void> {
+  await db.prepare(
+    `DELETE FROM town_event WHERE event_id = (
+       SELECT event_id FROM town_event WHERE event_id LIKE ? ORDER BY sent_at DESC LIMIT 1)`,
+  ).bind(`step-retry:${placeId}:%`).run();
+  await releaseSteps(db, placeId);
+}

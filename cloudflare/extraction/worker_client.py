@@ -75,6 +75,10 @@ def build_stage(place_id):
     except requests.RequestException as error:
         print(f'[worker_client] {place_id}: stage message not sent ({error})')
 
+def steps_paused(place_id):
+    """KAN-609. The steps stopped for a new town; the Worker runs them later."""
+    _post('/internal/steps-paused', {'cityId': place_id})
+
 def build_failed(place_id, build_id, stage=None, error=None):
     """Close out a build_log row that was opened: the Worker resets a
     never-mapped Place to 'none' and marks the build failed."""

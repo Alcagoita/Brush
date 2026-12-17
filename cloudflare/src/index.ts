@@ -7,6 +7,9 @@ import {
   emailTownFailed, emailImportStopped, emailTownReady, markCentreDone, markTownsSeen, recordTownFailure, setBigCentreMin, summary as placesAdminSummary,
 } from './placesAdmin';
 import { sendTownReady } from './townReadyPush';
+import {
+  buildsPending, claimBuild, pauseSteps, queueBuild, releaseBuild, releaseSteps, stepsRunning, takeWaiting,
+} from './buildQueue';
 import { MANUAL_POI_TYPES, MANUAL_SUBTYPE_FILTERS, normalizePoiName, parseManualPoiInput, isManualPoiInput, type ManualPoiAttribute } from './manualPoi';
 import { POI_REMOVAL_REASONS, parsePoiRemovalInput, isPoiRemovalInput, type PoiRemovalReason, type PoiRemovalSource } from './poiRemoval';
 import { answerAreas, parseAreasBody, queryAreaTypes, refreshAreaTypes } from './areasSearch';
@@ -1001,6 +1004,8 @@ const STEP_RETRY_MS = [15, 60, 6 * 60, 24 * 60].map(minutes => minutes * 60 * 10
  * when every step is in, so a container that died without a word is covered too.
  */
 export async function resumeTownSteps(env: Env, ctx: ExecutionContext | undefined, now: number): Promise<void> {
+  // KAN-609: Overture first, then OpenStreetMap for one town at a time.
+  if (await buildsPending(env.REGISTRY_DB, now) || await stepsRunning(env.REGISTRY_DB, now)) return;
   const { results } = await env.REGISTRY_DB.prepare(
     `SELECT p.place_id, p.build_id, p.country_code, p.last_failed_at, e.sent_at AS owed_at,
        (SELECT COUNT(*) FROM town_event r WHERE r.event_id LIKE 'step-retry:' || p.place_id || ':%') AS tries,
@@ -1015,13 +1020,17 @@ export async function resumeTownSteps(env: Env, ctx: ExecutionContext | undefine
   const town = results.find(row => {
     const last = [row.owed_at, row.last_failed_at, row.tried_at]
       .reduce((latest, at) => Math.max(latest, at ? Date.parse(at) : 0), 0);
-    return now - last >= STEP_RETRY_MS[Math.min(row.tries, STEP_RETRY_MS.length - 1)];
+    // A town never tried and never failed starts at once; after that it waits.
+    if (!row.tries && !row.last_failed_at) return true;
+    return now - last >= STEP_RETRY_MS[Math.min(Math.max(row.tries - 1, 0), STEP_RETRY_MS.length - 1)];
   });
   if (!town) return;
   // One row per try; the insert is also the claim.
   const claimed = await env.REGISTRY_DB.prepare('INSERT OR IGNORE INTO town_event (event_id, sent_at) VALUES (?, ?)')
     .bind(`step-retry:${town.place_id}:${town.tries}`, new Date(now).toISOString()).run();
   if (claimed.meta.changes !== 1) return;
+  await env.REGISTRY_DB.prepare('INSERT OR REPLACE INTO town_event (event_id, sent_at) VALUES (?, ?)')
+    .bind(`steps-running:${town.place_id}`, new Date(now).toISOString()).run();
   triggerBuild(env, ctx, 'town-steps', town.place_id, undefined, undefined, {
     PLACE_BUILD_ID: town.build_id,
     PLACE_COUNTRY: town.country_code ?? '',
@@ -1034,6 +1043,32 @@ export async function dropReplacedExport(env: Env, placeId: string, oldBuildId: 
   await env.POI_EXPORTS.delete(`exports/${placeId}/${oldBuildId}.sqlite`).catch(error => {
     console.warn('old export delete failed', error instanceof Error ? error.message : 'unknown');
   });
+}
+
+function startTownBuild(
+  env: Env, ctx: ExecutionContext | undefined, placeId: string, countryCode: string, lat: string, lng: string,
+): void {
+  triggerBuild(env, ctx, 'place', placeId, undefined, undefined, {
+    PLACE_LAT: lat, PLACE_LNG: lng, PLACE_COUNTRY: countryCode,
+  });
+}
+
+/** KAN-609: waiting towns first, then the steps a ready town is owed. */
+export async function dispatchTownWork(env: Env, ctx: ExecutionContext | undefined, now: number): Promise<void> {
+  for (let next = await takeWaiting(env.REGISTRY_DB); next; next = await takeWaiting(env.REGISTRY_DB)) {
+    if (!await claimBuild(env.REGISTRY_DB, next.placeId, next.lat, next.lng, now)) return;
+    const place = await env.REGISTRY_DB.prepare('SELECT country_code FROM place WHERE place_id = ?')
+      .bind(next.placeId).first<{ country_code: string | null }>();
+    startTownBuild(env, ctx, next.placeId, place?.country_code ?? '', next.lat, next.lng);
+  }
+  await resumeTownSteps(env, ctx, now);
+}
+
+/** After a container reports: the next in line starts without waiting for the cron. */
+function dispatchNext(env: Env, ctx: ExecutionContext | undefined): Promise<void> {
+  return afterResponse(ctx, dispatchTownWork(env, ctx, Date.now()).catch(error => {
+    console.warn('town dispatch failed', error instanceof Error ? error.message : 'unknown');
+  }));
 }
 
 /**
@@ -2216,7 +2251,13 @@ function triggerBuild(
     // Keep it alive via waitUntil below, and make a startup failure retryable
     // instead of stranding the Place/country in its in-progress state.
     console.error('[extraction] Container failed to start', { mode, target, error: String(error) });
+    if (mode === 'town-steps') await releaseSteps(env.REGISTRY_DB, target).catch(() => {});
     if (mode === 'place') {
+      // KAN-609: no free container. It waits in line and stays 'building'.
+      const queued = extraEnv.PLACE_LAT
+        && await queueBuild(env.REGISTRY_DB, target, extraEnv.PLACE_LAT, extraEnv.PLACE_LNG, Date.now())
+          .then(() => true, () => false);
+      if (queued) return;
       await env.REGISTRY_DB.prepare(
         "UPDATE place SET status = 'none' WHERE place_id = ? AND status = 'mapping' AND build_id IS NULL",
       ).bind(target).run();
@@ -2325,11 +2366,11 @@ async function startPlaceMapping(
   if (result.meta.changes === 1) {
     // KAN-605: the build starts around whoever asked. Three decimals (~100 m)
     // is enough to centre a 500 m box and says less about where they stand.
-    triggerBuild(env, ctx, 'place', place.place_id, undefined, undefined, {
-      PLACE_LAT: at.lat.toFixed(3),
-      PLACE_LNG: at.lng.toFixed(3),
-      PLACE_COUNTRY: place.country_code ?? '',
-    });
+    const lat = at.lat.toFixed(3);
+    const lng = at.lng.toFixed(3);
+    // A line that cannot be read never stops a town from being built.
+    const now = await claimBuild(env.REGISTRY_DB, place.place_id, lat, lng, Date.now()).catch(() => true);
+    if (now) startTownBuild(env, ctx, place.place_id, place.country_code ?? '', lat, lng);
     return { ...place, status: 'mapping' };
   }
   // Lost the race — another concurrent request already promoted it (or it
@@ -2358,8 +2399,8 @@ export default {
     await resumeAreaImport(env, ctx, now).catch(error => {
       console.warn('area import resume failed', error instanceof Error ? error.message : 'unknown');
     });
-    await resumeTownSteps(env, ctx, now).catch(error => {
-      console.warn('town steps resume failed', error instanceof Error ? error.message : 'unknown');
+    await dispatchTownWork(env, ctx, now).catch(error => {
+      console.warn('town dispatch failed', error instanceof Error ? error.message : 'unknown');
     });
     for (const country of await countriesAwaitingBatch(env, now)) {
       if (!country.active_run_id) continue;
@@ -2871,7 +2912,11 @@ export default {
       // preserves. Reverting to 'none' (not leaving 'mapping') means a
       // future zero-check naturally retries it — no separate retry queue
       // needed.
+      // KAN-609: this build's container is free again.
+      await releaseBuild(env.REGISTRY_DB, body.cityId).catch(() => {});
+      if (body.stepsDone === true) await releaseSteps(env.REGISTRY_DB, body.cityId).catch(() => {});
       if (body.status === 'failed') {
+        await dispatchNext(env, ctx);
         const place = await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?')
           .bind(body.cityId).first<PlaceRow>();
         if (place) {
@@ -2963,6 +3008,7 @@ export default {
         });
       }
       await dropReplacedExport(env, body.cityId, before?.build_id, body.buildId);
+      await dispatchNext(env, ctx);
       // The phones waiting for this town are told when it is ready and when its
       // steps are in.
       if (before && (before.status !== 'mapped' || body.stepsDone === true)) {
@@ -2997,6 +3043,19 @@ export default {
     // Place's last-good state untouched. No build_log row to close out
     // here — the Containers dashboard's own logs are the diagnosable
     // record for a failure this early.
+    // KAN-609: the steps stepped aside for a new town.
+    if (url.pathname === '/internal/steps-paused' && request.method === 'POST') {
+      const internalAuthError = authenticateInternal(request, env);
+      if (internalAuthError) return internalAuthError;
+      const body = await request.json<{ cityId?: unknown }>();
+      if (typeof body.cityId !== 'string' || body.cityId.trim() === '') {
+        return json({ error: 'cityId must be a non-empty string' }, 400);
+      }
+      await pauseSteps(env.REGISTRY_DB, body.cityId);
+      await dispatchNext(env, ctx);
+      return json({ ok: true });
+    }
+
     // KAN-609: more of a town is in D1; the phones waiting for it are told.
     if (url.pathname === '/internal/build-stage' && request.method === 'POST') {
       const internalAuthError = authenticateInternal(request, env);
@@ -3027,6 +3086,9 @@ export default {
           error: typeof body.error === 'string' ? body.error.slice(0, 1_000) : 'unknown',
         });
       }
+      await releaseBuild(env.REGISTRY_DB, body.cityId).catch(() => {});
+      await releaseSteps(env.REGISTRY_DB, body.cityId).catch(() => {});
+      await dispatchNext(env, ctx);
       const place = await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?')
         .bind(body.cityId).first<PlaceRow>();
       if (place && place.build_id === null) {

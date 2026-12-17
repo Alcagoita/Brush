@@ -63,6 +63,14 @@ class RunTest(unittest.TestCase):
         with mock.patch.object(town_steps, 'd1_client', d1):
             town_steps.run('osm-relation-1', 'ES', BBOX, (stages if stages is not None else []).append, steps)
 
+    def test_it_stops_between_steps_when_a_new_town_is_waiting(self):
+        order, d1 = [], FakeD1()
+        with mock.patch.object(town_steps, 'd1_client', d1):
+            done = town_steps.run('osm-relation-1', 'ES', BBOX, lambda name: None,
+                                  (('one', lambda t: order.append(1) or 'a'), ('two', lambda t: order.append(2) or 'b')),
+                                  should_pause=lambda: bool(order))
+        self.assertEqual((done, order, d1.finished), (False, [1], ['one']))
+
     def test_the_app_is_told_after_each_step(self):
         told = []
         with mock.patch.object(town_steps, 'd1_client', FakeD1()):

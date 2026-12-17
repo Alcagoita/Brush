@@ -287,8 +287,8 @@ def map_place(place_id):
         else:
             worker_client.place_failed(place_id, stage, type(error).__name__)
         raise
-    # KAN-609: the town is ready and stays ready. The steps only add to it.
-    run_steps(place_id, build_id, country_code, bbox)
+    # KAN-609: the town is ready and stays ready. The Worker runs its steps
+    # once every waiting town has its Overture places.
     return {'build_id': build_id, 'rows_loaded': rows_loaded, 'staged': staged, 'decisions': decisions}
 
 
@@ -304,6 +304,19 @@ def release_sources(place_id, build_id):
         print(f'[overture_place] {place_id}: files not deleted: {error}')
 
 
+# A `building` row older than this belongs to a container that died.
+BUILD_STALE_MIN = 30
+
+
+def new_town_waiting():
+    """KAN-609: whether a town is being built or waiting; the steps step aside."""
+    cutoff = (datetime.datetime.now(datetime.timezone.utc)
+              - datetime.timedelta(minutes=BUILD_STALE_MIN)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+    return bool(d1_client.select(
+        "SELECT 1 FROM town_event WHERE event_id LIKE 'build-wait:%' "
+        f"OR (event_id LIKE 'building:%' AND sent_at > '{cutoff}') LIMIT 1"))
+
+
 def run_steps(place_id, build_id, country_code, bbox=None):
     """The steps a ready town still lacks, then its export again. A failure is
     recorded on the town, which stays ready; the Worker tries again later."""
@@ -315,8 +328,11 @@ def run_steps(place_id, build_id, country_code, bbox=None):
 
     try:
         bbox = bbox or nominatim_client.lookup_place(place_id)[0]
-        town_steps.run(place_id, country_code, bbox, on_step,
-                       on_done=lambda: worker_client.build_stage(place_id))
+        if not town_steps.run(place_id, country_code, bbox, on_step,
+                              on_done=lambda: worker_client.build_stage(place_id),
+                              should_pause=new_town_waiting):
+            worker_client.steps_paused(place_id)
+            return
         stage = 'step_export'
         rows_loaded, extent = export_place(place_id, build_id, bbox)
         stage = 'step_report'

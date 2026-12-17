@@ -376,17 +376,21 @@ def country_done(country_code):
         'AND completed_at IS NOT NULL'))
 
 
-def run(place_id, country_code, bbox, on_step, steps=None, on_done=None):
+def run(place_id, country_code, bbox, on_step, steps=None, on_done=None, should_pause=None):
     """Run what the town still lacks. `on_step` names the stage, for the
-    failure report. An exception leaves the finished steps recorded."""
+    failure report. An exception leaves the finished steps recorded. Returns
+    False when it stopped early because `should_pause` said so."""
     if country_done(country_code):
-        return
+        return True
     finished = {r['step'] for r in d1_client.select(
         f'SELECT step FROM place_step WHERE place_id = {sql_escape(place_id)}')}
     town = None
     for name, step in steps or STEPS:
         if name in finished:
             continue
+        if should_pause and should_pause():
+            print(f'[town_steps] {place_id}: paused before {name}, a new town is waiting')
+            return False
         on_step(f'step_{name}')
         town = town or Town(place_id, country_code, bbox)
         note = step(town)
@@ -396,3 +400,4 @@ def run(place_id, country_code, bbox, on_step, steps=None, on_done=None):
         print(f'[town_steps] {place_id}: {name} finished ({note})')
         if on_done:
             on_done()
+    return True

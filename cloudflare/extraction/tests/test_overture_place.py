@@ -73,6 +73,9 @@ class FakeWorker:
     def __init__(self):
         self.complete, self.failed, self.build_failed_calls, self.stages = [], [], [], []
 
+    def steps_paused(self, place_id):
+        self.paused = place_id
+
     def build_stage(self, place_id):
         self.stages.append(place_id)
 
@@ -146,7 +149,7 @@ class _Patched:
         self.saved['lookup_place'] = overture_place.nominatim_client.lookup_place
         # KAN-609: the steps have their own tests (test_town_steps.py).
         self.saved['town_steps'] = overture_place.town_steps.run
-        overture_place.town_steps.run = lambda *a, **k: self.step_calls.append(a)
+        overture_place.town_steps.run = lambda *a, **k: self.step_calls.append(a) or True
         overture_place.nominatim_client.lookup_place = lambda place_id: (TOWN, 'PT')
         if self.load_fn:
             self.saved['load'] = overture_place.load_overture_candidates.load
@@ -239,8 +242,7 @@ class MapPlaceTest(unittest.TestCase):
         keys = [f'overture-place-sources/osm-relation-1/{build_id}-{radius}.csv' for radius in (500, 5000, 'place')]
         self.assertEqual(self.calls['load'], keys, 'overrides key on the Place archive')
         self.assertEqual(self.calls['promote'], keys)
-        self.assertEqual([k for _, k in self.r2.uploads], [*keys, *[f'exports/osm-relation-1/{build_id}.sqlite'] * 2],
-                         'the export, then again with what the steps added')
+        self.assertEqual([k for _, k in self.r2.uploads], [*keys, f'exports/osm-relation-1/{build_id}.sqlite'])
         self.assertTrue(any('INSERT INTO build_log' in s and "'overture_places'" in s for s in self.d1.executed))
         done = self.worker.complete[0]
         self.assertEqual((done['place_id'], done['build_id'], done['rows_loaded'], done['r2_key']),
@@ -252,17 +254,24 @@ class MapPlaceTest(unittest.TestCase):
             overture_place.map_place('osm-relation-1')
         self.assertEqual(self.worker.stages, ['osm-relation-1', 'osm-relation-1'])
 
+    def run_steps(self):
+        overture_place.run_steps('osm-relation-1', 'b1', 'PT', TOWN)
+
     def test_the_raw_files_go_only_once_the_steps_are_in(self):
         with _Patched(**self.patch):
-            build_id = overture_place.map_place('osm-relation-1')['build_id']
-        self.assertEqual(self.r2.deleted, [f'overture-place-sources/osm-relation-1/{build_id}-{step}.csv'
+            overture_place.map_place('osm-relation-1')
+            self.assertEqual(self.r2.deleted, [])
+            self.run_steps()
+        self.assertEqual(self.r2.deleted, [f'overture-place-sources/osm-relation-1/b1-{step}.csv'
                                            for step in (500, 5000, 'place')])
 
-    def test_a_failed_step_keeps_every_file(self):
+    def test_the_steps_pause_for_a_new_town_and_keep_every_file(self):
         with _Patched(**self.patch):
-            overture_place.town_steps.run = mock.Mock(side_effect=RuntimeError('step'))
-            overture_place.map_place('osm-relation-1')
-        self.assertEqual(self.r2.deleted, [])
+            overture_place.town_steps.run = lambda *a, should_pause=None, **k: not should_pause()
+            with mock.patch.object(overture_place, 'new_town_waiting', lambda: True):
+                self.run_steps()
+        self.assertEqual(self.worker.paused, 'osm-relation-1')
+        self.assertEqual((self.worker.complete, self.r2.deleted), ([], []))
 
     def test_each_pull_is_served_before_the_next_one_starts(self):
         order = []
@@ -312,19 +321,16 @@ class MapPlaceTest(unittest.TestCase):
             raise RuntimeError('all Overpass endpoints failed')
         with _Patched(**self.patch):
             overture_place.town_steps.run = steps
-            overture_place.map_place('osm-relation-1')
-        self.assertEqual(len(self.worker.complete), 1)
+            self.run_steps()
         self.assertEqual(self.worker.build_failed_calls, [])
         self.assertEqual(self.worker.failed[0][0], 'osm-relation-1')
         self.assertIn('Overpass', self.worker.failed[0][2])
+        self.assertEqual(self.r2.deleted, [])
 
-    def test_the_town_is_reported_ready_before_the_steps_run(self):
-        seen = []
-        with _Patched(**self.patch):
-            overture_place.town_steps.run = lambda *a, **k: seen.append(len(self.worker.complete))
+    def test_a_build_reports_the_town_ready_and_leaves_the_steps_to_the_worker(self):
+        with _Patched(**self.patch) as patched:
             overture_place.map_place('osm-relation-1')
-        self.assertEqual(seen, [1])
-        self.assertEqual(len(self.worker.complete), 2, 'reported again once the steps are in')
+        self.assertEqual((len(self.worker.complete), patched.step_calls), (1, []))
 
     def test_a_place_build_writes_no_osm_poi(self):
         # KAN-454: nothing a Place build executes touches osm_poi — the
