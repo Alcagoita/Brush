@@ -7,7 +7,7 @@ const start = vi.fn(async (_options: unknown) => {});
 vi.mock('@cloudflare/containers', () => ({ getContainer: () => ({ start }), Container: class {} }));
 
 import { MAX_TOWN_BUILDS, claimBuild, pauseSteps, queueBuild, releaseBuild, releaseSteps } from '../buildQueue';
-import { dispatchTownWork, dropReplacedExport, keptCopy, resumeTownSteps, type Env } from '../index';
+import { dispatchTownWork, dropReplacedExport, keptCopy, resumeAreaImport, resumeTownSteps, type Env } from '../index';
 
 /** KAN-609. A ready town whose step failed gets it run again, a few times. */
 
@@ -129,6 +129,53 @@ describe('a town keeps one download', () => {
 
 describe('the waiting line for new towns', () => {
   beforeEach(() => start.mockClear());
+
+  it('lets only one of two towns take the last container', async () => {
+    const { env, db } = registry('none', null);
+    for (const id of ['a', 'b']) await claimBuild(env.REGISTRY_DB, id, '1', '2', NOW);
+    const both = await Promise.all(['x', 'y'].map(id => claimBuild(env.REGISTRY_DB, id, '1', '2', NOW)));
+    expect(both.filter(Boolean)).toHaveLength(1);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM town_event WHERE event_id LIKE 'building:%'").get()).toEqual({ n: 3 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM town_event WHERE event_id LIKE 'build-wait:%'").get()).toEqual({ n: 1 });
+  });
+
+  it('puts a town back in line when its claim cannot be made', async () => {
+    const { env, db } = registry('none', null);
+    await queueBuild(env.REGISTRY_DB, 'town', '38.996', '-3.372', NOW);
+    const real = env.REGISTRY_DB;
+    let failed = false;
+    const flaky = {
+      ...real,
+      prepare: (sql: string) => {
+        if (!failed && sql.includes("LIKE 'building:%' AND sent_at > ?3")) {
+          failed = true;
+          return { bind: () => ({ run: async () => { throw new Error('D1 down'); } }) };
+        }
+        return real.prepare(sql);
+      },
+    } as unknown as Env['REGISTRY_DB'];
+    await expect(dispatchTownWork({ ...env, REGISTRY_DB: flaky }, undefined, NOW)).rejects.toThrow('D1 down');
+    expect(db.prepare("SELECT event_id FROM town_event WHERE event_id LIKE 'build-wait:%'").get())
+      .toEqual({ event_id: 'build-wait:town:38.996:-3.372' });
+    await dispatchTownWork(env, undefined, NOW + MINUTE);
+    expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks again for an import whose container never started', async () => {
+    const { env, db } = registry('mapped', null);
+    db.exec(readFileSync(join(__dirname, '..', '..', 'migrations', '0136_kan609_town_steps.sql'), 'utf8')
+      .match(/CREATE TABLE IF NOT EXISTS area_import[\s\S]*?\);/)![0]);
+    db.prepare('INSERT INTO town_event (event_id, sent_at) VALUES (?, ?)').run('import-wanted:town', at(NOW - HOUR));
+    start.mockRejectedValueOnce(new Error('no container'));
+    const waiting: Promise<unknown>[] = [];
+    const ctx = { waitUntil: (p: Promise<unknown>) => { waiting.push(p); } } as unknown as ExecutionContext;
+    const night = Date.parse('2026-12-16T01:00:00.000Z');
+    await resumeAreaImport({ ...env, AREA_IMPORT: 'on' } as Env, ctx, night);
+    await Promise.all(waiting);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(db.prepare("SELECT event_id FROM town_event WHERE event_id LIKE 'import-wanted:%'").get())
+      .toEqual({ event_id: 'import-wanted:town' });
+  });
 
   it('takes three at once, keeps the fourth waiting and starts it when one ends', async () => {
     const { env } = registry('none', null);

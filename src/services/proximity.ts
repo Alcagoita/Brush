@@ -223,6 +223,11 @@ let _lastPoiSearchFirstPlaces = false;
 let _lastPoiSearchCoverageStatus: PoiCoverageStatus | undefined;
 
 /** Source/coverage state behind the most recent search tick, plus a freshly-derived (never stored) degraded flag. Null fields mean no search has completed yet this session. */
+/** KAN-609: a search is running now, so another asked for meanwhile would do nothing. */
+export function isProximitySearchRunning(): boolean {
+  return _isSearching;
+}
+
 export function getLastPoiSearchState(): { source: PoiSearchSource | null; coverageStatus: PoiCoverageStatus | undefined; degraded: boolean; firstPlaces: boolean } {
   return {
     firstPlaces: _lastPoiSearchFirstPlaces,

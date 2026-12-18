@@ -333,13 +333,18 @@ def run_steps(place_id, build_id, country_code, bbox=None):
                               should_pause=new_town_waiting):
             worker_client.steps_paused(place_id)
             return
+        # The steps changed what is served, so the export is a new version with
+        # its own id: a phone holding the old file sees the id change and
+        # downloads again. The Worker moves the town to it only from `build_id`.
         stage = 'step_export'
-        rows_loaded, extent = export_place(place_id, build_id, bbox)
+        export_id = str(uuid.uuid4())
+        open_build(place_id, export_id, datetime.datetime.now(datetime.timezone.utc).isoformat())
+        rows_loaded, extent = export_place(place_id, export_id, bbox)
         stage = 'step_report'
         # Again: it clears an earlier failure and records what is served now.
         worker_client.build_complete(
-            place_id=place_id, build_id=build_id, rows_loaded=rows_loaded,
-            rows_skipped=0, r2_key='', extent=extent, steps_done=True)
+            place_id=place_id, build_id=export_id, rows_loaded=rows_loaded,
+            rows_skipped=0, r2_key='', extent=extent, steps_done=True, based_on=build_id)
         release_sources(place_id, build_id)
     except Exception as error:
         traceback.print_exc()

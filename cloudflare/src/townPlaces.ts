@@ -89,7 +89,11 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
   }
 
   async holdsPlaces(): Promise<boolean> {
-    return (await this.ctx.storage.list({ prefix: 'type:' })).size > 0;
+    // An empty answer is kept too (no repeat calls); it holds no place.
+    for (const stored of (await this.ctx.storage.list<StoredType>({ prefix: 'type:' })).values()) {
+      if (stored.places.length > 0) return true;
+    }
+    return false;
   }
 
   /**

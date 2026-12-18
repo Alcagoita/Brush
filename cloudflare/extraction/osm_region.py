@@ -38,21 +38,34 @@ def _area(ring):
 
 
 def pick(index, bbox):
-    """(region id, file address): the smallest file that holds the town's centre."""
+    """(region id, file address): the smallest file that holds the whole town,
+    its four corners and its centre. A town on a region's edge takes the
+    larger file around both, so none of its places is left out. If no file
+    holds every corner (a bbox reaching out to sea), the smallest holding the
+    centre."""
     min_lat, max_lat, min_lng, max_lng = bbox
     lat, lng = (min_lat + max_lat) / 2, (min_lng + max_lng) / 2
-    found = []
+    points = [(lng, lat), (min_lng, min_lat), (min_lng, max_lat), (max_lng, min_lat), (max_lng, max_lat)]
+    whole, centre = [], []
     for feature in index['features']:
         properties, geometry = feature['properties'], feature.get('geometry')
         url = (properties.get('urls') or {}).get('pbf')
         if not url or not geometry:
             continue
         outer, holes = _rings(geometry)
-        if any(_inside(lng, lat, r) for r in outer) and not any(_inside(lng, lat, r) for r in holes):
-            found.append((sum(map(_area, outer)), properties['id'], url))
-    if not found:
+
+        def holds(x, y):
+            return any(_inside(x, y, r) for r in outer) and not any(_inside(x, y, r) for r in holes)
+
+        if not holds(lng, lat):
+            continue
+        entry = (sum(map(_area, outer)), properties['id'], url)
+        centre.append(entry)
+        if all(holds(x, y) for x, y in points):
+            whole.append(entry)
+    if not centre:
         raise RuntimeError(f'no OpenStreetMap region file covers {lat:.3f},{lng:.3f}')
-    return min(found)[1:]
+    return min(whole or centre)[1:]
 
 
 def _download(url, path):
@@ -104,7 +117,9 @@ def read(path, bbox, wanted, keys):
                  .with_areas(osmium.filter.KeyFilter(*keys)).with_filter(osmium.filter.KeyFilter(*keys)))
     elements = []
     for obj in processor:
-        if not (obj.is_node() or obj.is_area()):
+        # A closed way comes again as an area; an open one (a river) only as a way.
+        open_way = obj.is_way() and not obj.is_closed()
+        if not (obj.is_node() or obj.is_area() or open_way):
             continue
         tags = {t.k: t.v for t in obj.tags}
         if not wanted(tags):
@@ -114,7 +129,10 @@ def read(path, bbox, wanted, keys):
                 if within(obj.lat, obj.lon):
                     elements.append({'type': 'node', 'id': obj.id, 'lat': obj.lat, 'lon': obj.lon, 'tags': tags})
                 continue
-            rings = [[{'lat': n.lat, 'lon': n.lon} for n in ring] for ring in obj.outer_rings()]
+            if open_way:
+                rings = [[{'lat': n.lat, 'lon': n.lon} for n in obj.nodes]]
+            else:
+                rings = [[{'lat': n.lat, 'lon': n.lon} for n in ring] for ring in obj.outer_rings()]
         except osmium.InvalidLocationError:
             continue
         points = [p for ring in rings for p in ring]
@@ -124,7 +142,8 @@ def read(path, bbox, wanted, keys):
         lng = sum(p['lon'] for p in points) / len(points)
         if not within(lat, lng):
             continue
-        element = {'type': 'way' if obj.from_way() else 'relation', 'id': obj.orig_id(),
+        element = {'type': 'way' if open_way or obj.from_way() else 'relation',
+                   'id': obj.id if open_way else obj.orig_id(),
                    'center': {'lat': lat, 'lon': lng}, 'tags': tags}
         if tags.get('shop') == 'mall':
             if element['type'] == 'way':

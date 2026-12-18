@@ -9,15 +9,17 @@ import { renderHook, act } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 
 const mockCheckAreaCoverage = jest.fn();
-const mockPoiSearchState = jest.fn<{ source: 'cloudflare' | 'osm' | 'cache' | null }, []>(
+const mockPoiSearchState = jest.fn<{ source: 'cloudflare' | 'osm' | 'cache' | null; firstPlaces?: boolean }, []>(
   () => ({ source: 'osm' }),
 );
+const mockSearchRunning = jest.fn(() => false);
 
 jest.mock('../../src/services/maps', () => ({
   checkAreaCoverage: (...a: unknown[]) => mockCheckAreaCoverage(...a),
 }));
 jest.mock('../../src/services/proximity', () => ({
   getLastPoiSearchState: () => mockPoiSearchState(),
+  isProximitySearchRunning: () => mockSearchRunning(),
 }));
 
 let townReady: (() => void) | undefined;
@@ -25,7 +27,7 @@ jest.mock('../../src/services/townReady', () => ({
   onTownReady: (cb: () => void) => { townReady = cb; return () => {}; },
 }));
 
-import { useAreaCoverageNotice, RETRY_FALLBACK_MS } from '../../src/hooks/useAreaCoverageNotice';
+import { useAreaCoverageNotice, READY_WAIT_MS, RETRY_FALLBACK_MS } from '../../src/hooks/useAreaCoverageNotice';
 
 const HERE = { lat: 38.72, lng: -9.14 };
 
@@ -39,6 +41,7 @@ let appStateHandler: ((s: string) => void) | undefined;
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockSearchRunning.mockReturnValue(false);
   jest.useFakeTimers();
   appStateHandler = undefined;
   jest.spyOn(AppState, 'addEventListener').mockImplementation(((_e: string, cb: (s: string) => void) => {
@@ -197,10 +200,43 @@ describe('a town being built (KAN-609)', () => {
     expect(mockCheckAreaCoverage).toHaveBeenCalledTimes(1);
   });
 
-  it('refreshes when the server says the town is ready', async () => {
+  it('refreshes when the server says the town is ready, and the held places give way', async () => {
+    mockPoiSearchState.mockReturnValue({ source: 'cloudflare', firstPlaces: true });
+    let finish: (ok: boolean) => void = () => {};
+    const refresh = jest.fn(() => new Promise<boolean>(r => { finish = r; }));
+    const { result, rerender } = renderNotice(refresh);
+    expect(result.current.notice).toBe('nearestOnly');
+    await act(async () => { townReady?.(); });
+    expect(refresh).toHaveBeenCalledTimes(1);
+    // The fresh search lands: our places replace the held ones.
+    mockPoiSearchState.mockReturnValue({ source: 'cloudflare', firstPlaces: false });
+    await act(async () => { finish(true); });
+    rerender({});   // Today re-renders with the new places, as it does on every search
+    expect(result.current.notice).toBeNull();
+    await act(async () => { jest.advanceTimersByTime(RETRY_FALLBACK_MS * 2); });
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits for a search already running, then refreshes', async () => {
+    mockSearchRunning.mockReturnValue(true);
+    const { refresh } = renderNotice();
+    await act(async () => {});
+    await act(async () => { townReady?.(); });
+    expect(refresh).not.toHaveBeenCalled();
+    mockSearchRunning.mockReturnValue(false);
+    await act(async () => { jest.advanceTimersByTime(READY_WAIT_MS); });
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('tries once more when the ready refresh still leaves only the held places', async () => {
+    mockPoiSearchState.mockReturnValue({ source: 'cloudflare', firstPlaces: true });
     const { refresh } = renderNotice();
     await act(async () => {});
     await act(async () => { townReady?.(); });
     expect(refresh).toHaveBeenCalledTimes(1);
+    await act(async () => { jest.advanceTimersByTime(RETRY_FALLBACK_MS); });
+    expect(refresh).toHaveBeenCalledTimes(2);
+    await act(async () => { jest.advanceTimersByTime(RETRY_FALLBACK_MS * 5); });
+    expect(refresh).toHaveBeenCalledTimes(2);
   });
 });

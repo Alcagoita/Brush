@@ -31,6 +31,17 @@ class PickTest(unittest.TestCase):
     def test_the_smallest_file_holding_the_centre_wins(self):
         self.assertEqual(osm_region.pick(INDEX, BBOX), ('mancha', 'https://x/mancha.pbf'))
 
+    def test_a_town_on_a_region_edge_takes_the_file_around_all_of_it(self):
+        # Centre inside 'madrid', north-east corner outside it: 'mancha' does not
+        # hold the corner either, so the smallest file holding all of it is Spain.
+        edge = (40.0, 41.3, -3.2, -2.9)
+        self.assertEqual(osm_region.pick(INDEX, edge), ('spain', 'https://x/spain.pbf'))
+
+    def test_a_town_reaching_out_to_sea_takes_the_file_holding_its_centre(self):
+        # Corners beyond every file: the centre's smallest file still serves.
+        self.assertEqual(osm_region.pick(INDEX, (38.98, 39.02, -3.40, 50)),
+                         ('europe', 'https://x/europe.pbf'))
+
     def test_a_town_no_file_covers_is_an_error(self):
         with self.assertRaises(RuntimeError):
             osm_region.pick(INDEX, (0, 0.1, 100, 100.1))
@@ -75,15 +86,23 @@ class RegionFileTest(unittest.TestCase):
 
 
 class Obj:
-    def __init__(self, tags, lat=None, lon=None, ring=None, way=True, oid=1):
+    def __init__(self, tags, lat=None, lon=None, ring=None, way=True, oid=1, line=None):
         self.tags = [types.SimpleNamespace(k=k, v=v) for k, v in tags.items()]
         self.lat, self.lon, self.id, self._ring, self._way, self._oid = lat, lon, oid, ring, way, oid
+        self._line = line
+        self.nodes = [types.SimpleNamespace(lat=a, lon=b) for a, b in line or []]
 
     def is_node(self):
-        return self._ring is None
+        return self._ring is None and self._line is None
 
     def is_area(self):
         return self._ring is not None
+
+    def is_way(self):
+        return self._line is not None
+
+    def is_closed(self):
+        return bool(self._line) and self._line[0] == self._line[-1]
 
     def outer_rings(self):
         return [[types.SimpleNamespace(lat=a, lon=b) for a, b in self._ring]]
@@ -104,6 +123,8 @@ class ReadTest(unittest.TestCase):
             Obj({'amenity': 'bench'}, 39.0, -3.37, oid=3),
             Obj({'shop': 'mall', 'name': 'El Centro'}, ring=ring, oid=4),
             Obj({'shop': 'mall'}, ring=ring, oid=5),
+            # An open way: a river through the town is a place to visit.
+            Obj({'waterway': 'river', 'name': 'Río Azuer'}, line=[(38.99, -3.38), (39.01, -3.36)], oid=6),
         ]
         chain = mock.MagicMock()
         chain.with_locations.return_value.with_areas.return_value.with_filter.return_value = objects
@@ -114,7 +135,8 @@ class ReadTest(unittest.TestCase):
             food, money, outings, malls = osm_town.fetch(BBOX)
         self.assertEqual([r['id'] for r in food], ['node/1'])
         self.assertEqual([m['venue_id'] for m in malls], ['osm-way-4'])
-        self.assertEqual((money, outings), ([], []))
+        self.assertEqual(money, [])
+        self.assertEqual([(o['id'], o['lat'], o['lng']) for o in outings], [('way/6', 39.0, -3.37)])
 
 
 if __name__ == '__main__':

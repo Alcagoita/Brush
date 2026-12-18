@@ -309,6 +309,48 @@ describe('KAN-610 emails', () => {
     expect(message.text).toContain('promote_town');
   });
 
+  describe('KAN-609 the steps publish a new version of the town', () => {
+    function stepsEnv(db: Db) {
+      const deleted: string[] = [];
+      const { send, extra } = mailer();
+      const env = envFor(db, { ...extra, POI_EXPORTS: { delete: async (key: string) => { deleted.push(key); } } } as never);
+      return { env, deleted, send };
+    }
+    const owed = (db: Db) => db.prepare("SELECT 1 AS owed FROM town_event WHERE event_id = 'steps-owed:osm-relation-1'").get();
+    const pointer = (db: Db) => db.prepare("SELECT build_id FROM place WHERE place_id = 'osm-relation-1'").get();
+
+    it('owes the steps from the moment the town is ready, then moves the town to their export', async () => {
+      const db = registry();
+      buildingTown(db);
+      const { env, deleted, send } = stepsEnv(db);
+      await internal(env, '/internal/build-complete', { cityId: 'osm-relation-1', buildId: 'b1', rowsLoaded: 10, status: 'ready' });
+      expect(owed(db)).toEqual({ owed: 1 });
+      db.exec(`INSERT INTO build_log (build_id, place_id, started_at, status, pipeline_version, source)
+               VALUES ('b2', 'osm-relation-1', 't', 'building', 'v', 'overture_places')`);
+      const res = await internal(env, '/internal/build-complete',
+        { cityId: 'osm-relation-1', buildId: 'b2', basedOn: 'b1', stepsDone: true, rowsLoaded: 12, status: 'ready' });
+      expect(await res.json()).toEqual({ ok: true });
+      expect(pointer(db)).toEqual({ build_id: 'b2' });
+      expect(owed(db)).toBeUndefined();
+      expect(deleted).toEqual(['exports/osm-relation-1/b1.sqlite']);
+      expect(send).toHaveBeenCalledTimes(1);   // ready once, not again for the steps
+    });
+
+    it('never moves the town back from a newer build', async () => {
+      const db = registry();
+      buildingTown(db);
+      const { env, deleted } = stepsEnv(db);
+      await internal(env, '/internal/build-complete', { cityId: 'osm-relation-1', buildId: 'b1', rowsLoaded: 10, status: 'ready' });
+      db.exec("UPDATE place SET build_id = 'b3' WHERE place_id = 'osm-relation-1'");
+      const res = await internal(env, '/internal/build-complete',
+        { cityId: 'osm-relation-1', buildId: 'b2', basedOn: 'b1', stepsDone: true, rowsLoaded: 12, status: 'ready' });
+      expect(await res.json()).toEqual({ ok: true, superseded: true });
+      expect(pointer(db)).toEqual({ build_id: 'b3' });
+      expect(deleted).toEqual(['exports/osm-relation-1/b2.sqlite']);
+      expect(owed(db)).toEqual({ owed: 1 });   // run again on b3
+    });
+  });
+
   it('clears the stopped step when the town builds', async () => {
     const db = registry();
     buildingTown(db);
@@ -390,6 +432,7 @@ describe('KAN-609 a search inside an imported area', () => {
     const waiting: Promise<unknown>[] = [];
     db.exec(readFileSync(join(__dirname, '..', '..', 'type_relation_schema.sql'), 'utf8'));
     const env = envFor(db);
+    env.AREA_IMPORT = 'on';
     env.NOMINATIM_RESOLVER = { getByName: () => ({ resolve: async () => ({ placeId: 'osm-relation-8', placeKind: 'town', name: 'Daimiel', countryCode: 'ES', countryName: 'Spain' }) }) } as never;
     const ctx = { waitUntil: (p: Promise<unknown>) => { waiting.push(p); }, passThroughOnException: () => {} } as unknown as ExecutionContext;
     const res = await worker.fetch(new Request('https://x.test/poi/nearby', {
@@ -406,6 +449,13 @@ describe('KAN-609 a search inside an imported area', () => {
     db.exec(`INSERT INTO area_import (scope_key, country_code, place_id, status, min_lat, max_lat, min_lng, max_lng, updated_at)
              VALUES ('ES', 'ES', 'osm-relation-1', 'done', 36, 44, -10, 4, 't')`);
     expect(await search(db)).toEqual({ status: 'mapping' });
+  });
+
+  it('starts nothing from an import that stopped (the database is full)', async () => {
+    const db = registry();
+    db.exec(`INSERT INTO area_import (scope_key, country_code, place_id, status, min_lat, max_lat, min_lng, max_lng, updated_at)
+             VALUES ('ES', 'ES', 'osm-relation-1', 'stopped', 36, 44, -10, 4, 't')`);
+    expect(await search(db)).toBeUndefined();
   });
 
   it('does nothing outside an imported area', async () => {

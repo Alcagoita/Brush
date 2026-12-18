@@ -265,6 +265,15 @@ class MapPlaceTest(unittest.TestCase):
         self.assertEqual(self.r2.deleted, [f'overture-place-sources/osm-relation-1/b1-{step}.csv'
                                            for step in (500, 5000, 'place')])
 
+    def test_the_steps_publish_a_new_version_of_the_build_they_ran_on(self):
+        with _Patched(**self.patch):
+            self.run_steps()
+        done = self.worker.complete[-1]
+        self.assertNotEqual(done['build_id'], 'b1', 'a phone holding b1 must see the id change')
+        self.assertEqual((done['based_on'], done['steps_done']), ('b1', True))
+        self.assertIn(f'exports/osm-relation-1/{done["build_id"]}.sqlite', [k for _, k in self.r2.uploads])
+        self.assertTrue(any('INSERT INTO build_log' in s and done['build_id'] in s for s in self.d1.executed))
+
     def test_the_steps_pause_for_a_new_town_and_keep_every_file(self):
         with _Patched(**self.patch):
             overture_place.town_steps.run = lambda *a, should_pause=None, **k: not should_pause()

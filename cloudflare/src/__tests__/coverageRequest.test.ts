@@ -146,6 +146,10 @@ function createFakeDb(
             const row = countryAuditRows.get(args[0] as string);
             return (row && row.country_code === args[1] ? { build_id: row.build_id } : null) as T | null;
           }
+          // KAN-609: no town in these tests has a first stage in yet.
+          if (trimmed.startsWith('SELECT 1 AS found FROM town_event WHERE event_id = ?')) {
+            return null;
+          }
           throw new Error(`fake D1: unhandled first() query: ${trimmed}`);
         },
         async all<T>(): Promise<{ results: T[] }> {
@@ -396,6 +400,10 @@ function createFakeDb(
           // no-op here, and only needs to not blow up the fake.
           if (/^(DELETE FROM (poi_type|poi_attribute|poi|osm_poi)|UPDATE curated_poi SET)/.test(trimmed)) {
             return { meta: { changes: 0 } };
+          }
+          // KAN-609: the town's steps are owed from the moment it is ready.
+          if (trimmed.startsWith('INSERT OR IGNORE INTO town_event (event_id, sent_at) VALUES (?, ?)')) {
+            return { meta: { changes: 1 } };
           }
           throw new Error(`fake D1: unhandled run() query: ${trimmed}`);
         },

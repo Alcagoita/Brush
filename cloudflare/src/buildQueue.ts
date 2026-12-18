@@ -48,17 +48,35 @@ export async function queueBuild(db: D1Database, placeId: string, lat: string, l
     .bind(`build-wait:${placeId}:${lat}:${lng}`, new Date(now).toISOString()).run();
 }
 
-/** Takes a container for this town, or puts it in the line. True: start it now. */
+/**
+ * Takes a container for this town, or puts it in the line. True: start it now.
+ * The count and the claim are one statement, so two towns arriving together
+ * cannot both take the last container.
+ */
 export async function claimBuild(db: D1Database, placeId: string, lat: string, lng: string, now: number): Promise<boolean> {
-  const busy = (await count(db, 'building:%', since(now, BUILD_STALE_MS)))
-    + (await count(db, 'steps-running:%', since(now, STEPS_STALE_MS)));
-  if (busy >= MAX_TOWN_BUILDS) {
-    await queueBuild(db, placeId, lat, lng, now);
-    return false;
-  }
-  await db.prepare('INSERT OR REPLACE INTO town_event (event_id, sent_at) VALUES (?, ?)')
-    .bind(`building:${placeId}`, new Date(now).toISOString()).run();
-  return true;
+  const claimed = await db.prepare(
+    `INSERT OR REPLACE INTO town_event (event_id, sent_at)
+     SELECT ?1, ?2 WHERE
+       (SELECT COUNT(*) FROM town_event WHERE event_id LIKE 'building:%' AND sent_at > ?3 AND event_id != ?1)
+       + (SELECT COUNT(*) FROM town_event WHERE event_id LIKE 'steps-running:%' AND sent_at > ?4) < ?5`,
+  ).bind(`building:${placeId}`, new Date(now).toISOString(), since(now, BUILD_STALE_MS), since(now, STEPS_STALE_MS),
+    MAX_TOWN_BUILDS).run();
+  if (claimed.meta.changes >= 1) return true;
+  await queueBuild(db, placeId, lat, lng, now);
+  return false;
+}
+
+/**
+ * KAN-609: the one town getting OpenStreetMap. Taken only if no other town
+ * holds it, in one statement. True: this town has it.
+ */
+export async function claimSteps(db: D1Database, placeId: string, now: number): Promise<boolean> {
+  const claimed = await db.prepare(
+    `INSERT OR REPLACE INTO town_event (event_id, sent_at)
+     SELECT ?1, ?2 WHERE NOT EXISTS (
+       SELECT 1 FROM town_event WHERE event_id LIKE 'steps-running:%' AND sent_at > ?3)`,
+  ).bind(`steps-running:${placeId}`, new Date(now).toISOString(), since(now, STEPS_STALE_MS)).run();
+  return claimed.meta.changes >= 1;
 }
 
 /** The town waiting longest, taken off the line. */
