@@ -223,6 +223,14 @@ let _lastPoiSearchFirstPlaces = false;
 let _lastPoiSearchCoverageStatus: PoiCoverageStatus | undefined;
 
 /** Source/coverage state behind the most recent search tick, plus a freshly-derived (never stored) degraded flag. Null fields mean no search has completed yet this session. */
+/**
+ * KAN-609: resolves once no search is running. A search asked for while one
+ * runs does nothing, so a caller that must have its own waits for this first.
+ */
+export async function proximitySearchSettled(): Promise<void> {
+  while (_isSearching) { await _searchEnded; }
+}
+
 export function getLastPoiSearchState(): { source: PoiSearchSource | null; coverageStatus: PoiCoverageStatus | undefined; degraded: boolean; firstPlaces: boolean } {
   return {
     firstPlaces: _lastPoiSearchFirstPlaces,
@@ -247,6 +255,9 @@ const _alertedTodayTypes = new Set<string>();
 
 /** Guards against concurrent search calls. */
 let _isSearching = false;
+/** KAN-609: settles when the running search ends (see proximitySearchSettled). */
+let _searchEnded: Promise<void> = Promise.resolve();
+let _endSearch: () => void = () => {};
 
 /** KAN-236 — the "you've moved beyond cached coverage" toast fires at most once per session. */
 let _offlineUncoveredNoticeShown = false;
@@ -779,6 +790,7 @@ async function runProximitySearch(
 ): Promise<void> {
   if (_isSearching) { return; }
   _isSearching = true;
+  _searchEnded = new Promise(resolve => { _endSearch = resolve; });
 
   try {
     // KAN-516 — one cheap native read per search; Android reports level changes
@@ -1022,6 +1034,7 @@ async function runProximitySearch(
     processProximityTick(uid, tasks, undonePoiTasks, uniquePoiTypes, poiTypesKey, coords, results, answeredFromCache, onUpdate, tickFirstPlaces);
   } finally {
     _isSearching = false;
+    _endSearch();
   }
 }
 
@@ -1354,15 +1367,9 @@ export function getLastSearchCoords(): { lat: number; lng: number } | null {
   return _lastSearchCoords;
 }
 
-/**
- * Is `poiType` currently in the Nearby list — the same hero+grey set
- * NearbyCard renders (anything with ≥1 place within NEARBY_RADIUS_M), not
- * just the single orange-hero type. Used by KAN-279's "Take me there"
- * action so a task showing in the Nearby card's grey ("also close") rows
- * never gets flagged as far away too.
- */
-export function isPoiTypeNearby(poiType: string): boolean {
-  return !!_lastAllPlaces[poiType]?.length;
+/** The places of `poiType` in the Nearby list, for a caller that narrows them further. */
+export function getNearbyPlacesOfType(poiType: string): NearbyPlace[] {
+  return _lastAllPlaces[poiType] ?? [];
 }
 
 /** Reset deduplication state (call on sign-out or day boundary). */
@@ -1376,6 +1383,7 @@ export function resetProximityState(): void {
   _lastAllPlaces          = {};
   _lastSearchCoords       = null;
   _isSearching            = false;
+  _endSearch();
   _alertedTodayTypes.clear();
   _pendingQueue   = [];
   _netInfoUnsubscribe?.();

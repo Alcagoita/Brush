@@ -3,7 +3,9 @@
   "bigCityMinPopulation": 500000,
   "nearestMaxMetres": 150,
   "countries": {
-    "PT": { "townLevel": "county", "note": "Portugal's municipality (concelho) is Overture's `county`; its parishes are `locality`." }
+    "PT": { "townLevel": "county", "note": "Portugal's municipality (concelho) is Overture's `county`; its parishes are `locality`." },
+    "ES": { "townLevel": "locality", "note": "KAN-609. Spain's municipality is Overture's `locality` (Barcelona); its districts are `macrohood`." },
+    "FR": { "townLevel": "locality", "note": "KAN-609. A French commune is Overture's `locality`." }
   },
   "include": [
     { "country": "PT", "name": "Porto" }

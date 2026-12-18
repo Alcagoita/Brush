@@ -182,6 +182,25 @@ describe('TownPlaces', () => {
     expect([...data.keys()].filter(key => key.startsWith('towns:'))).toEqual([]);
   });
 
+  it('holds no places when every answer it kept was empty (KAN-609)', async () => {
+    google(0);
+    const { places } = town();
+    await places.forTypes(['aquarium'], HERE.lat, HERE.lng, 'u1');
+    await expect(places.holdsPlaces()).resolves.toBe(false);
+  });
+
+  it('gives what it holds without ever asking Google (KAN-609)', async () => {
+    const fetch = google(3);
+    const { places } = town();
+    await expect(places.holdsPlaces()).resolves.toBe(false);
+    await places.forTypes(['cafe'], HERE.lat, HERE.lng, 'u1');
+
+    const held = await places.held(['cafe', 'bank']);
+    expect(Object.keys(held)).toEqual(['cafe']);
+    await expect(places.holdsPlaces()).resolves.toBe(true);
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('leaves nothing behind when cleared while a call is in flight', async () => {
     let answer: (response: Response) => void = () => {};
     vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(resolve => { answer = resolve; }));

@@ -324,7 +324,7 @@ describe('TaskRow — far-away indicator (KAN-279)', () => {
 
     fireEvent.press(screen.getByLabelText('Take me to a pharmacy'));
 
-    expect(mockOpenTakeMeThereMaps).toHaveBeenCalledWith('pharmacy');
+    expect(mockOpenTakeMeThereMaps).toHaveBeenCalledWith(expect.objectContaining({ poi: 'pharmacy' }));
     expect(onPress).not.toHaveBeenCalled();
   });
 });

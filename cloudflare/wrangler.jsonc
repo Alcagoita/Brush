@@ -16,7 +16,10 @@
   // google-services.json); it is a var, not a secret, because its job is to
   // reject tokens minted for any OTHER project, not to stay hidden.
   "vars": {
-    "FIREBASE_PROJECT_ID": "brush-away"
+    "FIREBASE_PROJECT_ID": "brush-away",
+    // KAN-609: "on" lets a new town bring in its whole country or state.
+    // Turn it on only on the owner's word.
+    "AREA_IMPORT": "off"
   },
   // Per-uid rate limits, carrying over the exact budgets the retired Firebase
   // proxy enforced in Firestore: 30/min on the read paths, 5/min on coverage

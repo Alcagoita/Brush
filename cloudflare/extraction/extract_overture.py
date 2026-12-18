@@ -178,7 +178,7 @@ def extract_bbox(min_lat, max_lat, min_lng, max_lng, out_path,
     return out_path
 
 
-def extract_country(country_code, out_path, release=OVERTURE_RELEASE):
+def extract_country(country_code, out_path, release=OVERTURE_RELEASE, region=None):
     """Every named Overture place in one country. THE path for a full import.
 
     Mirrors extract.extract_country deliberately: that function pulls a whole
@@ -222,15 +222,45 @@ def extract_country(country_code, out_path, release=OVERTURE_RELEASE):
                    list_transform(sources, lambda s: s.dataset)), '|') AS source_datasets
           FROM read_parquet('{OVERTURE_PLACES % release}')
           WHERE addresses[1].country = ?
+{'            AND addresses[1].region = ?' if region else ''}
             AND names.primary IS NOT NULL
             AND (basic_category IS NULL OR basic_category NOT IN ({excluded}))
             AND (taxonomy.primary IS NULL OR taxonomy.primary NOT IN ({excluded}))
         ) TO {_sql_literal(out_path)} (FORMAT CSV, HEADER)
         """,
-        [country_code.upper()],
+        [country_code.upper()] + ([region] if region else []),
     )
     connection.close()
     return out_path
+
+
+def count_places(country_code, region=None, release=OVERTURE_RELEASE):
+    """How many named places a country, or one of its states, holds (KAN-609)."""
+    connection = _connect()
+    where = 'addresses[1].country = ? AND names.primary IS NOT NULL'
+    if region:
+        where += ' AND addresses[1].region = ?'
+    count = connection.execute(
+        f"SELECT count(*) FROM read_parquet('{OVERTURE_PLACES % release}') WHERE {where}",
+        [country_code.upper()] + ([region] if region else []),
+    ).fetchone()[0]
+    connection.close()
+    return count
+
+
+def town_region(min_lat, max_lat, min_lng, max_lng, country, release=OVERTURE_RELEASE):
+    """(the state most of a town's places name, the share of them naming it)."""
+    connection = _connect()
+    rows = connection.execute(
+        f"""SELECT addresses[1].region, count(*) FROM read_parquet('{OVERTURE_PLACES % release}')
+            WHERE bbox.ymin BETWEEN ? AND ? AND bbox.xmin BETWEEN ? AND ?
+              AND addresses[1].country = ? GROUP BY 1 ORDER BY 2 DESC""",
+        [min_lat, max_lat, min_lng, max_lng, country.upper()],
+    ).fetchall()
+    connection.close()
+    total = sum(n for _, n in rows)
+    named = next(((r, n) for r, n in rows if r), (None, 0))
+    return named[0], (named[1] / total if total else 0.0)
 
 
 def place_bbox(place_id):

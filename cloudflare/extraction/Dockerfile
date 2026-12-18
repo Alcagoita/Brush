@@ -9,9 +9,10 @@
 # that config's comment). Every COPY below is repo-root-relative.
 FROM python:3.12-slim
 
-# httpfs (DuckDB's Iceberg REST support) needs libcurl at runtime.
+# httpfs (DuckDB's Iceberg REST support) needs libcurl at runtime, and the
+# .osm.pbf reader (KAN-609) needs libexpat.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates \
+    ca-certificates libexpat1 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app

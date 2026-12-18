@@ -52,7 +52,8 @@ def _post_patient(path, body, attempts=4):
             time.sleep(min(15 * (attempt + 1), 60))
     raise last_error
 
-def build_complete(place_id, build_id, rows_loaded, rows_skipped, r2_key, extent=None, deduplicated=0):
+def build_complete(place_id, build_id, rows_loaded, rows_skipped, r2_key, extent=None, deduplicated=0, steps_done=False,
+                   based_on=None):
     """extent, when given: {'min_lat','max_lat','min_lng','max_lng'} — the
     Worker writes these onto the Place row (KAN-354 AC3). Omitted (None)
     when classify() loaded zero rows — an empty extent isn't a real one."""
@@ -63,15 +64,33 @@ def build_complete(place_id, build_id, rows_loaded, rows_skipped, r2_key, extent
     }
     if extent is not None:
         body.update(minLat=extent['min_lat'], maxLat=extent['max_lat'], minLng=extent['min_lng'], maxLng=extent['max_lng'])
+    if steps_done:
+        body['stepsDone'] = True
+    if based_on:
+        body['basedOn'] = based_on   # KAN-609: the build the steps ran on
     return _post('/internal/build-complete', body)
 
-def build_failed(place_id, build_id):
-    return _post('/internal/build-complete', {'cityId': place_id, 'buildId': build_id, 'status': 'failed'})
+def build_stage(place_id):
+    """KAN-609. More of a town is in D1: the Worker tells the phones waiting for
+    it. Never fails the build; the next stage or the next search catches up."""
+    try:
+        _post('/internal/build-stage', {'cityId': place_id})
+    except requests.RequestException as error:
+        print(f'[worker_client] {place_id}: stage message not sent ({error})')
 
-def build_failed(place_id, build_id):
+def steps_paused(place_id):
+    """KAN-609. The steps stopped for a new town; the Worker runs them later."""
+    _post('/internal/steps-paused', {'cityId': place_id})
+
+def build_failed(place_id, build_id, stage=None, error=None):
     """Close out a build_log row that was opened: the Worker resets a
     never-mapped Place to 'none' and marks the build failed."""
-    return _post('/internal/build-complete', {'cityId': place_id, 'buildId': build_id, 'status': 'failed'})
+    body = {'cityId': place_id, 'buildId': build_id, 'status': 'failed'}
+    if stage:
+        body['stage'] = stage
+    if error:
+        body['error'] = str(error)[:1_000]
+    return _post('/internal/build-complete', body)
 
 
 def place_failed(place_id, stage=None, error=None):
@@ -86,6 +105,9 @@ def place_failed(place_id, stage=None, error=None):
         # a credential from a lower-level library error.
         body['error'] = str(error)[:1_000]
     return _post('/internal/place-failed', body)
+
+def area_import_stopped(scope_key):
+    return _post('/internal/area-import-stopped', {'scope': scope_key})
 
 def ensure_place(place_id, country_code, name, place_kind):
     """Create a coverage row for a Place discovered by country mode.

@@ -2,7 +2,7 @@
  * KAN-605 — the first answer in a town we do not hold yet.
  *
  * One object per town. It asks Google for the places of each type once, keeps
- * them for every user of that town, and drops them when our own data is ready.
+ * them for every user of that town, and drops them when our own data is complete.
  * Requests for a town queue behind each other, so users arriving together cause
  * one set of calls. Nothing here is ever written to the registry.
  *
@@ -78,6 +78,24 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
     return this.inTurn(() => this.answer(types, lat, lng, uid, town));
   }
 
+  /** What the town already holds of these types. Never asks Google. */
+  async held(types: string[]): Promise<Record<string, TownPlace[]>> {
+    const places: Record<string, TownPlace[]> = {};
+    for (const type of types) {
+      const stored = await this.ctx.storage.get<StoredType>(`type:${type}`);
+      if (stored && stored.places.length > 0) places[type] = stored.places;
+    }
+    return places;
+  }
+
+  async holdsPlaces(): Promise<boolean> {
+    // An empty answer is kept too (no repeat calls); it holds no place.
+    for (const stored of (await this.ctx.storage.list<StoredType>({ prefix: 'type:' })).values()) {
+      if (stored.places.length > 0) return true;
+    }
+    return false;
+  }
+
   /**
    * Counts Google calls against the month and, for a town not yet open, the town
    * against the day. Returns how many of the wanted calls may be made. One step,
@@ -125,7 +143,7 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
     await this.ctx.storage.put('refused', today());
   }
 
-  /** Our own data is ready: forget Google's. */
+  /** Our own data is complete: forget Google's. */
   clear(): Promise<void> {
     return this.inTurn(async () => {
       await this.ctx.storage.deleteAlarm();

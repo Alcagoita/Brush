@@ -578,6 +578,10 @@ if __name__ == '__main__':
 
     if mode == 'place':
         run_place(target)
+    elif mode == 'town-steps':
+        # KAN-609: a ready town's unfinished steps.
+        overture_place.run_steps(
+            target, os.environ['PLACE_BUILD_ID'], os.environ.get('PLACE_COUNTRY') or None)
     elif mode == 'country':
         run_id = os.environ.get('COUNTRY_RUN_ID')
         if not run_id:
@@ -643,6 +647,10 @@ if __name__ == '__main__':
         os.environ['D1_INTERNAL'] = '1'
         import area_assign_job
         area_assign_job.run_batch(run_id, d1_client, r2_client, worker_client, extract.BUILD_DIR)
+    elif mode == 'area-import':
+        os.environ['D1_INTERNAL'] = '1'
+        import area_import
+        area_import.run(target)
     elif mode == 'overture-repromote':
         source_key = os.environ.get('COUNTRY_SOURCE_R2_KEY')
         run_id = os.environ.get('OVERTURE_REPROMOTE_RUN_ID')

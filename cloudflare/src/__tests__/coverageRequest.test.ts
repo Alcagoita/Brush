@@ -146,6 +146,10 @@ function createFakeDb(
             const row = countryAuditRows.get(args[0] as string);
             return (row && row.country_code === args[1] ? { build_id: row.build_id } : null) as T | null;
           }
+          // KAN-609: no town in these tests has a first stage in yet.
+          if (trimmed.startsWith('SELECT 1 AS found FROM town_event WHERE event_id = ?')) {
+            return null;
+          }
           throw new Error(`fake D1: unhandled first() query: ${trimmed}`);
         },
         async all<T>(): Promise<{ results: T[] }> {
@@ -396,6 +400,10 @@ function createFakeDb(
           // no-op here, and only needs to not blow up the fake.
           if (/^(DELETE FROM (poi_type|poi_attribute|poi|osm_poi)|UPDATE curated_poi SET)/.test(trimmed)) {
             return { meta: { changes: 0 } };
+          }
+          // KAN-609: the town's steps are owed from the moment it is ready.
+          if (trimmed.startsWith('INSERT OR IGNORE INTO town_event (event_id, sent_at) VALUES (?, ?)')) {
+            return { meta: { changes: 1 } };
           }
           throw new Error(`fake D1: unhandled run() query: ${trimmed}`);
         },
@@ -1384,6 +1392,29 @@ describe('POST /coverage/request — first places (KAN-605)', () => {
     } as unknown as Env;
     return { value, town };
   };
+
+  it('asks Google nothing more once our first stage is in', async () => {
+    mockNominatim();
+    const town = { forTypes: vi.fn(), held: vi.fn().mockResolvedValue(PLACES), holdsPlaces: vi.fn(), clear: vi.fn() };
+    const base = makeEnv();
+    const db = base.REGISTRY_DB;
+    const value = {
+      ...base,
+      TOWN_PLACES: { getByName: vi.fn(() => town) },
+      REGISTRY_DB: {
+        ...db,
+        batch: db.batch?.bind(db),
+        prepare: (sql: string) => (sql.startsWith('SELECT 1 AS found FROM town_event')
+          ? { bind: () => ({ first: async () => ({ found: 1 }) }) }
+          : db.prepare(sql)),
+      },
+    } as unknown as Env;
+    const response = await worker.fetch(ask({ Authorization: 'Bearer t' }, ['cafe']), value);
+
+    expect(await response.json()).toMatchObject({ coverageStatus: 'building', places: PLACES });
+    expect(town.forTypes).not.toHaveBeenCalled();
+    expect(town.held).toHaveBeenCalledWith(['cafe']);
+  });
 
   it('neither builds nor asks Google in a country that is done', async () => {
     mockNominatim();

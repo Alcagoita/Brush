@@ -87,6 +87,9 @@ jest.mock('@react-native-firebase/firestore', () => ({
 
 jest.mock('@react-native-firebase/messaging', () => ({
   getMessaging: jest.fn(() => ({})),
+  onMessage: jest.fn(() => jest.fn()),
+  subscribeToTopic: jest.fn(() => Promise.resolve()),
+  unsubscribeFromTopic: jest.fn(() => Promise.resolve()),
 }));
 
 jest.mock('@react-native-firebase/storage', () => ({

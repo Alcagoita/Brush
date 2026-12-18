@@ -9,6 +9,7 @@ import { Linking, Platform } from 'react-native';
 import type { Feature, Polygon } from 'geojson';
 import { cloudflareCoverageProxy, cloudflarePoiAllProxy, cloudflareRequestCoverageProxy, type CloudflareNearbyRequest, type RequestCoverageResponse } from './cloudflarePoiFunctions';
 import { forgetTown, keepTown, loadTown, townPlacesAround } from './firstPlaces';
+import { stopWatchingTown, watchTown } from './townReady';
 import { getDistanceMeters } from './geoDistance';
 import { getCachedCity, putCachedCity } from './reverseGeocodeCache';
 import { PoiType, poiCatalogLabel } from '../types';
@@ -419,6 +420,7 @@ async function askTown(
   coverageDemandRequestedCells.add(key);
   try {
     const answer = await cloudflareRequestCoverageProxy(lat, lng, types);
+    if (answer.coverageStatus === 'building' && answer.placeId) { watchTown(answer.placeId); }
     // A lookup or a Google call that failed looks like this: worth another try.
     const empty = answer.coverageStatus !== 'ready' && Object.keys(answer.places ?? {}).length === 0;
     if (empty && types.length > 0) {
@@ -633,6 +635,7 @@ export async function searchNearbyPlaces(
       if (fresh.ok) {
         cf = fresh;
         forgetTown();
+        stopWatchingTown(held.placeId);
         townReady = true;
         town = null;
       }
@@ -647,9 +650,8 @@ export async function searchNearbyPlaces(
   }
 
   if (town) {
-    // Our own answer is empty or partial until the build ends, so it never
-    // replaces a type we are already showing. It does keep what Google cannot
-    // know: a brand or a kind.
+    // Until the build ends, ours and the places already paid for are shown
+    // together; only ours knows a brand or a kind.
     const results: Record<string, NearbyPlace[]> = {};
     const plain = plainTypes(requestedSearches);
     let temporary = false;
@@ -663,8 +665,8 @@ export async function searchNearbyPlaces(
         continue;
       }
       temporary = true;
-      const narrowed = requestedSearches.some(r => r.type === type && (r.brand || r.attribute));
-      results[type] = narrowed ? mergeNearby(ours, held) : held;
+      // Ours and the ones already paid for, side by side (owner, 2026-12-17).
+      results[type] = mergeNearby(ours, held);
     }
     // Nothing temporary showing where we have places of our own: that is an ordinary answer.
     if (temporary || !cf.ok || cf.settledEmpty) {

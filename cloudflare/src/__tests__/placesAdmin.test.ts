@@ -7,8 +7,8 @@ vi.mock('@cloudflare/containers', () => ({ getContainer: () => ({ start: vi.fn()
 
 import worker, { type Env } from '../index';
 import { encodeGeohash } from '../geohash';
-import { findVenue } from '../venueInventory';
-import { stepLabel } from '../placesAdmin';
+import { findVenue, listVenues } from '../venueInventory';
+import { pageVenues, stepLabel, townFrom } from '../placesAdmin';
 
 /** KAN-610. The owner's places page data and the town emails. */
 
@@ -37,6 +37,7 @@ function registry() {
   for (const file of ['build_log_schema.sql', 'poi_type_schema.sql', 'poi_attribute_schema.sql']) {
     db.exec(readFileSync(join(__dirname, '..', '..', file), 'utf8'));
   }
+  db.exec(readFileSync(join(__dirname, '..', '..', 'migrations', '0136_kan609_town_steps.sql'), 'utf8'));
   db.exec(`INSERT INTO admin_setting (key, value) VALUES ('towns_seen_at', '${SEEN}'), ('big_centre_min', '20')`);
   db.exec(`INSERT INTO country (country_code, name, status, completed_at) VALUES ('PT', 'Portugal', 'mapped', '2026-12-13T00:00:00.000Z')`);
   db.exec(`INSERT INTO country (country_code, name, status) VALUES ('ES', 'Spain', 'none')`);
@@ -129,7 +130,7 @@ describe('KAN-610 access', () => {
 
   it('refuses the changes too without the login', async () => {
     const db = registry();
-    const response = await worker.fetch(new Request('https://brushaway.app/places-admin/api/seen', { method: 'POST' }), envFor(db));
+    const response = await worker.fetch(new Request('https://brushaway.app/places-admin/api/towns/osm-relation-1/seen', { method: 'POST' }), envFor(db));
     expect(response.status).toBe(403);
     expect(db.prepare("SELECT value FROM admin_setting WHERE key = 'towns_seen_at'").get()).toEqual({ value: SEEN });
   });
@@ -228,15 +229,27 @@ describe('KAN-610 needs you', () => {
     expect((await summary(env)).needsYou.newTowns[0].centres).toEqual([]);
   });
 
-  it('keeps towns built before the last Seen out, and Seen clears the new ones', async () => {
+  it('keeps older towns out, and removes one new town at a time', async () => {
     const db = registry();
     lisbonTown(db, '2026-11-01T00:00:00.000Z');
     const env = envFor(db);
     expect((await summary(env)).needsYou.newTowns).toEqual([]);
     db.exec("UPDATE place SET mapped_at = '2026-12-13T22:00:00.000Z'");
     expect((await summary(env)).needsYou.newTowns).toHaveLength(1);
-    expect((await admin(env, '/seen', { method: 'POST' })).status).toBe(200);
+    expect((await admin(env, '/towns/osm-relation-1/seen', { method: 'POST' })).status).toBe(200);
     expect((await summary(env)).needsYou.newTowns).toEqual([]);
+    expect((await admin(env, '/towns/no-such-town/seen', { method: 'POST' })).status).toBe(404);
+  });
+
+  it('does not let a town with an open centre be removed (KAN-618)', async () => {
+    const db = registry();
+    lisbonTown(db, '2026-12-13T22:00:00.000Z');
+    shopsInCentre(db, 21);
+    const env = envFor(db);
+    expect((await admin(env, '/towns/osm-relation-1/seen', { method: 'POST' })).status).toBe(409);
+    const data = await summary(env);
+    expect(data.needsYou.newTowns).toHaveLength(1);
+    expect(data.towns[0].centres).toHaveLength(1);
   });
 
   it('lists a town whose build stopped, with its step, until it builds', async () => {
@@ -296,6 +309,48 @@ describe('KAN-610 emails', () => {
     expect(message.text).toContain('promote_town');
   });
 
+  describe('KAN-609 the steps publish a new version of the town', () => {
+    function stepsEnv(db: Db) {
+      const deleted: string[] = [];
+      const { send, extra } = mailer();
+      const env = envFor(db, { ...extra, POI_EXPORTS: { delete: async (key: string) => { deleted.push(key); } } } as never);
+      return { env, deleted, send };
+    }
+    const owed = (db: Db) => db.prepare("SELECT 1 AS owed FROM town_event WHERE event_id = 'steps-owed:osm-relation-1'").get();
+    const pointer = (db: Db) => db.prepare("SELECT build_id FROM place WHERE place_id = 'osm-relation-1'").get();
+
+    it('owes the steps from the moment the town is ready, then moves the town to their export', async () => {
+      const db = registry();
+      buildingTown(db);
+      const { env, deleted, send } = stepsEnv(db);
+      await internal(env, '/internal/build-complete', { cityId: 'osm-relation-1', buildId: 'b1', rowsLoaded: 10, status: 'ready' });
+      expect(owed(db)).toEqual({ owed: 1 });
+      db.exec(`INSERT INTO build_log (build_id, place_id, started_at, status, pipeline_version, source)
+               VALUES ('b2', 'osm-relation-1', 't', 'building', 'v', 'overture_places')`);
+      const res = await internal(env, '/internal/build-complete',
+        { cityId: 'osm-relation-1', buildId: 'b2', basedOn: 'b1', stepsDone: true, rowsLoaded: 12, status: 'ready' });
+      expect(await res.json()).toEqual({ ok: true });
+      expect(pointer(db)).toEqual({ build_id: 'b2' });
+      expect(owed(db)).toBeUndefined();
+      expect(deleted).toEqual(['exports/osm-relation-1/b1.sqlite']);
+      expect(send).toHaveBeenCalledTimes(1);   // ready once, not again for the steps
+    });
+
+    it('never moves the town back from a newer build', async () => {
+      const db = registry();
+      buildingTown(db);
+      const { env, deleted } = stepsEnv(db);
+      await internal(env, '/internal/build-complete', { cityId: 'osm-relation-1', buildId: 'b1', rowsLoaded: 10, status: 'ready' });
+      db.exec("UPDATE place SET build_id = 'b3' WHERE place_id = 'osm-relation-1'");
+      const res = await internal(env, '/internal/build-complete',
+        { cityId: 'osm-relation-1', buildId: 'b2', basedOn: 'b1', stepsDone: true, rowsLoaded: 12, status: 'ready' });
+      expect(await res.json()).toEqual({ ok: true, superseded: true });
+      expect(pointer(db)).toEqual({ build_id: 'b3' });
+      expect(deleted).toEqual(['exports/osm-relation-1/b2.sqlite']);
+      expect(owed(db)).toEqual({ owed: 1 });   // run again on b3
+    });
+  });
+
   it('clears the stopped step when the town builds', async () => {
     const db = registry();
     buildingTown(db);
@@ -324,5 +379,86 @@ describe('KAN-610 step names', () => {
       expect(stepLabel(stage)).toBe('Overture');
     }
     expect(stepLabel('osm_cafes')).toBe('osm_cafes');
+  });
+});
+
+describe('KAN-609 town steps on the places page', () => {
+  const row = {
+    place_id: 'osm-relation-1', name: 'Almagro', country_code: 'ES', status: 'mapped', mapped_at: '2026-12-15T10:00:00Z',
+    last_failure_stage: null, last_failure_error: null, last_failed_at: null, rows_loaded: 2627, source: 'overture_places',
+  };
+  const done = new Map([
+    ['cafes_bakeries', { at: '2026-12-15T09:00:00Z', note: null }],
+    ['atms_banks', { at: '2026-12-15T09:01:00Z', note: null }],
+  ]);
+
+  it('names the step a town stopped at and the last one that finished', () => {
+    expect(stepLabel('step_atms_banks')).toBe('ATMs and banks');
+    const stopped = townFrom({ ...row, status: 'none', mapped_at: null, last_failure_stage: 'step_landmarks', last_failed_at: '2026-12-15T09:02:00Z' } as never, 0, done);
+    expect(stopped.steps.label).toBe('3 of 8 · Landmarks');
+    expect(townFrom({ ...row, status: 'mapping', mapped_at: null } as never, 0, done).steps.label).toBe('2 of 8 · ATMs and banks');
+    const ready = townFrom(row as never, 0, done);
+    expect(ready.steps.label).toBe('Ready');
+    expect(ready.steps.finished.map(s => s.name)).toEqual(['Cafés and bakeries', 'ATMs and banks']);
+  });
+
+  it('adds a new town\'s shopping centre outlines to the page, not to the app\'s list', async () => {
+    const db = registry();
+    db.prepare('INSERT INTO town_venue (venue_id, place_id, name, osm, lat, lng, rings_json) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run('osm-way-9', 'osm-relation-1', 'El Centro', 'way/9', 38.9, -3.7, '[[[38.9,-3.7],[38.9,-3.6],[39,-3.6],[38.9,-3.7]]]');
+    const ids = (await pageVenues(d1Binding(db))).map(v => v.id);
+    expect(ids).toContain('osm-way-9');
+    expect(listVenues().map(v => v.id)).not.toContain('osm-way-9');
+  });
+});
+
+describe('KAN-609 a stopped town', () => {
+  it('waits an hour before a search starts its build again', async () => {
+    const db = registry();
+    db.prepare("INSERT INTO place (place_id, country_code, name, status, last_failed_at) VALUES ('osm-relation-7', 'ES', 'Almagro', 'none', ?)")
+      .run(new Date().toISOString());
+    const env = envFor(db);
+    const ctx = { waitUntil: () => {}, passThroughOnException: () => {} } as unknown as ExecutionContext;
+    env.NOMINATIM_RESOLVER = { getByName: () => ({ resolve: async () => ({ placeId: 'osm-relation-7', placeKind: 'town', name: 'Almagro', countryCode: 'ES' }) }) } as never;
+    await worker.fetch(new Request('https://x.test/coverage/request', {
+      method: 'POST', headers: { 'X-Api-Key': env.API_KEY }, body: JSON.stringify({ lat: 38.88, lng: -3.71 }),
+    }), env, ctx);
+    expect(db.prepare("SELECT status FROM place WHERE place_id = 'osm-relation-7'").get()).toEqual({ status: 'none' });
+  });
+});
+
+describe('KAN-609 a search inside an imported area', () => {
+  async function search(db: Db) {
+    const waiting: Promise<unknown>[] = [];
+    db.exec(readFileSync(join(__dirname, '..', '..', 'type_relation_schema.sql'), 'utf8'));
+    const env = envFor(db);
+    env.AREA_IMPORT = 'on';
+    env.NOMINATIM_RESOLVER = { getByName: () => ({ resolve: async () => ({ placeId: 'osm-relation-8', placeKind: 'town', name: 'Daimiel', countryCode: 'ES', countryName: 'Spain' }) }) } as never;
+    const ctx = { waitUntil: (p: Promise<unknown>) => { waiting.push(p); }, passThroughOnException: () => {} } as unknown as ExecutionContext;
+    const res = await worker.fetch(new Request('https://x.test/poi/nearby', {
+      method: 'POST', headers: { 'X-Api-Key': env.API_KEY },
+      body: JSON.stringify({ lat: 39.07, lng: -3.61, radius: 500, requests: [{ key: 'cafe', type: 'cafe' }], limitPerRequest: 5 }),
+    }), env, ctx);
+    await Promise.all(waiting);
+    expect(res.status).toBe(200);
+    return db.prepare("SELECT status FROM place WHERE place_id = 'osm-relation-8'").get();
+  }
+
+  it('starts that town without the app asking', async () => {
+    const db = registry();
+    db.exec(`INSERT INTO area_import (scope_key, country_code, place_id, status, min_lat, max_lat, min_lng, max_lng, updated_at)
+             VALUES ('ES', 'ES', 'osm-relation-1', 'done', 36, 44, -10, 4, 't')`);
+    expect(await search(db)).toEqual({ status: 'mapping' });
+  });
+
+  it('starts nothing from an import that stopped (the database is full)', async () => {
+    const db = registry();
+    db.exec(`INSERT INTO area_import (scope_key, country_code, place_id, status, min_lat, max_lat, min_lng, max_lng, updated_at)
+             VALUES ('ES', 'ES', 'osm-relation-1', 'stopped', 36, 44, -10, 4, 't')`);
+    expect(await search(db)).toBeUndefined();
+  });
+
+  it('does nothing outside an imported area', async () => {
+    expect(await search(registry())).toBeUndefined();
   });
 });

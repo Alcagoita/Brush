@@ -89,11 +89,6 @@ import { typeLabel } from '../../services/placesFormat';
 import { consumePlacesDirty, consumeTasksDirty } from '../../services/taskMutationSignal';
 import { COPY } from '../../constants/copy';
 import { formatDateShort, localDateISO } from '../../utils/date';
-import { restaurantTaskMatchesAnyPlace } from '../../services/restaurantFoodTypes';
-import { storeTaskMatchesAnyPlace } from '../../services/storeSubtypes';
-import { financialServiceTaskMatchesPlace } from '../../services/financialServiceKinds';
-import type { PlacesMap } from '../../services/proximity';
-import type { Task } from '../../types';
 import type { TripPlannerStart } from '../../hooks/useTripPlanner';
 import {
   SECTION_H_REST,
@@ -104,21 +99,12 @@ import {
   DEBUG_SIMPLE_ROWS,
   DEBUG_MINIMAL,
 } from './constants';
+import { taskHasNearbyPlace } from '../../services/nearbyContent';
 import { useCollapseAnimation } from './useCollapseAnimation';
 import { SkeletonRow } from './SkeletonRow';
 import { styles } from './styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Today'>;
-
-/** A task is nearby only when a nearby venue matches its selected subtype. */
-function taskHasNearbyPlace(task: Task, places: PlacesMap): boolean {
-  if (!task.poi) { return false; }
-  const nearbyPlaces = places[task.poi];
-  return !!nearbyPlaces?.length
-    && restaurantTaskMatchesAnyPlace(task, nearbyPlaces)
-    && storeTaskMatchesAnyPlace(task, nearbyPlaces)
-    && nearbyPlaces.some(place => financialServiceTaskMatchesPlace(task, place));
-}
 
 export default function TodayScreen() {
   const { palette, language } = useTheme();

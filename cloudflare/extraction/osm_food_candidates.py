@@ -34,7 +34,10 @@ import unicodedata
 
 import os
 
-import osmium
+try:
+    import osmium
+except ImportError:  # KAN-609: the town build reuses the tag rules, without the .pbf reader
+    osmium = None
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from supplement_osm_pois import types_for as tag_types  # noqa: E402
@@ -85,7 +88,7 @@ def closed(tags):
     return (tags.get('opening_hours') or '').strip().lower() == 'closed'
 
 
-class Reader(osmium.SimpleHandler):
+class Reader(osmium.SimpleHandler if osmium else object):
     def __init__(self, family='food'):
         super().__init__()
         self.typer = outing_types if family == 'outings' else types_for

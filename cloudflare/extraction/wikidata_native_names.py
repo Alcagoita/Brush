@@ -68,7 +68,7 @@ BOX_QUERY = """SELECT ?item ?en ?pt ?lat ?lon WHERE {
     bd:serviceParam wikibase:cornerNorthEast "Point(%(east)s %(north)s)"^^geo:wktLiteral .
   }
   ?item rdfs:label ?en FILTER(lang(?en) = "en")
-  ?item rdfs:label ?pt FILTER(lang(?pt) = "pt")
+  ?item rdfs:label ?pt FILTER(lang(?pt) = "%(lang)s")
   BIND(geof:latitude(?loc) AS ?lat) BIND(geof:longitude(?loc) AS ?lon)
 }"""
 
@@ -103,23 +103,27 @@ def cells_near(lat, lng, max_distance=None):
     # Degrees of slack, generous at this latitude: 1 degree of latitude is
     # ~111 km, and longitude is shorter still away from the equator.
     slack = max_distance / 111_000.0
+    lng_slack = slack / max(math.cos(math.radians(lat)), 0.1)
     cells = set()
     for corner_lat in (lat - slack, lat + slack):
-        for corner_lng in (lng - slack, lng + slack):
+        for corner_lng in (lng - lng_slack, lng + lng_slack):
             cells.add(cell_of(corner_lat, corner_lng))
     return cells
 
 
-def fetch_cell(south, west, cache_dir, opener=None):
+def fetch_cell(south, west, cache_dir, opener=None, lang='pt'):
     """Every Wikidata item in one box that has both an English and a
     Portuguese label. Cached: the box is a fact about a release of Wikidata,
     and a re-run should not re-ask for it."""
-    key = hashlib.sha256(f'{south},{west},{CELL}'.encode()).hexdigest()[:16]
+    # Another language (KAN-609) is another answer; `pt` in an item then means
+    # the label in that language.
+    suffix = '' if lang == 'pt' else f',{lang}'
+    key = hashlib.sha256(f'{south},{west},{CELL}{suffix}'.encode()).hexdigest()[:16]
     path = os.path.join(cache_dir, f'box-{key}.json')
     if os.path.exists(path):
         with open(path) as handle:
             return json.load(handle)
-    query = BOX_QUERY % {'south': south, 'west': west,
+    query = BOX_QUERY % {'south': south, 'west': west, 'lang': lang,
                          'north': south + CELL, 'east': west + CELL}
     url = f'{ENDPOINT}?{urllib.parse.urlencode({"query": query})}'
     request = urllib.request.Request(url, headers={

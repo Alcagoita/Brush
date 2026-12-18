@@ -93,7 +93,7 @@ ExtractionContainer.outboundByHost = {
   // here; country recovery reads the already-uploaded source back instead of
   // asking Foursquare to download the country again.
   'r2.internal': async (request: Request, env: Env): Promise<Response> => {
-    if (request.method !== 'PUT' && request.method !== 'GET') {
+    if (request.method !== 'PUT' && request.method !== 'GET' && request.method !== 'DELETE') {
       return new Response('method not allowed', { status: 405 });
     }
     let key: string;
@@ -104,6 +104,12 @@ ExtractionContainer.outboundByHost = {
     }
     if (!key) {
       return new Response('key is required', { status: 400 });
+    }
+    if (request.method === 'DELETE') {
+      // KAN-609: only the area downloads, which are deleted once imported.
+      if (!key.startsWith('overture-area-sources/')) return new Response('forbidden', { status: 403 });
+      await env.POI_EXPORTS.delete(key);
+      return new Response('ok', { status: 200 });
     }
     if (request.method === 'GET') {
       const object = await env.POI_EXPORTS.get(key);
