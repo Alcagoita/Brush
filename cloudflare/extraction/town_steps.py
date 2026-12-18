@@ -229,9 +229,32 @@ def atms_banks(town):
     return f'{write(town, new_beside(town, found, same_type_only=True), found)} of {len(found)} added'
 
 
+def one_line_each(town, rows):
+    """A river is drawn in OpenStreetMap as many lines, and each would be a
+    place of its own. A Place gets one: the piece nearest its middle, and none
+    if it already has that river. Another Place along the same river gets its
+    own (owner, 2026-12-18)."""
+    min_lat, max_lat, min_lng, max_lng = town.bbox
+    mid_lat, mid_lng = (min_lat + max_lat) / 2, (min_lng + max_lng) / 2
+
+    def inside(r):
+        return min_lat <= r['lat'] <= max_lat and min_lng <= r['lng'] <= max_lng
+
+    def off_middle(r):
+        return (r['lat'] - mid_lat) ** 2 + (r['lng'] - mid_lng) ** 2
+
+    held = {(s['dedupe_name'], s['type']) for s in town.served() if inside(s)}
+    nearest = {}
+    for r in sorted((r for r in rows if r.get('line')), key=lambda r: r['id']):
+        key = (normalize_text(r['name']), r['types'][0])
+        if key not in held and (key not in nearest or off_middle(r) < off_middle(nearest[key])):
+            nearest[key] = r
+    return [r for r in rows if not r.get('line')] + list(nearest.values())
+
+
 def landmarks(town):
     footprints = listed_centres(town)
-    candidates = [dict(r, type=r['types'][0]) for r in town.osm()['outings']
+    candidates = [dict(r, type=r['types'][0]) for r in one_line_each(town, town.osm()['outings'])
                   if not mall_footprints.mall_at(r['lat'], r['lng'], footprints)
                   and not town.abroad(r['lat'], r['lng'])]
     served = [s for s in town.served() if s['type'] in li.LANDMARK_TYPES]

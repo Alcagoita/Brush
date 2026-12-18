@@ -88,6 +88,8 @@ def parse(elements):
                                         tags.get('addr:city')) if v)
         row = {'id': f'{key[0]}/{key[1]}', 'name': name, 'lat': at['lat'], 'lng': at['lon'],
                'address': address, 'tags': tags}
+        if element.get('line'):
+            row['line'] = True
         amenity = tags.get('amenity')
         if amenity in ('atm', 'bank'):
             # A cash machine is often only named by who runs it.

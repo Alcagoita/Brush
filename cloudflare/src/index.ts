@@ -1078,13 +1078,15 @@ function startTownBuild(
 /** KAN-609: waiting towns first, then the steps a ready town is owed. */
 export async function dispatchTownWork(env: Env, ctx: ExecutionContext | undefined, now: number): Promise<void> {
   for (let next = await nextWaiting(env.REGISTRY_DB); next; next = await nextWaiting(env.REGISTRY_DB)) {
-    // Claimed while still in line, and taken off it only once it holds a
-    // container: whatever fails in between, the town is still waiting.
+    // Everything the start needs is read first, then it is claimed while still
+    // in line, and taken off it only once it holds a container: whatever fails
+    // before the start, the town is still waiting. A start that fails puts it
+    // back in line (triggerBuild).
+    const place = await env.REGISTRY_DB.prepare('SELECT country_code FROM place WHERE place_id = ?')
+      .bind(next.placeId).first<{ country_code: string | null }>();
     if (!await claimBuild(env.REGISTRY_DB, next.placeId, next.lat, next.lng, now)) return;
     // Another dispatch took it off first, and starts it.
     if (!await leaveLine(env.REGISTRY_DB, next.eventId)) continue;
-    const place = await env.REGISTRY_DB.prepare('SELECT country_code FROM place WHERE place_id = ?')
-      .bind(next.placeId).first<{ country_code: string | null }>();
     startTownBuild(env, ctx, next.placeId, place?.country_code ?? '', next.lat, next.lng);
   }
   await resumeTownSteps(env, ctx, now);

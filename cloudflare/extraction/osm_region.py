@@ -147,6 +147,9 @@ def read(path, bbox, wanted, keys):
         element = {'type': 'way' if open_way or obj.from_way() else 'relation',
                    'id': obj.id if open_way else obj.orig_id(),
                    'center': {'lat': lat, 'lon': lng}, 'tags': tags}
+        if open_way:
+            # One piece of a longer line: the steps keep one per Place.
+            element['line'] = True
         if tags.get('shop') == 'mall':
             if element['type'] == 'way':
                 element['geometry'] = rings[0]

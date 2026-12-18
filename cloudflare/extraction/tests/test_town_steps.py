@@ -132,6 +132,47 @@ class OpenStreetMapStepsTest(unittest.TestCase):
         self.assertIn("'osm:node/1'", d1.inserted())
 
 
+def river(way_id, lat, lng, name='Río Azuer'):
+    return {'type': 'way', 'id': way_id, 'center': {'lat': lat, 'lon': lng}, 'line': True,
+            'tags': {'waterway': 'river', 'name': name}}
+
+
+class RiverTest(unittest.TestCase):
+    """A river comes as many lines: one per Place (owner, 2026-12-18)."""
+
+    def run_landmarks(self, elements, served_rows=()):
+        d1 = FakeD1(served=list(served_rows))
+        with mock.patch.object(town_steps, 'd1_client', d1), \
+                mock.patch.object(osm_town.osm_region, 'region_file', lambda bbox: 'region.osm.pbf'), \
+                mock.patch.object(osm_town.osm_region, 'read', lambda *a: elements):
+            note = town_steps.landmarks(town_steps.Town('osm-relation-1', 'ES', BBOX))
+        return note, d1.inserted()
+
+    def test_a_river_in_many_lines_is_one_place_nearest_the_middle(self):
+        note, inserted = self.run_landmarks([
+            river(1, 38.02, -3.88), river(2, 38.09, -3.79), river(3, 38.18, -3.72),
+            river(4, 38.03, -3.71, name='Arroyo del Pozo'),
+        ])
+        self.assertEqual(note, '2 of 2 added')
+        self.assertIn("'osm:way/2'", inserted)
+        self.assertIn("'osm:way/4'", inserted)
+        self.assertNotIn("'osm:way/1'", inserted)
+        self.assertNotIn("'osm:way/3'", inserted)
+
+    def test_a_river_the_place_already_has_is_not_added(self):
+        note, inserted = self.run_landmarks([river(1, 38.02, -3.88), river(2, 38.09, -3.79)],
+                                            [served('Río Azuer', 'river', lat=38.15, lng=-3.75)])
+        self.assertEqual(note, '0 of 0 added')
+        self.assertNotIn('osm:way/', inserted)
+
+    def test_the_same_river_beside_the_place_does_not_count(self):
+        # Held by the next Place, just outside this one's box: this Place gets its own.
+        note, inserted = self.run_landmarks([river(1, 38.09, -3.79)],
+                                            [served('Río Azuer', 'river', lat=38.21, lng=-3.75)])
+        self.assertEqual(note, '1 of 1 added')
+        self.assertIn("'osm:way/1'", inserted)
+
+
 class LaterStepsTest(unittest.TestCase):
     def run_step(self, step, d1, country='ES'):
         with mock.patch.object(town_steps, 'd1_client', d1):

@@ -146,6 +146,9 @@ class ReadTest(unittest.TestCase):
         self.assertEqual([m['venue_id'] for m in malls], ['osm-way-4'])
         self.assertEqual(money, [])
         self.assertEqual([(o['id'], o['lat'], o['lng']) for o in outings], [('way/6', 39.0, -3.37)])
+        # A piece of a longer line, so the steps keep one per Place.
+        self.assertTrue(outings[0]['line'])
+        self.assertNotIn('line', food[0])
 
 
 if __name__ == '__main__':

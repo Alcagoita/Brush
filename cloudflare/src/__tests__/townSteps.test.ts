@@ -161,6 +161,30 @@ describe('the waiting line for new towns', () => {
     expect(start).toHaveBeenCalledTimes(1);
   });
 
+  it('keeps a town in line when its country cannot be read', async () => {
+    const { env, db } = registry('none', null);
+    await queueBuild(env.REGISTRY_DB, 'town', '38.996', '-3.372', NOW);
+    const real = env.REGISTRY_DB;
+    let failed = false;
+    const flaky = {
+      ...real,
+      prepare: (sql: string) => {
+        if (!failed && sql.startsWith('SELECT country_code FROM place')) {
+          failed = true;
+          return { bind: () => ({ first: async () => { throw new Error('D1 down'); } }) };
+        }
+        return real.prepare(sql);
+      },
+    } as unknown as Env['REGISTRY_DB'];
+    await expect(dispatchTownWork({ ...env, REGISTRY_DB: flaky }, undefined, NOW)).rejects.toThrow('D1 down');
+    expect(db.prepare("SELECT event_id FROM town_event WHERE event_id LIKE 'build-wait:%'").get())
+      .toEqual({ event_id: 'build-wait:town:38.996:-3.372' });
+    expect(start).not.toHaveBeenCalled();
+    await dispatchTownWork(env, undefined, NOW + MINUTE);
+    expect(start).toHaveBeenCalledTimes(1);
+    expect(start.mock.calls[0][0]).toMatchObject({ envVars: { MODE: 'place', TARGET: 'town', PLACE_COUNTRY: 'ES' } });
+  });
+
   it('starts a waiting town once when two dispatches run together', async () => {
     const { env } = registry('none', null);
     await queueBuild(env.REGISTRY_DB, 'town', '38.996', '-3.372', NOW);
