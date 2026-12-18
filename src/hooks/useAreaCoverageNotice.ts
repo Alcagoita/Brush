@@ -34,15 +34,12 @@ import { AppState } from 'react-native';
 import { checkAreaCoverage } from '../services/maps';
 import { onTownReady } from '../services/townReady';
 import type { PoiCoverageStatus } from '../services/maps';
-import { getLastPoiSearchState, isProximitySearchRunning } from '../services/proximity';
+import { getLastPoiSearchState, proximitySearchSettled } from '../services/proximity';
 import { useBatterySaverActive } from '../services/battery';
 import { resolveAreaNotice, type AreaNotice } from '../utils/lantern';
 
 /** Used when the server offers no `retryAfterSeconds` of its own. */
 export const RETRY_FALLBACK_MS = 60_000;
-/** KAN-609: how often a ready refresh looks again while another search runs. */
-export const READY_WAIT_MS = 2_000;
-const READY_WAIT_TRIES = 30;
 
 export interface AreaCoverageNotice {
   /** The line to show, or null for the calm empty zone. */
@@ -135,27 +132,26 @@ export function useAreaCoverageNotice(
   }, [notice, batterySaver, retryAfterSeconds, checkSeq, runCheck]);
 
   // The server says the town is ready. A search already running would swallow
-  // the refresh, so the refresh waits for it and then runs. If the town's held
-  // places are still all we show after it (the fresh search failed), it runs
-  // once more a minute later; the next ready message starts this again.
+  // the refresh, so the refresh waits for it to end, then runs. If the town's
+  // held places are still all we show after it (the fresh search failed), it
+  // runs once more a minute later. Past that, the next foreground re-check
+  // finds the town ready and refreshes; the next ready message starts this again.
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     let live = true;
-    const settle = (waits: number, retries: number) => {
-      if (!live) { return; }
-      if (isProximitySearchRunning() && waits > 0) {
-        timer = setTimeout(() => settle(waits - 1, retries), READY_WAIT_MS);
-        return;
+    let ask = 0;
+    const settle = async (retries: number, mine: number) => {
+      await proximitySearchSettled();
+      if (!live || mine !== ask) { return; }
+      await refreshRef.current().catch(() => false);
+      if (live && mine === ask && retries > 0 && getLastPoiSearchState().firstPlaces) {
+        timer = setTimeout(() => { void settle(retries - 1, mine); }, RETRY_FALLBACK_MS);
       }
-      void refreshRef.current().catch(() => false).then(() => {
-        if (live && retries > 0 && getLastPoiSearchState().firstPlaces) {
-          timer = setTimeout(() => settle(READY_WAIT_TRIES, retries - 1), RETRY_FALLBACK_MS);
-        }
-      });
     };
     const unsubscribe = onTownReady(() => {
       clearTimeout(timer);
-      settle(READY_WAIT_TRIES, 1);
+      ask += 1;
+      void settle(1, ask);
     });
     return () => { live = false; clearTimeout(timer); unsubscribe(); };
   }, []);

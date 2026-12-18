@@ -79,16 +79,20 @@ export async function claimSteps(db: D1Database, placeId: string, now: number): 
   return claimed.meta.changes >= 1;
 }
 
-/** The town waiting longest, taken off the line. */
-export async function takeWaiting(db: D1Database): Promise<{ placeId: string; lat: string; lng: string } | null> {
+/** The town waiting longest. It stays in line until `leaveLine`. */
+export async function nextWaiting(db: D1Database): Promise<{ eventId: string; placeId: string; lat: string; lng: string } | null> {
   const row = await db.prepare(
     "SELECT event_id FROM town_event WHERE event_id LIKE 'build-wait:%' ORDER BY sent_at LIMIT 1",
   ).first<{ event_id: string }>();
   if (!row) return null;
-  const taken = await db.prepare('DELETE FROM town_event WHERE event_id = ?').bind(row.event_id).run();
-  if (taken.meta.changes !== 1) return null;
   const [, placeId, lat, lng] = row.event_id.split(':');
-  return { placeId, lat, lng };
+  return { eventId: row.event_id, placeId, lat, lng };
+}
+
+/** Takes a town off the line. False: another dispatch took it first. */
+export async function leaveLine(db: D1Database, eventId: string): Promise<boolean> {
+  const taken = await db.prepare('DELETE FROM town_event WHERE event_id = ?').bind(eventId).run();
+  return taken.meta.changes === 1;
 }
 
 /** A build ended, well or badly. */

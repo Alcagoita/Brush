@@ -12,14 +12,14 @@ const mockCheckAreaCoverage = jest.fn();
 const mockPoiSearchState = jest.fn<{ source: 'cloudflare' | 'osm' | 'cache' | null; firstPlaces?: boolean }, []>(
   () => ({ source: 'osm' }),
 );
-const mockSearchRunning = jest.fn(() => false);
+let mockSearchSettled: Promise<void> = Promise.resolve();
 
 jest.mock('../../src/services/maps', () => ({
   checkAreaCoverage: (...a: unknown[]) => mockCheckAreaCoverage(...a),
 }));
 jest.mock('../../src/services/proximity', () => ({
   getLastPoiSearchState: () => mockPoiSearchState(),
-  isProximitySearchRunning: () => mockSearchRunning(),
+  proximitySearchSettled: () => mockSearchSettled,
 }));
 
 let townReady: (() => void) | undefined;
@@ -27,7 +27,7 @@ jest.mock('../../src/services/townReady', () => ({
   onTownReady: (cb: () => void) => { townReady = cb; return () => {}; },
 }));
 
-import { useAreaCoverageNotice, READY_WAIT_MS, RETRY_FALLBACK_MS } from '../../src/hooks/useAreaCoverageNotice';
+import { useAreaCoverageNotice, RETRY_FALLBACK_MS } from '../../src/hooks/useAreaCoverageNotice';
 
 const HERE = { lat: 38.72, lng: -9.14 };
 
@@ -41,7 +41,7 @@ let appStateHandler: ((s: string) => void) | undefined;
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mockSearchRunning.mockReturnValue(false);
+  mockSearchSettled = Promise.resolve();
   jest.useFakeTimers();
   appStateHandler = undefined;
   jest.spyOn(AppState, 'addEventListener').mockImplementation(((_e: string, cb: (s: string) => void) => {
@@ -217,14 +217,15 @@ describe('a town being built (KAN-609)', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
-  it('waits for a search already running, then refreshes', async () => {
-    mockSearchRunning.mockReturnValue(true);
+  it('waits for a search already running, however long it takes, then refreshes', async () => {
+    let end: () => void = () => {};
+    mockSearchSettled = new Promise(r => { end = r; });
     const { refresh } = renderNotice();
     await act(async () => {});
     await act(async () => { townReady?.(); });
+    await act(async () => { jest.advanceTimersByTime(5 * 60_000); });
     expect(refresh).not.toHaveBeenCalled();
-    mockSearchRunning.mockReturnValue(false);
-    await act(async () => { jest.advanceTimersByTime(READY_WAIT_MS); });
+    await act(async () => { end(); });
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 

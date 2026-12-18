@@ -147,7 +147,7 @@ jest.mock('../../src/services/reverseGeocodeCache', () => ({
 }));
 
 
-import { runProximitySearch, resetProximityState } from '../../src/services/proximity';
+import { proximitySearchSettled, runProximitySearch, resetProximityState } from '../../src/services/proximity';
 import type { Task } from '../../src/types';
 
 const task = { id: 't1', title: 'Cash', done: false, poi: 'atm' } as unknown as Task;
@@ -254,5 +254,25 @@ describe('not saving battery', () => {
     await run();
     expect(mockGetPosition).not.toHaveBeenCalled();
     expect(mockGetLastKnownPosition).not.toHaveBeenCalled();
+  });
+});
+
+describe('a search already running (KAN-609)', () => {
+  it('settles only once that search ends', async () => {
+    let answer: (saving: boolean) => void = () => {};
+    mockSaver.mockReturnValueOnce(new Promise(r => { answer = r; }));
+    const search = run();
+    let settled = false;
+    const waiting = proximitySearchSettled().then(() => { settled = true; });
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    answer(true);
+    await search;
+    await waiting;
+    expect(settled).toBe(true);
+  });
+
+  it('settles at once when nothing runs', async () => {
+    await expect(proximitySearchSettled()).resolves.toBeUndefined();
   });
 });

@@ -37,6 +37,15 @@ class PickTest(unittest.TestCase):
         edge = (40.0, 41.3, -3.2, -2.9)
         self.assertEqual(osm_region.pick(INDEX, edge), ('spain', 'https://x/spain.pbf'))
 
+    def test_a_border_bending_into_the_town_between_its_corners_is_seen(self):
+        # An L-shaped region: all four corners and the centre are inside it, but
+        # a notch cut from the middle of the north edge is not. Spain holds it all.
+        notched = {'type': 'Polygon', 'coordinates': [[
+            [-3.5, 38.9], [-3.3, 38.9], [-3.3, 39.1], [-3.36, 39.1], [-3.36, 39.015],
+            [-3.38, 39.015], [-3.38, 39.1], [-3.5, 39.1]]]}
+        index = {'features': [*INDEX['features'][:2], feature('notched', notched)]}
+        self.assertEqual(osm_region.pick(index, BBOX), ('spain', 'https://x/spain.pbf'))
+
     def test_a_town_reaching_out_to_sea_takes_the_file_holding_its_centre(self):
         # Corners beyond every file: the centre's smallest file still serves.
         self.assertEqual(osm_region.pick(INDEX, (38.98, 39.02, -3.40, 50)),

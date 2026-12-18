@@ -37,16 +37,21 @@ def _area(ring):
     return abs(sum(x1 * y2 - x2 * y1 for (x1, y1), (x2, y2) in zip(ring, ring[1:] + ring[:1]))) / 2
 
 
+GRID = 7   # points a side checked across the town's box
+
+
 def pick(index, bbox):
-    """(region id, file address): the smallest file that holds the whole town,
-    its four corners and its centre. A town on a region's edge takes the
-    larger file around both, so none of its places is left out. If no file
-    holds every corner (a bbox reaching out to sea), the smallest holding the
-    centre."""
+    """(region id, file address): the smallest file that holds the whole town.
+    A grid of points across the town's box is checked, edges included, so a
+    file whose border bends into the town (or has a hole in it) is passed over
+    for the larger one around it. If no file holds every point (a box reaching
+    out to sea, where there are no places), the file holding the most of them,
+    then the smallest."""
     min_lat, max_lat, min_lng, max_lng = bbox
     lat, lng = (min_lat + max_lat) / 2, (min_lng + max_lng) / 2
-    points = [(lng, lat), (min_lng, min_lat), (min_lng, max_lat), (max_lng, min_lat), (max_lng, max_lat)]
-    whole, centre = [], []
+    points = [(min_lng + (max_lng - min_lng) * x / (GRID - 1), min_lat + (max_lat - min_lat) * y / (GRID - 1))
+              for x in range(GRID) for y in range(GRID)]
+    found = []
     for feature in index['features']:
         properties, geometry = feature['properties'], feature.get('geometry')
         url = (properties.get('urls') or {}).get('pbf')
@@ -59,13 +64,10 @@ def pick(index, bbox):
 
         if not holds(lng, lat):
             continue
-        entry = (sum(map(_area, outer)), properties['id'], url)
-        centre.append(entry)
-        if all(holds(x, y) for x, y in points):
-            whole.append(entry)
-    if not centre:
+        found.append((-sum(holds(x, y) for x, y in points), sum(map(_area, outer)), properties['id'], url))
+    if not found:
         raise RuntimeError(f'no OpenStreetMap region file covers {lat:.3f},{lng:.3f}')
-    return min(whole or centre)[1:]
+    return min(found)[2:]
 
 
 def _download(url, path):

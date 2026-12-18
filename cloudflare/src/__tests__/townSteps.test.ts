@@ -139,7 +139,7 @@ describe('the waiting line for new towns', () => {
     expect(db.prepare("SELECT COUNT(*) AS n FROM town_event WHERE event_id LIKE 'build-wait:%'").get()).toEqual({ n: 1 });
   });
 
-  it('puts a town back in line when its claim cannot be made', async () => {
+  it('keeps a town in line when its claim cannot be made', async () => {
     const { env, db } = registry('none', null);
     await queueBuild(env.REGISTRY_DB, 'town', '38.996', '-3.372', NOW);
     const real = env.REGISTRY_DB;
@@ -159,6 +159,13 @@ describe('the waiting line for new towns', () => {
       .toEqual({ event_id: 'build-wait:town:38.996:-3.372' });
     await dispatchTownWork(env, undefined, NOW + MINUTE);
     expect(start).toHaveBeenCalledTimes(1);
+  });
+
+  it('starts a waiting town once when two dispatches run together', async () => {
+    const { env } = registry('none', null);
+    await queueBuild(env.REGISTRY_DB, 'town', '38.996', '-3.372', NOW);
+    await Promise.all([dispatchTownWork(env, undefined, NOW), dispatchTownWork(env, undefined, NOW)]);
+    expect(start.mock.calls.filter(([o]) => (o as { envVars: { MODE: string } }).envVars.MODE === 'place')).toHaveLength(1);
   });
 
   it('asks again for an import whose container never started', async () => {

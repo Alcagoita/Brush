@@ -8,7 +8,7 @@ import {
 } from './placesAdmin';
 import { sendTownReady } from './townReadyPush';
 import {
-  buildsPending, claimBuild, claimSteps, isImportNight, pauseSteps, queueBuild, releaseBuild, releaseSteps, stepsRunning, takeWaiting,
+  buildsPending, claimBuild, claimSteps, isImportNight, pauseSteps, queueBuild, releaseBuild, releaseSteps, leaveLine, nextWaiting, stepsRunning,
 } from './buildQueue';
 import { MANUAL_POI_TYPES, MANUAL_SUBTYPE_FILTERS, normalizePoiName, parseManualPoiInput, isManualPoiInput, type ManualPoiAttribute } from './manualPoi';
 import { POI_REMOVAL_REASONS, parsePoiRemovalInput, isPoiRemovalInput, type PoiRemovalReason, type PoiRemovalSource } from './poiRemoval';
@@ -1077,13 +1077,12 @@ function startTownBuild(
 
 /** KAN-609: waiting towns first, then the steps a ready town is owed. */
 export async function dispatchTownWork(env: Env, ctx: ExecutionContext | undefined, now: number): Promise<void> {
-  for (let next = await takeWaiting(env.REGISTRY_DB); next; next = await takeWaiting(env.REGISTRY_DB)) {
-    // Off the line but not yet claimed: a failed claim puts it back, never loses it.
-    const claimed = await claimBuild(env.REGISTRY_DB, next.placeId, next.lat, next.lng, now).catch(async error => {
-      await queueBuild(env.REGISTRY_DB, next.placeId, next.lat, next.lng, now);
-      throw error;
-    });
-    if (!claimed) return;
+  for (let next = await nextWaiting(env.REGISTRY_DB); next; next = await nextWaiting(env.REGISTRY_DB)) {
+    // Claimed while still in line, and taken off it only once it holds a
+    // container: whatever fails in between, the town is still waiting.
+    if (!await claimBuild(env.REGISTRY_DB, next.placeId, next.lat, next.lng, now)) return;
+    // Another dispatch took it off first, and starts it.
+    if (!await leaveLine(env.REGISTRY_DB, next.eventId)) continue;
     const place = await env.REGISTRY_DB.prepare('SELECT country_code FROM place WHERE place_id = ?')
       .bind(next.placeId).first<{ country_code: string | null }>();
     startTownBuild(env, ctx, next.placeId, place?.country_code ?? '', next.lat, next.lng);
