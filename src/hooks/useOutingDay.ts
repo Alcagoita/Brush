@@ -116,7 +116,7 @@ export function useOutingDay(
   coords: Coords | null,
   /** The app's own brush (points, reminders, learned places). Resolves false
    *  when the write failed and the row was put back. */
-  brush: (taskId: string, done: boolean) => Promise<boolean>,
+  brush: (taskId: string, done: boolean, onRefused?: () => void) => Promise<boolean>,
   /** Today's task list, re-read after a day ends (its open lines return to it). */
   refreshTasks: () => Promise<void> | void,
   /** KAN-416: the proximity engine's places from its last settled search,
@@ -326,14 +326,16 @@ export function useOutingDay(
     setLines(prev => prev.map(line => (
       line.id === taskId ? { ...line, done, completedAt: done ? nowStamp() : undefined } : line
     )));
+    // Put back only this line; others may have saved meanwhile.
+    const putBack = () => setLines(prev => prev.map(line => (
+      line.id === taskId ? { ...line, done: before.done, completedAt: before.completedAt } : line
+    )));
     pending.current.add(taskId);
-    const saved = await brush(taskId, done);
+    // KAN-580: a refusal by the server after the brush is on the phone.
+    const saved = await brush(taskId, done, putBack);
     pending.current.delete(taskId);
     if (!saved) {
-      // Put back only this line; others may have saved meanwhile.
-      setLines(prev => prev.map(line => (
-        line.id === taskId ? { ...line, done: before.done, completedAt: before.completedAt } : line
-      )));
+      putBack();
       return;
     }
     // The day ends on the last brush only once every brush is saved; the end

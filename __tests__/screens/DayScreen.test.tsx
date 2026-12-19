@@ -137,7 +137,7 @@ it('shows the line brushed at once, and puts it back when the write fails', asyn
   warn.mockRestore();
 });
 
-it('ends the day offline: brushing the last line does not wait for the server (KAN-580)', async () => {
+it('starts ending the day without waiting for the brush to reach the server (KAN-580; the end write itself is KAN-581)', async () => {
   mockBrushTask.mockResolvedValue({ synced: new Promise<void>(() => {}) });
   await open();
 

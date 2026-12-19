@@ -56,7 +56,29 @@ it('carries on while the server has not answered: reminder cancelled, synced han
   expect(write.synced).toBe(synced);
   expect(mockCancelReminder).toHaveBeenCalledWith('t1');
   expect(mockRefreshHandoff).toHaveBeenCalledWith('u1', '2026-12-05');
-  expect(mockRewards).toHaveBeenCalled();
+});
+
+it('asks for points and challenges only once the server holds the brush (KAN-580)', async () => {
+  let answer: () => void = () => {};
+  mockSetTaskDone.mockResolvedValueOnce({ synced: new Promise<void>(resolve => { answer = resolve; }) });
+  await brushTask('u1', 't1', true);
+  await new Promise(process.nextTick);
+  expect(mockRewards).not.toHaveBeenCalled();
+  expect(mockChallenges).not.toHaveBeenCalled();
+
+  answer();
+  await new Promise(process.nextTick);
+  expect(mockRewards).toHaveBeenCalledWith('t1', expect.any(Number));
+  expect(mockChallenges).toHaveBeenCalledWith('u1');
+});
+
+it('never asks for points or challenges when the server refuses the brush, and rebuilds the handoff', async () => {
+  mockSetTaskDone.mockResolvedValueOnce({ synced: Promise.reject(new Error('permission-denied')) });
+  await brushTask('u1', 't1', true, { task: { scheduledDate: '2026-12-05' } });
+  await new Promise(process.nextTick);
+  expect(mockRewards).not.toHaveBeenCalled();
+  expect(mockChallenges).not.toHaveBeenCalled();
+  expect(mockRefreshHandoff).toHaveBeenCalledTimes(2);
 });
 
 it('throws when the write fails, with no side effects', async () => {

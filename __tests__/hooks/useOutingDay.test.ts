@@ -72,7 +72,7 @@ const line = (id: string, done: boolean, over: Partial<Task> = {}): Task => ({
   id, title: id, category: 'personal', done, outingId: 'o-1', createdAt: stamp(1), ...over,
 } as Task);
 
-const brush = jest.fn<Promise<boolean>, [string, boolean]>();
+const brush = jest.fn<Promise<boolean>, [string, boolean, (() => void)?]>();
 const refreshTasks = jest.fn().mockResolvedValue(undefined);
 
 beforeEach(() => {
@@ -169,7 +169,7 @@ it('ends the day when the last open line is brushed, never leaving a gap (AC 9)'
   // What Firestore holds once the brush is saved.
   mockGetOutingTasks.mockResolvedValue([line('cash', true, { completedAt: stamp(9) }), line('pasteis', true, { completedAt: stamp(5) })]);
   await act(async () => { await result.current.toggleLine('cash', true); });
-  expect(brush).toHaveBeenCalledWith('cash', true);
+  expect(brush).toHaveBeenCalledWith('cash', true, expect.any(Function));
   expect(mockEndOuting).toHaveBeenCalledWith('uid-1', 'o-1');
   expect(result.current.day?.id).toBe('o-1');
   expect(result.current.state).toBe('ended');
@@ -213,6 +213,21 @@ it('puts back a brush that was not saved, and does not end the day', async () =>
   expect(result.current.lines.map(l => [l.id, l.done])).toEqual([['cash', false]]);
   expect(mockEndOuting).not.toHaveBeenCalled();
   expect(result.current.state).toBe('live');
+});
+
+it('puts back a line the server refuses after the brush was on the phone (KAN-580)', async () => {
+  mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
+  mockGetOutingTasks.mockResolvedValue([line('cash', false), line('pasteis', false)]);
+  let refused: (() => void) | undefined;
+  brush.mockImplementationOnce(async (_id, _done, onRefused) => { refused = onRefused; return true; });
+  const { result } = setup(north(200));
+  await waitFor(() => expect(result.current.lines).toHaveLength(2));
+
+  await act(async () => { await result.current.toggleLine('cash', true); });
+  expect(result.current.lines.find(l => l.id === 'cash')?.done).toBe(true);
+
+  await act(async () => { refused?.(); });
+  expect(result.current.lines.find(l => l.id === 'cash')?.done).toBe(false);
 });
 
 it('keeps the day live when ending fails, and lets a later end try again', async () => {

@@ -352,7 +352,7 @@ function setupFirestoreMocks(tasks: object[]) {
   mockGetInboxUnreadCount.mockResolvedValue(0);
   mockGetTrips.mockResolvedValue([]);
   mockGetMallSnapshot.mockResolvedValue(null);
-  mockSetTaskDone.mockResolvedValue(undefined);
+  mockSetTaskDone.mockResolvedValue({ synced: Promise.resolve() });
   mockProcessTaskCompletionRewards.mockResolvedValue({ totalPoints: 0, nudgeCandidate: null });
 }
 

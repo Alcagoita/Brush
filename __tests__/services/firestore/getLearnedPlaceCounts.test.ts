@@ -7,19 +7,21 @@
  */
 
 const mockGetDocs = jest.fn();
+const mockDeleteDoc = jest.fn().mockResolvedValue(undefined);
 
 jest.mock('@react-native-firebase/firestore', () => ({
   getFirestore: jest.fn(),
   collection:   jest.fn(() => ({ _type: 'collection' })),
   doc:          jest.fn(() => ({ _type: 'doc' })),
   getDocs:      (...args: unknown[]) => mockGetDocs(...args),
+  deleteDoc:    (...args: unknown[]) => mockDeleteDoc(...args),
   query:        jest.fn(),
   where:        jest.fn(),
   orderBy:      jest.fn(),
   Timestamp:    { now: jest.fn(), fromDate: jest.fn() },
 }));
 
-import { getLearnedPlaceCounts } from '../../../src/services/firestore';
+import { getLearnedPlaceCounts, removeLearnedBrand } from '../../../src/services/firestore';
 
 function fakeSnap(docs: Array<{ id: string; data: Record<string, unknown> }>) {
   return { docs: docs.map(d => ({ id: d.id, data: () => d.data })) };
@@ -60,5 +62,19 @@ describe('getLearnedPlaceCounts', () => {
     mockGetDocs.mockResolvedValue(fakeSnap([]));
     const counts = await getLearnedPlaceCounts('uid-1');
     expect(counts).toEqual([]);
+  });
+});
+
+describe('removeLearnedBrand', () => {
+  it('forgets every branch of the brand, spent ones included (KAN-580)', async () => {
+    mockGetDocs.mockResolvedValue(fakeSnap([
+      { id: 'pd_1', data: { name: 'Pingo Doce', poiType: 'supermarket', visitCount: 3 } },
+      { id: 'pd_2', data: { name: 'Pingo Doce', poiType: 'supermarket', visitCount: -1 } },
+      { id: 'ct_1', data: { name: 'Continente', poiType: 'supermarket', visitCount: 2 } },
+    ]));
+
+    await removeLearnedBrand('uid-1', 'supermarket', 'Pingo Doce');
+
+    expect(mockDeleteDoc).toHaveBeenCalledTimes(2);
   });
 });

@@ -438,6 +438,10 @@ export default function TaskFormScreen() {
 
   // poi is required: quick-pick key → customPoiType (from suggestion) → raw query text
   const effectivePoi: string | null = poiKey ?? customPoiType ?? (query.trim() || null);
+  // KAN-580 review: typed text alone is saved only when it names a type of
+  // ours. The rules refuse anything else, and since the save no longer waits
+  // for the server, the form would close on a task that cannot sync.
+  const poiSaveable = !!poiKey || !!customPoiType || isCatalogPoiType(effectivePoi);
 
   useEffect(() => {
     if (effectivePoi !== 'restaurant') { setRestaurantFoodType(null); }
@@ -499,6 +503,7 @@ export default function TaskFormScreen() {
   );
   const canSubmit = title.trim().length > 0 && (isBirthday || (
     effectivePoi !== null
+      && poiSaveable
       && hasRequiredStoreDetail
       && (!poiTypeRequiresBrand(effectivePoi)
         || gymAnswered(effectivePoi, gymChoice, gymName)
@@ -529,7 +534,7 @@ export default function TaskFormScreen() {
         ? isCanonicalBrandForType('store', poiBrand)
         : Boolean(storeSubtype && storeSubtype !== 'any')
     );
-    if (!trimmed || (!isBirthday && (!effectivePoi || !canSaveStoreDetail || (poiTypeRequiresBrand(effectivePoi) && !gymAnswered(effectivePoi, gymChoice, gymName) && !isCanonicalBrandForType(effectivePoi, poiBrand))))) { return; }
+    if (!trimmed || (!isBirthday && (!effectivePoi || !poiSaveable || !canSaveStoreDetail || (poiTypeRequiresBrand(effectivePoi) && !gymAnswered(effectivePoi, gymChoice, gymName) && !isCanonicalBrandForType(effectivePoi, poiBrand))))) { return; }
 
     setSubmitting(true);
     try {
@@ -655,7 +660,7 @@ export default function TaskFormScreen() {
     } finally {
       setSubmitting(false);
     }
-  }, [title, category, effectivePoi, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation]);
+  }, [title, category, effectivePoi, poiSaveable, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation]);
 
   // ── Delete (edit mode only) ─────────────────────────────────────────────────
 

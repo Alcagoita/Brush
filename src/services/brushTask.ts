@@ -45,19 +45,29 @@ export async function brushTask(uid: string, taskId: string, done: boolean, opti
 
   // Brushing cancels a pending time reminder (KAN-280). Best-effort.
   if (done) { cancelTaskReminder(taskId).catch(() => {}); }
-  // Completion and reopening both change the shared dated handoff.
-  if (task?.scheduledDate) { refreshDatedTaskHandoff(uid, task.scheduledDate).catch(() => {}); }
+  // Completion and reopening both change the shared dated handoff. A brush
+  // the server refuses is undone on the phone, so the handoff is built again.
+  const date = task?.scheduledDate;
+  if (date) {
+    refreshDatedTaskHandoff(uid, date).catch(() => {});
+    write.synced.catch(() => refreshDatedTaskHandoff(uid, date)).catch(() => {});
+  }
 
   // Birthday tasks (KAN-248) are unscored. The heavy rewards work waits for
-  // the brush animation to settle (KAN-157).
+  // the brush animation to settle (KAN-157) and, since KAN-580, for the server
+  // to hold the brush: points and challenges both check the task there.
+  // Offline that is the next connection, as before KAN-580.
   if (done && task?.kind !== 'birthday' && !DEBUG_DISABLE_BACKGROUND) {
+    const brushedAtHour = new Date().getHours();
     InteractionManager.runAfterInteractions(() => {
-      processTaskCompletionRewards(taskId, new Date().getHours())
-        .then(({ totalPoints }) => onPoints?.(totalPoints))
-        .catch(() => {});
-      getActiveChallengesForUser(uid).then(challenges => {
-        challenges.forEach(c => incrementCompletedCount(c.id, uid, c).catch(() => {}));
-      }).catch(() => {});
+      write.synced.then(() => {
+        processTaskCompletionRewards(taskId, brushedAtHour)
+          .then(({ totalPoints }) => onPoints?.(totalPoints))
+          .catch(() => {});
+        getActiveChallengesForUser(uid).then(challenges => {
+          challenges.forEach(c => incrementCompletedCount(c.id, uid, c).catch(() => {}));
+        }).catch(() => {});
+      }, () => {});
     });
   }
   return write;

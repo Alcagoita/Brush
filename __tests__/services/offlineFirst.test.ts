@@ -124,12 +124,12 @@ describe('setTaskDone — offline-first timestamps', () => {
     expect(payload.completedAt).not.toEqual({ _serverTimestamp: true });
   });
 
-  it('sets completedAt to null when marking undone', async () => {
+  it('removes completedAt when marking undone — the rules refuse null (KAN-580)', async () => {
     await setTaskDone('uid-1', 'task-1', false);
 
     const payload = mockBatchUpdate.mock.calls[0][1];
     expect(payload.done).toBe(false);
-    expect(payload.completedAt).toBeNull();
+    expect(payload.completedAt).toEqual({ _delete: true });
   });
 
   it('returns before the server answers (KAN-580)', async () => {
@@ -153,6 +153,21 @@ describe('updateTask / deleteTask — offline first (KAN-580)', () => {
     mockDeleteDoc.mockImplementation(never);
     await expect(deleteTask('uid-1', 'task-1')).resolves.toBeUndefined();
     expect(mockDeleteDoc).toHaveBeenCalledTimes(1);
+  });
+
+  it('a refused write asks Today to read the list again, since Firestore undid it on the phone', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const signal = jest.requireActual('../../src/services/taskMutationSignal');
+    signal.consumeTasksDirty();
+    let refuse: (e: Error) => void = () => {};
+    mockUpdateDoc.mockImplementation(() => new Promise((_, reject) => { refuse = reject; }));
+    await updateTask('uid-1', 'task-1', { title: 'New' });
+    expect(signal.consumeTasksDirty()).toBe(true); // the queue-time signal, consumed by a refresh
+
+    refuse(new Error('permission-denied'));
+    await new Promise(process.nextTick);
+    expect(signal.consumeTasksDirty()).toBe(true);
+    warn.mockRestore();
   });
 
   it('a failed sync is logged, never thrown to the screen', async () => {

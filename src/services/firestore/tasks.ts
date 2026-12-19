@@ -62,7 +62,9 @@ function buildTaskDonePatch(
   const hasPlace = done && !!completedPlace;
   return {
     done,
-    completedAt: done ? Timestamp.now() : null,
+    // KAN-580 review: removed on undo, never null — the rules take a timestamp
+    // or no field, and refused every undo that wrote null.
+    completedAt: done ? Timestamp.now() : deleteField(),
     completedPlaceId: hasPlace ? completedPlace!.placeId : deleteField(),
     completedPlaceName: hasPlace ? completedPlace!.name : deleteField(),
     completedPoiType: hasPlace ? completedPlace!.poiType : deleteField(),
@@ -142,7 +144,7 @@ export async function addTask(
     ...data,
     done: false,
     createdAt: Timestamp.now(),
-  }).catch(error => console.warn('[tasks] add sync failed', error));
+  }).catch(syncFailed('add'));
   markTasksDirty();
   return ref.id;
 }
@@ -302,6 +304,17 @@ export async function getTasksForMonth(uid: string, yearMonth: string): Promise<
 }
 
 /**
+ * KAN-580: a refused write has been undone on the phone by Firestore, so the
+ * task list changed again: Today reads it afresh on its next focus.
+ */
+function syncFailed(what: string): (error: unknown) => void {
+  return error => {
+    console.warn(`[tasks] ${what} sync failed`, error);
+    markTasksDirty();
+  };
+}
+
+/**
  * KAN-580: a task write as the caller sees it. The change is already in the
  * phone's copy when this is returned; `synced` settles when the server has it.
  * Offline it stays open until the phone reconnects, which can be days. It
@@ -360,7 +373,7 @@ export async function setTaskDone(
     batch.set(brushDayRef(uid, dayCount.date), { date: dayCount.date, count: increment(dayCount.by) }, { merge: true });
   }
   const synced = batch.commit();
-  synced.catch(error => console.warn('[tasks] brush sync failed', error));
+  synced.catch(syncFailed('brush'));
 
   moveLearnedPlaceCounts(uid, task, done ? completedPlace : undefined);
   markTasksDirty();
@@ -415,13 +428,13 @@ export async function updateTask(
   taskId: string,
   data: Partial<Omit<Task, 'id' | 'createdAt'>>,
 ): Promise<void> {
-  updateDoc(taskRef(uid, taskId), data).catch(error => console.warn('[tasks] update sync failed', error));
+  updateDoc(taskRef(uid, taskId), data).catch(syncFailed('update'));
   markTasksDirty();
 }
 
 /** Permanently delete a task. KAN-580: as `updateTask`, never waits for the server. */
 export async function deleteTask(uid: string, taskId: string): Promise<void> {
-  deleteDoc(taskRef(uid, taskId)).catch(error => console.warn('[tasks] delete sync failed', error));
+  deleteDoc(taskRef(uid, taskId)).catch(syncFailed('delete'));
   markTasksDirty();
 }
 
@@ -525,8 +538,10 @@ export async function getLearnedPlaceCounts(uid: string): Promise<LearnedPlace[]
  * if the user keeps brushing there; that's fine.
  */
 export async function removeLearnedBrand(uid: string, poiType: string, name: string): Promise<void> {
-  const counts = await getLearnedPlaceCounts(uid);
-  const matches = counts.filter(c => c.poiType === poiType && c.name === name);
+  // Every branch, spent ones included (KAN-580): a count left at 0 or below
+  // would otherwise survive the forget and hide the brand's next visit.
+  const snap = await getDocs(learnedPlaceCountsRef(uid));
+  const matches = mapSnapshotDocs<LearnedPlace>(snap, 'placeId').filter(c => c.poiType === poiType && c.name === name);
   await Promise.all(matches.map(c => deleteDoc(learnedPlaceCountRef(uid, c.placeId))));
 }
 

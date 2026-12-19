@@ -24,6 +24,8 @@ let mockServer: () => Promise<void>;
 const mockBatchUpdate = jest.fn();
 const mockBatchSet = jest.fn();
 const mockGetDocFromCache = jest.fn();
+/** Paths each batch wrote, in the order the batches were made. */
+let mockBatches: string[][];
 
 function mockApply(path: string, data: Data, merge: boolean) {
   const current: Data = merge ? { ...(mockStore[path] ?? {}) } : {};
@@ -53,12 +55,16 @@ jest.mock('@react-native-firebase/firestore', () => ({
   setDoc:          jest.fn(),
   writeBatch:      jest.fn(() => {
     const ops: Array<() => void> = [];
+    const paths: string[] = [];
+    mockBatches.push(paths);
     return {
       update: (ref: { path: string }, data: Data) => {
+        paths.push(ref.path);
         mockBatchUpdate(ref.path, data);
         ops.push(() => mockApply(ref.path, data, true));
       },
       set: (ref: { path: string }, data: Data, options?: { merge?: boolean }) => {
+        paths.push(ref.path);
         mockBatchSet(ref.path, data, options);
         ops.push(() => mockApply(ref.path, data, !!options?.merge));
       },
@@ -87,6 +93,7 @@ describe('setTaskDone', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockStore = {};
+    mockBatches = [];
     mockServer = () => Promise.resolve();
     mockGetDocFromCache.mockImplementation((ref: { path: string }) => {
       const data = mockStore[ref.path];
@@ -135,7 +142,9 @@ describe('setTaskDone', () => {
     await setTaskDone('uid-1', 'task-1', true, PLACE_A);
     await setTaskDone('uid-1', 'task-1', false, PLACE_A);
 
-    expect(mockStore[TASK_PATH]).toMatchObject({ done: false, completedAt: null });
+    expect(mockStore[TASK_PATH]).toMatchObject({ done: false });
+    // Removed, never null: the rules take a timestamp or no field.
+    expect(mockStore[TASK_PATH]).not.toHaveProperty('completedAt');
     expect(mockStore[TASK_PATH]).not.toHaveProperty('completedPlaceId');
     // Left at 0 rather than deleted; readers skip it.
     expect(mockStore[COUNTER_PATH('place-a')]?.visitCount).toBe(0);
@@ -193,7 +202,9 @@ describe('setTaskDone', () => {
 
   it('hands back the server refusing the brush through synced, never by throwing', async () => {
     const refused = new Error('permission-denied');
-    mockServer = () => Promise.reject(refused);
+    // Only the task and day batch is refused; its answer is synced.
+    let commits = 0;
+    mockServer = () => (++commits === 1 ? Promise.reject(refused) : Promise.resolve());
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockStore[TASK_PATH] = {};
 
@@ -203,12 +214,23 @@ describe('setTaskDone', () => {
     warn.mockRestore();
   });
 
-  it('keeps the task and its day in one batch, apart from the counters', async () => {
-    const batches = (jest.requireMock('@react-native-firebase/firestore').writeBatch as jest.Mock);
+  it('a refused counter never touches the brush: task and day still sync', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    // The second batch is the counters'; the server refuses only that one.
+    let commits = 0;
+    mockServer = () => (++commits === 2 ? Promise.reject(new Error('permission-denied')) : Promise.resolve());
     mockStore[TASK_PATH] = {};
-    await setTaskDone('uid-1', 'task-1', true, PLACE_A);
 
-    expect(batches).toHaveBeenCalledTimes(2);
+    const write = await setTaskDone('uid-1', 'task-1', true, PLACE_A);
+
+    await expect(write.synced).resolves.toBeUndefined();
+    const day = mockStore[TASK_PATH]?.countedOn as string;
+    expect(mockBatches).toEqual([
+      [TASK_PATH, `users/uid-1/brushDays/${day}`],
+      [COUNTER_PATH('place-a')],
+    ]);
+    expect(commits).toBe(2);
+    warn.mockRestore();
   });
 
   // KAN-604 — the number brushed per day, which outlives the task.

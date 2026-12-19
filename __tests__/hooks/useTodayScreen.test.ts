@@ -1035,6 +1035,39 @@ describe('useTodayScreen — optimistic toggle', () => {
     expect(result.current.tasks[0]).toMatchObject({ done: true, pendingSync: false });
   });
 
+  it('a late refusal of an older toggle never undoes a newer one', async () => {
+    let refuseFirst: (e: Error) => void = () => {};
+    mockSetTaskDone
+      .mockResolvedValueOnce({ synced: new Promise<void>((_, reject) => { refuseFirst = reject; }) })
+      .mockResolvedValueOnce({ synced: new Promise<void>(() => {}) })
+      .mockResolvedValueOnce({ synced: new Promise<void>(() => {}) });
+    mockGetTasksForDate.mockResolvedValue([TASK]);
+
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    await act(async () => { await result.current.handleToggle('task-1', true); });
+    await act(async () => { await result.current.handleToggle('task-1', false); });
+    await act(async () => { await result.current.handleToggle('task-1', true); });
+
+    await act(async () => { refuseFirst(new Error('permission-denied')); });
+    expect(result.current.tasks[0]).toMatchObject({ done: true, pendingSync: true });
+  });
+
+  it('tells the caller when the server refuses the brush later', async () => {
+    let refuse: (e: Error) => void = () => {};
+    mockSetTaskDone.mockResolvedValue({ synced: new Promise<void>((_, reject) => { refuse = reject; }) });
+    mockGetTasksForDate.mockResolvedValue([TASK]);
+    const onRefused = jest.fn();
+
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    await act(async () => { await result.current.handleToggle('task-1', true, onRefused); });
+    expect(onRefused).not.toHaveBeenCalled();
+
+    await act(async () => { refuse(new Error('permission-denied')); });
+    expect(onRefused).toHaveBeenCalledTimes(1);
+  });
+
   it('puts the row back when the server refuses the brush later', async () => {
     let refuse: (e: Error) => void = () => {};
     mockSetTaskDone.mockResolvedValue({ synced: new Promise<void>((_, reject) => { refuse = reject; }) });
