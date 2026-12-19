@@ -9,7 +9,7 @@
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { render, screen, fireEvent, within } from '@testing-library/react-native';
-import Lantern, { restLabelSize } from '../../src/components/Lantern';
+import Lantern, { nameLineProps, restLabelSize } from '../../src/components/Lantern';
 import type { LanternState } from '../../src/utils/lantern';
 import { COPY } from '../../src/constants/copy';
 import { SECTION_H_COLLAPSED, SECTION_H_REST } from '../../src/screens/TodayScreen/constants';
@@ -46,6 +46,35 @@ const RESOLVED: LanternState[] = [
   { kind: 'trip', destination: 'Faro' }, { kind: 'locating' }, { kind: 'unavailable' },
 ];
 const BOTH_LAYERS = { restStyle: { opacity: 1 }, collapsedStyle: { opacity: 1 } };
+
+describe('Lantern — one word is never split over two lines (KAN-619)', () => {
+  it('steps the size down for a long word, not only a long name', () => {
+    expect(restLabelSize('Manzanares')).toBe(26);
+    expect(restLabelSize('Montemor-o-Novo')).toBe(22);
+    expect(restLabelSize('Bela Vista')).toBe(32.4);
+  });
+
+  it('keeps a one-word name on one line, shrinking to fit; two words may take two', () => {
+    expect(nameLineProps('Manzanares')).toEqual({ numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 });
+    expect(nameLineProps('Montemor-o-Novo')).toMatchObject({ numberOfLines: 1 });
+    expect(nameLineProps('Bela Vista')).toEqual({ numberOfLines: 2 });
+  });
+
+  it('holds the name to one line at rest and collapsed', () => {
+    render(<Lantern state={{ kind: 'outside', cityName: 'Manzanares' }} {...BOTH_LAYERS} reduceMotionOverride />);
+    for (const id of ['lantern-name', 'lantern-name-collapsed']) {
+      const name = screen.getByTestId(id);
+      expect(name.props.numberOfLines).toBe(1);
+      expect(name.props.adjustsFontSizeToFit).toBe(true);
+    }
+  });
+
+  it('lets a two-word name use two lines', () => {
+    render(<Lantern state={{ kind: 'outside', cityName: 'Bela Vista' }} {...BOTH_LAYERS} reduceMotionOverride />);
+    expect(screen.getByTestId('lantern-name').props.numberOfLines).toBe(2);
+    expect(screen.getByTestId('lantern-name').props.adjustsFontSizeToFit).toBeUndefined();
+  });
+});
 
 describe('Lantern — an area name that is long (KAN-569)', () => {
   it('steps the rest label down in size, 32.4 then 26 then a floor of 22', () => {

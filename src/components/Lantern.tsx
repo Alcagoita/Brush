@@ -279,12 +279,28 @@ function LightButton({
   );
 }
 
-/** Rest-label size for a name of this length: the full 32.4 for a short name, then two steps down to a 22 floor (KAN-569). */
+/**
+ * Rest-label size for a name of this length: the full 32.4 for a short name,
+ * then two steps down to a 22 floor (KAN-569). A long word steps it down too,
+ * so no word is split across two lines (KAN-619).
+ */
 export function restLabelSize(label: string): number {
   const length = [...label].length;
-  if (length <= 12) { return 32.4; }
-  if (length <= 22) { return 26; }
+  const longestWord = Math.max(0, ...label.split(/\s+/).map(word => [...word].length));
+  if (length <= 12 && longestWord <= 8) { return 32.4; }
+  if (length <= 22 && longestWord <= 10) { return 26; }
   return 22;
+}
+
+/**
+ * KAN-619 — a one-word name is never split over two lines: it keeps one line
+ * and shrinks until it fits. A name of two or more words may take two lines
+ * (Bela Vista).
+ */
+export function nameLineProps(label: string): { numberOfLines: number; adjustsFontSizeToFit?: true; minimumFontScale?: number } {
+  return /\s/.test(label.trim())
+    ? { numberOfLines: 2 }
+    : { numberOfLines: 1, adjustsFontSizeToFit: true, minimumFontScale: 0.5 };
 }
 
 export interface LanternProps {
@@ -391,7 +407,7 @@ export default function Lantern({
     </View>
   );
   const restLabel = (
-    <Text style={[styles.restLabel, themedStyles.restLabel, restLabelFit]} numberOfLines={2}>
+    <Text testID="lantern-name" style={[styles.restLabel, themedStyles.restLabel, restLabelFit]} {...nameLineProps(v.label)}>
       {v.label}
     </Text>
   );
@@ -439,7 +455,7 @@ export default function Lantern({
         <View style={styles.collapsedGroup}>
           {collapsedHalo}
           <View style={styles.collapsedLabelRow}>
-            <Text style={[styles.collapsedLabel, themedStyles.collapsedLabel]} numberOfLines={2}>
+            <Text style={[styles.collapsedLabel, themedStyles.collapsedLabel]} {...nameLineProps(v.label)}>
               {v.label}
             </Text>
           </View>
@@ -454,7 +470,7 @@ export default function Lantern({
       <LightButton testID="lantern-light-collapsed" onPress={onPress} a11yLabel={a11y} reduceMotion={reduceMotion} style={styles.collapsedGroup}>
         {collapsedHalo}
         <View style={styles.collapsedLabelRow}>
-          <Text style={[styles.collapsedLabel, themedStyles.collapsedLabel]} numberOfLines={2}>
+          <Text testID="lantern-name-collapsed" style={[styles.collapsedLabel, themedStyles.collapsedLabel]} {...nameLineProps(v.label)}>
             {v.label}
           </Text>
           <ChevronRightIcon color={palette.faint} size={12} strokeWidth={2} />
