@@ -31,6 +31,8 @@ jest.mock('@react-native-firebase/firestore', () => ({
   writeBatch:   jest.fn(() => ({ set: mockBatchSet, delete: (...a: unknown[]) => mockBatchDelete(...a), update: mockBatchUpdate, commit: mockBatchCommit })),
   getDoc:       (...args: unknown[]) => mockGetDoc(...args),
   getDocs:      (...args: unknown[]) => mockGetDocs(...args),
+  // KAN-581: the day's open lines are read from the phone's copy.
+  getDocsFromCache: (...args: unknown[]) => mockGetDocs(...args),
   addDoc:       (...args: unknown[]) => mockAddDoc(...args),
   setDoc:       (...args: unknown[]) => mockSetDoc(...args),
   Timestamp:    { now: jest.fn(() => ({ _now: true })) },
@@ -64,7 +66,7 @@ beforeEach(() => {
 
 describe('createOuting', () => {
   it('writes the day, its lines with outingId, and the ticked tasks in one batch', async () => {
-    const id = await createOuting(
+    const { outing: { id } } = createOuting(
       'uid-1',
       { destination: 'Belém', centerLat: 38.6971, centerLng: -9.2063, date: '2026-12-05', window: 'afternoon' },
       [
@@ -252,7 +254,7 @@ describe('a day on its day (KAN-415)', () => {
   });
 
   it('adds a line to a live day as an ordinary task with its id', async () => {
-    const id = await addOutingLine('uid-1', 'o-1', { title: 'Ice cream', category: 'personal' });
+    const { id } = addOutingLine('uid-1', 'o-1', { title: 'Ice cream', category: 'personal' });
     expect(mockBatchSet).toHaveBeenCalledWith(
       expect.objectContaining({ id }),
       expect.objectContaining({ title: 'Ice cream', done: false, outingId: 'o-1' }),
@@ -407,5 +409,50 @@ describe('createUnplannedOuting (KAN-532)', () => {
       ['c', { outingId: 'unplanned-2026-12-06' }],
     ]);
     expect(mockMarkTasksDirty).toHaveBeenCalled();
+  });
+});
+
+// ─── KAN-581: offline first ──────────────────────────────────────────────────
+
+describe('day-out writes never wait for the server (KAN-581)', () => {
+  /** A server that never answers, as in airplane mode. */
+  const never = () => new Promise<void>(() => {});
+  const NEW_DAY = { destination: 'Belém', centerLat: 1, centerLng: 2, date: '2026-12-05' };
+
+  it('keep, change, add a line and add a keepsake return with the server silent', async () => {
+    mockBatchCommit.mockImplementation(never);
+
+    const kept = createOuting('uid-1', NEW_DAY, [{ title: 'Cash', category: 'personal', poi: 'atm' }], []);
+    expect(kept.outing).toEqual(expect.objectContaining({ id: 'auto-1', destination: 'Belém' }));
+    expect(updateOuting('uid-1', 'o-1', NEW_DAY, [], [], [])).toHaveProperty('saved');
+    expect(addOutingLine('uid-1', 'o-1', { title: 'Ice cream', category: 'personal' })).toHaveProperty('id');
+    expect(addKeepsake('uid-1', 'o-1', 'Pictures')).toHaveProperty('id');
+  });
+
+  it('ends a day and sends its lines home with the server silent', async () => {
+    mockBatchCommit.mockImplementation(never);
+    mockGetDocs.mockResolvedValue({ docs: [{ id: 't1', data: () => ({ title: 'Cash', done: false, outingId: 'o-1' }) }] });
+
+    await expect(endOuting('uid-1', 'o-1')).resolves.toHaveProperty('saved');
+    await expect(releaseOpenLines('uid-1', 'o-1')).resolves.toBe(1);
+    expect(mockBatchUpdate).toHaveBeenCalledWith(expect.objectContaining({ path: expect.stringContaining('t1') }), { outingId: { _delete: true } });
+  });
+
+  it('still ends the day when the phone holds none of its lines', async () => {
+    mockGetDocs.mockRejectedValue(new Error('Failed to get documents from cache'));
+    await endOuting('uid-1', 'o-1');
+    expect(mockBatchUpdate).toHaveBeenCalledTimes(1);
+    expect(mockBatchUpdate.mock.calls[0][1]).toEqual({ endedAt: { _now: true } });
+  });
+
+  it('a refused write is handed back through saved, and the list is read again', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockBatchCommit.mockRejectedValue(new Error('permission-denied'));
+    const { saved } = addOutingLine('uid-1', 'o-1', { title: 'Ice cream', category: 'personal' });
+    mockMarkTasksDirty.mockClear();
+
+    await expect(saved).rejects.toThrow('permission-denied');
+    expect(mockMarkTasksDirty).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });

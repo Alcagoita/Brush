@@ -890,6 +890,7 @@ export default function TodayScreen() {
       <NewTaskSheetHost
         uid={uid ?? ''}
         onTaskAdded={refreshAll}
+        onDayKept={outingDay.keepDay}
         customCategories={customCategories}
       />
 

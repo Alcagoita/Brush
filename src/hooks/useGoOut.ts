@@ -31,7 +31,7 @@ import {
   type PlaceKind,
 } from '../services/dayOut';
 import {
-  createOuting, ensureCurrentDay, getOuting, getOutingTasks, getOutings, updateOuting,
+  createOuting, ensureCurrentDay, getOuting, getOutingTasks, getOutings, getSavedOutings, updateOuting,
   type NewOuting, type NewOutingLine,
 } from '../services/firestore';
 import { dayHolding, dayState, firstFreeDate } from '../services/dayLive';
@@ -73,7 +73,9 @@ export function lineKind(line: Pick<GoOutLine, 'poi' | 'poiBrand'>): PlaceKind |
 }
 
 interface UseGoOutOptions {
-  onDone: () => void;
+  /** The sheet is done. After a keep or a change, with the day as the phone
+   *  now holds it, so Today shows it without reading again (KAN-581). */
+  onDone: (kept?: Outing) => void;
   /** Text for the place field when opened from elsewhere (KAN-526 `prefillPlace`). */
   initialQuery?: string;
   /** For the toast's weekday. */
@@ -420,8 +422,10 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     // KAN-596: read the days again, so a day kept elsewhere meanwhile (or one
     // gone live) is never doubled, new or edited. Nothing is saved; the line
     // offers its edit. A failed read saves nothing either: Keep stays to retry.
+    // KAN-581: the phone's copy (owner, 2026-12-19), never a wait for the server.
+    let fresh: Outing[];
     try {
-      const fresh = await getOutings(uid);
+      fresh = await getSavedOutings(uid);
       if (dayHolding(fresh, date, todayISO(), new Date(), editOutingId)) {
         setOutings(fresh);
         setSaving(false);
@@ -455,13 +459,18 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     const offeredIds = new Set(offered.map(task => task.id));
     const attach = [...ticked].filter(id => offeredIds.has(id));
     try {
+      // KAN-581: on the phone at once; the server gets it when it can.
       let outingId = editOutingId;
+      let keptDay: Outing | undefined;
       if (editOutingId) {
         const kept = new Set(lines.map(line => line.taskId).filter(Boolean));
         const release = editLineIds.current.filter(id => !kept.has(id));
-        await updateOuting(uid, editOutingId, outing, newLines, release, attach);
+        updateOuting(uid, editOutingId, outing, newLines, release, attach);
+        const before = fresh.find(o => o.id === editOutingId);
+        keptDay = before ? { ...before, ...outing, window: outing.window, notifyMorning: outing.notifyMorning } : undefined;
       } else {
-        outingId = await createOuting(uid, outing, newLines, attach);
+        keptDay = createOuting(uid, outing, newLines, attach).outing;
+        outingId = keptDay.id;
       }
       // Saved: the morning notification follows the day and the switch. A
       // failure here never undoes the save.
@@ -491,7 +500,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
         }
       }
       useToastStore.getState().showToast(keptLine(at.name, date, here, todayISO(), language === 'pt-PT' ? 'pt-PT' : 'en', learning));
-      onDone();
+      onDone(keptDay);
     } catch (err) {
       console.warn('[useGoOut] save failed', err);
       setSaving(false);
