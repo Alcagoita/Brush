@@ -402,13 +402,19 @@ describe('Lantern — the light calls (KAN-509)', () => {
   const favourite = COPY.lantern.favouriteNear('Café Marés');
   const usual = COPY.lantern.newUsual('Café Marés', 'café');
 
-  it.each([
-    ['favouriteNear', favourite],
-    ['newUsual', usual],
-  ] as const)('shows the dot at rest and collapsed, and the line, for %s', (notice, line) => {
-    render(<Lantern state={OUTSIDE} notice={notice} callName="Café Marés" callTypeLabel="café" {...BOTH_LAYERS} reduceMotionOverride />);
+  it('shows the dot at rest and collapsed, and the line, for favouriteNear', () => {
+    render(<Lantern state={OUTSIDE} notice="favouriteNear" callName="Café Marés" callTypeLabel="café" {...BOTH_LAYERS} reduceMotionOverride />);
     expect(within(screen.getByTestId('lantern-rest')).getByTestId('lantern-dot')).toBeTruthy();
     expect(within(screen.getByTestId('lantern-collapsed')).getByTestId('lantern-dot-collapsed')).toBeTruthy();
+    expect(screen.getByTestId('lantern-call-line').props.children).toBe(favourite);
+    expect(within(screen.getByTestId('lantern-collapsed')).queryByText(favourite)).toBeNull();
+  });
+
+  it('newUsual keeps its line but has no dot: nothing to act on (KAN-620)', () => {
+    const line = usual;
+    render(<Lantern state={OUTSIDE} notice="newUsual" callName="Café Marés" callTypeLabel="café" {...BOTH_LAYERS} reduceMotionOverride />);
+    expect(screen.queryByTestId('lantern-dot')).toBeNull();
+    expect(screen.queryByTestId('lantern-dot-collapsed')).toBeNull();
     expect(screen.getByTestId('lantern-call-line').props.children).toBe(line);
     // The line is rest-only: the collapsed layer carries the dot, never the line.
     expect(within(screen.getByTestId('lantern-collapsed')).queryByText(line)).toBeNull();
@@ -451,8 +457,24 @@ describe('Lantern — the light calls (KAN-509)', () => {
     const onPress = jest.fn();
     render(<Lantern state={OUTSIDE} notice="favouriteNear" callName="Café Marés" onPress={onPress} reduceMotionOverride />);
     const light = screen.getByTestId('lantern-light');
-    expect(light.props.accessibilityLabel).toBe(COPY.lantern.callA11y('Alto do Rio', favourite));
+    expect(light.props.accessibilityLabel).toBe(COPY.lantern.favouriteCallA11y('Alto do Rio'));
     fireEvent.press(light);
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('the favourite line is its own button: it opens the sheet, not Places (KAN-620)', () => {
+    const onPress = jest.fn();
+    const onCallPress = jest.fn();
+    render(<Lantern state={OUTSIDE} notice="favouriteNear" callName="Café Marés" onPress={onPress} onCallPress={onCallPress} reduceMotionOverride />);
+    const line = screen.getByTestId('lantern-call-press');
+    expect(line.props.accessibilityLabel).toBe(COPY.lantern.favouriteLineA11y('Café Marés'));
+    fireEvent.press(line);
+    expect(onCallPress).toHaveBeenCalledTimes(1);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
+  it('the new usual line is no button', () => {
+    render(<Lantern state={OUTSIDE} notice="newUsual" callName="Café Marés" callTypeLabel="café" onCallPress={jest.fn()} reduceMotionOverride />);
+    expect(screen.queryByTestId('lantern-call-press')).toBeNull();
   });
 });

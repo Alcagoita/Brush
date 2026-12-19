@@ -323,7 +323,7 @@ const en = {
     emptyStateBody: "Couldn't find places for any of these right now.",
     errorBody:      "We couldn't find a path for these tasks near you.",
     retryLabel:     'Try again',
-    mapsOpenFailed: "Couldn't open Maps — try again.",
+    mapsOpenFailed: "Couldn't open Maps. Try again.",
     // ── Mall card (KAN-282) ──
     mallCardTitle:     'All in one place',
     mallCardSubtitle:  (name: string) => name,
@@ -717,6 +717,10 @@ const en = {
     favouriteNear: (name: string) => `${name} is close by. One of your favourites.`,
     newUsual: (name: string, typeLabel: string) => `${name} is your usual ${typeLabel} now.`,
     callA11y: (label: string, line: string) => `${label}. ${line} See the places I know.`,
+    /** KAN-620 — the light while a favourite is close by (the line is its own button). */
+    favouriteCallA11y: (label: string) => `${label}. One of your favourites is close by. See the places I know.`,
+    /** KAN-620 — the favourite's line, which opens its sheet. */
+    favouriteLineA11y: (name: string) => `${name} is close by. One of your favourites. Open it.`,
     /** The light's a11y in the resolved states (label = current place word). */
     placesPillA11y: (label: string) => `${label}. See the places I know.`,
     /** KAN-595 — a live day out; the word alone is the day's place. */
@@ -787,6 +791,9 @@ const en = {
     teachCancelA11y: 'Cancel',
     // Long-press forget
     forgetA11y: (name: string) => `Forget ${name}`,
+    /** KAN-620 — the favourite the Lantern is calling about, after its type. */
+    closeBy: 'Close by',
+    closeByA11y: (name: string) => `${name}, one of your favourites. Close by.`,
     forgetPlaceTitle: (name: string) => `Forget ${name}?`,
     forgetPlaceBody: "I'll stop putting it first.",
     forgetPlaceConfirm: 'Forget it',
@@ -1599,6 +1606,17 @@ const en = {
     continue: 'Continue',
   },
 
+  // ─── KAN-620 — the favourite close by, opened from the Lantern or Places ───
+  favouriteNearSheet: {
+    fact: "One of your favourites. It's close by.",
+    /** Opens a Maps route; no copy says walk (no travel mode is set). */
+    route: 'Show me the way',
+    routeA11y: (name: string) => `Route to ${name} in Maps`,
+    notToday: 'Not today',
+    notTodayA11y: (name: string) => `Hide ${name} for today`,
+    closeA11y: 'Close',
+  },
+
   nearbyCard: {
     headerLabel: 'Nearby',
     headerNowLabel: 'Nearby · now',
@@ -1950,11 +1968,11 @@ const ptPT: typeof en = {
     destinationWithDistance: (name: string, distance: string) => `${name} · ${distance}`,
     totalDistance:  (km: string) => `Cerca de ${km} km no total`,
     exclusionLine:  (n: number) => (n === 1 ? 'Não encontrei um local para 1 delas' : `Não encontrei um local para ${n} delas`),
-    openInMapsA11y: 'Abrir direções no Maps',
+    openInMapsA11y: 'Abrir o caminho no mapa',
     emptyStateBody: 'Não encontrei locais para nenhuma delas agora.',
     errorBody:      'Não conseguimos encontrar um percurso para estas tarefas perto de si.',
     retryLabel:     'Tentar novamente',
-    mapsOpenFailed: 'Não consegui abrir o Maps — tenta outra vez.',
+    mapsOpenFailed: 'Não consegui abrir o mapa. Tenta outra vez.',
     // ── Mall card (KAN-282) ──
     mallCardTitle:     'Tudo num só lugar',
     mallCardSubtitle:  (name: string) => name,
@@ -2275,6 +2293,8 @@ const ptPT: typeof en = {
     // usualSecondary is masculine only ("o teu farmácia"): "habituais" fits every type.
     newUsual: (name: string, _typeLabel: string) => `${name} passou a ser um dos teus habituais.`,
     callA11y: (label: string, line: string) => `${label}. ${line} Vê os sítios que conheço.`,
+    favouriteCallA11y: (label: string) => `${label}. Um dos teus favoritos fica aqui perto. Vê os sítios que conheço.`,
+    favouriteLineA11y: (name: string) => `${name} fica aqui perto. Um dos teus favoritos. Abrir.`,
     placesPillA11y: (label: string) => `${label}. Vê os sítios que conheço.`,
     dayOutA11y: (place: string) => `${place}. O teu dia fora. Vê os sítios que conheço.`,
     setHomePillA11y: 'Diz-me onde é casa',
@@ -2326,6 +2346,8 @@ const ptPT: typeof en = {
     teachSaveAction: 'Adicionar',
     teachCancelA11y: 'Cancelar',
     forgetA11y: (name: string) => `Esquecer ${name}`,
+    closeBy: 'Aqui perto',
+    closeByA11y: (name: string) => `${name}, um dos teus favoritos. Aqui perto.`,
     forgetPlaceTitle: (name: string) => `Esquecer ${name}?`,
     forgetPlaceBody: 'Deixo de o pôr à frente.',
     forgetPlaceConfirm: 'Esquecer',
@@ -3122,12 +3144,21 @@ const ptPT: typeof en = {
     continue: 'Continuar',
   },
 
+  favouriteNearSheet: {
+    fact: 'Um dos teus favoritos. Fica aqui perto.',
+    route: 'Mostra-me o caminho',
+    routeA11y: (name: string) => `${name}: caminho no mapa`,
+    notToday: 'Hoje não',
+    notTodayA11y: (name: string) => `Esconder ${name} por hoje`,
+    closeA11y: 'Fechar',
+  },
+
   nearbyCard: {
     headerLabel: 'Na proximidade',
     headerNowLabel: 'Na proximidade · agora',
     placesCount: (n: number) => (n === 1 ? '1 Local' : `${n} Locais`),
-    openInMaps: 'Abrir no Mapas',
-    openInMapsA11y: (placeName: string) => `Abrir ${placeName} no Mapas`,
+    openInMaps: 'Abrir no mapa',
+    openInMapsA11y: (placeName: string) => `${placeName}: abrir no mapa`,
     tryAnotherPlace: 'Tentar outro local',
     tryAnotherPlaceA11y: 'Tentar outro local',
     refreshLocationA11y: 'Atualizar localização',

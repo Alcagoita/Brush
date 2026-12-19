@@ -73,14 +73,38 @@ describe('a favourite close by', () => {
     expect(mockQueryCache.mock.calls.length).toBe(calls + 1);
   });
 
-  it('once per day: a tap hears it, a new mount the same day stays quiet', () => {
+  it('a tap on the light leaves it (KAN-620)', () => {
+    const { result } = renderHook(() => useLanternCalls(base));
+    act(() => result.current.onLanternTap());
+    expect(result.current.favourite).not.toBeNull();
+  });
+
+  it('once per day: "Not today" ends it, a new mount the same day stays quiet', () => {
     const { result, unmount } = renderHook(() => useLanternCalls(base));
     expect(result.current.favourite).not.toBeNull();
-    act(() => result.current.onLanternTap());
+    act(() => result.current.dismissFavourite());
     expect(result.current.favourite).toBeNull();
     unmount();
     const again = renderHook(() => useLanternCalls(base));
     expect(again.result.current.favourite).toBeNull();
+  });
+
+  it('ends when its branch closes, with nobody moving (KAN-620)', () => {
+    jest.useFakeTimers();
+    try {
+      const at = new Date();
+      at.setHours(10, 0, 0, 0);
+      jest.setSystemTime(at);
+      mockQueryCache.mockReturnValue({ cafe: [{ placeId: 'p', name: 'Café Marés', lat: 0, lng: 0, distanceMeters: 200, openMin: 480, closeMin: 630 }] });
+      const { result } = renderHook(() => useLanternCalls(base));
+      expect(result.current.favourite?.closeMin).toBe(630);
+      act(() => { jest.advanceTimersByTime(29 * 60_000); });
+      expect(result.current.favourite).not.toBeNull();
+      act(() => { jest.advanceTimersByTime(2 * 60_000); });
+      expect(result.current.favourite).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('gone once it stops holding, and not back the same day', () => {
@@ -152,12 +176,12 @@ describe('a place that became your usual', () => {
 });
 
 describe('a favourite whose day rolls over while it shows', () => {
-  it('is marked for the new day, so a tap ends it for that day too', () => {
+  it('is marked for the new day, so "Not today" ends it for that day too', () => {
     mockPrompts.set('lanternCalls.favouriteShown.u', { [brandKey('cafe', 'Café Marés')]: '2000-01-01' });
     const { result } = renderHook(() => useLanternCalls(base));
     expect(result.current.favourite).not.toBeNull();
     expect(mockPrompts.get('lanternCalls.favouriteShown.u')).toEqual({ [brandKey('cafe', 'Café Marés')]: todayISO() });
-    act(() => result.current.onLanternTap());
+    act(() => result.current.dismissFavourite());
     expect(result.current.favourite).toBeNull();
   });
 });

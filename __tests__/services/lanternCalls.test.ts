@@ -34,7 +34,7 @@ const MARES_KEY = brandKey('cafe', 'Café Marés');
 
 describe('resolveFavouriteNear', () => {
   it('calls about an open favourite within 400 m, outside home', () => {
-    expect(resolveFavouriteNear(base)).toEqual({ key: MARES_KEY, name: 'Café Marés', poiType: 'cafe' });
+    expect(resolveFavouriteNear(base)).toEqual({ key: MARES_KEY, name: 'Café Marés', poiType: 'cafe', lat: 0, lng: 0, closeMin: null });
   });
 
   it('calls on a trip too', () => {

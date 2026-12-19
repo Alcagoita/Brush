@@ -20,6 +20,9 @@ import { spacing } from '../theme/tokens';
 import { ChevronLeftIcon, PinIcon, TripMapIcon } from '../components/AppIcon';
 import TabControl from '../components/TabControl';
 import TeachSheet from '../components/TeachSheet';
+import FavouriteNearSheet from '../components/FavouriteNearSheet';
+import { useFavouriteCallStore } from '../store/favouriteCallStore';
+import { logTap } from '../services/analytics';
 import PlacesTab from './PlacesTab';
 import TripsTab from './TripsTab';
 import NewTaskSheetHost from '../components/NewTaskSheetHost';
@@ -51,6 +54,13 @@ export default function PlacesScreen() {
   }, [uid]);
   const [tab, setTab] = useState<'places' | 'trips'>(route.params?.tab ?? 'places');
   const [teaching, setTeaching] = useState(false);
+  // KAN-620 — the favourite the Lantern is calling about, from Today (no location here).
+  const closeBy = useFavouriteCallStore(state => state.favourite);
+  const dismissCloseBy = useFavouriteCallStore(state => state.dismiss);
+  // The sheet belongs to the call that opened it: ended or replaced, it closes.
+  const [closeBySheetKey, setCloseBySheetKey] = useState<string | null>(null);
+  const closeByKey = closeBy?.key ?? null;
+  useEffect(() => { setCloseBySheetKey(key => (key === closeByKey ? key : null)); }, [closeByKey]);
   // A trip screen that returns here names the tab; this screen may already be open.
   useEffect(() => {
     if (route.params?.tab) { setTab(route.params.tab); }
@@ -89,6 +99,8 @@ export default function PlacesScreen() {
               onTeach={() => setTeaching(true)}
               onRemoveFavourite={removePlace}
               onRemoveUsual={removeUsual}
+              closeByKey={closeByKey}
+              onOpenCloseBy={() => { logTap('favourite_near_open', { from: 'places' }); setCloseBySheetKey(closeByKey); }}
             />
           ) : (
             <TripsTab
@@ -108,6 +120,12 @@ export default function PlacesScreen() {
       )}
 
       <NewTaskSheetHost uid={uid} customCategories={categories} onTaskAdded={() => { void refresh(); }} />
+
+      <FavouriteNearSheet
+        favourite={closeBy && closeBy.key === closeBySheetKey ? closeBy : null}
+        onClose={() => setCloseBySheetKey(null)}
+        onNotToday={() => { setCloseBySheetKey(null); dismissCloseBy(); }}
+      />
 
       <TeachSheet
         visible={teaching}

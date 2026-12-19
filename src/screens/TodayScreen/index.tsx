@@ -72,6 +72,8 @@ import { useUnplannedDay } from '../../hooks/useUnplannedDay';
 import { useTripTaskCleanup } from '../../hooks/useTripTaskCleanup';
 import { distanceFromHome } from '../../services/home';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
+import { useFavouriteCallStore } from '../../store/favouriteCallStore';
+import FavouriteNearSheet from '../../components/FavouriteNearSheet';
 import { RootStackParamList } from '../../navigation/AppNavigator';
 import { useTodayScreen } from '../../hooks/useTodayScreen';
 import { splitWantedToday } from '../../hooks/useTodayScreen/wantedToday';
@@ -338,7 +340,29 @@ export default function TodayScreen() {
       : null;
   useLanternCallShownLog(lanternNotice, lanternCall ? brandKey(lanternCall.poiType, lanternCall.name) : null);
   const lanternCallOn = lanternCall != null;
-  const { onLanternTap: onLanternCallTap } = lanternCalls;
+  const { onLanternTap: onLanternCallTap, dismissFavourite } = lanternCalls;
+  // KAN-620 — the favourite the Lantern is calling about, shared with Places
+  // I know, and its sheet. The sheet closes by itself when the call ends.
+  const favouriteCall = lanternNotice === 'favouriteNear' ? lanternCalls.favourite : null;
+  // The sheet belongs to the call that opened it: a call that ends or is
+  // replaced takes its sheet with it, and the next one starts closed.
+  const [favouriteSheetKey, setFavouriteSheetKey] = useState<string | null>(null);
+  const notTodayFavourite = useCallback(() => {
+    setFavouriteSheetKey(null);
+    dismissFavourite();
+  }, [dismissFavourite]);
+  const favouriteCallKey = favouriteCall?.key ?? null;
+  useEffect(() => {
+    useFavouriteCallStore.getState().publish(favouriteCall, notTodayFavourite);
+  }, [favouriteCall, notTodayFavourite]);
+  useEffect(() => {
+    setFavouriteSheetKey(key => (key === favouriteCallKey ? key : null));
+  }, [favouriteCallKey]);
+  useEffect(() => () => { useFavouriteCallStore.getState().publish(null, () => {}); }, []);
+  const openFavouriteSheet = useCallback(() => {
+    logTap('favourite_near_open', { from: 'lantern' });
+    setFavouriteSheetKey(favouriteCallKey);
+  }, [favouriteCallKey]);
   const onLanternPress = useCallback(() => {
     // Unset's pill points at the home-address flow; in every other state the
     // whole light opens Places (KAN-304, KAN-508).
@@ -823,6 +847,7 @@ export default function TodayScreen() {
             notice={lanternNotice}
             callName={lanternCall?.name ?? null}
             callTypeLabel={lanternCall ? typeLabel(lanternCall.poiType) : null}
+            onCallPress={openFavouriteSheet}
             onPress={onLanternPress}
             restStyle={captionStyle}
             collapsedStyle={collapsedStyle}
@@ -848,6 +873,12 @@ export default function TodayScreen() {
           <PlusIcon color={palette.onAccent} size={24} />
         </Pressable>
       )}
+
+      <FavouriteNearSheet
+        favourite={favouriteCall && favouriteCall.key === favouriteSheetKey ? favouriteCall : null}
+        onClose={() => setFavouriteSheetKey(null)}
+        onNotToday={notTodayFavourite}
+      />
 
       {/* ── New-task bottom sheet (KAN-51) ── */}
       {/* Rendered through a store-subscribed host so open/close never re-renders
