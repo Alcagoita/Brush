@@ -48,3 +48,22 @@ it('a failed token read still lets the app go on', async () => {
   expect(result.current.loading).toBe(false);
   warn.mockRestore();
 });
+
+it('an older event still waiting never replaces a newer sign-out', async () => {
+  const user = { uid: 'u1', getIdToken: () => new Promise(() => {}) };
+  const { result } = renderHook(() => useAuth());
+  act(() => { void mockListener!(user); });
+  await act(async () => { await mockListener!(null); });
+  expect(result.current.user).toBeNull();
+
+  await act(async () => { jest.advanceTimersByTime(TOKEN_WAIT_MS); });
+  expect(result.current.user).toBeNull();
+});
+
+it('clears its wait when unmounted', async () => {
+  const user = { uid: 'u1', getIdToken: () => new Promise(() => {}) };
+  const { unmount } = renderHook(() => useAuth());
+  act(() => { void mockListener!(user); });
+  unmount();
+  expect(jest.getTimerCount()).toBe(0);
+});

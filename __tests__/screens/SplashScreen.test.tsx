@@ -450,6 +450,25 @@ describe('SplashScreen', () => {
       expect(useAppStore.getState().bootData).toBeNull();
     });
 
+    it('drops expired trip areas before the server answers', async () => {
+      render(<SplashScreen onExit={jest.fn()} />);
+      await act(async () => { await Promise.resolve(); });
+      expect(mockDeleteExpiredTripPlaces).toHaveBeenCalledTimes(1);
+    });
+
+    it('still runs the trip pre-refresh when the server answers after the splash left', async () => {
+      let answer: (value: { tasks: never[]; persistence: Promise<void> }) => void = () => {};
+      mockEnsureCurrentDay.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+      const view = render(<SplashScreen onExit={jest.fn()} />);
+      await act(async () => { await Promise.resolve(); });
+      act(() => { jest.advanceTimersByTime(1_500); });
+      view.unmount();
+
+      await act(async () => { answer({ tasks: [], persistence: Promise.resolve() }); });
+      expect(mockCheckAndRunTripPreRefresh).toHaveBeenCalledTimes(1);
+      expect(useAppStore.getState().bootData).toBeNull();
+    });
+
     it('a server that answers in time still hands its boot data', async () => {
       mockEnsureCurrentDay.mockResolvedValue({ tasks: [], persistence: Promise.resolve() });
       render(<SplashScreen onExit={jest.fn()} />);

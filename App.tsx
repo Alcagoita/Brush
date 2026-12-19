@@ -25,7 +25,7 @@ import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import { navigationRef, navigateTo } from './src/navigation/navigationRef';
 import type { RootStackParamList } from './src/navigation/AppNavigator';
-import { getUser, markLastOpenedAt, setTaskDone, getUserPreferences, backfillUserDocument } from './src/services/firestore';
+import { getUser, getSavedUser, markLastOpenedAt, setTaskDone, getUserPreferences, backfillUserDocument } from './src/services/firestore';
 import SplashScreen from './src/screens/SplashScreen';
 import AppDialogHost from './src/components/AppDialogHost';
 import { useAppStore } from './src/store/appStore';
@@ -155,8 +155,19 @@ function AppShell() {
     }
 
     let cancelled = false;
+    let serverAnswered = false;
+    // KAN-583: a profile the phone holds, already set up, opens the app at once.
+    // The server's answer still decides; a missing or unfinished profile waits for it.
+    getSavedUser(displayUser.uid)
+      .then(saved => {
+        if (cancelled || serverAnswered || !saved?.username || !saved.onboardingDone) { return; }
+        setHasUsername(true);
+        setOnboardingDone(true);
+      })
+      .catch(() => {});
     getUser(displayUser.uid)
       .then(userData => {
+        serverAnswered = true;
         if (!cancelled) {
           setHasUsername(!!userData?.username);
           setOnboardingDone(!!userData?.onboardingDone);

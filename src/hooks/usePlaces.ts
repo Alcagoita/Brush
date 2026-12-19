@@ -78,6 +78,7 @@ export function usePlaces(): PlacesState {
   const [allTripTasks, setAllTripTasks] = useState<Task[]>([]);
   // Days forgotten here: a read that started before the forget never brings one back.
   const forgotten = useRef(new Set<string>());
+  const refreshGenRef = useRef(0);
   const [refreshingTripId, setRefreshingTripId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
@@ -103,8 +104,10 @@ export function usePlaces(): PlacesState {
       getAllOutingTasks(uid, fromPhone),
       getAllTripTasks(uid, fromPhone),
     ]);
-    const apply = (results: Awaited<ReturnType<typeof read>>, warn: boolean) => {
-      const [taughtRes, countsRes, tripsRes, outingsRes, outingTasksRes, tripTasksRes] = results;
+    // `skip`: the collections the server already answered; the phone's copy never replaces those.
+    const apply = (results: Awaited<ReturnType<typeof read>>, warn: boolean, skip: boolean[] = []) => {
+      const [taughtRes, countsRes, tripsRes, outingsRes, outingTasksRes, tripTasksRes] =
+        results.map((r, i) => (skip[i] ? { status: 'rejected' as const, reason: null } : r)) as typeof results;
       if (taughtRes.status === 'fulfilled') { setTaught(taughtRes.value); }
       else if (warn) { console.warn('[usePlaces] taught places load failed', taughtRes.reason); }
       if (countsRes.status === 'fulfilled') { setLearned(computeLearnedPlaces(countsRes.value)); }
@@ -119,17 +122,19 @@ export function usePlaces(): PlacesState {
       else if (warn) { console.warn('[usePlaces] trip things load failed', tripTasksRes.reason); }
     };
     // KAN-583: the first open shows the phone's copy at once; the server's answer follows.
-    let serverAnswered = false;
+    // Only the newest refresh may write, and a collection the server answered keeps it.
+    const mine = ++refreshGenRef.current;
+    let answered: boolean[] | null = null;
     if (!hasLoadedRef.current) {
       read(true).then(phone => {
-        if (uidRef.current !== uid || serverAnswered) { return; }
-        apply(phone, false);
+        if (uidRef.current !== uid || mine !== refreshGenRef.current) { return; }
+        apply(phone, false, answered ?? []);
         setLoading(false);
       }).catch(() => {});
     }
     const server = await read(false);
-    serverAnswered = true;
-    if (uidRef.current !== uid) { return; }
+    answered = server.map(r => r.status === 'fulfilled');
+    if (uidRef.current !== uid || mine !== refreshGenRef.current) { return; }
     apply(server, true);
     hasLoadedRef.current = true;
     setLoading(false);

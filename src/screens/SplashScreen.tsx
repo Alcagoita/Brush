@@ -374,6 +374,8 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
     backfillLearnedPlaceCounts(uid)
       .then(() => tidyBrushedTasks(uid))
       .catch(err => console.warn('[SplashScreen] brushed tasks tidy-up failed (non-critical)', err));
+    // Expired trip areas leave the phone first: local, and never behind the server (KAN-583).
+    try { deleteExpiredTripPlaces(); } catch (err) { console.warn('[SplashScreen] deleteExpiredTripPlaces failed (non-critical)', err); }
     // KAN-583: never wait long for the server once the phone's copy is in hand.
     // A splash that left early hands no boot data to Today, which reads its own.
     let leftEarly = false;
@@ -415,7 +417,9 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         tripsResult,
         mallSnapshotResult,
       ]) => {
-        if (cancelled) { return; }
+        // KAN-583: a splash that left early is gone, but the boot's background
+        // jobs below (trip pre-refresh, home download) still run.
+        if (cancelled && !leftEarly) { return; }
         clearTimeout(graceTimer);
 
         if (tasksResult.status === 'rejected') { console.warn('[SplashScreen] ensureCurrentDay failed (non-critical)', tasksResult.reason); }
@@ -432,7 +436,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         // Do not publish a failed task read as a successful empty boot list.
         // Today will establish its listener and show a recoverable error.
         if (tasksResult.status === 'rejected') {
-          markReady();
+          if (!cancelled) { markReady(); }
           return;
         }
         const tasks = tasksResult.value;
@@ -448,7 +452,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         setHomeLocation(userData?.home ?? null);
 
         // Today already read its own list when the splash left early.
-        if (!leftEarly) {
+        if (!leftEarly && !cancelled) {
           useAppStore.getState().setBootData({
             ownerUid: uid,
             tasks,
@@ -463,7 +467,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
             mallSnapshot,
           });
         }
-        markReady();
+        if (!cancelled) { markReady(); }
 
         // Trip areas (KAN-234): app is foreground-only (KAN-231), so the
         // day-before-departure refresh has no native scheduler to run on —
@@ -471,7 +475,6 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         // once-per-boot shape as the other prefetches above.
         checkAndRunTripPreRefresh(uid, trips)
           .catch(err => console.warn('[SplashScreen] checkAndRunTripPreRefresh failed (non-critical)', err));
-        try { deleteExpiredTripPlaces(); } catch (err) { console.warn('[SplashScreen] deleteExpiredTripPlaces failed (non-critical)', err); }
 
         // Home anchor (KAN-247): a guaranteed prefetch point alongside the
         // opportunistic habitat pool — same "non-fatal, best effort, once per

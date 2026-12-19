@@ -136,3 +136,23 @@ it('the server\'s answer replaces the phone\'s copy (KAN-583)', async () => {
   const { result } = renderHook(() => usePlaces());
   await waitFor(() => expect(result.current.waitingDays.map(o => o.id)).toEqual(['Sintra']));
 });
+
+it('a collection the server could not read keeps the phone\'s copy (KAN-583)', async () => {
+  const later = addLocalDays(todayISO(), 5)!;
+  mockGetSavedOutings.mockReturnValue(new Promise(resolve => setTimeout(() => resolve([day('Belém', later)]), 10)));
+  mockGetOutings.mockRejectedValue(new Error('offline'));
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const { result } = renderHook(() => usePlaces());
+  await waitFor(() => expect(result.current.waitingDays.map(o => o.id)).toEqual(['Belém']));
+  warn.mockRestore();
+});
+
+it('a collection the server answered is never replaced by a late phone copy (KAN-583)', async () => {
+  const later = addLocalDays(todayISO(), 5)!;
+  mockGetSavedOutings.mockReturnValue(new Promise(resolve => setTimeout(() => resolve([day('Belém', later)]), 10)));
+  mockGetOutings.mockResolvedValue([day('Sintra', later)]);
+  const { result } = renderHook(() => usePlaces());
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  await act(async () => { await new Promise(r => setTimeout(r, 20)); });
+  expect(result.current.waitingDays.map(o => o.id)).toEqual(['Sintra']);
+});

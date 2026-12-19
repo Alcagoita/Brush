@@ -23,6 +23,7 @@ import {
   ensureCurrentDay,
   getSavedActiveTasks,
   getSavedUserPreferences,
+  getSavedUser,
   getUserPreferences,
   getPoiPreferencesMap,
   getUser,
@@ -126,6 +127,8 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   const [mallSnapshot, setMallSnapshot] = useState<MallSnapshot | null>(null);
 
   const latestTasksRef = useRef<Task[]>([]);
+  // KAN-583: whether the user's settings and preferences were ever installed this session.
+  const settingsKnownRef = useRef({ user: false, prefs: false });
   const currentDayRef = useRef(todayISO());
   const [currentDay, setCurrentDay] = useState(currentDayRef.current);
   useEffect(() => { latestTasksRef.current = tasks; }, [tasks]);
@@ -208,6 +211,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           if (bootData.userData) {
             setBatterySaverEnabled(bootData.userData.poiPreferences?.lowBatteryPause ?? false);
             setWifiOnlyDownloads(bootData.userData.poiPreferences?.wifiOnlyDownloads ?? false);
+            settingsKnownRef.current.user = true;
             // KAN-521 — an open high-accuracy window, restored at start. Skipped
             // if the user changed it since the app started (the notification's
             // button), which is newer than the pre-loaded value.
@@ -264,6 +268,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
             // server answers.
             updateNotifNearbyEnabled(prefs ? prefs.notif_nearby_enabled ?? true : false);
             updateExitPromptPref(prefs ? prefs.exitPrompt ?? true : false);
+            if (prefs) { settingsKnownRef.current.prefs = true; }
             shown = byId(saved);
             latestTasksRef.current = saved;
             setTasks(saved);
@@ -360,8 +365,24 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       setMallSnapshot(fetchedMallSnapshot);
       setProximityMallSnapshot(fetchedMallSnapshot);
 
-      if (userDataResult.status === 'fulfilled') {
-        const userData = userDataResult.value;
+      // KAN-583: with no server answer, the phone's copy; with none at all, the
+      // settings stay as last known, and until one is known Brush holds back:
+      // no download on cellular, no nearby alert.
+      const userData = userDataResult.status === 'fulfilled'
+        ? userDataResult.value
+        : await getSavedUser(uid).catch(() => undefined);
+      const userPrefs = userPrefsResult.status === 'fulfilled'
+        ? userPrefsResult.value
+        : await getSavedUserPreferences(uid).catch(() => undefined);
+      if (isStale()) { return; }
+      if (userData === undefined && !settingsKnownRef.current.user) { setWifiOnlyDownloads(true); }
+      if (userPrefs === undefined && !settingsKnownRef.current.prefs) {
+        updateNotifNearbyEnabled(false);
+        updateExitPromptPref(false);
+      }
+
+      if (userData !== undefined) {
+        settingsKnownRef.current.user = true;
         setHomeLocation(userData?.home ?? null);
         setBatterySaverEnabled(userData?.poiPreferences?.lowBatteryPause ?? false);
         setWifiOnlyDownloads(userData?.poiPreferences?.wifiOnlyDownloads ?? false);
@@ -372,8 +393,8 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
         }
       }
 
-      if (userPrefsResult.status === 'fulfilled') {
-        const userPrefs = userPrefsResult.value;
+      if (userPrefs !== undefined) {
+        settingsKnownRef.current.prefs = true;
         updateNotifNearbyEnabled(userPrefs.notif_nearby_enabled ?? true);
         updateExitPromptPref(userPrefs.exitPrompt ?? true);
       }

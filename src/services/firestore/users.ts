@@ -1,5 +1,5 @@
 import { getAuth } from '@react-native-firebase/auth';
-import { getDoc, setDoc, updateDoc, deleteField, serverTimestamp } from '@react-native-firebase/firestore';
+import { getDoc, getDocFromCache, setDoc, updateDoc, deleteField, serverTimestamp } from '@react-native-firebase/firestore';
 import type { User } from '../../types';
 import { userRef } from './refs';
 
@@ -116,6 +116,12 @@ export async function backfillUserDocument(
  */
 export async function updateDisplayName(uid: string, displayName: string): Promise<void> {
   await updateDoc(userRef(uid), { displayName });
+}
+
+/** KAN-583: the phone's own copy of the user document. Throws when the phone holds none. */
+export async function getSavedUser(uid: string): Promise<User | null> {
+  const snap = await getDocFromCache(userRef(uid));
+  return snap.exists() ? (snap.data() as User) : null;
 }
 
 /** Fetch the user document once. Returns null if it doesn't exist yet. */

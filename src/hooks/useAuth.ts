@@ -12,7 +12,12 @@ export function useAuth() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    return onAuthStateChanged(getAuth(), async newUser => {
+    // A newer auth event, or unmounting, makes an older pending one stale.
+    let generation = 0;
+    let disposed = false;
+    const timers = new Set<ReturnType<typeof setTimeout>>();
+    const unsubscribe = onAuthStateChanged(getAuth(), async newUser => {
+      const mine = ++generation;
       // Await the ID token before clearing `loading` so the Firestore SDK has
       // the auth token in its cache by the time any subscription fires.
       // Without this, every subscription on cold-start races the token and
@@ -23,14 +28,23 @@ export function useAuth() {
       if (newUser) {
         const token = newUser.getIdToken().catch(err => { console.warn('[useAuth] getIdToken failed', err); });
         let timer: ReturnType<typeof setTimeout> | undefined;
-        await Promise.race([token, new Promise<void>(resolve => { timer = setTimeout(resolve, TOKEN_WAIT_MS); })]);
-        clearTimeout(timer);
+        await Promise.race([token, new Promise<void>(resolve => {
+          timer = setTimeout(resolve, TOKEN_WAIT_MS);
+          timers.add(timer);
+        })]);
+        if (timer) { clearTimeout(timer); timers.delete(timer); }
       }
+      if (disposed || mine !== generation) { return; }
 
       setCrashlyticsUser(newUser?.uid ?? null);
       setUser(newUser);
       setLoading(false);
     });
+    return () => {
+      disposed = true;
+      timers.forEach(clearTimeout);
+      unsubscribe();
+    };
   }, []);
 
   return { user, loading };
