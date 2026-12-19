@@ -568,6 +568,23 @@ describe('keep this day (AC 1, AC 5)', () => {
     warn.mockRestore();
   });
 
+  it('a new day the server refuses loses its morning notice (KAN-581)', async () => {
+    let refuseSave: (e: Error) => void = () => {};
+    mockCreateOuting.mockImplementationOnce((_uid: string, outing: object) => ({
+      outing: { id: 'o-1', ...outing },
+      saved: new Promise<void>((_, reject) => { refuseSave = reject; }),
+    }));
+    render(<Harness />);
+    await choose(BELEM);
+    fireEvent.press(screen.getByTestId('go-out-keep'));
+    await flush();
+    expect(onDone).toHaveBeenCalledTimes(1);
+    mockCancelMorning.mockClear();
+
+    await act(async () => { refuseSave(new Error('permission-denied')); });
+    expect(mockCancelMorning).toHaveBeenCalledWith('o-1');
+  });
+
   it('keeps the sheet open when the day cannot be written on the phone', async () => {
     mockCreateOuting.mockImplementation(() => { throw new Error('invalid data'); });
     render(<Harness />);

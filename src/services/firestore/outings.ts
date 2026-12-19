@@ -27,13 +27,35 @@ export interface OutingWrite {
   saved: Promise<void>;
 }
 
-/** Starts a batch without waiting for the server. A refusal is logged, and the
- *  task list is read again when it touched tasks (Firestore undid them). */
-function commitLocally(batch: ReturnType<typeof writeBatch>, what: string, touchesTasks: boolean): Promise<void> {
+/** What a refused write did to a day. */
+export type OutingWriteKind = 'keep' | 'change' | 'end' | 'release' | 'line' | 'keepsake';
+type RefusedListener = (outingId: string, kind: OutingWriteKind) => void;
+const refusedListeners = new Set<RefusedListener>();
+
+/**
+ * KAN-581: told when the server refuses a write to a day. Firestore has then
+ * undone it on the phone, so whoever shows the day reads it again. One place
+ * for every caller: a screen that has already gone back (the day screen) or a
+ * sheet that has closed (Go out) never needs to hold the answer itself.
+ */
+export function onOutingRefused(listener: RefusedListener): () => void {
+  refusedListeners.add(listener);
+  return () => { refusedListeners.delete(listener); };
+}
+
+/** Starts a batch without waiting for the server. A refusal is logged, the
+ *  task list is read again when it touched tasks, and the day's listeners hear. */
+function commitLocally(
+  batch: ReturnType<typeof writeBatch>,
+  outingId: string,
+  kind: OutingWriteKind,
+  touchesTasks: boolean,
+): Promise<void> {
   const saved = batch.commit();
   saved.catch(error => {
-    console.warn(`[outings] ${what} sync failed`, error);
+    console.warn(`[outings] ${kind} sync failed`, error);
     if (touchesTasks) { markTasksDirty(); }
+    refusedListeners.forEach(listener => listener(outingId, kind));
   });
   return saved;
 }
@@ -68,7 +90,7 @@ export function createOuting(
   }
 
   const touchesTasks = lines.length > 0 || attachTaskIds.length > 0;
-  const saved = commitLocally(batch, 'keep day', touchesTasks);
+  const saved = commitLocally(batch, ref.id, 'keep', touchesTasks);
   if (touchesTasks) { markTasksDirty(); }
   return { outing: { id: ref.id, ...data }, saved };
 }
@@ -150,7 +172,7 @@ export function updateOuting(
     batch.update(taskRef(uid, taskId), { outingId });
   }
   const touchesTasks = lines.length + releaseTaskIds.length + attachTaskIds.length > 0;
-  const saved = commitLocally(batch, 'change day', touchesTasks);
+  const saved = commitLocally(batch, outingId, 'change', touchesTasks);
   if (touchesTasks) { markTasksDirty(); }
   return { saved };
 }
@@ -226,7 +248,7 @@ export async function endOuting(uid: string, outingId: string): Promise<OutingWr
   for (const taskId of open) {
     batch.update(taskRef(uid, taskId), { outingId: deleteField() });
   }
-  const saved = commitLocally(batch, 'end day', open.length > 0);
+  const saved = commitLocally(batch, outingId, 'end', open.length > 0);
   if (open.length > 0) { markTasksDirty(); }
   return { saved };
 }
@@ -244,7 +266,7 @@ export async function releaseOpenLines(uid: string, outingId: string): Promise<n
     batch.update(taskRef(uid, taskId), { outingId: deleteField() });
   }
   // KAN-581: on the phone at once; the server gets it when it can.
-  commitLocally(batch, 'release lines', true);
+  commitLocally(batch, outingId, 'release', true);
   markTasksDirty();
   return open.length;
 }
@@ -254,7 +276,7 @@ export function addOutingLine(uid: string, outingId: string, line: NewOutingLine
   const ref = doc(tasksRef(uid));
   const batch = writeBatch(getFirestore());
   batch.set(ref, { ...line, done: false, outingId, createdAt: Timestamp.now() });
-  const saved = commitLocally(batch, 'add line', true);
+  const saved = commitLocally(batch, outingId, 'line', true);
   markTasksDirty();
   return { id: ref.id, saved };
 }
@@ -277,7 +299,7 @@ export function addKeepsake(uid: string, outingId: string, title: string): Outin
     outingId,
     createdAt: Timestamp.now(),
   });
-  return { id: ref.id, saved: commitLocally(batch, 'add keepsake', false) };
+  return { id: ref.id, saved: commitLocally(batch, outingId, 'keepsake', false) };
 }
 
 /** The count the user gave a keepsake. 0 or more; there is no maximum. */

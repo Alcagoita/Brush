@@ -469,8 +469,14 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
         const before = fresh.find(o => o.id === editOutingId);
         keptDay = before ? { ...before, ...outing, window: outing.window, notifyMorning: outing.notifyMorning } : undefined;
       } else {
-        keptDay = createOuting(uid, outing, newLines, attach).outing;
+        const created = createOuting(uid, outing, newLines, attach);
+        keptDay = created.outing;
         outingId = keptDay.id;
+        // A day the server refused does not exist: its morning notice goes.
+        // Today hears the refusal itself (onOutingRefused) and drops the day.
+        const refusedId = outingId;
+        created.saved.catch(() => cancelDayMorning(refusedId)
+          .catch(err => console.warn('[useGoOut] cancelling a refused day\'s notice failed', err)));
       }
       // Saved: the morning notification follows the day and the switch. A
       // failure here never undoes the save.
