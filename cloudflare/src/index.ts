@@ -20,7 +20,8 @@ import {
   listVenues, findVenue, queryVenueUnits, pageVenueUnits,
   DEFAULT_PAGE_SIZE as VENUE_DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE as VENUE_MAX_PAGE_SIZE,
 } from './venueInventory';
-import { bearerToken, verifyFirebaseIdToken } from './firebaseAuth';
+import { bearerToken, verifyAppCheckToken, verifyFirebaseIdToken } from './firebaseAuth';
+import { PhoneGuard, phoneKey, validAndroidId } from './phoneGuard';
 import {
   OSM_SCOPE_BATCH_SIZE, claimBatch, completeScope, countriesAwaitingBatch, failScope,
   parkExhaustedScopes, releaseBatch, requestCancel, retryFailedScopes, scopeCounts,
@@ -53,7 +54,7 @@ import financialServiceKindDictionary from '../../src/constants/financialService
 // Re-exported (not just imported) — the Workers runtime resolves the
 // `durable_objects` binding's `class_name` against this module's exports,
 // per wrangler.jsonc. See extractionContainer.ts for what it actually runs.
-export { ContainerProxy, ExtractionContainer, TownPlaces };
+export { ContainerProxy, ExtractionContainer, PhoneGuard, TownPlaces };
 
 export interface Env {
   /** KAN-609: 'on' lets a town's build start its country or state import. Off otherwise. */
@@ -102,6 +103,16 @@ export interface Env {
    * wrong-project-proof by comparison, not by concealment.
    */
   FIREBASE_PROJECT_ID?: string;
+  /** KAN-624 — the Firebase project number App Check tokens are issued for. Public, a plain var. */
+  FIREBASE_PROJECT_NUMBER?: string;
+  /**
+   * KAN-624 — "enforce" refuses app requests without a valid App Check token.
+   * Anything else only logs them, so app versions that don't send it yet keep
+   * working. Turn it on only on the owner's word.
+   */
+  APP_CHECK?: string;
+  /** KAN-624 — one per phone: impossible travel and the daily cap on new towns. */
+  PHONE_GUARD?: DurableObjectNamespace<PhoneGuard>;
   /** KAN-609: a service account that may send FCM messages. The owner sets it. */
   FIREBASE_SERVICE_ACCOUNT?: string;
   /** Per-uid limits, replacing the Firestore counters the removed Firebase proxy kept. */
@@ -652,6 +663,9 @@ function manualPoiAdminPathname(pathname: string): string {
  */
 interface Caller { uid: string | null; }
 
+/** KAN-624 — the request header carrying the app's Firebase App Check token. */
+const APP_CHECK_HEADER = 'X-Firebase-AppCheck';
+
 /**
  * Two accepted credentials, in priority order:
  *
@@ -672,6 +686,14 @@ async function authenticate(request: Request, env: Env): Promise<Caller | Respon
   if (token) {
     const uid = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID ?? '');
     if (!uid) return json({ error: 'unauthorized' }, 401);
+    // KAN-624 — a sign-in token alone can come from a script with a free
+    // account; App Check proves our real app on a real phone sent this.
+    const appToken = request.headers.get(APP_CHECK_HEADER);
+    const app = appToken ? await verifyAppCheckToken(appToken, env.FIREBASE_PROJECT_NUMBER ?? '') : null;
+    if (!app) {
+      if (env.APP_CHECK === 'enforce') return json({ error: 'unauthorized' }, 401);
+      console.warn(`[appCheck] ${appToken ? 'invalid' : 'missing'} token, let through (not enforced)`);
+    }
     return { uid };
   }
 
@@ -2159,7 +2181,7 @@ export async function keptCopy(env: Env, place: PlaceRow): Promise<DurableObject
 
 /** The coverage answer for a town, with the Google places to show in it, if any. */
 async function answerCoverage(
-  env: Env, caller: Caller, place: PlaceRow, types: unknown, lat: number, lng: number,
+  env: Env, caller: Caller, place: PlaceRow, types: unknown, lat: number, lng: number, google: boolean,
 ): Promise<Response> {
   if (caller.uid && Array.isArray(types) && types.length > 0) {
     const copy = await keptCopy(env, place);
@@ -2171,7 +2193,39 @@ async function answerCoverage(
     // Not 'ready' to the phone yet, so it keeps showing them.
     if (places) return json({ places, coverageStatus: 'building', placeId: place.place_id });
   }
-  return respondCoverageRequest(place, await firstPlaces(env, caller, place, types, lat, lng));
+  return respondCoverageRequest(place, google ? await firstPlaces(env, caller, place, types, lat, lng) : undefined);
+}
+
+/**
+ * KAN-624 — what one phone may do on a coverage request. Our own key callers
+ * (no uid) are not phones and are never limited. An app request with no
+ * usable phone id starts nothing and gets no Google answer; it still gets
+ * everything we hold. If the guard itself fails, the request is treated the
+ * same way: a lost build is retried on the next visit, a lost limit is not.
+ */
+interface PhoneGate {
+  admit(lat: number, lng: number): Promise<boolean>;
+  google(): Promise<boolean>;
+}
+
+async function phoneGate(env: Env, caller: Caller, phone: unknown): Promise<PhoneGate> {
+  if (!caller.uid) return { admit: async () => true, google: async () => true };
+  if (!validAndroidId(phone) || !env.PHONE_GUARD) return { admit: async () => false, google: async () => false };
+  const guard = env.PHONE_GUARD.getByName(await phoneKey(phone));
+  let admitted: boolean | null = null;
+  return {
+    async admit(lat, lng) {
+      admitted = await guard.admit(lat, lng).catch(error => {
+        console.warn('phone guard failed', error instanceof Error ? error.message : 'unknown');
+        return false;
+      });
+      return admitted;
+    },
+    async google() {
+      if (admitted === false) return false;
+      return !await guard.blocked().catch(() => true);
+    },
+  };
 }
 
 async function firstPlaces(
@@ -4383,6 +4437,8 @@ export default {
         return json({ error: 'lat/lng required' }, 400);
       }
       const { lat, lng } = body;
+      // KAN-624 — whether this phone may start a new town and get Google's first answer.
+      const phone = await phoneGate(env, caller, (body as { phone?: unknown }).phone);
       if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
         return json({ error: 'lat must be a finite number between -90 and 90' }, 400);
       }
@@ -4397,7 +4453,7 @@ export default {
         // startPlaceMapping; that only applies to the 'none'/byStableId
         // branches below.
         await bumpCoverageDemand(env, existing);
-        return answerCoverage(env, caller, existing, body.types, lat, lng);
+        return answerCoverage(env, caller, existing, body.types, lat, lng, await phone.google());
       }
 
       const geo = env.NOMINATIM_RESOLVER
@@ -4423,11 +4479,19 @@ export default {
         .bind(geo.placeId).first<PlaceRow>();
       if (byStableId) {
         await bumpCoverageDemand(env, byStableId);
+        // Only a 'none' row would start a build; one already building or built costs nothing.
+        if (byStableId.status === 'none' && !await phone.admit(lat, lng)) {
+          return answerCoverage(env, caller, byStableId, body.types, lat, lng, false);
+        }
         const current = await startPlaceMapping(env, ctx, byStableId, { lat, lng });
-        return answerCoverage(env, caller, current, body.types, lat, lng);
+        return answerCoverage(env, caller, current, body.types, lat, lng, await phone.google());
       }
 
-      // Brand new Place. Budget guard: cap total not-yet-mapped ('none')
+      // Brand new Place. A phone that may not start one records no demand
+      // either, so it cannot fill the budget below for everyone else.
+      if (!await phone.admit(lat, lng)) return respondCoverageRequest(null);
+
+      // Budget guard: cap total not-yet-mapped ('none')
       // demand rows so abuse (or a bug hammering distinct coords) can't
       // grow the place table unboundedly before KAN-354 exists to work any
       // of it off. Count-then-insert is best-effort under a concurrent
@@ -4475,7 +4539,7 @@ export default {
         .bind(geo.placeId).first<PlaceRow>();
       if (!created) return respondCoverageRequest(null);
       const current = await startPlaceMapping(env, ctx, created, { lat, lng });
-      return answerCoverage(env, caller, current, body.types, lat, lng);
+      return answerCoverage(env, caller, current, body.types, lat, lng, await phone.google());
     }
 
     return json({ error: 'not found' }, 404);

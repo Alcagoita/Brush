@@ -8,6 +8,8 @@
  * retired in KAN-350.
  */
 
+import { Platform } from 'react-native';
+import { getAndroidId } from 'expo-application';
 import { poiApiGet, poiApiGetBinary, poiApiPost } from './poiApi';
 import type { PoiRecordSource } from './placeIdentity';
 
@@ -143,9 +145,26 @@ export function cloudflareAreaProxy(
   return poiApiPost<PoiAreaResponse>('/poi/area', { lat, lng, radius: radiusMeters, types, cursor }, POI_AREA_TIMEOUT_MS);
 }
 
+/**
+ * KAN-624 — this phone's ANDROID_ID, so the Worker can hold one phone to its
+ * daily share of new towns whatever account it signs in with. Stable across
+ * reinstalls; the Worker keeps only a hash of it. None on iOS.
+ */
+function phoneId(): string | undefined {
+  if (Platform.OS !== 'android') { return undefined; }
+  try {
+    return getAndroidId() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** KAN-346 — records demand for an uncovered location. See searchNearbyPlacesCloudflare (maps.ts) for the deduped fire-and-forget caller. */
 export function cloudflareRequestCoverageProxy(lat: number, lng: number, types?: string[]): Promise<RequestCoverageResponse> {
-  return poiApiPost<RequestCoverageResponse>('/coverage/request', types?.length ? { lat, lng, types } : { lat, lng });
+  const phone = phoneId();
+  return poiApiPost<RequestCoverageResponse>('/coverage/request', {
+    lat, lng, ...(types?.length ? { types } : {}), ...(phone ? { phone } : {}),
+  });
 }
 
 /** KAN-529 — one area the Worker found, as served. No rating or ranking field exists. */
