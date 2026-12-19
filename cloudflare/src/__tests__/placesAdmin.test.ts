@@ -305,7 +305,7 @@ describe('KAN-610 emails', () => {
   it('says none were found, with the country by name and the places with a separator', async () => {
     const db = registry();
     buildingTown(db);
-    db.exec("INSERT INTO country (country_code, name, status) VALUES ('PT', 'Portugal', 'mapped')");
+    db.exec("UPDATE country SET name = 'Portugal' WHERE country_code = 'PT'");
     const { send, extra } = mailer();
     await internal(envFor(db, extra), '/internal/build-complete', { cityId: 'osm-relation-1', buildId: 'b1', rowsLoaded: 15610, status: 'ready' });
     const html = ((send.mock.calls[0] as unknown[])[0] as { html: string }).html;
