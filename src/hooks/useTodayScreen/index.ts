@@ -90,7 +90,7 @@ export interface TodayScreenState {
   socialUnreadCount: number;
   /** Task-done toggle — updates local state immediately, persists to Firestore.
    *  Resolves true once saved, false when the write failed and the row was put back. */
-  handleToggle: (taskId: string, done: boolean) => Promise<boolean>;
+  handleToggle: (taskId: string, done: boolean, onRefused?: () => void) => Promise<boolean>;
   /** True when location permission has been granted. */
   permissionGranted: boolean;
   /** True once the Nearby list reflects a real, settled outcome — see
@@ -162,8 +162,8 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
   // false` deletes the previous completion's completedPlace* fields
   // (setTaskDone) — refresh after both so the ranking never drifts from
   // what's actually in Firestore.
-  const handleToggle = useCallback(async (taskId: string, done: boolean) => {
-    const saved = await handleToggleInner(taskId, done);
+  const handleToggle = useCallback(async (taskId: string, done: boolean, onRefused?: () => void) => {
+    const saved = await handleToggleInner(taskId, done, onRefused);
     refreshLearnedPlaces().catch(() => undefined);
     return saved;
   }, [handleToggleInner, refreshLearnedPlaces]);

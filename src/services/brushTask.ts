@@ -6,12 +6,14 @@
  * it was brushed at), its reminder cancelled, the dated handoff rebuilt, and
  * points and challenges once the screen settles (KAN-157).
  *
- * Throws when the write fails, so the caller can restore its row. A keepsake
- * (KAN-416) is a no-op: nothing is written and nothing is scored.
+ * KAN-580: returns as soon as the brush is on the phone, offline included, and
+ * hands back `synced`, the server's answer, so the caller can show the row as
+ * waiting and restore it if the server refuses. A keepsake (KAN-416) is a
+ * no-op: nothing is written and nothing is scored.
  */
 
 import { InteractionManager } from 'react-native';
-import { setTaskDone } from './firestore';
+import { setTaskDone, type TaskWrite } from './firestore';
 import { getActivePlaceContext } from './proximity';
 import { completedTripIdFor } from './tripStamp';
 import { getActiveChallengesForUser, incrementCompletedCount } from './challenges';
@@ -30,30 +32,43 @@ export interface BrushOptions {
   onPoints?: (totalPoints: number) => void;
 }
 
-export async function brushTask(uid: string, taskId: string, done: boolean, options: BrushOptions = {}): Promise<void> {
+const ALREADY_SYNCED: TaskWrite = { synced: Promise.resolve() };
+
+export async function brushTask(uid: string, taskId: string, done: boolean, options: BrushOptions = {}): Promise<TaskWrite> {
   const { task, completedPlace, onPoints } = options;
   // KAN-416: a keepsake is never brushed and never scored.
-  if (task?.kind === 'keepsake') { return; }
+  if (task?.kind === 'keepsake') { return ALREADY_SYNCED; }
   // KAN-304 — the active trip id when brushing inside a trip area.
   const completedTripId = completedTripIdFor(getActivePlaceContext(), done);
 
-  await setTaskDone(uid, taskId, done, done ? completedPlace : undefined, completedTripId);
+  const write = await setTaskDone(uid, taskId, done, done ? completedPlace : undefined, completedTripId);
 
   // Brushing cancels a pending time reminder (KAN-280). Best-effort.
   if (done) { cancelTaskReminder(taskId).catch(() => {}); }
-  // Completion and reopening both change the shared dated handoff.
-  if (task?.scheduledDate) { refreshDatedTaskHandoff(uid, task.scheduledDate).catch(() => {}); }
+  // Completion and reopening both change the shared dated handoff. A brush
+  // the server refuses is undone on the phone, so the handoff is built again.
+  const date = task?.scheduledDate;
+  if (date) {
+    refreshDatedTaskHandoff(uid, date).catch(() => {});
+    write.synced.catch(() => refreshDatedTaskHandoff(uid, date)).catch(() => {});
+  }
 
   // Birthday tasks (KAN-248) are unscored. The heavy rewards work waits for
-  // the brush animation to settle (KAN-157).
+  // the brush animation to settle (KAN-157) and, since KAN-580, for the server
+  // to hold the brush: points and challenges both check the task there.
+  // Offline that is the next connection, as before KAN-580.
   if (done && task?.kind !== 'birthday' && !DEBUG_DISABLE_BACKGROUND) {
+    const brushedAtHour = new Date().getHours();
     InteractionManager.runAfterInteractions(() => {
-      processTaskCompletionRewards(taskId, new Date().getHours())
-        .then(({ totalPoints }) => onPoints?.(totalPoints))
-        .catch(() => {});
-      getActiveChallengesForUser(uid).then(challenges => {
-        challenges.forEach(c => incrementCompletedCount(c.id, uid, c).catch(() => {}));
-      }).catch(() => {});
+      write.synced.then(() => {
+        processTaskCompletionRewards(taskId, brushedAtHour)
+          .then(({ totalPoints }) => onPoints?.(totalPoints))
+          .catch(() => {});
+        getActiveChallengesForUser(uid).then(challenges => {
+          challenges.forEach(c => incrementCompletedCount(c.id, uid, c).catch(() => {}));
+        }).catch(() => {});
+      }, () => {});
     });
   }
+  return write;
 }

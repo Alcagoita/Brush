@@ -239,9 +239,9 @@ function AppShell() {
           .catch(err => console.warn('[App] high accuracy action failed', err));
         // Exit prompt quick-action: mark task done directly from notification.
         if (detail.pressAction?.id === EXIT_ACTION_MARK_DONE && data.taskId && displayUser) {
-          setTaskDone(displayUser.uid, data.taskId as string, true).catch(err =>
-            console.warn('[App] exit action: failed to mark task done', err),
-          );
+          const logFailure = (err: unknown) => console.warn('[App] exit action: failed to mark task done', err);
+          setTaskDone(displayUser.uid, data.taskId as string, true)
+            .then(({ synced }) => synced.catch(logFailure), logFailure);
         }
         if (
           displayUser &&

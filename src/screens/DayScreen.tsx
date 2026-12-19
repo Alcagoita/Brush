@@ -109,16 +109,22 @@ export default function DayScreen() {
     setLines(prev => prev.map(line => (
       line.id === taskId ? { ...line, done, completedAt: done ? Timestamp.now() : undefined } : line
     )));
+    // Put back only this line; others may have saved meanwhile.
+    const putBack = () => setLines(prev => prev.map(line => (
+      line.id === taskId ? { ...line, done: before.done, completedAt: before.completedAt } : line
+    )));
     pending.current.add(taskId);
     try {
-      await brushTask(uid, taskId, done, { task: before });
+      // KAN-580: resolves once the brush is on the phone, offline included.
+      const { synced } = await brushTask(uid, taskId, done, { task: before });
+      synced.catch(err => {
+        console.warn('[DayScreen] brush refused by the server', err);
+        putBack();
+      });
     } catch (err) {
       console.warn('[DayScreen] brush failed', err);
       pending.current.delete(taskId);
-      // Put back only this line; others may have saved meanwhile.
-      setLines(prev => prev.map(line => (
-        line.id === taskId ? { ...line, done: before.done, completedAt: before.completedAt } : line
-      )));
+      putBack();
       return;
     }
     pending.current.delete(taskId);

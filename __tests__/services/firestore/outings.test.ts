@@ -17,6 +17,7 @@ const mockBatchDelete = jest.fn();
 const mockGetDoc = jest.fn();
 const mockGetDocs = jest.fn();
 const mockAddDoc = jest.fn();
+const mockSetDoc = jest.fn();
 let mockDocSeq = 0;
 
 jest.mock('@react-native-firebase/firestore', () => ({
@@ -31,6 +32,7 @@ jest.mock('@react-native-firebase/firestore', () => ({
   getDoc:       (...args: unknown[]) => mockGetDoc(...args),
   getDocs:      (...args: unknown[]) => mockGetDocs(...args),
   addDoc:       (...args: unknown[]) => mockAddDoc(...args),
+  setDoc:       (...args: unknown[]) => mockSetDoc(...args),
   Timestamp:    { now: jest.fn(() => ({ _now: true })) },
   increment:    jest.fn((by: number) => ({ _increment: by })),
   query:        jest.fn((ref: unknown, ...clauses: unknown[]) => ({ ref, clauses })),
@@ -141,9 +143,9 @@ describe('reading a day back', () => {
 
 describe('the normal task form', () => {
   it('creates a task with no outingId (AC 5)', async () => {
-    mockAddDoc.mockResolvedValue({ id: 't-1' });
+    mockSetDoc.mockResolvedValue(undefined);
     await addTask('uid-1', { title: 'Buy milk', category: 'errands', done: false, poi: 'supermarket' } as Parameters<typeof addTask>[1]);
-    expect(mockAddDoc.mock.calls[0][1]).not.toHaveProperty('outingId');
+    expect(mockSetDoc.mock.calls[0][1]).not.toHaveProperty('outingId');
   });
 });
 

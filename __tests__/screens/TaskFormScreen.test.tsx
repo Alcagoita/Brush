@@ -442,8 +442,29 @@ describe('TaskFormScreen — POI free-text type', () => {
     ).toBe(false);
   });
 
-  it('uses the typed type string as the poi in the addTask payload', async () => {
+  it('uses typed text as the poi when it names one of our types', async () => {
     mockAddTask.mockResolvedValueOnce('new-id');
+    render(<TaskFormScreen />);
+    fireEvent.changeText(
+      screen.getByLabelText('What do you need?'),
+      'Buy aspirin',
+    );
+    fireEvent.changeText(
+      screen.getByPlaceholderText('A café, a pharmacy, a gym…'),
+      'pharmacy',
+    );
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Add it'));
+    });
+    await waitFor(() => {
+      expect(mockAddTask).toHaveBeenCalledWith(
+        'user-123',
+        expect.objectContaining({ poi: 'pharmacy' }),
+      );
+    });
+  });
+
+  it('does not save typed text that names no type of ours — the server would refuse it (KAN-580)', async () => {
     render(<TaskFormScreen />);
     fireEvent.changeText(
       screen.getByLabelText('What do you need?'),
@@ -456,12 +477,7 @@ describe('TaskFormScreen — POI free-text type', () => {
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Add it'));
     });
-    await waitFor(() => {
-      expect(mockAddTask).toHaveBeenCalledWith(
-        'user-123',
-        expect.objectContaining({ poi: 'sushi restaurant' }),
-      );
-    });
+    expect(mockAddTask).not.toHaveBeenCalled();
   });
 
   it('prefills a custom POI passed from the sheet', () => {

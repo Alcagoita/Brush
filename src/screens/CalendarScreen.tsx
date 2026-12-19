@@ -449,12 +449,15 @@ export default function CalendarScreen() {
     setMonthTasksState(prev => prev.status === 'success'
       ? { status: 'success', tasks: prev.tasks.map(t => t.id === taskId ? { ...t, done, completedAt: done ? Timestamp.now() : undefined } : t) }
       : prev);
-    setTaskDone(uid, taskId, done).catch(err => {
+    const putBack = (err: unknown) => {
       console.warn('[CalTaskRow] setTaskDone failed', err);
       setMonthTasksState(prev => prev.status === 'success'
         ? { status: 'success', tasks: prev.tasks.map(t => t.id === taskId ? { ...t, done: !done, completedAt: !done ? Timestamp.now() : undefined } : t) }
         : prev);
-    });
+    };
+    // KAN-580: on the phone at once; put back only if the server refuses it.
+    setTaskDone(uid, taskId, done)
+      .then(({ synced }) => synced.catch(putBack), putBack);
     // Brushing cancels any pending time reminder for this task (KAN-280).
     if (done) {
       cancelTaskReminder(taskId).catch(() => {});
