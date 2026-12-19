@@ -21,10 +21,30 @@ vi.mock('@cloudflare/containers', () => ({
 vi.mock('../firebaseAuth', () => ({
   bearerToken: (request: Request) => request.headers.get('Authorization')?.replace('Bearer ', '') ?? null,
   verifyFirebaseIdToken: async () => 'uid-1',
+  verifyAppCheckToken: async (token: string) => (token === 'good-app' ? 'app' : null),
 }));
 
 import { DurableObject } from 'cloudflare:workers';
 import worker, { NominatimResolver, type Env } from '../index';
+import { PhoneGuard } from '../phoneGuard';
+
+const PHONE = '9774d56d682e549c';
+
+/** Real PhoneGuards on in-memory storage, one per phone key. */
+function phoneGuards() {
+  const guards = new Map<string, PhoneGuard>();
+  return {
+    getByName: (key: string) => {
+      if (!guards.has(key)) {
+        const data = new Map<string, unknown>();
+        guards.set(key, new PhoneGuard({ storage: {
+          get: async (k: string) => data.get(k), put: async (k: string, v: unknown) => { data.set(k, v); },
+        } } as unknown as DurableObjectState, {}));
+      }
+      return guards.get(key)!;
+    },
+  };
+}
 
 /**
  * Hand-rolled fake D1 — no @cloudflare/vitest-pool-workers/miniflare D1
@@ -439,6 +459,7 @@ function makeEnv(seed: FakePlaceRow[] = [], opts: { countrySeed?: FakeCountryRow
     EXTRACTION_CONTAINER: {} as Env['EXTRACTION_CONTAINER'], // getContainer() itself is mocked — never really touches this
     BUILD_TRIGGER_SECRET: BUILD_SECRET,
     FOURSQUARE_JWT: 'test-jwt',
+    PHONE_GUARD: phoneGuards() as unknown as Env['PHONE_GUARD'],
   };
 }
 
@@ -1340,7 +1361,7 @@ describe('POST /coverage/request — first places (KAN-605)', () => {
     return new Request('https://poi-api.brushaway.app/coverage/request', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...headers },
-      body: JSON.stringify({ lat: 38.79, lng: -9.38, types }),
+      body: JSON.stringify({ lat: 38.79, lng: -9.38, types, phone: PHONE }),
     });
   }
 
@@ -1359,7 +1380,7 @@ describe('POST /coverage/request — first places (KAN-605)', () => {
     await worker.fetch(new Request('https://poi-api.brushaway.app/coverage/request', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer t' },
-      body: JSON.stringify({ lat: 38.790449, lng: -9.380751, types: ['cafe'] }),
+      body: JSON.stringify({ lat: 38.790449, lng: -9.380751, types: ['cafe'], phone: PHONE }),
     }), value);
 
     expect(town.forTypes).toHaveBeenCalledWith(['cafe'], 38.79, -9.381, expect.any(String), expect.any(String));
@@ -1454,5 +1475,151 @@ describe('POST /coverage/request — first places (KAN-605)', () => {
 
     expect(await response.json()).not.toHaveProperty('places');
     expect(town.forTypes).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /coverage/request — the real app, one phone (KAN-624)', () => {
+  const PLACES = { cafe: [{ id: 'g', name: 'Café', lat: 38.79, lng: -9.38 }] };
+
+  function env(extra: Partial<Env> = {}, seed: FakePlaceRow[] = []) {
+    const town = { forTypes: vi.fn().mockResolvedValue(PLACES), held: vi.fn().mockResolvedValue(PLACES), clear: vi.fn() };
+    const value = { ...makeEnv(seed), TOWN_PLACES: { getByName: vi.fn(() => town) }, ...extra } as unknown as Env;
+    return { value, town };
+  }
+
+  function ask(body: Record<string, unknown>, headers: Record<string, string> = {}) {
+    return new Request('https://poi-api.brushaway.app/coverage/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer t', ...headers },
+      body: JSON.stringify({ lat: 38.79, lng: -9.38, types: ['cafe'], ...body }),
+    });
+  }
+
+  it('an app request with no phone id starts nothing and gets no Google answer', async () => {
+    mockNominatim();
+    const { value, town } = env();
+    const response = await worker.fetch(ask({}), value);
+
+    expect(await response.json()).toMatchObject({ coverageStatus: 'none' });
+    expect(mockGetContainer).not.toHaveBeenCalled();
+    expect(town.forTypes).not.toHaveBeenCalled();
+    const fakeDb = value.REGISTRY_DB as unknown as { rows: Map<string, FakePlaceRow> };
+    expect(fakeDb.rows.size).toBe(0);
+  });
+
+  it('a phone with an id starts the build and gets the first answer', async () => {
+    mockNominatim();
+    const { value, town } = env();
+    const response = await worker.fetch(ask({ phone: PHONE }), value);
+
+    expect(await response.json()).toMatchObject({ coverageStatus: 'building', places: PLACES });
+    expect(mockGetContainer).toHaveBeenCalled();
+    expect(town.forTypes).toHaveBeenCalled();
+  });
+
+  it('a blocked phone still gets what we hold, and no build or Google call', async () => {
+    const held: FakePlaceRow = {
+      place_id: 'osm-relation-1294136', country_code: 'PT', name: 'Sintra', place_kind: 'town', status: 'mapping',
+      min_lat: null, max_lat: null, min_lng: null, max_lng: null, build_id: 'b', mapped_at: null,
+      request_count: 0, first_requested_at: null, last_requested_at: null,
+    };
+    mockNominatim();
+    const guards = phoneGuards();
+    const { value, town } = env({ PHONE_GUARD: guards as unknown as Env['PHONE_GUARD'] }, [held]);
+    // Lisbon, then Paris a minute later: impossible.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.UTC(2026, 11, 19, 8, 0));
+    const { phoneKey } = await import('../phoneGuard');
+    const guard = guards.getByName(await phoneKey(PHONE));
+    try {
+      await guard.admit(38.72, -9.14, 'lisbon');
+      vi.setSystemTime(Date.UTC(2026, 11, 19, 8, 1));
+      await guard.admit(48.86, 2.35, 'paris');
+
+      const response = await worker.fetch(ask({ phone: PHONE }), value);
+      const body = await response.json();
+      // What the town already holds is free; nothing new is asked of Google.
+      expect(body).toMatchObject({ coverageStatus: 'building', placeId: 'osm-relation-1294136', places: PLACES });
+      expect(town.held).toHaveBeenCalledWith(['cafe']);
+      expect(town.forTypes).not.toHaveBeenCalled();
+      expect(mockGetContainer).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a capped phone asks Google nothing in a town someone else is building', async () => {
+    const held: FakePlaceRow = {
+      place_id: 'osm-relation-1294136', country_code: 'PT', name: 'Sintra', place_kind: 'town', status: 'mapping',
+      min_lat: null, max_lat: null, min_lng: null, max_lng: null, build_id: 'b', mapped_at: null,
+      request_count: 0, first_requested_at: null, last_requested_at: null,
+    };
+    mockNominatim();
+    const guards = phoneGuards();
+    const { value, town } = env({ PHONE_GUARD: guards as unknown as Env['PHONE_GUARD'] }, [held]);
+    const { phoneKey } = await import('../phoneGuard');
+    const guard = guards.getByName(await phoneKey(PHONE));
+    for (const id of ['a', 'b', 'c']) await guard.admit(38.79, -9.38, id);
+
+    await worker.fetch(ask({ phone: PHONE }), value);
+    expect(town.forTypes).not.toHaveBeenCalled();
+    expect(town.held).toHaveBeenCalled();
+  });
+
+  it('a town that will not build spends none of the phone\'s new towns', async () => {
+    const failed: FakePlaceRow = {
+      place_id: 'osm-relation-1294136', country_code: 'PT', name: 'Sintra', place_kind: 'town', status: 'none',
+      min_lat: null, max_lat: null, min_lng: null, max_lng: null, build_id: null, mapped_at: null,
+      request_count: 0, first_requested_at: null, last_requested_at: null,
+      last_failed_at: new Date().toISOString(),
+    } as FakePlaceRow;
+    mockNominatim();
+    const guards = phoneGuards();
+    const { value } = env({ PHONE_GUARD: guards as unknown as Env['PHONE_GUARD'] }, [failed]);
+    for (let i = 0; i < 4; i++) await worker.fetch(ask({ phone: PHONE }), value);
+
+    const { phoneKey } = await import('../phoneGuard');
+    const guard = guards.getByName(await phoneKey(PHONE));
+    expect(await guard.mayAsk('anywhere')).toBe(true);
+    expect(mockGetContainer).not.toHaveBeenCalled();
+  });
+
+  it('our own key calls are not phones and are never limited', async () => {
+    mockNominatim();
+    const { value } = env();
+    const response = await worker.fetch(new Request('https://poi-api.brushaway.app/coverage/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Api-Key': API_KEY },
+      body: JSON.stringify({ lat: 38.79, lng: -9.38 }),
+    }), value);
+
+    expect(await response.json()).toMatchObject({ coverageStatus: 'building' });
+    expect(mockGetContainer).toHaveBeenCalled();
+  });
+
+  it('App Check logging only: a request without a token still goes through', async () => {
+    mockNominatim();
+    const { value } = env({ APP_CHECK: 'log' });
+    const response = await worker.fetch(ask({ phone: PHONE }), value);
+    expect(response.status).toBe(200);
+  });
+
+  it('App Check enforced: no token or a bad one is refused, a good one goes through', async () => {
+    mockNominatim();
+    const { value } = env({ APP_CHECK: 'enforce' });
+    expect((await worker.fetch(ask({ phone: PHONE }), value)).status).toBe(401);
+    expect((await worker.fetch(ask({ phone: PHONE }, { 'X-Firebase-AppCheck': 'forged' }), value)).status).toBe(401);
+    expect((await worker.fetch(ask({ phone: PHONE }, { 'X-Firebase-AppCheck': 'good-app' }), value)).status).toBe(200);
+  });
+
+  it('App Check enforced never touches our own key calls', async () => {
+    mockNominatim();
+    const { value } = env({ APP_CHECK: 'enforce' });
+    const response = await worker.fetch(new Request('https://poi-api.brushaway.app/coverage/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Api-Key': API_KEY },
+      body: JSON.stringify({ lat: 38.79, lng: -9.38 }),
+    }), value);
+    expect(response.status).toBe(200);
   });
 });

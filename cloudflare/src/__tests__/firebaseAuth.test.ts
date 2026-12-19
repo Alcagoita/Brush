@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { bearerToken, verifyFirebaseIdToken, __resetFirebaseKeyCacheForTests } from '../firebaseAuth';
+import { bearerToken, verifyAppCheckToken, verifyFirebaseIdToken, __resetFirebaseKeyCacheForTests } from '../firebaseAuth';
 
 /**
  * KAN-367 — the Worker verifies Firebase ID tokens itself, so these tests
@@ -240,5 +240,43 @@ describe('bearerToken', () => {
     expect(bearerToken(new Request('https://x/'))).toBeNull();
     expect(bearerToken(new Request('https://x/', { headers: { Authorization: 'Basic abc' } }))).toBeNull();
     expect(bearerToken(new Request('https://x/', { headers: { Authorization: 'Bearer' } }))).toBeNull();
+  });
+});
+
+describe('verifyAppCheckToken (KAN-624)', () => {
+  const NUMBER = '187550770253';
+  const appCheck = (payload: Record<string, unknown> = {}, header: Record<string, unknown> = {}) => mintToken({
+    header,
+    payload: {
+      iss: `https://firebaseappcheck.googleapis.com/${NUMBER}`,
+      aud: [`projects/${NUMBER}`, `projects/${PROJECT_ID}`],
+      sub: '1:187550770253:android:app',
+      ...payload,
+    },
+  });
+
+  it('accepts a token from our project and returns the app id', async () => {
+    await expect(verifyAppCheckToken(await appCheck(), NUMBER)).resolves.toBe('1:187550770253:android:app');
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe('https://firebaseappcheck.googleapis.com/v1/jwks');
+  });
+
+  it('rejects another project, an expired token, a wrong type and a bad signature', async () => {
+    await expect(verifyAppCheckToken(await appCheck({ iss: 'https://firebaseappcheck.googleapis.com/1' }), NUMBER)).resolves.toBeNull();
+    await expect(verifyAppCheckToken(await appCheck({ aud: ['projects/1'] }), NUMBER)).resolves.toBeNull();
+    await expect(verifyAppCheckToken(await appCheck({ exp: Math.floor(Date.now() / 1_000) - 3_600 }), NUMBER)).resolves.toBeNull();
+    await expect(verifyAppCheckToken(await appCheck({}, { typ: 'other' }), NUMBER)).resolves.toBeNull();
+    const other = await crypto.subtle.generateKey(RSA_PARAMS, true, ['sign', 'verify']) as CryptoKeyPair;
+    const forged = await mintToken({ signWith: other.privateKey, payload: {
+      iss: `https://firebaseappcheck.googleapis.com/${NUMBER}`, aud: [`projects/${NUMBER}`], sub: 'x',
+    } });
+    await expect(verifyAppCheckToken(forged, NUMBER)).resolves.toBeNull();
+  });
+
+  it('never takes a sign-in token for an App Check token', async () => {
+    await expect(verifyAppCheckToken(await mintToken(), NUMBER)).resolves.toBeNull();
+  });
+
+  it('rejects everything when the project number is not configured', async () => {
+    await expect(verifyAppCheckToken(await appCheck(), '')).resolves.toBeNull();
   });
 });

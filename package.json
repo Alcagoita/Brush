@@ -39,6 +39,7 @@
     "@react-navigation/native": "^7.2.4",
     "@react-navigation/native-stack": "^7.15.1",
     "expo": "~56.0.0",
+    "expo-application": "~56.0.3",
     "expo-asset": "~56.0.17",
     "expo-battery": "~56.0.4",
     "expo-build-properties": "~56.0.19",

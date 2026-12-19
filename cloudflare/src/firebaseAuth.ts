@@ -37,6 +37,9 @@
 const FIREBASE_JWK_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 
+/** KAN-624 — Firebase App Check's public JWKs (already JWK, directly importable). */
+const APP_CHECK_JWK_URL = 'https://firebaseappcheck.googleapis.com/v1/jwks';
+
 /** Small tolerance for clock skew between Google's signer and this isolate. */
 const CLOCK_SKEW_SECONDS = 60;
 
@@ -66,16 +69,19 @@ interface KeyCache {
  * Module scope, so the keys survive for the life of the isolate and the
  * fetch happens once per key rotation rather than once per request (a
  * per-request round trip to googleapis.com would add more latency than the
- * Firebase hop this ticket removes).
+ * Firebase hop this ticket removes). One cache per key set: ID tokens and
+ * App Check tokens are signed by different keys.
  */
-let keyCache: KeyCache | null = null;
-/** In-flight refresh, so a burst of concurrent requests triggers one fetch, not N. */
-let keyRefresh: Promise<KeyCache> | null = null;
+interface KeySet {
+  cache: KeyCache | null;
+  /** In-flight refresh, so a burst of concurrent requests triggers one fetch, not N. */
+  refresh: Promise<KeyCache> | null;
+}
+const keySets = new Map<string, KeySet>();
 
-/** Test seam — resets both the cache and any in-flight refresh. */
+/** Test seam — resets every cache and any in-flight refresh. */
 export function __resetFirebaseKeyCacheForTests(): void {
-  keyCache = null;
-  keyRefresh = null;
+  keySets.clear();
 }
 
 function parseMaxAgeMs(cacheControl: string | null): number | null {
@@ -86,8 +92,8 @@ function parseMaxAgeMs(cacheControl: string | null): number | null {
   return Number.isFinite(seconds) && seconds > 0 ? seconds * 1_000 : null;
 }
 
-async function fetchSigningKeys(now: number): Promise<KeyCache> {
-  const response = await fetch(FIREBASE_JWK_URL);
+async function fetchSigningKeys(url: string, now: number): Promise<KeyCache> {
+  const response = await fetch(url);
   if (!response.ok) {
     throw new Error(`firebase jwk fetch failed with ${response.status}`);
   }
@@ -120,7 +126,10 @@ async function fetchSigningKeys(now: number): Promise<KeyCache> {
   return { keys, fetchedAt: now, expiresAt: now + ttlMs };
 }
 
-async function getSigningKey(kid: string, now: number): Promise<CryptoKey | null> {
+async function getSigningKey(url: string, kid: string, now: number): Promise<CryptoKey | null> {
+  let set = keySets.get(url);
+  if (!set) { set = { cache: null, refresh: null }; keySets.set(url, set); }
+  const keyCache = set.cache;
   if (keyCache && keyCache.expiresAt > now) {
     const cached = keyCache.keys.get(kid);
     if (cached) return cached;
@@ -131,16 +140,17 @@ async function getSigningKey(kid: string, now: number): Promise<CryptoKey | null
     if (now - keyCache.fetchedAt < MIN_KEY_REFRESH_INTERVAL_MS) return null;
   }
 
-  if (!keyRefresh) {
-    keyRefresh = fetchSigningKeys(now).finally(() => { keyRefresh = null; });
+  const current = set;
+  if (!current.refresh) {
+    current.refresh = fetchSigningKeys(url, now).finally(() => { current.refresh = null; });
   }
   try {
-    keyCache = await keyRefresh;
+    current.cache = await current.refresh;
   } catch (err) {
     console.error('[firebaseAuth] signing key refresh failed', err);
     return null;
   }
-  return keyCache.keys.get(kid) ?? null;
+  return current.cache.keys.get(kid) ?? null;
 }
 
 /**
@@ -213,19 +223,68 @@ export async function verifyFirebaseIdToken(
   const signature = base64UrlToBytes(signatureSegment);
   if (!signature) return null;
 
-  const key = await getSigningKey(header.kid, now);
-  if (!key) return null;
-
   // Claims are checked before the signature above only to fail cheap cases
   // without a possible network round trip; nothing is trusted until this
   // verify() returns true.
-  const verified = await crypto.subtle.verify(
+  return await verifySignature(FIREBASE_JWK_URL, header.kid, headerSegment, payloadSegment, signature, now) ? sub : null;
+}
+
+async function verifySignature(
+  url: string, kid: string, headerSegment: string, payloadSegment: string, signature: Uint8Array, now: number,
+): Promise<boolean> {
+  const key = await getSigningKey(url, kid, now);
+  if (!key) return false;
+  return crypto.subtle.verify(
     'RSASSA-PKCS1-v1_5',
     key,
     signature,
     new TextEncoder().encode(`${headerSegment}.${payloadSegment}`),
   );
-  return verified ? sub : null;
+}
+
+/**
+ * KAN-624 — verifies a Firebase App Check token: proof the request comes from
+ * our real app on a real device (Play Integrity on Android, App Attest on
+ * iOS). The checks Firebase documents for a custom backend:
+ *
+ *   alg  RS256, typ JWT, kid a published App Check key
+ *   sig  verified against that key
+ *   iss  https://firebaseappcheck.googleapis.com/<projectNumber>
+ *   aud  includes projects/<projectNumber>
+ *   exp  in the future
+ *
+ * Returns the app id (`sub`) or null; never throws.
+ */
+export async function verifyAppCheckToken(
+  token: string,
+  projectNumber: string,
+  now: number = Date.now(),
+): Promise<string | null> {
+  if (!projectNumber) {
+    console.error('[firebaseAuth] FIREBASE_PROJECT_NUMBER is not configured');
+    return null;
+  }
+  const parts = token.split('.');
+  if (parts.length !== 3) return null;
+  const [headerSegment, payloadSegment, signatureSegment] = parts;
+
+  const header = decodeJson(headerSegment);
+  if (!header || header.alg !== 'RS256' || header.typ !== 'JWT' || typeof header.kid !== 'string' || !header.kid) {
+    return null;
+  }
+  const payload = decodeJson(payloadSegment);
+  if (!payload) return null;
+
+  const nowSeconds = Math.floor(now / 1_000);
+  const { iss, aud, exp, sub } = payload as { iss?: unknown; aud?: unknown; exp?: unknown; sub?: unknown };
+  if (iss !== `https://firebaseappcheck.googleapis.com/${projectNumber}`) return null;
+  if (!Array.isArray(aud) || !aud.includes(`projects/${projectNumber}`)) return null;
+  if (typeof exp !== 'number' || exp <= nowSeconds - CLOCK_SKEW_SECONDS) return null;
+  if (typeof sub !== 'string' || sub.trim() === '') return null;
+
+  const signature = base64UrlToBytes(signatureSegment);
+  if (!signature) return null;
+  return await verifySignature(APP_CHECK_JWK_URL, header.kid, headerSegment, payloadSegment, signature, now) ? sub : null;
 }
 
 /** Extracts the bearer token from an Authorization header, or null. */
