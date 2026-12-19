@@ -293,6 +293,37 @@ describe('KAN-610 emails', () => {
     expect(message.text).toContain('Places: 3200.');
     expect(message.text).toContain(`${AMOREIRAS.name} (21)`);
     expect(message.text).toContain('https://brushaway.app/places-admin');
+    const html = (message as unknown as { html: string }).html;
+    expect(html).toContain('<div style="font-size:26px;font-weight:600;line-height:1.2">Lisboa is ready</div>');
+    expect(html).toContain('https://brushaway.app/brand/brush-icon.png');
+    expect(html).toContain('https://brushaway.app/brand/email-stroke.png');
+    expect(html).toContain('Not completed: 1 shopping centre needs its store list.');
+    expect(html).toContain(`${AMOREIRAS.name} (21)`);
+    expect(html).toContain('>Open your places page</a>');
+  });
+
+  it('says none were found, with the country by name and the places with a separator', async () => {
+    const db = registry();
+    buildingTown(db);
+    db.exec("INSERT INTO country (country_code, name, status) VALUES ('PT', 'Portugal', 'mapped')");
+    const { send, extra } = mailer();
+    await internal(envFor(db, extra), '/internal/build-complete', { cityId: 'osm-relation-1', buildId: 'b1', rowsLoaded: 15610, status: 'ready' });
+    const html = ((send.mock.calls[0] as unknown[])[0] as { html: string }).html;
+    expect(html).toContain('>Portugal<');
+    expect(html).toContain('>15,610<');
+    expect(html).toContain('>None found<');
+    expect(html).toContain('People there now see our own places.');
+  });
+
+  it('never puts a name from outside into the HTML as markup', async () => {
+    const db = registry();
+    buildingTown(db);
+    db.exec(`UPDATE place SET name = '<img src=x onerror=alert(1)>' WHERE place_id = 'osm-relation-1'`);
+    const { send, extra } = mailer();
+    await internal(envFor(db, extra), '/internal/place-failed', { cityId: 'osm-relation-1', stage: 'promote_town', error: 'x' });
+    const html = ((send.mock.calls[0] as unknown[])[0] as { html: string }).html;
+    expect(html).not.toContain('<img src=x');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
   });
 
   it('sends one email when a build fails, naming the town and the step', async () => {
@@ -307,6 +338,19 @@ describe('KAN-610 emails', () => {
     const message = (send.mock.calls[0] as unknown[])[0] as { subject: string; text: string };
     expect(message.subject).toBe('Lisboa stopped at Overture');
     expect(message.text).toContain('promote_town');
+    const html = (message as unknown as { html: string }).html;
+    expect(html).toContain('The town is not ready yet.');
+    expect(html).toContain('Overture (promote_town)');
+  });
+
+  it('tells the owner a failed step leaves the town ready and is tried again', async () => {
+    const db = registry();
+    buildingTown(db);
+    db.exec("UPDATE place SET status = 'mapped' WHERE place_id = 'osm-relation-1'");
+    const { send, extra } = mailer();
+    await internal(envFor(db, extra), '/internal/place-failed', { cityId: 'osm-relation-1', stage: 'step_cafes_bakeries', error: 'x' });
+    const html = ((send.mock.calls[0] as unknown[])[0] as { html: string }).html;
+    expect(html).toContain('The town stays ready. I will try the step again by myself.');
   });
 
   describe('KAN-609 the steps publish a new version of the town', () => {
