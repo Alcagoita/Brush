@@ -16,6 +16,7 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import TaskRow from '../../src/components/TaskRow';
+import { COPY } from '../../src/constants/copy';
 import type { Task, Category } from '../../src/types';
 import { Timestamp } from '@react-native-firebase/firestore';
 
@@ -43,6 +44,7 @@ const mockGetTakeMeThereA11yLabel = jest.fn((poiType: string) => `Take me to a $
 jest.mock('../../src/services/takeMeThere', () => ({
   openTakeMeThereMaps:     (...args: unknown[]) => mockOpenTakeMeThereMaps(...args),
   getTakeMeThereA11yLabel: (...args: unknown[]) => mockGetTakeMeThereA11yLabel(...(args as [string])),
+  getPlacePillA11yLabel:   (poi: string, closed: boolean) => (closed ? `Closed ${poi}` : `Far ${poi}`),
 }));
 
 // BrushStroke is mocked with a testID so tests can assert presence/absence
@@ -300,30 +302,65 @@ describe('TaskRow — interaction', () => {
   });
 });
 
-describe('TaskRow — far-away indicator (KAN-279)', () => {
+describe('TaskRow — the place pill (KAN-279, KAN-616)', () => {
   it('does NOT render when isFar is false', () => {
-    render(<TaskRow task={{ ...BASE_TASK, poi: 'pharmacy' }} onToggle={onToggle} isFar={false} />);
-    expect(screen.queryByLabelText('Take me to a pharmacy')).toBeNull();
+    render(<TaskRow task={{ ...BASE_TASK, poi: 'pharmacy' }} onToggle={onToggle} isFar={false} closedNearby />);
+    expect(screen.queryByTestId('place-pill-far')).toBeNull();
+    expect(screen.queryByTestId('place-pill-closed')).toBeNull();
   });
 
   it('does NOT render when isFar is true but the task has no poi', () => {
     render(<TaskRow task={BASE_TASK} onToggle={onToggle} isFar />);
-    expect(screen.queryByLabelText(/Take me to/)).toBeNull();
+    expect(screen.queryByTestId('place-pill-far')).toBeNull();
   });
 
-  it('renders when isFar is true and the task has a poi', () => {
+  it('says "Far" when nothing matching is close by', () => {
     render(<TaskRow task={{ ...BASE_TASK, poi: 'pharmacy' }} onToggle={onToggle} isFar />);
-    expect(screen.getByLabelText('Take me to a pharmacy')).toBeTruthy();
-    expect(mockGetTakeMeThereA11yLabel).toHaveBeenCalledWith('pharmacy');
+    const pill = screen.getByTestId('place-pill-far');
+    expect(pill.props.accessibilityLabel).toBe('Far pharmacy');
+    expect(screen.getByText(COPY.takeMeThere.farLabel)).toBeTruthy();
+    expect(screen.queryByText(COPY.takeMeThere.closedLabel)).toBeNull();
   });
 
-  it('tapping it opens a Maps search without triggering the row\'s onPress (edit)', () => {
+  it('says "Closed?" when a matching place is close by but closed', () => {
+    render(<TaskRow task={{ ...BASE_TASK, poi: 'pharmacy' }} onToggle={onToggle} isFar closedNearby />);
+    const pill = screen.getByTestId('place-pill-closed');
+    expect(pill.props.accessibilityLabel).toBe('Closed pharmacy');
+    expect(screen.getByText(COPY.takeMeThere.closedLabel)).toBeTruthy();
+    expect(screen.queryByText(COPY.takeMeThere.farLabel)).toBeNull();
+  });
+
+  it('the pill\'s tap area reaches 44', () => {
+    render(<TaskRow task={{ ...BASE_TASK, poi: 'pharmacy' }} onToggle={onToggle} isFar />);
+    const { hitSlop } = screen.getByTestId('place-pill-far').props;
+    expect(hitSlop.top + hitSlop.bottom).toBeGreaterThanOrEqual(22);
+  });
+
+  it.each([false, true])('tapping it opens a Maps search without triggering the row\'s onPress (closed: %s)', closed => {
     const onPress = jest.fn();
-    render(<TaskRow task={{ ...BASE_TASK, poi: 'pharmacy' }} onToggle={onToggle} onPress={onPress} isFar />);
+    render(<TaskRow task={{ ...BASE_TASK, poi: 'pharmacy' }} onToggle={onToggle} onPress={onPress} isFar closedNearby={closed} />);
 
-    fireEvent.press(screen.getByLabelText('Take me to a pharmacy'));
+    fireEvent.press(screen.getByTestId(closed ? 'place-pill-closed' : 'place-pill-far'));
 
-    expect(mockOpenTakeMeThereMaps).toHaveBeenCalledWith('pharmacy');
+    expect(mockOpenTakeMeThereMaps).toHaveBeenCalledWith(expect.objectContaining({ poi: 'pharmacy' }));
     expect(onPress).not.toHaveBeenCalled();
+  });
+});
+
+describe('the trip tag (KAN-601)', () => {
+  it('marks a task that belongs to a trip', () => {
+    render(<TaskRow task={{ ...BASE_TASK, tripId: 'trip-1', tripStartDate: '2026-07-01' }} onToggle={jest.fn()} />);
+    expect(screen.getByTestId('trip-tag')).toBeTruthy();
+    expect(screen.getByText(COPY.taskRow.tripTag)).toBeTruthy();
+  });
+
+  it('is read out with the task', () => {
+    render(<TaskRow task={{ ...BASE_TASK, tripId: 'trip-1' }} onToggle={jest.fn()} />);
+    expect(screen.getByLabelText(`${BASE_TASK.title}, ${COPY.taskRow.tripTag}`)).toBeTruthy();
+  });
+
+  it('is not on an ordinary task', () => {
+    render(<TaskRow task={BASE_TASK} onToggle={jest.fn()} />);
+    expect(screen.queryByTestId('trip-tag')).toBeNull();
   });
 });

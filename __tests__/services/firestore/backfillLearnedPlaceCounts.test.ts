@@ -30,7 +30,7 @@ jest.mock('@react-native-firebase/firestore', () => ({
   collection:   jest.fn(() => ({ _type: 'collection' })),
   doc:          jest.fn((...args: unknown[]) => ({ _type: 'doc', path: args.slice(1).join('/') })),
   getDoc:       (...args: unknown[]) => mockGetDoc(...args),
-  getDocs:      (...args: unknown[]) => mockGetDocs(...args),
+  getDocsFromServer: (...args: unknown[]) => mockGetDocs(...args),
   setDoc:       (...args: unknown[]) => mockSetDoc(...args),
   updateDoc:    (...args: unknown[]) => mockUpdateDoc(...args),
   writeBatch:   (...args: unknown[]) => mockWriteBatch(...args),
@@ -174,5 +174,13 @@ describe('backfillLearnedPlaceCounts', () => {
       { _type: 'doc', path: 'users/uid-1/learnedPlaceCounts/hp_1' },
       { placeId: 'hp_1', name: 'Corner ATM', poiType: 'atm', visitCount: 1 },
     );
+  });
+
+  it('leaves the flag unset when the server cannot be read, to try again (KAN-604)', async () => {
+    mockGetDocByPath({});
+    mockGetDocs.mockRejectedValue(new Error('unavailable'));
+
+    await expect(backfillLearnedPlaceCounts('uid-1')).rejects.toThrow('unavailable');
+    expect(mockSetDoc).not.toHaveBeenCalled();
   });
 });

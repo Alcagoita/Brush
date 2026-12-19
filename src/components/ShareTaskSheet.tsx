@@ -33,6 +33,7 @@ import { getScreenKeyboardAvoidingBehavior } from '../utils/keyboardAvoiding';
 import { findUserByEmail, sendSharedTask, UserSummary } from '../services/sharing';
 import { Task } from '../types';
 import { COPY } from '../constants/copy';
+import { CheckIcon } from './AppIcon';
 import { logTap } from '../services/analytics';
 
 export interface ShareTaskSheetProps {
@@ -243,9 +244,12 @@ export default function ShareTaskSheet({
 
           {/* ── Send result ── */}
           {sendState.status === 'sent' && (
-            <Text style={[styles.inlineMsg, { color: palette.accent }]}>
-              {COPY.shareTaskSheet.sentTo(sendState.recipientName)}
-            </Text>
+            <View style={styles.sentRow}>
+              <CheckIcon color={palette.accent} size={14} />
+              <Text style={[styles.sentText, { color: palette.accent }]}>
+                {COPY.shareTaskSheet.sentTo(sendState.recipientName)}
+              </Text>
+            </View>
           )}
 
           {sendState.status === 'error' && (
@@ -379,6 +383,18 @@ const styles = StyleSheet.create({
     fontSize:   15,
     fontFamily: 'Geist-Medium',
     fontWeight: '500',
+  },
+  sentRow: {
+    flexDirection:    'row',
+    alignItems:       'center',
+    gap:              4,
+    marginHorizontal: spacing.page,
+    marginTop:        10,
+  },
+  sentText: {
+    flexShrink: 1,
+    fontSize:   14,
+    fontFamily: 'Geist-Regular',
   },
   inlineMsg: {
     marginHorizontal: spacing.page,

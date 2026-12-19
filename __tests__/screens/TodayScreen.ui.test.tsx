@@ -15,6 +15,7 @@
 
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import type { Task } from '../../src/types';
 
 // ─── Mock useTodayScreen ──────────────────────────────────────────────────────
 
@@ -23,6 +24,7 @@ const mockRefresh = jest.fn().mockResolvedValue(undefined);
 const mockRefreshProximity = jest.fn().mockResolvedValue(true);
 
 const DEFAULT_HOOK_RETURN = {
+  currentDay:              '2026-12-09',
   tasks:                   [],
   isLoading:               true,
   isRefreshing:            false,
@@ -46,6 +48,9 @@ const DEFAULT_HOOK_RETURN = {
   nearbyCount:             0,
   totalPoints:             0,
   inboxCount:              0,
+  sharedInbox:             [],
+  trips:                   [],
+  firstSession:            { known: true, isFirstSession: false, user: null },
   socialUnreadCount:       0,
   handleToggle:            mockHandleToggle,
   permissionGranted:       false,
@@ -63,6 +68,7 @@ jest.mock('../../src/services/highAccuracy', () => ({
   restoreHighAccuracyWindow: jest.fn(),
   resetHighAccuracyWindow: jest.fn(),
 }));
+jest.mock('../../src/hooks/useTripTaskCleanup', () => ({ useTripTaskCleanup: jest.fn() }));
 jest.mock('../../src/hooks/useHighAccuracyUpkeep', () => ({ useHighAccuracyUpkeep: jest.fn() }));
 
 jest.mock('../../src/hooks/useTodayScreen', () => ({
@@ -144,7 +150,23 @@ jest.mock('../../src/components/Header',                () => () => null);
 // KAN-415 AC 7 records what the Lantern is given.
 const mockLanternProps: Record<string, unknown>[] = [];
 jest.mock('../../src/components/Lantern', () => (props: Record<string, unknown>) => { mockLanternProps.push(props); return null; });
-jest.mock('../../src/hooks/useLanternState', () => ({ useLanternState: () => ({ kind: 'unset' }) }));
+let mockLanternState: Record<string, unknown> = { kind: 'unset' };
+jest.mock('../../src/hooks/useLanternState', () => ({ useLanternState: () => mockLanternState }));
+// KAN-508 — the first-days hint, driven per test.
+const mockOnLanternTap = jest.fn();
+let mockHintShow = false;
+jest.mock('../../src/hooks/useLanternHint', () => ({
+  useLanternHint: () => ({ show: mockHintShow, onLanternTap: mockOnLanternTap }),
+}));
+// KAN-509 — the light's calls, driven per test.
+const mockOnCallTap = jest.fn();
+let mockCalls: { favourite: unknown; usual: unknown } = { favourite: null, usual: null };
+jest.mock('../../src/hooks/useLanternCalls', () => ({
+  useLanternCalls: () => ({ ...mockCalls, onLanternTap: mockOnCallTap }),
+  useLanternCallShownLog: jest.fn(),
+}));
+const mockLogTap = jest.fn();
+jest.mock('../../src/services/analytics', () => ({ logTap: (...args: unknown[]) => mockLogTap(...args) }));
 // Same reason as the line above: this hook reads proximity.ts, which pulls
 // notifee into a graph this UI test deliberately keeps lean (KAN-349).
 jest.mock('../../src/hooks/useAreaCoverageNotice', () => ({
@@ -188,9 +210,9 @@ jest.mock('../../src/components/NewTaskSheet', () => {
 // TaskRow stub — renders task title as a pressable so interaction tests work
 jest.mock('../../src/components/TaskRow', () => {
   const { TouchableOpacity, Text } = require('react-native');
-  return function MockTaskRow({ task, onToggle }: any) {
+  return function MockTaskRow({ task, onToggle, isFar }: any) {
     return (
-      <TouchableOpacity testID={`task-row-${task.id}`} onPress={() => onToggle(task.id, !task.done)}>
+      <TouchableOpacity testID={`task-row-${task.id}`} accessibilityHint={isFar ? 'far' : 'near'} onPress={() => onToggle(task.id, !task.done)}>
         <Text>{task.title}</Text>
       </TouchableOpacity>
     );
@@ -201,6 +223,14 @@ jest.mock('../../src/components/AppIcon', () => ({
   ChevronRightIcon: () => null,
   NavigateIcon:     () => null,
   PlusIcon:         () => null,
+  SuitcaseIcon:     () => null,
+  UsersIcon:        () => null,
+}));
+// KAN-507 — whether a trip's learned area is on the phone, driven per test.
+let mockAreaOnPhone = true;
+jest.mock('../../src/services/habitatCache', () => ({
+  ...jest.requireActual('../../src/services/habitatCache'),
+  tripAreaOnPhone: () => mockAreaOnPhone,
 }));
 
 // ─── Import (after mocks) ─────────────────────────────────────────────────────
@@ -216,6 +246,8 @@ beforeEach(() => {
   mockRefreshProximity.mockResolvedValue(true);
   mockHookReturn = { ...DEFAULT_HOOK_RETURN };
   mockOutingDay = EMPTY_DAY;
+  mockLanternState = { kind: 'unset' };
+  mockHintShow = false;
 });
 
 describe('TodayScreen UI — KAN-60 success state', () => {
@@ -429,19 +461,28 @@ describe('TodayScreen UI — KAN-415 a day out on its day', () => {
     expect(order.indexOf('nearby-card')).toBeLessThan(order.indexOf('day-section'));
   });
 
-  it('gives the Lantern exactly the same with and without a live day (AC 7)', () => {
-    const lanternInput = () => {
-      const last = mockLanternProps[mockLanternProps.length - 1];
-      return { keys: Object.keys(last).sort(), state: last.state, notice: last.notice, collapsed: last.collapsed };
-    };
+  const lastLanternProps = () => mockLanternProps[mockLanternProps.length - 1];
+
+  it('shows the day on the Lantern while it is live, and nothing else changes (KAN-595)', () => {
+    mockLanternState = { kind: 'home' };
     mockLanternProps.length = 0;
     const live = render(<TodayScreen />);
-    const withDay = lanternInput();
+    const withDay = lastLanternProps();
+    expect(withDay.state).toEqual({ kind: 'day', name: 'Belém' });
     live.unmount();
     mockOutingDay = EMPTY_DAY;
     mockLanternProps.length = 0;
     render(<TodayScreen />);
-    expect(lanternInput()).toEqual(withDay);
+    expect(lastLanternProps().state).toEqual({ kind: 'home' });
+    expect(lastLanternProps().notice).toEqual(withDay.notice);
+  });
+
+  it('leaves the Lantern as it was once the day has ended (KAN-595)', () => {
+    mockLanternState = { kind: 'home' };
+    mockOutingDay = { ...EMPTY_DAY, day, state: 'ended', lines: [] };
+    mockLanternProps.length = 0;
+    render(<TodayScreen />);
+    expect(lastLanternProps().state).toEqual({ kind: 'home' });
   });
 
   it('keeps the section when nothing else waits, with no empty state over it', () => {
@@ -501,5 +542,303 @@ describe('TodayScreen UI — KAN-530 the days before', () => {
     fireEvent.press(screen.getByTestId('day-card-row'));
     expect(open).toHaveBeenCalledWith({ tab: 'goOut', editOutingId: 'o-7' });
     open.mockRestore();
+  });
+});
+
+describe('TodayScreen UI — KAN-505 a friend brushed a to-do your way', () => {
+  const shared = (id: string, sentBy: string, name: string, ms: number) => ({
+    id, taskId: id, title: `Task ${id}`, category: 'errands', sentBy, sentByName: name,
+    sentAt: { toMillis: () => ms }, status: 'pending',
+  });
+  const soon = { id: 'o-7', destination: 'Belém', centerLat: 38.69, centerLng: -9.2, date: '2026-12-05', createdAt: {} };
+
+  beforeEach(() => {
+    mockMallCard = null;
+    mockOutingDay = EMPTY_DAY;
+    mockNavigate.mockClear();
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, createdAt: {} }] };
+  });
+
+  it('names the sender and the to-do, and opens the shared to-dos', () => {
+    mockHookReturn = { ...mockHookReturn, sharedInbox: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
+    render(<TodayScreen />);
+    expect(screen.getByText('Maya brushed a to-do your way')).toBeTruthy();
+    expect(screen.getByText('Task a')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('friend-row'));
+    expect(mockNavigate).toHaveBeenCalledWith('SharedTaskInbox');
+  });
+
+  it('shows the row over the empty state when nothing is on the list yet', () => {
+    mockHookReturn = { ...mockHookReturn, tasks: [], sharedInbox: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
+    render(<TodayScreen />);
+    expect(screen.getByText('Nothing on today. That doesn’t mean nothing matters.')).toBeTruthy();
+    expect(screen.getByText('Maya brushed a to-do your way')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('friend-row'));
+    expect(mockNavigate).toHaveBeenCalledWith('SharedTaskInbox');
+  });
+
+  it('shows no row with nothing waiting', () => {
+    render(<TodayScreen />);
+    expect(screen.queryByTestId('friend-row')).toBeNull();
+  });
+
+  it('takes the slot over another quiet row: only one shows', () => {
+    mockOutingDay = { ...EMPTY_DAY, today: '2026-12-02', upcoming: soon };
+    mockHookReturn = { ...mockHookReturn, sharedInbox: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('friend-row')).toBeTruthy();
+    expect(screen.queryByTestId('day-card-row')).toBeNull();
+  });
+});
+
+describe('TodayScreen UI — KAN-506 you wanted this today', () => {
+  const t = (id: string, over: Partial<Task> = {}): Task => ({
+    id, title: id, category: 'errands', done: false,
+    createdAt: { toMillis: () => 0 } as Task['createdAt'],
+    ...over,
+  });
+
+  beforeEach(() => {
+    mockMallCard = null;
+    mockOutingDay = EMPTY_DAY;
+    mockNavigate.mockClear();
+  });
+
+  it('shows no group, and no header, when nothing is set for today', () => {
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [t('a'), t('b', { scheduledDate: '2026-12-10' })] };
+    render(<TodayScreen />);
+    expect(screen.queryByText('You wanted this today')).toBeNull();
+    expect(screen.queryByText('You wanted these today')).toBeNull();
+    expect(testIdOrder().filter(id => id.startsWith('task-row-'))).toEqual(['task-row-a', 'task-row-b']);
+  });
+
+  it('puts the one task set for today on top, above "What I need"', () => {
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [t('a'), t('today', { scheduledDate: '2026-12-09' })] };
+    render(<TodayScreen />);
+    const header = screen.getByText('You wanted this today');
+    expect(header.props.accessibilityRole).toBe('header');
+    expect(testIdOrder().filter(id => id.startsWith('task-row-'))).toEqual(['task-row-today', 'task-row-a']);
+  });
+
+  it('says "these" for several, timed first', () => {
+    mockHookReturn = {
+      ...DEFAULT_HOOK_RETURN, isLoading: false,
+      tasks: [t('x', { scheduledDate: '2026-12-09' }), t('y', { scheduledDate: '2026-12-09', time: '10:30' }), t('z')],
+    };
+    render(<TodayScreen />);
+    expect(screen.getByText('You wanted these today')).toBeTruthy();
+    expect(testIdOrder().filter(id => id.startsWith('task-row-'))).toEqual(['task-row-y', 'task-row-x', 'task-row-z']);
+  });
+
+  it('leaves isFar and "One trip for all of these" reading every task', () => {
+    mockHookReturn = {
+      ...DEFAULT_HOOK_RETURN, isLoading: false, nearbyReady: true, coords: { lat: 38.7, lng: -9.1 },
+      tasks: [t('meds', { poi: 'pharmacy', scheduledDate: '2026-12-09' }), t('cash', { poi: 'atm' })],
+      poiPlaces: {},
+    };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('task-row-meds').props.accessibilityHint).toBe('far');
+    expect(screen.getByTestId('task-row-cash').props.accessibilityHint).toBe('far');
+    fireEvent.press(screen.getByLabelText('One trip for all of these'));
+    expect(mockNavigate).toHaveBeenCalledWith('ItineraryOptions', expect.objectContaining({
+      farTaskIds: ['meds', 'cash'],
+    }));
+  });
+});
+
+describe('TodayScreen UI — KAN-507 a trip that starts soon', () => {
+  const faro = { id: 'faro', destination: 'Faro', cacheAreaId: 'trip:faro', startDate: '2026-12-11', endDate: '2026-12-15' };
+  const shared = { id: 's', taskId: 's', title: 'Task s', category: 'errands', sentBy: 'u2', sentByName: 'Maya', sentAt: { toMillis: () => 1 }, status: 'pending' };
+  const dayOut = (date: string) => ({ id: 'o-7', destination: 'Belém', centerLat: 38.69, centerLng: -9.2, date, createdAt: {} });
+
+  beforeEach(() => {
+    mockMallCard = null;
+    mockOutingDay = EMPTY_DAY;
+    mockAreaOnPhone = true;
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, createdAt: {} }], trips: [faro] };
+  });
+
+  it('says the trip is coming, and opens the trips list', () => {
+    render(<TodayScreen />);
+    expect(screen.getByText('Off to Faro soon')).toBeTruthy();
+    expect(screen.getByText(/^I'll know my way around · until /)).toBeTruthy();
+    expect(screen.getByLabelText('Off to Faro soon — see your trips')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('trip-soon-row'));
+    expect(mockNavigate).toHaveBeenCalledWith('Places', { tab: 'trips' });
+  });
+
+  it('shows the row, once, over the empty state when nothing is on the list yet', () => {
+    mockHookReturn = { ...mockHookReturn, tasks: [] };
+    render(<TodayScreen />);
+    expect(screen.getByText('Nothing on today. That doesn’t mean nothing matters.')).toBeTruthy();
+    expect(screen.getAllByTestId('trip-soon-row')).toHaveLength(1);
+    fireEvent.press(screen.getByTestId('trip-soon-row'));
+    expect(mockNavigate).toHaveBeenCalledWith('Places', { tab: 'trips' });
+  });
+
+  it('shows the row once with the list', () => {
+    render(<TodayScreen />);
+    expect(screen.getAllByTestId('trip-soon-row')).toHaveLength(1);
+  });
+
+  it('says only the first half without an end date', () => {
+    mockHookReturn = { ...mockHookReturn, trips: [{ ...faro, endDate: undefined }] };
+    render(<TodayScreen />);
+    expect(screen.getByText("I'll know my way around")).toBeTruthy();
+  });
+
+  it('shows nothing on the day of departure', () => {
+    mockHookReturn = { ...mockHookReturn, currentDay: '2026-12-11' };
+    render(<TodayScreen />);
+    expect(screen.queryByTestId('trip-soon-row')).toBeNull();
+  });
+
+  it('shows nothing when the area is not on the phone', () => {
+    mockAreaOnPhone = false;
+    render(<TodayScreen />);
+    expect(screen.queryByTestId('trip-soon-row')).toBeNull();
+  });
+
+  it('yields to a friend row', () => {
+    mockHookReturn = { ...mockHookReturn, sharedInbox: [shared], inboxCount: 1 };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('friend-row')).toBeTruthy();
+    expect(screen.queryByTestId('trip-soon-row')).toBeNull();
+  });
+
+  it('shows before a day out that starts later', () => {
+    mockOutingDay = { ...EMPTY_DAY, today: '2026-12-09', upcoming: dayOut('2026-12-12') };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('trip-soon-row')).toBeTruthy();
+    expect(screen.queryByTestId('day-card-row')).toBeNull();
+  });
+
+  it('yields to a day out that starts first', () => {
+    mockOutingDay = { ...EMPTY_DAY, today: '2026-12-09', upcoming: dayOut('2026-12-10') };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('day-card-row')).toBeTruthy();
+    expect(screen.queryByTestId('trip-soon-row')).toBeNull();
+  });
+
+  it('yields to a day out on the same date', () => {
+    mockOutingDay = { ...EMPTY_DAY, today: '2026-12-09', upcoming: dayOut('2026-12-11') };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('day-card-row')).toBeTruthy();
+    expect(screen.queryByTestId('trip-soon-row')).toBeNull();
+  });
+});
+
+describe('TodayScreen UI — KAN-508 the light opens Places I know', () => {
+  const lastLantern = () => mockLanternProps[mockLanternProps.length - 1] as { onPress: () => void; notice: unknown };
+
+  beforeEach(() => {
+    mockMallCard = null;
+    mockLanternProps.length = 0;
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, createdAt: {} }] };
+  });
+
+  it('opens Places from a known place, counts it, and ends the hint', () => {
+    mockLanternState = { kind: 'home' };
+    render(<TodayScreen />);
+    act(() => lastLantern().onPress());
+    expect(mockNavigate).toHaveBeenCalledWith('Places');
+    expect(mockLogTap).toHaveBeenCalledWith('places_open', { via: 'lantern' });
+    expect(mockOnLanternTap).toHaveBeenCalledTimes(1);
+  });
+
+  it('still sends unset to the home question, not Places', () => {
+    render(<TodayScreen />);
+    act(() => lastLantern().onPress());
+    expect(mockNavigate).toHaveBeenCalledWith('HomeAddress');
+    expect(mockLogTap).not.toHaveBeenCalled();
+  });
+
+  it('gives the Lantern the hint when it is owed and the light has a place', () => {
+    mockLanternState = { kind: 'outside', cityName: 'Porto' };
+    mockHintShow = true;
+    render(<TodayScreen />);
+    expect(lastLantern().notice).toBe('firstDaysHint');
+  });
+
+  it('never gives the hint without a place', () => {
+    mockLanternState = { kind: 'locating' };
+    mockHintShow = true;
+    render(<TodayScreen />);
+    expect(lastLantern().notice).toBeNull();
+  });
+
+  it('counts the trip row as a door too', () => {
+    mockHookReturn = { ...mockHookReturn, trips: [{ id: 'faro', destination: 'Faro', cacheAreaId: 'trip:faro', startDate: '2026-12-11' }] };
+    render(<TodayScreen />);
+    fireEvent.press(screen.getByTestId('trip-soon-row'));
+    expect(mockLogTap).toHaveBeenCalledWith('places_open', { via: 'trip_row' });
+  });
+});
+
+describe('TodayScreen UI — KAN-509 the light calls', () => {
+  const lastLantern = () => mockLanternProps[mockLanternProps.length - 1] as {
+    onPress: () => void; notice: unknown; callName: unknown; callTypeLabel: unknown;
+  };
+
+  beforeEach(() => {
+    mockMallCard = null;
+    mockHintShow = false;
+    mockLanternProps.length = 0;
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, createdAt: {} }] };
+  });
+  afterEach(() => { mockCalls = { favourite: null, usual: null }; });
+
+  it('gives the Lantern the favourite close by, named', () => {
+    mockLanternState = { kind: 'outside', cityName: 'Alto do Rio' };
+    mockCalls = { favourite: { key: 'cafe café marés', name: 'Café Marés', poiType: 'cafe' }, usual: null };
+    render(<TodayScreen />);
+    expect(lastLantern().notice).toBe('favouriteNear');
+    expect(lastLantern().callName).toBe('Café Marés');
+  });
+
+  it('gives the Lantern the new usual with its type', () => {
+    mockLanternState = { kind: 'home' };
+    mockCalls = { favourite: null, usual: { name: 'Café Marés', poiType: 'cafe' } };
+    render(<TodayScreen />);
+    expect(lastLantern().notice).toBe('newUsual');
+    expect(lastLantern().callName).toBe('Café Marés');
+    expect(typeof lastLantern().callTypeLabel).toBe('string');
+  });
+
+  it('a call beats the first-days hint', () => {
+    mockLanternState = { kind: 'home' };
+    mockHintShow = true;
+    mockCalls = { favourite: null, usual: { name: 'Café Marés', poiType: 'cafe' } };
+    render(<TodayScreen />);
+    expect(lastLantern().notice).toBe('newUsual');
+  });
+
+  it('a tap while calling opens Places, hears the call and says so', () => {
+    mockLanternState = { kind: 'outside', cityName: 'Alto do Rio' };
+    mockCalls = { favourite: { key: 'k', name: 'Café Marés', poiType: 'cafe' }, usual: null };
+    render(<TodayScreen />);
+    act(() => lastLantern().onPress());
+    expect(mockNavigate).toHaveBeenCalledWith('Places');
+    expect(mockOnCallTap).toHaveBeenCalledTimes(1);
+    expect(mockLogTap).toHaveBeenCalledWith('places_open', { via: 'lantern_call' });
+  });
+
+  it('reads the places again on focus after a favourite changed elsewhere, and only then', () => {
+    const { markPlacesDirty } = jest.requireActual('../../src/services/taskMutationSignal');
+    const refreshPlacesKnown = jest.fn(() => Promise.resolve());
+    mockHookReturn = { ...mockHookReturn, refreshPlacesKnown, ensureCurrentDay: jest.fn(() => Promise.resolve()), refresh: jest.fn(() => Promise.resolve()) };
+    mockLanternState = { kind: 'home' };
+    const { rerender } = render(<TodayScreen />);
+    rerender(<TodayScreen />);
+    expect(refreshPlacesKnown).not.toHaveBeenCalled();
+    markPlacesDirty();
+    rerender(<TodayScreen />);
+    expect(refreshPlacesKnown).toHaveBeenCalledTimes(1);
+  });
+
+  it('no call, no name', () => {
+    mockLanternState = { kind: 'home' };
+    render(<TodayScreen />);
+    expect(lastLantern().callName).toBeNull();
   });
 });

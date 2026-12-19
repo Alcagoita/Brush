@@ -7,13 +7,13 @@
  *     Pause nearby alerts, Home (KAN-247), import rows, Sign out
  *   - Dark theme toggle calls setDark
  *   - Low battery pref: fetched once on mount + optimistic update on toggle
- *   - Sign out triggers confirmation Alert
+ *   - Sign out asks for confirmation
  *   - Back navigation
  *   - Footer renders app version
  */
 
 import React from 'react';
-import { Alert, ScrollView, StyleSheet } from 'react-native';
+import { ScrollView, StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
@@ -119,9 +119,14 @@ jest.mock('../../src/components/AppIcon', () => ({
   SunIcon:          () => null,
 }));
 
+const mockLogTap = jest.fn();
+jest.mock('../../src/services/analytics', () => ({ logTap: (...args: unknown[]) => mockLogTap(...args) }));
+
 // ─── Imports ──────────────────────────────────────────────────────────────────
 
 import SettingsScreen from '../../src/screens/SettingsScreen';
+import AppDialogHost from '../../src/components/AppDialogHost';
+import * as dialog from '../../src/services/dialog';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -420,6 +425,18 @@ describe('SettingsScreen — KAN-247: Home row', () => {
     fireEvent.press(screen.getByLabelText('Home'));
     expect(mockNavigate).toHaveBeenCalledWith('HomeAddress');
   });
+
+  it('has Places I know beside Home, saying what is inside, and opens it (KAN-508)', async () => {
+    await renderScreen();
+    expect(screen.getByText('Places I know')).toBeTruthy();
+    expect(screen.getByText('Your favourites, your usuals and your trips.')).toBeTruthy();
+    const json = JSON.stringify(screen.toJSON());
+    expect(json.indexOf('Places I know')).toBeGreaterThan(json.indexOf('"Home"'));
+    expect(json.indexOf('Places I know')).toBeLessThan(json.indexOf('Save battery'));
+    fireEvent.press(screen.getByLabelText('Places I know'));
+    expect(mockNavigate).toHaveBeenCalledWith('Places');
+    expect(mockLogTap).toHaveBeenCalledWith('places_open', { via: 'settings' });
+  });
 });
 
 // ─── IMPORT TASKS section ─────────────────────────────────────────────────────
@@ -469,27 +486,28 @@ describe('SettingsScreen — KAN-113: ACCOUNT section', () => {
     expect(screen.getByLabelText('Sign out')).toBeTruthy();
   });
 
-  it('shows a confirmation Alert when Sign out is pressed', async () => {
-    const spy = jest.spyOn(Alert, 'alert');
-    await renderScreen();
+  it('asks before signing out, and Cancel closes without signing out', async () => {
+    render(<><SettingsScreen /><AppDialogHost /></>);
+    await act(async () => {});
     fireEvent.press(screen.getByLabelText('Sign out'));
-    expect(spy).toHaveBeenCalledWith(
-      'Sign out',
-      expect.any(String),
-      expect.any(Array),
-    );
+    expect(screen.getByTestId('app-dialog')).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText('Cancel'));
+
+    expect(screen.queryByTestId('app-dialog')).toBeNull();
+    expect(mockLogout).not.toHaveBeenCalled();
   });
 
-  it('calls logout when the destructive Alert button is confirmed', async () => {
-    let confirmCb: (() => void) | undefined;
-    jest.spyOn(Alert, 'alert').mockImplementation((_title, _msg, buttons) => {
-      const destructive = (buttons as any[])?.find(b => b.style === 'destructive');
-      confirmCb = destructive?.onPress;
-    });
+  it('calls logout when signing out is confirmed, and says so if it fails', async () => {
+    const spy = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
+    mockLogout.mockRejectedValueOnce(new Error('offline'));
     await renderScreen();
     fireEvent.press(screen.getByLabelText('Sign out'));
-    await act(async () => { confirmCb?.(); });
+    const confirm = spy.mock.calls[0][0].actions.find(a => a.label === 'Sign out');
+    await act(async () => { confirm?.onPress?.(); });
     expect(mockLogout).toHaveBeenCalled();
+    expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ body: 'Failed to sign out. Please try again.' }));
+    spy.mockRestore();
   });
 });
 

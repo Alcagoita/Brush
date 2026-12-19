@@ -40,6 +40,7 @@ from datetime import datetime, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from classify_and_load import MAX_STATEMENT_BYTES, byte_len, sql_escape
 from promote_overture_candidates import REJECTED_CATEGORIES
+import candidate_memory
 import rejection_registry
 
 _COLUMNS = ('overture_candidate (overture_id, name, name_local, name_local_lang, names_json, country_code, lat, lng, '
@@ -78,8 +79,13 @@ def source_name_languages(csv_path):
     return sorted(languages)
 
 
-def candidate_rows(csv_path, country_source_r2_key=None):
-    """The rows worth staging, with the source's own values preserved."""
+def candidate_rows(csv_path, country_source_r2_key=None, unserved=None):
+    """The rows worth staging, with the source's own values preserved.
+
+    `unserved` is the candidate memory (id -> category). A row it already holds
+    with the same category is not staged: it was decided not to serve and moved
+    to R2, and staging it again would refill D1 with it.
+    """
     imported_at = datetime.now(timezone.utc).isoformat()
     seen = set()
     with open(csv_path, newline='') as handle:
@@ -93,6 +99,9 @@ def candidate_rows(csv_path, country_source_r2_key=None):
             if overture_id in seen:
                 continue
             seen.add(overture_id)
+            if unserved and candidate_memory.is_known_unserved(
+                    unserved, overture_id, (row.get('category') or '').strip() or None):
+                continue
             confidence = (row.get('confidence') or '').strip()
             yield (
                 overture_id, name,
@@ -176,7 +185,7 @@ def _with_refresh(statement):
     )
 
 
-def load(csv_path, country_source_r2_key, refresh=False):
+def load(csv_path, country_source_r2_key, refresh=False, unserved=None):
     """Stream a country archive through one bounded D1 write at a time.
 
     This is the same transport model that completed the Foursquare country
@@ -184,6 +193,7 @@ def load(csv_path, country_source_r2_key, refresh=False):
     many of those statements one atomic D1 batch exhausts D1 memory.
 
     `refresh=True` (KAN-456) upserts instead of ignoring: see _with_refresh.
+    `unserved` is the R2 candidate memory: see candidate_rows.
     """
     import d1_client
 
@@ -192,7 +202,7 @@ def load(csv_path, country_source_r2_key, refresh=False):
 
     def values():
         nonlocal offered
-        for row in candidate_rows(csv_path, country_source_r2_key):
+        for row in candidate_rows(csv_path, country_source_r2_key, unserved):
             offered += 1
             yield value_tuple(row)
 

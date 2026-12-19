@@ -8,9 +8,12 @@
  * this hook is ever removed, the second sentence of both lines goes with it.
  *
  * ── What re-checks, and what deliberately does not ──
- * Re-checks fire on exactly three triggers:
- *   • the server's own `retryAfterSeconds` (falling back to RETRY_FALLBACK_MS
- *     when it offers none),
+ * A town being built is never asked about on a timer (KAN-609): the server
+ * sends a message when it is ready. Re-checks fire on:
+ *   • that message,
+ *   • a timer only while our own API is not answering (`degraded`), on the
+ *     server's `retryAfterSeconds` or RETRY_FALLBACK_MS — nothing can send us
+ *     a message then,
  *   • app foreground,
  *   • an explicit manual refresh.
  *
@@ -29,8 +32,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { checkAreaCoverage } from '../services/maps';
+import { onTownReady } from '../services/townReady';
 import type { PoiCoverageStatus } from '../services/maps';
-import { getLastPoiSearchState } from '../services/proximity';
+import { getLastPoiSearchState, proximitySearchSettled } from '../services/proximity';
 import { useBatterySaverActive } from '../services/battery';
 import { resolveAreaNotice, type AreaNotice } from '../utils/lantern';
 
@@ -62,8 +66,8 @@ export function useAreaCoverageNotice(
 
   // Read at render like KAN-316's gate: the engine's last settled answer, in
   // step with every re-render the Today screen already does.
-  const { source } = getLastPoiSearchState();
-  const notice = resolveAreaNotice({ source, coverageStatus });
+  const { source, firstPlaces } = getLastPoiSearchState();
+  const notice = resolveAreaNotice({ source, coverageStatus, firstPlaces });
 
   // Refs so the effects below never take coords or the refresh callback as
   // dependencies — see the header on why position must not drive re-checks.
@@ -121,11 +125,36 @@ export function useAreaCoverageNotice(
   // and foreground and manual refresh still re-check.
   const batterySaver = useBatterySaverActive();
   useEffect(() => {
-    if (!hasNotice || batterySaver) { return; }
+    if (notice !== 'degraded' || batterySaver) { return; }
     const delay = retryAfterSeconds != null ? retryAfterSeconds * 1_000 : RETRY_FALLBACK_MS;
     const timer = setTimeout(() => { void runCheck(); }, delay);
     return () => clearTimeout(timer);
-  }, [hasNotice, batterySaver, retryAfterSeconds, checkSeq, runCheck]);
+  }, [notice, batterySaver, retryAfterSeconds, checkSeq, runCheck]);
+
+  // The server says the town is ready. A search already running would swallow
+  // the refresh, so the refresh waits for it to end, then runs. If the town's
+  // held places are still all we show after it (the fresh search failed), it
+  // runs once more a minute later. Past that, the next foreground re-check
+  // finds the town ready and refreshes; the next ready message starts this again.
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let live = true;
+    let ask = 0;
+    const settle = async (retries: number, mine: number) => {
+      await proximitySearchSettled();
+      if (!live || mine !== ask) { return; }
+      await refreshRef.current().catch(() => false);
+      if (live && mine === ask && retries > 0 && getLastPoiSearchState().firstPlaces) {
+        timer = setTimeout(() => { void settle(retries - 1, mine); }, RETRY_FALLBACK_MS);
+      }
+    };
+    const unsubscribe = onTownReady(() => {
+      clearTimeout(timer);
+      ask += 1;
+      void settle(1, ask);
+    });
+    return () => { live = false; clearTimeout(timer); unsubscribe(); };
+  }, []);
 
   // Foreground.
   useEffect(() => {

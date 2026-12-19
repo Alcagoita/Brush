@@ -8,9 +8,11 @@
  */
 import {
   resolveLanternState,
+  showDayOut,
   resolveHomeProximity,
   resolveAreaNotice,
   resolveLanternNotice,
+  isLanternCall,
   HOME_ENTER_M,
   HOME_LEAVE_M,
 } from '../../src/utils/lantern';
@@ -150,7 +152,7 @@ describe('resolveHomeProximity — hysteresis buffer (KAN-301 AC9, KAN-342 follo
 });
 
 describe('resolveLanternNotice — one line, first wins (KAN-519)', () => {
-  const quiet = { areaNotice: null, batterySaver: false, nothingInCentre: false };
+  const quiet = { areaNotice: null, batterySaver: false, nothingInCentre: false, nothingNear: false };
 
   it('says nothing when there is nothing to say', () => {
     expect(resolveLanternNotice(quiet)).toBeNull();
@@ -164,8 +166,52 @@ describe('resolveLanternNotice — one line, first wins (KAN-519)', () => {
     expect(resolveLanternNotice({ ...quiet, areaNotice, nothingInCentre: true })).toBe(areaNotice);
   });
 
+  it('says nothing on the list is close by (KAN-504)', () => {
+    expect(resolveLanternNotice({ ...quiet, nothingNear: true })).toBe('nothingNear');
+  });
+
+  it('says what is close by is probably closed, instead of nothing (KAN-616)', () => {
+    expect(resolveLanternNotice({ ...quiet, nothingNear: true, closedNear: true })).toBe('closedNear');
+  });
+
+  it('a closed place alone says nothing while Nearby is not silent (KAN-616)', () => {
+    expect(resolveLanternNotice({ ...quiet, nothingNear: false, closedNear: true })).toBeNull();
+  });
+
+  it('the closed line yields like the nothing line', () => {
+    expect(resolveLanternNotice({ ...quiet, batterySaver: true, nothingNear: true, closedNear: true })).toBe('saving');
+    expect(resolveLanternNotice({ ...quiet, areaNotice: 'degraded', nothingNear: true, closedNear: true })).toBe('degraded');
+  });
+
+  it.each(['building', 'degraded'] as const)('never claims nothing is close by while %s', areaNotice => {
+    expect(resolveLanternNotice({ ...quiet, areaNotice, nothingNear: true })).toBe(areaNotice);
+  });
+
+  it('puts saving battery above nothing close by', () => {
+    expect(resolveLanternNotice({ ...quiet, batterySaver: true, nothingNear: true })).toBe('saving');
+  });
+
+  // KAN-508 — the first-days hint: below saving and the coverage lines, above
+  // the "nothing" lines (owner, 2026-12-08).
+  it('shows the first-days hint when nothing above it speaks', () => {
+    expect(resolveLanternNotice({ ...quiet, firstDaysHint: true })).toBe('firstDaysHint');
+  });
+
+  it('never shows the hint while saving battery', () => {
+    expect(resolveLanternNotice({ ...quiet, batterySaver: true, firstDaysHint: true })).toBe('saving');
+  });
+
+  it.each(['building', 'degraded'] as const)('lets %s win over the hint', areaNotice => {
+    expect(resolveLanternNotice({ ...quiet, areaNotice, firstDaysHint: true })).toBe(areaNotice);
+  });
+
+  it('puts the hint above nothing close by and nothing in here', () => {
+    expect(resolveLanternNotice({ ...quiet, firstDaysHint: true, nothingNear: true })).toBe('firstDaysHint');
+    expect(resolveLanternNotice({ ...quiet, firstDaysHint: true, nothingInCentre: true })).toBe('firstDaysHint');
+  });
+
   it('puts saving battery first', () => {
-    expect(resolveLanternNotice({ areaNotice: 'building', batterySaver: true, nothingInCentre: true })).toBe('saving');
+    expect(resolveLanternNotice({ areaNotice: 'building', batterySaver: true, nothingInCentre: true, nothingNear: false })).toBe('saving');
   });
 });
 
@@ -179,4 +225,62 @@ it('has the centre line in both languages, naming no centre and no count (KAN-51
   } finally {
     setCopyLanguage(original);
   }
+});
+
+// KAN-509 — the two calls, in the owner's order (2026-12-08): favourite close
+// by > saving > building/degraded > new usual > hint > nothing lines.
+describe('resolveLanternNotice — the Lantern calls (KAN-509)', () => {
+  const quiet = { areaNotice: null, batterySaver: false, nothingInCentre: false, nothingNear: false };
+
+  it('puts a favourite close by first, even while saving battery', () => {
+    expect(resolveLanternNotice({ ...quiet, favouriteNear: true, newUsual: true, firstDaysHint: true, nothingNear: true })).toBe('favouriteNear');
+    expect(resolveLanternNotice({ ...quiet, batterySaver: true, favouriteNear: true })).toBe('favouriteNear');
+  });
+
+  it.each(['building', 'degraded'] as const)('never calls about a favourite while %s', areaNotice => {
+    expect(resolveLanternNotice({ ...quiet, areaNotice, favouriteNear: true })).toBe(areaNotice);
+  });
+
+  it('lets saving and the coverage lines beat a new usual', () => {
+    expect(resolveLanternNotice({ ...quiet, batterySaver: true, newUsual: true })).toBe('saving');
+    expect(resolveLanternNotice({ ...quiet, areaNotice: 'building', newUsual: true })).toBe('building');
+    expect(resolveLanternNotice({ ...quiet, areaNotice: 'degraded', newUsual: true })).toBe('degraded');
+  });
+
+  it('puts a new usual above the hint and the nothing lines', () => {
+    expect(resolveLanternNotice({ ...quiet, newUsual: true, firstDaysHint: true })).toBe('newUsual');
+    expect(resolveLanternNotice({ ...quiet, newUsual: true, nothingNear: true })).toBe('newUsual');
+    expect(resolveLanternNotice({ ...quiet, newUsual: true, nothingInCentre: true })).toBe('newUsual');
+  });
+
+  it('gives the dot to the two calls and nothing else', () => {
+    expect(isLanternCall('favouriteNear')).toBe(true);
+    expect(isLanternCall('newUsual')).toBe(true);
+    for (const n of ['saving', 'building', 'degraded', 'firstDaysHint', 'nothingInCentre', 'nothingNear', null] as const) {
+      expect(isLanternCall(n)).toBe(false);
+    }
+  });
+
+  it('no dot while saving unless the favourite line shows', () => {
+    expect(isLanternCall(resolveLanternNotice({ ...quiet, batterySaver: true, newUsual: true }))).toBe(false);
+    expect(isLanternCall(resolveLanternNotice({ ...quiet, batterySaver: true, favouriteNear: true }))).toBe(true);
+  });
+});
+
+describe('showDayOut (KAN-595)', () => {
+  it('shows a live day over every state but a shopping centre', () => {
+    const states = [
+      { kind: 'home' }, { kind: 'outside', cityName: 'Viseu' }, { kind: 'trip', destination: 'Faro' },
+      { kind: 'locating' }, { kind: 'unavailable' }, { kind: 'unset' },
+    ] as const;
+    states.forEach(state => expect(showDayOut(state, 'Viseu')).toEqual({ kind: 'day', name: 'Viseu' }));
+  });
+
+  it('leaves the centre leading inside one', () => {
+    expect(showDayOut({ kind: 'mall', name: 'Colombo' }, 'Viseu')).toEqual({ kind: 'mall', name: 'Colombo' });
+  });
+
+  it('changes nothing without a live day', () => {
+    expect(showDayOut({ kind: 'home' }, null)).toEqual({ kind: 'home' });
+  });
 });

@@ -33,6 +33,7 @@ import { getFollowing } from '../services/firestore';
 import { sendSharedTask } from '../services/sharing';
 import type { FollowEntry, Task } from '../types';
 import { COPY } from '../constants/copy';
+import { CheckIcon } from './AppIcon';
 
 export interface FriendPickerSheetProps {
   visible:         boolean;
@@ -148,9 +149,12 @@ export default function FriendPickerSheet({
           ) : null}
         </View>
         {isSent ? (
-          <Text style={[styles.sentLabel, { color: palette.accent }]}>
-            {item.username ? COPY.friendPicker.sentToHandle(item.username) : COPY.friendPicker.sentCheck}
-          </Text>
+          <View style={styles.sent}>
+            <CheckIcon color={palette.accent} size={14} />
+            <Text style={[styles.sentLabel, { color: palette.accent }]}>
+              {item.username ? COPY.friendPicker.sentToHandle(item.username) : COPY.friendPicker.sentCheck}
+            </Text>
+          </View>
         ) : (
           <View style={[
             styles.checkbox,
@@ -310,6 +314,7 @@ const styles = StyleSheet.create({
   rowText:   { flex: 1 },
   rowName:   { fontSize: 14, fontFamily: 'Geist-Medium', fontWeight: '500' },
   rowHandle: { fontSize: 12, fontFamily: 'Geist-Regular' },
+  sent: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   sentLabel: { fontSize: 13, fontFamily: 'Geist-Medium', fontWeight: '500' },
   checkbox: {
     width: 22, height: 22, borderRadius: 6, borderWidth: 1.5,

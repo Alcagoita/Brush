@@ -15,6 +15,7 @@
 
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import '@react-native-firebase/auth';
+import { appCheckToken } from './appCheck';
 
 export const POI_API_BASE_URL = 'https://poi-api.brushaway.app';
 
@@ -42,17 +43,24 @@ async function authHeader(): Promise<string> {
   return `Bearer ${await user.getIdToken()}`;
 }
 
-async function request<T>(path: string, init: { method: 'GET' } | { method: 'POST'; body: unknown }): Promise<T> {
-  const authorization = await authHeader();
+/**
+ * KAN-624 — the sign-in token plus App Check's, which shows the Worker this
+ * is our app on a real phone and not a script with a free account.
+ */
+async function authHeaders(): Promise<Record<string, string>> {
+  const [authorization, appCheck] = await Promise.all([authHeader(), appCheckToken()]);
+  return appCheck ? { Authorization: authorization, 'X-Firebase-AppCheck': appCheck } : { Authorization: authorization };
+}
+
+async function request<T>(path: string, init: { method: 'GET' } | { method: 'POST'; body: unknown }, timeoutMs = POI_API_TIMEOUT_MS): Promise<T> {
+  const auth = await authHeaders();
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), POI_API_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   try {
     const response = await fetch(`${POI_API_BASE_URL}${path}`, {
       method: init.method,
-      headers: init.method === 'POST'
-        ? { Authorization: authorization, 'Content-Type': 'application/json' }
-        : { Authorization: authorization },
+      headers: init.method === 'POST' ? { ...auth, 'Content-Type': 'application/json' } : auth,
       body: init.method === 'POST' ? JSON.stringify(init.body) : undefined,
       signal: controller.signal,
     });
@@ -81,19 +89,19 @@ export function poiApiGet<T>(path: string): Promise<T> {
   return request<T>(path, { method: 'GET' });
 }
 
-export function poiApiPost<T>(path: string, body: unknown): Promise<T> {
-  return request<T>(path, { method: 'POST', body });
+export function poiApiPost<T>(path: string, body: unknown, timeoutMs?: number): Promise<T> {
+  return request<T>(path, { method: 'POST', body }, timeoutMs);
 }
 
 /** Fetches an authenticated binary POI export. The Worker streams its R2 body;
  * this deliberately bypasses the JSON-only request helper above. */
 export async function poiApiGetBinary(path: string): Promise<Uint8Array> {
-  const authorization = await authHeader();
+  const auth = await authHeaders();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), POI_EXPORT_TIMEOUT_MS);
   try {
     const response = await fetch(`${POI_API_BASE_URL}${path}`, {
-      headers: { Authorization: authorization },
+      headers: auth,
       signal: controller.signal,
     });
     if (!response.ok) {

@@ -220,6 +220,8 @@ async function enforceUserRateLimit(
 
 export const cloudflareCoverageProxy = onCall(
   {
+    // KAN-624: only our real app (App Check), like the reward functions.
+    enforceAppCheck: true,
     secrets: [cloudflarePoiApiKey],
     timeoutSeconds: 30,
     memory: '256MiB',
@@ -239,6 +241,8 @@ export const cloudflareCoverageProxy = onCall(
 
 export const cloudflarePoiAllProxy = onCall(
   {
+    // KAN-624: only our real app (App Check), like the reward functions.
+    enforceAppCheck: true,
     secrets: [cloudflarePoiApiKey],
     timeoutSeconds: 30,
     memory: '256MiB',
@@ -277,6 +281,8 @@ export const cloudflarePoiAllProxy = onCall(
  */
 export const cloudflareRequestCoverageProxy = onCall(
   {
+    // KAN-624: only our real app (App Check), like the reward functions.
+    enforceAppCheck: true,
     secrets: [cloudflarePoiApiKey],
     timeoutSeconds: 30,
     memory: '256MiB',

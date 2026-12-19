@@ -19,7 +19,7 @@ export const DAY_SOON_DAYS = 3;
 export const MORNING_HOUR = 9;
 
 /** Whole local days from `today` to `date` (both YYYY-MM-DD). */
-function daysUntil(date: string, today: string): number {
+export function daysUntil(date: string, today: string): number {
   const [ty, tm, td] = today.split('-').map(Number);
   const [dy, dm, dd] = date.split('-').map(Number);
   return Math.round((Date.UTC(dy, dm - 1, dd) - Date.UTC(ty, tm - 1, td)) / 86_400_000);
@@ -60,6 +60,19 @@ export function keptLine(
         : capFirst(weekdayName(date, language));
   if (learning) { return COPY.goOut.keptLearning(day, place); }
   return soon ? COPY.goOut.keptSoon(day, place) : COPY.goOut.keptLater(day, place);
+}
+
+/**
+ * KAN-596 — the line under a date another day out already holds. "You're on"
+ * only once the user has arrived; a waiting day is one they "already have".
+ * Within a week the weekday is enough; further ahead, the full date.
+ */
+export function heldLine(outing: Outing, today: string, language: 'en' | 'pt-PT', live: boolean): string {
+  const place = outing.destination;
+  const gap = daysUntil(outing.date, today);
+  if (gap <= 0) { return live ? COPY.goOut.heldLive(place) : COPY.goOut.heldToday(place); }
+  if (gap === 1) { return COPY.goOut.heldTomorrow(place); }
+  return COPY.goOut.heldOn(place, gap < 7 ? weekdayName(outing.date, language) : dayDateParts(outing.date, language).full);
 }
 
 /** The nearest waiting day inside the window, or null. Days arrived at or ended are never here. */

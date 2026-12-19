@@ -10,9 +10,10 @@ nobody was refreshing.
 
 The Place path is now the country path in miniature, on the same code:
 
-  1. Nominatim bbox and country for the Place (one lookup, as before);
-  2. `extract_overture.extract_bbox`, filtered on `addresses[].country` so a
-     border town does not import the neighbour;
+  1. the point of the user who asked and its country, from the Worker;
+  2. for 500 m and then for 5 km around it (KAN-605):
+     `extract_overture.extract_bbox` on the newest release, filtered on
+     `addresses[].country` so a border town does not import the neighbour;
   3. the raw CSV archived to R2 under `overture-place-sources/`, the key
      that `overture_candidate.country_source_r2_key` records and that
      `overtureCandidateOverrides.json` is keyed on — so reviewed overrides
@@ -20,15 +21,14 @@ The Place path is now the country path in miniature, on the same code:
   4. `load_overture_candidates.load` and `promote_overture_candidates
      .run_country`, scoped to that key: chain rules, evidence batches and
      the category map are the same decision the country run makes;
-  5. an Overture SQLite export of the served rows inside the bbox, the
+  5. an Overture SQLite export of the served rows inside the 5 km box, the
      contract the app's trip download reads (KAN-451), uploaded to
      `exports/<place_id>/<build_id>.sqlite` where `/export/` already looks;
   6. `build_complete` with the extent actually pulled.
 
-There is no OSM step (KAN-454). The per-Place Overpass supplement wrote
-`osm_poi`, which `/poi/nearby` stopped reading at KAN-442; whatever OSM
-still has to contribute arrives as a curated row through a reviewed import
-(KAN-461), never from a build. A Place build makes no Overpass call.
+After the Overture pull come the town's own steps (KAN-609, `town_steps.py`):
+what OpenStreetMap has and we lack is added as curated rows of ours, from one
+Overpass request per town. `build_complete` is sent only after the last step.
 
 Same failure contract as the Foursquare path: `place-failed` before a
 build id exists, `build_complete{failed}` after; a container that never
@@ -36,9 +36,11 @@ starts is reset by the Worker. The export is also written for every mapped
 settlement after a country run, so PT towns stop serving the snapshot.
 """
 import datetime
+import math
 import os
 import sqlite3
 import sys
+import time
 import traceback
 import uuid
 
@@ -48,15 +50,20 @@ sys.path.insert(0, EXTRACTION_DIR)
 import d1_client
 import r2_client
 import worker_client
-import nominatim_client
 import extract
 import extract_overture
+import candidate_memory
 import load_overture_candidates
+import nominatim_client
 import promote_overture_candidates
+import town_steps
 from analyse_poi_candidates import paged
 from load_overture_candidates import sql_escape
 
 EXPORT_VERSION = 'overture-export-v2'
+# Around the user first, so there is something to show; then the whole Place.
+BUILD_RADII_M = (500, 5_000)
+METERS_PER_DEGREE = 111_320
 BUILD_SOURCE = 'overture_places'
 PROMOTION_PAGE_SIZE = 500
 EXPORT_PAGE_SIZE = 1000
@@ -161,6 +168,10 @@ def write_export(place_id, build_id, pois, types, attributes, out_path):
 def export_place(place_id, build_id, bbox):
     """Write and upload the export for one Place; returns (rows, extent)."""
     pois, types, attributes = served_rows(*bbox)
+    # A hidden row (a twin, a cleaned-up landmark) is not served, so not downloaded.
+    hidden = {r['source_id'] for r in d1_client.select(
+        "SELECT source_id FROM poi_source_correction WHERE source = 'overture' AND visible = 0")}
+    pois = [p for p in pois if p['overture_id'] not in hidden]
     local = os.path.join(extract.BUILD_DIR, f'export_{place_id}_{build_id}.sqlite')
     try:
         write_export(place_id, build_id, pois, types, attributes, local)
@@ -192,40 +203,75 @@ def extent_of(pois):
 
 # --------------------------------------------------------------------------- place
 
+def bbox_around(lat, lng, radius_m):
+    """(min_lat, max_lat, min_lng, max_lng) of the square holding the circle."""
+    lat_span = radius_m / METERS_PER_DEGREE
+    lng_span = radius_m / (METERS_PER_DEGREE * max(math.cos(math.radians(lat)), 0.01))
+    return (lat - lat_span, lat + lat_span, lng - lng_span, lng + lng_span)
+
+
+# KAN-609: a user is waiting, so Overture is asked again within seconds.
+QUICK_WAITS_S = (10, 30, 60)
+
+
+def quickly(call, *args, **kwargs):
+    for wait in QUICK_WAITS_S:
+        try:
+            return call(*args, **kwargs)
+        except Exception as error:
+            print(f'[overture_place] Overture did not answer, again in {wait}s: {error}')
+            time.sleep(wait)
+    return call(*args, **kwargs)
+
+
 def map_place(place_id):
-    """The Overture Place build. Raises after reporting, like the old path."""
+    """The Overture Place build (KAN-605): 500 m around the user who asked so
+    there is something to show, then 5 km, then the whole Place. Only after all
+    of it is the Place reported built. Raises after reporting."""
     print(f'[overture_place] mapping place: {place_id}')
     # Reads through the binding, as run_overture_country does; the Worker
     # sets this too, and a propagation regression must not reach npx.
     os.environ['D1_INTERNAL'] = '1'
+    started = time.monotonic()
     stage = 'resolve_place_bounds'
-    try:
-        bbox, country_code = nominatim_client.lookup_place(place_id)
-    except Exception as error:
-        print(f'[overture_place] {error} — cannot scope extraction, failing the Place')
-        worker_client.place_failed(place_id, stage, type(error).__name__)
-        raise
-    if not country_code:
-        print(f'[overture_place] {place_id}: Nominatim gave no country; the bbox pull is unfiltered')
-
     build_id = str(uuid.uuid4())
-    work_dir = os.path.join(extract.BUILD_DIR, f'overture-place-{build_id}')
-    os.makedirs(work_dir, exist_ok=True)
-    csv_path = os.path.join(work_dir, f'{place_id}.csv')
-    raw_key = f'overture-place-sources/{place_id}/{build_id}.csv'
     opened = False
     try:
-        stage = 'overture_extract'
-        extract_overture.extract_bbox(*bbox, out_path=csv_path, country=country_code)
-        stage = 'raw_extract_upload'
-        r2_client.upload_file(csv_path, raw_key)
-        stage = 'build_log'
-        open_build(place_id, build_id, datetime.datetime.now(datetime.timezone.utc).isoformat())
-        opened = True
-        stage = 'stage_candidates'
-        staged = load_overture_candidates.load(csv_path, raw_key)
-        stage = 'promote'
-        decisions = promote_overture_candidates.run_country(PROMOTION_PAGE_SIZE, raw_key)
+        lat, lng = float(os.environ['PLACE_LAT']), float(os.environ['PLACE_LNG'])
+        country_code = os.environ.get('PLACE_COUNTRY') or None
+        if not country_code:
+            print(f'[overture_place] {place_id}: no country given; the bbox pull is unfiltered')
+        stage = 'overture_release'
+        release = quickly(extract_overture.latest_release)
+        work_dir = os.path.join(extract.BUILD_DIR, f'overture-place-{build_id}')
+        os.makedirs(work_dir, exist_ok=True)
+        staged, decisions = 0, {}
+        for step in (*BUILD_RADII_M, 'place'):
+            if step == 'place':
+                # Looked up only now, so it never delays what the user waits for.
+                stage = 'resolve_place_bounds'
+                bbox = nominatim_client.lookup_place(place_id)[0]
+            else:
+                bbox = bbox_around(lat, lng, step)
+            csv_path = os.path.join(work_dir, f'{step}.csv')
+            raw_key = f'overture-place-sources/{place_id}/{build_id}-{step}.csv'
+            stage = f'overture_extract_{step}'
+            quickly(extract_overture.extract_bbox, *bbox, out_path=csv_path, release=release, country=country_code)
+            stage = f'raw_extract_upload_{step}'
+            r2_client.upload_file(csv_path, raw_key)
+            if not opened:
+                stage = 'build_log'
+                open_build(place_id, build_id, datetime.datetime.now(datetime.timezone.utc).isoformat())
+                opened = True
+            stage = f'stage_candidates_{step}'
+            staged += load_overture_candidates.load(
+                csv_path, raw_key, unserved=candidate_memory.read(country_code))
+            stage = f'promote_{step}'
+            for status, count in promote_overture_candidates.run_country(PROMOTION_PAGE_SIZE, raw_key).items():
+                decisions[status] = decisions.get(status, 0) + count
+            print(f'[overture_place] {place_id}: {step} served after {time.monotonic() - started:.1f}s')
+            if step != 'place':   # the whole Place is told by build-complete
+                worker_client.build_stage(place_id)
         stage = 'export'
         rows_loaded, extent = export_place(place_id, build_id, bbox)
         stage = 'build_complete_callback'
@@ -234,14 +280,75 @@ def map_place(place_id):
             rows_loaded=rows_loaded, rows_skipped=max(staged - rows_loaded, 0),
             r2_key=raw_key, extent=extent)
         print(f'[overture_place] place {place_id} mapped: {rows_loaded} rows served, decisions {decisions}')
-        return {'build_id': build_id, 'rows_loaded': rows_loaded, 'staged': staged, 'decisions': decisions}
     except Exception as error:
         traceback.print_exc()
         if opened:
-            worker_client.build_failed(place_id, build_id)
+            worker_client.build_failed(place_id, build_id, stage, f'{type(error).__name__}: {error}')
         else:
             worker_client.place_failed(place_id, stage, type(error).__name__)
         raise
+    # KAN-609: the town is ready and stays ready. The Worker runs its steps
+    # once every waiting town has its Overture places.
+    return {'build_id': build_id, 'rows_loaded': rows_loaded, 'staged': staged, 'decisions': decisions}
+
+
+def release_sources(place_id, build_id):
+    """KAN-609. Data is kept while it is needed and deleted once we know it is
+    not (owner, 2026-12-17). The town's raw Overture files go once its steps are
+    in. The region's OpenStreetMap file stays: it goes only when the whole
+    region is marked done. A file that cannot be deleted never fails the town."""
+    try:
+        for step in (*BUILD_RADII_M, 'place'):
+            r2_client.delete_file(f'overture-place-sources/{place_id}/{build_id}-{step}.csv')
+    except Exception as error:
+        print(f'[overture_place] {place_id}: files not deleted: {error}')
+
+
+# A `building` row older than this belongs to a container that died.
+BUILD_STALE_MIN = 30
+
+
+def new_town_waiting():
+    """KAN-609: whether a town is being built or waiting; the steps step aside."""
+    cutoff = (datetime.datetime.now(datetime.timezone.utc)
+              - datetime.timedelta(minutes=BUILD_STALE_MIN)).strftime('%Y-%m-%dT%H:%M:%S.000Z')
+    return bool(d1_client.select(
+        "SELECT 1 FROM town_event WHERE event_id LIKE 'build-wait:%' "
+        f"OR (event_id LIKE 'building:%' AND sent_at > '{cutoff}') LIMIT 1"))
+
+
+def run_steps(place_id, build_id, country_code, bbox=None):
+    """The steps a ready town still lacks, then its export again. A failure is
+    recorded on the town, which stays ready; the Worker tries again later."""
+    stage = 'resolve_place_bounds'
+
+    def on_step(name):
+        nonlocal stage
+        stage = name
+
+    try:
+        bbox = bbox or nominatim_client.lookup_place(place_id)[0]
+        if not town_steps.run(place_id, country_code, bbox, on_step,
+                              on_done=lambda: worker_client.build_stage(place_id),
+                              should_pause=new_town_waiting):
+            worker_client.steps_paused(place_id)
+            return
+        # The steps changed what is served, so the export is a new version with
+        # its own id: a phone holding the old file sees the id change and
+        # downloads again. The Worker moves the town to it only from `build_id`.
+        stage = 'step_export'
+        export_id = str(uuid.uuid4())
+        open_build(place_id, export_id, datetime.datetime.now(datetime.timezone.utc).isoformat())
+        rows_loaded, extent = export_place(place_id, export_id, bbox)
+        stage = 'step_report'
+        # Again: it clears an earlier failure and records what is served now.
+        worker_client.build_complete(
+            place_id=place_id, build_id=export_id, rows_loaded=rows_loaded,
+            rows_skipped=0, r2_key='', extent=extent, steps_done=True, based_on=build_id)
+        release_sources(place_id, build_id)
+    except Exception as error:
+        traceback.print_exc()
+        worker_client.place_failed(place_id, stage, f'{type(error).__name__}: {error}')
 
 
 # --------------------------------------------------------------------------- country

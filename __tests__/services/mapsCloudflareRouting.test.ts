@@ -234,7 +234,7 @@ describe('searchNearbyPlaces — KAN-355 zero check / coverage demand recording'
     await searchNearbyPlaces(10.0, 10.0, ['cafe'], RADIUS);
     await flushZeroCheck();
 
-    expect(mockRequestCoverage).toHaveBeenCalledWith(10.0, 10.0);
+    expect(mockRequestCoverage).toHaveBeenCalledWith(10.0, 10.0, []);
   });
 
   it('does not fire when Nominatim rejects the classification request', async () => {
@@ -314,7 +314,7 @@ describe('searchNearbyPlaces — KAN-355 zero check / coverage demand recording'
     expect(result.results.cafe).toEqual([]);
     expect(result.source).toBe('cloudflare');
     await flushZeroCheck();
-    expect(mockRequestCoverage).toHaveBeenCalledWith(14.0, 14.0);
+    expect(mockRequestCoverage).toHaveBeenCalledWith(14.0, 14.0, []);
     // Observe the rejection explicitly — if requestCoverageDemandOnce ever
     // lost its own .catch(), this would surface as an unhandled rejection
     // here instead of the assertion above silently passing.

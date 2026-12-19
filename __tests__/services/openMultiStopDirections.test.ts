@@ -64,4 +64,9 @@ describe('openMultiStopDirections', () => {
     await openMultiStopDirections(ORIGIN, []);
     expect(mockOpenURL).not.toHaveBeenCalled();
   });
+
+  it('with no origin, Maps starts from where the phone is (KAN-620)', async () => {
+    await openMultiStopDirections(null, [{ lat: 38.71, lng: -9.11 }]);
+    expect(mockOpenURL).toHaveBeenCalledWith('https://www.google.com/maps/dir/?api=1&destination=38.71,-9.11');
+  });
 });

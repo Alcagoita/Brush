@@ -17,12 +17,13 @@
  * No JSX — independently testable with renderHook.
  */
 
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import type { NearbyPlace } from '../../services/maps';
 import { setLearnedPlaces } from '../../services/proximity';
 import type { PlacesMap, PlaceContext } from '../../services/proximity';
 import type { LearnedBrand } from '../../services/learnedPlaces';
-import type { Category, Task } from '../../types';
+import type { TaughtPlace } from '../../services/firestore/taughtPlaces';
+import type { Category, SharedTask, Task, Trip } from '../../types';
 import { useTodayScreenData } from './useTodayScreenData';
 import { useProximityEngine } from './useProximityEngine';
 import { useTaskCompletion } from './useTaskCompletion';
@@ -30,7 +31,7 @@ import { useLearnedPlaces } from './useLearnedPlaces';
 import { useErrandBundle } from '../useErrandBundle';
 import type { ErrandBundle } from '../../services/errandBundles';
 import type { ClusterLeisureSuggestion } from '../../services/clusterLeisure';
-import { useFirstSessionGate } from './useFirstSessionGate';
+import { useFirstSessionState, type FirstSessionState } from './useFirstSessionGate';
 import { useTripSuggestion } from './useTripSuggestion';
 import type { CalendarSuggestion } from '../../services/tripSuggestions';
 import { useOffGridWelcomeBack } from '../useOffGridWelcomeBack';
@@ -48,6 +49,12 @@ export interface TodayScreenState {
   refresh:          () => Promise<void>;
   /** Ensures the displayed task day advances after a local midnight. */
   ensureCurrentDay: () => Promise<void>;
+  /** The local day the list was read for (KAN-506). */
+  currentDay: string;
+  /** The first-session read, shared with the Lantern's first-days hint (KAN-508). */
+  firstSession: FirstSessionState;
+  /** The trips already loaded for the Lantern and suggestions (KAN-507 reads them too). */
+  trips: Trip[];
   /** Active nearby POI type from the proximity engine. Null when none nearby. */
   nearbyPoiType:    string | null;
   nearbyPlace:      NearbyPlace | null;
@@ -59,6 +66,12 @@ export interface TodayScreenState {
   placeContext:     PlaceContext;
   /** On-device learned brands (KAN-230) — the mall card puts a learned brand first (KAN-514). */
   learnedPlaces:    LearnedBrand[];
+  /** KAN-509 — the same read kept apart (starred, learned) for the Lantern's calls. */
+  placesKnown:      { taught: TaughtPlace[]; learned: LearnedBrand[]; loaded: boolean };
+  /** KAN-509 — the brand of the last brush at a known place, from the brush itself. */
+  lastBrushed:      { poiType: string; name: string } | null;
+  /** KAN-509 — re-reads the starred and learned places (after favourites change elsewhere). */
+  refreshPlacesKnown: () => Promise<void>;
   /** Last settled-search position (KAN-301) — feeds the Lantern's home/outside resolution. Null before any fix. */
   coords:           { lat: number; lng: number } | null;
   /** Custom categories from Firestore — passed to NewTaskSheet. */
@@ -71,6 +84,8 @@ export interface TodayScreenState {
   totalPoints:  number;
   /** Count of pending shared tasks for the inbox bell badge. */
   inboxCount:   number;
+  /** The shared to-dos waiting for an answer (KAN-505). */
+  sharedInbox:  SharedTask[];
   /** Count of unread social inbox entries (follow notifications) for the people icon badge. */
   socialUnreadCount: number;
   /** Task-done toggle — updates local state immediately, persists to Firestore.
@@ -105,7 +120,7 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     data.tasks,
     data.latestTasksRef,
   );
-  const { handleToggle: handleToggleInner } = useTaskCompletion(
+  const { handleToggle: handleToggleInner, lastBrushed } = useTaskCompletion(
     uid,
     data.setTasks,
     data.latestTasksRef,
@@ -114,9 +129,11 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     proximity.nearbyPlaceRef,
   );
 
-  const { learnedPlaces, refresh: refreshLearnedPlaces } = useLearnedPlaces(uid);
+  const { learnedPlaces, taught, learned, loaded: placesLoaded, refresh: refreshLearnedPlaces } = useLearnedPlaces(uid);
+  const placesKnown = useMemo(() => ({ taught, learned, loaded: placesLoaded }), [taught, learned, placesLoaded]);
 
-  const isFirstSession = useFirstSessionGate(uid);
+  const firstSession = useFirstSessionState(uid);
+  const isFirstSession = firstSession.isFirstSession;
   const { suggestion: tripSuggestion, dismiss: dismissTripSuggestion } =
     useTripSuggestion(isFirstSession, data.trips, data.mallSnapshot);
 
@@ -178,12 +195,18 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     error: data.error,
     refresh: data.refresh,
     ensureCurrentDay: data.ensureCurrentDay,
+    currentDay: data.currentDay,
+    trips: data.trips,
+    firstSession,
     nearbyPoiType: proximity.nearbyPoiType,
     nearbyPlace: proximity.nearbyPlace,
     poiPlaces: proximity.poiPlaces,
     leisurePlaces: proximity.leisurePlaces,
     placeContext: proximity.placeContext,
     learnedPlaces,
+    placesKnown,
+    lastBrushed,
+    refreshPlacesKnown: refreshLearnedPlaces,
     coords: proximity.coords,
     customCategories: data.customCategories,
     totalTasks,
@@ -191,7 +214,8 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     progress,
     nearbyCount,
     totalPoints: data.totalPoints,
-    inboxCount: data.inboxCount,
+    inboxCount: data.sharedInbox.length,
+    sharedInbox: data.sharedInbox,
     socialUnreadCount: data.socialUnreadCount,
     handleToggle,
     permissionGranted: proximity.permissionGranted,

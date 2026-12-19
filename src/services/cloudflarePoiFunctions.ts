@@ -8,6 +8,8 @@
  * retired in KAN-350.
  */
 
+import { Platform } from 'react-native';
+import { getAndroidId } from 'expo-application';
 import { poiApiGet, poiApiGetBinary, poiApiPost } from './poiApi';
 import type { PoiRecordSource } from './placeIdentity';
 
@@ -30,6 +32,8 @@ export interface RequestCoverageResponse {
   coverageStatus: 'none' | 'building' | 'ready';
   placeId: string | null;
   retryAfterSeconds?: number;
+  /** KAN-605 — places to show while the town is built, by type. */
+  places?: Record<string, Array<{ id: string; name: string; lat: number; lng: number }>>;
 }
 
 export interface CloudflareNearbyRequest {
@@ -94,9 +98,10 @@ export function cloudflarePlaceNameLanguages(
   return poiApiGet<PlaceNameLanguagesResponse>(`/poi/name-languages?${query}`);
 }
 
-export function cloudflareCoverageProxy(lat: number, lng: number): Promise<CoverageResponse> {
+export function cloudflareCoverageProxy(lat: number, lng: number, placeId?: string): Promise<CoverageResponse> {
+  const held = placeId ? `&placeId=${encodeURIComponent(placeId)}` : '';
   return poiApiGet<CoverageResponse>(
-    `/coverage?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`,
+    `/coverage?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}${held}`,
   );
 }
 
@@ -120,9 +125,46 @@ export function cloudflarePoiAllProxy(
   });
 }
 
+/** A page of a trip area is thousands of places, so it gets a longer transport budget than a nearby search. */
+const POI_AREA_TIMEOUT_MS = 30_000;
+
+/** KAN-600 — one page of the places inside a circle. `nextCursor` is null on the last page. */
+export interface PoiAreaResponse {
+  results: PoiAllResponse['results'];
+  nextCursor: number | null;
+}
+
+/** KAN-600 — POST /poi/area: the Trip planner's offline area, a few geohash cells at a time. */
+export function cloudflareAreaProxy(
+  lat: number,
+  lng: number,
+  radiusMeters: number,
+  types: string[],
+  cursor: number,
+): Promise<PoiAreaResponse> {
+  return poiApiPost<PoiAreaResponse>('/poi/area', { lat, lng, radius: radiusMeters, types, cursor }, POI_AREA_TIMEOUT_MS);
+}
+
+/**
+ * KAN-624 — this phone's ANDROID_ID, so the Worker can hold one phone to its
+ * daily share of new towns whatever account it signs in with. Stable across
+ * reinstalls; the Worker keeps only a hash of it. None on iOS.
+ */
+function phoneId(): string | undefined {
+  if (Platform.OS !== 'android') { return undefined; }
+  try {
+    return getAndroidId() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** KAN-346 — records demand for an uncovered location. See searchNearbyPlacesCloudflare (maps.ts) for the deduped fire-and-forget caller. */
-export function cloudflareRequestCoverageProxy(lat: number, lng: number): Promise<RequestCoverageResponse> {
-  return poiApiPost<RequestCoverageResponse>('/coverage/request', { lat, lng });
+export function cloudflareRequestCoverageProxy(lat: number, lng: number, types?: string[]): Promise<RequestCoverageResponse> {
+  const phone = phoneId();
+  return poiApiPost<RequestCoverageResponse>('/coverage/request', {
+    lat, lng, ...(types?.length ? { types } : {}), ...(phone ? { phone } : {}),
+  });
 }
 
 /** KAN-529 — one area the Worker found, as served. No rating or ranking field exists. */

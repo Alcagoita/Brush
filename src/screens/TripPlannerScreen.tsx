@@ -1,7 +1,7 @@
 /**
  * TripPlannerScreen — KAN-234
  *
- * "Going somewhere?" flow: destination search → optional dates → radius +
+ * "Going somewhere?" flow: destination search → start and end date → radius +
  * native map preview + size estimate → download. All state/logic lives in
  * useTripPlanner (see that file) — this component is rendering only.
  *
@@ -49,7 +49,6 @@ function radiusPresetLabel(key: TripRadiusPreset): string {
   switch (key) {
     case 'town':            return COPY.tripPlanner.radiusTown;
     case 'town_and_around': return COPY.tripPlanner.radiusTownAndAround;
-    case 'region':           return COPY.tripPlanner.radiusRegion;
   }
 }
 
@@ -66,14 +65,26 @@ export default function TripPlannerScreen() {
 
   const {
     step, query, setQuery, suggestions, searching, selectDestination, destination,
-    startDate, endDate, setStartDate, setEndDate, goToRadius, skipDates,
+    startDate, endDate, setStartDate, setEndDate, goToRadius, hasDates,
     radiusKey, setRadiusKey, estimatedBytes, radiusMeters, exactDownloadBytes,
     confirmDownload, error, goBack, isEditing, editInitialStep,
   } = useTripPlanner(
-    () => navigation.navigate(route.params?.doneReturnTo ?? 'PlacesIKnow'),
+    newTripId => {
+      const returnTo = route.params?.doneReturnTo ?? 'Places';
+      // popTo, not navigate: navigate would stack a second list on top of this
+      // screen, and back would return here.
+      if (!newTripId) {
+        if (returnTo === 'Places') { navigation.popTo('Places', { tab: 'trips' }); } else { navigation.popTo(returnTo); }
+        return;
+      }
+      // KAN-602: the flow ends on the things for the trip. Replaced, not pushed:
+      // going back to the area step would start the download again.
+      navigation.replace('TripThings', { tripId: newTripId, fromFlow: true, returnTo });
+    },
     route.params?.prefillStartDate,
     route.params?.prefillDestinationQuery,
     editOptions,
+    route.params?.start,
   );
 
   const [openPicker, setOpenPicker] = React.useState<'start' | 'end' | null>(null);
@@ -87,9 +98,7 @@ export default function TripPlannerScreen() {
     step === 'radius'      ? COPY.tripPlanner.entryRowLabel :
     COPY.tripPlanner.downloadingLabel;
 
-  const untilDate = destination
-    ? (endDate ? formatDateShort(endDate) : undefined)
-    : undefined;
+  const untilDate = destination && endDate ? formatDateShort(endDate) : undefined;
 
   const previewZoom = destination
     ? computeTripPreviewZoom(destination.lat, radiusMeters, TRIP_PREVIEW_WIDTH, TRIP_PREVIEW_HEIGHT)
@@ -106,7 +115,7 @@ export default function TripPlannerScreen() {
         <View style={[styles.topBar, { borderBottomColor: palette.line }]}>
           <Pressable
             style={styles.navBtn}
-            onPress={() => (isEditing && step === editInitialStep) || stepIndex <= 0 ? navigation.goBack() : goBack()}
+            onPress={() => (isEditing && step === editInitialStep) || step === route.params?.start?.step || stepIndex <= 0 ? navigation.goBack() : goBack()}
             accessibilityRole="button"
             accessibilityLabel={COPY.tripPlannerScreen.backA11y}>
             <ChevronLeftIcon color={palette.text} size={22} />
@@ -187,7 +196,7 @@ export default function TripPlannerScreen() {
               accessibilityRole="button"
               accessibilityLabel={COPY.tripPlannerScreen.startDateA11y}>
               <Text style={[styles.dateFieldText, { color: startDate ? palette.text : palette.muted }]}>
-                {startDate ? formatDateShort(startDate) : 'Start date'}
+                {startDate ? formatDateShort(startDate) : COPY.tripPlannerScreen.startDateA11y}
               </Text>
             </Pressable>
             {openPicker === 'start' && (
@@ -211,7 +220,7 @@ export default function TripPlannerScreen() {
               accessibilityRole="button"
               accessibilityLabel={COPY.tripPlannerScreen.endDateA11y}>
               <Text style={[styles.dateFieldText, { color: endDate ? palette.text : palette.muted }]}>
-                {endDate ? formatDateShort(endDate) : 'End date'}
+                {endDate ? formatDateShort(endDate) : COPY.tripPlannerScreen.endDateA11y}
               </Text>
             </Pressable>
             {openPicker === 'end' && (
@@ -220,12 +229,6 @@ export default function TripPlannerScreen() {
                 minimumDate={startDate ?? todayISO()}
                 onChange={iso => { setEndDate(iso); setOpenPicker(null); }}
               />
-            )}
-
-            {!isEditing && (
-              <Pressable onPress={skipDates} accessibilityRole="button">
-                <Text style={[styles.skipLink, { color: palette.muted }]}>{COPY.tripPlanner.datesSkip}</Text>
-              </Pressable>
             )}
           </View>
         )}
@@ -325,8 +328,9 @@ export default function TripPlannerScreen() {
       {step === 'dates' && (
         <View style={[styles.footer, { paddingBottom: insets.bottom + 16, borderTopColor: palette.line, backgroundColor: palette.bg }]}>
 	          <Pressable
-	            style={({ pressed }) => [styles.cta, { backgroundColor: palette.text }, pressed && { opacity: 0.8 }]}
+	            style={({ pressed }) => [styles.cta, { backgroundColor: palette.text, opacity: hasDates ? 1 : 0.5 }, pressed && { opacity: 0.8 }]}
 	            onPress={isEditing ? confirmDownload : goToRadius}
+	            disabled={!hasDates}
 	            accessibilityRole="button"
 	            accessibilityLabel={isEditing ? COPY.tripPlanner.saveDatesButton : COPY.tripPlannerScreen.continueA11y}>
 	            <Text style={[styles.ctaLabel, { color: palette.bg }]}>
@@ -377,7 +381,6 @@ const styles = StyleSheet.create({
   datesSection: { gap: 12 },
   dateField: { height: 48, borderRadius: radii.ctaBtn, borderWidth: 1, paddingHorizontal: 16, justifyContent: 'center' },
   dateFieldText: { fontSize: 15, fontFamily: 'Geist-Regular', fontVariant: ['tabular-nums'] },
-  skipLink: { fontSize: 14, fontFamily: 'Geist-Regular', textAlign: 'center', marginTop: 4 },
 
   // Radius + preview
   radiusSection: { gap: 16, alignItems: 'center' },

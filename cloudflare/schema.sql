@@ -647,3 +647,17 @@ CREATE TABLE IF NOT EXISTS area_assign_scope (
 );
 CREATE INDEX IF NOT EXISTS idx_area_assign_scope_claim
   ON area_assign_scope (run_id, status, lease_expires_at);
+
+-- KAN-610. The owner's places page (migrations/0135_kan610_places_admin.sql).
+CREATE TABLE IF NOT EXISTS admin_setting (
+  key   TEXT PRIMARY KEY,
+  value TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS centre_review (
+  centre_id TEXT PRIMARY KEY,
+  done_at   TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS town_event (
+  event_id TEXT PRIMARY KEY,
+  sent_at  TEXT NOT NULL
+);

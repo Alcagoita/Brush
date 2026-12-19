@@ -127,7 +127,7 @@ it('shows confirmation form pre-filled after high-confidence parse', async () =>
   renderScreen();
 
   await waitFor(() => {
-    expect(screen.getByText('AI suggestion — tap to edit')).toBeTruthy();
+    expect(screen.getByText('AI suggestion — tap to change')).toBeTruthy();
   });
 
   const titleInput = screen.getByTestId('title-input');
@@ -148,7 +148,7 @@ it('shows confirmation form after medium-confidence parse', async () => {
   renderScreen();
 
   await waitFor(() => {
-    expect(screen.getByText('AI suggestion — tap to edit')).toBeTruthy();
+    expect(screen.getByText('AI suggestion — tap to change')).toBeTruthy();
   });
 
   const titleInput = screen.getByTestId('title-input');
@@ -172,7 +172,7 @@ it('shows failure state on low-confidence parse', async () => {
   });
 
   expect(
-    screen.getByText("We couldn't parse a brush automatically. Add the details manually."),
+    screen.getByText("I couldn't read the details. Add them yourself."),
   ).toBeTruthy();
 });
 
@@ -282,7 +282,7 @@ it('shows Try again button in failure state and re-runs parse on press (KAN-108)
   });
 
   await waitFor(() => {
-    expect(screen.getByText('AI suggestion — tap to edit')).toBeTruthy();
+    expect(screen.getByText('AI suggestion — tap to change')).toBeTruthy();
   });
 
   expect(mockParseMessageToTask).toHaveBeenCalledTimes(2);

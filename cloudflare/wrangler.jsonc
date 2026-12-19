@@ -16,7 +16,16 @@
   // google-services.json); it is a var, not a secret, because its job is to
   // reject tokens minted for any OTHER project, not to stay hidden.
   "vars": {
-    "FIREBASE_PROJECT_ID": "brush-away"
+    "FIREBASE_PROJECT_ID": "brush-away",
+    // KAN-624: App Check tokens name the project by number (public).
+    "FIREBASE_PROJECT_NUMBER": "187550770253",
+    // KAN-624: "enforce" refuses app requests without a valid App Check token.
+    // Ships logging only, so installed apps keep working; turn it on only on
+    // the owner's word, once a release that sends the token has spread.
+    "APP_CHECK": "log",
+    // KAN-609: "on" lets a new town bring in its whole country or state.
+    // Turn it on only on the owner's word.
+    "AREA_IMPORT": "off"
   },
   // Per-uid rate limits, carrying over the exact budgets the retired Firebase
   // proxy enforced in Firestore: 30/min on the read paths, 5/min on coverage
@@ -28,6 +37,14 @@
       "name": "POI_RATE_LIMITER",
       "namespace_id": "3670",
       "simple": { "limit": 30, "period": 60 }
+    },
+    // KAN-600. A trip area is read a few cells a page, one request each, and a
+    // wide area spans many cells: its own budget lets an accepted download
+    // finish inside a minute, without widening the 30/min of the searches above.
+    {
+      "name": "POI_AREA_RATE_LIMITER",
+      "namespace_id": "3672",
+      "simple": { "limit": 400, "period": 60 }
     },
     {
       "name": "COVERAGE_REQUEST_RATE_LIMITER",
@@ -43,6 +60,11 @@
   "triggers": {
     "crons": ["*/5 * * * *"]
   },
+  // KAN-610. The owner's town emails. No recipient here: the address is the
+  // OWNER_EMAIL secret and must be a verified Email Routing destination.
+  "send_email": [
+    { "name": "EMAIL", "allowed_sender_addresses": ["places@brushaway.app"] }
+  ],
   "d1_databases": [
     {
       "binding": "REGISTRY_DB",
@@ -87,6 +109,14 @@
       {
         "name": "NOMINATIM_RESOLVER",
         "class_name": "NominatimResolver"
+      },
+      {
+        "name": "TOWN_PLACES",
+        "class_name": "TownPlaces"
+      },
+      {
+        "name": "PHONE_GUARD",
+        "class_name": "PhoneGuard"
       }
     ]
   },
@@ -98,6 +128,14 @@
     {
       "tag": "v2",
       "new_sqlite_classes": ["NominatimResolver"]
+    },
+    {
+      "tag": "v3",
+      "new_sqlite_classes": ["TownPlaces"]
+    },
+    {
+      "tag": "v4",
+      "new_sqlite_classes": ["PhoneGuard"]
     }
   ]
 }

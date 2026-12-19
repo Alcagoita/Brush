@@ -32,7 +32,7 @@ describe('the sentences', () => {
   it('says what was brushed and where the user was', () => {
     const memory = writeDayMemory(day(), [...brushed(3), { done: true, completedPlaceName: 'Pastéis de Belém' }],
       [{ name: 'Torre de Belém', poiType: 'historical_landmark' }, { name: 'Jerónimos', poiType: 'museum' }]);
-    expect(memory.text).toBe('You brushed four things. You were near Pastéis de Belém, Torre de Belém and Jerónimos.');
+    expect(memory.text).toBe('You brushed four things. You were near: Pastéis de Belém, Torre de Belém and Jerónimos.');
   });
 
   it('names no place the user was never near or brushed at (AC 7)', () => {
@@ -60,12 +60,12 @@ describe('the sentences', () => {
     const near: NearPlace[] = ['A', 'B', 'C', 'D', 'E', 'F'].map(name => ({ name, poiType: 'park' }));
     const memory = writeDayMemory(day(), brushed(1, 'A'), near);
     expect(MEMORY_NAMES_MAX).toBe(4);
-    expect(memory.text).toBe('You brushed one thing. You were near A, B, C, D and 2 more.');
+    expect(memory.text).toBe('You brushed one thing. You were near: A, B, C, D and 2 more.');
   });
 
   it('shows served names exactly as served, and skips a blank one', () => {
     const memory = writeDayMemory(day(), brushed(1, '   '), [{ name: 'café Lisboa ', poiType: 'cafe' }]);
-    expect(memory.text).toBe('You brushed one thing. You were near café Lisboa .');
+    expect(memory.text).toBe('You brushed one thing. You were near: café Lisboa .');
   });
 
   it('spells counts out to nine and uses digits from ten, in both languages (AC 13)', () => {

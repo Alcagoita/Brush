@@ -10,7 +10,8 @@
  */
 
 import { Dispatch, SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { showDialog } from '../services/dialog';
+import { COPY } from '../constants/copy';
 import {
   addCategory,
   deleteCategory,
@@ -110,14 +111,13 @@ export function useCategoriesScreen(uid: string): CategoriesScreenState {
   }, []);
 
   const handleDelete = useCallback((cat: Category) => {
-    Alert.alert(
-      'Delete Category',
-      `Delete "${cat.name}"? Tasks using this category will keep their assignment.`,
-      [
-        { text: 'Cancel', style: 'cancel' },
+    showDialog({
+      title: COPY.categoriesScreen.deleteTitle(cat.name),
+      body: COPY.categoriesScreen.deleteBody,
+      actions: [
+        { label: COPY.categoriesScreen.deleteCancel, kind: 'primary' },
         {
-          text:  'Delete',
-          style: 'destructive',
+          label: COPY.categoriesScreen.deleteConfirm,
           onPress: () =>
             deleteCategory(uid, cat.id)
               .then(() => setCategoriesState(prev => prev.status === 'success'
@@ -126,7 +126,7 @@ export function useCategoriesScreen(uid: string): CategoriesScreenState {
               .catch(err => console.warn('[useCategoriesScreen] delete failed', err)),
         },
       ],
-    );
+    });
   }, [uid]);
 
   const handleSave = useCallback((data: Omit<Category, 'id' | 'isBuiltIn'>) => {

@@ -10,6 +10,13 @@ import {
 } from './constants';
 
 export const styles = StyleSheet.create({
+  placesCredit: {
+    fontFamily: 'Geist-Regular',
+    fontSize: 11,
+    textAlign: 'right',
+    paddingHorizontal: 22,
+    marginTop: 4,
+  },
   root:         { flex: 1 },
   loadingOverlay: {
     position: 'absolute',
@@ -170,6 +177,13 @@ export const styles = StyleSheet.create({
   quietRow: {
     paddingHorizontal: spacing.page,
     marginTop:         12,
+  },
+  // A quiet row's own control (an x): a 44 x 44 target with the icon centred.
+  rowAction: {
+    width:          44,
+    height:         44,
+    alignItems:     'center',
+    justifyContent: 'center',
   },
   debugRowText: {
     paddingVertical: 14,

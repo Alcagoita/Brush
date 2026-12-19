@@ -54,10 +54,13 @@ When all tickets in a sprint are merged into `develop`, follow these steps **in 
 3. PR the release branch into `main`, merge with `--admin` if needed
 4. Tag the release on `main`: `git tag -a vX.Y.Z -m "Release vX.Y.Z"`
 5. Push the tag: `git push origin vX.Y.Z`
-6. **Create a GitHub release** on the tag with full release notes — group tickets by feature area, include setup/migration notes if relevant
-7. Merge the release branch back into `develop`
-8. Delete the release branch
-9. Remove the full sprint detail section from CLAUDE.md and mark it as ✅ Done in the Sprint History list
-10. Report to the user and wait for Sprint N+1 planning
+6. **Deploy the Firestore rules from `main` and read them back.** On `main`: `firebase deploy --only firestore:rules`. Then fetch the live rules (Firebase MCP `firebase_get_security_rules`, type `firestore`) and diff them against `git show main:firestore.rules`. Any difference stops the release until it is fixed.
+7. **Create a GitHub release** on the tag with full release notes — group tickets by feature area, include setup/migration notes if relevant
+8. Merge the release branch back into `develop`
+9. Delete the release branch
+10. Remove the full sprint detail section from CLAUDE.md and mark it as ✅ Done in the Sprint History list
+11. Report to the user and wait for Sprint N+1 planning
 
 **Never skip the GitHub release.** Release notes are required for every sprint — they are the handoff document for QA, stakeholders, and future contributors.
+
+**Never skip the rules deploy.** App code that needs rules which aren't live saves on the phone, is refused by the server with `permission-denied`, and the saved item disappears (Sprint 23's rules were never deployed; KAN-575).

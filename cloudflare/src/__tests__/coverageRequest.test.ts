@@ -18,7 +18,33 @@ vi.mock('@cloudflare/containers', () => ({
   Container: class {},
 }));
 
+vi.mock('../firebaseAuth', () => ({
+  bearerToken: (request: Request) => request.headers.get('Authorization')?.replace('Bearer ', '') ?? null,
+  verifyFirebaseIdToken: async () => 'uid-1',
+  verifyAppCheckToken: async (token: string) => (token === 'good-app' ? 'app' : null),
+}));
+
+import { DurableObject } from 'cloudflare:workers';
 import worker, { NominatimResolver, type Env } from '../index';
+import { PhoneGuard } from '../phoneGuard';
+
+const PHONE = '9774d56d682e549c';
+
+/** Real PhoneGuards on in-memory storage, one per phone key. */
+function phoneGuards() {
+  const guards = new Map<string, PhoneGuard>();
+  return {
+    getByName: (key: string) => {
+      if (!guards.has(key)) {
+        const data = new Map<string, unknown>();
+        guards.set(key, new PhoneGuard({ storage: {
+          get: async (k: string) => data.get(k), put: async (k: string, v: unknown) => { data.set(k, v); },
+        } } as unknown as DurableObjectState, {}));
+      }
+      return guards.get(key)!;
+    },
+  };
+}
 
 /**
  * Hand-rolled fake D1 — no @cloudflare/vitest-pool-workers/miniflare D1
@@ -46,6 +72,7 @@ interface FakePlaceRow {
 }
 
 interface FakeCountryRow {
+  completed_at?: string | null;
   country_code: string;
   name: string;
   status: 'none' | 'mapping' | 'mapped';
@@ -114,8 +141,16 @@ function createFakeDb(
           return statement(nextArgs);
         },
         async first<T>(): Promise<T | null> {
+          if (trimmed.startsWith('SELECT country_code FROM country WHERE country_code = ? AND completed_at IS NOT NULL')) {
+            const row = countryRows.get(args[0] as string);
+            return (row?.completed_at ? { country_code: row.country_code } : null) as T | null;
+          }
           if (trimmed.startsWith('SELECT * FROM place WHERE place_id = ?')) {
             return (rows.get(args[0] as string) ?? null) as T | null;
+          }
+          // KAN-610's emails read the town; these tests send none.
+          if (trimmed.startsWith('SELECT place.place_id, place.name') || trimmed.startsWith('SELECT name, country_code FROM place')) {
+            return null;
           }
           if (trimmed.startsWith('SELECT * FROM country WHERE country_code = ?')) {
             return (countryRows.get(args[0] as string) ?? null) as T | null;
@@ -130,6 +165,10 @@ function createFakeDb(
           if (trimmed.startsWith('SELECT build_id FROM country_import_audit WHERE build_id = ?')) {
             const row = countryAuditRows.get(args[0] as string);
             return (row && row.country_code === args[1] ? { build_id: row.build_id } : null) as T | null;
+          }
+          // KAN-609: no town in these tests has a first stage in yet.
+          if (trimmed.startsWith('SELECT 1 AS found FROM town_event WHERE event_id = ?')) {
+            return null;
           }
           throw new Error(`fake D1: unhandled first() query: ${trimmed}`);
         },
@@ -201,6 +240,12 @@ function createFakeDb(
             const row = rows.get(placeId);
             if (!row || row.status !== 'none') return { meta: { changes: 0 } };
             row.status = 'mapping';
+            return { meta: { changes: 1 } };
+          }
+          if (trimmed.startsWith('UPDATE place SET last_failure_stage = ?')) {
+            const row = rows.get(args[3] as string);
+            if (!row) return { meta: { changes: 0 } };
+            Object.assign(row, { last_failure_stage: args[0], last_failure_error: args[1], last_failed_at: args[2] });
             return { meta: { changes: 1 } };
           }
           if (trimmed.startsWith("UPDATE place SET status = 'none' WHERE place_id = ? AND status = 'mapping'")) {
@@ -376,6 +421,10 @@ function createFakeDb(
           if (/^(DELETE FROM (poi_type|poi_attribute|poi|osm_poi)|UPDATE curated_poi SET)/.test(trimmed)) {
             return { meta: { changes: 0 } };
           }
+          // KAN-609: the town's steps are owed from the moment it is ready.
+          if (trimmed.startsWith('INSERT OR IGNORE INTO town_event (event_id, sent_at) VALUES (?, ?)')) {
+            return { meta: { changes: 1 } };
+          }
           throw new Error(`fake D1: unhandled run() query: ${trimmed}`);
         },
       };
@@ -410,6 +459,7 @@ function makeEnv(seed: FakePlaceRow[] = [], opts: { countrySeed?: FakeCountryRow
     EXTRACTION_CONTAINER: {} as Env['EXTRACTION_CONTAINER'], // getContainer() itself is mocked — never really touches this
     BUILD_TRIGGER_SECRET: BUILD_SECRET,
     FOURSQUARE_JWT: 'test-jwt',
+    PHONE_GUARD: phoneGuards() as unknown as Env['PHONE_GUARD'],
   };
 }
 
@@ -447,7 +497,7 @@ const NOMINATIM_RESPONSE = {
   osm_id: 1294136,
   name: 'Sintra',
   addresstype: 'town',
-  address: { country_code: 'pt' },
+  address: { country_code: 'es' },
 };
 
 function mockNominatim(body: unknown = NOMINATIM_RESPONSE) {
@@ -476,6 +526,12 @@ beforeEach(() => {
 });
 
 describe('NominatimResolver', () => {
+  // KAN-605 — the Worker calls resolve() on a stub: only a DurableObject
+  // subclass answers that, anything else throws at runtime.
+  it('is a DurableObject, so the Worker can call it', () => {
+    expect(Object.getPrototypeOf(NominatimResolver)).toBe(DurableObject);
+  });
+
   it('caches a successful resolution and schedules expiry cleanup', async () => {
     mockNominatim();
     const { state, seed, alarm } = createResolverState();
@@ -489,7 +545,7 @@ describe('NominatimResolver', () => {
     expect(alarm()).toBeGreaterThan(Date.now());
   });
 
-  it('returns none after six seconds when the resolver is still queued', async () => {
+  it('returns none after three seconds when the resolver is still queued', async () => {
     vi.useFakeTimers();
     const { state } = createResolverState();
     const resolver = new NominatimResolver(state, {} as Env);
@@ -497,7 +553,7 @@ describe('NominatimResolver', () => {
 
     const active = resolver.resolve(38.79, -9.38);
     const queued = resolver.resolve(38.8, -9.39);
-    await vi.advanceTimersByTimeAsync(6_000);
+    await vi.advanceTimersByTimeAsync(3_000);
 
     await expect(active).resolves.toBeNull();
     await expect(queued).resolves.toBeNull();
@@ -715,15 +771,21 @@ describe('POST /coverage/request', () => {
     const fakeDb = env.REGISTRY_DB as unknown as { rows: Map<string, FakePlaceRow>; countryRows: Map<string, FakeCountryRow> };
     const stored = fakeDb.rows.get('osm-relation-1294136');
     expect(stored?.status).toBe('mapping');
-    expect(stored?.country_code).toBe('PT');
-    expect(fakeDb.countryRows.get('PT')).toMatchObject({ country_code: 'PT', status: 'none' });
+    expect(stored?.country_code).toBe('ES');
+    expect(fakeDb.countryRows.get('ES')).toMatchObject({ country_code: 'ES', status: 'none' });
 
     expect(mockGetContainer).toHaveBeenCalledWith(env.EXTRACTION_CONTAINER, expect.stringContaining('place:osm-relation-1294136:'));
     // KAN-450: an Overture build — D1 through the binding, and no Foursquare
     // JWT anywhere in the Place container's environment.
     expect(mockContainerStart).toHaveBeenCalledWith({
-      envVars: { MODE: 'place', TARGET: 'osm-relation-1294136', BUILD_TRIGGER_SECRET: BUILD_SECRET, D1_INTERNAL: '1' },
+      // KAN-605: the build starts around the point that asked, rounded to ~100 m.
+      envVars: {
+        MODE: 'place', TARGET: 'osm-relation-1294136', BUILD_TRIGGER_SECRET: BUILD_SECRET, D1_INTERNAL: '1',
+        PLACE_LAT: expect.stringMatching(/^-?\d+\.\d{3}$/), PLACE_LNG: expect.stringMatching(/^-?\d+\.\d{3}$/), PLACE_COUNTRY: 'ES',
+      },
     });
+    // A new Place is one Place build. A country run is only ever started by hand.
+    expect(mockContainerStart).toHaveBeenCalledTimes(1);
   });
 
   it('dedupes: a second request for the same Place does not queue a second build — the row is already mapping', async () => {
@@ -762,10 +824,10 @@ describe('POST /coverage/request', () => {
 
   it('a Place already mapping is found by stable id (no bbox yet) and does not re-trigger', async () => {
     mockNominatim({
-      osm_type: 'relation', osm_id: 3382149, name: 'Porto', addresstype: 'city', address: { country_code: 'pt' },
+      osm_type: 'relation', osm_id: 3382149, name: 'Porto', addresstype: 'city', address: { country_code: 'es' },
     });
     const env = makeEnv([{
-      place_id: 'osm-relation-3382149', name: 'Porto', country_code: 'PT', place_kind: 'city',
+      place_id: 'osm-relation-3382149', name: 'Porto', country_code: 'ES', place_kind: 'city',
       min_lat: null, max_lat: null, min_lng: null, max_lng: null,
       status: 'mapping', build_id: null, mapped_at: null,
       request_count: 3, first_requested_at: '2026-08-01T00:00:00.000Z', last_requested_at: '2026-08-01T00:00:00.000Z',
@@ -1283,5 +1345,281 @@ describe('POST /internal/country-progress / country-complete / country-failed', 
     expect(staleFailure.status).toBe(200);
     const fakeDb = env.REGISTRY_DB as unknown as { countryRows: Map<string, FakeCountryRow> };
     expect(fakeDb.countryRows.get('PT')).toMatchObject({ status: 'mapping', place_count: 12, active_run_id: 'run-new' });
+  });
+});
+
+describe('POST /coverage/request — first places (KAN-605)', () => {
+  const PLACES = { cafe: [{ id: 'g', name: 'Café', lat: 38.79, lng: -9.38 }] };
+
+  function env(seed: FakePlaceRow[] = []) {
+    const town = { forTypes: vi.fn().mockResolvedValue(PLACES), clear: vi.fn() };
+    const value = { ...makeEnv(seed), TOWN_PLACES: { getByName: vi.fn(() => town) } } as unknown as Env;
+    return { value, town };
+  }
+
+  function ask(headers: Record<string, string>, types: unknown) {
+    return new Request('https://poi-api.brushaway.app/coverage/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify({ lat: 38.79, lng: -9.38, types, phone: PHONE }),
+    });
+  }
+
+  it('hands a signed-in user the places of an unknown town, for the types we can ask for', async () => {
+    mockNominatim();
+    const { value, town } = env();
+    const response = await worker.fetch(ask({ Authorization: 'Bearer t' }, ['cafe', 'nonsense', 'toString', 'cafe']), value);
+
+    expect(await response.json()).toMatchObject({ coverageStatus: 'building', places: PLACES });
+    expect(town.forTypes).toHaveBeenCalledWith(['cafe'], 38.79, -9.38, expect.any(String), expect.any(String));
+  });
+
+  it('sends the lookup and Google three decimals, never the exact position', async () => {
+    mockNominatim();
+    const { value, town } = env();
+    await worker.fetch(new Request('https://poi-api.brushaway.app/coverage/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer t' },
+      body: JSON.stringify({ lat: 38.790449, lng: -9.380751, types: ['cafe'], phone: PHONE }),
+    }), value);
+
+    expect(town.forTypes).toHaveBeenCalledWith(['cafe'], 38.79, -9.381, expect.any(String), expect.any(String));
+    const lookups = vi.mocked(globalThis.fetch).mock.calls.map(([input]) => String(input)).join(' ');
+    expect(lookups).toContain('lat=38.79');
+    expect(lookups).not.toContain('38.790449');
+  });
+
+  it('answers about a held town by its id, wherever the user stands', async () => {
+    const { value } = env([{
+      place_id: 'held', country_code: 'PT', name: 'Held', place_kind: 'town', status: 'mapped',
+      min_lat: null, max_lat: null, min_lng: null, max_lng: null, build_id: null, mapped_at: null,
+      request_count: 0, first_requested_at: null, last_requested_at: null,
+    }]);
+    const response = await worker.fetch(new Request(
+      'https://poi-api.brushaway.app/coverage?lat=1&lng=1&placeId=held', { headers: { 'X-Api-Key': API_KEY } },
+    ), value);
+
+    expect(await response.json()).toMatchObject({ status: 'ready', placeId: 'held' });
+  });
+
+  const spain = (completedAt: string | null) => {
+    const town = { forTypes: vi.fn().mockResolvedValue(PLACES), clear: vi.fn() };
+    const value = {
+      ...makeEnv([], { countrySeed: [{
+        country_code: 'ES', name: 'Spain', status: 'mapped', build_id: 'b', mapped_at: '2026-12-01T00:00:00.000Z', place_count: 1,
+        active_run_id: null, last_failure_stage: null, last_failure_error: null, last_failed_at: null, completed_at: completedAt,
+      }] }),
+      TOWN_PLACES: { getByName: vi.fn(() => town) },
+    } as unknown as Env;
+    return { value, town };
+  };
+
+  it('asks Google nothing more once our first stage is in', async () => {
+    mockNominatim();
+    const town = { forTypes: vi.fn(), held: vi.fn().mockResolvedValue(PLACES), holdsPlaces: vi.fn(), clear: vi.fn() };
+    const base = makeEnv();
+    const db = base.REGISTRY_DB;
+    const value = {
+      ...base,
+      TOWN_PLACES: { getByName: vi.fn(() => town) },
+      REGISTRY_DB: {
+        ...db,
+        batch: db.batch?.bind(db),
+        prepare: (sql: string) => (sql.startsWith('SELECT 1 AS found FROM town_event')
+          ? { bind: () => ({ first: async () => ({ found: 1 }) }) }
+          : db.prepare(sql)),
+      },
+    } as unknown as Env;
+    const response = await worker.fetch(ask({ Authorization: 'Bearer t' }, ['cafe']), value);
+
+    expect(await response.json()).toMatchObject({ coverageStatus: 'building', places: PLACES });
+    expect(town.forTypes).not.toHaveBeenCalled();
+    expect(town.held).toHaveBeenCalledWith(['cafe']);
+  });
+
+  it('neither builds nor asks Google in a country that is done', async () => {
+    mockNominatim();
+    const { value, town } = spain('2026-12-13T00:00:00.000Z');
+    const response = await worker.fetch(ask({ Authorization: 'Bearer t' }, ['cafe']), value);
+
+    expect(await response.json()).toMatchObject({ coverageStatus: 'ready' });
+    expect(town.forTypes).not.toHaveBeenCalled();
+    expect(mockGetContainer).not.toHaveBeenCalled();
+  });
+
+  it('still builds and asks Google where only the sweep ran', async () => {
+    mockNominatim();
+    const { value, town } = spain(null);
+    await worker.fetch(ask({ Authorization: 'Bearer t' }, ['cafe']), value);
+
+    expect(town.forTypes).toHaveBeenCalled();
+    expect(mockGetContainer).toHaveBeenCalled();
+  });
+
+  it('never asks Google for a place we already hold', async () => {
+    mockNominatim();
+    const { value, town } = env([{
+      place_id: 'osm-relation-1294136', name: 'Sintra', country_code: 'ES', place_kind: 'town', status: 'mapped',
+      min_lat: null, max_lat: null, min_lng: null, max_lng: null, build_id: 'b', mapped_at: null,
+      request_count: 0, first_requested_at: null, last_requested_at: null,
+    }]);
+    await worker.fetch(ask({ Authorization: 'Bearer t' }, ['cafe']), value);
+
+    expect(town.forTypes).not.toHaveBeenCalled();
+  });
+
+  it('never calls for a key-authenticated caller', async () => {
+    mockNominatim();
+    const { value, town } = env();
+    const response = await worker.fetch(ask({ 'X-Api-Key': API_KEY }, ['cafe']), value);
+
+    expect(await response.json()).not.toHaveProperty('places');
+    expect(town.forTypes).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /coverage/request — the real app, one phone (KAN-624)', () => {
+  const PLACES = { cafe: [{ id: 'g', name: 'Café', lat: 38.79, lng: -9.38 }] };
+
+  function env(extra: Partial<Env> = {}, seed: FakePlaceRow[] = []) {
+    const town = { forTypes: vi.fn().mockResolvedValue(PLACES), held: vi.fn().mockResolvedValue(PLACES), clear: vi.fn() };
+    const value = { ...makeEnv(seed), TOWN_PLACES: { getByName: vi.fn(() => town) }, ...extra } as unknown as Env;
+    return { value, town };
+  }
+
+  function ask(body: Record<string, unknown>, headers: Record<string, string> = {}) {
+    return new Request('https://poi-api.brushaway.app/coverage/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer t', ...headers },
+      body: JSON.stringify({ lat: 38.79, lng: -9.38, types: ['cafe'], ...body }),
+    });
+  }
+
+  it('an app request with no phone id starts nothing and gets no Google answer', async () => {
+    mockNominatim();
+    const { value, town } = env();
+    const response = await worker.fetch(ask({}), value);
+
+    expect(await response.json()).toMatchObject({ coverageStatus: 'none' });
+    expect(mockGetContainer).not.toHaveBeenCalled();
+    expect(town.forTypes).not.toHaveBeenCalled();
+    const fakeDb = value.REGISTRY_DB as unknown as { rows: Map<string, FakePlaceRow> };
+    expect(fakeDb.rows.size).toBe(0);
+  });
+
+  it('a phone with an id starts the build and gets the first answer', async () => {
+    mockNominatim();
+    const { value, town } = env();
+    const response = await worker.fetch(ask({ phone: PHONE }), value);
+
+    expect(await response.json()).toMatchObject({ coverageStatus: 'building', places: PLACES });
+    expect(mockGetContainer).toHaveBeenCalled();
+    expect(town.forTypes).toHaveBeenCalled();
+  });
+
+  it('a blocked phone still gets what we hold, and no build or Google call', async () => {
+    const held: FakePlaceRow = {
+      place_id: 'osm-relation-1294136', country_code: 'PT', name: 'Sintra', place_kind: 'town', status: 'mapping',
+      min_lat: null, max_lat: null, min_lng: null, max_lng: null, build_id: 'b', mapped_at: null,
+      request_count: 0, first_requested_at: null, last_requested_at: null,
+    };
+    mockNominatim();
+    const guards = phoneGuards();
+    const { value, town } = env({ PHONE_GUARD: guards as unknown as Env['PHONE_GUARD'] }, [held]);
+    // Lisbon, then Paris a minute later: impossible.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.UTC(2026, 11, 19, 8, 0));
+    const { phoneKey } = await import('../phoneGuard');
+    const guard = guards.getByName(await phoneKey(PHONE));
+    try {
+      await guard.admit(38.72, -9.14, 'lisbon');
+      vi.setSystemTime(Date.UTC(2026, 11, 19, 8, 1));
+      await guard.admit(48.86, 2.35, 'paris');
+
+      const response = await worker.fetch(ask({ phone: PHONE }), value);
+      const body = await response.json();
+      // What the town already holds is free; nothing new is asked of Google.
+      expect(body).toMatchObject({ coverageStatus: 'building', placeId: 'osm-relation-1294136', places: PLACES });
+      expect(town.held).toHaveBeenCalledWith(['cafe']);
+      expect(town.forTypes).not.toHaveBeenCalled();
+      expect(mockGetContainer).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a capped phone asks Google nothing in a town someone else is building', async () => {
+    const held: FakePlaceRow = {
+      place_id: 'osm-relation-1294136', country_code: 'PT', name: 'Sintra', place_kind: 'town', status: 'mapping',
+      min_lat: null, max_lat: null, min_lng: null, max_lng: null, build_id: 'b', mapped_at: null,
+      request_count: 0, first_requested_at: null, last_requested_at: null,
+    };
+    mockNominatim();
+    const guards = phoneGuards();
+    const { value, town } = env({ PHONE_GUARD: guards as unknown as Env['PHONE_GUARD'] }, [held]);
+    const { phoneKey } = await import('../phoneGuard');
+    const guard = guards.getByName(await phoneKey(PHONE));
+    for (const id of ['a', 'b', 'c']) await guard.admit(38.79, -9.38, id);
+
+    await worker.fetch(ask({ phone: PHONE }), value);
+    expect(town.forTypes).not.toHaveBeenCalled();
+    expect(town.held).toHaveBeenCalled();
+  });
+
+  it('a town that will not build spends none of the phone\'s new towns', async () => {
+    const failed: FakePlaceRow = {
+      place_id: 'osm-relation-1294136', country_code: 'PT', name: 'Sintra', place_kind: 'town', status: 'none',
+      min_lat: null, max_lat: null, min_lng: null, max_lng: null, build_id: null, mapped_at: null,
+      request_count: 0, first_requested_at: null, last_requested_at: null,
+      last_failed_at: new Date().toISOString(),
+    } as FakePlaceRow;
+    mockNominatim();
+    const guards = phoneGuards();
+    const { value } = env({ PHONE_GUARD: guards as unknown as Env['PHONE_GUARD'] }, [failed]);
+    for (let i = 0; i < 4; i++) await worker.fetch(ask({ phone: PHONE }), value);
+
+    const { phoneKey } = await import('../phoneGuard');
+    const guard = guards.getByName(await phoneKey(PHONE));
+    expect(await guard.mayAsk('anywhere')).toBe(true);
+    expect(mockGetContainer).not.toHaveBeenCalled();
+  });
+
+  it('our own key calls are not phones and are never limited', async () => {
+    mockNominatim();
+    const { value } = env();
+    const response = await worker.fetch(new Request('https://poi-api.brushaway.app/coverage/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Api-Key': API_KEY },
+      body: JSON.stringify({ lat: 38.79, lng: -9.38 }),
+    }), value);
+
+    expect(await response.json()).toMatchObject({ coverageStatus: 'building' });
+    expect(mockGetContainer).toHaveBeenCalled();
+  });
+
+  it('App Check logging only: a request without a token still goes through', async () => {
+    mockNominatim();
+    const { value } = env({ APP_CHECK: 'log' });
+    const response = await worker.fetch(ask({ phone: PHONE }), value);
+    expect(response.status).toBe(200);
+  });
+
+  it('App Check enforced: no token or a bad one is refused, a good one goes through', async () => {
+    mockNominatim();
+    const { value } = env({ APP_CHECK: 'enforce' });
+    expect((await worker.fetch(ask({ phone: PHONE }), value)).status).toBe(401);
+    expect((await worker.fetch(ask({ phone: PHONE }, { 'X-Firebase-AppCheck': 'forged' }), value)).status).toBe(401);
+    expect((await worker.fetch(ask({ phone: PHONE }, { 'X-Firebase-AppCheck': 'good-app' }), value)).status).toBe(200);
+  });
+
+  it('App Check enforced never touches our own key calls', async () => {
+    mockNominatim();
+    const { value } = env({ APP_CHECK: 'enforce' });
+    const response = await worker.fetch(new Request('https://poi-api.brushaway.app/coverage/request', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Api-Key': API_KEY },
+      body: JSON.stringify({ lat: 38.79, lng: -9.38 }),
+    }), value);
+    expect(response.status).toBe(200);
   });
 });

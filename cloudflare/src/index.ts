@@ -1,6 +1,15 @@
-import { encodeGeohash, haversineMeters, neighborPrefixes, precisionForRadius, requiredGridCells, MAX_GRID_CELLS_PER_AXIS, MAX_RADIUS_METERS } from './geohash';
+import { areaCellPrefixes, encodeGeohash, geohashPrefixBounds, haversineMeters, neighborPrefixes, precisionForRadius, requiredGridCells, MAX_AREA_CELLS, MAX_GRID_CELLS_PER_AXIS, MAX_RADIUS_METERS } from './geohash';
+import { DurableObject } from 'cloudflare:workers';
 import { ContainerProxy, getContainer } from '@cloudflare/containers';
 import { ExtractionContainer } from './extractionContainer';
+import { GOOGLE_TYPE_BY_POI_TYPE, TownPlaces, type TownPlace } from './townPlaces';
+import {
+  emailTownFailed, emailImportStopped, emailTownReady, markCentreDone, recordTownFailure, removeTown, setBigCentreMin, summary as placesAdminSummary,
+} from './placesAdmin';
+import { sendTownReady } from './townReadyPush';
+import {
+  buildsPending, claimBuild, claimSteps, isImportNight, pauseSteps, queueBuild, releaseBuild, releaseSteps, leaveLine, nextWaiting, stepsRunning,
+} from './buildQueue';
 import { MANUAL_POI_TYPES, MANUAL_SUBTYPE_FILTERS, normalizePoiName, parseManualPoiInput, isManualPoiInput, type ManualPoiAttribute } from './manualPoi';
 import { POI_REMOVAL_REASONS, parsePoiRemovalInput, isPoiRemovalInput, type PoiRemovalReason, type PoiRemovalSource } from './poiRemoval';
 import { answerAreas, parseAreasBody, queryAreaTypes, refreshAreaTypes } from './areasSearch';
@@ -11,7 +20,8 @@ import {
   listVenues, findVenue, queryVenueUnits, pageVenueUnits,
   DEFAULT_PAGE_SIZE as VENUE_DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE as VENUE_MAX_PAGE_SIZE,
 } from './venueInventory';
-import { bearerToken, verifyFirebaseIdToken } from './firebaseAuth';
+import { bearerToken, verifyAppCheckToken, verifyFirebaseIdToken } from './firebaseAuth';
+import { PhoneGuard, phoneKey, validAndroidId } from './phoneGuard';
 import {
   OSM_SCOPE_BATCH_SIZE, claimBatch, completeScope, countriesAwaitingBatch, failScope,
   parkExhaustedScopes, releaseBatch, requestCancel, retryFailedScopes, scopeCounts,
@@ -44,9 +54,11 @@ import financialServiceKindDictionary from '../../src/constants/financialService
 // Re-exported (not just imported) — the Workers runtime resolves the
 // `durable_objects` binding's `class_name` against this module's exports,
 // per wrangler.jsonc. See extractionContainer.ts for what it actually runs.
-export { ContainerProxy, ExtractionContainer };
+export { ContainerProxy, ExtractionContainer, PhoneGuard, TownPlaces };
 
 export interface Env {
+  /** KAN-609: 'on' lets a town's build start its country or state import. Off otherwise. */
+  AREA_IMPORT?: string;
   // One shared D1 database for everything — 10GB is D1's hard per-database
   // ceiling regardless of plan tier, so per-place databases don't scale.
   // Holds `place`, `country`, `poi`, `poi_type`, `poi_attribute`,
@@ -66,6 +78,9 @@ export interface Env {
     };
   };
   BUILD_TRIGGER_SECRET?: string;
+  /** KAN-605 — the first answer in an unknown town. A secret, never sent to the app. */
+  GOOGLE_PLACES_API_KEY?: string;
+  TOWN_PLACES?: DurableObjectNamespace<TownPlaces>;
   // Foursquare Places Portal JWT (expires, manual renewal — see
   // cloudflare/README.md's Extraction pipeline section). Passed to the
   // Container as an env var; the Worker itself never calls Foursquare.
@@ -78,14 +93,32 @@ export interface Env {
   /** Access audience for the same-origin reviewer route on brushaway.app. */
   ACCESS_REVIEW_AUD?: string;
   MANUAL_POI_ADMIN_EMAILS?: string;
+  /** KAN-610: Cloudflare Email Service binding for the owner's town emails. */
+  EMAIL?: { send(message: { from: string | { email: string; name: string }; to: string; subject: string; text: string; html?: string }): Promise<unknown> };
+  /** KAN-610: the owner's verified destination address. A secret, never in the repo. */
+  OWNER_EMAIL?: string;
   /**
    * KAN-367 — the Firebase project whose ID tokens this Worker accepts. A
    * plain var, not a secret: it is the public project id, and it must be
    * wrong-project-proof by comparison, not by concealment.
    */
   FIREBASE_PROJECT_ID?: string;
+  /** KAN-624 — the Firebase project number App Check tokens are issued for. Public, a plain var. */
+  FIREBASE_PROJECT_NUMBER?: string;
+  /**
+   * KAN-624 — "enforce" refuses app requests without a valid App Check token.
+   * Anything else only logs them, so app versions that don't send it yet keep
+   * working. Turn it on only on the owner's word.
+   */
+  APP_CHECK?: string;
+  /** KAN-624 — one per phone: impossible travel and the daily cap on new towns. */
+  PHONE_GUARD?: DurableObjectNamespace<PhoneGuard>;
+  /** KAN-609: a service account that may send FCM messages. The owner sets it. */
+  FIREBASE_SERVICE_ACCOUNT?: string;
   /** Per-uid limits, replacing the Firestore counters the removed Firebase proxy kept. */
   POI_RATE_LIMITER?: RateLimit;
+  /** KAN-600: the trip area's pages, counted apart from the searches. */
+  POI_AREA_RATE_LIMITER?: RateLimit;
   COVERAGE_REQUEST_RATE_LIMITER?: RateLimit;
 }
 
@@ -119,6 +152,8 @@ interface PlaceRow {
   max_lng: number | null;
   build_id: string | null;
   mapped_at: string | null;
+  /** KAN-610: when the town's last build stopped. */
+  last_failed_at?: string | null;
   // KAN-346: demand recording — bumped every time a 'none' row is hit again
   // by a real zero-check request, so we know which unmapped Places to
   // prioritize. Not touched once a row leaves 'none'.
@@ -570,6 +605,50 @@ async function verifyManualPoiAdmin(request: Request, env: Env): Promise<string 
  * Cloudflare Access session. The Worker keeps its existing API route too, but
  * treats this local route as the identical moderation endpoint.
  */
+const PLACES_ADMIN_API = '/places-admin/api';
+
+/** Work that must not hold up the answer, such as an email; awaited where there is no context. */
+async function afterResponse(ctx: ExecutionContext | undefined, work: Promise<unknown>): Promise<void> {
+  // An email that fails is logged, never the callback's failure.
+  const safe = work.catch(error => console.warn('[places-admin] after-response work failed', error instanceof Error ? error.message : 'unknown'));
+  if (ctx) ctx.waitUntil(safe);
+  else await safe;
+}
+
+/**
+ * KAN-610. The owner's places page data. Every route needs the review page's
+ * Cloudflare Access login, checked by the same function; anything else is 403.
+ */
+async function placesAdmin(request: Request, env: Env, path: string): Promise<Response> {
+  const owner = await verifyManualPoiAdmin(request, env);
+  if (!owner) return json({ error: 'forbidden' }, 403);
+  const now = new Date().toISOString();
+  if (path === '/summary' && request.method === 'GET') {
+    const google = env.TOWN_PLACES
+      ? await env.TOWN_PLACES.getByName('budget').usage().catch(() => null)
+      : null;
+    return json(await placesAdminSummary(env.REGISTRY_DB, google));
+  }
+  const town = path.match(/^\/towns\/([^/]+)\/seen$/);
+  if (town && request.method === 'POST') {
+    const removed = await removeTown(env.REGISTRY_DB, decodeURIComponent(town[1]), now);
+    if (removed === 'unknown') return json({ error: 'unknown town' }, 404);
+    if (removed === 'open') return json({ error: 'the town is not completed' }, 409);
+    return json({ ok: true });
+  }
+  if (path === '/big-centre-min' && request.method === 'POST') {
+    const body = await request.json<{ value?: unknown }>().catch(() => null);
+    if (!await setBigCentreMin(env.REGISTRY_DB, body?.value)) return json({ error: 'value must be a whole number from 1 to 10000' }, 400);
+    return json({ ok: true });
+  }
+  const centre = path.match(/^\/centres\/([^/]+)\/done$/);
+  if (centre && request.method === 'POST') {
+    if (!await markCentreDone(env.REGISTRY_DB, decodeURIComponent(centre[1]), now)) return json({ error: 'unknown centre' }, 404);
+    return json({ ok: true });
+  }
+  return json({ error: 'not found' }, 404);
+}
+
 function manualPoiAdminPathname(pathname: string): string {
   const reviewApiPrefix = '/manual-poi/review/api';
   return pathname.startsWith(`${reviewApiPrefix}/`)
@@ -583,6 +662,9 @@ function manualPoiAdminPathname(pathname: string): string {
  * the client can assert about itself (KAN-367).
  */
 interface Caller { uid: string | null; }
+
+/** KAN-624 — the request header carrying the app's Firebase App Check token. */
+const APP_CHECK_HEADER = 'X-Firebase-AppCheck';
 
 /**
  * Two accepted credentials, in priority order:
@@ -604,6 +686,14 @@ async function authenticate(request: Request, env: Env): Promise<Caller | Respon
   if (token) {
     const uid = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID ?? '');
     if (!uid) return json({ error: 'unauthorized' }, 401);
+    // KAN-624 — a sign-in token alone can come from a script with a free
+    // account; App Check proves our real app on a real phone sent this.
+    const appToken = request.headers.get(APP_CHECK_HEADER);
+    const app = appToken ? await verifyAppCheckToken(appToken, env.FIREBASE_PROJECT_NUMBER ?? '') : null;
+    if (!app) {
+      if (env.APP_CHECK === 'enforce') return json({ error: 'unauthorized' }, 401);
+      console.warn(`[appCheck] ${appToken ? 'invalid' : 'missing'} token, let through (not enforced)`);
+    }
     return { uid };
   }
 
@@ -880,6 +970,186 @@ function areaNameForClient(place: PlaceRow | null): string | null {
   return place.name;
 }
 
+/** KAN-609: an import quiet for this long has died and is started again. */
+const AREA_IMPORT_STALE_MS = 45 * 60 * 1000;
+const AREA_IMPORT_MAX_ATTEMPTS = 6;
+
+/** KAN-609: the container decides whether this town's country or state is still to come. */
+async function startAreaImport(env: Env, ctx: ExecutionContext | undefined, placeId: string): Promise<void> {
+  if (env.AREA_IMPORT !== 'on') return;
+  const built = await env.REGISTRY_DB.prepare('SELECT country_code FROM place WHERE place_id = ?')
+    .bind(placeId).first<{ country_code: string | null }>();
+  if (built?.country_code && !await isCountryDone(env, built.country_code)) {
+    // Wanted, not started: the cron starts it at night, when nothing waits.
+    await env.REGISTRY_DB.prepare('INSERT OR IGNORE INTO town_event (event_id, sent_at) VALUES (?, ?)')
+      .bind(`import-wanted:${placeId}`, new Date().toISOString()).run();
+  }
+}
+
+/** The town that asked longest ago gets its country or state counted and imported. */
+async function startWantedImport(env: Env, ctx: ExecutionContext | undefined): Promise<void> {
+  const row = await env.REGISTRY_DB.prepare(
+    "SELECT event_id FROM town_event WHERE event_id LIKE 'import-wanted:%' ORDER BY sent_at LIMIT 1",
+  ).first<{ event_id: string }>();
+  if (!row) return;
+  await env.REGISTRY_DB.prepare('DELETE FROM town_event WHERE event_id = ?').bind(row.event_id).run();
+  triggerBuild(env, ctx, 'area-import', row.event_id.slice('import-wanted:'.length));
+}
+
+/** KAN-609: one area is imported at a time. Start the dead one again, or the next queued. */
+export async function resumeAreaImport(env: Env, ctx: ExecutionContext | undefined, now: number): Promise<void> {
+  if (env.AREA_IMPORT !== 'on') return;
+  const owed = await env.REGISTRY_DB.prepare(
+    `SELECT scope_key FROM (
+       SELECT scope_key FROM area_import WHERE status = 'stopped'
+       UNION SELECT substr(event_id, 13) FROM town_event WHERE event_id LIKE 'import-owed:%'
+     ) WHERE NOT EXISTS (SELECT 1 FROM town_event WHERE event_id = 'import-stopped:' || scope_key) LIMIT 1`,
+  ).first<{ scope_key: string }>();
+  if (owed) await emailImportStopped(env, owed.scope_key, new Date(now).toISOString());
+  // KAN-609: only at night, and only with no town building, waiting or getting
+  // its OpenStreetMap. A town waiting for a later retry does not hold it up.
+  if (!isImportNight(now)) return;
+  if (await buildsPending(env.REGISTRY_DB, now) || await stepsRunning(env.REGISTRY_DB, now)) return;
+  const next = await env.REGISTRY_DB.prepare(
+    `SELECT scope_key, place_id, status, attempts, updated_at FROM area_import
+     WHERE status IN ('running', 'queued') ORDER BY status = 'queued', updated_at LIMIT 1`,
+  ).first<{ scope_key: string; place_id: string; status: string; attempts: number; updated_at: string }>();
+  if (!next) return startWantedImport(env, ctx);
+  if (next.status === 'running' && now - Date.parse(next.updated_at) < AREA_IMPORT_STALE_MS) return;
+  const at = new Date(now).toISOString();
+  if (next.attempts >= AREA_IMPORT_MAX_ATTEMPTS) {
+    const stopped = await env.REGISTRY_DB.prepare(
+      "UPDATE area_import SET status = 'stopped', note = 'failed too often', updated_at = ? WHERE scope_key = ? AND status = ? AND updated_at = ?",
+    ).bind(at, next.scope_key, next.status, next.updated_at).run();
+    if (stopped.meta.changes === 1) await emailImportStopped(env, next.scope_key, at);
+    return;
+  }
+  // A dead one goes back to the queue; the run that starts takes it.
+  // Only if nothing moved since the read: a run that finished must stay finished.
+  const queued = await env.REGISTRY_DB.prepare(
+    "UPDATE area_import SET status = 'queued', updated_at = ? WHERE scope_key = ? AND status = ? AND updated_at = ?",
+  ).bind(at, next.scope_key, next.status, next.updated_at).run();
+  if (queued.meta.changes !== 1) return;
+  triggerBuild(env, ctx, 'area-import', next.place_id);
+}
+
+/**
+ * How long after the last try the next one waits. The last figure repeats until
+ * the steps succeed (owner, 2026-12-13). Spaced out, so that a source which
+ * refuses us is not asked over and over and then blocks us.
+ */
+const STEP_RETRY_MS = [15, 60, 6 * 60, 24 * 60].map(minutes => minutes * 60 * 1000);
+
+/**
+ * KAN-609: a ready town still owed its steps gets them run again, one town a
+ * tick. The row `steps-owed:` is written when the town is ready and removed only
+ * when every step is in, so a container that died without a word is covered too.
+ */
+export async function resumeTownSteps(env: Env, ctx: ExecutionContext | undefined, now: number): Promise<void> {
+  // KAN-609: Overture first, then OpenStreetMap for one town at a time.
+  if (await buildsPending(env.REGISTRY_DB, now) || await stepsRunning(env.REGISTRY_DB, now)) return;
+  const { results } = await env.REGISTRY_DB.prepare(
+    `SELECT p.place_id, p.build_id, p.country_code, p.last_failed_at, e.sent_at AS owed_at,
+       (SELECT COUNT(*) FROM town_event r WHERE r.event_id LIKE 'step-retry:' || p.place_id || ':%') AS tries,
+       (SELECT MAX(sent_at) FROM town_event r WHERE r.event_id LIKE 'step-retry:' || p.place_id || ':%') AS tried_at
+     FROM town_event e JOIN place p ON e.event_id = 'steps-owed:' || p.place_id
+     WHERE p.status = 'mapped' AND p.build_id IS NOT NULL
+     ORDER BY e.sent_at`,
+  ).all<{
+    place_id: string; build_id: string; country_code: string | null;
+    last_failed_at: string | null; owed_at: string; tries: number; tried_at: string | null;
+  }>();
+  const town = results.find(row => {
+    const last = [row.owed_at, row.last_failed_at, row.tried_at]
+      .reduce((latest, at) => Math.max(latest, at ? Date.parse(at) : 0), 0);
+    // A town never tried and never failed starts at once; after that it waits.
+    if (!row.tries && !row.last_failed_at) return true;
+    return now - last >= STEP_RETRY_MS[Math.min(Math.max(row.tries - 1, 0), STEP_RETRY_MS.length - 1)];
+  });
+  if (!town) return;
+  // The one OpenStreetMap slot first, taken in one statement; then one row per try.
+  if (!await claimSteps(env.REGISTRY_DB, town.place_id, now)) return;
+  const claimed = await env.REGISTRY_DB.prepare('INSERT OR IGNORE INTO town_event (event_id, sent_at) VALUES (?, ?)')
+    .bind(`step-retry:${town.place_id}:${town.tries}`, new Date(now).toISOString()).run();
+  if (claimed.meta.changes !== 1) {
+    await releaseSteps(env.REGISTRY_DB, town.place_id);
+    return;
+  }
+  triggerBuild(env, ctx, 'town-steps', town.place_id, undefined, undefined, {
+    PLACE_BUILD_ID: town.build_id,
+    PLACE_COUNTRY: town.country_code ?? '',
+  });
+}
+
+/** KAN-609: a town keeps one download. The app asks for the current build's. */
+export async function dropReplacedExport(env: Env, placeId: string, oldBuildId: string | null | undefined, buildId: string): Promise<void> {
+  if (!oldBuildId || oldBuildId === buildId) return;
+  await env.POI_EXPORTS.delete(`exports/${placeId}/${oldBuildId}.sqlite`).catch(error => {
+    console.warn('old export delete failed', error instanceof Error ? error.message : 'unknown');
+  });
+}
+
+function startTownBuild(
+  env: Env, ctx: ExecutionContext | undefined, placeId: string, countryCode: string, lat: string, lng: string,
+): void {
+  triggerBuild(env, ctx, 'place', placeId, undefined, undefined, {
+    PLACE_LAT: lat, PLACE_LNG: lng, PLACE_COUNTRY: countryCode,
+  });
+}
+
+/** KAN-609: waiting towns first, then the steps a ready town is owed. */
+export async function dispatchTownWork(env: Env, ctx: ExecutionContext | undefined, now: number): Promise<void> {
+  for (let next = await nextWaiting(env.REGISTRY_DB); next; next = await nextWaiting(env.REGISTRY_DB)) {
+    // Everything the start needs is read first, then it is claimed while still
+    // in line, and taken off it only once it holds a container: whatever fails
+    // before the start, the town is still waiting. A start that fails puts it
+    // back in line (triggerBuild).
+    const place = await env.REGISTRY_DB.prepare('SELECT country_code FROM place WHERE place_id = ?')
+      .bind(next.placeId).first<{ country_code: string | null }>();
+    if (!await claimBuild(env.REGISTRY_DB, next.placeId, next.lat, next.lng, now)) return;
+    // Another dispatch took it off first, and starts it.
+    if (!await leaveLine(env.REGISTRY_DB, next.eventId)) continue;
+    startTownBuild(env, ctx, next.placeId, place?.country_code ?? '', next.lat, next.lng);
+  }
+  await resumeTownSteps(env, ctx, now);
+}
+
+/** After a container reports: the next in line starts without waiting for the cron. */
+function dispatchNext(env: Env, ctx: ExecutionContext | undefined): Promise<void> {
+  return afterResponse(ctx, dispatchTownWork(env, ctx, Date.now()).catch(error => {
+    console.warn('town dispatch failed', error instanceof Error ? error.message : 'unknown');
+  }));
+}
+
+/**
+ * KAN-609: a search inside an imported area has Overture places at once, so
+ * the app never asks for coverage. This does it: the town's own build and
+ * steps start in the background. One small read for everyone else.
+ */
+async function startTownInImportedArea(env: Env, ctx: ExecutionContext | undefined, lat: number, lng: number): Promise<void> {
+  // Only a finished import, with imports on: a stopped one (the database is
+  // full) or a paused one does not start more towns.
+  if (env.AREA_IMPORT !== 'on') return;
+  const area = await env.REGISTRY_DB.prepare(
+    `SELECT 1 AS found FROM area_import WHERE status = 'done'
+       AND ? BETWEEN min_lat AND max_lat AND ? BETWEEN min_lng AND max_lng LIMIT 1`,
+  ).bind(lat, lng).first();
+  if (!area) return;
+  const geo = env.NOMINATIM_RESOLVER
+    ? await env.NOMINATIM_RESOLVER.getByName('global').resolve(coarse(lat), coarse(lng))
+    : await resolvePlaceIdentityDirect(coarse(lat), coarse(lng));
+  if (!geo || geo.placeKind === 'country' || !geo.countryCode) return;
+  const now = new Date().toISOString();
+  await env.REGISTRY_DB.prepare("INSERT OR IGNORE INTO country (country_code, name, status) VALUES (?, ?, 'none')")
+    .bind(geo.countryCode, geo.countryName ?? geo.countryCode).run();
+  await env.REGISTRY_DB.prepare(
+    `INSERT OR IGNORE INTO place (place_id, country_code, name, place_kind, status, request_count, first_requested_at, last_requested_at, region)
+     VALUES (?, ?, ?, ?, 'none', 1, ?, ?, ?)`,
+  ).bind(geo.placeId, geo.countryCode, geo.name, geo.placeKind, now, now, geo.region ?? null).run();
+  const place = await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?').bind(geo.placeId).first<PlaceRow>();
+  if (place) await startPlaceMapping(env, ctx, place, { lat, lng });
+}
+
 async function findPlace(env: Env, lat: number, lng: number): Promise<PlaceRow | null> {
   const { results } = await env.REGISTRY_DB.prepare(
     'SELECT * FROM place WHERE min_lat IS NOT NULL AND ? BETWEEN min_lat AND max_lat AND ? BETWEEN min_lng AND max_lng',
@@ -922,7 +1192,7 @@ const NOMINATIM_USER_AGENT = 'BrushPoiBackend/1 (poi-api.brushaway.app)';
 // A short per-attempt deadline keeps an uncovered-area recovery request
 // responsive when the external provider is slow or unavailable.
 const NOMINATIM_TIMEOUT_MS = 2_000;
-const NOMINATIM_RESOLUTION_BUDGET_MS = 6_000;
+const NOMINATIM_RESOLUTION_BUDGET_MS = 3_000;
 const NOMINATIM_REQUEST_INTERVAL_MS = 1_000;
 
 /**
@@ -946,6 +1216,8 @@ interface PlaceGeo {
   countryCode: string | null;
   countryName: string | null;
   placeKind: string | null;
+  /** ISO 3166-2, e.g. CH-GE (KAN-609). Absent in answers cached before it. */
+  region?: string | null;
 }
 
 /** Same preference order as the app's own extractCityName (maps.ts) — most specific populated-place field wins. Do not write this twice; keep in sync if either changes. */
@@ -963,6 +1235,7 @@ interface NominatimReverseResult {
   addresstype: string | null;
   countryCode: string | null;
   countryName: string | null;
+  region: string | null;
   settlementName: string | null;
 }
 
@@ -1008,6 +1281,7 @@ async function nominatimReverse(lat: number, lng: number, zoom: number, timeoutM
     addresstype: typeof record.addresstype === 'string' ? record.addresstype : null,
     countryCode: typeof address.country_code === 'string' ? address.country_code.toUpperCase() : null,
     countryName: typeof address.country === 'string' ? address.country : null,
+    region: typeof address['ISO3166-2-lvl4'] === 'string' ? address['ISO3166-2-lvl4'] : null,
     settlementName,
   };
 }
@@ -1056,6 +1330,7 @@ async function resolvePlaceIdentityDirect(
         countryCode: result.countryCode,
         countryName: result.countryName,
         placeKind: result.addresstype,
+        region: result.region,
       };
     }
   }
@@ -1072,8 +1347,9 @@ async function coordinateCacheKey(lat: number, lng: number): Promise<string> {
 }
 
 /** Global provider guard and bounded stable-result cache for coverage resolution. */
-export class NominatimResolver {
-  constructor(private readonly ctx: DurableObjectState, _env: Env) {}
+export class NominatimResolver extends DurableObject<Env> {
+  // `extends DurableObject` is what lets the Worker call resolve() on the stub
+  // (RPC); without it every request for a new Place threw (KAN-605).
   private queue: Promise<unknown> = Promise.resolve();
 
   async resolve(lat: number, lng: number): Promise<PlaceGeo | null> {
@@ -1344,6 +1620,165 @@ export function curatedTypeClause(types: string[], offset: number, brand?: strin
   };
 }
 
+type OvertureCandidateRow = {
+  overture_id: string; dedupe_name: string; name: string; name_local: string | null;
+  name_local_lang: string | null; names_json: string | null;
+  country_code: string | null; lat: number; lng: number;
+  primary_poi_type: string; brand: string | null;
+  address: string | null; floor: string | null;
+  open_min: number | null; close_min: number | null; area_name: string | null; matched_type: string;
+  attribute_dimension: string | null; attribute_value: string | null;
+  correction_visible: number | null; correction_name_override: string | null;
+  correction_dedupe_name_override: string | null;
+};
+type CuratedCandidateRow = {
+  poi_id: string; dedupe_name: string; name: string; name_local: string | null;
+  name_local_lang: string | null; names_json: string | null;
+  country_code: string | null; lat: number; lng: number;
+  primary_poi_type: string; brand: string | null; address: string | null; floor: string | null;
+  area_name: string | null; attribute_dimension: string | null; attribute_value: string | null;
+};
+type MultibancoCandidateRow = {
+  source_id: string; dedupe_name: string; name: string; lat: number; lng: number;
+  primary_poi_type: string; address: string; is_demo_zone: number; area_name: string | null;
+};
+type NearbyCandidate = NearbyPoi & {
+  dedupeName: string; matchedTypes: Set<string>; rawCategoryLabels: string | null; demoZone: boolean;
+};
+
+/** The wire shape of one served place; shared by the nearby search and the trip area. */
+function toNearbyPoi(candidate: NearbyCandidate): NearbyPoi {
+  return {
+    poi_id: candidate.poi_id,
+    name: candidate.name, lat: candidate.lat, lng: candidate.lng,
+    // Keep missing translations NULL in D1; the API falls back to the
+    // source name when there is no separate local-language name.
+    name_local: candidate.name_local?.trim() || candidate.name,
+    name_local_lang: candidate.name_local_lang ?? null,
+    names: candidate.names ?? {}, country_code: candidate.country_code ?? null,
+    area_name: candidate.area_name ?? null,
+    primary_poi_type: candidate.primary_poi_type, brand: candidate.brand,
+    category_label: candidate.category_label, address: candidate.address,
+    open_min: candidate.open_min, close_min: candidate.close_min,
+    floor: candidate.floor,
+    source: candidate.source,
+    distanceMeters: candidate.distanceMeters, attributes: candidate.attributes,
+  };
+}
+
+/**
+ * One served set, whichever question is asked: the rows of the three tables
+ * inside `radiusMeters` of the point become one candidate each, after source
+ * corrections and the read-time twin rule. Shared by the nearby search and the
+ * trip area (KAN-600), so a place is served or hidden the same way in both.
+ */
+function assembleNearbyCandidates(
+  rows: OvertureCandidateRow[],
+  curatedRows: CuratedCandidateRow[],
+  multibancoRows: MultibancoCandidateRow[],
+  lat: number,
+  lng: number,
+  radiusMeters: number,
+  /** Only rows of these types take part in the twin rule: a place nobody asked for must not hide one somebody did. */
+  typeScope?: ReadonlySet<string>,
+): Map<string, NearbyCandidate> {
+  const candidates = new Map<string, NearbyCandidate>();
+  for (const row of rows) {
+    if (row.correction_visible === 0) continue;
+    const distanceMeters = haversineMeters(lat, lng, row.lat, row.lng);
+    if (distanceMeters > radiusMeters) continue;
+    const candidateKey = `overture:${row.overture_id}`;
+    const existing = candidates.get(candidateKey);
+    if (existing) {
+      existing.matchedTypes.add(row.matched_type);
+      if (row.attribute_dimension && row.attribute_value) {
+        const values = existing.attributes[row.attribute_dimension] ??= [];
+        if (!values.includes(row.attribute_value)) values.push(row.attribute_value);
+      }
+    } else {
+      candidates.set(candidateKey, {
+        poi_id: row.overture_id,
+        name: row.correction_name_override ?? row.name, lat: row.lat, lng: row.lng,
+        name_local: row.correction_name_override ? null : row.name_local,
+        name_local_lang: row.correction_name_override ? null : row.name_local_lang,
+        names: row.correction_name_override ? {} : parseSourceNames(row.names_json),
+        country_code: row.country_code, area_name: row.area_name,
+        primary_poi_type: row.primary_poi_type, brand: row.brand,
+        // Overture carries no equivalent of Foursquare's display category
+        // label, and inventing one from the type would be a claim the source
+        // does not make.
+        category_label: null, address: row.address, floor: row.floor,
+        open_min: row.open_min, close_min: row.close_min,
+        source: 'overture',
+        dedupeName: row.correction_dedupe_name_override ?? row.dedupe_name,
+        distanceMeters, attributes: row.attribute_dimension && row.attribute_value
+          ? { [row.attribute_dimension]: [row.attribute_value] }
+          : {},
+        matchedTypes: new Set([row.matched_type]),
+        rawCategoryLabels: null, demoZone: false,
+      });
+    }
+  }
+
+  for (const row of curatedRows) {
+    const distanceMeters = haversineMeters(lat, lng, row.lat, row.lng);
+    if (distanceMeters > radiusMeters) continue;
+    const candidateKey = `curated:${row.poi_id}`;
+    // A `poi_type` attribute is the row's second type (KAN-433), not a
+    // subtype the app filters on: it widens matchedTypes, so the row lands
+    // in that request's bucket once, and stays out of `attributes`.
+    const extraType = row.attribute_dimension === CURATED_EXTRA_TYPE_DIMENSION ? row.attribute_value : null;
+    const existing = candidates.get(candidateKey);
+    if (existing) {
+      if (extraType) {
+        existing.matchedTypes.add(extraType);
+      } else if (row.attribute_dimension && row.attribute_value) {
+        const values = existing.attributes[row.attribute_dimension] ??= [];
+        if (!values.includes(row.attribute_value)) values.push(row.attribute_value);
+      }
+    } else {
+      candidates.set(candidateKey, {
+        poi_id: row.poi_id, name: row.name, lat: row.lat, lng: row.lng,
+        name_local: row.name_local, name_local_lang: row.name_local_lang,
+        names: parseSourceNames(row.names_json), country_code: row.country_code, area_name: row.area_name,
+        primary_poi_type: row.primary_poi_type, brand: row.brand, category_label: null,
+        // Community rows do not carry curated hours yet: NULL keeps KAN-318's
+        // safe always-open behaviour rather than hiding an approved POI.
+        address: row.address, floor: row.floor,
+        open_min: null, close_min: null, source: 'community', dedupeName: row.dedupe_name,
+        distanceMeters, attributes: row.attribute_dimension && row.attribute_value && !extraType
+          ? { [row.attribute_dimension]: [row.attribute_value] }
+          : {},
+        matchedTypes: new Set(extraType ? [row.primary_poi_type, extraType] : [row.primary_poi_type]),
+        rawCategoryLabels: null, demoZone: false,
+      });
+    }
+  }
+
+  for (const row of multibancoRows) {
+    const distanceMeters = haversineMeters(lat, lng, row.lat, row.lng);
+    if (distanceMeters > radiusMeters) continue;
+    candidates.set(`multibanco:${row.source_id}`, {
+      poi_id: row.source_id, name: row.name, lat: row.lat, lng: row.lng, area_name: row.area_name,
+      primary_poi_type: row.primary_poi_type, brand: null, category_label: null, address: row.address,
+      open_min: null, close_min: null, floor: null, source: 'multibanco', dedupeName: row.dedupe_name,
+      distanceMeters, attributes: {}, matchedTypes: new Set([row.primary_poi_type]), rawCategoryLabels: null,
+      demoZone: row.is_demo_zone === 1,
+    });
+  }
+
+  if (typeScope) {
+    for (const [key, candidate] of candidates) {
+      if (![...candidate.matchedTypes].some(type => typeScope.has(type))) candidates.delete(key);
+    }
+  }
+
+  // Official MULTIBANCO precedence, then the read-time twin rule (see
+  // duplicateSuppression.ts). Shared with the venue inventory (KAN-382).
+  suppressDuplicates(candidates);
+  return candidates;
+}
+
 async function queryNearbyPoiDb(
   db: D1Database,
   lat: number,
@@ -1464,96 +1899,7 @@ async function queryNearbyPoiDb(
   const d1Ms = performance.now() - d1StartedAt;
 
   const filteringStartedAt = performance.now();
-  const candidates = new Map<string, NearbyPoi & {
-    dedupeName: string; matchedTypes: Set<string>; rawCategoryLabels: string | null; demoZone: boolean;
-  }>();
-  for (const row of rows) {
-    if (row.correction_visible === 0) continue;
-    const distanceMeters = haversineMeters(lat, lng, row.lat, row.lng);
-    if (distanceMeters > radiusMeters) continue;
-    const candidateKey = `overture:${row.overture_id}`;
-    const existing = candidates.get(candidateKey);
-    if (existing) {
-      existing.matchedTypes.add(row.matched_type);
-      if (row.attribute_dimension && row.attribute_value) {
-        const values = existing.attributes[row.attribute_dimension] ??= [];
-        if (!values.includes(row.attribute_value)) values.push(row.attribute_value);
-      }
-    } else {
-      candidates.set(candidateKey, {
-        poi_id: row.overture_id,
-        name: row.correction_name_override ?? row.name, lat: row.lat, lng: row.lng,
-        name_local: row.correction_name_override ? null : row.name_local,
-        name_local_lang: row.correction_name_override ? null : row.name_local_lang,
-        names: row.correction_name_override ? {} : parseSourceNames(row.names_json),
-        country_code: row.country_code, area_name: row.area_name,
-        primary_poi_type: row.primary_poi_type, brand: row.brand,
-        // Overture carries no equivalent of Foursquare's display category
-        // label, and inventing one from the type would be a claim the source
-        // does not make.
-        category_label: null, address: row.address, floor: row.floor,
-        open_min: row.open_min, close_min: row.close_min,
-        source: 'overture',
-        dedupeName: row.correction_dedupe_name_override ?? row.dedupe_name,
-        distanceMeters, attributes: row.attribute_dimension && row.attribute_value
-          ? { [row.attribute_dimension]: [row.attribute_value] }
-          : {},
-        matchedTypes: new Set([row.matched_type]),
-        rawCategoryLabels: null, demoZone: false,
-      });
-    }
-  }
-
-  for (const row of curatedRows) {
-    const distanceMeters = haversineMeters(lat, lng, row.lat, row.lng);
-    if (distanceMeters > radiusMeters) continue;
-    const candidateKey = `curated:${row.poi_id}`;
-    // A `poi_type` attribute is the row's second type (KAN-433), not a
-    // subtype the app filters on: it widens matchedTypes, so the row lands
-    // in that request's bucket once, and stays out of `attributes`.
-    const extraType = row.attribute_dimension === CURATED_EXTRA_TYPE_DIMENSION ? row.attribute_value : null;
-    const existing = candidates.get(candidateKey);
-    if (existing) {
-      if (extraType) {
-        existing.matchedTypes.add(extraType);
-      } else if (row.attribute_dimension && row.attribute_value) {
-        const values = existing.attributes[row.attribute_dimension] ??= [];
-        if (!values.includes(row.attribute_value)) values.push(row.attribute_value);
-      }
-    } else {
-      candidates.set(candidateKey, {
-        poi_id: row.poi_id, name: row.name, lat: row.lat, lng: row.lng,
-        name_local: row.name_local, name_local_lang: row.name_local_lang,
-        names: parseSourceNames(row.names_json), country_code: row.country_code, area_name: row.area_name,
-        primary_poi_type: row.primary_poi_type, brand: row.brand, category_label: null,
-        // Community rows do not carry curated hours yet: NULL keeps KAN-318's
-        // safe always-open behaviour rather than hiding an approved POI.
-        address: row.address, floor: row.floor,
-        open_min: null, close_min: null, source: 'community', dedupeName: row.dedupe_name,
-        distanceMeters, attributes: row.attribute_dimension && row.attribute_value && !extraType
-          ? { [row.attribute_dimension]: [row.attribute_value] }
-          : {},
-        matchedTypes: new Set(extraType ? [row.primary_poi_type, extraType] : [row.primary_poi_type]),
-        rawCategoryLabels: null, demoZone: false,
-      });
-    }
-  }
-
-  for (const row of multibancoRows) {
-    const distanceMeters = haversineMeters(lat, lng, row.lat, row.lng);
-    if (distanceMeters > radiusMeters) continue;
-    candidates.set(`multibanco:${row.source_id}`, {
-      poi_id: row.source_id, name: row.name, lat: row.lat, lng: row.lng, area_name: row.area_name,
-      primary_poi_type: row.primary_poi_type, brand: null, category_label: null, address: row.address,
-      open_min: null, close_min: null, floor: null, source: 'multibanco', dedupeName: row.dedupe_name,
-      distanceMeters, attributes: {}, matchedTypes: new Set([row.primary_poi_type]), rawCategoryLabels: null,
-      demoZone: row.is_demo_zone === 1,
-    });
-  }
-
-  // Official MULTIBANCO precedence, then the read-time twin rule (see
-  // duplicateSuppression.ts). Shared with the venue inventory (KAN-382).
-  suppressDuplicates(candidates);
+  const candidates = assembleNearbyCandidates(rows, curatedRows, multibancoRows, lat, lng, radiusMeters);
 
   const candidateCounts = { overture: 0, community: 0, openstreetmap: 0, multibanco: 0 };
   for (const candidate of candidates.values()) {
@@ -1565,22 +1911,7 @@ async function queryNearbyPoiDb(
   const result = Object.fromEntries(requestedSearches.map(request => [request.key, [] as NearbyPoi[]])) as Record<string, NearbyPoi[]>;
   const nearestCandidates = [...candidates.values()].sort((a, b) => a.distanceMeters - b.distanceMeters);
   for (const candidate of nearestCandidates) {
-    const poi: NearbyPoi = {
-      poi_id: candidate.poi_id,
-      name: candidate.name, lat: candidate.lat, lng: candidate.lng,
-      // Keep missing translations NULL in D1; the API falls back to the
-      // source name when there is no separate local-language name.
-      name_local: candidate.name_local?.trim() || candidate.name,
-      name_local_lang: candidate.name_local_lang ?? null,
-      names: candidate.names ?? {}, country_code: candidate.country_code ?? null,
-      area_name: candidate.area_name ?? null,
-      primary_poi_type: candidate.primary_poi_type, brand: candidate.brand,
-      category_label: candidate.category_label, address: candidate.address,
-      open_min: candidate.open_min, close_min: candidate.close_min,
-      floor: candidate.floor,
-      source: candidate.source,
-      distanceMeters: candidate.distanceMeters, attributes: candidate.attributes,
-    };
+    const poi = toNearbyPoi(candidate);
     for (let index = 0; index < requestedSearches.length; index++) {
       const request = requestedSearches[index];
       if (result[request.key].length >= limitPerRequest) continue;
@@ -1604,6 +1935,156 @@ async function queryNearbyPoiDb(
       resultCount,
     },
   };
+}
+
+/** The farthest a trip area may reach: the largest size the planner offers. */
+export const AREA_MAX_RADIUS_METERS = 15_000;
+/** The most geohash cells (about 4 x 5 km each) one request answers. */
+const AREA_PAGE_CELLS = 4;
+/** A request stops taking more cells once it holds this many places: a dense city cell is a page of its own, an empty countryside one is not worth a round trip. */
+const AREA_PAGE_PLACES = 1500;
+const AREA_MAX_TYPES = 600;
+/** How far past a cell's edge its neighbours' rows are read, so the twin rule sees a twin on the other side. */
+const AREA_TWIN_MARGIN_METERS = MANUAL_POI_DUPLICATE_DISTANCE_METERS * 2;
+
+interface AreaQueryResult {
+  results: Record<string, NearbyPoi[]>;
+  /** Where the next request starts; null when this was the last page. */
+  nextCursor: number | null;
+}
+
+/**
+ * KAN-600. The places inside a circle, for the Trip planner's offline area:
+ * the same served set as the nearby search (same tables, same corrections,
+ * same twin rule, same related types) without its per-request limit, answered
+ * a few geohash cells at a time. A page ends after at most AREA_PAGE_CELLS
+ * cells, or sooner once it holds AREA_PAGE_PLACES places, so a dense city is
+ * read a cell at a time. Types are matched here rather than in SQL, so the
+ * whole catalogue costs three queries a cell and never reaches D1's bound
+ * variable limit.
+ */
+async function queryAreaPoiDb(
+  db: D1Database,
+  lat: number,
+  lng: number,
+  radiusMeters: number,
+  types: string[],
+  cursor: number,
+): Promise<AreaQueryResult> {
+  const cells = areaCellPrefixes(lat, lng, radiusMeters);
+  const results = Object.fromEntries(types.map(type => [type, [] as NearbyPoi[]])) as Record<string, NearbyPoi[]>;
+  const relations = await loadTypeRelations(db);
+  const relatedTypes = types.map(type => (Object.hasOwn(relations, type) ? relations[type] : [type]));
+  const typeScope = new Set(relatedTypes.flat());
+
+  let next = cursor;
+  let placesInPage = 0;
+  while (next < cells.length && next - cursor < AREA_PAGE_CELLS && placesInPage < AREA_PAGE_PLACES) {
+    const cell = cells[next];
+    // The twin rule looks across a cell's edge, so each cell is read with a
+    // margin of its neighbours' rows (AREA_TWIN_MARGIN_METERS wide) and only
+    // the places that stand inside the cell are kept: a pair split by the
+    // edge is judged the same wherever the pages are cut.
+    const bounds = geohashPrefixBounds(cell);
+    const marginLat = AREA_TWIN_MARGIN_METERS / 111_195;
+    const marginLng = marginLat / Math.max(0.01, Math.cos((Math.max(Math.abs(bounds.latMin), Math.abs(bounds.latMax)) * Math.PI) / 180));
+    // Only curated and MULTIBANCO rows ever suppress a twin (Overture is only
+    // suppressed), and those tables are small. Overture is read for its own
+    // cell alone: a halo of Overture rows would be nine times the reads and
+    // overloads D1 on a dense area.
+    const halo = neighborPrefixes((bounds.latMin + bounds.latMax) / 2, (bounds.lngMin + bounds.lngMax) / 2, 5, AREA_TWIN_MARGIN_METERS);
+    const ranges = [
+      ...halo.flatMap(prefix => [prefix, `${prefix}~`]),
+      bounds.latMin - marginLat, bounds.latMax + marginLat, bounds.lngMin - marginLng, bounds.lngMax + marginLng,
+    ];
+    const within = (column: string) => {
+      const table = column.split('.')[0];
+      return `(${halo.map(() => `(${column} >= ? AND ${column} < ?)`).join(' OR ')})
+         AND ${table}.lat BETWEEN ? AND ? AND ${table}.lng BETWEEN ? AND ?`;
+    };
+    const ownCell = (column: string) => `${column} >= ? AND ${column} < ?`;
+    // The unary + on retired_in_release keeps SQLite on the geohash index: left
+    // alone it walks every non-retired Overture row in the country, five times
+    // the reads on a dense cell.
+    const [{ results: rows }, { results: curatedRows }, { results: multibancoRows }] = await Promise.all([
+      db.prepare(
+        // Keep this SELECT in step with queryNearbyPoiDb's.
+        `SELECT overture_poi.overture_id, overture_poi.dedupe_name, overture_poi.name,
+              overture_poi.name_local, overture_poi.name_local_lang,
+              overture_poi.names_json, overture_poi.country_code,
+              overture_poi.lat, overture_poi.lng, overture_poi.primary_poi_type,
+              overture_poi.brand, overture_poi.address, overture_poi.floor,
+              overture_poi.open_min, overture_poi.close_min, overture_area.name AS area_name,
+              overture_poi_type.poi_type AS matched_type,
+              overture_poi_attribute.dimension AS attribute_dimension,
+              overture_poi_attribute.value AS attribute_value,
+              overture_correction.visible AS correction_visible,
+              overture_correction.name_override AS correction_name_override,
+              overture_correction.dedupe_name_override AS correction_dedupe_name_override
+       FROM overture_poi
+       INNER JOIN overture_poi_type ON overture_poi_type.overture_id = overture_poi.overture_id
+       LEFT JOIN overture_poi_attribute ON overture_poi_attribute.overture_id = overture_poi.overture_id
+         AND overture_poi_attribute.dimension IN ('food_cuisine', 'store_kind', 'financial_service_kind')
+       LEFT JOIN poi_source_correction AS overture_correction
+         ON overture_correction.source = 'overture' AND overture_correction.source_id = overture_poi.overture_id
+       LEFT JOIN area AS overture_area ON overture_area.area_id = overture_poi.area_id
+       WHERE +overture_poi.retired_in_release IS NULL AND ${ownCell('overture_poi.geohash')}`,
+      ).bind(cell, `${cell}~`).all<OvertureCandidateRow>(),
+      db.prepare(
+        `SELECT curated_poi.poi_id, curated_poi.dedupe_name, curated_poi.name,
+              curated_poi.name_local, curated_poi.name_local_lang,
+              curated_poi.names_json, curated_poi.country_code,
+              curated_poi.lat, curated_poi.lng,
+              curated_poi.primary_poi_type, curated_poi.brand, curated_poi.address, curated_poi.floor,
+              curated_area.name AS area_name,
+              curated_poi_attribute.dimension AS attribute_dimension, curated_poi_attribute.value AS attribute_value
+       FROM curated_poi
+       LEFT JOIN curated_poi_attribute ON curated_poi_attribute.poi_id = curated_poi.poi_id
+       LEFT JOIN area AS curated_area ON curated_area.area_id = curated_poi.area_id
+       WHERE curated_poi.status = 'active'
+         AND curated_poi.poi_id NOT LIKE 'multibanco:%'
+         AND ${within('curated_poi.geohash')}`,
+      ).bind(...ranges).all<CuratedCandidateRow>(),
+      db.prepare(
+        `SELECT multibanco_poi.source_id, multibanco_poi.dedupe_name, multibanco_poi.name, multibanco_poi.lat,
+                multibanco_poi.lng, multibanco_poi.primary_poi_type, multibanco_poi.address, multibanco_poi.is_demo_zone,
+                multibanco_area.name AS area_name
+         FROM multibanco_poi
+         LEFT JOIN area AS multibanco_area ON multibanco_area.area_id = multibanco_poi.area_id
+         WHERE ${within('multibanco_poi.geohash')}`,
+      ).bind(...ranges).all<MultibancoCandidateRow>(),
+    ]);
+
+    const candidates = assembleNearbyCandidates(rows, curatedRows, multibancoRows, lat, lng, radiusMeters, typeScope);
+    const owned = [...candidates.values()].filter(candidate => encodeGeohash(candidate.lat, candidate.lng, 5) === cell);
+    placesInPage += owned.length;
+    for (const candidate of owned.sort((x, y) => x.distanceMeters - y.distanceMeters)) {
+      const poi = toNearbyPoi(candidate);
+      for (let index = 0; index < types.length; index++) {
+        if (relatedTypes[index].some(type => candidate.matchedTypes.has(type))) results[types[index]].push(poi);
+      }
+    }
+    next += 1;
+  }
+  return { results, nextCursor: next < cells.length ? next : null };
+}
+
+function parseAreaBody(body: unknown): Response | { lat: number; lng: number; radius: number; types: string[]; cursor: number } {
+  const input = body as Record<string, unknown> | null;
+  if (!input || typeof input !== 'object') return json({ error: 'body must be a JSON object' }, 400);
+  const { lat, lng, radius, types, cursor = 0 } = input;
+  if (typeof lat !== 'number' || !Number.isFinite(lat) || lat < -90 || lat > 90) return json({ error: 'lat must be a finite number between -90 and 90' }, 400);
+  if (typeof lng !== 'number' || !Number.isFinite(lng) || lng < -180 || lng > 180) return json({ error: 'lng must be a finite number between -180 and 180' }, 400);
+  if (typeof radius !== 'number' || !Number.isFinite(radius) || radius <= 0 || radius > AREA_MAX_RADIUS_METERS) {
+    return json({ error: `radius must be a finite positive number <= ${AREA_MAX_RADIUS_METERS}` }, 400);
+  }
+  if (!Array.isArray(types) || types.length === 0 || types.length > AREA_MAX_TYPES
+    || types.some(type => typeof type !== 'string' || type.length === 0 || type.length > 64)) {
+    return json({ error: `types must be 1-${AREA_MAX_TYPES} non-empty strings` }, 400);
+  }
+  if (typeof cursor !== 'number' || !Number.isSafeInteger(cursor) || cursor < 0) return json({ error: 'cursor must be a non-negative integer' }, 400);
+  if (areaCellPrefixes(lat, lng, radius).length > MAX_AREA_CELLS) return json({ error: 'area is too large' }, 400);
+  return { lat, lng, radius, types: [...new Set(types as string[])], cursor };
 }
 
 function jsonWithServerTiming(data: unknown, timings: Record<string, number>): Response {
@@ -1656,13 +2137,130 @@ async function bumpCoverageDemand(env: Env, place: PlaceRow): Promise<void> {
   ).bind(new Date().toISOString(), place.place_id).run();
 }
 
-function respondCoverageRequest(place: PlaceRow | null): Response {
+function respondCoverageRequest(place: PlaceRow | null, places?: Record<string, TownPlace[]>): Response {
   if (!place) return json({ coverageStatus: 'none', placeId: null });
   return json({
+    ...(places ? { places } : {}),
     coverageStatus: toApiStatus(place.status),
     placeId: place.place_id,
     ...(place.status === 'mapping' ? { retryAfterSeconds: COVERAGE_BUILDING_RETRY_AFTER_SECONDS } : {}),
   });
+}
+
+/**
+ * KAN-605 — places to show while a town is being built. Signed-in users only,
+ * and never for a town we already hold. A failure here never fails the request.
+ */
+/** Three decimals (~100 m): what leaves us for a lookup or for Google says no more than that. */
+function coarse(degrees: number): number {
+  return Number(degrees.toFixed(3));
+}
+
+/** KAN-609: whether a ready town's steps have still to report in. */
+async function stepsOwed(env: Env, placeId: string): Promise<boolean> {
+  return !!await env.REGISTRY_DB.prepare('SELECT 1 AS owed FROM town_event WHERE event_id = ?')
+    .bind(`steps-owed:${placeId}`).first();
+}
+
+/**
+ * KAN-609: a ready town still owed its steps keeps the Google places already
+ * paid for (owner, 2026-12-17): ours may lack what the steps add. A failure
+ * here never fails the request, and nothing here calls Google.
+ */
+export async function keptCopy(env: Env, place: PlaceRow): Promise<DurableObjectStub<TownPlaces> | undefined> {
+  if (place.status !== 'mapped' || !env.TOWN_PLACES) return undefined;
+  try {
+    if (!await stepsOwed(env, place.place_id)) return undefined;
+    const copy = env.TOWN_PLACES.getByName(place.place_id);
+    return await copy.holdsPlaces() ? copy : undefined;
+  } catch (error) {
+    console.warn('kept places failed', error instanceof Error ? error.message : 'unknown');
+    return undefined;
+  }
+}
+
+/** The coverage answer for a town, with the Google places to show in it, if any. */
+async function answerCoverage(
+  env: Env, caller: Caller, place: PlaceRow, types: unknown, lat: number, lng: number, google: boolean,
+): Promise<Response> {
+  if (caller.uid && Array.isArray(types) && types.length > 0) {
+    const copy = await keptCopy(env, place);
+    // A failed read only loses the kept copy: the town is answered as ready.
+    const places = copy && await copy.held(types.filter((t): t is string => typeof t === 'string')).catch(error => {
+      console.warn('kept places failed', error instanceof Error ? error.message : 'unknown');
+      return undefined;
+    });
+    // Not 'ready' to the phone yet, so it keeps showing them.
+    if (places) return json({ places, coverageStatus: 'building', placeId: place.place_id });
+  }
+  return respondCoverageRequest(place, await firstPlaces(env, caller, place, types, lat, lng, google));
+}
+
+/** KAN-624 — whether startPlaceMapping would really start a build for this row: the same gates, read only. */
+async function mappingWouldStart(env: Env, place: PlaceRow): Promise<boolean> {
+  if (place.status !== 'none') return false;
+  if (place.country_code && await isCountryDone(env, place.country_code)) return false;
+  return !(place.last_failed_at && Date.now() - Date.parse(place.last_failed_at) < TOWN_RETRY_MS);
+}
+
+/**
+ * KAN-624 — what one phone may do on a coverage request. Our own key callers
+ * (no uid) are not phones and are never limited. An app request with no
+ * usable phone id starts nothing and gets no Google answer; it still gets
+ * everything we hold. If the guard itself fails, the request is treated the
+ * same way: a lost build is retried on the next visit, a lost limit is not.
+ */
+interface PhoneGate {
+  admit(lat: number, lng: number, placeId: string): Promise<boolean>;
+  google(placeId: string): Promise<boolean>;
+}
+
+async function phoneGate(env: Env, caller: Caller, phone: unknown): Promise<PhoneGate> {
+  if (!caller.uid) return { admit: async () => true, google: async () => true };
+  if (!validAndroidId(phone) || !env.PHONE_GUARD) return { admit: async () => false, google: async () => false };
+  const guard = env.PHONE_GUARD.getByName(await phoneKey(phone));
+  let admitted: boolean | null = null;
+  return {
+    async admit(lat, lng, placeId) {
+      admitted = await guard.admit(lat, lng, placeId).catch(error => {
+        console.warn('phone guard failed', error instanceof Error ? error.message : 'unknown');
+        return false;
+      });
+      return admitted;
+    },
+    async google(placeId) {
+      if (admitted === false) return false;
+      return guard.mayAsk(placeId).catch(() => false);
+    },
+  };
+}
+
+async function firstPlaces(
+  env: Env, caller: Caller, place: PlaceRow, types: unknown, lat: number, lng: number, google = true,
+): Promise<Record<string, TownPlace[]> | undefined> {
+  if (!caller.uid || !env.TOWN_PLACES || !Array.isArray(types)) return undefined;
+  // Both must hold before Google is asked (owner, 2026-12-13): we do not hold
+  // this place yet, and its country is not done. Checked here, at the only door
+  // to Google, whatever the caller worked out before.
+  if (place.status === 'mapped') return undefined;
+  if (place.country_code && await isCountryDone(env, place.country_code)) return undefined;
+  const wanted = [...new Set(types)].filter(
+    (t): t is string => typeof t === 'string' && Object.hasOwn(GOOGLE_TYPE_BY_POI_TYPE, t),
+  );
+  if (wanted.length === 0) return undefined;
+  try {
+    // KAN-609 (owner, 2026-12-17): once our first stage is in, Google is not
+    // asked again; only what is already held is served.
+    const ours = await env.REGISTRY_DB.prepare('SELECT 1 AS found FROM town_event WHERE event_id = ?')
+      .bind(`has-data:${place.place_id}`).first();
+    // KAN-624: a phone that may not ask still gets what the town already holds (free, no call).
+    if (ours || !google) return await env.TOWN_PLACES.getByName(place.place_id).held(wanted);
+    return await env.TOWN_PLACES.getByName(place.place_id)
+      .forTypes(wanted, coarse(lat), coarse(lng), caller.uid, place.place_id);
+  } catch (error) {
+    console.warn('first places failed', error instanceof Error ? error.message : 'unknown');
+    return undefined;
+  }
 }
 
 /**
@@ -1718,7 +2316,7 @@ const OVERTURE_RELEASE_PATTERN = /^\d{4}-\d{2}-\d{2}\.\d+$/;
 function triggerBuild(
   env: Env,
   ctx: ExecutionContext | undefined,
-  mode: 'place' | 'country' | 'country-reconcile' | 'settlements' | 'osm-country' | 'multibanco-country' | 'overture-country' | 'overture-overrides' | 'overture-repromote' | 'landmark-cleanup' | 'area-assign',
+  mode: 'place' | 'country' | 'country-reconcile' | 'settlements' | 'osm-country' | 'multibanco-country' | 'overture-country' | 'overture-overrides' | 'overture-repromote' | 'landmark-cleanup' | 'area-assign' | 'area-import' | 'town-steps',
   target: string,
   countrySourceR2Key?: string,
   countryRunId?: string,
@@ -1733,7 +2331,7 @@ function triggerBuild(
       BUILD_TRIGGER_SECRET: env.BUILD_TRIGGER_SECRET ?? '',
       // KAN-450: an on-demand Place is an Overture build and reads D1 through
       // the binding; the Foursquare JWT stays with the legacy country modes.
-      ...(mode === 'place' ? { D1_INTERNAL: '1' } : { FOURSQUARE_JWT: env.FOURSQUARE_JWT ?? '' }),
+      ...(mode === 'place' || mode === 'area-import' || mode === 'town-steps' ? { D1_INTERNAL: '1' } : { FOURSQUARE_JWT: env.FOURSQUARE_JWT ?? '' }),
       ...(countrySourceR2Key ? { COUNTRY_SOURCE_R2_KEY: countrySourceR2Key } : {}),
       ...(countryRunId ? { COUNTRY_RUN_ID: countryRunId } : {}),
       ...(mode === 'osm-country' ? { D1_INTERNAL: '1', OSM_SUPPLEMENT_RUN_ID: countryRunId ?? '' } : {}),
@@ -1754,7 +2352,22 @@ function triggerBuild(
     // Keep it alive via waitUntil below, and make a startup failure retryable
     // instead of stranding the Place/country in its in-progress state.
     console.error('[extraction] Container failed to start', { mode, target, error: String(error) });
+    if (mode === 'town-steps') await releaseSteps(env.REGISTRY_DB, target).catch(() => {});
+    if (mode === 'area-import') {
+      // KAN-609: a wanted import that never started is wanted again, unless
+      // its area row exists, which the cron already resumes.
+      await env.REGISTRY_DB.prepare(
+        `INSERT OR IGNORE INTO town_event (event_id, sent_at)
+         SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM area_import WHERE place_id = ?)`,
+      ).bind(`import-wanted:${target}`, new Date().toISOString(), target).run();
+      return;
+    }
     if (mode === 'place') {
+      // KAN-609: no free container. It waits in line and stays 'building'.
+      const queued = extraEnv.PLACE_LAT
+        && await queueBuild(env.REGISTRY_DB, target, extraEnv.PLACE_LAT, extraEnv.PLACE_LNG, Date.now())
+          .then(() => true, () => false);
+      if (queued) return;
       await env.REGISTRY_DB.prepare(
         "UPDATE place SET status = 'none' WHERE place_id = ? AND status = 'mapping' AND build_id IS NULL",
       ).bind(target).run();
@@ -1818,6 +2431,20 @@ async function queueSettlementRegistry(
 }
 
 /**
+ * True once every step ran for a country: the sweep and all the work after it.
+ * A sweep alone does not count.
+ */
+async function isCountryDone(env: Env, countryCode: string): Promise<boolean> {
+  const done = await env.REGISTRY_DB.prepare(
+    'SELECT country_code FROM country WHERE country_code = ? AND completed_at IS NOT NULL',
+  ).bind(countryCode).first<{ country_code: string }>();
+  return done !== null;
+}
+
+/** KAN-609: how long a town whose build stopped waits before the next try. */
+const TOWN_RETRY_MS = 60 * 60 * 1000;
+
+/**
  * Atomically promotes a 'none' Place to 'mapping' and fires the build
  * trigger exactly once — WHERE status = 'none' in the UPDATE is what makes
  * "exactly once per Place" (KAN-354 AC4) hold under concurrent requests:
@@ -1825,14 +2452,35 @@ async function queueSettlementRegistry(
  * every other concurrent/later request for the same Place just re-reads
  * the now-'mapping' row and does nothing further. A no-op for a Place
  * that's already 'mapping' or 'mapped'.
+ *
+ * KAN-605 — a country that is done (owner, 2026-12-13): a
+ * request never builds there. The caller is told it is ready, which also means
+ * no Google places, and the stored row is left as it is.
  */
-async function startPlaceMapping(env: Env, ctx: ExecutionContext | undefined, place: PlaceRow): Promise<PlaceRow> {
+async function startPlaceMapping(
+  env: Env,
+  ctx: ExecutionContext | undefined,
+  place: PlaceRow,
+  at: { lat: number; lng: number },
+): Promise<PlaceRow> {
+  if (place.status !== 'mapped' && place.country_code && await isCountryDone(env, place.country_code)) {
+    return { ...place, status: 'mapped' };
+  }
   if (place.status !== 'none') return place;
+  // KAN-609: a build that just stopped is not started again by the next search.
+  // It now calls OpenStreetMap, where asking again at once is how we get blocked.
+  if (place.last_failed_at && Date.now() - Date.parse(place.last_failed_at) < TOWN_RETRY_MS) return place;
   const result = await env.REGISTRY_DB.prepare(
     "UPDATE place SET status = 'mapping' WHERE place_id = ? AND status = 'none'",
   ).bind(place.place_id).run();
   if (result.meta.changes === 1) {
-    triggerBuild(env, ctx, 'place', place.place_id);
+    // KAN-605: the build starts around whoever asked. Three decimals (~100 m)
+    // is enough to centre a 500 m box and says less about where they stand.
+    const lat = at.lat.toFixed(3);
+    const lng = at.lng.toFixed(3);
+    // A line that cannot be read never stops a town from being built.
+    const now = await claimBuild(env.REGISTRY_DB, place.place_id, lat, lng, Date.now()).catch(() => true);
+    if (now) startTownBuild(env, ctx, place.place_id, place.country_code ?? '', lat, lng);
     return { ...place, status: 'mapping' };
   }
   // Lost the race — another concurrent request already promoted it (or it
@@ -1857,6 +2505,13 @@ export default {
    */
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     const now = Date.now();
+    // Its own failure must not stop the other imports' batches.
+    await dispatchTownWork(env, ctx, now).catch(error => {
+      console.warn('town dispatch failed', error instanceof Error ? error.message : 'unknown');
+    });
+    await resumeAreaImport(env, ctx, now).catch(error => {
+      console.warn('area import resume failed', error instanceof Error ? error.message : 'unknown');
+    });
     for (const country of await countriesAwaitingBatch(env, now)) {
       if (!country.active_run_id) continue;
       // Before counting: a scope left 'running' with an expired lease and no
@@ -1985,6 +2640,12 @@ export default {
         ).bind(crypto.randomUUID(), 'submission', submissionId, 'submitted', 'public', JSON.stringify({ poiType: parsed.poiType }), submittedAt),
       ]);
       return manualPoiJson(request, { submissionId, status: 'pending' }, 202);
+    }
+
+    // KAN-610: the owner's places page. Same Cloudflare Access login and the
+    // same check as the review page; the page calls this on its own hostname.
+    if (url.pathname.startsWith(`${PLACES_ADMIN_API}/`)) {
+      return placesAdmin(request, env, url.pathname.slice(PLACES_ADMIN_API.length));
     }
 
     if (manualAdminPath === '/manual-poi/admin/submissions' && request.method === 'GET') {
@@ -2326,7 +2987,7 @@ export default {
       const internalAuthError = authenticateInternal(request, env);
       if (internalAuthError) return internalAuthError;
       const body = await request.json<{
-        cityId?: unknown; buildId?: unknown; rowsLoaded?: unknown; rowsSkipped?: unknown; deduplicated?: unknown; status?: unknown; r2Key?: unknown;
+        cityId?: unknown; buildId?: unknown; rowsLoaded?: unknown; rowsSkipped?: unknown; deduplicated?: unknown; status?: unknown; r2Key?: unknown; stage?: unknown; error?: unknown; stepsDone?: unknown; basedOn?: unknown;
         minLat?: unknown; maxLat?: unknown; minLng?: unknown; maxLng?: unknown;
       }>();
       if (typeof body.cityId !== 'string' || body.cityId.trim() === '') {
@@ -2361,14 +3022,24 @@ export default {
       // preserves. Reverting to 'none' (not leaving 'mapping') means a
       // future zero-check naturally retries it — no separate retry queue
       // needed.
+      // KAN-609: this build's container is free again.
+      await releaseBuild(env.REGISTRY_DB, body.cityId).catch(() => {});
+      if (body.stepsDone === true) await releaseSteps(env.REGISTRY_DB, body.cityId).catch(() => {});
       if (body.status === 'failed') {
         const place = await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?')
           .bind(body.cityId).first<PlaceRow>();
+        if (place) {
+          const stage = typeof body.stage === 'string' && body.stage.trim() !== '' ? body.stage : 'build_complete';
+          const reason = typeof body.error === 'string' ? body.error : null;
+          await recordTownFailure(env.REGISTRY_DB, body.cityId, stage, reason, now);
+          await afterResponse(ctx, emailTownFailed(env, body.cityId, stage, now));
+        }
         if (place && place.build_id === null) {
           await env.REGISTRY_DB.prepare(
             "UPDATE place SET status = 'none' WHERE place_id = ? AND status = 'mapping'",
           ).bind(body.cityId).run();
         }
+        await dispatchNext(env, ctx);
         const buildLogResult = await env.REGISTRY_DB.prepare(
           "UPDATE build_log SET status = 'failed', finished_at = ? WHERE build_id = ? AND place_id = ?",
         ).bind(now, body.buildId, body.cityId).run();
@@ -2384,17 +3055,24 @@ export default {
       // and never ran at all. Batch atomicity only covers real execution
       // failures, not "0 rows matched" (a successful UPDATE that matched
       // nothing isn't a batch error) — those are still checked afterward.
+      const before = await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?')
+        .bind(body.cityId).first<PlaceRow>();
+      // KAN-609: the steps publish their own export, a new version of the build
+      // they ran on (`basedOn`). It replaces only that build: a newer one stays.
+      const basedOn = body.stepsDone === true && typeof body.basedOn === 'string' && body.basedOn !== ''
+        ? body.basedOn : null;
       const [placeResult, buildLogResult] = await env.REGISTRY_DB.batch([
         env.REGISTRY_DB.prepare(
           `UPDATE place SET status = 'mapped', build_id = ?, mapped_at = ?,
+             last_failure_stage = NULL, last_failure_error = NULL, last_failed_at = NULL,
              min_lat = COALESCE(?, min_lat), max_lat = COALESCE(?, max_lat),
              min_lng = COALESCE(?, min_lng), max_lng = COALESCE(?, max_lng)
-           WHERE place_id = ?`,
+           WHERE place_id = ? AND (? IS NULL OR build_id = ?)`,
         ).bind(
           body.buildId, now,
           hasExtent ? body.minLat : null, hasExtent ? body.maxLat : null,
           hasExtent ? body.minLng : null, hasExtent ? body.maxLng : null,
-          body.cityId,
+          body.cityId, basedOn, basedOn,
         ),
         env.REGISTRY_DB.prepare(
           "UPDATE build_log SET status = 'ready', finished_at = ?, rows_loaded = ?, rows_skipped = ?, raw_extract_r2_key = COALESCE(?, raw_extract_r2_key) WHERE build_id = ? AND place_id = ?",
@@ -2405,6 +3083,12 @@ export default {
           typeof body.r2Key === 'string' && body.r2Key.trim() !== '' ? body.r2Key : null,
           body.buildId, body.cityId,
         ),
+        // KAN-609: a town just made ready is owed its steps until they report
+        // in. Written with 'mapped', so a ready town is never left without it.
+        ...(before && before.status !== 'mapped' && body.stepsDone !== true ? [
+          env.REGISTRY_DB.prepare('INSERT OR IGNORE INTO town_event (event_id, sent_at) VALUES (?, ?)')
+            .bind(`steps-owed:${body.cityId}`, now),
+        ] : []),
       ]);
 
       // KAN-428: the load that just finished re-inserted every POI the new
@@ -2417,11 +3101,44 @@ export default {
       // leaving resurrected rows served would be the worse failure.
       await sweepSuppressedPois(env.REGISTRY_DB);
 
+      if (placeResult.meta.changes !== 1 && basedOn && before) {
+        // A newer build replaced the one the steps ran on. Its pointer stays;
+        // this export goes, and the steps run again on the newer build (each
+        // finished step is skipped, so only the export is made again).
+        await env.POI_EXPORTS.delete(`exports/${body.cityId}/${body.buildId}.sqlite`).catch(() => {});
+        await dispatchNext(env, ctx);
+        return json({ ok: true, superseded: true });
+      }
       if (placeResult.meta.changes !== 1) {
         // Silent no-op success previously masked a bad cityId (typo, unknown
         // Place) — the build pipeline would report success while coverage
         // stayed stuck in 'mapping' forever with nothing to explain why.
         return json({ error: `no place row matched cityId '${body.cityId}'` }, 404);
+      }
+      if (body.stepsDone === true) {
+        await env.REGISTRY_DB.prepare('DELETE FROM town_event WHERE event_id = ?').bind(`steps-owed:${body.cityId}`).run();
+      } else {
+        // KAN-609: the town is ready, so the rest of its country (or state) follows.
+        await startAreaImport(env, ctx, body.cityId).catch(error => {
+          console.warn('area import start failed', error instanceof Error ? error.message : 'unknown');
+        });
+        // KAN-610: one email to the owner, after the answer goes back. Not again
+        // for the steps' export, which is a new version of the same town.
+        await afterResponse(ctx, emailTownReady(env, body.cityId, body.buildId, now));
+      }
+      // KAN-605: Google's copy goes once the town has all of our data, steps included.
+      // If that cannot be read, the paid copy stays; its alarm still ends it.
+      if (!await stepsOwed(env, body.cityId).catch(() => true)) {
+        await env.TOWN_PLACES?.getByName(body.cityId).clear().catch(error => {
+          console.warn('town places clear failed', error instanceof Error ? error.message : 'unknown');
+        });
+      }
+      await dropReplacedExport(env, body.cityId, before?.build_id, body.buildId);
+      await dispatchNext(env, ctx);
+      // The phones waiting for this town are told when it is ready and when its
+      // steps are in.
+      if (before && (before.status !== 'mapped' || body.stepsDone === true)) {
+        await afterResponse(ctx, sendTownReady(env.FIREBASE_SERVICE_ACCOUNT, body.cityId));
       }
       if (buildLogResult.meta.changes !== 1) {
         // The place row already flipped to 'mapped' above — don't roll that
@@ -2429,6 +3146,16 @@ export default {
         // predates this table). Surface it, don't fail the whole request.
         return json({ ok: true, warning: `no build_log row matched buildId '${body.buildId}' for cityId '${body.cityId}'` });
       }
+      return json({ ok: true });
+    }
+
+    // KAN-609: the database is full, so an area import stopped. Tell the owner.
+    if (url.pathname === '/internal/area-import-stopped' && request.method === 'POST') {
+      const internalAuthError = authenticateInternal(request, env);
+      if (internalAuthError) return internalAuthError;
+      const body = await request.json<{ scope?: unknown }>().catch(() => null);
+      if (typeof body?.scope !== 'string' || !body.scope) return json({ error: 'scope is required' }, 400);
+      await afterResponse(ctx, emailImportStopped(env, body.scope, new Date().toISOString()));
       return json({ ok: true });
     }
 
@@ -2442,6 +3169,33 @@ export default {
     // Place's last-good state untouched. No build_log row to close out
     // here — the Containers dashboard's own logs are the diagnosable
     // record for a failure this early.
+    // KAN-609: the steps stepped aside for a new town.
+    if (url.pathname === '/internal/steps-paused' && request.method === 'POST') {
+      const internalAuthError = authenticateInternal(request, env);
+      if (internalAuthError) return internalAuthError;
+      const body = await request.json<{ cityId?: unknown }>();
+      if (typeof body.cityId !== 'string' || body.cityId.trim() === '') {
+        return json({ error: 'cityId must be a non-empty string' }, 400);
+      }
+      await pauseSteps(env.REGISTRY_DB, body.cityId);
+      await dispatchNext(env, ctx);
+      return json({ ok: true });
+    }
+
+    // KAN-609: more of a town is in D1; the phones waiting for it are told.
+    if (url.pathname === '/internal/build-stage' && request.method === 'POST') {
+      const internalAuthError = authenticateInternal(request, env);
+      if (internalAuthError) return internalAuthError;
+      const body = await request.json<{ cityId?: unknown }>();
+      if (typeof body.cityId !== 'string' || body.cityId.trim() === '') {
+        return json({ error: 'cityId must be a non-empty string' }, 400);
+      }
+      await env.REGISTRY_DB.prepare('INSERT OR IGNORE INTO town_event (event_id, sent_at) VALUES (?, ?)')
+        .bind(`has-data:${body.cityId}`, new Date().toISOString()).run();
+      await afterResponse(ctx, sendTownReady(env.FIREBASE_SERVICE_ACCOUNT, body.cityId));
+      return json({ ok: true });
+    }
+
     if (url.pathname === '/internal/place-failed' && request.method === 'POST') {
       const internalAuthError = authenticateInternal(request, env);
       if (internalAuthError) return internalAuthError;
@@ -2460,6 +3214,8 @@ export default {
           error: typeof body.error === 'string' ? body.error.slice(0, 1_000) : 'unknown',
         });
       }
+      await releaseBuild(env.REGISTRY_DB, body.cityId).catch(() => {});
+      await releaseSteps(env.REGISTRY_DB, body.cityId).catch(() => {});
       const place = await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?')
         .bind(body.cityId).first<PlaceRow>();
       if (place && place.build_id === null) {
@@ -2467,6 +3223,17 @@ export default {
           "UPDATE place SET status = 'none' WHERE place_id = ? AND status = 'mapping'",
         ).bind(body.cityId).run();
       }
+      // KAN-610: the town keeps the step it stopped at, and the owner gets one email.
+      if (place) {
+        const failedAt = new Date().toISOString();
+        const stage = typeof body.stage === 'string' && body.stage.trim() !== '' ? body.stage : 'unknown';
+        await recordTownFailure(env.REGISTRY_DB, body.cityId, stage, typeof body.error === 'string' ? body.error : null, failedAt);
+        // A ready town's steps are retried until they work: one email, not one a try.
+        const event = place.status === 'mapped' && stage.startsWith('step_') ? `build:${place.build_id}` : undefined;
+        await afterResponse(ctx, emailTownFailed(env, body.cityId, stage, failedAt, event));
+      }
+      // Only now: the failure is recorded, so the retry gate sees this try.
+      await dispatchNext(env, ctx);
       return json({ ok: true });
     }
 
@@ -3511,10 +4278,28 @@ export default {
         timings.candidateCounts,
         timings.resultCount,
       );
+      if (place?.status !== 'mapped') {
+        // Never waited for, and never allowed to fail the search.
+        ctx?.waitUntil(startTownInImportedArea(env, ctx, lat, lng).catch(error => {
+          console.warn('town in imported area failed', error instanceof Error ? error.message : 'unknown');
+        }));
+      }
       return jsonWithServerTiming(
         { results, placeName: areaNameForClient(place) },
         { d1: timings.d1Ms, filter: timings.filterMs, total: totalMs },
       );
+    }
+
+    // POST /poi/area — the places inside a circle, a few geohash cells at a
+    // time, for the Trip planner's offline area (KAN-600). The answer is the
+    // nearby search's served set; `nextCursor` names where the next request
+    // starts and is null on the last page.
+    if (url.pathname === '/poi/area' && request.method === 'POST') {
+      const limited = await enforceUserRateLimit(caller, env.POI_AREA_RATE_LIMITER, 'poiArea');
+      if (limited) return limited;
+      const parsed = parseAreaBody(await request.json().catch(() => null));
+      if (parsed instanceof Response) return parsed;
+      return json(await queryAreaPoiDb(env.REGISTRY_DB, parsed.lat, parsed.lng, parsed.radius, parsed.types, parsed.cursor));
     }
 
     // POST /poi/areas — which areas near a point hold the chosen place types close
@@ -3575,7 +4360,12 @@ export default {
       if (parsed instanceof Response) return parsed;
       const { lat, lng } = parsed;
 
-      const place = await findPlace(env, lat, lng);
+      // KAN-605 — a phone holding a town's temporary places asks about that town
+      // by its id: the stored extent may not reach where the user stands.
+      const heldId = url.searchParams.get('placeId');
+      const place = heldId
+        ? await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?').bind(heldId).first<PlaceRow>()
+        : await findPlace(env, lat, lng);
       // The curated records live in D1, while the client-downloadable SQLite
       // build lives in R2. HEAD avoids transferring that build merely to tell
       // the user its exact download size.
@@ -3583,7 +4373,8 @@ export default {
         ? await env.POI_EXPORTS.head(`exports/${place.place_id}/${place.build_id}.sqlite`)
         : null;
       return json({
-        status: toApiStatus(place?.status ?? 'none'),
+        // A phone holding this town's Google places keeps them until the steps are in.
+        status: heldId && place && await keptCopy(env, place) ? 'building' : toApiStatus(place?.status ?? 'none'),
         placeId: place?.place_id ?? null,
         buildId: place?.build_id ?? null,
         exportBytes: exportObject?.size ?? null,
@@ -3649,11 +4440,13 @@ export default {
     if (url.pathname === '/coverage/request' && request.method === 'POST') {
       const limited = await enforceUserRateLimit(caller, env.COVERAGE_REQUEST_RATE_LIMITER, 'requestCoverage');
       if (limited) return limited;
-      const body = await request.json<{ lat: number; lng: number }>().catch(() => null);
+      const body = await request.json<{ lat: number; lng: number; types?: unknown }>().catch(() => null);
       if (!body || typeof body.lat !== 'number' || typeof body.lng !== 'number') {
         return json({ error: 'lat/lng required' }, 400);
       }
       const { lat, lng } = body;
+      // KAN-624 — whether this phone may start a new town and get Google's first answer.
+      const phone = await phoneGate(env, caller, (body as { phone?: unknown }).phone);
       if (!Number.isFinite(lat) || lat < -90 || lat > 90) {
         return json({ error: 'lat must be a finite number between -90 and 90' }, 400);
       }
@@ -3668,12 +4461,12 @@ export default {
         // startPlaceMapping; that only applies to the 'none'/byStableId
         // branches below.
         await bumpCoverageDemand(env, existing);
-        return respondCoverageRequest(existing);
+        return answerCoverage(env, caller, existing, body.types, lat, lng, await phone.google(existing.place_id));
       }
 
       const geo = env.NOMINATIM_RESOLVER
-        ? await env.NOMINATIM_RESOLVER.getByName('global').resolve(lat, lng)
-        : await resolvePlaceIdentityDirect(lat, lng);
+        ? await env.NOMINATIM_RESOLVER.getByName('global').resolve(coarse(lat), coarse(lng))
+        : await resolvePlaceIdentityDirect(coarse(lat), coarse(lng));
       if (!geo) {
         // Transport failure or an unresolvable point — genuinely unknown,
         // not a real Place. Don't fabricate a demand record without a
@@ -3694,10 +4487,21 @@ export default {
         .bind(geo.placeId).first<PlaceRow>();
       if (byStableId) {
         await bumpCoverageDemand(env, byStableId);
-        return respondCoverageRequest(await startPlaceMapping(env, ctx, byStableId));
+        // Only a request that would really start a build spends one of the phone's new towns.
+        if (await mappingWouldStart(env, byStableId) && !await phone.admit(lat, lng, byStableId.place_id)) {
+          return answerCoverage(env, caller, byStableId, body.types, lat, lng, false);
+        }
+        const current = await startPlaceMapping(env, ctx, byStableId, { lat, lng });
+        return answerCoverage(env, caller, current, body.types, lat, lng, await phone.google(byStableId.place_id));
       }
 
-      // Brand new Place. Budget guard: cap total not-yet-mapped ('none')
+      // Brand new Place. A phone that may not start one records no demand
+      // either, so it cannot fill the budget below for everyone else.
+      // A done country never builds, so asking there spends nothing.
+      const countryDone = !!geo.countryCode && await isCountryDone(env, geo.countryCode);
+      if (!countryDone && !await phone.admit(lat, lng, geo.placeId)) return respondCoverageRequest(null);
+
+      // Budget guard: cap total not-yet-mapped ('none')
       // demand rows so abuse (or a bug hammering distinct coords) can't
       // grow the place table unboundedly before KAN-354 exists to work any
       // of it off. Count-then-insert is best-effort under a concurrent
@@ -3732,18 +4536,20 @@ export default {
       // the extent the worker actually ingests.
       await env.REGISTRY_DB.prepare(
         `INSERT INTO place
-           (place_id, country_code, name, place_kind, status, request_count, first_requested_at, last_requested_at)
-         VALUES (?, ?, ?, ?, 'none', 1, ?, ?)
-         ON CONFLICT(place_id) DO UPDATE SET request_count = request_count + 1, last_requested_at = excluded.last_requested_at
+           (place_id, country_code, name, place_kind, status, request_count, first_requested_at, last_requested_at, region)
+         VALUES (?, ?, ?, ?, 'none', 1, ?, ?, ?)
+         ON CONFLICT(place_id) DO UPDATE SET request_count = request_count + 1, last_requested_at = excluded.last_requested_at,
+           region = COALESCE(place.region, excluded.region)
          WHERE status = 'none'`,
       ).bind(
-        geo.placeId, geo.countryCode, geo.name, geo.placeKind, now, now,
+        geo.placeId, geo.countryCode, geo.name, geo.placeKind, now, now, geo.region ?? null,
       ).run();
 
       const created = await env.REGISTRY_DB.prepare('SELECT * FROM place WHERE place_id = ?')
         .bind(geo.placeId).first<PlaceRow>();
       if (!created) return respondCoverageRequest(null);
-      return respondCoverageRequest(await startPlaceMapping(env, ctx, created));
+      const current = await startPlaceMapping(env, ctx, created, { lat, lng });
+      return answerCoverage(env, caller, current, body.types, lat, lng, await phone.google(created.place_id));
     }
 
     return json({ error: 'not found' }, 404);

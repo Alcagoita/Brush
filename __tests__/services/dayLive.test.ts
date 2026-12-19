@@ -3,7 +3,11 @@
  */
 import {
   arrivalFor,
+  dayHolding,
   endsAtHome,
+  firstFreeDate,
+  isTimeOver,
+  windowEnd,
   dayFirst,
   dayState,
   daysToClose,
@@ -115,12 +119,12 @@ describe('ending (AC 10)', () => {
     expect(daysToClose([live], '2026-12-07')).toHaveLength(1);
   });
 
-  it("does not end when the named window's hour passes while still there", () => {
-    jest.useFakeTimers().setSystemTime(new Date('2026-12-05T21:30:00'));
-    const morning = { ...live, window: 'morning' as const };
-    expect(dayState(morning, TODAY)).toBe('live');
-    expect(hasLeft(morning, TODAY, north(300))).toBe(false);
-    jest.useRealTimers();
+  it('an All day day does not end when an hour passes while still there (KAN-596: All day only)', () => {
+    const late = new Date(2026, 11, 5, 21, 30);
+    for (const allDay of [{ ...live, window: 'allDay' as const }, live]) {
+      expect(dayState(allDay, TODAY, late)).toBe('live');
+      expect(hasLeft(allDay, TODAY, north(300))).toBe(false);
+    }
   });
 
   it('keeps showing an ended day, after arriving, until the date it ended on changes', () => {
@@ -253,9 +257,98 @@ describe('past midnight (KAN-566)', () => {
     });
   });
 
-  it('the window never ends a day, and neither does midnight once arrived (AC 10)', () => {
-    const morning = { ...camping, window: 'morning' as const };
-    expect(dayState(morning, TODAY)).toBe('live');
-    expect(dayState(morning, SUNDAY)).toBe('live');
+  it('an All day day: no hour ends it, and neither does midnight once arrived (AC 10, KAN-596)', () => {
+    const allDay = { ...camping, window: 'allDay' as const };
+    expect(dayState(allDay, TODAY, new Date(2026, 11, 5, 23, 0))).toBe('live');
+    expect(dayState(allDay, SUNDAY, new Date(2026, 11, 6, 13, 0))).toBe('live');
+  });
+});
+
+// ─── KAN-596: timed days end when their time is over ────────────────────────
+
+describe('timed days (KAN-596)', () => {
+  const at = (h: number, m = 0, date = TODAY) => {
+    const [y, mo, d] = date.split('-').map(Number);
+    return new Date(y, mo - 1, d, h, m);
+  };
+  const SUNDAY = '2026-12-06';
+  const morning = day({ window: 'morning' });
+
+  it('ends at 13:00, 19:00 and midnight; All day, or no window, has no hour', () => {
+    expect(windowEnd(morning)).toEqual(at(13));
+    expect(windowEnd(day({ window: 'afternoon' }))).toEqual(at(19));
+    expect(windowEnd(day({ window: 'evening' }))).toEqual(at(0, 0, SUNDAY));
+    expect(windowEnd(day({ window: 'allDay' }))).toBeNull();
+    expect(windowEnd(day())).toBeNull();
+  });
+
+  it('a morning day arrived at: live at 12:59, over at 13:00, then closed into its memory', () => {
+    const arrived = { ...morning, arrivedAt: stamp(9 * 3_600_000) };
+    expect(dayState(arrived, TODAY, at(12, 59))).toBe('live');
+    expect(daysToClose([arrived], TODAY, at(12, 59))).toHaveLength(0);
+    expect(dayState(arrived, TODAY, at(13))).toBe('over');
+    expect(daysToClose([arrived], TODAY, at(13))).toHaveLength(1);
+    // Closed (endedAt set): its memory shows through the day.
+    const closed = { ...arrived, endedAt: stamp(13 * 3_600_000) };
+    expect(dayState(closed, TODAY, at(13, 5))).toBe('ended');
+    expect(shownDay([closed], TODAY, at(13, 5))?.id).toBe('o-1');
+  });
+
+  it('a morning day never arrived at: over after 13:00, closed with no memory', () => {
+    expect(dayState(morning, TODAY, at(12))).toBe('waiting');
+    expect(daysToClose([morning], TODAY, at(13, 1))).toHaveLength(1);
+    expect(shownDay([{ ...morning, endedAt: stamp(13 * 3_600_000) }], TODAY, at(13, 5))).toBeNull();
+  });
+
+  it('an afternoon day is live at 18:59 and over at 19:00; an All day one is live at both', () => {
+    const afternoon = day({ window: 'afternoon', arrivedAt: stamp(1) });
+    expect(dayState(afternoon, TODAY, at(18, 59))).toBe('live');
+    expect(dayState(afternoon, TODAY, at(19))).toBe('over');
+    const allDay = day({ window: 'allDay', arrivedAt: stamp(1) });
+    expect(dayState(allDay, TODAY, at(13))).toBe('live');
+    expect(dayState(allDay, TODAY, at(19))).toBe('live');
+  });
+
+  it('a timed day never runs past midnight; an All day one still does (KAN-566)', () => {
+    const evening = day({ window: 'evening', arrivedAt: stamp(1) });
+    expect(dayState(evening, TODAY, at(23, 59))).toBe('live');
+    expect(isTimeOver(evening, at(0, 0, SUNDAY))).toBe(true);
+    expect(dayState(evening, SUNDAY, at(0, 30, SUNDAY))).toBe('over');
+    expect(dayState(day({ arrivedAt: stamp(1) }), SUNDAY, at(0, 30, SUNDAY))).toBe('live');
+  });
+
+  it('a timed day whose hour passed is never arrived at', () => {
+    expect(arrivalFor([morning], TODAY, north(100), at(13))).toBeNull();
+    expect(arrivalFor([morning], TODAY, north(100), at(12))?.id).toBe('o-1');
+  });
+});
+
+describe('one day per date (KAN-596)', () => {
+  const at = (h: number) => new Date(2026, 11, 5, h);
+  const SATURDAY = '2026-12-12';
+
+  it('a live or waiting day holds its date; an ended one, or one whose hour passed, frees it', () => {
+    const live = day({ window: 'morning', arrivedAt: stamp(1) });
+    expect(dayHolding([live], TODAY, TODAY, at(11))?.id).toBe('o-1');
+    expect(dayHolding([live], TODAY, TODAY, at(13))).toBeNull();
+    expect(dayHolding([{ ...live, endedAt: stamp(2) }], TODAY, TODAY, at(11))).toBeNull();
+    expect(dayHolding([day({ date: SATURDAY })], SATURDAY, TODAY, at(11))?.id).toBe('o-1');
+    expect(dayHolding([day({ date: SATURDAY })], TODAY, TODAY, at(11))).toBeNull();
+  });
+
+  it('a day live past midnight holds only its own date', () => {
+    const yesterday = day({ date: '2026-12-04', arrivedAt: stamp(1, '2026-12-04') });
+    expect(dayState(yesterday, TODAY, at(10))).toBe('live');
+    expect(dayHolding([yesterday], TODAY, TODAY, at(10))).toBeNull();
+  });
+
+  it('never counts the day being edited', () => {
+    expect(dayHolding([day()], TODAY, TODAY, at(10), 'o-1')).toBeNull();
+  });
+
+  it('the first free date skips every held one', () => {
+    expect(firstFreeDate([], TODAY, at(10))).toBe(TODAY);
+    expect(firstFreeDate([day()], TODAY, at(10))).toBe('2026-12-06');
+    expect(firstFreeDate([day(), day({ id: 'o-2', date: '2026-12-06' })], TODAY, at(10))).toBe('2026-12-07');
   });
 });

@@ -7,6 +7,8 @@
  * the back button must always navigate to Calendar, not goBack().
  */
 
+import { COPY } from '../../src/constants/copy';
+import { formatDateShort } from '../../src/utils/date';
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
@@ -56,6 +58,7 @@ jest.mock('../../src/components/AppIcon', () => ({
 }));
 
 import PlacesIKnowScreen from '../../src/screens/PlacesIKnowScreen';
+import * as dialog from '../../src/services/dialog';
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -149,7 +152,7 @@ describe('PlacesIKnowScreen — trip edit actions (KAN-266)', () => {
     render(<PlacesIKnowScreen />);
     fireEvent.press(screen.getByText('Edit dates'));
 
-    expect(mockNavigate).toHaveBeenCalledWith('TripPlanner', { editTripId: 'trip-1', initialStep: 'dates' });
+    expect(mockNavigate).toHaveBeenCalledWith('TripPlanner', { editTripId: 'trip-1', initialStep: 'dates', doneReturnTo: 'PlacesIKnow' });
   });
 
   it('opens the radius editor for regular trips', () => {
@@ -172,7 +175,7 @@ describe('PlacesIKnowScreen — trip edit actions (KAN-266)', () => {
     expect(screen.getByText('Edit dates')).toBeTruthy();
     fireEvent.press(screen.getByText('Edit area size'));
 
-    expect(mockNavigate).toHaveBeenCalledWith('TripPlanner', { editTripId: 'trip-1', initialStep: 'radius' });
+    expect(mockNavigate).toHaveBeenCalledWith('TripPlanner', { editTripId: 'trip-1', initialStep: 'radius', doneReturnTo: 'PlacesIKnow' });
   });
 });
 
@@ -195,6 +198,17 @@ describe('PlacesIKnowScreen — cancel/forget delete-confirm copy (KAN-251)', ()
     mockDeleteTrip.mockClear();
   });
 
+  it('promises a dated trip\'s places until its end date, not the grace days (KAN-587)', () => {
+    setupTrips([{
+      id: 'trip-1', destination: 'Faro', placeRef: 'p1', centerLat: 0, centerLng: 0, areaRadius: 5_000,
+      cacheAreaId: 'ta_1', startDate: '2026-12-20', endDate: '2026-12-23',
+      expiresAt: new Date('2026-12-28T00:00:00').getTime(), createdAt: {} as unknown,
+    }]);
+    render(<PlacesIKnowScreen />);
+    expect(screen.getByText(new RegExp(COPY.tripPlanner.tripRowKnownUntil(formatDateShort('2026-12-23'))))).toBeTruthy();
+    expect(screen.queryByText(new RegExp(formatDateShort('2026-12-28')))).toBeNull();
+  });
+
   it('an upcoming/active trip\'s delete confirm reads "Not going anymore" throughout — never "forget"', () => {
     setupTrips([{
       id: 'trip-1', destination: 'Faro', placeRef: 'p1',
@@ -203,21 +217,17 @@ describe('PlacesIKnowScreen — cancel/forget delete-confirm copy (KAN-251)', ()
       createdAt: {} as unknown,
     }]);
 
-    const alertSpy = jest
-      .spyOn(require('react-native').Alert, 'alert')
-      .mockImplementation(() => {});
+    const dialogSpy = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
 
     render(<PlacesIKnowScreen />);
     fireEvent.press(screen.getByLabelText('Delete Faro'));
 
-    expect(alertSpy).toHaveBeenCalledWith(
-      'Not going to Faro anymore?',
-      "I'll stop preparing for this trip.",
-      expect.arrayContaining([
-        expect.objectContaining({ text: 'Not going anymore', style: 'destructive' }),
-      ]),
-    );
-    alertSpy.mockRestore();
+    expect(dialogSpy).toHaveBeenCalledWith({
+      title: 'Not going to Faro anymore?',
+      body: "I'll stop preparing for this trip.",
+      actions: expect.arrayContaining([expect.objectContaining({ label: 'Not going anymore' })]),
+    });
+    dialogSpy.mockRestore();
   });
 
   it('an off-grid window keeps the original "Forget it" copy, unaffected', () => {
@@ -229,21 +239,17 @@ describe('PlacesIKnowScreen — cancel/forget delete-confirm copy (KAN-251)', ()
       createdAt: {} as unknown,
     }]);
 
-    const alertSpy = jest
-      .spyOn(require('react-native').Alert, 'alert')
-      .mockImplementation(() => {});
+    const dialogSpy = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
 
     render(<PlacesIKnowScreen />);
     fireEvent.press(screen.getByLabelText('Delete this area'));
 
-    expect(alertSpy).toHaveBeenCalledWith(
-      'Forget this area?',
-      "I'll stop recognizing places there. You can always learn it again later.",
-      expect.arrayContaining([
-        expect.objectContaining({ text: 'Forget it', style: 'destructive' }),
-      ]),
-    );
-    alertSpy.mockRestore();
+    expect(dialogSpy).toHaveBeenCalledWith({
+      title: 'Forget this area?',
+      body: "I'll stop recognizing places there. You can always learn it again later.",
+      actions: expect.arrayContaining([expect.objectContaining({ label: 'Forget it' })]),
+    });
+    dialogSpy.mockRestore();
   });
 
   it('calls deleteTrip when the destructive action is confirmed', () => {
@@ -255,18 +261,36 @@ describe('PlacesIKnowScreen — cancel/forget delete-confirm copy (KAN-251)', ()
     };
     setupTrips([trip]);
 
-	    const alertSpy = jest
-	      .spyOn(require('react-native').Alert, 'alert')
-	      .mockImplementation((...args: unknown[]) => {
-	        const buttons = args[2] as Array<{ style?: string; onPress?: () => void }> | undefined;
-	        const destructive = buttons?.find(b => b.style === 'destructive');
-	        destructive?.onPress?.();
-	      });
+    const dialogSpy = jest
+      .spyOn(dialog, 'showDialog')
+      .mockImplementation(({ actions }) => {
+        actions.find(a => a.label === 'Not going anymore')?.onPress?.();
+      });
 
     render(<PlacesIKnowScreen />);
     fireEvent.press(screen.getByLabelText('Delete Faro'));
 
     expect(mockDeleteTrip).toHaveBeenCalledWith(trip);
-    alertSpy.mockRestore();
+    dialogSpy.mockRestore();
+  });
+});
+
+describe('PlacesIKnowScreen — the things for a trip (KAN-602)', () => {
+  const rows = (endDate: string) => mockUsePlacesIKnow.mockReturnValue({
+    loading: false, habitatSizeBytes: 0, refresh: jest.fn(), refreshingTripId: null, refreshTrip: jest.fn(), deleteTrip: jest.fn(),
+    trips: [{ id: 't1', destination: 'Faro', cacheAreaId: 'a1', startDate: '2000-01-01', endDate, expiresAt: 1 }],
+  });
+
+  it('opens them from the trip row', () => {
+    rows('2999-01-01');
+    const { getByText } = render(<PlacesIKnowScreen />);
+    fireEvent.press(getByText(COPY.tripThings.entry));
+    expect(mockNavigate).toHaveBeenCalledWith('TripThings', { tripId: 't1' });
+  });
+
+  it('is not offered once the trip is finished', () => {
+    rows('2000-01-02');
+    const { queryByText } = render(<PlacesIKnowScreen />);
+    expect(queryByText(COPY.tripThings.entry)).toBeNull();
   });
 });

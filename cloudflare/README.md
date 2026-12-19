@@ -282,6 +282,32 @@ Two operational notes:
   back. There is no `build_id` sweep in the loader today despite what
   `schema.sql`'s header comment describes; do not rely on one.
 
+### Owner's places page setup (KAN-610)
+
+The page lives on the website at `https://brushaway.app/places-admin`; its data
+comes from this Worker under `/places-admin/api/*`, behind the same Cloudflare
+Access login as the review page and checked by the same function
+(`verifyManualPoiAdmin`: `ACCESS_TEAM_DOMAIN`, `ACCESS_REVIEW_AUD`,
+`MANUAL_POI_ADMIN_EMAILS`). In order:
+
+1. Apply `migrations/0135_kan610_places_admin.sql` to `brush-poi-registry`.
+2. Add `brushaway.app/places-admin*` as a public hostname of the existing
+   review Access application (same policy, so the same audience).
+3. Add a Worker route `brushaway.app/places-admin/api/*` → this Worker.
+4. `wrangler secret put OWNER_EMAIL` — the owner's address, which must be a
+   verified Email Routing destination. The `EMAIL` binding in
+   `wrangler.jsonc` sends only from `places@brushaway.app`. Without the
+   secret no email is sent and nothing else changes.
+5. Deploy this Worker, then the website.
+
+Emails: one when a town built by its own Overture build is ready, one when a
+town's build stops (`/internal/place-failed` or a failed
+`/internal/build-complete`). `town_event` keeps each event once, so a retried
+callback sends nothing.
+
+Big shopping centres use the outlines in `extraction/mall_lists/footprints.json`
+only; new towns get outlines with KAN-609.
+
 ### Known gaps in this token's permissions
 
 This Cloudflare API token **cannot** manage DNS records or Worker Routes on

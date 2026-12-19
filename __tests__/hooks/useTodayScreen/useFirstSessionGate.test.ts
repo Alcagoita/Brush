@@ -14,7 +14,7 @@ jest.mock('../../../src/services/firestore', () => ({
 }));
 
 import { renderHook, waitFor } from '@testing-library/react-native';
-import { useFirstSessionGate } from '../../../src/hooks/useTodayScreen/useFirstSessionGate';
+import { useFirstSessionGate, useFirstSessionState } from '../../../src/hooks/useTodayScreen/useFirstSessionGate';
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -70,5 +70,23 @@ describe('useFirstSessionGate', () => {
     // No assertion needed beyond "doesn't throw" — the cancelled guard
     // prevents a setState-after-unmount warning/crash.
     await Promise.resolve();
+  });
+});
+
+describe('useFirstSessionState (KAN-508)', () => {
+  it('is unknown until the read answers, then carries the user it read', async () => {
+    mockGetUser.mockResolvedValue({ firstSessionSeenAt: { seconds: 1 }, lanternHintOpens: 2 });
+    const { result } = renderHook(() => useFirstSessionState('u1'));
+    expect(result.current.known).toBe(false);
+    await waitFor(() => expect(result.current.known).toBe(true));
+    expect(result.current.isFirstSession).toBe(false);
+    expect(result.current.user?.lanternHintOpens).toBe(2);
+  });
+
+  it('stays unknown when the read fails', async () => {
+    mockGetUser.mockRejectedValue(new Error('offline'));
+    const { result } = renderHook(() => useFirstSessionState('u1'));
+    await waitFor(() => expect(mockGetUser).toHaveBeenCalled());
+    expect(result.current.known).toBe(false);
   });
 });

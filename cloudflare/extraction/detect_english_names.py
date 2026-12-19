@@ -162,7 +162,8 @@ def english_place_words(name):
         if not present:
             continue
         counterpart = fold(portuguese)
-        if counterpart in folded:
+        # A whole word: `museu` sits inside `museum` and is not Portuguese there.
+        if re.search(rf'(?<![a-z0-9]){re.escape(counterpart)}(?![a-z0-9])', folded):
             continue  # `Igreja … Church` is already carrying its own name
         hits.append(english)
     return sorted(hits), words

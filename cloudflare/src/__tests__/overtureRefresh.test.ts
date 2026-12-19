@@ -150,6 +150,7 @@ describe('KAN-474 — the place-name choices a country offers', () => {
   });
 
   it('a country we do not serve has none recorded', () => {
+    expect(countryLanguages('ES')).toEqual(['es']);
     expect(countryLanguages('CA')).toEqual([]);
     expect(countryLanguages(null)).toEqual([]);
     expect(countryLanguages(undefined)).toEqual([]);

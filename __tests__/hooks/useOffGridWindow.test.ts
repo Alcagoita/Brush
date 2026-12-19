@@ -33,7 +33,7 @@ jest.mock('../../src/services/firestore', () => ({
 
 const mockDownloadTripArea = jest.fn();
 jest.mock('../../src/services/tripDownload', () => ({
-  downloadTripArea: (...args: unknown[]) => mockDownloadTripArea(...args),
+  downloadTripAreaWithCloudflare: (...args: unknown[]) => mockDownloadTripArea(...args),
   TRIP_RADIUS_PRESETS: [
     { key: 'town', radiusMeters: 5_000 },
     { key: 'town_and_around', radiusMeters: 15_000 },

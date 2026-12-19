@@ -59,6 +59,11 @@ const AMBIGUOUS_FOOD_ALIASES = new Set([
   'hamburger',
   'hamburguer',
   'hamburgueres',
+  'hamburguesa',
+  'hamburguesas',
+  'barbacoa',
+  'parrilla',
+  'chino',
 ]);
 
 function compact(value: string): string {

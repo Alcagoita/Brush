@@ -31,6 +31,7 @@ function base() {
 }
 function makeState(over: Partial<ReturnType<typeof base>> = {}) { return { ...base(), ...over }; }
 
+jest.mock('../../src/services/habitatCache', () => ({ tripAreaOnPhone: () => true }));
 jest.mock('../../src/hooks/usePlaces', () => ({ usePlaces: () => mockReturn }));
 jest.mock('../../src/theme', () => ({
   useTheme: () => ({
@@ -43,7 +44,8 @@ jest.mock('../../src/theme', () => ({
 }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 const mockNavigate = jest.fn();
-jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate: mockNavigate, goBack: jest.fn() }), useIsFocused: () => true }));
+let mockRouteParams: { tab?: 'trips' } | undefined;
+jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate: mockNavigate, goBack: jest.fn() }), useRoute: () => ({ params: mockRouteParams }), useIsFocused: () => true }));
 jest.mock('@react-navigation/native-stack', () => ({}));
 jest.mock('../../src/components/AppIcon', () => ({
   ChevronLeftIcon: () => null, PlusIcon: () => null, StarIcon: () => null, RefreshIcon: () => null,
@@ -55,9 +57,12 @@ jest.mock('../../src/components/NewTaskSheetHost', () => () => null);
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({ getAuth: () => ({ currentUser: { uid: 'u1' } }) }));
 jest.mock('../../src/services/firestore', () => ({ getCategories: jest.fn().mockResolvedValue([]) }));
 
-import { Alert } from 'react-native';
 import PlacesScreen from '../../src/screens/PlacesScreen';
+import { act } from '@testing-library/react-native';
+import { useFavouriteCallStore } from '../../src/store/favouriteCallStore';
+import { brandKey } from '../../src/services/places';
 import { useNewTaskSheetStore } from '../../src/store/newTaskSheetStore';
+import * as dialog from '../../src/services/dialog';
 
 const trip = (id: string, destination: string, startDate?: string, endDate?: string) =>
   ({ id, destination, startDate, endDate, kind: 'trip', cacheAreaId: id } as unknown as never);
@@ -78,6 +83,18 @@ describe('PlacesScreen — tabs', () => {
     expect(screen.queryByText(COPY.places.sectionWhereBeen)).toBeNull();
 
     fireEvent.press(screen.getByText(COPY.places.tabTrips));
+    expect(screen.getByText(COPY.places.sectionWhereBeen)).toBeTruthy();
+    expect(screen.queryByText(COPY.places.sectionFavourites)).toBeNull();
+  });
+});
+
+describe('PlacesScreen — opened on the Trips tab (KAN-507)', () => {
+  afterEach(() => { mockRouteParams = undefined; });
+
+  it("opens on Trips when Today's trip row asks for it", () => {
+    mockReturn = makeState();
+    mockRouteParams = { tab: 'trips' };
+    render(<PlacesScreen />);
     expect(screen.getByText(COPY.places.sectionWhereBeen)).toBeTruthy();
     expect(screen.queryByText(COPY.places.sectionFavourites)).toBeNull();
   });
@@ -205,16 +222,22 @@ describe('PlacesScreen — days out in the Trips tab (KAN-417)', () => {
     expect(screen.getAllByText(COPY.places.nextUp)).toHaveLength(1);
   });
 
-  it('"Going somewhere?" opens the add sheet on its Go out tab, never the trip planner (AC 4)', () => {
+  it('"Going somewhere?" under the list opens the trip planner, never the Go out sheet (KAN-597)', () => {
     mockReturn = makeState({ waitingDays: [day('Belém', '2026-12-12')] });
     render(<PlacesScreen />);
     goToTrips();
     fireEvent.press(screen.getByText(COPY.places.tripsAddAction));
-    const state = useNewTaskSheetStore.getState();
-    expect(state.visible).toBe(true);
-    expect(state.tab).toBe('goOut');
-    expect(state.editOutingId).toBeUndefined();
-    expect(mockNavigate).not.toHaveBeenCalledWith('TripPlanner', expect.anything());
+    expect(mockNavigate).toHaveBeenCalledWith('TripPlanner', { doneReturnTo: 'Places' });
+    expect(useNewTaskSheetStore.getState().visible).toBe(false);
+  });
+
+  it('"Going somewhere?" in the empty state opens the trip planner too (KAN-597)', () => {
+    mockReturn = makeState({});
+    render(<PlacesScreen />);
+    goToTrips();
+    fireEvent.press(screen.getByText(COPY.places.tripsAddAction));
+    expect(mockNavigate).toHaveBeenCalledWith('TripPlanner', { doneReturnTo: 'Places' });
+    expect(useNewTaskSheetStore.getState().visible).toBe(false);
   });
 
   it('a tap on a waiting day opens the Go out tab editing that day (AC 14)', () => {
@@ -225,9 +248,9 @@ describe('PlacesScreen — days out in the Trips tab (KAN-417)', () => {
     expect(useNewTaskSheetStore.getState()).toMatchObject({ visible: true, tab: 'goOut', editOutingId: 'Belém' });
   });
 
-  it('shows an unplanned memory like any other, and a long press forgets it (AC 6, AC 7)', () => {
+  it('shows an unplanned memory like any other, closed until tapped, and its × forgets it (AC 6, AC 7)', () => {
     const forgetDay = jest.fn();
-    const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    const showDialog = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
     const memory = day('Cascais', '2026-11-22', { arrivedAt: stamp, endedAt: stamp, unplanned: true });
     mockReturn = makeState({
       pastDayGroups: [{ year: '2026', outings: [memory] }],
@@ -237,18 +260,20 @@ describe('PlacesScreen — days out in the Trips tab (KAN-417)', () => {
     render(<PlacesScreen />);
     goToTrips();
     expect(screen.getByTestId('past-day-Cascais')).toBeTruthy();
+    expect(screen.queryByText(COPY.dayMemory.brushed(1))).toBeNull();
+    fireEvent.press(screen.getByTestId('day-card-head'));
     expect(screen.getByText(COPY.dayMemory.brushed(1))).toBeTruthy();
     // The memory can be sent as a picture (KAN-531).
     expect(screen.getByLabelText(COPY.dayMemory.sendA11y)).toBeTruthy();
-    // One target: screen readers hear what the memory says (review).
-    expect(screen.getByTestId('day-card').props.accessibilityLabel).toContain(COPY.dayMemory.brushed(1));
 
-    fireEvent(screen.getByTestId('day-card'), 'longPress');
-    expect(alert).toHaveBeenCalledWith(COPY.places.forgetTripTitle('Cascais'), COPY.places.forgetTripBody, expect.any(Array));
-    const buttons = alert.mock.calls[0][2] as Array<{ text: string; onPress?: () => void }>;
-    buttons.find(b => b.text === COPY.places.forgetDayConfirm)?.onPress?.();
+    fireEvent.press(screen.getByLabelText(COPY.places.forgetA11y('Cascais')));
+    expect(showDialog).toHaveBeenCalledWith(expect.objectContaining({
+      title: COPY.places.forgetTripTitle('Cascais'),
+      body: COPY.places.forgetTripBody,
+    }));
+    showDialog.mock.calls[0][0].actions.find(a => a.label === COPY.places.forgetDayConfirm)?.onPress?.();
     expect(forgetDay).toHaveBeenCalledWith(memory);
-    alert.mockRestore();
+    showDialog.mockRestore();
   });
 
   it('shows no radius, area size or download figure for a day (AC 8)', () => {
@@ -268,5 +293,35 @@ describe('PlacesScreen — days out in the Trips tab (KAN-417)', () => {
     goToTrips();
     expect(screen.getByText("Tell me where you're going and I'll get to know it first.")).toBeTruthy();
     expect(screen.getByText(COPY.places.tripsAddAction)).toBeTruthy();
+  });
+});
+
+describe('PlacesScreen — the favourite close by (KAN-620)', () => {
+  const call = (name: string) => ({ key: brandKey('cafe', name), name, poiType: 'cafe', lat: 1, lng: 2, closeMin: null });
+  beforeEach(() => {
+    mockReturn = makeState({ favourites: [
+      { poiType: 'cafe', name: 'Starbucks', taught: true, id: 'a' },
+      { poiType: 'cafe', name: 'Delta', taught: true, id: 'b' },
+    ] });
+  });
+  afterEach(() => { act(() => useFavouriteCallStore.getState().publish(null, () => {})); });
+
+  it('opens the sheet for the call, and a different call takes it away', () => {
+    act(() => useFavouriteCallStore.getState().publish(call('Starbucks'), jest.fn()));
+    render(<PlacesScreen />);
+    fireEvent.press(screen.getByTestId('place-row-close-by'));
+    expect(screen.getByTestId('favourite-near-sheet')).toBeTruthy();
+    act(() => useFavouriteCallStore.getState().publish(call('Delta'), jest.fn()));
+    expect(screen.queryByTestId('favourite-near-sheet')).toBeNull();
+  });
+
+  it('"Not today" ends the call it was opened for', () => {
+    const dismiss = jest.fn();
+    act(() => useFavouriteCallStore.getState().publish(call('Starbucks'), dismiss));
+    render(<PlacesScreen />);
+    fireEvent.press(screen.getByTestId('place-row-close-by'));
+    fireEvent.press(screen.getByTestId('favourite-near-not-today'));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('favourite-near-sheet')).toBeNull();
   });
 });

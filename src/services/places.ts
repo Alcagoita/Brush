@@ -30,7 +30,7 @@ export interface SplitPlaces {
 }
 
 /** Case/space-insensitive brand identity within a POI type. */
-function brandKey(poiType: string, name: string): string {
+export function brandKey(poiType: string, name: string): string {
   return `${poiType} ${name.trim().toLowerCase()}`;
 }
 

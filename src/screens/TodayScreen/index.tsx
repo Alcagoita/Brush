@@ -35,7 +35,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { ChevronRightIcon, NavigateIcon, PlusIcon } from '../../components/AppIcon';
+import { ChevronRightIcon, CloseIcon, NavigateIcon, PlusIcon, SuitcaseIcon, UsersIcon } from '../../components/AppIcon';
 import ScrRotatingNudge from '../../components/ScrRotatingNudge';
 import Animated from 'react-native-reanimated';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -48,6 +48,7 @@ import Header from '../../components/Header';
 import Lantern from '../../components/Lantern';
 import TaskRow from '../../components/TaskRow';
 import NearbyCard from '../../components/NearbyCard';
+import { nearbyCardHasContent } from '../../services/nearbyContent';
 import MallNearbyCard from '../../components/MallNearbyCard';
 import { useMallCard } from '../../hooks/useMallCard';
 import ErrandBundleCard from '../../components/ErrandBundleCard';
@@ -57,27 +58,40 @@ import DaySection from '../../components/day/DaySection';
 import DayCardRow from '../../components/day/DayCardRow';
 import FadeIn from '../../components/day/FadeIn';
 import { dayBeforeRow } from '../../services/dayBefore';
+import { comingUpWinner, resolveTripSoon } from '../../services/tripSoon';
+import { tripAreaOnPhone } from '../../services/habitatCache';
 import { useOutingDay } from '../../hooks/useOutingDay';
-import { useAwayHere } from '../../hooks/useAwayHere';
+import { useTripOffer } from '../../hooks/useTripOffer';
+import { useClusterRow } from '../../hooks/useClusterRow';
+import ClusterRow from '../../components/ClusterRow';
+import { clusterRowCoversFooter } from '../../services/clusterRow';
+import QuietRow from '../../components/QuietRow';
+import { pickQuietRow, quietSlotFreeFor, type QuietRowCandidate } from '../../services/quietRow';
+import { sharedInboxRow } from '../../services/sharedInboxRow';
 import { useUnplannedDay } from '../../hooks/useUnplannedDay';
+import { useTripTaskCleanup } from '../../hooks/useTripTaskCleanup';
 import { distanceFromHome } from '../../services/home';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
+import { useFavouriteCallStore } from '../../store/favouriteCallStore';
+import FavouriteNearSheet from '../../components/FavouriteNearSheet';
 import { RootStackParamList } from '../../navigation/AppNavigator';
 import { useTodayScreen } from '../../hooks/useTodayScreen';
+import { splitWantedToday } from '../../hooks/useTodayScreen/wantedToday';
 import { useLanternState } from '../../hooks/useLanternState';
+import { useLanternHint } from '../../hooks/useLanternHint';
+import { logTap } from '../../services/analytics';
 import { useAreaCoverageNotice } from '../../hooks/useAreaCoverageNotice';
 import { useBatterySaverActive } from '../../services/battery';
 import { useHighAccuracyUntil } from '../../services/highAccuracy';
 import { useHighAccuracyUpkeep } from '../../hooks/useHighAccuracyUpkeep';
-import { resolveLanternNotice } from '../../utils/lantern';
-import { consumeTasksDirty } from '../../services/taskMutationSignal';
+import { resolveLanternNotice, showDayOut } from '../../utils/lantern';
+import { useLanternCalls, useLanternCallShownLog } from '../../hooks/useLanternCalls';
+import { brandKey } from '../../services/places';
+import { typeLabel } from '../../services/placesFormat';
+import { consumePlacesDirty, consumeTasksDirty } from '../../services/taskMutationSignal';
 import { COPY } from '../../constants/copy';
-import { localDateISO } from '../../utils/date';
-import { restaurantTaskMatchesAnyPlace } from '../../services/restaurantFoodTypes';
-import { storeTaskMatchesAnyPlace } from '../../services/storeSubtypes';
-import { financialServiceTaskMatchesPlace } from '../../services/financialServiceKinds';
-import type { PlacesMap } from '../../services/proximity';
-import type { Task } from '../../types';
+import { formatDateShort, localDateISO } from '../../utils/date';
+import type { TripPlannerStart } from '../../hooks/useTripPlanner';
 import {
   SECTION_H_REST,
   buildEmptyMessages,
@@ -87,21 +101,12 @@ import {
   DEBUG_SIMPLE_ROWS,
   DEBUG_MINIMAL,
 } from './constants';
+import { taskHasNearbyPlace } from '../../services/nearbyContent';
 import { useCollapseAnimation } from './useCollapseAnimation';
 import { SkeletonRow } from './SkeletonRow';
 import { styles } from './styles';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Today'>;
-
-/** A task is nearby only when a nearby venue matches its selected subtype. */
-function taskHasNearbyPlace(task: Task, places: PlacesMap): boolean {
-  if (!task.poi) { return false; }
-  const nearbyPlaces = places[task.poi];
-  return !!nearbyPlaces?.length
-    && restaurantTaskMatchesAnyPlace(task, nearbyPlaces)
-    && storeTaskMatchesAnyPlace(task, nearbyPlaces)
-    && nearbyPlaces.some(place => financialServiceTaskMatchesPlace(task, place));
-}
 
 export default function TodayScreen() {
   const { palette, language } = useTheme();
@@ -121,15 +126,22 @@ export default function TodayScreen() {
     error,
     refresh,
     ensureCurrentDay,
+    currentDay,
+    trips,
+    firstSession,
     nearbyPoiType,
     poiPlaces,
     leisurePlaces,
     placeContext,
     learnedPlaces,
+    placesKnown,
+    lastBrushed,
+    refreshPlacesKnown,
     coords,
     permissionGranted,
     customCategories,
     inboxCount,
+    sharedInbox,
     socialUnreadCount,
     handleToggle,
     nearbyReady,
@@ -155,6 +167,8 @@ export default function TodayScreen() {
   const refreshAll = useCallback(async () => {
     await Promise.all([refresh(), reloadDays()]);
   }, [refresh, reloadDays]);
+  // KAN-601: trip tasks are brought in line with their trips when the app is opened.
+  useTripTaskCleanup(uid, coords != null, refreshAll);
   // The midnight and foreground refreshes re-read the list (a new tasks
   // array); the day's section follows them when the date changed.
   useEffect(() => { reloadIfNewDay(); }, [tasks, reloadIfNewDay]);
@@ -172,8 +186,10 @@ export default function TodayScreen() {
     if (!hasFocusedOnce.current) { hasFocusedOnce.current = true; return; }
     void ensureCurrentDay();
     if (consumeTasksDirty()) { void refreshAll(); } else { reloadIfNewDay(); }
+    // KAN-509 — a favourite starred or forgotten on the Places screen.
+    if (consumePlacesDirty()) { refreshPlacesKnown().catch(() => undefined); }
     lookUnplanned();
-  }, [ensureCurrentDay, refreshAll, reloadIfNewDay, lookUnplanned]));
+  }, [ensureCurrentDay, refreshAll, reloadIfNewDay, lookUnplanned, refreshPlacesKnown]));
 
   // ── New Task sheet open trigger ───────────────────────────────────────────────
   // Visibility lives in useNewTaskSheetStore, NOT screen state. `openSheet` is
@@ -189,6 +205,8 @@ export default function TodayScreen() {
 
   // ── Lantern — persistent place-familiarity header (KAN-301) ───────────────────
   const lanternState = useLanternState(placeContext, coords, permissionGranted);
+  // KAN-595 — what the Lantern draws; every rule below reads lanternState.
+  const lanternShown = showDayOut(lanternState, outingDay.state === 'live' ? outingDay.day?.destination ?? null : null);
   // KAN-349 — the other half of what the Lantern says about here: the zone
   // flexes to explain a building or degraded area, and the same hook owns the
   // re-check that keeps that explanation's promise.
@@ -197,12 +215,16 @@ export default function TodayScreen() {
   // KAN-521 — looks after an open high-accuracy window.
   useHighAccuracyUpkeep(uid);
   const highAccuracyOpen = useHighAccuracyUntil() != null;
-  const onLanternPill = useCallback(() => {
-    // Unset points at the home-address flow; every other state opens Places
-    // (KAN-304).
-    if (lanternState.kind === 'unset') { navigation.navigate('HomeAddress'); }
-    else { navigation.navigate('Places'); }
-  }, [lanternState.kind, navigation]);
+  // KAN-508 — the first-days hint: after the first session, a few opens, or
+  // until the first tap on the light.
+  const lanternResolved = lanternState.kind === 'home' || lanternState.kind === 'outside'
+    || lanternState.kind === 'mall' || lanternState.kind === 'trip';
+  const lanternHint = useLanternHint(uid, firstSession, lanternResolved);
+  const { onLanternTap } = lanternHint;
+  // KAN-509 — the light calls when it has news: a favourite close by, a new usual.
+  const lanternCalls = useLanternCalls({
+    uid, lantern: lanternState.kind, areaNotice, coords, nearby: poiPlaces, lastBrushed, places: placesKnown,
+  });
 
   // ── Task display order: undone first, done at bottom ─────────────────────────
   // Memoized so a nearby-data change (which leaves `tasks` untouched) doesn't
@@ -220,17 +242,21 @@ export default function TodayScreen() {
 
   // The day's things sit in its section, above the rest of the list — moved,
   // not hidden. Nearby and the mall card still get every task.
-  const listTasks = useMemo(
-    () => (dayId ? sortedTasks.filter(t => t.outingId !== dayId) : sortedTasks),
-    [sortedTasks, dayId],
+  // KAN-506: what the user set for today sits on top, under its own header;
+  // the rest stays in the FlatList. Nearby, isFar and One trip still read
+  // sortedTasks, every task.
+  const { wantedToday, rest: listTasks } = useMemo(
+    () => splitWantedToday(dayId ? sortedTasks.filter(t => t.outingId !== dayId) : sortedTasks, currentDay),
+    [sortedTasks, dayId, currentDay],
   );
   const openDay = useCallback(() => {
     if (dayId) { navigation.navigate('Day', { outingId: dayId }); }
   }, [navigation, dayId]);
 
-  // KAN-530 — the days before: the one quiet row, below Nearby, above the list.
-  // It is the only row that lives in this slot so far; each later one registers
-  // here, and the slot never shows more than one.
+  // ── The quiet-row slot (KAN-504): below Nearby, above the list, at most one
+  // row. Each row is a candidate; pickQuietRow decides in the one order kept in
+  // services/quietRow.ts.
+  // KAN-530 — the days before a day out.
   const upcomingDay = outingDay.upcoming;
   const upcomingRow = useMemo(() => {
     if (!upcomingDay) { return null; }
@@ -242,27 +268,179 @@ export default function TodayScreen() {
     if (upcomingDay) { useNewTaskSheetStore.getState().open({ tab: 'goOut', editOutingId: upcomingDay.id }); }
   }, [upcomingDay]);
 
-  // KAN-532 — next in the slot: the memory of a day nobody set up, then, far
-  // from home and outside a centre, what on the list can be done around here.
-  const unplannedRow = upcomingRow ? null : unplanned.row;
+  // KAN-507 — a learned trip that starts within three days. Shares the
+  // "coming up" level with the day out: the one starting first shows.
+  const tripSoon = useMemo(() => resolveTripSoon(trips, currentDay, tripAreaOnPhone), [trips, currentDay]);
+  const comingUp = comingUpWinner(upcomingRow?.date ?? null, tripSoon?.startDate ?? null);
+  const openTrips = useCallback(() => {
+    logTap('places_open', { via: 'trip_row' });
+    navigation.navigate('Places', { tab: 'trips' });
+  }, [navigation]);
+
+  // KAN-505 — a friend brushed a to-do your way: the highest in the slot.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
+  const friendRow = useMemo(() => sharedInboxRow(sharedInbox), [sharedInbox, language]);
+  const openSharedInbox = useCallback(() => navigation.navigate('SharedTaskInbox'), [navigation]);
+
+  // KAN-524 — far from home, outside a centre: "On a trip?" Second in the slot,
+  // right after the friend row. Its three answers go to the trip planner, which
+  // begins at the step the answer decides with this place already filled in.
+  const startTripPlanner = useCallback(
+    (params: { prefillStartDate: string; start: TripPlannerStart }) => navigation.push('TripPlanner', params),
+    [navigation],
+  );
+  const tripOffer = useTripOffer({
+    uid,
+    lantern: lanternState.kind,
+    areaName: lanternState.kind === 'outside' ? lanternState.cityName : null,
+    coords,
+    homeDistanceM: coords ? distanceFromHome(coords) : null,
+    trips,
+    // Until the gate knows, it is treated as the first session: no flash of the row.
+    firstSession: !firstSession.known || firstSession.isFirstSession,
+    // Go out has the day: the two never ask at once.
+    dayOutToday: outingDay.hasDayToday,
+    slotFree: quietSlotFreeFor('tripOffer', friendRow ? [{ kind: 'friend' }] : []),
+    startPlanner: startTripPlanner,
+  });
+
+  // KAN-532 — the memory of a day nobody set up.
+  const upperRows: QuietRowCandidate[] = [];
+  if (friendRow) { upperRows.push({ kind: 'friend' }); }
+  if (tripOffer) { upperRows.push({ kind: 'tripOffer' }); }
+  if (comingUp) { upperRows.push({ kind: 'comingUp' }); }
+  if (unplanned.row) { upperRows.push({ kind: 'unplannedDay' }); }
+  // KAN-504 — when Nearby is silent: the Lantern's line, and the cluster row.
+  // Read from this render's scan, the same rule the cards render from, never
+  // from their last effect report.
+  const nearbyShowsSomething = mallCard ? mallCard.rows.length > 0 : nearbyCardHasContent(sortedTasks, poiPlaces);
+  const cluster = useClusterRow({
+    coords,
+    nearbyReady,
+    lantern: lanternState.kind,
+    areaNotice: areaNotice != null,
+    tasks,
+    nearbySilent: !nearbyShowsSomething && !errandBundle,
+    learned: learnedPlaces,
+  });
+
+  // ── The one line under the word, and the light's press (KAN-508, KAN-509) ──
+  const lanternNotice = resolveLanternNotice({
+    areaNotice,
+    // Not while the user has asked me to look closely: I am not looking less.
+    batterySaver: batterySaver && !highAccuracyOpen,
+    nothingInCentre: mallCard?.nothingToSolve ?? false,
+    firstDaysHint: lanternHint.show && lanternResolved,
+    favouriteNear: lanternCalls.favourite != null,
+    newUsual: lanternCalls.usual != null,
+    nothingNear: cluster.sentence,
+    // KAN-616 — what matches close by is closed: say that, not "nothing".
+    closedNear: cluster.closedNear.size > 0,
+  });
+  const closedNearIds = cluster.closedNear;
+  const lanternCall = lanternNotice === 'favouriteNear' ? lanternCalls.favourite
+    : lanternNotice === 'newUsual' ? lanternCalls.usual
+      : null;
+  useLanternCallShownLog(lanternNotice, lanternCall ? brandKey(lanternCall.poiType, lanternCall.name) : null);
+  const lanternCallOn = lanternCall != null;
+  const { onLanternTap: onLanternCallTap, dismissFavourite } = lanternCalls;
+  // KAN-620 — the favourite the Lantern is calling about, shared with Places
+  // I know, and its sheet. The sheet closes by itself when the call ends.
+  const favouriteCall = lanternNotice === 'favouriteNear' ? lanternCalls.favourite : null;
+  // The sheet belongs to the call that opened it: a call that ends or is
+  // replaced takes its sheet with it, and the next one starts closed.
+  const [favouriteSheetKey, setFavouriteSheetKey] = useState<string | null>(null);
+  const notTodayFavourite = useCallback(() => {
+    setFavouriteSheetKey(null);
+    dismissFavourite();
+  }, [dismissFavourite]);
+  const favouriteCallKey = favouriteCall?.key ?? null;
+  useEffect(() => {
+    useFavouriteCallStore.getState().publish(favouriteCall, notTodayFavourite);
+  }, [favouriteCall, notTodayFavourite]);
+  useEffect(() => {
+    setFavouriteSheetKey(key => (key === favouriteCallKey ? key : null));
+  }, [favouriteCallKey]);
+  useEffect(() => () => { useFavouriteCallStore.getState().publish(null, () => {}); }, []);
+  const openFavouriteSheet = useCallback(() => {
+    logTap('favourite_near_open', { from: 'lantern' });
+    setFavouriteSheetKey(favouriteCallKey);
+  }, [favouriteCallKey]);
+  const onLanternPress = useCallback(() => {
+    // Unset's pill points at the home-address flow; in every other state the
+    // whole light opens Places (KAN-304, KAN-508).
+    if (lanternShown.kind === 'unset') { navigation.navigate('HomeAddress'); return; }
+    onLanternTap();
+    onLanternCallTap();
+    logTap('places_open', { via: lanternCallOn ? 'lantern_call' : 'lantern' });
+    navigation.navigate('Places');
+  }, [lanternShown.kind, navigation, onLanternTap, onLanternCallTap, lanternCallOn]);
+  const quietKind = pickQuietRow<QuietRowCandidate>([
+    ...upperRows,
+    cluster.row ? { kind: 'cluster' } : null,
+  ])?.kind ?? null;
+  const unplannedRow = quietKind === 'unplannedDay' ? unplanned.row : null;
   const markUnplannedOpened = unplanned.opened;
   const openUnplanned = useCallback(() => {
     if (!unplannedRow) { return; }
     markUnplannedOpened(unplannedRow.outing.id);
     navigation.navigate('Day', { outingId: unplannedRow.outing.id });
   }, [unplannedRow, markUnplannedOpened, navigation]);
-  const awayHere = useAwayHere({
-    lantern: lanternState.kind,
-    areaName: lanternState.kind === 'outside' ? lanternState.cityName : null,
-    homeDistanceM: coords ? distanceFromHome(coords) : null,
-    hasDayToday: outingDay.hasDayToday,
-    areaNotice: areaNotice != null,
-    coords,
-    tasks,
-    nearby: poiPlaces,
-    slotFree: !upcomingRow && !unplannedRow,
-  });
-  const awayRow = upcomingRow || unplannedRow ? null : awayHere;
+  // KAN-505 — also shown over the empty state: a to-do can be waiting with
+  // nothing yet on the list.
+  const friendRowView = useMemo(() => (quietKind === 'friend' && friendRow ? (
+    <FadeIn key="friend-row">
+      <QuietRow
+        testID="friend-row"
+        icon={<UsersIcon color={palette.muted} size={16} />}
+        title={friendRow.title}
+        subtitle={friendRow.subtitle}
+        trailing={<ChevronRightIcon color={palette.faint} size={14} strokeWidth={1.8} />}
+        a11yLabel={COPY.today.sharedRowA11y(friendRow.title, friendRow.subtitle)}
+        onPress={openSharedInbox}
+      />
+    </FadeIn>
+  ) : null), [quietKind, friendRow, palette, openSharedInbox]);
+  // KAN-524 — also over the empty state, like the friend row.
+  const tripOfferView = useMemo(() => (quietKind === 'tripOffer' && tripOffer ? (
+    <FadeIn key="trip-offer-row">
+      <QuietRow
+        testID="trip-offer-row"
+        icon={<SuitcaseIcon color={palette.muted} size={16} />}
+        title={tripOffer.line}
+        action={(
+          <Pressable
+            testID="trip-offer-dismiss"
+            style={styles.rowAction}
+            onPress={tripOffer.dismiss}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.tripOffer.dismissA11y}>
+            <CloseIcon color={palette.faint} size={14} />
+          </Pressable>
+        )}
+        a11yLabel={COPY.tripOffer.rowA11y(tripOffer.line)}
+        onPress={tripOffer.open}
+      />
+    </FadeIn>
+  ) : null), [quietKind, tripOffer, palette]);
+  // KAN-507 — like the friend row, also over the empty state.
+  const tripRowView = useMemo(() => (quietKind === 'comingUp' && comingUp === 'trip' && tripSoon ? (
+    <FadeIn key={`trip-soon-${tripSoon.id}`}>
+      <QuietRow
+        testID="trip-soon-row"
+        icon={<SuitcaseIcon color={palette.muted} size={16} />}
+        title={COPY.tripPlanner.tripUpcomingRowLabel(tripSoon.destination)}
+        subtitle={tripSoon.endDate
+          ? COPY.tripPlanner.tripUpcomingRowSubtitle(formatDateShort(tripSoon.endDate))
+          : COPY.tripPlanner.tripUpcomingRowSubtitleOpen}
+        trailing={<ChevronRightIcon color={palette.faint} size={14} strokeWidth={1.8} />}
+        a11yLabel={COPY.tripPlanner.tripSoonA11y(tripSoon.destination)}
+        onPress={openTrips}
+      />
+    </FadeIn>
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
+  ) : null), [quietKind, comingUp, tripSoon, palette, openTrips, language]);
+  const clusterRow = quietKind === 'cluster' ? cluster.row : null;
 
   // ── "One trip for all of these" entry row (KAN-281) ───────────────────────────
   // Pure sync check against data already in memory — no Firestore, no network,
@@ -281,12 +459,17 @@ export default function TodayScreen() {
   // Also needs a position to start the trip from (KAN-563): without one the
   // tap has nowhere to route from, and a row that does nothing when tapped
   // shouldn't be there at all.
+  //
+  // KAN-504: with the cluster row offering exactly the same tasks, the footer
+  // would be the same offer twice, so it steps aside. Covering more tasks, it
+  // is a different offer and stays.
   const oneTripVisible = useMemo(() => {
     if (!nearbyReady || !coords) { return false; }
     const eligible = sortedTasks.filter(t => !t.done && t.kind !== 'birthday' && t.poi);
     if (eligible.length < 2) { return false; }
+    if (clusterRowCoversFooter(clusterRow, eligible)) { return false; }
     return eligible.some(t => !taskHasNearbyPlace(t, poiPlaces));
-  }, [nearbyReady, coords, sortedTasks, poiPlaces]);
+  }, [nearbyReady, coords, sortedTasks, poiPlaces, clusterRow]);
 
   // Stable row-press handler — an inline arrow here would change identity every
   // render and defeat React.memo on TaskRow.
@@ -338,15 +521,20 @@ export default function TodayScreen() {
           // on nearbyReady — see oneTripVisible's comment above, same
           // "don't show it just to yank it away" reasoning.
           isFar={nearbyReady && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
+          closedNearby={closedNearIds.has(item.id)}
           onToggle={handleToggle}
           onPress={handleTaskPress}
           customCategories={customCategories}
+          tripName={item.tripId ? trips.find(trip => trip.id === item.tripId)?.destination : undefined}
         />
       </View>
       )
     ),
-    [nearbyReady, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text],
+    [nearbyReady, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text, trips, closedNearIds],
   );
+
+  // The day's group shows with the list, not over its loading skeleton.
+  const showWanted = wantedToday.length > 0 && !isBusy;
 
   const keyExtractor = useCallback((t: typeof tasks[number]) => t.id, []);
 
@@ -373,6 +561,9 @@ export default function TodayScreen() {
         onHasContent={setNearbyHasContent}
       />
       ))}
+      {areaNotice === 'nearestOnly' && nearbyHasContent && (
+        <Text style={[styles.placesCredit, { color: palette.muted }]}>{COPY.lantern.googleCredit}</Text>
+      )}
 
       {/* ── Errand bundle card (KAN-235) — absent by default ── */}
       {errandBundle && (
@@ -393,9 +584,13 @@ export default function TodayScreen() {
         />
       )}
 
+      {/* ── A friend brushed a to-do your way (KAN-505) ── */}
+      {friendRowView}
+      {/* ── Far from home: "On a trip?" (KAN-524) ── */}
+      {tripOfferView}
       {/* ── The days before a day out (KAN-530) — one quiet row ── */}
       {/* KAN-573: a day just kept fades in when it arrives here, opacity only. */}
-      {upcomingRow ? (
+      {quietKind === 'comingUp' && comingUp === 'dayOut' && upcomingRow ? (
         <FadeIn key={upcomingRow.outingId} style={styles.quietRow}>
           <DayCardRow
             date={upcomingRow.date}
@@ -405,6 +600,8 @@ export default function TodayScreen() {
           />
         </FadeIn>
       ) : null}
+      {/* ── A trip that starts soon (KAN-507) — date-based, never presence ── */}
+      {tripRowView}
       {unplannedRow ? (
         <FadeIn key={unplannedRow.outing.id} style={styles.quietRow}>
           <DayCardRow
@@ -415,19 +612,13 @@ export default function TodayScreen() {
           />
         </FadeIn>
       ) : null}
-      {awayRow ? (
-        <FadeIn key="away-here">
-          <Pressable
-            testID="away-here-row"
-            style={[styles.oneTripForAllRow, { borderColor: palette.line }]}
-            hitSlop={4}
-            onPress={awayRow.open}
-            accessibilityRole="button">
-            <Text style={[styles.oneTripForAllLabel, { color: palette.text }]}>
-              {COPY.goOut.aroundHere(awayRow.count)}
-            </Text>
-            <ChevronRightIcon color={palette.faint} size={14} strokeWidth={1.8} />
-          </Pressable>
+      {/* ── KAN-504 — things close together, or the nearest place ── */}
+      {clusterRow && coords ? (
+        <FadeIn key="cluster-row">
+          <ClusterRow
+            row={clusterRow}
+            origin={{ lat: coords.lat, lng: coords.lng }}
+          />
         </FadeIn>
       ) : null}
 
@@ -453,8 +644,24 @@ export default function TodayScreen() {
         </FadeIn>
       ) : null}
 
+      {/* ── KAN-506 — what the user set for today, above the rest. A few rows,
+           so they render here, in the list's header, and the rest stays
+           virtualized in the one FlatList. ── */}
+      {showWanted ? (
+        <>
+          <View style={[styles.sectionHeaderBlock, (nearbyHasContent || !!errandBundle || !!tripSuggestion) && { marginTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.line }]}>
+            <View style={styles.sectionHeader}>
+              <Text style={[styles.sectionTitle, { color: palette.muted }]} accessibilityRole="header">
+                {COPY.today.wantedToday(wantedToday.length)}
+              </Text>
+            </View>
+          </View>
+          {wantedToday.map(item => <React.Fragment key={item.id}>{renderTask({ item })}</React.Fragment>)}
+        </>
+      ) : null}
+
       {/* ── Task list section header ── */}
-      <View style={[styles.sectionHeaderBlock, (nearbyHasContent || !!errandBundle || !!tripSuggestion) && { marginTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.line }]}>
+      <View style={[styles.sectionHeaderBlock, !showWanted && (nearbyHasContent || !!errandBundle || !!tripSuggestion) && { marginTop: 14, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: palette.line }]}>
         <View style={styles.sectionHeader}>
           <Text style={[styles.sectionTitle, { color: palette.muted }]}>
             {COPY.today.sectionTitlePrefix}
@@ -464,6 +671,7 @@ export default function TodayScreen() {
     </>
   ), [
     sortedTasks, nearbyPoiType, poiPlaces, mallCard,
+    areaNotice,
     palette,
     nearbyHasContent, setNearbyHasContent,
     refreshProximity,
@@ -473,8 +681,9 @@ export default function TodayScreen() {
     dayId, outingDay.day, outingDay.today, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
     outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
-    upcomingRow, openUpcoming,
-    unplannedRow, openUnplanned, awayRow,
+    upcomingRow, openUpcoming, quietKind, friendRowView, tripOfferView, comingUp, tripRowView,
+    unplannedRow, openUnplanned, clusterRow, coords,
+    wantedToday, renderTask, showWanted,
   ]);
 
   const listFooter = useMemo(() => (
@@ -555,6 +764,9 @@ export default function TodayScreen() {
         {DEBUG_SHOW_LIST && (isEmpty ? (
           /* ── Empty state body (KAN-139) — no scroll, nudge + CTA ── */
           <View style={[StyleSheet.absoluteFill, { paddingTop: SECTION_H_REST }]}>
+            {friendRowView}
+            {tripOfferView}
+            {tripRowView}
             <ScrRotatingNudge
               messages={buildEmptyMessages(() => navigation.push('TripPlanner'))}
               pace={5}
@@ -613,12 +825,12 @@ export default function TodayScreen() {
         {/* ── Collapsible Lantern section — absolutely positioned ON TOP of content (KAN-301) ── */}
         {/*                                                                         */}
         {/* Replaces the progress ring. The Lantern owns two static layouts (rest  */}
-        {/* centred; collapsed = icon+label left, pill right) that cross-fade via   */}
+        {/* centred; collapsed = one centred group, KAN-508) that cross-fade via    */}
         {/* captionStyle / collapsedStyle — nothing animates per frame, matching    */}
         {/* the KAN-157 doctrine. The breathing halo is a View, never SVG.          */}
         {/*                                                                         */}
         {/* pointerEvents="box-none" lets scroll gestures pass through to the       */}
-        {/* FlatList while the Lantern's pill stays tappable.                       */}
+        {/* FlatList while the light itself stays tappable (KAN-508).              */}
         {DEBUG_SHOW_RING && (
         <View
           pointerEvents="box-none"
@@ -635,14 +847,12 @@ export default function TodayScreen() {
           />
 
           <Lantern
-            state={lanternState}
-            notice={resolveLanternNotice({
-              areaNotice,
-              // Not while the user has asked me to look closely: I am not looking less.
-              batterySaver: batterySaver && !highAccuracyOpen,
-              nothingInCentre: mallCard?.nothingToSolve ?? false,
-            })}
-            onPillPress={onLanternPill}
+            state={lanternShown}
+            notice={lanternNotice}
+            callName={lanternCall?.name ?? null}
+            callTypeLabel={lanternCall ? typeLabel(lanternCall.poiType) : null}
+            onCallPress={openFavouriteSheet}
+            onPress={onLanternPress}
             restStyle={captionStyle}
             collapsedStyle={collapsedStyle}
             collapsed={collapsed}
@@ -667,6 +877,12 @@ export default function TodayScreen() {
           <PlusIcon color={palette.onAccent} size={24} />
         </Pressable>
       )}
+
+      <FavouriteNearSheet
+        favourite={favouriteCall && favouriteCall.key === favouriteSheetKey ? favouriteCall : null}
+        onClose={() => setFavouriteSheetKey(null)}
+        onNotToday={notTodayFavourite}
+      />
 
       {/* ── New-task bottom sheet (KAN-51) ── */}
       {/* Rendered through a store-subscribed host so open/close never re-renders

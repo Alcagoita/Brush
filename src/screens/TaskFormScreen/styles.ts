@@ -47,6 +47,14 @@ export const styles = StyleSheet.create({
     alignItems:     'flex-end',
     justifyContent: 'center',
   },
+  // KAN-616 — the place pill, over the right slot so the title stays centred.
+  // Its top is set inline to the bar's own top padding (insets.top + 8).
+  topBarPill: {
+    position:       'absolute',
+    right:          spacing.page,
+    bottom:         14,
+    justifyContent: 'center',
+  },
 
   // ── Scroll body ──
   scrollContent: {

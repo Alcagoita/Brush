@@ -30,6 +30,7 @@ import SettingsScreen from '../screens/SettingsScreen';
 import NotificationPreferencesScreen from '../screens/NotificationPreferencesScreen';
 import AchievementsScreen from '../screens/AchievementsScreen';
 import TripPlannerScreen from '../screens/TripPlannerScreen';
+import TripThingsScreen from '../screens/TripThingsScreen';
 import OffGridScreen from '../screens/OffGridScreen';
 import PlacesIKnowScreen from '../screens/PlacesIKnowScreen';
 import GoOutScreen from '../screens/GoOutScreen';
@@ -40,6 +41,7 @@ import ItineraryOptionsScreen from '../screens/ItineraryOptionsScreen';
 import PlacesScreen from '../screens/PlacesScreen';
 import EndOfDayHandoffScreen from '../screens/EndOfDayHandoffScreen';
 import type { Task } from '../types';
+import type { TripPlannerStart } from '../hooks/useTripPlanner';
 
 export type RootStackParamList = {
   Today: undefined;
@@ -81,10 +83,14 @@ export type RootStackParamList = {
     prefillDestinationQuery?: string;
     editTripId?: string;
     initialStep?: 'dates' | 'radius';
+    /** KAN-524: begin at `dates` or `radius` with the place already known (the "far from home" row). */
+    start?: TripPlannerStart;
     /** Where to land after a successful download — defaults to PlacesIKnow. The
      *  Places screen (KAN-304) passes 'Places' so back returns there, refreshed. */
     doneReturnTo?: 'Places' | 'PlacesIKnow';
   } | undefined;
+  /** KAN-602: the things for a trip. `fromFlow` is the last screen of the trip flow. */
+  TripThings: { tripId: string; fromFlow?: boolean; returnTo?: 'Places' | 'PlacesIKnow' };
   /** "Places I know" — the always-on habitat area + downloaded trips, with refresh/delete (KAN-234). */
   PlacesIKnow: undefined;
   /** A day out: one place, one day (KAN-414). Reached from Places → Trips until the add sheet's Go out tab lands (KAN-526). */
@@ -92,7 +98,8 @@ export type RootStackParamList = {
   /** A day out opened from Today's section (KAN-415). */
   Day: { outingId: string };
   /** Places — brands + trips + past trips, behind the Lantern pill (KAN-304). */
-  Places: undefined;
+  /** `tab: 'trips'` opens on the Trips tab (KAN-507, Today's trip row). */
+  Places: { tab?: 'trips' } | undefined;
   /** Explicit home address — set/edit/clear (KAN-247). */
   HomeAddress: undefined;
   /** Off-grid window — "I'll be offline for a while, keep my tasks going" (KAN-246). Now + duration, never dated like TripPlanner. */
@@ -138,6 +145,11 @@ export default function AppNavigator() {
       <Stack.Screen name="NotificationPreferences"    component={NotificationPreferencesScreen} />
       <Stack.Screen name="Achievements"               component={AchievementsScreen} />
       <Stack.Screen name="TripPlanner"                component={TripPlannerScreen} />
+      <Stack.Screen
+        name="TripThings"
+        component={TripThingsScreen}
+        options={({ route }) => ({ gestureEnabled: !route.params?.fromFlow })}
+      />
       <Stack.Screen name="OffGrid"                    component={OffGridScreen} />
       <Stack.Screen name="PlacesIKnow"                component={PlacesIKnowScreen} />
       <Stack.Screen name="GoOut"                      component={GoOutScreen} />

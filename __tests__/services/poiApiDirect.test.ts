@@ -117,6 +117,41 @@ describe('direct POI API transport', () => {
     expect(JSON.parse(init.body as string)).toEqual({ lat: 38.7, lng: -9.1 });
   });
 
+  it('sends the App Check token beside the sign-in token (KAN-624)', async () => {
+    const appCheck = jest.requireMock('@react-native-firebase/app-check');
+    appCheck.initializeAppCheck.mockResolvedValueOnce({ app: 'instance' });
+    let request!: typeof cloudflareCoverageProxy;
+    jest.isolateModules(() => { request = require('../../src/services/cloudflarePoiFunctions').cloudflareCoverageProxy; });
+    mockFetch.mockResolvedValue(jsonResponse({ status: 'ready' }));
+
+    await request(38.7, -9.1);
+
+    const { init } = lastRequest();
+    expect(headerValue(init, 'X-Firebase-AppCheck')).toBe('app-check-token');
+    expect(headerValue(init, 'Authorization')).toBe('Bearer id-token-abc');
+  });
+
+  it('still sends the request when App Check has no token', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ status: 'ready' }));
+    await cloudflareCoverageProxy(38.7, -9.1);
+    expect(headerValue(lastRequest().init, 'X-Firebase-AppCheck')).toBeUndefined();
+  });
+
+  it('sends the phone id with a coverage request on Android (KAN-624)', async () => {
+    const { Platform } = require('react-native');
+    const os = Platform.OS;
+    Platform.OS = 'android';
+    try {
+      mockFetch.mockResolvedValue(jsonResponse({ coverageStatus: 'none', placeId: null }));
+      await cloudflareRequestCoverageProxy(38.7, -9.1, ['cafe']);
+      expect(JSON.parse(lastRequest().init.body as string)).toEqual({
+        lat: 38.7, lng: -9.1, types: ['cafe'], phone: '9774d56d682e549c',
+      });
+    } finally {
+      Platform.OS = os;
+    }
+  });
+
   it('aborts a request that outlives the timeout', async () => {
     jest.useFakeTimers();
     try {

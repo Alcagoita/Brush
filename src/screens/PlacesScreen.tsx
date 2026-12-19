@@ -13,13 +13,16 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useTheme } from '../theme';
 import { spacing } from '../theme/tokens';
 import { ChevronLeftIcon, PinIcon, TripMapIcon } from '../components/AppIcon';
 import TabControl from '../components/TabControl';
 import TeachSheet from '../components/TeachSheet';
+import FavouriteNearSheet from '../components/FavouriteNearSheet';
+import { useFavouriteCallStore } from '../store/favouriteCallStore';
+import { logTap } from '../services/analytics';
 import PlacesTab from './PlacesTab';
 import TripsTab from './TripsTab';
 import NewTaskSheetHost from '../components/NewTaskSheetHost';
@@ -35,11 +38,12 @@ type Nav = NativeStackNavigationProp<RootStackParamList, 'Places'>;
 export default function PlacesScreen() {
   const { palette } = useTheme();
   const navigation = useNavigation<Nav>();
+  const route = useRoute<RouteProp<RootStackParamList, 'Places'>>();
   const insets = useSafeAreaInsets();
   const {
     loading, favourites, usuals, activeTrips, pastTripGroups,
-    addPlace, removePlace, removeUsual, forgetTrip,
-    waitingDays, pastDayGroups, dayTasks, forgetDay, refresh,
+    addPlace, removePlace, removeUsual, forgetTrip, refreshTrip,
+    waitingDays, pastDayGroups, dayTasks, tripTasks, forgetDay, refresh,
   } = usePlaces();
   const uid = getAuth().currentUser?.uid ?? '';
   // The sheet's To do tab offers the user's own categories, as on Today.
@@ -48,8 +52,19 @@ export default function PlacesScreen() {
     if (!uid) { return; }
     getCategories(uid).then(setCategories).catch(err => console.warn('[PlacesScreen] categories failed', err));
   }, [uid]);
-  const [tab, setTab] = useState<'places' | 'trips'>('places');
+  const [tab, setTab] = useState<'places' | 'trips'>(route.params?.tab ?? 'places');
   const [teaching, setTeaching] = useState(false);
+  // KAN-620 — the favourite the Lantern is calling about, from Today (no location here).
+  const closeBy = useFavouriteCallStore(state => state.favourite);
+  const dismissCloseBy = useFavouriteCallStore(state => state.dismiss);
+  // The sheet belongs to the call that opened it: ended or replaced, it closes.
+  const [closeBySheetKey, setCloseBySheetKey] = useState<string | null>(null);
+  const closeByKey = closeBy?.key ?? null;
+  useEffect(() => { setCloseBySheetKey(key => (key === closeByKey ? key : null)); }, [closeByKey]);
+  // A trip screen that returns here names the tab; this screen may already be open.
+  useEffect(() => {
+    if (route.params?.tab) { setTab(route.params.tab); }
+  }, [route.params]);
 
   return (
     <View style={[styles.root, { backgroundColor: palette.bg, paddingTop: insets.top }]}>
@@ -84,6 +99,8 @@ export default function PlacesScreen() {
               onTeach={() => setTeaching(true)}
               onRemoveFavourite={removePlace}
               onRemoveUsual={removeUsual}
+              closeByKey={closeByKey}
+              onOpenCloseBy={() => { logTap('favourite_near_open', { from: 'places' }); setCloseBySheetKey(closeByKey); }}
             />
           ) : (
             <TripsTab
@@ -91,9 +108,11 @@ export default function PlacesScreen() {
               activeTrips={activeTrips}
               pastTripGroups={pastTripGroups}
               onForget={forgetTrip}
+              onRetryTrip={refreshTrip}
               waitingDays={waitingDays}
               pastDayGroups={pastDayGroups}
               dayTasks={dayTasks}
+              tripTasks={tripTasks}
               onForgetDay={forgetDay}
             />
           )}
@@ -101,6 +120,12 @@ export default function PlacesScreen() {
       )}
 
       <NewTaskSheetHost uid={uid} customCategories={categories} onTaskAdded={() => { void refresh(); }} />
+
+      <FavouriteNearSheet
+        favourite={closeBy && closeBy.key === closeBySheetKey ? closeBy : null}
+        onClose={() => setCloseBySheetKey(null)}
+        onNotToday={() => { setCloseBySheetKey(null); dismissCloseBy(); }}
+      />
 
       <TeachSheet
         visible={teaching}

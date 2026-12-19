@@ -4,7 +4,7 @@
  * Covers independently-testable hook behaviour (no JSX):
  *   - destination search: debounced autocomplete, selecting a suggestion
  *     uses its lat/lng (Nominatim, KAN-320) and advances to the dates step
- *   - dates step: skipDates / goToRadius both advance to the radius step
+ *   - dates step: both dates are needed (KAN-598); goToRadius keeps them
  *   - radius step: estimatedBytes and radiusMeters update when radiusKey changes
  *   - confirmDownload: calls downloadTripArea then addTrip with a fresh
  *     cacheAreaId/expiresAt, shows a toast, and calls onDone
@@ -24,6 +24,8 @@ jest.mock('@react-native-community/netinfo', () =>
   require('@react-native-community/netinfo/jest/netinfo-mock'),
 );
 jest.mock('../../src/services/habitatCache');
+import { setAreaExpiry } from '../../src/services/habitatCache';
+import { computeTripExpiresAt } from '../../src/services/tripDownload';
 
 const mockSearchDestinationAutocomplete = jest.fn();
 jest.mock('../../src/services/maps', () => ({
@@ -61,6 +63,8 @@ jest.mock('../../src/services/tripDownload', () => {
   };
 });
 
+jest.mock('../../src/services/notifications', () => ({ notifyTripAreaDone: jest.fn() }));
+
 const mockShowToast = jest.fn();
 jest.mock('../../src/store/toastStore', () => ({
   useToastStore: { getState: () => ({ showToast: mockShowToast }) },
@@ -68,6 +72,7 @@ jest.mock('../../src/store/toastStore', () => ({
 
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import NetInfo from '@react-native-community/netinfo';
+import { COPY } from '../../src/constants/copy';
 import { useTripPlanner } from '../../src/hooks/useTripPlanner';
 import { deleteTripAreaPlaces as mockDeleteTripAreaPlaces } from '../../src/services/habitatCache';
 
@@ -76,7 +81,11 @@ beforeEach(() => {
   mockGetCategories.mockResolvedValue([]);
   mockGetTrip.mockResolvedValue(null);
   mockUpdateTrip.mockResolvedValue(undefined);
-  mockDownloadTripAreaWithCloudflare.mockResolvedValue({ placesWritten: 5 });
+  // The real download calls onStarted once the API answers its first page.
+  mockDownloadTripAreaWithCloudflare.mockImplementation(async (...args: unknown[]) => {
+    (args[4] as (() => void) | undefined)?.();
+    return { placesWritten: 5 };
+  });
   mockGetCloudflareTripExportSize.mockResolvedValue(undefined);
   (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
 });
@@ -94,6 +103,9 @@ const EDIT_TRIP = {
   expiresAt: 1_800_000_000_000,
   createdAt: {} as unknown,
 };
+
+/** A trip saved at the town size, which the planner can still grow. */
+const TOWN_TRIP = { ...EDIT_TRIP, areaRadius: 5_000 };
 
 describe('destination step', () => {
   it('debounces autocomplete search as the user types', async () => {
@@ -198,17 +210,16 @@ describe('dates step', () => {
     return result;
   }
 
-  it('skipDates clears dates and advances to radius', async () => {
+  it('has both dates only when both are set (KAN-598)', async () => {
     const result = await goToDatesStep();
+    expect(result.current.hasDates).toBe(false);
     act(() => { result.current.setStartDate('2026-07-20'); });
-    act(() => { result.current.skipDates(); });
-
-    expect(result.current.step).toBe('radius');
-    expect(result.current.startDate).toBeUndefined();
-    expect(result.current.endDate).toBeUndefined();
+    expect(result.current.hasDates).toBe(false);
+    act(() => { result.current.setEndDate('2026-07-27'); });
+    expect(result.current.hasDates).toBe(true);
   });
 
-  it('goToRadius keeps whatever dates were set', async () => {
+  it('goToRadius keeps the dates', async () => {
     const result = await goToDatesStep();
     act(() => { result.current.setStartDate('2026-07-20'); result.current.setEndDate('2026-07-27'); });
     act(() => { result.current.goToRadius(); });
@@ -226,15 +237,10 @@ describe('initialStartDate prefill (KAN-243)', () => {
     expect(result.current.startDate).toBe('2026-07-24');
   });
 
-  it('is still editable/clearable like any other trip date', async () => {
+  it('is still editable like any other trip date', async () => {
     const { result } = renderHook(() => useTripPlanner(jest.fn(), '2026-07-24'));
-    await act(async () => {
-      await result.current.selectDestination({ placeId: 'p1', name: 'Faro', address: '', lat: 1, lng: 2 });
-    });
-    expect(result.current.startDate).toBe('2026-07-24');
-
-    act(() => { result.current.skipDates(); });
-    expect(result.current.startDate).toBeUndefined();
+    act(() => { result.current.setStartDate('2026-07-25'); });
+    expect(result.current.startDate).toBe('2026-07-25');
   });
 
   it('defaults to undefined when omitted (manual "Going somewhere?" entry)', () => {
@@ -271,13 +277,61 @@ describe('initialDestinationQuery prefill (KAN-245)', () => {
   });
 });
 
+describe('start at a known place (KAN-524)', () => {
+  const here = { name: 'Vila Serena', lat: 38.5, lng: -9.1 };
+
+  it('begins on the dates step with the place set, and never searches', async () => {
+    jest.useFakeTimers();
+    const { result } = renderHook(() => useTripPlanner(jest.fn(), '2026-12-10', undefined, undefined, { step: 'dates', destination: here }));
+    expect(result.current.step).toBe('dates');
+    expect(result.current.destination).toEqual({ placeId: '', ...here });
+    expect(result.current.startDate).toBe('2026-12-10');
+    expect(result.current.endDate).toBeUndefined();
+
+    await act(async () => { jest.advanceTimersByTime(300); });
+    expect(mockSearchDestinationAutocomplete).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
+
+  it('begins on the radius step with both dates set when started "just today"', () => {
+    const { result } = renderHook(() => useTripPlanner(
+      jest.fn(), '2026-12-10', undefined, undefined, { step: 'radius', destination: here, endDate: '2026-12-10' },
+    ));
+    expect(result.current.step).toBe('radius');
+    expect(result.current.startDate).toBe('2026-12-10');
+    expect(result.current.endDate).toBe('2026-12-10');
+  });
+
+  it('downloads the known place and saves the trip with an empty place ref', async () => {
+    mockAddTrip.mockResolvedValue('trip-1');
+    const { result } = renderHook(() => useTripPlanner(
+      jest.fn(), '2026-12-10', undefined, undefined, { step: 'radius', destination: here, endDate: '2026-12-10' },
+    ));
+
+    await act(async () => { await result.current.confirmDownload(); });
+
+    expect(mockAddTrip).toHaveBeenCalledWith('test-uid', expect.objectContaining({
+      destination: 'Vila Serena', placeRef: '', centerLat: 38.5, centerLng: -9.1,
+      startDate: '2026-12-10', endDate: '2026-12-10',
+    }));
+  });
+
+  it('ignores an invalid end date', () => {
+    const { result } = renderHook(() => useTripPlanner(
+      jest.fn(), undefined, undefined, undefined, { step: 'radius', destination: here, endDate: 'tomorrow' },
+    ));
+    expect(result.current.endDate).toBeUndefined();
+  });
+});
+
 describe('radius step', () => {
   async function goToRadiusStep() {
     const { result } = renderHook(() => useTripPlanner(jest.fn()));
     await act(async () => {
       await result.current.selectDestination({ placeId: 'p1', name: 'Faro', address: '', lat: 1, lng: 2 });
     });
-    act(() => { result.current.skipDates(); });
+    act(() => { result.current.setStartDate('2026-07-20'); result.current.setEndDate('2026-07-27'); });
+    act(() => { result.current.goToRadius(); });
     return result;
   }
 
@@ -285,10 +339,13 @@ describe('radius step', () => {
     const result = await goToRadiusStep();
     const initialEstimate = result.current.estimatedBytes;
 
-    act(() => { result.current.setRadiusKey('region'); });
+    expect(result.current.radiusKey).toBe('town');
+    expect(result.current.radiusMeters).toBe(5_000);
+
+    act(() => { result.current.setRadiusKey('town_and_around'); });
 
     expect(result.current.estimatedBytes).toBeGreaterThan(initialEstimate);
-    expect(result.current.radiusMeters).toBe(40_000);
+    expect(result.current.radiusMeters).toBe(15_000);
   });
 });
 
@@ -353,26 +410,32 @@ describe('edit mode (KAN-266)', () => {
       startDate: '2026-07-25',
       endDate:   '2026-07-30',
     }));
+    // KAN-587: the places on the phone last as long as the new dates, written
+    // before the cloud answers (it does not while offline).
+    const moved = jest.mocked(setAreaExpiry);
+    expect(moved).toHaveBeenCalledWith(EDIT_TRIP.cacheAreaId, computeTripExpiresAt('2026-07-30'));
+    expect(moved.mock.invocationCallOrder[0]).toBeLessThan(mockUpdateTrip.mock.invocationCallOrder[0]);
     expect(mockAddTrip).not.toHaveBeenCalled();
     expect(onDone).toHaveBeenCalled();
   });
 
   it('downloads into the existing cache area when the radius grows online', async () => {
-    mockGetTrip.mockResolvedValue(EDIT_TRIP);
+    mockGetTrip.mockResolvedValue(TOWN_TRIP);
     const { result } = renderHook(() =>
       useTripPlanner(jest.fn(), undefined, undefined, { editTripId: 'trip-1', initialStep: 'radius' }),
     );
     await waitFor(() => expect(result.current.destination?.name).toBe('Faro'));
 
-    act(() => { result.current.setRadiusKey('region'); });
+    act(() => { result.current.setRadiusKey('town_and_around'); });
     await act(async () => { await result.current.confirmDownload(); });
 
-    expect(mockUpdateTrip).toHaveBeenCalledWith('test-uid', 'trip-1', expect.objectContaining({ areaRadius: 40_000 }));
+    expect(mockUpdateTrip).toHaveBeenCalledWith('test-uid', 'trip-1', expect.objectContaining({ areaRadius: 15_000 }));
     expect(mockDownloadTripAreaWithCloudflare).toHaveBeenCalledWith(
       { lat: 37.0179, lng: -7.9304 },
-      40_000,
+      15_000,
       'ta_existing',
-      expect.any(Number), undefined,
+      expect.any(Number),
+      expect.any(Function),
     );
     expect(mockAddTrip).not.toHaveBeenCalled();
   });
@@ -393,7 +456,7 @@ describe('edit mode (KAN-266)', () => {
   });
 
   it('keeps the previous radius for offline growth so a later online edit still downloads the larger area', async () => {
-    mockGetTrip.mockResolvedValue(EDIT_TRIP);
+    mockGetTrip.mockResolvedValue(TOWN_TRIP);
     (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: false });
     const firstDone = jest.fn();
     const first = renderHook(() =>
@@ -401,14 +464,14 @@ describe('edit mode (KAN-266)', () => {
     );
     await waitFor(() => expect(first.result.current.destination?.name).toBe('Faro'));
 
-    act(() => { first.result.current.setRadiusKey('region'); });
+    act(() => { first.result.current.setRadiusKey('town_and_around'); });
     await act(async () => { await first.result.current.confirmDownload(); });
 
     expect(mockDownloadTripAreaWithCloudflare).not.toHaveBeenCalled();
-    expect(mockUpdateTrip).toHaveBeenCalledWith('test-uid', 'trip-1', expect.not.objectContaining({ areaRadius: 40_000 }));
+    expect(mockUpdateTrip).toHaveBeenCalledWith('test-uid', 'trip-1', expect.not.objectContaining({ areaRadius: 15_000 }));
     expect(firstDone).toHaveBeenCalled();
 
-    mockGetTrip.mockResolvedValue(EDIT_TRIP);
+    mockGetTrip.mockResolvedValue(TOWN_TRIP);
     mockUpdateTrip.mockClear();
     mockDownloadTripAreaWithCloudflare.mockClear();
     (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
@@ -418,16 +481,17 @@ describe('edit mode (KAN-266)', () => {
     );
     await waitFor(() => expect(second.result.current.destination?.name).toBe('Faro'));
 
-    act(() => { second.result.current.setRadiusKey('region'); });
+    act(() => { second.result.current.setRadiusKey('town_and_around'); });
     await act(async () => { await second.result.current.confirmDownload(); });
 
     expect(mockDownloadTripAreaWithCloudflare).toHaveBeenCalledWith(
       { lat: 37.0179, lng: -7.9304 },
-      40_000,
+      15_000,
       'ta_existing',
-      expect.any(Number), undefined,
+      expect.any(Number),
+      expect.any(Function),
     );
-    expect(mockUpdateTrip).toHaveBeenCalledWith('test-uid', 'trip-1', expect.objectContaining({ areaRadius: 40_000 }));
+    expect(mockUpdateTrip).toHaveBeenCalledWith('test-uid', 'trip-1', expect.objectContaining({ areaRadius: 15_000 }));
   });
 });
 
@@ -437,27 +501,29 @@ describe('confirmDownload', () => {
     await act(async () => {
       await result.current.selectDestination({ placeId: 'p1', name: 'Faro', address: '', lat: 1, lng: 2 });
     });
-    act(() => { result.current.skipDates(); });
+    act(() => { result.current.setStartDate('2026-07-20'); result.current.setEndDate('2026-07-27'); });
+    act(() => { result.current.goToRadius(); });
     return result;
   }
 
   let onDoneMock: jest.Mock;
   beforeEach(() => { onDoneMock = jest.fn(); });
 
-  it('downloads the area, creates the trip, shows a toast, and calls onDone', async () => {
+  it('downloads the area, creates the trip, and hands the new trip to onDone', async () => {
     mockAddTrip.mockResolvedValue('trip-1');
     const result = await goToRadiusStep();
 
     await act(async () => { await result.current.confirmDownload(); });
 
     expect(mockDownloadTripAreaWithCloudflare).toHaveBeenCalledWith(
-      { lat: 1, lng: 2 }, expect.any(Number), expect.any(String), expect.any(Number),
+      { lat: 1, lng: 2 }, expect.any(Number), expect.any(String), expect.any(Number), expect.any(Function),
     );
     expect(mockAddTrip).toHaveBeenCalledWith('test-uid', expect.objectContaining({
       destination: 'Faro', placeRef: 'p1', centerLat: 1, centerLng: 2,
     }));
-    expect(mockShowToast).toHaveBeenCalled();
-    expect(onDoneMock).toHaveBeenCalled();
+    // KAN-602: the next screen says it is learning, so no toast here.
+    expect(mockShowToast).not.toHaveBeenCalledWith(COPY.tripPlanner.downloadStartedToast('Faro'));
+    expect(onDoneMock).toHaveBeenCalledWith('trip-1');
   });
 
   it('shows the exact R2 export size after the first tap, then downloads only after confirmation', async () => {
@@ -474,7 +540,7 @@ describe('confirmDownload', () => {
     await act(async () => { await result.current.confirmDownload(); });
 
     expect(mockDownloadTripAreaWithCloudflare).toHaveBeenCalledWith(
-      { lat: 1, lng: 2 }, expect.any(Number), expect.any(String), expect.any(Number),
+      { lat: 1, lng: 2 }, expect.any(Number), expect.any(String), expect.any(Number), expect.any(Function),
     );
   });
 
@@ -501,6 +567,40 @@ describe('confirmDownload', () => {
     expect(result.current.step).toBe('radius');
     expect(result.current.error).not.toBeNull();
     expect(onDoneMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('a trip always has both dates (KAN-598)', () => {
+  it.each([
+    ['no dates', undefined, undefined],
+    ['only a start date', '2026-07-20', undefined],
+    ['only an end date', undefined, '2026-07-27'],
+  ])('does not create a trip with %s', async (_name, start, end) => {
+    const { result } = renderHook(() => useTripPlanner(jest.fn()));
+    await act(async () => {
+      await result.current.selectDestination({ placeId: 'p1', name: 'Faro', address: '', lat: 1, lng: 2 });
+    });
+    act(() => { result.current.setStartDate(start); result.current.setEndDate(end); });
+
+    await act(async () => { await result.current.confirmDownload(); });
+
+    expect(mockDownloadTripAreaWithCloudflare).not.toHaveBeenCalled();
+    expect(mockAddTrip).not.toHaveBeenCalled();
+  });
+
+  it('does not save an edit that removes a date', async () => {
+    mockGetTrip.mockResolvedValue(EDIT_TRIP);
+    const onDone = jest.fn();
+    const { result } = renderHook(() =>
+      useTripPlanner(onDone, undefined, undefined, { editTripId: 'trip-1', initialStep: 'dates' }),
+    );
+    await waitFor(() => expect(result.current.destination?.name).toBe('Faro'));
+
+    act(() => { result.current.setEndDate(undefined); });
+    await act(async () => { await result.current.confirmDownload(); });
+
+    expect(mockUpdateTrip).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
   });
 });
 

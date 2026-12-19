@@ -84,7 +84,7 @@ import { Coordinates, getLastKnownPosition, getPositionLowAccuracy } from './geo
 import { getDistanceMeters, searchNearbyPlaces, NearbyPlace, placeTypeLabel, PoiSearchSource, PoiCoverageStatus, isPoiSearchDegraded } from './maps';
 import { markAllPoiAlertsSeen } from './firestore';
 import { LEISURE_NEAR_STOP_RADIUS_M } from './clusterLeisure';
-import { Task, ALL_POI_TYPES, CLUSTER_LEISURE_TYPES, HERO_RADIUS_M, Trip, MallSnapshot } from '../types';
+import { Task, ALL_POI_TYPES, CLUSTER_LEISURE_TYPES, HERO_RADIUS_M, NEARBY_RADIUS, Trip, MallSnapshot } from '../types';
 import { SUPPORTED_GOOGLE_PLACE_TYPES } from '../constants/googlePlaceTypes';
 import { fireExitPrompt } from './notifications';
 import { markExitPromptSeen } from './firestore';
@@ -94,33 +94,27 @@ import { recordLiveResult, refreshHabitatCacheIfStale, queryHabitatCache, findEx
 import { refreshVenueInventoriesIfDue, downloadVenueAt, getVenueInventory, searchVenueUnits, subscribeVenueInventory } from './venueInventory';
 import { buildMallRows } from './mallSuggestions';
 import { updateCentreContext } from './centreDetection';
-import { saveProximitySnapshot, loadProximitySnapshot } from './proximitySnapshot';
+import { saveProximitySnapshot, loadProximitySnapshot, clearProximitySnapshot } from './proximitySnapshot';
 import { isBatterySaverActive, refreshBatterySaver } from './battery';
 import { useToastStore } from '../store/toastStore';
 import { getLearnedPlaceForPoiType, type LearnedBrand } from './learnedPlaces';
 import {
-  filterRestaurantPlacesForTasks,
-  groupRestaurantPlaceCandidates,
-  mergeRestaurantPlaceCandidates,
   parseRestaurantFoodTypeFavouriteName,
   restaurantPlaceMatchesFoodType,
   restaurantTaskFoodType,
   restaurantTaskMatchesPlaceName,
 } from './restaurantFoodTypes';
 import {
-  filterStorePlacesForTasks,
-  groupStorePlaceCandidates,
-  mergeStorePlaceCandidates,
   parseStoreSubtypeFavouriteName,
   storePlaceMatchesSubtype,
   storeTaskMatchesPlaceName,
   storeTaskSubtype,
 } from './storeSubtypes';
 import { buildNearbySearchRequests } from './nearbySearchRequests';
-import { isOpenNow } from './openingHours';
+import { servablePlaces } from './servablePlaces';
 import { placeSourceRef } from './placeIdentity';
-import { brandTaskMatchesPlace, filterBrandPlacesForTasks } from './brandDictionary';
-import { filterFinancialServicePlacesForTasks, financialServiceTaskMatchesPlace } from './financialServiceKinds';
+import { brandTaskMatchesPlace } from './brandDictionary';
+import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
 
 // ─── Error reporting ──────────────────────────────────────────────────────────
 //
@@ -188,8 +182,8 @@ export type ProximityCallback = (
 // HERO_RADIUS_M lives in ../types: NearbyCard needs the same number and
 // cannot take a runtime import from this module (KAN-419).
 
-/** Under this distance: show grey approaching card. Max search radius. */
-export const NEARBY_RADIUS = 400; // metres — exported for copy.ts reference
+/** Under this distance: show grey approaching card. Max search radius. Lives in ../types (KAN-504). */
+export { NEARBY_RADIUS };
 
 
 /**
@@ -224,11 +218,22 @@ let _lastSearchCoords: { lat: number; lng: number } | null = null;
  * always computed fresh from these two on read (see isPoiSearchDegraded).
  */
 let _lastPoiSearchSource: PoiSearchSource | null = null;
+/** KAN-605 — the last search showed the temporary places of a town still being built. */
+let _lastPoiSearchFirstPlaces = false;
 let _lastPoiSearchCoverageStatus: PoiCoverageStatus | undefined;
 
 /** Source/coverage state behind the most recent search tick, plus a freshly-derived (never stored) degraded flag. Null fields mean no search has completed yet this session. */
-export function getLastPoiSearchState(): { source: PoiSearchSource | null; coverageStatus: PoiCoverageStatus | undefined; degraded: boolean } {
+/**
+ * KAN-609: resolves once no search is running. A search asked for while one
+ * runs does nothing, so a caller that must have its own waits for this first.
+ */
+export async function proximitySearchSettled(): Promise<void> {
+  while (_isSearching) { await _searchEnded; }
+}
+
+export function getLastPoiSearchState(): { source: PoiSearchSource | null; coverageStatus: PoiCoverageStatus | undefined; degraded: boolean; firstPlaces: boolean } {
   return {
+    firstPlaces: _lastPoiSearchFirstPlaces,
     source: _lastPoiSearchSource,
     coverageStatus: _lastPoiSearchCoverageStatus,
     degraded: _lastPoiSearchSource == null ? true : isPoiSearchDegraded(_lastPoiSearchSource, _lastPoiSearchCoverageStatus),
@@ -250,6 +255,9 @@ const _alertedTodayTypes = new Set<string>();
 
 /** Guards against concurrent search calls. */
 let _isSearching = false;
+/** KAN-609: settles when the running search ends (see proximitySearchSettled). */
+let _searchEnded: Promise<void> = Promise.resolve();
+let _endSearch: () => void = () => {};
 
 /** KAN-236 — the "you've moved beyond cached coverage" toast fires at most once per session. */
 let _offlineUncoveredNoticeShown = false;
@@ -782,6 +790,7 @@ async function runProximitySearch(
 ): Promise<void> {
   if (_isSearching) { return; }
   _isSearching = true;
+  _searchEnded = new Promise(resolve => { _endSearch = resolve; });
 
   try {
     // KAN-516 — one cheap native read per search; Android reports level changes
@@ -846,6 +855,7 @@ async function runProximitySearch(
     let tickCoverageStatus: PoiCoverageStatus | undefined;
     /** Settlement name from this tick's live answer (KAN-377); null when the source didn't name one. */
     let tickAreaName: string | null = null;
+    let tickFirstPlaces = false;
 
     // KAN-237 — inside an active trip area or the current mall snapshot,
     // skip the live API entirely: this is a deliberately-downloaded, bounded
@@ -857,12 +867,16 @@ async function runProximitySearch(
       answeredFromCache = true;
     } else {
       try {
-        const search = await searchNearbyPlaces(coords.lat, coords.lng, uniquePoiTypes, NEARBY_RADIUS, nearbyRequests);
+        const search = await searchNearbyPlaces(coords.lat, coords.lng, uniquePoiTypes, NEARBY_RADIUS, nearbyRequests, undefined, true);
         results = search.results;
         tickSource = search.source;
         tickCoverageStatus = search.coverageStatus;
         tickAreaName = search.areaName ?? null;
-        if (saving) { _saverSearchedCells.add(saverCell(coords)); }
+        tickFirstPlaces = search.firstPlaces === true;
+        if (search.townReady) { useToastStore.getState().showToast(COPY.lantern.townReady); }
+        // KAN-605: those places are not in the habitat cache, so a saving
+        // search must not be answered from it here.
+        if (saving && !tickFirstPlaces) { _saverSearchedCells.add(saverCell(coords)); }
       } catch (err) {
         // If offline, queue this search for retry when connection returns, and
         // answer from the habitat cache in the meantime (KAN-229) — the cache
@@ -892,6 +906,7 @@ async function runProximitySearch(
     }
 
     _lastPoiSearchSource = tickSource;
+    _lastPoiSearchFirstPlaces = tickFirstPlaces;
     _lastPoiSearchCoverageStatus = tickCoverageStatus;
     _lastSearchCoords = { lat: coords.lat, lng: coords.lng };
 
@@ -951,7 +966,8 @@ async function runProximitySearch(
     // the decision into placeIdentity.placeSourceRef, which also reads which
     // table our API served the row from. `answeredFromCache` guards this
     // block, so tickSource is always 'cloudflare' or 'osm' here, never 'cache'.
-    if (!answeredFromCache) {
+    // KAN-605: the temporary places never enter the habitat cache.
+    if (!answeredFromCache && !tickFirstPlaces) {
       InteractionManager.runAfterInteractions(() => {
         try {
           for (const poiType of uniquePoiTypes) {
@@ -969,6 +985,8 @@ async function runProximitySearch(
                 brand: place.brand,
                 financialServiceKinds: place.financialServiceKinds,
                 floor: place.floor,
+                openMin: place.openMin,
+                closeMin: place.closeMin,
                 // KAN-569 — the place's own smallest area (Belém) when the API
                 // named one; otherwise the settlement the search ran in
                 // (KAN-377), so a place outside the areas we hold still names
@@ -1013,9 +1031,10 @@ async function runProximitySearch(
       });
     }
 
-    processProximityTick(uid, tasks, undonePoiTasks, uniquePoiTypes, poiTypesKey, coords, results, answeredFromCache, onUpdate);
+    processProximityTick(uid, tasks, undonePoiTasks, uniquePoiTypes, poiTypesKey, coords, results, answeredFromCache, onUpdate, tickFirstPlaces);
   } finally {
     _isSearching = false;
+    _endSearch();
   }
 }
 
@@ -1043,6 +1062,8 @@ function processProximityTick(
   results: Record<string, NearbyPlace[]>,
   answeredFromCache: boolean,
   onUpdate: ProximityCallback,
+  /** KAN-605 — temporary places are not kept for reuse either. */
+  temporary = false,
 ): void {
   publishPlaceContext(coords.lat, coords.lng, tasks);
   // KAN-515 — inside a shopping centre location isn't trusted: many units sit
@@ -1061,26 +1082,9 @@ function processProximityTick(
   const allPlaces: PlacesMap = {};
 
   for (const poiType of uniquePoiTypes) {
-    const rawPlaces = results[poiType] ?? [];
-    const restaurantGroups = groupRestaurantPlaceCandidates(poiType, rawPlaces, undonePoiTasks);
-    const storeGroups = groupStorePlaceCandidates(poiType, rawPlaces, undonePoiTasks);
-    const typedPlaces = poiType === 'restaurant'
-      ? mergeRestaurantPlaceCandidates(restaurantGroups)
-      : poiType === 'store'
-        ? mergeStorePlaceCandidates(storeGroups)
-        : filterFinancialServicePlacesForTasks(
-          poiType,
-          filterStorePlacesForTasks(poiType, filterRestaurantPlacesForTasks(poiType, rawPlaces, undonePoiTasks), undonePoiTasks),
-          undonePoiTasks,
-        );
-    // KAN-318: never surface a place that is closed right now. A place with no
-    // known hours (OSM/cache rows, 24h, unknown) is always kept — closed is
-    // only ever asserted on a real window from the POI backend. `poiType` is
-    // the searched type: an ATM search also returns bank branches, whose 24h
-    // ATMs must not be hidden on the bank's closing time.
-    const now = new Date();
-    const brandMatchedPlaces = filterBrandPlacesForTasks(poiType, typedPlaces, undonePoiTasks);
-    const places = brandMatchedPlaces.filter(place => isOpenNow(place, now, poiType));
+    // Type, subtype, brand and opening-hours filters (KAN-318), shared with
+    // the cluster row (KAN-504) so both read the same places.
+    const { places, restaurantGroups, storeGroups } = servablePlaces(poiType, results[poiType] ?? [], undonePoiTasks);
 
     // Reconcile live results against the cache's cross-source identity
     // (KAN-229): a place already known to both Google and the OSM cache
@@ -1251,6 +1255,10 @@ function processProximityTick(
   // KAN-285 — persist so the next automatic check (screen mount, app
   // reopen) can reuse this instead of re-hitting the Places API when
   // neither condition (moved >500m, POI types changed) actually holds.
+  if (temporary) {
+    clearProximitySnapshot(uid);
+    return;
+  }
   saveProximitySnapshot(uid, {
     lat: coords.lat, lng: coords.lng, poiTypesKey,
     nearbyPoiType: heroType, nearbyPlace: heroPlace, poiPlaces: allPlaces,
@@ -1359,23 +1367,23 @@ export function getLastSearchCoords(): { lat: number; lng: number } | null {
   return _lastSearchCoords;
 }
 
-/**
- * Is `poiType` currently in the Nearby list — the same hero+grey set
- * NearbyCard renders (anything with ≥1 place within NEARBY_RADIUS_M), not
- * just the single orange-hero type. Used by KAN-279's "Take me there"
- * action so a task showing in the Nearby card's grey ("also close") rows
- * never gets flagged as far away too.
- */
-export function isPoiTypeNearby(poiType: string): boolean {
-  return !!_lastAllPlaces[poiType]?.length;
+/** The places of `poiType` in the Nearby list, for a caller that narrows them further. */
+export function getNearbyPlacesOfType(poiType: string): NearbyPlace[] {
+  return _lastAllPlaces[poiType] ?? [];
 }
 
 /** Reset deduplication state (call on sign-out or day boundary). */
+/** With no POI task left there are no places, so none of them is temporary. */
+export function clearFirstPlacesState(): void {
+  _lastPoiSearchFirstPlaces = false;
+}
+
 export function resetProximityState(): void {
   _currentNearbyType      = null;
   _lastAllPlaces          = {};
   _lastSearchCoords       = null;
   _isSearching            = false;
+  _endSearch();
   _alertedTodayTypes.clear();
   _pendingQueue   = [];
   _netInfoUnsubscribe?.();
@@ -1389,6 +1397,7 @@ export function resetProximityState(): void {
   _lastTickTasks = [];
   _lastPoiSearchSource = null;
   _lastPoiSearchCoverageStatus = undefined;
+  _lastPoiSearchFirstPlaces = false;
 
   geofenceEntryTimes.clear();
   _saverSearchedCells.clear();

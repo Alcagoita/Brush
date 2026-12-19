@@ -91,7 +91,7 @@ describe('DaySection — the memory (KAN-416)', () => {
     expect(screen.getByTestId('day-section')).toBeTruthy();
     expect(screen.getByTestId('day-card')).toBeTruthy();
     expect(screen.getByText('Saturday afternoon')).toBeTruthy();
-    expect(screen.getByText('You brushed one thing. You were near Pastéis de Belém and Jerónimos.')).toBeTruthy();
+    expect(screen.getByText('You brushed one thing. You were near: Pastéis de Belém and Jerónimos.')).toBeTruthy();
     expect(screen.queryByRole('checkbox')).toBeNull();
     expect(screen.queryByTestId('day-card-head')).toBeNull();
   });

@@ -31,18 +31,20 @@ import {
   type PlaceKind,
 } from '../services/dayOut';
 import {
-  createOuting, ensureCurrentDay, getOuting, getOutingTasks, updateOuting,
+  createOuting, ensureCurrentDay, getOuting, getOutingTasks, getOutings, updateOuting,
   type NewOuting, type NewOutingLine,
 } from '../services/firestore';
+import { dayHolding, dayState, firstFreeDate } from '../services/dayLive';
 import { isKeepsake } from '../services/dayMemory';
-import { keptLine } from '../services/dayBefore';
+import { heldLine, keptLine } from '../services/dayBefore';
 import { learnDayArea, moveDayAreaExpiry } from '../services/dayArea';
 import { cancelDayMorning, ensureNotificationPermission, scheduleDayMorning } from '../services/notifications';
 import { placeTypeLabel } from '../components/day/placeTypeLabel';
 import { useToastStore } from '../store/toastStore';
-import { todayISO } from '../utils/date';
+import { useNewTaskSheetStore } from '../store/newTaskSheetStore';
+import { addLocalDays, todayISO } from '../utils/date';
 import { COPY } from '../constants/copy';
-import type { OutingWindow, Task } from '../types';
+import type { Outing, OutingWindow, Task } from '../types';
 
 const AUTOCOMPLETE_DEBOUNCE_MS = 300;
 
@@ -78,13 +80,9 @@ interface UseGoOutOptions {
   language: string;
   /** KAN-417: the waiting day to edit instead of making a new one. */
   editOutingId?: string;
-  /** KAN-532: the area the user is in, chosen already: the card opens being made. */
-  initialArea?: GoOutPlace;
-  /** KAN-532: open tasks brought along from the start. */
-  initialBring?: string[];
 }
 
-export function useGoOut({ onDone, language, initialQuery, editOutingId, initialArea, initialBring }: UseGoOutOptions) {
+export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGoOutOptions) {
   const uid = getAuth().currentUser?.uid ?? '';
 
   const [query, setQueryState] = useState(initialQuery ?? '');
@@ -92,14 +90,14 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId, initial
   const [place, setPlace] = useState<GoOutPlace | null>(null);
   const [here, setHere] = useState(false);
   const [date, setDate] = useState(todayISO());
-  const [timeWindow, setTimeWindow] = useState<OutingWindow | undefined>(undefined);
+  // KAN-596: All day unless the user picks a part of the day.
+  const [timeWindow, setTimeWindow] = useState<OutingWindow>('allDay');
+  // KAN-596: the user's days, read once, so no date gets a second one.
+  const [outings, setOutings] = useState<Outing[]>([]);
   const [lines, setLines] = useState<GoOutLine[]>([]);
   const [counts, setCounts] = useState<KnownCounts>({});
   const [openTasks, setOpenTasks] = useState<Task[]>([]);
   const [ticked, setTicked] = useState<Set<string>>(new Set());
-  // KAN-532: tasks the user was told can be done around here come along even
-  // before (or without) an answer from the lookup.
-  const brought = useRef<Set<string>>(new Set(initialBring ?? []));
   const [saving, setSaving] = useState(false);
   // KAN-530: one notification that morning — only when switched on.
   const [notifyMorning, setNotifyMorningState] = useState(false);
@@ -124,28 +122,34 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId, initial
   const placeSeqRef = useRef(0);
 
   // The user's own open tasks, read once (again on a retry).
-  // KAN-532: opened with tasks brought along, Keep waits for them: saving
-  // before they are read would make the day without them. A failed read
-  // shows the retry instead.
-  const bringing = (initialBring?.length ?? 0) > 0;
-  const [tasksLoaded, setTasksLoaded] = useState(false);
   useEffect(() => {
     if (!uid) { return; }
     let cancelled = false;
     ensureCurrentDay(uid)
-      .then(({ tasks }) => {
-        if (cancelled) { return; }
-        setOpenTasks(tasks);
-        setTasksLoaded(true);
-      })
-      .catch(err => {
-        console.warn('[useGoOut] open tasks failed', err);
-        if (!cancelled && bringing) { setLoadFailed(true); }
-      });
+      .then(({ tasks }) => { if (!cancelled) { setOpenTasks(tasks); } })
+      .catch(err => console.warn('[useGoOut] open tasks failed', err));
     return () => { cancelled = true; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- bringing is fixed for the sheet's life
   }, [uid, loadSeq]);
-  const ready = loaded && (!bringing || tasksLoaded);
+
+  // KAN-596: the user's days, one read (KAN-153: no listener; from the cache
+  // offline). A new card starts on the first date no day holds.
+  useEffect(() => {
+    if (!uid) { return; }
+    let cancelled = false;
+    getOutings(uid)
+      .then(all => {
+        if (cancelled) { return; }
+        setOutings(all);
+        const today = todayISO();
+        if (!editOutingId && dayHolding(all, today, today)) {
+          // Standing at a place chosen before this read is no longer today.
+          setDate(prev => (prev === today ? firstFreeDate(all, today) : prev));
+          setHere(false);
+        }
+      })
+      .catch(err => console.warn('[useGoOut] days failed', err));
+    return () => { cancelled = true; };
+  }, [uid, editOutingId, loadSeq]);
 
   // Debounced place autocomplete — one call per 300 ms of typing.
   useEffect(() => {
@@ -215,7 +219,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId, initial
         setQueryState(outing.destination);
         setPlace(at);
         setDate(outing.date);
-        setTimeWindow(outing.window);
+        setTimeWindow(outing.window ?? 'allDay');
         setNotifyMorningState(outing.notifyMorning === true);
         setLines(dayLines);
         setEditDate(outing.date);
@@ -238,13 +242,12 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId, initial
   // would: the lines' kinds and the tasks that could come along. `ask` keeps
   // each kind to one lookup and drops answers for a place since changed.
   useEffect(() => {
-    if ((!editOutingId && !initialArea) || !loaded || !place) { return; }
+    if (!editOutingId || !loaded || !place) { return; }
     const kinds = [
       ...lines.map(lineKind),
       ...candidates.map(task => lineKind(task)),
     ].filter((kind): kind is PlaceKind => kind != null);
     ask(place, kinds);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- initialArea is fixed for the sheet's life
   }, [ask, candidates, editOutingId, lines, loaded, place]);
 
   const setQuery = useCallback((text: string) => {
@@ -297,7 +300,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId, initial
     // day the user picked is never overwritten.
     const atPlace = isAtPlace(getLastSearchCoords(), chosen) && date === todayISO();
     setHere(atPlace);
-    if (atPlace) { setTimeWindow(undefined); }
+    if (atPlace) { setTimeWindow('allDay'); }
 
     const kinds = [
       ...lines.map(lineKind),
@@ -322,7 +325,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId, initial
     setPlace(chosen);
     const atPlace = isAtPlace(getLastSearchCoords(), chosen) && date === todayISO();
     setHere(atPlace);
-    if (atPlace) { setTimeWindow(undefined); }
+    if (atPlace) { setTimeWindow('allDay'); }
 
     const covered = (kind: string) => candidates.some(task => task.poi === kind) || lines.some(line => line.poi === kind);
     const added: GoOutLine[] = kinds.filter(kind => !covered(kind)).map(kind => {
@@ -337,16 +340,6 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId, initial
     ].filter((kind): kind is PlaceKind => kind != null));
   }, [ask, candidates, date, isPlaceLocked, lines, query]);
 
-
-  // KAN-532: opened on the area the user is in: the card is being made, with
-  // the brought tasks ticked. Once, on open.
-  const startedArea = useRef(false);
-  useEffect(() => {
-    if (!initialArea || startedArea.current) { return; }
-    startedArea.current = true;
-    selectArea(initialArea, []);
-    setTicked(new Set(brought.current));
-  }, [initialArea, selectArea]);
 
   // Switching on asks for notification permission through the system prompt;
   // refused, it stays off and says nothing more (KAN-530).
@@ -393,16 +386,10 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId, initial
     });
   }, []);
 
-  const offered = useMemo(() => {
-    if (!place) { return []; }
-    const served = tasksThePlaceServes(candidates, counts);
-    // Brought tasks come along only to the area they were found for: another
-    // place gets only what it serves.
-    if (place !== initialArea) { return served; }
-    const extra = candidates.filter(task => brought.current.has(task.id) && !served.includes(task));
-    return [...served, ...extra];
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- initialArea is fixed for the sheet's life
-  }, [candidates, counts, place]);
+  const offered = useMemo(
+    () => (place ? tasksThePlaceServes(candidates, counts) : []),
+    [candidates, counts, place],
+  );
 
   /** What the app knows under a line: a count, "none", or nothing. */
   const answerFor = useCallback((line: Pick<GoOutLine, 'poi' | 'poiBrand'>, label: string): string | undefined => {
@@ -415,9 +402,36 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId, initial
     return isPlenty(n) ? COPY.goOut.knownPlenty(place.name, here) : COPY.goOut.knownCount(n, place.name, here);
   }, [counts, here, place]);
 
+  // KAN-596: the day that already holds the chosen date (not the one edited).
+  // Checked against the clock on every render, so a timed day whose hour
+  // passed while the sheet was open frees its date without a timer.
+  const held = dayHolding(outings, date, todayISO(), new Date(), editOutingId);
+  const lang = language === 'pt-PT' ? 'pt-PT' : 'en';
+  const heldText = held ? heldLine(held, todayISO(), lang, dayState(held, todayISO()) === 'live') : undefined;
+  /** Opens the day that holds the date, to add to it instead (KAN-417's edit). */
+  const editHeld = useCallback(() => {
+    if (held) { useNewTaskSheetStore.getState().open({ tab: 'goOut', editOutingId: held.id }); }
+  }, [held]);
+
   const save = useCallback(async () => {
-    if (!place || !uid || saving || !ready) { return; }
+    if (!place || !uid || saving || !loaded) { return; }
+    if (dayHolding(outings, date, todayISO(), new Date(), editOutingId)) { return; }
     setSaving(true);
+    // KAN-596: read the days again, so a day kept elsewhere meanwhile (or one
+    // gone live) is never doubled, new or edited. Nothing is saved; the line
+    // offers its edit. A failed read saves nothing either: Keep stays to retry.
+    try {
+      const fresh = await getOutings(uid);
+      if (dayHolding(fresh, date, todayISO(), new Date(), editOutingId)) {
+        setOutings(fresh);
+        setSaving(false);
+        return;
+      }
+    } catch (err) {
+      console.warn('[useGoOut] days check failed', err);
+      setSaving(false);
+      return;
+    }
     // From the day's own date on, its place is the one it already had.
     const at = isPlaceLocked() && editPlace.current ? editPlace.current : place;
     // Only a day ahead has a morning to wait for: not one started now, not
@@ -428,7 +442,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId, initial
       centerLat:   at.lat,
       centerLng:   at.lng,
       date,
-      ...(!here && timeWindow ? { window: timeWindow } : {}),
+      ...(!here ? { window: timeWindow } : {}),
       ...(wantsMorning ? { notifyMorning: true } : {}),
     };
     const newLines: NewOutingLine[] = lines.filter(line => !line.taskId).map(line => ({
@@ -482,20 +496,21 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId, initial
       console.warn('[useGoOut] save failed', err);
       setSaving(false);
     }
-  }, [date, editOutingId, here, isPlaceLocked, language, lines, notifyMorning, offered, onDone, place, ready, saving, ticked, timeWindow, uid]);
+  }, [date, editOutingId, here, isPlaceLocked, language, lines, notifyMorning, offered, onDone, loaded, outings, place, saving, ticked, timeWindow, uid]);
 
   return {
     query, setQuery, suggestions, selectPlace, selectArea, clearPlace,
     place, here, placeLocked, loadFailed, retryLoad, editing: editOutingId != null,
     date, setDate,
+    // KAN-596: today is taken by a day out; the calendar starts after it.
+    minimumDate: !editOutingId && dayHolding(outings, todayISO(), todayISO()) ? addLocalDays(todayISO(), 1) ?? todayISO() : todayISO(),
+    heldText, editHeld,
     timeWindow, setTimeWindow,
     lines, toggleKind, removeLine, answerFor,
     notifyMorning, setNotifyMorning,
     morningOffered: place != null && !here && date > todayISO(),
     offered, ticked, toggleTick,
-    canSave: place != null && !saving && ready,
-    /** KAN-532: opened with tasks brought along, so Bring along starts open. */
-    bringOpenAtStart: (initialBring?.length ?? 0) > 0,
+    canSave: place != null && !saving && loaded && !held,
     saving, save,
   };
 }

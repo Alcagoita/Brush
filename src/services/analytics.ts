@@ -28,7 +28,19 @@ export type AnalyticsEvent =
   // KAN-528: never a place name or a coordinate.
   | 'find_place_started'
   | 'find_place_answered'
-  | 'find_place_chosen';
+  | 'find_place_chosen'
+  // KAN-508: `via` = lantern | settings | profile | trip_row, and KAN-509's
+  // lantern_call (the light was calling when tapped). No place names.
+  | 'places_open'
+  // KAN-509: `kind` = favourite_near | new_usual. No place names, no coordinates.
+  | 'lantern_call_shown'
+  // KAN-620: the favourite's sheet. `from` = lantern | places. No place names, no coordinates.
+  | 'favourite_near_open'
+  | 'favourite_near_route'
+  | 'favourite_near_not_today'
+  // KAN-524: `answer` = trip | today | notNow | notHere. No place names, no coordinates.
+  | 'trip_offer_shown'
+  | 'trip_offer_answer';
 
 type EventParams = Record<string, string | number | boolean>;
 

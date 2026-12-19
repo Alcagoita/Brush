@@ -87,6 +87,9 @@ jest.mock('@react-native-firebase/firestore', () => ({
 
 jest.mock('@react-native-firebase/messaging', () => ({
   getMessaging: jest.fn(() => ({})),
+  onMessage: jest.fn(() => jest.fn()),
+  subscribeToTopic: jest.fn(() => Promise.resolve()),
+  unsubscribeFromTopic: jest.fn(() => Promise.resolve()),
 }));
 
 jest.mock('@react-native-firebase/storage', () => ({
@@ -95,6 +98,7 @@ jest.mock('@react-native-firebase/storage', () => ({
 
 jest.mock('@react-native-firebase/app-check', () => ({
   initializeAppCheck: jest.fn().mockResolvedValue(undefined),
+  getToken: jest.fn().mockResolvedValue({ token: 'app-check-token' }),
   ReactNativeFirebaseAppCheckProvider: jest.fn().mockImplementation(() => ({
     configure: jest.fn(),
   })),
@@ -140,3 +144,7 @@ jest.mock('@react-native-community/netinfo', () =>
   require('@react-native-community/netinfo/jest/netinfo-mock'),
 );
 
+// KAN-624 — native module; the phone id the coverage request sends.
+jest.mock('expo-application', () => ({
+  getAndroidId: jest.fn(() => '9774d56d682e549c'),
+}));

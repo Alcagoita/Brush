@@ -20,6 +20,7 @@ import {
   declineSharedTask,
 } from '../../src/services/sharing';
 import { Task } from '../../src/types';
+import { consumeTasksDirty } from '../../src/services/taskMutationSignal';
 
 // ─── Firestore mock ───────────────────────────────────────────────────────────
 
@@ -290,5 +291,19 @@ describe('declineSharedTask', () => {
 
     expect(mockDeleteDoc).toHaveBeenCalledTimes(1);
     expect(mockAddDoc).not.toHaveBeenCalled();
+  });
+
+  it('marks tasks dirty once deleted, so Today re-reads on return (KAN-505)', async () => {
+    consumeTasksDirty();
+    mockDeleteDoc.mockResolvedValueOnce(undefined);
+    await declineSharedTask('uid-recipient', 'incoming-123');
+    expect(consumeTasksDirty()).toBe(true);
+  });
+
+  it('marks nothing when the delete fails', async () => {
+    consumeTasksDirty();
+    mockDeleteDoc.mockRejectedValueOnce(new Error('offline'));
+    await expect(declineSharedTask('uid-recipient', 'incoming-123')).rejects.toThrow('offline');
+    expect(consumeTasksDirty()).toBe(false);
   });
 });

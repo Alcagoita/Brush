@@ -38,6 +38,24 @@ export type LanternState =
   | { kind: 'unset' };
 
 /**
+ * What the Lantern draws: a place state, or a day out on top of it (KAN-595).
+ * The day is only shown. Everything that decides something from the Lantern
+ * (quiet rows, calls, hints) keeps reading the place state, so no rule
+ * changes while a day is live.
+ */
+export type LanternShown = LanternState | { kind: 'day'; name: string };
+
+/**
+ * A live day out wins over every state but a shopping centre, where the floor
+ * leads (owner, 2026-12-13): centre, then day, then trip and the rest.
+ * `liveDayName` is null while a day is waiting or has ended.
+ */
+export function showDayOut(state: LanternState, liveDayName: string | null): LanternShown {
+  if (!liveDayName || state.kind === 'mall') { return state; }
+  return { kind: 'day', name: liveDayName };
+}
+
+/**
  * Home-boundary hysteresis (KAN-301). GPS jitter at a boundary would otherwise
  * flip Home → Outside → Home every few seconds, so we use a distance buffer,
  * not a timer: enter Home at ≤1000 m, but leave only past 1200 m.
@@ -59,13 +77,15 @@ export function resolveHomeProximity(distanceM: number, wasHome: boolean): boole
 }
 
 /** What the Lantern zone owes the user an explanation about (KAN-349). */
-export type AreaNotice = 'building' | 'degraded';
+export type AreaNotice = 'building' | 'degraded' | 'nearestOnly';
 
 export interface ResolveAreaNoticeInput {
   /** Which source answered the last search (getLastPoiSearchState). */
   source: PoiSearchSource | null;
   /** The Worker's latest answer for this location, from checkAreaCoverage — undefined until one lands. */
   coverageStatus: PoiCoverageStatus | undefined;
+  /** KAN-605 — showing the temporary places of a town still being built. */
+  firstPlaces?: boolean;
 }
 
 /**
@@ -87,13 +107,19 @@ export interface ResolveAreaNoticeInput {
  * lines here require `source === 'osm'`. The two are mutually exclusive by
  * construction — verified in the tests, never enforced by suppression logic.
  */
-export function resolveAreaNotice({ source, coverageStatus }: ResolveAreaNoticeInput): AreaNotice | null {
+export function resolveAreaNotice({ source, coverageStatus, firstPlaces }: ResolveAreaNoticeInput): AreaNotice | null {
+  if (firstPlaces) { return 'nearestOnly'; }
   if (source !== 'osm') { return null; }
   return coverageStatus === 'building' ? 'building' : 'degraded';
 }
 
 /** Every line the Lantern's one notice slot can show. */
-export type LanternNotice = AreaNotice | 'saving' | 'nothingInCentre';
+export type LanternNotice = AreaNotice | 'saving' | 'favouriteNear' | 'newUsual' | 'firstDaysHint' | 'nothingInCentre' | 'nothingNear' | 'closedNear';
+
+/** The two lines that are calls (KAN-509): only these carry the dot. */
+export function isLanternCall(notice: LanternNotice | null | undefined): notice is 'favouriteNear' | 'newUsual' {
+  return notice === 'favouriteNear' || notice === 'newUsual';
+}
 
 export interface ResolveLanternNoticeInput {
   /** The coverage line owed here, from resolveAreaNotice. */
@@ -102,18 +128,48 @@ export interface ResolveLanternNoticeInput {
   batterySaver: boolean;
   /** Inside a centre we hold completely that solves none of the open place tasks (KAN-519). */
   nothingInCentre: boolean;
+  /** The first-days hint is owed on this open (KAN-508, useLanternHint). */
+  firstDaysHint?: boolean;
+  /** A starred favourite is close by (KAN-509, resolveFavouriteNear). */
+  favouriteNear?: boolean;
+  /** A place just became the user's usual (KAN-509, foldUsualNews). */
+  newUsual?: boolean;
+  /**
+   * Outside a centre, nothing on the list within Nearby's reach (KAN-504,
+   * resolveClusterRow's `sentence`). Never true together with nothingInCentre:
+   * one needs the mall state, the other excludes it.
+   */
+  nothingNear: boolean;
+  /**
+   * KAN-616 — with nothingNear: a place matching a task is close by but
+   * closed. The line says so instead of "nothing close by".
+   */
+  closedNear?: boolean;
 }
 
 /**
- * The one line the zone shows, if any. First wins: saving battery (KAN-516),
- * then the coverage line (KAN-349), then "nothing on your list in here".
+ * The one line the zone shows, if any. First wins (owner, 2026-12-08): a
+ * favourite close by (KAN-509, even while saving battery, never while the
+ * area is learning or degraded), saving battery (KAN-516), the coverage line
+ * (KAN-349), a new usual (KAN-509, waits for both), the first-days hint
+ * (KAN-508), then "nothing on your list in here" (KAN-519) or "nothing on
+ * your list close by" (KAN-504). The last two are claims of knowledge, so
+ * they never show while the area is still learning or degraded. The dot goes
+ * with the two calls only (isLanternCall).
  */
 export function resolveLanternNotice(
-  { areaNotice, batterySaver, nothingInCentre }: ResolveLanternNoticeInput,
+  {
+    areaNotice, batterySaver, nothingInCentre, firstDaysHint = false, favouriteNear = false, newUsual = false, nothingNear, closedNear = false,
+  }: ResolveLanternNoticeInput,
 ): LanternNotice | null {
+  if (favouriteNear && !areaNotice) { return 'favouriteNear'; }
   if (batterySaver) { return 'saving'; }
   if (areaNotice) { return areaNotice; }
-  return nothingInCentre ? 'nothingInCentre' : null;
+  if (newUsual) { return 'newUsual'; }
+  if (firstDaysHint) { return 'firstDaysHint'; }
+  if (nothingInCentre) { return 'nothingInCentre'; }
+  if (!nothingNear) { return null; }
+  return closedNear ? 'closedNear' : 'nothingNear';
 }
 
 export interface ResolveLanternStateInput {

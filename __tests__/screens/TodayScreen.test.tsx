@@ -28,6 +28,7 @@ const mockGetMallSnapshot      = jest.fn();
 const mockSetTaskDone          = jest.fn();
 const mockProcessTaskCompletionRewards = jest.fn();
 
+jest.mock('../../src/hooks/useTripTaskCleanup', () => ({ useTripTaskCleanup: jest.fn() }));
 jest.mock('../../src/services/highAccuracy', () => ({
   HIGH_ACCURACY_WINDOW_MIN: 60,
   useHighAccuracyUntil: () => null,
@@ -38,10 +39,11 @@ jest.mock('../../src/services/highAccuracy', () => ({
 jest.mock('../../src/hooks/useHighAccuracyUpkeep', () => ({ useHighAccuracyUpkeep: jest.fn() }));
 
 jest.mock('../../src/services/sharing', () => ({
-  getIncomingSharedTasksCount: jest.fn().mockResolvedValue(0),
+  getIncomingSharedTasks: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock('../../src/services/firestore', () => ({
+  getSavedActiveTasks: () => Promise.resolve([]),
   ensureCurrentDay: async () => ({ tasks: await mockGetTasksForDate(), persistence: Promise.resolve() }),
   getTasksForDate:      (...args: unknown[]) => mockGetTasksForDate(...args),
   getCategories:        (...args: unknown[]) => mockGetCategories(...args),
@@ -313,6 +315,7 @@ jest.mock('../../src/services/proximity', () => ({
   resumeGeofenceMonitoring:      jest.fn(),
   setPlaceContextTap:            jest.fn(),
   setNavigateToTripPlanner:      jest.fn(),
+  clearFirstPlacesState:      jest.fn(),
   setLeisurePlacesListener:      jest.fn(),
   updateNotifNearbyEnabled:      jest.fn(),
   updateExitPromptPref:          jest.fn(),

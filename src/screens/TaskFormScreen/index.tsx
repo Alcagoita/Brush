@@ -12,9 +12,8 @@
  * Layout: sticky top bar + scrollable body + sticky bottom CTA.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Alert,
   Keyboard,
   KeyboardAvoidingView,
   LayoutChangeEvent,
@@ -33,13 +32,14 @@ import { getScreenKeyboardAvoidingBehavior } from '../../utils/keyboardAvoiding'
 import { addTask, updateTask, deleteTask, getCategories, addCategory } from '../../services/firestore';
 import { deleteField } from '@react-native-firebase/firestore';
 import { inferPoiForQuickAdd, learnFromUserEdit } from '../../services/poiLlm';
-import { CakeIcon, CalendarIcon, ClockIcon, CloseIcon, NavigateIcon, PoiIcon } from '../../components/AppIcon';
+import { CakeIcon, CalendarIcon, ClockIcon, CloseIcon, PoiIcon } from '../../components/AppIcon';
 import type { Category, PoiType, Task } from '../../types';
 import { logTap } from '../../services/analytics';
 import { QUICK_ACTIONABLE_POI_TYPES, isCatalogPoiType, poiCatalogLabel, poiSearchFamily } from '../../types';
 import { todayISO, formatDateShort } from '../../utils/date';
 import type { RootStackParamList } from '../../navigation/AppNavigator';
 import { COPY } from '../../constants/copy';
+import { showDialog } from '../../services/dialog';
 import { useToastStore } from '../../store/toastStore';
 import RotatingTitlePlaceholder from '../../components/RotatingTitlePlaceholder';
 import MiniCalendar from '../../components/MiniCalendar';
@@ -49,7 +49,8 @@ import HaircutPlaceSelector, { type HaircutPlace } from '../../components/Haircu
 import FinancialServiceKindSelector from '../../components/FinancialServiceKindSelector';
 import { scheduleTaskReminder, cancelTaskReminder } from '../../services/notifications';
 import { refreshDatedTaskHandoff } from '../../services/datedTaskHandoff';
-import { isTaskPoiFarAway, openTakeMeThereMaps, getTakeMeThereA11yLabel } from '../../services/takeMeThere';
+import { isTaskFarAway, isTaskClosedNearby } from '../../services/takeMeThere';
+import PlacePill from '../../components/PlacePill';
 import { getTypeSuggestions } from './poiSuggestions';
 import { PoiTile } from './PoiTile';
 import { POI_TILE_WIDTH, styles } from './styles';
@@ -131,13 +132,14 @@ export default function TaskFormScreen() {
 
   const handleBirthdayToggle = useCallback((next: boolean) => {
     if (next) {
-      Alert.alert(
-        COPY.taskFormScreen.birthdayWarningTitle,
-        COPY.taskFormScreen.birthdayWarningBody,
-        [
-          { text: COPY.taskFormScreen.cancel, style: 'cancel' },
+      showDialog({
+        title: COPY.taskFormScreen.birthdayWarningTitle,
+        body: COPY.taskFormScreen.birthdayWarningBody,
+        actions: [
+          { label: COPY.taskFormScreen.cancel },
           {
-            text: COPY.taskFormScreen.birthdayWarningConfirm,
+            label: COPY.taskFormScreen.birthdayWarningConfirm,
+            kind: 'primary',
             onPress: () => {
               setIsBirthday(true);
               userTouchedPoiRef.current = true;
@@ -148,20 +150,16 @@ export default function TaskFormScreen() {
             },
           },
         ],
-      );
+      });
     } else {
-      Alert.alert(
-        COPY.taskFormScreen.birthdayUnsetWarningTitle,
-        COPY.taskFormScreen.birthdayUnsetWarningBody,
-        [
-          { text: COPY.taskFormScreen.cancel, style: 'cancel' },
-          {
-            text: COPY.taskFormScreen.birthdayUnsetWarningConfirm,
-            style: 'destructive',
-            onPress: () => setIsBirthday(false),
-          },
+      showDialog({
+        title: COPY.taskFormScreen.birthdayUnsetWarningTitle,
+        body: COPY.taskFormScreen.birthdayUnsetWarningBody,
+        actions: [
+          { label: COPY.taskFormScreen.cancel, kind: 'primary' },
+          { label: COPY.taskFormScreen.birthdayUnsetWarningConfirm, onPress: () => setIsBirthday(false) },
         ],
-      );
+      });
     }
   }, []);
 
@@ -255,12 +253,17 @@ export default function TaskFormScreen() {
   }, [uid]);
 
   // "Take me there" (KAN-279) — edit mode only. Only question the app asks
-  // itself: is this task's POI type NOT the one currently on the Nearby
-  // card? Synchronous, no location fetch — visibility never depends on a
+  // itself: is there NO place nearby that solves this task (its brand or
+  // kind, not only its place type)? Synchronous, no location fetch — visibility never depends on a
   // permission/GPS round-trip. The actual position is only fetched at tap
   // time, right before opening Maps.
   const takeMeThereFar = isEdit && !!existingTask && !isBirthday
-    && !!existingTask.poi && isTaskPoiFarAway(existingTask.poi);
+    && isTaskFarAway(existingTask);
+  // KAN-616 — the top bar says which: closed close by, or far.
+  const takeMeThereClosed = useMemo(
+    () => takeMeThereFar && !!existingTask && isTaskClosedNearby(existingTask),
+    [takeMeThereFar, existingTask],
+  );
 
   // Inline new-category editor
   const [addingCat,   setAddingCat]   = useState(false);
@@ -658,14 +661,13 @@ export default function TaskFormScreen() {
 
   const handleDelete = useCallback(() => {
     if (!existingTask) { return; }
-    Alert.alert(
-      COPY.taskFormScreen.deleteConfirmTitle,
-      existingTask.title,
-      [
-        { text: COPY.taskFormScreen.cancel, style: 'cancel' },
+    showDialog({
+      title: COPY.taskFormScreen.deleteConfirmTitle,
+      body: existingTask.title,
+      actions: [
+        { label: COPY.taskFormScreen.cancel, kind: 'primary' },
         {
-          text: COPY.taskFormScreen.delete,
-          style: 'destructive',
+          label: COPY.taskFormScreen.delete,
           onPress: async () => {
             setDeleting(true);
             try {
@@ -685,7 +687,7 @@ export default function TaskFormScreen() {
           },
         },
       ],
-    );
+    });
   }, [uid, existingTask, navigation]);
 
   // ── Category list ───────────────────────────────────────────────────────────
@@ -731,18 +733,13 @@ export default function TaskFormScreen() {
         <Text style={[styles.topBarTitle, { color: palette.text }]}>
           {isEdit ? COPY.taskFormScreen.editTaskTitle : COPY.newTaskSheet.title}
         </Text>
+        {/* The slot keeps the title centred; the pill sits over its right edge. */}
+        <View style={styles.topBarRight} />
         {takeMeThereFar ? (
-          <Pressable
-            onPress={() => { openTakeMeThereMaps(existingTask!.poi!).catch(() => {}); }}
-            hitSlop={12}
-            style={styles.topBarRight}
-            accessibilityRole="button"
-            accessibilityLabel={getTakeMeThereA11yLabel(existingTask!.poi!)}>
-            <NavigateIcon color={palette.muted} size={20} />
-          </Pressable>
-        ) : (
-          <View style={styles.topBarRight} />
-        )}
+          <View style={[styles.topBarPill, { top: insets.top + 8 }]} pointerEvents="box-none">
+            <PlacePill task={existingTask!} closed={takeMeThereClosed} />
+          </View>
+        ) : null}
       </View>
 
       <ScrollView

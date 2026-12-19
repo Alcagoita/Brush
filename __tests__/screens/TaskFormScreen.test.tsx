@@ -8,17 +8,17 @@
  *   - POI quick-pick: selecting/deselecting tiles
  *   - Save (create): calls addTask with correct payload, navigates back
  *   - Save (edit): calls updateTask, navigates back
- *   - Delete: edit mode only, requires Alert confirmation
+ *   - Delete: edit mode only, requires a confirmation dialog
  *   - Go back: calls navigation.goBack
  */
 
 import React from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { Keyboard, ScrollView, StyleSheet } from 'react-native';
-import type { Alert as AlertType } from 'react-native';
 import TaskFormScreen from '../../src/screens/TaskFormScreen';
 import { COPY } from '../../src/constants/copy';
 import { todayISO } from '../../src/utils/date';
+import * as dialog from '../../src/services/dialog';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -86,14 +86,17 @@ jest.mock('../../src/services/datedTaskHandoff', () => ({
 // deps (proximity.ts pulls in notifee/NetInfo/expo-sqlite, unavailable
 // under Jest). poiSuggestions.ts (via poiTypeCache.ts) still needs the
 // real services/maps/geolocation exports, so those are left unmocked here.
-const mockIsTaskPoiFarAway     = jest.fn().mockReturnValue(false);
+const mockIsTaskFarAway     = jest.fn().mockReturnValue(false);
 const mockOpenTakeMeThereMaps  = jest.fn().mockResolvedValue(undefined);
 const mockGetTakeMeThereA11yLabel = jest.fn().mockReturnValue('Take me to a Pharmacy');
 jest.mock('../../src/services/takeMeThere', () => ({
-  isTaskPoiFarAway:        (...args: unknown[]) => mockIsTaskPoiFarAway(...args),
+  isTaskFarAway:           (...args: unknown[]) => mockIsTaskFarAway(...args),
   openTakeMeThereMaps:     (...args: unknown[]) => mockOpenTakeMeThereMaps(...args),
   getTakeMeThereA11yLabel: (...args: unknown[]) => mockGetTakeMeThereA11yLabel(...args),
+  isTaskClosedNearby:      (...args: unknown[]) => mockIsTaskClosedNearby(...args),
+  getPlacePillA11yLabel:   (poi: string, closed: boolean) => (closed ? `Closed ${poi}` : `Far ${poi}`),
 }));
+const mockIsTaskClosedNearby = jest.fn().mockReturnValue(false);
 
 // KAN-248 — deleteField is imported directly (not via the src/services/firestore
 // barrel) to clear poi/kind when the birthday toggle flips. Mocked as a
@@ -1301,12 +1304,7 @@ describe('TaskFormScreen — reminder scheduling', () => {
   it('delete: cancels the task\'s reminder', async () => {
     mockDeleteTask.mockResolvedValueOnce(undefined);
     setRouteParams({ uid: 'user-123', task: makeTask({ time: '14:00' }) });
-    const alertSpy = jest
-      .spyOn(require('react-native').Alert as typeof AlertType, 'alert')
-      .mockImplementation(((_title: string, _msg?: string, buttons?: Parameters<typeof AlertType.alert>[2]) => {
-        const destructive = buttons?.find(b => b.style === 'destructive');
-        destructive?.onPress?.();
-      }) as typeof AlertType.alert);
+    const dialogSpy = mockDialogPress('Delete');
     render(<TaskFormScreen />);
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Delete task'));
@@ -1315,9 +1313,18 @@ describe('TaskFormScreen — reminder scheduling', () => {
       expect(mockDeleteTask).toHaveBeenCalledWith('user-123', 'task-1');
       expect(mockCancelTaskReminder).toHaveBeenCalledWith('task-1');
     });
-    alertSpy.mockRestore();
+    dialogSpy.mockRestore();
   });
 });
+
+/** Presses whichever dialog button matches `label`, mimicking the user tapping it. */
+function mockDialogPress(label: string) {
+  return jest
+    .spyOn(dialog, 'showDialog')
+    .mockImplementation(({ actions }) => {
+      actions.find(a => a.label === label)?.onPress?.();
+    });
+}
 
 // ── Go back ───────────────────────────────────────────────────────────────────
 
@@ -1350,12 +1357,7 @@ describe('TaskFormScreen — delete (edit mode)', () => {
   it('calls deleteTask + goBack after user confirms', async () => {
     mockDeleteTask.mockResolvedValueOnce(undefined);
 
-    const alertSpy = jest
-      .spyOn(require('react-native').Alert as typeof AlertType, 'alert')
-      .mockImplementation((_title: any, _msg: any, buttons?: any[]) => {
-        const destructive = buttons?.find((b: any) => b.style === 'destructive');
-        destructive?.onPress?.();
-      });
+    const dialogSpy = mockDialogPress('Delete');
 
     render(<TaskFormScreen />);
     await act(async () => {
@@ -1366,17 +1368,17 @@ describe('TaskFormScreen — delete (edit mode)', () => {
       expect(mockGoBack).toHaveBeenCalled();
     });
 
-    alertSpy.mockRestore();
+    dialogSpy.mockRestore();
   });
 
   it('does NOT call deleteTask when user cancels the confirmation', async () => {
-    const alertSpy = jest
-      .spyOn(require('react-native').Alert as typeof AlertType, 'alert')
-      .mockImplementation((_title: any, _msg: any, buttons?: any[]) => {
+    const dialogSpy = jest
+      .spyOn(dialog, 'showDialog')
+      .mockImplementation(({ actions }) => {
         // The confirmation must offer a Cancel button, or this test proves nothing.
-        const cancelBtn = buttons?.find((b: any) => b.style === 'cancel');
-        expect(cancelBtn).toBeDefined();
-        cancelBtn?.onPress?.();
+        const cancel = actions.find(x => x.label === 'Cancel');
+        expect(cancel?.kind).toBe('primary');
+        cancel?.onPress?.();
       });
 
     render(<TaskFormScreen />);
@@ -1384,7 +1386,7 @@ describe('TaskFormScreen — delete (edit mode)', () => {
     expect(mockDeleteTask).not.toHaveBeenCalled();
     expect(mockGoBack).not.toHaveBeenCalled();
 
-    alertSpy.mockRestore();
+    dialogSpy.mockRestore();
   });
 });
 
@@ -1461,18 +1463,9 @@ describe('TaskFormScreen — confirmation toast', () => {
 
 // ── Birthday toggle (KAN-248) ───────────────────────────────────────────────
 
-/** Presses whichever Alert.alert button matches `label`, mimicking the user tapping it. */
-function mockAlertPress(label: string) {
-  return jest
-    .spyOn(require('react-native').Alert as typeof AlertType, 'alert')
-    .mockImplementation((_title: any, _msg: any, buttons?: any[]) => {
-      buttons?.find((b: any) => b.text === label)?.onPress?.();
-    });
-}
-
 describe('TaskFormScreen — birthday toggle (KAN-248)', () => {
   afterEach(() => {
-    (require('react-native').Alert.alert as jest.Mock).mockRestore?.();
+    jest.mocked(dialog.showDialog).mockRestore?.();
   });
 
   it('does not render the birthday toggle in create mode', () => {
@@ -1497,16 +1490,12 @@ describe('TaskFormScreen — birthday toggle (KAN-248)', () => {
 
   it('shows a warning before turning the toggle on, and does nothing if cancelled', () => {
     setRouteParams({ uid: 'user-123', task: makeTask() });
-    const alertSpy = mockAlertPress('Cancel');
+    const dialogSpy = mockDialogPress('Cancel');
     render(<TaskFormScreen />);
 
     fireEvent.press(screen.getByLabelText('Mark as a birthday'));
 
-    expect(alertSpy).toHaveBeenCalledWith(
-      'Mark this as a birthday?',
-      expect.any(String),
-      expect.any(Array),
-    );
+    expect(dialogSpy).toHaveBeenCalledWith(expect.objectContaining({ title: 'Mark this as a birthday?' }));
     expect(screen.getByLabelText('Mark as a birthday').props.accessibilityState?.checked).toBe(false);
     // Still in the normal flow — POI section untouched.
     expect(screen.getByText('Where does this happen?')).toBeTruthy();
@@ -1514,7 +1503,7 @@ describe('TaskFormScreen — birthday toggle (KAN-248)', () => {
 
   it('turning the toggle on (confirmed) hides the POI and category sections', () => {
     setRouteParams({ uid: 'user-123', task: makeTask() });
-    mockAlertPress('Mark as birthday');
+    mockDialogPress('Mark as birthday');
     render(<TaskFormScreen />);
 
     fireEvent.press(screen.getByLabelText('Mark as a birthday'));
@@ -1526,7 +1515,7 @@ describe('TaskFormScreen — birthday toggle (KAN-248)', () => {
 
   it('saves with kind:birthday, category:personal, and poi cleared once confirmed on', async () => {
     setRouteParams({ uid: 'user-123', task: makeTask() });
-    mockAlertPress('Mark as birthday');
+    mockDialogPress('Mark as birthday');
     mockUpdateTask.mockResolvedValueOnce(undefined);
     render(<TaskFormScreen />);
 
@@ -1550,7 +1539,7 @@ describe('TaskFormScreen — birthday toggle (KAN-248)', () => {
 
   it('does not require a POI to save once the toggle is on', async () => {
     setRouteParams({ uid: 'user-123', task: makeTask() });
-    mockAlertPress('Mark as birthday');
+    mockDialogPress('Mark as birthday');
     render(<TaskFormScreen />);
 
     fireEvent.press(screen.getByLabelText('Mark as a birthday'));
@@ -1560,7 +1549,7 @@ describe('TaskFormScreen — birthday toggle (KAN-248)', () => {
 
   it('shows an unmark warning when turning an existing birthday task off, and clears kind once confirmed', async () => {
     setRouteParams({ uid: 'user-123', task: makeTask({ kind: 'birthday', poi: undefined }) });
-    mockAlertPress('Unmark');
+    mockDialogPress('Unmark');
     mockUpdateTask.mockResolvedValueOnce(undefined);
     render(<TaskFormScreen />);
 
@@ -1601,53 +1590,65 @@ describe('TaskFormScreen — birthday toggle (KAN-248)', () => {
 
 describe('TaskFormScreen — take me there', () => {
   it('does NOT render in create mode', () => {
-    mockIsTaskPoiFarAway.mockReturnValue(true);
+    mockIsTaskFarAway.mockReturnValue(true);
     setRouteParams({ uid: 'user-123' });
     render(<TaskFormScreen />);
-    expect(mockIsTaskPoiFarAway).not.toHaveBeenCalled();
+    expect(mockIsTaskFarAway).not.toHaveBeenCalled();
     expect(screen.queryByLabelText('Take me to a Pharmacy')).toBeNull();
   });
 
   it('does NOT render when the POI is in the Nearby list (not far)', () => {
-    mockIsTaskPoiFarAway.mockReturnValue(false);
+    mockIsTaskFarAway.mockReturnValue(false);
     setRouteParams({ uid: 'user-123', task: makeTask() });
     render(<TaskFormScreen />);
     expect(screen.queryByLabelText('Take me to a Pharmacy')).toBeNull();
   });
 
-  it('renders the top-bar icon when the POI is far (not in the Nearby list)', () => {
-    mockIsTaskPoiFarAway.mockReturnValue(true);
+  it('shows "Far" with its icon in the top bar when the POI is far (KAN-616)', () => {
+    mockIsTaskFarAway.mockReturnValue(true);
+    mockIsTaskClosedNearby.mockReturnValue(false);
     setRouteParams({ uid: 'user-123', task: makeTask() });
     render(<TaskFormScreen />);
-    expect(screen.getByLabelText('Take me to a Pharmacy')).toBeTruthy();
+    expect(screen.getByTestId('place-pill-far')).toBeTruthy();
+    expect(screen.getByText(COPY.takeMeThere.farLabel)).toBeTruthy();
+  });
+
+  it('shows "Closed?" when a place for it is close by but closed (KAN-616)', () => {
+    mockIsTaskFarAway.mockReturnValue(true);
+    mockIsTaskClosedNearby.mockReturnValue(true);
+    setRouteParams({ uid: 'user-123', task: makeTask() });
+    render(<TaskFormScreen />);
+    expect(screen.getByTestId('place-pill-closed')).toBeTruthy();
+    expect(screen.getByText(COPY.takeMeThere.closedLabel)).toBeTruthy();
+    mockIsTaskClosedNearby.mockReturnValue(false);
   });
 
   it('checks farness against the task\'s saved poi', () => {
-    mockIsTaskPoiFarAway.mockReturnValue(true);
+    mockIsTaskFarAway.mockReturnValue(true);
     setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'pharmacy' }) });
     render(<TaskFormScreen />);
-    expect(mockIsTaskPoiFarAway).toHaveBeenCalledWith('pharmacy');
-    expect(mockGetTakeMeThereA11yLabel).toHaveBeenCalledWith('pharmacy');
+    expect(mockIsTaskFarAway).toHaveBeenCalledWith(expect.objectContaining({ poi: 'pharmacy' }));
+    expect(screen.getByTestId('place-pill-far').props.accessibilityLabel).toBe('Far pharmacy');
   });
 
   it('does NOT render for a birthday task', () => {
-    mockIsTaskPoiFarAway.mockReturnValue(true);
+    mockIsTaskFarAway.mockReturnValue(true);
     setRouteParams({ uid: 'user-123', task: makeTask({ kind: 'birthday' }) });
     render(<TaskFormScreen />);
-    expect(mockIsTaskPoiFarAway).not.toHaveBeenCalled();
+    expect(mockIsTaskFarAway).not.toHaveBeenCalled();
     expect(screen.queryByLabelText('Take me to a Pharmacy')).toBeNull();
   });
 
   it('tapping the top-bar icon opens a Maps search for the task\'s poi', async () => {
-    mockIsTaskPoiFarAway.mockReturnValue(true);
+    mockIsTaskFarAway.mockReturnValue(true);
     setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'pharmacy' }) });
     render(<TaskFormScreen />);
 
     await act(async () => {
-      fireEvent.press(screen.getByLabelText('Take me to a Pharmacy'));
+      fireEvent.press(screen.getByTestId('place-pill-far'));
     });
 
-    expect(mockOpenTakeMeThereMaps).toHaveBeenCalledWith('pharmacy');
+    expect(mockOpenTakeMeThereMaps).toHaveBeenCalledWith(expect.objectContaining({ poi: 'pharmacy' }));
   });
 });
 

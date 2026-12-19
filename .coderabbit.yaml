@@ -139,6 +139,9 @@ reviews:
         Overpass and Nominatim: back off on failure and treat HTTP 429 as stop,
         never retry harder. An empty result is an answer, not a failure: only
         transport failures may fall through to the next source.
+        The app never calls Google. Places from a town we do not hold yet
+        arrive from the Worker: they are temporary, carry a Google Maps
+        credit, and must never reach the habitat cache or proximity snapshot.
 
     - path: "__tests__/**"
       instructions: >
@@ -155,9 +158,20 @@ reviews:
           Overture is the base; every other served place is a curated_poi row with
           its source and licence recorded. No new rows keyed on an OSM or
           Foursquare id; osm_poi and legacy_poi receive nothing.
-        - Google Places is never called by the Worker. The only permitted use is
-          the operator-run extraction/enrich_google_places.py, which edits existing
-          rows and never creates them.
+        - Google Places has two permitted uses, and no Google place, name or
+          coordinate enters the registry. (1) src/townPlaces.ts, the Worker's only runtime call: the
+          first answer in a town whose coverage is not mapped, for signed-in
+          callers, one shared copy per town, one call per place type, field mask
+          id/displayName/location only, position rounded to three decimals, under
+          the daily-town, per-user and monthly call limits, deleted when the town
+          is ready or after 30 days. No path may call again and again: an empty answer is
+          remembered per type only (it must not block other types or users), a refusal stops the day, a failure
+          waits an hour. A call needs both: the place is not mapped, and
+          country.completed_at is empty. That mark means every step ran, so a
+          country sweep alone must not set it. Flag any hardcoded country list. (2) The operator-run
+          extraction/enrich_google_places.py, which edits existing rows and never
+          creates them. Flag any other call, any added field, a call that skips
+          the cap, or a Google place, name or coordinate written to D1. Tests must mock fetch.
         - Cleanup changes code paths, never data: flag DELETE or DROP on
           legacy_poi, osm_poi, poi or multibanco_poi.
         - A duplicate is the same (or near-same) name AND close by, never distance

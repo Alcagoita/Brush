@@ -24,6 +24,14 @@ export function userPrefsRef(uid: string) {
   return doc(getFirestore(), 'users', uid, 'userPreferences', 'prefs');
 }
 
+/**
+ * users/{uid}/private/tripOffer — KAN-606. Owner-only: the root user document is
+ * readable by any signed-in user, so where a user was never goes there.
+ */
+export function tripOfferMemoryRef(uid: string) {
+  return doc(getFirestore(), 'users', uid, 'private', 'tripOffer');
+}
+
 export function poisRef(uid: string) {
   return collection(getFirestore(), 'users', uid, 'pois');
 }
@@ -92,6 +100,11 @@ export function learnedPlaceCountsRef(uid: string) {
 
 export function learnedPlaceCountRef(uid: string, placeId: string) {
   return doc(getFirestore(), 'users', uid, 'learnedPlaceCounts', placeId);
+}
+
+/** users/{uid}/brushDays/{date} — how many tasks were brushed that day (KAN-604). */
+export function brushDayRef(uid: string, date: string) {
+  return doc(getFirestore(), 'users', uid, 'brushDays', date);
 }
 
 /** Stable doc id for a learned keyword: "<lang>:<normalized keyword>". */

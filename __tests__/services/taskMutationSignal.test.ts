@@ -5,7 +5,9 @@
  * any task-mutating write, consumed (read + cleared) once per focus check.
  */
 
-import { markTasksDirty, consumeTasksDirty, __resetTasksDirtyForTests } from '../../src/services/taskMutationSignal';
+import {
+  markTasksDirty, consumeTasksDirty, markPlacesDirty, consumePlacesDirty, __resetTasksDirtyForTests,
+} from '../../src/services/taskMutationSignal';
 
 describe('taskMutationSignal', () => {
   beforeEach(() => {
@@ -28,5 +30,23 @@ describe('taskMutationSignal', () => {
     markTasksDirty();
     expect(consumeTasksDirty()).toBe(true);
     expect(consumeTasksDirty()).toBe(false);
+  });
+});
+
+// KAN-509 — favourites starred or forgotten elsewhere reach Today on focus.
+describe('taskMutationSignal — favourites', () => {
+  beforeEach(() => __resetTasksDirtyForTests());
+
+  it('is clean until a favourite changes, then consumed once', () => {
+    expect(consumePlacesDirty()).toBe(false);
+    markPlacesDirty();
+    expect(consumePlacesDirty()).toBe(true);
+    expect(consumePlacesDirty()).toBe(false);
+  });
+
+  it('is its own flag: a task write never reads as a favourite change', () => {
+    markTasksDirty();
+    expect(consumePlacesDirty()).toBe(false);
+    expect(consumeTasksDirty()).toBe(true);
   });
 });

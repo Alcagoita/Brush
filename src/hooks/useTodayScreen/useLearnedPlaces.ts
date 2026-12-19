@@ -22,21 +22,32 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getLearnedPlaceCounts, getTaughtPlaces } from '../../services/firestore';
 import { computeLearnedPlaces } from '../../services/learnedPlaces';
 import type { LearnedBrand } from '../../services/learnedPlaces';
+import type { TaughtPlace } from '../../services/firestore/taughtPlaces';
 
 export interface LearnedPlacesState {
   learnedPlaces: LearnedBrand[];
+  /** KAN-509 — the same read, kept apart: the starred favourites… */
+  taught: TaughtPlace[];
+  /** …and the brands learned from brushes alone. */
+  learned: LearnedBrand[];
+  /** A read for this uid has answered. Until then the lists are not the truth. */
+  loaded: boolean;
   /** Re-fetches history and recomputes the ranking — call after a brush at a known place. */
   refresh: () => Promise<void>;
 }
 
+const NOT_LOADED = { taught: [], learned: [], loaded: false };
+
 export function useLearnedPlaces(uid: string | undefined): LearnedPlacesState {
   const [learnedPlaces, setLearnedPlaces] = useState<LearnedBrand[]>([]);
+  const [parts, setParts] = useState<{ taught: TaughtPlace[]; learned: LearnedBrand[]; loaded: boolean }>(NOT_LOADED);
   const requestIdRef = useRef(0);
 
   const refresh = useCallback(async () => {
     const requestId = ++requestIdRef.current;
     if (!uid) {
       setLearnedPlaces([]);
+      setParts(NOT_LOADED);
       return;
     }
     try {
@@ -50,7 +61,9 @@ export function useLearnedPlaces(uid: string | undefined): LearnedPlacesState {
         name: place.name,
         visitCount: Number.MAX_SAFE_INTEGER,
       }));
-      setLearnedPlaces([...taughtRanking, ...computeLearnedPlaces(counts)]);
+      const learned = computeLearnedPlaces(counts);
+      setLearnedPlaces([...taughtRanking, ...learned]);
+      setParts({ taught: taughtPlaces, learned, loaded: true });
     } catch (err) {
       if (requestId === requestIdRef.current) {
         console.warn('[useLearnedPlaces] refresh failed', err);
@@ -65,8 +78,9 @@ export function useLearnedPlaces(uid: string | undefined): LearnedPlacesState {
   useEffect(() => {
     requestIdRef.current += 1; // discard anything still in flight for the previous uid
     setLearnedPlaces([]);
+    setParts(NOT_LOADED);
     refresh();
   }, [refresh]);
 
-  return { learnedPlaces, refresh };
+  return { learnedPlaces, ...parts, refresh };
 }

@@ -264,6 +264,30 @@ describe('searchOsmPlaces', () => {
   });
 });
 
+describe('searchOsmPlaces — a café search takes bakeries', () => {
+  it('asks for both and files the bakery under café, nearest first', async () => {
+    mockOverpassResponse([
+      { id: 1, lat: 0.0009, lon: 0, tags: { amenity: 'cafe', name: 'Café' } },
+      { id: 2, lat: 0.0001, lon: 0, tags: { shop: 'bakery', name: 'Padaria' } },
+    ]);
+    const result = await searchOsmPlaces(ORIGIN.lat, ORIGIN.lng, ['cafe'], 5000);
+    expect(result.cafe.map(place => place.name)).toEqual(['Padaria', 'Café']);
+    expect(Object.keys(result)).toEqual(['cafe']);
+  });
+
+  it('lists a place once when the café and bakery halves are asked in different requests', async () => {
+    const both = { id: 3, lat: 0.0001, lon: 0, tags: { amenity: 'cafe', shop: 'bakery', name: 'Pão' } };
+    mockOverpassResponse([both]);
+    mockOverpassResponse([both]);
+    // 25 clauses fill the first request, so the added bakery clause goes in the second.
+    const result = await searchOsmPlaces(
+      ORIGIN.lat, ORIGIN.lng, ['cafe', ...Array.from({ length: 24 }, () => 'pharmacy')], 5000,
+    );
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(result.cafe.map(place => place.name)).toEqual(['Pão']);
+  });
+});
+
 describe('searchOsmPlacesStrict (KAN-234 trip downloads)', () => {
   it('preserves the HTTP status after both endpoints reject the request', async () => {
     mockFetch.mockResolvedValue({ ok: false, status: 400 });

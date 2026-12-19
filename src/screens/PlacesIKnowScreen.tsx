@@ -9,7 +9,6 @@
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -25,17 +24,24 @@ import { spacing, radius as radii } from '../theme/tokens';
 import { ChevronLeftIcon, SuitcaseIcon, CloudOffIcon, RefreshIcon } from '../components/AppIcon';
 import { usePlacesIKnow } from '../hooks/usePlacesIKnow';
 import { formatTripSizeMb } from '../services/tripDownload';
+import { isTripAreaDownloading, useTripAreasLearning } from '../services/tripAreaLearning';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { Trip } from '../types';
 import { COPY } from '../constants/copy';
-import { formatLocalTime, formatDateShort } from '../utils/date';
+import { showDialog } from '../services/dialog';
+import { formatLocalTime, formatDateShort, todayISO } from '../utils/date';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'PlacesIKnow'>;
 
-function formatExpiry(expiresAt: number): string {
-  return COPY.tripPlanner.tripRowKnownUntil(
-    new Date(expiresAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }),
-  );
+/**
+ * The date a trip's places are promised until: its end date. `expiresAt` carries
+ * a few days of grace that are never shown; it is the date only for a trip
+ * without one.
+ */
+function formatKnownUntil(trip: Trip): string {
+  return COPY.tripPlanner.tripRowKnownUntil(trip.endDate
+    ? formatDateShort(trip.endDate)
+    : new Date(trip.expiresAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
 }
 
 export default function PlacesIKnowScreen() {
@@ -44,6 +50,7 @@ export default function PlacesIKnowScreen() {
   const insets = useSafeAreaInsets();
 
   const { loading, habitatSizeBytes, trips, refresh, refreshingTripId, refreshTrip, deleteTrip } = usePlacesIKnow();
+  useTripAreasLearning(); // a trip learning from the Trips list shows its spinner here too
   const [refreshing, setRefreshing] = useState(false);
 
   const onPullToRefresh = async () => {
@@ -57,26 +64,25 @@ export default function PlacesIKnowScreen() {
   // memories, KAN-257). Off-grid windows are untouched, keep the original copy.
   const confirmDelete = (trip: Trip) => {
     const isOffGrid = trip.kind === 'offgrid';
-    Alert.alert(
-      isOffGrid ? COPY.tripPlanner.deleteConfirmTitle(trip.destination) : COPY.tripPlanner.cancelConfirmTitle(trip.destination),
-      isOffGrid ? COPY.tripPlanner.deleteConfirmBody : COPY.tripPlanner.cancelConfirmBody,
-      [
-        { text: COPY.tripPlanner.deleteCancelAction, style: 'cancel' },
+    showDialog({
+      title: isOffGrid ? COPY.tripPlanner.deleteConfirmTitle(trip.destination) : COPY.tripPlanner.cancelConfirmTitle(trip.destination),
+      body: isOffGrid ? COPY.tripPlanner.deleteConfirmBody : COPY.tripPlanner.cancelConfirmBody,
+      actions: [
+        { label: COPY.tripPlanner.deleteCancelAction, kind: 'primary' },
         {
-          text: isOffGrid ? COPY.tripPlanner.deleteConfirmAction : COPY.tripPlanner.cancelConfirmAction,
-          style: 'destructive',
+          label: isOffGrid ? COPY.tripPlanner.deleteConfirmAction : COPY.tripPlanner.cancelConfirmAction,
           onPress: () => deleteTrip(trip),
         },
       ],
-    );
+    });
   };
 
   const editTripDates = (trip: Trip) => {
-    navigation.navigate('TripPlanner', { editTripId: trip.id, initialStep: 'dates' });
+    navigation.navigate('TripPlanner', { editTripId: trip.id, initialStep: 'dates', doneReturnTo: 'PlacesIKnow' });
   };
 
   const editTripRadius = (trip: Trip) => {
-    navigation.navigate('TripPlanner', { editTripId: trip.id, initialStep: 'radius' });
+    navigation.navigate('TripPlanner', { editTripId: trip.id, initialStep: 'radius', doneReturnTo: 'PlacesIKnow' });
   };
 
   return (
@@ -137,7 +143,7 @@ export default function PlacesIKnowScreen() {
                       : (trip.startDate && trip.endDate
                         ? COPY.tripPlanner.tripRowDates(formatDateShort(trip.startDate), formatDateShort(trip.endDate))
                         : COPY.tripPlanner.tripRowNoDates)}
-                    {trip.kind !== 'offgrid' && (<>{' · '}{formatExpiry(trip.expiresAt)}</>)}
+                    {trip.kind !== 'offgrid' && (<>{' · '}{formatKnownUntil(trip)}</>)}
                   </Text>
                   {trip.kind !== 'offgrid' && (
                     <View style={styles.inlineActions}>
@@ -147,7 +153,7 @@ export default function PlacesIKnowScreen() {
                         accessibilityRole="button"
                         accessibilityLabel={COPY.tripPlanner.changeTripDatesA11y(trip.destination)}>
                         <Text style={[styles.inlineActionLabel, { color: palette.accent }]}>
-                          {trip.startDate || trip.endDate ? COPY.tripPlanner.changeTripDates : COPY.tripPlanner.addTripDates}
+                          {COPY.tripPlanner.changeTripDates}
                         </Text>
                       </Pressable>
                       <Text style={[styles.actionDot, { color: palette.faint }]}>·</Text>
@@ -160,8 +166,18 @@ export default function PlacesIKnowScreen() {
                       </Pressable>
                     </View>
                   )}
+                  {trip.kind !== 'offgrid' && !!trip.startDate && !(trip.endDate && trip.endDate < todayISO()) && (
+                    <Pressable
+                      onPress={() => navigation.navigate('TripThings', { tripId: trip.id })}
+                      hitSlop={{ left: 12, right: 12 }}
+                      style={styles.things}
+                      accessibilityRole="button"
+                      accessibilityLabel={COPY.tripThings.entryA11y(trip.destination)}>
+                      <Text style={[styles.inlineActionLabel, { color: palette.accent }]}>{COPY.tripThings.entry}</Text>
+                    </Pressable>
+                  )}
                 </View>
-                {refreshingTripId === trip.id ? (
+                {refreshingTripId === trip.id || isTripAreaDownloading(trip.cacheAreaId) ? (
                   <ActivityIndicator color={palette.muted} size="small" />
                 ) : (
                   <>
@@ -215,6 +231,7 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, gap: 2 },
   rowTitle: { fontSize: 15, fontFamily: 'Geist-Medium', fontWeight: '500' },
   rowSub: { fontSize: 12, fontFamily: 'Geist-Regular', fontVariant: ['tabular-nums'] },
+  things: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
   inlineActions: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginTop: 4 },
   inlineActionLabel: { fontSize: 12, fontFamily: 'Geist-Medium', fontWeight: '500' },
   actionDot: { fontSize: 13, fontFamily: 'Geist-Regular' },

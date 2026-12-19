@@ -310,6 +310,13 @@ function getDb(): SQLite.SQLiteDatabase {
     if (!existingColumns.has('floor')) {
       database.execSync('ALTER TABLE habitat_places ADD COLUMN floor TEXT');
     }
+    // KAN-509 — the opening window the API serves, so a place read back from
+    // the phone still knows whether it is open. NULL keeps meaning unknown.
+    for (const column of ['open_min', 'close_min']) {
+      if (!existingColumns.has(column)) {
+        database.execSync(`ALTER TABLE habitat_places ADD COLUMN ${column} INTEGER`);
+      }
+    }
     for (const column of ['name_local', 'name_local_lang', 'names_json', 'country_code']) {
       if (!existingColumns.has(column)) {
         database.execSync(`ALTER TABLE habitat_places ADD COLUMN ${column} TEXT`);
@@ -333,6 +340,25 @@ function getDb(): SQLite.SQLiteDatabase {
       );
       database.execSync(`PRAGMA user_version = ${AREA_NAME_SCHEMA_VERSION}`);
     }
+    // KAN-600 — a place can be inside several trip areas. This table says
+    // which; `cache_area_id` / `expires_at` on the row are its summary (in an
+    // area at all, and the latest date any of them needs it).
+    database.execSync(`
+      CREATE TABLE IF NOT EXISTS habitat_place_areas (
+        place_id TEXT NOT NULL,
+        cache_area_id TEXT NOT NULL,
+        expires_at INTEGER NOT NULL,
+        PRIMARY KEY (place_id, cache_area_id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_habitat_place_areas_area ON habitat_place_areas(cache_area_id);
+    `);
+    // Rows tagged before the table existed carry their one area on themselves.
+    // Once: an empty table has nothing to lose, a filled one already knows.
+    database.execSync(
+      `INSERT OR IGNORE INTO habitat_place_areas (place_id, cache_area_id, expires_at)
+         SELECT id, cache_area_id, COALESCE(expires_at, 0) FROM habitat_places
+          WHERE cache_area_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM habitat_place_areas)`,
+    );
     db = database;
   }
   return db;
@@ -386,6 +412,9 @@ export interface HabitatRow {
   brand: string | null;
   /** Floor inside a shopping centre, bare integer string (KAN-382/503); null elsewhere. */
   floor: string | null;
+  /** KAN-509 — opening window in minutes of the day, as served; NULL when unknown. */
+  open_min: number | null;
+  close_min: number | null;
 }
 
 /** SQL predicate: the row is anchored by a source whose coordinates we may keep (see placeIdentity.isFreelyStorable). */
@@ -438,16 +467,36 @@ export interface PlaceCandidate {
   brand?: string | null;
   /** Floor inside a shopping centre, bare integer string (KAN-382/503). Omitted or null elsewhere. */
   floor?: string | null;
+  /** KAN-509 — opening window as served (minutes of the day); omitted or null when unknown. */
+  openMin?: number | null;
+  closeMin?: number | null;
+}
+
+/**
+ * Brush's own API is the truth (KAN-600 review): what it served, or left
+ * unclassified, is cached as it came. Only the Overpass fallback, which has no
+ * API in front of it, gets a guess from the place's name.
+ */
+function servedByBrushApi(source: { overture?: string | null; brush?: string | null }): boolean {
+  return !!(source.overture || source.brush);
 }
 
 function candidateRestaurantFoodType(candidate: PlaceCandidate): RestaurantFoodType | null {
   if (candidate.poiType !== 'restaurant') { return null; }
+  if (servedByBrushApi(candidate.source)) { return candidate.restaurantFoodType ?? null; }
   return candidate.restaurantFoodType ?? inferRestaurantFoodTypeFromPlaceName(candidate.name);
 }
 
 function candidateStoreSubtype(candidate: PlaceCandidate): StoreSubtype | null {
   if (candidate.poiType !== 'store') { return null; }
+  if (servedByBrushApi(candidate.source)) { return candidate.storeSubtype ?? null; }
   return candidate.storeSubtype ?? inferStoreSubtypeFromPlaceName(candidate.name);
+}
+
+/** The served brand, null included, for an API row; a name-derived one only for rows the API never served. */
+function cachedBrand(row: HabitatRow): string | null | undefined {
+  if (servedByBrushApi({ overture: row.overture_id, brush: row.brush_id })) { return row.brand; }
+  return row.brand ?? getCanonicalBrand(row.poi_type, row.name) ?? undefined;
 }
 
 function normalizeCachedRestaurantFoodType(value: RestaurantFoodType | string | null): RestaurantFoodType | undefined {
@@ -561,6 +610,43 @@ export function findExistingPlaceId(
 /** Only set on a KAN-234 trip download's writes — plain upsertPlace calls never pass this. */
 interface TripStamp { cacheAreaId: string; expiresAt: number; }
 
+/** Records that a place is inside this area; seen again, it keeps the later date. */
+function joinArea(database: ReturnType<typeof getDb>, placeId: string, trip: TripStamp): void {
+  database.runSync(
+    `INSERT INTO habitat_place_areas (place_id, cache_area_id, expires_at) VALUES (?, ?, ?)
+       ON CONFLICT (place_id, cache_area_id) DO UPDATE SET expires_at = MAX(expires_at, excluded.expires_at)`,
+    [placeId, trip.cacheAreaId, trip.expiresAt],
+  );
+}
+
+/** Rewrites a row's summary from the areas it is still in, for the places of one area. */
+const SUMMARISE_AREA_PLACES = `UPDATE habitat_places
+   SET cache_area_id = (SELECT a.cache_area_id FROM habitat_place_areas a WHERE a.place_id = habitat_places.id LIMIT 1),
+       expires_at    = (SELECT MAX(a.expires_at) FROM habitat_place_areas a WHERE a.place_id = habitat_places.id)
+ WHERE id IN (SELECT place_id FROM habitat_place_areas WHERE cache_area_id = ?)`;
+
+/**
+ * Takes an area away: its places go, except the ones another area also holds.
+ * Whole-set statements, since an area holds tens of thousands of places.
+ * Never catches and opens no transaction — callers own both.
+ */
+function removeArea(database: ReturnType<typeof getDb>, cacheAreaId: string): void {
+  database.runSync(
+    `DELETE FROM habitat_places
+      WHERE id IN (SELECT place_id FROM habitat_place_areas WHERE cache_area_id = ?)
+        AND id NOT IN (SELECT place_id FROM habitat_place_areas WHERE cache_area_id != ?)`,
+    [cacheAreaId, cacheAreaId],
+  );
+  database.runSync(
+    `UPDATE habitat_places
+        SET cache_area_id = (SELECT a.cache_area_id FROM habitat_place_areas a WHERE a.place_id = habitat_places.id AND a.cache_area_id != ? LIMIT 1),
+            expires_at    = (SELECT MAX(a.expires_at) FROM habitat_place_areas a WHERE a.place_id = habitat_places.id AND a.cache_area_id != ?)
+      WHERE id IN (SELECT place_id FROM habitat_place_areas WHERE cache_area_id = ?)`,
+    [cacheAreaId, cacheAreaId, cacheAreaId],
+  );
+  database.runSync('DELETE FROM habitat_place_areas WHERE cache_area_id = ?', [cacheAreaId]);
+}
+
 /**
  * Does the actual identity-merge/insert. Never catches — callers choose how
  * failures should behave: upsertPlaceInternal (below) swallows them for the
@@ -609,6 +695,8 @@ function upsertPlaceCore(candidate: PlaceCandidate, trip?: TripStamp): string {
            financial_service_kinds = COALESCE(?, financial_service_kinds),
            brand                = COALESCE(?, brand),
            floor                = COALESCE(?, floor),
+           open_min             = COALESCE(?, open_min),
+           close_min            = COALESCE(?, close_min),
            name_local           = COALESCE(?, name_local),
            name_local_lang      = COALESCE(?, name_local_lang),
            names_json           = COALESCE(?, names_json),
@@ -637,6 +725,8 @@ function upsertPlaceCore(candidate: PlaceCandidate, trip?: TripStamp): string {
         financialServiceKinds,
         candidate.brand ?? null,
         candidate.floor ?? null,
+        candidate.openMin ?? null,
+        candidate.closeMin ?? null,
         candidate.nameLocal ?? null,
         candidate.nameLocalLang ?? null,
         serializePlaceNames(candidate.names),
@@ -647,6 +737,7 @@ function upsertPlaceCore(candidate: PlaceCandidate, trip?: TripStamp): string {
         now, match.id,
       ],
     );
+    if (trip) { joinArea(database, match.id, trip); }
     return match.id;
   }
 
@@ -663,8 +754,8 @@ function upsertPlaceCore(candidate: PlaceCandidate, trip?: TripStamp): string {
     : null;
   database.runSync(
     `INSERT INTO habitat_places
-       (id, poi_type, name, name_local, name_local_lang, names_json, country_code, is_generic_name, lat, lng, google_place_id, osm_id, fsq_place_id, overture_id, brush_id, osm_fetched_at, last_matched_at, cache_area_id, expires_at, footprint_area_m2, website, restaurant_food_type, store_subtype, financial_service_kinds, brand, area_name, floor)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       (id, poi_type, name, name_local, name_local_lang, names_json, country_code, is_generic_name, lat, lng, google_place_id, osm_id, fsq_place_id, overture_id, brush_id, osm_fetched_at, last_matched_at, cache_area_id, expires_at, footprint_area_m2, website, restaurant_food_type, store_subtype, financial_service_kinds, brand, area_name, floor, open_min, close_min)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [id, candidate.poiType, candidate.name, candidate.nameLocal ?? null,
       candidate.nameLocalLang ?? null, serializePlaceNames(candidate.names),
       candidate.countryCode ?? null, candidate.isGenericName === true ? 1 : 0, candidate.lat, candidate.lng,
@@ -672,8 +763,9 @@ function upsertPlaceCore(candidate: PlaceCandidate, trip?: TripStamp): string {
       candidate.source.overture ?? null, candidate.source.brush ?? null, now, now,
       trip?.cacheAreaId ?? null, trip?.expiresAt ?? null, candidate.footprintAreaM2 ?? null,
       candidate.website ?? null, restaurantFoodType, storeSubtype, financialServiceKinds, candidate.brand ?? null, candidate.areaName ?? null,
-      candidate.floor ?? null],
+      candidate.floor ?? null, candidate.openMin ?? null, candidate.closeMin ?? null],
   );
+  if (trip) { joinArea(database, id, trip); }
   return id;
 }
 
@@ -726,9 +818,8 @@ export interface TripPlaceCandidate extends PlaceCandidate {
  * Same identity-merge as upsertPlace, but stamps cache_area_id/expires_at
  * (KAN-234). Merging into an existing untagged row tags it with this trip's
  * cacheAreaId (the place is now known to be inside an active trip's
- * coverage); merging into an already trip-tagged row never overwrites its
- * cache_area_id (first trip wins) — only extends expires_at to the max of
- * old/new. A plain (non-trip) upsertPlace call never touches an existing
+ * coverage); merging into an already trip-tagged row adds this area to the
+ * ones that hold it (KAN-600), and the row keeps the latest date of them. A plain (non-trip) upsertPlace call never touches an existing
  * row's cache_area_id/expires_at at all.
  */
 export function upsertTripPlace(candidate: TripPlaceCandidate): string {
@@ -754,7 +845,7 @@ export function writeTripAreaPlaces(
   const database = getDb();
   let written = 0;
   database.withTransactionSync(() => {
-    database.runSync('DELETE FROM habitat_places WHERE cache_area_id = ?', [cacheAreaId]);
+    removeArea(database, cacheAreaId);
     for (const place of places) {
       upsertPlaceCore(place, { cacheAreaId, expiresAt });
       written += 1;
@@ -793,6 +884,9 @@ export function recordLiveResult(candidate: {
   financialServiceKinds?: FinancialServiceKind[];
   /** Floor inside a shopping centre from the same live answer (KAN-382). */
   floor?: string | null;
+  /** KAN-509 — opening window from the same live answer. */
+  openMin?: number | null;
+  closeMin?: number | null;
 }): void {
   upsertPlace({
     poiType: candidate.poiType,
@@ -808,6 +902,8 @@ export function recordLiveResult(candidate: {
     areaName: candidate.areaName,
     financialServiceKinds: candidate.financialServiceKinds,
     floor: candidate.floor,
+    openMin: candidate.openMin,
+    closeMin: candidate.closeMin,
   });
 }
 
@@ -851,7 +947,7 @@ export function queryHabitatCache(
       }
     }
     const rowTypes = [...requestersByRowType.keys()];
-    const seenByType = new Map(poiTypes.map(poiType => [poiType, new Set<string>()]));
+    const seenByType = new Map(poiTypes.map(poiType => [poiType, new Map<string, (string | null)[]>()]));
     const placeholders = rowTypes.map(() => '?').join(',');
     const rows = database.getAllSync<HabitatRow>(
       `SELECT * FROM habitat_places
@@ -880,14 +976,20 @@ export function queryHabitatCache(
         restaurantFoodType: normalizeCachedRestaurantFoodType(row.restaurant_food_type),
         storeSubtype:       normalizeCachedStoreSubtype(row.store_subtype),
         financialServiceKinds: normalizeCachedFinancialServiceKinds(row.financial_service_kinds),
-        brand:              row.brand ?? getCanonicalBrand(row.poi_type, row.name) ?? undefined,
+        brand:              cachedBrand(row),
         floor:              row.floor ?? null,
+        openMin:            row.open_min ?? null,
+        closeMin:           row.close_min ?? null,
       };
       for (const poiType of requestersByRowType.get(row.poi_type) ?? []) {
-        // A place carrying both expanded types is one place, listed once.
+        // A place carrying both expanded types is one place, listed once. It has
+        // one row per type, so it is known by name and position, not row id;
+        // two different known floors are two places.
         const seen = seenByType.get(poiType)!;
-        if (!seen.has(place.placeId)) {
-          seen.add(place.placeId);
+        const samePlace = `${place.name}|${place.lat.toFixed(5)}|${place.lng.toFixed(5)}`;
+        const floors = seen.get(samePlace) ?? [];
+        if (!floors.some(floor => floor == null || place.floor == null || floor === place.floor)) {
+          seen.set(samePlace, [...floors, place.floor ?? null]);
           result[poiType].push(place);
         }
       }
@@ -943,8 +1045,10 @@ export function getHabitatPlaceById(id: string): NearbyPlace | null {
       restaurantFoodType: normalizeCachedRestaurantFoodType(row.restaurant_food_type),
       storeSubtype:       normalizeCachedStoreSubtype(row.store_subtype),
       financialServiceKinds: normalizeCachedFinancialServiceKinds(row.financial_service_kinds),
-      brand:              row.brand ?? getCanonicalBrand(row.poi_type, row.name) ?? undefined,
+      brand:              cachedBrand(row),
       floor:              row.floor ?? null,
+      openMin:            row.open_min ?? null,
+      closeMin:           row.close_min ?? null,
     };
   } catch (err) {
     console.warn('[habitatCache] getHabitatPlaceById failed', err);
@@ -1215,6 +1319,8 @@ export async function refreshHabitatCacheIfStale(
           brand:           place.brand,
           financialServiceKinds: place.financialServiceKinds,
           areaName:        place.areaName ?? search.areaName,
+          openMin:         place.openMin,
+          closeMin:        place.closeMin,
         });
         didUpsert = true;
       }
@@ -1407,31 +1513,62 @@ export function enforceSizeBudget(): void {
 /** Rough per-row on-device storage cost (SQLite row + index overhead) — illustrative, not measured. Shared by estimateHabitatAreaSizeBytes below and tripDownload.ts's pre-download size estimate. */
 export const HABITAT_BYTES_PER_ROW = 200;
 
-/** Deletes every row tagged with cacheAreaId. Used when a trip is deleted. */
+/**
+ * KAN-507 — whether a trip's learned area is on the phone: any row tagged
+ * with its cacheAreaId (indexed). A failed or deleted download has none.
+ * Never throws: a DB failure reads as "not on the phone".
+ */
+export function tripAreaOnPhone(cacheAreaId: string): boolean {
+  try {
+    return getDb().getFirstSync<{ one: number }>(
+      'SELECT 1 AS one FROM habitat_place_areas WHERE cache_area_id = ? LIMIT 1', [cacheAreaId],
+    ) != null;
+  } catch (err) {
+    console.warn('[habitatCache] tripAreaOnPhone failed', err);
+    return false;
+  }
+}
+
 export function deleteTripAreaPlaces(cacheAreaId: string): void {
   try {
-    getDb().runSync('DELETE FROM habitat_places WHERE cache_area_id = ?', [cacheAreaId]);
+    const database = getDb();
+    database.withTransactionSync(() => removeArea(database, cacheAreaId));
   } catch (err) {
     console.warn('[habitatCache] deleteTripAreaPlaces failed', err);
   }
 }
 
 /** KAN-567: moves the expiry of every row tagged with cacheAreaId (a day out's date changed). No rows, no change. */
-export function setAreaExpiry(cacheAreaId: string, expiresAt: number): void {
+export function setAreaExpiry(cacheAreaId: string, expiresAt: number): boolean {
   try {
-    getDb().runSync('UPDATE habitat_places SET expires_at = ? WHERE cache_area_id = ?', [expiresAt, cacheAreaId]);
+    const database = getDb();
+    database.withTransactionSync(() => {
+      database.runSync('UPDATE habitat_place_areas SET expires_at = ? WHERE cache_area_id = ?', [expiresAt, cacheAreaId]);
+      database.runSync(SUMMARISE_AREA_PLACES, [cacheAreaId]);
+    });
+    return true;
   } catch (err) {
     console.warn('[habitatCache] setAreaExpiry failed', err);
+    return false;
   }
 }
 
 /** Deletes any row (trip or not) whose expires_at has passed. Ordinary habitat rows have expires_at IS NULL and are never touched here — run once per boot alongside the trip pre-refresh check. */
 export function deleteExpiredTripPlaces(): void {
   try {
-    getDb().runSync(
-      'DELETE FROM habitat_places WHERE expires_at IS NOT NULL AND expires_at < ?',
-      [Date.now()],
-    );
+    const database = getDb();
+    const now = Date.now();
+    database.withTransactionSync(() => {
+      // A row's date is the latest of its areas, so a past one means all are.
+      database.runSync('DELETE FROM habitat_places WHERE expires_at IS NOT NULL AND expires_at < ?', [now]);
+      database.runSync('DELETE FROM habitat_place_areas WHERE expires_at < ?', [now]);
+      // A place a later area still holds may carry an ended one's tag.
+      database.runSync(`UPDATE habitat_places
+          SET cache_area_id = (SELECT a.cache_area_id FROM habitat_place_areas a WHERE a.place_id = habitat_places.id LIMIT 1)
+        WHERE cache_area_id IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM habitat_place_areas a
+                           WHERE a.place_id = habitat_places.id AND a.cache_area_id = habitat_places.cache_area_id)`);
+    });
   } catch (err) {
     console.warn('[habitatCache] deleteExpiredTripPlaces failed', err);
   }

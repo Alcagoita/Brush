@@ -15,7 +15,7 @@ export type IconCmp = (props: IconProps) => React.JSX.Element;
 /** Small × remove control, shared by every row/card. */
 export function RemoveX({ onPress, label, palette }: { onPress: () => void; label: string; palette: Palette }) {
   return (
-    <Pressable onPress={onPress} hitSlop={10} style={styles.removeBtn} accessibilityRole="button" accessibilityLabel={label}>
+    <Pressable onPress={onPress} hitSlop={12} style={styles.removeBtn} accessibilityRole="button" accessibilityLabel={label}>
       <Text style={[styles.removeX, { color: palette.muted }]}>×</Text>
     </Pressable>
   );

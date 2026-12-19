@@ -29,6 +29,7 @@ import {
   endsAtHome,
   hasLeft,
   isBack,
+  isTimeOver,
   lastLineBrushed,
   orderDayLines,
   shownDay,
@@ -74,7 +75,8 @@ export interface OutingDay {
   toggleLine: (taskId: string, done: boolean) => Promise<void>;
   /** Re-read the days, e.g. when Today reloads its tasks. */
   reload: () => Promise<void>;
-  /** Re-read only if the local day changed since the last read (midnight). */
+  /** Re-read only if the local day changed since the last read (midnight), or
+   *  a timed day's hour passed (KAN-596). */
   reloadIfNewDay: () => void;
   /** KAN-530: the nearest waiting day in its last days, for Today's quiet row. */
   upcoming: Outing | null;
@@ -126,6 +128,9 @@ export function useOutingDay(
 ): OutingDay {
   const [outings, setOutings] = useState<Outing[]>([]);
   const [today, setToday] = useState(todayISO);
+  // KAN-596: the clock of the last read. A timed day's hour is checked against
+  // it, so the screen changes only when the days are read again.
+  const [readAt, setReadAt] = useState(() => new Date());
   const [loaded, setLoaded] = useState(false);
   const [lines, setLines] = useState<Task[]>([]);
   // The day the held lines were read for: an empty list is only "no lines" once
@@ -147,6 +152,9 @@ export function useOutingDay(
   // KAN-532: days kept here before any read returned them (the unplanned
   // memory). A read that started earlier must not drop them.
   const keptLocally = useRef(new Set<string>());
+  // KAN-596: a read (and its closes) under way: a foreground check never
+  // starts a second one that would close the same days again.
+  const reading = useRef(false);
 
   const end = useCallback(async (outing: Outing, fix?: Coords) => {
     if (!uid || ending.current.has(outing.id)) { return; }
@@ -175,15 +183,21 @@ export function useOutingDay(
 
   const reload = useCallback(async () => {
     if (!uid) { return; }
+    const now = new Date();
     const nowDay = todayISO();
     setToday(nowDay);
+    reading.current = true;
     try {
       const all = await getOutings(uid);
-      // A day whose date passed ends now, with no memory; its open lines go home.
-      const stale = daysToClose(all, nowDay);
+      // A day whose date (or, timed, whose hour) passed ends now; its open
+      // lines go home. Only one arrived at leaves a memory.
+      const stale = daysToClose(all, nowDay, now);
       for (const outing of stale) {
         await endOuting(uid, outing.id);
       }
+      // Only a read whose closes all landed moves the clock on: a failed one
+      // is tried again at the next foreground check.
+      setReadAt(now);
       const closed = new Set(stale.map(o => o.id));
       const read = new Set(all.map(o => o.id));
       for (const id of read) { keptLocally.current.delete(id); }
@@ -211,18 +225,25 @@ export function useOutingDay(
       if (stale.length > 0) { await refreshTasks(); }
     } catch (err) {
       console.warn('[useOutingDay] load failed', err);
+    } finally {
+      reading.current = false;
     }
   }, [uid, refreshTasks]);
 
   useEffect(() => { void reload(); }, [reload]);
 
+  // Midnight, or a timed day's hour passing since the last read (KAN-596):
+  // noticed the first time the app is open after it, never by a timer.
   const reloadIfNewDay = useCallback(() => {
-    if (todayISO() !== today) { void reload(); }
-  }, [today, reload]);
+    const now = new Date();
+    if (reading.current) { return; }
+    const hourPassed = outings.some(o => !o.endedAt && isTimeOver(o, now) && !isTimeOver(o, readAt));
+    if (todayISO() !== today || hourPassed) { void reload(); }
+  }, [today, readAt, outings, reload]);
 
-  const day = useMemo(() => shownDay(outings, today), [outings, today]);
+  const day = useMemo(() => shownDay(outings, today, readAt), [outings, today, readAt]);
   const upcoming = useMemo(() => upcomingDay(outings, today), [outings, today]);
-  const state = day ? (dayState(day, today) === 'live' ? 'live' : 'ended') : null;
+  const state = day ? (dayState(day, today, readAt) === 'live' ? 'live' : 'ended') : null;
   const dayId = day?.id ?? null;
   const dayIdRef = useRef<string | null>(null);
   dayIdRef.current = dayId;
@@ -441,10 +462,10 @@ export function useOutingDay(
 
   const hasDayToday = useMemo(
     () => outings.some(o => {
-      const s = dayState(o, today);
+      const s = dayState(o, today, readAt);
       return s === 'live' || (s === 'waiting' && o.date === today);
     }),
-    [outings, today],
+    [outings, today, readAt],
   );
   const keepDay = useCallback((outing: Outing) => {
     keptLocally.current.add(outing.id);

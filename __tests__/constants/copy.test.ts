@@ -94,23 +94,23 @@ describe('COPY — pt-PT localized count strings', () => {
     expect(COPY.nearbyCard.headerLabel).toBe('Na proximidade');
     expect(COPY.nearbyCard.placesCount(1)).toBe('1 Local');
     expect(COPY.nearbyCard.placesCount(2)).toBe('2 Locais');
-    expect(COPY.nearbyCard.openInMaps).toBe('Abrir no Mapas');
-    expect(COPY.nearbyCard.openInMapsA11y('Continente')).toBe('Abrir Continente no Mapas');
+    expect(COPY.nearbyCard.openInMaps).toBe('Abrir no mapa');
+    expect(COPY.nearbyCard.openInMapsA11y('Continente')).toBe('Continente: abrir no mapa');
     expect(COPY.nearbyCard.tryAnotherPlace).toBe('Tentar outro local');
     expect(COPY.nearbyCard.refreshUpdated).toBe('Atualizado');
     expect(COPY.nearbyCard.refreshFailed).toBe('Falhou');
     expect(COPY.nearbyCard.alsoClose).toBe('Também perto');
   });
 
-  it('keeps Brush in English and localizes achievements tiers', () => {
+  it('says pincelada and tratar, and localizes achievements tiers', () => {
     expect(COPY.achievements.earnedSection(3)).toBe('DESBLOQUEADAS · 3');
     expect(COPY.achievements.onItsWay('Bronze')).toBe(' · Bronze está perto');
     expect(COPY.achievements.tierLabel('Tin')).toBe('Estanho');
     expect(COPY.achievements.tierLabel('Silver')).toBe('Prata');
     expect(COPY.achievements.tierLabel('Vibranium')).toBe('Vibrânio');
-    expect(COPY.achievements.catalogue.firstBrushLabel).toBe('Primeira Brush');
-    expect(COPY.achievements.catalogue.firstBrushCondition).toBe('Brush away a tua primeira tarefa');
-    expect(COPY.achievements.catalogue.explorerCondition).toBe('Brush 10 tarefas ligadas a localizações');
+    expect(COPY.achievements.catalogue.firstBrushLabel).toBe('Primeira pincelada');
+    expect(COPY.achievements.catalogue.firstBrushCondition).toBe('Trata da tua primeira tarefa');
+    expect(COPY.achievements.catalogue.explorerCondition).toBe('Trata de 10 tarefas ligadas a um sítio');
   });
 });
 
@@ -119,14 +119,51 @@ describe('COPY — attribution names every source that ships (KAN-451)', () => {
     setCopyLanguage('en');
   });
 
-  it.each(['en', 'pt-PT'] as const)('%s credits Overture and OpenStreetMap and nothing that no longer ships', (language) => {
+  it.each(['en', 'pt-PT'] as const)('%s credits every source that ships and nothing that no longer does', (language) => {
     setCopyLanguage(language);
     const attribution = COPY.settings.footerAttribution;
     expect(attribution).toContain('Overture Maps Foundation');
     expect(attribution).toContain('OpenStreetMap');
     expect(attribution).toContain('MULTIBANCO');
     // Retired sources must not be credited: the footer is a licence statement, not a history.
-    expect(attribution).not.toMatch(/Foursquare|Google/);
+    // KAN-605: Google's places are shown while a town is being built.
+    expect(attribution).toContain('Google Maps');
+    expect(attribution).not.toContain('Foursquare');
+  });
+});
+
+describe('no English verb and no glyph in the copy (KAN-565)', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  /** Every string the dictionary can produce; functions are called with sample values. */
+  function strings(node: unknown, out: string[] = []): string[] {
+    if (typeof node === 'string') { out.push(node); }
+    else if (typeof node === 'function') {
+      try { strings((node as (...args: unknown[]) => unknown)(2, 'x', 2), out); } catch { /* needs a richer argument */ }
+    } else if (node && typeof node === 'object') {
+      Object.keys(node).forEach(key => strings((node as Record<string, unknown>)[key], out));
+    }
+    return out;
+  }
+
+  it('pt-PT never says brush, except in the name Brush Away', () => {
+    setCopyLanguage('pt-PT');
+    const all = strings(COPY);
+    expect(all.length).toBeGreaterThan(500);
+    const english = all.filter(s => /\bbrush(ed|es)?\b|unbrush|traço/i.test(s.replace(/Brush Away/g, '')));
+    expect(english).toEqual([]);
+  });
+
+  it.each(['en', 'pt-PT'] as const)('%s has no emoji or check glyph', (language) => {
+    setCopyLanguage(language);
+    expect(strings(COPY).filter(s => /[\u{1F300}-\u{1FAFF}\u2713\u2714]/u.test(s))).toEqual([]);
+  });
+
+  it('counts friends in Portuguese', () => {
+    setCopyLanguage('pt-PT');
+    expect(COPY.friendPicker.sendAtLeastOneA11y(1)).toBe('Enviar a 1 amigo');
+    expect(COPY.friendPicker.sendAtLeastOneA11y(2)).toBe('Enviar a 2 amigos');
+    expect(COPY.friendPicker.sendButton).toBe('Enviar');
   });
 });
 
@@ -339,5 +376,111 @@ describe('COPY — days out in the Trips tab (KAN-417)', () => {
     expect(COPY.places.dayThings(1)).toBe('Uma coisa');
     expect(COPY.places.dayWhen('Sábado', 'afternoon')).toBe('Sábado à tarde');
     expect(COPY.places.emptyPlanned).toBe('Diz-me para onde vais e eu fico a conhecer primeiro.');
+  });
+});
+
+describe('COPY — the cluster row and the Lantern line (KAN-504)', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  it('spells the count as a word up to nine, digits from ten', () => {
+    expect(COPY.clusterRow.clusterTitle(2)).toBe('Two of these are close together');
+    expect(COPY.clusterRow.clusterTitle(9)).toBe('Nine of these are close together');
+    expect(COPY.clusterRow.clusterTitle(10)).toBe('10 of these are close together');
+  });
+
+  it('uses the feminine count in pt-PT', () => {
+    setCopyLanguage('pt-PT');
+    expect(COPY.clusterRow.clusterTitle(2)).toBe('Duas destas ficam perto umas das outras');
+    expect(COPY.clusterRow.clusterTitle(3)).toBe('Três destas ficam perto umas das outras');
+  });
+
+  it('names the nearest kind with the right article, and none in pt-PT', () => {
+    expect(COPY.clusterRow.nearestTitle('Pharmacy')).toBe('Nearest is a pharmacy');
+    expect(COPY.clusterRow.nearestTitle('Optician')).toBe('Nearest is an optician');
+    expect(COPY.clusterRow.nearestTitle('ATM')).toBe('Nearest is an ATM');
+    setCopyLanguage('pt-PT');
+    expect(COPY.clusterRow.nearestTitle('Farmácia')).toBe('Mais perto: farmácia');
+  });
+
+  it('says every distance loosely and never as travel', () => {
+    const lines = (): string[] => [
+      COPY.lantern.nothingNear,
+      COPY.clusterRow.clusterTitle(3),
+      COPY.clusterRow.nearestTitle('Pharmacy'),
+      COPY.clusterRow.about('900 m'),
+      COPY.clusterRow.clusterA11y(3, '900 m'),
+      COPY.clusterRow.nearestA11y('Pharmacy', '600 m'),
+    ];
+    expect(COPY.clusterRow.about('900 m')).toBe('about 900 m');
+    for (const line of lines()) {
+      expect(line).not.toMatch(/\baway\b|from here|from home|outing|—/i);
+    }
+    setCopyLanguage('pt-PT');
+    expect(COPY.clusterRow.about('900 m')).toBe('cerca de 900 m');
+    for (const line of lines()) {
+      expect(line).not.toMatch(/\ba cerca\b|daqui|de casa|—/i);
+    }
+  });
+});
+
+describe('KAN-506 copy — the day the user set', () => {
+  afterEach(() => setCopyLanguage('en'));
+
+  it('says what the notification says, in both languages', () => {
+    expect(COPY.today.wantedToday(1)).toBe('You wanted this today');
+    expect(COPY.today.wantedToday(3)).toBe('You wanted these today');
+    expect(COPY.datedTaskHandoff.multipleBody).toBe(COPY.today.wantedToday(2));
+    setCopyLanguage('pt-PT');
+    expect(COPY.today.wantedToday(1)).toBe('Querias isto hoje');
+    expect(COPY.today.wantedToday(3)).toBe('Querias estas coisas hoje');
+    expect(COPY.datedTaskHandoff.multipleBody).toBe(COPY.today.wantedToday(2));
+  });
+});
+
+describe('KAN-507 copy — a trip that starts soon', () => {
+  afterEach(() => setCopyLanguage('en'));
+
+  it('says the first half of the subtitle without an end date, in both languages', () => {
+    expect(COPY.tripPlanner.tripUpcomingRowSubtitle('15 Dec').startsWith(`${COPY.tripPlanner.tripUpcomingRowSubtitleOpen} · `)).toBe(true);
+    expect(COPY.tripPlanner.tripSoonA11y('Faro')).toBe('Off to Faro soon — see your trips');
+    setCopyLanguage('pt-PT');
+    expect(COPY.tripPlanner.tripUpcomingRowSubtitle('15 dez').startsWith(`${COPY.tripPlanner.tripUpcomingRowSubtitleOpen} · `)).toBe(true);
+    expect(COPY.tripPlanner.tripSoonA11y('Faro')).toBe('Vou a Faro em breve — ver as tuas viagens');
+  });
+});
+
+describe('KAN-508 copy — the light as the door to Places I know', () => {
+  afterEach(() => setCopyLanguage('en'));
+
+  it('has the hint and the row sublabel in both languages, never naming the Lantern', () => {
+    expect(COPY.lantern.firstDaysHint).toBe('Tap the light to see the places I know.');
+    expect(COPY.places.rowSublabel).toBe('Your favourites, your usuals and your trips.');
+    setCopyLanguage('pt-PT');
+    expect(COPY.lantern.firstDaysHint).toBe('Toca na luz para veres os sítios que conheço.');
+    expect(COPY.places.rowSublabel).toBe('Os teus favoritos, os teus habituais e as tuas viagens.');
+    expect(COPY.lantern.firstDaysHint.toLowerCase()).not.toMatch(/lanterna/);
+    setCopyLanguage('en');
+    expect(COPY.lantern.firstDaysHint.toLowerCase()).not.toMatch(/lantern/);
+  });
+});
+
+describe('KAN-509 copy — the Lantern calls', () => {
+  afterEach(() => setCopyLanguage('en'));
+
+  it('names the place first in both languages, with no dash and no number', () => {
+    expect(COPY.lantern.favouriteNear('Café Marés')).toBe('Café Marés is close by. One of your favourites.');
+    expect(COPY.lantern.newUsual('Café Marés', 'café')).toBe('Café Marés is your usual café now.');
+    expect(COPY.lantern.callA11y('Alto do Rio', 'Café Marés is close by. One of your favourites.'))
+      .toBe('Alto do Rio. Café Marés is close by. One of your favourites. See the places I know.');
+    expect(COPY.lantern.placesPillA11y('Home')).toBe('Home. See the places I know.');
+    setCopyLanguage('pt-PT');
+    expect(COPY.lantern.favouriteNear('Café Marés')).toBe('Café Marés fica aqui perto. Um dos teus favoritos.');
+    expect(COPY.lantern.newUsual('Farmácia Avenida', 'farmácia')).toBe('Farmácia Avenida passou a ser um dos teus habituais.');
+    expect(COPY.lantern.callA11y('Casa', 'X fica aqui perto. Um dos teus favoritos.'))
+      .toBe('Casa. X fica aqui perto. Um dos teus favoritos. Vê os sítios que conheço.');
+    expect(COPY.lantern.placesPillA11y('Casa')).toBe('Casa. Vê os sítios que conheço.');
+    for (const line of [COPY.lantern.favouriteNear('X'), COPY.lantern.newUsual('X', 'y'), COPY.lantern.placesPillA11y('X')]) {
+      expect(line).not.toMatch(/[—–]|\d/);
+    }
   });
 });

@@ -25,10 +25,11 @@ jest.mock('../../src/services/firestore', () => ({
   getTrips:                   jest.fn(),
   loadLearnedKeywords:        jest.fn(),
   backfillLearnedPlaceCounts: jest.fn().mockResolvedValue(undefined),
+  tidyBrushedTasks:           jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock('../../src/services/sharing', () => ({
-  getIncomingSharedTasksCount: jest.fn(),
+  getIncomingSharedTasks: jest.fn(),
 }));
 
 const mockCheckAndRunTripPreRefresh = jest.fn();
@@ -85,7 +86,7 @@ import {
   getTrips,
   loadLearnedKeywords,
 } from '../../src/services/firestore';
-import { getIncomingSharedTasksCount } from '../../src/services/sharing';
+import { getIncomingSharedTasks } from '../../src/services/sharing';
 import { useAppStore } from '../../src/store/appStore';
 import SplashScreen from '../../src/screens/SplashScreen';
 
@@ -97,7 +98,7 @@ const mockGetUserPreferences   = getUserPreferences   as jest.Mock;
 const mockGetPoiPreferencesMap = getPoiPreferencesMap as jest.Mock;
 const mockGetCategories        = getCategories        as jest.Mock;
 const mockGetTotalPoints       = getTotalPoints       as jest.Mock;
-const mockGetIncomingCount     = getIncomingSharedTasksCount as jest.Mock;
+const mockGetIncoming          = getIncomingSharedTasks as jest.Mock;
 const mockGetInboxUnreadCount  = getInboxUnreadCount  as jest.Mock;
 const mockGetTrips             = getTrips             as jest.Mock;
 const mockLoadLearnedKeywords  = loadLearnedKeywords  as jest.Mock;
@@ -116,7 +117,7 @@ beforeEach(() => {
   mockGetPoiPreferencesMap.mockResolvedValue({});
   mockGetCategories.mockResolvedValue([]);
   mockGetTotalPoints.mockResolvedValue(5);
-  mockGetIncomingCount.mockResolvedValue(2);
+  mockGetIncoming.mockResolvedValue([{ id: 's1' }, { id: 's2' }]);
   mockGetInboxUnreadCount.mockResolvedValue(0);
   mockGetTrips.mockResolvedValue([]);
   mockGetMallSnapshot.mockResolvedValue(null);
@@ -152,7 +153,7 @@ describe('SplashScreen', () => {
       expect(boot).not.toBeNull();
       expect(boot?.ownerUid).toBe('u1');
       expect(boot?.totalPoints).toBe(5);
-      expect(boot?.inboxCount).toBe(2);
+      expect(boot?.sharedInbox).toHaveLength(2);
       expect(boot?.userData?.username).toBe('alice');
     });
 
@@ -209,7 +210,7 @@ describe('SplashScreen', () => {
 
     it('stores boot data even when all services succeed with empty results', async () => {
       mockGetTotalPoints.mockResolvedValue(0);
-      mockGetIncomingCount.mockResolvedValue(0);
+      mockGetIncoming.mockResolvedValue([]);
 
       render(<SplashScreen onExit={jest.fn()} />);
       await act(async () => { await Promise.resolve(); });
@@ -341,7 +342,7 @@ describe('SplashScreen', () => {
       expect(mockGetPoiPreferencesMap).not.toHaveBeenCalled();
       expect(mockGetCategories).not.toHaveBeenCalled();
       expect(mockGetTotalPoints).not.toHaveBeenCalled();
-      expect(mockGetIncomingCount).not.toHaveBeenCalled();
+      expect(mockGetIncoming).not.toHaveBeenCalled();
       expect(mockGetInboxUnreadCount).not.toHaveBeenCalled();
       expect(mockGetTrips).not.toHaveBeenCalled();
       expect(mockGetMallSnapshot).not.toHaveBeenCalled();
@@ -389,7 +390,7 @@ describe('SplashScreen', () => {
       expect(mockGetPoiPreferencesMap).not.toHaveBeenCalled();
       expect(mockGetCategories).not.toHaveBeenCalled();
       expect(mockGetTotalPoints).not.toHaveBeenCalled();
-      expect(mockGetIncomingCount).not.toHaveBeenCalled();
+      expect(mockGetIncoming).not.toHaveBeenCalled();
       expect(mockGetInboxUnreadCount).not.toHaveBeenCalled();
       expect(mockGetTrips).not.toHaveBeenCalled();
       expect(mockGetMallSnapshot).not.toHaveBeenCalled();

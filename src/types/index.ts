@@ -16,6 +16,18 @@ export function toDateString(value: string): DateString {
 // ─── User ─────────────────────────────────────────────────────────────────────
 
 /** /users/{uid} */
+/**
+ * KAN-509 — the usuals the Lantern has already told the user about (the
+ * (POI type, brand) key places.ts uses), and the one it is telling now. Kept
+ * on the phone, never on the user doc: other signed-in users can read that
+ * doc, and which brands someone frequents is theirs alone.
+ */
+export interface LanternUsualsState {
+  told: string[];
+  /** The usual being announced, from the day it was found (YYYY-MM-DD). */
+  pending?: { key: string; poiType: string; name: string; since: string } | null;
+}
+
 export interface User {
   uid: string;
   email: string;
@@ -62,6 +74,10 @@ export interface User {
    * Never overwritten once set.
    */
   firstSessionSeenAt?: FirebaseFirestoreTypes.Timestamp;
+  /** KAN-508 — Today opens, after the first session, that showed the light's first-days hint. */
+  lanternHintOpens?: number;
+  /** KAN-508 — set on the first tap on the light: the hint never shows again. */
+  lanternTapped?: boolean;
   /**
    * Set to true once this user's historical `completedPlaceId` brush data has
    * been tallied into `/users/{uid}/learnedPlaceCounts/{placeId}` (KAN-240).
@@ -263,9 +279,18 @@ export const POI_SEARCH_TYPES: Partial<Record<PoiType, readonly PoiType[]>> = {
   haircut: ['barber', 'hairdresser'],
 };
 
-/** The place types a task of `type` is solved at: itself, or its expansion. */
+/**
+ * Types that keep their own places and are solved at another type's too: a
+ * bakery answers a café task (owner, 2026-12-14), never the other way round.
+ * The Worker's `type_relation` says the same for what it serves.
+ */
+export const POI_ALSO_SEARCH: Partial<Record<PoiType, readonly PoiType[]>> = {
+  cafe: ['bakery'],
+};
+
+/** The place types a task of `type` is solved at: its expansion, or itself and any it also takes. */
 export function searchTypesFor(type: string): readonly string[] {
-  return POI_SEARCH_TYPES[type as PoiType] ?? [type];
+  return POI_SEARCH_TYPES[type as PoiType] ?? [type, ...(POI_ALSO_SEARCH[type as PoiType] ?? [])];
 }
 
 /**
@@ -372,6 +397,18 @@ export interface Task {
    * surfaced.
    */
   completedTripId?: string;
+  /** KAN-604: the local day (YYYY-MM-DD) whose brushed count includes this task. */
+  countedOn?: string;
+  /**
+   * KAN-601 — the trip this task was added to, in the trip flow. Undefined for
+   * every ordinary task. Not `completedTripId`, which is where it was brushed.
+   */
+  tripId?: string;
+  /**
+   * The trip's first day (YYYY-MM-DD), copied from the trip and moved with it:
+   * the task is not listed before this day. Set whenever `tripId` is.
+   */
+  tripStartDate?: string;
   /**
    * KAN-414 — the day out (`Outing`) this task belongs to. Undefined for every
    * ordinary task, which behaves exactly as before.
@@ -833,6 +870,29 @@ export function isPoiApiServableType(poiType: string): boolean {
  */
 export const HERO_RADIUS_M = 100;
 
+/**
+ * Nearby's ruler: under this distance a place is in the Nearby card (hero or
+ * "also close"). Lives here, beside HERO_RADIUS_M, for the same reason:
+ * dependency-light modules (the cluster row, KAN-504) need the number without
+ * a runtime import from proximity.ts, which re-exports it.
+ */
+export const NEARBY_RADIUS = 400;
+
+/**
+ * KAN-504 — how far an offer may reach: when Nearby is silent, the quiet
+ * cluster row may name places up to this far. Its own meaning: not
+ * NEARBY_RADIUS (what is "here"), not HABITAT_RADIUS_M (how far prefetch
+ * learns, never what the user is shown). Owner, 2026-12-08: 2 000 m.
+ */
+export const CLUSTER_REACH_M = 2_000;
+
+/**
+ * One trip's stops sit within this of the stop it is planned around
+ * (KAN-281, oneTripForAll.ts). The cluster row (KAN-504) counts tasks with the
+ * same ruler, so the trip it opens can always be planned.
+ */
+export const ROUTE_CLUSTER_RADIUS_M = 200;
+
 /** Default geofence radius in metres per POI type. */
 export const POI_GEOFENCE_RADIUS: Record<PoiType, number> = {
   // KAN-408 — an area, not a shopfront: a beach or a hiking route is
@@ -1259,7 +1319,7 @@ export interface InboxEntry {
 // ─── Trip (KAN-234) ───────────────────────────────────────────────────────────
 
 /** The 3 area-size presets offered in the Trip Planner flow. */
-export type TripRadiusPreset = 'town' | 'town_and_around' | 'region';
+export type TripRadiusPreset = 'town' | 'town_and_around';
 
 /**
  * /users/{uid}/trips/{tripId} — a manually-downloaded offline area for
@@ -1313,8 +1373,19 @@ export interface Trip {
   createdAt: FirebaseFirestoreTypes.Timestamp;
 }
 
-/** The coarse part of the day a day out is for (KAN-414). Never a clock time. */
+/** The coarse part of the day a day out is for (KAN-414). A day with none is
+ *  All day (KAN-596). */
 export type OutingWindow = 'morning' | 'afternoon' | 'evening' | 'allDay';
+
+/**
+ * KAN-596: the local hour a timed day out ends at, on its own date (24 is
+ * midnight). All day has none: it keeps KAN-415's and KAN-566's endings.
+ */
+export const OUTING_WINDOW_END_HOUR: Record<Exclude<OutingWindow, 'allDay'>, number> = {
+  morning:   13,
+  afternoon: 19,
+  evening:   24,
+};
 
 /**
  * /users/{uid}/outings/{outingId} — a day out (KAN-414): one place, one day,

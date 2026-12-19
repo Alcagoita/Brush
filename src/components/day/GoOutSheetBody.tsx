@@ -100,14 +100,13 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
   const { palette, language } = useTheme();
   const placeRef = useRef<TextInput>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
-  // KAN-532: opened with tasks already brought along, the user sees them.
-  const [bringOpen, setBringOpen] = useState(goOut.bringOpenAtStart);
+  const [bringOpen, setBringOpen] = useState(false);
   const [reachOpen, setReachOpen] = useState(false);
   const [offlineNote, setOfflineNote] = useState(false);
   const [fieldFocused, setFieldFocused] = useState(false);
   const {
     query, setQuery, suggestions, selectPlace, selectArea, clearPlace,
-    place, here, placeLocked, date, setDate, timeWindow, setTimeWindow,
+    place, here, placeLocked, date, setDate, minimumDate, heldText, editHeld, timeWindow, setTimeWindow,
     lines, toggleKind, removeLine, answerFor,
     notifyMorning, setNotifyMorning, morningOffered, offered, ticked, toggleTick, canSave, save, loadFailed, retryLoad,
   } = goOut;
@@ -163,7 +162,8 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
   };
 
   const day = dayWord(date, language);
-  const windowLabel = timeWindow && !here ? WINDOWS.find(w => w.key === timeWindow)?.label() : undefined;
+  // KAN-596: All day is the default, so only a part of the day is named.
+  const windowLabel = timeWindow !== 'allDay' && !here ? WINDOWS.find(w => w.key === timeWindow)?.label() : undefined;
   // Before a place the day fills the head's slot; after one it sits under the name.
   const caption = !place ? undefined : windowLabel ? `${day} · ${windowLabel}` : day;
 
@@ -416,9 +416,20 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
           <MiniCalendar
             ink
             value={date}
-            minimumDate={todayISO()}
+            minimumDate={minimumDate}
             onChange={iso => { setDate(iso); setCalendarOpen(false); }}
           />
+        ) : null}
+
+        {/* KAN-596: the date already has a day out. One line; its tap opens that day. */}
+        {heldText ? (
+          <Pressable
+            testID="go-out-held"
+            onPress={editHeld}
+            accessibilityRole="button"
+            style={({ pressed }) => [styles.action, { opacity: pressed ? 0.6 : 1 }]}>
+            <Text style={[styles.actionLabel, { color: palette.tabBack }]}>{heldText}</Text>
+          </Pressable>
         ) : null}
 
         {place && !here ? (
@@ -430,7 +441,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
                 return (
                   <Pressable
                     key={w.key}
-                    onPress={() => setTimeWindow(selected ? undefined : w.key)}
+                    onPress={() => setTimeWindow(w.key)}
                     hitSlop={{ top: 2, bottom: 2 }}
                     accessibilityRole="radio"
                     accessibilityState={{ selected }}
@@ -539,7 +550,7 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
 
       {/* Only there when it can save; while a save runs it stays, undimmed,
           and ignores a second tap. */}
-      {place ? (
+      {place && !heldText ? (
         <Pressable
           testID="go-out-keep"
           onPress={canSave ? save : undefined}

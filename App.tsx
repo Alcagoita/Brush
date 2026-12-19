@@ -1,7 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Animated,
   AppState,
   StyleSheet,
@@ -14,6 +13,7 @@ import { getMessaging, onMessage } from '@react-native-firebase/messaging';
 import notifee, { EventType } from '@notifee/react-native';
 import { useAuth } from './src/hooks/useAuth';
 import { useFCM } from './src/hooks/useFCM';
+import { showForegroundMessage } from './src/services/foregroundMessage';
 import { logBreadcrumb } from './src/services/crashlytics';
 import LoginScreen from './src/screens/LoginScreen';
 import UsernameSetupScreen from './src/screens/UsernameSetupScreen';
@@ -219,12 +219,10 @@ function AppShell() {
     }
   }, [user, loading]);
 
-  // Foreground FCM handler — show an Alert while the app is active.
+  // Foreground FCM handler — show the app's own dialog while it is active.
   useEffect(() => {
     const unsubscribe = onMessage(getMessaging(), async remoteMessage => {
-      const title = remoteMessage.notification?.title ?? 'New notification';
-      const body = remoteMessage.notification?.body ?? '';
-      Alert.alert(title, body);
+      showForegroundMessage(remoteMessage);
     });
     return unsubscribe;
   }, []);

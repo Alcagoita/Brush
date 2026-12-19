@@ -16,7 +16,7 @@ jest.mock('../../src/services/osmPlaces', () => ({
   OverpassHttpError: class OverpassHttpError extends Error {},
 }));
 
-import { __resetHabitatDbForTests, setAreaExpiry, writeTripAreaPlaces } from '../../src/services/habitatCache';
+import { __resetHabitatDbForTests, deleteTripAreaPlaces, setAreaExpiry, tripAreaOnPhone, writeTripAreaPlaces } from '../../src/services/habitatCache';
 
 const FARO = { lat: 37.0194, lng: -7.9304 };
 const BELEM = { lat: 38.6971, lng: -9.2063 };
@@ -43,4 +43,16 @@ it('moves only the chosen area to the new expiry', () => {
 it('changes no row for an area it does not hold', () => {
   setAreaExpiry('day:o-unknown', 9_000);
   expect(expiries()).toEqual({ 'day:o-1': 1_000, 'day:o-2': 2_000 });
+});
+
+describe('tripAreaOnPhone (KAN-507)', () => {
+  it('knows an area with rows on the phone', () => {
+    expect(tripAreaOnPhone('day:o-1')).toBe(true);
+  });
+
+  it('knows nothing of an area never learned, or deleted', () => {
+    expect(tripAreaOnPhone('trip:unknown')).toBe(false);
+    deleteTripAreaPlaces('day:o-2');
+    expect(tripAreaOnPhone('day:o-2')).toBe(false);
+  });
 });

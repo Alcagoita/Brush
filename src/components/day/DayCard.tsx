@@ -55,10 +55,10 @@ export interface DayCardProps {
   /** Not 'making': the head row alone is a button (KAN-415 opens the day),
    *  so lines inside the card keep their own buttons. */
   onPressHead?: () => void;
-  /** Places → Trips (KAN-417): a long press forgets a memory. `longPressLabel`
-   *  names it for screen readers, as an action on the card. */
-  onLongPress?: () => void;
-  longPressLabel?: string;
+  /** Places → Trips (KAN-604): the head opens and closes the card. The chevron
+   *  follows the place name, and `headAction` (the ×) sits at the card's edge. */
+  open?: boolean;
+  headAction?: React.ReactNode;
 }
 
 export default function DayCard({
@@ -74,8 +74,8 @@ export default function DayCard({
   onPressPlace,
   dateOpen = false,
   onPressHead,
-  onLongPress,
-  longPressLabel,
+  open,
+  headAction,
 }: DayCardProps) {
   const { palette, language } = useTheme();
 
@@ -111,7 +111,31 @@ export default function DayCard({
   ) : null;
 
   let head: React.ReactNode;
-  if (!making && onPressHead) {
+  if (open !== undefined) {
+    head = (
+      <View style={[styles.head, !children && !footer && styles.headAlone]}>
+        <Pressable
+          testID="day-card-head"
+          onPress={onPressHead}
+          accessibilityRole="button"
+          accessibilityLabel={[place, full, caption].filter(Boolean).join(', ')}
+          accessibilityState={{ expanded: open }}
+          style={({ pressed }) => [styles.head, styles.headInner, styles.headTarget, { opacity: pressed ? 0.6 : 1 }]}>
+          <DateBlock date={date} />
+          <View style={styles.headText}>
+            <View style={styles.placeLine}>
+              <Text style={[styles.place, styles.placeShrink, { color: palette.text }]} numberOfLines={1}>{place}</Text>
+              <View testID="day-card-chevron" style={open ? styles.chevronOpen : undefined}>
+                <ChevronRightIcon color={open ? palette.muted : palette.faint} size={14} />
+              </View>
+            </View>
+            {caption ? <Text style={[styles.caption, { color: palette.muted }]} numberOfLines={1}>{caption}</Text> : null}
+          </View>
+        </Pressable>
+        {headAction ? <View style={styles.headAction}>{headAction}</View> : null}
+      </View>
+    );
+  } else if (!making && onPressHead) {
     head = (
       <Pressable
         testID="day-card-head"
@@ -173,15 +197,12 @@ export default function DayCard({
     </View>
   ) : null;
 
-  if (onPress || onLongPress) {
+  if (onPress) {
     const pressable = (style: StyleProp<ViewStyle>) => (
       <Pressable
         testID="day-card"
         onPress={onPress}
-        onLongPress={onLongPress}
-        accessibilityRole={onPress ? 'button' : undefined}
-        accessibilityActions={onLongPress && longPressLabel ? [{ name: 'longpress', label: longPressLabel }] : undefined}
-        onAccessibilityAction={event => { if (event.nativeEvent.actionName === 'longpress') { onLongPress?.(); } }}
+        accessibilityRole="button"
         accessibilityLabel={[place, full, caption, accessibilitySummary].filter(Boolean).join(', ')}
         style={({ pressed }) => [style, { opacity: pressed ? 0.75 : 1 }]}>
         {head}
@@ -244,6 +265,12 @@ const styles = StyleSheet.create({
   headText: {
     flex: 1,
   },
+  headAlone: { marginBottom: 0 },
+  headInner: { flex: 1, marginBottom: 0 },
+  placeLine: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  placeShrink: { flexShrink: 1 },
+  // The card's padding and border: the × lines up with the rows' own.
+  headAction: { marginRight: -17 },
   // Head rows that act as buttons are at least 44 pt tall.
   headTarget: {
     minHeight: 44,

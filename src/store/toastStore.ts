@@ -21,14 +21,17 @@ export interface ToastAction {
 interface ToastState {
   message: string | null;
   action: ToastAction | null;
+  /** KAN-587 — more than one sentence: stays as long as an actionable toast. */
+  long: boolean;
   /** KAN-244 — an actionable toast (e.g. the coverage-invitation moment) needs longer to read + tap than a plain confirmation. */
-  showToast: (message: string, action?: ToastAction) => void;
+  showToast: (message: string, action?: ToastAction, long?: boolean) => void;
   hideToast: () => void;
 }
 
 export const useToastStore = create<ToastState>((set) => ({
   message: null,
   action: null,
-  showToast: (message, action) => set({ message, action: action ?? null }),
-  hideToast: () => set({ message: null, action: null }),
+  long: false,
+  showToast: (message, action, long) => set({ message, action: action ?? null, long: long ?? false }),
+  hideToast: () => set({ message: null, action: null, long: false }),
 }));

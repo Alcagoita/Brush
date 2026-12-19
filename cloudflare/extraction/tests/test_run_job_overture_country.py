@@ -74,6 +74,8 @@ def write_text(path, value):
 
 class OvertureCountryRunTest(unittest.TestCase):
     def setUp(self):
+        self.memory = run_job.candidate_memory.read
+        run_job.candidate_memory.read = lambda country_code: {}
         self.originals = {name: getattr(run_job, name) for name in (
             'worker_client', 'r2_client', 'd1_client')}
         self.extract = run_job.extract_overture.extract_country
@@ -88,7 +90,7 @@ class OvertureCountryRunTest(unittest.TestCase):
         self.stage_calls, self.promote_calls = [], []
         def report(_csv, out):
             write_text(out, 'report\n')
-        def stage(csv_path, source_key, refresh=False):
+        def stage(csv_path, source_key, refresh=False, unserved=None):
             self.stage_calls.append((csv_path, source_key, refresh))
             return 1
         def promote(batch, source_key):
@@ -99,6 +101,7 @@ class OvertureCountryRunTest(unittest.TestCase):
         run_job.promote_overture_candidates.run_country = promote
 
     def tearDown(self):
+        run_job.candidate_memory.read = self.memory
         for name, value in self.originals.items():
             setattr(run_job, name, value)
         run_job.extract_overture.extract_country = self.extract

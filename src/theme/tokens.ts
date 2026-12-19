@@ -47,6 +47,7 @@ export const lightPalette = {
   haloHome:   '#db9657',   // = ringFill (warm, steady)
   haloPlace:  '#e8a86a',   // = accent (outside / trip)
   haloMall:   '#8a8540',   // = mallTile (inside a shopping centre, KAN-522)
+  haloDay:    '#3f918a',   // teal: a live day out (KAN-595)
   haloUnset:  '#8b857a',   // = muted (no home set)
   success:    '#4caf7d',   // accepted / positive status
   danger:     '#e05252',   // declined / error status
@@ -62,6 +63,14 @@ export const lightPalette = {
   dayPaperLine: 'rgba(40,33,20,0.16)',
   // The add sheet's back tab label (KAN-526): about 6:1 on bg and dayPaper.
   tabBack:      '#5e584e',
+  // Task row pills (KAN-616): "Closed?" a quiet slate violet, "Far" a warm
+  // grey. Neither amber (solvable now) nor red. Text ≥ 7:1 on its tint.
+  closedTint:   '#efeef6',
+  closedBorder: '#d3cfe6',
+  closedText:   '#4a4470',
+  farTint:      '#ece9e2',
+  farBorder:    '#d8d3c8',
+  farText:      '#5e584e',
 } as const;
 
 export const darkPalette = {
@@ -94,6 +103,7 @@ export const darkPalette = {
   haloHome:   '#f0b878',   // warm amber, brighter than dark accent
   haloPlace:  '#e8a86a',   // brighter accent for outside / trip
   haloMall:   '#b3ae6a',   // its own brighter olive for the centre state (KAN-522)
+  haloDay:    '#6fbdb6',   // brighter teal for a live day out (KAN-595)
   haloUnset:  '#9c9c94',  // brighter than dark muted so the unset halo reads
   success:    '#5fc090',   // accepted / positive status (brighter for dark bg)
   danger:     '#f06a6a',   // declined / error status (brighter for dark bg)
@@ -107,6 +117,12 @@ export const darkPalette = {
   dayPaper:     '#232321',
   dayPaperLine: 'rgba(255,255,255,0.18)',
   tabBack:      '#aaa69c',
+  closedTint:   '#26243a',
+  closedBorder: '#3e3b5c',
+  closedText:   '#c9c4ea',
+  farTint:      '#2c2c2a',
+  farBorder:    '#45443f',
+  farText:      '#c8c3b8',
 } as const;
 
 export type Palette = {
@@ -135,6 +151,7 @@ export type Palette = {
   haloHome: string;
   haloPlace: string;
   haloMall: string;
+  haloDay: string;
   haloUnset: string;
   success: string;
   danger: string;
@@ -147,6 +164,12 @@ export type Palette = {
   dayPaper: string;
   dayPaperLine: string;
   tabBack: string;
+  closedTint: string;
+  closedBorder: string;
+  closedText: string;
+  farTint: string;
+  farBorder: string;
+  farText: string;
 };
 
 // ─── Category colors ──────────────────────────────────────────────────────────

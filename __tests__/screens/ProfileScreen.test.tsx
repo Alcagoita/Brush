@@ -153,6 +153,8 @@ jest.mock('../../src/components/LoadingDots', () => {
 });
 
 jest.mock('../../src/components/ShareProfileSheet', () => () => null);
+const mockLogTap = jest.fn();
+jest.mock('../../src/services/analytics', () => ({ logTap: (...args: unknown[]) => mockLogTap(...args) }));
 
 // Mocked directly — the hook pulls in geolocation, which transitively
 // imports expo-location (ESM, unparseable by this suite's jest config).
@@ -169,6 +171,7 @@ jest.mock('../../src/hooks/useHighAccuracyToggle', () => ({
 // ─── Imports ──────────────────────────────────────────────────────────────────
 
 import ProfileScreen from '../../src/screens/ProfileScreen';
+import * as dialog from '../../src/services/dialog';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -457,6 +460,16 @@ describe('ProfileScreen — off-grid entry row (KAN-246)', () => {
     fireEvent.press(screen.getByLabelText('Set up an off-grid window'));
     expect(mockNavigate).toHaveBeenCalledWith('OffGrid');
   });
+
+  it('has Places I know right after it, saying what is inside, and opens it (KAN-508)', async () => {
+    await renderScreen();
+    expect(screen.getByText('Your favourites, your usuals and your trips.')).toBeTruthy();
+    const json = JSON.stringify(screen.toJSON());
+    expect(json.indexOf('Places I know')).toBeGreaterThan(json.indexOf('Going off-grid?'));
+    fireEvent.press(screen.getByLabelText('Places I know'));
+    expect(mockNavigate).toHaveBeenCalledWith('Places');
+    expect(mockLogTap).toHaveBeenCalledWith('places_open', { via: 'profile' });
+  });
 });
 
 // ─── Mall snapshot toggle row (KAN-237) ───────────────────────────────────────
@@ -534,11 +547,14 @@ describe('ProfileScreen — community section (KAN-374)', () => {
 
   it('warns instead of failing silently when the page cannot be opened', async () => {
     jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no handler'));
-    const alert = jest.spyOn(require('react-native').Alert, 'alert').mockImplementation(() => {});
+    const showDialog = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
     await renderScreen();
 
     await act(async () => { fireEvent.press(screen.getByLabelText('Suggest a missing place')); });
 
-    expect(alert).toHaveBeenCalledWith('Error', 'Could not open the suggestion page. Please try again.');
+    expect(showDialog).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Error',
+      body: 'Could not open the suggestion page. Please try again.',
+    }));
   });
 });

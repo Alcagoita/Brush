@@ -21,6 +21,8 @@ import { AppState } from 'react-native';
 import {
   getCategories,
   ensureCurrentDay,
+  getSavedActiveTasks,
+  getSavedUserPreferences,
   getUserPreferences,
   getPoiPreferencesMap,
   getUser,
@@ -30,12 +32,12 @@ import {
   filterActiveTasksForDate,
 } from '../../services/firestore';
 import { getMallSnapshot } from '../../services/mallSnapshots';
-import { getIncomingSharedTasksCount } from '../../services/sharing';
+import { getIncomingSharedTasks } from '../../services/sharing';
 import { setHomeLocation } from '../../services/home';
 import { updateNotifNearbyEnabled, updateProximityPoiPreferences, setActiveTrips, setMallSnapshot as setProximityMallSnapshot } from '../../services/proximity';
 import { updateExitPromptPref } from '../../services/proximity';
 import { syncTasksToWatch } from '../../services/wearSync';
-import type { Category, MallSnapshot, Task, Trip } from '../../types';
+import type { Category, MallSnapshot, SharedTask, Task, Trip } from '../../types';
 import { todayISO } from '../../utils/date';
 import { useAppStore } from '../../store/appStore';
 import { DEBUG_DISABLE_BACKGROUND } from './debugFlags';
@@ -51,6 +53,24 @@ function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
     ),
   ]);
 }
+
+/**
+ * KAN-611: a server answer replaces the list, except the rows the user changed
+ * while it was on its way (a brush takes the task out of the server's list).
+ */
+function keepLocalChanges(server: Task[], current: Task[], shown: Map<string, Task>): Task[] {
+  const changed = new Map(
+    current.filter(t => shown.has(t.id) && shown.get(t.id) !== t).map(t => [t.id, t]),
+  );
+  if (changed.size === 0) { return server; }
+  const inServer = new Set(server.map(t => t.id));
+  return [
+    ...server.map(t => changed.get(t.id) ?? t),
+    ...[...changed.values()].filter(t => !inServer.has(t.id)),
+  ].sort((a, b) => (a.createdAt?.toMillis?.() ?? 0) - (b.createdAt?.toMillis?.() ?? 0));
+}
+
+const byId = (tasks: Task[]) => new Map(tasks.map(t => [t.id, t]));
 
 function logFetchFailure(label: string, result: PromiseSettledResult<unknown>) {
   if (result.status === 'rejected') {
@@ -73,7 +93,8 @@ export interface TodayScreenData {
   customCategories:  Category[];
   totalPoints:       number;
   setTotalPoints:    React.Dispatch<React.SetStateAction<number>>;
-  inboxCount:        number;
+  /** Shared to-dos waiting for an answer (KAN-505), one read: the bell counts them. */
+  sharedInbox:       SharedTask[];
   socialUnreadCount: number;
   /** Active trip areas + current mall snapshot (KAN-237) — fed into the
    *  proximity engine's cache-first check. Refetched on every load (boot
@@ -84,6 +105,8 @@ export interface TodayScreenData {
   /** Always-current tasks array, readable from stable callbacks without
    *  needing `tasks` in their dependency array (avoids identity churn). */
   latestTasksRef:    React.RefObject<Task[]>;
+  /** The local day the list was read for; moves at midnight and on foreground (KAN-506). */
+  currentDay:        string;
 }
 
 export function useTodayScreenData(uid: string | undefined): TodayScreenData {
@@ -97,19 +120,20 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   const [error,           setError]           = useState<string | null>(null);
   const [customCategories, setCustomCategories] = useState<Category[]>([]);
   const [totalPoints,     setTotalPoints]     = useState(0);
-  const [inboxCount,      setInboxCount]      = useState(0);
+  const [sharedInbox,     setSharedInbox]     = useState<SharedTask[]>([]);
   const [socialUnreadCount, setSocialUnreadCount] = useState(0);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [mallSnapshot, setMallSnapshot] = useState<MallSnapshot | null>(null);
 
   const latestTasksRef = useRef<Task[]>([]);
   const currentDayRef = useRef(todayISO());
+  const [currentDay, setCurrentDay] = useState(currentDayRef.current);
   useEffect(() => { latestTasksRef.current = tasks; }, [tasks]);
 
   const latestDataRef = useRef({
     customCategories: [] as Category[],
     totalPoints: 0,
-    inboxCount: 0,
+    sharedInbox: [] as SharedTask[],
     socialUnreadCount: 0,
     trips: [] as Trip[],
     mallSnapshot: null as MallSnapshot | null,
@@ -118,7 +142,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     latestDataRef.current = {
       customCategories,
       totalPoints,
-      inboxCount,
+      sharedInbox,
       socialUnreadCount,
       trips,
       mallSnapshot,
@@ -126,7 +150,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   }, [
     customCategories,
     totalPoints,
-    inboxCount,
+    sharedInbox,
     socialUnreadCount,
     trips,
     mallSnapshot,
@@ -151,7 +175,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       setTasks([]);
       setCustomCategories([]);
       setTotalPoints(0);
-      setInboxCount(0);
+      setSharedInbox([]);
       setSocialUnreadCount(0);
       setBatterySaverEnabled(false);
       resetHighAccuracyWindow();
@@ -175,10 +199,11 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           // against a fresh local day before showing it as the active list.
           const bootToday = todayISO();
           currentDayRef.current = bootToday;
+          setCurrentDay(bootToday);
           setTasks(filterActiveTasksForDate(bootData.tasks, bootToday));
           setCustomCategories(bootData.customCategories.filter(c => !c.isBuiltIn));
           setTotalPoints(bootData.totalPoints);
-          setInboxCount(bootData.inboxCount);
+          setSharedInbox(bootData.sharedInbox);
           setSocialUnreadCount(bootData.socialUnreadCount ?? 0);
           if (bootData.userData) {
             setBatterySaverEnabled(bootData.userData.poiPreferences?.lowBatteryPause ?? false);
@@ -219,6 +244,36 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     const accuracyGeneration = highAccuracyGeneration();
 
     try {
+      // KAN-611: with nothing on screen, show the phone's copy without waiting
+      // for the server, so a weak signal never leaves the list empty.
+      let serverAnswered = false;
+      // The rows as last shown: one that differs later was changed by the user.
+      let shown = byId(latestTasksRef.current);
+      const applyServerTasks = (server: Task[]) => {
+        serverAnswered = true;
+        setTasks(prev => keepLocalChanges(server, prev, shown));
+      };
+      if (latestTasksRef.current.length === 0) {
+        getSavedActiveTasks(uid, currentDayRef.current)
+          .then(async saved => {
+            if (isStale() || serverAnswered || saved.length === 0) { return; }
+            const prefs = await getSavedUserPreferences(uid).catch(() => null);
+            if (isStale() || serverAnswered) { return; }
+            // Before the tasks reach the proximity engine, so a switched-off
+            // notification stays off. With no saved copy, hold both until the
+            // server answers.
+            updateNotifNearbyEnabled(prefs ? prefs.notif_nearby_enabled ?? true : false);
+            updateExitPromptPref(prefs ? prefs.exitPrompt ?? true : false);
+            shown = byId(saved);
+            latestTasksRef.current = saved;
+            setTasks(saved);
+            setError(null);
+            setIsLoading(false);
+          })
+          .catch(err => console.warn('[useTodayScreenData] saved tasks read failed', err));
+      }
+
+      const tasksRead = ensureCurrentDay(uid, currentDayRef.current);
       const [
         fetchedTasksResult,
         userDataResult,
@@ -231,13 +286,13 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
         fetchedTripsResult,
         fetchedMallSnapshotResult,
       ] = await Promise.allSettled([
-        withTimeout(ensureCurrentDay(uid, currentDayRef.current), 'tasks'),
+        withTimeout(tasksRead, 'tasks'),
         withTimeout(getUser(uid), 'user'),
         withTimeout(getUserPreferences(uid), 'userPrefs'),
         withTimeout(getPoiPreferencesMap(uid), 'poiPrefs'),
         withTimeout(getCategories(uid), 'categories'),
         withTimeout(getTotalPoints(uid), 'points'),
-        withTimeout(getIncomingSharedTasksCount(uid), 'sharedInbox'),
+        withTimeout(getIncomingSharedTasks(uid), 'sharedInbox'),
         withTimeout(getInboxUnreadCount(uid), 'socialInbox'),
         withTimeout(getTrips(uid), 'trips'),
         withTimeout(getMallSnapshot(uid), 'mallSnapshot'),
@@ -257,12 +312,19 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       logFetchFailure('mallSnapshot', fetchedMallSnapshotResult);
 
       // KAN-550: a failed read (offline, timeout) never replaces tasks already
-      // on screen. getDocs serves Firestore's offline cache, so a rejection
-      // here means there is truly nothing to show only when the list is empty.
+      // on screen, the phone's copy read above included (KAN-611).
       if (fetchedTasksResult.status === 'fulfilled') {
-        setTasks(fetchedTasksResult.value.tasks);
-      } else if (latestTasksRef.current.length === 0) {
-        setError(TASKS_LOAD_ERROR);
+        applyServerTasks(fetchedTasksResult.value.tasks);
+      } else {
+        if (latestTasksRef.current.length === 0) {
+          setError(TASKS_LOAD_ERROR);
+        }
+        // Timed out, not given up: a late answer still replaces what is shown.
+        tasksRead.then(late => {
+          if (isStale()) { return; }
+          applyServerTasks(late.tasks);
+          setError(null);
+        }).catch(() => {});
       }
 
       const categories = categoriesResult.status === 'fulfilled'
@@ -275,10 +337,10 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           ? pointsResult.value
           : latestDataRef.current.totalPoints,
       );
-      setInboxCount(
+      setSharedInbox(
         inboxResult.status === 'fulfilled'
           ? inboxResult.value
-          : latestDataRef.current.inboxCount,
+          : latestDataRef.current.sharedInbox,
       );
       setSocialUnreadCount(
         socialUnreadResult.status === 'fulfilled'
@@ -342,6 +404,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     const currentDay = todayISO();
     if (currentDay === currentDayRef.current) { return; }
     currentDayRef.current = currentDay;
+    setCurrentDay(currentDay);
     await loadData(true);
   }, [loadData]);
 
@@ -397,10 +460,11 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     customCategories,
     totalPoints,
     setTotalPoints,
-    inboxCount,
+    sharedInbox,
     socialUnreadCount,
     trips,
     mallSnapshot,
     latestTasksRef,
+    currentDay,
   };
 }

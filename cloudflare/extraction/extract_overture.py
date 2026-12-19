@@ -108,6 +108,22 @@ def _connect():
     return connection
 
 
+RELEASE_LIST_URL = 'https://overturemaps-us-west-2.s3.amazonaws.com/?list-type=2&prefix=release/&delimiter=/'
+
+
+def latest_release():
+    """The newest release Overture still stores. It keeps only the last two or
+    so, so a pinned id stops resolving after a couple of months (KAN-605)."""
+    import requests
+
+    response = requests.get(RELEASE_LIST_URL, timeout=15)
+    response.raise_for_status()
+    releases = re.findall(r'<Prefix>release/(\d{4}-\d{2}-\d{2}\.\d+)/</Prefix>', response.text)
+    if not releases:
+        raise RuntimeError('Overture lists no release')
+    return max(releases, key=lambda release: (release[:10], int(release[11:])))
+
+
 def extract_bbox(min_lat, max_lat, min_lng, max_lng, out_path,
                  release=OVERTURE_RELEASE, country=None):
     """Every named Overture place in the box, minus the excluded categories.
@@ -142,18 +158,18 @@ def extract_bbox(min_lat, max_lat, min_lng, max_lng, out_path,
                  ST_X(geometry) AS lng,
                  addresses[1].freeform AS address,
                  addresses[1].locality AS locality,
-                 categories.primary AS category,
+                 taxonomy.primary AS category,
                  basic_category,
                  array_to_string(taxonomy.hierarchy, '|') AS category_path,
                  confidence,
                  array_to_string(list_distinct(
-                   list_transform(sources, s -> s.dataset)), '|') AS source_datasets
+                   list_transform(sources, lambda s: s.dataset)), '|') AS source_datasets
           FROM read_parquet('{OVERTURE_PLACES % release}')
           WHERE bbox.ymin BETWEEN ? AND ?
             AND bbox.xmin BETWEEN ? AND ?
 {country_filter}            AND names.primary IS NOT NULL
             AND (basic_category IS NULL OR basic_category NOT IN ({excluded}))
-            AND (categories.primary IS NULL OR categories.primary NOT IN ({excluded}))
+            AND (taxonomy.primary IS NULL OR taxonomy.primary NOT IN ({excluded}))
         ) TO {_sql_literal(out_path)} (FORMAT CSV, HEADER)
         """,
         [min_lat, max_lat, min_lng, max_lng] + ([country.upper()] if country else []),
@@ -162,7 +178,7 @@ def extract_bbox(min_lat, max_lat, min_lng, max_lng, out_path,
     return out_path
 
 
-def extract_country(country_code, out_path, release=OVERTURE_RELEASE):
+def extract_country(country_code, out_path, release=OVERTURE_RELEASE, region=None):
     """Every named Overture place in one country. THE path for a full import.
 
     Mirrors extract.extract_country deliberately: that function pulls a whole
@@ -198,23 +214,53 @@ def extract_country(country_code, out_path, release=OVERTURE_RELEASE):
                  ST_X(geometry) AS lng,
                  addresses[1].freeform AS address,
                  addresses[1].locality AS locality,
-                 categories.primary AS category,
+                 taxonomy.primary AS category,
                  basic_category,
                  array_to_string(taxonomy.hierarchy, '|') AS category_path,
                  confidence,
                  array_to_string(list_distinct(
-                   list_transform(sources, s -> s.dataset)), '|') AS source_datasets
+                   list_transform(sources, lambda s: s.dataset)), '|') AS source_datasets
           FROM read_parquet('{OVERTURE_PLACES % release}')
           WHERE addresses[1].country = ?
+{'            AND addresses[1].region = ?' if region else ''}
             AND names.primary IS NOT NULL
             AND (basic_category IS NULL OR basic_category NOT IN ({excluded}))
-            AND (categories.primary IS NULL OR categories.primary NOT IN ({excluded}))
+            AND (taxonomy.primary IS NULL OR taxonomy.primary NOT IN ({excluded}))
         ) TO {_sql_literal(out_path)} (FORMAT CSV, HEADER)
         """,
-        [country_code.upper()],
+        [country_code.upper()] + ([region] if region else []),
     )
     connection.close()
     return out_path
+
+
+def count_places(country_code, region=None, release=OVERTURE_RELEASE):
+    """How many named places a country, or one of its states, holds (KAN-609)."""
+    connection = _connect()
+    where = 'addresses[1].country = ? AND names.primary IS NOT NULL'
+    if region:
+        where += ' AND addresses[1].region = ?'
+    count = connection.execute(
+        f"SELECT count(*) FROM read_parquet('{OVERTURE_PLACES % release}') WHERE {where}",
+        [country_code.upper()] + ([region] if region else []),
+    ).fetchone()[0]
+    connection.close()
+    return count
+
+
+def town_region(min_lat, max_lat, min_lng, max_lng, country, release=OVERTURE_RELEASE):
+    """(the state most of a town's places name, the share of them naming it)."""
+    connection = _connect()
+    rows = connection.execute(
+        f"""SELECT addresses[1].region, count(*) FROM read_parquet('{OVERTURE_PLACES % release}')
+            WHERE bbox.ymin BETWEEN ? AND ? AND bbox.xmin BETWEEN ? AND ?
+              AND addresses[1].country = ? GROUP BY 1 ORDER BY 2 DESC""",
+        [min_lat, max_lat, min_lng, max_lng, country.upper()],
+    ).fetchall()
+    connection.close()
+    total = sum(n for _, n in rows)
+    named = next(((r, n) for r, n in rows if r), (None, 0))
+    return named[0], (named[1] / total if total else 0.0)
 
 
 def place_bbox(place_id):

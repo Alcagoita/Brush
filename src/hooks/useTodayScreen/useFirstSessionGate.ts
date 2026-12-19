@@ -7,14 +7,29 @@
  * after this one returns false. A dedicated one-shot fetch (not folded into
  * useTodayScreenData's boot/fetch dual-path) — small, decoupled, and this
  * flag only needs to be read/written once per user, ever.
+ *
+ * KAN-508 — useFirstSessionState gives the same one read with whether it has
+ * answered yet and the user doc it read, so the Lantern's first-days hint
+ * counts on the same answer instead of racing the stamp with a read of its own.
  */
 
 import { useEffect, useState } from 'react';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
 import { getUser, upsertUser, serverTimestamp } from '../../services/firestore';
+import type { User } from '../../types';
 
-export function useFirstSessionGate(uid: string | undefined): boolean {
-  const [isFirstSession, setIsFirstSession] = useState(false);
+export interface FirstSessionState {
+  /** The read answered. False while it is pending, and for good if it failed. */
+  known: boolean;
+  isFirstSession: boolean;
+  /** The user doc as read on this mount, or null. */
+  user: User | null;
+}
+
+const UNKNOWN: FirstSessionState = { known: false, isFirstSession: false, user: null };
+
+export function useFirstSessionState(uid: string | undefined): FirstSessionState {
+  const [state, setState] = useState<FirstSessionState>(UNKNOWN);
 
   useEffect(() => {
     if (!uid) { return; }
@@ -23,8 +38,9 @@ export function useFirstSessionGate(uid: string | undefined): boolean {
     getUser(uid)
       .then(user => {
         if (cancelled) { return; }
-        if (!user?.firstSessionSeenAt) {
-          setIsFirstSession(true);
+        const isFirstSession = !user?.firstSessionSeenAt;
+        setState({ known: true, isFirstSession, user: user ?? null });
+        if (isFirstSession) {
           // serverTimestamp() returns a FieldValue, not a real Timestamp —
           // upsertUser's plain User-shaped param type doesn't know Firestore
           // resolves it server-side on write, same gap every other
@@ -42,5 +58,9 @@ export function useFirstSessionGate(uid: string | undefined): boolean {
     return () => { cancelled = true; };
   }, [uid]);
 
-  return isFirstSession;
+  return state;
+}
+
+export function useFirstSessionGate(uid: string | undefined): boolean {
+  return useFirstSessionState(uid).isFirstSession;
 }

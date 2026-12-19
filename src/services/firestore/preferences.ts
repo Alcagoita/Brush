@@ -9,9 +9,10 @@
  * /users/{uid}/userPreferences/prefs.
  */
 
-import { getDoc, setDoc, updateDoc, serverTimestamp } from '@react-native-firebase/firestore';
+import { getDoc, getDocFromCache, setDoc, updateDoc, serverTimestamp, deleteField } from '@react-native-firebase/firestore';
 import type { User, UserPreferences } from '../../types';
-import { userRef, userPrefsRef } from './refs';
+import { userRef, userPrefsRef, tripOfferMemoryRef } from './refs';
+import type { TripOfferMemory } from '../tripOffer';
 
 /**
  * Persist the user's "Pause nearby alerts on low battery" preference.
@@ -45,6 +46,24 @@ export async function setWifiOnlyDownloadsPref(
 }
 
 /**
+ * KAN-524 — what the "On a trip?" row remembers: the stay's note and the areas
+ * where the user said "Not for this area". KAN-606: it holds positions, so it
+ * lives on an owner-only document (users/{uid}/private/tripOffer), never on the
+ * root user document, which any signed-in user can read. Read once, never
+ * listened to.
+ */
+export async function getTripOfferMemory(uid: string): Promise<TripOfferMemory | null> {
+  const snap = await getDoc(tripOfferMemoryRef(uid));
+  return (snap.data() as TripOfferMemory | undefined) ?? null;
+}
+
+export async function setTripOfferMemory(uid: string, memory: TripOfferMemory): Promise<void> {
+  await setDoc(tripOfferMemoryRef(uid), memory);
+  // Memory KAN-524 wrote on the root document: take it off now that a copy is private.
+  await updateDoc(userRef(uid), { tripOffer: deleteField() }).catch(() => undefined);
+}
+
+/**
  * Read the user's low-battery pause preference once.
  * Returns `false` if not yet set.
  */
@@ -63,6 +82,14 @@ export async function getUserPreferences(
   uid: string,
 ): Promise<Partial<UserPreferences>> {
   const snap = await getDoc(userPrefsRef(uid));
+  return (snap.data() as Partial<UserPreferences>) ?? {};
+}
+
+/** KAN-611: the phone's own copy of the preferences. Throws when the phone holds none. */
+export async function getSavedUserPreferences(
+  uid: string,
+): Promise<Partial<UserPreferences>> {
+  const snap = await getDocFromCache(userPrefsRef(uid));
   return (snap.data() as Partial<UserPreferences>) ?? {};
 }
 
