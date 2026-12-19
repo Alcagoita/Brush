@@ -79,10 +79,10 @@ beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] }).setSystemTime(new Date(`${TODAY}T15:00:00`));
   mockMarkArrived.mockResolvedValue(undefined);
-  mockEndOuting.mockResolvedValue(undefined);
+  mockEndOuting.mockResolvedValue({ saved: Promise.resolve() });
   mockReleaseOpenLines.mockResolvedValue(0);
   mockSetNearPlaces.mockResolvedValue(undefined);
-  mockAddKeepsake.mockResolvedValue('k-new');
+  mockAddKeepsake.mockReturnValue({ id: 'k-new', saved: Promise.resolve() });
   mockSetKeepsakeCount.mockResolvedValue(undefined);
   mockAnswerKeepsakes.mockResolvedValue(undefined);
   mockMarkSeen.mockResolvedValue(undefined);
@@ -441,24 +441,48 @@ it('a failed earlier count write never overrides a later saved one', async () =>
   warn.mockRestore();
 });
 
-it('does not add a keepsake to a day that is no longer shown', async () => {
+it('shows a keepsake at once, offline included, and takes it away if the server refuses it (KAN-581)', async () => {
   mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1), endedAt: stamp(2) })]);
   const { result } = setup(north(200));
   await waitFor(() => expect(result.current.day?.id).toBe('o-1'));
 
-  let finish: (id: string) => void = () => {};
-  mockAddKeepsake.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
-  let adding: Promise<void> = Promise.resolve();
-  act(() => { adding = result.current.addKeepsake('Pictures'); });
+  let refuse: (e: Error) => void = () => {};
+  mockAddKeepsake.mockReturnValueOnce({ id: 'k-late', saved: new Promise<void>((_, reject) => { refuse = reject; }) });
+  await act(async () => { await result.current.addKeepsake('Pictures'); });
+  expect(result.current.keepsakes.map(k => k.id)).toContain('k-late');
 
-  // Midnight: the next read shows no day.
-  mockGetOutings.mockResolvedValue([]);
-  jest.setSystemTime(new Date('2026-12-06T00:05:00'));
-  await act(async () => { await result.current.reload(); });
-  expect(result.current.day).toBeNull();
+  await act(async () => { refuse(new Error('permission-denied')); });
+  expect(result.current.keepsakes.map(k => k.id)).not.toContain('k-late');
+});
 
-  await act(async () => { finish('k-late'); await adding; });
-  expect(result.current.keepsakes).toEqual([]);
+it('sets the days even when a past day\'s end never reaches the server (KAN-581)', async () => {
+  mockGetOutings.mockResolvedValue([
+    day({ id: 'past', date: '2026-12-04', arrivedAt: stamp(1, '2026-12-04') }),
+    day(),
+  ]);
+  mockEndOuting.mockResolvedValue({ saved: new Promise<void>(() => {}) });
+  const { result } = setup(north(200));
+
+  await waitFor(() => expect(mockEndOuting).toHaveBeenCalledWith('uid-1', 'past'));
+  await waitFor(() => expect(result.current.loaded).toBe(true));
+  expect(result.current.day?.id).toBe('o-1');
+});
+
+it('puts an ended day back to live when the server refuses the end (KAN-581)', async () => {
+  mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
+  mockGetOutingTasks.mockResolvedValue([line('cash', false)]);
+  let refuse: (e: Error) => void = () => {};
+  mockEndOuting.mockResolvedValueOnce({ saved: new Promise<void>((_, reject) => { refuse = reject; }) });
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  const { result } = setup(north(200));
+  await waitFor(() => expect(result.current.lines).toHaveLength(1));
+
+  await act(async () => { await result.current.toggleLine('cash', true); });
+  expect(result.current.state).toBe('ended');
+
+  await act(async () => { refuse(new Error('permission-denied')); });
+  expect(result.current.state).toBe('live');
+  warn.mockRestore();
 });
 
 describe('past midnight (KAN-566)', () => {

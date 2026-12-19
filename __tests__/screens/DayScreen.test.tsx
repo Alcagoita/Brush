@@ -61,9 +61,9 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockGetOuting.mockResolvedValue(live);
   mockGetOutingTasks.mockResolvedValue(lines);
-  mockEndOuting.mockResolvedValue(undefined);
+  mockEndOuting.mockResolvedValue({ saved: Promise.resolve() });
   mockBrushTask.mockResolvedValue({ synced: Promise.resolve() });
-  mockAddLine.mockResolvedValue('new-1');
+  mockAddLine.mockReturnValue({ id: 'new-1', saved: Promise.resolve() });
 });
 
 async function open() {
@@ -137,13 +137,15 @@ it('shows the line brushed at once, and puts it back when the write fails', asyn
   warn.mockRestore();
 });
 
-it('starts ending the day without waiting for the brush to reach the server (KAN-580; the end write itself is KAN-581)', async () => {
+it('ends the day offline: neither the brush nor the end waits for the server (KAN-580, KAN-581)', async () => {
   mockBrushTask.mockResolvedValue({ synced: new Promise<void>(() => {}) });
+  mockEndOuting.mockResolvedValue({ saved: new Promise<void>(() => {}) });
   await open();
 
   await act(async () => { fireEvent.press(screen.getByLabelText(COPY.taskRow.brushAway('Withdraw cash'))); });
 
   expect(mockEndOuting).toHaveBeenCalledWith('u1', 'o-1');
+  expect(mockGoBack).toHaveBeenCalled();
 });
 
 it('puts the line back when the server refuses the brush later (KAN-580)', async () => {
@@ -173,13 +175,16 @@ it('says when the day could not be opened, and tries again on a tap', async () =
   warn.mockRestore();
 });
 
-it('adds nothing when saving the line fails', async () => {
-  mockAddLine.mockRejectedValueOnce(new Error('offline'));
-  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+it('shows a new line at once with the server silent, and takes it away if the server refuses it (KAN-581)', async () => {
+  let refuse: (e: Error) => void = () => {};
+  mockAddLine.mockReturnValueOnce({ id: 'new-1', saved: new Promise<void>((_, reject) => { refuse = reject; }) });
   await open();
   await act(async () => { fireEvent.press(screen.getByTestId('day-add-kind-cafe')); });
+  // The chip, the new line's title and its kind underneath.
+  expect(screen.getAllByText('Café')).toHaveLength(3);
+
+  await act(async () => { refuse(new Error('permission-denied')); });
   expect(screen.getAllByText('Café')).toHaveLength(1);
-  warn.mockRestore();
 });
 
 it('shows a keepsake quietly below the lines, with nothing to brush (KAN-416)', async () => {

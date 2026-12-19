@@ -77,6 +77,8 @@ const mockUpdateOuting = jest.fn();
 const mockGetOutings = jest.fn();
 jest.mock('../../../src/services/firestore', () => ({
   getOutings: (...args: unknown[]) => mockGetOutings(...args),
+  // KAN-581: Keep's check reads the phone's copy; one list serves both here.
+  getSavedOutings: (...args: unknown[]) => mockGetOutings(...args),
   createOuting: (...args: unknown[]) => mockCreateOuting(...args),
   ensureCurrentDay: (...args: unknown[]) => mockEnsureCurrentDay(...args),
   getOuting: (...args: unknown[]) => mockGetOuting(...args),
@@ -151,7 +153,7 @@ beforeEach(() => {
   mockEnsureCurrentDay.mockResolvedValue({ tasks: [] });
   mockGetOutings.mockResolvedValue([]);
   mockPoiAll.mockResolvedValue({ results: {} });
-  mockCreateOuting.mockResolvedValue('o-1');
+  mockCreateOuting.mockImplementation((_uid: string, outing: object) => ({ outing: { id: 'o-1', ...outing }, saved: Promise.resolve() }));
   mockLearnDayArea.mockResolvedValue(false);
   mockEnsurePermission.mockResolvedValue(true);
   mockScheduleMorning.mockResolvedValue(undefined);
@@ -566,8 +568,8 @@ describe('keep this day (AC 1, AC 5)', () => {
     warn.mockRestore();
   });
 
-  it('keeps the sheet open when saving fails', async () => {
-    mockCreateOuting.mockRejectedValue(new Error('denied'));
+  it('keeps the sheet open when the day cannot be written on the phone', async () => {
+    mockCreateOuting.mockImplementation(() => { throw new Error('invalid data'); });
     render(<Harness />);
     await choose(BELEM);
     fireEvent.press(screen.getByTestId('go-out-keep'));
@@ -688,7 +690,7 @@ describe('editing a waiting day (KAN-417, AC 14)', () => {
   }
 
   beforeEach(() => {
-    mockUpdateOuting.mockResolvedValue(undefined);
+    mockUpdateOuting.mockReturnValue({ saved: Promise.resolve() });
     mockGetOutingTasks.mockResolvedValue([
       task('t-cash', 'Withdraw cash', 1, { poi: 'atm' }),
       task('t-hello', 'Say hello', 2),
