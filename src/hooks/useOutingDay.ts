@@ -46,7 +46,6 @@ import {
   releaseOpenLines,
   setKeepsakeCount as writeKeepsakeCount,
   setNearPlaces,
-  onOutingRefused,
 } from '../services/firestore/outings';
 import { upcomingDay } from '../services/dayBefore';
 import { findLeisureAt } from '../services/clusterLeisure';
@@ -157,13 +156,10 @@ export function useOutingDay(
   // starts a second one that would close the same days again.
   const reading = useRef(false);
   // KAN-581: one clock for local writes and reads. A day kept or changed here
-  // after a read started wins over that read; once the server refuses a write
-  // to a day, the phone's copy (Firestore has undone it) wins over what this
-  // screen holds. A refused end is not tried again: the rules said no.
+  // after a read started wins over that read; a read started after it is the
+  // truth again.
   const clock = useRef(0);
   const editedAt = useRef(new Map<string, number>());
-  const refusedAt = useRef(new Map<string, number>());
-  const refusedEnds = useRef(new Set<string>());
 
   const end = useCallback(async (outing: Outing, fix?: Coords) => {
     if (!uid || ending.current.has(outing.id)) { return; }
@@ -206,7 +202,7 @@ export function useOutingDay(
       const all = await getOutings(uid);
       // A day whose date (or, timed, whose hour) passed ends now; its open
       // lines go home. Only one arrived at leaves a memory.
-      const stale = daysToClose(all, nowDay, now).filter(o => !refusedEnds.current.has(o.id));
+      const stale = daysToClose(all, nowDay, now);
       // KAN-581: each end is on the phone once this settles; the server's
       // answer is never waited for, so a past day never hides today's. One
       // that fails stays as it was and the others still show.
@@ -224,11 +220,8 @@ export function useOutingDay(
         if (!editedSince(id)) { keptLocally.current.delete(id); editedAt.current.delete(id); }
       }
       // A read that started before an end landed must not bring the day back:
-      // an end seen here is kept (endedAt is never unset), unless the server
-      // refused it.
+      // an end seen here is kept (endedAt is never unset).
       setOutings(prev => [...all.map(o => {
-        const refused = refusedAt.current.get(o.id);
-        if (refused !== undefined && refused < startedAt) { refusedAt.current.delete(o.id); return o; }
         const local = prev.find(p => p.id === o.id);
         if (local && editedSince(o.id)) { return local; }
         if (closed.has(o.id)) { return { ...o, endedAt: nowStamp() }; }
@@ -257,18 +250,6 @@ export function useOutingDay(
   }, [uid, refreshTasks]);
 
   useEffect(() => { void reload(); }, [reload]);
-
-  // KAN-581: a write to a day the server refused, from any screen (Go out has
-  // closed, the day screen has gone back). Firestore has undone it on the
-  // phone, so the day, its lines and the list are read again from there.
-  useEffect(() => onOutingRefused((outingId, kind) => {
-    keptLocally.current.delete(outingId);
-    editedAt.current.delete(outingId);
-    refusedAt.current.set(outingId, ++clock.current);
-    if (kind === 'end') { refusedEnds.current.add(outingId); }
-    void reload();
-    Promise.resolve(refreshTasks()).catch(err => console.warn('[useOutingDay] list refresh after a refusal failed', err));
-  }), [reload, refreshTasks]);
 
   // Midnight, or a timed day's hour passing since the last read (KAN-596):
   // noticed the first time the app is open after it, never by a timer.

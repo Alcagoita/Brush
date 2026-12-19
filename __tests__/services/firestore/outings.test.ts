@@ -52,7 +52,6 @@ jest.mock('../../../src/services/taskMutationSignal', () => ({
 }));
 
 import { addOutingLine, addTask, createOuting, updateOuting, forgetOuting, getAllOutingTasks, endOuting, getOuting, getOutings, getOutingTasks, markOutingArrived, releaseOpenLines, addKeepsake, setKeepsakeCount, answerKeepsakes, setNearPlaces, dismissLeisure } from '../../../src/services/firestore';
-import { onOutingRefused } from '../../../src/services/firestore/outings';
 import { filterActiveTasksForDate } from '../../../src/services/firestore/tasks';
 import type { NewOutingLine } from '../../../src/services/firestore';
 import type { Outing, Task } from '../../../src/types';
@@ -454,23 +453,6 @@ describe('day-out writes never wait for the server (KAN-581)', () => {
 
     await expect(saved).rejects.toThrow('permission-denied');
     expect(mockMarkTasksDirty).toHaveBeenCalled();
-    warn.mockRestore();
-  });
-
-  it('tells whoever shows the day which day and which write was refused', async () => {
-    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    mockBatchCommit.mockRejectedValue(new Error('permission-denied'));
-    const heard = jest.fn();
-    const stop = onOutingRefused(heard);
-    mockGetDocs.mockResolvedValue({ docs: [] });
-
-    const { saved } = await endOuting('uid-1', 'o-1');
-    await expect(saved).rejects.toThrow();
-    expect(heard).toHaveBeenCalledWith('o-1', 'end');
-
-    stop();
-    await expect(addKeepsake('uid-1', 'o-1', 'Pictures').saved).rejects.toThrow();
-    expect(heard).toHaveBeenCalledTimes(1);
     warn.mockRestore();
   });
 });

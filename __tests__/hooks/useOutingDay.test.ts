@@ -27,14 +27,7 @@ jest.mock('../../src/services/firestore/outings', () => ({
   answerKeepsakes: (...a: unknown[]) => mockAnswerKeepsakes(...a),
   markOutingSeen: (...a: unknown[]) => mockMarkSeen(...a),
   dismissLeisure: (...a: unknown[]) => mockDismissLandmark(...a),
-  onOutingRefused: (listener: (id: string, kind: string) => void) => {
-    mockRefusedListeners.add(listener);
-    return () => { mockRefusedListeners.delete(listener); };
-  },
 }));
-const mockRefusedListeners = new Set<(id: string, kind: string) => void>();
-/** The server refuses a write to a day, from whichever screen made it. */
-const refuse = (id: string, kind: string) => mockRefusedListeners.forEach(listener => listener(id, kind));
 // clusterLeisure reads distances and labels from maps, which needs a native module.
 jest.mock('../../src/services/maps', () => ({
   getDistanceMeters: (lat1: number, lng1: number, lat2: number, lng2: number) =>
@@ -891,36 +884,9 @@ describe('timed days (KAN-596)', () => {
   });
 });
 
-// ─── KAN-581 review: a refused write, from any screen ───────────────────────
+// ─── KAN-581 review ──────────────────────────────────────────────────────────
 
-describe('a write the server refuses (KAN-581)', () => {
-  it('a day ended on the day screen and refused shows live again, its lines read again', async () => {
-    // The day screen ended it on the phone before Today read.
-    mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1), endedAt: stamp(2) })]);
-    const { result } = setup(north(200));
-    await waitFor(() => expect(result.current.state).toBe('ended'));
-    const lineReads = mockGetOutingTasks.mock.calls.length;
-
-    // Firestore undid the end on the phone.
-    mockGetOutings.mockResolvedValue([day({ arrivedAt: stamp(1) })]);
-    await act(async () => { refuse('o-1', 'end'); });
-
-    await waitFor(() => expect(result.current.state).toBe('live'));
-    expect(mockGetOutingTasks.mock.calls.length).toBeGreaterThan(lineReads);
-    expect(refreshTasks).toHaveBeenCalled();
-  });
-
-  it('a new day kept in Go out and refused goes from Today', async () => {
-    mockGetOutings.mockResolvedValue([]);
-    const { result } = setup(north(200));
-    await waitFor(() => expect(result.current.loaded).toBe(true));
-    act(() => { result.current.keepDay(day({ id: 'new' })); });
-    expect(result.current.outings.map(o => o.id)).toEqual(['new']);
-
-    await act(async () => { refuse('new', 'keep'); });
-    await waitFor(() => expect(result.current.outings).toEqual([]));
-  });
-
+describe('a day kept while a read is under way (KAN-581)', () => {
   it('a read that started before a change does not bring the old copy back', async () => {
     mockGetOutings.mockResolvedValue([day()]);
     const { result } = setup(north(200));
@@ -940,15 +906,4 @@ describe('a write the server refuses (KAN-581)', () => {
     expect(result.current.day?.destination).toBe('Cascais');
   });
 
-  it('a past day whose close was refused shows as the phone holds it, and is not closed again', async () => {
-    const past = day({ id: 'past', date: '2026-12-03', arrivedAt: stamp(1, '2026-12-03') });
-    mockGetOutings.mockResolvedValue([past]);
-    const { result } = setup(null);
-    await waitFor(() => expect(mockEndOuting).toHaveBeenCalledWith('uid-1', 'past'));
-    await waitFor(() => expect(result.current.outings[0]?.endedAt).toBeDefined());
-
-    await act(async () => { refuse('past', 'end'); });
-    await waitFor(() => expect(result.current.outings[0]?.endedAt).toBeUndefined());
-    expect(mockEndOuting).toHaveBeenCalledTimes(1);
-  });
 });

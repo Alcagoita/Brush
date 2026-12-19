@@ -94,7 +94,7 @@ export default function DayScreen() {
       // Reads the open lines itself and sends them back to the list.
       // KAN-581: resolves once the end is on the phone; the screen goes back
       // without waiting for the server. A refused end is undone on the phone,
-      // and Today hears it (onOutingRefused) and shows the day live again.
+      // and Today shows the day live again on its next read.
       await endOuting(uid, day.id);
       markTasksDirty();
       navigation.goBack();
