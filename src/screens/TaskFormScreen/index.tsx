@@ -12,7 +12,7 @@
  * Layout: sticky top bar + scrollable body + sticky bottom CTA.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -32,7 +32,7 @@ import { getScreenKeyboardAvoidingBehavior } from '../../utils/keyboardAvoiding'
 import { addTask, updateTask, deleteTask, getCategories, addCategory } from '../../services/firestore';
 import { deleteField } from '@react-native-firebase/firestore';
 import { inferPoiForQuickAdd, learnFromUserEdit } from '../../services/poiLlm';
-import { CakeIcon, CalendarIcon, ClockIcon, CloseIcon, NavigateIcon, PoiIcon } from '../../components/AppIcon';
+import { CakeIcon, CalendarIcon, ClockIcon, CloseIcon, PoiIcon } from '../../components/AppIcon';
 import type { Category, PoiType, Task } from '../../types';
 import { logTap } from '../../services/analytics';
 import { QUICK_ACTIONABLE_POI_TYPES, isCatalogPoiType, poiCatalogLabel, poiSearchFamily } from '../../types';
@@ -49,7 +49,8 @@ import HaircutPlaceSelector, { type HaircutPlace } from '../../components/Haircu
 import FinancialServiceKindSelector from '../../components/FinancialServiceKindSelector';
 import { scheduleTaskReminder, cancelTaskReminder } from '../../services/notifications';
 import { refreshDatedTaskHandoff } from '../../services/datedTaskHandoff';
-import { isTaskFarAway, openTakeMeThereMaps, getTakeMeThereA11yLabel } from '../../services/takeMeThere';
+import { isTaskFarAway, isTaskClosedNearby } from '../../services/takeMeThere';
+import PlacePill from '../../components/PlacePill';
 import { getTypeSuggestions } from './poiSuggestions';
 import { PoiTile } from './PoiTile';
 import { POI_TILE_WIDTH, styles } from './styles';
@@ -258,6 +259,11 @@ export default function TaskFormScreen() {
   // time, right before opening Maps.
   const takeMeThereFar = isEdit && !!existingTask && !isBirthday
     && isTaskFarAway(existingTask);
+  // KAN-616 — the top bar says which: closed close by, or far.
+  const takeMeThereClosed = useMemo(
+    () => takeMeThereFar && !!existingTask && isTaskClosedNearby(existingTask),
+    [takeMeThereFar, existingTask],
+  );
 
   // Inline new-category editor
   const [addingCat,   setAddingCat]   = useState(false);
@@ -727,18 +733,13 @@ export default function TaskFormScreen() {
         <Text style={[styles.topBarTitle, { color: palette.text }]}>
           {isEdit ? COPY.taskFormScreen.editTaskTitle : COPY.newTaskSheet.title}
         </Text>
+        {/* The slot keeps the title centred; the pill sits over its right edge. */}
+        <View style={styles.topBarRight} />
         {takeMeThereFar ? (
-          <Pressable
-            onPress={() => { openTakeMeThereMaps(existingTask!).catch(() => {}); }}
-            hitSlop={12}
-            style={styles.topBarRight}
-            accessibilityRole="button"
-            accessibilityLabel={getTakeMeThereA11yLabel(existingTask!.poi!)}>
-            <NavigateIcon color={palette.muted} size={20} />
-          </Pressable>
-        ) : (
-          <View style={styles.topBarRight} />
-        )}
+          <View style={[styles.topBarPill, { top: insets.top + 8 }]} pointerEvents="box-none">
+            <PlacePill task={existingTask!} closed={takeMeThereClosed} />
+          </View>
+        ) : null}
       </View>
 
       <ScrollView

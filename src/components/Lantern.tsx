@@ -378,6 +378,7 @@ export default function Lantern({
         : notice === 'firstDaysHint' ? COPY.lantern.firstDaysHint
         : notice === 'nothingInCentre' ? COPY.lantern.nothingInCentre
           : notice === 'nothingNear' ? COPY.lantern.nothingNear
+          : notice === 'closedNear' ? COPY.lantern.closedNear
             : null;
 
   const restSize = v.fitLabel ? restLabelSize(v.label) : null;

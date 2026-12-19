@@ -13,7 +13,7 @@ import type { Task } from '../types';
 import { CLUSTER_REACH_M } from '../types';
 import type { LearnedBrand } from '../services/learnedPlaces';
 import { queryHabitatCache, subscribeHabitatWrites } from '../services/habitatCache';
-import { clusterRowKinds, resolveClusterRow, type ClusterRowResult } from '../services/clusterRow';
+import { closedNearTaskIds, clusterRowKinds, nextHoursChange, resolveClusterRow, type ClusterRowResult } from '../services/clusterRow';
 
 export function useClusterRow(input: {
   coords: { lat: number; lng: number } | null;
@@ -23,7 +23,7 @@ export function useClusterRow(input: {
   tasks: Task[];
   nearbySilent: boolean;
   learned: LearnedBrand[];
-}): ClusterRowResult {
+}): ClusterRowResult & { closedNear: Set<string> } {
   const { coords, nearbyReady, lantern, areaNotice, tasks, nearbySilent, learned } = input;
   const lat = coords?.lat;
   const lng = coords?.lng;
@@ -41,11 +41,25 @@ export function useClusterRow(input: {
     [lat, lng, kindsKey, placesVersion],
   );
 
-  return useMemo(
+  // KAN-616 — tasks whose place is close by but closed: the row's "Closed?"
+  // and the Lantern's closed line.
+  // Read again when a place close by opens or closes: one timer to that minute, never a poll.
+  const [clock, setClock] = useState(0);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- clock re-reads the time
+  const closedNear = useMemo(() => closedNearTaskIds(tasks, inReach), [tasks, inReach, clock]);
+  useEffect(() => {
+    const at = nextHoursChange(tasks, inReach);
+    if (!at) { return; }
+    const timer = setTimeout(() => setClock(c => c + 1), at.getTime() - Date.now() + 1000);
+    return () => clearTimeout(timer);
+  }, [tasks, inReach, clock]);
+
+  const result = useMemo(
     () => resolveClusterRow({
       coords: lat != null && lng != null ? { lat, lng } : null,
       nearbyReady, lantern, areaNotice, tasks, nearbySilent, inReach, learned,
     }),
     [lat, lng, nearbyReady, lantern, areaNotice, tasks, nearbySilent, inReach, learned],
   );
+  return useMemo(() => ({ ...result, closedNear }), [result, closedNear]);
 }

@@ -15,7 +15,7 @@ jest.mock('../../src/services/cloudflarePoiFunctions', () => ({
 }));
 
 import {
-  clusterRowCoversFooter, clusterRowKinds, resolveClusterRow, type ClusterRowInput,
+  closedNearTaskIds, nextHoursChange, clusterRowCoversFooter, clusterRowKinds, resolveClusterRow, type ClusterRowInput,
 } from '../../src/services/clusterRow';
 import type { NearbyPlace } from '../../src/services/maps';
 import type { Task } from '../../src/types';
@@ -202,5 +202,67 @@ describe('clusterRowCoversFooter — "One trip for all of these" steps aside onl
   it('keeps the footer for the nearest form or no row', () => {
     expect(clusterRowCoversFooter(null, [cash, meds])).toBe(false);
     expect(clusterRowCoversFooter({ kind: 'nearest', task: cash, place: place('a', 0.008), distanceM: 890 }, [cash])).toBe(false);
+  });
+});
+
+describe('closedNearTaskIds (KAN-616)', () => {
+  // Open 09:00-13:00; at 20:00 it is closed.
+  const EVENING = new Date(2026, 11, 8, 20, 0);
+  const hours = { openMin: 540, closeMin: 780 };
+
+  it('marks a task whose matching place is close by and closed', () => {
+    const ids = closedNearTaskIds([task('meds', 'pharmacy')], { pharmacy: [place('p', 0.001, hours)] }, EVENING);
+    expect([...ids]).toEqual(['meds']);
+  });
+
+  it('not when the place is open', () => {
+    expect(closedNearTaskIds([task('meds', 'pharmacy')], { pharmacy: [place('p', 0.001, hours)] }, NOON).size).toBe(0);
+  });
+
+  it("not when the closed place is beyond Nearby's radius", () => {
+    expect(closedNearTaskIds([task('meds', 'pharmacy')], { pharmacy: [place('p', 0.005, hours)] }, EVENING).size).toBe(0);
+  });
+
+  it('not when the closed place does not serve the task (another brand)', () => {
+    const tasks = [task('bank', 'bank', { poiBrand: 'CGD' } as Partial<Task>)];
+    expect(closedNearTaskIds(tasks, { bank: [place('bpi', 0.001, { ...hours, brand: 'BPI' })] }, EVENING).size).toBe(0);
+    expect([...closedNearTaskIds(tasks, { bank: [place('cgd', 0.001, { ...hours, brand: 'CGD' })] }, EVENING)]).toEqual(['bank']);
+  });
+
+  it('a place with no hours is never closed', () => {
+    expect(closedNearTaskIds([task('meds', 'pharmacy')], { pharmacy: [place('p', 0.001)] }, EVENING).size).toBe(0);
+  });
+
+  it('done tasks and birthdays are left out', () => {
+    const tasks = [task('meds', 'pharmacy', { done: true }), task('bday', 'pharmacy', { kind: 'birthday' })];
+    expect(closedNearTaskIds(tasks, { pharmacy: [place('p', 0.001, hours)] }, EVENING).size).toBe(0);
+  });
+});
+
+describe('nextHoursChange (KAN-616)', () => {
+  const hours = { openMin: 540, closeMin: 780 }; // 09:00-13:00
+  const at = (h: number, m = 0) => new Date(2026, 11, 8, h, m);
+
+  it('the closing time when the place is open', () => {
+    expect(nextHoursChange([task('meds', 'pharmacy')], { pharmacy: [place('p', 0.001, hours)] }, at(10))).toEqual(at(13));
+  });
+
+  it('the opening time before it opens', () => {
+    expect(nextHoursChange([task('meds', 'pharmacy')], { pharmacy: [place('p', 0.001, hours)] }, at(7))).toEqual(at(9));
+  });
+
+  it("tomorrow's opening once it has closed", () => {
+    expect(nextHoursChange([task('meds', 'pharmacy')], { pharmacy: [place('p', 0.001, hours)] }, at(20)))
+      .toEqual(new Date(2026, 11, 9, 9, 0));
+  });
+
+  it('the earliest change among places close by, ignoring far ones and places with no hours', () => {
+    const inReach = { pharmacy: [place('a', 0.001, hours), place('b', 0.002, { openMin: 600, closeMin: 660 }), place('far', 0.005, { openMin: 600, closeMin: 610 }), place('c', 0.001)] };
+    expect(nextHoursChange([task('meds', 'pharmacy')], inReach, at(10, 30))).toEqual(at(11));
+  });
+
+  it('null with no hours to wait for', () => {
+    expect(nextHoursChange([task('meds', 'pharmacy')], { pharmacy: [place('p', 0.001)] }, at(10))).toBeNull();
+    expect(nextHoursChange([], { pharmacy: [place('p', 0.001, hours)] }, at(10))).toBeNull();
   });
 });

@@ -711,6 +711,8 @@ const en = {
     nothingInCentre: 'Nothing on your list in here.',
     /** KAN-504 — outside a centre, nothing on the list within Nearby's reach. */
     nothingNear: 'Nothing on your list close by.',
+    /** KAN-616 — Nearby is silent because what matches close by is closed. */
+    closedNear: "What's close by is probably closed now.",
     /** KAN-508 — the first-days hint: what tapping the light opens. */
     firstDaysHint: 'Tap the light to see the places I know.',
     // KAN-509 — the Lantern's two calls, the place named first.
@@ -1532,6 +1534,18 @@ const en = {
   },
 
   takeMeThere: {
+    /** KAN-616 — the row pill and the task form's top bar: a place close by, probably closed. */
+    closedLabel: 'Closed?',
+    /** KAN-616 — nothing close by: the place is further away. */
+    farLabel: 'Far',
+    closedA11y: (poiLabel: string) => {
+      const article = /^[aeiou]/i.test(poiLabel) ? 'an' : 'a';
+      return `What's close by is probably closed now. Find ${article} ${poiLabel} in Maps`;
+    },
+    farA11y: (poiLabel: string) => {
+      const article = /^[aeiou]/i.test(poiLabel) ? 'an' : 'a';
+      return `Nothing close by. Find ${article} ${poiLabel} in Maps`;
+    },
     /** Never "Navigate to nearest POI" — no jargon, no urgency (KAN-279). */
     a11yFor: (poiLabel: string) => {
       const article = /^[aeiou]/i.test(poiLabel) ? 'an' : 'a';
@@ -2288,6 +2302,7 @@ const ptPT: typeof en = {
     savingBattery: 'A poupar bateria, por isso procuro menos vezes.',
     nothingInCentre: 'Nada da tua lista aqui dentro.',
     nothingNear: 'Nada da tua lista aqui perto.',
+    closedNear: 'O que há aqui perto deve estar fechado agora.',
     firstDaysHint: 'Toca na luz para veres os sítios que conheço.',
     favouriteNear: (name: string) => `${name} fica aqui perto. Um dos teus favoritos.`,
     // usualSecondary is masculine only ("o teu farmácia"): "habituais" fits every type.
@@ -3076,6 +3091,10 @@ const ptPT: typeof en = {
   },
 
   takeMeThere: {
+    closedLabel: 'Fechado?',
+    farLabel: 'Longe',
+    closedA11y: (poiLabel: string) => `O que há aqui perto deve estar fechado agora. Procurar ${poiLabel} no mapa`,
+    farA11y: (poiLabel: string) => `Nada aqui perto. Procurar ${poiLabel} no mapa`,
     /** "até" sidesteps o/a gender agreement on the POI label. */
     a11yFor: (poiLabel: string) => `Leva-me até ${poiLabel}`,
     storeSearch: {

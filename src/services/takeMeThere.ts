@@ -18,7 +18,10 @@ import { isCatalogPoiType, poiCatalogLabel } from '../types';
 import { localPoiLabel } from './poiTypeCache';
 import { getPositionLowAccuracy } from './geolocation';
 import { openMapsSearch } from './maps';
-import { getNearbyPlacesOfType } from './proximity';
+import { getLastSearchCoords, getNearbyPlacesOfType } from './proximity';
+import { queryHabitatCache } from './habitatCache';
+import { closedNearTaskIds } from './clusterRow';
+import { NEARBY_RADIUS } from '../types';
 import { taskHasNearbyPlace } from './nearbyContent';
 import { COPY, getCopyLanguage } from '../constants/copy';
 import { storeTaskSubtype } from './storeSubtypes';
@@ -43,6 +46,23 @@ export function getPoiSearchLabel(poiType: string): string {
 export function getTakeMeThereA11yLabel(poiType: string): string {
   // A sentence about one place: the singular of a landmark kind, never its chip plural (KAN-578).
   return COPY.takeMeThere.a11yFor(COPY.poiCatalogSingular[poiType] ?? getPoiSearchLabel(poiType));
+}
+
+/** KAN-616 — the pill's spoken label: closed close by, or nothing close by. */
+export function getPlacePillA11yLabel(poiType: string, closed: boolean): string {
+  const label = COPY.poiCatalogSingular[poiType] ?? getPoiSearchLabel(poiType);
+  return closed ? COPY.takeMeThere.closedA11y(label) : COPY.takeMeThere.farA11y(label);
+}
+
+/**
+ * KAN-616 — for the task form: is a place for this task close by, but closed?
+ * One read of the phone's own places at the last settled search position.
+ */
+export function isTaskClosedNearby(task: Task, now: Date = new Date()): boolean {
+  const coords = getLastSearchCoords();
+  if (!task.poi || !coords) { return false; }
+  const inReach = queryHabitatCache(coords.lat, coords.lng, [task.poi], NEARBY_RADIUS, { maxResultsPerType: null });
+  return closedNearTaskIds([task], inReach, now).has(task.id);
 }
 
 /** What Maps is asked for: a bookshop task must not search for any store. */

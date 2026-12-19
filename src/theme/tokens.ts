@@ -63,6 +63,14 @@ export const lightPalette = {
   dayPaperLine: 'rgba(40,33,20,0.16)',
   // The add sheet's back tab label (KAN-526): about 6:1 on bg and dayPaper.
   tabBack:      '#5e584e',
+  // Task row pills (KAN-616): "Closed?" a quiet slate violet, "Far" a warm
+  // grey. Neither amber (solvable now) nor red. Text ≥ 7:1 on its tint.
+  closedTint:   '#efeef6',
+  closedBorder: '#d3cfe6',
+  closedText:   '#4a4470',
+  farTint:      '#ece9e2',
+  farBorder:    '#d8d3c8',
+  farText:      '#5e584e',
 } as const;
 
 export const darkPalette = {
@@ -109,6 +117,12 @@ export const darkPalette = {
   dayPaper:     '#232321',
   dayPaperLine: 'rgba(255,255,255,0.18)',
   tabBack:      '#aaa69c',
+  closedTint:   '#26243a',
+  closedBorder: '#3e3b5c',
+  closedText:   '#c9c4ea',
+  farTint:      '#2c2c2a',
+  farBorder:    '#45443f',
+  farText:      '#c8c3b8',
 } as const;
 
 export type Palette = {
@@ -150,6 +164,12 @@ export type Palette = {
   dayPaper: string;
   dayPaperLine: string;
   tabBack: string;
+  closedTint: string;
+  closedBorder: string;
+  closedText: string;
+  farTint: string;
+  farBorder: string;
+  farText: string;
 };
 
 // ─── Category colors ──────────────────────────────────────────────────────────

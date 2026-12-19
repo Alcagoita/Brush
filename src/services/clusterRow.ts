@@ -19,7 +19,8 @@ import type { PlacesMap } from './proximity';
 import type { LanternStateKind } from '../utils/lantern';
 import { CLUSTER_REACH_M, NEARBY_RADIUS, ROUTE_CLUSTER_RADIUS_M, type Task } from '../types';
 import { computeErrandBundles } from './errandBundles';
-import { servablePlaces } from './servablePlaces';
+import { servablePlaces, servablePlacesAnyHours } from './servablePlaces';
+import { isOpenNow } from './openingHours';
 import { getLearnedPlaceForPoiType, type LearnedBrand } from './learnedPlaces';
 import { brandTaskMatchesPlace } from './brandDictionary';
 import { restaurantTaskMatchesPlaceName } from './restaurantFoodTypes';
@@ -100,6 +101,62 @@ function preferLearned(poiType: string, places: NearbyPlace[], learned: LearnedB
   const index = places.findIndex(place => place.name === usual.name);
   if (index <= 0) { return places; }
   return [places[index], ...places.slice(0, index), ...places.slice(index + 1)];
+}
+
+/**
+ * KAN-616 — the open tasks whose place is close by (within Nearby's radius)
+ * but closed now: a place that would serve the task if it were open. Read
+ * from the same cache places as the row, nothing new.
+ */
+export function closedNearTaskIds(
+  tasks: Task[],
+  inReach: Record<string, NearbyPlace[]>,
+  now: Date = new Date(),
+): Set<string> {
+  const openTasks = clusterRowTasks(tasks);
+  const ids = new Set<string>();
+  for (const kind of clusterRowKinds(openTasks)) {
+    const raw = (inReach[kind] ?? []).filter(place => place.distanceMeters < NEARBY_RADIUS);
+    if (raw.length === 0) { continue; }
+    const closed = servablePlacesAnyHours(kind, raw, openTasks).places
+      .filter(place => !isOpenNow(place, now, kind));
+    if (closed.length === 0) { continue; }
+    for (const task of openTasks) {
+      if (task.poi === kind && closed.some(place => placeServesTask(task, place))) { ids.add(task.id); }
+    }
+  }
+  return ids;
+}
+
+/**
+ * KAN-616 — when the next place close by for an open task opens or closes,
+ * so closedNearTaskIds can be read again then. Null when no window applies.
+ */
+export function nextHoursChange(
+  tasks: Task[],
+  inReach: Record<string, NearbyPlace[]>,
+  now: Date = new Date(),
+): Date | null {
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  let today: number | null = null;
+  let tomorrow: number | null = null;
+  for (const kind of clusterRowKinds(tasks)) {
+    for (const place of inReach[kind] ?? []) {
+      if (place.distanceMeters >= NEARBY_RADIUS) { continue; }
+      const { openMin, closeMin } = place;
+      if (openMin == null || closeMin == null || !Number.isFinite(openMin) || !Number.isFinite(closeMin) || closeMin <= openMin) { continue; }
+      for (const m of [openMin, closeMin]) {
+        if (m > nowMin && (today == null || m < today)) { today = m; }
+      }
+      if (tomorrow == null || openMin < tomorrow) { tomorrow = openMin; }
+    }
+  }
+  const at = new Date(now);
+  if (today != null) { at.setHours(0, today, 0, 0); return at; }
+  if (tomorrow == null) { return null; }
+  at.setDate(at.getDate() + 1);
+  at.setHours(0, tomorrow, 0, 0);
+  return at;
 }
 
 export function resolveClusterRow(input: ClusterRowInput): ClusterRowResult {

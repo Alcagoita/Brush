@@ -44,6 +44,7 @@ const mockGetTakeMeThereA11yLabel = jest.fn((poiType: string) => `Take me to a $
 jest.mock('../../src/services/takeMeThere', () => ({
   openTakeMeThereMaps:     (...args: unknown[]) => mockOpenTakeMeThereMaps(...args),
   getTakeMeThereA11yLabel: (...args: unknown[]) => mockGetTakeMeThereA11yLabel(...(args as [string])),
+  getPlacePillA11yLabel:   (poi: string, closed: boolean) => (closed ? `Closed ${poi}` : `Far ${poi}`),
 }));
 
 // BrushStroke is mocked with a testID so tests can assert presence/absence
@@ -301,28 +302,45 @@ describe('TaskRow — interaction', () => {
   });
 });
 
-describe('TaskRow — far-away indicator (KAN-279)', () => {
+describe('TaskRow — the place pill (KAN-279, KAN-616)', () => {
   it('does NOT render when isFar is false', () => {
-    render(<TaskRow task={{ ...BASE_TASK, poi: 'pharmacy' }} onToggle={onToggle} isFar={false} />);
-    expect(screen.queryByLabelText('Take me to a pharmacy')).toBeNull();
+    render(<TaskRow task={{ ...BASE_TASK, poi: 'pharmacy' }} onToggle={onToggle} isFar={false} closedNearby />);
+    expect(screen.queryByTestId('place-pill-far')).toBeNull();
+    expect(screen.queryByTestId('place-pill-closed')).toBeNull();
   });
 
   it('does NOT render when isFar is true but the task has no poi', () => {
     render(<TaskRow task={BASE_TASK} onToggle={onToggle} isFar />);
-    expect(screen.queryByLabelText(/Take me to/)).toBeNull();
+    expect(screen.queryByTestId('place-pill-far')).toBeNull();
   });
 
-  it('renders when isFar is true and the task has a poi', () => {
+  it('says "Far" when nothing matching is close by', () => {
     render(<TaskRow task={{ ...BASE_TASK, poi: 'pharmacy' }} onToggle={onToggle} isFar />);
-    expect(screen.getByLabelText('Take me to a pharmacy')).toBeTruthy();
-    expect(mockGetTakeMeThereA11yLabel).toHaveBeenCalledWith('pharmacy');
+    const pill = screen.getByTestId('place-pill-far');
+    expect(pill.props.accessibilityLabel).toBe('Far pharmacy');
+    expect(screen.getByText(COPY.takeMeThere.farLabel)).toBeTruthy();
+    expect(screen.queryByText(COPY.takeMeThere.closedLabel)).toBeNull();
   });
 
-  it('tapping it opens a Maps search without triggering the row\'s onPress (edit)', () => {
-    const onPress = jest.fn();
-    render(<TaskRow task={{ ...BASE_TASK, poi: 'pharmacy' }} onToggle={onToggle} onPress={onPress} isFar />);
+  it('says "Closed?" when a matching place is close by but closed', () => {
+    render(<TaskRow task={{ ...BASE_TASK, poi: 'pharmacy' }} onToggle={onToggle} isFar closedNearby />);
+    const pill = screen.getByTestId('place-pill-closed');
+    expect(pill.props.accessibilityLabel).toBe('Closed pharmacy');
+    expect(screen.getByText(COPY.takeMeThere.closedLabel)).toBeTruthy();
+    expect(screen.queryByText(COPY.takeMeThere.farLabel)).toBeNull();
+  });
 
-    fireEvent.press(screen.getByLabelText('Take me to a pharmacy'));
+  it('the pill\'s tap area reaches 44', () => {
+    render(<TaskRow task={{ ...BASE_TASK, poi: 'pharmacy' }} onToggle={onToggle} isFar />);
+    const { hitSlop } = screen.getByTestId('place-pill-far').props;
+    expect(hitSlop.top + hitSlop.bottom).toBeGreaterThanOrEqual(22);
+  });
+
+  it.each([false, true])('tapping it opens a Maps search without triggering the row\'s onPress (closed: %s)', closed => {
+    const onPress = jest.fn();
+    render(<TaskRow task={{ ...BASE_TASK, poi: 'pharmacy' }} onToggle={onToggle} onPress={onPress} isFar closedNearby={closed} />);
+
+    fireEvent.press(screen.getByTestId(closed ? 'place-pill-closed' : 'place-pill-far'));
 
     expect(mockOpenTakeMeThereMaps).toHaveBeenCalledWith(expect.objectContaining({ poi: 'pharmacy' }));
     expect(onPress).not.toHaveBeenCalled();

@@ -93,7 +93,10 @@ jest.mock('../../src/services/takeMeThere', () => ({
   isTaskFarAway:           (...args: unknown[]) => mockIsTaskFarAway(...args),
   openTakeMeThereMaps:     (...args: unknown[]) => mockOpenTakeMeThereMaps(...args),
   getTakeMeThereA11yLabel: (...args: unknown[]) => mockGetTakeMeThereA11yLabel(...args),
+  isTaskClosedNearby:      (...args: unknown[]) => mockIsTaskClosedNearby(...args),
+  getPlacePillA11yLabel:   (poi: string, closed: boolean) => (closed ? `Closed ${poi}` : `Far ${poi}`),
 }));
+const mockIsTaskClosedNearby = jest.fn().mockReturnValue(false);
 
 // KAN-248 — deleteField is imported directly (not via the src/services/firestore
 // barrel) to clear poi/kind when the birthday toggle flips. Mocked as a
@@ -1601,11 +1604,23 @@ describe('TaskFormScreen — take me there', () => {
     expect(screen.queryByLabelText('Take me to a Pharmacy')).toBeNull();
   });
 
-  it('renders the top-bar icon when the POI is far (not in the Nearby list)', () => {
+  it('shows "Far" with its icon in the top bar when the POI is far (KAN-616)', () => {
     mockIsTaskFarAway.mockReturnValue(true);
+    mockIsTaskClosedNearby.mockReturnValue(false);
     setRouteParams({ uid: 'user-123', task: makeTask() });
     render(<TaskFormScreen />);
-    expect(screen.getByLabelText('Take me to a Pharmacy')).toBeTruthy();
+    expect(screen.getByTestId('place-pill-far')).toBeTruthy();
+    expect(screen.getByText(COPY.takeMeThere.farLabel)).toBeTruthy();
+  });
+
+  it('shows "Closed?" when a place for it is close by but closed (KAN-616)', () => {
+    mockIsTaskFarAway.mockReturnValue(true);
+    mockIsTaskClosedNearby.mockReturnValue(true);
+    setRouteParams({ uid: 'user-123', task: makeTask() });
+    render(<TaskFormScreen />);
+    expect(screen.getByTestId('place-pill-closed')).toBeTruthy();
+    expect(screen.getByText(COPY.takeMeThere.closedLabel)).toBeTruthy();
+    mockIsTaskClosedNearby.mockReturnValue(false);
   });
 
   it('checks farness against the task\'s saved poi', () => {
@@ -1613,7 +1628,7 @@ describe('TaskFormScreen — take me there', () => {
     setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'pharmacy' }) });
     render(<TaskFormScreen />);
     expect(mockIsTaskFarAway).toHaveBeenCalledWith(expect.objectContaining({ poi: 'pharmacy' }));
-    expect(mockGetTakeMeThereA11yLabel).toHaveBeenCalledWith('pharmacy');
+    expect(screen.getByTestId('place-pill-far').props.accessibilityLabel).toBe('Far pharmacy');
   });
 
   it('does NOT render for a birthday task', () => {
@@ -1630,7 +1645,7 @@ describe('TaskFormScreen — take me there', () => {
     render(<TaskFormScreen />);
 
     await act(async () => {
-      fireEvent.press(screen.getByLabelText('Take me to a Pharmacy'));
+      fireEvent.press(screen.getByTestId('place-pill-far'));
     });
 
     expect(mockOpenTakeMeThereMaps).toHaveBeenCalledWith(expect.objectContaining({ poi: 'pharmacy' }));

@@ -33,11 +33,11 @@ import { useTheme } from '../theme';
 import { categories, fallbackCategoryColor } from '../theme/tokens';
 import PoiChip from './PoiChip';
 import BrushStroke from './BrushStroke';
-import { CakeIcon, NavigateIcon, SuitcaseIcon } from './AppIcon';
+import { CakeIcon, SuitcaseIcon } from './AppIcon';
+import PlacePill from './PlacePill';
 import { COPY } from '../constants/copy';
 import { Task, Category } from '../types';
 import { logTap } from '../services/analytics';
-import { openTakeMeThereMaps, getTakeMeThereA11yLabel } from '../services/takeMeThere';
 import { storeSubtypeDisplayLabel } from '../services/storeSubtypes';
 import { restaurantFoodTypeDisplayLabel } from '../services/restaurantFoodTypes';
 import { financialServiceKindDisplayLabel } from '../services/financialServiceKinds';
@@ -52,9 +52,12 @@ interface TaskRowProps {
   onPress?: (task: Task) => void;
   /** Custom categories from Firestore — used to resolve non-built-in category IDs (KAN-61). */
   customCategories?: Category[];
-  /** True when this task's POI is far from here (KAN-279) — shows a quiet
-   *  nav-arrow indicator so the user knows "Take me there" is available. */
+  /** True when this task's POI is not in Nearby (KAN-279): the row shows a
+   *  pill that opens the Maps search (KAN-616). */
   isFar?: boolean;
+  /** KAN-616 — with isFar: a matching place is close by but closed, so the
+   *  pill says "Closed?" instead of "Far". */
+  closedNearby?: boolean;
   /** KAN-602: where the task's trip goes, for what a screen reader hears. */
   tripName?: string;
 }
@@ -81,7 +84,7 @@ function TripTag({ a11y }: { a11y: string }) {
   );
 }
 
-function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategories = [], isFar = false, tripName }: TaskRowProps) {
+function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategories = [], isFar = false, closedNearby = false, tripName }: TaskRowProps) {
   const { palette, language } = useTheme();
   const builtIn = categories[task.category as keyof typeof categories];
   const custom  = customCategories.find(c => c.id === task.category);
@@ -242,16 +245,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
           {(task.time || task.pendingSync || isFar) ? (
             <View style={styles.trailing}>
               {task.time ? <Text style={[styles.time, { color: palette.muted }]}>{task.time}</Text> : null}
-              {isFar && task.poi ? (
-                <Pressable
-                  onPress={() => { openTakeMeThereMaps(task).catch(() => {}); }}
-                  hitSlop={16}
-                  style={styles.farAwayIcon}
-                  accessibilityRole="button"
-                  accessibilityLabel={getTakeMeThereA11yLabel(task.poi)}>
-                  <NavigateIcon color={palette.muted} size={13} />
-                </Pressable>
-              ) : null}
+              {isFar && task.poi ? <PlacePill task={task} closed={closedNearby} /> : null}
               {task.pendingSync ? (
                 <View
                   style={[styles.syncDot, { backgroundColor: palette.faint }]}
@@ -382,16 +376,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
                 {task.time}
               </Text>
             ) : null}
-            {isFar && task.poi ? (
-              <Pressable
-                onPress={() => { openTakeMeThereMaps(task).catch(() => {}); }}
-                hitSlop={16}
-                style={styles.farAwayIcon}
-                accessibilityRole="button"
-                accessibilityLabel={getTakeMeThereA11yLabel(task.poi)}>
-                <NavigateIcon color={palette.muted} size={13} />
-              </Pressable>
-            ) : null}
+            {isFar && task.poi ? <PlacePill task={task} closed={closedNearby} /> : null}
             {task.pendingSync ? (
               <View
                 style={[styles.syncDot, { backgroundColor: palette.faint }]}
@@ -513,8 +498,5 @@ const styles = StyleSheet.create({
     height:       5,
     borderRadius: 9999,
     alignSelf:    'flex-end',
-  },
-  farAwayIcon: {
-    marginRight: 4,
   },
 });
