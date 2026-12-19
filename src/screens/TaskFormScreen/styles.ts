@@ -48,10 +48,10 @@ export const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   // KAN-616 — the place pill, over the right slot so the title stays centred.
+  // Its top is set inline to the bar's own top padding (insets.top + 8).
   topBarPill: {
     position:       'absolute',
     right:          spacing.page,
-    top:            0,
     bottom:         14,
     justifyContent: 'center',
   },

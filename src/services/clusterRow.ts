@@ -128,6 +128,37 @@ export function closedNearTaskIds(
   return ids;
 }
 
+/**
+ * KAN-616 — when the next place close by for an open task opens or closes,
+ * so closedNearTaskIds can be read again then. Null when no window applies.
+ */
+export function nextHoursChange(
+  tasks: Task[],
+  inReach: Record<string, NearbyPlace[]>,
+  now: Date = new Date(),
+): Date | null {
+  const nowMin = now.getHours() * 60 + now.getMinutes();
+  let today: number | null = null;
+  let tomorrow: number | null = null;
+  for (const kind of clusterRowKinds(tasks)) {
+    for (const place of inReach[kind] ?? []) {
+      if (place.distanceMeters >= NEARBY_RADIUS) { continue; }
+      const { openMin, closeMin } = place;
+      if (openMin == null || closeMin == null || !Number.isFinite(openMin) || !Number.isFinite(closeMin) || closeMin <= openMin) { continue; }
+      for (const m of [openMin, closeMin]) {
+        if (m > nowMin && (today == null || m < today)) { today = m; }
+      }
+      if (tomorrow == null || openMin < tomorrow) { tomorrow = openMin; }
+    }
+  }
+  const at = new Date(now);
+  if (today != null) { at.setHours(0, today, 0, 0); return at; }
+  if (tomorrow == null) { return null; }
+  at.setDate(at.getDate() + 1);
+  at.setHours(0, tomorrow, 0, 0);
+  return at;
+}
+
 export function resolveClusterRow(input: ClusterRowInput): ClusterRowResult {
   const openTasks = clusterRowTasks(input.tasks);
   if (!gatesPass(input, openTasks)) { return NOTHING; }

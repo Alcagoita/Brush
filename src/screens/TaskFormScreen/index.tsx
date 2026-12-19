@@ -736,7 +736,7 @@ export default function TaskFormScreen() {
         {/* The slot keeps the title centred; the pill sits over its right edge. */}
         <View style={styles.topBarRight} />
         {takeMeThereFar ? (
-          <View style={styles.topBarPill} pointerEvents="box-none">
+          <View style={[styles.topBarPill, { top: insets.top + 8 }]} pointerEvents="box-none">
             <PlacePill task={existingTask!} closed={takeMeThereClosed} />
           </View>
         ) : null}

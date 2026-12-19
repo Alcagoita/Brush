@@ -15,7 +15,7 @@ jest.mock('../../src/services/cloudflarePoiFunctions', () => ({
 }));
 
 import {
-  closedNearTaskIds, clusterRowCoversFooter, clusterRowKinds, resolveClusterRow, type ClusterRowInput,
+  closedNearTaskIds, nextHoursChange, clusterRowCoversFooter, clusterRowKinds, resolveClusterRow, type ClusterRowInput,
 } from '../../src/services/clusterRow';
 import type { NearbyPlace } from '../../src/services/maps';
 import type { Task } from '../../src/types';
@@ -236,5 +236,33 @@ describe('closedNearTaskIds (KAN-616)', () => {
   it('done tasks and birthdays are left out', () => {
     const tasks = [task('meds', 'pharmacy', { done: true }), task('bday', 'pharmacy', { kind: 'birthday' })];
     expect(closedNearTaskIds(tasks, { pharmacy: [place('p', 0.001, hours)] }, EVENING).size).toBe(0);
+  });
+});
+
+describe('nextHoursChange (KAN-616)', () => {
+  const hours = { openMin: 540, closeMin: 780 }; // 09:00-13:00
+  const at = (h: number, m = 0) => new Date(2026, 11, 8, h, m);
+
+  it('the closing time when the place is open', () => {
+    expect(nextHoursChange([task('meds', 'pharmacy')], { pharmacy: [place('p', 0.001, hours)] }, at(10))).toEqual(at(13));
+  });
+
+  it('the opening time before it opens', () => {
+    expect(nextHoursChange([task('meds', 'pharmacy')], { pharmacy: [place('p', 0.001, hours)] }, at(7))).toEqual(at(9));
+  });
+
+  it("tomorrow's opening once it has closed", () => {
+    expect(nextHoursChange([task('meds', 'pharmacy')], { pharmacy: [place('p', 0.001, hours)] }, at(20)))
+      .toEqual(new Date(2026, 11, 9, 9, 0));
+  });
+
+  it('the earliest change among places close by, ignoring far ones and places with no hours', () => {
+    const inReach = { pharmacy: [place('a', 0.001, hours), place('b', 0.002, { openMin: 600, closeMin: 660 }), place('far', 0.005, { openMin: 600, closeMin: 610 }), place('c', 0.001)] };
+    expect(nextHoursChange([task('meds', 'pharmacy')], inReach, at(10, 30))).toEqual(at(11));
+  });
+
+  it('null with no hours to wait for', () => {
+    expect(nextHoursChange([task('meds', 'pharmacy')], { pharmacy: [place('p', 0.001)] }, at(10))).toBeNull();
+    expect(nextHoursChange([], { pharmacy: [place('p', 0.001, hours)] }, at(10))).toBeNull();
   });
 });
