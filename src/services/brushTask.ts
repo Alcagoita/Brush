@@ -6,12 +6,14 @@
  * it was brushed at), its reminder cancelled, the dated handoff rebuilt, and
  * points and challenges once the screen settles (KAN-157).
  *
- * Throws when the write fails, so the caller can restore its row. A keepsake
- * (KAN-416) is a no-op: nothing is written and nothing is scored.
+ * KAN-580: returns as soon as the brush is on the phone, offline included, and
+ * hands back `synced`, the server's answer, so the caller can show the row as
+ * waiting and restore it if the server refuses. A keepsake (KAN-416) is a
+ * no-op: nothing is written and nothing is scored.
  */
 
 import { InteractionManager } from 'react-native';
-import { setTaskDone } from './firestore';
+import { setTaskDone, type TaskWrite } from './firestore';
 import { getActivePlaceContext } from './proximity';
 import { completedTripIdFor } from './tripStamp';
 import { getActiveChallengesForUser, incrementCompletedCount } from './challenges';
@@ -30,14 +32,16 @@ export interface BrushOptions {
   onPoints?: (totalPoints: number) => void;
 }
 
-export async function brushTask(uid: string, taskId: string, done: boolean, options: BrushOptions = {}): Promise<void> {
+const ALREADY_SYNCED: TaskWrite = { synced: Promise.resolve() };
+
+export async function brushTask(uid: string, taskId: string, done: boolean, options: BrushOptions = {}): Promise<TaskWrite> {
   const { task, completedPlace, onPoints } = options;
   // KAN-416: a keepsake is never brushed and never scored.
-  if (task?.kind === 'keepsake') { return; }
+  if (task?.kind === 'keepsake') { return ALREADY_SYNCED; }
   // KAN-304 — the active trip id when brushing inside a trip area.
   const completedTripId = completedTripIdFor(getActivePlaceContext(), done);
 
-  await setTaskDone(uid, taskId, done, done ? completedPlace : undefined, completedTripId);
+  const write = await setTaskDone(uid, taskId, done, done ? completedPlace : undefined, completedTripId);
 
   // Brushing cancels a pending time reminder (KAN-280). Best-effort.
   if (done) { cancelTaskReminder(taskId).catch(() => {}); }
@@ -56,4 +60,5 @@ export async function brushTask(uid: string, taskId: string, done: boolean, opti
       }).catch(() => {});
     });
   }
+  return write;
 }

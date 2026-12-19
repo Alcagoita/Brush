@@ -24,7 +24,7 @@ import { brushTask } from '../../src/services/brushTask';
 beforeEach(() => {
   jest.clearAllMocks();
   jest.spyOn(InteractionManager, 'runAfterInteractions').mockImplementation(((cb: () => void) => { cb(); }) as never);
-  mockSetTaskDone.mockResolvedValue(undefined);
+  mockSetTaskDone.mockResolvedValue({ synced: Promise.resolve() });
   mockCancelReminder.mockResolvedValue(undefined);
   mockRefreshHandoff.mockResolvedValue(undefined);
   mockRewards.mockResolvedValue({ totalPoints: 12 });
@@ -47,6 +47,16 @@ it('awards nothing for a birthday task, nor for un-brushing', async () => {
   await brushTask('u1', 't1', false);
   expect(mockRewards).not.toHaveBeenCalled();
   expect(mockCancelReminder).toHaveBeenCalledTimes(1);
+});
+
+it('carries on while the server has not answered: reminder cancelled, synced handed back (KAN-580)', async () => {
+  const synced = new Promise<void>(() => {}); // offline: never answers
+  mockSetTaskDone.mockResolvedValueOnce({ synced });
+  const write = await brushTask('u1', 't1', true, { task: { scheduledDate: '2026-12-05' } });
+  expect(write.synced).toBe(synced);
+  expect(mockCancelReminder).toHaveBeenCalledWith('t1');
+  expect(mockRefreshHandoff).toHaveBeenCalledWith('u1', '2026-12-05');
+  expect(mockRewards).toHaveBeenCalled();
 });
 
 it('throws when the write fails, with no side effects', async () => {

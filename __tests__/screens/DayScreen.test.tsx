@@ -62,7 +62,7 @@ beforeEach(() => {
   mockGetOuting.mockResolvedValue(live);
   mockGetOutingTasks.mockResolvedValue(lines);
   mockEndOuting.mockResolvedValue(undefined);
-  mockBrushTask.mockResolvedValue(undefined);
+  mockBrushTask.mockResolvedValue({ synced: Promise.resolve() });
   mockAddLine.mockResolvedValue('new-1');
 });
 
@@ -134,6 +134,30 @@ it('shows the line brushed at once, and puts it back when the write fails', asyn
   await act(async () => { fail(new Error('offline')); });
   expect(screen.getByLabelText(COPY.taskRow.brushAway('Withdraw cash')).props.accessibilityState).toEqual({ checked: false });
   expect(mockEndOuting).not.toHaveBeenCalled();
+  warn.mockRestore();
+});
+
+it('ends the day offline: brushing the last line does not wait for the server (KAN-580)', async () => {
+  mockBrushTask.mockResolvedValue({ synced: new Promise<void>(() => {}) });
+  await open();
+
+  await act(async () => { fireEvent.press(screen.getByLabelText(COPY.taskRow.brushAway('Withdraw cash'))); });
+
+  expect(mockEndOuting).toHaveBeenCalledWith('u1', 'o-1');
+});
+
+it('puts the line back when the server refuses the brush later (KAN-580)', async () => {
+  mockGetOutingTasks.mockResolvedValue([...lines, { id: 'flowers', title: 'Flowers', category: 'personal', done: false, outingId: 'o-1', createdAt: stamp }]);
+  let refuse: (e: Error) => void = () => {};
+  mockBrushTask.mockResolvedValueOnce({ synced: new Promise<void>((_, reject) => { refuse = reject; }) });
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  await open();
+
+  await act(async () => { fireEvent.press(screen.getByLabelText(COPY.taskRow.brushAway('Withdraw cash'))); });
+  expect(screen.getByLabelText(COPY.taskRow.unbrush('Withdraw cash')).props.accessibilityState).toEqual({ checked: true });
+
+  await act(async () => { refuse(new Error('permission-denied')); });
+  expect(screen.getByLabelText(COPY.taskRow.brushAway('Withdraw cash')).props.accessibilityState).toEqual({ checked: false });
   warn.mockRestore();
 });
 

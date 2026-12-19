@@ -246,7 +246,7 @@ function setupDefaults() {
   mockGetPoiPreferencesMap.mockResolvedValue({});
   mockGetTotalPoints.mockResolvedValue(0);
   mockGetInboxUnreadCount.mockResolvedValue(0);
-  mockSetTaskDone.mockResolvedValue(undefined);
+  mockSetTaskDone.mockResolvedValue({ synced: Promise.resolve() });
   mockRunProximitySearch.mockResolvedValue(undefined);
 }
 
@@ -1014,5 +1014,38 @@ describe('useTodayScreen — optimistic toggle', () => {
     });
 
     expect(result.current.tasks[0].done).toBe(false);
+  });
+
+  // KAN-580: the brush is on the phone at once; the dot waits for the server.
+  it('keeps the syncing dot while the server has not answered, and clears it when it does', async () => {
+    let answer: () => void = () => {};
+    mockSetTaskDone.mockResolvedValue({ synced: new Promise<void>(resolve => { answer = resolve; }) });
+    mockGetTasksForDate.mockResolvedValue([TASK]);
+
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+
+    let saved = false;
+    await act(async () => { saved = await result.current.handleToggle('task-1', true); });
+
+    expect(saved).toBe(true);
+    expect(result.current.tasks[0]).toMatchObject({ done: true, pendingSync: true });
+
+    await act(async () => { answer(); });
+    expect(result.current.tasks[0]).toMatchObject({ done: true, pendingSync: false });
+  });
+
+  it('puts the row back when the server refuses the brush later', async () => {
+    let refuse: (e: Error) => void = () => {};
+    mockSetTaskDone.mockResolvedValue({ synced: new Promise<void>((_, reject) => { refuse = reject; }) });
+    mockGetTasksForDate.mockResolvedValue([TASK]);
+
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    await act(async () => { await result.current.handleToggle('task-1', true); });
+    expect(result.current.tasks[0].done).toBe(true);
+
+    await act(async () => { refuse(new Error('permission-denied')); });
+    expect(result.current.tasks[0]).toMatchObject({ done: false, pendingSync: false });
   });
 });

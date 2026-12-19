@@ -815,8 +815,9 @@ service cloud.firestore {
           && request.resource.data.placeId == placeId
           && validString(request.resource.data.name, 200)
           && validRequiredPoiType(request.resource.data.poiType)
-          && request.resource.data.visitCount is int
-          && request.resource.data.visitCount >= 0;
+          // KAN-580: moved by increment(±1) with no read, so it may reach 0 or
+          // below; the app skips those counts.
+          && request.resource.data.visitCount is int;
       }
 
       // ─── Brushed per day (KAN-604): a date and a number, nothing about tasks ──

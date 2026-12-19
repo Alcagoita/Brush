@@ -613,7 +613,9 @@ export default function TaskFormScreen() {
         } else {
           cancelTaskReminder(existingTask.id).catch(() => {});
         }
-        await Promise.all([
+        // KAN-580: the handoff reads the day's tasks, which can wait on a weak
+        // signal; the form closes without it.
+        Promise.all([
           existingTask.scheduledDate
             ? refreshDatedTaskHandoff(uid, existingTask.scheduledDate)
             : Promise.resolve(),
@@ -634,7 +636,7 @@ export default function TaskFormScreen() {
           }).catch(() => {});
         }
         if (date) {
-          await refreshDatedTaskHandoff(uid, date).catch(() => {});
+          refreshDatedTaskHandoff(uid, date).catch(() => {});
         }
       }
 

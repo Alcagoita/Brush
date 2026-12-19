@@ -24,8 +24,8 @@ export function useTaskCompletion(
   // itself: the task list only learns its completedPlace* fields on reload.
   const [lastBrushed, setLastBrushed] = useState<{ poiType: string; name: string } | null>(null);
 
-  // Resolves true once the brush is saved, false when it failed and the row
-  // was put back — callers that act on a brush (KAN-415) need to know which.
+  // Resolves true once the brush is on the phone, false when it failed and the
+  // row was put back — callers that act on a brush (KAN-415) need to know which.
   const handleToggle = useCallback(async (taskId: string, done: boolean): Promise<boolean> => {
     if (!uid) { return false; }
 
@@ -47,7 +47,7 @@ export function useTaskCompletion(
           ? { placeId: nearbyPlace.placeId, name: nearbyPlace.name, poiType: taskBeforeToggle.poi }
           : undefined;
 
-      await brushTask(uid, taskId, done, {
+      const { synced } = await brushTask(uid, taskId, done, {
         task: taskBeforeToggle,
         completedPlace,
         // KAN-303: only the header's points total is refreshed.
@@ -55,16 +55,23 @@ export function useTaskCompletion(
       });
       if (completedPlace) { setLastBrushed({ poiType: completedPlace.poiType, name: completedPlace.name }); }
 
-      // Only clear pendingSync if the row still reflects this write (same
-      // optimistic done value) — a newer toggle that landed while this write
-      // was in flight already owns the row's pendingSync state.
-      setTasks(prev => prev.map(t =>
-        t.id === taskId && t.done === done
-          ? { ...t, pendingSync: false }
-          : t,
-      ));
+      // KAN-580: the brush is on the phone now. The dot stays until the server
+      // has it, which offline is the next connection. Only the row that still
+      // shows this brush is touched — a newer toggle owns the row otherwise.
+      synced.then(
+        () => setTasks(prev => prev.map(t =>
+          t.id === taskId && t.done === done ? { ...t, pendingSync: false } : t,
+        )),
+        () => revert(),
+      );
       return true;
     } catch (err) {
+      console.warn('[useTodayScreen] toggle failed — reverting', err);
+      revert();
+      return false;
+    }
+
+    function revert() {
       // Only revert if the row still reflects this failed write (done + pendingSync).
       // If the user toggled again before this rejected, that newer optimistic
       // update already owns the row — don't stomp it.
@@ -73,8 +80,6 @@ export function useTaskCompletion(
           ? { ...t, done: !done, pendingSync: false }
           : t,
       ));
-      console.warn('[useTodayScreen] toggle failed — reverting', err);
-      return false;
     }
   }, [uid, setTasks, latestTasksRef, nearbyPoiTypeRef, setTotalPoints, nearbyPlaceRef]);
 

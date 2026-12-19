@@ -5,45 +5,39 @@
  *   1. addTask uses Timestamp.now() (not serverTimestamp) for createdAt
  *   2. setTaskDone uses Timestamp.now() (not serverTimestamp) for completedAt
  *   3. rolloverIncompleteTasks uses Timestamp.now() for createdAt
+ *   4. KAN-580: add, change, brush and forget return before the server answers,
+ *      and a failed sync never reaches the caller as a thrown error
  */
 
 // ─── Firestore mocks ─────────────────────────────────────────────────────────
 
-const mockAddDoc      = jest.fn();
+const mockSetDoc      = jest.fn();
+const mockUpdateDoc   = jest.fn();
+const mockDeleteDoc   = jest.fn();
 const mockGetDocs     = jest.fn();
 const mockBatchUpdate = jest.fn();
 const mockBatchCommit = jest.fn().mockResolvedValue(undefined);
 const mockWhere       = jest.fn((...a: unknown[]) => a);
 const mockQuery       = jest.fn((...a: unknown[]) => a);
 
-// setTaskDone (KAN-240) reads/writes through a transaction rather than a bare
-// updateDoc — this stub has tx.get() report "no prior place" (task doc has no
-// completedPlaceId) so the tests below only need to inspect the task doc write.
-const mockTxUpdate = jest.fn();
-const mockRunTransaction = jest.fn(async (_db: unknown, cb: (tx: unknown) => Promise<void>) => {
-  const tx = {
-    get: jest.fn().mockResolvedValue({ exists: () => false, data: () => undefined }),
-    update: (...args: unknown[]) => mockTxUpdate(...args),
-    set: jest.fn(),
-    delete: jest.fn(),
-  };
-  return cb(tx);
-});
+// setTaskDone (KAN-580) reads the task from the phone's copy and writes one
+// batch; this stub reports a task with no prior place.
+const mockGetDocFromCache = jest.fn().mockResolvedValue({ exists: () => false, data: () => undefined });
 
 const NOW_TIMESTAMP = { seconds: 1_700_000_000, nanoseconds: 0, _isNow: true };
 
 jest.mock('@react-native-firebase/firestore', () => ({
   getFirestore:    jest.fn(),
   collection:      jest.fn(() => ({ _type: 'collection' })),
-  doc:             jest.fn(() => ({ _type: 'doc' })),
-  addDoc:          (...args: unknown[]) => mockAddDoc(...args),
+  doc:             jest.fn(() => ({ _type: 'doc', id: 'new-task-id' })),
   getDoc:          jest.fn(),
+  getDocFromCache: (...args: unknown[]) => mockGetDocFromCache(...args),
   getDocs:         (...args: unknown[]) => mockGetDocs(...args),
-  updateDoc:       jest.fn(),
-  deleteDoc:       jest.fn(),
+  updateDoc:       (...args: unknown[]) => mockUpdateDoc(...args),
+  deleteDoc:       (...args: unknown[]) => mockDeleteDoc(...args),
   deleteField:     jest.fn(() => ({ _delete: true })),
-  setDoc:          jest.fn(),
-  writeBatch:      jest.fn(() => ({ update: mockBatchUpdate, commit: mockBatchCommit })),
+  setDoc:          (...args: unknown[]) => mockSetDoc(...args),
+  writeBatch:      jest.fn(() => ({ update: mockBatchUpdate, set: jest.fn(), commit: mockBatchCommit })),
   query:           (...args: unknown[]) => mockQuery(...args),
   where:           (...args: unknown[]) => mockWhere(...args),
   orderBy:         jest.fn(),
@@ -51,7 +45,6 @@ jest.mock('@react-native-firebase/firestore', () => ({
   serverTimestamp: jest.fn(() => ({ _serverTimestamp: true })),
   increment:       jest.fn(),
   Timestamp:       { now: jest.fn(() => NOW_TIMESTAMP) },
-  runTransaction:  (...args: [unknown, (tx: unknown) => Promise<void>]) => mockRunTransaction(...args),
 }));
 
 jest.mock('../../src/services/poiInference', () => ({
@@ -64,7 +57,10 @@ jest.mock('../../src/utils/date', () => ({
   todayISO: jest.fn(() => '2026-06-26'),
 }));
 
-import { addTask, setTaskDone, rolloverIncompleteTasks } from '../../src/services/firestore';
+import { addTask, setTaskDone, updateTask, deleteTask, rolloverIncompleteTasks } from '../../src/services/firestore';
+
+/** A server that never answers, as in airplane mode. */
+const never = () => new Promise<void>(() => {});
 
 const TODAY = '2026-06-26';
 
@@ -73,7 +69,7 @@ const TODAY = '2026-06-26';
 describe('addTask — offline-first timestamps', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockAddDoc.mockResolvedValue({ id: 'new-task-id' });
+    mockSetDoc.mockResolvedValue(undefined);
   });
 
   it('uses Timestamp.now() for createdAt, not serverTimestamp()', async () => {
@@ -84,21 +80,30 @@ describe('addTask — offline-first timestamps', () => {
       date: TODAY,
     });
 
-    expect(mockAddDoc).toHaveBeenCalledTimes(1);
-    const payload = mockAddDoc.mock.calls[0][1];
+    expect(mockSetDoc).toHaveBeenCalledTimes(1);
+    const payload = mockSetDoc.mock.calls[0][1];
     expect(payload.createdAt).toBe(NOW_TIMESTAMP);
     expect(payload.createdAt).not.toEqual({ _serverTimestamp: true });
   });
 
-  it('returns the new document ID', async () => {
-    mockAddDoc.mockResolvedValue({ id: 'abc123' });
+  it('returns the id made on the phone before the server answers (KAN-580)', async () => {
+    mockSetDoc.mockImplementation(never);
     const id = await addTask('uid-1', {
       title: 'Test task',
       category: 'work',
       done: false,
       date: TODAY,
     });
-    expect(id).toBe('abc123');
+    expect(id).toBe('new-task-id');
+  });
+
+  it('never throws when the sync fails later (KAN-580)', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockSetDoc.mockRejectedValue(new Error('permission-denied'));
+    await expect(addTask('uid-1', { title: 'T', category: 'work', done: false })).resolves.toBe('new-task-id');
+    await Promise.resolve();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
 
@@ -112,8 +117,8 @@ describe('setTaskDone — offline-first timestamps', () => {
   it('uses Timestamp.now() for completedAt when marking done', async () => {
     await setTaskDone('uid-1', 'task-1', true);
 
-    expect(mockTxUpdate).toHaveBeenCalledTimes(1);
-    const payload = mockTxUpdate.mock.calls[0][1];
+    expect(mockBatchUpdate).toHaveBeenCalledTimes(1);
+    const payload = mockBatchUpdate.mock.calls[0][1];
     expect(payload.done).toBe(true);
     expect(payload.completedAt).toBe(NOW_TIMESTAMP);
     expect(payload.completedAt).not.toEqual({ _serverTimestamp: true });
@@ -122,9 +127,43 @@ describe('setTaskDone — offline-first timestamps', () => {
   it('sets completedAt to null when marking undone', async () => {
     await setTaskDone('uid-1', 'task-1', false);
 
-    const payload = mockTxUpdate.mock.calls[0][1];
+    const payload = mockBatchUpdate.mock.calls[0][1];
     expect(payload.done).toBe(false);
     expect(payload.completedAt).toBeNull();
+  });
+
+  it('returns before the server answers (KAN-580)', async () => {
+    mockBatchCommit.mockImplementationOnce(never);
+    await expect(setTaskDone('uid-1', 'task-1', true)).resolves.toHaveProperty('synced');
+  });
+});
+
+describe('updateTask / deleteTask — offline first (KAN-580)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it('updateTask returns before the server answers', async () => {
+    mockUpdateDoc.mockImplementation(never);
+    await expect(updateTask('uid-1', 'task-1', { title: 'New' })).resolves.toBeUndefined();
+    expect(mockUpdateDoc).toHaveBeenCalledWith(expect.anything(), { title: 'New' });
+  });
+
+  it('deleteTask returns before the server answers', async () => {
+    mockDeleteDoc.mockImplementation(never);
+    await expect(deleteTask('uid-1', 'task-1')).resolves.toBeUndefined();
+    expect(mockDeleteDoc).toHaveBeenCalledTimes(1);
+  });
+
+  it('a failed sync is logged, never thrown to the screen', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockUpdateDoc.mockRejectedValue(new Error('unavailable'));
+    mockDeleteDoc.mockRejectedValue(new Error('unavailable'));
+    await expect(updateTask('uid-1', 'task-1', { title: 'New' })).resolves.toBeUndefined();
+    await expect(deleteTask('uid-1', 'task-1')).resolves.toBeUndefined();
+    await Promise.resolve();
+    expect(warn).toHaveBeenCalledTimes(2);
+    warn.mockRestore();
   });
 });
 
