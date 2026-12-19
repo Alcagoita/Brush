@@ -329,12 +329,14 @@ export interface LanternProps {
    */
   callName?: string | null;
   callTypeLabel?: string | null;
+  /** KAN-620 — the favourite's line is its own tap, apart from the light: it opens the favourite's sheet. */
+  onCallPress?: () => void;
   /** Test override for reduce-motion. */
   reduceMotionOverride?: boolean;
 }
 
 export default function Lantern({
-  state, notice = null, callName = null, callTypeLabel = null, onPress, restStyle, collapsedStyle, collapsed = false,
+  state, notice = null, callName = null, callTypeLabel = null, onCallPress, onPress, restStyle, collapsedStyle, collapsed = false,
   reduceMotionOverride,
 }: LanternProps) {
   const { palette } = useTheme();
@@ -363,7 +365,9 @@ export default function Lantern({
   const callText = call === 'favouriteNear' ? COPY.lantern.favouriteNear(callName!)
     : call === 'newUsual' ? COPY.lantern.newUsual(callName!, callTypeLabel ?? '')
       : null;
-  const a11y = callText != null ? COPY.lantern.callA11y(v.label, callText) : v.a11y;
+  const a11y = call === 'favouriteNear' ? COPY.lantern.favouriteCallA11y(v.label)
+    : callText != null ? COPY.lantern.callA11y(v.label, callText)
+      : v.a11y;
 
   const noticeText = callText != null ? callText
     : isLanternCall(notice) ? null
@@ -382,18 +386,33 @@ export default function Lantern({
 
   // The chevron reads as part of the word: about half its cap height (KAN-508).
   const restChevron = Math.round((restSize ?? 32.4) / 2);
-  const noticeView = noticeText != null && (
+  const noticeLine = noticeText != null && (
     <Text
       testID={call ? 'lantern-call-line' : undefined}
-      style={[styles.notice, call ? themedStyles.call : themedStyles.notice]}
+      style={[styles.notice, call ? themedStyles.call : themedStyles.notice, call === 'favouriteNear' && onCallPress ? styles.noticeInRow : null]}
       numberOfLines={notice === 'nearestOnly' ? 3 : 2}
       accessibilityRole="text">
       {noticeText}
     </Text>
   );
+  // KAN-620 — the favourite's line opens its sheet. Its own target, below the
+  // light's slop, so the light still opens Places.
+  const noticeView = call === 'favouriteNear' && onCallPress ? (
+    <Pressable
+      testID="lantern-call-press"
+      onPress={onCallPress}
+      hitSlop={{ top: 0, bottom: 14, left: 12, right: 12 }}
+      style={({ pressed }) => [styles.callRow, { opacity: pressed ? 0.6 : 1 }]}
+      accessibilityRole="button"
+      accessibilityLabel={COPY.lantern.favouriteLineA11y(callName!)}>
+      {noticeLine}
+      <ChevronRightIcon color={palette.faint} size={13} strokeWidth={2} />
+    </Pressable>
+  ) : noticeLine;
   // The dot: a plain View beside the halo, never inside or animated with the
-  // SVG icon (KAN-157). No pulse, no number.
-  const dot = (testID: string) => call && (
+  // SVG icon (KAN-157). No pulse, no number. KAN-620: only a call there is
+  // something to do about has one, the favourite close by.
+  const dot = (testID: string) => call === 'favouriteNear' && (
     <View testID={testID} style={[styles.dot, themedStyles.dot]} pointerEvents="none" />
   );
   const restHalo = (
@@ -584,6 +603,18 @@ const styles = StyleSheet.create({
   // icon, no warning colour, no surface of its own: it explains, it doesn't
   // alarm. Sized and capped so it lives inside the zone's existing slack and
   // never pushes Nearby down (see SECTION_H_REST).
+  // KAN-620 — the favourite's line as a tap: starts where the light's 8 px slop ends.
+  callRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    marginTop: 8,
+    paddingTop: 2,
+    minHeight: 30,
+    maxWidth: 260,
+  },
+  noticeInRow: { marginTop: 0, flexShrink: 1 },
   notice: {
     marginTop: 10,
     maxWidth: 260,

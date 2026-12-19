@@ -12,7 +12,10 @@
  * phone, never on the user doc (other signed-in users can read it), written
  * only when they change. A reinstall seeds them again, silently.
  *
- * The tap on the light hears both: the dot and the line go.
+ * KAN-620: the favourite call is one thing with one lifetime. The dot, the
+ * line and the mark in Places stay while the favourite is close and open, and
+ * end on walk-off, closing, Nearby taking it, "Not today" or the day's end.
+ * The tap on the light hears only the new usual.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -39,8 +42,10 @@ import { todayISO } from '../utils/date';
 export interface LanternCalls {
   favourite: FavouriteNear | null;
   usual: { name: string; poiType: string } | null;
-  /** The light was tapped: both calls are heard. */
+  /** The light was tapped: the new usual is heard. The favourite stays (KAN-620). */
   onLanternTap: () => void;
+  /** "Not today": the favourite's call ends until tomorrow (KAN-620). */
+  dismissFavourite: () => void;
 }
 
 export function useLanternCalls(input: {
@@ -122,8 +127,10 @@ export function useLanternCalls(input: {
     [resolved, pending, today],
   );
 
+  // Today's mark is already written, so letting go of the call ends it for the day.
+  const dismissFavourite = useCallback(() => { setActiveKey(null); }, []);
+
   const onLanternTap = useCallback(() => {
-    setActiveKey(null);
     if (uid && usuals?.pending) {
       const next = usualNewsTapped(usuals);
       writePrompt(usualsKey, next);
@@ -131,7 +138,7 @@ export function useLanternCalls(input: {
     }
   }, [uid, usuals, usualsKey]);
 
-  return useMemo(() => ({ favourite, usual, onLanternTap }), [favourite, usual, onLanternTap]);
+  return useMemo(() => ({ favourite, usual, onLanternTap, dismissFavourite }), [favourite, usual, onLanternTap, dismissFavourite]);
 }
 
 /** Logs `lantern_call_shown` once per call per mount, when the line really shows. */

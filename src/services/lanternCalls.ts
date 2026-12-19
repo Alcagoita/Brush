@@ -57,6 +57,9 @@ export interface FavouriteNear {
   key: string;
   name: string;
   poiType: string;
+  /** KAN-620 — the branch found close by: where "Show me the way" goes. Never stored. */
+  lat: number;
+  lng: number;
 }
 
 export interface FavouriteNearInput extends FavouriteGateInput {
@@ -94,7 +97,7 @@ export function resolveFavouriteNear(input: FavouriteNearInput): FavouriteNear |
       if (place.distanceMeters > NEARBY_RADIUS) { continue; }
       if (!isOpenNow(place, input.now, fav.poiType)) { continue; }
       if (!best || place.distanceMeters < best.distance) {
-        best = { fav: { key, name: fav.name, poiType: fav.poiType }, distance: place.distanceMeters };
+        best = { fav: { key, name: fav.name, poiType: fav.poiType, lat: place.lat, lng: place.lng }, distance: place.distanceMeters };
       }
     }
   }

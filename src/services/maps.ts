@@ -777,7 +777,8 @@ export async function openMapsSearch(
  * greedy ordering) and capped to Maps' own ~9-waypoint limit by the caller.
  */
 export async function openMultiStopDirections(
-  origin: { lat: number; lng: number },
+  /** Null: Maps starts from where the phone is now (KAN-620). */
+  origin: { lat: number; lng: number } | null,
   stops: { lat: number; lng: number }[],
 ): Promise<void> {
   if (stops.length === 0) { return; }
@@ -788,7 +789,7 @@ export async function openMultiStopDirections(
   // No travelmode param — Maps opens with its own default and the user
   // picks walking/driving/etc. themselves inside the app.
   let url = `https://www.google.com/maps/dir/?api=1`
-    + `&origin=${origin.lat},${origin.lng}`
+    + (origin ? `&origin=${origin.lat},${origin.lng}` : '')
     + `&destination=${destination.lat},${destination.lng}`;
 
   if (waypoints.length > 0) {

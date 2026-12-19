@@ -73,10 +73,16 @@ describe('a favourite close by', () => {
     expect(mockQueryCache.mock.calls.length).toBe(calls + 1);
   });
 
-  it('once per day: a tap hears it, a new mount the same day stays quiet', () => {
+  it('a tap on the light leaves it (KAN-620)', () => {
+    const { result } = renderHook(() => useLanternCalls(base));
+    act(() => result.current.onLanternTap());
+    expect(result.current.favourite).not.toBeNull();
+  });
+
+  it('once per day: "Not today" ends it, a new mount the same day stays quiet', () => {
     const { result, unmount } = renderHook(() => useLanternCalls(base));
     expect(result.current.favourite).not.toBeNull();
-    act(() => result.current.onLanternTap());
+    act(() => result.current.dismissFavourite());
     expect(result.current.favourite).toBeNull();
     unmount();
     const again = renderHook(() => useLanternCalls(base));
@@ -152,12 +158,12 @@ describe('a place that became your usual', () => {
 });
 
 describe('a favourite whose day rolls over while it shows', () => {
-  it('is marked for the new day, so a tap ends it for that day too', () => {
+  it('is marked for the new day, so "Not today" ends it for that day too', () => {
     mockPrompts.set('lanternCalls.favouriteShown.u', { [brandKey('cafe', 'Café Marés')]: '2000-01-01' });
     const { result } = renderHook(() => useLanternCalls(base));
     expect(result.current.favourite).not.toBeNull();
     expect(mockPrompts.get('lanternCalls.favouriteShown.u')).toEqual({ [brandKey('cafe', 'Café Marés')]: todayISO() });
-    act(() => result.current.onLanternTap());
+    act(() => result.current.dismissFavourite());
     expect(result.current.favourite).toBeNull();
   });
 });
