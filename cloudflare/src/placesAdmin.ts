@@ -19,6 +19,7 @@
  */
 import { insideRings, listVenues, queryVenueUnits, type Venue } from './venueInventory';
 import { DAILY_TOWN_CAP, MONTHLY_CALL_CAP } from './townPlaces';
+import { renderHtml, type OwnerEmail } from './ownerEmail';
 
 export const PAGE_URL = 'https://brushaway.app/places-admin';
 const DEFAULT_BIG_CENTRE_MIN = 20;
@@ -31,7 +32,7 @@ export interface GoogleUsage {
 export interface PlacesAdminEnv {
   REGISTRY_DB: D1Database;
   /** Cloudflare Email Service binding (`send_email`), no fixed recipient. */
-  EMAIL?: { send(message: { from: string | { email: string; name: string }; to: string; subject: string; text: string }): Promise<unknown> };
+  EMAIL?: { send(message: { from: string | { email: string; name: string }; to: string; subject: string; text: string; html?: string }): Promise<unknown> };
   /** The owner's verified destination address. A secret, never in the repo. */
   OWNER_EMAIL?: string;
 }
@@ -344,7 +345,8 @@ async function firstTime(db: D1Database, eventId: string, now: string): Promise<
   return result.meta.changes === 1;
 }
 
-async function send(env: PlacesAdminEnv, subject: string, lines: string[]): Promise<boolean> {
+/** The card (HTML) and its plain text, which stays for mail apps that need it. */
+async function send(env: PlacesAdminEnv, subject: string, lines: string[], card: Omit<OwnerEmail, 'button'>): Promise<boolean> {
   if (!env.EMAIL || !env.OWNER_EMAIL) return false;
   try {
     await env.EMAIL.send({
@@ -352,6 +354,7 @@ async function send(env: PlacesAdminEnv, subject: string, lines: string[]): Prom
       to: env.OWNER_EMAIL,
       subject,
       text: [...lines, '', PAGE_URL].join('\n'),
+      html: renderHtml({ ...card, button: { label: 'Open your places page', url: PAGE_URL } }),
     });
     return true;
   } catch (error) {
@@ -367,13 +370,29 @@ export async function emailTownReady(env: PlacesAdminEnv, placeId: string, build
   if (!await firstTime(env.REGISTRY_DB, `ready:${buildId}`, now)) return;
   const centres = await bigCentresIn(env.REGISTRY_DB, row, await bigCentreMin(env.REGISTRY_DB), venues);
   const country = row.country_code ?? 'unknown country';
+  const countryName = row.country_code
+    ? (await env.REGISTRY_DB.prepare('SELECT name FROM country WHERE country_code = ?').bind(row.country_code)
+      .first<{ name: string }>().catch(() => null))?.name ?? country
+    : country;
+  const places = row.rows_loaded === null ? 'not counted' : row.rows_loaded.toLocaleString('en-GB');
+  const open = centres.map(c => `${c.name} (${c.places})`).join(', ');
   await send(env, `${row.name} is ready`, [
     `${row.name}, ${country}, is ready.`,
     `Places: ${row.rows_loaded ?? 'not counted'}.`,
     centres.length > 0
-      ? `Not completed. These big shopping centres need store lists: ${centres.map(c => `${c.name} (${c.places})`).join(', ')}.`
+      ? `Not completed. These big shopping centres need store lists: ${open}.`
       : 'No big shopping centres found.',
-  ]);
+  ], {
+    title: `${row.name} is ready`,
+    lead: centres.length > 0
+      ? `Not completed: ${centres.length === 1 ? '1 shopping centre needs its store list' : `${centres.length} shopping centres need store lists`}. People there already see our own places.`
+      : 'People there now see our own places.',
+    rows: [
+      ['Country', countryName],
+      ['Places', places],
+      ['Big shopping centres', centres.length > 0 ? open : 'None found'],
+    ],
+  });
 }
 
 /**
@@ -388,10 +407,15 @@ export async function emailImportStopped(env: PlacesAdminEnv, scope: string, now
   // Taken before the send, so the callback and the cron cannot both send it.
   if (!await firstTime(env.REGISTRY_DB, event, now)) return;
   // No row: the database was full before this import could start.
+  const reason = row?.note ?? 'the database reached 8 GB';
   const sent = await send(env, `The import of ${scope} stopped`, [
-    `The import of ${scope} stopped: ${row?.note ?? 'the database reached 8 GB'}.`,
+    `The import of ${scope} stopped: ${reason}.`,
     'Towns are still built one by one.',
-  ]);
+  ], {
+    title: `The import of ${scope} stopped`,
+    lead: 'Towns are still built one by one.',
+    rows: [['Area', scope], ['Why', reason]],
+  });
   if (!sent) await env.REGISTRY_DB.prepare('DELETE FROM town_event WHERE event_id = ?').bind(event).run();
 }
 
@@ -401,13 +425,24 @@ export async function emailTownFailed(
   /** What makes two failures one event: by default the hour they happened in. */
   event: string = now.slice(0, 13),
 ): Promise<void> {
-  const row = await env.REGISTRY_DB.prepare('SELECT name, country_code FROM place WHERE place_id = ?')
-    .bind(placeId).first<{ name: string; country_code: string | null }>();
+  const row = await env.REGISTRY_DB.prepare('SELECT name, country_code, status FROM place WHERE place_id = ?')
+    .bind(placeId).first<{ name: string; country_code: string | null; status: string }>();
   if (!row) return;
   // A retry of the same failure within the hour is the same event.
   if (!await firstTime(env.REGISTRY_DB, `failed:${placeId}:${stage}:${event}`, now)) return;
+  const countryName = row.country_code
+    ? (await env.REGISTRY_DB.prepare('SELECT name FROM country WHERE country_code = ?').bind(row.country_code)
+      .first<{ name: string }>().catch(() => null))?.name ?? row.country_code
+    : 'unknown country';
   await send(env, `${row.name} stopped at ${stepLabel(stage)}`, [
     `The build of ${row.name}, ${row.country_code ?? 'unknown country'}, stopped.`,
     `Step: ${stepLabel(stage)} (${stage}).`,
-  ]);
+  ], {
+    title: `${row.name} stopped at ${stepLabel(stage)}`,
+    // Only a step of the town's own leaves the town ready and is tried again by the cron.
+    lead: stage.startsWith('step_') && row.status === 'mapped'
+      ? 'The town stays ready. I will try the step again by myself.'
+      : 'The town is not ready yet.',
+    rows: [['Country', countryName], ['Step', `${stepLabel(stage)} (${stage})`]],
+  });
 }

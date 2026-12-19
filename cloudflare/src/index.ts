@@ -93,7 +93,7 @@ export interface Env {
   ACCESS_REVIEW_AUD?: string;
   MANUAL_POI_ADMIN_EMAILS?: string;
   /** KAN-610: Cloudflare Email Service binding for the owner's town emails. */
-  EMAIL?: { send(message: { from: string | { email: string; name: string }; to: string; subject: string; text: string }): Promise<unknown> };
+  EMAIL?: { send(message: { from: string | { email: string; name: string }; to: string; subject: string; text: string; html?: string }): Promise<unknown> };
   /** KAN-610: the owner's verified destination address. A secret, never in the repo. */
   OWNER_EMAIL?: string;
   /**
