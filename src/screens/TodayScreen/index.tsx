@@ -334,7 +334,10 @@ export default function TodayScreen() {
     favouriteNear: lanternCalls.favourite != null,
     newUsual: lanternCalls.usual != null,
     nothingNear: cluster.sentence,
+    // KAN-616 — what matches close by is closed: say that, not "nothing".
+    closedNear: cluster.closedNear.size > 0,
   });
+  const closedNearIds = cluster.closedNear;
   const lanternCall = lanternNotice === 'favouriteNear' ? lanternCalls.favourite
     : lanternNotice === 'newUsual' ? lanternCalls.usual
       : null;
@@ -518,6 +521,7 @@ export default function TodayScreen() {
           // on nearbyReady — see oneTripVisible's comment above, same
           // "don't show it just to yank it away" reasoning.
           isFar={nearbyReady && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
+          closedNearby={closedNearIds.has(item.id)}
           onToggle={handleToggle}
           onPress={handleTaskPress}
           customCategories={customCategories}
@@ -526,7 +530,7 @@ export default function TodayScreen() {
       </View>
       )
     ),
-    [nearbyReady, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text, trips],
+    [nearbyReady, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text, trips, closedNearIds],
   );
 
   // The day's group shows with the list, not over its loading skeleton.

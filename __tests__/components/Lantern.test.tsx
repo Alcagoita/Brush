@@ -324,6 +324,12 @@ describe('Lantern — the area notice (KAN-349)', () => {
     expect(within(screen.getByTestId('lantern-collapsed')).queryByText(COPY.lantern.nothingNear)).toBeNull();
   });
 
+  it('says what is close by is probably closed, with no dot (KAN-616)', () => {
+    render(<Lantern state={HOME} notice="closedNear" reduceMotionOverride />);
+    expect(screen.getByText(COPY.lantern.closedNear)).toBeTruthy();
+    expect(screen.queryByTestId('lantern-dot')).toBeNull();
+  });
+
   it('says when I am saving battery (KAN-516)', () => {
     render(<Lantern state={HOME} notice="saving" reduceMotionOverride />);
     expect(screen.getByText(COPY.lantern.savingBattery)).toBeTruthy();

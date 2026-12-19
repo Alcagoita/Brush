@@ -33,11 +33,14 @@ export interface ServablePlaces {
   storeGroups: Array<{ places: NearbyPlace[] }>;
 }
 
-export function servablePlaces(
+/**
+ * The places of one type that serve the open tasks, open or not (KAN-616):
+ * every filter Nearby applies except the hours.
+ */
+export function servablePlacesAnyHours(
   poiType: string,
   rawPlaces: NearbyPlace[],
   undonePoiTasks: Task[],
-  now: Date = new Date(),
 ): ServablePlaces {
   const restaurantGroups = groupRestaurantPlaceCandidates(poiType, rawPlaces, undonePoiTasks);
   const storeGroups = groupStorePlaceCandidates(poiType, rawPlaces, undonePoiTasks);
@@ -50,11 +53,20 @@ export function servablePlaces(
         filterStorePlacesForTasks(poiType, filterRestaurantPlacesForTasks(poiType, rawPlaces, undonePoiTasks), undonePoiTasks),
         undonePoiTasks,
       );
+  const places = filterBrandPlacesForTasks(poiType, typedPlaces, undonePoiTasks);
+  return { places, restaurantGroups, storeGroups };
+}
+
+export function servablePlaces(
+  poiType: string,
+  rawPlaces: NearbyPlace[],
+  undonePoiTasks: Task[],
+  now: Date = new Date(),
+): ServablePlaces {
+  const { places, restaurantGroups, storeGroups } = servablePlacesAnyHours(poiType, rawPlaces, undonePoiTasks);
   // KAN-318: never surface a place that is closed right now. A place with no
   // known hours is always kept — closed is only ever asserted on a real
   // window. `poiType` is the searched type: an ATM search also returns bank
   // branches, whose 24h ATMs must not be hidden on the bank's closing time.
-  const places = filterBrandPlacesForTasks(poiType, typedPlaces, undonePoiTasks)
-    .filter(place => isOpenNow(place, now, poiType));
-  return { places, restaurantGroups, storeGroups };
+  return { places: places.filter(place => isOpenNow(place, now, poiType)), restaurantGroups, storeGroups };
 }

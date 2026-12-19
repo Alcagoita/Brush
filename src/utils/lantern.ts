@@ -114,7 +114,7 @@ export function resolveAreaNotice({ source, coverageStatus, firstPlaces }: Resol
 }
 
 /** Every line the Lantern's one notice slot can show. */
-export type LanternNotice = AreaNotice | 'saving' | 'favouriteNear' | 'newUsual' | 'firstDaysHint' | 'nothingInCentre' | 'nothingNear';
+export type LanternNotice = AreaNotice | 'saving' | 'favouriteNear' | 'newUsual' | 'firstDaysHint' | 'nothingInCentre' | 'nothingNear' | 'closedNear';
 
 /** The two lines that are calls (KAN-509): only these carry the dot. */
 export function isLanternCall(notice: LanternNotice | null | undefined): notice is 'favouriteNear' | 'newUsual' {
@@ -140,6 +140,11 @@ export interface ResolveLanternNoticeInput {
    * one needs the mall state, the other excludes it.
    */
   nothingNear: boolean;
+  /**
+   * KAN-616 — with nothingNear: a place matching a task is close by but
+   * closed. The line says so instead of "nothing close by".
+   */
+  closedNear?: boolean;
 }
 
 /**
@@ -154,7 +159,7 @@ export interface ResolveLanternNoticeInput {
  */
 export function resolveLanternNotice(
   {
-    areaNotice, batterySaver, nothingInCentre, firstDaysHint = false, favouriteNear = false, newUsual = false, nothingNear,
+    areaNotice, batterySaver, nothingInCentre, firstDaysHint = false, favouriteNear = false, newUsual = false, nothingNear, closedNear = false,
   }: ResolveLanternNoticeInput,
 ): LanternNotice | null {
   if (favouriteNear && !areaNotice) { return 'favouriteNear'; }
@@ -163,7 +168,8 @@ export function resolveLanternNotice(
   if (newUsual) { return 'newUsual'; }
   if (firstDaysHint) { return 'firstDaysHint'; }
   if (nothingInCentre) { return 'nothingInCentre'; }
-  return nothingNear ? 'nothingNear' : null;
+  if (!nothingNear) { return null; }
+  return closedNear ? 'closedNear' : 'nothingNear';
 }
 
 export interface ResolveLanternStateInput {

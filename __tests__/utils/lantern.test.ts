@@ -170,6 +170,19 @@ describe('resolveLanternNotice — one line, first wins (KAN-519)', () => {
     expect(resolveLanternNotice({ ...quiet, nothingNear: true })).toBe('nothingNear');
   });
 
+  it('says what is close by is probably closed, instead of nothing (KAN-616)', () => {
+    expect(resolveLanternNotice({ ...quiet, nothingNear: true, closedNear: true })).toBe('closedNear');
+  });
+
+  it('a closed place alone says nothing while Nearby is not silent (KAN-616)', () => {
+    expect(resolveLanternNotice({ ...quiet, nothingNear: false, closedNear: true })).toBeNull();
+  });
+
+  it('the closed line yields like the nothing line', () => {
+    expect(resolveLanternNotice({ ...quiet, batterySaver: true, nothingNear: true, closedNear: true })).toBe('saving');
+    expect(resolveLanternNotice({ ...quiet, areaNotice: 'degraded', nothingNear: true, closedNear: true })).toBe('degraded');
+  });
+
   it.each(['building', 'degraded'] as const)('never claims nothing is close by while %s', areaNotice => {
     expect(resolveLanternNotice({ ...quiet, areaNotice, nothingNear: true })).toBe(areaNotice);
   });
