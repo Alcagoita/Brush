@@ -392,12 +392,10 @@ export default function OnboardingScreen({ uid, onComplete }: Props) {
     }, 640);
   }, [taskDone, reduceMotion, sweepProgress, fillProgress, strokeScale, showReward, completeOnboardingTask]);
 
-  const handleComplete = useCallback(async () => {
-    try {
-      await upsertUser(uid, { onboardingDone: true });
-    } catch {
-      // Non-critical
-    }
+  const handleComplete = useCallback(() => {
+    // KAN-582: the phone's copy has it at once; finishing never waits for the server.
+    upsertUser(uid, { onboardingDone: true })
+      .catch(error => console.warn('[OnboardingScreen] onboardingDone sync failed', error));
     onComplete();
   }, [uid, onComplete]);
 

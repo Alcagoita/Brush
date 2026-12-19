@@ -242,6 +242,20 @@ describe('OnboardingScreen — completion', () => {
     expect(onComplete).toHaveBeenCalled();
   });
 
+  it('finishes without waiting for the server (KAN-582)', async () => {
+    mockUpsertUser.mockReturnValue(new Promise(() => {}));
+    const onComplete = jest.fn();
+    const utils = renderScreen(onComplete);
+    await advanceToStage4Full(utils);
+    await act(async () => {
+      fireEvent.press(utils.getAllByRole('checkbox')[0]);
+      jest.advanceTimersByTime(700);
+    });
+    await waitFor(() => utils.getByText(COPY.onboarding.seeFullDay));
+    await act(async () => { fireEvent.press(utils.getByText(COPY.onboarding.seeFullDay)); });
+    expect(onComplete).toHaveBeenCalled();
+  });
+
   it('reduce-motion path: awards onboarding bonus without animation', async () => {
     // Simulate reduce-motion by mocking AccessibilityInfo before render
     const AccessibilityInfo = require('react-native').AccessibilityInfo;

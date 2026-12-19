@@ -79,3 +79,21 @@ describe('clearHome', () => {
     expect(mockUpdateDoc).not.toHaveBeenCalled();
   });
 });
+
+describe('home writes finish on the phone (KAN-582)', () => {
+  it('setHome and clearHome return before the server answers', async () => {
+    mockUpdateDoc.mockReturnValue(new Promise(() => {}));
+    await expect(setHome('uid-1', { address: 'x', lat: 0, lng: 0 })).resolves.toBeUndefined();
+    await expect(clearHome('uid-1')).resolves.toBeUndefined();
+    expect(mockUpdateDoc).toHaveBeenCalledTimes(2);
+  });
+
+  it('a refused write is only logged', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockUpdateDoc.mockRejectedValue(new Error('permission-denied'));
+    await expect(setHome('uid-1', { address: 'x', lat: 0, lng: 0 })).resolves.toBeUndefined();
+    await Promise.resolve();
+    expect(warn).toHaveBeenCalledWith('[users] set home sync failed', expect.any(Error));
+    warn.mockRestore();
+  });
+});
