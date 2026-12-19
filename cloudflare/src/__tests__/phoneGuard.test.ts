@@ -33,18 +33,18 @@ describe('isImpossibleTravel', () => {
 describe('PhoneGuard', () => {
   it('a jump faster than anyone can travel blocks the phone for 7 days, then lifts', async () => {
     const phone = guard();
-    expect(await phone.admit(LISBON.lat, LISBON.lng, T0)).toBe(true);
-    expect(await phone.admit(PARIS.lat, PARIS.lng, T0 + 10 * 60_000)).toBe(false);
+    expect(await phone.admit(LISBON.lat, LISBON.lng, 'town', T0)).toBe(true);
+    expect(await phone.admit(PARIS.lat, PARIS.lng, 'town', T0 + 10 * 60_000)).toBe(false);
     expect(await phone.blocked(T0 + BLOCK_MS - HOUR)).toBe(true);
-    expect(await phone.admit(PARIS.lat, PARIS.lng, T0 + BLOCK_MS - HOUR)).toBe(false);
+    expect(await phone.admit(PARIS.lat, PARIS.lng, 'town', T0 + BLOCK_MS - HOUR)).toBe(false);
     expect(await phone.blocked(T0 + 10 * 60_000 + BLOCK_MS + 1)).toBe(false);
-    expect(await phone.admit(PARIS.lat, PARIS.lng, T0 + 10 * 60_000 + BLOCK_MS + 1)).toBe(true);
+    expect(await phone.admit(PARIS.lat, PARIS.lng, 'town', T0 + 10 * 60_000 + BLOCK_MS + 1)).toBe(true);
   });
 
   it('a road trip is not blocked', async () => {
     const phone = guard();
-    expect(await phone.admit(LISBON.lat, LISBON.lng, T0)).toBe(true);
-    expect(await phone.admit(PORTO.lat, PORTO.lng, T0 + 2 * HOUR)).toBe(true);
+    expect(await phone.admit(LISBON.lat, LISBON.lng, 'town', T0)).toBe(true);
+    expect(await phone.admit(PORTO.lat, PORTO.lng, 'town', T0 + 2 * HOUR)).toBe(true);
     expect(await phone.blocked(T0 + 2 * HOUR)).toBe(false);
   });
 
@@ -52,11 +52,31 @@ describe('PhoneGuard', () => {
     const phone = guard();
     const results = [];
     for (let i = 0; i < DAILY_NEW_TOWNS + 1; i++) {
-      results.push(await phone.admit(LISBON.lat + i * 0.05, LISBON.lng, T0 + i * HOUR));
+      results.push(await phone.admit(LISBON.lat + i * 0.05, LISBON.lng, 'town', T0 + i * HOUR));
     }
     expect(results).toEqual([...Array(DAILY_NEW_TOWNS).fill(true), false]);
     expect(await phone.blocked(T0 + 5 * HOUR)).toBe(false);
-    expect(await phone.admit(LISBON.lat, LISBON.lng, T0 + 24 * HOUR)).toBe(true);
+    expect(await phone.admit(LISBON.lat, LISBON.lng, 'town', T0 + 24 * HOUR)).toBe(true);
+  });
+});
+
+describe('PhoneGuard.mayAsk', () => {
+  it("over today's cap, only today's own towns still get their first answer", async () => {
+    const phone = guard();
+    for (let i = 0; i < DAILY_NEW_TOWNS; i++) {
+      await phone.admit(LISBON.lat + i * 0.05, LISBON.lng, `town-${i}`, T0 + i * HOUR);
+    }
+    expect(await phone.mayAsk('town-2', T0 + 4 * HOUR)).toBe(true);
+    expect(await phone.mayAsk('someone-elses', T0 + 4 * HOUR)).toBe(false);
+    expect(await phone.mayAsk('someone-elses', T0 + 24 * HOUR)).toBe(true);
+  });
+
+  it('under the cap, any town; blocked, none', async () => {
+    const phone = guard();
+    expect(await phone.mayAsk('any', T0)).toBe(true);
+    await phone.admit(LISBON.lat, LISBON.lng, 'a', T0);
+    await phone.admit(PARIS.lat, PARIS.lng, 'b', T0 + 60_000);
+    expect(await phone.mayAsk('a', T0 + HOUR)).toBe(false);
   });
 });
 

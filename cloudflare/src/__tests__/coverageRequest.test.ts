@@ -1482,7 +1482,7 @@ describe('POST /coverage/request — the real app, one phone (KAN-624)', () => {
   const PLACES = { cafe: [{ id: 'g', name: 'Café', lat: 38.79, lng: -9.38 }] };
 
   function env(extra: Partial<Env> = {}, seed: FakePlaceRow[] = []) {
-    const town = { forTypes: vi.fn().mockResolvedValue(PLACES), clear: vi.fn() };
+    const town = { forTypes: vi.fn().mockResolvedValue(PLACES), held: vi.fn().mockResolvedValue(PLACES), clear: vi.fn() };
     const value = { ...makeEnv(seed), TOWN_PLACES: { getByName: vi.fn(() => town) }, ...extra } as unknown as Env;
     return { value, town };
   }
@@ -1531,16 +1531,56 @@ describe('POST /coverage/request — the real app, one phone (KAN-624)', () => {
     vi.setSystemTime(Date.UTC(2026, 11, 19, 8, 0));
     const { phoneKey } = await import('../phoneGuard');
     const guard = guards.getByName(await phoneKey(PHONE));
-    await guard.admit(38.72, -9.14);
-    vi.setSystemTime(Date.UTC(2026, 11, 19, 8, 1));
-    await guard.admit(48.86, 2.35);
-    vi.useRealTimers();
+    try {
+      await guard.admit(38.72, -9.14, 'lisbon');
+      vi.setSystemTime(Date.UTC(2026, 11, 19, 8, 1));
+      await guard.admit(48.86, 2.35, 'paris');
 
-    const response = await worker.fetch(ask({ phone: PHONE }), value);
-    const body = await response.json();
-    expect(body).toMatchObject({ coverageStatus: 'building', placeId: 'osm-relation-1294136' });
-    expect(body).not.toHaveProperty('places');
+      const response = await worker.fetch(ask({ phone: PHONE }), value);
+      const body = await response.json();
+      // What the town already holds is free; nothing new is asked of Google.
+      expect(body).toMatchObject({ coverageStatus: 'building', placeId: 'osm-relation-1294136', places: PLACES });
+      expect(town.held).toHaveBeenCalledWith(['cafe']);
+      expect(town.forTypes).not.toHaveBeenCalled();
+      expect(mockGetContainer).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a capped phone asks Google nothing in a town someone else is building', async () => {
+    const held: FakePlaceRow = {
+      place_id: 'osm-relation-1294136', country_code: 'PT', name: 'Sintra', place_kind: 'town', status: 'mapping',
+      min_lat: null, max_lat: null, min_lng: null, max_lng: null, build_id: 'b', mapped_at: null,
+      request_count: 0, first_requested_at: null, last_requested_at: null,
+    };
+    mockNominatim();
+    const guards = phoneGuards();
+    const { value, town } = env({ PHONE_GUARD: guards as unknown as Env['PHONE_GUARD'] }, [held]);
+    const { phoneKey } = await import('../phoneGuard');
+    const guard = guards.getByName(await phoneKey(PHONE));
+    for (const id of ['a', 'b', 'c']) await guard.admit(38.79, -9.38, id);
+
+    await worker.fetch(ask({ phone: PHONE }), value);
     expect(town.forTypes).not.toHaveBeenCalled();
+    expect(town.held).toHaveBeenCalled();
+  });
+
+  it('a town that will not build spends none of the phone\'s new towns', async () => {
+    const failed: FakePlaceRow = {
+      place_id: 'osm-relation-1294136', country_code: 'PT', name: 'Sintra', place_kind: 'town', status: 'none',
+      min_lat: null, max_lat: null, min_lng: null, max_lng: null, build_id: null, mapped_at: null,
+      request_count: 0, first_requested_at: null, last_requested_at: null,
+      last_failed_at: new Date().toISOString(),
+    } as FakePlaceRow;
+    mockNominatim();
+    const guards = phoneGuards();
+    const { value } = env({ PHONE_GUARD: guards as unknown as Env['PHONE_GUARD'] }, [failed]);
+    for (let i = 0; i < 4; i++) await worker.fetch(ask({ phone: PHONE }), value);
+
+    const { phoneKey } = await import('../phoneGuard');
+    const guard = guards.getByName(await phoneKey(PHONE));
+    expect(await guard.mayAsk('anywhere')).toBe(true);
     expect(mockGetContainer).not.toHaveBeenCalled();
   });
 

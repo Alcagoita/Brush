@@ -20,7 +20,8 @@ export const BLOCK_MS = 7 * 24 * 60 * 60 * 1_000;
 export const DAILY_NEW_TOWNS = 3;
 
 interface Last { lat: number; lng: number; at: number }
-interface Day { day: string; count: number }
+/** The UTC day's admissions: how many, and which places, so those keep their first answer. */
+interface Day { day: string; count: number; places?: string[] }
 
 function distanceKm(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
   const rad = Math.PI / 180;
@@ -46,10 +47,22 @@ export class PhoneGuard extends DurableObject {
   }
 
   /**
+   * Whether this phone may get Google's first answer in `placeId`: not
+   * blocked, and either under today's cap or this is one of today's own new
+   * towns. Reads only; never spends an admission.
+   */
+  async mayAsk(placeId: string, now: number = Date.now()): Promise<boolean> {
+    if (await this.blocked(now)) return false;
+    const day = await this.ctx.storage.get<Day>('day');
+    if (day?.day !== new Date(now).toISOString().slice(0, 10)) return true;
+    return day.count < DAILY_NEW_TOWNS || (day.places ?? []).includes(placeId);
+  }
+
+  /**
    * Called only when this phone's request would start a new town. True lets
    * the build start; false starts nothing (blocked, too fast, or over the cap).
    */
-  async admit(lat: number, lng: number, now: number = Date.now()): Promise<boolean> {
+  async admit(lat: number, lng: number, placeId: string, now: number = Date.now()): Promise<boolean> {
     if (await this.blocked(now)) return false;
     const here: Last = { lat, lng, at: now };
     const last = await this.ctx.storage.get<Last>('last');
@@ -63,7 +76,8 @@ export class PhoneGuard extends DurableObject {
     const day = await this.ctx.storage.get<Day>('day');
     const count = day?.day === today ? day.count : 0;
     if (count >= DAILY_NEW_TOWNS) return false;
-    await this.ctx.storage.put('day', { day: today, count: count + 1 });
+    const places = day?.day === today ? day.places ?? [] : [];
+    await this.ctx.storage.put('day', { day: today, count: count + 1, places: [...places, placeId] });
     return true;
   }
 }

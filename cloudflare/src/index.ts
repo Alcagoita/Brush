@@ -2193,7 +2193,14 @@ async function answerCoverage(
     // Not 'ready' to the phone yet, so it keeps showing them.
     if (places) return json({ places, coverageStatus: 'building', placeId: place.place_id });
   }
-  return respondCoverageRequest(place, google ? await firstPlaces(env, caller, place, types, lat, lng) : undefined);
+  return respondCoverageRequest(place, await firstPlaces(env, caller, place, types, lat, lng, google));
+}
+
+/** KAN-624 — whether startPlaceMapping would really start a build for this row: the same gates, read only. */
+async function mappingWouldStart(env: Env, place: PlaceRow): Promise<boolean> {
+  if (place.status !== 'none') return false;
+  if (place.country_code && await isCountryDone(env, place.country_code)) return false;
+  return !(place.last_failed_at && Date.now() - Date.parse(place.last_failed_at) < TOWN_RETRY_MS);
 }
 
 /**
@@ -2204,8 +2211,8 @@ async function answerCoverage(
  * same way: a lost build is retried on the next visit, a lost limit is not.
  */
 interface PhoneGate {
-  admit(lat: number, lng: number): Promise<boolean>;
-  google(): Promise<boolean>;
+  admit(lat: number, lng: number, placeId: string): Promise<boolean>;
+  google(placeId: string): Promise<boolean>;
 }
 
 async function phoneGate(env: Env, caller: Caller, phone: unknown): Promise<PhoneGate> {
@@ -2214,22 +2221,22 @@ async function phoneGate(env: Env, caller: Caller, phone: unknown): Promise<Phon
   const guard = env.PHONE_GUARD.getByName(await phoneKey(phone));
   let admitted: boolean | null = null;
   return {
-    async admit(lat, lng) {
-      admitted = await guard.admit(lat, lng).catch(error => {
+    async admit(lat, lng, placeId) {
+      admitted = await guard.admit(lat, lng, placeId).catch(error => {
         console.warn('phone guard failed', error instanceof Error ? error.message : 'unknown');
         return false;
       });
       return admitted;
     },
-    async google() {
+    async google(placeId) {
       if (admitted === false) return false;
-      return !await guard.blocked().catch(() => true);
+      return guard.mayAsk(placeId).catch(() => false);
     },
   };
 }
 
 async function firstPlaces(
-  env: Env, caller: Caller, place: PlaceRow, types: unknown, lat: number, lng: number,
+  env: Env, caller: Caller, place: PlaceRow, types: unknown, lat: number, lng: number, google = true,
 ): Promise<Record<string, TownPlace[]> | undefined> {
   if (!caller.uid || !env.TOWN_PLACES || !Array.isArray(types)) return undefined;
   // Both must hold before Google is asked (owner, 2026-12-13): we do not hold
@@ -2246,7 +2253,8 @@ async function firstPlaces(
     // asked again; only what is already held is served.
     const ours = await env.REGISTRY_DB.prepare('SELECT 1 AS found FROM town_event WHERE event_id = ?')
       .bind(`has-data:${place.place_id}`).first();
-    if (ours) return await env.TOWN_PLACES.getByName(place.place_id).held(wanted);
+    // KAN-624: a phone that may not ask still gets what the town already holds (free, no call).
+    if (ours || !google) return await env.TOWN_PLACES.getByName(place.place_id).held(wanted);
     return await env.TOWN_PLACES.getByName(place.place_id)
       .forTypes(wanted, coarse(lat), coarse(lng), caller.uid, place.place_id);
   } catch (error) {
@@ -4453,7 +4461,7 @@ export default {
         // startPlaceMapping; that only applies to the 'none'/byStableId
         // branches below.
         await bumpCoverageDemand(env, existing);
-        return answerCoverage(env, caller, existing, body.types, lat, lng, await phone.google());
+        return answerCoverage(env, caller, existing, body.types, lat, lng, await phone.google(existing.place_id));
       }
 
       const geo = env.NOMINATIM_RESOLVER
@@ -4479,17 +4487,19 @@ export default {
         .bind(geo.placeId).first<PlaceRow>();
       if (byStableId) {
         await bumpCoverageDemand(env, byStableId);
-        // Only a 'none' row would start a build; one already building or built costs nothing.
-        if (byStableId.status === 'none' && !await phone.admit(lat, lng)) {
+        // Only a request that would really start a build spends one of the phone's new towns.
+        if (await mappingWouldStart(env, byStableId) && !await phone.admit(lat, lng, byStableId.place_id)) {
           return answerCoverage(env, caller, byStableId, body.types, lat, lng, false);
         }
         const current = await startPlaceMapping(env, ctx, byStableId, { lat, lng });
-        return answerCoverage(env, caller, current, body.types, lat, lng, await phone.google());
+        return answerCoverage(env, caller, current, body.types, lat, lng, await phone.google(byStableId.place_id));
       }
 
       // Brand new Place. A phone that may not start one records no demand
       // either, so it cannot fill the budget below for everyone else.
-      if (!await phone.admit(lat, lng)) return respondCoverageRequest(null);
+      // A done country never builds, so asking there spends nothing.
+      const countryDone = !!geo.countryCode && await isCountryDone(env, geo.countryCode);
+      if (!countryDone && !await phone.admit(lat, lng, geo.placeId)) return respondCoverageRequest(null);
 
       // Budget guard: cap total not-yet-mapped ('none')
       // demand rows so abuse (or a bug hammering distinct coords) can't
@@ -4539,7 +4549,7 @@ export default {
         .bind(geo.placeId).first<PlaceRow>();
       if (!created) return respondCoverageRequest(null);
       const current = await startPlaceMapping(env, ctx, created, { lat, lng });
-      return answerCoverage(env, caller, current, body.types, lat, lng, await phone.google());
+      return answerCoverage(env, caller, current, body.types, lat, lng, await phone.google(created.place_id));
     }
 
     return json({ error: 'not found' }, 404);
