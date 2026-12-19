@@ -589,7 +589,8 @@ export async function importFromReminders(uid: string): Promise<ImportResult> {
     }
   }
 
-  await batch.commit();
+  // KAN-582: read from the device, so the phone's copy is enough; the server gets it when it can.
+  batch.commit().catch(error => console.warn('[import] sync failed', error));
   markTasksDirty();
   return result;
 }
@@ -658,7 +659,8 @@ export async function importFromCalendar(uid: string): Promise<ImportResult> {
     }
   }
 
-  await batch.commit();
+  // KAN-582: read from the device, so the phone's copy is enough; the server gets it when it can.
+  batch.commit().catch(error => console.warn('[import] sync failed', error));
   markTasksDirty();
   return result;
 }

@@ -134,13 +134,15 @@ export async function setHome(
   home: { address: string; lat: number; lng: number },
 ): Promise<void> {
   if (getAuth().currentUser?.uid !== uid) { throw new Error('setHome: uid does not match the signed-in user'); }
-  await updateDoc(userRef(uid), {
+  // KAN-582: the phone's copy has it at once; the server gets it when it can.
+  updateDoc(userRef(uid), {
     home: { ...home, updatedAt: serverTimestamp() },
-  });
+  }).catch(error => console.warn('[users] set home sync failed', error));
 }
 
 /** Clears the user's home anchor. Only the signed-in user may clear their own. */
 export async function clearHome(uid: string): Promise<void> {
   if (getAuth().currentUser?.uid !== uid) { throw new Error('clearHome: uid does not match the signed-in user'); }
-  await updateDoc(userRef(uid), { home: deleteField() });
+  updateDoc(userRef(uid), { home: deleteField() })
+    .catch(error => console.warn('[users] clear home sync failed', error));
 }

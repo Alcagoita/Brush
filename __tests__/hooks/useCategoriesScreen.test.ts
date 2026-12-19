@@ -149,3 +149,36 @@ describe('useCategoriesScreen — handleSave', () => {
     expect(result.current.sheetVisible).toBe(false);
   });
 });
+
+describe('useCategoriesScreen — offline (KAN-582)', () => {
+  it('an edit shows at once, before the server answers', async () => {
+    mockGetCategories.mockResolvedValue([CAT]);
+    mockUpdateCategory.mockReturnValue(new Promise(() => {}));
+    const { result } = renderHook(() => useCategoriesScreen(UID));
+    await act(async () => {});
+
+    act(() => { result.current.handleEdit(CAT as any); });
+    act(() => { result.current.handleSave({ name: 'Climbing', color: '#ff0000' }); });
+
+    expect(result.current.categoriesState).toEqual({
+      status: 'success', categories: [{ ...CAT, name: 'Climbing' }],
+    });
+    expect(result.current.sheetVisible).toBe(false);
+  });
+
+  it('a refused edit stays: the phone is the truth', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockGetCategories.mockResolvedValue([CAT]);
+    mockUpdateCategory.mockRejectedValue(new Error('permission-denied'));
+    const { result } = renderHook(() => useCategoriesScreen(UID));
+    await act(async () => {});
+
+    act(() => { result.current.handleEdit(CAT as any); });
+    await act(async () => { result.current.handleSave({ name: 'Climbing', color: '#ff0000' }); });
+
+    expect(result.current.categoriesState).toEqual({
+      status: 'success', categories: [{ ...CAT, name: 'Climbing' }],
+    });
+    warn.mockRestore();
+  });
+});

@@ -686,3 +686,18 @@ describe('importFromCalendar', () => {
     expect(setCall.category).toBe('work');
   });
 });
+
+describe('EventKit imports finish on the phone (KAN-582)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGet.mockResolvedValue({ docs: [] });
+  });
+
+  it('importFromReminders returns before the server answers', async () => {
+    mockBatchCommit.mockReturnValue(new Promise(() => {}));
+    mockFetchReminders.mockResolvedValueOnce([{ title: 'Call dentist' }]);
+    const result = await importFromReminders('uid-1');
+    expect(result.imported).toBe(1);
+    expect(mockBatchCommit).toHaveBeenCalledTimes(1);
+  });
+});

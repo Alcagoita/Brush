@@ -382,20 +382,15 @@ export default function SettingsScreen() {
   const [lowBatteryPause, setLowBatteryPause] = useState(false);
   const [wifiOnlyDownloads, setWifiOnlyDownloadsState] = useState(false);
 
-  // As useHighAccuracyToggle (KAN-515): the last value known to be saved,
-  // which a failed save goes back to; saves run one after another, in the order
-  // the user flipped the switch.
-  const batteryConfirmedRef = useRef(false);
-  const batterySaveChainRef = useRef<Promise<void>>(Promise.resolve());
-  const batteryLatestOpRef = useRef(0);
+  // A flip made while the first read is in flight is newer than the read.
+  const batteryFlippedRef = useRef(false);
 
   useEffect(() => {
     if (!uid) { return; }
     getLowBatteryPausePref(uid)
       .then(value => {
         // A flip made while this read was in flight is newer than the read.
-        if (batteryLatestOpRef.current !== 0) { return; }
-        batteryConfirmedRef.current = value;
+        if (batteryFlippedRef.current) { return; }
         setLowBatteryPause(value);
       })
       .catch(() => {});
@@ -443,23 +438,13 @@ export default function SettingsScreen() {
   }, [placeNameCountry, setPlaceNameChoice]);
 
   const handleLowBatteryToggle = useCallback((value: boolean) => {
-    const op = ++batteryLatestOpRef.current;
+    batteryFlippedRef.current = true;
     setLowBatteryPause(value);
     // Applies now, not on the next load (KAN-516).
     setBatterySaverEnabled(value);
-    const run = batterySaveChainRef.current.then(async () => {
-      try {
-        await setLowBatteryPausePref(uid, value);
-        batteryConfirmedRef.current = value;
-      } catch {
-        // A newer flip is queued behind this one and will settle the state.
-        if (op !== batteryLatestOpRef.current) { return; }
-        setLowBatteryPause(batteryConfirmedRef.current);
-        setBatterySaverEnabled(batteryConfirmedRef.current);
-      }
-    });
-    batterySaveChainRef.current = run;
-    return run;
+    // KAN-582: each flip is written at once; the phone's copy keeps the last.
+    setLowBatteryPausePref(uid, value)
+      .catch(error => console.warn('[SettingsScreen] low battery sync failed', error));
   }, [uid]);
 
   const handleWifiOnlyDownloadsToggle = useCallback(async (value: boolean) => {

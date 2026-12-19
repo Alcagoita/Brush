@@ -10,6 +10,7 @@ import { deleteTripAreaPlaces } from './habitatCache';
 import type { Trip } from '../types';
 
 export async function forgetTrip(uid: string, trip: Trip): Promise<void> {
-  await deleteTripDoc(uid, trip.id);
+  // KAN-582: the phone's places go first; the trip's delete follows.
   deleteTripAreaPlaces(trip.cacheAreaId); // sync, never throws — see habitatCache.ts
+  await deleteTripDoc(uid, trip.id);
 }

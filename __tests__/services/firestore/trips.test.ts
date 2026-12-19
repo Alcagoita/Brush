@@ -29,6 +29,8 @@ jest.mock('@react-native-firebase/firestore', () => ({
   doc:          (...args: unknown[]) => mockDoc(...args),
 	  addDoc:       (...args: unknown[]) => mockAddDoc(...args),
 	  getDocs:      (...args: unknown[]) => mockGetDocs(...args),
+  // The trip's tasks are read from the phone's copy (KAN-582).
+  getDocsFromCache: (...args: unknown[]) => mockGetDocs(...args),
 	  getDoc:       (...args: unknown[]) => mockGetDoc(...args),
 	  updateDoc:    (...args: unknown[]) => mockUpdateDoc(...args),
 	  deleteDoc:    (...args: unknown[]) => mockDeleteDoc(...args),
@@ -51,6 +53,9 @@ function fakeSnap(docs: Array<{ id: string; data: Record<string, unknown> }>) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockGetDocs.mockResolvedValue({ docs: [] });
+  mockUpdateDoc.mockResolvedValue(undefined);
+  mockDeleteDoc.mockResolvedValue(undefined);
+  mockBatch.commit.mockResolvedValue(undefined);
 });
 
 describe('addTrip', () => {
@@ -253,10 +258,38 @@ describe('trip writes mark Today for a re-read (KAN-507)', () => {
     expect(consumeTasksDirty()).toBe(true);
   });
 
-  it('marks nothing when the delete fails', async () => {
-    mockDeleteDoc.mockRejectedValue(new Error('offline'));
-    await expect(deleteTrip('u1', 'trip-1')).rejects.toThrow('offline');
-    expect(consumeTasksDirty()).toBe(false);
+  it('a refused delete is only logged, and Today reads again', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockDeleteDoc.mockRejectedValue(new Error('permission-denied'));
+    await expect(deleteTrip('u1', 'trip-1')).resolves.toBeUndefined();
+    await Promise.resolve();
+    expect(warn).toHaveBeenCalledWith('[trips] delete sync failed', expect.any(Error));
+    expect(consumeTasksDirty()).toBe(true);
+    warn.mockRestore();
+  });
+});
+
+describe('trip writes finish on the phone (KAN-582)', () => {
+  const never = () => new Promise<void>(() => {});
+
+  it('updateTrip returns before the server answers', async () => {
+    mockUpdateDoc.mockReturnValue(never());
+    await expect(updateTrip('u1', 'trip-1', { expiresAt: 1 })).resolves.toBeUndefined();
+    expect(mockUpdateDoc).toHaveBeenCalledTimes(1);
+  });
+
+  it('deleteTrip returns before the server answers', async () => {
+    mockDeleteDoc.mockReturnValue(never());
+    await expect(deleteTrip('u1', 'trip-1')).resolves.toBeUndefined();
+    expect(mockDeleteDoc).toHaveBeenCalledTimes(1);
+  });
+
+  it('a trip with tasks: the batch is started, not awaited', async () => {
+    mockGetDocs.mockResolvedValue(fakeSnap([{ id: 'a', data: {} }]));
+    mockBatch.commit.mockReturnValue(never());
+    await expect(updateTrip('u1', 'trip-1', { startDate: '2026-08-01' })).resolves.toBeUndefined();
+    await expect(deleteTrip('u1', 'trip-1')).resolves.toBeUndefined();
+    expect(mockBatch.commit).toHaveBeenCalledTimes(2);
   });
 });
 

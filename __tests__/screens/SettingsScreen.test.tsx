@@ -372,32 +372,26 @@ describe('SettingsScreen — KAN-113: LOCATION & BATTERY section', () => {
     expect(screen.getByText("Save battery when it's low")).toBeTruthy();
   });
 
-  it('reverts the low battery toggle when setLowBatteryPausePref rejects', async () => {
+  it('keeps the low battery toggle when the save is refused: the phone is the truth (KAN-582)', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockSetLowBatteryPausePref.mockRejectedValue(new Error('write failed'));
     await renderScreen();
     const toggle = screen.getByLabelText('Save battery when it\'s low toggle');
     await act(async () => {
       fireEvent(toggle, 'valueChange', true);
     });
-    expect(toggle.props.value).toBe(false);
+    expect(toggle.props.value).toBe(true);
+    expect(warn).toHaveBeenCalledWith('[SettingsScreen] low battery sync failed', expect.any(Error));
+    warn.mockRestore();
   });
 
-  it('saves one flip at a time and goes back to what is saved when both fail', async () => {
-    const rejects: (() => void)[] = [];
-    mockSetLowBatteryPausePref.mockImplementation(
-      () => new Promise((_resolve, reject) => { rejects.push(() => reject(new Error('write failed'))); }),
-    );
+  it('writes each flip at once, without waiting for the server (KAN-582)', async () => {
+    mockSetLowBatteryPausePref.mockImplementation(() => new Promise(() => {}));
     await renderScreen();
     const toggle = () => screen.getByLabelText('Save battery when it\'s low toggle');
     await act(async () => { fireEvent(toggle(), 'valueChange', true); });
     await act(async () => { fireEvent(toggle(), 'valueChange', false); });
-    expect(mockSetLowBatteryPausePref).toHaveBeenCalledTimes(1);
-
-    await act(async () => { rejects[0](); });
-    expect(mockSetLowBatteryPausePref).toHaveBeenCalledTimes(2);
-    await act(async () => { rejects[1](); });
-
-    // Nothing was saved, so it is off — not "the opposite of the last try".
+    expect(mockSetLowBatteryPausePref.mock.calls).toEqual([['test-uid', true], ['test-uid', false]]);
     expect(toggle().props.value).toBe(false);
   });
 });
