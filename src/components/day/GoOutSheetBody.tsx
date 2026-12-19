@@ -17,6 +17,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
+import { useNetInfo } from '@react-native-community/netinfo';
 import { useTheme } from '../../theme';
 import { fonts, radius } from '../../theme/tokens';
 import { COPY } from '../../constants/copy';
@@ -111,6 +112,10 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
     notifyMorning, setNotifyMorning, morningOffered, offered, ticked, toggleTick, canSave, save, loadFailed, retryLoad,
   } = goOut;
   const find = useFindWhere();
+  // KAN-626: a new day out needs the place search, so offline the tab says so instead.
+  // Changing a saved day out, or a day whose place is already chosen, still works offline.
+  const net = useNetInfo();
+  const noConnection = (net.isConnected === false || net.isInternetReachable === false) && !goOut.editing && !place;
   // Opened with a place or a prefill (edit, KAN-526): the field is already the answer.
   const [mode, setMode] = useState<Mode>(() => (place || query ? 'know' : 'choose'));
 
@@ -140,13 +145,14 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
   const canBackFromPlace = place != null && !placeLocked && via.current != null && !goOut.editing;
   useEffect(() => {
     if (!onBackChange) { return; }
+    if (noConnection) { onBackChange(null); return; }
     const back = place
       ? (canBackFromPlace ? backFromPlace : null)
       : (mode === 'find' || mode === 'know' ? backToChoices : null);
     onBackChange(back);
     return () => onBackChange(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, place, canBackFromPlace, onBackChange]);
+  }, [mode, place, canBackFromPlace, onBackChange, noConnection]);
 
   // Offline or a server failure: say so, and the place field takes over.
   useEffect(() => {
@@ -181,6 +187,14 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
           style={[styles.retry, { borderColor: palette.line }]}>
           <Text style={[styles.retryLabel, { color: palette.text }]}>{COPY.today.retry}</Text>
         </Pressable>
+      </View>
+    );
+  }
+
+  if (noConnection) {
+    return (
+      <View style={[styles.root, styles.failed]}>
+        <Text testID="go-out-no-connection" style={[styles.failedText, { color: palette.muted }]} accessibilityRole="alert">{COPY.goOut.noConnection}</Text>
       </View>
     );
   }

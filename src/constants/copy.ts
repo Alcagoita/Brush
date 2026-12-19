@@ -523,6 +523,8 @@ const en = {
   goOut: {
     title:       'Where to?',
     placeholder: 'A place you have in mind',
+    /** KAN-626: a new day out offline. The tab comes back by itself when the connection does. */
+    noConnection: "I can't set up a day out without a connection. I'll be ready as soon as you're back online.",
     /** The day, beside the date block, before and after a place (KAN-526). */
     dayToday:    'Today',
     dayTomorrow: 'Tomorrow',
@@ -2152,6 +2154,7 @@ const ptPT: typeof en = {
   goOut: {
     title:       'Para onde?',
     placeholder: 'Um sítio que tens em mente',
+    noConnection: 'Sem ligação, não consigo preparar uma saída. Fico pronto assim que voltares a estar online.',
     dayToday:    'Hoje',
     dayTomorrow: 'Amanhã',
     windowMorning:   'Manhã',
