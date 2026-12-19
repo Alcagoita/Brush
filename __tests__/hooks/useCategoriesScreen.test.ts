@@ -157,7 +157,7 @@ describe('useCategoriesScreen — offline (KAN-582)', () => {
     const { result } = renderHook(() => useCategoriesScreen(UID));
     await act(async () => {});
 
-    act(() => { result.current.handleEdit(CAT as any); });
+    act(() => { result.current.handleEdit(CAT); });
     act(() => { result.current.handleSave({ name: 'Climbing', color: '#ff0000' }); });
 
     expect(result.current.categoriesState).toEqual({
@@ -173,7 +173,7 @@ describe('useCategoriesScreen — offline (KAN-582)', () => {
     const { result } = renderHook(() => useCategoriesScreen(UID));
     await act(async () => {});
 
-    act(() => { result.current.handleEdit(CAT as any); });
+    act(() => { result.current.handleEdit(CAT); });
     await act(async () => { result.current.handleSave({ name: 'Climbing', color: '#ff0000' }); });
 
     expect(result.current.categoriesState).toEqual({

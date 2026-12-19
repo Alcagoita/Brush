@@ -701,3 +701,21 @@ describe('EventKit imports finish on the phone (KAN-582)', () => {
     expect(mockBatchCommit).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('imports never stage what the rules refuse (KAN-582)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGet.mockResolvedValue({ docs: [] });
+    mockBatchCommit.mockResolvedValue(undefined);
+  });
+
+  it('keeps a description to the rules\' 2,000 characters', () => {
+    expect(toDescription('x'.repeat(2500))).toHaveLength(2000);
+  });
+
+  it('the device imports read titles from the phone\'s copy', async () => {
+    mockFetchReminders.mockResolvedValueOnce([{ title: 'Call dentist' }]);
+    await importFromReminders('uid-1');
+    expect(mockGet).toHaveBeenCalledWith({ source: 'cache' });
+  });
+});

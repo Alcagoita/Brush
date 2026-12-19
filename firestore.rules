@@ -442,7 +442,8 @@ service cloud.firestore {
         && validNonEmptyString(data.name, 80)
         && data.color is string
         && data.color.matches('^#[0-9A-Fa-f]{6}$')
-        && validPoiType(data.poi)
+        // KAN-582: a category no longer carries `poi` (KAN-371); a missing key must not refuse it.
+        && validPoiType(data.get('poi', null))
         && data.isBuiltIn == false;
     }
 

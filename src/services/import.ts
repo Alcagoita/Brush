@@ -316,12 +316,17 @@ export function stripHtml(html: string): string {
  * Pass `{ html: true }` for sources whose notes may contain markup
  * (Google Calendar). Plain-text sources (Google Tasks, EventKit) omit it.
  */
+/** The rules' limits on a task (firestore.rules, validTaskData): an import never stages what they refuse. */
+const TITLE_MAX = 500;
+const DESCRIPTION_MAX = 2000;
+
 export function toDescription(
   raw: string | undefined,
   opts: { html?: boolean } = {},
 ): string | undefined {
   if (!raw) { return undefined; }
-  const text = (opts.html ? stripHtml(raw) : raw).trim();
+  // The rules keep a description to 2,000 characters (firestore.rules, validTaskData).
+  const text = (opts.html ? stripHtml(raw) : raw).trim().slice(0, DESCRIPTION_MAX);
   return text || undefined;
 }
 
@@ -331,12 +336,14 @@ export function toDescription(
  * Fetch the set of lowercase titles for all tasks belonging to `uid`.
  * Used by every connector to check for duplicates before writing.
  */
-export async function fetchExistingTitles(uid: string): Promise<Set<string>> {
+export async function fetchExistingTitles(uid: string, fromPhone = false): Promise<Set<string>> {
+  // KAN-582: the device imports read the phone's copy, so they never wait for the server.
+  // An import's doc id comes from its title, so a title this copy lacks lands on the same doc.
   const snapshot = await firestore()
     .collection('users')
     .doc(uid)
     .collection('tasks')
-    .get();
+    .get(fromPhone ? { source: 'cache' } : undefined);
 
   const titles = new Set<string>();
   for (const doc of snapshot.docs) {
@@ -392,7 +399,7 @@ async function _importFromGoogleTasks(uid: string): Promise<ImportResult> {
   const tasksRef = firestore().collection('users').doc(uid).collection('tasks');
 
   for (const item of items) {
-    const title = item.title?.trim();
+    const title = item.title?.trim().slice(0, TITLE_MAX);
     if (!title) { result.skipped++; continue; }
 
     if (isDuplicate(title, existingTitles)) { result.skipped++; continue; }
@@ -461,7 +468,7 @@ async function _importFromGoogleCalendar(uid: string): Promise<ImportResult> {
   const tasksRef = firestore().collection('users').doc(uid).collection('tasks');
 
   for (const item of items) {
-    const title = item.summary?.trim();
+    const title = item.summary?.trim().slice(0, TITLE_MAX);
     if (!title) { result.skipped++; continue; }
 
     if (isDuplicate(title, existingTitles)) { result.skipped++; continue; }
@@ -552,12 +559,12 @@ export async function importFromReminders(uid: string): Promise<ImportResult> {
 
   const result: ImportResult = { imported: 0, skipped: 0, failed: 0, cancelled: 0 };
   const poiCache: ImportPoiCache = new Map();
-  const existingTitles = await fetchExistingTitles(uid);
+  const existingTitles = await fetchExistingTitles(uid, true);
   const batch = firestore().batch();
   const tasksRef = firestore().collection('users').doc(uid).collection('tasks');
 
   for (const item of items) {
-    const title = item.title?.trim();
+    const title = item.title?.trim().slice(0, TITLE_MAX);
     if (!title) { result.skipped++; continue; }
     if (isDuplicate(title, existingTitles)) { result.skipped++; continue; }
 
@@ -620,12 +627,12 @@ export async function importFromCalendar(uid: string): Promise<ImportResult> {
   const result: ImportResult = { imported: 0, skipped: 0, failed: 0, cancelled: 0 };
   const poiCache: ImportPoiCache = new Map();
   const now = new Date();
-  const existingTitles = await fetchExistingTitles(uid);
+  const existingTitles = await fetchExistingTitles(uid, true);
   const batch = firestore().batch();
   const tasksRef = firestore().collection('users').doc(uid).collection('tasks');
 
   for (const item of items) {
-    const title = item.title?.trim();
+    const title = item.title?.trim().slice(0, TITLE_MAX);
     if (!title) { result.skipped++; continue; }
     if (isDuplicate(title, existingTitles)) { result.skipped++; continue; }
 

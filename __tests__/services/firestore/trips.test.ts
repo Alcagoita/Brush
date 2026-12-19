@@ -42,6 +42,7 @@ jest.mock('@react-native-firebase/firestore', () => ({
 	  Timestamp:    { now: jest.fn(() => NOW_TIMESTAMP) },
 	}));
 
+import { act } from '@testing-library/react-native';
 import { addTrip, getTrips, getTrip, updateTrip, deleteTrip } from '../../../src/services/firestore';
 import type { Trip } from '../../../src/types';
 import { __resetTasksDirtyForTests, consumeTasksDirty } from '../../../src/services/taskMutationSignal';
@@ -260,9 +261,13 @@ describe('trip writes mark Today for a re-read (KAN-507)', () => {
 
   it('a refused delete is only logged, and Today reads again', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
-    mockDeleteDoc.mockRejectedValue(new Error('permission-denied'));
+    let refuse: (error: Error) => void = () => {};
+    mockDeleteDoc.mockReturnValue(new Promise<void>((_resolve, reject) => { refuse = reject; }));
     await expect(deleteTrip('u1', 'trip-1')).resolves.toBeUndefined();
-    await Promise.resolve();
+    // Today has already read again after the delete itself.
+    expect(consumeTasksDirty()).toBe(true);
+    expect(consumeTasksDirty()).toBe(false);
+    await act(async () => { refuse(new Error('permission-denied')); });
     expect(warn).toHaveBeenCalledWith('[trips] delete sync failed', expect.any(Error));
     expect(consumeTasksDirty()).toBe(true);
     warn.mockRestore();
