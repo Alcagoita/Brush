@@ -11,6 +11,7 @@ jest.mock('@react-native-firebase/auth/lib/modular', () => ({ getAuth: () => ({ 
 jest.mock('@react-native-firebase/auth', () => ({}));
 
 const mockGetOutings = jest.fn();
+const mockGetSavedOutings = jest.fn();
 const mockGetAllOutingTasks = jest.fn();
 const mockForgetOuting = jest.fn();
 jest.mock('../../src/services/firestore', () => ({
@@ -22,6 +23,7 @@ jest.mock('../../src/services/firestore', () => ({
   getTrips: jest.fn().mockResolvedValue([]),
   Timestamp: { now: () => ({ toMillis: () => 0 }) },
   getOutings: (...a: unknown[]) => mockGetOutings(...a),
+  getSavedOutings: (...a: unknown[]) => mockGetSavedOutings(...a),
   getAllOutingTasks: (...a: unknown[]) => mockGetAllOutingTasks(...a),
   getAllTripTasks: jest.fn().mockResolvedValue([{ id: 'a', tripId: 't1' }, { id: 'b', tripId: 't2' }, { id: 'c', tripId: 't1' }]),
   forgetOuting: (...a: unknown[]) => mockForgetOuting(...a),
@@ -45,6 +47,8 @@ const day = (id: string, date: string, over: Record<string, unknown> = {}) =>
 beforeEach(() => {
   jest.clearAllMocks();
   mockForgetOuting.mockResolvedValue(undefined);
+  // The phone's copy holds nothing unless a test says so (KAN-583).
+  mockGetSavedOutings.mockResolvedValue([]);
 });
 
 it('reads the days and their tasks: waiting ones, memories by year, tasks by day (AC 1, AC 3)', async () => {
@@ -114,4 +118,21 @@ it('groups trip tasks by their trip (KAN-604)', async () => {
   const { result } = renderHook(() => usePlaces());
   await waitFor(() => expect(result.current.tripTasks.t1?.map(t => t.id)).toEqual(['a', 'c']));
   expect(result.current.tripTasks.t2).toHaveLength(1);
+});
+
+it('shows the phone\'s copy at once on the first open, before the server answers (KAN-583)', async () => {
+  const later = addLocalDays(todayISO(), 5)!;
+  mockGetSavedOutings.mockResolvedValue([day('Belém', later)]);
+  mockGetOutings.mockReturnValue(new Promise(() => {}));
+  const { result } = renderHook(() => usePlaces());
+  await waitFor(() => expect(result.current.loading).toBe(false));
+  expect(result.current.waitingDays.map(o => o.id)).toEqual(['Belém']);
+});
+
+it('the server\'s answer replaces the phone\'s copy (KAN-583)', async () => {
+  const later = addLocalDays(todayISO(), 5)!;
+  mockGetSavedOutings.mockResolvedValue([day('Belém', later)]);
+  mockGetOutings.mockResolvedValue([day('Sintra', later)]);
+  const { result } = renderHook(() => usePlaces());
+  await waitFor(() => expect(result.current.waitingDays.map(o => o.id)).toEqual(['Sintra']));
 });

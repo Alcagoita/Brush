@@ -524,8 +524,9 @@ export async function getTasksBrushedOn(uid: string, date: string): Promise<Task
  * completed-task history on every call (the previous getCompletedTasksWithPlace
  * behaviour, unbounded and called on every task toggle).
  */
-export async function getLearnedPlaceCounts(uid: string): Promise<LearnedPlace[]> {
-  const snap = await getDocs(learnedPlaceCountsRef(uid));
+/** KAN-583: `fromPhone` reads only the phone's copy, so a first screen never waits for the server. */
+export async function getLearnedPlaceCounts(uid: string, fromPhone = false): Promise<LearnedPlace[]> {
+  const snap = await (fromPhone ? getDocsFromCache : getDocs)(learnedPlaceCountsRef(uid));
   // KAN-580: counts move by increment and are never deleted by a brush, so a
   // place whose visits were all undone stays at 0 (or below) and is skipped.
   return mapSnapshotDocs<LearnedPlace>(snap, 'placeId')

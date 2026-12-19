@@ -4,6 +4,9 @@ import { getAuth, onAuthStateChanged } from '@react-native-firebase/auth/lib/mod
 import type { FirebaseAuthTypes } from '@react-native-firebase/auth';
 import { setCrashlyticsUser } from '../services/crashlytics';
 
+/** KAN-583: the longest the first screen waits for a fresh sign-in token. */
+export const TOKEN_WAIT_MS = 1_500;
+
 export function useAuth() {
   const [user, setUser] = useState<FirebaseAuthTypes.User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -14,12 +17,14 @@ export function useAuth() {
       // the auth token in its cache by the time any subscription fires.
       // Without this, every subscription on cold-start races the token and
       // produces a PERMISSION_DENIED warning on its first attempt.
-      try {
-        if (newUser) {
-          await newUser.getIdToken();
-        }
-      } catch (err) {
-        console.warn('[useAuth] getIdToken failed', err);
+      // KAN-583: an expired token is refreshed over the network, which offline
+      // or on a dead connection can take long. Wait at most TOKEN_WAIT_MS: the
+      // phone's copy needs no token, and Firestore waits for it on its own.
+      if (newUser) {
+        const token = newUser.getIdToken().catch(err => { console.warn('[useAuth] getIdToken failed', err); });
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([token, new Promise<void>(resolve => { timer = setTimeout(resolve, TOKEN_WAIT_MS); })]);
+        clearTimeout(timer);
       }
 
       setCrashlyticsUser(newUser?.uid ?? null);

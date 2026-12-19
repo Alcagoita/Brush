@@ -37,14 +37,15 @@ export async function addTrip(
 }
 
 /** Fetches every trip for the user. No ordering guarantee beyond Firestore's default. */
-export async function getTrips(uid: string): Promise<Trip[]> {
-  const snap = await getDocs(tripsRef(uid));
+/** KAN-583: `fromPhone` reads only the phone's copy, so a first screen never waits for the server. */
+export async function getTrips(uid: string, fromPhone = false): Promise<Trip[]> {
+  const snap = await (fromPhone ? getDocsFromCache : getDocs)(tripsRef(uid));
   return mapSnapshotDocs<Trip>(snap);
 }
 
 /** Every task that belongs to some trip, in one read (Places → Trips, KAN-604). */
-export async function getAllTripTasks(uid: string): Promise<Task[]> {
-  const snap = await getDocs(query(tasksRef(uid), where('tripId', '!=', null)));
+export async function getAllTripTasks(uid: string, fromPhone = false): Promise<Task[]> {
+  const snap = await (fromPhone ? getDocsFromCache : getDocs)(query(tasksRef(uid), where('tripId', '!=', null)));
   return mapSnapshotDocs<Task>(snap);
 }
 

@@ -178,8 +178,9 @@ export async function forgetOuting(uid: string, outingId: string): Promise<void>
 }
 
 /** Every task that belongs to some day, in one read (Places → Trips, KAN-417). */
-export async function getAllOutingTasks(uid: string): Promise<Task[]> {
-  const snap = await getDocs(query(tasksRef(uid), where('outingId', '!=', null)));
+/** KAN-583: `fromPhone` reads only the phone's copy, so a first screen never waits for the server. */
+export async function getAllOutingTasks(uid: string, fromPhone = false): Promise<Task[]> {
+  const snap = await (fromPhone ? getDocsFromCache : getDocs)(query(tasksRef(uid), where('outingId', '!=', null)));
   return mapSnapshotDocs<Task>(snap).map(normalizeLegacyTaskPoi);
 }
 

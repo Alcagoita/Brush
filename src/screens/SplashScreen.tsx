@@ -50,6 +50,7 @@ import {
   getTrips,
   getUser,
   getUserPreferences,
+  getSavedActiveTasks,
   loadLearnedKeywords,
 } from '../services/firestore';
 import { getIncomingSharedTasks } from '../services/sharing';
@@ -83,6 +84,13 @@ const MAX_WAIT_AFTER_READY_MS = 4_000;
  * the Today screen does its own fetch and shows an error/retry if needed.
  */
 const BOOT_HARD_TIMEOUT_MS = 8_000;
+
+/**
+ * KAN-583: once the phone's own copy of the tasks is read, the server gets
+ * this long to answer too. After it the splash goes on, and Today shows the
+ * phone's copy (KAN-611) and refreshes when the server answers.
+ */
+const SERVER_GRACE_MS = 1_500;
 
 // ─── Easings ──────────────────────────────────────────────────────────────────
 
@@ -366,6 +374,16 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
     backfillLearnedPlaceCounts(uid)
       .then(() => tidyBrushedTasks(uid))
       .catch(err => console.warn('[SplashScreen] brushed tasks tidy-up failed (non-critical)', err));
+    // KAN-583: never wait long for the server once the phone's copy is in hand.
+    // A splash that left early hands no boot data to Today, which reads its own.
+    let leftEarly = false;
+    let graceTimer: ReturnType<typeof setTimeout> | undefined;
+    getSavedActiveTasks(uid)
+      .then(() => {
+        if (cancelled) { return; }
+        graceTimer = setTimeout(() => { leftEarly = true; markReady(); }, SERVER_GRACE_MS);
+      })
+      .catch(() => {});
     // Resolve stale tasks into today's in-memory list before loading the
     // screen, but do not make splash navigation wait for their Firestore
     // write. ensureCurrentDay keeps the per-device local-day behaviour and
@@ -398,6 +416,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         mallSnapshotResult,
       ]) => {
         if (cancelled) { return; }
+        clearTimeout(graceTimer);
 
         if (tasksResult.status === 'rejected') { console.warn('[SplashScreen] ensureCurrentDay failed (non-critical)', tasksResult.reason); }
         if (userDataResult.status === 'rejected') { console.warn('[SplashScreen] getUser failed (non-critical)', userDataResult.reason); }
@@ -428,19 +447,22 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         const mallSnapshot = mallSnapshotResult.status === 'fulfilled' ? mallSnapshotResult.value : null;
         setHomeLocation(userData?.home ?? null);
 
-        useAppStore.getState().setBootData({
-          ownerUid: uid,
-          tasks,
-          userData,
-          customCategories: categories,
-          totalPoints,
-          sharedInbox,
-          socialUnreadCount,
-          userPrefs,
-          poiPrefsMap,
-          trips,
-          mallSnapshot,
-        });
+        // Today already read its own list when the splash left early.
+        if (!leftEarly) {
+          useAppStore.getState().setBootData({
+            ownerUid: uid,
+            tasks,
+            userData,
+            customCategories: categories,
+            totalPoints,
+            sharedInbox,
+            socialUnreadCount,
+            userPrefs,
+            poiPrefsMap,
+            trips,
+            mallSnapshot,
+          });
+        }
         markReady();
 
         // Trip areas (KAN-234): app is foreground-only (KAN-231), so the
@@ -467,7 +489,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         // Data failed — proceed anyway; Today screen will retry its own fetch.
         markReady();
       });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; clearTimeout(graceTimer); };
   }, [authLoading, user, markReady]);
 
   // ── Boot safety net ────────────────────────────────────────────────────────

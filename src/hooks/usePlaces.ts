@@ -18,7 +18,7 @@ import '@react-native-firebase/auth';
 import {
   getTaughtPlaces, addTaughtPlace, removeTaughtPlace,
   getLearnedPlaceCounts, removeLearnedBrand, getTrips, Timestamp,
-  getOutings, getAllOutingTasks, getAllTripTasks, forgetOuting as forgetOutingDoc,
+  getOutings, getSavedOutings, getAllOutingTasks, getAllTripTasks, forgetOuting as forgetOutingDoc,
 } from '../services/firestore';
 import { taughtPlaceId, type TaughtPlace } from '../services/firestore/taughtPlaces';
 import { computeLearnedPlaces } from '../services/learnedPlaces';
@@ -95,27 +95,42 @@ export function usePlaces(): PlacesState {
     if (!hasLoadedRef.current) { setLoading(true); } // spinner only on first load, not on every focus refetch
     // Settle each read independently: one collection failing (e.g. a rules gap)
     // must not blank the other lists.
-    const [taughtRes, countsRes, tripsRes, outingsRes, outingTasksRes, tripTasksRes] = await Promise.allSettled([
-      getTaughtPlaces(uid),
-      getLearnedPlaceCounts(uid),
-      getTrips(uid),
-      getOutings(uid),
-      getAllOutingTasks(uid),
-      getAllTripTasks(uid),
+    const read = (fromPhone: boolean) => Promise.allSettled([
+      getTaughtPlaces(uid, fromPhone),
+      getLearnedPlaceCounts(uid, fromPhone),
+      getTrips(uid, fromPhone),
+      fromPhone ? getSavedOutings(uid) : getOutings(uid),
+      getAllOutingTasks(uid, fromPhone),
+      getAllTripTasks(uid, fromPhone),
     ]);
+    const apply = (results: Awaited<ReturnType<typeof read>>, warn: boolean) => {
+      const [taughtRes, countsRes, tripsRes, outingsRes, outingTasksRes, tripTasksRes] = results;
+      if (taughtRes.status === 'fulfilled') { setTaught(taughtRes.value); }
+      else if (warn) { console.warn('[usePlaces] taught places load failed', taughtRes.reason); }
+      if (countsRes.status === 'fulfilled') { setLearned(computeLearnedPlaces(countsRes.value)); }
+      else if (warn) { console.warn('[usePlaces] learned places load failed', countsRes.reason); }
+      if (tripsRes.status === 'fulfilled') { setTrips(tripsRes.value); }
+      else if (warn) { console.warn('[usePlaces] trips load failed', tripsRes.reason); }
+      if (outingsRes.status === 'fulfilled') { setOutings(outingsRes.value.filter(o => !forgotten.current.has(o.id))); }
+      else if (warn) { console.warn('[usePlaces] days load failed', outingsRes.reason); }
+      if (outingTasksRes.status === 'fulfilled') { setOutingTasks(outingTasksRes.value); }
+      else if (warn) { console.warn('[usePlaces] day lines load failed', outingTasksRes.reason); }
+      if (tripTasksRes.status === 'fulfilled') { setAllTripTasks(tripTasksRes.value); }
+      else if (warn) { console.warn('[usePlaces] trip things load failed', tripTasksRes.reason); }
+    };
+    // KAN-583: the first open shows the phone's copy at once; the server's answer follows.
+    let serverAnswered = false;
+    if (!hasLoadedRef.current) {
+      read(true).then(phone => {
+        if (uidRef.current !== uid || serverAnswered) { return; }
+        apply(phone, false);
+        setLoading(false);
+      }).catch(() => {});
+    }
+    const server = await read(false);
+    serverAnswered = true;
     if (uidRef.current !== uid) { return; }
-    if (taughtRes.status === 'fulfilled') { setTaught(taughtRes.value); }
-    else { console.warn('[usePlaces] taught places load failed', taughtRes.reason); }
-    if (countsRes.status === 'fulfilled') { setLearned(computeLearnedPlaces(countsRes.value)); }
-    else { console.warn('[usePlaces] learned places load failed', countsRes.reason); }
-    if (tripsRes.status === 'fulfilled') { setTrips(tripsRes.value); }
-    else { console.warn('[usePlaces] trips load failed', tripsRes.reason); }
-    if (outingsRes.status === 'fulfilled') { setOutings(outingsRes.value.filter(o => !forgotten.current.has(o.id))); }
-    else { console.warn('[usePlaces] days load failed', outingsRes.reason); }
-    if (outingTasksRes.status === 'fulfilled') { setOutingTasks(outingTasksRes.value); }
-    else { console.warn('[usePlaces] day lines load failed', outingTasksRes.reason); }
-    if (tripTasksRes.status === 'fulfilled') { setAllTripTasks(tripTasksRes.value); }
-    else { console.warn('[usePlaces] trip things load failed', tripTasksRes.reason); }
+    apply(server, true);
     hasLoadedRef.current = true;
     setLoading(false);
   }, [uid]);
