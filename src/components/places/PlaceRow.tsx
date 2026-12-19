@@ -59,7 +59,8 @@ export default function PlaceRow({ place, palette, onRemove, onOpenCloseBy }: {
 }
 
 const styles = StyleSheet.create({
-  press: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  // The row's own vertical padding moves inside, so the target is the full row (≥ 44).
+  press: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, marginVertical: -14, paddingVertical: 14 },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   title: { flexShrink: 1 },
   // The Lantern's dot (KAN-509), inline after the name.

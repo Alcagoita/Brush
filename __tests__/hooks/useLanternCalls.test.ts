@@ -89,6 +89,24 @@ describe('a favourite close by', () => {
     expect(again.result.current.favourite).toBeNull();
   });
 
+  it('ends when its branch closes, with nobody moving (KAN-620)', () => {
+    jest.useFakeTimers();
+    try {
+      const at = new Date();
+      at.setHours(10, 0, 0, 0);
+      jest.setSystemTime(at);
+      mockQueryCache.mockReturnValue({ cafe: [{ placeId: 'p', name: 'Café Marés', lat: 0, lng: 0, distanceMeters: 200, openMin: 480, closeMin: 630 }] });
+      const { result } = renderHook(() => useLanternCalls(base));
+      expect(result.current.favourite?.closeMin).toBe(630);
+      act(() => { jest.advanceTimersByTime(29 * 60_000); });
+      expect(result.current.favourite).not.toBeNull();
+      act(() => { jest.advanceTimersByTime(2 * 60_000); });
+      expect(result.current.favourite).toBeNull();
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('gone once it stops holding, and not back the same day', () => {
     const { result, rerender } = renderHook((p: typeof base) => useLanternCalls(p), { initialProps: base });
     expect(result.current.favourite).not.toBeNull();

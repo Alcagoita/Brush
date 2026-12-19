@@ -20,7 +20,7 @@ jest.mock('../../src/services/analytics', () => ({ logTap: (...args: unknown[]) 
 const mockRoute = jest.fn();
 jest.mock('../../src/services/maps', () => ({ openMultiStopDirections: (...args: unknown[]) => mockRoute(...args) }));
 
-const FAV = { key: 'cafe starbucks', name: 'Starbucks', poiType: 'cafe', lat: 38.71, lng: -9.11 };
+const FAV = { key: 'cafe starbucks', name: 'Starbucks', poiType: 'cafe', lat: 38.71, lng: -9.11, closeMin: null };
 
 describe('FavouriteNearSheet', () => {
   beforeEach(() => {
@@ -53,11 +53,15 @@ describe('FavouriteNearSheet', () => {
     expect(mockLogTap).toHaveBeenCalledWith('favourite_near_route');
   });
 
-  it('says so when Maps cannot open', async () => {
+  it('says so when Maps cannot open, stepping aside so the message is seen', async () => {
     mockRoute.mockRejectedValue(new Error('no app'));
-    render(<FavouriteNearSheet favourite={FAV} onClose={jest.fn()} onNotToday={jest.fn()} />);
+    const onClose = jest.fn();
+    const onNotToday = jest.fn();
+    render(<FavouriteNearSheet favourite={FAV} onClose={onClose} onNotToday={onNotToday} />);
     fireEvent.press(screen.getByTestId('favourite-near-route'));
     await waitFor(() => expect(useToastStore.getState().message).toBe(COPY.itineraryOptionsScreen.mapsOpenFailed));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(onNotToday).not.toHaveBeenCalled();
   });
 
   it('"Not today" ends the call', () => {

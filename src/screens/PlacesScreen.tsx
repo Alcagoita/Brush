@@ -57,9 +57,10 @@ export default function PlacesScreen() {
   // KAN-620 — the favourite the Lantern is calling about, from Today (no location here).
   const closeBy = useFavouriteCallStore(state => state.favourite);
   const dismissCloseBy = useFavouriteCallStore(state => state.dismiss);
-  const [closeBySheetOpen, setCloseBySheetOpen] = useState(false);
-  // A call that ended takes its sheet with it; the next one starts closed.
-  useEffect(() => { if (!closeBy) { setCloseBySheetOpen(false); } }, [closeBy]);
+  // The sheet belongs to the call that opened it: ended or replaced, it closes.
+  const [closeBySheetKey, setCloseBySheetKey] = useState<string | null>(null);
+  const closeByKey = closeBy?.key ?? null;
+  useEffect(() => { setCloseBySheetKey(key => (key === closeByKey ? key : null)); }, [closeByKey]);
   // A trip screen that returns here names the tab; this screen may already be open.
   useEffect(() => {
     if (route.params?.tab) { setTab(route.params.tab); }
@@ -98,8 +99,8 @@ export default function PlacesScreen() {
               onTeach={() => setTeaching(true)}
               onRemoveFavourite={removePlace}
               onRemoveUsual={removeUsual}
-              closeByKey={closeBy?.key ?? null}
-              onOpenCloseBy={() => { logTap('favourite_near_open', { from: 'places' }); setCloseBySheetOpen(true); }}
+              closeByKey={closeByKey}
+              onOpenCloseBy={() => { logTap('favourite_near_open', { from: 'places' }); setCloseBySheetKey(closeByKey); }}
             />
           ) : (
             <TripsTab
@@ -121,9 +122,9 @@ export default function PlacesScreen() {
       <NewTaskSheetHost uid={uid} customCategories={categories} onTaskAdded={() => { void refresh(); }} />
 
       <FavouriteNearSheet
-        favourite={closeBySheetOpen ? closeBy : null}
-        onClose={() => setCloseBySheetOpen(false)}
-        onNotToday={() => { setCloseBySheetOpen(false); dismissCloseBy(); }}
+        favourite={closeBy && closeBy.key === closeBySheetKey ? closeBy : null}
+        onClose={() => setCloseBySheetKey(null)}
+        onNotToday={() => { setCloseBySheetKey(null); dismissCloseBy(); }}
       />
 
       <TeachSheet

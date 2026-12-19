@@ -33,6 +33,8 @@ export default function FavouriteNearSheet({ favourite, onClose, onNotToday }: {
     logTap('favourite_near_route');
     // From where the phone is now: Maps knows that better than our last search.
     openMultiStopDirections(null, [{ lat: favourite.lat, lng: favourite.lng }]).catch(() => {
+      // The Modal sits over the app's toast: step aside so the message is seen.
+      onClose();
       useToastStore.getState().showToast(COPY.itineraryOptionsScreen.mapsOpenFailed);
     });
   };

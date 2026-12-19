@@ -81,13 +81,28 @@ export function useLanternCalls(input: {
   const [shownOn, setShownOn] = useState<Record<string, string>>(() => readPrompt(shownKey, {}));
   useEffect(() => { setShownOn(readPrompt(shownKey, {})); }, [shownKey]);
   const [activeKey, setActiveKey] = useState<string | null>(null);
+  // KAN-620 — a call that lasts must end when its branch closes, even with
+  // nobody moving: one timer to that minute, never a poll.
+  const [clock, setClock] = useState(0);
 
   const favourite = useMemo(
     () => (uid ? resolveFavouriteNear({
       lantern, areaNotice, favourites: places.taught, inReach, nearby, shownOn, activeKey, today, now: new Date(),
     }) : null),
-    [uid, lantern, areaNotice, places.taught, inReach, nearby, shownOn, activeKey, today],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- clock re-reads the time
+    [uid, lantern, areaNotice, places.taught, inReach, nearby, shownOn, activeKey, today, clock],
   );
+  const closeKey = favourite?.key ?? null;
+  const closeMin = favourite?.closeMin ?? null;
+  useEffect(() => {
+    if (closeKey == null || closeMin == null) { return; }
+    const now = new Date();
+    const closes = new Date(now);
+    closes.setHours(0, closeMin, 0, 0);
+    if (closes <= now) { return; }
+    const timer = setTimeout(() => setClock(c => c + 1), closes.getTime() - now.getTime() + 1000);
+    return () => clearTimeout(timer);
+  }, [closeKey, closeMin, clock]);
 
   useEffect(() => {
     if (!favourite) {

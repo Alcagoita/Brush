@@ -58,6 +58,9 @@ jest.mock('@react-native-firebase/auth/lib/modular', () => ({ getAuth: () => ({ 
 jest.mock('../../src/services/firestore', () => ({ getCategories: jest.fn().mockResolvedValue([]) }));
 
 import PlacesScreen from '../../src/screens/PlacesScreen';
+import { act } from '@testing-library/react-native';
+import { useFavouriteCallStore } from '../../src/store/favouriteCallStore';
+import { brandKey } from '../../src/services/places';
 import { useNewTaskSheetStore } from '../../src/store/newTaskSheetStore';
 import * as dialog from '../../src/services/dialog';
 
@@ -290,5 +293,35 @@ describe('PlacesScreen — days out in the Trips tab (KAN-417)', () => {
     goToTrips();
     expect(screen.getByText("Tell me where you're going and I'll get to know it first.")).toBeTruthy();
     expect(screen.getByText(COPY.places.tripsAddAction)).toBeTruthy();
+  });
+});
+
+describe('PlacesScreen — the favourite close by (KAN-620)', () => {
+  const call = (name: string) => ({ key: brandKey('cafe', name), name, poiType: 'cafe', lat: 1, lng: 2, closeMin: null });
+  beforeEach(() => {
+    mockReturn = makeState({ favourites: [
+      { poiType: 'cafe', name: 'Starbucks', taught: true, id: 'a' },
+      { poiType: 'cafe', name: 'Delta', taught: true, id: 'b' },
+    ] });
+  });
+  afterEach(() => { act(() => useFavouriteCallStore.getState().publish(null, () => {})); });
+
+  it('opens the sheet for the call, and a different call takes it away', () => {
+    act(() => useFavouriteCallStore.getState().publish(call('Starbucks'), jest.fn()));
+    render(<PlacesScreen />);
+    fireEvent.press(screen.getByTestId('place-row-close-by'));
+    expect(screen.getByTestId('favourite-near-sheet')).toBeTruthy();
+    act(() => useFavouriteCallStore.getState().publish(call('Delta'), jest.fn()));
+    expect(screen.queryByTestId('favourite-near-sheet')).toBeNull();
+  });
+
+  it('"Not today" ends the call it was opened for', () => {
+    const dismiss = jest.fn();
+    act(() => useFavouriteCallStore.getState().publish(call('Starbucks'), dismiss));
+    render(<PlacesScreen />);
+    fireEvent.press(screen.getByTestId('place-row-close-by'));
+    fireEvent.press(screen.getByTestId('favourite-near-not-today'));
+    expect(dismiss).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('favourite-near-sheet')).toBeNull();
   });
 });

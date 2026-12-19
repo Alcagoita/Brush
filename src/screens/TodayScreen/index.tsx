@@ -344,21 +344,25 @@ export default function TodayScreen() {
   // KAN-620 — the favourite the Lantern is calling about, shared with Places
   // I know, and its sheet. The sheet closes by itself when the call ends.
   const favouriteCall = lanternNotice === 'favouriteNear' ? lanternCalls.favourite : null;
-  const [favouriteSheetOpen, setFavouriteSheetOpen] = useState(false);
+  // The sheet belongs to the call that opened it: a call that ends or is
+  // replaced takes its sheet with it, and the next one starts closed.
+  const [favouriteSheetKey, setFavouriteSheetKey] = useState<string | null>(null);
   const notTodayFavourite = useCallback(() => {
-    setFavouriteSheetOpen(false);
+    setFavouriteSheetKey(null);
     dismissFavourite();
   }, [dismissFavourite]);
+  const favouriteCallKey = favouriteCall?.key ?? null;
   useEffect(() => {
     useFavouriteCallStore.getState().publish(favouriteCall, notTodayFavourite);
-    // A call that ended takes its sheet with it; the next one starts closed.
-    if (!favouriteCall) { setFavouriteSheetOpen(false); }
   }, [favouriteCall, notTodayFavourite]);
+  useEffect(() => {
+    setFavouriteSheetKey(key => (key === favouriteCallKey ? key : null));
+  }, [favouriteCallKey]);
   useEffect(() => () => { useFavouriteCallStore.getState().publish(null, () => {}); }, []);
   const openFavouriteSheet = useCallback(() => {
     logTap('favourite_near_open', { from: 'lantern' });
-    setFavouriteSheetOpen(true);
-  }, []);
+    setFavouriteSheetKey(favouriteCallKey);
+  }, [favouriteCallKey]);
   const onLanternPress = useCallback(() => {
     // Unset's pill points at the home-address flow; in every other state the
     // whole light opens Places (KAN-304, KAN-508).
@@ -871,8 +875,8 @@ export default function TodayScreen() {
       )}
 
       <FavouriteNearSheet
-        favourite={favouriteSheetOpen ? favouriteCall : null}
-        onClose={() => setFavouriteSheetOpen(false)}
+        favourite={favouriteCall && favouriteCall.key === favouriteSheetKey ? favouriteCall : null}
+        onClose={() => setFavouriteSheetKey(null)}
         onNotToday={notTodayFavourite}
       />
 
