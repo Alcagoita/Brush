@@ -50,6 +50,8 @@ import {
 import COUNTRY_LANGUAGES from './countryLanguages.json';
 import brandDictionary from '../../src/constants/brandDictionary.json';
 import financialServiceKindDictionary from '../../src/constants/financialServiceKindDictionary.json';
+import restaurantFoodDictionary from '../../src/constants/restaurantFoodDictionary.json';
+import storeSubtypeDictionary from '../../src/constants/storeSubtypeDictionary.json';
 
 // Re-exported (not just imported) — the Workers runtime resolves the
 // `durable_objects` binding's `class_name` against this module's exports,
@@ -780,8 +782,18 @@ const MAX_NEARBY_LIMIT_PER_TYPE = 50;
 
 // KAN-344 groups (pizza/asian/…) resolve from raw category labels at query
 // time. KAN-362 reuses this exact allowlist for community submissions.
-const SUBTYPE_FILTERS: Record<string, { dimension: string; values: readonly string[] }> = {
-  ...MANUAL_SUBTYPE_FILTERS,
+// KAN-614: the subtypes a nearby request may filter by come from the same
+// dictionaries the app builds its requests from, so the two ends always agree.
+// A value the app can send and this list refused failed the whole batch.
+export const SUBTYPE_FILTERS: Record<string, { dimension: string; values: readonly string[] }> = {
+  restaurant: {
+    dimension: 'food_cuisine',
+    values: Object.keys(restaurantFoodDictionary),
+  },
+  store: {
+    dimension: 'store_kind',
+    values: Object.keys(storeSubtypeDictionary).filter(value => value !== 'any'),
+  },
   financial_service: {
     dimension: 'financial_service_kind',
     values: Object.keys(financialServiceKindDictionary),
