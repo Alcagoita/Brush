@@ -2136,7 +2136,7 @@ const ptPT: typeof en = {
     near: (names: string[], more: number) => {
       const all = more > 0 ? [...names, `mais ${more}`] : names;
       const list = all.length === 1 ? all[0] : `${all.slice(0, -1).join(', ')} e ${all[all.length - 1]}`;
-      return `Passaste perto daqui: ${list}.`;
+      return `Passaste perto de: ${list}.`;
     },
     question:       'Mais alguma coisa de hoje?',
     questionOn:     (weekday: string) => `Mais alguma coisa de ${weekday.toLocaleLowerCase('pt-PT')}?`,

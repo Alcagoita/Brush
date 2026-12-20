@@ -508,7 +508,7 @@ describe('KAN-574 copy — no preposition before a place name', () => {
     ['tripSuggestion.cardLine', c => c.tripSuggestion.cardLine('Porto', '12'), 'Off to Porto on 12? I can learn it before you go.', 'Porto, no dia 12? Posso aprender o sítio antes de saíres.'],
     ['tripSuggestion.cardA11y', c => c.tripSuggestion.cardA11y('Porto', '12'), 'Off to Porto on 12? I can learn it before you go — tap to set it up', 'Porto, no dia 12? Posso aprender o sítio antes de saíres — toca para configurar'],
     ['dayLive.leftQuestion', c => c.dayLive.leftQuestion('Porto'), "Looks like you've left Porto. Is that the day?", 'Porto: parece que já saíste. Acabou o dia por lá?'],
-    ['dayMemory.near', c => c.dayMemory.near(['Porto'], 0), 'You were near: Porto.', 'Passaste perto daqui: Porto.'],
+    ['dayMemory.near', c => c.dayMemory.near(['Porto'], 0), 'You were near: Porto.', 'Passaste perto de: Porto.'],
     ['reachLine', c => c.goOut.find.reachLine(5, 0, 'Porto', false), 'Up to about 5 km from Porto', 'Porto, até cerca de 5 km à volta'],
     ['reachLine between', c => c.goOut.find.reachLine(25, 15, 'Porto', true), 'Between about 15 and 25 km from Porto, as far as I look', 'Porto, entre cerca de 15 e 25 km à volta, o mais longe que procuro'],
   ];
