@@ -39,6 +39,8 @@ import {
 } from '../services/firestore';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { COPY } from '../constants/copy';
+import { connectionMessage, onlineOnly } from '../services/connection';
+import { useToastStore } from '../store/toastStore';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'ContactSuggestions'>;
 
@@ -99,18 +101,22 @@ export default function ContactSuggestionsScreen() {
     if (following.has(match.uid)) { return; }
     setFollowingInProgress(prev => new Set(prev).add(match.uid));
     try {
-      const currentUserData = await getUser(currentUid);
-      await followUser(
-        currentUid,
-        currentUserData?.username ?? '',
-        currentAuth?.displayName ?? '',
-        match.uid,
-        match.username ?? '',
-        match.displayName,
-      );
+      await onlineOnly(async () => {
+        const currentUserData = await getUser(currentUid);
+        await followUser(
+          currentUid,
+          currentUserData?.username ?? '',
+          currentAuth?.displayName ?? '',
+          match.uid,
+          match.username ?? '',
+          match.displayName,
+        );
+      });
       setFollowed(prev => new Set(prev).add(match.uid));
     } catch (e) {
       console.warn('[ContactSuggestions] follow failed', e);
+      const message = connectionMessage(e);
+      if (message) { useToastStore.getState().showToast(message); }
     } finally {
       setFollowingInProgress(prev => { const n = new Set(prev); n.delete(match.uid); return n; });
     }

@@ -42,6 +42,14 @@ import {
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { SharedTask, InboxEntry } from '../types';
 import { COPY } from '../constants/copy';
+import { connectionMessage, onlineOnly } from '../services/connection';
+import { useToastStore } from '../store/toastStore';
+
+/** KAN-584: a toast for a connection error; other errors stay as before. */
+function showConnectionMessage(err: unknown): void {
+  const message = connectionMessage(err);
+  if (message) { useToastStore.getState().showToast(message); }
+}
 import { relativeTime, toDateSafe } from '../utils/date';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'SharedTaskInbox'>;
@@ -86,17 +94,18 @@ function FollowRow({ entry, currentUid, currentUsername, currentName, palette, o
     if (followingBack || alreadyFollowing) { return; }
     setFollowingBack(true);
     try {
-      await followUser(
+      await onlineOnly(() => followUser(
         currentUid,
         currentUsername,
         currentName,
         entry.fromUid,
         entry.fromUsername,
         entry.fromDisplayName,
-      );
+      ));
       setAlreadyFollowing(true);
     } catch (err) {
       console.warn('[Notifications] follow back failed', err);
+      showConnectionMessage(err);
     } finally {
       setFollowingBack(false);
     }
@@ -178,10 +187,11 @@ function SharedTaskRow({
     if (following || !item.sentBy) { return; }
     setFollowing(true);
     try {
-      await followUser(currentUid, currentUsername, currentName, item.sentBy, item.sentByUsername ?? '', item.sentByName);
+      await onlineOnly(() => followUser(currentUid, currentUsername, currentName, item.sentBy!, item.sentByUsername ?? '', item.sentByName));
       setFollowed(true);
     } catch (e) {
       console.warn('[Notifications] follow failed', e);
+      showConnectionMessage(e);
     } finally {
       setFollowing(false);
     }
@@ -285,8 +295,15 @@ export default function SharedTaskInboxScreen() {
     );
   }, [currentUid]);
 
-  const handleAccept  = useCallback(async (item: SharedTask) => { await acceptSharedTask(currentUid, item); }, [currentUid]);
-  const handleDecline = useCallback(async (item: SharedTask) => { await declineSharedTask(currentUid, item.id); }, [currentUid]);
+  // KAN-584: online only. The row resets on a throw; the reason is shown here.
+  const handleAccept = useCallback(async (item: SharedTask) => {
+    try { await onlineOnly(() => acceptSharedTask(currentUid, item)); }
+    catch (err) { showConnectionMessage(err); throw err; }
+  }, [currentUid]);
+  const handleDecline = useCallback(async (item: SharedTask) => {
+    try { await onlineOnly(() => declineSharedTask(currentUid, item.id)); }
+    catch (err) { showConnectionMessage(err); throw err; }
+  }, [currentUid]);
 
   // Merge and sort all events newest first
   const feedItems: FeedItem[] = [

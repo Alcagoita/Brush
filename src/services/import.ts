@@ -19,6 +19,7 @@
  *   is incremented in ImportResult.skipped.
  */
 
+import { isOffline, NeedsConnectionError } from './connection';
 import firestore from '@react-native-firebase/firestore';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import { Linking, Platform } from 'react-native';
@@ -146,6 +147,7 @@ export const RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const;
  *   - Cancellation is handled separately (result.cancelled, not a throw)
  */
 function isNonRetryable(err: unknown): boolean {
+  if (err instanceof NeedsConnectionError) { return true; }
   if (err instanceof Error && /Google API error (401|403)/.test(err.message)) {
     return true;
   }
@@ -371,6 +373,8 @@ export function isDuplicate(title: string, existingTitles: Set<string>): boolean
  * maps them to Brush tasks, skips duplicates, and writes to Firestore.
  */
 export async function importFromGoogleTasks(uid: string): Promise<ImportResult> {
+  // KAN-584: Google is only reachable online; offline, say so before signing in.
+  if (await isOffline()) { throw new NeedsConnectionError(false); }
   try { return await _importFromGoogleTasks(uid); }
   catch (err) {
     if (isGoogleSignInCancelled(err)) { return CANCELLED_RESULT; }
@@ -433,7 +437,8 @@ async function _importFromGoogleTasks(uid: string): Promise<ImportResult> {
     }
   }
 
-  await batch.commit();
+  // KAN-584: what Google gave is in hand; the phone keeps it and the server gets it when it can.
+  batch.commit().catch(error => console.warn('[import] sync failed', error));
   markTasksDirty();
   return result;
 }
@@ -445,6 +450,8 @@ async function _importFromGoogleTasks(uid: string): Promise<ImportResult> {
  * skips all-day events more than 30 days out and duplicates, writes to Firestore.
  */
 export async function importFromGoogleCalendar(uid: string): Promise<ImportResult> {
+  // KAN-584: Google is only reachable online; offline, say so before signing in.
+  if (await isOffline()) { throw new NeedsConnectionError(false); }
   try { return await _importFromGoogleCalendar(uid); }
   catch (err) {
     if (isGoogleSignInCancelled(err)) { return CANCELLED_RESULT; }
@@ -508,7 +515,8 @@ async function _importFromGoogleCalendar(uid: string): Promise<ImportResult> {
     }
   }
 
-  await batch.commit();
+  // KAN-584: what Google gave is in hand; the phone keeps it and the server gets it when it can.
+  batch.commit().catch(error => console.warn('[import] sync failed', error));
   markTasksDirty();
   return result;
 }

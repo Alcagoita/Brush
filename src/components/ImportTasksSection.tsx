@@ -26,6 +26,7 @@ import { useTheme } from '../theme';
 import { spacing, radius as radii } from '../theme/tokens';
 import { ImportResult } from '../types';
 import { COPY } from '../constants/copy';
+import { connectionMessage } from '../services/connection';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -131,7 +132,7 @@ function ImportRow({ source, uid, palette }: RowProps) {
       if (generationRef.current !== generation) { return; }
       const isTimeout = err instanceof Error && err.message === IMPORT_TIMEOUT_ERROR;
       console.warn('[ImportTasksSection] connector error', err);
-      setState({ status: 'error', message: isTimeout ? ERROR_TIMEOUT : ERROR_GENERAL });
+      setState({ status: 'error', message: connectionMessage(err) ?? (isTimeout ? ERROR_TIMEOUT : ERROR_GENERAL) });
       fadeIn();
     }
   }, [state.status, source, uid, fadeIn]);

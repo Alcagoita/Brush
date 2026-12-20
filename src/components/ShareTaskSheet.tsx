@@ -33,6 +33,7 @@ import { getScreenKeyboardAvoidingBehavior } from '../utils/keyboardAvoiding';
 import { findUserByEmail, sendSharedTask, UserSummary } from '../services/sharing';
 import { Task } from '../types';
 import { COPY } from '../constants/copy';
+import { connectionMessage, onlineOnly } from '../services/connection';
 import { CheckIcon } from './AppIcon';
 import { logTap } from '../services/analytics';
 
@@ -114,17 +115,17 @@ export default function ShareTaskSheet({
 
     setSendState({ status: 'sending' });
     try {
-      await sendSharedTask({
+      await onlineOnly(() => sendSharedTask({
         senderUid,
         senderName,
         recipientUid:  user.uid,
         recipientName: user.displayName,
         task,
-      });
+      }));
       logTap('share_task');
       setSendState({ status: 'sent', recipientName: user.displayName });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : COPY.shareTaskSheet.sendFailedDefault;
+      const msg = connectionMessage(err) ?? (err instanceof Error ? err.message : COPY.shareTaskSheet.sendFailedDefault);
       setSendState({ status: 'error', message: msg });
     }
   }, [lookupState, senderUid, senderName, task]);

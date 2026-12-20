@@ -680,3 +680,18 @@ describe('auth.ts — Google OAuth scopes (KAN-84)', () => {
     );
   });
 });
+
+describe('Google imports offline (KAN-584)', () => {
+  const NetInfo = jest.requireMock('@react-native-community/netinfo');
+  it.each([
+    ['tasks', () => importFromGoogleTasks('uid')],
+    ['calendar', () => importFromGoogleCalendar('uid')],
+  ])('%s: says it needs a connection before signing in', async (_name, run) => {
+    NetInfo.fetch.mockResolvedValueOnce({ isConnected: false, isInternetReachable: false });
+    mockSignIn.mockClear();
+    mockFetch.mockClear();
+    await expect(run()).rejects.toMatchObject({ name: 'NeedsConnectionError', weak: false });
+    expect(mockSignIn).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});

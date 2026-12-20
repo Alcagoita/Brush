@@ -33,6 +33,7 @@ import { getFollowing } from '../services/firestore';
 import { sendSharedTask } from '../services/sharing';
 import type { FollowEntry, Task } from '../types';
 import { COPY } from '../constants/copy';
+import { connectionMessage, isOffline, onlineOnly } from '../services/connection';
 import { CheckIcon } from './AppIcon';
 
 export interface FriendPickerSheetProps {
@@ -104,16 +105,22 @@ export default function FriendPickerSheet({
     if (selected.size === 0 || sending) { return; }
     setSending(true);
     setError('');
+    // KAN-584: offline, say so and send nothing.
+    if (await isOffline()) {
+      setError(COPY.connection.needed);
+      setSending(false);
+      return;
+    }
     const targets = following.filter(f => selected.has(f.uid));
     const results = await Promise.allSettled(
-      targets.map(f => sendSharedTask({
+      targets.map(f => onlineOnly(() => sendSharedTask({
         senderUid,
         senderName,
         senderUsername,
         recipientUid:  f.uid,
         recipientName: f.displayName,
         task,
-      })),
+      }))),
     );
     const newSent = new Set(sentTo);
     const failed: string[] = [];
@@ -123,7 +130,10 @@ export default function FriendPickerSheet({
     });
     setSentTo(newSent);
     setSelected(new Set());
-    if (failed.length > 0) {
+    const slow = results.find(r => r.status === 'rejected' && connectionMessage(r.reason));
+    if (slow?.status === 'rejected') {
+      setError(connectionMessage(slow.reason)!);
+    } else if (failed.length > 0) {
       setError(COPY.friendPicker.sendFailed(failed.join(', ')));
     }
     setSending(false);

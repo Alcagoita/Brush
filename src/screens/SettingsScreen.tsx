@@ -57,6 +57,7 @@ import {
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { ImportResult } from '../types';
 import { COPY, type SupportedLanguage } from '../constants/copy';
+import { connectionMessage } from '../services/connection';
 import { showDialog } from '../services/dialog';
 import { setWifiOnlyDownloads } from '../services/habitatCache';
 import { resolvePlaceNameCountry } from '../services/placeNameCountry';
@@ -107,8 +108,8 @@ function ImportRow({ source, label, uid, isLast }: ImportRowProps) {
       const result = await source.connector(uid);
       setStatus({ kind: 'success', result });
       logTap('calendar_import', { source: source.key });
-    } catch {
-      setStatus({ kind: 'error', message: COPY.settings.importErrorMessage });
+    } catch (err) {
+      setStatus({ kind: 'error', message: connectionMessage(err) ?? COPY.settings.importErrorMessage });
     }
   }, [status.kind, source, uid]);
 

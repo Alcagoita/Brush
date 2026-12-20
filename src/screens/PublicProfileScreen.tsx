@@ -26,6 +26,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import { useTheme } from '../theme';
 import { COPY } from '../constants/copy';
+import { connectionMessage, onlineOnly } from '../services/connection';
 import { spacing, radius as radii } from '../theme/tokens';
 import { ChevronLeftIcon } from '../components/AppIcon';
 import Avatar from '../components/Avatar';
@@ -117,24 +118,26 @@ export default function PublicProfileScreen() {
     setFollowError('');
     try {
       if (following) {
-        await unfollowUser(currentUid, targetUser.uid);
+        await onlineOnly(() => unfollowUser(currentUid, targetUser.uid));
         setFollowing(false);
       } else {
-        const currentUserData = await getUser(currentUid);
-        await followUser(
-          currentUid,
-          currentUserData?.username ?? '',
-          currentAuth?.displayName ?? '',
-          targetUser.uid,
-          targetUser.username ?? '',
-          targetUser.displayName ?? '',
-        );
+        await onlineOnly(async () => {
+          const currentUserData = await getUser(currentUid);
+          await followUser(
+            currentUid,
+            currentUserData?.username ?? '',
+            currentAuth?.displayName ?? '',
+            targetUser.uid,
+            targetUser.username ?? '',
+            targetUser.displayName ?? '',
+          );
+        });
         setFollowing(true);
       }
       setFollowError('');
     } catch (err) {
       console.warn('[PublicProfileScreen] follow toggle failed', err);
-      setFollowError(COPY.publicProfile.followToggleFailed);
+      setFollowError(connectionMessage(err) ?? COPY.publicProfile.followToggleFailed);
     } finally {
       setToggling(false);
     }

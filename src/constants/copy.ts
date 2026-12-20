@@ -520,6 +520,14 @@ const en = {
     todoA11y:  'Something to do',
     goOutA11y: 'Going somewhere',
   },
+  // ─── Online-only actions (KAN-584) ──────────────────────────────────────────
+  connection: {
+    /** The phone was offline; the app checked first and wrote nothing. */
+    needed: "I need a connection for this, so nothing changed. Try again once you're back online.",
+    /** No answer from the server in time; the write may still land on its own. */
+    weak: "I didn't hear back, so I stopped waiting. It may still go through, so check before you try again.",
+  },
+
   goOut: {
     title:       'Where to?',
     placeholder: 'A place you have in mind',
@@ -2151,6 +2159,11 @@ const ptPT: typeof en = {
     todoA11y:  'Algo para fazer',
     goOutA11y: 'Ir a algum lado',
   },
+  connection: {
+    needed: 'Preciso de ligação para isto, por isso nada mudou. Tenta outra vez quando voltares a estar online.',
+    weak: 'Não tive resposta, por isso deixei de esperar. Ainda pode ficar tratado: confirma antes de tentares outra vez.',
+  },
+
   goOut: {
     title:       'Para onde?',
     placeholder: 'Um sítio que tens em mente',
