@@ -87,7 +87,7 @@ export default function UsernameSetupScreen({ onComplete }: Props) {
       }
         await claimUsername(uid, value);
         return false;
-      });
+      }, setSubmitError);
       if (taken) {
         setSubmitError(COPY.usernameSetup.errorTaken(value));
         return;

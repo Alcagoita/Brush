@@ -524,8 +524,8 @@ const en = {
   connection: {
     /** The phone was offline; the app checked first and wrote nothing. */
     needed: "I need a connection for this, so nothing changed. Try again once you're back online.",
-    /** No answer from the server in time; the write may still land on its own. */
-    weak: "I didn't hear back, so I stopped waiting. It may still go through, so check before you try again.",
+    /** No answer from the server after 10 s; the action stays locked until it really finishes. */
+    weak: "No answer yet. I'm still waiting, but it may take a while.",
   },
 
   goOut: {
@@ -2161,7 +2161,7 @@ const ptPT: typeof en = {
   },
   connection: {
     needed: 'Preciso de ligação para isto, por isso nada mudou. Tenta outra vez quando voltares a estar online.',
-    weak: 'Não tive resposta, por isso deixei de esperar. Ainda pode ficar tratado: confirma antes de tentares outra vez.',
+    weak: 'Ainda não tive resposta. Continuo à espera, mas pode demorar.',
   },
 
   goOut: {

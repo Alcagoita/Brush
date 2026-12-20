@@ -54,7 +54,7 @@ type LookupState =
 
 type SendState =
   | { status: 'idle' }
-  | { status: 'sending' }
+  | { status: 'sending'; waiting?: string }
   | { status: 'sent';    recipientName: string }
   | { status: 'error';   message: string };
 
@@ -121,7 +121,7 @@ export default function ShareTaskSheet({
         recipientUid:  user.uid,
         recipientName: user.displayName,
         task,
-      }));
+      }), waiting => setSendState({ status: 'sending', waiting }));
       logTap('share_task');
       setSendState({ status: 'sent', recipientName: user.displayName });
     } catch (err: unknown) {
@@ -256,6 +256,11 @@ export default function ShareTaskSheet({
           {sendState.status === 'error' && (
             <Text style={[styles.inlineMsg, { color: palette.danger }]}>
               {sendState.message}
+            </Text>
+          )}
+          {sendState.status === 'sending' && sendState.waiting && (
+            <Text style={[styles.inlineMsg, { color: palette.muted }]} accessibilityRole="alert">
+              {sendState.waiting}
             </Text>
           )}
 

@@ -69,8 +69,10 @@ export async function inferImportedPoi(
   const result = (async () => {
     try {
       const rule = inferPoiFromRules(title, 'en') ?? inferPoiFromRules(title, 'pt-PT');
-      if (rule) { return rule; }
-      return await classifyPoi(title, 'en');
+      const poi = rule ?? await classifyPoi(title, 'en');
+      // A bank task needs its bank (KAN-544); an import has none, and the rules
+      // would refuse the whole batch. The task comes in without a place instead.
+      return poi === 'bank' ? null : poi;
     } catch {
       cache?.delete(key);
       return null;
@@ -374,7 +376,7 @@ export function isDuplicate(title: string, existingTitles: Set<string>): boolean
  */
 export async function importFromGoogleTasks(uid: string): Promise<ImportResult> {
   // KAN-584: Google is only reachable online; offline, say so before signing in.
-  if (await isOffline()) { throw new NeedsConnectionError(false); }
+  if (await isOffline()) { throw new NeedsConnectionError(); }
   try { return await _importFromGoogleTasks(uid); }
   catch (err) {
     if (isGoogleSignInCancelled(err)) { return CANCELLED_RESULT; }
@@ -451,7 +453,7 @@ async function _importFromGoogleTasks(uid: string): Promise<ImportResult> {
  */
 export async function importFromGoogleCalendar(uid: string): Promise<ImportResult> {
   // KAN-584: Google is only reachable online; offline, say so before signing in.
-  if (await isOffline()) { throw new NeedsConnectionError(false); }
+  if (await isOffline()) { throw new NeedsConnectionError(); }
   try { return await _importFromGoogleCalendar(uid); }
   catch (err) {
     if (isGoogleSignInCancelled(err)) { return CANCELLED_RESULT; }

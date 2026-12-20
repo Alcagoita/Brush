@@ -147,7 +147,8 @@ export default function CreateChallengeScreen() {
         deadline:        challengeType === 'time' ? deadline : undefined,
         participants:    selectedFriends,
         message:         message.trim() || undefined,
-      }));
+      }), setError);
+      setError('');
       logTap('challenge_create', { type: challengeType });
       setSent(true);
     } catch (err) {

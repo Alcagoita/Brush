@@ -132,6 +132,7 @@ export default function ChallengeDetailScreen() {
   const handleAccept = async () => {
     if (!challenge) { return; }
     setActioning(true);
+    setError('');
     try {
       await onlineOnly(async () => {
         await updateParticipantStatus(challengeId, uid, 'accepted');
@@ -145,7 +146,8 @@ export default function ChallengeDetailScreen() {
           const { challengeRef } = await import('../services/challenges');
           await updateDoc(challengeRef(challengeId), { status: 'active' });
         }
-      });
+      }, setError);
+      setError('');
     } catch (err) {
       setError(connectionMessage(err) ?? COPY.challengeDetail.acceptFailed);
     } finally {
@@ -156,6 +158,7 @@ export default function ChallengeDetailScreen() {
   const handleDecline = async () => {
     if (!challenge) { return; }
     setActioning(true);
+    setError('');
     try {
       await onlineOnly(async () => {
         await updateParticipantStatus(challengeId, uid, 'declined');
@@ -171,7 +174,8 @@ export default function ChallengeDetailScreen() {
           const { challengeRef } = await import('../services/challenges');
           await updateDoc(challengeRef(challengeId), { status: 'completed' });
         }
-      });
+      }, setError);
+      setError('');
     } catch (err) {
       setError(connectionMessage(err) ?? COPY.challengeDetail.declineFailed);
     } finally {

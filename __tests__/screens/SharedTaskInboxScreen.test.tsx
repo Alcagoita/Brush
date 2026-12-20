@@ -211,6 +211,21 @@ describe('SharedTaskInboxScreen', () => {
       expect(mockAcceptSharedTask).not.toHaveBeenCalled();
     });
 
+    it('accept stays locked while the answer is late (KAN-584)', async () => {
+      NetInfo.fetch.mockReset().mockResolvedValue({ isConnected: true, isInternetReachable: true });
+      let finish: () => void = () => {};
+      mockAcceptSharedTask.mockReturnValue(new Promise<void>(r => { finish = r; }));
+      const fireItems = captureInboxCallback();
+      render(<SharedTaskInboxScreen />);
+      fireItems([makeSharedTask()]);
+      fireEvent.press(screen.getByLabelText('Accept task'));
+      await waitFor(() => expect(mockAcceptSharedTask).toHaveBeenCalledTimes(1));
+      fireEvent.press(screen.getByLabelText('Accept task'));
+      await act(async () => {});
+      expect(mockAcceptSharedTask).toHaveBeenCalledTimes(1);
+      await act(async () => { finish(); });
+    });
+
     it('following says it needs a connection and writes nothing', async () => {
       const { useToastStore } = require('../../src/store/toastStore');
       useToastStore.setState({ message: null });

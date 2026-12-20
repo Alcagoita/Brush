@@ -3,7 +3,7 @@
  */
 import NetInfo from '@react-native-community/netinfo';
 import {
-  connectionMessage, isOffline, NeedsConnectionError, ONLINE_ACTION_LIMIT_MS, onlineOnly,
+  awaitWithNotice, connectionMessage, isOffline, NeedsConnectionError, ONLINE_ACTION_LIMIT_MS, onlineOnly,
 } from '../../src/services/connection';
 import { COPY } from '../../src/constants/copy';
 
@@ -35,34 +35,49 @@ describe('onlineOnly', () => {
   it('offline: never runs the work', async () => {
     fetchMock.mockResolvedValue(offline);
     const work = jest.fn();
-    await expect(onlineOnly(work)).rejects.toEqual(new NeedsConnectionError(false));
+    await expect(onlineOnly(work, jest.fn())).rejects.toBeInstanceOf(NeedsConnectionError);
     expect(work).not.toHaveBeenCalled();
   });
 
-  it('online: returns what the work returns', async () => {
-    await expect(onlineOnly(async () => 7)).resolves.toBe(7);
+  it('online: returns what the work returns, with no notice', async () => {
+    const onWait = jest.fn();
+    await expect(onlineOnly(async () => 7, onWait)).resolves.toBe(7);
+    expect(onWait).not.toHaveBeenCalled();
   });
 
   it('online: passes other errors through', async () => {
-    await expect(onlineOnly(async () => { throw new Error('rules'); })).rejects.toThrow('rules');
+    await expect(onlineOnly(async () => { throw new Error('rules'); }, jest.fn())).rejects.toThrow('rules');
+  });
+});
+
+describe('awaitWithNotice', () => {
+  it('says it is still waiting after the limit, and keeps waiting for the real answer', async () => {
+    jest.useFakeTimers();
+    let answer: (v: string) => void = () => {};
+    const onWait = jest.fn();
+    const result = awaitWithNotice(new Promise<string>(r => { answer = r; }), onWait);
+    jest.advanceTimersByTime(ONLINE_ACTION_LIMIT_MS - 1);
+    expect(onWait).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    expect(onWait).toHaveBeenCalledWith(COPY.connection.weak);
+
+    answer('late');
+    await expect(result).resolves.toBe('late');
   });
 
-  it('stops waiting after the limit', async () => {
+  it('a late refusal still reaches the caller', async () => {
     jest.useFakeTimers();
-    const result = onlineOnly(() => new Promise(() => {}));
-    const caught = result.catch((err: NeedsConnectionError) => err);
-    await Promise.resolve(); await Promise.resolve();
+    let refuse: (e: Error) => void = () => {};
+    const result = awaitWithNotice(new Promise((_, r) => { refuse = r; }), jest.fn());
     jest.advanceTimersByTime(ONLINE_ACTION_LIMIT_MS);
-    const err = (await caught) as NeedsConnectionError;
-    expect(err).toBeInstanceOf(NeedsConnectionError);
-    expect(err.weak).toBe(true);
+    refuse(new Error('taken'));
+    await expect(result).rejects.toThrow('taken');
   });
 });
 
 describe('connectionMessage', () => {
-  it('names each case, and nothing for other errors', () => {
-    expect(connectionMessage(new NeedsConnectionError(false))).toBe(COPY.connection.needed);
-    expect(connectionMessage(new NeedsConnectionError(true))).toBe(COPY.connection.weak);
+  it('names the offline case, and nothing for other errors', () => {
+    expect(connectionMessage(new NeedsConnectionError())).toBe(COPY.connection.needed);
     expect(connectionMessage(new Error('x'))).toBeNull();
   });
 });

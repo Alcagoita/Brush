@@ -118,7 +118,7 @@ export default function PublicProfileScreen() {
     setFollowError('');
     try {
       if (following) {
-        await onlineOnly(() => unfollowUser(currentUid, targetUser.uid));
+        await onlineOnly(() => unfollowUser(currentUid, targetUser.uid), setFollowError);
         setFollowing(false);
       } else {
         await onlineOnly(async () => {
@@ -131,7 +131,7 @@ export default function PublicProfileScreen() {
             targetUser.username ?? '',
             targetUser.displayName ?? '',
           );
-        });
+        }, setFollowError);
         setFollowing(true);
       }
       setFollowError('');

@@ -165,7 +165,7 @@ export default function ProfileScreen() {
       await onlineOnly(async () => {
         await updateProfile(currentUser, { displayName: trimmed });
         await updateDisplayName(uid, trimmed);
-      });
+      }, message => useToastStore.getState().showToast(message));
     } catch (err) {
       console.warn('[ProfileScreen] updateDisplayName', err);
       useToastStore.getState().showToast(connectionMessage(err) ?? COPY.profile.saveFailed);
@@ -194,12 +194,13 @@ export default function ProfileScreen() {
         if (!(await checkUsernameAvailable(trimmed))) { return true; }
         await updateUsername(uid, trimmed);
         return false;
-      });
+      }, setUsernameError);
       if (taken) {
         setUsernameError(COPY.profile.usernameTaken(trimmed));
         return;
       }
       setCurrentUsername(trimmed);
+      setUsernameError('');
       closeEdit();
       setCooldownDays(USERNAME_COOLDOWN_DAYS);
     } catch (err: unknown) {

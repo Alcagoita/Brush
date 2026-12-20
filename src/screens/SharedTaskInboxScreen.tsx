@@ -45,6 +45,11 @@ import { COPY } from '../constants/copy';
 import { connectionMessage, onlineOnly } from '../services/connection';
 import { useToastStore } from '../store/toastStore';
 
+/** KAN-584: the line shown while an action waits for an answer. */
+function showWaiting(message: string): void {
+  useToastStore.getState().showToast(message);
+}
+
 /** KAN-584: a toast for a connection error; other errors stay as before. */
 function showConnectionMessage(err: unknown): void {
   const message = connectionMessage(err);
@@ -101,7 +106,7 @@ function FollowRow({ entry, currentUid, currentUsername, currentName, palette, o
         entry.fromUid,
         entry.fromUsername,
         entry.fromDisplayName,
-      ));
+      ), showWaiting);
       setAlreadyFollowing(true);
     } catch (err) {
       console.warn('[Notifications] follow back failed', err);
@@ -187,7 +192,7 @@ function SharedTaskRow({
     if (following || !item.sentBy) { return; }
     setFollowing(true);
     try {
-      await onlineOnly(() => followUser(currentUid, currentUsername, currentName, item.sentBy!, item.sentByUsername ?? '', item.sentByName));
+      await onlineOnly(() => followUser(currentUid, currentUsername, currentName, item.sentBy!, item.sentByUsername ?? '', item.sentByName), showWaiting);
       setFollowed(true);
     } catch (e) {
       console.warn('[Notifications] follow failed', e);
@@ -295,13 +300,14 @@ export default function SharedTaskInboxScreen() {
     );
   }, [currentUid]);
 
-  // KAN-584: online only. The row resets on a throw; the reason is shown here.
+  // KAN-584: online only. The row stays locked until the action really finishes;
+  // it resets on a throw, and the reason is shown here.
   const handleAccept = useCallback(async (item: SharedTask) => {
-    try { await onlineOnly(() => acceptSharedTask(currentUid, item)); }
+    try { await onlineOnly(() => acceptSharedTask(currentUid, item), showWaiting); }
     catch (err) { showConnectionMessage(err); throw err; }
   }, [currentUid]);
   const handleDecline = useCallback(async (item: SharedTask) => {
-    try { await onlineOnly(() => declineSharedTask(currentUid, item.id)); }
+    try { await onlineOnly(() => declineSharedTask(currentUid, item.id), showWaiting); }
     catch (err) { showConnectionMessage(err); throw err; }
   }, [currentUid]);
 

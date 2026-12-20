@@ -309,6 +309,10 @@ describe('toDescription', () => {
 // ─── inferImportedPoi (KAN-197) ──────────────────────────────────────────────
 
 describe('inferImportedPoi', () => {
+  it('a bank task comes in without a place: the import has no bank, and the rules need one (KAN-584)', async () => {
+    expect(await inferImportedPoi('go to the bank')).toBeNull();
+  });
+
   it('infers a POI via the EN rule map', async () => {
     expect(await inferImportedPoi('Buy bread')).toBe('bakery'); // KAN-364
     expect(await inferImportedPoi('withdraw cash')).toBe('atm');

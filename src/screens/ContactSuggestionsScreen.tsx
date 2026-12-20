@@ -111,7 +111,7 @@ export default function ContactSuggestionsScreen() {
           match.username ?? '',
           match.displayName,
         );
-      });
+      }, message => useToastStore.getState().showToast(message));
       setFollowed(prev => new Set(prev).add(match.uid));
     } catch (e) {
       console.warn('[ContactSuggestions] follow failed', e);

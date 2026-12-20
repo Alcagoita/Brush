@@ -690,7 +690,7 @@ describe('Google imports offline (KAN-584)', () => {
     NetInfo.fetch.mockResolvedValueOnce({ isConnected: false, isInternetReachable: false });
     mockSignIn.mockClear();
     mockFetch.mockClear();
-    await expect(run()).rejects.toMatchObject({ name: 'NeedsConnectionError', weak: false });
+    await expect(run()).rejects.toMatchObject({ name: 'NeedsConnectionError' });
     expect(mockSignIn).not.toHaveBeenCalled();
     expect(mockFetch).not.toHaveBeenCalled();
   });
