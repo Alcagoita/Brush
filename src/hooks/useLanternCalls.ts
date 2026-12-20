@@ -15,6 +15,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AreaNotice, LanternNotice, LanternStateKind } from '../utils/lantern';
 import type { PlacesMap } from '../services/proximity';
+import type { Task } from '../types';
 import type { TaughtPlace } from '../services/firestore/taughtPlaces';
 import { NEARBY_RADIUS } from '../types';
 import { queryHabitatCache, subscribeHabitatWrites } from '../services/habitatCache';
@@ -39,9 +40,10 @@ export function useLanternCalls(input: {
   areaNotice: AreaNotice | null;
   coords: { lat: number; lng: number } | null;
   nearby: PlacesMap;
+  tasks: readonly Task[];
   places: { favourites: TaughtPlace[]; loaded: boolean };
 }): LanternCalls {
-  const { uid, lantern, areaNotice, coords, nearby, places } = input;
+  const { uid, lantern, areaNotice, coords, nearby, tasks, places } = input;
   const today = todayISO();
 
   // ── A favourite close by ──
@@ -70,10 +72,10 @@ export function useLanternCalls(input: {
 
   const favourite = useMemo(
     () => (uid ? resolveFavouriteNear({
-      lantern, areaNotice, favourites: places.favourites, inReach, nearby, shownOn, activeKey, today, now: new Date(),
+      lantern, areaNotice, favourites: places.favourites, inReach, nearby, tasks, shownOn, activeKey, today, now: new Date(),
     }) : null),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- clock re-reads the time
-    [uid, lantern, areaNotice, places.favourites, inReach, nearby, shownOn, activeKey, today, clock],
+    [uid, lantern, areaNotice, places.favourites, inReach, nearby, tasks, shownOn, activeKey, today, clock],
   );
   const closeKey = favourite?.key ?? null;
   const closeMin = favourite?.closeMin ?? null;

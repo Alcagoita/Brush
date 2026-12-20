@@ -4,7 +4,6 @@
 import {
   brandFavourites,
   favouriteKinds,
-  placeIsFavourite,
   resolveFavouriteNear,
   type FavouriteNearInput,
 } from '../../src/services/lanternCalls';
@@ -22,12 +21,15 @@ const base: FavouriteNearInput = {
   favourites: [MARES],
   inReach: { cafe: [place('Café Marés', 250)] },
   nearby: {},
+  tasks: [],
   shownOn: {},
   activeKey: null,
   today: '2026-12-09',
   now: NOON,
 };
 const MARES_KEY = brandKey('cafe', 'Café Marés');
+
+const openTask = (poi: string, over: object = {}) => ({ id: poi, title: poi, category: 'errands', done: false, poi, createdAt: {}, ...over }) as never;
 
 describe('resolveFavouriteNear', () => {
   it('calls about an open favourite within 400 m, outside home', () => {
@@ -69,8 +71,49 @@ describe('resolveFavouriteNear', () => {
     expect(resolveFavouriteNear({ ...base, inReach: { cafe: [closed] } })).toBeNull();
   });
 
-  it('already in Nearby, nothing', () => {
-    expect(resolveFavouriteNear({ ...base, nearby: { cafe: [place('Café Marés', 90)] } })).toBeNull();
+  it('nothing when Nearby already shows it', () => {
+    expect(resolveFavouriteNear({ ...base, tasks: [openTask('cafe')], nearby: { cafe: [place('Café Marés', 90)] } })).toBeNull();
+  });
+
+  // KAN-628 — in the results is not the same as on screen.
+  it('calls when Nearby shows another place and the favourite is behind it', () => {
+    const nearby = { cafe: [place('Outro', 20), place('Café Marés', 90)] };
+    expect(resolveFavouriteNear({ ...base, tasks: [openTask('cafe')], nearby })?.name).toBe('Café Marés');
+  });
+
+  it('calls when the task of that kind is already brushed', () => {
+    const nearby = { cafe: [place('Café Marés', 90)] };
+    expect(resolveFavouriteNear({ ...base, tasks: [openTask('cafe', { done: true })], nearby })).not.toBeNull();
+  });
+
+  it('nothing when Nearby shows a branch of the brand under its own name', () => {
+    const branch = place('Café Marés Baixa', 90, { brand: 'Café Marés' });
+    expect(resolveFavouriteNear({ ...base, tasks: [openTask('cafe')], inReach: { cafe: [branch] }, nearby: { cafe: [branch] } })).toBeNull();
+  });
+
+  it('reads what Nearby shows for the task, not the first result of the kind', () => {
+    const favourites = [{ poiType: 'store', name: 'Zara' }];
+    const zara = place('Zara Chiado', 90, { brand: 'Zara', storeSubtypes: ['clothes'] });
+    const books = place('Livraria', 20, { storeSubtypes: ['books'] });
+    const input = { ...base, favourites, inReach: { store: [zara] }, nearby: { store: [books, zara] } };
+    // A clothes task puts Zara on screen; a books task puts the bookshop there.
+    expect(resolveFavouriteNear({ ...input, tasks: [openTask('store', { storeSubtype: 'clothes' })] })).toBeNull();
+    expect(resolveFavouriteNear({ ...input, tasks: [openTask('store', { storeSubtype: 'books' })] })?.name).toBe('Zara');
+  });
+
+  // Nearby shows one place per kind near the user, and hides that kind's other rows.
+  it('calls when another store holds the card and hides the favourite\'s row', () => {
+    const favourites = [{ poiType: 'store', name: 'Zara' }];
+    const books = place('Livraria', 20, { storeSubtypes: ['books'] });
+    const zara = place('Zara Chiado', 200, { brand: 'Zara', storeSubtypes: ['clothes'] });
+    const clothes = openTask('store', { id: 'clothes', storeSubtype: 'clothes' });
+    const input = { ...base, favourites, inReach: { store: [zara] } };
+
+    expect(resolveFavouriteNear({
+      ...input, tasks: [openTask('store', { id: 'books', storeSubtype: 'books' }), clothes], nearby: { store: [books, zara] },
+    })?.name).toBe('Zara');
+    // With no store holding the card, the favourite is a grey row: the user sees it.
+    expect(resolveFavouriteNear({ ...input, tasks: [clothes], nearby: { store: [books, zara] } })).toBeNull();
   });
 
   it('another café in Nearby does not hide the favourite', () => {
@@ -114,26 +157,14 @@ describe('resolveFavouriteNear', () => {
   });
 });
 
-describe('placeIsFavourite — by the served brand, the name only without one', () => {
+describe('resolveFavouriteNear — a brand favourite', () => {
   const CONTINENTE = { poiType: 'supermarket', name: 'Continente' };
-
-  it('a branch named for its street still matches by its brand', () => {
-    expect(placeIsFavourite({ name: 'Continente Bom Dia Odivelas', brand: 'Continente' }, CONTINENTE)).toBe(true);
-  });
-
-  it('a row with a different brand never matches, whatever its name says', () => {
-    expect(placeIsFavourite({ name: 'Continente', brand: 'Pingo Doce' }, CONTINENTE)).toBe(false);
-  });
-
-  it('a row with no brand matches on its exact name only', () => {
-    expect(placeIsFavourite({ name: 'Continente', brand: null }, CONTINENTE)).toBe(true);
-    expect(placeIsFavourite({ name: 'Continente Bom Dia', brand: undefined }, CONTINENTE)).toBe(false);
-  });
 
   it('a branded branch already in Nearby keeps the call quiet', () => {
     expect(resolveFavouriteNear({
       ...base,
       favourites: [CONTINENTE],
+      tasks: [openTask('supermarket')],
       inReach: { supermarket: [place('Continente Modelo', 200, { brand: 'Continente' })] },
       nearby: { supermarket: [place('Continente Bom Dia', 60, { brand: 'Continente' })] },
     })).toBeNull();

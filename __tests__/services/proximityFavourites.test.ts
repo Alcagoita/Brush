@@ -104,6 +104,8 @@ import { runProximitySearch, resetProximityState, setFavouritePlaces } from '../
 import { restaurantFoodTypeFavouriteName } from '../../src/services/restaurantFoodTypes';
 import { storeSubtypeFavouriteName } from '../../src/services/storeSubtypes';
 import type { Task } from '../../src/types';
+import { markAllPoiAlertsSeen } from '../../src/services/firestore';
+import { todayISO } from '../../src/utils/date';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -387,5 +389,62 @@ describe('clearing the favourite ranking', () => {
     await runProximitySearch('uid-1', [makeTask()], onUpdate);
 
     expect(onUpdate).toHaveBeenCalledWith('atm', expect.objectContaining({ placeId: 'atm-stranger' }), expect.anything());
+  });
+});
+
+describe('a branch with its own name (KAN-628)', () => {
+  const zara = { id: 'zara', name: 'Zara Chiado', brand: 'Zara', distanceMeters: 80, attributes: { store_kind: ['clothes'] } };
+  const books = { id: 'books', name: 'Livraria', distanceMeters: 20, attributes: { store_kind: ['books'] } };
+
+  it('takes the card over a nearer place of the same kind, by brand', async () => {
+    setFavouritePlaces([{ name: 'Zara', poiType: 'store' }]);
+    mockStorePlaces([books, zara]);
+
+    const onUpdate = jest.fn();
+    await runProximitySearch('uid-1', [makeTask({ poi: 'store' })], onUpdate);
+
+    expect(onUpdate).toHaveBeenCalledWith('store', expect.objectContaining({ placeId: 'zara' }), expect.anything());
+  });
+
+  it('leaves the card alone when the favourite can solve none of the tasks', async () => {
+    setFavouritePlaces([{ name: 'Zara', poiType: 'store' }]);
+    mockStorePlaces([books, zara]);
+
+    const onUpdate = jest.fn();
+    await runProximitySearch('uid-1', [makeTask({ poi: 'store', storeSubtype: 'books' })], onUpdate);
+
+    expect(onUpdate).toHaveBeenCalledWith('store', expect.objectContaining({ placeId: 'books' }), expect.anything());
+    await new Promise(resolve => setImmediate(resolve)); // the alert is not awaited
+    expect(mockDisplayNotification).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the card preference never costs a task its alert (KAN-628)', () => {
+  const zara = { id: 'zara', name: 'Zara Chiado', brand: 'Zara', distanceMeters: 80, attributes: { store_kind: ['clothes'] } };
+  const books = { id: 'books', name: 'Livraria', distanceMeters: 20, attributes: { store_kind: ['books'] } };
+  const booksTask = makeTask({ id: 'a', poi: 'store', storeSubtype: 'books' });
+  const clothesTask = (seen?: string) => makeTask({ id: 'b', poi: 'store', storeSubtype: 'clothes', poiAlertSeenDate: seen });
+
+  async function search(tasks: Task[]) {
+    setFavouritePlaces([{ name: 'Zara', poiType: 'store' }]);
+    mockStorePlaces([books, zara]);
+    const onUpdate = jest.fn();
+    await runProximitySearch('uid-1', tasks, onUpdate);
+    await new Promise(resolve => setImmediate(resolve)); // the alert is not awaited
+    return onUpdate;
+  }
+
+  it('alerts for the nearest store\'s task and the favourite\'s, with the favourite on the card', async () => {
+    const onUpdate = await search([booksTask, clothesTask()]);
+
+    expect(onUpdate).toHaveBeenCalledWith('store', expect.objectContaining({ placeId: 'zara' }), expect.anything());
+    expect(markAllPoiAlertsSeen).toHaveBeenCalledWith('uid-1', ['a', 'b'], expect.any(String));
+  });
+
+  it('still alerts for the nearest store when the favourite\'s task was already told today', async () => {
+    await search([booksTask, clothesTask(todayISO())]);
+
+    expect(mockDisplayNotification).toHaveBeenCalledTimes(1);
+    expect(markAllPoiAlertsSeen).toHaveBeenCalledWith('uid-1', ['a'], expect.any(String));
   });
 });

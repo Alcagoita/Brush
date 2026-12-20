@@ -220,7 +220,7 @@ export default function TodayScreen() {
   const { onLanternTap } = lanternHint;
   // KAN-509 — the light calls when it has news: a favourite close by.
   const lanternCalls = useLanternCalls({
-    uid, lantern: lanternState.kind, areaNotice, coords, nearby: poiPlaces, places: placesKnown,
+    uid, lantern: lanternState.kind, areaNotice, coords, nearby: poiPlaces, tasks, places: placesKnown,
   });
 
   // ── Task display order: undone first, done at bottom ─────────────────────────

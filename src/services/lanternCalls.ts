@@ -11,7 +11,9 @@
 import type { NearbyPlace } from './maps';
 import type { PlacesMap } from './proximity';
 import type { AreaNotice, LanternStateKind } from '../utils/lantern';
-import { NEARBY_RADIUS } from '../types';
+import { NEARBY_RADIUS, type Task } from '../types';
+import { placeIsFavourite } from './favouritePlaces';
+import { nearbyCardRows, placesForTask } from './nearbyContent';
 import { brandKey } from './places';
 import { isOpenNow } from './openingHours';
 import { parseRestaurantFoodTypeFavouriteName } from './restaurantFoodTypes';
@@ -60,8 +62,10 @@ export interface FavouriteNear {
 export interface FavouriteNearInput extends FavouriteGateInput {
   /** The cache's places of the favourites' kinds around the settled position. */
   inReach: Record<string, NearbyPlace[]>;
-  /** The engine's Nearby places (what Nearby already shows). */
+  /** The engine's Nearby places. */
   nearby: PlacesMap;
+  /** Decides which of them Nearby puts on screen. */
+  tasks: readonly Task[];
   /** Favourite key → the last local day its call showed. */
   shownOn: Record<string, string>;
   /** The call showing now, which keeps showing while it still holds. */
@@ -70,13 +74,13 @@ export interface FavouriteNearInput extends FavouriteGateInput {
   now: Date;
 }
 
-/**
- * A served place is a branch of this favourite: by the brand the API sent
- * when it sent one, by the name only for rows with no brand. Nothing is
- * derived from the name.
- */
-export function placeIsFavourite(place: Pick<NearbyPlace, 'name' | 'brand'>, fav: Brand): boolean {
-  return place.brand ? place.brand === fav.name : place.name === fav.name;
+/** The places of a kind the Nearby card puts on screen: hero slides and grey rows. */
+function shownByNearby(tasks: readonly Task[], nearby: PlacesMap, poiType: string): NearbyPlace[] {
+  const { heroEntries, greyTasks } = nearbyCardRows(tasks, nearby);
+  return [
+    ...heroEntries.filter(entry => entry.poiType === poiType).map(entry => entry.places[0]),
+    ...greyTasks.filter(task => task.poi === poiType).map(task => placesForTask(task, nearby[poiType] ?? [])[0]),
+  ];
 }
 
 /** The closest favourite worth calling about, or null. */
@@ -86,7 +90,8 @@ export function resolveFavouriteNear(input: FavouriteNearInput): FavouriteNear |
   for (const fav of brandFavourites(input.favourites)) {
     const key = brandKey(fav.poiType, fav.name);
     if (input.shownOn[key] === input.today && key !== input.activeKey) { continue; }
-    if ((input.nearby[fav.poiType] ?? []).some(place => placeIsFavourite(place, fav))) { continue; }
+    // KAN-628 — quiet only when the user can already see it on Nearby.
+    if (shownByNearby(input.tasks, input.nearby, fav.poiType).some(place => placeIsFavourite(place, fav))) { continue; }
     for (const place of input.inReach[fav.poiType] ?? []) {
       if (!placeIsFavourite(place, fav)) { continue; }
       if (place.distanceMeters > NEARBY_RADIUS) { continue; }
