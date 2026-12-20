@@ -33,6 +33,7 @@ import { getFollowing } from '../services/firestore';
 import { sendSharedTask } from '../services/sharing';
 import type { FollowEntry, Task } from '../types';
 import { COPY } from '../constants/copy';
+import { awaitWithNotice, isOffline } from '../services/connection';
 import { CheckIcon } from './AppIcon';
 
 export interface FriendPickerSheetProps {
@@ -104,8 +105,15 @@ export default function FriendPickerSheet({
     if (selected.size === 0 || sending) { return; }
     setSending(true);
     setError('');
+    // KAN-584: one check for all of them: offline, say so and send nothing.
+    // The sheet stays locked until every send really finishes, so none goes twice.
+    if (await isOffline()) {
+      setError(COPY.connection.needed);
+      setSending(false);
+      return;
+    }
     const targets = following.filter(f => selected.has(f.uid));
-    const results = await Promise.allSettled(
+    const results = await awaitWithNotice(Promise.allSettled(
       targets.map(f => sendSharedTask({
         senderUid,
         senderName,
@@ -114,7 +122,8 @@ export default function FriendPickerSheet({
         recipientName: f.displayName,
         task,
       })),
-    );
+    ), setError);
+    setError('');
     const newSent = new Set(sentTo);
     const failed: string[] = [];
     results.forEach((r, i) => {

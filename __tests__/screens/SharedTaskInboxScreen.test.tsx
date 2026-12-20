@@ -110,6 +110,8 @@ import SharedTaskInboxScreen from '../../src/screens/SharedTaskInboxScreen';
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
+const COPY_CONNECTION_NEEDED = require('../../src/constants/copy').COPY.connection.needed;
+
 describe('SharedTaskInboxScreen', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -193,6 +195,49 @@ describe('SharedTaskInboxScreen', () => {
         'sender-uid', 'alice', 'Alice',
       ),
     );
+  });
+
+  describe('offline (KAN-584)', () => {
+    const NetInfo = jest.requireMock('@react-native-community/netinfo');
+    beforeEach(() => NetInfo.fetch.mockResolvedValueOnce({ isConnected: false, isInternetReachable: false }));
+
+    it('accepting says it needs a connection and writes nothing', async () => {
+      const { useToastStore } = require('../../src/store/toastStore');
+      const fireItems = captureInboxCallback();
+      render(<SharedTaskInboxScreen />);
+      fireItems([makeSharedTask()]);
+      fireEvent.press(screen.getByLabelText('Accept task'));
+      await waitFor(() => expect(useToastStore.getState().message).toBe(COPY_CONNECTION_NEEDED));
+      expect(mockAcceptSharedTask).not.toHaveBeenCalled();
+    });
+
+    it('accept stays locked while the answer is late (KAN-584)', async () => {
+      NetInfo.fetch.mockReset().mockResolvedValue({ isConnected: true, isInternetReachable: true });
+      let finish: () => void = () => {};
+      mockAcceptSharedTask.mockReturnValue(new Promise<void>(r => { finish = r; }));
+      const fireItems = captureInboxCallback();
+      render(<SharedTaskInboxScreen />);
+      fireItems([makeSharedTask()]);
+      fireEvent.press(screen.getByLabelText('Accept task'));
+      await waitFor(() => expect(mockAcceptSharedTask).toHaveBeenCalledTimes(1));
+      fireEvent.press(screen.getByLabelText('Accept task'));
+      await act(async () => {});
+      expect(mockAcceptSharedTask).toHaveBeenCalledTimes(1);
+      await act(async () => { finish(); });
+    });
+
+    it('following says it needs a connection and writes nothing', async () => {
+      const { useToastStore } = require('../../src/store/toastStore');
+      useToastStore.setState({ message: null });
+      mockIsFollowing.mockResolvedValue(false);
+      const fireItems = captureInboxCallback();
+      render(<SharedTaskInboxScreen />);
+      fireItems([makeSharedTask()]);
+      await waitFor(() => screen.getByText('+ Follow @alice'));
+      fireEvent.press(screen.getByText('+ Follow @alice'));
+      await waitFor(() => expect(useToastStore.getState().message).toBe(COPY_CONNECTION_NEEDED));
+      expect(mockFollowUser).not.toHaveBeenCalled();
+    });
   });
 
   it('returns unsubscribe function and calls it on unmount', () => {

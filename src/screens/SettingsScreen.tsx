@@ -57,6 +57,8 @@ import {
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { ImportResult } from '../types';
 import { COPY, type SupportedLanguage } from '../constants/copy';
+import { connectionMessage } from '../services/connection';
+import { useToastStore } from '../store/toastStore';
 import { showDialog } from '../services/dialog';
 import { setWifiOnlyDownloads } from '../services/habitatCache';
 import { resolvePlaceNameCountry } from '../services/placeNameCountry';
@@ -107,8 +109,11 @@ function ImportRow({ source, label, uid, isLast }: ImportRowProps) {
       const result = await source.connector(uid);
       setStatus({ kind: 'success', result });
       logTap('calendar_import', { source: source.key });
-    } catch {
-      setStatus({ kind: 'error', message: COPY.settings.importErrorMessage });
+    } catch (err) {
+      // KAN-584: the row has room only for "retry"; the reason goes in a toast.
+      const offline = connectionMessage(err);
+      if (offline) { useToastStore.getState().showToast(offline); }
+      setStatus({ kind: 'error', message: offline ?? COPY.settings.importErrorMessage });
     }
   }, [status.kind, source, uid]);
 

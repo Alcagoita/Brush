@@ -62,6 +62,8 @@ import { deriveTierStanding } from '../constants/tiers';
 import TierMedal from '../components/TierMedal';
 import ShareProfileSheet from '../components/ShareProfileSheet';
 import { COPY } from '../constants/copy';
+import { connectionMessage, onlineOnly } from '../services/connection';
+import { useToastStore } from '../store/toastStore';
 import { showDialog } from '../services/dialog';
 import { logTap } from '../services/analytics';
 
@@ -159,10 +161,14 @@ export default function ProfileScreen() {
     if (!trimmed || !uid || !currentUser) { return; }
     setSavingName(true);
     try {
-      await updateProfile(currentUser, { displayName: trimmed });
-      await updateDisplayName(uid, trimmed);
+      // KAN-584: the sign-in profile needs the network; offline it says so.
+      await onlineOnly(async () => {
+        await updateProfile(currentUser, { displayName: trimmed });
+        await updateDisplayName(uid, trimmed);
+      }, message => useToastStore.getState().showToast(message));
     } catch (err) {
       console.warn('[ProfileScreen] updateDisplayName', err);
+      useToastStore.getState().showToast(connectionMessage(err) ?? COPY.profile.saveFailed);
     } finally {
       setSavingName(false);
     }
@@ -183,13 +189,18 @@ export default function ProfileScreen() {
     setSavingUsername(true);
     setUsernameError('');
     try {
-      const available = await checkUsernameAvailable(trimmed);
-      if (!available) {
+      // KAN-584: online only; offline it says so and writes nothing.
+      const taken = await onlineOnly(async () => {
+        if (!(await checkUsernameAvailable(trimmed))) { return true; }
+        await updateUsername(uid, trimmed);
+        return false;
+      }, setUsernameError);
+      if (taken) {
         setUsernameError(COPY.profile.usernameTaken(trimmed));
         return;
       }
-      await updateUsername(uid, trimmed);
       setCurrentUsername(trimmed);
+      setUsernameError('');
       closeEdit();
       setCooldownDays(USERNAME_COOLDOWN_DAYS);
     } catch (err: unknown) {
@@ -199,7 +210,7 @@ export default function ProfileScreen() {
         setCooldownDays(days);
         setUsernameError(COPY.profile.cooldownError(days));
       } else {
-        setUsernameError(COPY.profile.saveFailed);
+        setUsernameError(connectionMessage(err) ?? COPY.profile.saveFailed);
       }
     } finally {
       setSavingUsername(false);
