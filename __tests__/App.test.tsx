@@ -99,6 +99,7 @@ jest.mock('../src/services/highAccuracy', () => ({
 }));
 jest.mock('../src/services/firestore', () => ({
   getUser:               jest.fn().mockResolvedValue(null),
+  getSavedUser:          jest.fn().mockRejectedValue(new Error('not on the phone')),
   markLastOpenedAt:      jest.fn().mockResolvedValue(undefined),
   setTaskDone:           jest.fn().mockResolvedValue(undefined),
   getUserPreferences:    jest.fn().mockResolvedValue({}),

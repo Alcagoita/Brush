@@ -34,6 +34,7 @@ const mockSetMallSnapshot            = jest.fn();
 const mockSetHomeLocation            = jest.fn();
 const mockGetSavedActiveTasks = jest.fn();
 const mockGetSavedUserPreferences = jest.fn();
+const mockGetSavedUser = jest.fn();
 const mockClearBootData = jest.fn();
 let mockBootData: any = null;
 
@@ -50,6 +51,7 @@ jest.mock('../../src/services/firestore', () => ({
   ensureCurrentDay:     (...args: unknown[]) => mockEnsureCurrentDay(...args),
   getSavedActiveTasks:  (...args: unknown[]) => mockGetSavedActiveTasks(...args),
   getSavedUserPreferences: (...args: unknown[]) => mockGetSavedUserPreferences(...args),
+  getSavedUser: (...args: unknown[]) => mockGetSavedUser(...args),
   filterActiveTasksForDate: (tasks: any[], today: string) => tasks.filter(task =>
     !task.done && (!task.scheduledDate || task.scheduledDate >= today),
   ),
@@ -235,6 +237,7 @@ const POI_TASK = {
 function setupDefaults() {
   mockGetSavedActiveTasks.mockResolvedValue([]);
   mockGetSavedUserPreferences.mockResolvedValue({});
+  mockGetSavedUser.mockRejectedValue(new Error('not on the phone'));
   mockGetTasksForDate.mockResolvedValue([]);
   mockEnsureCurrentDay.mockImplementation(async (uid: string) => ({
     tasks: await mockGetTasksForDate(uid, '2026-06-15'),
@@ -1080,5 +1083,40 @@ describe('useTodayScreen — optimistic toggle', () => {
 
     await act(async () => { refuse(new Error('permission-denied')); });
     expect(result.current.tasks[0]).toMatchObject({ done: false, pendingSync: false });
+  });
+});
+
+describe('useTodayScreen — settings never read (KAN-583)', () => {
+  const { getWifiOnlyDownloads, setWifiOnlyDownloads } = jest.requireActual('../../src/services/habitatCache');
+
+  it('with no answer and no saved copy, holds cellular downloads and nearby alerts', async () => {
+    setWifiOnlyDownloads(false);
+    const notif = jest.requireMock('../../src/services/proximity').updateNotifNearbyEnabled as jest.Mock;
+    notif.mockClear();
+    mockGetUser.mockRejectedValue(new Error('offline'));
+    mockGetUserPreferences.mockRejectedValue(new Error('offline'));
+    mockGetSavedUserPreferences.mockRejectedValue(new Error('not on the phone'));
+    renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    await act(async () => {});
+
+    expect(getWifiOnlyDownloads()).toBe(true);
+    expect(notif).toHaveBeenLastCalledWith(false);
+  });
+
+  it('with no answer, the phone\'s saved settings decide', async () => {
+    setWifiOnlyDownloads(true);
+    const notif = jest.requireMock('../../src/services/proximity').updateNotifNearbyEnabled as jest.Mock;
+    notif.mockClear();
+    mockGetUser.mockRejectedValue(new Error('offline'));
+    mockGetUserPreferences.mockRejectedValue(new Error('offline'));
+    mockGetSavedUser.mockResolvedValue({ uid: UID, poiPreferences: { wifiOnlyDownloads: false } });
+    mockGetSavedUserPreferences.mockResolvedValue({ notif_nearby_enabled: true });
+    renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    await act(async () => {});
+
+    expect(getWifiOnlyDownloads()).toBe(false);
+    expect(notif).toHaveBeenLastCalledWith(true);
   });
 });

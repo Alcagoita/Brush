@@ -24,6 +24,7 @@ jest.mock('../../src/services/firestore', () => ({
   getInboxUnreadCount:        jest.fn(),
   getTrips:                   jest.fn(),
   loadLearnedKeywords:        jest.fn(),
+  getSavedActiveTasks:        jest.fn(),
   backfillLearnedPlaceCounts: jest.fn().mockResolvedValue(undefined),
   tidyBrushedTasks:           jest.fn().mockResolvedValue(undefined),
 }));
@@ -85,6 +86,7 @@ import {
   getInboxUnreadCount,
   getTrips,
   loadLearnedKeywords,
+  getSavedActiveTasks,
 } from '../../src/services/firestore';
 import { getIncomingSharedTasks } from '../../src/services/sharing';
 import { useAppStore } from '../../src/store/appStore';
@@ -102,12 +104,15 @@ const mockGetIncoming          = getIncomingSharedTasks as jest.Mock;
 const mockGetInboxUnreadCount  = getInboxUnreadCount  as jest.Mock;
 const mockGetTrips             = getTrips             as jest.Mock;
 const mockLoadLearnedKeywords  = loadLearnedKeywords  as jest.Mock;
+const mockGetSavedActiveTasks  = getSavedActiveTasks  as jest.Mock;
 
 beforeEach(() => {
   jest.useFakeTimers();
   useAppStore.setState({ bootData: null });
 
   mockGetTasksForDate.mockResolvedValue([]);
+  // The phone's copy never answers unless a test says so (KAN-583).
+  mockGetSavedActiveTasks.mockReturnValue(new Promise(() => {}));
   mockEnsureCurrentDay.mockImplementation(async (uid: string) => ({
     tasks: await mockGetTasksForDate(uid, '2026-06-15'),
     persistence: Promise.resolve(),
@@ -412,6 +417,63 @@ describe('SplashScreen', () => {
 
       act(() => { jest.advanceTimersByTime(4_100); });
       expect(onExit).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  // ─── KAN-583: the phone's copy first ───────────────────────────────────────
+  describe('when the server is slow and the phone holds a copy (KAN-583)', () => {
+    beforeEach(() => {
+      mockUseAuth.mockReturnValue({ user: { uid: 'u1' }, loading: false });
+      mockGetSavedActiveTasks.mockResolvedValue([]);
+      // The server never answers.
+      mockEnsureCurrentDay.mockReturnValue(new Promise(() => {}));
+    });
+
+    it('goes on 1.5 s after reading the phone\'s copy, not after 8 s', async () => {
+      const onExit = jest.fn();
+      render(<SplashScreen onExit={onExit} />);
+      await act(async () => { await Promise.resolve(); });
+
+      act(() => { jest.advanceTimersByTime(1_500 + 4_100); });
+      expect(onExit).toHaveBeenCalledTimes(1);
+      expect(useAppStore.getState().bootData).toBeNull();
+    });
+
+    it('hands no boot data when the server answers after the splash left', async () => {
+      let answer: (value: { tasks: never[]; persistence: Promise<void> }) => void = () => {};
+      mockEnsureCurrentDay.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+      render(<SplashScreen onExit={jest.fn()} />);
+      await act(async () => { await Promise.resolve(); });
+      act(() => { jest.advanceTimersByTime(1_500); });
+
+      await act(async () => { answer({ tasks: [], persistence: Promise.resolve() }); });
+      expect(useAppStore.getState().bootData).toBeNull();
+    });
+
+    it('drops expired trip areas before the server answers', async () => {
+      render(<SplashScreen onExit={jest.fn()} />);
+      await act(async () => { await Promise.resolve(); });
+      expect(mockDeleteExpiredTripPlaces).toHaveBeenCalledTimes(1);
+    });
+
+    it('still runs the trip pre-refresh when the server answers after the splash left', async () => {
+      let answer: (value: { tasks: never[]; persistence: Promise<void> }) => void = () => {};
+      mockEnsureCurrentDay.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+      const view = render(<SplashScreen onExit={jest.fn()} />);
+      await act(async () => { await Promise.resolve(); });
+      act(() => { jest.advanceTimersByTime(1_500); });
+      view.unmount();
+
+      await act(async () => { answer({ tasks: [], persistence: Promise.resolve() }); });
+      expect(mockCheckAndRunTripPreRefresh).toHaveBeenCalledTimes(1);
+      expect(useAppStore.getState().bootData).toBeNull();
+    });
+
+    it('a server that answers in time still hands its boot data', async () => {
+      mockEnsureCurrentDay.mockResolvedValue({ tasks: [], persistence: Promise.resolve() });
+      render(<SplashScreen onExit={jest.fn()} />);
+      await act(async () => { await Promise.resolve(); });
+      expect(useAppStore.getState().bootData).not.toBeNull();
     });
   });
 });
