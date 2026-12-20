@@ -25,10 +25,10 @@ const mockSetTaskDone            = jest.fn();
 const mockRunProximitySearch     = jest.fn();
 const mockStartTracking          = jest.fn();
 const mockGetInboxUnreadCount    = jest.fn();
-const mockGetLearnedPlaceCounts = jest.fn().mockResolvedValue([]);
+const mockGetTaughtPlaces = jest.fn().mockResolvedValue([]);
 const mockGetTrips = jest.fn().mockResolvedValue([]);
 const mockGetMallSnapshot = jest.fn().mockResolvedValue(null);
-const mockSetLearnedPlaces           = jest.fn();
+const mockSetFavouritePlaces           = jest.fn();
 const mockSetActiveTrips             = jest.fn();
 const mockSetMallSnapshot            = jest.fn();
 const mockSetHomeLocation            = jest.fn();
@@ -65,8 +65,7 @@ jest.mock('../../src/services/firestore', () => ({
   getInboxUnreadCount:  (...args: unknown[]) => mockGetInboxUnreadCount(...args),
   setTaskDone:          (...args: unknown[]) => mockSetTaskDone(...args),
   awardPoint:           jest.fn().mockResolvedValue(undefined),
-  getLearnedPlaceCounts: (...args: unknown[]) => mockGetLearnedPlaceCounts(...args),
-  getTaughtPlaces:       jest.fn().mockResolvedValue([]),
+  getTaughtPlaces:       (...args: unknown[]) => mockGetTaughtPlaces(...args),
   getTrips:              (...args: unknown[]) => mockGetTrips(...args),
 }));
 
@@ -192,7 +191,7 @@ jest.mock('../../src/services/proximity', () => ({
   setLeisurePlacesListener:      jest.fn(),
   updateNotifNearbyEnabled:      jest.fn(),
   updateExitPromptPref:          jest.fn(),
-  setLearnedPlaces:              (...args: unknown[]) => mockSetLearnedPlaces(...args),
+  setFavouritePlaces:            (...args: unknown[]) => mockSetFavouritePlaces(...args),
   setActiveTrips:                (...args: unknown[]) => mockSetActiveTrips(...args),
   setMallSnapshot:               (...args: unknown[]) => mockSetMallSnapshot(...args),
 }));
@@ -847,45 +846,20 @@ describe('useTodayScreen — optimistic toggle', () => {
     expect(mockRefreshDatedTaskHandoff).toHaveBeenLastCalledWith(UID, '2026-06-15');
   });
 
-  it('refreshes the learned-place ranking after both a done:true and a done:false toggle (KAN-230)', async () => {
-    // setTaskDone deletes completedPlace* fields on done:false too — the
-    // ranking must refresh either way, not just on completion.
+  it('feeds the picked favourites to the proximity engine, and a brush does not read them again (KAN-627)', async () => {
+    const favourite = { id: 'cafe_mares', poiType: 'cafe', name: 'Café Marés' };
     mockGetTasksForDate.mockResolvedValue([TASK]);
-    mockGetLearnedPlaceCounts.mockResolvedValue([]);
+    mockGetTaughtPlaces.mockResolvedValue([favourite]);
 
     const { result } = renderHook(() => useTodayScreen(UID));
     await act(async () => {});
-    expect(mockGetLearnedPlaceCounts).toHaveBeenCalledTimes(1); // initial mount fetch
+    expect(mockSetFavouritePlaces).toHaveBeenLastCalledWith([favourite]);
+    expect(result.current.placesKnown).toEqual({ favourites: [favourite], loaded: true });
 
     await act(async () => { await result.current.handleToggle('task-1', true); });
-    expect(mockGetLearnedPlaceCounts).toHaveBeenCalledTimes(2);
-
-    await act(async () => { await result.current.handleToggle('task-1', false); });
-    expect(mockGetLearnedPlaceCounts).toHaveBeenCalledTimes(3);
-  });
-
-  it('suppresses learned-place refresh failures after the toggle succeeds', async () => {
-    mockGetTasksForDate.mockResolvedValue([TASK]);
-    mockGetLearnedPlaceCounts.mockResolvedValue([]);
-
-    const { result } = renderHook(() => useTodayScreen(UID));
-    await act(async () => {});
-    expect(mockGetLearnedPlaceCounts).toHaveBeenCalledTimes(1); // initial mount fetch
-
-    mockGetLearnedPlaceCounts.mockRejectedValueOnce(new Error('Learned places unavailable'));
-
-    let thrown: unknown;
-    await act(async () => {
-      try {
-        await result.current.handleToggle('task-1', true);
-      } catch (error) {
-        thrown = error;
-      }
-    });
-
-    expect(thrown).toBeUndefined();
-    expect(mockSetTaskDone).toHaveBeenCalledWith(UID, 'task-1', true, undefined, undefined);
-    expect(mockGetLearnedPlaceCounts).toHaveBeenCalledTimes(2);
+    expect(result.current.placesKnown.favourites).toEqual([favourite]);
+    expect(mockGetTaughtPlaces).toHaveBeenCalledTimes(1);
+    mockGetTaughtPlaces.mockResolvedValue([]);
   });
 
   it('passes completedPlace to setTaskDone when brushing a task near its own POI type (KAN-226)', async () => {
@@ -909,22 +883,6 @@ describe('useTodayScreen — optimistic toggle', () => {
       name: 'Corner Pharmacy',
       poiType: 'pharmacy',
     }, undefined);
-  });
-
-  // KAN-509 — the Lantern's new-usual call needs the brand of the last brush
-  // now; the task list only learns completedPlace* on its next read.
-  it('reports the brand of the last brush at a known place, and nothing for a brush without one', async () => {
-    mockGetTasksForDate.mockResolvedValue([POI_TASK]);
-    const { result } = renderHook(() => useTodayScreen(UID));
-    await act(async () => {});
-    expect(result.current.lastBrushed).toBeNull();
-
-    const onUpdate = mockRunProximitySearch.mock.calls[0][2];
-    const place = { placeId: 'place-abc', name: 'Corner Pharmacy', lat: 1, lng: 2, distanceMeters: 30 };
-    await act(async () => { onUpdate('pharmacy', place, { pharmacy: [place] }); });
-    await act(async () => { await result.current.handleToggle('poi-task-1', true); });
-
-    expect(result.current.lastBrushed).toEqual({ poiType: 'pharmacy', name: 'Corner Pharmacy' });
   });
 
   it('does NOT pass completedPlace when the nearby place does not match the task POI type', async () => {

@@ -42,8 +42,8 @@ type Nav = NativeStackNavigationProp<RootStackParamList, 'ItineraryOptions'>;
 type Route = RouteProp<RootStackParamList, 'ItineraryOptions'>;
 
 function stopLine(stop: TripPlan['stops'][number]): string {
-  return stop.place.source === 'learned'
-    ? COPY.itineraryOptionsScreen.destinationLearned(displayPlaceName(stop.place))
+  return stop.place.source === 'favourite'
+    ? COPY.itineraryOptionsScreen.destinationFavourite(displayPlaceName(stop.place))
     : COPY.itineraryOptionsScreen.destinationWithDistance(displayPlaceName(stop.place), formatDistance(stop.place.distanceMeters));
 }
 

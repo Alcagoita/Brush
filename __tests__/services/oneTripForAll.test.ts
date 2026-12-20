@@ -28,9 +28,9 @@ jest.mock('../../src/services/habitatCache', () => ({
   getHabitatPlaceById: (...args: unknown[]) => mockGetHabitatPlaceById(...args),
 }));
 
-const mockGetLearnedPlaceCounts = jest.fn();
+const mockGetTaughtPlaces = jest.fn();
 jest.mock('../../src/services/firestore', () => ({
-  getLearnedPlaceCounts: (...args: unknown[]) => mockGetLearnedPlaceCounts(...args),
+  getTaughtPlaces: (...args: unknown[]) => mockGetTaughtPlaces(...args),
 }));
 
 import NetInfo from '@react-native-community/netinfo';
@@ -61,7 +61,7 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 describe('resolveTripDestinations', () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    mockGetLearnedPlaceCounts.mockResolvedValue([]);
+    mockGetTaughtPlaces.mockResolvedValue([]);
     mockQueryHabitatCache.mockReturnValue({});
     (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true, isInternetReachable: true });
   });
@@ -81,7 +81,7 @@ describe('resolveTripDestinations', () => {
   });
 
   it('makes AT MOST ONE batched searchNearbyPlaces call for all unresolved types together', async () => {
-    mockQueryHabitatCache.mockReturnValue({}); // nothing cached, nothing learned
+    mockQueryHabitatCache.mockReturnValue({}); // nothing cached, no favourite
     mockSearchNearbyPlaces.mockResolvedValue({
       results: {
         pharmacy: [{ placeId: 'live-1', name: 'Live Pharmacy', lat: 38.73, lng: -9.13, distanceMeters: 1000 }],

@@ -2,7 +2,7 @@
  * PlacesScreen — KAN-304 two-tab UI contract.
  *
  * Mocks usePlaces so we test rendering. Covers: exactly two tabs + switching
- * (AC1), no cap (AC2), Favourites/Your usuals separate with correct two-line
+ * (AC1), no cap (AC2), favourite rows with their two-line
  * secondaries (AC4/AC6), no visible remove control (AC7), add-button placement
  * (AC8), single Next-up (AC9), separation band (AC10), and per-section empty
  * lines (AC13).
@@ -16,12 +16,11 @@ let mockReturn: ReturnType<typeof base>;
 function base() {
   return {
     loading: false,
-    favourites: [] as Array<{ poiType: string; name: string; taught: boolean; id?: string }>,
-    usuals: [] as Array<{ poiType: string; name: string; taught: boolean; id?: string }>,
+    favourites: [] as Array<{ poiType: string; name: string; id: string }>,
     activeTrips: [] as unknown[],
     pastTripGroups: [] as unknown[],
     refreshingTripId: null as string | null,
-    addPlace: jest.fn(), removePlace: jest.fn(), removeUsual: jest.fn(),
+    addPlace: jest.fn(), removePlace: jest.fn(),
     forgetTrip: jest.fn(), refreshTrip: jest.fn(), refresh: jest.fn(),
     waitingDays: [] as unknown[],
     pastDayGroups: [] as unknown[],
@@ -101,20 +100,16 @@ describe('PlacesScreen — opened on the Trips tab (KAN-507)', () => {
 });
 
 describe('PlacesScreen — Places tab', () => {
-  it('renders Favourites and Your usuals with the correct two-line secondaries (AC4/AC6)', () => {
-    mockReturn = makeState({
-      favourites: [{ poiType: 'supermarket', name: 'Colombo', taught: true, id: 'f1' }],
-      usuals: [{ poiType: 'supermarket', name: 'Pingo Doce', taught: false }],
-    });
+  it('renders each favourite with its plain type, and no usuals section (KAN-627)', () => {
+    mockReturn = makeState({ favourites: [{ poiType: 'supermarket', name: 'Colombo', id: 'f1' }] });
     render(<PlacesScreen />);
-    const label = poiCatalogLabel('supermarket' as never).toLowerCase();
     expect(screen.getByText('Colombo')).toBeTruthy();
-    expect(screen.getByText(label)).toBeTruthy();                              // favourite: plain type
-    expect(screen.getByText(COPY.places.usualSecondary(label))).toBeTruthy();  // usual: "your usual …"
+    expect(screen.getByText(poiCatalogLabel('supermarket' as never).toLowerCase())).toBeTruthy();
+    expect(screen.queryByText(/usual/i)).toBeNull();
   });
 
   it('does not cap the list — 40 favourites render 40 rows (AC2)', () => {
-    const favourites = Array.from({ length: 40 }, (_, i) => ({ poiType: 'cafe', name: `Brand ${i}`, taught: true, id: `f${i}` }));
+    const favourites = Array.from({ length: 40 }, (_, i) => ({ poiType: 'cafe', name: `Brand ${i}`, id: `f${i}` }));
     mockReturn = makeState({ favourites });
     render(<PlacesScreen />);
     expect(screen.getByText('Brand 0')).toBeTruthy();
@@ -123,18 +118,10 @@ describe('PlacesScreen — Places tab', () => {
 
   it('removes a favourite from its × control', () => {
     const removePlace = jest.fn();
-    mockReturn = makeState({ favourites: [{ poiType: 'cafe', name: 'Sightglass', taught: true, id: 'f1' }], removePlace });
+    mockReturn = makeState({ favourites: [{ poiType: 'cafe', name: 'Sightglass', id: 'f1' }], removePlace });
     render(<PlacesScreen />);
     fireEvent.press(screen.getByLabelText(COPY.places.forgetA11y('Sightglass')));
     expect(removePlace).toHaveBeenCalledWith('f1');
-  });
-
-  it('removes a usual by (poiType, name) from its × control', () => {
-    const removeUsual = jest.fn();
-    mockReturn = makeState({ usuals: [{ poiType: 'supermarket', name: 'Pingo Doce', taught: false }], removeUsual });
-    render(<PlacesScreen />);
-    fireEvent.press(screen.getByLabelText(COPY.places.forgetA11y('Pingo Doce')));
-    expect(removeUsual).toHaveBeenCalledWith('supermarket', 'Pingo Doce');
   });
 
   it('puts the teach button above the (empty) Favourites section (AC8)', () => {
@@ -147,7 +134,6 @@ describe('PlacesScreen — Places tab', () => {
     mockReturn = makeState();
     render(<PlacesScreen />);
     expect(screen.getByText(COPY.places.emptyFavourites)).toBeTruthy();
-    expect(screen.getByText(COPY.places.emptyUsuals)).toBeTruthy();
   });
 });
 
@@ -300,8 +286,8 @@ describe('PlacesScreen — the favourite close by (KAN-620)', () => {
   const call = (name: string) => ({ key: brandKey('cafe', name), name, poiType: 'cafe', lat: 1, lng: 2, closeMin: null });
   beforeEach(() => {
     mockReturn = makeState({ favourites: [
-      { poiType: 'cafe', name: 'Starbucks', taught: true, id: 'a' },
-      { poiType: 'cafe', name: 'Delta', taught: true, id: 'b' },
+      { poiType: 'cafe', name: 'Starbucks', id: 'a' },
+      { poiType: 'cafe', name: 'Delta', id: 'b' },
     ] });
   });
   afterEach(() => { act(() => useFavouriteCallStore.getState().publish(null, () => {})); });

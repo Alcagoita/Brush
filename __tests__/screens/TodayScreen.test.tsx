@@ -56,9 +56,7 @@ jest.mock('../../src/services/firestore', () => ({
   getInboxUnreadCount:  (...args: unknown[]) => mockGetInboxUnreadCount(...args),
   getTrips:             (...args: unknown[]) => mockGetTrips(...args),
   setTaskDone:          (...args: unknown[]) => mockSetTaskDone(...args),
-  // KAN-230/240/317 — useLearnedPlaces (rendered inside the real
-  // useTodayScreen hook) fetches both on mount.
-  getLearnedPlaceCounts: jest.fn().mockResolvedValue([]),
+  // useFavouritePlaces (inside the real useTodayScreen hook) reads them on mount.
   getTaughtPlaces:       jest.fn().mockResolvedValue([]),
 }));
 
@@ -319,7 +317,7 @@ jest.mock('../../src/services/proximity', () => ({
   setLeisurePlacesListener:      jest.fn(),
   updateNotifNearbyEnabled:      jest.fn(),
   updateExitPromptPref:          jest.fn(),
-  setLearnedPlaces:              jest.fn(),
+  setFavouritePlaces:            jest.fn(),
   setActiveTrips:                jest.fn(),
   setMallSnapshot:                jest.fn(),
 }));

@@ -1,10 +1,9 @@
 /**
  * taughtPlaces.ts — brands the user explicitly taught the app (KAN-304).
  *
- * A taught place is the same shape as a learned brand — a (POI type, name)
- * preference — but declared by the user rather than inferred from brushes.
- * Taught brands sort above learned ones on the Places screen and can be
- * removed ("forgotten") individually.
+ * A taught place is a brand the user picked — a (POI type, name) preference.
+ * The app learns none from brushes (KAN-627). Each can be removed
+ * ("forgotten") individually.
  *
  * One-shot reads/writes only (repo rule: no persistent onSnapshot for this
  * kind of small, user-managed list).

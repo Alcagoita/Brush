@@ -18,8 +18,6 @@ jest.mock('../../src/services/firestore', () => ({
   getTaughtPlaces: jest.fn().mockResolvedValue([]),
   addTaughtPlace: jest.fn(),
   removeTaughtPlace: jest.fn(),
-  getLearnedPlaceCounts: jest.fn().mockResolvedValue([]),
-  removeLearnedBrand: jest.fn(),
   getTrips: jest.fn().mockResolvedValue([]),
   Timestamp: { now: () => ({ toMillis: () => 0 }) },
   getOutings: (...a: unknown[]) => mockGetOutings(...a),

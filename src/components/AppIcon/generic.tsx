@@ -346,7 +346,7 @@ export function AreaIcon({ color, size = 24 }: IconProps) {
   );
 }
 
-// ── Footsteps: the places you usually go (KAN-304 "Your usuals") ────────────────
+// ── Footsteps: the places you go (the Lantern's out state) ────────────────
 export function FootstepsIcon({ color, size = 24 }: IconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">

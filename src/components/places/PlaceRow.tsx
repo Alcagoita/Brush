@@ -1,5 +1,5 @@
 /**
- * Brand row (Favourites / Your usuals) — TaskRow geometry, two lines (KAN-304).
+ * Favourite brand row — TaskRow geometry, two lines (KAN-304).
  * KAN-620: the favourite the Lantern is calling about carries the Lantern's
  * dot and "Close by", and the whole row opens its sheet. Never amber.
  */
@@ -21,8 +21,7 @@ export default function PlaceRow({ place, palette, onRemove, onOpenCloseBy }: {
 }) {
   const { language } = useTheme();
   const title = placeEntryTitle(place.name, language);
-  const type = placeEntryTypeLabel(place.poiType, place.name);
-  const secondary = place.taught ? type : COPY.places.usualSecondary(type);
+  const secondary = placeEntryTypeLabel(place.poiType, place.name);
   const closeBy = onOpenCloseBy != null;
   const body = (
     <>

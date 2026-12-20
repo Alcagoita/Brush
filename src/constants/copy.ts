@@ -312,8 +312,8 @@ const en = {
     loadingLabel: 'Finding the way…',
     mallLoadingLabel: 'Finding shopping centres…',
     stopsCount:   (n: number) => (n === 1 ? '1 stop' : `${n} stops`),
-    /** "{name} · your usual" — learned-place stop. */
-    destinationLearned: (name: string) => `${name} · your usual`,
+    /** "{name} · your favourite" — a stop at a brand the user picked. */
+    destinationFavourite: (name: string) => `${name} · your favourite`,
     /** "{name} · {distance}" — cache/live-resolved stop. */
     destinationWithDistance: (name: string, distance: string) => `${name} · ${distance}`,
     /** Straight-line sum, clearly approximate — Maps owns real routing. */
@@ -727,8 +727,6 @@ const en = {
     firstDaysHint: 'Tap the light to see the places I know.',
     // KAN-509 — the Lantern's two calls, the place named first.
     favouriteNear: (name: string) => `${name} is close by. One of your favourites.`,
-    newUsual: (name: string, typeLabel: string) => `${name} is your usual ${typeLabel} now.`,
-    callA11y: (label: string, line: string) => `${label}. ${line} See the places I know.`,
     /** KAN-620 — the light while a favourite is close by (the line is its own button). */
     favouriteCallA11y: (label: string) => `${label}. One of your favourites is close by. See the places I know.`,
     /** KAN-620 — the favourite's line, which opens its sheet. */
@@ -765,7 +763,7 @@ const en = {
   places: {
     screenTitle: 'Places I know',
     /** KAN-508 — the Settings and Profile rows into this screen. */
-    rowSublabel: 'Your favourites, your usuals and your trips.',
+    rowSublabel: 'Your favourites and your trips.',
     backA11y: 'Back',
     // Tabs
     tabPlaces: 'Places',
@@ -773,8 +771,6 @@ const en = {
     // Places tab
     teachAction: 'Somewhere you like?',
     sectionFavourites: 'Favourites',
-    sectionUsuals: 'Your usuals',
-    usualSecondary: (typeLabel: string) => `your usual ${typeLabel}`,
     // Trips tab
     tripsAddAction: 'Going somewhere?',
     nextUp: 'Next up',
@@ -783,7 +779,6 @@ const en = {
     sectionWhereBeen: "Where you've been",
     // Empty states (one icon + line each)
     emptyFavourites: "Star a place and it'll wait here for you.",
-    emptyUsuals: 'The places you keep going back to turn up here on their own.',
     /** KAN-417: nothing waiting yet. */
     emptyPlanned: "Tell me where you're going and I'll get to know it first.",
     emptyPastTrips: "Trips you've finished come to rest here.",
@@ -1619,7 +1614,7 @@ const en = {
   /** KAN-604 — what was brushed on a past trip, under its row. */
   tripMemory: {
     brushed: (n: number) => (n === 1 ? 'You brushed one thing for the trip.' : `You brushed ${countWord(n, 'en').toLowerCase()} things for the trip.`),
-    lineA11y: (title: string, place?: string) => (place ? `Brushed: ${title}. ${place}.` : `Brushed: ${title}.`),
+    lineA11y: (title: string) => `Brushed: ${title}.`,
   },
 
   tripPlannerScreen: {
@@ -1988,7 +1983,7 @@ const ptPT: typeof en = {
     loadingLabel: 'A encontrar o caminho…',
     mallLoadingLabel: 'A procurar centros comerciais…',
     stopsCount:   (n: number) => (n === 1 ? '1 paragem' : `${n} paragens`),
-    destinationLearned: (name: string) => `${name} · o teu habitual`,
+    destinationFavourite: (name: string) => `${name} · o teu favorito`,
     destinationWithDistance: (name: string, distance: string) => `${name} · ${distance}`,
     totalDistance:  (km: string) => `Cerca de ${km} km no total`,
     exclusionLine:  (n: number) => (n === 1 ? 'Não encontrei um local para 1 delas' : `Não encontrei um local para ${n} delas`),
@@ -2321,9 +2316,6 @@ const ptPT: typeof en = {
     closedNear: 'O que há aqui perto deve estar fechado agora.',
     firstDaysHint: 'Toca na luz para veres os sítios que conheço.',
     favouriteNear: (name: string) => `${name} fica aqui perto. Um dos teus favoritos.`,
-    // usualSecondary is masculine only ("o teu farmácia"): "habituais" fits every type.
-    newUsual: (name: string, _typeLabel: string) => `${name} passou a ser um dos teus habituais.`,
-    callA11y: (label: string, line: string) => `${label}. ${line} Vê os sítios que conheço.`,
     favouriteCallA11y: (label: string) => `${label}. Um dos teus favoritos fica aqui perto. Vê os sítios que conheço.`,
     favouriteLineA11y: (name: string) => `${name} fica aqui perto. Um dos teus favoritos. Abrir.`,
     placesPillA11y: (label: string) => `${label}. Vê os sítios que conheço.`,
@@ -2346,21 +2338,18 @@ const ptPT: typeof en = {
   // ─── Places — ecrã atrás do botão da Lanterna (KAN-304) ──────────────────────
   places: {
     screenTitle: 'Sítios que conheço',
-    rowSublabel: 'Os teus favoritos, os teus habituais e as tuas viagens.',
+    rowSublabel: 'Os teus favoritos e as tuas viagens.',
     backA11y: 'Voltar',
     tabPlaces: 'Sítios',
     tabTrips: 'Viagens',
     teachAction: 'Um sítio de que gostas?',
     sectionFavourites: 'Favoritos',
-    sectionUsuals: 'Os teus habituais',
-    usualSecondary: (typeLabel: string) => `o teu ${typeLabel} do costume`,
     tripsAddAction: 'Vais a algum lado?',
     nextUp: 'A seguir',
     sectionWhereGoing: 'Onde vais',
     whereGoingSub: 'Vou saber orientar-me, mesmo sem rede.',
     sectionWhereBeen: 'Onde estiveste',
     emptyFavourites: 'Marca um sítio com estrela e ele fica aqui à tua espera.',
-    emptyUsuals: 'Os sítios onde voltas sempre aparecem aqui sozinhos.',
     emptyPlanned: 'Diz-me para onde vais e eu fico a conhecer primeiro.',
     emptyPastTrips: 'As viagens que terminaste vêm descansar aqui.',
     teachTitle: 'Um sítio de que gostas?',
@@ -3168,7 +3157,7 @@ const ptPT: typeof en = {
 
   tripMemory: {
     brushed: (n: number) => (n === 1 ? 'Deste uma pincelada para a viagem.' : `Deste ${countWord(n, 'pt-PT').toLowerCase()} pinceladas para a viagem.`),
-    lineA11y: (title: string, place?: string) => (place ? `Pincelada: ${title}. ${place}.` : `Pincelada: ${title}.`),
+    lineA11y: (title: string) => `Pincelada: ${title}.`,
   },
 
   tripPlannerScreen: {

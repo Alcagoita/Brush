@@ -40,7 +40,6 @@ import Svg, { Path } from 'react-native-svg';
 import { useAuth } from '../hooks/useAuth';
 import { useAppStore } from '../store/appStore';
 import {
-  backfillLearnedPlaceCounts,
   tidyBrushedTasks,
   getCategories,
   getInboxUnreadCount,
@@ -365,14 +364,9 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
     // separately by getCategories below.)
     loadLearnedKeywords(uid)
       .catch(err => console.warn('[SplashScreen] loadLearnedKeywords failed (non-critical)', err));
-    // One-time migration (KAN-240) for users who brushed tasks before the
-    // learnedPlaceCounts counter existed — no-ops after the first successful
-    // run (gated by a flag on the user doc). Non-fatal: worst case is the
-    // learned-places ranking is missing historical visits until next boot.
-    // KAN-604: only then are old brushed tasks removed, so the backfill has
-    // read them first. Needs the server; offline it waits for another launch.
-    backfillLearnedPlaceCounts(uid)
-      .then(() => tidyBrushedTasks(uid))
+    // KAN-604: old brushed tasks are removed. Needs the server; offline it
+    // waits for another launch.
+    tidyBrushedTasks(uid)
       .catch(err => console.warn('[SplashScreen] brushed tasks tidy-up failed (non-critical)', err));
     // Expired trip areas leave the phone first: local, and never behind the server (KAN-583).
     try { deleteExpiredTripPlaces(); } catch (err) { console.warn('[SplashScreen] deleteExpiredTripPlaces failed (non-critical)', err); }
