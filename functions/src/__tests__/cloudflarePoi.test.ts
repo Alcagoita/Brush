@@ -22,7 +22,9 @@ jest.mock('firebase-functions/params', () => ({
   defineSecret: () => ({ value: () => secretValue() }),
 }));
 
-import { cloudflareCoverageProxy, cloudflarePoiAllProxy, cloudflareRequestCoverageProxy } from '../cloudflarePoi';
+import { cloudflareCoverageProxy, cloudflarePoiAllProxy, cloudflareRequestCoverageProxy, SUBTYPE_FILTER_VALUES } from '../cloudflarePoi';
+import restaurantFoodDictionary from '../../../src/constants/restaurantFoodDictionary.json';
+import storeSubtypeDictionary from '../../../src/constants/storeSubtypeDictionary.json';
 
 const AUTH = { uid: 'uid-1' } as never;
 
@@ -113,6 +115,21 @@ describe('nearby-search validation', () => {
       .resolves.toBeDefined();
     await expect(cloudflarePoiAllProxy.run({ auth: AUTH, data: { lat: 38.7, lng: -9.1, radiusMeters: 200, requests: [subtypeRequest, subtypeRequest], limitPerRequest: 20 } } as never))
       .rejects.toMatchObject({ code: 'invalid-argument' });
+  });
+
+  it('accepts every subtype the app can send, as the Worker does (KAN-614)', async () => {
+    const requests = [
+      { key: 'store:store_kind:eyewear_and_optician', type: 'store', attribute: { dimension: 'store_kind', values: ['eyewear_and_optician'] } },
+      { key: 'restaurant:food_cuisine:gluten_free', type: 'restaurant', attribute: { dimension: 'food_cuisine', values: ['gluten_free'] } },
+    ];
+    await expect(cloudflarePoiAllProxy.run({ auth: AUTH, data: { lat: 38.7, lng: -9.1, radiusMeters: 200, requests, limitPerRequest: 20 } } as never))
+      .resolves.toBeDefined();
+    expect(SUBTYPE_FILTER_VALUES.food_cuisine).toEqual(Object.keys(restaurantFoodDictionary));
+    expect(SUBTYPE_FILTER_VALUES.store_kind).toEqual(Object.keys(storeSubtypeDictionary).filter(value => value !== 'any'));
+    await expect(cloudflarePoiAllProxy.run({
+      auth: AUTH,
+      data: { lat: 38.7, lng: -9.1, radiusMeters: 200, limitPerRequest: 20, requests: [{ key: 'store:store_kind:any', type: 'store', attribute: { dimension: 'store_kind', values: ['any'] } }] },
+    } as never)).rejects.toMatchObject({ code: 'invalid-argument' });
   });
 
   it('accepts canonical Gym/Bank/Store brand requests and rejects unknown or mismatched values', async () => {
