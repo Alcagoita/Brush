@@ -68,13 +68,12 @@ export default function PastTripRow({ trip, palette, onRemove, tasks = [], open 
         <View
           testID={`trip-memory-${trip.id}`}
           accessible
-          accessibilityLabel={[summary, ...brushed.map(task => COPY.tripMemory.lineA11y(task.title, task.completedPlaceName))].join(' ')}
+          accessibilityLabel={[summary, ...brushed.map(task => COPY.tripMemory.lineA11y(task.title))].join(' ')}
           style={styles.memory}>
           <Text style={[styles.summary, { color: palette.text }]}>{summary}</Text>
           {brushed.map(task => (
             <View key={task.id} style={styles.thing}>
               <Text style={[styles.thingTitle, { color: palette.text }]} numberOfLines={2}>{task.title}</Text>
-              {task.completedPlaceName ? <Text style={[styles.thingPlace, { color: palette.muted }]}>{task.completedPlaceName}</Text> : null}
             </View>
           ))}
         </View>
@@ -95,5 +94,4 @@ const styles = StyleSheet.create({
   summary: { fontSize: 14.5, lineHeight: 20, fontFamily: 'Geist-Regular', marginBottom: 2 },
   thing: { gap: 1 },
   thingTitle: { fontSize: 14.5, lineHeight: 20, fontFamily: 'Geist-Regular' },
-  thingPlace: { fontSize: 12.5, lineHeight: 17, fontFamily: 'Geist-Regular' },
 });

@@ -16,18 +16,6 @@ export function toDateString(value: string): DateString {
 // ─── User ─────────────────────────────────────────────────────────────────────
 
 /** /users/{uid} */
-/**
- * KAN-509 — the usuals the Lantern has already told the user about (the
- * (POI type, brand) key places.ts uses), and the one it is telling now. Kept
- * on the phone, never on the user doc: other signed-in users can read that
- * doc, and which brands someone frequents is theirs alone.
- */
-export interface LanternUsualsState {
-  told: string[];
-  /** The usual being announced, from the day it was found (YYYY-MM-DD). */
-  pending?: { key: string; poiType: string; name: string; since: string } | null;
-}
-
 export interface User {
   uid: string;
   email: string;
@@ -78,13 +66,6 @@ export interface User {
   lanternHintOpens?: number;
   /** KAN-508 — set on the first tap on the light: the hint never shows again. */
   lanternTapped?: boolean;
-  /**
-   * Set to true once this user's historical `completedPlaceId` brush data has
-   * been tallied into `/users/{uid}/learnedPlaceCounts/{placeId}` (KAN-240).
-   * Gates `backfillLearnedPlaceCounts` so the one-time full-history scan never
-   * repeats on subsequent boots.
-   */
-  learnedPlaceCountsBackfilled?: boolean;
   poiPreferences?: {
     /**
      * The Settings "Save battery when it's low" switch. When true, a low,
@@ -383,7 +364,7 @@ export interface Task {
   /**
    * Google Places ID of the hero/nearby place the user was next to when this
    * task was brushed away — undefined when no matching place was known at
-   * brush time (KAN-226). Prerequisite data for learned places (KAN-230).
+   * brush time (KAN-226). Read by days out only; nothing is learned from it (KAN-627).
    */
   completedPlaceId?: string;
   /** Human-readable name of `completedPlaceId`, snapshotted at brush time. */

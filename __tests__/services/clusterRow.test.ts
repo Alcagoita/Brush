@@ -39,7 +39,7 @@ const base = (over: Partial<ClusterRowInput> = {}): ClusterRowInput => ({
   tasks: [task('cash', 'atm'), task('meds', 'pharmacy')],
   nearbySilent: true,
   inReach: { atm: [place('atm-1', 0.008)], pharmacy: [place('ph-1', 0.0085)] },
-  learned: [],
+  favourites: [],
   now: NOON,
   ...over,
 });
@@ -168,11 +168,11 @@ describe('resolveClusterRow — which row', () => {
     expect(row).toMatchObject({ kind: 'nearest', place: { placeId: 'cgd' } });
   });
 
-  it('lets the user\'s usual brand stand for its kind over a nearer place', () => {
+  it('lets the user\'s favourite brand stand for its kind over a nearer place', () => {
     const { row } = resolveClusterRow(base({
       tasks: [task('coffee', 'cafe')],
       inReach: { cafe: [place('Other', 0.006), place('Delta', 0.009)] },
-      learned: [{ poiType: 'cafe', name: 'Delta', visitCount: 3 }],
+      favourites: [{ poiType: 'cafe', name: 'Delta' }],
     }));
     expect(row).toMatchObject({ kind: 'nearest', place: { name: 'Delta' } });
     expect(row?.distanceM).toBe(Math.round(0.009 * 111_195));

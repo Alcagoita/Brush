@@ -1,14 +1,11 @@
 /**
- * lanternCalls — KAN-509: the two news the Lantern may call about.
+ * lanternCalls — KAN-509: the favourite the Lantern may call about.
  */
 import {
   brandFavourites,
   favouriteKinds,
-  foldUsualNews,
   placeIsFavourite,
   resolveFavouriteNear,
-  usualCallLive,
-  usualNewsTapped,
   type FavouriteNearInput,
 } from '../../src/services/lanternCalls';
 import { brandKey } from '../../src/services/places';
@@ -114,64 +111,6 @@ describe('resolveFavouriteNear', () => {
 
   it('asks the cache only for the favourites\' kinds', () => {
     expect(favouriteKinds({ ...base, favourites: [MARES, MARES, { poiType: 'gym', name: 'Fitness Hut' }] })).toEqual(['cafe', 'gym']);
-  });
-});
-
-describe('foldUsualNews', () => {
-  const MARES_U = { poiType: 'cafe', name: 'Café Marés' };
-  const LIDL = { poiType: 'supermarket', name: 'Lidl' };
-
-  it('first run seeds silently: existing usuals are never announced', () => {
-    const { state, changed } = foldUsualNews(undefined, [MARES_U, LIDL], '2026-12-09', null);
-    expect(changed).toBe(true);
-    expect(state.pending).toBeNull();
-    expect(state.told.sort()).toEqual([brandKey('cafe', 'Café Marés'), brandKey('supermarket', 'Lidl')].sort());
-  });
-
-  it('first run with no usuals still records the start', () => {
-    expect(foldUsualNews(undefined, [], '2026-12-09', null).state).toEqual({ told: [], pending: null });
-  });
-
-  it('a later promotion is announced once, and recorded at once', () => {
-    const seeded = foldUsualNews(undefined, [LIDL], '2026-12-08', null).state;
-    const { state, changed } = foldUsualNews(seeded, [LIDL, MARES_U], '2026-12-09', null);
-    expect(changed).toBe(true);
-    expect(state.pending).toEqual({ key: brandKey('cafe', 'Café Marés'), poiType: 'cafe', name: 'Café Marés', since: '2026-12-09' });
-    expect(state.told).toContain(brandKey('cafe', 'Café Marés'));
-    // The next recount changes nothing: it is not announced twice.
-    expect(foldUsualNews(state, [LIDL, MARES_U], '2026-12-09', null)).toEqual({ state, changed: false });
-  });
-
-  it('expires after the next local day', () => {
-    expect(usualCallLive('2026-12-09', '2026-12-09')).toBe(true);
-    expect(usualCallLive('2026-12-09', '2026-12-10')).toBe(true);
-    expect(usualCallLive('2026-12-09', '2026-12-11')).toBe(false);
-    const state = { told: [brandKey('cafe', 'Café Marés')], pending: { key: brandKey('cafe', 'Café Marés'), poiType: 'cafe', name: 'Café Marés', since: '2026-12-09' } };
-    const later = foldUsualNews(state, [MARES_U], '2026-12-11', null);
-    expect(later.changed).toBe(true);
-    expect(later.state.pending).toBeNull();
-    expect(later.state.told).toContain(brandKey('cafe', 'Café Marés'));
-  });
-
-  it('a tap clears it, and it never comes back', () => {
-    const state = { told: [brandKey('cafe', 'Café Marés')], pending: { key: brandKey('cafe', 'Café Marés'), poiType: 'cafe', name: 'Café Marés', since: '2026-12-09' } };
-    const heard = usualNewsTapped(state);
-    expect(heard.pending).toBeNull();
-    expect(foldUsualNews(heard, [MARES_U], '2026-12-09', null).state.pending).toBeNull();
-  });
-
-  it('two promotions at once: the last brushed is shown, both are recorded', () => {
-    const seeded = { told: [], pending: null };
-    const { state } = foldUsualNews(seeded, [LIDL, MARES_U], '2026-12-09', brandKey('cafe', 'Café Marés'));
-    expect(state.pending?.name).toBe('Café Marés');
-    expect(state.told).toHaveLength(2);
-  });
-
-  it('a brand that stops being a usual drops its call, without being told again later', () => {
-    const state = { told: [brandKey('cafe', 'Café Marés')], pending: { key: brandKey('cafe', 'Café Marés'), poiType: 'cafe', name: 'Café Marés', since: '2026-12-09' } };
-    const demoted = foldUsualNews(state, [], '2026-12-09', null).state;
-    expect(demoted.pending).toBeNull();
-    expect(foldUsualNews(demoted, [MARES_U], '2026-12-09', null).state.pending).toBeNull();
   });
 });
 

@@ -1,6 +1,6 @@
 /**
  * KAN-514 — what the mall Nearby card lists: one row per task the centre can
- * solve, sorted by floor, same-brand units as one candidate, learned brand
+ * solve, sorted by floor, same-brand units as one candidate, favourite brand
  * first, and the floor wording in both languages.
  */
 import { COPY, setCopyLanguage } from '../../src/constants/copy';
@@ -64,10 +64,10 @@ describe('candidates', () => {
     ]);
   });
 
-  it('puts the learned brand first, then lowest floor, then name', () => {
+  it('puts the favourite brand first, then lowest floor, then name', () => {
     // A neutral title: "Shirt" would infer the clothing kind and rightly drop FNAC.
     const rows = buildMallRows([task('t', 'Errand', 'store')], byType([ZARA_1, MANGO_2, FNAC_0]), [
-      { poiType: 'store', name: 'Mango', visitCount: 4 },
+      { poiType: 'store', name: 'Mango' },
     ]);
     expect(rows[0].candidates.map(c => c.name)).toEqual(['Mango', 'Fnac', 'Zara']);
   });

@@ -86,6 +86,11 @@ reviews:
         exception is the Overpass fallback in src/services/osmPlaces.ts.
         Matching what the user types against spelling variants is allowed.
         A task never stores a place id; places match by type, then brand.
+        The app never learns a place from brushes: it cannot know where a task
+        was brushed. completedPlace* on a task may only be used to say the user
+        was near a place. Flag any count, ranking or preference derived from it,
+        and any copy saying the user used or usually goes to a place. Only
+        favourites the user picks rank places.
 
     - path: "src/theme/**"
       instructions: >

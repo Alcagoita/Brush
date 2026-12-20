@@ -423,7 +423,7 @@ describe('SettingsScreen — KAN-247: Home row', () => {
   it('has Places I know beside Home, saying what is inside, and opens it (KAN-508)', async () => {
     await renderScreen();
     expect(screen.getByText('Places I know')).toBeTruthy();
-    expect(screen.getByText('Your favourites, your usuals and your trips.')).toBeTruthy();
+    expect(screen.getByText('Your favourites and your trips.')).toBeTruthy();
     const json = JSON.stringify(screen.toJSON());
     expect(json.indexOf('Places I know')).toBeGreaterThan(json.indexOf('"Home"'));
     expect(json.indexOf('Places I know')).toBeLessThan(json.indexOf('Save battery'));

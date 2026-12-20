@@ -26,9 +26,8 @@
 import NetInfo from '@react-native-community/netinfo';
 import { searchNearbyPlaces, getDistanceMeters, type NearbyPlace } from './maps';
 import { orderStopsNearestFirst } from './routeHandoff';
-import { getLearnedPlaceCounts } from './firestore';
+import { getTaughtPlaces } from './firestore';
 import { queryHabitatCache } from './habitatCache';
-import { computeLearnedPlaces } from './learnedPlaces';
 import { filterRoutePlacesForTask, resolveTaskDestination, ROUTE_MAX_RADIUS_M, type ResolvedPlace } from './destinationResolver';
 import { buildNearbySearchRequests } from './nearbySearchRequests';
 import type { PlacesMap } from './proximity';
@@ -335,7 +334,7 @@ export function getLocalTripAlternativeCount(
 
 /**
  * Rebuild one alternative using only the POIs already in the habitat cache.
- * It never reads learned places or makes a Places request, so refresh remains
+ * It never reads favourites or makes a Places request, so refresh remains
  * a fully local operation even while offline.
  */
 export function planLocalTripAlternative(
@@ -427,12 +426,11 @@ export async function resolveTripDestinations(
 ): Promise<{ resolved: TripStop[]; excludedCount: number }> {
   const eligible = tasks.filter(t => !t.done && t.kind !== 'birthday' && t.poi);
 
-  const counts = await getLearnedPlaceCounts(uid).catch(() => []);
-  const learnedPlaces = computeLearnedPlaces(counts);
+  const favourites = await getTaughtPlaces(uid).catch(() => []);
 
   const localPass = await Promise.all(eligible.map(async task => ({
     task,
-    place: await resolveTaskDestination(task, coords, learnedPlaces),
+    place: await resolveTaskDestination(task, coords, favourites),
   })));
 
   const unresolvedTypes = [...new Set(
@@ -451,7 +449,7 @@ export async function resolveTripDestinations(
 
   const finalPass = await Promise.all(localPass.map(async (r) => {
     if (r.place) { return r; }
-    return { task: r.task, place: await resolveTaskDestination(r.task, coords, learnedPlaces, liveResults) };
+    return { task: r.task, place: await resolveTaskDestination(r.task, coords, favourites, liveResults) };
   }));
 
   const resolved = finalPass.filter((r): r is TripStop => r.place !== null);

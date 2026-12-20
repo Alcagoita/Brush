@@ -54,16 +54,15 @@
  *   If the cache is empty everywhere (fresh install/new phone), the app stays
  *   quiet rather than showing a coverage toast.
  *
- * Learned places (KAN-230):
- *   setLearnedPlaces feeds in the on-device ranking computed elsewhere
- *   (learnedPlaces.ts, from completedPlaceId brush history). The learned
- *   venue only ever affects which PLACE represents the type that already
- *   won the cross-type hero race on true distance — applied strictly after
- *   heroType is locked in, so it can never change WHICH type wins by
- *   inflating the distance used for that comparison. Within the winning
- *   type, its learned venue is preferred as the displayed/notified place
- *   over an arbitrary closer stranger, but only when the learned venue is
- *   itself within HERO_RADIUS_M on its own real distance.
+ * Favourite brands (KAN-304, KAN-627):
+ *   setFavouritePlaces feeds in the brands the user picked. None is learned
+ *   from brushes. A favourite only ever affects which PLACE represents the
+ *   type that already won the cross-type hero race on true distance — applied
+ *   strictly after heroType is locked in, so it can never change WHICH type
+ *   wins by inflating the distance used for that comparison. Within the winning
+ *   type, the favourite is preferred as the displayed/notified place over an
+ *   arbitrary closer stranger, but only when it is itself within HERO_RADIUS_M
+ *   on its own real distance.
  *
  * Habitat cache prefetch — curated POI allowlist (KAN-238 / KAN-317):
  *   The habitat cache's OSM-backed refresh (refreshHabitatCacheIfStale) is
@@ -97,7 +96,7 @@ import { updateCentreContext } from './centreDetection';
 import { saveProximitySnapshot, loadProximitySnapshot, clearProximitySnapshot } from './proximitySnapshot';
 import { isBatterySaverActive, refreshBatterySaver } from './battery';
 import { useToastStore } from '../store/toastStore';
-import { getLearnedPlaceForPoiType, type LearnedBrand } from './learnedPlaces';
+import { getFavouriteForPoiType, type FavouriteBrand } from './favouritePlaces';
 import {
   parseRestaurantFoodTypeFavouriteName,
   restaurantPlaceMatchesFoodType,
@@ -282,8 +281,8 @@ export function shouldShowCoverageInvitation(invitationShownCount: number): bool
   return invitationShownCount < COVERAGE_INVITATION_LIFETIME_CAP;
 }
 
-/** KAN-230 — on-device learned-place ranking, fed in from outside (see setLearnedPlaces). */
-let _learnedPlaces: LearnedBrand[] = [];
+/** KAN-304 — the user's favourite brands, fed in from outside (see setFavouritePlaces). */
+let _favouritePlaces: FavouriteBrand[] = [];
 
 /** KAN-237 — active trip areas, fed in from outside (see setActiveTrips). Used only to decide cache-first coverage, never for trip-specific business logic. */
 let _activeTrips: Trip[] = [];
@@ -372,9 +371,9 @@ export function updateNotifNearbyEnabled(enabled: boolean): void {
   notifNearbyEnabled = enabled;
 }
 
-/** KAN-230 — feed in the on-device learned-place ranking. Pass null/empty to clear (e.g. on sign-out). */
-export function setLearnedPlaces(places: LearnedBrand[] | null): void {
-  _learnedPlaces = places ?? [];
+/** KAN-304 — feed in the favourite brands. Pass null/empty to clear (e.g. on sign-out). */
+export function setFavouritePlaces(places: FavouriteBrand[] | null): void {
+  _favouritePlaces = places ?? [];
 }
 
 /** KAN-237 — feed in the user's active (unexpired) trip areas, for cache-first coverage. Pass null/empty to clear (e.g. on sign-out). */
@@ -455,7 +454,7 @@ function maybeNotifyCentre(tasks: Task[]): void {
   if (ctx?.kind !== 'centre') { _notifiedCentreId = null; return; }
   if (_notifiedCentreId === ctx.venueId) { return; }
   if (!getVenueInventory(ctx.venueId)?.complete) { return; }
-  const rows = buildMallRows(tasks, poiType => searchVenueUnits(ctx.venueId, { poiType }), _learnedPlaces);
+  const rows = buildMallRows(tasks, poiType => searchVenueUnits(ctx.venueId, { poiType }), _favouritePlaces);
   // Nothing to solve here yet: don't spend this entry's notification, so a
   // task added while still inside can still bring one.
   if (rows.length === 0) { return; }
@@ -1040,7 +1039,7 @@ async function runProximitySearch(
 
 /**
  * Shared result-processing path (KAN-285 review fix): location-context taps,
- * hero/grey split, KAN-230 learned-place preference, notification
+ * hero/grey split, favourite-brand preference, notification
  * eligibility, exit-prompt dwell tracking, firing onUpdate, and persisting
  * the new snapshot — everything a proximity tick is responsible for once it
  * has per-type place candidates and a position, regardless of where those
@@ -1121,7 +1120,7 @@ function processProximityTick(
     allPlaces[poiType] = [nearest, ...places.slice(1)];
 
     // Closest place under HERO_RADIUS_M wins the orange hero. Decided on
-    // the TRUE nearest distance only — KAN-230's learned-place preference
+    // the TRUE nearest distance only — the favourite-brand preference
     // (below) must never influence which TYPE wins the cross-type race,
     // only which specific PLACE represents the type that already won.
     const heroCandidateLists = poiType === 'restaurant'
@@ -1154,33 +1153,32 @@ function processProximityTick(
     });
   }
 
-  // KAN-230 — now that the hero type is locked in on true distance alone,
-  // see if ITS OWN learned venue (≥3 brushes) is among its candidates and
-  // still within HERO_RADIUS_M on its own real distance. If so, prefer it
-  // as the displayed/notified place for this type — "top priority" only
-  // ever affects which place represents the type that already won, never
-  // which type wins. Non-hero (grey) types are left alone: nothing to
-  // prioritize for a type that isn't being shown as the hero anyway.
+  // KAN-304 — now that the hero type is locked in on true distance alone, see
+  // if ITS OWN favourite brand is among its candidates and still within
+  // HERO_RADIUS_M on its own real distance. If so, prefer it as the
+  // displayed/notified place for this type: it only ever affects which place
+  // represents the type that already won, never which type wins. Non-hero
+  // (grey) types are left alone.
   if (heroType !== null) {
     const winningType = heroType;
-    const learnedForType = getLearnedPlaceForPoiType(_learnedPlaces, winningType);
+    const favouriteForType = getFavouriteForPoiType(_favouritePlaces, winningType);
     const currentPlaces = allPlaces[winningType] ?? [];
-    const learnedFoodType = winningType === 'restaurant' && learnedForType
-      ? parseRestaurantFoodTypeFavouriteName(learnedForType.name)
+    const favouriteFoodType = winningType === 'restaurant' && favouriteForType
+      ? parseRestaurantFoodTypeFavouriteName(favouriteForType.name)
       : null;
-    const learnedStoreSubtype = winningType === 'store' && learnedForType
-      ? parseStoreSubtypeFavouriteName(learnedForType.name)
+    const favouriteStoreSubtype = winningType === 'store' && favouriteForType
+      ? parseStoreSubtypeFavouriteName(favouriteForType.name)
       : null;
     const hasExplicitRestaurantFoodType = winningType === 'restaurant' &&
       undonePoiTasks.some(t => t.poi === 'restaurant' && restaurantTaskFoodType(t) != null);
     const hasExplicitStoreSubtype = winningType === 'store' &&
       undonePoiTasks.some(t => t.poi === 'store' && storeTaskSubtype(t) != null);
-    // KAN-304 — prefer the learned BRAND (by name), not a specific place id, so
-    // any branch of the user's preferred brand represents the type.
-    if (learnedFoodType && !hasExplicitRestaurantFoodType) {
+    // KAN-304 — prefer the favourite BRAND (by name), not a specific place id, so
+    // any branch of the user's favourite brand represents the type.
+    if (favouriteFoodType && !hasExplicitRestaurantFoodType) {
       for (const candidate of currentPlaces) {
         if (
-          restaurantPlaceMatchesFoodType(candidate, learnedFoodType) &&
+          restaurantPlaceMatchesFoodType(candidate, favouriteFoodType) &&
           candidate.distanceMeters < HERO_RADIUS_M
         ) {
           allPlaces[winningType] = [candidate, ...currentPlaces.filter(p => p !== candidate)];
@@ -1188,10 +1186,10 @@ function processProximityTick(
           break;
         }
       }
-    } else if (learnedStoreSubtype && !hasExplicitStoreSubtype) {
+    } else if (favouriteStoreSubtype && !hasExplicitStoreSubtype) {
       for (const candidate of currentPlaces) {
         if (
-          storePlaceMatchesSubtype(candidate, learnedStoreSubtype) &&
+          storePlaceMatchesSubtype(candidate, favouriteStoreSubtype) &&
           candidate.distanceMeters < HERO_RADIUS_M
         ) {
           allPlaces[winningType] = [candidate, ...currentPlaces.filter(p => p !== candidate)];
@@ -1199,9 +1197,9 @@ function processProximityTick(
           break;
         }
       }
-    } else if (learnedForType && !learnedFoodType && !learnedStoreSubtype && currentPlaces[0]?.name !== learnedForType.name) {
+    } else if (favouriteForType && !favouriteFoodType && !favouriteStoreSubtype && currentPlaces[0]?.name !== favouriteForType.name) {
       for (const candidate of currentPlaces.slice(1)) {
-        if (candidate.name === learnedForType.name && candidate.distanceMeters < HERO_RADIUS_M) {
+        if (candidate.name === favouriteForType.name && candidate.distanceMeters < HERO_RADIUS_M) {
           allPlaces[winningType] = [candidate, ...currentPlaces.filter(p => p !== candidate)];
           heroPlace = candidate;
           break;
@@ -1389,7 +1387,7 @@ export function resetProximityState(): void {
   _netInfoUnsubscribe?.();
   _netInfoUnsubscribe = null;
   _offlineUncoveredNoticeShown = false;
-  _learnedPlaces = [];
+  _favouritePlaces = [];
   _activeTrips = [];
   _mallSnapshot = null;
   _lastPlaceContext = null;

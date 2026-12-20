@@ -1014,10 +1014,9 @@ export function queryHabitatCache(
 /**
  * Look up a single cached place by its internal id — the same id
  * `queryHabitatCache`/`upsertPlace` key off (KAN-228 cross-source identity),
- * and what `LearnedPlace.placeId` (learnedPlaces.ts) carries. Unlike
- * `queryHabitatCache`, this doesn't need a search origin — a learned place's
- * location is resolved from the id alone, independent of current distance
- * (KAN-279: "your place wins even if farther").
+ * and what a task's `completedPlaceId` carries. Unlike `queryHabitatCache`,
+ * this doesn't need a search origin: the place's location is resolved from the
+ * id alone.
  *
  * Never throws — a DB failure or missing row returns null.
  */

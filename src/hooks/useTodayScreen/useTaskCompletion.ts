@@ -6,7 +6,7 @@
  * effects (KAN-31 / KAN-32), deferred until interactions settle (KAN-157).
  */
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useRef } from 'react';
 import { Platform, Vibration } from 'react-native';
 import { brushTask } from '../../services/brushTask';
 import type { NearbyPlace } from '../../services/maps';
@@ -20,10 +20,6 @@ export function useTaskCompletion(
   setTotalPoints: React.Dispatch<React.SetStateAction<number>>,
   nearbyPlaceRef: React.RefObject<NearbyPlace | null>,
 ) {
-  // KAN-509 — the brand of the last brush at a known place, from this flow
-  // itself: the task list only learns its completedPlace* fields on reload.
-  const [lastBrushed, setLastBrushed] = useState<{ poiType: string; name: string } | null>(null);
-
   // KAN-580: the latest toggle of each task. A server answer acts on the row
   // only while its toggle is still the latest; a newer one owns the row.
   const latestToggle = useRef(new Map<string, number>());
@@ -62,7 +58,6 @@ export function useTaskCompletion(
         // KAN-303: only the header's points total is refreshed.
         onPoints: setTotalPoints,
       });
-      if (completedPlace) { setLastBrushed({ poiType: completedPlace.poiType, name: completedPlace.name }); }
 
       // KAN-580: the brush is on the phone now. The dot stays until the server
       // has it, which offline is the next connection.
@@ -99,5 +94,5 @@ export function useTaskCompletion(
     }
   }, [uid, setTasks, latestTasksRef, nearbyPoiTypeRef, setTotalPoints, nearbyPlaceRef]);
 
-  return { handleToggle, lastBrushed };
+  return { handleToggle };
 }

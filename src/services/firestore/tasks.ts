@@ -5,7 +5,6 @@ import {
   getDocFromCache,
   getDocs,
   getDocsFromCache,
-  getDocsFromServer,
   updateDoc,
   deleteDoc,
   deleteField,
@@ -18,10 +17,9 @@ import {
   increment,
 } from '@react-native-firebase/firestore';
 import { getCurrentWeekBoundaries, localDateISO, todayISO } from '../../utils/date';
-import type { PoiType, Task, User } from '../../types';
-import { tasksRef, taskRef, userRef, learnedPlaceCountsRef, learnedPlaceCountRef, brushDayRef } from './refs';
+import type { PoiType, Task } from '../../types';
+import { tasksRef, taskRef, brushDayRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
-import type { LearnedPlace } from '../learnedPlaces';
 import { markTasksDirty } from '../taskMutationSignal';
 
 /** Firestore caps a single batch at 500 writes — chunk any bulk write to stay under it. */
@@ -30,7 +28,7 @@ const BATCH_LIMIT = 500;
 /**
  * Shared chunk-and-commit helper for bulk writes (KAN-240 review — this
  * logic was previously duplicated across rolloverIncompleteTasks,
- * markAllPoiAlertsSeen, and backfillLearnedPlaceCounts). `writeItem` may be
+ * and markAllPoiAlertsSeen). `writeItem` may be
  * async so callers can do a read-before-write per item (e.g. merging against
  * the latest value of a doc) without leaving the batch API.
  */
@@ -46,12 +44,6 @@ async function commitInChunks<T>(
     }
     await batch.commit();
   }
-}
-
-/** Coerces a possibly-corrupted stored visitCount into a safe non-negative integer. */
-function toSafeVisitCount(value: unknown): number {
-  const n = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
 }
 
 function buildTaskDonePatch(
@@ -341,9 +333,8 @@ export interface TaskWrite {
  * its day count (KAN-604, `/users/{uid}/brushDays/{date}`) go in one batch,
  * whose server answer is `synced`.
  *
- * The per-place visit counters (KAN-240) move by `increment(±1)`, with no read,
- * in a batch of their own: a refused counter must never undo a brush. A count
- * may fall to 0 or below; `getLearnedPlaceCounts` skips those.
+ * `completedPlace` is a guess (the Nearby place at brush time), so nothing is
+ * learned from it (KAN-627).
  */
 export async function setTaskDone(
   uid: string,
@@ -375,48 +366,8 @@ export async function setTaskDone(
   const synced = batch.commit();
   synced.catch(syncFailed('brush'));
 
-  moveLearnedPlaceCounts(uid, task, done ? completedPlace : undefined);
   markTasksDirty();
   return { synced };
-}
-
-/**
- * KAN-580: takes one visit from the place the task counted toward and adds one
- * to the place it counts toward now. Re-brushing at the same place moves
- * nothing. Not awaited; a failure is only logged.
- */
-function moveLearnedPlaceCounts(
-  uid: string,
-  task: Task | undefined,
-  next: { placeId: string; name: string; poiType: string } | undefined,
-): void {
-  const prevPlaceId = task?.completedPlaceId;
-  if (prevPlaceId === next?.placeId) { return; }
-
-  const batch = writeBatch(getFirestore());
-  let writes = 0;
-  // The name and type come from the task, so the write is valid even when the
-  // counter doc is gone (a forgotten brand). Without them, nothing is taken.
-  if (prevPlaceId && task?.completedPlaceName && task.completedPoiType) {
-    batch.set(learnedPlaceCountRef(uid, prevPlaceId), {
-      placeId:    prevPlaceId,
-      name:       task.completedPlaceName,
-      poiType:    task.completedPoiType,
-      visitCount: increment(-1),
-    }, { merge: true });
-    writes += 1;
-  }
-  if (next) {
-    batch.set(learnedPlaceCountRef(uid, next.placeId), {
-      placeId:    next.placeId,
-      name:       next.name,
-      poiType:    next.poiType,
-      visitCount: increment(1),
-    }, { merge: true });
-    writes += 1;
-  }
-  if (writes === 0) { return; }
-  batch.commit().catch(error => console.warn('[tasks] learned place count sync failed', error));
 }
 
 /**
@@ -516,92 +467,3 @@ export async function getTasksBrushedOn(uid: string, date: string): Promise<Task
   return mapTaskDocs(snap).filter(task => task.done);
 }
 
-/**
- * Fetch the per-place visit-count ranking source for learnedPlaces.ts
- * (KAN-240). Reads `/users/{uid}/learnedPlaceCounts/{placeId}` — one small
- * doc per distinct venue the user has ever brushed a task at, kept current by
- * setTaskDone's counter batch — instead of re-scanning the user's entire
- * completed-task history on every call (the previous getCompletedTasksWithPlace
- * behaviour, unbounded and called on every task toggle).
- */
-/** KAN-583: `fromPhone` reads only the phone's copy, so a first screen never waits for the server. */
-export async function getLearnedPlaceCounts(uid: string, fromPhone = false): Promise<LearnedPlace[]> {
-  const snap = await (fromPhone ? getDocsFromCache : getDocs)(learnedPlaceCountsRef(uid));
-  // KAN-580: counts move by increment and are never deleted by a brush, so a
-  // place whose visits were all undone stays at 0 (or below) and is skipped.
-  return mapSnapshotDocs<LearnedPlace>(snap, 'placeId')
-    .filter(count => toSafeVisitCount(count.visitCount) > 0);
-}
-
-/**
- * KAN-304 — forget a learned brand: delete every per-place-id visit tally that
- * shares this (POI type, name), across branches. The brand may re-learn later
- * if the user keeps brushing there; that's fine.
- */
-export async function removeLearnedBrand(uid: string, poiType: string, name: string): Promise<void> {
-  // Every branch, spent ones included (KAN-580): a count left at 0 or below
-  // would otherwise survive the forget and hide the brand's next visit.
-  const snap = await getDocs(learnedPlaceCountsRef(uid));
-  const matches = mapSnapshotDocs<LearnedPlace>(snap, 'placeId').filter(c => c.poiType === poiType && c.name === name);
-  await Promise.all(matches.map(c => deleteDoc(learnedPlaceCountRef(uid, c.placeId))));
-}
-
-/**
- * One-time migration (KAN-240): tallies every historical `completedPlaceId`
- * brush (the same unbounded scan getCompletedTasksWithPlace used to run on
- * every toggle) into `/users/{uid}/learnedPlaceCounts/{placeId}`, for users
- * who brushed tasks before the incremental counter existed.
- *
- * Gated by `learnedPlaceCountsBackfilled` on the user doc, so this full scan
- * runs at most once per user — safe to call unconditionally on every boot.
- * The flag is only set after every counter write below has committed
- * successfully, so a failure partway through leaves the flag unset and the
- * migration simply retries in full on the next boot.
- *
- * Race note: a setTaskDone() increment can land on the same placeId while
- * this is still tallying. Each counter write below re-reads the doc
- * immediately beforehand and keeps whichever value is higher — the tally
- * (source of truth for everything up to the initial scan) or the current
- * doc (which may already reflect a newer, concurrent increment) — instead of
- * blindly overwriting with the possibly-stale tallied value. This narrows
- * the race to the read-to-write gap of a single doc rather than the whole
- * scan-to-commit window.
- */
-export async function backfillLearnedPlaceCounts(uid: string): Promise<void> {
-  const userSnap = await getDoc(userRef(uid));
-  if ((userSnap.data() as User | undefined)?.learnedPlaceCountsBackfilled) { return; }
-
-  // From the server: the flag below must not be set from a partial local copy,
-  // and brushed tasks are removed once this has run (KAN-604).
-  const q = query(tasksRef(uid), where('completedPlaceId', '!=', null));
-  const snap = await getDocsFromServer(q);
-  const tasks = mapTaskDocs(snap);
-
-  const counts = new Map<string, { name: string; poiType: string; visitCount: number }>();
-  for (const task of tasks) {
-    if (!task.completedPlaceId) { continue; }
-    const existing = counts.get(task.completedPlaceId);
-    if (existing) {
-      existing.visitCount += 1;
-    } else {
-      counts.set(task.completedPlaceId, {
-        name:       task.completedPlaceName ?? '',
-        poiType:    task.completedPoiType ?? '',
-        visitCount: 1,
-      });
-    }
-  }
-
-  await commitInChunks([...counts.entries()], async (batch, [placeId, info]) => {
-    const ref = learnedPlaceCountRef(uid, placeId);
-    const existingSnap = await getDoc(ref);
-    const existingCount = existingSnap.exists() ? toSafeVisitCount((existingSnap.data() as LearnedPlace).visitCount) : 0;
-    batch.set(ref, { placeId, ...info, visitCount: Math.max(info.visitCount, existingCount) });
-  });
-
-  // setDoc + merge, not updateDoc — the user doc may not exist yet (getUser
-  // returns null in that case elsewhere), and updateDoc throws on a missing
-  // doc, which would otherwise strand this flag unset and force the full
-  // scan to re-run on every boot.
-  await setDoc(userRef(uid), { learnedPlaceCountsBackfilled: true }, { merge: true });
-}

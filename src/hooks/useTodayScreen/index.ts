@@ -5,9 +5,8 @@
  *   - useTodayScreenData    — Firestore fetch, loading/error, task/points state
  *   - useProximityEngine    — location permission, proximity search
  *   - useTaskCompletion     — task-done toggle + achievements/challenges
- *   - useLearnedPlaces      — on-device learned-place ranking (KAN-230),
- *                             fed into the proximity engine and refreshed
- *                             after every completion
+ *   - useFavouritePlaces    — the user's picked favourites, fed into the
+ *                             proximity engine (KAN-627)
  *
  * Also feeds the user's custom category place types into the proximity
  * engine's habitat-cache prefetch (KAN-238) — the built-in 16 types don't
@@ -17,17 +16,17 @@
  * No JSX — independently testable with renderHook.
  */
 
-import { useCallback, useEffect, useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { NearbyPlace } from '../../services/maps';
-import { setLearnedPlaces } from '../../services/proximity';
+import { setFavouritePlaces } from '../../services/proximity';
 import type { PlacesMap, PlaceContext } from '../../services/proximity';
-import type { LearnedBrand } from '../../services/learnedPlaces';
+
 import type { TaughtPlace } from '../../services/firestore/taughtPlaces';
 import type { Category, SharedTask, Task, Trip } from '../../types';
 import { useTodayScreenData } from './useTodayScreenData';
 import { useProximityEngine } from './useProximityEngine';
 import { useTaskCompletion } from './useTaskCompletion';
-import { useLearnedPlaces } from './useLearnedPlaces';
+import { useFavouritePlaces } from './useFavouritePlaces';
 import { useErrandBundle } from '../useErrandBundle';
 import type { ErrandBundle } from '../../services/errandBundles';
 import type { ClusterLeisureSuggestion } from '../../services/clusterLeisure';
@@ -64,13 +63,9 @@ export interface TodayScreenState {
   leisurePlaces:    PlacesMap;
   /** Mall/trip context for the last position fix (KAN-242) — feeds the Lantern. */
   placeContext:     PlaceContext;
-  /** On-device learned brands (KAN-230) — the mall card puts a learned brand first (KAN-514). */
-  learnedPlaces:    LearnedBrand[];
-  /** KAN-509 — the same read kept apart (starred, learned) for the Lantern's calls. */
-  placesKnown:      { taught: TaughtPlace[]; learned: LearnedBrand[]; loaded: boolean };
-  /** KAN-509 — the brand of the last brush at a known place, from the brush itself. */
-  lastBrushed:      { poiType: string; name: string } | null;
-  /** KAN-509 — re-reads the starred and learned places (after favourites change elsewhere). */
+  /** The user's picked favourites: ordering and the Lantern's call (KAN-514, KAN-620). */
+  placesKnown:      { favourites: TaughtPlace[]; loaded: boolean };
+  /** KAN-509 — re-reads the favourites (after they change elsewhere). */
   refreshPlacesKnown: () => Promise<void>;
   /** Last settled-search position (KAN-301) — feeds the Lantern's home/outside resolution. Null before any fix. */
   coords:           { lat: number; lng: number } | null;
@@ -120,7 +115,7 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     data.tasks,
     data.latestTasksRef,
   );
-  const { handleToggle: handleToggleInner, lastBrushed } = useTaskCompletion(
+  const { handleToggle } = useTaskCompletion(
     uid,
     data.setTasks,
     data.latestTasksRef,
@@ -129,8 +124,8 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     proximity.nearbyPlaceRef,
   );
 
-  const { learnedPlaces, taught, learned, loaded: placesLoaded, refresh: refreshLearnedPlaces } = useLearnedPlaces(uid);
-  const placesKnown = useMemo(() => ({ taught, learned, loaded: placesLoaded }), [taught, learned, placesLoaded]);
+  const { favourites, loaded: placesLoaded, refresh: refreshPlacesKnown } = useFavouritePlaces(uid);
+  const placesKnown = useMemo(() => ({ favourites, loaded: placesLoaded }), [favourites, placesLoaded]);
 
   const firstSession = useFirstSessionState(uid);
   const isFirstSession = firstSession.isFirstSession;
@@ -150,23 +145,12 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
   } = useErrandBundle(data.tasks, proximity.poiPlaces);
 
   useEffect(() => {
-    setLearnedPlaces(learnedPlaces);
-  }, [learnedPlaces]);
+    setFavouritePlaces(favourites);
+  }, [favourites]);
 
   // setActiveTrips/setMallSnapshot (KAN-237) are fed synchronously from
   // useTodayScreenData's loadData, not from an effect here — see that file
   // for why (ordering vs. useProximityEngine's own effect below).
-
-  // A toggle in either direction changes the completedPlaceId brush history
-  // the ranking is derived from: `done: true` adds a data point, `done:
-  // false` deletes the previous completion's completedPlace* fields
-  // (setTaskDone) — refresh after both so the ranking never drifts from
-  // what's actually in Firestore.
-  const handleToggle = useCallback(async (taskId: string, done: boolean, onRefused?: () => void) => {
-    const saved = await handleToggleInner(taskId, done, onRefused);
-    refreshLearnedPlaces().catch(() => undefined);
-    return saved;
-  }, [handleToggleInner, refreshLearnedPlaces]);
 
   // Birthday tasks (KAN-248) are unscored — excluded from the ring/progress
   // count entirely so they can never affect day-state, only shown in the
@@ -203,10 +187,8 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     poiPlaces: proximity.poiPlaces,
     leisurePlaces: proximity.leisurePlaces,
     placeContext: proximity.placeContext,
-    learnedPlaces,
     placesKnown,
-    lastBrushed,
-    refreshPlacesKnown: refreshLearnedPlaces,
+    refreshPlacesKnown,
     coords: proximity.coords,
     customCategories: data.customCategories,
     totalTasks,

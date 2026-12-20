@@ -120,12 +120,11 @@ describe('PastTripRow — what was brushed on the trip (KAN-604)', () => {
     expect(onToggle).toHaveBeenCalledTimes(1);
   });
 
-  it('lists what was brushed, in the order brushed, with a place only when one was recorded', () => {
-    const { getByTestId, getByText, queryByText } = row({ tasks: things, open: true });
-    expect(getByText('Livraria Lello')).toBeTruthy();
-    expect(queryByText('Map')).toBeNull();
+  it('lists what was brushed, in the order brushed, naming no place (KAN-627)', () => {
+    const { getByTestId, queryByText } = row({ tasks: things, open: true });
+    expect(queryByText('Livraria Lello')).toBeNull();
     expect(getByTestId('trip-memory-t1').props.accessibilityLabel).toBe(
-      'You brushed three things for the trip. Brushed: Sunscreen. Brushed: Gift for Ana. Livraria Lello. Brushed: Phone charger.',
+      'You brushed three things for the trip. Brushed: Sunscreen. Brushed: Gift for Ana. Brushed: Phone charger.',
     );
   });
 });

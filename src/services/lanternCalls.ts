@@ -2,29 +2,22 @@
  * lanternCalls.ts — KAN-509: the Lantern calls when it has news. Pure rules,
  * no I/O.
  *
- * The dot means "I learned or noticed something about a place". It is never
- * a reminder, never a count, never about tasks. Two things qualify:
- *
- *   1. A starred favourite brand is close by: outside or on a trip, within
- *      Nearby's 400 m, open now, not already shown by Nearby, once per
- *      favourite per local day.
- *   2. A brand just became one of the user's usuals: found by difference
- *      against the usuals already told, seeded silently on first run, shown
- *      until the light is tapped or the next local day ends.
+ * The dot means "there is something about a place here you can act on". It is
+ * never a reminder, never a count, never about tasks. One thing qualifies: a
+ * favourite brand is close by, outside or on a trip, within Nearby's 400 m,
+ * open now, not already shown by Nearby, once per favourite per local day.
  */
 
 import type { NearbyPlace } from './maps';
 import type { PlacesMap } from './proximity';
 import type { AreaNotice, LanternStateKind } from '../utils/lantern';
-import type { LanternUsualsState } from '../types';
 import { NEARBY_RADIUS } from '../types';
 import { brandKey } from './places';
 import { isOpenNow } from './openingHours';
 import { parseRestaurantFoodTypeFavouriteName } from './restaurantFoodTypes';
 import { parseStoreSubtypeFavouriteName } from './storeSubtypes';
-import { addLocalDays } from '../utils/date';
 
-// ─── 1. A favourite close by ────────────────────────────────────────────────
+// ─── A favourite close by ────────────────────────────────────────────────
 
 export interface Brand { poiType: string; name: string }
 
@@ -104,57 +97,4 @@ export function resolveFavouriteNear(input: FavouriteNearInput): FavouriteNear |
     }
   }
   return best?.fav ?? null;
-}
-
-// ─── 2. A place that became your usual ──────────────────────────────────────
-
-export interface UsualNewsResult {
-  state: LanternUsualsState;
-  /** The state differs from what was stored: write it. */
-  changed: boolean;
-}
-
-/**
- * Folds the current usuals into what the user has been told. First run (no
- * stored state) records them all without a word. Otherwise anything new is
- * recorded as told at once, and the most recent one, the brand of the last
- * brush when it is among them, becomes the call. A call ends after the next
- * local day, or when its brand stops being a usual.
- */
-export function foldUsualNews(
-  stored: LanternUsualsState | undefined,
-  usuals: Brand[],
-  today: string,
-  lastBrushedKey: string | null,
-): UsualNewsResult {
-  const current = usuals.map(u => ({ ...u, key: brandKey(u.poiType, u.name) }));
-  if (!stored) {
-    return { state: { told: [...new Set(current.map(u => u.key))], pending: null }, changed: true };
-  }
-  let changed = false;
-  let pending = stored.pending ?? null;
-  if (pending && (!usualCallLive(pending.since, today) || !current.some(u => u.key === pending!.key))) {
-    pending = null;
-    changed = true;
-  }
-  const told = new Set(stored.told);
-  const fresh = current.filter(u => !told.has(u.key));
-  if (fresh.length > 0) {
-    for (const u of fresh) { told.add(u.key); }
-    const chosen = fresh.find(u => u.key === lastBrushedKey) ?? fresh[0];
-    pending = { key: chosen.key, poiType: chosen.poiType, name: chosen.name, since: today };
-    changed = true;
-  }
-  return { state: changed ? { told: [...told], pending } : stored, changed };
-}
-
-/** Shown from the day it was found to the end of the next local day. */
-export function usualCallLive(since: string, today: string): boolean {
-  const last = addLocalDays(since, 1);
-  return last != null && today <= last;
-}
-
-/** Tapped: the call is heard. */
-export function usualNewsTapped(state: LanternUsualsState): LanternUsualsState {
-  return { ...state, pending: null };
 }

@@ -114,7 +114,7 @@ const NO_PLACES: PlacesMap = {};
 export function useOutingDay(
   uid: string | undefined,
   coords: Coords | null,
-  /** The app's own brush (points, reminders, learned places). Resolves false
+  /** The app's own brush (points, reminders). Resolves false
    *  when the write failed and the row was put back. */
   brush: (taskId: string, done: boolean, onRefused?: () => void) => Promise<boolean>,
   /** Today's task list, re-read after a day ends (its open lines return to it). */
