@@ -9,12 +9,14 @@ jest.mock('../../../src/services/firestore', () => ({
 }));
 
 import { useFavouritePlaces } from '../../../src/hooks/useTodayScreen/useFavouritePlaces';
+import { __resetTasksDirtyForTests, consumePlacesDirty } from '../../../src/services/taskMutationSignal';
 
 const MARES = { id: 'a', poiType: 'cafe', name: 'Café Marés' };
 const SOL = { id: 'b', poiType: 'cafe', name: 'Pastelaria Sol' };
 
 beforeEach(() => {
   jest.clearAllMocks();
+  __resetTasksDirtyForTests();
   mockGetTaughtPlaces.mockResolvedValue([MARES]);
 });
 
@@ -36,14 +38,15 @@ describe('useFavouritePlaces', () => {
     expect(result.current.favourites).toEqual([SOL]);
   });
 
-  it('keeps what it had when a read fails', async () => {
+  it('keeps what it had when a read fails, and asks to be read again', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     const { result } = renderHook(() => useFavouritePlaces('u'));
     await act(async () => {});
+    expect(consumePlacesDirty()).toBe(false);
     mockGetTaughtPlaces.mockRejectedValueOnce(new Error('offline'));
     await act(async () => { await result.current.refresh(); });
     expect(result.current.favourites).toEqual([MARES]);
-    expect(warn).toHaveBeenCalled();
+    expect(consumePlacesDirty()).toBe(true);
     warn.mockRestore();
   });
 

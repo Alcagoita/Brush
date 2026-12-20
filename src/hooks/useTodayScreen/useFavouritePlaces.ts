@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getTaughtPlaces } from '../../services/firestore';
+import { markPlacesDirty } from '../../services/taskMutationSignal';
 import type { TaughtPlace } from '../../services/firestore/taughtPlaces';
 
 export interface FavouritePlacesState {
@@ -37,6 +38,7 @@ export function useFavouritePlaces(uid: string | undefined): FavouritePlacesStat
     } catch (err) {
       if (requestId === requestIdRef.current) {
         console.warn('[useFavouritePlaces] refresh failed', err);
+        markPlacesDirty(); // Today reads them again when it next regains focus
       }
     }
   }, [uid]);

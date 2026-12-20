@@ -133,7 +133,7 @@ describe('setTaskDone', () => {
     mockGetDocFromCache.mockRejectedValueOnce(new Error('Failed to get document from cache'));
     await setTaskDone('uid-1', 'task-1', true, PLACE_A);
 
-    expect(mockBatchUpdate).toHaveBeenCalledWith(TASK_PATH, expect.objectContaining({ done: true }));
+    expect(mockStore[TASK_PATH]).toMatchObject({ done: true, completedPlaceId: 'place-a', completedPlaceName: 'Pingo Doce' });
   });
 
   it('returns before the server answers, with the change already on the phone', async () => {

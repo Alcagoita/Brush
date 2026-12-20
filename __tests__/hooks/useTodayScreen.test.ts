@@ -854,8 +854,10 @@ describe('useTodayScreen — optimistic toggle', () => {
     const { result } = renderHook(() => useTodayScreen(UID));
     await act(async () => {});
     expect(mockSetFavouritePlaces).toHaveBeenLastCalledWith([favourite]);
+    expect(result.current.placesKnown).toEqual({ favourites: [favourite], loaded: true });
 
     await act(async () => { await result.current.handleToggle('task-1', true); });
+    expect(result.current.placesKnown.favourites).toEqual([favourite]);
     expect(mockGetTaughtPlaces).toHaveBeenCalledTimes(1);
     mockGetTaughtPlaces.mockResolvedValue([]);
   });
