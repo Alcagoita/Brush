@@ -1896,9 +1896,9 @@ const ptPT: typeof en = {
     refresh: 'Atualizar',
     deleteTripA11y: (destination: string) => `Eliminar ${destination}`,
     changeTripDates: 'Editar datas',
-    changeTripDatesA11y: (destination: string) => `Alterar as datas de ${destination}`,
+    changeTripDatesA11y: (destination: string) => `${destination}, alterar as datas`,
     learnBiggerArea: 'Editar tamanho da zona',
-    learnBiggerAreaA11y: (destination: string) => `Aprender uma zona maior à volta de ${destination}`,
+    learnBiggerAreaA11y: (destination: string) => `${destination}, aprender uma zona maior à volta`,
     entryRowLabel: 'Vais a algum lado?',
     entryRowA11y:  'Planear uma viagem',
     entryRowA11yWithDate: (dateLabel: string) => `Planear uma viagem a partir de ${dateLabel}`,
@@ -1928,16 +1928,16 @@ const ptPT: typeof en = {
     learnRetry: 'Tentar outra vez',
     learnRetryA11y: (destination: string) => `Tentar aprender ${destination} outra vez`,
     downloadChannel: 'Zonas que estou a aprender',
-    editDatesSuccessToast: (destination: string) => `Datas atualizadas para ${destination}.`,
-    editRadiusSuccessToast: (destination: string) => `Zona atualizada para ${destination}.`,
+    editDatesSuccessToast: (destination: string) => `${destination}: datas atualizadas.`,
+    editRadiusSuccessToast: (destination: string) => `${destination}: zona atualizada.`,
     changeDatesTitle: 'Alterar as datas',
     placesIKnowTitle: 'Sítios que conheço',
     placesIKnowEmpty: 'Ainda não conheço nenhuma zona de viagem — adiciona uma acima.',
-    tripUpcomingRowLabel: (destination: string) => `Vou a ${destination} em breve`,
+    tripUpcomingRowLabel: (destination: string) => `${destination}, em breve`,
     tripUpcomingRowSubtitle: (untilDate: string) => `Vou saber orientar-me · até ${untilDate}`,
-    tripUpcomingRowA11y: (destination: string) => `Vou a ${destination} em breve`,
+    tripUpcomingRowA11y: (destination: string) => `${destination}, em breve`,
     tripUpcomingRowSubtitleOpen: 'Vou saber orientar-me',
-    tripSoonA11y: (destination: string) => `Vou a ${destination} em breve — ver as tuas viagens`,
+    tripSoonA11y: (destination: string) => `${destination}, em breve — ver as tuas viagens`,
     tripActiveRowLabel: (destination: string, untilDate: string) => `${destination} · até ${untilDate}`,
     tripActiveRowA11y: (destination: string) => `${destination} — viagem em curso`,
     whereWeveBeenRowLabel: (destination: string) => `Onde já estivemos · ${destination}`,
@@ -1953,7 +1953,7 @@ const ptPT: typeof en = {
     deleteConfirmBody:   'Vou deixar de reconhecer sítios aí. Podes sempre voltar a aprender mais tarde.',
     deleteConfirmAction: 'Esquecer',
     deleteCancelAction:  'Manter',
-    cancelConfirmTitle:  (destination: string) => `Já não vais a ${destination}?`,
+    cancelConfirmTitle:  (destination: string) => `${destination}: afinal já não vais?`,
     cancelConfirmBody:   'Vou deixar de me preparar para esta viagem.',
     cancelConfirmAction: 'Já não vou',
   },
@@ -2012,10 +2012,10 @@ const ptPT: typeof en = {
     refreshingLabel:  'A atualizar…',
     refreshErrorToast: 'Não consegui atualizar — verifica a tua ligação e tenta outra vez.',
 
-    mallChipA11y: (name: string) => `Em ${name} — toca para detalhes`,
-    tripChipA11y: (destination: string) => `Em ${destination} — toca para detalhes`,
-    mallSheetTitle: (name: string) => `Enquanto estás em ${name}`,
-    tripSheetTitle: (destination: string) => `Enquanto estás em ${destination}`,
+    mallChipA11y: (name: string) => `${name} — toca para detalhes`,
+    tripChipA11y: (destination: string) => `${destination} — toca para detalhes`,
+    mallSheetTitle: (name: string) => `${name}, enquanto cá estás`,
+    tripSheetTitle: (destination: string) => `${destination}, enquanto cá estás`,
     placeSheetCoverageLine: 'Aprendi os sítios aqui perto.',
     mallSheetFreshnessLine: (date: string) => `Última aprendizagem a ${date}`,
     placeRefreshErrorToast: 'Não consegui atualizar — verifica a tua ligação e tenta outra vez.',
@@ -2043,11 +2043,11 @@ const ptPT: typeof en = {
 
   errandBundle: {
     cardLine: (taskCount: number, anchorName: string) =>
-      `${taskCount} destas tarefas podem acontecer perto umas das outras — dez minutos a pé à volta de ${anchorName}.`,
+      `${anchorName}: ${taskCount} destas tarefas podem acontecer perto umas das outras — dez minutos a pé à volta daqui.`,
     cardA11y: (taskCount: number, anchorName: string) =>
-      `${taskCount} tarefas podem acontecer perto umas das outras, à volta de ${anchorName} — toca para detalhes`,
+      `${anchorName}, aqui perto: ${taskCount} tarefas podem acontecer perto umas das outras — toca para detalhes`,
     dismissA11y: 'Agora não',
-    sheetTitle: (anchorName: string) => `Perto de ${anchorName}`,
+    sheetTitle: (anchorName: string) => `${anchorName}, aqui perto`,
     sheetIntro: 'Estas podem acontecer perto umas das outras — vê o que encaixa, pela ordem que preferires.',
     closeA11y: 'Fechar',
     closeSheetA11y: 'Fechar painel',
@@ -2066,7 +2066,7 @@ const ptPT: typeof en = {
     leisureKeepInMindA11y: (placeName: string) => `Juntar ${placeName} a esta rota`,
     leisureKeptConfirmation: (placeName: string) => `${placeName} vai entrar nesta rota do Maps.`,
     leisureGetTickets: 'Comprar bilhetes',
-    leisureGetTicketsA11y: (placeName: string) => `Abrir o site de ${placeName}`,
+    leisureGetTicketsA11y: (placeName: string) => `${placeName}, abrir o site`,
   },
 
   tripOffer: {
@@ -2083,9 +2083,9 @@ const ptPT: typeof en = {
 
   tripSuggestion: {
     cardLine: (place: string, day: string) =>
-      `Vais a ${place} no dia ${day}? Posso aprender o sítio antes de saíres.`,
+      `${place}, no dia ${day}? Posso aprender o sítio antes de saíres.`,
     cardA11y: (place: string, day: string) =>
-      `Vais a ${place} no dia ${day}? Posso aprender o sítio antes de saíres — toca para configurar`,
+      `${place}, no dia ${day}? Posso aprender o sítio antes de saíres — toca para configurar`,
     dismissA11y: 'Agora não',
   },
 
@@ -2103,7 +2103,7 @@ const ptPT: typeof en = {
     sinceYesterday:  (part: 'morning' | 'afternoon' | 'evening') =>
       ({ morning: 'Desde ontem de manhã', afternoon: 'Desde ontem à tarde', evening: 'Desde ontem à noite' })[part],
     end:             'Por hoje é tudo',
-    leftQuestion:    (place: string) => `Parece que já saíste de ${place}. Acabou o dia por lá?`,
+    leftQuestion:    (place: string) => `${place}: parece que já saíste. Acabou o dia por lá?`,
     notYet:          'Ainda não',
     addLineQuestion: 'Mais alguma coisa para hoje?',
     backA11y:        'Voltar',
@@ -2136,7 +2136,7 @@ const ptPT: typeof en = {
     near: (names: string[], more: number) => {
       const all = more > 0 ? [...names, `mais ${more}`] : names;
       const list = all.length === 1 ? all[0] : `${all.slice(0, -1).join(', ')} e ${all[all.length - 1]}`;
-      return `Passaste perto: ${list}.`;
+      return `Passaste perto daqui: ${list}.`;
     },
     question:       'Mais alguma coisa de hoje?',
     questionOn:     (weekday: string) => `Mais alguma coisa de ${weekday.toLocaleLowerCase('pt-PT')}?`,
@@ -2245,7 +2245,7 @@ const ptPT: typeof en = {
       cityFirst: (city: string, line: string) => `${city}. ${line}`,
       areaA11y: (name: string, line: string) => `${name}. ${line}`,
       reachLine: (km: number, floorKm: number, from: string | null, max: boolean) =>
-        `${floorKm > 0 ? `Entre cerca de ${floorKm} e ${km} km` : `Até cerca de ${km} km`} ${from ? `de ${from}` : 'daqui'}${max ? ', o mais longe que procuro' : ''}`,
+        `${from ? `${from}, ` : ''}${floorKm > 0 ? `${from ? 'entre' : 'Entre'} cerca de ${floorKm} e ${km} km` : `${from ? 'até' : 'Até'} cerca de ${km} km`} ${from ? 'à volta' : 'daqui'}${max ? ', o mais longe que procuro' : ''}`,
       reachAction: 'Mais perto ou mais longe?',
       reachA11y: 'Até onde procuro',
       reachValueA11y: (km: number, floorKm: number) => (floorKm > 0 ? `Entre cerca de ${floorKm} e ${km} km` : `Até cerca de ${km} km`),
@@ -3193,9 +3193,8 @@ const ptPT: typeof en = {
 
   // ── Mall Nearby card (KAN-514) ──
   mallNearbyCard: {
-    // "em" rather than "no/na": a centre's grammatical gender varies by name,
-    // and "em" reads correctly for every one of them.
-    title: (centre: string) => `Enquanto estás em ${centre}`,
+    // The name goes first: no preposition touches a served name (KAN-574).
+    title: (centre: string) => `${centre}, enquanto cá estás`,
     waitingHere: (n: number) => `${countWord(n, 'pt-PT')} à espera aqui`,
     floor: (floor: string) => `Piso ${floor}`,
     floors: (a: string, b: string) => `Pisos ${a} e ${b}`,

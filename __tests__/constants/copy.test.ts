@@ -445,7 +445,7 @@ describe('KAN-507 copy — a trip that starts soon', () => {
     expect(COPY.tripPlanner.tripSoonA11y('Faro')).toBe('Off to Faro soon — see your trips');
     setCopyLanguage('pt-PT');
     expect(COPY.tripPlanner.tripUpcomingRowSubtitle('15 dez').startsWith(`${COPY.tripPlanner.tripUpcomingRowSubtitleOpen} · `)).toBe(true);
-    expect(COPY.tripPlanner.tripSoonA11y('Faro')).toBe('Vou a Faro em breve — ver as tuas viagens');
+    expect(COPY.tripPlanner.tripSoonA11y('Faro')).toBe('Faro, em breve — ver as tuas viagens');
   });
 });
 
@@ -476,5 +476,68 @@ describe('KAN-509 copy — the Lantern calls', () => {
     for (const line of [COPY.lantern.favouriteNear('X'), COPY.lantern.placesPillA11y('X')]) {
       expect(line).not.toMatch(/[—–]|\d/);
     }
+  });
+});
+
+// KAN-574 — in pt-PT a preposition contracts with the article a place takes
+// ("em Lisboa" but "no Porto"), and the app cannot know which. So no preposition
+// touches a served or typed place name: the name goes first, or the line says
+// "lá" / "aqui" instead of it.
+describe('KAN-574 copy — no preposition before a place name', () => {
+  afterEach(() => setCopyLanguage('en'));
+
+  // Every line that takes a place name, with a name that takes an article.
+  const PLACE_LINES: [string, (c: typeof COPY) => string, string, string][] = [
+    ['changeTripDatesA11y', c => c.tripPlanner.changeTripDatesA11y('Porto'), 'Change the dates for Porto', 'Porto, alterar as datas'],
+    ['learnBiggerAreaA11y', c => c.tripPlanner.learnBiggerAreaA11y('Porto'), 'Learn a bigger area around Porto', 'Porto, aprender uma zona maior à volta'],
+    ['editDatesSuccessToast', c => c.tripPlanner.editDatesSuccessToast('Porto'), 'Dates updated for Porto.', 'Porto: datas atualizadas.'],
+    ['editRadiusSuccessToast', c => c.tripPlanner.editRadiusSuccessToast('Porto'), 'Area updated for Porto.', 'Porto: zona atualizada.'],
+    ['tripUpcomingRowLabel', c => c.tripPlanner.tripUpcomingRowLabel('Porto'), 'Off to Porto soon', 'Porto, em breve'],
+    ['tripUpcomingRowA11y', c => c.tripPlanner.tripUpcomingRowA11y('Porto'), 'Off to Porto soon', 'Porto, em breve'],
+    ['tripSoonA11y', c => c.tripPlanner.tripSoonA11y('Porto'), 'Off to Porto soon — see your trips', 'Porto, em breve — ver as tuas viagens'],
+    ['cancelConfirmTitle', c => c.tripPlanner.cancelConfirmTitle('Porto'), 'Not going to Porto anymore?', 'Porto: afinal já não vais?'],
+    ['mallSheetTitle', c => c.contextChip.mallSheetTitle('Porto'), "While you're at Porto", 'Porto, enquanto cá estás'],
+    ['mallChipA11y', c => c.contextChip.mallChipA11y('Porto'), 'In Porto — tap for details', 'Porto — toca para detalhes'],
+    ['tripChipA11y', c => c.contextChip.tripChipA11y('Porto'), 'In Porto — tap for details', 'Porto — toca para detalhes'],
+    ['tripSheetTitle', c => c.contextChip.tripSheetTitle('Porto'), "While you're in Porto", 'Porto, enquanto cá estás'],
+    ['mallNearbyCard.title', c => c.mallNearbyCard.title('Porto'), "While you're at Porto", 'Porto, enquanto cá estás'],
+    ['errandBundle.cardLine', c => c.errandBundle.cardLine(3, 'Porto'), '3 of these can happen near each other — a ten-minute walk around Porto.', 'Porto: 3 destas tarefas podem acontecer perto umas das outras — dez minutos a pé à volta daqui.'],
+    ['errandBundle.cardA11y', c => c.errandBundle.cardA11y(3, 'Porto'), '3 tasks can happen near each other, around Porto — tap for details', 'Porto, aqui perto: 3 tarefas podem acontecer perto umas das outras — toca para detalhes'],
+    ['errandBundle.sheetTitle', c => c.errandBundle.sheetTitle('Porto'), 'Near Porto', 'Porto, aqui perto'],
+    ['leisureGetTicketsA11y', c => c.errandBundle.leisureGetTicketsA11y('Porto'), 'Open the Porto website', 'Porto, abrir o site'],
+    ['tripSuggestion.cardLine', c => c.tripSuggestion.cardLine('Porto', '12'), 'Off to Porto on 12? I can learn it before you go.', 'Porto, no dia 12? Posso aprender o sítio antes de saíres.'],
+    ['tripSuggestion.cardA11y', c => c.tripSuggestion.cardA11y('Porto', '12'), 'Off to Porto on 12? I can learn it before you go — tap to set it up', 'Porto, no dia 12? Posso aprender o sítio antes de saíres — toca para configurar'],
+    ['dayLive.leftQuestion', c => c.dayLive.leftQuestion('Porto'), "Looks like you've left Porto. Is that the day?", 'Porto: parece que já saíste. Acabou o dia por lá?'],
+    ['dayMemory.near', c => c.dayMemory.near(['Porto'], 0), 'You were near: Porto.', 'Passaste perto daqui: Porto.'],
+    ['reachLine', c => c.goOut.find.reachLine(5, 0, 'Porto', false), 'Up to about 5 km from Porto', 'Porto, até cerca de 5 km à volta'],
+    ['reachLine between', c => c.goOut.find.reachLine(25, 15, 'Porto', true), 'Between about 15 and 25 km from Porto, as far as I look', 'Porto, entre cerca de 15 e 25 km à volta, o mais longe que procuro'],
+  ];
+
+  const PREPOSITION_BEFORE_NAME = /(^|[\s(—])(em|de|a|à|ao|aos|às|por|para|perto de|à volta de|junto de|no|na|nos|nas|do|da|dos|das|pelo|pela|até|entre|sobre)\s+Porto/i;
+  const PT_BR = /\b(lugar|lugares|você|vocês|esperando|aqui perto de)\b/i;
+  const BANNED = /\b(poi|cache|snapshot|geofence|optimi[sz]e|itinerary|overdue|missed|skipped|expired|deadline|edit|manage|archive|history|best|optimal|recommended)\b/i;
+
+  it.each(PLACE_LINES)('%s: no preposition touches the name, English unchanged', (_key, line, en, pt) => {
+    setCopyLanguage('en');
+    expect(line(COPY)).toBe(en);
+    setCopyLanguage('pt-PT');
+    const text = line(COPY);
+    expect(text).toBe(pt);
+    expect(text).not.toMatch(PREPOSITION_BEFORE_NAME);
+  });
+
+  it('keeps the new lines pt-PT, never pt-BR, with no banned word', () => {
+    setCopyLanguage('pt-PT');
+    for (const [key, line] of PLACE_LINES) {
+      const text = line(COPY);
+      expect({ key, hit: PT_BR.exec(text)?.[0] }).toEqual({ key, hit: undefined });
+      expect({ key, hit: BANNED.exec(text)?.[0] }).toEqual({ key, hit: undefined });
+    }
+  });
+
+  it('says "daqui" or the name first when no place is known', () => {
+    setCopyLanguage('pt-PT');
+    expect(COPY.goOut.find.reachLine(5, 0, null, false)).toBe('Até cerca de 5 km daqui');
+    expect(COPY.goOut.find.reachLine(25, 15, null, true)).toBe('Entre cerca de 15 e 25 km daqui, o mais longe que procuro');
   });
 });

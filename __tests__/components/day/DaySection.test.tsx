@@ -224,7 +224,7 @@ describe('DaySection — "Is that the day?" (KAN-566)', () => {
   it('in pt-PT too', () => {
     setCopyLanguage('pt-PT');
     render(<DaySection day={live} today={TODAY} state="live" lines={lines} onToggle={jest.fn()} onOpen={jest.fn()} leftAsked onLeftAnswer={jest.fn()} />);
-    expect(screen.getByText('Parece que já saíste de Belém. Acabou o dia por lá?')).toBeTruthy();
+    expect(screen.getByText('Belém: parece que já saíste. Acabou o dia por lá?')).toBeTruthy();
     expect(screen.getByText('Por hoje é tudo')).toBeTruthy();
     expect(screen.getByText('Ainda não')).toBeTruthy();
   });
