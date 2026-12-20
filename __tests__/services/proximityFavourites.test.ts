@@ -389,3 +389,30 @@ describe('clearing the favourite ranking', () => {
     expect(onUpdate).toHaveBeenCalledWith('atm', expect.objectContaining({ placeId: 'atm-stranger' }), expect.anything());
   });
 });
+
+describe('a branch with its own name (KAN-628)', () => {
+  const zara = { id: 'zara', name: 'Zara Chiado', brand: 'Zara', distanceMeters: 80, attributes: { store_kind: ['clothes'] } };
+  const books = { id: 'books', name: 'Livraria', distanceMeters: 20, attributes: { store_kind: ['books'] } };
+
+  it('takes the card over a nearer place of the same kind, by brand', async () => {
+    setFavouritePlaces([{ name: 'Zara', poiType: 'store' }]);
+    mockStorePlaces([books, zara]);
+
+    const onUpdate = jest.fn();
+    await runProximitySearch('uid-1', [makeTask({ poi: 'store' })], onUpdate);
+
+    expect(onUpdate).toHaveBeenCalledWith('store', expect.objectContaining({ placeId: 'zara' }), expect.anything());
+  });
+
+  it('leaves the card alone when the favourite can solve none of the tasks', async () => {
+    setFavouritePlaces([{ name: 'Zara', poiType: 'store' }]);
+    mockStorePlaces([books, zara]);
+
+    const onUpdate = jest.fn();
+    await runProximitySearch('uid-1', [makeTask({ poi: 'store', storeSubtype: 'books' })], onUpdate);
+
+    expect(onUpdate).toHaveBeenCalledWith('store', expect.objectContaining({ placeId: 'books' }), expect.anything());
+    await new Promise(resolve => setImmediate(resolve)); // the alert is not awaited
+    expect(mockDisplayNotification).toHaveBeenCalledTimes(1);
+  });
+});

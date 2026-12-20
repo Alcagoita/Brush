@@ -96,7 +96,7 @@ import { updateCentreContext } from './centreDetection';
 import { saveProximitySnapshot, loadProximitySnapshot, clearProximitySnapshot } from './proximitySnapshot';
 import { isBatterySaverActive, refreshBatterySaver } from './battery';
 import { useToastStore } from '../store/toastStore';
-import { getFavouriteForPoiType, type FavouriteBrand } from './favouritePlaces';
+import { getFavouriteForPoiType, placeIsFavourite, type FavouriteBrand } from './favouritePlaces';
 import {
   parseRestaurantFoodTypeFavouriteName,
   restaurantPlaceMatchesFoodType,
@@ -369,6 +369,14 @@ const EXIT_PROMPT_MIN_DWELL_MS = 5 * 60 * 1_000;
 
 export function updateNotifNearbyEnabled(enabled: boolean): void {
   notifNearbyEnabled = enabled;
+}
+
+/** The task's kind, cuisine, service and brand choices all fit this place. */
+function taskFitsPlace(task: Task, place: NearbyPlace): boolean {
+  return restaurantTaskMatchesPlaceName(task, place) &&
+    storeTaskMatchesPlaceName(task, place) &&
+    financialServiceTaskMatchesPlace(task, place) &&
+    brandTaskMatchesPlace(task, place);
 }
 
 /** KAN-304 — feed in the favourite brands. Pass null/empty to clear (e.g. on sign-out). */
@@ -1173,8 +1181,8 @@ function processProximityTick(
       undonePoiTasks.some(t => t.poi === 'restaurant' && restaurantTaskFoodType(t) != null);
     const hasExplicitStoreSubtype = winningType === 'store' &&
       undonePoiTasks.some(t => t.poi === 'store' && storeTaskSubtype(t) != null);
-    // KAN-304 — prefer the favourite BRAND (by name), not a specific place id, so
-    // any branch of the user's favourite brand represents the type.
+    // KAN-304 — prefer the favourite BRAND, not a specific place id, so any
+    // branch of the user's favourite brand represents the type.
     if (favouriteFoodType && !hasExplicitRestaurantFoodType) {
       for (const candidate of currentPlaces) {
         if (
@@ -1197,9 +1205,16 @@ function processProximityTick(
           break;
         }
       }
-    } else if (favouriteForType && !favouriteFoodType && !favouriteStoreSubtype && currentPlaces[0]?.name !== favouriteForType.name) {
+    } else if (favouriteForType && !favouriteFoodType && !favouriteStoreSubtype &&
+      !(currentPlaces[0] && placeIsFavourite(currentPlaces[0], favouriteForType))) {
       for (const candidate of currentPlaces.slice(1)) {
-        if (candidate.name === favouriteForType.name && candidate.distanceMeters < HERO_RADIUS_M) {
+        // KAN-628 — only a branch that can solve one of the open tasks takes
+        // the card, so the alert for that task is never lost to it.
+        if (
+          placeIsFavourite(candidate, favouriteForType) &&
+          candidate.distanceMeters < HERO_RADIUS_M &&
+          undonePoiTasks.some(t => t.poi === winningType && taskFitsPlace(t, candidate))
+        ) {
           allPlaces[winningType] = [candidate, ...currentPlaces.filter(p => p !== candidate)];
           heroPlace = candidate;
           break;
@@ -1214,12 +1229,7 @@ function processProximityTick(
     const eligible = undonePoiTasks.filter(
       t => t.poi === heroType &&
         t.poiAlertSeenDate !== today &&
-        (!heroPlace || (
-          restaurantTaskMatchesPlaceName(t, heroPlace) &&
-          storeTaskMatchesPlaceName(t, heroPlace) &&
-          financialServiceTaskMatchesPlace(t, heroPlace) &&
-          brandTaskMatchesPlace(t, heroPlace)
-        )),
+        (!heroPlace || taskFitsPlace(t, heroPlace)),
     );
     if (
       eligible.length > 0 &&

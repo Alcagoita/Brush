@@ -33,6 +33,7 @@ const base = {
   areaNotice: null,
   coords: AT,
   nearby: {},
+  tasks: [],
   places: { favourites: [MARES], loaded: true },
 };
 
@@ -100,7 +101,8 @@ describe('a favourite close by', () => {
   it('gone once it stops holding, and not back the same day', () => {
     const { result, rerender } = renderHook((p: typeof base) => useLanternCalls(p), { initialProps: base });
     expect(result.current.favourite).not.toBeNull();
-    rerender({ ...base, nearby: { cafe: [{ placeId: 'n', name: 'Café Marés', lat: 0, lng: 0, distanceMeters: 80 }] } });
+    const tasks = [{ id: 't', done: false, poi: 'cafe' }] as never;
+    rerender({ ...base, tasks, nearby: { cafe: [{ placeId: 'n', name: 'Café Marés', lat: 0, lng: 0, distanceMeters: 80 }] } });
     expect(result.current.favourite).toBeNull();
     rerender({ ...base });
     expect(result.current.favourite).toBeNull();
