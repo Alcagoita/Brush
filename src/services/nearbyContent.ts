@@ -6,7 +6,7 @@
 
 import type { NearbyPlace } from './maps';
 import type { PlacesMap } from './proximity';
-import type { Task } from '../types';
+import { HERO_RADIUS_M, type Task } from '../types';
 import { restaurantPlacesForTask, restaurantTaskMatchesAnyPlace } from './restaurantFoodTypes';
 import { storePlacesForTask, storeTaskMatchesAnyPlace } from './storeSubtypes';
 import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
@@ -22,6 +22,41 @@ export function taskMatchesAnyPlace(task: Task, places: NearbyPlace[]): boolean 
   if (task.poi === 'restaurant') { return restaurantTaskMatchesAnyPlace(task, places); }
   if (task.poi === 'store') { return storeTaskMatchesAnyPlace(task, places); }
   return true;
+}
+
+export interface NearbyHeroEntry { task: Task; places: NearbyPlace[]; poiType: string }
+
+/**
+ * What the Nearby card puts on screen: the hero slides (under HERO_RADIUS_M,
+ * nearest first), then the tasks with a grey row. A kind that holds a hero
+ * slide has no grey rows. Shared with the favourite notice (KAN-628).
+ */
+export function nearbyCardRows(tasks: readonly Task[], poiPlaces: PlacesMap): { heroEntries: NearbyHeroEntry[]; greyTasks: Task[] } {
+  const poiTasks = tasks.filter(t => !t.done && t.poi != null);
+
+  // One carousel entry per POI type that has a place within the hero zone,
+  // one per task for restaurants and stores.
+  const heroEntries = poiTasks.reduce<NearbyHeroEntry[]>(
+    (acc, t) => {
+      if (!t.poi) { return acc; }
+      const places = placesForTask(t, poiPlaces[t.poi] ?? []);
+      if (!places?.length || places[0].distanceMeters >= HERO_RADIUS_M) { return acc; }
+      if (!taskMatchesAnyPlace(t, places)) { return acc; }
+      if (t.poi !== 'restaurant' && t.poi !== 'store' && acc.find(e => e.poiType === t.poi)) { return acc; }
+      acc.push({ task: t, places, poiType: t.poi });
+      return acc;
+    },
+    [],
+  ).sort((a, b) => a.places[0].distanceMeters - b.places[0].distanceMeters);
+
+  const heroPoiTypes = new Set(heroEntries.map(e => e.poiType));
+  const greyTasks = poiTasks.filter(t => {
+    if (!t.poi || heroPoiTypes.has(t.poi)) { return false; }
+    const places = placesForTask(t, poiPlaces[t.poi] ?? []);
+    return !!places?.length && taskMatchesAnyPlace(t, places);
+  });
+
+  return { heroEntries, greyTasks };
 }
 
 /** The Nearby card has something to show: an open task with a matching place in the scan. */

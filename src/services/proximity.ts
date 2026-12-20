@@ -1167,6 +1167,9 @@ function processProximityTick(
   // displayed/notified place for this type: it only ever affects which place
   // represents the type that already won, never which type wins. Non-hero
   // (grey) types are left alone.
+  // KAN-628 — a preference for what is shown never costs a task its alert, so
+  // the nearest place is remembered before a favourite takes its spot.
+  const nearestHeroPlace = heroPlace;
   if (heroType !== null) {
     const winningType = heroType;
     const favouriteForType = getFavouriteForPoiType(_favouritePlaces, winningType);
@@ -1229,7 +1232,7 @@ function processProximityTick(
     const eligible = undonePoiTasks.filter(
       t => t.poi === heroType &&
         t.poiAlertSeenDate !== today &&
-        (!heroPlace || taskFitsPlace(t, heroPlace)),
+        [nearestHeroPlace, heroPlace].some(place => !place || taskFitsPlace(t, place)),
     );
     if (
       eligible.length > 0 &&

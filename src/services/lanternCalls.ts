@@ -13,7 +13,7 @@ import type { PlacesMap } from './proximity';
 import type { AreaNotice, LanternStateKind } from '../utils/lantern';
 import { NEARBY_RADIUS, type Task } from '../types';
 import { placeIsFavourite } from './favouritePlaces';
-import { placesForTask } from './nearbyContent';
+import { nearbyCardRows, placesForTask } from './nearbyContent';
 import { brandKey } from './places';
 import { isOpenNow } from './openingHours';
 import { parseRestaurantFoodTypeFavouriteName } from './restaurantFoodTypes';
@@ -74,11 +74,13 @@ export interface FavouriteNearInput extends FavouriteGateInput {
   now: Date;
 }
 
-/** The places Nearby shows for a kind: the first one that fits each open task. */
+/** The places of a kind the Nearby card puts on screen: hero slides and grey rows. */
 function shownByNearby(tasks: readonly Task[], nearby: PlacesMap, poiType: string): NearbyPlace[] {
-  return tasks
-    .filter(task => !task.done && task.poi === poiType)
-    .flatMap(task => placesForTask(task, nearby[task.poi!] ?? []).slice(0, 1));
+  const { heroEntries, greyTasks } = nearbyCardRows(tasks, nearby);
+  return [
+    ...heroEntries.filter(entry => entry.poiType === poiType).map(entry => entry.places[0]),
+    ...greyTasks.filter(task => task.poi === poiType).map(task => placesForTask(task, nearby[poiType] ?? [])[0]),
+  ];
 }
 
 /** The closest favourite worth calling about, or null. */

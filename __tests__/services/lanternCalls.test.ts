@@ -101,6 +101,21 @@ describe('resolveFavouriteNear', () => {
     expect(resolveFavouriteNear({ ...input, tasks: [openTask('store', { storeSubtype: 'books' })] })?.name).toBe('Zara');
   });
 
+  // Nearby shows one place per kind near the user, and hides that kind's other rows.
+  it('calls when another store holds the card and hides the favourite\'s row', () => {
+    const favourites = [{ poiType: 'store', name: 'Zara' }];
+    const books = place('Livraria', 20, { storeSubtypes: ['books'] });
+    const zara = place('Zara Chiado', 200, { brand: 'Zara', storeSubtypes: ['clothes'] });
+    const clothes = openTask('store', { id: 'clothes', storeSubtype: 'clothes' });
+    const input = { ...base, favourites, inReach: { store: [zara] } };
+
+    expect(resolveFavouriteNear({
+      ...input, tasks: [openTask('store', { id: 'books', storeSubtype: 'books' }), clothes], nearby: { store: [books, zara] },
+    })?.name).toBe('Zara');
+    // With no store holding the card, the favourite is a grey row: the user sees it.
+    expect(resolveFavouriteNear({ ...input, tasks: [clothes], nearby: { store: [books, zara] } })).toBeNull();
+  });
+
   it('another café in Nearby does not hide the favourite', () => {
     expect(resolveFavouriteNear({ ...base, nearby: { cafe: [place('Pastelaria Sol', 40)] } })).not.toBeNull();
   });
