@@ -136,7 +136,7 @@ describe('floor wording', () => {
     setCopyLanguage('pt-PT');
     expect(formatFloors(['1'], COPY.mallNearbyCard)).toBe('Piso 1');
     expect(formatFloors(['0', '2'], COPY.mallNearbyCard)).toBe('Pisos 0 e 2');
-    expect(COPY.mallNearbyCard.title('Alma Shopping')).toBe('Enquanto estás em Alma Shopping');
+    expect(COPY.mallNearbyCard.title('Alma Shopping')).toBe('Alma Shopping, enquanto cá estás');
     expect(COPY.mallNearbyCard.waitingHere(3)).toBe('Três à espera aqui');
     expect(COPY.mallNearbyCard.tryAnotherPlace).toBe('Tentar outro local');
   });
