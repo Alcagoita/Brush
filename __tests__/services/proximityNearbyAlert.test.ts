@@ -208,6 +208,17 @@ describe('the nearby alert (KAN-625)', () => {
     expect(shown()).toHaveLength(2);
   });
 
+  it('counts leaving even when the search fails while away', async () => {
+    await tick([chemist], pharmacy('first'));
+    standAt(FURTHER);
+    mockSearchNearbyPlaces.mockRejectedValueOnce(new Error('network down'));
+    await runProximitySearch('uid-1', [chemist], jest.fn());
+    standAt(38.7);
+    await tick([chemist], pharmacy('first'));
+
+    expect(shown()).toHaveLength(2);
+  });
+
   it('stays quiet when the place drops out of one search while the user is by it', async () => {
     await tick([chemist], pharmacy('first'));
     await tick([chemist], {});

@@ -243,6 +243,11 @@ function loadTold(uid: string): void {
   saved?.taskIds.forEach(id => _toldTaskIds.add(id));
 }
 
+/** A place walked away from can be told about again. */
+function forgetPlacesLeft(lat: number, lng: number): void {
+  _toldPlaces = _toldPlaces.filter(told => getDistanceMeters(lat, lng, told.lat, told.lng) <= TOLD_FORGET_M);
+}
+
 /** KAN-605 — a temporary place is never written to the phone. */
 function saveTold(uid: string): void {
   saveToldAlerts(uid, { places: _toldPlaces.filter(told => !told.temporary), taskIds: [..._toldTaskIds] });
@@ -639,6 +644,10 @@ export function setPlaceContextTap(cb: ((ctx: PlaceContext) => void) | null): vo
  * previous context, which is exactly what happens under a mall roof.
  */
 function publishPlaceContext(lat: number, lng: number, tasks: Task[]): void {
+  // KAN-648 — here, so that leaving counts even when the search itself fails.
+  const told = _toldPlaces.length;
+  forgetPlacesLeft(lat, lng);
+  if (_toldUid && _toldPlaces.length !== told) { saveTold(_toldUid); }
   _lastPlaceContext = findActivePlaceContext(lat, lng);
   _placeContextTap?.(_lastPlaceContext);
   if (_lastPlaceContext?.kind === 'centre') { enterCentreQuiet(); }
@@ -1178,9 +1187,7 @@ function processProximityTick(
     .filter(card => card.tasks.length > 0);
 
   loadTold(uid);
-  // Walked away from: it can be told about again.
-  _toldPlaces = insideCentre ? [] : _toldPlaces.filter(told =>
-    getDistanceMeters(coords.lat, coords.lng, told.lat, told.lng) <= TOLD_FORGET_M);
+  if (insideCentre) { _toldPlaces = []; } else { forgetPlacesLeft(coords.lat, coords.lng); }
 
   // Each task on the cards, with the places within reach that solve it.
   const inReach = new Map<string, { task: Task; places: NearbyPlace[] }>();
