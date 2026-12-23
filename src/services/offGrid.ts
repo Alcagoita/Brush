@@ -27,18 +27,28 @@ const LATE_NIGHT_FALLBACK_MS = 3 * 60 * 60 * 1_000;
 /** Minimum lead time enforced on a 'pick_time' choice so a picked time seconds from now can't produce a near-instant expiry. */
 const MIN_PICK_TIME_LEAD_MS = 60 * 1_000;
 
+/** The next time the clock reads `hhmm` ("18:30"): today, or tomorrow once today's has gone. */
+export function nextClockTime(hhmm: string, now: number = Date.now()): { ms: number; tomorrow: boolean } {
+  const [hours, minutes] = hhmm.split(':').map(Number);
+  const at = new Date(now);
+  at.setHours(hours, minutes, 0, 0);
+  const tomorrow = at.getTime() <= now;
+  if (tomorrow) { at.setDate(at.getDate() + 1); }
+  return { ms: at.getTime(), tomorrow };
+}
+
 /**
  * Resolves a duration choice to an absolute expiry timestamp.
  * - 'few_hours' → now + 5h.
  * - 'until_tonight' → today at 22:00 local; if that's already past, now + 3h
  *   instead of silently producing a window that "expires" in the past.
- * - 'pick_time' → the caller-supplied absolute time, used as-is (still
- *   clamped to be at least a minute past `now` so a picked time in the past
- *   can't produce an already-expired window).
+ * - 'pick_time' → the next time the clock reads the picked "HH:MM" (KAN-599),
+ *   at least a minute past `now`. Throws without a picked time: the window
+ *   never takes a length the user did not choose.
  */
 export function computeOffGridExpiresAt(
   duration: OffGridDurationKey,
-  pickedTimeMs: number | undefined,
+  pickedTime: string | undefined,
   now: number = Date.now(),
 ): number {
   if (duration === 'few_hours') { return now + FEW_HOURS_MS; }
@@ -50,8 +60,8 @@ export function computeOffGridExpiresAt(
   }
 
   // 'pick_time'
-  if (pickedTimeMs !== undefined && pickedTimeMs > now) { return Math.max(pickedTimeMs, now + MIN_PICK_TIME_LEAD_MS); }
-  return now + FEW_HOURS_MS;
+  if (pickedTime === undefined) { throw new Error('pick_time needs a picked time'); }
+  return Math.max(nextClockTime(pickedTime, now).ms, now + MIN_PICK_TIME_LEAD_MS);
 }
 
 /**

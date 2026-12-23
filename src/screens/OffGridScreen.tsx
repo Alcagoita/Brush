@@ -27,8 +27,11 @@ import { spacing, radius as radii } from '../theme/tokens';
 import { getScreenKeyboardAvoidingBehavior } from '../utils/keyboardAvoiding';
 import { ChevronLeftIcon, SuitcaseIcon } from '../components/AppIcon';
 import LoadingDots from '../components/LoadingDots';
+import MiniTimePicker from '../components/MiniTimePicker';
 import { useOffGridWindow } from '../hooks/useOffGridWindow';
+import { nextClockTime } from '../services/offGrid';
 import type { OffGridDurationKey } from '../services/offGrid';
+import { formatClockTime } from '../utils/date';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { COPY } from '../constants/copy';
 
@@ -47,12 +50,22 @@ export default function OffGridScreen() {
 
   const {
     duration, setDuration,
+    pickedTime, setPickedTime,
     destinationOverride, destinationQuery, setDestinationQuery,
     destinationSuggestions, destinationSearching, selectDestinationOverride, clearDestinationOverride,
     confirming, error, canConfirm, confirm,
   } = useOffGridWindow(() => navigation.goBack());
 
   const [showDestinationSearch, setShowDestinationSearch] = React.useState(false);
+
+  const picked = pickedTime ? nextClockTime(pickedTime) : null;
+  // Redraw once the picked time passes, so the line says "tomorrow" when it becomes true.
+  const [, redraw] = React.useReducer((n: number) => n + 1, 0);
+  React.useEffect(() => {
+    if (picked === null) { return; }
+    const timer = setTimeout(redraw, picked.ms - Date.now() + 1_000);
+    return () => clearTimeout(timer);
+  }, [picked?.ms]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <KeyboardAvoidingView
@@ -102,6 +115,16 @@ export default function OffGridScreen() {
             );
           })}
         </View>
+
+        {duration === 'pick_time' && (
+          <>
+            <MiniTimePicker value={pickedTime ?? null} onChange={setPickedTime} blankUntilPicked />
+            <Text style={[styles.untilText, { color: palette.muted }]}>
+              {picked &&
+                (picked.tomorrow ? COPY.offGrid.untilTomorrow : COPY.offGrid.sheetBody)(formatClockTime(picked.ms))}
+            </Text>
+          </>
+        )}
 
         {!showDestinationSearch && !destinationOverride && (
           <Pressable onPress={() => setShowDestinationSearch(true)} hitSlop={12} accessibilityRole="button">
@@ -212,6 +235,8 @@ const styles = StyleSheet.create({
     paddingVertical:    12,
   },
   chipLabel: { fontSize: 15, fontFamily: 'Geist-Medium', fontWeight: '500' },
+
+  untilText: { fontSize: 14, lineHeight: 20, minHeight: 20, fontFamily: 'Geist-Regular', fontVariant: ['tabular-nums'] },
 
   linkText: { fontSize: 14, fontFamily: 'Geist-Regular' },
 

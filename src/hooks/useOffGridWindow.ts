@@ -36,8 +36,9 @@ export interface ResolvedOffGridDestination {
 export interface OffGridWindowState {
   duration: OffGridDurationKey | null;
   setDuration: (d: OffGridDurationKey) => void;
-  pickedTime: number | undefined;
-  setPickedTime: (ms: number | undefined) => void;
+  /** "HH:MM" for 'pick_time'; resolved to today or tomorrow on confirm. */
+  pickedTime: string | undefined;
+  setPickedTime: (hhmm: string | undefined) => void;
 
   /** "Somewhere else?" override — null means "use my current location" (the default). */
   destinationOverride: ResolvedOffGridDestination | null;
@@ -58,7 +59,7 @@ export function useOffGridWindow(onDone: () => void): OffGridWindowState {
   const uid = getAuth().currentUser?.uid ?? '';
 
   const [duration, setDuration] = useState<OffGridDurationKey | null>(null);
-  const [pickedTime, setPickedTime] = useState<number | undefined>(undefined);
+  const [pickedTime, setPickedTime] = useState<string | undefined>(undefined);
 
   const [destinationOverride, setDestinationOverride] = useState<ResolvedOffGridDestination | null>(null);
   const [destinationQuery, setDestinationQuery] = useState('');
@@ -100,21 +101,24 @@ export function useOffGridWindow(onDone: () => void): OffGridWindowState {
     setDestinationSuggestions([]);
   }, []);
 
-  const canConfirm = duration !== null && !!uid && !confirming;
+  const timeMissing = duration === 'pick_time' && pickedTime === undefined;
+  const canConfirm = duration !== null && !timeMissing && !!uid && !confirming;
 
   const confirm = useCallback(async () => {
-    if (!duration || !uid || confirming) { return; }
+    if (!duration || !canConfirm) { return; }
 
     setConfirming(true);
     setError(null);
 
     let cacheAreaId: string | null = null;
     try {
+      // Before any await: a slow position fix must not push a picked time to tomorrow.
+      const expiresAt = computeOffGridExpiresAt(duration, pickedTime);
+
       const center = destinationOverride
         ? { lat: destinationOverride.lat, lng: destinationOverride.lng }
         : await getCurrentPosition().then(c => ({ lat: c.lat, lng: c.lng }));
 
-      const expiresAt = computeOffGridExpiresAt(duration, pickedTime);
       cacheAreaId = `og_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
       await downloadTripAreaWithCloudflare(center, OFFGRID_AREA_RADIUS_M, cacheAreaId, expiresAt);
@@ -145,7 +149,7 @@ export function useOffGridWindow(onDone: () => void): OffGridWindowState {
     } finally {
       setConfirming(false);
     }
-  }, [duration, uid, confirming, destinationOverride, pickedTime, onDone]);
+  }, [duration, uid, canConfirm, destinationOverride, pickedTime, onDone]);
 
   return {
     duration, setDuration,

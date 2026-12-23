@@ -131,4 +131,15 @@ describe('MiniTimePicker', () => {
     expect(screen.getByText('12h')).toBeTruthy();
     expect(screen.queryByText('24h')).toBeNull();
   });
+
+  it('highlights nothing until a time is picked, when asked to', () => {
+    mockHour12(false);
+    const onChange = jest.fn();
+    render(<MiniTimePicker value={null} onChange={onChange} blankUntilPicked />);
+    const now = new Date().getHours();
+    expect(screen.getByTestId(`time-hour24-${now}`).props.accessibilityState).toEqual({ selected: false });
+    expect(screen.getByTestId('time-minute-0').props.accessibilityState).toEqual({ selected: false });
+    fireEvent.press(screen.getByTestId('time-hour24-14'));
+    expect(onChange).toHaveBeenCalledWith('14:00');
+  });
 });

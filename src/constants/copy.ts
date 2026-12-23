@@ -663,6 +663,7 @@ const en = {
     chipA11y: (until: string) => `Off-grid until ${until}`,
     sheetTitle: 'Off-grid',
     sheetBody: (until: string) => `I'll know this area until ${until}.`,
+    untilTomorrow: (until: string) => `I'll know this area until ${until} tomorrow.`,
   },
 
   // ─── Home address (KAN-247) ────────────────────────────────────────────────
@@ -2275,6 +2276,7 @@ const ptPT: typeof en = {
     chipA11y: (until: string) => `Sem rede até às ${until}`,
     sheetTitle: 'Sem rede',
     sheetBody: (until: string) => `Vou conhecer esta zona até às ${until}.`,
+    untilTomorrow: (until: string) => `Vou conhecer esta zona até às ${until} de amanhã.`,
   },
 
   home: {
