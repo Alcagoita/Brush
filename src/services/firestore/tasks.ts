@@ -85,14 +85,22 @@ function dayCountChange(
 }
 
 /**
+ * KAN-644: the day count is always its own save. Sharing a batch with a task
+ * save meant a refused count undid the brush, so a refusal is only logged.
+ */
+function moveDayCount(uid: string, date: string, by: 1 | -1): void {
+  setDoc(brushDayRef(uid, date), { date, count: increment(by) }, { merge: true })
+    .catch(error => console.warn('[tasks] day count sync failed', error));
+}
+
+/**
  * KAN-604: a brushed task about to be deleted with its day or trip may never
  * have been counted (an older one, or brushed on the watch). Its day is added
- * in the same batch.
+ * first.
  */
-export function countBeforeDelete(batch: ReturnType<typeof writeBatch>, uid: string, task: Task): void {
+export function countBeforeDelete(uid: string, task: Task): void {
   if (!task.done || task.kind === 'keepsake' || task.countedOn || !task.completedAt) { return; }
-  const date = localDateISO(task.completedAt.toDate());
-  batch.set(brushDayRef(uid, date), { date, count: increment(1) }, { merge: true });
+  moveDayCount(uid, localDateISO(task.completedAt.toDate()), 1);
 }
 
 /**
@@ -329,9 +337,9 @@ export interface TaskWrite {
  * later re-completion without a place can never resurrect stale metadata.
  *
  * KAN-580: offline first. The task is read from the phone's copy, which holds
- * every change not yet sent, and nothing waits for the server. The task and
- * its day count (KAN-604, `/users/{uid}/brushDays/{date}`) go in one batch,
- * whose server answer is `synced`.
+ * every change not yet sent, and nothing waits for the server. `synced` is the
+ * server's answer to the task save alone; the day count (KAN-604,
+ * `/users/{uid}/brushDays/{date}`) is saved apart from it (KAN-644).
  *
  * `completedPlace` is a guess (the Nearby place at brush time), so nothing is
  * learned from it (KAN-627).
@@ -343,7 +351,6 @@ export async function setTaskDone(
   completedPlace?: { placeId: string; name: string; poiType: string },
   completedTripId?: string,
 ): Promise<TaskWrite> {
-  const db   = getFirestore();
   const tRef = taskRef(uid, taskId);
   const taskPatch = buildTaskDonePatch(done, completedPlace, completedTripId);
   // Taken with `completedAt`, before the read: the read can cross midnight.
@@ -358,13 +365,9 @@ export async function setTaskDone(
   }
   const dayCount = dayCountChange(done, task, brushedOn);
 
-  const batch = writeBatch(db);
-  batch.update(tRef, { ...taskPatch, ...dayCount?.patch });
-  if (dayCount) {
-    batch.set(brushDayRef(uid, dayCount.date), { date: dayCount.date, count: increment(dayCount.by) }, { merge: true });
-  }
-  const synced = batch.commit();
+  const synced = updateDoc(tRef, { ...taskPatch, ...dayCount?.patch });
   synced.catch(syncFailed('brush'));
+  if (dayCount) { moveDayCount(uid, dayCount.date, dayCount.by); }
 
   markTasksDirty();
   return { synced };

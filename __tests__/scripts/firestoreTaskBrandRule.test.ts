@@ -28,7 +28,7 @@ describe('firestore.rules validTaskBrand (KAN-544)', () => {
   });
 
   it('allows a typed gym name only on a gym task, never beside a brand, and bounded (KAN-544)', () => {
-    const task = rules.slice(rules.indexOf('function validTaskData(data)'), rules.indexOf('function validTaskData(data)') + 6000);
+    const task = rules.slice(rules.indexOf('function taskFields()'), rules.indexOf('function validTaskData(data)') + 6000);
     expect(task).toContain("'poiNameQuery',");
     expect(task).toMatch(/!\('poiNameQuery' in data\.keys\(\)\) \|\|\s*\(data\.poi == 'gym' && !\('poiBrand' in data\.keys\(\)\) && validNonEmptyString\(data\.poiNameQuery, 60\)\)/);
   });

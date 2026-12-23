@@ -8,6 +8,7 @@
     "lint": "eslint .",
     "start": "react-native start",
     "test": "jest",
+    "test:rules": "npx -y firebase-tools@13 emulators:exec --only firestore --project demo-brush 'npx jest __tests__/rules'",
     "rules:brands": "node scripts/generate-firestore-brand-rules.mjs --write",
     "rules:brands:check": "node scripts/generate-firestore-brand-rules.mjs --check",
     "e2e:build:ios": "detox build --configuration ios.sim.debug",

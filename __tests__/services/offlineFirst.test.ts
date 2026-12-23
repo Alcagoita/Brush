@@ -20,8 +20,7 @@ const mockBatchCommit = jest.fn().mockResolvedValue(undefined);
 const mockWhere       = jest.fn((...a: unknown[]) => a);
 const mockQuery       = jest.fn((...a: unknown[]) => a);
 
-// setTaskDone (KAN-580) reads the task from the phone's copy and writes one
-// batch; this stub reports a task with no prior place.
+// setTaskDone (KAN-580) reads the task from the phone's copy and writes it; this stub reports a task with no prior place.
 const mockGetDocFromCache = jest.fn().mockResolvedValue({ exists: () => false, data: () => undefined });
 
 const NOW_TIMESTAMP = { seconds: 1_700_000_000, nanoseconds: 0, _isNow: true };
@@ -112,13 +111,14 @@ describe('addTask — offline-first timestamps', () => {
 describe('setTaskDone — offline-first timestamps', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    mockUpdateDoc.mockResolvedValue(undefined);
   });
 
   it('uses Timestamp.now() for completedAt when marking done', async () => {
     await setTaskDone('uid-1', 'task-1', true);
 
-    expect(mockBatchUpdate).toHaveBeenCalledTimes(1);
-    const payload = mockBatchUpdate.mock.calls[0][1];
+    expect(mockUpdateDoc).toHaveBeenCalledTimes(1);
+    const payload = mockUpdateDoc.mock.calls[0][1];
     expect(payload.done).toBe(true);
     expect(payload.completedAt).toBe(NOW_TIMESTAMP);
     expect(payload.completedAt).not.toEqual({ _serverTimestamp: true });
@@ -127,13 +127,13 @@ describe('setTaskDone — offline-first timestamps', () => {
   it('removes completedAt when marking undone — the rules refuse null (KAN-580)', async () => {
     await setTaskDone('uid-1', 'task-1', false);
 
-    const payload = mockBatchUpdate.mock.calls[0][1];
+    const payload = mockUpdateDoc.mock.calls[0][1];
     expect(payload.done).toBe(false);
     expect(payload.completedAt).toEqual({ _delete: true });
   });
 
   it('returns before the server answers (KAN-580)', async () => {
-    mockBatchCommit.mockImplementationOnce(never);
+    mockUpdateDoc.mockReturnValueOnce(never());
     await expect(setTaskDone('uid-1', 'task-1', true)).resolves.toHaveProperty('synced');
   });
 });

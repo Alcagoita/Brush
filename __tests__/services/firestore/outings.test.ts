@@ -370,13 +370,15 @@ describe('the Trips tab (KAN-417)', () => {
     expect(mockBatchCommit).toHaveBeenCalledTimes(1);
   });
 
-  it('counts a brush not yet counted in the batch that forgets it (KAN-604)', async () => {
+  it('counts a brush not yet counted when it forgets the day, outside the batch (KAN-604, KAN-644)', async () => {
+    mockSetDoc.mockResolvedValue(undefined);
     const completedAt = { toDate: () => new Date('2026-10-01T12:00:00') };
     const held = (id: string, over: Record<string, unknown>) => ({ id, data: () => ({ title: id, outingId: 'o-1', done: true, completedAt, ...over }) });
     mockGetDocs.mockResolvedValue({ docs: [held('uncounted', {}), held('counted', { countedOn: '2026-10-01' })] });
     await forgetOuting('u1', 'o-1');
-    expect(mockBatchSet).toHaveBeenCalledTimes(1);
-    expect(mockBatchSet.mock.calls[0][0].path).toBe('users/u1/brushDays/2026-10-01');
+    expect(mockSetDoc).toHaveBeenCalledTimes(1);
+    expect(mockSetDoc.mock.calls[0][0].path).toBe('users/u1/brushDays/2026-10-01');
+    expect(mockBatchSet).not.toHaveBeenCalled();
     expect(mockBatchCommit).toHaveBeenCalledTimes(1);
   });
 

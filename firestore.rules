@@ -40,172 +40,71 @@ service cloud.firestore {
       ];
     }
 
-    function validPoiType(value) {
-      return value == null || value in [
-        'accounting',
-        'airport',
-        'amusement_park',
-        'aquarium',
-        'art_gallery',
-        'atm',
-        'bakery',
-        'bank',
-        'currency_exchange',
-        'money_transfer',
-        'financial_service',
-        'bar',
-        'beach',
-        'beauty_salon',
-        'bicycle_store',
-        'book_store',
-        'botanical_garden',
-        'bowling_alley',
-        'brewery',
-        'bus',
-        'bus_station',
-        'cafe',
-        'campground',
-        'car_dealer',
-        'car_rental',
-        'car_repair',
-        'car_wash',
-        'casino',
-        'cemetery',
-        'church',
-        'city_hall',
-        'clinic',
-        'clothing_store',
-        'coffee_shop',
-        'community_center',
-        'convenience_store',
-        'courthouse',
-        'cultural_center',
-        'dentist',
-        'doctor',
-        'electric_vehicle_charging_station',
-        'electronics_store',
-        'embassy',
-        'ferry_terminal',
-        'fire_station',
-        'fitness_center',
-        'florist',
-        'furniture_store',
-        'gas',
-        'gas_station',
-        'golf_course',
-        'grocery_store',
-        'gym',
-        'hair_care',
-        'hardware_store',
-        'hiking_area',
-        'historical_landmark',
-        'home_goods_store',
-        'hospital',
-        'hotel',
-        'ice_cream_shop',
-        'jewelry_store',
-        'laundry',
-        'library',
-        'liquor_store',
-        'local_government_office',
-        'lodging',
-        'medical_lab',
-        'mosque',
-        'movie_rental',
-        'movie_theater',
-        'museum',
-        'nail_salon',
-        'night_club',
-        'park',
-        'parking',
-        'pet_store',
-        'pharmacy',
-        'physiotherapist',
-        'playground',
-        'police',
-        'post',
-        'post_office',
-        'primary_school',
-        'pub',
-        'restaurant',
-        'rv_park',
-        'salon',
-        'school',
-        'shopping_mall',
-        'spa',
-        'stadium',
-        'store',
-        'subway_station',
-        'supermarket',
-        'synagogue',
-        'taxi_stand',
-        'tennis_court',
-        'tourist_attraction',
-        'train_station',
-        'transit_station',
-        'university',
-        'veterinary_care',
-        'water_park',
-        'winery',
-        'yoga_studio',
-        'zoo',
-        // KAN-602: types the app can tag that were never listed here, so the
-        // server refused any task carrying one.
-        'barber',
-        'bridge',
-        'butcher',
-        'clothing_repair',
-        'fishmonger',
-        'haircut',
-        'hairdresser',
-        'heritage_landmark',
-        'hot_spring',
-        'ice_cream',
-        'island',
-        'juice',
-        'lake',
-        'lighthouse',
-        'locksmith',
-        'lottery',
-        'luggage_storage',
-        'marina',
-        'mini_market',
-        'motoring_services',
-        'mountain',
-        'music_venue',
-        'nature_preserve',
-        'pet_sitting',
-        'phone_repair',
-        'plaza',
-        'real_estate_agency',
-        'river',
-        'shoe_repair',
-        'surf_spot',
-        'tattoo',
-        'tea',
-        'theatre',
-        'tobacco',
-        'viewpoint',
-        'waterfall',
+    // BEGIN GENERATED VALUE LISTS
+    // Sources: the app's dictionaries and POI_CATALOG. Run npm run rules:brands after editing them.
+    function validRestaurantFoodType(value) {
+      return value in [
+        'sushi', 'vegetarian', 'gluten_free', 'fondue', 'portuguese',
+        'italian', 'burger', 'healthy', 'indian', 'thai',
+        'mexican', 'steak', 'pizza', 'seafood', 'bbq',
+        'brazilian', 'mediterranean', 'asian'
       ];
     }
 
-    function validRequiredPoiType(value) {
-      return value is string && validPoiType(value);
-    }
-
-    function validRestaurantFoodType(value) {
+    function validStoreSubtype(value) {
       return value in [
-        'sushi', 'vegetarian', 'portuguese', 'italian', 'burger',
-        'healthy', 'indian', 'thai', 'mexican', 'steak',
+        'any', 'discount_store', 'coffee_supplies', 'household_supplies', 'clothing',
+        'shoes', 'electronics', 'eyewear_and_optician', 'books', 'cards_and_stationery',
+        'furniture', 'hardware', 'bicycle', 'jewelry', 'toys',
+        'pet', 'club_store', 'sports', 'home', 'beauty',
+        'wine_and_spirits', 'phone', 'gift'
       ];
     }
 
     function validFinancialServiceKind(value) {
       return value in [
-        'consumer_credit', 'insurance', 'financial_intermediary',
-        'leasing_factoring', 'central_bank', 'public_finance',
+        'consumer_credit', 'insurance', 'financial_intermediary', 'leasing_factoring', 'central_bank',
+        'public_finance'
       ];
+    }
+
+    function validPoiType(value) {
+      return value == null || value in [
+        'accounting', 'airport', 'amusement_park', 'aquarium', 'art_gallery',
+        'atm', 'bakery', 'bank', 'bar', 'barber',
+        'beach', 'beauty_salon', 'bicycle_store', 'book_store', 'botanical_garden',
+        'bowling_alley', 'brewery', 'bridge', 'bus', 'bus_station',
+        'butcher', 'cafe', 'campground', 'car_dealer', 'car_rental',
+        'car_repair', 'car_wash', 'casino', 'cemetery', 'church',
+        'city_hall', 'clinic', 'clothing_repair', 'clothing_store', 'coffee_shop',
+        'community_center', 'convenience_store', 'courthouse', 'cultural_center', 'currency_exchange',
+        'dentist', 'doctor', 'electric_vehicle_charging_station', 'electronics_store', 'embassy',
+        'ferry_terminal', 'financial_service', 'fire_station', 'fishmonger', 'fitness_center',
+        'florist', 'furniture_store', 'gas', 'gas_station', 'golf_course',
+        'grocery_store', 'gym', 'hair_care', 'haircut', 'hairdresser',
+        'hardware_store', 'heritage_landmark', 'hiking_area', 'historical_landmark', 'home_goods_store',
+        'hospital', 'hot_spring', 'hotel', 'ice_cream', 'ice_cream_shop',
+        'island', 'jewelry_store', 'juice', 'lake', 'laundry',
+        'library', 'lighthouse', 'liquor_store', 'local_government_office', 'locksmith',
+        'lodging', 'lottery', 'luggage_storage', 'marina', 'medical_lab',
+        'mini_market', 'money_transfer', 'mosque', 'motoring_services', 'mountain',
+        'movie_rental', 'movie_theater', 'museum', 'music_venue', 'nail_salon',
+        'nature_preserve', 'night_club', 'park', 'parking', 'pet_sitting',
+        'pet_store', 'pharmacy', 'phone_repair', 'physiotherapist', 'playground',
+        'plaza', 'police', 'post', 'post_office', 'primary_school',
+        'pub', 'real_estate_agency', 'restaurant', 'river', 'rv_park',
+        'salon', 'school', 'shoe_repair', 'shopping_mall', 'spa',
+        'stadium', 'store', 'subway_station', 'supermarket', 'surf_spot',
+        'synagogue', 'tattoo', 'taxi_stand', 'tea', 'tennis_court',
+        'theatre', 'tobacco', 'tourist_attraction', 'train_station', 'transit_station',
+        'university', 'veterinary_care', 'viewpoint', 'water_park', 'waterfall',
+        'winery', 'yoga_studio', 'zoo'
+      ];
+    }
+    // END GENERATED VALUE LISTS
+
+    function validRequiredPoiType(value) {
+      return value is string && validPoiType(value);
     }
 
     function validDateHandoff(value) {
@@ -325,70 +224,48 @@ service cloud.firestore {
           : !('poiBrand' in data.keys()));
     }
 
-    // KAN-364: old generic Gym/Bank records remain usable. A status-only
-    // lifecycle write must not force a user to choose a brand first, but any
-    // POI/brand edit still has to satisfy validTaskBrand above.
-    function validLegacyRequiredBrandLifecycleUpdate(data, previous) {
-      return ('poi' in previous.keys())
-        && previous.poi in ['gym', 'bank']
-        && !('poiBrand' in previous.keys())
-        && ('poi' in data.keys())
-        && data.poi == previous.poi
-        && !('poiBrand' in data.keys())
-        && data.diff(previous).affectedKeys().hasOnly([
-          'done',
-          'completedAt',
-          'completedPlaceId',
-          'completedPlaceName',
-          'completedPoiType',
-          'completedTripId',
-          'countedOn',
-          'outingId',
-          'poiAlertSeenDate',
-          'exitPromptSeenDate',
-          'pendingSync',
-          'dateHandoff',
-        ]);
+    // KAN-353 removed the unused Google-specific poiPlaceId field after a
+    // production audit confirmed no persisted tasks carried it.
+    function taskFields() {
+      return [
+      'id',
+      'title',
+      'category',
+      'done',
+      'description',
+      'time',
+      'source',
+      'poi',
+      'storeSubtype',
+      'restaurantFoodType',
+      'financialServiceKind',
+      'poiBrand',
+      'poiNameQuery',
+      'completedPlaceId',
+      'completedPlaceName',
+      'completedPoiType',
+      'completedTripId',
+      'countedOn',
+      'tripId',
+      'tripStartDate',
+      'outingId',
+      'poiAlertSeenDate',
+      'exitPromptSeenDate',
+      'createdAt',
+      'completedAt',
+      'date',
+      'scheduledDate',
+      'originalScheduledDate',
+      'dateHandoff',
+      'originDate',
+      'pendingSync',
+      'kind',
+      'keepsakeCount',
+      ];
     }
 
     function validTaskData(data) {
-      // KAN-353 removed the unused Google-specific poiPlaceId field after a
-      // production audit confirmed no persisted tasks carried it.
-      return data.keys().hasOnly([
-          'id',
-          'title',
-          'category',
-          'done',
-          'description',
-          'time',
-          'source',
-          'poi',
-          'storeSubtype',
-          'restaurantFoodType',
-          'financialServiceKind',
-          'poiBrand',
-          'poiNameQuery',
-          'completedPlaceId',
-          'completedPlaceName',
-          'completedPoiType',
-          'completedTripId',
-          'countedOn',
-          'tripId',
-          'tripStartDate',
-          'outingId',
-          'poiAlertSeenDate',
-          'exitPromptSeenDate',
-          'createdAt',
-          'completedAt',
-          'date',
-          'scheduledDate',
-          'originalScheduledDate',
-          'dateHandoff',
-          'originDate',
-          'pendingSync',
-          'kind',
-          'keepsakeCount',
-        ])
+      return data.keys().hasOnly(taskFields())
         && (!('id' in data.keys()) || validString(data.id, 200))
         && validNonEmptyString(data.title, 500)
         && validNonEmptyString(data.category, 120)
@@ -398,7 +275,7 @@ service cloud.firestore {
         && (!('source' in data.keys()) || validTaskSource(data.source))
         && (!('poi' in data.keys()) || validPoiType(data.poi))
         && (!('storeSubtype' in data.keys()) ||
-          (data.poi == 'store' && !('poiBrand' in data.keys()) && validString(data.storeSubtype, 50)))
+          (data.poi == 'store' && !('poiBrand' in data.keys()) && validStoreSubtype(data.storeSubtype)))
         // KAN-544 "Your gym": a typed name, on a gym task, never beside a brand.
         && (!('poiNameQuery' in data.keys()) ||
           (data.poi == 'gym' && !('poiBrand' in data.keys()) && validNonEmptyString(data.poiNameQuery, 60)))
@@ -435,6 +312,75 @@ service cloud.firestore {
           || ('outingId' in data.keys() && !('poi' in data.keys()) && !('poiBrand' in data.keys())))
         && (!('keepsakeCount' in data.keys())
           || (data.get('kind', '') == 'keepsake' && data.keepsakeCount is int && data.keepsakeCount >= 0));
+    }
+
+    // ─── Task updates (KAN-644) ──────────────────────────────────────────────
+    // The phone is the source of truth: a refused save is undone on the phone,
+    // so a brushed task comes back. An update is judged only on the fields it
+    // changes, never on what the task already holds, and never on how two
+    // fields fit together. Create keeps the full check above.
+
+    function touches(data, changed, key) {
+      return key in changed && key in data.keys();
+    }
+
+    // Brush and undo: types only, both directions. Released apps undo with
+    // `completedAt: null`.
+    function validDoneChange(data, changed) {
+      return (!('done' in changed) || data.done is bool)
+        && (!touches(data, changed, 'completedAt') || data.completedAt == null || data.completedAt is timestamp)
+        && (!touches(data, changed, 'countedOn') || data.countedOn is string)
+        && (!touches(data, changed, 'completedPlaceId') || data.completedPlaceId is string)
+        && (!touches(data, changed, 'completedPlaceName') || data.completedPlaceName is string)
+        && (!touches(data, changed, 'completedPoiType') || data.completedPoiType is string)
+        && (!touches(data, changed, 'completedTripId') || data.completedTripId is string)
+        && (!touches(data, changed, 'outingId') || data.outingId is string);
+    }
+
+    // What the task is. The first three can never be removed.
+    function validDetailChange(data, changed) {
+      return (!('title' in changed) || validNonEmptyString(data.title, 500))
+        && (!('category' in changed) || validNonEmptyString(data.category, 120))
+        && (!('createdAt' in changed) || data.createdAt is timestamp)
+        && (!touches(data, changed, 'id') || validString(data.id, 200))
+        && (!touches(data, changed, 'description') || validString(data.description, 2000))
+        && (!touches(data, changed, 'source') || validTaskSource(data.source))
+        && (!touches(data, changed, 'kind') || data.kind in ['birthday', 'keepsake'])
+        && (!touches(data, changed, 'keepsakeCount') || (data.keepsakeCount is int && data.keepsakeCount >= 0))
+        && (!touches(data, changed, 'pendingSync') || data.pendingSync is bool);
+    }
+
+    function validPlaceChange(data, changed) {
+      return (!touches(data, changed, 'poi') || validPoiType(data.poi))
+        && (!touches(data, changed, 'storeSubtype') || validStoreSubtype(data.storeSubtype))
+        && (!touches(data, changed, 'restaurantFoodType') || validRestaurantFoodType(data.restaurantFoodType))
+        && (!touches(data, changed, 'financialServiceKind') || validFinancialServiceKind(data.financialServiceKind))
+        && (!touches(data, changed, 'poiBrand') || validPoiBrand(data.get('poi', ''), data.poiBrand))
+        && (!touches(data, changed, 'poiNameQuery') || validNonEmptyString(data.poiNameQuery, 60));
+    }
+
+    function validWhenChange(data, changed) {
+      return (!touches(data, changed, 'time') || validTimeString(data.time))
+        && (!touches(data, changed, 'date') || validDateString(data.date))
+        && (!touches(data, changed, 'scheduledDate') || validDateString(data.scheduledDate))
+        && (!touches(data, changed, 'originalScheduledDate') || validDateString(data.originalScheduledDate))
+        && (!touches(data, changed, 'originDate') || validDateString(data.originDate))
+        && (!touches(data, changed, 'dateHandoff') || validDateHandoff(data.dateHandoff))
+        && (!touches(data, changed, 'poiAlertSeenDate') || validDateString(data.poiAlertSeenDate))
+        && (!touches(data, changed, 'exitPromptSeenDate') || validDateString(data.exitPromptSeenDate))
+        && (!touches(data, changed, 'tripId') || validNonEmptyString(data.tripId, 200))
+        && (!touches(data, changed, 'tripStartDate') || validDateString(data.tripStartDate));
+    }
+
+    function validTaskUpdate(next, current) {
+      let diff = next.diff(current);
+      let changed = diff.affectedKeys();
+      // A field nobody knows can never be added; an old one may stay.
+      return diff.addedKeys().union(diff.changedKeys()).hasOnly(taskFields())
+        && validDoneChange(next, changed)
+        && validDetailChange(next, changed)
+        && validPlaceChange(next, changed)
+        && validWhenChange(next, changed);
     }
 
     function validCategoryData(data) {
@@ -732,13 +678,12 @@ service cloud.firestore {
       // ─── Tasks ──────────────────────────────────────────────────────────────
       match /tasks/{taskId} {
         allow read, delete: if isOwner(userId);
-        allow create, update: if isOwner(userId)
+        allow create: if isOwner(userId)
           && validTaskData(request.resource.data)
-          && (validTaskBrand(request.resource.data)
-            || (request.method == 'update'
-              && validLegacyRequiredBrandLifecycleUpdate(request.resource.data, resource.data)))
-          && (request.method == 'create'
-            || validDatedTaskHandoffUpdate(request.resource.data, resource.data));
+          && validTaskBrand(request.resource.data);
+        allow update: if isOwner(userId)
+          && validTaskUpdate(request.resource.data, resource.data)
+          && validDatedTaskHandoffUpdate(request.resource.data, resource.data);
       }
 
       // ─── Custom categories ───────────────────────────────────────────────────
@@ -809,26 +754,28 @@ service cloud.firestore {
       }
 
       // ─── Learned place visit counters (KAN-240) ──────────────────────────────
+      // Only released apps still write these (KAN-627), in the same batch as a
+      // brush, so a refusal would undo the brush: types only (KAN-644).
       match /learnedPlaceCounts/{placeId} {
         allow read, delete: if isOwner(userId);
         allow create, update: if isOwner(userId)
           && request.resource.data.keys().hasOnly(['placeId', 'name', 'poiType', 'visitCount'])
           && request.resource.data.placeId == placeId
-          && validString(request.resource.data.name, 200)
-          && validRequiredPoiType(request.resource.data.poiType)
-          // KAN-580: moved by increment(±1) with no read, so it may reach 0 or
-          // below; the app skips those counts.
-          && request.resource.data.visitCount is int;
+          && request.resource.data.name is string
+          && request.resource.data.poiType is string
+          && isNumber(request.resource.data.visitCount);
       }
 
       // ─── Brushed per day (KAN-604): a date and a number, nothing about tasks ──
+      // The count is moved by increment(), which the Android library sends as a
+      // decimal, so any number is right (KAN-644).
       match /brushDays/{date} {
         allow read, delete: if isOwner(userId);
         allow create, update: if isOwner(userId)
           && request.resource.data.keys().hasOnly(['date', 'count'])
           && request.resource.data.date == date
           && validDateString(request.resource.data.date)
-          && request.resource.data.count is int;
+          && isNumber(request.resource.data.count);
       }
 
       // ─── Achievements ────────────────────────────────────────────────────────

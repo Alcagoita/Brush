@@ -1016,6 +1016,9 @@ describe('TaskFormScreen — save (create)', () => {
     const update = mockUpdateTask.mock.calls[0][2];
     expect(update.poiBrand).toBe(DELETE_FIELD_SENTINEL);
     expect(update.description).toBe('bring a towel');
+    // KAN-644: an edit never says whether the task is done, so a stale one
+    // cannot un-brush it.
+    expect(update).not.toHaveProperty('done');
   });
 
   it('saves a gym with the name typed for "Your gym", and no chain (KAN-544)', async () => {

@@ -100,7 +100,7 @@ export async function deleteTrip(uid: string, tripId: string): Promise<void> {
   } else {
     const batch = writeBatch(getFirestore());
     tasks.forEach(task => {
-      countBeforeDelete(batch, uid, task);
+      countBeforeDelete(uid, task);
       batch.delete(taskRef(uid, task.id));
     });
     batch.delete(tripRef(uid, tripId));

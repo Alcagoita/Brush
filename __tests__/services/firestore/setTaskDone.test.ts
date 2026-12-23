@@ -5,14 +5,13 @@
  * written on a `done: true` call with a place, deleted in every other case.
  *
  * KAN-580: offline first. The task is read from the phone's copy
- * (`getDocFromCache`), the task and its day count go in one batch whose server
- * answer is `synced`, and nothing waits for the server. No visit is counted
- * anywhere (KAN-627).
+ * (`getDocFromCache`), and nothing waits for the server. `synced` is the answer
+ * to the task save alone: the day count is its own write (KAN-644). No visit is
+ * counted anywhere (KAN-627).
  *
- * The fake Firestore below keeps a path -> data store. A batch applies its
- * writes to the store as soon as `commit` is called (the phone's copy), and
- * the commit promise is the server's answer, which a test can hold open or
- * refuse.
+ * The fake Firestore below keeps a path -> data store. A write reaches the
+ * store at once (the phone's copy), and its promise is the server's answer,
+ * which a test can hold open or refuse.
  */
 
 const NOW_TIMESTAMP = { _isNow: true };
@@ -21,11 +20,10 @@ const DELETE_FIELD_SENTINEL = { _delete: true };
 type Data = Record<string, unknown>;
 let mockStore: Record<string, Data | undefined>;
 let mockServer: () => Promise<void>;
-const mockBatchUpdate = jest.fn();
-const mockBatchSet = jest.fn();
+let mockCountServer: () => Promise<void>;
+const mockUpdate = jest.fn();
+const mockSet = jest.fn();
 const mockGetDocFromCache = jest.fn();
-/** Paths each batch wrote, in the order the batches were made. */
-let mockBatches: string[][];
 
 function mockApply(path: string, data: Data, merge: boolean) {
   const current: Data = merge ? { ...(mockStore[path] ?? {}) } : {};
@@ -49,32 +47,20 @@ jest.mock('@react-native-firebase/firestore', () => ({
   getDoc:          jest.fn(),
   getDocFromCache: (ref: { path: string }) => mockGetDocFromCache(ref),
   getDocs:         jest.fn(),
-  updateDoc:       jest.fn(),
+  // A write lands in the phone's copy at once; its promise is the server's answer.
+  updateDoc:       (ref: { path: string }, data: Data) => {
+    mockUpdate(ref.path, data);
+    mockApply(ref.path, data, true);
+    return mockServer();
+  },
   deleteDoc:       jest.fn(),
   deleteField:     jest.fn(() => DELETE_FIELD_SENTINEL),
-  setDoc:          jest.fn(),
-  writeBatch:      jest.fn(() => {
-    const ops: Array<() => void> = [];
-    const paths: string[] = [];
-    mockBatches.push(paths);
-    return {
-      update: (ref: { path: string }, data: Data) => {
-        paths.push(ref.path);
-        mockBatchUpdate(ref.path, data);
-        ops.push(() => mockApply(ref.path, data, true));
-      },
-      set: (ref: { path: string }, data: Data, options?: { merge?: boolean }) => {
-        paths.push(ref.path);
-        mockBatchSet(ref.path, data, options);
-        ops.push(() => mockApply(ref.path, data, !!options?.merge));
-      },
-      delete: jest.fn(),
-      commit: () => {
-        ops.forEach(op => op());
-        return mockServer();
-      },
-    };
-  }),
+  setDoc:          (ref: { path: string }, data: Data, options?: { merge?: boolean }) => {
+    mockSet(ref.path, data, options);
+    mockApply(ref.path, data, !!options?.merge);
+    return mockCountServer();
+  },
+  writeBatch:      jest.fn(),
   query:           jest.fn(),
   where:           jest.fn(),
   orderBy:         jest.fn(),
@@ -91,8 +77,8 @@ describe('setTaskDone', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockStore = {};
-    mockBatches = [];
     mockServer = () => Promise.resolve();
+    mockCountServer = () => Promise.resolve();
     mockGetDocFromCache.mockImplementation((ref: { path: string }) => {
       const data = mockStore[ref.path];
       return Promise.resolve({ exists: () => data !== undefined, data: () => data });
@@ -115,7 +101,7 @@ describe('setTaskDone', () => {
       completedPlaceId: 'place-a', completedPlaceName: 'Pingo Doce', completedPoiType: 'supermarket',
     });
     expect(Object.keys(mockStore).filter(path => path.includes('learnedPlaceCounts'))).toEqual([]);
-    expect(mockBatches).toHaveLength(1);
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
   });
 
   it('deletes completedPlace* fields when undone, even if a place is passed', async () => {
@@ -161,17 +147,32 @@ describe('setTaskDone', () => {
     warn.mockRestore();
   });
 
+  // KAN-644 — a refused count must never bring the task back.
+  it('keeps the brush when the day count is refused, and only logs it', async () => {
+    const refused = new Error('permission-denied');
+    mockCountServer = () => Promise.reject(refused);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockStore[TASK_PATH] = {};
+
+    const write = await setTaskDone('uid-1', 'task-1', true);
+
+    await expect(write.synced).resolves.toBeUndefined();
+    expect(mockStore[TASK_PATH]?.done).toBe(true);
+    expect(warn).toHaveBeenCalledWith('[tasks] day count sync failed', refused);
+    warn.mockRestore();
+  });
+
   // KAN-604 — the number brushed per day, which outlives the task.
   it('adds one to the day when brushing, and takes it from that day on undo', async () => {
     mockStore[TASK_PATH] = {};
     await setTaskDone('uid-1', 'task-1', true);
     const day = mockStore[TASK_PATH]?.countedOn as string;
-    expect(mockBatchSet).toHaveBeenCalledWith(`users/uid-1/brushDays/${day}`, { date: day, count: { _increment: 1 } }, { merge: true });
+    expect(mockSet).toHaveBeenCalledWith(`users/uid-1/brushDays/${day}`, { date: day, count: { _increment: 1 } }, { merge: true });
 
     mockStore[TASK_PATH] = { done: true, countedOn: '2026-10-01' };
-    mockBatchSet.mockClear();
+    mockSet.mockClear();
     await setTaskDone('uid-1', 'task-1', false);
-    expect(mockBatchSet).toHaveBeenCalledWith('users/uid-1/brushDays/2026-10-01', { date: '2026-10-01', count: { _increment: -1 } }, { merge: true });
+    expect(mockSet).toHaveBeenCalledWith('users/uid-1/brushDays/2026-10-01', { date: '2026-10-01', count: { _increment: -1 } }, { merge: true });
     expect(mockStore[TASK_PATH]?.countedOn).toBeUndefined();
   });
 
@@ -180,7 +181,7 @@ describe('setTaskDone', () => {
 
     await setTaskDone('uid-1', 'task-1', true);
 
-    expect(mockBatchSet).not.toHaveBeenCalled();
+    expect(mockSet).not.toHaveBeenCalled();
   });
 
   it('counts the brush on the day it was made, even when the read ends after midnight', async () => {
