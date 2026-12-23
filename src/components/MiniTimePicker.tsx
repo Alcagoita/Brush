@@ -37,6 +37,8 @@ export interface MiniTimePickerProps {
   /** Selected time ("HH:MM", 24h), or null if none picked yet. */
   value: string | null;
   onChange: (hhmm: string) => void;
+  /** Highlight nothing while `value` is null, where the current hour would read as chosen (KAN-599). */
+  blankUntilPicked?: boolean;
 }
 
 function to12Hour(hour24: number): { hour12: number; isPM: boolean } {
@@ -83,7 +85,7 @@ function Row({
   // Fades a non-selected row toward `faint` the further it drifts from the
   // scroll's center line — purely decorative, never touches layout.
   const fadeStyle = useAnimatedStyle(() => {
-    const centerIndex = scrollY.value / ROW_HEIGHT + CENTER_ROW_OFFSET;
+    const centerIndex = scrollY.value / ROW_HEIGHT;
     const distance = Math.min(Math.abs(index - centerIndex), 2);
     return { opacity: interpolate(distance, [0, 2], [1, 0.45], Extrapolation.CLAMP) };
   });
@@ -111,6 +113,7 @@ function Column({
   testIDPrefix,
   items,
   selectedIndex,
+  highlight,
   onSelect,
   formatLabel,
   a11yLabel,
@@ -119,12 +122,14 @@ function Column({
   testIDPrefix: string;
   items: number[];
   selectedIndex: number;
+  highlight: boolean;
   onSelect: (value: number) => void;
   formatLabel: (n: number) => string;
   a11yLabel: string;
   palette: ReturnType<typeof useTheme>['palette'];
 }) {
-  const initialOffset = Math.max(0, selectedIndex - CENTER_ROW_OFFSET) * ROW_HEIGHT;
+  // The content is padded by CENTER_ROW_OFFSET rows, so offset / ROW_HEIGHT is the middle row.
+  const initialOffset = selectedIndex * ROW_HEIGHT;
   const scrollY = useSharedValue(initialOffset);
   const lastHapticIndex = useSharedValue(Math.round(initialOffset / ROW_HEIGHT));
 
@@ -169,7 +174,7 @@ function Column({
           key={n}
           testID={`${testIDPrefix}-${n}`}
           label={formatLabel(n)}
-          isSelected={i === selectedIndex}
+          isSelected={highlight && i === selectedIndex}
           onPress={() => onSelect(n)}
           index={i}
           scrollY={scrollY}
@@ -180,7 +185,7 @@ function Column({
   );
 }
 
-export default function MiniTimePicker({ value, onChange }: MiniTimePickerProps) {
+export default function MiniTimePicker({ value, onChange, blankUntilPicked }: MiniTimePickerProps) {
   const { palette } = useTheme();
   const deviceHour12 = useMemo(uses12HourClock, []);
   const [hour12Override, setHour12Override] = useState<boolean | null>(null);
@@ -196,6 +201,7 @@ export default function MiniTimePicker({ value, onChange }: MiniTimePickerProps)
   const minutes = useMemo(() => Array.from({ length: 60 }, (_, i) => i), []);
 
   const { hour12, isPM } = to12Hour(initHour);
+  const highlight = !(blankUntilPicked && !value);
 
   function commit(hour24: number, minute: number) {
     onChange(`${pad2(hour24)}:${pad2(minute)}`);
@@ -220,6 +226,7 @@ export default function MiniTimePicker({ value, onChange }: MiniTimePickerProps)
             testIDPrefix="time-hour12"
             items={hours12}
             selectedIndex={hours12.indexOf(hour12)}
+            highlight={highlight}
             onSelect={(h) => commit(to24Hour(h, isPM), initMinute)}
             formatLabel={(h) => pad2(h)}
             a11yLabel={COPY.timePicker.hourA11y}
@@ -230,6 +237,7 @@ export default function MiniTimePicker({ value, onChange }: MiniTimePickerProps)
             testIDPrefix="time-hour24"
             items={hours24}
             selectedIndex={hours24.indexOf(initHour)}
+            highlight={highlight}
             onSelect={(h) => commit(h, initMinute)}
             formatLabel={pad2}
             a11yLabel={COPY.timePicker.hourA11y}
@@ -241,6 +249,7 @@ export default function MiniTimePicker({ value, onChange }: MiniTimePickerProps)
           testIDPrefix="time-minute"
           items={minutes}
           selectedIndex={initMinute}
+          highlight={highlight}
           onSelect={(m) => commit(hour12Mode ? to24Hour(hour12, isPM) : initHour, m)}
           formatLabel={pad2}
           a11yLabel={COPY.timePicker.minuteA11y}
@@ -253,7 +262,7 @@ export default function MiniTimePicker({ value, onChange }: MiniTimePickerProps)
         {hour12Mode ? (
           <View style={styles.meridiemColumn}>
             {(['AM', 'PM'] as const).map((label, i) => {
-              const selected = (i === 1) === isPM;
+              const selected = highlight && (i === 1) === isPM;
               return (
                 <Pressable
                   key={label}
@@ -315,6 +324,8 @@ const styles = StyleSheet.create({
   },
   columnContent: {
     alignItems: 'center',
+    // Lets the first and last rows reach the middle.
+    paddingVertical: ROW_HEIGHT * CENTER_ROW_OFFSET,
   },
   row: {
     height: ROW_HEIGHT,

@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import MiniTimePicker from '../../src/components/MiniTimePicker';
+import { COPY } from '../../src/constants/copy';
 
 jest.mock('../../src/theme', () => ({
   useTheme: () => ({
@@ -130,5 +131,25 @@ describe('MiniTimePicker', () => {
     fireEvent.press(screen.getByTestId('time-format-toggle'));
     expect(screen.getByText('12h')).toBeTruthy();
     expect(screen.queryByText('24h')).toBeNull();
+  });
+
+  it('highlights nothing until a time is picked, when asked to', () => {
+    mockHour12(false);
+    const onChange = jest.fn();
+    render(<MiniTimePicker value={null} onChange={onChange} blankUntilPicked />);
+    const now = new Date().getHours();
+    expect(screen.getByTestId(`time-hour24-${now}`).props.accessibilityState).toEqual({ selected: false });
+    expect(screen.getByTestId('time-minute-0').props.accessibilityState).toEqual({ selected: false });
+    fireEvent.press(screen.getByTestId('time-hour24-14'));
+    expect(onChange).toHaveBeenCalledWith('14:00');
+  });
+
+  it('commits the row in the middle of the column, the one it opened on', () => {
+    mockHour12(false);
+    const onChange = jest.fn();
+    render(<MiniTimePicker value="14:30" onChange={onChange} />);
+    const hours = screen.getByLabelText(COPY.timePicker.hourA11y);
+    fireEvent(hours, 'momentumScrollEnd', { nativeEvent: { contentOffset: hours.props.contentOffset } });
+    expect(onChange).toHaveBeenCalledWith('14:30');
   });
 });
