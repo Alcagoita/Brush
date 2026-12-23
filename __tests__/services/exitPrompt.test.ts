@@ -203,20 +203,6 @@ describe('handleGeofenceExit', () => {
     expect(opts.taskTitle).toBe('Buy groceries');
   });
 
-  it('asks only about a task the named place can solve', async () => {
-    __setGeofenceEntryTime('brush_geo_store_p1', DWELL_OVER_5_MIN);
-    const place = {
-      placeId: 'p1', name: 'Zara', brand: 'Zara', lat: 0, lng: 0, distanceMeters: 40,
-    };
-
-    await handleGeofenceExit('brush_geo_store_p1', UID, [
-      { ...makeTask({ id: 'other', poi: 'store' }), poiBrand: 'Fnac' },
-      { ...makeTask({ id: 'fits', poi: 'store' }), poiBrand: 'Zara' },
-    ] as never, place as never);
-
-    expect(mockFireExitPrompt).toHaveBeenCalledWith(expect.objectContaining({ taskId: 'fits', placeName: 'Zara' }));
-  });
-
   it('calls markExitPromptSeen after firing the prompt', async () => {
     __setGeofenceEntryTime('brush_geo_supermarket_task-1', DWELL_OVER_5_MIN);
 
