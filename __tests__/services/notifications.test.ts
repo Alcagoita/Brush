@@ -15,10 +15,8 @@ import {
   scheduleEodReminder,
   cancelEodReminder,
   cancelRetiredNotifications,
-  buildExitBody,
-  fireExitPrompt,
-  registerExitPromptCategory,
-  EXIT_ACTION_MARK_DONE,
+  registerNotificationCategories,
+  ACTION_MARK_DONE,
   scheduleTaskReminder,
   scheduleDatedTaskHandoff,
   cancelDatedTaskHandoff,
@@ -41,10 +39,12 @@ const mockDisplayNotification        = jest.fn().mockResolvedValue(undefined);
 const mockSetNotificationCategories  = jest.fn().mockResolvedValue(undefined);
 const mockRequestPermission          = jest.fn().mockResolvedValue({ authorizationStatus: 1 });
 
+const mockDeleteChannel = jest.fn().mockResolvedValue(undefined);
 jest.mock('@notifee/react-native', () => ({
   __esModule: true,
   default: {
     createChannel:              (...args: any[]) => mockCreateChannel(...args),
+    deleteChannel: (...args: unknown[]) => mockDeleteChannel(...args),
     createTriggerNotification:  (...args: any[]) => mockCreateTriggerNotification(...args),
     cancelNotification:          (...args: any[]) => mockCancelNotification(...args),
     displayNotification:         (...args: any[]) => mockDisplayNotification(...args),
@@ -156,6 +156,12 @@ describe('cancelRetiredNotifications', () => {
     await cancelRetiredNotifications();
     expect(mockCancelNotification).toHaveBeenCalledWith('streak-at-risk');
     expect(mockCancelNotification).toHaveBeenCalledWith('weekly-recap');
+  });
+
+  it('removes the channel of the retired after-visit question (KAN-648)', async () => {
+    jest.replaceProperty(require('react-native').Platform, 'OS', 'android');
+    await cancelRetiredNotifications();
+    expect(mockDeleteChannel).toHaveBeenCalledWith('exit-prompt');
   });
 });
 
@@ -306,34 +312,16 @@ describe('scheduleDatedTaskHandoff', () => {
   });
 });
 
-// ─── Exit prompt (KAN-119) ────────────────────────────────────────────────────
+// ─── Notification categories ──────────────────────────────────────────────────
 
-describe('buildExitBody', () => {
-  it('includes the store name when provided', () => {
-    expect(buildExitBody('Pingo Doce')).toBe('Left Pingo Doce — did you brush it away?');
-  });
-  it('falls back to a generic body without a store name', () => {
-    expect(buildExitBody()).toBe('Did you brush it away while you were there?');
-  });
-});
-
-describe('fireExitPrompt', () => {
-  it('displays a notification with the exit body and mark-done action', async () => {
-    await fireExitPrompt({ taskId: 't9', taskTitle: 'Pick up parcel', storeName: 'CTT' });
-    expect(mockDisplayNotification).toHaveBeenCalledTimes(1);
-    const [notification] = mockDisplayNotification.mock.calls[0];
-    expect(notification.body).toBe('Left CTT — did you brush it away?');
-    expect(notification.android.actions[0].pressAction.id).toBe(EXIT_ACTION_MARK_DONE);
-    expect(notification.data).toMatchObject({ screen: 'Today', taskId: 't9' });
-  });
-});
-
-describe('registerExitPromptCategory', () => {
-  it('registers the iOS exit-prompt category with the mark-done action', async () => {
-    await registerExitPromptCategory();
+describe('registerNotificationCategories', () => {
+  it('registers the repeat-alert category with the mark-done action (KAN-648)', async () => {
+    await registerNotificationCategories();
     expect(mockSetNotificationCategories).toHaveBeenCalledTimes(1);
-    const [[category]] = mockSetNotificationCategories.mock.calls[0];
-    expect(category.id).toBe('exit_prompt');
-    expect(category.actions[0].id).toBe(EXIT_ACTION_MARK_DONE);
+    const [categories] = mockSetNotificationCategories.mock.calls[0];
+    expect(categories).toContainEqual({
+      id: 'nearby_repeat',
+      actions: [{ id: ACTION_MARK_DONE, title: COPY.notification.alreadyDone }],
+    });
   });
 });

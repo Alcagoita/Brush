@@ -12,22 +12,11 @@
  *   4. No native geofences needed for card display — distance is computed
  *      directly from the search results.
  *
- * Notifications (KAN-28, KAN-625):
- *   Follows the orange hero cards. Fires when a new card appears, and names
- *   every place on the cards in one notification that replaces the last one.
- *   Suppressed if its tasks were already alerted today or during quiet hours.
- *
- * Exit-prompt (KAN-119 / KAN-233):
- *   No native OS geofencing — the app only has foreground ("when in use")
- *   location permission. Instead: the first time a POI type's nearest place
- *   is within the hero zone (< HERO_RADIUS_M), a timestamp is recorded.
- *   Location is NOT re-checked during the following EXIT_PROMPT_MIN_DWELL_MS
- *   — whatever happens in between (moving away, the type briefly vanishing
- *   from results) is ignored. Once EXIT_PROMPT_MIN_DWELL_MS has elapsed, the
- *   very next tick where that place is still roughly nearby (hero zone
- *   again — no stricter check needed) fires the prompt. Only fires while
- *   the app is open, matching the rest of this engine's foreground-only
- *   model.
+ * Notifications (KAN-28, KAN-625, KAN-648):
+ *   Follows the orange hero cards. One alert per place: a task is told about
+ *   again at another place that solves it, or at the same one once the user
+ *   has moved away. Everything on the cards is named in one notification that
+ *   replaces the last one. Held during quiet hours.
  *
  * Habitat POI cache (KAN-228):
  *   Every successful live search opportunistically feeds the offline habitat
@@ -44,7 +33,7 @@
  *   identity table (findExistingPlaceId) before the hero split runs: a
  *   place already known to both sources gets the same internal id
  *   regardless of which one answered, so the Nearby card's carousel and the
- *   exit-prompt's per-place dwell timer don't reset on a source flip. A
+ *   memory of places already told don't reset on a source flip. A
  *   place with no cache counterpart yet keeps its own Google placeId
  *   unchanged (never invented — see findExistingPlaceId's docs).
  *
@@ -86,15 +75,14 @@ import { markAllPoiAlertsSeen } from './firestore';
 import { LEISURE_NEAR_STOP_RADIUS_M } from './clusterLeisure';
 import { Task, ALL_POI_TYPES, CLUSTER_LEISURE_TYPES, HERO_RADIUS_M, NEARBY_RADIUS, Trip, MallSnapshot } from '../types';
 import { SUPPORTED_GOOGLE_PLACE_TYPES } from '../constants/googlePlaceTypes';
-import { fireExitPrompt } from './notifications';
-import { markExitPromptSeen } from './firestore';
+import { ACTION_MARK_DONE } from './notifications';
 import { COPY } from '../constants/copy';
 import { todayISO } from '../utils/date';
 import { recordLiveResult, refreshHabitatCacheIfStale, queryHabitatCache, findExistingPlaceId, hasCachedPlaces, hasCachedPlacesNear } from './habitatCache';
 import { refreshVenueInventoriesIfDue, downloadVenueAt, getVenueInventory, searchVenueUnits, subscribeVenueInventory } from './venueInventory';
 import { buildMallRows } from './mallSuggestions';
 import { updateCentreContext } from './centreDetection';
-import { saveProximitySnapshot, loadProximitySnapshot, clearProximitySnapshot } from './proximitySnapshot';
+import { saveProximitySnapshot, loadProximitySnapshot, clearProximitySnapshot, saveToldAlerts, loadToldAlerts, type ToldPlace } from './proximitySnapshot';
 import { isBatterySaverActive, refreshBatterySaver } from './battery';
 import { useToastStore } from '../store/toastStore';
 import { getFavouriteForPoiType, placeIsFavourite, type FavouriteBrand } from './favouritePlaces';
@@ -125,24 +113,6 @@ import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
 
 function reportProximityError(context: string, err: unknown): void {
   console.warn(`[proximity] ${context}`, err);
-}
-
-// ─── Geofence ID helpers (exit-prompt, KAN-119) ───────────────────────────────
-
-export function buildGeofenceId(poiType: string, placeId: string): string {
-  return `brush_geo_${poiType}_${placeId}`;
-}
-
-export function parseGeofenceId(id: string): { poiType: string; placeId: string } | null {
-  const prefix = 'brush_geo_';
-  if (!id.startsWith(prefix)) { return null; }
-  const rest = id.slice(prefix.length);
-  const firstUnderscore = rest.indexOf('_');
-  if (firstUnderscore === -1) { return null; }
-  return {
-    poiType: rest.slice(0, firstUnderscore),
-    placeId: rest.slice(firstUnderscore + 1),
-  };
 }
 
 // ─── Public types ─────────────────────────────────────────────────────────────
@@ -241,22 +211,42 @@ export function getLastPoiSearchState(): { source: PoiSearchSource | null; cover
   };
 }
 
-/**
- * KAN-625 — hero cards still on screen that a notification has already covered,
- * each with its tasks. A card held back (quiet hours, nudges off) is not here,
- * so it can still alert.
- */
-let _toldCards = new Map<string, string[]>();
-
 /** Every POI type with ≥1 place within NEARBY_RADIUS_M from the last search —
  *  the same set NearbyCard's hero+grey lists are built from (KAN-279). */
 let _lastAllPlaces: PlacesMap = {};
 
 /**
- * Task id → the day it was last named in a notification. The task list in memory
- * can be older than the saved poiAlertSeenDate, and that save can fail.
+ * KAN-648 — what the user has been told, kept on the phone only: the places
+ * still close by that an alert covered, and every task ever named. A card held
+ * back (quiet hours, nudges off) is in neither, so it can still alert.
  */
-const _taskAlertedOn = new Map<string, string>();
+let _toldPlaces: ToldPlace[] = [];
+const _toldTaskIds = new Set<string>();
+let _toldUid: string | null = null;
+
+/** Past the hero reach, so GPS noise at its edge doesn't count as leaving. */
+const TOLD_FORGET_M = HERO_RADIUS_M + 50;
+
+/** One venue can carry a different id in the offline cache than in the API. */
+function samePlace(told: ToldPlace, place: NearbyPlace): boolean {
+  return told.placeId === place.placeId ||
+    (told.name.toLowerCase() === place.name.toLowerCase() &&
+      getDistanceMeters(told.lat, told.lng, place.lat, place.lng) < 30);
+}
+
+function loadTold(uid: string): void {
+  if (_toldUid === uid) { return; }
+  const saved = loadToldAlerts(uid);
+  _toldUid = uid;
+  _toldPlaces = saved?.places ?? [];
+  _toldTaskIds.clear();
+  saved?.taskIds.forEach(id => _toldTaskIds.add(id));
+}
+
+/** KAN-605 — a temporary place is never written to the phone. */
+function saveTold(uid: string): void {
+  saveToldAlerts(uid, { places: _toldPlaces.filter(told => !told.temporary), taskIds: [..._toldTaskIds] });
+}
 
 /** Guards against concurrent search calls. */
 let _isSearching = false;
@@ -305,9 +295,6 @@ let notifNearbyEnabled = true;
  * the user is no longer inside it, so the next entry notifies again.
  */
 let _notifiedCentreId: string | null = null;
-
-/** Whether exit-prompt notifications are enabled. */
-let exitPromptEnabled = true;
 
 // ─── Offline queue (KAN-205) ──────────────────────────────────────────────────
 
@@ -366,11 +353,6 @@ function _enqueueSearch(uid: string, tasks: Task[], onUpdate: ProximityCallback)
   _ensureNetInfoListener();
 }
 
-// ─── Foreground geofence state (exit-prompt only, KAN-119 / KAN-233) ─────────
-
-const geofenceEntryTimes = new Map<string, number>();
-const EXIT_PROMPT_MIN_DWELL_MS = 5 * 60 * 1_000;
-
 // ─── Public flag helpers ──────────────────────────────────────────────────────
 
 export function updateNotifNearbyEnabled(enabled: boolean): void {
@@ -414,15 +396,6 @@ export function setActiveTrips(trips: Trip[] | null): void {
 /** KAN-237 — feed in the current mall snapshot (or null when there isn't one / the toggle is off), for cache-first coverage. */
 export function setMallSnapshot(snapshot: MallSnapshot | null): void {
   _mallSnapshot = snapshot;
-}
-
-export function updateExitPromptPref(enabled: boolean): void {
-  exitPromptEnabled = enabled;
-  if (!enabled) {
-    // Don't let a stale dwell timer (accrued while disabled) resurrect an
-    // exit prompt the instant the user re-enables the setting.
-    geofenceEntryTimes.clear();
-  }
 }
 
 // The saved radii no longer change what counts as nearby (the display
@@ -498,19 +471,25 @@ function maybeNotifyCentre(tasks: Task[]): void {
 /** One id, so a later alert replaces the last one instead of stacking (KAN-625). */
 const NEARBY_NOTIFICATION_ID = 'nearby-places';
 
-async function fireNotification(title: string, body: string): Promise<void> {
+async function fireNotification(
+  title: string,
+  body: string,
+  /** KAN-648 — on a repeat alert about one task: offer to mark it done. */
+  done?: { taskId: string; uid: string },
+): Promise<void> {
   await ensureChannel();
   await notifee.displayNotification({
     id: NEARBY_NOTIFICATION_ID,
     title,
     body,
-    data:  { screen: 'Today' },
+    data:  { screen: 'Today', ...done },
     android: {
       channelId:   CHANNEL_ID,
       importance:  AndroidImportance.HIGH,
       pressAction: { id: 'default' },
+      ...(done && { actions: [{ title: COPY.notification.alreadyDone, pressAction: { id: ACTION_MARK_DONE } }] }),
     },
-    ios: { sound: 'default' },
+    ios: { sound: 'default', ...(done && { categoryId: 'nearby_repeat' }) },
   });
 
   if (Platform.OS === 'android') {
@@ -542,69 +521,6 @@ function nearbyAlertText(
     title: COPY.notification.placesTitle(placeCount),
     body:  [...new Set(cards.map(card => placeTypeLabel(card.entry.poiType)))].join(' · '),
   };
-}
-
-// ─── Exit-prompt geofence handler (KAN-119) ───────────────────────────────────
-
-export async function handleGeofenceExit(
-  geofenceId: string,
-  uid: string,
-  tasks: Task[],
-): Promise<void> {
-  const entryTime = geofenceEntryTimes.get(geofenceId);
-  geofenceEntryTimes.delete(geofenceId);
-
-  if (!exitPromptEnabled) { return; }
-  if (!entryTime || Date.now() - entryTime < EXIT_PROMPT_MIN_DWELL_MS) { return; }
-
-  const parsed = parseGeofenceId(geofenceId);
-  if (!parsed) { return; }
-
-  const { poiType } = parsed;
-  const today = todayISO();
-  const task  = tasks.find(t => !t.done && t.poi === poiType && t.exitPromptSeenDate !== today);
-  if (!task) { return; }
-
-  try {
-    await fireExitPrompt({ taskId: task.id, taskTitle: task.title });
-    await markExitPromptSeen(uid, task.id, today);
-  } catch (err) {
-    reportProximityError('exit prompt failed', err);
-  }
-}
-
-/**
- * Foreground dwell check for exit-prompt (KAN-233). The first time a POI
- * type's nearest place is in the hero zone (< HERO_RADIUS_M), records a
- * timestamp and stops — location is deliberately NOT re-checked on every
- * tick during the following EXIT_PROMPT_MIN_DWELL_MS. Once that much time
- * has elapsed, the next tick where the same place is roughly nearby again
- * (hero zone — no stricter distance check) fires the prompt directly, with
- * no "left the area" transition required.
- */
-function trackExitPromptGeofence(
-  poiType: string,
-  nearest: NearbyPlace | null,
-  uid: string,
-  tasks: Task[],
-): void {
-  if (!exitPromptEnabled || !nearest || nearest.distanceMeters >= HERO_RADIUS_M) { return; }
-
-  const geofenceId = buildGeofenceId(poiType, nearest.placeId);
-  const entryTime = geofenceEntryTimes.get(geofenceId);
-
-  if (!entryTime) {
-    geofenceEntryTimes.set(geofenceId, Date.now()); // first sighting — start the clock
-    return;
-  }
-
-  if (Date.now() - entryTime < EXIT_PROMPT_MIN_DWELL_MS) { return; }
-
-  // handleGeofenceExit does its own entryTime lookup + deletion — don't
-  // delete it here first, or its internal check finds nothing and no-ops.
-  handleGeofenceExit(geofenceId, uid, tasks).catch(err =>
-    reportProximityError('dwell-prompt check failed', err),
-  );
 }
 
 // ─── Cache-first coverage (KAN-237) ───────────────────────────────────────────
@@ -736,17 +652,11 @@ function publishPlaceContext(lat: number, lng: number, tasks: Task[]): void {
 
 /**
  * KAN-515 — inside a centre no outdoor hero counts, on every tick including
- * the ones that end early (offline under the roof is the usual case). Dwell
- * clocks started outside are dropped so they can't fire on the way out, and
- * the hero cards held from outside are released, so their alert can fire again
- * after the visit.
+ * the ones that end early (offline under the roof is the usual case). The
+ * places told from outside are released, so they can alert after the visit.
  */
 function enterCentreQuiet(): void {
-  geofenceEntryTimes.clear();
-  for (const taskIds of _toldCards.values()) {
-    taskIds.forEach(id => _taskAlertedOn.delete(id));
-  }
-  _toldCards.clear();
+  _toldPlaces = [];
 }
 
 /** KAN-515 — the tasks from the latest tick, for the inventory-change re-check below. */
@@ -883,11 +793,7 @@ async function runProximitySearch(
 
     if (uniquePoiTypes.length === 0) {
       publishPlaceContext(coords.lat, coords.lng, tasks);
-      _toldCards.clear();
       _lastAllPlaces = {};
-      // No undone POI tasks left to prompt for — nothing to fire, just
-      // clear any in-progress dwell tracking.
-      geofenceEntryTimes.clear();
       onUpdate(null, null, {});
       publishLeisurePlaces(coords);
       _lastSearchCoords = { lat: coords.lat, lng: coords.lng };
@@ -936,7 +842,7 @@ async function runProximitySearch(
         // If offline, queue this search for retry when connection returns, and
         // answer from the habitat cache in the meantime (KAN-229) — the cache
         // impersonates the Places response, so hero split, notification,
-        // exit-prompt and wear alert all run unchanged below. Otherwise
+        // and wear alert all run unchanged below. Otherwise
         // (timeout, API error while online) keep showing whatever was shown
         // before.
         reportProximityError('searchNearbyPlaces failed', err);
@@ -968,7 +874,7 @@ async function runProximitySearch(
     // A cache miss (nothing cached for this area yet) is not the same as
     // "nothing nearby" — it just means this tick has no answer. Bail out
     // before onUpdate so whatever hero/grey state was already on screen
-    // (and any in-progress exit-prompt dwell clock) survives untouched; the
+    // survives untouched; the
     // search stays queued above for a live retry on reconnect. Only applies
     // to the connectivity-fallback path — a KAN-237 cache-first empty result
     // is a confident "nothing here," not an ambiguous miss, so it proceeds
@@ -1096,7 +1002,7 @@ async function runProximitySearch(
 /**
  * Shared result-processing path (KAN-285 review fix): location-context taps,
  * hero/grey split, favourite-brand preference, notification
- * eligibility, exit-prompt dwell tracking, firing onUpdate, and persisting
+ * eligibility, firing onUpdate, and persisting
  * the new snapshot — everything a proximity tick is responsible for once it
  * has per-type place candidates and a position, regardless of where those
  * candidates came from.
@@ -1124,10 +1030,10 @@ function processProximityTick(
   // KAN-515 — inside a shopping centre location isn't trusted: many units sit
   // on the centre's own coordinate (distance 0) and GPS can't tell floors
   // apart. So nothing here may claim a shop is near: no "X nearby"
-  // notification, no "Did you get it?" dwell. The mall card (KAN-514) is what
+  // notification. The mall card (KAN-514) is what
   // the user sees, and the centre gets one notification of its own per entry
   // (maybeNotifyCentre, called from publishPlaceContext above, which also
-  // drops outdoor dwell clocks and the held hero type: enterCentreQuiet).
+  // releases what was told outside: enterCentreQuiet).
   const insideCentre = _lastPlaceContext?.kind === 'centre';
 
   // Split results: orange hero (< 100 m) vs. grey approaching (100–400 m).
@@ -1145,13 +1051,13 @@ function processProximityTick(
     // (KAN-229): a place already known to both Google and the OSM cache
     // gets its stable internal id instead of this tick's raw Google
     // placeId, so a later source flip (cache ↔ live) doesn't look like a
-    // different place downstream (exit-prompt dwell clock, hero card's
+    // different place downstream (the alert memory, hero card's
     // carousel). A place with no cache counterpart yet keeps its own
     // Google placeId — findExistingPlaceId never invents a new identity.
     //
     // Only the nearest place is reconciled here (one sync SQLite read per
-    // type, not per place) — that's the only one trackExitPromptGeofence
-    // and a potential heroPlace ever look at. The rest of a type's list
+    // type, not per place) — that's the only one a potential heroPlace
+    // ever looks at. The rest of a type's list
     // only matters once we know it's the hero type and its carousel is
     // actually shown — reconciled in a second pass below.
     let nearest = places[0] ?? null;
@@ -1159,12 +1065,6 @@ function processProximityTick(
       const existingId = findExistingPlaceId(poiType, nearest.name, nearest.lat, nearest.lng);
       if (existingId) { nearest = { ...nearest, placeId: existingId }; }
     }
-
-    // Exit-prompt dwell check runs for every type regardless of the
-    // display threshold below. A type with zero results this tick is
-    // simply skipped here (nothing to check) — an in-progress dwell clock
-    // is left untouched, not reset; see trackExitPromptGeofence's docs.
-    if (!insideCentre) { trackExitPromptGeofence(poiType, nearest, uid, tasks); }
 
     if (!nearest) { continue; }
 
@@ -1272,41 +1172,65 @@ function processProximityTick(
   }
 
   // KAN-625 — the alert follows the orange cards. Inside a centre no card
-  // counts (KAN-515): otherwise the first real one after walking out wouldn't
-  // alert.
+  // counts (KAN-515).
   const cards = insideCentre ? [] : nearbyCardRows(undonePoiTasks, allPlaces).heroEntries
-    .map(entry => ({
-      key: isPerTaskCard(entry.poiType) ? `${entry.poiType}:${entry.task.id}` : entry.poiType,
-      entry,
-      tasks: tasksSolvedByCard(entry, undonePoiTasks),
-    }))
+    .map(entry => ({ entry, tasks: tasksSolvedByCard(entry, undonePoiTasks) }))
     .filter(card => card.tasks.length > 0);
 
-  const today = todayISO();
-  const notAlerted = (task: Task) =>
-    task.poiAlertSeenDate !== today && _taskAlertedOn.get(task.id) !== today;
-  const newCardToTell = cards.some(card => !_toldCards.has(card.key) && card.tasks.some(notAlerted));
-  const tell = newCardToTell && notifNearbyEnabled && !isQuietHours();
+  loadTold(uid);
+  // Walked away from: it can be told about again.
+  _toldPlaces = insideCentre ? [] : _toldPlaces.filter(told =>
+    getDistanceMeters(coords.lat, coords.lng, told.lat, told.lng) <= TOLD_FORGET_M);
+
+  // Each task on the cards, with the places within reach that solve it.
+  const inReach = new Map<string, { task: Task; places: NearbyPlace[] }>();
+  for (const { entry, tasks: solved } of cards) {
+    for (const task of solved) {
+      const found = inReach.get(task.id) ?? { task, places: [] };
+      found.places.push(...entry.places.filter(place => place.distanceMeters < HERO_RADIUS_M && taskFitsPlace(task, place)));
+      inReach.set(task.id, found);
+    }
+  }
+  const wasTold = (taskId: string, place: NearbyPlace) =>
+    _toldPlaces.some(told => told.taskId === taskId && samePlace(told, place));
+  const stillThere = ({ task, places }: { task: Task; places: NearbyPlace[] }) =>
+    places.some(place => wasTold(task.id, place));
+
+  const somethingNew = [...inReach.values()].some(found => !stillThere(found));
+  const tell = somethingNew && notifNearbyEnabled && !isQuietHours();
+  const named = [...inReach.values()].map(found => found.task);
+  // KAN-648 — a second alert about one task asks, by its title, if it's done.
+  const repeat = tell && named.length === 1 &&
+    (named[0].poiAlertSeenDate != null || _toldTaskIds.has(named[0].id)) ? named[0] : null;
+
+  // Told about this task here already, or right now: every place in reach is covered.
+  for (const found of inReach.values()) {
+    if (!tell && !stillThere(found)) { continue; }
+    for (const place of found.places) {
+      if (wasTold(found.task.id, place)) { continue; }
+      const { placeId, name, lat, lng } = place;
+      _toldPlaces.push({ taskId: found.task.id, placeId, name, lat, lng, ...(temporary && { temporary }) });
+    }
+  }
+
   if (tell) {
-    // Everything named is marked, not only what is new.
-    const named = cards.flatMap(card => card.tasks).filter(notAlerted);
-    named.forEach(task => _taskAlertedOn.set(task.id, today));
+    named.forEach(task => _toldTaskIds.add(task.id));
     const { title, body } = nearbyAlertText(cards);
-    fireNotification(title, body).catch(err =>
+    fireNotification(title, repeat ? repeat.title : body, repeat ? { taskId: repeat.id, uid } : undefined).catch(err =>
       reportProximityError('notification failed', err),
     );
     // One save per place type: a task that no longer exists must not stop the
     // other types' tasks from being marked.
-    for (const poiType of new Set(named.map(task => task.poi))) {
-      const ids = named.filter(task => task.poi === poiType).map(task => task.id);
+    const today = todayISO();
+    const unmarked = named.filter(task => task.poiAlertSeenDate !== today);
+    for (const poiType of new Set(unmarked.map(task => task.poi))) {
+      const ids = unmarked.filter(task => task.poi === poiType).map(task => task.id);
       markAllPoiAlertsSeen(uid, ids, today).catch(err =>
         reportProximityError('markAllPoiAlertsSeen failed', err),
       );
     }
   }
-  _toldCards = new Map(cards
-    .filter(card => tell || _toldCards.has(card.key))
-    .map(card => [card.key, card.tasks.map(task => task.id)]));
+  saveTold(uid);
   _lastAllPlaces = allPlaces;
   _lastSearchCoords = { lat: coords.lat, lng: coords.lng };
   onUpdate(heroType, heroPlace, allPlaces);
@@ -1369,7 +1293,6 @@ export async function runProximitySearchOrReuseSnapshot(
     // Nothing to search for — settle immediately without even a position
     // fix (runProximitySearch always takes one first, needed for its
     // other callers, but this entry point has no use for it here).
-    _toldCards.clear();
     _lastAllPlaces = {};
     onUpdate(null, null, {});
     return;
@@ -1400,7 +1323,7 @@ export async function runProximitySearchOrReuseSnapshot(
       // each candidate place's raw lat/lng from the snapshot, recompute its
       // distance against the CURRENT coords, and run the exact same
       // processProximityTick every other path uses, so hero/grey selection,
-      // notification eligibility, and exit-prompt dwell tracking all react
+      // and notification eligibility all react
       // to where the user actually is right now. Only the "was there an
       // API/cache call this tick" step is what's actually skipped.
       const results: Record<string, NearbyPlace[]> = {};
@@ -1438,12 +1361,13 @@ export function clearFirstPlacesState(): void {
 }
 
 export function resetProximityState(): void {
-  _toldCards.clear();
+  _toldPlaces = [];
+  _toldTaskIds.clear();
+  _toldUid = null;
   _lastAllPlaces          = {};
   _lastSearchCoords       = null;
   _isSearching            = false;
   _endSearch();
-  _taskAlertedOn.clear();
   _pendingQueue   = [];
   _netInfoUnsubscribe?.();
   _netInfoUnsubscribe = null;
@@ -1458,7 +1382,6 @@ export function resetProximityState(): void {
   _lastPoiSearchCoverageStatus = undefined;
   _lastPoiSearchFirstPlaces = false;
 
-  geofenceEntryTimes.clear();
   _saverSearchedCells.clear();
 }
 
@@ -1476,14 +1399,6 @@ export async function scanNow(
 }
 
 // ─── Test helpers ─────────────────────────────────────────────────────────────
-
-export function __setGeofenceEntryTime(geofenceId: string, timestamp: number): void {
-  geofenceEntryTimes.set(geofenceId, timestamp);
-}
-
-export function __clearGeofenceEntryTimes(): void {
-  geofenceEntryTimes.clear();
-}
 
 export function __getPendingQueue(): PendingSearch[] { return _pendingQueue; }
 export function __clearPendingQueue(): void { _pendingQueue = []; }

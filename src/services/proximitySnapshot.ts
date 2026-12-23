@@ -64,6 +64,10 @@ function getDb(): SQLite.SQLiteDatabase {
         poi_places_json    TEXT NOT NULL,
         updated_at         INTEGER NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS told_alerts (
+        uid   TEXT PRIMARY KEY,
+        json  TEXT NOT NULL
+      );
     `);
     db = database;
   }
@@ -120,6 +124,45 @@ export function loadProximitySnapshot(uid: string): ProximitySnapshot | null {
     };
   } catch (err) {
     console.warn('[proximitySnapshot] load failed', err);
+    return null;
+  }
+}
+
+/** A place an alert already covered, while the user is still by it (KAN-648). */
+export interface ToldPlace {
+  taskId: string;
+  placeId: string;
+  name: string;
+  lat: number;
+  lng: number;
+  /** KAN-605 — kept in memory only. */
+  temporary?: boolean;
+}
+
+export interface ToldAlerts {
+  places: ToldPlace[];
+  /** Every task an alert has ever named on this phone. */
+  taskIds: string[];
+}
+
+export function saveToldAlerts(uid: string, told: ToldAlerts): void {
+  try {
+    getDb().runSync(
+      `INSERT INTO told_alerts (uid, json) VALUES (?, ?)
+       ON CONFLICT(uid) DO UPDATE SET json = excluded.json`,
+      [uid, JSON.stringify(told)],
+    );
+  } catch (err) {
+    console.warn('[proximitySnapshot] saving told alerts failed', err);
+  }
+}
+
+export function loadToldAlerts(uid: string): ToldAlerts | null {
+  try {
+    const row = getDb().getFirstSync<{ json: string }>('SELECT json FROM told_alerts WHERE uid = ?', [uid]);
+    return row ? JSON.parse(row.json) : null;
+  } catch (err) {
+    console.warn('[proximitySnapshot] loading told alerts failed', err);
     return null;
   }
 }

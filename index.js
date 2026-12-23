@@ -11,8 +11,8 @@ import appConfig from './app.json';
 const appName = appConfig.expo.name;
 import { navigateTo } from './src/navigation/navigationRef';
 import './src/services/backgroundWatchTask';
-import { EXIT_ACTION_MARK_DONE } from './src/services/notifications';
-import { setTaskDone } from './src/services/firestore';
+import { ACTION_MARK_DONE } from './src/services/notifications';
+import { brushFromNotification } from './src/services/notificationBrush';
 import { handleHighAccuracyAction } from './src/services/highAccuracy';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 
@@ -24,8 +24,8 @@ import { getAuth } from '@react-native-firebase/auth/lib/modular';
  * data payload written by proximity.ts and navigates there once the
  * NavigationContainer is ready.
  *
- * Also handles the "Yes, brushed ✓" quick-action from the exit prompt
- * (KAN-119) — marks the task done without opening the app.
+ * Also handles "Already done" on a nearby alert (KAN-648) — marks the task
+ * done without opening the app.
  *
  * Must be registered before AppRegistry.registerComponent.
  */
@@ -35,12 +35,13 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
     if (await handleHighAccuracyAction(
       detail.pressAction?.id, detail.notification?.data?.uid, getAuth().currentUser?.uid,
     )) { return; }
-    if (detail.pressAction?.id === EXIT_ACTION_MARK_DONE) {
-      const taskId = detail.notification?.data?.taskId;
-      const uid    = getAuth().currentUser?.uid;
-      if (taskId && uid) {
-        await setTaskDone(uid, taskId, true).catch(err =>
-          console.warn('[index] exit action: failed to mark task done', err, 'taskId:', taskId, 'uid:', uid),
+    if (detail.pressAction?.id === ACTION_MARK_DONE) {
+      const { taskId, uid: ownerUid } = detail.notification?.data ?? {};
+      const uid = getAuth().currentUser?.uid;
+      // Another account may have signed in since the notification was sent.
+      if (taskId && uid && (!ownerUid || ownerUid === uid)) {
+        await brushFromNotification(uid, taskId, detail.notification?.id).catch(err =>
+          console.warn('[index] mark-done action failed', err),
         );
       }
     }

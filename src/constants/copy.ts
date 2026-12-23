@@ -71,6 +71,8 @@ const en = {
     },
     proximityBody: (count: number) =>
       `You have ${count} thing${count === 1 ? '' : 's'} to brush away.`,
+    /** KAN-648 — the button on a repeat alert about one task. */
+    alreadyDone: 'Already done',
     /** KAN-625 — two or more places at hand; the body names their types. */
     placesTitle: (count: number) => `You're close to ${count} places`,
 
@@ -943,8 +945,6 @@ const en = {
     sectionFromPeople: 'From people',
     proximityLabel: 'Nearby nudges',
     proximitySublabel: "When you're near a place a task belongs to, I'll let you know.",
-    exitPromptLabel: 'Did you get it?',
-    exitPromptSublabel: 'After you leave a place, a quiet check on whether you brushed it away.',
     eodLabel: 'Morning check-in',
     eodSublabel: "One calm nudge each morning to picture what you might need while you're out.",
     reminderTimeLabel: 'Reminder time',
@@ -1809,6 +1809,7 @@ const ptPT: typeof en = {
     proximityTitle: (poiLabel: string) => `Estás perto de: ${poiLabel}`,
     proximityBody: (count: number) =>
       `Tens ${count} coisa${count === 1 ? '' : 's'} para tratar.`,
+    alreadyDone: 'Já está',
     placesTitle: (count: number) => `Estás perto de ${count} locais`,
 
     centreTitle: (centre: string) => centre,
@@ -2032,7 +2033,7 @@ const ptPT: typeof en = {
   },
 
   backgroundWatch: {
-    title: 'Estou de olho',
+    title: 'Estou atento',
     closelyUntil: (time: string) => `A ver com mais atenção até às ${time}.`,
   },
 
@@ -2507,8 +2508,6 @@ const ptPT: typeof en = {
     sectionFromPeople: 'De pessoas',
     proximityLabel: 'Avisos por perto',
     proximitySublabel: 'Quando estiveres perto de um sítio a que uma tarefa pertence, eu aviso-te.',
-    exitPromptLabel: 'Conseguiste?',
-    exitPromptSublabel: 'Depois de saíres de um sítio, uma verificação discreta se trataste dele.',
     eodLabel: 'Ponto da manhã',
     eodSublabel: 'Um toque calmo de manhã para imaginares o que podes precisar quando saíres.',
     reminderTimeLabel: 'Hora do lembrete',

@@ -26,6 +26,8 @@ const mockLoadProximitySnapshot = jest.fn().mockReturnValue(null);
 jest.mock('../../src/services/proximitySnapshot', () => ({
   saveProximitySnapshot: (...args: unknown[]) => mockSaveProximitySnapshot(...args),
   loadProximitySnapshot: (...args: unknown[]) => mockLoadProximitySnapshot(...args),
+  saveToldAlerts: jest.fn(),
+  loadToldAlerts: jest.fn().mockReturnValue(null),
 }));
 
 const mockGetCurrentPositionAsync = jest.fn();

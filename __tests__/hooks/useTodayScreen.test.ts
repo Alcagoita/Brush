@@ -210,6 +210,7 @@ jest.mock('../../src/services/maps', () => ({
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 
 import { act, renderHook } from '@testing-library/react-native';
+import { tellBrushedFromNotification } from '../../src/services/brushSignal';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
 import { useTodayScreenData } from '../../src/hooks/useTodayScreen/useTodayScreenData';
 import { __resetHighAccuracyForTests, closeHighAccuracyWindow } from '../../src/services/highAccuracy';
@@ -260,6 +261,20 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockBootData = null;
   setupDefaults();
+});
+
+describe('useTodayScreen — a task marked done from a notification (KAN-648)', () => {
+  it('shows it done without reading the list again', async () => {
+    setupDefaults();
+    mockGetTasksForDate.mockResolvedValue([TASK]);
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    expect(result.current.tasks[0].done).toBe(false);
+
+    act(() => tellBrushedFromNotification(TASK.id));
+
+    expect(result.current.tasks[0].done).toBe(true);
+  });
 });
 
 describe('useTodayScreen — the day the list was read for (KAN-506)', () => {

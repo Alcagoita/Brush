@@ -10,6 +10,7 @@
  * iOS doesn't use channels but Notifee handles that transparently.
  */
 
+import { Platform } from 'react-native';
 import notifee, {
   AndroidImportance,
   AndroidVisibility,
@@ -24,7 +25,6 @@ import { HIGH_ACCURACY_ACTION_OFF, HIGH_ACCURACY_CATEGORY } from './highAccuracy
 // ─── Channel IDs ──────────────────────────────────────────────────────────────
 
 export const CHANNEL_EOD         = 'eod-checkin';
-export const CHANNEL_EXIT        = 'exit-prompt';
 export const CHANNEL_DATED_TASK  = 'dated-task-handoff';
 
 // ─── Notification IDs ─────────────────────────────────────────────────────────
@@ -42,6 +42,8 @@ const RETIRED_NOTIF_IDS = ['streak-at-risk', 'weekly-recap'];
 
 export async function cancelRetiredNotifications(): Promise<void> {
   await Promise.all(RETIRED_NOTIF_IDS.map(id => notifee.cancelNotification(id)));
+  // KAN-648 — the "did you brush it away?" question is gone, and its channel.
+  if (Platform.OS === 'android') { await notifee.deleteChannel('exit-prompt'); }
 }
 
 // ─── Channel creation (idempotent) ────────────────────────────────────────────
@@ -127,10 +129,13 @@ export async function cancelEodReminder(): Promise<void> {
   await notifee.cancelNotification(NOTIF_ID_EOD);
 }
 
-// ─── Location exit prompt (KAN-119) ───────────────────────────────────────────
+// ─── Notification actions ─────────────────────────────────────────────────────
 
-/** Stable action ID for the "Yes, brushed ✓" quick-action. */
-export const EXIT_ACTION_MARK_DONE = 'exit_mark_done';
+/**
+ * "Already done" on a repeat nearby alert (KAN-648). The id is the retired exit
+ * prompt's, so a question still in the shade after an update keeps working.
+ */
+export const ACTION_MARK_DONE = 'exit_mark_done';
 export const DATED_TASK_ACTION_FORGET = 'dated_task_forget';
 export const DATED_TASK_ACTION_TOMORROW = 'dated_task_tomorrow';
 
@@ -209,46 +214,15 @@ export async function scheduleDatedTaskHandoff(options: {
 }
 
 /**
- * Returns the notification body for the exit prompt.
- *
- *   With store name:   "Left [Store Name] — did you brush it away?"
- *   Without:           "Did you brush it away while you were there?"
+ * Register the iOS notification categories. Called once at app startup;
+ * idempotent. One call registers every category: a second would replace these.
  */
-export function buildExitBody(storeName?: string): string {
-  if (storeName) {
-    return `Left ${storeName} — did you brush it away?`;
-  }
-  return 'Did you brush it away while you were there?';
-}
-
-/**
- * Fire an immediate exit-prompt notification for the given task.
- *
- * Includes a "Yes, brushed ✓" quick-action that carries `taskId` in its
- * payload so App.tsx can mark the task complete directly from the lock screen.
- *
- * This is a fire-and-forget notification (not scheduled) — it displays
- * immediately. The deduplication guard (`exitPromptSeenDate`) must be checked
- * by the caller before invoking this function.
- */
-/**
- * Register the iOS notification category for the exit prompt quick-action.
- *
- * Must be called once at app startup (App.tsx) before any exit prompt can fire.
- * Idempotent — safe to call on every launch.
- */
-export async function registerExitPromptCategory(): Promise<void> {
+export async function registerNotificationCategories(): Promise<void> {
   await notifee.setNotificationCategories([
     {
-      id: 'exit_prompt',
-      actions: [
-        {
-          id:    EXIT_ACTION_MARK_DONE,
-          title: 'Yes, brushed ✓',
-        },
-      ],
+      id: 'nearby_repeat',
+      actions: [{ id: ACTION_MARK_DONE, title: COPY.notification.alreadyDone }],
     },
-    // KAN-521 — one call registers every category: a second call would replace these.
     {
       id: HIGH_ACCURACY_CATEGORY,
       actions: [{ id: HIGH_ACCURACY_ACTION_OFF, title: COPY.highAccuracy.turnOff }],
@@ -261,45 +235,6 @@ export async function registerExitPromptCategory(): Promise<void> {
       ],
     },
   ]);
-}
-
-export async function fireExitPrompt(options: {
-  taskId:    string;
-  taskTitle: string;
-  storeName?: string;
-}): Promise<void> {
-  const { taskId, taskTitle, storeName } = options;
-
-  await notifee.createChannel({
-    id:         CHANNEL_EXIT,
-    name:       'Location exit prompts',
-    importance: AndroidImportance.DEFAULT,
-    vibration:  true,
-    visibility: AndroidVisibility.PUBLIC,
-  });
-
-  await notifee.displayNotification({
-    title: 'Brush',
-    body:  buildExitBody(storeName),
-    android: {
-      channelId:   CHANNEL_EXIT,
-      importance:  AndroidImportance.DEFAULT,
-      pressAction: { id: 'default', launchActivity: 'default' },
-      visibility:  AndroidVisibility.PUBLIC,
-      smallIcon:   'ic_notification',
-      actions: [
-        {
-          title:       'Yes, brushed ✓',
-          pressAction: { id: EXIT_ACTION_MARK_DONE },
-        },
-      ],
-    },
-    ios: {
-      categoryId: 'exit_prompt',
-    },
-    // taskId is forwarded to the action handler in App.tsx.
-    data: { screen: 'Today', taskId, taskTitle },
-  });
 }
 
 // ─── KAN-280: user-set task time reminder ─────────────────────────────────────

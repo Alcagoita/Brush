@@ -36,7 +36,8 @@ jest.mock('react-native', () => ({
 
 const mockSearchNearbyPlaces = jest.fn();
 jest.mock('../../src/services/maps', () => ({
-  getDistanceMeters: jest.fn(() => 0),
+  // North-south only: enough to walk away from a place and back.
+  getDistanceMeters: jest.fn((latA: number, _a: number, latB: number) => Math.abs(latA - latB) * 111_000),
   searchNearbyPlaces: (...args: unknown[]) => mockSearchNearbyPlaces(...args),
   placeTypeLabel: (type: string) => type[0].toUpperCase() + type.slice(1),
   isPoiSearchDegraded: jest.fn(() => true),
@@ -55,15 +56,15 @@ jest.mock('@notifee/react-native', () => ({
 const mockMarkAll = jest.fn().mockResolvedValue(undefined);
 jest.mock('../../src/services/firestore', () => ({
   markAllPoiAlertsSeen: (...args: unknown[]) => mockMarkAll(...args),
-  markExitPromptSeen: jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock('../../src/services/notifications', () => ({ fireExitPrompt: jest.fn() }));
+jest.mock('../../src/services/notifications', () => ({ ACTION_MARK_DONE: 'exit_mark_done' }));
 jest.mock('../../src/native/WearNotificationModule', () => null);
 const mockToday = jest.fn(() => '2026-06-27');
 jest.mock('../../src/utils/date', () => ({ todayISO: () => mockToday() }));
 
 import { runProximitySearch, resetProximityState, updateNotifNearbyEnabled } from '../../src/services/proximity';
+import { loadToldAlerts, saveToldAlerts } from '../../src/services/proximitySnapshot';
 import type { Task } from '../../src/types';
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -79,8 +80,13 @@ const task = (id: string, poi: string, extra: Partial<Task> = {}): Task => ({
   ...extra,
 });
 
-const place = (placeId: string, distanceMeters: number) =>
-  ({ placeId, name: placeId, lat: 38.7, lng: -9.1, distanceMeters });
+const place = (placeId: string, distanceMeters: number, lat = 38.7) =>
+  ({ placeId, name: placeId, lat, lng: -9.1, distanceMeters });
+
+const standAt = (latitude: number) => mockGetCurrentPositionAsync.mockResolvedValue({
+  coords: { latitude, longitude: -9.1, accuracy: 20 },
+  timestamp: 1_700_000_000,
+});
 
 async function tick(tasks: Task[], results: Record<string, unknown[]>) {
   mockSearchNearbyPlaces.mockResolvedValue({ results, source: 'osm' });
@@ -178,29 +184,88 @@ describe('the nearby alert (KAN-625)', () => {
     expect(shown().map(n => n.title)).toEqual(["You're near a Pharmacy"]);
   });
 
-  it('does not name a task twice in a day, even after walking away', async () => {
-    await tick([food, chemist], bothNear);
-    await tick([food, chemist], { pharmacy: [place('pharm', 60)] });
-    await tick([food, chemist], {});
-    await tick([food, chemist], bothNear);
+  // ── KAN-648: one alert per place ───────────────────────────────────────────
 
-    expect(shown()).toHaveLength(1);
-  });
+  const pharmacy = (id: string, lat = 38.7, distanceMeters = 30) => ({ pharmacy: [place(id, distanceMeters, lat)] });
+  /** About 500 m north of the first spot. */
+  const FURTHER = 38.7045;
 
-  it('can name a task again on a later day', async () => {
-    await tick([food, chemist], bothNear);
-    await tick([food, chemist], { pharmacy: [place('pharm', 60)] });
-    mockToday.mockReturnValue('2026-06-28');
-    await tick([food, chemist], bothNear);
+  it('alerts again at another place the same day', async () => {
+    await tick([chemist], pharmacy('first'));
+    standAt(FURTHER);
+    await tick([chemist], pharmacy('second', FURTHER));
 
     expect(shown()).toHaveLength(2);
   });
 
-  it('says nothing when every task was already named today', async () => {
-    const seen = { poiAlertSeenDate: '2026-06-27' };
-    await tick([task('r', 'restaurant', seen), task('p', 'pharmacy', seen)], bothNear);
+  it('alerts again at the same place after the user moved away and came back', async () => {
+    await tick([chemist], pharmacy('first'));
+    standAt(FURTHER);
+    await tick([chemist], {});
+    standAt(38.7);
+    await tick([chemist], pharmacy('first'));
 
-    expect(shown()).toHaveLength(0);
+    expect(shown()).toHaveLength(2);
+  });
+
+  it('stays quiet when the place drops out of one search while the user is by it', async () => {
+    await tick([chemist], pharmacy('first'));
+    await tick([chemist], {});
+    await tick([chemist], pharmacy('first', 38.7, 99));
+
+    expect(shown()).toHaveLength(1);
+  });
+
+  it('stays quiet when the nearest of two places in reach changes', async () => {
+    await tick([chemist], { pharmacy: [place('one', 20), place('two', 40)] });
+    await tick([chemist], { pharmacy: [place('two', 20), place('one', 40)] });
+
+    expect(shown()).toHaveLength(1);
+  });
+
+  it('stays quiet after the app is started again in the same spot', async () => {
+    await tick([chemist], pharmacy('first'));
+    const [, saved] = (saveToldAlerts as jest.Mock).mock.calls.at(-1);
+    resetProximityState();
+    (loadToldAlerts as jest.Mock).mockReturnValueOnce(saved);
+    await tick([chemist], pharmacy('first'));
+
+    expect(shown()).toHaveLength(1);
+  });
+
+  it('keeps a temporary place out of the phone\'s memory (KAN-605)', async () => {
+    mockSearchNearbyPlaces.mockResolvedValue({ results: pharmacy('google-one'), source: 'cloudflare', firstPlaces: true });
+    await runProximitySearch('uid-1', [chemist], jest.fn());
+
+    expect((saveToldAlerts as jest.Mock).mock.calls.at(-1)).toEqual(['uid-1', { places: [], taskIds: ['p'] }]);
+  });
+
+  const doneButton = () => mockDisplayNotification.mock.calls.map(([n]) => n.android.actions?.[0].pressAction.id);
+
+  it('offers "Already done", under the task title, from the second alert on', async () => {
+    await tick([chemist], pharmacy('first'));
+    standAt(FURTHER);
+    await tick([chemist], pharmacy('second', FURTHER));
+
+    expect(doneButton()).toEqual([undefined, 'exit_mark_done']);
+    const [last] = mockDisplayNotification.mock.calls.at(-1);
+    expect(last.title).toBe("You're near a Pharmacy");
+    expect(last.body).toBe('Task p');
+    expect(last.data).toEqual({ screen: 'Today', taskId: 'p', uid: 'uid-1' });
+  });
+
+  it('offers it at once for a task alerted on an earlier day', async () => {
+    await tick([task('p', 'pharmacy', { poiAlertSeenDate: '2026-06-20' })], pharmacy('first'));
+
+    expect(doneButton()).toEqual(['exit_mark_done']);
+  });
+
+  it('offers no button when the alert covers two tasks', async () => {
+    const seen = { poiAlertSeenDate: '2026-06-20' };
+    await tick([task('p', 'pharmacy', seen), task('p2', 'pharmacy', seen)], pharmacy('first'));
+
+    expect(doneButton()).toEqual([undefined]);
+    expect(shown()[0].body).toBe('You have 2 things to brush away.');
   });
 
   it('says nothing in quiet hours or with nudges off', async () => {

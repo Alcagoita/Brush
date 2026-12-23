@@ -12,7 +12,7 @@
 import { request } from 'http';
 import {
   addTask, updateTask, deleteTask, setTaskDone, markPoiAlertSeen, markAllPoiAlertsSeen,
-  markExitPromptSeen, resolveDatedTaskHandoff,
+  resolveDatedTaskHandoff,
 } from '../../src/services/firestore/tasks';
 import {
   createOuting, createUnplannedOuting, updateOuting, endOuting, releaseOpenLines, forgetOuting,
@@ -324,7 +324,6 @@ const LEGACY: Record<string, Data> = {
     await stored(path('b'), task({ scheduledDate: '2026-12-23' }));
     await markPoiAlertSeen(UID, 'a', '2026-12-23');
     await markAllPoiAlertsSeen(UID, ['a', 'b'], '2026-12-24');
-    await markExitPromptSeen(UID, 'a', '2026-12-23');
     await resolveDatedTaskHandoff(UID, 'a', '2026-12-23', 'forgotten', undefined, '2026-12-23');
     await resolveDatedTaskHandoff(UID, 'b', '2026-12-23', 'tomorrow', '2026-12-24', '2026-12-23');
     await acceptSharedTask(UID, { id: 's1', title: 'Shared', category: 'personal', poi: 'cafe' } as never);
