@@ -71,3 +71,13 @@ it('turns to tomorrow once the picked time passes on screen', () => {
 
   expect(screen.getByText(COPY.offGrid.untilTomorrow(at('2026-07-16T16:00:00')))).toBeTruthy();
 });
+
+it('drops "tomorrow" at midnight', () => {
+  openPicker();
+  fireEvent.press(screen.getByTestId('time-hour24-9'));
+  expect(screen.getByText(COPY.offGrid.untilTomorrow(at('2026-07-16T09:00:00')))).toBeTruthy();
+
+  act(() => { jest.advanceTimersByTime(9 * 60 * 60 * 1_000 + 2_000); });
+
+  expect(screen.getByText(COPY.offGrid.sheetBody(at('2026-07-16T09:00:00')))).toBeTruthy();
+});

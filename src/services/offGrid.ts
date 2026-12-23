@@ -26,15 +26,27 @@ const TONIGHT_HOUR = 22;
 const LATE_NIGHT_FALLBACK_MS = 3 * 60 * 60 * 1_000;
 /** Minimum lead time enforced on a 'pick_time' choice so a picked time seconds from now can't produce a near-instant expiry. */
 const MIN_PICK_TIME_LEAD_MS = 60 * 1_000;
+/** How far clocks go back in autumn: the stretch of the day that happens twice. */
+const CLOCK_CHANGE_MS = 60 * 60 * 1_000;
 
 /** The next time the clock reads `hhmm` ("18:30"): today, or tomorrow once today's has gone. */
 export function nextClockTime(hhmm: string, now: number = Date.now()): { ms: number; tomorrow: boolean } {
   const [hours, minutes] = hhmm.split(':').map(Number);
-  const at = new Date(now);
-  at.setHours(hours, minutes, 0, 0);
-  const tomorrow = at.getTime() <= now;
-  if (tomorrow) { at.setDate(at.getDate() + 1); }
-  return { ms: at.getTime(), tomorrow };
+  const today = new Date(now);
+  today.setHours(hours, minutes, 0, 0);
+  if (today.getTime() > now) { return { ms: today.getTime(), tomorrow: false }; }
+
+  // Clocks going back repeat an hour, so the same time may still come round today.
+  const again = new Date(today.getTime() + CLOCK_CHANGE_MS);
+  if (again.getTime() > now && again.getHours() === hours && again.getMinutes() === minutes) {
+    return { ms: again.getTime(), tomorrow: false };
+  }
+
+  // Set the picked time on tomorrow's date: today's may have been moved by clocks going forward.
+  const next = new Date(now);
+  next.setDate(next.getDate() + 1);
+  next.setHours(hours, minutes, 0, 0);
+  return { ms: next.getTime(), tomorrow: true };
 }
 
 /**

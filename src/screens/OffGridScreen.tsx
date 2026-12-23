@@ -59,13 +59,14 @@ export default function OffGridScreen() {
   const [showDestinationSearch, setShowDestinationSearch] = React.useState(false);
 
   const picked = pickedTime ? nextClockTime(pickedTime) : null;
-  // Redraw once the picked time passes, so the line says "tomorrow" when it becomes true.
+  // Redraw when the line stops being true: the picked time passes, or midnight ends "tomorrow".
   const [, redraw] = React.useReducer((n: number) => n + 1, 0);
   React.useEffect(() => {
     if (picked === null) { return; }
-    const timer = setTimeout(redraw, picked.ms - Date.now() + 1_000);
+    const midnight = new Date().setHours(24, 0, 0, 0);
+    const timer = setTimeout(redraw, Math.min(picked.ms, midnight) - Date.now() + 1_000);
     return () => clearTimeout(timer);
-  }, [picked?.ms]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [picked?.ms, picked?.tomorrow]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <KeyboardAvoidingView

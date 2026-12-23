@@ -114,14 +114,20 @@ export function useOffGridWindow(onDone: () => void): OffGridWindowState {
     try {
       // Before any await: a slow position fix must not push a picked time to tomorrow.
       const expiresAt = computeOffGridExpiresAt(duration, pickedTime);
+      // A slow step can outlast a short window: never prepare, or report, one that has ended.
+      const stopIfEnded = () => {
+        if (Date.now() >= expiresAt) { throw new Error('off-grid window ended while getting ready'); }
+      };
 
       const center = destinationOverride
         ? { lat: destinationOverride.lat, lng: destinationOverride.lng }
         : await getCurrentPosition().then(c => ({ lat: c.lat, lng: c.lng }));
+      stopIfEnded();
 
       cacheAreaId = `og_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 
       await downloadTripAreaWithCloudflare(center, OFFGRID_AREA_RADIUS_M, cacheAreaId, expiresAt);
+      stopIfEnded();
 
       await addTrip(uid, {
         destination: destinationOverride?.name ?? COPY.offGrid.currentAreaLabel,
@@ -139,6 +145,7 @@ export function useOffGridWindow(onDone: () => void): OffGridWindowState {
         expiresAt,
         kind:        'offgrid',
       });
+      stopIfEnded(); // the written window is cleared by useOffGridWelcomeBack, like any ended one
 
       useToastStore.getState().showToast(COPY.offGrid.confirmToast(formatLocalTime(expiresAt)));
       onDone();

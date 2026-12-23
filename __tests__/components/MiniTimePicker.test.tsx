@@ -1,6 +1,7 @@
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react-native';
 import MiniTimePicker from '../../src/components/MiniTimePicker';
+import { COPY } from '../../src/constants/copy';
 
 jest.mock('../../src/theme', () => ({
   useTheme: () => ({
@@ -141,5 +142,14 @@ describe('MiniTimePicker', () => {
     expect(screen.getByTestId('time-minute-0').props.accessibilityState).toEqual({ selected: false });
     fireEvent.press(screen.getByTestId('time-hour24-14'));
     expect(onChange).toHaveBeenCalledWith('14:00');
+  });
+
+  it('commits the row in the middle of the column, the one it opened on', () => {
+    mockHour12(false);
+    const onChange = jest.fn();
+    render(<MiniTimePicker value="14:30" onChange={onChange} />);
+    const hours = screen.getByLabelText(COPY.timePicker.hourA11y);
+    fireEvent(hours, 'momentumScrollEnd', { nativeEvent: { contentOffset: hours.props.contentOffset } });
+    expect(onChange).toHaveBeenCalledWith('14:30');
   });
 });

@@ -85,7 +85,7 @@ function Row({
   // Fades a non-selected row toward `faint` the further it drifts from the
   // scroll's center line — purely decorative, never touches layout.
   const fadeStyle = useAnimatedStyle(() => {
-    const centerIndex = scrollY.value / ROW_HEIGHT + CENTER_ROW_OFFSET;
+    const centerIndex = scrollY.value / ROW_HEIGHT;
     const distance = Math.min(Math.abs(index - centerIndex), 2);
     return { opacity: interpolate(distance, [0, 2], [1, 0.45], Extrapolation.CLAMP) };
   });
@@ -128,7 +128,8 @@ function Column({
   a11yLabel: string;
   palette: ReturnType<typeof useTheme>['palette'];
 }) {
-  const initialOffset = Math.max(0, selectedIndex - CENTER_ROW_OFFSET) * ROW_HEIGHT;
+  // The content is padded by CENTER_ROW_OFFSET rows, so offset / ROW_HEIGHT is the middle row.
+  const initialOffset = selectedIndex * ROW_HEIGHT;
   const scrollY = useSharedValue(initialOffset);
   const lastHapticIndex = useSharedValue(Math.round(initialOffset / ROW_HEIGHT));
 
@@ -323,6 +324,8 @@ const styles = StyleSheet.create({
   },
   columnContent: {
     alignItems: 'center',
+    // Lets the first and last rows reach the middle.
+    paddingVertical: ROW_HEIGHT * CENTER_ROW_OFFSET,
   },
   row: {
     height: ROW_HEIGHT,

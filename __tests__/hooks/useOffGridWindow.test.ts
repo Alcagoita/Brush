@@ -103,6 +103,30 @@ describe('confirm()', () => {
     jest.useRealTimers();
   });
 
+  it.each([
+    ['the position lookup', mockGetCurrentPosition, { lat: 10, lng: 20 }, 0, 0],
+    ['the download', mockDownloadTripArea, 5, 1, 0],
+    ['the write', mockAddTrip, 'trip-1', 1, 1],
+  ])('never reports a window that ended during %s', async (_step, slowStep, value, downloads, writes) => {
+    jest.useFakeTimers({ now: new Date('2026-07-15T15:00:00') });
+    slowStep.mockImplementation(async () => {
+      jest.setSystemTime(new Date('2026-07-15T15:10:00'));
+      return value;
+    });
+    const onDone = jest.fn();
+    const { result } = renderHook(() => useOffGridWindow(onDone));
+    act(() => { result.current.setDuration('pick_time'); result.current.setPickedTime('15:05'); });
+
+    await act(async () => { await result.current.confirm(); });
+
+    expect(mockDownloadTripArea).toHaveBeenCalledTimes(downloads);
+    expect(mockAddTrip).toHaveBeenCalledTimes(writes);
+    expect(result.current.error).toBe(COPY.offGrid.errorToast);
+    expect(mockShowToast).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+    jest.useRealTimers();
+  });
+
   it('with no destination override, downloads around the current position and labels it "this area"', async () => {
     const onDone = jest.fn();
     const { result } = renderHook(() => useOffGridWindow(onDone));

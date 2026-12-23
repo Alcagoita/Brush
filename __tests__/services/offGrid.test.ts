@@ -13,7 +13,7 @@ jest.mock('../../src/services/tripDownload', () => ({
   ],
 }));
 
-import { computeOffGridExpiresAt, countBrushedDuringWindow, OFFGRID_AREA_RADIUS_M } from '../../src/services/offGrid';
+import { computeOffGridExpiresAt, nextClockTime, countBrushedDuringWindow, OFFGRID_AREA_RADIUS_M } from '../../src/services/offGrid';
 import type { Task } from '../../src/types';
 
 describe('OFFGRID_AREA_RADIUS_M', () => {
@@ -66,6 +66,26 @@ describe('computeOffGridExpiresAt', () => {
 
   it('pick_time refuses to guess a length when no time was picked', () => {
     expect(() => computeOffGridExpiresAt('pick_time', undefined, NOW)).toThrow();
+  });
+});
+
+// Clock changes need a zone that has them, and Jest cannot switch zone mid-run:
+// these run where the machine is on Portuguese time (TZ=Europe/Lisbon).
+const lisbon = Intl.DateTimeFormat().resolvedOptions().timeZone === 'Europe/Lisbon';
+
+(lisbon ? describe : describe.skip)('nextClockTime across a clock change', () => {
+  const utc = (iso: string) => Date.parse(iso);
+
+  it('keeps the picked hour tomorrow when today had no such hour', () => {
+    // 29 March 2026, 04:00: 01:30 did not exist today, it does tomorrow.
+    expect(nextClockTime('01:30', utc('2026-03-29T03:00:00Z')))
+      .toEqual({ ms: utc('2026-03-30T00:30:00Z'), tomorrow: true });
+  });
+
+  it('takes the repeated hour today when its second round is still ahead', () => {
+    // 25 October 2026, 01:15 for the second time: 01:30 is 15 minutes away.
+    expect(nextClockTime('01:30', utc('2026-10-25T01:15:00Z')))
+      .toEqual({ ms: utc('2026-10-25T01:30:00Z'), tomorrow: false });
   });
 });
 
