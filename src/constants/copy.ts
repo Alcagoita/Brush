@@ -71,6 +71,8 @@ const en = {
     },
     proximityBody: (count: number) =>
       `You have ${count} thing${count === 1 ? '' : 's'} to brush away.`,
+    /** KAN-625 — two or more places at hand; the body names their types. */
+    placesTitle: (count: number) => `You're close to ${count} places`,
 
     /** KAN-515 — the ONE notification inside a shopping centre, replacing the per-shop ones. */
     centreTitle: (centre: string) => centre,
@@ -1801,6 +1803,7 @@ const ptPT: typeof en = {
     proximityTitle: (poiLabel: string) => `Estás perto de: ${poiLabel}`,
     proximityBody: (count: number) =>
       `Tens ${count} coisa${count === 1 ? '' : 's'} para tratar.`,
+    placesTitle: (count: number) => `Estás perto de ${count} locais`,
 
     centreTitle: (centre: string) => centre,
     // Feminine forms ("Uma", "Duas"): what's waiting is tarefas.

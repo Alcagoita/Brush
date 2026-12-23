@@ -12,9 +12,10 @@
  *   4. No native geofences needed for card display — distance is computed
  *      directly from the search results.
  *
- * Notifications (KAN-28):
- *   Fires once when a type transitions INTO the hero zone (< HERO_RADIUS_M).
- *   Suppressed if the type was already alerted today or during quiet hours.
+ * Notifications (KAN-28, KAN-625):
+ *   Follows the orange hero cards. Fires when a new card appears, and names
+ *   every place on the cards in one notification that replaces the last one.
+ *   Suppressed if its tasks were already alerted today or during quiet hours.
  *
  * Exit-prompt (KAN-119 / KAN-233):
  *   No native OS geofencing — the app only has foreground ("when in use")
@@ -111,6 +112,7 @@ import {
 } from './storeSubtypes';
 import { buildNearbySearchRequests } from './nearbySearchRequests';
 import { servablePlaces } from './servablePlaces';
+import { nearbyCardRows, type NearbyHeroEntry } from './nearbyContent';
 import { placeSourceRef } from './placeIdentity';
 import { brandTaskMatchesPlace } from './brandDictionary';
 import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
@@ -239,18 +241,18 @@ export function getLastPoiSearchState(): { source: PoiSearchSource | null; cover
   };
 }
 
-/** Currently active orange-hero POI type. Null when nothing is < HERO_RADIUS_M. */
-let _currentNearbyType: string | null = null;
+/** KAN-625 — the orange hero cards at the last tick, each with the tasks it can solve. */
+let _cardsAtHand = new Map<string, string[]>();
 
 /** Every POI type with ≥1 place within NEARBY_RADIUS_M from the last search —
  *  the same set NearbyCard's hero+grey lists are built from (KAN-279). */
 let _lastAllPlaces: PlacesMap = {};
 
 /**
- * POI types that have already triggered a notification today.
- * Prevents re-firing on every re-search when the user stays close.
+ * Tasks that have already been named in a notification today. The task list in
+ * memory can be older than the saved poiAlertSeenDate, so it is kept here too.
  */
-const _alertedTodayTypes = new Set<string>();
+const _alertedTodayTasks = new Set<string>();
 
 /** Guards against concurrent search calls. */
 let _isSearching = false;
@@ -379,6 +381,28 @@ function taskFitsPlace(task: Task, place: NearbyPlace): boolean {
     brandTaskMatchesPlace(task, place);
 }
 
+/** The user walked away from the cards: forget them, so coming back counts as new. */
+function releaseCardsAtHand(): void {
+  for (const taskIds of _cardsAtHand.values()) {
+    taskIds.forEach(id => _alertedTodayTasks.delete(id));
+  }
+  _cardsAtHand = new Map();
+}
+
+/** Restaurant and store cards are one per task, every other card one per type. */
+function isPerTaskCard(poiType: string): boolean {
+  return poiType === 'restaurant' || poiType === 'store';
+}
+
+/** The open tasks a hero card can really solve from here. */
+function tasksSolvedByCard(entry: NearbyHeroEntry, undonePoiTasks: Task[]): Task[] {
+  return undonePoiTasks.filter(task =>
+    task.poi === entry.poiType &&
+    (!isPerTaskCard(entry.poiType) || task.id === entry.task.id) &&
+    entry.places.some(place => place.distanceMeters < HERO_RADIUS_M && taskFitsPlace(task, place)),
+  );
+}
+
 /** KAN-304 — feed in the favourite brands. Pass null/empty to clear (e.g. on sign-out). */
 export function setFavouritePlaces(places: FavouriteBrand[] | null): void {
   _favouritePlaces = places ?? [];
@@ -473,11 +497,15 @@ function maybeNotifyCentre(tasks: Task[]): void {
   );
 }
 
-async function fireNotification(poiLabel: string, taskCount: number): Promise<void> {
+/** One id, so a later alert replaces the last one instead of stacking (KAN-625). */
+const NEARBY_NOTIFICATION_ID = 'nearby-places';
+
+async function fireNotification(title: string, body: string): Promise<void> {
   await ensureChannel();
   await notifee.displayNotification({
-    title: COPY.notification.proximityTitle(poiLabel),
-    body:  COPY.notification.proximityBody(taskCount),
+    id: NEARBY_NOTIFICATION_ID,
+    title,
+    body,
     data:  { screen: 'Today' },
     android: {
       channelId:   CHANNEL_ID,
@@ -488,12 +516,29 @@ async function fireNotification(poiLabel: string, taskCount: number): Promise<vo
   });
 
   if (Platform.OS === 'android') {
-    WearNotificationModule?.sendProximityAlert(
-      COPY.notification.proximityTitle(poiLabel),
-      COPY.notification.proximityBody(taskCount),
-      '',
-    );
+    WearNotificationModule?.sendProximityAlert(title, body, '');
   }
+}
+
+/**
+ * KAN-625 — one notification for everything on the orange cards. One place
+ * keeps its own wording; more than one says how many and names their types.
+ */
+function nearbyAlertText(
+  cards: Array<{ entry: NearbyHeroEntry; tasks: Task[] }>,
+): { title: string; body: string } {
+  const placeCount = new Set(cards.map(card => card.entry.places[0].placeId)).size;
+  if (placeCount === 1) {
+    const taskCount = new Set(cards.flatMap(card => card.tasks.map(task => task.id))).size;
+    return {
+      title: COPY.notification.proximityTitle(placeTypeLabel(cards[0].entry.poiType)),
+      body:  COPY.notification.proximityBody(taskCount),
+    };
+  }
+  return {
+    title: COPY.notification.placesTitle(placeCount),
+    body:  [...new Set(cards.map(card => placeTypeLabel(card.entry.poiType)))].join(' · '),
+  };
 }
 
 // ─── Exit-prompt geofence handler (KAN-119) ───────────────────────────────────
@@ -690,15 +735,12 @@ function publishPlaceContext(lat: number, lng: number, tasks: Task[]): void {
  * KAN-515 — inside a centre no outdoor hero counts, on every tick including
  * the ones that end early (offline under the roof is the usual case). Dwell
  * clocks started outside are dropped so they can't fire on the way out, and
- * the hero type held from outside is released the same way walking away
- * releases it, so its alert can fire again after the visit.
+ * the hero cards held from outside are released the same way walking away
+ * releases them, so their alert can fire again after the visit.
  */
 function enterCentreQuiet(): void {
   geofenceEntryTimes.clear();
-  if (_currentNearbyType !== null) {
-    _alertedTodayTypes.delete(_currentNearbyType);
-    _currentNearbyType = null;
-  }
+  releaseCardsAtHand();
 }
 
 /** KAN-515 — the tasks from the latest tick, for the inventory-change re-check below. */
@@ -835,7 +877,7 @@ async function runProximitySearch(
 
     if (uniquePoiTypes.length === 0) {
       publishPlaceContext(coords.lat, coords.lng, tasks);
-      _currentNearbyType = null;
+      _cardsAtHand = new Map();
       _lastAllPlaces = {};
       // No undone POI tasks left to prompt for — nothing to fire, just
       // clear any in-progress dwell tracking.
@@ -1167,9 +1209,6 @@ function processProximityTick(
   // displayed/notified place for this type: it only ever affects which place
   // represents the type that already won, never which type wins. Non-hero
   // (grey) types are left alone.
-  // KAN-628 — a preference for what is shown never costs a task its alert, so
-  // the nearest place is remembered before a favourite takes its spot.
-  const nearestHeroPlace = heroPlace;
   if (heroType !== null) {
     const winningType = heroType;
     const favouriteForType = getFavouriteForPoiType(_favouritePlaces, winningType);
@@ -1226,39 +1265,38 @@ function processProximityTick(
     }
   }
 
-  // Fire notification when a new type enters the hero zone.
-  if (heroType !== null && heroType !== _currentNearbyType) {
-    const today    = todayISO();
-    const eligible = undonePoiTasks.filter(
-      t => t.poi === heroType &&
-        t.poiAlertSeenDate !== today &&
-        [nearestHeroPlace, heroPlace].some(place => !place || taskFitsPlace(t, place)),
+  // KAN-625 — the alert follows the orange cards. Inside a centre no card
+  // counts (KAN-515): otherwise the first real one after walking out wouldn't
+  // alert.
+  const cards = insideCentre ? [] : nearbyCardRows(undonePoiTasks, allPlaces).heroEntries
+    .map(entry => ({
+      key: isPerTaskCard(entry.poiType) ? `${entry.poiType}:${entry.task.id}` : entry.poiType,
+      entry,
+      tasks: tasksSolvedByCard(entry, undonePoiTasks),
+    }))
+    .filter(card => card.tasks.length > 0);
+
+  const today = todayISO();
+  const notAlerted = (task: Task) => task.poiAlertSeenDate !== today && !_alertedTodayTasks.has(task.id);
+  const newCardToTell = cards.some(card => !_cardsAtHand.has(card.key) && card.tasks.some(notAlerted));
+  if (newCardToTell && notifNearbyEnabled && !isQuietHours()) {
+    // Everything named is marked, not only what is new.
+    const named = cards.flatMap(card => card.tasks).filter(notAlerted).map(task => task.id);
+    named.forEach(id => _alertedTodayTasks.add(id));
+    const { title, body } = nearbyAlertText(cards);
+    fireNotification(title, body).catch(err =>
+      reportProximityError('notification failed', err),
     );
-    if (
-      eligible.length > 0 &&
-      !insideCentre &&
-      notifNearbyEnabled &&
-      !isQuietHours() &&
-      !_alertedTodayTypes.has(heroType)
-    ) {
-      _alertedTodayTypes.add(heroType);
-      fireNotification(placeTypeLabel(heroType), eligible.length).catch(err =>
-        reportProximityError('notification failed', err),
-      );
-      markAllPoiAlertsSeen(uid, eligible.map(t => t.id), today).catch(err =>
-        reportProximityError('markAllPoiAlertsSeen failed', err),
-      );
-    }
+    markAllPoiAlertsSeen(uid, named, today).catch(err =>
+      reportProximityError('markAllPoiAlertsSeen failed', err),
+    );
   }
 
-  // Reset today-alert tracking when hero clears (user walked away).
-  if (heroType === null && _currentNearbyType !== null) {
-    _alertedTodayTypes.delete(_currentNearbyType);
+  if (cards.length === 0) {
+    releaseCardsAtHand();
+  } else {
+    _cardsAtHand = new Map(cards.map(card => [card.key, card.tasks.map(task => task.id)]));
   }
-
-  // Inside a centre no hero counts as "entered" (KAN-515): otherwise the
-  // first real hero of the same type after walking out wouldn't alert.
-  _currentNearbyType = insideCentre ? null : heroType;
   _lastAllPlaces = allPlaces;
   _lastSearchCoords = { lat: coords.lat, lng: coords.lng };
   onUpdate(heroType, heroPlace, allPlaces);
@@ -1321,7 +1359,7 @@ export async function runProximitySearchOrReuseSnapshot(
     // Nothing to search for — settle immediately without even a position
     // fix (runProximitySearch always takes one first, needed for its
     // other callers, but this entry point has no use for it here).
-    _currentNearbyType = null;
+    _cardsAtHand = new Map();
     _lastAllPlaces = {};
     onUpdate(null, null, {});
     return;
@@ -1390,12 +1428,12 @@ export function clearFirstPlacesState(): void {
 }
 
 export function resetProximityState(): void {
-  _currentNearbyType      = null;
+  _cardsAtHand            = new Map();
   _lastAllPlaces          = {};
   _lastSearchCoords       = null;
   _isSearching            = false;
   _endSearch();
-  _alertedTodayTypes.clear();
+  _alertedTodayTasks.clear();
   _pendingQueue   = [];
   _netInfoUnsubscribe?.();
   _netInfoUnsubscribe = null;
