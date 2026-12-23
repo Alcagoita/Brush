@@ -43,7 +43,14 @@ const RETIRED_NOTIF_IDS = ['streak-at-risk', 'weekly-recap'];
 export async function cancelRetiredNotifications(): Promise<void> {
   await Promise.all(RETIRED_NOTIF_IDS.map(id => notifee.cancelNotification(id)));
   // KAN-648 — the "did you brush it away?" question is gone, and its channel.
-  if (Platform.OS === 'android') { await notifee.deleteChannel('exit-prompt'); }
+  if (Platform.OS === 'android') {
+    // Deleting a channel also removes what it shows: a question still in the
+    // shade keeps its button, and the channel goes on a later start.
+    const shown = await notifee.getDisplayedNotifications();
+    if (!shown.some(n => n.notification.android?.channelId === 'exit-prompt')) {
+      await notifee.deleteChannel('exit-prompt');
+    }
+  }
 }
 
 // ─── Channel creation (idempotent) ────────────────────────────────────────────

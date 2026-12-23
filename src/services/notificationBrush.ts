@@ -7,15 +7,24 @@
 
 import notifee from '@notifee/react-native';
 import { brushTask } from './brushTask';
-import { getTask } from './firestore';
+import { getSavedTask } from './firestore';
 import { tellBrushedFromNotification } from './brushSignal';
+
+/** A closed app lives only as long as its handler: wait this long for points. */
+const REWARD_WAIT_MS = 15_000;
 
 export async function brushFromNotification(uid: string, taskId: string, notificationId?: string): Promise<void> {
   if (notificationId) { notifee.cancelNotification(notificationId).catch(() => {}); }
-  // Offline and not held: brush it anyway, the server scores it from its own copy.
-  const task = await getTask(uid, taskId).catch(() => undefined);
-  if (task === null || task?.done) { return; }
-  const { synced } = await brushTask(uid, taskId, true, { task });
+  // The phone's copy only: a slow network must not hold the brush. Not held:
+  // brush it anyway.
+  const task = await getSavedTask(uid, taskId).catch(() => undefined);
+  if (task === null) { return; }
+  // Done elsewhere already: nothing to write, but the screens may not know.
+  if (task?.done) { tellBrushedFromNotification(taskId); return; }
+  const { synced, rewarded } = await brushTask(uid, taskId, true, { task });
   tellBrushedFromNotification(taskId);
   synced.catch(err => console.warn('[notificationBrush] the server refused the brush', err));
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([rewarded, new Promise<void>(resolve => { timer = setTimeout(resolve, REWARD_WAIT_MS); })]);
+  clearTimeout(timer);
 }

@@ -251,6 +251,37 @@ describe('the nearby alert (KAN-625)', () => {
     expect((saveToldAlerts as jest.Mock).mock.calls.at(-1)).toEqual(['uid-1', { places: [], taskIds: ['p'] }]);
   });
 
+  const lastSaved = () => (saveToldAlerts as jest.Mock).mock.calls.at(-1);
+
+  it('saves a temporary place once our own result replaces it', async () => {
+    mockSearchNearbyPlaces.mockResolvedValue({ results: pharmacy('google-one'), source: 'cloudflare', firstPlaces: true });
+    await runProximitySearch('uid-1', [chemist], jest.fn());
+    await tick([chemist], pharmacy('google-one'));
+
+    expect(lastSaved()[1].places.map((p: { placeId: string }) => p.placeId)).toEqual(['google-one']);
+    expect(shown()).toHaveLength(1);
+  });
+
+  it('forgets a saved place left behind when the first search after a restart fails', async () => {
+    await tick([chemist], pharmacy('first'));
+    const [, saved] = lastSaved();
+    resetProximityState();
+    (loadToldAlerts as jest.Mock).mockReturnValueOnce(saved);
+    standAt(FURTHER);
+    mockSearchNearbyPlaces.mockRejectedValueOnce(new Error('network down'));
+    await runProximitySearch('uid-1', [chemist], jest.fn());
+
+    expect(lastSaved()).toEqual(['uid-1', { places: [], taskIds: ['p'] }]);
+  });
+
+  it('can still alert when the notification could not be shown', async () => {
+    mockDisplayNotification.mockRejectedValueOnce(new Error('no channel'));
+    await tick([chemist], pharmacy('first'));
+    await tick([chemist], pharmacy('first'));
+
+    expect(shown()).toHaveLength(2);
+  });
+
   const doneButton = () => mockDisplayNotification.mock.calls.map(([n]) => n.android.actions?.[0].pressAction.id);
 
   it('offers "Already done", under the task title, from the second alert on', async () => {

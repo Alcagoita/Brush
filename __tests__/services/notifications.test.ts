@@ -40,11 +40,13 @@ const mockSetNotificationCategories  = jest.fn().mockResolvedValue(undefined);
 const mockRequestPermission          = jest.fn().mockResolvedValue({ authorizationStatus: 1 });
 
 const mockDeleteChannel = jest.fn().mockResolvedValue(undefined);
+const mockGetDisplayedNotifications = jest.fn().mockResolvedValue([]);
 jest.mock('@notifee/react-native', () => ({
   __esModule: true,
   default: {
     createChannel:              (...args: any[]) => mockCreateChannel(...args),
     deleteChannel: (...args: unknown[]) => mockDeleteChannel(...args),
+    getDisplayedNotifications: () => mockGetDisplayedNotifications(),
     createTriggerNotification:  (...args: any[]) => mockCreateTriggerNotification(...args),
     cancelNotification:          (...args: any[]) => mockCancelNotification(...args),
     displayNotification:         (...args: any[]) => mockDisplayNotification(...args),
@@ -162,6 +164,14 @@ describe('cancelRetiredNotifications', () => {
     jest.replaceProperty(require('react-native').Platform, 'OS', 'android');
     await cancelRetiredNotifications();
     expect(mockDeleteChannel).toHaveBeenCalledWith('exit-prompt');
+  });
+
+  it('keeps that channel while a question is still in the shade (KAN-648)', async () => {
+    jest.replaceProperty(require('react-native').Platform, 'OS', 'android');
+    mockDeleteChannel.mockClear();
+    mockGetDisplayedNotifications.mockResolvedValueOnce([{ notification: { android: { channelId: 'exit-prompt' } } }]);
+    await cancelRetiredNotifications();
+    expect(mockDeleteChannel).not.toHaveBeenCalled();
   });
 });
 

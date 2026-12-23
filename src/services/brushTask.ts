@@ -34,7 +34,12 @@ export interface BrushOptions {
 
 const ALREADY_SYNCED: TaskWrite = { synced: Promise.resolve() };
 
-export async function brushTask(uid: string, taskId: string, done: boolean, options: BrushOptions = {}): Promise<TaskWrite> {
+export async function brushTask(
+  uid: string,
+  taskId: string,
+  done: boolean,
+  options: BrushOptions = {},
+): Promise<TaskWrite & { rewarded?: Promise<void> }> {
   const { task, completedPlace, onPoints } = options;
   // KAN-416: a keepsake is never brushed and never scored.
   if (task?.kind === 'keepsake') { return ALREADY_SYNCED; }
@@ -57,18 +62,27 @@ export async function brushTask(uid: string, taskId: string, done: boolean, opti
   // the brush animation to settle (KAN-157) and, since KAN-580, for the server
   // to hold the brush: points and challenges both check the task there.
   // Offline that is the next connection, as before KAN-580.
-  if (done && task?.kind !== 'birthday' && !DEBUG_DISABLE_BACKGROUND) {
-    const brushedAtHour = new Date().getHours();
+  if (!done || task?.kind === 'birthday' || DEBUG_DISABLE_BACKGROUND) { return write; }
+
+  const brushedAtHour = new Date().getHours();
+  // KAN-648 — settles once points and challenges are in, for a caller that has
+  // to keep the app alive until then.
+  const rewarded = new Promise<void>(resolve => {
     InteractionManager.runAfterInteractions(() => {
-      write.synced.then(() => {
-        processTaskCompletionRewards(taskId, brushedAtHour)
-          .then(({ totalPoints }) => onPoints?.(totalPoints))
-          .catch(() => {});
-        getActiveChallengesForUser(uid).then(challenges => {
-          challenges.forEach(c => incrementCompletedCount(c.id, uid, c).catch(() => {}));
-        }).catch(() => {});
-      }, () => {});
+      write.synced.then(async () => {
+        await Promise.all([
+          processTaskCompletionRewards(taskId, brushedAtHour)
+            .then(({ totalPoints }) => onPoints?.(totalPoints))
+            .catch(() => {}),
+          getActiveChallengesForUser(uid)
+            .then(challenges => Promise.all(
+              challenges.map(c => incrementCompletedCount(c.id, uid, c).catch(() => {})),
+            ))
+            .catch(() => {}),
+        ]);
+        resolve();
+      }, () => resolve());
     });
-  }
-  return write;
+  });
+  return { ...write, rewarded };
 }

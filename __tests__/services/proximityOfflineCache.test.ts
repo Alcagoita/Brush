@@ -202,6 +202,7 @@ import {
   setNavigateToTripPlanner,
   updateNotifNearbyEnabled,
 } from '../../src/services/proximity';
+import { saveToldAlerts } from '../../src/services/proximitySnapshot';
 import type { Task, Trip, MallSnapshot } from '../../src/types';
 import type { NearbyPlace } from '../../src/services/maps';
 import NetInfo from '@react-native-community/netinfo';
@@ -956,6 +957,8 @@ describe('inside a shopping centre: no alerts (KAN-515)', () => {
     expect(mockDisplayNotification).toHaveBeenCalledTimes(1);
 
     await tickAt(true);
+    // Saved at once: a restart must not bring the outdoor record back.
+    expect((saveToldAlerts as jest.Mock).mock.calls.at(-1)[1].places).toEqual([]);
     await tickAt(false);
 
     expect(mockDisplayNotification).toHaveBeenCalledTimes(2);

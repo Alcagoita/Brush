@@ -228,7 +228,7 @@ let _toldUid: string | null = null;
 const TOLD_FORGET_M = HERO_RADIUS_M + 50;
 
 /** One venue can carry a different id in the offline cache than in the API. */
-function samePlace(told: ToldPlace, place: NearbyPlace): boolean {
+function samePlace(told: ToldPlace, place: Pick<NearbyPlace, 'placeId' | 'name' | 'lat' | 'lng'>): boolean {
   return told.placeId === place.placeId ||
     (told.name.toLowerCase() === place.name.toLowerCase() &&
       getDistanceMeters(told.lat, told.lng, place.lat, place.lng) < 30);
@@ -643,14 +643,17 @@ export function setPlaceContextTap(cb: ((ctx: PlaceContext) => void) | null): vo
  * and the stored outlines, so those ticks must not leave the Lantern on the
  * previous context, which is exactly what happens under a mall roof.
  */
-function publishPlaceContext(lat: number, lng: number, tasks: Task[]): void {
+function publishPlaceContext(uid: string, lat: number, lng: number, tasks: Task[]): void {
   // KAN-648 — here, so that leaving counts even when the search itself fails.
+  // Loaded first: after a restart the memory is still empty, and a search that
+  // outlived its account must only touch that account's row.
+  loadTold(uid);
   const told = _toldPlaces.length;
   forgetPlacesLeft(lat, lng);
-  if (_toldUid && _toldPlaces.length !== told) { saveTold(_toldUid); }
   _lastPlaceContext = findActivePlaceContext(lat, lng);
   _placeContextTap?.(_lastPlaceContext);
   if (_lastPlaceContext?.kind === 'centre') { enterCentreQuiet(); }
+  if (_toldPlaces.length !== told) { saveTold(uid); }
   _lastTickTasks = tasks;
   ensureInventoryListener();
   maybeNotifyCentre(tasks);
@@ -801,7 +804,7 @@ async function runProximitySearch(
     const poiTypesKey = nearbyRequests.map(request => request.key).sort().join(',');
 
     if (uniquePoiTypes.length === 0) {
-      publishPlaceContext(coords.lat, coords.lng, tasks);
+      publishPlaceContext(uid, coords.lat, coords.lng, tasks);
       _lastAllPlaces = {};
       onUpdate(null, null, {});
       publishLeisurePlaces(coords);
@@ -866,7 +869,7 @@ async function runProximitySearch(
         } catch { /* treat as unknown — not offline */ }
         // Nothing to show from this tick, but the position is real: keep
         // the place context (centre, mall, trip) current (KAN-513).
-        if (!offline) { publishPlaceContext(coords.lat, coords.lng, tasks); return; }
+        if (!offline) { publishPlaceContext(uid, coords.lat, coords.lng, tasks); return; }
 
         _enqueueSearch(uid, tasks, onUpdate);
         results = queryHabitatCache(coords.lat, coords.lng, uniquePoiTypes, NEARBY_RADIUS);
@@ -917,7 +920,7 @@ async function runProximitySearch(
       }
       // No places, but the position is real — offline under a mall roof is
       // the case that matters here (KAN-513).
-      publishPlaceContext(coords.lat, coords.lng, tasks);
+      publishPlaceContext(uid, coords.lat, coords.lng, tasks);
       return;
     }
 
@@ -1035,7 +1038,7 @@ function processProximityTick(
   /** KAN-605 — temporary places are not kept for reuse either. */
   temporary = false,
 ): void {
-  publishPlaceContext(coords.lat, coords.lng, tasks);
+  publishPlaceContext(uid, coords.lat, coords.lng, tasks);
   // KAN-515 — inside a shopping centre location isn't trusted: many units sit
   // on the centre's own coordinate (distance 0) and GPS can't tell floors
   // apart. So nothing here may claim a shop is near: no "X nearby"
@@ -1186,9 +1189,6 @@ function processProximityTick(
     .map(entry => ({ entry, tasks: tasksSolvedByCard(entry, undonePoiTasks) }))
     .filter(card => card.tasks.length > 0);
 
-  loadTold(uid);
-  if (insideCentre) { _toldPlaces = []; } else { forgetPlacesLeft(coords.lat, coords.lng); }
-
   // Each task on the cards, with the places within reach that solve it.
   const inReach = new Map<string, { task: Task; places: NearbyPlace[] }>();
   for (const { entry, tasks: solved } of cards) {
@@ -1211,21 +1211,32 @@ function processProximityTick(
     (named[0].poiAlertSeenDate != null || _toldTaskIds.has(named[0].id)) ? named[0] : null;
 
   // Told about this task here already, or right now: every place in reach is covered.
+  const added: ToldPlace[] = [];
   for (const found of inReach.values()) {
     if (!tell && !stillThere(found)) { continue; }
-    for (const place of found.places) {
-      if (wasTold(found.task.id, place)) { continue; }
-      const { placeId, name, lat, lng } = place;
-      _toldPlaces.push({ taskId: found.task.id, placeId, name, lat, lng, ...(temporary && { temporary }) });
+    for (const { placeId, name, lat, lng } of found.places) {
+      const record: ToldPlace = { taskId: found.task.id, placeId, name, lat, lng, ...(temporary && { temporary }) };
+      const known = _toldPlaces.findIndex(told => told.taskId === record.taskId && samePlace(told, record));
+      if (known < 0) {
+        _toldPlaces.push(record);
+        added.push(record);
+      } else if (_toldPlaces[known].temporary && !temporary) {
+        // The town is ready: ours replaces the temporary one and can be saved.
+        _toldPlaces[known] = record;
+      }
     }
   }
 
   if (tell) {
     named.forEach(task => _toldTaskIds.add(task.id));
     const { title, body } = nearbyAlertText(cards);
-    fireNotification(title, repeat ? repeat.title : body, repeat ? { taskId: repeat.id, uid } : undefined).catch(err =>
-      reportProximityError('notification failed', err),
-    );
+    fireNotification(title, repeat ? repeat.title : body, repeat ? { taskId: repeat.id, uid } : undefined).catch(err => {
+      reportProximityError('notification failed', err);
+      // Never shown: these places can still alert.
+      if (_toldUid !== uid) { return; }
+      _toldPlaces = _toldPlaces.filter(told => !added.includes(told));
+      saveTold(uid);
+    });
     // One save per place type: a task that no longer exists must not stop the
     // other types' tasks from being marked.
     const today = todayISO();

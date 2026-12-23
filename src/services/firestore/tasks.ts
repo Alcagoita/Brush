@@ -181,6 +181,12 @@ export async function getTask(uid: string, taskId: string): Promise<Task | null>
   return snap.exists() ? ({ id: snap.id, ...(snap.data() as Omit<Task, 'id'>) }) : null;
 }
 
+/** The phone's own copy, without waiting for the server. Throws when it has none. */
+export async function getSavedTask(uid: string, taskId: string): Promise<Task | null> {
+  const snap = await getDocFromCache(taskRef(uid, taskId));
+  return snap.exists() ? ({ id: snap.id, ...(snap.data() as Omit<Task, 'id'>) }) : null;
+}
+
 /**
  * Persist a deliberate response to a dated-task handoff. updateDoc is used
  * intentionally: normal Firestore writes are queued by the SDK while offline,
