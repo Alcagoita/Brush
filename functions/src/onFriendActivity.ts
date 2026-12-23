@@ -67,12 +67,14 @@ export function evaluateTrigger(
 ): { shouldFire: boolean; isFullList: boolean } {
   if (tasksForToday.length === 0) { return { shouldFire: false, isFullList: false }; }
 
-  const isFullList = tasksForToday.every(t => t.done);
+  // KAN-644: the rules no longer check these fields, so only a real boolean and
+  // a real time count. One unreadable task must not stop the rest.
+  const isFullList = tasksForToday.every(t => t.done === true);
   if (isFullList) { return { shouldFire: true, isFullList: true }; }
 
   const cutoff       = now.getTime() - sessionWindowMs;
   const sessionCount = tasksForToday.filter(
-    t => t.done && t.completedAt != null && t.completedAt.toMillis() >= cutoff,
+    t => t.done === true && typeof t.completedAt?.toMillis === 'function' && t.completedAt.toMillis() >= cutoff,
   ).length;
 
   return {

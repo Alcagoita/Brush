@@ -67,6 +67,16 @@ it('counts an old brushed task into its day and removes it', async () => {
   expect(mockWrites).toContainEqual(['set', 'brushDays/2026-10-20', { date: '2026-10-20', count: 1 }]);
 });
 
+// KAN-644: the rules no longer check a task's fields.
+it('leaves a task whose date it cannot read, and still tidies the others', async () => {
+  mockDocs.tasks = [{ id: 'bad', done: true, completedAt: 'yesterday' }, brushed('old', '2026-10-20')];
+
+  await tidyBrushedTasks('uid', TODAY);
+
+  expect(removed()).toEqual(['tasks/old']);
+  expect(counted()).toEqual(['brushDays/2026-10-20']);
+});
+
 it('does not count a task twice', async () => {
   mockDocs.tasks = [brushed('old', '2026-10-20', { countedOn: '2026-10-20' })];
 

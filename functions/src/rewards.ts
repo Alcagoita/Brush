@@ -111,7 +111,7 @@ function getProgress(map: AchievementsMap, id: AchievementType): number {
   return map[id]?.progress ?? 0;
 }
 
-async function runTaskCompletionRewards(
+export async function runTaskCompletionRewards(
   uid: string,
   input: TaskCompletionRewardInput,
   db: admin.firestore.Firestore = admin.firestore(),
@@ -138,7 +138,9 @@ async function runTaskCompletionRewards(
       return { totalPoints: user.totalPoints ?? 0, nudgeCandidate: null };
     }
 
-    if (!task.done || !task.completedAt) {
+    // KAN-644: the rules no longer check a task's fields, and points are ours to
+    // give, so what a reward is decided on is checked here.
+    if (task.done !== true || typeof task.completedAt?.toMillis !== 'function') {
       throw new HttpsError('failed-precondition', 'Task must be completed before rewards are processed.');
     }
 
@@ -151,9 +153,10 @@ async function runTaskCompletionRewards(
     );
     const tasksForDay = dayTasksSnap.docs.map(doc => doc.data() as TaskDoc);
     const scorableTasks = tasksForDay.filter(item => item.kind !== 'birthday');
-    const allTasksDone = scorableTasks.length > 0 && scorableTasks.every(item => item.done);
-    const remainingTaskCount = scorableTasks.filter(item => !item.done).length;
-    const isNearby = !!task.poi && !!task.completedPlaceId && task.completedPoiType === task.poi;
+    const allTasksDone = scorableTasks.length > 0 && scorableTasks.every(item => item.done === true);
+    const remainingTaskCount = scorableTasks.filter(item => item.done !== true).length;
+    const poi = typeof task.poi === 'string' ? task.poi : undefined;
+    const isNearby = !!poi && !!task.completedPlaceId && task.completedPoiType === poi;
 
     const map: AchievementsMap = (user.achievements ?? {}) as AchievementsMap;
     const currentPoints = user.totalPoints ?? 0;
@@ -190,20 +193,20 @@ async function runTaskCompletionRewards(
       tryAward('first_brush', 1);
     }
 
-    if (task.poi && isNearby && getEarnCount(map, 'right_place') === 0) {
+    if (isNearby && getEarnCount(map, 'right_place') === 0) {
       tryAward('right_place', 1);
     }
 
-    if (task.createdAt && getEarnCount(map, 'worth_wait') === 0) {
+    if (typeof task.createdAt?.toMillis === 'function' && getEarnCount(map, 'worth_wait') === 0) {
       const ageMs = task.completedAt.toMillis() - task.createdAt.toMillis();
       if (ageMs >= THREE_DAYS_MS) {
         tryAward('worth_wait', 1);
       }
     }
 
-    if (task.poi && getEarnCount(map, 'out_about') === 0) {
+    if (poi && getEarnCount(map, 'out_about') === 0) {
       const existing = user.brushedPoiTypes ?? [];
-      const updated = existing.includes(task.poi) ? existing : [...existing, task.poi];
+      const updated = existing.includes(poi) ? existing : [...existing, poi];
       if (updated.length !== existing.length) {
         updates.brushedPoiTypes = updated;
       }
@@ -233,7 +236,7 @@ async function runTaskCompletionRewards(
       }
     }
 
-    if (task.poi) {
+    if (poi) {
       tryAward('explorer', getProgress(map, 'explorer') + 1);
     }
 
@@ -298,7 +301,7 @@ async function runTaskCompletionRewards(
       }
     }
 
-    if (task.poi) {
+    if (poi) {
       const newProgress = getProgress(map, 'explorer') + 1;
       const remaining = ACHIEVEMENT_DEFS.explorer.target - newProgress;
       if (getEarnCount(map, 'explorer') === 0 && !wasAwardedInTx('explorer') && remaining === 1) {

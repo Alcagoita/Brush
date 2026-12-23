@@ -35,6 +35,9 @@ interface Kept {
 function plan(task: Task, kept: Kept): { remove: boolean; countOn?: string } | null {
   // A keepsake was never brushed; it lives and goes with its day.
   if (!task.done || task.kind === 'keepsake') { return null; }
+  // KAN-644: the server no longer checks the date. A task whose date can't be
+  // read is left as it is, and stops nothing else.
+  if (task.completedAt && typeof task.completedAt.toDate !== 'function') { return null; }
   const brushedOn = task.completedAt ? localDateISO(task.completedAt.toDate()) : undefined;
   const countOn = task.countedOn ? undefined : brushedOn;
   const needed = (!!task.tripId && kept.trips.has(task.tripId)) || (!!task.outingId && kept.days.has(task.outingId));

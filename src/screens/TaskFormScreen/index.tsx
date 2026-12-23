@@ -568,6 +568,9 @@ export default function TaskFormScreen() {
         // side that's turning off — updateDoc merges, it never clears a
         // field just because the new payload omits it.
         const updateData: Record<string, unknown> = { ...payload };
+        // KAN-644: an edit never says whether the task is done. Only a brush or
+        // an undo does, or a stale edit would un-brush it.
+        delete updateData.done;
         if (isBirthday) {
           updateData.poi = deleteField();
           updateData.storeSubtype = deleteField();
