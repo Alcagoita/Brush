@@ -103,5 +103,9 @@
             android:scheme="wear" />
         </intent-filter>
       </service>
+      <!-- KAN-637: small icon of the location service's notification. -->
+      <meta-data
+        android:name="expo.modules.location.foreground_service_icon"
+        android:resource="@drawable/ic_notification" />
     </application>
 </manifest>

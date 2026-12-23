@@ -144,8 +144,10 @@ reviews:
 
     - path: "src/services/**"
       instructions: >
-        Location is foreground-only: flag any request for background or 'always'
-        permission and any native geofence. Position comes from the proximity
+        Location needs only "while using the app": flag any request for background
+        or 'always' permission and any native geofence. Watching runs while the app
+        is running, on screen or off it (on Android through the location service and
+        its quiet notification, KAN-637), and stops when the app is killed. Position comes from the proximity
         engine's settled search (getLastSearchCoords()); flag new location watchers
         or polls. Coarse accuracy is the default and the app never raises it by
         itself. Firebase and network calls handle errors at system boundaries.

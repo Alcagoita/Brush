@@ -1,0 +1,36 @@
+diff --git a/node_modules/expo-location/android/src/main/java/expo/modules/location/LocationModule.kt b/node_modules/expo-location/android/src/main/java/expo/modules/location/LocationModule.kt
+index 04171f2..4089b4e 100644
+--- a/node_modules/expo-location/android/src/main/java/expo/modules/location/LocationModule.kt
++++ b/node_modules/expo-location/android/src/main/java/expo/modules/location/LocationModule.kt
+@@ -324,7 +324,11 @@ class LocationModule : Module(), LifecycleEventListener, SensorEventListener, Ac
+       if (!shouldUseForegroundService && isMissingBackgroundPermissions()) {
+         throw LocationBackgroundUnauthorizedException()
+       }
+-      if (!AppForegroundedSingleton.isForegrounded && options.foregroundService != null) {
++      // Brush (KAN-637): a task already running may be reconfigured off screen, so the
++      // high-accuracy window can end there. Its notification is only touched on screen.
++      if (!AppForegroundedSingleton.isForegrounded && options.foregroundService != null &&
++        !mTaskManager.taskHasConsumerOfClass(taskName, LocationTaskConsumer::class.java)
++      ) {
+         throw ForegroundServiceStartNotAllowedException()
+       }
+ 
+diff --git a/node_modules/expo-location/android/src/main/java/expo/modules/location/services/LocationTaskService.kt b/node_modules/expo-location/android/src/main/java/expo/modules/location/services/LocationTaskService.kt
+index 0019485..8c63fc5 100644
+--- a/node_modules/expo-location/android/src/main/java/expo/modules/location/services/LocationTaskService.kt
++++ b/node_modules/expo-location/android/src/main/java/expo/modules/location/services/LocationTaskService.kt
+@@ -117,8 +117,12 @@ class LocationTaskService : Service() {
+     val appName = applicationInfo.loadLabel(packageManager).toString()
+     var channel = notificationManager.getNotificationChannel(id)
+     if (channel == null) {
+-      channel = NotificationChannel(id, appName, NotificationManager.IMPORTANCE_LOW)
+-      channel.description = "Background location notification channel"
++      // Brush (KAN-637): a name the user can recognise in Android settings, and no badge.
++      val nameId = resources.getIdentifier("brush_watch_channel", "string", packageName)
++      val descriptionId = resources.getIdentifier("brush_watch_channel_description", "string", packageName)
++      channel = NotificationChannel(id, if (nameId != 0) getString(nameId) else appName, NotificationManager.IMPORTANCE_LOW)
++      channel.description = if (descriptionId != 0) getString(descriptionId) else "Background location notification channel"
++      channel.setShowBadge(false)
+       notificationManager.createNotificationChannel(channel)
+     }
+   }
