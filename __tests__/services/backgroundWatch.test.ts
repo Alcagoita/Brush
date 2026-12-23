@@ -11,6 +11,7 @@ const mockWatch = jest.fn();
 const mockStartService = jest.fn();
 const mockStopService = jest.fn();
 const mockHasStarted = jest.fn();
+const mockHasServices = jest.fn();
 
 jest.mock('expo-location', () => ({
   Accuracy: { Low: 2, Balanced: 3, High: 4 },
@@ -18,6 +19,7 @@ jest.mock('expo-location', () => ({
   startLocationUpdatesAsync: (...args: unknown[]) => mockStartService(...args),
   stopLocationUpdatesAsync: (...args: unknown[]) => mockStopService(...args),
   hasStartedLocationUpdatesAsync: (...args: unknown[]) => mockHasStarted(...args),
+  hasServicesEnabledAsync: () => mockHasServices(),
 }));
 
 type Geolocation = typeof import('../../src/services/geolocation');
@@ -34,6 +36,7 @@ beforeEach(() => {
   mockStartService.mockResolvedValue(undefined);
   mockStopService.mockResolvedValue(undefined);
   mockHasStarted.mockResolvedValue(true);
+  mockHasServices.mockResolvedValue(true);
   jest.isolateModules(() => { geo = require('../../src/services/geolocation'); });
 });
 
@@ -129,15 +132,21 @@ describe('which source runs', () => {
 });
 
 describe('high accuracy and the service', () => {
-  it('says when the window ends, then drops the words when it closes', async () => {
+  const until = new Date(2026, 11, 23, 18, 0).getTime();
+
+  it('asks for a finer request that ends by itself, over the usual one', async () => {
     geo.setTrackingKeptInBackground(true);
     geo.startTracking(jest.fn());
     await flush();
-    geo.setTrackingAccuracy('fine', new Date(2026, 11, 23, 18, 0).getTime());
+    geo.setTrackingAccuracy('fine', until);
     await flush();
 
     expect(mockStartService).toHaveBeenLastCalledWith('brush-watch', expect.objectContaining({
-      accuracy: 4,
+      accuracy: 3,
+      brushBoostUntil: until,
+      brushBoostAccuracy: 4,
+      brushBoostDistance: 25,
+      brushBoostInterval: 8_000,
       foregroundService: expect.objectContaining({
         notificationBody: expect.stringMatching(/^Looking more closely until .*(18|6)/),
       }),
@@ -145,10 +154,89 @@ describe('high accuracy and the service', () => {
 
     geo.setTrackingAccuracy('coarse');
     await flush();
-    expect(mockStartService).toHaveBeenLastCalledWith('brush-watch', expect.objectContaining({
-      accuracy: 3,
-      foregroundService: expect.objectContaining({ notificationBody: '' }),
-    }));
+    const [, options] = mockStartService.mock.calls[mockStartService.mock.calls.length - 1];
+    expect(options).not.toHaveProperty('brushBoostUntil');
+    expect(options.foregroundService.notificationBody).toBe('');
+  });
+});
+
+describe('when the service cannot start', () => {
+  beforeEach(() => { jest.spyOn(console, 'warn').mockImplementation(() => {}); });
+
+  it('is not counted as running while location is off, and is tried again', async () => {
+    mockHasServices.mockResolvedValue(false);
+    geo.setTrackingKeptInBackground(true);
+    geo.startTracking(jest.fn());
+    await flush();
+    expect(mockStartService).not.toHaveBeenCalled();
+    expect(geo.isWatchingInBackground()).toBe(false);
+
+    mockHasServices.mockResolvedValue(true);
+    geo.startTracking(jest.fn());
+    await flush();
+    expect(mockStartService).toHaveBeenCalledTimes(1);
+    expect(geo.isWatchingInBackground()).toBe(true);
+  });
+
+  it('takes the stand-in watcher down when the app leaves the screen', async () => {
+    mockStartService.mockRejectedValue(new Error('not allowed'));
+    geo.setTrackingKeptInBackground(true);
+    geo.startTracking(jest.fn());
+    await flush();
+    geo.pauseTrackingOffScreen();
+
+    expect(mockRemove).toHaveBeenCalled();
+  });
+
+  it('adds no watcher when it fails after the app has left the screen', async () => {
+    let refuse: (error: Error) => void = () => {};
+    mockStartService.mockReturnValue(new Promise((_, reject) => { refuse = reject; }));
+    geo.setTrackingKeptInBackground(true);
+    geo.startTracking(jest.fn());
+    await flush();
+    geo.pauseTrackingOffScreen();
+    refuse(new Error('not allowed'));
+    await flush();
+
+    expect(mockWatch).not.toHaveBeenCalled();
+  });
+});
+
+describe('leaving the service', () => {
+  const running = async (onLocation = jest.fn()) => {
+    geo.setTrackingKeptInBackground(true);
+    geo.startTracking(onLocation);
+    await flush();
+  };
+
+  it('starts the watcher only once the service has stopped', async () => {
+    let stopped: () => void = () => {};
+    mockStopService.mockReturnValue(new Promise<void>(resolve => { stopped = resolve; }));
+    await running();
+    geo.setTrackingKeptInBackground(false);
+    await flush();
+
+    expect(mockWatch).not.toHaveBeenCalled();
+    expect(geo.isWatchingInBackground()).toBe(true);
+
+    stopped();
+    await flush();
+    expect(mockWatch).toHaveBeenCalledTimes(1);
+    expect(geo.isWatchingInBackground()).toBe(false);
+  });
+
+  it('ignores a service that would not stop, and asks again', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockStopService.mockRejectedValue(new Error('busy'));
+    const onLocation = jest.fn();
+    await running(onLocation);
+    geo.setTrackingKeptInBackground(false);
+    await flush();
+    await geo.deliverBackgroundFix([fix] as never);
+    await flush();
+
+    expect(onLocation).not.toHaveBeenCalled();
+    expect(mockStopService).toHaveBeenCalledTimes(2);
   });
 });
 

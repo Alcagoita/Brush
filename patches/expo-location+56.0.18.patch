@@ -15,6 +15,37 @@ index 04171f2..4089b4e 100644
          throw ForegroundServiceStartNotAllowedException()
        }
  
+diff --git a/node_modules/expo-location/android/src/main/java/expo/modules/location/records/LocationArguments.kt b/node_modules/expo-location/android/src/main/java/expo/modules/location/records/LocationArguments.kt
+index 594ba75..6a4fdf6 100644
+--- a/node_modules/expo-location/android/src/main/java/expo/modules/location/records/LocationArguments.kt
++++ b/node_modules/expo-location/android/src/main/java/expo/modules/location/records/LocationArguments.kt
+@@ -62,7 +62,12 @@ internal class LocationTaskOptions(
+   @Field var deferredUpdatesDistance: Float? = 0f,
+   @Field var deferredUpdatesInterval: Float? = 0f,
+   @Field var deferredUpdatesTimeout: Float? = null,
+-  @Field var foregroundService: LocationTaskServiceOptions? = null
++  @Field var foregroundService: LocationTaskServiceOptions? = null,
++  // Brush (KAN-637): a finer request that ends by itself at this time (epoch ms).
++  @Field var brushBoostUntil: Double? = null,
++  @Field var brushBoostAccuracy: Int? = null,
++  @Field var brushBoostDistance: Int? = null,
++  @Field var brushBoostInterval: Long? = null
+ ) : LocationOptions() {
+   internal fun toMutableMap(): MutableMap<String, Any?> = mutableMapOf<String, Any?>(
+     "accuracy" to accuracy,
+@@ -76,6 +81,12 @@ internal class LocationTaskOptions(
+     foregroundService?.let {
+       this["foregroundService"] = it.toMutableMap()
+     }
++    brushBoostUntil?.let {
++      this["brushBoostUntil"] = it
++      this["brushBoostAccuracy"] = brushBoostAccuracy
++      this["brushBoostDistance"] = brushBoostDistance
++      this["brushBoostInterval"] = brushBoostInterval
++    }
+   }
+ }
+ 
 diff --git a/node_modules/expo-location/android/src/main/java/expo/modules/location/services/LocationTaskService.kt b/node_modules/expo-location/android/src/main/java/expo/modules/location/services/LocationTaskService.kt
 index 0019485..8c63fc5 100644
 --- a/node_modules/expo-location/android/src/main/java/expo/modules/location/services/LocationTaskService.kt
@@ -34,3 +65,66 @@ index 0019485..8c63fc5 100644
        notificationManager.createNotificationChannel(channel)
      }
    }
+diff --git a/node_modules/expo-location/android/src/main/java/expo/modules/location/taskConsumers/LocationTaskConsumer.kt b/node_modules/expo-location/android/src/main/java/expo/modules/location/taskConsumers/LocationTaskConsumer.kt
+index b4f6c06..bc380b2 100644
+--- a/node_modules/expo-location/android/src/main/java/expo/modules/location/taskConsumers/LocationTaskConsumer.kt
++++ b/node_modules/expo-location/android/src/main/java/expo/modules/location/taskConsumers/LocationTaskConsumer.kt
+@@ -11,9 +11,11 @@ import android.location.Location
+ import android.os.Build
+ import android.os.Bundle
+ import android.os.IBinder
++import android.os.Looper
+ import android.os.PersistableBundle
+ import android.util.Log
+ import com.google.android.gms.location.FusedLocationProviderClient
++import com.google.android.gms.location.LocationCallback
+ import com.google.android.gms.location.LocationRequest
+ import com.google.android.gms.location.LocationResult
+ import com.google.android.gms.location.LocationServices
+@@ -38,6 +40,8 @@ class LocationTaskConsumer(context: Context, taskManagerUtils: TaskManagerUtilsI
+   private var mPendingIntent: PendingIntent? = null
+   private var mService: LocationTaskService? = null
+   private var mLocationRequest: LocationRequest? = null
++  // Brush (KAN-637): the high-accuracy window's own request.
++  private var mBoostCallback: LocationCallback? = null
+   private var mLastReportedLocation: Location? = null
+   private var mDeferredDistance = 0.0
+   private val mDeferredLocations: MutableList<Location> = ArrayList()
+@@ -161,12 +165,37 @@ class LocationTaskConsumer(context: Context, taskManagerUtils: TaskManagerUtilsI
+ 
+     try {
+       mLocationClient.requestLocationUpdates(locationRequest, intent)
++      startBoost(task)
+     } catch (e: SecurityException) {
+       Log.w(TAG, "Location request has been rejected.", e)
+     }
+   }
+ 
++  // Brush (KAN-637): Android itself removes this request when its time is up, so
++  // the finer watching ends even while no app code runs.
++  private fun startBoost(task: TaskInterface) {
++    val until = (task.options["brushBoostUntil"] as? Number)?.toLong() ?: return
++    val left = until - System.currentTimeMillis()
++    if (left <= 0) return
++    val options = HashMap<String, Any?>(task.options)
++    options["accuracy"] = (task.options["brushBoostAccuracy"] as? Number)?.toInt()
++    options["distanceInterval"] = (task.options["brushBoostDistance"] as? Number)?.toInt()
++    options["timeInterval"] = (task.options["brushBoostInterval"] as? Number)?.toLong()
++    val request = LocationRequest.Builder(LocationHelpers.prepareLocationRequest(LocationOptions(options)))
++      .setDurationMillis(left)
++      .build()
++    val callback = object : LocationCallback() {
++      override fun onLocationResult(result: LocationResult) {
++        handleLocationUpdate(result.locations)
++      }
++    }
++    mBoostCallback = callback
++    mLocationClient.requestLocationUpdates(request, callback, Looper.getMainLooper())
++  }
++
+   private fun stopLocationUpdates() {
++    mBoostCallback?.let { mLocationClient.removeLocationUpdates(it) }
++    mBoostCallback = null
+     mPendingIntent?.let {
+       mLocationClient.removeLocationUpdates(it)
+       it.cancel()

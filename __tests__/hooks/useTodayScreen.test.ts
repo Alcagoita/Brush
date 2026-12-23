@@ -648,7 +648,7 @@ describe('useTodayScreen — high-accuracy window restored at start (KAN-521)', 
     ['the old on/off switch', { highAccuracy: true }],
   ])('never sets fine when the window is %s', async (_label, preferences) => {
     await start(preferences);
-    expect(mockSetTrackingAccuracy).not.toHaveBeenCalledWith('fine', expect.anything());
+    expect(mockSetTrackingAccuracy.mock.calls.map(([mode]) => mode)).not.toContain('fine');
     expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('coarse');
   });
 
@@ -664,7 +664,7 @@ describe('useTodayScreen — high-accuracy window restored at start (KAN-521)', 
 
     await act(async () => { resolveTrips([]); });
 
-    expect(mockSetTrackingAccuracy).not.toHaveBeenCalledWith('fine', expect.anything());
+    expect(mockSetTrackingAccuracy.mock.calls.map(([mode]) => mode)).not.toContain('fine');
   });
 });
 

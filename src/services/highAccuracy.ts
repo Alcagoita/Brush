@@ -90,7 +90,10 @@ function showForOpenWindow(): Promise<void> {
   const until = openUntil;
   if (!uid || until == null) { return Promise.resolve(); }
   if (isWatchingInBackground?.()) { return cancelHighAccuracyNotification(); }
-  return showHighAccuracyNotification(uid, until, () => openUntil === until && openUid === uid);
+  // Asked again around the post: the service may start while it is in flight.
+  return showHighAccuracyNotification(
+    uid, until, () => openUntil === until && openUid === uid && !isWatchingInBackground?.(),
+  );
 }
 
 /** Puts the app in the state `until` describes. Storage and notification are the callers'. */

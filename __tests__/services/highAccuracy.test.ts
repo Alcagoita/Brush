@@ -241,7 +241,7 @@ describe('start-up', () => {
 
   it('never goes fine from an ended window, and clears it', () => {
     restoreHighAccuracyWindow('u1', NOW - 1);
-    expect(mockSetTrackingAccuracy).not.toHaveBeenCalledWith('fine', expect.anything());
+    expect(mockSetTrackingAccuracy.mock.calls.map(([mode]) => mode)).not.toContain('fine');
     expectEnded();
     expect(mockSave).toHaveBeenCalledWith('u1', null);
   });
@@ -255,6 +255,14 @@ describe('while the location service runs (KAN-637)', () => {
 
     expect(mockDisplay).not.toHaveBeenCalled();
     expect(mockCancel).toHaveBeenCalledWith(NOTIF_ID_HIGH_ACCURACY);
+  });
+
+  it('posts nothing when the service starts while its channel is being made', async () => {
+    mockCreateChannel.mockImplementationOnce(async () => { mockWatching.mockReturnValue(true); });
+    openHighAccuracyWindow('u1');
+    await flush();
+
+    expect(mockDisplay).not.toHaveBeenCalled();
   });
 
   it('takes its own down when the service starts, and puts it back when it stops', async () => {

@@ -133,6 +133,9 @@ let watchSubscription: Location.LocationSubscription | null = null;
  *  while watchPositionAsync is still pending and there is no subscription yet. */
 let trackingWanted = false;
 
+/** False from the moment the app leaves the screen: no watcher runs there. */
+let onScreen = true;
+
 /**
  * Guard incremented every time the watcher is started or stopped. The .then()
  * handler captures the value at call time and discards the subscription if the
@@ -187,8 +190,11 @@ export const BACKGROUND_WATCH_TASK = 'brush-watch';
 /** Set from the Nearby nudges setting: with nudges off there is nothing to look for off screen. */
 let keptInBackground = false;
 
-/** What the service was last given; null when this run of the app hasn't started it. */
+/** What the service was last given; null when this run of the app has none running. */
 let serviceKey: string | null = null;
+
+/** True from asking Android to start the service until it confirms a stop. */
+let serviceMayRun = false;
 
 /** Starts and stops run one after another: they are slow and must not cross. */
 let serviceQueue: Promise<void> = Promise.resolve();
@@ -216,15 +222,28 @@ function setServiceKey(key: string | null): void {
   if (changed) { watchChangeListeners.forEach(listener => listener()); }
 }
 
+/**
+ * A high-accuracy window is an extra request with its own end, kept by Android:
+ * app timers stop off screen, so nothing here can be relied on to close it.
+ */
 function serviceOptions(): Location.LocationTaskOptions {
+  const boost = currentAccuracyMode === 'fine' && windowEnd != null;
+  const base = !boost
+    ? watchOptions()
+    : batterySaver ? SAVER_ACCURACY_OPTIONS : COARSE_ACCURACY_OPTIONS;
   return {
-    ...watchOptions(),
+    ...base,
+    // Read by our patch of expo-location; not part of its types.
+    ...(boost ? {
+      brushBoostUntil:    windowEnd,
+      brushBoostAccuracy: FINE_ACCURACY_OPTIONS.accuracy,
+      brushBoostDistance: FINE_ACCURACY_OPTIONS.distanceInterval,
+      brushBoostInterval: FINE_ACCURACY_OPTIONS.timeInterval,
+    } : null),
     foregroundService: {
       notificationTitle: COPY.backgroundWatch.title,
       // Says when it ends: the text is not rewritten while the app is off screen.
-      notificationBody: currentAccuracyMode === 'fine' && windowEnd != null
-        ? COPY.backgroundWatch.closelyUntil(formatClockTime(windowEnd))
-        : '',
+      notificationBody: boost ? COPY.backgroundWatch.closelyUntil(formatClockTime(windowEnd as number)) : '',
       // Swiping the app away stops the watching.
       killServiceOnDestroy: true,
     },
@@ -241,13 +260,17 @@ function startService(): void {
     if (!trackingWanted || !usesService()) { return; }
     const options = serviceOptions();
     const key = JSON.stringify(options);
-    if (key === serviceKey) { return; }
+    if (key === serviceKey || (serviceKey === null && !onScreen)) { return; }
+    // With location off the library registers the task but asks for nothing:
+    // don't count it, so the next return to the screen tries again.
+    if (!(await Location.hasServicesEnabledAsync())) { throw new Error('location is off'); }
+    serviceMayRun = true;
     await Location.startLocationUpdatesAsync(BACKGROUND_WATCH_TASK, options);
     setServiceKey(key);
   }).catch(error => {
     console.warn('[geolocation] location service failed', error);
-    // Without it, still look while on screen.
-    if (serviceKey === null && trackingWanted) { stopWatcher(); startWatcher(); }
+    // Without it, still look while on screen. The watcher also reports location being off.
+    if (serviceKey === null && trackingWanted && onScreen) { stopWatcher(); startWatcher(); }
   });
 }
 
@@ -255,12 +278,24 @@ function stopService(): void {
   if (Platform.OS !== 'android') { return; }
   serviceQueue = serviceQueue.then(async () => {
     if (trackingWanted && usesService()) { return; } // wanted again meanwhile
-    setServiceKey(null);
     // Asked of Android, not of us: an earlier run of the app may have left it on.
     if (await Location.hasStartedLocationUpdatesAsync(BACKGROUND_WATCH_TASK)) {
       await Location.stopLocationUpdatesAsync(BACKGROUND_WATCH_TASK);
     }
+    // Only once Android has stopped it: until then its notification is still up.
+    serviceMayRun = false;
+    setServiceKey(null);
   }).catch(error => console.warn('[geolocation] location service stop failed', error));
+}
+
+/** Starts the watcher once any service stop asked for before it has finished. */
+function startWatcherAfterService(): void {
+  if (!serviceMayRun) { startWatcher(); return; }
+  // Any later start or stop moves the generation on and cancels this one.
+  const generation = _trackingGeneration;
+  serviceQueue = serviceQueue.then(() => {
+    if (generation === _trackingGeneration && trackingWanted && onScreen) { startWatcher(); }
+  });
 }
 
 /** Makes the running source match what is wanted. */
@@ -269,9 +304,9 @@ function applySource(): void {
     stopWatcher();
     startService();
   } else {
-    stopService();
     stopWatcher();
-    startWatcher();
+    stopService();
+    if (onScreen) { startWatcherAfterService(); }
   }
 }
 
@@ -280,8 +315,9 @@ export async function deliverBackgroundFix(
   positions: Location.LocationObject[] | undefined,
   error?: { message: string } | null,
 ): Promise<void> {
-  // Nobody to tell: the app was closed and only the service came back.
-  if (!trackingWanted || !currentLocationCallback) { stopService(); return; }
+  // Nobody to tell (the app was closed and only the service came back), or a
+  // service that should be gone: drop the fix and ask for the stop again.
+  if (!trackingWanted || !currentLocationCallback || !usesService()) { stopService(); return; }
   if (error) { currentErrorCallback(new Error(error.message)); return; }
   const position = positions?.[positions.length - 1];
   if (position) { await currentLocationCallback(toCoordinates(position)); }
@@ -304,6 +340,7 @@ export function startTracking(
   currentLocationCallback = onLocation;
   currentErrorCallback    = onError;
   trackingWanted = true;
+  onScreen = true;
   applySource();
 }
 
@@ -319,7 +356,9 @@ export function stopTracking(): void {
 
 /** The app left the screen: the watcher stops, the service carries on. */
 export function pauseTrackingOffScreen(): void {
-  if (!usesService()) { stopTracking(); }
+  onScreen = false;
+  if (!usesService()) { stopTracking(); return; }
+  stopWatcher(); // the one that stands in when the service could not start
 }
 
 /** KAN-637 — whether to keep looking off screen (Nearby nudges). */

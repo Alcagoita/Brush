@@ -36,6 +36,7 @@ import {
   getUserPreferences,
   updateUserPreferences,
 } from '../services/firestore';
+import { updateNotifNearbyEnabled } from '../services/proximity';
 import { scheduleEodReminder } from '../services/notifications';
 import {
   BellIcon,
@@ -221,10 +222,14 @@ export default function NotificationPreferencesScreen() {
 
   const handleProximityToggle = useCallback(async (value: boolean) => {
     setPrefs(p => ({ ...p, notif_nearby_enabled: value }));
+    // Now, not after the write: off must stop the watching at once, and offline
+    // the write only resolves when the server has it.
+    updateNotifNearbyEnabled(value);
     try {
       await updateUserPreferences(uid, { notif_nearby_enabled: value });
     } catch {
       setPrefs(p => ({ ...p, notif_nearby_enabled: !value }));
+      updateNotifNearbyEnabled(!value);
     }
   }, [uid]);
 
