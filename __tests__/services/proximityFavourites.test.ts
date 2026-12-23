@@ -89,6 +89,7 @@ jest.mock('../../src/constants/copy', () => ({
     notification: {
       proximityTitle: (label: string) => `You're near ${label}`,
       proximityBody:  (count: number) => `${count} task(s) nearby`,
+      placesTitle:    (count: number) => `You're close to ${count} places`,
     },
     offline: { genericBanner: '', uncoveredAreaToast: '' },
     poiCatalog: new Proxy({}, { get: (_t, key) => String(key) }),

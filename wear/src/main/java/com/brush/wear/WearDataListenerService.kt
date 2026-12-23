@@ -82,7 +82,8 @@ class WearDataListenerService : WearableListenerService() {
 
             showWatchNotification(
                 title = title,
-                text  = "You're $distance from $placeName",
+                // No distance: the phone sends the text ready to show.
+                text  = if (distance.isEmpty()) placeName else "You're $distance from $placeName",
             )
         } catch (e: Exception) {
             android.util.Log.w("WearDataListenerService", "Bad proximity alert payload: ${e.message}")
