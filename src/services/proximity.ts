@@ -241,18 +241,22 @@ export function getLastPoiSearchState(): { source: PoiSearchSource | null; cover
   };
 }
 
-/** KAN-625 — the orange hero cards at the last tick, each with the tasks it can solve. */
-let _cardsAtHand = new Map<string, string[]>();
+/**
+ * KAN-625 — hero cards still on screen that a notification has already covered,
+ * each with its tasks. A card held back (quiet hours, nudges off) is not here,
+ * so it can still alert.
+ */
+let _toldCards = new Map<string, string[]>();
 
 /** Every POI type with ≥1 place within NEARBY_RADIUS_M from the last search —
  *  the same set NearbyCard's hero+grey lists are built from (KAN-279). */
 let _lastAllPlaces: PlacesMap = {};
 
 /**
- * Tasks that have already been named in a notification today. The task list in
- * memory can be older than the saved poiAlertSeenDate, so it is kept here too.
+ * Task id → the day it was last named in a notification. The task list in memory
+ * can be older than the saved poiAlertSeenDate, and that save can fail.
  */
-const _alertedTodayTasks = new Set<string>();
+const _taskAlertedOn = new Map<string, string>();
 
 /** Guards against concurrent search calls. */
 let _isSearching = false;
@@ -379,14 +383,6 @@ function taskFitsPlace(task: Task, place: NearbyPlace): boolean {
     storeTaskMatchesPlaceName(task, place) &&
     financialServiceTaskMatchesPlace(task, place) &&
     brandTaskMatchesPlace(task, place);
-}
-
-/** The user walked away from the cards: forget them, so coming back counts as new. */
-function releaseCardsAtHand(): void {
-  for (const taskIds of _cardsAtHand.values()) {
-    taskIds.forEach(id => _alertedTodayTasks.delete(id));
-  }
-  _cardsAtHand = new Map();
 }
 
 /** Restaurant and store cards are one per task, every other card one per type. */
@@ -527,7 +523,12 @@ async function fireNotification(title: string, body: string): Promise<void> {
 function nearbyAlertText(
   cards: Array<{ entry: NearbyHeroEntry; tasks: Task[] }>,
 ): { title: string; body: string } {
-  const placeCount = new Set(cards.map(card => card.entry.places[0].placeId)).size;
+  // By name and spot, not placeId: the offline cache gives one venue a different
+  // id under each place type.
+  const placeCount = new Set(cards.map(card => {
+    const { name, lat, lng } = card.entry.places[0];
+    return `${name.toLowerCase()}|${lat.toFixed(4)}|${lng.toFixed(4)}`;
+  })).size;
   if (placeCount === 1) {
     const taskCount = new Set(cards.flatMap(card => card.tasks.map(task => task.id))).size;
     return {
@@ -735,12 +736,15 @@ function publishPlaceContext(lat: number, lng: number, tasks: Task[]): void {
  * KAN-515 — inside a centre no outdoor hero counts, on every tick including
  * the ones that end early (offline under the roof is the usual case). Dwell
  * clocks started outside are dropped so they can't fire on the way out, and
- * the hero cards held from outside are released the same way walking away
- * releases them, so their alert can fire again after the visit.
+ * the hero cards held from outside are released, so their alert can fire again
+ * after the visit.
  */
 function enterCentreQuiet(): void {
   geofenceEntryTimes.clear();
-  releaseCardsAtHand();
+  for (const taskIds of _toldCards.values()) {
+    taskIds.forEach(id => _taskAlertedOn.delete(id));
+  }
+  _toldCards.clear();
 }
 
 /** KAN-515 — the tasks from the latest tick, for the inventory-change re-check below. */
@@ -877,7 +881,7 @@ async function runProximitySearch(
 
     if (uniquePoiTypes.length === 0) {
       publishPlaceContext(coords.lat, coords.lng, tasks);
-      _cardsAtHand = new Map();
+      _toldCards.clear();
       _lastAllPlaces = {};
       // No undone POI tasks left to prompt for — nothing to fire, just
       // clear any in-progress dwell tracking.
@@ -1277,26 +1281,30 @@ function processProximityTick(
     .filter(card => card.tasks.length > 0);
 
   const today = todayISO();
-  const notAlerted = (task: Task) => task.poiAlertSeenDate !== today && !_alertedTodayTasks.has(task.id);
-  const newCardToTell = cards.some(card => !_cardsAtHand.has(card.key) && card.tasks.some(notAlerted));
-  if (newCardToTell && notifNearbyEnabled && !isQuietHours()) {
+  const notAlerted = (task: Task) =>
+    task.poiAlertSeenDate !== today && _taskAlertedOn.get(task.id) !== today;
+  const newCardToTell = cards.some(card => !_toldCards.has(card.key) && card.tasks.some(notAlerted));
+  const tell = newCardToTell && notifNearbyEnabled && !isQuietHours();
+  if (tell) {
     // Everything named is marked, not only what is new.
-    const named = cards.flatMap(card => card.tasks).filter(notAlerted).map(task => task.id);
-    named.forEach(id => _alertedTodayTasks.add(id));
+    const named = cards.flatMap(card => card.tasks).filter(notAlerted);
+    named.forEach(task => _taskAlertedOn.set(task.id, today));
     const { title, body } = nearbyAlertText(cards);
     fireNotification(title, body).catch(err =>
       reportProximityError('notification failed', err),
     );
-    markAllPoiAlertsSeen(uid, named, today).catch(err =>
-      reportProximityError('markAllPoiAlertsSeen failed', err),
-    );
+    // One save per place type: a task that no longer exists must not stop the
+    // other types' tasks from being marked.
+    for (const poiType of new Set(named.map(task => task.poi))) {
+      const ids = named.filter(task => task.poi === poiType).map(task => task.id);
+      markAllPoiAlertsSeen(uid, ids, today).catch(err =>
+        reportProximityError('markAllPoiAlertsSeen failed', err),
+      );
+    }
   }
-
-  if (cards.length === 0) {
-    releaseCardsAtHand();
-  } else {
-    _cardsAtHand = new Map(cards.map(card => [card.key, card.tasks.map(task => task.id)]));
-  }
+  _toldCards = new Map(cards
+    .filter(card => tell || _toldCards.has(card.key))
+    .map(card => [card.key, card.tasks.map(task => task.id)]));
   _lastAllPlaces = allPlaces;
   _lastSearchCoords = { lat: coords.lat, lng: coords.lng };
   onUpdate(heroType, heroPlace, allPlaces);
@@ -1359,7 +1367,7 @@ export async function runProximitySearchOrReuseSnapshot(
     // Nothing to search for — settle immediately without even a position
     // fix (runProximitySearch always takes one first, needed for its
     // other callers, but this entry point has no use for it here).
-    _cardsAtHand = new Map();
+    _toldCards.clear();
     _lastAllPlaces = {};
     onUpdate(null, null, {});
     return;
@@ -1428,12 +1436,12 @@ export function clearFirstPlacesState(): void {
 }
 
 export function resetProximityState(): void {
-  _cardsAtHand            = new Map();
+  _toldCards.clear();
   _lastAllPlaces          = {};
   _lastSearchCoords       = null;
   _isSearching            = false;
   _endSearch();
-  _alertedTodayTasks.clear();
+  _taskAlertedOn.clear();
   _pendingQueue   = [];
   _netInfoUnsubscribe?.();
   _netInfoUnsubscribe = null;

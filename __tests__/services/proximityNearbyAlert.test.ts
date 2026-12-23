@@ -60,7 +60,8 @@ jest.mock('../../src/services/firestore', () => ({
 
 jest.mock('../../src/services/notifications', () => ({ fireExitPrompt: jest.fn() }));
 jest.mock('../../src/native/WearNotificationModule', () => null);
-jest.mock('../../src/utils/date', () => ({ todayISO: () => '2026-06-27' }));
+const mockToday = jest.fn(() => '2026-06-27');
+jest.mock('../../src/utils/date', () => ({ todayISO: () => mockToday() }));
 
 import { runProximitySearch, resetProximityState, updateNotifNearbyEnabled } from '../../src/services/proximity';
 import type { Task } from '../../src/types';
@@ -99,6 +100,7 @@ describe('the nearby alert (KAN-625)', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     resetProximityState();
+    mockToday.mockReturnValue('2026-06-27');
     updateNotifNearbyEnabled(true);
     hour = jest.spyOn(Date.prototype, 'getHours').mockReturnValue(12);
     mockGetCurrentPositionAsync.mockResolvedValue({
@@ -115,7 +117,8 @@ describe('the nearby alert (KAN-625)', () => {
     expect(shown()).toEqual([
       { id: 'nearby-places', title: "You're close to 2 places", body: 'Restaurant · Pharmacy' },
     ]);
-    expect(mockMarkAll).toHaveBeenCalledWith('uid-1', ['r', 'p'], '2026-06-27');
+    expect(mockMarkAll).toHaveBeenCalledWith('uid-1', ['r'], '2026-06-27');
+    expect(mockMarkAll).toHaveBeenCalledWith('uid-1', ['p'], '2026-06-27');
   });
 
   it('keeps the one-place wording, counting every task it solves', async () => {
@@ -155,6 +158,42 @@ describe('the nearby alert (KAN-625)', () => {
     await tick([food, chemist], bothNear);
 
     expect(shown()).toHaveLength(1);
+  });
+
+  it('counts one venue once when each type gives it a different id', async () => {
+    await tick([food, chemist], {
+      restaurant: [{ ...place('row-1', 20), name: 'Corner Shop' }],
+      pharmacy: [{ ...place('row-2', 20), name: 'Corner Shop' }],
+    });
+
+    expect(shown()[0].title).toBe("You're near a Restaurant");
+  });
+
+  it('alerts a card held back by quiet hours once they end', async () => {
+    hour.mockReturnValue(7);
+    await tick([food, chemist], bothNear);
+    hour.mockReturnValue(8);
+    await tick([food, chemist], { pharmacy: [place('pharm', 60)] });
+
+    expect(shown().map(n => n.title)).toEqual(["You're near a Pharmacy"]);
+  });
+
+  it('does not name a task twice in a day, even after walking away', async () => {
+    await tick([food, chemist], bothNear);
+    await tick([food, chemist], { pharmacy: [place('pharm', 60)] });
+    await tick([food, chemist], {});
+    await tick([food, chemist], bothNear);
+
+    expect(shown()).toHaveLength(1);
+  });
+
+  it('can name a task again on a later day', async () => {
+    await tick([food, chemist], bothNear);
+    await tick([food, chemist], { pharmacy: [place('pharm', 60)] });
+    mockToday.mockReturnValue('2026-06-28');
+    await tick([food, chemist], bothNear);
+
+    expect(shown()).toHaveLength(2);
   });
 
   it('says nothing when every task was already named today', async () => {
