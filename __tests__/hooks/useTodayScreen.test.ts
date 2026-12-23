@@ -159,6 +159,8 @@ jest.mock('../../src/services/datedTaskHandoff', () => ({
 
 const mockSetTrackingAccuracy = jest.fn();
 jest.mock('../../src/services/geolocation', () => ({
+  setTrackingKeptInBackground: jest.fn(),
+  pauseTrackingOffScreen: jest.fn(),
   requestLocationPermission: jest.fn().mockResolvedValue('granted'),
   // KAN-301 — useProximityEngine seeds the Lantern's position with one
   // low-accuracy fix on permission grant. Mocked so it resolves cleanly.
@@ -637,7 +639,7 @@ describe('useTodayScreen — high-accuracy window restored at start (KAN-521)', 
 
   it('runs the watcher at fine accuracy while the window is open', async () => {
     await start({ highAccuracyUntil: Date.now() + 600_000 });
-    expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('fine');
+    expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('fine', expect.any(Number));
   });
 
   it.each([
@@ -646,7 +648,7 @@ describe('useTodayScreen — high-accuracy window restored at start (KAN-521)', 
     ['the old on/off switch', { highAccuracy: true }],
   ])('never sets fine when the window is %s', async (_label, preferences) => {
     await start(preferences);
-    expect(mockSetTrackingAccuracy).not.toHaveBeenCalledWith('fine');
+    expect(mockSetTrackingAccuracy.mock.calls.map(([mode]) => mode)).not.toContain('fine');
     expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('coarse');
   });
 
@@ -662,7 +664,7 @@ describe('useTodayScreen — high-accuracy window restored at start (KAN-521)', 
 
     await act(async () => { resolveTrips([]); });
 
-    expect(mockSetTrackingAccuracy).not.toHaveBeenCalledWith('fine');
+    expect(mockSetTrackingAccuracy.mock.calls.map(([mode]) => mode)).not.toContain('fine');
   });
 });
 

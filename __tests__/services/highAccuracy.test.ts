@@ -6,8 +6,12 @@ import fs from 'fs';
 import path from 'path';
 
 const mockSetTrackingAccuracy = jest.fn();
+const mockWatching = jest.fn(() => false);
+let mockWatchChanged: (() => void) | null = null;
 jest.mock('../../src/services/geolocation', () => ({
   setTrackingAccuracy: (...args: unknown[]) => mockSetTrackingAccuracy(...args),
+  isWatchingInBackground: () => mockWatching(),
+  onBackgroundWatchChange: (listener: () => void) => { mockWatchChanged = listener; return () => {}; },
 }));
 const mockSave = jest.fn().mockResolvedValue(undefined);
 jest.mock('../../src/services/firestore', () => ({
@@ -53,6 +57,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockSave.mockResolvedValue(undefined);
   mockDisplayed.mockResolvedValue([]);
+  mockWatching.mockReturnValue(false);
   __resetHighAccuracyForTests();
 });
 afterEach(() => { jest.useRealTimers(); });
@@ -85,7 +90,7 @@ describe('opening', () => {
     openHighAccuracyWindow('u1');
     await flush();
 
-    expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('fine');
+    expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('fine', expect.any(Number));
     expect(mockSave).toHaveBeenCalledWith('u1', NOW + HOUR);
     expect(mockCreateChannel).toHaveBeenCalledWith(expect.objectContaining({ importance: 2, vibration: false }));
     expect(mockDisplay).toHaveBeenCalledWith(expect.objectContaining({
@@ -217,7 +222,7 @@ describe('start-up', () => {
   it('restores an open window and its notification', async () => {
     restoreHighAccuracyWindow('u1', NOW + 60_000);
     await flush();
-    expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('fine');
+    expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('fine', expect.any(Number));
     expect(mockDisplay).toHaveBeenCalled();
     expect(mockSave).not.toHaveBeenCalled();
   });
@@ -236,9 +241,45 @@ describe('start-up', () => {
 
   it('never goes fine from an ended window, and clears it', () => {
     restoreHighAccuracyWindow('u1', NOW - 1);
-    expect(mockSetTrackingAccuracy).not.toHaveBeenCalledWith('fine');
+    expect(mockSetTrackingAccuracy.mock.calls.map(([mode]) => mode)).not.toContain('fine');
     expectEnded();
     expect(mockSave).toHaveBeenCalledWith('u1', null);
+  });
+});
+
+describe('while the location service runs (KAN-637)', () => {
+  it('posts no second permanent notification', async () => {
+    mockWatching.mockReturnValue(true);
+    openHighAccuracyWindow('u1');
+    await flush();
+
+    expect(mockDisplay).not.toHaveBeenCalled();
+    expect(mockCancel).toHaveBeenCalledWith(NOTIF_ID_HIGH_ACCURACY);
+  });
+
+  it('posts nothing when the service starts while its channel is being made', async () => {
+    mockCreateChannel.mockImplementationOnce(async () => { mockWatching.mockReturnValue(true); });
+    openHighAccuracyWindow('u1');
+    await flush();
+
+    expect(mockDisplay).not.toHaveBeenCalled();
+  });
+
+  it('takes its own down when the service starts, and puts it back when it stops', async () => {
+    openHighAccuracyWindow('u1');
+    await flush();
+    jest.clearAllMocks();
+
+    mockWatching.mockReturnValue(true);
+    mockWatchChanged?.();
+    await flush();
+    expect(mockCancel).toHaveBeenCalledWith(NOTIF_ID_HIGH_ACCURACY);
+    expect(mockDisplay).not.toHaveBeenCalled();
+
+    mockWatching.mockReturnValue(false);
+    mockWatchChanged?.();
+    await flush();
+    expect(mockDisplay).toHaveBeenCalled();
   });
 });
 

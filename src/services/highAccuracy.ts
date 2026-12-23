@@ -20,7 +20,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { Platform } from 'react-native';
-import { setTrackingAccuracy } from './geolocation';
+import { setTrackingAccuracy, isWatchingInBackground, onBackgroundWatchChange } from './geolocation';
 import { setHighAccuracyUntilPref } from './firestore';
 import {
   HIGH_ACCURACY_ACTION_OFF,
@@ -77,12 +77,23 @@ export function markBatteryAnswered(): void {
   batteryAnswered = true;
 }
 
-/** Posts the notification for the window that is open now, and only while it still is. */
+/** Set once the location service's starts and stops are being followed. */
+let followingWatch = false;
+
+/**
+ * Posts the notification for the window that is open now, and only while it
+ * still is. While the location service runs, its own notification says it
+ * instead (KAN-637): never two permanent ones.
+ */
 function showForOpenWindow(): Promise<void> {
   const uid = openUid;
   const until = openUntil;
   if (!uid || until == null) { return Promise.resolve(); }
-  return showHighAccuracyNotification(uid, until, () => openUntil === until && openUid === uid);
+  if (isWatchingInBackground?.()) { return cancelHighAccuracyNotification(); }
+  // Asked again around the post: the service may start while it is in flight.
+  return showHighAccuracyNotification(
+    uid, until, () => openUntil === until && openUid === uid && !isWatchingInBackground?.(),
+  );
 }
 
 /** Puts the app in the state `until` describes. Storage and notification are the callers'. */
@@ -93,7 +104,11 @@ function apply(uid: string | null, until: number | null): void {
   // The end that was applied: never more than one window from now.
   openUntil = on ? Math.min(until as number, Date.now() + WINDOW_MS) : null;
   if (!on) { batteryAnswered = false; }
-  setTrackingAccuracy(on ? 'fine' : 'coarse');
+  if (!followingWatch && onBackgroundWatchChange) {
+    followingWatch = true;
+    onBackgroundWatchChange(() => { void showForOpenWindow(); });
+  }
+  if (on) { setTrackingAccuracy('fine', openUntil); } else { setTrackingAccuracy('coarse'); }
   if (on) {
     timer = setTimeout(() => { void closeHighAccuracyWindow(uid); }, remainingMs);
   }
@@ -190,5 +205,6 @@ export function __resetHighAccuracyForTests(): void {
   openUntil = null;
   openUid = null;
   batteryAnswered = false;
+  followingWatch = false;
   listeners.clear();
 }

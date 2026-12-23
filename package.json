@@ -97,6 +97,11 @@
     "node": ">= 22.13.0"
   },
   "expo": {
+    "autolinking": {
+      "android": {
+        "buildFromSource": ["expo-location"]
+      }
+    },
     "doctor": {
       "reactNativeDirectoryCheck": {
         "exclude": [

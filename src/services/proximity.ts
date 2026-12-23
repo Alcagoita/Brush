@@ -80,7 +80,7 @@ import notifee, { AndroidImportance } from '@notifee/react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { InteractionManager, Platform } from 'react-native';
 import WearNotificationModule from '../native/WearNotificationModule';
-import { Coordinates, getLastKnownPosition, getPositionLowAccuracy } from './geolocation';
+import { Coordinates, getLastKnownPosition, getPositionLowAccuracy, setTrackingKeptInBackground } from './geolocation';
 import { getDistanceMeters, searchNearbyPlaces, NearbyPlace, placeTypeLabel, PoiSearchSource, PoiCoverageStatus, isPoiSearchDegraded } from './maps';
 import { markAllPoiAlertsSeen } from './firestore';
 import { LEISURE_NEAR_STOP_RADIUS_M } from './clusterLeisure';
@@ -375,6 +375,8 @@ const EXIT_PROMPT_MIN_DWELL_MS = 5 * 60 * 1_000;
 
 export function updateNotifNearbyEnabled(enabled: boolean): void {
   notifNearbyEnabled = enabled;
+  // KAN-637 — with nudges off there is nothing to look for off screen.
+  setTrackingKeptInBackground(enabled);
 }
 
 /** The task's kind, cuisine, service and brand choices all fit this place. */

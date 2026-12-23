@@ -103,6 +103,7 @@ jest.mock('../../src/services/firestore', () => ({
 const mockGetPosition = jest.fn();
 const mockGetLastKnownPosition = jest.fn().mockResolvedValue(null);
 jest.mock('../../src/services/geolocation', () => ({
+  setTrackingKeptInBackground: jest.fn(),
   getPositionLowAccuracy:    (...args: unknown[]) => mockGetPosition(...args),
   // KAN-377 — consulted when a live fix fails, before the last search position.
   getLastKnownPosition:      (...args: unknown[]) => mockGetLastKnownPosition(...args),

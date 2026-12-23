@@ -10,6 +10,7 @@ import appConfig from './app.json';
 
 const appName = appConfig.expo.name;
 import { navigateTo } from './src/navigation/navigationRef';
+import './src/services/backgroundWatchTask';
 import { EXIT_ACTION_MARK_DONE } from './src/services/notifications';
 import { setTaskDone } from './src/services/firestore';
 import { handleHighAccuracyAction } from './src/services/highAccuracy';

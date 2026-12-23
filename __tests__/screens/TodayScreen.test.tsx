@@ -271,6 +271,8 @@ jest.mock('../../src/components/AppIcon', () => ({
 
 const mockSetTrackingAccuracy = jest.fn();
 jest.mock('../../src/services/geolocation', () => ({
+  setTrackingKeptInBackground: jest.fn(),
+  pauseTrackingOffScreen: jest.fn(),
   requestLocationPermission: jest.fn().mockResolvedValue('granted'),
   getPositionLowAccuracy:    jest.fn().mockResolvedValue({ lat: 0, lng: 0 }),
   LocationContext:           {},

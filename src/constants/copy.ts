@@ -364,6 +364,12 @@ const en = {
 
   // ─── High accuracy (KAN-515) — the Profile switch; the user's choice only ───
   // KAN-521 — a timed window the user opens, never a setting the app suggests.
+  /** KAN-637 — the quiet notification shown while I watch for places. */
+  backgroundWatch: {
+    title: "I'm keeping an eye out",
+    closelyUntil: (time: string) => `Looking more closely until ${time}.`,
+  },
+
   highAccuracy: {
     rowLabel: 'Lots of shops close together?',
     rowSublabelOff: (minutes: number) =>
@@ -2023,6 +2029,11 @@ const ptPT: typeof en = {
     placeSheetCoverageLine: 'Aprendi os sítios aqui perto.',
     mallSheetFreshnessLine: (date: string) => `Última aprendizagem a ${date}`,
     placeRefreshErrorToast: 'Não consegui atualizar — verifica a tua ligação e tenta outra vez.',
+  },
+
+  backgroundWatch: {
+    title: 'Estou de olho',
+    closelyUntil: (time: string) => `A ver com mais atenção até às ${time}.`,
   },
 
   highAccuracy: {
