@@ -3,7 +3,9 @@
  *
  * The app's own save functions run against a recorder, and what they send is
  * replayed against `firestore.rules` on the Firestore emulator. A refusal here
- * is a brushed task coming back to someone's list.
+ * is a brushed task coming back to someone's list. The app validates; the
+ * server only asks whose the data is, so a value check added to the rules has
+ * to fail here.
  *
  * Needs the emulator: `npm run test:rules`. Skipped without one.
  */
@@ -19,11 +21,6 @@ import {
 import { updateTrip, deleteTrip } from '../../src/services/firestore/trips';
 import { saveTripThings } from '../../src/services/tripTasks';
 import { acceptSharedTask } from '../../src/services/sharing';
-import brandDictionary from '../../src/constants/brandDictionary.json';
-import restaurantFoodDictionary from '../../src/constants/restaurantFoodDictionary.json';
-import storeSubtypeDictionary from '../../src/constants/storeSubtypeDictionary.json';
-import financialServiceKindDictionary from '../../src/constants/financialServiceKindDictionary.json';
-import { POI_CATALOG } from '../../src/types';
 
 // ─── A Firestore that only records ───────────────────────────────────────────
 
@@ -236,19 +233,14 @@ const LEGACY: Record<string, Data> = {
     expect(await call('DELETE', `/emulator/v1/${ROOT}`, null, OWNER)).toBe(200);
   });
 
-  it('creates a task for every choice the app offers', async () => {
+  it('accepts a new task, whatever the app put on it', async () => {
     const make = (data: Data) => addTask(UID, { title: 'x', category: 'personal', done: false, ...data } as never);
-    for (const { type } of POI_CATALOG) {
-      await make({ poi: type, ...(type === 'bank' ? { poiBrand: brandDictionary.bank[0].name } : {}) });
-    }
-    for (const restaurantFoodType of Object.keys(restaurantFoodDictionary)) { await make({ poi: 'restaurant', restaurantFoodType }); }
-    for (const storeSubtype of Object.keys(storeSubtypeDictionary)) { await make({ poi: 'store', storeSubtype }); }
-    for (const financialServiceKind of Object.keys(financialServiceKindDictionary)) { await make({ poi: 'financial_service', financialServiceKind }); }
-    for (const poi of ['gym', 'bank', 'store'] as const) {
-      for (const { name } of brandDictionary[poi]) { await make({ poi, poiBrand: name }); }
-    }
-    await make({ poi: 'gym', poiNameQuery: 'My gym' });
+    await make({ poi: 'restaurant', restaurantFoodType: 'italian' });
     await make({ kind: 'birthday', scheduledDate: '2026-12-30', originalScheduledDate: '2026-12-30', time: '09:30', description: 'note' });
+    // Nothing below is something the app should save. If it ever does, that is
+    // an app bug, and the task still has to stay on the phone.
+    await make({ poi: 'a_new_type', restaurantFoodType: 'a_new_cuisine', poiBrand: 'A new brand' });
+    await make({ title: 'x'.repeat(900), aNewField: true });
 
     expect(await refused()).toEqual([]);
   });
@@ -257,13 +249,14 @@ const LEGACY: Record<string, Data> = {
     const remove = { remove: true };
     const edits: Data[] = [
       { title: 'Lunch', category: 'errands', description: 'note' },
-      ...Object.keys(restaurantFoodDictionary).map(restaurantFoodType => ({ poi: 'restaurant', restaurantFoodType })),
+      { poi: 'restaurant', restaurantFoodType: 'italian' },
+      { restaurantFoodType: 'a_new_cuisine' },
       { poi: 'store', restaurantFoodType: remove, storeSubtype: 'books' },
-      { poi: 'store', storeSubtype: remove, poiBrand: brandDictionary.store[0].name },
-      { poi: 'financial_service', financialServiceKind: Object.keys(financialServiceKindDictionary)[0], poiBrand: remove },
+      { poi: 'store', storeSubtype: remove, poiBrand: 'Zara' },
+      { poi: 'financial_service', financialServiceKind: 'insurance', poiBrand: remove },
       { poi: 'gym', financialServiceKind: remove, poiNameQuery: 'My gym' },
-      { poi: 'gym', poiNameQuery: remove, poiBrand: brandDictionary.gym[0].name },
-      { poi: 'bank', poiBrand: brandDictionary.bank[0].name },
+      { poi: 'gym', poiNameQuery: remove, poiBrand: 'Solinca' },
+      { poi: 'bank', poiBrand: 'Santander' },
       { poi: 'cafe', poiBrand: remove },
       { scheduledDate: '2026-12-30', originalScheduledDate: '2026-12-30', time: '09:30' },
       { scheduledDate: remove, originalScheduledDate: remove, time: remove },
@@ -395,33 +388,19 @@ const LEGACY: Record<string, Data> = {
     });
   });
 
-  // The server still refuses what the app never sends.
-  describe('what is still refused', () => {
-    const update = (data: Data): Write[] => [{ op: 'update', path: path('t'), data }];
-    beforeEach(() => stored(path('t'), task({ scheduledDate: '2026-12-23' })));
+  // Ownership is the one thing the server does judge.
+  describe('another user', () => {
+    beforeEach(() => stored(path('t'), task()));
 
     it.each([
-      ['a field nobody knows', { anything: 'x' }],
-      ['a title that is too long', { title: 'x'.repeat(900) }],
-      ['a removed title', { title: { remove: true } }],
-      ['a cuisine nobody offers', { restaurantFoodType: 'nonsense' }],
-      ['a brand nobody offers', { poi: 'gym', poiBrand: 'nonsense' }],
-      ['done as text', { done: 'yes' }],
-    ] as [string, Data][])('%s', async (_name, data) => {
-      expect(await commit(update(data))).toBe(403);
-    });
-
-    it('another user brushing the task', async () => {
-      expect(await commit(update({ done: true }), 'doubleValue', 'u2')).toBe(403);
-    });
-
-    it('a new task with a type nobody offers', async () => {
-      expect(await commit([{ op: 'set', path: path('new'), data: task({ poi: 'gone_type' }) }])).toBe(403);
-    });
-
-    it('a late dated answer for a task already brushed', async () => {
-      expect(await commit(update({ done: true }))).toBe(200);
-      expect(await commit(update({ dateHandoff: { date: '2026-12-23', outcome: 'forgotten', resolvedAt: Timestamp.now() } }))).toBe(403);
+      ['brushing the task', { op: 'update', path: path('t'), data: { done: true } }],
+      ['adding a task', { op: 'set', path: path('new'), data: task() }],
+      ['deleting the task', { op: 'delete', path: path('t') }],
+      ['writing the day count', { op: 'set', path: `users/${UID}/brushDays/2026-12-23`, data: { date: '2026-12-23', count: 1 } }],
+      ['writing a trip', { op: 'set', path: `users/${UID}/trips/x`, data: { destination: 'x' } }],
+      ['writing a day out', { op: 'set', path: `users/${UID}/outings/x`, data: { destination: 'x' } }],
+    ] as [string, Write][])('is refused %s', async (_name, write) => {
+      expect(await commit([write], 'doubleValue', 'u2')).toBe(403);
     });
   });
 });

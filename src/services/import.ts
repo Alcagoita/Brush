@@ -320,7 +320,7 @@ export function stripHtml(html: string): string {
  * Pass `{ html: true }` for sources whose notes may contain markup
  * (Google Calendar). Plain-text sources (Google Tasks, EventKit) omit it.
  */
-/** The rules' limits on a task (firestore.rules, validTaskData): an import never stages what they refuse. */
+/** The app's limits on a task. The server checks none (KAN-644), so an import keeps to them here. */
 const TITLE_MAX = 500;
 const DESCRIPTION_MAX = 2000;
 
@@ -329,7 +329,6 @@ export function toDescription(
   opts: { html?: boolean } = {},
 ): string | undefined {
   if (!raw) { return undefined; }
-  // The rules keep a description to 2,000 characters (firestore.rules, validTaskData).
   const text = (opts.html ? stripHtml(raw) : raw).trim().slice(0, DESCRIPTION_MAX);
   return text || undefined;
 }

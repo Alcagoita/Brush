@@ -92,6 +92,14 @@ reviews:
         and any copy saying the user used or usually goes to a place. Only
         favourites the user picks rank places.
 
+    - path: "firestore.rules"
+      instructions: >
+        The phone is the source of truth. tasks, trips, outings, brushDays and
+        learnedPlaceCounts are owner-only on purpose, with no field, type or
+        value checks: a refused save is undone on the phone and a brushed task
+        comes back. The app validates. Flag any check added to them. Ownership
+        rules, and checks on writes by other users, stay.
+
     - path: "src/theme/**"
       instructions: >
         Enforce design token usage. Flag any hardcoded color hex, rgba, font size,
