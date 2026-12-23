@@ -550,6 +550,7 @@ export async function handleGeofenceExit(
   geofenceId: string,
   uid: string,
   tasks: Task[],
+  place?: NearbyPlace,
 ): Promise<void> {
   const entryTime = geofenceEntryTimes.get(geofenceId);
   geofenceEntryTimes.delete(geofenceId);
@@ -562,11 +563,13 @@ export async function handleGeofenceExit(
 
   const { poiType } = parsed;
   const today = todayISO();
-  const task  = tasks.find(t => !t.done && t.poi === poiType && t.exitPromptSeenDate !== today);
+  // The question names the place, so the task must be one that place can solve.
+  const task  = tasks.find(t =>
+    !t.done && t.poi === poiType && t.exitPromptSeenDate !== today && (!place || taskFitsPlace(t, place)));
   if (!task) { return; }
 
   try {
-    await fireExitPrompt({ taskId: task.id, taskTitle: task.title });
+    await fireExitPrompt({ taskId: task.id, taskTitle: task.title, poiType, placeName: place?.name });
     await markExitPromptSeen(uid, task.id, today);
   } catch (err) {
     reportProximityError('exit prompt failed', err);
@@ -602,7 +605,7 @@ function trackExitPromptGeofence(
 
   // handleGeofenceExit does its own entryTime lookup + deletion — don't
   // delete it here first, or its internal check finds nothing and no-ops.
-  handleGeofenceExit(geofenceId, uid, tasks).catch(err =>
+  handleGeofenceExit(geofenceId, uid, tasks, nearest).catch(err =>
     reportProximityError('dwell-prompt check failed', err),
   );
 }

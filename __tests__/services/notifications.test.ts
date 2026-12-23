@@ -309,21 +309,27 @@ describe('scheduleDatedTaskHandoff', () => {
 // ─── Exit prompt (KAN-119) ────────────────────────────────────────────────────
 
 describe('buildExitBody', () => {
-  it('includes the store name when provided', () => {
-    expect(buildExitBody('Pingo Doce')).toBe('Left Pingo Doce — did you brush it away?');
+  it('names the place, saying near and never there', () => {
+    expect(buildExitBody('supermarket', 'Pingo Doce')).toBe('You were near Pingo Doce. Did you brush it away?');
   });
-  it('falls back to a generic body without a store name', () => {
-    expect(buildExitBody()).toBe('Did you brush it away while you were there?');
-  });
+
+  it.each([['with no name', undefined], ['named only after its type', 'ATM']])(
+    'names the type for a place %s', (_label, name) => {
+      expect(buildExitBody('atm', name)).toBe('You were near an ATM. Did you brush it away?');
+    },
+  );
 });
 
 describe('fireExitPrompt', () => {
-  it('displays a notification with the exit body and mark-done action', async () => {
-    await fireExitPrompt({ taskId: 't9', taskTitle: 'Pick up parcel', storeName: 'CTT' });
+  it('is titled with the task, names the place and offers mark-done', async () => {
+    await fireExitPrompt({ taskId: 't9', taskTitle: 'Pick up parcel', poiType: 'post_office', placeName: 'CTT' });
     expect(mockDisplayNotification).toHaveBeenCalledTimes(1);
     const [notification] = mockDisplayNotification.mock.calls[0];
-    expect(notification.body).toBe('Left CTT — did you brush it away?');
-    expect(notification.android.actions[0].pressAction.id).toBe(EXIT_ACTION_MARK_DONE);
+    expect(notification.title).toBe('Pick up parcel');
+    expect(notification.body).toBe('You were near CTT. Did you brush it away?');
+    expect(notification.android.actions[0]).toEqual({
+      title: COPY.notification.visitDone, pressAction: { id: EXIT_ACTION_MARK_DONE },
+    });
     expect(notification.data).toMatchObject({ screen: 'Today', taskId: 't9' });
   });
 });

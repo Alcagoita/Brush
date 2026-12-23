@@ -73,6 +73,14 @@ const en = {
       `You have ${count} thing${count === 1 ? '' : 's'} to brush away.`,
     /** KAN-625 — two or more places at hand; the body names their types. */
     placesTitle: (count: number) => `You're close to ${count} places`,
+    /** KAN-637 — the question after a visit; the title is the task's own words.
+     *  "Near", never "there": the app can't know the user went in (KAN-627). */
+    visitBody: (place: string) => `You were near ${place}. Did you brush it away?`,
+    visitBodyUnnamed: (poiLabel: string) => {
+      const word = labelInSentence(poiLabel);
+      return `You were near ${/^[aeiou]/i.test(word) ? 'an' : 'a'} ${word}. Did you brush it away?`;
+    },
+    visitDone: 'Yes, brushed',
 
     /** KAN-515 — the ONE notification inside a shopping centre, replacing the per-shop ones. */
     centreTitle: (centre: string) => centre,
@@ -1810,6 +1818,10 @@ const ptPT: typeof en = {
     proximityBody: (count: number) =>
       `Tens ${count} coisa${count === 1 ? '' : 's'} para tratar.`,
     placesTitle: (count: number) => `Estás perto de ${count} locais`,
+    visitBody: (place: string) => `Estiveste perto de ${place}. Já deste a pincelada?`,
+    // Sem artigo, como proximityTitle.
+    visitBodyUnnamed: (poiLabel: string) => `Estiveste perto de: ${labelInSentence(poiLabel)}. Já deste a pincelada?`,
+    visitDone: 'Sim, já está',
 
     centreTitle: (centre: string) => centre,
     // Feminine forms ("Uma", "Duas"): what's waiting is tarefas.

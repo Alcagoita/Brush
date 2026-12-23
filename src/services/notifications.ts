@@ -18,6 +18,7 @@ import notifee, {
 } from '@notifee/react-native';
 import type { TimestampTrigger } from '@notifee/react-native';
 import { COPY } from '../constants/copy';
+import { placeTypeLabel } from './maps';
 import { morningFireAt } from './dayBefore';
 import { HIGH_ACCURACY_ACTION_OFF, HIGH_ACCURACY_CATEGORY } from './highAccuracyNotification';
 
@@ -209,16 +210,14 @@ export async function scheduleDatedTaskHandoff(options: {
 }
 
 /**
- * Returns the notification body for the exit prompt.
- *
- *   With store name:   "Left [Store Name] — did you brush it away?"
- *   Without:           "Did you brush it away while you were there?"
+ * Body of the exit prompt. It names the place, or its type when the place has
+ * no name of its own.
  */
-export function buildExitBody(storeName?: string): string {
-  if (storeName) {
-    return `Left ${storeName} — did you brush it away?`;
-  }
-  return 'Did you brush it away while you were there?';
+export function buildExitBody(poiType: string, placeName?: string): string {
+  const label = placeTypeLabel(poiType);
+  return placeName && placeName !== label
+    ? COPY.notification.visitBody(placeName)
+    : COPY.notification.visitBodyUnnamed(label);
 }
 
 /**
@@ -244,7 +243,7 @@ export async function registerExitPromptCategory(): Promise<void> {
       actions: [
         {
           id:    EXIT_ACTION_MARK_DONE,
-          title: 'Yes, brushed ✓',
+          title: COPY.notification.visitDone,
         },
       ],
     },
@@ -264,11 +263,12 @@ export async function registerExitPromptCategory(): Promise<void> {
 }
 
 export async function fireExitPrompt(options: {
-  taskId:    string;
-  taskTitle: string;
-  storeName?: string;
+  taskId:     string;
+  taskTitle:  string;
+  poiType:    string;
+  placeName?: string;
 }): Promise<void> {
-  const { taskId, taskTitle, storeName } = options;
+  const { taskId, taskTitle, poiType, placeName } = options;
 
   await notifee.createChannel({
     id:         CHANNEL_EXIT,
@@ -279,8 +279,9 @@ export async function fireExitPrompt(options: {
   });
 
   await notifee.displayNotification({
-    title: 'Brush',
-    body:  buildExitBody(storeName),
+    // The task's own words, so two questions at once can't be mistaken.
+    title: taskTitle,
+    body:  buildExitBody(poiType, placeName),
     android: {
       channelId:   CHANNEL_EXIT,
       importance:  AndroidImportance.DEFAULT,
@@ -289,7 +290,7 @@ export async function fireExitPrompt(options: {
       smallIcon:   'ic_notification',
       actions: [
         {
-          title:       'Yes, brushed ✓',
+          title:       COPY.notification.visitDone,
           pressAction: { id: EXIT_ACTION_MARK_DONE },
         },
       ],

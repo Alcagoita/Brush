@@ -452,6 +452,9 @@ describe('geo-triggered notifications', () => {
       expect(mockFireExitPrompt).toHaveBeenCalledTimes(1);
       const [opts] = mockFireExitPrompt.mock.calls[0];
       expect(opts.taskId).toBe('task-1');
+      // KAN-637 — the question says which place.
+      expect(opts.placeName).toEqual(expect.any(String));
+      expect(opts.poiType).toBe('atm');
       expect(mockMarkExitPromptSeen).toHaveBeenCalledWith('uid-1', 'task-1', expect.any(String));
     });
 
