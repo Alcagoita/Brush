@@ -165,7 +165,7 @@ export async function forgetOuting(uid: string, outingId: string): Promise<void>
   const batch = writeBatch(getFirestore());
   tasks.forEach(task => {
     if (task.done || task.kind === 'keepsake') {
-      countBeforeDelete(uid, task);
+      countBeforeDelete(batch, uid, task);
       batch.delete(taskRef(uid, task.id));
     } else {
       batch.update(taskRef(uid, task.id), { outingId: deleteField() });

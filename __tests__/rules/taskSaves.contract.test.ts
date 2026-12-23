@@ -310,6 +310,15 @@ const LEGACY: Record<string, Data> = {
     expect(await refused()).toEqual([]);
   });
 
+  // The count and `countedOn` share a batch: with the task gone, neither lands.
+  it('leaves no count behind when the brushed task was deleted elsewhere', async () => {
+    mockPhone.set(path('gone'), task());
+    await setTaskDone(UID, 'gone', true);
+
+    expect(await refused()).toHaveLength(2);
+    expect(await read(`users/${UID}/brushDays/${new Date().toLocaleDateString('en-CA')}`)).toBeUndefined();
+  });
+
   it('accepts the small marks, a dated answer, a shared task and a delete', async () => {
     await stored(path('a'), task({ scheduledDate: '2026-12-23' }));
     await stored(path('b'), task({ scheduledDate: '2026-12-23' }));

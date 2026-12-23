@@ -6,8 +6,8 @@
  *
  * KAN-580: offline first. The task is read from the phone's copy
  * (`getDocFromCache`), and nothing waits for the server. `synced` is the answer
- * to the task save alone: the day count is its own write (KAN-644). No visit is
- * counted anywhere (KAN-627).
+ * to the task save alone: the day count and `countedOn` are their own batch
+ * (KAN-644). No visit is counted anywhere (KAN-627).
  *
  * The fake Firestore below keeps a path -> data store. A write reaches the
  * store at once (the phone's copy), and its promise is the server's answer,
@@ -22,6 +22,7 @@ let mockStore: Record<string, Data | undefined>;
 let mockServer: () => Promise<void>;
 let mockCountServer: () => Promise<void>;
 const mockUpdate = jest.fn();
+const mockCommit = jest.fn();
 const mockSet = jest.fn();
 const mockGetDocFromCache = jest.fn();
 
@@ -55,12 +56,19 @@ jest.mock('@react-native-firebase/firestore', () => ({
   },
   deleteDoc:       jest.fn(),
   deleteField:     jest.fn(() => DELETE_FIELD_SENTINEL),
-  setDoc:          (ref: { path: string }, data: Data, options?: { merge?: boolean }) => {
-    mockSet(ref.path, data, options);
-    mockApply(ref.path, data, !!options?.merge);
-    return mockCountServer();
-  },
-  writeBatch:      jest.fn(),
+  setDoc:          jest.fn(),
+  // The day count's batch: `countedOn` on the task and the day's increment.
+  writeBatch:      jest.fn(() => {
+    const writes: (() => void)[] = [];
+    return {
+      update: (ref: { path: string }, data: Data) => writes.push(() => mockApply(ref.path, data, true)),
+      set: (ref: { path: string }, data: Data, options?: { merge?: boolean }) => writes.push(() => {
+        mockSet(ref.path, data, options);
+        mockApply(ref.path, data, !!options?.merge);
+      }),
+      commit: () => { mockCommit(); writes.forEach(write => write()); return mockCountServer(); },
+    };
+  }),
   query:           jest.fn(),
   where:           jest.fn(),
   orderBy:         jest.fn(),
@@ -160,6 +168,19 @@ describe('setTaskDone', () => {
     expect(mockStore[TASK_PATH]?.done).toBe(true);
     expect(warn).toHaveBeenCalledWith('[tasks] day count sync failed', refused);
     warn.mockRestore();
+  });
+
+  // The server must never hold a brushed task not yet marked counted.
+  it('sends the count before a brush, and after an undo', async () => {
+    mockStore[TASK_PATH] = {};
+    await setTaskDone('uid-1', 'task-1', true);
+    expect(mockCommit.mock.invocationCallOrder[0]).toBeLessThan(mockUpdate.mock.invocationCallOrder[0]);
+    expect(mockUpdate.mock.calls[0][1]).not.toHaveProperty('countedOn');
+
+    mockCommit.mockClear();
+    mockUpdate.mockClear();
+    await setTaskDone('uid-1', 'task-1', false);
+    expect(mockUpdate.mock.invocationCallOrder[0]).toBeLessThan(mockCommit.mock.invocationCallOrder[0]);
   });
 
   // KAN-604 — the number brushed per day, which outlives the task.

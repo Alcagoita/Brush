@@ -85,22 +85,31 @@ function dayCountChange(
 }
 
 /**
- * KAN-644: the day count is always its own save. Sharing a batch with a task
- * save meant a refused count undid the brush, so a refusal is only logged.
+ * KAN-604: a brushed task about to be deleted with its day or trip may never
+ * have been counted (an older one, or brushed on the watch). Its day is added
+ * in the same batch, so the count lands only if the delete does.
  */
-function moveDayCount(uid: string, date: string, by: 1 | -1): void {
-  setDoc(brushDayRef(uid, date), { date, count: increment(by) }, { merge: true })
-    .catch(error => console.warn('[tasks] day count sync failed', error));
+export function countBeforeDelete(batch: ReturnType<typeof writeBatch>, uid: string, task: Task): void {
+  if (!task.done || task.kind === 'keepsake' || task.countedOn) { return; }
+  // KAN-644: the server no longer checks the date, so one that can't be read is skipped.
+  if (typeof task.completedAt?.toDate !== 'function') { return; }
+  const date = localDateISO(task.completedAt.toDate());
+  batch.set(brushDayRef(uid, date), { date, count: increment(1) }, { merge: true });
 }
 
 /**
- * KAN-604: a brushed task about to be deleted with its day or trip may never
- * have been counted (an older one, or brushed on the watch). Its day is added
- * first.
+ * KAN-644: the count is saved apart from the brush, so a refused count can't
+ * undo it. `countedOn` goes with the increment: it is there only if the count is.
  */
-export function countBeforeDelete(uid: string, task: Task): void {
-  if (!task.done || task.kind === 'keepsake' || task.countedOn || !task.completedAt) { return; }
-  moveDayCount(uid, localDateISO(task.completedAt.toDate()), 1);
+function saveDayCount(
+  uid: string,
+  tRef: ReturnType<typeof taskRef>,
+  change: NonNullable<ReturnType<typeof dayCountChange>>,
+): void {
+  const batch = writeBatch(getFirestore());
+  batch.update(tRef, change.patch);
+  batch.set(brushDayRef(uid, change.date), { date: change.date, count: increment(change.by) }, { merge: true });
+  batch.commit().catch(error => console.warn('[tasks] day count sync failed', error));
 }
 
 /**
@@ -339,7 +348,8 @@ export interface TaskWrite {
  * KAN-580: offline first. The task is read from the phone's copy, which holds
  * every change not yet sent, and nothing waits for the server. `synced` is the
  * server's answer to the task save alone; the day count (KAN-604,
- * `/users/{uid}/brushDays/{date}`) is saved apart from it (KAN-644).
+ * `/users/{uid}/brushDays/{date}`) and `countedOn` are saved together, apart
+ * from it (KAN-644).
  *
  * `completedPlace` is a guess (the Nearby place at brush time), so nothing is
  * learned from it (KAN-627).
@@ -365,9 +375,12 @@ export async function setTaskDone(
   }
   const dayCount = dayCountChange(done, task, brushedOn);
 
-  const synced = updateDoc(tRef, { ...taskPatch, ...dayCount?.patch });
+  // The server must never hold a brushed task that is not yet marked counted,
+  // or the tidy would count it too: a brush sends its count first, an undo last.
+  if (dayCount && done) { saveDayCount(uid, tRef, dayCount); }
+  const synced = updateDoc(tRef, taskPatch);
   synced.catch(syncFailed('brush'));
-  if (dayCount) { moveDayCount(uid, dayCount.date, dayCount.by); }
+  if (dayCount && !done) { saveDayCount(uid, tRef, dayCount); }
 
   markTasksDirty();
   return { synced };

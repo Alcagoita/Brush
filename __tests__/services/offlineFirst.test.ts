@@ -112,6 +112,7 @@ describe('setTaskDone — offline-first timestamps', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockUpdateDoc.mockResolvedValue(undefined);
+    mockBatchCommit.mockResolvedValue(undefined);
   });
 
   it('uses Timestamp.now() for completedAt when marking done', async () => {

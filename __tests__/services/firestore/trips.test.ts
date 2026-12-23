@@ -14,7 +14,6 @@ const mockGetDocs   = jest.fn();
 const mockGetDoc    = jest.fn();
 const mockUpdateDoc = jest.fn();
 const mockDeleteDoc = jest.fn();
-const mockSetDoc = jest.fn();
 const mockBatch = { set: jest.fn(), update: jest.fn(), delete: jest.fn(), commit: jest.fn() };
 const mockDeleteField = jest.fn((..._args: unknown[]) => ({ _type: 'deleteField' }));
 
@@ -36,7 +35,6 @@ jest.mock('@react-native-firebase/firestore', () => ({
 	  updateDoc:    (...args: unknown[]) => mockUpdateDoc(...args),
 	  deleteDoc:    (...args: unknown[]) => mockDeleteDoc(...args),
 	  deleteField:  (...args: unknown[]) => mockDeleteField(...args),
-  setDoc:       (...args: unknown[]) => mockSetDoc(...args),
   writeBatch:   () => mockBatch,
   increment:    (by: number) => ({ _increment: by }),
   query:        (...args: unknown[]) => mockQuery(...args),
@@ -59,7 +57,6 @@ beforeEach(() => {
   mockUpdateDoc.mockResolvedValue(undefined);
   mockDeleteDoc.mockResolvedValue(undefined);
   mockBatch.commit.mockResolvedValue(undefined);
-  mockSetDoc.mockResolvedValue(undefined);
 });
 
 describe('addTrip', () => {
@@ -231,7 +228,7 @@ describe('deleteTrip', () => {
     expect(mockDeleteDoc).toHaveBeenCalledWith({ _type: 'doc' });
   });
 
-  it('counts a brush not yet counted when it deletes it, outside the batch (KAN-604, KAN-644)', async () => {
+  it('counts a brush not yet counted in the batch that deletes it (KAN-604)', async () => {
     const completedAt = { toDate: () => new Date('2026-10-01T12:00:00') };
     mockGetDocs.mockResolvedValue(fakeSnap([
       { id: 'uncounted', data: { done: true, completedAt } },
@@ -241,9 +238,8 @@ describe('deleteTrip', () => {
 
     await deleteTrip('uid-1', 'trip-1');
 
-    expect(mockSetDoc).toHaveBeenCalledTimes(1);
-    expect(mockSetDoc.mock.calls[0][1]).toEqual({ date: '2026-10-01', count: { _increment: 1 } });
-    expect(mockBatch.set).not.toHaveBeenCalled();
+    expect(mockBatch.set).toHaveBeenCalledTimes(1);
+    expect(mockBatch.set.mock.calls[0][1]).toEqual({ date: '2026-10-01', count: { _increment: 1 } });
     expect(mockBatch.delete).toHaveBeenCalledTimes(4);
   });
 });
