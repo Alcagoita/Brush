@@ -23,7 +23,6 @@ jest.mock('../../src/services/firestore', () => ({
   getTotalPoints:             jest.fn(),
   getInboxUnreadCount:        jest.fn(),
   getTrips:                   jest.fn(),
-  loadLearnedKeywords:        jest.fn(),
   getSavedActiveTasks:        jest.fn(),
   tidyBrushedTasks:           jest.fn().mockResolvedValue(undefined),
 }));
@@ -84,7 +83,6 @@ import {
   getTotalPoints,
   getInboxUnreadCount,
   getTrips,
-  loadLearnedKeywords,
   getSavedActiveTasks,
 } from '../../src/services/firestore';
 import { getIncomingSharedTasks } from '../../src/services/sharing';
@@ -102,7 +100,6 @@ const mockGetTotalPoints       = getTotalPoints       as jest.Mock;
 const mockGetIncoming          = getIncomingSharedTasks as jest.Mock;
 const mockGetInboxUnreadCount  = getInboxUnreadCount  as jest.Mock;
 const mockGetTrips             = getTrips             as jest.Mock;
-const mockLoadLearnedKeywords  = loadLearnedKeywords  as jest.Mock;
 const mockGetSavedActiveTasks  = getSavedActiveTasks  as jest.Mock;
 
 beforeEach(() => {
@@ -125,7 +122,6 @@ beforeEach(() => {
   mockGetInboxUnreadCount.mockResolvedValue(0);
   mockGetTrips.mockResolvedValue([]);
   mockGetMallSnapshot.mockResolvedValue(null);
-  mockLoadLearnedKeywords.mockResolvedValue(undefined);
   mockCheckAndRunTripPreRefresh.mockResolvedValue(undefined);
   mockDeleteExpiredTripPlaces.mockReturnValue(undefined);
   mockRefreshHabitatCacheIfStale.mockResolvedValue(undefined);
@@ -350,7 +346,6 @@ describe('SplashScreen', () => {
       expect(mockGetInboxUnreadCount).not.toHaveBeenCalled();
       expect(mockGetTrips).not.toHaveBeenCalled();
       expect(mockGetMallSnapshot).not.toHaveBeenCalled();
-      expect(mockLoadLearnedKeywords).not.toHaveBeenCalled();
       expect(mockEnsureCurrentDay).not.toHaveBeenCalled();
       expect(mockCheckAndRunTripPreRefresh).not.toHaveBeenCalled();
       expect(mockRefreshHabitatCacheIfStale).not.toHaveBeenCalled();
@@ -398,7 +393,6 @@ describe('SplashScreen', () => {
       expect(mockGetInboxUnreadCount).not.toHaveBeenCalled();
       expect(mockGetTrips).not.toHaveBeenCalled();
       expect(mockGetMallSnapshot).not.toHaveBeenCalled();
-      expect(mockLoadLearnedKeywords).not.toHaveBeenCalled();
       expect(mockEnsureCurrentDay).not.toHaveBeenCalled();
       expect(mockCheckAndRunTripPreRefresh).not.toHaveBeenCalled();
       expect(mockRefreshHabitatCacheIfStale).not.toHaveBeenCalled();

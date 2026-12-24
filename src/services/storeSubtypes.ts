@@ -14,19 +14,19 @@ type StoreSubtypeMatch = { key: StoreSubtype; alias: string };
 const STORE_SUBTYPE_DICTIONARY = require('../constants/storeSubtypeDictionary.json') as StoreSubtypeDictionary;
 const STORE_SUBTYPE_FAVOURITE_PREFIX = '__store_subtype__:';
 
-const STORE_CONTEXT_TERMS = [
+const PURCHASE_TERMS = [
   'buy',
-  'get',
   'shop',
   'shopping',
   'purchase',
-  'pick up',
   'comprar',
   'compra',
   'compras',
-  'buscar',
   'loja',
 ];
+
+// Collection verbs alone can describe a service ("get gel nails").
+const STORE_CONTEXT_TERMS = [...PURCHASE_TERMS, 'get', 'pick up', 'buscar'];
 
 export type StoreSubtype = keyof typeof STORE_SUBTYPE_DICTIONARY & string;
 
@@ -74,21 +74,20 @@ function findSubtypeMatch(title: string): StoreSubtypeMatch | null {
   return best;
 }
 
-function hasStoreContext(title: string): boolean {
+function hasStoreContext(title: string, terms: string[]): boolean {
   const normalizedTitle = normalize(title);
   if (!normalizedTitle) { return false; }
   const haystack = ` ${normalizedTitle} `;
-  return STORE_CONTEXT_TERMS.some(term => haystack.includes(` ${normalize(term)} `));
+  return terms.some(term => haystack.includes(` ${normalize(term)} `));
 }
 
 export function inferStoreSubtype(title: string): StoreSubtype | null {
   return findSubtypeMatch(title)?.key ?? null;
 }
 
-export function inferStoreSubtypeForPoiInference(title: string): StoreSubtype | null {
-  const match = findSubtypeMatch(title);
-  if (!match) { return null; }
-  return hasStoreContext(title) ? match.key : null;
+export function inferStoreSubtypeForPoiInference(title: string, requirePurchase = false): StoreSubtype | null {
+  if (!hasStoreContext(title, requirePurchase ? PURCHASE_TERMS : STORE_CONTEXT_TERMS)) { return null; }
+  return inferStoreSubtype(title);
 }
 
 export function listStoreSubtypes(): StoreSubtype[] {

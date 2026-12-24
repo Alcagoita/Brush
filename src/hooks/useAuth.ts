@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import '@react-native-firebase/auth'; // ensures native module registration
 import { getAuth, onAuthStateChanged } from '@react-native-firebase/auth/lib/modular';
 import type { FirebaseAuthTypes } from '@react-native-firebase/auth';
+import { setLearnedKeywordOwner } from '../services/poiInference';
 import { setCrashlyticsUser } from '../services/crashlytics';
 
 /** KAN-583: the longest the first screen waits for a fresh sign-in token. */
@@ -17,6 +18,9 @@ export function useAuth() {
     let disposed = false;
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const unsubscribe = onAuthStateChanged(getAuth(), async newUser => {
+      if (disposed) { return; }
+      // Drop the previous account's suggestions before waiting for a token.
+      setLearnedKeywordOwner(newUser?.uid ?? null);
       const mine = ++generation;
       // Await the ID token before clearing `loading` so the Firestore SDK has
       // the auth token in its cache by the time any subscription fires.

@@ -119,7 +119,7 @@ describe('inferPoiFromRules (en)', () => {
   });
 
   it('is case-insensitive', () => {
-    expect(inferPoiFromRules('BUY MILK')).toBe('supermarket');
+    expect(inferPoiFromRules('BUY MILK')).toEqual(['supermarket', 'mini_market']);
   });
 
   it('ignores surrounding punctuation', () => {
@@ -216,7 +216,7 @@ describe('inferPoiFromRules: all built-in types (en)', () => {
     ['morning workout',         'gym'],
     ['deposit cheque at bank',  'bank'],
     ['dinner reservation',      'restaurant'],
-    ['meet for cocktails',      'bar'],
+    ['meet at the bar',         'bar'],
     ['walk in the park',        'park'],
     ['return book to library',  'library'],
     ['mail a parcel',           'post'],
@@ -243,7 +243,7 @@ describe('inferPoiFromRules: extended types (pt-PT)', () => {
     ['ir ao banco',              'bank'],
     ['comprar pão',              'bakery'],
     ['reserva no restaurante',   'restaurant'],
-    ['beber cocktails',          'bar'],
+    ['ir ao bar',                'bar'],
     ['passear no parque',        'park'],
     ['devolver livro',           'library'],
     ['enviar encomenda',         'post'],

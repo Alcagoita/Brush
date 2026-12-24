@@ -50,7 +50,6 @@ import {
   getUser,
   getUserPreferences,
   getSavedActiveTasks,
-  loadLearnedKeywords,
 } from '../services/firestore';
 import { getIncomingSharedTasks } from '../services/sharing';
 import { checkAndRunTripPreRefresh, getAreaDownloadPoiTypes } from '../services/tripDownload';
@@ -358,12 +357,6 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
     }
 
     const uid = user.uid;
-    // Rehydrate the POI inference learned layer (LLM/user-confirmed keywords)
-    // from Firestore on boot (KAN-196). Non-fatal — inference falls back to the
-    // seed dictionary if this fails. (Custom-category terms are rehydrated
-    // separately by getCategories below.)
-    loadLearnedKeywords(uid)
-      .catch(err => console.warn('[SplashScreen] loadLearnedKeywords failed (non-critical)', err));
     // KAN-604: old brushed tasks are removed. Needs the server; offline it
     // waits for another launch.
     tidyBrushedTasks(uid)
