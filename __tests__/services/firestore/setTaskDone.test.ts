@@ -1,351 +1,189 @@
 /**
- * KAN-226 / KAN-240 — setTaskDone persists completedPlaceId/completedPlaceName/
- * completedPoiType as a snapshot of the *current* completion (not sticky
- * history): they're written on a `done: true` call with a matching place,
- * and deleted from the doc in every other case (done: false, or done: true
- * with no matching place) so a later re-completion without a place can
- * never resurrect stale metadata from a previous brush.
+ * KAN-226 / KAN-240 / KAN-604 / KAN-580 — setTaskDone.
  *
- * KAN-240: this now runs inside a transaction that also keeps
- * `/users/{uid}/learnedPlaceCounts/{placeId}` in lockstep — decrementing the
- * venue the task previously counted toward (if any) and incrementing the one
- * it counts toward now. A fake Firestore transaction below tracks a small
- * path -> data store so sequential calls (e.g. brush -> undo -> re-brush)
- * observe each other's writes, the way real Firestore transactions would.
+ * completedPlaceId/Name/PoiType are a snapshot of the current completion:
+ * written on a `done: true` call with a place, deleted in every other case.
+ *
+ * KAN-580: offline first. The task is read from the phone's copy
+ * (`getDocFromCache`), and nothing waits for the server. `synced` is the answer
+ * to the task save alone: the day count and `countedOn` are their own batch
+ * (KAN-644). No visit is counted anywhere (KAN-627).
+ *
+ * The fake Firestore below keeps a path -> data store. A write reaches the
+ * store at once (the phone's copy), and its promise is the server's answer,
+ * which a test can hold open or refuse.
  */
 
 const NOW_TIMESTAMP = { _isNow: true };
 const DELETE_FIELD_SENTINEL = { _delete: true };
 
-let mockStore: Record<string, Record<string, unknown> | undefined>;
-const mockTxGet    = jest.fn();
-const mockTxUpdate = jest.fn();
-const mockTxSet    = jest.fn();
-const mockTxDelete = jest.fn();
-const mockUpdateDoc = jest.fn();
-const mockBatchUpdate = jest.fn();
-const mockBatchSet = jest.fn();
-const mockBatchDelete = jest.fn();
-const mockBatchCommit = jest.fn();
+type Data = Record<string, unknown>;
+let mockStore: Record<string, Data | undefined>;
+let mockServer: () => Promise<void>;
+let mockCountServer: () => Promise<void>;
+const mockUpdate = jest.fn();
+const mockCommit = jest.fn();
+const mockSet = jest.fn();
+const mockGetDocFromCache = jest.fn();
 
-function mockApplyFieldUpdate(path: string, data: Record<string, unknown>) {
-  const current = { ...(mockStore[path] ?? {}) };
+function mockApply(path: string, data: Data, merge: boolean) {
+  const current: Data = merge ? { ...(mockStore[path] ?? {}) } : {};
   for (const [key, value] of Object.entries(data)) {
-    if (value === DELETE_FIELD_SENTINEL) { delete current[key]; } else { current[key] = value; }
+    if (value === DELETE_FIELD_SENTINEL) {
+      delete current[key];
+    } else if (value && typeof value === 'object' && '_increment' in value) {
+      const prev = typeof current[key] === 'number' ? (current[key] as number) : 0;
+      current[key] = prev + (value as { _increment: number })._increment;
+    } else {
+      current[key] = value;
+    }
   }
   mockStore[path] = current;
 }
-
-const mockRunTransaction = jest.fn(async (_db: unknown, cb: (tx: unknown) => Promise<void>) => {
-  const tx = {
-    get: (ref: { path: string }) => {
-      mockTxGet(ref.path);
-      const data = mockStore[ref.path];
-      return Promise.resolve({ exists: () => data !== undefined, data: () => data });
-    },
-    update: (ref: { path: string }, data: Record<string, unknown>) => {
-      mockTxUpdate(ref.path, data);
-      mockApplyFieldUpdate(ref.path, data);
-    },
-    set: (ref: { path: string }, data: Record<string, unknown>) => {
-      mockTxSet(ref.path, data);
-      mockStore[ref.path] = data;
-    },
-    delete: (ref: { path: string }) => {
-      mockTxDelete(ref.path);
-      delete mockStore[ref.path];
-    },
-  };
-  return cb(tx);
-});
 
 jest.mock('@react-native-firebase/firestore', () => ({
   getFirestore:    jest.fn(() => ({ _type: 'db' })),
   collection:      jest.fn(),
   doc:             jest.fn((...args: unknown[]) => ({ _type: 'doc', path: args.slice(1).join('/') })),
-  addDoc:          jest.fn(),
-  getDoc:          jest.fn((ref: { path: string }) => {
-    const data = mockStore[ref.path];
-    return Promise.resolve({ exists: () => data !== undefined, data: () => data });
-  }),
+  getDoc:          jest.fn(),
+  getDocFromCache: (ref: { path: string }) => mockGetDocFromCache(ref),
   getDocs:         jest.fn(),
-  updateDoc:       (...args: unknown[]) => mockUpdateDoc(...args),
+  // A write lands in the phone's copy at once; its promise is the server's answer.
+  updateDoc:       (ref: { path: string }, data: Data) => {
+    mockUpdate(ref.path, data);
+    mockApply(ref.path, data, true);
+    return mockServer();
+  },
   deleteDoc:       jest.fn(),
   deleteField:     jest.fn(() => DELETE_FIELD_SENTINEL),
   setDoc:          jest.fn(),
+  // The day count's batch: `countedOn` on the task and the day's increment.
   writeBatch:      jest.fn(() => {
-    const ops: Array<() => void> = [];
+    const writes: (() => void)[] = [];
     return {
-      update: (ref: { path: string }, data: Record<string, unknown>) => {
-        mockBatchUpdate(ref.path, data);
-        ops.push(() => mockApplyFieldUpdate(ref.path, data));
-      },
-      set: (ref: { path: string }, data: Record<string, unknown>) => {
-        mockBatchSet(ref.path, data);
-        ops.push(() => { mockStore[ref.path] = data; });
-      },
-      delete: (ref: { path: string }) => {
-        mockBatchDelete(ref.path);
-        ops.push(() => { delete mockStore[ref.path]; });
-      },
-      commit: () => {
-        ops.forEach(op => op());
-        mockBatchCommit();
-        return Promise.resolve();
-      },
+      update: (ref: { path: string }, data: Data) => writes.push(() => mockApply(ref.path, data, true)),
+      set: (ref: { path: string }, data: Data, options?: { merge?: boolean }) => writes.push(() => {
+        mockSet(ref.path, data, options);
+        mockApply(ref.path, data, !!options?.merge);
+      }),
+      commit: () => { mockCommit(); writes.forEach(write => write()); return mockCountServer(); },
     };
   }),
   query:           jest.fn(),
   where:           jest.fn(),
   orderBy:         jest.fn(),
-  onSnapshot:      jest.fn(),
-  serverTimestamp: jest.fn(),
   increment:       jest.fn((by: number) => ({ _increment: by })),
   Timestamp:       { now: jest.fn(() => NOW_TIMESTAMP) },
-  runTransaction:  (...args: [unknown, (tx: unknown) => Promise<void>]) => mockRunTransaction(...args),
 }));
 
 import { setTaskDone } from '../../../src/services/firestore';
 
 const TASK_PATH    = 'users/uid-1/tasks/task-1';
-const COUNTER_PATH = (placeId: string) => `users/uid-1/learnedPlaceCounts/${placeId}`;
+const PLACE_A = { placeId: 'place-a', name: 'Pingo Doce', poiType: 'supermarket' };
 
 describe('setTaskDone', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockStore = {};
+    mockServer = () => Promise.resolve();
+    mockCountServer = () => Promise.resolve();
+    mockGetDocFromCache.mockImplementation((ref: { path: string }) => {
+      const data = mockStore[ref.path];
+      return Promise.resolve({ exists: () => data !== undefined, data: () => data });
+    });
   });
 
   it('marks done and deletes completedPlace* fields when completedPlace is omitted', async () => {
-    mockStore[TASK_PATH] = {};
-
+    mockStore[TASK_PATH] = { completedPlaceName: 'stale' };
     await setTaskDone('uid-1', 'task-1', true);
 
-    expect(mockTxUpdate).toHaveBeenCalledWith(TASK_PATH, {
-      done: true,
-      completedAt: NOW_TIMESTAMP,
-      countedOn: expect.any(String),
-      completedPlaceId: DELETE_FIELD_SENTINEL,
-      completedPlaceName: DELETE_FIELD_SENTINEL,
-      completedPoiType: DELETE_FIELD_SENTINEL,
-      completedTripId: DELETE_FIELD_SENTINEL,
+    expect(mockStore[TASK_PATH]).toMatchObject({ done: true, completedAt: NOW_TIMESTAMP });
+    // KAN-649: the server reads the hour from here ("early bird").
+    expect(mockStore[TASK_PATH].completedHour).toEqual(expect.any(Number));
+    expect(mockStore[TASK_PATH]).not.toHaveProperty('completedPlaceName');
     });
-    expect(mockTxSet).not.toHaveBeenCalledWith(expect.stringContaining('learnedPlaceCounts'), expect.anything());
-    expect(mockTxDelete).not.toHaveBeenCalled();
+
+  it('keeps the place on the task and counts no visit (KAN-627)', async () => {
+    mockStore[TASK_PATH] = {};
+    await setTaskDone('uid-1', 'task-1', true, PLACE_A);
+
+    expect(mockStore[TASK_PATH]).toMatchObject({
+      completedPlaceId: 'place-a', completedPlaceName: 'Pingo Doce', completedPoiType: 'supermarket',
+    });
+    expect(Object.keys(mockStore).filter(path => path.includes('learnedPlaceCounts'))).toEqual([]);
+    expect(mockUpdate).toHaveBeenCalledTimes(1);
   });
 
-  it('persists completedPlaceId/Name/PoiType and creates a new counter doc at visitCount 1', async () => {
+  it('deletes completedPlace* fields when undone, even if a place is passed', async () => {
+    mockStore[TASK_PATH] = {};
+    await setTaskDone('uid-1', 'task-1', true, PLACE_A);
+    await setTaskDone('uid-1', 'task-1', false, PLACE_A);
+
+    expect(mockStore[TASK_PATH]).toMatchObject({ done: false });
+    // Removed, never null: the rules take a timestamp or no field.
+    expect(mockStore[TASK_PATH]).not.toHaveProperty('completedAt');
+    expect(mockStore[TASK_PATH]).not.toHaveProperty('completedHour');
+    expect(mockStore[TASK_PATH]).not.toHaveProperty('completedPlaceId');
+  });
+
+  it('writes the task when the phone has no copy of it', async () => {
+    mockGetDocFromCache.mockRejectedValueOnce(new Error('Failed to get document from cache'));
+    await setTaskDone('uid-1', 'task-1', true, PLACE_A);
+
+    expect(mockStore[TASK_PATH]).toMatchObject({ done: true, completedPlaceId: 'place-a', completedPlaceName: 'Pingo Doce' });
+  });
+
+  it('returns before the server answers, with the change already on the phone', async () => {
+    mockServer = () => new Promise(() => {}); // offline: never answers
     mockStore[TASK_PATH] = {};
 
-    await setTaskDone('uid-1', 'task-1', true, {
-      placeId: 'place-abc',
-      name: 'Whole Foods',
-      poiType: 'supermarket',
-    });
+    const write = await setTaskDone('uid-1', 'task-1', true, PLACE_A);
 
-    expect(mockTxUpdate).toHaveBeenCalledWith(TASK_PATH, {
-      done: true,
-      completedAt: NOW_TIMESTAMP,
-      countedOn: expect.any(String),
-      completedPlaceId: 'place-abc',
-      completedPlaceName: 'Whole Foods',
-      completedPoiType: 'supermarket',
-      completedTripId: DELETE_FIELD_SENTINEL,
-    });
-    expect(mockTxSet).toHaveBeenCalledWith(COUNTER_PATH('place-abc'), {
-      placeId: 'place-abc',
-      name: 'Whole Foods',
-      poiType: 'supermarket',
-      visitCount: 1,
-    });
+    expect(mockStore[TASK_PATH]?.done).toBe(true);
+    let settled = false;
+    write.synced.then(() => { settled = true; }, () => { settled = true; });
+    await Promise.resolve();
+    expect(settled).toBe(false);
   });
 
-  it('increments an existing counter doc rather than overwriting the visit history', async () => {
-    mockStore[TASK_PATH] = {};
-    mockStore[COUNTER_PATH('place-abc')] = { placeId: 'place-abc', name: 'Whole Foods', poiType: 'supermarket', visitCount: 2 };
-
-    await setTaskDone('uid-1', 'task-1', true, {
-      placeId: 'place-abc',
-      name: 'Whole Foods',
-      poiType: 'supermarket',
-    });
-
-    expect(mockTxSet).toHaveBeenCalledWith(COUNTER_PATH('place-abc'), {
-      placeId: 'place-abc',
-      name: 'Whole Foods',
-      poiType: 'supermarket',
-      visitCount: 3,
-    });
-  });
-
-  it('deletes completedPlace* fields when marking a task undone, even if a place is passed', async () => {
+  it('hands back the server refusing the brush through synced, never by throwing', async () => {
+    const refused = new Error('permission-denied');
+    mockServer = () => Promise.reject(refused);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockStore[TASK_PATH] = {};
 
-    await setTaskDone('uid-1', 'task-1', false, {
-      placeId: 'place-abc',
-      name: 'Whole Foods',
-      poiType: 'supermarket',
-    });
+    const write = await setTaskDone('uid-1', 'task-1', true, PLACE_A);
 
-    expect(mockTxUpdate).toHaveBeenCalledWith(TASK_PATH, {
-      done: false,
-      completedAt: null,
-      completedPlaceId: DELETE_FIELD_SENTINEL,
-      completedPlaceName: DELETE_FIELD_SENTINEL,
-      completedPoiType: DELETE_FIELD_SENTINEL,
-      completedTripId: DELETE_FIELD_SENTINEL,
-    });
-    // No prior completedPlaceId on the task doc — nothing to decrement.
-    expect(mockTxSet).not.toHaveBeenCalled();
-    expect(mockTxDelete).not.toHaveBeenCalled();
+    await expect(write.synced).rejects.toBe(refused);
+    warn.mockRestore();
   });
 
-  it('decrements and deletes the counter when undoing the only visit to a place', async () => {
-    mockStore[TASK_PATH] = { completedPlaceId: 'place-abc', completedPlaceName: 'Whole Foods', completedPoiType: 'supermarket' };
-    mockStore[COUNTER_PATH('place-abc')] = { placeId: 'place-abc', name: 'Whole Foods', poiType: 'supermarket', visitCount: 1 };
-
-    await setTaskDone('uid-1', 'task-1', false);
-
-    expect(mockTxDelete).toHaveBeenCalledWith(COUNTER_PATH('place-abc'));
-  });
-
-  it('decrements without deleting the counter when other visits remain', async () => {
-    mockStore[TASK_PATH] = { completedPlaceId: 'place-abc', completedPlaceName: 'Whole Foods', completedPoiType: 'supermarket' };
-    mockStore[COUNTER_PATH('place-abc')] = { placeId: 'place-abc', name: 'Whole Foods', poiType: 'supermarket', visitCount: 3 };
-
-    await setTaskDone('uid-1', 'task-1', false);
-
-    expect(mockTxUpdate).toHaveBeenCalledWith(COUNTER_PATH('place-abc'), { visitCount: 2 });
-    expect(mockTxDelete).not.toHaveBeenCalled();
-  });
-
-  it('undoing at a place whose counter doc is missing (corrupted/partial data) still updates the task and touches no counter', async () => {
-    // The task doc claims a prior completedPlaceId, but no counter doc exists
-    // for it — e.g. partial migration, manual deletion, or corruption.
-    mockStore[TASK_PATH] = { completedPlaceId: 'place-abc', completedPlaceName: 'Whole Foods', completedPoiType: 'supermarket' };
-
-    await setTaskDone('uid-1', 'task-1', false);
-
-    expect(mockTxUpdate).toHaveBeenCalledWith(TASK_PATH, {
-      done: false,
-      completedAt: null,
-      completedPlaceId: DELETE_FIELD_SENTINEL,
-      completedPlaceName: DELETE_FIELD_SENTINEL,
-      completedPoiType: DELETE_FIELD_SENTINEL,
-      completedTripId: DELETE_FIELD_SENTINEL,
-    });
-    expect(mockTxUpdate).toHaveBeenCalledTimes(1); // task doc only — no counter update
-    expect(mockTxSet).not.toHaveBeenCalled();
-    expect(mockTxDelete).not.toHaveBeenCalled();
-  });
-
-  it('treats a corrupted (non-numeric) stored visitCount as 0 rather than propagating NaN', async () => {
-    mockStore[TASK_PATH] = { completedPlaceId: 'place-abc', completedPlaceName: 'Whole Foods', completedPoiType: 'supermarket' };
-    mockStore[COUNTER_PATH('place-abc')] = { placeId: 'place-abc', name: 'Whole Foods', poiType: 'supermarket', visitCount: 'not-a-number' };
-
-    await setTaskDone('uid-1', 'task-1', false);
-
-    // 0 - 1 <= 0, so the corrupted counter is deleted rather than written as NaN.
-    expect(mockTxDelete).toHaveBeenCalledWith(COUNTER_PATH('place-abc'));
-    expect(mockTxUpdate.mock.calls.every(([path]) => path !== COUNTER_PATH('place-abc'))).toBe(true);
-  });
-
-  it('treats a missing visitCount on increment as 0 rather than propagating NaN', async () => {
-    mockStore[TASK_PATH] = {};
-    mockStore[COUNTER_PATH('place-abc')] = { placeId: 'place-abc', name: 'Whole Foods', poiType: 'supermarket' };
-
-    await setTaskDone('uid-1', 'task-1', true, {
-      placeId: 'place-abc',
-      name: 'Whole Foods',
-      poiType: 'supermarket',
-    });
-
-    expect(mockTxSet).toHaveBeenCalledWith(COUNTER_PATH('place-abc'), {
-      placeId: 'place-abc',
-      name: 'Whole Foods',
-      poiType: 'supermarket',
-      visitCount: 1,
-    });
-  });
-
-  it('does not touch any counter when re-brushing at the same place (net-zero change)', async () => {
-    mockStore[TASK_PATH] = { completedPlaceId: 'place-abc', completedPlaceName: 'Whole Foods', completedPoiType: 'supermarket' };
-    mockStore[COUNTER_PATH('place-abc')] = { placeId: 'place-abc', name: 'Whole Foods', poiType: 'supermarket', visitCount: 2 };
-
-    await setTaskDone('uid-1', 'task-1', true, {
-      placeId: 'place-abc',
-      name: 'Whole Foods',
-      poiType: 'supermarket',
-    });
-
-    expect(mockTxSet).not.toHaveBeenCalledWith(expect.stringContaining('learnedPlaceCounts'), expect.anything());
-    expect(mockTxUpdate).toHaveBeenCalledTimes(1); // task doc only
-    expect(mockTxDelete).not.toHaveBeenCalled();
-  });
-
-  it('done(with place) -> undone -> done(without place) leaves no completedPlace* and no dangling counter', async () => {
+  // KAN-644 — a refused count must never bring the task back.
+  it('keeps the brush when the day count is refused, and only logs it', async () => {
+    const refused = new Error('permission-denied');
+    mockCountServer = () => Promise.reject(refused);
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockStore[TASK_PATH] = {};
 
-    await setTaskDone('uid-1', 'task-1', true, {
-      placeId: 'place-abc',
-      name: 'Whole Foods',
-      poiType: 'supermarket',
-    });
-    await setTaskDone('uid-1', 'task-1', false);
+    const write = await setTaskDone('uid-1', 'task-1', true);
+
+    await expect(write.synced).resolves.toBeUndefined();
+    expect(mockStore[TASK_PATH]?.done).toBe(true);
+    expect(warn).toHaveBeenCalledWith('[tasks] day count sync failed', refused);
+    warn.mockRestore();
+  });
+
+  // The server must never hold a brushed task not yet marked counted.
+  it('sends the count before a brush, and after an undo', async () => {
+    mockStore[TASK_PATH] = {};
     await setTaskDone('uid-1', 'task-1', true);
+    expect(mockCommit.mock.invocationCallOrder[0]).toBeLessThan(mockUpdate.mock.invocationCallOrder[0]);
+    expect(mockUpdate.mock.calls[0][1]).not.toHaveProperty('countedOn');
 
-    expect(mockStore[TASK_PATH]).toEqual({ done: true, completedAt: NOW_TIMESTAMP, countedOn: expect.any(String) });
-    expect(mockStore[COUNTER_PATH('place-abc')]).toBeUndefined();
-  });
-
-  it('falls back to an offline batch update when the transaction cannot run offline', async () => {
-    mockRunTransaction.mockRejectedValueOnce({ code: 'firestore/unavailable' });
-    mockStore[TASK_PATH] = {};
-
-    await setTaskDone('uid-1', 'task-1', true, {
-      placeId: 'place-abc',
-      name: 'Whole Foods',
-      poiType: 'supermarket',
-    });
-
-    expect(mockBatchUpdate).toHaveBeenCalledWith(TASK_PATH, {
-      done: true,
-      completedAt: NOW_TIMESTAMP,
-      countedOn: expect.any(String),
-      completedPlaceId: 'place-abc',
-      completedPlaceName: 'Whole Foods',
-      completedPoiType: 'supermarket',
-      completedTripId: DELETE_FIELD_SENTINEL,
-    });
-    expect(mockBatchSet).toHaveBeenCalledWith(COUNTER_PATH('place-abc'), {
-      placeId: 'place-abc',
-      name: 'Whole Foods',
-      poiType: 'supermarket',
-      visitCount: 1,
-    });
-    expect(mockBatchCommit).toHaveBeenCalled();
-    expect(mockStore[COUNTER_PATH('place-abc')]).toEqual({
-      placeId: 'place-abc',
-      name: 'Whole Foods',
-      poiType: 'supermarket',
-      visitCount: 1,
-    });
-    expect(mockUpdateDoc).not.toHaveBeenCalled();
-    expect(mockTxUpdate).not.toHaveBeenCalled();
-  });
-
-  it('rethrows non-offline transaction failures instead of silently drifting counters', async () => {
-    const error = new Error('permission denied');
-    mockRunTransaction.mockRejectedValueOnce(error);
-
-    await expect(setTaskDone('uid-1', 'task-1', true, {
-      placeId: 'place-abc',
-      name: 'Whole Foods',
-      poiType: 'supermarket',
-    })).rejects.toBe(error);
-
-    expect(mockBatchCommit).not.toHaveBeenCalled();
-    expect(mockUpdateDoc).not.toHaveBeenCalled();
+    mockCommit.mockClear();
+    mockUpdate.mockClear();
+    await setTaskDone('uid-1', 'task-1', false);
+    expect(mockUpdate.mock.invocationCallOrder[0]).toBeLessThan(mockCommit.mock.invocationCallOrder[0]);
   });
 
   // KAN-604 — the number brushed per day, which outlives the task.
@@ -353,12 +191,12 @@ describe('setTaskDone', () => {
     mockStore[TASK_PATH] = {};
     await setTaskDone('uid-1', 'task-1', true);
     const day = mockStore[TASK_PATH]?.countedOn as string;
-    expect(mockTxSet).toHaveBeenCalledWith(`users/uid-1/brushDays/${day}`, { date: day, count: { _increment: 1 } });
+    expect(mockSet).toHaveBeenCalledWith(`users/uid-1/brushDays/${day}`, { date: day, count: { _increment: 1 } }, { merge: true });
 
     mockStore[TASK_PATH] = { done: true, countedOn: '2026-10-01' };
-    mockTxSet.mockClear();
+    mockSet.mockClear();
     await setTaskDone('uid-1', 'task-1', false);
-    expect(mockTxSet).toHaveBeenCalledWith('users/uid-1/brushDays/2026-10-01', { date: '2026-10-01', count: { _increment: -1 } });
+    expect(mockSet).toHaveBeenCalledWith('users/uid-1/brushDays/2026-10-01', { date: '2026-10-01', count: { _increment: -1 } }, { merge: true });
     expect(mockStore[TASK_PATH]?.countedOn).toBeUndefined();
   });
 
@@ -367,13 +205,16 @@ describe('setTaskDone', () => {
 
     await setTaskDone('uid-1', 'task-1', true);
 
-    expect(mockTxSet).not.toHaveBeenCalled();
+    expect(mockSet).not.toHaveBeenCalled();
   });
 
   it('counts the brush on the day it was made, even when the read ends after midnight', async () => {
     jest.useFakeTimers().setSystemTime(new Date(2026, 9, 1, 23, 59, 59));
     mockStore[TASK_PATH] = {};
-    mockTxGet.mockImplementationOnce(() => { jest.setSystemTime(new Date(2026, 9, 2, 0, 0, 1)); });
+    mockGetDocFromCache.mockImplementationOnce(() => {
+      jest.setSystemTime(new Date(2026, 9, 2, 0, 0, 1));
+      return Promise.resolve({ exists: () => true, data: () => ({}) });
+    });
 
     await setTaskDone('uid-1', 'task-1', true);
     jest.useRealTimers();

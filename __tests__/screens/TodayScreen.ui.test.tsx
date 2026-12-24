@@ -35,7 +35,7 @@ const DEFAULT_HOOK_RETURN = {
   nearbyPlace:             null,
   poiPlaces:               {},
   placeContext:            null,
-  learnedPlaces:           [],
+  placesKnown:             { favourites: [], loaded: true },
   coords:                  null,
   refreshProximity:        mockRefreshProximity,
   locationUnavailable:     false,
@@ -159,10 +159,9 @@ jest.mock('../../src/hooks/useLanternHint', () => ({
   useLanternHint: () => ({ show: mockHintShow, onLanternTap: mockOnLanternTap }),
 }));
 // KAN-509 — the light's calls, driven per test.
-const mockOnCallTap = jest.fn();
-let mockCalls: { favourite: unknown; usual: unknown } = { favourite: null, usual: null };
+let mockCalls: { favourite: unknown } = { favourite: null };
 jest.mock('../../src/hooks/useLanternCalls', () => ({
-  useLanternCalls: () => ({ ...mockCalls, onLanternTap: mockOnCallTap }),
+  useLanternCalls: () => mockCalls,
   useLanternCallShownLog: jest.fn(),
 }));
 const mockLogTap = jest.fn();
@@ -630,6 +629,17 @@ describe('TodayScreen UI — KAN-506 you wanted this today', () => {
     expect(testIdOrder().filter(id => id.startsWith('task-row-'))).toEqual(['task-row-y', 'task-row-x', 'task-row-z']);
   });
 
+  it('never marks a brushed task as far (KAN-664)', () => {
+    mockHookReturn = {
+      ...DEFAULT_HOOK_RETURN, isLoading: false, nearbyReady: true, coords: { lat: 38.7, lng: -9.1 },
+      tasks: [t('walk', { poi: 'park', done: true }), t('cash', { poi: 'atm' })],
+      poiPlaces: {},
+    };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('task-row-walk').props.accessibilityHint).toBe('near');
+    expect(screen.getByTestId('task-row-cash').props.accessibilityHint).toBe('far');
+  });
+
   it('leaves isFar and "One trip for all of these" reading every task', () => {
     mockHookReturn = {
       ...DEFAULT_HOOK_RETURN, isLoading: false, nearbyReady: true, coords: { lat: 38.7, lng: -9.1 },
@@ -786,40 +796,30 @@ describe('TodayScreen UI — KAN-509 the light calls', () => {
     mockLanternProps.length = 0;
     mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, createdAt: {} }] };
   });
-  afterEach(() => { mockCalls = { favourite: null, usual: null }; });
+  afterEach(() => { mockCalls = { favourite: null }; });
 
   it('gives the Lantern the favourite close by, named', () => {
     mockLanternState = { kind: 'outside', cityName: 'Alto do Rio' };
-    mockCalls = { favourite: { key: 'cafe café marés', name: 'Café Marés', poiType: 'cafe' }, usual: null };
+    mockCalls = { favourite: { key: 'cafe café marés', name: 'Café Marés', poiType: 'cafe' } };
     render(<TodayScreen />);
     expect(lastLantern().notice).toBe('favouriteNear');
     expect(lastLantern().callName).toBe('Café Marés');
   });
 
-  it('gives the Lantern the new usual with its type', () => {
-    mockLanternState = { kind: 'home' };
-    mockCalls = { favourite: null, usual: { name: 'Café Marés', poiType: 'cafe' } };
-    render(<TodayScreen />);
-    expect(lastLantern().notice).toBe('newUsual');
-    expect(lastLantern().callName).toBe('Café Marés');
-    expect(typeof lastLantern().callTypeLabel).toBe('string');
-  });
-
   it('a call beats the first-days hint', () => {
-    mockLanternState = { kind: 'home' };
+    mockLanternState = { kind: 'outside', cityName: 'Alto do Rio' };
     mockHintShow = true;
-    mockCalls = { favourite: null, usual: { name: 'Café Marés', poiType: 'cafe' } };
+    mockCalls = { favourite: { key: 'k', name: 'Café Marés', poiType: 'cafe' } };
     render(<TodayScreen />);
-    expect(lastLantern().notice).toBe('newUsual');
+    expect(lastLantern().notice).toBe('favouriteNear');
   });
 
-  it('a tap while calling opens Places, hears the call and says so', () => {
+  it('a tap while calling opens Places and says so', () => {
     mockLanternState = { kind: 'outside', cityName: 'Alto do Rio' };
-    mockCalls = { favourite: { key: 'k', name: 'Café Marés', poiType: 'cafe' }, usual: null };
+    mockCalls = { favourite: { key: 'k', name: 'Café Marés', poiType: 'cafe' } };
     render(<TodayScreen />);
     act(() => lastLantern().onPress());
     expect(mockNavigate).toHaveBeenCalledWith('Places');
-    expect(mockOnCallTap).toHaveBeenCalledTimes(1);
     expect(mockLogTap).toHaveBeenCalledWith('places_open', { via: 'lantern_call' });
   });
 

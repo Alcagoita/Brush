@@ -30,12 +30,14 @@ jest.mock('@react-native-firebase/auth/lib/modular', () => ({
   getAuth: () => ({ currentUser: { uid: 'uid-1' } }),
 }));
 jest.mock('@react-native-firebase/auth', () => ({}));
-const mockCreateOuting = jest.fn();
+const mockCreateOuting = jest.fn((_uid: string, outing: object) => ({ outing: { id: 'o-1', ...outing }, saved: Promise.resolve() }));
+const mockGetSavedOutings = jest.fn().mockResolvedValue([]);
 jest.mock('../../src/services/firestore', () => ({
   addTask: jest.fn(),
-  createOuting: (...args: unknown[]) => mockCreateOuting(...args),
+  createOuting: (...args: [string, object]) => mockCreateOuting(...args),
   ensureCurrentDay: jest.fn().mockResolvedValue({ tasks: [] }),
   getOutings: jest.fn().mockResolvedValue([]),
+  getSavedOutings: (...args: unknown[]) => mockGetSavedOutings(...args),
 }));
 const mockAutocomplete = jest.fn();
 jest.mock('../../src/services/maps', () => ({
@@ -64,7 +66,6 @@ jest.mock('../../src/services/poiLlm', () => ({
   learnFromClassification: jest.fn(),
   learnFromUserEdit: jest.fn(),
 }));
-jest.mock('../../src/services/achievements', () => ({ evaluateAddTaskAchievement: jest.fn() }));
 jest.mock('../../src/navigation/navigationRef', () => ({ navigateTo: jest.fn() }));
 jest.mock('../../src/components/MiniCalendar', () => () => null);
 
@@ -391,8 +392,9 @@ describe('review fixes', () => {
   });
 
   it('a save that lands after the sheet was reopened does not close the new open', async () => {
-    let finishSave: (id: string) => void = () => {};
-    mockCreateOuting.mockImplementation(() => new Promise<string>(resolve => { finishSave = resolve; }));
+    // KAN-581: the write no longer waits; the slow step is Keep's own check.
+    let finishSave: (days: unknown[]) => void = () => {};
+    mockGetSavedOutings.mockImplementationOnce(() => new Promise(resolve => { finishSave = resolve; }));
     mockAutocomplete.mockResolvedValue([{ placeId: 'n-1', name: 'Belém', address: 'Lisboa', lat: 38.6971, lng: -9.2063 }]);
     const onTaskAdded = jest.fn();
     render(<NewTaskSheetHost uid="uid-1" customCategories={[]} onTaskAdded={onTaskAdded} />);
@@ -408,7 +410,7 @@ describe('review fixes', () => {
 
     act(() => { useNewTaskSheetStore.getState().close(); });
     act(() => { useNewTaskSheetStore.getState().open(); });
-    await act(async () => { finishSave('o-1'); await Promise.resolve(); await Promise.resolve(); });
+    await act(async () => { finishSave([]); await new Promise(process.nextTick); });
 
     expect(useNewTaskSheetStore.getState().visible).toBe(true);
     expect(onTaskAdded).toHaveBeenCalledTimes(1);

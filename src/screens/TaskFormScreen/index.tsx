@@ -15,6 +15,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Keyboard,
+  FlatList,
   KeyboardAvoidingView,
   LayoutChangeEvent,
   Pressable,
@@ -233,7 +234,7 @@ export default function TaskFormScreen() {
   const [gymName, setGymName] = useState(existingTask?.poiNameQuery ?? initialGymName ?? '');
   const previousBrandPoiRef = useRef<string | null>(poiKey ?? customPoiType);
   const [focused,       setFocused]       = useState(false);
-  const [suggestedPoi, setSuggestedPoi] = useState<string | null>(
+  const [suggestedPoi, setSuggestedPoi] = useState<string | PoiType[] | null>(
     existingTask?.poi ?? (hasExplicitInitialPoi ? null : initialPoi ?? null),
   );
   const [suggestedTitle, setSuggestedTitle] = useState<string | null>(
@@ -241,7 +242,13 @@ export default function TaskFormScreen() {
   );
   const [poiTouched, setPoiTouched] = useState(hasExplicitInitialPoi);
   const userTouchedPoiRef = useRef(hasExplicitInitialPoi);
+  const confirmPoi = useCallback(() => {
+    userTouchedPoiRef.current = true;
+    setPoiTouched(true);
+  }, []);
   const inferenceRequestIdRef = useRef(0);
+  // An existing or prefilled place can be saved before the title has been checked.
+  const [checkedTitle, setCheckedTitle] = useState<string | null>(null);
 
   // Custom categories — one-shot fetch on mount (KAN-218). handleSaveNewCat
   // appends the newly created category locally rather than refetching.
@@ -375,6 +382,7 @@ export default function TaskFormScreen() {
 
   useEffect(() => {
     const myRequestId = ++inferenceRequestIdRef.current;
+    setCheckedTitle(null);
     const trimmed = title.trim();
 
     if (!userTouchedPoiRef.current) {
@@ -396,8 +404,9 @@ export default function TaskFormScreen() {
         .then(suggestion => {
           if (inferenceRequestIdRef.current !== myRequestId) { return; }
 
-          if (!suggestion) {
-            setSuggestedPoi(null);
+          setCheckedTitle(trimmed);
+          if (!suggestion || Array.isArray(suggestion)) {
+            setSuggestedPoi(suggestion);
             setSuggestedTitle(trimmed);
             if (!userTouchedPoiRef.current) {
               setPoiKey(null);
@@ -438,6 +447,10 @@ export default function TaskFormScreen() {
 
   // poi is required: quick-pick key → customPoiType (from suggestion) → raw query text
   const effectivePoi: string | null = poiKey ?? customPoiType ?? (query.trim() || null);
+  // KAN-580 review: typed text alone is saved only when it names a type of
+  // ours. The rules refuse anything else, and since the save no longer waits
+  // for the server, the form would close on a task that cannot sync.
+  const poiSaveable = !!poiKey || !!customPoiType || isCatalogPoiType(effectivePoi);
 
   useEffect(() => {
     if (effectivePoi !== 'restaurant') { setRestaurantFoodType(null); }
@@ -469,9 +482,10 @@ export default function TaskFormScreen() {
   }, [effectivePoi, financialServiceKindTouched, title]);
 
   const handleFinancialServiceKindSelect = useCallback((kind: FinancialServiceKind | null) => {
+    confirmPoi();
     setFinancialServiceKindTouched(true);
     setFinancialServiceKind(kind);
-  }, []);
+  }, [confirmPoi]);
 
   const suggestedBrand = (poiTypeRequiresBrand(effectivePoi) || effectivePoi === 'store') ? findBrandInText(effectivePoi, title) : null;
     useEffect(() => {
@@ -499,12 +513,15 @@ export default function TaskFormScreen() {
   );
   const canSubmit = title.trim().length > 0 && (isBirthday || (
     effectivePoi !== null
+      && poiSaveable
       && hasRequiredStoreDetail
       && (!poiTypeRequiresBrand(effectivePoi)
         || gymAnswered(effectivePoi, gymChoice, gymName)
         || isCanonicalBrandForType(effectivePoi, poiBrand))
   ));
-  const suggestionType = suggestedTitle === title.trim() ? suggestedPoi : null;
+  const currentSuggestion = suggestedTitle === title.trim() ? suggestedPoi : null;
+  const alternatives = Array.isArray(currentSuggestion) ? currentSuggestion : [];
+  const suggestionType = typeof currentSuggestion === 'string' ? currentSuggestion : null;
   const suggestionLabel = suggestionType
     ? (isCatalogPoiType(suggestionType) ? poiCatalogLabel(suggestionType) : localPoiLabel(suggestionType))
     : null;
@@ -529,7 +546,7 @@ export default function TaskFormScreen() {
         ? isCanonicalBrandForType('store', poiBrand)
         : Boolean(storeSubtype && storeSubtype !== 'any')
     );
-    if (!trimmed || (!isBirthday && (!effectivePoi || !canSaveStoreDetail || (poiTypeRequiresBrand(effectivePoi) && !gymAnswered(effectivePoi, gymChoice, gymName) && !isCanonicalBrandForType(effectivePoi, poiBrand))))) { return; }
+    if (!trimmed || (!isBirthday && (!effectivePoi || !poiSaveable || !canSaveStoreDetail || (poiTypeRequiresBrand(effectivePoi) && !gymAnswered(effectivePoi, gymChoice, gymName) && !isCanonicalBrandForType(effectivePoi, poiBrand))))) { return; }
 
     setSubmitting(true);
     try {
@@ -563,6 +580,9 @@ export default function TaskFormScreen() {
         // side that's turning off — updateDoc merges, it never clears a
         // field just because the new payload omits it.
         const updateData: Record<string, unknown> = { ...payload };
+        // KAN-644: an edit never says whether the task is done. Only a brush or
+        // an undo does, or a stale edit would un-brush it.
+        delete updateData.done;
         if (isBirthday) {
           updateData.poi = deleteField();
           updateData.storeSubtype = deleteField();
@@ -613,7 +633,9 @@ export default function TaskFormScreen() {
         } else {
           cancelTaskReminder(existingTask.id).catch(() => {});
         }
-        await Promise.all([
+        // KAN-580: the handoff reads the day's tasks, which can wait on a weak
+        // signal; the form closes without it.
+        Promise.all([
           existingTask.scheduledDate
             ? refreshDatedTaskHandoff(uid, existingTask.scheduledDate)
             : Promise.resolve(),
@@ -634,14 +656,15 @@ export default function TaskFormScreen() {
           }).catch(() => {});
         }
         if (date) {
-          await refreshDatedTaskHandoff(uid, date).catch(() => {});
+          refreshDatedTaskHandoff(uid, date).catch(() => {});
         }
       }
 
       // Feed the user's title→POI choice back into the inference dictionary
       // (KAN-197) so future imports recognise it. The user is the source of
       // truth. Best-effort and non-blocking — never affects the save.
-      if (effectivePoi) {
+      // Picking one alternative for this task must not hide the rest next time.
+      if (effectivePoi && checkedTitle === trimmed && !alternatives.length) {
         // KAN-475: a haircut pill is learned as Haircut, never as the pill,
         // so "get a haircut" does not quietly become "barbershop" next time.
         learnFromUserEdit(uid, trimmed, poiSearchFamily(effectivePoi), 'en').catch(() => {});
@@ -653,7 +676,7 @@ export default function TaskFormScreen() {
     } finally {
       setSubmitting(false);
     }
-  }, [title, category, effectivePoi, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation]);
+  }, [checkedTitle, alternatives.length, title, category, effectivePoi, poiSaveable, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation]);
 
   // ── Delete (edit mode only) ─────────────────────────────────────────────────
 
@@ -886,12 +909,11 @@ export default function TaskFormScreen() {
           </View>
 
           <View style={styles.poiRow}>
-            <Pressable
+            {alternatives.length === 0 && <Pressable
               onPress={() => {
                 if (suggestionType === null) { return; }
                 const isLiveGuess = !poiTouched && effectivePoi === suggestionType;
-                userTouchedPoiRef.current = true;
-                setPoiTouched(true);
+                confirmPoi();
                 if (isLiveGuess) { return; }
                 if (effectivePoi !== null && poiSearchFamily(effectivePoi) === poiSearchFamily(suggestionType)) {
                   setPoiKey(null);
@@ -962,23 +984,27 @@ export default function TaskFormScreen() {
                   {COPY.newTaskSheet.poiSuggestionHint}
                 </Text>
               )}
-            </Pressable>
-            <ScrollView
+            </Pressable>}
+            <FlatList
+              key={alternatives.join()}
+              data={[...new Set([...alternatives, ...QUICK_ACTIONABLE_POI_TYPES])]}
+              initialNumToRender={QUICK_ACTIONABLE_POI_TYPES.length}
+              keyExtractor={type => type}
+              keyboardShouldPersistTaps="handled"
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.poiCarousel}
               snapToInterval={POI_TILE_WIDTH + 10}
               decelerationRate="fast"
-              style={styles.poiCarouselMask}>
-              {QUICK_ACTIONABLE_POI_TYPES.map(type => (
+              style={styles.poiCarouselMask}
+              renderItem={({ item: type }) => (
                 <PoiTile
-                  key={type}
                   type={type}
                   label={poiCatalogLabel(type)}
-                  selected={poiKey === type}
+                  suggested={alternatives.includes(type) && !poiTouched}
+                  selected={effectivePoi === type}
                   onPress={() => {
-                    userTouchedPoiRef.current = true;
-                    setPoiTouched(true);
+                    confirmPoi();
                     const next = poiKey === type ? null : type;
                     setPoiKey(next);
                     if (next) {
@@ -990,8 +1016,8 @@ export default function TaskFormScreen() {
                   palette={palette}
                   width={POI_TILE_WIDTH}
                 />
-              ))}
-            </ScrollView>
+              )}
+            />
           </View>
 
           {effectivePoi === 'restaurant' && (
@@ -1006,7 +1032,7 @@ export default function TaskFormScreen() {
               </View>
               <FoodTypeSelector
                 selected={restaurantFoodType}
-                onSelect={setRestaurantFoodType}
+                onSelect={food => { confirmPoi(); setRestaurantFoodType(food); }}
               />
             </View>
           )}
@@ -1024,8 +1050,7 @@ export default function TaskFormScreen() {
               <HaircutPlaceSelector
                 selected={effectivePoi as HaircutPlace}
                 onSelect={place => {
-                  userTouchedPoiRef.current = true;
-                  setPoiTouched(true);
+                  confirmPoi();
                   setPoiKey(place);
                   setCustomPoiType(null);
                   setQuery('');
@@ -1044,6 +1069,7 @@ export default function TaskFormScreen() {
               <StoreDetailModeSelector
                 value={storeDetailMode}
                 onSelect={mode => {
+                  confirmPoi();
                   if (mode === 'type') {
                     setStoreDetailMode('type');
                     setPoiBrand(null);
@@ -1064,6 +1090,7 @@ export default function TaskFormScreen() {
                   selected={storeSubtype}
                   suggested={suggestedStoreSubtype}
                   onSelect={subtype => {
+                    confirmPoi();
                     setStoreSubtypeTouched(true);
                     setPoiBrand(null);
                     setPoiBrandTouched(false);
@@ -1077,10 +1104,12 @@ export default function TaskFormScreen() {
                   placeholder={COPY.newTaskSheet.storeBrandPlaceholder}
                   unmatchedLabel={COPY.newTaskSheet.storeBrandUnknown}
                   onClear={() => {
+                    confirmPoi();
                     setPoiBrand(null);
                     setPoiBrandTouched(true);
                   }}
                   onSelect={brand => {
+                    confirmPoi();
                     setPoiBrandTouched(true);
                     setPoiBrand(brand);
                     setStoreSubtype(null);
@@ -1118,10 +1147,12 @@ export default function TaskFormScreen() {
                 placeholder={COPY.newTaskSheet.bankBrandPlaceholder}
                 unmatchedLabel={COPY.newTaskSheet.bankBrandUnknown}
                 onClear={() => {
+                  confirmPoi();
                   setPoiBrand(null);
                   setPoiBrandTouched(true);
                 }}
                 onSelect={brand => {
+                  confirmPoi();
                   setPoiBrandTouched(true);
                   setPoiBrand(brand);
                 }}
@@ -1145,6 +1176,7 @@ export default function TaskFormScreen() {
                   nameA11y: COPY.newTaskSheet.gymNameA11y,
                 }}
                 onSelect={mode => {
+                  confirmPoi();
                   if (mode === 'brand') {
                     setGymChoice('chain');
                     setPoiBrandTouched(false);
@@ -1161,7 +1193,7 @@ export default function TaskFormScreen() {
                 <TextInput
                   style={[styles.titleInput, { backgroundColor: palette.surface, borderColor: palette.line, color: palette.text }]}
                   value={gymName}
-                  onChangeText={setGymName}
+                  onChangeText={name => { confirmPoi(); setGymName(name); }}
                   placeholder={COPY.newTaskSheet.gymNamePlaceholder}
                   placeholderTextColor={palette.muted}
                   autoCapitalize="words"
@@ -1176,6 +1208,7 @@ export default function TaskFormScreen() {
                   selected={poiBrand}
                   suggested={poiBrandTouched ? null : suggestedBrand}
                   onSelect={brand => {
+                    confirmPoi();
                     setPoiBrandTouched(true);
                     setPoiBrand(brand);
                   }}

@@ -1,16 +1,15 @@
 import {
   getFirestore,
-  addDoc,
+  doc,
   getDoc,
+  getDocFromCache,
   getDocs,
   getDocsFromCache,
-  getDocsFromServer,
   updateDoc,
   deleteDoc,
   deleteField,
   setDoc,
   writeBatch,
-  runTransaction,
   query,
   where,
   orderBy,
@@ -18,10 +17,9 @@ import {
   increment,
 } from '@react-native-firebase/firestore';
 import { getCurrentWeekBoundaries, localDateISO, todayISO } from '../../utils/date';
-import type { PoiType, Task, User } from '../../types';
-import { tasksRef, taskRef, userRef, learnedPlaceCountsRef, learnedPlaceCountRef, brushDayRef } from './refs';
+import type { PoiType, Task } from '../../types';
+import { tasksRef, taskRef, brushDayRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
-import type { LearnedPlace } from '../learnedPlaces';
 import { markTasksDirty } from '../taskMutationSignal';
 
 /** Firestore caps a single batch at 500 writes — chunk any bulk write to stay under it. */
@@ -30,7 +28,7 @@ const BATCH_LIMIT = 500;
 /**
  * Shared chunk-and-commit helper for bulk writes (KAN-240 review — this
  * logic was previously duplicated across rolloverIncompleteTasks,
- * markAllPoiAlertsSeen, and backfillLearnedPlaceCounts). `writeItem` may be
+ * and markAllPoiAlertsSeen). `writeItem` may be
  * async so callers can do a read-before-write per item (e.g. merging against
  * the latest value of a doc) without leaving the batch API.
  */
@@ -48,12 +46,6 @@ async function commitInChunks<T>(
   }
 }
 
-/** Coerces a possibly-corrupted stored visitCount into a safe non-negative integer. */
-function toSafeVisitCount(value: unknown): number {
-  const n = typeof value === 'number' ? value : Number(value);
-  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
-}
-
 function buildTaskDonePatch(
   done: boolean,
   completedPlace?: { placeId: string; name: string; poiType: string },
@@ -62,7 +54,11 @@ function buildTaskDonePatch(
   const hasPlace = done && !!completedPlace;
   return {
     done,
-    completedAt: done ? Timestamp.now() : null,
+    // KAN-580 review: removed on undo, never null — the rules take a timestamp
+    // or no field, and refused every undo that wrote null.
+    completedAt: done ? Timestamp.now() : deleteField(),
+    // KAN-649: the server counts the brush, and only the phone knows its hour.
+    completedHour: done ? new Date().getHours() : deleteField(),
     completedPlaceId: hasPlace ? completedPlace!.placeId : deleteField(),
     completedPlaceName: hasPlace ? completedPlace!.name : deleteField(),
     completedPoiType: hasPlace ? completedPlace!.poiType : deleteField(),
@@ -93,82 +89,29 @@ function dayCountChange(
 /**
  * KAN-604: a brushed task about to be deleted with its day or trip may never
  * have been counted (an older one, or brushed on the watch). Its day is added
- * in the same batch.
+ * in the same batch, so the count lands only if the delete does.
  */
 export function countBeforeDelete(batch: ReturnType<typeof writeBatch>, uid: string, task: Task): void {
-  if (!task.done || task.kind === 'keepsake' || task.countedOn || !task.completedAt) { return; }
+  if (!task.done || task.kind === 'keepsake' || task.countedOn) { return; }
+  // KAN-644: the server no longer checks the date, so one that can't be read is skipped.
+  if (typeof task.completedAt?.toDate !== 'function') { return; }
   const date = localDateISO(task.completedAt.toDate());
   batch.set(brushDayRef(uid, date), { date, count: increment(1) }, { merge: true });
 }
 
-function isOfflineLikeFirestoreError(error: unknown): boolean {
-  const code = typeof error === 'object' && error !== null && 'code' in error
-    ? String((error as { code: unknown }).code).toLowerCase()
-    : '';
-  const message = error instanceof Error ? error.message.toLowerCase() : String(error).toLowerCase();
-  return (
-    code.includes('unavailable') ||
-    code.includes('network') ||
-    code.includes('offline') ||
-    message.includes('unavailable') ||
-    message.includes('network') ||
-    message.includes('offline')
-  );
-}
-
-async function applyTaskDoneOfflineFallback(
+/**
+ * KAN-644: the count is saved apart from the brush, so a refused count can't
+ * undo it. `countedOn` goes with the increment: it is there only if the count is.
+ */
+function saveDayCount(
   uid: string,
-  taskId: string,
-  taskPatch: ReturnType<typeof buildTaskDonePatch>,
-  done: boolean,
-  brushedOn: string,
-  completedPlace?: { placeId: string; name: string; poiType: string },
-): Promise<void> {
-  const hasPlace = done && !!completedPlace;
-  const nextPlaceId = hasPlace ? completedPlace!.placeId : undefined;
-  const db = getFirestore();
-  const tRef = taskRef(uid, taskId);
-  const taskSnap = await getDoc(tRef);
-  const task = taskSnap.data() as Task | undefined;
-  const prevPlaceId = task?.completedPlaceId;
-  const dayCount = dayCountChange(done, task, brushedOn);
-
-  const decrementPrev = !!prevPlaceId && prevPlaceId !== nextPlaceId;
-  const incrementNext = hasPlace && completedPlace!.placeId !== prevPlaceId;
-
-  const prevRef = decrementPrev ? learnedPlaceCountRef(uid, prevPlaceId!) : null;
-  const nextRef = incrementNext ? learnedPlaceCountRef(uid, completedPlace!.placeId) : null;
-  const [prevSnap, nextSnap] = await Promise.all([
-    prevRef ? getDoc(prevRef) : Promise.resolve(null),
-    nextRef ? getDoc(nextRef) : Promise.resolve(null),
-  ]);
-
-  const batch = writeBatch(db);
-  batch.update(tRef, { ...taskPatch, ...dayCount?.patch });
-  if (dayCount) {
-    batch.set(brushDayRef(uid, dayCount.date), { date: dayCount.date, count: increment(dayCount.by) }, { merge: true });
-  }
-
-  if (prevRef && prevSnap?.exists()) {
-    const visitCount = toSafeVisitCount((prevSnap.data() as LearnedPlace).visitCount) - 1;
-    if (visitCount <= 0) {
-      batch.delete(prevRef);
-    } else {
-      batch.update(prevRef, { visitCount });
-    }
-  }
-
-  if (nextRef) {
-    const visitCount = (nextSnap?.exists() ? toSafeVisitCount((nextSnap.data() as LearnedPlace).visitCount) : 0) + 1;
-    batch.set(nextRef, {
-      placeId: completedPlace!.placeId,
-      name: completedPlace!.name,
-      poiType: completedPlace!.poiType,
-      visitCount,
-    });
-  }
-
-  await batch.commit();
+  tRef: ReturnType<typeof taskRef>,
+  change: NonNullable<ReturnType<typeof dayCountChange>>,
+): void {
+  const batch = writeBatch(getFirestore());
+  batch.update(tRef, change.patch);
+  batch.set(brushDayRef(uid, change.date), { date: change.date, count: increment(change.by) }, { merge: true });
+  batch.commit().catch(error => console.warn('[tasks] day count sync failed', error));
 }
 
 /**
@@ -204,11 +147,15 @@ export async function addTask(
   uid: string,
   data: Omit<Task, 'id' | 'createdAt' | 'completedAt' | 'pendingSync'>,
 ): Promise<string> {
-  const ref = await addDoc(tasksRef(uid), {
+  // KAN-580: the id is made on the phone and the write lands in the phone's
+  // copy at once. Offline the server's answer waits for the next connection,
+  // so the caller never waits for it.
+  const ref = doc(tasksRef(uid));
+  setDoc(ref, {
     ...data,
     done: false,
     createdAt: Timestamp.now(),
-  });
+  }).catch(syncFailed('add'));
   markTasksDirty();
   return ref.id;
 }
@@ -233,6 +180,12 @@ export const getTasksForDate = getScheduledTasksForDate;
 /** Read one task, including locally cached data when the device is offline. */
 export async function getTask(uid: string, taskId: string): Promise<Task | null> {
   const snap = await getDoc(taskRef(uid, taskId));
+  return snap.exists() ? ({ id: snap.id, ...(snap.data() as Omit<Task, 'id'>) }) : null;
+}
+
+/** The phone's own copy, without waiting for the server. Throws when it has none. */
+export async function getSavedTask(uid: string, taskId: string): Promise<Task | null> {
+  const snap = await getDocFromCache(taskRef(uid, taskId));
   return snap.exists() ? ({ id: snap.id, ...(snap.data() as Omit<Task, 'id'>) }) : null;
 }
 
@@ -287,10 +240,16 @@ function sortTasksByCreatedAt(tasks: Task[]): Task[] {
   });
 }
 
+function brushedOnDay(task: Task, day: string): boolean {
+  // KAN-644: the server no longer checks the date; one that can't be read is no date.
+  return typeof task.completedAt?.toDate === 'function' && localDateISO(task.completedAt.toDate()) === day;
+}
+
 /** Filter an already-fetched task list using the active-list date rule. */
 export function filterActiveTasksForDate(tasks: Task[], today: string): Task[] {
   // KAN-416: a keepsake lives only inside its day, never in the active list.
-  return tasks.filter(task => !task.done && task.kind !== 'keepsake'
+  // KAN-646: a brushed task stays until its day ends.
+  return tasks.filter(task => (!task.done || brushedOnDay(task, today)) && task.kind !== 'keepsake'
     && (!task.scheduledDate || task.scheduledDate >= today)
     // KAN-601: a trip task waits for the trip's first day.
     && (!task.tripStartDate || task.tripStartDate <= today));
@@ -304,8 +263,36 @@ function activeTasksQuery(uid: string) {
   );
 }
 
+/** One range on `completedAt`, so no composite index. */
+function brushedOnQuery(uid: string, date: string) {
+  const [y, m, d] = date.split('-').map(Number);
+  return query(
+    tasksRef(uid),
+    where('completedAt', '>=', Timestamp.fromDate(new Date(y, m - 1, d))),
+    where('completedAt', '<', Timestamp.fromDate(new Date(y, m - 1, d + 1))),
+  );
+}
+
+/** Today's brushed tasks, or none: they never cost the reader its open ones. */
+function brushedOrNone(read: Promise<Parameters<typeof mapTaskDocs>[0]>): Promise<Task[]> {
+  return read.then(mapTaskDocs).catch(err => {
+    console.warn('[tasks] brushed-today read failed', err);
+    return [];
+  });
+}
+
 /**
- * Resolves the active task list for the device's current local calendar day.
+ * The open tasks and the ones brushed today, as one list. A task in both was
+ * changed between the two reads; the open copy wins, so it is never hidden as done.
+ */
+function todayList(open: Task[], brushed: Task[], today: string): Task[] {
+  const byId = new Map([...brushed, ...open].map(task => [task.id, task]));
+  return sortTasksByCreatedAt(filterActiveTasksForDate([...byId.values()], today));
+}
+
+/**
+ * Resolves the active task list for the device's current local calendar day:
+ * what is still open, plus what was brushed today (KAN-646).
  *
  * KAN-363 deliberately does no date mutation here. Legacy `date` fields are
  * ignored, so pre-existing tasks remain active. Only an explicit
@@ -315,8 +302,12 @@ export async function ensureCurrentDay(
   uid: string,
   today: string = todayISO(),
 ): Promise<CurrentDayTasks> {
-  const snap = await getDocs(activeTasksQuery(uid));
-  const tasks = sortTasksByCreatedAt(filterActiveTasksForDate(mapTaskDocs(snap), today));
+  const brushedQuery = brushedOnQuery(uid, today);
+  const [open, brushed] = await Promise.all([
+    getDocs(activeTasksQuery(uid)),
+    brushedOrNone(getDocs(brushedQuery).catch(() => getDocsFromCache(brushedQuery))),
+  ]);
+  const tasks = todayList(mapTaskDocs(open), brushed, today);
 
   return { tasks, persistence: Promise.resolve() };
 }
@@ -327,8 +318,11 @@ export async function ensureCurrentDay(
  * signal. Empty when the phone holds nothing.
  */
 export async function getSavedActiveTasks(uid: string, today: string = todayISO()): Promise<Task[]> {
-  const snap = await getDocsFromCache(activeTasksQuery(uid));
-  return sortTasksByCreatedAt(filterActiveTasksForDate(mapTaskDocs(snap), today));
+  const [open, brushed] = await Promise.all([
+    getDocsFromCache(activeTasksQuery(uid)),
+    brushedOrNone(getDocsFromCache(brushedOnQuery(uid, today))),
+  ]);
+  return todayList(mapTaskDocs(open), brushed, today);
 }
 
 /**
@@ -368,6 +362,28 @@ export async function getTasksForMonth(uid: string, yearMonth: string): Promise<
 }
 
 /**
+ * KAN-580: a refused write has been undone on the phone by Firestore, so the
+ * task list changed again: Today reads it afresh on its next focus.
+ */
+function syncFailed(what: string): (error: unknown) => void {
+  return error => {
+    console.warn(`[tasks] ${what} sync failed`, error);
+    markTasksDirty();
+  };
+}
+
+/**
+ * KAN-580: a task write as the caller sees it. The change is already in the
+ * phone's copy when this is returned; `synced` settles when the server has it.
+ * Offline it stays open until the phone reconnects, which can be days. It
+ * rejects only when the server refuses the write, and Firestore has then
+ * undone it on the phone as well.
+ */
+export interface TaskWrite {
+  synced: Promise<void>;
+}
+
+/**
  * Mark a task as done or undone.
  * Sets completedAt to now when marking done; clears it when marking undone.
  *
@@ -378,18 +394,14 @@ export async function getTasksForMonth(uid: string, yearMonth: string): Promise<
  * other case (`done: false`, or `done: true` with no matching place), so a
  * later re-completion without a place can never resurrect stale metadata.
  *
- * Transactional (KAN-240): alongside the task doc, keeps the per-place visit
- * counter at `/users/{uid}/learnedPlaceCounts/{placeId}` in lockstep —
- * decrementing the venue this task previously counted toward (if any) and
- * incrementing the one it counts toward now. This is what lets
- * learnedPlaces.ts rank venues by reading a handful of counter docs instead
- * of re-scanning the user's entire completed-task history on every toggle.
- * A same-place re-brush without an intervening undo nets to zero and is
- * skipped. All `tx.get` calls happen before any writes — required by
- * Firestore transaction semantics.
+ * KAN-580: offline first. The task is read from the phone's copy, which holds
+ * every change not yet sent, and nothing waits for the server. `synced` is the
+ * server's answer to the task save alone; the day count (KAN-604,
+ * `/users/{uid}/brushDays/{date}`) and `countedOn` are saved together, apart
+ * from it (KAN-644).
  *
- * KAN-604: the same writes keep `/users/{uid}/brushDays/{date}`, the number
- * brushed that day, which stays after the task itself is gone.
+ * `completedPlace` is a guess (the Nearby place at brush time), so nothing is
+ * learned from it (KAN-627).
  */
 export async function setTaskDone(
   uid: string,
@@ -397,79 +409,48 @@ export async function setTaskDone(
   done: boolean,
   completedPlace?: { placeId: string; name: string; poiType: string },
   completedTripId?: string,
-): Promise<void> {
-  const hasPlace    = done && !!completedPlace;
-  const nextPlaceId = hasPlace ? completedPlace!.placeId : undefined;
-  const db   = getFirestore();
+): Promise<TaskWrite> {
   const tRef = taskRef(uid, taskId);
   const taskPatch = buildTaskDonePatch(done, completedPlace, completedTripId);
-  // Taken with `completedAt`, before any read: the reads can cross midnight.
+  // Taken with `completedAt`, before the read: the read can cross midnight.
   const brushedOn = todayISO();
 
+  let task: Task | undefined;
   try {
-    await runTransaction(db, async (tx) => {
-      const taskSnap    = await tx.get(tRef);
-      const task        = taskSnap.data() as Task | undefined;
-      const prevPlaceId = task?.completedPlaceId;
-      const dayCount    = dayCountChange(done, task, brushedOn);
-
-      const decrementPrev = !!prevPlaceId && prevPlaceId !== nextPlaceId;
-      const incrementNext = hasPlace && completedPlace!.placeId !== prevPlaceId;
-
-      const prevRef  = decrementPrev ? learnedPlaceCountRef(uid, prevPlaceId!) : null;
-      const prevSnap = prevRef ? await tx.get(prevRef) : null;
-      const nextRef  = incrementNext ? learnedPlaceCountRef(uid, completedPlace!.placeId) : null;
-      const nextSnap = nextRef ? await tx.get(nextRef) : null;
-
-      tx.update(tRef, { ...taskPatch, ...dayCount?.patch });
-      if (dayCount) {
-        tx.set(brushDayRef(uid, dayCount.date), { date: dayCount.date, count: increment(dayCount.by) }, { merge: true });
-      }
-
-      if (prevRef && prevSnap?.exists()) {
-        const visitCount = toSafeVisitCount((prevSnap.data() as LearnedPlace).visitCount) - 1;
-        if (visitCount <= 0) {
-          tx.delete(prevRef);
-        } else {
-          tx.update(prevRef, { visitCount });
-        }
-      }
-
-      if (nextRef) {
-        const visitCount = (nextSnap?.exists() ? toSafeVisitCount((nextSnap.data() as LearnedPlace).visitCount) : 0) + 1;
-        tx.set(nextRef, {
-          placeId:    completedPlace!.placeId,
-          name:       completedPlace!.name,
-          poiType:    completedPlace!.poiType,
-          visitCount,
-        });
-      }
-    });
-  } catch (error) {
-    if (!isOfflineLikeFirestoreError(error)) {
-      throw error;
-    }
-    // Firestore transactions do not reliably queue offline. Rebuild the same
-    // task + learned-place writes in a batch so they can still queue together.
-    console.warn('[tasks] setTaskDone transaction failed, falling back to offline batch update', error);
-    await applyTaskDoneOfflineFallback(uid, taskId, taskPatch, done, brushedOn, completedPlace);
+    task = (await getDocFromCache(tRef)).data() as Task | undefined;
+  } catch {
+    // Not on the phone: write the task without moving any count.
+    task = undefined;
   }
+  const dayCount = dayCountChange(done, task, brushedOn);
+
+  // The server must never hold a brushed task that is not yet marked counted,
+  // or the tidy would count it too: a brush sends its count first, an undo last.
+  if (dayCount && done) { saveDayCount(uid, tRef, dayCount); }
+  const synced = updateDoc(tRef, taskPatch);
+  synced.catch(syncFailed('brush'));
+  if (dayCount && !done) { saveDayCount(uid, tRef, dayCount); }
+
   markTasksDirty();
+  return { synced };
 }
 
-/** Update any mutable fields on a task (title, category, time, poi, date…). */
+/**
+ * Update any mutable fields on a task (title, category, time, poi, date…).
+ * KAN-580: lands on the phone at once; the server's answer is not awaited.
+ */
 export async function updateTask(
   uid: string,
   taskId: string,
   data: Partial<Omit<Task, 'id' | 'createdAt'>>,
 ): Promise<void> {
-  await updateDoc(taskRef(uid, taskId), data);
+  updateDoc(taskRef(uid, taskId), data).catch(syncFailed('update'));
   markTasksDirty();
 }
 
-/** Permanently delete a task. */
+/** Permanently delete a task. KAN-580: as `updateTask`, never waits for the server. */
 export async function deleteTask(uid: string, taskId: string): Promise<void> {
-  await deleteDoc(taskRef(uid, taskId));
+  deleteDoc(taskRef(uid, taskId)).catch(syncFailed('delete'));
   markTasksDirty();
 }
 
@@ -488,8 +469,7 @@ export async function markPoiAlertSeen(
 
 /**
  * Mark ALL undone tasks of a given POI type as having seen a proximity alert
- * today (KAN-142). Ensures at most one notification fires per POI type per day,
- * even when multiple tasks share the same type.
+ * today (KAN-142). The date records that each has been named before (KAN-648).
  */
 export async function markAllPoiAlertsSeen(
   uid: string,
@@ -501,19 +481,6 @@ export async function markAllPoiAlertsSeen(
   await commitInChunks(taskIds, (batch, id) => {
     batch.update(taskRef(uid, id), { poiAlertSeenDate: date });
   });
-}
-
-/**
- * Record that a geofence-exit prompt was shown for `taskId` on `date`.
- * Updates `exitPromptSeenDate` to suppress repeat exit prompts on the same
- * day (KAN-119).
- */
-export async function markExitPromptSeen(
-  uid: string,
-  taskId: string,
-  date: string,
-): Promise<void> {
-  await updateDoc(taskRef(uid, taskId), { exitPromptSeenDate: date });
 }
 
 /**
@@ -540,97 +507,7 @@ export async function getWeeklyCompletedCount(uid: string): Promise<number> {
  * so no composite index; served from the phone's copy when offline.
  */
 export async function getTasksBrushedOn(uid: string, date: string): Promise<Task[]> {
-  const [y, m, d] = date.split('-').map(Number);
-  const start = new Date(y, m - 1, d);
-  const end = new Date(y, m - 1, d + 1);
-  const snap = await getDocs(query(
-    tasksRef(uid),
-    where('completedAt', '>=', Timestamp.fromDate(start)),
-    where('completedAt', '<', Timestamp.fromDate(end)),
-  ));
+  const snap = await getDocs(brushedOnQuery(uid, date));
   return mapTaskDocs(snap).filter(task => task.done);
 }
 
-/**
- * Fetch the per-place visit-count ranking source for learnedPlaces.ts
- * (KAN-240). Reads `/users/{uid}/learnedPlaceCounts/{placeId}` — one small
- * doc per distinct venue the user has ever brushed a task at, kept current by
- * setTaskDone's transaction — instead of re-scanning the user's entire
- * completed-task history on every call (the previous getCompletedTasksWithPlace
- * behaviour, unbounded and called on every task toggle).
- */
-export async function getLearnedPlaceCounts(uid: string): Promise<LearnedPlace[]> {
-  const snap = await getDocs(learnedPlaceCountsRef(uid));
-  return mapSnapshotDocs<LearnedPlace>(snap, 'placeId');
-}
-
-/**
- * KAN-304 — forget a learned brand: delete every per-place-id visit tally that
- * shares this (POI type, name), across branches. The brand may re-learn later
- * if the user keeps brushing there; that's fine.
- */
-export async function removeLearnedBrand(uid: string, poiType: string, name: string): Promise<void> {
-  const counts = await getLearnedPlaceCounts(uid);
-  const matches = counts.filter(c => c.poiType === poiType && c.name === name);
-  await Promise.all(matches.map(c => deleteDoc(learnedPlaceCountRef(uid, c.placeId))));
-}
-
-/**
- * One-time migration (KAN-240): tallies every historical `completedPlaceId`
- * brush (the same unbounded scan getCompletedTasksWithPlace used to run on
- * every toggle) into `/users/{uid}/learnedPlaceCounts/{placeId}`, for users
- * who brushed tasks before the incremental counter existed.
- *
- * Gated by `learnedPlaceCountsBackfilled` on the user doc, so this full scan
- * runs at most once per user — safe to call unconditionally on every boot.
- * The flag is only set after every counter write below has committed
- * successfully, so a failure partway through leaves the flag unset and the
- * migration simply retries in full on the next boot.
- *
- * Race note: a setTaskDone() increment can land on the same placeId while
- * this is still tallying. Each counter write below re-reads the doc
- * immediately beforehand and keeps whichever value is higher — the tally
- * (source of truth for everything up to the initial scan) or the current
- * doc (which may already reflect a newer, concurrent increment) — instead of
- * blindly overwriting with the possibly-stale tallied value. This narrows
- * the race to the read-to-write gap of a single doc rather than the whole
- * scan-to-commit window.
- */
-export async function backfillLearnedPlaceCounts(uid: string): Promise<void> {
-  const userSnap = await getDoc(userRef(uid));
-  if ((userSnap.data() as User | undefined)?.learnedPlaceCountsBackfilled) { return; }
-
-  // From the server: the flag below must not be set from a partial local copy,
-  // and brushed tasks are removed once this has run (KAN-604).
-  const q = query(tasksRef(uid), where('completedPlaceId', '!=', null));
-  const snap = await getDocsFromServer(q);
-  const tasks = mapTaskDocs(snap);
-
-  const counts = new Map<string, { name: string; poiType: string; visitCount: number }>();
-  for (const task of tasks) {
-    if (!task.completedPlaceId) { continue; }
-    const existing = counts.get(task.completedPlaceId);
-    if (existing) {
-      existing.visitCount += 1;
-    } else {
-      counts.set(task.completedPlaceId, {
-        name:       task.completedPlaceName ?? '',
-        poiType:    task.completedPoiType ?? '',
-        visitCount: 1,
-      });
-    }
-  }
-
-  await commitInChunks([...counts.entries()], async (batch, [placeId, info]) => {
-    const ref = learnedPlaceCountRef(uid, placeId);
-    const existingSnap = await getDoc(ref);
-    const existingCount = existingSnap.exists() ? toSafeVisitCount((existingSnap.data() as LearnedPlace).visitCount) : 0;
-    batch.set(ref, { placeId, ...info, visitCount: Math.max(info.visitCount, existingCount) });
-  });
-
-  // setDoc + merge, not updateDoc — the user doc may not exist yet (getUser
-  // returns null in that case elsewhere), and updateDoc throws on a missing
-  // doc, which would otherwise strand this flag unset and force the full
-  // scan to re-run on every boot.
-  await setDoc(userRef(uid), { learnedPlaceCountsBackfilled: true }, { merge: true });
-}

@@ -24,20 +24,22 @@ import GoOutSheetBody from './day/GoOutSheetBody';
 import { useGoOut } from '../hooks/useGoOut';
 import { useTheme } from '../theme';
 import { useNewTaskSheetStore } from '../store/newTaskSheetStore';
-import type { Category } from '../types';
+import type { Category, Outing } from '../types';
 
 interface Props {
   uid: string;
   customCategories: Category[];
   /** Fired after a task is created so the Today list can refresh. */
   onTaskAdded: () => void;
+  /** KAN-581: a day kept or changed in Go out, as the phone now holds it. */
+  onDayKept?: (outing: Outing) => void;
 }
 
 function GoOutTab({ active, prefillPlace, editOutingId, onDone, onBackChange }: {
   active: boolean;
   prefillPlace?: string;
   editOutingId?: string;
-  onDone: () => void;
+  onDone: (kept?: Outing) => void;
   onBackChange: (back: (() => void) | null) => void;
 }) {
   const { language } = useTheme();
@@ -45,7 +47,7 @@ function GoOutTab({ active, prefillPlace, editOutingId, onDone, onBackChange }: 
   return <GoOutSheetBody goOut={goOut} active={active} onBackChange={onBackChange} />;
 }
 
-export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded }: Props) {
+export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded, onDayKept }: Props) {
   const focused      = useIsFocused();
   const visible      = useNewTaskSheetStore(s => s.visible) && focused;
   const close        = useNewTaskSheetStore(s => s.close);
@@ -68,9 +70,10 @@ export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded }:
 
   // `session` is the open that started the save. A save that lands after the
   // sheet was closed and opened again must not close the new open.
-  const onGoOutDone = (session: number) => {
+  const onGoOutDone = (session: number, kept?: Outing) => {
     const state = useNewTaskSheetStore.getState();
     if (state.visible && state.openCount === session) { close(); }
+    if (kept) { onDayKept?.(kept); }
     // A day's new lines are tasks: let Today refresh like after a new task.
     onTaskAdded();
   };
@@ -91,7 +94,7 @@ export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded }:
           active={visible && tab === 'goOut'}
           prefillPlace={prefillPlace}
           editOutingId={editOutingId}
-          onDone={() => onGoOutDone(openCount)}
+          onDone={kept => onGoOutDone(openCount, kept)}
           onBackChange={onBackChange}
         />
       ) : <></>}

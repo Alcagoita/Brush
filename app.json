@@ -2,6 +2,7 @@
   "expo": {
     "name": "Brush",
     "slug": "brush",
+    "userInterfaceStyle": "automatic",
     "platforms": [
       "ios",
       "android"

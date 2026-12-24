@@ -114,9 +114,9 @@ const NO_PLACES: PlacesMap = {};
 export function useOutingDay(
   uid: string | undefined,
   coords: Coords | null,
-  /** The app's own brush (points, reminders, learned places). Resolves false
+  /** The app's own brush (points, reminders). Resolves false
    *  when the write failed and the row was put back. */
-  brush: (taskId: string, done: boolean) => Promise<boolean>,
+  brush: (taskId: string, done: boolean, onRefused?: () => void) => Promise<boolean>,
   /** Today's task list, re-read after a day ends (its open lines return to it). */
   refreshTasks: () => Promise<void> | void,
   /** KAN-416: the proximity engine's places from its last settled search,
@@ -155,19 +155,29 @@ export function useOutingDay(
   // KAN-596: a read (and its closes) under way: a foreground check never
   // starts a second one that would close the same days again.
   const reading = useRef(false);
+  // KAN-581: one clock for local writes and reads. A day kept or changed here
+  // after a read started wins over that read; a read started after it is the
+  // truth again.
+  const clock = useRef(0);
+  const editedAt = useRef(new Map<string, number>());
 
   const end = useCallback(async (outing: Outing, fix?: Coords) => {
     if (!uid || ending.current.has(outing.id)) { return; }
     ending.current.add(outing.id);
     setOutings(prev => prev.map(o => (o.id === outing.id ? { ...o, endedAt: nowStamp() } : o)));
-    try {
-      // Reads the open lines itself: what this screen holds may not be loaded.
-      await endOuting(uid, outing.id);
-    } catch (err) {
+    // Not saved: the day is still live, and a later end may try again.
+    const putBack = (err: unknown) => {
       console.warn('[useOutingDay] end failed', err);
       if (fix) { failedFix.current = fix; }
-      // Not saved: the day is still live, and a later end may try again.
       setOutings(prev => prev.map(o => (o.id === outing.id ? { ...o, endedAt: outing.endedAt } : o)));
+    };
+    try {
+      // Reads the open lines itself: what this screen holds may not be loaded.
+      // KAN-581: resolves once the end is on the phone, offline included.
+      const { saved } = await endOuting(uid, outing.id);
+      saved.catch(putBack);
+    } catch (err) {
+      putBack(err);
       return;
     } finally {
       ending.current.delete(outing.id);
@@ -187,25 +197,34 @@ export function useOutingDay(
     const nowDay = todayISO();
     setToday(nowDay);
     reading.current = true;
+    const startedAt = ++clock.current;
     try {
       const all = await getOutings(uid);
       // A day whose date (or, timed, whose hour) passed ends now; its open
       // lines go home. Only one arrived at leaves a memory.
       const stale = daysToClose(all, nowDay, now);
-      for (const outing of stale) {
-        await endOuting(uid, outing.id);
-      }
+      // KAN-581: each end is on the phone once this settles; the server's
+      // answer is never waited for, so a past day never hides today's. One
+      // that fails stays as it was and the others still show.
+      const landed = await Promise.all(stale.map(outing => endOuting(uid, outing.id).then(
+        () => true,
+        err => { console.warn('[useOutingDay] closing a past day failed', err); return false; },
+      )));
       // Only a read whose closes all landed moves the clock on: a failed one
       // is tried again at the next foreground check.
-      setReadAt(now);
-      const closed = new Set(stale.map(o => o.id));
+      if (landed.every(Boolean)) { setReadAt(now); }
+      const closed = new Set(stale.filter((_, i) => landed[i]).map(o => o.id));
       const read = new Set(all.map(o => o.id));
-      for (const id of read) { keptLocally.current.delete(id); }
+      const editedSince = (id: string) => (editedAt.current.get(id) ?? 0) > startedAt;
+      for (const id of read) {
+        if (!editedSince(id)) { keptLocally.current.delete(id); editedAt.current.delete(id); }
+      }
       // A read that started before an end landed must not bring the day back:
       // an end seen here is kept (endedAt is never unset).
       setOutings(prev => [...all.map(o => {
-        if (closed.has(o.id)) { return { ...o, endedAt: nowStamp() }; }
         const local = prev.find(p => p.id === o.id);
+        if (local && editedSince(o.id)) { return local; }
+        if (closed.has(o.id)) { return { ...o, endedAt: nowStamp() }; }
         if (!local) { return o; }
         // Writes only ever add to these, so the fuller copy is the newer one.
         return {
@@ -326,14 +345,16 @@ export function useOutingDay(
     setLines(prev => prev.map(line => (
       line.id === taskId ? { ...line, done, completedAt: done ? nowStamp() : undefined } : line
     )));
+    // Put back only this line; others may have saved meanwhile.
+    const putBack = () => setLines(prev => prev.map(line => (
+      line.id === taskId ? { ...line, done: before.done, completedAt: before.completedAt } : line
+    )));
     pending.current.add(taskId);
-    const saved = await brush(taskId, done);
+    // KAN-580: a refusal by the server after the brush is on the phone.
+    const saved = await brush(taskId, done, putBack);
     pending.current.delete(taskId);
     if (!saved) {
-      // Put back only this line; others may have saved meanwhile.
-      setLines(prev => prev.map(line => (
-        line.id === taskId ? { ...line, done: before.done, completedAt: before.completedAt } : line
-      )));
+      putBack();
       return;
     }
     // The day ends on the last brush only once every brush is saved; the end
@@ -373,13 +394,12 @@ export function useOutingDay(
     const clean = title.trim();
     if (!uid || !day || !clean) { return; }
     const writtenFor = day.id;
-    const id = await writeKeepsake(uid, writtenFor, clean);
-    // The shown day changed meanwhile (midnight): the keepsake is saved, and
-    // appears when its day is read again.
-    if (dayIdRef.current !== writtenFor) { return; }
+    // KAN-581: shown at once; taken away if the server refuses it.
+    const { id, saved } = writeKeepsake(uid, writtenFor, clean);
+    saved.catch(() => setKeepsakes(prev => prev.filter(k => k.id !== id)));
     setKeepsakes(prev => [...prev, {
       id, title: clean, category: 'personal', kind: 'keepsake', keepsakeCount: 0,
-      done: false, outingId: day.id, createdAt: nowStamp(),
+      done: false, outingId: writtenFor, createdAt: nowStamp(),
     } as Task]);
   }, [uid, day]);
 
@@ -467,9 +487,14 @@ export function useOutingDay(
     }),
     [outings, today, readAt],
   );
+  // A day kept or changed on the phone (KAN-532, KAN-581): shown at once, and
+  // a read that started earlier must not drop it or bring back the old copy.
   const keepDay = useCallback((outing: Outing) => {
     keptLocally.current.add(outing.id);
-    setOutings(prev => (prev.some(o => o.id === outing.id) ? prev : [...prev, outing]));
+    editedAt.current.set(outing.id, ++clock.current);
+    setOutings(prev => (prev.some(o => o.id === outing.id)
+      ? prev.map(o => (o.id === outing.id ? outing : o))
+      : [...prev, outing]));
   }, []);
 
   const ordered = useMemo(() => {

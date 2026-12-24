@@ -7,7 +7,7 @@
  * to order stops and build a multi-stop directions URL.
  *
  * Resolution order per task, first match wins:
- *   1. Learned place for the task's POI type (KAN-230 ranking) — "your"
+ *   1. Favourite brand for the task's POI type (KAN-304) — "your"
  *      place wins even if another candidate is closer.
  *   2. Nearest match in the offline habitat cache, within ROUTE_MAX_RADIUS_M.
  *   3. A pre-fetched live-search result for this POI type, if one was
@@ -21,7 +21,7 @@
  */
 
 import { queryHabitatCache } from './habitatCache';
-import { getLearnedPlaceForPoiType, type LearnedBrand } from './learnedPlaces';
+import { getFavouriteForPoiType, type FavouriteBrand } from './favouritePlaces';
 import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
 import { restaurantPlacesForTask } from './restaurantFoodTypes';
 import { storePlacesForTask } from './storeSubtypes';
@@ -32,7 +32,7 @@ import type { Task } from '../types';
 /** Route search limit, shared by cache and live results; the POI API rejects larger radii. */
 export const ROUTE_MAX_RADIUS_M = 4_500;
 
-export type DestinationSource = 'learned' | 'cache' | 'live';
+export type DestinationSource = 'favourite' | 'cache' | 'live';
 
 export interface ResolvedPlace {
   /** Google Place ID (pinned/live) or the internal habitat cross-source id (learned/cache). */
@@ -57,29 +57,29 @@ export function filterRoutePlacesForTask(task: Task, places: NearbyPlace[]): Nea
   return restaurantMatches.filter(place => financialServiceTaskMatchesPlace(task, place));
 }
 
-/** Resolves one task to a matching cached, learned, or pre-fetched live destination. */
+/** Resolves one task to a matching favourite, cached, or pre-fetched live destination. */
 export async function resolveTaskDestination(
   task: Task,
   coords: { lat: number; lng: number },
-  learnedPlaces: LearnedBrand[],
+  favourites: FavouriteBrand[],
   liveResults: PlacesMap = {},
 ): Promise<ResolvedPlace | null> {
   if (!task.poi) { return null; }
 
   // The offline habitat candidates for this type, nearest first — shared by
-  // the learned-brand match (2) and the plain nearest fallback (3). Uncapped
-  // (maxResultsPerType: null): a branch of the learned brand could sit past the
+  // the favourite-brand match (1) and the plain nearest fallback (3). Uncapped
+  // (maxResultsPerType: null): a branch of the favourite brand could sit past the
   // default per-type cap and would otherwise be missed by the name match below.
   const candidates = filterRoutePlacesForTask(task, queryHabitatCache(
     coords.lat, coords.lng, [task.poi], ROUTE_MAX_RADIUS_M, { maxResultsPerType: null },
   )[task.poi] ?? []);
 
-  // 1. Learned brand — the user's preferred brand for this type wins even if a
+  // 1. Favourite — the brand the user picked for this type wins even if a
   // same-type stranger is closer (KAN-304: match by brand name, not place id).
   // Falls through if no branch of that brand is currently in range.
-  const learned = getLearnedPlaceForPoiType(learnedPlaces, task.poi);
-  if (learned) {
-    const match = candidates.find(c => c.name === learned.name);
+  const favourite = getFavouriteForPoiType(favourites, task.poi);
+  if (favourite) {
+    const match = candidates.find(c => c.name === favourite.name);
     if (match) {
       return {
         internalId:     match.placeId,
@@ -87,7 +87,7 @@ export async function resolveTaskDestination(
         lat:            match.lat,
         lng:            match.lng,
         distanceMeters: match.distanceMeters,
-        source:         'learned',
+        source:         'favourite',
       };
     }
   }

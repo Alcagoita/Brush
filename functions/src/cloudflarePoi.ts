@@ -3,6 +3,8 @@ import { defineSecret } from 'firebase-functions/params';
 import { getFirestore } from 'firebase-admin/firestore';
 import brandDictionary from '../../src/constants/brandDictionary.json';
 import financialServiceKindDictionary from '../../src/constants/financialServiceKindDictionary.json';
+import restaurantFoodDictionary from '../../src/constants/restaurantFoodDictionary.json';
+import storeSubtypeDictionary from '../../src/constants/storeSubtypeDictionary.json';
 
 /**
  * Proxy for Brush's own Cloudflare-backed POI API (poi-api.brushaway.app,
@@ -16,17 +18,11 @@ const CLOUDFLARE_POI_BASE_URL = 'https://poi-api.brushaway.app';
 const CLOUDFLARE_POI_PROXY_MAX_INSTANCES = 10;
 const CLOUDFLARE_POI_RATE_LIMIT_WINDOW_MS = 60_000;
 const CLOUDFLARE_POI_RATE_LIMIT_MAX_REQUESTS = 30;
-// Tighter than the read-only proxies above (KAN-346) — this one can trigger
-// a server-side Nominatim reverse-geocode call for a brand new municipality,
-// not just a D1 read.
-const CLOUDFLARE_REQUEST_COVERAGE_RATE_LIMIT_MAX_REQUESTS = 5;
 
 interface CoverageInput {
   lat: number;
   lng: number;
 }
-
-type RequestCoverageInput = CoverageInput;
 
 interface NearbyAttributeInput {
   dimension: 'food_cuisine' | 'store_kind' | 'financial_service_kind';
@@ -57,14 +53,12 @@ interface RateLimitDoc {
   updatedAt: Date;
 }
 
-// Must stay in sync with the Worker's SUBTYPE_FILTERS (cloudflare/src/index.ts).
-// KAN-344 group values (asian, bbq, brazilian, mediterranean, pizza, seafood)
-// carry no classified poi_attribute row — the Worker resolves them against
-// raw_category_labels — but they must be allowed here or the proxy rejects the
-// request before it reaches the Worker.
-const SUBTYPE_FILTER_VALUES: Record<NearbyAttributeInput['dimension'], readonly string[]> = {
-  food_cuisine: ['asian', 'bbq', 'brazilian', 'burger', 'healthy', 'indian', 'italian', 'mediterranean', 'mexican', 'pizza', 'portuguese', 'seafood', 'steak', 'sushi', 'thai', 'vegetarian'],
-  store_kind: ['beauty', 'bicycle', 'books', 'clothing', 'electronics', 'furniture', 'hardware', 'home', 'jewelry', 'pet', 'shoes', 'sports', 'toys'],
+// Read from the same dictionaries as the app and the Worker's SUBTYPE_FILTERS
+// (cloudflare/src/index.ts), so a batch the Worker accepts is accepted here
+// too (KAN-614).
+export const SUBTYPE_FILTER_VALUES: Record<NearbyAttributeInput['dimension'], readonly string[]> = {
+  food_cuisine: Object.keys(restaurantFoodDictionary),
+  store_kind: Object.keys(storeSubtypeDictionary).filter(value => value !== 'any'),
   financial_service_kind: Object.keys(financialServiceKindDictionary),
 };
 
@@ -268,33 +262,5 @@ export const cloudflarePoiAllProxy = onCall(
       }),
       `${CLOUDFLARE_POI_BASE_URL}/poi/nearby`,
     );
-  },
-);
-
-/**
- * KAN-346 — proxy for POST /coverage/request. Records demand for an
- * uncovered area and answers this location's coverage; never returns
- * `building` until KAN-354's extraction worker exists (see cloudflare/src/
- * index.ts). Own tighter rate limit — unlike the two read-only proxies
- * above, an unknown-municipality call makes the Worker do a server-side
- * Nominatim reverse-geocode, not just a D1 read.
- */
-export const cloudflareRequestCoverageProxy = onCall(
-  {
-    // KAN-624: only our real app (App Check), like the reward functions.
-    enforceAppCheck: true,
-    secrets: [cloudflarePoiApiKey],
-    timeoutSeconds: 30,
-    memory: '256MiB',
-    maxInstances: CLOUDFLARE_POI_PROXY_MAX_INSTANCES,
-  },
-  async (request) => {
-    assertAuthenticated(request.auth);
-    const data = request.data as RequestCoverageInput;
-    assertCoordinate(data?.lat, data?.lng);
-    await enforceUserRateLimit(request.auth!.uid, 'requestCoverage', CLOUDFLARE_REQUEST_COVERAGE_RATE_LIMIT_MAX_REQUESTS);
-
-    const response = await postWithTimeout(`${CLOUDFLARE_POI_BASE_URL}/coverage/request`, { lat: data.lat, lng: data.lng });
-    return requireOkJsonFrom(response, `${CLOUDFLARE_POI_BASE_URL}/coverage/request`);
   },
 );

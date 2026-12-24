@@ -5,7 +5,7 @@
  *   - All 5 sections render (TASKS, APPEARANCE, LOCATION & BATTERY, IMPORT TASKS, ACCOUNT)
  *   - Settings rows: Manage Categories, Notification Preferences, Dark mode,
  *     Pause nearby alerts, Home (KAN-247), import rows, Sign out
- *   - Dark theme toggle calls setDark
+ *   - Theme row opens a sheet and saves the choice
  *   - Low battery pref: fetched once on mount + optimistic update on toggle
  *   - Sign out asks for confirmation
  *   - Back navigation
@@ -64,11 +64,11 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
 }));
 
-const mockSetDark = jest.fn();
+const mockSetThemeMode = jest.fn();
 const mockSetLanguage = jest.fn();
 const mockSetPlaceNameChoice = jest.fn();
 let mockPlaceNameChoices: Record<string, string> = {};
-let mockDark = false;
+let mockThemeMode = 'system';
 let mockLanguage: 'en' | 'pt-PT' = 'en';
 jest.mock('../../src/theme', () => ({
   useTheme: () => ({
@@ -82,8 +82,9 @@ jest.mock('../../src/theme', () => ({
       line:     'rgba(20,20,18,0.08)',
       accent:   '#e8a86a',
     },
-    dark:        mockDark,
-    setDark:     mockSetDark,
+    dark:         mockThemeMode === 'dark',
+    themeMode:    mockThemeMode,
+    setThemeMode: mockSetThemeMode,
     language:    mockLanguage,
     setLanguage: mockSetLanguage,
     placeNameChoices: mockPlaceNameChoices,
@@ -244,18 +245,20 @@ describe('SettingsScreen — KAN-113: TASKS section', () => {
 // ─── APPEARANCE section ───────────────────────────────────────────────────────
 
 describe('SettingsScreen — KAN-113: APPEARANCE section', () => {
-  beforeEach(() => { jest.clearAllMocks(); setupDefaultMocks(); mockDark = false; });
+  beforeEach(() => { jest.clearAllMocks(); setupDefaultMocks(); mockThemeMode = 'system'; });
 
-  it('renders Dark mode row', async () => {
+  it('shows the current theme choice under the row (KAN-665)', async () => {
     await renderScreen();
-    expect(screen.getByText('Dark theme')).toBeTruthy();
+    expect(screen.getByText('Theme')).toBeTruthy();
+    expect(screen.getByText('Same as your phone')).toBeTruthy();
   });
 
-  it('calls setDark when dark mode switch is toggled', async () => {
+  it('saves the theme picked in the sheet', async () => {
     await renderScreen();
-    const toggle = screen.getByLabelText('Dark theme toggle');
-    fireEvent(toggle, 'valueChange', true);
-    expect(mockSetDark).toHaveBeenCalledWith(true);
+    fireEvent.press(screen.getByRole('button', { name: 'Theme' }));
+    fireEvent.press(screen.getByRole('radio', { name: 'Dark' }));
+    expect(mockSetThemeMode).toHaveBeenCalledWith('dark');
+    expect(screen.queryByRole('radio', { name: 'Dark' })).toBeNull();
   });
 });
 
@@ -372,32 +375,26 @@ describe('SettingsScreen — KAN-113: LOCATION & BATTERY section', () => {
     expect(screen.getByText("Save battery when it's low")).toBeTruthy();
   });
 
-  it('reverts the low battery toggle when setLowBatteryPausePref rejects', async () => {
+  it('keeps the low battery toggle when the save is refused: the phone is the truth (KAN-582)', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockSetLowBatteryPausePref.mockRejectedValue(new Error('write failed'));
     await renderScreen();
     const toggle = screen.getByLabelText('Save battery when it\'s low toggle');
     await act(async () => {
       fireEvent(toggle, 'valueChange', true);
     });
-    expect(toggle.props.value).toBe(false);
+    expect(toggle.props.value).toBe(true);
+    expect(warn).toHaveBeenCalledWith('[SettingsScreen] low battery sync failed', expect.any(Error));
+    warn.mockRestore();
   });
 
-  it('saves one flip at a time and goes back to what is saved when both fail', async () => {
-    const rejects: (() => void)[] = [];
-    mockSetLowBatteryPausePref.mockImplementation(
-      () => new Promise((_resolve, reject) => { rejects.push(() => reject(new Error('write failed'))); }),
-    );
+  it('writes each flip at once, without waiting for the server (KAN-582)', async () => {
+    mockSetLowBatteryPausePref.mockImplementation(() => new Promise(() => {}));
     await renderScreen();
     const toggle = () => screen.getByLabelText('Save battery when it\'s low toggle');
     await act(async () => { fireEvent(toggle(), 'valueChange', true); });
     await act(async () => { fireEvent(toggle(), 'valueChange', false); });
-    expect(mockSetLowBatteryPausePref).toHaveBeenCalledTimes(1);
-
-    await act(async () => { rejects[0](); });
-    expect(mockSetLowBatteryPausePref).toHaveBeenCalledTimes(2);
-    await act(async () => { rejects[1](); });
-
-    // Nothing was saved, so it is off — not "the opposite of the last try".
+    expect(mockSetLowBatteryPausePref.mock.calls).toEqual([['test-uid', true], ['test-uid', false]]);
     expect(toggle().props.value).toBe(false);
   });
 });
@@ -429,7 +426,7 @@ describe('SettingsScreen — KAN-247: Home row', () => {
   it('has Places I know beside Home, saying what is inside, and opens it (KAN-508)', async () => {
     await renderScreen();
     expect(screen.getByText('Places I know')).toBeTruthy();
-    expect(screen.getByText('Your favourites, your usuals and your trips.')).toBeTruthy();
+    expect(screen.getByText('Your favourites and your trips.')).toBeTruthy();
     const json = JSON.stringify(screen.toJSON());
     expect(json.indexOf('Places I know')).toBeGreaterThan(json.indexOf('"Home"'));
     expect(json.indexOf('Places I know')).toBeLessThan(json.indexOf('Save battery'));

@@ -27,13 +27,15 @@
 import { loadTensorflowModel, type TensorflowModel } from 'react-native-fast-tflite';
 import type { PoiType } from '../types';
 import {
-  isQuickActionablePoiType, POI_CATALOG, poiSearchFamily, QUICK_ACTIONABLE_POI_TYPES,
+  isCatalogPoiType, isQuickActionablePoiType, POI_CATALOG, poiSearchFamily, QUICK_ACTIONABLE_POI_TYPES,
 } from '../types';
 import {
   inferPoiFromRules,
+  learnedKeywordSession,
   listSeedPoiTargets,
   normalize,
   registerLearnedKeyword,
+  type PoiMatch,
   type PoiResolution,
   type SupportedLang,
 } from './poiInference';
@@ -211,30 +213,42 @@ function isQuickAddSuggestion(type: string | null | undefined): type is PoiType 
   return isQuickActionablePoiType(type) || poiSearchFamily(type) === 'haircut' || GUESS_ONLY_TYPES.has(type);
 }
 
-export async function inferPoiForQuickAdd(title: string): Promise<PoiResolution | null> {
+export async function inferPoiForQuickAdd(title: string): Promise<PoiResolution | PoiType[] | null> {
   // Gym and Bank tasks are brand-specific. A recognised chain is therefore
   // stronger than generic title keywords and lets the form preselect both
   // the type and its canonical brand (KAN-364).
   const requiredBrand = findRequiredBrandInText(title);
   if (requiredBrand) { return requiredBrand.poiType; }
-  if (inferRestaurantFoodTypeForPoiInference(title)) { return 'restaurant'; }
+  // The local search and classifier return a single guess. Neither may
+  // silently choose among several places that fit an item.
+  const rule = inferPoiFromRules(title, 'both');
+  // "Buy minced meat for dinner" still needs choices. Only explicit dining
+  // intent can override a shared food keyword.
+  const dining = /\b(restaurants?|restaurantes?|eat|eating|comer)\b/.test(normalize(title));
+  if ((!Array.isArray(rule) || dining) && inferRestaurantFoodTypeForPoiInference(title)) {
+    return 'restaurant';
+  }
+  if (Array.isArray(rule)) {
+    const choices = rule.filter(isCatalogPoiType);
+    return choices.length ? choices : null;
+  }
   // Store brands are optional, but a recognised chain is still an unambiguous
   // Store signal. The form resolves the same canonical brand from the title
   // once this broad type is selected.
-  if (findBrandInText('store', title)) { return 'store'; }
+  if (findBrandInText('store', title) || inferStoreSubtypeForPoiInference(title, rule !== null)) {
+    return 'store';
+  }
+
+  // The carousel is curated. A dictionary match can name any catalogue
+  // destination, including places without a tile (e.g. "go to a museum").
+  if (rule && isCatalogPoiType(rule)) { return rule; }
 
   const localSuggestion = searchPlaceTypesLocal(title)[0]?.type ?? null;
   if (localSuggestion) {
     return isQuickAddSuggestion(localSuggestion) ? localSuggestion : null;
   }
 
-  if (inferStoreSubtypeForPoiInference(title)) { return 'store'; }
-
-  const en = inferPoiFromRules(title, 'en');
-  if (en) { return isQuickAddSuggestion(en) ? en : null; }
-
-  const pt = inferPoiFromRules(title, 'pt-PT');
-  if (pt) { return isQuickAddSuggestion(pt) ? pt : null; }
+  if (rule) { return null; }
 
   const classification = await classifyPoi(title, 'en');
   return isQuickAddSuggestion(classification) ? classification : null;
@@ -251,7 +265,6 @@ export function getUnsuggestedPoiInferenceTypes(): string[] {
   ]);
 
   return Array.from(inferredTypes)
-    .filter(isQuickActionablePoiType)
     .filter(type => !isSuggestedPoiType(type))
     .sort();
 }
@@ -272,10 +285,11 @@ export type LearnSource = 'llm' | 'user';
 export async function learnPoiKeyword(
   uid: string,
   title: string,
-  poi: PoiResolution,
+  poi: PoiMatch,
   lang: SupportedLang,
   source: LearnSource,
 ): Promise<void> {
+  if (!learnedKeywordSession(uid)) { return; }
   registerLearnedKeyword(title, poi, lang);
   try {
     await persistLearnedKeyword(uid, { keyword: title, poi, lang, source });

@@ -19,6 +19,7 @@
  *   is incremented in ImportResult.skipped.
  */
 
+import { isOffline, NeedsConnectionError } from './connection';
 import firestore from '@react-native-firebase/firestore';
 import { GoogleSignin, statusCodes } from '@react-native-google-signin/google-signin';
 import { Linking, Platform } from 'react-native';
@@ -67,9 +68,12 @@ export async function inferImportedPoi(
 
   const result = (async () => {
     try {
-      const rule = inferPoiFromRules(title, 'en') ?? inferPoiFromRules(title, 'pt-PT');
-      if (rule) { return rule; }
-      return await classifyPoi(title, 'en');
+      const rule = inferPoiFromRules(title, 'both');
+      if (Array.isArray(rule)) { return null; }
+      const poi = rule ?? await classifyPoi(title, 'en');
+      // A bank task needs its bank (KAN-544); an import has none, and the rules
+      // would refuse the whole batch. The task comes in without a place instead.
+      return poi === 'bank' ? null : poi;
     } catch {
       cache?.delete(key);
       return null;
@@ -146,6 +150,7 @@ export const RETRY_DELAYS_MS = [1_000, 2_000, 4_000] as const;
  *   - Cancellation is handled separately (result.cancelled, not a throw)
  */
 function isNonRetryable(err: unknown): boolean {
+  if (err instanceof NeedsConnectionError) { return true; }
   if (err instanceof Error && /Google API error (401|403)/.test(err.message)) {
     return true;
   }
@@ -316,12 +321,16 @@ export function stripHtml(html: string): string {
  * Pass `{ html: true }` for sources whose notes may contain markup
  * (Google Calendar). Plain-text sources (Google Tasks, EventKit) omit it.
  */
+/** The app's limits on a task. The server checks none (KAN-644), so an import keeps to them here. */
+const TITLE_MAX = 500;
+const DESCRIPTION_MAX = 2000;
+
 export function toDescription(
   raw: string | undefined,
   opts: { html?: boolean } = {},
 ): string | undefined {
   if (!raw) { return undefined; }
-  const text = (opts.html ? stripHtml(raw) : raw).trim();
+  const text = (opts.html ? stripHtml(raw) : raw).trim().slice(0, DESCRIPTION_MAX);
   return text || undefined;
 }
 
@@ -331,12 +340,14 @@ export function toDescription(
  * Fetch the set of lowercase titles for all tasks belonging to `uid`.
  * Used by every connector to check for duplicates before writing.
  */
-export async function fetchExistingTitles(uid: string): Promise<Set<string>> {
+export async function fetchExistingTitles(uid: string, fromPhone = false): Promise<Set<string>> {
+  // KAN-582: the device imports read the phone's copy, so they never wait for the server.
+  // An import's doc id comes from its title, so a title this copy lacks lands on the same doc.
   const snapshot = await firestore()
     .collection('users')
     .doc(uid)
     .collection('tasks')
-    .get();
+    .get(fromPhone ? { source: 'cache' } : undefined);
 
   const titles = new Set<string>();
   for (const doc of snapshot.docs) {
@@ -364,6 +375,8 @@ export function isDuplicate(title: string, existingTitles: Set<string>): boolean
  * maps them to Brush tasks, skips duplicates, and writes to Firestore.
  */
 export async function importFromGoogleTasks(uid: string): Promise<ImportResult> {
+  // KAN-584: Google is only reachable online; offline, say so before signing in.
+  if (await isOffline()) { throw new NeedsConnectionError(); }
   try { return await _importFromGoogleTasks(uid); }
   catch (err) {
     if (isGoogleSignInCancelled(err)) { return CANCELLED_RESULT; }
@@ -392,7 +405,7 @@ async function _importFromGoogleTasks(uid: string): Promise<ImportResult> {
   const tasksRef = firestore().collection('users').doc(uid).collection('tasks');
 
   for (const item of items) {
-    const title = item.title?.trim();
+    const title = item.title?.trim().slice(0, TITLE_MAX);
     if (!title) { result.skipped++; continue; }
 
     if (isDuplicate(title, existingTitles)) { result.skipped++; continue; }
@@ -426,7 +439,8 @@ async function _importFromGoogleTasks(uid: string): Promise<ImportResult> {
     }
   }
 
-  await batch.commit();
+  // KAN-584: what Google gave is in hand; the phone keeps it and the server gets it when it can.
+  batch.commit().catch(error => console.warn('[import] sync failed', error));
   markTasksDirty();
   return result;
 }
@@ -438,6 +452,8 @@ async function _importFromGoogleTasks(uid: string): Promise<ImportResult> {
  * skips all-day events more than 30 days out and duplicates, writes to Firestore.
  */
 export async function importFromGoogleCalendar(uid: string): Promise<ImportResult> {
+  // KAN-584: Google is only reachable online; offline, say so before signing in.
+  if (await isOffline()) { throw new NeedsConnectionError(); }
   try { return await _importFromGoogleCalendar(uid); }
   catch (err) {
     if (isGoogleSignInCancelled(err)) { return CANCELLED_RESULT; }
@@ -461,7 +477,7 @@ async function _importFromGoogleCalendar(uid: string): Promise<ImportResult> {
   const tasksRef = firestore().collection('users').doc(uid).collection('tasks');
 
   for (const item of items) {
-    const title = item.summary?.trim();
+    const title = item.summary?.trim().slice(0, TITLE_MAX);
     if (!title) { result.skipped++; continue; }
 
     if (isDuplicate(title, existingTitles)) { result.skipped++; continue; }
@@ -501,7 +517,8 @@ async function _importFromGoogleCalendar(uid: string): Promise<ImportResult> {
     }
   }
 
-  await batch.commit();
+  // KAN-584: what Google gave is in hand; the phone keeps it and the server gets it when it can.
+  batch.commit().catch(error => console.warn('[import] sync failed', error));
   markTasksDirty();
   return result;
 }
@@ -552,12 +569,12 @@ export async function importFromReminders(uid: string): Promise<ImportResult> {
 
   const result: ImportResult = { imported: 0, skipped: 0, failed: 0, cancelled: 0 };
   const poiCache: ImportPoiCache = new Map();
-  const existingTitles = await fetchExistingTitles(uid);
+  const existingTitles = await fetchExistingTitles(uid, true);
   const batch = firestore().batch();
   const tasksRef = firestore().collection('users').doc(uid).collection('tasks');
 
   for (const item of items) {
-    const title = item.title?.trim();
+    const title = item.title?.trim().slice(0, TITLE_MAX);
     if (!title) { result.skipped++; continue; }
     if (isDuplicate(title, existingTitles)) { result.skipped++; continue; }
 
@@ -589,7 +606,8 @@ export async function importFromReminders(uid: string): Promise<ImportResult> {
     }
   }
 
-  await batch.commit();
+  // KAN-582: read from the device, so the phone's copy is enough; the server gets it when it can.
+  batch.commit().catch(error => console.warn('[import] sync failed', error));
   markTasksDirty();
   return result;
 }
@@ -619,12 +637,12 @@ export async function importFromCalendar(uid: string): Promise<ImportResult> {
   const result: ImportResult = { imported: 0, skipped: 0, failed: 0, cancelled: 0 };
   const poiCache: ImportPoiCache = new Map();
   const now = new Date();
-  const existingTitles = await fetchExistingTitles(uid);
+  const existingTitles = await fetchExistingTitles(uid, true);
   const batch = firestore().batch();
   const tasksRef = firestore().collection('users').doc(uid).collection('tasks');
 
   for (const item of items) {
-    const title = item.title?.trim();
+    const title = item.title?.trim().slice(0, TITLE_MAX);
     if (!title) { result.skipped++; continue; }
     if (isDuplicate(title, existingTitles)) { result.skipped++; continue; }
 
@@ -658,7 +676,8 @@ export async function importFromCalendar(uid: string): Promise<ImportResult> {
     }
   }
 
-  await batch.commit();
+  // KAN-582: read from the device, so the phone's copy is enough; the server gets it when it can.
+  batch.commit().catch(error => console.warn('[import] sync failed', error));
   markTasksDirty();
   return result;
 }

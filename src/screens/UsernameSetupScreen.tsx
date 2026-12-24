@@ -34,6 +34,7 @@ import {
   validateUsername,
 } from '../services/firestore';
 import { COPY } from '../constants/copy';
+import { connectionMessage, onlineOnly } from '../services/connection';
 
 interface Props {
   onComplete: () => void;
@@ -67,11 +68,10 @@ export default function UsernameSetupScreen({ onComplete }: Props) {
     setSubmitting(true);
     setSubmitError('');
     try {
-      const available = await checkUsernameAvailable(value);
-      if (!available) {
-        setSubmitError(COPY.usernameSetup.errorTaken(value));
-        return;
-      }
+      // KAN-584: online only; offline it says so and writes nothing.
+      const taken = await onlineOnly(async () => {
+        const available = await checkUsernameAvailable(value);
+        if (!available) { return true; }
       // Ensure a complete user document exists before claiming the username.
       // Legacy partial docs (only username/usernameUpdatedAt, missing email/
       // displayName/uid/createdAt) must also be repaired here.
@@ -85,10 +85,16 @@ export default function UsernameSetupScreen({ onComplete }: Props) {
           authUser?.displayName ?? existingDoc?.displayName ?? '',
         );
       }
-      await claimUsername(uid, value);
+        await claimUsername(uid, value);
+        return false;
+      }, setSubmitError);
+      if (taken) {
+        setSubmitError(COPY.usernameSetup.errorTaken(value));
+        return;
+      }
       onComplete();
-    } catch {
-      setSubmitError(COPY.usernameSetup.errorGeneric);
+    } catch (err) {
+      setSubmitError(connectionMessage(err) ?? COPY.usernameSetup.errorGeneric);
     } finally {
       setSubmitting(false);
     }

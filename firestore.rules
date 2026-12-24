@@ -31,17 +31,8 @@ service cloud.firestore {
       return value is int || value is float;
     }
 
-    function validTaskSource(source) {
-      return source in [
-        'google_tasks',
-        'google_calendar',
-        'eventkit_reminders',
-        'eventkit_calendar',
-      ];
-    }
-
-    function validPoiType(value) {
-      return value == null || value in [
+    function validPoiTypes() {
+      return [
         'accounting',
         'airport',
         'amusement_park',
@@ -190,49 +181,12 @@ service cloud.firestore {
       ];
     }
 
+    function validPoiType(value) {
+      return value == null || value in validPoiTypes();
+    }
+
     function validRequiredPoiType(value) {
       return value is string && validPoiType(value);
-    }
-
-    function validRestaurantFoodType(value) {
-      return value in [
-        'sushi', 'vegetarian', 'portuguese', 'italian', 'burger',
-        'healthy', 'indian', 'thai', 'mexican', 'steak',
-      ];
-    }
-
-    function validFinancialServiceKind(value) {
-      return value in [
-        'consumer_credit', 'insurance', 'financial_intermediary',
-        'leasing_factoring', 'central_bank', 'public_finance',
-      ];
-    }
-
-    function validDateHandoff(value) {
-      return value is map
-        && value.keys().hasOnly(['date', 'outcome', 'resolvedAt'])
-        && validDateString(value.date)
-        && value.outcome in ['forgotten', 'tomorrow']
-        && value.resolvedAt is timestamp;
-    }
-
-    // A delayed local notification may arrive after the task was edited or
-    // brushed elsewhere. Keep normal client writes (and offline queuing), but
-    // have the server reject a handoff unless it still targets this exact
-    // unfinished scheduled date.
-    function validDatedTaskHandoffUpdate(next, current) {
-      return !next.diff(current).affectedKeys().hasAny(['dateHandoff'])
-        || (
-          current.get('done', false) == false
-          && next.done == false
-          && current.get('scheduledDate', '') == next.dateHandoff.date
-          && (
-            (next.dateHandoff.outcome == 'forgotten'
-              && next.get('scheduledDate', '') == current.get('scheduledDate', ''))
-            || (next.dateHandoff.outcome == 'tomorrow'
-              && next.get('scheduledDate', '') != current.get('scheduledDate', ''))
-          )
-        );
     }
 
     function validPointsReason(reason) {
@@ -262,267 +216,14 @@ service cloud.firestore {
       ];
     }
 
-    // BEGIN GENERATED POI BRAND ALLOWLIST
-    // Source: src/constants/brandDictionary.json. Run npm run rules:brands after editing it.
-    function validPoiBrand(poi, brand) {
-      return (poi == 'gym' && brand in [
-        'Fitness Hut', 'Solinca', 'Holmes Place', 'Go Fit', 'Element',
-        'Pump Fitness Spirit', 'Time to Fitness', 'Urban Sports Club', 'Fitness Factory', 'Vivafit'
-      ]) ||
-        (poi == 'bank' && brand in [
-        'Novo Banco', 'Millennium bcp', 'ActivoBank', 'Santander', 'Montepio',
-        'Banco do Brasil', 'Itaú BBA', 'ABANCA', 'Carregosa', 'Banco Português de Gestão',
-        'Bank of China', 'Credit Suisse', 'PrivatBank', 'Sabadell', 'Haitong Bank',
-        'Banco CTT', 'Bankinter', 'Banco BPI', 'Caixa Geral de Depósitos', 'CaixaBI',
-        'BBVA', 'Deutsche Bank', 'Banco Invest', 'Finantia', 'BNP Paribas',
-        'ATLANTICO', 'Caja de Badajoz', 'BNI Europa', 'BANC Angolano', 'Crédito Agrícola',
-        'Rothschild Europe', 'Banco BiG', 'Banco BEST', 'La Caixa', 'Banco Popular',
-        'Unicaja', 'Banque Populaire'
-      ]) ||
-        (poi == 'store' && brand in [
-        'Adidas', 'Adolfo Dominguez', 'Aldo', 'Ale-Hop', 'Antarte',
-        'Aromas', 'Auchan Tecnologia', 'Bang & Olufsen', 'Bata', 'Bershka',
-        'Bijou Brigitte', 'Bike Zone', 'Bimba y Lola', 'Bluebird', 'BOSS',
-        'Boutique dos Relógios', 'Bricomarché', 'H&M', 'C&A', 'Calçado Guimarães',
-        'Calzedonia', 'Camport', 'Cash Converters', 'CeX', 'Chicco',
-        'Chip7', 'Claire\'s', 'Clarks', 'Columbia', 'Conforama',
-        'Cortefiel', 'Darty', 'Decathlon', 'Decenio', 'Deichmann',
-        'Desigual', 'Diesel', 'Douglas', 'Equivalenza', 'Ericeira Surf & Skate',
-        'Espaço Casa', 'Eurekakids', 'Flormar', 'Fnac', 'Foot Locker',
-        'Fuxia', 'Gant', 'Gato Preto', 'Geox', 'Guess',
-        'Havaianas', 'Hôma', 'Hush Puppies', 'IKEA', 'iServices',
-        'iStore', 'Imaginarium', 'Intersport', 'Intimissimi', 'JD Sports',
-        'JOM', 'Juguettos', 'JYSK', 'Kiehl\'s', 'Kiabi',
-        'Kiko', 'Kiwoko', 'Lacoste', 'Lanidor', 'Worten',
-        'Leroy Merlin', 'Levi\'s', 'Lefties', 'Lion of Porches', 'Mango',
-        'Marypaz', 'Massimo Dutti', 'Maxmat', 'MEO', 'Merrell',
-        'Modalfa', 'Moviflor', 'Mr. Blue', 'New Balance', 'New Yorker',
-        'Nike', 'Normal', 'NOS', 'NOWO', 'O Boticário',
-        'Oro Vivo', 'Pandora', 'Parfois', 'Pedra Dura', 'Perfumes & Companhia',
-        'Pet Outlet', 'Pluricosmética', 'Pollux', 'Primark', 'Primor',
-        'Pull&Bear', 'Quebramar', 'Quiksilver', 'Radio Popular', 'Red Oak',
-        'Rituals', 'Sacoor Brothers', 'Salsa', 'Samsung', 'Scalpers',
-        'Science4you', 'Seaside', 'Sephora', 'Sfera', 'Skechers',
-        'Snipes', 'Sport Zone', 'Sports Direct', 'Sportino', 'Springfield',
-        'Staples', 'Stradivarius', 'Swarovski', 'Swatch', 'Tezenis',
-        'The Body Shop', 'The Phone House', 'Tiendanimal', 'Tiffosi', 'Timberland',
-        'Tintas CIN', 'Tommy Hilfiger', 'Toys"R"Us', 'United Colors of Benetton', 'Vans',
-        'Vilanova', 'Vista Alegre Atlantis', 'Vodafone', 'Wells', 'Xiaomi',
-        'Yves Rocher', 'Bertrand', 'Zara Home', 'Zara', 'Zippy',
-        'Zu'
-      ]);
-    }
-    // END GENERATED POI BRAND ALLOWLIST
-
-    // KAN-544: a bank task is about your bank, so its brand is required. A gym
-    // task may be "any gym" and omit it, like a store; a brand it does carry is
-    // still validated against the allowlist.
-    function validTaskBrand(data) {
-      return ((('poi' in data.keys()) && data.poi == 'bank')
-        ? ('poiBrand' in data.keys() && validPoiBrand(data.poi, data.poiBrand))
-        : (('poi' in data.keys()) && data.poi in ['gym', 'store'])
-          ? (!('poiBrand' in data.keys()) || validPoiBrand(data.poi, data.poiBrand))
-          : !('poiBrand' in data.keys()));
-    }
-
-    // KAN-364: old generic Gym/Bank records remain usable. A status-only
-    // lifecycle write must not force a user to choose a brand first, but any
-    // POI/brand edit still has to satisfy validTaskBrand above.
-    function validLegacyRequiredBrandLifecycleUpdate(data, previous) {
-      return ('poi' in previous.keys())
-        && previous.poi in ['gym', 'bank']
-        && !('poiBrand' in previous.keys())
-        && ('poi' in data.keys())
-        && data.poi == previous.poi
-        && !('poiBrand' in data.keys())
-        && data.diff(previous).affectedKeys().hasOnly([
-          'done',
-          'completedAt',
-          'completedPlaceId',
-          'completedPlaceName',
-          'completedPoiType',
-          'completedTripId',
-          'countedOn',
-          'outingId',
-          'poiAlertSeenDate',
-          'exitPromptSeenDate',
-          'pendingSync',
-          'dateHandoff',
-        ]);
-    }
-
-    function validTaskData(data) {
-      // KAN-353 removed the unused Google-specific poiPlaceId field after a
-      // production audit confirmed no persisted tasks carried it.
-      return data.keys().hasOnly([
-          'id',
-          'title',
-          'category',
-          'done',
-          'description',
-          'time',
-          'source',
-          'poi',
-          'storeSubtype',
-          'restaurantFoodType',
-          'financialServiceKind',
-          'poiBrand',
-          'poiNameQuery',
-          'completedPlaceId',
-          'completedPlaceName',
-          'completedPoiType',
-          'completedTripId',
-          'countedOn',
-          'tripId',
-          'tripStartDate',
-          'outingId',
-          'poiAlertSeenDate',
-          'exitPromptSeenDate',
-          'createdAt',
-          'completedAt',
-          'date',
-          'scheduledDate',
-          'originalScheduledDate',
-          'dateHandoff',
-          'originDate',
-          'pendingSync',
-          'kind',
-          'keepsakeCount',
-        ])
-        && (!('id' in data.keys()) || validString(data.id, 200))
-        && validNonEmptyString(data.title, 500)
-        && validNonEmptyString(data.category, 120)
-        && data.done is bool
-        && (!('description' in data.keys()) || validString(data.description, 2000))
-        && (!('time' in data.keys()) || validTimeString(data.time))
-        && (!('source' in data.keys()) || validTaskSource(data.source))
-        && (!('poi' in data.keys()) || validPoiType(data.poi))
-        && (!('storeSubtype' in data.keys()) ||
-          (data.poi == 'store' && !('poiBrand' in data.keys()) && validString(data.storeSubtype, 50)))
-        // KAN-544 "Your gym": a typed name, on a gym task, never beside a brand.
-        && (!('poiNameQuery' in data.keys()) ||
-          (data.poi == 'gym' && !('poiBrand' in data.keys()) && validNonEmptyString(data.poiNameQuery, 60)))
-        && (!('restaurantFoodType' in data.keys()) ||
-          (data.poi == 'restaurant' && validRestaurantFoodType(data.restaurantFoodType)))
-        && (!('financialServiceKind' in data.keys()) ||
-          (data.poi == 'financial_service' && validFinancialServiceKind(data.financialServiceKind)))
-        && (!('completedPlaceId' in data.keys()) || validString(data.completedPlaceId, 200))
-        && (!('completedPlaceName' in data.keys()) || validString(data.completedPlaceName, 200))
-        && (!('completedPoiType' in data.keys()) || validPoiType(data.completedPoiType))
-        && (!('completedTripId' in data.keys()) || validString(data.completedTripId, 200))
-        // KAN-604: the day whose brushed count includes this task.
-        && (!('countedOn' in data.keys()) || validDateString(data.countedOn))
-        // KAN-601: a trip task carries its trip and the day it starts, together.
-        && (('tripId' in data.keys()) == ('tripStartDate' in data.keys()))
-        && (!('tripId' in data.keys()) || validNonEmptyString(data.tripId, 200))
-        && (!('tripStartDate' in data.keys()) || validDateString(data.tripStartDate))
-        // KAN-414: the day out this task belongs to.
-        && (!('outingId' in data.keys()) || validNonEmptyString(data.outingId, 200))
-        && (!('poiAlertSeenDate' in data.keys()) || validDateString(data.poiAlertSeenDate))
-        && (!('exitPromptSeenDate' in data.keys()) || validDateString(data.exitPromptSeenDate))
-        && data.createdAt is timestamp
-        && (!('completedAt' in data.keys()) || data.completedAt is timestamp)
-        && (!('date' in data.keys()) || validDateString(data.date))
-        && (!('scheduledDate' in data.keys()) || validDateString(data.scheduledDate))
-        && (!('originalScheduledDate' in data.keys()) || validDateString(data.originalScheduledDate))
-        && (!('dateHandoff' in data.keys()) || validDateHandoff(data.dateHandoff))
-        && (!('originDate' in data.keys()) || validDateString(data.originDate))
-        && (!('pendingSync' in data.keys()) || data.pendingSync is bool)
-        && (!('kind' in data.keys()) || data.kind in ['birthday', 'keepsake'])
-        // KAN-416: a keepsake lives only inside its day, has no place, and
-        // carries a count with no maximum. Nothing else carries a count.
-        && (!('kind' in data.keys()) || data.kind != 'keepsake'
-          || ('outingId' in data.keys() && !('poi' in data.keys()) && !('poiBrand' in data.keys())))
-        && (!('keepsakeCount' in data.keys())
-          || (data.get('kind', '') == 'keepsake' && data.keepsakeCount is int && data.keepsakeCount >= 0));
-    }
-
     function validCategoryData(data) {
       return data.keys().hasOnly(['name', 'color', 'poi', 'isBuiltIn'])
         && validNonEmptyString(data.name, 80)
         && data.color is string
         && data.color.matches('^#[0-9A-Fa-f]{6}$')
-        && validPoiType(data.poi)
+        // KAN-582: a category no longer carries `poi` (KAN-371); a missing key must not refuse it.
+        && validPoiType(data.get('poi', null))
         && data.isBuiltIn == false;
-    }
-
-    // KAN-414: a day out — one place, one day. No end date, no radius, and no
-    // field that could hold a place id: the place is a label and a centre.
-    function validOutingData(data) {
-      return data.keys().hasOnly([
-          'destination',
-          'centerLat',
-          'centerLng',
-          'date',
-          'window',
-          'tripId',
-          'notifyMorning',
-          'arrivedAt',
-          'endedAt',
-          'unplanned',
-          'nearPlaces',
-          'keepsakesAnswered',
-          'leisureDismissed',
-          'lastSeenAt',
-          'createdAt',
-        ])
-        && validNonEmptyString(data.destination, 120)
-        && isNumber(data.centerLat)
-        && data.centerLat >= -90
-        && data.centerLat <= 90
-        && isNumber(data.centerLng)
-        && data.centerLng >= -180
-        && data.centerLng <= 180
-        && validDateString(data.date)
-        && (!('window' in data.keys()) || data.window in ['morning', 'afternoon', 'evening', 'allDay'])
-        && (!('tripId' in data.keys()) || validNonEmptyString(data.tripId, 200))
-        && (!('notifyMorning' in data.keys()) || data.notifyMorning is bool)
-        && (!('arrivedAt' in data.keys()) || data.arrivedAt is timestamp)
-        && (!('endedAt' in data.keys()) || data.endedAt is timestamp)
-        && (!('unplanned' in data.keys()) || data.unplanned is bool)
-        // KAN-416: names and kinds of places passed close to, at most 20.
-        && (!('nearPlaces' in data.keys()) || (data.nearPlaces is list && data.nearPlaces.size() <= 20))
-        && (!('keepsakesAnswered' in data.keys()) || data.keepsakesAnswered is bool)
-        // KAN-418: the landmark line was put away for this day.
-        && (!('leisureDismissed' in data.keys()) || data.leisureDismissed is bool)
-        // KAN-566: the last time a fix found the user still there.
-        && (!('lastSeenAt' in data.keys()) || data.lastSeenAt is timestamp)
-        && data.createdAt is timestamp;
-    }
-
-    function validTripData(data) {
-      return data.keys().hasOnly([
-          'destination',
-          'placeRef',
-          'centerLat',
-          'centerLng',
-          'startDate',
-          'endDate',
-          'areaRadius',
-          'cacheAreaId',
-          'expiresAt',
-          'preRefreshedAt',
-          'kind',
-          'createdAt',
-        ])
-        && validNonEmptyString(data.destination, 120)
-        && validNonEmptyString(data.placeRef, 200)
-        && isNumber(data.centerLat)
-        && data.centerLat >= -90
-        && data.centerLat <= 90
-        && isNumber(data.centerLng)
-        && data.centerLng >= -180
-        && data.centerLng <= 180
-        && (!('startDate' in data.keys()) || validDateString(data.startDate))
-        && (!('endDate' in data.keys()) || validDateString(data.endDate))
-        && data.areaRadius is int
-        && data.areaRadius > 0
-        && validNonEmptyString(data.cacheAreaId, 200)
-        && data.expiresAt is int
-        && data.expiresAt > 0
-        && (!('preRefreshedAt' in data.keys()) || (data.preRefreshedAt is int && data.preRefreshedAt > 0))
-        && (!('kind' in data.keys()) || data.kind == 'offgrid')
-        && data.createdAt is timestamp;
     }
 
     // Taught places / favourites (KAN-304) — exactly (poiType, name, createdAt).
@@ -728,16 +429,14 @@ service cloud.firestore {
          || request.resource.data.followersCount == resource.data.get('followersCount', 0) - 1)
         && request.resource.data.followersCount >= 0;
 
-      // ─── Tasks ──────────────────────────────────────────────────────────────
+      // ─── Tasks, and everything saved with them (KAN-644) ─────────────────────
+      // The phone is the source of truth (owner, 2026-12-23). A refused save is
+      // undone on the phone, so a brushed task comes back to the list. The app
+      // validates what it saves; the server only asks whose it is. A wrong value
+      // is a bug to fix in the app, never a rule to add here. The same holds for
+      // trips, days out and the counters, which are saved along with tasks.
       match /tasks/{taskId} {
-        allow read, delete: if isOwner(userId);
-        allow create, update: if isOwner(userId)
-          && validTaskData(request.resource.data)
-          && (validTaskBrand(request.resource.data)
-            || (request.method == 'update'
-              && validLegacyRequiredBrandLifecycleUpdate(request.resource.data, resource.data)))
-          && (request.method == 'create'
-            || validDatedTaskHandoffUpdate(request.resource.data, resource.data));
+        allow read, write: if isOwner(userId);
       }
 
       // ─── Custom categories ───────────────────────────────────────────────────
@@ -749,16 +448,12 @@ service cloud.firestore {
 
       // ─── Trips (KAN-234) ──────────────────────────────────────────────────────
       match /trips/{tripId} {
-        allow read, delete: if isOwner(userId);
-        allow create, update: if isOwner(userId)
-          && validTripData(request.resource.data);
+        allow read, write: if isOwner(userId);
       }
 
       // ─── Days out (KAN-414) ──────────────────────────────────────────────────
       match /outings/{outingId} {
-        allow read, delete: if isOwner(userId);
-        allow create, update: if isOwner(userId)
-          && validOutingData(request.resource.data);
+        allow read, write: if isOwner(userId);
       }
 
       // ─── Taught places / favourites (KAN-304) ────────────────────────────────
@@ -783,15 +478,30 @@ service cloud.firestore {
       }
 
       // ─── Learned POI keywords (KAN-196) ──────────────────────────────────────
+      function validLearnedKeyword(data) {
+        return data.keys().hasOnly(['keyword', 'poi', 'lang', 'source', 'updatedAt'])
+          && validString(data.keyword, 200)
+          && data.lang in ['en', 'pt-PT']
+          && data.source in ['llm', 'user']
+          && data.updatedAt is timestamp;
+      }
+
       match /learnedPoiKeywords/{docId} {
         allow read, delete: if isOwner(userId);
         allow create, update: if isOwner(userId)
-          && request.resource.data.keys().hasOnly(['keyword', 'poi', 'lang', 'source', 'updatedAt'])
-          && validString(request.resource.data.keyword, 200)
-          && validRequiredPoiType(request.resource.data.poi)
-          && request.resource.data.lang in ['en', 'pt-PT']
-          && request.resource.data.source in ['llm', 'user']
-          && request.resource.data.updatedAt is timestamp;
+          && validLearnedKeyword(request.resource.data)
+          && validRequiredPoiType(request.resource.data.poi);
+      }
+
+      // Legacy clients neither read nor replace these lists.
+      match /learnedPoiChoices/{docId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && validLearnedKeyword(request.resource.data)
+          && request.resource.data.poi is list
+          && request.resource.data.poi.size() >= 2
+          && request.resource.data.poi.hasOnly(validPoiTypes())
+          && request.resource.data.poi.size() == request.resource.data.poi.toSet().size();
       }
 
       // ─── POI inference misses (KAN-254) ──────────────────────────────────────
@@ -808,25 +518,14 @@ service cloud.firestore {
       }
 
       // ─── Learned place visit counters (KAN-240) ──────────────────────────────
+      // Only released apps still write these (KAN-627), along with a brush.
       match /learnedPlaceCounts/{placeId} {
-        allow read, delete: if isOwner(userId);
-        allow create, update: if isOwner(userId)
-          && request.resource.data.keys().hasOnly(['placeId', 'name', 'poiType', 'visitCount'])
-          && request.resource.data.placeId == placeId
-          && validString(request.resource.data.name, 200)
-          && validRequiredPoiType(request.resource.data.poiType)
-          && request.resource.data.visitCount is int
-          && request.resource.data.visitCount >= 0;
+        allow read, write: if isOwner(userId);
       }
 
-      // ─── Brushed per day (KAN-604): a date and a number, nothing about tasks ──
+      // ─── Brushed per day (KAN-604) ───────────────────────────────────────────
       match /brushDays/{date} {
-        allow read, delete: if isOwner(userId);
-        allow create, update: if isOwner(userId)
-          && request.resource.data.keys().hasOnly(['date', 'count'])
-          && request.resource.data.date == date
-          && validDateString(request.resource.data.date)
-          && request.resource.data.count is int;
+        allow read, write: if isOwner(userId);
       }
 
       // ─── Achievements ────────────────────────────────────────────────────────

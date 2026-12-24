@@ -10,7 +10,7 @@
  */
 
 import React from 'react';
-import { render, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -155,5 +155,17 @@ describe('PublicProfileScreen', () => {
     await waitFor(() => {
       expect(getByText(/not found/i)).toBeTruthy();
     });
+  });
+
+  it('offline, following says it needs a connection and writes nothing (KAN-584)', async () => {
+    const NetInfo = jest.requireMock('@react-native-community/netinfo');
+    NetInfo.fetch.mockResolvedValueOnce({ isConnected: false, isInternetReachable: false });
+    mockGetUserByUsername.mockResolvedValue(makeUser());
+    mockGetAchievementsForUser.mockResolvedValue([]);
+    const { getByLabelText, findByText } = render(<PublicProfileScreen />);
+    await waitFor(() => getByLabelText('Follow Alice'));
+    fireEvent.press(getByLabelText('Follow Alice'));
+    expect(await findByText(require('../../src/constants/copy').COPY.connection.needed)).toBeTruthy();
+    expect(mockFollowUser).not.toHaveBeenCalled();
   });
 });

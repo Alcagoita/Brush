@@ -8,13 +8,22 @@
  */
 
 import {
-  getFirestore, getDocs, getDoc, addDoc, updateDoc, deleteDoc, deleteField, writeBatch, query, where, Timestamp,
+  getFirestore, getDocs, getDocsFromCache, getDoc, addDoc, updateDoc, deleteDoc, deleteField, writeBatch, query, where, Timestamp,
 } from '@react-native-firebase/firestore';
 import type { Task, Trip } from '../../types';
 import { tripsRef, tripRef, tasksRef, taskRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { markTasksDirty } from '../taskMutationSignal';
 import { countBeforeDelete } from './tasks';
+
+// The phone is the truth (owner, 2026-12-19): a refusal is only logged, and
+// Today reads again since trips carry tasks.
+function syncFailed(what: string): (error: unknown) => void {
+  return error => {
+    console.warn(`[trips] ${what} sync failed`, error);
+    markTasksDirty();
+  };
+}
 
 /** Creates a new trip. Returns the auto-generated Firestore document ID. */
 export async function addTrip(
@@ -28,14 +37,15 @@ export async function addTrip(
 }
 
 /** Fetches every trip for the user. No ordering guarantee beyond Firestore's default. */
-export async function getTrips(uid: string): Promise<Trip[]> {
-  const snap = await getDocs(tripsRef(uid));
+/** KAN-583: `fromPhone` reads only the phone's copy, so a first screen never waits for the server. */
+export async function getTrips(uid: string, fromPhone = false): Promise<Trip[]> {
+  const snap = await (fromPhone ? getDocsFromCache : getDocs)(tripsRef(uid));
   return mapSnapshotDocs<Trip>(snap);
 }
 
 /** Every task that belongs to some trip, in one read (Places → Trips, KAN-604). */
-export async function getAllTripTasks(uid: string): Promise<Task[]> {
-  const snap = await getDocs(query(tasksRef(uid), where('tripId', '!=', null)));
+export async function getAllTripTasks(uid: string, fromPhone = false): Promise<Task[]> {
+  const snap = await (fromPhone ? getDocsFromCache : getDocs)(query(tasksRef(uid), where('tripId', '!=', null)));
   return mapSnapshotDocs<Task>(snap);
 }
 
@@ -51,9 +61,9 @@ type TripUpdate = Partial<Pick<
   'startDate' | 'endDate' | 'areaRadius' | 'expiresAt' | 'preRefreshedAt' | 'cloudflareExport'
 >>;
 
-/** The tasks added to this trip (KAN-601). */
+/** The tasks added to this trip (KAN-601), from the phone's copy (KAN-582). */
 async function tripTasks(uid: string, tripId: string): Promise<Task[]> {
-  const snap = await getDocs(query(tasksRef(uid), where('tripId', '==', tripId)));
+  const snap = await getDocsFromCache(query(tasksRef(uid), where('tripId', '==', tripId)));
   return mapSnapshotDocs<Task>(snap);
 }
 
@@ -70,13 +80,14 @@ export async function updateTrip(
   // KAN-601: the trip's tasks follow its first day, in the same write, so an
   // edit made offline never leaves one without the other.
   const ids = data.startDate ? (await tripTasks(uid, tripId)).map(task => task.id) : [];
+  // KAN-582: the phone's copy has it at once; the server gets it when it can.
   if (ids.length === 0) {
-    await updateDoc(tripRef(uid, tripId), patch);
+    updateDoc(tripRef(uid, tripId), patch).catch(syncFailed('update'));
   } else {
     const batch = writeBatch(getFirestore());
     batch.update(tripRef(uid, tripId), patch);
     ids.forEach(id => batch.update(taskRef(uid, id), { tripStartDate: data.startDate }));
-    await batch.commit();
+    batch.commit().catch(syncFailed('update'));
   }
   markTasksDirty();
 }
@@ -85,7 +96,7 @@ export async function updateTrip(
 export async function deleteTrip(uid: string, tripId: string): Promise<void> {
   const tasks = await tripTasks(uid, tripId);
   if (tasks.length === 0) {
-    await deleteDoc(tripRef(uid, tripId));
+    deleteDoc(tripRef(uid, tripId)).catch(syncFailed('delete'));
   } else {
     const batch = writeBatch(getFirestore());
     tasks.forEach(task => {
@@ -93,7 +104,7 @@ export async function deleteTrip(uid: string, tripId: string): Promise<void> {
       batch.delete(taskRef(uid, task.id));
     });
     batch.delete(tripRef(uid, tripId));
-    await batch.commit();
+    batch.commit().catch(syncFailed('delete'));
   }
   markTasksDirty();
 }

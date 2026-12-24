@@ -323,12 +323,10 @@ export interface LanternProps {
    */
   notice?: LanternNotice | null;
   /**
-   * KAN-509 — the place a call names: the favourite close by, or the brand
-   * that became a usual (with its type, lower-cased). Read only when `notice`
-   * is one of the two calls.
+   * KAN-509 — the favourite close by that the call names. Read only when
+   * `notice` is the call.
    */
   callName?: string | null;
-  callTypeLabel?: string | null;
   /** KAN-620 — the favourite's line is its own tap, apart from the light: it opens the favourite's sheet. */
   onCallPress?: () => void;
   /** Test override for reduce-motion. */
@@ -336,7 +334,7 @@ export interface LanternProps {
 }
 
 export default function Lantern({
-  state, notice = null, callName = null, callTypeLabel = null, onCallPress, onPress, restStyle, collapsedStyle, collapsed = false,
+  state, notice = null, callName = null, onCallPress, onPress, restStyle, collapsedStyle, collapsed = false,
   reduceMotionOverride,
 }: LanternProps) {
   const { palette } = useTheme();
@@ -362,12 +360,8 @@ export default function Lantern({
 
   // KAN-509 — a call needs the place it names; without one it is no call.
   const call = isLanternCall(notice) && callName ? notice : null;
-  const callText = call === 'favouriteNear' ? COPY.lantern.favouriteNear(callName!)
-    : call === 'newUsual' ? COPY.lantern.newUsual(callName!, callTypeLabel ?? '')
-      : null;
-  const a11y = call === 'favouriteNear' ? COPY.lantern.favouriteCallA11y(v.label)
-    : callText != null ? COPY.lantern.callA11y(v.label, callText)
-      : v.a11y;
+  const callText = call ? COPY.lantern.favouriteNear(callName!) : null;
+  const a11y = call ? COPY.lantern.favouriteCallA11y(v.label) : v.a11y;
 
   const noticeText = callText != null ? callText
     : isLanternCall(notice) ? null

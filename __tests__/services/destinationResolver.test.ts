@@ -1,10 +1,10 @@
 /**
  * KAN-281 — destinationResolver.ts
  *
- * Three branches, first match wins: learned brand > habitat cache >
+ * Three branches, first match wins: favourite brand > habitat cache >
  * pre-fetched live results. No live network call happens
  * inside this module — branch 4 only reads whatever liveResults it's given.
- * KAN-304: the learned branch matches a habitat candidate by BRAND NAME.
+ * KAN-304: the favourite branch matches a habitat candidate by BRAND NAME.
  */
 
 jest.mock('../../src/services/maps', () => ({
@@ -17,7 +17,7 @@ jest.mock('../../src/services/habitatCache', () => ({
 
 import { resolveTaskDestination } from '../../src/services/destinationResolver';
 import type { Task } from '../../src/types';
-import type { LearnedBrand } from '../../src/services/learnedPlaces';
+import type { FavouriteBrand } from '../../src/services/favouritePlaces';
 
 const COORDS = { lat: 38.7, lng: -9.1 };
 
@@ -37,9 +37,9 @@ describe('resolveTaskDestination', () => {
     mockQueryHabitatCache.mockReturnValue({});
   });
 
-  it('prefers the learned brand over a closer same-type stranger (matched by name)', async () => {
-    const learned: LearnedBrand[] = [{ name: 'Farmácia Silva', poiType: 'pharmacy', visitCount: 5 }];
-    // Nearer stranger first, then a branch of the learned brand — the brand wins.
+  it('prefers the favourite brand over a closer same-type stranger (matched by name)', async () => {
+    const favourites: FavouriteBrand[] = [{ name: 'Farmácia Silva', poiType: 'pharmacy' }];
+    // Nearer stranger first, then a branch of the favourite brand — the brand wins.
     mockQueryHabitatCache.mockReturnValue({
       pharmacy: [
         { placeId: 'cache-near', name: 'Nearer Pharmacy', lat: 38.701, lng: -9.101, distanceMeters: 50 },
@@ -47,25 +47,25 @@ describe('resolveTaskDestination', () => {
       ],
     });
 
-    const result = await resolveTaskDestination(makeTask(), COORDS, learned);
+    const result = await resolveTaskDestination(makeTask(), COORDS, favourites);
 
-    expect(result?.source).toBe('learned');
+    expect(result?.source).toBe('favourite');
     expect(result?.name).toBe('Farmácia Silva');
     expect(result?.internalId).toBe('branch-2'); // the in-range branch, not any stored id
   });
 
-  it('falls through to cache when no branch of the learned brand is in range', async () => {
-    const learned: LearnedBrand[] = [{ name: 'Farmácia Silva', poiType: 'pharmacy', visitCount: 5 }];
+  it('falls through to cache when no branch of the favourite brand is in range', async () => {
+    const favourites: FavouriteBrand[] = [{ name: 'Farmácia Silva', poiType: 'pharmacy' }];
     mockQueryHabitatCache.mockReturnValue({
       pharmacy: [{ placeId: 'cache-1', name: 'Cached Pharmacy', lat: 38.72, lng: -9.12, distanceMeters: 900 }],
     });
 
-    const result = await resolveTaskDestination(makeTask(), COORDS, learned);
+    const result = await resolveTaskDestination(makeTask(), COORDS, favourites);
 
     expect(result?.source).toBe('cache');
   });
 
-  it('resolves the nearest cached place when nothing is learned', async () => {
+  it('resolves the nearest cached place when there is no favourite', async () => {
     mockQueryHabitatCache.mockReturnValue({
       pharmacy: [{ placeId: 'cache-1', name: 'Cached Pharmacy', lat: 38.72, lng: -9.12, distanceMeters: 900 }],
     });

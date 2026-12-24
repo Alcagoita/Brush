@@ -1,3 +1,6 @@
 <resources>
     <string name="app_name">Brush</string>
+    <!-- KAN-637: the location service's notification category in Android settings. -->
+    <string name="brush_watch_channel">Keeping an eye out</string>
+    <string name="brush_watch_channel_description">While I look for places near you</string>
 </resources>

@@ -25,22 +25,22 @@ import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import { navigationRef, navigateTo } from './src/navigation/navigationRef';
 import type { RootStackParamList } from './src/navigation/AppNavigator';
-import { getUser, markLastOpenedAt, setTaskDone, getUserPreferences, backfillUserDocument } from './src/services/firestore';
+import { loadLearnedKeywords, getUser, getSavedUser, markLastOpenedAt, backfillUserDocument } from './src/services/firestore';
 import SplashScreen from './src/screens/SplashScreen';
 import AppDialogHost from './src/components/AppDialogHost';
 import { useAppStore } from './src/store/appStore';
-import { migratePointsToAchievementDerived } from './src/services/achievements';
 import { subscribeToSharedTaskNotifications } from './src/services/sharing';
 import {
   DATED_TASK_ACTION_FORGET,
   DATED_TASK_ACTION_TOMORROW,
-  EXIT_ACTION_MARK_DONE,
-  registerExitPromptCategory,
+  ACTION_MARK_DONE,
+  registerNotificationCategories,
   cancelRetiredNotifications,
 } from './src/services/notifications';
 import { handleHighAccuracyAction } from './src/services/highAccuracy';
 import { forgetDatedTask, moveDatedTaskToTomorrow } from './src/services/datedTaskHandoff';
-import { updateExitPromptPref } from './src/services/proximity';
+import { brushFromNotification } from './src/services/notificationBrush';
+import { syncAchievements } from './src/services/achievementSync';
 import notifeeApp, { AndroidImportance as AppAndroidImportance } from '@notifee/react-native';
 import ShareMenu from 'react-native-share-menu';
 
@@ -106,6 +106,13 @@ function AppShell() {
   const [splashDone, setSplashDone] = useState(false);
 
   const { user, loading } = useAuth();
+  const activeUid = user?.uid;
+  // Splash only runs on boot. Restore the dictionary on later sign-ins too.
+  useEffect(() => {
+    if (activeUid) {
+      loadLearnedKeywords(activeUid).catch(err => console.warn('[App] loadLearnedKeywords failed', err));
+    }
+  }, [activeUid]);
   const { palette, dark } = useTheme();
 
   // Tracks the auth state actually rendered — lags behind `user` by one animation cycle
@@ -155,8 +162,19 @@ function AppShell() {
     }
 
     let cancelled = false;
+    let serverAnswered = false;
+    // KAN-583: a profile the phone holds, already set up, opens the app at once.
+    // The server's answer still decides; a missing or unfinished profile waits for it.
+    getSavedUser(displayUser.uid)
+      .then(saved => {
+        if (cancelled || serverAnswered || !saved?.username || !saved.onboardingDone) { return; }
+        setHasUsername(true);
+        setOnboardingDone(true);
+      })
+      .catch(() => {});
     getUser(displayUser.uid)
       .then(userData => {
+        serverAnswered = true;
         if (!cancelled) {
           setHasUsername(!!userData?.username);
           setOnboardingDone(!!userData?.onboardingDone);
@@ -168,13 +186,8 @@ function AppShell() {
     return () => { cancelled = true; };
   }, [displayUser]);
 
-  // KAN-129: recompute totalPoints from achievements map on every login.
-  // Fixes legacy accounts that accumulated per-task points before KAN-129.
   useEffect(() => {
     if (!displayUser) { return; }
-    migratePointsToAchievementDerived(displayUser.uid).catch(err =>
-      console.warn('[App] migratePointsToAchievementDerived failed (non-critical)', err),
-    );
     backfillUserDocument(displayUser.uid, displayUser.email ?? null, displayUser.displayName ?? null).catch(err =>
       console.warn('[App] backfillUserDocument failed (non-critical)', err),
     );
@@ -188,6 +201,11 @@ function AppShell() {
     if (!displayUser) { return; }
     const uid = displayUser.uid;
     return subscribeToSharedTaskNotifications(uid, async n => {
+      // KAN-649: the server counted something new. The app reads what it is.
+      if (n.type === 'achievement') {
+        await syncAchievements(uid);
+        return;
+      }
       try {
         await notifeeApp.createChannel({
           id: 'social', name: 'Social', importance: AppAndroidImportance.HIGH,
@@ -208,6 +226,19 @@ function AppShell() {
       }
     });
   }, [displayUser]);
+
+  // KAN-649: achievements are the server's. On start and on every return to the
+  // screen the app shows any it holds that this phone hasn't shown, so a lost
+  // message or a launch with no connection is made up here.
+  useEffect(() => {
+    if (!displayUser || onboardingDone !== true) { return; }
+    const uid = displayUser.uid;
+    syncAchievements(uid);
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') { syncAchievements(uid); }
+    });
+    return () => sub.remove();
+  }, [displayUser, onboardingDone]);
 
   // Persist the FCM device token whenever a user is signed in.
   useFCM(user?.uid ?? null);
@@ -230,18 +261,18 @@ function AppShell() {
   // Notifee foreground press + action handler (KAN-28 / KAN-103 / KAN-119).
   // Navigates to the screen specified in data.screen, forwarding any extra
   // params (e.g. challengeId for ChallengeDetail).
-  // Also handles the "Yes, brushed ✓" quick-action from the exit prompt.
+  // Also handles "Already done" on a nearby alert.
   useEffect(() => {
     return notifee.onForegroundEvent(({ type, detail }) => {
       const data = detail.notification?.data ?? {};
       if (type === EventType.ACTION_PRESS) {
         handleHighAccuracyAction(detail.pressAction?.id, data.uid, displayUser?.uid)
           .catch(err => console.warn('[App] high accuracy action failed', err));
-        // Exit prompt quick-action: mark task done directly from notification.
-        if (detail.pressAction?.id === EXIT_ACTION_MARK_DONE && data.taskId && displayUser) {
-          setTaskDone(displayUser.uid, data.taskId as string, true).catch(err =>
-            console.warn('[App] exit action: failed to mark task done', err),
-          );
+        // "Already done" on a nearby alert (KAN-648).
+        if (detail.pressAction?.id === ACTION_MARK_DONE && data.taskId && displayUser &&
+            (!data.uid || data.uid === displayUser.uid)) {
+          brushFromNotification(displayUser.uid, data.taskId as string, detail.notification?.id)
+            .catch(err => console.warn('[App] mark-done action failed', err));
         }
         if (
           displayUser &&
@@ -273,24 +304,11 @@ function AppShell() {
     });
   }, [displayUser]);
 
-  // Fetch exitPrompt preference once on login and propagate to the proximity engine.
+  // Register iOS notification categories once at startup.
+  // Idempotent — safe to call on every launch.
   useEffect(() => {
-    if (!displayUser) { return; }
-    let cancelled = false;
-    const activeUid = displayUser.uid;
-    getUserPreferences(activeUid).then(prefs => {
-      if (cancelled) { return; }
-      const enabled = prefs.exitPrompt ?? true;
-      updateExitPromptPref(enabled);
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [displayUser]);
-
-  // Register iOS notification categories once at startup (KAN-119).
-  // Idempotent — safe to call on every launch. Must run before any exit prompt fires.
-  useEffect(() => {
-    registerExitPromptCategory().catch(err =>
-      console.warn('[App] registerExitPromptCategory failed', err),
+    registerNotificationCategories().catch(err =>
+      console.warn('[App] registerNotificationCategories failed', err),
     );
   }, []);
 
@@ -410,7 +428,7 @@ function AppShell() {
               onComplete={() => setOnboardingDone(true)}
             />
           ) : (
-            <NavigationContainer ref={navigationRef} linking={LINKING_CONFIG}>
+            <NavigationContainer key={displayUser.uid} ref={navigationRef} linking={LINKING_CONFIG}>
               <AppNavigator />
             </NavigationContainer>
           )

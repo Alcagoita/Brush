@@ -107,7 +107,7 @@ jest.mock('../../src/services/habitatCache', () => ({
   refreshMallsIfDue: (...args: unknown[]) => mockRefreshMallsIfDue(...args),
 }));
 
-function makeStop(id: string, name: string, source: 'learned' | 'cache' = 'cache', distanceMeters = 400) {
+function makeStop(id: string, name: string, source: 'favourite' | 'cache' = 'cache', distanceMeters = 400) {
   return {
     task: { id, title: name, category: 'errands', done: false, date: '2026-07-16', createdAt: {}, poi: 'pharmacy' },
     place: { internalId: id, name, lat: 38.71, lng: -9.11, distanceMeters, source },
@@ -170,7 +170,7 @@ describe('ItineraryOptionsScreen — empty', () => {
 });
 
 describe('ItineraryOptionsScreen — resolved trip', () => {
-  const stops = [makeStop('t1', 'Farmácia Silva', 'learned'), makeStop('t2', 'Mercado da Vila', 'cache', 400)];
+  const stops = [makeStop('t1', 'Farmácia Silva', 'favourite'), makeStop('t2', 'Mercado da Vila', 'cache', 400)];
 
   beforeEach(() => {
     mockPlanTrip.mockReturnValue({ stops, excludedCount: 1, totalDistanceMeters: 1500 });
@@ -227,9 +227,9 @@ describe('ItineraryOptionsScreen — resolved trip', () => {
     expect(signal.aborted).toBe(true);
   });
 
-  it('shows the learned-place and distance labels correctly', async () => {
+  it('shows the favourite and distance labels correctly', async () => {
     render(<ItineraryOptionsScreen />);
-    await waitFor(() => expect(screen.getByText(/Farmácia Silva · your usual/)).toBeTruthy());
+    await waitFor(() => expect(screen.getByText(/Farmácia Silva · your favourite/)).toBeTruthy());
     expect(screen.getByText(/Mercado da Vila · 400 m/)).toBeTruthy();
   });
 

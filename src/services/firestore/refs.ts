@@ -88,18 +88,14 @@ export function learnedKeywordsRef(uid: string) {
   return collection(getFirestore(), 'users', uid, 'learnedPoiKeywords');
 }
 
+// Older clients read every learnedPoiKeywords document as a single type.
+export function learnedChoicesRef(uid: string) {
+  return collection(getFirestore(), 'users', uid, 'learnedPoiChoices');
+}
+
 /** users/{uid}/poiInferenceMisses/{id} — low-confidence POI parse phrases for dictionary review. */
 export function poiInferenceMissesRef(uid: string) {
   return collection(getFirestore(), 'users', uid, 'poiInferenceMisses');
-}
-
-/** users/{uid}/learnedPlaceCounts/{placeId} — per-place visit tally (KAN-240). */
-export function learnedPlaceCountsRef(uid: string) {
-  return collection(getFirestore(), 'users', uid, 'learnedPlaceCounts');
-}
-
-export function learnedPlaceCountRef(uid: string, placeId: string) {
-  return doc(getFirestore(), 'users', uid, 'learnedPlaceCounts', placeId);
 }
 
 /** users/{uid}/brushDays/{date} — how many tasks were brushed that day (KAN-604). */

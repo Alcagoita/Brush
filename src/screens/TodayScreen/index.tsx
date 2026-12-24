@@ -87,7 +87,6 @@ import { useHighAccuracyUpkeep } from '../../hooks/useHighAccuracyUpkeep';
 import { resolveLanternNotice, showDayOut } from '../../utils/lantern';
 import { useLanternCalls, useLanternCallShownLog } from '../../hooks/useLanternCalls';
 import { brandKey } from '../../services/places';
-import { typeLabel } from '../../services/placesFormat';
 import { consumePlacesDirty, consumeTasksDirty } from '../../services/taskMutationSignal';
 import { COPY } from '../../constants/copy';
 import { formatDateShort, localDateISO } from '../../utils/date';
@@ -133,9 +132,7 @@ export default function TodayScreen() {
     poiPlaces,
     leisurePlaces,
     placeContext,
-    learnedPlaces,
     placesKnown,
-    lastBrushed,
     refreshPlacesKnown,
     coords,
     permissionGranted,
@@ -221,9 +218,9 @@ export default function TodayScreen() {
     || lanternState.kind === 'mall' || lanternState.kind === 'trip';
   const lanternHint = useLanternHint(uid, firstSession, lanternResolved);
   const { onLanternTap } = lanternHint;
-  // KAN-509 — the light calls when it has news: a favourite close by, a new usual.
+  // KAN-509 — the light calls when it has news: a favourite close by.
   const lanternCalls = useLanternCalls({
-    uid, lantern: lanternState.kind, areaNotice, coords, nearby: poiPlaces, lastBrushed, places: placesKnown,
+    uid, lantern: lanternState.kind, areaNotice, coords, nearby: poiPlaces, tasks, places: placesKnown,
   });
 
   // ── Task display order: undone first, done at bottom ─────────────────────────
@@ -238,7 +235,7 @@ export default function TodayScreen() {
   );
 
   // ── Mall Nearby card (KAN-514) — null outside a centre or without its inventory ──
-  const mallCard = useMallCard(placeContext, sortedTasks, learnedPlaces, dayId);
+  const mallCard = useMallCard(placeContext, sortedTasks, placesKnown.favourites, dayId);
 
   // The day's things sit in its section, above the rest of the list — moved,
   // not hidden. Nearby and the mall card still get every task.
@@ -321,7 +318,7 @@ export default function TodayScreen() {
     areaNotice: areaNotice != null,
     tasks,
     nearbySilent: !nearbyShowsSomething && !errandBundle,
-    learned: learnedPlaces,
+    favourites: placesKnown.favourites,
   });
 
   // ── The one line under the word, and the light's press (KAN-508, KAN-509) ──
@@ -332,21 +329,17 @@ export default function TodayScreen() {
     nothingInCentre: mallCard?.nothingToSolve ?? false,
     firstDaysHint: lanternHint.show && lanternResolved,
     favouriteNear: lanternCalls.favourite != null,
-    newUsual: lanternCalls.usual != null,
     nothingNear: cluster.sentence,
     // KAN-616 — what matches close by is closed: say that, not "nothing".
     closedNear: cluster.closedNear.size > 0,
   });
   const closedNearIds = cluster.closedNear;
-  const lanternCall = lanternNotice === 'favouriteNear' ? lanternCalls.favourite
-    : lanternNotice === 'newUsual' ? lanternCalls.usual
-      : null;
+  const lanternCall = lanternNotice === 'favouriteNear' ? lanternCalls.favourite : null;
   useLanternCallShownLog(lanternNotice, lanternCall ? brandKey(lanternCall.poiType, lanternCall.name) : null);
   const lanternCallOn = lanternCall != null;
-  const { onLanternTap: onLanternCallTap, dismissFavourite } = lanternCalls;
+  const { dismissFavourite } = lanternCalls;
   // KAN-620 — the favourite the Lantern is calling about, shared with Places
   // I know, and its sheet. The sheet closes by itself when the call ends.
-  const favouriteCall = lanternNotice === 'favouriteNear' ? lanternCalls.favourite : null;
   // The sheet belongs to the call that opened it: a call that ends or is
   // replaced takes its sheet with it, and the next one starts closed.
   const [favouriteSheetKey, setFavouriteSheetKey] = useState<string | null>(null);
@@ -354,10 +347,10 @@ export default function TodayScreen() {
     setFavouriteSheetKey(null);
     dismissFavourite();
   }, [dismissFavourite]);
-  const favouriteCallKey = favouriteCall?.key ?? null;
+  const favouriteCallKey = lanternCall?.key ?? null;
   useEffect(() => {
-    useFavouriteCallStore.getState().publish(favouriteCall, notTodayFavourite);
-  }, [favouriteCall, notTodayFavourite]);
+    useFavouriteCallStore.getState().publish(lanternCall, notTodayFavourite);
+  }, [lanternCall, notTodayFavourite]);
   useEffect(() => {
     setFavouriteSheetKey(key => (key === favouriteCallKey ? key : null));
   }, [favouriteCallKey]);
@@ -371,10 +364,9 @@ export default function TodayScreen() {
     // whole light opens Places (KAN-304, KAN-508).
     if (lanternShown.kind === 'unset') { navigation.navigate('HomeAddress'); return; }
     onLanternTap();
-    onLanternCallTap();
     logTap('places_open', { via: lanternCallOn ? 'lantern_call' : 'lantern' });
     navigation.navigate('Places');
-  }, [lanternShown.kind, navigation, onLanternTap, onLanternCallTap, lanternCallOn]);
+  }, [lanternShown.kind, navigation, onLanternTap, lanternCallOn]);
   const quietKind = pickQuietRow<QuietRowCandidate>([
     ...upperRows,
     cluster.row ? { kind: 'cluster' } : null,
@@ -520,7 +512,9 @@ export default function TodayScreen() {
           // from poiPlaces), so "Take me there" is available for it. Gated
           // on nearbyReady — see oneTripVisible's comment above, same
           // "don't show it just to yank it away" reasoning.
-          isFar={nearbyReady && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
+          // KAN-664: a brushed task is not searched for any more, so it has no
+          // places. That is not the same as being far.
+          isFar={nearbyReady && !item.done && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
           closedNearby={closedNearIds.has(item.id)}
           onToggle={handleToggle}
           onPress={handleTaskPress}
@@ -850,7 +844,6 @@ export default function TodayScreen() {
             state={lanternShown}
             notice={lanternNotice}
             callName={lanternCall?.name ?? null}
-            callTypeLabel={lanternCall ? typeLabel(lanternCall.poiType) : null}
             onCallPress={openFavouriteSheet}
             onPress={onLanternPress}
             restStyle={captionStyle}
@@ -879,7 +872,7 @@ export default function TodayScreen() {
       )}
 
       <FavouriteNearSheet
-        favourite={favouriteCall && favouriteCall.key === favouriteSheetKey ? favouriteCall : null}
+        favourite={lanternCall && lanternCall.key === favouriteSheetKey ? lanternCall : null}
         onClose={() => setFavouriteSheetKey(null)}
         onNotToday={notTodayFavourite}
       />
@@ -890,6 +883,7 @@ export default function TodayScreen() {
       <NewTaskSheetHost
         uid={uid ?? ''}
         onTaskAdded={refreshAll}
+        onDayKept={outingDay.keepDay}
         customCategories={customCategories}
       />
 

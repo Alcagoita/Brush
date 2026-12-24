@@ -2,7 +2,7 @@
  * usePlaces — the Places screen's data (KAN-304).
  *
  * Composes the three sections behind the Lantern pill:
- *   1. Places I know — taught brands + learned brands, merged (mergePlaces).
+ *   1. Places I know — the brands the user picked as favourites.
  *   2. Trips         — current/upcoming trips (destination + dates).
  *   3. Places I've been — past trips.
  *   KAN-417: days out take the Trips tab — waiting ones and their memories.
@@ -17,12 +17,11 @@ import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import '@react-native-firebase/auth';
 import {
   getTaughtPlaces, addTaughtPlace, removeTaughtPlace,
-  getLearnedPlaceCounts, removeLearnedBrand, getTrips, Timestamp,
-  getOutings, getAllOutingTasks, getAllTripTasks, forgetOuting as forgetOutingDoc,
+  getTrips, Timestamp,
+  getOutings, getSavedOutings, getAllOutingTasks, getAllTripTasks, forgetOuting as forgetOutingDoc,
 } from '../services/firestore';
 import { taughtPlaceId, type TaughtPlace } from '../services/firestore/taughtPlaces';
-import { computeLearnedPlaces } from '../services/learnedPlaces';
-import { pastOutingGroups, splitPlaces, upcomingOutings, type OutingYearGroup, type PlaceEntry } from '../services/places';
+import { pastOutingGroups, favouriteEntries, upcomingOutings, type OutingYearGroup, type PlaceEntry } from '../services/places';
 import { forgetTrip as forgetTripAction } from '../services/tripActions';
 import { retryTripAreaDownload } from '../services/tripAreaLearning';
 import { groupTripsByYear, type TripYearGroup } from './useWhereWeveBeen';
@@ -34,8 +33,6 @@ export interface PlacesState {
   loading: boolean;
   /** Brands the user taught ("Favourites"). */
   favourites: PlaceEntry[];
-  /** Brands inferred from brushes ("Your usuals"), excluding any already taught. */
-  usuals: PlaceEntry[];
   /** Current/upcoming trips (destination + dates). */
   activeTrips: Trip[];
   /** Past trips, grouped by year. */
@@ -43,8 +40,6 @@ export interface PlacesState {
   addPlace: (poiType: string, name: string) => void;
   /** Remove a taught favourite by its doc id. */
   removePlace: (id: string) => void;
-  /** Forget a learned "usual" brand (deletes its visit tallies). */
-  removeUsual: (poiType: string, name: string) => void;
   forgetTrip: (trip: Trip) => void;
   /** KAN-417: days still waiting, soonest first. */
   waitingDays: Outing[];
@@ -71,20 +66,19 @@ export function usePlaces(): PlacesState {
   const [loading, setLoading] = useState(true);
   const hasLoadedRef = useRef(false);
   const [taught, setTaught] = useState<TaughtPlace[]>([]);
-  const [learned, setLearned] = useState<ReturnType<typeof computeLearnedPlaces>>([]);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [outings, setOutings] = useState<Outing[]>([]);
   const [outingTasks, setOutingTasks] = useState<Task[]>([]);
   const [allTripTasks, setAllTripTasks] = useState<Task[]>([]);
   // Days forgotten here: a read that started before the forget never brings one back.
   const forgotten = useRef(new Set<string>());
+  const refreshGenRef = useRef(0);
   const [refreshingTripId, setRefreshingTripId] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     if (!uid) {
       // Signed out — drop the previous account's data so it never lingers.
       setTaught([]);
-      setLearned([]);
       setTrips([]);
       setOutings([]);
       setOutingTasks([]);
@@ -95,27 +89,43 @@ export function usePlaces(): PlacesState {
     if (!hasLoadedRef.current) { setLoading(true); } // spinner only on first load, not on every focus refetch
     // Settle each read independently: one collection failing (e.g. a rules gap)
     // must not blank the other lists.
-    const [taughtRes, countsRes, tripsRes, outingsRes, outingTasksRes, tripTasksRes] = await Promise.allSettled([
-      getTaughtPlaces(uid),
-      getLearnedPlaceCounts(uid),
-      getTrips(uid),
-      getOutings(uid),
-      getAllOutingTasks(uid),
-      getAllTripTasks(uid),
+    const read = (fromPhone: boolean) => Promise.allSettled([
+      getTaughtPlaces(uid, fromPhone),
+      getTrips(uid, fromPhone),
+      fromPhone ? getSavedOutings(uid) : getOutings(uid),
+      getAllOutingTasks(uid, fromPhone),
+      getAllTripTasks(uid, fromPhone),
     ]);
-    if (uidRef.current !== uid) { return; }
-    if (taughtRes.status === 'fulfilled') { setTaught(taughtRes.value); }
-    else { console.warn('[usePlaces] taught places load failed', taughtRes.reason); }
-    if (countsRes.status === 'fulfilled') { setLearned(computeLearnedPlaces(countsRes.value)); }
-    else { console.warn('[usePlaces] learned places load failed', countsRes.reason); }
-    if (tripsRes.status === 'fulfilled') { setTrips(tripsRes.value); }
-    else { console.warn('[usePlaces] trips load failed', tripsRes.reason); }
-    if (outingsRes.status === 'fulfilled') { setOutings(outingsRes.value.filter(o => !forgotten.current.has(o.id))); }
-    else { console.warn('[usePlaces] days load failed', outingsRes.reason); }
-    if (outingTasksRes.status === 'fulfilled') { setOutingTasks(outingTasksRes.value); }
-    else { console.warn('[usePlaces] day lines load failed', outingTasksRes.reason); }
-    if (tripTasksRes.status === 'fulfilled') { setAllTripTasks(tripTasksRes.value); }
-    else { console.warn('[usePlaces] trip things load failed', tripTasksRes.reason); }
+    // `skip`: the collections the server already answered; the phone's copy never replaces those.
+    const apply = (results: Awaited<ReturnType<typeof read>>, warn: boolean, skip: boolean[] = []) => {
+      const [taughtRes, tripsRes, outingsRes, outingTasksRes, tripTasksRes] =
+        results.map((r, i) => (skip[i] ? { status: 'rejected' as const, reason: null } : r)) as typeof results;
+      if (taughtRes.status === 'fulfilled') { setTaught(taughtRes.value); }
+      else if (warn) { console.warn('[usePlaces] taught places load failed', taughtRes.reason); }
+      if (tripsRes.status === 'fulfilled') { setTrips(tripsRes.value); }
+      else if (warn) { console.warn('[usePlaces] trips load failed', tripsRes.reason); }
+      if (outingsRes.status === 'fulfilled') { setOutings(outingsRes.value.filter(o => !forgotten.current.has(o.id))); }
+      else if (warn) { console.warn('[usePlaces] days load failed', outingsRes.reason); }
+      if (outingTasksRes.status === 'fulfilled') { setOutingTasks(outingTasksRes.value); }
+      else if (warn) { console.warn('[usePlaces] day lines load failed', outingTasksRes.reason); }
+      if (tripTasksRes.status === 'fulfilled') { setAllTripTasks(tripTasksRes.value); }
+      else if (warn) { console.warn('[usePlaces] trip things load failed', tripTasksRes.reason); }
+    };
+    // KAN-583: the first open shows the phone's copy at once; the server's answer follows.
+    // Only the newest refresh may write, and a collection the server answered keeps it.
+    const mine = ++refreshGenRef.current;
+    let answered: boolean[] | null = null;
+    if (!hasLoadedRef.current) {
+      read(true).then(phone => {
+        if (uidRef.current !== uid || mine !== refreshGenRef.current) { return; }
+        apply(phone, false, answered ?? []);
+        setLoading(false);
+      }).catch(() => {});
+    }
+    const server = await read(false);
+    answered = server.map(r => r.status === 'fulfilled');
+    if (uidRef.current !== uid || mine !== refreshGenRef.current) { return; }
+    apply(server, true);
     hasLoadedRef.current = true;
     setLoading(false);
   }, [uid]);
@@ -124,7 +134,7 @@ export function usePlaces(): PlacesState {
   // or HomeAddress must show the updated lists.
   useFocusEffect(useCallback(() => { void refresh(); }, [refresh]));
 
-  const { favourites, usuals } = useMemo(() => splitPlaces(taught, learned), [taught, learned]);
+  const favourites = useMemo(() => favouriteEntries(taught), [taught]);
 
   const today = todayISO();
   const activeTrips = useMemo(
@@ -185,12 +195,6 @@ export function usePlaces(): PlacesState {
     removeTaughtPlace(uid, id).catch(err => console.warn('[usePlaces] removePlace failed', err));
   }, [uid]);
 
-  const removeUsual = useCallback((poiType: string, name: string) => {
-    if (!uid) { return; }
-    setLearned(prev => prev.filter(b => !(b.poiType === poiType && b.name === name))); // local first
-    removeLearnedBrand(uid, poiType, name).catch(err => console.warn('[usePlaces] removeUsual failed', err));
-  }, [uid]);
-
   const forgetTrip = useCallback((trip: Trip) => {
     if (!uid) { return; }
     setTrips(prev => prev.filter(t => t.id !== trip.id)); // local first
@@ -215,8 +219,8 @@ export function usePlaces(): PlacesState {
   }, [uid]);
 
   return {
-    loading, favourites, usuals, activeTrips, pastTripGroups,
-    addPlace, removePlace, removeUsual, forgetTrip, refreshTrip, refreshingTripId, refresh,
+    loading, favourites, activeTrips, pastTripGroups,
+    addPlace, removePlace, forgetTrip, refreshTrip, refreshingTripId, refresh,
     waitingDays, pastDayGroups, dayTasks, tripTasks, forgetDay,
   };
 }

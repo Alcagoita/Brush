@@ -58,3 +58,13 @@ describe('parseMessageToTask', () => {
     expect(mockLogPoiInferenceMiss).not.toHaveBeenCalled();
   });
 });
+
+it('preserves shared text alternatives without guessing or logging a miss', async () => {
+  jest.clearAllMocks();
+  mockInferPoiFromRules.mockReturnValue(['pharmacy', 'supermarket']);
+  expect(await parseMessageToTask('Buy sunscreen at 5pm')).toMatchObject({
+    suggestedPoi: null, alternatives: ['pharmacy', 'supermarket'], suggestedTime: '17:00', confidence: 'high',
+  });
+  expect(mockSearchPlaceTypesCached).not.toHaveBeenCalled();
+  expect(mockLogPoiInferenceMiss).not.toHaveBeenCalled();
+});

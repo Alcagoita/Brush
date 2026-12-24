@@ -47,15 +47,13 @@ import { spacing, radius } from '../theme/tokens';
 
 import { NearbyPlace, openInMaps, formatDistance, placeTypeLabel } from '../services/maps';
 import type { PlacesMap } from '../services/proximity';
-// Same HERO_RADIUS_M the proximity engine uses — one number, two consumers
-// that must agree (KAN-419).
-import { HERO_RADIUS_M, Task } from '../types';
+import type { Task } from '../types';
 import { ChevronRightIcon, PoiIcon, RefreshIcon } from './AppIcon';
 import { logTap } from '../services/analytics';
 import { COPY } from '../constants/copy';
 import { displayPlaceName } from '../services/poiName';
 import { dayFirst } from '../services/dayLive';
-import { nearbyCardHasContent, placesForTask, taskMatchesAnyPlace } from '../services/nearbyContent';
+import { nearbyCardHasContent, nearbyCardRows, placesForTask } from '../services/nearbyContent';
 
 
 function nearestDistanceForTask(task: Task, poiPlaces: PlacesMap): number {
@@ -375,31 +373,16 @@ function NearbyCard({
 
   const poiTasks = tasks.filter(t => !t.done && t.poi != null);
 
-  // One carousel entry per POI type that has a place within the hero zone.
-  const heroEntries = poiTasks.reduce<Array<{ task: Task; places: NearbyPlace[]; poiType: string }>>(
-    (acc, t) => {
-      if (!t.poi) { return acc; }
-      const places = placesForTask(t, poiPlaces[t.poi] ?? []);
-      if (!places?.length || places[0].distanceMeters >= HERO_RADIUS_M) { return acc; }
-      if (!taskMatchesAnyPlace(t, places)) { return acc; }
-      if (t.poi !== 'restaurant' && t.poi !== 'store' && acc.find(e => e.poiType === t.poi)) { return acc; }
-      acc.push({ task: t, places, poiType: t.poi });
-      return acc;
-    },
-    [],
-  ).sort((a, b) => a.places[0].distanceMeters - b.places[0].distanceMeters);
+  const { heroEntries, greyTasks: greyRows } = nearbyCardRows(poiTasks, poiPlaces);
 
   const isHero = heroEntries.length > 0 || nearbyPoiType !== null;
 
-  // Grey-zone tasks: have a known nearby place but are NOT already in the hero carousel.
-  const heroPoiTypes = new Set(heroEntries.map(e => e.poiType));
-  // The hero above is chosen exactly as before; only this list sorts a live
-  // day's things first (KAN-415).
-  const greyTasks = dayFirst(poiTasks.filter(t => {
-    if (!t.poi || heroPoiTypes.has(t.poi)) { return false; }
-    const places = placesForTask(t, poiPlaces[t.poi] ?? []);
-    return !!places?.length && taskMatchesAnyPlace(t, places);
-  }).sort((a, b) => nearestDistanceForTask(a, poiPlaces) - nearestDistanceForTask(b, poiPlaces)), dayId);
+  // Grey-zone tasks: nearest first. The hero above is chosen exactly as before;
+  // only this list sorts a live day's things first (KAN-415).
+  const greyTasks = dayFirst(
+    greyRows.sort((a, b) => nearestDistanceForTask(a, poiPlaces) - nearestDistanceForTask(b, poiPlaces)),
+    dayId,
+  );
 
   const hasContent = nearbyCardHasContent(poiTasks, poiPlaces);
 

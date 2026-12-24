@@ -7,14 +7,14 @@
  *   2. Local poiType dictionary lookup (bundled app data) — see poiTypeCache.ts
  *   3. Give up → confidence 'low', user edits manually
  *
- * Same ParseMessageOutput shape as before — ShareReceiveScreen is unchanged.
+ * Several matching types are offered without preselecting one.
  */
 
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import { inferPoiFromRules } from './poiInference';
 import { searchPlaceTypesCached } from './poiTypeCache';
 import { logPoiInferenceMiss } from './firestore';
-import { POI_GOOGLE_TYPES }  from '../types';
+import { isCatalogPoiType, POI_GOOGLE_TYPES }  from '../types';
 import type { PoiType }      from '../types';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -22,6 +22,7 @@ import type { PoiType }      from '../types';
 export interface ParseMessageOutput {
   title:        string;
   suggestedPoi: PoiType | null;
+  alternatives?: PoiType[];
   suggestedTime: string | null;   // "HH:MM" 24-hour format, or null
   confidence:   'high' | 'medium' | 'low';
 }
@@ -95,7 +96,11 @@ export async function parseMessageToTask(text: string): Promise<ParseMessageOutp
   // inferPoiFromRules returns PoiResolution (PoiType | arbitrary Google string).
   // Check canonical PoiType first; then try GOOGLE_TYPE_TO_POI for aliases
   // the dictionary may emit (e.g. "coffee_shop" from a custom category).
-  const localPoi = inferPoiFromRules(trimmed);
+  const localPoi = inferPoiFromRules(trimmed, 'both');
+  if (Array.isArray(localPoi)) {
+    const alternatives = localPoi.filter(isCatalogPoiType);
+    return { title, suggestedPoi: null, alternatives, suggestedTime, confidence: 'high' };
+  }
   if (localPoi) {
     if (isPoiType(localPoi)) {
       return { title, suggestedPoi: localPoi, suggestedTime, confidence: 'high' };

@@ -92,6 +92,9 @@ export default function DayScreen() {
     setEnding(true);
     try {
       // Reads the open lines itself and sends them back to the list.
+      // KAN-581: resolves once the end is on the phone; the screen goes back
+      // without waiting for the server. A refused end is undone on the phone,
+      // and Today shows the day live again on its next read.
       await endOuting(uid, day.id);
       markTasksDirty();
       navigation.goBack();
@@ -109,16 +112,22 @@ export default function DayScreen() {
     setLines(prev => prev.map(line => (
       line.id === taskId ? { ...line, done, completedAt: done ? Timestamp.now() : undefined } : line
     )));
+    // Put back only this line; others may have saved meanwhile.
+    const putBack = () => setLines(prev => prev.map(line => (
+      line.id === taskId ? { ...line, done: before.done, completedAt: before.completedAt } : line
+    )));
     pending.current.add(taskId);
     try {
-      await brushTask(uid, taskId, done, { task: before });
+      // KAN-580: resolves once the brush is on the phone, offline included.
+      const { synced } = await brushTask(uid, taskId, done, { task: before });
+      synced.catch(err => {
+        console.warn('[DayScreen] brush refused by the server', err);
+        putBack();
+      });
     } catch (err) {
       console.warn('[DayScreen] brush failed', err);
       pending.current.delete(taskId);
-      // Put back only this line; others may have saved meanwhile.
-      setLines(prev => prev.map(line => (
-        line.id === taskId ? { ...line, done: before.done, completedAt: before.completedAt } : line
-      )));
+      putBack();
       return;
     }
     pending.current.delete(taskId);
@@ -132,12 +141,10 @@ export default function DayScreen() {
     if (!day || endingRef.current) { return; }
     const label = placeTypeLabel(kind);
     const line = { title: label.charAt(0).toUpperCase() + label.slice(1), category: 'personal' as const, poi: kind };
-    try {
-      const id = await addOutingLine(uid, day.id, line);
-      setLines(prev => [...prev, { ...line, id, done: false, outingId: day.id, createdAt: Timestamp.now() } as Task]);
-    } catch (err) {
-      console.warn('[DayScreen] add failed', err);
-    }
+    // KAN-581: shown at once; taken away if the server refuses it.
+    const { id, saved } = addOutingLine(uid, day.id, line);
+    saved.catch(() => setLines(prev => prev.filter(l => l.id !== id)));
+    setLines(prev => [...prev, { ...line, id, done: false, outingId: day.id, createdAt: Timestamp.now() } as Task]);
   }, [day, uid]);
 
   const shown = orderDayLines(live ? lines : lines.filter(line => line.done));

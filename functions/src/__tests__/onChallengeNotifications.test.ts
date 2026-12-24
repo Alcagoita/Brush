@@ -12,6 +12,8 @@ import {
   detectNewWinner,
   buildChallengeOutcomeNotifications,
   ChallengeDoc,
+  onChallengeNotifications,
+  uninvitedCorrection,
 } from '../onChallengeNotifications';
 
 function makeChallenge(overrides: Partial<ChallengeDoc> = {}): ChallengeDoc {
@@ -122,4 +124,27 @@ describe('buildChallengeOutcomeNotifications', () => {
     const notifications = buildChallengeOutcomeNotifications('challenge-1', makeChallenge(), 'uid-alice');
     expect(notifications.every(n => n.payload.sentBy === 'uid-alice')).toBe(true);
   });
+});
+
+// ─── KAN-649 ─────────────────────────────────────────────────────────────────
+
+describe('uninvitedCorrection', () => {
+  it('leaves a challenge made the way the app makes it', () => {
+    expect(uninvitedCorrection(makeChallenge())).toBeNull();
+  });
+
+  it('puts back an invitee written as already accepted, and keeps the creator', () => {
+    const challenge = makeChallenge();
+    challenge.participants['uid-alice'] = { ...challenge.participants['uid-alice'], status: 'accepted', completedCount: 9 };
+
+    const participants = uninvitedCorrection(challenge)!;
+
+    expect(participants['uid-alice']).toMatchObject({ status: 'pending', completedCount: 0, won: false });
+    expect(participants['uid-me']).toEqual(challenge.participants['uid-me']);
+    expect(participants['uid-bob']).toEqual(challenge.participants['uid-bob']);
+  });
+});
+
+it('is retried by Firebase when the winner bonus or a notice fails', () => {
+  expect(onChallengeNotifications.__endpoint.eventTrigger?.retry).toBe(true);
 });

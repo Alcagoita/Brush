@@ -114,11 +114,11 @@ export function resolveAreaNotice({ source, coverageStatus, firstPlaces }: Resol
 }
 
 /** Every line the Lantern's one notice slot can show. */
-export type LanternNotice = AreaNotice | 'saving' | 'favouriteNear' | 'newUsual' | 'firstDaysHint' | 'nothingInCentre' | 'nothingNear' | 'closedNear';
+export type LanternNotice = AreaNotice | 'saving' | 'favouriteNear' | 'firstDaysHint' | 'nothingInCentre' | 'nothingNear' | 'closedNear';
 
-/** The two lines that are calls (KAN-509): only these carry the dot. */
-export function isLanternCall(notice: LanternNotice | null | undefined): notice is 'favouriteNear' | 'newUsual' {
-  return notice === 'favouriteNear' || notice === 'newUsual';
+/** The line that is a call (KAN-509): only it carries the dot. */
+export function isLanternCall(notice: LanternNotice | null | undefined): notice is 'favouriteNear' {
+  return notice === 'favouriteNear';
 }
 
 export interface ResolveLanternNoticeInput {
@@ -132,8 +132,6 @@ export interface ResolveLanternNoticeInput {
   firstDaysHint?: boolean;
   /** A starred favourite is close by (KAN-509, resolveFavouriteNear). */
   favouriteNear?: boolean;
-  /** A place just became the user's usual (KAN-509, foldUsualNews). */
-  newUsual?: boolean;
   /**
    * Outside a centre, nothing on the list within Nearby's reach (KAN-504,
    * resolveClusterRow's `sentence`). Never true together with nothingInCentre:
@@ -151,21 +149,19 @@ export interface ResolveLanternNoticeInput {
  * The one line the zone shows, if any. First wins (owner, 2026-12-08): a
  * favourite close by (KAN-509, even while saving battery, never while the
  * area is learning or degraded), saving battery (KAN-516), the coverage line
- * (KAN-349), a new usual (KAN-509, waits for both), the first-days hint
- * (KAN-508), then "nothing on your list in here" (KAN-519) or "nothing on
- * your list close by" (KAN-504). The last two are claims of knowledge, so
- * they never show while the area is still learning or degraded. The dot goes
- * with the two calls only (isLanternCall).
+ * (KAN-349), the first-days hint (KAN-508), then "nothing on your list in
+ * here" (KAN-519) or "nothing on your list close by" (KAN-504). The last two
+ * are claims of knowledge, so they never show while the area is still learning
+ * or degraded. The dot goes with the call only (isLanternCall).
  */
 export function resolveLanternNotice(
   {
-    areaNotice, batterySaver, nothingInCentre, firstDaysHint = false, favouriteNear = false, newUsual = false, nothingNear, closedNear = false,
+    areaNotice, batterySaver, nothingInCentre, firstDaysHint = false, favouriteNear = false, nothingNear, closedNear = false,
   }: ResolveLanternNoticeInput,
 ): LanternNotice | null {
   if (favouriteNear && !areaNotice) { return 'favouriteNear'; }
   if (batterySaver) { return 'saving'; }
   if (areaNotice) { return areaNotice; }
-  if (newUsual) { return 'newUsual'; }
   if (firstDaysHint) { return 'firstDaysHint'; }
   if (nothingInCentre) { return 'nothingInCentre'; }
   if (!nothingNear) { return null; }

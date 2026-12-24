@@ -119,7 +119,7 @@ describe('inferPoiFromRules (en)', () => {
   });
 
   it('is case-insensitive', () => {
-    expect(inferPoiFromRules('BUY MILK')).toBe('supermarket');
+    expect(inferPoiFromRules('BUY MILK')).toEqual(['supermarket', 'mini_market']);
   });
 
   it('ignores surrounding punctuation', () => {
@@ -216,7 +216,7 @@ describe('inferPoiFromRules: all built-in types (en)', () => {
     ['morning workout',         'gym'],
     ['deposit cheque at bank',  'bank'],
     ['dinner reservation',      'restaurant'],
-    ['meet for cocktails',      'bar'],
+    ['meet at the bar',         'bar'],
     ['walk in the park',        'park'],
     ['return book to library',  'library'],
     ['mail a parcel',           'post'],
@@ -243,7 +243,7 @@ describe('inferPoiFromRules: extended types (pt-PT)', () => {
     ['ir ao banco',              'bank'],
     ['comprar pão',              'bakery'],
     ['reserva no restaurante',   'restaurant'],
-    ['beber cocktails',          'bar'],
+    ['ir ao bar',                'bar'],
     ['passear no parque',        'park'],
     ['devolver livro',           'library'],
     ['enviar encomenda',         'post'],
@@ -499,5 +499,23 @@ describe('Historic sites (KAN-578)', () => {
   it('a plain landmark or monument stays the broad kind, so what was saved keeps matching', () => {
     expect(inferPoiFromRules('landmark')).toBe('historical_landmark');
     expect(inferPoiFromRules('monumento', 'pt-PT')).toBe('historical_landmark');
+  });
+});
+
+describe('several places for one item', () => {
+  it('matches whole words, folds punctuation and preserves the longest phrase', () => {
+    expect(inferPoiFromRules('Buy sunscreen!')).toEqual(['pharmacy', 'supermarket']);
+    expect(inferPoiFromRules('Comprar protetor-solar', 'pt-PT')).toEqual(['pharmacy', 'supermarket']);
+    expect(inferPoiFromRules('sunscreening')).toBeNull();
+    registerLearnedKeyword('sunscreen refill', 'store');
+    expect(inferPoiFromRules('sunscreen refill')).toBe('store');
+  });
+
+  it('supports learned alternatives, precedence, deduplication and clearing', () => {
+    registerPoiKeywords(['store', 'pharmacy', 'store'], ['sunscreen', 'sun lotion']);
+    expect(inferPoiFromRules('buy sun lotion')).toEqual(['store', 'pharmacy']);
+    expect(inferPoiFromRules('sunscreen')).toEqual(['store', 'pharmacy']);
+    clearLearnedKeywords();
+    expect(inferPoiFromRules('sunscreen')).toEqual(['pharmacy', 'supermarket']);
   });
 });

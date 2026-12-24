@@ -4,10 +4,12 @@
  *
  * It is a status, not an alert: its own LOW channel, silent, no heads-up.
  * Android removes it by itself at the end (`timeoutAfter`), which keeps it
- * honest when no code is running. Android 14+ lets the user swipe it away
- * (a foreground service would stop that, and there is none: KAN-231), so it
- * is posted again when the app comes back with the window still open. iOS has
- * no sticky notification: one is posted and cancelled at the end.
+ * honest when no code is running. Android 14+ lets the user swipe it away, so
+ * it is posted again when the app comes back with the window still open. iOS
+ * has no sticky notification: one is posted and cancelled at the end.
+ *
+ * KAN-637 — while the location service runs, this one is not posted: the
+ * service's notification says the window is open.
  *
  * A phone that refuses notifications changes nothing: no prompt from here, and
  * Today's header mark still says the window is open. Nothing here throws.

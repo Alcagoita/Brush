@@ -23,6 +23,7 @@ import {
   ensureCurrentDay,
   getSavedActiveTasks,
   getSavedUserPreferences,
+  getSavedUser,
   getUserPreferences,
   getPoiPreferencesMap,
   getUser,
@@ -35,7 +36,7 @@ import { getMallSnapshot } from '../../services/mallSnapshots';
 import { getIncomingSharedTasks } from '../../services/sharing';
 import { setHomeLocation } from '../../services/home';
 import { updateNotifNearbyEnabled, updateProximityPoiPreferences, setActiveTrips, setMallSnapshot as setProximityMallSnapshot } from '../../services/proximity';
-import { updateExitPromptPref } from '../../services/proximity';
+import { onBrushedFromNotification } from '../../services/brushSignal';
 import { syncTasksToWatch } from '../../services/wearSync';
 import type { Category, MallSnapshot, SharedTask, Task, Trip } from '../../types';
 import { todayISO } from '../../utils/date';
@@ -56,7 +57,7 @@ function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
 
 /**
  * KAN-611: a server answer replaces the list, except the rows the user changed
- * while it was on its way (a brush takes the task out of the server's list).
+ * while it was on its way (the answer was read before the change).
  */
 function keepLocalChanges(server: Task[], current: Task[], shown: Map<string, Task>): Task[] {
   const changed = new Map(
@@ -92,7 +93,6 @@ export interface TodayScreenData {
   ensureCurrentDay:  () => Promise<void>;
   customCategories:  Category[];
   totalPoints:       number;
-  setTotalPoints:    React.Dispatch<React.SetStateAction<number>>;
   /** Shared to-dos waiting for an answer (KAN-505), one read: the bell counts them. */
   sharedInbox:       SharedTask[];
   socialUnreadCount: number;
@@ -126,6 +126,8 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   const [mallSnapshot, setMallSnapshot] = useState<MallSnapshot | null>(null);
 
   const latestTasksRef = useRef<Task[]>([]);
+  // KAN-583: whether the user's settings and preferences were ever installed this session.
+  const settingsKnownRef = useRef({ user: false, prefs: false });
   const currentDayRef = useRef(todayISO());
   const [currentDay, setCurrentDay] = useState(currentDayRef.current);
   useEffect(() => { latestTasksRef.current = tasks; }, [tasks]);
@@ -208,6 +210,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           if (bootData.userData) {
             setBatterySaverEnabled(bootData.userData.poiPreferences?.lowBatteryPause ?? false);
             setWifiOnlyDownloads(bootData.userData.poiPreferences?.wifiOnlyDownloads ?? false);
+            settingsKnownRef.current.user = true;
             // KAN-521 — an open high-accuracy window, restored at start. Skipped
             // if the user changed it since the app started (the notification's
             // button), which is newer than the pre-loaded value.
@@ -226,7 +229,6 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           setProximityMallSnapshot(bootData.mallSnapshot);
           setHomeLocation(bootData.userData?.home ?? null);
           updateNotifNearbyEnabled(bootData.userPrefs.notif_nearby_enabled ?? true);
-          updateExitPromptPref(bootData.userPrefs.exitPrompt ?? true);
           updateProximityPoiPreferences(bootData.poiPrefsMap);
           setIsLoading(false);
         }
@@ -263,7 +265,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
             // notification stays off. With no saved copy, hold both until the
             // server answers.
             updateNotifNearbyEnabled(prefs ? prefs.notif_nearby_enabled ?? true : false);
-            updateExitPromptPref(prefs ? prefs.exitPrompt ?? true : false);
+            if (prefs) { settingsKnownRef.current.prefs = true; }
             shown = byId(saved);
             latestTasksRef.current = saved;
             setTasks(saved);
@@ -360,8 +362,23 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       setMallSnapshot(fetchedMallSnapshot);
       setProximityMallSnapshot(fetchedMallSnapshot);
 
-      if (userDataResult.status === 'fulfilled') {
-        const userData = userDataResult.value;
+      // KAN-583: with no server answer, the phone's copy; with none at all, the
+      // settings stay as last known, and until one is known Brush holds back:
+      // no download on cellular, no nearby alert.
+      const userData = userDataResult.status === 'fulfilled'
+        ? userDataResult.value
+        : await getSavedUser(uid).catch(() => undefined);
+      const userPrefs = userPrefsResult.status === 'fulfilled'
+        ? userPrefsResult.value
+        : await getSavedUserPreferences(uid).catch(() => undefined);
+      if (isStale()) { return; }
+      if (userData === undefined && !settingsKnownRef.current.user) { setWifiOnlyDownloads(true); }
+      if (userPrefs === undefined && !settingsKnownRef.current.prefs) {
+        updateNotifNearbyEnabled(false);
+      }
+
+      if (userData !== undefined) {
+        settingsKnownRef.current.user = true;
         setHomeLocation(userData?.home ?? null);
         setBatterySaverEnabled(userData?.poiPreferences?.lowBatteryPause ?? false);
         setWifiOnlyDownloads(userData?.poiPreferences?.wifiOnlyDownloads ?? false);
@@ -372,10 +389,9 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
         }
       }
 
-      if (userPrefsResult.status === 'fulfilled') {
-        const userPrefs = userPrefsResult.value;
+      if (userPrefs !== undefined) {
+        settingsKnownRef.current.prefs = true;
         updateNotifNearbyEnabled(userPrefs.notif_nearby_enabled ?? true);
-        updateExitPromptPref(userPrefs.exitPrompt ?? true);
       }
 
       if (poiPrefsMapResult.status === 'fulfilled') {
@@ -405,6 +421,9 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     if (currentDay === currentDayRef.current) { return; }
     currentDayRef.current = currentDay;
     setCurrentDay(currentDay);
+    // KAN-646: yesterday's rows leave now, whether or not the read below answers.
+    latestTasksRef.current = filterActiveTasksForDate(latestTasksRef.current, currentDay);
+    setTasks(prev => filterActiveTasksForDate(prev, currentDay));
     await loadData(true);
   }, [loadData]);
 
@@ -442,6 +461,11 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     return () => subscription.remove();
   }, [uid, ensureCurrentDayForLifecycle]);
 
+  // KAN-648 — a task marked done from its notification is done here too.
+  useEffect(() => onBrushedFromNotification(taskId => {
+    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, done: true } : t));
+  }), []);
+
   // ── Wear OS sync (KAN-35) ──────────────────────────────────────────────────
 
   useEffect(() => {
@@ -459,7 +483,6 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     ensureCurrentDay: ensureCurrentDayForLifecycle,
     customCategories,
     totalPoints,
-    setTotalPoints,
     sharedInbox,
     socialUnreadCount,
     trips,

@@ -37,6 +37,7 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { FollowEntry } from '../types';
 import { logTap } from '../services/analytics';
 import { COPY } from '../constants/copy';
+import { connectionMessage, onlineOnly } from '../services/connection';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'CreateChallenge'>;
 
@@ -137,7 +138,7 @@ export default function CreateChallengeScreen() {
         ? (customGoal ? parseInt(customGoal, 10) : goalCount)
         : undefined;
 
-      await createChallenge({
+      await onlineOnly(() => createChallenge({
         creatorUid:      uid,
         creatorUsername,
         creatorName:     displayName,
@@ -146,11 +147,12 @@ export default function CreateChallengeScreen() {
         deadline:        challengeType === 'time' ? deadline : undefined,
         participants:    selectedFriends,
         message:         message.trim() || undefined,
-      });
+      }), setError);
+      setError('');
       logTap('challenge_create', { type: challengeType });
       setSent(true);
-    } catch {
-      setError(COPY.createChallenge.sendFailed);
+    } catch (err) {
+      setError(connectionMessage(err) ?? COPY.createChallenge.sendFailed);
     } finally {
       setSending(false);
     }

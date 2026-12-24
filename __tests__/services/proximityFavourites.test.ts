@@ -1,17 +1,17 @@
 /**
- * KAN-230 — learned places consumed by proximity ordering.
+ * KAN-304 / KAN-627 — picked favourites in proximity ordering.
  *
  * Covers:
- *   - below-threshold behavior is identical to today (no learned places set
+ *   - no-favourite behavior is identical to today (no favourites set
  *     → nearest-by-distance wins, same as before this ticket)
- *   - a learned place among a type's candidates is preferred as that type's
+ *   - a favourite among a type's candidates is preferred as that type's
  *     representative "nearest" over an arbitrary closer stranger, as long
- *     as the learned place is itself within HERO_RADIUS_M — never demotes
+ *     as the favourite is itself within HERO_RADIUS_M — never demotes
  *     a genuinely hero-eligible type to grey/nothing by promoting a
- *     merely-grey learned candidate
- *   - a learned place outside HERO_RADIUS_M is NOT promoted over a closer
+ *     merely-grey favourite candidate
+ *   - a favourite outside HERO_RADIUS_M is NOT promoted over a closer
  *     hero-eligible stranger of the same type (correctness guard)
- *   - setLearnedPlaces(null) / resetProximityState() clear the ranking
+ *   - setFavouritePlaces(null) / resetProximityState() clear the ranking
  */
 
 jest.mock('@react-native-community/netinfo', () =>
@@ -89,6 +89,7 @@ jest.mock('../../src/constants/copy', () => ({
     notification: {
       proximityTitle: (label: string) => `You're near ${label}`,
       proximityBody:  (count: number) => `${count} task(s) nearby`,
+      placesTitle:    (count: number) => `You're close to ${count} places`,
     },
     offline: { genericBanner: '', uncoveredAreaToast: '' },
     poiCatalog: new Proxy({}, { get: (_t, key) => String(key) }),
@@ -100,10 +101,12 @@ global.fetch = mockFetch as unknown as typeof fetch;
 
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 
-import { runProximitySearch, resetProximityState, setLearnedPlaces } from '../../src/services/proximity';
+import { runProximitySearch, resetProximityState, setFavouritePlaces } from '../../src/services/proximity';
 import { restaurantFoodTypeFavouriteName } from '../../src/services/restaurantFoodTypes';
 import { storeSubtypeFavouriteName } from '../../src/services/storeSubtypes';
 import type { Task } from '../../src/types';
+import { markAllPoiAlertsSeen } from '../../src/services/firestore';
+import { todayISO } from '../../src/utils/date';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -164,8 +167,8 @@ beforeEach(() => {
   resetProximityState();
 });
 
-describe('below-threshold behavior is unchanged', () => {
-  it('picks the nearest place by distance when no learned places are set', async () => {
+describe('no-favourite behavior is unchanged', () => {
+  it('picks the nearest place by distance when no favourites are set', async () => {
     mockAtmPlaces([
       { id: 'atm-near', name: 'Random ATM', distanceMeters: 20 },
       { id: 'atm-far',  name: 'Other ATM',  distanceMeters: 80 },
@@ -182,12 +185,12 @@ describe('below-threshold behavior is unchanged', () => {
   });
 });
 
-describe('a learned place gets top priority within its own hero range', () => {
-  it('prefers the learned place over a closer stranger of the same type, when the learned place is itself within HERO_RADIUS_M', async () => {
-    setLearnedPlaces([{ name: 'My Usual ATM', poiType: 'atm', visitCount: 5 }]);
+describe('a favourite gets top priority within its own hero range', () => {
+  it('prefers the favourite over a closer stranger of the same type, when the favourite is itself within HERO_RADIUS_M', async () => {
+    setFavouritePlaces([{ name: 'My Usual ATM', poiType: 'atm' }]);
     mockAtmPlaces([
-      { id: 'atm-stranger', name: 'Random ATM',  distanceMeters: 20 }, // closer, but not learned
-      { id: 'atm-learned',  name: 'My Usual ATM', distanceMeters: 90 }, // learned, still hero-eligible (<100m)
+      { id: 'atm-stranger', name: 'Random ATM',  distanceMeters: 20 }, // closer, but not a favourite
+      { id: 'atm-favourite',  name: 'My Usual ATM', distanceMeters: 90 }, // favourite, still hero-eligible (<100m)
     ]);
 
     const onUpdate = jest.fn();
@@ -195,13 +198,13 @@ describe('a learned place gets top priority within its own hero range', () => {
 
     expect(onUpdate).toHaveBeenCalledWith(
       'atm',
-      expect.objectContaining({ placeId: 'atm-learned' }),
-      expect.objectContaining({ atm: expect.arrayContaining([expect.objectContaining({ placeId: 'atm-learned' })]) }),
+      expect.objectContaining({ placeId: 'atm-favourite' }),
+      expect.objectContaining({ atm: expect.arrayContaining([expect.objectContaining({ placeId: 'atm-favourite' })]) }),
     );
   });
 
-  it('promotes any branch of the learned brand — matches by name, not place id (KAN-304)', async () => {
-    setLearnedPlaces([{ name: 'My Usual ATM', poiType: 'atm', visitCount: 5 }]);
+  it('promotes any branch of the favourite brand — matches by name, not place id (KAN-304)', async () => {
+    setFavouritePlaces([{ name: 'My Usual ATM', poiType: 'atm' }]);
     mockAtmPlaces([
       { id: 'atm-stranger', name: 'Random ATM',  distanceMeters: 20 },
       // A DIFFERENT branch id than anything ever brushed — same brand name, so
@@ -219,33 +222,33 @@ describe('a learned place gets top priority within its own hero range', () => {
     );
   });
 
-  it('does not duplicate the learned place in the carousel after promoting it from a later position', async () => {
-    setLearnedPlaces([{ name: 'My Usual ATM', poiType: 'atm', visitCount: 5 }]);
+  it('does not duplicate the favourite in the carousel after promoting it from a later position', async () => {
+    setFavouritePlaces([{ name: 'My Usual ATM', poiType: 'atm' }]);
     mockAtmPlaces([
       { id: 'atm-stranger', name: 'Random ATM',  distanceMeters: 20 },
-      { id: 'atm-learned',  name: 'My Usual ATM', distanceMeters: 90 },
+      { id: 'atm-favourite',  name: 'My Usual ATM', distanceMeters: 90 },
     ]);
 
     const onUpdate = jest.fn();
     await runProximitySearch('uid-1', [makeTask()], onUpdate);
 
     const allPlaces = onUpdate.mock.calls[0][2];
-    const learnedCount = allPlaces.atm.filter((p: { placeId: string }) => p.placeId === 'atm-learned').length;
-    expect(learnedCount).toBe(1);
+    const favouriteCount = allPlaces.atm.filter((p: { placeId: string }) => p.placeId === 'atm-favourite').length;
+    expect(favouriteCount).toBe(1);
   });
 
-  it('does not promote a learned place that is outside HERO_RADIUS_M over a closer hero-eligible stranger', async () => {
-    setLearnedPlaces([{ name: 'My Usual ATM', poiType: 'atm', visitCount: 5 }]);
+  it('does not promote a favourite that is outside HERO_RADIUS_M over a closer hero-eligible stranger', async () => {
+    setFavouritePlaces([{ name: 'My Usual ATM', poiType: 'atm' }]);
     mockAtmPlaces([
       { id: 'atm-stranger', name: 'Random ATM',  distanceMeters: 20 },  // hero-eligible on its own
-      { id: 'atm-learned',  name: 'My Usual ATM', distanceMeters: 150 }, // learned, but NOT hero-eligible
+      { id: 'atm-favourite',  name: 'My Usual ATM', distanceMeters: 150 }, // favourite, but NOT hero-eligible
     ]);
 
     const onUpdate = jest.fn();
     await runProximitySearch('uid-1', [makeTask()], onUpdate);
 
     // The genuinely-closer, hero-eligible stranger must still win — the
-    // learned place's own distance can't demote it to grey/nothing.
+    // favourite's own distance can't demote it to grey/nothing.
     expect(onUpdate).toHaveBeenCalledWith(
       'atm',
       expect.objectContaining({ placeId: 'atm-stranger' }),
@@ -253,14 +256,14 @@ describe('a learned place gets top priority within its own hero range', () => {
     );
   });
 
-  it('a type whose TRUE nearest already wins the cross-type hero race keeps winning after its own learned-place promotion (regression: promotion must not feed an inflated distance back into cross-type comparison)', async () => {
-    setLearnedPlaces([{ name: 'My Usual ATM', poiType: 'atm', visitCount: 5 }]);
+  it('a type whose TRUE nearest already wins the cross-type hero race keeps winning after its own favourite promotion (regression: promotion must not feed an inflated distance back into cross-type comparison)', async () => {
+    setFavouritePlaces([{ name: 'My Usual ATM', poiType: 'atm' }]);
     // atm's TRUE nearest (20 m) already beats cafe's nearest (50 m) — that
-    // must decide the cross-type race BEFORE atm's own learned place (90 m,
+    // must decide the cross-type race BEFORE atm's own favourite (90 m,
     // still hero-eligible) gets swapped in for display.
     mockPlacesResponse([
       { id: 'atm-near',    name: 'Random ATM',  distanceMeters: 20, type: 'atm' },
-      { id: 'atm-learned', name: 'My Usual ATM', distanceMeters: 90, type: 'atm' },
+      { id: 'atm-favourite', name: 'My Usual ATM', distanceMeters: 90, type: 'atm' },
       { id: 'cafe-near',   name: 'Some Cafe',    distanceMeters: 50, type: 'cafe' },
     ]);
 
@@ -276,13 +279,13 @@ describe('a learned place gets top priority within its own hero range', () => {
     // farther than cafe's 50 m.
     expect(onUpdate).toHaveBeenCalledWith(
       'atm',
-      expect.objectContaining({ placeId: 'atm-learned' }),
+      expect.objectContaining({ placeId: 'atm-favourite' }),
       expect.anything(),
     );
   });
 
   it('prefers the favourite restaurant food type for a generic restaurant task', async () => {
-    setLearnedPlaces([{ name: restaurantFoodTypeFavouriteName('sushi'), poiType: 'restaurant', visitCount: 5 }]);
+    setFavouritePlaces([{ name: restaurantFoodTypeFavouriteName('sushi'), poiType: 'restaurant' }]);
     mockRestaurantPlaces([
       { id: 'restaurant-portuguese', name: 'Portugália', distanceMeters: 20, attributes: { food_cuisine: ['portuguese'] } },
       { id: 'restaurant-sushi', name: 'Yakuza by Olivier', distanceMeters: 80, attributes: { food_cuisine: ['sushi'] } },
@@ -301,7 +304,7 @@ describe('a learned place gets top priority within its own hero range', () => {
   });
 
   it('ignores favourite food type when the restaurant task already has a food type', async () => {
-    setLearnedPlaces([{ name: restaurantFoodTypeFavouriteName('portuguese'), poiType: 'restaurant', visitCount: 5 }]);
+    setFavouritePlaces([{ name: restaurantFoodTypeFavouriteName('portuguese'), poiType: 'restaurant' }]);
     mockRestaurantPlaces([
       { id: 'restaurant-portuguese', name: 'Portugália', distanceMeters: 20, attributes: { food_cuisine: ['portuguese'] } },
       { id: 'restaurant-sushi', name: 'Yakuza by Olivier', distanceMeters: 80, attributes: { food_cuisine: ['sushi'] } },
@@ -320,7 +323,7 @@ describe('a learned place gets top priority within its own hero range', () => {
   });
 
   it('prefers the favourite store subtype for a generic store task', async () => {
-    setLearnedPlaces([{ name: storeSubtypeFavouriteName('clothing'), poiType: 'store', visitCount: 5 }]);
+    setFavouritePlaces([{ name: storeSubtypeFavouriteName('clothing'), poiType: 'store' }]);
     mockStorePlaces([
       { id: 'store-pet', name: 'Aquaplante', distanceMeters: 20, attributes: { store_kind: ['pet'] } },
       { id: 'store-clothing', name: 'Zara', distanceMeters: 80, attributes: { store_kind: ['clothing'] } },
@@ -339,7 +342,7 @@ describe('a learned place gets top priority within its own hero range', () => {
   });
 
   it('ignores favourite store subtype when the store task already has a subtype', async () => {
-    setLearnedPlaces([{ name: storeSubtypeFavouriteName('pet'), poiType: 'store', visitCount: 5 }]);
+    setFavouritePlaces([{ name: storeSubtypeFavouriteName('pet'), poiType: 'store' }]);
     mockStorePlaces([
       { id: 'store-pet', name: 'Aquaplante', distanceMeters: 20, attributes: { store_kind: ['pet'] } },
       { id: 'store-clothing', name: 'Zara', distanceMeters: 80, attributes: { store_kind: ['clothing'] } },
@@ -358,14 +361,14 @@ describe('a learned place gets top priority within its own hero range', () => {
   });
 });
 
-describe('clearing the learned-place ranking', () => {
-  it('setLearnedPlaces(null) reverts to plain distance ordering', async () => {
-    setLearnedPlaces([{ name: 'My Usual ATM', poiType: 'atm', visitCount: 5 }]);
-    setLearnedPlaces(null);
+describe('clearing the favourite ranking', () => {
+  it('setFavouritePlaces(null) reverts to plain distance ordering', async () => {
+    setFavouritePlaces([{ name: 'My Usual ATM', poiType: 'atm' }]);
+    setFavouritePlaces(null);
 
     mockAtmPlaces([
       { id: 'atm-stranger', name: 'Random ATM',  distanceMeters: 20 },
-      { id: 'atm-learned',  name: 'My Usual ATM', distanceMeters: 90 },
+      { id: 'atm-favourite',  name: 'My Usual ATM', distanceMeters: 90 },
     ]);
 
     const onUpdate = jest.fn();
@@ -374,18 +377,75 @@ describe('clearing the learned-place ranking', () => {
     expect(onUpdate).toHaveBeenCalledWith('atm', expect.objectContaining({ placeId: 'atm-stranger' }), expect.anything());
   });
 
-  it('resetProximityState() clears the learned-place ranking', async () => {
-    setLearnedPlaces([{ name: 'My Usual ATM', poiType: 'atm', visitCount: 5 }]);
+  it('resetProximityState() clears the favourite ranking', async () => {
+    setFavouritePlaces([{ name: 'My Usual ATM', poiType: 'atm' }]);
     resetProximityState();
 
     mockAtmPlaces([
       { id: 'atm-stranger', name: 'Random ATM',  distanceMeters: 20 },
-      { id: 'atm-learned',  name: 'My Usual ATM', distanceMeters: 90 },
+      { id: 'atm-favourite',  name: 'My Usual ATM', distanceMeters: 90 },
     ]);
 
     const onUpdate = jest.fn();
     await runProximitySearch('uid-1', [makeTask()], onUpdate);
 
     expect(onUpdate).toHaveBeenCalledWith('atm', expect.objectContaining({ placeId: 'atm-stranger' }), expect.anything());
+  });
+});
+
+describe('a branch with its own name (KAN-628)', () => {
+  const zara = { id: 'zara', name: 'Zara Chiado', brand: 'Zara', distanceMeters: 80, attributes: { store_kind: ['clothes'] } };
+  const books = { id: 'books', name: 'Livraria', distanceMeters: 20, attributes: { store_kind: ['books'] } };
+
+  it('takes the card over a nearer place of the same kind, by brand', async () => {
+    setFavouritePlaces([{ name: 'Zara', poiType: 'store' }]);
+    mockStorePlaces([books, zara]);
+
+    const onUpdate = jest.fn();
+    await runProximitySearch('uid-1', [makeTask({ poi: 'store' })], onUpdate);
+
+    expect(onUpdate).toHaveBeenCalledWith('store', expect.objectContaining({ placeId: 'zara' }), expect.anything());
+  });
+
+  it('leaves the card alone when the favourite can solve none of the tasks', async () => {
+    setFavouritePlaces([{ name: 'Zara', poiType: 'store' }]);
+    mockStorePlaces([books, zara]);
+
+    const onUpdate = jest.fn();
+    await runProximitySearch('uid-1', [makeTask({ poi: 'store', storeSubtype: 'books' })], onUpdate);
+
+    expect(onUpdate).toHaveBeenCalledWith('store', expect.objectContaining({ placeId: 'books' }), expect.anything());
+    await new Promise(resolve => setImmediate(resolve)); // the alert is not awaited
+    expect(mockDisplayNotification).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the card preference never costs a task its alert (KAN-628)', () => {
+  const zara = { id: 'zara', name: 'Zara Chiado', brand: 'Zara', distanceMeters: 80, attributes: { store_kind: ['clothes'] } };
+  const books = { id: 'books', name: 'Livraria', distanceMeters: 20, attributes: { store_kind: ['books'] } };
+  const booksTask = makeTask({ id: 'a', poi: 'store', storeSubtype: 'books' });
+  const clothesTask = (seen?: string) => makeTask({ id: 'b', poi: 'store', storeSubtype: 'clothes', poiAlertSeenDate: seen });
+
+  async function search(tasks: Task[]) {
+    setFavouritePlaces([{ name: 'Zara', poiType: 'store' }]);
+    mockStorePlaces([books, zara]);
+    const onUpdate = jest.fn();
+    await runProximitySearch('uid-1', tasks, onUpdate);
+    await new Promise(resolve => setImmediate(resolve)); // the alert is not awaited
+    return onUpdate;
+  }
+
+  it('alerts for the nearest store\'s task and the favourite\'s, with the favourite on the card', async () => {
+    const onUpdate = await search([booksTask, clothesTask()]);
+
+    expect(onUpdate).toHaveBeenCalledWith('store', expect.objectContaining({ placeId: 'zara' }), expect.anything());
+    expect(markAllPoiAlertsSeen).toHaveBeenCalledWith('uid-1', ['a', 'b'], expect.any(String));
+  });
+
+  it('still alerts for the nearest store when the favourite\'s task was already told today', async () => {
+    await search([booksTask, clothesTask(todayISO())]);
+
+    expect(mockDisplayNotification).toHaveBeenCalledTimes(1);
+    expect(markAllPoiAlertsSeen).toHaveBeenCalledWith('uid-1', ['a'], expect.any(String));
   });
 });

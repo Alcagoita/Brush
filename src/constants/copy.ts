@@ -71,6 +71,10 @@ const en = {
     },
     proximityBody: (count: number) =>
       `You have ${count} thing${count === 1 ? '' : 's'} to brush away.`,
+    /** KAN-648 — the button on a repeat alert about one task. */
+    alreadyDone: 'Already done',
+    /** KAN-625 — two or more places at hand; the body names their types. */
+    placesTitle: (count: number) => `You're close to ${count} places`,
 
     /** KAN-515 — the ONE notification inside a shopping centre, replacing the per-shop ones. */
     centreTitle: (centre: string) => centre,
@@ -90,9 +94,7 @@ const en = {
   // ─── Achievements ─────────────────────────────────────────────────────────
   achievement: {
     challengeWinnerTitle:    'First to brush it away',
-    challengeWonBody:        'Achievement unlocked: First to brush it away',
     challengeEndedBody:      'Better luck next time!',
-    challengeWonNotifTitle:  'You won the challenge!',
     dailyCompleteTitle:      "All brushed for today!",
     dailyCompleteBody:       "You've brushed every task on your list. Great work!",
   },
@@ -312,8 +314,8 @@ const en = {
     loadingLabel: 'Finding the way…',
     mallLoadingLabel: 'Finding shopping centres…',
     stopsCount:   (n: number) => (n === 1 ? '1 stop' : `${n} stops`),
-    /** "{name} · your usual" — learned-place stop. */
-    destinationLearned: (name: string) => `${name} · your usual`,
+    /** "{name} · your favourite" — a stop at a brand the user picked. */
+    destinationFavourite: (name: string) => `${name} · your favourite`,
     /** "{name} · {distance}" — cache/live-resolved stop. */
     destinationWithDistance: (name: string, distance: string) => `${name} · ${distance}`,
     /** Straight-line sum, clearly approximate — Maps owns real routing. */
@@ -362,6 +364,12 @@ const en = {
 
   // ─── High accuracy (KAN-515) — the Profile switch; the user's choice only ───
   // KAN-521 — a timed window the user opens, never a setting the app suggests.
+  /** KAN-637 — the quiet notification shown while I watch for places. */
+  backgroundWatch: {
+    title: "I'm keeping an eye out",
+    closelyUntil: (time: string) => `Looking more closely until ${time}.`,
+  },
+
   highAccuracy: {
     rowLabel: 'Lots of shops close together?',
     rowSublabelOff: (minutes: number) =>
@@ -520,9 +528,19 @@ const en = {
     todoA11y:  'Something to do',
     goOutA11y: 'Going somewhere',
   },
+  // ─── Online-only actions (KAN-584) ──────────────────────────────────────────
+  connection: {
+    /** The phone was offline; the app checked first and wrote nothing. */
+    needed: "I need a connection for this, so nothing changed. Try again once you're back online.",
+    /** No answer from the server after 10 s; the action stays locked until it really finishes. */
+    weak: "No answer yet. I'm still waiting, but it may take a while.",
+  },
+
   goOut: {
     title:       'Where to?',
     placeholder: 'A place you have in mind',
+    /** KAN-626: a new day out offline. The tab comes back by itself when the connection does. */
+    noConnection: "I can't set up a day out without a connection. I'll be ready as soon as you're back online.",
     /** The day, beside the date block, before and after a place (KAN-526). */
     dayToday:    'Today',
     dayTomorrow: 'Tomorrow',
@@ -653,6 +671,7 @@ const en = {
     chipA11y: (until: string) => `Off-grid until ${until}`,
     sheetTitle: 'Off-grid',
     sheetBody: (until: string) => `I'll know this area until ${until}.`,
+    untilTomorrow: (until: string) => `I'll know this area until ${until} tomorrow.`,
   },
 
   // ─── Home address (KAN-247) ────────────────────────────────────────────────
@@ -717,8 +736,6 @@ const en = {
     firstDaysHint: 'Tap the light to see the places I know.',
     // KAN-509 — the Lantern's two calls, the place named first.
     favouriteNear: (name: string) => `${name} is close by. One of your favourites.`,
-    newUsual: (name: string, typeLabel: string) => `${name} is your usual ${typeLabel} now.`,
-    callA11y: (label: string, line: string) => `${label}. ${line} See the places I know.`,
     /** KAN-620 — the light while a favourite is close by (the line is its own button). */
     favouriteCallA11y: (label: string) => `${label}. One of your favourites is close by. See the places I know.`,
     /** KAN-620 — the favourite's line, which opens its sheet. */
@@ -755,7 +772,7 @@ const en = {
   places: {
     screenTitle: 'Places I know',
     /** KAN-508 — the Settings and Profile rows into this screen. */
-    rowSublabel: 'Your favourites, your usuals and your trips.',
+    rowSublabel: 'Your favourites and your trips.',
     backA11y: 'Back',
     // Tabs
     tabPlaces: 'Places',
@@ -763,8 +780,6 @@ const en = {
     // Places tab
     teachAction: 'Somewhere you like?',
     sectionFavourites: 'Favourites',
-    sectionUsuals: 'Your usuals',
-    usualSecondary: (typeLabel: string) => `your usual ${typeLabel}`,
     // Trips tab
     tripsAddAction: 'Going somewhere?',
     nextUp: 'Next up',
@@ -773,7 +788,6 @@ const en = {
     sectionWhereBeen: "Where you've been",
     // Empty states (one icon + line each)
     emptyFavourites: "Star a place and it'll wait here for you.",
-    emptyUsuals: 'The places you keep going back to turn up here on their own.',
     /** KAN-417: nothing waiting yet. */
     emptyPlanned: "Tell me where you're going and I'll get to know it first.",
     emptyPastTrips: "Trips you've finished come to rest here.",
@@ -824,8 +838,11 @@ const en = {
     sectionAccount: 'ACCOUNT',
     manageCategories: 'Manage Categories',
     notificationPreferences: 'Notification Preferences',
-    darkMode: 'Dark theme',
-    darkModeToggleA11y: 'Dark theme toggle',
+    themeRowLabel: 'Theme',
+    themeSheetTitle: 'Light or dark?',
+    themeSystem: 'Same as your phone',
+    themeLight: 'Light',
+    themeDark: 'Dark',
     saveBattery: "Save battery when it's low",
     saveBatterySublabel: 'When your battery runs low, I look for places less often.',
     saveBatteryToggleA11y: "Save battery when it's low toggle",
@@ -929,8 +946,6 @@ const en = {
     sectionFromPeople: 'From people',
     proximityLabel: 'Nearby nudges',
     proximitySublabel: "When you're near a place a task belongs to, I'll let you know.",
-    exitPromptLabel: 'Did you get it?',
-    exitPromptSublabel: 'After you leave a place, a quiet check on whether you brushed it away.',
     eodLabel: 'Morning check-in',
     eodSublabel: "One calm nudge each morning to picture what you might need while you're out.",
     reminderTimeLabel: 'Reminder time',
@@ -1198,6 +1213,7 @@ const en = {
     backA11y: 'Back',
     totalPointsLabel: 'TOTAL POINTS',
     totalPointsCaption: 'points earned so far',
+    newNotificationTitle: 'New achievement',
     topTierPrefix: 'Top tier · ',
     tinFallback: 'Tin',
     tierLabel: (name: string) => name,
@@ -1609,7 +1625,7 @@ const en = {
   /** KAN-604 — what was brushed on a past trip, under its row. */
   tripMemory: {
     brushed: (n: number) => (n === 1 ? 'You brushed one thing for the trip.' : `You brushed ${countWord(n, 'en').toLowerCase()} things for the trip.`),
-    lineA11y: (title: string, place?: string) => (place ? `Brushed: ${title}. ${place}.` : `Brushed: ${title}.`),
+    lineA11y: (title: string) => `Brushed: ${title}.`,
   },
 
   tripPlannerScreen: {
@@ -1795,6 +1811,8 @@ const ptPT: typeof en = {
     proximityTitle: (poiLabel: string) => `Estás perto de: ${poiLabel}`,
     proximityBody: (count: number) =>
       `Tens ${count} coisa${count === 1 ? '' : 's'} para tratar.`,
+    alreadyDone: 'Já está',
+    placesTitle: (count: number) => `Estás perto de ${count} locais`,
 
     centreTitle: (centre: string) => centre,
     // Feminine forms ("Uma", "Duas"): what's waiting is tarefas.
@@ -1809,9 +1827,7 @@ const ptPT: typeof en = {
 
   achievement: {
     challengeWinnerTitle:    'Primeiro a tratá-la',
-    challengeWonBody:        'Conquista desbloqueada: primeiro a tratá-la',
     challengeEndedBody:      'Mais sorte para a próxima!',
-    challengeWonNotifTitle:  'Ganhaste o desafio!',
     dailyCompleteTitle:      'Tudo tratado por hoje!',
     dailyCompleteBody:       'Trataste de todas as tarefas da tua lista. Bom trabalho!',
   },
@@ -1891,9 +1907,9 @@ const ptPT: typeof en = {
     refresh: 'Atualizar',
     deleteTripA11y: (destination: string) => `Eliminar ${destination}`,
     changeTripDates: 'Editar datas',
-    changeTripDatesA11y: (destination: string) => `Alterar as datas de ${destination}`,
+    changeTripDatesA11y: (destination: string) => `${destination}, alterar as datas`,
     learnBiggerArea: 'Editar tamanho da zona',
-    learnBiggerAreaA11y: (destination: string) => `Aprender uma zona maior à volta de ${destination}`,
+    learnBiggerAreaA11y: (destination: string) => `${destination}, aprender uma zona maior à volta`,
     entryRowLabel: 'Vais a algum lado?',
     entryRowA11y:  'Planear uma viagem',
     entryRowA11yWithDate: (dateLabel: string) => `Planear uma viagem a partir de ${dateLabel}`,
@@ -1923,16 +1939,16 @@ const ptPT: typeof en = {
     learnRetry: 'Tentar outra vez',
     learnRetryA11y: (destination: string) => `Tentar aprender ${destination} outra vez`,
     downloadChannel: 'Zonas que estou a aprender',
-    editDatesSuccessToast: (destination: string) => `Datas atualizadas para ${destination}.`,
-    editRadiusSuccessToast: (destination: string) => `Zona atualizada para ${destination}.`,
+    editDatesSuccessToast: (destination: string) => `${destination}: datas atualizadas.`,
+    editRadiusSuccessToast: (destination: string) => `${destination}: zona atualizada.`,
     changeDatesTitle: 'Alterar as datas',
     placesIKnowTitle: 'Sítios que conheço',
     placesIKnowEmpty: 'Ainda não conheço nenhuma zona de viagem — adiciona uma acima.',
-    tripUpcomingRowLabel: (destination: string) => `Vou a ${destination} em breve`,
+    tripUpcomingRowLabel: (destination: string) => `${destination}, em breve`,
     tripUpcomingRowSubtitle: (untilDate: string) => `Vou saber orientar-me · até ${untilDate}`,
-    tripUpcomingRowA11y: (destination: string) => `Vou a ${destination} em breve`,
+    tripUpcomingRowA11y: (destination: string) => `${destination}, em breve`,
     tripUpcomingRowSubtitleOpen: 'Vou saber orientar-me',
-    tripSoonA11y: (destination: string) => `Vou a ${destination} em breve — ver as tuas viagens`,
+    tripSoonA11y: (destination: string) => `${destination}, em breve — ver as tuas viagens`,
     tripActiveRowLabel: (destination: string, untilDate: string) => `${destination} · até ${untilDate}`,
     tripActiveRowA11y: (destination: string) => `${destination} — viagem em curso`,
     whereWeveBeenRowLabel: (destination: string) => `Onde já estivemos · ${destination}`,
@@ -1948,7 +1964,7 @@ const ptPT: typeof en = {
     deleteConfirmBody:   'Vou deixar de reconhecer sítios aí. Podes sempre voltar a aprender mais tarde.',
     deleteConfirmAction: 'Esquecer',
     deleteCancelAction:  'Manter',
-    cancelConfirmTitle:  (destination: string) => `Já não vais a ${destination}?`,
+    cancelConfirmTitle:  (destination: string) => `${destination}: afinal já não vais?`,
     cancelConfirmBody:   'Vou deixar de me preparar para esta viagem.',
     cancelConfirmAction: 'Já não vou',
   },
@@ -1978,7 +1994,7 @@ const ptPT: typeof en = {
     loadingLabel: 'A encontrar o caminho…',
     mallLoadingLabel: 'A procurar centros comerciais…',
     stopsCount:   (n: number) => (n === 1 ? '1 paragem' : `${n} paragens`),
-    destinationLearned: (name: string) => `${name} · o teu habitual`,
+    destinationFavourite: (name: string) => `${name} · o teu favorito`,
     destinationWithDistance: (name: string, distance: string) => `${name} · ${distance}`,
     totalDistance:  (km: string) => `Cerca de ${km} km no total`,
     exclusionLine:  (n: number) => (n === 1 ? 'Não encontrei um local para 1 delas' : `Não encontrei um local para ${n} delas`),
@@ -2007,13 +2023,18 @@ const ptPT: typeof en = {
     refreshingLabel:  'A atualizar…',
     refreshErrorToast: 'Não consegui atualizar — verifica a tua ligação e tenta outra vez.',
 
-    mallChipA11y: (name: string) => `Em ${name} — toca para detalhes`,
-    tripChipA11y: (destination: string) => `Em ${destination} — toca para detalhes`,
-    mallSheetTitle: (name: string) => `Enquanto estás em ${name}`,
-    tripSheetTitle: (destination: string) => `Enquanto estás em ${destination}`,
+    mallChipA11y: (name: string) => `${name} — toca para detalhes`,
+    tripChipA11y: (destination: string) => `${destination} — toca para detalhes`,
+    mallSheetTitle: (name: string) => `${name}, enquanto cá estás`,
+    tripSheetTitle: (destination: string) => `${destination}, enquanto cá estás`,
     placeSheetCoverageLine: 'Aprendi os sítios aqui perto.',
     mallSheetFreshnessLine: (date: string) => `Última aprendizagem a ${date}`,
     placeRefreshErrorToast: 'Não consegui atualizar — verifica a tua ligação e tenta outra vez.',
+  },
+
+  backgroundWatch: {
+    title: 'Estou atento',
+    closelyUntil: (time: string) => `A ver com mais atenção até às ${time}.`,
   },
 
   highAccuracy: {
@@ -2038,11 +2059,11 @@ const ptPT: typeof en = {
 
   errandBundle: {
     cardLine: (taskCount: number, anchorName: string) =>
-      `${taskCount} destas tarefas podem acontecer perto umas das outras — dez minutos a pé à volta de ${anchorName}.`,
+      `${anchorName}: ${taskCount} destas tarefas podem acontecer perto umas das outras — dez minutos a pé à volta daqui.`,
     cardA11y: (taskCount: number, anchorName: string) =>
-      `${taskCount} tarefas podem acontecer perto umas das outras, à volta de ${anchorName} — toca para detalhes`,
+      `${anchorName}, aqui perto: ${taskCount} tarefas podem acontecer perto umas das outras — toca para detalhes`,
     dismissA11y: 'Agora não',
-    sheetTitle: (anchorName: string) => `Perto de ${anchorName}`,
+    sheetTitle: (anchorName: string) => `${anchorName}, aqui perto`,
     sheetIntro: 'Estas podem acontecer perto umas das outras — vê o que encaixa, pela ordem que preferires.',
     closeA11y: 'Fechar',
     closeSheetA11y: 'Fechar painel',
@@ -2061,7 +2082,7 @@ const ptPT: typeof en = {
     leisureKeepInMindA11y: (placeName: string) => `Juntar ${placeName} a esta rota`,
     leisureKeptConfirmation: (placeName: string) => `${placeName} vai entrar nesta rota do Maps.`,
     leisureGetTickets: 'Comprar bilhetes',
-    leisureGetTicketsA11y: (placeName: string) => `Abrir o site de ${placeName}`,
+    leisureGetTicketsA11y: (placeName: string) => `${placeName}, abrir o site`,
   },
 
   tripOffer: {
@@ -2078,9 +2099,9 @@ const ptPT: typeof en = {
 
   tripSuggestion: {
     cardLine: (place: string, day: string) =>
-      `Vais a ${place} no dia ${day}? Posso aprender o sítio antes de saíres.`,
+      `${place}, no dia ${day}? Posso aprender o sítio antes de saíres.`,
     cardA11y: (place: string, day: string) =>
-      `Vais a ${place} no dia ${day}? Posso aprender o sítio antes de saíres — toca para configurar`,
+      `${place}, no dia ${day}? Posso aprender o sítio antes de saíres — toca para configurar`,
     dismissA11y: 'Agora não',
   },
 
@@ -2098,7 +2119,7 @@ const ptPT: typeof en = {
     sinceYesterday:  (part: 'morning' | 'afternoon' | 'evening') =>
       ({ morning: 'Desde ontem de manhã', afternoon: 'Desde ontem à tarde', evening: 'Desde ontem à noite' })[part],
     end:             'Por hoje é tudo',
-    leftQuestion:    (place: string) => `Parece que já saíste de ${place}. Acabou o dia por lá?`,
+    leftQuestion:    (place: string) => `${place}: parece que já saíste. Acabou o dia por lá?`,
     notYet:          'Ainda não',
     addLineQuestion: 'Mais alguma coisa para hoje?',
     backA11y:        'Voltar',
@@ -2131,7 +2152,7 @@ const ptPT: typeof en = {
     near: (names: string[], more: number) => {
       const all = more > 0 ? [...names, `mais ${more}`] : names;
       const list = all.length === 1 ? all[0] : `${all.slice(0, -1).join(', ')} e ${all[all.length - 1]}`;
-      return `Passaste perto: ${list}.`;
+      return `Passaste perto de: ${list}.`;
     },
     question:       'Mais alguma coisa de hoje?',
     questionOn:     (weekday: string) => `Mais alguma coisa de ${weekday.toLocaleLowerCase('pt-PT')}?`,
@@ -2149,9 +2170,15 @@ const ptPT: typeof en = {
     todoA11y:  'Algo para fazer',
     goOutA11y: 'Ir a algum lado',
   },
+  connection: {
+    needed: 'Preciso de ligação para isto, por isso nada mudou. Tenta outra vez quando voltares a estar online.',
+    weak: 'Ainda não tive resposta. Continuo à espera, mas pode demorar.',
+  },
+
   goOut: {
     title:       'Para onde?',
     placeholder: 'Um sítio que tens em mente',
+    noConnection: 'Sem ligação, não consigo preparar uma saída. Fico pronto assim que voltares a estar online.',
     dayToday:    'Hoje',
     dayTomorrow: 'Amanhã',
     windowMorning:   'Manhã',
@@ -2234,7 +2261,7 @@ const ptPT: typeof en = {
       cityFirst: (city: string, line: string) => `${city}. ${line}`,
       areaA11y: (name: string, line: string) => `${name}. ${line}`,
       reachLine: (km: number, floorKm: number, from: string | null, max: boolean) =>
-        `${floorKm > 0 ? `Entre cerca de ${floorKm} e ${km} km` : `Até cerca de ${km} km`} ${from ? `de ${from}` : 'daqui'}${max ? ', o mais longe que procuro' : ''}`,
+        `${from ? `${from}, ` : ''}${floorKm > 0 ? `${from ? 'entre' : 'Entre'} cerca de ${floorKm} e ${km} km` : `${from ? 'até' : 'Até'} cerca de ${km} km`} ${from ? 'à volta' : 'daqui'}${max ? ', o mais longe que procuro' : ''}`,
       reachAction: 'Mais perto ou mais longe?',
       reachA11y: 'Até onde procuro',
       reachValueA11y: (km: number, floorKm: number) => (floorKm > 0 ? `Entre cerca de ${floorKm} e ${km} km` : `Até cerca de ${km} km`),
@@ -2264,6 +2291,7 @@ const ptPT: typeof en = {
     chipA11y: (until: string) => `Sem rede até às ${until}`,
     sheetTitle: 'Sem rede',
     sheetBody: (until: string) => `Vou conhecer esta zona até às ${until}.`,
+    untilTomorrow: (until: string) => `Vou conhecer esta zona até às ${until} de amanhã.`,
   },
 
   home: {
@@ -2305,9 +2333,6 @@ const ptPT: typeof en = {
     closedNear: 'O que há aqui perto deve estar fechado agora.',
     firstDaysHint: 'Toca na luz para veres os sítios que conheço.',
     favouriteNear: (name: string) => `${name} fica aqui perto. Um dos teus favoritos.`,
-    // usualSecondary is masculine only ("o teu farmácia"): "habituais" fits every type.
-    newUsual: (name: string, _typeLabel: string) => `${name} passou a ser um dos teus habituais.`,
-    callA11y: (label: string, line: string) => `${label}. ${line} Vê os sítios que conheço.`,
     favouriteCallA11y: (label: string) => `${label}. Um dos teus favoritos fica aqui perto. Vê os sítios que conheço.`,
     favouriteLineA11y: (name: string) => `${name} fica aqui perto. Um dos teus favoritos. Abrir.`,
     placesPillA11y: (label: string) => `${label}. Vê os sítios que conheço.`,
@@ -2330,21 +2355,18 @@ const ptPT: typeof en = {
   // ─── Places — ecrã atrás do botão da Lanterna (KAN-304) ──────────────────────
   places: {
     screenTitle: 'Sítios que conheço',
-    rowSublabel: 'Os teus favoritos, os teus habituais e as tuas viagens.',
+    rowSublabel: 'Os teus favoritos e as tuas viagens.',
     backA11y: 'Voltar',
     tabPlaces: 'Sítios',
     tabTrips: 'Viagens',
     teachAction: 'Um sítio de que gostas?',
     sectionFavourites: 'Favoritos',
-    sectionUsuals: 'Os teus habituais',
-    usualSecondary: (typeLabel: string) => `o teu ${typeLabel} do costume`,
     tripsAddAction: 'Vais a algum lado?',
     nextUp: 'A seguir',
     sectionWhereGoing: 'Onde vais',
     whereGoingSub: 'Vou saber orientar-me, mesmo sem rede.',
     sectionWhereBeen: 'Onde estiveste',
     emptyFavourites: 'Marca um sítio com estrela e ele fica aqui à tua espera.',
-    emptyUsuals: 'Os sítios onde voltas sempre aparecem aqui sozinhos.',
     emptyPlanned: 'Diz-me para onde vais e eu fico a conhecer primeiro.',
     emptyPastTrips: 'As viagens que terminaste vêm descansar aqui.',
     teachTitle: 'Um sítio de que gostas?',
@@ -2390,8 +2412,11 @@ const ptPT: typeof en = {
     sectionAccount: 'CONTA',
     manageCategories: 'Gerir Categorias',
     notificationPreferences: 'Preferências de Notificação',
-    darkMode: 'Modo escuro',
-    darkModeToggleA11y: 'Alternar modo escuro',
+    themeRowLabel: 'Tema',
+    themeSheetTitle: 'Claro ou escuro?',
+    themeSystem: 'Como no teu telemóvel',
+    themeLight: 'Claro',
+    themeDark: 'Escuro',
     saveBattery: 'Poupar bateria quando está fraca',
     saveBatterySublabel: 'Com pouca bateria, procuro sítios menos vezes.',
     saveBatteryToggleA11y: 'Alternar poupança de bateria fraca',
@@ -2486,8 +2511,6 @@ const ptPT: typeof en = {
     sectionFromPeople: 'De pessoas',
     proximityLabel: 'Avisos por perto',
     proximitySublabel: 'Quando estiveres perto de um sítio a que uma tarefa pertence, eu aviso-te.',
-    exitPromptLabel: 'Conseguiste?',
-    exitPromptSublabel: 'Depois de saíres de um sítio, uma verificação discreta se trataste dele.',
     eodLabel: 'Ponto da manhã',
     eodSublabel: 'Um toque calmo de manhã para imaginares o que podes precisar quando saíres.',
     reminderTimeLabel: 'Hora do lembrete',
@@ -2751,6 +2774,7 @@ const ptPT: typeof en = {
     backA11y: 'Voltar',
     totalPointsLabel: 'PONTOS TOTAIS',
     totalPointsCaption: 'pontos ganhos até agora',
+    newNotificationTitle: 'Nova conquista',
     topTierPrefix: 'Nível máximo · ',
     tinFallback: 'Estanho',
     tierLabel: (name: string) => ({
@@ -3152,7 +3176,7 @@ const ptPT: typeof en = {
 
   tripMemory: {
     brushed: (n: number) => (n === 1 ? 'Deste uma pincelada para a viagem.' : `Deste ${countWord(n, 'pt-PT').toLowerCase()} pinceladas para a viagem.`),
-    lineA11y: (title: string, place?: string) => (place ? `Pincelada: ${title}. ${place}.` : `Pincelada: ${title}.`),
+    lineA11y: (title: string) => `Pincelada: ${title}.`,
   },
 
   tripPlannerScreen: {
@@ -3188,9 +3212,8 @@ const ptPT: typeof en = {
 
   // ── Mall Nearby card (KAN-514) ──
   mallNearbyCard: {
-    // "em" rather than "no/na": a centre's grammatical gender varies by name,
-    // and "em" reads correctly for every one of them.
-    title: (centre: string) => `Enquanto estás em ${centre}`,
+    // The name goes first: no preposition touches a served name (KAN-574).
+    title: (centre: string) => `${centre}, enquanto cá estás`,
     waitingHere: (n: number) => `${countWord(n, 'pt-PT')} à espera aqui`,
     floor: (floor: string) => `Piso ${floor}`,
     floors: (a: string, b: string) => `Pisos ${a} e ${b}`,

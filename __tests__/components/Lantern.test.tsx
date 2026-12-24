@@ -406,24 +406,13 @@ describe('Lantern — collapsed layout (AC7)', () => {
 describe('Lantern — the light calls (KAN-509)', () => {
   const OUTSIDE: LanternState = { kind: 'outside', cityName: 'Alto do Rio' };
   const favourite = COPY.lantern.favouriteNear('Café Marés');
-  const usual = COPY.lantern.newUsual('Café Marés', 'café');
 
   it('shows the dot at rest and collapsed, and the line, for favouriteNear', () => {
-    render(<Lantern state={OUTSIDE} notice="favouriteNear" callName="Café Marés" callTypeLabel="café" {...BOTH_LAYERS} reduceMotionOverride />);
+    render(<Lantern state={OUTSIDE} notice="favouriteNear" callName="Café Marés" {...BOTH_LAYERS} reduceMotionOverride />);
     expect(within(screen.getByTestId('lantern-rest')).getByTestId('lantern-dot')).toBeTruthy();
     expect(within(screen.getByTestId('lantern-collapsed')).getByTestId('lantern-dot-collapsed')).toBeTruthy();
     expect(screen.getByTestId('lantern-call-line').props.children).toBe(favourite);
     expect(within(screen.getByTestId('lantern-collapsed')).queryByText(favourite)).toBeNull();
-  });
-
-  it('newUsual keeps its line but has no dot: nothing to act on (KAN-620)', () => {
-    const line = usual;
-    render(<Lantern state={OUTSIDE} notice="newUsual" callName="Café Marés" callTypeLabel="café" {...BOTH_LAYERS} reduceMotionOverride />);
-    expect(screen.queryByTestId('lantern-dot')).toBeNull();
-    expect(screen.queryByTestId('lantern-dot-collapsed')).toBeNull();
-    expect(screen.getByTestId('lantern-call-line').props.children).toBe(line);
-    // The line is rest-only: the collapsed layer carries the dot, never the line.
-    expect(within(screen.getByTestId('lantern-collapsed')).queryByText(line)).toBeNull();
   });
 
   it.each(['saving', 'building', 'degraded', 'firstDaysHint', 'nothingInCentre', 'nothingNear', null] as const)(
@@ -479,8 +468,4 @@ describe('Lantern — the light calls (KAN-509)', () => {
     expect(onPress).not.toHaveBeenCalled();
   });
 
-  it('the new usual line is no button', () => {
-    render(<Lantern state={OUTSIDE} notice="newUsual" callName="Café Marés" callTypeLabel="café" onCallPress={jest.fn()} reduceMotionOverride />);
-    expect(screen.queryByTestId('lantern-call-press')).toBeNull();
-  });
 });

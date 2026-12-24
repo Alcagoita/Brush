@@ -137,7 +137,7 @@ describe('the sentence under an area (pt-PT)', () => {
   it('says zona, never bairro, and states the reach', () => {
     expect(COPY.goOut.find.otherAreas).toBe('Mostrar outras zonas');
     expect(reachLine(5_000, null)).toBe('Até cerca de 5 km daqui');
-    expect(reachLine(2_000, 'Alcobaça')).toBe('Até cerca de 2 km de Alcobaça');
+    expect(reachLine(2_000, 'Alcobaça')).toBe('Alcobaça, até cerca de 2 km à volta');
     expect(reachLine(25_000, null)).toBe('Entre cerca de 15 e 25 km daqui');
     expect(reachLine(50_000, null)).toBe('Entre cerca de 25 e 50 km daqui, o mais longe que procuro');
     expect(COPY.goOut.find.about(960)).toBe('Cerca de 1 km');

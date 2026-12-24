@@ -33,6 +33,7 @@ import {
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { Challenge, ChallengeParticipant } from '../types';
 import { COPY } from '../constants/copy';
+import { connectionMessage, onlineOnly } from '../services/connection';
 import { toDateSafe } from '../utils/date';
 
 type Nav   = NativeStackNavigationProp<RootStackParamList, 'ChallengeDetail'>;
@@ -131,20 +132,24 @@ export default function ChallengeDetailScreen() {
   const handleAccept = async () => {
     if (!challenge) { return; }
     setActioning(true);
+    setError('');
     try {
-      await updateParticipantStatus(challengeId, uid, 'accepted');
+      await onlineOnly(async () => {
+        await updateParticipantStatus(challengeId, uid, 'accepted');
 
-      // Transition challenge to active once the accepting participant is the
-      // last one outstanding (all have responded).
-      const remaining = Object.values(challenge.participants)
-        .filter(p => p.status === 'pending' && p !== challenge.participants[uid]);
-      if (remaining.length === 0) {
-        const { updateDoc } = await import('@react-native-firebase/firestore');
-        const { challengeRef } = await import('../services/challenges');
-        await updateDoc(challengeRef(challengeId), { status: 'active' });
-      }
-    } catch {
-      setError(COPY.challengeDetail.acceptFailed);
+        // Transition challenge to active once the accepting participant is the
+        // last one outstanding (all have responded).
+        const remaining = Object.values(challenge.participants)
+          .filter(p => p.status === 'pending' && p !== challenge.participants[uid]);
+        if (remaining.length === 0) {
+          const { updateDoc } = await import('@react-native-firebase/firestore');
+          const { challengeRef } = await import('../services/challenges');
+          await updateDoc(challengeRef(challengeId), { status: 'active' });
+        }
+      }, setError);
+      setError('');
+    } catch (err) {
+      setError(connectionMessage(err) ?? COPY.challengeDetail.acceptFailed);
     } finally {
       setActioning(false);
     }
@@ -153,22 +158,26 @@ export default function ChallengeDetailScreen() {
   const handleDecline = async () => {
     if (!challenge) { return; }
     setActioning(true);
+    setError('');
     try {
-      await updateParticipantStatus(challengeId, uid, 'declined');
+      await onlineOnly(async () => {
+        await updateParticipantStatus(challengeId, uid, 'declined');
 
-      // If all non-creator participants declined → complete the challenge.
-      const nonCreator = Object.entries(challenge.participants)
-        .filter(([pUid]) => pUid !== challenge.createdBy);
-      const allDeclined = nonCreator.every(([pUid, p]) =>
-        pUid === uid ? true : p.status === 'declined',
-      );
-      if (allDeclined) {
-        const { updateDoc } = await import('@react-native-firebase/firestore');
-        const { challengeRef } = await import('../services/challenges');
-        await updateDoc(challengeRef(challengeId), { status: 'completed' });
-      }
-    } catch {
-      setError(COPY.challengeDetail.declineFailed);
+        // If all non-creator participants declined → complete the challenge.
+        const nonCreator = Object.entries(challenge.participants)
+          .filter(([pUid]) => pUid !== challenge.createdBy);
+        const allDeclined = nonCreator.every(([pUid, p]) =>
+          pUid === uid ? true : p.status === 'declined',
+        );
+        if (allDeclined) {
+          const { updateDoc } = await import('@react-native-firebase/firestore');
+          const { challengeRef } = await import('../services/challenges');
+          await updateDoc(challengeRef(challengeId), { status: 'completed' });
+        }
+      }, setError);
+      setError('');
+    } catch (err) {
+      setError(connectionMessage(err) ?? COPY.challengeDetail.declineFailed);
     } finally {
       setActioning(false);
     }

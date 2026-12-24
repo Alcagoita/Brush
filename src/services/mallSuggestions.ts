@@ -12,7 +12,7 @@
  *   • A brand's units in one centre are ONE candidate, carrying every floor
  *     (OAKBERRY on Piso 0 and 2): "Try another place" always reaches a
  *     different place, never the same shop one floor up.
- *   • Candidates per task: the user's learned brand first, then lowest floor,
+ *   • Candidates per task: the user's favourite brand first, then lowest floor,
  *     then name.
  *   • Rows: by their shown candidate's lowest floor, lowest first, no floor
  *     last; on the same floor a live day out's tasks come first (KAN-415);
@@ -24,13 +24,13 @@
 
 import type { Task } from '../types';
 import { searchTypesFor } from '../types';
-import type { LearnedBrand } from './learnedPlaces';
+import type { FavouriteBrand } from './favouritePlaces';
 import { brandTaskMatchesPlace } from './brandDictionary';
 import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
 import type { FinancialServiceKind } from './financialServiceKinds';
 import { restaurantTaskMatchesPlaceName, type RestaurantFoodType } from './restaurantFoodTypes';
 import { storeTaskMatchesPlaceName, type StoreSubtype } from './storeSubtypes';
-import { getLearnedPlaceForPoiType } from './learnedPlaces';
+import { getFavouriteForPoiType } from './favouritePlaces';
 import type { VenueUnit } from './venueInventory';
 
 /** One place a task can be solved at: a brand (or a single unbranded unit) and every floor it's on. */
@@ -119,7 +119,7 @@ export function groupCandidates(units: VenueUnit[]): MallCandidate[] {
 export function buildMallRows(
   tasks: Task[],
   unitsFor: (poiType: string) => VenueUnit[],
-  learned: LearnedBrand[],
+  favourites: FavouriteBrand[],
   dayId: string | null = null,
 ): MallRow[] {
   const unitCache = new Map<string, VenueUnit[]>();
@@ -132,11 +132,11 @@ export function buildMallRows(
     const candidates = groupCandidates(units.filter(unit => unitSolvesTask(task, unit)));
     if (candidates.length === 0) { return; }
 
-    const learnedName = getLearnedPlaceForPoiType(learned, task.poi)?.name;
-    const isLearned = (c: MallCandidate) =>
-      learnedName != null && normalizedName(c.name) === normalizedName(learnedName);
+    const favouriteName = getFavouriteForPoiType(favourites, task.poi)?.name;
+    const isFavourite = (c: MallCandidate) =>
+      favouriteName != null && normalizedName(c.name) === normalizedName(favouriteName);
     candidates.sort((a, b) =>
-      Number(isLearned(b)) - Number(isLearned(a))
+      Number(isFavourite(b)) - Number(isFavourite(a))
       || lowestFloor(a) - lowestFloor(b)
       || a.name.localeCompare(b.name));
 

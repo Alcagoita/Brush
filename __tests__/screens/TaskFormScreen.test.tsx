@@ -107,14 +107,6 @@ jest.mock('@react-native-firebase/firestore', () => ({
   deleteField: jest.fn(() => DELETE_FIELD_SENTINEL),
 }));
 
-// achievements.ts transitively imports @notifee/react-native (native module,
-// unavailable under Jest) — mocked at the service boundary rather than the
-// native module, matching this suite's existing mocking style.
-jest.mock('../../src/services/achievements', () => ({
-  evaluateAddTaskAchievement:   jest.fn().mockResolvedValue(undefined),
-  evaluateCustomCatAchievement: jest.fn().mockResolvedValue(undefined),
-}));
-
 // CategoriesScreen exports CATEGORY_COLORS — provide a stub so the import resolves
 jest.mock('../../src/screens/CategoriesScreen', () => ({
   CATEGORY_COLORS: ['#d4855a', '#e8a86a', '#5ba87a', '#5b7fd4', '#8b6bc4'],
@@ -265,6 +257,15 @@ describe('TaskFormScreen — create mode', () => {
 describe('TaskFormScreen — edit mode', () => {
   beforeEach(() => {
     setRouteParams({ uid: 'user-123', task: makeTask() });
+  });
+
+  it('does not learn the saved place from a task reopened before inference finishes', async () => {
+    setRouteParams({ uid: 'user-123', task: makeTask({ title: 'Buy sunscreen', poi: 'pharmacy' }) });
+    mockUpdateTask.mockResolvedValueOnce(undefined);
+    render(<TaskFormScreen />);
+    await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+    expect(mockUpdateTask).toHaveBeenCalled();
+    expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
   });
 
   it('renders "Edit task" heading', () => {
@@ -442,8 +443,29 @@ describe('TaskFormScreen — POI free-text type', () => {
     ).toBe(false);
   });
 
-  it('uses the typed type string as the poi in the addTask payload', async () => {
+  it('uses typed text as the poi when it names one of our types', async () => {
     mockAddTask.mockResolvedValueOnce('new-id');
+    render(<TaskFormScreen />);
+    fireEvent.changeText(
+      screen.getByLabelText('What do you need?'),
+      'Buy aspirin',
+    );
+    fireEvent.changeText(
+      screen.getByPlaceholderText('A café, a pharmacy, a gym…'),
+      'pharmacy',
+    );
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText('Add it'));
+    });
+    await waitFor(() => {
+      expect(mockAddTask).toHaveBeenCalledWith(
+        'user-123',
+        expect.objectContaining({ poi: 'pharmacy' }),
+      );
+    });
+  });
+
+  it('does not save typed text that names no type of ours — the server would refuse it (KAN-580)', async () => {
     render(<TaskFormScreen />);
     fireEvent.changeText(
       screen.getByLabelText('What do you need?'),
@@ -456,12 +478,7 @@ describe('TaskFormScreen — POI free-text type', () => {
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Add it'));
     });
-    await waitFor(() => {
-      expect(mockAddTask).toHaveBeenCalledWith(
-        'user-123',
-        expect.objectContaining({ poi: 'sushi restaurant' }),
-      );
-    });
+    expect(mockAddTask).not.toHaveBeenCalled();
   });
 
   it('prefills a custom POI passed from the sheet', () => {
@@ -506,6 +523,56 @@ describe('TaskFormScreen — POI free-text type', () => {
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Call mum');
 
     expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(false);
+  });
+
+  it('saves an explicit choice immediately without learning before the first check', async () => {
+    setRouteParams({
+      uid: 'user-123', initialTitle: 'Buy sunscreen', initialPoi: 'pharmacy', initialPoiExplicitlySelected: true,
+    });
+    mockAddTask.mockResolvedValueOnce('new-id');
+    render(<TaskFormScreen />);
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask.mock.calls[0][1].poi).toBe('pharmacy');
+    expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
+  });
+
+  it('does not learn a previous choice while checking an edited title', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue(['pharmacy', 'supermarket']);
+    mockAddTask.mockResolvedValueOnce('new-id');
+    render(<TaskFormScreen />);
+    const input = screen.getByLabelText('What do you need?');
+    fireEvent.changeText(input, 'Buy sunscreen');
+    fireEvent.press(await screen.findByLabelText('Pharmacy, my guess?'));
+    fireEvent.changeText(input, 'Buy sunscreen today');
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask.mock.calls[0][1].poi).toBe('pharmacy');
+    expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
+  });
+
+  it('still learns a confirmed choice after checking the title', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
+    mockAddTask.mockResolvedValueOnce('new-id');
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy aspirin');
+    fireEvent.press(await screen.findByLabelText('Pharmacy, my guess?'));
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockLearnFromUserEdit).toHaveBeenCalledWith('user-123', 'Buy aspirin', 'pharmacy', 'en');
+  });
+
+  it('clears a single guess when the new title needs a choice', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValueOnce('pharmacy').mockResolvedValue(['pharmacy', 'supermarket']);
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy aspirin');
+    await waitFor(() => expect(screen.getByLabelText('Pharmacy, my guess?')).toBeTruthy());
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy sunscreen');
+    await waitFor(() => expect(screen.getByLabelText('Market, my guess?')).toBeTruthy());
+    expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(true);
+    fireEvent.press(screen.getByLabelText('Pharmacy, my guess?'));
+    expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(false);
+    mockAddTask.mockResolvedValueOnce('new-id');
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask.mock.calls[0][1].poi).toBe('pharmacy');
+    expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
   });
 
   it('auto-suggests a built-in poi from the title', async () => {
@@ -1000,6 +1067,9 @@ describe('TaskFormScreen — save (create)', () => {
     const update = mockUpdateTask.mock.calls[0][2];
     expect(update.poiBrand).toBe(DELETE_FIELD_SENTINEL);
     expect(update.description).toBe('bring a towel');
+    // KAN-644: an edit never says whether the task is done, so a stale one
+    // cannot un-brush it.
+    expect(update).not.toHaveProperty('done');
   });
 
   it('saves a gym with the name typed for "Your gym", and no chain (KAN-544)', async () => {

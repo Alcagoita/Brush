@@ -13,7 +13,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import {
-  requestLocationPermission, startTracking, stopTracking, setTrackingBatterySaver,
+  requestLocationPermission, startTracking, stopTracking, pauseTrackingOffScreen, setTrackingBatterySaver,
 } from '../../services/geolocation';
 import { useBatterySaverActive, watchPower } from '../../services/battery';
 import {
@@ -210,6 +210,8 @@ export function useProximityEngine(
 
   useEffect(() => {
     if (!uid || !permissionGranted || !hasPOITasks) {
+      // Also ends a location service left over from an earlier run (KAN-637).
+      stopTracking();
       if (!hasPOITasks) {
         nearbyPoiTypeRef.current = null;
         setNearbyPoiType(null);
@@ -252,16 +254,15 @@ export function useProximityEngine(
     //
     // The watcher does the sampling now, and movement alone triggers the
     // search. Accuracy is untouched (KAN-55 coarse — AC8); this changes WHEN we
-    // search, never how precisely we look. It is foreground-only (KAN-231): the
-    // AppState effect below stops it the moment the app leaves the screen, so
-    // nothing here runs in the background.
+    // search, never how precisely we look. It runs while the app is running, on
+    // screen or not (KAN-637), and never needs "always" permission.
     const watch = () => startTracking(
       fix => {
         const last = getLastSearchCoords();
         if (!last || getDistanceMeters(fix.lat, fix.lng, last.lat, last.lng) >= SEARCH_MOVE_M) {
           // The watcher's own fix: asking for another one here was a second
           // location read per search (KAN-516).
-          runProximitySearch(uid, latestTasksRef.current, onNearbyUpdate, fix).catch(onSearchError);
+          return runProximitySearch(uid, latestTasksRef.current, onNearbyUpdate, fix).catch(onSearchError);
         }
       },
       // A watcher error is the OS refusing to look (permission pulled, location
@@ -271,11 +272,10 @@ export function useProximityEngine(
     );
     watch();
 
-    // Foreground-only, enforced here rather than trusted (KAN-231): the watcher
-    // is torn down the moment the app stops being the thing on screen, and
-    // rebuilt on return. Nothing observes location in the background.
+    // Off screen, geolocation decides: the location service carries on, the
+    // plain watcher stops. Back on screen, a stopped source is started again.
     const appStateSub = AppState.addEventListener('change', next => {
-      if (next === 'active') { watch(); } else { stopTracking(); }
+      if (next === 'active') { watch(); } else { pauseTrackingOffScreen(); }
     });
 
     return () => {

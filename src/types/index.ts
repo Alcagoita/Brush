@@ -16,23 +16,15 @@ export function toDateString(value: string): DateString {
 // ─── User ─────────────────────────────────────────────────────────────────────
 
 /** /users/{uid} */
-/**
- * KAN-509 — the usuals the Lantern has already told the user about (the
- * (POI type, brand) key places.ts uses), and the one it is telling now. Kept
- * on the phone, never on the user doc: other signed-in users can read that
- * doc, and which brands someone frequents is theirs alone.
- */
-export interface LanternUsualsState {
-  told: string[];
-  /** The usual being announced, from the day it was found (YYYY-MM-DD). */
-  pending?: { key: string; poiType: string; name: string; since: string } | null;
-}
+export type ThemeMode = 'system' | 'light' | 'dark';
 
 export interface User {
   uid: string;
   email: string;
   displayName: string;
   darkMode: boolean;
+  /** KAN-665: absent means 'system', unless `darkMode` is true (chosen before the choice existed). */
+  themeMode?: ThemeMode;
   /** UI language (KAN-252) — defaults to the device's system language until
    *  explicitly set. 'en' | 'pt-PT' (never pt-BR). */
   language?: 'en' | 'pt-PT';
@@ -78,13 +70,6 @@ export interface User {
   lanternHintOpens?: number;
   /** KAN-508 — set on the first tap on the light: the hint never shows again. */
   lanternTapped?: boolean;
-  /**
-   * Set to true once this user's historical `completedPlaceId` brush data has
-   * been tallied into `/users/{uid}/learnedPlaceCounts/{placeId}` (KAN-240).
-   * Gates `backfillLearnedPlaceCounts` so the one-time full-history scan never
-   * repeats on subsequent boots.
-   */
-  learnedPlaceCountsBackfilled?: boolean;
   poiPreferences?: {
     /**
      * The Settings "Save battery when it's low" switch. When true, a low,
@@ -244,12 +229,13 @@ export const POI_CATALOG: { type: PoiType }[] = [
 ];
 
 /**
- * The only built-in POI types offered in quick task creation. Both creation
- * carousels and their automatic quick suggestion use this single list.
+ * Both task creation carousels use this shortlist, ordered by how often a
+ * task needs each place (KAN-647). Title rules can suggest any catalogue
+ * type without adding it to the carousel.
  */
 export const QUICK_ACTIONABLE_POI_TYPES: readonly PoiType[] = [
-  'supermarket', 'mini_market', 'pharmacy', 'atm', 'cafe', 'restaurant', 'store', 'tobacco',
-  'florist', 'bakery', 'ice_cream', 'park', 'gym', 'bar', 'library',
+  'supermarket', 'pharmacy', 'atm', 'cafe', 'restaurant', 'bakery', 'store', 'gym',
+  'florist', 'bar', 'park', 'ice_cream', 'library', 'mini_market', 'tobacco',
 ];
 
 export function isQuickActionablePoiType(value: string | null | undefined): value is PoiType {
@@ -383,7 +369,7 @@ export interface Task {
   /**
    * Google Places ID of the hero/nearby place the user was next to when this
    * task was brushed away — undefined when no matching place was known at
-   * brush time (KAN-226). Prerequisite data for learned places (KAN-230).
+   * brush time (KAN-226). Read by days out only; nothing is learned from it (KAN-627).
    */
   completedPlaceId?: string;
   /** Human-readable name of `completedPlaceId`, snapshotted at brush time. */
@@ -415,17 +401,14 @@ export interface Task {
    */
   outingId?: string;
   /**
-   * The date (YYYY-MM-DD) on which a geofence-entry notification was last
-   * fired for this task. Suppresses repeat alerts on the same day (KAN-24).
+   * The date (YYYY-MM-DD) a nearby alert last named this task. Set at all
+   * means it has been named before (KAN-648).
    */
   poiAlertSeenDate?: string;
-  /**
-   * The date (YYYY-MM-DD) on which a geofence-exit prompt was last fired for
-   * this task. Suppresses repeat exit prompts on the same day (KAN-119).
-   */
-  exitPromptSeenDate?: string;
   createdAt: FirebaseFirestoreTypes.Timestamp;
   completedAt?: FirebaseFirestoreTypes.Timestamp;
+  /** The hour of the brush on the phone's clock (KAN-649). */
+  completedHour?: number;
   /**
    * Legacy daily-list date. New code must not use this field to decide whether
    * a task is active: every pre-KAN-363 task has one, even when the user never
@@ -848,7 +831,7 @@ export function isPoiApiServableType(poiType: string): boolean {
  *
  * One authority, because two consumers decide the same thing with it and
  * must never drift apart (KAN-419): `proximity.ts` picks the hero POI type,
- * fires the notification and records the exit prompt; `NearbyCard` decides
+ * fires the notification and remembers what it told; `NearbyCard` decides
  * which tasks render as hero cards. The card ORs its own distance filter
  * with the engine's verdict — `heroEntries.length > 0 || nearbyPoiType !==
  * null` — so a divergence is incoherent either way round: a wider card
@@ -1002,8 +985,7 @@ export const POI_GEOFENCE_RADIUS: Record<PoiType, number> = {
 
 /**
  * All valid reasons a point can be awarded (KAN-63).
- * Add new literals here; create a dedicated awardPoint* function in
- * firestore.ts for each — do NOT repurpose existing function signatures.
+ * The server gives points (functions/src/rewards.ts); the app never writes them.
  */
 export type PointsReason =
   | 'task_completed'       // 1 point per completed task (KAN-31)
@@ -1105,8 +1087,7 @@ export interface PointsHistoryEntry {
  */
 export interface UserPreferences {
   // ── Three notification channels (KAN-303) ──
-  // "When I'm out": proximity alerts (notif_nearby_enabled) + the exit prompt.
-  exitPrompt:               boolean;                             // KAN-119
+  // "When I'm out": proximity alerts (notif_nearby_enabled).
   /** Whether to fire local proximity alerts when near a POI type with pending tasks. KAN-142. */
   notif_nearby_enabled:     boolean;
   // "Daily": the morning check-in, with its user-set reminder time.
@@ -1133,7 +1114,6 @@ export const DEFAULT_USER_PREFERENCES: Omit<
   | 'lastOpenedAt'
   | 'lastFriendNudgeFrom'
 > = {
-  exitPrompt:            true,
   notif_nearby_enabled:  true,
   eodReminder:           { enabled: true, time: '08:00' },
   sharedTasks:           true,
@@ -1293,7 +1273,7 @@ export interface SharedTask {
  */
 export interface PendingNotification {
   id:          string;
-  type:        'shared_task' | 'follow';
+  type:        'shared_task' | 'follow' | 'achievement';
   title:       string;       // notification title
   body:        string;       // notification body
   data?:       Record<string, string>;

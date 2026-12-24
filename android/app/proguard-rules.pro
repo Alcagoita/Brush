@@ -27,3 +27,8 @@
 # Prevent stripping of React Native Firebase bridge classes
 -keep class io.invertase.firebase.** { *; }
 -dontwarn io.invertase.firebase.**
+
+# ─── Expo headless app loader (KAN-637) ──────────────────────────────────────
+# Loaded by name from the manifest, so R8 sees no use and strips it. Without it
+# a location task that arrives while Brush isn't open crashes the app.
+-keep class expo.modules.adapters.react.apploader.RNHeadlessAppLoader { *; }

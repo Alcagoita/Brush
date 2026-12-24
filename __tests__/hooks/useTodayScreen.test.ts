@@ -8,7 +8,7 @@
  *   - refresh(): re-runs the full fetch (used by onTaskAdded after task creation)
  *   - Proximity engine: starts when undone POI tasks are present
  *   - Proximity engine: does NOT start without POI tasks
- *   - Optimistic toggle: calls setTaskDone and processTaskCompletionRewards
+ *   - Optimistic toggle: calls setTaskDone
  *   - Progress derived values: totalTasks, doneTasks, progress, nearbyCount
  */
 
@@ -25,15 +25,16 @@ const mockSetTaskDone            = jest.fn();
 const mockRunProximitySearch     = jest.fn();
 const mockStartTracking          = jest.fn();
 const mockGetInboxUnreadCount    = jest.fn();
-const mockGetLearnedPlaceCounts = jest.fn().mockResolvedValue([]);
+const mockGetTaughtPlaces = jest.fn().mockResolvedValue([]);
 const mockGetTrips = jest.fn().mockResolvedValue([]);
 const mockGetMallSnapshot = jest.fn().mockResolvedValue(null);
-const mockSetLearnedPlaces           = jest.fn();
+const mockSetFavouritePlaces           = jest.fn();
 const mockSetActiveTrips             = jest.fn();
 const mockSetMallSnapshot            = jest.fn();
 const mockSetHomeLocation            = jest.fn();
 const mockGetSavedActiveTasks = jest.fn();
 const mockGetSavedUserPreferences = jest.fn();
+const mockGetSavedUser = jest.fn();
 const mockClearBootData = jest.fn();
 let mockBootData: any = null;
 
@@ -50,6 +51,7 @@ jest.mock('../../src/services/firestore', () => ({
   ensureCurrentDay:     (...args: unknown[]) => mockEnsureCurrentDay(...args),
   getSavedActiveTasks:  (...args: unknown[]) => mockGetSavedActiveTasks(...args),
   getSavedUserPreferences: (...args: unknown[]) => mockGetSavedUserPreferences(...args),
+  getSavedUser: (...args: unknown[]) => mockGetSavedUser(...args),
   filterActiveTasksForDate: (tasks: any[], today: string) => tasks.filter(task =>
     !task.done && (!task.scheduledDate || task.scheduledDate >= today),
   ),
@@ -62,9 +64,7 @@ jest.mock('../../src/services/firestore', () => ({
   getTotalPoints:       (...args: unknown[]) => mockGetTotalPoints(...args),
   getInboxUnreadCount:  (...args: unknown[]) => mockGetInboxUnreadCount(...args),
   setTaskDone:          (...args: unknown[]) => mockSetTaskDone(...args),
-  awardPoint:           jest.fn().mockResolvedValue(undefined),
-  getLearnedPlaceCounts: (...args: unknown[]) => mockGetLearnedPlaceCounts(...args),
-  getTaughtPlaces:       jest.fn().mockResolvedValue([]),
+  getTaughtPlaces:       (...args: unknown[]) => mockGetTaughtPlaces(...args),
   getTrips:              (...args: unknown[]) => mockGetTrips(...args),
 }));
 
@@ -108,8 +108,9 @@ jest.mock('../../src/services/wearSync', () => ({
   syncTasksToWatch: jest.fn(),
 }));
 
+let mockToday = '2026-06-15';
 jest.mock('../../src/utils/date', () => ({
-  todayISO: () => '2026-06-15',
+  todayISO: () => mockToday,
 }));
 
 jest.mock('../../src/store/appStore', () => ({
@@ -118,32 +119,12 @@ jest.mock('../../src/store/appStore', () => ({
   },
 }));
 
-// useTaskCompletion imports rewardFunctions, which reaches
-// @react-native-firebase/functions — a native module unavailable under Jest,
-// and the reason this whole suite failed to load. Stub at the service
-// boundary; these tests are about the hook's derived state, not the reward
-// round-trip (that lives server-side since KAN-271).
 // useErrandBundle -> clusterLeisure -> habitatCache -> expo-sqlite (ESM,
 // untransformed under this config). Stub the leisure lookup itself; the
 // bundle service above is already mocked, and neither is what these tests
 // assert on. See __tests__/services/clusterLeisure.test.ts for its own suite.
 jest.mock('../../src/services/clusterLeisure', () => ({
   findClusterLeisure: jest.fn(() => null),
-}));
-
-jest.mock('../../src/services/rewardFunctions', () => ({
-  processTaskCompletionRewards: jest.fn().mockResolvedValue({ totalPoints: 0, nudgeCandidate: null }),
-  awardOnboardingBonus:         jest.fn().mockResolvedValue(undefined),
-}));
-
-jest.mock('../../src/services/achievements', () => ({
-  evaluateAchievements:         jest.fn().mockResolvedValue({ nudgeCandidate: null }),
-  checkAndFireAchievementNudge: jest.fn().mockResolvedValue(undefined),
-}));
-
-jest.mock('../../src/services/challenges', () => ({
-  getActiveChallengesForUser: jest.fn().mockResolvedValue([]),
-  incrementCompletedCount:    jest.fn().mockResolvedValue(false),
 }));
 
 // KAN-280 — useTaskCompletion cancels a task's reminder on brush.
@@ -158,6 +139,8 @@ jest.mock('../../src/services/datedTaskHandoff', () => ({
 
 const mockSetTrackingAccuracy = jest.fn();
 jest.mock('../../src/services/geolocation', () => ({
+  setTrackingKeptInBackground: jest.fn(),
+  pauseTrackingOffScreen: jest.fn(),
   requestLocationPermission: jest.fn().mockResolvedValue('granted'),
   // KAN-301 — useProximityEngine seeds the Lantern's position with one
   // low-accuracy fix on permission grant. Mocked so it resolves cleanly.
@@ -190,7 +173,7 @@ jest.mock('../../src/services/proximity', () => ({
   setLeisurePlacesListener:      jest.fn(),
   updateNotifNearbyEnabled:      jest.fn(),
   updateExitPromptPref:          jest.fn(),
-  setLearnedPlaces:              (...args: unknown[]) => mockSetLearnedPlaces(...args),
+  setFavouritePlaces:            (...args: unknown[]) => mockSetFavouritePlaces(...args),
   setActiveTrips:                (...args: unknown[]) => mockSetActiveTrips(...args),
   setMallSnapshot:               (...args: unknown[]) => mockSetMallSnapshot(...args),
 }));
@@ -207,6 +190,7 @@ jest.mock('../../src/services/maps', () => ({
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 
 import { act, renderHook } from '@testing-library/react-native';
+import { tellBrushedFromNotification } from '../../src/services/brushSignal';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
 import { useTodayScreenData } from '../../src/hooks/useTodayScreen/useTodayScreenData';
 import { __resetHighAccuracyForTests, closeHighAccuracyWindow } from '../../src/services/highAccuracy';
@@ -235,6 +219,7 @@ const POI_TASK = {
 function setupDefaults() {
   mockGetSavedActiveTasks.mockResolvedValue([]);
   mockGetSavedUserPreferences.mockResolvedValue({});
+  mockGetSavedUser.mockRejectedValue(new Error('not on the phone'));
   mockGetTasksForDate.mockResolvedValue([]);
   mockEnsureCurrentDay.mockImplementation(async (uid: string) => ({
     tasks: await mockGetTasksForDate(uid, '2026-06-15'),
@@ -246,7 +231,7 @@ function setupDefaults() {
   mockGetPoiPreferencesMap.mockResolvedValue({});
   mockGetTotalPoints.mockResolvedValue(0);
   mockGetInboxUnreadCount.mockResolvedValue(0);
-  mockSetTaskDone.mockResolvedValue(undefined);
+  mockSetTaskDone.mockResolvedValue({ synced: Promise.resolve() });
   mockRunProximitySearch.mockResolvedValue(undefined);
 }
 
@@ -256,6 +241,20 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockBootData = null;
   setupDefaults();
+});
+
+describe('useTodayScreen — a task marked done from a notification (KAN-648)', () => {
+  it('shows it done without reading the list again', async () => {
+    setupDefaults();
+    mockGetTasksForDate.mockResolvedValue([TASK]);
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    expect(result.current.tasks[0].done).toBe(false);
+
+    act(() => tellBrushedFromNotification(TASK.id));
+
+    expect(result.current.tasks[0].done).toBe(true);
+  });
 });
 
 describe('useTodayScreen — the day the list was read for (KAN-506)', () => {
@@ -502,6 +501,29 @@ describe('useTodayScreen — the phone\'s copy first (KAN-611)', () => {
 });
 
 describe('useTodayScreenData — midnight refresh', () => {
+  it('drops the brushed rows at midnight even when the new read fails', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 5, 15, 23, 59, 50) });
+    try {
+      mockEnsureCurrentDay.mockResolvedValueOnce({ tasks: [
+        { id: 'open', title: 'Open', done: false },
+        { id: 'brushed', title: 'Brushed', done: true },
+      ], persistence: Promise.resolve() });
+      mockEnsureCurrentDay.mockRejectedValue(new Error('offline'));
+      const { result, unmount } = renderHook(() => useTodayScreenData(UID));
+      await act(async () => {});
+      expect(result.current.tasks.map(t => t.id)).toEqual(['open', 'brushed']);
+
+      mockToday = '2026-06-16';
+      await act(async () => { jest.advanceTimersByTime(11_000); });
+
+      expect(result.current.tasks.map(t => t.id)).toEqual(['open']);
+      unmount();
+    } finally {
+      mockToday = '2026-06-15';
+      jest.useRealTimers();
+    }
+  });
+
   // KAN-550 review: the midnight refresh is a full loadData, so it can still be
   // in flight when the hook unmounts. It must not schedule another timer then.
   it('does not reschedule the midnight timer after unmounting mid-refresh', async () => {
@@ -635,7 +657,7 @@ describe('useTodayScreen — high-accuracy window restored at start (KAN-521)', 
 
   it('runs the watcher at fine accuracy while the window is open', async () => {
     await start({ highAccuracyUntil: Date.now() + 600_000 });
-    expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('fine');
+    expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('fine', expect.any(Number));
   });
 
   it.each([
@@ -644,7 +666,7 @@ describe('useTodayScreen — high-accuracy window restored at start (KAN-521)', 
     ['the old on/off switch', { highAccuracy: true }],
   ])('never sets fine when the window is %s', async (_label, preferences) => {
     await start(preferences);
-    expect(mockSetTrackingAccuracy).not.toHaveBeenCalledWith('fine');
+    expect(mockSetTrackingAccuracy.mock.calls.map(([mode]) => mode)).not.toContain('fine');
     expect(mockSetTrackingAccuracy).toHaveBeenLastCalledWith('coarse');
   });
 
@@ -660,7 +682,7 @@ describe('useTodayScreen — high-accuracy window restored at start (KAN-521)', 
 
     await act(async () => { resolveTrips([]); });
 
-    expect(mockSetTrackingAccuracy).not.toHaveBeenCalledWith('fine');
+    expect(mockSetTrackingAccuracy.mock.calls.map(([mode]) => mode)).not.toContain('fine');
   });
 });
 
@@ -844,45 +866,20 @@ describe('useTodayScreen — optimistic toggle', () => {
     expect(mockRefreshDatedTaskHandoff).toHaveBeenLastCalledWith(UID, '2026-06-15');
   });
 
-  it('refreshes the learned-place ranking after both a done:true and a done:false toggle (KAN-230)', async () => {
-    // setTaskDone deletes completedPlace* fields on done:false too — the
-    // ranking must refresh either way, not just on completion.
+  it('feeds the picked favourites to the proximity engine, and a brush does not read them again (KAN-627)', async () => {
+    const favourite = { id: 'cafe_mares', poiType: 'cafe', name: 'Café Marés' };
     mockGetTasksForDate.mockResolvedValue([TASK]);
-    mockGetLearnedPlaceCounts.mockResolvedValue([]);
+    mockGetTaughtPlaces.mockResolvedValue([favourite]);
 
     const { result } = renderHook(() => useTodayScreen(UID));
     await act(async () => {});
-    expect(mockGetLearnedPlaceCounts).toHaveBeenCalledTimes(1); // initial mount fetch
+    expect(mockSetFavouritePlaces).toHaveBeenLastCalledWith([favourite]);
+    expect(result.current.placesKnown).toEqual({ favourites: [favourite], loaded: true });
 
     await act(async () => { await result.current.handleToggle('task-1', true); });
-    expect(mockGetLearnedPlaceCounts).toHaveBeenCalledTimes(2);
-
-    await act(async () => { await result.current.handleToggle('task-1', false); });
-    expect(mockGetLearnedPlaceCounts).toHaveBeenCalledTimes(3);
-  });
-
-  it('suppresses learned-place refresh failures after the toggle succeeds', async () => {
-    mockGetTasksForDate.mockResolvedValue([TASK]);
-    mockGetLearnedPlaceCounts.mockResolvedValue([]);
-
-    const { result } = renderHook(() => useTodayScreen(UID));
-    await act(async () => {});
-    expect(mockGetLearnedPlaceCounts).toHaveBeenCalledTimes(1); // initial mount fetch
-
-    mockGetLearnedPlaceCounts.mockRejectedValueOnce(new Error('Learned places unavailable'));
-
-    let thrown: unknown;
-    await act(async () => {
-      try {
-        await result.current.handleToggle('task-1', true);
-      } catch (error) {
-        thrown = error;
-      }
-    });
-
-    expect(thrown).toBeUndefined();
-    expect(mockSetTaskDone).toHaveBeenCalledWith(UID, 'task-1', true, undefined, undefined);
-    expect(mockGetLearnedPlaceCounts).toHaveBeenCalledTimes(2);
+    expect(result.current.placesKnown.favourites).toEqual([favourite]);
+    expect(mockGetTaughtPlaces).toHaveBeenCalledTimes(1);
+    mockGetTaughtPlaces.mockResolvedValue([]);
   });
 
   it('passes completedPlace to setTaskDone when brushing a task near its own POI type (KAN-226)', async () => {
@@ -908,22 +905,6 @@ describe('useTodayScreen — optimistic toggle', () => {
     }, undefined);
   });
 
-  // KAN-509 — the Lantern's new-usual call needs the brand of the last brush
-  // now; the task list only learns completedPlace* on its next read.
-  it('reports the brand of the last brush at a known place, and nothing for a brush without one', async () => {
-    mockGetTasksForDate.mockResolvedValue([POI_TASK]);
-    const { result } = renderHook(() => useTodayScreen(UID));
-    await act(async () => {});
-    expect(result.current.lastBrushed).toBeNull();
-
-    const onUpdate = mockRunProximitySearch.mock.calls[0][2];
-    const place = { placeId: 'place-abc', name: 'Corner Pharmacy', lat: 1, lng: 2, distanceMeters: 30 };
-    await act(async () => { onUpdate('pharmacy', place, { pharmacy: [place] }); });
-    await act(async () => { await result.current.handleToggle('poi-task-1', true); });
-
-    expect(result.current.lastBrushed).toEqual({ poiType: 'pharmacy', name: 'Corner Pharmacy' });
-  });
-
   it('does NOT pass completedPlace when the nearby place does not match the task POI type', async () => {
     mockGetTasksForDate.mockResolvedValue([POI_TASK]);
 
@@ -941,67 +922,6 @@ describe('useTodayScreen — optimistic toggle', () => {
     expect(mockSetTaskDone).toHaveBeenCalledWith(UID, 'poi-task-1', true, undefined, undefined);
   });
 
-  // KAN-271 — reward evaluation (achievements + points) moved server-side,
-  // behind processTaskCompletionRewards (a Cloud Function proxy). The client
-  // no longer computes or sends allTasksDone/remainingTaskCount at all; it
-  // just calls the function with (taskId, hour) and applies whatever comes
-  // back.
-  it('calls processTaskCompletionRewards when marking done', async () => {
-    const { processTaskCompletionRewards } = jest.requireMock('../../src/services/rewardFunctions');
-    mockGetTasksForDate.mockResolvedValue([TASK]);
-    jest.spyOn(Date.prototype, 'getHours').mockReturnValue(14);
-
-    const { result } = renderHook(() => useTodayScreen(UID));
-    await act(async () => {});
-
-    await act(async () => {
-      await result.current.handleToggle('task-1', true);
-    });
-    await act(async () => {});
-
-    expect(processTaskCompletionRewards).toHaveBeenCalledWith('task-1', 14);
-    jest.restoreAllMocks();
-  });
-
-  it('never calls processTaskCompletionRewards when marking a birthday task done (KAN-248 — unscored)', async () => {
-    const { processTaskCompletionRewards } = jest.requireMock('../../src/services/rewardFunctions');
-    const birthday = { ...TASK, id: 'bday-1', kind: 'birthday' as const };
-    mockGetTasksForDate.mockResolvedValue([birthday]);
-
-    const { result } = renderHook(() => useTodayScreen(UID));
-    await act(async () => {});
-
-    await act(async () => {
-      await result.current.handleToggle('bday-1', true);
-    });
-    await act(async () => {});
-
-    expect(processTaskCompletionRewards).not.toHaveBeenCalled();
-  });
-
-  it('refreshes only the points total after completing a task, not the full data (KAN-157)', async () => {
-    const { processTaskCompletionRewards } = jest.requireMock('../../src/services/rewardFunctions');
-    processTaskCompletionRewards.mockResolvedValueOnce({ totalPoints: 7, nudgeCandidate: null });
-    mockGetTasksForDate.mockResolvedValue([TASK]);
-
-    const { result } = renderHook(() => useTodayScreen(UID));
-    await act(async () => {});
-
-    // Ignore the calls made during the initial one-shot load.
-    mockGetTasksForDate.mockClear();
-
-    await act(async () => {
-      await result.current.handleToggle('task-1', true);
-    });
-    // Flush the deferred (InteractionManager) achievement + points work.
-    await act(async () => {});
-
-    // Completion applies ONLY the points total the reward call returned…
-    expect(result.current.totalPoints).toBe(7);
-    // …and does NOT trigger a full task refetch.
-    expect(mockGetTasksForDate).not.toHaveBeenCalled();
-  });
-
   it('reverts the local task state when setTaskDone fails', async () => {
     mockSetTaskDone.mockRejectedValue(new Error('Network error'));
     mockGetTasksForDate.mockResolvedValue([TASK]);
@@ -1014,5 +934,106 @@ describe('useTodayScreen — optimistic toggle', () => {
     });
 
     expect(result.current.tasks[0].done).toBe(false);
+  });
+
+  // KAN-580: the brush is on the phone at once; the dot waits for the server.
+  it('keeps the syncing dot while the server has not answered, and clears it when it does', async () => {
+    let answer: () => void = () => {};
+    mockSetTaskDone.mockResolvedValue({ synced: new Promise<void>(resolve => { answer = resolve; }) });
+    mockGetTasksForDate.mockResolvedValue([TASK]);
+
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+
+    let saved = false;
+    await act(async () => { saved = await result.current.handleToggle('task-1', true); });
+
+    expect(saved).toBe(true);
+    expect(result.current.tasks[0]).toMatchObject({ done: true, pendingSync: true });
+
+    await act(async () => { answer(); });
+    expect(result.current.tasks[0]).toMatchObject({ done: true, pendingSync: false });
+  });
+
+  it('a late refusal of an older toggle never undoes a newer one', async () => {
+    let refuseFirst: (e: Error) => void = () => {};
+    mockSetTaskDone
+      .mockResolvedValueOnce({ synced: new Promise<void>((_, reject) => { refuseFirst = reject; }) })
+      .mockResolvedValueOnce({ synced: new Promise<void>(() => {}) })
+      .mockResolvedValueOnce({ synced: new Promise<void>(() => {}) });
+    mockGetTasksForDate.mockResolvedValue([TASK]);
+
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    await act(async () => { await result.current.handleToggle('task-1', true); });
+    await act(async () => { await result.current.handleToggle('task-1', false); });
+    await act(async () => { await result.current.handleToggle('task-1', true); });
+
+    await act(async () => { refuseFirst(new Error('permission-denied')); });
+    expect(result.current.tasks[0]).toMatchObject({ done: true, pendingSync: true });
+  });
+
+  it('tells the caller when the server refuses the brush later', async () => {
+    let refuse: (e: Error) => void = () => {};
+    mockSetTaskDone.mockResolvedValue({ synced: new Promise<void>((_, reject) => { refuse = reject; }) });
+    mockGetTasksForDate.mockResolvedValue([TASK]);
+    const onRefused = jest.fn();
+
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    await act(async () => { await result.current.handleToggle('task-1', true, onRefused); });
+    expect(onRefused).not.toHaveBeenCalled();
+
+    await act(async () => { refuse(new Error('permission-denied')); });
+    expect(onRefused).toHaveBeenCalledTimes(1);
+  });
+
+  it('puts the row back when the server refuses the brush later', async () => {
+    let refuse: (e: Error) => void = () => {};
+    mockSetTaskDone.mockResolvedValue({ synced: new Promise<void>((_, reject) => { refuse = reject; }) });
+    mockGetTasksForDate.mockResolvedValue([TASK]);
+
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    await act(async () => { await result.current.handleToggle('task-1', true); });
+    expect(result.current.tasks[0].done).toBe(true);
+
+    await act(async () => { refuse(new Error('permission-denied')); });
+    expect(result.current.tasks[0]).toMatchObject({ done: false, pendingSync: false });
+  });
+});
+
+describe('useTodayScreen — settings never read (KAN-583)', () => {
+  const { getWifiOnlyDownloads, setWifiOnlyDownloads } = jest.requireActual('../../src/services/habitatCache');
+
+  it('with no answer and no saved copy, holds cellular downloads and nearby alerts', async () => {
+    setWifiOnlyDownloads(false);
+    const notif = jest.requireMock('../../src/services/proximity').updateNotifNearbyEnabled as jest.Mock;
+    notif.mockClear();
+    mockGetUser.mockRejectedValue(new Error('offline'));
+    mockGetUserPreferences.mockRejectedValue(new Error('offline'));
+    mockGetSavedUserPreferences.mockRejectedValue(new Error('not on the phone'));
+    renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    await act(async () => {});
+
+    expect(getWifiOnlyDownloads()).toBe(true);
+    expect(notif).toHaveBeenLastCalledWith(false);
+  });
+
+  it('with no answer, the phone\'s saved settings decide', async () => {
+    setWifiOnlyDownloads(true);
+    const notif = jest.requireMock('../../src/services/proximity').updateNotifNearbyEnabled as jest.Mock;
+    notif.mockClear();
+    mockGetUser.mockRejectedValue(new Error('offline'));
+    mockGetUserPreferences.mockRejectedValue(new Error('offline'));
+    mockGetSavedUser.mockResolvedValue({ uid: UID, poiPreferences: { wifiOnlyDownloads: false } });
+    mockGetSavedUserPreferences.mockResolvedValue({ notif_nearby_enabled: true });
+    renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    await act(async () => {});
+
+    expect(getWifiOnlyDownloads()).toBe(false);
+    expect(notif).toHaveBeenLastCalledWith(true);
   });
 });

@@ -309,6 +309,10 @@ describe('toDescription', () => {
 // ─── inferImportedPoi (KAN-197) ──────────────────────────────────────────────
 
 describe('inferImportedPoi', () => {
+  it('a bank task comes in without a place: the import has no bank, and the rules need one (KAN-584)', async () => {
+    expect(await inferImportedPoi('go to the bank')).toBeNull();
+  });
+
   it('infers a POI via the EN rule map', async () => {
     expect(await inferImportedPoi('Buy bread')).toBe('bakery'); // KAN-364
     expect(await inferImportedPoi('withdraw cash')).toBe('atm');
@@ -685,4 +689,41 @@ describe('importFromCalendar', () => {
     expect('kind' in setCall).toBe(false);
     expect(setCall.category).toBe('work');
   });
+});
+
+describe('EventKit imports finish on the phone (KAN-582)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGet.mockResolvedValue({ docs: [] });
+  });
+
+  it('importFromReminders returns before the server answers', async () => {
+    mockBatchCommit.mockReturnValue(new Promise(() => {}));
+    mockFetchReminders.mockResolvedValueOnce([{ title: 'Call dentist' }]);
+    const result = await importFromReminders('uid-1');
+    expect(result.imported).toBe(1);
+    expect(mockBatchCommit).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('imports never stage what the rules refuse (KAN-582)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGet.mockResolvedValue({ docs: [] });
+    mockBatchCommit.mockResolvedValue(undefined);
+  });
+
+  it('keeps a description to the rules\' 2,000 characters', () => {
+    expect(toDescription('x'.repeat(2500))).toHaveLength(2000);
+  });
+
+  it('the device imports read titles from the phone\'s copy', async () => {
+    mockFetchReminders.mockResolvedValueOnce([{ title: 'Call dentist' }]);
+    await importFromReminders('uid-1');
+    expect(mockGet).toHaveBeenCalledWith({ source: 'cache' });
+  });
+});
+
+it.each(['Buy sunscreen', 'Comprar protetor solar'])('imports %s without picking a place', async title => {
+  expect(await inferImportedPoi(title)).toBeNull();
 });

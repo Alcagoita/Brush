@@ -86,6 +86,19 @@ reviews:
         exception is the Overpass fallback in src/services/osmPlaces.ts.
         Matching what the user types against spelling variants is allowed.
         A task never stores a place id; places match by type, then brand.
+        The app never learns a place from brushes: it cannot know where a task
+        was brushed. completedPlace* on a task may only be used to say the user
+        was near a place. Flag any count, ranking or preference derived from it,
+        and any copy saying the user used or usually goes to a place. Only
+        favourites the user picks rank places.
+
+    - path: "firestore.rules"
+      instructions: >
+        The phone is the source of truth. tasks, trips, outings, brushDays and
+        learnedPlaceCounts are owner-only on purpose, with no field, type or
+        value checks: a refused save is undone on the phone and a brushed task
+        comes back. The app validates. Flag any check added to them. Ownership
+        rules, and checks on writes by other users, stay.
 
     - path: "src/theme/**"
       instructions: >
@@ -125,14 +138,16 @@ reviews:
       instructions: >
         All Firestore reads and writes are scoped to /users/{uid}/...; never access
         another user's data. Fetches are one-shot (getDoc/getDocs), never persistent
-        onSnapshot listeners. PointsHistoryEntry.reason is a discriminated union; a
-        new point type gets a dedicated awardPoint* function, never a change to the
-        awardPoint(uid, taskId, taskTitle) signature.
+        onSnapshot listeners. Points and achievements are decided and written by
+        the server (functions/src/rewards.ts); the app only reads them. Flag any
+        app code that writes totalPoints, achievements or pointsHistory.
 
     - path: "src/services/**"
       instructions: >
-        Location is foreground-only: flag any request for background or 'always'
-        permission and any native geofence. Position comes from the proximity
+        Location needs only "while using the app": flag any request for background
+        or 'always' permission and any native geofence. Watching runs while the app
+        is running, on screen or off it (on Android through the location service and
+        its quiet notification, KAN-637), and stops when the app is killed. Position comes from the proximity
         engine's settled search (getLastSearchCoords()); flag new location watchers
         or polls. Coarse accuracy is the default and the app never raises it by
         itself. Firebase and network calls handle errors at system boundaries.

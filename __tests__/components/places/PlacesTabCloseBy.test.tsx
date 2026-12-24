@@ -12,12 +12,12 @@ jest.mock('../../../src/components/AppIcon', () => ({ PoiIcon: () => null, StarI
 
 const palette = { bg: '#fff', surface2: '#eee', text: '#000', muted: '#999', line: '#ddd', accent: '#e8a86a' } as never;
 const FAVS = [
-  { poiType: 'pharmacy', name: 'Farmácia Sol', taught: true, id: 'a' },
-  { poiType: 'cafe', name: 'Starbucks', taught: true, id: 'b' },
+  { poiType: 'pharmacy', name: 'Farmácia Sol', id: 'a' },
+  { poiType: 'cafe', name: 'Starbucks', id: 'b' },
 ];
 
 const renderTab = (closeByKey: string | null, onOpenCloseBy = jest.fn()) => render(
-  <PlacesTab palette={palette} favourites={FAVS} usuals={[]} onTeach={jest.fn()} onRemoveFavourite={jest.fn()} onRemoveUsual={jest.fn()}
+  <PlacesTab palette={palette} favourites={FAVS} onTeach={jest.fn()} onRemoveFavourite={jest.fn()}
     closeByKey={closeByKey} onOpenCloseBy={onOpenCloseBy} />,
 );
 
@@ -51,7 +51,7 @@ describe('Places I know — the favourite close by (KAN-620)', () => {
   it('× still forgets it', () => {
     const onRemove = jest.fn();
     render(
-      <PlacesTab palette={palette} favourites={FAVS} usuals={[]} onTeach={jest.fn()} onRemoveFavourite={onRemove} onRemoveUsual={jest.fn()}
+      <PlacesTab palette={palette} favourites={FAVS} onTeach={jest.fn()} onRemoveFavourite={onRemove}
         closeByKey={brandKey('cafe', 'Starbucks')} onOpenCloseBy={jest.fn()} />,
     );
     fireEvent.press(screen.getByLabelText(COPY.places.forgetA11y('Starbucks')));

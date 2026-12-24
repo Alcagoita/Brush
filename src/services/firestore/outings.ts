@@ -5,7 +5,7 @@
  * `outingId`; nothing here touches the habitat cache or downloads an area.
  */
 
-import { deleteField, doc, getDoc, getDocs, getFirestore, query, Timestamp, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
+import { deleteField, doc, getDoc, getDocs, getDocsFromCache, getFirestore, query, Timestamp, updateDoc, where, writeBatch } from '@react-native-firebase/firestore';
 import type { NearPlace, Outing, OutingWindow, Task } from '../../types';
 import { outingRef, outingsRef, taskRef, tasksRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
@@ -18,20 +18,43 @@ export type NewOuting = Omit<Outing, 'id' | 'createdAt' | 'arrivedAt' | 'endedAt
 export type NewOutingLine = Pick<Task, 'title' | 'category'> & Partial<Pick<Task, 'poi' | 'poiBrand'>>;
 
 /**
- * Creates the day, its new lines, and attaches the user's ticked tasks — in
- * one batch, so the day never exists half-made. Returns the day's id.
+ * KAN-581: a day-out write as the caller sees it. The change is already in the
+ * phone's copy when this is returned; `saved` settles when the server has it
+ * (offline, at the next connection) and rejects only when the server refuses
+ * it, after Firestore has undone it on the phone.
  */
-export async function createOuting(
+export interface OutingWrite {
+  saved: Promise<void>;
+}
+
+/** Starts a batch without waiting for the server. A refusal is logged, and the
+ *  task list is read again when it touched tasks (Firestore undid them). */
+function commitLocally(batch: ReturnType<typeof writeBatch>, what: string, touchesTasks: boolean): Promise<void> {
+  const saved = batch.commit();
+  saved.catch(error => {
+    console.warn(`[outings] ${what} sync failed`, error);
+    if (touchesTasks) { markTasksDirty(); }
+  });
+  return saved;
+}
+
+/**
+ * Creates the day, its new lines, and attaches the user's ticked tasks — in
+ * one batch, so the day never exists half-made. Returns the day as written,
+ * at once (KAN-581): the server gets it when it can.
+ */
+export function createOuting(
   uid: string,
   outing: NewOuting,
   lines: NewOutingLine[],
   attachTaskIds: string[],
-): Promise<string> {
+): OutingWrite & { outing: Outing } {
   const batch = writeBatch(getFirestore());
   const ref = doc(outingsRef(uid));
   const now = Timestamp.now();
 
-  batch.set(ref, { ...outing, createdAt: now });
+  const data = { ...outing, createdAt: now };
+  batch.set(ref, data);
   for (const line of lines) {
     batch.set(doc(tasksRef(uid)), {
       ...line,
@@ -44,9 +67,10 @@ export async function createOuting(
     batch.update(taskRef(uid, taskId), { outingId: ref.id });
   }
 
-  await batch.commit();
-  if (lines.length > 0 || attachTaskIds.length > 0) { markTasksDirty(); }
-  return ref.id;
+  const touchesTasks = lines.length > 0 || attachTaskIds.length > 0;
+  const saved = commitLocally(batch, 'keep day', touchesTasks);
+  if (touchesTasks) { markTasksDirty(); }
+  return { outing: { id: ref.id, ...data }, saved };
 }
 
 /**
@@ -80,6 +104,12 @@ export async function getOutings(uid: string): Promise<Outing[]> {
   return mapSnapshotDocs<Outing>(snap);
 }
 
+/** KAN-581: every day out the phone holds, without asking the server. */
+export async function getSavedOutings(uid: string): Promise<Outing[]> {
+  const snap = await getDocsFromCache(outingsRef(uid));
+  return mapSnapshotDocs<Outing>(snap);
+}
+
 export async function getOuting(uid: string, outingId: string): Promise<Outing | null> {
   const snap = await getDoc(outingRef(uid, outingId));
   if (!snap.exists()) { return null; }
@@ -92,14 +122,14 @@ export async function getOuting(uid: string, outingId: string): Promise<Outing |
  * to the list without `outingId`; nothing is deleted) and the tasks ticked
  * to come along.
  */
-export async function updateOuting(
+export function updateOuting(
   uid: string,
   outingId: string,
   changes: Pick<Outing, 'destination' | 'centerLat' | 'centerLng' | 'date'> & { window?: OutingWindow; notifyMorning?: boolean },
   lines: NewOutingLine[],
   releaseTaskIds: string[],
   attachTaskIds: string[],
-): Promise<void> {
+): OutingWrite {
   const batch = writeBatch(getFirestore());
   const now = Timestamp.now();
   batch.update(outingRef(uid, outingId), {
@@ -119,8 +149,10 @@ export async function updateOuting(
   for (const taskId of attachTaskIds) {
     batch.update(taskRef(uid, taskId), { outingId });
   }
-  await batch.commit();
-  if (lines.length + releaseTaskIds.length + attachTaskIds.length > 0) { markTasksDirty(); }
+  const touchesTasks = lines.length + releaseTaskIds.length + attachTaskIds.length > 0;
+  const saved = commitLocally(batch, 'change day', touchesTasks);
+  if (touchesTasks) { markTasksDirty(); }
+  return { saved };
 }
 
 /**
@@ -146,8 +178,9 @@ export async function forgetOuting(uid: string, outingId: string): Promise<void>
 }
 
 /** Every task that belongs to some day, in one read (Places → Trips, KAN-417). */
-export async function getAllOutingTasks(uid: string): Promise<Task[]> {
-  const snap = await getDocs(query(tasksRef(uid), where('outingId', '!=', null)));
+/** KAN-583: `fromPhone` reads only the phone's copy, so a first screen never waits for the server. */
+export async function getAllOutingTasks(uid: string, fromPhone = false): Promise<Task[]> {
+  const snap = await (fromPhone ? getDocsFromCache : getDocs)(query(tasksRef(uid), where('outingId', '!=', null)));
   return mapSnapshotDocs<Task>(snap).map(normalizeLegacyTaskPoi);
 }
 
@@ -167,11 +200,14 @@ export async function markOutingSeen(uid: string, outingId: string): Promise<voi
   await updateDoc(outingRef(uid, outingId), { lastSeenAt: Timestamp.now() });
 }
 
-/** The day's lines that are still open, as Firestore holds them now.
- *  Keepsakes are not lines: they belong to the day and never go to the list. */
+/** The day's lines that are still open, as the phone holds them now — brushes
+ *  not yet sent included (KAN-581: never a wait for the server). Keepsakes are
+ *  not lines: they belong to the day and never go to the list. */
 async function openLineIds(uid: string, outingId: string): Promise<string[]> {
-  const its = await getOutingTasks(uid, outingId);
-  return its.filter(task => !task.done && task.kind !== 'keepsake').map(task => task.id);
+  const snap = await getDocsFromCache(query(tasksRef(uid), where('outingId', '==', outingId)));
+  return mapSnapshotDocs<Task>(snap)
+    .filter(task => !task.done && task.kind !== 'keepsake')
+    .map(task => task.id);
 }
 
 /**
@@ -180,17 +216,20 @@ async function openLineIds(uid: string, outingId: string): Promise<string[]> {
  * keep it — they are the day's record. Nothing is deleted.
  *
  * The open lines are read here, not passed in: a screen's copy may not have
- * loaded yet, or may show a brush whose write failed.
+ * loaded yet, or may show a brush whose write failed. KAN-581: read from the
+ * phone's copy and not awaited, so a day ends offline; a line the phone did
+ * not hold is sent back by `releaseOpenLines` when the ended day is read.
  */
-export async function endOuting(uid: string, outingId: string): Promise<void> {
-  const open = await openLineIds(uid, outingId);
+export async function endOuting(uid: string, outingId: string): Promise<OutingWrite> {
+  const open = await openLineIds(uid, outingId).catch(() => [] as string[]);
   const batch = writeBatch(getFirestore());
   batch.update(outingRef(uid, outingId), { endedAt: Timestamp.now() });
   for (const taskId of open) {
     batch.update(taskRef(uid, taskId), { outingId: deleteField() });
   }
-  await batch.commit();
+  const saved = commitLocally(batch, 'end day', open.length > 0);
   if (open.length > 0) { markTasksDirty(); }
+  return { saved };
 }
 
 /**
@@ -205,19 +244,20 @@ export async function releaseOpenLines(uid: string, outingId: string): Promise<n
   for (const taskId of open) {
     batch.update(taskRef(uid, taskId), { outingId: deleteField() });
   }
-  await batch.commit();
+  // KAN-581: on the phone at once; the server gets it when it can.
+  commitLocally(batch, 'release lines', true);
   markTasksDirty();
   return open.length;
 }
 
 /** A new line on a day already made (KAN-415): an ordinary task with the day's id. */
-export async function addOutingLine(uid: string, outingId: string, line: NewOutingLine): Promise<string> {
+export function addOutingLine(uid: string, outingId: string, line: NewOutingLine): OutingWrite & { id: string } {
   const ref = doc(tasksRef(uid));
   const batch = writeBatch(getFirestore());
   batch.set(ref, { ...line, done: false, outingId, createdAt: Timestamp.now() });
-  await batch.commit();
+  const saved = commitLocally(batch, 'add line', true);
   markTasksDirty();
-  return ref.id;
+  return { id: ref.id, saved };
 }
 
 // ─── What a day leaves behind (KAN-416) ──────────────────────────────────────
@@ -226,7 +266,7 @@ export async function addOutingLine(uid: string, outingId: string, line: NewOuti
  * A keepsake on a day ("Take some pictures"): a task of kind 'keepsake', with
  * no place and a count of 0. It never joins the list and is never brushed.
  */
-export async function addKeepsake(uid: string, outingId: string, title: string): Promise<string> {
+export function addKeepsake(uid: string, outingId: string, title: string): OutingWrite & { id: string } {
   const ref = doc(tasksRef(uid));
   const batch = writeBatch(getFirestore());
   batch.set(ref, {
@@ -238,8 +278,7 @@ export async function addKeepsake(uid: string, outingId: string, title: string):
     outingId,
     createdAt: Timestamp.now(),
   });
-  await batch.commit();
-  return ref.id;
+  return { id: ref.id, saved: commitLocally(batch, 'add keepsake', false) };
 }
 
 /** The count the user gave a keepsake. 0 or more; there is no maximum. */

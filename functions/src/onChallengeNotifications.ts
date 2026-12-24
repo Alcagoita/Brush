@@ -79,6 +79,27 @@ export function buildChallengeInviteNotifications(
 }
 
 /**
+ * KAN-649: only the person themselves accepts. The rules let a creator write
+ * anyone's entry when the challenge is made, and the server counts brushes for
+ * every accepted one, so a new challenge is put back to how the app makes it.
+ * Returns the corrected map, or null when there is nothing to correct.
+ */
+export function uninvitedCorrection(challenge: ChallengeDoc): ChallengeDoc['participants'] | null {
+  let changed = false;
+  const participants = Object.fromEntries(
+    Object.entries(challenge.participants).map(([uid, p]) => {
+      if (uid === challenge.createdBy
+        || (p.status === 'pending' && p.completedCount === 0 && p.won === false)) {
+        return [uid, p];
+      }
+      changed = true;
+      return [uid, { ...p, status: 'pending' as const, completedCount: 0, won: false }];
+    }),
+  );
+  return changed ? participants : null;
+}
+
+/**
  * Returns the uid of the participant whose `won` flag just flipped from
  * false/absent to true, or null if no such transition occurred in this write.
  */
@@ -136,7 +157,9 @@ export function buildChallengeOutcomeNotifications(
 // ─── Firestore trigger ────────────────────────────────────────────────────────
 
 export const onChallengeNotifications = onDocumentWritten(
-  'challenges/{challengeId}',
+  // Retried: the winner's bonus and the notices have no other way back. The
+  // bonus is claimed once and each notice has its own id.
+  { document: 'challenges/{challengeId}', retry: true },
   async (event) => {
     const challengeId = event.params.challengeId;
     const before = event.data?.before.exists ? (event.data.before.data() as ChallengeDoc) : undefined;
@@ -149,6 +172,8 @@ export const onChallengeNotifications = onDocumentWritten(
     let idPrefix = '';
 
     if (!before) {
+      const participants = uninvitedCorrection(after);
+      if (participants) { await event.data!.after.ref.update({ participants }); }
       notifications = buildChallengeInviteNotifications(challengeId, after);
       idPrefix = 'challenge_invite_';
     } else {

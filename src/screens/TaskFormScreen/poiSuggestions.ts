@@ -1,6 +1,6 @@
 import { searchPlaceTypesLocal } from '../../services/poiTypeCache';
-import { poiCatalogLabel } from '../../types';
-import { normalize } from '../../services/poiInference';
+import { isCatalogPoiType, poiCatalogLabel } from '../../types';
+import { inferPoiFromRules, normalize } from '../../services/poiInference';
 import { inferStoreSubtype } from '../../services/storeSubtypes';
 
 export function getTypeSuggestions(q: string): { type: string; label: string }[] {
@@ -14,11 +14,17 @@ export function getTypeSuggestions(q: string): { type: string; label: string }[]
     || haystack.includes(' store ')
     || haystack.includes(' shop ')
     || inferStoreSubtype(trimmed) != null;
-  const suggestions = searchPlaceTypesLocal(trimmed);
-
-  if (!shouldOfferStore || suggestions.some(suggestion => suggestion.type === 'store')) {
-    return suggestions;
+  const suggestions = new Map<string, { type: string; label: string }>();
+  for (const item of searchPlaceTypesLocal(trimmed)) {
+    suggestions.set(item.type, item);
   }
-
-  return [{ type: 'store', label: poiCatalogLabel('store') }, ...suggestions];
+  const rule = inferPoiFromRules(trimmed, 'both');
+  const items = Array.isArray(rule) ? rule : [rule];
+  if (shouldOfferStore) { items.unshift('store'); }
+  for (const type of items) {
+    if (isCatalogPoiType(type) && !suggestions.has(type)) {
+      suggestions.set(type, { type, label: poiCatalogLabel(type) });
+    }
+  }
+  return [...suggestions.values()];
 }

@@ -69,10 +69,11 @@ export function usePlacesIKnow(): PlacesIKnowState {
 
   const deleteTrip = useCallback(async (trip: Trip) => {
     if (!uid) { return; }
+    // KAN-582: off the list and the phone first; the trip's own delete follows.
+    setTrips(prev => prev.filter(t => t.id !== trip.id));
+    deleteTripAreaPlaces(trip.cacheAreaId);
     try {
       await deleteTripDoc(uid, trip.id);
-      deleteTripAreaPlaces(trip.cacheAreaId);
-      setTrips(prev => prev.filter(t => t.id !== trip.id));
     } catch (err) {
       console.warn('[usePlacesIKnow] deleteTrip failed', err);
     }

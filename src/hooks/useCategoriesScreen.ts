@@ -118,12 +118,13 @@ export function useCategoriesScreen(uid: string): CategoriesScreenState {
         { label: COPY.categoriesScreen.deleteCancel, kind: 'primary' },
         {
           label: COPY.categoriesScreen.deleteConfirm,
-          onPress: () =>
-            deleteCategory(uid, cat.id)
-              .then(() => setCategoriesState(prev => prev.status === 'success'
-                ? { status: 'success', categories: prev.categories.filter(c => c.id !== cat.id) }
-                : prev))
-              .catch(err => console.warn('[useCategoriesScreen] delete failed', err)),
+          // KAN-582: off the list at once; the phone's copy has the delete too.
+          onPress: () => {
+            setCategoriesState(prev => prev.status === 'success'
+              ? { status: 'success', categories: prev.categories.filter(c => c.id !== cat.id) }
+              : prev);
+            deleteCategory(uid, cat.id).catch(err => console.warn('[useCategoriesScreen] delete failed', err));
+          },
         },
       ],
     });
@@ -131,16 +132,15 @@ export function useCategoriesScreen(uid: string): CategoriesScreenState {
 
   const handleSave = useCallback((data: Omit<Category, 'id' | 'isBuiltIn'>) => {
     if (editing) {
-      // EDIT: close immediately; apply the patch locally once the write confirms.
+      // EDIT (KAN-582): close and apply the patch at once; the server gets it when it can.
       const editingId = editing.id;
       setSheetVisible(false);
-      updateCategory(uid, editingId, data)
-        .then(() => setCategoriesState(prev => prev.status === 'success'
-          ? { status: 'success', categories: sortByName(prev.categories.map(c => c.id === editingId ? { ...c, ...data } : c)) }
-          : prev))
-        .catch(err => console.warn('[useCategoriesScreen] updateCategory failed', err));
+      setCategoriesState(prev => prev.status === 'success'
+        ? { status: 'success', categories: sortByName(prev.categories.map(c => c.id === editingId ? { ...c, ...data } : c)) }
+        : prev);
+      updateCategory(uid, editingId, data).catch(err => console.warn('[useCategoriesScreen] updateCategory failed', err));
     } else {
-      // ADD: close the sheet and append locally once the write confirms.
+      // ADD (KAN-582): the id is made on the phone, so this settles at once, offline too.
       addCategory(uid, data)
         .then(id => {
           setCategoriesState(prev => prev.status === 'success'

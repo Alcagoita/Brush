@@ -9,6 +9,7 @@
  *     per new type (AC 12)
  *   - bring along: own open served tasks only, nothing without a tick (AC 13)
  *   - keep: lines carry the day, ticked tasks attach, toast, close (AC 1, AC 5)
+ *   - KAN-626: a new day out offline says it needs a connection
  */
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
@@ -42,6 +43,14 @@ jest.mock('@react-native-firebase/auth/lib/modular', () => ({
   getAuth: () => ({ currentUser: { uid: 'uid-1' } }),
 }));
 jest.mock('@react-native-firebase/auth', () => ({}));
+
+// KAN-626: the connection the tab sees; a re-render reads it again.
+let mockNet: { isConnected: boolean | null; isInternetReachable: boolean | null } = { isConnected: true, isInternetReachable: true };
+jest.mock('@react-native-community/netinfo', () => ({
+  __esModule: true,
+  default: { fetch: async () => mockNet, addEventListener: () => () => {} },
+  useNetInfo: () => mockNet,
+}));
 
 const mockAutocomplete = jest.fn();
 jest.mock('../../../src/services/maps', () => ({
@@ -77,6 +86,8 @@ const mockUpdateOuting = jest.fn();
 const mockGetOutings = jest.fn();
 jest.mock('../../../src/services/firestore', () => ({
   getOutings: (...args: unknown[]) => mockGetOutings(...args),
+  // KAN-581: Keep's check reads the phone's copy; one list serves both here.
+  getSavedOutings: (...args: unknown[]) => mockGetOutings(...args),
   createOuting: (...args: unknown[]) => mockCreateOuting(...args),
   ensureCurrentDay: (...args: unknown[]) => mockEnsureCurrentDay(...args),
   getOuting: (...args: unknown[]) => mockGetOuting(...args),
@@ -147,11 +158,12 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockTheme.palette = lightPalette;
   mockPickDays = 2;
+  mockNet = { isConnected: true, isInternetReachable: true };
   mockCoords = LISBON;
   mockEnsureCurrentDay.mockResolvedValue({ tasks: [] });
   mockGetOutings.mockResolvedValue([]);
   mockPoiAll.mockResolvedValue({ results: {} });
-  mockCreateOuting.mockResolvedValue('o-1');
+  mockCreateOuting.mockImplementation((_uid: string, outing: object) => ({ outing: { id: 'o-1', ...outing }, saved: Promise.resolve() }));
   mockLearnDayArea.mockResolvedValue(false);
   mockEnsurePermission.mockResolvedValue(true);
   mockScheduleMorning.mockResolvedValue(undefined);
@@ -566,8 +578,8 @@ describe('keep this day (AC 1, AC 5)', () => {
     warn.mockRestore();
   });
 
-  it('keeps the sheet open when saving fails', async () => {
-    mockCreateOuting.mockRejectedValue(new Error('denied'));
+  it('keeps the sheet open when the day cannot be written on the phone', async () => {
+    mockCreateOuting.mockImplementation(() => { throw new Error('invalid data'); });
     render(<Harness />);
     await choose(BELEM);
     fireEvent.press(screen.getByTestId('go-out-keep'));
@@ -688,7 +700,7 @@ describe('editing a waiting day (KAN-417, AC 14)', () => {
   }
 
   beforeEach(() => {
-    mockUpdateOuting.mockResolvedValue(undefined);
+    mockUpdateOuting.mockReturnValue({ saved: Promise.resolve() });
     mockGetOutingTasks.mockResolvedValue([
       task('t-cash', 'Withdraw cash', 1, { poi: 'atm' }),
       task('t-hello', 'Say hello', 2),
@@ -1341,5 +1353,78 @@ describe('one day per date, All day by default (KAN-596)', () => {
     await flush();
     await flush();
     expect(mockCreateOuting.mock.calls[0][1].date).toBe(todayISO());
+  });
+});
+
+// ─── KAN-626: a new day out needs a connection ───────────────────────────────
+
+describe('no connection (KAN-626)', () => {
+  const offline = () => { mockNet = { isConnected: false, isInternetReachable: false }; };
+
+  it('says a new day out needs a connection, with no field, choices or Keep (AC 1)', async () => {
+    offline();
+    render(<Harness />);
+    await flush();
+    expect(screen.getByTestId('go-out-no-connection')).toHaveTextContent(COPY.goOut.noConnection);
+    expect(screen.queryByTestId('go-out-know')).toBeNull();
+    expect(screen.queryByTestId('go-out-not-sure')).toBeNull();
+    expect(screen.queryByTestId('go-out-place')).toBeNull();
+    expect(screen.queryByTestId('go-out-keep')).toBeNull();
+  });
+
+  it('counts a connection that cannot reach the internet as none', async () => {
+    mockNet = { isConnected: true, isInternetReachable: false };
+    render(<Harness />);
+    await flush();
+    expect(screen.getByTestId('go-out-no-connection')).toBeTruthy();
+  });
+
+  it('comes back by itself when the connection does (AC 2)', async () => {
+    offline();
+    const view = render(<Harness />);
+    await flush();
+    expect(screen.getByTestId('go-out-no-connection')).toBeTruthy();
+    mockNet = { isConnected: true, isInternetReachable: true };
+    view.rerender(<Harness />);
+    await flush();
+    expect(screen.queryByTestId('go-out-no-connection')).toBeNull();
+    expect(screen.getByTestId('go-out-know')).toBeTruthy();
+  });
+
+  it('leaves changing a saved day out as it is (AC 3)', async () => {
+    const stamp = { toMillis: () => 0, toDate: () => new Date(0) };
+    mockGetOuting.mockResolvedValue({
+      id: 'o-9', destination: 'Belém', centerLat: BELEM.lat, centerLng: BELEM.lng,
+      date: addLocalDays(todayISO(), 3)!, window: 'afternoon', createdAt: stamp,
+    });
+    mockGetOutingTasks.mockResolvedValue([]);
+    function EditHarness() {
+      const goOut = useGoOut({ onDone, language: 'en', editOutingId: 'o-9' });
+      return <GoOutSheetBody goOut={goOut} />;
+    }
+    offline();
+    render(<EditHarness />);
+    await flush();
+    expect(screen.queryByTestId('go-out-no-connection')).toBeNull();
+    expect(screen.getByText('Belém')).toBeTruthy();
+    expect(screen.getByTestId('go-out-keep')).toBeTruthy();
+  });
+
+  it('keeps a day whose place was already chosen, since it can be kept offline', async () => {
+    const view = render(<Harness />);
+    await flush();
+    await choose(BELEM);
+    offline();
+    view.rerender(<Harness />);
+    await flush();
+    expect(screen.queryByTestId('go-out-no-connection')).toBeNull();
+    expect(screen.getByTestId('go-out-keep')).toBeTruthy();
+  });
+
+  it('changes nothing online (AC 4)', async () => {
+    render(<Harness />);
+    await flush();
+    expect(screen.queryByTestId('go-out-no-connection')).toBeNull();
+    expect(screen.getByTestId('go-out-know')).toBeTruthy();
   });
 });

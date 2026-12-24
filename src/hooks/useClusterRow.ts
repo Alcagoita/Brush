@@ -11,7 +11,7 @@ import { useEffect, useMemo, useState } from 'react';
 import type { LanternStateKind } from '../utils/lantern';
 import type { Task } from '../types';
 import { CLUSTER_REACH_M } from '../types';
-import type { LearnedBrand } from '../services/learnedPlaces';
+import type { FavouriteBrand } from '../services/favouritePlaces';
 import { queryHabitatCache, subscribeHabitatWrites } from '../services/habitatCache';
 import { closedNearTaskIds, clusterRowKinds, nextHoursChange, resolveClusterRow, type ClusterRowResult } from '../services/clusterRow';
 
@@ -22,9 +22,9 @@ export function useClusterRow(input: {
   areaNotice: boolean;
   tasks: Task[];
   nearbySilent: boolean;
-  learned: LearnedBrand[];
+  favourites: FavouriteBrand[];
 }): ClusterRowResult & { closedNear: Set<string> } {
-  const { coords, nearbyReady, lantern, areaNotice, tasks, nearbySilent, learned } = input;
+  const { coords, nearbyReady, lantern, areaNotice, tasks, nearbySilent, favourites } = input;
   const lat = coords?.lat;
   const lng = coords?.lng;
   const kindsKey = useMemo(() => clusterRowKinds(tasks).join(','), [tasks]);
@@ -57,9 +57,9 @@ export function useClusterRow(input: {
   const result = useMemo(
     () => resolveClusterRow({
       coords: lat != null && lng != null ? { lat, lng } : null,
-      nearbyReady, lantern, areaNotice, tasks, nearbySilent, inReach, learned,
+      nearbyReady, lantern, areaNotice, tasks, nearbySilent, inReach, favourites,
     }),
-    [lat, lng, nearbyReady, lantern, areaNotice, tasks, nearbySilent, inReach, learned],
+    [lat, lng, nearbyReady, lantern, areaNotice, tasks, nearbySilent, inReach, favourites],
   );
   return useMemo(() => ({ ...result, closedNear }), [result, closedNear]);
 }

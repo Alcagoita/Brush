@@ -129,7 +129,7 @@ describe('CalendarScreen', () => {
     mockGetTasksForMonth.mockResolvedValue([]);
     mockGetAchievements.mockResolvedValue({});
     mockGetCategories.mockResolvedValue([]);
-    mockSetTaskDone.mockResolvedValue(undefined);
+    mockSetTaskDone.mockResolvedValue({ synced: Promise.resolve() });
     mockGetTrips.mockResolvedValue([]);
   });
 

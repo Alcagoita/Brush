@@ -2,8 +2,12 @@
  * ThemeContext.tsx — Light / dark mode + language provider.
  *
  * Priority chain (highest → lowest), identical for both preferences:
- *   1. User's explicit preference stored in Firestore (/users/{uid}.darkMode / .language)
+ *   1. User's explicit preference stored in Firestore (/users/{uid}.themeMode / .language)
  *   2. Device OS default (Appearance API for theme, system locale for language)
+ *
+ * KAN-665: the theme is 'system' (the default), 'light' or 'dark'. `darkMode`
+ * was written as false for every account, so only `true` counts as a choice
+ * made before this one.
  *
  * Language joined this provider (KAN-252) rather than getting its own context
  * because it reads/writes the exact same user doc, with the exact same
@@ -12,7 +16,7 @@
  * two copies of the same bug surface.
  *
  * Usage:
- *   const { palette, dark, setDark, language, setLanguage } = useTheme();
+ *   const { palette, dark, themeMode, setThemeMode, language, setLanguage } = useTheme();
  */
 
 import React, {
@@ -31,6 +35,7 @@ import '@react-native-firebase/auth';
 import { darkPalette, lightPalette, Palette } from './tokens';
 import { setCopyLanguage, type SupportedLanguage } from '../constants/copy';
 import { detectDeviceLanguage } from '../services/deviceLocale';
+import type { ThemeMode } from '../types';
 import { setPlaceNameChoices, type PlaceNameChoices } from '../services/poiName';
 
 // ─── Context shape ────────────────────────────────────────────────────────────
@@ -40,8 +45,10 @@ interface ThemeContextValue {
   palette: Palette;
   /** Whether dark mode is active. */
   dark: boolean;
-  /** Toggle dark mode and persist the preference to Firestore. */
-  setDark: (value: boolean) => Promise<void>;
+  /** What the user chose; 'system' follows the phone. */
+  themeMode: ThemeMode;
+  /** Change the theme choice and persist it to Firestore. */
+  setThemeMode: (value: ThemeMode) => Promise<void>;
   /** Current resolved UI language (KAN-252). */
   language: SupportedLanguage;
   /** Change the UI language and persist the preference to Firestore. */
@@ -58,14 +65,22 @@ function deviceIsDark(): boolean {
   return Appearance.getColorScheme() === 'dark';
 }
 
+function savedThemeMode(data: { themeMode?: unknown; darkMode?: unknown } | undefined): ThemeMode {
+  const mode = data?.themeMode;
+  if (mode === 'system' || mode === 'light' || mode === 'dark') { return mode; }
+  return data?.darkMode === true ? 'dark' : 'system';
+}
+
 // ─── Provider ─────────────────────────────────────────────────────────────────
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  // Start with the device preference; overridden with the Firestore value
-  // before children are rendered (see themeReady below).
-  const [dark, setDarkState] = useState<boolean>(deviceIsDark());
+  // Follow the phone until the saved choice says otherwise; it is read before
+  // children are rendered (see themeReady below).
+  const [themeMode, setThemeModeState] = useState<ThemeMode>('system');
+  const [deviceDark, setDeviceDark] = useState<boolean>(deviceIsDark);
+  const dark = themeMode === 'system' ? deviceDark : themeMode === 'dark';
 
-  // Same device-default-then-Firestore-override shape as `dark` above.
+  // Same device-default-then-Firestore-override shape as the theme above.
   const [language, setLanguageState] = useState<SupportedLanguage>(() => {
     const initial = detectDeviceLanguage();
     // Set synchronously so the very first render (behind the themeReady
@@ -82,7 +97,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
    *
    * Timeline without guard:
    *   t=0  mount → start loading Firestore pref (saved: light)
-   *   t=1  user taps toggle → setDark(true) → state = dark
+   *   t=1  user picks dark → setThemeMode('dark') → state = dark
    *   t=2  getDoc resolves → state reverts to light  ← bug
    *
    * With guard: t=2 getDoc sees userHasExplicitlySet=true and no-ops.
@@ -111,16 +126,21 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // user. onAuthStateChanged fires as soon as auth state is known (still fast —
   // it reads from the local cache) and guarantees we never miss the uid.
   useEffect(() => {
-    // Track whether we have processed the first auth event. Subsequent events
-    // (e.g. the user signs out while the screen is mounted) are ignored — the
-    // Appearance listener handles the signed-out case from that point on.
-    // Using a flag rather than calling unsubscribeAuth() inside the callback
-    // avoids a variable-assignment race when the callback fires synchronously.
-    let authLoaded = false;
+    // The account whose choices are loaded or loading; undefined until the
+    // first auth event. Every change of account starts over (KAN-665).
+    let activeUid: string | null | undefined;
 
     const unsubscribeAuth = onAuthStateChanged(getAuth(), async user => {
-      if (authLoaded) { return; }
-      authLoaded = true;
+      const uid = user?.uid ?? null;
+      if (uid === activeUid) { return; }
+      activeUid = uid;
+      // The last account's choices do not carry over. Signed out, the theme
+      // follows the phone.
+      userHasExplicitlySet.current = false;
+      languageHasExplicitlySet.current = false;
+      setThemeModeState('system');
+      setPlaceNameChoicesState({});
+      setPlaceNameChoices({});
 
       if (!user) {
         // No signed-in user → no Firestore preference → device defaults are fine.
@@ -130,11 +150,13 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const snapshot = await getDoc(doc(getFirestore(), 'users', user.uid));
+        // A late answer for an account that is no longer the one signed in.
+        if (user.uid !== activeUid) { return; }
         if (snapshot.exists()) {
           const data = snapshot.data();
           // If the user toggled before the load finished, respect their choice.
-          if (!userHasExplicitlySet.current && typeof data?.darkMode === 'boolean') {
-            setDarkState(data.darkMode);
+          if (!userHasExplicitlySet.current) {
+            setThemeModeState(savedThemeMode(data));
           }
           if (!languageHasExplicitlySet.current && (data?.language === 'en' || data?.language === 'pt-PT')) {
             setLanguageState(data.language);
@@ -158,31 +180,26 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   // ── Keep in sync with OS-level changes (e.g. auto dark mode at sunset) ──
+  // Always recorded; it only shows while the choice is 'system'.
   useEffect(() => {
     const listener = Appearance.addChangeListener(
       ({ colorScheme }: { colorScheme: ColorSchemeName }) => {
-        // When signed in, Firestore is the source of truth — ignore OS-level
-        // changes to avoid overriding the user's saved preference.
-        // When signed out there is no saved preference, so follow the OS.
-        const uid = getAuth().currentUser?.uid;
-        if (!uid) {
-          setDarkState(colorScheme === 'dark');
-        }
+        setDeviceDark(colorScheme === 'dark');
       },
     );
     return () => listener.remove();
   }, []);
 
   // ── Persist preference ──
-  const setDark = useCallback(async (value: boolean) => {
+  const setThemeMode = useCallback(async (value: ThemeMode) => {
     userHasExplicitlySet.current = true;
-    setDarkState(value);
+    setThemeModeState(value);
     const uid = getAuth().currentUser?.uid;
     if (!uid) return;
     try {
       await setDoc(
         doc(getFirestore(), 'users', uid),
-        { darkMode: value },
+        { themeMode: value },
         { merge: true },
       );
     } catch {
@@ -224,8 +241,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const palette: Palette = dark ? darkPalette : lightPalette;
 
   const value = useMemo<ThemeContextValue>(
-    () => ({ palette, dark, setDark, language, setLanguage, placeNameChoices, setPlaceNameChoice }),
-    [palette, dark, setDark, language, setLanguage, placeNameChoices, setPlaceNameChoice],
+    () => ({ palette, dark, themeMode, setThemeMode, language, setLanguage, placeNameChoices, setPlaceNameChoice }),
+    [palette, dark, themeMode, setThemeMode, language, setLanguage, placeNameChoices, setPlaceNameChoice],
   );
 
   // Block the first paint until the saved preference is known.

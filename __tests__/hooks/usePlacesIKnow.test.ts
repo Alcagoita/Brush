@@ -201,3 +201,19 @@ describe('deleteTrip', () => {
     expect(mockDeleteTripAreaPlaces).not.toHaveBeenCalled();
   });
 });
+
+describe('deleteTrip offline (KAN-582)', () => {
+  it('leaves the list and the phone at once, before the delete answers', async () => {
+    const trip = makeTrip();
+    mockGetTrips.mockResolvedValue([trip]);
+    mockDeleteTrip.mockReturnValue(new Promise(() => {}));
+
+    const { result } = renderHook(() => usePlacesIKnow());
+    await waitFor(() => expect(result.current.trips).toHaveLength(1));
+
+    act(() => { void result.current.deleteTrip(trip); });
+
+    expect(result.current.trips).toHaveLength(0);
+    expect(mockDeleteTripAreaPlaces).toHaveBeenCalledWith('ta_1');
+  });
+});

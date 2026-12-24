@@ -41,8 +41,8 @@ export default function PlacesScreen() {
   const route = useRoute<RouteProp<RootStackParamList, 'Places'>>();
   const insets = useSafeAreaInsets();
   const {
-    loading, favourites, usuals, activeTrips, pastTripGroups,
-    addPlace, removePlace, removeUsual, forgetTrip, refreshTrip,
+    loading, favourites, activeTrips, pastTripGroups,
+    addPlace, removePlace, forgetTrip, refreshTrip,
     waitingDays, pastDayGroups, dayTasks, tripTasks, forgetDay, refresh,
   } = usePlaces();
   const uid = getAuth().currentUser?.uid ?? '';
@@ -95,10 +95,8 @@ export default function PlacesScreen() {
             <PlacesTab
               palette={palette}
               favourites={favourites}
-              usuals={usuals}
               onTeach={() => setTeaching(true)}
               onRemoveFavourite={removePlace}
-              onRemoveUsual={removeUsual}
               closeByKey={closeByKey}
               onOpenCloseBy={() => { logTap('favourite_near_open', { from: 'places' }); setCloseBySheetKey(closeByKey); }}
             />

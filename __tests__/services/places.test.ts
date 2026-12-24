@@ -1,34 +1,30 @@
 /**
- * places.ts — KAN-304 split + next-up selection.
+ * places.ts — favourite rows (KAN-304) + next-up selection.
  *
- * Covers: Favourites (taught) vs Your usuals (learned) never merge and dedup by
- * brand (AC4), and the single "Next up" trip selection (AC9).
+ * Covers: favourites dedup by brand, and the single "Next up" trip selection (AC9).
  */
-import { splitPlaces, nextUpTripId, nextUp, pastOutingGroups, upcomingOutings } from '../../src/services/places';
-import type { LearnedBrand } from '../../src/services/learnedPlaces';
+import { favouriteEntries, nextUpTripId, nextUp, pastOutingGroups, upcomingOutings } from '../../src/services/places';
 import type { TaughtPlace } from '../../src/services/firestore/taughtPlaces';
 import type { Outing, Trip } from '../../src/types';
 
 const ts = { toMillis: () => 0 } as unknown as TaughtPlace['createdAt'];
 const taught = (id: string, poiType: string, name: string): TaughtPlace => ({ id, poiType, name, createdAt: ts });
-const learned = (poiType: string, name: string, visitCount = 3): LearnedBrand => ({ poiType, name, visitCount });
 const trip = (id: string, startDate?: string): Trip => ({ id, destination: id, startDate } as unknown as Trip);
 
-describe('splitPlaces', () => {
-  it('keeps Favourites (taught) and Your usuals (learned) as separate lists (AC4)', () => {
-    const { favourites, usuals } = splitPlaces([taught('t1', 'cafe', 'Sightglass')], [learned('supermarket', 'Whole Foods')]);
-    expect(favourites).toEqual([{ poiType: 'cafe', name: 'Sightglass', taught: true, id: 't1' }]);
-    expect(usuals).toEqual([{ poiType: 'supermarket', name: 'Whole Foods', taught: false }]);
+describe('favouriteEntries', () => {
+  it('lists each picked brand with its id, in the order given', () => {
+    expect(favouriteEntries([taught('t1', 'cafe', 'Sightglass'), taught('t2', 'supermarket', 'Whole Foods')])).toEqual([
+      { poiType: 'cafe', name: 'Sightglass', id: 't1' },
+      { poiType: 'supermarket', name: 'Whole Foods', id: 't2' },
+    ]);
   });
 
-  it('a taught brand does not also appear under usuals (explicit beats inferred)', () => {
-    const { favourites, usuals } = splitPlaces([taught('t1', 'cafe', 'Sightglass')], [learned('cafe', 'sightglass', 9)]);
-    expect(favourites).toHaveLength(1);
-    expect(usuals).toHaveLength(0);
+  it('shows one row for one brand written two ways', () => {
+    expect(favouriteEntries([taught('t1', 'cafe', 'Sightglass'), taught('t2', 'cafe', 'sightglass ')])).toHaveLength(1);
   });
 
-  it('returns two empty lists for the all-empty fixture', () => {
-    expect(splitPlaces([], [])).toEqual({ favourites: [], usuals: [] });
+  it('is empty with no favourites', () => {
+    expect(favouriteEntries([])).toEqual([]);
   });
 });
 

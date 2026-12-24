@@ -33,6 +33,7 @@ import { getScreenKeyboardAvoidingBehavior } from '../utils/keyboardAvoiding';
 import { findUserByEmail, sendSharedTask, UserSummary } from '../services/sharing';
 import { Task } from '../types';
 import { COPY } from '../constants/copy';
+import { connectionMessage, onlineOnly } from '../services/connection';
 import { CheckIcon } from './AppIcon';
 import { logTap } from '../services/analytics';
 
@@ -53,7 +54,7 @@ type LookupState =
 
 type SendState =
   | { status: 'idle' }
-  | { status: 'sending' }
+  | { status: 'sending'; waiting?: string }
   | { status: 'sent';    recipientName: string }
   | { status: 'error';   message: string };
 
@@ -114,17 +115,17 @@ export default function ShareTaskSheet({
 
     setSendState({ status: 'sending' });
     try {
-      await sendSharedTask({
+      await onlineOnly(() => sendSharedTask({
         senderUid,
         senderName,
         recipientUid:  user.uid,
         recipientName: user.displayName,
         task,
-      });
+      }), waiting => setSendState({ status: 'sending', waiting }));
       logTap('share_task');
       setSendState({ status: 'sent', recipientName: user.displayName });
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : COPY.shareTaskSheet.sendFailedDefault;
+      const msg = connectionMessage(err) ?? (err instanceof Error ? err.message : COPY.shareTaskSheet.sendFailedDefault);
       setSendState({ status: 'error', message: msg });
     }
   }, [lookupState, senderUid, senderName, task]);
@@ -255,6 +256,11 @@ export default function ShareTaskSheet({
           {sendState.status === 'error' && (
             <Text style={[styles.inlineMsg, { color: palette.danger }]}>
               {sendState.message}
+            </Text>
+          )}
+          {sendState.status === 'sending' && sendState.waiting && (
+            <Text style={[styles.inlineMsg, { color: palette.muted }]} accessibilityRole="alert">
+              {sendState.waiting}
             </Text>
           )}
 

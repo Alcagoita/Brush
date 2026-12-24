@@ -57,10 +57,13 @@ import {
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { ImportResult } from '../types';
 import { COPY, type SupportedLanguage } from '../constants/copy';
+import { connectionMessage } from '../services/connection';
+import { useToastStore } from '../store/toastStore';
 import { showDialog } from '../services/dialog';
 import { setWifiOnlyDownloads } from '../services/habitatCache';
 import { resolvePlaceNameCountry } from '../services/placeNameCountry';
 import { NATIVE_CHOICE, SOURCE_CHOICE, defaultPlaceNameChoice, placeNameOptions } from '../services/poiName';
+import type { ThemeMode } from '../types';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const APP_VERSION: string = require('../../package.json').version;
@@ -107,8 +110,11 @@ function ImportRow({ source, label, uid, isLast }: ImportRowProps) {
       const result = await source.connector(uid);
       setStatus({ kind: 'success', result });
       logTap('calendar_import', { source: source.key });
-    } catch {
-      setStatus({ kind: 'error', message: COPY.settings.importErrorMessage });
+    } catch (err) {
+      // KAN-584: the row has room only for "retry"; the reason goes in a toast.
+      const offline = connectionMessage(err);
+      if (offline) { useToastStore.getState().showToast(offline); }
+      setStatus({ kind: 'error', message: offline ?? COPY.settings.importErrorMessage });
     }
   }, [status.kind, source, uid]);
 
@@ -237,22 +243,32 @@ function languageLabel(lang: SupportedLanguage): string {
   return lang === 'pt-PT' ? COPY.settings.languagePortuguese : COPY.settings.languageEnglish;
 }
 
-// ─── Language picker sheet ────────────────────────────────────────────────────
+// ─── Choice sheet (language, theme) ───────────────────────────────────────────
 //
 // A native system alert has OS chrome that never matches the app's own theme
 // (radius, palette, typography) — this is a themed bottom sheet instead,
 // styled the same way as the rest of Settings (card + row + divider).
 
-interface LanguagePickerSheetProps {
+interface ChoiceSheetProps<T extends string> {
   visible:  boolean;
-  current:  SupportedLanguage;
-  onSelect: (lang: SupportedLanguage) => void;
+  title:    string;
+  options:  readonly T[];
+  labelFor: (option: T) => string;
+  current:  T;
+  onSelect: (option: T) => void;
   onClose:  () => void;
 }
 
-const LANGUAGE_OPTIONS: SupportedLanguage[] = ['en', 'pt-PT'];
+const LANGUAGE_OPTIONS: readonly SupportedLanguage[] = ['en', 'pt-PT'];
+const THEME_OPTIONS: readonly ThemeMode[] = ['system', 'light', 'dark'];
 
-function LanguagePickerSheet({ visible, current, onSelect, onClose }: LanguagePickerSheetProps) {
+/** Reads COPY live, as languageLabel does. */
+function themeLabel(mode: ThemeMode): string {
+  if (mode === 'system') { return COPY.settings.themeSystem; }
+  return mode === 'light' ? COPY.settings.themeLight : COPY.settings.themeDark;
+}
+
+function ChoiceSheet<T extends string>({ visible, title, options, labelFor, current, onSelect, onClose }: ChoiceSheetProps<T>) {
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -266,26 +282,24 @@ function LanguagePickerSheet({ visible, current, onSelect, onClose }: LanguagePi
       />
       <View style={[s.sheetWrap, { paddingBottom: insets.bottom + 12 }]}>
         <View style={[s.sheetCard, { backgroundColor: palette.surface }]}>
-          <Text style={[s.sheetTitle, { color: palette.muted }]}>
-            {COPY.settings.languageSheetTitle}
-          </Text>
+          <Text style={[s.sheetTitle, { color: palette.muted }]}>{title}</Text>
           <View accessibilityRole="radiogroup">
-            {LANGUAGE_OPTIONS.map((lang, idx) => {
-              const selected = lang === current;
+            {options.map((option, idx) => {
+              const selected = option === current;
               return (
-                <React.Fragment key={lang}>
+                <React.Fragment key={option}>
                   <Pressable
                     style={({ pressed }) => [s.row, pressed && { opacity: 0.6 }]}
-                    onPress={() => onSelect(lang)}
+                    onPress={() => onSelect(option)}
                     accessibilityRole="radio"
                     accessibilityState={{ selected }}
-                    accessibilityLabel={languageLabel(lang)}>
+                    accessibilityLabel={labelFor(option)}>
                     <Text style={[s.rowLabel, { color: palette.text, flex: 1 }]}>
-                      {languageLabel(lang)}
+                      {labelFor(option)}
                     </Text>
                     {selected && <CheckIcon color={palette.accent} size={18} />}
                   </Pressable>
-                  {idx < LANGUAGE_OPTIONS.length - 1 && (
+                  {idx < options.length - 1 && (
                     <View style={[s.divider, { backgroundColor: palette.line, marginLeft: 16 }]} />
                   )}
                 </React.Fragment>
@@ -373,7 +387,7 @@ function PlaceNamePickerSheet({ visible, current, languages, onSelect, onClose }
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
-  const { palette, dark, setDark, language, setLanguage, placeNameChoices, setPlaceNameChoice } = useTheme();
+  const { palette, dark, themeMode, setThemeMode, language, setLanguage, placeNameChoices, setPlaceNameChoice } = useTheme();
   const navigation = useNavigation<Nav>();
   const insets     = useSafeAreaInsets();
 
@@ -382,20 +396,15 @@ export default function SettingsScreen() {
   const [lowBatteryPause, setLowBatteryPause] = useState(false);
   const [wifiOnlyDownloads, setWifiOnlyDownloadsState] = useState(false);
 
-  // As useHighAccuracyToggle (KAN-515): the last value known to be saved,
-  // which a failed save goes back to; saves run one after another, in the order
-  // the user flipped the switch.
-  const batteryConfirmedRef = useRef(false);
-  const batterySaveChainRef = useRef<Promise<void>>(Promise.resolve());
-  const batteryLatestOpRef = useRef(0);
+  // A flip made while the first read is in flight is newer than the read.
+  const batteryFlippedRef = useRef(false);
 
   useEffect(() => {
     if (!uid) { return; }
     getLowBatteryPausePref(uid)
       .then(value => {
         // A flip made while this read was in flight is newer than the read.
-        if (batteryLatestOpRef.current !== 0) { return; }
-        batteryConfirmedRef.current = value;
+        if (batteryFlippedRef.current) { return; }
         setLowBatteryPause(value);
       })
       .catch(() => {});
@@ -409,10 +418,12 @@ export default function SettingsScreen() {
     getUser(uid).then(u => setHomeAddress(u?.home?.address ?? null)).catch(() => {});
   }, [uid]));
 
-  const handleDarkToggle = useCallback((value: boolean) => {
-    setDark(value);
-    logTap('settings_theme_toggle', { dark: value });
-  }, [setDark]);
+  const [themeSheetOpen, setThemeSheetOpen] = useState(false);
+  const handleThemeSelect = useCallback((value: ThemeMode) => {
+    setThemeMode(value);
+    logTap('settings_theme_toggle', { mode: value });
+    setThemeSheetOpen(false);
+  }, [setThemeMode]);
 
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
   const [placeNameSheetOpen, setPlaceNameSheetOpen] = useState(false);
@@ -443,23 +454,13 @@ export default function SettingsScreen() {
   }, [placeNameCountry, setPlaceNameChoice]);
 
   const handleLowBatteryToggle = useCallback((value: boolean) => {
-    const op = ++batteryLatestOpRef.current;
+    batteryFlippedRef.current = true;
     setLowBatteryPause(value);
     // Applies now, not on the next load (KAN-516).
     setBatterySaverEnabled(value);
-    const run = batterySaveChainRef.current.then(async () => {
-      try {
-        await setLowBatteryPausePref(uid, value);
-        batteryConfirmedRef.current = value;
-      } catch {
-        // A newer flip is queued behind this one and will settle the state.
-        if (op !== batteryLatestOpRef.current) { return; }
-        setLowBatteryPause(batteryConfirmedRef.current);
-        setBatterySaverEnabled(batteryConfirmedRef.current);
-      }
-    });
-    batterySaveChainRef.current = run;
-    return run;
+    // KAN-582: each flip is written at once; the phone's copy keeps the last.
+    setLowBatteryPausePref(uid, value)
+      .catch(error => console.warn('[SettingsScreen] low battery sync failed', error));
   }, [uid]);
 
   const handleWifiOnlyDownloadsToggle = useCallback(async (value: boolean) => {
@@ -575,16 +576,10 @@ export default function SettingsScreen() {
         <Section title={COPY.settings.sectionAppearance}>
           <SettingsRow
             Icon={AppearanceIcon}
-            label={COPY.settings.darkMode}
-            trailing={
-              <Switch
-                value={dark}
-                onValueChange={handleDarkToggle}
-                trackColor={{ false: palette.surface2, true: palette.accent }}
-                thumbColor={palette.bg}
-                accessibilityLabel={COPY.settings.darkModeToggleA11y}
-              />
-            }
+            label={COPY.settings.themeRowLabel}
+            sublabel={themeLabel(themeMode)}
+            onPress={() => setThemeSheetOpen(true)}
+            accessibilityLabel={COPY.settings.themeRowLabel}
           />
           <SettingsRow
             Icon={GlobeIcon}
@@ -694,8 +689,20 @@ export default function SettingsScreen() {
         </Text>
       </ScrollView>
 
-      <LanguagePickerSheet
+      <ChoiceSheet
+        visible={themeSheetOpen}
+        title={COPY.settings.themeSheetTitle}
+        options={THEME_OPTIONS}
+        labelFor={themeLabel}
+        current={themeMode}
+        onSelect={handleThemeSelect}
+        onClose={() => setThemeSheetOpen(false)}
+      />
+      <ChoiceSheet
         visible={languageSheetOpen}
+        title={COPY.settings.languageSheetTitle}
+        options={LANGUAGE_OPTIONS}
+        labelFor={languageLabel}
         current={language}
         onSelect={handleLanguageSelect}
         onClose={() => setLanguageSheetOpen(false)}

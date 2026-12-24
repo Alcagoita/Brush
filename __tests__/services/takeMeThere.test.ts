@@ -47,6 +47,12 @@ describe('isTaskFarAway', () => {
     expect(isTaskFarAway(task('store', 'Buy a book'))).toBe(true);
   });
 
+  it('is never true for a brushed task, and nothing is read for it (KAN-664)', () => {
+    mockGetNearbyPlacesOfType.mockReturnValue([]);
+    expect(isTaskFarAway({ poi: 'park', title: 'Walk', done: true } as never)).toBe(false);
+    expect(mockGetNearbyPlacesOfType).not.toHaveBeenCalled();
+  });
+
   it('is false when a nearby shop is that kind', () => {
     mockGetNearbyPlacesOfType.mockReturnValue([{ name: 'LibreriaLapecera', storeSubtypes: ['books'] }]);
     expect(isTaskFarAway(task('store', 'Buy a book'))).toBe(false);

@@ -21,7 +21,7 @@ import { CLUSTER_REACH_M, NEARBY_RADIUS, ROUTE_CLUSTER_RADIUS_M, type Task } fro
 import { computeErrandBundles } from './errandBundles';
 import { servablePlaces, servablePlacesAnyHours } from './servablePlaces';
 import { isOpenNow } from './openingHours';
-import { getLearnedPlaceForPoiType, type LearnedBrand } from './learnedPlaces';
+import { getFavouriteForPoiType, type FavouriteBrand } from './favouritePlaces';
 import { brandTaskMatchesPlace } from './brandDictionary';
 import { restaurantTaskMatchesPlaceName } from './restaurantFoodTypes';
 import { storeTaskMatchesPlaceName } from './storeSubtypes';
@@ -49,8 +49,8 @@ export interface ClusterRowInput {
   nearbySilent: boolean;
   /** Cache places of the open tasks' kinds within CLUSTER_REACH_M. */
   inReach: Record<string, NearbyPlace[]>;
-  /** The user's usual brands (KAN-230): one outranks a nearer place of its type. */
-  learned: LearnedBrand[];
+  /** The user's favourite brands (KAN-304): one outranks a nearer place of its type. */
+  favourites: FavouriteBrand[];
   now?: Date;
 }
 
@@ -91,14 +91,14 @@ function placeServesTask(task: Task, place: NearbyPlace): boolean {
 }
 
 /**
- * A usual brand represents its type when a branch of it is in reach (KAN-304:
- * by brand name, never a place id). Food-type and store-subtype usuals are
+ * A favourite brand represents its type when a branch of it is in reach (KAN-304:
+ * by brand name, never a place id). Food-type and store-subtype favourites are
  * kinds, not brands, and are left alone here.
  */
-function preferLearned(poiType: string, places: NearbyPlace[], learned: LearnedBrand[]): NearbyPlace[] {
-  const usual = getLearnedPlaceForPoiType(learned, poiType);
-  if (!usual || usual.name.startsWith('__')) { return places; }
-  const index = places.findIndex(place => place.name === usual.name);
+function preferFavourite(poiType: string, places: NearbyPlace[], favourites: FavouriteBrand[]): NearbyPlace[] {
+  const favourite = getFavouriteForPoiType(favourites, poiType);
+  if (!favourite || favourite.name.startsWith('__')) { return places; }
+  const index = places.findIndex(place => place.name === favourite.name);
   if (index <= 0) { return places; }
   return [places[index], ...places.slice(0, index), ...places.slice(index + 1)];
 }
@@ -175,7 +175,7 @@ export function resolveClusterRow(input: ClusterRowInput): ClusterRowResult {
     const places = servablePlaces(kind, raw, openTasks, now).places
       .filter(place => kindTasks.some(task => placeServesTask(task, place)))
       .slice(0, CLUSTER_PLACES_PER_KIND);
-    if (places.length > 0) { placesMap[kind] = preferLearned(kind, places, input.learned); }
+    if (places.length > 0) { placesMap[kind] = preferFavourite(kind, places, input.favourites); }
   }
 
   // Counted with One trip's own ruler (KAN-281), each task by a place that
@@ -195,7 +195,7 @@ export function resolveClusterRow(input: ClusterRowInput): ClusterRowResult {
     };
   }
 
-  // The type is decided on true distance; a usual brand only decides which
+  // The type is decided on true distance; a favourite brand only decides which
   // place stands for it (the hero's rule, KAN-230).
   let nearest: { task: Task; place: NearbyPlace } | null = null;
   let nearestDistance = Infinity;

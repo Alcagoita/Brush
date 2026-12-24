@@ -16,7 +16,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { PlaceContext } from '../services/proximity';
-import type { LearnedBrand } from '../services/learnedPlaces';
+import type { FavouriteBrand } from '../services/favouritePlaces';
 import type { Task } from '../types';
 import { getCurrentCentre } from '../services/centreDetection';
 import { getVenueInventory, searchVenueUnits, subscribeVenueInventory } from '../services/venueInventory';
@@ -33,7 +33,7 @@ export interface MallCard {
 export function useMallCard(
   placeContext: PlaceContext | null,
   tasks: Task[],
-  learned: LearnedBrand[],
+  favourites: FavouriteBrand[],
   /** A live day out (KAN-415): its tasks come first among rows on the same floor. */
   dayId: string | null = null,
 ): MallCard | null {
@@ -53,7 +53,7 @@ export function useMallCard(
     const rows = buildMallRows(
       tasks,
       poiType => searchVenueUnits(venueId, { poiType }, () => { unanswered = true; }),
-      learned,
+      favourites,
       dayId,
     );
     const openPlaceTasks = tasks.some(t => !t.done && !!t.poi && t.kind !== 'birthday');
@@ -61,5 +61,5 @@ export function useMallCard(
   // inventoryVersion isn't read inside: it's the signal that a stored
   // inventory changed, so the same centre must be read again.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [venueId, name, tasks, learned, dayId, inventoryVersion]);
+  }, [venueId, name, tasks, favourites, dayId, inventoryVersion]);
 }

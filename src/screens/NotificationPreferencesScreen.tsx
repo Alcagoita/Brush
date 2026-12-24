@@ -4,7 +4,7 @@
  * Three channels, each mapping to one of the only honest reasons to interrupt
  * someone — a place, a time they chose, or a person:
  *
- *   When I'm out — proximity alerts (notif_nearby_enabled) + the exit prompt
+ *   When I'm out — proximity alerts (notif_nearby_enabled)
  *   Daily        — the morning check-in, with its user-set reminder time
  *   From people  — shared tasks from friends (sharedTasks)
  *
@@ -36,6 +36,7 @@ import {
   getUserPreferences,
   updateUserPreferences,
 } from '../services/firestore';
+import { updateNotifNearbyEnabled } from '../services/proximity';
 import { scheduleEodReminder } from '../services/notifications';
 import {
   BellIcon,
@@ -203,7 +204,6 @@ export default function NotificationPreferencesScreen() {
 
   // ── Derived preference values with defaults ────────────────────────────────
   const proximityOn   = prefs.notif_nearby_enabled ?? DEFAULT_USER_PREFERENCES.notif_nearby_enabled;
-  const exitPromptOn  = prefs.exitPrompt            ?? DEFAULT_USER_PREFERENCES.exitPrompt;
   const eodEnabled    = prefs.eodReminder?.enabled  ?? DEFAULT_USER_PREFERENCES.eodReminder.enabled;
   const eodTime       = prefs.eodReminder?.time     ?? DEFAULT_USER_PREFERENCES.eodReminder.time;
   const sharedTasksOn = prefs.sharedTasks           ?? DEFAULT_USER_PREFERENCES.sharedTasks;
@@ -221,19 +221,14 @@ export default function NotificationPreferencesScreen() {
 
   const handleProximityToggle = useCallback(async (value: boolean) => {
     setPrefs(p => ({ ...p, notif_nearby_enabled: value }));
+    // Now, not after the write: off must stop the watching at once, and offline
+    // the write only resolves when the server has it.
+    updateNotifNearbyEnabled(value);
     try {
       await updateUserPreferences(uid, { notif_nearby_enabled: value });
     } catch {
       setPrefs(p => ({ ...p, notif_nearby_enabled: !value }));
-    }
-  }, [uid]);
-
-  const handleExitPromptToggle = useCallback(async (value: boolean) => {
-    setPrefs(p => ({ ...p, exitPrompt: value }));
-    try {
-      await updateUserPreferences(uid, { exitPrompt: value });
-    } catch {
-      setPrefs(p => ({ ...p, exitPrompt: !value }));
+      updateNotifNearbyEnabled(!value);
     }
   }, [uid]);
 
@@ -303,13 +298,6 @@ export default function NotificationPreferencesScreen() {
             sublabel={COPY.notificationPreferences.proximitySublabel}
             value={proximityOn}
             onToggle={handleProximityToggle}
-          />
-          <PrefRow
-            Icon={BellIcon}
-            label={COPY.notificationPreferences.exitPromptLabel}
-            sublabel={COPY.notificationPreferences.exitPromptSublabel}
-            value={exitPromptOn}
-            onToggle={handleExitPromptToggle}
             isLast
           />
         </Section>

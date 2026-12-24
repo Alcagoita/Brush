@@ -1,15 +1,14 @@
 /**
  * taughtPlaces.ts — brands the user explicitly taught the app (KAN-304).
  *
- * A taught place is the same shape as a learned brand — a (POI type, name)
- * preference — but declared by the user rather than inferred from brushes.
- * Taught brands sort above learned ones on the Places screen and can be
- * removed ("forgotten") individually.
+ * A taught place is a brand the user picked — a (POI type, name) preference.
+ * The app learns none from brushes (KAN-627). Each can be removed
+ * ("forgotten") individually.
  *
  * One-shot reads/writes only (repo rule: no persistent onSnapshot for this
  * kind of small, user-managed list).
  */
-import { getDocs, setDoc, deleteDoc, Timestamp } from '@react-native-firebase/firestore';
+import { getDocs, getDocsFromCache, setDoc, deleteDoc, Timestamp } from '@react-native-firebase/firestore';
 import { taughtPlacesRef, taughtPlaceRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { normalize } from '../poiInference';
@@ -50,8 +49,9 @@ export async function addTaughtPlace(uid: string, place: { poiType: string; name
 }
 
 /** Every taught brand for the user, newest first. */
-export async function getTaughtPlaces(uid: string): Promise<TaughtPlace[]> {
-  const snap = await getDocs(taughtPlacesRef(uid));
+/** KAN-583: `fromPhone` reads only the phone's copy, so a first screen never waits for the server. */
+export async function getTaughtPlaces(uid: string, fromPhone = false): Promise<TaughtPlace[]> {
+  const snap = await (fromPhone ? getDocsFromCache : getDocs)(taughtPlacesRef(uid));
   const places = mapSnapshotDocs<TaughtPlace>(snap);
   return places.sort((a, b) => b.createdAt.toMillis() - a.createdAt.toMillis());
 }

@@ -78,6 +78,19 @@ describe('evaluateTrigger', () => {
     expect(evaluateTrigger([], NOW)).toEqual({ shouldFire: false, isFullList: false });
   });
 
+  // KAN-644: the rules no longer check a task's fields.
+  it('counts nothing for a task it cannot read, and still counts the others', () => {
+    const done = { done: true, completedAt: ts(-60_000) };
+    const unreadable = [
+      { done: true, completedAt: 'yesterday' },
+      { done: 'yes', completedAt: ts(0) },
+    ] as never[];
+    const open = { done: false };
+
+    expect(evaluateTrigger([...unreadable, open], NOW)).toEqual({ shouldFire: false, isFullList: false });
+    expect(evaluateTrigger([...unreadable, done, done, done, open], NOW)).toEqual({ shouldFire: true, isFullList: false });
+  });
+
   it('returns shouldFire=true isFullList=true when all tasks are done', () => {
     const tasks = [
       { done: true,  completedAt: ts(-5 * 60_000) },

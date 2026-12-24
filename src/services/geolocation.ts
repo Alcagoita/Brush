@@ -9,12 +9,18 @@
  *
  * Proximity works while the app is alive (foreground + backgrounded), stops on kill.
  * No background location permission needed — matches the Google Maps model (KAN-209).
+ *
+ * KAN-637 — two sources, never both. On Android with Nearby nudges on, a
+ * location service keeps looking when the app leaves the screen; it needs only
+ * "while using the app" and shows a quiet notification. Otherwise a watcher
+ * looks while the app is on screen.
  */
 
 import * as Location from 'expo-location';
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { showDialog } from './dialog';
 import { COPY } from '../constants/copy';
+import { formatClockTime } from '../utils/date';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -27,7 +33,8 @@ export interface Coordinates {
   timestamp: number;
 }
 
-export type LocationCallback = (coords: Coordinates) => void;
+/** A returned promise is waited for off screen, so the work it starts can finish. */
+export type LocationCallback = (coords: Coordinates) => unknown;
 export type LocationErrorCallback = (error: Error) => void;
 
 export type PermissionStatus = 'granted' | 'denied' | 'blocked' | 'unavailable';
@@ -111,6 +118,9 @@ let currentAccuracyMode: AccuracyMode = 'coarse';
 
 let batterySaver = false;
 
+/** When the open high-accuracy window ends, for the service notification. */
+let windowEnd: number | null = null;
+
 /** Active location callback — stored so we can restart tracking on mode switch. */
 let currentLocationCallback: LocationCallback | null = null;
 let currentErrorCallback: LocationErrorCallback = defaultErrorHandler;
@@ -123,12 +133,195 @@ let watchSubscription: Location.LocationSubscription | null = null;
  *  while watchPositionAsync is still pending and there is no subscription yet. */
 let trackingWanted = false;
 
+/** False from the moment the app leaves the screen: no watcher runs there. */
+let onScreen = true;
+
 /**
- * Guard incremented on every startTracking call. The .then() handler captures
- * the value at call time and discards the subscription if stopTracking() ran
- * while watchPositionAsync was still pending (race condition guard).
+ * Guard incremented every time the watcher is started or stopped. The .then()
+ * handler captures the value at call time and discards the subscription if the
+ * watcher was stopped while watchPositionAsync was still pending.
  */
 let _trackingGeneration = 0;
+
+function watchOptions(): Location.LocationOptions {
+  return currentAccuracyMode === 'fine'
+    ? FINE_ACCURACY_OPTIONS
+    : batterySaver ? SAVER_ACCURACY_OPTIONS : COARSE_ACCURACY_OPTIONS;
+}
+
+function toCoordinates(position: Location.LocationObject): Coordinates {
+  return {
+    lat:       position.coords.latitude,
+    lng:       position.coords.longitude,
+    accuracy:  position.coords.accuracy ?? 999,
+    timestamp: position.timestamp,
+  };
+}
+
+function startWatcher(): void {
+  const generation = ++_trackingGeneration;
+  Location.watchPositionAsync(watchOptions(), (position) => {
+    currentLocationCallback?.(toCoordinates(position));
+  }).then((sub) => {
+    if (generation !== _trackingGeneration) {
+      // The watcher was stopped while the promise was in-flight; discard.
+      sub.remove();
+      return;
+    }
+    watchSubscription = sub;
+  }).catch(error => {
+    if (generation === _trackingGeneration) { trackingWanted = false; }
+    currentErrorCallback(error);
+  });
+}
+
+function stopWatcher(): void {
+  _trackingGeneration++; // invalidates any in-flight watchPositionAsync promise
+  if (watchSubscription !== null) {
+    watchSubscription.remove();
+    watchSubscription = null;
+  }
+}
+
+// ─── Location service (KAN-637) ───────────────────────────────────────────────
+
+export const BACKGROUND_WATCH_TASK = 'brush-watch';
+
+/** Set from the Nearby nudges setting: with nudges off there is nothing to look for off screen. */
+let keptInBackground = false;
+
+/** What the service was last given; null when this run of the app has none running. */
+let serviceKey: string | null = null;
+
+/** True from asking Android to start the service until it confirms a stop. */
+let serviceMayRun = false;
+
+/** Starts and stops run one after another: they are slow and must not cross. */
+let serviceQueue: Promise<void> = Promise.resolve();
+
+const watchChangeListeners = new Set<() => void>();
+
+function usesService(): boolean {
+  return keptInBackground && Platform.OS === 'android';
+}
+
+/** True while the location service is the source, and so its notification is up. */
+export function isWatchingInBackground(): boolean {
+  return serviceKey !== null;
+}
+
+/** Told when the service starts or stops. */
+export function onBackgroundWatchChange(listener: () => void): () => void {
+  watchChangeListeners.add(listener);
+  return () => { watchChangeListeners.delete(listener); };
+}
+
+function setServiceKey(key: string | null): void {
+  const changed = (key === null) !== (serviceKey === null);
+  serviceKey = key;
+  if (changed) { watchChangeListeners.forEach(listener => listener()); }
+}
+
+/**
+ * A high-accuracy window is an extra request with its own end, kept by Android:
+ * app timers stop off screen, so nothing here can be relied on to close it.
+ */
+function serviceOptions(): Location.LocationTaskOptions {
+  const boost = currentAccuracyMode === 'fine' && windowEnd != null;
+  const base = !boost
+    ? watchOptions()
+    : batterySaver ? SAVER_ACCURACY_OPTIONS : COARSE_ACCURACY_OPTIONS;
+  return {
+    ...base,
+    // Read by our patch of expo-location; not part of its types.
+    ...(boost ? {
+      brushBoostUntil:    windowEnd,
+      brushBoostAccuracy: FINE_ACCURACY_OPTIONS.accuracy,
+      brushBoostDistance: FINE_ACCURACY_OPTIONS.distanceInterval,
+      brushBoostInterval: FINE_ACCURACY_OPTIONS.timeInterval,
+    } : null),
+    foregroundService: {
+      notificationTitle: COPY.backgroundWatch.title,
+      // Says when it ends: the text is not rewritten while the app is off screen.
+      notificationBody: boost ? COPY.backgroundWatch.closelyUntil(formatClockTime(windowEnd as number)) : '',
+      // Swiping the app away stops the watching.
+      killServiceOnDestroy: true,
+    },
+  };
+}
+
+/**
+ * Starts the service, or hands it new options. Android only lets it start from
+ * the screen; the same options are not sent twice, so a notification the user
+ * swiped away stays away.
+ */
+function startService(): void {
+  serviceQueue = serviceQueue.then(async () => {
+    if (!trackingWanted || !usesService()) { return; }
+    const options = serviceOptions();
+    const key = JSON.stringify(options);
+    if (key === serviceKey || (serviceKey === null && !onScreen)) { return; }
+    // With location off the library registers the task but asks for nothing:
+    // don't count it, so the next return to the screen tries again.
+    if (!(await Location.hasServicesEnabledAsync())) { throw new Error('location is off'); }
+    serviceMayRun = true;
+    await Location.startLocationUpdatesAsync(BACKGROUND_WATCH_TASK, options);
+    setServiceKey(key);
+  }).catch(error => {
+    console.warn('[geolocation] location service failed', error);
+    // Without it, still look while on screen. The watcher also reports location being off.
+    if (serviceKey === null && trackingWanted && onScreen) { stopWatcher(); startWatcher(); }
+  });
+}
+
+function stopService(): void {
+  if (Platform.OS !== 'android') { return; }
+  serviceQueue = serviceQueue.then(async () => {
+    if (trackingWanted && usesService()) { return; } // wanted again meanwhile
+    // Asked of Android, not of us: an earlier run of the app may have left it on.
+    if (await Location.hasStartedLocationUpdatesAsync(BACKGROUND_WATCH_TASK)) {
+      await Location.stopLocationUpdatesAsync(BACKGROUND_WATCH_TASK);
+    }
+    // Only once Android has stopped it: until then its notification is still up.
+    serviceMayRun = false;
+    setServiceKey(null);
+  }).catch(error => console.warn('[geolocation] location service stop failed', error));
+}
+
+/** Starts the watcher once any service stop asked for before it has finished. */
+function startWatcherAfterService(): void {
+  if (!serviceMayRun) { startWatcher(); return; }
+  // Any later start or stop moves the generation on and cancels this one.
+  const generation = _trackingGeneration;
+  serviceQueue = serviceQueue.then(() => {
+    if (generation === _trackingGeneration && trackingWanted && onScreen) { startWatcher(); }
+  });
+}
+
+/** Makes the running source match what is wanted. */
+function applySource(): void {
+  if (usesService()) {
+    stopWatcher();
+    startService();
+  } else {
+    stopWatcher();
+    stopService();
+    if (onScreen) { startWatcherAfterService(); }
+  }
+}
+
+/** A location from the service (see backgroundWatchTask.ts). */
+export async function deliverBackgroundFix(
+  positions: Location.LocationObject[] | undefined,
+  error?: { message: string } | null,
+): Promise<void> {
+  // Nobody to tell (the app was closed and only the service came back), or a
+  // service that should be gone: drop the fix and ask for the stop again.
+  if (!trackingWanted || !currentLocationCallback || !usesService()) { stopService(); return; }
+  if (error) { currentErrorCallback(new Error(error.message)); return; }
+  const position = positions?.[positions.length - 1];
+  if (position) { await currentLocationCallback(toCoordinates(position)); }
+}
 
 /**
  * Starts continuous location tracking.
@@ -136,7 +329,8 @@ let _trackingGeneration = 0;
  * Calls `onLocation` each time the device moves beyond the active distanceInterval.
  * Calls `onError` on any error (permission revoked, GPS off, etc.).
  *
- * Safe to call multiple times — stops the previous watcher automatically.
+ * Safe to call multiple times — a running watcher is replaced, a running service
+ * is kept.
  * Bootstraps in coarse mode (KAN-55); call setTrackingAccuracy() to switch.
  */
 export function startTracking(
@@ -145,65 +339,51 @@ export function startTracking(
 ): void {
   currentLocationCallback = onLocation;
   currentErrorCallback    = onError;
-  stopTracking();
-
-  const generation = ++_trackingGeneration;
   trackingWanted = true;
-  const opts = currentAccuracyMode === 'fine'
-    ? FINE_ACCURACY_OPTIONS
-    : batterySaver ? SAVER_ACCURACY_OPTIONS : COARSE_ACCURACY_OPTIONS;
-
-  Location.watchPositionAsync(opts, (position) => {
-    onLocation({
-      lat:       position.coords.latitude,
-      lng:       position.coords.longitude,
-      accuracy:  position.coords.accuracy ?? 999,
-      timestamp: position.timestamp,
-    });
-  }).then((sub) => {
-    if (generation !== _trackingGeneration) {
-      // stopTracking() was called while the promise was in-flight; discard.
-      sub.remove();
-      return;
-    }
-    watchSubscription = sub;
-  }).catch(error => {
-    if (generation === _trackingGeneration) { trackingWanted = false; }
-    onError(error);
-  });
+  onScreen = true;
+  applySource();
 }
 
 /**
- * Stops continuous location tracking and clears the watcher.
- * Safe to call when no watcher is active.
+ * Stops continuous location tracking, the service included.
+ * Safe to call when nothing is running.
  */
 export function stopTracking(): void {
-  _trackingGeneration++; // invalidates any in-flight watchPositionAsync promise
   trackingWanted = false;
-  if (watchSubscription !== null) {
-    watchSubscription.remove();
-    watchSubscription = null;
-  }
+  stopWatcher();
+  stopService();
 }
 
-/**
- * Switches the GPS accuracy mode and restarts the watcher if needed (KAN-55).
- *
- * No-op if the requested mode matches the current mode — avoids restarting
- * the watcher on every location tick.
- */
-export function setTrackingAccuracy(mode: AccuracyMode): void {
-  if (mode === currentAccuracyMode) { return; }
-  currentAccuracyMode = mode;
+/** The app left the screen: the watcher stops, the service carries on. */
+export function pauseTrackingOffScreen(): void {
+  onScreen = false;
+  if (!usesService()) { stopTracking(); return; }
+  stopWatcher(); // the one that stands in when the service could not start
+}
+
+/** KAN-637 — whether to keep looking off screen (Nearby nudges). */
+export function setTrackingKeptInBackground(on: boolean): void {
+  if (on === keptInBackground) { return; }
+  keptInBackground = on;
   restartTracking();
 }
 
-/** Re-opens an active or still-starting watcher with the current options. A
- *  stopped watcher stays stopped. */
+/**
+ * Switches the GPS accuracy mode and restarts the source if needed (KAN-55).
+ * `until` is when a high-accuracy window ends.
+ *
+ * No-op if nothing changes — avoids restarting on every location tick.
+ */
+export function setTrackingAccuracy(mode: AccuracyMode, until: number | null = null): void {
+  if (mode === currentAccuracyMode && until === windowEnd) { return; }
+  currentAccuracyMode = mode;
+  windowEnd = until;
+  restartTracking();
+}
+
+/** Re-opens a wanted source with the current options. A stopped one stays stopped. */
 function restartTracking(): void {
-  if (trackingWanted && currentLocationCallback) {
-    startTracking(currentLocationCallback, currentErrorCallback);
-  }
+  if (trackingWanted) { applySource(); }
 }
 
 /** KAN-516 — puts the watcher on, or takes it off, the light battery-saver setting. */
