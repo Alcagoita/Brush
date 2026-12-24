@@ -166,6 +166,40 @@ describe('KAN-646 a brushed task stays until its day ends', () => {
     expect(tasks.map(task => task.id)).toEqual(['brushed', 'open']);
   });
 
+  it('still gives the open tasks when the brushed read fails', async () => {
+    const failBrushed = async (q: unknown[]) => {
+      if (JSON.stringify(q).includes('completedAt')) { throw new Error('unavailable'); }
+      return { docs: [open] };
+    };
+    mockGetDocs.mockImplementation(failBrushed);
+    mockGetDocsFromCache.mockImplementation(failBrushed);
+
+    expect((await ensureCurrentDay('uid-1', TODAY)).tasks.map(task => task.id)).toEqual(['open']);
+    expect((await getSavedActiveTasks('uid-1', TODAY)).map(task => task.id)).toEqual(['open']);
+  });
+
+  it('takes the brushed ones from the phone when the server read of them fails', async () => {
+    mockGetDocs.mockImplementation(async (q: unknown[]) => {
+      if (JSON.stringify(q).includes('completedAt')) { throw new Error('unavailable'); }
+      return { docs: [open] };
+    });
+
+    const result = await ensureCurrentDay('uid-1', TODAY);
+
+    expect(result.tasks.map(task => task.id)).toEqual(['brushed', 'open']);
+  });
+
+  it('shows a task as open when the two reads disagree', async () => {
+    const reopened = doc('brushed', { title: 'Brushed', done: false, createdAt: { toMillis: () => 1 } });
+    mockGetDocs.mockImplementation(async (q: unknown[]) => ({
+      docs: JSON.stringify(q).includes('completedAt') ? [brushedToday] : [reopened],
+    }));
+
+    const result = await ensureCurrentDay('uid-1', TODAY);
+
+    expect(result.tasks.map(task => [task.id, task.done])).toEqual([['brushed', false]]);
+  });
+
   it('is gone the next day', async () => {
     const result = await ensureCurrentDay('uid-1', '2026-06-17');
 

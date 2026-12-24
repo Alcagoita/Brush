@@ -108,8 +108,9 @@ jest.mock('../../src/services/wearSync', () => ({
   syncTasksToWatch: jest.fn(),
 }));
 
+let mockToday = '2026-06-15';
 jest.mock('../../src/utils/date', () => ({
-  todayISO: () => '2026-06-15',
+  todayISO: () => mockToday,
 }));
 
 jest.mock('../../src/store/appStore', () => ({
@@ -500,6 +501,29 @@ describe('useTodayScreen — the phone\'s copy first (KAN-611)', () => {
 });
 
 describe('useTodayScreenData — midnight refresh', () => {
+  it('drops the brushed rows at midnight even when the new read fails', async () => {
+    jest.useFakeTimers({ now: new Date(2026, 5, 15, 23, 59, 50) });
+    try {
+      mockEnsureCurrentDay.mockResolvedValueOnce({ tasks: [
+        { id: 'open', title: 'Open', done: false },
+        { id: 'brushed', title: 'Brushed', done: true },
+      ], persistence: Promise.resolve() });
+      mockEnsureCurrentDay.mockRejectedValue(new Error('offline'));
+      const { result, unmount } = renderHook(() => useTodayScreenData(UID));
+      await act(async () => {});
+      expect(result.current.tasks.map(t => t.id)).toEqual(['open', 'brushed']);
+
+      mockToday = '2026-06-16';
+      await act(async () => { jest.advanceTimersByTime(11_000); });
+
+      expect(result.current.tasks.map(t => t.id)).toEqual(['open']);
+      unmount();
+    } finally {
+      mockToday = '2026-06-15';
+      jest.useRealTimers();
+    }
+  });
+
   // KAN-550 review: the midnight refresh is a full loadData, so it can still be
   // in flight when the hook unmounts. It must not schedule another timer then.
   it('does not reschedule the midnight timer after unmounting mid-refresh', async () => {

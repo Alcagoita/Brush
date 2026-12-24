@@ -273,9 +273,20 @@ function brushedOnQuery(uid: string, date: string) {
   );
 }
 
-/** The open tasks and the ones brushed today, as one list. */
+/** Today's brushed tasks, or none: they never cost the reader its open ones. */
+function brushedOrNone(read: Promise<Parameters<typeof mapTaskDocs>[0]>): Promise<Task[]> {
+  return read.then(mapTaskDocs).catch(err => {
+    console.warn('[tasks] brushed-today read failed', err);
+    return [];
+  });
+}
+
+/**
+ * The open tasks and the ones brushed today, as one list. A task in both was
+ * changed between the two reads; the open copy wins, so it is never hidden as done.
+ */
 function todayList(open: Task[], brushed: Task[], today: string): Task[] {
-  const byId = new Map([...open, ...brushed].map(task => [task.id, task]));
+  const byId = new Map([...brushed, ...open].map(task => [task.id, task]));
   return sortTasksByCreatedAt(filterActiveTasksForDate([...byId.values()], today));
 }
 
@@ -291,11 +302,12 @@ export async function ensureCurrentDay(
   uid: string,
   today: string = todayISO(),
 ): Promise<CurrentDayTasks> {
+  const brushedQuery = brushedOnQuery(uid, today);
   const [open, brushed] = await Promise.all([
     getDocs(activeTasksQuery(uid)),
-    getDocs(brushedOnQuery(uid, today)),
+    brushedOrNone(getDocs(brushedQuery).catch(() => getDocsFromCache(brushedQuery))),
   ]);
-  const tasks = todayList(mapTaskDocs(open), mapTaskDocs(brushed), today);
+  const tasks = todayList(mapTaskDocs(open), brushed, today);
 
   return { tasks, persistence: Promise.resolve() };
 }
@@ -308,9 +320,9 @@ export async function ensureCurrentDay(
 export async function getSavedActiveTasks(uid: string, today: string = todayISO()): Promise<Task[]> {
   const [open, brushed] = await Promise.all([
     getDocsFromCache(activeTasksQuery(uid)),
-    getDocsFromCache(brushedOnQuery(uid, today)),
+    brushedOrNone(getDocsFromCache(brushedOnQuery(uid, today))),
   ]);
-  return todayList(mapTaskDocs(open), mapTaskDocs(brushed), today);
+  return todayList(mapTaskDocs(open), brushed, today);
 }
 
 /**

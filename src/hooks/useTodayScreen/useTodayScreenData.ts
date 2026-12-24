@@ -421,6 +421,9 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     if (currentDay === currentDayRef.current) { return; }
     currentDayRef.current = currentDay;
     setCurrentDay(currentDay);
+    // KAN-646: yesterday's rows leave now, whether or not the read below answers.
+    latestTasksRef.current = filterActiveTasksForDate(latestTasksRef.current, currentDay);
+    setTasks(prev => filterActiveTasksForDate(prev, currentDay));
     await loadData(true);
   }, [loadData]);
 
