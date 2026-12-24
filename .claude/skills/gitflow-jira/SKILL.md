@@ -32,12 +32,12 @@ This project follows **standard Gitflow**. Never deviate from these rules.
 
 | Event | Transition ticket to |
 |-------|----------------------|
-| Starting a ticket | **In Development** |
+| Starting a ticket: the first read of it, analysis or review included, before any code | **In Development** |
 | PR opened and waiting for review / merge | **Testing** |
 | PR merged into develop | **Concluído** |
 
 - **Always** update the Jira ticket status at each of the three transitions above.
-- Never leave a ticket in **A fazer** while actively working on it.
+- Never leave a ticket in **A fazer** while actively working on it. Reading the ticket, investigating the code, a persona review or a plan is already work: move it to **In Development** in the same turn, before that work starts (owner, 2026-12-19). It stays there until the PR is open.
 - Never leave a ticket in **In Development** after the PR has been opened.
 - Never leave a ticket in **Testing** after the PR has been merged.
 
@@ -52,6 +52,7 @@ When all tickets in a sprint are merged into `develop`, follow these steps **in 
 1. Cut a `release/X.Y.Z` branch from `develop`
 2. Bump the version in `package.json`
 3. PR the release branch into `main`, merge with `--admin` if needed
+   - **Warning:** GitHub deletes a branch as soon as its PR merges ("Automatically delete head branches", on since 2026-12-24). `develop` is protected, so step 8 needs a PR: first press **Restore branch** on the merged PR, or push your local copy again. The same applies to a hotfix branch merged into `main` before it reaches `develop`. After step 8 GitHub deletes it again, so step 9 is only the local branch.
 4. Tag the release on `main`: `git tag -a vX.Y.Z -m "Release vX.Y.Z"`
 5. Push the tag: `git push origin vX.Y.Z`
 6. **Deploy the Firestore rules from `main` and read them back.** On `main`: `firebase deploy --only firestore:rules`. Then fetch the live rules (Firebase MCP `firebase_get_security_rules`, type `firestore`) and diff them against `git show main:firestore.rules`. Any difference stops the release until it is fixed.
