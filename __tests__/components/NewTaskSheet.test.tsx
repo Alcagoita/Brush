@@ -249,6 +249,24 @@ describe('KAN-232 POI inference auto-suggestion', () => {
     expect(mockInferPoiForQuickAdd).not.toHaveBeenCalled();
   });
 
+  it('offers alternatives once each and waits for a choice', async () => {
+    jest.useFakeTimers();
+    mockInferPoiForQuickAdd.mockResolvedValue(['pharmacy', 'supermarket']);
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy sunscreen');
+    await act(async () => { await jest.advanceTimersByTimeAsync(400); });
+    for (const name of ['Pharmacy', 'Market']) {
+      expect(screen.getAllByText(name)).toHaveLength(1);
+      expect(screen.getByLabelText(name + ', my guess?').props.accessibilityState.selected).toBe(false);
+    }
+    fireEvent.press(screen.getByLabelText('Market, my guess?'));
+    expect(screen.getByLabelText('Market suggestion').props.accessibilityState.selected).toBe(true);
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'supermarket' }));
+    expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
+    expect(mockLearnFromClassification).not.toHaveBeenCalled();
+  });
+
   it('pre-selects the suggested POI tile once the debounced inference resolves', async () => {
     jest.useFakeTimers();
     mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
@@ -259,6 +277,39 @@ describe('KAN-232 POI inference auto-suggestion', () => {
 
     expect(mockInferPoiForQuickAdd).toHaveBeenCalledWith('buy aspirin');
     expect(screen.getByLabelText('Pharmacy').props.accessibilityState?.selected).toBe(true);
+  });
+
+  it('keeps a manually chosen cuisine when the inferred restaurant title changes', async () => {
+    jest.useFakeTimers();
+    mockInferPoiForQuickAdd.mockResolvedValue('restaurant');
+    renderSheet();
+    const input = screen.getByLabelText('What do you need?');
+    fireEvent.changeText(input, 'Dinner');
+    await act(async () => { await jest.advanceTimersByTimeAsync(400); });
+    fireEvent.press(screen.getByLabelText('Vegetarian'));
+    fireEvent.changeText(input, 'Dinner with Sam');
+    await act(async () => { await jest.advanceTimersByTimeAsync(400); });
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({
+      poi: 'restaurant', restaurantFoodType: 'vegetarian',
+    }));
+  });
+
+  it('passes a manually refined store to More details as an explicit choice', async () => {
+    jest.useFakeTimers();
+    mockInferPoiForQuickAdd.mockResolvedValue('store');
+    renderSheet();
+    const input = screen.getByLabelText('What do you need?');
+    fireEvent.changeText(input, 'Go shopping');
+    await act(async () => { await jest.advanceTimersByTimeAsync(400); });
+    fireEvent.press(screen.getByLabelText('Clothing'));
+    fireEvent.changeText(input, 'Go shopping today');
+    await act(async () => { await jest.advanceTimersByTimeAsync(400); });
+    fireEvent.press(screen.getByLabelText('More details'));
+    await act(async () => { await jest.advanceTimersByTimeAsync(100); });
+    expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', expect.objectContaining({
+      initialPoi: 'store', initialStoreSubtype: 'clothing', initialPoiExplicitlySelected: true,
+    }));
   });
 
   it('selects Clothing when a Store suggestion comes from a shirt task', async () => {

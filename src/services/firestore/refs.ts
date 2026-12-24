@@ -88,6 +88,11 @@ export function learnedKeywordsRef(uid: string) {
   return collection(getFirestore(), 'users', uid, 'learnedPoiKeywords');
 }
 
+// Older clients read every learnedPoiKeywords document as a single type.
+export function learnedChoicesRef(uid: string) {
+  return collection(getFirestore(), 'users', uid, 'learnedPoiChoices');
+}
+
 /** users/{uid}/poiInferenceMisses/{id} — low-confidence POI parse phrases for dictionary review. */
 export function poiInferenceMissesRef(uid: string) {
   return collection(getFirestore(), 'users', uid, 'poiInferenceMisses');

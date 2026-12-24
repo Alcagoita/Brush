@@ -193,7 +193,7 @@ describe('inferPoiForQuickAdd', () => {
     'only returns a quick-actionable type for %s',
     async title => {
       const result = await inferPoiForQuickAdd(title);
-      expect(result === null || isQuickActionablePoiType(result)).toBe(true);
+      expect(result === null || (typeof result === 'string' && isQuickActionablePoiType(result))).toBe(true);
     },
   );
 
@@ -386,4 +386,9 @@ describe('learn-back', () => {
     ).resolves.toBeUndefined();
     expect(inferPoiFromRules('walk the dog at the dog park', 'en')).toBe('park');
   });
+});
+
+it.each(['Buy sunscreen', 'Comprar protetor solar'])('offers every place for %s without classifying', async title => {
+  expect(await inferPoiForQuickAdd(title)).toEqual(['pharmacy', 'supermarket']);
+  expect(mockRunSync).not.toHaveBeenCalled();
 });

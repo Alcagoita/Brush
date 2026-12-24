@@ -320,3 +320,14 @@ it('navigates to Today on Discard when there is no back history', async () => {
   fireEvent.press(screen.getByTestId('discard-btn'));
   expect(mockNavigate).toHaveBeenCalledWith('Today');
 });
+
+it('offers shared item alternatives with neither selected', async () => {
+  mockParseMessageToTask.mockResolvedValue({
+    title: 'Bread rolls', suggestedPoi: null, alternatives: ['bakery', 'supermarket'],
+    suggestedTime: null, confidence: 'high',
+  });
+  renderScreen();
+  await waitFor(() => expect(screen.getByText('Bakery')).toBeTruthy());
+  expect(screen.getByRole('radio', { name: 'Bakery', selected: false })).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'Market', selected: false })).toBeTruthy();
+});

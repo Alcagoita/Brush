@@ -37,7 +37,7 @@ import { addTask } from '../services/firestore';
 import { parseMessageToTask } from '../services/functions';
 import { getCurrentUser } from '../services/auth';
 import { PoiIcon } from '../components/AppIcon';
-import type { PoiType } from '../types';
+import { poiCatalogLabel, type PoiType } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { COPY } from '../constants/copy';
 
@@ -45,7 +45,7 @@ import { COPY } from '../constants/copy';
 
 type ScreenState =
   | { kind: 'loading' }
-  | { kind: 'confirmation'; title: string; poi: PoiType | null; time: string | null }
+  | { kind: 'confirmation'; title: string; poi: PoiType | null; alternatives?: PoiType[]; time: string | null }
   | { kind: 'failure' };
 
 function buildPoiOptions(): { type: PoiType; label: string }[] {
@@ -118,10 +118,14 @@ export default function ShareReceiveScreen() {
   const route       = useRoute<RouteProp<RootStackParamList, 'ShareReceive'>>();
 
   const { sharedText } = route.params;
-  const poiOptions = buildPoiOptions();
+
 
   // ── Screen state (loading → confirmation | failure) ─────────────────────────
   const [screenState, setScreenState] = useState<ScreenState>({ kind: 'loading' });
+  const alternatives = screenState.kind === 'confirmation' ? screenState.alternatives : undefined;
+  const poiOptions = alternatives?.length
+    ? alternatives.map(type => ({ type, label: poiCatalogLabel(type) }))
+    : buildPoiOptions();
   // Incrementing retryKey re-runs the parse effect (Try again button).
   const [retryKey, setRetryKey] = useState(0);
 
@@ -143,6 +147,7 @@ export default function ShareReceiveScreen() {
             kind:  'confirmation',
             title: result.title,
             poi:   result.suggestedPoi,
+            alternatives: result.alternatives,
             time:  result.suggestedTime,
           });
         }

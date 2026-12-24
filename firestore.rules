@@ -31,8 +31,8 @@ service cloud.firestore {
       return value is int || value is float;
     }
 
-    function validPoiType(value) {
-      return value == null || value in [
+    function validPoiTypes() {
+      return [
         'accounting',
         'airport',
         'amusement_park',
@@ -179,6 +179,10 @@ service cloud.firestore {
         'viewpoint',
         'waterfall',
       ];
+    }
+
+    function validPoiType(value) {
+      return value == null || value in validPoiTypes();
     }
 
     function validRequiredPoiType(value) {
@@ -474,15 +478,30 @@ service cloud.firestore {
       }
 
       // ─── Learned POI keywords (KAN-196) ──────────────────────────────────────
+      function validLearnedKeyword(data) {
+        return data.keys().hasOnly(['keyword', 'poi', 'lang', 'source', 'updatedAt'])
+          && validString(data.keyword, 200)
+          && data.lang in ['en', 'pt-PT']
+          && data.source in ['llm', 'user']
+          && data.updatedAt is timestamp;
+      }
+
       match /learnedPoiKeywords/{docId} {
         allow read, delete: if isOwner(userId);
         allow create, update: if isOwner(userId)
-          && request.resource.data.keys().hasOnly(['keyword', 'poi', 'lang', 'source', 'updatedAt'])
-          && validString(request.resource.data.keyword, 200)
-          && validRequiredPoiType(request.resource.data.poi)
-          && request.resource.data.lang in ['en', 'pt-PT']
-          && request.resource.data.source in ['llm', 'user']
-          && request.resource.data.updatedAt is timestamp;
+          && validLearnedKeyword(request.resource.data)
+          && validRequiredPoiType(request.resource.data.poi);
+      }
+
+      // Legacy clients neither read nor replace these lists.
+      match /learnedPoiChoices/{docId} {
+        allow read, delete: if isOwner(userId);
+        allow create, update: if isOwner(userId)
+          && validLearnedKeyword(request.resource.data)
+          && request.resource.data.poi is list
+          && request.resource.data.poi.size() >= 2
+          && request.resource.data.poi.hasOnly(validPoiTypes())
+          && request.resource.data.poi.size() == request.resource.data.poi.toSet().size();
       }
 
       // ─── POI inference misses (KAN-254) ──────────────────────────────────────

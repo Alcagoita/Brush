@@ -21,7 +21,7 @@ const mockServerTs     = jest.fn(() => ({ _methodName: 'serverTimestamp' }));
 
 jest.mock('@react-native-firebase/firestore', () => ({
   getFirestore:    jest.fn(() => ({})),
-  collection:      jest.fn(() => ({})),
+  collection:      jest.fn((_db, _root, uid, name) => uid + '/' + name),
   doc:             (ref: any, id?: string) => mockDoc(ref, id),
   getDoc:          jest.fn(),
   getDocs:         (...args: any[]) => mockGetDocs(...args),
@@ -51,6 +51,7 @@ describe('persistLearnedKeyword', () => {
       keyword: '  Buy Guarana  ', poi: 'supermarket', lang: 'en', source: 'llm',
     });
     expect(mockSetDoc).toHaveBeenCalledTimes(1);
+    expect(mockDoc).toHaveBeenCalledWith('uid-1/learnedPoiKeywords', 'en:buy guarana');
     expect(mockSetDoc.mock.calls[0][1]).toEqual({
       keyword: 'buy guarana',
       poi: 'supermarket',
@@ -107,4 +108,44 @@ describe('loadLearnedKeywords', () => {
     expect(inferPoiFromRules('bomba', 'en')).toBeNull();
     expect(inferPoiFromRules('after the bad doc', 'en')).toBe('gym');
   });
+});
+
+it('round trips a list and ignores malformed lists', async () => {
+  await persistLearnedKeyword('uid-1', {
+    keyword: 'Chá verde', poi: ['tea', 'cafe'], lang: 'pt-PT', source: 'user',
+  });
+  expect(mockDoc).toHaveBeenCalledWith('uid-1/learnedPoiChoices', 'pt-PT:cha verde');
+  const saved = mockSetDoc.mock.calls[0][1];
+  expect(saved.poi).toEqual(['tea', 'cafe']);
+  mockGetDocs.mockResolvedValueOnce({ docs: [
+    { data: () => ({ ...saved, poi: 'tea' }) },
+  ] }).mockResolvedValueOnce({ docs: [
+    { data: () => ({ ...saved, keyword: 'broken', poi: ['tea', 4] }) },
+    { data: () => ({ ...saved, keyword: 'vacant', poi: [] }) },
+    { data: () => saved },
+  ] });
+  await loadLearnedKeywords('uid-1');
+  expect(inferPoiFromRules('broken vacant', 'pt-PT')).toBeNull();
+  expect(inferPoiFromRules('cha verde', 'pt-PT')).toEqual(['tea', 'cafe']);
+});
+
+it('keeps a deduplicated singleton readable by older importers', async () => {
+  await persistLearnedKeyword('uid-1', {
+    keyword: 'sun lotion', poi: ['pharmacy', 'pharmacy'], lang: 'en', source: 'user',
+  });
+  expect(mockDoc).toHaveBeenCalledWith('uid-1/learnedPoiKeywords', 'en:sun lotion');
+  expect(mockSetDoc.mock.calls[0][1].poi).toBe('pharmacy');
+});
+
+it('still loads legacy keywords when the choices collection is unavailable', async () => {
+  const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    mockGetDocs.mockResolvedValueOnce({ docs: [
+      { data: () => ({ keyword: 'refill insulin', poi: 'pharmacy', lang: 'en' }) },
+    ] }).mockRejectedValueOnce(new Error('offline'));
+    await loadLearnedKeywords('uid-1');
+    expect(inferPoiFromRules('refill insulin')).toBe('pharmacy');
+  } finally {
+    warn.mockRestore();
+  }
 });

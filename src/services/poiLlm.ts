@@ -27,13 +27,14 @@
 import { loadTensorflowModel, type TensorflowModel } from 'react-native-fast-tflite';
 import type { PoiType } from '../types';
 import {
-  isQuickActionablePoiType, POI_CATALOG, poiSearchFamily, QUICK_ACTIONABLE_POI_TYPES,
+  isCatalogPoiType, isQuickActionablePoiType, POI_CATALOG, poiSearchFamily, QUICK_ACTIONABLE_POI_TYPES,
 } from '../types';
 import {
   inferPoiFromRules,
   listSeedPoiTargets,
   normalize,
   registerLearnedKeyword,
+  type PoiMatch,
   type PoiResolution,
   type SupportedLang,
 } from './poiInference';
@@ -211,12 +212,19 @@ function isQuickAddSuggestion(type: string | null | undefined): type is PoiType 
   return isQuickActionablePoiType(type) || poiSearchFamily(type) === 'haircut' || GUESS_ONLY_TYPES.has(type);
 }
 
-export async function inferPoiForQuickAdd(title: string): Promise<PoiResolution | null> {
+export async function inferPoiForQuickAdd(title: string): Promise<PoiResolution | PoiType[] | null> {
   // Gym and Bank tasks are brand-specific. A recognised chain is therefore
   // stronger than generic title keywords and lets the form preselect both
   // the type and its canonical brand (KAN-364).
   const requiredBrand = findRequiredBrandInText(title);
   if (requiredBrand) { return requiredBrand.poiType; }
+  // The local search and classifier return a single guess. Neither may
+  // silently choose among several places that fit an item.
+  const rule = inferPoiFromRules(title, 'both');
+  if (Array.isArray(rule)) {
+    const choices = rule.filter(isCatalogPoiType);
+    return choices.length ? choices : null;
+  }
   if (inferRestaurantFoodTypeForPoiInference(title)) { return 'restaurant'; }
   // Store brands are optional, but a recognised chain is still an unambiguous
   // Store signal. The form resolves the same canonical brand from the title
@@ -230,11 +238,7 @@ export async function inferPoiForQuickAdd(title: string): Promise<PoiResolution 
 
   if (inferStoreSubtypeForPoiInference(title)) { return 'store'; }
 
-  const en = inferPoiFromRules(title, 'en');
-  if (en) { return isQuickAddSuggestion(en) ? en : null; }
-
-  const pt = inferPoiFromRules(title, 'pt-PT');
-  if (pt) { return isQuickAddSuggestion(pt) ? pt : null; }
+  if (rule) { return isQuickAddSuggestion(rule) ? rule : null; }
 
   const classification = await classifyPoi(title, 'en');
   return isQuickAddSuggestion(classification) ? classification : null;
@@ -272,7 +276,7 @@ export type LearnSource = 'llm' | 'user';
 export async function learnPoiKeyword(
   uid: string,
   title: string,
-  poi: PoiResolution,
+  poi: PoiMatch,
   lang: SupportedLang,
   source: LearnSource,
 ): Promise<void> {

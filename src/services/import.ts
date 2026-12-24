@@ -68,7 +68,8 @@ export async function inferImportedPoi(
 
   const result = (async () => {
     try {
-      const rule = inferPoiFromRules(title, 'en') ?? inferPoiFromRules(title, 'pt-PT');
+      const rule = inferPoiFromRules(title, 'both');
+      if (Array.isArray(rule)) { return null; }
       const poi = rule ?? await classifyPoi(title, 'en');
       // A bank task needs its bank (KAN-544); an import has none, and the rules
       // would refuse the whole batch. The task comes in without a place instead.
