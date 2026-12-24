@@ -5,7 +5,7 @@
  */
 
 import type { Firestore, Timestamp } from 'firebase-admin/firestore';
-import { onTaskBrushedRewards, runTaskCompletionRewards } from '../rewards';
+import { brushToCount, onTaskBrushedRewards, runTaskCompletionRewards } from '../rewards';
 
 const at = (ms: number) => ({ toMillis: () => ms }) as Timestamp;
 const writes = { update: jest.fn(), set: jest.fn() };
@@ -49,8 +49,8 @@ function database({ task, dayTasks = [], claimed = false, user = {}, challenges 
 }
 
 const brushed = { title: 'Milk', done: true, completedAt: at(10) };
-const run = (world: World, task: object = brushed) =>
-  runTaskCompletionRewards('u1', 't1', task as never, database(world));
+const run = (world: World, deleted?: object) =>
+  runTaskCompletionRewards('u1', 't1', deleted as never, database(world));
 
 const written = (path: string) =>
   [...writes.update.mock.calls, ...writes.set.mock.calls]
@@ -73,7 +73,7 @@ it('counts a task with no date: achievement, points, claim and a word to the app
 it('still judges "Day complete" for a task that carries a date', async () => {
   const dated = { ...brushed, date: '2026-12-24' };
 
-  await run({ task: dated, dayTasks: [dated] }, dated);
+  await run({ task: dated, dayTasks: [dated] });
 
   expect(userUpdates()).toHaveProperty(['achievements.day_complete']);
 });
@@ -88,15 +88,47 @@ it('says nothing to the app when nothing new was earned', async () => {
 it('reads the early bird hour from the task', async () => {
   const early = { ...brushed, completedHour: 7 };
 
-  await run({ task: early }, early);
+  await run({ task: early });
 
   expect(userUpdates()).toHaveProperty(['achievements.early_bird']);
 });
 
-it('counts a brush whose task was removed before the function ran', async () => {
-  await run({ task: undefined });
+it.each([-1, 7.5, '7', 30])('gives no early bird for the hour %p, and keeps the rest', async completedHour => {
+  await run({ task: { ...brushed, completedHour } });
 
+  expect(userUpdates()).not.toHaveProperty(['achievements.early_bird']);
   expect(userUpdates()).toHaveProperty(['achievements.first_brush']);
+});
+
+it('counts nothing for a task that is gone, unless its deletion is what is being read', async () => {
+  await run({ task: undefined });
+  expect(writes.set).not.toHaveBeenCalled();
+  expect(writes.update).not.toHaveBeenCalled();
+
+  await run({ task: undefined }, brushed);
+  expect(userUpdates()).toHaveProperty(['achievements.first_brush']);
+});
+
+describe('brushToCount', () => {
+  const open = { done: false };
+  const done = { done: true, completedAt: at(10), completedHour: 10 };
+
+  it('counts a new brush from the task itself', () => {
+    expect(brushToCount(open, done)).toEqual({});
+  });
+
+  it('counts the deletion of a brushed task from the deleted copy', () => {
+    expect(brushToCount(done, undefined)).toEqual({ deleted: done });
+  });
+
+  it.each([
+    ['an undo', done, open],
+    ['deleting an undone task', open, undefined],
+    ['deleting a task brushed before the hour was saved', { done: true, completedAt: at(10) }, undefined],
+    ['another change to a brushed task', done, { ...done, title: 'Oat milk' }],
+  ])('counts nothing for %s', (_name, before, after) => {
+    expect(brushToCount(before, after)).toBeNull();
+  });
 });
 
 it.each([

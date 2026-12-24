@@ -8,7 +8,8 @@
  */
 
 import * as SQLite from 'expo-sqlite';
-import notifee, { AndroidImportance } from '@notifee/react-native';
+import notifee, { AndroidImportance, AuthorizationStatus } from '@notifee/react-native';
+import { authService } from './firebase';
 import { getAchievementsFromServer } from './firestore/points';
 import { buildAchievementCatalogue } from '../components/AchievementTile';
 import { COPY } from '../constants/copy';
@@ -56,7 +57,11 @@ async function show(achievementId: string, label: string): Promise<void> {
   });
 }
 
+/** A queued or slow comparison must not speak after sign-out or an account switch. */
+const isSignedIn = (uid: string) => authService.currentUser?.uid === uid;
+
 async function run(uid: string): Promise<void> {
+  if (!isSignedIn(uid)) { return; }
   const held = await getAchievementsFromServer(uid);
   const shown = loadShown(uid);
   // Only those the Achievements screen lists: the retired ones have no tile.
@@ -69,8 +74,13 @@ async function run(uid: string): Promise<void> {
     return;
   }
 
+  // With notifications off nothing is seen, so it stays unshown until they are on.
+  const { authorizationStatus } = await notifee.getNotificationSettings();
+  if (authorizationStatus === AuthorizationStatus.DENIED) { return; }
+
   for (const { type, label, times } of earned) {
     if (times <= (shown[type] ?? 0)) { continue; }
+    if (!isSignedIn(uid)) { return; }
     await show(type, label);
     // Saved only once shown, so a failure is tried again next time.
     shown[type] = times;

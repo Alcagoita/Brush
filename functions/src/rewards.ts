@@ -137,7 +137,8 @@ function tellApp(
 export async function runTaskCompletionRewards(
   uid: string,
   taskId: string,
-  brushed: TaskDoc,
+  /** The task as it was, when the event is its deletion. */
+  deleted: TaskDoc | undefined,
   db: admin.firestore.Firestore = admin.firestore(),
 ): Promise<void> {
   await db.runTransaction(async tx => {
@@ -150,7 +151,10 @@ export async function runTaskCompletionRewards(
       tx.get(claimDocRef),
     ]);
 
-    const task = (taskSnap.data() as TaskDoc | undefined) ?? brushed;
+    // Gone: only a deletion says whether it was still brushed, and it passes
+    // the task in. An undone task deleted before this ran counts for nothing.
+    const task = (taskSnap.data() as TaskDoc | undefined) ?? deleted;
+    if (!task) { return; }
     const user = (userSnap.data() as UserDoc | undefined) ?? {};
 
     // Already counted, unscored, undone again, or unreadable (KAN-644: the
@@ -236,7 +240,9 @@ export async function runTaskCompletionRewards(
       tryAward('out_about', updated.length);
     }
 
-    if (typeof task.completedHour === 'number' && task.completedHour < 9) {
+    // The phone's word, but it still has to be an hour of the day.
+    const hour = task.completedHour;
+    if (typeof hour === 'number' && Number.isInteger(hour) && hour >= 0 && hour < 9) {
       tryAward('early_bird', getProgress(map, 'early_bird') + 1);
     }
 
@@ -404,15 +410,32 @@ export async function awardChallengeWinnerReward(
   });
 }
 
+/**
+ * Whether this write to a task is a brush to count, and the copy to count it
+ * from when the task is gone. A deletion that still says done was not undone.
+ * It has to carry its hour, so deleting a task brushed before KAN-649 gives
+ * nothing back.
+ */
+export function brushToCount(
+  before: Record<string, unknown> | undefined,
+  after: Record<string, unknown> | undefined,
+): { deleted?: TaskDoc } | null {
+  if (!after) {
+    return before?.done === true && before.completedHour !== undefined
+      ? { deleted: before as unknown as TaskDoc }
+      : null;
+  }
+  return isCompletionEvent(before, after) ? {} : null;
+}
+
 export const onTaskBrushedRewards = onDocumentWritten(
   // Firebase runs a failed one again, for up to a day. The claim keeps a retry,
   // or an undo and a new brush, from counting a task twice.
   { document: 'users/{uid}/tasks/{taskId}', retry: true, maxInstances: 10 },
   async (event) => {
-    const before = event.data?.before.data();
-    const after = event.data?.after.data();
-    if (!after || !isCompletionEvent(before, after)) { return; }
-    await runTaskCompletionRewards(event.params.uid, event.params.taskId, after as TaskDoc);
+    const brush = brushToCount(event.data?.before.data(), event.data?.after.data());
+    if (!brush) { return; }
+    await runTaskCompletionRewards(event.params.uid, event.params.taskId, brush.deleted);
   },
 );
 

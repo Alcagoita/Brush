@@ -17,8 +17,16 @@ jest.mock('@notifee/react-native', () => ({
   default: {
     createChannel: jest.fn().mockResolvedValue(undefined),
     displayNotification: (...a: unknown[]) => mockDisplay(...a),
+    getNotificationSettings: () => Promise.resolve({ authorizationStatus: mockPermission }),
   },
   AndroidImportance: { HIGH: 4 },
+  AuthorizationStatus: { DENIED: 0, AUTHORIZED: 1 },
+}));
+
+let mockPermission = 1;
+let mockSignedIn: string | null = 'u1';
+jest.mock('../../src/services/firebase', () => ({
+  authService: { get currentUser() { return mockSignedIn ? { uid: mockSignedIn } : null; } },
 }));
 
 const mockHeld = jest.fn();
@@ -41,6 +49,8 @@ const shownTitles = () => mockDisplay.mock.calls.map(([n]) => (n as { body: stri
 beforeEach(() => {
   jest.clearAllMocks();
   mockRows.clear();
+  mockPermission = 1;
+  mockSignedIn = 'u1';
   mockDisplay.mockResolvedValue(undefined);
 });
 
@@ -105,8 +115,37 @@ it('keeps each account apart', async () => {
   mockHeld.mockResolvedValue({});
   await syncAchievements('u1');
   mockHeld.mockResolvedValue(earned('first_brush'));
+  mockSignedIn = 'u2';
 
   await syncAchievements('u2');
 
   expect(mockDisplay).not.toHaveBeenCalled();
+});
+
+it('says nothing when the account changed while the server was answering', async () => {
+  mockHeld.mockResolvedValue({});
+  await syncAchievements('u1');
+  mockHeld.mockImplementationOnce(async () => { mockSignedIn = 'u2'; return earned('first_brush'); });
+
+  await syncAchievements('u1');
+  expect(mockDisplay).not.toHaveBeenCalled();
+
+  mockSignedIn = 'u1';
+  mockHeld.mockResolvedValue(earned('first_brush'));
+  await syncAchievements('u1');
+  expect(shownTitles()).toEqual(['First brush']);
+});
+
+it('keeps it unshown while notifications are off', async () => {
+  mockHeld.mockResolvedValue({});
+  await syncAchievements('u1');
+  mockHeld.mockResolvedValue(earned('first_brush'));
+  mockPermission = 0;
+  await syncAchievements('u1');
+  expect(mockDisplay).not.toHaveBeenCalled();
+
+  mockPermission = 1;
+  await syncAchievements('u1');
+
+  expect(shownTitles()).toEqual(['First brush']);
 });
