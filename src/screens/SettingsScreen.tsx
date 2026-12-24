@@ -6,7 +6,7 @@
  *   APPEARANCE       — Dark theme toggle
  *   LOCATION & BATTERY — Save battery when it's low toggle
  *   IMPORT TASKS     — per-platform import sources (tap-to-import, inline state)
- *   ACCOUNT          — Sign out (danger)
+ *   ACCOUNT          — Sign out (danger), the account deletion page (KAN-653)
  *
  * Footer: "Brush Away · v{APP_VERSION}" (faint, 12px)
  */
@@ -14,6 +14,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -502,6 +503,18 @@ export default function SettingsScreen() {
     });
   }, []);
 
+  // The app claims only /u/ and /inbox on brushaway.app (AndroidManifest), so
+  // this page opens in the browser.
+  const handleDeleteAccount = useCallback(() => {
+    Linking.openURL(`https://brushaway.app${language === 'pt-PT' ? '/pt' : ''}/delete-account`).catch(() => {
+      showDialog({
+        title: COPY.settings.deleteAccountErrorTitle,
+        body: COPY.settings.deleteAccountErrorBody,
+        actions: [{ label: COPY.dialog.ok, kind: 'primary' }],
+      });
+    });
+  }, [language]);
+
   // Stable across the component's lifetime — the platform-specific connector
   // choice never changes at runtime, only the label needs to stay live (see
   // importLabels below).
@@ -676,8 +689,15 @@ export default function SettingsScreen() {
             label={COPY.settings.signOutConfirmAction}
             onPress={handleSignOut}
             danger
-            isLast
             accessibilityLabel={COPY.settings.signOutConfirmAction}
+          />
+          <SettingsRow
+            Icon={GlobeIcon}
+            label={COPY.settings.deleteAccount}
+            sublabel={COPY.settings.deleteAccountSublabel}
+            onPress={handleDeleteAccount}
+            isLast
+            accessibilityLabel={`${COPY.settings.deleteAccount}. ${COPY.settings.deleteAccountSublabel}`}
           />
         </Section>
 
