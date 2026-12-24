@@ -138,9 +138,9 @@ reviews:
       instructions: >
         All Firestore reads and writes are scoped to /users/{uid}/...; never access
         another user's data. Fetches are one-shot (getDoc/getDocs), never persistent
-        onSnapshot listeners. PointsHistoryEntry.reason is a discriminated union; a
-        new point type gets a dedicated awardPoint* function, never a change to the
-        awardPoint(uid, taskId, taskTitle) signature.
+        onSnapshot listeners. Points and achievements are decided and written by
+        the server (functions/src/rewards.ts); the app only reads them. Flag any
+        app code that writes totalPoints, achievements or pointsHistory.
 
     - path: "src/services/**"
       instructions: >

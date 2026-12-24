@@ -66,7 +66,6 @@ jest.mock('../../src/services/poiLlm', () => ({
   learnFromClassification: jest.fn(),
   learnFromUserEdit: jest.fn(),
 }));
-jest.mock('../../src/services/achievements', () => ({ evaluateAddTaskAchievement: jest.fn() }));
 jest.mock('../../src/navigation/navigationRef', () => ({ navigateTo: jest.fn() }));
 jest.mock('../../src/components/MiniCalendar', () => () => null);
 

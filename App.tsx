@@ -29,7 +29,6 @@ import { getUser, getSavedUser, markLastOpenedAt, backfillUserDocument } from '.
 import SplashScreen from './src/screens/SplashScreen';
 import AppDialogHost from './src/components/AppDialogHost';
 import { useAppStore } from './src/store/appStore';
-import { migratePointsToAchievementDerived } from './src/services/achievements';
 import { subscribeToSharedTaskNotifications } from './src/services/sharing';
 import {
   DATED_TASK_ACTION_FORGET,
@@ -180,13 +179,8 @@ function AppShell() {
     return () => { cancelled = true; };
   }, [displayUser]);
 
-  // KAN-129: recompute totalPoints from achievements map on every login.
-  // Fixes legacy accounts that accumulated per-task points before KAN-129.
   useEffect(() => {
     if (!displayUser) { return; }
-    migratePointsToAchievementDerived(displayUser.uid).catch(err =>
-      console.warn('[App] migratePointsToAchievementDerived failed (non-critical)', err),
-    );
     backfillUserDocument(displayUser.uid, displayUser.email ?? null, displayUser.displayName ?? null).catch(err =>
       console.warn('[App] backfillUserDocument failed (non-critical)', err),
     );
