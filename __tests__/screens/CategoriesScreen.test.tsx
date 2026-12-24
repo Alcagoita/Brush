@@ -463,7 +463,7 @@ describe('CategoriesScreen — no location type (KAN-371)', () => {
     await renderWith([CUSTOM_CATEGORY]);
 
     expect(screen.getByText('Shopping')).toBeTruthy();
-    expect(screen.queryByText('Market')).toBeNull();
+    expect(screen.queryByText('Supermarket')).toBeNull();
   });
 });
 

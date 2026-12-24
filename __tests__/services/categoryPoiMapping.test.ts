@@ -39,7 +39,7 @@ describe('placeTypeLabel', () => {
   it('returns known labels for built-in POI types', () => {
     expect(placeTypeLabel('atm')).toBe('ATM');
     expect(placeTypeLabel('cafe')).toBe('Café');
-    expect(placeTypeLabel('supermarket')).toBe('Market');
+    expect(placeTypeLabel('supermarket')).toBe('Supermarket');
     expect(placeTypeLabel('pharmacy')).toBe('Pharmacy');
   });
 
@@ -69,7 +69,7 @@ describe('placeTypeLabel — pt-PT', () => {
   it('reads built-in POI labels from the active pt-PT copy dictionary', () => {
     expect(placeTypeLabel('atm')).toBe('Multibanco');
     expect(placeTypeLabel('cafe')).toBe('Café');
-    expect(placeTypeLabel('supermarket')).toBe('Mercado');
+    expect(placeTypeLabel('supermarket')).toBe('Supermercado');
     expect(placeTypeLabel('pharmacy')).toBe('Farmácia');
   });
 });

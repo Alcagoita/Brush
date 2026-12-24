@@ -226,7 +226,7 @@ describe('TaskFormScreen — create mode', () => {
     render(<TaskFormScreen />);
     expect(screen.getByText('ATM')).toBeTruthy();
     expect(screen.getByText('Café')).toBeTruthy();
-    expect(screen.getByText('Market')).toBeTruthy();
+    expect(screen.getByText('Supermarket')).toBeTruthy();
     expect(screen.getByText('Pharmacy')).toBeTruthy();
     expect(screen.getByText('Gym')).toBeTruthy();
     expect(screen.getByText('Restaurant')).toBeTruthy();
@@ -325,7 +325,7 @@ describe('TaskFormScreen — edit mode', () => {
     expect(suggestionStyle.borderColor).toBe('#e8c9a0');
     expect(suggestionStyle.borderStyle).toBe('dashed');
     expect(screen.getByText(COPY.newTaskSheet.poiSuggestionHint)).toBeTruthy();
-    expect(screen.getByText('Market').parent?.parent?.props.accessibilityState?.selected).toBe(true);
+    expect(screen.getByText('Supermarket').parent?.parent?.props.accessibilityState?.selected).toBe(true);
 
     jest.useRealTimers();
   });
@@ -351,7 +351,7 @@ describe('TaskFormScreen — canSubmit', () => {
       screen.getByLabelText('What do you need?'),
       'Groceries',
     );
-    fireEvent.press(screen.getByText('Market'));
+    fireEvent.press(screen.getByText('Supermarket'));
     expect(
       screen.getByLabelText('Add it').props.accessibilityState?.disabled,
     ).toBe(false);
@@ -565,7 +565,7 @@ describe('TaskFormScreen — POI free-text type', () => {
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy aspirin');
     await waitFor(() => expect(screen.getByLabelText('Pharmacy, my guess?')).toBeTruthy());
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy sunscreen');
-    await waitFor(() => expect(screen.getByLabelText('Market, my guess?')).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText('Supermarket, my guess?')).toBeTruthy());
     expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(true);
     fireEvent.press(screen.getByLabelText('Pharmacy, my guess?'));
     expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(false);
@@ -717,7 +717,7 @@ describe('TaskFormScreen — POI quick-pick', () => {
       screen.getByLabelText('What do you need?'),
       'Groceries',
     );
-    fireEvent.press(screen.getByText('Market')); // type: 'supermarket'
+    fireEvent.press(screen.getByText('Supermarket')); // type: 'supermarket'
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Add it'));
     });
@@ -820,7 +820,7 @@ describe('TaskFormScreen — save (create)', () => {
       screen.getByLabelText('What do you need?'),
       'Groceries',
     );
-    fireEvent.press(screen.getByText('Market'));
+    fireEvent.press(screen.getByText('Supermarket'));
     fireEvent.changeText(
       screen.getByPlaceholderText('Add a note, link, or reminder…'),
       'Milk, eggs, bread',
@@ -1625,7 +1625,7 @@ describe('TaskFormScreen — birthday toggle (KAN-248)', () => {
 
     fireEvent.press(screen.getByLabelText('Mark as a birthday'));
     // POI section is back — pick one so the now-required field is satisfied.
-    fireEvent.press(screen.getByText('Market'));
+    fireEvent.press(screen.getByText('Supermarket'));
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Save changes'));
     });

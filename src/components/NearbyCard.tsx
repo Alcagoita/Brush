@@ -408,8 +408,6 @@ function NearbyCard({
   // Nothing to show at all — hide.
   if (heroEntries.length === 0 && greyTasks.length === 0) { return null; }
 
-  const totalPlaces = heroEntries.length + greyTasks.length;
-
   return (
     <View style={[styles.card, { marginHorizontal: spacing.page, marginTop: 14 }]}>
 
@@ -426,9 +424,6 @@ function NearbyCard({
           <Animated.Text style={[styles.feedbackLabel, { color: refreshResult === 'ok' ? palette.accent : palette.muted }, feedbackStyle]}>
             {refreshResult === 'ok' ? COPY.nearbyCard.refreshUpdated : COPY.nearbyCard.refreshFailed}
           </Animated.Text>
-          <Text style={[styles.placesCount, { color: palette.muted }]}>
-            {COPY.nearbyCard.placesCount(totalPlaces)}
-          </Text>
           {onRefreshLocation && (
             <Pressable
               onPress={handleRefresh}
@@ -537,11 +532,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems:    'center',
     gap:           8,
-  },
-  placesCount: {
-    fontSize:   11,
-    fontFamily: 'Geist-Regular',
-    fontVariant: ['tabular-nums'],
   },
   feedbackLabel: {
     fontSize:   11,

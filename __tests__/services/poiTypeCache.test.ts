@@ -353,6 +353,15 @@ describe('searchPlaceTypesCached', () => {
     expect(results[0]).toEqual({ type: 'gym', label: 'Gym' });
   });
 
+  it.each([
+    ['en', 'market', 'Supermarket'], ['en', 'supermarket', 'Supermarket'],
+    ['pt-PT', 'mercado', 'Supermercado'], ['pt-PT', 'supermercado', 'Supermercado'],
+  ] as const)('finds the supermarket by the old and the new word (%s: %s)', async (language, typed, label) => {
+    setCopyLanguage(language);
+
+    expect((await searchPlaceTypesCached(typed))[0]).toEqual({ type: 'supermarket', label });
+  });
+
   it('supports Portuguese synonym ranking offline', async () => {
     setCopyLanguage('pt-PT');
 

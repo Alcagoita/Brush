@@ -374,7 +374,7 @@ describe('TodayScreen UI — KAN-300 list header', () => {
 
   it('renames the list and removes the inline done/total count', () => {
     render(<TodayScreen />);
-    expect(screen.getByText('WHAT I NEED')).toBeTruthy();
+    expect(screen.getByText('WHAT YOU NEED')).toBeTruthy();
     expect(screen.queryByText('0/1')).toBeNull();
   });
 
@@ -649,7 +649,7 @@ describe('TodayScreen UI — KAN-506 you wanted this today', () => {
     expect(testIdOrder().filter(id => id.startsWith('task-row-'))).toEqual(['task-row-a', 'task-row-b']);
   });
 
-  it('puts the one task set for today on top, above "What I need"', () => {
+  it('puts the one task set for today on top, above "What you need"', () => {
     mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [t('a'), t('today', { scheduledDate: '2026-12-09' })] };
     render(<TodayScreen />);
     const header = screen.getByText('You wanted this today');

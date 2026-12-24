@@ -151,8 +151,8 @@ const POI_CONCEPTS: PoiConcept[] = [
     intents: [],
     types: ['supermarket'],
     terms: {
-      en: ['grocery store', 'grocery', 'groceries'],
-      'pt-PT': ['mercearia', 'hipermercado'],
+      en: ['grocery store', 'grocery', 'groceries', 'market'],
+      'pt-PT': ['mercearia', 'hipermercado', 'mercado'],
     },
   },
   {

@@ -1,4 +1,5 @@
 import { COPY, __getCopyLanguageForTests, setCopyLanguage, countWord } from '../../src/constants/copy';
+import { POI_CATALOG, type PoiType } from '../../src/types';
 
 describe('COPY language switching', () => {
   beforeEach(() => {
@@ -89,9 +90,8 @@ describe('COPY — pt-PT localized count strings', () => {
     expect(COPY.today.leftCount(4)).toBe('Faltam 4');
     expect(COPY.today.nearbyCount(1)).toBe('1 Local');
     expect(COPY.today.nearbyCount(3)).toBe('3 Locais');
-    expect(COPY.nearbyCard.headerLabel).toBe('Na proximidade');
-    expect(COPY.nearbyCard.placesCount(1)).toBe('1 Local');
-    expect(COPY.nearbyCard.placesCount(2)).toBe('2 Locais');
+    expect(COPY.nearbyCard.headerLabel).toBe('Perto');
+    expect(COPY.nearbyCard.headerNowLabel).toBe('Perto · agora');
     expect(COPY.nearbyCard.openInMaps).toBe('Abrir no mapa');
     expect(COPY.nearbyCard.openInMapsA11y('Continente')).toBe('Continente: abrir no mapa');
     expect(COPY.nearbyCard.tryAnotherPlace).toBe('Tentar outro local');
@@ -109,6 +109,44 @@ describe('COPY — pt-PT localized count strings', () => {
     expect(COPY.achievements.catalogue.firstBrushLabel).toBe('Primeira pincelada');
     expect(COPY.achievements.catalogue.firstBrushCondition).toBe('Trata da tua primeira tarefa');
     expect(COPY.achievements.catalogue.explorerCondition).toBe('Trata de 10 tarefas ligadas a um sítio');
+  });
+});
+
+describe('COPY — wording around places, location and alerts (KAN-642)', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  const title = (type: string) =>
+    COPY.notification.proximityTitle(type, COPY.poiCatalogSingular[type] ?? COPY.poiCatalog[type as PoiType]);
+
+  it('writes the alert as a sentence, or with a colon where the word needs one', () => {
+    expect(title('pharmacy')).toBe("You're near a pharmacy");
+    expect(title('atm')).toBe("You're near an ATM");
+    expect(title('amusement_park')).toBe("You're near an amusement park");
+    expect(title('historical_landmark')).toBe("You're near a landmark");
+    expect(title('gas')).toBe("You're near: Gas");
+    setCopyLanguage('pt-PT');
+    expect(title('pharmacy')).toBe('Estás perto de uma farmácia');
+    expect(title('supermarket')).toBe('Estás perto de um supermercado');
+    expect(title('historical_landmark')).toBe('Estás perto de um ponto de interesse');
+    expect(title('gas')).toBe('Estás perto de: Combustível');
+  });
+
+  // A new place type lands here: add it to EN_NO_ARTICLE or PT_ARTICLE in
+  // copy.ts, or confirm that the colon form is right for it.
+  it.each(['en', 'pt-PT'] as const)('reads the same for every place type until someone decides otherwise (%s)', language => {
+    setCopyLanguage(language);
+    expect(POI_CATALOG.map(({ type }) => title(type))).toMatchSnapshot();
+  });
+
+  it('says what the list and the settings are, to the user', () => {
+    expect(COPY.today.sectionTitlePrefix).toBe('WHAT YOU NEED');
+    expect(COPY.notificationPreferences.sectionWhenOut).toBe("When you're out");
+    expect(COPY.locationBlocked.title).toBe("I can't see where you are");
+    setCopyLanguage('pt-PT');
+    expect(COPY.today.sectionTitlePrefix).toBe('DO QUE PRECISAS');
+    expect(COPY.notificationPreferences.sectionWhenOut).toBe('Quando estás fora');
+    expect(COPY.locationBlocked.title).toBe('Não consigo ver onde estás');
+    expect(COPY.clusterRow.nearestA11y('Farmácia', '300 m')).toBe('Mais perto: farmácia, cerca de 300 m. Abrir no mapa.');
   });
 });
 

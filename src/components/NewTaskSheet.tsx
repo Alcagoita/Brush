@@ -28,6 +28,7 @@ import {
   FlatList,
   KeyboardAvoidingView,
   PanResponder,
+  PixelRatio,
   Platform,
   Pressable,
   ScrollView,
@@ -81,7 +82,8 @@ function gymAnswered(poi: string | null, choice: 'any' | 'chain' | 'name', name:
 
 const SCREEN_H = Dimensions.get('window').height;
 
-const POI_TILE_WIDTH = 72;
+// Fits "Supermercado", the row's longest label, at the phone's text size (KAN-642).
+const POI_TILE_WIDTH = Math.round(88 * Math.max(1, PixelRatio.getFontScale()));
 
 /** Debounce before running POI inference on the title (KAN-232) — the rule
  *  pass is cheap but the TFLite fallback isn't, so we don't run either on

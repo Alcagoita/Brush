@@ -329,5 +329,5 @@ it('offers shared item alternatives with neither selected', async () => {
   renderScreen();
   await waitFor(() => expect(screen.getByText('Bakery')).toBeTruthy());
   expect(screen.getByRole('radio', { name: 'Bakery', selected: false })).toBeTruthy();
-  expect(screen.getByRole('radio', { name: 'Market', selected: false })).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'Supermarket', selected: false })).toBeTruthy();
 });
