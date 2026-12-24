@@ -42,8 +42,6 @@ describe('COPY — notification preferences', () => {
       'sectionFromPeople',
       'proximityLabel',
       'proximitySublabel',
-      'exitPromptLabel',
-      'exitPromptSublabel',
       'eodLabel',
       'eodSublabel',
       'reminderTimeLabel',

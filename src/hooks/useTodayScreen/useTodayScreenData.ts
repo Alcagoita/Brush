@@ -36,7 +36,7 @@ import { getMallSnapshot } from '../../services/mallSnapshots';
 import { getIncomingSharedTasks } from '../../services/sharing';
 import { setHomeLocation } from '../../services/home';
 import { updateNotifNearbyEnabled, updateProximityPoiPreferences, setActiveTrips, setMallSnapshot as setProximityMallSnapshot } from '../../services/proximity';
-import { updateExitPromptPref } from '../../services/proximity';
+import { onBrushedFromNotification } from '../../services/brushSignal';
 import { syncTasksToWatch } from '../../services/wearSync';
 import type { Category, MallSnapshot, SharedTask, Task, Trip } from '../../types';
 import { todayISO } from '../../utils/date';
@@ -230,7 +230,6 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           setProximityMallSnapshot(bootData.mallSnapshot);
           setHomeLocation(bootData.userData?.home ?? null);
           updateNotifNearbyEnabled(bootData.userPrefs.notif_nearby_enabled ?? true);
-          updateExitPromptPref(bootData.userPrefs.exitPrompt ?? true);
           updateProximityPoiPreferences(bootData.poiPrefsMap);
           setIsLoading(false);
         }
@@ -267,7 +266,6 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
             // notification stays off. With no saved copy, hold both until the
             // server answers.
             updateNotifNearbyEnabled(prefs ? prefs.notif_nearby_enabled ?? true : false);
-            updateExitPromptPref(prefs ? prefs.exitPrompt ?? true : false);
             if (prefs) { settingsKnownRef.current.prefs = true; }
             shown = byId(saved);
             latestTasksRef.current = saved;
@@ -378,7 +376,6 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       if (userData === undefined && !settingsKnownRef.current.user) { setWifiOnlyDownloads(true); }
       if (userPrefs === undefined && !settingsKnownRef.current.prefs) {
         updateNotifNearbyEnabled(false);
-        updateExitPromptPref(false);
       }
 
       if (userData !== undefined) {
@@ -396,7 +393,6 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       if (userPrefs !== undefined) {
         settingsKnownRef.current.prefs = true;
         updateNotifNearbyEnabled(userPrefs.notif_nearby_enabled ?? true);
-        updateExitPromptPref(userPrefs.exitPrompt ?? true);
       }
 
       if (poiPrefsMapResult.status === 'fulfilled') {
@@ -462,6 +458,11 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     });
     return () => subscription.remove();
   }, [uid, ensureCurrentDayForLifecycle]);
+
+  // KAN-648 — a task marked done from its notification is done here too.
+  useEffect(() => onBrushedFromNotification(taskId => {
+    setTasks(prev => prev.map(t => t.id === taskId ? { ...t, done: true } : t));
+  }), []);
 
   // ── Wear OS sync (KAN-35) ──────────────────────────────────────────────────
 

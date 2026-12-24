@@ -181,6 +181,12 @@ export async function getTask(uid: string, taskId: string): Promise<Task | null>
   return snap.exists() ? ({ id: snap.id, ...(snap.data() as Omit<Task, 'id'>) }) : null;
 }
 
+/** The phone's own copy, without waiting for the server. Throws when it has none. */
+export async function getSavedTask(uid: string, taskId: string): Promise<Task | null> {
+  const snap = await getDocFromCache(taskRef(uid, taskId));
+  return snap.exists() ? ({ id: snap.id, ...(snap.data() as Omit<Task, 'id'>) }) : null;
+}
+
 /**
  * Persist a deliberate response to a dated-task handoff. updateDoc is used
  * intentionally: normal Firestore writes are queued by the SDK while offline,
@@ -420,8 +426,7 @@ export async function markPoiAlertSeen(
 
 /**
  * Mark ALL undone tasks of a given POI type as having seen a proximity alert
- * today (KAN-142). Ensures at most one notification fires per POI type per day,
- * even when multiple tasks share the same type.
+ * today (KAN-142). The date records that each has been named before (KAN-648).
  */
 export async function markAllPoiAlertsSeen(
   uid: string,
@@ -433,19 +438,6 @@ export async function markAllPoiAlertsSeen(
   await commitInChunks(taskIds, (batch, id) => {
     batch.update(taskRef(uid, id), { poiAlertSeenDate: date });
   });
-}
-
-/**
- * Record that a geofence-exit prompt was shown for `taskId` on `date`.
- * Updates `exitPromptSeenDate` to suppress repeat exit prompts on the same
- * day (KAN-119).
- */
-export async function markExitPromptSeen(
-  uid: string,
-  taskId: string,
-  date: string,
-): Promise<void> {
-  await updateDoc(taskRef(uid, taskId), { exitPromptSeenDate: date });
 }
 
 /**

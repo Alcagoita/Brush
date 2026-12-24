@@ -97,7 +97,6 @@ jest.mock('react-native', () => ({
 jest.mock('../../src/services/firestore', () => ({
   markAllPoiAlertsSeen: jest.fn().mockResolvedValue(undefined),
   markPoiAlertSeen:     jest.fn().mockResolvedValue(undefined),
-  markExitPromptSeen:   jest.fn().mockResolvedValue(undefined),
 }));
 
 const mockGetPosition = jest.fn();
@@ -110,9 +109,7 @@ jest.mock('../../src/services/geolocation', () => ({
   requestLocationPermission: jest.fn().mockResolvedValue('granted'),
 }));
 
-const mockFireExitPrompt = jest.fn().mockResolvedValue(undefined);
 jest.mock('../../src/services/notifications', () => ({
-  fireExitPrompt: (...args: unknown[]) => mockFireExitPrompt(...args),
 }));
 
 jest.mock('../../src/config/keys', () => ({
@@ -204,9 +201,8 @@ import {
   setPlaceContextTap,
   setNavigateToTripPlanner,
   updateNotifNearbyEnabled,
-  buildGeofenceId,
-  __setGeofenceEntryTime,
 } from '../../src/services/proximity';
+import { saveToldAlerts } from '../../src/services/proximitySnapshot';
 import type { Task, Trip, MallSnapshot } from '../../src/types';
 import type { NearbyPlace } from '../../src/services/maps';
 import NetInfo from '@react-native-community/netinfo';
@@ -930,19 +926,6 @@ describe('inside a shopping centre: no alerts (KAN-515)', () => {
     expect(mockDisplayNotification).not.toHaveBeenCalled();
   });
 
-  it('sends no "Did you get it?" prompt inside a centre, even with a long dwell already counted', async () => {
-    goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
-    mockQueryHabitatCache.mockReturnValue({ atm: [cachedPlace()] });
-    mockUpdateCentreContext.mockReturnValue(COLOMBO);
-    __setGeofenceEntryTime(buildGeofenceId('atm', 'hp_cached_1'), Date.now() - 60 * 60 * 1_000);
-
-    await runProximitySearch('uid-1', [makeTask()], jest.fn());
-    await flushAsync();
-
-    expect(mockFireExitPrompt).not.toHaveBeenCalled();
-  });
-
   it('alerts again for the first real nearby place after walking out', async () => {
     goOffline();
     mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
@@ -974,30 +957,13 @@ describe('inside a shopping centre: no alerts (KAN-515)', () => {
     expect(mockDisplayNotification).toHaveBeenCalledTimes(1);
 
     await tickAt(true);
+    // Saved at once: a restart must not bring the outdoor record back.
+    expect((saveToldAlerts as jest.Mock).mock.calls.at(-1)[1].places).toEqual([]);
     await tickAt(false);
 
     expect(mockDisplayNotification).toHaveBeenCalledTimes(2);
   });
 
-  it('drops an outdoor dwell clock on an inside tick that ends early, so leaving fires no prompt', async () => {
-    __setGeofenceEntryTime(buildGeofenceId('atm', 'hp_cached_1'), Date.now() - 60 * 60 * 1_000);
-    // Inside, offline, nothing cached here: the tick ends before the hero split.
-    goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
-    mockQueryHabitatCache.mockReturnValue({});
-    mockUpdateCentreContext.mockReturnValue(COLOMBO);
-    await runProximitySearch('uid-1', [makeTask()], jest.fn());
-    await flushAsync();
-
-    goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
-    mockQueryHabitatCache.mockReturnValue({ atm: [cachedPlace()] });
-    mockUpdateCentreContext.mockReturnValue(null);
-    await runProximitySearch('uid-1', [makeTask()], jest.fn());
-    await flushAsync();
-
-    expect(mockFireExitPrompt).not.toHaveBeenCalled();
-  });
 });
 
 describe('inside a shopping centre: one notification per entry (KAN-515)', () => {

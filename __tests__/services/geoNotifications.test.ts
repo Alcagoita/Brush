@@ -61,11 +61,9 @@ jest.mock('react-native', () => ({
 // ─── Firebase / service mocks ─────────────────────────────────────────────────
 
 const mockMarkAllPoiAlertsSeen = jest.fn().mockResolvedValue(undefined);
-const mockMarkExitPromptSeen   = jest.fn().mockResolvedValue(undefined);
 jest.mock('../../src/services/firestore', () => ({
   markAllPoiAlertsSeen: (...args: unknown[]) => mockMarkAllPoiAlertsSeen(...args),
   markPoiAlertSeen:     jest.fn().mockResolvedValue(undefined),
-  markExitPromptSeen:   (...args: unknown[]) => mockMarkExitPromptSeen(...args),
 }));
 
 const mockGetPosition = jest.fn();
@@ -79,9 +77,7 @@ jest.mock('../../src/config/keys', () => ({
   GOOGLE_PLACES_API_KEY: 'TEST_KEY',
 }));
 
-const mockFireExitPrompt = jest.fn().mockResolvedValue(undefined);
 jest.mock('../../src/services/notifications', () => ({
-  fireExitPrompt: (...args: unknown[]) => mockFireExitPrompt(...args),
 }));
 
 jest.mock('../../src/native/WearNotificationModule', () => ({
@@ -136,7 +132,6 @@ import {
   runProximitySearch,
   resetProximityState,
   updateNotifNearbyEnabled,
-  updateExitPromptPref,
   isQuietHours,
   NEARBY_RADIUS,
 } from '../../src/services/proximity';
@@ -202,7 +197,6 @@ describe('geo-triggered notifications', () => {
     mockGetPosition.mockResolvedValue(ORIGIN);
     resetProximityState();
     updateNotifNearbyEnabled(true);
-    updateExitPromptPref(true);
     // Pin the clock to business hours so isQuietHours() never suppresses
     // notifications in tests that don't explicitly test quiet-hours logic.
     jest.spyOn(Date.prototype, 'getHours').mockReturnValue(10);
@@ -250,17 +244,6 @@ describe('geo-triggered notifications', () => {
     expect(mockDisplayNotification).not.toHaveBeenCalled();
   });
 
-  // ── Suppression: seen today ─────────────────────────────────────────────────
-
-  it('does NOT fire when poiAlertSeenDate equals today', async () => {
-    const today = new Date().toISOString().split('T')[0];
-    mockPlacesResponse([ATM_NEARBY]);
-
-    await runProximitySearch('uid-1', [makeTask({ poiAlertSeenDate: today })], jest.fn());
-    await flushAsync();
-
-    expect(mockDisplayNotification).not.toHaveBeenCalled();
-  });
 
   // ── markAllPoiAlertsSeen ────────────────────────────────────────────────────
 
@@ -419,166 +402,4 @@ describe('geo-triggered notifications', () => {
   // zone — no stricter check) fires the prompt directly, with no "left the
   // area" transition required.
 
-  describe('exit-prompt dwell detection', () => {
-    const T0 = 1_800_000_000_000; // arbitrary fixed epoch ms
-
-    afterEach(() => {
-      jest.restoreAllMocks();
-    });
-
-    it('does not fire before 5 minutes have passed, even while still close', async () => {
-      jest.spyOn(Date, 'now').mockReturnValue(T0);
-      mockPlacesResponse([ATM_NEARBY]); // ~30 m — inside the hero zone
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-
-      jest.spyOn(Date, 'now').mockReturnValue(T0 + 2 * 60 * 1000); // +2 min, still close
-      mockPlacesResponse([ATM_NEARBY]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-      await flushAsync();
-
-      expect(mockFireExitPrompt).not.toHaveBeenCalled();
-    });
-
-    it('fires once 5+ minutes have passed and the place is still roughly nearby', async () => {
-      jest.spyOn(Date, 'now').mockReturnValue(T0);
-      mockPlacesResponse([ATM_NEARBY]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-
-      jest.spyOn(Date, 'now').mockReturnValue(T0 + 6 * 60 * 1000);
-      mockPlacesResponse([ATM_NEARBY]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-      await flushAsync();
-
-      expect(mockFireExitPrompt).toHaveBeenCalledTimes(1);
-      const [opts] = mockFireExitPrompt.mock.calls[0];
-      expect(opts.taskId).toBe('task-1');
-      expect(mockMarkExitPromptSeen).toHaveBeenCalledWith('uid-1', 'task-1', expect.any(String));
-    });
-
-    it('does NOT re-check location during the 5-minute window — moving far away mid-window still fires once seen close again after 5 min', async () => {
-      jest.spyOn(Date, 'now').mockReturnValue(T0);
-      mockPlacesResponse([ATM_NEARBY]); // arrival — clock starts
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-
-      // Wanders far away 2 minutes in — must NOT reset the clock.
-      jest.spyOn(Date, 'now').mockReturnValue(T0 + 2 * 60 * 1000);
-      mockPlacesResponse([ATM_FAR]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-      await flushAsync();
-      expect(mockFireExitPrompt).not.toHaveBeenCalled(); // only 2 min elapsed regardless
-
-      // Back close again at +6 min total — clock was never reset, so this
-      // already clears the 5-minute mark and fires.
-      jest.spyOn(Date, 'now').mockReturnValue(T0 + 6 * 60 * 1000);
-      mockPlacesResponse([ATM_NEARBY]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-      await flushAsync();
-
-      expect(mockFireExitPrompt).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not fire at a 5+ minute check tick if the place is not close at that exact moment', async () => {
-      jest.spyOn(Date, 'now').mockReturnValue(T0);
-      mockPlacesResponse([ATM_NEARBY]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-
-      // Past 5 minutes, but far away right now — must not fire this tick.
-      jest.spyOn(Date, 'now').mockReturnValue(T0 + 6 * 60 * 1000);
-      mockPlacesResponse([ATM_FAR]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-      await flushAsync();
-      expect(mockFireExitPrompt).not.toHaveBeenCalled();
-
-      // Back close a minute later — the original clock is still intact
-      // (never reset), so this fires right away.
-      jest.spyOn(Date, 'now').mockReturnValue(T0 + 7 * 60 * 1000);
-      mockPlacesResponse([ATM_NEARBY]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-      await flushAsync();
-
-      expect(mockFireExitPrompt).toHaveBeenCalledTimes(1);
-    });
-
-    it('a POI type disappearing from results mid-window does not reset the clock', async () => {
-      jest.spyOn(Date, 'now').mockReturnValue(T0);
-      mockPlacesResponse([ATM_NEARBY]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-
-      jest.spyOn(Date, 'now').mockReturnValue(T0 + 2 * 60 * 1000);
-      mockPlacesResponse([]); // no ATM results at all this tick
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-
-      jest.spyOn(Date, 'now').mockReturnValue(T0 + 6 * 60 * 1000);
-      mockPlacesResponse([ATM_NEARBY]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-      await flushAsync();
-
-      expect(mockFireExitPrompt).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not refire on every subsequent tick after already firing once', async () => {
-      jest.spyOn(Date, 'now').mockReturnValue(T0);
-      mockPlacesResponse([ATM_NEARBY]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-
-      jest.spyOn(Date, 'now').mockReturnValue(T0 + 6 * 60 * 1000); // fires here
-      mockPlacesResponse([ATM_NEARBY]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-      await flushAsync();
-      expect(mockFireExitPrompt).toHaveBeenCalledTimes(1);
-
-      // One minute later, still there — the clock restarted after firing, so
-      // this must not fire again immediately.
-      jest.spyOn(Date, 'now').mockReturnValue(T0 + 7 * 60 * 1000);
-      mockPlacesResponse([ATM_NEARBY]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-      await flushAsync();
-
-      expect(mockFireExitPrompt).toHaveBeenCalledTimes(1);
-    });
-
-    it('does not track or fire anything while exitPromptEnabled is false', async () => {
-      updateExitPromptPref(false);
-
-      jest.spyOn(Date, 'now').mockReturnValue(T0);
-      mockPlacesResponse([ATM_NEARBY]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-
-      jest.spyOn(Date, 'now').mockReturnValue(T0 + 6 * 60 * 1000);
-      mockPlacesResponse([ATM_NEARBY]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-      await flushAsync();
-
-      expect(mockFireExitPrompt).not.toHaveBeenCalled();
-    });
-
-    it('re-enabling exitPrompt after being off starts a fresh clock, not a stale one', async () => {
-      updateExitPromptPref(false);
-      jest.spyOn(Date, 'now').mockReturnValue(T0);
-      mockPlacesResponse([ATM_NEARBY]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-
-      // Re-enable much later — if a stale dwell timer survived, this tick
-      // would incorrectly look like it already dwelled ≥5 min.
-      updateExitPromptPref(true);
-      jest.spyOn(Date, 'now').mockReturnValue(T0 + 6 * 60 * 1000);
-      mockPlacesResponse([ATM_NEARBY]); // fresh entry recorded now
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-      await flushAsync();
-
-      expect(mockFireExitPrompt).not.toHaveBeenCalled();
-    });
-
-    it('clears tracked dwell state without crashing when there are no undone POI tasks left', async () => {
-      jest.spyOn(Date, 'now').mockReturnValue(T0);
-      mockPlacesResponse([ATM_NEARBY]);
-      await runProximitySearch('uid-1', [makeTask()], jest.fn());
-
-      jest.spyOn(Date, 'now').mockReturnValue(T0 + 6 * 60 * 1000);
-      await expect(runProximitySearch('uid-1', [], jest.fn())).resolves.toBeUndefined();
-      await flushAsync();
-
-      expect(mockFireExitPrompt).not.toHaveBeenCalled();
-    });
-  });
 });

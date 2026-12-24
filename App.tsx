@@ -25,7 +25,7 @@ import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import { navigationRef, navigateTo } from './src/navigation/navigationRef';
 import type { RootStackParamList } from './src/navigation/AppNavigator';
-import { getUser, getSavedUser, markLastOpenedAt, setTaskDone, getUserPreferences, backfillUserDocument } from './src/services/firestore';
+import { getUser, getSavedUser, markLastOpenedAt, backfillUserDocument } from './src/services/firestore';
 import SplashScreen from './src/screens/SplashScreen';
 import AppDialogHost from './src/components/AppDialogHost';
 import { useAppStore } from './src/store/appStore';
@@ -34,13 +34,13 @@ import { subscribeToSharedTaskNotifications } from './src/services/sharing';
 import {
   DATED_TASK_ACTION_FORGET,
   DATED_TASK_ACTION_TOMORROW,
-  EXIT_ACTION_MARK_DONE,
-  registerExitPromptCategory,
+  ACTION_MARK_DONE,
+  registerNotificationCategories,
   cancelRetiredNotifications,
 } from './src/services/notifications';
 import { handleHighAccuracyAction } from './src/services/highAccuracy';
 import { forgetDatedTask, moveDatedTaskToTomorrow } from './src/services/datedTaskHandoff';
-import { updateExitPromptPref } from './src/services/proximity';
+import { brushFromNotification } from './src/services/notificationBrush';
 import notifeeApp, { AndroidImportance as AppAndroidImportance } from '@notifee/react-native';
 import ShareMenu from 'react-native-share-menu';
 
@@ -241,18 +241,18 @@ function AppShell() {
   // Notifee foreground press + action handler (KAN-28 / KAN-103 / KAN-119).
   // Navigates to the screen specified in data.screen, forwarding any extra
   // params (e.g. challengeId for ChallengeDetail).
-  // Also handles the "Yes, brushed ✓" quick-action from the exit prompt.
+  // Also handles "Already done" on a nearby alert.
   useEffect(() => {
     return notifee.onForegroundEvent(({ type, detail }) => {
       const data = detail.notification?.data ?? {};
       if (type === EventType.ACTION_PRESS) {
         handleHighAccuracyAction(detail.pressAction?.id, data.uid, displayUser?.uid)
           .catch(err => console.warn('[App] high accuracy action failed', err));
-        // Exit prompt quick-action: mark task done directly from notification.
-        if (detail.pressAction?.id === EXIT_ACTION_MARK_DONE && data.taskId && displayUser) {
-          const logFailure = (err: unknown) => console.warn('[App] exit action: failed to mark task done', err);
-          setTaskDone(displayUser.uid, data.taskId as string, true)
-            .then(({ synced }) => synced.catch(logFailure), logFailure);
+        // "Already done" on a nearby alert (KAN-648).
+        if (detail.pressAction?.id === ACTION_MARK_DONE && data.taskId && displayUser &&
+            (!data.uid || data.uid === displayUser.uid)) {
+          brushFromNotification(displayUser.uid, data.taskId as string, detail.notification?.id)
+            .catch(err => console.warn('[App] mark-done action failed', err));
         }
         if (
           displayUser &&
@@ -284,24 +284,11 @@ function AppShell() {
     });
   }, [displayUser]);
 
-  // Fetch exitPrompt preference once on login and propagate to the proximity engine.
+  // Register iOS notification categories once at startup.
+  // Idempotent — safe to call on every launch.
   useEffect(() => {
-    if (!displayUser) { return; }
-    let cancelled = false;
-    const activeUid = displayUser.uid;
-    getUserPreferences(activeUid).then(prefs => {
-      if (cancelled) { return; }
-      const enabled = prefs.exitPrompt ?? true;
-      updateExitPromptPref(enabled);
-    }).catch(() => {});
-    return () => { cancelled = true; };
-  }, [displayUser]);
-
-  // Register iOS notification categories once at startup (KAN-119).
-  // Idempotent — safe to call on every launch. Must run before any exit prompt fires.
-  useEffect(() => {
-    registerExitPromptCategory().catch(err =>
-      console.warn('[App] registerExitPromptCategory failed', err),
+    registerNotificationCategories().catch(err =>
+      console.warn('[App] registerNotificationCategories failed', err),
     );
   }, []);
 

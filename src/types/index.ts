@@ -396,15 +396,10 @@ export interface Task {
    */
   outingId?: string;
   /**
-   * The date (YYYY-MM-DD) on which a geofence-entry notification was last
-   * fired for this task. Suppresses repeat alerts on the same day (KAN-24).
+   * The date (YYYY-MM-DD) a nearby alert last named this task. Set at all
+   * means it has been named before (KAN-648).
    */
   poiAlertSeenDate?: string;
-  /**
-   * The date (YYYY-MM-DD) on which a geofence-exit prompt was last fired for
-   * this task. Suppresses repeat exit prompts on the same day (KAN-119).
-   */
-  exitPromptSeenDate?: string;
   createdAt: FirebaseFirestoreTypes.Timestamp;
   completedAt?: FirebaseFirestoreTypes.Timestamp;
   /**
@@ -829,7 +824,7 @@ export function isPoiApiServableType(poiType: string): boolean {
  *
  * One authority, because two consumers decide the same thing with it and
  * must never drift apart (KAN-419): `proximity.ts` picks the hero POI type,
- * fires the notification and records the exit prompt; `NearbyCard` decides
+ * fires the notification and remembers what it told; `NearbyCard` decides
  * which tasks render as hero cards. The card ORs its own distance filter
  * with the engine's verdict — `heroEntries.length > 0 || nearbyPoiType !==
  * null` — so a divergence is incoherent either way round: a wider card
@@ -1086,8 +1081,7 @@ export interface PointsHistoryEntry {
  */
 export interface UserPreferences {
   // ── Three notification channels (KAN-303) ──
-  // "When I'm out": proximity alerts (notif_nearby_enabled) + the exit prompt.
-  exitPrompt:               boolean;                             // KAN-119
+  // "When I'm out": proximity alerts (notif_nearby_enabled).
   /** Whether to fire local proximity alerts when near a POI type with pending tasks. KAN-142. */
   notif_nearby_enabled:     boolean;
   // "Daily": the morning check-in, with its user-set reminder time.
@@ -1114,7 +1108,6 @@ export const DEFAULT_USER_PREFERENCES: Omit<
   | 'lastOpenedAt'
   | 'lastFriendNudgeFrom'
 > = {
-  exitPrompt:            true,
   notif_nearby_enabled:  true,
   eodReminder:           { enabled: true, time: '08:00' },
   sharedTasks:           true,
