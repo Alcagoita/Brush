@@ -16,11 +16,15 @@ export function toDateString(value: string): DateString {
 // ─── User ─────────────────────────────────────────────────────────────────────
 
 /** /users/{uid} */
+export type ThemeMode = 'system' | 'light' | 'dark';
+
 export interface User {
   uid: string;
   email: string;
   displayName: string;
   darkMode: boolean;
+  /** KAN-665: absent means 'system', unless `darkMode` is true (chosen before the choice existed). */
+  themeMode?: ThemeMode;
   /** UI language (KAN-252) — defaults to the device's system language until
    *  explicitly set. 'en' | 'pt-PT' (never pt-BR). */
   language?: 'en' | 'pt-PT';

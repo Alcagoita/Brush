@@ -63,6 +63,7 @@ import { showDialog } from '../services/dialog';
 import { setWifiOnlyDownloads } from '../services/habitatCache';
 import { resolvePlaceNameCountry } from '../services/placeNameCountry';
 import { NATIVE_CHOICE, SOURCE_CHOICE, defaultPlaceNameChoice, placeNameOptions } from '../services/poiName';
+import type { ThemeMode } from '../types';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const APP_VERSION: string = require('../../package.json').version;
@@ -242,22 +243,32 @@ function languageLabel(lang: SupportedLanguage): string {
   return lang === 'pt-PT' ? COPY.settings.languagePortuguese : COPY.settings.languageEnglish;
 }
 
-// ─── Language picker sheet ────────────────────────────────────────────────────
+// ─── Choice sheet (language, theme) ───────────────────────────────────────────
 //
 // A native system alert has OS chrome that never matches the app's own theme
 // (radius, palette, typography) — this is a themed bottom sheet instead,
 // styled the same way as the rest of Settings (card + row + divider).
 
-interface LanguagePickerSheetProps {
+interface ChoiceSheetProps<T extends string> {
   visible:  boolean;
-  current:  SupportedLanguage;
-  onSelect: (lang: SupportedLanguage) => void;
+  title:    string;
+  options:  readonly T[];
+  labelFor: (option: T) => string;
+  current:  T;
+  onSelect: (option: T) => void;
   onClose:  () => void;
 }
 
-const LANGUAGE_OPTIONS: SupportedLanguage[] = ['en', 'pt-PT'];
+const LANGUAGE_OPTIONS: readonly SupportedLanguage[] = ['en', 'pt-PT'];
+const THEME_OPTIONS: readonly ThemeMode[] = ['system', 'light', 'dark'];
 
-function LanguagePickerSheet({ visible, current, onSelect, onClose }: LanguagePickerSheetProps) {
+/** Reads COPY live, as languageLabel does. */
+function themeLabel(mode: ThemeMode): string {
+  if (mode === 'system') { return COPY.settings.themeSystem; }
+  return mode === 'light' ? COPY.settings.themeLight : COPY.settings.themeDark;
+}
+
+function ChoiceSheet<T extends string>({ visible, title, options, labelFor, current, onSelect, onClose }: ChoiceSheetProps<T>) {
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
 
@@ -271,26 +282,24 @@ function LanguagePickerSheet({ visible, current, onSelect, onClose }: LanguagePi
       />
       <View style={[s.sheetWrap, { paddingBottom: insets.bottom + 12 }]}>
         <View style={[s.sheetCard, { backgroundColor: palette.surface }]}>
-          <Text style={[s.sheetTitle, { color: palette.muted }]}>
-            {COPY.settings.languageSheetTitle}
-          </Text>
+          <Text style={[s.sheetTitle, { color: palette.muted }]}>{title}</Text>
           <View accessibilityRole="radiogroup">
-            {LANGUAGE_OPTIONS.map((lang, idx) => {
-              const selected = lang === current;
+            {options.map((option, idx) => {
+              const selected = option === current;
               return (
-                <React.Fragment key={lang}>
+                <React.Fragment key={option}>
                   <Pressable
                     style={({ pressed }) => [s.row, pressed && { opacity: 0.6 }]}
-                    onPress={() => onSelect(lang)}
+                    onPress={() => onSelect(option)}
                     accessibilityRole="radio"
                     accessibilityState={{ selected }}
-                    accessibilityLabel={languageLabel(lang)}>
+                    accessibilityLabel={labelFor(option)}>
                     <Text style={[s.rowLabel, { color: palette.text, flex: 1 }]}>
-                      {languageLabel(lang)}
+                      {labelFor(option)}
                     </Text>
                     {selected && <CheckIcon color={palette.accent} size={18} />}
                   </Pressable>
-                  {idx < LANGUAGE_OPTIONS.length - 1 && (
+                  {idx < options.length - 1 && (
                     <View style={[s.divider, { backgroundColor: palette.line, marginLeft: 16 }]} />
                   )}
                 </React.Fragment>
@@ -378,7 +387,7 @@ function PlaceNamePickerSheet({ visible, current, languages, onSelect, onClose }
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function SettingsScreen() {
-  const { palette, dark, setDark, language, setLanguage, placeNameChoices, setPlaceNameChoice } = useTheme();
+  const { palette, dark, themeMode, setThemeMode, language, setLanguage, placeNameChoices, setPlaceNameChoice } = useTheme();
   const navigation = useNavigation<Nav>();
   const insets     = useSafeAreaInsets();
 
@@ -409,10 +418,12 @@ export default function SettingsScreen() {
     getUser(uid).then(u => setHomeAddress(u?.home?.address ?? null)).catch(() => {});
   }, [uid]));
 
-  const handleDarkToggle = useCallback((value: boolean) => {
-    setDark(value);
-    logTap('settings_theme_toggle', { dark: value });
-  }, [setDark]);
+  const [themeSheetOpen, setThemeSheetOpen] = useState(false);
+  const handleThemeSelect = useCallback((value: ThemeMode) => {
+    setThemeMode(value);
+    logTap('settings_theme_toggle', { mode: value });
+    setThemeSheetOpen(false);
+  }, [setThemeMode]);
 
   const [languageSheetOpen, setLanguageSheetOpen] = useState(false);
   const [placeNameSheetOpen, setPlaceNameSheetOpen] = useState(false);
@@ -565,16 +576,10 @@ export default function SettingsScreen() {
         <Section title={COPY.settings.sectionAppearance}>
           <SettingsRow
             Icon={AppearanceIcon}
-            label={COPY.settings.darkMode}
-            trailing={
-              <Switch
-                value={dark}
-                onValueChange={handleDarkToggle}
-                trackColor={{ false: palette.surface2, true: palette.accent }}
-                thumbColor={palette.bg}
-                accessibilityLabel={COPY.settings.darkModeToggleA11y}
-              />
-            }
+            label={COPY.settings.themeRowLabel}
+            sublabel={themeLabel(themeMode)}
+            onPress={() => setThemeSheetOpen(true)}
+            accessibilityLabel={COPY.settings.themeRowLabel}
           />
           <SettingsRow
             Icon={GlobeIcon}
@@ -684,8 +689,20 @@ export default function SettingsScreen() {
         </Text>
       </ScrollView>
 
-      <LanguagePickerSheet
+      <ChoiceSheet
+        visible={themeSheetOpen}
+        title={COPY.settings.themeSheetTitle}
+        options={THEME_OPTIONS}
+        labelFor={themeLabel}
+        current={themeMode}
+        onSelect={handleThemeSelect}
+        onClose={() => setThemeSheetOpen(false)}
+      />
+      <ChoiceSheet
         visible={languageSheetOpen}
+        title={COPY.settings.languageSheetTitle}
+        options={LANGUAGE_OPTIONS}
+        labelFor={languageLabel}
         current={language}
         onSelect={handleLanguageSelect}
         onClose={() => setLanguageSheetOpen(false)}
