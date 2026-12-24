@@ -231,14 +231,17 @@ export async function inferPoiForQuickAdd(title: string): Promise<PoiResolution 
   // once this broad type is selected.
   if (findBrandInText('store', title)) { return 'store'; }
 
+  // The carousel is curated. A dictionary match can name any catalogue
+  // destination, including places without a tile (e.g. "go to a museum").
+  if (rule && isCatalogPoiType(rule)) { return rule; }
+
   const localSuggestion = searchPlaceTypesLocal(title)[0]?.type ?? null;
   if (localSuggestion) {
     return isQuickAddSuggestion(localSuggestion) ? localSuggestion : null;
   }
 
   if (inferStoreSubtypeForPoiInference(title)) { return 'store'; }
-
-  if (rule) { return isQuickAddSuggestion(rule) ? rule : null; }
+  if (rule) { return null; }
 
   const classification = await classifyPoi(title, 'en');
   return isQuickAddSuggestion(classification) ? classification : null;
@@ -255,7 +258,6 @@ export function getUnsuggestedPoiInferenceTypes(): string[] {
   ]);
 
   return Array.from(inferredTypes)
-    .filter(isQuickActionablePoiType)
     .filter(type => !isSuggestedPoiType(type))
     .sort();
 }

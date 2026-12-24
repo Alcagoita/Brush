@@ -59,7 +59,7 @@ import {
   __resetModelForTests,
 } from '../../src/services/poiLlm';
 import { inferPoiFromRules, registerLearnedKeyword, clearLearnedKeywords } from '../../src/services/poiInference';
-import { isQuickActionablePoiType } from '../../src/types';
+import { POI_CATALOG } from '../../src/types';
 import { setCopyLanguage } from '../../src/constants/copy';
 import { searchPlaceTypesLocal } from '../../src/services/poiTypeCache';
 import labels from '../../assets/poi-model/labels.json';
@@ -185,17 +185,116 @@ describe('classifyPoi', () => {
 // ─── inferPoiForQuickAdd (KAN-232) ─────────────────────────────────────────────
 
 describe('inferPoiForQuickAdd', () => {
+  // Independent of the dictionary so removing a term cannot remove its test.
+  const examples: Record<string, [string, string]> = {
+    viewpoint: ['Visit the viewpoint', 'Ir ao miradouro'],
+    waterfall: ['Walk to the waterfall', 'Visitar a cascata'],
+    river: ['Walk along the river', 'Passear junto ao rio'],
+    mountain: ['Climb the mountain', 'Subir à montanha'],
+    lake: ['Swim in the lake', 'Nadar no lago'],
+    island: ['Explore the island', 'Visitar a ilha'],
+    surf_spot: ['Go surfing', 'Fazer surf'],
+    hot_spring: ['Visit the thermal baths', 'Ir às termas'],
+    nature_preserve: ['Visit the nature reserve', 'Visitar a reserva natural'],
+    plaza: ['Meet in the town square', 'Encontrar na praça'],
+    bridge: ['Cross the bridge', 'Atravessar a ponte'],
+    lighthouse: ['Visit the lighthouse', 'Visitar o farol'],
+    marina: ['Meet at the marina', 'Ir à marina'],
+    theatre: ['See a play', 'Ver uma peça de teatro'],
+    music_venue: ['Go to the concert hall', 'Ir à sala de espetáculos'],
+    amusement_park: ['Ride the roller coaster', 'Andar na montanha-russa'],
+    aquarium: ['Visit the aquarium', 'Ir ao aquário'],
+    art_gallery: ['Visit the art gallery', 'Visitar a galeria de arte'],
+    beach: ['Go to the beach', 'Ir à praia'],
+    botanical_garden: ['Visit the botanical garden', 'Visitar o jardim botânico'],
+    bowling_alley: ['Go bowling', 'Jogar bowling'],
+    brewery: ['Tour the brewery', 'Visitar a fábrica de cerveja'],
+    campground: ['Find a campsite', 'Ir acampar'],
+    casino: ['Go to the casino', 'Ir ao casino'],
+    cemetery: ['Visit the cemetery', 'Ir ao cemitério'],
+    church: ['Go to church', 'Ir à igreja'],
+    community_center: ['Visit the community centre', 'Ir ao centro comunitário'],
+    cultural_center: ['Visit the cultural centre', 'Ir ao centro cultural'],
+    golf_course: ['Play golf', 'Jogar golfe'],
+    hiking_area: ['Go hiking', 'Fazer um trilho'],
+    historical_landmark: ['Visit the monument', 'Visitar o monumento'],
+    heritage_landmark: ['Visit historic sites', 'Visitar locais históricos'],
+    mosque: ['Visit the mosque', 'Visitar a mesquita'],
+    museum: ['Go to a museum', 'Ir a um museu'],
+    night_club: ['Go clubbing', 'Ir à discoteca'],
+    rv_park: ['Find an RV park', 'Ir ao parque de autocaravanas'],
+    spa: ['Go to a spa', 'Ir a um spa'],
+    stadium: ['Visit the stadium', 'Ir ao estádio'],
+    synagogue: ['Visit the synagogue', 'Visitar a sinagoga'],
+    tennis_court: ['Play tennis', 'Jogar ténis'],
+    tourist_attraction: ['Visit a tourist attraction', 'Visitar um ponto de interesse'],
+    water_park: ['Go to a water park', 'Ir ao parque aquático'],
+    winery: ['Tour the winery', 'Visitar a adega'],
+    zoo: ['Go to the zoo', 'Ir ao jardim zoológico'],
+    supermarket: ['Go to a supermarket', 'Ir ao supermercado'],
+    mini_market: ['Stop at the mini-market', 'Passar no minimercado'],
+    pharmacy: ['Pick up my prescription', 'Ir à farmácia'],
+    atm: ['Withdraw cash', 'Ir ao multibanco'],
+    cafe: ['Grab a coffee', 'Tomar um café'],
+    restaurant: ['Go to a restaurant', 'Ir a um restaurante'],
+    store: ['Go to a store', 'Ir a uma loja'],
+    florist: ['Visit the florist', 'Ir à florista'],
+    bakery: ['Go to the bakery', 'Ir à padaria'],
+    ice_cream: ['Get ice cream', 'Comprar um gelado'],
+    tea: ['Visit a tea room', 'Ir à casa de chá'],
+    juice: ['Go to a juice bar', 'Ir à loja de sumos'],
+    tattoo: ['Get a tattoo', 'Fazer uma tatuagem'],
+    phone_repair: ['Fix my phone', 'Trocar o ecrã do telemóvel'],
+    shoe_repair: ['Visit the cobbler', 'Ir ao sapateiro'],
+    clothing_repair: ['Shorten trousers', 'Fazer bainhas'],
+    locksmith: ['Find a locksmith', 'Duplicar chaves'],
+    lottery: ['Buy a lottery ticket', 'Comprar uma raspadinha'],
+    tobacco: ['Buy rolling tobacco', 'Ir à tabacaria'],
+    luggage_storage: ['Find luggage storage', 'Guardar malas'],
+    butcher: ['Go to the butcher', 'Ir ao talho'],
+    fishmonger: ['Visit the fishmonger', 'Ir à peixaria'],
+    laundry: ['Pick up dry cleaning', 'Ir à lavandaria'],
+    veterinary_care: ['Visit the vet', 'Ir ao veterinário'],
+    car_wash: ['Wash the car', 'Lavar o carro'],
+    car_rental: ['Hire a car', 'Alugar carro'],
+    movie_theater: ['Go to the cinema', 'Ir ao cinema'],
+    yoga_studio: ['Find a yoga studio', 'Ir ao estúdio de ioga'],
+    playground: ['Visit the playground', 'Ir ao parque infantil'],
+    electric_vehicle_charging_station: ['Charge the car', 'Carregar o carro'],
+    haircut: ['Get a haircut', 'Cortar o cabelo'],
+    barber: ['Visit the barber', 'Aparar a barba'],
+    hairdresser: ['Visit the hairdresser', 'Ir ao cabeleireiro'],
+    nail_salon: ['Get gel nails', 'Fazer unhas de gel'],
+    park: ['Walk in the park', 'Ir ao parque'],
+    gym: ['Go to the gym', 'Ir ao ginásio'],
+    bar: ['Meet at the bar', 'Ir ao bar'],
+    library: ['Visit the library', 'Ir à biblioteca'],
+    bank: ['Go to the bank', 'Ir ao banco'],
+    gas: ['Fill up the tank', 'Atestar o carro'],
+    post: ['Go to the post office', 'Ir aos correios'],
+    clinic: ['Visit the clinic', 'Ir à clínica'],
+    salon: ['Go to a beauty salon', 'Ir ao salão'],
+    bus: ['Catch the bus', 'Apanhar o autocarro'],
+    school: ['Pick up kids from school', 'Ir buscar à escola'],
+    currency_exchange: ['Exchange currency', 'Ir à casa de câmbio'],
+    money_transfer: ['Send money', 'Enviar remessa de dinheiro'],
+    financial_service: ['Renew insurance', 'Renovar seguro'],
+    motoring_services: ['Renew driving licence', 'Revalidar a carta de condução'],
+    pet_sitting: ['Find a dog sitter', 'Procurar hotel para cães'],
+    real_estate_agency: ['Meet the estate agent', 'Ir à agência imobiliária'],
+  };
+
+  it.each(POI_CATALOG)('suggests $type in English and Portuguese offline', async ({ type }) => {
+    expect(examples[type]).toBeDefined();
+    for (const title of examples[type]) {
+      expect([title, await inferPoiForQuickAdd(title)]).toEqual([title, type]);
+    }
+    expect(mockLoad).not.toHaveBeenCalled();
+  });
+
   it('keeps static POI inference targets covered by the suggestion dictionary', () => {
     expect(getUnsuggestedPoiInferenceTypes()).toEqual([]);
   });
-
-  it.each(['bank', 'post office', 'clinic', 'bus stop', 'school run'])(
-    'only returns a quick-actionable type for %s',
-    async title => {
-      const result = await inferPoiForQuickAdd(title);
-      expect(result === null || (typeof result === 'string' && isQuickActionablePoiType(result))).toBe(true);
-    },
-  );
 
   it('returns the rule match without calling the LLM classifier', async () => {
     expect(await inferPoiForQuickAdd('pick up prescription')).toBe('pharmacy');
@@ -217,8 +316,8 @@ describe('inferPoiForQuickAdd', () => {
     expect(mockLoad).not.toHaveBeenCalled();
   });
 
-  it('does not use non-quick local suggestions', async () => {
-    expect(await inferPoiForQuickAdd('visit the museum')).toBeNull();
+  it('recognises a named destination outside the carousel', async () => {
+    expect(await inferPoiForQuickAdd('visit the museum')).toBe('museum');
     expect(mockLoad).not.toHaveBeenCalled();
   });
 
@@ -230,17 +329,20 @@ describe('inferPoiForQuickAdd', () => {
   it('uses the new quick POI dictionary entries without calling the LLM classifier', async () => {
     expect(await inferPoiForQuickAdd('buy bread')).toBe('bakery');
     expect(await inferPoiForQuickAdd('buy flowers')).toBe('florist');
-    expect(await inferPoiForQuickAdd('meet for cocktails')).toBe('bar');
+    expect(await inferPoiForQuickAdd('meet for cocktails')).toEqual(['bar', 'restaurant']);
     expect(await inferPoiForQuickAdd('comprar flores')).toBe('florist');
     expect(mockLoad).not.toHaveBeenCalled();
   });
 
   it('keeps restaurant food intent on the broad restaurant type', async () => {
+    expect(await inferPoiForQuickAdd('ir comer sushi')).toBe('restaurant');
     expect(await inferPoiForQuickAdd('go out to sushi')).toBe('restaurant');
     expect(mockLoad).not.toHaveBeenCalled();
   });
 
   it('keeps store subtype intent on the broad store type', async () => {
+    expect(await inferPoiForQuickAdd('comprar ténis')).toBe('store');
+    expect(await inferPoiForQuickAdd('comprar uns ténis')).toBe('store');
     expect(await inferPoiForQuickAdd('buy a t-shirt')).toBe('store');
     expect(await inferPoiForQuickAdd('Buy a new shirt')).toBe('store');
     expect(await inferPoiForQuickAdd('comprar carregador')).toBe('store');
@@ -333,7 +435,7 @@ describe('inferPoiForQuickAdd', () => {
     expect(await inferPoiForQuickAdd(title)).toBe('real_estate_agency');
   });
 
-  // The vet ranks first and has no quick-add tile, so no guess is shown.
+  // The named vet takes precedence over pet sitting, even without a carousel tile.
   it.each([
     'Deixar o cão no veterinário',
     'Deixar o meu gato na veterinária',
@@ -341,7 +443,7 @@ describe('inferPoiForQuickAdd', () => {
     setCopyLanguage('pt-PT');
     try {
       expect(searchPlaceTypesLocal(title)[0]?.type).toBe('veterinary_care');
-      expect(await inferPoiForQuickAdd(title)).toBeNull();
+      expect(await inferPoiForQuickAdd(title)).toBe('veterinary_care');
     } finally {
       setCopyLanguage('en');
     }
