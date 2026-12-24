@@ -46,6 +46,7 @@ jest.mock('../../src/theme', () => ({
   useTheme: () => ({ palette: require('../../src/theme/tokens').lightPalette, dark: false }),
 }));
 
+import { getUserPreferences } from '../../src/services/firestore';
 import { COPY } from '../../src/constants/copy';
 import NotificationPreferencesScreen from '../../src/screens/NotificationPreferencesScreen';
 
@@ -120,8 +121,21 @@ describe('Allow notifications (KAN-656)', () => {
     await open();
     await turn(T.proximityLabel, true);
     expect(mockTurnOn).toHaveBeenCalledTimes(1);
-    expect(mockUpdate).toHaveBeenCalledWith('u1', { notif_nearby_enabled: true });
+    // Already saved as on: nothing to write, so nothing to undo if a write failed.
+    expect(mockUpdate).not.toHaveBeenCalled();
+    expect(mockApply).not.toHaveBeenCalled();
     expect(isOn(T.proximityLabel)).toBe(false);
+  });
+
+  it('saves the choice when it was off, and asks', async () => {
+    mockAllowed.mockResolvedValue(false);
+    mockTurnOn.mockResolvedValue(false);
+    mockUpdate.mockResolvedValue(undefined);
+    (getUserPreferences as jest.Mock).mockResolvedValueOnce({ notif_nearby_enabled: false });
+    await open();
+    await turn(T.proximityLabel, true);
+    expect(mockTurnOn).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).toHaveBeenCalledWith('u1', { notif_nearby_enabled: true });
   });
 
   it('opens the phone settings to turn them off', async () => {

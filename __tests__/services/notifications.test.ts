@@ -27,6 +27,7 @@ import {
   notificationsRefused,
   turnOnNotifications,
   useNotificationPermission,
+  __resetNotificationPermissionForTests,
   CHANNEL_DAY_MORNING,
   DATED_TASK_ACTION_FORGET,
   DATED_TASK_ACTION_TOMORROW,
@@ -48,9 +49,10 @@ const mockRequestPermission          = jest.fn().mockResolvedValue({ authorizati
 const mockGetNotificationSettings  = jest.fn().mockResolvedValue({ authorizationStatus: 0 });
 const mockOpenNotificationSettings = jest.fn().mockResolvedValue(undefined);
 const mockPrompts = new Map<string, unknown>();
+let mockWriteFails = false;
 jest.mock('../../src/services/dayPrompts', () => ({
   readPrompt:  (key: string, fallback: unknown) => (mockPrompts.has(key) ? mockPrompts.get(key) : fallback),
-  writePrompt: (key: string, value: unknown) => { mockPrompts.set(key, value); },
+  writePrompt: (key: string, value: unknown) => { if (!mockWriteFails) { mockPrompts.set(key, value); } },
 }));
 const mockDeleteChannel = jest.fn().mockResolvedValue(undefined);
 const mockGetDisplayedNotifications = jest.fn().mockResolvedValue([]);
@@ -288,6 +290,8 @@ describe('turnOnNotifications (KAN-656)', () => {
   };
   beforeEach(() => {
     mockPrompts.clear();
+    mockWriteFails = false;
+    __resetNotificationPermissionForTests();
     mockRequestPermission.mockClear();
     mockOpenNotificationSettings.mockClear();
     mockGetNotificationSettings.mockResolvedValue({ authorizationStatus: 0 });
@@ -323,6 +327,13 @@ describe('turnOnNotifications (KAN-656)', () => {
     expect(await turnOnNotifications()).toBe(false);
     expect(mockRequestPermission).toHaveBeenCalledTimes(1);
     expect(mockOpenNotificationSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a no for this run when it cannot be written', async () => {
+    mockWriteFails = true;
+    mockRequestPermission.mockResolvedValueOnce({ authorizationStatus: 0 });
+    await turnOnNotifications();
+    expect(notificationsRefused()).toBe(true);
   });
 
   it('counts turning them off later, in the phone settings, as a no', async () => {

@@ -1,5 +1,11 @@
 /** KAN-656 — "Shall I tell you when you're near?": when it shows, and that a no is for good. */
-const mockUpsertUser = jest.fn().mockResolvedValue(undefined);
+const mockSaveNo = jest.fn();
+const mockReadNo = jest.fn();
+const mockPrompts = new Map<string, unknown>();
+jest.mock('../../src/services/dayPrompts', () => ({
+  readPrompt:  (key: string, fallback: unknown) => (mockPrompts.has(key) ? mockPrompts.get(key) : fallback),
+  writePrompt: (key: string, value: unknown) => { mockPrompts.set(key, value); },
+}));
 const mockAllowed = jest.fn();
 const mockTurnOn = jest.fn();
 let mockRefused = false;
@@ -12,7 +18,8 @@ function mockUsePermission() {
   return { allowed, refused: mockRefused };
 }
 jest.mock('../../src/services/firestore', () => ({
-  upsertUser: (...args: unknown[]) => mockUpsertUser(...args),
+  getNotificationRowDeclined: (...args: unknown[]) => mockReadNo(...args),
+  setNotificationRowDeclined: (...args: unknown[]) => mockSaveNo(...args),
 }));
 jest.mock('../../src/services/notifications', () => ({
   notificationsAllowed: async () => { mockTell(await mockAllowed()); },
@@ -30,13 +37,10 @@ import { Platform } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
 import { useNotificationRow } from '../../src/hooks/useNotificationRow';
 import type { FirstSessionState } from '../../src/hooks/useTodayScreen/useFirstSessionGate';
-import type { User } from '../../src/types';
 
 const TODAY = '2026-12-24';
-const seenOn = (day: number, user: Partial<User> = {}): FirstSessionState => ({
-  known: true,
-  isFirstSession: false,
-  user: { firstSessionSeenAt: { toDate: () => new Date(2026, 11, day, 10) }, ...user } as unknown as User,
+const seenOn = (day: number): FirstSessionState => ({
+  known: true, isFirstSession: false, user: null, firstDay: `2026-12-${day}`,
 });
 const READY = { uid: 'u1', firstSession: seenOn(23), today: TODAY, locationAllowed: true, hasPlaceTask: true };
 
@@ -55,6 +59,9 @@ beforeEach(() => {
   mockAllowed.mockResolvedValue(false);
   mockRefused = false;
   mockNudges = true;
+  mockPrompts.clear();
+  mockSaveNo.mockResolvedValue(undefined);
+  mockReadNo.mockResolvedValue(false);
 });
 afterAll(() => Object.defineProperty(Platform, 'OS', { value: realOS, configurable: true }));
 
@@ -64,12 +71,11 @@ describe('useNotificationRow', () => {
   });
 
   it.each<[string, Partial<Input>]>([
-    ['in the first session', { firstSession: { known: true, isFirstSession: true, user: null } }],
+    ['in the first session', { firstSession: { known: true, isFirstSession: true, user: null, firstDay: TODAY } }],
     ['later on the first day', { firstSession: seenOn(24) }],
     ['before the user is read', { firstSession: { known: false, isFirstSession: false, user: null } }],
     ['without location', { locationAllowed: false }],
     ['without an open task that has a place', { hasPlaceTask: false }],
-    ['after a no, on any phone', { firstSession: seenOn(23, { notificationRowDeclined: true }) }],
   ])('stays away %s', async (_when, input) => {
     expect((await row(input)).result.current.row).toBeNull();
   });
@@ -93,7 +99,34 @@ describe('useNotificationRow', () => {
     const { result } = await row();
     act(() => result.current.row!.decline());
     expect(result.current.row).toBeNull();
-    expect(mockUpsertUser).toHaveBeenCalledWith('u1', { notificationRowDeclined: true });
+    expect(mockSaveNo).toHaveBeenCalledWith('u1');
+  });
+
+  it('× holds on this phone even if the account save fails', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockSaveNo.mockRejectedValue(new Error('denied'));
+    const first = await row();
+    await act(async () => first.result.current.row!.decline());
+    first.unmount();
+    expect((await row()).result.current).toEqual({ row: null, off: true });
+  });
+
+  it('stays away when the account cannot say whether there was a no', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockReadNo.mockRejectedValue(new Error('offline'));
+    expect((await row()).result.current).toEqual({ row: null, off: false });
+  });
+
+  it('comes the next day in an app left open since the first', async () => {
+    const firstSession: FirstSessionState = { known: true, isFirstSession: true, user: null, firstDay: TODAY };
+    const { result, rerender } = renderHook(
+      ({ today }: { today: string }) => useNotificationRow({ ...READY, firstSession, today }),
+      { initialProps: { today: TODAY } },
+    );
+    await act(async () => {});
+    expect(result.current.row).toBeNull();
+    rerender({ today: '2026-12-25' });
+    expect(result.current.row).not.toBeNull();
   });
 
   it('a no to the phone question is for good too', async () => {
@@ -101,7 +134,7 @@ describe('useNotificationRow', () => {
     const { result } = await row();
     await act(async () => result.current.row!.accept());
     expect(result.current.row).toBeNull();
-    expect(mockUpsertUser).toHaveBeenCalledWith('u1', { notificationRowDeclined: true });
+    expect(mockSaveNo).toHaveBeenCalledWith('u1');
   });
 
   it('a yes takes the row away and records no refusal', async () => {
@@ -109,7 +142,7 @@ describe('useNotificationRow', () => {
     const { result } = await row();
     await act(async () => result.current.row!.accept());
     expect(result.current.row).toBeNull();
-    expect(mockUpsertUser).not.toHaveBeenCalled();
+    expect(mockSaveNo).not.toHaveBeenCalled();
   });
 
   describe('the mark on the greeting line', () => {
@@ -125,7 +158,10 @@ describe('useNotificationRow', () => {
     });
 
     it('shows after a no on this phone or on another one', async () => {
-      expect((await row({ firstSession: seenOn(23, { notificationRowDeclined: true }) })).result.current.off).toBe(true);
+      mockReadNo.mockResolvedValue(true);
+      expect((await row()).result.current).toEqual({ row: null, off: true });
+      mockPrompts.clear();
+      mockReadNo.mockResolvedValue(false);
       mockRefused = true;
       expect((await row()).result.current.off).toBe(true);
     });

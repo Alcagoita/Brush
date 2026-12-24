@@ -232,9 +232,12 @@ export default function NotificationPreferencesScreen() {
       .catch(err => console.warn('[NotifPrefs] notification permission failed', err));
   }, []);
 
-  /** The choice is saved either way, so it holds once notifications are on. */
-  const askingFirst = (save: (on: boolean) => Promise<void>) => (on: boolean) => {
-    void save(on);
+  /**
+   * The choice is saved either way, so it holds once notifications are on. One
+   * already saved only looks off, so there is nothing to write, or to undo.
+   */
+  const askingFirst = (saved: boolean, save: (on: boolean) => Promise<void>) => (on: boolean) => {
+    if (on !== saved) { void save(on); }
     if (on && !canNotify) { handleAllowedToggle(true); }
   };
 
@@ -329,7 +332,7 @@ export default function NotificationPreferencesScreen() {
             label={COPY.notificationPreferences.proximityLabel}
             sublabel={COPY.notificationPreferences.proximitySublabel}
             value={canNotify && proximityOn}
-            onToggle={askingFirst(handleProximityToggle)}
+            onToggle={askingFirst(proximityOn, handleProximityToggle)}
             isLast
           />
         </Section>
@@ -341,7 +344,7 @@ export default function NotificationPreferencesScreen() {
             label={COPY.notificationPreferences.eodLabel}
             sublabel={COPY.notificationPreferences.eodSublabel}
             value={canNotify && eodEnabled}
-            onToggle={askingFirst(handleEodToggle)}
+            onToggle={askingFirst(eodEnabled, handleEodToggle)}
           />
           <TimePickerRow
             selectedTime={eodTime}
@@ -357,7 +360,7 @@ export default function NotificationPreferencesScreen() {
             label={COPY.notificationPreferences.sharedTasksLabel}
             sublabel={COPY.notificationPreferences.sharedTasksSublabel}
             value={canNotify && sharedTasksOn}
-            onToggle={askingFirst(handleSharedTasksToggle)}
+            onToggle={askingFirst(sharedTasksOn, handleSharedTasksToggle)}
             isLast
           />
         </Section>

@@ -11,24 +11,18 @@
  * row can still come.
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Platform } from 'react-native';
-import { upsertUser } from '../services/firestore';
+import { readPrompt, writePrompt } from '../services/dayPrompts';
+import { getNotificationRowDeclined, setNotificationRowDeclined } from '../services/firestore';
 import { notificationsRefused, turnOnNotifications } from '../services/notifications';
 import { isNotifNearbyEnabled } from '../services/proximity';
-import { localDateISO } from '../utils/date';
 import type { FirstSessionState } from './useTodayScreen/useFirstSessionGate';
 import { useNotificationsAllowed } from './useNotificationsAllowed';
 
 export interface NotificationRow {
   accept: () => void;
   decline: () => void;
-}
-
-/** Whether today is a later day than the first one the user opened Today on. */
-function pastFirstDay({ known, isFirstSession, user }: FirstSessionState, today: string): boolean {
-  if (!known || isFirstSession || !user?.firstSessionSeenAt) { return false; }
-  return localDateISO(user.firstSessionSeenAt.toDate()) < today;
 }
 
 export function useNotificationRow({ uid, firstSession, today, locationAllowed, hasPlaceTask }: {
@@ -40,12 +34,31 @@ export function useNotificationRow({ uid, firstSession, today, locationAllowed, 
   hasPlaceTask: boolean;
 }): { row: NotificationRow | null; off: boolean } {
   const { allowed, refused } = useNotificationsAllowed();
-  const [declinedNow, setDeclinedNow] = useState(false);
+  // On the phone, so a no holds whatever happens to the save, and on the account
+  // for the next phone. Null until the account has answered: no row before that.
+  const key = `notificationRowDeclined:${uid ?? ''}`;
+  const [declined, setDeclined] = useState<boolean | null>(() => (readPrompt(key, false) ? true : null));
+
+  useEffect(() => {
+    if (!uid || allowed !== false || declined != null) { return; }
+    let cancelled = false;
+    getNotificationRowDeclined(uid)
+      .then(saidNoBefore => {
+        if (cancelled) { return; }
+        if (saidNoBefore) { writePrompt(key, true); }
+        setDeclined(saidNoBefore);
+      })
+      .catch(err => console.warn('[useNotificationRow] read failed', err));
+    return () => { cancelled = true; };
+  }, [uid, allowed, declined, key]);
 
   const decline = useCallback(() => {
-    setDeclinedNow(true);
-    if (uid) { upsertUser(uid, { notificationRowDeclined: true }).catch(() => {}); }
-  }, [uid]);
+    setDeclined(true);
+    writePrompt(key, true);
+    if (uid) {
+      setNotificationRowDeclined(uid).catch(err => console.warn('[useNotificationRow] save failed', err));
+    }
+  }, [uid, key]);
 
   const accept = useCallback(() => {
     turnOnNotifications()
@@ -55,10 +68,11 @@ export function useNotificationRow({ uid, firstSession, today, locationAllowed, 
       .catch(err => console.warn('[useNotificationRow] turning on failed', err));
   }, [decline]);
 
-  const saidNo = refused || declinedNow || firstSession.user?.notificationRowDeclined === true;
-  const off = allowed === false && saidNo;
-  const show = Platform.OS === 'android' && !!uid && allowed === false && !saidNo && locationAllowed && hasPlaceTask
-    && pastFirstDay(firstSession, today) && isNotifNearbyEnabled();
+  const { known, firstDay } = firstSession;
+  const pastFirstDay = known && firstDay != null && firstDay < today;
+  const off = allowed === false && (refused || declined === true);
+  const show = Platform.OS === 'android' && !!uid && allowed === false && !refused && declined === false
+    && locationAllowed && hasPlaceTask && pastFirstDay && isNotifNearbyEnabled();
 
   return useMemo(() => ({ row: show ? { accept, decline } : null, off }), [show, off, accept, decline]);
 }

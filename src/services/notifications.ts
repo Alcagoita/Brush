@@ -345,7 +345,7 @@ export async function createDayMorningChannel(): Promise<void> {
 export async function ensureNotificationPermission(): Promise<boolean> {
   const settings = await notifee.requestPermission();
   const allowed = settings.authorizationStatus >= AuthorizationStatus.AUTHORIZED;
-  if (!allowed) { writePrompt(REFUSED_KEY, true); }
+  if (!allowed) { noteRefused(); }
   noteAllowed(allowed);
   return allowed;
 }
@@ -380,7 +380,7 @@ export function useNotificationPermission(): NotificationPermission {
 function noteAllowed(allowed: boolean): void {
   const wereAllowed = readPrompt(WERE_ALLOWED_KEY, false);
   if (allowed && !wereAllowed) { writePrompt(WERE_ALLOWED_KEY, true); }
-  if (!allowed && wereAllowed && !notificationsRefused()) { writePrompt(REFUSED_KEY, true); }
+  if (!allowed && wereAllowed && !notificationsRefused()) { noteRefused(); }
   const refused = notificationsRefused();
   if (permission.allowed === allowed && permission.refused === refused) { return; }
   permission = { allowed, refused };
@@ -397,7 +397,20 @@ export async function notificationsAllowed(): Promise<boolean> {
 
 /** Whether the user said no on this phone. */
 export function notificationsRefused(): boolean {
-  return readPrompt(REFUSED_KEY, false);
+  return refusedNow || readPrompt(REFUSED_KEY, false);
+}
+
+/** Kept in memory too: a no holds for this run even if it can't be written. */
+let refusedNow = false;
+
+function noteRefused(): void {
+  refusedNow = true;
+  writePrompt(REFUSED_KEY, true);
+}
+
+export function __resetNotificationPermissionForTests(): void {
+  refusedNow = false;
+  permission = { allowed: null, refused: false };
 }
 
 /** The phone's own notification settings for Brush. */

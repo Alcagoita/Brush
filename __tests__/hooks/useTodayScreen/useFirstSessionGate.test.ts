@@ -39,7 +39,7 @@ describe('useFirstSessionGate', () => {
   it('returns false and does not write when firstSessionSeenAt is already set', async () => {
     mockGetUser.mockResolvedValue({
       uid: 'u1', email: 'a@b.com', displayName: 'A', darkMode: false,
-      firstSessionSeenAt: { seconds: 1, nanoseconds: 0 },
+      firstSessionSeenAt: { seconds: 1, nanoseconds: 0, toDate: () => new Date(1000) },
     });
 
     const { result } = renderHook(() => useFirstSessionGate('u1'));
@@ -75,12 +75,13 @@ describe('useFirstSessionGate', () => {
 
 describe('useFirstSessionState (KAN-508)', () => {
   it('is unknown until the read answers, then carries the user it read', async () => {
-    mockGetUser.mockResolvedValue({ firstSessionSeenAt: { seconds: 1 }, lanternHintOpens: 2 });
+    mockGetUser.mockResolvedValue({ firstSessionSeenAt: { toDate: () => new Date(2026, 11, 20, 9) }, lanternHintOpens: 2 });
     const { result } = renderHook(() => useFirstSessionState('u1'));
     expect(result.current.known).toBe(false);
     await waitFor(() => expect(result.current.known).toBe(true));
     expect(result.current.isFirstSession).toBe(false);
     expect(result.current.user?.lanternHintOpens).toBe(2);
+    expect(result.current.firstDay).toBe('2026-12-20');
   });
 
   it('stays unknown when the read fails', async () => {
