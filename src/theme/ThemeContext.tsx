@@ -126,16 +126,21 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   // user. onAuthStateChanged fires as soon as auth state is known (still fast —
   // it reads from the local cache) and guarantees we never miss the uid.
   useEffect(() => {
-    // Track whether we have processed the first auth event. Subsequent events
-    // (e.g. the user signs out while the screen is mounted) are ignored — the
-    // Appearance listener handles the signed-out case from that point on.
-    // Using a flag rather than calling unsubscribeAuth() inside the callback
-    // avoids a variable-assignment race when the callback fires synchronously.
-    let authLoaded = false;
+    // The account whose choices are loaded or loading; undefined until the
+    // first auth event. Every change of account starts over (KAN-665).
+    let activeUid: string | null | undefined;
 
     const unsubscribeAuth = onAuthStateChanged(getAuth(), async user => {
-      if (authLoaded) { return; }
-      authLoaded = true;
+      const uid = user?.uid ?? null;
+      if (uid === activeUid) { return; }
+      activeUid = uid;
+      // The last account's choices do not carry over. Signed out, the theme
+      // follows the phone.
+      userHasExplicitlySet.current = false;
+      languageHasExplicitlySet.current = false;
+      setThemeModeState('system');
+      setPlaceNameChoicesState({});
+      setPlaceNameChoices({});
 
       if (!user) {
         // No signed-in user → no Firestore preference → device defaults are fine.
@@ -145,6 +150,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
       try {
         const snapshot = await getDoc(doc(getFirestore(), 'users', user.uid));
+        // A late answer for an account that is no longer the one signed in.
+        if (user.uid !== activeUid) { return; }
         if (snapshot.exists()) {
           const data = snapshot.data();
           // If the user toggled before the load finished, respect their choice.

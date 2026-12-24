@@ -371,43 +371,87 @@ describe('place-name choice', () => {
   });
 });
 
+// ── Account changes ───────────────────────────────────────────────────────────
+
+/** Auth events sent by the test, one at a time. */
+function authEvents() {
+  let send!: (user: { uid: string } | null) => void;
+  mockOnAuthStateChanged.mockImplementation(
+    (_auth: unknown, callback: typeof send) => {
+      send = callback;
+      return jest.fn();
+    },
+  );
+  return (uid: string | null) => act(async () => {
+    mockGetAuth.mockReturnValue({ currentUser: uid ? { uid } : null });
+    send(uid ? { uid } : null);
+  });
+}
+
+describe('account changes (KAN-665)', () => {
+  const saved = (themeMode: string) => ({ exists: () => true, data: () => ({ themeMode }) });
+
+  it('follows the phone again after sign-out', async () => {
+    const auth = authEvents();
+    mockGetDoc.mockResolvedValue(saved('dark'));
+    const { result } = renderHook(() => useTheme(), { wrapper });
+    await auth('first');
+    expect(result.current.themeMode).toBe('dark');
+
+    await auth(null);
+    expect(result.current.themeMode).toBe('system');
+    expect(result.current.dark).toBe(false);
+  });
+
+  it('loads the saved theme of whoever signs in next', async () => {
+    const auth = authEvents();
+    const { result } = renderHook(() => useTheme(), { wrapper });
+    await auth(null);
+
+    mockGetDoc.mockResolvedValue(saved('dark'));
+    await auth('first');
+    expect(result.current.themeMode).toBe('dark');
+
+    firestoreEmpty();
+    await auth('second');
+    expect(result.current.themeMode).toBe('system');
+  });
+
+  it('ignores a saved theme that arrives after sign-out', async () => {
+    const auth = authEvents();
+    const { result } = renderHook(() => useTheme(), { wrapper });
+    await auth(null);
+
+    let resolveGetDoc!: (value: unknown) => void;
+    mockGetDoc.mockReturnValue(new Promise(resolve => { resolveGetDoc = resolve; }));
+    await auth('first');
+    await auth(null);
+    await act(async () => { resolveGetDoc(saved('dark')); });
+
+    expect(result.current.themeMode).toBe('system');
+  });
+});
+
 // ── Race condition guard ──────────────────────────────────────────────────────
 
 describe('race condition guard', () => {
   it('does not revert an explicit toggle when Firestore load resolves after setThemeMode', async () => {
-    signedIn();
-
-    // Firestore resolves with light (saved preference) but AFTER the user toggled.
-    let resolveGetDoc!: (value: unknown) => void;
-    mockGetDoc.mockReturnValue(
-      new Promise(resolve => { resolveGetDoc = resolve; }),
-    );
-
+    const auth = authEvents();
     const { result } = renderHook(() => useTheme(), { wrapper });
-    // themeReady is still false here (getDoc pending) — no need to flush yet.
+    await auth(null);
 
-    // User toggles to dark before Firestore finishes loading.
-    // setThemeMode sets userHasExplicitlySet = true and renders the context
-    // (setThemeMode is exposed via setThemeModeState which works independently of themeReady).
-    // We need to trigger the setThemeMode AFTER ensuring the hook is accessible.
-    // Because themeReady is false, context is not yet available — resolve first.
+    let resolveGetDoc!: (value: unknown) => void;
+    mockGetDoc.mockReturnValue(new Promise(resolve => { resolveGetDoc = resolve; }));
+    mockSetDoc.mockResolvedValue(undefined);
+    await auth('user-123');
+
+    // The choice is made while the saved one is still on its way.
+    await act(async () => { await result.current.setThemeMode('dark'); });
     await act(async () => {
-      resolveGetDoc({ exists: () => false, data: () => ({}) });
+      resolveGetDoc({ exists: () => true, data: () => ({ themeMode: 'light' }) });
     });
 
-    await act(async () => {
-      await result.current.setThemeMode('dark');
-    });
-    expect(result.current.dark).toBe(true);
-
-    // A second Firestore resolve (simulating a late response) with the old saved preference (light).
-    mockGetDoc.mockResolvedValue({
-      exists: () => true,
-      data:   () => ({ darkMode: false }),
-    });
-
-    // The explicit toggle must not be overwritten.
-    expect(result.current.dark).toBe(true);
+    expect(result.current.themeMode).toBe('dark');
   });
 
   it('applies Firestore preference when no explicit toggle occurred', async () => {

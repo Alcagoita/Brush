@@ -258,6 +258,7 @@ describe('SettingsScreen — KAN-113: APPEARANCE section', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Theme' }));
     fireEvent.press(screen.getByRole('radio', { name: 'Dark' }));
     expect(mockSetThemeMode).toHaveBeenCalledWith('dark');
+    expect(screen.queryByRole('radio', { name: 'Dark' })).toBeNull();
   });
 });
 
