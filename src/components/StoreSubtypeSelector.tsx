@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, type ListRenderItemInfo } from 'react-native';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { S } from './AppIcon/shared';
@@ -10,6 +10,7 @@ import {
   storeSubtypeDisplayLabel,
   type StoreSubtype,
 } from '../services/storeSubtypes';
+import { getTypeOrder, inOrder } from '../services/typeOrder';
 
 interface StoreSubtypeSelectorProps {
   selected: StoreSubtype | null;
@@ -126,8 +127,8 @@ function StoreSubtypeIcon({ type, color, size = 16 }: { type: StoreSubtype; colo
   }
 }
 
-function orderSubtypes(suggested: StoreSubtype | null | undefined): StoreSubtype[] {
-  const subtypes = listStoreSubtypes().filter(type => type !== 'any');
+function orderSubtypes(suggested: StoreSubtype | null | undefined, ranked: readonly string[]): StoreSubtype[] {
+  const subtypes = inOrder(listStoreSubtypes().filter(type => type !== 'any'), ranked);
   if (!suggested || suggested === 'any') { return subtypes; }
   return [
     suggested,
@@ -137,7 +138,9 @@ function orderSubtypes(suggested: StoreSubtype | null | undefined): StoreSubtype
 
 export default function StoreSubtypeSelector({ selected, suggested, onSelect }: StoreSubtypeSelectorProps) {
   const { palette, language } = useTheme();
-  const subtypes = orderSubtypes(suggested);
+  // Read once, so the pills never move while the user looks at them.
+  const [order] = useState(getTypeOrder);
+  const subtypes = orderSubtypes(suggested, order.store_kind);
 
   const renderSubtype = ({ item: type }: ListRenderItemInfo<StoreSubtype>) => {
     const active = selected === type;

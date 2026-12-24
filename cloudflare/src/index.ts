@@ -21,6 +21,7 @@ import {
   DEFAULT_PAGE_SIZE as VENUE_DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE as VENUE_MAX_PAGE_SIZE,
 } from './venueInventory';
 import { STORE_KIND_GROUPS, withUmbrellaKinds } from './storeKinds';
+import { typeOrderFor } from './typeOrder';
 import { bearerToken, verifyAppCheckToken, verifyFirebaseIdToken } from './firebaseAuth';
 import { PhoneGuard, phoneKey, validAndroidId } from './phoneGuard';
 import {
@@ -4239,6 +4240,28 @@ export default {
       // be. A country's languages are a fact about the country, not about
       // what a data release happened to carry.
       return json({ countryCode, languages: countryLanguages(countryCode) });
+    }
+
+    // KAN-647 — the order to offer cuisines and shop kinds in, for the
+    // country at this position. Empty lists: the app keeps its own order.
+    if (url.pathname === '/poi/type-order' && request.method === 'GET') {
+      const limited = await enforceUserRateLimit(caller, env.POI_RATE_LIMITER, 'poiAll');
+      if (limited) return limited;
+      const lat = Number(url.searchParams.get('lat'));
+      const lng = Number(url.searchParams.get('lng'));
+      if (!url.searchParams.has('lat') || !url.searchParams.has('lng')
+        || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+        return json({ error: 'valid coordinates required' }, 400);
+      }
+      const countryCode = (await findPlace(env, lat, lng))?.country_code ?? null;
+      if (!countryCode || !/^[A-Z]{2}$/.test(countryCode)) {
+        return json({ countryCode: null, food_cuisine: [], store_kind: [] });
+      }
+      const offered = {
+        food_cuisine: [...SUBTYPE_FILTERS.restaurant.values],
+        store_kind: SUBTYPE_FILTERS.store.values.filter(value => value !== 'any'),
+      };
+      return json({ countryCode, ...await typeOrderFor(env, ctx, countryCode, offered, FOOD_CUISINE_LABEL_GROUPS) });
     }
 
     // GET /poi/nearby?lat=&lng=&radius=&types=cafe,pharmacy&limitPerType=20

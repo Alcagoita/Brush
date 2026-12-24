@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { S } from './AppIcon/shared';
 import SubtypePills from './SubtypePills';
@@ -8,6 +8,7 @@ import {
   restaurantFoodTypeDisplayLabel,
   type RestaurantFoodType,
 } from '../services/restaurantFoodTypes';
+import { getTypeOrder, inOrder } from '../services/typeOrder';
 
 interface FoodTypeSelectorProps {
   selected: RestaurantFoodType | null;
@@ -135,9 +136,11 @@ function FoodTypeIcon({ type, color, size = 16 }: { type: RestaurantFoodType; co
 
 export default function FoodTypeSelector({ selected, onSelect }: FoodTypeSelectorProps) {
   const { language } = useTheme();
+  // Read once, so the pills never move while the user looks at them.
+  const [order] = useState(getTypeOrder);
   return (
     <SubtypePills
-      options={listRestaurantFoodTypes().map(type => ({
+      options={inOrder(listRestaurantFoodTypes(), order.food_cuisine).map(type => ({
         value: type,
         label: restaurantFoodTypeDisplayLabel(type, language),
         renderIcon: (color: string) => <FoodTypeIcon type={type} color={color} size={15} />,

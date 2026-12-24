@@ -98,6 +98,14 @@ export function cloudflarePlaceNameLanguages(
   return poiApiGet<PlaceNameLanguagesResponse>(`/poi/name-languages?${query}`);
 }
 
+/** KAN-647: cuisines and shop kinds, ranked for the country at this position. */
+export function cloudflareTypeOrder(
+  lat: number,
+  lng: number,
+): Promise<{ countryCode: string | null; food_cuisine: string[]; store_kind: string[] }> {
+  return poiApiGet(`/poi/type-order?lat=${encodeURIComponent(lat)}&lng=${encodeURIComponent(lng)}`);
+}
+
 export function cloudflareCoverageProxy(lat: number, lng: number, placeId?: string): Promise<CoverageResponse> {
   const held = placeId ? `&placeId=${encodeURIComponent(placeId)}` : '';
   return poiApiGet<CoverageResponse>(
