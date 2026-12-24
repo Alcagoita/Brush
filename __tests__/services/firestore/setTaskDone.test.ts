@@ -98,6 +98,8 @@ describe('setTaskDone', () => {
     await setTaskDone('uid-1', 'task-1', true);
 
     expect(mockStore[TASK_PATH]).toMatchObject({ done: true, completedAt: NOW_TIMESTAMP });
+    // KAN-649: the server reads the hour from here ("early bird").
+    expect(mockStore[TASK_PATH].completedHour).toEqual(expect.any(Number));
     expect(mockStore[TASK_PATH]).not.toHaveProperty('completedPlaceName');
     });
 
@@ -120,6 +122,7 @@ describe('setTaskDone', () => {
     expect(mockStore[TASK_PATH]).toMatchObject({ done: false });
     // Removed, never null: the rules take a timestamp or no field.
     expect(mockStore[TASK_PATH]).not.toHaveProperty('completedAt');
+    expect(mockStore[TASK_PATH]).not.toHaveProperty('completedHour');
     expect(mockStore[TASK_PATH]).not.toHaveProperty('completedPlaceId');
   });
 

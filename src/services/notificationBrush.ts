@@ -10,8 +10,9 @@ import { brushTask } from './brushTask';
 import { getSavedTask } from './firestore';
 import { tellBrushedFromNotification } from './brushSignal';
 
-/** A closed app lives only as long as its handler: wait this long for points. */
-const REWARD_WAIT_MS = 15_000;
+/** A closed app lives only as long as its handler: give the brush this long to
+ *  reach the server. Offline, it goes the next time the app runs. */
+const SYNC_WAIT_MS = 15_000;
 
 export async function brushFromNotification(uid: string, taskId: string, notificationId?: string): Promise<void> {
   if (notificationId) { notifee.cancelNotification(notificationId).catch(() => {}); }
@@ -21,10 +22,10 @@ export async function brushFromNotification(uid: string, taskId: string, notific
   if (task === null) { return; }
   // Done elsewhere already: nothing to write, but the screens may not know.
   if (task?.done) { tellBrushedFromNotification(taskId); return; }
-  const { synced, rewarded } = await brushTask(uid, taskId, true, { task });
+  const { synced } = await brushTask(uid, taskId, true, { task });
   tellBrushedFromNotification(taskId);
-  synced.catch(err => console.warn('[notificationBrush] the server refused the brush', err));
+  const answered = synced.catch(err => console.warn('[notificationBrush] the server refused the brush', err));
   let timer: ReturnType<typeof setTimeout> | undefined;
-  await Promise.race([rewarded, new Promise<void>(resolve => { timer = setTimeout(resolve, REWARD_WAIT_MS); })]);
+  await Promise.race([answered, new Promise<void>(resolve => { timer = setTimeout(resolve, SYNC_WAIT_MS); })]);
   clearTimeout(timer);
 }

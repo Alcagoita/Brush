@@ -41,6 +41,7 @@ import {
 import { handleHighAccuracyAction } from './src/services/highAccuracy';
 import { forgetDatedTask, moveDatedTaskToTomorrow } from './src/services/datedTaskHandoff';
 import { brushFromNotification } from './src/services/notificationBrush';
+import { syncAchievements } from './src/services/achievementSync';
 import notifeeApp, { AndroidImportance as AppAndroidImportance } from '@notifee/react-native';
 import ShareMenu from 'react-native-share-menu';
 
@@ -199,6 +200,11 @@ function AppShell() {
     if (!displayUser) { return; }
     const uid = displayUser.uid;
     return subscribeToSharedTaskNotifications(uid, async n => {
+      // KAN-649: the server counted something new. The app reads what it is.
+      if (n.type === 'achievement') {
+        await syncAchievements(uid);
+        return;
+      }
       try {
         await notifeeApp.createChannel({
           id: 'social', name: 'Social', importance: AppAndroidImportance.HIGH,
@@ -219,6 +225,19 @@ function AppShell() {
       }
     });
   }, [displayUser]);
+
+  // KAN-649: achievements are the server's. On start and on every return to the
+  // screen the app shows any it holds that this phone hasn't shown, so a lost
+  // message or a launch with no connection is made up here.
+  useEffect(() => {
+    if (!displayUser || onboardingDone !== true) { return; }
+    const uid = displayUser.uid;
+    syncAchievements(uid);
+    const sub = AppState.addEventListener('change', state => {
+      if (state === 'active') { syncAchievements(uid); }
+    });
+    return () => sub.remove();
+  }, [displayUser, onboardingDone]);
 
   // Persist the FCM device token whenever a user is signed in.
   useFCM(user?.uid ?? null);

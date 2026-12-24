@@ -11,6 +11,7 @@
 import {
   getFirestore,
   getDoc,
+  getDocFromServer,
   getDocs,
   setDoc,
   doc,
@@ -325,6 +326,16 @@ export async function getCurrentStreak(uid: string): Promise<number> {
  */
 export async function getAchievements(uid: string): Promise<AchievementsMap> {
   const snap = await getDoc(userRef(uid));
+  const data = snap.data() as User | undefined;
+  return (data?.achievements ?? {}) as AchievementsMap;
+}
+
+/**
+ * The server's achievements map, never the phone's copy (KAN-649): the phone's
+ * can be older than what the server has counted. Throws offline.
+ */
+export async function getAchievementsFromServer(uid: string): Promise<AchievementsMap> {
+  const snap = await getDocFromServer(userRef(uid));
   const data = snap.data() as User | undefined;
   return (data?.achievements ?? {}) as AchievementsMap;
 }

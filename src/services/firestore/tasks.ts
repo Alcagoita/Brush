@@ -57,6 +57,8 @@ function buildTaskDonePatch(
     // KAN-580 review: removed on undo, never null — the rules take a timestamp
     // or no field, and refused every undo that wrote null.
     completedAt: done ? Timestamp.now() : deleteField(),
+    // KAN-649: the server counts the brush, and only the phone knows its hour.
+    completedHour: done ? new Date().getHours() : deleteField(),
     completedPlaceId: hasPlace ? completedPlace!.placeId : deleteField(),
     completedPlaceName: hasPlace ? completedPlace!.name : deleteField(),
     completedPoiType: hasPlace ? completedPlace!.poiType : deleteField(),

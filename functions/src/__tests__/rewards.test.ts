@@ -1,51 +1,154 @@
 /**
- * KAN-644: the rules no longer check a task's fields, so points are only given
- * for a brush the function can read.
+ * KAN-649: a brush is counted by the server when it arrives.
+ * KAN-644: the rules no longer check a task's fields, so only what the function
+ * can read is counted.
  */
 
 import type { Firestore, Timestamp } from 'firebase-admin/firestore';
-import { runTaskCompletionRewards } from '../rewards';
+import { onTaskBrushedRewards, runTaskCompletionRewards } from '../rewards';
 
 const at = (ms: number) => ({ toMillis: () => ms }) as Timestamp;
 const writes = { update: jest.fn(), set: jest.fn() };
 
-/** One user with one task, and the tasks sharing its day. */
-function database(task: object, dayTasks: object[] = [task]): Firestore {
+interface World {
+  /** The task as the server holds it now; undefined when it is gone. */
+  task?: object;
+  dayTasks?: object[];
+  claimed?: boolean;
+  user?: object;
+  challenges?: { id: string; data: object }[];
+}
+
+function database({ task, dayTasks = [], claimed = false, user = {}, challenges = [] }: World): Firestore {
   const doc = (path: string) => ({ path, collection: (name: string) => collection(`${path}/${name}`) });
-  const collection = (path: string) => ({ doc: (id: string) => doc(`${path}/${id}`), where: () => ({ query: true }) });
+  const collection = (path: string) => ({
+    doc: (id: string) => doc(`${path}/${id}`),
+    where: (_field: unknown, _op: string, value: unknown) => {
+      // The real one refuses an undefined value: that was the KAN-649 crash.
+      if (value === undefined) { throw new Error('Cannot use "undefined" as a Firestore value'); }
+      return { query: path };
+    },
+  });
+  const found: Record<string, object | undefined> = {
+    'users/u1': user,
+    'users/u1/tasks/t1': task,
+    'users/u1/rewardClaims/task_completion_t1': claimed ? {} : undefined,
+  };
   const tx = {
-    get: async (ref: { path?: string; query?: boolean }) => {
+    get: async (ref: { path?: string; query?: string }) => {
+      if (ref.query === 'challenges') {
+        return { docs: challenges.map(c => ({ ref: { path: `challenges/${c.id}` }, data: () => c.data })) };
+      }
       if (ref.query) { return { docs: dayTasks.map(item => ({ data: () => item })) }; }
-      const found = ref.path === 'users/u1/tasks/t1' ? task : undefined;
-      return { exists: !!found, data: () => found };
+      const data = found[ref.path!];
+      return { exists: !!data, data: () => data };
     },
     ...writes,
   };
   return { collection, runTransaction: (run: (t: unknown) => unknown) => run(tx) } as unknown as Firestore;
 }
 
-const run = (db: Firestore) => runTaskCompletionRewards('u1', { taskId: 't1', completedHour: 12 }, db);
+const brushed = { title: 'Milk', done: true, completedAt: at(10) };
+const run = (world: World, task: object = brushed) =>
+  runTaskCompletionRewards('u1', 't1', task as never, database(world));
+
+const written = (path: string) =>
+  [...writes.update.mock.calls, ...writes.set.mock.calls]
+    .find(([ref]) => (ref as { path: string }).path === path)?.[1];
+const userUpdates = () => written('users/u1');
+const message = () => written('pendingNotifications/u1/items/achievement_t1');
 
 beforeEach(() => jest.clearAllMocks());
 
+it('counts a task with no date: achievement, points, claim and a word to the app', async () => {
+  await run({ task: brushed });
+
+  expect(userUpdates()).toHaveProperty(['achievements.first_brush']);
+  expect(userUpdates()).toHaveProperty('totalPoints');
+  expect(userUpdates()).not.toHaveProperty(['achievements.day_complete']);
+  expect(written('users/u1/rewardClaims/task_completion_t1')).toBeDefined();
+  expect(message()).toMatchObject({ type: 'achievement' });
+});
+
+it('still judges "Day complete" for a task that carries a date', async () => {
+  const dated = { ...brushed, date: '2026-12-24' };
+
+  await run({ task: dated, dayTasks: [dated] }, dated);
+
+  expect(userUpdates()).toHaveProperty(['achievements.day_complete']);
+});
+
+it('says nothing to the app when nothing new was earned', async () => {
+  await run({ task: brushed, user: { achievements: { first_brush: { earnCount: 1 } } } });
+
+  expect(message()).toBeUndefined();
+  expect(written('users/u1/rewardClaims/task_completion_t1')).toBeDefined();
+});
+
+it('reads the early bird hour from the task', async () => {
+  const early = { ...brushed, completedHour: 7 };
+
+  await run({ task: early }, early);
+
+  expect(userUpdates()).toHaveProperty(['achievements.early_bird']);
+});
+
+it('counts a brush whose task was removed before the function ran', async () => {
+  await run({ task: undefined });
+
+  expect(userUpdates()).toHaveProperty(['achievements.first_brush']);
+});
+
 it.each([
-  ['done is not a boolean', { done: 'yes', completedAt: at(1) }],
-  ['completedAt is not a time', { done: true, completedAt: 'yesterday' }],
-])('gives nothing when %s', async (_name, task) => {
-  await expect(run(database(task))).rejects.toMatchObject({ code: 'failed-precondition' });
+  ['already counted', { task: brushed, claimed: true }],
+  ['undone again', { task: { title: 'Milk', done: false } }],
+  ['a birthday', { task: { ...brushed, kind: 'birthday' } }],
+  ['done is not a boolean', { task: { ...brushed, done: 'yes' } }],
+  ['completedAt is not a time', { task: { ...brushed, completedAt: 'yesterday' } }],
+])('gives nothing, without failing, when %s', async (_name, world) => {
+  await run(world);
+
   expect(writes.update).not.toHaveBeenCalled();
   expect(writes.set).not.toHaveBeenCalled();
 });
 
-it('rewards a real brush whose other fields cannot be read, without throwing', async () => {
-  const task = { done: true, completedAt: at(10), createdAt: 'long ago', poi: { not: 'a type' } };
+it('counts other fields it cannot read as nothing, without throwing', async () => {
+  const task = { ...brushed, createdAt: 'long ago', poi: { not: 'a type' } };
 
-  const result = await run(database(task, [task, { done: 'yes' }]));
+  await run({ task }, task);
 
-  expect(result.totalPoints).toBeGreaterThan(0);
-  const [, updates] = writes.update.mock.calls[0];
-  expect(updates).toHaveProperty(['achievements.first_brush']);
-  // The other task of the day is not brushed, and a junk type counts for none.
-  expect(updates).not.toHaveProperty(['achievements.day_complete']);
-  expect(updates).not.toHaveProperty('brushedPoiTypes');
+  expect(userUpdates()).not.toHaveProperty('brushedPoiTypes');
+});
+
+describe('challenges', () => {
+  const challenge = (data: object) => ({
+    id: 'c1',
+    data: { status: 'active', type: 'time', participants: { u1: { completedCount: 2 } }, ...data },
+  });
+
+  it('adds the brush to an active one', async () => {
+    await run({ task: brushed, challenges: [challenge({})] });
+
+    expect(written('challenges/c1')).toEqual({ 'participants.u1.completedCount': 3 });
+  });
+
+  it('closes a goal challenge the brush reaches', async () => {
+    await run({ task: brushed, challenges: [challenge({ type: 'goal', goalCount: 3 })] });
+
+    expect(written('challenges/c1')).toEqual({
+      'participants.u1.completedCount': 3,
+      'participants.u1.won': true,
+      status: 'completed',
+    });
+  });
+
+  it('leaves a finished one alone', async () => {
+    await run({ task: brushed, challenges: [challenge({ status: 'completed' })] });
+
+    expect(written('challenges/c1')).toBeUndefined();
+  });
+});
+
+it('is retried by Firebase when it fails', () => {
+  expect(onTaskBrushedRewards.__endpoint.eventTrigger?.retry).toBe(true);
 });

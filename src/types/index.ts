@@ -402,6 +402,8 @@ export interface Task {
   poiAlertSeenDate?: string;
   createdAt: FirebaseFirestoreTypes.Timestamp;
   completedAt?: FirebaseFirestoreTypes.Timestamp;
+  /** The hour of the brush on the phone's clock (KAN-649). */
+  completedHour?: number;
   /**
    * Legacy daily-list date. New code must not use this field to decide whether
    * a task is active: every pre-KAN-363 task has one, even when the user never
@@ -1267,7 +1269,7 @@ export interface SharedTask {
  */
 export interface PendingNotification {
   id:          string;
-  type:        'shared_task' | 'follow';
+  type:        'shared_task' | 'follow' | 'achievement';
   title:       string;       // notification title
   body:        string;       // notification body
   data?:       Record<string, string>;

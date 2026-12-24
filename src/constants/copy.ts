@@ -1212,6 +1212,7 @@ const en = {
     backA11y: 'Back',
     totalPointsLabel: 'TOTAL POINTS',
     totalPointsCaption: 'points earned so far',
+    newNotificationTitle: 'New achievement',
     topTierPrefix: 'Top tier · ',
     tinFallback: 'Tin',
     tierLabel: (name: string) => name,
@@ -2771,6 +2772,7 @@ const ptPT: typeof en = {
     backA11y: 'Voltar',
     totalPointsLabel: 'PONTOS TOTAIS',
     totalPointsCaption: 'pontos ganhos até agora',
+    newNotificationTitle: 'Nova conquista',
     topTierPrefix: 'Nível máximo · ',
     tinFallback: 'Estanho',
     tierLabel: (name: string) => ({

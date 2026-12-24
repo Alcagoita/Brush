@@ -1,0 +1,90 @@
+/**
+ * achievementSync.ts — KAN-649: shows the user what the server says they earned.
+ *
+ * The server counts every brush; the app never asks it to. This compares the
+ * server's achievements with the ones this phone has already shown, and shows
+ * the rest. It runs on start, on return to the screen and when the server's
+ * message arrives, so whatever one of them misses the next one finds.
+ */
+
+import * as SQLite from 'expo-sqlite';
+import notifee, { AndroidImportance } from '@notifee/react-native';
+import { getAchievementsFromServer } from './firestore/points';
+import { buildAchievementCatalogue } from '../components/AchievementTile';
+import { COPY } from '../constants/copy';
+
+/** How many times each achievement was earned, as last shown on this phone. */
+type Shown = Record<string, number>;
+
+const CHANNEL_ID = 'achievements';
+
+let db: SQLite.SQLiteDatabase | null = null;
+
+function getDb(): SQLite.SQLiteDatabase {
+  if (!db) {
+    const database = SQLite.openDatabaseSync('achievements.db');
+    database.execSync('CREATE TABLE IF NOT EXISTS shown (uid TEXT PRIMARY KEY, json TEXT NOT NULL);');
+    db = database;
+  }
+  return db;
+}
+
+function loadShown(uid: string): Shown | null {
+  const row = getDb().getFirstSync<{ json: string }>('SELECT json FROM shown WHERE uid = ?', [uid]);
+  return row ? JSON.parse(row.json) : null;
+}
+
+function saveShown(uid: string, shown: Shown): void {
+  getDb().runSync(
+    'INSERT INTO shown (uid, json) VALUES (?, ?) ON CONFLICT(uid) DO UPDATE SET json = excluded.json',
+    [uid, JSON.stringify(shown)],
+  );
+}
+
+async function show(achievementId: string, label: string): Promise<void> {
+  await notifee.createChannel({
+    id:         CHANNEL_ID,
+    name:       COPY.achievements.screenTitle,
+    importance: AndroidImportance.HIGH,
+  });
+  await notifee.displayNotification({
+    id:    `achievement_${achievementId}`,
+    title: COPY.achievements.newNotificationTitle,
+    body:  label,
+    data:  { screen: 'Achievements', achievementId },
+    android: { channelId: CHANNEL_ID, pressAction: { id: 'default' } },
+  });
+}
+
+async function run(uid: string): Promise<void> {
+  const held = await getAchievementsFromServer(uid);
+  const shown = loadShown(uid);
+  // Only those the Achievements screen lists: the retired ones have no tile.
+  const earned = buildAchievementCatalogue()
+    .map(({ type, label }) => ({ type, label, times: held[type as keyof typeof held]?.earnCount ?? 0 }));
+
+  // A new phone or a reinstall: what was earned before is not news.
+  if (!shown) {
+    saveShown(uid, Object.fromEntries(earned.map(a => [a.type, a.times])));
+    return;
+  }
+
+  for (const { type, label, times } of earned) {
+    if (times <= (shown[type] ?? 0)) { continue; }
+    await show(type, label);
+    // Saved only once shown, so a failure is tried again next time.
+    shown[type] = times;
+    saveShown(uid, shown);
+  }
+}
+
+let last: Promise<void> = Promise.resolve();
+
+/** One at a time, so two callers never show the same one twice. Never throws. */
+export function syncAchievements(uid: string): Promise<void> {
+  last = last
+    .then(() => run(uid))
+    // Offline is the usual reason: the next start or return compares again.
+    .catch(err => console.warn('[achievementSync] not compared this time', err));
+  return last;
+}

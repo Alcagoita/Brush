@@ -8,7 +8,7 @@
  *   - refresh(): re-runs the full fetch (used by onTaskAdded after task creation)
  *   - Proximity engine: starts when undone POI tasks are present
  *   - Proximity engine: does NOT start without POI tasks
- *   - Optimistic toggle: calls setTaskDone and processTaskCompletionRewards
+ *   - Optimistic toggle: calls setTaskDone
  *   - Progress derived values: totalTasks, doneTasks, progress, nearbyCount
  */
 
@@ -119,11 +119,6 @@ jest.mock('../../src/store/appStore', () => ({
   },
 }));
 
-// useTaskCompletion imports rewardFunctions, which reaches
-// @react-native-firebase/functions — a native module unavailable under Jest,
-// and the reason this whole suite failed to load. Stub at the service
-// boundary; these tests are about the hook's derived state, not the reward
-// round-trip (that lives server-side since KAN-271).
 // useErrandBundle -> clusterLeisure -> habitatCache -> expo-sqlite (ESM,
 // untransformed under this config). Stub the leisure lookup itself; the
 // bundle service above is already mocked, and neither is what these tests
@@ -132,19 +127,9 @@ jest.mock('../../src/services/clusterLeisure', () => ({
   findClusterLeisure: jest.fn(() => null),
 }));
 
-jest.mock('../../src/services/rewardFunctions', () => ({
-  processTaskCompletionRewards: jest.fn().mockResolvedValue({ totalPoints: 0, nudgeCandidate: null }),
-  awardOnboardingBonus:         jest.fn().mockResolvedValue(undefined),
-}));
-
 jest.mock('../../src/services/achievements', () => ({
   evaluateAchievements:         jest.fn().mockResolvedValue({ nudgeCandidate: null }),
   checkAndFireAchievementNudge: jest.fn().mockResolvedValue(undefined),
-}));
-
-jest.mock('../../src/services/challenges', () => ({
-  getActiveChallengesForUser: jest.fn().mockResolvedValue([]),
-  incrementCompletedCount:    jest.fn().mockResolvedValue(false),
 }));
 
 // KAN-280 — useTaskCompletion cancels a task's reminder on brush.
@@ -917,67 +902,6 @@ describe('useTodayScreen — optimistic toggle', () => {
     });
 
     expect(mockSetTaskDone).toHaveBeenCalledWith(UID, 'poi-task-1', true, undefined, undefined);
-  });
-
-  // KAN-271 — reward evaluation (achievements + points) moved server-side,
-  // behind processTaskCompletionRewards (a Cloud Function proxy). The client
-  // no longer computes or sends allTasksDone/remainingTaskCount at all; it
-  // just calls the function with (taskId, hour) and applies whatever comes
-  // back.
-  it('calls processTaskCompletionRewards when marking done', async () => {
-    const { processTaskCompletionRewards } = jest.requireMock('../../src/services/rewardFunctions');
-    mockGetTasksForDate.mockResolvedValue([TASK]);
-    jest.spyOn(Date.prototype, 'getHours').mockReturnValue(14);
-
-    const { result } = renderHook(() => useTodayScreen(UID));
-    await act(async () => {});
-
-    await act(async () => {
-      await result.current.handleToggle('task-1', true);
-    });
-    await act(async () => {});
-
-    expect(processTaskCompletionRewards).toHaveBeenCalledWith('task-1', 14);
-    jest.restoreAllMocks();
-  });
-
-  it('never calls processTaskCompletionRewards when marking a birthday task done (KAN-248 — unscored)', async () => {
-    const { processTaskCompletionRewards } = jest.requireMock('../../src/services/rewardFunctions');
-    const birthday = { ...TASK, id: 'bday-1', kind: 'birthday' as const };
-    mockGetTasksForDate.mockResolvedValue([birthday]);
-
-    const { result } = renderHook(() => useTodayScreen(UID));
-    await act(async () => {});
-
-    await act(async () => {
-      await result.current.handleToggle('bday-1', true);
-    });
-    await act(async () => {});
-
-    expect(processTaskCompletionRewards).not.toHaveBeenCalled();
-  });
-
-  it('refreshes only the points total after completing a task, not the full data (KAN-157)', async () => {
-    const { processTaskCompletionRewards } = jest.requireMock('../../src/services/rewardFunctions');
-    processTaskCompletionRewards.mockResolvedValueOnce({ totalPoints: 7, nudgeCandidate: null });
-    mockGetTasksForDate.mockResolvedValue([TASK]);
-
-    const { result } = renderHook(() => useTodayScreen(UID));
-    await act(async () => {});
-
-    // Ignore the calls made during the initial one-shot load.
-    mockGetTasksForDate.mockClear();
-
-    await act(async () => {
-      await result.current.handleToggle('task-1', true);
-    });
-    // Flush the deferred (InteractionManager) achievement + points work.
-    await act(async () => {});
-
-    // Completion applies ONLY the points total the reward call returned…
-    expect(result.current.totalPoints).toBe(7);
-    // …and does NOT trigger a full task refetch.
-    expect(mockGetTasksForDate).not.toHaveBeenCalled();
   });
 
   it('reverts the local task state when setTaskDone fails', async () => {

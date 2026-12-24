@@ -1,6 +1,9 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
-import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import * as admin from 'firebase-admin';
+// Not `admin.firestore.FieldValue`: the functions emulator loses it.
+import { FieldPath, FieldValue } from 'firebase-admin/firestore';
+import { isCompletionEvent } from './onFriendActivity';
 
 type AchievementType =
   | 'first_task'
@@ -17,7 +20,7 @@ type AchievementType =
   | 'challenge_winner';
 
 interface AchievementEntry {
-  earnedAt: admin.firestore.FieldValue | admin.firestore.Timestamp | null;
+  earnedAt: FieldValue | admin.firestore.Timestamp | null;
   earnCount: number;
   progress: number;
   target: number;
@@ -40,27 +43,22 @@ interface TaskDoc {
   completedPoiType?: string;
   createdAt?: admin.firestore.Timestamp;
   completedAt?: admin.firestore.Timestamp;
-  date: string;
-  kind?: 'birthday';
+  /** KAN-649: the hour on the phone's clock, which only the phone knows. */
+  completedHour?: number;
+  /** Only tasks made before KAN-363, and ones from the iOS share sheet. */
+  date?: string;
+  kind?: 'birthday' | 'keepsake';
 }
 
 interface CategoryDoc {
   isBuiltIn?: boolean;
 }
 
-interface TaskCompletionRewardInput {
-  taskId: string;
-  completedHour: number;
-}
-
-interface AchievementNudgeCandidate {
-  achievementId: AchievementType;
-  remaining: number;
-}
-
-interface TaskCompletionRewardResult {
-  totalPoints: number;
-  nudgeCandidate: AchievementNudgeCandidate | null;
+interface ChallengeDoc {
+  status?: string;
+  type?: string;
+  goalCount?: number;
+  participants: Record<string, { completedCount?: number }>;
 }
 
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
@@ -111,50 +109,75 @@ function getProgress(map: AchievementsMap, id: AchievementType): number {
   return map[id]?.progress ?? 0;
 }
 
+/**
+ * KAN-649: tells the app there is something new. The app reads what it is from
+ * the user's document; the words here are only for builds older than this.
+ */
+function tellApp(
+  tx: admin.firestore.Transaction,
+  db: admin.firestore.Firestore,
+  uid: string,
+  id: string,
+): void {
+  tx.set(db.collection('pendingNotifications').doc(uid).collection('items').doc(id), {
+    type: 'achievement',
+    title: 'Brush Away',
+    body: 'You have a new achievement.',
+    data: { type: 'achievement', screen: 'Achievements' },
+    createdAt: FieldValue.serverTimestamp(),
+  });
+}
+
+/**
+ * KAN-649: what a brush earns, worked out when the brush reaches the server:
+ * achievements, points and challenge counts, once per task. `brushed` is the
+ * task as the brush left it, for when the task is gone by now (the start-up
+ * tidy removes old brushed tasks).
+ */
 export async function runTaskCompletionRewards(
   uid: string,
-  input: TaskCompletionRewardInput,
+  taskId: string,
+  brushed: TaskDoc,
   db: admin.firestore.Firestore = admin.firestore(),
-): Promise<TaskCompletionRewardResult> {
-  return db.runTransaction(async tx => {
+): Promise<void> {
+  await db.runTransaction(async tx => {
     const userDocRef = userRef(db, uid);
-    const completedTaskRef = taskRef(db, uid, input.taskId);
-    const claimDocRef = rewardClaimRef(db, uid, `task_completion_${input.taskId}`);
+    const claimDocRef = rewardClaimRef(db, uid, `task_completion_${taskId}`);
 
     const [userSnap, taskSnap, claimSnap] = await Promise.all([
       tx.get(userDocRef),
-      tx.get(completedTaskRef),
+      tx.get(taskRef(db, uid, taskId)),
       tx.get(claimDocRef),
     ]);
 
-    if (!taskSnap.exists) {
-      throw new HttpsError('not-found', 'Task not found.');
-    }
-
-    const task = taskSnap.data() as TaskDoc;
+    const task = (taskSnap.data() as TaskDoc | undefined) ?? brushed;
     const user = (userSnap.data() as UserDoc | undefined) ?? {};
 
-    if (task.kind === 'birthday') {
-      return { totalPoints: user.totalPoints ?? 0, nudgeCandidate: null };
+    // Already counted, unscored, undone again, or unreadable (KAN-644: the
+    // rules no longer check a task's fields). A retry would change none of it.
+    if (claimSnap.exists || task.kind === 'birthday' || task.kind === 'keepsake'
+      || task.done !== true || typeof task.completedAt?.toMillis !== 'function') {
+      return;
     }
 
-    // KAN-644: the rules no longer check a task's fields, and points are ours to
-    // give, so what a reward is decided on is checked here.
-    if (task.done !== true || typeof task.completedAt?.toMillis !== 'function') {
-      throw new HttpsError('failed-precondition', 'Task must be completed before rewards are processed.');
+    // Tasks belong to no day (KAN-363), so "Day complete" is judged only for
+    // the ones that still carry a date.
+    let allTasksDone = false;
+    if (typeof task.date === 'string' && task.date) {
+      const dayTasksSnap = await tx.get(
+        userDocRef.collection('tasks').where('date', '==', task.date),
+      );
+      const scorable = dayTasksSnap.docs
+        .map(doc => doc.data() as TaskDoc)
+        .filter(item => item.kind !== 'birthday');
+      allTasksDone = scorable.length > 0 && scorable.every(item => item.done === true);
     }
 
-    if (claimSnap.exists) {
-      return { totalPoints: user.totalPoints ?? 0, nudgeCandidate: null };
-    }
-
-    const dayTasksSnap = await tx.get(
-      userDocRef.collection('tasks').where('date', '==', task.date),
+    const challengesSnap = await tx.get(
+      db.collection('challenges')
+        .where(new FieldPath('participants', uid, 'status'), '==', 'accepted'),
     );
-    const tasksForDay = dayTasksSnap.docs.map(doc => doc.data() as TaskDoc);
-    const scorableTasks = tasksForDay.filter(item => item.kind !== 'birthday');
-    const allTasksDone = scorableTasks.length > 0 && scorableTasks.every(item => item.done === true);
-    const remainingTaskCount = scorableTasks.filter(item => item.done !== true).length;
+
     const poi = typeof task.poi === 'string' ? task.poi : undefined;
     const isNearby = !!poi && !!task.completedPlaceId && task.completedPoiType === poi;
 
@@ -174,7 +197,7 @@ export async function runTaskCompletionRewards(
       if (shouldAward) {
         pointsGained += def.points;
         updates[`achievements.${id}`] = {
-          earnedAt: admin.firestore.FieldValue.serverTimestamp(),
+          earnedAt: FieldValue.serverTimestamp(),
           earnCount: earnCount + 1,
           progress: newProgress,
           target: def.target,
@@ -213,7 +236,7 @@ export async function runTaskCompletionRewards(
       tryAward('out_about', updated.length);
     }
 
-    if (input.completedHour < 9) {
+    if (typeof task.completedHour === 'number' && task.completedHour < 9) {
       tryAward('early_bird', getProgress(map, 'early_bird') + 1);
     }
 
@@ -245,7 +268,7 @@ export async function runTaskCompletionRewards(
     if (projectedPoints >= ACHIEVEMENT_DEFS.centurion.target && !centurionEarned) {
       pointsGained += ACHIEVEMENT_DEFS.centurion.points;
       updates['achievements.centurion'] = {
-        earnedAt: admin.firestore.FieldValue.serverTimestamp(),
+        earnedAt: FieldValue.serverTimestamp(),
         earnCount: 1,
         progress: projectedPoints,
         target: ACHIEVEMENT_DEFS.centurion.target,
@@ -260,69 +283,33 @@ export async function runTaskCompletionRewards(
     }
 
     if (pointsGained > 0) {
-      updates.totalPoints = admin.firestore.FieldValue.increment(pointsGained);
+      updates.totalPoints = FieldValue.increment(pointsGained);
+      tellApp(tx, db, uid, `achievement_${taskId}`);
     }
 
     if (Object.keys(updates).length > 0) {
       tx.update(userDocRef, updates);
     }
 
+    for (const challengeSnap of challengesSnap.docs) {
+      const challenge = challengeSnap.data() as ChallengeDoc;
+      if (challenge.status !== 'active') { continue; }
+      const count = challenge.participants[uid]?.completedCount;
+      const next = (typeof count === 'number' ? count : 0) + 1;
+      const won = challenge.type === 'goal'
+        && typeof challenge.goalCount === 'number' && next >= challenge.goalCount;
+      // `won` is what onChallengeNotifications watches for.
+      tx.update(challengeSnap.ref, {
+        [`participants.${uid}.completedCount`]: next,
+        ...(won ? { [`participants.${uid}.won`]: true, status: 'completed' } : {}),
+      });
+    }
+
     tx.set(claimDocRef, {
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      createdAt: FieldValue.serverTimestamp(),
       type: 'task_completion',
-      taskId: input.taskId,
+      taskId,
     });
-
-    const wasAwardedInTx = (key: AchievementType): boolean => {
-      const value = updates[`achievements.${key}`];
-      return (
-        typeof value === 'object' &&
-        value !== null &&
-        'earnCount' in value &&
-        typeof (value as { earnCount: unknown }).earnCount === 'number' &&
-        (value as { earnCount: number }).earnCount > 0
-      );
-    };
-
-    const candidates: AchievementNudgeCandidate[] = [];
-
-    if (!allTasksDone && remainingTaskCount === 1) {
-      candidates.push({ achievementId: 'day_complete', remaining: 1 });
-    }
-
-    if (input.completedHour < 9) {
-      candidates.push({ achievementId: 'early_bird', remaining: 1 });
-    }
-
-    {
-      const remaining = ACHIEVEMENT_DEFS.on_a_roll.target - currentStreak;
-      if (getEarnCount(map, 'on_a_roll') === 0 && !wasAwardedInTx('on_a_roll') && remaining === 1) {
-        candidates.push({ achievementId: 'on_a_roll', remaining: 1 });
-      }
-    }
-
-    if (poi) {
-      const newProgress = getProgress(map, 'explorer') + 1;
-      const remaining = ACHIEVEMENT_DEFS.explorer.target - newProgress;
-      if (getEarnCount(map, 'explorer') === 0 && !wasAwardedInTx('explorer') && remaining === 1) {
-        candidates.push({ achievementId: 'explorer', remaining: 1 });
-      }
-    }
-
-    {
-      const projectedFinal = currentPoints + pointsGained;
-      const remaining = ACHIEVEMENT_DEFS.centurion.target - projectedFinal;
-      if (getEarnCount(map, 'centurion') === 0 && !wasAwardedInTx('centurion') && remaining === 1) {
-        candidates.push({ achievementId: 'centurion', remaining: 1 });
-      }
-    }
-
-    candidates.sort((a, b) => a.remaining - b.remaining);
-
-    return {
-      totalPoints: currentPoints + pointsGained,
-      nudgeCandidate: candidates[0] ?? null,
-    };
   });
 }
 
@@ -344,12 +331,12 @@ async function awardOnboardingBonusInternal(
     tx.set(histRef, {
       taskId,
       taskTitle: task.title,
-      awardedAt: admin.firestore.FieldValue.serverTimestamp(),
+      awardedAt: FieldValue.serverTimestamp(),
       points: ONBOARDING_BONUS_POINTS,
       reason: 'onboarding_bonus',
     });
     tx.update(userRef(db, uid), {
-      totalPoints: admin.firestore.FieldValue.increment(ONBOARDING_BONUS_POINTS),
+      totalPoints: FieldValue.increment(ONBOARDING_BONUS_POINTS),
     });
   });
 }
@@ -368,13 +355,14 @@ async function awardSingleAchievementInternal(
     const def = ACHIEVEMENT_DEFS[achievementId];
     tx.update(userDocRef, {
       [`achievements.${achievementId}`]: {
-        earnedAt: admin.firestore.FieldValue.serverTimestamp(),
+        earnedAt: FieldValue.serverTimestamp(),
         earnCount: 1,
         progress: 1,
         target: def.target,
       },
-      totalPoints: admin.firestore.FieldValue.increment(def.points),
+      totalPoints: FieldValue.increment(def.points),
     });
+    tellApp(tx, db, uid, `achievement_${achievementId}`);
   });
 }
 
@@ -396,7 +384,7 @@ export async function awardChallengeWinnerReward(
     if (!achievementSnap.exists) {
       tx.set(achievementDocRef, {
         type: CHALLENGE_WINNER_ID,
-        earnedAt: admin.firestore.FieldValue.serverTimestamp(),
+        earnedAt: FieldValue.serverTimestamp(),
         metadata: { challengeId },
       });
     }
@@ -405,39 +393,26 @@ export async function awardChallengeWinnerReward(
       tx.set(histRef, {
         taskId: '',
         taskTitle: `Achievement unlocked: ${CHALLENGE_WINNER_ID}`,
-        awardedAt: admin.firestore.FieldValue.serverTimestamp(),
+        awardedAt: FieldValue.serverTimestamp(),
         points: CHALLENGE_WINNER_BONUS,
         reason: 'achievement_bonus',
       });
       tx.update(userRef(db, uid), {
-        totalPoints: admin.firestore.FieldValue.increment(CHALLENGE_WINNER_BONUS),
+        totalPoints: FieldValue.increment(CHALLENGE_WINNER_BONUS),
       });
     }
   });
 }
 
-export const processTaskCompletionRewards = onCall(
-  {
-    enforceAppCheck: true,
-    maxInstances: 10,
-  },
-  async (request): Promise<TaskCompletionRewardResult> => {
-    if (!request.auth?.uid) {
-      throw new HttpsError('unauthenticated', 'Authentication required.');
-    }
-
-    const data = request.data as Partial<TaskCompletionRewardInput> | undefined;
-    const taskId = typeof data?.taskId === 'string' ? data.taskId.trim() : '';
-    const completedHour = typeof data?.completedHour === 'number' ? data.completedHour : NaN;
-
-    if (!taskId) {
-      throw new HttpsError('invalid-argument', 'taskId is required.');
-    }
-    if (!Number.isInteger(completedHour) || completedHour < 0 || completedHour > 23) {
-      throw new HttpsError('invalid-argument', 'completedHour must be an integer from 0 to 23.');
-    }
-
-    return runTaskCompletionRewards(request.auth.uid, { taskId, completedHour });
+export const onTaskBrushedRewards = onDocumentWritten(
+  // Firebase runs a failed one again, for up to a day. The claim keeps a retry,
+  // or an undo and a new brush, from counting a task twice.
+  { document: 'users/{uid}/tasks/{taskId}', retry: true, maxInstances: 10 },
+  async (event) => {
+    const before = event.data?.before.data();
+    const after = event.data?.after.data();
+    if (!after || !isCompletionEvent(before, after)) { return; }
+    await runTaskCompletionRewards(event.params.uid, event.params.taskId, after as TaskDoc);
   },
 );
 
