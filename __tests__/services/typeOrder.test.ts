@@ -3,7 +3,7 @@ import { cloudflareTypeOrder } from '../../src/services/cloudflarePoiFunctions';
 import {
   __resetTypeOrderDbForTests, DEFAULT_TYPE_ORDER, getTypeOrder, inOrder,
 } from '../../src/services/typeOrder';
-import { refreshTypeOrder } from '../../src/services/typeOrderRefresh';
+import { __resetTypeOrderRefreshForTests, refreshTypeOrder } from '../../src/services/typeOrderRefresh';
 import { listRestaurantFoodTypes } from '../../src/services/restaurantFoodTypes';
 import { listStoreSubtypes } from '../../src/services/storeSubtypes';
 
@@ -25,6 +25,7 @@ beforeEach(() => {
     runSync: (_sql: string, [json]: [string]) => { held = json; },
   });
   __resetTypeOrderDbForTests();
+  __resetTypeOrderRefreshForTests();
   ask.mockResolvedValue({ countryCode: 'ES', food_cuisine: ['mediterranean'], store_kind: ['shoes'] });
 });
 
@@ -44,30 +45,47 @@ describe('typeOrder (KAN-647)', () => {
     expect(getTypeOrder()).toEqual({ food_cuisine: ['mediterranean'], store_kind: ['shoes'] });
   });
 
-  it('asks again only after a day or far away', async () => {
-    const now = jest.spyOn(Date, 'now').mockReturnValue(1_000);
+  const answers = (cuisine: string) => ask.mockResolvedValue({
+    countryCode: 'FR', food_cuisine: [cuisine], store_kind: ['books'],
+  });
+
+  it('asks again only after a day or far away, and keeps the newer answer', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(10_000_000);
     await refreshTypeOrder(MADRID);
     await refreshTypeOrder(MADRID);
     expect(ask).toHaveBeenCalledTimes(1);
 
+    answers('asian');
     await refreshTypeOrder(PARIS);
     expect(ask).toHaveBeenCalledTimes(2);
+    expect(getTypeOrder().food_cuisine).toEqual(['asian']);
 
-    now.mockReturnValue(1_000 + 25 * 60 * 60 * 1000);
+    answers('pizza');
+    now.mockReturnValue(10_000_000 + 25 * 60 * 60 * 1000);
     await refreshTypeOrder(PARIS);
     expect(ask).toHaveBeenCalledTimes(3);
+    expect(getTypeOrder().food_cuisine).toEqual(['pizza']);
   });
 
   it('asks once when two searches arrive together', async () => {
     await Promise.all([refreshTypeOrder(MADRID), refreshTypeOrder(MADRID)]);
     expect(ask).toHaveBeenCalledTimes(1);
+    expect(getTypeOrder().food_cuisine).toEqual(['mediterranean']);
   });
 
-  it('keeps what it holds when the API cannot be reached', async () => {
+  it('keeps what it holds after a failure, and waits an hour before asking again', async () => {
+    const now = jest.spyOn(Date, 'now').mockReturnValue(10_000_000);
     await refreshTypeOrder(MADRID);
     ask.mockRejectedValue(new Error('offline'));
     await refreshTypeOrder(PARIS);
+    await refreshTypeOrder(PARIS);
+    expect(ask).toHaveBeenCalledTimes(2);
     expect(getTypeOrder().store_kind).toEqual(['shoes']);
+
+    answers('asian');
+    now.mockReturnValue(10_000_000 + 61 * 60 * 1000);
+    await refreshTypeOrder(PARIS);
+    expect(getTypeOrder().food_cuisine).toEqual(['asian']);
   });
 
   it('falls back to the default where the country has no order', async () => {

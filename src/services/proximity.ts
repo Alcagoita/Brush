@@ -797,8 +797,9 @@ async function runProximitySearch(
       return { ..._lastSearchCoords, accuracy: 999, timestamp: Date.now() };
     });
 
-    // KAN-647: the pickers follow the country the user is in. Never waited for.
-    refreshTypeOrder(coords);
+    // KAN-647: the pickers follow the country the user is in. Never waited for,
+    // and never an extra call while the battery is being saved.
+    if (!saving) { refreshTypeOrder(coords); }
 
     const undonePoiTasks = tasks.filter(t => !t.done && t.poi != null);
     const nearbyRequests = buildNearbySearchRequests(undonePoiTasks);

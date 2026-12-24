@@ -21,7 +21,7 @@ import {
   DEFAULT_PAGE_SIZE as VENUE_DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE as VENUE_MAX_PAGE_SIZE,
 } from './venueInventory';
 import { STORE_KIND_GROUPS, withUmbrellaKinds } from './storeKinds';
-import { typeOrderFor } from './typeOrder';
+import { readTypeOrder, refreshTypeOrders } from './typeOrder';
 import { bearerToken, verifyAppCheckToken, verifyFirebaseIdToken } from './firebaseAuth';
 import { PhoneGuard, phoneKey, validAndroidId } from './phoneGuard';
 import {
@@ -2530,6 +2530,13 @@ export default {
     await resumeAreaImport(env, ctx, now).catch(error => {
       console.warn('area import resume failed', error instanceof Error ? error.message : 'unknown');
     });
+    // KAN-647: one country's cuisine and shop kind order, when one is due.
+    await refreshTypeOrders(env, {
+      food_cuisine: [...SUBTYPE_FILTERS.restaurant.values],
+      store_kind: SUBTYPE_FILTERS.store.values.filter(value => value !== 'any'),
+    }, FOOD_CUISINE_LABEL_GROUPS, now).catch(error => {
+      console.warn('type order refresh failed', error instanceof Error ? error.message : 'unknown');
+    });
     for (const country of await countriesAwaitingBatch(env, now)) {
       if (!country.active_run_id) continue;
       // Before counting: a scope left 'running' with an expired lease and no
@@ -4257,11 +4264,7 @@ export default {
       if (!countryCode || !/^[A-Z]{2}$/.test(countryCode)) {
         return json({ countryCode: null, food_cuisine: [], store_kind: [] });
       }
-      const offered = {
-        food_cuisine: [...SUBTYPE_FILTERS.restaurant.values],
-        store_kind: SUBTYPE_FILTERS.store.values.filter(value => value !== 'any'),
-      };
-      return json({ countryCode, ...await typeOrderFor(env, ctx, countryCode, offered, FOOD_CUISINE_LABEL_GROUPS) });
+      return json({ countryCode, ...await readTypeOrder(env.POI_EXPORTS, countryCode) });
     }
 
     // GET /poi/nearby?lat=&lng=&radius=&types=cafe,pharmacy&limitPerType=20
