@@ -11,6 +11,12 @@ const mockApply = jest.fn();
 const mockAllowed = jest.fn();
 const mockTurnOn = jest.fn();
 const mockOpenSettings = jest.fn();
+let mockTell: (allowed: boolean) => void = () => {};
+function mockUsePermission() {
+  const [allowed, setAllowed] = require('react').useState(null);
+  mockTell = setAllowed;
+  return { allowed, refused: false };
+}
 
 jest.mock('../../src/services/firestore', () => ({
   getUserPreferences: jest.fn().mockResolvedValue({ notif_nearby_enabled: true }),
@@ -18,10 +24,12 @@ jest.mock('../../src/services/firestore', () => ({
 }));
 jest.mock('../../src/services/proximity', () => ({
   updateNotifNearbyEnabled: (on: boolean) => mockApply(on),
+  updateNotificationsAllowed: jest.fn(),
 }));
 jest.mock('../../src/services/notifications', () => ({
   scheduleEodReminder: jest.fn().mockResolvedValue(undefined),
-  notificationsAllowed: () => mockAllowed(),
+  notificationsAllowed: async () => { mockTell(await mockAllowed()); },
+  useNotificationPermission: () => mockUsePermission(),
   turnOnNotifications: () => mockTurnOn(),
   openNotificationSettings: () => mockOpenSettings(),
 }));
@@ -99,7 +107,7 @@ describe('Allow notifications (KAN-656)', () => {
   it('turns on after a yes', async () => {
     mockAllowed.mockResolvedValue(false);
     await open();
-    mockTurnOn.mockImplementation(async () => { mockAllowed.mockResolvedValue(true); return true; });
+    mockTurnOn.mockImplementation(async () => { mockTell(true); return true; });
     await turn(T.allowedLabel, true);
     expect(isOn(T.allowedLabel)).toBe(true);
     expect(isOn(T.proximityLabel)).toBe(true);

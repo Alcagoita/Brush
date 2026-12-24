@@ -70,7 +70,9 @@ jest.mock('../../src/services/highAccuracy', () => ({
 }));
 // KAN-656 — the row's own conditions are tested with its hook.
 let mockNotificationRow: { accept: jest.Mock; decline: jest.Mock } | null = null;
-jest.mock('../../src/hooks/useNotificationRow', () => ({ useNotificationRow: () => mockNotificationRow }));
+jest.mock('../../src/hooks/useNotificationRow', () => ({
+  useNotificationRow: () => ({ row: mockNotificationRow, off: false }),
+}));
 jest.mock('../../src/hooks/useTripTaskCleanup', () => ({ useTripTaskCleanup: jest.fn() }));
 jest.mock('../../src/hooks/useHighAccuracyUpkeep', () => ({ useHighAccuracyUpkeep: jest.fn() }));
 

@@ -36,6 +36,7 @@ jest.mock('../../src/components/AppIcon', () => {
   const mock = (name: string) => () => React.createElement(Text, null, name);
   return {
     BellIcon:     mock('BellIcon'),
+    BellOffIcon:  mock('BellOffIcon'),
     UsersIcon:    mock('UsersIcon'),
     CloudOffIcon: mock('CloudOffIcon'),
     CrosshairIcon: mock('CrosshairIcon'),
@@ -63,6 +64,26 @@ jest.mock('../../src/services/highAccuracy', () => ({
 }));
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
+
+describe('Header — KAN-656 (notifications off)', () => {
+  beforeEach(() => {
+    mockUseOfflineCoverage.mockReturnValue({ offline: true, hasCache: null });
+    mockGetActiveOffGridWindow.mockReturnValue(null);
+  });
+
+  it('shows no mark by default', () => {
+    render(<Header displayName="Manel" />);
+    expect(screen.queryByText('BellOffIcon')).toBeNull();
+  });
+
+  it('shows the mark beside the offline one, and a tap opens the settings', () => {
+    const onPress = jest.fn();
+    render(<Header displayName="Manel" notificationsOff onNotificationsOffPress={onPress} />);
+    expect(screen.getByText('CloudOffIcon')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Notifications are off. Open notification settings.'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});
 
 describe('Header — KAN-301 (points chip removed)', () => {
   beforeEach(() => {

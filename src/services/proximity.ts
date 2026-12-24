@@ -295,6 +295,9 @@ let _mallSnapshot: MallSnapshot | null = null;
 /** Whether nearby-POI notifications are enabled (KAN-142). */
 let notifNearbyEnabled = true;
 
+/** KAN-656 — whether the phone lets Brush notify. Read as yes until it has answered. */
+let notificationsAllowed = true;
+
 /**
  * KAN-515 — the centre whose ONE entry notification has already been handled
  * (sent, or skipped for quiet hours / the setting). Cleared the first tick
@@ -363,8 +366,18 @@ function _enqueueSearch(uid: string, tasks: Task[], onUpdate: ProximityCallback)
 
 export function updateNotifNearbyEnabled(enabled: boolean): void {
   notifNearbyEnabled = enabled;
-  // KAN-637 — with nudges off there is nothing to look for off screen.
-  setTrackingKeptInBackground(enabled);
+  setTrackingKeptInBackground(canAlert());
+}
+
+/** KAN-656 — an alert the phone blocks was never seen: no place counts as told. */
+export function updateNotificationsAllowed(allowed: boolean): void {
+  notificationsAllowed = allowed;
+  setTrackingKeptInBackground(canAlert());
+}
+
+/** KAN-637 — while this is false there is nothing to look for off screen. */
+function canAlert(): boolean {
+  return notifNearbyEnabled && notificationsAllowed;
 }
 
 /** Whether the user wants "you're near" alerts (Nearby nudges). */
@@ -473,7 +486,7 @@ function maybeNotifyCentre(tasks: Task[]): void {
   // task added while still inside can still bring one.
   if (rows.length === 0) { return; }
   _notifiedCentreId = ctx.venueId;
-  if (!notifNearbyEnabled || isQuietHours()) { return; }
+  if (!canAlert() || isQuietHours()) { return; }
   fireCentreNotification(ctx.name, rows.length).catch(err =>
     reportProximityError('centre notification failed', err),
   );
@@ -1214,7 +1227,7 @@ function processProximityTick(
     places.some(place => wasTold(task.id, place));
 
   const somethingNew = [...inReach.values()].some(found => !stillThere(found));
-  const tell = somethingNew && notifNearbyEnabled && !isQuietHours();
+  const tell = somethingNew && canAlert() && !isQuietHours();
   const named = [...inReach.values()].map(found => found.task);
   // KAN-648 — a second alert about one task asks, by its title, if it's done.
   const repeat = tell && named.length === 1 &&

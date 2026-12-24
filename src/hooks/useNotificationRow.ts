@@ -6,7 +6,9 @@
  * Never on the first day, and only when a yes would bring something: location
  * is allowed, Nearby nudges are on and an open task has a place. A no, to the
  * row or to the phone's own question, is for good (owner, 2026-12-24); after it
- * the way back is Settings, Notifications.
+ * the way back is Settings, Notifications, and the small mark on the greeting
+ * line (`off`) that opens it. The mark asks nothing, and never shows while the
+ * row can still come.
  */
 
 import { useCallback, useMemo, useState } from 'react';
@@ -36,8 +38,8 @@ export function useNotificationRow({ uid, firstSession, today, locationAllowed, 
   locationAllowed: boolean;
   /** An open task with a place. */
   hasPlaceTask: boolean;
-}): NotificationRow | null {
-  const { allowed, recheck } = useNotificationsAllowed();
+}): { row: NotificationRow | null; off: boolean } {
+  const { allowed, refused } = useNotificationsAllowed();
   const [declinedNow, setDeclinedNow] = useState(false);
 
   const decline = useCallback(() => {
@@ -49,14 +51,14 @@ export function useNotificationRow({ uid, firstSession, today, locationAllowed, 
     turnOnNotifications()
       .then(on => {
         if (!on && notificationsRefused()) { decline(); }
-        recheck();
       })
       .catch(err => console.warn('[useNotificationRow] turning on failed', err));
-  }, [decline, recheck]);
+  }, [decline]);
 
-  const show = Platform.OS === 'android' && !!uid && allowed === false && locationAllowed && hasPlaceTask
-    && !declinedNow && firstSession.user?.notificationRowDeclined !== true
-    && pastFirstDay(firstSession, today) && isNotifNearbyEnabled() && !notificationsRefused();
+  const saidNo = refused || declinedNow || firstSession.user?.notificationRowDeclined === true;
+  const off = allowed === false && saidNo;
+  const show = Platform.OS === 'android' && !!uid && allowed === false && !saidNo && locationAllowed && hasPlaceTask
+    && pastFirstDay(firstSession, today) && isNotifNearbyEnabled();
 
-  return useMemo(() => (show ? { accept, decline } : null), [show, accept, decline]);
+  return useMemo(() => ({ row: show ? { accept, decline } : null, off }), [show, off, accept, decline]);
 }

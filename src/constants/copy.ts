@@ -1215,6 +1215,8 @@ const en = {
     notificationsA11yUnread: 'Notifications, unread',
     notificationsA11y: 'Notifications',
     offlineA11y: 'No internet connection',
+    /** KAN-656 — the crossed-out bell on the greeting line. */
+    notificationsOffA11y: 'Notifications are off. Open notification settings.',
   },
 
   // ─── Achievements (KAN-114, KAN-252) ────────────────────────────────────────
@@ -2785,6 +2787,7 @@ const ptPT: typeof en = {
     notificationsA11yUnread: 'Notificações, por ler',
     notificationsA11y: 'Notificações',
     offlineA11y: 'Sem ligação à internet',
+    notificationsOffA11y: 'Notificações desligadas. Abrir as definições de notificações.',
   },
 
   achievements: {

@@ -369,7 +369,7 @@ export default function TodayScreen() {
     navigation.navigate('Places');
   }, [lanternShown.kind, navigation, onLanternTap, lanternCallOn]);
   // KAN-656 — Android sends nothing until the user has said yes.
-  const notificationRow = useNotificationRow({
+  const { row: notificationRow, off: notificationsOff } = useNotificationRow({
     uid,
     firstSession,
     today: currentDay,
@@ -783,6 +783,8 @@ export default function TodayScreen() {
           onAvatarPress={() => navigation.navigate('Profile')}
           onBellPress={() => navigation.navigate('SharedTaskInbox')}
           onPeoplePress={() => navigation.navigate('SocialHub')}
+          notificationsOff={notificationsOff}
+          onNotificationsOffPress={() => navigation.navigate('NotificationPreferences')}
         />
       </View>
 

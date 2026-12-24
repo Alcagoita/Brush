@@ -4,15 +4,27 @@ const mockAllowed = jest.fn();
 const mockTurnOn = jest.fn();
 let mockRefused = false;
 let mockNudges = true;
+// What the service does with the phone's answer: one state, every reader told.
+let mockTell: (allowed: boolean) => void = () => {};
+function mockUsePermission() {
+  const [allowed, setAllowed] = require('react').useState(null);
+  mockTell = setAllowed;
+  return { allowed, refused: mockRefused };
+}
 jest.mock('../../src/services/firestore', () => ({
   upsertUser: (...args: unknown[]) => mockUpsertUser(...args),
 }));
 jest.mock('../../src/services/notifications', () => ({
-  notificationsAllowed: () => mockAllowed(),
+  notificationsAllowed: async () => { mockTell(await mockAllowed()); },
   notificationsRefused: () => mockRefused,
+  useNotificationPermission: () => mockUsePermission(),
   turnOnNotifications: () => mockTurnOn(),
 }));
-jest.mock('../../src/services/proximity', () => ({ isNotifNearbyEnabled: () => mockNudges }));
+const mockUpdateAllowed = jest.fn();
+jest.mock('../../src/services/proximity', () => ({
+  isNotifNearbyEnabled: () => mockNudges,
+  updateNotificationsAllowed: (...args: unknown[]) => mockUpdateAllowed(...args),
+}));
 
 import { Platform } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
@@ -48,7 +60,7 @@ afterAll(() => Object.defineProperty(Platform, 'OS', { value: realOS, configurab
 
 describe('useNotificationRow', () => {
   it('shows on a later day, with location, a task with a place and no permission', async () => {
-    expect((await row()).result.current).not.toBeNull();
+    expect((await row()).result.current.row).not.toBeNull();
   });
 
   it.each<[string, Partial<Input>]>([
@@ -59,44 +71,77 @@ describe('useNotificationRow', () => {
     ['without an open task that has a place', { hasPlaceTask: false }],
     ['after a no, on any phone', { firstSession: seenOn(23, { notificationRowDeclined: true }) }],
   ])('stays away %s', async (_when, input) => {
-    expect((await row(input)).result.current).toBeNull();
+    expect((await row(input)).result.current.row).toBeNull();
   });
 
   it('stays away when notifications are already allowed', async () => {
     mockAllowed.mockResolvedValue(true);
-    expect((await row()).result.current).toBeNull();
+    expect((await row()).result.current.row).toBeNull();
   });
 
   it('stays away with Nearby nudges off: a yes would bring nothing', async () => {
     mockNudges = false;
-    expect((await row()).result.current).toBeNull();
+    expect((await row()).result.current.row).toBeNull();
   });
 
   it('stays away when the phone question was already refused elsewhere', async () => {
     mockRefused = true;
-    expect((await row()).result.current).toBeNull();
+    expect((await row()).result.current.row).toBeNull();
   });
 
   it('× is for good', async () => {
     const { result } = await row();
-    act(() => result.current!.decline());
-    expect(result.current).toBeNull();
+    act(() => result.current.row!.decline());
+    expect(result.current.row).toBeNull();
     expect(mockUpsertUser).toHaveBeenCalledWith('u1', { notificationRowDeclined: true });
   });
 
   it('a no to the phone question is for good too', async () => {
     mockTurnOn.mockImplementation(async () => { mockRefused = true; return false; });
     const { result } = await row();
-    await act(async () => result.current!.accept());
-    expect(result.current).toBeNull();
+    await act(async () => result.current.row!.accept());
+    expect(result.current.row).toBeNull();
     expect(mockUpsertUser).toHaveBeenCalledWith('u1', { notificationRowDeclined: true });
   });
 
   it('a yes takes the row away and records no refusal', async () => {
-    mockTurnOn.mockImplementation(async () => { mockAllowed.mockResolvedValue(true); return true; });
+    mockTurnOn.mockImplementation(async () => { mockTell(true); return true; });
     const { result } = await row();
-    await act(async () => result.current!.accept());
-    expect(result.current).toBeNull();
+    await act(async () => result.current.row!.accept());
+    expect(result.current.row).toBeNull();
     expect(mockUpsertUser).not.toHaveBeenCalled();
+  });
+
+  describe('the mark on the greeting line', () => {
+    it('stays away while nobody has said no, and while the row can still come', async () => {
+      expect((await row()).result.current.off).toBe(false);
+      expect((await row({ hasPlaceTask: false })).result.current.off).toBe(false);
+    });
+
+    it('shows after ×, in the row\'s place', async () => {
+      const { result } = await row();
+      act(() => result.current.row!.decline());
+      expect(result.current).toEqual({ row: null, off: true });
+    });
+
+    it('shows after a no on this phone or on another one', async () => {
+      expect((await row({ firstSession: seenOn(23, { notificationRowDeclined: true }) })).result.current.off).toBe(true);
+      mockRefused = true;
+      expect((await row()).result.current.off).toBe(true);
+    });
+
+    it('goes once notifications are allowed', async () => {
+      mockRefused = true;
+      const { result } = await row();
+      await act(async () => mockTell(true));
+      expect(result.current.off).toBe(false);
+    });
+  });
+
+  it('tells the nearby search what the phone answered', async () => {
+    await row();
+    expect(mockUpdateAllowed).toHaveBeenLastCalledWith(false);
+    await act(async () => mockTell(true));
+    expect(mockUpdateAllowed).toHaveBeenLastCalledWith(true);
   });
 });

@@ -26,6 +26,7 @@ import {
   notificationsAllowed,
   notificationsRefused,
   turnOnNotifications,
+  useNotificationPermission,
   CHANNEL_DAY_MORNING,
   DATED_TASK_ACTION_FORGET,
   DATED_TASK_ACTION_TOMORROW,
@@ -33,6 +34,7 @@ import {
 import * as notifications from '../../src/services/notifications';
 import { COPY } from '../../src/constants/copy';
 import { Platform } from 'react-native';
+import { act, renderHook } from '@testing-library/react-native';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -321,6 +323,25 @@ describe('turnOnNotifications (KAN-656)', () => {
     expect(await turnOnNotifications()).toBe(false);
     expect(mockRequestPermission).toHaveBeenCalledTimes(1);
     expect(mockOpenNotificationSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('counts turning them off later, in the phone settings, as a no', async () => {
+    expect(await notificationsAllowed()).toBe(false);
+    expect(notificationsRefused()).toBe(false); // never asked, never allowed: not a no
+    mockGetNotificationSettings.mockResolvedValue({ authorizationStatus: 1 });
+    await notificationsAllowed();
+    mockGetNotificationSettings.mockResolvedValue({ authorizationStatus: 0 });
+    await notificationsAllowed();
+    expect(notificationsRefused()).toBe(true);
+  });
+
+  it('tells every screen when the answer changes', async () => {
+    const { result } = renderHook(() => useNotificationPermission());
+    await act(async () => { await notificationsAllowed(); });
+    expect(result.current).toEqual({ allowed: false, refused: false });
+    mockRequestPermission.mockResolvedValueOnce({ authorizationStatus: 0 });
+    await act(async () => { await turnOnNotifications(); });
+    expect(result.current).toEqual({ allowed: false, refused: true });
   });
 
   it('opens the phone settings on Android 12 and below, which have no question', async () => {

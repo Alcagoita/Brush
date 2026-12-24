@@ -10,6 +10,7 @@
  * iOS doesn't use channels but Notifee handles that transparently.
  */
 
+import { useSyncExternalStore } from 'react';
 import { Linking, Platform } from 'react-native';
 import notifee, {
   AndroidImportance,
@@ -345,6 +346,7 @@ export async function ensureNotificationPermission(): Promise<boolean> {
   const settings = await notifee.requestPermission();
   const allowed = settings.authorizationStatus >= AuthorizationStatus.AUTHORIZED;
   if (!allowed) { writePrompt(REFUSED_KEY, true); }
+  noteAllowed(allowed);
   return allowed;
 }
 
@@ -352,14 +354,48 @@ export async function ensureNotificationPermission(): Promise<boolean> {
 
 /** On the phone only, like the permission itself. */
 const REFUSED_KEY = 'notifications_refused';
+const WERE_ALLOWED_KEY = 'notifications_were_allowed';
+
+export interface NotificationPermission {
+  /** Null until the phone has answered. */
+  allowed: boolean | null;
+  /** The user said no on this phone: to its question, or later in its settings. */
+  refused: boolean;
+}
+
+let permission: NotificationPermission = { allowed: null, refused: false };
+const permissionListeners = new Set<() => void>();
+
+function subscribePermission(listener: () => void): () => void {
+  permissionListeners.add(listener);
+  return () => { permissionListeners.delete(listener); };
+}
+
+/** The last known answer, shared by every screen. */
+export function useNotificationPermission(): NotificationPermission {
+  return useSyncExternalStore(subscribePermission, () => permission);
+}
+
+/** Allowed once and not any more is a no given in the phone's settings. */
+function noteAllowed(allowed: boolean): void {
+  const wereAllowed = readPrompt(WERE_ALLOWED_KEY, false);
+  if (allowed && !wereAllowed) { writePrompt(WERE_ALLOWED_KEY, true); }
+  if (!allowed && wereAllowed && !notificationsRefused()) { writePrompt(REFUSED_KEY, true); }
+  const refused = notificationsRefused();
+  if (permission.allowed === allowed && permission.refused === refused) { return; }
+  permission = { allowed, refused };
+  permissionListeners.forEach(listener => listener());
+}
 
 /** Whether the phone lets Brush notify. Never asks. */
 export async function notificationsAllowed(): Promise<boolean> {
   const settings = await notifee.getNotificationSettings();
-  return settings.authorizationStatus >= AuthorizationStatus.AUTHORIZED;
+  const allowed = settings.authorizationStatus >= AuthorizationStatus.AUTHORIZED;
+  noteAllowed(allowed);
+  return allowed;
 }
 
-/** Whether the system prompt was refused on this phone. */
+/** Whether the user said no on this phone. */
 export function notificationsRefused(): boolean {
   return readPrompt(REFUSED_KEY, false);
 }

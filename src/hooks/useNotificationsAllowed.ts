@@ -1,26 +1,31 @@
 /**
  * useNotificationsAllowed — KAN-656: whether the phone lets Brush notify, checked
  * again on each return to the app, since the user may come from the phone's
- * settings. Never asks. Null until the phone has answered.
+ * settings. Never asks. The nearby search hears it too: blocked alerts are not
+ * worth looking for off screen.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { AppState } from 'react-native';
-import { notificationsAllowed } from '../services/notifications';
+import { notificationsAllowed, useNotificationPermission, type NotificationPermission } from '../services/notifications';
+import { updateNotificationsAllowed } from '../services/proximity';
 
-export function useNotificationsAllowed(): { allowed: boolean | null; recheck: () => void } {
-  const [allowed, setAllowed] = useState<boolean | null>(null);
+export function useNotificationsAllowed(): NotificationPermission {
+  const permission = useNotificationPermission();
+  const { allowed } = permission;
 
-  const recheck = useCallback(() => {
-    notificationsAllowed().then(setAllowed)
-      .catch(err => console.warn('[useNotificationsAllowed] check failed', err));
+  useEffect(() => {
+    const check = () => {
+      notificationsAllowed().catch(err => console.warn('[useNotificationsAllowed] check failed', err));
+    };
+    check();
+    const sub = AppState.addEventListener('change', next => { if (next === 'active') { check(); } });
+    return () => sub.remove();
   }, []);
 
   useEffect(() => {
-    recheck();
-    const sub = AppState.addEventListener('change', next => { if (next === 'active') { recheck(); } });
-    return () => sub.remove();
-  }, [recheck]);
+    if (allowed != null) { updateNotificationsAllowed(allowed); }
+  }, [allowed]);
 
-  return { allowed, recheck };
+  return permission;
 }

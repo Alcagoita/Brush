@@ -222,16 +222,15 @@ export default function NotificationPreferencesScreen() {
   }, [eodEnabled, eodTime, loading]);
 
   // ── May Brush notify at all? (KAN-656) ─────────────────────────────────────
-  const { allowed, recheck } = useNotificationsAllowed();
+  const { allowed } = useNotificationsAllowed();
   // Read as allowed until the phone answers, so nothing flashes off.
   const canNotify = allowed !== false;
 
   const handleAllowedToggle = useCallback((on: boolean) => {
     // Only the phone's settings can turn it off.
     (on ? turnOnNotifications() : openNotificationSettings())
-      .then(recheck)
       .catch(err => console.warn('[NotifPrefs] notification permission failed', err));
-  }, [recheck]);
+  }, []);
 
   /** The choice is saved either way, so it holds once notifications are on. */
   const askingFirst = (save: (on: boolean) => Promise<void>) => (on: boolean) => {

@@ -115,6 +115,7 @@ jest.mock('../../src/services/notifications', () => ({
   cancelTaskReminder: jest.fn().mockResolvedValue(undefined),
   notificationsAllowed: jest.fn().mockResolvedValue(true),
   notificationsRefused: () => false,
+  useNotificationPermission: () => ({ allowed: true, refused: false }),
 }));
 
 // ─── Auth mock ────────────────────────────────────────────────────────────────
@@ -304,6 +305,7 @@ jest.mock('../../src/services/proximity', () => ({
   clearFirstPlacesState:      jest.fn(),
   setLeisurePlacesListener:      jest.fn(),
   updateNotifNearbyEnabled:      jest.fn(),
+  updateNotificationsAllowed:    jest.fn(),
   updateExitPromptPref:          jest.fn(),
   setFavouritePlaces:            jest.fn(),
   setActiveTrips:                jest.fn(),
