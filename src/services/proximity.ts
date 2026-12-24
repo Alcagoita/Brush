@@ -104,6 +104,7 @@ import { nearbyCardRows, type NearbyHeroEntry } from './nearbyContent';
 import { placeSourceRef } from './placeIdentity';
 import { brandTaskMatchesPlace } from './brandDictionary';
 import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
+import { refreshTypeOrder } from './typeOrderRefresh';
 
 // ─── Error reporting ──────────────────────────────────────────────────────────
 //
@@ -795,6 +796,10 @@ async function runProximitySearch(
       if (_lastSearchCoords == null) { throw err; } // nothing to fall back to
       return { ..._lastSearchCoords, accuracy: 999, timestamp: Date.now() };
     });
+
+    // KAN-647: the pickers follow the country the user is in. Never waited for,
+    // and never an extra call while the battery is being saved.
+    if (!saving) { refreshTypeOrder(coords); }
 
     const undonePoiTasks = tasks.filter(t => !t.done && t.poi != null);
     const nearbyRequests = buildNearbySearchRequests(undonePoiTasks);

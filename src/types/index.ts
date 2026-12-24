@@ -227,10 +227,11 @@ export const POI_CATALOG: { type: PoiType }[] = [
 /**
  * The only built-in POI types offered in quick task creation. Both creation
  * carousels and their automatic quick suggestion use this single list.
+ * Ordered by how often a task needs the place (KAN-647).
  */
 export const QUICK_ACTIONABLE_POI_TYPES: readonly PoiType[] = [
-  'supermarket', 'mini_market', 'pharmacy', 'atm', 'cafe', 'restaurant', 'store', 'tobacco',
-  'florist', 'bakery', 'ice_cream', 'park', 'gym', 'bar', 'library',
+  'supermarket', 'pharmacy', 'atm', 'cafe', 'restaurant', 'bakery', 'store', 'gym',
+  'florist', 'bar', 'park', 'ice_cream', 'library', 'mini_market', 'tobacco',
 ];
 
 export function isQuickActionablePoiType(value: string | null | undefined): value is PoiType {

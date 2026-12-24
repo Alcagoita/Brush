@@ -52,8 +52,8 @@ const ALL_BUILT_IN_TYPES: PoiType[] = [
 ];
 
 const QUICK_ACTIONABLE_TYPES: PoiType[] = [
-  'supermarket', 'mini_market', 'pharmacy', 'atm', 'cafe', 'restaurant', 'store', 'tobacco',
-  'florist', 'bakery', 'ice_cream', 'park', 'gym', 'bar', 'library',
+  'supermarket', 'pharmacy', 'atm', 'cafe', 'restaurant', 'bakery', 'store', 'gym',
+  'florist', 'bar', 'park', 'ice_cream', 'library', 'mini_market', 'tobacco',
 ];
 
 describe('POI_CATALOG', () => {

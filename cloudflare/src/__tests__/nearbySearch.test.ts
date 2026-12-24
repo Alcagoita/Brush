@@ -30,6 +30,7 @@ interface FakePoi {
   country_code?: string | null;
   food_cuisine?: string[];
   financial_service_kind?: string[];
+  store_kind?: string[];
   primary_poi_type?: string;
   brand?: string | null;
   floor?: string | null;
@@ -102,6 +103,7 @@ function fakeDb(
             const attributes = [
               ...(p.food_cuisine ?? []).map(value => ({ dimension: 'food_cuisine', value })),
               ...(p.financial_service_kind ?? []).map(value => ({ dimension: 'financial_service_kind', value })),
+              ...(p.store_kind ?? []).map(value => ({ dimension: 'store_kind', value })),
             ];
             if (attributes.length === 0) {
               results.push({ ...base, attribute_dimension: null, attribute_value: null });
@@ -309,6 +311,18 @@ describe('POST /poi/nearby — KAN-344 cuisine groups end-to-end', () => {
     // `sushi` is one of the cuisines the asian umbrella covers; `pizza` and
     // `portuguese` are not.
     expect(names(body.results['restaurant:food_cuisine:asian'])).toEqual(['Aron Sushi']);
+  });
+
+  it('finds a women\'s clothing shop for a clothing request (KAN-663)', async () => {
+    const res = await worker.fetch(nearbyRequest([
+      { key: 'store:store_kind:clothing', type: 'store', attribute: { dimension: 'store_kind', values: ['clothing'] } },
+    ]), env([
+      { overture_id: 'w', name: 'Vestidos', primary_poi_type: 'store', store_kind: ['womens_clothing'] },
+      { overture_id: 's', name: 'Sapatos', primary_poi_type: 'store', store_kind: ['shoes'] },
+    ]), CTX);
+    const body = await res.json() as { results: Record<string, Array<{ name: string; attributes: Record<string, string[]> }>> };
+    expect(names(body.results['store:store_kind:clothing'])).toEqual(['Vestidos']);
+    expect(body.results['store:store_kind:clothing'][0].attributes.store_kind).toEqual(['clothing', 'womens_clothing']);
   });
 
   it('rejects an unsupported cuisine value before it reaches the grouping', async () => {

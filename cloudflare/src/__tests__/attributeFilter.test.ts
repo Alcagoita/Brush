@@ -8,6 +8,7 @@ vi.mock('@cloudflare/containers', () => ({
 }));
 
 import { buildAttributeFilterClause } from '../index';
+import { withUmbrellaKinds } from '../storeKinds';
 
 const EXISTS = 'EXISTS (SELECT 1 FROM overture_poi_attribute WHERE overture_poi_attribute.overture_id = overture_poi.overture_id AND overture_poi_attribute.dimension = ? AND overture_poi_attribute.value = ?)';
 
@@ -72,5 +73,27 @@ describe('buildAttributeFilterClause (KAN-344 cuisine groups, KAN-438 on Overtur
       expect(clause).not.toContain('raw_category_labels');
       expect(clause).not.toContain('fsq_place_id');
     }
+  });
+});
+
+describe('KAN-663 clothing covers the finer clothing shops', () => {
+  it('searches the women\'s, men\'s and children\'s kinds too', () => {
+    const { binds } = buildAttributeFilterClause({ dimension: 'store_kind', values: ['clothing'] });
+    expect(binds.filter((_, index) => index % 2 === 1))
+      .toEqual(['clothing', 'womens_clothing', 'mens_clothing', 'childrens_clothing']);
+  });
+
+  it('never works the other way round', () => {
+    const { binds } = buildAttributeFilterClause({ dimension: 'store_kind', values: ['womens_clothing'] });
+    expect(binds).toEqual(['store_kind', 'womens_clothing']);
+  });
+
+  it('serves such a shop as clothing, keeping earlier kinds first', () => {
+    expect(withUmbrellaKinds({ store_kind: ['womens_clothing'] }).store_kind)
+      .toEqual(['clothing', 'womens_clothing']);
+    expect(withUmbrellaKinds({ store_kind: ['shoes', 'mens_clothing', 'clothing'] }).store_kind)
+      .toEqual(['shoes', 'clothing', 'mens_clothing']);
+    expect(withUmbrellaKinds({ store_kind: ['shoes'] }).store_kind).toEqual(['shoes']);
+    expect(withUmbrellaKinds({ food_cuisine: ['sushi'] })).toEqual({ food_cuisine: ['sushi'] });
   });
 });

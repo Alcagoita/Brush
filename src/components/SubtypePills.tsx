@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { fonts, radius, spacing } from '../theme/tokens';
 import { useTheme } from '../theme';
@@ -23,9 +23,17 @@ interface SubtypePillsProps<T extends string> {
 
 export default function SubtypePills<T extends string>({ options, selected, onSelect }: SubtypePillsProps<T>) {
   const { palette } = useTheme();
+  const scroll = useRef<ScrollView>(null);
+  const selectedLeads = selected !== null && options[0]?.value === selected;
+
+  // A chosen pill that sits first is brought into view.
+  useEffect(() => {
+    if (selectedLeads) { scroll.current?.scrollTo({ x: 0, animated: true }); }
+  }, [selectedLeads, selected]);
 
   return (
     <ScrollView
+      ref={scroll}
       horizontal
       showsHorizontalScrollIndicator={false}
       keyboardShouldPersistTaps="handled"
