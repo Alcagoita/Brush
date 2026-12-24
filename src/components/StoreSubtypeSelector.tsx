@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FlatList, Pressable, StyleSheet, Text, View, type ListRenderItemInfo } from 'react-native';
 import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { S } from './AppIcon/shared';
@@ -127,20 +127,27 @@ function StoreSubtypeIcon({ type, color, size = 16 }: { type: StoreSubtype; colo
   }
 }
 
-function orderSubtypes(suggested: StoreSubtype | null | undefined, ranked: readonly string[]): StoreSubtype[] {
-  const subtypes = inOrder(listStoreSubtypes().filter(type => type !== 'any'), ranked);
-  if (!suggested || suggested === 'any') { return subtypes; }
-  return [
-    suggested,
-    ...subtypes.filter(type => type !== suggested),
-  ] as StoreSubtype[];
+/** The chosen kind leads, then the guessed one, then the country's order. */
+function orderSubtypes(
+  selected: StoreSubtype | null,
+  suggested: StoreSubtype | null | undefined,
+  ranked: readonly string[],
+): StoreSubtype[] {
+  const first = [selected, suggested].filter((type): type is StoreSubtype => Boolean(type));
+  return inOrder(listStoreSubtypes().filter(type => type !== 'any'), [...first, ...ranked]);
 }
 
 export default function StoreSubtypeSelector({ selected, suggested, onSelect }: StoreSubtypeSelectorProps) {
   const { palette, language } = useTheme();
-  // Read once, so the pills never move while the user looks at them.
+  // Read once, so a newly fetched order never moves the pills being looked at.
   const [order] = useState(getTypeOrder);
-  const subtypes = orderSubtypes(suggested, order.store_kind);
+  const subtypes = orderSubtypes(selected, suggested, order.store_kind);
+  const list = useRef<FlatList<StoreSubtype>>(null);
+
+  // The chosen pill has just moved to the front: show it there.
+  useEffect(() => {
+    if (selected) { list.current?.scrollToOffset({ offset: 0, animated: true }); }
+  }, [selected]);
 
   const renderSubtype = ({ item: type }: ListRenderItemInfo<StoreSubtype>) => {
     const active = selected === type;
@@ -173,6 +180,7 @@ export default function StoreSubtypeSelector({ selected, suggested, onSelect }: 
 
   return (
     <FlatList
+      ref={list}
       horizontal
       data={subtypes}
       renderItem={renderSubtype}
