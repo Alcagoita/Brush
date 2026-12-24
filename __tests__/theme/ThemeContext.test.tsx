@@ -5,13 +5,13 @@
  *   - Initial state follows device Appearance API
  *   - Initial language follows the mocked device locale
  *   - Children are not rendered until the saved preference is known (themeReady gate)
- *   - setDark() updates local state immediately (before Firestore resolves)
- *   - setDark() persists the preference to Firestore
+ *   - setThemeMode() updates local state immediately (before Firestore resolves)
+ *   - setThemeMode() persists the preference to Firestore
  *   - setLanguage() updates local state immediately and persists best-effort
  *   - Firestore load does NOT overwrite an explicit user toggle (race-condition guard)
  *   - Firestore language load does NOT overwrite an explicit user choice
  *   - Firestore read error falls back to device preference silently
- *   - Appearance listener follows OS only when signed out
+ *   - Appearance listener follows the OS unless a theme was chosen
  *   - useTheme() throws when used outside <ThemeProvider>
  */
 
@@ -181,16 +181,16 @@ describe('themeReady gate', () => {
   });
 });
 
-// ── setDark ───────────────────────────────────────────────────────────────────
+// ── setThemeMode ──────────────────────────────────────────────────────────────
 
-describe('setDark', () => {
+describe('setThemeMode', () => {
   it('updates local state immediately', async () => {
     signedOut();
     const { result } = renderHook(() => useTheme(), { wrapper });
     await act(async () => {}); // wait for themeReady
 
     await act(async () => {
-      await result.current.setDark(true);
+      await result.current.setThemeMode('dark');
     });
 
     expect(result.current.dark).toBe(true);
@@ -204,13 +204,13 @@ describe('setDark', () => {
     await act(async () => {}); // wait for themeReady
 
     await act(async () => {
-      await result.current.setDark(true);
+      await result.current.setThemeMode('dark');
     });
 
     expect(mockSetDoc).toHaveBeenCalledTimes(1);
     expect(mockSetDoc).toHaveBeenCalledWith(
       expect.anything(),
-      { darkMode: true },
+      { themeMode: 'dark' },
       { merge: true },
     );
   });
@@ -221,7 +221,7 @@ describe('setDark', () => {
     await act(async () => {}); // wait for themeReady
 
     await act(async () => {
-      await result.current.setDark(true);
+      await result.current.setThemeMode('dark');
     });
 
     expect(mockSetDoc).not.toHaveBeenCalled();
@@ -234,10 +234,62 @@ describe('setDark', () => {
     await act(async () => {}); // wait for themeReady
 
     await act(async () => {
-      await result.current.setDark(true);
+      await result.current.setThemeMode('dark');
     });
 
     expect(result.current.dark).toBe(true);
+  });
+});
+
+describe('following the phone (KAN-665)', () => {
+  function phoneListener() {
+    let change: AppearanceListener | undefined;
+    jest.spyOn(Appearance, 'addChangeListener').mockImplementation(listener => {
+      change = listener;
+      return { remove: jest.fn() } as never;
+    });
+    return (colorScheme: 'light' | 'dark') => act(async () => { change!({ colorScheme }); });
+  }
+
+  async function load(saved: Record<string, unknown>) {
+    signedIn();
+    mockGetDoc.mockResolvedValue({ exists: () => true, data: () => saved });
+    const rendered = renderHook(() => useTheme(), { wrapper });
+    await act(async () => {});
+    return rendered;
+  }
+
+  it('is the default, even with the darkMode: false every account was given', async () => {
+    jest.spyOn(Appearance, 'getColorScheme').mockReturnValue('dark');
+    const phone = phoneListener();
+    const { result } = await load({ darkMode: false });
+    expect(result.current.themeMode).toBe('system');
+    expect(result.current.dark).toBe(true);
+    await phone('light');
+    expect(result.current.dark).toBe(false);
+  });
+
+  it('keeps dark for someone who turned it on before', async () => {
+    const { result } = await load({ darkMode: true });
+    expect(result.current.themeMode).toBe('dark');
+    expect(result.current.dark).toBe(true);
+  });
+
+  it.each(['light', 'dark'] as const)('stays %s when the phone changes', async mode => {
+    const phone = phoneListener();
+    const { result } = await load({ darkMode: true, themeMode: mode });
+    await phone(mode === 'light' ? 'dark' : 'light');
+    expect(result.current.dark).toBe(mode === 'dark');
+  });
+
+  it('takes the phone\'s current look when chosen again', async () => {
+    mockSetDoc.mockResolvedValue(undefined);
+    const phone = phoneListener();
+    const { result } = await load({ themeMode: 'light' });
+    await phone('dark');
+    await act(async () => { await result.current.setThemeMode('system'); });
+    expect(result.current.dark).toBe(true);
+    expect(mockSetDoc).toHaveBeenCalledWith(expect.anything(), { themeMode: 'system' }, { merge: true });
   });
 });
 
@@ -322,7 +374,7 @@ describe('place-name choice', () => {
 // ── Race condition guard ──────────────────────────────────────────────────────
 
 describe('race condition guard', () => {
-  it('does not revert an explicit toggle when Firestore load resolves after setDark', async () => {
+  it('does not revert an explicit toggle when Firestore load resolves after setThemeMode', async () => {
     signedIn();
 
     // Firestore resolves with light (saved preference) but AFTER the user toggled.
@@ -335,16 +387,16 @@ describe('race condition guard', () => {
     // themeReady is still false here (getDoc pending) — no need to flush yet.
 
     // User toggles to dark before Firestore finishes loading.
-    // setDark sets userHasExplicitlySet = true and renders the context
-    // (setDark is exposed via setDarkState which works independently of themeReady).
-    // We need to trigger the setDark AFTER ensuring the hook is accessible.
+    // setThemeMode sets userHasExplicitlySet = true and renders the context
+    // (setThemeMode is exposed via setThemeModeState which works independently of themeReady).
+    // We need to trigger the setThemeMode AFTER ensuring the hook is accessible.
     // Because themeReady is false, context is not yet available — resolve first.
     await act(async () => {
       resolveGetDoc({ exists: () => false, data: () => ({}) });
     });
 
     await act(async () => {
-      await result.current.setDark(true);
+      await result.current.setThemeMode('dark');
     });
     expect(result.current.dark).toBe(true);
 
@@ -448,7 +500,7 @@ describe('Appearance listener', () => {
     expect(result.current.dark).toBe(true);
   });
 
-  it('ignores OS changes when signed in (Firestore is source of truth)', async () => {
+  it('follows the phone when signed in with no theme chosen (KAN-665)', async () => {
     signedIn();
     let appearanceCallback!: AppearanceListener;
     jest.spyOn(Appearance, 'addChangeListener').mockImplementation(
@@ -462,8 +514,7 @@ describe('Appearance listener', () => {
     await act(async () => {}); // wait for themeReady
 
     act(() => { appearanceCallback({ colorScheme: 'dark' }); });
-    // Signed-in user's preference must not change with OS toggle.
-    expect(result.current.dark).toBe(false);
+    expect(result.current.dark).toBe(true);
   });
 });
 

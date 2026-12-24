@@ -28,7 +28,7 @@ const TERMINAL = {
 /* eslint-enable no-restricted-syntax */
 
 export default function DevToolsScreen() {
-  const { palette, dark, setDark } = useTheme();
+  const { palette, dark, setThemeMode } = useTheme();
   const [log_output, setLog] = useState<string[]>([]);
 
   function addLog(msg: string) {
@@ -112,7 +112,7 @@ export default function DevToolsScreen() {
 
       <TouchableOpacity
         style={[styles.button, { backgroundColor: palette.surface, borderColor: palette.line }]}
-        onPress={() => setDark(!dark)}>
+        onPress={() => setThemeMode(dark ? 'light' : 'dark')}>
         <Text style={[styles.buttonText, { color: palette.text }]}>Switch to {dark ? 'light' : 'dark'}</Text>
         <Text style={[styles.buttonHint, { color: palette.muted }]}>Review the card in both themes</Text>
       </TouchableOpacity>
