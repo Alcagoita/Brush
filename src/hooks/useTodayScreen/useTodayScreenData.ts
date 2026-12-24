@@ -57,7 +57,7 @@ function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
 
 /**
  * KAN-611: a server answer replaces the list, except the rows the user changed
- * while it was on its way (a brush takes the task out of the server's list).
+ * while it was on its way (the answer was read before the change).
  */
 function keepLocalChanges(server: Task[], current: Task[], shown: Map<string, Task>): Task[] {
   const changed = new Map(

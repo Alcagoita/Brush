@@ -61,7 +61,8 @@ export default function ShareToDoScreen() {
   useEffect(() => {
     if (!uid) { return; }
     ensureCurrentDay(uid)
-      .then(({ tasks: activeTasks }) => setTasks(activeTasks))
+      // KAN-646: the list carries today's brushed tasks too; only open ones are shared.
+      .then(({ tasks: activeTasks }) => setTasks(activeTasks.filter(t => !t.done)))
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [uid]);
