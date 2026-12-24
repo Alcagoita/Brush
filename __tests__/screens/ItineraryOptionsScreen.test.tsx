@@ -227,10 +227,10 @@ describe('ItineraryOptionsScreen — resolved trip', () => {
     expect(signal.aborted).toBe(true);
   });
 
-  it('shows the favourite and distance labels correctly', async () => {
+  it('marks a favourite stop, and shows only the name on the others', async () => {
     render(<ItineraryOptionsScreen />);
     await waitFor(() => expect(screen.getByText(/Farmácia Silva · your favourite/)).toBeTruthy());
-    expect(screen.getByText(/Mercado da Vila · 400 m/)).toBeTruthy();
+    expect(screen.getByText(/2\. Mercado da Vila$/)).toBeTruthy();
   });
 
   it('shows the exclusion line when tasks were excluded', async () => {
@@ -238,9 +238,16 @@ describe('ItineraryOptionsScreen — resolved trip', () => {
     await waitFor(() => expect(screen.getByText("Couldn't find a place for 1 of them")).toBeTruthy());
   });
 
-  it('shows the approximate total distance line', async () => {
+  // KAN-470: ours are straight lines, and on a route a number reads as travel.
+  it('shows no distance on a stop, on the trip or on the mall, and searches no more than before', async () => {
+    mockFindMallOption.mockReturnValue({ placeId: 'mall-1', name: 'Centro Colombo', lat: 38.72, lng: -9.12, distanceMeters: 900 });
     render(<ItineraryOptionsScreen />);
-    await waitFor(() => expect(screen.getByText('About 1.5 km all together')).toBeTruthy());
+    await waitFor(() => expect(screen.getByTestId('mall-card')).toBeTruthy());
+
+    expect(screen.getByText(/Mercado da Vila$/)).toBeTruthy();
+    expect(screen.queryByText(/\d\s?k?m\b/)).toBeNull();
+    expect(mockRefreshMallsIfDue).toHaveBeenCalledTimes(1);
+    expect(mockPlanTrip).toHaveBeenCalledTimes(1);
   });
 
   it('tapping the card opens Maps with the origin and stops, no travelmode', async () => {
@@ -469,12 +476,11 @@ describe('ItineraryOptionsScreen — mall card (KAN-282)', () => {
 
   // The subtitle is the mall name alone — no task count. Coverage evidence
   // was retired (mallRoute.ts), so the copy must not claim any.
-  it('renders below the stop-by-stop card, with the mall name and distance', async () => {
+  it('renders below the stop-by-stop card, with the mall name', async () => {
     render(<ItineraryOptionsScreen />);
     await waitFor(() => expect(screen.getByTestId('mall-card')).toBeTruthy());
     expect(screen.getByText('All in one place')).toBeTruthy();
     expect(screen.getByText('Centro Colombo')).toBeTruthy();
-    expect(screen.getByText('900 m away')).toBeTruthy();
     expect(screen.queryByText('Try another place')).toBeNull();
   });
 
@@ -490,7 +496,6 @@ describe('ItineraryOptionsScreen — mall card (KAN-282)', () => {
 
     fireEvent.press(screen.getByTestId('mall-try-another-button'));
     expect(screen.getByText('Strada Outlet')).toBeTruthy();
-    expect(screen.getByText('1.2 km away')).toBeTruthy();
     expect(mockRefreshMallsIfDue).toHaveBeenCalledTimes(searchesBeforePress);
     expect(mockFindMallOptions).toHaveBeenCalledTimes(mallReadsBeforePress);
     expect(mockOpenMultiStopDirections).not.toHaveBeenCalled();

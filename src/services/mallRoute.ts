@@ -37,8 +37,8 @@
  * is exempt from the size gate: they already vouched for it.
  *
  * Qualifying candidates are sorted nearest first. Copy built from a
- * MallOption states only name + distance — never a store count (unknowable)
- * or "biggest"/"largest" (not claimed).
+ * MallOption states only the name — never a distance (a straight line,
+ * KAN-470), a store count (unknowable) or "biggest"/"largest" (not claimed).
  */
 
 import { getDistanceMeters } from './maps';

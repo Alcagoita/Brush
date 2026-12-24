@@ -164,6 +164,20 @@ describe('COPY — nothing can be starred, so no text says to (KAN-636)', () => 
   });
 });
 
+describe('COPY — the trip screen never states a distance (KAN-470)', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  // Each entry's source, so the text inside a function is read too.
+  it.each(['en', 'pt-PT'] as const)('%s', language => {
+    setCopyLanguage(language);
+    const texts = Object.values(COPY.itineraryOptionsScreen).map(String);
+    expect(texts.length).toBeGreaterThan(10);
+    for (const text of texts) {
+      expect(text).not.toMatch(/\bk?m\b|\baway\b|all together|no total|distance|distância/i);
+    }
+  });
+});
+
 describe('COPY — attribution names every source that ships (KAN-451)', () => {
   afterEach(() => {
     setCopyLanguage('en');
