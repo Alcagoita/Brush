@@ -72,7 +72,7 @@ describe('trip offer rules (KAN-606)', () => {
   });
 
   it('accepts only a note and a bounded blocked list', () => {
-    const fn = rules.slice(rules.indexOf('function validTripOfferMemory'), rules.indexOf('function validUserPreferencesData'));
+    const fn = rules.slice(rules.indexOf('function validTripOfferMemory'), rules.indexOf('match /usernames/'));
     expect(fn).toContain("hasOnly(['note', 'blocked'])");
     expect(fn).toContain('data.blocked.size() <= 200');
   });

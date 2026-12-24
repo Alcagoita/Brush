@@ -17,16 +17,6 @@ service cloud.firestore {
       return validString(s, maxLen) && s.size() > 0;
     }
 
-    function validDateString(s) {
-      return s is string
-        && s.size() == 10
-        && s.matches('^\\d{4}-\\d{2}-\\d{2}$');
-    }
-
-    function validTimeString(s) {
-      return s is string && s.matches('^([01]\\d|2[0-3]):[0-5]\\d$');
-    }
-
     function isNumber(value) {
       return value is int || value is float;
     }
@@ -322,13 +312,6 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
-    function validEodReminder(data) {
-      return data is map
-        && data.keys().hasOnly(['enabled', 'time'])
-        && data.enabled is bool
-        && validTimeString(data.time);
-    }
-
     function validTripOfferNote(note) {
       return note == null || (
         note is map
@@ -347,37 +330,6 @@ service cloud.firestore {
         && validTripOfferNote(data.note)
         && data.blocked is list
         && data.blocked.size() <= 200;
-    }
-
-    function validUserPreferencesData(data) {
-      return data.keys().hasOnly([
-          'exitPrompt',
-          'eodReminder',
-          'streakReminder',
-          'achievementNudges',
-          'weeklyRecap',
-          'reengagementReminders',
-          'friendActivity',
-          'notif_nearby_enabled',
-          'lastOpenedAt',
-          'lastReengagementNudge',
-          'reengagementChurned',
-          'lastAchievementNudgeDate',
-          'lastFriendNudgeFrom',
-        ])
-        && (!('exitPrompt' in data.keys()) || data.exitPrompt is bool)
-        && (!('eodReminder' in data.keys()) || validEodReminder(data.eodReminder))
-        && (!('streakReminder' in data.keys()) || data.streakReminder is bool)
-        && (!('achievementNudges' in data.keys()) || data.achievementNudges is bool)
-        && (!('weeklyRecap' in data.keys()) || data.weeklyRecap is bool)
-        && (!('reengagementReminders' in data.keys()) || data.reengagementReminders is bool)
-        && (!('friendActivity' in data.keys()) || data.friendActivity is bool)
-        && (!('notif_nearby_enabled' in data.keys()) || data.notif_nearby_enabled is bool)
-        && (!('lastOpenedAt' in data.keys()) || data.lastOpenedAt is timestamp)
-        && (!('lastReengagementNudge' in data.keys()) || data.lastReengagementNudge is timestamp)
-        && (!('reengagementChurned' in data.keys()) || data.reengagementChurned is timestamp)
-        && (!('lastAchievementNudgeDate' in data.keys()) || validDateString(data.lastAchievementNudgeDate))
-        && (!('lastFriendNudgeFrom' in data.keys()) || data.lastFriendNudgeFrom is map);
     }
 
     // ─── Username index (KAN-97) ──────────────────────────────────────────────
@@ -562,11 +514,11 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      // ─── User preferences (exitPrompt, lastOpenedAt, etc.) ───────────────────
+      // ─── User preferences ────────────────────────────────────────────────────
+      // Ownership only, like tasks (KAN-644): a list of allowed settings here
+      // refused every new switch until someone remembered to add it (KAN-667).
       match /userPreferences/prefs {
-        allow read: if isOwner(userId);
-        allow create, update: if isOwner(userId)
-          && validUserPreferencesData(request.resource.data);
+        allow read, create, update: if isOwner(userId);
         allow delete: if false;
       }
 
