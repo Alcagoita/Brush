@@ -629,6 +629,17 @@ describe('TodayScreen UI — KAN-506 you wanted this today', () => {
     expect(testIdOrder().filter(id => id.startsWith('task-row-'))).toEqual(['task-row-y', 'task-row-x', 'task-row-z']);
   });
 
+  it('never marks a brushed task as far (KAN-664)', () => {
+    mockHookReturn = {
+      ...DEFAULT_HOOK_RETURN, isLoading: false, nearbyReady: true, coords: { lat: 38.7, lng: -9.1 },
+      tasks: [t('walk', { poi: 'park', done: true }), t('cash', { poi: 'atm' })],
+      poiPlaces: {},
+    };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('task-row-walk').props.accessibilityHint).toBe('near');
+    expect(screen.getByTestId('task-row-cash').props.accessibilityHint).toBe('far');
+  });
+
   it('leaves isFar and "One trip for all of these" reading every task', () => {
     mockHookReturn = {
       ...DEFAULT_HOOK_RETURN, isLoading: false, nearbyReady: true, coords: { lat: 38.7, lng: -9.1 },

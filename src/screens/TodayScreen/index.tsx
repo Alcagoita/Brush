@@ -512,7 +512,9 @@ export default function TodayScreen() {
           // from poiPlaces), so "Take me there" is available for it. Gated
           // on nearbyReady — see oneTripVisible's comment above, same
           // "don't show it just to yank it away" reasoning.
-          isFar={nearbyReady && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
+          // KAN-664: a brushed task is not searched for any more, so it has no
+          // places. That is not the same as being far.
+          isFar={nearbyReady && !item.done && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
           closedNearby={closedNearIds.has(item.id)}
           onToggle={handleToggle}
           onPress={handleTaskPress}

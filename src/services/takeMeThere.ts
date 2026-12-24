@@ -31,9 +31,13 @@ import type { Task } from '../types';
 
 type MapsTask = Pick<Task, 'poi' | 'title' | 'poiBrand' | 'storeSubtype' | 'restaurantFoodType' | 'financialServiceKind'>;
 
-/** The same question the Today list asks: is a place that solves this task nearby? */
+/**
+ * The same question the Today list asks: is a place that solves this task
+ * nearby? A brushed task is never far: nothing is measured for it (KAN-664).
+ */
 export function isTaskFarAway(task: Task): boolean {
-  return !!task.poi && !taskHasNearbyPlace(task, { [task.poi]: getNearbyPlacesOfType(task.poi) });
+  return !task.done && !!task.poi
+    && !taskHasNearbyPlace(task, { [task.poi]: getNearbyPlacesOfType(task.poi) });
 }
 
 /** Human label for a POI type — catalog label for the 16 built-ins, the
