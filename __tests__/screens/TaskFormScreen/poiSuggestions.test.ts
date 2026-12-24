@@ -1,4 +1,5 @@
 import { getTypeSuggestions } from '../../../src/screens/TaskFormScreen/poiSuggestions';
+import { clearLearnedKeywords, registerLearnedKeyword } from '../../../src/services/poiInference';
 import { setCopyLanguage } from '../../../src/constants/copy';
 
 jest.mock('../../../src/services/placesFunctions', () => ({
@@ -78,4 +79,19 @@ describe('getTypeSuggestions', () => {
     const upper = getTypeSuggestions('BANK');
     expect(upper).toEqual(lower);
   });
+});
+
+it('matches items in both languages and labels them in the current language', () => {
+  expect(getTypeSuggestions('sunscreen').map(s => s.type)).toEqual(['pharmacy', 'supermarket']);
+  setCopyLanguage('pt-PT');
+  expect(getTypeSuggestions('protetor solar').map(s => s.label)).toEqual(['Farmácia', 'Mercado']);
+});
+
+it('keeps direct matches first and excludes duplicate and unsupported places', () => {
+  try {
+    registerLearnedKeyword('pharmacy', ['supermarket', 'pharmacy', 'unknown_place']);
+    expect(getTypeSuggestions('pharmacy').map(s => s.type)).toEqual(['pharmacy', 'supermarket']);
+  } finally {
+    clearLearnedKeywords();
+  }
 });

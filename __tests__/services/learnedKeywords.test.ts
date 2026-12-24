@@ -53,7 +53,7 @@ describe('persistLearnedKeyword', () => {
     expect(mockSetDoc).toHaveBeenCalledTimes(1);
     expect(mockSetDoc.mock.calls[0][1]).toEqual({
       keyword: 'buy guarana',
-      poi: 'supermarket',
+      poi: ['supermarket'],
       lang: 'en',
       source: 'llm',
       updatedAt: { _methodName: 'serverTimestamp' },
@@ -107,4 +107,20 @@ describe('loadLearnedKeywords', () => {
     expect(inferPoiFromRules('bomba', 'en')).toBeNull();
     expect(inferPoiFromRules('after the bad doc', 'en')).toBe('gym');
   });
+});
+
+it('round trips a list and ignores malformed lists', async () => {
+  await persistLearnedKeyword('uid-1', {
+    keyword: 'Chá verde', poi: ['tea', 'cafe'], lang: 'pt-PT', source: 'user',
+  });
+  const saved = mockSetDoc.mock.calls[0][1];
+  expect(saved.poi).toEqual(['tea', 'cafe']);
+  mockGetDocs.mockResolvedValueOnce({ docs: [
+    { data: () => ({ ...saved, keyword: 'broken', poi: ['tea', 4] }) },
+    { data: () => ({ ...saved, keyword: 'vacant', poi: [] }) },
+    { data: () => saved },
+  ] });
+  await loadLearnedKeywords('uid-1');
+  expect(inferPoiFromRules('broken vacant', 'pt-PT')).toBeNull();
+  expect(inferPoiFromRules('cha verde', 'pt-PT')).toEqual(['tea', 'cafe']);
 });

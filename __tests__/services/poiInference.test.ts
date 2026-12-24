@@ -501,3 +501,21 @@ describe('Historic sites (KAN-578)', () => {
     expect(inferPoiFromRules('monumento', 'pt-PT')).toBe('historical_landmark');
   });
 });
+
+describe('several places for one item', () => {
+  it('matches whole words, folds punctuation and preserves the longest phrase', () => {
+    expect(inferPoiFromRules('Buy sunscreen!')).toEqual(['pharmacy', 'supermarket']);
+    expect(inferPoiFromRules('Comprar protetor-solar', 'pt-PT')).toEqual(['pharmacy', 'supermarket']);
+    expect(inferPoiFromRules('sunscreening')).toBeNull();
+    registerLearnedKeyword('sunscreen refill', 'store');
+    expect(inferPoiFromRules('sunscreen refill')).toBe('store');
+  });
+
+  it('supports learned alternatives, precedence, deduplication and clearing', () => {
+    registerPoiKeywords(['store', 'pharmacy', 'store'], ['sunscreen', 'sun lotion']);
+    expect(inferPoiFromRules('buy sun lotion')).toEqual(['store', 'pharmacy']);
+    expect(inferPoiFromRules('sunscreen')).toEqual(['store', 'pharmacy']);
+    clearLearnedKeywords();
+    expect(inferPoiFromRules('sunscreen')).toEqual(['pharmacy', 'supermarket']);
+  });
+});

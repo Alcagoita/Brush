@@ -516,6 +516,22 @@ describe('TaskFormScreen — POI free-text type', () => {
     expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(false);
   });
 
+  it('clears a single guess when the new title needs a choice', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValueOnce('pharmacy').mockResolvedValue(['pharmacy', 'supermarket']);
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy aspirin');
+    await waitFor(() => expect(screen.getByLabelText('Pharmacy, my guess?')).toBeTruthy());
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy sunscreen');
+    await waitFor(() => expect(screen.getByLabelText('Market, my guess?')).toBeTruthy());
+    expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(true);
+    fireEvent.press(screen.getByLabelText('Pharmacy, my guess?'));
+    expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(false);
+    mockAddTask.mockResolvedValueOnce('new-id');
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask.mock.calls[0][1].poi).toBe('pharmacy');
+    expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
+  });
+
   it('auto-suggests a built-in poi from the title', async () => {
     mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
     render(<TaskFormScreen />);

@@ -233,6 +233,19 @@ const LEGACY: Record<string, Data> = {
     expect(await call('DELETE', `/emulator/v1/${ROOT}`, null, OWNER)).toBe(200);
   });
 
+  it('accepts legacy and list keywords only for the owner and validates every type', async () => {
+    const save = (poi: unknown, uid = UID) => call('PATCH', `/v1/${ROOT}/users/${UID}/learnedPoiKeywords/en:sunscreen`, {
+      fields: toFields({ keyword: 'sunscreen', lang: 'en', source: 'user', updatedAt: Timestamp.now(), poi }),
+    }, tokenFor(uid));
+    expect(await save('pharmacy')).toBe(200);
+    expect(await save(['pharmacy'])).toBe(200);
+    expect(await save(['pharmacy', 'supermarket'])).toBe(200);
+    expect(await save([])).toBe(403);
+    expect(await save(['pharmacy', 'unknown_place'])).toBe(403);
+    expect(await save(['pharmacy', 'pharmacy'])).toBe(403);
+    expect(await save(['pharmacy'], 'other')).toBe(403);
+  });
+
   it('accepts a new task, whatever the app put on it', async () => {
     const make = (data: Data) => addTask(UID, { title: 'x', category: 'personal', done: false, ...data } as never);
     await make({ poi: 'restaurant', restaurantFoodType: 'italian' });

@@ -31,8 +31,8 @@ service cloud.firestore {
       return value is int || value is float;
     }
 
-    function validPoiType(value) {
-      return value == null || value in [
+    function validPoiTypes() {
+      return [
         'accounting',
         'airport',
         'amusement_park',
@@ -179,6 +179,17 @@ service cloud.firestore {
         'viewpoint',
         'waterfall',
       ];
+    }
+
+    function validPoiType(value) {
+      return value == null || value in validPoiTypes();
+    }
+
+    // Older clients still write a single learned type.
+    function validLearnedTypes(value) {
+      return validRequiredPoiType(value) || (value is list
+        && value.size() > 0 && value.hasOnly(validPoiTypes())
+        && value.size() == value.toSet().size());
     }
 
     function validRequiredPoiType(value) {
@@ -479,7 +490,7 @@ service cloud.firestore {
         allow create, update: if isOwner(userId)
           && request.resource.data.keys().hasOnly(['keyword', 'poi', 'lang', 'source', 'updatedAt'])
           && validString(request.resource.data.keyword, 200)
-          && validRequiredPoiType(request.resource.data.poi)
+          && validLearnedTypes(request.resource.data.poi)
           && request.resource.data.lang in ['en', 'pt-PT']
           && request.resource.data.source in ['llm', 'user']
           && request.resource.data.updatedAt is timestamp;

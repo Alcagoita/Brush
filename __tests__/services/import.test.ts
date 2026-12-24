@@ -723,3 +723,7 @@ describe('imports never stage what the rules refuse (KAN-582)', () => {
     expect(mockGet).toHaveBeenCalledWith({ source: 'cache' });
   });
 });
+
+it.each(['Buy sunscreen', 'Comprar protetor solar'])('imports %s without picking a place', async title => {
+  expect(await inferImportedPoi(title)).toBeNull();
+});

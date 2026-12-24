@@ -7,13 +7,13 @@
  */
 
 import { getDocs, setDoc, doc, serverTimestamp } from '@react-native-firebase/firestore';
-import { registerLearnedKeyword, normalize, isSupportedLang, type SupportedLang, type PoiResolution } from '../poiInference';
+import { registerLearnedKeyword, learnedTypes, normalize, isSupportedLang, type SupportedLang, type PoiMatch } from '../poiInference';
 import { learnedKeywordsRef, learnedKeywordId } from './refs';
 
 /** A persisted learned keyword→POI association. */
 export interface LearnedKeyword {
   keyword: string;
-  poi: PoiResolution;
+  poi: PoiMatch;
   lang: SupportedLang;
   source: 'llm' | 'user';
 }
@@ -27,11 +27,12 @@ export async function persistLearnedKeyword(
   entry: LearnedKeyword,
 ): Promise<void> {
   const key = normalize(entry.keyword);
-  if (!key) { return; }
+  const poi = learnedTypes(entry.poi);
+  if (!key || !poi.length) { return; }
   const ref = doc(learnedKeywordsRef(uid), learnedKeywordId(entry.keyword, entry.lang));
   await setDoc(ref, {
     keyword: key,
-    poi: entry.poi,
+    poi,
     lang: entry.lang,
     source: entry.source,
     updatedAt: serverTimestamp(),

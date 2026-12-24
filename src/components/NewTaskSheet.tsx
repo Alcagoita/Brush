@@ -181,7 +181,7 @@ function SuggestionTile({ type, label, selected, touched, onPress, palette }: Su
   const confirmed = known && selected && touched;
   // Dashed + hint whenever there's no accepted/rejected verdict yet: the
   // still-live guess, or the placeholder before anything has been inferred.
-  const showHint  = live || !known;
+  const showHint  = !touched || !known;
 
   const iconColor = selected ? palette.nearText : palette.muted;
 
@@ -209,7 +209,7 @@ function SuggestionTile({ type, label, selected, touched, onPress, palette }: Su
         (showHint || confirmed) && styles.poiTileSuggested,
         {
           backgroundColor: live ? palette.nearTint : confirmed ? palette.nearTint2 : known ? palette.surface : palette.nearTint,
-          borderColor:     live || confirmed || !known ? palette.nearBorder : palette.line,
+          borderColor:     showHint || confirmed ? palette.nearBorder : palette.line,
         },
       ]}>
       {known && <PoiIcon type={type} color={iconColor} size={22} />}
@@ -259,9 +259,10 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     // the carousel. Compared against `poi` at submit time to tell a Confirm
     // (poi === suggestedPoi) from a Replace (poi !== suggestedPoi); null means
     // no suggestion ever fired for this title, so no learn-back applies.
-    const [suggestedPoi, setSuggestedPoi] = useState<string | null>(null);
-    // The exact trimmed title the suggestion above was inferred for. Inference
-    // is skipped once the carousel is touched, so a later title edit can leave
+    const [suggestion, setSuggestion] = useState<string | PoiType[] | null>(null);
+    const suggestedPoi = typeof suggestion === 'string' ? suggestion : null;
+    // The exact trimmed title the suggestion above was inferred for. The
+    // debounce after a title edit can leave
     // `suggestedPoi` stale relative to the title actually being submitted —
     // learn-back at submit time is only valid when this still matches.
     const [suggestedTitle, setSuggestedTitle] = useState<string | null>(null);
@@ -365,7 +366,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       setGymName('');
       setPoiBrand(null);
       setPoiBrandTouched(false);
-      setSuggestedPoi(null);
+      setSuggestion(null);
       setSuggestedTitle(null);
       setPoiTouched(false);
       setSubmitting(false);
@@ -393,22 +394,28 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       const myRequestId = ++inferenceRequestIdRef.current;
       const trimmed = title.trim();
 
+      // A previous automatic pick can't be saved while a new title is being matched.
+      if (!userTouchedPoiRef.current) {
+        setPoi(null);
+        setSuggestion(null);
+      }
+
       const timer = setTimeout(() => {
         if (inferenceRequestIdRef.current !== myRequestId) { return; }
 
         if (!trimmed) {
-          setSuggestedPoi(null);
+          setSuggestion(null);
           setSuggestedTitle(null);
           if (!userTouchedPoiRef.current) { setPoi(null); }
           return;
         }
 
         inferPoiForQuickAdd(trimmed)
-          .then(suggestion => {
+          .then(match => {
             if (inferenceRequestIdRef.current !== myRequestId) { return; }
-            setSuggestedPoi(suggestion);
+            setSuggestion(match);
             setSuggestedTitle(trimmed);
-            if (!userTouchedPoiRef.current) { setPoi(suggestion); }
+            if (!userTouchedPoiRef.current) { setPoi(Array.isArray(match) ? null : match); }
           })
           .catch(() => {});
       }, POI_INFERENCE_DEBOUNCE_MS);
@@ -545,7 +552,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     // sticky once inference lands on something: replacing it with a
     // different catalog pick must NOT blank the guess back out, it only
     // stops being the current `poi` value (handled inside SuggestionTile).
-    const suggestionType     = suggestedPoi;
+    const alternatives = Array.isArray(suggestion) && suggestedTitle === title.trim() ? suggestion : [];
+    const suggestionType = suggestedPoi;
     const suggestionLabel    = suggestionType
       ? (POI_CATALOG.some(item => item.type === suggestionType)
         ? poiCatalogLabel(suggestionType as PoiType)
@@ -791,7 +799,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
 
               {/* ── POI row: guess tile static, only the catalog scrolls ── */}
               <View style={styles.poiRow}>
-                <SuggestionTile
+                {alternatives.length === 0 && <SuggestionTile
                   type={suggestionType}
                   label={suggestionLabel}
                   selected={suggestionSelected}
@@ -811,15 +819,31 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                     setPoi(prev => prev !== null && poiSearchFamily(prev) === poiSearchFamily(suggestionType) ? null : suggestionType);
                   }}
                   palette={palette}
-                />
+                />}
               <ScrollView
+                key={alternatives.join()}
                 horizontal
                 showsHorizontalScrollIndicator={false}
                 contentContainerStyle={styles.carousel}
                 snapToInterval={POI_TILE_WIDTH + 10}
                 decelerationRate="fast"
                 style={styles.carouselMask}>
-                {QUICK_ACTIONABLE_POI_TYPES.map(type => (
+                {alternatives.map(type => (
+                  <SuggestionTile
+                    key={type}
+                    type={type}
+                    label={poiCatalogLabel(type)}
+                    selected={poi === type}
+                    touched={poiTouched}
+                    onPress={() => {
+                      userTouchedPoiRef.current = true;
+                      setPoiTouched(true);
+                      setPoi(prev => prev === type ? null : type);
+                    }}
+                    palette={palette}
+                  />
+                ))}
+                {QUICK_ACTIONABLE_POI_TYPES.filter(type => !alternatives.includes(type)).map(type => (
                   <PoiTile
                     key={type}
                     type={type}

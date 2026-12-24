@@ -233,7 +233,7 @@ export default function TaskFormScreen() {
   const [gymName, setGymName] = useState(existingTask?.poiNameQuery ?? initialGymName ?? '');
   const previousBrandPoiRef = useRef<string | null>(poiKey ?? customPoiType);
   const [focused,       setFocused]       = useState(false);
-  const [suggestedPoi, setSuggestedPoi] = useState<string | null>(
+  const [suggestedPoi, setSuggestedPoi] = useState<string | PoiType[] | null>(
     existingTask?.poi ?? (hasExplicitInitialPoi ? null : initialPoi ?? null),
   );
   const [suggestedTitle, setSuggestedTitle] = useState<string | null>(
@@ -396,8 +396,8 @@ export default function TaskFormScreen() {
         .then(suggestion => {
           if (inferenceRequestIdRef.current !== myRequestId) { return; }
 
-          if (!suggestion) {
-            setSuggestedPoi(null);
+          if (!suggestion || Array.isArray(suggestion)) {
+            setSuggestedPoi(suggestion);
             setSuggestedTitle(trimmed);
             if (!userTouchedPoiRef.current) {
               setPoiKey(null);
@@ -509,7 +509,9 @@ export default function TaskFormScreen() {
         || gymAnswered(effectivePoi, gymChoice, gymName)
         || isCanonicalBrandForType(effectivePoi, poiBrand))
   ));
-  const suggestionType = suggestedTitle === title.trim() ? suggestedPoi : null;
+  const currentSuggestion = suggestedTitle === title.trim() ? suggestedPoi : null;
+  const alternatives = Array.isArray(currentSuggestion) ? currentSuggestion : [];
+  const suggestionType = typeof currentSuggestion === 'string' ? currentSuggestion : null;
   const suggestionLabel = suggestionType
     ? (isCatalogPoiType(suggestionType) ? poiCatalogLabel(suggestionType) : localPoiLabel(suggestionType))
     : null;
@@ -651,7 +653,8 @@ export default function TaskFormScreen() {
       // Feed the user's title→POI choice back into the inference dictionary
       // (KAN-197) so future imports recognise it. The user is the source of
       // truth. Best-effort and non-blocking — never affects the save.
-      if (effectivePoi) {
+      // Picking one alternative for this task must not hide the rest next time.
+      if (effectivePoi && !alternatives.length) {
         // KAN-475: a haircut pill is learned as Haircut, never as the pill,
         // so "get a haircut" does not quietly become "barbershop" next time.
         learnFromUserEdit(uid, trimmed, poiSearchFamily(effectivePoi), 'en').catch(() => {});
@@ -663,7 +666,7 @@ export default function TaskFormScreen() {
     } finally {
       setSubmitting(false);
     }
-  }, [title, category, effectivePoi, poiSaveable, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation]);
+  }, [alternatives.length, title, category, effectivePoi, poiSaveable, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation]);
 
   // ── Delete (edit mode only) ─────────────────────────────────────────────────
 
@@ -896,7 +899,7 @@ export default function TaskFormScreen() {
           </View>
 
           <View style={styles.poiRow}>
-            <Pressable
+            {alternatives.length === 0 && <Pressable
               onPress={() => {
                 if (suggestionType === null) { return; }
                 const isLiveGuess = !poiTouched && effectivePoi === suggestionType;
@@ -972,20 +975,22 @@ export default function TaskFormScreen() {
                   {COPY.newTaskSheet.poiSuggestionHint}
                 </Text>
               )}
-            </Pressable>
+            </Pressable>}
             <ScrollView
+              key={alternatives.join()}
               horizontal
               showsHorizontalScrollIndicator={false}
               contentContainerStyle={styles.poiCarousel}
               snapToInterval={POI_TILE_WIDTH + 10}
               decelerationRate="fast"
               style={styles.poiCarouselMask}>
-              {QUICK_ACTIONABLE_POI_TYPES.map(type => (
+              {[...alternatives, ...QUICK_ACTIONABLE_POI_TYPES.filter(type => !alternatives.includes(type))].map(type => (
                 <PoiTile
                   key={type}
                   type={type}
                   label={poiCatalogLabel(type)}
-                  selected={poiKey === type}
+                  suggested={alternatives.includes(type) && !poiTouched}
+                  selected={effectivePoi === type}
                   onPress={() => {
                     userTouchedPoiRef.current = true;
                     setPoiTouched(true);

@@ -249,6 +249,24 @@ describe('KAN-232 POI inference auto-suggestion', () => {
     expect(mockInferPoiForQuickAdd).not.toHaveBeenCalled();
   });
 
+  it('offers alternatives once each and waits for a choice', async () => {
+    jest.useFakeTimers();
+    mockInferPoiForQuickAdd.mockResolvedValue(['pharmacy', 'supermarket']);
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy sunscreen');
+    await act(async () => { await jest.advanceTimersByTimeAsync(400); });
+    for (const name of ['Pharmacy', 'Market']) {
+      expect(screen.getAllByText(name)).toHaveLength(1);
+      expect(screen.getByLabelText(name + ', my guess?').props.accessibilityState.selected).toBe(false);
+    }
+    fireEvent.press(screen.getByLabelText('Market, my guess?'));
+    expect(screen.getByLabelText('Market suggestion').props.accessibilityState.selected).toBe(true);
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'supermarket' }));
+    expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
+    expect(mockLearnFromClassification).not.toHaveBeenCalled();
+  });
+
   it('pre-selects the suggested POI tile once the debounced inference resolves', async () => {
     jest.useFakeTimers();
     mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
