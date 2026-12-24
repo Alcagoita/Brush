@@ -337,6 +337,8 @@ const en = {
     entryA11y:  'One trip for all of these',
   },
 
+  // KAN-470: no distance here. Ours are straight lines, and on a route a number
+  // reads as how far there is to go. Maps owns real routing.
   itineraryOptionsScreen: {
     screenTitle:  'One trip for all of these',
     cardLabel:    'Stop by stop',
@@ -347,10 +349,6 @@ const en = {
     stopsCount:   (n: number) => (n === 1 ? '1 stop' : `${n} stops`),
     /** "{name} · your favourite" — a stop at a brand the user picked. */
     destinationFavourite: (name: string) => `${name} · your favourite`,
-    /** "{name} · {distance}" — cache/live-resolved stop. */
-    destinationWithDistance: (name: string, distance: string) => `${name} · ${distance}`,
-    /** Straight-line sum, clearly approximate — Maps owns real routing. */
-    totalDistance:  (km: string) => `About ${km} km all together`,
     exclusionLine:  (n: number) => (n === 1 ? "Couldn't find a place for 1 of them" : `Couldn't find a place for ${n} of them`),
     openInMapsA11y: 'Open directions in Maps',
     emptyStateBody: "Couldn't find places for any of these right now.",
@@ -360,7 +358,6 @@ const en = {
     // ── Mall card (KAN-282) ──
     mallCardTitle:     'All in one place',
     mallCardSubtitle:  (name: string) => name,
-    mallCardDistance:  (distance: string) => `${distance} away`,
     mallCardA11y:      (name: string) => `All in one place — ${name}`,
     mallOpenInMapsA11y: 'Open directions to the shopping centre in Maps',
   },
@@ -2043,8 +2040,6 @@ const ptPT: typeof en = {
     mallLoadingLabel: 'A procurar centros comerciais…',
     stopsCount:   (n: number) => (n === 1 ? '1 paragem' : `${n} paragens`),
     destinationFavourite: (name: string) => `${name} · o teu favorito`,
-    destinationWithDistance: (name: string, distance: string) => `${name} · ${distance}`,
-    totalDistance:  (km: string) => `Cerca de ${km} km no total`,
     exclusionLine:  (n: number) => (n === 1 ? 'Não encontrei um local para 1 delas' : `Não encontrei um local para ${n} delas`),
     openInMapsA11y: 'Abrir o caminho no mapa',
     emptyStateBody: 'Não encontrei locais para nenhuma delas agora.',
@@ -2054,7 +2049,6 @@ const ptPT: typeof en = {
     // ── Mall card (KAN-282) ──
     mallCardTitle:     'Tudo num só lugar',
     mallCardSubtitle:  (name: string) => name,
-    mallCardDistance:  (distance: string) => `A ${distance}`,
     mallCardA11y:      (name: string) => `Tudo num só lugar — ${name}`,
     mallOpenInMapsA11y: 'Abrir direções para o centro comercial no Maps',
   },

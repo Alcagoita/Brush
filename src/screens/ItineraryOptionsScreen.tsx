@@ -7,9 +7,10 @@
  * picked by the user inside Maps, not pre-judged here.
  *
  * Doctrine: reveal facts freely, order stops on request only, judge/command
- * never. Cards state facts (stop names, distances) — never "best" /
- * "optimal" / "recommended". No route state is stored anywhere; tasks
- * complete only by brushing, same as always.
+ * never. Cards state facts (stop names) — never "best" / "optimal" /
+ * "recommended", and never a distance: ours are straight lines (KAN-470).
+ * No route state is stored anywhere; tasks complete only by brushing, same
+ * as always.
  */
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -25,7 +26,7 @@ import LoadingDots from '../components/LoadingDots';
 import { COPY } from '../constants/copy';
 import { refreshMallsIfDue } from '../services/habitatCache';
 import { ROUTE_MAX_RADIUS_M } from '../services/destinationResolver';
-import { openMultiStopDirections, formatDistance } from '../services/maps';
+import { openMultiStopDirections } from '../services/maps';
 import { displayPlaceName } from '../services/poiName';
 import {
   getLocalTripAlternativeCount,
@@ -42,9 +43,8 @@ type Nav = NativeStackNavigationProp<RootStackParamList, 'ItineraryOptions'>;
 type Route = RouteProp<RootStackParamList, 'ItineraryOptions'>;
 
 function stopLine(stop: TripPlan['stops'][number]): string {
-  return stop.place.source === 'favourite'
-    ? COPY.itineraryOptionsScreen.destinationFavourite(displayPlaceName(stop.place))
-    : COPY.itineraryOptionsScreen.destinationWithDistance(displayPlaceName(stop.place), formatDistance(stop.place.distanceMeters));
+  const name = displayPlaceName(stop.place);
+  return stop.place.source === 'favourite' ? COPY.itineraryOptionsScreen.destinationFavourite(name) : name;
 }
 
 /** A reordering of the same venues is not an alternative route. */
@@ -228,7 +228,6 @@ export default function ItineraryOptionsScreen() {
     }
   };
 
-  const totalKm = plan ? (plan.totalDistanceMeters / 1000).toFixed(1) : '0.0';
   const mallOption = mallOptions[mallIndex] ?? null;
   const hasWalkingPlan = (plan?.stops.length ?? 0) > 0;
   const hasContent = hasWalkingPlan || mallOption !== null;
@@ -316,10 +315,6 @@ export default function ItineraryOptionsScreen() {
               </View>
             ))}
 
-            <Text style={[styles.totalDistance, { color: palette.muted }]}>
-              {COPY.itineraryOptionsScreen.totalDistance(totalKm)}
-            </Text>
-
             {(plan?.excludedCount ?? 0) > 0 && (
               <Text style={[styles.exclusionLine, { color: palette.faint }]}>
                 {COPY.itineraryOptionsScreen.exclusionLine(plan?.excludedCount ?? 0)}
@@ -358,9 +353,6 @@ export default function ItineraryOptionsScreen() {
                   </Text>
                   <Text style={[styles.mallSubtitle, { color: palette.muted }]} numberOfLines={1}>
                     {COPY.itineraryOptionsScreen.mallCardSubtitle(mallOption.name)}
-                  </Text>
-                  <Text style={[styles.mallDistance, { color: palette.muted }]}>
-                    {COPY.itineraryOptionsScreen.mallCardDistance(formatDistance(mallOption.distanceMeters))}
                   </Text>
                 </View>
               </Pressable>
@@ -432,7 +424,6 @@ const styles = StyleSheet.create({
   stopLabel: { flex: 1, fontSize: 14, fontFamily: 'Geist-Regular' },
   stopNumber: { fontFamily: 'Geist-Regular', fontVariant: ['tabular-nums'] },
 
-  totalDistance: { fontSize: 13, fontFamily: 'Geist-Regular', fontVariant: ['tabular-nums'] },
   exclusionLine: { fontSize: 12, fontFamily: 'Geist-Regular' },
 
   // ── Mall card (KAN-282) ──
@@ -449,7 +440,6 @@ const styles = StyleSheet.create({
   mallTextWrap: { flex: 1, gap: 2 },
   mallTitle: { fontSize: 15, fontWeight: '600', fontFamily: 'Geist-SemiBold' },
   mallSubtitle: { fontSize: 13, fontFamily: 'Geist-Regular' },
-  mallDistance: { fontSize: 12, fontFamily: 'Geist-Regular', fontVariant: ['tabular-nums'] },
   mallTryAnotherBtn: {
     marginTop: 8,
     borderRadius: radii.ctaBtn,
