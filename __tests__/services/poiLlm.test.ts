@@ -58,7 +58,7 @@ import {
   MODEL_LOAD_TIMEOUT_MS,
   __resetModelForTests,
 } from '../../src/services/poiLlm';
-import { inferPoiFromRules, registerLearnedKeyword, clearLearnedKeywords } from '../../src/services/poiInference';
+import { setLearnedKeywordOwner, inferPoiFromRules, registerLearnedKeyword, clearLearnedKeywords } from '../../src/services/poiInference';
 import { POI_CATALOG } from '../../src/types';
 import { setCopyLanguage } from '../../src/constants/copy';
 import { searchPlaceTypesLocal } from '../../src/services/poiTypeCache';
@@ -77,6 +77,7 @@ function probs(idx: number, p = 0.9): Float32Array {
 beforeEach(() => {
   jest.clearAllMocks();
   __resetModelForTests();
+  setLearnedKeywordOwner('uid-1');
   clearLearnedKeywords();
   mockLoad.mockResolvedValue({ runSync: mockRunSync });
 });
@@ -493,4 +494,34 @@ describe('learn-back', () => {
 it.each(['Buy sunscreen', 'Comprar protetor solar'])('offers every place for %s without classifying', async title => {
   expect(await inferPoiForQuickAdd(title)).toEqual(['pharmacy', 'supermarket']);
   expect(mockRunSync).not.toHaveBeenCalled();
+});
+
+it('drops learned destinations on account changes and ignores stale edits', async () => {
+  await learnFromUserEdit('uid-1', 'annual outing', 'museum', 'en');
+  expect(await inferPoiForQuickAdd('annual outing')).toBe('museum');
+  setLearnedKeywordOwner('uid-2');
+  await learnFromUserEdit('uid-1', 'annual outing', 'museum', 'en');
+  expect(mockPersist).toHaveBeenCalledTimes(1);
+  expect(await inferPoiForQuickAdd('annual outing')).toBeNull();
+  expect(await inferPoiForQuickAdd('go to a museum')).toBe('museum');
+});
+
+it('distinguishes a name from a grocery purchase', async () => {
+  expect(await inferPoiForQuickAdd('Call Honey')).toBeNull();
+  expect(await inferPoiForQuickAdd('buy honey')).toEqual(['supermarket', 'mini_market']);
+});
+
+it.each([
+  ['eat minced meat at a restaurant', 'buy minced meat'],
+  ['comer carne picada no restaurante', 'comprar carne picada'],
+  ['eat minced meat', 'buy minced meat for dinner'],
+  ['comer carne picada', 'comprar carne picada para o jantar'],
+])('respects explicit dining intent in %s', async (meal, shopping) => {
+  expect(await inferPoiForQuickAdd(meal)).toBe('restaurant');
+  expect(await inferPoiForQuickAdd(shopping)).toEqual(['butcher', 'supermarket']);
+});
+
+it('distinguishes shopping for shoes from playing tennis', async () => {
+  expect(await inferPoiForQuickAdd('buy tennis shoes')).toBe('store');
+  expect(await inferPoiForQuickAdd('play tennis')).toBe('tennis_court');
 });

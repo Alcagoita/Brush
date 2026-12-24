@@ -7,7 +7,7 @@
  */
 
 import { getDocs, setDoc, doc, serverTimestamp } from '@react-native-firebase/firestore';
-import { registerLearnedKeyword, learnedTypes, normalize, isSupportedLang, type SupportedLang, type PoiMatch } from '../poiInference';
+import { learnedKeywordSession, registerLearnedKeyword, learnedTypes, normalize, isSupportedLang, type SupportedLang, type PoiMatch } from '../poiInference';
 import { learnedChoicesRef, learnedKeywordsRef, learnedKeywordId } from './refs';
 
 /** A persisted learned keyword→POI association. */
@@ -48,12 +48,15 @@ export async function persistLearnedKeyword(
  * rule map. Skips malformed docs; never throws on an individual bad entry.
  */
 export async function loadLearnedKeywords(uid: string): Promise<void> {
+  const session = learnedKeywordSession(uid);
+  if (!session) { return; }
   // Apply choices last regardless of network order, so a legacy scalar
   // never replaces a saved set of alternatives when both documents exist.
   const results = await Promise.allSettled([
     getDocs(learnedKeywordsRef(uid)),
     getDocs(learnedChoicesRef(uid)),
   ]);
+  if (session !== learnedKeywordSession(uid)) { return; }
   for (const result of results) {
     if (result.status === 'rejected') {
       console.warn('[learnedKeywords] read failed', result.reason);

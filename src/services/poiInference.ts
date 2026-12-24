@@ -310,7 +310,7 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     'cheese': ['supermarket', 'mini_market'],
     'yoghurt': ['supermarket', 'mini_market'],
     'strawberry jam': ['supermarket', 'mini_market'],
-    'honey': ['supermarket', 'mini_market'],
+    'buy honey': ['supermarket', 'mini_market'],
     'biscuits': ['supermarket', 'mini_market'],
     'chocolate': ['supermarket', 'mini_market'],
     'bottled water': ['supermarket', 'mini_market'],
@@ -730,6 +730,7 @@ const SEED_DICTIONARY: Record<SupportedLang, KeywordMap> = {
     'guardar malas': ['luggage_storage'],
     'cacifo para bagagem': ['luggage_storage'],
     'carne picada': ['butcher', 'supermarket'],
+    'comprar carne picada': ['butcher', 'supermarket'],
     'peito de frango': ['butcher', 'supermarket'],
     'costeletas de porco': ['butcher', 'supermarket'],
     'salsichas': ['butcher', 'supermarket'],
@@ -817,6 +818,19 @@ export function normalize(text: string): string {
 // user/LLM signal beats the built-in seed.
 
 const learned: Record<SupportedLang, KeywordMap> = { en: {}, 'pt-PT': {} };
+
+// Object identity also distinguishes two sessions for the same account.
+let learnedSession: { uid: string } | null = null;
+
+export function setLearnedKeywordOwner(uid: string | null): void {
+  if ((learnedSession?.uid ?? null) === uid) { return; }
+  clearLearnedKeywords();
+  learnedSession = uid ? { uid } : null;
+}
+
+export function learnedKeywordSession(uid: string) {
+  return learnedSession?.uid === uid ? learnedSession : null;
+}
 
 const ALL_LANGS: SupportedLang[] = ['en', 'pt-PT'];
 

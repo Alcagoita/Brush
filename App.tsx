@@ -25,7 +25,7 @@ import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import AppNavigator from './src/navigation/AppNavigator';
 import { navigationRef, navigateTo } from './src/navigation/navigationRef';
 import type { RootStackParamList } from './src/navigation/AppNavigator';
-import { getUser, getSavedUser, markLastOpenedAt, backfillUserDocument } from './src/services/firestore';
+import { loadLearnedKeywords, getUser, getSavedUser, markLastOpenedAt, backfillUserDocument } from './src/services/firestore';
 import SplashScreen from './src/screens/SplashScreen';
 import AppDialogHost from './src/components/AppDialogHost';
 import { useAppStore } from './src/store/appStore';
@@ -106,6 +106,13 @@ function AppShell() {
   const [splashDone, setSplashDone] = useState(false);
 
   const { user, loading } = useAuth();
+  const activeUid = user?.uid;
+  // Splash only runs on boot. Restore the dictionary on later sign-ins too.
+  useEffect(() => {
+    if (activeUid) {
+      loadLearnedKeywords(activeUid).catch(err => console.warn('[App] loadLearnedKeywords failed', err));
+    }
+  }, [activeUid]);
   const { palette, dark } = useTheme();
 
   // Tracks the auth state actually rendered — lags behind `user` by one animation cycle
@@ -421,7 +428,7 @@ function AppShell() {
               onComplete={() => setOnboardingDone(true)}
             />
           ) : (
-            <NavigationContainer ref={navigationRef} linking={LINKING_CONFIG}>
+            <NavigationContainer key={displayUser.uid} ref={navigationRef} linking={LINKING_CONFIG}>
               <AppNavigator />
             </NavigationContainer>
           )

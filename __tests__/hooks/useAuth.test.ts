@@ -14,6 +14,7 @@ jest.mock('@react-native-firebase/auth/lib/modular', () => ({
 }));
 jest.mock('../../src/services/crashlytics', () => ({ setCrashlyticsUser: jest.fn() }));
 
+import { inferPoiFromRules, registerLearnedKeyword } from '../../src/services/poiInference';
 import { TOKEN_WAIT_MS, useAuth } from '../../src/hooks/useAuth';
 
 beforeEach(() => {
@@ -66,4 +67,18 @@ it('clears its wait when unmounted', async () => {
   act(() => { void mockListener!(user); });
   unmount();
   expect(jest.getTimerCount()).toBe(0);
+});
+
+it('clears learned terms on logout and before a new account obtains its token', async () => {
+  renderHook(() => useAuth());
+  const user = { uid: 'u1', getIdToken: async () => 'token' };
+  await act(async () => { await mockListener!(user); });
+  registerLearnedKeyword('outing', 'museum');
+  await act(async () => { await mockListener!(user); });
+  expect(inferPoiFromRules('outing')).toBe('museum');
+  act(() => { mockListener!({ uid: 'u2', getIdToken: () => new Promise(() => {}) }); });
+  expect(inferPoiFromRules('outing')).toBeNull();
+  registerLearnedKeyword('passeio especial', 'museum', 'pt-PT');
+  await act(async () => { await mockListener!(null); });
+  expect(inferPoiFromRules('passeio especial', 'both')).toBeNull();
 });

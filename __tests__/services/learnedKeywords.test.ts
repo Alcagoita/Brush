@@ -12,7 +12,7 @@ import {
   persistLearnedKeyword,
   loadLearnedKeywords,
 } from '../../src/services/firestore';
-import { inferPoiFromRules, clearLearnedKeywords } from '../../src/services/poiInference';
+import { setLearnedKeywordOwner, inferPoiFromRules, clearLearnedKeywords } from '../../src/services/poiInference';
 
 const mockSetDoc       = jest.fn().mockResolvedValue(undefined);
 const mockGetDocs      = jest.fn().mockResolvedValue({ docs: [] });
@@ -42,6 +42,7 @@ jest.mock('@react-native-firebase/firestore', () => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
+  setLearnedKeywordOwner('uid-1');
   clearLearnedKeywords();
 });
 
@@ -148,4 +149,23 @@ it('still loads legacy keywords when the choices collection is unavailable', asy
   } finally {
     warn.mockRestore();
   }
+});
+
+it('discards late scalar and choice reads even after signing back into the same account', async () => {
+  for (const poi of ['museum', ['museum', 'gallery']]) {
+    mockGetDocs.mockResolvedValueOnce({
+      docs: [{ data: () => ({ keyword: 'annual outing', poi, lang: 'en' }) }],
+    });
+  }
+  const pending = loadLearnedKeywords('uid-1');
+  setLearnedKeywordOwner(null);
+  setLearnedKeywordOwner('uid-1');
+  await pending;
+  expect(inferPoiFromRules('annual outing')).toBeNull();
+});
+
+it('does not start a read for an inactive account', async () => {
+  setLearnedKeywordOwner('uid-2');
+  await loadLearnedKeywords('uid-1');
+  expect(mockGetDocs).not.toHaveBeenCalled();
 });
