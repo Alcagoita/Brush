@@ -8,6 +8,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 const mockUpdate = jest.fn();
 const mockApply = jest.fn();
+const mockAllowed = jest.fn();
+const mockTurnOn = jest.fn();
+const mockOpenSettings = jest.fn();
 
 jest.mock('../../src/services/firestore', () => ({
   getUserPreferences: jest.fn().mockResolvedValue({ notif_nearby_enabled: true }),
@@ -18,6 +21,9 @@ jest.mock('../../src/services/proximity', () => ({
 }));
 jest.mock('../../src/services/notifications', () => ({
   scheduleEodReminder: jest.fn().mockResolvedValue(undefined),
+  notificationsAllowed: () => mockAllowed(),
+  turnOnNotifications: () => mockTurnOn(),
+  openNotificationSettings: () => mockOpenSettings(),
 }));
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({
   getAuth: () => ({ currentUser: { uid: 'u1' } }),
@@ -32,16 +38,20 @@ jest.mock('../../src/theme', () => ({
   useTheme: () => ({ palette: require('../../src/theme/tokens').lightPalette, dark: false }),
 }));
 
+import { COPY } from '../../src/constants/copy';
 import NotificationPreferencesScreen from '../../src/screens/NotificationPreferencesScreen';
 
 async function turnNudgesOff() {
   await render(<NotificationPreferencesScreen />);
-  // The first switch on the screen is Nearby nudges.
-  const [nudges] = await screen.findAllByRole('switch');
+  const nudges = await screen.findByLabelText(COPY.notificationPreferences.proximityLabel);
   await act(async () => { fireEvent(nudges, 'valueChange', false); });
 }
 
-beforeEach(() => { jest.clearAllMocks(); });
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockAllowed.mockResolvedValue(true);
+  mockOpenSettings.mockResolvedValue(undefined);
+});
 
 describe('Nearby nudges switch', () => {
   it('stops the watching at once, before the write has come back', async () => {
@@ -56,5 +66,60 @@ describe('Nearby nudges switch', () => {
     await turnNudgesOff();
 
     expect(mockApply.mock.calls).toEqual([[false], [true]]);
+  });
+});
+
+describe('Allow notifications (KAN-656)', () => {
+  const T = COPY.notificationPreferences;
+  const isOn = (label: string) => screen.getByLabelText(label).props.accessibilityState.checked;
+  const turn = async (label: string, on: boolean) => {
+    await act(async () => { fireEvent(screen.getByLabelText(label), 'valueChange', on); });
+  };
+  const open = async () => {
+    await render(<NotificationPreferencesScreen />);
+    await screen.findByLabelText(T.allowedLabel);
+  };
+
+  it('is on, with no line under it, when the phone allows them', async () => {
+    await open();
+    expect(isOn(T.allowedLabel)).toBe(true);
+    expect(isOn(T.proximityLabel)).toBe(true);
+    expect(screen.queryByText(T.allowedOffSublabel)).toBeNull();
+  });
+
+  it('claims nothing is on while the phone does not allow them', async () => {
+    mockAllowed.mockResolvedValue(false);
+    await open();
+    for (const label of [T.allowedLabel, T.proximityLabel, T.eodLabel, T.sharedTasksLabel]) {
+      expect(isOn(label)).toBe(false);
+    }
+    expect(screen.getByText(T.allowedOffSublabel)).toBeTruthy();
+  });
+
+  it('turns on after a yes', async () => {
+    mockAllowed.mockResolvedValue(false);
+    await open();
+    mockTurnOn.mockImplementation(async () => { mockAllowed.mockResolvedValue(true); return true; });
+    await turn(T.allowedLabel, true);
+    expect(isOn(T.allowedLabel)).toBe(true);
+    expect(isOn(T.proximityLabel)).toBe(true);
+  });
+
+  it('turning Nearby nudges on asks too, and stays off after a no', async () => {
+    mockAllowed.mockResolvedValue(false);
+    mockTurnOn.mockResolvedValue(false);
+    mockUpdate.mockResolvedValue(undefined);
+    await open();
+    await turn(T.proximityLabel, true);
+    expect(mockTurnOn).toHaveBeenCalledTimes(1);
+    expect(mockUpdate).toHaveBeenCalledWith('u1', { notif_nearby_enabled: true });
+    expect(isOn(T.proximityLabel)).toBe(false);
+  });
+
+  it('opens the phone settings to turn them off', async () => {
+    await open();
+    await turn(T.allowedLabel, false);
+    expect(mockOpenSettings).toHaveBeenCalledTimes(1);
+    expect(isOn(T.allowedLabel)).toBe(true);
   });
 });

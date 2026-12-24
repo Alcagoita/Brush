@@ -113,6 +113,8 @@ jest.mock('../../src/services/rewardFunctions', () => ({
 // here) cancels a task's reminder on brush.
 jest.mock('../../src/services/notifications', () => ({
   cancelTaskReminder: jest.fn().mockResolvedValue(undefined),
+  notificationsAllowed: jest.fn().mockResolvedValue(true),
+  notificationsRefused: () => false,
 }));
 
 // ─── Auth mock ────────────────────────────────────────────────────────────────

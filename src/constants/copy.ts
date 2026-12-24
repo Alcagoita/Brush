@@ -446,6 +446,13 @@ const en = {
     dismissA11y: 'Dismiss',
   },
 
+  /** KAN-656 — the quiet row that asks to send notifications. The × is for good. */
+  notificationRow: {
+    title: "Shall I tell you when you're near?",
+    subtitle: 'I can send a notification, unless the app is closed.',
+    dismissA11y: "Don't ask again",
+  },
+
   tripSuggestion: {
     cardLine: (place: string, day: string) =>
       `Off to ${place} on ${day}? I can learn it before you go.`,
@@ -941,6 +948,9 @@ const en = {
     screenTitle: 'Notifications',
     backA11y: 'Back',
     loadingA11y: 'Loading preferences',
+    /** KAN-656 — whether the phone lets Brush notify at all. */
+    allowedLabel: 'Allow notifications',
+    allowedOffSublabel: "While this is off, I can't send you notifications.",
     sectionWhenOut: "When I'm out",
     sectionDaily: 'Daily',
     sectionFromPeople: 'From people',
@@ -2097,6 +2107,12 @@ const ptPT: typeof en = {
     dismissA11y: 'Dispensar',
   },
 
+  notificationRow: {
+    title: 'Aviso-te quando estiveres perto?',
+    subtitle: 'Posso mandar-te uma notificação, se a app não estiver fechada.',
+    dismissA11y: 'Não voltar a perguntar',
+  },
+
   tripSuggestion: {
     cardLine: (place: string, day: string) =>
       `${place}, no dia ${day}? Posso aprender o sítio antes de saíres.`,
@@ -2506,6 +2522,8 @@ const ptPT: typeof en = {
     screenTitle: 'Notificações',
     backA11y: 'Voltar',
     loadingA11y: 'A carregar preferências',
+    allowedLabel: 'Permitir notificações',
+    allowedOffSublabel: 'Enquanto isto estiver desligado, não te posso mandar notificações.',
     sectionWhenOut: 'Quando estou fora',
     sectionDaily: 'Diário',
     sectionFromPeople: 'De pessoas',

@@ -70,6 +70,8 @@ export interface User {
   lanternHintOpens?: number;
   /** KAN-508 — set on the first tap on the light: the hint never shows again. */
   lanternTapped?: boolean;
+  /** KAN-656 — said no to "Shall I tell you when you're near?": Today never asks again. */
+  notificationRowDeclined?: boolean;
   poiPreferences?: {
     /**
      * The Settings "Save battery when it's low" switch. When true, a low,

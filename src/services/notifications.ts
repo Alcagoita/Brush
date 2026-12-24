@@ -10,7 +10,7 @@
  * iOS doesn't use channels but Notifee handles that transparently.
  */
 
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import notifee, {
   AndroidImportance,
   AndroidVisibility,
@@ -20,6 +20,7 @@ import notifee, {
 import type { TimestampTrigger } from '@notifee/react-native';
 import { COPY } from '../constants/copy';
 import { morningFireAt } from './dayBefore';
+import { readPrompt, writePrompt } from './dayPrompts';
 import { HIGH_ACCURACY_ACTION_OFF, HIGH_ACCURACY_CATEGORY } from './highAccuracyNotification';
 
 // ─── Channel IDs ──────────────────────────────────────────────────────────────
@@ -342,7 +343,44 @@ export async function createDayMorningChannel(): Promise<void> {
 /** Whether the app may post notifications, asking once through the system prompt. */
 export async function ensureNotificationPermission(): Promise<boolean> {
   const settings = await notifee.requestPermission();
+  const allowed = settings.authorizationStatus >= AuthorizationStatus.AUTHORIZED;
+  if (!allowed) { writePrompt(REFUSED_KEY, true); }
+  return allowed;
+}
+
+// ─── KAN-656: may Brush notify at all? ───────────────────────────────────────
+
+/** On the phone only, like the permission itself. */
+const REFUSED_KEY = 'notifications_refused';
+
+/** Whether the phone lets Brush notify. Never asks. */
+export async function notificationsAllowed(): Promise<boolean> {
+  const settings = await notifee.getNotificationSettings();
   return settings.authorizationStatus >= AuthorizationStatus.AUTHORIZED;
+}
+
+/** Whether the system prompt was refused on this phone. */
+export function notificationsRefused(): boolean {
+  return readPrompt(REFUSED_KEY, false);
+}
+
+/** The phone's own notification settings for Brush. */
+export async function openNotificationSettings(): Promise<void> {
+  await (Platform.OS === 'android' ? notifee.openNotificationSettings() : Linking.openSettings());
+}
+
+/**
+ * The user asked to turn notifications on: the system prompt or, where it can't
+ * be shown (refused before, or a phone without one), the phone's settings.
+ * True only when they are on by the end; from the settings the user comes back
+ * later, so whoever shows the state checks it again then.
+ */
+export async function turnOnNotifications(): Promise<boolean> {
+  if (await notificationsAllowed()) { return true; }
+  const canAsk = Platform.OS === 'android' && Number(Platform.Version) >= 33 && !notificationsRefused();
+  if (canAsk) { return ensureNotificationPermission(); }
+  await openNotificationSettings();
+  return false;
 }
 
 /** Cancel the morning notification of a day (forgotten, arrived, switched off). */

@@ -24,7 +24,7 @@ describe('pickQuietRow', () => {
 
   it('keeps the order agreed for the slot', () => {
     expect(QUIET_ROW_ORDER).toEqual([
-      'friend', 'tripOffer', 'comingUp', 'unplannedDay', 'favourite', 'cluster',
+      'friend', 'tripOffer', 'comingUp', 'unplannedDay', 'favourite', 'notifications', 'cluster',
     ]);
   });
 

@@ -35,7 +35,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { ChevronRightIcon, CloseIcon, NavigateIcon, PlusIcon, SuitcaseIcon, UsersIcon } from '../../components/AppIcon';
+import { BellIcon, ChevronRightIcon, CloseIcon, NavigateIcon, PlusIcon, SuitcaseIcon, UsersIcon } from '../../components/AppIcon';
 import ScrRotatingNudge from '../../components/ScrRotatingNudge';
 import Animated from 'react-native-reanimated';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -63,6 +63,7 @@ import { tripAreaOnPhone } from '../../services/habitatCache';
 import { useOutingDay } from '../../hooks/useOutingDay';
 import { useTripOffer } from '../../hooks/useTripOffer';
 import { useClusterRow } from '../../hooks/useClusterRow';
+import { useNotificationRow } from '../../hooks/useNotificationRow';
 import ClusterRow from '../../components/ClusterRow';
 import { clusterRowCoversFooter } from '../../services/clusterRow';
 import QuietRow from '../../components/QuietRow';
@@ -367,8 +368,17 @@ export default function TodayScreen() {
     logTap('places_open', { via: lanternCallOn ? 'lantern_call' : 'lantern' });
     navigation.navigate('Places');
   }, [lanternShown.kind, navigation, onLanternTap, lanternCallOn]);
+  // KAN-656 — Android sends nothing until the user has said yes.
+  const notificationRow = useNotificationRow({
+    uid,
+    firstSession,
+    today: currentDay,
+    locationAllowed: permissionGranted,
+    hasPlaceTask: tasks.some(t => !t.done && t.kind !== 'birthday' && !!t.poi),
+  });
   const quietKind = pickQuietRow<QuietRowCandidate>([
     ...upperRows,
+    notificationRow ? { kind: 'notifications' } : null,
     cluster.row ? { kind: 'cluster' } : null,
   ])?.kind ?? null;
   const unplannedRow = quietKind === 'unplannedDay' ? unplanned.row : null;
@@ -432,6 +442,29 @@ export default function TodayScreen() {
     </FadeIn>
   // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
   ) : null), [quietKind, comingUp, tripSoon, palette, openTrips, language]);
+  const notificationRowView = useMemo(() => (quietKind === 'notifications' && notificationRow ? (
+    <FadeIn key="notification-row">
+      <QuietRow
+        testID="notification-row"
+        icon={<BellIcon color={palette.muted} size={16} />}
+        title={COPY.notificationRow.title}
+        subtitle={COPY.notificationRow.subtitle}
+        action={(
+          <Pressable
+            testID="notification-row-dismiss"
+            style={styles.rowAction}
+            onPress={notificationRow.decline}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.notificationRow.dismissA11y}>
+            <CloseIcon color={palette.faint} size={14} />
+          </Pressable>
+        )}
+        a11yLabel={`${COPY.notificationRow.title} ${COPY.notificationRow.subtitle}`}
+        onPress={notificationRow.accept}
+      />
+    </FadeIn>
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
+  ) : null), [quietKind, notificationRow, palette, language]);
   const clusterRow = quietKind === 'cluster' ? cluster.row : null;
 
   // ── "One trip for all of these" entry row (KAN-281) ───────────────────────────
@@ -606,6 +639,8 @@ export default function TodayScreen() {
           />
         </FadeIn>
       ) : null}
+      {/* ── "Shall I tell you when you're near?" (KAN-656) ── */}
+      {notificationRowView}
       {/* ── KAN-504 — things close together, or the nearest place ── */}
       {clusterRow && coords ? (
         <FadeIn key="cluster-row">
@@ -676,7 +711,7 @@ export default function TodayScreen() {
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
     outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
     upcomingRow, openUpcoming, quietKind, friendRowView, tripOfferView, comingUp, tripRowView,
-    unplannedRow, openUnplanned, clusterRow, coords,
+    unplannedRow, openUnplanned, notificationRowView, clusterRow, coords,
     wantedToday, renderTask, showWanted,
   ]);
 

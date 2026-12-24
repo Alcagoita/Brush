@@ -37,7 +37,7 @@ export default function QuietRow({ icon, title, subtitle, trailing, action, onPr
         <View style={styles.text}>
           <Text style={[styles.title, { color: palette.text }]}>{title}</Text>
           {subtitle ? (
-            <Text style={[styles.subtitle, { color: palette.muted }]} numberOfLines={1}>{subtitle}</Text>
+            <Text style={[styles.subtitle, { color: palette.muted }]} numberOfLines={2}>{subtitle}</Text>
           ) : null}
         </View>
         {trailing}

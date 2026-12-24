@@ -367,6 +367,11 @@ export function updateNotifNearbyEnabled(enabled: boolean): void {
   setTrackingKeptInBackground(enabled);
 }
 
+/** Whether the user wants "you're near" alerts (Nearby nudges). */
+export function isNotifNearbyEnabled(): boolean {
+  return notifNearbyEnabled;
+}
+
 /** The task's kind, cuisine, service and brand choices all fit this place. */
 function taskFitsPlace(task: Task, place: NearbyPlace): boolean {
   return restaurantTaskMatchesPlaceName(task, place) &&
