@@ -240,10 +240,16 @@ function sortTasksByCreatedAt(tasks: Task[]): Task[] {
   });
 }
 
+function brushedOnDay(task: Task, day: string): boolean {
+  // KAN-644: the server no longer checks the date; one that can't be read is no date.
+  return typeof task.completedAt?.toDate === 'function' && localDateISO(task.completedAt.toDate()) === day;
+}
+
 /** Filter an already-fetched task list using the active-list date rule. */
 export function filterActiveTasksForDate(tasks: Task[], today: string): Task[] {
   // KAN-416: a keepsake lives only inside its day, never in the active list.
-  return tasks.filter(task => !task.done && task.kind !== 'keepsake'
+  // KAN-646: a brushed task stays until its day ends.
+  return tasks.filter(task => (!task.done || brushedOnDay(task, today)) && task.kind !== 'keepsake'
     && (!task.scheduledDate || task.scheduledDate >= today)
     // KAN-601: a trip task waits for the trip's first day.
     && (!task.tripStartDate || task.tripStartDate <= today));
@@ -257,8 +263,36 @@ function activeTasksQuery(uid: string) {
   );
 }
 
+/** One range on `completedAt`, so no composite index. */
+function brushedOnQuery(uid: string, date: string) {
+  const [y, m, d] = date.split('-').map(Number);
+  return query(
+    tasksRef(uid),
+    where('completedAt', '>=', Timestamp.fromDate(new Date(y, m - 1, d))),
+    where('completedAt', '<', Timestamp.fromDate(new Date(y, m - 1, d + 1))),
+  );
+}
+
+/** Today's brushed tasks, or none: they never cost the reader its open ones. */
+function brushedOrNone(read: Promise<Parameters<typeof mapTaskDocs>[0]>): Promise<Task[]> {
+  return read.then(mapTaskDocs).catch(err => {
+    console.warn('[tasks] brushed-today read failed', err);
+    return [];
+  });
+}
+
 /**
- * Resolves the active task list for the device's current local calendar day.
+ * The open tasks and the ones brushed today, as one list. A task in both was
+ * changed between the two reads; the open copy wins, so it is never hidden as done.
+ */
+function todayList(open: Task[], brushed: Task[], today: string): Task[] {
+  const byId = new Map([...brushed, ...open].map(task => [task.id, task]));
+  return sortTasksByCreatedAt(filterActiveTasksForDate([...byId.values()], today));
+}
+
+/**
+ * Resolves the active task list for the device's current local calendar day:
+ * what is still open, plus what was brushed today (KAN-646).
  *
  * KAN-363 deliberately does no date mutation here. Legacy `date` fields are
  * ignored, so pre-existing tasks remain active. Only an explicit
@@ -268,8 +302,12 @@ export async function ensureCurrentDay(
   uid: string,
   today: string = todayISO(),
 ): Promise<CurrentDayTasks> {
-  const snap = await getDocs(activeTasksQuery(uid));
-  const tasks = sortTasksByCreatedAt(filterActiveTasksForDate(mapTaskDocs(snap), today));
+  const brushedQuery = brushedOnQuery(uid, today);
+  const [open, brushed] = await Promise.all([
+    getDocs(activeTasksQuery(uid)),
+    brushedOrNone(getDocs(brushedQuery).catch(() => getDocsFromCache(brushedQuery))),
+  ]);
+  const tasks = todayList(mapTaskDocs(open), brushed, today);
 
   return { tasks, persistence: Promise.resolve() };
 }
@@ -280,8 +318,11 @@ export async function ensureCurrentDay(
  * signal. Empty when the phone holds nothing.
  */
 export async function getSavedActiveTasks(uid: string, today: string = todayISO()): Promise<Task[]> {
-  const snap = await getDocsFromCache(activeTasksQuery(uid));
-  return sortTasksByCreatedAt(filterActiveTasksForDate(mapTaskDocs(snap), today));
+  const [open, brushed] = await Promise.all([
+    getDocsFromCache(activeTasksQuery(uid)),
+    brushedOrNone(getDocsFromCache(brushedOnQuery(uid, today))),
+  ]);
+  return todayList(mapTaskDocs(open), brushed, today);
 }
 
 /**
@@ -466,14 +507,7 @@ export async function getWeeklyCompletedCount(uid: string): Promise<number> {
  * so no composite index; served from the phone's copy when offline.
  */
 export async function getTasksBrushedOn(uid: string, date: string): Promise<Task[]> {
-  const [y, m, d] = date.split('-').map(Number);
-  const start = new Date(y, m - 1, d);
-  const end = new Date(y, m - 1, d + 1);
-  const snap = await getDocs(query(
-    tasksRef(uid),
-    where('completedAt', '>=', Timestamp.fromDate(start)),
-    where('completedAt', '<', Timestamp.fromDate(end)),
-  ));
+  const snap = await getDocs(brushedOnQuery(uid, date));
   return mapTaskDocs(snap).filter(task => task.done);
 }
 

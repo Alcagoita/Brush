@@ -1,6 +1,7 @@
 /** KAN-363 — active tasks are filtered, never rolled or deleted by time. */
 
 const mockGetDocs = jest.fn();
+const mockGetDocsFromCache = jest.fn();
 const mockUpdateDoc = jest.fn().mockResolvedValue(undefined);
 const mockWhere = jest.fn((...args: unknown[]) => args);
 const mockQuery = jest.fn((...args: unknown[]) => args);
@@ -10,6 +11,7 @@ jest.mock('@react-native-firebase/firestore', () => ({
   collection: jest.fn(() => ({ _type: 'collection' })),
   doc: jest.fn(() => ({ _type: 'doc' })),
   getDocs: (...args: unknown[]) => mockGetDocs(...args),
+  getDocsFromCache: (...args: unknown[]) => mockGetDocsFromCache(...args),
   getDoc: jest.fn(),
   addDoc: jest.fn(),
   updateDoc: (...args: unknown[]) => mockUpdateDoc(...args),
@@ -20,11 +22,11 @@ jest.mock('@react-native-firebase/firestore', () => ({
   query: (...args: unknown[]) => mockQuery(...args),
   where: (...args: unknown[]) => mockWhere(...args),
   orderBy: jest.fn(),
-  Timestamp: { now: jest.fn(() => ({ _isNow: true })) },
+  Timestamp: { now: jest.fn(() => ({ _isNow: true })), fromDate: (date: Date) => date },
   runTransaction: jest.fn(),
 }));
 
-import { ensureCurrentDay, resolveDatedTaskHandoff, rolloverIncompleteTasks } from '../../src/services/firestore';
+import { ensureCurrentDay, getSavedActiveTasks, resolveDatedTaskHandoff, rolloverIncompleteTasks } from '../../src/services/firestore';
 
 function doc(id: string, data: Record<string, unknown>) {
   return { id, data: () => data };
@@ -128,5 +130,79 @@ describe('KAN-363 active-list date behavior', () => {
         dateHandoff: expect.objectContaining({ date: TODAY, outcome: 'tomorrow' }),
       }),
     );
+  });
+});
+
+describe('KAN-646 a brushed task stays until its day ends', () => {
+  const TODAY = '2026-06-16';
+  const at = (day: number, hour: number) => ({ toDate: () => new Date(2026, 5, day, hour) });
+  const open = doc('open', { title: 'Open', done: false, createdAt: { toMillis: () => 2 } });
+  const brushedToday = doc('brushed', { title: 'Brushed', done: true, completedAt: at(16, 0), createdAt: { toMillis: () => 1 } });
+  const brushedYesterday = doc('old', { title: 'Old', done: true, completedAt: at(15, 23), createdAt: { toMillis: () => 3 } });
+  const keepsake = doc('memory', { title: 'Memory', done: true, kind: 'keepsake', completedAt: at(16, 9), createdAt: { toMillis: () => 4 } });
+
+  /** The open-tasks query filters on `done`; the other one is the brushed-today range. */
+  const answer = async (q: unknown[]) => ({
+    docs: JSON.stringify(q).includes('completedAt') ? [brushedToday, brushedYesterday, keepsake] : [open],
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockGetDocs.mockImplementation(answer);
+    mockGetDocsFromCache.mockImplementation(answer);
+  });
+
+  it('is still there when the server list is read again', async () => {
+    const result = await ensureCurrentDay('uid-1', TODAY);
+
+    expect(result.tasks.map(task => task.id)).toEqual(['brushed', 'open']);
+    expect(mockWhere).toHaveBeenCalledWith('completedAt', '>=', new Date(2026, 5, 16));
+    expect(mockWhere).toHaveBeenCalledWith('completedAt', '<', new Date(2026, 5, 17));
+  });
+
+  it('is there in the phone\'s own copy too', async () => {
+    const tasks = await getSavedActiveTasks('uid-1', TODAY);
+
+    expect(tasks.map(task => task.id)).toEqual(['brushed', 'open']);
+  });
+
+  it('still gives the open tasks when the brushed read fails', async () => {
+    const failBrushed = async (q: unknown[]) => {
+      if (JSON.stringify(q).includes('completedAt')) { throw new Error('unavailable'); }
+      return { docs: [open] };
+    };
+    mockGetDocs.mockImplementation(failBrushed);
+    mockGetDocsFromCache.mockImplementation(failBrushed);
+
+    expect((await ensureCurrentDay('uid-1', TODAY)).tasks.map(task => task.id)).toEqual(['open']);
+    expect((await getSavedActiveTasks('uid-1', TODAY)).map(task => task.id)).toEqual(['open']);
+  });
+
+  it('takes the brushed ones from the phone when the server read of them fails', async () => {
+    mockGetDocs.mockImplementation(async (q: unknown[]) => {
+      if (JSON.stringify(q).includes('completedAt')) { throw new Error('unavailable'); }
+      return { docs: [open] };
+    });
+
+    const result = await ensureCurrentDay('uid-1', TODAY);
+
+    expect(result.tasks.map(task => task.id)).toEqual(['brushed', 'open']);
+  });
+
+  it('shows a task as open when the two reads disagree', async () => {
+    const reopened = doc('brushed', { title: 'Brushed', done: false, createdAt: { toMillis: () => 1 } });
+    mockGetDocs.mockImplementation(async (q: unknown[]) => ({
+      docs: JSON.stringify(q).includes('completedAt') ? [brushedToday] : [reopened],
+    }));
+
+    const result = await ensureCurrentDay('uid-1', TODAY);
+
+    expect(result.tasks.map(task => [task.id, task.done])).toEqual([['brushed', false]]);
+  });
+
+  it('is gone the next day', async () => {
+    const result = await ensureCurrentDay('uid-1', '2026-06-17');
+
+    expect(result.tasks.map(task => task.id)).toEqual(['open']);
   });
 });
