@@ -28,15 +28,45 @@ const COUNT_WORDS = {
   'pt-PT': ['Uma', 'Duas', 'Três', 'Quatro', 'Cinco', 'Seis', 'Sete', 'Oito', 'Nove'],
 };
 
-/**
- * A count that opens a sentence a person reads: spelled out from one to nine,
- * digits from ten (owner, 2026-11-14; KAN-520).
- */
 /** A place-type label inside a sentence: "Florist" → "florist", "ATM" stays "ATM". */
 function labelInSentence(label: string): string {
   return /^[A-Z]{2}/.test(label) ? label : label.toLowerCase();
 }
 
+/** Place types whose label doesn't read after "a" / "an": the alert says "You're near: Gas". */
+const EN_NO_ARTICLE = new Set<string>([
+  'bowling_alley', 'ice_cream', 'phone_repair', 'shoe_repair', 'motoring_services',
+  'pet_sitting', 'clothing_repair', 'lottery', 'tobacco', 'luggage_storage', 'car_rental',
+  'electric_vehicle_charging_station', 'haircut', 'gas', 'money_transfer', 'financial_service',
+  'post', 'bus',
+]);
+
+/**
+ * "um" or "uma" for each place type, never guessed from the word's ending. A
+ * type that isn't here keeps the colon form: "Estás perto de: Combustível".
+ */
+const PT_ARTICLE: Partial<Record<string, 'um' | 'uma'>> = {
+  viewpoint: 'um', river: 'um', lake: 'um', lighthouse: 'um', theatre: 'um',
+  amusement_park: 'um', aquarium: 'um', botanical_garden: 'um', campground: 'um', casino: 'um',
+  cemetery: 'um', community_center: 'um', cultural_center: 'um', golf_course: 'um',
+  hiking_area: 'um', historical_landmark: 'um', heritage_landmark: 'um', museum: 'um',
+  rv_park: 'um', spa: 'um', stadium: 'um', tennis_court: 'um', tourist_attraction: 'um',
+  water_park: 'um', zoo: 'um', atm: 'um', cafe: 'um', tattoo: 'um', shoe_repair: 'um',
+  luggage_storage: 'um', butcher: 'um', veterinary_care: 'um', movie_theater: 'um',
+  yoga_studio: 'um', playground: 'um', hairdresser: 'um', supermarket: 'um', mini_market: 'um',
+  gym: 'um', bank: 'um', restaurant: 'um', bar: 'um', park: 'um', salon: 'um',
+  waterfall: 'uma', mountain: 'uma', island: 'uma', surf_spot: 'uma', nature_preserve: 'uma',
+  plaza: 'uma', bridge: 'uma', marina: 'uma', music_venue: 'uma', art_gallery: 'uma',
+  beach: 'uma', brewery: 'uma', church: 'uma', mosque: 'uma', night_club: 'uma',
+  synagogue: 'uma', winery: 'uma', bakery: 'uma', ice_cream: 'uma', tea: 'uma',
+  real_estate_agency: 'uma', tobacco: 'uma', fishmonger: 'uma', laundry: 'uma', barber: 'uma',
+  pharmacy: 'uma', library: 'uma', store: 'uma', florist: 'uma', clinic: 'uma', school: 'uma',
+};
+
+/**
+ * A count that opens a sentence a person reads: spelled out from one to nine,
+ * digits from ten (owner, 2026-11-14; KAN-520).
+ */
 export function countWord(n: number, language: keyof typeof COUNT_WORDS): string {
   return COUNT_WORDS[language][n - 1] ?? String(n);
 }
@@ -65,9 +95,10 @@ const en = {
   // ─── Push / local notifications ───────────────────────────────────────────
   notification: {
     /** Proximity alert — fires when within NEARBY_RADIUS of a POI type with pending tasks. KAN-142. */
-    proximityTitle: (poiLabel: string) => {
+    proximityTitle: (poiType: string, poiLabel: string) => {
+      if (EN_NO_ARTICLE.has(poiType)) { return `You're near: ${poiLabel}`; }
       const article = /^[aeiou]/i.test(poiLabel) ? 'an' : 'a';
-      return `You're near ${article} ${poiLabel}`;
+      return `You're near ${article} ${labelInSentence(poiLabel)}`;
     },
     proximityBody: (count: number) =>
       `You have ${count} thing${count === 1 ? '' : 's'} to brush away.`,
@@ -951,7 +982,7 @@ const en = {
     /** KAN-656 — whether the phone lets Brush notify at all. */
     allowedLabel: 'Allow notifications',
     allowedOffSublabel: "While this is off, I can't send you notifications.",
-    sectionWhenOut: "When I'm out",
+    sectionWhenOut: "When you're out",
     sectionDaily: 'Daily',
     sectionFromPeople: 'From people',
     proximityLabel: 'Nearby nudges',
@@ -1099,7 +1130,7 @@ const en = {
     barber: 'Barbershop',
     hairdresser: 'Hairdresser',
     nail_salon: 'Nail salon',
-    supermarket: 'Market',
+    supermarket: 'Supermarket',
     mini_market: 'Mini-market',
     pharmacy: 'Pharmacy',
     gas: 'Gas',
@@ -1127,8 +1158,8 @@ const en = {
     newMessage: 'New notification',
   },
   locationBlocked: {
-    title: 'I need to know where you are',
-    body: 'I only look while you\'re using the app, to tell you when something on your list is close. You can turn this on in Settings.',
+    title: 'I can\'t see where you are',
+    body: 'I only look while the app is open or running, to show you when something on your list is nearby. You can turn this on in Settings.',
     notNow: 'Not now',
     openSettings: 'Open Settings',
   },
@@ -1189,7 +1220,7 @@ const en = {
       'What’s the one thing future-you will thank you for?',
       'Going somewhere soon?',
     ],
-    sectionTitlePrefix: 'WHAT I NEED',
+    sectionTitlePrefix: 'WHAT YOU NEED',
     leftCount: (n: number) => `${n} left`,
     retry: 'Try again',
     addSomething: 'Add something',
@@ -1413,7 +1444,7 @@ const en = {
     poiNone: 'None',
     poiLabelAtm: 'ATM',
     poiLabelCafe: 'Café',
-    poiLabelSupermarket: 'Market',
+    poiLabelSupermarket: 'Supermarket',
     poiLabelPharmacy: 'Pharmacy',
     discardA11y: 'Discard',
     navTitle: 'Add from message',
@@ -1662,7 +1693,6 @@ const en = {
   nearbyCard: {
     headerLabel: 'Nearby',
     headerNowLabel: 'Nearby · now',
-    placesCount: (n: number) => (n === 1 ? '1 Place' : `${n} Places`),
     openInMaps: 'Open in Maps',
     openInMapsA11y: (placeName: string) => `Open ${placeName} in Maps`,
     tryAnotherPlace: 'Try another place',
@@ -1816,11 +1846,12 @@ const ptPT: typeof en = {
   },
 
   notification: {
-    // A "an"/"a" agreement in English maps to gendered "um"/"uma" in
-    // Portuguese, which we can't resolve correctly without a gender lookup
-    // per POI label — so the article is dropped here rather than risk
-    // guessing the wrong gender.
-    proximityTitle: (poiLabel: string) => `Estás perto de: ${poiLabel}`,
+    proximityTitle: (poiType: string, poiLabel: string) => {
+      const article = PT_ARTICLE[poiType];
+      return article
+        ? `Estás perto de ${article} ${labelInSentence(poiLabel)}`
+        : `Estás perto de: ${poiLabel}`;
+    },
     proximityBody: (count: number) =>
       `Tens ${count} coisa${count === 1 ? '' : 's'} para tratar.`,
     alreadyDone: 'Já está',
@@ -2367,7 +2398,7 @@ const ptPT: typeof en = {
     clusterA11y: (n: number, distance: string) =>
       `${countWord(n, 'pt-PT')} destas ficam perto umas das outras, cerca de ${distance}. Uma viagem para todas estas.`,
     nearestA11y: (poiLabel: string, distance: string) =>
-      `Mais perto: ${labelInSentence(poiLabel)}, cerca de ${distance}. Abrir no Mapas.`,
+      `Mais perto: ${labelInSentence(poiLabel)}, cerca de ${distance}. Abrir no mapa.`,
   },
 
   // ─── Places — ecrã atrás do botão da Lanterna (KAN-304) ──────────────────────
@@ -2526,7 +2557,7 @@ const ptPT: typeof en = {
     loadingA11y: 'A carregar preferências',
     allowedLabel: 'Permitir notificações',
     allowedOffSublabel: 'Enquanto isto estiver desligado, não te posso mandar notificações.',
-    sectionWhenOut: 'Quando estou fora',
+    sectionWhenOut: 'Quando estás fora',
     sectionDaily: 'Diário',
     sectionFromPeople: 'De pessoas',
     proximityLabel: 'Avisos por perto',
@@ -2674,7 +2705,7 @@ const ptPT: typeof en = {
     barber: 'Barbearia',
     hairdresser: 'Cabeleireiro',
     nail_salon: 'Manicure',
-    supermarket: 'Mercado',
+    supermarket: 'Supermercado',
     mini_market: 'Minimercado',
     pharmacy: 'Farmácia',
     gas: 'Combustível',
@@ -2701,8 +2732,8 @@ const ptPT: typeof en = {
     newMessage: 'Nova notificação',
   },
   locationBlocked: {
-    title: 'Preciso de saber onde estás',
-    body: 'Só vejo onde estás enquanto usas a app, para te avisar quando algo da tua lista está perto. Podes ligar isto nas Definições.',
+    title: 'Não consigo ver onde estás',
+    body: 'Só vejo onde estás enquanto a app está aberta ou a correr, para te mostrar quando algo da tua lista estiver perto. Podes ligar isto nas Definições.',
     notNow: 'Agora não',
     openSettings: 'Abrir Definições',
   },
@@ -2762,7 +2793,7 @@ const ptPT: typeof en = {
       'Qual é a coisa pela qual o teu eu futuro te vai agradecer?',
       'Vais a algum lado em breve?',
     ],
-    sectionTitlePrefix: 'O QUE PRECISO',
+    sectionTitlePrefix: 'DO QUE PRECISAS',
     leftCount: (n: number) => (n === 1 ? 'Falta 1' : `Faltam ${n}`),
     retry: 'Tentar outra vez',
     addSomething: 'Adiciona algo',
@@ -2987,7 +3018,7 @@ const ptPT: typeof en = {
     poiNone: 'Nenhum',
     poiLabelAtm: 'ATM',
     poiLabelCafe: 'Café',
-    poiLabelSupermarket: 'Mercado',
+    poiLabelSupermarket: 'Supermercado',
     poiLabelPharmacy: 'Farmácia',
     discardA11y: 'Descartar',
     navTitle: 'Adicionar a partir de mensagem',
@@ -3218,9 +3249,8 @@ const ptPT: typeof en = {
   },
 
   nearbyCard: {
-    headerLabel: 'Na proximidade',
-    headerNowLabel: 'Na proximidade · agora',
-    placesCount: (n: number) => (n === 1 ? '1 Local' : `${n} Locais`),
+    headerLabel: 'Perto',
+    headerNowLabel: 'Perto · agora',
     openInMaps: 'Abrir no mapa',
     openInMapsA11y: (placeName: string) => `${placeName}: abrir no mapa`,
     tryAnotherPlace: 'Tentar outro local',

@@ -84,7 +84,7 @@ describe('getTypeSuggestions', () => {
 it('matches items in both languages and labels them in the current language', () => {
   expect(getTypeSuggestions('sunscreen').map(s => s.type)).toEqual(['pharmacy', 'supermarket']);
   setCopyLanguage('pt-PT');
-  expect(getTypeSuggestions('protetor solar').map(s => s.label)).toEqual(['Farmácia', 'Mercado']);
+  expect(getTypeSuggestions('protetor solar').map(s => s.label)).toEqual(['Farmácia', 'Supermercado']);
 });
 
 it('keeps direct matches first and excludes duplicate and unsupported places', () => {

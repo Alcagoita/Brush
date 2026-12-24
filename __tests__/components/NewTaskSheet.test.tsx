@@ -148,7 +148,7 @@ describe('canSubmit: requires title AND POI', () => {
     const titleInput = screen.getByLabelText('What do you need?');
     fireEvent.changeText(titleInput, 'Buy bread');
 
-    const marketTile = screen.getByLabelText('Market');
+    const marketTile = screen.getByLabelText('Supermarket');
     fireEvent.press(marketTile);
 
     const addBtn = screen.getByLabelText('Add it');
@@ -255,12 +255,12 @@ describe('KAN-232 POI inference auto-suggestion', () => {
     renderSheet();
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy sunscreen');
     await act(async () => { await jest.advanceTimersByTimeAsync(400); });
-    for (const name of ['Pharmacy', 'Market']) {
+    for (const name of ['Pharmacy', 'Supermarket']) {
       expect(screen.getAllByText(name)).toHaveLength(1);
       expect(screen.getByLabelText(name + ', my guess?').props.accessibilityState.selected).toBe(false);
     }
-    fireEvent.press(screen.getByLabelText('Market, my guess?'));
-    expect(screen.getByLabelText('Market suggestion').props.accessibilityState.selected).toBe(true);
+    fireEvent.press(screen.getByLabelText('Supermarket, my guess?'));
+    expect(screen.getByLabelText('Supermarket suggestion').props.accessibilityState.selected).toBe(true);
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
     expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'supermarket' }));
     expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
@@ -357,11 +357,11 @@ describe('KAN-232 POI inference auto-suggestion', () => {
     mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
     renderSheet();
 
-    fireEvent.press(screen.getByLabelText('Market')); // manual pick: supermarket
+    fireEvent.press(screen.getByLabelText('Supermarket')); // manual pick: supermarket
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'buy aspirin');
     await act(async () => { await jest.advanceTimersByTimeAsync(400); });
 
-    expect(screen.getByLabelText('Market').props.accessibilityState?.selected).toBe(true);
+    expect(screen.getByLabelText('Supermarket').props.accessibilityState?.selected).toBe(true);
     expect(screen.getByLabelText('Pharmacy').props.accessibilityState?.selected).toBe(false);
   });
 
@@ -476,7 +476,7 @@ describe('KAN-249 suggested POI states', () => {
 
     expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
     expect(screen.getByLabelText('ATM').props.accessibilityState?.selected).toBe(false);
-    expect(screen.getByLabelText('Market').props.accessibilityState?.selected).toBe(false);
+    expect(screen.getByLabelText('Supermarket').props.accessibilityState?.selected).toBe(false);
   });
 
   it('tapping a different tile replaces the suggestion: old tile deselects, new tile selects normally', async () => {
@@ -488,9 +488,9 @@ describe('KAN-249 suggested POI states', () => {
     await act(async () => { await jest.advanceTimersByTimeAsync(400); });
     expect(screen.getByText('my guess?')).toBeTruthy();
 
-    fireEvent.press(screen.getByLabelText('Market'));
+    fireEvent.press(screen.getByLabelText('Supermarket'));
 
-    expect(screen.getByLabelText('Market').props.accessibilityState?.selected).toBe(true);
+    expect(screen.getByLabelText('Supermarket').props.accessibilityState?.selected).toBe(true);
     expect(screen.getByLabelText('Pharmacy').props.accessibilityState?.selected).toBe(false);
     expect(screen.queryByText('my guess?')).toBeNull();
   });
@@ -535,7 +535,7 @@ describe('KAN-249 suggested POI states', () => {
 
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'buy aspirin');
     await act(async () => { await jest.advanceTimersByTimeAsync(400); });
-    fireEvent.press(screen.getByLabelText('Market')); // replace
+    fireEvent.press(screen.getByLabelText('Supermarket')); // replace
 
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Add it'));
@@ -549,7 +549,7 @@ describe('KAN-249 suggested POI states', () => {
     renderSheet();
 
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy milk');
-    fireEvent.press(screen.getByLabelText('Market'));
+    fireEvent.press(screen.getByLabelText('Supermarket'));
 
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Add it'));
@@ -685,7 +685,7 @@ describe('addTask submission', () => {
       screen.getByLabelText('What do you need?'),
       'Buy milk',
     );
-    fireEvent.press(screen.getByLabelText('Market'));
+    fireEvent.press(screen.getByLabelText('Supermarket'));
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Add it'));
     });
@@ -771,7 +771,7 @@ describe('"More details" navigation', () => {
       screen.getByLabelText('What do you need?'),
       'Buy groceries',
     );
-    fireEvent.press(screen.getByLabelText('Market')); // poi: 'supermarket'
+    fireEvent.press(screen.getByLabelText('Supermarket')); // poi: 'supermarket'
     fireEvent.press(screen.getByLabelText('More details'));
 
     // navigateTo fires after an 80 ms setTimeout inside handleMoreDetails
@@ -1058,7 +1058,7 @@ describe('KAN-148 copy', () => {
     renderSheet();
 
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy milk');
-    fireEvent.press(screen.getByLabelText('Market'));
+    fireEvent.press(screen.getByLabelText('Supermarket'));
 
     act(() => { fireEvent.press(screen.getByLabelText('Add it')); });
     await waitFor(() => expect(screen.getByText('Adding…')).toBeTruthy());
@@ -1095,7 +1095,7 @@ describe('KAN-149 confirmation toast', () => {
 
     renderSheet();
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy milk');
-    fireEvent.press(screen.getByLabelText('Market'));
+    fireEvent.press(screen.getByLabelText('Supermarket'));
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Add it'));
     });

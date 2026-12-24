@@ -145,7 +145,6 @@ describe('NearbyCard — hero state', () => {
       />,
     );
     expect(screen.getByText(COPY.nearbyCard.headerNowLabel.toUpperCase())).toBeTruthy();
-    expect(screen.getByText(COPY.nearbyCard.placesCount(1))).toBeTruthy();
   });
 
   it('renders the nearby place name in the hero block', () => {
@@ -470,7 +469,7 @@ describe('NearbyCard — pt-PT localization', () => {
   beforeEach(() => { setCopyLanguage('pt-PT'); });
   afterEach(() => { setCopyLanguage('en'); });
 
-  it('localizes the nearby header and place count', () => {
+  it('localizes the nearby header', () => {
     render(
       <NearbyCard
         tasks={[makeTask()]}
@@ -480,10 +479,9 @@ describe('NearbyCard — pt-PT localization', () => {
     );
 
     expect(screen.getByText(COPY.nearbyCard.headerNowLabel.toUpperCase())).toBeTruthy();
-    expect(screen.getByText(COPY.nearbyCard.placesCount(1))).toBeTruthy();
   });
 
-  it('uses the plural form for multiple places', () => {
+  it('shows no count, which added up rows and not places (KAN-642)', () => {
     render(
       <NearbyCard
         tasks={[makeTask(), makeTask({ id: 'task-2', title: 'Buy bread', poi: 'supermarket', category: 'errands' })]}
@@ -495,7 +493,7 @@ describe('NearbyCard — pt-PT localization', () => {
       />,
     );
 
-    expect(screen.getByText(COPY.nearbyCard.placesCount(2))).toBeTruthy();
+    expect(screen.queryByText(/^\d+ (Loca(l|is)|Places?)$/)).toBeNull();
   });
 
   it('localizes the hero actions and also-close label', () => {

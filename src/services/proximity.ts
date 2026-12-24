@@ -536,8 +536,9 @@ function nearbyAlertText(
   })).size;
   if (placeCount === 1) {
     const taskCount = new Set(cards.flatMap(card => card.tasks.map(task => task.id))).size;
+    const { poiType } = cards[0].entry;
     return {
-      title: COPY.notification.proximityTitle(placeTypeLabel(cards[0].entry.poiType)),
+      title: COPY.notification.proximityTitle(poiType, COPY.poiCatalogSingular[poiType] ?? placeTypeLabel(poiType)),
       body:  COPY.notification.proximityBody(taskCount),
     };
   }
