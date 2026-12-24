@@ -114,10 +114,6 @@ jest.mock('../src/services/appCheck', () => ({
   ensureAppCheckInitialized: jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock('../src/services/achievements', () => ({
-  migratePointsToAchievementDerived: jest.fn().mockResolvedValue(undefined),
-}));
-
 jest.mock('../src/services/notifications', () => ({
   EXIT_ACTION_MARK_DONE:      'MARK_DONE',
   registerExitPromptCategory: jest.fn().mockResolvedValue(undefined),

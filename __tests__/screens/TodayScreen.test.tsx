@@ -109,10 +109,6 @@ jest.mock('../../src/services/rewardFunctions', () => ({
   awardOnboardingBonus: jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock('../../src/services/achievements', () => ({
-  checkAndFireAchievementNudge: jest.fn().mockResolvedValue(undefined),
-}));
-
 // KAN-280 — useTaskCompletion (used by the real useTodayScreen hook rendered
 // here) cancels a task's reminder on brush.
 jest.mock('../../src/services/notifications', () => ({

@@ -107,14 +107,6 @@ jest.mock('@react-native-firebase/firestore', () => ({
   deleteField: jest.fn(() => DELETE_FIELD_SENTINEL),
 }));
 
-// achievements.ts transitively imports @notifee/react-native (native module,
-// unavailable under Jest) — mocked at the service boundary rather than the
-// native module, matching this suite's existing mocking style.
-jest.mock('../../src/services/achievements', () => ({
-  evaluateAddTaskAchievement:   jest.fn().mockResolvedValue(undefined),
-  evaluateCustomCatAchievement: jest.fn().mockResolvedValue(undefined),
-}));
-
 // CategoriesScreen exports CATEGORY_COLORS — provide a stub so the import resolves
 jest.mock('../../src/screens/CategoriesScreen', () => ({
   CATEGORY_COLORS: ['#d4855a', '#e8a86a', '#5ba87a', '#5b7fd4', '#8b6bc4'],

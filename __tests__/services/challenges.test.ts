@@ -22,7 +22,6 @@
  *   resolveTimeBasedChallenge
  *     - marks the highest-completedCount participant as winner
  *     - does not write pendingNotifications directly (KAN-221)
- *     - does not award the achievement client-side (KAN-271)
  *     - no-ops when there are no participants
  */
 
@@ -35,16 +34,6 @@ jest.mock('@notifee/react-native', () => ({
 }));
 
 jest.mock('react-native', () => ({ Platform: { OS: 'android' } }));
-
-jest.mock('../../src/services/achievements', () => ({
-  awardChallengeWinnerAchievement: jest.fn().mockResolvedValue(undefined),
-}));
-// KAN-271 — challenges.ts deliberately never calls
-// awardChallengeWinnerAchievement anymore: the client-side call was removed
-// when reward writes moved server-side (functions/src/rewards.ts, triggered
-// off the `won` flag flip on the challenge doc). The mock above is still
-// imported below purely to assert it's NOT called — a regression back to a
-// client-side call would double-award the achievement.
 
 // ─── Firestore mock ───────────────────────────────────────────────────────────
 
@@ -74,7 +63,6 @@ import {
   resolveTimeBasedChallenge,
 } from '../../src/services/challenges';
 import type { Challenge, FollowEntry } from '../../src/types';
-import { awardChallengeWinnerAchievement } from '../../src/services/achievements';
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
@@ -224,12 +212,6 @@ describe('resolveTimeBasedChallenge', () => {
     const challenge = makeGoalChallenge({ type: 'time', goalCount: undefined });
     await resolveTimeBasedChallenge('challenge-1', challenge);
     expect(mockAddDoc).not.toHaveBeenCalled();
-  });
-
-  it('does not award the achievement client-side (KAN-271 — server-side now)', async () => {
-    const challenge = makeGoalChallenge({ type: 'time', goalCount: undefined });
-    await resolveTimeBasedChallenge('challenge-1', challenge);
-    expect(awardChallengeWinnerAchievement).not.toHaveBeenCalled();
   });
 
   it('no-ops when there are no participants', async () => {

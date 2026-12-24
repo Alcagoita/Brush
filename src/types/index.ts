@@ -980,8 +980,7 @@ export const POI_GEOFENCE_RADIUS: Record<PoiType, number> = {
 
 /**
  * All valid reasons a point can be awarded (KAN-63).
- * Add new literals here; create a dedicated awardPoint* function in
- * firestore.ts for each — do NOT repurpose existing function signatures.
+ * The server gives points (functions/src/rewards.ts); the app never writes them.
  */
 export type PointsReason =
   | 'task_completed'       // 1 point per completed task (KAN-31)

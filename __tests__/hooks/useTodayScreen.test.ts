@@ -64,7 +64,6 @@ jest.mock('../../src/services/firestore', () => ({
   getTotalPoints:       (...args: unknown[]) => mockGetTotalPoints(...args),
   getInboxUnreadCount:  (...args: unknown[]) => mockGetInboxUnreadCount(...args),
   setTaskDone:          (...args: unknown[]) => mockSetTaskDone(...args),
-  awardPoint:           jest.fn().mockResolvedValue(undefined),
   getTaughtPlaces:       (...args: unknown[]) => mockGetTaughtPlaces(...args),
   getTrips:              (...args: unknown[]) => mockGetTrips(...args),
 }));
@@ -125,11 +124,6 @@ jest.mock('../../src/store/appStore', () => ({
 // assert on. See __tests__/services/clusterLeisure.test.ts for its own suite.
 jest.mock('../../src/services/clusterLeisure', () => ({
   findClusterLeisure: jest.fn(() => null),
-}));
-
-jest.mock('../../src/services/achievements', () => ({
-  evaluateAchievements:         jest.fn().mockResolvedValue({ nudgeCandidate: null }),
-  checkAndFireAchievementNudge: jest.fn().mockResolvedValue(undefined),
 }));
 
 // KAN-280 — useTaskCompletion cancels a task's reminder on brush.

@@ -94,9 +94,7 @@ const en = {
   // ─── Achievements ─────────────────────────────────────────────────────────
   achievement: {
     challengeWinnerTitle:    'First to brush it away',
-    challengeWonBody:        'Achievement unlocked: First to brush it away',
     challengeEndedBody:      'Better luck next time!',
-    challengeWonNotifTitle:  'You won the challenge!',
     dailyCompleteTitle:      "All brushed for today!",
     dailyCompleteBody:       "You've brushed every task on your list. Great work!",
   },
@@ -1826,9 +1824,7 @@ const ptPT: typeof en = {
 
   achievement: {
     challengeWinnerTitle:    'Primeiro a tratá-la',
-    challengeWonBody:        'Conquista desbloqueada: primeiro a tratá-la',
     challengeEndedBody:      'Mais sorte para a próxima!',
-    challengeWonNotifTitle:  'Ganhaste o desafio!',
     dailyCompleteTitle:      'Tudo tratado por hoje!',
     dailyCompleteBody:       'Trataste de todas as tarefas da tua lista. Bom trabalho!',
   },
