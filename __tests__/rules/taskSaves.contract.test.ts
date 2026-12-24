@@ -1,5 +1,5 @@
 /**
- * KAN-644: the server never refuses what the phone did.
+ * KAN-644: the server never refuses what the phone did. KAN-667: nor a setting.
  *
  * The app's own save functions run against a recorder, and what they send is
  * replayed against `firestore.rules` on the Firestore emulator. A refusal here
@@ -18,6 +18,7 @@ import {
   createOuting, createUnplannedOuting, updateOuting, endOuting, releaseOpenLines, forgetOuting,
   addOutingLine, addKeepsake, setKeepsakeCount,
 } from '../../src/services/firestore/outings';
+import { updateUserPreferences, markLastOpenedAt, setNotificationRowDeclined } from '../../src/services/firestore/preferences';
 import { updateTrip, deleteTrip } from '../../src/services/firestore/trips';
 import { saveTripThings } from '../../src/services/tripTasks';
 import { acceptSharedTask } from '../../src/services/sharing';
@@ -389,6 +390,33 @@ const LEGACY: Record<string, Data> = {
     expect(await refused()).toEqual([]);
   });
 
+  // KAN-667: the server kept a list of allowed settings, and "Shared tasks" was
+  // never on it, so that switch went back on by itself.
+  it('accepts every setting on the Notifications screen, and one it has never heard of', async () => {
+    const prefs = `users/${UID}/userPreferences/prefs`;
+    await updateUserPreferences(UID, { sharedTasks: false });
+    await updateUserPreferences(UID, { notif_nearby_enabled: false });
+    await updateUserPreferences(UID, { eodReminder: { enabled: false, time: '08:30' } });
+    await markLastOpenedAt(UID);
+    await updateUserPreferences(UID, { aNewSetting: true } as never);
+    await setNotificationRowDeclined(UID);
+
+    expect(await refused()).toEqual([]);
+    expect(await read(prefs)).toMatchObject({
+      sharedTasks: { booleanValue: false },
+      notif_nearby_enabled: { booleanValue: false },
+      aNewSetting: { booleanValue: true },
+    });
+  });
+
+  it('keeps the settings private, and never deletes them', async () => {
+    const prefs = `users/${UID}/userPreferences/prefs`;
+    await stored(prefs, { sharedTasks: false });
+    expect(await call('GET', `/v1/${ROOT}/${prefs}`, null, tokenFor(UID))).toBe(200);
+    expect(await call('GET', `/v1/${ROOT}/${prefs}`, null, tokenFor('u2'))).toBe(403);
+    expect(await commit([{ op: 'delete', path: prefs }])).toBe(403);
+  });
+
   // Phones update when they like, so what 0.24.0 sends must keep working.
   describe('saves from the released app (0.24.0) and the watch', () => {
     const day = `users/${UID}/brushDays/2026-12-23`;
@@ -427,6 +455,7 @@ const LEGACY: Record<string, Data> = {
       ['deleting the task', { op: 'delete', path: path('t') }],
       ['writing the day count', { op: 'set', path: `users/${UID}/brushDays/2026-12-23`, data: { date: '2026-12-23', count: 1 } }],
       ['writing a trip', { op: 'set', path: `users/${UID}/trips/x`, data: { destination: 'x' } }],
+      ['changing a setting', { op: 'set', path: `users/${UID}/userPreferences/prefs`, data: { sharedTasks: false }, merge: true }],
       ['writing a day out', { op: 'set', path: `users/${UID}/outings/x`, data: { destination: 'x' } }],
     ] as [string, Write][])('is refused %s', async (_name, write) => {
       expect(await commit([write], 'doubleValue', 'u2')).toBe(403);
