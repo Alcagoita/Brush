@@ -34,6 +34,7 @@ import footprints from '../extraction/mall_lists/footprints.json';
 import { haversineMeters, neighborPrefixes, precisionForRadius } from './geohash';
 import { suppressDuplicates } from './duplicateSuppression';
 import { parseSourceNames } from './sourceNames';
+import { withUmbrellaKinds } from './storeKinds';
 
 type Ring = [number, number][];
 
@@ -287,7 +288,7 @@ export async function queryVenueUnits(db: D1Database, venue: Venue): Promise<{ u
       // As on /poi/nearby: a missing local name falls back to the source name.
       name_local: unit.name_local.trim() || unit.name,
       types: [unit.primary_poi_type, ...[...typeSet].filter(t => t !== unit.primary_poi_type).sort()],
-      attributes: Object.fromEntries(Object.entries(unit.attributes)
+      attributes: Object.fromEntries(Object.entries(withUmbrellaKinds(unit.attributes))
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([dimension, values]) => [dimension, [...values].sort()])),
     }))

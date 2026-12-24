@@ -20,6 +20,7 @@ import {
   listVenues, findVenue, queryVenueUnits, pageVenueUnits,
   DEFAULT_PAGE_SIZE as VENUE_DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE as VENUE_MAX_PAGE_SIZE,
 } from './venueInventory';
+import { STORE_KIND_GROUPS, withUmbrellaKinds } from './storeKinds';
 import { bearerToken, verifyAppCheckToken, verifyFirebaseIdToken } from './firebaseAuth';
 import { PhoneGuard, phoneKey, validAndroidId } from './phoneGuard';
 import {
@@ -1513,7 +1514,7 @@ export function buildAttributeFilterClause(filter: AttributeFilter): { clause: s
   for (const value of filter.values) {
     const fragments = filter.dimension === 'food_cuisine'
       ? FOOD_CUISINE_LABEL_GROUPS[value]
-      : undefined;
+      : STORE_KIND_GROUPS[value];
     // An umbrella expands to the classified cuisines it covers, and every
     // branch is now the same EXISTS against the classified attribute. The
     // old umbrella branch searched `poi.raw_category_labels` as text, which
@@ -1599,6 +1600,10 @@ function attributeValueMatches(
     const covered = FOOD_CUISINE_LABEL_GROUPS[value];
     if (covered) return covered.some(classified => held.includes(classified));
   }
+  if (dimension === 'store_kind') {
+    const covered = STORE_KIND_GROUPS[value];
+    if (covered) return covered.some(kind => held.includes(kind));
+  }
   return held.includes(value);
 }
 
@@ -1674,7 +1679,7 @@ function toNearbyPoi(candidate: NearbyCandidate): NearbyPoi {
     open_min: candidate.open_min, close_min: candidate.close_min,
     floor: candidate.floor,
     source: candidate.source,
-    distanceMeters: candidate.distanceMeters, attributes: candidate.attributes,
+    distanceMeters: candidate.distanceMeters, attributes: withUmbrellaKinds(candidate.attributes),
   };
 }
 
