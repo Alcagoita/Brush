@@ -245,7 +245,7 @@ describe('ItineraryOptionsScreen — resolved trip', () => {
     await waitFor(() => expect(screen.getByTestId('mall-card')).toBeTruthy());
 
     expect(screen.getByText(/Mercado da Vila$/)).toBeTruthy();
-    expect(screen.queryByText(/\d\s?k?m\b/)).toBeNull();
+    expect(screen.queryByText(/\d\s?(?:k?m|(?:kilo)?met(?:re|er)s?|(?:quil[oó])?metros?)\b/i)).toBeNull();
     expect(mockRefreshMallsIfDue).toHaveBeenCalledTimes(1);
     expect(mockPlanTrip).toHaveBeenCalledTimes(1);
   });

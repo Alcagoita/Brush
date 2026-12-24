@@ -173,7 +173,9 @@ describe('COPY — the trip screen never states a distance (KAN-470)', () => {
     const texts = Object.values(COPY.itineraryOptionsScreen).map(String);
     expect(texts.length).toBeGreaterThan(10);
     for (const text of texts) {
-      expect(text).not.toMatch(/\bk?m\b|\baway\b|all together|no total|distance|distância/i);
+      // An "m" after an apostrophe is "I'm", not metres.
+      expect(text).not.toMatch(/(?<!['’])\bk?m\b|\b(?:kilo)?met(?:re|er)s?\b|\b(?:quil[oó])?metros?\b/i);
+      expect(text).not.toMatch(/\baway\b|all together|no total|distance|distância/i);
     }
   });
 });
