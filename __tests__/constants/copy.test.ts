@@ -150,6 +150,20 @@ describe('COPY — wording around places, location and alerts (KAN-642)', () => 
   });
 });
 
+describe('COPY — nothing can be starred, so no text says to (KAN-636)', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  it.each([
+    ['en', /\bstar(red)? a\b/i, 'Tell me somewhere you like'],
+    ['pt-PT', /\bestrela\b/i, 'Diz-me um sítio de que gostas'],
+  ] as const)('%s', (language, starring, said) => {
+    setCopyLanguage(language);
+    const everyText = JSON.stringify(COPY);
+    expect(everyText).toContain(said);
+    expect(everyText).not.toMatch(starring);
+  });
+});
+
 describe('COPY — attribution names every source that ships (KAN-451)', () => {
   afterEach(() => {
     setCopyLanguage('en');

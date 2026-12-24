@@ -5,7 +5,7 @@
  */
 import React from 'react';
 import { StyleSheet, View } from 'react-native';
-import { StarIcon } from '../components/AppIcon';
+import { PinIcon } from '../components/AppIcon';
 import SectionHeader from '../components/places/SectionHeader';
 import AddButton from '../components/places/AddButton';
 import EmptyPanel from '../components/places/EmptyPanel';
@@ -31,7 +31,7 @@ export default function PlacesTab({ palette, favourites, onTeach, onRemoveFavour
     <>
       <SectionHeader label={COPY.places.sectionFavourites} palette={palette} />
       {favourites.length === 0 ? (
-        <EmptyPanel icon={StarIcon} line={COPY.places.emptyFavourites} palette={palette} />
+        <EmptyPanel icon={PinIcon} line={COPY.places.emptyFavourites} palette={palette} />
       ) : (
         ordered.map(p => (
           <PlaceRow
