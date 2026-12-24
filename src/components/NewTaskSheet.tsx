@@ -25,6 +25,7 @@ import {
   BackHandler,
   Dimensions,
   Keyboard,
+  FlatList,
   KeyboardAvoidingView,
   PanResponder,
   Platform,
@@ -278,6 +279,10 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     // KAN-232 — once the user manually touches the POI carousel, inference
     // never overwrites their choice again for this open sheet instance.
     const userTouchedPoiRef = useRef(false);
+    const confirmPoi = useCallback(() => {
+      userTouchedPoiRef.current = true;
+      setPoiTouched(true);
+    }, []);
     // Guards a stale debounced/async inference result from landing after a
     // newer keystroke (or the sheet closing/resetting) has superseded it.
     const inferenceRequestIdRef = useRef(0);
@@ -528,9 +533,10 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     }, [poi, financialServiceKindTouched, title]);
 
     const handleFinancialServiceKindSelect = useCallback((kind: FinancialServiceKind | null) => {
+      confirmPoi();
       setFinancialServiceKindTouched(true);
       setFinancialServiceKind(kind);
-    }, []);
+    }, [confirmPoi]);
 
     const suggestedBrand = (poiTypeRequiresBrand(poi) || poi === 'store') ? findBrandInText(poi, title) : null;
     useEffect(() => {
@@ -813,51 +819,41 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                     // into the toggle-off branch below. Any later tap (once
                     // touched) behaves like an ordinary catalog tile toggle.
                     const isLiveGuess = !poiTouched && poi === suggestionType;
-                    userTouchedPoiRef.current = true;
-                    setPoiTouched(true);
+                    confirmPoi();
                     if (isLiveGuess) { return; }
                     setPoi(prev => prev !== null && poiSearchFamily(prev) === poiSearchFamily(suggestionType) ? null : suggestionType);
                   }}
                   palette={palette}
                 />}
-              <ScrollView
-                key={alternatives.join()}
-                horizontal
-                showsHorizontalScrollIndicator={false}
-                contentContainerStyle={styles.carousel}
-                snapToInterval={POI_TILE_WIDTH + 10}
-                decelerationRate="fast"
-                style={styles.carouselMask}>
-                {alternatives.map(type => (
-                  <SuggestionTile
-                    key={type}
-                    type={type}
-                    label={poiCatalogLabel(type)}
-                    selected={poi === type}
-                    touched={poiTouched}
-                    onPress={() => {
-                      userTouchedPoiRef.current = true;
-                      setPoiTouched(true);
-                      setPoi(prev => prev === type ? null : type);
-                    }}
-                    palette={palette}
-                  />
-                ))}
-                {QUICK_ACTIONABLE_POI_TYPES.filter(type => !alternatives.includes(type)).map(type => (
-                  <PoiTile
-                    key={type}
-                    type={type}
-                    label={poiCatalogLabel(type)}
-                    selected={poi === type}
-                    onPress={() => {
-                      userTouchedPoiRef.current = true;
-                      setPoiTouched(true);
-                      setPoi(prev => prev === type ? null : type);
-                    }}
-                    palette={palette}
-                  />
-                ))}
-              </ScrollView>
+                <FlatList
+                  key={alternatives.join()}
+                  horizontal
+                  data={[...new Set([...alternatives, ...QUICK_ACTIONABLE_POI_TYPES])]}
+                  initialNumToRender={QUICK_ACTIONABLE_POI_TYPES.length}
+                  keyExtractor={type => type}
+                  keyboardShouldPersistTaps="handled"
+                  showsHorizontalScrollIndicator={false}
+                  contentContainerStyle={styles.carousel}
+                  snapToInterval={POI_TILE_WIDTH + 10}
+                  decelerationRate="fast"
+                  style={styles.carouselMask}
+                  renderItem={({ item: type }) => {
+                    const Tile = alternatives.includes(type) ? SuggestionTile : PoiTile;
+                    return (
+                      <Tile
+                        type={type}
+                        label={poiCatalogLabel(type)}
+                        selected={poi === type}
+                        touched={poiTouched}
+                        onPress={() => {
+                          confirmPoi();
+                          setPoi(prev => prev === type ? null : type);
+                        }}
+                        palette={palette}
+                      />
+                    );
+                  }}
+                />
               </View>
 
               {poi === 'restaurant' && (
@@ -873,7 +869,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                   <View style={styles.foodTypePad}>
                   <FoodTypeSelector
                     selected={restaurantFoodType}
-                    onSelect={setRestaurantFoodType}
+                    onSelect={food => { confirmPoi(); setRestaurantFoodType(food); }}
                   />
                   </View>
                 </View>
@@ -893,8 +889,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                   <HaircutPlaceSelector
                     selected={poi as HaircutPlace}
                     onSelect={place => {
-                      userTouchedPoiRef.current = true;
-                      setPoiTouched(true);
+                      confirmPoi();
                       setPoi(place);
                     }}
                   />
@@ -913,6 +908,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                     <StoreDetailModeSelector
                       value={storeDetailMode}
                       onSelect={mode => {
+                        confirmPoi();
                         if (mode === 'type') {
                           setStoreDetailMode('type');
                           setPoiBrand(null);
@@ -935,6 +931,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                         selected={storeSubtype}
                         suggested={suggestedStoreSubtype}
                         onSelect={subtype => {
+                          confirmPoi();
                           setStoreSubtypeTouched(true);
                           setPoiBrand(null);
                           setPoiBrandTouched(false);
@@ -948,10 +945,12 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                         placeholder={COPY.newTaskSheet.storeBrandPlaceholder}
                         unmatchedLabel={COPY.newTaskSheet.storeBrandUnknown}
                         onClear={() => {
+                          confirmPoi();
                           setPoiBrand(null);
                           setPoiBrandTouched(true);
                         }}
                         onSelect={brand => {
+                          confirmPoi();
                           setPoiBrandTouched(true);
                           setPoiBrand(brand);
                           setStoreSubtype(null);
@@ -993,10 +992,12 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                       placeholder={COPY.newTaskSheet.bankBrandPlaceholder}
                       unmatchedLabel={COPY.newTaskSheet.bankBrandUnknown}
                       onClear={() => {
+                        confirmPoi();
                         setPoiBrand(null);
                         setPoiBrandTouched(true);
                       }}
                       onSelect={brand => {
+                        confirmPoi();
                         setPoiBrandTouched(true);
                         setPoiBrand(brand);
                       }}
@@ -1022,6 +1023,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                         nameA11y: COPY.newTaskSheet.gymNameA11y,
                       }}
                       onSelect={mode => {
+                        confirmPoi();
                         if (mode === 'brand') {
                           setGymChoice('chain');
                           setPoiBrandTouched(false);
@@ -1042,7 +1044,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                       <TextInput
                         style={[styles.titleInput, { backgroundColor: palette.surface, borderColor: palette.line, color: palette.text }]}
                         value={gymName}
-                        onChangeText={setGymName}
+                        onChangeText={name => { confirmPoi(); setGymName(name); }}
                         placeholder={COPY.newTaskSheet.gymNamePlaceholder}
                         placeholderTextColor={palette.muted}
                         autoCapitalize="words"
@@ -1059,6 +1061,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                         selected={poiBrand}
                         suggested={poiBrandTouched ? null : suggestedBrand}
                         onSelect={brand => {
+                          confirmPoi();
                           setPoiBrandTouched(true);
                           setPoiBrand(brand);
                         }}

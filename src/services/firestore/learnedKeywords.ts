@@ -8,7 +8,7 @@
 
 import { getDocs, setDoc, doc, serverTimestamp } from '@react-native-firebase/firestore';
 import { registerLearnedKeyword, learnedTypes, normalize, isSupportedLang, type SupportedLang, type PoiMatch } from '../poiInference';
-import { learnedKeywordsRef, learnedKeywordId } from './refs';
+import { learnedChoicesRef, learnedKeywordsRef, learnedKeywordId } from './refs';
 
 /** A persisted learned keyword→POI association. */
 export interface LearnedKeyword {
@@ -29,10 +29,13 @@ export async function persistLearnedKeyword(
   const key = normalize(entry.keyword);
   const poi = learnedTypes(entry.poi);
   if (!key || !poi.length) { return; }
-  const ref = doc(learnedKeywordsRef(uid), learnedKeywordId(entry.keyword, entry.lang));
+  // Singletons stay readable by older importers. A separate collection also
+  // protects alternatives from a queued legacy upsert for the same key.
+  const collection = poi.length === 1 ? learnedKeywordsRef(uid) : learnedChoicesRef(uid);
+  const ref = doc(collection, learnedKeywordId(entry.keyword, entry.lang));
   await setDoc(ref, {
     keyword: key,
-    poi,
+    poi: poi.length === 1 ? poi[0] : poi,
     lang: entry.lang,
     source: entry.source,
     updatedAt: serverTimestamp(),
@@ -45,18 +48,21 @@ export async function persistLearnedKeyword(
  * rule map. Skips malformed docs; never throws on an individual bad entry.
  */
 export async function loadLearnedKeywords(uid: string): Promise<void> {
-  const snap = await getDocs(learnedKeywordsRef(uid));
-  for (const d of snap.docs) {
-    const data = d.data() as Partial<LearnedKeyword>;
-    // lang is validated against the supported set (not just truthy) because
-    // registerLearnedKeyword indexes its in-memory map directly by lang — an
-    // unsupported value would throw there rather than no-op, which used to
-    // be able to abort the rest of this loop for one bad doc.
-    if (typeof data.keyword !== 'string' || !data.poi || !isSupportedLang(data.lang)) { continue; }
-    try {
+  // Apply choices last regardless of network order, so a legacy scalar
+  // never replaces a saved set of alternatives when both documents exist.
+  const results = await Promise.allSettled([
+    getDocs(learnedKeywordsRef(uid)),
+    getDocs(learnedChoicesRef(uid)),
+  ]);
+  for (const result of results) {
+    if (result.status === 'rejected') {
+      console.warn('[learnedKeywords] read failed', result.reason);
+      continue;
+    }
+    for (const d of result.value.docs) {
+      const data = d.data() as Partial<LearnedKeyword>;
+      if (typeof data.keyword !== 'string' || !data.poi || !isSupportedLang(data.lang)) { continue; }
       registerLearnedKeyword(data.keyword, data.poi, data.lang);
-    } catch (err) {
-      console.warn('[learnedKeywords] skipping malformed doc', d.id, err);
     }
   }
 }

@@ -259,6 +259,15 @@ describe('TaskFormScreen — edit mode', () => {
     setRouteParams({ uid: 'user-123', task: makeTask() });
   });
 
+  it('does not learn the saved place from a task reopened before inference finishes', async () => {
+    setRouteParams({ uid: 'user-123', task: makeTask({ title: 'Buy sunscreen', poi: 'pharmacy' }) });
+    mockUpdateTask.mockResolvedValueOnce(undefined);
+    render(<TaskFormScreen />);
+    await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+    expect(mockUpdateTask).toHaveBeenCalled();
+    expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
+  });
+
   it('renders "Edit task" heading', () => {
     render(<TaskFormScreen />);
     expect(screen.getByText('Edit task')).toBeTruthy();
@@ -514,6 +523,40 @@ describe('TaskFormScreen — POI free-text type', () => {
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Call mum');
 
     expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(false);
+  });
+
+  it('saves an explicit choice immediately without learning before the first check', async () => {
+    setRouteParams({
+      uid: 'user-123', initialTitle: 'Buy sunscreen', initialPoi: 'pharmacy', initialPoiExplicitlySelected: true,
+    });
+    mockAddTask.mockResolvedValueOnce('new-id');
+    render(<TaskFormScreen />);
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask.mock.calls[0][1].poi).toBe('pharmacy');
+    expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
+  });
+
+  it('does not learn a previous choice while checking an edited title', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue(['pharmacy', 'supermarket']);
+    mockAddTask.mockResolvedValueOnce('new-id');
+    render(<TaskFormScreen />);
+    const input = screen.getByLabelText('What do you need?');
+    fireEvent.changeText(input, 'Buy sunscreen');
+    fireEvent.press(await screen.findByLabelText('Pharmacy, my guess?'));
+    fireEvent.changeText(input, 'Buy sunscreen today');
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask.mock.calls[0][1].poi).toBe('pharmacy');
+    expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
+  });
+
+  it('still learns a confirmed choice after checking the title', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
+    mockAddTask.mockResolvedValueOnce('new-id');
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy aspirin');
+    fireEvent.press(await screen.findByLabelText('Pharmacy, my guess?'));
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockLearnFromUserEdit).toHaveBeenCalledWith('user-123', 'Buy aspirin', 'pharmacy', 'en');
   });
 
   it('clears a single guess when the new title needs a choice', async () => {

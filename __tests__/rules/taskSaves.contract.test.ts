@@ -233,17 +233,25 @@ const LEGACY: Record<string, Data> = {
     expect(await call('DELETE', `/emulator/v1/${ROOT}`, null, OWNER)).toBe(200);
   });
 
-  it('accepts legacy and list keywords only for the owner and validates every type', async () => {
-    const save = (poi: unknown, uid = UID) => call('PATCH', `/v1/${ROOT}/users/${UID}/learnedPoiKeywords/en:sunscreen`, {
+  it('isolates alternatives from scalar-only clients and validates every type', async () => {
+    const single = `users/${UID}/learnedPoiKeywords/en:sunscreen`;
+    const multiple = `users/${UID}/learnedPoiChoices/en:sunscreen`;
+    const save = (target: string, poi: unknown, uid = UID) => call('PATCH', `/v1/${ROOT}/${target}`, {
       fields: toFields({ keyword: 'sunscreen', lang: 'en', source: 'user', updatedAt: Timestamp.now(), poi }),
     }, tokenFor(uid));
-    expect(await save('pharmacy')).toBe(200);
-    expect(await save(['pharmacy'])).toBe(200);
-    expect(await save(['pharmacy', 'supermarket'])).toBe(200);
-    expect(await save([])).toBe(403);
-    expect(await save(['pharmacy', 'unknown_place'])).toBe(403);
-    expect(await save(['pharmacy', 'pharmacy'])).toBe(403);
-    expect(await save(['pharmacy'], 'other')).toBe(403);
+    const choices = ['pharmacy', 'supermarket'];
+    expect(await save(single, choices)).toBe(403);
+    expect(await save(single, ['pharmacy'])).toBe(403);
+    expect(await save(multiple, choices)).toBe(200);
+    expect(await save(multiple, 'pharmacy')).toBe(403);
+    expect(await save(multiple, [])).toBe(403);
+    expect(await save(multiple, ['pharmacy'])).toBe(403);
+    expect(await save(multiple, ['pharmacy', 'unknown_place'])).toBe(403);
+    expect(await save(multiple, ['pharmacy', 'pharmacy'])).toBe(403);
+    expect(await save(multiple, choices, 'other')).toBe(403);
+    expect(await call('GET', `/v1/${ROOT}/${multiple}`, null, tokenFor('other'))).toBe(403);
+    expect(await save(single, 'pharmacy')).toBe(200);
+    expect((await read(multiple)).poi).toEqual(toValue(choices));
   });
 
   it('accepts a new task, whatever the app put on it', async () => {
