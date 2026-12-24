@@ -13,7 +13,7 @@
  */
 
 import React from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { Linking, ScrollView, StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
@@ -128,6 +128,7 @@ jest.mock('../../src/services/analytics', () => ({ logTap: (...args: unknown[]) 
 import SettingsScreen from '../../src/screens/SettingsScreen';
 import AppDialogHost from '../../src/components/AppDialogHost';
 import * as dialog from '../../src/services/dialog';
+import { COPY, setCopyLanguage } from '../../src/constants/copy';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -505,6 +506,38 @@ describe('SettingsScreen — KAN-113: ACCOUNT section', () => {
     expect(mockLogout).toHaveBeenCalled();
     expect(spy).toHaveBeenLastCalledWith(expect.objectContaining({ body: 'Failed to sign out. Please try again.' }));
     spy.mockRestore();
+  });
+
+  it.each([
+    ['en', 'https://brushaway.app/delete-account'],
+    ['pt-PT', 'https://brushaway.app/pt/delete-account'],
+  ] as const)('opens the account deletion page in the app language (%s)', async (language, url) => {
+    mockLanguage = language;
+    setCopyLanguage(language);
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    await renderScreen();
+
+    fireEvent.press(screen.getByLabelText(`${COPY.settings.deleteAccount}. ${COPY.settings.deleteAccountSublabel}`));
+
+    expect(openURL).toHaveBeenCalledWith(url);
+    openURL.mockRestore();
+    mockLanguage = 'en';
+    setCopyLanguage('en');
+  });
+
+  it('says so, with the address, when the account deletion page cannot be opened', async () => {
+    const openURL = jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no browser'));
+    const spy = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
+    await renderScreen();
+
+    await act(async () => { fireEvent.press(screen.getByLabelText(`${COPY.settings.deleteAccount}. ${COPY.settings.deleteAccountSublabel}`)); });
+
+    expect(spy).toHaveBeenCalledWith(expect.objectContaining({
+      title: COPY.settings.deleteAccountErrorTitle,
+      body: expect.stringContaining('brushaway.app/delete-account'),
+    }));
+    spy.mockRestore();
+    openURL.mockRestore();
   });
 });
 
