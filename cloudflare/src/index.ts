@@ -17,7 +17,7 @@ import { findHeldPois, type HeldPoiSource } from './heldPois';
 import { MANUAL_POI_DUPLICATE_DISTANCE_METERS, suppressDuplicates } from './duplicateSuppression';
 import { parseSourceNames } from './sourceNames';
 import {
-  listVenues, findVenue, queryVenueUnits, pageVenueUnits,
+  listVenues, findVenue, findMallByOsm, queryVenueUnits, pageVenueUnits, type Venue,
   DEFAULT_PAGE_SIZE as VENUE_DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE as VENUE_MAX_PAGE_SIZE,
 } from './venueInventory';
 import { STORE_KIND_GROUPS, withUmbrellaKinds } from './storeKinds';
@@ -900,17 +900,23 @@ function parseNearbySearchBody(body: unknown): NearbySearchBody | Response {
   if (cellsLat > MAX_GRID_CELLS_PER_AXIS || cellsLng > MAX_GRID_CELLS_PER_AXIS) {
     return json({ error: `radius ${radius}m at this latitude needs a search grid larger than supported (max ${MAX_GRID_CELLS_PER_AXIS} cells/axis)` }, 400);
   }
-  if (!Array.isArray(data.requests) || data.requests.length === 0 || data.requests.length > MAX_NEARBY_REQUESTS) {
-    return json({ error: `requests must contain between 1 and ${MAX_NEARBY_REQUESTS} entries` }, 400);
-  }
   const limitPerRequest = data.limitPerRequest;
   if (typeof limitPerRequest !== 'number' || !Number.isInteger(limitPerRequest) || limitPerRequest < 1 || limitPerRequest > MAX_NEARBY_LIMIT_PER_TYPE) {
     return json({ error: `limitPerRequest must be an integer between 1 and ${MAX_NEARBY_LIMIT_PER_TYPE}` }, 400);
   }
+  const requests = parseSearchRequests(data.requests);
+  if (requests instanceof Response) return requests;
+  return { lat, lng, radius, requests, limitPerRequest };
+}
 
+/** What the caller's tasks need: a type each, with an optional subtype or brand. */
+function parseSearchRequests(rawRequests: unknown): NearbySearchRequest[] | Response {
+  if (!Array.isArray(rawRequests) || rawRequests.length === 0 || rawRequests.length > MAX_NEARBY_REQUESTS) {
+    return json({ error: `requests must contain between 1 and ${MAX_NEARBY_REQUESTS} entries` }, 400);
+  }
   const keys = new Set<string>();
   const requests: NearbySearchRequest[] = [];
-  for (const rawRequest of data.requests) {
+  for (const rawRequest of rawRequests) {
     if (!rawRequest || typeof rawRequest !== 'object' || Array.isArray(rawRequest)) {
       return json({ error: 'each request must be an object' }, 400);
     }
@@ -944,7 +950,7 @@ function parseNearbySearchBody(body: unknown): NearbySearchBody | Response {
     }
     requests.push({ key: request.key, type: request.type, attributeFilter, brand });
   }
-  return { lat, lng, radius, requests, limitPerRequest };
+  return requests;
 }
 
 /**
@@ -1953,6 +1959,25 @@ async function queryNearbyPoiDb(
       resultCount,
     },
   };
+}
+
+/**
+ * KAN-668. For each need, whether we know a place for it inside this centre:
+ * the nearby search's matching over the centre inventory's places. False
+ * means we don't know one, never that there is none.
+ */
+async function queryKnownInMall(
+  db: D1Database, mall: Venue, requests: NearbySearchRequest[],
+): Promise<Record<string, boolean>> {
+  const [{ units }, relatedTypes] = await Promise.all([
+    queryVenueUnits(db, mall),
+    Promise.all(requests.map(request => typesForSearch(db, request.type))),
+  ]);
+  return Object.fromEntries(requests.map((request, index) => [request.key, units.some(unit =>
+    relatedTypes[index].some(type => unit.types.includes(type))
+    && (request.attributeFilter == null || request.attributeFilter.values.some(value =>
+      attributeValueMatches(request.attributeFilter!.dimension, value, { attributes: unit.attributes, rawCategoryLabels: null })))
+    && (request.brand == null || unit.brand === request.brand))]));
 }
 
 /** The farthest a trip area may reach: the largest size the planner offers. */
@@ -4390,6 +4415,21 @@ export default {
         venue: { id: venue.id, name: venue.name },
         version, total: units.length, units: page, nextCursor,
       });
+    }
+
+    // POST /malls/:way|relation/:id/known — one centre, by its OpenStreetMap
+    // id, and what the caller's tasks need: a yes or no for each, nothing else
+    // (KAN-668). 404 when we hold no outline for the centre.
+    const mallKnownMatch = /^\/malls\/(way|relation)\/(\d{1,15})\/known$/.exec(url.pathname);
+    if (mallKnownMatch && request.method === 'POST') {
+      const limited = await enforceUserRateLimit(caller, env.POI_RATE_LIMITER, 'mallKnown');
+      if (limited) return limited;
+      const body = await request.json<{ requests?: unknown } | null>().catch(() => null);
+      const requests = parseSearchRequests(body?.requests);
+      if (requests instanceof Response) return requests;
+      const mall = await findMallByOsm(env.REGISTRY_DB, `${mallKnownMatch[1]}/${mallKnownMatch[2]}`);
+      if (!mall) return json({ error: 'unknown shopping centre' }, 404);
+      return json({ known: await queryKnownInMall(env.REGISTRY_DB, mall, requests) });
     }
 
     // GET /coverage?lat=&lng=  — is this location ready / building / none?

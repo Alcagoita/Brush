@@ -31,6 +31,7 @@
  * rather than mixing two states.
  */
 import footprints from '../extraction/mall_lists/footprints.json';
+import mallOutlines from './mallOutlines.json';
 import { haversineMeters, neighborPrefixes, precisionForRadius } from './geohash';
 import { suppressDuplicates } from './duplicateSuppression';
 import { parseSourceNames } from './sourceNames';
@@ -94,6 +95,31 @@ export function listVenues(): Venue[] {
 
 export function findVenue(id: string): Venue | null {
   return VENUES.find(venue => venue.id === id) ?? null;
+}
+
+/**
+ * KAN-668. A shopping centre by its OpenStreetMap id ("way/123"), whether or
+ * not we keep its store list: the file centres, Portugal's other big centres
+ * (`mallOutlines.json`), then the outlines new towns brought. Null when we
+ * hold no outline for it, so nothing can be said about what is inside.
+ */
+export async function findMallByOsm(db: D1Database, osm: string): Promise<Venue | null> {
+  const listed = VENUES.find(venue => venue.osm === osm);
+  if (listed) return listed;
+  if (Object.hasOwn(mallOutlines, osm)) {
+    const outline = (mallOutlines as unknown as Record<string, { name: string; rings: Ring[] }>)[osm];
+    return outlineVenue(osm, outline.name, outline.rings);
+  }
+  const row = await db.prepare('SELECT name, rings_json FROM town_venue WHERE osm = ? LIMIT 1')
+    .bind(osm).first<{ name: string; rings_json: string }>();
+  return row ? outlineVenue(osm, row.name, JSON.parse(row.rings_json) as Ring[]) : null;
+}
+
+/** The centroid only sizes the D1 read, so the average of the points is enough. */
+function outlineVenue(osm: string, name: string, rings: Ring[]): Venue {
+  const points = rings.flat();
+  const average = (axis: 0 | 1) => points.reduce((sum, point) => sum + point[axis], 0) / points.length;
+  return { id: `osm-${osm.replace('/', '-')}`, name, osm, centroid: [average(0), average(1)], rings };
 }
 
 /** Ray casting, even-odd across rings: a hole (inner ring) is outside. */

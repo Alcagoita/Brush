@@ -962,6 +962,7 @@ export function queryHabitatCache(
       if (distanceMeters > radiusMeters) { continue; }
       const place: NearbyPlace = {
         placeId: row.id,
+        osmId: row.osm_id ?? undefined,
         name:    row.name,
         nameOriginal: row.name,
         nameLocal: row.name_local,

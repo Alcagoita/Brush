@@ -16,7 +16,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-
 import ItineraryOptionsScreen from '../../src/screens/ItineraryOptionsScreen';
 
 const mockGoBack = jest.fn();
-const mockRouteParams = { tasks: [], origin: { lat: 38.7, lng: -9.1 }, farTaskIds: [] };
+const mockRouteParams: { tasks: unknown[]; origin: { lat: number; lng: number }; farTaskIds: string[] } = { tasks: [], origin: { lat: 38.7, lng: -9.1 }, farTaskIds: [] };
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ goBack: mockGoBack }),
   useRoute: () => ({ params: mockRouteParams }),
@@ -94,9 +94,16 @@ const mockFindMallOptions = jest.fn((...args: unknown[]) => {
   const option = mockFindMallOption(...args);
   return option ? [option] : [];
 });
+// KAN-668 — what each mall solves is mallRoute's job too: here every mall
+// found solves two of the trip's things unless a test says otherwise.
+type Mall = { placeId: string };
+const solvesTwo = async (malls: Mall[]) => ({ malls: malls.map(mall => ({ ...mall, known: 2 })), noneKnown: false });
+const mockCountMalls = jest.fn(solvesTwo);
+const mockCreateMallCounter = jest.fn((..._args: unknown[]) => mockCountMalls);
 jest.mock('../../src/services/mallRoute', () => ({
   findMallOption: (...args: unknown[]) => mockFindMallOption(...args),
   findMallOptions: (...args: unknown[]) => mockFindMallOptions(...args),
+  createMallCounter: (...args: unknown[]) => mockCreateMallCounter(...args),
 }));
 
 // KAN-282 — the screen kicks off a fire-and-forget mall sweep when no mall
@@ -124,6 +131,8 @@ beforeEach(() => {
   mockPlanTrip.mockReturnValue({ stops: [], excludedCount: 0, totalDistanceMeters: 0 });
   mockGetLocalTripAlternativeCount.mockReturnValue([]);
   mockGetMallSnapshot.mockResolvedValue(null);
+  mockCountMalls.mockImplementation(solvesTwo);
+  mockRouteParams.tasks = [];
   mockFindMallOption.mockReturnValue(null);
   mockFindMallOptions.mockImplementation((...args: unknown[]) => {
     const option = mockFindMallOption(...args);
@@ -143,12 +152,13 @@ describe('ItineraryOptionsScreen — loading', () => {
     expect(mockGoBack).toHaveBeenCalled();
   });
 
-  it('keeps the walking loader visible beside a known mall beyond 15 seconds', () => {
+  it('keeps the walking loader visible beside a known mall beyond 15 seconds', async () => {
     mockPlanTrip.mockReturnValue(new Promise(() => {}));
     mockFindMallOption.mockReturnValue({ placeId: 'mall-1', name: 'Centro Colombo', lat: 38.72, lng: -9.12, distanceMeters: 900 });
     jest.useFakeTimers();
     try {
       render(<ItineraryOptionsScreen />);
+      await act(async () => {});
       expect(screen.getByTestId('mall-card')).toBeTruthy();
       expect(screen.getByTestId('walking-route-loading')).toBeTruthy();
 
@@ -474,13 +484,19 @@ describe('ItineraryOptionsScreen — mall card (KAN-282)', () => {
     mockFindMallOption.mockReturnValue(mallOption);
   });
 
-  // The subtitle is the mall name alone — no task count. Coverage evidence
-  // was retired (mallRoute.ts), so the copy must not claim any.
-  it('renders below the stop-by-stop card, with the mall name', async () => {
+  it('renders below the stop-by-stop card, with the mall name and what we know there', async () => {
+    mockRouteParams.tasks = [{ id: 'a' }, { id: 'b' }, { id: 'c' }];
     render(<ItineraryOptionsScreen />);
     await waitFor(() => expect(screen.getByTestId('mall-card')).toBeTruthy());
-    expect(screen.getByText('All in one place')).toBeTruthy();
+    expect(mockCreateMallCounter).toHaveBeenCalledTimes(1);
+    expect(mockCreateMallCounter).toHaveBeenCalledWith(mockRouteParams.tasks);
+    expect(screen.getByText('In one place')).toBeTruthy();
     expect(screen.getByText('Centro Colombo')).toBeTruthy();
+    const count = screen.getByText('I know a place there for 2 of these 3');
+    expect(count.props.numberOfLines).toBeUndefined();
+    expect(StyleSheet.flatten(count.props.style).fontVariant).toEqual(['tabular-nums']);
+    expect(screen.getByLabelText('In one place. Centro Colombo. I know a place there for two of these three')).toBeTruthy();
+    expect(screen.queryByTestId('mall-none-known')).toBeNull();
     expect(screen.queryByText('Try another place')).toBeNull();
   });
 
@@ -502,7 +518,7 @@ describe('ItineraryOptionsScreen — mall card (KAN-282)', () => {
 
     fireEvent.press(screen.getByTestId('mall-card'));
     expect(mockOpenMultiStopDirections).toHaveBeenCalledWith(
-      { lat: 38.7, lng: -9.1 }, [secondMall],
+      { lat: 38.7, lng: -9.1 }, [{ ...secondMall, known: 2 }],
     );
 
     fireEvent.press(screen.getByTestId('mall-try-another-button'));
@@ -516,6 +532,7 @@ describe('ItineraryOptionsScreen — mall card (KAN-282)', () => {
     mockRefreshMallsIfDue.mockImplementationOnce(() => new Promise<void>(resolve => { finishSweep = resolve; }));
 
     render(<ItineraryOptionsScreen />);
+    await waitFor(() => expect(screen.getByTestId('mall-try-another-button')).toBeTruthy());
     fireEvent.press(screen.getByTestId('mall-try-another-button'));
     expect(screen.getByText('Strada Outlet')).toBeTruthy();
     await act(async () => { finishSweep(); });
@@ -537,7 +554,7 @@ describe('ItineraryOptionsScreen — mall card (KAN-282)', () => {
     mockFindMallOption.mockReturnValueOnce(mallOption).mockReturnValue(closerMall);
 
     render(<ItineraryOptionsScreen />);
-    expect(screen.getByText('Centro Colombo')).toBeTruthy();
+    await waitFor(() => expect(screen.getByText('Centro Colombo')).toBeTruthy());
     await act(async () => { completeRefresh(); });
     expect(screen.getByText('Closer Mall')).toBeTruthy();
   });
@@ -552,7 +569,64 @@ describe('ItineraryOptionsScreen — mall card (KAN-282)', () => {
 
     expect(mockOpenMultiStopDirections).toHaveBeenCalledWith(
       { lat: 38.7, lng: -9.1 },
-      [mallOption],
+      [{ ...mallOption, known: 2 }],
     );
+  });
+});
+
+// KAN-668: malls in range, and none we know solves any of the trip's things.
+describe('ItineraryOptionsScreen — no known mall for these', () => {
+  const mall = { placeId: 'mall-1', name: 'Centro Colombo', lat: 38.72, lng: -9.12, distanceMeters: 900 };
+  const LINE = "I don't know a shopping centre for these around here.";
+  const knowsNone = async () => ({ malls: [], noneKnown: true });
+
+  beforeEach(() => {
+    mockPlanTrip.mockReturnValue({ stops: [makeStop('t1', 'Farmácia Silva')], excludedCount: 0, totalDistanceMeters: 500 });
+    mockFindMallOption.mockReturnValue(mall);
+    mockCountMalls.mockImplementation(knowsNone);
+  });
+
+  it('says so in one quiet line, with no card and no centre name', async () => {
+    render(<ItineraryOptionsScreen />);
+    await waitFor(() => expect(screen.getByText(LINE)).toBeTruthy());
+    expect(screen.queryByTestId('mall-card')).toBeNull();
+    expect(screen.queryByText('Centro Colombo')).toBeNull();
+    expect(screen.getByTestId('itinerary-card')).toBeTruthy();
+  });
+
+  it('waits for the search, and for its answers, before saying it', async () => {
+    let finishSweep: () => void = () => {};
+    let answer: (value: Awaited<ReturnType<typeof knowsNone>>) => void = () => {};
+    mockRefreshMallsIfDue.mockImplementationOnce(() => new Promise<void>(resolve => { finishSweep = resolve; }));
+    mockCountMalls.mockImplementationOnce(knowsNone)
+      .mockImplementationOnce(() => new Promise(resolve => { answer = resolve; }));
+    render(<ItineraryOptionsScreen />);
+    await waitFor(() => expect(screen.getByTestId('itinerary-card')).toBeTruthy());
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect(screen.getByTestId('mall-route-loading')).toBeTruthy();
+
+    await act(async () => { finishSweep(); });
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect(screen.getByTestId('mall-route-loading')).toBeTruthy();
+
+    await act(async () => { answer({ malls: [], noneKnown: true }); });
+    expect(screen.getByText(LINE)).toBeTruthy();
+    expect(screen.queryByTestId('mall-route-loading')).toBeNull();
+  });
+
+  it('says nothing when no mall is in range, or none could be counted', async () => {
+    mockCountMalls.mockImplementation(async () => ({ malls: [], noneKnown: false }));
+    render(<ItineraryOptionsScreen />);
+    await waitFor(() => expect(screen.getByTestId('itinerary-card')).toBeTruthy());
+    await waitFor(() => expect(screen.queryByTestId('mall-route-loading')).toBeNull());
+    expect(screen.queryByText(LINE)).toBeNull();
+    expect(screen.queryByTestId('mall-card')).toBeNull();
+  });
+
+  it('leaves the whole-screen message alone when the route finds nothing either', async () => {
+    mockPlanTrip.mockReturnValue({ stops: [], excludedCount: 1, totalDistanceMeters: 0 });
+    render(<ItineraryOptionsScreen />);
+    await waitFor(() => expect(screen.getByText("Couldn't find places for any of these right now.")).toBeTruthy());
+    expect(screen.queryByText(LINE)).toBeNull();
   });
 });

@@ -1392,7 +1392,7 @@ describe('refreshMallsIfDue (KAN-282)', () => {
 
     expect(queryHabitatCache(0, 0, ['shopping_mall'], 4_500).shopping_mall)
       .toEqual(expect.arrayContaining([expect.objectContaining({
-        name: 'Destination Mall', footprintAreaM2: 30_000,
+        name: 'Destination Mall', footprintAreaM2: 30_000, osmId: 'way/123',
       })]));
     expect(mockSearchNearbyPlaces).not.toHaveBeenCalled();
   });

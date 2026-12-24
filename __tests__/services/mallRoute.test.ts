@@ -52,10 +52,12 @@ function cachedMall(opts: {
   degreesNorth: number;
   footprintAreaM2?: number;
   placeId?: string;
+  osmId?: string;
 }) {
   const { lat, lng } = northOf(opts.degreesNorth);
   return {
     placeId: opts.placeId ?? `cache-${opts.name}`,
+    osmId: opts.osmId,
     name: opts.name,
     lat,
     lng,
@@ -175,11 +177,11 @@ describe('findMallOption — duplicate merging', () => {
     // area. Merging must propagate that area so the venue still qualifies —
     // and surface it under the nearest entry's identity.
     withCachedMalls([
-      cachedMall({ name: 'Colombo', degreesNorth: 0.002, footprintAreaM2: 0, placeId: 'node-row' }),
-      cachedMall({ name: 'Centro Comercial Colombo', degreesNorth: 0.0021, footprintAreaM2: COLOMBO_AREA_M2, placeId: 'way-row' }),
+      cachedMall({ name: 'Colombo', degreesNorth: 0.002, footprintAreaM2: 0, placeId: 'node-row', osmId: 'node/1' }),
+      cachedMall({ name: 'Centro Comercial Colombo', degreesNorth: 0.0021, footprintAreaM2: COLOMBO_AREA_M2, placeId: 'way-row', osmId: 'way/2' }),
     ]);
 
-    expect(findMallOption(COORDS, null)).toMatchObject({ placeId: 'node-row', name: 'Colombo' });
+    expect(findMallOption(COORDS, null)).toMatchObject({ placeId: 'node-row', name: 'Colombo', osmId: 'way/2' });
   });
 
   it('does not merge two genuinely different malls that happen to be neighbours', () => {

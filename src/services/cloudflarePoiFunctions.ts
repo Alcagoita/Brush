@@ -133,6 +133,18 @@ export function cloudflarePoiAllProxy(
   });
 }
 
+/**
+ * KAN-668 — POST /malls/:osm/known: for each need, whether we know a place for
+ * it inside this shopping centre (`osmId` is `way/123` or `relation/123`).
+ * False means we don't know one. A centre we hold no outline for is a 404.
+ */
+export async function cloudflareMallKnownProxy(
+  osmId: string,
+  requests: CloudflareNearbyRequest[],
+): Promise<Record<string, boolean>> {
+  return (await poiApiPost<{ known: Record<string, boolean> }>(`/malls/${osmId}/known`, { requests })).known;
+}
+
 /** A page of a trip area is thousands of places, so it gets a longer transport budget than a nearby search. */
 const POI_AREA_TIMEOUT_MS = 30_000;
 

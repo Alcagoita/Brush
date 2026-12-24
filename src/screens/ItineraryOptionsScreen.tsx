@@ -34,7 +34,7 @@ import {
   planTripAroundFarTask,
   type TripPlan,
 } from '../services/oneTripForAll';
-import { findMallOptions, type MallOption } from '../services/mallRoute';
+import { createMallCounter, findMallOptions, type KnownMall } from '../services/mallRoute';
 import { useToastStore } from '../store/toastStore';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { Task } from '../types';
@@ -65,7 +65,8 @@ export default function ItineraryOptionsScreen() {
   const [mallLoading, setMallLoading] = useState(true);
   const [plan, setPlan] = useState<TripPlan | null>(null);
   const [walkingExhausted, setWalkingExhausted] = useState(false);
-  const [mallOptions, setMallOptions] = useState<MallOption[]>([]);
+  const [mallOptions, setMallOptions] = useState<KnownMall[]>([]);
+  const [noMallKnown, setNoMallKnown] = useState(false);
   const [mallIndex, setMallIndex] = useState(0);
   const [origin, setOrigin] = useState<{ lat: number; lng: number } | null>(null);
   const [tasksForRefresh, setTasksForRefresh] = useState<Task[]>([]);
@@ -76,9 +77,11 @@ export default function ItineraryOptionsScreen() {
   const requestId = useRef(0);
   const walkingAbortController = useRef<AbortController | null>(null);
   const mallSweep = useRef<Promise<void> | null>(null);
+  // One per trip: it remembers each mall's answer, so none is asked twice.
+  const mallCounter = useRef<ReturnType<typeof createMallCounter> | null>(null);
   const mallSignature = mallOptions.map(mall => mall.placeId).join(',');
 
-  // Match Nearby: a new result set starts at its nearest place; rereading
+  // Match Nearby: a new result set starts at its first place; rereading
   // the same set must not undo a user's manual choice.
   useEffect(() => { setMallIndex(0); }, [mallSignature]);
 
@@ -94,27 +97,37 @@ export default function ItineraryOptionsScreen() {
     setPlan(null);
     setWalkingExhausted(false);
     setMallOptions([]);
+    setNoMallKnown(false);
     setMallIndex(0);
     setOrigin(null);
     const coords = params.origin;
     setOrigin(coords);
     setPositionLoading(false);
 
-    const cachedMalls = findMallOptions(coords, null);
-    setMallOptions(cachedMalls);
-    if (cachedMalls.length > 0) { setMallLoading(false); }
+    const countMalls = createMallCounter(params.tasks);
+    mallCounter.current = countMalls;
+    let sweepCounted = false;
+    // The malls already on the phone may answer before the search ends. That
+    // is only ever good news: "none" waits for the search.
+    void countMalls(findMallOptions(coords, null)).then(({ malls }) => {
+      if (cancelled || sweepCounted || malls.length === 0) { return; }
+      setMallOptions(malls);
+      setMallLoading(false);
+    });
     const sweep = refreshMallsIfDue(coords.lat, coords.lng, ROUTE_MAX_RADIUS_M);
     mallSweep.current = sweep;
     const clearSweep = () => { if (mallSweep.current === sweep) { mallSweep.current = null; } };
     sweep.then(clearSweep, clearSweep);
-    sweep
-      .then(() => {
-        if (!cancelled) {
-          setMallOptions(findMallOptions(coords, null));
-          setMallLoading(false);
-        }
-      })
-      .catch(() => { if (!cancelled) { setMallLoading(false); } });
+    void sweep
+      .catch(() => {})
+      .then(() => countMalls(findMallOptions(coords, null)))
+      .then(({ malls, noneKnown }) => {
+        if (cancelled) { return; }
+        sweepCounted = true;
+        setMallOptions(malls);
+        setNoMallKnown(noneKnown);
+        setMallLoading(false);
+      });
 
     setTasksForRefresh(params.tasks);
     void planTripAroundFarTask(params.tasks, coords, params.farTaskIds, controller.signal)
@@ -210,9 +223,11 @@ export default function ItineraryOptionsScreen() {
     const mallSearch = needsMallSearch
       ? (mallSweep.current ?? refreshMallsIfDue(origin.lat, origin.lng, ROUTE_MAX_RADIUS_M))
         .catch(() => {})
-        .then(() => {
-          if (requestId.current === currentRequest) {
-            setMallOptions(findMallOptions(origin, null));
+        .then(() => mallCounter.current?.(findMallOptions(origin, null)))
+        .then(answer => {
+          if (answer && requestId.current === currentRequest) {
+            setMallOptions(answer.malls);
+            setNoMallKnown(answer.noneKnown);
             setMallIndex(0);
           }
         })
@@ -329,9 +344,17 @@ export default function ItineraryOptionsScreen() {
             </View>
           )}
 
-          {/* KAN-282 — mall card, only when a qualifying destination mall is
-              in range. Always below the stop-by-stop card: tinted AND first
-              would read as "recommended", which the doctrine bans. */}
+          {/* KAN-668 — malls in range, and we know a place for none of these
+              in any of them. Said once the search and the answers are in. */}
+          {!mallLoading && !mallOption && noMallKnown && (
+            <Text testID="mall-none-known" style={[styles.emptyText, { color: palette.muted }]}>
+              {COPY.itineraryOptionsScreen.mallNoneKnown}
+            </Text>
+          )}
+
+          {/* KAN-282 — mall card, only when we know a destination mall in
+              range that solves some of these. Always below the stop-by-stop
+              card: tinted AND first would read as "recommended", which the doctrine bans. */}
           {mallOption && (
             <View style={[styles.mallCard, { backgroundColor: palette.nearTint, borderColor: palette.nearBorder }]}>
               <Pressable
@@ -339,7 +362,7 @@ export default function ItineraryOptionsScreen() {
                 onPress={openMallCard}
                 style={styles.mallRow}
                 accessibilityRole="button"
-                accessibilityLabel={COPY.itineraryOptionsScreen.mallCardA11y(mallOption.name)}
+                accessibilityLabel={COPY.itineraryOptionsScreen.mallCardA11y(mallOption.name, mallOption.known, params.tasks.length)}
                 accessibilityHint={COPY.itineraryOptionsScreen.mallOpenInMapsA11y}>
                 <View style={[styles.mallIconTile, { backgroundColor: palette.accent + '33' }]}>
                   <ShoppingBagIcon color={palette.accent} size={22} />
@@ -353,6 +376,9 @@ export default function ItineraryOptionsScreen() {
                   </Text>
                   <Text style={[styles.mallSubtitle, { color: palette.muted }]} numberOfLines={1}>
                     {COPY.itineraryOptionsScreen.mallCardSubtitle(mallOption.name)}
+                  </Text>
+                  <Text testID="mall-card-count" style={[styles.mallCount, { color: palette.muted }]}>
+                    {COPY.itineraryOptionsScreen.mallCardCount(mallOption.known, params.tasks.length)}
                   </Text>
                 </View>
               </Pressable>
@@ -440,6 +466,7 @@ const styles = StyleSheet.create({
   mallTextWrap: { flex: 1, gap: 2 },
   mallTitle: { fontSize: 15, fontWeight: '600', fontFamily: 'Geist-SemiBold' },
   mallSubtitle: { fontSize: 13, fontFamily: 'Geist-Regular' },
+  mallCount: { fontSize: 13, fontFamily: 'Geist-Regular', fontVariant: ['tabular-nums'] },
   mallTryAnotherBtn: {
     marginTop: 8,
     borderRadius: radii.ctaBtn,

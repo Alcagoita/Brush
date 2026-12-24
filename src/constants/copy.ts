@@ -71,6 +71,17 @@ export function countWord(n: number, language: keyof typeof COUNT_WORDS): string
   return COUNT_WORDS[language][n - 1] ?? String(n);
 }
 
+/** KAN-668: how many of the trip's things we know a place for in one shopping centre. */
+function mallCountEn(known: number, total: number, say: (n: number) => string): string {
+  if (known < total) { return `I know a place there for ${say(known)} of these ${say(total)}`; }
+  return total === 2 ? 'I know a place there for both' : `I know a place there for all ${say(total)}`;
+}
+
+function mallCountPt(known: number, total: number, say: (n: number) => string): string {
+  if (known < total) { return `Conheço lá um sítio para ${say(known)} destas ${say(total)}`; }
+  return total === 2 ? 'Conheço lá um sítio para as duas' : `Conheço lá um sítio para todas as ${say(total)}`;
+}
+
 const en = {
 
   // ─── Task row ─────────────────────────────────────────────────────────────
@@ -356,9 +367,14 @@ const en = {
     retryLabel:     'Try again',
     mapsOpenFailed: "Couldn't open Maps. Try again.",
     // ── Mall card (KAN-282) ──
-    mallCardTitle:     'All in one place',
+    // KAN-668: what we know, never what we don't. No "only", "so far" or
+    // "at least" beside the count.
+    mallCardTitle:     'In one place',
     mallCardSubtitle:  (name: string) => name,
-    mallCardA11y:      (name: string) => `All in one place — ${name}`,
+    mallCardCount:     (known: number, total: number) => mallCountEn(known, total, String),
+    mallCardA11y:      (name: string, known: number, total: number) =>
+      `In one place. ${name}. ${mallCountEn(known, total, n => countWord(n, 'en').toLowerCase())}`,
+    mallNoneKnown:     "I don't know a shopping centre for these around here.",
     mallOpenInMapsA11y: 'Open directions to the shopping centre in Maps',
   },
 
@@ -2047,10 +2063,13 @@ const ptPT: typeof en = {
     retryLabel:     'Tentar novamente',
     mapsOpenFailed: 'Não consegui abrir o mapa. Tenta outra vez.',
     // ── Mall card (KAN-282) ──
-    mallCardTitle:     'Tudo num só lugar',
+    mallCardTitle:     'Num só sítio',
     mallCardSubtitle:  (name: string) => name,
-    mallCardA11y:      (name: string) => `Tudo num só lugar — ${name}`,
-    mallOpenInMapsA11y: 'Abrir direções para o centro comercial no Maps',
+    mallCardCount:     (known: number, total: number) => mallCountPt(known, total, String),
+    mallCardA11y:      (name: string, known: number, total: number) =>
+      `Num só sítio. ${name}. ${mallCountPt(known, total, n => countWord(n, 'pt-PT').toLowerCase())}`,
+    mallNoneKnown:     'Para isto, não conheço nenhum centro comercial por aqui.',
+    mallOpenInMapsA11y: 'Abrir o caminho para o centro comercial no mapa',
   },
 
   contextChip: {
