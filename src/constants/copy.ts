@@ -825,7 +825,7 @@ const en = {
     whereGoingSub: "I'll know my way around, even with no signal.",
     sectionWhereBeen: "Where you've been",
     // Empty states (one icon + line each)
-    emptyFavourites: "Star a place and it'll wait here for you.",
+    emptyFavourites: "Tell me somewhere you like and it'll wait here for you.",
     /** KAN-417: nothing waiting yet. */
     emptyPlanned: "Tell me where you're going and I'll get to know it first.",
     emptyPastTrips: "Trips you've finished come to rest here.",
@@ -2415,7 +2415,7 @@ const ptPT: typeof en = {
     sectionWhereGoing: 'Onde vais',
     whereGoingSub: 'Vou saber orientar-me, mesmo sem rede.',
     sectionWhereBeen: 'Onde estiveste',
-    emptyFavourites: 'Marca um sítio com estrela e ele fica aqui à tua espera.',
+    emptyFavourites: 'Diz-me um sítio de que gostas e ele fica aqui à tua espera.',
     emptyPlanned: 'Diz-me para onde vais e eu fico a conhecer primeiro.',
     emptyPastTrips: 'As viagens que terminaste vêm descansar aqui.',
     teachTitle: 'Um sítio de que gostas?',
