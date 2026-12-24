@@ -120,7 +120,6 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     data.setTasks,
     data.latestTasksRef,
     proximity.nearbyPoiTypeRef,
-    data.setTotalPoints,
     proximity.nearbyPlaceRef,
   );
 

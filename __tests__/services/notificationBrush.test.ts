@@ -62,19 +62,16 @@ it('does nothing for a deleted task', async () => {
   expect(heard).not.toHaveBeenCalled();
 });
 
-it('holds the handler until points are in, so a closed app is not ended first', async () => {
-  let pointsIn!: () => void;
-  mockBrushTask.mockResolvedValueOnce({
-    synced: Promise.resolve(),
-    rewarded: new Promise<void>(resolve => { pointsIn = resolve; }),
-  });
+it('holds the handler until the server has the brush, so a closed app is not ended first', async () => {
+  let answered!: () => void;
+  mockBrushTask.mockResolvedValueOnce({ synced: new Promise<void>(resolve => { answered = resolve; }) });
   let returned = false;
   const call = brushFromNotification('uid-1', 't1').then(() => { returned = true; });
   await new Promise(resolve => setImmediate(resolve));
   expect(returned).toBe(false);
   expect(heard).toHaveBeenCalled();
 
-  pointsIn();
+  answered();
   await call;
   expect(returned).toBe(true);
 });

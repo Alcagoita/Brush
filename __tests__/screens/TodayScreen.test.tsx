@@ -4,7 +4,7 @@
  * KAN-153/KAN-214: data loading is one-shot (getTasksForDate + friends via
  * Promise.allSettled), not a live Firestore subscription — see
  * useTodayScreenData.ts. Business-rule coverage for the reward flow
- * (processTaskCompletionRewards, achievements) lives at the hook level in
+ * (achievements, points) is counted by the server, see
  * __tests__/hooks/useTodayScreen.test.ts; this file covers screen wiring:
  *   - far-away indicator / "one trip for all of these" row visibility
  *   - proximity engine start gate at mount
@@ -26,7 +26,6 @@ const mockGetInboxUnreadCount  = jest.fn();
 const mockGetTrips             = jest.fn();
 const mockGetMallSnapshot      = jest.fn();
 const mockSetTaskDone          = jest.fn();
-const mockProcessTaskCompletionRewards = jest.fn();
 
 jest.mock('../../src/hooks/useTripTaskCleanup', () => ({ useTripTaskCleanup: jest.fn() }));
 jest.mock('../../src/services/highAccuracy', () => ({
@@ -106,23 +105,12 @@ jest.mock('../../src/services/home', () => ({
   distanceFromHome: jest.fn(() => null),
 }));
 
-// KAN-271 — achievement/points evaluation moved server-side, behind this
-// Cloud Function proxy. Reaches @react-native-firebase/functions, mocked
-// globally in jest.setup.js, but stubbed at the service boundary here since
-// the reward round-trip itself isn't under test in this file (see
-// __tests__/hooks/useTodayScreen.test.ts for that).
 jest.mock('../../src/services/rewardFunctions', () => ({
-  processTaskCompletionRewards: (...args: unknown[]) => mockProcessTaskCompletionRewards(...args),
-  awardOnboardingBonus:         jest.fn().mockResolvedValue(undefined),
+  awardOnboardingBonus: jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock('../../src/services/achievements', () => ({
   checkAndFireAchievementNudge: jest.fn().mockResolvedValue(undefined),
-}));
-
-jest.mock('../../src/services/challenges', () => ({
-  getActiveChallengesForUser: jest.fn().mockResolvedValue([]),
-  incrementCompletedCount:    jest.fn().mockResolvedValue(false),
 }));
 
 // KAN-280 — useTaskCompletion (used by the real useTodayScreen hook rendered
@@ -338,8 +326,6 @@ const TASK = {
   createdAt: { toDate: () => new Date() } as any,
 };
 
-/** One already-done task fixture. */
-const DONE_TASK = { ...TASK, id: 'task-done', done: true };
 
 // Any task-shaped fixture (TASK, POI_TASK, overrides); the mock just returns them.
 function setupFirestoreMocks(tasks: object[]) {
@@ -353,7 +339,6 @@ function setupFirestoreMocks(tasks: object[]) {
   mockGetTrips.mockResolvedValue([]);
   mockGetMallSnapshot.mockResolvedValue(null);
   mockSetTaskDone.mockResolvedValue({ synced: Promise.resolve() });
-  mockProcessTaskCompletionRewards.mockResolvedValue({ totalPoints: 0, nudgeCandidate: null });
 }
 
 // ─── Import (after all mocks) ─────────────────────────────────────────────────
@@ -435,74 +420,6 @@ describe('KAN-281 — "one trip for all of these" entry row', () => {
     await act(async () => {});
 
     expect(screen.queryByLabelText('One trip for all of these')).toBeNull();
-  });
-});
-
-// KAN-31/KAN-32 — point awarding + daily-complete achievement moved
-// server-side (KAN-271): useTaskCompletion now just calls
-// processTaskCompletionRewards(taskId, hour) and applies whatever comes
-// back; it no longer computes allTasksDone/remainingTaskCount or calls
-// awardPoint/checkAndAwardDailyComplete directly (both are dead client-side
-// code — grep confirms no call site left in src/). Full behavioral coverage
-// of the toggle -> reward call lives in __tests__/hooks/useTodayScreen.test.ts;
-// this suite only checks the screen wires the toggle through at all.
-describe('KAN-31 — reward call wiring on task toggle', () => {
-  it('calls processTaskCompletionRewards when marking a task done', async () => {
-    setupFirestoreMocks([TASK]);
-    render(<TodayScreen />);
-    await act(async () => {}); // let the one-shot fetch land before pressing
-
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('task-row-task-1'));
-    });
-    await act(async () => {});
-
-    expect(mockSetTaskDone).toHaveBeenCalledWith('user-test', 'task-1', true, undefined, undefined);
-    expect(mockProcessTaskCompletionRewards).toHaveBeenCalledWith('task-1', expect.any(Number));
-  });
-
-  it('does NOT call processTaskCompletionRewards when marking a task undone', async () => {
-    setupFirestoreMocks([DONE_TASK]);
-    render(<TodayScreen />);
-    await act(async () => {});
-
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('task-row-task-done'));
-    });
-    await act(async () => {});
-
-    expect(mockSetTaskDone).toHaveBeenCalledWith('user-test', 'task-done', false, undefined, undefined);
-    expect(mockProcessTaskCompletionRewards).not.toHaveBeenCalled();
-  });
-
-  it('does NOT revert the task toggle when processTaskCompletionRewards fails (fire-and-forget)', async () => {
-    setupFirestoreMocks([TASK]);
-    mockProcessTaskCompletionRewards.mockRejectedValue(new Error('Network error'));
-    render(<TodayScreen />);
-    await act(async () => {});
-
-    await act(async () => {
-      fireEvent.press(screen.getByTestId('task-row-task-1'));
-    });
-    await act(async () => {});
-
-    // setTaskDone still called and succeeded — toggle was not reverted.
-    expect(mockSetTaskDone).toHaveBeenCalledWith('user-test', 'task-1', true, undefined, undefined);
-    expect(screen.getByTestId('task-row-task-1')).toBeTruthy();
-  });
-
-  it('does NOT call processTaskCompletionRewards when uid is absent', async () => {
-    mockUid = null;
-    setupFirestoreMocks([TASK]);
-    render(<TodayScreen />);
-    await act(async () => {});
-
-    await act(async () => {
-      fireEvent.press(screen.queryByTestId('task-row-task-1') ?? { type: 'View' } as any);
-    });
-    await act(async () => {});
-
-    expect(mockProcessTaskCompletionRewards).not.toHaveBeenCalled();
   });
 });
 

@@ -93,7 +93,6 @@ export interface TodayScreenData {
   ensureCurrentDay:  () => Promise<void>;
   customCategories:  Category[];
   totalPoints:       number;
-  setTotalPoints:    React.Dispatch<React.SetStateAction<number>>;
   /** Shared to-dos waiting for an answer (KAN-505), one read: the bell counts them. */
   sharedInbox:       SharedTask[];
   socialUnreadCount: number;
@@ -481,7 +480,6 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     ensureCurrentDay: ensureCurrentDayForLifecycle,
     customCategories,
     totalPoints,
-    setTotalPoints,
     sharedInbox,
     socialUnreadCount,
     trips,

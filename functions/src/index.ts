@@ -18,7 +18,7 @@ export { onFollowRequest } from './onFollowRequest';
 export { onSharedTaskCreated } from './onSharedTaskCreated';
 export { onChallengeNotifications } from './onChallengeNotifications';
 export {
-  processTaskCompletionRewards,
+  onTaskBrushedRewards,
   awardOnboardingBonus,
   onTaskCreatedRewards,
   onCategoryCreatedRewards,

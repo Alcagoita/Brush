@@ -1,9 +1,8 @@
 /**
  * useTaskCompletion — KAN-59 / KAN-214
  *
- * Owns the task-done toggle: optimistic local update, Firestore persistence
- * (revert on failure), and the post-completion achievements/challenges side
- * effects (KAN-31 / KAN-32), deferred until interactions settle (KAN-157).
+ * Owns the task-done toggle: optimistic local update and Firestore
+ * persistence (revert on failure).
  */
 
 import { useCallback, useRef } from 'react';
@@ -17,7 +16,6 @@ export function useTaskCompletion(
   setTasks: React.Dispatch<React.SetStateAction<Task[]>>,
   latestTasksRef: React.RefObject<Task[]>,
   nearbyPoiTypeRef: React.RefObject<string | null>,
-  setTotalPoints: React.Dispatch<React.SetStateAction<number>>,
   nearbyPlaceRef: React.RefObject<NearbyPlace | null>,
 ) {
   // KAN-580: the latest toggle of each task. A server answer acts on the row
@@ -55,8 +53,6 @@ export function useTaskCompletion(
       const { synced } = await brushTask(uid, taskId, done, {
         task: taskBeforeToggle,
         completedPlace,
-        // KAN-303: only the header's points total is refreshed.
-        onPoints: setTotalPoints,
       });
 
       // KAN-580: the brush is on the phone now. The dot stays until the server
@@ -92,7 +88,7 @@ export function useTaskCompletion(
           : t,
       ));
     }
-  }, [uid, setTasks, latestTasksRef, nearbyPoiTypeRef, setTotalPoints, nearbyPlaceRef]);
+  }, [uid, setTasks, latestTasksRef, nearbyPoiTypeRef, nearbyPlaceRef]);
 
   return { handleToggle };
 }

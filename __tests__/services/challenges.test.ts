@@ -13,7 +13,7 @@
  *     - includes message when provided, omits when not
  *   updateParticipantStatus
  *     - calls updateDoc with correct field path
- *   incrementCompletedCount
+ *   (brush counts live in functions/src/rewards.ts)
  *     - increments completedCount without marking won when goal not met
  *     - marks participant won and challenge completed when goal is met
  *     - does not write pendingNotifications directly (KAN-221)
@@ -71,7 +71,6 @@ jest.mock('@react-native-firebase/firestore', () => ({
 import {
   createChallenge,
   updateParticipantStatus,
-  incrementCompletedCount,
   resolveTimeBasedChallenge,
 } from '../../src/services/challenges';
 import type { Challenge, FollowEntry } from '../../src/types';
@@ -189,7 +188,7 @@ describe('updateParticipantStatus', () => {
   });
 });
 
-// ─── incrementCompletedCount ──────────────────────────────────────────────────
+// ─── Goal challenge fixture ───────────────────────────────────────────────────
 
 function makeGoalChallenge(overrides: Partial<Challenge> = {}): Challenge {
   return {
@@ -206,45 +205,6 @@ function makeGoalChallenge(overrides: Partial<Challenge> = {}): Challenge {
     ...overrides,
   } as Challenge;
 }
-
-describe('incrementCompletedCount', () => {
-  beforeEach(() => { jest.clearAllMocks(); mockUpdateDoc.mockResolvedValue(undefined); });
-
-  it('increments completedCount without marking won when goal not met', async () => {
-    const challenge = makeGoalChallenge({ goalCount: 10 });
-    const result = await incrementCompletedCount('challenge-1', 'uid-me', challenge);
-
-    expect(result).toBe(false);
-    const [, data] = mockUpdateDoc.mock.calls[0];
-    expect(data).toEqual({ 'participants.uid-me.completedCount': { _increment: 1 } });
-    expect(awardChallengeWinnerAchievement).not.toHaveBeenCalled();
-  });
-
-  it('marks participant won and challenge completed when goal is met', async () => {
-    const challenge = makeGoalChallenge({ goalCount: 5 }); // uid-me at 4 -> 5 meets goal
-    const result = await incrementCompletedCount('challenge-1', 'uid-me', challenge);
-
-    expect(result).toBe(true);
-    const [, data] = mockUpdateDoc.mock.calls[0];
-    expect(data).toEqual({
-      'participants.uid-me.completedCount': { _increment: 1 },
-      'participants.uid-me.won':            true,
-      status:                               'completed',
-    });
-  });
-
-  it('does not write directly to pendingNotifications (KAN-221)', async () => {
-    const challenge = makeGoalChallenge({ goalCount: 5 });
-    await incrementCompletedCount('challenge-1', 'uid-me', challenge);
-    expect(mockAddDoc).not.toHaveBeenCalled();
-  });
-
-  it('does not award the achievement client-side (KAN-271 — server-side now)', async () => {
-    const challenge = makeGoalChallenge({ goalCount: 5 });
-    await incrementCompletedCount('challenge-1', 'uid-me', challenge);
-    expect(awardChallengeWinnerAchievement).not.toHaveBeenCalled();
-  });
-});
 
 // ─── resolveTimeBasedChallenge ────────────────────────────────────────────────
 
