@@ -63,7 +63,7 @@ jest.mock('../../src/native/WearNotificationModule', () => null);
 const mockToday = jest.fn(() => '2026-06-27');
 jest.mock('../../src/utils/date', () => ({ todayISO: () => mockToday() }));
 
-import { runProximitySearch, resetProximityState, updateNotifNearbyEnabled } from '../../src/services/proximity';
+import { runProximitySearch, resetProximityState, updateNotifNearbyEnabled, updateNotificationsAllowed } from '../../src/services/proximity';
 import { loadToldAlerts, saveToldAlerts } from '../../src/services/proximitySnapshot';
 import type { Task } from '../../src/types';
 
@@ -108,6 +108,7 @@ describe('the nearby alert (KAN-625)', () => {
     resetProximityState();
     mockToday.mockReturnValue('2026-06-27');
     updateNotifNearbyEnabled(true);
+    updateNotificationsAllowed(true);
     hour = jest.spyOn(Date.prototype, 'getHours').mockReturnValue(12);
     mockGetCurrentPositionAsync.mockResolvedValue({
       coords: { latitude: 38.7, longitude: -9.1, accuracy: 20 },
@@ -320,5 +321,16 @@ describe('the nearby alert (KAN-625)', () => {
 
     expect(shown()).toHaveLength(0);
     expect(mockMarkAll).not.toHaveBeenCalled();
+  });
+
+  it('counts nothing as told while the phone blocks notifications (KAN-656)', async () => {
+    updateNotificationsAllowed(false);
+    await tick([food, chemist], bothNear);
+    expect(shown()).toHaveLength(0);
+    expect(mockMarkAll).not.toHaveBeenCalled();
+
+    updateNotificationsAllowed(true);
+    await tick([food, chemist], bothNear);
+    expect(shown()).toHaveLength(1);
   });
 });

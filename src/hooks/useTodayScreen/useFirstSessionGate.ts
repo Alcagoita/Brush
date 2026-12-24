@@ -17,6 +17,7 @@ import { useEffect, useState } from 'react';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
 import { getUser, upsertUser, serverTimestamp } from '../../services/firestore';
 import type { User } from '../../types';
+import { localDateISO, todayISO } from '../../utils/date';
 
 export interface FirstSessionState {
   /** The read answered. False while it is pending, and for good if it failed. */
@@ -24,6 +25,8 @@ export interface FirstSessionState {
   isFirstSession: boolean;
   /** The user doc as read on this mount, or null. */
   user: User | null;
+  /** The local day of the first session: today, while it is that session. */
+  firstDay?: string;
 }
 
 const UNKNOWN: FirstSessionState = { known: false, isFirstSession: false, user: null };
@@ -39,7 +42,12 @@ export function useFirstSessionState(uid: string | undefined): FirstSessionState
       .then(user => {
         if (cancelled) { return; }
         const isFirstSession = !user?.firstSessionSeenAt;
-        setState({ known: true, isFirstSession, user: user ?? null });
+        setState({
+          known: true,
+          isFirstSession,
+          user: user ?? null,
+          firstDay: user?.firstSessionSeenAt ? localDateISO(user.firstSessionSeenAt.toDate()) : todayISO(),
+        });
         if (isFirstSession) {
           // serverTimestamp() returns a FieldValue, not a real Timestamp —
           // upsertUser's plain User-shaped param type doesn't know Firestore

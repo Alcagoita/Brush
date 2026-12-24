@@ -68,6 +68,11 @@ jest.mock('../../src/services/highAccuracy', () => ({
   restoreHighAccuracyWindow: jest.fn(),
   resetHighAccuracyWindow: jest.fn(),
 }));
+// KAN-656 — the row's own conditions are tested with its hook.
+let mockNotificationRow: { accept: jest.Mock; decline: jest.Mock } | null = null;
+jest.mock('../../src/hooks/useNotificationRow', () => ({
+  useNotificationRow: () => ({ row: mockNotificationRow, off: false }),
+}));
 jest.mock('../../src/hooks/useTripTaskCleanup', () => ({ useTripTaskCleanup: jest.fn() }));
 jest.mock('../../src/hooks/useHighAccuracyUpkeep', () => ({ useHighAccuracyUpkeep: jest.fn() }));
 
@@ -219,6 +224,8 @@ jest.mock('../../src/components/TaskRow', () => {
 });
 
 jest.mock('../../src/components/AppIcon', () => ({
+  BellIcon:         () => null,
+  CloseIcon:        () => null,
   ChevronRightIcon: () => null,
   NavigateIcon:     () => null,
   PlusIcon:         () => null,
@@ -247,6 +254,37 @@ beforeEach(() => {
   mockOutingDay = EMPTY_DAY;
   mockLanternState = { kind: 'unset' };
   mockHintShow = false;
+  mockNotificationRow = null;
+});
+
+describe('TodayScreen UI — KAN-656 the notifications row', () => {
+  beforeEach(() => {
+    mockHookReturn = {
+      ...DEFAULT_HOOK_RETURN,
+      isLoading: false,
+      tasks: [{
+        id: 'task-1', title: 'Buy milk', category: 'errands', poi: 'supermarket',
+        done: false, date: '2026-06-01', createdAt: { toDate: () => new Date() } as any,
+      }],
+      totalTasks: 1,
+    };
+  });
+
+  it('is absent when there is nothing to ask', () => {
+    render(<TodayScreen />);
+    expect(screen.queryByTestId('notification-row')).toBeNull();
+  });
+
+  it('asks on tap, and × says no', () => {
+    mockNotificationRow = { accept: jest.fn(), decline: jest.fn() };
+    render(<TodayScreen />);
+    expect(screen.getByText("Shall I tell you when you're near?")).toBeTruthy();
+    fireEvent.press(screen.getByTestId('notification-row'));
+    expect(mockNotificationRow.accept).toHaveBeenCalledTimes(1);
+    expect(mockNotificationRow.decline).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId('notification-row-dismiss'));
+    expect(mockNotificationRow.decline).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('TodayScreen UI — KAN-60 success state', () => {

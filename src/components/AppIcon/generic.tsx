@@ -545,6 +545,23 @@ export function CloudOffIcon({ color, size = 24 }: IconProps) {
   );
 }
 
+// ── Bell-off (greeting line, notifications refused, KAN-656) ──────────────────
+export function BellOffIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"
+        stroke={color} strokeWidth={1.8} {...S}
+      />
+      <Path
+        d="M13.73 21a2 2 0 0 1-3.46 0"
+        stroke={color} strokeWidth={1.8} {...S}
+      />
+      <Line x1="3" y1="3" x2="21" y2="21" stroke={color} strokeWidth={1.8} {...S} />
+    </Svg>
+  );
+}
+
 // ── Crosshair (Lantern "no home set" state, KAN-301) ──────────────────────────
 // A locating reticle: "the app hasn't been told where to center yet." Distinct
 // from PinIcon (a known place) and HomeIcon (a set home) — this is the unset,

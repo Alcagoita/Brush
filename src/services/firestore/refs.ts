@@ -32,6 +32,11 @@ export function tripOfferMemoryRef(uid: string) {
   return doc(getFirestore(), 'users', uid, 'private', 'tripOffer');
 }
 
+/** KAN-656 — the answer to Today's notifications row. Owner-only. */
+export function notificationRowRef(uid: string) {
+  return doc(getFirestore(), 'users', uid, 'notificationPreferences', 'todayRow');
+}
+
 export function poisRef(uid: string) {
   return collection(getFirestore(), 'users', uid, 'pois');
 }

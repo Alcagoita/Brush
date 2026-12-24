@@ -16,7 +16,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
-import { BellIcon, CloudOffIcon, CrosshairIcon, UsersIcon } from './AppIcon';
+import { BellIcon, BellOffIcon, CloudOffIcon, CrosshairIcon, UsersIcon } from './AppIcon';
 import Avatar from './Avatar';
 import { useOfflineCoverage } from '../hooks/useOfflineCoverage';
 import { getActiveOffGridWindow } from '../services/proximity';
@@ -34,6 +34,9 @@ interface Props {
   onAvatarPress?: () => void;
   onBellPress?: () => void;
   onPeoplePress?: () => void;
+  /** KAN-656 — the user said no to notifications: a quiet mark that opens their settings. */
+  notificationsOff?: boolean;
+  onNotificationsOffPress?: () => void;
 }
 
 function greeting(): string {
@@ -52,6 +55,8 @@ export default function Header({
   onAvatarPress,
   onBellPress,
   onPeoplePress,
+  notificationsOff = false,
+  onNotificationsOffPress,
 }: Props) {
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
@@ -126,6 +131,16 @@ export default function Header({
               <Text style={[styles.offGridTime, { color: palette.muted }]}>
                 {COPY.highAccuracy.headerUntil(formatClockTime(highAccuracyUntil))}
               </Text>
+            </TouchableOpacity>
+          ) : null}
+          {notificationsOff ? (
+            <TouchableOpacity
+              onPress={onNotificationsOffPress}
+              // 48 × 48 with the 12 px icon; wider on the right, clear of the mark before it.
+              hitSlop={{ top: 18, bottom: 18, left: 6, right: 30 }}
+              accessibilityRole="button"
+              accessibilityLabel={COPY.header.notificationsOffA11y}>
+              <BellOffIcon color={palette.muted} size={12} />
             </TouchableOpacity>
           ) : null}
         </View>
