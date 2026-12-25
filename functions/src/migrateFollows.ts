@@ -15,7 +15,8 @@ type Firestore = admin.firestore.Firestore;
 export async function migrateFollows(db: Firestore = admin.firestore()) {
   const [follows, incoming, users] = await Promise.all([
     db.collectionGroup('following').get(),
-    db.collectionGroup('incoming').where('status', '==', 'pending').get(),
+    // Not filtered here: a filter across users needs an index of its own.
+    db.collectionGroup('incoming').get(),
     db.collection('users').select('username').get(),
   ]);
   const usernames = new Map(users.docs
@@ -51,8 +52,8 @@ export async function migrateFollows(db: Firestore = admin.firestore()) {
 
   for (const sent of incoming.docs) {
     const to = sent.ref.parent.parent!.id;
-    const { sentBy, title, category, poi, sentAt } = sent.data();
-    if (!usernames.has(sentBy) || !usernames.has(to)) { continue; }
+    const { sentBy, title, category, poi, sentAt, status } = sent.data();
+    if (status !== 'pending' || !usernames.has(sentBy) || !usernames.has(to)) { continue; }
     await add(`users/${to}/requests/task_${sentBy}_${sent.id}`, {
       type: 'task', from: sentBy, username: usernames.get(sentBy), photoURL: null, taskId: sent.id,
       task: { title, category, ...(poi ? { poi } : {}) }, createdAt: sentAt ?? FieldValue.serverTimestamp(),
