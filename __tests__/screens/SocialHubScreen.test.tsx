@@ -3,9 +3,10 @@ import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 const mockNavigate = jest.fn();
+let mockFocus: (() => void)[] = [];
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => ({ navigate: mockNavigate, goBack: jest.fn() }),
-  useFocusEffect: (effect: () => void) => require('react').useEffect(effect, [effect]),
+  useFocusEffect: (effect: () => void) => require('react').useEffect(() => { mockFocus.push(effect); return effect(); }, [effect]),
 }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({ getAuth: () => ({ currentUser: { uid: 'me' } }) }));
@@ -39,6 +40,7 @@ import { COPY } from '../../src/constants/copy';
 const person = (username: string, relation = 'none') => ({ uid: `u-${username}`, username, photoURL: null, relation });
 
 beforeEach(() => {
+  mockFocus = [];
   jest.useFakeTimers();
   jest.clearAllMocks();
   mockFriends.mockResolvedValue([]);
@@ -107,6 +109,16 @@ it('an older answer never replaces a newer one', async () => {
   await act(async () => { late([person('rui_a')]); });
   expect(screen.getByText('@rui_b')).toBeTruthy();
   expect(screen.queryByText('@rui_a')).toBeNull();
+});
+
+it('looks again on return, so someone just blocked is gone', async () => {
+  mockSearch.mockResolvedValueOnce([person('ana', 'friend')]).mockResolvedValueOnce([]);
+  await open();
+  await type('ana');
+  expect(screen.getByText('@ana')).toBeTruthy();
+  await act(async () => { mockFocus.forEach(effect => effect()); jest.advanceTimersByTime(300); });
+  await act(async () => { jest.advanceTimersByTime(300); });
+  expect(screen.queryByText('@ana')).toBeNull();
 });
 
 it('says when there is nobody, and when it could not look', async () => {

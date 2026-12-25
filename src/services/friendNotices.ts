@@ -2,13 +2,12 @@
  * friendNotices.ts — KAN-650: what the server leaves for this phone.
  *
  * A notice waits in `pendingNotifications/{uid}/items` until the phone shows it
- * and deletes it. It can arrive twice: by push, which wakes a closed app, and
- * from the mailbox while the app runs. Both show it under the same id, so the
- * user sees it once.
+ * and deletes it. A push only wakes a closed app: what is shown is what waits in
+ * the mailbox by then, so a late push never shows a notice again.
  */
 import notifee, { AndroidImportance } from '@notifee/react-native';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
-import { collection, deleteDoc, doc, getFirestore, onSnapshot } from '@react-native-firebase/firestore';
+import { collection, deleteDoc, doc, getDocFromServer, getFirestore, onSnapshot } from '@react-native-firebase/firestore';
 import type { PendingNotification } from '../types';
 import { reportHandledError } from './crashlytics';
 import { tellListsChanged } from './taskMutationSignal';
@@ -22,6 +21,9 @@ const SCREENS = ['SharedTaskInbox', 'ChallengeDetail', 'PublicProfile', 'SocialH
 const itemsRef = (uid: string) => collection(getFirestore(), 'pendingNotifications', uid, 'items');
 
 export async function showNotice(notice: Omit<PendingNotification, 'createdAt'>): Promise<void> {
+  // A friend's action changed a list on the server: Today reads it again,
+  // whether or not the notice can be shown.
+  if (notice.type.startsWith('friend_')) { tellListsChanged(); }
   if (!notice.silent) {
     await notifee.createChannel({ id: CHANNEL, name: 'Social', importance: AndroidImportance.HIGH });
     const screen = notice.data?.screen ?? '';
@@ -35,8 +37,6 @@ export async function showNotice(notice: Omit<PendingNotification, 'createdAt'>)
       },
     });
   }
-  // A friend's action changed a list on the server: Today reads it again.
-  if (notice.type.startsWith('friend_')) { tellListsChanged(); }
 }
 
 /** Every notice waiting now, and each new one while the app runs. */
@@ -59,9 +59,12 @@ export function subscribeToNotices(uid: string, onNotice: (notice: PendingNotifi
 
 /** A push while the app is closed or in the background. Others are ignored. */
 export async function handleNoticePush(data: Record<string, unknown> | undefined): Promise<void> {
-  const { noticeId, uid, title, body, ...rest } = (data ?? {}) as Record<string, string>;
+  const { noticeId, uid } = (data ?? {}) as Record<string, string>;
   // The phone may be signed in to another account by now.
   if (!noticeId || !uid || getAuth().currentUser?.uid !== uid) { return; }
-  await showNotice({ id: noticeId, type: rest.type ?? '', title, body, data: rest });
-  await deleteDoc(doc(itemsRef(uid), noticeId));
+  const waiting = await getDocFromServer(doc(itemsRef(uid), noticeId));
+  // Shown already, or taken back.
+  if (!waiting.exists()) { return; }
+  await showNotice({ ...(waiting.data() as Omit<PendingNotification, 'id'>), id: noticeId });
+  await deleteDoc(waiting.ref);
 }

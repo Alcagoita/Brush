@@ -82,9 +82,15 @@ export async function senderFinished(from: string, taskId: string, db: Firestore
   });
 }
 
-/** The friend brushed their copy: it leaves the sender's list. */
+/** The sender's task as their own again. */
+function unshared({ sharedWith: _mark, ...task }: Data): Data { return task; }
+
+/**
+ * The friend brushed their copy: it leaves the sender's list. `deleted` when
+ * the copy was brushed and then deleted: only then is a missing copy a brush.
+ */
 export async function friendBrushed(
-  uid: string, copyId: string, from: string, taskId: string, db: Firestore = admin.firestore(),
+  uid: string, copyId: string, from: string, taskId: string, db: Firestore = admin.firestore(), deleted = false,
 ): Promise<void> {
   await db.runTransaction(async tx => {
     const link = shareRef(db, from, taskId);
@@ -93,7 +99,7 @@ export async function friendBrushed(
     const [copy, original, friend] = await Promise.all([
       tx.get(taskRef(db, uid, copyId)), tx.get(taskRef(db, from, taskId)), tx.get(db.doc(`users/${uid}`)),
     ]);
-    if (copy.exists && copy.data()?.done !== true) { return; }
+    if (copy.exists ? copy.data()?.done !== true : !deleted) { return; }
 
     if (original.exists && original.data()?.done !== true) {
       const tell = await prepareNotice(
@@ -131,16 +137,25 @@ export async function friendUndid(
   });
 }
 
-/** The friend deleted a copy they had not brushed: the sender's task stays, unmarked. */
+/**
+ * The friend deleted their copy. A brush stands. One they had not brushed, or
+ * had taken their brush back on, leaves the sender's task there, unmarked.
+ */
 export async function friendDeleted(
-  uid: string, copyId: string, from: string, taskId: string, db: Firestore = admin.firestore(),
+  uid: string, copyId: string, from: string, taskId: string, wasDone: boolean, db: Firestore = admin.firestore(),
 ): Promise<void> {
   await db.runTransaction(async tx => {
     const link = shareRef(db, from, taskId);
     const share = (await tx.get(link)).data() as Share | undefined;
     if (!share || share.to !== uid || share.copyId !== copyId) { return; }
     const original = await tx.get(taskRef(db, from, taskId));
-    if (original.exists) { tx.update(original.ref, { sharedWith: FieldValue.delete() }); }
+    if (original.exists) {
+      tx.update(original.ref, { sharedWith: FieldValue.delete() });
+    } else if (!wasDone && share.state === 'brushed' && share.original) {
+      // Undone and deleted before the undo was seen.
+      tx.set(original.ref, unshared(share.original));
+      tx.delete(noticeRef(db, from, brushedNoticeId(share)));
+    }
     tx.delete(link);
   });
 }
@@ -164,7 +179,13 @@ export async function planUnlink(tx: Transaction, db: Firestore, a: string, b: s
     tx.delete(ref);
     tx.delete(taskRequestRef(db, share));
     tx.delete(noticeRef(db, share.to, arrivedNoticeId(share.from, share.taskId)));
-    if (original.exists) { tx.update(original.ref, { sharedWith: FieldValue.delete() }); }
+    if (original.exists) {
+      tx.update(original.ref, { sharedWith: FieldValue.delete() });
+    } else if (share.state === 'brushed' && share.original && copy?.exists && copy.data()?.done !== true) {
+      // The friend took their brush back, and the job that returns it is on its way.
+      tx.set(original.ref, unshared(share.original));
+      tx.delete(noticeRef(db, share.from, brushedNoticeId(share)));
+    }
     if (copy?.exists) { tx.update(copy.ref, { sharedFrom: FieldValue.delete() }); }
   });
 }
@@ -187,8 +208,9 @@ export async function onTaskChanged(
     await friendUndid(uid, taskId, from, source, db);
   } else if (!after) {
     // A brushed one deleted before its brush was seen still counts as brushed.
-    if (before?.done === true) { await friendBrushed(uid, taskId, from, source, db); }
-    await friendDeleted(uid, taskId, from, source, db);
+    const wasDone = before?.done === true;
+    if (wasDone) { await friendBrushed(uid, taskId, from, source, db, true); }
+    await friendDeleted(uid, taskId, from, source, wasDone, db);
   }
 }
 

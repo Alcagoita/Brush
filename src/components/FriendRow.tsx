@@ -91,7 +91,7 @@ export function RowStatus({ label }: { label: string }) {
 const styles = StyleSheet.create({
   row: {
     flexDirection: 'row', alignItems: 'center', gap: spacing[3],
-    minHeight: 56, borderBottomWidth: StyleSheet.hairlineWidth,
+    minHeight: 56, borderBottomWidth: 1,
   },
   person:      { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing[3], minHeight: 56 },
   handle:      { flex: 1, fontSize: 15, fontWeight: '500', fontFamily: 'Geist-Medium' },

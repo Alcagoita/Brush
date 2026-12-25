@@ -42,6 +42,22 @@ it('crops to the middle square and presses harder until it is small enough', asy
   expect(mockCrop).toHaveBeenCalledWith({ originX: 200, originY: 0, width: 600, height: 600 });
 });
 
+it('never uploads one that stays too big', async () => {
+  mockSave.mockResolvedValue({ uri: 'big', base64: kb(150) });
+  await expect(choosePicture()).rejects.toThrow('picture_too_big');
+});
+
+it('a profile read never puts back the picture the user just changed', () => {
+  const { set, seed } = useOwnPhotoStore.getState();
+  seed('me', 'https://read');
+  expect(useOwnPhotoStore.getState().photoURL).toBe('https://read');
+  set('me', null);
+  seed('me', 'https://read');
+  expect(useOwnPhotoStore.getState().photoURL).toBeNull();
+  seed('someone', 'https://theirs');
+  expect(useOwnPhotoStore.getState()).toMatchObject({ uid: 'someone', photoURL: 'https://theirs' });
+});
+
 it('uploads, then the server keeps it and the app shows it', async () => {
   mockSetPicture.mockResolvedValue({ photoURL: 'https://pic' });
   await uploadPicture('me', 'file://small');

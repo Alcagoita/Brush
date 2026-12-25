@@ -10,7 +10,7 @@ import { collection, getDocs, getFirestore, onSnapshot, waitForPendingWrites } f
 import { httpsCallable } from '@react-native-firebase/functions';
 import { COPY } from '../constants/copy';
 import type { FriendProfile, FriendRequest, Person, Relation } from '../types';
-import { connectionMessage, onlineOnly } from './connection';
+import { NeedsConnectionError, connectionMessage, onlineOnly } from './connection';
 import { functionsService } from './firebase';
 import { mapSnapshotDocs } from './firestore/snapshot';
 import { markTasksDirty } from './taskMutationSignal';
@@ -99,10 +99,26 @@ export const unblockPerson = (uid: string, onWait: OnWait) => change('unblock', 
 export const reportPerson = (uid: string, what: 'picture' | 'username', onWait: OnWait) =>
   change('report', { uid, what }, onWait);
 
+/** After this long the phone is taken as offline, so the sheet is free again. */
+const SAVED_LIMIT_MS = 20_000;
+
+/** Waits until the server has everything saved on this phone. */
+async function everythingSaved(): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new NeedsConnectionError()), SAVED_LIMIT_MS);
+  });
+  try {
+    await Promise.race([waitForPendingWrites(getFirestore()), limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /** The server reads the task itself, so it has to have it first. */
 export const sendTask = (uid: string, taskId: string, onWait: OnWait) =>
   answered(onlineOnly(async () => {
-    await waitForPendingWrites(getFirestore());
+    await everythingSaved();
     return ask('sendTask', { uid, taskId });
   }, onWait));
 

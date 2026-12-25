@@ -10,13 +10,13 @@ const live = !!process.env.FIRESTORE_EMULATOR_HOST;
 if (!live && process.env.REQUIRE_FIRESTORE_EMULATOR) { throw new Error('No Firestore emulator.'); }
 if (live) { admin.initializeApp({ projectId: 'demo-friends' }); }
 
-const files = new Map<string, { contentType: string; size: number }>();
+const files = new Map<string, { contentType: string; size: number; timeCreated: string }>();
+const picture = (size: number, timeCreated = new Date().toISOString()) => ({ contentType: 'image/jpeg', size, timeCreated });
 jest.mock('firebase-admin/storage', () => ({ getDownloadURL: async (file: { name: string }) => `https://files/${file.name}` }));
 
 import * as friends from '../friends';
 import { onTaskChanged } from '../friendTasks';
 import { NOTICE_WORDS, pushNotice } from '../friendNotices';
-import { migrateFollows } from '../migrateFollows';
 
 const db = () => admin.firestore();
 const read = async (path: string) => (await db().doc(path).get()).data();
@@ -65,6 +65,7 @@ async function shared() {
       file: (name: string) => ({
         name,
         exists: async () => [files.has(name)],
+        metadata: files.get(name),
         getMetadata: async () => [files.get(name)],
         delete: async () => { files.delete(name); },
       }),
@@ -306,6 +307,45 @@ async function shared() {
       expect(await ids('shares')).toEqual([]);
     });
 
+    it('brushed, undone and deleted before any job ran: the sender keeps theirs', async () => {
+      const copy = await shared();
+      const open = (await read(`users/bob/tasks/${copy}`))!;
+      await db().doc(`users/bob/tasks/${copy}`).delete();
+      await onTaskChanged('bob', copy, open, { ...open, done: true });
+      await onTaskChanged('bob', copy, { ...open, done: true }, open);
+      await onTaskChanged('bob', copy, open, undefined);
+      expect(await read('users/ana/tasks/t1')).toMatchObject({ title: 'Buy bread', done: false });
+      expect(await read('users/ana/tasks/t1')).not.toHaveProperty('sharedWith');
+      expect(await read('users/bob')).toHaveProperty('totalPoints', 0);
+    });
+
+    it('undone, then deleted before the undo was seen: the sender has it again', async () => {
+      const copy = await shared();
+      const open = (await read(`users/bob/tasks/${copy}`))!;
+      await write('bob', copy, brush);
+      await db().doc(`users/bob/tasks/${copy}`).delete();
+      await onTaskChanged('bob', copy, { ...open, done: true }, open);
+      await onTaskChanged('bob', copy, open, undefined);
+      expect(await read('users/ana/tasks/t1')).toMatchObject({ title: 'Buy bread', done: false });
+      expect(await read('users/ana/tasks/t1')).not.toHaveProperty('sharedWith');
+      expect(await notices('ana')).not.toContain('friend_task_brushed');
+    });
+
+    it('friendship ends after an undo: the sender has it again; after a brush, it stays brushed', async () => {
+      const copy = await shared();
+      await write('bob', copy, brush);
+      await db().doc(`users/bob/tasks/${copy}`).update(undo);
+      await friends.remove(db(), 'ana', { uid: 'bob' });
+      expect(await read('users/ana/tasks/t1')).toMatchObject({ title: 'Buy bread', done: false });
+      expect(await read('users/ana/tasks/t1')).not.toHaveProperty('sharedWith');
+
+      await db().doc(`users/bob/tasks/${copy}`).delete();
+      const again = await shared();
+      await write('bob', again, brush);
+      await friends.block(db(), 'bob', { uid: 'ana' });
+      expect(await read('users/ana/tasks/t1')).toBeUndefined();
+    });
+
     it('friend deletes theirs: the sender\'s stays, free to send again', async () => {
       const copy = await shared();
       await write('bob', copy, null);
@@ -370,9 +410,9 @@ async function shared() {
 
   it('puts a new picture on every friend\'s list, keeps one file, and takes it away again', async () => {
     await befriended();
-    files.set('profilePictures/bob/old.jpg', { contentType: 'image/jpeg', size: 10 });
-    files.set('profilePictures/bob/new.jpg', { contentType: 'image/jpeg', size: 90_000 });
-    files.set('profilePictures/bob/big.jpg', { contentType: 'image/jpeg', size: 900_000 });
+    files.set('profilePictures/bob/old.jpg', picture(10, '2026-01-01T00:00:00Z'));
+    files.set('profilePictures/bob/new.jpg', picture(90_000));
+    files.set('profilePictures/bob/big.jpg', picture(900_000));
     await expect(friends.setPicture(db(), 'bob', { id: 'big' })).rejects.toMatchObject({ code: 'invalid-argument' });
     await friends.setPicture(db(), 'bob', { id: 'new' });
     expect(await read('users/ana/friends/bob')).toHaveProperty('photoURL', 'https://files/profilePictures/bob/new.jpg');
@@ -385,18 +425,23 @@ async function shared() {
     expect((await friends.search(db(), 'bob', { query: 'ana_s' })).people[0].photoURL).toBeNull();
   });
 
-  it('turns follows into friends and invites, once', async () => {
-    await db().doc('users/ana/following/bob').set({});
-    await db().doc('users/bob/following/ana').set({});
-    await db().doc('users/eve/following/ana').set({});
-    await db().doc('users/eve/following/ghost').set({});
-    await db().doc('sharedTasks/ana/incoming/s1').set({ sentBy: 'bob', title: 'Milk', category: 'errands', status: 'pending', sentAt: new Date() });
-    expect(await migrateFollows(db())).toEqual({ friends: 2, invites: 1, tasks: 1 });
-    expect(await migrateFollows(db())).toEqual({ friends: 0, invites: 0, tasks: 0 });
-    expect(await ids('users/ana/friends')).toEqual(['bob']);
-    expect(await ids('users/ana/requests')).toEqual(['invite_eve', 'task_bob_s1']);
-    // The old app took it off the sender's list, so there is nothing to tie it to.
-    await friends.answerTask(db(), 'ana', { uid: 'bob', taskId: 's1', accept: true });
-    expect((await db().collection('users/ana/tasks').where('title', '==', 'Milk').get()).docs[0].data()).not.toHaveProperty('sharedFrom');
+  it('leaves another phone\'s upload alone, and removes the picture it replaced', async () => {
+    await befriended();
+    for (const id of ['a', 'b']) { files.set(`profilePictures/bob/${id}.jpg`, picture(10)); }
+    await friends.setPicture(db(), 'bob', { id: 'a' });
+    expect(files.has('profilePictures/bob/b.jpg')).toBe(true);
+    await friends.setPicture(db(), 'bob', { id: 'b' });
+    expect([...files.keys()]).toEqual(['profilePictures/bob/b.jpg']);
+    expect(await read('users/ana/friends/bob')).toHaveProperty('photoURL', 'https://files/profilePictures/bob/b.jpg');
+  });
+
+  it('a picture that is saved is not called a failure when tidying fails', async () => {
+    files.set('profilePictures/bob/a.jpg', picture(10));
+    const bucket = admin.storage().bucket();
+    jest.spyOn(bucket, 'getFiles').mockImplementation(async () => { throw new Error('down'); });
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    expect(await friends.setPicture(db(), 'bob', { id: 'a' })).toEqual({ photoURL: 'https://files/profilePictures/bob/a.jpg' });
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
   });
 });

@@ -117,7 +117,7 @@ export default function ProfileScreen() {
     getUser(uid)
       .then(u => {
         setCurrentUsername(u?.username);
-        if (u) { useOwnPhotoStore.getState().set(uid, u.photoURL); }
+        if (u) { useOwnPhotoStore.getState().seed(uid, u.photoURL); }
       })
       .catch(err => reportHandledError('[ProfileScreen] username failed', err));
   }, [uid]);

@@ -18,12 +18,13 @@ jest.mock('../../src/store/toastStore', () => ({ useToastStore: { getState: () =
 const mockProfile = jest.fn();
 const mockInvite = jest.fn();
 const mockRemove = jest.fn();
+const mockAnswer = jest.fn();
 const mockBlock = jest.fn();
 const mockReport = jest.fn();
 jest.mock('../../src/services/friends', () => ({
   getProfile: (who: unknown) => mockProfile(who),
   invite: (uid: string) => mockInvite(uid),
-  answerInvite: jest.fn(),
+  answerInvite: (uid: string, yes: boolean) => mockAnswer(uid, yes),
   removeFriend: (uid: string) => mockRemove(uid),
   blockPerson: (uid: string) => mockBlock(uid),
   reportPerson: (uid: string, what: string) => mockReport(uid, what),
@@ -56,10 +57,21 @@ it('a stranger shows the @username and Add, and nothing of theirs', async () => 
   await open(stranger);
   expect(screen.queryByText(COPY.publicProfile.points)).toBeNull();
   expect(screen.queryByText(COPY.friends.remove)).toBeNull();
+  mockInvite.mockResolvedValue({ relation: 'invited' });
   mockProfile.mockResolvedValue({ ...stranger, relation: 'invited' });
   await act(async () => { fireEvent.press(screen.getByLabelText(COPY.friends.addPersonA11y('@ana'))); });
   expect(mockInvite).toHaveBeenCalledWith('u1');
   expect(screen.getByText(COPY.friends.invited)).toBeTruthy();
+});
+
+it('an accepted invite shows at once, and says when the rest could not be read', async () => {
+  await open({ ...stranger, relation: 'invitedYou' });
+  mockAnswer.mockResolvedValue({ relation: 'friend' });
+  mockProfile.mockRejectedValue(new Error('down'));
+  await act(async () => { fireEvent.press(screen.getByLabelText(COPY.friends.acceptInviteA11y('@ana'))); });
+  expect(screen.getByText(COPY.friends.isFriend)).toBeTruthy();
+  expect(screen.queryByLabelText(COPY.friends.declineInviteA11y('@ana'))).toBeNull();
+  expect(mockToast).toHaveBeenCalledWith('failed');
 });
 
 it('a friend shows points and achievements, earned ones unlocked, and can be compared', async () => {

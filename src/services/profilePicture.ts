@@ -12,7 +12,7 @@ import { setPicture } from './friends';
 
 const SIDE_PX = 512;
 const MAX_BYTES = 100 * 1024;
-const QUALITIES = [0.8, 0.6, 0.4];
+const QUALITIES = [0.8, 0.6, 0.4, 0.2];
 
 /** The file to upload, or null when the user chose nothing. */
 export async function choosePicture(): Promise<string | null> {
@@ -25,13 +25,11 @@ export async function choosePicture(): Promise<string | null> {
     .crop({ originX: Math.floor((width - side) / 2), originY: Math.floor((height - side) / 2), width: side, height: side })
     .resize({ width: SIDE_PX, height: SIDE_PX })
     .renderAsync();
-  let file = '';
   for (const compress of QUALITIES) {
     const saved = await image.saveAsync({ compress, format: SaveFormat.JPEG, base64: true });
-    file = saved.uri;
-    if ((saved.base64?.length ?? 0) * 0.75 <= MAX_BYTES) { break; }
+    if ((saved.base64?.length ?? 0) * 0.75 <= MAX_BYTES) { return saved.uri; }
   }
-  return file;
+  throw new Error('picture_too_big');
 }
 
 export async function uploadPicture(uid: string, file: string): Promise<void> {

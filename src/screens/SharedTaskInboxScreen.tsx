@@ -45,6 +45,8 @@ function RequestRow({ request, onOpenProfile }: { request: FriendRequest; onOpen
       } else {
         const { gone } = await answerTask(request.from, request.taskId, accept, toast);
         if (gone && accept) { toast(COPY.friends.requestGone); }
+        // It can still be here, and be answered again if the sender takes their brush back.
+        if (gone) { setAnswering(null); }
       }
       // The list is live, so an answered row leaves by itself.
     } catch (err) {
@@ -189,7 +191,7 @@ const styles = StyleSheet.create({
   separator: { height: 12 },
 
   row:     { borderRadius: radii.card, borderWidth: 1, padding: 16, gap: 10 },
-  rowTop:  { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  rowTop:  { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
   rowText: { flex: 1, gap: 2 },
   rowMain: { fontSize: 14, fontFamily: 'Geist-Regular', lineHeight: 18 },
   strong:  { fontWeight: '600', fontFamily: 'Geist-SemiBold' },

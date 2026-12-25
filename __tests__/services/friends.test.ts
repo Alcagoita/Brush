@@ -69,6 +69,17 @@ it('sends a task only once the server has it, and Today reads again', async () =
   expect(consumeTasksDirty()).toBe(true);
 });
 
+it('gives up on a send when the phone\'s own changes never reach the server', async () => {
+  jest.useFakeTimers({ doNotFake: ['nextTick'] });
+  mockPending.mockReturnValue(new Promise(() => {}));
+  const failed = sendTask('u1', 't1', jest.fn()).catch(err => err);
+  await new Promise(process.nextTick);
+  await jest.advanceTimersByTimeAsync(20_000);
+  expect(friendsErrorMessage(await failed)).toBe(COPY.connection.needed);
+  expect(mockCall).not.toHaveBeenCalled();
+  jest.useRealTimers();
+});
+
 it('a failed answer changes nothing on Today', async () => {
   mockCall.mockRejectedValue(new Error('down'));
   await expect(answerTask('u1', 't1', true, jest.fn())).rejects.toThrow('down');

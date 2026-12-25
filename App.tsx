@@ -208,7 +208,7 @@ function AppShell() {
   }, [displayUser, onboardingDone]);
 
   // Persist the FCM device token whenever a user is signed in.
-  useFCM(user?.uid ?? null, language);
+  useFCM(loading ? undefined : user?.uid ?? null, language);
 
   // Log a Crashlytics breadcrumb on auth changes. User identifier is set in useAuth.
   useEffect(() => {

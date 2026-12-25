@@ -48,9 +48,17 @@ it('says nothing is waiting only once it knows', () => {
 });
 
 it('answers an invite', async () => {
+  let answered = (_: unknown) => {};
+  mockAnswerInvite.mockReturnValueOnce(new Promise(resolve => { answered = resolve; }));
   show(invite);
-  await act(async () => { fireEvent.press(screen.getByLabelText(COPY.friends.acceptInviteA11y('@ana'))); });
+  const accept = screen.getByLabelText(COPY.friends.acceptInviteA11y('@ana'));
+  await act(async () => { fireEvent.press(accept); });
   expect(mockAnswerInvite).toHaveBeenCalledWith('u1', true);
+  expect(accept).toBeDisabled();
+  expect(screen.getByLabelText(COPY.friends.declineInviteA11y('@ana'))).toBeDisabled();
+  await act(async () => { answered({}); });
+  act(() => mockNext([]));
+  expect(screen.queryByText(/@ana/)).toBeNull();
 });
 
 it('shows a task with the name of the sender\'s own category, and declines it', async () => {
@@ -67,6 +75,7 @@ it('says so when the task was already gone', async () => {
   show(task);
   await act(async () => { fireEvent.press(screen.getByLabelText(COPY.sharedTaskInbox.acceptTaskA11y)); });
   expect(mockToast).toHaveBeenCalledWith(COPY.friends.requestGone);
+  expect(screen.getByLabelText(COPY.sharedTaskInbox.acceptTaskA11y)).toBeEnabled();
 });
 
 it('a failed answer says so and can be given again', async () => {

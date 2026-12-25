@@ -3,7 +3,7 @@
  * Firestore, and refresh it automatically when FCM rotates the token.
  *
  * Call this hook once in App.tsx after the user is authenticated.
- * Pass `null` when there is no authenticated user (hook is a no-op).
+ * Pass `null` when nobody is signed in, and `undefined` while that is unknown.
  */
 
 import { useEffect, useRef } from 'react';
@@ -11,6 +11,7 @@ import {
   getMessaging,
   requestPermission,
   getToken,
+  deleteToken,
   onTokenRefresh,
   AuthorizationStatus,
 } from '@react-native-firebase/messaging';
@@ -32,17 +33,29 @@ async function saveToken(userId: string, token: string): Promise<void> {
   console.log('[FCM] Token saved to Firestore');
 }
 
-export function useFCM(userId: string | null, language?: SupportedLanguage): void {
+/**
+ * KAN-650: a token belongs to one account. With nobody signed in it is deleted,
+ * so a friend's notice for the last account never reaches this phone. False
+ * when that did not work (offline): the next sign-in or start tries again.
+ */
+const forgetToken = () => deleteToken(getMessaging()).then(() => true, () => false);
+
+export function useFCM(userId: string | null | undefined, language?: SupportedLanguage): void {
   const saved = useRef<{ uid: string; token: string } | null>(null);
+  const forgotten = useRef<Promise<boolean>>(Promise.resolve(true));
 
   useEffect(() => {
-    if (!userId) {
+    if (userId === undefined) { return; }
+    if (userId === null) {
+      saved.current = null;
+      forgotten.current = forgetToken();
       return;
     }
     // Capture the narrowed non-null value so TypeScript retains the `string`
     // type inside the async closure (outer variables are re-readable by TS).
     const uid: string = userId;
 
+    let current = true;
     let unsubscribeRefresh: (() => void) | undefined;
 
     async function setup() {
@@ -59,8 +72,13 @@ export function useFCM(userId: string | null, language?: SupportedLanguage): voi
         return;
       }
 
-      // 2. Get current token and persist it
+      // 2. Get current token and persist it, never the last account's
+      if (!(await forgotten.current)) {
+        await deleteToken(messaging);
+        forgotten.current = Promise.resolve(true);
+      }
       const token = await getToken(messaging);
+      if (!current) { return; }
       await saveToken(uid, token);
       saved.current = { uid, token };
 
@@ -76,13 +94,14 @@ export function useFCM(userId: string | null, language?: SupportedLanguage): voi
     setup().catch(err => reportHandledError('[FCM] Setup failed', err));
 
     return () => {
+      current = false;
       unsubscribeRefresh?.();
     };
   }, [userId]);
 
   // Another language chosen: the saved token learns it, without asking again.
   useEffect(() => {
-    if (!saved.current || saved.current.uid !== userId) { return; }
+    if (!userId || saved.current?.uid !== userId) { return; }
     saveToken(userId, saved.current.token).catch(err => reportHandledError('[FCM] Language save failed', err));
   }, [language, userId]);
 }

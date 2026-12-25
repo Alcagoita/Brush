@@ -223,7 +223,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           setActiveTrips(bootData.trips);
           setProximityMallSnapshot(bootData.mallSnapshot);
           setHomeLocation(bootData.userData?.home ?? null);
-          if (bootData.userData) { useOwnPhotoStore.getState().set(uid, bootData.userData.photoURL); }
+          if (bootData.userData) { useOwnPhotoStore.getState().seed(uid, bootData.userData.photoURL); }
           updateNotifNearbyEnabled(bootData.userPrefs.notif_nearby_enabled ?? true);
           updateProximityPoiPreferences(bootData.poiPrefsMap);
           setIsLoading(false);
@@ -369,7 +369,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       if (userData !== undefined) {
         settingsKnownRef.current.user = true;
         setHomeLocation(userData?.home ?? null);
-        if (userData) { useOwnPhotoStore.getState().set(uid, userData.photoURL); }
+        if (userData) { useOwnPhotoStore.getState().seed(uid, userData.photoURL); }
         setBatterySaverEnabled(userData?.poiPreferences?.lowBatteryPause ?? false);
         setWifiOnlyDownloads(userData?.poiPreferences?.wifiOnlyDownloads ?? false);
         // Skipped when the user flipped the switch after this fetch began:

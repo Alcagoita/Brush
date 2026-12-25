@@ -1212,7 +1212,7 @@ export type MarkedDates = Record<DateString, { marked: boolean; dotColor: string
 
 export interface ChallengeParticipant {
   username:       string;
-  /** Challenges made before 0.26 hold it; it is never shown. */
+  /** Never shown. Versions before 0.26 sort by it, so it holds the username. */
   displayName?:   string;
   status:         'pending' | 'accepted' | 'declined';
   completedCount: number;

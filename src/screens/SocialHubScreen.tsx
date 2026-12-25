@@ -8,7 +8,7 @@
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
+  ActivityIndicator, BackHandler, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
@@ -150,67 +150,69 @@ export default function SocialHubScreen() {
             </TouchableOpacity>
           </View>
         ) : (
-          <ScrollView
+          <FlatList
             contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
             keyboardShouldPersistTaps="handled"
-            showsVerticalScrollIndicator={false}>
-            {lists.friends.length > 0 ? (
-              <View style={styles.quickActions}>
-                <TouchableOpacity
-                  style={[styles.actionBtn, { backgroundColor: palette.text }]}
-                  onPress={() => navigation.navigate('ShareToDo')}
-                  accessibilityRole="button"
-                  accessibilityLabel={COPY.share.screenTitle}>
-                  <ShareIcon color={palette.bg} size={18} />
-                  <Text style={[styles.actionLabel, { color: palette.bg }]}>{COPY.socialHub.brushToDoAction}</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.actionBtn, { backgroundColor: palette.surface2 }]}
-                  onPress={() => navigation.navigate('CreateChallenge')}
-                  accessibilityRole="button"
-                  accessibilityLabel={COPY.socialHub.challengeAction}>
-                  <TrophyIcon color={palette.text} size={18} />
-                  <Text style={[styles.actionLabel, { color: palette.text }]}>{COPY.socialHub.challengeAction}</Text>
-                </TouchableOpacity>
-              </View>
-            ) : null}
-
-            {lists.tasks.length > 0 ? (
+            showsVerticalScrollIndicator={false}
+            data={lists.friends}
+            keyExtractor={friend => friend.uid}
+            renderItem={({ item }) => <FriendRow {...item} onPress={() => openProfile(item.username)} />}
+            ListEmptyComponent={<Text style={[styles.line, styles.empty, { color: palette.muted }]}>{COPY.friends.none}</Text>}
+            ListHeaderComponent={
               <>
-                <SectionTitle title={COPY.socialHub.sectionSharedTasks} />
-                <View style={styles.cards}>
-                  {lists.tasks.map(request => (
+                {lists.friends.length > 0 ? (
+                  <View style={styles.quickActions}>
                     <TouchableOpacity
-                      key={request.id}
-                      style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.line }]}
-                      onPress={() => navigation.navigate('SharedTaskInbox')}
+                      style={[styles.actionBtn, { backgroundColor: palette.text }]}
+                      onPress={() => navigation.navigate('ShareToDo')}
                       accessibilityRole="button"
-                      accessibilityLabel={`${COPY.socialHub.sharedTaskA11y(`@${request.username}`)}, ${request.task.title}`}>
-                      <Avatar photoURL={request.photoURL} displayName={request.username} size={32} />
-                      <View style={styles.cardText}>
-                        <Text style={[styles.line, { color: palette.text }]} numberOfLines={1}>
-                          <Text style={styles.strong}>@{request.username}</Text>
-                          {' '}{COPY.share.activityFeedSuffix}
-                        </Text>
-                        <Text style={[styles.small, { color: palette.muted }]} numberOfLines={1}>{request.task.title}</Text>
-                      </View>
-                      <Text style={[styles.small, styles.time, { color: palette.muted }]}>
-                        {relativeTime(request.createdAt)}
-                      </Text>
+                      accessibilityLabel={COPY.share.screenTitle}>
+                      <ShareIcon color={palette.bg} size={18} />
+                      <Text style={[styles.actionLabel, { color: palette.bg }]}>{COPY.socialHub.brushToDoAction}</Text>
                     </TouchableOpacity>
-                  ))}
-                </View>
+                    <TouchableOpacity
+                      style={[styles.actionBtn, { backgroundColor: palette.surface2 }]}
+                      onPress={() => navigation.navigate('CreateChallenge')}
+                      accessibilityRole="button"
+                      accessibilityLabel={COPY.socialHub.challengeAction}>
+                      <TrophyIcon color={palette.text} size={18} />
+                      <Text style={[styles.actionLabel, { color: palette.text }]}>{COPY.socialHub.challengeAction}</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : null}
+
+                {lists.tasks.length > 0 ? (
+                  <>
+                    <SectionTitle title={COPY.socialHub.sectionSharedTasks} />
+                    <View style={styles.cards}>
+                      {lists.tasks.map(request => (
+                        <TouchableOpacity
+                          key={request.id}
+                          style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.line }]}
+                          onPress={() => navigation.navigate('SharedTaskInbox')}
+                          accessibilityRole="button"
+                          accessibilityLabel={`${COPY.socialHub.sharedTaskA11y(`@${request.username}`)}, ${request.task.title}`}>
+                          <Avatar photoURL={request.photoURL} displayName={request.username} size={32} />
+                          <View style={styles.cardText}>
+                            <Text style={[styles.line, { color: palette.text }]} numberOfLines={1}>
+                              <Text style={styles.strong}>@{request.username}</Text>
+                              {' '}{COPY.share.activityFeedSuffix}
+                            </Text>
+                            <Text style={[styles.small, { color: palette.muted }]} numberOfLines={1}>{request.task.title}</Text>
+                          </View>
+                          <Text style={[styles.small, styles.time, { color: palette.muted }]}>
+                            {relativeTime(request.createdAt)}
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </>
+                ) : null}
+
+                <SectionTitle title={COPY.friends.section} />
               </>
-            ) : null}
-
-            <SectionTitle title={COPY.friends.section} />
-            {lists.friends.length === 0 ? (
-              <Text style={[styles.line, styles.empty, { color: palette.muted }]}>{COPY.friends.none}</Text>
-            ) : lists.friends.map(friend => (
-              <FriendRow key={friend.uid} {...friend} onPress={() => openProfile(friend.username)} />
-            ))}
-
-            {lists.blocked.length > 0 ? (
+            }
+            ListFooterComponent={lists.blocked.length > 0 ? (
               <>
                 <SectionTitle title={COPY.friends.blockedSection} />
                 {lists.blocked.map(person => (
@@ -225,7 +227,7 @@ export default function SocialHubScreen() {
                 ))}
               </>
             ) : null}
-          </ScrollView>
+          />
         )}
       </Search>
     </View>
@@ -249,17 +251,22 @@ function Search({ open, onClose, onOpenProfile, children }: {
   const [people,  setPeople]  = useState<(Person & { relation: Relation })[] | null>(null);
   const [message, setMessage] = useState('');
   const [busyUid, setBusyUid] = useState<string | null>(null);
+  const [visit,   setVisit]   = useState(0);
   const latest = useRef(0);
 
   const query = text.trim().replace(/^@/, '').toLowerCase();
 
   useEffect(() => { if (!open) { setText(''); } }, [open]);
 
-  useEffect(() => {
+  // Only while this screen is in front: a profile opened from here has its own Back.
+  useFocusEffect(useCallback(() => {
     if (!open) { return; }
     const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
     return () => sub.remove();
-  }, [open, onClose]);
+  }, [open, onClose]));
+
+  // A profile can end a friendship or block someone, so a return looks again.
+  useFocusEffect(useCallback(() => { setVisit(n => n + 1); }, []));
 
   useEffect(() => {
     const mine = ++latest.current;
@@ -280,7 +287,7 @@ function Search({ open, onClose, onOpenProfile, children }: {
         });
     }, SEARCH_PAUSE_MS);
     return () => clearTimeout(timer);
-  }, [query]);
+  }, [query, visit]);
 
   // Nothing found after the screen is left.
   useEffect(() => () => { latest.current += 1; }, []);

@@ -339,62 +339,67 @@ export async function answerTask(db: Firestore, uid: string, data: Data) {
       tx.delete(request.ref);
       tx.delete(noticeRef(db, uid, arrivedNoticeId(from, taskId)));
     };
-    const linked = link.exists && (link.data() as Share).to === uid;
-    const waiting = original.exists && original.data()?.done !== true;
+    // Nothing ties it to a task any more.
+    if (!link.exists || (link.data() as Share).to !== uid) { close(); return { gone: true }; }
 
     if (!accept) {
       close();
-      if (linked) { tx.delete(link.ref); }
-      if (linked && original.exists) { tx.update(original.ref, { sharedWith: FieldValue.delete() }); }
+      tx.delete(link.ref);
+      if (original.exists) { tx.update(original.ref, { sharedWith: FieldValue.delete() }); }
       return {};
     }
     // Finished on the sender's side, and the job that withdraws it is on its way.
-    if (linked && !waiting) { return { gone: true }; }
+    if (!original.exists || original.data()?.done === true) { return { gone: true }; }
 
     const category = await categoryFor(tx, db, uid, sent);
-    const tell = linked
-      ? await prepareNotice(
-        db, from, 'friend_task_accepted', `taken_${from}_${taskId}`, me.username, String(original.data()?.title ?? ''),
-      )
-      : () => {};
+    const tell = await prepareNotice(
+      db, from, 'friend_task_accepted', `taken_${from}_${taskId}`, me.username, String(original.data()?.title ?? ''),
+    );
     const copy = db.collection(`users/${uid}/tasks`).doc();
     close();
-    // Sent by an older app, which took it off the sender's list: just a task.
     tx.set(copy, {
       ...(sent.task as Data), category, done: false, createdAt: FieldValue.serverTimestamp(),
-      ...(linked ? { sharedFrom: { uid: from, username: sent.username, taskId } } : {}),
+      sharedFrom: { uid: from, username: sent.username, taskId },
     });
-    if (linked) {
-      tx.update(link.ref, { state: 'accepted', copyId: copy.id });
-      tx.update(original.ref, { 'sharedWith.state': 'accepted' });
-      awardOnce(tx, db, sender, 'task_shared');
-      tell(tx);
-    }
+    tx.update(link.ref, { state: 'accepted', copyId: copy.id });
+    tx.update(original.ref, { 'sharedWith.state': 'accepted' });
+    awardOnce(tx, db, sender, 'task_shared');
+    tell(tx);
     return {};
   });
 }
 
 // ─── Picture and username, as friends see them ────────────────────────────────
 
-/** Friends hold a copy of the name and picture, so their list opens offline. */
-async function tellFriends(db: Firestore, uid: string, change: Partial<Person>): Promise<void> {
+/**
+ * Friends hold a copy of the name and picture, so their list opens offline.
+ * Each gets both as they are now, so two changes at once end on the newest.
+ */
+async function tellFriends(db: Firestore, uid: string): Promise<void> {
   const friends = await db.collection(`users/${uid}/friends`).get();
-  await Promise.all(friends.docs.map(friend =>
-    friendRef(db, friend.id, uid).update(change).catch(err => {
-      // 5 = not found: they stopped being friends meanwhile.
-      if ((err as { code?: number }).code !== 5) { throw err; }
-    })));
+  await Promise.all(friends.docs.map(friend => db.runTransaction(async tx => {
+    const [mine, copy] = await tx.getAll(userRef(db, uid), friendRef(db, friend.id, uid));
+    const { username, photoURL } = mine.data() ?? {};
+    // They stopped being friends meanwhile.
+    if (!copy.exists || typeof username !== 'string') { return; }
+    tx.update(copy.ref, { username, ...(photoURL !== undefined ? { photoURL } : {}) });
+  })));
 }
+
+/** The user's own file behind a picture's address, if it is one. */
+const fileBehind = (url: unknown, folder: string) =>
+  decodeURIComponent(String(url ?? '')).match(/profilePictures\/[^/?]+\/[\w-]+\.jpg/g)?.find(name => name.startsWith(folder));
+
+/** An upload nobody kept is cleared after this long; a newer one may be on its way in. */
+const LEFTOVER_MS = 60 * 60 * 1000;
 
 /** `id` names a file the app has just uploaded; none removes the picture. */
 export async function setPicture(db: Firestore, uid: string, data: Data) {
   const folder = `profilePictures/${uid}/`;
   const bucket = admin.storage().bucket();
   let photoURL: string | null = null;
-  let kept = '';
   if (data.id != null) {
-    kept = `${folder}${idOf(data.id)}.jpg`;
-    const file = bucket.file(kept);
+    const file = bucket.file(`${folder}${idOf(data.id)}.jpg`);
     if (!(await file.exists())[0]) { throw new HttpsError('not-found', 'picture'); }
     const [meta] = await file.getMetadata();
     if (meta.contentType !== 'image/jpeg' || Number(meta.size) > MAX_PICTURE_BYTES) {
@@ -403,10 +408,27 @@ export async function setPicture(db: Firestore, uid: string, data: Data) {
     }
     photoURL = await getDownloadURL(file);
   }
-  await userRef(db, uid).set({ photoURL }, { merge: true });
-  await tellFriends(db, uid, { photoURL });
-  const [files] = await bucket.getFiles({ prefix: folder });
-  await Promise.all(files.filter(file => file.name !== kept).map(file => file.delete({ ignoreNotFound: true })));
+  const replaced = await db.runTransaction(async tx => {
+    const before = (await tx.get(userRef(db, uid))).data()?.photoURL;
+    tx.set(userRef(db, uid), { photoURL }, { merge: true });
+    return before === photoURL ? undefined : fileBehind(before, folder);
+  });
+  // Saved. What follows is tidying, and is not a reason to say it was not.
+  try {
+    await tellFriends(db, uid);
+  } catch (err) {
+    console.error('[friends] a friend still has the old picture', err);
+  }
+  try {
+    const kept = fileBehind(photoURL, folder);
+    const [files] = await bucket.getFiles({ prefix: folder });
+    await Promise.all(files
+      .filter(file => file.name === replaced
+        || (file.name !== kept && Date.now() - Date.parse(String(file.metadata.timeCreated)) > LEFTOVER_MS))
+      .map(file => file.delete({ ignoreNotFound: true })));
+  } catch (err) {
+    console.error('[friends] an old picture was not removed', err);
+  }
   return { photoURL };
 }
 
@@ -416,9 +438,8 @@ export const onUsernameClaimed = onDocumentCreated(
     const uid = event.data?.data().uid;
     if (typeof uid !== 'string') { return; }
     const db = admin.firestore();
-    // Retried or late: the name they have now, not the one that started this.
-    const username = (await userRef(db, uid).get()).data()?.username;
-    if (typeof username === 'string') { await tellFriends(db, uid, { username }); }
+    // Retried or late: friends get the name they have now, not the one that started this.
+    await tellFriends(db, uid);
   },
 );
 

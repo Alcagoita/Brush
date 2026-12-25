@@ -66,9 +66,11 @@ export async function createChallenge(params: CreateChallengeParams): Promise<st
   }
 
   // Build participants map — creator starts as accepted, others as pending.
+  // `displayName` is the username too: versions before 0.26 sort by it.
   const participantsMap: Record<string, ChallengeParticipant> = {
     [creatorUid]: {
       username:       creatorUsername,
+      displayName:    creatorUsername,
       status:         'accepted',
       completedCount: 0,
       won:            false,
@@ -77,6 +79,7 @@ export async function createChallenge(params: CreateChallengeParams): Promise<st
   for (const p of participants) {
     participantsMap[p.uid] = {
       username:       p.username,
+      displayName:    p.username,
       status:         'pending',
       completedCount: 0,
       won:            false,

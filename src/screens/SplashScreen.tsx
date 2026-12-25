@@ -434,7 +434,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         const trips = tripsResult.status === 'fulfilled' ? tripsResult.value : [];
         const mallSnapshot = mallSnapshotResult.status === 'fulfilled' ? mallSnapshotResult.value : null;
         setHomeLocation(userData?.home ?? null);
-        if (userData) { useOwnPhotoStore.getState().set(uid, userData.photoURL); }
+        if (userData) { useOwnPhotoStore.getState().seed(uid, userData.photoURL); }
 
         // Today already read its own list when the splash left early.
         if (!leftEarly && !cancelled) {

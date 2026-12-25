@@ -40,13 +40,17 @@ export function consumeTasksDirty(): boolean {
 // so it is told at once instead of on its next focus.
 type Listener = () => void;
 const listeners = new Set<Listener>();
+let _listsChanged = false;
 
+/** Told at once of a change that came before anyone listened (the splash). */
 export function onListsChanged(listener: Listener): () => void {
   listeners.add(listener);
+  if (_listsChanged) { _listsChanged = false; listener(); }
   return () => { listeners.delete(listener); };
 }
 
 export function tellListsChanged(): void {
+  _listsChanged = listeners.size === 0;
   listeners.forEach(listener => listener());
 }
 
@@ -70,4 +74,5 @@ export function consumePlacesDirty(): boolean {
 export function __resetTasksDirtyForTests(): void {
   _placesDirty = false;
   _dirty = false;
+  _listsChanged = false;
 }

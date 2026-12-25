@@ -6,12 +6,14 @@ jest.mock('@notifee/react-native', () => ({
   AndroidImportance: { HIGH: 4 },
 }));
 const mockDelete = jest.fn();
+const mockWaiting = jest.fn();
 let mockOnNext: (snap: unknown) => void = () => {};
 jest.mock('@react-native-firebase/firestore', () => ({
   getFirestore: jest.fn(() => ({})),
   collection: (_: unknown, ...path: string[]) => path.join('/'),
   doc: (parent: string, id: string) => `${parent}/${id}`,
   deleteDoc: (ref: string) => mockDelete(ref),
+  getDocFromServer: async (ref: string) => { const data = mockWaiting(ref); return { ref, exists: () => !!data, data: () => data }; },
   onSnapshot: (_: string, next: (snap: unknown) => void) => { mockOnNext = next; return jest.fn(); },
 }));
 let mockUid: string | undefined = 'me';
@@ -20,19 +22,21 @@ jest.mock('@react-native-firebase/auth/lib/modular', () => ({
 }));
 
 import { handleNoticePush, showNotice, subscribeToNotices } from '../../src/services/friendNotices';
-import { onListsChanged } from '../../src/services/taskMutationSignal';
+import { __resetTasksDirtyForTests, onListsChanged } from '../../src/services/taskMutationSignal';
 
-const push = { noticeId: 'invite_ana', uid: 'me', type: 'friend_invite', title: 'T', body: 'B', screen: 'SharedTaskInbox' };
+const push = { noticeId: 'invite_ana', uid: 'me', type: 'friend_invite', title: 'Old', body: 'Old', screen: 'SharedTaskInbox' };
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 beforeEach(() => {
   jest.clearAllMocks();
+  __resetTasksDirtyForTests();
   mockUid = 'me';
   mockDisplay.mockResolvedValue('');
   mockDelete.mockResolvedValue(undefined);
+  mockWaiting.mockReturnValue({ type: 'friend_invite', title: 'T', body: 'B', data: { screen: 'SharedTaskInbox' } });
 });
 
-it('a push shows the notice under its own id, then removes it', async () => {
+it('a push shows what waits in the mailbox, then removes it', async () => {
   await handleNoticePush(push);
   expect(mockDisplay).toHaveBeenCalledWith(expect.objectContaining({
     id: 'invite_ana', title: 'T', body: 'B', data: expect.objectContaining({ screen: 'SharedTaskInbox' }),
@@ -46,6 +50,32 @@ it.each([['another account', 'someone'], ['nobody signed in', undefined]])('show
   await handleNoticePush(push);
   expect(mockDisplay).not.toHaveBeenCalled();
   expect(mockDelete).not.toHaveBeenCalled();
+});
+
+it('a late push for a notice already shown shows nothing', async () => {
+  mockWaiting.mockReturnValue(undefined);
+  await handleNoticePush(push);
+  expect(mockDisplay).not.toHaveBeenCalled();
+  expect(mockDelete).not.toHaveBeenCalled();
+});
+
+it('Today reads again even when the notice cannot be shown', async () => {
+  const changed = jest.fn();
+  const stop = onListsChanged(changed);
+  mockDisplay.mockRejectedValueOnce(new Error('no'));
+  await expect(handleNoticePush(push)).rejects.toThrow('no');
+  stop();
+  expect(changed).toHaveBeenCalledTimes(1);
+  expect(mockDelete).not.toHaveBeenCalled();
+});
+
+it('a change that came before Today was there reaches it once', async () => {
+  await showNotice({ id: 'n', type: 'friend_task', title: 'T', body: 'B' });
+  const [first, second] = [jest.fn(), jest.fn()];
+  onListsChanged(first)();
+  onListsChanged(second)();
+  expect(first).toHaveBeenCalledTimes(1);
+  expect(second).not.toHaveBeenCalled();
 });
 
 it('ignores a push that is not a notice', async () => {

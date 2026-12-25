@@ -32,7 +32,7 @@ import {
 } from '../services/friends';
 import { showDialog } from '../services/dialog';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import type { FriendProfile } from '../types';
+import type { FriendProfile, Relation } from '../types';
 import { reportHandledError } from '../services/crashlytics';
 import { useToastStore } from '../store/toastStore';
 
@@ -56,14 +56,14 @@ export default function PublicProfileScreen() {
   const [message, setMessage] = useState('');
   const [busy,    setBusy]    = useState(false);
 
-  const load = useCallback(async (isCurrent: () => boolean = () => true) => {
+  const load = useCallback(async (isCurrent: () => boolean = () => true, onFail: (text: string) => void = setMessage) => {
     try {
       const found = await getProfile({ username }, wait => { if (isCurrent()) { setMessage(wait); } });
       if (isCurrent()) { setPerson(found); setMessage(''); }
     } catch (err) {
       const nobody = isNobody(err);
       if (!nobody) { reportHandledError('[PublicProfileScreen] profile failed', err); }
-      if (isCurrent()) { setMessage(nobody ? COPY.friends.nobody(handle) : friendsErrorMessage(err)); }
+      if (isCurrent()) { onFail(nobody ? COPY.friends.nobody(handle) : friendsErrorMessage(err)); }
     }
   }, [username, handle]);
 
@@ -89,6 +89,12 @@ export default function PublicProfileScreen() {
       setBusy(false);
     }
   };
+
+  /** The new relation shows at once; what else the profile holds is read again. */
+  const relate = (change: () => Promise<{ relation: Relation }>) => run(async () => {
+    const { relation } = await change();
+    setPerson(now => now && { ...now, relation });
+  }, () => load(undefined, toast));
 
   const ask = (title: string, body: string, verb: string, onYes: () => void) => showDialog({
     title, body, actions: [{ label: verb, kind: 'primary', onPress: onYes }, { label: COPY.friends.cancel }],
@@ -155,17 +161,17 @@ export default function PublicProfileScreen() {
             {person.relation === 'none' ? (
               <CardButton
                 label={COPY.friends.add} a11y={COPY.friends.addPersonA11y(handle)} filled busy={busy} style={styles.addBtn}
-                onPress={() => run(() => invite(person.uid, toast), () => load())}
+                onPress={() => relate(() => invite(person.uid, toast))}
               />
             ) : person.relation === 'invitedYou' ? (
               <View style={styles.answers}>
                 <CardButton
                   label={COPY.friends.accept} a11y={COPY.friends.acceptInviteA11y(handle)} filled busy={busy}
-                  onPress={() => run(() => answerInvite(person.uid, true, toast), () => load())}
+                  onPress={() => relate(() => answerInvite(person.uid, true, toast))}
                 />
                 <CardButton
                   label={COPY.friends.decline} a11y={COPY.friends.declineInviteA11y(handle)} busy={busy}
-                  onPress={() => run(() => answerInvite(person.uid, false, toast), () => load())}
+                  onPress={() => relate(() => answerInvite(person.uid, false, toast))}
                 />
               </View>
             ) : person.relation !== 'self' ? (
