@@ -13,6 +13,7 @@ import { tasksRef, taskRef, tripsRef, outingsRef, brushDayRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { dayState } from '../dayLive';
 import { addLocalDays, localDateISO, todayISO } from '../../utils/date';
+import { reportHandledError } from '../crashlytics';
 
 /** Tasks re-read and removed in one transaction. */
 const REMOVE_CHUNK = 20;
@@ -98,6 +99,6 @@ export async function tidyBrushedTasks(uid: string, today: string = todayISO()):
 
   // One each: an old task the rules refuse must not stop the rest.
   for (const { id } of todo.filter(t => t.plan && !t.plan.remove)) {
-    await tidy([id], false).catch(err => console.warn('[brushDays] task not counted', err));
+    await tidy([id], false).catch(err => reportHandledError('[brushDays] task not counted', err));
   }
 }

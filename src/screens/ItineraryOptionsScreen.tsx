@@ -38,6 +38,7 @@ import { createMallCounter, findMallOptions, type KnownMall } from '../services/
 import { useToastStore } from '../store/toastStore';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { Task } from '../types';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'ItineraryOptions'>;
 type Route = RouteProp<RootStackParamList, 'ItineraryOptions'>;
@@ -121,7 +122,7 @@ export default function ItineraryOptionsScreen() {
     const clearSweep = () => { if (mallSweep.current === sweep) { mallSweep.current = null; } };
     sweep.then(clearSweep, clearSweep);
     void sweep
-      .catch(() => false)
+      .catch(() => false) // reported where it ran (habitatCache.ts)
       .then(async searched => ({ searched, ...await countMalls(findMallOptions(coords, null)) }))
       .then(({ searched, malls, noneKnown, unanswered }) => {
         if (cancelled) { return; }
@@ -142,7 +143,7 @@ export default function ItineraryOptionsScreen() {
         setLocalAlternativeIndices(getLocalTripAlternativeCount(params.tasks, coords, params.farTaskIds));
         setLocalAlternativePosition(0);
       })
-      .catch(() => { if (!cancelled && requestId.current === currentRequest) { setPlan({ stops: [], excludedCount: params.tasks.length, totalDistanceMeters: 0 }); } })
+      .catch(err => { reportHandledError('[ItineraryOptionsScreen] planning failed', err); if (!cancelled && requestId.current === currentRequest) { setPlan({ stops: [], excludedCount: params.tasks.length, totalDistanceMeters: 0 }); } })
       .finally(() => { if (!cancelled && requestId.current === currentRequest) { setWalkingLoading(false); } });
     return () => {
       cancelled = true;
@@ -154,7 +155,8 @@ export default function ItineraryOptionsScreen() {
 
   const openCard = () => {
     if (!plan || plan.stops.length === 0 || !origin) { return; }
-    openMultiStopDirections(origin, plan.stops.map(s => s.place)).catch(() => {
+    openMultiStopDirections(origin, plan.stops.map(s => s.place)).catch(err => {
+      reportHandledError('[ItineraryOptionsScreen] opening maps failed', err);
       useToastStore.getState().showToast(COPY.itineraryOptionsScreen.mapsOpenFailed);
     });
   };
@@ -219,7 +221,8 @@ export default function ItineraryOptionsScreen() {
             setLocalAlternativePosition(0);
           }
         }
-      } catch {
+      } catch (err) {
+        reportHandledError('[ItineraryOptionsScreen] planning failed', err);
         if (requestId.current === currentRequest) {
           setPlan({ stops: [], excludedCount: tasksForRefresh.length, totalDistanceMeters: 0 });
         }
@@ -229,7 +232,7 @@ export default function ItineraryOptionsScreen() {
     })();
     const mallSearch = needsMallSearch
       ? (mallSweep.current ?? refreshMallsIfDue(origin.lat, origin.lng, ROUTE_MAX_RADIUS_M))
-        .catch(() => false)
+        .catch(() => false) // reported where it ran (habitatCache.ts)
         .then(async searched => {
           const answer = await mallCounter.current?.(findMallOptions(origin, null));
           if (answer && requestId.current === currentRequest) {

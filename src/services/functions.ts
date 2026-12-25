@@ -16,6 +16,7 @@ import { searchPlaceTypesCached } from './poiTypeCache';
 import { logPoiInferenceMiss } from './firestore';
 import { isCatalogPoiType, POI_GOOGLE_TYPES }  from '../types';
 import type { PoiType }      from '../types';
+import { reportHandledError } from './crashlytics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -121,15 +122,14 @@ export async function parseMessageToTask(text: string): Promise<ParseMessageOutp
       }
     }
   } catch (err) {
-    if (__DEV__) {
-      console.warn('[parseMessageToTask] searchPlaceTypes failed:', err);
-    }
+    reportHandledError('[parseMessageToTask] searchPlaceTypes failed', err);
   }
 
   const uid = getAuth().currentUser?.uid;
   if (uid) {
     // Best-effort logging only — failed telemetry must never block parsing.
-    void logPoiInferenceMiss(uid, trimmed).catch(() => {});
+    void logPoiInferenceMiss(uid, trimmed)
+      .catch(err => reportHandledError('[parseMessageToTask] saving a missed word failed', err));
   }
 
   return { title, suggestedPoi: null, suggestedTime, confidence: 'low' };

@@ -19,6 +19,7 @@ import {
   updateCategory,
 } from '../services/firestore';
 import { Category, CategoriesUiState } from '../types';
+import { reportHandledError } from '../services/crashlytics';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -87,7 +88,7 @@ export function useCategoriesScreen(uid: string): CategoriesScreenState {
       setCategoriesState({ status: 'success', categories: cats });
     } catch (err) {
       if (fetchSeq.current !== seq) { return; }
-      console.warn('[useCategoriesScreen] categories fetch error', err);
+      reportHandledError('[useCategoriesScreen] categories fetch error', err);
       setCategoriesState({
         status:  'error',
         message: 'Could not load categories. Check your connection.',
@@ -123,7 +124,7 @@ export function useCategoriesScreen(uid: string): CategoriesScreenState {
             setCategoriesState(prev => prev.status === 'success'
               ? { status: 'success', categories: prev.categories.filter(c => c.id !== cat.id) }
               : prev);
-            deleteCategory(uid, cat.id).catch(err => console.warn('[useCategoriesScreen] delete failed', err));
+            deleteCategory(uid, cat.id).catch(err => reportHandledError('[useCategoriesScreen] delete failed', err));
           },
         },
       ],
@@ -138,7 +139,7 @@ export function useCategoriesScreen(uid: string): CategoriesScreenState {
       setCategoriesState(prev => prev.status === 'success'
         ? { status: 'success', categories: sortByName(prev.categories.map(c => c.id === editingId ? { ...c, ...data } : c)) }
         : prev);
-      updateCategory(uid, editingId, data).catch(err => console.warn('[useCategoriesScreen] updateCategory failed', err));
+      updateCategory(uid, editingId, data).catch(err => reportHandledError('[useCategoriesScreen] updateCategory failed', err));
     } else {
       // ADD (KAN-582): the id is made on the phone, so this settles at once, offline too.
       addCategory(uid, data)
@@ -148,7 +149,7 @@ export function useCategoriesScreen(uid: string): CategoriesScreenState {
             : prev);
           setSheetVisible(false);
         })
-        .catch(err => console.warn('[useCategoriesScreen] addCategory failed', err));
+        .catch(err => reportHandledError('[useCategoriesScreen] addCategory failed', err));
     }
   }, [uid, editing]);
 

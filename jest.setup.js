@@ -48,6 +48,14 @@ jest.mock('@react-native-firebase/analytics', () => ({
   default: jest.fn(() => ({ logEvent: jest.fn(() => Promise.resolve()) })),
 }));
 
+// KAN-634: crashlytics.ts is imported by most services now.
+jest.mock('@react-native-firebase/crashlytics', () => ({
+  getCrashlytics: jest.fn(() => ({})),
+  log: jest.fn(),
+  recordError: jest.fn(),
+  setUserId: jest.fn(),
+}));
+
 // @react-native-firebase/functions registers a native event emitter as an
 // import side effect (before firebase.ts's own getFunctions() call ever
 // runs), so any test file that transitively imports placesFunctions.ts,

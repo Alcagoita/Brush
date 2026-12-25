@@ -35,6 +35,7 @@ import type { FollowEntry, Task } from '../types';
 import { COPY } from '../constants/copy';
 import { awaitWithNotice, isOffline } from '../services/connection';
 import { CheckIcon } from './AppIcon';
+import { reportHandledError } from '../services/crashlytics';
 
 export interface FriendPickerSheetProps {
   visible:         boolean;
@@ -68,7 +69,7 @@ export default function FriendPickerSheet({
     getFollowing(senderUid)
       .then(setFollowing)
       .catch(err => {
-        console.warn('[FriendPickerSheet] following error', err);
+        reportHandledError('[FriendPickerSheet] following error', err);
         setFollowingError(COPY.friendPicker.followingLoadError);
       })
       .finally(() => setLoadingFollowing(false));

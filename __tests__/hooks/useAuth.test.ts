@@ -12,7 +12,7 @@ jest.mock('@react-native-firebase/auth/lib/modular', () => ({
     return () => {};
   },
 }));
-jest.mock('../../src/services/crashlytics', () => ({ setCrashlyticsUser: jest.fn() }));
+jest.mock('../../src/services/crashlytics', () => ({ reportHandledError: jest.fn(), setCrashlyticsUser: jest.fn() }));
 
 import { inferPoiFromRules, registerLearnedKeyword } from '../../src/services/poiInference';
 import { TOKEN_WAIT_MS, useAuth } from '../../src/hooks/useAuth';

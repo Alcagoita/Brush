@@ -1,4 +1,5 @@
 import analytics from '@react-native-firebase/analytics';
+import { logBreadcrumb } from './crashlytics';
 
 export type AnalyticsEvent =
   | 'task_complete'
@@ -45,8 +46,10 @@ export type AnalyticsEvent =
 type EventParams = Record<string, string | number | boolean>;
 
 export function logTap(event: AnalyticsEvent, params?: EventParams): void {
+  // KAN-634: the trail before an error. The action's name only, never its details.
+  logBreadcrumb(`Action: ${event}`);
   try {
-    void analytics().logEvent(event, params).catch(() => {});
+    void analytics().logEvent(event, params).catch(() => {}); // a lost count is not a failure of the app
   } catch {
     // analytics must never break app flows
   }

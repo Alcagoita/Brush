@@ -9,6 +9,7 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
 import { useTheme } from '../theme';
 import { COPY } from '../constants/copy';
 import { radius, spacing } from '../theme/tokens';
+import { reportHandledError } from '../services/crashlytics';
 
 /**
  * The explicit resolver for a multi-task 20:00 notification. There are no
@@ -39,7 +40,8 @@ export default function EndOfDayHandoffScreen() {
           !!task && !task.done && task.scheduledDate === date,
         ));
       })
-      .catch(() => {
+      .catch(err => {
+        reportHandledError('[EndOfDayHandoff] load failed', err);
         if (mounted) { setLoadError(true); }
       })
       .finally(() => { if (mounted) { setLoading(false); } });
@@ -91,7 +93,7 @@ export default function EndOfDayHandoffScreen() {
               <View style={styles.actions}>
                 <Pressable
                   disabled={actingId === task.id}
-                  onPress={() => { act(task.id, 'forget').catch(() => {}); }}
+                  onPress={() => { act(task.id, 'forget').catch(err => reportHandledError('[EndOfDayHandoff] forget failed', err)); }}
                   style={[styles.button, { borderColor: palette.line }]}
                   accessibilityRole="button"
                   accessibilityLabel={COPY.datedTaskHandoff.forget}>
@@ -99,7 +101,7 @@ export default function EndOfDayHandoffScreen() {
                 </Pressable>
                 <Pressable
                   disabled={actingId === task.id}
-                  onPress={() => { act(task.id, 'tomorrow').catch(() => {}); }}
+                  onPress={() => { act(task.id, 'tomorrow').catch(err => reportHandledError('[EndOfDayHandoff] tomorrow failed', err)); }}
                   style={[styles.button, { backgroundColor: palette.text }]}
                   accessibilityRole="button"
                   accessibilityLabel={COPY.datedTaskHandoff.tomorrow}>

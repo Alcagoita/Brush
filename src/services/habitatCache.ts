@@ -67,6 +67,7 @@ import {
   type StoreSubtype,
 } from './storeSubtypes';
 import { listFinancialServiceKinds, type FinancialServiceKind } from './financialServiceKinds';
+import { reportHandledError } from './crashlytics';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -521,6 +522,7 @@ function normalizeCachedFinancialServiceKinds(value: string | null | undefined):
     );
     return validKinds.length > 0 ? [...new Set(validKinds)] : undefined;
   } catch {
+    // Unreadable: treated as not known.
     return undefined;
   }
 }
@@ -602,7 +604,7 @@ export function findExistingPlaceId(
     const match = findMatchingRow(getDb(), poiType, name, isGenericName, lat, lng);
     return match?.id ?? null;
   } catch (err) {
-    console.warn('[habitatCache] findExistingPlaceId failed', err);
+    reportHandledError('[habitatCache] findExistingPlaceId failed', err);
     return null;
   }
 }
@@ -798,7 +800,7 @@ function upsertPlaceInternal(candidate: PlaceCandidate, trip?: TripStamp): strin
     notifyHabitatWrite();
     return id;
   } catch (err) {
-    console.warn('[habitatCache] upsertPlace failed', err);
+    reportHandledError('[habitatCache] upsertPlace failed', err);
     return generateId();
   }
 }
@@ -1006,7 +1008,7 @@ export function queryHabitatCache(
       }
     }
   } catch (err) {
-    console.warn('[habitatCache] queryHabitatCache failed', err);
+    reportHandledError('[habitatCache] queryHabitatCache failed', err);
   }
 
   return result;
@@ -1051,7 +1053,7 @@ export function getHabitatPlaceById(id: string): NearbyPlace | null {
       closeMin:           row.close_min ?? null,
     };
   } catch (err) {
-    console.warn('[habitatCache] getHabitatPlaceById failed', err);
+    reportHandledError('[habitatCache] getHabitatPlaceById failed', err);
     return null;
   }
 }
@@ -1203,7 +1205,7 @@ async function sweepMalls(lat: number, lng: number, radiusMeters: number): Promi
     if (malls.length > 0) { enforceSizeBudget(); }
     return true;
   } catch (err) {
-    console.warn('[habitatCache] refreshMallsIfDue failed', err);
+    reportHandledError('[habitatCache] refreshMallsIfDue failed', err);
     return false;
   }
 }
@@ -1341,7 +1343,7 @@ export async function refreshHabitatCacheIfStale(
     // Skip the full-table COUNT(*) when nothing was actually written.
     if (didUpsert) { enforceSizeBudget(); }
   } catch (err) {
-    console.warn('[habitatCache] refreshHabitatCacheIfStale failed', err);
+    reportHandledError('[habitatCache] refreshHabitatCacheIfStale failed', err);
   }
 }
 
@@ -1358,7 +1360,7 @@ export function hasCachedPlaces(): boolean {
     const rows = getDb().getAllSync<{ one: number }>('SELECT 1 as one FROM habitat_places LIMIT 1');
     return rows.length > 0;
   } catch (err) {
-    console.warn('[habitatCache] hasCachedPlaces failed', err);
+    reportHandledError('[habitatCache] hasCachedPlaces failed', err);
     return false;
   }
 }
@@ -1413,7 +1415,7 @@ export function getCachedAreaName(
     }
     return best?.name ?? null;
   } catch (err) {
-    console.warn('[habitatCache] getCachedAreaName failed', err);
+    reportHandledError('[habitatCache] getCachedAreaName failed', err);
     return null;
   }
 }
@@ -1435,7 +1437,7 @@ export function hasCachedPlacesNear(
     // the real distance check before we claim anything.
     return rows.some(row => getDistanceMeters(lat, lng, row.lat, row.lng) <= radiusMeters);
   } catch (err) {
-    console.warn('[habitatCache] hasCachedPlacesNear failed', err);
+    reportHandledError('[habitatCache] hasCachedPlacesNear failed', err);
     return false;
   }
 }
@@ -1453,7 +1455,7 @@ export function getMostRecentHabitatUpdateAt(): number | null {
     );
     return maxTs ?? null;
   } catch (err) {
-    console.warn('[habitatCache] getMostRecentHabitatUpdateAt failed', err);
+    reportHandledError('[habitatCache] getMostRecentHabitatUpdateAt failed', err);
     return null;
   }
 }
@@ -1516,7 +1518,7 @@ export function enforceSizeBudget(): void {
       );
     }
   } catch (err) {
-    console.warn('[habitatCache] enforceSizeBudget failed', err);
+    reportHandledError('[habitatCache] enforceSizeBudget failed', err);
   }
 }
 
@@ -1536,7 +1538,7 @@ export function tripAreaOnPhone(cacheAreaId: string): boolean {
       'SELECT 1 AS one FROM habitat_place_areas WHERE cache_area_id = ? LIMIT 1', [cacheAreaId],
     ) != null;
   } catch (err) {
-    console.warn('[habitatCache] tripAreaOnPhone failed', err);
+    reportHandledError('[habitatCache] tripAreaOnPhone failed', err);
     return false;
   }
 }
@@ -1546,7 +1548,7 @@ export function deleteTripAreaPlaces(cacheAreaId: string): void {
     const database = getDb();
     database.withTransactionSync(() => removeArea(database, cacheAreaId));
   } catch (err) {
-    console.warn('[habitatCache] deleteTripAreaPlaces failed', err);
+    reportHandledError('[habitatCache] deleteTripAreaPlaces failed', err);
   }
 }
 
@@ -1560,7 +1562,7 @@ export function setAreaExpiry(cacheAreaId: string, expiresAt: number): boolean {
     });
     return true;
   } catch (err) {
-    console.warn('[habitatCache] setAreaExpiry failed', err);
+    reportHandledError('[habitatCache] setAreaExpiry failed', err);
     return false;
   }
 }
@@ -1582,7 +1584,7 @@ export function deleteExpiredTripPlaces(): void {
                            WHERE a.place_id = habitat_places.id AND a.cache_area_id = habitat_places.cache_area_id)`);
     });
   } catch (err) {
-    console.warn('[habitatCache] deleteExpiredTripPlaces failed', err);
+    reportHandledError('[habitatCache] deleteExpiredTripPlaces failed', err);
   }
 }
 
@@ -1594,7 +1596,7 @@ export function estimateHabitatAreaSizeBytes(): number {
     );
     return count * HABITAT_BYTES_PER_ROW;
   } catch (err) {
-    console.warn('[habitatCache] estimateHabitatAreaSizeBytes failed', err);
+    reportHandledError('[habitatCache] estimateHabitatAreaSizeBytes failed', err);
     return 0;
   }
 }

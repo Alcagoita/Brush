@@ -32,6 +32,7 @@ import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import type { Category } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { COPY } from '../constants/copy';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Places'>;
 
@@ -50,7 +51,7 @@ export default function PlacesScreen() {
   const [categories, setCategories] = useState<Category[]>([]);
   useEffect(() => {
     if (!uid) { return; }
-    getCategories(uid).then(setCategories).catch(err => console.warn('[PlacesScreen] categories failed', err));
+    getCategories(uid).then(setCategories).catch(err => reportHandledError('[PlacesScreen] categories failed', err));
   }, [uid]);
   const [tab, setTab] = useState<'places' | 'trips'>(route.params?.tab ?? 'places');
   const [teaching, setTeaching] = useState(false);

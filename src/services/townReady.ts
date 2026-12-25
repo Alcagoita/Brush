@@ -4,6 +4,7 @@
  * gets one silent message. Nothing is shown to the user by the message itself.
  */
 import { getMessaging, onMessage, subscribeToTopic, unsubscribeFromTopic } from '@react-native-firebase/messaging';
+import { reportHandledError } from './crashlytics';
 
 const topic = (placeId: string) => `town-${placeId}`;
 
@@ -11,13 +12,13 @@ const topic = (placeId: string) => `town-${placeId}`;
 export function watchTown(placeId: string): void {
   Promise.resolve()
     .then(() => subscribeToTopic(getMessaging(), topic(placeId)))
-    .catch(err => console.warn('[townReady] subscribe failed', err));
+    .catch(err => reportHandledError('[townReady] subscribe failed', err));
 }
 
 export function stopWatchingTown(placeId: string): void {
   Promise.resolve()
     .then(() => unsubscribeFromTopic(getMessaging(), topic(placeId)))
-    .catch(err => console.warn('[townReady] unsubscribe failed', err));
+    .catch(err => reportHandledError('[townReady] unsubscribe failed', err));
 }
 
 /** Calls `ready` when a town message arrives while the app is open. Returns the unsubscribe. */

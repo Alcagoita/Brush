@@ -23,6 +23,7 @@ export async function isOffline(): Promise<boolean> {
     const state = await NetInfo.fetch();
     return state.isConnected === false || state.isInternetReachable === false;
   } catch {
+    // Unknown counts as online.
     return false;
   }
 }

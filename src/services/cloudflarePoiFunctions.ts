@@ -12,6 +12,7 @@ import { Platform } from 'react-native';
 import { getAndroidId } from 'expo-application';
 import { poiApiGet, poiApiGetBinary, poiApiPost } from './poiApi';
 import type { PoiRecordSource } from './placeIdentity';
+import { reportHandledError } from './crashlytics';
 
 export interface CoverageResponse {
   status: 'none' | 'building' | 'ready';
@@ -189,7 +190,8 @@ function phoneId(): string | undefined {
   if (Platform.OS !== 'android') { return undefined; }
   try {
     return getAndroidId() || undefined;
-  } catch {
+  } catch (err) {
+    reportHandledError('[cloudflarePoiFunctions] no phone id', err);
     return undefined;
   }
 }

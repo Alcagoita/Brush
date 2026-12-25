@@ -19,6 +19,7 @@ import { notificationsRefused, turnOnNotifications } from '../services/notificat
 import { isNotifNearbyEnabled } from '../services/proximity';
 import type { FirstSessionState } from './useTodayScreen/useFirstSessionGate';
 import { useNotificationsAllowed } from './useNotificationsAllowed';
+import { reportHandledError } from '../services/crashlytics';
 
 export interface NotificationRow {
   accept: () => void;
@@ -48,7 +49,7 @@ export function useNotificationRow({ uid, firstSession, today, locationAllowed, 
         if (saidNoBefore) { writePrompt(key, true); }
         setDeclined(saidNoBefore);
       })
-      .catch(err => console.warn('[useNotificationRow] read failed', err));
+      .catch(err => reportHandledError('[useNotificationRow] read failed', err));
     return () => { cancelled = true; };
   }, [uid, allowed, declined, key]);
 
@@ -56,7 +57,7 @@ export function useNotificationRow({ uid, firstSession, today, locationAllowed, 
     setDeclined(true);
     writePrompt(key, true);
     if (uid) {
-      setNotificationRowDeclined(uid).catch(err => console.warn('[useNotificationRow] save failed', err));
+      setNotificationRowDeclined(uid).catch(err => reportHandledError('[useNotificationRow] save failed', err));
     }
   }, [uid, key]);
 
@@ -65,7 +66,7 @@ export function useNotificationRow({ uid, firstSession, today, locationAllowed, 
       .then(on => {
         if (!on && notificationsRefused()) { decline(); }
       })
-      .catch(err => console.warn('[useNotificationRow] turning on failed', err));
+      .catch(err => reportHandledError('[useNotificationRow] turning on failed', err));
   }, [decline]);
 
   const { known, firstDay } = firstSession;

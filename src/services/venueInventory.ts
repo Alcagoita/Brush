@@ -42,6 +42,7 @@ import { poiApiGet, PoiApiError } from './poiApi';
 import { getDistanceMeters, insideRings } from './geoDistance';
 import { getWifiOnlyDownloads, HABITAT_RADIUS_M } from './habitatCache';
 import { searchTypesFor } from '../types';
+import { reportHandledError } from './crashlytics';
 
 // ─── Wire shapes ──────────────────────────────────────────────────────────────
 
@@ -177,7 +178,7 @@ export function getVenueInventory(venueId: string): VenueInventoryMeta | null {
       complete: row.complete === 1, downloadedAt: row.downloaded_at, checkedAt: row.checked_at,
     };
   } catch (err) {
-    console.warn('[venueInventory] getVenueInventory failed', err);
+    reportHandledError('[venueInventory] getVenueInventory failed', err);
     return null;
   }
 }
@@ -198,7 +199,7 @@ export function subscribeVenueInventory(listener: () => void): () => void {
 
 function notifyChanged(): void {
   for (const listener of [...listeners]) {
-    try { listener(); } catch (err) { console.warn('[venueInventory] listener failed', err); }
+    try { listener(); } catch (err) { reportHandledError('[venueInventory] listener failed', err); }
   }
 }
 
@@ -215,7 +216,7 @@ export function listStoredVenues(): Venue[] {
       rings: JSON.parse(row.rings_json) as Ring[],
     }));
   } catch (err) {
-    console.warn('[venueInventory] listStoredVenues failed', err);
+    reportHandledError('[venueInventory] listStoredVenues failed', err);
     return [];
   }
 }
@@ -344,7 +345,7 @@ export function searchVenueUnits(
     const floorRank = (floor: string | null) => (floor == null || floor === '' ? Infinity : Number(floor));
     return units.sort((a, b) => floorRank(a.floor) - floorRank(b.floor) || a.name.localeCompare(b.name));
   } catch (err) {
-    console.warn('[venueInventory] searchVenueUnits failed', err);
+    reportHandledError('[venueInventory] searchVenueUnits failed', err);
     onUnanswered?.();
     return [];
   }
@@ -398,6 +399,7 @@ async function downloadAllowed(): Promise<boolean> {
     if (getWifiOnlyDownloads() && state.type != null && state.type !== 'wifi') { return false; }
     return true;
   } catch {
+    // Unknown connection counts as allowed.
     return true;
   }
 }
@@ -436,12 +438,12 @@ export function refreshVenueInventoriesIfDue(lat: number, lng: number, now = Dat
           // never retry-harder (CLAUDE.md): the rest wait for the next tick.
           // Anything else (a dropped connection) doesn't stop the others.
           // Never which one: a centre near the user says roughly where they are (KAN-669).
-          console.warn('[venueInventory] venue refresh failed', err);
+          reportHandledError('[venueInventory] venue refresh failed', err);
           if (err instanceof PoiApiError && err.status === 429) { return; }
         }
       }
     } catch (err) {
-      console.warn('[venueInventory] refresh failed', err);
+      reportHandledError('[venueInventory] refresh failed', err);
     } finally {
       inFlight = null;
     }
@@ -467,7 +469,7 @@ export function downloadVenueAt(lat: number, lng: number, now = Date.now()): Pro
       if (!venue || getVenueInventory(venue.id)?.complete) { return; }
       await refreshOne(venue, now);
     } catch (err) {
-      console.warn('[venueInventory] downloadVenueAt failed', err);
+      reportHandledError('[venueInventory] downloadVenueAt failed', err);
     } finally {
       insideInFlight = null;
     }

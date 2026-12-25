@@ -23,6 +23,7 @@ jest.mock('../src/hooks/useFCM', () => ({
 jest.mock('../src/services/crashlytics', () => ({
   setCrashlyticsUser: jest.fn(),
   logBreadcrumb:      jest.fn(),
+  reportHandledError: jest.fn(),
 }));
 
 // Mock the entire navigator so no screen-level Firebase calls happen.

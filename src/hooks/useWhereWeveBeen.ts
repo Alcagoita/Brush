@@ -16,6 +16,7 @@ import { forgetTrip as forgetTripAction } from '../services/tripActions';
 import { isPastMemorableTrip } from '../utils/contextChip';
 import { todayISO } from '../utils/date';
 import type { Trip } from '../types';
+import { reportHandledError } from '../services/crashlytics';
 
 export interface TripYearGroup {
   year: string;
@@ -68,7 +69,7 @@ export function useWhereWeveBeen(): WhereWeveBeenState {
       setTrips(fetched.filter(t => isPastMemorableTrip(t, today)));
     } catch (err) {
       if (uidRef.current !== uid) { return; }
-      console.warn('[useWhereWeveBeen] refresh failed', err);
+      reportHandledError('[useWhereWeveBeen] refresh failed', err);
     } finally {
       if (uidRef.current === uid) { setLoading(false); }
     }
@@ -82,7 +83,7 @@ export function useWhereWeveBeen(): WhereWeveBeenState {
       await forgetTripAction(uid, trip);
       setTrips(prev => prev.filter(t => t.id !== trip.id));
     } catch (err) {
-      console.warn('[useWhereWeveBeen] forgetTrip failed', err);
+      reportHandledError('[useWhereWeveBeen] forgetTrip failed', err);
     }
   }, [uid]);
 

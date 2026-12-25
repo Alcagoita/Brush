@@ -13,6 +13,7 @@ import { getTrips, deleteTrip as deleteTripDoc } from '../services/firestore';
 import { estimateHabitatAreaSizeBytes, deleteTripAreaPlaces } from '../services/habitatCache';
 import { retryTripAreaDownload } from '../services/tripAreaLearning';
 import type { Trip } from '../types';
+import { reportHandledError } from '../services/crashlytics';
 
 export interface PlacesIKnowState {
   loading: boolean;
@@ -45,7 +46,7 @@ export function usePlacesIKnow(): PlacesIKnowState {
       setTrips(fetchedTrips.filter(t => t.expiresAt > now));
       setHabitatSizeBytes(estimateHabitatAreaSizeBytes());
     } catch (err) {
-      console.warn('[usePlacesIKnow] refresh failed', err);
+      reportHandledError('[usePlacesIKnow] refresh failed', err);
     } finally {
       setLoading(false);
     }
@@ -61,7 +62,7 @@ export function usePlacesIKnow(): PlacesIKnowState {
       await retryTripAreaDownload(uid, trip);
       await refresh();
     } catch (err) {
-      console.warn('[usePlacesIKnow] refreshTrip failed', err);
+      reportHandledError('[usePlacesIKnow] refreshTrip failed', err);
     } finally {
       setRefreshingTripId(null);
     }
@@ -75,7 +76,7 @@ export function usePlacesIKnow(): PlacesIKnowState {
     try {
       await deleteTripDoc(uid, trip.id);
     } catch (err) {
-      console.warn('[usePlacesIKnow] deleteTrip failed', err);
+      reportHandledError('[usePlacesIKnow] deleteTrip failed', err);
     }
   }, [uid]);
 

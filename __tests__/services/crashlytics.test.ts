@@ -11,6 +11,7 @@
 import {
   logBreadcrumb,
   recordError,
+  reportHandledError,
   setCrashlyticsUser,
 } from '../../src/services/crashlytics';
 
@@ -119,5 +120,87 @@ describe('logBreadcrumb', () => {
       throw new Error('SDK unavailable');
     });
     expect(() => logBreadcrumb('user opened settings')).not.toThrow();
+  });
+});
+
+// ── reportHandledError (KAN-634) ──────────────────────────────────────────────
+
+describe('reportHandledError', () => {
+  let warn: jest.SpyInstance;
+  beforeEach(() => { warn = jest.spyOn(console, 'warn').mockImplementation(() => {}); });
+  afterEach(() => warn.mockRestore());
+
+  const coded = (code: string, message = 'x') => Object.assign(new Error(message), { code });
+  const reported = () => mockRecordError.mock.calls.map(([, error, where]) => ({ error: error as Error, where }));
+
+  it('reports where it failed and the code', () => {
+    reportHandledError('[tasks] add sync failed', coded('firestore/permission-denied'));
+    const [{ error, where }] = reported();
+    expect(where).toBe('[tasks] add sync failed');
+    expect(error.message).toBe('[tasks] add sync failed: firestore/permission-denied');
+  });
+
+  it('uses the HTTP status of a refused request', () => {
+    reportHandledError('[poiApi] /poi/nearby refused', Object.assign(new Error('x'), { status: 401 }));
+    expect(reported()[0].error.message).toBe('[poiApi] /poi/nearby refused: 401');
+  });
+
+  it('never sends the original message, even from the stack', () => {
+    const secret = 'Buy pills at 38.72,-9.14\n    at users/abc123/tasks/buy-pills for ana@example.com';
+    const error = coded('firestore/unknown', secret);
+    error.stack = `Error: ${secret}\n    at saveTask (address at index.android.bundle:1:2345)\n    at async run (tasks.ts:10:4)`;
+    reportHandledError('[privacy]', error);
+
+    const sent = reported()[0].error;
+    expect(sent).not.toBe(error);
+    expect(`${sent.message}${sent.stack}`).not.toMatch(/pills|38\.72|abc123|example\.com/);
+    expect(sent.stack).toBe(
+      'Error: [privacy]: firestore/unknown\n    at saveTask (address at index.android.bundle:1:2345)\n    at async run (tasks.ts:10:4)',
+    );
+  });
+
+  it('drops a code that is not a plain code', () => {
+    reportHandledError('[odd code]', coded('ana@example.com wrote this'));
+    expect(reported()[0].error.message).toBe('[odd code]: unknown');
+  });
+
+  it.each([
+    ['no network, Firestore', coded('firestore/unavailable')],
+    ['no network, a callable', coded('functions/deadline-exceeded')],
+    ['no network, sign-in', coded('auth/network-request-failed')],
+    ['no network, fetch', new TypeError('Network request failed')],
+    ['a timeout', Object.assign(new Error('Aborted'), { name: 'AbortError' })],
+    ['our own limit on a slow connection', new Error('tasks fetch timed out')],
+    ['calendar access refused by the user', coded('PERMISSION_DENIED')],
+    ['an online-only action', Object.assign(new Error('needs_connection'), { name: 'NeedsConnectionError' })],
+    ['a cancelled Google sign-in', coded('SIGN_IN_CANCELLED')],
+    ['a cancelled Google sign-in on Android', coded('12501')],
+    ['a wrong password', coded('auth/wrong-password')],
+    ['location off, its code renamed by the release build', coded('ERR_A1', 'Location is unavailable. Make sure that location services are enabled')],
+  ])('does not report %s', (_what, error) => {
+    reportHandledError('[expected]', error);
+    expect(warn).toHaveBeenCalledWith('[expected]', error);
+    expect(mockRecordError).not.toHaveBeenCalled();
+  });
+
+  it('reports a repeating failure once, and another code of it again', () => {
+    reportHandledError('[repeat]', coded('a/one'));
+    reportHandledError('[repeat]', coded('a/one'));
+    reportHandledError('[repeat]', coded('a/two'));
+    expect(reported().map(r => r.error.message)).toEqual(['[repeat]: a/one', '[repeat]: a/two']);
+  });
+
+  it('reports one error once when it is caught again further up', () => {
+    const error = coded('a/shared');
+    reportHandledError('[below]', error);
+    reportHandledError('[above]', error);
+    expect(reported()).toHaveLength(1);
+  });
+
+  it('takes anything thrown, and never throws', () => {
+    mockRecordError.mockImplementationOnce(() => { throw new Error('sdk'); });
+    expect(() => reportHandledError('[sdk down]', coded('a/b'))).not.toThrow();
+    expect(() => reportHandledError('[nothing]', undefined)).not.toThrow();
+    expect(() => reportHandledError('[text]', 'plain words')).not.toThrow();
   });
 });

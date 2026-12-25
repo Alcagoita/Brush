@@ -14,7 +14,7 @@ import notifee, { EventType } from '@notifee/react-native';
 import { useAuth } from './src/hooks/useAuth';
 import { useFCM } from './src/hooks/useFCM';
 import { showForegroundMessage } from './src/services/foregroundMessage';
-import { logBreadcrumb } from './src/services/crashlytics';
+import { logBreadcrumb, reportHandledError } from './src/services/crashlytics';
 import LoginScreen from './src/screens/LoginScreen';
 import UsernameSetupScreen from './src/screens/UsernameSetupScreen';
 import OnboardingScreen from './src/screens/OnboardingScreen';
@@ -23,7 +23,7 @@ import ErrorBoundary from './src/components/ErrorBoundary';
 import { ensureAppCheckInitialized } from './src/services/appCheck';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import AppNavigator from './src/navigation/AppNavigator';
-import { navigationRef, navigateTo } from './src/navigation/navigationRef';
+import { navigationRef, navigateTo, logScreen } from './src/navigation/navigationRef';
 import type { RootStackParamList } from './src/navigation/AppNavigator';
 import { loadLearnedKeywords, getUser, getSavedUser, markLastOpenedAt, backfillUserDocument } from './src/services/firestore';
 import SplashScreen from './src/screens/SplashScreen';
@@ -72,6 +72,7 @@ function notificationTaskIds(data: Record<string, unknown>): string[] {
     const parsed = JSON.parse(String(data.taskIds ?? '[]'));
     return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
   } catch {
+    // Not a list this build wrote.
     return [];
   }
 }
@@ -110,7 +111,7 @@ function AppShell() {
   // Splash only runs on boot. Restore the dictionary on later sign-ins too.
   useEffect(() => {
     if (activeUid) {
-      loadLearnedKeywords(activeUid).catch(err => console.warn('[App] loadLearnedKeywords failed', err));
+      loadLearnedKeywords(activeUid).catch(err => reportHandledError('[App] loadLearnedKeywords failed', err));
     }
   }, [activeUid]);
   const { palette, dark } = useTheme();
@@ -171,7 +172,7 @@ function AppShell() {
         setHasUsername(true);
         setOnboardingDone(true);
       })
-      .catch(() => {});
+      .catch(err => reportHandledError('[App] saved profile read failed', err));
     getUser(displayUser.uid)
       .then(userData => {
         serverAnswered = true;
@@ -180,7 +181,8 @@ function AppShell() {
           setOnboardingDone(!!userData?.onboardingDone);
         }
       })
-      .catch(() => {
+      .catch(err => {
+        reportHandledError('[App] profile read failed', err);
         if (!cancelled) { setHasUsername(false); setOnboardingDone(false); }
       });
     return () => { cancelled = true; };
@@ -189,7 +191,7 @@ function AppShell() {
   useEffect(() => {
     if (!displayUser) { return; }
     backfillUserDocument(displayUser.uid, displayUser.email ?? null, displayUser.displayName ?? null).catch(err =>
-      console.warn('[App] backfillUserDocument failed (non-critical)', err),
+      reportHandledError('[App] backfillUserDocument failed (non-critical)', err),
     );
   }, [displayUser]);
 
@@ -222,7 +224,7 @@ function AppShell() {
           android: { channelId: 'social', importance: AppAndroidImportance.HIGH, pressAction: { id: 'default' } },
         });
       } catch (e) {
-        console.warn('[AppShell] social notification failed', e);
+        reportHandledError('[AppShell] social notification failed', e);
       }
     });
   }, [displayUser]);
@@ -267,12 +269,12 @@ function AppShell() {
       const data = detail.notification?.data ?? {};
       if (type === EventType.ACTION_PRESS) {
         handleHighAccuracyAction(detail.pressAction?.id, data.uid, displayUser?.uid)
-          .catch(err => console.warn('[App] high accuracy action failed', err));
+          .catch(err => reportHandledError('[App] high accuracy action failed', err));
         // "Already done" on a nearby alert (KAN-648).
         if (detail.pressAction?.id === ACTION_MARK_DONE && data.taskId && displayUser &&
             (!data.uid || data.uid === displayUser.uid)) {
           brushFromNotification(displayUser.uid, data.taskId as string, detail.notification?.id)
-            .catch(err => console.warn('[App] mark-done action failed', err));
+            .catch(err => reportHandledError('[App] mark-done action failed', err));
         }
         if (
           displayUser &&
@@ -282,7 +284,7 @@ function AppShell() {
           handleDatedTaskAction(
             detail.pressAction?.id,
             data as Record<string, unknown>,
-          ).catch(err => console.warn('[App] dated task action failed', err));
+          ).catch(err => reportHandledError('[App] dated task action failed', err));
         }
         return;
       }
@@ -308,7 +310,7 @@ function AppShell() {
   // Idempotent — safe to call on every launch.
   useEffect(() => {
     registerNotificationCategories().catch(err =>
-      console.warn('[App] registerNotificationCategories failed', err),
+      reportHandledError('[App] registerNotificationCategories failed', err),
     );
   }, []);
 
@@ -317,7 +319,7 @@ function AppShell() {
   // keeps firing after the channels were cut. Idempotent, best-effort.
   useEffect(() => {
     cancelRetiredNotifications().catch(err =>
-      console.warn('[App] cancelRetiredNotifications failed', err),
+      reportHandledError('[App] cancelRetiredNotifications failed', err),
     );
   }, []);
 
@@ -340,7 +342,7 @@ function AppShell() {
             : undefined;
         setTimeout(() => navigateTo(screen, params as any), 300);
       }
-    });
+    }).catch(err => reportHandledError('[App] opening from a notification failed', err));
   }, []);
 
   // Stamp lastOpenedAt on every foreground event (KAN-124 dependency).
@@ -356,7 +358,7 @@ function AppShell() {
       const now = Date.now();
       if (now - lastOpenedStampRef.current < 10_000) { return; }
       lastOpenedStampRef.current = now;
-      markLastOpenedAt(uid).catch(() => {});
+      markLastOpenedAt(uid).catch(err => reportHandledError('[App] last opened save failed', err));
     };
     stamp();
     const sub = AppState.addEventListener('change', state => {
@@ -428,7 +430,12 @@ function AppShell() {
               onComplete={() => setOnboardingDone(true)}
             />
           ) : (
-            <NavigationContainer key={displayUser.uid} ref={navigationRef} linking={LINKING_CONFIG}>
+            <NavigationContainer
+              key={displayUser.uid}
+              ref={navigationRef}
+              linking={LINKING_CONFIG}
+              onReady={logScreen}
+              onStateChange={logScreen}>
               <AppNavigator />
             </NavigationContainer>
           )
@@ -445,7 +452,7 @@ export default function App() {
   useEffect(() => {
     ensureAppCheckInitialized()
       .catch(error => {
-        console.warn('[AppCheck] initialization failed', error);
+        reportHandledError('[AppCheck] initialization failed', error);
       });
   }, []);
 

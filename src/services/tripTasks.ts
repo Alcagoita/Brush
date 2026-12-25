@@ -18,6 +18,7 @@ import { getDistanceMeters } from './geoDistance';
 import { HOME_RADIUS_M } from './home';
 import { markTasksDirty } from './taskMutationSignal';
 import { addLocalDays, todayISO } from '../utils/date';
+import { reportHandledError } from './crashlytics';
 
 /** The trip's tasks still waiting, oldest first. The brushed ones are its history. */
 export async function getTripThings(uid: string, tripId: string): Promise<Task[]> {
@@ -118,7 +119,7 @@ export async function reconcileTripTasks(uid: string, today: string = todayISO()
       });
       if (applied) { changed += 1; }
     } catch (err) {
-      console.warn('[tripTasks] could not check a trip task; keeping it', err);
+      reportHandledError('[tripTasks] could not check a trip task; keeping it', err);
     }
   }
   if (changed > 0) { markTasksDirty(); }

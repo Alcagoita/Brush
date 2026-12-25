@@ -16,6 +16,7 @@ import { distanceFromHome } from '../services/home';
 import { UNPLANNED_AREA_M, unplannedBlocked, unplannedDates, unplannedFind, type BrushSpot } from '../services/unplannedDay';
 import { readPrompt, writePrompt } from '../services/dayPrompts';
 import { addLocalDays } from '../utils/date';
+import { reportHandledError } from '../services/crashlytics';
 
 /** Per user: two people signing in on one phone never share it. */
 const promptKey = (uid: string) => `unplanned:${uid}`;
@@ -99,7 +100,7 @@ export function useUnplannedDay(
             found.taskIds,
           );
           saved.catch(err => {
-            console.warn('[useUnplannedDay] save failed', err);
+            reportHandledError('[useUnplannedDay] save failed', err);
             // The server refused it, so it was never made: it must not hold
             // the 30 days.
             if (promptRef.current.last?.id === outing.id) { save({ ...promptRef.current, last: undefined }); }
@@ -109,7 +110,7 @@ export function useUnplannedDay(
           return;
         }
       } catch (err) {
-        console.warn('[useUnplannedDay] look failed', err);
+        reportHandledError('[useUnplannedDay] look failed', err);
       } finally {
         looking.current = false;
       }

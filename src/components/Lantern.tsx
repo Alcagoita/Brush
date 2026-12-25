@@ -59,6 +59,7 @@ import {
   SuitcaseIcon,
 } from './AppIcon';
 import type { IconProps } from './AppIcon/shared';
+import { reportHandledError } from '../services/crashlytics';
 
 const AnimatedPressable = Animated.createAnimatedComponent(Pressable);
 
@@ -351,7 +352,7 @@ export default function Lantern({
 
   useEffect(() => {
     if (reduceMotionOverride != null) { return; }
-    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(() => {});
+    AccessibilityInfo.isReduceMotionEnabled().then(setReduceMotion).catch(err => reportHandledError('[Lantern] reduce motion check failed', err));
     const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', setReduceMotion);
     return () => sub.remove();
   }, [reduceMotionOverride]);

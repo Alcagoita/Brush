@@ -29,6 +29,7 @@ import { ensureCurrentDay, getUser } from '../services/firestore';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { Task } from '../types';
 import { COPY } from '../constants/copy';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav   = NativeStackNavigationProp<RootStackParamList, 'ShareToDo'>;
 type Route = RouteProp<RootStackParamList, 'ShareToDo'>;
@@ -53,7 +54,9 @@ export default function ShareToDoScreen() {
   // Load current user's username once
   useEffect(() => {
     if (!uid) { return; }
-    getUser(uid).then(u => setSenderUsername(u?.username ?? ''));
+    getUser(uid)
+      .then(u => setSenderUsername(u?.username ?? ''))
+      .catch(err => reportHandledError('[ShareToDoScreen] username failed', err));
   }, [uid]);
 
   // Load every task that is currently active. An undated task stays active;
@@ -63,7 +66,7 @@ export default function ShareToDoScreen() {
     ensureCurrentDay(uid)
       // KAN-646: the list carries today's brushed tasks too; only open ones are shared.
       .then(({ tasks: activeTasks }) => setTasks(activeTasks.filter(t => !t.done)))
-      .catch(() => {})
+      .catch(err => reportHandledError('[ShareToDoScreen] tasks failed', err))
       .finally(() => setLoading(false));
   }, [uid]);
 

@@ -27,6 +27,7 @@ import type { TripRadiusPreset } from '../types';
 import { useToastStore } from '../store/toastStore';
 import { COPY } from '../constants/copy';
 import type { Trip } from '../types';
+import { reportHandledError } from '../services/crashlytics';
 
 export type TripPlannerStep = 'destination' | 'dates' | 'radius' | 'downloading';
 
@@ -164,7 +165,7 @@ export function useTripPlanner(
       setSearching(true);
       searchDestinationAutocomplete(query)
         .then(setSuggestions)
-        .catch(err => console.warn('[useTripPlanner] searchDestinationAutocomplete failed', err))
+        .catch(err => reportHandledError('[useTripPlanner] searchDestinationAutocomplete failed', err))
         .finally(() => setSearching(false));
     }, AUTOCOMPLETE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
@@ -200,7 +201,7 @@ export function useTripPlanner(
         setStep(editInitialStep);
       })
       .catch(err => {
-        console.warn('[useTripPlanner] getTrip failed', err);
+        reportHandledError('[useTripPlanner] getTrip failed', err);
         if (cancelled) { return; }
         setError(COPY.tripPlanner.downloadErrorToast);
         useToastStore.getState().showToast(COPY.tripPlanner.downloadErrorToast);
@@ -293,7 +294,7 @@ export function useTripPlanner(
         useToastStore.getState().showToast(COPY.tripPlanner.editRadiusSuccessToast(editingTrip.destination));
         onDone();
       } catch (err) {
-        console.warn('[useTripPlanner] edit failed', err);
+        reportHandledError('[useTripPlanner] edit failed', err);
         setError(COPY.tripPlanner.downloadErrorToast);
         setStep(editInitialStep ?? 'radius');
       }
@@ -329,7 +330,7 @@ export function useTripPlanner(
         endDate,
       });
     } catch (err) {
-      console.warn('[useTripPlanner] download could not start', err);
+      reportHandledError('[useTripPlanner] download could not start', err);
       setError(COPY.tripPlanner.downloadErrorToast);
       setStep('radius');
       return;
@@ -353,7 +354,7 @@ export function useTripPlanner(
       // trip document nothing would ever surface or clean it up, so it is
       // dropped as soon as it ends.
       cancelTripAreaDownload(cacheAreaId);
-      console.warn('[useTripPlanner] trip could not be saved', err);
+      reportHandledError('[useTripPlanner] trip could not be saved', err);
       setError(COPY.tripPlanner.downloadErrorToast);
       setStep('radius');
       return;

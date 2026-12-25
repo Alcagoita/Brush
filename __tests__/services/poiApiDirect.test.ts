@@ -238,6 +238,16 @@ describe('direct POI API transport', () => {
     }
   });
 
+  it('reports a refusal by route and status, with no place in it (KAN-634)', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const { recordError } = jest.requireMock('@react-native-firebase/crashlytics') as { recordError: jest.Mock };
+    recordError.mockClear();
+    mockFetch.mockResolvedValue(jsonResponse({ error: "place 'strada/outlet' is not ready" }, 409));
+    await expect(cloudflareExportProxy('strada/outlet')).rejects.toMatchObject({ status: 409 });
+    expect(recordError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ message: '[poiApi] /export/:id refused: 409' }), '[poiApi] /export/:id refused');
+    expect(recordError.mock.calls[0][1].stack).not.toContain('strada');
+  });
+
   it.each(['/venues', '/poi/nearby', '/malls/known'])('names %s as it is when it fails', async route => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockFetch.mockResolvedValue(jsonResponse({ error: 'bad request' }, 400));

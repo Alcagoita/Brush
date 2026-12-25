@@ -13,6 +13,7 @@ import { authService } from './firebase';
 import { getAchievementsFromServer } from './firestore/points';
 import { buildAchievementCatalogue } from '../components/AchievementTile';
 import { COPY } from '../constants/copy';
+import { reportHandledError } from './crashlytics';
 
 /** How many times each achievement was earned, as last shown on this phone. */
 type Shown = Record<string, number>;
@@ -95,6 +96,6 @@ export function syncAchievements(uid: string): Promise<void> {
   last = last
     .then(() => run(uid))
     // Offline is the usual reason: the next start or return compares again.
-    .catch(err => console.warn('[achievementSync] not compared this time', err));
+    .catch(err => reportHandledError('[achievementSync] not compared this time', err));
   return last;
 }

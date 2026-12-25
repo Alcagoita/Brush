@@ -11,6 +11,7 @@ import { outingRef, outingsRef, taskRef, tasksRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { countBeforeDelete, normalizeLegacyTaskPoi } from './tasks';
 import { markTasksDirty } from '../taskMutationSignal';
+import { reportHandledError } from '../crashlytics';
 
 export type NewOuting = Omit<Outing, 'id' | 'createdAt' | 'arrivedAt' | 'endedAt' | 'unplanned' | 'nearPlaces' | 'keepsakesAnswered' | 'leisureDismissed' | 'lastSeenAt'>;
 
@@ -32,7 +33,7 @@ export interface OutingWrite {
 function commitLocally(batch: ReturnType<typeof writeBatch>, what: string, touchesTasks: boolean): Promise<void> {
   const saved = batch.commit();
   saved.catch(error => {
-    console.warn(`[outings] ${what} sync failed`, error);
+    reportHandledError(`[outings] ${what} sync failed`, error);
     if (touchesTasks) { markTasksDirty(); }
   });
   return saved;
@@ -221,6 +222,7 @@ async function openLineIds(uid: string, outingId: string): Promise<string[]> {
  * not hold is sent back by `releaseOpenLines` when the ended day is read.
  */
 export async function endOuting(uid: string, outingId: string): Promise<OutingWrite> {
+  // Not on the phone: see above, the lines go back when the day is read.
   const open = await openLineIds(uid, outingId).catch(() => [] as string[]);
   const batch = writeBatch(getFirestore());
   batch.update(outingRef(uid, outingId), { endedAt: Timestamp.now() });

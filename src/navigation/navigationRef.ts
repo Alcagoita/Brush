@@ -15,6 +15,7 @@
 
 import { createNavigationContainerRef } from '@react-navigation/native';
 import type { RootStackParamList } from './AppNavigator';
+import { logBreadcrumb } from '../services/crashlytics';
 
 export const navigationRef = createNavigationContainerRef<RootStackParamList>();
 
@@ -43,4 +44,15 @@ export function navigateTo<RouteName extends keyof RootStackParamList>(
     type NavigateFn = (screen: RouteName, params?: RootStackParamList[RouteName]) => void;
     (navigationRef.navigate as NavigateFn)(args[0], args[1]);
   }
+}
+
+let loggedScreen: string | undefined;
+
+/** KAN-634: the trail before an error. The screen's name only, never what it was opened with. */
+export function logScreen(): void {
+  const name = navigationRef.getCurrentRoute()?.name;
+  // Also called when a screen's params change.
+  if (!name || name === loggedScreen) { return; }
+  loggedScreen = name;
+  logBreadcrumb(`Screen: ${name}`);
 }

@@ -44,6 +44,7 @@ import type { SharedTask, InboxEntry } from '../types';
 import { COPY } from '../constants/copy';
 import { connectionMessage, onlineOnly } from '../services/connection';
 import { useToastStore } from '../store/toastStore';
+import { reportHandledError } from '../services/crashlytics';
 
 /** KAN-584: the line shown while an action waits for an answer. */
 function showWaiting(message: string): void {
@@ -92,7 +93,7 @@ function FollowRow({ entry, currentUid, currentUsername, currentName, palette, o
   useEffect(() => {
     isFollowing(currentUid, entry.fromUid)
       .then(setAlreadyFollowing)
-      .catch(() => setAlreadyFollowing(false));
+      .catch(err => { reportHandledError('[Notifications] follow check failed', err); setAlreadyFollowing(false); });
   }, [currentUid, entry.fromUid]);
 
   const handleFollowBack = async () => {
@@ -109,7 +110,7 @@ function FollowRow({ entry, currentUid, currentUsername, currentName, palette, o
       ), showWaiting);
       setAlreadyFollowing(true);
     } catch (err) {
-      console.warn('[Notifications] follow back failed', err);
+      reportHandledError('[Notifications] follow back failed', err);
       showConnectionMessage(err);
     } finally {
       setFollowingBack(false);
@@ -182,11 +183,11 @@ function SharedTaskRow({
     if (!item.sentBy || item.sentBy === currentUid) { return; }
     isFollowing(currentUid, item.sentBy)
       .then(setFollowed)
-      .catch(() => setFollowed(false));
+      .catch(err => { reportHandledError('[Notifications] follow check failed', err); setFollowed(false); });
   }, [currentUid, item.sentBy]);
 
-  const handleAccept  = async () => { setActioning(true); await onAccept(item).catch(() => setActioning(false)); };
-  const handleDecline = async () => { setActioning(true); await onDecline(item).catch(() => setActioning(false)); };
+  const handleAccept  = async () => { setActioning(true); await onAccept(item).catch(err => { reportHandledError('[Notifications] accept failed', err); setActioning(false); }); };
+  const handleDecline = async () => { setActioning(true); await onDecline(item).catch(err => { reportHandledError('[Notifications] decline failed', err); setActioning(false); }); };
 
   const handleFollow = async () => {
     if (following || !item.sentBy) { return; }
@@ -195,7 +196,7 @@ function SharedTaskRow({
       await onlineOnly(() => followUser(currentUid, currentUsername, currentName, item.sentBy!, item.sentByUsername ?? '', item.sentByName), showWaiting);
       setFollowed(true);
     } catch (e) {
-      console.warn('[Notifications] follow failed', e);
+      reportHandledError('[Notifications] follow failed', e);
       showConnectionMessage(e);
     } finally {
       setFollowing(false);
@@ -273,7 +274,9 @@ export default function SharedTaskInboxScreen() {
   // Fetch username once for follow calls
   useEffect(() => {
     if (!currentUid) { return; }
-    getUser(currentUid).then(u => setCurrentUsername(u?.username ?? ''));
+    getUser(currentUid)
+      .then(u => setCurrentUsername(u?.username ?? ''))
+      .catch(err => reportHandledError('[Notifications] username failed', err));
   }, [currentUid]);
 
   // Fetch follow inbox entries and mark them all read
@@ -284,9 +287,9 @@ export default function SharedTaskInboxScreen() {
       if (cancelled) { return; }
       setInboxEntries(entries);
       entries.filter(e => !e.read).forEach(e =>
-        markInboxEntryRead(currentUid, e.id).catch(() => {}),
+        markInboxEntryRead(currentUid, e.id).catch(err => reportHandledError('[Notifications] mark read failed', err)),
       );
-    }).catch(() => {});
+    }).catch(err => reportHandledError('[Notifications] inbox failed', err));
     return () => { cancelled = true; };
   }, [currentUid]);
 
@@ -296,7 +299,7 @@ export default function SharedTaskInboxScreen() {
     return subscribeToIncomingSharedTasks(
       currentUid,
       setSharedTasks,
-      err => console.warn('[Notifications] shared task subscription error', err),
+      err => reportHandledError('[Notifications] shared task subscription error', err),
     );
   }, [currentUid]);
 

@@ -38,6 +38,7 @@ import type { FollowEntry } from '../types';
 import { logTap } from '../services/analytics';
 import { COPY } from '../constants/copy';
 import { connectionMessage, onlineOnly } from '../services/connection';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'CreateChallenge'>;
 
@@ -95,7 +96,7 @@ export default function CreateChallengeScreen() {
     getFollowing(uid)
       .then(setFollowing)
       .catch(err => {
-        console.warn('[CreateChallengeScreen] following error', err);
+        reportHandledError('[CreateChallengeScreen] following error', err);
         setFollowingError(COPY.createChallenge.followingLoadError);
       })
       .finally(() => setLoadingFollowing(false));
@@ -152,6 +153,7 @@ export default function CreateChallengeScreen() {
       logTap('challenge_create', { type: challengeType });
       setSent(true);
     } catch (err) {
+      reportHandledError('[CreateChallengeScreen] send failed', err);
       setError(connectionMessage(err) ?? COPY.createChallenge.sendFailed);
     } finally {
       setSending(false);

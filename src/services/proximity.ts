@@ -105,15 +105,16 @@ import { placeSourceRef } from './placeIdentity';
 import { brandTaskMatchesPlace } from './brandDictionary';
 import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
 import { refreshTypeOrder } from './typeOrderRefresh';
+import { reportHandledError } from './crashlytics';
 
 // ─── Error reporting ──────────────────────────────────────────────────────────
 //
 // Single chokepoint for this module's non-fatal error logging (KAN-215) —
-// previously each catch block called console.warn independently. Also the one
-// place to wire in real crash/error reporting later.
+// previously each catch block called console.warn independently. KAN-634: the
+// ones that aren't part of normal use reach Crashlytics.
 
 function reportProximityError(context: string, err: unknown): void {
-  console.warn(`[proximity] ${context}`, err);
+  reportHandledError(`[proximity] ${context}`, err);
 }
 
 // ─── Public types ─────────────────────────────────────────────────────────────

@@ -57,6 +57,7 @@ import { buildMallRows } from './mallSuggestions';
 import { buildNearbySearchRequests } from './nearbySearchRequests';
 import { getVenueInventory, listStoredVenues, searchVenueUnits } from './venueInventory';
 import type { MallSnapshot, Task } from '../types';
+import { reportHandledError } from './crashlytics';
 
 /** Minimum OSM building-footprint area (m²) for a cached mall to qualify as
  *  a destination worth the trip — calibrated against a real Lisbon sample
@@ -278,7 +279,10 @@ export function createMallCounter(tasks: Task[]): (malls: MallOption[]) => Promi
     const key = mall.osmId ?? `place:${mall.placeId}`;
     const held = answers.get(key);
     if (held) { return held; }
-    const answer = countKnown(mall, tasks).catch(() => null);
+    const answer = countKnown(mall, tasks).catch(err => {
+      reportHandledError('[mallRoute] no answer for a centre', err);
+      return null;
+    });
     answers.set(key, answer);
     void answer.then(count => { if (count === null) { answers.delete(key); } });
     return answer;

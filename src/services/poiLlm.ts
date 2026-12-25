@@ -46,6 +46,7 @@ import { inferStoreSubtypeForPoiInference } from './storeSubtypes';
 import { findBrandInText, findRequiredBrandInText } from './brandDictionary';
 import vocabJson from '../../assets/poi-model/vocab.json';
 import labelsJson from '../../assets/poi-model/labels.json';
+import { reportHandledError } from './crashlytics';
 
 const MODEL_ASSET = require('../../assets/poi-model/poi_classifier.tflite');
 
@@ -111,7 +112,8 @@ export async function isLlmAvailable(): Promise<boolean> {
   try {
     await loadModelGuarded();
     return true;
-  } catch {
+  } catch (err) {
+    reportHandledError('[poiLlm] loading the model failed', err);
     return false;
   }
 }
@@ -166,7 +168,8 @@ export async function classifyPoi(
   let model: TensorflowModel;
   try {
     model = await loadModelGuarded();
-  } catch {
+  } catch (err) {
+    reportHandledError('[poiLlm] loading the model failed', err);
     return null;
   }
 
@@ -176,7 +179,8 @@ export async function classifyPoi(
     // output is the float32 softmax over the classes.
     const outputs = model.runSync([tokenize(title).buffer as ArrayBuffer]);
     probs = new Float32Array(outputs[0]);
-  } catch {
+  } catch (err) {
+    reportHandledError('[poiLlm] running the model failed', err);
     return null;
   }
   if (!probs || probs.length === 0) { return null; }
@@ -293,7 +297,8 @@ export async function learnPoiKeyword(
   registerLearnedKeyword(title, poi, lang);
   try {
     await persistLearnedKeyword(uid, { keyword: title, poi, lang, source });
-  } catch {
+  } catch (err) {
+    reportHandledError('[poiLlm] saving a word failed', err);
     // non-fatal — the in-memory registration still stands for this session.
   }
 }

@@ -42,6 +42,7 @@ import type { Category, MallSnapshot, SharedTask, Task, Trip } from '../../types
 import { todayISO } from '../../utils/date';
 import { useAppStore } from '../../store/appStore';
 import { DEBUG_DISABLE_BACKGROUND } from './debugFlags';
+import { reportHandledError } from '../../services/crashlytics';
 
 const DATA_FETCH_TIMEOUT_MS = 5_000;
 const TASKS_LOAD_ERROR = 'Could not load tasks. Check your connection.';
@@ -75,7 +76,7 @@ const byId = (tasks: Task[]) => new Map(tasks.map(t => [t.id, t]));
 
 function logFetchFailure(label: string, result: PromiseSettledResult<unknown>) {
   if (result.status === 'rejected') {
-    console.warn(`[useTodayScreenData] ${label} fetch failed`, result.reason);
+    reportHandledError(`[useTodayScreenData] ${label} fetch failed`, result.reason);
   }
 }
 
@@ -259,6 +260,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
         getSavedActiveTasks(uid, currentDayRef.current)
           .then(async saved => {
             if (isStale() || serverAnswered || saved.length === 0) { return; }
+            // No saved copy is an answer.
             const prefs = await getSavedUserPreferences(uid).catch(() => null);
             if (isStale() || serverAnswered) { return; }
             // Before the tasks reach the proximity engine, so a switched-off
@@ -272,7 +274,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
             setError(null);
             setIsLoading(false);
           })
-          .catch(err => console.warn('[useTodayScreenData] saved tasks read failed', err));
+          .catch(err => reportHandledError('[useTodayScreenData] saved tasks read failed', err));
       }
 
       const tasksRead = ensureCurrentDay(uid, currentDayRef.current);
@@ -326,7 +328,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           if (isStale()) { return; }
           applyServerTasks(late.tasks);
           setError(null);
-        }).catch(() => {});
+        }).catch(err => reportHandledError('[useTodayScreenData] late tasks failed', err));
       }
 
       const categories = categoriesResult.status === 'fulfilled'
@@ -367,10 +369,10 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       // no download on cellular, no nearby alert.
       const userData = userDataResult.status === 'fulfilled'
         ? userDataResult.value
-        : await getSavedUser(uid).catch(() => undefined);
+        : await getSavedUser(uid).catch(() => undefined); // no saved copy is an answer
       const userPrefs = userPrefsResult.status === 'fulfilled'
         ? userPrefsResult.value
-        : await getSavedUserPreferences(uid).catch(() => undefined);
+        : await getSavedUserPreferences(uid).catch(() => undefined); // no saved copy is an answer
       if (isStale()) { return; }
       if (userData === undefined && !settingsKnownRef.current.user) { setWifiOnlyDownloads(true); }
       if (userPrefs === undefined && !settingsKnownRef.current.prefs) {
@@ -399,7 +401,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       }
     } catch (err) {
       if (!isStale()) {
-        console.warn('[useTodayScreenData] loadData failed', err);
+        reportHandledError('[useTodayScreenData] loadData failed', err);
         setError(TASKS_LOAD_ERROR);
       }
     } finally {

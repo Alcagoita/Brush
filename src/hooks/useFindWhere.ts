@@ -17,6 +17,7 @@ import { getLastSearchCoords } from '../services/proximity';
 import { cloudflarePoiAreasProxy, type CloudflareArea } from '../services/cloudflarePoiFunctions';
 import { logTap } from '../services/analytics';
 import { FIND_MAX_KINDS, FIND_MAX_SHOWN, FIND_PAGE_SIZE, FIND_REACH_DEFAULT_M, reachFloor } from '../services/findWhere';
+import { reportHandledError } from '../services/crashlytics';
 
 export const FIND_DEBOUNCE_MS = 800;
 export const FIND_SLOW_MS = 10_000;
@@ -85,7 +86,7 @@ export function useFindWhere() {
       })
       .catch(err => {
         if (seq !== seqRef.current) { return; }
-        console.warn('[useFindWhere] areas failed', err);
+        reportHandledError('[useFindWhere] areas failed', err);
         setStatus('failed');
       })
       .finally(() => {

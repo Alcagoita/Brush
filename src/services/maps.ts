@@ -17,6 +17,7 @@ import type { RestaurantFoodType } from './restaurantFoodTypes';
 import type { StoreSubtype } from './storeSubtypes';
 import type { FinancialServiceKind } from './financialServiceKinds';
 import type { PoiRecordSource } from './placeIdentity';
+import { reportHandledError, tellCrashlytics } from './crashlytics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -228,13 +229,14 @@ export async function reverseGeocode(lat: number, lng: number): Promise<string |
       headers: { 'User-Agent': NOMINATIM_USER_AGENT },
       signal: controller.signal,
     });
-    if (!res.ok) { return null; }
+    if (!res.ok) { tellCrashlytics('[maps] Nominatim refused', { status: res.status }); return null; }
     const json = (await res.json()) as { address?: OsmAddress };
     const city = extractCityName(json.address);
     reverseGeocodeMem.set(cell, city);
     putCachedCity(cell, city);
     return city;
-  } catch {
+  } catch (err) {
+    reportHandledError('[maps] naming the place failed', err);
     // Transient failure — don't cache, so a later attempt can retry.
     return null;
   } finally {
@@ -367,11 +369,12 @@ async function classifyLocation(lat: number, lng: number): Promise<LocationClass
       headers: { 'User-Agent': NOMINATIM_USER_AGENT },
       signal: controller.signal,
     });
-    if (!res.ok) { return null; }
+    if (!res.ok) { tellCrashlytics('[maps] Nominatim refused', { status: res.status }); return null; }
     const json = (await res.json()) as { address?: OsmAddress & { country_code?: string } };
     if (!json.address?.country_code) { return 'no-country'; }
     return extractCityName(json.address) ? 'settlement' : 'no-settlement';
-  } catch {
+  } catch (err) {
+    reportHandledError('[maps] looking up the town failed', err);
     return null;
   } finally {
     clearTimeout(timer);
@@ -397,7 +400,8 @@ export async function checkAreaCoverage(
   try {
     const { coverageStatus, retryAfterSeconds } = await cloudflareRequestCoverageProxy(lat, lng);
     return { coverageStatus, retryAfterSeconds };
-  } catch {
+  } catch (err) {
+    reportHandledError('[maps] area check failed', err);
     return null;
   }
 }
@@ -431,7 +435,8 @@ async function askTown(
       if (tries < MAX_EMPTY_ANSWERS) { coverageDemandRequestedCells.delete(key); }
     }
     return answer;
-  } catch {
+  } catch (err) {
+    reportHandledError('[maps] asking for the town failed', err);
     // Un-mark the cell so a later proximity tick retries.
     coverageDemandRequestedCells.delete(key);
     return undefined;
@@ -565,6 +570,7 @@ async function searchNearbyPlacesCloudflare(
     }
     return { ok: true, results: result, placeName: data.placeName ?? null };
   } catch (error) {
+    reportHandledError('[maps] places search failed', error);
     // Network error/timeout before any response — genuinely unknown, not
     // "none". A caller that cares can treat undefined as "couldn't tell."
     return { ok: false, error: error instanceof Error ? error : new Error('Brush POI search unavailable') };
@@ -617,7 +623,10 @@ export async function searchNearbyPlaces(
     // Whether it is ready comes from our database alone; the request that looks
     // the town up, and may cost a call, is only for a type showing nothing.
     const held = town;
-    const covered = await cloudflareCoverageProxy(lat, lng, held.placeId).catch(() => undefined);
+    const covered = await cloudflareCoverageProxy(lat, lng, held.placeId).catch(err => {
+      reportHandledError('[maps] town check failed', err);
+      return undefined;
+    });
     let ready = covered?.status === 'ready';
     if (!ready) {
       const missing = nothingOfOurs().filter(r => townPlacesAround(held, r.type, lat, lng, radiusMeters, 1).length === 0);
@@ -1062,7 +1071,7 @@ async function fetchNominatimAutocomplete(
       headers: { 'User-Agent': NOMINATIM_USER_AGENT },
       signal: controller.signal,
     });
-    if (!res.ok) { return []; }
+    if (!res.ok) { tellCrashlytics('[maps] Nominatim refused', { status: res.status }); return []; }
 
     const raw = (await res.json()) as NominatimSearchResult[];
     const filtered = citiesOnly
@@ -1079,7 +1088,8 @@ async function fetchNominatimAutocomplete(
         lng:     parseFloat(r.lon),
       };
     });
-  } catch {
+  } catch (err) {
+    reportHandledError('[maps] address search failed', err);
     return [];
   } finally {
     clearTimeout(timer);

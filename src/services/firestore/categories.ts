@@ -2,12 +2,13 @@ import { getDocs, doc, setDoc, updateDoc, deleteDoc, query, orderBy } from '@rea
 import type { Category } from '../../types';
 import { categoriesRef, categoryRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
+import { reportHandledError } from '../crashlytics';
 
 // KAN-582: every write lands in the phone's copy at once and reaches the
 // server when it can, so no caller waits for the server. The phone is the
 // truth (owner, 2026-12-19): a refusal is only logged.
 function syncFailed(what: string): (error: unknown) => void {
-  return error => console.warn(`[categories] ${what} sync failed`, error);
+  return error => reportHandledError(`[categories] ${what} sync failed`, error);
 }
 
 /**

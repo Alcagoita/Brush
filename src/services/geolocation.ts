@@ -21,6 +21,7 @@ import { Linking, Platform } from 'react-native';
 import { showDialog } from './dialog';
 import { COPY } from '../constants/copy';
 import { formatClockTime } from '../utils/date';
+import { reportHandledError } from './crashlytics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -62,7 +63,8 @@ export async function requestLocationPermission(): Promise<PermissionStatus> {
     }
 
     return 'denied';
-  } catch {
+  } catch (err) {
+    reportHandledError('[geolocation] asking for permission failed', err);
     return 'unavailable';
   }
 }
@@ -171,6 +173,7 @@ function startWatcher(): void {
     watchSubscription = sub;
   }).catch(error => {
     if (generation === _trackingGeneration) { trackingWanted = false; }
+    reportHandledError('[geolocation] watcher failed', error);
     currentErrorCallback(error);
   });
 }
@@ -268,7 +271,7 @@ function startService(): void {
     await Location.startLocationUpdatesAsync(BACKGROUND_WATCH_TASK, options);
     setServiceKey(key);
   }).catch(error => {
-    console.warn('[geolocation] location service failed', error);
+    reportHandledError('[geolocation] location service failed', error);
     // Without it, still look while on screen. The watcher also reports location being off.
     if (serviceKey === null && trackingWanted && onScreen) { stopWatcher(); startWatcher(); }
   });
@@ -285,7 +288,7 @@ function stopService(): void {
     // Only once Android has stopped it: until then its notification is still up.
     serviceMayRun = false;
     setServiceKey(null);
-  }).catch(error => console.warn('[geolocation] location service stop failed', error));
+  }).catch(error => reportHandledError('[geolocation] location service stop failed', error));
 }
 
 /** Starts the watcher once any service stop asked for before it has finished. */
@@ -318,7 +321,12 @@ export async function deliverBackgroundFix(
   // Nobody to tell (the app was closed and only the service came back), or a
   // service that should be gone: drop the fix and ask for the stop again.
   if (!trackingWanted || !currentLocationCallback || !usesService()) { stopService(); return; }
-  if (error) { currentErrorCallback(new Error(error.message)); return; }
+  if (error) {
+    const failure = new Error(error.message);
+    reportHandledError('[geolocation] location service error', failure);
+    currentErrorCallback(failure);
+    return;
+  }
   const position = positions?.[positions.length - 1];
   if (position) { await currentLocationCallback(toCoordinates(position)); }
 }
@@ -430,9 +438,11 @@ export async function getCurrentPositionIfPermitted(timeoutMs = 8_000): Promise<
         settled = true;
         resolve(null);
       }, timeoutMs);
+      // No position now is an answer; the watcher reports what is broken.
       getCurrentPosition().then(finish).catch(() => finish(null));
     });
-  } catch {
+  } catch (err) {
+    reportHandledError('[geolocation] one-off position failed', err);
     return null;
   }
 }
@@ -473,6 +483,7 @@ export async function getLastKnownPosition(
       timestamp: position.timestamp,
     };
   } catch {
+    // No cached fix is an ordinary answer (see above).
     return null;
   }
 }
@@ -514,5 +525,5 @@ export async function getPositionLowAccuracy(): Promise<Coordinates> {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function defaultErrorHandler(error: Error): void {
-  console.warn('[geolocation] error', error.message);
+  reportHandledError('[geolocation] error', error);
 }

@@ -53,6 +53,7 @@ import type { ClusterLeisureSuggestion } from '../services/clusterLeisure';
 import { cancelDayMorning } from '../services/notifications';
 import { learnWaitingDayAreas } from '../services/dayArea';
 import { todayISO } from '../utils/date';
+import { reportHandledError } from '../services/crashlytics';
 
 export interface OutingDay {
   /** The day with a section on Today: live (since today or, past midnight,
@@ -167,7 +168,7 @@ export function useOutingDay(
     setOutings(prev => prev.map(o => (o.id === outing.id ? { ...o, endedAt: nowStamp() } : o)));
     // Not saved: the day is still live, and a later end may try again.
     const putBack = (err: unknown) => {
-      console.warn('[useOutingDay] end failed', err);
+      reportHandledError('[useOutingDay] end failed', err);
       if (fix) { failedFix.current = fix; }
       setOutings(prev => prev.map(o => (o.id === outing.id ? { ...o, endedAt: outing.endedAt } : o)));
     };
@@ -177,6 +178,7 @@ export function useOutingDay(
       const { saved } = await endOuting(uid, outing.id);
       saved.catch(putBack);
     } catch (err) {
+      // putBack reports it.
       putBack(err);
       return;
     } finally {
@@ -187,7 +189,7 @@ export function useOutingDay(
     try {
       await refreshTasks();
     } catch (err) {
-      console.warn('[useOutingDay] list refresh after end failed', err);
+      reportHandledError('[useOutingDay] list refresh after end failed', err);
     }
   }, [uid, refreshTasks]);
 
@@ -208,7 +210,7 @@ export function useOutingDay(
       // that fails stays as it was and the others still show.
       const landed = await Promise.all(stale.map(outing => endOuting(uid, outing.id).then(
         () => true,
-        err => { console.warn('[useOutingDay] closing a past day failed', err); return false; },
+        err => { reportHandledError('[useOutingDay] closing a past day failed', err); return false; },
       )));
       // Only a read whose closes all landed moves the clock on: a failed one
       // is tried again at the next foreground check.
@@ -240,10 +242,10 @@ export function useOutingDay(
       setLoadCount(n => n + 1);
       // KAN-567: a waiting day whose place is still unknown gets another go.
       learnWaitingDayAreas(all.filter(o => !closed.has(o.id)), nowDay)
-        .catch(err => console.warn('[useOutingDay] learning waiting days failed', err));
+        .catch(err => reportHandledError('[useOutingDay] learning waiting days failed', err));
       if (stale.length > 0) { await refreshTasks(); }
     } catch (err) {
-      console.warn('[useOutingDay] load failed', err);
+      reportHandledError('[useOutingDay] load failed', err);
     } finally {
       reading.current = false;
     }
@@ -286,7 +288,7 @@ export function useOutingDay(
           if (released > 0) { await refreshTasks(); }
         }
       })
-      .catch(err => console.warn('[useOutingDay] lines failed', err));
+      .catch(err => reportHandledError('[useOutingDay] lines failed', err));
     return () => { cancelled = true; };
   // eslint-disable-next-line react-hooks/exhaustive-deps -- re-read on these only (see loadCount)
   }, [uid, dayId, loadCount]);
@@ -308,9 +310,9 @@ export function useOutingDay(
       const earlier = outings.find(o => o.date < nowDay && dayState(o, nowDay) === 'live');
       if (earlier) { void end(earlier); }
       setOutings(prev => prev.map(o => (o.id === arriving.id ? { ...o, arrivedAt: nowStamp() } : o)));
-      markOutingArrived(uid, arriving.id).catch(err => console.warn('[useOutingDay] arrive failed', err));
+      markOutingArrived(uid, arriving.id).catch(err => reportHandledError('[useOutingDay] arrive failed', err));
       // Arrived: the morning notification has nothing left to say (KAN-530).
-      cancelDayMorning(arriving.id).catch(err => console.warn('[useOutingDay] cancel morning failed', err));
+      cancelDayMorning(arriving.id).catch(err => reportHandledError('[useOutingDay] cancel morning failed', err));
       return;
     }
     // Today's live day first, as the section shows it; yesterday's only alone.
@@ -335,7 +337,7 @@ export function useOutingDay(
     seenFix.current = coords;
     const id = live.id;
     setOutings(prev => prev.map(o => (o.id === id ? { ...o, lastSeenAt: nowStamp() } : o)));
-    markOutingSeen(uid, id).catch(err => console.warn('[useOutingDay] seen failed', err));
+    markOutingSeen(uid, id).catch(err => reportHandledError('[useOutingDay] seen failed', err));
   }, [uid, coords, outings, end]);
 
   const toggleLine = useCallback(async (taskId: string, done: boolean) => {
@@ -385,7 +387,7 @@ export function useOutingDay(
         if (unsavedNear.current?.dayId === id && unsavedNear.current.list.length <= next.length) { unsavedNear.current = null; }
       })
       .catch(err => {
-        console.warn('[useOutingDay] near places failed', err);
+        reportHandledError('[useOutingDay] near places failed', err);
         unsavedNear.current = { dayId: id, list: next };
       });
   }, [uid, day, state, coords, places]);
@@ -396,6 +398,7 @@ export function useOutingDay(
     const writtenFor = day.id;
     // KAN-581: shown at once; taken away if the server refuses it.
     const { id, saved } = writeKeepsake(uid, writtenFor, clean);
+    // Reported where it is written (outings.ts).
     saved.catch(() => setKeepsakes(prev => prev.filter(k => k.id !== id)));
     setKeepsakes(prev => [...prev, {
       id, title: clean, category: 'personal', kind: 'keepsake', keepsakeCount: 0,
@@ -424,7 +427,7 @@ export function useOutingDay(
         confirmedCount.current.set(taskId, next);
       })
       .catch(err => {
-        console.warn('[useOutingDay] keepsake count failed', err);
+        reportHandledError('[useOutingDay] keepsake count failed', err);
         if (countSeq.current.get(taskId) === seq) { show(confirmedCount.current.get(taskId) ?? 0); }
       });
   }, [uid, keepsakes]);
@@ -434,7 +437,7 @@ export function useOutingDay(
     const id = day.id;
     setOutings(prev => prev.map(o => (o.id === id ? { ...o, keepsakesAnswered: true } : o)));
     writeAnswered(uid, id).catch(err => {
-      console.warn('[useOutingDay] answer failed', err);
+      reportHandledError('[useOutingDay] answer failed', err);
       setOutings(prev => prev.map(o => (o.id === id ? { ...o, keepsakesAnswered: undefined } : o)));
     });
   }, [uid, day]);
@@ -444,7 +447,7 @@ export function useOutingDay(
     const id = day.id;
     setOutings(prev => prev.map(o => (o.id === id ? { ...o, leisureDismissed: true } : o)));
     writeLeisureDismissed(uid, id).catch(err => {
-      console.warn('[useOutingDay] landmark dismiss failed', err);
+      reportHandledError('[useOutingDay] landmark dismiss failed', err);
       setOutings(prev => prev.map(o => (o.id === id ? { ...o, leisureDismissed: undefined } : o)));
     });
   }, [uid, day]);
