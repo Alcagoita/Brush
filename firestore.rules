@@ -179,33 +179,6 @@ service cloud.firestore {
       return value is string && validPoiType(value);
     }
 
-    function validPointsReason(reason) {
-      return reason in [
-        'task_completed',
-        'achievement_bonus',
-        'daily_complete_bonus',
-        'streak_bonus',
-        'onboarding_bonus',
-      ];
-    }
-
-    function validAchievementType(type) {
-      return type in [
-        'first_task',
-        'first_brush',
-        'right_place',
-        'worth_wait',
-        'custom_cat',
-        'out_about',
-        'early_bird',
-        'day_complete',
-        'on_a_roll',
-        'explorer',
-        'centurion',
-        'challenge_winner',
-      ];
-    }
-
     function validCategoryData(data) {
       return data.keys().hasOnly(['name', 'color', 'poi', 'isBuiltIn'])
         && validNonEmptyString(data.name, 80)
@@ -260,56 +233,11 @@ service cloud.firestore {
         && data.radiusMeters <= 1000;
     }
 
-    function validPointsHistoryData(data) {
-      return data.keys().hasOnly(['taskId', 'taskTitle', 'awardedAt', 'points', 'reason'])
-        && data.taskId is string
-        && data.taskId.size() <= 200
-        && validString(data.taskTitle, 500)
-        && data.awardedAt is timestamp
-        && data.points is int
-        && data.points > 0
-        && data.points <= 100
-        && validPointsReason(data.reason);
-    }
-
-    function validAchievementDocData(data) {
-      return data.keys().hasOnly(['type', 'earnedAt', 'metadata'])
-        && validAchievementType(data.type)
-        && data.earnedAt is timestamp
-        && (!('metadata' in data.keys()) || (data.metadata is map && data.metadata.size() <= 5));
-    }
-
-    function validSharedTaskIncomingData(data) {
-      return data.keys().hasOnly([
-          'taskId',
-          'title',
-          'category',
-          'poi',
-          'sentBy',
-          'sentByName',
-          'sentByUsername',
-          'sentAt',
-          'status',
-        ])
-        && validNonEmptyString(data.taskId, 200)
-        && validNonEmptyString(data.title, 500)
-        && validNonEmptyString(data.category, 120)
-        && (!('poi' in data.keys()) || validPoiType(data.poi))
-        && validNonEmptyString(data.sentBy, 128)
-        && validNonEmptyString(data.sentByName, 80)
-        && (!('sentByUsername' in data.keys()) || validString(data.sentByUsername, 30))
-        && data.sentAt is timestamp
-        && data.status == 'pending';
-    }
-
-    function hasSharedTaskRelationship(senderUid, recipientUid) {
-      return exists(/databases/$(database)/documents/users/$(senderUid)/following/$(recipientUid))
-        || exists(/databases/$(database)/documents/users/$(senderUid)/followers/$(recipientUid));
-    }
-
     function validTokenData(data) {
-      return data.keys().hasOnly(['createdAt'])
-        && data.createdAt is timestamp;
+      return data.keys().hasOnly(['createdAt', 'lang'])
+        && data.createdAt is timestamp
+        // KAN-650: what this phone speaks, for a notice written on the server.
+        && data.get('lang', 'en') in ['en', 'pt-PT'];
     }
 
     function validTripOfferNote(note) {
@@ -333,11 +261,11 @@ service cloud.firestore {
     }
 
     // ─── Username index (KAN-97) ──────────────────────────────────────────────
-    // Public read so checkUsernameAvailable / getUserByUsername work for all
-    // authenticated users. Write is restricted: you may only create/delete an
-    // index entry that points to your own UID — enforcing single-owner claim.
+    // One name at a time, to see whether it is free. Finding people by the start
+    // of a name is the server's (KAN-650). You may only create or delete an index
+    // entry that points to your own UID — enforcing single-owner claim.
     match /usernames/{username} {
-      allow read: if request.auth != null;
+      allow get: if request.auth != null;
       allow create: if request.auth != null
                     && request.resource.data.uid == request.auth.uid
                     && validString(username, 20);
@@ -349,16 +277,17 @@ service cloud.firestore {
     }
 
     // ─── User document ────────────────────────────────────────────────────────
-    // Any authenticated user may read a profile (needed for public profile cards).
-    // Only the document owner may write their own data.
+    // The owner's alone. What friends see of each other comes from the server
+    // (KAN-650), which also writes the fields named below.
     match /users/{userId} {
-      allow read:  if request.auth != null;
+      allow read: if isOwner(userId);
       allow create: if isOwner(userId)
         && !request.resource.data.keys().hasAny([
           'totalPoints',
           'achievements',
           'currentStreak',
           'brushedPoiTypes',
+          'photoURL',
         ]);
       allow delete: if false;
       allow update: if isOwner(userId)
@@ -367,19 +296,8 @@ service cloud.firestore {
           'achievements',
           'currentStreak',
           'brushedPoiTypes',
+          'photoURL',
         ]);
-      // Cross-user counter update: only the followed user's followersCount may be
-      // touched by a non-owner (the follower increments it on follow, decrements on
-      // unfollow). followingCount is always on the caller's own doc, already covered
-      // by isOwner above. Delta must be exactly +1 or -1 and result must be >= 0.
-      allow update: if request.auth != null
-        && !isOwner(userId)
-        && request.resource.data.diff(resource.data).affectedKeys()
-             .hasOnly(['followersCount'])
-        && request.resource.data.followersCount is int
-        && (request.resource.data.followersCount == resource.data.get('followersCount', 0) + 1
-         || request.resource.data.followersCount == resource.data.get('followersCount', 0) - 1)
-        && request.resource.data.followersCount >= 0;
 
       // ─── Tasks, and everything saved with them (KAN-644) ─────────────────────
       // The phone is the source of truth (owner, 2026-12-23). A refused save is
@@ -481,10 +399,9 @@ service cloud.firestore {
       }
 
       // ─── Achievements ────────────────────────────────────────────────────────
-      // Any authenticated user may read achievements (KAN-105: friend comparison).
       // All writes are server-side only (KAN-271).
       match /achievements/{achievementId} {
-        allow read:  if request.auth != null;
+        allow read:  if isOwner(userId);
         allow create, update, delete: if false;
       }
 
@@ -527,69 +444,39 @@ service cloud.firestore {
         allow read, write: if false;
       }
 
-      // ─── Social inbox (KAN-212) ──────────────────────────────────────────────
-      // Owner reads, marks read (only the `read` field), or deletes their own entries.
-      // Creators: validated shape + existsAfter guard (follower/following doc must
-      // be present in the same batch) prevents spam/injection without a real follow.
+      // ─── Friends (KAN-650) ───────────────────────────────────────────────────
+      // The phone reads its own lists and asks the server for every change
+      // (functions/src/friends.ts), so nobody writes to anyone else here.
+      match /friends/{friendUid} {
+        allow read: if isOwner(userId);
+      }
+      match /requests/{requestId} {
+        allow read: if isOwner(userId);
+      }
+      match /blocks/{blockedUid} {
+        allow read: if isOwner(userId);
+      }
+
+      // ─── What versions before 0.26 used for the same ─────────────────────────
+      // Theirs to read and clear; nothing new is written.
       match /inbox/{entryId} {
         allow read, delete: if isOwner(userId);
-        allow update: if isOwner(userId)
-          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
-        allow create: if request.auth != null
-          && request.resource.data.keys().hasOnly(['type', 'fromUid', 'fromUsername', 'fromDisplayName', 'read', 'createdAt'])
-          && request.resource.data.type == 'follow_request'
-          && request.resource.data.fromUid == request.auth.uid
-          && validString(request.resource.data.fromUsername, 30)
-          && validString(request.resource.data.fromDisplayName, 80)
-          && request.resource.data.read is bool
-          && request.resource.data.read == false
-          && request.resource.data.createdAt is timestamp
-          && existsAfter(/databases/$(database)/documents/users/$(userId)/followers/$(request.auth.uid));
       }
-
-      // ─── Following (KAN-98) ──────────────────────────────────────────────────
-      // The owner controls their own following list (who they choose to follow).
-      // Any authenticated user may read (needed for friend pickers in KAN-101/102).
       match /following/{followedUid} {
-        allow read:          if request.auth != null;
-        allow create, delete: if isOwner(userId);
-        allow update:        if false;
+        allow read: if isOwner(userId);
       }
-
-      // ─── Followers (KAN-98) ──────────────────────────────────────────────────
-      // Only the follower (document ID == their UID) may add/remove themselves.
-      // Any authenticated user may read.
       match /followers/{followerUid} {
-        allow read:          if request.auth != null;
-        allow create, delete: if request.auth != null && request.auth.uid == followerUid;
-        allow update:        if false;
+        allow read: if isOwner(userId);
       }
     }
 
-    // ─── Shared tasks inbox (KAN-87) ──────────────────────────────────────────
-    // The recipient (userId) owns the inbox. Senders need write access to
-    // create incoming entries; recipients read and delete their own.
     match /sharedTasks/{userId}/incoming/{docId} {
       allow read, delete: if isOwner(userId);
-      // Sender must match auth, payload must be well-formed, and an existing
-      // follow relationship must already connect sender and recipient.
-      allow create: if request.auth != null
-                    && request.resource.data.sentBy == request.auth.uid
-                    && validSharedTaskIncomingData(request.resource.data)
-                    && hasSharedTaskRelationship(request.auth.uid, userId);
-      allow update: if false;
     }
 
     // ─── Pending notifications (KAN-87 / KAN-221) ─────────────────────────────
-    // Previously allowed any authenticated user to create an entry here as
-    // long as they set sentBy == auth.uid — but nothing tied the write to a
-    // real follow/share/challenge event, so any authenticated user could
-    // spoof a notification (fake title/body) into another user's mailbox.
-    // Creation now happens exclusively server-side via the onFollowRequest /
-    // onSharedTaskCreated / onChallengeNotifications Cloud Functions (Admin
-    // SDK, bypasses rules), each triggered off a write that is itself
-    // already rule-validated. Clients may only read and delete their own
-    // mailbox entries after local delivery.
+    // Written by the server alone. The phone reads what waits for it, shows it
+    // and deletes it, which is how the server knows it arrived.
     match /pendingNotifications/{userId}/items/{docId} {
       allow read, delete: if isOwner(userId);
       allow create, update: if false;
@@ -639,17 +526,6 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt
         && isValidParticipantsUpdate();
       allow delete: if false;
-    }
-
-    // ─── Contact discovery index (KAN-99) ────────────────────────────────────
-    // Hash → uid mapping. Only authenticated users may read or write their
-    // own entry (uid in document must match the caller's auth uid).
-    match /userDiscovery/{hash} {
-      allow read:          if request.auth != null;
-      allow create, update: if request.auth != null &&
-        request.resource.data.uid == request.auth.uid;
-      allow delete:        if request.auth != null &&
-        resource.data.uid == request.auth.uid;
     }
 
     // ─── Health check ─────────────────────────────────────────────────────────

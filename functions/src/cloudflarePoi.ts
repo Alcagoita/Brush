@@ -1,6 +1,6 @@
 import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { defineSecret } from 'firebase-functions/params';
-import { getFirestore } from 'firebase-admin/firestore';
+import { enforceUserRateLimit, type RateLimit } from './rateLimit';
 import brandDictionary from '../../src/constants/brandDictionary.json';
 import financialServiceKindDictionary from '../../src/constants/financialServiceKindDictionary.json';
 import restaurantFoodDictionary from '../../src/constants/restaurantFoodDictionary.json';
@@ -16,8 +16,9 @@ const cloudflarePoiApiKey = defineSecret('CLOUDFLARE_POI_API_KEY');
 const FETCH_TIMEOUT_MS = 8_000;
 const CLOUDFLARE_POI_BASE_URL = 'https://poi-api.brushaway.app';
 const CLOUDFLARE_POI_PROXY_MAX_INSTANCES = 10;
-const CLOUDFLARE_POI_RATE_LIMIT_WINDOW_MS = 60_000;
-const CLOUDFLARE_POI_RATE_LIMIT_MAX_REQUESTS = 30;
+const CLOUDFLARE_POI_RATE_LIMIT: RateLimit = {
+  collection: '_cloudflarePoiProxyRateLimits', max: 30, windowMs: 60_000,
+};
 
 interface CoverageInput {
   lat: number;
@@ -45,12 +46,6 @@ interface PoiAllInput {
   limitPerType?: number;
   requests?: NearbyRequestInput[];
   limitPerRequest?: number;
-}
-
-interface RateLimitDoc {
-  windowStartedAt: number;
-  requestCount: number;
-  updatedAt: Date;
 }
 
 // Read from the same dictionaries as the app and the Worker's SUBTYPE_FILTERS
@@ -185,33 +180,6 @@ async function requireOkJson<T>(url: string): Promise<T> {
   return requireOkJsonFrom<T>(response, url);
 }
 
-async function enforceUserRateLimit(
-  uid: string,
-  action: string,
-  maxRequests: number = CLOUDFLARE_POI_RATE_LIMIT_MAX_REQUESTS,
-): Promise<void> {
-  const db = getFirestore();
-  const docRef = db.collection('_cloudflarePoiProxyRateLimits').doc(`${uid}:${action}`);
-  const now = Date.now();
-
-  await db.runTransaction(async transaction => {
-    const snap = await transaction.get(docRef);
-    const current = snap.data() as Omit<RateLimitDoc, 'updatedAt'> | undefined;
-    const withinWindow = current != null && now - current.windowStartedAt < CLOUDFLARE_POI_RATE_LIMIT_WINDOW_MS;
-    const nextCount = withinWindow ? current.requestCount + 1 : 1;
-
-    if (withinWindow && current.requestCount >= maxRequests) {
-      throw new HttpsError('resource-exhausted', 'Too many POI requests. Please try again soon.');
-    }
-
-    transaction.set(docRef, {
-      windowStartedAt: withinWindow ? current!.windowStartedAt : now,
-      requestCount: nextCount,
-      updatedAt: new Date(),
-    } satisfies RateLimitDoc);
-  });
-}
-
 export const cloudflareCoverageProxy = onCall(
   {
     // KAN-624: only our real app (App Check), like the reward functions.
@@ -225,7 +193,7 @@ export const cloudflareCoverageProxy = onCall(
     assertAuthenticated(request.auth);
     const data = request.data as CoverageInput;
     assertCoordinate(data?.lat, data?.lng);
-    await enforceUserRateLimit(request.auth!.uid, 'coverage');
+    await enforceUserRateLimit(request.auth!.uid, 'coverage', CLOUDFLARE_POI_RATE_LIMIT);
 
     return requireOkJson(
       `${CLOUDFLARE_POI_BASE_URL}/coverage?lat=${encodeURIComponent(data.lat)}&lng=${encodeURIComponent(data.lng)}`,
@@ -250,7 +218,7 @@ export const cloudflarePoiAllProxy = onCall(
       throw new HttpsError('invalid-argument', '"radiusMeters" must be an integer between 1 and 4500.');
     }
     const { requests, limitPerRequest } = assertNearbyRequests(data ?? ({} as PoiAllInput));
-    await enforceUserRateLimit(request.auth!.uid, 'poiAll');
+    await enforceUserRateLimit(request.auth!.uid, 'poiAll', CLOUDFLARE_POI_RATE_LIMIT);
 
     return requireOkJsonFrom(
       await postWithTimeout(`${CLOUDFLARE_POI_BASE_URL}/poi/nearby`, {

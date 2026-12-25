@@ -12,10 +12,11 @@ if (getApps().length === 0) {
   initializeApp();
 }
 
-export { onFriendActivity } from './onFriendActivity';
 export { sweepPoiInferenceMisses } from './sweepPoiInferenceMisses';
-export { onFollowRequest } from './onFollowRequest';
-export { onSharedTaskCreated } from './onSharedTaskCreated';
+export { friends, onUsernameClaimed } from './friends';
+export { onFriendNotice } from './friendNotices';
+export { onFriendTaskChanged } from './friendTasks';
+export { onMigrationAsked } from './migrateFollows';
 export { onChallengeNotifications } from './onChallengeNotifications';
 export {
   onTaskBrushedRewards,
