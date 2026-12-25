@@ -381,13 +381,13 @@ export async function fetchVenueUnits(venueId: string): Promise<{ version: strin
       units.push(...page.units);
       cursor = page.nextCursor;
       if (!cursor) {
-        if (units.length !== page.total) { throw new Error(`venue ${venueId}: got ${units.length} of ${page.total} units`); }
+        if (units.length !== page.total) { throw new Error(`venue download: got ${units.length} of ${page.total} units`); }
         return { version, units };
       }
     }
-    if (!restarted) { throw new Error(`venue ${venueId}: more than ${MAX_PAGES} pages`); }
+    if (!restarted) { throw new Error(`venue download: more than ${MAX_PAGES} pages`); }
   }
-  throw new Error(`venue ${venueId}: changed during download twice`);
+  throw new Error('venue download: changed during download twice');
 }
 
 async function downloadAllowed(): Promise<boolean> {
@@ -435,7 +435,8 @@ export function refreshVenueInventoriesIfDue(lat: number, lng: number, now = Dat
           // A failed centre keeps its last complete copy. HTTP 429 is stop,
           // never retry-harder (CLAUDE.md): the rest wait for the next tick.
           // Anything else (a dropped connection) doesn't stop the others.
-          console.warn(`[venueInventory] ${venue.id} refresh failed`, err);
+          // Never which one: a centre near the user says roughly where they are (KAN-669).
+          console.warn('[venueInventory] venue refresh failed', err);
           if (err instanceof PoiApiError && err.status === 429) { return; }
         }
       }

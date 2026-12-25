@@ -21,7 +21,7 @@ import {
   cloudflarePoiAllProxy,
   cloudflareRequestCoverageProxy,
 } from '../../src/services/cloudflarePoiFunctions';
-import { POI_API_BASE_URL, PoiApiError } from '../../src/services/poiApi';
+import { POI_API_BASE_URL, PoiApiError, poiApiGet, poiApiPost } from '../../src/services/poiApi';
 
 const mockGetIdToken = jest.fn(async () => 'id-token-abc');
 const mockFetch = jest.fn();
@@ -209,6 +209,39 @@ describe('direct POI API transport', () => {
     for (const arg of warn.mock.calls.flat()) {
       expect(String(arg)).not.toMatch(/38\.7|-9\.1|lat=|lng=/);
     }
+  });
+
+  it.each([
+    ['a shopping centre', () => poiApiGet('/venues/strada-outlet/units?limit=1'), '/venues/strada-outlet/units?limit=1', '/venues/:id/units'],
+    ['a town', () => cloudflareExportProxy('strada/outlet'), '/export/strada%2Foutlet', '/export/:id'],
+  ])('keeps %s out of logs and error messages (KAN-669)', async (_what, call, address, route) => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    warn.mockClear();
+    mockFetch.mockResolvedValue(jsonResponse({ error: 'not found' }, 404));
+
+    const error = await call().then(() => null, (err: PoiApiError) => err);
+
+    expect(lastRequest().url).toBe(`${POI_API_BASE_URL}${address}`);
+    expect(error).toMatchObject({ status: 404, message: `POI API ${route} failed with 404` });
+    expect(warn.mock.calls).toEqual([[expect.any(String), route, 404, expect.any(String)]]);
+  });
+
+  it('takes a town out of the Worker\'s answer too, even where the log cuts it', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const error of ["place 'strada/outlet' is not ready", "export not found for place 'strada/outlet' build 'strada/outlet-7'", `${'x'.repeat(180)} strada/outlet`]) {
+      warn.mockClear();
+      mockFetch.mockResolvedValue(jsonResponse({ error }, 404));
+      await expect(cloudflareExportProxy('strada/outlet')).rejects.toMatchObject({ status: 404 });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('strada');
+      expect(warn.mock.calls[0][3]).toContain(error.slice(0, 5));
+    }
+  });
+
+  it.each(['/venues', '/poi/nearby', '/malls/known'])('names %s as it is when it fails', async route => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockFetch.mockResolvedValue(jsonResponse({ error: 'bad request' }, 400));
+    await expect(poiApiPost(route, {})).rejects.toThrow(`POI API ${route} failed with 400`);
   });
 
   it('surfaces a 401 rather than returning an empty result', async () => {
