@@ -11,6 +11,10 @@
  * Owner, 2026-12-07: "already known" means any cached place in that circle; the
  * Wi-Fi-only setting is followed; nothing happens offline (Today's load tries
  * again for a waiting day).
+ *
+ * KAN-576: a place our API knows nothing about is remembered as such for a day,
+ * so Today's load doesn't ask about it every time. Only for a day: a town we
+ * don't hold yet answers the same, and may be ready tomorrow.
  */
 
 import NetInfo from '@react-native-community/netinfo';
@@ -19,7 +23,8 @@ import { getDistanceMeters } from './geoDistance';
 import { DAY_AREA_RADIUS_M } from './dayOut';
 import { dayState } from './dayLive';
 import { getWifiOnlyDownloads, hasCachedPlacesNear, setAreaExpiry } from './habitatCache';
-import { computeTripExpiresAt, downloadTripAreaWithCloudflare } from './tripDownload';
+import { readPrompt, writePrompt } from './dayPrompts';
+import { computeTripExpiresAt, downloadTripAreaWithCloudflare, EmptyAreaError } from './tripDownload';
 
 /** The cache area id of a day's learned place. */
 export function dayAreaId(outingId: string): string {
@@ -30,6 +35,17 @@ export function dayAreaId(outingId: string): string {
 const inFlight: { lat: number; lng: number }[] = [];
 /** A day whose download is still running: the expiry its rows must end with (a date edit meanwhile). */
 const latestExpiry = new Map<string, number>();
+
+/** Day places our API answered nothing for, and when it was asked. On the phone only. */
+interface EmptyArea { lat: number; lng: number; askedAt: number }
+const EMPTY_AREAS_KEY = 'empty-day-areas';
+const EMPTY_AREA_KEEP_MS = 24 * 60 * 60 * 1_000;
+
+function emptyAreas(): EmptyArea[] {
+  const now = Date.now();
+  // A clock set back must not keep a record for longer than a day.
+  return readPrompt<EmptyArea[]>(EMPTY_AREAS_KEY, []).filter(({ askedAt }) => askedAt <= now && now - askedAt < EMPTY_AREA_KEEP_MS);
+}
 
 export function __resetDayAreaForTests(): void {
   inFlight.length = 0;
@@ -75,6 +91,7 @@ export async function learnDayArea(
   // Already learned for this day (a date edit): the expiry follows the date.
   moveDayAreaExpiry(outingId, date);
   if (hasCachedPlacesNear(center.lat, center.lng, DAY_AREA_RADIUS_M)) { return false; }
+  if (emptyAreas().some(at => at.lat === center.lat && at.lng === center.lng)) { return false; }
   if (inFlight.some(at => getDistanceMeters(at.lat, at.lng, center.lat, center.lng) <= DAY_AREA_RADIUS_M)) { return false; }
 
   // Reserved before the network check, so a call made meanwhile sees it.
@@ -90,7 +107,13 @@ export async function learnDayArea(
       const latest = latestExpiry.get(outingId);
       if (latest != null && latest !== expiresAt) { setAreaExpiry(id, latest); }
     })
-    .catch(err => console.warn('[dayArea] learning a day out place failed', err))
+    .catch(err => {
+      if (err instanceof EmptyAreaError) {
+        writePrompt(EMPTY_AREAS_KEY, [...emptyAreas(), { ...at, askedAt: Date.now() }]);
+        return;
+      }
+      console.warn('[dayArea] learning a day out place failed', err);
+    })
     .finally(() => {
       release(at);
       latestExpiry.delete(outingId);

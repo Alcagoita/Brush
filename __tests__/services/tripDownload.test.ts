@@ -68,6 +68,7 @@ import {
   downloadTripArea,
   downloadTripAreaWithCloudflare,
   downloadAreaSnapshot,
+  EmptyAreaError,
   refreshTripArea,
   checkAndRunTripPreRefresh,
   getAreaDownloadPoiTypes,
@@ -357,9 +358,17 @@ describe('downloadTripAreaFromApi (KAN-600)', () => {
 
   it('reports an area with no places at all as a failed download, without writing or asking OSM', async () => {
     mockArea.mockResolvedValue({ results: {}, nextCursor: null });
-    await expect(downloadTripAreaWithCloudflare(CENTRE, 15_000, 'ta_1', 100)).rejects.toThrow('returned no places');
+    await expect(downloadTripAreaWithCloudflare(CENTRE, 15_000, 'ta_1', 100)).rejects.toBeInstanceOf(EmptyAreaError);
     expect(mockWriteTripAreaPlaces).not.toHaveBeenCalled();
     expect(mockSearchOsmPlaces).not.toHaveBeenCalled();
+  });
+
+  it('does not call an empty OSM fallback our answer: Overpass can answer empty when it is only busy (KAN-576)', async () => {
+    mockArea.mockRejectedValue(new TypeError('Network request failed'));
+    mockSearchOsmPlaces.mockResolvedValue({});
+    const error = await downloadTripAreaWithCloudflare(CENTRE, 15_000, 'ta_1', 100).then(() => null, (e: unknown) => e);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(EmptyAreaError);
   });
 
   it('stops a cursor that never ends', async () => {
@@ -427,6 +436,14 @@ describe('refreshTripArea', () => {
       expiresAt: computeTripExpiresAt('2026-07-27'),
       preRefreshedAt: expect.any(Number),
     });
+  });
+
+  it('keeps the places the trip had when our API now knows none there, and stays due for another try (KAN-576)', async () => {
+    mockArea.mockResolvedValue({ results: {}, nextCursor: null });
+    await expect(refreshTripArea('uid-1', makeTrip({ endDate: '2026-07-27' }))).rejects.toBeInstanceOf(EmptyAreaError);
+    expect(mockWriteTripAreaPlaces).not.toHaveBeenCalled();
+    expect(mockSearchOsmPlaces).not.toHaveBeenCalled();
+    expect(mockUpdateTrip).not.toHaveBeenCalled();
   });
 });
 

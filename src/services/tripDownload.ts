@@ -231,6 +231,17 @@ export async function getCloudflareTripExportSize(
   }
 }
 
+/**
+ * Our API answered, and it knows no place in the area: an answer, not a failure
+ * to reach it. Whatever the phone already held there is left as it is (KAN-576).
+ */
+export class EmptyAreaError extends Error {
+  constructor() {
+    super('Area download returned no places');
+    this.name = 'EmptyAreaError';
+  }
+}
+
 /** A page holds at least one of the Worker's cells and a circle has at most 400 of them (MAX_AREA_CELLS): a cursor that never ends stops here. */
 const AREA_MAX_PAGES = 400;
 
@@ -285,7 +296,7 @@ export async function downloadTripAreaFromApi(
     }
     cursor = answer.nextCursor;
   }
-  if (places.size === 0) { throw new Error('Area download returned no places'); }
+  if (places.size === 0) { throw new EmptyAreaError(); }
   return writeTripAreaPlaces(cacheAreaId, expiresAt, [...places.values()]);
 }
 

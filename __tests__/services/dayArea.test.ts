@@ -12,6 +12,11 @@ jest.mock('../../src/services/habitatCache', () => ({
   getWifiOnlyDownloads: () => mockWifiOnly(),
   setAreaExpiry: (...a: unknown[]) => mockSetExpiry(...a),
 }));
+const mockPrompts = new Map<string, string>();
+jest.mock('../../src/services/dayPrompts', () => ({
+  readPrompt: (key: string, fallback: unknown) => (mockPrompts.has(key) ? JSON.parse(mockPrompts.get(key)!) : fallback),
+  writePrompt: (key: string, value: unknown) => { mockPrompts.set(key, JSON.stringify(value)); },
+}));
 const mockDownload = jest.fn();
 jest.mock('../../src/services/tripDownload', () => ({
   ...jest.requireActual('../../src/services/tripDownload'),
@@ -20,7 +25,7 @@ jest.mock('../../src/services/tripDownload', () => ({
 
 import { __resetDayAreaForTests, dayAreaId, learnDayArea, learnWaitingDayAreas, moveDayAreaExpiry } from '../../src/services/dayArea';
 import { DAY_AREA_RADIUS_M } from '../../src/services/dayOut';
-import { computeTripExpiresAt } from '../../src/services/tripDownload';
+import { computeTripExpiresAt, EmptyAreaError } from '../../src/services/tripDownload';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
 import type { Outing } from '../../src/types';
 
@@ -31,6 +36,7 @@ const north = (at: { lat: number; lng: number }, metres: number) => ({ lat: at.l
 beforeEach(() => {
   jest.clearAllMocks();
   __resetDayAreaForTests();
+  mockPrompts.clear();
   mockHeld.mockReturnValue(false);
   mockWifiOnly.mockReturnValue(false);
   mockFetchNet.mockResolvedValue({ isConnected: true, type: 'wifi' });
@@ -125,6 +131,51 @@ it('a date edited while the download runs is the expiry the rows end with (revie
   land({ placesWritten: 12 });
   await new Promise(resolve => setImmediate(resolve));
   expect(mockSetExpiry).toHaveBeenCalledWith('day:o-1', computeTripExpiresAt('2026-12-27'));
+});
+
+describe('a place our API knows nothing about (KAN-576)', () => {
+  const HOUR = 60 * 60 * 1_000;
+  const T0 = Date.parse('2026-12-07T10:00:00Z');
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  let now: jest.SpyInstance;
+  let warn: jest.SpyInstance;
+
+  beforeEach(async () => {
+    now = jest.spyOn(Date, 'now').mockReturnValue(T0);
+    warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockDownload.mockRejectedValueOnce(new EmptyAreaError());
+    await expect(learnDayArea('o-1', FARO, '2026-12-20')).resolves.toBe(true);
+    await settle();
+    expect(mockDownload).toHaveBeenCalledTimes(1);
+  });
+  afterEach(() => { now.mockRestore(); warn.mockRestore(); });
+
+  it('is not asked about again within the day, by any day out there, and is not reported as a failure', async () => {
+    now.mockReturnValue(T0 + 23 * HOUR);
+    __resetDayAreaForTests(); // the app was closed and opened again
+    // False is what keeps Keep from saying "I'll get to know it before then".
+    await expect(learnDayArea('o-1', FARO, '2026-12-20')).resolves.toBe(false);
+    await expect(learnDayArea('o-2', FARO, '2026-12-21')).resolves.toBe(false);
+    expect(mockDownload).toHaveBeenCalledTimes(1);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('is asked about again a day later: the town may be ready by then', async () => {
+    now.mockReturnValue(T0 + 24 * HOUR);
+    await expect(learnDayArea('o-1', FARO, '2026-12-20')).resolves.toBe(true);
+    expect(mockDownload).toHaveBeenCalledTimes(2);
+  });
+
+  it('says nothing about another place, not even one close by', async () => {
+    await expect(learnDayArea('o-2', north(FARO, 800), '2026-12-21')).resolves.toBe(true);
+    await expect(learnDayArea('o-3', BELEM, '2026-12-22')).resolves.toBe(true);
+    expect(mockDownload).toHaveBeenCalledTimes(3);
+  });
+
+  it('is asked about again when the clock was set back', async () => {
+    now.mockReturnValue(T0 - HOUR);
+    await expect(learnDayArea('o-1', FARO, '2026-12-20')).resolves.toBe(true);
+  });
 });
 
 it("Today's load tries only the days still waiting", async () => {
