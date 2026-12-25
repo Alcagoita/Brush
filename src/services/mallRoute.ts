@@ -50,11 +50,11 @@
 import { getDistanceMeters } from './maps';
 import { queryHabitatCache } from './habitatCache';
 import { ROUTE_MAX_RADIUS_M } from './destinationResolver';
-import { cloudflareMallKnownProxy } from './cloudflarePoiFunctions';
+import { poiTypeAllowsAnyBrand } from './brandDictionary';
+import { cloudflareMallKnownProxy, type CloudflareMallNeed } from './cloudflarePoiFunctions';
 import { insideRings } from './geoDistance';
 import { buildMallRows } from './mallSuggestions';
 import { buildNearbySearchRequests } from './nearbySearchRequests';
-import { PoiApiError } from './poiApi';
 import { getVenueInventory, listStoredVenues, searchVenueUnits } from './venueInventory';
 import type { MallSnapshot, Task } from '../types';
 
@@ -219,6 +219,8 @@ export interface MallAnswer {
   malls: KnownMall[];
   /** We looked inside every mall we could and none solves any of the tasks. */
   noneKnown: boolean;
+  /** Some mall got no answer; asking again may add it. */
+  unanswered: boolean;
 }
 
 /** We hold no outline for this mall, so there is nothing to say about it. */
@@ -234,20 +236,33 @@ function countFromStoredList(mall: MallOption, tasks: Task[]): number | null {
   return unanswered ? null : rows.length;
 }
 
+/**
+ * The one thing a task needs, or undefined when nothing can answer it (a bank
+ * task without its bank). A gym the user named is asked for by that name: any
+ * other gym would not solve it.
+ */
+function needOf(task: Task): CloudflareMallNeed | undefined {
+  const gymName = poiTypeAllowsAnyBrand(task.poi) && !task.poiBrand ? task.poiNameQuery?.trim() : undefined;
+  return gymName
+    ? { key: `gym:name:${gymName}`, type: 'gym', name: gymName }
+    : buildNearbySearchRequests([task])[0];
+}
+
 async function countKnown(mall: MallOption, tasks: Task[]): Promise<Count> {
-  const needs = buildNearbySearchRequests(tasks);
-  if (needs.length === 0) { return 0; }
+  const needs = tasks.map(needOf);
+  const distinct = [...new Map(needs.flatMap(need => (need ? [[need.key, need] as const] : []))).values()];
+  if (distinct.length === 0) { return 0; }
+  let noAnswer: Count = null;
   if (mall.osmId) {
     try {
-      const known = await cloudflareMallKnownProxy(mall.osmId, needs);
+      const known = await cloudflareMallKnownProxy(mall.osmId, distinct);
       // A task counts once however many shops solve it, and two tasks that
-      // need the same thing count as two: each asks for its own need's answer.
-      return tasks.filter(task => buildNearbySearchRequests([task]).some(({ key }) => known[key] === true)).length;
-    } catch (err) {
-      if (err instanceof PoiApiError && err.status === 404) { return NO_OUTLINE; }
-    }
+      // need the same thing count as two: each reads its own need's answer.
+      if (known) { return needs.filter(need => need && known[need.key] === true).length; }
+      noAnswer = NO_OUTLINE;
+    } catch { /* the stored list may still answer */ }
   }
-  return countFromStoredList(mall, tasks);
+  return countFromStoredList(mall, tasks) ?? noAnswer;
 }
 
 /**
@@ -259,11 +274,13 @@ async function countKnown(mall: MallOption, tasks: Task[]): Promise<Count> {
 export function createMallCounter(tasks: Task[]): (malls: MallOption[]) => Promise<MallAnswer> {
   const answers = new Map<string, Promise<Count>>();
   const ask = (mall: MallOption): Promise<Count> => {
-    const held = answers.get(mall.placeId);
+    // By what was looked into: a later search can give the same row another outline.
+    const key = mall.osmId ?? `place:${mall.placeId}`;
+    const held = answers.get(key);
     if (held) { return held; }
     const answer = countKnown(mall, tasks).catch(() => null);
-    answers.set(mall.placeId, answer);
-    void answer.then(count => { if (count === null) { answers.delete(mall.placeId); } });
+    answers.set(key, answer);
+    void answer.then(count => { if (count === null) { answers.delete(key); } });
     return answer;
   };
   return async malls => {
@@ -272,6 +289,10 @@ export function createMallCounter(tasks: Task[]): (malls: MallOption[]) => Promi
       .map((mall, i) => ({ ...mall, known: typeof counts[i] === 'number' ? counts[i] as number : 0 }))
       .filter(mall => mall.known > 0)
       .sort((a, b) => b.known - a.known || a.distanceMeters - b.distanceMeters);
-    return { malls: known, noneKnown: counts.includes(0) && counts.every(count => count === 0 || count === NO_OUTLINE) };
+    return {
+      malls: known,
+      noneKnown: counts.includes(0) && counts.every(count => count === 0 || count === NO_OUTLINE),
+      unanswered: counts.includes(null),
+    };
   };
 }

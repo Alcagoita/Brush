@@ -26,7 +26,6 @@ import { d1Binding, schemaDb } from './d1TestDb';
 const ROOT = join(__dirname, '..', '..');
 const CTX = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
 const STRADA = findVenue('strada-outlet')!;
-const STRADA_PATH = `/malls/${STRADA.osm}/known`;
 const INSIDE = STRADA.centroid;
 const OUTSIDE = [INSIDE[0] + 0.01, INSIDE[1]] as const;
 
@@ -59,18 +58,18 @@ function place(database: DatabaseSync, id: string, type: string, at: readonly [n
   }
 }
 
-function ask(database: DatabaseSync, requests: unknown, path = STRADA_PATH, extra: Partial<Env> = {}, headers: Record<string, string> = { 'X-Api-Key': 'test-key' }) {
+function ask(database: DatabaseSync, requests: unknown, osm: unknown = STRADA.osm, extra: Partial<Env> = {}, headers: Record<string, string> = { 'X-Api-Key': 'test-key' }) {
   const env = { API_KEY: 'test-key', TURNSTILE_SECRET: 'test-secret', REGISTRY_DB: d1Binding(database), ...extra } as unknown as Env;
-  return worker.fetch(new Request(`https://poi-api.test${path}`, { method: 'POST', headers, body: JSON.stringify({ requests }) }), env, CTX);
+  return worker.fetch(new Request('https://poi-api.test/malls/known', { method: 'POST', headers, body: JSON.stringify({ osm, requests }) }), env, CTX);
 }
 
-async function known(database: DatabaseSync, requests: unknown, path = STRADA_PATH) {
-  const response = await ask(database, requests, path);
+async function known(database: DatabaseSync, requests: unknown, osm: unknown = STRADA.osm) {
+  const response = await ask(database, requests, osm);
   expect(response.status).toBe(200);
   return response.json();
 }
 
-describe('POST /malls/:osm/known', () => {
+describe('POST /malls/known', () => {
   it('answers a yes or no for each need, and nothing else', async () => {
     const database = db();
     place(database, 'grill', 'restaurant', INSIDE, { attribute: ['food_cuisine', 'portuguese'] });
@@ -112,7 +111,7 @@ describe('POST /malls/:osm/known', () => {
     const [lat, lng] = mall.centroid;
     expect(insideRings(lat, lng, mall.rings)).toBe(true);
     place(database, 'cash', 'atm', [lat, lng]);
-    expect(await known(database, [ATM], '/malls/way/271541563/known')).toEqual({ known: { [ATM.key]: true } });
+    expect(await known(database, [ATM], 'way/271541563')).toEqual({ known: { [ATM.key]: true } });
   });
 
   it('uses an outline a new town brought', async () => {
@@ -121,19 +120,30 @@ describe('POST /malls/:osm/known', () => {
     database.prepare('INSERT INTO town_venue (venue_id, place_id, name, osm, lat, lng, rings_json) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run('osm-way-9', 'p', 'Plaza', 'way/9', 40.004, -2.996, JSON.stringify([ring]));
     place(database, 'cash', 'atm', [40.005, -2.995]);
-    expect(await known(database, [ATM], '/malls/way/9/known')).toEqual({ known: { [ATM.key]: true } });
+    expect(await known(database, [ATM], 'way/9')).toEqual({ known: { [ATM.key]: true } });
   });
 
-  it('says it does not know a centre it has no outline for', async () => {
+  it('says it holds no outline for a centre, which is not the same as knowing nothing there', async () => {
+    expect(await known(db(), [ATM], 'way/1')).toEqual({ known: null });
+  });
+
+  it('matches the gym the user named by every word, not any gym', async () => {
     const database = db();
-    expect((await ask(database, [ATM], '/malls/way/1/known')).status).toBe(404);
-    expect((await ask(database, [ATM], '/malls/node/1/known')).status).toBe(404);
+    place(database, 'Sol Gym Lisboa', 'gym', INSIDE);
+    const named = (name: string) => ({ key: name, type: 'gym', name });
+    expect(await known(database, [named('sol gym'), named('Lua Gym'), named('So')])).toEqual({
+      known: { 'sol gym': true, 'Lua Gym': false, So: false },
+    });
   });
 
   it('refuses needs it cannot read', async () => {
     const database = db();
-    for (const requests of [undefined, [], [{ key: 'a' }], [ATM, ATM], [{ ...ZARA, brand: 'Nobody' }]]) {
+    for (const requests of [undefined, [], [{ key: 'a' }], [ATM, ATM], [{ ...ZARA, brand: 'Nobody' }],
+      [{ ...ATM, name: 'x' }], [{ key: 'gym', type: 'gym', name: '!' }], [{ key: 'gym', type: 'gym', name: 'x'.repeat(61) }]]) {
       expect((await ask(database, requests)).status).toBe(400);
+    }
+    for (const osm of [undefined, 1, 'node/1', 'way/1/2', "way/1' OR 1=1"]) {
+      expect((await ask(database, [ATM], osm ?? null)).status).toBe(400);
     }
   });
 
@@ -142,8 +152,8 @@ describe('POST /malls/:osm/known', () => {
     const calls: string[] = [];
     const limiter = (success: boolean) => ({ POI_RATE_LIMITER: { limit: async ({ key }: { key: string }) => { calls.push(key); return { success }; } } });
     const headers = { Authorization: 'Bearer good.token' };
-    expect((await ask(db(), [ATM], STRADA_PATH, limiter(true), headers)).status).toBe(200);
-    expect((await ask(db(), [ATM], STRADA_PATH, limiter(false), headers)).status).toBe(429);
+    expect((await ask(db(), [ATM], STRADA.osm, limiter(true), headers)).status).toBe(200);
+    expect((await ask(db(), [ATM], STRADA.osm, limiter(false), headers)).status).toBe(429);
     expect(calls).toEqual(['uid-abc:mallKnown', 'uid-abc:mallKnown']);
   });
 });

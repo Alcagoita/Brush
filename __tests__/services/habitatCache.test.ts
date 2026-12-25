@@ -1398,8 +1398,8 @@ describe('refreshMallsIfDue (KAN-282)', () => {
   });
 
   it('does not sweep the same area twice inside the cooldown', async () => {
-    await refreshMallsIfDue(0, 0, 4_500);
-    await refreshMallsIfDue(0, 0, 4_500);
+    expect(await refreshMallsIfDue(0, 0, 4_500)).toBe(true);
+    expect(await refreshMallsIfDue(0, 0, 4_500)).toBe(true);
 
     expect(mockSearchOsmPlacesStrict).toHaveBeenCalledTimes(1);
   });
@@ -1411,10 +1411,19 @@ describe('refreshMallsIfDue (KAN-282)', () => {
     expect(mockSearchOsmPlacesStrict).toHaveBeenCalledTimes(2);
   });
 
+  it('answers a call made while the search is running with that search, not with "searched"', async () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new OverpassRateLimitedError('rate limited'));
+    const both = [refreshMallsIfDue(0, 0, 4_500), refreshMallsIfDue(0, 0, 4_500)];
+    expect(await Promise.all(both)).toEqual([false, false]);
+    expect(mockSearchOsmPlacesStrict).toHaveBeenCalledTimes(1);
+    warnSpy.mockRestore();
+  });
+
   it('never throws when the underlying refresh fails', async () => {
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockSearchOsmPlacesStrict.mockRejectedValue(new Error('Overpass request failed: 504'));
-    await expect(refreshMallsIfDue(0, 0, 4_500)).resolves.toBeUndefined();
+    await expect(refreshMallsIfDue(0, 0, 4_500)).resolves.toBe(false);
     await refreshMallsIfDue(0, 0, 4_500);
     expect(mockSearchOsmPlacesStrict).toHaveBeenCalledTimes(6);
     warnSpy.mockRestore();

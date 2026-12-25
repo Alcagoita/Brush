@@ -67,6 +67,7 @@ export default function ItineraryOptionsScreen() {
   const [walkingExhausted, setWalkingExhausted] = useState(false);
   const [mallOptions, setMallOptions] = useState<KnownMall[]>([]);
   const [noMallKnown, setNoMallKnown] = useState(false);
+  const [mallUnanswered, setMallUnanswered] = useState(false);
   const [mallIndex, setMallIndex] = useState(0);
   const [origin, setOrigin] = useState<{ lat: number; lng: number } | null>(null);
   const [tasksForRefresh, setTasksForRefresh] = useState<Task[]>([]);
@@ -76,7 +77,7 @@ export default function ItineraryOptionsScreen() {
   const refreshRotation = useRef(new Animated.Value(0)).current;
   const requestId = useRef(0);
   const walkingAbortController = useRef<AbortController | null>(null);
-  const mallSweep = useRef<Promise<void> | null>(null);
+  const mallSweep = useRef<Promise<boolean> | null>(null);
   // One per trip: it remembers each mall's answer, so none is asked twice.
   const mallCounter = useRef<ReturnType<typeof createMallCounter> | null>(null);
   const mallSignature = mallOptions.map(mall => mall.placeId).join(',');
@@ -98,6 +99,7 @@ export default function ItineraryOptionsScreen() {
     setWalkingExhausted(false);
     setMallOptions([]);
     setNoMallKnown(false);
+    setMallUnanswered(false);
     setMallIndex(0);
     setOrigin(null);
     const coords = params.origin;
@@ -119,13 +121,15 @@ export default function ItineraryOptionsScreen() {
     const clearSweep = () => { if (mallSweep.current === sweep) { mallSweep.current = null; } };
     sweep.then(clearSweep, clearSweep);
     void sweep
-      .catch(() => {})
-      .then(() => countMalls(findMallOptions(coords, null)))
-      .then(({ malls, noneKnown }) => {
+      .catch(() => false)
+      .then(async searched => ({ searched, ...await countMalls(findMallOptions(coords, null)) }))
+      .then(({ searched, malls, noneKnown, unanswered }) => {
         if (cancelled) { return; }
         sweepCounted = true;
         setMallOptions(malls);
-        setNoMallKnown(noneKnown);
+        // A search that never ran can't say there is none around here.
+        setNoMallKnown(searched && noneKnown);
+        setMallUnanswered(unanswered);
         setMallLoading(false);
       });
 
@@ -169,11 +173,14 @@ export default function ItineraryOptionsScreen() {
     setMallIndex(index => (index + 1) % mallOptions.length);
   };
 
+  // Nothing left to ask about the malls: one is shown and every one answered.
+  const mallsSettled = mallOptions.length > 0 && !mallUnanswered;
+
   /** Retry the missing option; known malls stay untouched while walking alternatives cycle. */
   const refreshRoute = async () => {
-    if (!origin || refreshing || walkingLoading || mallLoading || (walkingExhausted && mallOptions.length > 0) || ((plan?.stops.length ?? 0) > 0 && localAlternativeIndices.length <= 1 && mallOptions.length > 0)) { return; }
+    if (!origin || refreshing || walkingLoading || mallLoading || (walkingExhausted && mallsSettled) || ((plan?.stops.length ?? 0) > 0 && localAlternativeIndices.length <= 1 && mallsSettled)) { return; }
     const needsWalkingSearch = (plan?.stops.length ?? 0) === 0 && !walkingExhausted;
-    const needsMallSearch = mallOptions.length === 0;
+    const needsMallSearch = !mallsSettled;
     const currentRequest = ++requestId.current;
     setRefreshing(true);
     setWalkingLoading(needsWalkingSearch);
@@ -222,13 +229,13 @@ export default function ItineraryOptionsScreen() {
     })();
     const mallSearch = needsMallSearch
       ? (mallSweep.current ?? refreshMallsIfDue(origin.lat, origin.lng, ROUTE_MAX_RADIUS_M))
-        .catch(() => {})
-        .then(() => mallCounter.current?.(findMallOptions(origin, null)))
-        .then(answer => {
+        .catch(() => false)
+        .then(async searched => {
+          const answer = await mallCounter.current?.(findMallOptions(origin, null));
           if (answer && requestId.current === currentRequest) {
             setMallOptions(answer.malls);
-            setNoMallKnown(answer.noneKnown);
-            setMallIndex(0);
+            setNoMallKnown(searched && answer.noneKnown);
+            setMallUnanswered(answer.unanswered);
           }
         })
         .finally(() => { if (requestId.current === currentRequest) { setMallLoading(false); } })
@@ -247,8 +254,8 @@ export default function ItineraryOptionsScreen() {
   const hasWalkingPlan = (plan?.stops.length ?? 0) > 0;
   const hasContent = hasWalkingPlan || mallOption !== null;
   const loading = positionLoading || (!hasContent && (walkingLoading || mallLoading));
-  const refreshDisabled = !origin || refreshing || walkingLoading || mallLoading || (walkingExhausted && mallOptions.length > 0)
-    || (hasWalkingPlan && localAlternativeIndices.length <= 1 && mallOptions.length > 0);
+  const refreshDisabled = !origin || refreshing || walkingLoading || mallLoading || (walkingExhausted && mallsSettled)
+    || (hasWalkingPlan && localAlternativeIndices.length <= 1 && mallsSettled);
 
   return (
     <View style={[styles.root, { backgroundColor: palette.bg, paddingTop: insets.top }]}>

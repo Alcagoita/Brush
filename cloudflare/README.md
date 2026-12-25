@@ -308,7 +308,7 @@ callback sends nothing.
 Big shopping centres use the outlines in `extraction/mall_lists/footprints.json`
 only; new towns get outlines with KAN-609.
 
-`POST /malls/{way|relation}/{osm id}/known` (KAN-668) also reads
+`POST /malls/known` (KAN-668) also reads
 `src/mallOutlines.json`: the other big centres in Portugal, whose store list we
 don't keep. `extraction/fetch_mall_outlines.py` writes it from OpenStreetMap.
 

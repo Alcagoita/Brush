@@ -1130,7 +1130,7 @@ const MALL_SWEEP_COOLDOWN_MS = 6 * 60 * 60 * 1_000; // 6 hours
 const MALL_SWEEP_MAX_ATTEMPTS = 3;
 
 /** Same in-memory, coarse-grid throttle as _emptyResultAttempts above. */
-const _mallSweepAttempts = new Map<string, number>();
+const _mallSweepAttempts = new Map<string, { at: number; searched: Promise<boolean> }>();
 
 /**
  * Fetches malls with OSM footprints across the card's full search radius,
@@ -1145,14 +1145,26 @@ const _mallSweepAttempts = new Map<string, number>();
  * chased. Presence of *a* mall says nothing about whether we ever swept the
  * area for *all* of them, so the sweep needs its own cadence.
  *
+ * Resolves to whether the area has been searched: false when the search was
+ * skipped or failed, so nobody reads "no malls" into it (KAN-668). Within the
+ * cooldown it is the last search's own answer, still running or not.
+ *
  * Never throws; safe to call fire-and-forget.
  */
-export async function refreshMallsIfDue(lat: number, lng: number, radiusMeters: number): Promise<void> {
+export function refreshMallsIfDue(lat: number, lng: number, radiusMeters: number): Promise<boolean> {
   const key = emptyResultAttemptKey('shopping_mall_sweep', lat, lng);
   const lastAttempt = _mallSweepAttempts.get(key);
-  if (lastAttempt != null && Date.now() - lastAttempt < MALL_SWEEP_COOLDOWN_MS) { return; }
-  _mallSweepAttempts.set(key, Date.now());
+  if (lastAttempt != null && Date.now() - lastAttempt.at < MALL_SWEEP_COOLDOWN_MS) { return lastAttempt.searched; }
+  const attempt = { at: Date.now(), searched: sweepMalls(lat, lng, radiusMeters) };
+  _mallSweepAttempts.set(key, attempt);
+  void attempt.searched.then(searched => {
+    // Only a finished search earns the cooldown.
+    if (!searched && _mallSweepAttempts.get(key) === attempt) { _mallSweepAttempts.delete(key); }
+  });
+  return attempt.searched;
+}
 
+async function sweepMalls(lat: number, lng: number, radiusMeters: number): Promise<boolean> {
   try {
     let isConnected: boolean | null = null;
     let connectionType: string | null = null;
@@ -1162,8 +1174,7 @@ export async function refreshMallsIfDue(lat: number, lng: number, radiusMeters: 
       connectionType = netState.type;
     } catch { /* treat as unknown */ }
     if (isConnected === false || (_wifiOnlyDownloads && connectionType != null && connectionType !== 'wifi')) {
-      _mallSweepAttempts.delete(key);
-      return;
+      return false;
     }
 
     // The general POI API has no footprint area; OSM geometry is required to
@@ -1190,9 +1201,10 @@ export async function refreshMallsIfDue(lat: number, lng: number, radiusMeters: 
       });
     }
     if (malls.length > 0) { enforceSizeBudget(); }
+    return true;
   } catch (err) {
-    _mallSweepAttempts.delete(key);
     console.warn('[habitatCache] refreshMallsIfDue failed', err);
+    return false;
   }
 }
 

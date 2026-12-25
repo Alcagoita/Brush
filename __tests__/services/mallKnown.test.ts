@@ -12,10 +12,6 @@ jest.mock('../../src/services/poiApi', () => ({
   poiApiGet: jest.fn(),
   poiApiGetBinary: jest.fn(),
   poiApiPost: (...args: unknown[]) => mockPost(...args),
-  PoiApiError: class PoiApiError extends Error {
-    status: number;
-    constructor(httpStatus: number, message: string) { super(message); this.status = httpStatus; }
-  },
 }));
 
 const mockStoredVenues = jest.fn();
@@ -28,7 +24,6 @@ jest.mock('../../src/services/venueInventory', () => ({
 }));
 
 import { createMallCounter, type MallOption } from '../../src/services/mallRoute';
-import { PoiApiError } from '../../src/services/poiApi';
 import type { Task } from '../../src/types';
 
 const task = (id: string, poi: string, extra: Partial<Task> = {}) =>
@@ -38,8 +33,8 @@ const mall = (name: string, distanceMeters: number, osmId: string | undefined = 
 
 /** The API's answer per mall: the keys it knows a place for. */
 function apiKnows(byOsmId: Record<string, string[]>) {
-  mockPost.mockImplementation(async (path: string, body: { requests: Array<{ key: string }> }) => {
-    const known = byOsmId[path.replace(/^\/malls\/|\/known$/g, '')];
+  mockPost.mockImplementation(async (_path: string, body: { osm: string; requests: Array<{ key: string }> }) => {
+    const known = byOsmId[body.osm];
     return { known: Object.fromEntries(body.requests.map(({ key }) => [key, known.includes(key)])) };
   });
 }
@@ -65,7 +60,8 @@ describe('createMallCounter', () => {
     expect(malls.map(({ name, known }) => [name, known])).toEqual([['LoureShopping', 3], ['Strada', 2]]);
     expect(noneKnown).toBe(false);
     expect(mockPost).toHaveBeenCalledTimes(2);
-    expect(mockPost).toHaveBeenCalledWith('/malls/way/500/known', { requests: [
+    // The centre goes in the body: a failed call logs its path.
+    expect(mockPost).toHaveBeenCalledWith('/malls/known', { osm: 'way/500', requests: [
       { key: SUSHI, type: 'restaurant', attribute: { dimension: 'food_cuisine', values: ['sushi'] } },
       { key: CLOTHING, type: 'store', attribute: { dimension: 'store_kind', values: ['clothing'] } },
       { key: 'atm', type: 'atm' },
@@ -93,22 +89,48 @@ describe('createMallCounter', () => {
 
   it('says none is known only when a mall was looked into and none solves anything', async () => {
     apiKnows({ 'way/300': [] });
-    expect(await createMallCounter([cash])([mall('Near', 300)])).toEqual({ malls: [], noneKnown: true });
-    expect(await createMallCounter([cash])([])).toEqual({ malls: [], noneKnown: false });
+    expect(await createMallCounter([cash])([mall('Near', 300)])).toEqual({ malls: [], noneKnown: true, unanswered: false });
+    expect(await createMallCounter([cash])([])).toEqual({ malls: [], noneKnown: false, unanswered: false });
   });
 
   it('asks only for the malls a later search adds', async () => {
-    apiKnows({ 'way/300': ['atm'], 'way/900': ['atm'] });
-    const count = createMallCounter([cash]);
-    await count([mall('Near', 300)]);
-    await count([mall('Near', 300), mall('Far', 900)]);
-    expect(mockPost.mock.calls.map(([path]) => path)).toEqual(['/malls/way/300/known', '/malls/way/900/known']);
+    apiKnows({ 'way/300': ['atm'], 'way/900': ['atm', CLOTHING] });
+    const count = createMallCounter([cash, shirt]);
+    const near = { ...mall('Near', 300), known: 1 };
+    expect(await count([mall('Near', 300)])).toEqual({ malls: [near], noneKnown: false, unanswered: false });
+    expect(await count([mall('Near', 300), mall('Far', 900)]))
+      .toEqual({ malls: [{ ...mall('Far', 900), known: 2 }, near], noneKnown: false, unanswered: false });
+    expect(mockPost.mock.calls.map(([, body]) => body.osm)).toEqual(['way/300', 'way/900']);
   });
 
-  it('leaves out a mall our API has no outline for, without counting it from anywhere else', async () => {
-    mockPost.mockRejectedValue(new PoiApiError(404, ''));
-    expect(await createMallCounter([cash])([mall('Unknown', 300)])).toEqual({ malls: [], noneKnown: false });
-    expect(mockStoredVenues).not.toHaveBeenCalled();
+  it('looks again when a later search gives the same mall another outline', async () => {
+    apiKnows({ 'way/1': [], 'way/2': ['atm'] });
+    const count = createMallCounter([cash]);
+    expect((await count([mall('Near', 300, 'way/1')])).malls).toEqual([]);
+    expect((await count([mall('Near', 300, 'way/2')])).malls).toEqual([{ ...mall('Near', 300, 'way/2'), known: 1 }]);
+  });
+
+  it('asks for the gym the user named, not for any gym', async () => {
+    const mine = task('train', 'gym', { poiNameQuery: 'Sol Gym' });
+    apiKnows({ 'way/300': ['gym'] });
+    const { malls } = await createMallCounter([mine, task('any', 'gym')])([mall('Near', 300)]);
+    expect(malls[0].known).toBe(1);
+    expect(mockPost.mock.calls[0][1].requests).toEqual([
+      { key: 'gym:name:Sol Gym', type: 'gym', name: 'Sol Gym' }, { key: 'gym', type: 'gym' },
+    ]);
+  });
+
+  it('splits a very long list, which the API would refuse whole', async () => {
+    const tasks = Array.from({ length: 40 }, (_, i) => task(`t${i}`, `type_${i}`));
+    apiKnows({ 'way/300': ['type_0', 'type_39'] });
+    const { malls } = await createMallCounter(tasks)([mall('Near', 300)]);
+    expect(malls[0].known).toBe(2);
+    expect(mockPost.mock.calls.map(([, body]) => body.requests.length)).toEqual([32, 8]);
+  });
+
+  it('leaves out a mall our API has no outline for, unless its store list is on the phone', async () => {
+    mockPost.mockResolvedValue({ known: null });
+    expect(await createMallCounter([cash])([mall('Unknown', 300)])).toEqual({ malls: [], noneKnown: false, unanswered: false });
   });
 });
 
@@ -128,15 +150,23 @@ describe('createMallCounter — no answer from the API', () => {
 
   it('leaves out a mall with no complete list, and does not say none is known', async () => {
     const count = createMallCounter([cash]);
-    expect(await count([mall('Near', 300)])).toEqual({ malls: [], noneKnown: false });
+    expect(await count([mall('Near', 300)])).toEqual({ malls: [], noneKnown: false, unanswered: true });
     mockStoredVenues.mockReturnValue([{ id: 'strada-outlet', rings: [ring] }]);
     mockVenueInventory.mockReturnValue({ complete: false });
-    expect(await count([mall('Near', 300)])).toEqual({ malls: [], noneKnown: false });
+    expect(await count([mall('Near', 300)])).toEqual({ malls: [], noneKnown: false, unanswered: true });
   });
 
   it('does not say none is known when only some malls answered', async () => {
     mockPost.mockResolvedValueOnce({ known: { atm: false } });
-    expect(await createMallCounter([cash])([mall('Near', 300), mall('Far', 900)])).toEqual({ malls: [], noneKnown: false });
+    expect(await createMallCounter([cash])([mall('Near', 300), mall('Far', 900)])).toEqual({ malls: [], noneKnown: false, unanswered: true });
+  });
+
+  it('counts from that list when the API has no outline, too', async () => {
+    mockPost.mockResolvedValue({ known: null });
+    mockStoredVenues.mockReturnValue([{ id: 'strada-outlet', rings: [ring] }]);
+    mockVenueInventory.mockReturnValue({ complete: true });
+    mockSearchVenueUnits.mockReturnValue([atmUnit]);
+    expect((await createMallCounter([cash])([mall('Strada', 300)])).malls[0].known).toBe(1);
   });
 
   it('asks again for a mall that got no answer', async () => {

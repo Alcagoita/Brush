@@ -764,6 +764,9 @@ interface NearbySearchRequest {
   attributeFilter: AttributeFilter | null;
   brand: string | null;
 }
+interface MallNeed extends NearbySearchRequest {
+  name: string | null;
+}
 interface NearbySearchBody extends ParsedCoordsAndRadius {
   requests: NearbySearchRequest[];
   limitPerRequest: number;
@@ -907,6 +910,28 @@ function parseNearbySearchBody(body: unknown): NearbySearchBody | Response {
   const requests = parseSearchRequests(data.requests);
   if (requests instanceof Response) return requests;
   return { lat, lng, radius, requests, limitPerRequest };
+}
+
+/** Longest gym name the app lets a user type (KAN-544). */
+const GYM_NAME_MAX = 60;
+
+/**
+ * What tasks need inside one centre: the nearby search's requests, plus the
+ * gym a user named ("your gym"). The nearby search returns places and the app
+ * checks that name itself; a yes or no has to have checked it.
+ */
+function parseMallNeeds(rawRequests: unknown): MallNeed[] | Response {
+  const requests = parseSearchRequests(rawRequests);
+  if (requests instanceof Response) return requests;
+  const needs: MallNeed[] = [];
+  for (const [index, request] of requests.entries()) {
+    const { name } = (rawRequests as Array<{ name?: unknown }>)[index];
+    if (name !== undefined && (request.type !== 'gym' || typeof name !== 'string' || name.length > GYM_NAME_MAX || !normalizePoiName(name))) {
+      return json({ error: `name is only for a gym, and must contain text of at most ${GYM_NAME_MAX} characters` }, 400);
+    }
+    needs.push({ ...request, name: name === undefined ? null : name as string });
+  }
+  return needs;
 }
 
 /** What the caller's tasks need: a type each, with an optional subtype or brand. */
@@ -1967,17 +1992,24 @@ async function queryNearbyPoiDb(
  * means we don't know one, never that there is none.
  */
 async function queryKnownInMall(
-  db: D1Database, mall: Venue, requests: NearbySearchRequest[],
+  db: D1Database, mall: Venue, needs: MallNeed[],
 ): Promise<Record<string, boolean>> {
   const [{ units }, relatedTypes] = await Promise.all([
     queryVenueUnits(db, mall),
-    Promise.all(requests.map(request => typesForSearch(db, request.type))),
+    Promise.all(needs.map(need => typesForSearch(db, need.type))),
   ]);
-  return Object.fromEntries(requests.map((request, index) => [request.key, units.some(unit =>
+  return Object.fromEntries(needs.map((need, index) => [need.key, units.some(unit =>
     relatedTypes[index].some(type => unit.types.includes(type))
-    && (request.attributeFilter == null || request.attributeFilter.values.some(value =>
-      attributeValueMatches(request.attributeFilter!.dimension, value, { attributes: unit.attributes, rawCategoryLabels: null })))
-    && (request.brand == null || unit.brand === request.brand))]));
+    && (need.attributeFilter == null || need.attributeFilter.values.some(value =>
+      attributeValueMatches(need.attributeFilter!.dimension, value, { attributes: unit.attributes, rawCategoryLabels: null })))
+    && (need.brand == null || unit.brand === need.brand)
+    && (need.name == null || nameHasEveryWord(unit.name, need.name)))]));
+}
+
+/** The app's rule for a named gym (`placeNameMatchesQuery`): every word typed is a whole word of the name. */
+function nameHasEveryWord(name: string, typed: string): boolean {
+  const words = new Set(normalizePoiName(name).split(' '));
+  return normalizePoiName(typed).split(' ').every(word => words.has(word));
 }
 
 /** The farthest a trip area may reach: the largest size the planner offers. */
@@ -4417,19 +4449,22 @@ export default {
       });
     }
 
-    // POST /malls/:way|relation/:id/known — one centre, by its OpenStreetMap
-    // id, and what the caller's tasks need: a yes or no for each, nothing else
-    // (KAN-668). 404 when we hold no outline for the centre.
-    const mallKnownMatch = /^\/malls\/(way|relation)\/(\d{1,15})\/known$/.exec(url.pathname);
-    if (mallKnownMatch && request.method === 'POST') {
+    // POST /malls/known — one centre, by its OpenStreetMap id, and what the
+    // caller's tasks need: a yes or no for each, nothing else (KAN-668).
+    // `known` is null when we hold no outline for the centre: a 404 would look
+    // the same as a Worker without this route. The centre goes in the body,
+    // never the path: it says roughly where the user is, and paths are logged.
+    if (url.pathname === '/malls/known' && request.method === 'POST') {
       const limited = await enforceUserRateLimit(caller, env.POI_RATE_LIMITER, 'mallKnown');
       if (limited) return limited;
-      const body = await request.json<{ requests?: unknown } | null>().catch(() => null);
-      const requests = parseSearchRequests(body?.requests);
-      if (requests instanceof Response) return requests;
-      const mall = await findMallByOsm(env.REGISTRY_DB, `${mallKnownMatch[1]}/${mallKnownMatch[2]}`);
-      if (!mall) return json({ error: 'unknown shopping centre' }, 404);
-      return json({ known: await queryKnownInMall(env.REGISTRY_DB, mall, requests) });
+      const body = await request.json<{ osm?: unknown; requests?: unknown } | null>().catch(() => null);
+      if (typeof body?.osm !== 'string' || !/^(way|relation)\/\d{1,15}$/.test(body.osm)) {
+        return json({ error: 'osm must name a way or a relation' }, 400);
+      }
+      const needs = parseMallNeeds(body.requests);
+      if (needs instanceof Response) return needs;
+      const mall = await findMallByOsm(env.REGISTRY_DB, body.osm);
+      return json({ known: mall ? await queryKnownInMall(env.REGISTRY_DB, mall, needs) : null });
     }
 
     // GET /coverage?lat=&lng=  — is this location ready / building / none?
