@@ -2,13 +2,19 @@
  * mallRoute.ts — KAN-282 "Mall/single-venue option for 'One trip for all of
  * these'".
  *
- * Adds an optional "All in one place" card to the Itinerary Options screen:
- * when a genuine destination shopping mall is within range, offer it as a
- * single-stop alternative to the stop-by-stop route. Opportunistic, never
- * hunted — it only reads data already on hand (the user's mall snapshot and
- * the offline habitat cache), never triggers a search of its own. No
- * qualifying mall is a normal outcome: findMallOption returns null and the
- * screen shows only the stop-by-stop card.
+ * Adds an optional "In one place" card to the Itinerary Options screen: a
+ * destination shopping mall within range that we know can solve some of the
+ * trip's tasks, as a single-stop alternative to the stop-by-stop route.
+ * Finding the malls is opportunistic — findMallOptions only reads data
+ * already on hand (the user's mall snapshot and the offline habitat cache).
+ * No qualifying mall is a normal outcome: the screen shows only the
+ * stop-by-stop card.
+ *
+ * WHAT A MALL SOLVES (KAN-668, owner 2026-12-24). We say what we know and
+ * assume nothing: a mall's number is how many of the trip's tasks we know a
+ * place for inside it, asked of our API one mall at a time, and a mall we
+ * know nothing useful in is not offered. The highest number comes first;
+ * distance only breaks a tie.
  *
  * WHAT COUNTS AS A MALL (2026-07-19, decided with Olegário after a long
  * detour — see git history / Jira for the dead ends). Two things had to be
@@ -36,15 +42,21 @@
  * The user's own mall snapshot (KAN-237 — a mall they explicitly downloaded)
  * is exempt from the size gate: they already vouched for it.
  *
- * Qualifying candidates are sorted nearest first. Copy built from a
- * MallOption states only the name — never a distance (a straight line,
- * KAN-470), a store count (unknowable) or "biggest"/"largest" (not claimed).
+ * Copy built from a mall states its name and the number of tasks we know a
+ * place for there — never a distance (a straight line, KAN-470), never what
+ * we don't know about it, never "biggest"/"largest" (not claimed).
  */
 
 import { getDistanceMeters } from './maps';
 import { queryHabitatCache } from './habitatCache';
 import { ROUTE_MAX_RADIUS_M } from './destinationResolver';
-import type { MallSnapshot } from '../types';
+import { poiTypeAllowsAnyBrand } from './brandDictionary';
+import { cloudflareMallKnownProxy, type CloudflareMallNeed } from './cloudflarePoiFunctions';
+import { insideRings } from './geoDistance';
+import { buildMallRows } from './mallSuggestions';
+import { buildNearbySearchRequests } from './nearbySearchRequests';
+import { getVenueInventory, listStoredVenues, searchVenueUnits } from './venueInventory';
+import type { MallSnapshot, Task } from '../types';
 
 /** Minimum OSM building-footprint area (m²) for a cached mall to qualify as
  *  a destination worth the trip — calibrated against a real Lisbon sample
@@ -67,6 +79,8 @@ const MALL_NAME_STOPWORDS = new Set([
 
 export interface MallOption {
   placeId: string;
+  /** OpenStreetMap element (`way/123`): how our API knows the mall. */
+  osmId?: string;
   name: string;
   lat: number;
   lng: number;
@@ -75,6 +89,7 @@ export interface MallOption {
 
 interface MallCandidate {
   placeId: string;
+  osmId?: string;
   name: string;
   lat: number;
   lng: number;
@@ -115,8 +130,9 @@ function isSameMall(a: MallCandidate, b: MallCandidate): boolean {
 }
 
 /** Collapses near-duplicate entries for the same physical mall into one,
- *  keeping the nearest-to-user entry of each group as canonical (and the
- *  largest known footprint, so the size gate sees the best evidence). */
+ *  keeping the nearest-to-user entry of each group as canonical, with the
+ *  largest known footprint, so the size gate sees the best evidence, and that
+ *  footprint's OSM id: the outline to look inside is the whole mall's. */
 function mergeDuplicateMalls(candidates: MallCandidate[]): MallCandidate[] {
   const groups: MallCandidate[][] = [];
   for (const candidate of candidates) {
@@ -125,8 +141,8 @@ function mergeDuplicateMalls(candidates: MallCandidate[]): MallCandidate[] {
   }
   return groups.map(group => {
     const canonical = group.reduce((nearest, c) => c.distanceMeters < nearest.distanceMeters ? c : nearest);
-    const maxArea = Math.max(...group.map(c => c.footprintAreaM2 ?? 0));
-    return { ...canonical, footprintAreaM2: maxArea > 0 ? maxArea : canonical.footprintAreaM2, userPinned: group.some(c => c.userPinned) };
+    const largest = group.reduce((big, c) => (c.footprintAreaM2 ?? 0) > (big.footprintAreaM2 ?? 0) ? c : big, canonical);
+    return { ...canonical, footprintAreaM2: largest.footprintAreaM2, osmId: largest.osmId, userPinned: group.some(c => c.userPinned) };
   });
 }
 
@@ -151,7 +167,7 @@ function collectCandidates(
     coords.lat, coords.lng, ['shopping_mall'], ROUTE_MAX_RADIUS_M, { maxResultsPerType: null },
   ).shopping_mall ?? [];
   candidates.push(...cachedMalls.map(c => ({
-    placeId: c.placeId, name: c.name, lat: c.lat, lng: c.lng,
+    placeId: c.placeId, osmId: c.osmId, name: c.name, lat: c.lat, lng: c.lng,
     distanceMeters: c.distanceMeters, footprintAreaM2: c.footprintAreaM2, userPinned: false,
   })));
 
@@ -182,7 +198,7 @@ export function findMallOptions(
   return collectCandidates(coords, mallSnapshot)
     .filter(qualifies)
     .sort((a, b) => a.distanceMeters - b.distanceMeters)
-    .map(({ placeId, name, lat, lng, distanceMeters }) => ({ placeId, name, lat, lng, distanceMeters }));
+    .map(({ placeId, osmId, name, lat, lng, distanceMeters }) => ({ placeId, osmId, name, lat, lng, distanceMeters }));
 }
 
 /** The nearest qualifying mall, retained for callers that need one result. */
@@ -191,4 +207,92 @@ export function findMallOption(
   mallSnapshot: MallSnapshot | null,
 ): MallOption | null {
   return findMallOptions(coords, mallSnapshot)[0] ?? null;
+}
+
+/** A mall and how many of the trip's tasks we know a place for inside it. */
+export interface KnownMall extends MallOption {
+  known: number;
+}
+
+export interface MallAnswer {
+  /** The malls that solve something, most tasks first, then the nearest. */
+  malls: KnownMall[];
+  /** We looked inside every mall we could and none solves any of the tasks. */
+  noneKnown: boolean;
+  /** Some mall got no answer; asking again may add it. */
+  unanswered: boolean;
+}
+
+/** We hold no outline for this mall, so there is nothing to say about it. */
+const NO_OUTLINE = 'no-outline';
+type Count = number | typeof NO_OUTLINE | null;
+
+/** Counted on the phone, from a mapped centre's complete store list; null when we hold none for this mall. */
+function countFromStoredList(mall: MallOption, tasks: Task[]): number | null {
+  const venue = listStoredVenues().find(stored => insideRings(mall.lat, mall.lng, stored.rings));
+  if (!venue || !getVenueInventory(venue.id)?.complete) { return null; }
+  let unanswered = false;
+  const rows = buildMallRows(tasks, poiType => searchVenueUnits(venue.id, { poiType }, () => { unanswered = true; }), []);
+  return unanswered ? null : rows.length;
+}
+
+/**
+ * The one thing a task needs, or undefined when nothing can answer it (a bank
+ * task without its bank). A gym the user named is asked for by that name: any
+ * other gym would not solve it.
+ */
+function needOf(task: Task): CloudflareMallNeed | undefined {
+  const gymName = poiTypeAllowsAnyBrand(task.poi) && !task.poiBrand ? task.poiNameQuery?.trim() : undefined;
+  return gymName
+    ? { key: `gym:name:${gymName}`, type: 'gym', name: gymName }
+    : buildNearbySearchRequests([task])[0];
+}
+
+async function countKnown(mall: MallOption, tasks: Task[]): Promise<Count> {
+  const needs = tasks.map(needOf);
+  const distinct = [...new Map(needs.flatMap(need => (need ? [[need.key, need] as const] : []))).values()];
+  if (distinct.length === 0) { return 0; }
+  let noAnswer: Count = null;
+  if (mall.osmId) {
+    try {
+      const known = await cloudflareMallKnownProxy(mall.osmId, distinct);
+      // A task counts once however many shops solve it, and two tasks that
+      // need the same thing count as two: each reads its own need's answer.
+      if (known) { return needs.filter(need => need && known[need.key] === true).length; }
+      noAnswer = NO_OUTLINE;
+    } catch { /* the stored list may still answer */ }
+  }
+  return countFromStoredList(mall, tasks) ?? noAnswer;
+}
+
+/**
+ * Counts, for one trip's tasks, what we know in each mall it is given. One
+ * request per mall, all together; a mall already answered is not asked again,
+ * so the malls a later search adds are the only new requests. Never rejects:
+ * a mall that got no answer and has no store list on the phone is left out.
+ */
+export function createMallCounter(tasks: Task[]): (malls: MallOption[]) => Promise<MallAnswer> {
+  const answers = new Map<string, Promise<Count>>();
+  const ask = (mall: MallOption): Promise<Count> => {
+    // By what was looked into: a later search can give the same row another outline.
+    const key = mall.osmId ?? `place:${mall.placeId}`;
+    const held = answers.get(key);
+    if (held) { return held; }
+    const answer = countKnown(mall, tasks).catch(() => null);
+    answers.set(key, answer);
+    void answer.then(count => { if (count === null) { answers.delete(key); } });
+    return answer;
+  };
+  return async malls => {
+    const counts = await Promise.all(malls.map(ask));
+    const known = malls
+      .map((mall, i) => ({ ...mall, known: typeof counts[i] === 'number' ? counts[i] as number : 0 }))
+      .filter(mall => mall.known > 0)
+      .sort((a, b) => b.known - a.known || a.distanceMeters - b.distanceMeters);
+    return {
+      malls: known,
+      noneKnown: counts.includes(0) && counts.every(count => count === 0 || count === NO_OUTLINE),
+      unanswered: counts.includes(null),
+    };
+  };
 }

@@ -34,6 +34,8 @@ export interface NearbyPlace {
    * cross-source identity.
    */
   placeId: string;
+  /** The OpenStreetMap element (`way/123`) this place is known by; cache answers only. */
+  osmId?: string;
   /**
    * The table our API read this row from (KAN-451) — only set on a
    * Cloudflare answer, and what makes `placeId` interpretable there.

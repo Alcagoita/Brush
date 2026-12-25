@@ -180,6 +180,28 @@ describe('COPY — the trip screen never states a distance (KAN-470)', () => {
   });
 });
 
+describe('COPY — what we know in a shopping centre (KAN-668)', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  it.each([
+    ['en', 3, 5, 'I know a place there for 3 of these 5', 'three of these five'],
+    ['en', 5, 5, 'I know a place there for all 5', 'all five'],
+    ['en', 2, 2, 'I know a place there for both', 'both'],
+    ['pt-PT', 3, 5, 'Conheço lá um sítio para 3 destas 5', 'três destas cinco'],
+    ['pt-PT', 5, 5, 'Conheço lá um sítio para todas as 5', 'todas as cinco'],
+    ['pt-PT', 2, 2, 'Conheço lá um sítio para as duas', 'as duas'],
+  ] as const)('%s: %i of %i', (language, known, total, line, spoken) => {
+    setCopyLanguage(language);
+    const copy = COPY.itineraryOptionsScreen;
+    expect(copy.mallCardCount(known, total)).toBe(line);
+    const label = copy.mallCardA11y('Strada', known, total);
+    expect(label.startsWith(`${copy.mallCardTitle}. Strada. `)).toBe(true);
+    expect(label.endsWith(spoken)).toBe(true);
+    // Never a hint at what we don't know.
+    expect(`${line} ${label} ${copy.mallNoneKnown}`).not.toMatch(/\b(only|so far|at least|might|só conheço|até agora|pelo menos|talvez)\b/i);
+  });
+});
+
 describe('COPY — attribution names every source that ships (KAN-451)', () => {
   afterEach(() => {
     setCopyLanguage('en');
