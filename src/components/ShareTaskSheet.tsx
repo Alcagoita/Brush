@@ -36,6 +36,7 @@ import { COPY } from '../constants/copy';
 import { connectionMessage, onlineOnly } from '../services/connection';
 import { CheckIcon } from './AppIcon';
 import { logTap } from '../services/analytics';
+import { reportHandledError } from '../services/crashlytics';
 
 export interface ShareTaskSheetProps {
   visible:      boolean;
@@ -104,7 +105,8 @@ export default function ShareTaskSheet({
         return;
       }
       setLookupState({ status: 'found', user });
-    } catch {
+    } catch (err) {
+      reportHandledError('[ShareTaskSheet] lookup failed', err);
       setLookupState({ status: 'error', message: COPY.shareTaskSheet.searchError });
     }
   }, [email, senderUid]);
@@ -125,6 +127,7 @@ export default function ShareTaskSheet({
       logTap('share_task');
       setSendState({ status: 'sent', recipientName: user.displayName });
     } catch (err: unknown) {
+      reportHandledError('[ShareTaskSheet] send failed', err);
       const msg = connectionMessage(err) ?? (err instanceof Error ? err.message : COPY.shareTaskSheet.sendFailedDefault);
       setSendState({ status: 'error', message: msg });
     }

@@ -257,7 +257,7 @@ export default function TaskFormScreen() {
   useEffect(() => {
     getCategories(uid)
       .then(cats => setCustomCategories(cats.filter(c => !c.isBuiltIn)))
-      .catch(err => console.warn('[TaskFormScreen] categories error', err));
+      .catch(err => reportHandledError('[TaskFormScreen] categories error', err));
   }, [uid]);
 
   // "Take me there" (KAN-279) — edit mode only. Only question the app asks
@@ -433,7 +433,8 @@ export default function TaskFormScreen() {
           setCustomPoiType(suggestion);
           setQuery(localPoiLabel(suggestion));
         })
-        .catch(() => {
+        .catch(err => {
+          reportHandledError('[TaskFormScreen] place suggestion failed', err);
           if (userTouchedPoiRef.current || inferenceRequestIdRef.current !== myRequestId) { return; }
           setPoiKey(null);
           setCustomPoiType(null);
@@ -630,9 +631,9 @@ export default function TaskFormScreen() {
             taskTitle: trimmed,
             date,
             time:      time.trim(),
-          }).catch(() => {});
+          }).catch(err => reportHandledError('[TaskFormScreen] reminder failed', err));
         } else {
-          cancelTaskReminder(existingTask.id).catch(() => {});
+          cancelTaskReminder(existingTask.id).catch(err => reportHandledError('[TaskFormScreen] cancel reminder failed', err));
         }
         // KAN-580: the handoff reads the day's tasks, which can wait on a weak
         // signal; the form closes without it.
@@ -643,7 +644,7 @@ export default function TaskFormScreen() {
           date && date !== existingTask.scheduledDate
             ? refreshDatedTaskHandoff(uid, date)
             : Promise.resolve(),
-        ]).catch(() => {});
+        ]).catch(err => reportHandledError('[TaskFormScreen] dated handoff failed', err));
       } else {
         const newTaskId = await addTask(uid, payload);
         logTap('task_create', { category: payload.category });
@@ -654,10 +655,10 @@ export default function TaskFormScreen() {
             taskTitle: trimmed,
             date,
             time:      time.trim(),
-          }).catch(() => {});
+          }).catch(err => reportHandledError('[TaskFormScreen] reminder failed', err));
         }
         if (date) {
-          refreshDatedTaskHandoff(uid, date).catch(() => {});
+          refreshDatedTaskHandoff(uid, date).catch(err => reportHandledError('[TaskFormScreen] dated handoff failed', err));
         }
       }
 
@@ -668,7 +669,7 @@ export default function TaskFormScreen() {
       if (effectivePoi && checkedTitle === trimmed && !alternatives.length) {
         // KAN-475: a haircut pill is learned as Haircut, never as the pill,
         // so "get a haircut" does not quietly become "barbershop" next time.
-        learnFromUserEdit(uid, trimmed, poiSearchFamily(effectivePoi), 'en').catch(() => {});
+        learnFromUserEdit(uid, trimmed, poiSearchFamily(effectivePoi), 'en').catch(err => reportHandledError('[TaskFormScreen] learning a word failed', err));
       }
 
       navigation.goBack();
@@ -698,9 +699,9 @@ export default function TaskFormScreen() {
               await deleteTask(uid, existingTask.id);
               // Best-effort — a notifee failure here must never block
               // navigation or be reported as a delete failure.
-              cancelTaskReminder(existingTask.id).catch(() => {});
+              cancelTaskReminder(existingTask.id).catch(err => reportHandledError('[TaskFormScreen] cancel reminder failed', err));
               if (existingTask.scheduledDate) {
-                refreshDatedTaskHandoff(uid, existingTask.scheduledDate).catch(() => {});
+                refreshDatedTaskHandoff(uid, existingTask.scheduledDate).catch(err => reportHandledError('[TaskFormScreen] dated handoff failed', err));
               }
               logTap('task_delete', { category: existingTask.category });
               navigation.goBack();

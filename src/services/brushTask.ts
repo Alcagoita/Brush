@@ -19,6 +19,7 @@ import { completedTripIdFor } from './tripStamp';
 import { cancelTaskReminder } from './notifications';
 import { refreshDatedTaskHandoff } from './datedTaskHandoff';
 import type { Task } from '../types';
+import { reportHandledError } from './crashlytics';
 
 export interface BrushOptions {
   /** The task as it was before the brush; its date and kind decide the side effects. */
@@ -44,13 +45,14 @@ export async function brushTask(
   const write = await setTaskDone(uid, taskId, done, done ? completedPlace : undefined, completedTripId);
 
   // Brushing cancels a pending time reminder (KAN-280). Best-effort.
-  if (done) { cancelTaskReminder(taskId).catch(() => {}); }
+  if (done) { cancelTaskReminder(taskId).catch(err => reportHandledError('[brushTask] cancel reminder failed', err)); }
   // Completion and reopening both change the shared dated handoff. A brush
   // the server refuses is undone on the phone, so the handoff is built again.
   const date = task?.scheduledDate;
   if (date) {
-    refreshDatedTaskHandoff(uid, date).catch(() => {});
-    write.synced.catch(() => refreshDatedTaskHandoff(uid, date)).catch(() => {});
+    refreshDatedTaskHandoff(uid, date).catch(err => reportHandledError('[brushTask] dated handoff failed', err));
+    // The refusal itself is reported in tasks.ts.
+    write.synced.catch(() => refreshDatedTaskHandoff(uid, date)).catch(err => reportHandledError('[brushTask] dated handoff failed', err));
   }
 
   return write;

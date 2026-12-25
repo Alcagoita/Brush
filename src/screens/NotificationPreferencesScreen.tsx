@@ -251,7 +251,8 @@ export default function NotificationPreferencesScreen() {
     updateNotifNearbyEnabled(value);
     try {
       await updateUserPreferences(uid, { notif_nearby_enabled: value });
-    } catch {
+    } catch (err) {
+      reportHandledError('[NotifPrefs] save nearby failed', err);
       setPrefs(p => ({ ...p, notif_nearby_enabled: !value }));
       updateNotifNearbyEnabled(!value);
     }
@@ -281,7 +282,8 @@ export default function NotificationPreferencesScreen() {
     setPrefs(p => ({ ...p, sharedTasks: value }));
     try {
       await updateUserPreferences(uid, { sharedTasks: value });
-    } catch {
+    } catch (err) {
+      reportHandledError('[NotifPrefs] save sharedTasks failed', err);
       setPrefs(p => ({ ...p, sharedTasks: !value }));
     }
   }, [uid]);

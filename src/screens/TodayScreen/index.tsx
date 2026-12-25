@@ -105,6 +105,7 @@ import { taskHasNearbyPlace } from '../../services/nearbyContent';
 import { useCollapseAnimation } from './useCollapseAnimation';
 import { SkeletonRow } from './SkeletonRow';
 import { styles } from './styles';
+import { reportHandledError } from '../../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Today'>;
 
@@ -185,7 +186,7 @@ export default function TodayScreen() {
     void ensureCurrentDay();
     if (consumeTasksDirty()) { void refreshAll(); } else { reloadIfNewDay(); }
     // KAN-509 — a favourite starred or forgotten on the Places screen.
-    if (consumePlacesDirty()) { refreshPlacesKnown().catch(() => undefined); }
+    if (consumePlacesDirty()) { refreshPlacesKnown().catch(err => reportHandledError('[TodayScreen] places refresh failed', err)); }
     lookUnplanned();
   }, [ensureCurrentDay, refreshAll, reloadIfNewDay, lookUnplanned, refreshPlacesKnown]));
 

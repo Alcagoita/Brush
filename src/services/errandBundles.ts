@@ -26,6 +26,7 @@ import type { NearbyPlace } from './maps';
 import type { PlacesMap } from './proximity';
 import type { Task } from '../types';
 import { todayISO } from '../utils/date';
+import { reportHandledError } from './crashlytics';
 
 /** ~600–800 m per the ticket's "ten-minute walk" framing — a single constant, not a range, so ranking/testing stays deterministic. */
 export const ERRAND_BUNDLE_RADIUS_M = 700;
@@ -152,7 +153,7 @@ export function isBundleDismissedToday(bundleKey: string): boolean {
     );
     return rows.length > 0;
   } catch (err) {
-    console.warn('[errandBundles] isBundleDismissedToday failed', err);
+    reportHandledError('[errandBundles] isBundleDismissedToday failed', err);
     return false;
   }
 }
@@ -171,7 +172,7 @@ export function getDismissedBundleKeysToday(): ReadonlySet<string> {
     );
     return new Set(rows.map(r => r.bundle_key));
   } catch (err) {
-    console.warn('[errandBundles] getDismissedBundleKeysToday failed', err);
+    reportHandledError('[errandBundles] getDismissedBundleKeysToday failed', err);
     return new Set();
   }
 }
@@ -184,7 +185,7 @@ export function dismissBundleForToday(bundleKey: string): void {
       [todayISO(), bundleKey],
     );
   } catch (err) {
-    console.warn('[errandBundles] dismissBundleForToday failed', err);
+    reportHandledError('[errandBundles] dismissBundleForToday failed', err);
   }
 }
 

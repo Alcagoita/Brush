@@ -38,6 +38,7 @@ import {
 } from '@react-native-firebase/firestore';
 import { Task, SharedTask, PendingNotification } from '../types';
 import { markTasksDirty } from './taskMutationSignal';
+import { reportHandledError } from './crashlytics';
 
 // ─── User lookup ──────────────────────────────────────────────────────────────
 
@@ -229,7 +230,7 @@ export function subscribeToSharedTaskNotifications(
           const data = change.doc.data() as Omit<PendingNotification, 'id'>;
           onNotification({ id: change.doc.id, ...data });
           // Delete after delivery to avoid re-triggering on reconnect.
-          deleteDoc(change.doc.ref).catch(() => {});
+          deleteDoc(change.doc.ref).catch(err => reportHandledError('[sharing] removing a delivered notice failed', err));
         }
       });
     },

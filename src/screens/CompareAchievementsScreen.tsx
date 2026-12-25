@@ -35,6 +35,7 @@ import {
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { User } from '../types';
 import { COPY } from '../constants/copy';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav   = NativeStackNavigationProp<RootStackParamList, 'CompareAchievements'>;
 type Route = RouteProp<RootStackParamList, 'CompareAchievements'>;
@@ -69,7 +70,7 @@ export default function CompareAchievementsScreen() {
         if (myUser)     { setMine({   user: myUser,     achievementCount: myAchievs.length }); }
         if (friendUser) { setTheirs({ user: friendUser, achievementCount: friendAchievs.length }); }
       })
-      .catch(() => { if (!cancelled) { setError(true); } })
+      .catch(err => { reportHandledError('[CompareAchievementsScreen] load failed', err); if (!cancelled) { setError(true); } })
       .finally(() => { if (!cancelled) { setLoading(false); } });
     return () => { cancelled = true; };
   }, [currentUid, friendUid]);

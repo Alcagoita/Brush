@@ -222,6 +222,7 @@ async function openLineIds(uid: string, outingId: string): Promise<string[]> {
  * not hold is sent back by `releaseOpenLines` when the ended day is read.
  */
 export async function endOuting(uid: string, outingId: string): Promise<OutingWrite> {
+  // Not on the phone: see above, the lines go back when the day is read.
   const open = await openLineIds(uid, outingId).catch(() => [] as string[]);
   const batch = writeBatch(getFirestore());
   batch.update(outingRef(uid, outingId), { endedAt: Timestamp.now() });

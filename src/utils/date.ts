@@ -39,6 +39,7 @@ export function uses12HourClock(): boolean {
   try {
     return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12 === true;
   } catch {
+    // The phone doesn't say: 24-hour.
     return false;
   }
 }

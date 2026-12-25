@@ -425,7 +425,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
             setSuggestedTitle(trimmed);
             if (!userTouchedPoiRef.current) { setPoi(Array.isArray(match) ? null : match); }
           })
-          .catch(() => {});
+          .catch(err => reportHandledError('[NewTaskSheet] place suggestion failed', err));
       }, POI_INFERENCE_DEBOUNCE_MS);
 
       return () => clearTimeout(timer);
@@ -610,10 +610,10 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
             // KAN-475: a haircut pill confirms the Haircut guess and is never
             // learned for the title — "get a haircut" must not quietly become
             // "barbershop" for this user next time.
-            learnFromClassification(uid, trimmed, suggestedPoi, 'en').catch(() => {});
+            learnFromClassification(uid, trimmed, suggestedPoi, 'en').catch(err => reportHandledError('[NewTaskSheet] learning a word failed', err));
           } else {
             // Replaced — the user's pick corrects the suggestion.
-            learnFromUserEdit(uid, trimmed, poiSearchFamily(poi), 'en').catch(() => {});
+            learnFromUserEdit(uid, trimmed, poiSearchFamily(poi), 'en').catch(err => reportHandledError('[NewTaskSheet] learning a word failed', err));
           }
         }
 

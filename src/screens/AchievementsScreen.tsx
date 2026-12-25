@@ -43,6 +43,7 @@ import {
   MedalIcon,
   LockIcon,
 } from '../components/AppIcon';
+import { reportHandledError } from '../services/crashlytics';
 
 // ─── Icon mapper ──────────────────────────────────────────────────────────────
 
@@ -199,7 +200,7 @@ export default function AchievementsScreen() {
     getUserPointsSummary(uid).then(({ totalPoints: tp, achievements: ach }) => {
       setTotalPoints(tp);
       setAchievementsMap(ach);
-    }).catch(err => console.warn('[AchievementsScreen] points summary', err));
+    }).catch(err => reportHandledError('[AchievementsScreen] points summary', err));
   }, [uid]));
 
   // ── Tier standing ─────────────────────────────────────────────────────────────

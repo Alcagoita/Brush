@@ -30,17 +30,19 @@ export function recordError(error: Error, context?: string): void {
 
 /**
  * Errors that are part of normal use: no connection, a cancelled sign-in, a
- * wrong password, location switched off. They say nothing is broken.
+ * wrong password, location switched off, a permission refused. They say nothing is broken.
  */
 const EXPECTED_CODE = new RegExp([
   '(^|/)(unavailable|deadline-exceeded|cancelled|network-request-failed)$',
   '^auth/(invalid-email|user-not-found|invalid-credential|wrong-password|email-already-in-use|weak-password|too-many-requests)$',
   // Google sign-in on Android answers with numbers: no network, cancelled, already open.
   '^(SIGN_IN_CANCELLED|IN_PROGRESS|7|12501|12502)$',
+  // The user said no to the calendar or reminders.
+  '^PERMISSION_DENIED$',
 ].join('|'));
 // By text where the code can't be trusted: a release build renames the classes
 // Expo makes its location codes from.
-const EXPECTED_MESSAGE = /network request failed|SERVICE_NOT_AVAILABLE|location is off|location services are enabled|unsatisfied device settings|not authorized to use location|location request has been cancelled/i;
+const EXPECTED_MESSAGE = /network request failed|SERVICE_NOT_AVAILABLE|location is off|location services are enabled|unsatisfied device settings|not authorized to use location|location request has been cancelled|(fetch|load) timed out$|trip search cancelled/i;
 
 function isExpected(error: unknown, code: string): boolean {
   if (EXPECTED_CODE.test(code)) { return true; }

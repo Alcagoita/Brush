@@ -170,6 +170,8 @@ describe('reportHandledError', () => {
     ['no network, sign-in', coded('auth/network-request-failed')],
     ['no network, fetch', new TypeError('Network request failed')],
     ['a timeout', Object.assign(new Error('Aborted'), { name: 'AbortError' })],
+    ['our own limit on a slow connection', new Error('tasks fetch timed out')],
+    ['calendar access refused by the user', coded('PERMISSION_DENIED')],
     ['an online-only action', Object.assign(new Error('needs_connection'), { name: 'NeedsConnectionError' })],
     ['a cancelled Google sign-in', coded('SIGN_IN_CANCELLED')],
     ['a cancelled Google sign-in on Android', coded('12501')],

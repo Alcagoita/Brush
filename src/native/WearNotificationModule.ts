@@ -6,6 +6,7 @@
  */
 
 import { NativeModules, Platform } from 'react-native';
+import { reportHandledError } from '../services/crashlytics';
 
 export interface WearNotificationModuleInterface {
   /**
@@ -22,10 +23,8 @@ export interface WearNotificationModuleInterface {
 const { WearNotificationModule } = NativeModules;
 
 if (Platform.OS === 'android' && !WearNotificationModule) {
-  console.warn(
-    '[WearNotificationModule] Native module not found. ' +
-    'Ensure WearNotificationPackage is registered in MainApplication and the app has been rebuilt.',
-  );
+  // Is WearNotificationPackage registered in MainApplication, and the app rebuilt?
+  reportHandledError('[WearNotificationModule] native module not found', new Error('missing'));
 }
 
 export default WearNotificationModule as WearNotificationModuleInterface | null;

@@ -13,6 +13,7 @@ import { getDoc, getDocFromCache, setDoc, updateDoc, serverTimestamp, deleteFiel
 import type { User, UserPreferences } from '../../types';
 import { userRef, userPrefsRef, tripOfferMemoryRef, notificationRowRef } from './refs';
 import type { TripOfferMemory } from '../tripOffer';
+import { reportHandledError } from '../crashlytics';
 
 /**
  * Persist the user's "Pause nearby alerts on low battery" preference.
@@ -60,7 +61,7 @@ export async function getTripOfferMemory(uid: string): Promise<TripOfferMemory |
 export async function setTripOfferMemory(uid: string, memory: TripOfferMemory): Promise<void> {
   await setDoc(tripOfferMemoryRef(uid), memory);
   // Memory KAN-524 wrote on the root document: take it off now that a copy is private.
-  await updateDoc(userRef(uid), { tripOffer: deleteField() }).catch(() => undefined);
+  await updateDoc(userRef(uid), { tripOffer: deleteField() }).catch(err => reportHandledError('[preferences] tidy trip offer failed', err));
 }
 
 /** KAN-656 — whether the user said no to "Shall I tell you when you're near?", on any phone. */

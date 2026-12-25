@@ -126,6 +126,7 @@ export async function poiApiGetBinary(path: string): Promise<Uint8Array> {
       signal: controller.signal,
     });
     if (!response.ok) {
+      // A body that can't be read only shortens the log.
       const { route, detail } = withoutPlace(path, await response.text().catch(() => ''));
       console.warn('[poiApi] binary request failed', route, response.status, detail);
       throw refused(route, response.status);

@@ -18,6 +18,7 @@ import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
 import { getUser, upsertUser, serverTimestamp } from '../../services/firestore';
 import type { User } from '../../types';
 import { localDateISO, todayISO } from '../../utils/date';
+import { reportHandledError } from '../../services/crashlytics';
 
 export interface FirstSessionState {
   /** The read answered. False while it is pending, and for good if it failed. */
@@ -55,7 +56,7 @@ export function useFirstSessionState(uid: string | undefined): FirstSessionState
           // serverTimestamp() caller in this codebase works around.
           upsertUser(uid, {
             firstSessionSeenAt: serverTimestamp() as unknown as FirebaseFirestoreTypes.Timestamp,
-          }).catch(() => {});
+          }).catch(err => reportHandledError('[useFirstSessionGate] save failed', err));
         }
       })
       .catch(() => {

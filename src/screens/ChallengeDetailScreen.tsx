@@ -35,6 +35,7 @@ import type { Challenge, ChallengeParticipant } from '../types';
 import { COPY } from '../constants/copy';
 import { connectionMessage, onlineOnly } from '../services/connection';
 import { toDateSafe } from '../utils/date';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav   = NativeStackNavigationProp<RootStackParamList, 'ChallengeDetail'>;
 type Route = RouteProp<RootStackParamList, 'ChallengeDetail'>;
@@ -149,6 +150,7 @@ export default function ChallengeDetailScreen() {
       }, setError);
       setError('');
     } catch (err) {
+      reportHandledError('[ChallengeDetailScreen] accept failed', err);
       setError(connectionMessage(err) ?? COPY.challengeDetail.acceptFailed);
     } finally {
       setActioning(false);
@@ -177,6 +179,7 @@ export default function ChallengeDetailScreen() {
       }, setError);
       setError('');
     } catch (err) {
+      reportHandledError('[ChallengeDetailScreen] decline failed', err);
       setError(connectionMessage(err) ?? COPY.challengeDetail.declineFailed);
     } finally {
       setActioning(false);

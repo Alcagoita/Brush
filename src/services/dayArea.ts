@@ -20,6 +20,7 @@ import { DAY_AREA_RADIUS_M } from './dayOut';
 import { dayState } from './dayLive';
 import { getWifiOnlyDownloads, hasCachedPlacesNear, setAreaExpiry } from './habitatCache';
 import { computeTripExpiresAt, downloadTripAreaWithCloudflare } from './tripDownload';
+import { reportHandledError } from './crashlytics';
 
 /** The cache area id of a day's learned place. */
 export function dayAreaId(outingId: string): string {
@@ -48,6 +49,7 @@ async function canDownload(): Promise<boolean> {
     if (getWifiOnlyDownloads() && net.type != null && net.type !== 'wifi') { return false; }
     return true;
   } catch {
+    // Unknown connection: don't spend the user's data.
     return false;
   }
 }
@@ -90,7 +92,7 @@ export async function learnDayArea(
       const latest = latestExpiry.get(outingId);
       if (latest != null && latest !== expiresAt) { setAreaExpiry(id, latest); }
     })
-    .catch(err => console.warn('[dayArea] learning a day out place failed', err))
+    .catch(err => reportHandledError('[dayArea] learning a day out place failed', err))
     .finally(() => {
       release(at);
       latestExpiry.delete(outingId);

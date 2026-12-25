@@ -49,7 +49,7 @@ export function useNotificationRow({ uid, firstSession, today, locationAllowed, 
         if (saidNoBefore) { writePrompt(key, true); }
         setDeclined(saidNoBefore);
       })
-      .catch(err => console.warn('[useNotificationRow] read failed', err));
+      .catch(err => reportHandledError('[useNotificationRow] read failed', err));
     return () => { cancelled = true; };
   }, [uid, allowed, declined, key]);
 

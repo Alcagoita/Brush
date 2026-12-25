@@ -49,7 +49,7 @@ export function logTap(event: AnalyticsEvent, params?: EventParams): void {
   // KAN-634: the trail before an error. The action's name only, never its details.
   logBreadcrumb(`Action: ${event}`);
   try {
-    void analytics().logEvent(event, params).catch(() => {});
+    void analytics().logEvent(event, params).catch(() => {}); // a lost count is not a failure of the app
   } catch {
     // analytics must never break app flows
   }

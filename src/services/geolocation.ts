@@ -63,7 +63,8 @@ export async function requestLocationPermission(): Promise<PermissionStatus> {
     }
 
     return 'denied';
-  } catch {
+  } catch (err) {
+    reportHandledError('[geolocation] asking for permission failed', err);
     return 'unavailable';
   }
 }
@@ -437,9 +438,11 @@ export async function getCurrentPositionIfPermitted(timeoutMs = 8_000): Promise<
         settled = true;
         resolve(null);
       }, timeoutMs);
+      // No position now is an answer; the watcher reports what is broken.
       getCurrentPosition().then(finish).catch(() => finish(null));
     });
-  } catch {
+  } catch (err) {
+    reportHandledError('[geolocation] one-off position failed', err);
     return null;
   }
 }
@@ -480,6 +483,7 @@ export async function getLastKnownPosition(
       timestamp: position.timestamp,
     };
   } catch {
+    // No cached fix is an ordinary answer (see above).
     return null;
   }
 }
@@ -521,5 +525,5 @@ export async function getPositionLowAccuracy(): Promise<Coordinates> {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function defaultErrorHandler(error: Error): void {
-  console.warn('[geolocation] error', error.message);
+  reportHandledError('[geolocation] error', error);
 }

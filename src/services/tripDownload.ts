@@ -227,7 +227,8 @@ export async function getCloudflareTripExportSize(
     return coverage.status === 'ready' && typeof coverage.exportBytes === 'number'
       ? coverage.exportBytes
       : undefined;
-  } catch {
+  } catch (err) {
+    reportHandledError('[tripDownload] size check failed', err);
     return undefined;
   }
 }
@@ -331,7 +332,7 @@ async function downloadTripAreaFromChain(
     return { placesWritten: await downloadTripAreaFromApi(center, radiusMeters, cacheAreaId, expiresAt, onStarted) };
   } catch (error) {
     if (!isTransportFailure(error)) { throw error; }
-    console.warn('[tripDownload] Brush API unreachable; falling back to OSM', error);
+    reportHandledError('[tripDownload] Brush API unreachable; falling back to OSM', error);
   }
   onStarted?.();
   return { placesWritten: await downloadTripArea(center, radiusMeters, cacheAreaId, expiresAt) };

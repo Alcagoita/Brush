@@ -7,6 +7,7 @@
  */
 
 import * as SQLite from 'expo-sqlite';
+import { reportHandledError } from './crashlytics';
 
 const DB_NAME = 'day_prompts.db';
 let db: SQLite.SQLiteDatabase | null = null;
@@ -31,7 +32,7 @@ export function readPrompt<T>(key: string, fallback: T): T {
     const row = getDb().getFirstSync<{ value: string }>('SELECT value FROM prompts WHERE key = ?', [key]);
     return row ? (JSON.parse(row.value) as T) : fallback;
   } catch (err) {
-    console.warn('[dayPrompts] read failed', err);
+    reportHandledError('[dayPrompts] read failed', err);
     return fallback;
   }
 }
@@ -40,7 +41,7 @@ export function writePrompt(key: string, value: unknown): void {
   try {
     getDb().runSync('INSERT OR REPLACE INTO prompts (key, value) VALUES (?, ?)', [key, JSON.stringify(value)]);
   } catch (err) {
-    console.warn('[dayPrompts] write failed', err);
+    reportHandledError('[dayPrompts] write failed', err);
   }
 }
 

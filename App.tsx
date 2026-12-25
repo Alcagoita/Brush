@@ -72,6 +72,7 @@ function notificationTaskIds(data: Record<string, unknown>): string[] {
     const parsed = JSON.parse(String(data.taskIds ?? '[]'));
     return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
   } catch {
+    // Not a list this build wrote.
     return [];
   }
 }
@@ -110,7 +111,7 @@ function AppShell() {
   // Splash only runs on boot. Restore the dictionary on later sign-ins too.
   useEffect(() => {
     if (activeUid) {
-      loadLearnedKeywords(activeUid).catch(err => console.warn('[App] loadLearnedKeywords failed', err));
+      loadLearnedKeywords(activeUid).catch(err => reportHandledError('[App] loadLearnedKeywords failed', err));
     }
   }, [activeUid]);
   const { palette, dark } = useTheme();
@@ -171,7 +172,7 @@ function AppShell() {
         setHasUsername(true);
         setOnboardingDone(true);
       })
-      .catch(() => {});
+      .catch(err => reportHandledError('[App] saved profile read failed', err));
     getUser(displayUser.uid)
       .then(userData => {
         serverAnswered = true;
@@ -180,7 +181,8 @@ function AppShell() {
           setOnboardingDone(!!userData?.onboardingDone);
         }
       })
-      .catch(() => {
+      .catch(err => {
+        reportHandledError('[App] profile read failed', err);
         if (!cancelled) { setHasUsername(false); setOnboardingDone(false); }
       });
     return () => { cancelled = true; };
@@ -189,7 +191,7 @@ function AppShell() {
   useEffect(() => {
     if (!displayUser) { return; }
     backfillUserDocument(displayUser.uid, displayUser.email ?? null, displayUser.displayName ?? null).catch(err =>
-      console.warn('[App] backfillUserDocument failed (non-critical)', err),
+      reportHandledError('[App] backfillUserDocument failed (non-critical)', err),
     );
   }, [displayUser]);
 
@@ -267,7 +269,7 @@ function AppShell() {
       const data = detail.notification?.data ?? {};
       if (type === EventType.ACTION_PRESS) {
         handleHighAccuracyAction(detail.pressAction?.id, data.uid, displayUser?.uid)
-          .catch(err => console.warn('[App] high accuracy action failed', err));
+          .catch(err => reportHandledError('[App] high accuracy action failed', err));
         // "Already done" on a nearby alert (KAN-648).
         if (detail.pressAction?.id === ACTION_MARK_DONE && data.taskId && displayUser &&
             (!data.uid || data.uid === displayUser.uid)) {
@@ -317,7 +319,7 @@ function AppShell() {
   // keeps firing after the channels were cut. Idempotent, best-effort.
   useEffect(() => {
     cancelRetiredNotifications().catch(err =>
-      console.warn('[App] cancelRetiredNotifications failed', err),
+      reportHandledError('[App] cancelRetiredNotifications failed', err),
     );
   }, []);
 
@@ -340,7 +342,7 @@ function AppShell() {
             : undefined;
         setTimeout(() => navigateTo(screen, params as any), 300);
       }
-    });
+    }).catch(err => reportHandledError('[App] opening from a notification failed', err));
   }, []);
 
   // Stamp lastOpenedAt on every foreground event (KAN-124 dependency).
@@ -356,7 +358,7 @@ function AppShell() {
       const now = Date.now();
       if (now - lastOpenedStampRef.current < 10_000) { return; }
       lastOpenedStampRef.current = now;
-      markLastOpenedAt(uid).catch(() => {});
+      markLastOpenedAt(uid).catch(err => reportHandledError('[App] last opened save failed', err));
     };
     stamp();
     const sub = AppState.addEventListener('change', state => {

@@ -12,6 +12,7 @@ import { cloudflarePoiAllProxy, type CloudflareNearbyRequest } from './cloudflar
 import { HABITAT_RADIUS_M, queryHabitatCache } from './habitatCache';
 import { getDistanceMeters } from './geoDistance';
 import { poiTypeRequiresBrand } from './brandDictionary';
+import { reportHandledError } from './crashlytics';
 
 /** How far around the chosen place a day's things are looked for. */
 export const DAY_AREA_RADIUS_M = 1_500;
@@ -96,7 +97,8 @@ export async function lookupKnownCounts(
       const rows = response.results?.[request.key];
       counts[request.key] = Array.isArray(rows) ? rows.length : null;
     }
-  } catch {
+  } catch (err) {
+    reportHandledError('[dayOut] counting places failed', err);
     for (const request of requests) { counts[request.key] = null; }
   }
   return counts;

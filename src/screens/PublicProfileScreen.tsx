@@ -45,6 +45,7 @@ import {
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { Achievement, User } from '../types';
 import { toDateSafe } from '../utils/date';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav   = NativeStackNavigationProp<RootStackParamList, 'PublicProfile'>;
 type Route = RouteProp<RootStackParamList, 'PublicProfile'>;
@@ -103,11 +104,12 @@ export default function PublicProfileScreen() {
           if (cancelled) { return; }
           setAchievements(achievs);
           setFollowing(followed);
-        } catch {
+        } catch (err) {
+          reportHandledError('[PublicProfileScreen] details failed', err);
           if (!cancelled) { setAchievements([]); setFollowing(false); }
         }
       })
-      .catch(() => { if (!cancelled) { setNotFound(true); setLoading(false); } });
+      .catch(err => { reportHandledError('[PublicProfileScreen] profile failed', err); if (!cancelled) { setNotFound(true); setLoading(false); } });
     return () => { cancelled = true; };
   }, [username, currentUid]);
 
@@ -136,7 +138,7 @@ export default function PublicProfileScreen() {
       }
       setFollowError('');
     } catch (err) {
-      console.warn('[PublicProfileScreen] follow toggle failed', err);
+      reportHandledError('[PublicProfileScreen] follow toggle failed', err);
       setFollowError(connectionMessage(err) ?? COPY.publicProfile.followToggleFailed);
     } finally {
       setToggling(false);

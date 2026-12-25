@@ -277,7 +277,7 @@ function brushedOnQuery(uid: string, date: string) {
 /** Today's brushed tasks, or none: they never cost the reader its open ones. */
 function brushedOrNone(read: Promise<Parameters<typeof mapTaskDocs>[0]>): Promise<Task[]> {
   return read.then(mapTaskDocs).catch(err => {
-    console.warn('[tasks] brushed-today read failed', err);
+    reportHandledError('[tasks] brushed-today read failed', err);
     return [];
   });
 }
@@ -306,6 +306,7 @@ export async function ensureCurrentDay(
   const brushedQuery = brushedOnQuery(uid, today);
   const [open, brushed] = await Promise.all([
     getDocs(activeTasksQuery(uid)),
+    // brushedOrNone reports it if the phone's copy fails too.
     brushedOrNone(getDocs(brushedQuery).catch(() => getDocsFromCache(brushedQuery))),
   ]);
   const tasks = todayList(mapTaskDocs(open), brushed, today);

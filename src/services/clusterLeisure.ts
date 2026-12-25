@@ -36,6 +36,7 @@ import { CLUSTER_LEISURE_TYPES } from '../types';
 import type { ClusterLeisureType } from '../types';
 import type { ErrandBundle } from './errandBundles';
 import type { PlacesMap } from './proximity';
+import { reportHandledError } from './crashlytics';
 
 /**
  * How close a leisure place must be to one of the cluster's stops to be worth
@@ -122,7 +123,7 @@ export function findClusterLeisure(bundle: ErrandBundle): ClusterLeisureSuggesti
 
     return best;
   } catch (err) {
-    console.warn('[clusterLeisure] findClusterLeisure failed', err);
+    reportHandledError('[clusterLeisure] findClusterLeisure failed', err);
     return null;
   }
 }
@@ -164,7 +165,7 @@ export function findLeisureAt(
     }
     return best;
   } catch (err) {
-    console.warn('[clusterLeisure] findLeisureAt failed', err);
+    reportHandledError('[clusterLeisure] findLeisureAt failed', err);
     return null;
   }
 }

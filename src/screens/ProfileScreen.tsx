@@ -66,6 +66,7 @@ import { connectionMessage, onlineOnly } from '../services/connection';
 import { useToastStore } from '../store/toastStore';
 import { showDialog } from '../services/dialog';
 import { logTap } from '../services/analytics';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Profile'>;
 
@@ -102,7 +103,7 @@ export default function ProfileScreen() {
       setTotalPoints(tp);
       setCurrentStreak(cs);
       setAchievements(ach);
-    }).catch(err => console.warn('[ProfileScreen] points summary', err));
+    }).catch(err => reportHandledError('[ProfileScreen] points summary', err));
   }, [uid]));
 
   // ── Username ───────────────────────────────────────────────────────────────
@@ -110,7 +111,9 @@ export default function ProfileScreen() {
 
   useEffect(() => {
     if (!uid) { return; }
-    getUser(uid).then(u => setCurrentUsername(u?.username));
+    getUser(uid)
+      .then(u => setCurrentUsername(u?.username))
+      .catch(err => reportHandledError('[ProfileScreen] username failed', err));
   }, [uid]);
 
   // ── Share sheet ───────────────────────────────────────────────────────────
@@ -167,7 +170,7 @@ export default function ProfileScreen() {
         await updateDisplayName(uid, trimmed);
       }, message => useToastStore.getState().showToast(message));
     } catch (err) {
-      console.warn('[ProfileScreen] updateDisplayName', err);
+      reportHandledError('[ProfileScreen] updateDisplayName', err);
       useToastStore.getState().showToast(connectionMessage(err) ?? COPY.profile.saveFailed);
     } finally {
       setSavingName(false);
@@ -210,6 +213,7 @@ export default function ProfileScreen() {
         setCooldownDays(days);
         setUsernameError(COPY.profile.cooldownError(days));
       } else {
+        reportHandledError('[ProfileScreen] save username failed', err);
         setUsernameError(connectionMessage(err) ?? COPY.profile.saveFailed);
       }
     } finally {
@@ -222,7 +226,8 @@ export default function ProfileScreen() {
   // App Links for — only the routed paths are claimed (see AndroidManifest),
   // so this URL leaves the app for the browser as intended (KAN-374).
   const handleSuggestMissingPlace = useCallback(() => {
-    Linking.openURL('https://brushaway.app/manual-poi').catch(() => {
+    Linking.openURL('https://brushaway.app/manual-poi').catch(err => {
+      reportHandledError('[ProfileScreen] opening the page failed', err);
       showDialog({
         title: COPY.profile.suggestMissingPlaceErrorTitle,
         body: COPY.profile.suggestMissingPlaceError,

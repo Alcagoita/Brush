@@ -69,6 +69,7 @@ import CalendarRing from '../components/CalendarRing';
 import { todayISO, toDateSafe, formatDateShort } from '../utils/date';
 import { isTripPast, isPastMemorableTrip } from '../utils/contextChip';
 import { COPY } from '../constants/copy';
+import { reportHandledError } from '../services/crashlytics';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -433,7 +434,7 @@ export default function CalendarScreen() {
       })
       .catch(err => {
         if (cancelled) { return; }
-        console.warn(`[CalendarScreen] tasks fetch error${retryKey > 0 ? ' after retry' : ''}`, err);
+        reportHandledError(`[CalendarScreen] tasks fetch error${retryKey > 0 ? ' after retry' : ''}`, err);
         setMonthTasksState({ status: 'error', message: COPY.calendar.loadError });
       });
     return () => { cancelled = true; };
@@ -450,7 +451,7 @@ export default function CalendarScreen() {
       ? { status: 'success', tasks: prev.tasks.map(t => t.id === taskId ? { ...t, done, completedAt: done ? Timestamp.now() : undefined } : t) }
       : prev);
     const putBack = (err: unknown) => {
-      console.warn('[CalTaskRow] setTaskDone failed', err);
+      reportHandledError('[CalTaskRow] setTaskDone failed', err);
       setMonthTasksState(prev => prev.status === 'success'
         ? { status: 'success', tasks: prev.tasks.map(t => t.id === taskId ? { ...t, done: !done, completedAt: !done ? Timestamp.now() : undefined } : t) }
         : prev);
@@ -460,7 +461,7 @@ export default function CalendarScreen() {
       .then(({ synced }) => synced.catch(putBack), putBack);
     // Brushing cancels any pending time reminder for this task (KAN-280).
     if (done) {
-      cancelTaskReminder(taskId).catch(() => {});
+      cancelTaskReminder(taskId).catch(err => reportHandledError('[CalendarScreen] cancel reminder failed', err));
     }
   }, [uid]);
 
@@ -468,14 +469,14 @@ export default function CalendarScreen() {
   // focus so a category created via TaskForm's modal shows immediately.
   useFocusEffect(useCallback(() => {
     if (!uid) { return; }
-    getCategories(uid).then(setCustomCategories).catch(() => {});
+    getCategories(uid).then(setCustomCategories).catch(err => reportHandledError('[CalendarScreen] categories failed', err));
   }, [uid]));
 
   // ── Achievements map — drives milestone pips/chips. One-shot, re-run on
   // every focus so returning from Today after unlocking one shows it (KAN-218) ──
   useFocusEffect(useCallback(() => {
     if (!uid) { return; }
-    getAchievements(uid).then(setAchievementsMap).catch(err => console.warn('[CalendarScreen] achievements error', err));
+    getAchievements(uid).then(setAchievementsMap).catch(err => reportHandledError('[CalendarScreen] achievements error', err));
   }, [uid]));
 
   // ── Trips — drives the trip-range band (KAN-234). One-shot, re-run on
@@ -484,7 +485,7 @@ export default function CalendarScreen() {
   // touches dayStats/runLength/ring math.
   useFocusEffect(useCallback(() => {
     if (!uid) { return; }
-    getTrips(uid).then(setTrips).catch(err => console.warn('[CalendarScreen] trips error', err));
+    getTrips(uid).then(setTrips).catch(err => reportHandledError('[CalendarScreen] trips error', err));
   }, [uid]));
 
   // Wrapped in its own useMemo so the fallback `[]` keeps a stable identity

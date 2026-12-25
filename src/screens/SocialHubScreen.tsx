@@ -34,6 +34,7 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { SharedTask, FollowEntry } from '../types';
 import { relativeTime } from '../utils/date';
 import { COPY } from '../constants/copy';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'SocialHub'>;
 
@@ -89,7 +90,8 @@ export default function SocialHubScreen() {
       );
       setPendingTasks(tasks);
       setFollowing(followingList);
-    } catch {
+    } catch (err) {
+      reportHandledError('[SocialHubScreen] load failed', err);
       setError(true);
     } finally {
       setLoading(false);

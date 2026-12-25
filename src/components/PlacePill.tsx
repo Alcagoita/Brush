@@ -14,6 +14,7 @@ import { ClockIcon, NavigateIcon } from './AppIcon';
 import { COPY } from '../constants/copy';
 import { getPlacePillA11yLabel, openTakeMeThereMaps } from '../services/takeMeThere';
 import type { Task } from '../types';
+import { reportHandledError } from '../services/crashlytics';
 
 type PillTask = Pick<Task, 'poi' | 'title' | 'poiBrand' | 'storeSubtype' | 'restaurantFoodType' | 'financialServiceKind'>;
 
@@ -27,7 +28,7 @@ export default function PlacePill({ task, closed, testID }: { task: PillTask; cl
   return (
     <Pressable
       testID={testID ?? (closed ? 'place-pill-closed' : 'place-pill-far')}
-      onPress={() => { openTakeMeThereMaps(task).catch(() => {}); }}
+      onPress={() => { openTakeMeThereMaps(task).catch(err => reportHandledError('[PlacePill] opening maps failed', err)); }}
       hitSlop={{ top: 11, bottom: 11, left: 8, right: 8 }}
       style={({ pressed }) => [
         styles.pill,

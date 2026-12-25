@@ -28,6 +28,7 @@ import {
   isHighAccuracyNotificationShown,
   showHighAccuracyNotification,
 } from './highAccuracyNotification';
+import { reportHandledError } from './crashlytics';
 
 export const HIGH_ACCURACY_WINDOW_MIN = 60;
 const WINDOW_MS = HIGH_ACCURACY_WINDOW_MIN * 60_000;
@@ -117,7 +118,7 @@ function apply(uid: string | null, until: number | null): void {
 
 function save(uid: string, until: number | null): void {
   // Not awaited: offline, the write resolves only on reconnect.
-  setHighAccuracyUntilPref(uid, until).catch(err => console.warn('[highAccuracy] save failed', err));
+  setHighAccuracyUntilPref(uid, until).catch(err => reportHandledError('[highAccuracy] save failed', err));
 }
 
 /**

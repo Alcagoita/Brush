@@ -41,6 +41,7 @@ import type { RootStackParamList } from '../navigation/AppNavigator';
 import { COPY } from '../constants/copy';
 import { connectionMessage, onlineOnly } from '../services/connection';
 import { useToastStore } from '../store/toastStore';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'ContactSuggestions'>;
 
@@ -92,7 +93,8 @@ export default function ContactSuggestionsScreen() {
 
       if (filtered.length === 0) { setState({ status: 'empty' }); return; }
       setState({ status: 'results', matches: filtered });
-    } catch {
+    } catch (err) {
+      reportHandledError('[ContactSuggestions] search failed', err);
       setState({ status: 'error', message: COPY.contactSuggestions.errorGeneric });
     }
   };
@@ -114,7 +116,7 @@ export default function ContactSuggestionsScreen() {
       }, message => useToastStore.getState().showToast(message));
       setFollowed(prev => new Set(prev).add(match.uid));
     } catch (e) {
-      console.warn('[ContactSuggestions] follow failed', e);
+      reportHandledError('[ContactSuggestions] follow failed', e);
       const message = connectionMessage(e);
       if (message) { useToastStore.getState().showToast(message); }
     } finally {

@@ -9,6 +9,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 import { notificationsAllowed, useNotificationPermission, type NotificationPermission } from '../services/notifications';
 import { updateNotificationsAllowed } from '../services/proximity';
+import { reportHandledError } from '../services/crashlytics';
 
 export function useNotificationsAllowed(): NotificationPermission {
   const permission = useNotificationPermission();
@@ -16,7 +17,7 @@ export function useNotificationsAllowed(): NotificationPermission {
 
   useEffect(() => {
     const check = () => {
-      notificationsAllowed().catch(err => console.warn('[useNotificationsAllowed] check failed', err));
+      notificationsAllowed().catch(err => reportHandledError('[useNotificationsAllowed] check failed', err));
     };
     check();
     const sub = AppState.addEventListener('change', next => { if (next === 'active') { check(); } });

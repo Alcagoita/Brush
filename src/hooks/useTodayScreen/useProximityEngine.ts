@@ -133,13 +133,16 @@ export function useProximityEngine(
           const uidNow = uidRef.current;
           if (uidNow && hasPOITasksRef.current) {
             runProximitySearchOrReuseSnapshot(uidNow, latestTasksRef.current, onNearbyUpdateRef.current)
-              .catch(() => setLocationUnavailable(true));
+              .catch(err => {
+                reportHandledError('[useTodayScreen] search on return failed', err);
+                setLocationUnavailable(true);
+              });
           }
         } else {
           // Re-check in case the user granted permission in Settings while away.
           requestLocationPermission()
             .then(status => { if (status === 'granted') { setPermissionGranted(true); } })
-            .catch(() => {});
+            .catch(err => reportHandledError('[useTodayScreen] location permission error', err));
         }
       }
     });
@@ -233,7 +236,11 @@ export function useProximityEngine(
       return;
     }
 
-    const onSearchError = () => { setLocationUnavailable(true); setHasCompletedScan(true); };
+    const onSearchError = (err: unknown) => {
+      reportHandledError('[useTodayScreen] search failed', err);
+      setLocationUnavailable(true);
+      setHasCompletedScan(true);
+    };
 
     // A fresh check is starting for this uid/permission/POI-tasks
     // combination — the readiness flag from any previous combination (e.g.
@@ -307,7 +314,10 @@ export function useProximityEngine(
     if (isFirstTasksIdentityRef.current) { isFirstTasksIdentityRef.current = false; return; }
     if (!uid || !permissionGranted || !hasPOITasks) { return; }
     setHasCompletedScan(false);
-    runProximitySearchOrReuseSnapshot(uid, tasks, onNearbyUpdate).catch(() => setLocationUnavailable(true));
+    runProximitySearchOrReuseSnapshot(uid, tasks, onNearbyUpdate).catch(err => {
+      reportHandledError('[useTodayScreen] search failed', err);
+      setLocationUnavailable(true);
+    });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks]);
 
@@ -318,7 +328,8 @@ export function useProximityEngine(
     try {
       await runProximitySearch(uid, latestTasksRef.current, onNearbyUpdate, undefined, true);
       return true;
-    } catch {
+    } catch (err) {
+      reportHandledError('[useTodayScreen] refresh failed', err);
       setLocationUnavailable(true);
       return false;
     }

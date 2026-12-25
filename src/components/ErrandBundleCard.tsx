@@ -42,6 +42,7 @@ import type { ErrandBundle } from '../services/errandBundles';
 import type { ClusterLeisureSuggestion } from '../services/clusterLeisure';
 import { COPY } from '../constants/copy';
 import { displayPlaceName } from '../services/poiName';
+import { reportHandledError } from '../services/crashlytics';
 
 export interface ErrandBundleCardProps {
   bundle: ErrandBundle;
@@ -173,7 +174,7 @@ export default function ErrandBundleCard({
     if (!url) { return; }
     logTap('errand_bundle_leisure_tickets');
     Linking.openURL(url).catch(err => {
-      console.warn('[ErrandBundleCard] leisure website open failed', err);
+      reportHandledError('[ErrandBundleCard] leisure website open failed', err);
     });
   };
 
@@ -181,7 +182,7 @@ export default function ErrandBundleCard({
     if (routeOriginLat == null || routeOriginLng == null || !routeStops) { return; }
     logTap('errand_bundle_open_all_stops');
     openMultiStopDirections({ lat: routeOriginLat, lng: routeOriginLng }, routeStops.map(entry => entry.place)).catch(err => {
-      console.warn('[ErrandBundleCard] openMultiStopDirections failed', err);
+      reportHandledError('[ErrandBundleCard] openMultiStopDirections failed', err);
     });
   };
 

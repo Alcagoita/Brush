@@ -65,6 +65,7 @@ import { setWifiOnlyDownloads } from '../services/habitatCache';
 import { resolvePlaceNameCountry } from '../services/placeNameCountry';
 import { NATIVE_CHOICE, SOURCE_CHOICE, defaultPlaceNameChoice, placeNameOptions } from '../services/poiName';
 import type { ThemeMode } from '../types';
+import { reportHandledError } from '../services/crashlytics';
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
 const APP_VERSION: string = require('../../package.json').version;
@@ -408,7 +409,7 @@ export default function SettingsScreen() {
         if (batteryFlippedRef.current) { return; }
         setLowBatteryPause(value);
       })
-      .catch(() => {});
+      .catch(err => reportHandledError('[SettingsScreen] low battery read failed', err));
   }, [uid]);
 
   // ── Home address (KAN-247) — re-fetched on every focus so returning from
@@ -416,7 +417,7 @@ export default function SettingsScreen() {
   const [homeAddress, setHomeAddress] = useState<string | null>(null);
   useFocusEffect(useCallback(() => {
     if (!uid) { setHomeAddress(null); return; }
-    getUser(uid).then(u => setHomeAddress(u?.home?.address ?? null)).catch(() => {});
+    getUser(uid).then(u => setHomeAddress(u?.home?.address ?? null)).catch(err => reportHandledError('[SettingsScreen] home read failed', err));
   }, [uid]));
 
   const [themeSheetOpen, setThemeSheetOpen] = useState(false);
@@ -439,7 +440,7 @@ export default function SettingsScreen() {
         setPlaceNameCountry(result.countryCode);
         setPlaceNameLanguages(result.languages);
       }
-    }).catch(() => {});
+    }).catch(err => reportHandledError('[SettingsScreen] place name country failed', err));
     return () => { cancelled = true; };
   }, [uid]));
 
@@ -461,7 +462,7 @@ export default function SettingsScreen() {
     setBatterySaverEnabled(value);
     // KAN-582: each flip is written at once; the phone's copy keeps the last.
     setLowBatteryPausePref(uid, value)
-      .catch(error => console.warn('[SettingsScreen] low battery sync failed', error));
+      .catch(error => reportHandledError('[SettingsScreen] low battery sync failed', error));
   }, [uid]);
 
   const handleWifiOnlyDownloadsToggle = useCallback(async (value: boolean) => {
@@ -472,7 +473,8 @@ export default function SettingsScreen() {
     setWifiOnlyDownloads(value);
     try {
       await setWifiOnlyDownloadsPref(uid, value);
-    } catch {
+    } catch (err) {
+      reportHandledError('[SettingsScreen] save Wi-Fi only failed', err);
       setWifiOnlyDownloadsState(!value);
       setWifiOnlyDownloads(!value);
     }
@@ -490,7 +492,8 @@ export default function SettingsScreen() {
             try {
               await logout();
               logTap('logout');
-            } catch {
+            } catch (err) {
+              reportHandledError('[SettingsScreen] sign-out failed', err);
               showDialog({
                 title: COPY.settings.signOutErrorTitle,
                 body: COPY.settings.signOutErrorBody,
@@ -506,7 +509,8 @@ export default function SettingsScreen() {
   // The app claims only /u/ and /inbox on brushaway.app (AndroidManifest), so
   // this page opens in the browser.
   const handleDeleteAccount = useCallback(() => {
-    Linking.openURL(`https://brushaway.app${language === 'pt-PT' ? '/pt' : ''}/delete-account`).catch(() => {
+    Linking.openURL(`https://brushaway.app${language === 'pt-PT' ? '/pt' : ''}/delete-account`).catch(err => {
+      reportHandledError('[SettingsScreen] opening the page failed', err);
       showDialog({
         title: COPY.settings.deleteAccountErrorTitle,
         body: COPY.settings.deleteAccountErrorBody,

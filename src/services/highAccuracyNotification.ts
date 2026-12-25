@@ -89,7 +89,8 @@ export async function isHighAccuracyNotificationShown(): Promise<boolean> {
   try {
     const shown = await notifee.getDisplayedNotifications();
     return shown.some(item => item.notification.id === NOTIF_ID_HIGH_ACCURACY);
-  } catch {
+  } catch (err) {
+    reportHandledError('[highAccuracyNotification] check failed', err);
     return true;
   }
 }

@@ -247,7 +247,7 @@ export default function OnboardingScreen({ uid, onComplete }: Props) {
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled()
       .then(v => setReduceMotion(v))
-      .catch(() => {});
+      .catch(err => reportHandledError('[OnboardingScreen] reduce motion check failed', err));
   }, []);
 
   useEffect(() => {

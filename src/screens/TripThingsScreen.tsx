@@ -107,13 +107,13 @@ export default function TripThingsScreen() {
         setStatus('ready');
       })
       .catch(err => {
-        console.warn('[TripThings] load failed', err);
+        reportHandledError('[TripThings] load failed', err);
         if (!cancelled) { setStatus('failed'); }
       });
     // Unknown is not "no home": without an answer no sentence is shown.
     getUser(uid)
       .then(user => { if (!cancelled && user) { setHasHome(!!user.home); } })
-      .catch(err => console.warn('[TripThings] getUser failed', err));
+      .catch(err => reportHandledError('[TripThings] getUser failed', err));
     return () => { cancelled = true; };
   }, [uid, tripId, attempt]);
 

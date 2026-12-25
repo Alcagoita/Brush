@@ -32,6 +32,7 @@ import { filterRoutePlacesForTask, resolveTaskDestination, ROUTE_MAX_RADIUS_M, t
 import { buildNearbySearchRequests } from './nearbySearchRequests';
 import type { PlacesMap } from './proximity';
 import { ROUTE_CLUSTER_RADIUS_M, type Task } from '../types';
+import { reportHandledError } from './crashlytics';
 
 /** Google Maps' directions URL supports ~9 waypoints total. */
 export const MAX_WAYPOINTS = 9;
@@ -99,7 +100,10 @@ export async function planTripAroundFarTask(
   const farRequests = buildNearbySearchRequests(farTasks);
   const liveAnchorSearch = await awaitUnlessAborted(searchNearbyPlaces(
     origin.lat, origin.lng, farTypes, ROUTE_SEARCH_RADIUS_M, farRequests, MAX_ANCHOR_RESULTS_PER_REQUEST,
-  ), signal).catch(() => null);
+  ), signal).catch(err => {
+    if (!signal?.aborted) { reportHandledError('[oneTripForAll] search failed', err); }
+    return null;
+  });
   if (signal?.aborted) { return emptyTrip(eligible.length); }
   const liveAnchors = liveAnchorSearch?.results ?? {} as PlacesMap;
   const cachedAnchors = queryHabitatCache(origin.lat, origin.lng, farTypes, ROUTE_SEARCH_RADIUS_M, { maxResultsPerType: null });
@@ -135,7 +139,8 @@ export async function planTripAroundFarTask(
             anchor.lat, anchor.lng, companionTypes, ROUTE_CLUSTER_RADIUS_M,
             buildNearbySearchRequests(companionTasks),
           ), signal);
-        } catch {
+        } catch (err) {
+          if (!signal?.aborted) { reportHandledError('[oneTripForAll] search failed', err); }
           canSearchLiveCompanions = false;
         }
         if (signal?.aborted) { return emptyTrip(eligible.length); }
@@ -409,6 +414,7 @@ async function isOnline(): Promise<boolean> {
     const state = await NetInfo.fetch();
     return state.isConnected !== false && state.isInternetReachable !== false;
   } catch {
+    // Unknown connection: plan from what the phone holds.
     return false;
   }
 }
@@ -426,7 +432,10 @@ export async function resolveTripDestinations(
 ): Promise<{ resolved: TripStop[]; excludedCount: number }> {
   const eligible = tasks.filter(t => !t.done && t.kind !== 'birthday' && t.poi);
 
-  const favourites = await getTaughtPlaces(uid).catch(() => []);
+  const favourites = await getTaughtPlaces(uid).catch(err => {
+    reportHandledError('[oneTripForAll] favourites failed', err);
+    return [];
+  });
 
   const localPass = await Promise.all(eligible.map(async task => ({
     task,
@@ -444,7 +453,10 @@ export async function resolveTripDestinations(
   if (unresolvedTypes.length > 0 && await isOnline()) {
     liveResults = await searchNearbyPlaces(coords.lat, coords.lng, unresolvedTypes, ROUTE_MAX_RADIUS_M)
       .then(r => r.results)
-      .catch(() => ({} as PlacesMap));
+      .catch(err => {
+        reportHandledError('[oneTripForAll] search failed', err);
+        return {} as PlacesMap;
+      });
   }
 
   const finalPass = await Promise.all(localPass.map(async (r) => {

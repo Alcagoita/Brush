@@ -155,7 +155,7 @@ export default function ShareReceiveScreen() {
       })
       .catch(err => {
         if (cancelled) { return; }
-        console.warn('[ShareReceiveScreen] parseMessageToTask error:', err);
+        reportHandledError('[ShareReceiveScreen] parseMessageToTask error:', err);
         setScreenState({ kind: 'failure' });
       });
     return () => { cancelled = true; };

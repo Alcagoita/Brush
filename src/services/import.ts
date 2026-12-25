@@ -75,7 +75,8 @@ export async function inferImportedPoi(
       // A bank task needs its bank (KAN-544); an import has none, and the rules
       // would refuse the whole batch. The task comes in without a place instead.
       return poi === 'bank' ? null : poi;
-    } catch {
+    } catch (err) {
+      reportHandledError('[import] place suggestion failed', err);
       cache?.delete(key);
       return null;
     }
@@ -232,6 +233,7 @@ async function getGoogleAccessToken(): Promise<string> {
     const tokens = await GoogleSignin.getTokens();
     return tokens.accessToken;
   } catch {
+    // No Google session yet: sign in.
     await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
     await GoogleSignin.signIn();
     const tokens = await GoogleSignin.getTokens();
@@ -249,7 +251,7 @@ async function googleFetch(url: string): Promise<unknown> {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!response.ok) {
-    throw new Error(`Google API error ${response.status}: ${response.statusText}`);
+    throw Object.assign(new Error(`Google API error ${response.status}: ${response.statusText}`), { status: response.status });
   }
   return response.json();
 }
@@ -435,7 +437,8 @@ async function _importFromGoogleTasks(uid: string): Promise<ImportResult> {
       // do, so the Set never diverges from Firestore on a partial failure.
       existingTitles.add(title.toLowerCase());
       result.imported++;
-    } catch {
+    } catch (err) {
+      reportHandledError('[import] an item failed', err);
       result.failed++;
     }
   }
@@ -513,7 +516,8 @@ async function _importFromGoogleCalendar(uid: string): Promise<ImportResult> {
       });
       existingTitles.add(title.toLowerCase());
       result.imported++;
-    } catch {
+    } catch (err) {
+      reportHandledError('[import] an item failed', err);
       result.failed++;
     }
   }
@@ -602,7 +606,8 @@ export async function importFromReminders(uid: string): Promise<ImportResult> {
       });
       existingTitles.add(title.toLowerCase());
       result.imported++;
-    } catch {
+    } catch (err) {
+      reportHandledError('[import] an item failed', err);
       result.failed++;
     }
   }
@@ -672,7 +677,8 @@ export async function importFromCalendar(uid: string): Promise<ImportResult> {
       });
       existingTitles.add(title.toLowerCase());
       result.imported++;
-    } catch {
+    } catch (err) {
+      reportHandledError('[import] an item failed', err);
       result.failed++;
     }
   }
