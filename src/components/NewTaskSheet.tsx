@@ -72,6 +72,7 @@ import {
 } from '../services/storeSubtypes';
 import { findBrandInText, GYM_NAME_MAX, isCanonicalBrandForType, poiTypeAllowsAnyBrand, poiTypeRequiresBrand } from '../services/brandDictionary';
 import { inferFinancialServiceKind, type FinancialServiceKind } from '../services/financialServiceKinds';
+import { reportHandledError } from '../services/crashlytics';
 
 /** A gym task that needs no chain: "Any gym", or "Your gym" with a name typed (KAN-544). */
 function gymAnswered(poi: string | null, choice: 'any' | 'chain' | 'name', name: string): boolean {
@@ -621,7 +622,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         onCloseRef.current();
         onTaskAddedRef.current?.();
       } catch (err) {
-        console.warn('[NewTaskSheet] addTask failed', err);
+        reportHandledError('[NewTaskSheet] addTask failed', err);
         setSubmitting(false);
       }
     }, [title, category, poi, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, suggestedPoi, suggestedTitle, uid, submitting]);

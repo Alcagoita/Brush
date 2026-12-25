@@ -16,6 +16,7 @@
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import '@react-native-firebase/auth';
 import { appCheckToken } from './appCheck';
+import { tellCrashlytics } from './crashlytics';
 
 export const POI_API_BASE_URL = 'https://poi-api.brushaway.app';
 
@@ -71,6 +72,13 @@ function withoutPlace(path: string, answer: string): { route: string; detail: st
   };
 }
 
+/** A refusal, reported here once whoever catches it (KAN-634). */
+function refused(route: string, status: number): PoiApiError {
+  const error = new PoiApiError(status, `POI API ${route} failed with ${status}`);
+  tellCrashlytics(`[poiApi] ${route} refused`, error);
+  return error;
+}
+
 async function request<T>(path: string, init: { method: 'GET' } | { method: 'POST'; body: unknown }, timeoutMs = POI_API_TIMEOUT_MS): Promise<T> {
   const auth = await authHeaders();
   const controller = new AbortController();
@@ -90,7 +98,7 @@ async function request<T>(path: string, init: { method: 'GET' } | { method: 'POS
       // copy).
       const { route, detail } = withoutPlace(path, await response.text().catch(() => ''));
       console.warn('[poiApi] request failed', route, response.status, detail);
-      throw new PoiApiError(response.status, `POI API ${route} failed with ${response.status}`);
+      throw refused(route, response.status);
     }
     return (await response.json()) as T;
   } finally {
@@ -120,7 +128,7 @@ export async function poiApiGetBinary(path: string): Promise<Uint8Array> {
     if (!response.ok) {
       const { route, detail } = withoutPlace(path, await response.text().catch(() => ''));
       console.warn('[poiApi] binary request failed', route, response.status, detail);
-      throw new PoiApiError(response.status, `POI API ${route} failed with ${response.status}`);
+      throw refused(route, response.status);
     }
     return new Uint8Array(await response.arrayBuffer());
   } finally {

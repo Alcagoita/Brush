@@ -58,6 +58,7 @@ import { getMallSnapshot } from '../services/mallSnapshots';
 import { setHomeLocation } from '../services/home';
 import { CLUSTER_LEISURE_TYPES } from '../types';
 import { lightPalette } from '../theme/tokens';
+import { reportHandledError } from '../services/crashlytics';
 
 // ─── Timing constants ─────────────────────────────────────────────────────────
 
@@ -409,16 +410,16 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         if (cancelled && !leftEarly) { return; }
         clearTimeout(graceTimer);
 
-        if (tasksResult.status === 'rejected') { console.warn('[SplashScreen] ensureCurrentDay failed (non-critical)', tasksResult.reason); }
-        if (userDataResult.status === 'rejected') { console.warn('[SplashScreen] getUser failed (non-critical)', userDataResult.reason); }
-        if (userPrefsResult.status === 'rejected') { console.warn('[SplashScreen] getUserPreferences failed (non-critical)', userPrefsResult.reason); }
-        if (poiPrefsMapResult.status === 'rejected') { console.warn('[SplashScreen] getPoiPreferencesMap failed (non-critical)', poiPrefsMapResult.reason); }
-        if (categoriesResult.status === 'rejected') { console.warn('[SplashScreen] getCategories failed (non-critical)', categoriesResult.reason); }
-        if (totalPointsResult.status === 'rejected') { console.warn('[SplashScreen] getTotalPoints failed (non-critical)', totalPointsResult.reason); }
-        if (sharedInboxResult.status === 'rejected') { console.warn('[SplashScreen] getIncomingSharedTasks failed (non-critical)', sharedInboxResult.reason); }
-        if (socialUnreadCountResult.status === 'rejected') { console.warn('[SplashScreen] getInboxUnreadCount failed (non-critical)', socialUnreadCountResult.reason); }
-        if (tripsResult.status === 'rejected') { console.warn('[SplashScreen] getTrips failed (non-critical)', tripsResult.reason); }
-        if (mallSnapshotResult.status === 'rejected') { console.warn('[SplashScreen] getMallSnapshot failed (non-critical)', mallSnapshotResult.reason); }
+        if (tasksResult.status === 'rejected') { reportHandledError('[SplashScreen] ensureCurrentDay failed (non-critical)', tasksResult.reason); }
+        if (userDataResult.status === 'rejected') { reportHandledError('[SplashScreen] getUser failed (non-critical)', userDataResult.reason); }
+        if (userPrefsResult.status === 'rejected') { reportHandledError('[SplashScreen] getUserPreferences failed (non-critical)', userPrefsResult.reason); }
+        if (poiPrefsMapResult.status === 'rejected') { reportHandledError('[SplashScreen] getPoiPreferencesMap failed (non-critical)', poiPrefsMapResult.reason); }
+        if (categoriesResult.status === 'rejected') { reportHandledError('[SplashScreen] getCategories failed (non-critical)', categoriesResult.reason); }
+        if (totalPointsResult.status === 'rejected') { reportHandledError('[SplashScreen] getTotalPoints failed (non-critical)', totalPointsResult.reason); }
+        if (sharedInboxResult.status === 'rejected') { reportHandledError('[SplashScreen] getIncomingSharedTasks failed (non-critical)', sharedInboxResult.reason); }
+        if (socialUnreadCountResult.status === 'rejected') { reportHandledError('[SplashScreen] getInboxUnreadCount failed (non-critical)', socialUnreadCountResult.reason); }
+        if (tripsResult.status === 'rejected') { reportHandledError('[SplashScreen] getTrips failed (non-critical)', tripsResult.reason); }
+        if (mallSnapshotResult.status === 'rejected') { reportHandledError('[SplashScreen] getMallSnapshot failed (non-critical)', mallSnapshotResult.reason); }
 
         // Do not publish a failed task read as a successful empty boot list.
         // Today will establish its listener and show a recoverable error.

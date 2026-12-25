@@ -20,13 +20,14 @@ import {
   setDoc,
   serverTimestamp,
 } from '@react-native-firebase/firestore';
+import { reportHandledError } from '../services/crashlytics';
 
 async function saveToken(userId: string, token: string): Promise<void> {
   await setDoc(
     doc(getFirestore(), 'users', userId, 'tokens', token),
     { createdAt: serverTimestamp() },
   );
-  console.log('[FCM] Token saved to Firestore:', token.slice(0, 20) + '…');
+  console.log('[FCM] Token saved to Firestore');
 }
 
 export function useFCM(userId: string | null): void {
@@ -61,12 +62,12 @@ export function useFCM(userId: string | null): void {
       // 3. Listen for token rotations and persist the new token
       unsubscribeRefresh = onTokenRefresh(messaging, newToken => {
         saveToken(uid, newToken).catch(err =>
-          console.warn('[FCM] Token refresh save failed:', err.message),
+          reportHandledError('[FCM] Token refresh save failed', err),
         );
       });
     }
 
-    setup().catch(err => console.warn('[FCM] Setup failed:', err.message));
+    setup().catch(err => reportHandledError('[FCM] Setup failed', err));
 
     return () => {
       unsubscribeRefresh?.();

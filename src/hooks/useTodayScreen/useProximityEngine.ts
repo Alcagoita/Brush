@@ -31,6 +31,7 @@ import { getDistanceMeters } from '../../services/maps';
 import type { NearbyPlace } from '../../services/maps';
 import type { Task } from '../../types';
 import { DEBUG_DISABLE_BACKGROUND } from './debugFlags';
+import { reportHandledError } from '../../services/crashlytics';
 
 /**
  * How far the user must move before the nearby list is recomputed (KAN-377).
@@ -153,7 +154,7 @@ export function useProximityEngine(
     requestLocationPermission().then(status => {
       if (status === 'granted') { setPermissionGranted(true); }
     }).catch(err => {
-      console.warn('[useTodayScreen] location permission error', err);
+      reportHandledError('[useTodayScreen] location permission error', err);
     }).finally(() => setPermissionChecked(true));
   }, [uid]);
 

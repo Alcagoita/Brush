@@ -14,7 +14,7 @@ import notifee, { EventType } from '@notifee/react-native';
 import { useAuth } from './src/hooks/useAuth';
 import { useFCM } from './src/hooks/useFCM';
 import { showForegroundMessage } from './src/services/foregroundMessage';
-import { logBreadcrumb } from './src/services/crashlytics';
+import { logBreadcrumb, reportHandledError } from './src/services/crashlytics';
 import LoginScreen from './src/screens/LoginScreen';
 import UsernameSetupScreen from './src/screens/UsernameSetupScreen';
 import OnboardingScreen from './src/screens/OnboardingScreen';
@@ -23,7 +23,7 @@ import ErrorBoundary from './src/components/ErrorBoundary';
 import { ensureAppCheckInitialized } from './src/services/appCheck';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import AppNavigator from './src/navigation/AppNavigator';
-import { navigationRef, navigateTo } from './src/navigation/navigationRef';
+import { navigationRef, navigateTo, logScreen } from './src/navigation/navigationRef';
 import type { RootStackParamList } from './src/navigation/AppNavigator';
 import { loadLearnedKeywords, getUser, getSavedUser, markLastOpenedAt, backfillUserDocument } from './src/services/firestore';
 import SplashScreen from './src/screens/SplashScreen';
@@ -222,7 +222,7 @@ function AppShell() {
           android: { channelId: 'social', importance: AppAndroidImportance.HIGH, pressAction: { id: 'default' } },
         });
       } catch (e) {
-        console.warn('[AppShell] social notification failed', e);
+        reportHandledError('[AppShell] social notification failed', e);
       }
     });
   }, [displayUser]);
@@ -272,7 +272,7 @@ function AppShell() {
         if (detail.pressAction?.id === ACTION_MARK_DONE && data.taskId && displayUser &&
             (!data.uid || data.uid === displayUser.uid)) {
           brushFromNotification(displayUser.uid, data.taskId as string, detail.notification?.id)
-            .catch(err => console.warn('[App] mark-done action failed', err));
+            .catch(err => reportHandledError('[App] mark-done action failed', err));
         }
         if (
           displayUser &&
@@ -282,7 +282,7 @@ function AppShell() {
           handleDatedTaskAction(
             detail.pressAction?.id,
             data as Record<string, unknown>,
-          ).catch(err => console.warn('[App] dated task action failed', err));
+          ).catch(err => reportHandledError('[App] dated task action failed', err));
         }
         return;
       }
@@ -308,7 +308,7 @@ function AppShell() {
   // Idempotent — safe to call on every launch.
   useEffect(() => {
     registerNotificationCategories().catch(err =>
-      console.warn('[App] registerNotificationCategories failed', err),
+      reportHandledError('[App] registerNotificationCategories failed', err),
     );
   }, []);
 
@@ -428,7 +428,12 @@ function AppShell() {
               onComplete={() => setOnboardingDone(true)}
             />
           ) : (
-            <NavigationContainer key={displayUser.uid} ref={navigationRef} linking={LINKING_CONFIG}>
+            <NavigationContainer
+              key={displayUser.uid}
+              ref={navigationRef}
+              linking={LINKING_CONFIG}
+              onReady={logScreen}
+              onStateChange={logScreen}>
               <AppNavigator />
             </NavigationContainer>
           )
@@ -445,7 +450,7 @@ export default function App() {
   useEffect(() => {
     ensureAppCheckInitialized()
       .catch(error => {
-        console.warn('[AppCheck] initialization failed', error);
+        reportHandledError('[AppCheck] initialization failed', error);
       });
   }, []);
 

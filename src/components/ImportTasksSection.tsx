@@ -27,6 +27,7 @@ import { spacing, radius as radii } from '../theme/tokens';
 import { ImportResult } from '../types';
 import { COPY } from '../constants/copy';
 import { connectionMessage } from '../services/connection';
+import { reportHandledError } from '../services/crashlytics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -131,7 +132,8 @@ function ImportRow({ source, uid, palette }: RowProps) {
     } catch (err) {
       if (generationRef.current !== generation) { return; }
       const isTimeout = err instanceof Error && err.message === IMPORT_TIMEOUT_ERROR;
-      console.warn('[ImportTasksSection] connector error', err);
+      // A timeout is a slow connection.
+      if (!isTimeout) { reportHandledError(`[import] ${source.key} failed`, err); }
       setState({ status: 'error', message: connectionMessage(err) ?? (isTimeout ? ERROR_TIMEOUT : ERROR_GENERAL) });
       fadeIn();
     }

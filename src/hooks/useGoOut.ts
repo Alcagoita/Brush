@@ -45,6 +45,7 @@ import { useNewTaskSheetStore } from '../store/newTaskSheetStore';
 import { addLocalDays, todayISO } from '../utils/date';
 import { COPY } from '../constants/copy';
 import type { Outing, OutingWindow, Task } from '../types';
+import { reportHandledError } from '../services/crashlytics';
 
 const AUTOCOMPLETE_DEBOUNCE_MS = 300;
 
@@ -350,7 +351,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     try {
       setNotifyMorningState(await ensureNotificationPermission());
     } catch (err) {
-      console.warn('[useGoOut] notification permission failed', err);
+      reportHandledError('[useGoOut] notification permission failed', err);
       setNotifyMorningState(false);
     }
   }, []);
@@ -481,7 +482,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
           await cancelDayMorning(outingId);
         }
       } catch (err) {
-        console.warn('[useGoOut] morning notification failed', err);
+        reportHandledError('[useGoOut] morning notification failed', err);
       }
       // KAN-567: a day ahead in a place the phone knows nothing about starts
       // learning it now. Never a reason to fail the save.
@@ -502,7 +503,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
       useToastStore.getState().showToast(keptLine(at.name, date, here, todayISO(), language === 'pt-PT' ? 'pt-PT' : 'en', learning));
       onDone(keptDay);
     } catch (err) {
-      console.warn('[useGoOut] save failed', err);
+      reportHandledError('[useGoOut] save failed', err);
       setSaving(false);
     }
   }, [date, editOutingId, here, isPlaceLocked, language, lines, notifyMorning, offered, onDone, loaded, outings, place, saving, ticked, timeWindow, uid]);

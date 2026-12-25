@@ -51,6 +51,7 @@ import {
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { UserPreferences, DEFAULT_USER_PREFERENCES } from '../types';
 import { COPY } from '../constants/copy';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -202,7 +203,7 @@ export default function NotificationPreferencesScreen() {
     if (!uid) { return; }
     getUserPreferences(uid)
       .then(p => setPrefs(p))
-      .catch(err => console.warn('[NotifPrefs] preferences fetch error', err))
+      .catch(err => reportHandledError('[NotifPrefs] preferences fetch error', err))
       .finally(() => setLoading(false));
   }, [uid]);
 
@@ -218,7 +219,7 @@ export default function NotificationPreferencesScreen() {
   useEffect(() => {
     if (loading) { return; }
     scheduleEodReminder({ enabled: eodEnabled, time: eodTime })
-      .catch(err => console.warn('[NotifPrefs] scheduleEod error', err));
+      .catch(err => reportHandledError('[NotifPrefs] scheduleEod error', err));
   }, [eodEnabled, eodTime, loading]);
 
   // ── May Brush notify at all? (KAN-656) ─────────────────────────────────────
@@ -229,7 +230,7 @@ export default function NotificationPreferencesScreen() {
   const handleAllowedToggle = useCallback((on: boolean) => {
     // Only the phone's settings can turn it off.
     (on ? turnOnNotifications() : openNotificationSettings())
-      .catch(err => console.warn('[NotifPrefs] notification permission failed', err));
+      .catch(err => reportHandledError('[NotifPrefs] notification permission failed', err));
   }, []);
 
   /**
@@ -261,7 +262,7 @@ export default function NotificationPreferencesScreen() {
     try {
       await updateUserPreferences(uid, { eodReminder: { enabled: value, time: eodTime } });
     } catch (err) {
-      console.warn('[NotifPrefs] save eodReminder failed', err);
+      reportHandledError('[NotifPrefs] save eodReminder failed', err);
       setPrefs(p => ({ ...p, eodReminder: { enabled: !value, time: eodTime } }));
     }
   }, [uid, eodTime]);
@@ -271,7 +272,7 @@ export default function NotificationPreferencesScreen() {
     try {
       await updateUserPreferences(uid, { eodReminder: { enabled: eodEnabled, time } });
     } catch (err) {
-      console.warn('[NotifPrefs] save eodTime failed', err);
+      reportHandledError('[NotifPrefs] save eodTime failed', err);
       setPrefs(p => ({ ...p, eodReminder: { enabled: eodEnabled, time: eodTime } }));
     }
   }, [uid, eodEnabled, eodTime]);

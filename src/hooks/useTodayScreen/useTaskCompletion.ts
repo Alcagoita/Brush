@@ -10,6 +10,7 @@ import { Platform, Vibration } from 'react-native';
 import { brushTask } from '../../services/brushTask';
 import type { NearbyPlace } from '../../services/maps';
 import type { Task } from '../../types';
+import { reportHandledError } from '../../services/crashlytics';
 
 export function useTaskCompletion(
   uid: string | undefined,
@@ -72,7 +73,7 @@ export function useTaskCompletion(
       );
       return true;
     } catch (err) {
-      console.warn('[useTodayScreen] toggle failed — reverting', err);
+      reportHandledError('[useTodayScreen] toggle failed — reverting', err);
       revert();
       return false;
     }

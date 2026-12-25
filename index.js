@@ -14,6 +14,7 @@ import './src/services/backgroundWatchTask';
 import { ACTION_MARK_DONE } from './src/services/notifications';
 import { brushFromNotification } from './src/services/notificationBrush';
 import { handleHighAccuracyAction } from './src/services/highAccuracy';
+import { reportHandledError } from './src/services/crashlytics';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 
 /**
@@ -41,7 +42,7 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
       // Another account may have signed in since the notification was sent.
       if (taskId && uid && (!ownerUid || ownerUid === uid)) {
         await brushFromNotification(uid, taskId, detail.notification?.id).catch(err =>
-          console.warn('[index] mark-done action failed', err),
+          reportHandledError('[index] mark-done action failed', err),
         );
       }
     }

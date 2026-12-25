@@ -42,6 +42,7 @@ import type { Category, MallSnapshot, SharedTask, Task, Trip } from '../../types
 import { todayISO } from '../../utils/date';
 import { useAppStore } from '../../store/appStore';
 import { DEBUG_DISABLE_BACKGROUND } from './debugFlags';
+import { reportHandledError } from '../../services/crashlytics';
 
 const DATA_FETCH_TIMEOUT_MS = 5_000;
 const TASKS_LOAD_ERROR = 'Could not load tasks. Check your connection.';
@@ -75,7 +76,7 @@ const byId = (tasks: Task[]) => new Map(tasks.map(t => [t.id, t]));
 
 function logFetchFailure(label: string, result: PromiseSettledResult<unknown>) {
   if (result.status === 'rejected') {
-    console.warn(`[useTodayScreenData] ${label} fetch failed`, result.reason);
+    reportHandledError(`[useTodayScreenData] ${label} fetch failed`, result.reason);
   }
 }
 
@@ -399,7 +400,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       }
     } catch (err) {
       if (!isStale()) {
-        console.warn('[useTodayScreenData] loadData failed', err);
+        reportHandledError('[useTodayScreenData] loadData failed', err);
         setError(TASKS_LOAD_ERROR);
       }
     } finally {

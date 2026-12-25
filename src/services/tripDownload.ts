@@ -36,6 +36,7 @@ import type { FinancialServiceKind } from './financialServiceKinds';
 import { PoiApiError } from './poiApi';
 import { placeSourceRef } from './placeIdentity';
 import type { PlaceCandidate } from './habitatCache';
+import { reportHandledError } from './crashlytics';
 // ─── Radius presets ───────────────────────────────────────────────────────────
 
 /**
@@ -383,7 +384,7 @@ export async function checkAndRunTripPreRefresh(
     try {
       await refreshTripArea(uid, trip);
     } catch (err) {
-      console.warn('[tripDownload] checkAndRunTripPreRefresh failed for trip', trip.id, err);
+      reportHandledError('[tripDownload] checkAndRunTripPreRefresh failed', err);
     }
   }
 }

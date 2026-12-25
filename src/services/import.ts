@@ -29,6 +29,7 @@ import { inferPoiFromRules } from './poiInference';
 import { classifyPoi } from './poiLlm';
 import { isBirthdayEvent } from './birthday';
 import { markTasksDirty } from './taskMutationSignal';
+import { reportHandledError } from './crashlytics';
 
 // ─── POI inference for imported tasks (KAN-197) ──────────────────────────────
 
@@ -440,7 +441,7 @@ async function _importFromGoogleTasks(uid: string): Promise<ImportResult> {
   }
 
   // KAN-584: what Google gave is in hand; the phone keeps it and the server gets it when it can.
-  batch.commit().catch(error => console.warn('[import] sync failed', error));
+  batch.commit().catch(error => reportHandledError('[import] sync failed', error));
   markTasksDirty();
   return result;
 }
@@ -518,7 +519,7 @@ async function _importFromGoogleCalendar(uid: string): Promise<ImportResult> {
   }
 
   // KAN-584: what Google gave is in hand; the phone keeps it and the server gets it when it can.
-  batch.commit().catch(error => console.warn('[import] sync failed', error));
+  batch.commit().catch(error => reportHandledError('[import] sync failed', error));
   markTasksDirty();
   return result;
 }
@@ -607,7 +608,7 @@ export async function importFromReminders(uid: string): Promise<ImportResult> {
   }
 
   // KAN-582: read from the device, so the phone's copy is enough; the server gets it when it can.
-  batch.commit().catch(error => console.warn('[import] sync failed', error));
+  batch.commit().catch(error => reportHandledError('[import] sync failed', error));
   markTasksDirty();
   return result;
 }
@@ -677,7 +678,7 @@ export async function importFromCalendar(uid: string): Promise<ImportResult> {
   }
 
   // KAN-582: read from the device, so the phone's copy is enough; the server gets it when it can.
-  batch.commit().catch(error => console.warn('[import] sync failed', error));
+  batch.commit().catch(error => reportHandledError('[import] sync failed', error));
   markTasksDirty();
   return result;
 }

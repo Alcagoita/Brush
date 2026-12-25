@@ -67,6 +67,7 @@ import {
 } from '../../services/storeSubtypes';
 import { findBrandInText, GYM_NAME_MAX, isCanonicalBrandForType, poiTypeAllowsAnyBrand, poiTypeRequiresBrand } from '../../services/brandDictionary';
 import { inferFinancialServiceKind, type FinancialServiceKind } from '../../services/financialServiceKinds';
+import { reportHandledError } from '../../services/crashlytics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -296,7 +297,7 @@ export default function TaskFormScreen() {
       setCategory(id);
       setAddingCat(false);
     } catch (err) {
-      console.warn('[TaskFormScreen] addCategory error', err);
+      reportHandledError('[TaskFormScreen] addCategory error', err);
     } finally {
       setNewCatSaving(false);
     }
@@ -672,7 +673,7 @@ export default function TaskFormScreen() {
 
       navigation.goBack();
     } catch (err) {
-      console.warn('[TaskFormScreen] save error', err);
+      reportHandledError('[TaskFormScreen] save error', err);
     } finally {
       setSubmitting(false);
     }
@@ -704,7 +705,7 @@ export default function TaskFormScreen() {
               logTap('task_delete', { category: existingTask.category });
               navigation.goBack();
             } catch (err) {
-              console.warn('[TaskFormScreen] delete error', err);
+              reportHandledError('[TaskFormScreen] delete error', err);
               setDeleting(false);
             }
           },

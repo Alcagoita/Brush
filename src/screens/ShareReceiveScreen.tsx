@@ -40,6 +40,7 @@ import { PoiIcon } from '../components/AppIcon';
 import { poiCatalogLabel, type PoiType } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { COPY } from '../constants/copy';
+import { reportHandledError } from '../services/crashlytics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -224,7 +225,7 @@ export default function ShareReceiveScreen() {
       // Navigate to Today; this also works as "close" if launched fresh from a share.
       navigation.navigate('Today' as never);
     } catch (err) {
-      console.warn('[ShareReceiveScreen] addTask error:', err);
+      reportHandledError('[ShareReceiveScreen] addTask error:', err);
     } finally {
       setSubmitting(false);
     }

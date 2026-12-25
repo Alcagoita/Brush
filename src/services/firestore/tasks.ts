@@ -21,6 +21,7 @@ import type { PoiType, Task } from '../../types';
 import { tasksRef, taskRef, brushDayRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { markTasksDirty } from '../taskMutationSignal';
+import { reportHandledError } from '../crashlytics';
 
 /** Firestore caps a single batch at 500 writes — chunk any bulk write to stay under it. */
 const BATCH_LIMIT = 500;
@@ -111,7 +112,7 @@ function saveDayCount(
   const batch = writeBatch(getFirestore());
   batch.update(tRef, change.patch);
   batch.set(brushDayRef(uid, change.date), { date: change.date, count: increment(change.by) }, { merge: true });
-  batch.commit().catch(error => console.warn('[tasks] day count sync failed', error));
+  batch.commit().catch(error => reportHandledError('[tasks] day count sync failed', error));
 }
 
 /**
@@ -219,7 +220,7 @@ export function resolveDatedTaskHandoff(
   // Do not hold a notification action open waiting for a remote acknowledgement;
   // Firestore will roll the local mutation back if the server later rejects it.
   updateDoc(taskRef(uid, taskId), patch).catch(error =>
-    console.warn('[tasks] dated handoff sync failed', error),
+    reportHandledError('[tasks] dated handoff sync failed', error),
   );
   markTasksDirty();
   return Promise.resolve();
@@ -367,7 +368,7 @@ export async function getTasksForMonth(uid: string, yearMonth: string): Promise<
  */
 function syncFailed(what: string): (error: unknown) => void {
   return error => {
-    console.warn(`[tasks] ${what} sync failed`, error);
+    reportHandledError(`[tasks] ${what} sync failed`, error);
     markTasksDirty();
   };
 }

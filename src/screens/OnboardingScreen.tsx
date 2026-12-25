@@ -45,6 +45,7 @@ import { categories, lightPalette, onboardingScrim } from '../theme/tokens';
 import type { PoiType } from '../types';
 import { useTheme } from '../theme';
 import { COPY } from '../constants/copy';
+import { reportHandledError } from '../services/crashlytics';
 
 // ─── Design tokens (light-mode only per spec) ─────────────────────────────────
 //
@@ -360,7 +361,8 @@ export default function OnboardingScreen({ uid, onComplete }: Props) {
 
   const completeOnboardingTask = useCallback(() => {
     if (createdTaskId) {
-      awardOnboardingBonus(createdTaskId).catch(() => {});
+      awardOnboardingBonus(createdTaskId)
+        .catch(err => reportHandledError('[OnboardingScreen] onboarding points refused', err));
     }
   }, [createdTaskId]);
 
@@ -395,7 +397,7 @@ export default function OnboardingScreen({ uid, onComplete }: Props) {
   const handleComplete = useCallback(() => {
     // KAN-582: the phone's copy has it at once; finishing never waits for the server.
     upsertUser(uid, { onboardingDone: true })
-      .catch(error => console.warn('[OnboardingScreen] onboardingDone sync failed', error));
+      .catch(error => reportHandledError('[OnboardingScreen] onboardingDone sync failed', error));
     onComplete();
   }, [uid, onComplete]);
 

@@ -33,6 +33,7 @@ import { useToastStore } from '../store/toastStore';
 import { COPY } from '../constants/copy';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { Trip } from '../types';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'TripThings'>;
 type Route = RouteProp<RootStackParamList, 'TripThings'>;
@@ -146,7 +147,7 @@ export default function TripThingsScreen() {
     // The screen is gone by the time a save is refused, so the retry holds what was picked.
     const send = () => {
       saveTripThings(uid, trip, change).catch(err => {
-        console.warn('[TripThings] save failed', err);
+        reportHandledError('[TripThings] save failed', err);
         useToastStore.getState().showToast(COPY.tripThings.saveFailed, { label: COPY.tripPlanner.learnRetry, onPress: send });
       });
     };

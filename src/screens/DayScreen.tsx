@@ -45,6 +45,7 @@ import { markTasksDirty } from '../services/taskMutationSignal';
 import { useNewTaskSheetStore } from '../store/newTaskSheetStore';
 import type { Outing, Task } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Day'>;
 
@@ -99,7 +100,7 @@ export default function DayScreen() {
       markTasksDirty();
       navigation.goBack();
     } catch (err) {
-      console.warn('[DayScreen] end failed', err);
+      reportHandledError('[DayScreen] end failed', err);
       endingRef.current = false;
       setEnding(false);
     }
@@ -125,7 +126,7 @@ export default function DayScreen() {
         putBack();
       });
     } catch (err) {
-      console.warn('[DayScreen] brush failed', err);
+      reportHandledError('[DayScreen] brush failed', err);
       pending.current.delete(taskId);
       putBack();
       return;

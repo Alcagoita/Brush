@@ -11,6 +11,7 @@ import { outingRef, outingsRef, taskRef, tasksRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { countBeforeDelete, normalizeLegacyTaskPoi } from './tasks';
 import { markTasksDirty } from '../taskMutationSignal';
+import { reportHandledError } from '../crashlytics';
 
 export type NewOuting = Omit<Outing, 'id' | 'createdAt' | 'arrivedAt' | 'endedAt' | 'unplanned' | 'nearPlaces' | 'keepsakesAnswered' | 'leisureDismissed' | 'lastSeenAt'>;
 
@@ -32,7 +33,7 @@ export interface OutingWrite {
 function commitLocally(batch: ReturnType<typeof writeBatch>, what: string, touchesTasks: boolean): Promise<void> {
   const saved = batch.commit();
   saved.catch(error => {
-    console.warn(`[outings] ${what} sync failed`, error);
+    reportHandledError(`[outings] ${what} sync failed`, error);
     if (touchesTasks) { markTasksDirty(); }
   });
   return saved;
