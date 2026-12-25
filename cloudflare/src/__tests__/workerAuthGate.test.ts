@@ -80,7 +80,7 @@ describe('worker auth gate', () => {
     mockVerify.mockResolvedValue('uid-abc');
     const response = await worker.fetch(coverageRequest({ Authorization: 'Bearer good.token' }), makeEnv());
     expect(response.status).toBe(200);
-    expect(mockVerify).toHaveBeenCalledWith('good.token', 'brush-away');
+    expect(mockVerify).toHaveBeenCalledWith('good.token', 'brush-away', expect.any(Number), expect.any(Function));
   });
 
   it('rejects an invalid or expired token with 401', async () => {

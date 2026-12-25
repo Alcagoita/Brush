@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { d1Binding, schemaDb } from './d1TestDb';
-vi.mock('@cloudflare/containers', () => ({ getContainer: () => ({ start: vi.fn() }), Container: class {} }));
+vi.mock('@cloudflare/containers', () => ({ getContainer: () => ({ start: vi.fn(async () => undefined) }), Container: class {} }));
 
 import worker, { type Env } from '../index';
 import { encodeGeohash } from '../geohash';

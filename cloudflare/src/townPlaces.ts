@@ -14,6 +14,7 @@
  */
 import { DurableObject } from 'cloudflare:workers';
 import { haversineMeters } from './geohash';
+import { reportFailure, type FailureEnv } from './failureAlert';
 
 /** Brush type → Google Places type. A type not listed waits for our own data. */
 export const GOOGLE_TYPE_BY_POI_TYPE: Readonly<Record<string, string>> = {
@@ -61,7 +62,7 @@ interface Circle { lat: number; lng: number; radiusM: number }
 const today = () => new Date().toISOString().slice(0, 10);
 
 
-export interface TownPlacesEnv {
+export interface TownPlacesEnv extends FailureEnv {
   GOOGLE_PLACES_API_KEY?: string;
   TOWN_PLACES?: DurableObjectNamespace<TownPlaces>;
 }
@@ -242,10 +243,16 @@ export class TownPlaces extends DurableObject<TownPlacesEnv> {
         signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
       });
       if (!response.ok) {
-        console.warn('Google Places search failed', type, response.status);
         // A wrong key answers 400, like a request Google cannot read; only the key stops everything.
         const badKey = response.status === 400 && (await response.text()).includes('API_KEY_INVALID');
-        return badKey || [401, 403, 429].includes(response.status) ? 'refused' : 'failed';
+        if (badKey || [401, 403, 429].includes(response.status)) {
+          // Every call stops until tomorrow: a key or billing to look at.
+          await reportFailure(this.env, 'Google Places search', new Error(`status ${response.status}`));
+          return 'refused';
+        }
+        // One failed search is tried again in an hour.
+        console.warn('Google Places search failed', type, response.status);
+        return 'failed';
       }
       const body = (await response.json()) as {
         places?: Array<{ id?: string; displayName?: { text?: string }; location?: { latitude?: number; longitude?: number } }>;

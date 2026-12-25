@@ -57,7 +57,8 @@ export function buildSharedTaskNotification(
 }
 
 export const onSharedTaskCreated = onDocumentCreated(
-  'sharedTasks/{recipientUid}/incoming/{docId}',
+  // KAN-671: retried, because this write is the only copy of the notice.
+  { document: 'sharedTasks/{recipientUid}/incoming/{docId}', retry: true },
   async (event) => {
     const data = event.data?.data() as SharedTaskData | undefined;
     if (!data) { return; }
