@@ -6,7 +6,6 @@
  * Rows compared:
  *   - Total points
  *   - Achievements earned
- *   - Current streak (days)
  *
  * Navigated from PublicProfileScreen via the "Compare achievements" button.
  * Params: { friendUid, friendUsername }
@@ -28,12 +27,10 @@ import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import { useTheme } from '../theme';
 import { spacing } from '../theme/tokens';
 import { ChevronLeftIcon } from '../components/AppIcon';
-import {
-  getUser,
-  getAchievementsForUser,
-} from '../services/firestore';
+import { buildAchievementCatalogue } from '../components/AchievementTile';
+import { getUserPointsSummary } from '../services/firestore';
+import { getProfile } from '../services/friends';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import type { User } from '../types';
 import { COPY } from '../constants/copy';
 import { reportHandledError } from '../services/crashlytics';
 
@@ -41,9 +38,13 @@ type Nav   = NativeStackNavigationProp<RootStackParamList, 'CompareAchievements'
 type Route = RouteProp<RootStackParamList, 'CompareAchievements'>;
 
 interface CompareData {
-  user:             User;
-  achievementCount: number;
+  points:       number;
+  achievements: number;
 }
+
+/** Only what the app still gives out, as on both profiles. */
+const countShown = (earned: string[]) =>
+  buildAchievementCatalogue().filter(def => earned.includes(def.type)).length;
 
 export default function CompareAchievementsScreen() {
   const { palette } = useTheme();
@@ -61,14 +62,12 @@ export default function CompareAchievementsScreen() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([
-      Promise.all([getUser(currentUid),      getAchievementsForUser(currentUid)]),
-      Promise.all([getUser(friendUid),        getAchievementsForUser(friendUid)]),
-    ])
-      .then(([[myUser, myAchievs], [friendUser, friendAchievs]]) => {
-        if (cancelled) { return; }
-        if (myUser)     { setMine({   user: myUser,     achievementCount: myAchievs.length }); }
-        if (friendUser) { setTheirs({ user: friendUser, achievementCount: friendAchievs.length }); }
+    Promise.all([getUserPointsSummary(currentUid), getProfile({ uid: friendUid }, () => {})])
+      .then(([me, friend]) => {
+        if (cancelled || !friend.achievements) { return; }
+        const mineEarned = Object.entries(me.achievements).filter(([, a]) => (a?.earnCount ?? 0) > 0).map(([type]) => type);
+        setMine({ points: me.totalPoints, achievements: countShown(mineEarned) });
+        setTheirs({ points: friend.totalPoints ?? 0, achievements: countShown(friend.achievements.map(a => a.type)) });
       })
       .catch(err => { reportHandledError('[CompareAchievementsScreen] load failed', err); if (!cancelled) { setError(true); } })
       .finally(() => { if (!cancelled) { setLoading(false); } });
@@ -120,20 +119,14 @@ export default function CompareAchievementsScreen() {
           {/* ── Comparison rows ── */}
           <CompareRow
             label={COPY.compareAchievements.totalPoints}
-            myValue={mine.user.totalPoints ?? 0}
-            theirValue={theirs.user.totalPoints ?? 0}
+            myValue={mine.points}
+            theirValue={theirs.points}
             palette={palette}
           />
           <CompareRow
             label={COPY.compareAchievements.achievements}
-            myValue={mine.achievementCount}
-            theirValue={theirs.achievementCount}
-            palette={palette}
-          />
-          <CompareRow
-            label={COPY.compareAchievements.streakDays}
-            myValue={mine.user.currentStreak ?? 0}
-            theirValue={theirs.user.currentStreak ?? 0}
+            myValue={mine.achievements}
+            theirValue={theirs.achievements}
             palette={palette}
             isLast
           />
@@ -198,7 +191,7 @@ const styles = StyleSheet.create({
     paddingVertical:   12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  navBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  navBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   title: {
     fontSize:   17,
     fontWeight: '600',

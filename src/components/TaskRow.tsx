@@ -33,7 +33,7 @@ import { useTheme } from '../theme';
 import { categories, fallbackCategoryColor } from '../theme/tokens';
 import PoiChip from './PoiChip';
 import BrushStroke from './BrushStroke';
-import { CakeIcon, SuitcaseIcon } from './AppIcon';
+import { CakeIcon, SendIcon, SuitcaseIcon, UsersIcon } from './AppIcon';
 import PlacePill from './PlacePill';
 import { COPY } from '../constants/copy';
 import { Task, Category } from '../types';
@@ -84,6 +84,43 @@ function TripTag({ a11y }: { a11y: string }) {
   );
 }
 
+/**
+ * KAN-650 — who a shared task went to, or came from. Hollow with the arrow while
+ * it waits for the friend's answer.
+ */
+function FriendTag({ task }: { task: Task }) {
+  const { palette } = useTheme();
+  const tag = friendTag(task);
+  if (!tag) { return null; }
+  const waiting = task.sharedWith?.state === 'waiting';
+  const Icon = waiting ? SendIcon : UsersIcon;
+  return (
+    <View
+      testID="friend-tag"
+      accessible
+      accessibilityLabel={tag.a11y}
+      style={[
+        styles.catChip, styles.tripTag, styles.friendTag,
+        { backgroundColor: waiting ? 'transparent' : palette.surface2, borderColor: palette.line },
+      ]}>
+      <Icon color={palette.muted} size={12} />
+      <Text style={[styles.tripTagLabel, styles.friendTag, { color: palette.muted }]} numberOfLines={1}>{tag.label}</Text>
+    </View>
+  );
+}
+
+function friendTag({ sharedWith, sharedFrom }: Task): { label: string; a11y: string } | null {
+  if (sharedWith) {
+    const handle = `@${sharedWith.username}`;
+    return { label: COPY.friends.taskTo(handle), a11y: COPY.friends.taskToA11y(handle) };
+  }
+  if (sharedFrom) {
+    const label = COPY.friends.taskFrom(`@${sharedFrom.username}`);
+    return { label, a11y: label };
+  }
+  return null;
+}
+
 function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategories = [], isFar = false, closedNearby = false, tripName }: TaskRowProps) {
   const { palette, language } = useTheme();
   const builtIn = categories[task.category as keyof typeof categories];
@@ -101,7 +138,8 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
         ? financialServiceKindDisplayLabel(task.financialServiceKind, language)
       : null;
   const tripA11y = tripName ? COPY.tripThings.tagA11y(tripName) : COPY.taskRow.tripTag;
-  const bodyAccessibilityLabel = `${onPress ? COPY.taskRow.editA11y(task.title) : task.title}${subtypeLabel ? `, ${subtypeLabel}` : ''}${task.tripId ? `, ${tripA11y}` : ''}`;
+  const friendA11y = friendTag(task)?.a11y;
+  const bodyAccessibilityLabel = `${onPress ? COPY.taskRow.editA11y(task.title) : task.title}${subtypeLabel ? `, ${subtypeLabel}` : ''}${task.tripId ? `, ${tripA11y}` : ''}${friendA11y ? `, ${friendA11y}` : ''}`;
 
   // ── Checkbox fill animation ──
   const fillProgress = useSharedValue(task.done ? 1 : 0);
@@ -232,6 +270,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
                 <PoiChip poi={task.poi} isNearby={task.poi === nearbyPoiType} />
               )}
               {task.tripId && <TripTag a11y={tripA11y} />}
+              <FriendTag task={task} />
               {task.kind === 'birthday' && (
                 <View
                   testID="birthday-cake-icon"
@@ -355,6 +394,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
             )}
 
             {task.tripId && <TripTag a11y={tripA11y} />}
+            <FriendTag task={task} />
             {/* Birthday glyph (KAN-248) — quiet, no chip background, just the icon */}
             {task.kind === 'birthday' && (
               <View
@@ -476,6 +516,7 @@ const styles = StyleSheet.create({
     borderWidth:       StyleSheet.hairlineWidth,
   },
   tripTag: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  friendTag: { flexShrink: 1 },
   tripTagLabel: { fontSize: 12, fontWeight: '500', fontFamily: 'Geist-Medium' },
   catLabel: {
     fontSize:   11,

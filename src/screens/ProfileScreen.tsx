@@ -63,7 +63,10 @@ import TierMedal from '../components/TierMedal';
 import ShareProfileSheet from '../components/ShareProfileSheet';
 import { COPY } from '../constants/copy';
 import { connectionMessage, onlineOnly } from '../services/connection';
+import { friendsErrorMessage } from '../services/friends';
 import { useToastStore } from '../store/toastStore';
+import { useOwnPhoto, useOwnPhotoStore } from '../store/ownPhotoStore';
+import { choosePicture, removePicture, uploadPicture } from '../services/profilePicture';
 import { showDialog } from '../services/dialog';
 import { logTap } from '../services/analytics';
 import { reportHandledError } from '../services/crashlytics';
@@ -83,7 +86,7 @@ export default function ProfileScreen() {
 
   const currentUser  = getAuth().currentUser;
   const uid          = currentUser?.uid;
-  const userPhotoURL = currentUser?.photoURL ?? null;
+  const userPhotoURL = useOwnPhoto(currentUser);
 
   // ── Mall snapshot toggle (KAN-237) ────────────────────────────────────────
   const {
@@ -112,7 +115,10 @@ export default function ProfileScreen() {
   useEffect(() => {
     if (!uid) { return; }
     getUser(uid)
-      .then(u => setCurrentUsername(u?.username))
+      .then(u => {
+        setCurrentUsername(u?.username);
+        if (u) { useOwnPhotoStore.getState().set(uid, u.photoURL); }
+      })
       .catch(err => reportHandledError('[ProfileScreen] username failed', err));
   }, [uid]);
 
@@ -157,6 +163,39 @@ export default function ProfileScreen() {
   const closeEdit = () => {
     setEditOpen(false);
     setEditingField(null);
+  };
+
+  // Picture (KAN-650): saved at once, apart from the name and username below.
+  const [newPicture,    setNewPicture]    = useState<string | null>(null);
+  const [savingPicture, setSavingPicture] = useState(false);
+
+  const savePicture = async (change: () => Promise<void>) => {
+    setSavingPicture(true);
+    try {
+      await onlineOnly(change, message => useToastStore.getState().showToast(message));
+    } catch (err) {
+      reportHandledError('[ProfileScreen] picture failed', err);
+      useToastStore.getState().showToast(friendsErrorMessage(err, COPY.profile.pictureFailed));
+    } finally {
+      setNewPicture(null);
+      setSavingPicture(false);
+    }
+  };
+
+  const changePicture = async () => {
+    if (!uid || savingPicture) { return; }
+    let file: string | null;
+    try {
+      file = await choosePicture();
+    } catch (err) {
+      reportHandledError('[ProfileScreen] choosing a picture failed', err);
+      useToastStore.getState().showToast(COPY.profile.pictureFailed);
+      return;
+    }
+    if (!file) { return; }
+    const chosen = file;
+    setNewPicture(chosen);
+    await savePicture(() => uploadPicture(uid, chosen));
   };
 
   const handleSaveName = useCallback(async () => {
@@ -278,19 +317,25 @@ export default function ProfileScreen() {
         {/* ── 1. Identity card ── */}
         <View style={[styles.identityCard, { backgroundColor: palette.surface, borderColor: palette.line }]}>
           <View style={styles.identityRow}>
-            {/* Avatar + camera badge */}
-            <View style={styles.avatarWrap}>
-              <Avatar
-                photoURL={userPhotoURL}
-                displayName={displayName}
-                size={60}
-                accessibilityLabel={COPY.profile.profilePhotoA11y}
-              />
-              {/* Camera badge — visible, press is no-op for v1 */}
-              <View style={[styles.cameraBadge, { backgroundColor: palette.surface2, borderColor: palette.bg }]}>
-                <CameraIcon color={palette.muted} size={11} />
+            {/* The picture; changed only while editing */}
+            <Pressable
+              style={styles.avatarWrap}
+              onPress={changePicture}
+              disabled={!editOpen || savingPicture}
+              accessibilityRole={editOpen ? 'button' : 'image'}
+              accessibilityState={{ busy: savingPicture }}
+              accessibilityLabel={editOpen ? COPY.profile.changePicture : COPY.profile.profilePhotoA11y}>
+              <View style={savingPicture && styles.savingPicture}>
+                <Avatar photoURL={newPicture ?? userPhotoURL} displayName={displayName} size={60} />
               </View>
-            </View>
+              {savingPicture ? (
+                <ActivityIndicator style={StyleSheet.absoluteFill} color={palette.text} />
+              ) : editOpen ? (
+                <View style={[styles.cameraBadge, { backgroundColor: palette.surface2, borderColor: palette.bg }]}>
+                  <CameraIcon color={palette.muted} size={11} />
+                </View>
+              ) : null}
+            </Pressable>
 
             {/* Text block */}
             <View style={styles.identityTextBlock}>
@@ -309,9 +354,20 @@ export default function ProfileScreen() {
                   </Text>
                 </>
               ) : (
-                <Text style={[styles.identityEditHint, { color: palette.muted }]}>
-                  {COPY.profile.editingProfile}
-                </Text>
+                <>
+                  <Text style={[styles.identityEditHint, { color: palette.muted }]}>
+                    {COPY.profile.editingProfile}
+                  </Text>
+                  {userPhotoURL && !savingPicture && uid ? (
+                    <Pressable
+                      style={styles.removePicture}
+                      onPress={() => savePicture(() => removePicture(uid))}
+                      hitSlop={{ top: 6, bottom: 6 }}
+                      accessibilityRole="button">
+                      <Text style={[styles.removePictureLabel, { color: palette.text }]}>{COPY.profile.removePicture}</Text>
+                    </Pressable>
+                  ) : null}
+                </>
               )}
             </View>
 
@@ -328,6 +384,7 @@ export default function ProfileScreen() {
           {/* Inline edit panel */}
           {editOpen ? (
             <View style={[styles.editPanel, { borderTopColor: palette.line }]}>
+              <Text style={[styles.editFieldHint, { color: palette.muted }]}>{COPY.profile.pictureHint}</Text>
               {/* Name field */}
               <View style={styles.editField}>
                 <Text style={[styles.editFieldLabel, { color: palette.muted }]}>{COPY.profile.nameLabel}</Text>
@@ -691,6 +748,9 @@ const styles = StyleSheet.create({
   avatarWrap: {
     position: 'relative',
   },
+  savingPicture: { opacity: 0.5 },
+  removePicture: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' },
+  removePictureLabel: { fontSize: 13, fontWeight: '500', fontFamily: 'Geist-Medium' },
   cameraBadge: {
     position:       'absolute',
     bottom:         0,

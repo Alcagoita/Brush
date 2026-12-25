@@ -38,10 +38,11 @@ export interface User {
   username?: string;
   /** When the username was last set — enforces the 30-day change cooldown (KAN-97). */
   usernameUpdatedAt?: FirebaseFirestoreTypes.Timestamp;
-  /** Denormalized count of users this user follows (KAN-98). */
-  followingCount?: number;
-  /** Denormalized count of users following this user (KAN-98). */
-  followersCount?: number;
+  /**
+   * KAN-650: the picture friends see, written by the server. Null once removed;
+   * absent until the user chooses, when a Google account shows Google's.
+   */
+  photoURL?: string | null;
   /** Sum of points from all earned achievements (KAN-129). */
   totalPoints?: number;
   /** Current consecutive-day task streak. Updated by streak logic. */
@@ -405,6 +406,13 @@ export interface Task {
    * means it has been named before (KAN-648).
    */
   poiAlertSeenDate?: string;
+  /**
+   * KAN-650: the friend this task was sent to, and whether they said yes. Both
+   * marks are the server's, and the task stays on this list until one brushes it.
+   */
+  sharedWith?: { uid: string; username: string; state: 'waiting' | 'accepted' };
+  /** KAN-650: the friend this task came from. */
+  sharedFrom?: { uid: string; username: string; taskId: string };
   createdAt: FirebaseFirestoreTypes.Timestamp;
   completedAt?: FirebaseFirestoreTypes.Timestamp;
   /** The hour of the brush on the phone's clock (KAN-649). */
@@ -1020,7 +1028,9 @@ export type AchievementType =
   | 'on_a_roll'        // 3-day brushing streak
   | 'explorer'         // Brush away 10 location-based tasks
   | 'centurion'        // Reach 100 achievement points (meta-achievement)
-  | 'challenge_winner'; // Won a challenge against friends (KAN-104)
+  | 'challenge_winner'
+  | 'task_shared'
+  | 'friend_task'; // Won a challenge against friends (KAN-104)
 
 /**
  * Entry inside the `users/{uid}.achievements` map (KAN-129).
@@ -1202,7 +1212,8 @@ export type MarkedDates = Record<DateString, { marked: boolean; dotColor: string
 
 export interface ChallengeParticipant {
   username:       string;
-  displayName:    string;
+  /** Challenges made before 0.26 hold it; it is never shown. */
+  displayName?:   string;
   status:         'pending' | 'accepted' | 'declined';
   completedCount: number;
   won:            boolean;
@@ -1226,74 +1237,62 @@ export interface Challenge {
   message?:     string;
 }
 
-// ─── Follow system (KAN-98) ───────────────────────────────────────────────────
+// ─── Friends (KAN-650) ────────────────────────────────────────────────────────
 
-/**
- * One entry in users/{uid}/following/{followedUid}
- * or         users/{uid}/followers/{followerUid}.
- *
- * The `uid` field is the Firestore document ID (the other user's UID).
- */
-export interface FollowEntry {
-  uid:         string;
-  username:    string;
-  displayName: string;
-  followedAt:  FirebaseFirestoreTypes.Timestamp;
+/** What one user may see of another. Never the name or the email. */
+export interface Person {
+  uid:      string;
+  /** Without the @. */
+  username: string;
+  photoURL: string | null;
 }
 
-// ─── Task sharing (KAN-86 / KAN-87) ──────────────────────────────────────────
+/** How a person stands to the user. */
+export type Relation = 'self' | 'friend' | 'invited' | 'invitedYou' | 'none';
 
-/**
- * A shared task record written to sharedTasks/{recipientUid}/incoming/{id}
- * when a user sends a task to another Brush user.
- */
-export interface SharedTask {
-  id:              string;
-  taskId:          string;
-  title:           string;
-  category:        string;
-  poi?:            PoiType;
-  sentBy:          string;       // sender uid
-  sentByName:      string;       // sender display name
-  sentByUsername?: string;       // sender @username (KAN-97)
-  sentAt:          FirebaseFirestoreTypes.Timestamp;
-  status:          'pending' | 'accepted' | 'declined';
+/** A friend, or anyone else, as the server shows them. Points and achievements: friends only. */
+export interface FriendProfile extends Person {
+  relation:      Relation;
+  totalPoints?:  number;
+  achievements?: { type: AchievementType; earnedAt: number | null }[];
 }
 
+interface RequestBase {
+  id:        string;
+  /** The uid of who sent it. */
+  from:      string;
+  username:  string;
+  photoURL:  string | null;
+  createdAt: FirebaseFirestoreTypes.Timestamp;
+}
+
+export interface InviteRequest extends RequestBase { type: 'invite' }
+
+export interface TaskRequest extends RequestBase {
+  type:   'task';
+  taskId: string;
+  task:   Pick<Task, 'title' | 'category' | 'poi' | 'poiBrand' | 'poiNameQuery'
+    | 'storeSubtype' | 'restaurantFoodType' | 'financialServiceKind' | 'description'>;
+  /** The name of the sender's own category, whose id means nothing here. */
+  categoryName?: string;
+}
+
+/** /users/{uid}/requests/{id}: waits there until the user answers. */
+export type FriendRequest = InviteRequest | TaskRequest;
+
 /**
- * A pending-notification record written to
- * pendingNotifications/{recipientUid}/items/{id} at send time.
- *
- * The recipient device (KAN-87) subscribes to this collection and triggers
- * a local notifee notification when a new item arrives.
- *
- * NOTE: This is the client-side notification delivery mechanism.
- * A future Firebase Cloud Function can replace/supplement this with
- * true FCM push (for delivery when the app is backgrounded/killed).
+ * pendingNotifications/{uid}/items/{id}, written by the server. The phone shows
+ * it and deletes it, which is how the server knows it arrived.
  */
 export interface PendingNotification {
   id:          string;
-  type:        'shared_task' | 'follow' | 'achievement';
-  title:       string;       // notification title
-  body:        string;       // notification body
+  type:        string;       // 'friend_*', 'challenge_*' or 'achievement'
+  title:       string;
+  body:        string;
+  /** Not to be shown: the user switched these off. The lists still changed. */
+  silent?:     boolean;
   data?:       Record<string, string>;
   createdAt:   FirebaseFirestoreTypes.Timestamp;
-}
-
-// ─── Social Inbox (KAN-212) ───────────────────────────────────────────────────
-
-/**
- * One entry in /users/{uid}/inbox/{entryId}.
- * Currently only follow_request — discriminated union for future types.
- */
-export interface InboxEntry {
-  id:              string;
-  type:            'follow_request';
-  fromUid:         string;
-  fromUsername:    string;
-  fromDisplayName: string;
-  read:            boolean;
-  createdAt:       FirebaseFirestoreTypes.Timestamp;
 }
 
 // ─── Trip (KAN-234) ───────────────────────────────────────────────────────────

@@ -1,155 +1,160 @@
 /**
- * SocialHubScreen — KAN-100 / KAN-212
+ * SocialHubScreen — KAN-100 / KAN-650. Friends.
  *
- * Social content hub. Three sections:
- *   1. Quick actions — Share a to-do · Challenge a friend
- *   2. Shared tasks — incoming pending tasks (accept/decline in Notifications)
- *   3. Challenges   — placeholder
- *   4. Following    — horizontal avatar scroll + "Find more" chip
- *
- * Follow notifications live in the Notifications screen (bell icon).
+ * Finding someone by @username (the bar under the top bar; results take the
+ * screen while there is something to look for), then: send a task or a
+ * challenge, tasks waiting for an answer, friends, and who is blocked.
+ * Invites are answered in Notifications.
  */
-
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator,
-  FlatList,
-  Pressable,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
+  ActivityIndicator, BackHandler, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import { useTheme } from '../theme';
 import { spacing, radius as radii } from '../theme/tokens';
-import { ChevronLeftIcon, RefreshIcon, ShareIcon, TrophyIcon, UsersIcon } from '../components/AppIcon';
+import {
+  AddFriendIcon, ChevronLeftIcon, CloseIcon, RefreshIcon, ShareIcon, TrophyIcon,
+} from '../components/AppIcon';
 import Avatar from '../components/Avatar';
-import { getIncomingSharedTasks } from '../services/sharing';
-import { getFollowing } from '../services/firestore';
+import FriendRow, { RowAction, RowStatus } from '../components/FriendRow';
+import {
+  SEARCH_MIN, answerInvite, friendsErrorMessage, getBlocked, getFriends, getRequests, invite, searchPeople, unblockPerson,
+} from '../services/friends';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import type { SharedTask, FollowEntry } from '../types';
+import type { Person, Relation, TaskRequest } from '../types';
 import { relativeTime } from '../utils/date';
 import { COPY } from '../constants/copy';
 import { reportHandledError } from '../services/crashlytics';
+import { useToastStore } from '../store/toastStore';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'SocialHub'>;
 
 const LOAD_TIMEOUT_MS = 5_000;
+/** Typing pauses this long before anything is asked. */
+const SEARCH_PAUSE_MS = 300;
+
+const toast = (message: string) => useToastStore.getState().showToast(message);
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([
     promise,
-    new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error('Load timed out')), ms),
-    ),
+    new Promise<T>((_, reject) => setTimeout(() => reject(new Error('Load timed out')), ms)),
   ]);
 }
 
-function SectionHeader({ title, palette }: {
-  title:   string;
-  palette: ReturnType<typeof useTheme>['palette'];
-}) {
-  return (
-    <Text style={[styles.sectionTitle, { color: palette.muted }]}>{title}</Text>
-  );
+interface Lists {
+  tasks:   TaskRequest[];
+  friends: Person[];
+  blocked: Pick<Person, 'uid' | 'username'>[];
 }
 
 export default function SocialHubScreen() {
   const { palette } = useTheme();
   const navigation  = useNavigation<Nav>();
   const insets      = useSafeAreaInsets();
-
   const uid = getAuth().currentUser?.uid ?? '';
 
-  const [loading,      setLoading]      = useState(true);
-  const [error,        setError]        = useState(false);
-  const [pendingTasks, setPendingTasks] = useState<SharedTask[]>([]);
-  const [following,    setFollowing]    = useState<FollowEntry[]>([]);
+  const [lists,     setLists]     = useState<Lists | null>(null);
+  const [loading,   setLoading]   = useState(true);
+  const [failed,    setFailed]    = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [busyUid,   setBusyUid]   = useState<string | null>(null);
 
-  const loadData = useCallback(async () => {
-    if (!uid) {
-      setLoading(false);
-      setError(false);
-      setPendingTasks([]);
-      setFollowing([]);
-      return;
-    }
+  const load = useCallback(async () => {
+    if (!uid) { setLoading(false); return; }
     setLoading(true);
-    setError(false);
+    setFailed(false);
     try {
-      const [tasks, followingList] = await withTimeout(
-        Promise.all([
-          getIncomingSharedTasks(uid),
-          getFollowing(uid),
-        ]),
-        LOAD_TIMEOUT_MS,
+      const [requests, friends, blocked] = await withTimeout(
+        Promise.all([getRequests(uid), getFriends(uid), getBlocked(uid)]), LOAD_TIMEOUT_MS,
       );
-      setPendingTasks(tasks);
-      setFollowing(followingList);
+      setLists({ tasks: requests.filter((r): r is TaskRequest => r.type === 'task'), friends, blocked });
     } catch (err) {
       reportHandledError('[SocialHubScreen] load failed', err);
-      setError(true);
+      setFailed(true);
     } finally {
       setLoading(false);
     }
   }, [uid]);
 
-  useEffect(() => { loadData(); }, [loadData]);
+  // On every return too: a profile can end a friendship, and an answer add one.
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  const openProfile = (username: string) => navigation.navigate('PublicProfile', { username });
+
+  const unblock = async (person: Pick<Person, 'uid' | 'username'>) => {
+    setBusyUid(person.uid);
+    try {
+      await unblockPerson(person.uid, toast);
+      await load();
+    } catch (err) {
+      reportHandledError('[SocialHubScreen] unblock failed', err);
+      toast(friendsErrorMessage(err));
+    } finally {
+      setBusyUid(null);
+    }
+  };
+
+  const closeSearch = useCallback(() => { setSearching(false); void load(); }, [load]);
 
   return (
     <View style={[styles.root, { backgroundColor: palette.bg, paddingTop: insets.top }]}>
-
-      {/* Top bar */}
       <View style={[styles.topBar, { borderBottomColor: palette.line }]}>
-        <Pressable
-          style={styles.navBtn}
-          onPress={() => navigation.goBack()}
-          accessibilityRole="button"
-          accessibilityLabel={COPY.socialHub.backA11y}>
-          <ChevronLeftIcon color={palette.text} size={22} />
-        </Pressable>
+        <View style={styles.side}>
+          <Pressable
+            style={styles.navBtn}
+            onPress={() => navigation.goBack()}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.socialHub.backA11y}>
+            <ChevronLeftIcon color={palette.text} size={22} />
+          </Pressable>
+        </View>
         <Text style={[styles.title, { color: palette.text }]}>{COPY.socialHub.screenTitle}</Text>
-        <Pressable
-          style={styles.navBtn}
-          onPress={loadData}
-          disabled={loading}
-          accessibilityRole="button"
-          accessibilityLabel={COPY.socialHub.refreshA11y}>
-          <RefreshIcon color={loading ? palette.faint : palette.text} size={20} />
-        </Pressable>
+        <View style={[styles.side, styles.sideEnd]}>
+          <Pressable
+            style={styles.navBtn}
+            onPress={load}
+            disabled={loading}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.socialHub.refreshA11y}>
+            <RefreshIcon color={loading ? palette.faint : palette.text} size={20} />
+          </Pressable>
+          <Pressable
+            style={styles.navBtn}
+            onPress={() => (searching ? closeSearch() : setSearching(true))}
+            accessibilityRole="button"
+            accessibilityLabel={searching ? COPY.friends.closeSearchA11y : COPY.friends.addA11y}>
+            {searching
+              ? <CloseIcon color={palette.text} size={20} />
+              : <AddFriendIcon color={palette.text} size={20} />}
+          </Pressable>
+        </View>
       </View>
 
-      {loading ? (
-        <View style={styles.loadingCenter}>
-          <ActivityIndicator color={palette.accent} />
-        </View>
-      ) : error ? (
-        <View style={styles.errorCenter}>
-          <Text style={[styles.errorText, { color: palette.muted }]}>
-            {COPY.socialHub.loadError}
-          </Text>
-          <TouchableOpacity
-            style={[styles.retryBtn, { backgroundColor: palette.text }]}
-            onPress={loadData}
-            accessibilityRole="button"
-            accessibilityLabel={COPY.socialHub.retry}>
-            <Text style={[styles.retryLabel, { color: palette.bg }]}>{COPY.socialHub.retry}</Text>
-          </TouchableOpacity>
-        </View>
-      ) : (
-        <FlatList
-          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
-          showsVerticalScrollIndicator={false}
-          keyExtractor={(_, i) => String(i)}
-          data={[null]}
-          renderItem={() => null}
-          ListHeaderComponent={
-            <View>
-              {/* ── Quick actions ── */}
+      <Search open={searching} onClose={closeSearch} onOpenProfile={openProfile}>
+        {!lists && loading ? (
+          <View style={styles.center}><ActivityIndicator color={palette.accent} /></View>
+        ) : !lists || failed ? (
+          <View style={styles.center}>
+            <Text style={[styles.line, styles.centered, { color: palette.muted }]}>{COPY.friends.loadError}</Text>
+            <TouchableOpacity
+              style={[styles.retryBtn, { backgroundColor: palette.text }]}
+              onPress={load}
+              accessibilityRole="button"
+              accessibilityLabel={COPY.socialHub.retry}>
+              <Text style={[styles.actionLabel, { color: palette.bg }]}>{COPY.socialHub.retry}</Text>
+            </TouchableOpacity>
+          </View>
+        ) : (
+          <ScrollView
+            contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
+            keyboardShouldPersistTaps="handled"
+            showsVerticalScrollIndicator={false}>
+            {lists.friends.length > 0 ? (
               <View style={styles.quickActions}>
                 <TouchableOpacity
                   style={[styles.actionBtn, { backgroundColor: palette.text }]}
@@ -168,167 +173,233 @@ export default function SocialHubScreen() {
                   <Text style={[styles.actionLabel, { color: palette.text }]}>{COPY.socialHub.challengeAction}</Text>
                 </TouchableOpacity>
               </View>
+            ) : null}
 
-              {/* ── Shared tasks ── */}
-              <SectionHeader title={COPY.socialHub.sectionSharedTasks} palette={palette} />
-              {pendingTasks.length === 0 ? (
-                <View style={[styles.emptyCard, { backgroundColor: palette.surface2 }]}>
-                  <ShareIcon color={palette.faint} size={28} />
-                  <Text style={[styles.emptyText, { color: palette.muted }]}>
-                    {COPY.socialHub.noSharedTasks}
-                  </Text>
-                </View>
-              ) : (
-                <View style={styles.feedList}>
-                  {pendingTasks.map((task, i) => (
-                    <View key={task.id}>
-                      <TouchableOpacity
-                        style={[styles.feedRow, { backgroundColor: palette.surface2 }]}
-                        onPress={() => navigation.navigate('SharedTaskInbox')}
-                        accessibilityRole="button"
-                        accessibilityLabel={COPY.socialHub.sharedTaskA11y(task.sentByName)}>
-                        <Avatar photoURL={null} size={32} accessibilityLabel={task.sentByName} />
-                        <View style={styles.feedText}>
-                          <Text style={[styles.feedMain, { color: palette.text }]} numberOfLines={1}>
-                            <Text style={{ fontFamily: 'Geist-SemiBold' }}>{task.sentByName}</Text>
-                            {' '}{COPY.share.activityFeedSuffix}
-                          </Text>
-                          <Text style={[styles.feedSub, { color: palette.muted }]} numberOfLines={1}>
-                            {task.title}
-                          </Text>
-                        </View>
-                        <Text style={[styles.feedTime, { color: palette.faint }]}>
-                          {relativeTime(task.sentAt)}
-                        </Text>
-                      </TouchableOpacity>
-                      {i < pendingTasks.length - 1 && <View style={styles.feedSep} />}
-                    </View>
-                  ))}
-                </View>
-              )}
-
-              {/* ── Challenges ── */}
-              <SectionHeader title={COPY.socialHub.sectionChallenges} palette={palette} />
-              <View style={[styles.emptyCard, { backgroundColor: palette.surface2 }]}>
-                <TrophyIcon color={palette.faint} size={28} />
-                <Text style={[styles.emptyText, { color: palette.muted }]}>
-                  {COPY.socialHub.challengesComingSoon}
-                </Text>
-              </View>
-
-              {/* ── Following list ── */}
-              <SectionHeader
-                title={following.length > 0 ? COPY.socialHub.sectionFollowingCount(following.length) : COPY.socialHub.sectionFollowing}
-                palette={palette}
-              />
-              {following.length === 0 ? (
-                <View style={[styles.emptyCard, { backgroundColor: palette.surface2 }]}>
-                  <UsersIcon color={palette.faint} size={28} />
-                  <Text style={[styles.emptyText, { color: palette.muted }]}>
-                    {COPY.socialHub.notFollowingAnyone}
-                  </Text>
-                </View>
-              ) : (
-                <FlatList<FollowEntry>
-                  horizontal
-                  data={following}
-                  keyExtractor={entry => entry.uid}
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.followingScroll}
-                  renderItem={({ item: entry }) => (
+            {lists.tasks.length > 0 ? (
+              <>
+                <SectionTitle title={COPY.socialHub.sectionSharedTasks} />
+                <View style={styles.cards}>
+                  {lists.tasks.map(request => (
                     <TouchableOpacity
-                      style={styles.followingItem}
-                      onPress={() =>
-                        entry.username && navigation.navigate('PublicProfile', { username: entry.username })
-                      }
+                      key={request.id}
+                      style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.line }]}
+                      onPress={() => navigation.navigate('SharedTaskInbox')}
                       accessibilityRole="button"
-                      accessibilityLabel={entry.displayName}>
-                      <Avatar photoURL={null} size={44} accessibilityLabel={entry.displayName} />
-                      <Text style={[styles.followingHandle, { color: palette.muted }]} numberOfLines={1}>
-                        {entry.username ? `@${entry.username}` : entry.displayName}
+                      accessibilityLabel={`${COPY.socialHub.sharedTaskA11y(`@${request.username}`)}, ${request.task.title}`}>
+                      <Avatar photoURL={request.photoURL} displayName={request.username} size={32} />
+                      <View style={styles.cardText}>
+                        <Text style={[styles.line, { color: palette.text }]} numberOfLines={1}>
+                          <Text style={styles.strong}>@{request.username}</Text>
+                          {' '}{COPY.share.activityFeedSuffix}
+                        </Text>
+                        <Text style={[styles.small, { color: palette.muted }]} numberOfLines={1}>{request.task.title}</Text>
+                      </View>
+                      <Text style={[styles.small, styles.time, { color: palette.muted }]}>
+                        {relativeTime(request.createdAt)}
                       </Text>
                     </TouchableOpacity>
-                  )}
-                  ItemSeparatorComponent={() => <View style={styles.followingSep} />}
-                  ListFooterComponent={
-                    <TouchableOpacity
-                      style={[styles.findMoreChip, { backgroundColor: palette.surface2, borderColor: palette.line, marginLeft: 16 }]}
-                      onPress={() => navigation.navigate('ContactSuggestions')}
-                      accessibilityRole="button"
-                      accessibilityLabel={COPY.socialHub.findMoreFriendsA11y}>
-                      <Text style={[styles.findMoreLabel, { color: palette.accent }]}>{COPY.socialHub.findMore}</Text>
-                    </TouchableOpacity>
-                  }
-                />
-              )}
-            </View>
-          }
-        />
-      )}
+                  ))}
+                </View>
+              </>
+            ) : null}
+
+            <SectionTitle title={COPY.friends.section} />
+            {lists.friends.length === 0 ? (
+              <Text style={[styles.line, styles.empty, { color: palette.muted }]}>{COPY.friends.none}</Text>
+            ) : lists.friends.map(friend => (
+              <FriendRow key={friend.uid} {...friend} onPress={() => openProfile(friend.username)} />
+            ))}
+
+            {lists.blocked.length > 0 ? (
+              <>
+                <SectionTitle title={COPY.friends.blockedSection} />
+                {lists.blocked.map(person => (
+                  <FriendRow key={person.uid} username={person.username} muted>
+                    <RowAction
+                      label={COPY.friends.unblock}
+                      a11y={COPY.friends.unblockA11y(`@${person.username}`)}
+                      busy={busyUid === person.uid}
+                      onPress={() => unblock(person)}
+                    />
+                  </FriendRow>
+                ))}
+              </>
+            ) : null}
+          </ScrollView>
+        )}
+      </Search>
     </View>
+  );
+}
+
+function SectionTitle({ title }: { title: string }) {
+  const { palette } = useTheme();
+  return <Text style={[styles.sectionTitle, { color: palette.muted }]} accessibilityRole="header">{title}</Text>;
+}
+
+// ─── Search ───────────────────────────────────────────────────────────────────
+
+/** The bar, and the results in place of `children` once there is something to look for. */
+function Search({ open, onClose, onOpenProfile, children }: {
+  open: boolean; onClose: () => void; onOpenProfile: (username: string) => void; children: React.ReactNode;
+}) {
+  const { palette } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [text,    setText]    = useState('');
+  const [people,  setPeople]  = useState<(Person & { relation: Relation })[] | null>(null);
+  const [message, setMessage] = useState('');
+  const [busyUid, setBusyUid] = useState<string | null>(null);
+  const latest = useRef(0);
+
+  const query = text.trim().replace(/^@/, '').toLowerCase();
+
+  useEffect(() => { if (!open) { setText(''); } }, [open]);
+
+  useEffect(() => {
+    if (!open) { return; }
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => { onClose(); return true; });
+    return () => sub.remove();
+  }, [open, onClose]);
+
+  useEffect(() => {
+    const mine = ++latest.current;
+    const isLatest = () => latest.current === mine;
+    setPeople(null);
+    setMessage('');
+    if (query.length < SEARCH_MIN) { return; }
+    const timer = setTimeout(() => {
+      searchPeople(query, wait => { if (isLatest()) { setMessage(wait); } })
+        .then(found => {
+          if (!isLatest()) { return; }
+          setPeople(found);
+          setMessage(found.length === 0 ? COPY.friends.nobody(`@${query}`) : '');
+        })
+        .catch(err => {
+          reportHandledError('[SocialHubScreen] search failed', err);
+          if (isLatest()) { setPeople([]); setMessage(friendsErrorMessage(err, COPY.friends.searchFailed)); }
+        });
+    }, SEARCH_PAUSE_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  // Nothing found after the screen is left.
+  useEffect(() => () => { latest.current += 1; }, []);
+
+  /** Adding someone who already invited the user is a yes, and the other way round. */
+  const act = async (person: Person & { relation: Relation }) => {
+    setBusyUid(person.uid);
+    try {
+      const { relation } = person.relation === 'invitedYou'
+        ? await answerInvite(person.uid, true, toast)
+        : await invite(person.uid, toast);
+      setPeople(prev => prev?.map(p => (p.uid === person.uid ? { ...p, relation } : p)) ?? prev);
+    } catch (err) {
+      reportHandledError('[SocialHubScreen] adding failed', err);
+      toast(friendsErrorMessage(err));
+    } finally {
+      setBusyUid(null);
+    }
+  };
+
+  const looking = open && query.length >= SEARCH_MIN;
+  return (
+    <>
+      {open ? (
+        <TextInput
+          style={[styles.search, { color: palette.text, backgroundColor: palette.surface, borderColor: palette.line }]}
+          placeholder={COPY.friends.searchPlaceholder}
+          placeholderTextColor={palette.faint}
+          accessibilityLabel={COPY.friends.searchPlaceholder}
+          value={text}
+          onChangeText={setText}
+          autoFocus
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          maxLength={21}
+        />
+      ) : null}
+      {open && !looking ? (
+        <Text style={[styles.small, styles.hint, { color: palette.muted }]}>{COPY.friends.searchHint}</Text>
+      ) : null}
+      {looking ? (
+        <ScrollView
+          contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
+          keyboardShouldPersistTaps="handled">
+          {!people && !message ? <ActivityIndicator style={styles.empty} color={palette.accent} /> : null}
+          {message ? (
+            <Text style={[styles.line, styles.empty, { color: palette.muted }]} accessibilityLiveRegion="polite">
+              {message}
+            </Text>
+          ) : null}
+          {people?.map(person => (
+            <FriendRow
+              key={person.uid}
+              username={person.username}
+              photoURL={person.photoURL}
+              onPress={() => onOpenProfile(person.username)}>
+              {person.relation === 'friend' ? <RowStatus label={COPY.friends.isFriend} />
+                : person.relation === 'invited' ? <RowStatus label={COPY.friends.invited} />
+                  : (
+                    <RowAction
+                      filled
+                      label={person.relation === 'invitedYou' ? COPY.friends.accept : COPY.friends.add}
+                      a11y={person.relation === 'invitedYou'
+                        ? COPY.friends.acceptInviteA11y(`@${person.username}`)
+                        : COPY.friends.addPersonA11y(`@${person.username}`)}
+                      busy={busyUid === person.uid}
+                      onPress={() => act(person)}
+                    />
+                  )}
+            </FriendRow>
+          ))}
+        </ScrollView>
+      ) : children}
+    </>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-
   topBar: {
-    flexDirection:     'row',
-    alignItems:        'center',
-    justifyContent:    'space-between',
-    paddingHorizontal: spacing.page,
-    paddingVertical:   12,
-    borderBottomWidth: StyleSheet.hairlineWidth,
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between',
+    paddingHorizontal: spacing.page, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  navBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  title:  { fontSize: 17, fontWeight: '600', fontFamily: 'Geist-SemiBold' },
+  // Both sides as wide, so the title stays in the middle.
+  side:    { width: 88, flexDirection: 'row' },
+  sideEnd: { justifyContent: 'flex-end' },
+  navBtn:  { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  title:   { fontSize: 17, fontWeight: '600', fontFamily: 'Geist-SemiBold' },
 
-  loadingCenter: { flex: 1, alignItems: 'center', justifyContent: 'center' },
-  errorCenter: {
-    flex: 1, alignItems: 'center', justifyContent: 'center',
-    paddingHorizontal: spacing.page, gap: 16,
+  search: {
+    marginHorizontal: spacing.page, marginTop: 12, height: 44, paddingHorizontal: 14, paddingVertical: 0,
+    borderWidth: 1, borderRadius: radii.ctaBtn, fontSize: 15, fontFamily: 'Geist-Regular',
   },
-  errorText:  { fontSize: 14, fontFamily: 'Geist-Regular', textAlign: 'center', lineHeight: 20 },
-  retryBtn:   { paddingHorizontal: 24, paddingVertical: 12, borderRadius: radii.ctaBtn },
-  retryLabel: { fontSize: 14, fontFamily: 'Geist-Medium', fontWeight: '500' },
+  hint: { marginHorizontal: spacing.page, marginTop: 8 },
 
-  content: { paddingHorizontal: spacing.page, paddingTop: 20 },
+  center: {
+    flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: spacing.page, gap: 16,
+  },
+  centered: { textAlign: 'center' },
+  retryBtn: { paddingHorizontal: 24, paddingVertical: 12, borderRadius: radii.ctaBtn },
 
-  // ── Quick actions ──
-  quickActions: { flexDirection: 'row', gap: 12, marginBottom: 24 },
+  content:      { paddingHorizontal: spacing.page, paddingTop: 16 },
+  quickActions: { flexDirection: 'row', gap: 12, marginBottom: 8 },
   actionBtn: {
     flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center',
     gap: 8, height: 52, borderRadius: radii.ctaBtn,
   },
-  actionLabel: { fontSize: 14, fontWeight: '500', fontFamily: 'Geist-Medium' },
+  actionLabel:  { fontSize: 14, fontWeight: '500', fontFamily: 'Geist-Medium' },
+  sectionTitle: { fontSize: 13, fontWeight: '600', fontFamily: 'Geist-SemiBold', marginTop: 16, marginBottom: 6 },
 
-  // ── Section header ──
-  sectionTitle: {
-    fontSize: 11, fontWeight: '600', fontFamily: 'Geist-SemiBold',
-    letterSpacing: 0.8, marginBottom: 10, marginTop: 20,
+  cards: { gap: 8 },
+  card: {
+    flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: radii.card, borderWidth: 1,
   },
-
-  // ── Feed rows (shared tasks) ──
-  feedList: { gap: 0 },
-  feedSep:  { height: 8 },
-  feedRow:  { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: radii.card },
-  feedText: { flex: 1 },
-  feedMain: { fontSize: 14, fontFamily: 'Geist-Regular' },
-  feedSub:  { fontSize: 12, fontFamily: 'Geist-Regular', marginTop: 2 },
-  feedTime: { fontSize: 11, fontFamily: 'Geist-Regular', fontVariant: ['tabular-nums'] },
-
-  // ── Empty card ──
-  emptyCard: { borderRadius: radii.card, padding: 20, alignItems: 'center', gap: 10, marginBottom: 4 },
-  emptyText: { fontSize: 14, fontFamily: 'Geist-Regular', textAlign: 'center', lineHeight: 20 },
-
-  // ── Following ──
-  followingScroll:  { paddingRight: spacing.page },
-  followingSep:     { width: 16 },
-  followingItem:    { alignItems: 'center', gap: 6, width: 60 },
-  followingHandle:  { fontSize: 11, fontFamily: 'Geist-Regular', textAlign: 'center' },
-  findMoreChip: {
-    height: 44, paddingHorizontal: 16, borderRadius: radii.chip,
-    borderWidth: 1, alignSelf: 'center', alignItems: 'center', justifyContent: 'center',
-  },
-  findMoreLabel: { fontSize: 13, fontWeight: '500', fontFamily: 'Geist-Medium' },
+  cardText: { flex: 1, gap: 2 },
+  line:     { fontSize: 14, fontFamily: 'Geist-Regular', lineHeight: 20 },
+  strong:   { fontWeight: '600', fontFamily: 'Geist-SemiBold' },
+  small:    { fontSize: 12, fontFamily: 'Geist-Regular' },
+  time:     { fontVariant: ['tabular-nums'] },
+  empty:    { paddingVertical: 10 },
 });

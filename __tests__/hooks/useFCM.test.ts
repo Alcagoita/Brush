@@ -43,6 +43,7 @@ jest.mock('@react-native-firebase/firestore', () => ({
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 
 import { renderHook } from '@testing-library/react-native';
+import { setCopyLanguage } from '../../src/constants/copy';
 import { useFCM } from '../../src/hooks/useFCM';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -97,7 +98,7 @@ describe('useFCM', () => {
     expect(mockSetDoc).toHaveBeenCalledTimes(1);
     expect(mockSetDoc).toHaveBeenCalledWith(
       expect.anything(),
-      { createdAt: 'SERVER_TIMESTAMP' },
+      { createdAt: 'SERVER_TIMESTAMP', lang: 'en' },
     );
   });
 
@@ -156,5 +157,21 @@ describe('useFCM', () => {
     await new Promise(r => setTimeout(r, 0));
 
     expect(mockGetToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('another language saves the token again without asking for permission again (KAN-650)', async () => {
+    grantPermission();
+    mockGetToken.mockResolvedValue('token-1');
+    mockSetDoc.mockResolvedValue(undefined);
+    const { rerender } = renderHook(
+      ({ language }: { language: 'en' | 'pt-PT' }) => useFCM('uid-1', language), { initialProps: { language: 'en' } },
+    );
+    await new Promise(resolve => setImmediate(resolve));
+    mockRequestPermission.mockClear();
+    setCopyLanguage('pt-PT');
+    rerender({ language: 'pt-PT' });
+    setCopyLanguage('en');
+    expect(mockSetDoc).toHaveBeenLastCalledWith(expect.anything(), { createdAt: 'SERVER_TIMESTAMP', lang: 'pt-PT' });
+    expect(mockRequestPermission).not.toHaveBeenCalled();
   });
 });

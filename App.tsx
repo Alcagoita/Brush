@@ -29,7 +29,7 @@ import { loadLearnedKeywords, getUser, getSavedUser, markLastOpenedAt, backfillU
 import SplashScreen from './src/screens/SplashScreen';
 import AppDialogHost from './src/components/AppDialogHost';
 import { useAppStore } from './src/store/appStore';
-import { subscribeToSharedTaskNotifications } from './src/services/sharing';
+import { showNotice, subscribeToNotices } from './src/services/friendNotices';
 import {
   DATED_TASK_ACTION_FORGET,
   DATED_TASK_ACTION_TOMORROW,
@@ -41,7 +41,6 @@ import { handleHighAccuracyAction } from './src/services/highAccuracy';
 import { forgetDatedTask, moveDatedTaskToTomorrow } from './src/services/datedTaskHandoff';
 import { brushFromNotification } from './src/services/notificationBrush';
 import { syncAchievements } from './src/services/achievementSync';
-import notifeeApp, { AndroidImportance as AppAndroidImportance } from '@notifee/react-native';
 import ShareMenu from 'react-native-share-menu';
 
 // Deep link config (KAN-97 / KAN-87).
@@ -54,16 +53,6 @@ const LINKING_CONFIG: LinkingOptions<RootStackParamList> = {
     },
   },
 };
-
-// Screens reachable from a social notification tap. Anything outside this set
-// falls back to SharedTaskInbox so Firestore data can't drive navigation to
-// unexpected screens.
-const SOCIAL_NOTIF_SCREENS = new Set<keyof RootStackParamList>([
-  'SharedTaskInbox',
-  'ChallengeDetail',
-  'PublicProfile',
-  'SocialHub',
-]);
 
 const TRANSITION_MS = 220;
 
@@ -114,7 +103,7 @@ function AppShell() {
       loadLearnedKeywords(activeUid).catch(err => reportHandledError('[App] loadLearnedKeywords failed', err));
     }
   }, [activeUid]);
-  const { palette, dark } = useTheme();
+  const { palette, dark, language } = useTheme();
 
   // Tracks the auth state actually rendered — lags behind `user` by one animation cycle
   // so the fade-out completes before we swap login ↔ app.
@@ -195,38 +184,14 @@ function AppShell() {
     );
   }, [displayUser]);
 
-  // ── Shared-task notification subscription (KAN-87) ───────────────────────
-  // Fires a local notifee notification when a new pendingNotification arrives.
-  // Subscribe to all social pending notifications (shared tasks, challenges, follows).
-  // data.screen is set per-type at write time so deep-links route correctly.
+  // What the server left for this phone: friends and challenges are shown
+  // (KAN-650), an achievement makes the app read what it is (KAN-649).
   useEffect(() => {
     if (!displayUser) { return; }
     const uid = displayUser.uid;
-    return subscribeToSharedTaskNotifications(uid, async n => {
-      // KAN-649: the server counted something new. The app reads what it is.
-      if (n.type === 'achievement') {
-        await syncAchievements(uid);
-        return;
-      }
-      try {
-        await notifeeApp.createChannel({
-          id: 'social', name: 'Social', importance: AppAndroidImportance.HIGH,
-        });
-        const rawScreen = (n.data as Record<string, string> | undefined)?.screen;
-        const screen: keyof RootStackParamList =
-          rawScreen && SOCIAL_NOTIF_SCREENS.has(rawScreen as keyof RootStackParamList)
-            ? (rawScreen as keyof RootStackParamList)
-            : 'SharedTaskInbox';
-        await notifeeApp.displayNotification({
-          title: n.title,
-          body:  n.body,
-          data:  { ...n.data, screen },
-          android: { channelId: 'social', importance: AppAndroidImportance.HIGH, pressAction: { id: 'default' } },
-        });
-      } catch (e) {
-        reportHandledError('[AppShell] social notification failed', e);
-      }
-    });
+    return subscribeToNotices(uid, notice => (
+      notice.type === 'achievement' ? syncAchievements(uid) : showNotice(notice)
+    ));
   }, [displayUser]);
 
   // KAN-649: achievements are the server's. On start and on every return to the
@@ -243,7 +208,7 @@ function AppShell() {
   }, [displayUser, onboardingDone]);
 
   // Persist the FCM device token whenever a user is signed in.
-  useFCM(user?.uid ?? null);
+  useFCM(user?.uid ?? null, language);
 
   // Log a Crashlytics breadcrumb on auth changes. User identifier is set in useAuth.
   useEffect(() => {

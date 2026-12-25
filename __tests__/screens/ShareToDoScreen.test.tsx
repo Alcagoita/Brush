@@ -16,18 +16,22 @@ jest.mock('../../src/theme', () => ({ useTheme: () => ({ palette: {} }) }));
 jest.mock('../../src/components/AppIcon', () => ({ ChevronLeftIcon: () => null }));
 jest.mock('../../src/components/FriendPickerSheet', () => () => null);
 jest.mock('../../src/services/firestore', () => ({
-  getUser: jest.fn().mockResolvedValue(null),
   ensureCurrentDay: jest.fn().mockResolvedValue({
     tasks: [
       { id: 'a', title: 'Get cash', category: 'errands', done: false },
       { id: 'b', title: 'Buy bread', category: 'errands', done: true },
+      { id: 'c', title: 'Return the drill', category: 'errands', done: false, sharedWith: { uid: 'u1', username: 'rui', state: 'waiting' } },
+      { id: 'd', title: 'Pick up the cake', category: 'errands', done: false, sharedFrom: { uid: 'u1', username: 'rui', taskId: 'x' } },
+      { id: 'e', title: 'Eva', category: 'personal', done: false, kind: 'birthday' },
     ],
   }),
 }));
 
-it('offers only the tasks still open', async () => {
+it('offers only open tasks that are with no friend and are no birthday (KAN-650)', async () => {
   render(<ShareToDoScreen />);
 
   expect(await screen.findByText('Get cash')).toBeTruthy();
-  expect(screen.queryByText('Buy bread')).toBeNull();
+  for (const title of ['Buy bread', 'Return the drill', 'Pick up the cake', 'Eva']) {
+    expect(screen.queryByText(title)).toBeNull();
+  }
 });

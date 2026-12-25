@@ -284,7 +284,8 @@ export async function sendTask(db: Firestore, uid: string, data: Data) {
     );
     if (!friend.exists) { throw new HttpsError('failed-precondition', 'not_friends'); }
     const held = task.data();
-    if (!held || held.done === true || held.kind) { throw new HttpsError('failed-precondition', 'not_open'); }
+    // One that came from a friend is theirs to solve or to hand back, not to pass on.
+    if (!held || held.done === true || held.kind || held.sharedFrom) { throw new HttpsError('failed-precondition', 'not_open'); }
     // One friend at a time. The same friend again is a repeat of this call.
     if (share.exists) {
       if ((share.data() as Share).to === other) { return {}; }

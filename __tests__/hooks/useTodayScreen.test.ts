@@ -24,7 +24,6 @@ const mockGetTotalPoints         = jest.fn();
 const mockSetTaskDone            = jest.fn();
 const mockRunProximitySearch     = jest.fn();
 const mockStartTracking          = jest.fn();
-const mockGetInboxUnreadCount    = jest.fn();
 const mockGetTaughtPlaces = jest.fn().mockResolvedValue([]);
 const mockGetTrips = jest.fn().mockResolvedValue([]);
 const mockGetMallSnapshot = jest.fn().mockResolvedValue(null);
@@ -62,7 +61,6 @@ jest.mock('../../src/services/firestore', () => ({
   getUserPreferences:   (...args: unknown[]) => mockGetUserPreferences(...args),
   getPoiPreferencesMap: (...args: unknown[]) => mockGetPoiPreferencesMap(...args),
   getTotalPoints:       (...args: unknown[]) => mockGetTotalPoints(...args),
-  getInboxUnreadCount:  (...args: unknown[]) => mockGetInboxUnreadCount(...args),
   setTaskDone:          (...args: unknown[]) => mockSetTaskDone(...args),
   getTaughtPlaces:       (...args: unknown[]) => mockGetTaughtPlaces(...args),
   getTrips:              (...args: unknown[]) => mockGetTrips(...args),
@@ -100,8 +98,8 @@ jest.mock('../../src/services/errandBundles', () => ({
   dismissBundleForToday: jest.fn(),
 }));
 
-jest.mock('../../src/services/sharing', () => ({
-  getIncomingSharedTasks: jest.fn().mockResolvedValue([]),
+jest.mock('../../src/services/friends', () => ({
+  getRequests: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock('../../src/services/wearSync', () => ({
@@ -192,6 +190,7 @@ jest.mock('../../src/services/maps', () => ({
 import { act, renderHook } from '@testing-library/react-native';
 import { tellBrushedFromNotification } from '../../src/services/brushSignal';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
+import { tellListsChanged } from '../../src/services/taskMutationSignal';
 import { useTodayScreenData } from '../../src/hooks/useTodayScreen/useTodayScreenData';
 import { __resetHighAccuracyForTests, closeHighAccuracyWindow } from '../../src/services/highAccuracy';
 
@@ -230,7 +229,6 @@ function setupDefaults() {
   mockGetUserPreferences.mockResolvedValue({});
   mockGetPoiPreferencesMap.mockResolvedValue({});
   mockGetTotalPoints.mockResolvedValue(0);
-  mockGetInboxUnreadCount.mockResolvedValue(0);
   mockSetTaskDone.mockResolvedValue({ synced: Promise.resolve() });
   mockRunProximitySearch.mockResolvedValue(undefined);
 }
@@ -265,25 +263,33 @@ describe('useTodayScreen — the day the list was read for (KAN-506)', () => {
   });
 });
 
-describe('useTodayScreen — shared to-dos waiting (KAN-505)', () => {
-  const { getIncomingSharedTasks } = jest.requireMock('../../src/services/sharing') as { getIncomingSharedTasks: jest.Mock };
+describe('useTodayScreen — what friends sent (KAN-505, KAN-650)', () => {
+  const { getRequests } = jest.requireMock('../../src/services/friends') as { getRequests: jest.Mock };
 
   it('reads the list once and counts the bell from it', async () => {
     const list = [{ id: 's1' }, { id: 's2' }];
-    getIncomingSharedTasks.mockResolvedValueOnce(list);
+    getRequests.mockResolvedValueOnce(list);
     const { result } = renderHook(() => useTodayScreen(UID));
     await act(async () => {});
-    expect(getIncomingSharedTasks).toHaveBeenCalledTimes(1);
-    expect(result.current.sharedInbox).toEqual(list);
+    expect(getRequests).toHaveBeenCalledTimes(1);
+    expect(result.current.requests).toEqual(list);
     expect(result.current.inboxCount).toBe(2);
+  });
+
+  it('reads again when a friend changes something while Today is open (KAN-650)', async () => {
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    getRequests.mockResolvedValueOnce([{ id: 'invite_bob', type: 'invite' }]);
+    await act(async () => { tellListsChanged(); });
+    expect(result.current.inboxCount).toBe(1);
   });
 
   it('a failed read leaves no row and no count, and nothing else breaks', async () => {
     mockGetTasksForDate.mockResolvedValue([TASK]);
-    getIncomingSharedTasks.mockRejectedValueOnce(new Error('offline'));
+    getRequests.mockRejectedValueOnce(new Error('offline'));
     const { result } = renderHook(() => useTodayScreen(UID));
     await act(async () => {});
-    expect(result.current.sharedInbox).toEqual([]);
+    expect(result.current.requests).toEqual([]);
     expect(result.current.inboxCount).toBe(0);
     expect(result.current.tasks).toEqual([TASK]);
     expect(result.current.error).toBeNull();
@@ -388,7 +394,7 @@ describe('useTodayScreen — one-shot fetch', () => {
         { ...TASK, id: 'past', scheduledDate: '2026-06-14' },
         { ...TASK, id: 'today', scheduledDate: '2026-06-15' },
       ],
-      customCategories: [], totalPoints: 0, sharedInbox: [], socialUnreadCount: 0,
+      customCategories: [], totalPoints: 0, requests: [],
       trips: [], mallSnapshot: null, userData: null, userPrefs: {}, poiPrefsMap: {},
     };
 

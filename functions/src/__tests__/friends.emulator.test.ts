@@ -192,6 +192,8 @@ async function shared() {
       await expect(friends.sendTask(db(), 'ana', { uid: 'eve', taskId: 't1' })).rejects.toMatchObject({ message: 'already_shared' });
       await db().doc('users/ana/tasks/t2').set({ title: 'Done', done: true });
       await expect(friends.sendTask(db(), 'ana', { uid: 'bob', taskId: 't2' })).rejects.toMatchObject({ message: 'not_open' });
+      await db().doc('users/ana/tasks/t3').set({ title: 'From Eve', done: false, sharedFrom: { uid: 'eve' } });
+      await expect(friends.sendTask(db(), 'ana', { uid: 'bob', taskId: 't3' })).rejects.toMatchObject({ message: 'not_open' });
     });
 
     it('stays with the sender, and reaches the friend without dates or trips', async () => {
@@ -338,8 +340,13 @@ async function shared() {
 
     it('stay silent when switched off, with the request still waiting', async () => {
       await db().doc('users/bob/userPreferences/prefs').set({ sharedTasks: false });
+      await db().doc('users/bob/tokens/phone').set({ createdAt: new Date() });
       await friends.invite(db(), 'ana', { uid: 'bob' });
-      expect([await notices('bob'), await ids('users/bob/requests')]).toEqual([[], ['invite_ana']]);
+      expect(await ids('users/bob/requests')).toEqual(['invite_ana']);
+      expect(await read('pendingNotifications/bob/items/invite_ana')).toMatchObject({ silent: true });
+      const send = jest.fn();
+      await pushNotice('bob', 'invite_ana', db(), { send } as never);
+      expect(send).not.toHaveBeenCalled();
     });
 
     it('wake each phone, forget dead ones, and try again after a failure', async () => {

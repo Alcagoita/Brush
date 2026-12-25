@@ -22,27 +22,14 @@ import {
 import type { QueryConstraint, QueryDocumentSnapshot } from '@react-native-firebase/firestore';
 import { getAuth } from '@react-native-firebase/auth';
 import type {
-  Achievement,
   AchievementsMap,
   PointsHistoryEntry,
   User,
 } from '../../types';
-import { userRef, pointsHistoryRef, achievementsRef, achievementRef } from './refs';
-import { mapSnapshotDocs } from './snapshot';
+import { userRef, pointsHistoryRef } from './refs';
 
 /** Shown on the onboarding reward card. The server gives the points (KAN-271). */
 export const ONBOARDING_BONUS_POINTS = 10;
-
-/**
- * Check whether an achievement has already been awarded.
- */
-export async function hasAchievement(
-  uid: string,
-  achievementId: string,
-): Promise<boolean> {
-  const snap = await getDoc(achievementRef(uid, achievementId));
-  return snap.exists();
-}
 
 export async function getTotalPoints(uid: string): Promise<number> {
   const snap = await getDoc(userRef(uid));
@@ -95,16 +82,6 @@ export async function getUserPointsSummary(
     currentStreak: data?.currentStreak ?? 0,
     achievements: (data?.achievements ?? {}) as AchievementsMap,
   };
-}
-
-/**
- * One-time fetch of any user's earned achievements, newest first.
- * Used to read a friend's achievements for the comparison view (KAN-105).
- * Firestore rules allow any authenticated user to read achievements.
- */
-export async function getAchievementsForUser(uid: string): Promise<Achievement[]> {
-  const snap = await getDocs(query(achievementsRef(uid), orderBy('earnedAt', 'desc')));
-  return mapSnapshotDocs<Achievement>(snap);
 }
 
 /** Opaque cursor for {@link getPointsHistory} pagination — pass back the

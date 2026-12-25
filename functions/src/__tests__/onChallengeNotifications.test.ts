@@ -23,9 +23,9 @@ function makeChallenge(overrides: Partial<ChallengeDoc> = {}): ChallengeDoc {
     createdBy: 'uid-me',
     status:    'pending',
     participants: {
-      'uid-me': { username: 'me', displayName: 'Me', status: 'accepted', completedCount: 0, won: false },
-      'uid-alice': { username: 'alice', displayName: 'Alice', status: 'pending', completedCount: 0, won: false },
-      'uid-bob': { username: 'bob', displayName: 'Bob', status: 'pending', completedCount: 0, won: false },
+      'uid-me': { username: 'me', status: 'accepted', completedCount: 0, won: false },
+      'uid-alice': { username: 'alice', status: 'pending', completedCount: 0, won: false },
+      'uid-bob': { username: 'bob', status: 'pending', completedCount: 0, won: false },
     },
     ...overrides,
   };

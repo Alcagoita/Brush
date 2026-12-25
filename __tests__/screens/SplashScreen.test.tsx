@@ -21,14 +21,13 @@ jest.mock('../../src/services/firestore', () => ({
   getPoiPreferencesMap:       jest.fn(),
   getCategories:              jest.fn(),
   getTotalPoints:             jest.fn(),
-  getInboxUnreadCount:        jest.fn(),
   getTrips:                   jest.fn(),
   getSavedActiveTasks:        jest.fn(),
   tidyBrushedTasks:           jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock('../../src/services/sharing', () => ({
-  getIncomingSharedTasks: jest.fn(),
+jest.mock('../../src/services/friends', () => ({
+  getRequests: jest.fn(),
 }));
 
 const mockCheckAndRunTripPreRefresh = jest.fn();
@@ -81,11 +80,10 @@ import {
   getPoiPreferencesMap,
   getCategories,
   getTotalPoints,
-  getInboxUnreadCount,
   getTrips,
   getSavedActiveTasks,
 } from '../../src/services/firestore';
-import { getIncomingSharedTasks } from '../../src/services/sharing';
+import { getRequests } from '../../src/services/friends';
 import { useAppStore } from '../../src/store/appStore';
 import SplashScreen from '../../src/screens/SplashScreen';
 
@@ -97,8 +95,7 @@ const mockGetUserPreferences   = getUserPreferences   as jest.Mock;
 const mockGetPoiPreferencesMap = getPoiPreferencesMap as jest.Mock;
 const mockGetCategories        = getCategories        as jest.Mock;
 const mockGetTotalPoints       = getTotalPoints       as jest.Mock;
-const mockGetIncoming          = getIncomingSharedTasks as jest.Mock;
-const mockGetInboxUnreadCount  = getInboxUnreadCount  as jest.Mock;
+const mockGetRequests         = getRequests as jest.Mock;
 const mockGetTrips             = getTrips             as jest.Mock;
 const mockGetSavedActiveTasks  = getSavedActiveTasks  as jest.Mock;
 
@@ -118,8 +115,7 @@ beforeEach(() => {
   mockGetPoiPreferencesMap.mockResolvedValue({});
   mockGetCategories.mockResolvedValue([]);
   mockGetTotalPoints.mockResolvedValue(5);
-  mockGetIncoming.mockResolvedValue([{ id: 's1' }, { id: 's2' }]);
-  mockGetInboxUnreadCount.mockResolvedValue(0);
+  mockGetRequests.mockResolvedValue([{ id: 's1' }, { id: 's2' }]);
   mockGetTrips.mockResolvedValue([]);
   mockGetMallSnapshot.mockResolvedValue(null);
   mockCheckAndRunTripPreRefresh.mockResolvedValue(undefined);
@@ -153,7 +149,7 @@ describe('SplashScreen', () => {
       expect(boot).not.toBeNull();
       expect(boot?.ownerUid).toBe('u1');
       expect(boot?.totalPoints).toBe(5);
-      expect(boot?.sharedInbox).toHaveLength(2);
+      expect(boot?.requests).toHaveLength(2);
       expect(boot?.userData?.username).toBe('alice');
     });
 
@@ -210,7 +206,7 @@ describe('SplashScreen', () => {
 
     it('stores boot data even when all services succeed with empty results', async () => {
       mockGetTotalPoints.mockResolvedValue(0);
-      mockGetIncoming.mockResolvedValue([]);
+      mockGetRequests.mockResolvedValue([]);
 
       render(<SplashScreen onExit={jest.fn()} />);
       await act(async () => { await Promise.resolve(); });
@@ -342,8 +338,7 @@ describe('SplashScreen', () => {
       expect(mockGetPoiPreferencesMap).not.toHaveBeenCalled();
       expect(mockGetCategories).not.toHaveBeenCalled();
       expect(mockGetTotalPoints).not.toHaveBeenCalled();
-      expect(mockGetIncoming).not.toHaveBeenCalled();
-      expect(mockGetInboxUnreadCount).not.toHaveBeenCalled();
+      expect(mockGetRequests).not.toHaveBeenCalled();
       expect(mockGetTrips).not.toHaveBeenCalled();
       expect(mockGetMallSnapshot).not.toHaveBeenCalled();
       expect(mockEnsureCurrentDay).not.toHaveBeenCalled();
@@ -389,8 +384,7 @@ describe('SplashScreen', () => {
       expect(mockGetPoiPreferencesMap).not.toHaveBeenCalled();
       expect(mockGetCategories).not.toHaveBeenCalled();
       expect(mockGetTotalPoints).not.toHaveBeenCalled();
-      expect(mockGetIncoming).not.toHaveBeenCalled();
-      expect(mockGetInboxUnreadCount).not.toHaveBeenCalled();
+      expect(mockGetRequests).not.toHaveBeenCalled();
       expect(mockGetTrips).not.toHaveBeenCalled();
       expect(mockGetMallSnapshot).not.toHaveBeenCalled();
       expect(mockEnsureCurrentDay).not.toHaveBeenCalled();

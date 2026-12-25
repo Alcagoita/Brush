@@ -1,36 +1,31 @@
 /**
  * sharedInboxRow.ts — KAN-505: the friend row in Today's quiet-row slot.
- * Pure: shared to-dos in, the row's two lines out. The inbox owns accept and
- * decline; this row is only a door to it.
+ * Pure: what friends sent in, the row's two lines out. Notifications owns accept
+ * and decline; this row is only a door to it. Invites light the bell and have no
+ * row (KAN-650).
  */
 
 import { COPY } from '../constants/copy';
-import type { SharedTask } from '../types';
+import type { FriendRequest, TaskRequest } from '../types';
 
 export interface SharedInboxRow {
   title: string;
   subtitle: string;
 }
 
-/** The name the inbox shows for a sender: the @handle, else the display name. */
-export function senderLabel(shared: SharedTask): string {
-  return shared.sentByUsername ? `@${shared.sentByUsername}` : shared.sentByName;
-}
+const sentAtMs = (request: TaskRequest): number => request.createdAt?.toMillis?.() ?? 0;
 
-function sentAtMs(shared: SharedTask): number {
-  return shared.sentAt?.toMillis?.() ?? 0;
-}
-
-export function sharedInboxRow(inbox: SharedTask[]): SharedInboxRow | null {
-  const waiting = inbox.filter(shared => shared.status === 'pending');
+export function sharedInboxRow(requests: FriendRequest[]): SharedInboxRow | null {
+  const waiting = requests.filter((r): r is TaskRequest => r.type === 'task');
   if (waiting.length === 0) { return null; }
   const newest = waiting.reduce((a, b) => (sentAtMs(b) > sentAtMs(a) ? b : a));
+  const sender = `@${newest.username}`;
   if (waiting.length === 1) {
-    return { title: COPY.share.activityFeedReceived(senderLabel(newest)), subtitle: newest.title };
+    return { title: COPY.share.activityFeedReceived(sender), subtitle: newest.task.title };
   }
-  const oneSender = waiting.every(shared => shared.sentBy === newest.sentBy);
+  const oneSender = waiting.every(request => request.from === newest.from);
   return {
     title: COPY.today.sharedWaitingMany(waiting.length),
-    subtitle: oneSender ? senderLabel(newest) : COPY.today.sharedFromAndOthers(senderLabel(newest)),
+    subtitle: oneSender ? sender : COPY.today.sharedFromAndOthers(sender),
   };
 }

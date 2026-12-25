@@ -1,16 +1,11 @@
 import { useAppStore } from '../../src/store/appStore';
 import type { BootData } from '../../src/store/appStore';
-import type { SharedTask } from '../../src/types';
+import type { TaskRequest } from '../../src/types';
 
-const sharedTask = (id: string): SharedTask => ({
-  id,
-  taskId: `task-${id}`,
-  title: 'Pick up the parcel',
-  category: 'errands',
-  sentBy: 'uid-friend',
-  sentByName: 'Maya',
-  sentAt: { toMillis: () => 0 } as SharedTask['sentAt'],
-  status: 'pending',
+const sharedTask = (id: string): TaskRequest => ({
+  id, type: 'task', from: 'uid-friend', username: 'maya', photoURL: null, taskId: `task-${id}`,
+  task: { title: 'Pick up the parcel', category: 'errands' },
+  createdAt: { toMillis: () => 0 } as TaskRequest['createdAt'],
 });
 
 const makeBootData = (overrides?: Partial<BootData>): BootData => ({
@@ -18,8 +13,7 @@ const makeBootData = (overrides?: Partial<BootData>): BootData => ({
   tasks:            [],
   customCategories: [],
   totalPoints:      0,
-  sharedInbox:      [],
-  socialUnreadCount: 0,
+  requests:         [],
   userPrefs:        {},
   poiPrefsMap:      {},
   userData:         null,
@@ -36,7 +30,7 @@ beforeEach(() => {
 describe('appStore', () => {
   describe('setBootData', () => {
     it('stores boot data', () => {
-      const data = makeBootData({ totalPoints: 42, sharedInbox: [sharedTask('s1')] });
+      const data = makeBootData({ totalPoints: 42, requests: [sharedTask('s1')] });
       useAppStore.getState().setBootData(data);
 
       expect(useAppStore.getState().bootData).toEqual(data);
@@ -76,12 +70,12 @@ describe('appStore', () => {
     });
 
     it('preserves other boot data fields when updating tasks', () => {
-      useAppStore.getState().setBootData(makeBootData({ totalPoints: 10, sharedInbox: [sharedTask('s1')] }));
+      useAppStore.getState().setBootData(makeBootData({ totalPoints: 10, requests: [sharedTask('s1')] }));
       useAppStore.getState().setTasks([]);
 
       const boot = useAppStore.getState().bootData!;
       expect(boot.totalPoints).toBe(10);
-      expect(boot.sharedInbox).toHaveLength(1);
+      expect(boot.requests).toHaveLength(1);
     });
 
     it('is a no-op when boot data is null', () => {

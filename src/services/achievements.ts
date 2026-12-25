@@ -18,7 +18,7 @@ export interface AchievementDef {
   label:       string;
   desc:        string;
   /** Icon key — maps to an AppIcon component in the UI layer. */
-  icon:        'check' | 'sun' | 'flame' | 'pin' | 'star';
+  icon:        'check' | 'sun' | 'flame' | 'pin' | 'star' | 'users';
   /** Points awarded when this achievement is unlocked (or re-earned). */
   points:      number;
   /** Condition threshold — progress must reach this value to unlock. */
@@ -38,6 +38,9 @@ export const ACHIEVEMENT_DEFS: Record<string, AchievementDef> = {
   worth_wait:   { id: 'worth_wait',   label: c.worthWaitLabel,   desc: c.worthWaitCondition,   icon: 'flame', points: 10, target: 1,  repeatable: false },
   custom_cat:   { id: 'custom_cat',   label: c.customCatLabel,   desc: c.customCatCondition,   icon: 'star',  points: 5,  target: 1,  repeatable: false },
   out_about:    { id: 'out_about',    label: c.outAboutLabel,    desc: c.outAboutCondition,    icon: 'pin',   points: 10, target: 3,  repeatable: false },
+  // ── With friends (KAN-650) ────────────────────────────────────────────────
+  task_shared:  { id: 'task_shared',  label: c.taskSharedLabel,  desc: c.taskSharedCondition,  icon: 'users', points: 10, target: 1,  repeatable: false },
+  friend_task:  { id: 'friend_task',  label: c.friendTaskLabel,  desc: c.friendTaskCondition,  icon: 'users', points: 10, target: 1,  repeatable: false },
   // ── Legacy V1 (kept for existing user data — no longer awarded to new users)
   early_bird:   { id: 'early_bird',   label: c.earlyBirdLabel,   desc: c.earlyBirdCondition,   icon: 'sun',   points: 10, target: 1,   repeatable: true  },
   day_complete: { id: 'day_complete', label: c.dayCompleteLabel, desc: c.dayCompleteCondition, icon: 'check', points: 15, target: 1,   repeatable: true  },

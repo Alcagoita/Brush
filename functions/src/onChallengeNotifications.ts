@@ -24,7 +24,6 @@ import { awardChallengeWinnerReward } from './rewards';
 
 export interface ChallengeParticipant {
   username:       string;
-  displayName:    string;
   status:         'pending' | 'accepted' | 'declined';
   completedCount: number;
   won:            boolean;
@@ -47,7 +46,7 @@ const CHALLENGE_ENDED_BODY = 'Better luck next time!';
 
 function participantHandle(p: ChallengeParticipant | undefined): string {
   if (!p) { return 'Someone'; }
-  return p.username ? `@${p.username}` : p.displayName;
+  return `@${p.username}`;
 }
 
 /** Builds one pendingNotification payload per non-creator participant (invite). */

@@ -6,7 +6,7 @@
  * Pass `null` when there is no authenticated user (hook is a no-op).
  */
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   getMessaging,
   requestPermission,
@@ -21,16 +21,20 @@ import {
   serverTimestamp,
 } from '@react-native-firebase/firestore';
 import { reportHandledError } from '../services/crashlytics';
+import { getCopyLanguage, type SupportedLanguage } from '../constants/copy';
 
 async function saveToken(userId: string, token: string): Promise<void> {
   await setDoc(
     doc(getFirestore(), 'users', userId, 'tokens', token),
-    { createdAt: serverTimestamp() },
+    // The server writes a friend's notice in this language (KAN-650).
+    { createdAt: serverTimestamp(), lang: getCopyLanguage() },
   );
   console.log('[FCM] Token saved to Firestore');
 }
 
-export function useFCM(userId: string | null): void {
+export function useFCM(userId: string | null, language?: SupportedLanguage): void {
+  const saved = useRef<{ uid: string; token: string } | null>(null);
+
   useEffect(() => {
     if (!userId) {
       return;
@@ -58,9 +62,11 @@ export function useFCM(userId: string | null): void {
       // 2. Get current token and persist it
       const token = await getToken(messaging);
       await saveToken(uid, token);
+      saved.current = { uid, token };
 
       // 3. Listen for token rotations and persist the new token
       unsubscribeRefresh = onTokenRefresh(messaging, newToken => {
+        saved.current = { uid, token: newToken };
         saveToken(uid, newToken).catch(err =>
           reportHandledError('[FCM] Token refresh save failed', err),
         );
@@ -73,4 +79,10 @@ export function useFCM(userId: string | null): void {
       unsubscribeRefresh?.();
     };
   }, [userId]);
+
+  // Another language chosen: the saved token learns it, without asking again.
+  useEffect(() => {
+    if (!saved.current || saved.current.uid !== userId) { return; }
+    saveToken(userId, saved.current.token).catch(err => reportHandledError('[FCM] Language save failed', err));
+  }, [language, userId]);
 }

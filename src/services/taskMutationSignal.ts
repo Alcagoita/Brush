@@ -11,7 +11,7 @@
  * Firestore listener (explicitly against this project's one-shot-fetch
  * rule), every task-mutating write marks this flag at its actual source —
  * services/firestore/tasks.ts's addTask/updateTask/deleteTask/setTaskDone,
- * and services/sharing.ts's acceptSharedTask. TodayScreen's focus effect
+ * and services/friends.ts's answers. TodayScreen's focus effect
  * consumes it: a real mutation happened somewhere → refresh; nothing did →
  * skip the 10-query refetch entirely.
  *
@@ -34,6 +34,20 @@ export function consumeTasksDirty(): boolean {
   const was = _dirty;
   _dirty = false;
   return was;
+}
+
+// KAN-650 — a friend changed a list on the server while Today may be on screen,
+// so it is told at once instead of on its next focus.
+type Listener = () => void;
+const listeners = new Set<Listener>();
+
+export function onListsChanged(listener: Listener): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+export function tellListsChanged(): void {
+  listeners.forEach(listener => listener());
 }
 
 // KAN-509 — the same idea for starred favourites: added or forgotten on the

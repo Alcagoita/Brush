@@ -64,6 +64,8 @@
     <string>Brush needs your location while the app is in use to alert you when you're near a task's location.</string>
     <key>NSMotionUsageDescription</key>
     <string>Allow $(PRODUCT_NAME) to detect your current motion activity</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Brush needs your photos so you can choose a profile picture.</string>
     <key>NSRemindersFullAccessUsageDescription</key>
     <string>Brush needs reminders access to import your incomplete reminders as tasks.</string>
     <key>NSRemindersUsageDescription</key>

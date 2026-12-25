@@ -30,11 +30,12 @@ import { useTheme } from '../theme';
 import { spacing, radius as radii } from '../theme/tokens';
 import { getScreenKeyboardAvoidingBehavior } from '../utils/keyboardAvoiding';
 import { ChevronLeftIcon, TrophyIcon } from '../components/AppIcon';
-import Avatar from '../components/Avatar';
-import { getFollowing, getUser } from '../services/firestore';
+import FriendRow from '../components/FriendRow';
+import { getUser } from '../services/firestore';
+import { getFriends } from '../services/friends';
 import { createChallenge } from '../services/challenges';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import type { FollowEntry } from '../types';
+import type { Person } from '../types';
 import { logTap } from '../services/analytics';
 import { COPY } from '../constants/copy';
 import { connectionMessage, onlineOnly } from '../services/connection';
@@ -51,9 +52,7 @@ export default function CreateChallengeScreen() {
   const navigation  = useNavigation<Nav>();
   const insets      = useSafeAreaInsets();
 
-  const currentAuth = getAuth().currentUser;
-  const uid         = currentAuth?.uid ?? '';
-  const displayName = currentAuth?.displayName ?? '';
+  const uid         = getAuth().currentUser?.uid ?? '';
 
   // ── Creator info ──────────────────────────────────────────────────────────
   const [creatorUsername, setCreatorUsername] = useState('');
@@ -77,9 +76,9 @@ export default function CreateChallengeScreen() {
   const [showPicker,   setShowPicker]   = useState(false);
 
   // Step 3: friends
-  const [following,        setFollowing]        = useState<FollowEntry[]>([]);
-  const [loadingFollowing, setLoadingFollowing] = useState(true);
-  const [followingError,   setFollowingError]   = useState('');
+  const [friends,          setFriends]          = useState<Person[]>([]);
+  const [loadingFriends,   setLoadingFriends] = useState(true);
+  const [friendsError,     setFriendsError]   = useState('');
   const [query,        setQuery]        = useState('');
   const [selected,     setSelected]     = useState<Set<string>>(new Set());
 
@@ -91,27 +90,23 @@ export default function CreateChallengeScreen() {
 
   useEffect(() => {
     if (!uid) { return; }
-    setLoadingFollowing(true);
-    setFollowingError('');
-    getFollowing(uid)
-      .then(setFollowing)
+    setLoadingFriends(true);
+    setFriendsError('');
+    getFriends(uid)
+      .then(setFriends)
       .catch(err => {
-        reportHandledError('[CreateChallengeScreen] following error', err);
-        setFollowingError(COPY.createChallenge.followingLoadError);
+        reportHandledError('[CreateChallengeScreen] friends failed', err);
+        setFriendsError(COPY.friends.loadError);
       })
-      .finally(() => setLoadingFollowing(false));
+      .finally(() => setLoadingFriends(false));
   }, [uid]);
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) { return following; }
-    return following.filter(f =>
-      f.displayName.toLowerCase().includes(q) ||
-      (f.username ?? '').toLowerCase().includes(q),
-    );
-  }, [following, query]);
+    const q = query.trim().replace(/^@/, '').toLowerCase();
+    return friends.filter(f => f.username.includes(q));
+  }, [friends, query]);
 
-  const selectedFriends = following.filter(f => selected.has(f.uid));
+  const selectedFriends = friends.filter(f => selected.has(f.uid));
   const isGroup         = selectedFriends.length > 1;
 
   // ── Navigation ────────────────────────────────────────────────────────────
@@ -142,7 +137,6 @@ export default function CreateChallengeScreen() {
       await onlineOnly(() => createChallenge({
         creatorUid:      uid,
         creatorUsername,
-        creatorName:     displayName,
         type:            challengeType,
         goalCount:       effectiveGoal,
         deadline:        challengeType === 'time' ? deadline : undefined,
@@ -342,11 +336,11 @@ export default function CreateChallengeScreen() {
                 accessibilityLabel={COPY.createChallenge.searchA11y}
               />
             </View>
-            {loadingFollowing ? (
+            {loadingFriends ? (
               <ActivityIndicator color={palette.muted} accessibilityLabel={COPY.createChallenge.loadingFriendsA11y} />
-            ) : followingError ? (
+            ) : friendsError ? (
               <Text style={[styles.emptyText, { color: palette.danger }]} accessibilityRole="alert">
-                {followingError}
+                {friendsError}
               </Text>
             ) : (
               <FlatList
@@ -356,34 +350,26 @@ export default function CreateChallengeScreen() {
                 renderItem={({ item }) => {
                   const isChecked = selected.has(item.uid);
                   return (
-                    <Pressable
-                      style={[styles.friendRow, { borderBottomColor: palette.line }]}
+                    <FriendRow
+                      username={item.username}
+                      photoURL={item.photoURL}
+                      picked={{ role: 'checkbox', checked: isChecked }}
                       onPress={() => setSelected(prev => {
                         const next = new Set(prev);
                         next.has(item.uid) ? next.delete(item.uid) : next.add(item.uid);
                         return next;
-                      })}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: isChecked }}
-                      accessibilityLabel={item.displayName}>
-                      <Avatar photoURL={null} size={36} accessibilityLabel={item.displayName} />
-                      <View style={styles.friendText}>
-                        <Text style={[styles.friendName, { color: palette.text }]}>{item.displayName}</Text>
-                        {item.username ? (
-                          <Text style={[styles.friendHandle, { color: palette.muted }]}>@{item.username}</Text>
-                        ) : null}
-                      </View>
+                      })}>
                       <View style={[styles.checkbox,
                         { borderColor: isChecked ? palette.text : palette.line },
                         isChecked && { backgroundColor: palette.text }]}>
                         {isChecked && <Text style={[styles.checkmark, { color: palette.bg }]}>✓</Text>}
                       </View>
-                    </Pressable>
+                    </FriendRow>
                   );
                 }}
                 ListEmptyComponent={
                   <Text style={[styles.emptyText, { color: palette.muted }]}>
-                    {following.length === 0 ? COPY.createChallenge.notFollowingAnyone : COPY.createChallenge.noMatches(query)}
+                    {friends.length === 0 ? COPY.friends.none : COPY.createChallenge.noMatches(query)}
                   </Text>
                 }
               />
@@ -420,7 +406,7 @@ export default function CreateChallengeScreen() {
                   : COPY.createChallenge.typeDeadlineSummary(deadline.toLocaleDateString())}
               </Text>
               <Text style={[styles.summaryLine, { color: palette.text }]}>
-                {COPY.createChallenge.opponentsSummary(selectedFriends.map(f => f.username ? `@${f.username}` : f.displayName).join(', '))}
+                {COPY.createChallenge.opponentsSummary(selectedFriends.map(f => `@${f.username}`).join(', '))}
               </Text>
             </View>
 
@@ -513,13 +499,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14, height: 40, justifyContent: 'center',
   },
   searchInput: { fontSize: 14, fontFamily: 'Geist-Regular', height: '100%' },
-  friendRow: {
-    flexDirection: 'row', alignItems: 'center', gap: 12,
-    paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  friendText: { flex: 1 },
-  friendName:   { fontSize: 14, fontFamily: 'Geist-Medium', fontWeight: '500' },
-  friendHandle: { fontSize: 12, fontFamily: 'Geist-Regular' },
   checkbox: {
     width: 22, height: 22, borderRadius: 6, borderWidth: 1.5,
     alignItems: 'center', justifyContent: 'center',

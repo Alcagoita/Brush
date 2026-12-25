@@ -41,6 +41,7 @@ import {
   PinIcon,
   StarIcon,
   MedalIcon,
+  UsersIcon,
   LockIcon,
 } from '../components/AppIcon';
 import { reportHandledError } from '../services/crashlytics';
@@ -57,6 +58,7 @@ function AchievementIcon({ icon, color, size }: { icon: IconKey; color: string; 
     case 'pin':   return <PinIcon    color={color} size={size} />;
     case 'star':  return <StarIcon   color={color} size={size} />;
     case 'medal': return <MedalIcon  color={color} size={size} />;
+    case 'users': return <UsersIcon  color={color} size={size} />;
   }
 }
 

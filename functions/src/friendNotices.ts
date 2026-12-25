@@ -72,8 +72,9 @@ async function languageOf(db: Firestore, uid: string): Promise<Lang> {
 
 /**
  * Reads what a notice needs and returns the write for it, so a transaction can
- * call this before its first write. With "From people" switched off it writes
- * nothing: the invite or the task itself still waits in the app.
+ * call this before its first write. With "From people" switched off the notice
+ * is silent: nothing is shown or pushed, and the phone still learns, next time
+ * it is open, that its lists changed.
  */
 export async function prepareNotice(
   db: Firestore,
@@ -87,10 +88,10 @@ export async function prepareNotice(
     db.doc(`users/${to}/userPreferences/prefs`).get(),
     languageOf(db, to),
   ]);
-  if (prefs.data()?.sharedTasks === false) { return () => {}; }
   const notice = {
     type: kind,
     ...NOTICE_WORDS[lang][kind](name, task),
+    ...(prefs.data()?.sharedTasks === false ? { silent: true } : {}),
     data: { type: kind, screen: SCREEN[kind] },
     createdAt: FieldValue.serverTimestamp(),
   };
@@ -114,7 +115,7 @@ export async function pushNotice(
 ): Promise<void> {
   const notice = (await noticeRef(db, uid, id).get()).data();
   // Already shown on the phone, or taken back.
-  if (!notice || !String(notice.type).startsWith('friend_')) { return; }
+  if (!notice || notice.silent || !String(notice.type).startsWith('friend_')) { return; }
   const { title, body } = notice as { title: string; body: string };
   const phones = await db.collection(`users/${uid}/tokens`).get();
 

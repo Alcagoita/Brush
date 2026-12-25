@@ -25,8 +25,7 @@ export function userPrefsRef(uid: string) {
 }
 
 /**
- * users/{uid}/private/tripOffer — KAN-606. Owner-only: the root user document is
- * readable by any signed-in user, so where a user was never goes there.
+ * users/{uid}/private/tripOffer — KAN-606. Owner-only, like everything here.
  */
 export function tripOfferMemoryRef(uid: string) {
   return doc(getFirestore(), 'users', uid, 'private', 'tripOffer');
@@ -57,36 +56,8 @@ export function pointsHistoryRef(uid: string) {
   return collection(getFirestore(), 'users', uid, 'pointsHistory');
 }
 
-export function achievementsRef(uid: string) {
-  return collection(getFirestore(), 'users', uid, 'achievements');
-}
-
-export function achievementRef(uid: string, achievementId: string) {
-  return doc(getFirestore(), 'users', uid, 'achievements', achievementId);
-}
-
 export function usernameIndexRef(username: string) {
   return doc(getFirestore(), 'usernames', username);
-}
-
-export function followingRef(uid: string) {
-  return collection(getFirestore(), 'users', uid, 'following');
-}
-
-export function followingEntryRef(uid: string, followedUid: string) {
-  return doc(getFirestore(), 'users', uid, 'following', followedUid);
-}
-
-export function followersEntryRef(uid: string, followerUid: string) {
-  return doc(getFirestore(), 'users', uid, 'followers', followerUid);
-}
-
-export function followersRef(uid: string) {
-  return collection(getFirestore(), 'users', uid, 'followers');
-}
-
-export function inboxRef(uid: string) {
-  return collection(getFirestore(), 'users', uid, 'inbox');
 }
 
 export function learnedKeywordsRef(uid: string) {

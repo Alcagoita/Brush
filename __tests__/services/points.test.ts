@@ -2,7 +2,6 @@
  * Unit tests for the points & achievements reads (KAN-30).
  *
  * Covers:
- *   hasAchievement
  *     - returns true when the achievement document exists
  *     - returns false when the document does not exist
  *   getTotalPoints / getCurrentStreak (KAN-218 — one-shot, not live subscriptions)
@@ -55,7 +54,6 @@ jest.mock('@react-native-firebase/firestore', () => ({
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 
 import {
-  hasAchievement,
   getTotalPoints,
   getCurrentStreak,
   getAchievements,
@@ -66,20 +64,6 @@ import {
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 beforeEach(() => jest.clearAllMocks());
-
-// ─── hasAchievement ───────────────────────────────────────────────────────────
-
-describe('hasAchievement', () => {
-  it('returns true when the achievement document exists', async () => {
-    mockGetDoc.mockResolvedValue({ exists: () => true });
-    expect(await hasAchievement('uid-1', 'first_task')).toBe(true);
-  });
-
-  it('returns false when the document does not exist', async () => {
-    mockGetDoc.mockResolvedValue({ exists: () => false });
-    expect(await hasAchievement('uid-1', 'daily_complete_2026-05-29')).toBe(false);
-  });
-});
 
 // ─── getTotalPoints / getCurrentStreak ────────────────────────────────────────
 

@@ -24,7 +24,7 @@ import {
   serverTimestamp,
   Timestamp,
 } from '@react-native-firebase/firestore';
-import type { Challenge, ChallengeParticipant, FollowEntry } from '../types';
+import type { Challenge, ChallengeParticipant, Person } from '../types';
 
 // ─── Ref helpers ──────────────────────────────────────────────────────────────
 
@@ -41,11 +41,10 @@ function challengesRef() {
 export interface CreateChallengeParams {
   creatorUid:       string;
   creatorUsername:  string;
-  creatorName:      string;
   type:             'goal' | 'time';
   goalCount?:       number;
   deadline?:        Date;
-  participants:     FollowEntry[];  // people being challenged (excluding creator)
+  participants:     Person[];  // people being challenged (excluding creator)
   message?:         string;
 }
 
@@ -58,7 +57,7 @@ export interface CreateChallengeParams {
  */
 export async function createChallenge(params: CreateChallengeParams): Promise<string> {
   const {
-    creatorUid, creatorUsername, creatorName,
+    creatorUid, creatorUsername,
     type, goalCount, deadline, participants, message,
   } = params;
 
@@ -70,7 +69,6 @@ export async function createChallenge(params: CreateChallengeParams): Promise<st
   const participantsMap: Record<string, ChallengeParticipant> = {
     [creatorUid]: {
       username:       creatorUsername,
-      displayName:    creatorName,
       status:         'accepted',
       completedCount: 0,
       won:            false,
@@ -78,8 +76,7 @@ export async function createChallenge(params: CreateChallengeParams): Promise<st
   };
   for (const p of participants) {
     participantsMap[p.uid] = {
-      username:       p.username ?? '',
-      displayName:    p.displayName,
+      username:       p.username,
       status:         'pending',
       completedCount: 0,
       won:            false,

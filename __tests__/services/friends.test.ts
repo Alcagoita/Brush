@@ -1,0 +1,83 @@
+/** KAN-650 — the app asks the server; it never writes to another user. */
+const mockCall = jest.fn();
+const mockGetDocs = jest.fn();
+const mockPending = jest.fn();
+jest.mock('@react-native-firebase/functions', () => ({
+  getFunctions: jest.fn(() => ({})),
+  httpsCallable: (_: unknown, name: string) => (data: unknown) => mockCall(name, data),
+}));
+jest.mock('@react-native-firebase/firestore', () => ({
+  getFirestore: jest.fn(() => ({})),
+  initializeFirestore: jest.fn(),
+  CACHE_SIZE_UNLIMITED: -1,
+  collection: (_: unknown, ...path: string[]) => path.join('/'),
+  getDocs: (ref: string) => mockGetDocs(ref),
+  onSnapshot: jest.fn(),
+  waitForPendingWrites: () => mockPending(),
+}));
+const mockFetch = jest.fn();
+jest.mock('@react-native-community/netinfo', () => ({ __esModule: true, default: { fetch: () => mockFetch() } }));
+
+import { COPY } from '../../src/constants/copy';
+import {
+  answerTask, friendsErrorMessage, getFriends, getRequests, isNobody, searchPeople, sendTask,
+} from '../../src/services/friends';
+import { consumeTasksDirty } from '../../src/services/taskMutationSignal';
+
+const docs = (...rows: { id: string }[]) => ({ docs: rows.map(({ id, ...data }) => ({ id, data: () => data })) });
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  consumeTasksDirty();
+  mockFetch.mockResolvedValue({ isConnected: true, isInternetReachable: true });
+  mockPending.mockResolvedValue(undefined);
+});
+
+it('reads only the user\'s own lists: friends by name, requests newest first', async () => {
+  mockGetDocs.mockResolvedValueOnce(docs({ id: 'u2', username: 'rui' } as never, { id: 'u1', username: 'ana' } as never));
+  expect((await getFriends('me')).map(f => [f.uid, f.username])).toEqual([['u1', 'ana'], ['u2', 'rui']]);
+  mockGetDocs.mockResolvedValueOnce(docs(
+    { id: 'old', createdAt: { toMillis: () => 1 } } as never, { id: 'new', createdAt: { toMillis: () => 2 } } as never,
+  ));
+  expect((await getRequests('me')).map(r => r.id)).toEqual(['new', 'old']);
+  expect(mockGetDocs.mock.calls).toEqual([['users/me/friends'], ['users/me/requests']]);
+});
+
+it('searches through the server', async () => {
+  mockCall.mockResolvedValue({ data: { people: [{ uid: 'u1', username: 'ana', photoURL: null, relation: 'none' }] } });
+  expect(await searchPeople('ana', jest.fn())).toHaveLength(1);
+  expect(mockCall).toHaveBeenCalledWith('friends', { action: 'search', query: 'ana' });
+});
+
+it('offline, asks nothing and says it needs a connection', async () => {
+  mockFetch.mockResolvedValue({ isConnected: false });
+  const failed = await sendTask('u1', 't1', jest.fn()).catch(err => err);
+  expect(mockCall).not.toHaveBeenCalled();
+  expect(friendsErrorMessage(failed)).toBe(COPY.connection.needed);
+});
+
+it('sends a task only once the server has it, and Today reads again', async () => {
+  let saved = () => {};
+  mockPending.mockReturnValue(new Promise<void>(resolve => { saved = resolve; }));
+  mockCall.mockResolvedValue({ data: {} });
+  const sending = sendTask('u1', 't1', jest.fn());
+  await new Promise(process.nextTick);
+  expect(mockCall).not.toHaveBeenCalled();
+  saved();
+  await sending;
+  expect(mockCall).toHaveBeenCalledWith('friends', { action: 'sendTask', uid: 'u1', taskId: 't1' });
+  expect(consumeTasksDirty()).toBe(true);
+});
+
+it('a failed answer changes nothing on Today', async () => {
+  mockCall.mockRejectedValue(new Error('down'));
+  await expect(answerTask('u1', 't1', true, jest.fn())).rejects.toThrow('down');
+  expect(consumeTasksDirty()).toBe(false);
+});
+
+it('says why it did not work', () => {
+  expect(friendsErrorMessage({ code: 'functions/resource-exhausted' })).toBe(COPY.friends.tooMany);
+  expect(friendsErrorMessage({ code: 'internal' })).toBe(COPY.friends.actionFailed);
+  expect(isNobody({ code: 'functions/not-found' })).toBe(true);
+  expect(isNobody(new Error('down'))).toBe(false);
+});

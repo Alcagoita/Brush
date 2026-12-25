@@ -1,17 +1,12 @@
 /**
- * PublicProfileScreen — KAN-97 / KAN-98 / KAN-105
+ * PublicProfileScreen — KAN-97 / KAN-105 / KAN-650
  *
- * Shown when the user opens a `brushaway.app/u/{username}` deep link or taps
- * a friend in the Social Hub following list.
- *
- * Displays:
- *   - Profile card (avatar, name, @username, follower counts, follow button)
- *   - Stats row (points, achievements earned, streak)
- *   - Achievements grid — read-only, earned + locked (KAN-105)
- *   - Compare button — opens side-by-side comparison (KAN-105)
+ * Someone else, from the Friends screen, Notifications or a
+ * `brushaway.app/u/{username}` link. Anyone sees the picture and the @username;
+ * points and achievements are for friends. Never the name.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -23,10 +18,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import { useTheme } from '../theme';
 import { COPY } from '../constants/copy';
-import { connectionMessage, onlineOnly } from '../services/connection';
 import { spacing, radius as radii } from '../theme/tokens';
 import { ChevronLeftIcon } from '../components/AppIcon';
 import Avatar from '../components/Avatar';
@@ -35,125 +28,99 @@ import AchievementTile, {
   achievementsGridStyle,
 } from '../components/AchievementTile';
 import {
-  getUserByUsername,
-  getUser,
-  isFollowing,
-  followUser,
-  unfollowUser,
-  getAchievementsForUser,
-} from '../services/firestore';
+  answerInvite, blockPerson, friendsErrorMessage, getProfile, invite, isNobody, removeFriend, reportPerson,
+} from '../services/friends';
+import { showDialog } from '../services/dialog';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import type { Achievement, User } from '../types';
-import { toDateSafe } from '../utils/date';
+import type { FriendProfile } from '../types';
 import { reportHandledError } from '../services/crashlytics';
+import { useToastStore } from '../store/toastStore';
 
 type Nav   = NativeStackNavigationProp<RootStackParamList, 'PublicProfile'>;
 type Route = RouteProp<RootStackParamList, 'PublicProfile'>;
 
-function formatTimestamp(ts: Achievement['earnedAt'] | undefined): string {
-  const date = toDateSafe(ts);
-  if (!date) { return ''; }
-  return date.toLocaleDateString('en-GB', {
-    day:   'numeric',
-    month: 'short',
-    year:  'numeric',
-  });
+const toast = (message: string) => useToastStore.getState().showToast(message);
+
+function earnedOn(ms: number | null | undefined): string {
+  return ms ? new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
 }
 
 export default function PublicProfileScreen() {
   const { palette } = useTheme();
   const navigation  = useNavigation<Nav>();
-  const route       = useRoute<Route>();
+  const { username } = useRoute<Route>().params;
   const insets      = useSafeAreaInsets();
+  const handle      = `@${username}`;
 
-  const currentAuth = getAuth().currentUser;
-  const currentUid  = currentAuth?.uid ?? '';
+  const [person,  setPerson]  = useState<FriendProfile | null>(null);
+  const [message, setMessage] = useState('');
+  const [busy,    setBusy]    = useState(false);
 
-  const { username } = route.params;
-
-  const [targetUser,    setTargetUser]    = useState<User | null>(null);
-  const [achievements,  setAchievements]  = useState<Achievement[]>([]);
-  const [loading,       setLoading]       = useState(true);
-  const [notFound,      setNotFound]      = useState(false);
-  const [following,     setFollowing]     = useState(false);
-  const [toggling,      setToggling]      = useState(false);
-  const [followError,   setFollowError]   = useState('');
-
-  // ── Load target user + achievements + follow state ───────────────────────────
-  useEffect(() => {
-    let cancelled = false;
-    setLoading(true);
-    setNotFound(false);
-    setTargetUser(null);
-    setAchievements([]);
-    setFollowing(false);
-    setFollowError('');
-    getUserByUsername(username)
-      .then(async u => {
-        if (cancelled) { return; }
-        if (!u) { setNotFound(true); setLoading(false); return; }
-        setTargetUser(u);
-        setLoading(false);
-
-        // Enrich with achievements + follow state — failures don't hide the profile.
-        try {
-          const [achievs, followed] = await Promise.all([
-            getAchievementsForUser(u.uid),
-            u.uid !== currentUid ? isFollowing(currentUid, u.uid) : Promise.resolve(false),
-          ]);
-          if (cancelled) { return; }
-          setAchievements(achievs);
-          setFollowing(followed);
-        } catch (err) {
-          reportHandledError('[PublicProfileScreen] details failed', err);
-          if (!cancelled) { setAchievements([]); setFollowing(false); }
-        }
-      })
-      .catch(err => { reportHandledError('[PublicProfileScreen] profile failed', err); if (!cancelled) { setNotFound(true); setLoading(false); } });
-    return () => { cancelled = true; };
-  }, [username, currentUid]);
-
-  // ── Follow / Unfollow ────────────────────────────────────────────────────────
-  const handleToggleFollow = async () => {
-    if (!targetUser || toggling) { return; }
-    setToggling(true);
-    setFollowError('');
+  const load = useCallback(async (isCurrent: () => boolean = () => true) => {
     try {
-      if (following) {
-        await onlineOnly(() => unfollowUser(currentUid, targetUser.uid), setFollowError);
-        setFollowing(false);
-      } else {
-        await onlineOnly(async () => {
-          const currentUserData = await getUser(currentUid);
-          await followUser(
-            currentUid,
-            currentUserData?.username ?? '',
-            currentAuth?.displayName ?? '',
-            targetUser.uid,
-            targetUser.username ?? '',
-            targetUser.displayName ?? '',
-          );
-        }, setFollowError);
-        setFollowing(true);
-      }
-      setFollowError('');
+      const found = await getProfile({ username }, wait => { if (isCurrent()) { setMessage(wait); } });
+      if (isCurrent()) { setPerson(found); setMessage(''); }
     } catch (err) {
-      reportHandledError('[PublicProfileScreen] follow toggle failed', err);
-      setFollowError(connectionMessage(err) ?? COPY.publicProfile.followToggleFailed);
+      const nobody = isNobody(err);
+      if (!nobody) { reportHandledError('[PublicProfileScreen] profile failed', err); }
+      if (isCurrent()) { setMessage(nobody ? COPY.friends.nobody(handle) : friendsErrorMessage(err)); }
+    }
+  }, [username, handle]);
+
+  useEffect(() => {
+    let current = true;
+    setPerson(null);
+    setMessage('');
+    void load(() => current);
+    return () => { current = false; };
+  }, [load]);
+
+  /** Runs one change; `after` only when it went through. */
+  const run = async (change: () => Promise<unknown>, after: () => void | Promise<void>) => {
+    if (busy) { return; }
+    setBusy(true);
+    try {
+      await change();
+      await after();
+    } catch (err) {
+      reportHandledError('[PublicProfileScreen] change failed', err);
+      toast(friendsErrorMessage(err));
     } finally {
-      setToggling(false);
+      setBusy(false);
     }
   };
 
-  const isOwnProfile    = targetUser?.uid === currentUid;
-  const earnedMap       = Object.fromEntries(achievements.map(a => [a.type, a]));
-  const achievementCount = achievements.length;
+  const ask = (title: string, body: string, verb: string, onYes: () => void) => showDialog({
+    title, body, actions: [{ label: verb, kind: 'primary', onPress: onYes }, { label: COPY.friends.cancel }],
+  });
 
-  // ── Render ───────────────────────────────────────────────────────────────────
+  const confirmRemove = (uid: string) => ask(
+    COPY.friends.removeTitle(handle), COPY.friends.removeBody, COPY.friends.removeConfirm,
+    () => run(() => removeFriend(uid, toast), () => navigation.goBack()),
+  );
+  const confirmBlock = (uid: string) => ask(
+    COPY.friends.blockTitle(handle), COPY.friends.blockBody, COPY.friends.block,
+    () => run(() => blockPerson(uid, toast), () => navigation.goBack()),
+  );
+  const chooseReport = (uid: string) => {
+    const send = (what: 'picture' | 'username') => () =>
+      void run(() => reportPerson(uid, what, toast), () => toast(COPY.friends.reportThanks));
+    showDialog({
+      title: COPY.friends.reportTitle, body: '',
+      actions: [
+        { label: COPY.friends.reportPicture, onPress: send('picture') },
+        { label: COPY.friends.reportUsername, onPress: send('username') },
+        { label: COPY.friends.cancel },
+      ],
+    });
+  };
+
+  const catalogue = buildAchievementCatalogue();
+  const earned = new Map(person?.achievements?.map(a => [a.type, a.earnedAt]));
+  const isFriend = person?.relation === 'friend';
+
   return (
     <View style={[styles.root, { backgroundColor: palette.bg, paddingTop: insets.top }]}>
-
-      {/* Top bar */}
       <View style={[styles.topBar, { borderBottomColor: palette.line }]}>
         <Pressable
           style={styles.navBtn}
@@ -162,150 +129,142 @@ export default function PublicProfileScreen() {
           accessibilityLabel={COPY.publicProfile.backA11y}>
           <ChevronLeftIcon color={palette.text} size={22} />
         </Pressable>
-        <Text style={[styles.title, { color: palette.text }]}>@{username}</Text>
+        <Text style={[styles.title, { color: palette.text }]}>{handle}</Text>
         <View style={styles.navBtn} />
       </View>
 
-      {loading ? (
+      {!person ? (
         <View style={styles.center}>
-          <ActivityIndicator size="large" color={palette.accent} />
+          {message
+            ? <Text style={[styles.notFoundText, { color: palette.muted }]}>{message}</Text>
+            : <ActivityIndicator size="large" color={palette.accent} />}
         </View>
-      ) : notFound ? (
-        <View style={styles.center}>
-          <Text style={[styles.notFoundText, { color: palette.muted }]}>
-            {COPY.publicProfile.userNotFound(username)}
-          </Text>
-        </View>
-      ) : targetUser ? (
+      ) : (
         <ScrollView
           contentContainerStyle={[styles.scroll, { paddingBottom: insets.bottom + 40 }]}
           showsVerticalScrollIndicator={false}>
 
-          {/* ── Profile card ── */}
-          <View style={[styles.card, { backgroundColor: palette.surface2 }]}>
+          <View style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.line }]}>
             <Avatar
-              photoURL={null}
+              photoURL={person.photoURL}
+              displayName={person.username}
               size={72}
-              accessibilityLabel={COPY.publicProfile.avatarA11y(targetUser.displayName)}
+              accessibilityLabel={COPY.friends.pictureA11y(handle)}
             />
-            <Text style={[styles.displayName, { color: palette.text }]}>
-              {targetUser.displayName}
-            </Text>
-            <Text style={[styles.handle, { color: palette.muted }]}>
-              @{targetUser.username}
-            </Text>
-
-            {/* Follower counts */}
-            <View style={styles.countsRow}>
-              <View style={styles.countItem}>
-                <Text style={[styles.countNum, { color: palette.text }]}>
-                  {targetUser.followersCount ?? 0}
-                </Text>
-                <Text style={[styles.countLabel, { color: palette.muted }]}>{COPY.publicProfile.followers}</Text>
-              </View>
-              <View style={[styles.countDivider, { backgroundColor: palette.line }]} />
-              <View style={styles.countItem}>
-                <Text style={[styles.countNum, { color: palette.text }]}>
-                  {targetUser.followingCount ?? 0}
-                </Text>
-                <Text style={[styles.countLabel, { color: palette.muted }]}>{COPY.publicProfile.following}</Text>
-              </View>
-            </View>
-
-            {/* Follow / Unfollow button — hidden on own profile */}
-            {!isOwnProfile && followError ? (
-              <Text style={[styles.followErrorText, { color: palette.danger }]}>{followError}</Text>
-            ) : null}
-            {!isOwnProfile && (
-              <Pressable
-                style={({ pressed }) => [
-                  styles.followBtn,
-                  following
-                    ? { backgroundColor: palette.surface, borderWidth: 1, borderColor: palette.line }
-                    : { backgroundColor: palette.text },
-                  (pressed || toggling) && { opacity: 0.7 },
-                ]}
-                onPress={handleToggleFollow}
-                disabled={toggling}
-                accessibilityRole="button"
-                accessibilityLabel={following ? COPY.publicProfile.unfollowA11y(targetUser.displayName) : COPY.publicProfile.followA11y(targetUser.displayName)}>
-                {toggling ? (
-                  <ActivityIndicator size="small" color={following ? palette.text : palette.bg} />
-                ) : (
-                  <Text style={[
-                    styles.followLabel,
-                    { color: following ? palette.text : palette.bg },
-                  ]}>
-                    {following ? COPY.publicProfile.followingLabel : COPY.publicProfile.followLabel}
-                  </Text>
-                )}
-              </Pressable>
-            )}
-          </View>
-
-          {/* ── Stats row ── */}
-          <View style={[styles.statsCard, { backgroundColor: palette.surface2 }]}>
-            <View style={styles.statItem}>
-              <Text style={[styles.statNum, { color: palette.text }]}>
-                {targetUser.totalPoints ?? 0}
-              </Text>
-              <Text style={[styles.statLabel, { color: palette.muted }]}>{COPY.publicProfile.points}</Text>
-            </View>
-            <View style={[styles.statDivider, { backgroundColor: palette.line }]} />
-            <View style={styles.statItem}>
-              <Text style={[styles.statNum, { color: palette.text }]}>
-                {achievementCount}
-              </Text>
-              <Text style={[styles.statLabel, { color: palette.muted }]}>{COPY.achievements.screenTitle}</Text>
-            </View>
-            <View style={[styles.statDivider, { backgroundColor: palette.line }]} />
-            <View style={styles.statItem}>
-              <Text style={[styles.statNum, { color: palette.text }]}>
-                {targetUser.currentStreak ?? 0}
-              </Text>
-              <Text style={[styles.statLabel, { color: palette.muted }]}>{COPY.publicProfile.streak}</Text>
-            </View>
-          </View>
-
-          {/* ── Compare button ── */}
-          {!isOwnProfile && (
-            <Pressable
-              style={({ pressed }) => [
-                styles.compareBtn,
-                { backgroundColor: palette.surface2, borderColor: palette.line },
-                pressed && { opacity: 0.7 },
-              ]}
-              onPress={() => navigation.navigate('CompareAchievements', { friendUid: targetUser.uid, friendUsername: targetUser.username ?? username })}
-              accessibilityRole="button"
-              accessibilityLabel={COPY.publicProfile.compareAchievementsA11y(targetUser.displayName)}>
-              <Text style={[styles.compareBtnLabel, { color: palette.text }]}>
-                {COPY.publicProfile.compareAchievements}
-              </Text>
-            </Pressable>
-          )}
-
-          {/* ── Achievements grid ── */}
-          <Text style={[styles.sectionHeading, { color: palette.text }]}>{COPY.achievements.screenTitle}</Text>
-
-          <View style={achievementsGridStyle}>
-            {buildAchievementCatalogue().map(def => {
-              const earned   = earnedMap[def.type];
-              const earnedAt = earned ? formatTimestamp(earned.earnedAt) : undefined;
-              return (
-                <AchievementTile
-                  key={def.type}
-                  def={def}
-                  earned={!!earned}
-                  earnedAt={earnedAt}
-                  palette={palette}
+            <Text style={[styles.displayName, { color: palette.text }]}>@{person.username}</Text>
+            {person.relation === 'none' ? (
+              <CardButton
+                label={COPY.friends.add} a11y={COPY.friends.addPersonA11y(handle)} filled busy={busy} style={styles.addBtn}
+                onPress={() => run(() => invite(person.uid, toast), () => load())}
+              />
+            ) : person.relation === 'invitedYou' ? (
+              <View style={styles.answers}>
+                <CardButton
+                  label={COPY.friends.accept} a11y={COPY.friends.acceptInviteA11y(handle)} filled busy={busy}
+                  onPress={() => run(() => answerInvite(person.uid, true, toast), () => load())}
                 />
-              );
-            })}
+                <CardButton
+                  label={COPY.friends.decline} a11y={COPY.friends.declineInviteA11y(handle)} busy={busy}
+                  onPress={() => run(() => answerInvite(person.uid, false, toast), () => load())}
+                />
+              </View>
+            ) : person.relation !== 'self' ? (
+              <Text style={[styles.relation, { color: palette.tabBack }]}>
+                {isFriend ? COPY.friends.isFriend : COPY.friends.invited}
+              </Text>
+            ) : null}
           </View>
 
+          {person.achievements ? (
+            <>
+              <View style={[styles.statsCard, { backgroundColor: palette.surface2 }]}>
+                <View style={styles.statItem}>
+                  <Text style={[styles.statNum, { color: palette.text }]}>{person.totalPoints ?? 0}</Text>
+                  <Text style={[styles.statLabel, { color: palette.muted }]}>{COPY.publicProfile.points}</Text>
+                </View>
+                <View style={[styles.statDivider, { backgroundColor: palette.line }]} />
+                <View style={styles.statItem}>
+                  <Text style={[styles.statNum, { color: palette.text }]}>
+                    {catalogue.filter(def => earned.has(def.type)).length}
+                  </Text>
+                  <Text style={[styles.statLabel, { color: palette.muted }]}>{COPY.achievements.screenTitle}</Text>
+                </View>
+              </View>
+
+              {isFriend ? (
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.compareBtn,
+                    { backgroundColor: palette.surface2, borderColor: palette.line },
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() => navigation.navigate('CompareAchievements', { friendUid: person.uid, friendUsername: person.username })}
+                  accessibilityRole="button"
+                  accessibilityLabel={COPY.publicProfile.compareAchievementsA11y(handle)}>
+                  <Text style={[styles.compareBtnLabel, { color: palette.text }]}>
+                    {COPY.publicProfile.compareAchievements}
+                  </Text>
+                </Pressable>
+              ) : null}
+
+              <Text style={[styles.sectionHeading, { color: palette.text }]}>{COPY.achievements.screenTitle}</Text>
+              <View style={achievementsGridStyle}>
+                {catalogue.map(def => (
+                  <AchievementTile
+                    key={def.type}
+                    def={def}
+                    earned={earned.has(def.type)}
+                    earnedAt={earnedOn(earned.get(def.type))}
+                    palette={palette}
+                  />
+                ))}
+              </View>
+            </>
+          ) : null}
+
+          {person.relation !== 'self' ? (
+            <View style={styles.quiet}>
+              {isFriend ? <QuietAction label={COPY.friends.remove} onPress={() => confirmRemove(person.uid)} /> : null}
+              <QuietAction label={COPY.friends.block} onPress={() => confirmBlock(person.uid)} />
+              <QuietAction label={COPY.friends.report} onPress={() => chooseReport(person.uid)} />
+            </View>
+          ) : null}
         </ScrollView>
-      ) : null}
+      )}
     </View>
+  );
+}
+
+function CardButton({ label, a11y, onPress, busy, filled = false, style }: {
+  label: string; a11y: string; onPress: () => void; busy: boolean; filled?: boolean; style?: object;
+}) {
+  const { palette } = useTheme();
+  return (
+    <Pressable
+      style={({ pressed }) => [
+        styles.answerBtn, style,
+        filled ? { backgroundColor: palette.text } : [styles.bordered, { borderColor: palette.line }],
+        (pressed || busy) && styles.pressed,
+      ]}
+      onPress={onPress}
+      disabled={busy}
+      accessibilityRole="button"
+      accessibilityState={{ busy }}
+      accessibilityLabel={a11y}>
+      <Text style={[styles.btnLabel, { color: filled ? palette.bg : palette.text }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function QuietAction({ label, onPress }: { label: string; onPress: () => void }) {
+  const { palette } = useTheme();
+  return (
+    <Pressable
+      style={({ pressed }) => [styles.quietBtn, pressed && styles.pressed]}
+      onPress={onPress}
+      accessibilityRole="button">
+      <Text style={[styles.quietLabel, { color: palette.tabBack }]}>{label}</Text>
+    </Pressable>
   );
 }
 
@@ -321,8 +280,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
   navBtn: {
-    width:          36,
-    height:         36,
+    width:          44,
+    height:         44,
     alignItems:     'center',
     justifyContent: 'center',
   },
@@ -353,6 +312,7 @@ const styles = StyleSheet.create({
   // ── Profile card ──
   card: {
     borderRadius: radii.card,
+    borderWidth:  1,
     padding:      24,
     alignItems:   'center',
     gap:          12,
@@ -363,44 +323,18 @@ const styles = StyleSheet.create({
     fontFamily: 'Geist-SemiBold',
     marginTop:  4,
   },
-  handle: {
-    fontSize:   14,
-    fontFamily: 'Geist-Regular',
-  },
-  countsRow: {
-    flexDirection:  'row',
-    alignItems:     'center',
-    gap:            24,
-    marginVertical: 4,
-  },
-  countItem:  { alignItems: 'center', gap: 2 },
-  countNum: {
-    fontSize:    20,
-    fontWeight:  '600',
-    fontFamily:  'Geist-SemiBold',
-    fontVariant: ['tabular-nums'],
-  },
-  countLabel:   { fontSize: 12, fontFamily: 'Geist-Regular' },
-  countDivider: { width: 1, height: 28 },
+  answers:    { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
+  answerBtn:  { flex: 1, height: 44, borderRadius: radii.ctaBtn, alignItems: 'center', justifyContent: 'center' },
+  addBtn:     { flex: 0, paddingHorizontal: 36, alignSelf: 'center' },
+  bordered:   { borderWidth: 1 },
+  btnLabel:   { fontSize: 15, fontWeight: '600', fontFamily: 'Geist-SemiBold' },
+  relation:   { fontSize: 13, fontFamily: 'Geist-Regular' },
+  pressed:    { opacity: 0.7 },
 
-  followErrorText: {
-    fontSize:   13,
-    marginTop:  4,
-    fontFamily: 'Geist-Regular',
-  },
-  followBtn: {
-    marginTop:         4,
-    height:            44,
-    paddingHorizontal: 36,
-    borderRadius:      radii.ctaBtn,
-    alignItems:        'center',
-    justifyContent:    'center',
-  },
-  followLabel: {
-    fontSize:   15,
-    fontWeight: '600',
-    fontFamily: 'Geist-SemiBold',
-  },
+  // ── Quiet actions ──
+  quiet:      { marginTop: 12, alignItems: 'flex-start' },
+  quietBtn:   { minHeight: 44, justifyContent: 'center' },
+  quietLabel: { fontSize: 14, fontFamily: 'Geist-Regular' },
 
   // ── Stats row ──
   statsCard: {

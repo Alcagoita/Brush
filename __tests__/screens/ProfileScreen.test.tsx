@@ -14,7 +14,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Linking, Text as RNText } from 'react-native';
 import type { AchievementsMap } from '../../src/types';
 import { buildAchievementCatalogue } from '../../src/components/AchievementTile';
-import { setCopyLanguage } from '../../src/constants/copy';
+import { COPY, setCopyLanguage } from '../../src/constants/copy';
+import { useOwnPhotoStore } from '../../src/store/ownPhotoStore';
+import { useToastStore } from '../../src/store/toastStore';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -121,6 +123,15 @@ jest.mock('react-native-svg', () => {
   return { __esModule: true, default: Stub, Circle: Stub, Path: Stub, Rect: Stub, Line: Stub };
 });
 
+const mockChoose = jest.fn();
+const mockUpload = jest.fn();
+const mockRemove = jest.fn();
+jest.mock('../../src/services/profilePicture', () => ({
+  choosePicture: () => mockChoose(),
+  uploadPicture: (...a: unknown[]) => mockUpload(...a),
+  removePicture: (...a: unknown[]) => mockRemove(...a),
+}));
+
 jest.mock('../../src/components/AppIcon', () => ({
   ChevronLeftIcon:  () => null,
   ChevronRightIcon: () => null,
@@ -129,6 +140,7 @@ jest.mock('../../src/components/AppIcon', () => ({
   FlameIcon:        () => null,
   LockIcon:         () => null,
   MedalIcon:        () => null,
+  UsersIcon:       () => null,
   PencilIcon:       () => null,
   PinIcon:          () => null,
   SettingsIcon:     () => null,
@@ -231,6 +243,50 @@ describe('ProfileScreen — identity card', () => {
     fireEvent.press(screen.getByLabelText('Edit profile'));
     fireEvent.press(screen.getByText('Cancel'));
     expect(screen.queryByLabelText('Edit name')).toBeNull();
+  });
+});
+
+describe('ProfileScreen — picture (KAN-650)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    setupDefaultMocks();
+    useOwnPhotoStore.getState().set('test-uid', 'https://old');
+    mockGetUser.mockResolvedValue({ photoURL: 'https://old' });
+    mockChoose.mockResolvedValue('file://new');
+  });
+  afterAll(() => useOwnPhotoStore.setState({ uid: null, photoURL: undefined }));
+
+  it('changes only while editing', async () => {
+    await renderScreen();
+    expect(screen.queryByLabelText(COPY.profile.changePicture)).toBeNull();
+    fireEvent.press(screen.getByLabelText('Edit profile'));
+    await act(async () => { fireEvent.press(screen.getByLabelText(COPY.profile.changePicture)); });
+    expect(mockUpload).toHaveBeenCalledWith('test-uid', 'file://new');
+  });
+
+  it('nothing chosen uploads nothing', async () => {
+    mockChoose.mockResolvedValue(null);
+    await renderScreen();
+    fireEvent.press(screen.getByLabelText('Edit profile'));
+    await act(async () => { fireEvent.press(screen.getByLabelText(COPY.profile.changePicture)); });
+    expect(mockUpload).not.toHaveBeenCalled();
+  });
+
+  it('a failed save says so', async () => {
+    mockUpload.mockRejectedValueOnce(new Error('down'));
+    await renderScreen();
+    fireEvent.press(screen.getByLabelText('Edit profile'));
+    await act(async () => { fireEvent.press(screen.getByLabelText(COPY.profile.changePicture)); });
+    expect(useToastStore.getState().message).toBe(COPY.profile.pictureFailed);
+  });
+
+  it('removes it, and offers that only when there is one', async () => {
+    await renderScreen();
+    fireEvent.press(screen.getByLabelText('Edit profile'));
+    await act(async () => { fireEvent.press(screen.getByText(COPY.profile.removePicture)); });
+    expect(mockRemove).toHaveBeenCalledWith('test-uid');
+    act(() => useOwnPhotoStore.getState().set('test-uid', null));
+    expect(screen.queryByText(COPY.profile.removePicture)).toBeNull();
   });
 });
 
@@ -385,10 +441,10 @@ describe('ProfileScreen — achievement medal strip', () => {
     expect(mockNavigate).toHaveBeenCalledWith('Achievements');
   });
 
-  it('shows 0/7 count when no achievements earned', async () => {
+  it('shows 0/9 count when no achievements earned', async () => {
     mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
     await renderScreen();
-    expect(screen.getByText(/ · 0\/7/)).toBeTruthy();
+    expect(screen.getByText(/ · 0\/9/)).toBeTruthy();
   });
 
   it('shows correct earned count when some achievements are earned', async () => {
@@ -401,7 +457,7 @@ describe('ProfileScreen — achievement medal strip', () => {
       } as AchievementsMap,
     });
     await renderScreen();
-    expect(screen.getByText(/ · 2\/7/)).toBeTruthy();
+    expect(screen.getByText(/ · 2\/9/)).toBeTruthy();
   });
 
   it('shows all 7 V1 catalogue labels in the medal strip', async () => {
