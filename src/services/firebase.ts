@@ -21,7 +21,7 @@ import {
 } from '@react-native-firebase/firestore';
 import { getFunctions, connectFunctionsEmulator } from '@react-native-firebase/functions';
 import { getMessaging } from '@react-native-firebase/messaging';
-import { connectStorageEmulator, getStorage } from '@react-native-firebase/storage';
+import { getStorage } from '@react-native-firebase/storage';
 import { EMULATOR_HOST, USE_EMULATOR } from '../config/env';
 import { reportHandledError } from './crashlytics';
 
@@ -55,7 +55,6 @@ if (USE_EMULATOR && !_emulatorsAttached) {
   connectAuthEmulator(getAuth(), `http://${EMULATOR_HOST}:9099`);
   connectFirestoreEmulator(getFirestore(), EMULATOR_HOST, 8080);
   connectFunctionsEmulator(getFunctions(), EMULATOR_HOST, 5001);
-  connectStorageEmulator(getStorage(), EMULATOR_HOST, 9199);
   _emulatorsAttached = true;
   console.log('[Firebase] 🔧 Using local emulators —', EMULATOR_HOST);
 }

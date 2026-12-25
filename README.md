@@ -142,6 +142,7 @@ src/
     ChallengeDetailScreen.tsx
     CompareAchievementsScreen.tsx
     SharedTaskInboxScreen.tsx
+    ContactSuggestionsScreen.tsx
     ShareReceiveScreen.tsx        — handles share-extension imports
     ShareToDoScreen.tsx
     CalendarScreen.tsx
@@ -167,7 +168,7 @@ src/
     Avatar.tsx
     AppIcon/
     ShareProfileSheet.tsx
-    FriendRow.tsx / FriendPickerSheet.tsx
+    ShareTaskSheet.tsx
     ErrandBundleCard.tsx
     TripSuggestionCard.tsx
     TierLadder.tsx / TierMedal.tsx
@@ -196,14 +197,13 @@ src/
     home.ts                       — home address handling
     functions.ts                  — on-device task parsing (no AI cost)
     rewardFunctions.ts            — points/rewards Cloud Function calls
-    friends.ts                    — friends, invites and shared tasks (asks the server)
-    friendNotices.ts              — what the server leaves for this phone to show
-    profilePicture.ts             — choose, shrink and upload the profile picture
+    sharing.ts                    — friend task send/receive
     achievements.ts
     challenges.ts
     notifications.ts
     calendar.ts                   — expo-calendar import
     import.ts
+    contacts.ts
     events.ts
     birthday.ts
     wearSync.ts                   — Wear OS companion bridge
@@ -252,7 +252,7 @@ functions/
     parseMessageToTask.ts         — rate-limited AI task parsing
     places.ts                     — Places API proxy with abuse controls
     rewards.ts
-    friends.ts / friendTasks.ts / friendNotices.ts
+    onSharedTaskCreated.ts / onFriendActivity.ts / onFollowRequest.ts
     onChallengeNotifications.ts
     onUserInactive.ts / onUserLapsed.ts
     rolloverIncompleteTasks.ts
