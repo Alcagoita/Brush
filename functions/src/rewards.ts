@@ -347,7 +347,7 @@ async function awardOnboardingBonusInternal(
   });
 }
 
-async function awardSingleAchievementInternal(
+export async function awardSingleAchievement(
   uid: string,
   achievementId: AchievementType,
   db: admin.firestore.Firestore = admin.firestore(),
@@ -355,8 +355,11 @@ async function awardSingleAchievementInternal(
   await db.runTransaction(async tx => {
     const userDocRef = userRef(db, uid);
     const userSnap = await tx.get(userDocRef);
-    const user = (userSnap.data() as UserDoc | undefined) ?? {};
+    // A deleted account: a retry would fail the same way all day.
+    if (!userSnap.exists) { return; }
+    const user = userSnap.data() as UserDoc;
     const map: AchievementsMap = (user.achievements ?? {}) as AchievementsMap;
+    // Claimed once, so a second run gives nothing more.
     if (getEarnCount(map, achievementId) > 0) { return; }
     const def = ACHIEVEMENT_DEFS[achievementId];
     tx.update(userDocRef, {
@@ -460,20 +463,21 @@ export const awardOnboardingBonus = onCall(
   },
 );
 
+// KAN-671: both are retried. A run that failed has no other way back.
 export const onTaskCreatedRewards = onDocumentCreated(
-  'users/{uid}/tasks/{taskId}',
+  { document: 'users/{uid}/tasks/{taskId}', retry: true },
   async (event) => {
     const uid = event.params.uid;
-    await awardSingleAchievementInternal(uid, 'first_task');
+    await awardSingleAchievement(uid, 'first_task');
   },
 );
 
 export const onCategoryCreatedRewards = onDocumentCreated(
-  'users/{uid}/categories/{categoryId}',
+  { document: 'users/{uid}/categories/{categoryId}', retry: true },
   async (event) => {
     const uid = event.params.uid;
     const category = event.data?.data() as CategoryDoc | undefined;
     if (!category || category.isBuiltIn) { return; }
-    await awardSingleAchievementInternal(uid, 'custom_cat');
+    await awardSingleAchievement(uid, 'custom_cat');
   },
 );

@@ -1,3 +1,4 @@
+import { reportFailure, routeName } from './failureAlert';
 import { areaCellPrefixes, encodeGeohash, geohashPrefixBounds, haversineMeters, neighborPrefixes, precisionForRadius, requiredGridCells, MAX_AREA_CELLS, MAX_GRID_CELLS_PER_AXIS, MAX_RADIUS_METERS } from './geohash';
 import { DurableObject } from 'cloudflare:workers';
 import { ContainerProxy, getContainer } from '@cloudflare/containers';
@@ -614,7 +615,7 @@ const PLACES_ADMIN_API = '/places-admin/api';
 /** Work that must not hold up the answer, such as an email; awaited where there is no context. */
 async function afterResponse(ctx: ExecutionContext | undefined, work: Promise<unknown>): Promise<void> {
   // An email that fails is logged, never the callback's failure.
-  const safe = work.catch(error => console.warn('[places-admin] after-response work failed', error instanceof Error ? error.message : 'unknown'));
+  const safe = work.catch(error => console.error('[places-admin] after-response work failed', error));
   if (ctx) ctx.waitUntil(safe);
   else await safe;
 }
@@ -688,12 +689,14 @@ const APP_CHECK_HEADER = 'X-Firebase-AppCheck';
 async function authenticate(request: Request, env: Env): Promise<Caller | Response> {
   const token = bearerToken(request);
   if (token) {
-    const uid = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID ?? '');
+    // Without Google's keys every user is refused.
+    const keysFailed = (error: unknown) => reportFailure(env, "Fetching Google's sign-in keys", error);
+    const uid = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID ?? '', Date.now(), keysFailed);
     if (!uid) return json({ error: 'unauthorized' }, 401);
     // KAN-624 — a sign-in token alone can come from a script with a free
     // account; App Check proves our real app on a real phone sent this.
     const appToken = request.headers.get(APP_CHECK_HEADER);
-    const app = appToken ? await verifyAppCheckToken(appToken, env.FIREBASE_PROJECT_NUMBER ?? '') : null;
+    const app = appToken ? await verifyAppCheckToken(appToken, env.FIREBASE_PROJECT_NUMBER ?? '', Date.now(), keysFailed) : null;
     if (!app) {
       if (env.APP_CHECK === 'enforce') return json({ error: 'unauthorized' }, 401);
       console.warn(`[appCheck] ${appToken ? 'invalid' : 'missing'} token, let through (not enforced)`);
@@ -1130,7 +1133,7 @@ export async function resumeTownSteps(env: Env, ctx: ExecutionContext | undefine
 export async function dropReplacedExport(env: Env, placeId: string, oldBuildId: string | null | undefined, buildId: string): Promise<void> {
   if (!oldBuildId || oldBuildId === buildId) return;
   await env.POI_EXPORTS.delete(`exports/${placeId}/${oldBuildId}.sqlite`).catch(error => {
-    console.warn('old export delete failed', error instanceof Error ? error.message : 'unknown');
+    return reportFailure(env, 'Deleting an old town download', error);
   });
 }
 
@@ -1162,7 +1165,7 @@ export async function dispatchTownWork(env: Env, ctx: ExecutionContext | undefin
 /** After a container reports: the next in line starts without waiting for the cron. */
 function dispatchNext(env: Env, ctx: ExecutionContext | undefined): Promise<void> {
   return afterResponse(ctx, dispatchTownWork(env, ctx, Date.now()).catch(error => {
-    console.warn('town dispatch failed', error instanceof Error ? error.message : 'unknown');
+    return reportFailure(env, 'Starting the next town build', error);
   }));
 }
 
@@ -2249,7 +2252,7 @@ export async function keptCopy(env: Env, place: PlaceRow): Promise<DurableObject
     const copy = env.TOWN_PLACES.getByName(place.place_id);
     return await copy.holdsPlaces() ? copy : undefined;
   } catch (error) {
-    console.warn('kept places failed', error instanceof Error ? error.message : 'unknown');
+    await reportFailure(env, 'Reading the first places of a town', error);
     return undefined;
   }
 }
@@ -2261,8 +2264,8 @@ async function answerCoverage(
   if (caller.uid && Array.isArray(types) && types.length > 0) {
     const copy = await keptCopy(env, place);
     // A failed read only loses the kept copy: the town is answered as ready.
-    const places = copy && await copy.held(types.filter((t): t is string => typeof t === 'string')).catch(error => {
-      console.warn('kept places failed', error instanceof Error ? error.message : 'unknown');
+    const places = copy && await copy.held(types.filter((t): t is string => typeof t === 'string')).catch(async error => {
+      await reportFailure(env, 'Reading the first places of a town', error);
       return undefined;
     });
     // Not 'ready' to the phone yet, so it keeps showing them.
@@ -2297,8 +2300,8 @@ async function phoneGate(env: Env, caller: Caller, phone: unknown): Promise<Phon
   let admitted: boolean | null = null;
   return {
     async admit(lat, lng, placeId) {
-      admitted = await guard.admit(lat, lng, placeId).catch(error => {
-        console.warn('phone guard failed', error instanceof Error ? error.message : 'unknown');
+      admitted = await guard.admit(lat, lng, placeId).catch(async error => {
+        await reportFailure(env, 'The phone guard', error);
         return false;
       });
       return admitted;
@@ -2333,7 +2336,7 @@ async function firstPlaces(
     return await env.TOWN_PLACES.getByName(place.place_id)
       .forTypes(wanted, coarse(lat), coarse(lng), caller.uid, place.place_id);
   } catch (error) {
-    console.warn('first places failed', error instanceof Error ? error.message : 'unknown');
+    await reportFailure(env, 'The first places of a town', error);
     return undefined;
   }
 }
@@ -2437,12 +2440,15 @@ function triggerBuild(
       ).bind(`import-wanted:${target}`, new Date().toISOString(), target).run();
       return;
     }
+    // Work the cron offers again by itself waits for a free container; the rest is lost.
+    if (!['place', 'town-steps', 'area-import', 'landmark-cleanup', 'area-assign'].includes(mode)) await reportFailure(env, 'Starting an import', error);
     if (mode === 'place') {
       // KAN-609: no free container. It waits in line and stays 'building'.
       const queued = extraEnv.PLACE_LAT
         && await queueBuild(env.REGISTRY_DB, target, extraEnv.PLACE_LAT, extraEnv.PLACE_LNG, Date.now())
           .then(() => true, () => false);
       if (queued) return;
+      await reportFailure(env, 'Starting a town build', error);
       await env.REGISTRY_DB.prepare(
         "UPDATE place SET status = 'none' WHERE place_id = ? AND status = 'mapping' AND build_id IS NULL",
       ).bind(target).run();
@@ -2567,7 +2573,7 @@ async function startPlaceMapping(
   return current ?? place;
 }
 
-export default {
+const worker = {
   /**
    * KAN-387. The OSM supplement's driver. Each container invocation does a
    * bounded batch and exits, so something outside it has to start the next
@@ -2582,17 +2588,17 @@ export default {
     const now = Date.now();
     // Its own failure must not stop the other imports' batches.
     await dispatchTownWork(env, ctx, now).catch(error => {
-      console.warn('town dispatch failed', error instanceof Error ? error.message : 'unknown');
+      return reportFailure(env, 'Starting the next town build', error);
     });
     await resumeAreaImport(env, ctx, now).catch(error => {
-      console.warn('area import resume failed', error instanceof Error ? error.message : 'unknown');
+      return reportFailure(env, 'Resuming an area import', error);
     });
     // KAN-647: one country's cuisine and shop kind order, when one is due.
     await refreshTypeOrders(env, {
       food_cuisine: [...SUBTYPE_FILTERS.restaurant.values],
       store_kind: SUBTYPE_FILTERS.store.values.filter(value => value !== 'any'),
     }, FOOD_CUISINE_LABEL_GROUPS, now).catch(error => {
-      console.warn('type order refresh failed', error instanceof Error ? error.message : 'unknown');
+      return reportFailure(env, 'Refreshing the type order', error);
     });
     for (const country of await countriesAwaitingBatch(env, now)) {
       if (!country.active_run_id) continue;
@@ -2931,6 +2937,7 @@ export default {
           targetId: parsed.targetId,
           error: error instanceof Error ? error.message : String(error),
         });
+        await reportFailure(env, 'Saving a place report from the website', error);
         return manualPoiJson(request, { error: 'your report could not be saved; please try again' }, 500);
       }
       return manualPoiJson(request, { submissionId, status: 'pending' }, 202);
@@ -3202,7 +3209,7 @@ export default {
       } else {
         // KAN-609: the town is ready, so the rest of its country (or state) follows.
         await startAreaImport(env, ctx, body.cityId).catch(error => {
-          console.warn('area import start failed', error instanceof Error ? error.message : 'unknown');
+          return reportFailure(env, 'Starting an area import', error);
         });
         // KAN-610: one email to the owner, after the answer goes back. Not again
         // for the steps' export, which is a new version of the same town.
@@ -3212,7 +3219,7 @@ export default {
       // If that cannot be read, the paid copy stays; its alarm still ends it.
       if (!await stepsOwed(env, body.cityId).catch(() => true)) {
         await env.TOWN_PLACES?.getByName(body.cityId).clear().catch(error => {
-          console.warn('town places clear failed', error instanceof Error ? error.message : 'unknown');
+          return reportFailure(env, 'Clearing the first places of a town', error);
         });
       }
       await dropReplacedExport(env, body.cityId, before?.build_id, body.buildId);
@@ -3592,6 +3599,7 @@ export default {
       console.error('[overture-repromote] failed', { runId: body.runId, error: typeof body.error === 'string' ? body.error.slice(0, 1_000) : 'unknown' });
       const released = await releaseOvertureRepromote(env, countryCode, body.runId);
       if (!released) return json({ error: 'runId does not hold the repromote lease' }, 409);
+      await reportFailure(env, 'Refreshing the served places', body.error);
       return json({ ok: true });
     }
 
@@ -4381,7 +4389,7 @@ export default {
       if (place?.status !== 'mapped') {
         // Never waited for, and never allowed to fail the search.
         ctx?.waitUntil(startTownInImportedArea(env, ctx, lat, lng).catch(error => {
-          console.warn('town in imported area failed', error instanceof Error ? error.message : 'unknown');
+          return reportFailure(env, 'Starting a town in an imported area', error);
         }));
       }
       return jsonWithServerTiming(
@@ -4671,5 +4679,26 @@ export default {
     }
 
     return json({ error: 'not found' }, 404);
+  },
+};
+
+/** KAN-671: what nothing above caught still reaches the owner, then fails as before. */
+export default {
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    try {
+      await worker.scheduled(event, env, ctx);
+    } catch (error) {
+      await reportFailure(env, 'The 5-minute job', error);
+      throw error;
+    }
+  },
+
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+    try {
+      return await worker.fetch(request, env, ctx);
+    } catch (error) {
+      await reportFailure(env, `Answering ${routeName(new URL(request.url).pathname)}`, error);
+      throw error;
+    }
   },
 };

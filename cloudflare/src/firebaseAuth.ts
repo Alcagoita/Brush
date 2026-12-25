@@ -126,7 +126,11 @@ async function fetchSigningKeys(url: string, now: number): Promise<KeyCache> {
   return { keys, fetchedAt: now, expiresAt: now + ttlMs };
 }
 
-async function getSigningKey(url: string, kid: string, now: number): Promise<CryptoKey | null> {
+/** Told when Google's keys can't be fetched: until they can, every token is refused. */
+type KeysFailed = (error: unknown) => void | Promise<void>;
+const logKeysFailed: KeysFailed = error => console.error('[firebaseAuth] signing key refresh failed', error);
+
+async function getSigningKey(url: string, kid: string, now: number, keysFailed: KeysFailed): Promise<CryptoKey | null> {
   let set = keySets.get(url);
   if (!set) { set = { cache: null, refresh: null }; keySets.set(url, set); }
   const keyCache = set.cache;
@@ -147,7 +151,7 @@ async function getSigningKey(url: string, kid: string, now: number): Promise<Cry
   try {
     current.cache = await current.refresh;
   } catch (err) {
-    console.error('[firebaseAuth] signing key refresh failed', err);
+    await keysFailed(err);
     return null;
   }
   return current.cache.keys.get(kid) ?? null;
@@ -192,6 +196,7 @@ export async function verifyFirebaseIdToken(
   token: string,
   projectId: string,
   now: number = Date.now(),
+  keysFailed: KeysFailed = logKeysFailed,
 ): Promise<string | null> {
   if (!projectId) {
     console.error('[firebaseAuth] FIREBASE_PROJECT_ID is not configured');
@@ -226,13 +231,14 @@ export async function verifyFirebaseIdToken(
   // Claims are checked before the signature above only to fail cheap cases
   // without a possible network round trip; nothing is trusted until this
   // verify() returns true.
-  return await verifySignature(FIREBASE_JWK_URL, header.kid, headerSegment, payloadSegment, signature, now) ? sub : null;
+  return await verifySignature(FIREBASE_JWK_URL, header.kid, headerSegment, payloadSegment, signature, now, keysFailed) ? sub : null;
 }
 
 async function verifySignature(
   url: string, kid: string, headerSegment: string, payloadSegment: string, signature: Uint8Array, now: number,
+  keysFailed: KeysFailed,
 ): Promise<boolean> {
-  const key = await getSigningKey(url, kid, now);
+  const key = await getSigningKey(url, kid, now, keysFailed);
   if (!key) return false;
   return crypto.subtle.verify(
     'RSASSA-PKCS1-v1_5',
@@ -259,6 +265,7 @@ export async function verifyAppCheckToken(
   token: string,
   projectNumber: string,
   now: number = Date.now(),
+  keysFailed: KeysFailed = logKeysFailed,
 ): Promise<string | null> {
   if (!projectNumber) {
     console.error('[firebaseAuth] FIREBASE_PROJECT_NUMBER is not configured');
@@ -284,7 +291,7 @@ export async function verifyAppCheckToken(
 
   const signature = base64UrlToBytes(signatureSegment);
   if (!signature) return null;
-  return await verifySignature(APP_CHECK_JWK_URL, header.kid, headerSegment, payloadSegment, signature, now) ? sub : null;
+  return await verifySignature(APP_CHECK_JWK_URL, header.kid, headerSegment, payloadSegment, signature, now, keysFailed) ? sub : null;
 }
 
 /** Extracts the bearer token from an Authorization header, or null. */

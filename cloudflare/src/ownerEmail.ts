@@ -9,6 +9,13 @@ const ICON_URL = 'https://brushaway.app/brand/brush-icon.png';
 const STROKE_URL = 'https://brushaway.app/brand/email-stroke.png';
 const FONT = "Geist,-apple-system,'Segoe UI',Roboto,Arial,sans-serif";
 
+export interface OwnerEmailEnv {
+  /** Cloudflare Email Service binding (`send_email`), no fixed recipient. */
+  EMAIL?: { send(message: { from: string | { email: string; name: string }; to: string; subject: string; text: string; html?: string }): Promise<unknown> };
+  /** The owner's verified destination address. A secret, never in the repo. */
+  OWNER_EMAIL?: string;
+}
+
 export interface OwnerEmail {
   title: string;
   lead: string;
@@ -40,4 +47,22 @@ export function renderHtml(email: OwnerEmail): string {
     + `<tr><td style="padding:12px 22px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${rows}</table></td></tr>`
     + `<tr><td style="padding:20px 22px 24px"><a href="${escapeHtml(email.button.url)}" style="display:inline-block;background:#1f1c16;color:#fdfcfa;border-radius:12px;padding:12px 20px;font-size:14px;font-weight:600;text-decoration:none">${escapeHtml(email.button.label)}</a></td></tr>`
     + `</table></body></html>`;
+}
+
+/** The card (HTML) and its plain text, which stays for mail apps that need it. */
+export async function sendOwnerEmail(env: OwnerEmailEnv, subject: string, lines: string[], card: OwnerEmail): Promise<boolean> {
+  if (!env.EMAIL || !env.OWNER_EMAIL) return false;
+  try {
+    await env.EMAIL.send({
+      from: { email: 'places@brushaway.app', name: 'Brush places' },
+      to: env.OWNER_EMAIL,
+      subject,
+      text: [...lines, '', card.button.url].join('\n'),
+      html: renderHtml(card),
+    });
+    return true;
+  } catch (error) {
+    console.error('[owner-email] not sent', error);
+    return false;
+  }
 }

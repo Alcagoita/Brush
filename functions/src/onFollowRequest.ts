@@ -39,7 +39,8 @@ export function buildFollowNotification(data: FollowRequestData) {
 }
 
 export const onFollowRequest = onDocumentCreated(
-  'users/{uid}/inbox/{entryId}',
+  // KAN-671: retried, because this write is the only copy of the notice.
+  { document: 'users/{uid}/inbox/{entryId}', retry: true },
   async (event) => {
     const data = event.data?.data() as FollowRequestData | undefined;
     if (!data || data.type !== 'follow_request') { return; }

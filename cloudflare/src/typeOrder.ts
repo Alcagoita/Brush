@@ -5,11 +5,12 @@
  * each country weekly. A request only reads what is kept in R2.
  */
 import { STORE_KIND_GROUPS } from './storeKinds';
+import { reportFailure, type FailureEnv } from './failureAlert';
 
 export type TypeOrder = { food_cuisine: string[]; store_kind: string[] };
 /** Places sharing one set of tags, e.g. 'food_cuisine:asian,food_cuisine:sushi'. */
 export type KindCount = { kinds: string; n: number };
-type OrderEnv = { REGISTRY_DB: D1Database; POI_EXPORTS: R2Bucket };
+type OrderEnv = FailureEnv & { REGISTRY_DB: D1Database; POI_EXPORTS: R2Bucket };
 
 export const TYPE_ORDER_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const TYPE_ORDER_RETRY_MS = 24 * 60 * 60 * 1000;
@@ -103,7 +104,7 @@ export async function refreshTypeOrders(
       order = rankTypes(countryCode, await countKinds(env.REGISTRY_DB, countryCode), offered, cuisineGroups);
     } catch (error) {
       // Kept as it was, and left alone for a day so it cannot starve the others.
-      console.warn('[type-order] count failed', countryCode, error instanceof Error ? error.message : 'unknown');
+      await reportFailure(env, 'Counting the type order of a country', error);
       order = await readTypeOrder(env.POI_EXPORTS, countryCode);
       nextAt = now + TYPE_ORDER_RETRY_MS;
     }
