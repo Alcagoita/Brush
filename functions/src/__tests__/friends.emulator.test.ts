@@ -9,6 +9,8 @@ import * as admin from 'firebase-admin';
 const live = !!process.env.FIRESTORE_EMULATOR_HOST;
 if (!live && process.env.REQUIRE_FIRESTORE_EMULATOR) { throw new Error('No Firestore emulator.'); }
 if (live) { admin.initializeApp({ projectId: 'demo-friends' }); }
+// The first call waits for the emulator to warm up.
+jest.setTimeout(30_000);
 
 const files = new Map<string, { contentType: string; size: number; timeCreated: string }>();
 const picture = (size: number, timeCreated = new Date().toISOString()) => ({ contentType: 'image/jpeg', size, timeCreated });

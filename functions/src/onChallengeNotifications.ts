@@ -24,6 +24,8 @@ import { awardChallengeWinnerReward } from './rewards';
 
 export interface ChallengeParticipant {
   username:       string;
+  /** The username again, for versions before 0.26. Never shown. */
+  displayName?:   string;
   status:         'pending' | 'accepted' | 'declined';
   completedCount: number;
   won:            boolean;
