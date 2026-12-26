@@ -110,6 +110,44 @@ describe('worker auth gate', () => {
   });
 });
 
+describe('a sign-in from the test project (KAN-645)', () => {
+  const testToken = async (_token: string, project: string) => (project === 'brush-away-dev' ? 'uid-test' : null);
+  const headers = { Authorization: 'Bearer test.token', 'Content-Type': 'application/json' };
+
+  it('looks places up, with no App Check token even when it is enforced', async () => {
+    mockVerify.mockImplementation(testToken);
+    const response = await worker.fetch(
+      coverageRequest(headers), makeEnv({ FIREBASE_TEST_PROJECT_ID: 'brush-away-dev', APP_CHECK: 'enforce' }),
+    );
+    expect(response.status).toBe(200);
+    expect(limitCalls).toEqual([{ key: 'uid-test:coverage' }]);
+  });
+
+  it('is refused when the Worker names no test project', async () => {
+    mockVerify.mockImplementation(testToken);
+    expect((await worker.fetch(coverageRequest(headers), makeEnv())).status).toBe(401);
+  });
+
+  it('starts no town and asks Google nothing', async () => {
+    mockVerify.mockImplementation(testToken);
+    const resolve = vi.fn();
+    const forTypes = vi.fn();
+    const response = await worker.fetch(
+      new Request('https://poi-api.brushaway.app/coverage/request', {
+        method: 'POST', headers, body: JSON.stringify({ lat: 48.8, lng: 2.3, types: ['cafe'], phone: '9774d56d682e549c' }),
+      }),
+      makeEnv({
+        FIREBASE_TEST_PROJECT_ID: 'brush-away-dev',
+        NOMINATIM_RESOLVER: { getByName: () => ({ resolve }) } as unknown as Env['NOMINATIM_RESOLVER'],
+        TOWN_PLACES: { getByName: () => ({ forTypes }) } as unknown as Env['TOWN_PLACES'],
+      }),
+    );
+    expect(await response.json()).toEqual({ coverageStatus: 'none', placeId: null });
+    expect(resolve).not.toHaveBeenCalled();
+    expect(forTypes).not.toHaveBeenCalled();
+  });
+});
+
 describe('per-uid rate limiting', () => {
   it('keys the limiter on the verified uid, not on request content', async () => {
     mockVerify.mockResolvedValue('uid-abc');

@@ -108,6 +108,8 @@ export interface Env {
    * wrong-project-proof by comparison, not by concealment.
    */
   FIREBASE_PROJECT_ID?: string;
+  /** KAN-645 — the test project. Its users look places up and start nothing. Public, a plain var. */
+  FIREBASE_TEST_PROJECT_ID?: string;
   /** KAN-624 — the Firebase project number App Check tokens are issued for. Public, a plain var. */
   FIREBASE_PROJECT_NUMBER?: string;
   /**
@@ -666,7 +668,11 @@ function manualPoiAdminPathname(pathname: string): string {
  * Firebase ID token — never for the X-Api-Key path, and never from anything
  * the client can assert about itself (KAN-367).
  */
-interface Caller { uid: string | null; }
+interface Caller {
+  uid: string | null;
+  /** KAN-645 — signed in on the test project: no town build, no demand recorded, no Google call. */
+  test?: boolean;
+}
 
 /** KAN-624 — the request header carrying the app's Firebase App Check token. */
 const APP_CHECK_HEADER = 'X-Firebase-AppCheck';
@@ -692,7 +698,13 @@ async function authenticate(request: Request, env: Env): Promise<Caller | Respon
     // Without Google's keys every user is refused.
     const keysFailed = (error: unknown) => reportFailure(env, "Fetching Google's sign-in keys", error);
     const uid = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID ?? '', Date.now(), keysFailed);
-    if (!uid) return json({ error: 'unauthorized' }, 401);
+    if (!uid) {
+      // KAN-645 — a test build, which has no App Check token to send.
+      const testUid = env.FIREBASE_TEST_PROJECT_ID
+        ? await verifyFirebaseIdToken(token, env.FIREBASE_TEST_PROJECT_ID, Date.now(), keysFailed)
+        : null;
+      return testUid ? { uid: testUid, test: true } : json({ error: 'unauthorized' }, 401);
+    }
     // KAN-624 — a sign-in token alone can come from a script with a free
     // account; App Check proves our real app on a real phone sent this.
     const appToken = request.headers.get(APP_CHECK_HEADER);
@@ -4581,6 +4593,8 @@ const worker = {
       }
 
       const existing = await findPlace(env, lat, lng);
+      // KAN-645 — what we hold, and nothing started, counted or paid for.
+      if (caller.test) return respondCoverageRequest(existing);
       if (existing) {
         // findPlace only ever matches a real bbox — i.e. a 'mapped' Place
         // (place_schema.sql) — so this is never a candidate for

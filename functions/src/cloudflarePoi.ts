@@ -5,6 +5,7 @@ import brandDictionary from '../../src/constants/brandDictionary.json';
 import financialServiceKindDictionary from '../../src/constants/financialServiceKindDictionary.json';
 import restaurantFoodDictionary from '../../src/constants/restaurantFoodDictionary.json';
 import storeSubtypeDictionary from '../../src/constants/storeSubtypeDictionary.json';
+import { ENFORCE_APP_CHECK } from './appCheck';
 
 /**
  * Proxy for Brush's own Cloudflare-backed POI API (poi-api.brushaway.app,
@@ -183,7 +184,7 @@ async function requireOkJson<T>(url: string): Promise<T> {
 export const cloudflareCoverageProxy = onCall(
   {
     // KAN-624: only our real app (App Check), like the reward functions.
-    enforceAppCheck: true,
+    enforceAppCheck: ENFORCE_APP_CHECK,
     secrets: [cloudflarePoiApiKey],
     timeoutSeconds: 30,
     memory: '256MiB',
@@ -204,7 +205,7 @@ export const cloudflareCoverageProxy = onCall(
 export const cloudflarePoiAllProxy = onCall(
   {
     // KAN-624: only our real app (App Check), like the reward functions.
-    enforceAppCheck: true,
+    enforceAppCheck: ENFORCE_APP_CHECK,
     secrets: [cloudflarePoiApiKey],
     timeoutSeconds: 30,
     memory: '256MiB',

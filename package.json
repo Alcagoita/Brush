@@ -3,7 +3,7 @@
   "version": "0.25.0",
   "private": true,
   "scripts": {
-    "android": "expo run:android",
+    "android": "expo run:android --app-id com.brush.dev",
     "ios": "expo run:ios",
     "lint": "eslint .",
     "start": "react-native start",

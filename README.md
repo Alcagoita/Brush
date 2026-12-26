@@ -65,7 +65,13 @@ npm start
 
 ### Android
 
-Place `google-services.json` in `android/app/`.
+Nothing to copy: the build picks its Firebase project (`android/app/build.gradle`).
+
+| Build | App | Firebase project |
+|---|---|---|
+| Debug (`npm run android`) | Brush Dev, `com.brush.dev` | `brush-away-dev` |
+| Test APK (`./gradlew assembleRelease -PBRUSH_ALLOW_DEBUG_RELEASE_SIGNING=true`) | Brush Dev, `com.brush.dev` | `brush-away-dev` |
+| Play bundle (`./gradlew bundleRelease`) | Brush, `com.brush` | `brush-away` |
 
 Android `release` builds also require a dedicated upload keystore. Copy
 `android/keystore.properties.example` to `android/keystore.properties`, then set:
@@ -78,9 +84,8 @@ Android `release` builds also require a dedicated upload keystore. Copy
 Those same four values can be supplied in CI or EAS as environment variables or
 Gradle properties instead of a local `android/keystore.properties` file.
 
-For internal test APKs only, you can intentionally keep the `release` build type
-but sign it with `debug.keystore` by setting
-`BRUSH_ALLOW_DEBUG_RELEASE_SIGNING=true`. Production and store builds should use
+`BRUSH_ALLOW_DEBUG_RELEASE_SIGNING=true` makes a test APK, always signed with
+`debug.keystore`, even when the upload keystore is configured. Production and store builds should use
 the dedicated upload keystore instead.
 
 ### iOS
@@ -99,9 +104,9 @@ Enable in Firebase Console → Authentication → Sign-in method → Email/Passw
 
 **Firebase Console**
 1. Authentication → Sign-in method → Google → Enable
-2. Copy the **Web client ID** and set it as `webClientId` in `src/services/auth.ts`
+2. Copy the **Web client ID** and set it for that project in `src/config/oauthClient.ts`
 
-**Android** — no extra steps; `google-services.json` contains the OAuth config.
+**Android** — no extra steps; the project's `google-services-*.json` contains the OAuth config.
 
 **iOS**
 1. Open `ios/Brush.xcworkspace` in Xcode

@@ -41,6 +41,12 @@ def allowDebugReleaseSigning = (readReleaseSigningValue(
     "BRUSH_ALLOW_DEBUG_RELEASE_SIGNING",
     "BRUSH_ALLOW_DEBUG_RELEASE_SIGNING"
 ) ?: "false").toBoolean()
+// KAN-645: the build picks its Firebase project. Debug builds and test APKs
+// (assembleRelease with this flag) are "Brush Dev" on brush-away-dev, with
+// their own package ID so they sit beside the real app. Everything else,
+// the Play bundle included, is Brush on brush-away.
+def devFirebaseConfig = file("google-services-dev.json")
+def prodFirebaseConfig = file("google-services-prod.json")
 def hasReleaseSigningConfig = [
     releaseStoreFilePath,
     releaseStorePassword,
@@ -55,6 +61,11 @@ def requiresConfiguredReleaseSigning = { task ->
 }
 
 gradle.taskGraph.whenReady { taskGraph ->
+    if (allowDebugReleaseSigning && taskGraph.allTasks.any { it.path == ":app:bundleRelease" }) {
+        throw new GradleException(
+            "A test build is never a Play bundle: run bundleRelease without BRUSH_ALLOW_DEBUG_RELEASE_SIGNING."
+        )
+    }
     if (!hasReleaseSigningConfig &&
         !allowDebugReleaseSigning &&
         taskGraph.allTasks.any(requiresConfiguredReleaseSigning)) {
@@ -195,6 +206,7 @@ android {
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1
         versionName packageJson.version
+        manifestPlaceholders.appLabel = "@string/app_name"
     }
     signingConfigs {
         debug {
@@ -215,17 +227,31 @@ android {
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
+            applicationIdSuffix ".dev"
+            manifestPlaceholders.appLabel = "Brush Dev"
         }
         release {
-            if (hasReleaseSigningConfig) {
-                signingConfig signingConfigs.release
-            } else if (allowDebugReleaseSigning) {
+            // The debug key even when the Play key is on this machine.
+            if (allowDebugReleaseSigning) {
                 signingConfig signingConfigs.debug
+                applicationIdSuffix ".dev"
+                manifestPlaceholders.appLabel = "Brush Dev"
+            } else if (hasReleaseSigningConfig) {
+                signingConfig signingConfigs.release
             }
             minifyEnabled enableMinificationInReleaseBuilds
             shrinkResources enableMinificationInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
+    }
+}
+
+// After the plugin has made its tasks, or its own file choice would win. A wrong
+// pairing cannot ship: the plugin fails when the file lacks the build's package ID.
+afterEvaluate {
+    tasks.names.findAll { it ==~ /process.+GoogleServices/ }.each { name ->
+        def config = name.contains("Release") && !allowDebugReleaseSigning ? prodFirebaseConfig : devFirebaseConfig
+        tasks.named(name).configure { googleServicesJsonFiles.set([config]) }
     }
 }
 

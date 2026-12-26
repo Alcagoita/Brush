@@ -17,6 +17,7 @@ import { noticeRef, prepareNotice } from './friendNotices';
 import { arrivedNoticeId, planUnlink, shareRef, taskRef, taskRequestRef, type Share } from './friendTasks';
 import { enforceUserRateLimit } from './rateLimit';
 import { awardOnce } from './rewards';
+import { ENFORCE_APP_CHECK } from './appCheck';
 
 type Firestore = admin.firestore.Firestore;
 type Transaction = admin.firestore.Transaction;
@@ -458,7 +459,7 @@ const ACTIONS = {
 
 export const friends = onCall(
   // KAN-624: only our real app (App Check), like the other functions.
-  { enforceAppCheck: true, maxInstances: 10 },
+  { enforceAppCheck: ENFORCE_APP_CHECK, maxInstances: 10 },
   async request => {
     const uid = request.auth?.uid;
     if (!uid) { throw new HttpsError('unauthenticated', 'Authentication required.'); }

@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "com.brush",
-      "googleServicesFile": "./android/app/google-services.json"
+      "googleServicesFile": "./android/app/google-services-prod.json"
     },
     "plugins": [
       "expo-build-properties",
