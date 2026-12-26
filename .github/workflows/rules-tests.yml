@@ -43,6 +43,10 @@ jobs:
           java-version: '17'
       - name: Install
         run: npm ci --no-audit --no-fund && npm ci --prefix functions --no-audit --no-fund
+      # KAN-549. The tests only check the files they import.
+      - name: Type check the Cloud Functions (tsc)
+        run: npx tsc --noEmit
+        working-directory: functions
       - name: Rules and Cloud Functions on the emulators
         run: npm run test:rules
         env:
