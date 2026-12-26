@@ -91,7 +91,11 @@ Setup of the GitHub deploys, for each project:
    variables**: the reviewer is the approval.
 2. **Google Cloud**: a deploy service account, and a Workload Identity Federation
    provider for `https://token.actions.githubusercontent.com` that lets in only the
-   subject `repo:Alcagoita/Brush:environment:development` (or `:production`).
+   subject `repo:Alcagoita/Brush:environment:development` (or `:production`). Give that
+   subject **Workload Identity User** on the service account, or it cannot act as it.
+   The account itself needs, on its project: Firebase Admin, Cloud Functions Admin,
+   Service Account User, Secret Manager Viewer, Cloud Scheduler Admin and Artifact
+   Registry Administrator. If a deploy is refused, its error names the missing role.
 3. **Two variables in that GitHub environment** (not in the repository):
    `GCP_WORKLOAD_IDENTITY_PROVIDER` and `GCP_DEPLOY_SERVICE_ACCOUNT`.
 

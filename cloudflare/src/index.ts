@@ -676,6 +676,8 @@ interface Caller {
 
 /** KAN-624 — the request header carrying the app's Firebase App Check token. */
 const APP_CHECK_HEADER = 'X-Firebase-AppCheck';
+/** KAN-645 — set by the test project's functions (functions/src/cloudflarePoi.ts). It only ever takes rights away. */
+const LOOKUP_ONLY_HEADER = 'X-Brush-Lookup-Only';
 
 /**
  * Two accepted credentials, in priority order:
@@ -719,7 +721,8 @@ async function authenticate(request: Request, env: Env): Promise<Caller | Respon
   if (request.headers.get('X-Api-Key') !== env.API_KEY) {
     return json({ error: 'unauthorized' }, 401);
   }
-  return { uid: null };
+  // KAN-645 — the test project's own functions call with the key, and say so.
+  return { uid: null, test: request.headers.get(LOOKUP_ONLY_HEADER) === '1' };
 }
 
 /**
@@ -4398,7 +4401,7 @@ const worker = {
         timings.candidateCounts,
         timings.resultCount,
       );
-      if (place?.status !== 'mapped') {
+      if (place?.status !== 'mapped' && !caller.test) {
         // Never waited for, and never allowed to fail the search.
         ctx?.waitUntil(startTownInImportedArea(env, ctx, lat, lng).catch(error => {
           return reportFailure(env, 'Starting a town in an imported area', error);

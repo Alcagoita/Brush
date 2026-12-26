@@ -128,6 +128,25 @@ describe('a sign-in from the test project (KAN-645)', () => {
     expect((await worker.fetch(coverageRequest(headers), makeEnv())).status).toBe(401);
   });
 
+  it.each([
+    ['a test sign-in', { Authorization: 'Bearer test.token' }, 0],
+    ["the test project's functions", { 'X-Api-Key': API_KEY, 'X-Brush-Lookup-Only': '1' }, 0],
+    ['our own key', { 'X-Api-Key': API_KEY }, 1],
+  ])('a nearby search in an imported area, from %s', async (_who, auth, starts) => {
+    mockVerify.mockImplementation(testToken);
+    const waitUntil = vi.fn();
+    const response = await worker.fetch(
+      new Request('https://poi-api.brushaway.app/poi/nearby', {
+        method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' } as Record<string, string>,
+        body: JSON.stringify({ lat: 38.7, lng: -9.1, radius: 200, requests: [{ key: 'cafe', type: 'cafe' }], limitPerRequest: 20 }),
+      }),
+      makeEnv({ FIREBASE_TEST_PROJECT_ID: 'brush-away-dev', AREA_IMPORT: 'on' }),
+      { waitUntil } as unknown as ExecutionContext,
+    );
+    expect(response.status).toBe(200);
+    expect(waitUntil).toHaveBeenCalledTimes(starts);
+  });
+
   it('starts no town and asks Google nothing', async () => {
     mockVerify.mockImplementation(testToken);
     const resolve = vi.fn();
