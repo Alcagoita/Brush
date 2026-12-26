@@ -172,7 +172,7 @@ describe('DayLine', () => {
   it('open: title in text, circle empty, no stroke', () => {
     render(<DayLine title="Pastéis de nata" />);
     expect(StyleSheet.flatten(screen.getByText('Pastéis de nata').props.style).color).toBe(lightPalette.text);
-    expect(StyleSheet.flatten(screen.getByTestId('day-line-circle').props.style).backgroundColor).toBeUndefined();
+    expect(screen.queryByTestId('brush-dab')).toBeNull();
     expect(screen.queryByTestId('day-line-stroke')).toBeNull();
   });
 
@@ -181,11 +181,11 @@ describe('DayLine', () => {
     const title = StyleSheet.flatten(screen.getByText('Pastéis de nata').props.style);
     expect(title.color).toBe(lightPalette.muted);
     expect(title.textDecorationLine).toBeUndefined();
-    // The stroke is drawn once the title has a width.
-    expect(screen.UNSAFE_queryByType(Svg)).toBeNull();
+    // The stroke is drawn once the title has a width; the circle's dab at once.
+    expect(screen.UNSAFE_getAllByType(Svg)).toHaveLength(1);
     fireEvent(screen.getByText('Pastéis de nata'), 'layout', { nativeEvent: { layout: { width: 120 } } });
-    expect(screen.UNSAFE_getByType(Svg).props.width).toBe(120);
-    expect(StyleSheet.flatten(screen.getByTestId('day-line-circle').props.style).backgroundColor).toBe(lightPalette.faint);
+    expect(screen.UNSAFE_getAllByType(Svg).map(svg => svg.props.width)).toContain(120);
+    expect(screen.getByTestId('brush-dab')).toBeTruthy();
   });
 
   it('renders the sub-line only when given', () => {

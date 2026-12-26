@@ -47,6 +47,11 @@ jest.mock('../../src/services/takeMeThere', () => ({
   getPlacePillA11yLabel:   (poi: string, closed: boolean) => (closed ? `Closed ${poi}` : `Far ${poi}`),
 }));
 
+jest.mock('../../src/components/BrushCircle', () => {
+  const { View } = require('react-native');
+  return { __esModule: true, default: ({ done }: { done: boolean }) => <View testID={done ? 'circle-done' : 'circle-open'} /> };
+});
+
 // BrushStroke is mocked with a testID so tests can assert presence/absence
 // and verify the width prop received. The real SVG component cannot render
 // in the Jest/JSDOM environment.

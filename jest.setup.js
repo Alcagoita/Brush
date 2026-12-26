@@ -156,3 +156,6 @@ jest.mock('@react-native-community/netinfo', () =>
 jest.mock('expo-application', () => ({
   getAndroidId: jest.fn(() => '9774d56d682e549c'),
 }));
+
+// KAN-640 — native module; the library ships its own Jest setup.
+require('react-native-gesture-handler/jestSetup');
