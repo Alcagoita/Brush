@@ -67,5 +67,8 @@ jobs:
         env:
           TARGET: ${{ github.ref_name == 'main' && 'prod' || 'dev' }}
         run: |
+          set -o pipefail
           firebase deploy --project "$TARGET" --only firestore,storage,functions --non-interactive \
-            $([ "$TARGET" = dev ] && echo --force)
+            $([ "$TARGET" = dev ] && echo --force) | tee deploy.log
+          # The tool has stopped halfway and still exited 0. Only this line means it finished.
+          grep -q 'Deploy complete!' deploy.log || { echo '::error::The deploy did not finish.'; exit 1; }
