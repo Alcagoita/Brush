@@ -22,12 +22,20 @@ jest.mock('../../src/theme', () => ({
 // the paint can be looked at mid-way.
 const mockEndings: Array<() => void> = [];
 const mockTimings: number[] = [];
+let mockWrites = 0;
 jest.mock('react-native-reanimated', () => {
   const { useRef } = require('react');
   const Reanimated = require('react-native-reanimated/mock');
   return {
     ...Reanimated,
-    useSharedValue: (value: unknown) => useRef({ value }).current,
+    useSharedValue: (initial: unknown) => {
+      const ref = useRef(null);
+      if (!ref.current) {
+        let held = initial;
+        ref.current = { get value() { return held; }, set value(next) { mockWrites += 1; held = next; } };
+      }
+      return ref.current;
+    },
     withTiming: (to: number, _config: unknown, ended?: (finished: boolean) => void) => {
       mockTimings.push(to);
       if (ended) { mockEndings.push(() => ended(true)); }
@@ -136,6 +144,36 @@ describe('TaskRow — swipe to brush (KAN-640)', () => {
     expect(config.failOffsetYStart).toBe(-config.failOffsetYEnd);
     expect(config.failOffsetXStart).toBeLessThan(0);
     expect(config.activeOffsetXStart).toBeUndefined();
+  });
+
+  it('ends the swipe when a second finger comes down', () => {
+    show();
+    const { config } = getByGestureTestId('brush-swipe-t1') as unknown as { config: Record<string, number> };
+    expect(config.maxPointers).toBe(1);
+  });
+
+  it('paint that has gone back is not written again, so a new swipe keeps its own', () => {
+    show();
+    swipe(ROW * 0.2);
+    const before = mockWrites;
+    paintEnds();
+    expect(mockWrites).toBe(before);
+  });
+
+  it('a late answer about reduced motion does not play the wash over a later swipe', async () => {
+    let answer: (reduced: boolean) => void = () => {};
+    jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockReturnValue(new Promise(resolve => { answer = resolve; }));
+    const view = show();
+    const to = (done: boolean) => act(async () => {
+      view.rerender(<TaskRow task={{ ...TASK, done }} onToggle={onToggle} onPress={onPress} />);
+    });
+    await to(true);
+    await to(false);
+    swipe(ROW * 0.5);
+    await to(true);
+    const before = mockTimings.length;
+    await act(async () => { answer(false); });
+    expect(mockTimings).toHaveLength(before);
   });
 
   it('is off on a brushed task; the circle still undoes it', () => {

@@ -82,8 +82,10 @@ export function useBrushPaint({ done, onSwiped, testID }: BrushPaintOptions) {
     // Swiped: the paint is already going on from the finger.
     if (swipedRef.current) { return; }
     stroke.value = withTiming(1, { duration: STROKE_MS, easing: Easing.bezier(0.25, 0.1, 0.25, 1) });
+    // Undone before the answer below came: it belongs to a brush that is gone.
+    let gone = false;
     const sweep = () => {
-      if (!doneRef.current) { return; }
+      if (gone) { return; }
       setPainting(true);
       wash.value = 0;
       wash.value = withTiming(1, { duration: WASH_MS, easing: Easing.bezier(0.4, 0, 0.2, 1) }, finished => {
@@ -94,6 +96,7 @@ export function useBrushPaint({ done, onSwiped, testID }: BrushPaintOptions) {
       .then(reduced => { if (!reduced) { sweep(); } })
       // Without an answer, the paint plays.
       .catch(sweep);
+    return () => { gone = true; };
   }, [done, settle, stroke, wash]);
 
   const swiped = useCallback(() => {
@@ -105,6 +108,8 @@ export function useBrushPaint({ done, onSwiped, testID }: BrushPaintOptions) {
   const swipe = useMemo(() => {
     const pan = Gesture.Pan()
       .enabled(!done)
+      // A second finger moves e.x without anything being swiped: it ends the swipe.
+      .maxPointers(1)
       .activeOffsetX(SIDEWAYS_START)
       .failOffsetX(-SCROLL_START)
       .failOffsetY([-SCROLL_START, SCROLL_START])
@@ -118,19 +123,21 @@ export function useBrushPaint({ done, onSwiped, testID }: BrushPaintOptions) {
       // Also called, with success false, when the system takes the touch away.
       .onEnd((e, success) => {
         const farEnough = rowWidth.value > 0 && (e.x - touchStart.value) / rowWidth.value >= BRUSH_SWIPE_PART;
-        const atRest = (finished?: boolean) => {
-          'worklet';
-          if (finished) { runOnJS(settle)(); }
-        };
         const easing = Easing.out(Easing.quad);
         if (success && farEnough) {
           runOnJS(swiped)();
           // On from the finger, never from the start again.
           stroke.value = withTiming(1, { duration: STROKE_MS * (1 - stroke.value), easing });
-          wash.value = withTiming(1, { duration: WASH_MS * (1 - wash.value), easing }, atRest);
+          wash.value = withTiming(1, { duration: WASH_MS * (1 - wash.value), easing }, finished => {
+            if (finished) { runOnJS(settle)(); }
+          });
         } else {
           stroke.value = withTiming(0, { duration: PUT_BACK_MS, easing });
-          wash.value = withTiming(0, { duration: PUT_BACK_MS, easing }, atRest);
+          wash.value = withTiming(0, { duration: PUT_BACK_MS, easing }, finished => {
+            // The paint is back at 0 already. Writing it again from JavaScript
+            // could wipe a new swipe that has just begun.
+            if (finished) { runOnJS(setPainting)(false); }
+          });
         }
       });
     return testID ? pan.withTestId(testID) : pan;
