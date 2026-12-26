@@ -13,8 +13,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import {
-  requestLocationPermission, startTracking, stopTracking, pauseTrackingOffScreen, setTrackingBatterySaver,
+  startTracking, stopTracking, pauseTrackingOffScreen, setTrackingBatterySaver,
 } from '../../services/geolocation';
+import { checkLocationAllowed, useLocationAccess } from '../../services/locationAccess';
 import { useBatterySaverActive, watchPower } from '../../services/battery';
 import {
   runProximitySearch,
@@ -76,7 +77,9 @@ export function useProximityEngine(
   tasks: Task[],
   latestTasksRef: React.RefObject<Task[]>,
 ): ProximityEngine {
-  const [permissionGranted, setPermissionGranted] = useState(false);
+  // KAN-641: only checked here, never asked.
+  const { allowed } = useLocationAccess();
+  const permissionGranted = allowed === true;
   const permissionGrantedRef = useRef(false);
   useEffect(() => { permissionGrantedRef.current = permissionGranted; }, [permissionGranted]);
 
@@ -91,7 +94,7 @@ export function useProximityEngine(
   useEffect(() => { uidRef.current = uid; }, [uid]);
 
   // ── Nearby-list readiness (see ProximityEngine.nearbyReady doc) ────────────
-  const [permissionChecked, setPermissionChecked] = useState(DEBUG_DISABLE_BACKGROUND);
+  const permissionChecked = DEBUG_DISABLE_BACKGROUND || allowed != null;
   const [hasCompletedScan,  setHasCompletedScan]  = useState(false);
 
 
@@ -138,27 +141,19 @@ export function useProximityEngine(
                 setLocationUnavailable(true);
               });
           }
-        } else {
-          // Re-check in case the user granted permission in Settings while away.
-          requestLocationPermission()
-            .then(status => { if (status === 'granted') { setPermissionGranted(true); } })
-            .catch(err => reportHandledError('[useTodayScreen] location permission error', err));
         }
+        // The user may come from the phone's settings.
+        void checkLocationAllowed();
       }
     });
     return () => sub.remove();
   }, [latestTasksRef]);
 
-  // ── Location permission (KAN-53) ──────────────────────────────────────────
+  // ── Location permission (KAN-53, KAN-641) ─────────────────────────────────
 
   useEffect(() => {
     if (DEBUG_DISABLE_BACKGROUND) { return; }
-    if (!uid) { return; }
-    requestLocationPermission().then(status => {
-      if (status === 'granted') { setPermissionGranted(true); }
-    }).catch(err => {
-      reportHandledError('[useTodayScreen] location permission error', err);
-    }).finally(() => setPermissionChecked(true));
+    if (uid) { void checkLocationAllowed(); }
   }, [uid]);
 
   // ── Place context + trip planner taps (KAN-242) ───────────────────────────

@@ -46,8 +46,8 @@ describe('Toast', () => {
 
   it('renders the message when the store is set', () => {
     render(<Toast />);
-    act(() => { useToastStore.getState().showToast("Got it — I'll keep an eye out."); });
-    expect(screen.getByText("Got it — I'll keep an eye out.")).toBeTruthy();
+    act(() => { useToastStore.getState().showToast("Got it. I'll keep an eye out."); });
+    expect(screen.getByText("Got it. I'll keep an eye out.")).toBeTruthy();
   });
 
   it('announces the message for screen readers', () => {

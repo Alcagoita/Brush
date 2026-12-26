@@ -65,7 +65,7 @@ export default function AppDialogHost() {
     return <FullWindowOverlay>{content}</FullWindowOverlay>;
   }
   return (
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={dismissDialog}>
+    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={() => { dismissDialog(); dialog.onDismiss?.(); }}>
       {content}
     </Modal>
   );

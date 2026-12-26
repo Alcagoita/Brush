@@ -56,7 +56,7 @@ import SheetTabs, { SHEET_TABS_ROW_HEIGHT, type SheetTab } from './SheetTabs';
 import type { AddSheetTab } from '../store/newTaskSheetStore';
 import { navigateTo } from '../navigation/navigationRef';
 import { COPY } from '../constants/copy';
-import { useToastStore } from '../store/toastStore';
+import { confirmTaskAdded } from '../services/taskAdded';
 import RotatingTitlePlaceholder from './RotatingTitlePlaceholder';
 import { localPoiLabel } from '../services/poiTypeCache';
 import FoodTypeSelector from './FoodTypeSelector';
@@ -617,10 +617,10 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
           }
         }
 
-        useToastStore.getState().showToast(COPY.newTaskSheet.confirmToast);
         // Close (store flips visible → effect animates out + resets the form).
         onCloseRef.current();
         onTaskAddedRef.current?.();
+        void confirmTaskAdded(true);
       } catch (err) {
         reportHandledError('[NewTaskSheet] addTask failed', err);
         setSubmitting(false);

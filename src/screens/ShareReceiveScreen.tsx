@@ -41,6 +41,7 @@ import { poiCatalogLabel, type PoiType } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { COPY } from '../constants/copy';
 import { reportHandledError } from '../services/crashlytics';
+import { askLocationAfterTask } from '../services/locationAccess';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -224,6 +225,7 @@ export default function ShareReceiveScreen() {
 
       // Navigate to Today; this also works as "close" if launched fresh from a share.
       navigation.navigate('Today' as never);
+      void askLocationAfterTask(!!poi);
     } catch (err) {
       reportHandledError('[ShareReceiveScreen] addTask error:', err);
     } finally {

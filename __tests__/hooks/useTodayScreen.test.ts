@@ -135,11 +135,16 @@ jest.mock('../../src/services/datedTaskHandoff', () => ({
   refreshDatedTaskHandoff: (...args: unknown[]) => mockRefreshDatedTaskHandoff(...args),
 }));
 
+const mockCheckLocation = jest.fn().mockResolvedValue(true);
+jest.mock('../../src/services/locationAccess', () => ({
+  checkLocationAllowed: () => mockCheckLocation(),
+  useLocationAccess: () => ({ allowed: true, asking: false }),
+}));
+
 const mockSetTrackingAccuracy = jest.fn();
 jest.mock('../../src/services/geolocation', () => ({
   setTrackingKeptInBackground: jest.fn(),
   pauseTrackingOffScreen: jest.fn(),
-  requestLocationPermission: jest.fn().mockResolvedValue('granted'),
   // KAN-301 — useProximityEngine seeds the Lantern's position with one
   // low-accuracy fix on permission grant. Mocked so it resolves cleanly.
   getPositionLowAccuracy:    jest.fn().mockResolvedValue({ lat: 0, lng: 0 }),
@@ -187,6 +192,7 @@ jest.mock('../../src/services/maps', () => ({
 
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 
+import { AppState } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
 import { tellBrushedFromNotification } from '../../src/services/brushSignal';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
@@ -293,6 +299,18 @@ describe('useTodayScreen — what friends sent (KAN-505, KAN-650)', () => {
     expect(result.current.inboxCount).toBe(0);
     expect(result.current.tasks).toEqual([TASK]);
     expect(result.current.error).toBeNull();
+  });
+});
+
+describe('useTodayScreen — location (KAN-641)', () => {
+  it('checks it on opening and on coming back, never more', async () => {
+    renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    expect(mockCheckLocation).toHaveBeenCalledTimes(1);
+
+    const listeners = (AppState.addEventListener as jest.Mock).mock.calls.map(([, listener]) => listener);
+    await act(async () => { listeners.forEach(l => l('background')); listeners.forEach(l => l('active')); });
+    expect(mockCheckLocation).toHaveBeenCalledTimes(2);
   });
 });
 

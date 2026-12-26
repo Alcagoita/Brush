@@ -9,6 +9,7 @@
  *
  * Proximity works while the app is alive (foreground + backgrounded), stops on kill.
  * No background location permission needed — matches the Google Maps model (KAN-209).
+ * Checking and asking for the permission is services/locationAccess.ts.
  *
  * KAN-637 — two sources, never both. On Android with Nearby nudges on, a
  * location service keeps looking when the app leaves the screen; it needs only
@@ -17,8 +18,7 @@
  */
 
 import * as Location from 'expo-location';
-import { Linking, Platform } from 'react-native';
-import { showDialog } from './dialog';
+import { Platform } from 'react-native';
 import { COPY } from '../constants/copy';
 import { formatClockTime } from '../utils/date';
 import { reportHandledError } from './crashlytics';
@@ -37,48 +37,6 @@ export interface Coordinates {
 /** A returned promise is waited for off screen, so the work it starts can finish. */
 export type LocationCallback = (coords: Coordinates) => unknown;
 export type LocationErrorCallback = (error: Error) => void;
-
-export type PermissionStatus = 'granted' | 'denied' | 'blocked' | 'unavailable';
-
-// ─── Permission helpers ───────────────────────────────────────────────────────
-
-/**
- * Checks and requests foreground location permission ("While using the app").
- *
- * Returns:
- *   'granted'     — foreground location granted
- *   'denied'      — user denied; can ask again
- *   'blocked'     — permanently denied; user must open Settings
- *   'unavailable' — device does not support location
- */
-export async function requestLocationPermission(): Promise<PermissionStatus> {
-  try {
-    const { status, canAskAgain } = await Location.requestForegroundPermissionsAsync();
-
-    if (status === 'granted') return 'granted';
-
-    if (status === 'denied' && !canAskAgain) {
-      showBlockedAlert();
-      return 'blocked';
-    }
-
-    return 'denied';
-  } catch (err) {
-    reportHandledError('[geolocation] asking for permission failed', err);
-    return 'unavailable';
-  }
-}
-
-function showBlockedAlert(): void {
-  showDialog({
-    title: COPY.locationBlocked.title,
-    body: COPY.locationBlocked.body,
-    actions: [
-      { label: COPY.locationBlocked.notNow },
-      { label: COPY.locationBlocked.openSettings, kind: 'primary', onPress: () => Linking.openSettings() },
-    ],
-  });
-}
 
 // ─── Adaptive accuracy (KAN-55) ───────────────────────────────────────────────
 

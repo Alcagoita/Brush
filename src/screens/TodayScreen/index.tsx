@@ -35,7 +35,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { BellIcon, ChevronRightIcon, CloseIcon, NavigateIcon, PlusIcon, SuitcaseIcon, UsersIcon } from '../../components/AppIcon';
+import { BellIcon, ChevronRightIcon, CloseIcon, NavigateIcon, PinIcon, PlusIcon, SuitcaseIcon, UsersIcon } from '../../components/AppIcon';
 import ScrRotatingNudge from '../../components/ScrRotatingNudge';
 import Animated from 'react-native-reanimated';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -64,6 +64,7 @@ import { useOutingDay } from '../../hooks/useOutingDay';
 import { useTripOffer } from '../../hooks/useTripOffer';
 import { useClusterRow } from '../../hooks/useClusterRow';
 import { useNotificationRow } from '../../hooks/useNotificationRow';
+import { useLocationRow } from '../../hooks/useLocationRow';
 import ClusterRow from '../../components/ClusterRow';
 import { clusterRowCoversFooter } from '../../services/clusterRow';
 import QuietRow from '../../components/QuietRow';
@@ -282,8 +283,12 @@ export default function TodayScreen() {
   const friendRow = useMemo(() => sharedInboxRow(requests), [requests, language]);
   const openSharedInbox = useCallback(() => navigation.navigate('SharedTaskInbox'), [navigation]);
 
-  // KAN-524 — far from home, outside a centre: "On a trip?" Second in the slot,
-  // right after the friend row. Its three answers go to the trip planner, which
+  // KAN-641 — location is off, and an open task has a place.
+  const hasPlaceTask = tasks.some(t => !t.done && t.kind !== 'birthday' && !!t.poi);
+  const locationRow = useLocationRow({ uid, hasPlaceTask });
+
+  // KAN-524 — far from home, outside a centre: "On a trip?" In the slot
+  // right after the friend and location rows. Its three answers go to the trip planner, which
   // begins at the step the answer decides with this place already filled in.
   const startTripPlanner = useCallback(
     (params: { prefillStartDate: string; start: TripPlannerStart }) => navigation.push('TripPlanner', params),
@@ -300,13 +305,14 @@ export default function TodayScreen() {
     firstSession: !firstSession.known || firstSession.isFirstSession,
     // Go out has the day: the two never ask at once.
     dayOutToday: outingDay.hasDayToday,
-    slotFree: quietSlotFreeFor('tripOffer', friendRow ? [{ kind: 'friend' }] : []),
+    slotFree: quietSlotFreeFor('tripOffer', [friendRow ? { kind: 'friend' } : null, locationRow ? { kind: 'location' } : null]),
     startPlanner: startTripPlanner,
   });
 
   // KAN-532 — the memory of a day nobody set up.
   const upperRows: QuietRowCandidate[] = [];
   if (friendRow) { upperRows.push({ kind: 'friend' }); }
+  if (locationRow) { upperRows.push({ kind: 'location' }); }
   if (tripOffer) { upperRows.push({ kind: 'tripOffer' }); }
   if (comingUp) { upperRows.push({ kind: 'comingUp' }); }
   if (unplanned.row) { upperRows.push({ kind: 'unplannedDay' }); }
@@ -376,7 +382,7 @@ export default function TodayScreen() {
     firstSession,
     today: currentDay,
     locationAllowed: permissionGranted,
-    hasPlaceTask: tasks.some(t => !t.done && t.kind !== 'birthday' && !!t.poi),
+    hasPlaceTask,
   });
   const quietKind = pickQuietRow<QuietRowCandidate>([
     ...upperRows,
@@ -444,6 +450,29 @@ export default function TodayScreen() {
     </FadeIn>
   // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
   ) : null), [quietKind, comingUp, tripSoon, palette, openTrips, language]);
+  const locationRowView = useMemo(() => (quietKind === 'location' && locationRow ? (
+    <FadeIn key="location-row">
+      <QuietRow
+        testID="location-row"
+        icon={<PinIcon color={palette.muted} size={16} />}
+        title={COPY.locationRow.title}
+        subtitle={COPY.locationRow.subtitle}
+        action={(
+          <Pressable
+            testID="location-row-dismiss"
+            style={styles.rowAction}
+            onPress={locationRow.hide}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.locationRow.dismissA11y}>
+            <CloseIcon color={palette.faint} size={14} />
+          </Pressable>
+        )}
+        a11yLabel={`${COPY.locationRow.title}. ${COPY.locationRow.subtitle}`}
+        onPress={locationRow.turnOn}
+      />
+    </FadeIn>
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
+  ) : null), [quietKind, locationRow, palette, language]);
   const notificationRowView = useMemo(() => (quietKind === 'notifications' && notificationRow ? (
     <FadeIn key="notification-row">
       <QuietRow
@@ -615,6 +644,8 @@ export default function TodayScreen() {
 
       {/* ── A friend brushed a to-do your way (KAN-505) ── */}
       {friendRowView}
+      {/* ── "I can't see where you are" (KAN-641) ── */}
+      {locationRowView}
       {/* ── Far from home: "On a trip?" (KAN-524) ── */}
       {tripOfferView}
       {/* ── The days before a day out (KAN-530) — one quiet row ── */}
@@ -712,7 +743,7 @@ export default function TodayScreen() {
     dayId, outingDay.day, outingDay.today, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
     outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
-    upcomingRow, openUpcoming, quietKind, friendRowView, tripOfferView, comingUp, tripRowView,
+    upcomingRow, openUpcoming, quietKind, friendRowView, locationRowView, tripOfferView, comingUp, tripRowView,
     unplannedRow, openUnplanned, notificationRowView, clusterRow, coords,
     wantedToday, renderTask, showWanted,
   ]);

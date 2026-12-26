@@ -10,15 +10,12 @@ const mockGetCurrentPositionAsync = jest.fn();
 const mockGetForegroundPermissionsAsync = jest.fn();
 const mockWatchPositionAsync = jest.fn().mockResolvedValue({ remove: jest.fn() });
 
-const mockRequestForegroundPermissionsAsync = jest.fn();
-
 jest.mock('expo-location', () => ({
   Accuracy: {
     High:     4,
     Balanced: 3,
     Low:      2,
   },
-  requestForegroundPermissionsAsync:  (...args: unknown[]) => mockRequestForegroundPermissionsAsync(...args),
   getForegroundPermissionsAsync:      (...args: unknown[]) => mockGetForegroundPermissionsAsync(...args),
   requestBackgroundPermissionsAsync:  jest.fn(),
   watchPositionAsync:                 (...args: unknown[]) => mockWatchPositionAsync(...args),
@@ -26,18 +23,14 @@ jest.mock('expo-location', () => ({
 }));
 
 jest.mock('react-native', () => ({
-  Linking: { openSettings: jest.fn() },
   Platform: { OS: 'android' },
 }));
 
 import { Accuracy } from 'expo-location';
 import {
-  getCurrentPositionIfPermitted, getPositionLowAccuracy, requestLocationPermission,
+  getCurrentPositionIfPermitted, getPositionLowAccuracy,
   setTrackingAccuracy, setTrackingBatterySaver, startTracking, stopTracking,
 } from '../../src/services/geolocation';
-import { Linking } from 'react-native';
-import * as dialog from '../../src/services/dialog';
-import { COPY } from '../../src/constants/copy';
 
 const makePosition = (lat: number, lng: number) => ({
   coords: { latitude: lat, longitude: lng, accuracy: 20 },
@@ -157,20 +150,5 @@ describe('battery saver watcher', () => {
     setTrackingAccuracy('fine');
 
     expect(mockWatchPositionAsync).not.toHaveBeenCalled();
-  });
-});
-
-describe('requestLocationPermission — blocked (KAN-558)', () => {
-  it('asks in the app\'s own dialog and opens Settings from it', async () => {
-    mockRequestForegroundPermissionsAsync.mockResolvedValueOnce({ status: 'denied', canAskAgain: false });
-    const showDialog = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
-
-    await expect(requestLocationPermission()).resolves.toBe('blocked');
-
-    const spec = showDialog.mock.calls[0][0];
-    expect(spec.title).toBe(COPY.locationBlocked.title);
-    spec.actions.find(a => a.label === COPY.locationBlocked.openSettings)?.onPress?.();
-    expect(Linking.openSettings).toHaveBeenCalled();
-    showDialog.mockRestore();
   });
 });

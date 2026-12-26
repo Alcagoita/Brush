@@ -39,6 +39,7 @@ import {
 import { setBatterySaverEnabled } from '../services/battery';
 import { logout } from '../services/auth';
 import { logTap } from '../services/analytics';
+import { turnOnLocation, useLocationAccess } from '../services/locationAccess';
 import {
   BatteryIcon,
   BellIcon,
@@ -395,6 +396,7 @@ export default function SettingsScreen() {
 
   const uid = getAuth().currentUser?.uid ?? '';
 
+  const locationOff = useLocationAccess().allowed === false;
   const [lowBatteryPause, setLowBatteryPause] = useState(false);
   const [wifiOnlyDownloads, setWifiOnlyDownloadsState] = useState(false);
 
@@ -624,6 +626,16 @@ export default function SettingsScreen() {
 
         {/* LOCATION & BATTERY */}
         <Section title={COPY.settings.sectionLocationBattery}>
+          {/* KAN-641 — the way back once Today's row was hidden. */}
+          {locationOff && (
+            <SettingsRow
+              Icon={PinIcon}
+              label={COPY.locationRow.title}
+              sublabel={COPY.locationRow.subtitle}
+              onPress={() => { void turnOnLocation(); }}
+              accessibilityLabel={`${COPY.locationRow.title}. ${COPY.locationRow.subtitle}`}
+            />
+          )}
           <SettingsRow
             Icon={HomeIcon}
             label={COPY.home.settingsRowLabel}

@@ -390,7 +390,7 @@ function AppShell() {
             // New user (or user without a username) — collect it before entering the app.
             <UsernameSetupScreen onComplete={() => setHasUsername(true)} />
           ) : !onboardingDone ? (
-            // First-run: guided onboarding before landing on Today (KAN-140).
+            // First run: a practice before landing on Today (KAN-641).
             <OnboardingScreen
               uid={displayUser.uid}
               onComplete={() => setOnboardingDone(true)}

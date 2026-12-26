@@ -61,6 +61,7 @@ jest.mock('expo-sqlite', () => ({
   })),
 }));
 jest.mock('../../src/services/habitatCache');
+jest.mock('../../src/services/locationAccess', () => ({ askLocationAfterTask: jest.fn().mockResolvedValue(true) }));
 jest.mock('../../src/services/poiLlm', () => ({
   inferPoiForQuickAdd: jest.fn().mockResolvedValue(null),
   learnFromClassification: jest.fn(),

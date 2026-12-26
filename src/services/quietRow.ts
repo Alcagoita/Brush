@@ -5,6 +5,7 @@
  *
  * The order, highest first (KAN-504, owner 2026-12-08):
  *   friend         — a friend brushed something your way (KAN-505)
+ *   location       — "I can't see where you are" (KAN-641)
  *   tripOffer      — far from home, "On a trip?" (KAN-524)
  *   comingUp       — the days before a day out (KAN-530) or a trip (KAN-507)
  *   unplannedDay   — the memory of a day nobody set up (KAN-532)
@@ -14,7 +15,7 @@
  */
 
 export const QUIET_ROW_ORDER = [
-  'friend', 'tripOffer', 'comingUp', 'unplannedDay', 'favourite', 'notifications', 'cluster',
+  'friend', 'location', 'tripOffer', 'comingUp', 'unplannedDay', 'favourite', 'notifications', 'cluster',
 ] as const;
 
 export type QuietRowKind = typeof QUIET_ROW_ORDER[number];

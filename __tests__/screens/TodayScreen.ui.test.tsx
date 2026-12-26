@@ -69,9 +69,12 @@ jest.mock('../../src/services/highAccuracy', () => ({
 }));
 // KAN-656 — the row's own conditions are tested with its hook.
 let mockNotificationRow: { accept: jest.Mock; decline: jest.Mock } | null = null;
+let mockLocationRow: { turnOn: jest.Mock; hide: jest.Mock } | null = null;
+jest.mock('../../src/hooks/useLocationRow', () => ({ useLocationRow: () => mockLocationRow }));
 jest.mock('../../src/hooks/useNotificationRow', () => ({
   useNotificationRow: () => ({ row: mockNotificationRow, off: false }),
 }));
+jest.mock('../../src/services/locationAccess', () => ({ askLocationAfterTask: jest.fn().mockResolvedValue(true) }));
 jest.mock('../../src/hooks/useTripTaskCleanup', () => ({ useTripTaskCleanup: jest.fn() }));
 jest.mock('../../src/hooks/useHighAccuracyUpkeep', () => ({ useHighAccuracyUpkeep: jest.fn() }));
 
@@ -221,6 +224,7 @@ jest.mock('../../src/components/TaskRow', () => {
 jest.mock('../../src/components/AppIcon', () => ({
   BellIcon:         () => null,
   CloseIcon:        () => null,
+  PinIcon:        () => null,
   ChevronRightIcon: () => null,
   NavigateIcon:     () => null,
   PlusIcon:         () => null,
@@ -873,5 +877,37 @@ describe('TodayScreen UI — KAN-509 the light calls', () => {
     mockLanternState = { kind: 'home' };
     render(<TodayScreen />);
     expect(lastLantern().callName).toBeNull();
+  });
+});
+
+describe('TodayScreen UI — KAN-641 "I can\'t see where you are"', () => {
+  beforeEach(() => {
+    mockMallCard = null;
+    mockOutingDay = EMPTY_DAY;
+    mockLocationRow = { turnOn: jest.fn(), hide: jest.fn() };
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, poi: 'supermarket', createdAt: {} }] };
+  });
+  afterEach(() => { mockLocationRow = null; });
+
+  it('turns location on from the row, and hides it from the ×', () => {
+    render(<TodayScreen />);
+    expect(screen.getByText("I can't see where you are")).toBeTruthy();
+    fireEvent.press(screen.getByTestId('location-row'));
+    expect(mockLocationRow!.turnOn).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByLabelText('Hide this'));
+    expect(mockLocationRow!.hide).toHaveBeenCalledTimes(1);
+  });
+
+  it('comes before a day out, and yields to a friend', () => {
+    mockOutingDay = { ...EMPTY_DAY, today: '2026-12-02', upcoming: { id: 'o-7', destination: 'Belém', centerLat: 38.69, centerLng: -9.2, date: '2026-12-05', createdAt: {} } };
+    const { unmount } = render(<TodayScreen />);
+    expect(screen.getByTestId('location-row')).toBeTruthy();
+    expect(screen.queryByTestId('day-card-row')).toBeNull();
+    unmount();
+
+    mockHookReturn = { ...mockHookReturn, inboxCount: 1, requests: [{ id: 'task_u1_a', type: 'task', from: 'u1', username: 'maya', photoURL: null, taskId: 'a', task: { title: 'Task a', category: 'errands' }, createdAt: { toMillis: () => 1 } }] };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('friend-row')).toBeTruthy();
+    expect(screen.queryByTestId('location-row')).toBeNull();
   });
 });

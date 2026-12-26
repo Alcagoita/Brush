@@ -106,7 +106,6 @@ jest.mock('../../src/services/geolocation', () => ({
   getPositionLowAccuracy:    (...args: unknown[]) => mockGetPosition(...args),
   // KAN-377 — consulted when a live fix fails, before the last search position.
   getLastKnownPosition:      (...args: unknown[]) => mockGetLastKnownPosition(...args),
-  requestLocationPermission: jest.fn().mockResolvedValue('granted'),
 }));
 
 jest.mock('../../src/services/notifications', () => ({
