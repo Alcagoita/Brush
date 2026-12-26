@@ -29,6 +29,12 @@ const mockRequestCoverage = cloudflareRequestCoverageProxy as jest.Mock;
 
 const LAT = 38.7223, LNG = -9.1393, RADIUS = 500;
 
+// An empty answer looks the town up in the background. Without this the lookup
+// was a real request, and its late reply was counted in a later test (KAN-577).
+beforeEach(() => {
+  global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ address: {} }) } as Response);
+});
+
 describe('searchNearbyPlaces — Brush API routing', () => {
   beforeEach(() => {
     jest.clearAllMocks();
@@ -217,7 +223,7 @@ describe('searchNearbyPlaces — KAN-355 zero check / coverage demand recording'
     global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => body } as Response);
   }
 
-  /** classifyLocation's fetch->json->then chain needs more than one microtask tick to settle after searchNearbyPlaces already returned. */
+  /** Everything the lookup waits for is mocked and already settled, so it is over before any timer fires. */
   async function flushZeroCheck() {
     await new Promise(resolve => setTimeout(resolve, 0));
   }
@@ -302,7 +308,8 @@ describe('searchNearbyPlaces — KAN-355 zero check / coverage demand recording'
     await searchNearbyPlaces(13.001, 13.001, ['cafe'], RADIUS); // same ~1km cell after rounding
     await flushZeroCheck();
 
-    expect(mockRequestCoverage).toHaveBeenCalledTimes(1);
+    // The coordinates name the culprit if a call from another test lands here.
+    expect(mockRequestCoverage.mock.calls).toEqual([[13.0, 13.0, []]]);
   });
 
   it('still resolves normally when the fire-and-forget coverage-request itself rejects', async () => {
