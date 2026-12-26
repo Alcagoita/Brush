@@ -2,14 +2,14 @@
  * eas-post-install.js
  *
  * Runs on EAS Build after `npm install`, before the native build.
- * Swaps Firebase SDK config files to match the build profile:
+ * iOS only: swaps the Firebase config file to match the build profile. Android
+ * picks its own (android/app/build.gradle, KAN-645).
  *
  *   production  → brush-away     (PROD Firebase project)
  *   dev/staging → brush-away-dev (DEV Firebase project — default committed state)
  *
- * The committed google-services.json / GoogleService-Info.plist already point
- * to brush-away-dev, so dev/staging builds are a no-op.
- * Production builds overwrite them with the -prod variants.
+ * Dev/staging builds keep the committed GoogleService-Info.plist.
+ * Production builds overwrite it with the -prod variant.
  *
  * EAS sets EAS_BUILD_PROFILE automatically to the profile name.
  */
@@ -30,11 +30,6 @@ const root = path.join(__dirname, '..');
 
 if (profile === 'production' || profile === 'production-firebase') {
   console.log('[eas-post-install] profile=production — switching to PROD Firebase config (brush-away)');
-
-  const androidSrc  = path.join(root, 'android', 'app', 'google-services-prod.json');
-  const androidDest = path.join(root, 'android', 'app', 'google-services.json');
-  fs.copyFileSync(androidSrc, androidDest);
-  console.log('[eas-post-install] Android: google-services-prod.json → google-services.json');
 
   const iosSrc  = path.join(root, 'ios', 'Brush', 'GoogleService-Info-Prod.plist');
   const iosDest = path.join(root, 'ios', 'Brush', 'GoogleService-Info.plist');

@@ -10,11 +10,12 @@ import {
 import { GoogleAuthProvider, OAuthProvider } from '@react-native-firebase/auth';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { appleAuth } from '@invertase/react-native-apple-authentication';
-import { GOOGLE_OAUTH_WEB_CLIENT_ID } from '../config/oauthClient';
+import { getApp } from '@react-native-firebase/app';
+import { googleWebClientId } from '../config/oauthClient';
 
 // Scopes added in KAN-84: tasks.readonly and calendar.readonly for the import connectors.
 GoogleSignin.configure({
-  webClientId: GOOGLE_OAUTH_WEB_CLIENT_ID,
+  webClientId: googleWebClientId(getApp().options?.projectId),
   scopes: [
     'https://www.googleapis.com/auth/tasks.readonly',
     'https://www.googleapis.com/auth/calendar.readonly',

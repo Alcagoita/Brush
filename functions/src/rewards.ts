@@ -3,6 +3,7 @@ import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/fire
 import * as admin from 'firebase-admin';
 // Not `admin.firestore.FieldValue`: the functions emulator loses it.
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
+import { ENFORCE_APP_CHECK } from './appCheck';
 
 type AchievementType =
   | 'first_task'
@@ -463,7 +464,7 @@ export const onTaskBrushedRewards = onDocumentWritten(
 
 export const awardOnboardingBonus = onCall(
   {
-    enforceAppCheck: true,
+    enforceAppCheck: ENFORCE_APP_CHECK,
     maxInstances: 10,
   },
   async (request): Promise<{ ok: true }> => {

@@ -1,5 +1,7 @@
 {
   "projects": {
-    "default": "brush-away"
+    "default": "brush-away",
+    "prod": "brush-away",
+    "dev": "brush-away-dev"
   }
 }

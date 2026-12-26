@@ -17,6 +17,8 @@
   // reject tokens minted for any OTHER project, not to stay hidden.
   "vars": {
     "FIREBASE_PROJECT_ID": "brush-away",
+    // KAN-645: test builds sign in here. Lookups only: no town build, no Google call.
+    "FIREBASE_TEST_PROJECT_ID": "brush-away-dev",
     // KAN-624: App Check tokens name the project by number (public).
     "FIREBASE_PROJECT_NUMBER": "187550770253",
     // KAN-624: "enforce" refuses app requests without a valid App Check token.

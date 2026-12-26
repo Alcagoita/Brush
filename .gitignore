@@ -8,8 +8,8 @@ functions/lib/
 
 # Firebase config files — all variants are committed.
 # These files contain no secrets; any API key restrictions must be maintained in
-# the Firebase console. Active files default to DEV (brush-away-dev project).
-# Switch with: bash scripts/switch-env.sh [dev|staging|prod]
+# the Firebase console. Android picks one per build (android/app/build.gradle);
+# iOS switches with: bash scripts/switch-env.sh [dev|prod]
 
 # Google Places API key — contains a real API key, must never be committed.
 # Copy src/config/keys.example.ts → src/config/keys.ts and fill in your key.

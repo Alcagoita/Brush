@@ -5,6 +5,7 @@ import brandDictionary from '../../src/constants/brandDictionary.json';
 import financialServiceKindDictionary from '../../src/constants/financialServiceKindDictionary.json';
 import restaurantFoodDictionary from '../../src/constants/restaurantFoodDictionary.json';
 import storeSubtypeDictionary from '../../src/constants/storeSubtypeDictionary.json';
+import { ENFORCE_APP_CHECK, isTestProject } from './appCheck';
 
 /**
  * Proxy for Brush's own Cloudflare-backed POI API (poi-api.brushaway.app,
@@ -133,11 +134,16 @@ function assertNearbyRequests(data: PoiAllInput): { requests: NearbyRequestInput
   return { requests, limitPerRequest };
 }
 
+/** Our key, and on the test project the mark that this lookup may start no town build (KAN-645). */
+function poiHeaders(): Record<string, string> {
+  return { 'X-Api-Key': getApiKey(), ...(isTestProject() ? { 'X-Brush-Lookup-Only': '1' } : {}) };
+}
+
 async function fetchWithTimeout(url: string): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
   try {
-    return await fetch(url, { headers: { 'X-Api-Key': getApiKey() }, signal: controller.signal });
+    return await fetch(url, { headers: poiHeaders(), signal: controller.signal });
   } catch {
     throw new HttpsError('unavailable', 'Cloudflare POI request failed.');
   } finally {
@@ -151,7 +157,7 @@ async function postWithTimeout(url: string, body: unknown): Promise<Response> {
   try {
     return await fetch(url, {
       method: 'POST',
-      headers: { 'X-Api-Key': getApiKey(), 'Content-Type': 'application/json' },
+      headers: { ...poiHeaders(), 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal: controller.signal,
     });
@@ -183,7 +189,7 @@ async function requireOkJson<T>(url: string): Promise<T> {
 export const cloudflareCoverageProxy = onCall(
   {
     // KAN-624: only our real app (App Check), like the reward functions.
-    enforceAppCheck: true,
+    enforceAppCheck: ENFORCE_APP_CHECK,
     secrets: [cloudflarePoiApiKey],
     timeoutSeconds: 30,
     memory: '256MiB',
@@ -204,7 +210,7 @@ export const cloudflareCoverageProxy = onCall(
 export const cloudflarePoiAllProxy = onCall(
   {
     // KAN-624: only our real app (App Check), like the reward functions.
-    enforceAppCheck: true,
+    enforceAppCheck: ENFORCE_APP_CHECK,
     secrets: [cloudflarePoiApiKey],
     timeoutSeconds: 30,
     memory: '256MiB',
