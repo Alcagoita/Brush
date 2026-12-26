@@ -100,7 +100,7 @@ const en = {
   emptyState: {
     todayNoTasks:    'Nothing to brush away today',
     calendarNoTasks: 'Nothing to brush away',
-    inboxNoShared:   "No one's brushed anything your way yet",
+    inboxNoShared:   'Nothing waiting for you here.',
   },
 
   // ─── Push / local notifications ───────────────────────────────────────────
@@ -151,11 +151,11 @@ const en = {
   // ─── Share flow ───────────────────────────────────────────────────────────
   share: {
     screenTitle:          'Send a task to a friend',
-    sendButton:           (name: string) => `Brush this over to ${name}`,
-    activityFeedReceived: (senderName: string) => `${senderName} brushed a to-do your way`,
+    sendButton:           (name: string) => `Send to ${name}`,
+    activityFeedReceived: (senderName: string) => `${senderName} sent you a task`,
     /** Same phrase as activityFeedReceived, without the name prefix — for
      *  callers that already render the sender's name separately (e.g. bold). */
-    activityFeedSuffix:   'brushed a to-do your way',
+    activityFeedSuffix:   'sent you a task',
   },
 
   // ─── New task quick sheet (KAN-148) + More Details (KAN-149) ───────────────
@@ -432,7 +432,6 @@ const en = {
     headerUntil: (time: string) => `until ${time}`,
     headerA11y: (time: string) => `I'm looking more closely until ${time}`,
   },
-
 
   // ─── Errand bundling (KAN-235) ──────────────────────────────────────────────
   // "Can happen near each other" reveals opportunity — never "you should",
@@ -979,7 +978,7 @@ const en = {
   // ─── Username setup (KAN-97, KAN-252) ──────────────────────────────────────
   usernameSetup: {
     title: 'Choose a username',
-    subtitle: 'Your unique handle for sharing tasks and connecting with friends.',
+    subtitle: "It's how friends find you and send you tasks.",
     placeholder: 'yourhandle',
     inputA11y: 'Username',
     hint: '3–20 chars · letters, numbers, underscores only',
@@ -1009,8 +1008,8 @@ const en = {
     eodSublabel: "One calm nudge each morning to picture what you might need while you're out.",
     reminderTimeLabel: 'Reminder time',
     reminderTimeA11y: (time: string) => `Reminder time: ${time}`,
-    sharedTasksLabel: 'Shared tasks',
-    sharedTasksSublabel: 'When a friend sends you a task.',
+    sharedTasksLabel: 'Friends',
+    sharedTasksSublabel: "I'll let you know about invites, and tasks between you and your friends.",
   },
 
   // ─── Onboarding (KAN-140, KAN-252) ──────────────────────────────────────────
@@ -1222,9 +1221,9 @@ const en = {
     /** KAN-506 — the tasks set for today, on top. Same words as datedTaskHandoff. */
     wantedToday: (n: number): string => (n === 1 ? 'You wanted this today' : 'You wanted these today'),
     /** KAN-505 — several shared to-dos waiting; one uses share.activityFeedReceived. */
-    sharedWaitingMany: (n: number) => `${countWord(n, 'en')} to-dos brushed your way`,
+    sharedWaitingMany: (n: number) => `${countWord(n, 'en')} tasks sent your way`,
     sharedFromAndOthers: (name: string) => `${name} and others`,
-    sharedRowA11y: (title: string, subtitle: string) => `${title}. ${subtitle}. Open shared to-dos.`,
+    sharedRowA11y: (title: string, subtitle: string) => `${title}. ${subtitle}. Open shared tasks.`,
     weekdays: ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'],
     months: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
     emptyMessages: [
@@ -1300,6 +1299,10 @@ const en = {
       outAboutCondition: 'Brush tasks at a few different kinds of places',
       challengeWinnerLabel: 'First to brush it away',
       challengeWinnerCondition: 'Win a challenge against a friend',
+      taskSharedLabel: 'In good hands',
+      taskSharedCondition: 'Send a task that a friend accepts',
+      friendTaskLabel: 'Helping hand',
+      friendTaskCondition: 'Brush a task a friend sent you',
       earlyBirdLabel: 'Early bird',
       earlyBirdCondition: 'Brush a task away before 9 AM',
       dayCompleteLabel: 'Day complete',
@@ -1321,7 +1324,6 @@ const en = {
     you: 'You',
     totalPoints: 'Total points',
     achievements: 'Achievements',
-    streakDays: 'Streak (days)',
   },
 
   // ─── Social hub (KAN-100, KAN-252) ──────────────────────────────────────────
@@ -1329,66 +1331,73 @@ const en = {
     backA11y: 'Back',
     screenTitle: 'Friends',
     refreshA11y: 'Refresh',
-    loadError: 'Could not load Friends. Check your connection.',
-    retry: 'Retry',
+    retry: 'Try again',
     brushToDoAction: 'Send a task',
     challengeAction: 'Challenge',
-    sectionSharedTasks: 'SHARED TASKS',
-    noSharedTasks: 'No shared tasks yet.',
-    sharedTaskA11y: (name: string) => `Shared task from ${name}`,
-    sectionChallenges: 'CHALLENGES',
-    challengesComingSoon: 'Challenge alerts coming soon.',
-    sectionFollowing: 'FOLLOWING',
-    sectionFollowingCount: (n: number) => `FOLLOWING (${n})`,
-    notFollowingAnyone: "You're not following anyone yet.",
-    findMoreFriendsA11y: 'Find more friends',
-    findMore: 'Find more',
+    sectionSharedTasks: 'Shared tasks',
+    sharedTaskA11y: (handle: string) => `Task from ${handle}`,
   },
 
-  // ─── Contact suggestions (KAN-99, KAN-252) ──────────────────────────────────
-  contactSuggestions: {
-    backA11y: 'Back',
-    screenTitle: 'Find friends',
-    idleTitle: 'Find friends from contacts',
-    idleSub: 'Your contacts are hashed on-device — raw data never leaves your phone.',
-    scanA11y: 'Scan contacts',
-    scanButton: 'Scan contacts',
-    requestingPermission: 'Requesting permission…',
-    scanning: 'Scanning contacts…',
-    deniedTitle: 'Permission required',
-    deniedSub: 'Contacts access was denied. Open Settings to allow it.',
-    openSettingsA11y: 'Open settings',
-    openSettingsButton: 'Open Settings',
-    unavailableTitle: 'Not available',
-    unavailableSub: 'Contacts scanning is not available on this device or build.',
-    emptyTitle: 'No matches found',
-    emptySub: 'None of your contacts are on Brush Away yet — share your link to invite them!',
-    errorTitle: 'Something went wrong',
-    errorGeneric: 'Could not scan contacts. Please try again.',
-    tryAgain: 'Try again',
-    followingA11y: (name: string) => `Following ${name}`,
-    followA11y: (name: string) => `Follow ${name}`,
-    following: 'Following',
-    follow: 'Follow',
+  // ─── Friends (KAN-650) ──────────────────────────────────────────────────────
+  // A handle is always passed with its @, except where a name says otherwise.
+  friends: {
+    addA11y: 'Find a friend',
+    closeSearchA11y: 'Close search',
+    searchPlaceholder: 'Their @username',
+    searchHint: "Three letters or more and I'll start looking.",
+    /** The same on a profile, and for someone who blocked the user: any difference would tell. */
+    nobody: (handle: string) => `I couldn't find anyone called ${handle}.`,
+    searchFailed: "I couldn't look right now. Try again.",
+    add: 'Add',
+    addPersonA11y: (handle: string) => `Add ${handle}`,
+    invited: 'Invited',
+    isFriend: 'Friends',
+    section: 'Friends',
+    none: 'Just you and me here for now. Find someone by their username.',
+    loadError: "I couldn't load your friends. Try again.",
+    pictureA11y: (handle: string) => `${handle}'s picture`,
+    openA11y: (handle: string) => `Open ${handle}'s profile`,
+    blockedSection: 'Blocked',
+    unblock: 'Unblock',
+    unblockA11y: (handle: string) => `Unblock ${handle}`,
+    accept: 'Accept',
+    decline: 'Decline',
+    acceptInviteA11y: (handle: string) => `Accept invite from ${handle}`,
+    declineInviteA11y: (handle: string) => `Decline invite from ${handle}`,
+    /** After the handle, which is shown in bold. */
+    inviteSuffix: ' wants to be your friend',
+    remove: 'Remove friend',
+    removeTitle: (handle: string) => `Remove ${handle}?`,
+    removeBody: "You'll stop seeing each other here. Tasks you've sent each other stay on the lists they're on.",
+    removeConfirm: 'Remove',
+    block: 'Block',
+    blockTitle: (handle: string) => `Block ${handle}?`,
+    blockBody: "They won't find you, invite you or send you tasks. I won't tell them.",
+    report: 'Report',
+    reportTitle: "What's wrong?",
+    reportPicture: 'The picture',
+    reportUsername: 'The username',
+    reportThanks: 'Thanks. A person will look at it.',
+    cancel: 'Cancel',
+    actionFailed: "That didn't work. Try again.",
+    tooMany: "That's a lot at once for me. Try again later.",
+    requestGone: "That one isn't waiting anymore.",
+    /** On a task the user sent, before and after the yes. */
+    taskTo: (handle: string) => `To ${handle}`,
+    taskToA11y: (handle: string) => `Sent to ${handle}`,
+    taskFrom: (handle: string) => `From ${handle}`,
   },
 
   friendPicker: {
-    followingLoadError: 'Could not load your friends list. Check your connection.',
-    title: 'Brush this over to…',
+    title: "Who's it for?",
     closeA11y: 'Close',
     taskLabel: 'Task',
     searchPlaceholder: 'Search friends…',
     searchA11y: 'Search friends',
     loadingA11y: 'Loading friends',
-    notFollowingAnyone: "You're not following anyone yet.",
     noMatches: (query: string) => `No friends match "${query}".`,
-    sentToHandle: (username: string) => `Brushed to @${username}`,
-    sentCheck: 'Brushed',
-    sendAtLeastOneA11y: (count: number) => `Brush it over to ${count} friend${count > 1 ? 's' : ''}`,
-    selectFriendsFirstA11y: 'Select friends first',
-    sendButton: 'Brush it over',
-    selectFriendsFirstButton: 'Select friends first',
-    sendFailed: (names: string) => `Could not send to: ${names}`,
+    sent: (handle: string) => `Sent to ${handle}`,
+    sendFailed: (handle: string) => `I couldn't send it to ${handle}. Try again.`,
   },
 
   challengeDetail: {
@@ -1414,7 +1423,6 @@ const en = {
   },
 
   createChallenge: {
-    followingLoadError: 'Could not load your friends list. Check your connection.',
     sendFailed: 'Failed to send challenge. Please try again.',
     stepTitleNew: 'New challenge',
     stepTitleGoal: 'Set goal',
@@ -1443,7 +1451,6 @@ const en = {
     searchPlaceholder: 'Search friends…',
     searchA11y: 'Search friends',
     loadingFriendsA11y: 'Loading friends',
-    notFollowingAnyone: "You're not following anyone yet.",
     noMatches: (query: string) => `No friends match "${query}".`,
     addMessageOptional: 'Add a message (optional)',
     messagePlaceholder: "Let's see what you've got!",
@@ -1490,21 +1497,6 @@ const en = {
     discard: 'Discard',
   },
 
-  shareTaskSheet: {
-    cannotSendToSelf: 'You cannot send a task to yourself.',
-    searchError: 'Could not search users. Check your connection.',
-    sendFailedDefault: 'Failed to send task.',
-    closeA11y: 'Close share sheet',
-    title: 'Share task',
-    closeButtonA11y: 'Close',
-    emailPlaceholder: 'Recipient email address',
-    emailA11y: 'Recipient email',
-    findA11y: 'Find user',
-    find: 'Find',
-    noUserFound: 'No user found with that email.',
-    sentTo: (name: string) => `Task sent to ${name}`,
-  },
-
   shareProfileSheet: {
     closeSheetA11y: 'Close sheet',
     headerTitle: 'Share my profile',
@@ -1528,18 +1520,8 @@ const en = {
   },
 
   publicProfile: {
-    followToggleFailed: 'Something went wrong. Please try again.',
     backA11y: 'Back',
-    userNotFound: (username: string) => `User @${username} not found.`,
-    avatarA11y: (name: string) => `${name} avatar`,
-    followers: 'Followers',
-    following: 'Following',
-    unfollowA11y: (name: string) => `Unfollow ${name}`,
-    followA11y: (name: string) => `Follow ${name}`,
-    followingLabel: 'Following',
-    followLabel: 'Follow',
     points: 'Points',
-    streak: 'Streak',
     compareAchievementsA11y: (name: string) => `Compare achievements with ${name}`,
     compareAchievements: 'Compare achievements',
   },
@@ -1585,6 +1567,10 @@ const en = {
     settingsA11y: 'Settings',
     settingsTitle: 'Settings',
     settingsSub: 'App & account',
+    changePicture: 'Change picture',
+    removePicture: 'Remove picture',
+    pictureFailed: "I couldn't save that picture. Try again.",
+    pictureHint: 'People who look you up see your picture and username, never your name.',
   },
 
   taskFormScreen: {
@@ -1820,22 +1806,15 @@ const en = {
   shareToDo: {
     shareA11y: (title: string) => `Share ${title}`,
     backA11y: 'Back',
-    subtitle: 'Brush this over to a friend',
-    noOpenTasks: 'No open tasks for today.',
+    subtitle: 'Send this to a friend',
+    noOpenTasks: 'Nothing waiting to send.',
   },
 
   sharedTaskInbox: {
-    startedFollowingA11y: (handle: string) => `${handle} started following you`,
-    startedFollowingSuffix: ' started following you',
-    followBackA11y: (handle: string) => `Follow back ${handle}`,
-    followBack: 'Follow back',
-    following: 'Following',
-    avatarA11y: (name: string) => `${name} avatar`,
     acceptTaskA11y: 'Accept task',
     accept: 'Accept',
     declineTaskA11y: 'Decline task',
     decline: 'Decline',
-    followPrompt: (handle: string) => `+ Follow ${handle}`,
     backA11y: 'Back',
     notifications: 'Notifications',
     unreadSuffix: (n: number) => ` (${n})`,
@@ -1860,7 +1839,7 @@ const ptPT: typeof en = {
   emptyState: {
     todayNoTasks:    'Nada para tratar hoje',
     calendarNoTasks: 'Nada para tratar',
-    inboxNoShared:   'Ainda ninguém te enviou nada',
+    inboxNoShared:   'Nada à tua espera aqui.',
   },
 
   notification: {
@@ -1900,8 +1879,8 @@ const ptPT: typeof en = {
   },
 
   share: {
-    screenTitle:          'Partilha uma tarefa com um amigo',
-    sendButton:           (name: string) => `Envia isto para ${name}`,
+    screenTitle:          'Envia uma tarefa a um amigo',
+    sendButton:           (name: string) => `Enviar para ${name}`,
     activityFeedReceived: (senderName: string) => `${senderName} enviou-te uma tarefa`,
     activityFeedSuffix:   'enviou-te uma tarefa',
   },
@@ -2116,7 +2095,6 @@ const ptPT: typeof en = {
     headerUntil: (time: string) => `até às ${time}`,
     headerA11y: (time: string) => `Estou a ver com mais atenção até às ${time}`,
   },
-
 
   errandBundle: {
     cardLine: (taskCount: number, anchorName: string) =>
@@ -2560,7 +2538,7 @@ const ptPT: typeof en = {
 
   usernameSetup: {
     title: 'Escolhe um nome de utilizador',
-    subtitle: 'O teu identificador único para partilhar tarefas e ligares-te a amigos.',
+    subtitle: 'É assim que os amigos te encontram e te enviam tarefas.',
     placeholder: 'oteuidentificador',
     inputA11y: 'Nome de utilizador',
     hint: '3–20 carateres · letras, números e underscores apenas',
@@ -2588,8 +2566,8 @@ const ptPT: typeof en = {
     eodSublabel: 'Um toque calmo de manhã para imaginares o que podes precisar quando saíres.',
     reminderTimeLabel: 'Hora do lembrete',
     reminderTimeA11y: (time: string) => `Hora do lembrete: ${time}`,
-    sharedTasksLabel: 'Tarefas partilhadas',
-    sharedTasksSublabel: 'Quando um amigo te envia uma tarefa.',
+    sharedTasksLabel: 'Amigos',
+    sharedTasksSublabel: 'Aviso-te de convites e das tarefas que trocas com amigos.',
   },
 
   onboarding: {
@@ -2797,11 +2775,9 @@ const ptPT: typeof en = {
   today: {
     /** KAN-506 — as datedTaskHandoff.body / multipleBody. */
     wantedToday: (n: number) => (n === 1 ? 'Querias isto hoje' : 'Querias estas coisas hoje'),
-    // "to-do" is masculine: dois, not duas.
-    sharedWaitingMany: (n: number) =>
-      `Enviaram-te ${n === 2 ? 'dois' : countWord(n, 'pt-PT').toLowerCase()} to-dos`,
+    sharedWaitingMany: (n: number) => `Enviaram-te ${countWord(n, 'pt-PT').toLowerCase()} tarefas`,
     sharedFromAndOthers: (name: string) => `${name} e outros`,
-    sharedRowA11y: (title: string, subtitle: string) => `${title}. ${subtitle}. Abrir to-dos partilhados.`,
+    sharedRowA11y: (title: string, subtitle: string) => `${title}. ${subtitle}. Abrir tarefas partilhadas.`,
     weekdays: ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado'],
     months: ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'],
     emptyMessages: [
@@ -2881,6 +2857,10 @@ const ptPT: typeof en = {
       outAboutCondition: 'Trata de tarefas em vários tipos de sítios',
       challengeWinnerLabel: 'Primeiro a tratar',
       challengeWinnerCondition: 'Ganha um desafio contra um amigo',
+      taskSharedLabel: 'Em boas mãos',
+      taskSharedCondition: 'Envia uma tarefa que um amigo aceite',
+      friendTaskLabel: 'Uma mãozinha',
+      friendTaskCondition: 'Trata de uma tarefa que um amigo te enviou',
       earlyBirdLabel: 'Madrugador',
       earlyBirdCondition: 'Trata de uma tarefa antes das 9:00',
       dayCompleteLabel: 'Dia concluído',
@@ -2901,72 +2881,74 @@ const ptPT: typeof en = {
     you: 'Tu',
     totalPoints: 'Pontos totais',
     achievements: 'Conquistas',
-    streakDays: 'Sequência (dias)',
   },
 
   socialHub: {
     backA11y: 'Voltar',
     screenTitle: 'Amigos',
     refreshA11y: 'Atualizar',
-    loadError: 'Não consegui carregar os Amigos. Verifica a tua ligação.',
-    retry: 'Tentar novamente',
+    retry: 'Tentar outra vez',
     brushToDoAction: 'Enviar uma tarefa',
     challengeAction: 'Desafio',
-    sectionSharedTasks: 'TAREFAS PARTILHADAS',
-    noSharedTasks: 'Ainda não há tarefas partilhadas.',
-    sharedTaskA11y: (name: string) => `Tarefa partilhada por ${name}`,
-    sectionChallenges: 'DESAFIOS',
-    challengesComingSoon: 'Alertas de desafios brevemente.',
-    sectionFollowing: 'A SEGUIR',
-    sectionFollowingCount: (n: number) => `A SEGUIR (${n})`,
-    notFollowingAnyone: 'Ainda não segues ninguém.',
-    findMoreFriendsA11y: 'Encontrar mais amigos',
-    findMore: 'Encontrar mais',
+    sectionSharedTasks: 'Tarefas partilhadas',
+    sharedTaskA11y: (handle: string) => `Tarefa de ${handle}`,
   },
 
-  contactSuggestions: {
-    backA11y: 'Voltar',
-    screenTitle: 'Encontrar amigos',
-    idleTitle: 'Encontrar amigos nos contactos',
-    idleSub: 'Os teus contactos são cifrados no dispositivo — os dados nunca saem do telemóvel.',
-    scanA11y: 'Procurar contactos',
-    scanButton: 'Procurar contactos',
-    requestingPermission: 'A pedir permissão…',
-    scanning: 'A procurar contactos…',
-    deniedTitle: 'Permissão necessária',
-    deniedSub: 'O acesso aos contactos foi negado. Abre as Definições para o permitir.',
-    openSettingsA11y: 'Abrir definições',
-    openSettingsButton: 'Abrir Definições',
-    unavailableTitle: 'Não disponível',
-    unavailableSub: 'A procura de contactos não está disponível neste dispositivo ou versão.',
-    emptyTitle: 'Nenhuma correspondência encontrada',
-    emptySub: 'Nenhum dos teus contactos está no Brush Away ainda — partilha o teu link para os convidar!',
-    errorTitle: 'Algo correu mal',
-    errorGeneric: 'Não foi possível procurar contactos. Tenta novamente.',
-    tryAgain: 'Tentar novamente',
-    followingA11y: (name: string) => `A seguir ${name}`,
-    followA11y: (name: string) => `Seguir ${name}`,
-    following: 'A seguir',
-    follow: 'Seguir',
+  friends: {
+    addA11y: 'Encontrar um amigo',
+    closeSearchA11y: 'Fechar a procura',
+    searchPlaceholder: 'O @nome de quem procuras',
+    searchHint: 'A partir de três letras, começo a procurar.',
+    nobody: (handle: string) => `Não encontrei ninguém com o nome ${handle}.`,
+    searchFailed: 'Não consegui procurar agora. Tenta outra vez.',
+    add: 'Adicionar',
+    addPersonA11y: (handle: string) => `Adicionar ${handle}`,
+    invited: 'Convite enviado',
+    isFriend: 'Amigos',
+    section: 'Amigos',
+    none: 'Por agora, somos só nós. Procura alguém pelo nome de utilizador.',
+    loadError: 'Não consegui carregar os teus amigos. Tenta outra vez.',
+    pictureA11y: (handle: string) => `Foto de ${handle}`,
+    openA11y: (handle: string) => `Abrir o perfil de ${handle}`,
+    blockedSection: 'Pessoas bloqueadas',
+    unblock: 'Desbloquear',
+    unblockA11y: (handle: string) => `Desbloquear ${handle}`,
+    accept: 'Aceitar',
+    decline: 'Recusar',
+    acceptInviteA11y: (handle: string) => `Aceitar convite de ${handle}`,
+    declineInviteA11y: (handle: string) => `Recusar convite de ${handle}`,
+    inviteSuffix: ' quer adicionar-te aos amigos',
+    remove: 'Remover dos amigos',
+    removeTitle: (handle: string) => `Remover ${handle}?`,
+    removeBody: 'Deixam de se ver aqui. As tarefas que já trocaram ficam nas listas onde estão.',
+    removeConfirm: 'Remover',
+    block: 'Bloquear',
+    blockTitle: (handle: string) => `Bloquear ${handle}?`,
+    blockBody: 'Não vai conseguir encontrar-te, convidar-te nem enviar-te tarefas. Não lhe digo nada.',
+    report: 'Denunciar',
+    reportTitle: 'O que está mal?',
+    reportPicture: 'A foto',
+    reportUsername: 'O nome de utilizador',
+    reportThanks: 'Já recebi. Uma pessoa vai ver isto.',
+    cancel: 'Cancelar',
+    actionFailed: 'Não resultou. Tenta outra vez.',
+    tooMany: 'É muita coisa de uma vez para mim. Tenta mais tarde.',
+    requestGone: 'Essa já não está à espera.',
+    taskTo: (handle: string) => `Para ${handle}`,
+    taskToA11y: (handle: string) => `Enviada para ${handle}`,
+    taskFrom: (handle: string) => `De ${handle}`,
   },
 
   friendPicker: {
-    followingLoadError: 'Não foi possível carregar a tua lista de amigos. Verifica a tua ligação.',
     title: 'Para quem é?',
     closeA11y: 'Fechar',
     taskLabel: 'Tarefa',
     searchPlaceholder: 'Procurar amigos…',
     searchA11y: 'Procurar amigos',
     loadingA11y: 'A carregar amigos',
-    notFollowingAnyone: 'Ainda não segues ninguém.',
     noMatches: (query: string) => `Nenhum amigo corresponde a "${query}".`,
-    sentToHandle: (username: string) => `Enviada para @${username}`,
-    sentCheck: 'Enviada',
-    sendAtLeastOneA11y: (count: number) => `Enviar a ${count} ${count === 1 ? 'amigo' : 'amigos'}`,
-    selectFriendsFirstA11y: 'Seleciona amigos primeiro',
-    sendButton: 'Enviar',
-    selectFriendsFirstButton: 'Seleciona amigos primeiro',
-    sendFailed: (names: string) => `Não foi possível enviar para: ${names}`,
+    sent: (handle: string) => `Enviada para ${handle}`,
+    sendFailed: (handle: string) => `Não consegui enviar para ${handle}. Tenta outra vez.`,
   },
 
   challengeDetail: {
@@ -2992,7 +2974,6 @@ const ptPT: typeof en = {
   },
 
   createChallenge: {
-    followingLoadError: 'Não foi possível carregar a tua lista de amigos. Verifica a tua ligação.',
     sendFailed: 'Falha ao enviar o desafio. Tenta novamente.',
     stepTitleNew: 'Novo desafio',
     stepTitleGoal: 'Definir objetivo',
@@ -3021,7 +3002,6 @@ const ptPT: typeof en = {
     searchPlaceholder: 'Procurar amigos…',
     searchA11y: 'Procurar amigos',
     loadingFriendsA11y: 'A carregar amigos',
-    notFollowingAnyone: 'Ainda não segues ninguém.',
     noMatches: (query: string) => `Nenhum amigo corresponde a "${query}".`,
     addMessageOptional: 'Adicionar mensagem (opcional)',
     messagePlaceholder: 'Vamos ver do que és capaz!',
@@ -3068,21 +3048,6 @@ const ptPT: typeof en = {
     discard: 'Descartar',
   },
 
-  shareTaskSheet: {
-    cannotSendToSelf: 'Não podes enviar uma tarefa a ti próprio.',
-    searchError: 'Não foi possível procurar utilizadores. Verifica a tua ligação.',
-    sendFailedDefault: 'Falha ao enviar a tarefa.',
-    closeA11y: 'Fechar folha de partilha',
-    title: 'Partilhar tarefa',
-    closeButtonA11y: 'Fechar',
-    emailPlaceholder: 'Endereço de email do destinatário',
-    emailA11y: 'Email do destinatário',
-    findA11y: 'Procurar utilizador',
-    find: 'Procurar',
-    noUserFound: 'Nenhum utilizador encontrado com esse email.',
-    sentTo: (name: string) => `Tarefa enviada para ${name}`,
-  },
-
   shareProfileSheet: {
     closeSheetA11y: 'Fechar folha',
     headerTitle: 'Partilhar o meu perfil',
@@ -3106,18 +3071,8 @@ const ptPT: typeof en = {
   },
 
   publicProfile: {
-    followToggleFailed: 'Algo correu mal. Tenta novamente.',
     backA11y: 'Voltar',
-    userNotFound: (username: string) => `Utilizador @${username} não encontrado.`,
-    avatarA11y: (name: string) => `Avatar de ${name}`,
-    followers: 'Seguidores',
-    following: 'A seguir',
-    unfollowA11y: (name: string) => `Deixar de seguir ${name}`,
-    followA11y: (name: string) => `Seguir ${name}`,
-    followingLabel: 'A seguir',
-    followLabel: 'Seguir',
     points: 'Pontos',
-    streak: 'Sequência',
     compareAchievementsA11y: (name: string) => `Comparar conquistas com ${name}`,
     compareAchievements: 'Comparar conquistas',
   },
@@ -3163,6 +3118,10 @@ const ptPT: typeof en = {
     settingsA11y: 'Definições',
     settingsTitle: 'Definições',
     settingsSub: 'Aplicação e conta',
+    changePicture: 'Mudar foto',
+    removePicture: 'Remover foto',
+    pictureFailed: 'Não consegui guardar essa foto. Tenta outra vez.',
+    pictureHint: 'Quem te procurar vê a tua foto e o teu nome de utilizador, nunca o teu nome.',
   },
 
   taskFormScreen: {
@@ -3378,22 +3337,15 @@ const ptPT: typeof en = {
   shareToDo: {
     shareA11y: (title: string) => `Partilhar ${title}`,
     backA11y: 'Voltar',
-    subtitle: 'Envia isto para um amigo',
-    noOpenTasks: 'Sem tarefas por fazer hoje.',
+    subtitle: 'Envia isto a um amigo',
+    noOpenTasks: 'Nada à espera para enviar.',
   },
 
   sharedTaskInbox: {
-    startedFollowingA11y: (handle: string) => `${handle} começou a seguir-te`,
-    startedFollowingSuffix: ' começou a seguir-te',
-    followBackA11y: (handle: string) => `Seguir de volta ${handle}`,
-    followBack: 'Seguir de volta',
-    following: 'A seguir',
-    avatarA11y: (name: string) => `Avatar de ${name}`,
     acceptTaskA11y: 'Aceitar tarefa',
     accept: 'Aceitar',
     declineTaskA11y: 'Recusar tarefa',
     decline: 'Recusar',
-    followPrompt: (handle: string) => `+ Seguir ${handle}`,
     backA11y: 'Voltar',
     notifications: 'Notificações',
     unreadSuffix: (n: number) => ` (${n})`,

@@ -1,250 +1,95 @@
-/**
- * SharedTaskInboxScreen tests (KAN-87).
- *
- * Covers:
- *   - Empty state shown when inbox is empty
- *   - Inbox items rendered with sender name and task title
- *   - Accept calls acceptSharedTask and removes item from view
- *   - Decline calls declineSharedTask and removes item from view
- *   - Follow prompt shown when not following sender
- *   - Follow prompt hidden when already following sender
- *   - Subscription unsubscribes on unmount
- */
-
+/** KAN-87 / KAN-650 — Notifications: invites and tasks, each until it is answered. */
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
-// ─── Mocks ────────────────────────────────────────────────────────────────────
-
-const mockSubscribeToIncomingSharedTasks = jest.fn();
-const mockAcceptSharedTask               = jest.fn();
-const mockDeclineSharedTask              = jest.fn();
-
-jest.mock('../../src/services/sharing', () => ({
-  subscribeToIncomingSharedTasks: (...args: unknown[]) =>
-    mockSubscribeToIncomingSharedTasks(...args),
-  acceptSharedTask:  (...args: unknown[]) => mockAcceptSharedTask(...args),
-  declineSharedTask: (...args: unknown[]) => mockDeclineSharedTask(...args),
+const mockNavigate = jest.fn();
+jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate: mockNavigate, goBack: jest.fn() }) }));
+jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0 }) }));
+jest.mock('@react-native-firebase/auth/lib/modular', () => ({ getAuth: () => ({ currentUser: { uid: 'me' } }) }));
+jest.mock('../../src/theme', () => ({ useTheme: () => ({ palette: {} }) }));
+jest.mock('../../src/components/AppIcon', () => new Proxy({ __esModule: true }, { get: (t, k) => (k in t ? (t as never)[k] : () => null) }));
+jest.mock('../../src/components/Avatar', () => () => null);
+const mockToast = jest.fn();
+jest.mock('../../src/store/toastStore', () => ({ useToastStore: { getState: () => ({ showToast: mockToast }) } }));
+let mockNext: (requests: unknown[]) => void = () => {};
+const mockStop = jest.fn();
+const mockAnswerInvite = jest.fn();
+const mockAnswerTask = jest.fn();
+jest.mock('../../src/services/friends', () => ({
+  subscribeToRequests: (_: string, next: (requests: unknown[]) => void) => { mockNext = next; return mockStop; },
+  answerInvite: (...a: unknown[]) => mockAnswerInvite(...a.slice(0, 2)),
+  answerTask: (...a: unknown[]) => mockAnswerTask(...a.slice(0, 3)),
+  friendsErrorMessage: () => 'failed',
 }));
-
-const mockGetUser      = jest.fn();
-const mockIsFollowing  = jest.fn();
-const mockFollowUser   = jest.fn();
-
-const mockGetInboxEntries = jest.fn().mockResolvedValue([]);
-jest.mock('../../src/services/firestore', () => ({
-  getUser:         (...args: unknown[]) => mockGetUser(...args),
-  isFollowing:     (...args: unknown[]) => mockIsFollowing(...args),
-  followUser:      (...args: unknown[]) => mockFollowUser(...args),
-  getInboxEntries: (...args: unknown[]) => mockGetInboxEntries(...args),
-}));
-
-jest.mock('@react-native-firebase/auth/lib/modular', () => ({
-  getAuth: () => ({
-    currentUser: {
-      uid: 'current-uid',
-      displayName: 'Me',
-      photoURL: null,
-    },
-  }),
-}));
-
-jest.mock('@react-navigation/native', () => ({
-  useNavigation: () => ({ goBack: jest.fn() }),
-}));
-
-jest.mock('react-native-safe-area-context', () => ({
-  useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }),
-}));
-
-jest.mock('../../src/theme', () => ({
-  useTheme: () => ({
-    palette: {
-      bg: '#fff', surface: '#eee', surface2: '#ddd', text: '#000',
-      muted: '#999', faint: '#ccc', line: '#eee', accent: '#e8a86a',
-    },
-  }),
-}));
-
-jest.mock('../../src/components/AppIcon', () => ({
-  ChevronLeftIcon: () => null,
-}));
-
-jest.mock('../../src/components/Avatar', () => {
-  const React = require('react');
-  const { View } = require('react-native');
-  return (props: any) => React.createElement(View, props);
-});
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-function makeSharedTask(overrides = {}): object {
-  return {
-    id:              'task-1',
-    taskId:          'original-task-1',
-    title:           'Buy milk',
-    category:        'errands',
-    sentBy:          'sender-uid',
-    sentByName:      'Alice',
-    sentByUsername:  'alice',
-    sentAt:          { toDate: () => new Date() },
-    status:          'pending',
-    ...overrides,
-  };
-}
-
-function captureInboxCallback(): (items: object[]) => void {
-  let captured: ((items: object[]) => void) | null = null;
-  mockSubscribeToIncomingSharedTasks.mockImplementation(
-    (_uid: string, onNext: (items: object[]) => void) => {
-      captured = onNext;
-      return jest.fn();
-    },
-  );
-  return (items: object[]) => {
-    if (captured) { act(() => { captured!(items); }); }
-  };
-}
 
 import SharedTaskInboxScreen from '../../src/screens/SharedTaskInboxScreen';
+import { COPY } from '../../src/constants/copy';
 
-// ─── Tests ────────────────────────────────────────────────────────────────────
+const createdAt = { toDate: () => new Date(), toMillis: () => Date.now() };
+const invite = { id: 'invite_u1', type: 'invite', from: 'u1', username: 'ana', photoURL: null, createdAt };
+const task = {
+  id: 'task_u2_t1', type: 'task', from: 'u2', username: 'rui', photoURL: null, taskId: 't1', createdAt,
+  task: { title: 'Buy bread', category: 'abc123' }, categoryName: 'Weekend',
+};
 
-const COPY_CONNECTION_NEEDED = require('../../src/constants/copy').COPY.connection.needed;
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockAnswerInvite.mockResolvedValue({});
+  mockAnswerTask.mockResolvedValue({});
+});
 
-describe('SharedTaskInboxScreen', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
-    mockGetUser.mockResolvedValue({ username: 'me' });
-    mockIsFollowing.mockResolvedValue(false);
-    mockAcceptSharedTask.mockResolvedValue(undefined);
-    mockDeclineSharedTask.mockResolvedValue(undefined);
-    mockFollowUser.mockResolvedValue(undefined);
-    mockSubscribeToIncomingSharedTasks.mockReturnValue(jest.fn());
-  });
+const show = (...requests: unknown[]) => { render(<SharedTaskInboxScreen />); act(() => mockNext(requests)); };
 
-  it('shows empty state when inbox is empty', () => {
-    const fireItems = captureInboxCallback();
-    render(<SharedTaskInboxScreen />);
-    fireItems([]);
-    expect(screen.getByText('All caught up')).toBeTruthy();
-  });
+it('says nothing is waiting only once it knows', () => {
+  render(<SharedTaskInboxScreen />);
+  expect(screen.queryByText(COPY.emptyState.inboxNoShared)).toBeNull();
+  act(() => mockNext([]));
+  expect(screen.getByText(COPY.emptyState.inboxNoShared)).toBeTruthy();
+});
 
-  it('renders inbox items with sender name and task title', () => {
-    const fireItems = captureInboxCallback();
-    render(<SharedTaskInboxScreen />);
-    fireItems([makeSharedTask()]);
-    // Row shows the sender's @handle only, not their display name.
-    expect(screen.getByText('@alice')).toBeTruthy();
-    expect(screen.getByText('Buy milk')).toBeTruthy();
-  });
+it('answers an invite', async () => {
+  let answered = (_: unknown) => {};
+  mockAnswerInvite.mockReturnValueOnce(new Promise(resolve => { answered = resolve; }));
+  show(invite);
+  const accept = screen.getByLabelText(COPY.friends.acceptInviteA11y('@ana'));
+  await act(async () => { fireEvent.press(accept); });
+  expect(mockAnswerInvite).toHaveBeenCalledWith('u1', true);
+  expect(accept).toBeDisabled();
+  expect(screen.getByLabelText(COPY.friends.declineInviteA11y('@ana'))).toBeDisabled();
+  await act(async () => { answered({}); });
+  act(() => mockNext([]));
+  expect(screen.queryByText(/@ana/)).toBeNull();
+});
 
-  it('calls acceptSharedTask when Accept is pressed', async () => {
-    const fireItems = captureInboxCallback();
-    render(<SharedTaskInboxScreen />);
-    fireItems([makeSharedTask()]);
-    fireEvent.press(screen.getByLabelText('Accept task'));
-    await waitFor(() =>
-      expect(mockAcceptSharedTask).toHaveBeenCalledWith(
-        'current-uid',
-        expect.objectContaining({ id: 'task-1' }),
-      ),
-    );
-  });
+it('shows a task with the name of the sender\'s own category, and declines it', async () => {
+  show(task);
+  expect(screen.getByText('Buy bread')).toBeTruthy();
+  expect(screen.getByText('Weekend')).toBeTruthy();
+  expect(screen.queryByText('abc123')).toBeNull();
+  await act(async () => { fireEvent.press(screen.getByLabelText(COPY.sharedTaskInbox.declineTaskA11y)); });
+  expect(mockAnswerTask).toHaveBeenCalledWith('u2', 't1', false);
+});
 
-  it('calls declineSharedTask when Decline is pressed', async () => {
-    const fireItems = captureInboxCallback();
-    render(<SharedTaskInboxScreen />);
-    fireItems([makeSharedTask()]);
-    fireEvent.press(screen.getByLabelText('Decline task'));
-    await waitFor(() =>
-      expect(mockDeclineSharedTask).toHaveBeenCalledWith('current-uid', 'task-1'),
-    );
-  });
+it('says so when the task was already gone', async () => {
+  mockAnswerTask.mockResolvedValue({ gone: true });
+  show(task);
+  await act(async () => { fireEvent.press(screen.getByLabelText(COPY.sharedTaskInbox.acceptTaskA11y)); });
+  expect(mockToast).toHaveBeenCalledWith(COPY.friends.requestGone);
+  expect(screen.getByLabelText(COPY.sharedTaskInbox.acceptTaskA11y)).toBeEnabled();
+});
 
-  it('shows Follow prompt when not following sender', async () => {
-    mockIsFollowing.mockResolvedValue(false);
-    const fireItems = captureInboxCallback();
-    render(<SharedTaskInboxScreen />);
-    fireItems([makeSharedTask()]);
-    await waitFor(() =>
-      expect(screen.getByText('+ Follow @alice')).toBeTruthy(),
-    );
-  });
+it('a failed answer says so and can be given again', async () => {
+  mockAnswerInvite.mockRejectedValueOnce(new Error('down'));
+  show(invite);
+  const accept = () => screen.getByLabelText(COPY.friends.acceptInviteA11y('@ana'));
+  await act(async () => { fireEvent.press(accept()); });
+  expect(mockToast).toHaveBeenCalledWith('failed');
+  await act(async () => { fireEvent.press(accept()); });
+  expect(mockAnswerInvite).toHaveBeenCalledTimes(2);
+});
 
-  it('hides Follow prompt when already following sender', async () => {
-    mockIsFollowing.mockResolvedValue(true);
-    const fireItems = captureInboxCallback();
-    render(<SharedTaskInboxScreen />);
-    fireItems([makeSharedTask()]);
-    await waitFor(() =>
-      expect(screen.queryByText('+ Follow @alice')).toBeNull(),
-    );
-  });
-
-  it('calls followUser when Follow prompt is tapped', async () => {
-    mockIsFollowing.mockResolvedValue(false);
-    const fireItems = captureInboxCallback();
-    render(<SharedTaskInboxScreen />);
-    fireItems([makeSharedTask()]);
-    await waitFor(() => screen.getByText('+ Follow @alice'));
-    fireEvent.press(screen.getByText('+ Follow @alice'));
-    await waitFor(() =>
-      expect(mockFollowUser).toHaveBeenCalledWith(
-        'current-uid', 'me', 'Me',
-        'sender-uid', 'alice', 'Alice',
-      ),
-    );
-  });
-
-  describe('offline (KAN-584)', () => {
-    const NetInfo = jest.requireMock('@react-native-community/netinfo');
-    beforeEach(() => NetInfo.fetch.mockResolvedValueOnce({ isConnected: false, isInternetReachable: false }));
-
-    it('accepting says it needs a connection and writes nothing', async () => {
-      const { useToastStore } = require('../../src/store/toastStore');
-      const fireItems = captureInboxCallback();
-      render(<SharedTaskInboxScreen />);
-      fireItems([makeSharedTask()]);
-      fireEvent.press(screen.getByLabelText('Accept task'));
-      await waitFor(() => expect(useToastStore.getState().message).toBe(COPY_CONNECTION_NEEDED));
-      expect(mockAcceptSharedTask).not.toHaveBeenCalled();
-    });
-
-    it('accept stays locked while the answer is late (KAN-584)', async () => {
-      NetInfo.fetch.mockReset().mockResolvedValue({ isConnected: true, isInternetReachable: true });
-      let finish: () => void = () => {};
-      mockAcceptSharedTask.mockReturnValue(new Promise<void>(r => { finish = r; }));
-      const fireItems = captureInboxCallback();
-      render(<SharedTaskInboxScreen />);
-      fireItems([makeSharedTask()]);
-      fireEvent.press(screen.getByLabelText('Accept task'));
-      await waitFor(() => expect(mockAcceptSharedTask).toHaveBeenCalledTimes(1));
-      fireEvent.press(screen.getByLabelText('Accept task'));
-      await act(async () => {});
-      expect(mockAcceptSharedTask).toHaveBeenCalledTimes(1);
-      await act(async () => { finish(); });
-    });
-
-    it('following says it needs a connection and writes nothing', async () => {
-      const { useToastStore } = require('../../src/store/toastStore');
-      useToastStore.setState({ message: null });
-      mockIsFollowing.mockResolvedValue(false);
-      const fireItems = captureInboxCallback();
-      render(<SharedTaskInboxScreen />);
-      fireItems([makeSharedTask()]);
-      await waitFor(() => screen.getByText('+ Follow @alice'));
-      fireEvent.press(screen.getByText('+ Follow @alice'));
-      await waitFor(() => expect(useToastStore.getState().message).toBe(COPY_CONNECTION_NEEDED));
-      expect(mockFollowUser).not.toHaveBeenCalled();
-    });
-  });
-
-  it('returns unsubscribe function and calls it on unmount', () => {
-    const unsub = jest.fn();
-    mockSubscribeToIncomingSharedTasks.mockReturnValue(unsub);
-    const { unmount } = render(<SharedTaskInboxScreen />);
-    unmount();
-    expect(unsub).toHaveBeenCalledTimes(1);
-  });
+it('stops listening when it closes', () => {
+  show(invite);
+  screen.unmount();
+  expect(mockStop).toHaveBeenCalled();
 });

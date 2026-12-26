@@ -8,7 +8,7 @@
     "lint": "eslint .",
     "start": "react-native start",
     "test": "jest",
-    "test:rules": "npx -y firebase-tools@13 emulators:exec --only firestore --project demo-brush 'npx jest __tests__/rules'",
+    "test:rules": "npx -y firebase-tools@13 emulators:exec --only firestore,storage --project demo-brush 'npx jest __tests__/rules --maxWorkers=2 & rules=$!; npm --prefix functions test -- --maxWorkers=2 && wait $rules'",
     "e2e:build:ios": "detox build --configuration ios.sim.debug",
     "e2e:test:ios": "detox test --configuration ios.sim.debug",
     "e2e:build:android": "detox build --configuration android.emu.debug",
@@ -43,6 +43,8 @@
     "expo-battery": "~56.0.4",
     "expo-build-properties": "~56.0.19",
     "expo-calendar": "^56.0.8",
+    "expo-image-manipulator": "~56.0.26",
+    "expo-image-picker": "~56.0.25",
     "expo-location": "^56.0.18",
     "expo-sharing": "~56.0.27",
     "expo-sqlite": "~56.0.5",
@@ -51,7 +53,6 @@
     "react": "19.2.3",
     "react-native": "0.85.3",
     "react-native-calendars": "^1.1314.0",
-    "react-native-contacts": "^7.0.8",
     "react-native-fast-tflite": "^3.0.1",
     "react-native-nitro-modules": "0.35.9",
     "react-native-permissions": "^5.5.1",
@@ -99,7 +100,9 @@
   "expo": {
     "autolinking": {
       "android": {
-        "buildFromSource": ["expo-location"]
+        "buildFromSource": [
+          "expo-location"
+        ]
       }
     },
     "doctor": {

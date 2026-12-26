@@ -62,17 +62,15 @@ import {
   updateParticipantStatus,
   resolveTimeBasedChallenge,
 } from '../../src/services/challenges';
-import type { Challenge, FollowEntry } from '../../src/types';
+import type { Challenge, Person } from '../../src/types';
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
 
-const ALICE: FollowEntry = {
-  uid: 'uid-alice', username: 'alice', displayName: 'Alice',
-  followedAt: { toDate: () => new Date() } as any,
+const ALICE: Person = {
+  uid: 'uid-alice', username: 'alice', photoURL: null,
 };
-const BOB: FollowEntry = {
-  uid: 'uid-bob', username: 'bob', displayName: 'Bob',
-  followedAt: { toDate: () => new Date() } as any,
+const BOB: Person = {
+  uid: 'uid-bob', username: 'bob', photoURL: null,
 };
 
 const BASE_PARAMS = {

@@ -107,8 +107,9 @@ jest.mock('../src/services/firestore', () => ({
   backfillUserDocument:  jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock('../src/services/sharing', () => ({
-  subscribeToSharedTaskNotifications: jest.fn(() => jest.fn()),
+jest.mock('../src/services/friendNotices', () => ({
+  subscribeToNotices: jest.fn(() => jest.fn()),
+  showNotice: jest.fn(),
 }));
 
 jest.mock('../src/services/appCheck', () => ({

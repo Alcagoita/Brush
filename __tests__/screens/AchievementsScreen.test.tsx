@@ -102,6 +102,7 @@ jest.mock('../../src/components/AppIcon', () => ({
   PinIcon:         () => null,
   StarIcon:        () => null,
   MedalIcon:       () => null,
+  UsersIcon:       () => null,
   LockIcon:        () => null,
 }));
 
@@ -214,7 +215,7 @@ describe('AchievementsScreen — KAN-136: achievement sections', () => {
   it('shows LOCKED · N section when no achievements earned', async () => {
     mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
     await renderScreen();
-    expect(screen.getByText(/LOCKED · 7/)).toBeTruthy();
+    expect(screen.getByText(/LOCKED · 9/)).toBeTruthy();
   });
 
   it('shows EARNED · N section after earning some', async () => {
@@ -228,7 +229,7 @@ describe('AchievementsScreen — KAN-136: achievement sections', () => {
     });
     await renderScreen();
     expect(screen.getByText(/EARNED · 2/)).toBeTruthy();
-    expect(screen.getByText(/LOCKED · 5/)).toBeTruthy();
+    expect(screen.getByText(/LOCKED · 7/)).toBeTruthy();
   });
 
   it('hides EARNED section when nothing earned', async () => {
@@ -239,7 +240,7 @@ describe('AchievementsScreen — KAN-136: achievement sections', () => {
 
   it('hides LOCKED section when everything earned', async () => {
     const allEarned: AchievementsMap = {};
-    const keys: (keyof AchievementsMap)[] = ['first_task', 'first_brush', 'right_place', 'worth_wait', 'custom_cat', 'out_about', 'challenge_winner'];
+    const keys: (keyof AchievementsMap)[] = ['first_task', 'first_brush', 'right_place', 'worth_wait', 'custom_cat', 'out_about', 'task_shared', 'friend_task', 'challenge_winner'];
     keys.forEach(t => { allEarned[t] = { earnCount: 1, progress: 1, target: 1, earnedAt: null }; });
     mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: allEarned });
     await renderScreen();

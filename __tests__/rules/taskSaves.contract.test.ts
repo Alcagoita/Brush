@@ -21,7 +21,6 @@ import {
 import { updateUserPreferences, markLastOpenedAt, setNotificationRowDeclined } from '../../src/services/firestore/preferences';
 import { updateTrip, deleteTrip } from '../../src/services/firestore/trips';
 import { saveTripThings } from '../../src/services/tripTasks';
-import { acceptSharedTask } from '../../src/services/sharing';
 
 // ─── A Firestore that only records ───────────────────────────────────────────
 
@@ -341,18 +340,15 @@ const LEGACY: Record<string, Data> = {
     expect(await read(`users/${UID}/brushDays/${new Date().toLocaleDateString('en-CA')}`)).toBeUndefined();
   });
 
-  it('accepts the small marks, a dated answer, a shared task and a delete', async () => {
+  it('accepts the small marks, a dated answer and a delete', async () => {
     await stored(path('a'), task({ scheduledDate: '2026-12-23' }));
     await stored(path('b'), task({ scheduledDate: '2026-12-23' }));
     await markPoiAlertSeen(UID, 'a', '2026-12-23');
     await markAllPoiAlertsSeen(UID, ['a', 'b'], '2026-12-24');
     await resolveDatedTaskHandoff(UID, 'a', '2026-12-23', 'forgotten', undefined, '2026-12-23');
     await resolveDatedTaskHandoff(UID, 'b', '2026-12-23', 'tomorrow', '2026-12-24', '2026-12-23');
-    await acceptSharedTask(UID, { id: 's1', title: 'Shared', category: 'personal', poi: 'cafe' } as never);
     await deleteTask(UID, 'a');
 
-    // The inbox entry belongs to sharing, not to tasks.
-    mockCommits.splice(0, mockCommits.length, ...mockCommits.filter(w => !w[0].path.startsWith('sharedTasks/')));
     expect(await refused()).toEqual([]);
   });
 

@@ -20,7 +20,6 @@
  *     - throws username_cooldown error when cooldown has not expired
  *     - deletes old username index entry when one exists
  *     - claims the new username and updates the user document
- *   getUserByUsername
  *     - returns null when username is not in index
  *     - fetches the user document for the uid stored in the index
  */
@@ -63,7 +62,6 @@ import {
   checkUsernameAvailable,
   claimUsername,
   updateUsername,
-  getUserByUsername,
   USERNAME_MAX,
   USERNAME_GRACE_HOURS,
 } from '../../src/services/firestore';
@@ -205,26 +203,5 @@ describe('updateUsername', () => {
 
   it(`grace period is ${USERNAME_GRACE_HOURS} hours`, () => {
     expect(USERNAME_GRACE_HOURS).toBe(24);
-  });
-});
-
-// ─── getUserByUsername ────────────────────────────────────────────────────────
-
-describe('getUserByUsername', () => {
-  beforeEach(() => { jest.clearAllMocks(); });
-
-  it('returns null when username is not in the index', async () => {
-    mockGetDoc.mockResolvedValueOnce(makeSnap(false));
-    await expect(getUserByUsername('ghost')).resolves.toBeNull();
-  });
-
-  it('fetches the user document for the uid stored in the index', async () => {
-    const userData = { uid: 'uid99', displayName: 'Ghost', username: 'ghost' };
-    mockGetDoc
-      .mockResolvedValueOnce(makeSnap(true, { uid: 'uid99' })) // index snap
-      .mockResolvedValueOnce(makeSnap(true, userData));          // user snap
-
-    const result = await getUserByUsername('ghost');
-    expect(result).toMatchObject(userData);
   });
 });

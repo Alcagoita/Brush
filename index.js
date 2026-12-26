@@ -13,6 +13,7 @@ import { navigateTo } from './src/navigation/navigationRef';
 import './src/services/backgroundWatchTask';
 import { ACTION_MARK_DONE } from './src/services/notifications';
 import { brushFromNotification } from './src/services/notificationBrush';
+import { handleNoticePush } from './src/services/friendNotices';
 import { handleHighAccuracyAction } from './src/services/highAccuracy';
 import { reportHandledError } from './src/services/crashlytics';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
@@ -55,15 +56,14 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
 });
 
 /**
- * FCM background / quit-state handler.
+ * FCM background / quit-state handler. Must be registered here, before
+ * AppRegistry.registerComponent, so it is there when the OS wakes the app.
  *
- * Must be registered before AppRegistry.registerComponent so it is
- * available immediately when the OS wakes the app to deliver a data message.
- * The handler runs in a headless JS task — no UI is available here.
+ * KAN-650: a friend's invite or task arrives while the app is closed. Shown
+ * here, and gone from the mailbox. If it fails, the mailbox still has it.
  */
 setBackgroundMessageHandler(getMessaging(), async remoteMessage => {
-  console.log('[FCM] Background message received:', remoteMessage.messageId);
-  // Extend here to schedule a local notification, update badge count, etc.
+  await handleNoticePush(remoteMessage.data).catch(err => reportHandledError('[index] friend notice failed', err));
 });
 
 AppRegistry.registerComponent(appName, () => App);

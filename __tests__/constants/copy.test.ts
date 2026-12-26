@@ -247,11 +247,9 @@ describe('no English verb and no glyph in the copy (KAN-565)', () => {
     expect(strings(COPY).filter(s => /[\u{1F300}-\u{1FAFF}\u2713\u2714]/u.test(s))).toEqual([]);
   });
 
-  it('counts friends in Portuguese', () => {
+  it('counts tasks in Portuguese', () => {
     setCopyLanguage('pt-PT');
-    expect(COPY.friendPicker.sendAtLeastOneA11y(1)).toBe('Enviar a 1 amigo');
-    expect(COPY.friendPicker.sendAtLeastOneA11y(2)).toBe('Enviar a 2 amigos');
-    expect(COPY.friendPicker.sendButton).toBe('Enviar');
+    expect(COPY.today.sharedWaitingMany(2)).toBe('Enviaram-te duas tarefas');
   });
 });
 

@@ -42,7 +42,6 @@ import { useAppStore } from '../store/appStore';
 import {
   tidyBrushedTasks,
   getCategories,
-  getInboxUnreadCount,
   getPoiPreferencesMap,
   ensureCurrentDay,
   getTotalPoints,
@@ -51,7 +50,8 @@ import {
   getUserPreferences,
   getSavedActiveTasks,
 } from '../services/firestore';
-import { getIncomingSharedTasks } from '../services/sharing';
+import { getRequests } from '../services/friends';
+import { useOwnPhotoStore } from '../store/ownPhotoStore';
 import { checkAndRunTripPreRefresh, getAreaDownloadPoiTypes } from '../services/tripDownload';
 import { deleteExpiredTripPlaces, refreshHabitatCacheIfStale } from '../services/habitatCache';
 import { getMallSnapshot } from '../services/mallSnapshots';
@@ -388,8 +388,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         getPoiPreferencesMap(uid),
         getCategories(uid),
         getTotalPoints(uid),
-        getIncomingSharedTasks(uid),
-        getInboxUnreadCount(uid),
+        getRequests(uid),
         getTrips(uid),
         getMallSnapshot(uid),
       ])
@@ -400,8 +399,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         poiPrefsMapResult,
         categoriesResult,
         totalPointsResult,
-        sharedInboxResult,
-        socialUnreadCountResult,
+        requestsResult,
         tripsResult,
         mallSnapshotResult,
       ]) => {
@@ -416,8 +414,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         if (poiPrefsMapResult.status === 'rejected') { reportHandledError('[SplashScreen] getPoiPreferencesMap failed (non-critical)', poiPrefsMapResult.reason); }
         if (categoriesResult.status === 'rejected') { reportHandledError('[SplashScreen] getCategories failed (non-critical)', categoriesResult.reason); }
         if (totalPointsResult.status === 'rejected') { reportHandledError('[SplashScreen] getTotalPoints failed (non-critical)', totalPointsResult.reason); }
-        if (sharedInboxResult.status === 'rejected') { reportHandledError('[SplashScreen] getIncomingSharedTasks failed (non-critical)', sharedInboxResult.reason); }
-        if (socialUnreadCountResult.status === 'rejected') { reportHandledError('[SplashScreen] getInboxUnreadCount failed (non-critical)', socialUnreadCountResult.reason); }
+        if (requestsResult.status === 'rejected') { reportHandledError('[SplashScreen] getRequests failed (non-critical)', requestsResult.reason); }
         if (tripsResult.status === 'rejected') { reportHandledError('[SplashScreen] getTrips failed (non-critical)', tripsResult.reason); }
         if (mallSnapshotResult.status === 'rejected') { reportHandledError('[SplashScreen] getMallSnapshot failed (non-critical)', mallSnapshotResult.reason); }
 
@@ -433,11 +430,11 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         const poiPrefsMap = poiPrefsMapResult.status === 'fulfilled' ? poiPrefsMapResult.value : {};
         const categories = categoriesResult.status === 'fulfilled' ? categoriesResult.value : [];
         const totalPoints = totalPointsResult.status === 'fulfilled' ? totalPointsResult.value : 0;
-        const sharedInbox = sharedInboxResult.status === 'fulfilled' ? sharedInboxResult.value : [];
-        const socialUnreadCount = socialUnreadCountResult.status === 'fulfilled' ? socialUnreadCountResult.value : 0;
+        const requests = requestsResult.status === 'fulfilled' ? requestsResult.value : [];
         const trips = tripsResult.status === 'fulfilled' ? tripsResult.value : [];
         const mallSnapshot = mallSnapshotResult.status === 'fulfilled' ? mallSnapshotResult.value : null;
         setHomeLocation(userData?.home ?? null);
+        if (userData) { useOwnPhotoStore.getState().seed(uid, userData.photoURL); }
 
         // Today already read its own list when the splash left early.
         if (!leftEarly && !cancelled) {
@@ -447,8 +444,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
             userData,
             customCategories: categories,
             totalPoints,
-            sharedInbox,
-            socialUnreadCount,
+            requests,
             userPrefs,
             poiPrefsMap,
             trips,

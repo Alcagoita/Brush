@@ -1,12 +1,15 @@
 # KAN-644. The server never refuses what the phone did: every task save the app
-# sends is replayed against firestore.rules on the Firestore emulator. No
-# secrets: the emulator runs a demo project.
+# sends is replayed against firestore.rules on the Firestore emulator. KAN-650:
+# who may read whom, and the Cloud Functions' own tests, on the same emulators.
+# No secrets: they run a demo project.
 name: rules-tests
 on:
   pull_request:
     branches: [develop, main]
     paths:
       - 'firestore.rules'
+      - 'storage.rules'
+      - 'functions/**'
       - 'firebase.json'
       - 'src/**'
       - '__tests__/rules/**'
@@ -39,8 +42,8 @@ jobs:
           distribution: temurin
           java-version: '17'
       - name: Install
-        run: npm ci --no-audit --no-fund
-      - name: Every task save against the rules
+        run: npm ci --no-audit --no-fund && npm ci --prefix functions --no-audit --no-fund
+      - name: Rules and Cloud Functions on the emulators
         run: npm run test:rules
         env:
           REQUIRE_FIRESTORE_EMULATOR: '1'

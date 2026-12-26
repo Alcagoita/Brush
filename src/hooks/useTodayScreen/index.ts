@@ -22,7 +22,7 @@ import { setFavouritePlaces } from '../../services/proximity';
 import type { PlacesMap, PlaceContext } from '../../services/proximity';
 
 import type { TaughtPlace } from '../../services/firestore/taughtPlaces';
-import type { Category, SharedTask, Task, Trip } from '../../types';
+import type { Category, FriendRequest, Task, Trip } from '../../types';
 import { useTodayScreenData } from './useTodayScreenData';
 import { useProximityEngine } from './useProximityEngine';
 import { useTaskCompletion } from './useTaskCompletion';
@@ -77,12 +77,10 @@ export interface TodayScreenState {
   nearbyCount:  number;
   /** Total gamification points for the header badge. */
   totalPoints:  number;
-  /** Count of pending shared tasks for the inbox bell badge. */
+  /** Invites and tasks waiting for an answer: they light the bell. */
   inboxCount:   number;
-  /** The shared to-dos waiting for an answer (KAN-505). */
-  sharedInbox:  SharedTask[];
-  /** Count of unread social inbox entries (follow notifications) for the people icon badge. */
-  socialUnreadCount: number;
+  /** The same, for the friend row (KAN-505). */
+  requests:     FriendRequest[];
   /** Task-done toggle — updates local state immediately, persists to Firestore.
    *  Resolves true once saved, false when the write failed and the row was put back. */
   handleToggle: (taskId: string, done: boolean, onRefused?: () => void) => Promise<boolean>;
@@ -195,9 +193,8 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     progress,
     nearbyCount,
     totalPoints: data.totalPoints,
-    inboxCount: data.sharedInbox.length,
-    sharedInbox: data.sharedInbox,
-    socialUnreadCount: data.socialUnreadCount,
+    inboxCount: data.requests.length,
+    requests: data.requests,
     handleToggle,
     permissionGranted: proximity.permissionGranted,
     nearbyReady: proximity.nearbyReady,

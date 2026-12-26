@@ -18,11 +18,12 @@ import {
   PinIcon,
   StarIcon,
   MedalIcon,
+  UsersIcon,
 } from './AppIcon';
 
 // ─── Achievement catalogue ────────────────────────────────────────────────────
 
-export type AchievementIconKey = 'check' | 'sun' | 'flame' | 'pin' | 'star' | 'medal';
+export type AchievementIconKey = 'check' | 'sun' | 'flame' | 'pin' | 'star' | 'medal' | 'users';
 
 export function AchievementIcon({ icon, color, size }: { icon: AchievementIconKey; color: string; size: number }) {
   switch (icon) {
@@ -32,6 +33,7 @@ export function AchievementIcon({ icon, color, size }: { icon: AchievementIconKe
     case 'pin':   return <PinIcon    color={color} size={size} />;
     case 'star':  return <StarIcon   color={color} size={size} />;
     case 'medal': return <MedalIcon  color={color} size={size} />;
+    case 'users': return <UsersIcon  color={color} size={size} />;
   }
 }
 
@@ -57,6 +59,8 @@ export function buildAchievementCatalogue(): AchievementDef[] {
     { type: 'worth_wait',  label: c.worthWaitLabel,   icon: 'flame', condition: c.worthWaitCondition },
     { type: 'custom_cat',  label: c.customCatLabel,   icon: 'star',  condition: c.customCatCondition },
     { type: 'out_about',   label: c.outAboutLabel,    icon: 'pin',   condition: c.outAboutCondition },
+    { type: 'task_shared', label: c.taskSharedLabel,  icon: 'users', condition: c.taskSharedCondition },
+    { type: 'friend_task', label: c.friendTaskLabel,  icon: 'users', condition: c.friendTaskCondition },
     {
       type:      'challenge_winner',
       label:     c.challengeWinnerLabel,

@@ -22,7 +22,6 @@ const mockGetUser              = jest.fn();
 const mockGetUserPreferences   = jest.fn();
 const mockGetPoiPreferencesMap = jest.fn();
 const mockGetTotalPoints       = jest.fn();
-const mockGetInboxUnreadCount  = jest.fn();
 const mockGetTrips             = jest.fn();
 const mockGetMallSnapshot      = jest.fn();
 const mockSetTaskDone          = jest.fn();
@@ -37,8 +36,8 @@ jest.mock('../../src/services/highAccuracy', () => ({
 }));
 jest.mock('../../src/hooks/useHighAccuracyUpkeep', () => ({ useHighAccuracyUpkeep: jest.fn() }));
 
-jest.mock('../../src/services/sharing', () => ({
-  getIncomingSharedTasks: jest.fn().mockResolvedValue([]),
+jest.mock('../../src/services/friends', () => ({
+  getRequests: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock('../../src/services/firestore', () => ({
@@ -52,7 +51,6 @@ jest.mock('../../src/services/firestore', () => ({
   getUserPreferences:   (...args: unknown[]) => mockGetUserPreferences(...args),
   getPoiPreferencesMap: (...args: unknown[]) => mockGetPoiPreferencesMap(...args),
   getTotalPoints:       (...args: unknown[]) => mockGetTotalPoints(...args),
-  getInboxUnreadCount:  (...args: unknown[]) => mockGetInboxUnreadCount(...args),
   getTrips:             (...args: unknown[]) => mockGetTrips(...args),
   setTaskDone:          (...args: unknown[]) => mockSetTaskDone(...args),
   // useFavouritePlaces (inside the real useTodayScreen hook) reads them on mount.
@@ -335,7 +333,6 @@ function setupFirestoreMocks(tasks: object[]) {
   mockGetUserPreferences.mockResolvedValue({});
   mockGetPoiPreferencesMap.mockResolvedValue({});
   mockGetTotalPoints.mockResolvedValue(tasks.length);
-  mockGetInboxUnreadCount.mockResolvedValue(0);
   mockGetTrips.mockResolvedValue([]);
   mockGetMallSnapshot.mockResolvedValue(null);
   mockSetTaskDone.mockResolvedValue({ synced: Promise.resolve() });
@@ -499,7 +496,6 @@ describe('KAN-57 / KAN-58 — TasksUiState error branch & retry', () => {
     mockGetUserPreferences.mockResolvedValue({});
     mockGetPoiPreferencesMap.mockResolvedValue({});
     mockGetTotalPoints.mockResolvedValue(0);
-    mockGetInboxUnreadCount.mockResolvedValue(0);
     mockGetTrips.mockResolvedValue([]);
     mockGetMallSnapshot.mockResolvedValue(null);
   }
@@ -589,7 +585,6 @@ describe('KAN-139 — empty state body', () => {
     mockGetUserPreferences.mockResolvedValue({});
     mockGetPoiPreferencesMap.mockResolvedValue({});
     mockGetTotalPoints.mockResolvedValue(0);
-    mockGetInboxUnreadCount.mockResolvedValue(0);
     mockGetTrips.mockResolvedValue([]);
     mockGetMallSnapshot.mockResolvedValue(null);
 

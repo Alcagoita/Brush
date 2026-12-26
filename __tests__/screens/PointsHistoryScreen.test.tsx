@@ -74,6 +74,7 @@ jest.mock('../../src/components/AppIcon', () => ({
   PinIcon:         () => null,
   StarIcon:        () => null,
   MedalIcon:       () => null,
+  UsersIcon:       () => null,
   LockIcon:        () => null,
 }));
 
@@ -263,8 +264,8 @@ describe('PointsHistoryScreen — achievements gallery', () => {
 
   it('shows "Locked" badge on unearned achievements', async () => {
     await renderScreen();
-    // All 7 catalogue entries are locked when no achievements earned
-    expect(screen.getAllByText('Locked').length).toBe(7);
+    // All 9 catalogue entries are locked when no achievements earned
+    expect(screen.getAllByText('Locked').length).toBe(9);
   });
 
   it('shows the unlock condition for locked achievements', async () => {
@@ -282,12 +283,12 @@ describe('PointsHistoryScreen — achievements gallery', () => {
     mockGetAchievements.mockResolvedValue(makeAchievementsMap('first_brush'));
     await renderScreen();
     // 6 locked badges remain (other 6 catalogue entries still locked)
-    expect(screen.getAllByText('Locked').length).toBe(6);
+    expect(screen.getAllByText('Locked').length).toBe(8);
   });
 
   it('treats earnCount=0 as not earned', async () => {
     mockGetAchievements.mockResolvedValue(makeAchievementsMap('first_brush', { earnCount: 0 }));
     await renderScreen();
-    expect(screen.getAllByText('Locked').length).toBe(7);
+    expect(screen.getAllByText('Locked').length).toBe(9);
   });
 });

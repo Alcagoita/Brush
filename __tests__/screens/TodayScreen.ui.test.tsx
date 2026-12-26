@@ -48,10 +48,9 @@ const DEFAULT_HOOK_RETURN = {
   nearbyCount:             0,
   totalPoints:             0,
   inboxCount:              0,
-  sharedInbox:             [],
+  requests:                [],
   trips:                   [],
   firstSession:            { known: true, isFirstSession: false, user: null },
-  socialUnreadCount:       0,
   handleToggle:            mockHandleToggle,
   permissionGranted:       false,
   errandBundle:            null,
@@ -78,10 +77,6 @@ jest.mock('../../src/hooks/useHighAccuracyUpkeep', () => ({ useHighAccuracyUpkee
 
 jest.mock('../../src/hooks/useTodayScreen', () => ({
   useTodayScreen: () => mockHookReturn,
-}));
-
-jest.mock('../../src/services/sharing', () => ({
-  subscribeToIncomingSharedTasks: jest.fn(() => jest.fn()),
 }));
 
 let mockHookReturn: any = { ...DEFAULT_HOOK_RETURN };
@@ -583,9 +578,9 @@ describe('TodayScreen UI — KAN-530 the days before', () => {
 });
 
 describe('TodayScreen UI — KAN-505 a friend brushed a to-do your way', () => {
-  const shared = (id: string, sentBy: string, name: string, ms: number) => ({
-    id, taskId: id, title: `Task ${id}`, category: 'errands', sentBy, sentByName: name,
-    sentAt: { toMillis: () => ms }, status: 'pending',
+  const shared = (id: string, from: string, name: string, ms: number) => ({
+    id: `task_${from}_${id}`, type: 'task', from, username: name.toLowerCase(), photoURL: null, taskId: id,
+    task: { title: `Task ${id}`, category: 'errands' }, createdAt: { toMillis: () => ms },
   });
   const soon = { id: 'o-7', destination: 'Belém', centerLat: 38.69, centerLng: -9.2, date: '2026-12-05', createdAt: {} };
 
@@ -597,19 +592,19 @@ describe('TodayScreen UI — KAN-505 a friend brushed a to-do your way', () => {
   });
 
   it('names the sender and the to-do, and opens the shared to-dos', () => {
-    mockHookReturn = { ...mockHookReturn, sharedInbox: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
+    mockHookReturn = { ...mockHookReturn, requests: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
     render(<TodayScreen />);
-    expect(screen.getByText('Maya brushed a to-do your way')).toBeTruthy();
+    expect(screen.getByText('@maya sent you a task')).toBeTruthy();
     expect(screen.getByText('Task a')).toBeTruthy();
     fireEvent.press(screen.getByTestId('friend-row'));
     expect(mockNavigate).toHaveBeenCalledWith('SharedTaskInbox');
   });
 
   it('shows the row over the empty state when nothing is on the list yet', () => {
-    mockHookReturn = { ...mockHookReturn, tasks: [], sharedInbox: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
+    mockHookReturn = { ...mockHookReturn, tasks: [], requests: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
     render(<TodayScreen />);
     expect(screen.getByText('Nothing on today. That doesn’t mean nothing matters.')).toBeTruthy();
-    expect(screen.getByText('Maya brushed a to-do your way')).toBeTruthy();
+    expect(screen.getByText('@maya sent you a task')).toBeTruthy();
     fireEvent.press(screen.getByTestId('friend-row'));
     expect(mockNavigate).toHaveBeenCalledWith('SharedTaskInbox');
   });
@@ -621,7 +616,7 @@ describe('TodayScreen UI — KAN-505 a friend brushed a to-do your way', () => {
 
   it('takes the slot over another quiet row: only one shows', () => {
     mockOutingDay = { ...EMPTY_DAY, today: '2026-12-02', upcoming: soon };
-    mockHookReturn = { ...mockHookReturn, sharedInbox: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
+    mockHookReturn = { ...mockHookReturn, requests: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
     render(<TodayScreen />);
     expect(screen.getByTestId('friend-row')).toBeTruthy();
     expect(screen.queryByTestId('day-card-row')).toBeNull();
@@ -696,7 +691,7 @@ describe('TodayScreen UI — KAN-506 you wanted this today', () => {
 
 describe('TodayScreen UI — KAN-507 a trip that starts soon', () => {
   const faro = { id: 'faro', destination: 'Faro', cacheAreaId: 'trip:faro', startDate: '2026-12-11', endDate: '2026-12-15' };
-  const shared = { id: 's', taskId: 's', title: 'Task s', category: 'errands', sentBy: 'u2', sentByName: 'Maya', sentAt: { toMillis: () => 1 }, status: 'pending' };
+  const shared = { id: 's', type: 'task', from: 'u2', username: 'maya', photoURL: null, taskId: 's', task: { title: 'Task s', category: 'errands' }, createdAt: { toMillis: () => 1 } };
   const dayOut = (date: string) => ({ id: 'o-7', destination: 'Belém', centerLat: 38.69, centerLng: -9.2, date, createdAt: {} });
 
   beforeEach(() => {
@@ -748,7 +743,7 @@ describe('TodayScreen UI — KAN-507 a trip that starts soon', () => {
   });
 
   it('yields to a friend row', () => {
-    mockHookReturn = { ...mockHookReturn, sharedInbox: [shared], inboxCount: 1 };
+    mockHookReturn = { ...mockHookReturn, requests: [shared], inboxCount: 1 };
     render(<TodayScreen />);
     expect(screen.getByTestId('friend-row')).toBeTruthy();
     expect(screen.queryByTestId('trip-soon-row')).toBeNull();

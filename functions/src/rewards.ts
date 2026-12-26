@@ -3,7 +3,6 @@ import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/fire
 import * as admin from 'firebase-admin';
 // Not `admin.firestore.FieldValue`: the functions emulator loses it.
 import { FieldPath, FieldValue } from 'firebase-admin/firestore';
-import { isCompletionEvent } from './onFriendActivity';
 
 type AchievementType =
   | 'first_task'
@@ -17,7 +16,9 @@ type AchievementType =
   | 'on_a_roll'
   | 'explorer'
   | 'centurion'
-  | 'challenge_winner';
+  | 'challenge_winner'
+  | 'task_shared'
+  | 'friend_task';
 
 interface AchievementEntry {
   earnedAt: FieldValue | admin.firestore.Timestamp | null;
@@ -79,6 +80,9 @@ const ACHIEVEMENT_DEFS: Record<AchievementType, { points: number; target: number
   explorer:         { points: 25, target: 10,  repeatable: false },
   centurion:        { points: 30, target: 100, repeatable: false },
   challenge_winner: { points: 5,  target: 1,   repeatable: false },
+  // KAN-650: a friend took a task you sent; you brushed one a friend sent.
+  task_shared:      { points: 10, target: 1,   repeatable: false },
+  friend_task:      { points: 10, target: 1,   repeatable: false },
 };
 
 function userRef(db: admin.firestore.Firestore, uid: string) {
@@ -347,31 +351,38 @@ async function awardOnboardingBonusInternal(
   });
 }
 
+/** Gives an achievement once, inside a transaction that already read the user. */
+export function awardOnce(
+  tx: admin.firestore.Transaction,
+  db: admin.firestore.Firestore,
+  userSnap: admin.firestore.DocumentSnapshot,
+  achievementId: AchievementType,
+): void {
+  // A deleted account: a retry would fail the same way all day.
+  if (!userSnap.exists) { return; }
+  const user = userSnap.data() as UserDoc;
+  // Claimed once, so a second run gives nothing more.
+  if (getEarnCount((user.achievements ?? {}) as AchievementsMap, achievementId) > 0) { return; }
+  const def = ACHIEVEMENT_DEFS[achievementId];
+  tx.update(userSnap.ref, {
+    [`achievements.${achievementId}`]: {
+      earnedAt: FieldValue.serverTimestamp(),
+      earnCount: 1,
+      progress: 1,
+      target: def.target,
+    },
+    totalPoints: FieldValue.increment(def.points),
+  });
+  tellApp(tx, db, userSnap.id, `achievement_${achievementId}`);
+}
+
 export async function awardSingleAchievement(
   uid: string,
   achievementId: AchievementType,
   db: admin.firestore.Firestore = admin.firestore(),
 ): Promise<void> {
   await db.runTransaction(async tx => {
-    const userDocRef = userRef(db, uid);
-    const userSnap = await tx.get(userDocRef);
-    // A deleted account: a retry would fail the same way all day.
-    if (!userSnap.exists) { return; }
-    const user = userSnap.data() as UserDoc;
-    const map: AchievementsMap = (user.achievements ?? {}) as AchievementsMap;
-    // Claimed once, so a second run gives nothing more.
-    if (getEarnCount(map, achievementId) > 0) { return; }
-    const def = ACHIEVEMENT_DEFS[achievementId];
-    tx.update(userDocRef, {
-      [`achievements.${achievementId}`]: {
-        earnedAt: FieldValue.serverTimestamp(),
-        earnCount: 1,
-        progress: 1,
-        target: def.target,
-      },
-      totalPoints: FieldValue.increment(def.points),
-    });
-    tellApp(tx, db, uid, `achievement_${achievementId}`);
+    awardOnce(tx, db, await tx.get(userRef(db, uid)), achievementId);
   });
 }
 
@@ -411,6 +422,14 @@ export async function awardChallengeWinnerReward(
       });
     }
   });
+}
+
+/** True when this write brushed the task: `completedAt` was absent and is now set. */
+export function isCompletionEvent(
+  before: Record<string, unknown> | undefined,
+  after: Record<string, unknown> | undefined,
+): boolean {
+  return Boolean(after?.completedAt) && !before?.completedAt;
 }
 
 /**

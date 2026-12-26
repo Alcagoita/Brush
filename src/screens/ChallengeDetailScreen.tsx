@@ -67,7 +67,7 @@ interface LeaderboardRowProps {
 function LeaderboardRow({ uid: _uid, p, goal, isMe, isWinner, palette }: LeaderboardRowProps) {
   const max      = goal ?? Math.max(p.completedCount, 1);
   const progress = Math.min(p.completedCount / max, 1);
-  const handle   = p.username ? `@${p.username}` : p.displayName;
+  const handle   = `@${p.username}`;
 
   return (
     <View style={styles.lbRow} accessibilityLabel={COPY.challengeDetail.rowA11y(handle, p.completedCount, goal)}>
@@ -123,11 +123,11 @@ export default function ChallengeDetailScreen() {
 
   const myStatus = challenge?.participants[uid]?.status;
 
-  // Sorted leaderboard: by completedCount desc, then by displayName
+  // Sorted leaderboard: by completedCount desc, then by username
   const leaderboard = useMemo(() => {
     if (!challenge) { return []; }
     return Object.entries(challenge.participants)
-      .sort(([, a], [, b]) => b.completedCount - a.completedCount || a.displayName.localeCompare(b.displayName));
+      .sort(([, a], [, b]) => b.completedCount - a.completedCount || a.username.localeCompare(b.username));
   }, [challenge]);
 
   const handleAccept = async () => {
@@ -283,7 +283,7 @@ export default function ChallengeDetailScreen() {
                 renderItem={({ item: [pUid, p] }) => (
                   <View style={styles.pendingRow}>
                     <Text style={[styles.pendingName, { color: palette.text }]}>
-                      {p.username ? `@${p.username}` : p.displayName}
+                      @{p.username}
                       {pUid === uid ? COPY.challengeDetail.youSuffix : ''}
                     </Text>
                     <Text style={[styles.pendingStatus, {

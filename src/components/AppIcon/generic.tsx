@@ -146,6 +146,28 @@ export function UsersIcon({ color, size = 24 }: IconProps) {
   );
 }
 
+// ── Find a friend (KAN-650) ───────────────────────────────────────────────────
+export function AddFriendIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke={color} strokeWidth={1.6} {...S} />
+      <Circle cx="8.5" cy="7" r="4" stroke={color} strokeWidth={1.6} {...S} />
+      <Line x1="20" y1="8" x2="20" y2="14" stroke={color} strokeWidth={1.6} {...S} />
+      <Line x1="23" y1="11" x2="17" y2="11" stroke={color} strokeWidth={1.6} {...S} />
+    </Svg>
+  );
+}
+
+// ── A task on its way to a friend (KAN-650) ───────────────────────────────────
+export function SendIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M22 2L11 13" stroke={color} strokeWidth={1.6} {...S} />
+      <Path d="M22 2l-7 20-4-9-9-4 20-7z" stroke={color} strokeWidth={1.6} {...S} />
+    </Svg>
+  );
+}
+
 // ── Share / Send ──────────────────────────────────────────────────────────────
 export function ShareIcon({ color, size = 24 }: IconProps) {
   return (

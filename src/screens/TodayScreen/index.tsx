@@ -68,6 +68,7 @@ import ClusterRow from '../../components/ClusterRow';
 import { clusterRowCoversFooter } from '../../services/clusterRow';
 import QuietRow from '../../components/QuietRow';
 import { pickQuietRow, quietSlotFreeFor, type QuietRowCandidate } from '../../services/quietRow';
+import { useOwnPhoto } from '../../store/ownPhotoStore';
 import { sharedInboxRow } from '../../services/sharedInboxRow';
 import { useUnplannedDay } from '../../hooks/useUnplannedDay';
 import { useTripTaskCleanup } from '../../hooks/useTripTaskCleanup';
@@ -116,6 +117,7 @@ export default function TodayScreen() {
 
   // ── Auth / display info ──────────────────────────────────────────────────────
   const user        = getAuth().currentUser;
+  const ownPhoto    = useOwnPhoto(user);
   const uid         = user?.uid;
   const displayName = user?.displayName ?? user?.email?.split('@')[0] ?? 'there';
 
@@ -140,8 +142,7 @@ export default function TodayScreen() {
     permissionGranted,
     customCategories,
     inboxCount,
-    sharedInbox,
-    socialUnreadCount,
+    requests,
     handleToggle,
     nearbyReady,
     refreshProximity,
@@ -176,7 +177,7 @@ export default function TodayScreen() {
   // somewhere since the last load (a task edited/added/deleted, a shared
   // task accepted, an import, a toggle from CalendarScreen). Every task
   // write marks taskMutationSignal at its source (services/firestore/
-  // tasks.ts, sharing.ts, import.ts); refresh() otherwise did 10 parallel
+  // tasks.ts, friends.ts, import.ts); refresh() otherwise did 10 parallel
   // Firestore reads on every single return to this screen regardless of
   // whether anything had changed (KAN-285 follow-up).
   // Skip the very first focus — SplashScreen already preloaded data.
@@ -278,7 +279,7 @@ export default function TodayScreen() {
 
   // KAN-505 — a friend brushed a to-do your way: the highest in the slot.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
-  const friendRow = useMemo(() => sharedInboxRow(sharedInbox), [sharedInbox, language]);
+  const friendRow = useMemo(() => sharedInboxRow(requests), [requests, language]);
   const openSharedInbox = useCallback(() => navigation.navigate('SharedTaskInbox'), [navigation]);
 
   // KAN-524 — far from home, outside a centre: "On a trip?" Second in the slot,
@@ -778,8 +779,8 @@ export default function TodayScreen() {
       <View style={styles.stickyHeader}>
         <Header
           displayName={displayName}
-          photoURL={user?.photoURL}
-          hasUnread={inboxCount > 0 || socialUnreadCount > 0}
+          photoURL={ownPhoto}
+          hasUnread={inboxCount > 0}
           socialBadge={0}
           onAvatarPress={() => navigation.navigate('Profile')}
           onBellPress={() => navigation.navigate('SharedTaskInbox')}
