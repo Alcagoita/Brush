@@ -69,7 +69,21 @@ owner approves the run. By hand: `firebase deploy -P dev` or `-P prod`.
 On PROD the run stops when the code no longer has a function or an index that is
 live: delete it by hand (`firebase functions:delete <name> -P prod`), then run it again.
 
-One-time setup, for each project:
+Everything PROD runs also runs on `brush-away-dev`: rules, indexes, Cloud Functions,
+the profile picture bucket, push messages. Before the first deploy to a new project:
+
+1. **Blaze plan**, with a budget alert. Cloud Functions, the secret and the bucket need it.
+2. **Storage** → Get started, which creates the bucket. Without it the deploy stops at the
+   storage rules.
+3. **Authentication** → Sign-in method: Email/Password and Google.
+4. **Functions secret**: `firebase functions:secrets:set CLOUDFLARE_POI_API_KEY -P dev`.
+5. The first deploy by hand, `firebase deploy -P dev`: it turns on the Google Cloud APIs,
+   which the GitHub deploy may not do.
+
+The Dev database is in Europe (`eur3`) and PROD's in the US (`nam5`). Database functions
+follow their database, so on Dev they run in Europe. Nothing in the code depends on it.
+
+Setup of the GitHub deploys, for each project:
 
 1. **GitHub environments** (Settings → Environments). `development`: deployments from
    `develop` only. `production`: deployments from `main` only, with the owner as
@@ -80,7 +94,6 @@ One-time setup, for each project:
    subject `repo:Alcagoita/Brush:environment:development` (or `:production`).
 3. **Two variables in that GitHub environment** (not in the repository):
    `GCP_WORKLOAD_IDENTITY_PROVIDER` and `GCP_DEPLOY_SERVICE_ACCOUNT`.
-4. **Functions secret**: `firebase functions:secrets:set CLOUDFLARE_POI_API_KEY -P dev`.
 
 ---
 
