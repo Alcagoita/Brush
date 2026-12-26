@@ -246,6 +246,15 @@ android {
     }
 }
 
+// A test APK says so in its file name. The debug one keeps its name: Expo looks for it.
+if (allowDebugReleaseSigning) {
+    android.applicationVariants.all { variant ->
+        if (variant.buildType.name == "release") {
+            variant.outputs.all { outputFileName = "brush-dev-${variant.versionName}.apk" }
+        }
+    }
+}
+
 // After the plugin has made its tasks, or its own file choice would win. A wrong
 // pairing cannot ship: the plugin fails when the file lacks the build's package ID.
 afterEvaluate {

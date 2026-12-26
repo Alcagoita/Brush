@@ -85,7 +85,8 @@ Those same four values can be supplied in CI or EAS as environment variables or
 Gradle properties instead of a local `android/keystore.properties` file.
 
 `BRUSH_ALLOW_DEBUG_RELEASE_SIGNING=true` makes a test APK, always signed with
-`debug.keystore`, even when the upload keystore is configured. Production and store builds should use
+`debug.keystore`, even when the upload keystore is configured. The file is
+`android/app/build/outputs/apk/release/brush-dev-<version>.apk`. Production and store builds should use
 the dedicated upload keystore instead.
 
 ### iOS
