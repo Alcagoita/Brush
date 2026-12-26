@@ -1170,7 +1170,7 @@ const en = {
   /** KAN-641 — said once, before the phone's own location question. */
   locationAsk: {
     title: 'Can I see where you are?',
-    body: 'So I can show you when something on your list is nearby. I only look while the app is open or running. Close it and I stop.',
+    body: 'So I can show you when something on your list is nearby. I look while the app is running, even behind other apps. Close it and I stop.',
     continue: 'Continue',
   },
   /** KAN-641 — Today's quiet row and the Settings row while location is off. */
@@ -2723,7 +2723,7 @@ const ptPT: typeof en = {
   },
   locationAsk: {
     title: 'Posso ver onde estás?',
-    body: 'Assim mostro-te quando algo da tua lista estiver perto. Só vejo onde estás enquanto a app está aberta ou a correr. Fechas e eu paro.',
+    body: 'Assim mostro-te quando algo da tua lista estiver perto. Consigo ajudar-te enquanto a app está a correr, mesmo com outra à frente. Fechas e eu paro.',
     continue: 'Continuar',
   },
   locationRow: {
