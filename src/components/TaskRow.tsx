@@ -9,18 +9,17 @@
  *   - Tap the title/chips area → onPress  (opens edit form)
  *   - Swipe right across it    → onToggle (KAN-640; only while undone)
  *
- * Checkbox states:
- *   unchecked — transparent fill, 1.5px text-colored border
- *   checked   — faint fill, no visible border
+ * The circle is BrushCircle: an outline, with a dab of paint once brushed.
  */
 
-import React, { useEffect } from 'react';
+import React from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { GestureDetector } from 'react-native-gesture-handler';
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import Animated from 'react-native-reanimated';
 import { useTheme } from '../theme';
 import { categories, fallbackCategoryColor } from '../theme/tokens';
 import PoiChip from './PoiChip';
+import BrushCircle from './BrushCircle';
 import BrushStroke from './BrushStroke';
 import BrushWash from './BrushWash';
 import { useBrushPaint } from '../hooks/useBrushPaint';
@@ -132,18 +131,6 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
   const friendA11y = friendTag(task)?.a11y;
   const bodyAccessibilityLabel = `${onPress ? COPY.taskRow.editA11y(task.title) : task.title}${subtypeLabel ? `, ${subtypeLabel}` : ''}${task.tripId ? `, ${tripA11y}` : ''}${friendA11y ? `, ${friendA11y}` : ''}`;
 
-  // ── Checkbox fill animation ──
-  const fillProgress = useSharedValue(task.done ? 1 : 0);
-  useEffect(() => {
-    fillProgress.value = withTiming(task.done ? 1 : 0, { duration: 200 });
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [task.done]);
-
-  const fillStyle = useAnimatedStyle(() => ({
-    opacity: fillProgress.value,
-    transform: [{ scale: 0.55 + fillProgress.value * 0.1 }],
-  }));
-
   const toggle = () => {
     if (!task.done) { logTap('task_complete', { category: task.category }); }
     onToggle(task.id, !task.done);
@@ -156,9 +143,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
       <View style={[styles.row, { borderBottomColor: palette.line }]}>
         <Pressable onPress={toggle} hitSlop={8}
           accessibilityRole="checkbox" accessibilityState={{ checked: task.done }}>
-          <View style={[styles.checkbox, { borderColor: task.done ? palette.faint : palette.text }]}>
-            <Animated.View style={[styles.checkboxFill, { backgroundColor: palette.faint }, fillStyle]} />
-          </View>
+          <BrushCircle done={task.done} />
         </Pressable>
         <Pressable style={styles.body} onPress={onPress ? () => onPress(task) : undefined}>
           <View style={styles.content}>
@@ -213,121 +198,118 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
       {/* ── Checkbox — toggles done ── */}
       <Pressable
         onPress={toggle}
-        hitSlop={8}
+        // 22 + 11 * 2 = a 44 pt target around the circle, as in DayLine.
+        hitSlop={11}
         accessibilityRole="checkbox"
         accessibilityLabel={task.done ? COPY.taskRow.unbrush(task.title) : COPY.taskRow.brushAway(task.title)}
         accessibilityState={{ checked: task.done }}
         style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }]}>
-        <View style={[styles.checkbox, { borderColor: task.done ? palette.faint : palette.text }]}>
-          <Animated.View
-            style={[styles.checkboxFill, { backgroundColor: palette.faint }, fillStyle]}
-          />
-        </View>
+        <BrushCircle done={task.done} />
       </Pressable>
 
       {/* ── Body: title + chips + time — opens edit form, or is swiped ── */}
       <GestureDetector gesture={paint.swipe}>
-      <Pressable
-        onLayout={paint.onBodyLayout}
-        style={({ pressed }) => [styles.body, { opacity: pressed && onPress ? 0.65 : 1 }]}
-        onPress={onPress ? () => onPress(task) : undefined}
-        accessibilityRole={onPress ? 'button' : 'text'}
-        accessibilityLabel={bodyAccessibilityLabel}>
+        <Pressable
+          onLayout={paint.onBodyLayout}
+          style={({ pressed }) => [styles.body, { opacity: pressed && onPress ? 0.65 : 1 }]}
+          onPress={onPress ? () => onPress(task) : undefined}
+          accessibilityRole={onPress ? 'button' : 'text'}
+          accessibilityLabel={bodyAccessibilityLabel}>
 
-        <View style={styles.content}>
-          {/* Title + brushstroke overlay */}
-          <View style={styles.titleWrapper}>
-            <Text
-              style={[styles.title, { color: task.done ? palette.muted : palette.text }]}
-              numberOfLines={2}
-              onLayout={paint.onTitleLayout}>
-              {task.title}
-            </Text>
-            {/* Animated brushstroke — replaces text-decoration: line-through.
-                Mounted only when done or under a swipe, so un-completing causes
-                an instant unmount (no fade-out animation needed per spec). */}
-            {(task.done || paint.painting) && !DEBUG_TASKROW_LIGHT && (
-              <Animated.View
-                pointerEvents="none"
-                style={[styles.strokeOverlay, paint.strokeStyle]}>
-                <BrushStroke width={paint.titleDisplayWidth} color={palette.accent} />
-              </Animated.View>
-            )}
-          </View>
-
-          <View style={styles.chips}>
-            {/* Category chip */}
-            <View
-              style={[
-                styles.catChip,
-                {
-                  backgroundColor: cat.color + '1a',
-                  borderColor:     cat.color + '40',
-                },
-              ]}>
-              <Text style={[styles.catLabel, { color: cat.color }]}>
-                {cat.label}
+          <View style={styles.content}>
+            {/* Title + brushstroke overlay */}
+            <View style={styles.titleWrapper}>
+              <Text
+                style={[styles.title, { color: task.done ? palette.muted : palette.text }]}
+                numberOfLines={2}
+                onLayout={paint.onTitleLayout}>
+                {task.title}
               </Text>
+              {/* Animated brushstroke — replaces text-decoration: line-through.
+                  Mounted only when done or under a swipe, so un-completing causes
+                  an instant unmount (no fade-out animation needed per spec). */}
+              {(task.done || paint.painting) && !DEBUG_TASKROW_LIGHT && (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[styles.strokeOverlay, paint.strokeStyle]}>
+                  <BrushStroke width={paint.titleDisplayWidth} color={palette.accent} />
+                </Animated.View>
+              )}
             </View>
 
-            {/* POI chip */}
-            {task.poi && !DEBUG_TASKROW_LIGHT && (
-              <PoiChip
-                poi={task.poi}
-                isNearby={task.poi === nearbyPoiType}
-              />
-            )}
-
-            {task.poi === 'store' && task.storeSubtype && task.storeSubtype !== 'any' && (
-              <View style={[styles.catChip, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
-                <Text style={[styles.catLabel, { color: palette.muted }]}>{storeSubtypeDisplayLabel(task.storeSubtype, language)}</Text>
-              </View>
-            )}
-            {task.poi === 'financial_service' && task.financialServiceKind && (
-              <View style={[styles.catChip, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
-                <Text style={[styles.catLabel, { color: palette.muted }]}>{financialServiceKindDisplayLabel(task.financialServiceKind, language)}</Text>
-              </View>
-            )}
-            {task.poi === 'restaurant' && task.restaurantFoodType && (
-              <View style={[styles.catChip, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
-                <Text style={[styles.catLabel, { color: palette.muted }]}>{restaurantFoodTypeDisplayLabel(task.restaurantFoodType, language)}</Text>
-              </View>
-            )}
-
-            {task.tripId && <TripTag a11y={tripA11y} />}
-            <FriendTag task={task} />
-            {/* Birthday glyph (KAN-248) — quiet, no chip background, just the icon */}
-            {task.kind === 'birthday' && (
+            <View style={styles.chips}>
+              {/* Category chip */}
               <View
-                testID="birthday-cake-icon"
-                accessible
-                accessibilityLabel={COPY.taskFormScreen.birthdayToggleLabel}>
-                <CakeIcon color={cat.color} size={14} />
+                style={[
+                  styles.catChip,
+                  {
+                    backgroundColor: cat.color + '1a',
+                    borderColor:     cat.color + '40',
+                  },
+                ]}>
+                <Text style={[styles.catLabel, { color: cat.color }]}>
+                  {cat.label}
+                </Text>
               </View>
-            )}
 
-          </View>
-        </View>
+              {/* POI chip */}
+              {task.poi && !DEBUG_TASKROW_LIGHT && (
+                <PoiChip
+                  poi={task.poi}
+                  isNearby={task.poi === nearbyPoiType}
+                />
+              )}
 
-        {/* Trailing: scheduled time + far-away indicator + pending-sync dot */}
-        {(task.time || task.pendingSync || isFar) ? (
-          <View style={styles.trailing}>
-            {task.time ? (
-              <Text style={[styles.time, { color: palette.muted }]}>
-                {task.time}
-              </Text>
-            ) : null}
-            {isFar && task.poi ? <PlacePill task={task} closed={closedNearby} /> : null}
-            {task.pendingSync ? (
-              <View
-                style={[styles.syncDot, { backgroundColor: palette.faint }]}
-                accessibilityLabel={COPY.taskRow.syncingA11y}
-                accessibilityRole="none"
-              />
-            ) : null}
+              {task.poi === 'store' && task.storeSubtype && task.storeSubtype !== 'any' && (
+                <View style={[styles.catChip, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
+                  <Text style={[styles.catLabel, { color: palette.muted }]}>{storeSubtypeDisplayLabel(task.storeSubtype, language)}</Text>
+                </View>
+              )}
+              {task.poi === 'financial_service' && task.financialServiceKind && (
+                <View style={[styles.catChip, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
+                  <Text style={[styles.catLabel, { color: palette.muted }]}>{financialServiceKindDisplayLabel(task.financialServiceKind, language)}</Text>
+                </View>
+              )}
+              {task.poi === 'restaurant' && task.restaurantFoodType && (
+                <View style={[styles.catChip, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
+                  <Text style={[styles.catLabel, { color: palette.muted }]}>{restaurantFoodTypeDisplayLabel(task.restaurantFoodType, language)}</Text>
+                </View>
+              )}
+
+              {task.tripId && <TripTag a11y={tripA11y} />}
+              <FriendTag task={task} />
+              {/* Birthday glyph (KAN-248) — quiet, no chip background, just the icon */}
+              {task.kind === 'birthday' && (
+                <View
+                  testID="birthday-cake-icon"
+                  accessible
+                  accessibilityLabel={COPY.taskFormScreen.birthdayToggleLabel}>
+                  <CakeIcon color={cat.color} size={14} />
+                </View>
+              )}
+
+            </View>
           </View>
-        ) : null}
-      </Pressable>
+
+          {/* Trailing: scheduled time + far-away indicator + pending-sync dot */}
+          {(task.time || task.pendingSync || isFar) ? (
+            <View style={styles.trailing}>
+              {task.time ? (
+                <Text style={[styles.time, { color: palette.muted }]}>
+                  {task.time}
+                </Text>
+              ) : null}
+              {isFar && task.poi ? <PlacePill task={task} closed={closedNearby} /> : null}
+              {task.pendingSync ? (
+                <View
+                  style={[styles.syncDot, { backgroundColor: palette.faint }]}
+                  accessibilityLabel={COPY.taskRow.syncingA11y}
+                  accessibilityRole="none"
+                />
+              ) : null}
+            </View>
+          ) : null}
+        </Pressable>
       </GestureDetector>
     </View>
   );
@@ -346,19 +328,6 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     gap:            12,
     borderBottomWidth: StyleSheet.hairlineWidth,
-  },
-  checkbox: {
-    width:          22,
-    height:         22,
-    borderRadius:   11,
-    borderWidth:    1.5,
-    alignItems:     'center',
-    justifyContent: 'center',
-  },
-  checkboxFill: {
-    width:        22,
-    height:       22,
-    borderRadius: 11,
   },
   body: {
     flex:          1,

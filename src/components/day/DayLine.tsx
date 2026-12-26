@@ -15,6 +15,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../../theme';
 import { fonts } from '../../theme/tokens';
 import { COPY } from '../../constants/copy';
+import BrushCircle from '../BrushCircle';
 import BrushStroke from '../BrushStroke';
 import FadeIn from './FadeIn';
 
@@ -33,18 +34,7 @@ export default function DayLine({ title, sub, brushed = false, onToggle, bare = 
   const { palette } = useTheme();
   const [titleWidth, setTitleWidth] = useState(0);
 
-  const circle = (
-    <View
-      testID="day-line-circle"
-      style={[
-        styles.circle,
-        {
-          borderColor:     brushed ? palette.faint : palette.text,
-          backgroundColor: brushed ? palette.faint : undefined,
-        },
-      ]}
-    />
-  );
+  const circle = <BrushCircle done={brushed} testID="day-line-circle" />;
 
   return (
     <View style={[styles.line, bare ? styles.bare : { borderTopColor: palette.dayPaperLine }]}>
@@ -97,13 +87,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   bare: { borderTopWidth: 0 },
-  // Same circle as TaskRow's checkbox.
-  circle: {
-    width:        22,
-    height:       22,
-    borderRadius: 11,
-    borderWidth:  1.5,
-  },
   body: {
     flex: 1,
   },

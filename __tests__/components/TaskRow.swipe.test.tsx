@@ -46,6 +46,10 @@ jest.mock('../../src/components/BrushStroke', () => {
   const { View } = require('react-native');
   return { __esModule: true, default: () => <View testID="stroke" /> };
 });
+jest.mock('../../src/components/BrushCircle', () => {
+  const { View } = require('react-native');
+  return { __esModule: true, default: ({ done }: { done: boolean }) => <View testID={done ? 'circle-done' : 'circle-open'} /> };
+});
 jest.mock('../../src/components/BrushWash', () => {
   const { View } = require('react-native');
   return { __esModule: true, default: () => <View testID="wash" /> };
@@ -150,8 +154,8 @@ describe('TaskRow — swipe to brush (KAN-640)', () => {
     await act(async () => {
       view.rerender(<TaskRow task={{ ...TASK, done: true }} onToggle={onToggle} onPress={onPress} />);
     });
-    // One more: the circle filling. Neither the stroke nor the wash.
-    expect(mockTimings.filter(to => to === 1)).toHaveLength(started + 1);
+    expect(mockTimings.filter(to => to === 1)).toHaveLength(started);
+    expect(screen.getByTestId('circle-done')).toBeTruthy();
     expect(AccessibilityInfo.isReduceMotionEnabled).not.toHaveBeenCalled();
     paintEnds();
     expect(screen.queryByTestId('wash')).toBeNull();
@@ -184,6 +188,7 @@ describe('TaskRow — swipe to brush (KAN-640)', () => {
     show();
     fireEvent.press(screen.getByLabelText('Edit Buy milk'));
     expect(onPress).toHaveBeenCalledWith(TASK);
+    expect(screen.getByTestId('circle-open')).toBeTruthy();
     fireEvent.press(screen.getByRole('checkbox'));
     expect(onToggle).toHaveBeenCalledWith('t1', true);
   });

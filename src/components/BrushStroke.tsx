@@ -23,18 +23,24 @@ interface BrushStrokeProps {
   width: number;
   /** Fill / stroke colour, typically palette.accent. */
   color: string;
+  /** The title's stroke by default; the circle's dab is smaller and more solid (KAN-640). */
+  height?: number;
+  opacity?: number;
 }
 
-export default function BrushStroke({ width, color }: BrushStrokeProps) {
+/** Taller than the title's line, so it is lifted a little to sit on the words. */
+const TITLE_HEIGHT = 26;
+
+export default function BrushStroke({ width, color, height = TITLE_HEIGHT, opacity = 0.42 }: BrushStrokeProps) {
   if (width === 0) { return null; }
 
   return (
     <Svg
       width={width}
-      height={26}
+      height={height}
       viewBox="0 0 260 26"
       preserveAspectRatio="none"
-      style={{ position: 'absolute', top: -2 }}
+      style={{ position: 'absolute', top: height === TITLE_HEIGHT ? -2 : 0 }}
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants">
 
@@ -52,7 +58,7 @@ export default function BrushStroke({ width, color }: BrushStrokeProps) {
           'Z'
         }
         fill={color}
-        fillOpacity={0.42}
+        fillOpacity={opacity}
       />
 
       {/* ── Bristle fan — right end (dry-brush tail) ──────────────────────── */}

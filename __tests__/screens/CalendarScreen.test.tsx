@@ -657,6 +657,20 @@ describe('CalendarScreen', () => {
     expect(mockSetTaskDone).toHaveBeenCalledWith('test-uid', 't1', true);
   });
 
+  it('a brushed task shows the dab of paint, and undoing takes it away (KAN-640)', async () => {
+    mockGetTasksForMonth.mockResolvedValue([
+      { id: 't1', title: 'Buy groceries', category: 'errands', done: false,
+        date: new Date().toISOString().slice(0, 10), createdAt: {} },
+    ]);
+    await renderScreen();
+
+    expect(screen.queryByTestId('brush-dab')).toBeNull();
+    await act(async () => { fireEvent.press(screen.getByRole('checkbox')); });
+    expect(screen.getByTestId('brush-dab')).toBeTruthy();
+    await act(async () => { fireEvent.press(screen.getByRole('checkbox')); });
+    expect(screen.queryByTestId('brush-dab')).toBeNull();
+  });
+
   it('cancels the task\'s pending reminder when brushed (KAN-280)', async () => {
     mockGetTasksForMonth.mockResolvedValue([
       { id: 't1', title: 'Buy groceries', category: 'errands', done: false,

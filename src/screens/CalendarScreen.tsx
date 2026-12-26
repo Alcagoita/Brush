@@ -52,7 +52,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import Svg, { Path } from 'react-native-svg';
 import { Timestamp } from '@react-native-firebase/firestore';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import '@react-native-firebase/auth';
@@ -64,6 +63,7 @@ import { Task, Category, MonthTasksUiState, AchievementsMap, Trip } from '../typ
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { ChevronLeftIcon, ChevronRightIcon, SuitcaseIcon } from '../components/AppIcon';
 import { AchievementIcon, AchievementIconKey, buildAchievementCatalogue } from '../components/AchievementTile';
+import BrushCircle from '../components/BrushCircle';
 import BrushStroke from '../components/BrushStroke';
 import CalendarRing from '../components/CalendarRing';
 import { todayISO, toDateSafe, formatDateShort } from '../utils/date';
@@ -207,26 +207,7 @@ function CalTaskRow({ task, customCategories, isLast, onToggle, isFuture }: CalT
         !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.line },
         pressed && { opacity: 0.7 },
       ]}>
-      {/* Check circle */}
-      <View
-        style={[
-          styles.checkCircle,
-          task.done
-            ? { backgroundColor: cat.color, borderColor: cat.color }
-            : { backgroundColor: 'transparent', borderColor: palette.faint },
-        ]}>
-        {task.done && (
-          <Svg width={10} height={10} viewBox="0 0 12 12" fill="none">
-            <Path
-              d="M2.5 6.5L5 9l4.5-5.5"
-              stroke={palette.onAccent}
-              strokeWidth={1.7}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
-        )}
-      </View>
+      <BrushCircle done={task.done} quiet={isFuture} />
 
       {/* Title with brush strikethrough when done */}
       <View style={styles.taskTitleWrap}>
@@ -1309,15 +1290,6 @@ const styles = StyleSheet.create({
     alignItems:    'center',
     gap:            12,
     paddingVertical: 9,
-  },
-  checkCircle: {
-    width:          20,
-    height:         20,
-    borderRadius:   10,
-    borderWidth:    1.5,
-    alignItems:     'center',
-    justifyContent: 'center',
-    flexShrink:     0,
   },
   taskTitleWrap: {
     flex:    1,
