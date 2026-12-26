@@ -12,7 +12,7 @@
 import * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
-import { noticeRef, prepareNotice } from './friendNotices';
+import { noticeRef, prepareNotice, tellQuietly, undoneNoticeId } from './friendNotices';
 import { awardOnce } from './rewards';
 
 type Firestore = admin.firestore.Firestore;
@@ -63,6 +63,7 @@ export async function senderFinished(from: string, taskId: string, db: Firestore
       tx.delete(noticeRef(db, share.to, arrivedNoticeId(from, taskId)));
       tx.delete(link);
       unmark();
+      tellQuietly(tx, db, share.to);
       return;
     }
 
@@ -109,6 +110,7 @@ export async function friendBrushed(
       tx.delete(original.ref);
       // With the copy already gone there is nothing left to undo.
       if (copy.exists) { tx.update(link, { state: 'brushed', original: original.data() }); } else { tx.delete(link); }
+      tx.delete(noticeRef(db, from, undoneNoticeId(brushedNoticeId(share))));
       tell(tx);
     } else {
       // Both brushed it: each keeps their own.
@@ -134,6 +136,7 @@ export async function friendUndid(
     tx.set(original.ref, share.original);
     tx.update(link, { state: 'accepted', original: FieldValue.delete() });
     tx.delete(noticeRef(db, from, brushedNoticeId(share)));
+    tellQuietly(tx, db, from, brushedNoticeId(share));
   });
 }
 
@@ -151,18 +154,21 @@ export async function friendDeleted(
     const original = await tx.get(taskRef(db, from, taskId));
     if (original.exists) {
       tx.update(original.ref, { sharedWith: FieldValue.delete() });
+      tellQuietly(tx, db, from);
     } else if (!wasDone && share.state === 'brushed' && share.original) {
       // Undone and deleted before the undo was seen.
       tx.set(original.ref, unshared(share.original));
       tx.delete(noticeRef(db, from, brushedNoticeId(share)));
+      tellQuietly(tx, db, from, brushedNoticeId(share));
     }
     tx.delete(link);
   });
 }
 
 /**
- * For when two people stop being friends: what waits is withdrawn, and what was
- * accepted stays on both lists as each one's own. Reads now, writes when called.
+ * For when `a` ends the friendship with `b`: what waits is withdrawn, and what
+ * was accepted stays on both lists as each one's own. `b` is not told, but their
+ * list changed. Reads now, writes when called.
  */
 export async function planUnlink(tx: Transaction, db: Firestore, a: string, b: string): Promise<() => void> {
   const both = await Promise.all([[a, b], [b, a]].map(([from, to]) =>
@@ -175,19 +181,22 @@ export async function planUnlink(tx: Transaction, db: Firestore, a: string, b: s
     ]);
     return { ref: link.ref, share, original, copy };
   }));
-  return () => links.forEach(({ ref, share, original, copy }) => {
-    tx.delete(ref);
-    tx.delete(taskRequestRef(db, share));
-    tx.delete(noticeRef(db, share.to, arrivedNoticeId(share.from, share.taskId)));
-    if (original.exists) {
-      tx.update(original.ref, { sharedWith: FieldValue.delete() });
-    } else if (share.state === 'brushed' && share.original && copy?.exists && copy.data()?.done !== true) {
-      // The friend took their brush back, and the job that returns it is on its way.
-      tx.set(original.ref, unshared(share.original));
-      tx.delete(noticeRef(db, share.from, brushedNoticeId(share)));
-    }
-    if (copy?.exists) { tx.update(copy.ref, { sharedFrom: FieldValue.delete() }); }
-  });
+  return () => {
+    if (links.length > 0) { tellQuietly(tx, db, b); }
+    links.forEach(({ ref, share, original, copy }) => {
+      tx.delete(ref);
+      tx.delete(taskRequestRef(db, share));
+      tx.delete(noticeRef(db, share.to, arrivedNoticeId(share.from, share.taskId)));
+      if (original.exists) {
+        tx.update(original.ref, { sharedWith: FieldValue.delete() });
+      } else if (share.state === 'brushed' && share.original && copy?.exists && copy.data()?.done !== true) {
+        // The friend took their brush back, and the job that returns it is on its way.
+        tx.set(original.ref, unshared(share.original));
+        tx.delete(noticeRef(db, share.from, brushedNoticeId(share)));
+      }
+      if (copy?.exists) { tx.update(copy.ref, { sharedFrom: FieldValue.delete() }); }
+    });
+  };
 }
 
 const isSender = (task: Data | undefined) => task?.sharedWith != null;

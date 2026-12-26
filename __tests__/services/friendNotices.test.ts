@@ -1,8 +1,9 @@
 /** KAN-650 — a notice is shown once, on the right account, and then removed. */
 const mockDisplay = jest.fn();
+const mockCancel = jest.fn();
 jest.mock('@notifee/react-native', () => ({
   __esModule: true,
-  default: { createChannel: jest.fn().mockResolvedValue('social'), displayNotification: (n: unknown) => mockDisplay(n) },
+  default: { createChannel: jest.fn().mockResolvedValue('social'), displayNotification: (n: unknown) => mockDisplay(n), cancelNotification: (id: string) => mockCancel(id) },
   AndroidImportance: { HIGH: 4 },
 }));
 const mockDelete = jest.fn();
@@ -89,6 +90,16 @@ it('a silent notice shows nothing, and Today still reads again', async () => {
   const stop = onListsChanged(changed);
   await showNotice({ id: 'n', type: 'friend_task_brushed', title: '', body: '', silent: true });
   stop();
+  expect(mockDisplay).not.toHaveBeenCalled();
+  expect(changed).toHaveBeenCalledTimes(1);
+});
+
+it('an undo takes the notice off the phone, and Today reads again', async () => {
+  const changed = jest.fn();
+  const stop = onListsChanged(changed);
+  await showNotice({ id: 'n', type: 'friend_lists', title: '', body: '', silent: true, data: { undoes: 'brushed_me_t1' } });
+  stop();
+  expect(mockCancel).toHaveBeenCalledWith('brushed_me_t1');
   expect(mockDisplay).not.toHaveBeenCalled();
   expect(changed).toHaveBeenCalledTimes(1);
 });

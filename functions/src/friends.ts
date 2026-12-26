@@ -343,9 +343,16 @@ export async function answerTask(db: Firestore, uid: string, data: Data) {
     if (!link.exists || (link.data() as Share).to !== uid) { close(); return { gone: true }; }
 
     if (!accept) {
+      // Finished on the sender's side: a "no" is no news to them.
+      const tell = original.exists && original.data()?.done !== true
+        ? await prepareNotice(
+          db, from, 'friend_task_declined', `declined_${from}_${taskId}`, me.username, String(original.data()?.title ?? ''),
+        )
+        : () => {};
       close();
       tx.delete(link.ref);
       if (original.exists) { tx.update(original.ref, { sharedWith: FieldValue.delete() }); }
+      tell(tx);
       return {};
     }
     // Finished on the sender's side, and the job that withdraws it is on its way.

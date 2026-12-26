@@ -18,6 +18,7 @@ export type NoticeKind =
   | 'friend_accepted'
   | 'friend_task'
   | 'friend_task_accepted'
+  | 'friend_task_declined'
   | 'friend_task_brushed'
   | 'friend_task_taken_back';
 
@@ -30,6 +31,7 @@ export const NOTICE_WORDS: Record<Lang, Record<NoticeKind, Words>> = {
     friend_accepted:        name => ({ title: `You and @${name} are friends`, body: '' }),
     friend_task:            (name, task) => ({ title: `@${name} sent you a task`, body: task }),
     friend_task_accepted:   (name, task) => ({ title: `@${name} said yes to your task`, body: task }),
+    friend_task_declined:   (name, task) => ({ title: `@${name} left this one with you`, body: `${task} is still on your list.` }),
     friend_task_brushed:    (name, task) => ({ title: `@${name} brushed it away`, body: `${task} is off your list.` }),
     friend_task_taken_back: (name, task) => ({ title: `@${name} took a task back`, body: `${task} is off your list.` }),
   },
@@ -38,6 +40,7 @@ export const NOTICE_WORDS: Record<Lang, Record<NoticeKind, Words>> = {
     friend_accepted:        name => ({ title: `@${name} aceitou o teu convite`, body: '' }),
     friend_task:            (name, task) => ({ title: `@${name} enviou-te uma tarefa`, body: task }),
     friend_task_accepted:   (name, task) => ({ title: `@${name} aceitou a tua tarefa`, body: task }),
+    friend_task_declined:   (name, task) => ({ title: `@${name} deixou esta contigo`, body: `${task} continua na tua lista.` }),
     friend_task_brushed:    (name, task) => ({ title: `@${name} já deu a pincelada`, body: `${task} já saiu da tua lista.` }),
     friend_task_taken_back: (name, task) => ({ title: `@${name} retirou uma tarefa`, body: `${task} já saiu da tua lista.` }),
   },
@@ -49,6 +52,7 @@ const SCREEN: Record<NoticeKind, string> = {
   friend_accepted:        'SocialHub',
   friend_task:            'SharedTaskInbox',
   friend_task_accepted:   'Today',
+  friend_task_declined:   'Today',
   friend_task_brushed:    'Today',
   friend_task_taken_back: 'Today',
 };
@@ -96,6 +100,24 @@ export async function prepareNotice(
     createdAt: FieldValue.serverTimestamp(),
   };
   return tx => { tx.set(noticeRef(db, to, id), notice); };
+}
+
+/** The id of the quiet notice that takes back one already shown. */
+export const undoneNoticeId = (shown: string) => `undone_${shown}`;
+
+/**
+ * For a change nobody is told of in words: the phone only reads its lists
+ * again. `shown` names a notice that no longer holds, to be taken off the phone.
+ */
+export function tellQuietly(tx: admin.firestore.Transaction, db: Firestore, to: string, shown?: string): void {
+  const ref = shown
+    ? noticeRef(db, to, undoneNoticeId(shown))
+    : db.collection('pendingNotifications').doc(to).collection('items').doc();
+  tx.set(ref, {
+    type: 'friend_lists', title: '', body: '', silent: true,
+    data: shown ? { type: 'friend_lists', undoes: shown } : { type: 'friend_lists' },
+    createdAt: FieldValue.serverTimestamp(),
+  });
 }
 
 const GONE = new Set([

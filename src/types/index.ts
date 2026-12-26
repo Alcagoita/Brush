@@ -1289,7 +1289,7 @@ export interface PendingNotification {
   type:        string;       // 'friend_*', 'challenge_*' or 'achievement'
   title:       string;
   body:        string;
-  /** Not to be shown: the user switched these off. The lists still changed. */
+  /** Not to be shown, by the user's choice or because there is nothing to say. The lists still changed. */
   silent?:     boolean;
   data?:       Record<string, string>;
   createdAt:   FirebaseFirestoreTypes.Timestamp;

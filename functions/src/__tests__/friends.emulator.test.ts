@@ -169,7 +169,9 @@ async function shared() {
       expect(await read('users/ana/tasks/t1')).not.toHaveProperty('sharedWith');
       expect(await read(`users/bob/tasks/${copy}`)).not.toHaveProperty('sharedFrom');
       expect(await ids('shares')).toEqual([]);
-      expect(await notices('ana')).not.toContain('friend_blocked');
+      // Nothing says so; the phone only reads its list again.
+      expect((await db().collection('pendingNotifications/ana/items').where('type', '==', 'friend_lists').get()).docs.map(d => d.data()))
+        .toEqual([expect.objectContaining({ silent: true, title: '', body: '' })]);
 
       await friends.unblock(db(), 'bob', { uid: 'ana' });
       expect(await friends.invite(db(), 'ana', { uid: 'bob' })).toEqual({ relation: 'invited' });
@@ -222,6 +224,9 @@ async function shared() {
       await friends.answerTask(db(), 'bob', { uid: 'ana', taskId: 't1', accept: false });
       expect(await read('users/ana/tasks/t1')).not.toHaveProperty('sharedWith');
       expect([await ids('shares'), await ids('users/bob/tasks'), await ids('users/bob/requests')]).toEqual([[], [], []]);
+      expect(await read('pendingNotifications/ana/items/declined_ana_t1')).toMatchObject({
+        ...NOTICE_WORDS.en.friend_task_declined('bobby', 'Buy bread'), data: { screen: 'Today' },
+      });
     });
 
     it('puts a category of the sender\'s own under the friend\'s of that name, or errands', async () => {
@@ -267,9 +272,14 @@ async function shared() {
       expect(await read('users/ana/tasks/t1')).toEqual(mine);
       expect(await read(`users/bob/tasks/${copy}`)).toMatchObject({ done: false });
       expect(await notices('ana')).not.toContain('friend_task_brushed');
+      // Without a word, the phone reads its list again and drops what it had said.
+      expect(await read('pendingNotifications/ana/items/undone_brushed_ana_t1'))
+        .toMatchObject({ type: 'friend_lists', silent: true, data: { undoes: 'brushed_ana_t1' } });
 
       await write('bob', copy, brush);
       expect(await read('users/ana/tasks/t1')).toBeUndefined();
+      expect(await notices('ana')).toContain('friend_task_brushed');
+      expect(await notices('ana')).not.toContain('friend_lists');
       expect(await read('users/bob')).toHaveProperty('totalPoints', 10);
     });
 
@@ -289,11 +299,11 @@ async function shared() {
       expect(await notices('bob')).toEqual(['friend_task_taken_back']);
     });
 
-    it('before an answer, it is withdrawn and nobody is told', async () => {
+    it('before an answer, it is withdrawn and nobody is told in words', async () => {
       await befriended();
       await friends.sendTask(db(), 'ana', { uid: 'bob', taskId: 't1' });
       await write('ana', 't1', brush);
-      expect([await ids('users/bob/requests'), await notices('bob'), await ids('shares')]).toEqual([[], [], []]);
+      expect([await ids('users/bob/requests'), await notices('bob'), await ids('shares')]).toEqual([[], ['friend_lists'], []]);
     });
 
     it('both at once: each keeps their own', async () => {
@@ -354,6 +364,7 @@ async function shared() {
       const mine = await read('users/ana/tasks/t1');
       expect(mine).toMatchObject({ done: false });
       expect(mine).not.toHaveProperty('sharedWith');
+      expect(await notices('ana')).toContain('friend_lists');
       expect(await read('users/bob')).toHaveProperty('totalPoints', 0);
       await friends.sendTask(db(), 'ana', { uid: 'bob', taskId: 't1' });
     });

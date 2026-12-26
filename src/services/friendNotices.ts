@@ -24,6 +24,8 @@ export async function showNotice(notice: Omit<PendingNotification, 'createdAt'>)
   // A friend's action changed a list on the server: Today reads it again,
   // whether or not the notice can be shown.
   if (notice.type.startsWith('friend_')) { tellListsChanged(); }
+  // The friend undid what this one said, so it goes from the phone too.
+  if (notice.data?.undoes) { await notifee.cancelNotification(notice.data.undoes); }
   if (!notice.silent) {
     await notifee.createChannel({ id: CHANNEL, name: 'Social', importance: AndroidImportance.HIGH });
     const screen = notice.data?.screen ?? '';
