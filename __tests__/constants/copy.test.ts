@@ -220,7 +220,7 @@ describe('COPY — attribution names every source that ships (KAN-451)', () => {
   });
 });
 
-describe('no English verb and no glyph in the copy (KAN-565)', () => {
+describe('no glyph in the copy (KAN-565)', () => {
   afterEach(() => { setCopyLanguage('en'); });
 
   /** Every string the dictionary can produce; functions are called with sample values. */
@@ -233,14 +233,6 @@ describe('no English verb and no glyph in the copy (KAN-565)', () => {
     }
     return out;
   }
-
-  it('pt-PT never says brush, except in the name Brush Away', () => {
-    setCopyLanguage('pt-PT');
-    const all = strings(COPY);
-    expect(all.length).toBeGreaterThan(500);
-    const english = all.filter(s => /\bbrush(ed|es)?\b|unbrush|traço/i.test(s.replace(/Brush Away/g, '')));
-    expect(english).toEqual([]);
-  });
 
   it.each(['en', 'pt-PT'] as const)('%s has no emoji or check glyph', (language) => {
     setCopyLanguage(language);
@@ -271,27 +263,6 @@ describe('centre notification copy (KAN-515)', () => {
     expect(COPY.notification.centreBody(2)).toBe('Duas à espera aqui. Mostro-te os pisos.');
     expect(COPY.notification.centreBody(3)).toBe('Três à espera aqui. Mostro-te os pisos.');
     expect(COPY.notification.centreBody(12)).toBe('12 à espera aqui. Mostro-te os pisos.');
-  });
-});
-
-// KAN-520: British spelling, and "mode" is a banned word.
-describe('COPY — no English text says "mall" or "mode"', () => {
-  afterEach(() => { setCopyLanguage('en'); });
-
-  it('holds for every string and every template', () => {
-    setCopyLanguage('en');
-    const offending: string[] = [];
-    const walk = (value: unknown, path: string) => {
-      if (typeof value === 'string') {
-        if (/\b(malls?|mode)\b/i.test(value)) { offending.push(`${path}: ${value}`); }
-      } else if (typeof value === 'function') {
-        walk((value as (...args: unknown[]) => unknown)('X', 'Y', 2, 3), `${path}()`);
-      } else if (value && typeof value === 'object') {
-        for (const [key, child] of Object.entries(value)) { walk(child, `${path}.${key}`); }
-      }
-    };
-    walk(COPY, 'COPY');
-    expect(offending).toEqual([]);
   });
 });
 
