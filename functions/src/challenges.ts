@@ -177,7 +177,8 @@ const earlier = (planned: Timestamp | undefined, now = Timestamp.now()) =>
 /** It goes on while two are playing, or while someone may still say yes to one that has not started. */
 function takeOut(tx: Transaction, db: Firestore, ref: Ref, c: Challenge, uid: string): void {
   closeInvite(tx, db, uid, ref.id);
-  const { [uid]: _gone, ...participants } = c.participants;
+  const participants = { ...c.participants };
+  delete participants[uid];
   const playing = withStatus(participants, 'accepted');
   const allAnswered = withStatus(participants, 'pending').length === 0;
   if (c.status === 'active' && playing.length < 2) {
