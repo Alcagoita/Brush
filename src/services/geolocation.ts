@@ -9,6 +9,7 @@
  *
  * Proximity works while the app is alive (foreground + backgrounded), stops on kill.
  * No background location permission needed — matches the Google Maps model (KAN-209).
+ * Checking and asking for the permission is services/locationAccess.ts.
  *
  * KAN-637 — two sources, never both. On Android with Nearby nudges on, a
  * location service keeps looking when the app leaves the screen; it needs only
@@ -17,8 +18,7 @@
  */
 
 import * as Location from 'expo-location';
-import { Linking, Platform } from 'react-native';
-import { showDialog } from './dialog';
+import { Platform } from 'react-native';
 import { COPY } from '../constants/copy';
 import { formatClockTime } from '../utils/date';
 import { reportHandledError } from './crashlytics';
@@ -37,48 +37,6 @@ export interface Coordinates {
 /** A returned promise is waited for off screen, so the work it starts can finish. */
 export type LocationCallback = (coords: Coordinates) => unknown;
 export type LocationErrorCallback = (error: Error) => void;
-
-export type PermissionStatus = 'granted' | 'denied' | 'blocked' | 'unavailable';
-
-// ─── Permission helpers ───────────────────────────────────────────────────────
-
-/**
- * Checks and requests foreground location permission ("While using the app").
- *
- * Returns:
- *   'granted'     — foreground location granted
- *   'denied'      — user denied; can ask again
- *   'blocked'     — permanently denied; user must open Settings
- *   'unavailable' — device does not support location
- */
-export async function requestLocationPermission(): Promise<PermissionStatus> {
-  try {
-    const { status, canAskAgain } = await Location.requestForegroundPermissionsAsync();
-
-    if (status === 'granted') return 'granted';
-
-    if (status === 'denied' && !canAskAgain) {
-      showBlockedAlert();
-      return 'blocked';
-    }
-
-    return 'denied';
-  } catch (err) {
-    reportHandledError('[geolocation] asking for permission failed', err);
-    return 'unavailable';
-  }
-}
-
-function showBlockedAlert(): void {
-  showDialog({
-    title: COPY.locationBlocked.title,
-    body: COPY.locationBlocked.body,
-    actions: [
-      { label: COPY.locationBlocked.notNow },
-      { label: COPY.locationBlocked.openSettings, kind: 'primary', onPress: () => Linking.openSettings() },
-    ],
-  });
-}
 
 // ─── Adaptive accuracy (KAN-55) ───────────────────────────────────────────────
 
@@ -162,7 +120,10 @@ function toCoordinates(position: Location.LocationObject): Coordinates {
 
 function startWatcher(): void {
   const generation = ++_trackingGeneration;
-  Location.watchPositionAsync(watchOptions(), (position) => {
+  // Never Android's own "turn on location" question (KAN-641): a no to it brings
+  // the app back to the screen, which starts the watcher, which asks again. It
+  // comes only when the user taps to turn location on (locationAccess.ts).
+  Location.watchPositionAsync({ ...watchOptions(), mayShowUserSettingsDialog: false }, (position) => {
     currentLocationCallback?.(toCoordinates(position));
   }).then((sub) => {
     if (generation !== _trackingGeneration) {
@@ -272,7 +233,7 @@ function startService(): void {
     setServiceKey(key);
   }).catch(error => {
     reportHandledError('[geolocation] location service failed', error);
-    // Without it, still look while on screen. The watcher also reports location being off.
+    // Without it, still look while on screen.
     if (serviceKey === null && trackingWanted && onScreen) { stopWatcher(); startWatcher(); }
   });
 }
@@ -405,10 +366,12 @@ export function setTrackingBatterySaver(on: boolean): void {
  * One-shot current position query (high accuracy — GPS).
  * Resolves with the device's current coordinates or rejects with a GeoError.
  * Use only when GPS-level accuracy is required (e.g. turn-by-turn).
+ * `mayAsk`: Android may offer to turn location on. Only for something the user tapped.
  */
-export function getCurrentPosition(): Promise<Coordinates> {
+export function getCurrentPosition(mayAsk = true): Promise<Coordinates> {
   return Location.getCurrentPositionAsync({
     accuracy: Location.Accuracy.High,
+    mayShowUserSettingsDialog: mayAsk,
   }).then((position) => ({
     lat:       position.coords.latitude,
     lng:       position.coords.longitude,
@@ -439,7 +402,7 @@ export async function getCurrentPositionIfPermitted(timeoutMs = 8_000): Promise<
         resolve(null);
       }, timeoutMs);
       // No position now is an answer; the watcher reports what is broken.
-      getCurrentPosition().then(finish).catch(() => finish(null));
+      getCurrentPosition(false).then(finish).catch(() => finish(null));
     });
   } catch (err) {
     reportHandledError('[geolocation] one-off position failed', err);

@@ -87,7 +87,6 @@ const FINE: Record<string, string[]> = {
     ...both('offGrid.destinationPlaceholder', 'tripPlanner.destinationPlaceholder'), // cities
     ...both('places.teachNamePlaceholder', 'places.teachFoodTypePlaceholder', 'places.teachStoreTypePlaceholder'), // an example to type
     ...both('goOut.keptLater'), // the screen "Places I know"
-    ...both('locationBlocked.body'), // the phone's Settings
     ...both('tripOffer.rowA11y'), // the value before it is a whole question
   ],
 };
@@ -119,12 +118,12 @@ const TO_REWORD: Record<string, string[]> = {
       'shareReceive.sectionCategory', 'shareReceive.sectionLocation', 'shareReceive.sectionTime',
       'today.progressLabel', 'today.sectionTitlePrefix',
     ),
-    ...en('onboarding.todayLabel'),
+    ...en(),
   ],
   'not sentence case': [
     ...both(
       'categoriesScreen.addCategory', 'categoriesScreen.sheetTitleEdit', 'categoriesScreen.sheetTitleNew',
-      'locationBlocked.openSettings', 'login.createAccount',
+      'login.createAccount',
       'settings.manageCategories', 'settings.notificationPreferences', 'today.nearbyCount',
     ),
     ...en('login.signIn'),

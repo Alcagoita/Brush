@@ -14,6 +14,9 @@
  * null and permission is granted. One read, no watcher, no interval (KAN-231);
  * it never fires again once any position is known. Until a fix exists the
  * resolver holds `locating` rather than guessing Outside.
+ *
+ * While location is off (KAN-641) no earlier position counts: it says "Can't
+ * find you", with or without a home set, and starts looking afresh once location is back.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { updateCentreContext } from '../services/centreDetection';
@@ -23,6 +26,7 @@ import type { PlaceContext } from '../services/proximity';
 import { distanceFromHome, getHomeLocation } from '../services/home';
 import { reverseGeocode } from '../services/maps';
 import { getLastKnownPosition, getPositionLowAccuracy } from '../services/geolocation';
+import { useLocationAccess } from '../services/locationAccess';
 import { getCachedAreaName, subscribeHabitatWrites } from '../services/habitatCache';
 import { NEARBY_RADIUS } from '../services/proximity';
 import { useOfflineCoverage } from './useOfflineCoverage';
@@ -77,7 +81,9 @@ export function useLanternState(
 
   // Engine coords first (a moving user with POI tasks stays freshest), then our
   // own live fix, then the cached one. Later sources never displace earlier.
-  const effectiveCoords = coords ?? seedCoords ?? cachedSeed;
+  // None of them while location is off: they are from before (KAN-641).
+  const locationOff = useLocationAccess().allowed === false;
+  const effectiveCoords = locationOff ? null : coords ?? seedCoords ?? cachedSeed;
 
   const { offline } = useOfflineCoverage();
 
@@ -146,6 +152,13 @@ export function useLanternState(
     return () => sub.remove();
   }, []);
 
+  useEffect(() => {
+    if (!locationOff) { return; }
+    setSeedCoords(null);
+    setCachedSeed(null);
+    setFixRejectedAt(null);
+  }, [locationOff]);
+
   const home = getHomeLocation();
   const homeSet = home != null;
   // null = position not known yet → the resolver holds `locating` (never Outside).
@@ -159,7 +172,7 @@ export function useLanternState(
   // Only a live fix (the engine's or our own) feeds that memory. The OS's
   // cached fix can be minutes old: letting it enter a centre would hold the
   // user "inside" through the first live fix just outside the door.
-  const liveCoords = coords ?? seedCoords;
+  const liveCoords = locationOff ? null : coords ?? seedCoords;
   const centreLat = liveCoords?.lat;
   const centreLng = liveCoords?.lng;
   // A centre's outline can land after the fix did (first download while the
@@ -198,7 +211,10 @@ export function useLanternState(
   const locatingStartRef = useRef<number | null>(null);
   const isReal = state.kind !== 'locating';
   if (isReal) { resolvedOnceRef.current = true; lastRealRef.current = state; }
-  const waiting = !isReal && !resolvedOnceRef.current;
+  // Location off: the last area is not held, now or when it comes back.
+  const lost = locationOff && (!isReal || state.kind === 'unset');
+  if (lost) { resolvedOnceRef.current = false; lastRealRef.current = null; }
+  const waiting = !locationOff && !isReal && !resolvedOnceRef.current;
 
   const [waitPhase, setWaitPhase] = useState<'none' | 'locating' | 'unavailable'>(
     () => (state.kind === 'locating' ? 'locating' : 'none'),
@@ -233,7 +249,7 @@ export function useLanternState(
   }, [waiting, fixRejectedAt, ceilingMs]);
 
   const display: LanternState =
-    waitPhase === 'unavailable' ? { kind: 'unavailable' }
+    lost || waitPhase === 'unavailable' ? { kind: 'unavailable' }
       : waitPhase === 'locating' ? { kind: 'locating' }
         : isReal ? state
           : (lastRealRef.current ?? { kind: 'locating' });

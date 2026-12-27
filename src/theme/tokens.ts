@@ -253,14 +253,6 @@ export const categoryPickerColors = [
 export const swatchSelectedRing = 'rgba(0,0,0,0.28)';
 
 /**
- * Warm-tinted modal scrim used only by the light-mode-only OnboardingScreen
- * (KAN-140 — "All tokens are hardcoded to the light palette per spec").
- * Matches `lightPalette.text` at low opacity; kept separate from the
- * app-wide `scrim` token since Onboarding never renders in dark mode.
- */
-export const onboardingScrim = 'rgba(31,28,22,0.34)';
-
-/**
  * Fallback identity color for tasks whose category ID doesn't match any
  * known category (TaskRow.tsx, CalendarScreen.tsx — KAN-259). Fixed like
  * `categoryHues` — an identity color, not theme-dependent.

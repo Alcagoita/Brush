@@ -37,13 +37,15 @@ const PUT_BACK_MS = 220;
 
 interface BrushPaintOptions {
   done: boolean;
+  /** False while the row can only be looked at. On by default. */
+  enabled?: boolean;
   /** The swipe went far enough. Called once per swipe. */
   onSwiped: () => void;
   /** Names the gesture, for tests. */
   testID?: string;
 }
 
-export function useBrushPaint({ done, onSwiped, testID }: BrushPaintOptions) {
+export function useBrushPaint({ done, enabled = true, onSwiped, testID }: BrushPaintOptions) {
   /** The wash is on the row: a swipe under way, or the paint finishing. */
   const [painting, setPainting] = useState(false);
   // State for BrushStroke's SVG width, shared value for the worklets.
@@ -107,7 +109,7 @@ export function useBrushPaint({ done, onSwiped, testID }: BrushPaintOptions) {
 
   const swipe = useMemo(() => {
     const pan = Gesture.Pan()
-      .enabled(!done)
+      .enabled(enabled && !done)
       // A second finger moves e.x without anything being swiped: it ends the swipe.
       .maxPointers(1)
       .activeOffsetX(SIDEWAYS_START)
@@ -141,7 +143,7 @@ export function useBrushPaint({ done, onSwiped, testID }: BrushPaintOptions) {
         }
       });
     return testID ? pan.withTestId(testID) : pan;
-  }, [done, testID, settle, swiped, stroke, wash, touchStart, rowWidth, titleWidth, bodyLeft]);
+  }, [done, enabled, testID, settle, swiped, stroke, wash, touchStart, rowWidth, titleWidth, bodyLeft]);
 
   // Stands in for transformOrigin 'left center': RN scales from the centre.
   // Android: scaleX 0 at mount zeroes the GPU layer and can stop repaints, so

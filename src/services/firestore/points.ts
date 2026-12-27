@@ -28,9 +28,6 @@ import type {
 } from '../../types';
 import { userRef, pointsHistoryRef } from './refs';
 
-/** Shown on the onboarding reward card. The server gives the points (KAN-271). */
-export const ONBOARDING_BONUS_POINTS = 10;
-
 export async function getTotalPoints(uid: string): Promise<number> {
   const snap = await getDoc(userRef(uid));
   return (snap.data() as { totalPoints?: number } | undefined)?.totalPoints ?? 0;

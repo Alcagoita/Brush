@@ -41,7 +41,8 @@ import { todayISO, formatDateShort } from '../../utils/date';
 import type { RootStackParamList } from '../../navigation/AppNavigator';
 import { COPY } from '../../constants/copy';
 import { showDialog } from '../../services/dialog';
-import { useToastStore } from '../../store/toastStore';
+import { confirmTaskAdded } from '../../services/taskAdded';
+import { askLocationAfterTask } from '../../services/locationAccess';
 import RotatingTitlePlaceholder from '../../components/RotatingTitlePlaceholder';
 import MiniCalendar from '../../components/MiniCalendar';
 import MiniTimePicker from '../../components/MiniTimePicker';
@@ -623,6 +624,7 @@ export default function TaskFormScreen() {
         }
         await updateTask(uid, existingTask.id, updateData as Partial<Task>);
         logTap('task_edit', { category: payload.category });
+        void askLocationAfterTask(!!payload.poi);
         // A time reminder is valid only when both a date and a time remain.
         // Clearing either one must cancel the prior trigger explicitly.
         if (date && time.trim()) {
@@ -648,7 +650,7 @@ export default function TaskFormScreen() {
       } else {
         const newTaskId = await addTask(uid, payload);
         logTap('task_create', { category: payload.category });
-        useToastStore.getState().showToast(COPY.newTaskSheet.confirmToast);
+        void confirmTaskAdded(!!payload.poi);
         if (date && time.trim()) {
           await scheduleTaskReminder({
             taskId:    newTaskId,

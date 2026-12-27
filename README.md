@@ -202,7 +202,7 @@ src/
     offGrid.ts                    — off-grid window logic
     home.ts                       — home address handling
     functions.ts                  — on-device task parsing (no AI cost)
-    rewardFunctions.ts            — points/rewards Cloud Function calls
+    locationAccess.ts             — location permission: checked on opening, asked once
     friends.ts                    — friends, invites and shared tasks (asks the server)
     friendNotices.ts              — what the server leaves for this phone to show
     profilePicture.ts             — choose, shrink and upload the profile picture

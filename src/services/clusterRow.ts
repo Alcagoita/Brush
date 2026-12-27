@@ -76,7 +76,9 @@ export function clusterRowKinds(tasks: Task[]): string[] {
 function gatesPass(input: ClusterRowInput, openTasks: Task[]): boolean {
   return input.coords != null
     && input.nearbyReady
-    && (input.lantern === 'home' || input.lantern === 'outside' || input.lantern === 'trip')
+    && (input.lantern === 'home' || input.lantern === 'outside' || input.lantern === 'trip'
+      // No home set yet: a new user (KAN-641).
+      || input.lantern === 'unset')
     && !input.areaNotice
     && openTasks.length > 0
     && input.nearbySilent;

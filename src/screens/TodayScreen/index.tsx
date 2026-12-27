@@ -35,7 +35,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { BellIcon, ChevronRightIcon, CloseIcon, NavigateIcon, PlusIcon, SuitcaseIcon, UsersIcon } from '../../components/AppIcon';
+import { BellIcon, ChevronRightIcon, CloseIcon, NavigateIcon, PinIcon, PlusIcon, SuitcaseIcon, UsersIcon } from '../../components/AppIcon';
 import ScrRotatingNudge from '../../components/ScrRotatingNudge';
 import Animated from 'react-native-reanimated';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -64,6 +64,8 @@ import { useOutingDay } from '../../hooks/useOutingDay';
 import { useTripOffer } from '../../hooks/useTripOffer';
 import { useClusterRow } from '../../hooks/useClusterRow';
 import { useNotificationRow } from '../../hooks/useNotificationRow';
+import { useLocationRow } from '../../hooks/useLocationRow';
+import { openLocationSettings } from '../../services/locationAccess';
 import ClusterRow from '../../components/ClusterRow';
 import { clusterRowCoversFooter } from '../../services/clusterRow';
 import QuietRow from '../../components/QuietRow';
@@ -238,7 +240,9 @@ export default function TodayScreen() {
   );
 
   // ── Mall Nearby card (KAN-514) — null outside a centre or without its inventory ──
-  const mallCard = useMallCard(placeContext, sortedTasks, placesKnown.favourites, dayId);
+  const centreCard = useMallCard(placeContext, sortedTasks, placesKnown.favourites, dayId);
+  // The centre is remembered: with location off, it may be long behind.
+  const mallCard = permissionGranted ? centreCard : null;
 
   // The day's things sit in its section, above the rest of the list — moved,
   // not hidden. Nearby and the mall card still get every task.
@@ -282,8 +286,12 @@ export default function TodayScreen() {
   const friendRow = useMemo(() => sharedInboxRow(requests), [requests, language]);
   const openSharedInbox = useCallback(() => navigation.navigate('SharedTaskInbox'), [navigation]);
 
-  // KAN-524 — far from home, outside a centre: "On a trip?" Second in the slot,
-  // right after the friend row. Its three answers go to the trip planner, which
+  // KAN-641 — location is off, and an open task has a place.
+  const hasPlaceTask = tasks.some(t => !t.done && t.kind !== 'birthday' && !!t.poi);
+  const { row: locationRow, off: locationOff } = useLocationRow({ uid, hasPlaceTask });
+
+  // KAN-524 — far from home, outside a centre: "On a trip?" In the slot
+  // right after the friend and location rows. Its three answers go to the trip planner, which
   // begins at the step the answer decides with this place already filled in.
   const startTripPlanner = useCallback(
     (params: { prefillStartDate: string; start: TripPlannerStart }) => navigation.push('TripPlanner', params),
@@ -300,13 +308,14 @@ export default function TodayScreen() {
     firstSession: !firstSession.known || firstSession.isFirstSession,
     // Go out has the day: the two never ask at once.
     dayOutToday: outingDay.hasDayToday,
-    slotFree: quietSlotFreeFor('tripOffer', friendRow ? [{ kind: 'friend' }] : []),
+    slotFree: quietSlotFreeFor('tripOffer', [friendRow ? { kind: 'friend' } : null, locationRow ? { kind: 'location' } : null]),
     startPlanner: startTripPlanner,
   });
 
   // KAN-532 — the memory of a day nobody set up.
   const upperRows: QuietRowCandidate[] = [];
   if (friendRow) { upperRows.push({ kind: 'friend' }); }
+  if (locationRow) { upperRows.push({ kind: 'location' }); }
   if (tripOffer) { upperRows.push({ kind: 'tripOffer' }); }
   if (comingUp) { upperRows.push({ kind: 'comingUp' }); }
   if (unplanned.row) { upperRows.push({ kind: 'unplannedDay' }); }
@@ -328,7 +337,8 @@ export default function TodayScreen() {
   const lanternNotice = resolveLanternNotice({
     areaNotice,
     // Not while the user has asked me to look closely: I am not looking less.
-    batterySaver: batterySaver && !highAccuracyOpen,
+    // Nor with location off: I am not looking at all.
+    batterySaver: batterySaver && !highAccuracyOpen && permissionGranted,
     nothingInCentre: mallCard?.nothingToSolve ?? false,
     firstDaysHint: lanternHint.show && lanternResolved,
     favouriteNear: lanternCalls.favourite != null,
@@ -376,7 +386,7 @@ export default function TodayScreen() {
     firstSession,
     today: currentDay,
     locationAllowed: permissionGranted,
-    hasPlaceTask: tasks.some(t => !t.done && t.kind !== 'birthday' && !!t.poi),
+    hasPlaceTask,
   });
   const quietKind = pickQuietRow<QuietRowCandidate>([
     ...upperRows,
@@ -444,6 +454,29 @@ export default function TodayScreen() {
     </FadeIn>
   // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
   ) : null), [quietKind, comingUp, tripSoon, palette, openTrips, language]);
+  const locationRowView = useMemo(() => (quietKind === 'location' && locationRow ? (
+    <FadeIn key="location-row">
+      <QuietRow
+        testID="location-row"
+        icon={<PinIcon color={palette.muted} size={16} />}
+        title={COPY.locationRow.title}
+        subtitle={COPY.locationRow.subtitle}
+        action={(
+          <Pressable
+            testID="location-row-dismiss"
+            style={styles.rowAction}
+            onPress={locationRow.hide}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.locationRow.dismissA11y}>
+            <CloseIcon color={palette.faint} size={14} />
+          </Pressable>
+        )}
+        a11yLabel={`${COPY.locationRow.title}. ${COPY.locationRow.subtitle}`}
+        onPress={locationRow.turnOn}
+      />
+    </FadeIn>
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
+  ) : null), [quietKind, locationRow, palette, language]);
   const notificationRowView = useMemo(() => (quietKind === 'notifications' && notificationRow ? (
     <FadeIn key="notification-row">
       <QuietRow
@@ -548,8 +581,8 @@ export default function TodayScreen() {
           // on nearbyReady — see oneTripVisible's comment above, same
           // "don't show it just to yank it away" reasoning.
           // KAN-664: a brushed task is not searched for any more, so it has no
-          // places. That is not the same as being far.
-          isFar={nearbyReady && !item.done && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
+          // places. That is not the same as being far. Nor is location being off.
+          isFar={permissionGranted && nearbyReady && !item.done && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
           closedNearby={closedNearIds.has(item.id)}
           onToggle={handleToggle}
           onPress={handleTaskPress}
@@ -559,7 +592,7 @@ export default function TodayScreen() {
       </View>
       )
     ),
-    [nearbyReady, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text, trips, closedNearIds],
+    [permissionGranted, nearbyReady, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text, trips, closedNearIds],
   );
 
   // The day's group shows with the list, not over its loading skeleton.
@@ -615,6 +648,8 @@ export default function TodayScreen() {
 
       {/* ── A friend brushed a to-do your way (KAN-505) ── */}
       {friendRowView}
+      {/* ── "I can't see where you are" (KAN-641) ── */}
+      {locationRowView}
       {/* ── Far from home: "On a trip?" (KAN-524) ── */}
       {tripOfferView}
       {/* ── The days before a day out (KAN-530) — one quiet row ── */}
@@ -712,7 +747,7 @@ export default function TodayScreen() {
     dayId, outingDay.day, outingDay.today, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
     outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
-    upcomingRow, openUpcoming, quietKind, friendRowView, tripOfferView, comingUp, tripRowView,
+    upcomingRow, openUpcoming, quietKind, friendRowView, locationRowView, tripOfferView, comingUp, tripRowView,
     unplannedRow, openUnplanned, notificationRowView, clusterRow, coords,
     wantedToday, renderTask, showWanted,
   ]);
@@ -785,6 +820,8 @@ export default function TodayScreen() {
           onAvatarPress={() => navigation.navigate('Profile')}
           onBellPress={() => navigation.navigate('SharedTaskInbox')}
           onPeoplePress={() => navigation.navigate('SocialHub')}
+          locationOff={locationOff}
+          onLocationOffPress={openLocationSettings}
           notificationsOff={notificationsOff}
           onNotificationsOffPress={() => navigation.navigate('NotificationPreferences')}
         />

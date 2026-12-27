@@ -103,8 +103,10 @@ jest.mock('../../src/services/home', () => ({
   distanceFromHome: jest.fn(() => null),
 }));
 
-jest.mock('../../src/services/rewardFunctions', () => ({
-  awardOnboardingBonus: jest.fn().mockResolvedValue(undefined),
+jest.mock('../../src/services/locationAccess', () => ({
+  checkLocationAllowed: jest.fn().mockResolvedValue(true),
+  useLocationAccess: () => ({ allowed: true, permitted: true, asking: false }),
+  turnOnLocation: jest.fn(),
 }));
 
 // KAN-280 — useTaskCompletion (used by the real useTodayScreen hook rendered
@@ -258,7 +260,6 @@ const mockSetTrackingAccuracy = jest.fn();
 jest.mock('../../src/services/geolocation', () => ({
   setTrackingKeptInBackground: jest.fn(),
   pauseTrackingOffScreen: jest.fn(),
-  requestLocationPermission: jest.fn().mockResolvedValue('granted'),
   getPositionLowAccuracy:    jest.fn().mockResolvedValue({ lat: 0, lng: 0 }),
   LocationContext:           {},
   setTrackingAccuracy:       (...args: unknown[]) => mockSetTrackingAccuracy(...args),

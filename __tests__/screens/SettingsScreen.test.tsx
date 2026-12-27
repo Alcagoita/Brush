@@ -120,6 +120,13 @@ jest.mock('../../src/components/AppIcon', () => ({
   SunIcon:          () => null,
 }));
 
+let mockLocationAllowed = true;
+const mockTurnOnLocation = jest.fn();
+jest.mock('../../src/services/locationAccess', () => ({
+  useLocationAccess: () => ({ allowed: mockLocationAllowed, asking: false }),
+  turnOnLocation: () => mockTurnOnLocation(),
+}));
+
 const mockLogTap = jest.fn();
 jest.mock('../../src/services/analytics', () => ({ logTap: (...args: unknown[]) => mockLogTap(...args) }));
 
@@ -550,5 +557,24 @@ describe('SettingsScreen — KAN-113: navigation', () => {
     await renderScreen();
     fireEvent.press(screen.getByLabelText('Back'));
     expect(mockGoBack).toHaveBeenCalled();
+  });
+});
+
+describe('SettingsScreen — location is off (KAN-641)', () => {
+  beforeEach(() => { jest.clearAllMocks(); setupDefaultMocks(); });
+  afterEach(() => { mockLocationAllowed = true; });
+
+  it('says so, and turns it on', async () => {
+    mockLocationAllowed = false;
+    render(<SettingsScreen />);
+    await act(async () => {});
+    fireEvent.press(screen.getByText(COPY.locationRow.title));
+    expect(mockTurnOnLocation).toHaveBeenCalledTimes(1);
+  });
+
+  it('says nothing while it is on', async () => {
+    render(<SettingsScreen />);
+    await act(async () => {});
+    expect(screen.queryByText(COPY.locationRow.title)).toBeNull();
   });
 });

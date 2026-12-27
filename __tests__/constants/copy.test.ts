@@ -141,11 +141,11 @@ describe('COPY — wording around places, location and alerts (KAN-642)', () => 
   it('says what the list and the settings are, to the user', () => {
     expect(COPY.today.sectionTitlePrefix).toBe('WHAT YOU NEED');
     expect(COPY.notificationPreferences.sectionWhenOut).toBe("When you're out");
-    expect(COPY.locationBlocked.title).toBe("I can't see where you are");
+    expect(COPY.locationRow.title).toBe("I can't see where you are");
     setCopyLanguage('pt-PT');
     expect(COPY.today.sectionTitlePrefix).toBe('DO QUE PRECISAS');
     expect(COPY.notificationPreferences.sectionWhenOut).toBe('Quando estás fora');
-    expect(COPY.locationBlocked.title).toBe('Não consigo ver onde estás');
+    expect(COPY.locationRow.title).toBe('Não consigo ver onde estás');
     expect(COPY.clusterRow.nearestA11y('Farmácia', '300 m')).toBe('Mais perto: farmácia, cerca de 300 m. Abrir no mapa.');
   });
 });

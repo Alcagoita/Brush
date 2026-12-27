@@ -83,3 +83,15 @@ it.each([['ios', 0], ['android', 1]] as const)('on %s shows %i Modal', (os, moda
   expect(screen.UNSAFE_queryAllByType(Modal)).toHaveLength(modals);
   Platform.OS = original;
 });
+
+it('tells whoever asked when the back button closes it (KAN-641)', () => {
+  const original = Platform.OS;
+  Platform.OS = 'android';
+  const onDismiss = jest.fn();
+  render(<AppDialogHost />);
+  act(() => showDialog({ ...spec('Can I see where you are?'), onDismiss }));
+  act(() => { screen.UNSAFE_getByType(Modal).props.onRequestClose(); });
+  expect(onDismiss).toHaveBeenCalledTimes(1);
+  expect(screen.queryByTestId('app-dialog')).toBeNull();
+  Platform.OS = original;
+});

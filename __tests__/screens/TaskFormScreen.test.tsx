@@ -121,6 +121,13 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
 
+// KAN-641: location allowed unless a test says otherwise.
+const mockAskLocation = jest.fn();
+jest.mock('../../src/services/locationAccess', () => ({
+  askLocationAfterTask: (...args: unknown[]) => mockAskLocation(...args),
+}));
+beforeEach(() => { mockAskLocation.mockReset().mockResolvedValue(true); });
+
 jest.mock('../../src/theme', () => ({
   useTheme: () => ({
     dark: false,
@@ -1512,7 +1519,9 @@ describe('TaskFormScreen — confirmation toast', () => {
       fireEvent.press(screen.getByLabelText('Add it'));
     });
 
-    expect(useToastStore.getState().message).toBe("Got it — I'll keep an eye out.");
+    expect(useToastStore.getState().message).toBe("Got it. I'll keep an eye out.");
+    // KAN-641 — a task with a place is what brings the location question.
+    expect(mockAskLocation).toHaveBeenCalledWith(true);
   });
 
   it('does not show the toast after an edit/update', async () => {

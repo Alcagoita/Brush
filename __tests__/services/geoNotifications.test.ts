@@ -70,7 +70,6 @@ const mockGetPosition = jest.fn();
 jest.mock('../../src/services/geolocation', () => ({
   setTrackingKeptInBackground: jest.fn(),
   getPositionLowAccuracy: (...args: unknown[]) => mockGetPosition(...args),
-  requestLocationPermission: jest.fn().mockResolvedValue('granted'),
 }));
 
 jest.mock('../../src/config/keys', () => ({

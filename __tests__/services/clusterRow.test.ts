@@ -55,11 +55,11 @@ describe('resolveClusterRow — when anything shows', () => {
     expect(resolveClusterRow(base({ nearbyReady: false }))).toEqual(NOTHING);
   });
 
-  it.each(['mall', 'unset', 'locating', 'unavailable'] as const)('shows nothing in the %s state', lantern => {
+  it.each(['mall', 'locating', 'unavailable'] as const)('shows nothing in the %s state', lantern => {
     expect(resolveClusterRow(base({ lantern }))).toEqual(NOTHING);
   });
 
-  it.each(['home', 'outside', 'trip'] as const)('speaks in the %s state', lantern => {
+  it.each(['home', 'outside', 'trip', 'unset'] as const)('speaks in the %s state', lantern => {
     expect(resolveClusterRow(base({ lantern })).sentence).toBe(true);
   });
 

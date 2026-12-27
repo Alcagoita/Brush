@@ -44,7 +44,6 @@ jest.mock('../../src/services/firestore', () => ({
 
 jest.mock('../../src/services/geolocation', () => ({
   getPositionLowAccuracy:    jest.fn(),
-  requestLocationPermission: jest.fn().mockResolvedValue('granted'),
 }));
 
 jest.mock('../../src/services/notifications', () => ({
