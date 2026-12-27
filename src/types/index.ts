@@ -1028,9 +1028,10 @@ export type AchievementType =
   | 'on_a_roll'        // 3-day brushing streak
   | 'explorer'         // Brush away 10 location-based tasks
   | 'centurion'        // Reach 100 achievement points (meta-achievement)
-  | 'challenge_winner'
+  | 'challenge_winner' // Won a challenge with friends (KAN-104)
+  | 'challenge_tie'    // Tied in one (KAN-651)
   | 'task_shared'
-  | 'friend_task'; // Won a challenge against friends (KAN-104)
+  | 'friend_task';
 
 /**
  * Entry inside the `users/{uid}.achievements` map (KAN-129).
@@ -1208,33 +1209,39 @@ export type Event = CalendarEvent;
 
 export type MarkedDates = Record<DateString, { marked: boolean; dotColor: string }>;
 
-// ─── Challenges (KAN-102) ────────────────────────────────────────────────────
+// ─── Challenges (KAN-651) ────────────────────────────────────────────────────
 
 export interface ChallengeParticipant {
   username:       string;
-  /** Never shown. Versions before 0.26 sort by it, so it holds the username. */
-  displayName?:   string;
-  status:         'pending' | 'accepted' | 'declined';
+  photoURL:       string | null;
+  status:         'pending' | 'accepted';
   completedCount: number;
-  won:            boolean;
+  joinedAt?:      FirebaseFirestoreTypes.Timestamp;
 }
 
-/**
- * /challenges/{challengeId}
- *
- * participants is a map of uid → ChallengeParticipant so any party can be
- * looked up in O(1) without a subcollection query.
- */
-export interface Challenge {
+/** First to `goalCount` tasks, or the most by the end of `until` (YYYY-MM-DD). */
+export interface ChallengeKind {
+  type:       'goal' | 'time';
+  goalCount?: number;
+  until?:     string;
+}
+
+/** /challenges/{challengeId}: written only by the server (functions/src/challenges.ts). */
+export interface Challenge extends ChallengeKind {
   id:           string;
-  type:         'goal' | 'time';
-  goalCount?:   number;
-  deadline?:    FirebaseFirestoreTypes.Timestamp;
-  createdBy:    string;           // uid of the challenger
+  /** When `until` ends, where the one who made it is. */
+  endsAt?:      FirebaseFirestoreTypes.Timestamp;
+  /** When it started; before that, set for a group only, when it will. */
+  startsAt?:    FirebaseFirestoreTypes.Timestamp;
+  createdBy:    string;
   participants: Record<string, ChallengeParticipant>;
-  status:       'pending' | 'active' | 'completed';
+  members:      string[];
+  status:       'waiting' | 'active' | 'ended';
+  result?:      'won' | 'tie' | 'none' | 'not_started' | 'cancelled';
+  /** Who won, or everyone tied. */
+  top?:         string[];
   createdAt:    FirebaseFirestoreTypes.Timestamp;
-  message?:     string;
+  endedAt?:     FirebaseFirestoreTypes.Timestamp;
 }
 
 // ─── Friends (KAN-650) ────────────────────────────────────────────────────────
@@ -1277,8 +1284,16 @@ export interface TaskRequest extends RequestBase {
   categoryName?: string;
 }
 
+export interface ChallengeRequest extends RequestBase {
+  type:        'challenge';
+  challengeId: string;
+  challenge:   ChallengeKind;
+  /** The usernames of everyone else invited. */
+  others:      string[];
+}
+
 /** /users/{uid}/requests/{id}: waits there until the user answers. */
-export type FriendRequest = InviteRequest | TaskRequest;
+export type FriendRequest = InviteRequest | TaskRequest | ChallengeRequest;
 
 /**
  * pendingNotifications/{uid}/items/{id}, written by the server. The phone shows

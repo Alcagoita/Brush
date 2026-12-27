@@ -30,37 +30,16 @@ import TierMedal from '../components/TierMedal';
 import TierLadder from '../components/TierLadder';
 import type { AchievementsMap, AchievementType } from '../types';
 import {
+  AchievementIcon,
   buildAchievementCatalogue,
   AchievementDef as CatalogueDef,
 } from '../components/AchievementTile';
 import { COPY } from '../constants/copy';
 import {
   CheckIcon,
-  SunIcon,
-  FlameIcon,
-  PinIcon,
-  StarIcon,
-  MedalIcon,
-  UsersIcon,
   LockIcon,
 } from '../components/AppIcon';
 import { reportHandledError } from '../services/crashlytics';
-
-// ─── Icon mapper ──────────────────────────────────────────────────────────────
-
-type IconKey = CatalogueDef['icon'];
-
-function AchievementIcon({ icon, color, size }: { icon: IconKey; color: string; size: number }) {
-  switch (icon) {
-    case 'check': return <CheckIcon  color={color} size={size} />;
-    case 'sun':   return <SunIcon    color={color} size={size} />;
-    case 'flame': return <FlameIcon  color={color} size={size} />;
-    case 'pin':   return <PinIcon    color={color} size={size} />;
-    case 'star':  return <StarIcon   color={color} size={size} />;
-    case 'medal': return <MedalIcon  color={color} size={size} />;
-    case 'users': return <UsersIcon  color={color} size={size} />;
-  }
-}
 
 // ─── Achievement card ─────────────────────────────────────────────────────────
 

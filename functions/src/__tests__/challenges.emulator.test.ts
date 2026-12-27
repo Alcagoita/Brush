@@ -5,6 +5,7 @@
  * Needs the emulator: `npm run test:rules` at the root. Skipped without one.
  */
 import * as admin from 'firebase-admin';
+import { Timestamp } from 'firebase-admin/firestore';
 
 const live = !!process.env.FIRESTORE_EMULATOR_HOST;
 if (!live && process.env.REQUIRE_FIRESTORE_EMULATOR) { throw new Error('No Firestore emulator.'); }
@@ -12,8 +13,8 @@ if (live) { admin.initializeApp({ projectId: 'demo-challenges' }); }
 jest.setTimeout(30_000);
 
 import * as friends from '../friends';
-import { settleDue, type Challenge } from '../challenges';
-import { tellOutcome } from '../onChallengeNotifications';
+import { wakeDue, type Challenge } from '../challenges';
+import { tellEveryone } from '../onChallengeNotifications';
 import { runTaskCompletionRewards } from '../rewards';
 
 const db = () => admin.firestore();
@@ -28,6 +29,14 @@ const byDay = (uids: string[], until = day(3)) =>
   friends.challenge(db(), 'ana', { id: 'c1', type: 'time', until, endsAt: endOf(until), uids });
 const answer = (uid: string, accept = true) => friends.answerChallenge(db(), uid, { id: 'c1', accept });
 
+/** The job Firebase starts on every write to it, in what follows a change. */
+const job = () => tellEveryone('c1', db());
+/** As if the group's day to join had gone by. */
+const dayGoesBy = async () => {
+  await db().doc('challenges/c1').update({ startsAt: Timestamp.fromMillis(Date.now() - 1), wakeAt: Timestamp.fromMillis(Date.now() - 1) });
+  await wakeDue(db());
+};
+
 let tasks = 0;
 async function brush(uid: string, at = Date.now()) {
   const id = `t${tasks += 1}`;
@@ -39,11 +48,11 @@ async function brush(uid: string, at = Date.now()) {
 const told = async (uid: string) => (await db().collection(`pendingNotifications/${uid}/items`).get()).docs
   .map(d => d.data()).filter(d => String(d.type).startsWith('challenge_')).map(d => d.title).sort();
 async function finish() {
-  await tellOutcome('c1', db());
+  await tellEveryone('c1', db());
   await db().doc('pendingNotifications/bob/items/challenge_ended_c1').get().then(async seen => {
     // Shown and deleted by the phone: a second run may not bring it back.
     await seen.ref.delete();
-    await tellOutcome('c1', db());
+    await tellEveryone('c1', db());
     expect((await seen.ref.get()).exists).toBe(false);
     if (seen.exists) { await seen.ref.set(seen.data()!); }
   });
@@ -63,7 +72,7 @@ const earned = async (uid: string) => Object.keys((await read(`users/${uid}`))?.
   });
   afterAll(() => Promise.all(admin.apps.map(app => app?.delete())));
 
-  it('first to a number: starts with one yes, and the first to arrive wins', async () => {
+  it('first to a number, in a group: one never answers, and the first to arrive wins', async () => {
     await goal(['bob', 'rui']);
     await goal(['bob', 'rui']);
     expect(await read('users/bob/requests/challenge_c1')).toMatchObject({
@@ -76,9 +85,20 @@ const earned = async (uid: string) => Object.keys((await read(`users/${uid}`))?.
 
     await answer('bob');
     await answer('bob');
+    expect(await held()).toMatchObject({ status: 'waiting' });
+    // In, but it has not started.
+    await brush('bob');
+    expect((await held()).participants.bob.completedCount).toBe(0);
+    await job();
+    expect(await told('ana')).toEqual([]);
+
+    await dayGoesBy();
+    await job();
     expect(await held()).toMatchObject({ status: 'active', counting: ['ana', 'bob'] });
-    expect(await told('ana')).toEqual(['@bob is in']);
-    expect(await told('bob')).toEqual([]);
+    expect(await told('ana')).toEqual(['The challenge has started']);
+    expect(await told('bob')).toEqual(['The challenge has started']);
+    // Still asked: the start closes no invite.
+    expect(await read('users/rui/requests/challenge_c1')).toBeDefined();
 
     // Brushed before the yes, and only now online.
     await brush('bob', Date.now() - HOUR);
@@ -88,7 +108,7 @@ const earned = async (uid: string) => Object.keys((await read(`users/${uid}`))?.
     expect(await held()).toMatchObject({ status: 'ended', result: 'won', top: ['bob'], members: ['ana', 'bob'], counting: [] });
     await finish();
 
-    expect(await told('bob')).toEqual(['You got to 2 first']);
+    expect(await told('bob')).toEqual(['The challenge has started', 'You got to 2 first']);
     expect(await told('ana')).toContain('@bob got to 2 first');
     expect([await earned('bob'), await earned('ana')]).toEqual([['challenge_winner'], []]);
     // Rui never answered: the invite is gone, and nobody tells them who won.
@@ -97,6 +117,57 @@ const earned = async (uid: string) => Object.keys((await read(`users/${uid}`))?.
     expect(await answer('rui')).toEqual({ gone: true });
     await brush('ana');
     expect((await held()).participants.ana.completedCount).toBe(0);
+  });
+
+  it('with one friend it starts at their yes, and only the one who asked is told', async () => {
+    await goal(['bob']);
+    await answer('bob');
+    await job();
+    await job();
+    expect((await held()).status).toBe('active');
+    expect([await told('ana'), await told('bob')]).toEqual([['@bob is in'], []]);
+  });
+
+  it('a group starts early once everyone has answered', async () => {
+    await goal(['bob', 'rui']);
+    await answer('bob');
+    await answer('rui', false);
+    expect(await held()).toMatchObject({ status: 'active', counting: ['ana', 'bob'] });
+    await brush('ana');
+    expect((await held()).participants.ana.completedCount).toBe(1);
+  });
+
+  it('someone may join after the start, and counts from their own yes', async () => {
+    await goal(['bob', 'rui'], 5);
+    await answer('bob');
+    await dayGoesBy();
+    await brush('ana');
+    await answer('rui');
+    await brush('rui', Date.now() - HOUR);
+    await brush('rui');
+    const { participants, counting } = await held();
+    expect([...counting].sort()).toEqual(['ana', 'bob', 'rui']);
+    expect([participants.ana.completedCount, participants.rui.completedCount]).toEqual([1, 1]);
+  });
+
+  it('a group nobody joined in time starts with the first yes', async () => {
+    await goal(['bob', 'rui']);
+    await dayGoesBy();
+    expect((await held()).status).toBe('waiting');
+    expect(await held()).not.toHaveProperty('wakeAt');
+    const waited = Date.now();
+    await answer('bob');
+    const { status, startsAt } = await held();
+    expect(status).toBe('active');
+    expect(startsAt!.toMillis()).toBeGreaterThanOrEqual(waited);
+  });
+
+  it('counts from the start that was planned, before the hourly job has been', async () => {
+    await goal(['bob', 'rui']);
+    await answer('bob');
+    await db().doc('challenges/c1').update({ startsAt: Timestamp.fromMillis(Date.now() - 1000) });
+    await brush('ana');
+    expect((await held()).participants.ana.completedCount).toBe(1);
   });
 
   it('two brushes arriving together give one winner', async () => {
@@ -120,11 +191,11 @@ const earned = async (uid: string) => Object.keys((await read(`users/${uid}`))?.
       await brush('rui');
       // After the day chosen.
       await brush('ana', endOf(day(3)));
-      await settleDue(db(), over() - 1);
+      await wakeDue(db(), over() - 1);
       expect((await held()).status).toBe('active');
-      await settleDue(db(), over());
+      await wakeDue(db(), over());
       expect(await held()).toMatchObject({ result: 'won', top: ['rui'] });
-      expect(await held()).not.toHaveProperty('resolveAt');
+      expect(await held()).not.toHaveProperty('wakeAt');
       await finish();
       expect(await told('bob')).toEqual(['@rui brushed the most']);
     });
@@ -136,7 +207,7 @@ const earned = async (uid: string) => Object.keys((await read(`users/${uid}`))?.
       await answer('rui');
       await brush('ana');
       await brush('bob');
-      await settleDue(db(), over());
+      await wakeDue(db(), over());
       await finish();
       expect((await held()).result).toBe('tie');
       expect(await told('bob')).toEqual(['You tied with @ana']);
@@ -147,7 +218,7 @@ const earned = async (uid: string) => Object.keys((await read(`users/${uid}`))?.
     it('nobody brushed anything: no winner and nothing earned', async () => {
       await byDay(['bob']);
       await answer('bob');
-      await settleDue(db(), over());
+      await wakeDue(db(), over());
       await finish();
       expect((await held()).result).toBe('none');
       expect(await told('bob')).toEqual(['The challenge has ended']);
@@ -156,7 +227,7 @@ const earned = async (uid: string) => Object.keys((await read(`users/${uid}`))?.
 
     it('nobody answered in time: only the one who made it is told', async () => {
       await byDay(['bob']);
-      await settleDue(db(), over());
+      await wakeDue(db(), over());
       await finish();
       expect(await told('ana')).toEqual(['Your challenge didn’t start']);
       expect(await told('bob')).toEqual([]);
@@ -197,7 +268,7 @@ const earned = async (uid: string) => Object.keys((await read(`users/${uid}`))?.
       await friends.cancelChallenge(db(), 'ana', { id: 'c1' });
       await finish();
       expect(await told('bob')).toEqual(['@ana cancelled the challenge']);
-      expect(await told('ana')).toEqual(['@bob is in']);
+      expect(await told('ana')).toEqual([]);
       expect(await read('users/rui/requests/challenge_c1')).toBeUndefined();
       expect(await read('pendingNotifications/rui/items/undone_challenge_invite_c1')).toMatchObject({ silent: true });
     });
@@ -208,6 +279,7 @@ const earned = async (uid: string) => Object.keys((await read(`users/${uid}`))?.
       expect((await held()).members).toEqual(['ana', 'bob']);
       expect(await read('users/rui/requests/challenge_c1')).toBeUndefined();
       await answer('bob');
+      expect((await held()).status).toBe('active');
       await friends.block(db(), 'bob', { uid: 'ana' });
       expect(await held()).toMatchObject({ result: 'none', members: ['ana'] });
     });
@@ -219,6 +291,7 @@ const earned = async (uid: string) => Object.keys((await read(`users/${uid}`))?.
     ['oneself', { uids: ['ana'] }, 'invalid-argument'],
     ['a number below two', { goalCount: 1 }, 'invalid-argument'],
     ['a day that is over', { type: 'time', until: day(-2), endsAt: endOf(day(-2)) }, 'invalid-argument'],
+    ['a group that would be over before it starts', { type: 'time', until: day(0), endsAt: endOf(day(0)), uids: ['bob', 'rui'] }, 'invalid-argument'],
     ['an end that is not that day\'s', { type: 'time', until: day(3), endsAt: endOf(day(5)) }, 'invalid-argument'],
   ])('refuses %s', async (_name, change, code) => {
     await expect(friends.challenge(db(), 'ana', { id: 'c1', type: 'goal', goalCount: 5, uids: ['bob'], ...change }))

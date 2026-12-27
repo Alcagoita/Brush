@@ -22,6 +22,9 @@ jest.mock('../../src/services/friends', () => ({
   friendsErrorMessage: () => 'failed',
 }));
 
+const mockAnswerChallenge = jest.fn();
+jest.mock('../../src/services/challenges', () => ({ answerChallenge: (...a: unknown[]) => mockAnswerChallenge(...a.slice(0, 2)) }));
+
 import SharedTaskInboxScreen from '../../src/screens/SharedTaskInboxScreen';
 import { COPY } from '../../src/constants/copy';
 
@@ -92,4 +95,17 @@ it('stops listening when it closes', () => {
   show(invite);
   screen.unmount();
   expect(mockStop).toHaveBeenCalled();
+});
+
+it('shows a challenge with who else is invited, and accepts it (KAN-651)', async () => {
+  mockAnswerChallenge.mockResolvedValue({ gone: true });
+  show({
+    id: 'challenge_c1', type: 'challenge', from: 'u1', username: 'ana', photoURL: null, createdAt,
+    challengeId: 'c1', challenge: { type: 'time', until: '2027-01-04' }, others: ['rui', 'eva'],
+  });
+  expect(screen.getByText('Most tasks by 4 January')).toBeTruthy();
+  expect(screen.getByText('with @rui and @eva')).toBeTruthy();
+  await act(async () => { fireEvent.press(screen.getByLabelText(COPY.challenges.acceptA11y('@ana'))); });
+  expect(mockAnswerChallenge).toHaveBeenCalledWith('c1', true);
+  expect(mockToast).toHaveBeenCalledWith(COPY.friends.requestGone);
 });

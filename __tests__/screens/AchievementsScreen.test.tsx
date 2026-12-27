@@ -103,6 +103,7 @@ jest.mock('../../src/components/AppIcon', () => ({
   StarIcon:        () => null,
   MedalIcon:       () => null,
   UsersIcon:       () => null,
+  LevelIcon:       () => null,
   LockIcon:        () => null,
 }));
 
@@ -209,13 +210,13 @@ describe('AchievementsScreen — KAN-136: achievement sections', () => {
     expect(screen.getByText('Worth the wait')).toBeTruthy();
     expect(screen.getByText('Make it yours')).toBeTruthy();
     expect(screen.getByText('Out and about')).toBeTruthy();
-    expect(screen.getByText('First to brush it away')).toBeTruthy();
+    expect(screen.getByText('This one\'s yours')).toBeTruthy();
   });
 
   it('shows LOCKED · N section when no achievements earned', async () => {
     mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
     await renderScreen();
-    expect(screen.getByText(/LOCKED · 9/)).toBeTruthy();
+    expect(screen.getByText(/LOCKED · 10/)).toBeTruthy();
   });
 
   it('shows EARNED · N section after earning some', async () => {
@@ -229,7 +230,7 @@ describe('AchievementsScreen — KAN-136: achievement sections', () => {
     });
     await renderScreen();
     expect(screen.getByText(/EARNED · 2/)).toBeTruthy();
-    expect(screen.getByText(/LOCKED · 7/)).toBeTruthy();
+    expect(screen.getByText(/LOCKED · 8/)).toBeTruthy();
   });
 
   it('hides EARNED section when nothing earned', async () => {
@@ -240,7 +241,7 @@ describe('AchievementsScreen — KAN-136: achievement sections', () => {
 
   it('hides LOCKED section when everything earned', async () => {
     const allEarned: AchievementsMap = {};
-    const keys: (keyof AchievementsMap)[] = ['first_task', 'first_brush', 'right_place', 'worth_wait', 'custom_cat', 'out_about', 'task_shared', 'friend_task', 'challenge_winner'];
+    const keys: (keyof AchievementsMap)[] = ['first_task', 'first_brush', 'right_place', 'worth_wait', 'custom_cat', 'out_about', 'task_shared', 'friend_task', 'challenge_winner', 'challenge_tie'];
     keys.forEach(t => { allEarned[t] = { earnCount: 1, progress: 1, target: 1, earnedAt: null }; });
     mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: allEarned });
     await renderScreen();

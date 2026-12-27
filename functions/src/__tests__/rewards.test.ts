@@ -153,7 +153,7 @@ it('counts other fields it cannot read as nothing, without throwing', async () =
 });
 
 it('counts the brush in a running challenge', async () => {
-  const data = { status: 'active', type: 'time', participants: { u1: { completedCount: 2, joinedAt: at(5) } } };
+  const data = { status: 'active', type: 'time', startsAt: at(1), participants: { u1: { completedCount: 2, joinedAt: at(5) } } };
 
   await run({ task: brushed, challenges: [{ id: 'c1', data }] });
 

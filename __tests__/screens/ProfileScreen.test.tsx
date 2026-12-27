@@ -141,6 +141,7 @@ jest.mock('../../src/components/AppIcon', () => ({
   LockIcon:         () => null,
   MedalIcon:        () => null,
   UsersIcon:       () => null,
+  LevelIcon:       () => null,
   PencilIcon:       () => null,
   PinIcon:          () => null,
   SettingsIcon:     () => null,
@@ -441,10 +442,10 @@ describe('ProfileScreen — achievement medal strip', () => {
     expect(mockNavigate).toHaveBeenCalledWith('Achievements');
   });
 
-  it('shows 0/9 count when no achievements earned', async () => {
+  it('shows 0/10 count when no achievements earned', async () => {
     mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
     await renderScreen();
-    expect(screen.getByText(/ · 0\/9/)).toBeTruthy();
+    expect(screen.getByText(/ · 0\/10/)).toBeTruthy();
   });
 
   it('shows correct earned count when some achievements are earned', async () => {
@@ -457,7 +458,7 @@ describe('ProfileScreen — achievement medal strip', () => {
       } as AchievementsMap,
     });
     await renderScreen();
-    expect(screen.getByText(/ · 2\/9/)).toBeTruthy();
+    expect(screen.getByText(/ · 2\/10/)).toBeTruthy();
   });
 
   it('shows all 7 V1 catalogue labels in the medal strip', async () => {

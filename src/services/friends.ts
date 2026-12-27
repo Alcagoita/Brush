@@ -1,5 +1,6 @@
 /**
- * friends.ts — KAN-650: friends, invites and shared tasks.
+ * friends.ts — KAN-650: friends, invites and shared tasks. Challenges are in
+ * challenges.ts, through the same door.
  *
  * The app reads its own lists and asks the server for every change (the
  * `friends` function): it never writes to another user. Changes need a
@@ -19,14 +20,14 @@ import { markTasksDirty } from './taskMutationSignal';
 export const SEARCH_MIN = 3;
 
 /** Shown while an action is still waiting for the server. */
-type OnWait = (message: string) => void;
+export type OnWait = (message: string) => void;
 
 async function ask<T>(action: string, data: object): Promise<T> {
   const callable = httpsCallable<object, T>(functionsService, 'friends');
   return (await callable({ action, ...data })).data;
 }
 
-const change = <T>(action: string, data: object, onWait: OnWait): Promise<T> =>
+export const change = <T>(action: string, data: object, onWait: OnWait): Promise<T> =>
   onlineOnly(() => ask<T>(action, data), onWait);
 
 // ─── The user's own lists ─────────────────────────────────────────────────────
@@ -77,7 +78,7 @@ export const invite = (uid: string, onWait: OnWait) =>
   change<{ relation: Relation }>('invite', { uid }, onWait);
 
 /** An answered request leaves Today's row and the bell, so Today reads again. */
-async function answered<T>(answer: Promise<T>): Promise<T> {
+export async function answered<T>(answer: Promise<T>): Promise<T> {
   const result = await answer;
   markTasksDirty();
   return result;

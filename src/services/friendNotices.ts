@@ -23,7 +23,7 @@ const itemsRef = (uid: string) => collection(getFirestore(), 'pendingNotificatio
 export async function showNotice(notice: Omit<PendingNotification, 'createdAt'>): Promise<void> {
   // A friend's action changed a list on the server: Today reads it again,
   // whether or not the notice can be shown.
-  if (notice.type.startsWith('friend_')) { tellListsChanged(); }
+  if (/^(friend|challenge)_/.test(notice.type)) { tellListsChanged(); }
   // The friend undid what this one said, so it goes from the phone too.
   if (notice.data?.undoes) { await notifee.cancelNotification(notice.data.undoes); }
   if (!notice.silent) {

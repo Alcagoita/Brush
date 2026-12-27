@@ -1,6 +1,6 @@
 /**
- * onChallengeNotifications — KAN-221 / KAN-651: what everyone is told, and what
- * is earned, when a challenge ends.
+ * onChallengeNotifications — KAN-221 / KAN-651: what everyone is told when a
+ * challenge starts and when it ends, and what the end earns.
  *
  * A job of its own because a brush can end a challenge, and that transaction has
  * enough to read already. `told` is set with the notices, so a second run gives
@@ -12,8 +12,18 @@ import type { Challenge } from './challenges';
 import { prepareChallengeNotice, type ChallengeNoticeKind } from './friendNotices';
 import { awardOnce } from './rewards';
 
+type Outcome = { kind: ChallengeNoticeKind; names: string[] } | null;
+
+/** With one friend, the one who made it hears who said yes. The yes itself is no news to its sender. */
+export function startFor(c: Challenge, uid: string): Outcome {
+  if (uid === c.startedBy || c.participants[uid]?.status !== 'accepted') { return null; }
+  return c.counting.length === 2 && c.startedBy
+    ? { kind: 'challenge_joined', names: [c.participants[c.startedBy]?.username ?? ''] }
+    : { kind: 'challenge_started', names: [] };
+}
+
 /** What each person still in it is told. Whoever cancelled it knows. */
-export function outcomeFor(c: Challenge, uid: string): { kind: ChallengeNoticeKind; names: string[] } | null {
+export function outcomeFor(c: Challenge, uid: string): Outcome {
   const top = c.top ?? [];
   const names = top.filter(other => other !== uid).map(other => c.participants[other]?.username ?? '');
   switch (c.result) {
@@ -27,19 +37,23 @@ export function outcomeFor(c: Challenge, uid: string): { kind: ChallengeNoticeKi
   }
 }
 
-export async function tellOutcome(id: string, db: admin.firestore.Firestore = admin.firestore()): Promise<void> {
+const toTell = (c: Challenge) =>
+  (c.status === 'ended' && c.told !== 'end') || (c.status === 'active' && !c.told);
+
+export async function tellEveryone(id: string, db: admin.firestore.Firestore = admin.firestore()): Promise<void> {
   await db.runTransaction(async tx => {
     const held = await tx.get(db.collection('challenges').doc(id));
     const c = held.data() as Challenge | undefined;
-    if (!c || c.status !== 'ended' || c.told) { return; }
+    if (!c || !toTell(c)) { return; }
+    const ended = c.status === 'ended';
     const earned = await Promise.all((c.top ?? []).map(uid => tx.get(db.doc(`users/${uid}`))));
     const tells = await Promise.all(c.members.map(async uid => {
-      const outcome = outcomeFor(c, uid);
+      const outcome = ended ? outcomeFor(c, uid) : startFor(c, uid);
       return outcome
-        ? prepareChallengeNotice(db, uid, outcome.kind, `challenge_ended_${id}`, id, c, outcome.names)
+        ? prepareChallengeNotice(db, uid, outcome.kind, `challenge_${ended ? 'ended' : 'started'}_${id}`, id, c, outcome.names)
         : () => {};
     }));
-    tx.update(held.ref, { told: true });
+    tx.update(held.ref, { told: ended ? 'end' : 'start' });
     earned.forEach(user => awardOnce(tx, db, user, c.result === 'tie' ? 'challenge_tie' : 'challenge_winner'));
     tells.forEach(tell => tell(tx));
   });
@@ -49,6 +63,6 @@ export const onChallengeNotifications = onDocumentWritten(
   { document: 'challenges/{challengeId}', retry: true },
   async event => {
     const after = event.data?.after.data() as Challenge | undefined;
-    if (after?.status === 'ended' && !after.told) { await tellOutcome(event.params.challengeId); }
+    if (after && toTell(after)) { await tellEveryone(event.params.challengeId); }
   },
 );

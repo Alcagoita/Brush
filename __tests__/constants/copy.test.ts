@@ -12,15 +12,15 @@ describe('COPY language switching', () => {
 
   it('reads nested values from the active dictionary and tracks current language', () => {
     expect(__getCopyLanguageForTests()).toBe('en');
-    expect(COPY.challenge.goalTypeLabel(3)).toBe('First to brush away 3 tasks');
+    expect(COPY.challenges.goalTitle(3)).toBe('First to 3 tasks');
 
     setCopyLanguage('pt-PT');
     expect(__getCopyLanguageForTests()).toBe('pt-PT');
-    expect(COPY.challenge.goalTypeLabel(3)).toBe('Primeiro a tratar 3 tarefas');
+    expect(COPY.challenges.goalTitle(3)).toBe('Chegar primeiro às 3 tarefas');
 
     setCopyLanguage('en');
     expect(__getCopyLanguageForTests()).toBe('en');
-    expect(COPY.challenge.goalTypeLabel(3)).toBe('First to brush away 3 tasks');
+    expect(COPY.challenges.goalTitle(3)).toBe('First to 3 tasks');
   });
 });
 

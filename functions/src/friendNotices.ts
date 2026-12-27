@@ -49,6 +49,7 @@ export const NOTICE_WORDS: Record<Lang, Record<NoticeKind, Words>> = {
 export type ChallengeNoticeKind =
   | 'challenge_invite'
   | 'challenge_joined'
+  | 'challenge_started'
   | 'challenge_won'
   | 'challenge_lost'
   | 'challenge_tied'
@@ -69,12 +70,16 @@ export const CHALLENGE_WORDS: Record<Lang, Record<ChallengeNoticeKind, Challenge
       body:  n ? `First to brush ${n} tasks wins. Up for it?` : `Whoever brushes the most by the end of ${day} wins. Up for it?`,
     }),
     challenge_joined:      who => ({ title: `${who} is in`, body: 'The challenge has started.' }),
+    challenge_started:     (_who, n, day) => ({
+      title: 'The challenge has started',
+      body:  n ? `First to brush ${n} tasks wins.` : `Whoever brushes the most by the end of ${day} wins.`,
+    }),
     challenge_won:         (_who, n) => ({ title: n ? `You got to ${n} first` : 'You brushed the most', body: 'The challenge is yours.' }),
     challenge_lost:        (who, n) => ({ title: n ? `${who} got to ${n} first` : `${who} brushed the most`, body: 'That’s the challenge done.' }),
     challenge_tied:        who => ({ title: `You tied with ${who}`, body: 'Nobody wins this one.' }),
     challenge_tie:         who => ({ title: `${who} tied`, body: 'Nobody wins this one.' }),
     challenge_no_winner:   () => ({ title: 'The challenge has ended', body: 'Nobody wins this one.' }),
-    challenge_not_started: () => ({ title: 'Your challenge didn’t start', body: 'Nobody joined this time.' }),
+    challenge_not_started: () => ({ title: 'Your challenge didn’t start', body: 'It needs at least two people.' }),
     challenge_cancelled:   who => ({ title: `${who} cancelled the challenge`, body: 'What you brushed stays brushed.' }),
   },
   'pt-PT': {
@@ -83,12 +88,16 @@ export const CHALLENGE_WORDS: Record<Lang, Record<ChallengeNoticeKind, Challenge
       body:  n ? `Ganha quem chegar primeiro às ${n} tarefas. Alinhas?` : `Ganha quem tratar de mais tarefas até ao fim do dia ${day}. Alinhas?`,
     }),
     challenge_joined:      who => ({ title: `${who} alinha`, body: 'O desafio já começou.' }),
+    challenge_started:     (_who, n, day) => ({
+      title: 'O desafio já começou',
+      body:  n ? `Ganha quem chegar primeiro às ${n} tarefas.` : `Ganha quem tratar de mais tarefas até ao fim do dia ${day}.`,
+    }),
     challenge_won:         (_who, n) => ({ title: n ? `Chegaste primeiro às ${n} tarefas` : 'Trataste de mais tarefas', body: 'O desafio é teu.' }),
     challenge_lost:        (who, n) => ({ title: n ? `${who} chegou primeiro às ${n} tarefas` : `${who} tratou de mais tarefas`, body: 'E assim acaba o desafio.' }),
     challenge_tied:        who => ({ title: `Empataste com ${who}`, body: 'Desta vez, ninguém ganha.' }),
     challenge_tie:         who => ({ title: `${who} empataram`, body: 'Desta vez, ninguém ganha.' }),
     challenge_no_winner:   () => ({ title: 'O desafio terminou', body: 'Desta vez, ninguém ganha.' }),
-    challenge_not_started: () => ({ title: 'O teu desafio não começou', body: 'Desta vez, ninguém entrou.' }),
+    challenge_not_started: () => ({ title: 'O teu desafio não começou', body: 'São precisas pelo menos duas pessoas.' }),
     challenge_cancelled:   who => ({ title: `${who} cancelou o desafio`, body: 'O que já trataste continua tratado.' }),
   },
 };

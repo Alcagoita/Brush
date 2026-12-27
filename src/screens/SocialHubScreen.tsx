@@ -3,7 +3,8 @@
  *
  * Finding someone by @username (the bar under the top bar; results take the
  * screen while there is something to look for), then: send a task or a
- * challenge, tasks waiting for an answer, friends, and who is blocked.
+ * challenge, tasks waiting for an answer, challenges, friends, and who is
+ * blocked.
  * Invites are answered in Notifications.
  */
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -24,9 +25,11 @@ import FriendRow, { RowAction, RowStatus } from '../components/FriendRow';
 import {
   SEARCH_MIN, answerInvite, friendsErrorMessage, getBlocked, getFriends, getRequests, invite, searchPeople, unblockPerson,
 } from '../services/friends';
+import { getChallenges } from '../services/challenges';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import type { Person, Relation, TaskRequest } from '../types';
+import type { Challenge, Person, Relation, TaskRequest } from '../types';
 import { relativeTime } from '../utils/date';
+import { challengeState, challengeTitle, countsLine } from '../utils/challengeText';
 import { COPY } from '../constants/copy';
 import { reportHandledError } from '../services/crashlytics';
 import { useToastStore } from '../store/toastStore';
@@ -46,8 +49,15 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   ]);
 }
 
+/** Friends still opens when these cannot be read. */
+const challengesOf = (uid: string) => getChallenges(uid).catch((err): Challenge[] => {
+  reportHandledError('[SocialHubScreen] challenges failed', err);
+  return [];
+});
+
 interface Lists {
   tasks:   TaskRequest[];
+  challenges: Challenge[];
   friends: Person[];
   blocked: Pick<Person, 'uid' | 'username'>[];
 }
@@ -69,10 +79,10 @@ export default function SocialHubScreen() {
     setLoading(true);
     setFailed(false);
     try {
-      const [requests, friends, blocked] = await withTimeout(
-        Promise.all([getRequests(uid), getFriends(uid), getBlocked(uid)]), LOAD_TIMEOUT_MS,
+      const [requests, friends, blocked, challenges] = await withTimeout(
+        Promise.all([getRequests(uid), getFriends(uid), getBlocked(uid), challengesOf(uid)]), LOAD_TIMEOUT_MS,
       );
-      setLists({ tasks: requests.filter((r): r is TaskRequest => r.type === 'task'), friends, blocked });
+      setLists({ tasks: requests.filter((r): r is TaskRequest => r.type === 'task'), challenges, friends, blocked });
     } catch (err) {
       reportHandledError('[SocialHubScreen] load failed', err);
       setFailed(true);
@@ -209,6 +219,22 @@ export default function SocialHubScreen() {
                   </>
                 ) : null}
 
+                {lists.challenges.length > 0 ? (
+                  <>
+                    <SectionTitle title={COPY.challenges.section} />
+                    <View style={styles.cards}>
+                      {lists.challenges.map(challenge => (
+                        <ChallengeRow
+                          key={challenge.id}
+                          title={challengeTitle(challenge)}
+                          line={challengeState(challenge, uid) ?? countsLine(challenge, uid)}
+                          onPress={() => navigation.navigate('ChallengeDetail', { challengeId: challenge.id })}
+                        />
+                      ))}
+                    </View>
+                  </>
+                ) : null}
+
                 <SectionTitle title={COPY.friends.section} />
               </>
             }
@@ -231,6 +257,27 @@ export default function SocialHubScreen() {
         )}
       </Search>
     </View>
+  );
+}
+
+function ChallengeRow({ title, line, onPress }: { title: string; line: string; onPress: () => void }) {
+  const { palette } = useTheme();
+  return (
+    <Pressable
+      style={({ pressed }) => [
+        styles.card, { backgroundColor: palette.surface, borderColor: palette.line }, pressed && styles.pressed,
+      ]}
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}. ${line}`}>
+      <View style={[styles.tile, { backgroundColor: palette.surface2 }]}>
+        <TrophyIcon color={palette.muted} size={20} />
+      </View>
+      <View style={styles.cardText}>
+        <Text style={[styles.challenge, { color: palette.text }]}>{title}</Text>
+        <Text style={[styles.counts, { color: palette.tabBack }]}>{line}</Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -404,6 +451,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12, borderRadius: radii.card, borderWidth: 1,
   },
   cardText: { flex: 1, gap: 2 },
+  tile:      { width: 36, height: 36, borderRadius: radii.listIcon, alignItems: 'center', justifyContent: 'center' },
+  challenge: { fontSize: 15, fontWeight: '500', fontFamily: 'Geist-Medium', fontVariant: ['tabular-nums'] },
+  counts:    { fontSize: 13, fontFamily: 'Geist-Regular', lineHeight: 18, fontVariant: ['tabular-nums'] },
+  pressed:   { opacity: 0.7 },
   line:     { fontSize: 14, fontFamily: 'Geist-Regular', lineHeight: 20 },
   strong:   { fontWeight: '600', fontFamily: 'Geist-SemiBold' },
   small:    { fontSize: 12, fontFamily: 'Geist-Regular' },

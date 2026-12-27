@@ -4,8 +4,9 @@
  * `challenges/{id}` is written only here. Two kinds: the first to brush a number
  * of tasks (`goal`), and the most tasks by the end of a day (`time`).
  *
- * It starts when the first friend accepts, and each person's brushes count from
- * their own yes. `members` may read it; `counting` are the ones whose brushes
+ * With one friend it starts when they accept. A group starts a day after it was
+ * made, or once everyone has answered, so all begin together; an invite stays
+ * open after that, and whoever joins late counts from their own yes. `members` may read it; `counting` are the ones whose brushes
  * still count, so a finished challenge costs a brush nothing. The result is told
  * by onChallengeNotifications.ts, once the challenge is marked as ended.
  */
@@ -37,8 +38,10 @@ export interface Challenge {
   /** The last day (YYYY-MM-DD), and the moment it ends where the creator is. */
   until?: string;
   endsAt?: Timestamp;
-  /** When the result is worked out. Gone once it is. */
-  resolveAt?: Timestamp;
+  /** Brushes count from here. Until it starts, set for a group only: when it will. */
+  startsAt?: Timestamp;
+  /** When the hourly job has something to do here: start it, or work out the result. */
+  wakeAt?: Timestamp;
   createdBy: string;
   participants: Record<string, Participant>;
   members: string[];
@@ -47,11 +50,16 @@ export interface Challenge {
   result?: Result;
   /** Who won, or everyone tied. */
   top?: string[];
-  told?: true;
+  /** The last thing everyone was told. */
+  told?: 'start' | 'end';
+  /** Whose yes started it: they saw it happen. */
+  startedBy?: string;
 }
 
 const HOUR = 60 * 60 * 1000;
 const DAY = 24 * HOUR;
+/** For a group to answer before it starts. */
+const TIME_TO_JOIN_MS = DAY;
 /** From midnight to the morning: a phone that was offline still gets its brushes in. */
 const MORNING_MS = 9 * HOUR;
 const MIN_GOAL = 2;
@@ -66,7 +74,7 @@ const withStatus = (people: Challenge['participants'], status: Participant['stat
   Object.keys(people).filter(uid => people[uid].status === status);
 
 /** What the app asked for, or a refusal. */
-function goalOrDay(data: Data, now: number): Pick<Challenge, 'type' | 'goalCount' | 'until' | 'endsAt' | 'resolveAt'> {
+function goalOrDay(data: Data, now: number): Pick<Challenge, 'type' | 'goalCount' | 'until' | 'endsAt'> {
   if (data.type === 'goal') {
     const goalCount = data.goalCount;
     if (typeof goalCount !== 'number' || !Number.isInteger(goalCount) || goalCount < MIN_GOAL || goalCount > MAX_GOAL) {
@@ -81,11 +89,15 @@ function goalOrDay(data: Data, now: number): Pick<Challenge, 'type' | 'goalCount
     || Math.abs(endsAt - (day + DAY)) > 14 * HOUR || endsAt <= now || endsAt > now + 366 * DAY) {
     throw new HttpsError('invalid-argument', 'until');
   }
-  return {
-    type: 'time', until: until as string,
-    endsAt: Timestamp.fromMillis(endsAt), resolveAt: Timestamp.fromMillis(endsAt + MORNING_MS),
-  };
+  return { type: 'time', until: until as string, endsAt: Timestamp.fromMillis(endsAt) };
 }
+
+const resolveAt = (c: Pick<Challenge, 'endsAt'>) =>
+  (c.endsAt ? Timestamp.fromMillis(c.endsAt.toMillis() + MORNING_MS) : undefined);
+
+/** The change that starts it. */
+const started = (c: Challenge, startsAt: Timestamp) =>
+  ({ status: 'active', startsAt, wakeAt: resolveAt(c) ?? FieldValue.delete() });
 
 /** `id` is chosen by the app, so a repeated call makes one challenge. */
 export async function create(
@@ -94,6 +106,11 @@ export async function create(
   const kind = goalOrDay(data, Date.now());
   const others = [...new Set(uids)];
   if (others.length === 0 || others.length > MAX_FRIENDS) { throw new HttpsError('invalid-argument', 'uids'); }
+  const startsAt = others.length > 1 ? Timestamp.fromMillis(Date.now() + TIME_TO_JOIN_MS) : undefined;
+  if (startsAt && kind.endsAt && kind.endsAt.toMillis() <= startsAt.toMillis()) {
+    throw new HttpsError('invalid-argument', 'until');
+  }
+  const wakeAt = startsAt ?? resolveAt(kind);
   return db.runTransaction(async tx => {
     const [held, ...friends] = await tx.getAll(
       challengeRef(db, id), ...others.map(uid => db.doc(`users/${me.uid}/friends/${uid}`)),
@@ -102,7 +119,8 @@ export async function create(
       if ((held.data() as Challenge).createdBy !== me.uid) { throw new HttpsError('already-exists', 'id'); }
       return {};
     }
-    if (friends.some(friend => !friend.exists)) { throw new HttpsError('failed-precondition', 'not_friends'); }
+    const stranger = friends.find(friend => !friend.exists);
+    if (stranger) { throw new HttpsError('failed-precondition', 'not_friends', { notFriend: stranger.id }); }
 
     const person = (username: string, photoURL: string | null, status: Participant['status']): Participant =>
       ({ username, photoURL, status, completedCount: 0 });
@@ -113,6 +131,7 @@ export async function create(
     };
     const challenge: Challenge = {
       ...kind, createdBy: me.uid, participants, members: Object.keys(participants), counting: [], status: 'waiting',
+      ...(startsAt ? { startsAt } : {}), ...(wakeAt ? { wakeAt } : {}),
     };
     const tells = await Promise.all(others.map(uid =>
       prepareChallengeNotice(db, uid, 'challenge_invite', inviteNoticeId(id), id, challenge, [me.username])));
@@ -148,22 +167,27 @@ function end(tx: Transaction, db: Firestore, ref: Ref, c: Challenge, result: Res
   tx.update(ref, {
     participants: Object.fromEntries(members.map(uid => [uid, c.participants[uid]])),
     members, counting: [], status: 'ended', result, top,
-    resolveAt: FieldValue.delete(), endedAt: FieldValue.serverTimestamp(),
+    wakeAt: FieldValue.delete(), endedAt: FieldValue.serverTimestamp(),
   });
 }
+
+const earlier = (planned: Timestamp | undefined, now = Timestamp.now()) =>
+  (planned && planned.toMillis() < now.toMillis() ? planned : now);
 
 /** It goes on while two are playing, or while someone may still say yes to one that has not started. */
 function takeOut(tx: Transaction, db: Firestore, ref: Ref, c: Challenge, uid: string): void {
   closeInvite(tx, db, uid, ref.id);
   const { [uid]: _gone, ...participants } = c.participants;
   const playing = withStatus(participants, 'accepted');
+  const allAnswered = withStatus(participants, 'pending').length === 0;
   if (c.status === 'active' && playing.length < 2) {
     end(tx, db, ref, { ...c, participants }, 'none');
-  } else if (c.status === 'waiting' && withStatus(participants, 'pending').length === 0) {
+  } else if (c.status === 'waiting' && allAnswered && playing.length < 2) {
     end(tx, db, ref, { ...c, participants }, 'not_started');
   } else {
     tx.update(ref, {
-      participants, members: Object.keys(participants), counting: c.status === 'active' ? playing : [],
+      participants, members: Object.keys(participants), counting: playing.length < 2 ? [] : playing,
+      ...(c.status === 'waiting' && allAnswered ? started(c, earlier(c.startsAt)) : {}),
     });
   }
 }
@@ -182,20 +206,19 @@ export async function answer(db: Firestore, uid: string, id: string, accept: boo
     }
     if (!accept) { takeOut(tx, db, held.ref, c, uid); return {}; }
 
-    const starts = c.status === 'waiting';
-    const tell = starts
-      ? await prepareChallengeNotice(db, c.createdBy, 'challenge_joined', `challenge_joined_${id}`, id, c, [mine.username])
-      : () => {};
+    const now = Timestamp.now();
+    const before = withStatus(c.participants, 'accepted');
+    // The start that was planned holds if there were two to keep it.
+    const planned = before.length > 1 ? c.startsAt : undefined;
+    const starts = c.status === 'waiting' && (withStatus(c.participants, 'pending').length === 1
+      || !c.startsAt || c.startsAt.toMillis() <= now.toMillis());
     closeInvite(tx, db, uid, id);
     tx.update(held.ref, {
-      status: 'active',
-      counting: [...withStatus(c.participants, 'accepted'), uid],
+      counting: [...before, uid],
       [`participants.${uid}.status`]: 'accepted',
-      [`participants.${uid}.joinedAt`]: FieldValue.serverTimestamp(),
-      // The creator's own brushes count from the start, not from the invite.
-      ...(starts ? { [`participants.${c.createdBy}.joinedAt`]: FieldValue.serverTimestamp() } : {}),
+      [`participants.${uid}.joinedAt`]: now,
+      ...(starts ? { ...started(c, earlier(planned, now)), startedBy: uid } : {}),
     });
-    tell(tx);
     return {};
   });
 }
@@ -269,7 +292,9 @@ export function countBrush(
 ): void {
   for (const { ref, data } of running.map(held => ({ ref: held.ref, data: held.data() as Challenge }))) {
     const mine = data.participants[uid];
-    if (!mine || data.status !== 'active' || at < (mine.joinedAt?.toMillis() ?? 0)
+    const from = Math.max(mine?.joinedAt?.toMillis() ?? 0, data.startsAt?.toMillis() ?? Infinity);
+    // One whose start has come counts, whether or not the hourly job has been.
+    if (!mine || data.status === 'ended' || at < from || Date.now() < from
       || (data.endsAt && at >= data.endsAt.toMillis())) { continue; }
     const completedCount = mine.completedCount + 1;
     if (data.type === 'goal' && completedCount >= data.goalCount!) {
@@ -281,21 +306,34 @@ export function countBrush(
   }
 }
 
-/** Ends the ones whose day is over: one with the most wins, more than one is a tie. */
-export async function settleDue(db: Firestore, now = Date.now()): Promise<void> {
-  const due = await db.collection('challenges').where('resolveAt', '<=', Timestamp.fromMillis(now)).get();
-  const settled = await Promise.allSettled(due.docs.map(({ ref }) => db.runTransaction(async tx => {
+/** Starts the groups whose time has come, and ends the ones whose day is over. */
+export async function wakeDue(db: Firestore, now = Date.now()): Promise<void> {
+  const due = await db.collection('challenges').where('wakeAt', '<=', Timestamp.fromMillis(now)).get();
+  const woken = await Promise.allSettled(due.docs.map(({ ref }) => db.runTransaction(async tx => {
     const c = (await tx.get(ref)).data() as Challenge | undefined;
     if (!c || c.status === 'ended') { return; }
-    if (c.status === 'waiting') { end(tx, db, ref, c, 'not_started'); return; }
     const playing = withStatus(c.participants, 'accepted');
-    const most = Math.max(...playing.map(uid => c.participants[uid].completedCount));
-    const top = most > 0 ? playing.filter(uid => c.participants[uid].completedCount === most) : [];
-    end(tx, db, ref, c, top.length === 0 ? 'none' : top.length === 1 ? 'won' : 'tie', top);
+    const over = resolveAt(c);
+    if (over && over.toMillis() <= now) {
+      settle(tx, db, ref, c, playing);
+    } else if (c.status === 'waiting' && playing.length > 1) {
+      tx.update(ref, started(c, c.startsAt!));
+    } else {
+      // Nobody has joined yet: the first yes starts it.
+      tx.update(ref, { wakeAt: over ?? FieldValue.delete() });
+    }
   })));
   // The next hour tries again. Thrown so that the failure is seen (KAN-671).
-  const failed = settled.find(result => result.status === 'rejected') as PromiseRejectedResult | undefined;
+  const failed = woken.find(result => result.status === 'rejected') as PromiseRejectedResult | undefined;
   if (failed) { throw failed.reason; }
 }
 
-export const settleChallenges = onSchedule('every 60 minutes', () => settleDue(admin.firestore()));
+/** The one with the most wins; more than one is a tie. */
+function settle(tx: Transaction, db: Firestore, ref: Ref, c: Challenge, playing: string[]): void {
+  if (playing.length < 2) { end(tx, db, ref, c, 'not_started'); return; }
+  const most = Math.max(...playing.map(uid => c.participants[uid].completedCount));
+  const top = most > 0 ? playing.filter(uid => c.participants[uid].completedCount === most) : [];
+  end(tx, db, ref, c, top.length === 0 ? 'none' : top.length === 1 ? 'won' : 'tie', top);
+}
+
+export const wakeChallenges = onSchedule('every 60 minutes', () => wakeDue(admin.firestore()));

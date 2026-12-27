@@ -333,6 +333,16 @@ export function MedalIcon({ color, size = 24 }: IconProps) {
   );
 }
 
+// ── Level (two people level, a tied challenge) ────────────────────────────────
+export function LevelIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle cx="9" cy="12" r="6" stroke={color} strokeWidth={1.6} {...S} />
+      <Circle cx="15" cy="12" r="6" stroke={color} strokeWidth={1.6} {...S} />
+    </Svg>
+  );
+}
+
 // ── Check (achievement) ───────────────────────────────────────────────────────
 export function CheckIcon({ color, size = 24 }: IconProps) {
   return (
