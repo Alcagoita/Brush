@@ -11,7 +11,7 @@
 import {
   logBreadcrumb,
   recordError,
-  reportHandledError,
+  reportHandledError, reportSearchError,
   setCrashlyticsUser,
 } from '../../src/services/crashlytics';
 
@@ -169,7 +169,6 @@ describe('reportHandledError', () => {
     ['no network, a callable', coded('functions/deadline-exceeded')],
     ['no network, sign-in', coded('auth/network-request-failed')],
     ['no network, fetch', new TypeError('Network request failed')],
-    ['a request that never completed, Expo fetch', new Error('fetch failed: Fetch request has been canceled')],
     ['a timeout', Object.assign(new Error('Aborted'), { name: 'AbortError' })],
     ['our own limit on a slow connection', new Error('tasks fetch timed out')],
     ['calendar access refused by the user', coded('PERMISSION_DENIED')],
@@ -182,6 +181,15 @@ describe('reportHandledError', () => {
     reportHandledError('[expected]', error);
     expect(warn).toHaveBeenCalledWith('[expected]', error);
     expect(mockRecordError).not.toHaveBeenCalled();
+  });
+
+  it('keeps quiet about a place search that never completed, and only there', () => {
+    const failed = () => new Error('fetch failed: Fetch request has been canceled');
+    reportSearchError('[search]', failed());
+    expect(mockRecordError).not.toHaveBeenCalled();
+    reportHandledError('[offline prep]', failed());
+    reportSearchError('[search]', coded('a/other'));
+    expect(reported().map(r => r.error.message)).toEqual(['[offline prep]: Error', '[search]: a/other']);
   });
 
   it('reports a repeating failure once, and another code of it again', () => {

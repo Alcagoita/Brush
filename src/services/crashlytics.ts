@@ -42,7 +42,7 @@ const EXPECTED_CODE = new RegExp([
 ].join('|'));
 // By text where the code can't be trusted: a release build renames the classes
 // Expo makes its location codes from.
-const EXPECTED_MESSAGE = /network request failed|^fetch failed:|SERVICE_NOT_AVAILABLE|location is off|location services are enabled|unsatisfied device settings|not authorized to use location|location request has been cancelled|(fetch|load) timed out$|trip search cancelled/i;
+const EXPECTED_MESSAGE = /network request failed|SERVICE_NOT_AVAILABLE|location is off|location services are enabled|unsatisfied device settings|not authorized to use location|location request has been cancelled|(fetch|load) timed out$|trip search cancelled/i;
 
 function isExpected(error: unknown, code: string): boolean {
   if (EXPECTED_CODE.test(code)) { return true; }
@@ -70,6 +70,19 @@ const reportedKeys = new Set<string>();
 export function reportHandledError(where: string, error: unknown): void {
   console.warn(where, error);
   tellCrashlytics(where, error);
+}
+
+/**
+ * KAN-680: a live place search that never completed (Expo's `fetch failed: …`)
+ * is ordinary bad signal, and the app searches again on the next move. Only for
+ * that search: elsewhere the same failure is still reported.
+ */
+export function reportSearchError(where: string, error: unknown): void {
+  if (error instanceof Error && error.message.startsWith('fetch failed:')) {
+    console.warn(where, error);
+    return;
+  }
+  reportHandledError(where, error);
 }
 
 /**
