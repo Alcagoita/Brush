@@ -222,8 +222,11 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           // review fix).
           setActiveTrips(bootData.trips);
           setProximityMallSnapshot(bootData.mallSnapshot);
-          setHomeLocation(bootData.userData?.home ?? null);
-          if (bootData.userData) { useOwnPhotoStore.getState().seed(uid, bootData.userData.photoURL); }
+          // The splash already set it; without user data, home stays as it was.
+          if (bootData.userData) {
+            setHomeLocation(bootData.userData.home ?? null);
+            useOwnPhotoStore.getState().seed(uid, bootData.userData.photoURL);
+          }
           updateNotifNearbyEnabled(bootData.userPrefs.notif_nearby_enabled ?? true);
           updateProximityPoiPreferences(bootData.poiPrefsMap);
           setIsLoading(false);

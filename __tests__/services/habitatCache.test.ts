@@ -126,6 +126,12 @@ function longitudeRangeCount(sql: string): number {
   return (sql.match(/lng BETWEEN \? AND \?/g) ?? []).length;
 }
 
+/** KAN-678 — the places around home that enforceSizeBudget leaves alone. */
+function isAroundHome(row: MockHabitatRow, sql: string, params: unknown[]): boolean {
+  if (!sql.includes('AND NOT (lat BETWEEN ? AND ?')) { return false; }
+  return matchesBox(row, params[0] as number, params[1] as number, longitudeRangesFromParams(params, 2, longitudeRangeCount(sql)));
+}
+
 // KAN-569 — a device that has run the area-name clear reports version 1.
 let mockUserVersion = 1;
 
@@ -176,7 +182,8 @@ const mockDb = {
         count: rows.filter(r =>
           r.cache_area_id == null
           && (mallsOnly ? r.poi_type === 'shopping_mall' : true)
-          && !(excludesMalls && r.poi_type === 'shopping_mall'),
+          && !(excludesMalls && r.poi_type === 'shopping_mall')
+          && !isAroundHome(r, s, params),
         ).length,
       }] as unknown as T[];
     }
@@ -361,7 +368,7 @@ const mockDb = {
       return {} as any;
     }
     if (s.startsWith('DELETE FROM habitat_places WHERE id IN')) {
-      const [limit] = params as [number];
+      const limit = params[params.length - 1] as number;
       // KAN-282 — two distinct eviction passes: the ordinary pool (malls
       // excluded, ordered by last_matched_at) and the malls' own budget
       // (malls only, ordered by osm_fetched_at — oldest DATA first).
@@ -370,7 +377,8 @@ const mockDb = {
       const pool = rows.filter(r =>
         r.cache_area_id == null
         && (mallsOnly ? r.poi_type === 'shopping_mall' : true)
-        && !(excludesMalls && r.poi_type === 'shopping_mall'),
+        && !(excludesMalls && r.poi_type === 'shopping_mall')
+        && !isAroundHome(r, s, params),
       );
       const oldestFirst = mallsOnly
         ? [...pool].sort((a, b) => a.osm_fetched_at - b.osm_fetched_at)
@@ -503,12 +511,14 @@ import {
   HABITAT_CACHE_STALE_MS,
   HABITAT_BYTES_PER_ROW,
 } from '../../src/services/habitatCache';
+import { setHomeLocation, __resetHomeLocation } from '../../src/services/home';
 import { displayPlaceName, setPlaceNameChoices } from '../../src/services/poiName';
 import { OverpassHttpError, OverpassRateLimitedError } from '../../src/services/osmPlaces';
 
 const ORIGIN = { lat: 0, lng: 0 };
 
 beforeEach(() => {
+  setHomeLocation(null);
   rows = [];
   links = [];
   mockUserVersion = 1;
@@ -1493,6 +1503,33 @@ describe('enforceSizeBudget', () => {
     // The 5 oldest (lowest last_matched_at, i.e. i=0..4) should be gone.
     expect(rows.some(r => r.name === 'ATM 0')).toBe(false);
     expect(rows.some(r => r.name === `ATM ${MAX_CACHED_PLACES + 4}`)).toBe(true);
+  });
+
+  // KAN-678 — Settings promises help around home with no signal.
+  it('never evicts a place around home, and does not count it', () => {
+    setHomeLocation({ address: 'Home', lat: -1, lng: 0 });
+    const place = { poiType: 'atm', lng: 0 };
+    const homeId = upsertPlace({ ...place, name: 'Home ATM', lat: -1.005, source: { osm: 'node/home' } });
+    const awayId = upsertPlace({ ...place, name: 'Away ATM', lat: -1.05, source: { osm: 'node/away' } });
+    rows.forEach(r => { r.last_matched_at = -1; }); // older than every other row
+    for (let i = 0; i < MAX_CACHED_PLACES; i++) {
+      upsertPlace({ ...place, name: `ATM ${i}`, lat: i * 0.01, source: { osm: `node/${i}` } });
+    }
+
+    enforceSizeBudget();
+
+    expect(rows.some(r => r.id === homeId)).toBe(true);
+    expect(rows.some(r => r.id === awayId)).toBe(false);
+    expect(rows).toHaveLength(MAX_CACHED_PLACES + 1);
+  });
+
+  it('drops nothing until it knows whether there is a home (KAN-678)', () => {
+    __resetHomeLocation();
+    for (let i = 0; i < MAX_CACHED_PLACES + 1; i++) {
+      upsertPlace({ poiType: 'atm', name: `ATM ${i}`, lat: i * 0.01, lng: 0, source: { osm: `node/${i}` } });
+    }
+    enforceSizeBudget();
+    expect(rows).toHaveLength(MAX_CACHED_PLACES + 1);
   });
 
   it('does nothing when under the cap', () => {

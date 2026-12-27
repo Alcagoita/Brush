@@ -415,8 +415,8 @@ describe('SettingsScreen — KAN-247: Home row', () => {
   it('renders the Home row with an empty sublabel when unset', async () => {
     mockGetUser.mockResolvedValue(null);
     await renderScreen();
-    expect(screen.getByLabelText('Home')).toBeTruthy();
-    expect(screen.getByText('Not set')).toBeTruthy();
+    expect(screen.getByLabelText(/^Home\. /)).toBeTruthy();
+    expect(screen.getByText(COPY.home.settingsRowEmptySublabel)).toBeTruthy();
   });
 
   it('shows the stored address as the sublabel once getUser resolves', async () => {
@@ -427,7 +427,7 @@ describe('SettingsScreen — KAN-247: Home row', () => {
 
   it('navigates to HomeAddress when the Home row is pressed', async () => {
     await renderScreen();
-    fireEvent.press(screen.getByLabelText('Home'));
+    fireEvent.press(screen.getByLabelText(/^Home\. /));
     expect(mockNavigate).toHaveBeenCalledWith('HomeAddress');
   });
 

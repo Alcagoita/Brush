@@ -27,7 +27,8 @@ export interface HomeLocation {
   lng: number;
 }
 
-let _home: HomeLocation | null = null;
+/** Undefined until the user's saved home, or its absence, has been read. */
+let _home: HomeLocation | null | undefined;
 
 /** Feed in the user's home location (or null when unset / on sign-out). */
 export function setHomeLocation(home: HomeLocation | null): void {
@@ -35,7 +36,12 @@ export function setHomeLocation(home: HomeLocation | null): void {
 }
 
 export function getHomeLocation(): HomeLocation | null {
-  return _home;
+  return _home ?? null;
+}
+
+/** False until we have read whether there is a home (KAN-678). */
+export function isHomeKnown(): boolean {
+  return _home !== undefined;
 }
 
 /** Distance in meters from `coords` to home, or null when home is unset. */
@@ -52,5 +58,5 @@ export function isNearHome(coords: { lat: number; lng: number }, radius: number 
 
 /** Test helper — clears the in-memory home point. */
 export function __resetHomeLocation(): void {
-  _home = null;
+  _home = undefined;
 }

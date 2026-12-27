@@ -68,6 +68,7 @@ import {
 } from './storeSubtypes';
 import { listFinancialServiceKinds, type FinancialServiceKind } from './financialServiceKinds';
 import { reportHandledError } from './crashlytics';
+import { getHomeLocation, isHomeKnown } from './home';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -1484,37 +1485,46 @@ export function getMostRecentHabitatUpdateAt(): number | null {
  *     a mall's usefulness. Malls are trimmed by `osm_fetched_at` instead —
  *     oldest DATA first, which is the only age that means anything here.
  *
- * Trip rows stay exempt from both budgets (see above).
+ * Trip rows stay exempt from both budgets (see above). So are the places around
+ * home (KAN-678): Settings promises help there with no signal. Until we know
+ * whether there is a home, nothing is dropped.
  */
 export function enforceSizeBudget(): void {
+  if (!isHomeKnown()) { return; }
   try {
     const database = getDb();
+    const home = getHomeLocation();
+    const box = home ? boundingBoxDeg(home.lat, home.lng, HABITAT_PREFETCH_RADIUS_M) : null;
+    const notHome = box ? ` AND NOT (lat BETWEEN ? AND ? AND ${longitudeRangePredicate(box.lngRanges)})` : '';
+    const homeParams = box ? [box.latMin, box.latMax, ...longitudeRangeParams(box.lngRanges)] : [];
 
     const [{ count } = { count: 0 }] = database.getAllSync<{ count: number }>(
-      "SELECT COUNT(*) as count FROM habitat_places WHERE cache_area_id IS NULL AND poi_type != 'shopping_mall'",
+      `SELECT COUNT(*) as count FROM habitat_places WHERE cache_area_id IS NULL AND poi_type != 'shopping_mall'${notHome}`,
+      homeParams,
     );
     if (count > MAX_CACHED_PLACES) {
       database.runSync(
         `DELETE FROM habitat_places WHERE id IN (
            SELECT id FROM habitat_places
-            WHERE cache_area_id IS NULL AND poi_type != 'shopping_mall'
+            WHERE cache_area_id IS NULL AND poi_type != 'shopping_mall'${notHome}
             ORDER BY last_matched_at ASC LIMIT ?
          )`,
-        [count - MAX_CACHED_PLACES],
+        [...homeParams, count - MAX_CACHED_PLACES],
       );
     }
 
     const [{ count: mallCount } = { count: 0 }] = database.getAllSync<{ count: number }>(
-      "SELECT COUNT(*) as count FROM habitat_places WHERE cache_area_id IS NULL AND poi_type = 'shopping_mall'",
+      `SELECT COUNT(*) as count FROM habitat_places WHERE cache_area_id IS NULL AND poi_type = 'shopping_mall'${notHome}`,
+      homeParams,
     );
     if (mallCount > MAX_CACHED_MALLS) {
       database.runSync(
         `DELETE FROM habitat_places WHERE id IN (
            SELECT id FROM habitat_places
-            WHERE cache_area_id IS NULL AND poi_type = 'shopping_mall'
+            WHERE cache_area_id IS NULL AND poi_type = 'shopping_mall'${notHome}
             ORDER BY osm_fetched_at ASC LIMIT ?
          )`,
-        [mallCount - MAX_CACHED_MALLS],
+        [...homeParams, mallCount - MAX_CACHED_MALLS],
       );
     }
   } catch (err) {
