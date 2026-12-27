@@ -1262,7 +1262,7 @@ const en = {
     notificationsA11yUnread: 'Notifications, unread',
     notificationsA11y: 'Notifications',
     offlineA11y: 'No internet connection',
-    /** KAN-641 — the mark once Today's location row was hidden; it opens Settings, where the row is. */
+    /** KAN-641 — the mark once Today's location row was hidden; it opens the phone's location settings. */
     locationOffA11y: 'Location is off. Open settings.',
     /** KAN-656 — the crossed-out bell on the greeting line. */
     notificationsOffA11y: 'Notifications are off. Open notification settings.',

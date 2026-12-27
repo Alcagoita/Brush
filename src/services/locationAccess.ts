@@ -105,6 +105,25 @@ export async function turnOnLocation(): Promise<boolean> {
   }
 }
 
+/**
+ * The mark beside the greeting: straight to the phone's location switch, or,
+ * when it is the permission that is missing, the way to give it.
+ */
+export async function openLocationSettings(): Promise<void> {
+  try {
+    if (!(await readPermission()).granted) { await turnOnLocation(); return; }
+    if (Platform.OS === 'android') {
+      await Linking.sendIntent('android.settings.LOCATION_SOURCE_SETTINGS');
+    } else {
+      await Linking.openSettings();
+    }
+  } catch (err) {
+    reportHandledError('[locationAccess] opening the settings failed', err);
+    // The tap still has to do something: Android's own question.
+    await turnOnLocation();
+  }
+}
+
 /** Permission is there, but the phone's own location is off. */
 async function turnOnPhoneLocation(): Promise<void> {
   if (Platform.OS !== 'android') { await Linking.openSettings(); return; }

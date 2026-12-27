@@ -16,7 +16,7 @@
  * resolver holds `locating` rather than guessing Outside.
  *
  * While location is off (KAN-641) no earlier position counts: it says "Can't
- * find you", and starts looking afresh once location is back.
+ * find you", with or without a home set, and starts looking afresh once location is back.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { updateCentreContext } from '../services/centreDetection';
@@ -212,7 +212,8 @@ export function useLanternState(
   const isReal = state.kind !== 'locating';
   if (isReal) { resolvedOnceRef.current = true; lastRealRef.current = state; }
   // Location off: the last area is not held, now or when it comes back.
-  if (locationOff && !isReal) { resolvedOnceRef.current = false; lastRealRef.current = null; }
+  const lost = locationOff && (!isReal || state.kind === 'unset');
+  if (lost) { resolvedOnceRef.current = false; lastRealRef.current = null; }
   const waiting = !locationOff && !isReal && !resolvedOnceRef.current;
 
   const [waitPhase, setWaitPhase] = useState<'none' | 'locating' | 'unavailable'>(
@@ -248,7 +249,7 @@ export function useLanternState(
   }, [waiting, fixRejectedAt, ceilingMs]);
 
   const display: LanternState =
-    (locationOff && !isReal) || waitPhase === 'unavailable' ? { kind: 'unavailable' }
+    lost || waitPhase === 'unavailable' ? { kind: 'unavailable' }
       : waitPhase === 'locating' ? { kind: 'locating' }
         : isReal ? state
           : (lastRealRef.current ?? { kind: 'locating' });

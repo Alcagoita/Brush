@@ -3,7 +3,7 @@
  * while location is off and an open task has a place, so that turning it on
  * would bring something. Hidden with the ×, it stays hidden on this phone, and a
  * small mark beside the greeting takes its place while location is off (`off`):
- * it opens Settings, where the same row is.
+ * it opens the phone's location settings.
  */
 
 import { useCallback, useMemo, useState } from 'react';

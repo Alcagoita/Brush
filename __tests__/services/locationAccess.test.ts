@@ -11,7 +11,8 @@ jest.mock('expo-location', () => ({
   enableNetworkProviderAsync: () => mockEnable(),
 }));
 const mockOpenSettings = jest.fn();
-jest.mock('react-native', () => ({ Platform: { OS: 'android' }, Linking: { openSettings: () => mockOpenSettings() } }));
+const mockSendIntent = jest.fn();
+jest.mock('react-native', () => ({ Platform: { OS: 'android' }, Linking: { openSettings: () => mockOpenSettings(), sendIntent: (action: string) => mockSendIntent(action) } }));
 const mockPrompts = new Map<string, unknown>();
 let mockCanSave = true;
 jest.mock('../../src/services/dayPrompts', () => ({
@@ -20,7 +21,7 @@ jest.mock('../../src/services/dayPrompts', () => ({
 }));
 
 import {
-  __resetLocationAccessForTests, askLocationAfterTask, checkLocationAllowed, turnOnLocation,
+  __resetLocationAccessForTests, askLocationAfterTask, checkLocationAllowed, openLocationSettings, turnOnLocation,
 } from '../../src/services/locationAccess';
 import { confirmTaskAdded } from '../../src/services/taskAdded';
 import { dismissDialog, getCurrentDialog } from '../../src/services/dialog';
@@ -179,6 +180,32 @@ describe('the phone\'s own location is off', () => {
   it('a no to that question leaves it off', async () => {
     mockEnable.mockRejectedValue(new Error('refused'));
     await expect(turnOnLocation()).resolves.toBe(false);
+  });
+});
+
+describe('openLocationSettings', () => {
+  it('opens the phone\'s location switch when only that is off', async () => {
+    mockGet.mockResolvedValue(GRANTED);
+    mockServices.mockResolvedValue(false);
+    await openLocationSettings();
+    expect(mockSendIntent).toHaveBeenCalledWith('android.settings.LOCATION_SOURCE_SETTINGS');
+    expect(mockEnable).not.toHaveBeenCalled();
+  });
+
+  it('falls back to Android\'s question when the settings cannot be opened', async () => {
+    mockGet.mockResolvedValue(GRANTED);
+    mockServices.mockResolvedValue(false);
+    mockSendIntent.mockRejectedValueOnce(new Error('no such screen'));
+    await openLocationSettings();
+    expect(mockEnable).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks for the permission when that is what is missing', async () => {
+    mockGet.mockResolvedValue(REFUSED);
+    mockAsk.mockResolvedValue(GRANTED);
+    await openLocationSettings();
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+    expect(mockSendIntent).not.toHaveBeenCalled();
   });
 });
 

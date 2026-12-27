@@ -65,6 +65,7 @@ import { useTripOffer } from '../../hooks/useTripOffer';
 import { useClusterRow } from '../../hooks/useClusterRow';
 import { useNotificationRow } from '../../hooks/useNotificationRow';
 import { useLocationRow } from '../../hooks/useLocationRow';
+import { openLocationSettings } from '../../services/locationAccess';
 import ClusterRow from '../../components/ClusterRow';
 import { clusterRowCoversFooter } from '../../services/clusterRow';
 import QuietRow from '../../components/QuietRow';
@@ -820,7 +821,7 @@ export default function TodayScreen() {
           onBellPress={() => navigation.navigate('SharedTaskInbox')}
           onPeoplePress={() => navigation.navigate('SocialHub')}
           locationOff={locationOff}
-          onLocationOffPress={() => navigation.navigate('Settings')}
+          onLocationOffPress={openLocationSettings}
           notificationsOff={notificationsOff}
           onNotificationsOffPress={() => navigation.navigate('NotificationPreferences')}
         />

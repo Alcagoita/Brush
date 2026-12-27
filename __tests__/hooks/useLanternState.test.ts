@@ -496,11 +496,14 @@ describe('location is off (KAN-641)', () => {
     expect(result.current.kind).toBe('home');
   });
 
-  it('still asks where home is when none is set', async () => {
+  it('says so with no home set too, and asks where home is again once it is back', async () => {
     mockGetHomeLocation.mockReturnValue(null);
     mockLocationAllowed = false;
-    const { result } = renderHook(() => useLanternState(null, null, false));
+    const { result, rerender } = renderHook(() => useLanternState(null, null, false));
     await act(async () => {});
+    expect(result.current).toEqual({ kind: 'unavailable' });
+    mockLocationAllowed = true;
+    await act(async () => { rerender({}); });
     expect(result.current).toEqual({ kind: 'unset' });
   });
 });

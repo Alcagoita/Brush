@@ -35,7 +35,7 @@ interface Props {
   onAvatarPress?: () => void;
   onBellPress?: () => void;
   onPeoplePress?: () => void;
-  /** KAN-641 — location is off and Today's row about it was hidden: a quiet mark that opens Settings. */
+  /** KAN-641 — location is off and Today's row about it was hidden: a quiet mark that opens the phone's location settings. */
   locationOff?: boolean;
   onLocationOffPress?: () => void;
   /** KAN-656 — the user said no to notifications: a quiet mark that opens their settings. */
