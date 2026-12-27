@@ -16,6 +16,7 @@ import { searchDestinationAutocomplete } from '../services/maps';
 import type { PlaceAutocompleteSuggestion } from '../services/maps';
 import { addTrip } from '../services/firestore';
 import { downloadTripAreaWithCloudflare } from '../services/tripDownload';
+import { connectionMessage } from '../services/connection';
 import { deleteTripAreaPlaces } from '../services/habitatCache';
 import { computeOffGridExpiresAt, OFFGRID_AREA_RADIUS_M } from '../services/offGrid';
 import type { OffGridDurationKey } from '../services/offGrid';
@@ -156,7 +157,7 @@ export function useOffGridWindow(onDone: () => void): OffGridWindowState {
     } catch (err) {
       reportHandledError('[useOffGridWindow] confirm failed', err);
       if (cacheAreaId) { deleteTripAreaPlaces(cacheAreaId); } // sync, never throws — see habitatCache.ts
-      setError(COPY.offGrid.errorToast);
+      setError(connectionMessage(err) ?? COPY.offGrid.errorToast);
     } finally {
       setConfirming(false);
     }

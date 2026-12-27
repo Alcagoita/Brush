@@ -390,7 +390,7 @@ describe('Lantern — the light calls (KAN-509)', () => {
     expect(within(screen.getByTestId('lantern-collapsed')).queryByText(favourite)).toBeNull();
   });
 
-  it.each(['saving', 'building', 'degraded', 'firstDaysHint', 'nothingInCentre', 'nothingNear', null] as const)(
+  it.each(['updateNeeded', 'saving', 'building', 'degraded', 'firstDaysHint', 'nothingInCentre', 'nothingNear', null] as const)(
     'no dot for %s',
     notice => {
       render(<Lantern state={OUTSIDE} notice={notice} callName="Café Marés" {...BOTH_LAYERS} reduceMotionOverride />);

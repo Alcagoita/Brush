@@ -177,6 +177,12 @@ describe('resolveLanternNotice — one line, first wins (KAN-519)', () => {
     expect(resolveLanternNotice({ ...quiet, areaNotice, nothingInCentre: true })).toBe(areaNotice);
   });
 
+  it('an update it needs comes before every other line (KAN-682)', () => {
+    expect(resolveLanternNotice({
+      ...quiet, updateNeeded: true, areaNotice: 'degraded', batterySaver: true, favouriteNear: true, nothingNear: true,
+    })).toBe('updateNeeded');
+  });
+
   it('says nothing on the list is close by (KAN-504)', () => {
     expect(resolveLanternNotice({ ...quiet, nothingNear: true })).toBe('nothingNear');
   });

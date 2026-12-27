@@ -272,3 +272,34 @@ describe('direct POI API transport', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 });
+
+describe('a Brush too old for a route (KAN-682)', () => {
+  const { __resetAppUpdateForTests, APP_VERSION, useUpdateNeeded } = require('../../src/services/appUpdate');
+  const { renderHook } = require('@testing-library/react-native');
+  const needed = () => renderHook(() => useUpdateNeeded()).result.current;
+  beforeEach(() => { __resetAppUpdateForTests(); });
+
+  it('says its version on every call', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({}));
+    await poiApiGet('/venues');
+    expect(headerValue(lastRequest().init, 'X-Brush-Version')).toBe(APP_VERSION);
+  });
+
+  it.each([
+    ['/poi/nearby', { any: true, nearby: true }],
+    ['/poi/areas', { any: true, nearby: false }],
+  ])('refused at %s, remembers it and reports nothing', async (route, state) => {
+    const { recordError } = jest.requireMock('@react-native-firebase/crashlytics') as { recordError: jest.Mock };
+    recordError.mockClear();
+    mockFetch.mockResolvedValue(jsonResponse({ error: 'update needed' }, 426));
+    await expect(poiApiPost(route, {})).rejects.toMatchObject({ status: 426 });
+    expect(needed()).toEqual(state);
+    expect(recordError).not.toHaveBeenCalled();
+  });
+
+  it('another refusal is not about the version', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ error: 'no' }, 403));
+    await expect(poiApiPost('/poi/nearby', {})).rejects.toBeInstanceOf(PoiApiError);
+    expect(needed()).toEqual({ any: false, nearby: false });
+  });
+});

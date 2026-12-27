@@ -19,6 +19,8 @@ import { arrivedNoticeId, planUnlink, shareRef, taskRef, taskRequestRef, type Sh
 import { enforceUserRateLimit } from './rateLimit';
 import { awardOnce } from './rewards';
 import { ENFORCE_APP_CHECK } from './appCheck';
+import { isTooOld } from '../../src/utils/appVersion';
+import minimumVersions from '../../src/constants/minimumVersions.json';
 
 type Firestore = admin.firestore.Firestore;
 type Transaction = admin.firestore.Transaction;
@@ -492,6 +494,10 @@ export const friends = onCall(
       throw new HttpsError('invalid-argument', 'Unknown action.');
     }
     const name = action as keyof typeof ACTIONS;
+    // KAN-682: the app knows this answer by its detail, and offers the update.
+    if (isTooOld(data.appVersion, (minimumVersions.friends as Record<string, string | undefined>)[name])) {
+      throw new HttpsError('failed-precondition', 'update_needed', { updateNeeded: true });
+    }
     await enforceUserRateLimit(uid, name, { collection: '_friendsRateLimits', ...LIMITS[name] });
     return ACTIONS[name](admin.firestore(), uid, data);
   },

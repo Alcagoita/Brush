@@ -16,7 +16,7 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
-import { BellIcon, BellOffIcon, CloudOffIcon, CrosshairIcon, PinOffIcon, UsersIcon } from './AppIcon';
+import { BellIcon, BellOffIcon, CloudOffIcon, CrosshairIcon, PinOffIcon, RefreshIcon, UsersIcon } from './AppIcon';
 import Avatar from './Avatar';
 import { useOfflineCoverage } from '../hooks/useOfflineCoverage';
 import { getActiveOffGridWindow } from '../services/proximity';
@@ -35,6 +35,9 @@ interface Props {
   onAvatarPress?: () => void;
   onBellPress?: () => void;
   onPeoplePress?: () => void;
+  /** KAN-682 — Today's update row was hidden: a quiet mark that opens Google Play. */
+  updateNeeded?: boolean;
+  onUpdatePress?: () => void;
   /** KAN-641 — location is off and Today's row about it was hidden: a quiet mark that opens the phone's location settings. */
   locationOff?: boolean;
   onLocationOffPress?: () => void;
@@ -59,6 +62,8 @@ export default function Header({
   onAvatarPress,
   onBellPress,
   onPeoplePress,
+  updateNeeded = false,
+  onUpdatePress,
   locationOff = false,
   onLocationOffPress,
   notificationsOff = false,
@@ -141,11 +146,21 @@ export default function Header({
               </Text>
             </TouchableOpacity>
           ) : null}
+          {updateNeeded ? (
+            <TouchableOpacity
+              onPress={onUpdatePress}
+              // 48 × 48 with the 12 px icon; wider on the left, clear of the marks after it.
+              hitSlop={{ top: 18, bottom: 18, left: 33, right: 3 }}
+              accessibilityRole="button"
+              accessibilityLabel={COPY.appUpdate.rowA11y}>
+              <RefreshIcon color={palette.muted} size={12} />
+            </TouchableOpacity>
+          ) : null}
           {locationOff ? (
             <TouchableOpacity
               onPress={onLocationOffPress}
               // 48 × 48 with the 12 px icon; wider on the left, clear of the bell mark after it.
-              hitSlop={{ top: 18, bottom: 18, left: 36, right: 0 }}
+              hitSlop={{ top: 18, bottom: 18, left: updateNeeded ? 3 : 36, right: 0 }}
               accessibilityRole="button"
               accessibilityLabel={COPY.header.locationOffA11y}>
               <PinOffIcon color={palette.muted} size={12} />

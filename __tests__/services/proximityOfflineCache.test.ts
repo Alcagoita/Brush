@@ -299,6 +299,25 @@ describe('offline branch answers from the habitat cache', () => {
     expect(mockDisplayNotification).toHaveBeenCalledTimes(1);
   });
 
+  // KAN-682 — the server refuses this version: online, and trying again changes nothing.
+  it.each([
+    ['the places it knows', { atm: [cachedPlace()] }, 'atm'],
+    ['nothing, when it knows none', {}, null],
+  ])('too old to search, Nearby has %s, with no retry and no word about a connection', async (_what, held, hero) => {
+    mockSearchOsmPlacesStrict.mockRejectedValueOnce(Object.assign(new Error('refused'), { status: 426 }));
+    mockQueryHabitatCache.mockReturnValue(held);
+    mockHasCachedPlaces.mockReturnValue(true);
+
+    const onUpdate = jest.fn();
+    await runProximitySearch('uid-1', [makeTask()], onUpdate);
+    await flushAsync();
+
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    expect(onUpdate.mock.calls[0][0]).toBe(hero);
+    expect(__getPendingQueue()).toHaveLength(0);
+    expect(useToastStore.getState().message).toBeNull();
+  });
+
   describe('a failed position fix falls back to the last known one (KAN-377 AC7)', () => {
     it('recomputes from the cache instead of rejecting — refresh must never report failure over places we hold', async () => {
       // First tick establishes a known position.

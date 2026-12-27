@@ -11,10 +11,12 @@ import { collection, getDocs, getFirestore, onSnapshot, waitForPendingWrites } f
 import { httpsCallable } from '@react-native-firebase/functions';
 import { COPY } from '../constants/copy';
 import type { FriendProfile, FriendRequest, Person, Relation } from '../types';
+import { APP_VERSION, noteUpdateNeeded } from './appUpdate';
 import { NeedsConnectionError, connectionMessage, onlineOnly } from './connection';
 import { functionsService } from './firebase';
 import { mapSnapshotDocs } from './firestore/snapshot';
 import { markTasksDirty } from './taskMutationSignal';
+import { isUpdateNeeded } from '../utils/updateNeeded';
 
 /** Letters before a search asks anything; the server holds the same limit. */
 export const SEARCH_MIN = 3;
@@ -24,7 +26,12 @@ export type OnWait = (message: string) => void;
 
 async function ask<T>(action: string, data: object): Promise<T> {
   const callable = httpsCallable<object, T>(functionsService, 'friends');
-  return (await callable({ action, ...data })).data;
+  try {
+    return (await callable({ action, appVersion: APP_VERSION, ...data })).data;
+  } catch (err) {
+    if (isUpdateNeeded(err)) { noteUpdateNeeded(); }
+    throw err;
+  }
 }
 
 export const change = <T>(action: string, data: object, onWait: OnWait): Promise<T> =>

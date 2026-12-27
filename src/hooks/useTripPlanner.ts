@@ -23,6 +23,7 @@ import {
   getAreaDownloadPoiTypes,
   TRIP_RADIUS_PRESETS,
 } from '../services/tripDownload';
+import { connectionMessage } from '../services/connection';
 import type { TripRadiusPreset } from '../types';
 import { useToastStore } from '../store/toastStore';
 import { COPY } from '../constants/copy';
@@ -295,7 +296,7 @@ export function useTripPlanner(
         onDone();
       } catch (err) {
         reportHandledError('[useTripPlanner] edit failed', err);
-        setError(COPY.tripPlanner.downloadErrorToast);
+        setError(connectionMessage(err) ?? COPY.tripPlanner.downloadErrorToast);
         setStep(editInitialStep ?? 'radius');
       }
       return;
@@ -331,7 +332,7 @@ export function useTripPlanner(
       });
     } catch (err) {
       reportHandledError('[useTripPlanner] download could not start', err);
-      setError(COPY.tripPlanner.downloadErrorToast);
+      setError(connectionMessage(err) ?? COPY.tripPlanner.downloadErrorToast);
       setStep('radius');
       return;
     }

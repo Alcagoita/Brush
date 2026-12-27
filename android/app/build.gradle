@@ -1,6 +1,16 @@
 apply plugin: "com.android.application"
 
 def packageJson = new groovy.json.JsonSlurper().parseText(file('../../package.json').text)
+
+// KAN-682: Google Play takes an upload only with a higher number than the last.
+// It follows the version (0.26.1 -> 260100). To upload the same version again:
+// -PplayUpload=1, then 2, up to 99.
+def playVersionCode = {
+    def (major, minor, patch) = packageJson.version.tokenize('.')*.toInteger()
+    def upload = (findProperty('playUpload') ?: '0').toInteger()
+    assert minor < 100 && patch < 100 && upload in 0..99
+    ((major * 100 + minor) * 100 + patch) * 100 + upload
+}()
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 apply plugin: "com.google.gms.google-services"
@@ -204,7 +214,7 @@ android {
         applicationId "com.brush"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
+        versionCode playVersionCode
         versionName packageJson.version
         manifestPlaceholders.appLabel = "@string/app_name"
     }

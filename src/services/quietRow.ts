@@ -4,6 +4,7 @@
  * here, never a second row.
  *
  * The order, highest first (KAN-504, owner 2026-12-08):
+ *   update         — "I need an update", first so nothing hides why a feature is not working (KAN-682)
  *   friend         — a friend brushed something your way (KAN-505)
  *   location       — "I can't see where you are" (KAN-641)
  *   tripOffer      — far from home, "On a trip?" (KAN-524)
@@ -15,7 +16,7 @@
  */
 
 export const QUIET_ROW_ORDER = [
-  'friend', 'location', 'tripOffer', 'comingUp', 'unplannedDay', 'favourite', 'notifications', 'cluster',
+  'update', 'friend', 'location', 'tripOffer', 'comingUp', 'unplannedDay', 'favourite', 'notifications', 'cluster',
 ] as const;
 
 export type QuietRowKind = typeof QUIET_ROW_ORDER[number];

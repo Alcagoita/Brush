@@ -67,6 +67,7 @@
 
 import notifee, { AndroidImportance } from '@notifee/react-native';
 import NetInfo from '@react-native-community/netinfo';
+import { isUpdateNeeded } from '../utils/updateNeeded';
 import { InteractionManager, Platform } from 'react-native';
 import WearNotificationModule from '../native/WearNotificationModule';
 import { Coordinates, getLastKnownPosition, getPositionLowAccuracy, setTrackingKeptInBackground } from './geolocation';
@@ -892,14 +893,17 @@ async function runProximitySearch(
           const state = await NetInfo.fetch();
           offline = state.isConnected === false || state.isInternetReachable === false;
         } catch { /* treat as unknown — not offline */ }
+        // KAN-682: this Brush is too old to search, and only an update changes
+        // that. Until then Nearby has the places the phone already knows.
+        const tooOld = isUpdateNeeded(err);
         // Nothing to show from this tick, but the position is real: keep
         // the place context (centre, mall, trip) current (KAN-513).
-        if (!offline) { publishPlaceContext(uid, coords.lat, coords.lng, tasks); return; }
+        if (!offline && !tooOld) { publishPlaceContext(uid, coords.lat, coords.lng, tasks); return; }
 
-        _enqueueSearch(uid, tasks, onUpdate);
+        if (!tooOld) { _enqueueSearch(uid, tasks, onUpdate); }
         results = queryHabitatCache(coords.lat, coords.lng, uniquePoiTypes, NEARBY_RADIUS);
         answeredFromCache = true;
-        isConnectivityFallback = true;
+        isConnectivityFallback = !tooOld;
       }
     }
 
