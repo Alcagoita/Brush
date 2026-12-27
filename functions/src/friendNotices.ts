@@ -46,6 +46,53 @@ export const NOTICE_WORDS: Record<Lang, Record<NoticeKind, Words>> = {
   },
 };
 
+export type ChallengeNoticeKind =
+  | 'challenge_invite'
+  | 'challenge_joined'
+  | 'challenge_won'
+  | 'challenge_lost'
+  | 'challenge_tied'
+  | 'challenge_tie'
+  | 'challenge_no_winner'
+  | 'challenge_not_started'
+  | 'challenge_cancelled';
+
+/** The number to reach, or the last day. */
+type Kind = { goalCount?: number; until?: string };
+/** `who` is one or more @usernames; `n` the number, or none when it ends on a `day`. */
+type ChallengeWords = (who: string, n: number | undefined, day: string) => { title: string; body: string };
+
+export const CHALLENGE_WORDS: Record<Lang, Record<ChallengeNoticeKind, ChallengeWords>> = {
+  en: {
+    challenge_invite:      (who, n, day) => ({
+      title: `${who} has a challenge for you`,
+      body:  n ? `First to brush ${n} tasks wins. Up for it?` : `Whoever brushes the most by the end of ${day} wins. Up for it?`,
+    }),
+    challenge_joined:      who => ({ title: `${who} is in`, body: 'The challenge has started.' }),
+    challenge_won:         (_who, n) => ({ title: n ? `You got to ${n} first` : 'You brushed the most', body: 'The challenge is yours.' }),
+    challenge_lost:        (who, n) => ({ title: n ? `${who} got to ${n} first` : `${who} brushed the most`, body: 'That’s the challenge done.' }),
+    challenge_tied:        who => ({ title: `You tied with ${who}`, body: 'Nobody wins this one.' }),
+    challenge_tie:         who => ({ title: `${who} tied`, body: 'Nobody wins this one.' }),
+    challenge_no_winner:   () => ({ title: 'The challenge has ended', body: 'Nobody wins this one.' }),
+    challenge_not_started: () => ({ title: 'Your challenge didn’t start', body: 'Nobody joined this time.' }),
+    challenge_cancelled:   who => ({ title: `${who} cancelled the challenge`, body: 'What you brushed stays brushed.' }),
+  },
+  'pt-PT': {
+    challenge_invite:      (who, n, day) => ({
+      title: `${who} tem um desafio para ti`,
+      body:  n ? `Ganha quem chegar primeiro às ${n} tarefas. Alinhas?` : `Ganha quem tratar de mais tarefas até ao fim do dia ${day}. Alinhas?`,
+    }),
+    challenge_joined:      who => ({ title: `${who} alinha`, body: 'O desafio já começou.' }),
+    challenge_won:         (_who, n) => ({ title: n ? `Chegaste primeiro às ${n} tarefas` : 'Trataste de mais tarefas', body: 'O desafio é teu.' }),
+    challenge_lost:        (who, n) => ({ title: n ? `${who} chegou primeiro às ${n} tarefas` : `${who} tratou de mais tarefas`, body: 'E assim acaba o desafio.' }),
+    challenge_tied:        who => ({ title: `Empataste com ${who}`, body: 'Desta vez, ninguém ganha.' }),
+    challenge_tie:         who => ({ title: `${who} empataram`, body: 'Desta vez, ninguém ganha.' }),
+    challenge_no_winner:   () => ({ title: 'O desafio terminou', body: 'Desta vez, ninguém ganha.' }),
+    challenge_not_started: () => ({ title: 'O teu desafio não começou', body: 'Desta vez, ninguém entrou.' }),
+    challenge_cancelled:   who => ({ title: `${who} cancelou o desafio`, body: 'O que já trataste continua tratado.' }),
+  },
+};
+
 /** The screen a tap opens. The app keeps its own list of allowed ones. */
 const SCREEN: Record<NoticeKind, string> = {
   friend_invite:          'SharedTaskInbox',
@@ -80,7 +127,7 @@ async function languageOf(db: Firestore, uid: string): Promise<Lang> {
  * is silent: nothing is shown or pushed, and the phone still learns, next time
  * it is open, that its lists changed.
  */
-export async function prepareNotice(
+export function prepareNotice(
   db: Firestore,
   to: string,
   kind: NoticeKind,
@@ -88,15 +135,50 @@ export async function prepareNotice(
   name: string,
   task = '',
 ): Promise<(tx: admin.firestore.Transaction) => void> {
+  return prepare(db, to, id, lang => NOTICE_WORDS[lang][kind](name, task), { type: kind, screen: SCREEN[kind] });
+}
+
+/** The same for a challenge. `names` are the usernames it speaks of. */
+export function prepareChallengeNotice(
+  db: Firestore,
+  to: string,
+  kind: ChallengeNoticeKind,
+  id: string,
+  challengeId: string,
+  { goalCount, until }: Kind,
+  names: string[],
+): Promise<(tx: admin.firestore.Transaction) => void> {
+  const say = (lang: Lang) => {
+    const locale = lang === 'en' ? 'en-GB' : lang;
+    const handles = names.map(name => `@${name}`);
+    const last = handles.slice(-2).join(lang === 'en' ? ' and ' : ' e ');
+    const who = [...handles.slice(0, -2), last].join(', ');
+    const day = until
+      ? new Date(`${until}T12:00:00Z`).toLocaleDateString(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' })
+      : '';
+    return CHALLENGE_WORDS[lang][kind](who, goalCount, day);
+  };
+  return prepare(db, to, id, say, {
+    type: kind, challengeId, screen: kind === 'challenge_invite' ? 'SharedTaskInbox' : 'ChallengeDetail',
+  });
+}
+
+async function prepare(
+  db: Firestore,
+  to: string,
+  id: string,
+  say: (lang: Lang) => { title: string; body: string },
+  data: { type: string } & Record<string, string>,
+): Promise<(tx: admin.firestore.Transaction) => void> {
   const [prefs, lang] = await Promise.all([
     db.doc(`users/${to}/userPreferences/prefs`).get(),
     languageOf(db, to),
   ]);
   const notice = {
-    type: kind,
-    ...NOTICE_WORDS[lang][kind](name, task),
+    type: data.type,
+    ...say(lang),
     ...(prefs.data()?.sharedTasks === false ? { silent: true } : {}),
-    data: { type: kind, screen: SCREEN[kind] },
+    data,
     createdAt: FieldValue.serverTimestamp(),
   };
   return tx => { tx.set(noticeRef(db, to, id), notice); };
@@ -137,7 +219,7 @@ export async function pushNotice(
 ): Promise<void> {
   const notice = (await noticeRef(db, uid, id).get()).data();
   // Already shown on the phone, or taken back.
-  if (!notice || notice.silent || !String(notice.type).startsWith('friend_')) { return; }
+  if (!notice || notice.silent || !/^(friend|challenge)_/.test(String(notice.type))) { return; }
   const { title, body } = notice as { title: string; body: string };
   const phones = await db.collection(`users/${uid}/tokens`).get();
 

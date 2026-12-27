@@ -16,6 +16,7 @@ export { sweepPoiInferenceMisses } from './sweepPoiInferenceMisses';
 export { friends, onUsernameClaimed } from './friends';
 export { onFriendNotice } from './friendNotices';
 export { onFriendTaskChanged } from './friendTasks';
+export { settleChallenges } from './challenges';
 export { onChallengeNotifications } from './onChallengeNotifications';
 export {
   onTaskBrushedRewards,
