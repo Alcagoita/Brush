@@ -561,6 +561,7 @@ describe('SettingsScreen — KAN-113: navigation', () => {
 });
 
 describe('SettingsScreen — location is off (KAN-641)', () => {
+  beforeEach(() => { jest.clearAllMocks(); setupDefaultMocks(); });
   afterEach(() => { mockLocationAllowed = true; });
 
   it('says so, and turns it on', async () => {

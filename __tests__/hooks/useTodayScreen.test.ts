@@ -138,7 +138,7 @@ jest.mock('../../src/services/datedTaskHandoff', () => ({
 const mockCheckLocation = jest.fn().mockResolvedValue(true);
 jest.mock('../../src/services/locationAccess', () => ({
   checkLocationAllowed: () => mockCheckLocation(),
-  useLocationAccess: () => ({ allowed: true, asking: false }),
+  useLocationAccess: () => ({ allowed: true, permitted: true, asking: false }),
 }));
 
 const mockSetTrackingAccuracy = jest.fn();
@@ -308,9 +308,15 @@ describe('useTodayScreen — location (KAN-641)', () => {
     await act(async () => {});
     expect(mockCheckLocation).toHaveBeenCalledTimes(1);
 
-    const listeners = (AppState.addEventListener as jest.Mock).mock.calls.map(([, listener]) => listener);
+    const listenersOf = (event: string) => (AppState.addEventListener as jest.Mock).mock.calls
+      .filter(([name]) => name === event).map(([, listener]) => listener);
+    const listeners = listenersOf('change');
     await act(async () => { listeners.forEach(l => l('background')); listeners.forEach(l => l('active')); });
     expect(mockCheckLocation).toHaveBeenCalledTimes(2);
+
+    // Android's shade closed, where location can be switched.
+    await act(async () => { listenersOf('focus').at(-1)(); });
+    expect(mockCheckLocation).toHaveBeenCalledTimes(3);
   });
 });
 

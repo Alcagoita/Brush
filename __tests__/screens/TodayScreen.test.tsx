@@ -105,7 +105,7 @@ jest.mock('../../src/services/home', () => ({
 
 jest.mock('../../src/services/locationAccess', () => ({
   checkLocationAllowed: jest.fn().mockResolvedValue(true),
-  useLocationAccess: () => ({ allowed: true, asking: false }),
+  useLocationAccess: () => ({ allowed: true, permitted: true, asking: false }),
   turnOnLocation: jest.fn(),
 }));
 

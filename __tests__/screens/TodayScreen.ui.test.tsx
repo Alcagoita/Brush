@@ -242,6 +242,7 @@ jest.mock('../../src/services/habitatCache', () => ({
 
 import TodayScreen from '../../src/screens/TodayScreen';
 import { useNewTaskSheetStore } from '../../src/store/newTaskSheetStore';
+import * as clusterRowHook from '../../src/hooks/useClusterRow';
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
@@ -880,6 +881,18 @@ describe('TodayScreen UI — KAN-509 the light calls', () => {
   });
 });
 
+describe('TodayScreen UI — KAN-641 the nearest row and an old position', () => {
+  const coords = { lat: 38.7, lng: -9.1 };
+  const clusterSpy = jest.spyOn(clusterRowHook, 'useClusterRow');
+
+  it.each([[true, coords], [false, null]])('goes by the position held only while location is allowed (%s)', (permissionGranted, expected) => {
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, coords, permissionGranted };
+    clusterSpy.mockClear();
+    render(<TodayScreen />);
+    expect(clusterSpy.mock.calls[0][0].coords).toEqual(expected);
+  });
+});
+
 describe('TodayScreen UI — KAN-641 "I can\'t see where you are"', () => {
   beforeEach(() => {
     mockMallCard = null;
@@ -889,7 +902,7 @@ describe('TodayScreen UI — KAN-641 "I can\'t see where you are"', () => {
   });
   afterEach(() => { mockLocationRow = null; });
 
-  it('turns location on from the row, and hides it from the ×', () => {
+  it('wires the row to turning location on, and its × to hiding it', () => {
     render(<TodayScreen />);
     expect(screen.getByText("I can't see where you are")).toBeTruthy();
     fireEvent.press(screen.getByTestId('location-row'));

@@ -8,7 +8,7 @@
  */
 
 import { useSyncExternalStore } from 'react';
-import { Linking } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import * as Location from 'expo-location';
 import { COPY } from '../constants/copy';
 import { reportHandledError } from './crashlytics';
@@ -16,21 +16,26 @@ import { readPrompt, writePrompt } from './dayPrompts';
 import { showDialog } from './dialog';
 
 export interface LocationAccess {
-  /** Null until the phone has answered once. */
+  /** Brush can see where the user is: permission given, and the phone's location on. Null until the phone has answered once. */
   allowed: boolean | null;
+  /** The permission alone. The nearby engine follows this one: it carries on by itself when the phone's location comes back. */
+  permitted: boolean | null;
   /** Our explanation, or the phone's question after it, is on the screen. */
   asking: boolean;
 }
 
-/** On the phone: the explanation was shown, whatever came of it. */
+/** On the phone: the user answered or closed the explanation, whatever came of it. */
 const EXPLAINED_KEY = 'locationExplained';
+/** The same for this run, in case the phone could not save it. */
+let explained = false;
 
-let access: LocationAccess = { allowed: null, asking: false };
+let access: LocationAccess = { allowed: null, permitted: null, asking: false };
 const listeners = new Set<() => void>();
 
 function update(next: Partial<LocationAccess>): void {
   const merged = { ...access, ...next };
-  if (merged.allowed === access.allowed && merged.asking === access.asking) { return; }
+  if (merged.allowed === access.allowed && merged.permitted === access.permitted
+    && merged.asking === access.asking) { return; }
   access = merged;
   listeners.forEach(listener => listener());
 }
@@ -47,18 +52,29 @@ export function useLocationAccess(): LocationAccess {
 
 async function readPermission(): Promise<Location.LocationPermissionResponse> {
   const permission = await Location.getForegroundPermissionsAsync();
-  update({ allowed: permission.granted });
+  await settle(permission.granted);
   return permission;
+}
+
+/** Takes in a permission answer, with whether the phone's own location is on. */
+async function settle(permitted: boolean): Promise<void> {
+  update({ permitted, allowed: permitted && await Location.hasServicesEnabledAsync() });
+}
+
+function markExplained(): void {
+  explained = true;
+  writePrompt(EXPLAINED_KEY, true);
 }
 
 /** Whether Brush may see where the user is. Never asks. */
 export async function checkLocationAllowed(): Promise<boolean> {
   try {
-    return (await readPermission()).granted;
+    await readPermission();
+    return access.allowed === true;
   } catch (err) {
     reportHandledError('[locationAccess] check failed', err);
     // No answer is not a no: what was known stays.
-    if (access.allowed == null) { update({ allowed: false }); }
+    if (access.allowed == null) { update({ allowed: false, permitted: access.permitted ?? false }); }
     return access.allowed === true;
   }
 }
@@ -71,19 +87,30 @@ export async function checkLocationAllowed(): Promise<boolean> {
 export async function turnOnLocation(): Promise<boolean> {
   try {
     const before = await readPermission();
-    if (before.granted) { return true; }
+    if (before.granted) {
+      if (!access.allowed) { await turnOnPhoneLocation(); }
+      return access.allowed === true;
+    }
     const after = await Location.requestForegroundPermissionsAsync();
-    update({ allowed: after.granted });
+    await settle(after.granted);
     // Blocked before and after: no question was shown. Blocked only after: the
     // user has just said no, and is not sent anywhere. The request comes first
     // because the phone also reads as blocked once "Only this time" ran out,
     // and then it does ask.
     if (!after.granted && !before.canAskAgain && !after.canAskAgain) { await Linking.openSettings(); }
-    return after.granted;
+    return access.allowed === true;
   } catch (err) {
     reportHandledError('[locationAccess] asking failed', err);
     return false;
   }
+}
+
+/** Permission is there, but the phone's own location is off. */
+async function turnOnPhoneLocation(): Promise<void> {
+  if (Platform.OS !== 'android') { await Linking.openSettings(); return; }
+  // Android's own question. A no rejects, and is an answer, not a failure.
+  await Location.enableNetworkProviderAsync().catch(() => {});
+  await readPermission();
 }
 
 /**
@@ -95,15 +122,15 @@ export async function askLocationAfterTask(hasPlace: boolean): Promise<boolean> 
   let neverAsked: boolean;
   try {
     const permission = await readPermission();
-    if (permission.granted) { return true; }
+    if (permission.granted) { return access.allowed === true; }
     neverAsked = permission.status === Location.PermissionStatus.UNDETERMINED && permission.canAskAgain;
   } catch (err) {
     reportHandledError('[locationAccess] check after a task failed', err);
-    return access.allowed === true;
+    // Not known now, so nothing is promised.
+    return false;
   }
-  if (!hasPlace || !neverAsked || access.asking || readPrompt(EXPLAINED_KEY, false)) { return false; }
+  if (!hasPlace || !neverAsked || access.asking || explained || readPrompt(EXPLAINED_KEY, false)) { return false; }
 
-  writePrompt(EXPLAINED_KEY, true);
   update({ asking: true });
   const allowed = await new Promise<boolean>(resolve => {
     showDialog({
@@ -112,10 +139,10 @@ export async function askLocationAfterTask(hasPlace: boolean): Promise<boolean> 
       actions: [{
         label: COPY.locationAsk.continue,
         kind: 'primary',
-        onPress: () => { turnOnLocation().then(resolve, () => resolve(false)); },
+        onPress: () => { markExplained(); turnOnLocation().then(resolve, () => resolve(false)); },
       }],
       // The back button: not asked now, and not again by ourselves.
-      onDismiss: () => resolve(false),
+      onDismiss: () => { markExplained(); resolve(false); },
     });
   });
   update({ asking: false });
@@ -123,5 +150,6 @@ export async function askLocationAfterTask(hasPlace: boolean): Promise<boolean> 
 }
 
 export function __resetLocationAccessForTests(): void {
-  access = { allowed: null, asking: false };
+  access = { allowed: null, permitted: null, asking: false };
+  explained = false;
 }

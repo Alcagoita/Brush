@@ -78,8 +78,8 @@ export function useProximityEngine(
   latestTasksRef: React.RefObject<Task[]>,
 ): ProximityEngine {
   // KAN-641: only checked here, never asked.
-  const { allowed } = useLocationAccess();
-  const permissionGranted = allowed === true;
+  const { permitted } = useLocationAccess();
+  const permissionGranted = permitted === true;
   const permissionGrantedRef = useRef(false);
   useEffect(() => { permissionGrantedRef.current = permissionGranted; }, [permissionGranted]);
 
@@ -94,7 +94,7 @@ export function useProximityEngine(
   useEffect(() => { uidRef.current = uid; }, [uid]);
 
   // ── Nearby-list readiness (see ProximityEngine.nearbyReady doc) ────────────
-  const permissionChecked = DEBUG_DISABLE_BACKGROUND || allowed != null;
+  const permissionChecked = DEBUG_DISABLE_BACKGROUND || permitted != null;
   const [hasCompletedScan,  setHasCompletedScan]  = useState(false);
 
 
@@ -146,7 +146,9 @@ export function useProximityEngine(
         void checkLocationAllowed();
       }
     });
-    return () => sub.remove();
+    // Android: location can be switched in the shade, without leaving the app.
+    const focus = AppState.addEventListener('focus', () => { void checkLocationAllowed(); });
+    return () => { sub.remove(); focus.remove(); };
   }, [latestTasksRef]);
 
   // ── Location permission (KAN-53, KAN-641) ─────────────────────────────────

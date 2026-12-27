@@ -321,7 +321,8 @@ export default function TodayScreen() {
   // from their last effect report.
   const nearbyShowsSomething = mallCard ? mallCard.rows.length > 0 : nearbyCardHasContent(sortedTasks, poiPlaces);
   const cluster = useClusterRow({
-    coords,
+    // The last position stays held after location is turned off: not one to go by.
+    coords: permissionGranted ? coords : null,
     nearbyReady,
     lantern: lanternState.kind,
     areaNotice: areaNotice != null,

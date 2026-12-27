@@ -42,6 +42,14 @@ it.each([
   expect(row().result.current).toBeNull();
 });
 
+it('goes away once location is on', () => {
+  const { result, rerender } = row();
+  expect(result.current).not.toBeNull();
+  mockAccess = { allowed: true, asking: false };
+  rerender({});
+  expect(result.current).toBeNull();
+});
+
 it('hidden, it stays hidden, also after a restart', () => {
   const first = row();
   act(() => first.result.current?.hide());

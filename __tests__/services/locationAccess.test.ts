@@ -1,17 +1,22 @@
 /** KAN-641 — location is checked on opening and asked for once, after the first task with a place. */
 const mockGet = jest.fn();
 const mockAsk = jest.fn();
+const mockServices = jest.fn();
+const mockEnable = jest.fn();
 jest.mock('expo-location', () => ({
   PermissionStatus: { UNDETERMINED: 'undetermined', DENIED: 'denied', GRANTED: 'granted' },
   getForegroundPermissionsAsync: () => mockGet(),
   requestForegroundPermissionsAsync: () => mockAsk(),
+  hasServicesEnabledAsync: () => mockServices(),
+  enableNetworkProviderAsync: () => mockEnable(),
 }));
 const mockOpenSettings = jest.fn();
-jest.mock('react-native', () => ({ Linking: { openSettings: () => mockOpenSettings() } }));
+jest.mock('react-native', () => ({ Platform: { OS: 'android' }, Linking: { openSettings: () => mockOpenSettings() } }));
 const mockPrompts = new Map<string, unknown>();
+let mockCanSave = true;
 jest.mock('../../src/services/dayPrompts', () => ({
   readPrompt:  (key: string, fallback: unknown) => (mockPrompts.has(key) ? mockPrompts.get(key) : fallback),
-  writePrompt: (key: string, value: unknown) => { mockPrompts.set(key, value); },
+  writePrompt: (key: string, value: unknown) => { if (mockCanSave) { mockPrompts.set(key, value); } },
 }));
 
 import {
@@ -39,6 +44,9 @@ const toast = () => useToastStore.getState().message;
 beforeEach(() => {
   jest.clearAllMocks();
   mockPrompts.clear();
+  mockCanSave = true;
+  mockServices.mockResolvedValue(true);
+  mockEnable.mockResolvedValue(undefined);
   mockGet.mockResolvedValue(NEVER);
   while (getCurrentDialog()) { dismissDialog(); }
   __resetLocationAccessForTests();
@@ -134,10 +142,68 @@ describe('askLocationAfterTask', () => {
     expect(toast()).toBe("Got it. I'll keep an eye out.");
   });
 
+  it('promises nothing on an old yes when the phone does not answer now', async () => {
+    mockGet.mockResolvedValueOnce(GRANTED);
+    await checkLocationAllowed();
+    mockGet.mockRejectedValue(new Error('no module'));
+    await confirmTaskAdded(true);
+    expect(toast()).toBe("Got it. It's on your list.");
+  });
+
   it('still answers when the phone does not', async () => {
     mockGet.mockRejectedValue(new Error('no module'));
     await confirmTaskAdded(true);
     expect(toast()).toBe("Got it. It's on your list.");
+  });
+});
+
+describe('the phone\'s own location is off', () => {
+  beforeEach(() => {
+    mockGet.mockResolvedValue(GRANTED);
+    mockServices.mockResolvedValue(false);
+  });
+
+  it('is not allowed, and promises nothing', async () => {
+    await expect(checkLocationAllowed()).resolves.toBe(false);
+    await confirmTaskAdded(true);
+    expect(toast()).toBe("Got it. It's on your list.");
+  });
+
+  it('turning it on brings the phone\'s question, not the settings', async () => {
+    mockEnable.mockImplementation(async () => { mockServices.mockResolvedValue(true); });
+    await expect(turnOnLocation()).resolves.toBe(true);
+    expect(mockAsk).not.toHaveBeenCalled();
+    expect(mockOpenSettings).not.toHaveBeenCalled();
+  });
+
+  it('a no to that question leaves it off', async () => {
+    mockEnable.mockRejectedValue(new Error('refused'));
+    await expect(turnOnLocation()).resolves.toBe(false);
+  });
+});
+
+describe('the explanation', () => {
+  it('counts as seen only once answered: closed with the app, it comes again', async () => {
+    void askLocationAfterTask(true);
+    await settle();
+    expect(mockPrompts.size).toBe(0);
+    dismissDialog();
+    __resetLocationAccessForTests();
+    void askLocationAfterTask(true);
+    await settle();
+    expect(getCurrentDialog()).not.toBeNull();
+  });
+
+  it('is not repeated when the phone could not save that it was seen', async () => {
+    mockCanSave = false;
+    const done = askLocationAfterTask(true);
+    await settle();
+    const dialog = getCurrentDialog();
+    dismissDialog();
+    dialog?.onDismiss?.();
+    await done;
+    await expect(askLocationAfterTask(true)).resolves.toBe(false);
+    expect(getCurrentDialog()).toBeNull();
   });
 });
 
