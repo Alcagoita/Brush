@@ -143,7 +143,7 @@
   // KAN-681. The Dev Worker: `npm run deploy:dev`. Same code and the same places
   // as PROD, called only by Dev builds. Anything not named here does not exist on
   // it: no container, Google key, phone guard, email or build secret. Its address
-  // is a custom domain set in the dashboard, like PROD's route.
+  // is a custom domain and a route, both set in the dashboard (FIREBASE_SETUP.md).
   "env": {
     "dev": {
       "name": "brush-poi-backend-dev",

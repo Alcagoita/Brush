@@ -67,6 +67,11 @@ Each project has its own places Worker, on the same places database:
 The Dev Worker looks places up and nothing else: no imports, no town builds, no paid
 calls, no writes. A change to the database's structure reaches both at once.
 
+Its address needs two entries on the Dev Worker, both in the Cloudflare dashboard: the
+custom domain `poi-api-dev.brushaway.app`, which makes the DNS record, and the route
+`poi-api-dev.brushaway.app/*`. PROD's Worker holds the route `*.brushaway.app/*`, and a
+route wins over a custom domain, so without its own route the Dev address reaches PROD.
+
 Its key is `API_KEY` (`npx wrangler secret put API_KEY --env dev`), and the Dev functions
 hold the same value as `CLOUDFLARE_POI_API_KEY`.
 
