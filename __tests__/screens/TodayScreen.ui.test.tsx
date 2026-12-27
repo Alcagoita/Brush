@@ -70,7 +70,7 @@ jest.mock('../../src/services/highAccuracy', () => ({
 // KAN-656 — the row's own conditions are tested with its hook.
 let mockNotificationRow: { accept: jest.Mock; decline: jest.Mock } | null = null;
 let mockLocationRow: { turnOn: jest.Mock; hide: jest.Mock } | null = null;
-jest.mock('../../src/hooks/useLocationRow', () => ({ useLocationRow: () => mockLocationRow }));
+jest.mock('../../src/hooks/useLocationRow', () => ({ useLocationRow: () => ({ row: mockLocationRow, off: false }) }));
 jest.mock('../../src/hooks/useNotificationRow', () => ({
   useNotificationRow: () => ({ row: mockNotificationRow, off: false }),
 }));

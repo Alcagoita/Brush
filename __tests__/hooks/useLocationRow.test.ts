@@ -25,12 +25,12 @@ beforeEach(() => {
 
 it('shows while location is off and an open task has a place', () => {
   const { result } = row();
-  act(() => result.current?.turnOn());
+  act(() => result.current.row?.turnOn());
   expect(mockTurnOn).toHaveBeenCalledTimes(1);
 });
 
 it('stays away without an open task that has a place', () => {
-  expect(row({ hasPlaceTask: false }).result.current).toBeNull();
+  expect(row({ hasPlaceTask: false }).result.current.row).toBeNull();
 });
 
 it.each([
@@ -39,21 +39,37 @@ it.each([
   ['the question is on the screen', { allowed: false, asking: true }],
 ])('stays away while %s', (_when, access) => {
   mockAccess = access;
-  expect(row().result.current).toBeNull();
+  expect(row().result.current.row).toBeNull();
 });
 
 it('goes away once location is on', () => {
   const { result, rerender } = row();
-  expect(result.current).not.toBeNull();
+  expect(result.current.row).not.toBeNull();
   mockAccess = { allowed: true, asking: false };
   rerender({});
-  expect(result.current).toBeNull();
+  expect(result.current.row).toBeNull();
 });
 
 it('hidden, it stays hidden, also after a restart', () => {
   const first = row();
-  act(() => first.result.current?.hide());
-  expect(first.result.current).toBeNull();
+  act(() => first.result.current.row?.hide());
+  expect(first.result.current.row).toBeNull();
   first.unmount();
-  expect(row().result.current).toBeNull();
+  expect(row().result.current.row).toBeNull();
+});
+
+describe('the mark beside the greeting', () => {
+  it('takes the place of the hidden row, and goes once location is on', () => {
+    const { result, rerender } = row();
+    expect(result.current.off).toBe(false); // the row itself says it
+    act(() => result.current.row?.hide());
+    expect(result.current.off).toBe(true);
+    mockAccess = { allowed: true, asking: false };
+    rerender({});
+    expect(result.current.off).toBe(false);
+  });
+
+  it('stays away when the row was never hidden, with or without a task for it', () => {
+    expect(row({ hasPlaceTask: false }).result.current.off).toBe(false);
+  });
 });

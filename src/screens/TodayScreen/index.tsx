@@ -287,7 +287,7 @@ export default function TodayScreen() {
 
   // KAN-641 — location is off, and an open task has a place.
   const hasPlaceTask = tasks.some(t => !t.done && t.kind !== 'birthday' && !!t.poi);
-  const locationRow = useLocationRow({ uid, hasPlaceTask });
+  const { row: locationRow, off: locationOff } = useLocationRow({ uid, hasPlaceTask });
 
   // KAN-524 — far from home, outside a centre: "On a trip?" In the slot
   // right after the friend and location rows. Its three answers go to the trip planner, which
@@ -819,6 +819,8 @@ export default function TodayScreen() {
           onAvatarPress={() => navigation.navigate('Profile')}
           onBellPress={() => navigation.navigate('SharedTaskInbox')}
           onPeoplePress={() => navigation.navigate('SocialHub')}
+          locationOff={locationOff}
+          onLocationOffPress={() => navigation.navigate('Settings')}
           notificationsOff={notificationsOff}
           onNotificationsOffPress={() => navigation.navigate('NotificationPreferences')}
         />

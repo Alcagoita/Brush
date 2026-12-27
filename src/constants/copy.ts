@@ -1262,6 +1262,8 @@ const en = {
     notificationsA11yUnread: 'Notifications, unread',
     notificationsA11y: 'Notifications',
     offlineA11y: 'No internet connection',
+    /** KAN-641 — the mark once Today's location row was hidden; it opens Settings, where the row is. */
+    locationOffA11y: 'Location is off. Open settings.',
     /** KAN-656 — the crossed-out bell on the greeting line. */
     notificationsOffA11y: 'Notifications are off. Open notification settings.',
   },
@@ -2810,6 +2812,7 @@ const ptPT: typeof en = {
     notificationsA11yUnread: 'Notificações, por ler',
     notificationsA11y: 'Notificações',
     offlineA11y: 'Sem ligação à internet',
+    locationOffA11y: 'Localização desligada. Abrir as definições.',
     notificationsOffA11y: 'Notificações desligadas. Abrir as definições de notificações.',
   },
 

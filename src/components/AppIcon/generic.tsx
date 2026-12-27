@@ -584,6 +584,19 @@ export function BellOffIcon({ color, size = 24 }: IconProps) {
   );
 }
 
+// ── Pin-off (greeting line, location off, KAN-641) ────────────────────────────
+export function PinOffIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M12 2C8.69 2 6 4.69 6 8c0 4.5 6 12 6 12s6-7.5 6-12c0-3.31-2.69-6-6-6z"
+        stroke={color} strokeWidth={1.8} {...S}
+      />
+      <Line x1="3" y1="3" x2="21" y2="21" stroke={color} strokeWidth={1.8} {...S} />
+    </Svg>
+  );
+}
+
 // ── Crosshair (Lantern "no home set" state, KAN-301) ──────────────────────────
 // A locating reticle: "the app hasn't been told where to center yet." Distinct
 // from PinIcon (a known place) and HomeIcon (a set home) — this is the unset,

@@ -1,8 +1,9 @@
 /**
  * useLocationRow — KAN-641: Today's quiet row "I can't see where you are". Only
  * while location is off and an open task has a place, so that turning it on
- * would bring something. Hidden with the ×, it stays hidden on this phone; the
- * way back is the row in Settings.
+ * would bring something. Hidden with the ×, it stays hidden on this phone, and a
+ * small mark beside the greeting takes its place while location is off (`off`):
+ * it opens Settings, where the same row is.
  */
 
 import { useCallback, useMemo, useState } from 'react';
@@ -18,7 +19,7 @@ export function useLocationRow({ uid, hasPlaceTask }: {
   uid: string | undefined;
   /** An open task with a place. */
   hasPlaceTask: boolean;
-}): LocationRow | null {
+}): { row: LocationRow | null; off: boolean } {
   const { allowed, asking } = useLocationAccess();
   const key = `locationRowHidden:${uid ?? ''}`;
   const [hidden, setHidden] = useState(() => readPrompt(key, false));
@@ -29,6 +30,8 @@ export function useLocationRow({ uid, hasPlaceTask }: {
     writePrompt(key, true);
   }, [key]);
 
-  const show = !!uid && allowed === false && !asking && !hidden && hasPlaceTask;
-  return useMemo(() => (show ? { turnOn, hide } : null), [show, turnOn, hide]);
+  const isOff = !!uid && allowed === false && !asking;
+  const show = isOff && !hidden && hasPlaceTask;
+  const row = useMemo(() => (show ? { turnOn, hide } : null), [show, turnOn, hide]);
+  return { row, off: isOff && hidden };
 }
