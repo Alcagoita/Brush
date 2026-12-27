@@ -192,6 +192,12 @@ describe('reportHandledError', () => {
     expect(reported().map(r => r.error.message)).toEqual(['[offline prep]: Error', '[search]: a/other']);
   });
 
+  it('keeps quiet about a Brush too old for a feature (KAN-682)', () => {
+    reportHandledError('[places]', Object.assign(new Error('refused'), { status: 426 }));
+    reportHandledError('[friends]', Object.assign(new Error('update_needed'), { code: 'functions/failed-precondition', details: { updateNeeded: true } }));
+    expect(mockRecordError).not.toHaveBeenCalled();
+  });
+
   it('reports a repeating failure once, and another code of it again', () => {
     reportHandledError('[repeat]', coded('a/one'));
     reportHandledError('[repeat]', coded('a/one'));

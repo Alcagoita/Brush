@@ -41,6 +41,7 @@ jest.mock('../../src/components/AppIcon', () => {
     CloudOffIcon: mock('CloudOffIcon'),
     CrosshairIcon: mock('CrosshairIcon'),
     PinOffIcon:   mock('PinOffIcon'),
+    RefreshIcon:  mock('RefreshIcon'),
   };
 });
 
@@ -110,6 +111,16 @@ describe('Header — KAN-641 (location off)', () => {
     expect(screen.getByText('BellOffIcon')).toBeTruthy();
     fireEvent.press(screen.getByLabelText('Location is off. Open settings.'));
     expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the update mark once its row was hidden, and a tap opens Google Play (KAN-682)', () => {
+    const onPress = jest.fn();
+    const { unmount } = render(<Header displayName="Manel" updateNeeded onUpdatePress={onPress} locationOff notificationsOff />);
+    fireEvent.press(screen.getByLabelText("I need an update. Some things don't work without it. Open Google Play."));
+    expect(onPress).toHaveBeenCalledTimes(1);
+    unmount();
+    render(<Header displayName="Manel" />);
+    expect(screen.queryByText('RefreshIcon')).toBeNull();
   });
 
   it('never says it looks closely while location is off', () => {

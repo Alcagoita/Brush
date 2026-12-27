@@ -18,6 +18,8 @@ import '@react-native-firebase/auth';
 import { getApp } from '@react-native-firebase/app';
 import { poiApiUrl } from '../config/poiApiUrl';
 import { appCheckToken } from './appCheck';
+import { APP_VERSION, noteUpdateNeeded } from './appUpdate';
+import { isUpdateNeeded } from '../utils/updateNeeded';
 import { tellCrashlytics } from './crashlytics';
 
 export const POI_API_BASE_URL = poiApiUrl(getApp().options?.projectId);
@@ -52,7 +54,9 @@ async function authHeader(): Promise<string> {
  */
 async function authHeaders(): Promise<Record<string, string>> {
   const [authorization, appCheck] = await Promise.all([authHeader(), appCheckToken()]);
-  return appCheck ? { Authorization: authorization, 'X-Firebase-AppCheck': appCheck } : { Authorization: authorization };
+  // KAN-682: the Worker refuses a version too old for what it asks.
+  const headers = { Authorization: authorization, 'X-Brush-Version': APP_VERSION };
+  return appCheck ? { ...headers, 'X-Firebase-AppCheck': appCheck } : headers;
 }
 
 /**
@@ -77,6 +81,8 @@ function withoutPlace(path: string, answer: string): { route: string; detail: st
 /** A refusal, reported here once whoever catches it (KAN-634). */
 function refused(route: string, status: number): PoiApiError {
   const error = new PoiApiError(status, `POI API ${route} failed with ${status}`);
+  // KAN-682: this version is too old for the route. Expected, so not reported.
+  if (isUpdateNeeded(error)) { noteUpdateNeeded(route === '/poi/nearby'); return error; }
   tellCrashlytics(`[poiApi] ${route} refused`, error);
   return error;
 }

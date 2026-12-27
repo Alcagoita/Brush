@@ -144,6 +144,7 @@ jest.mock('../../src/components/AppIcon', () => ({
   LevelIcon:       () => null,
   PencilIcon:       () => null,
   PinIcon:          () => null,
+  RefreshIcon:      () => null,
   SettingsIcon:     () => null,
   ShareIcon:        () => null,
   StarIcon:         () => null,
@@ -613,5 +614,19 @@ describe('ProfileScreen — community section (KAN-374)', () => {
       title: 'Error',
       body: 'Could not open the suggestion page. Please try again.',
     }));
+  });
+});
+
+describe('ProfileScreen — an update is needed (KAN-682)', () => {
+  const { __resetAppUpdateForTests, noteUpdateNeeded } = require('../../src/services/appUpdate');
+  afterEach(() => { act(() => { __resetAppUpdateForTests(); }); });
+
+  it('says so first, and opens Google Play, only while it is needed', async () => {
+    await renderScreen();
+    expect(screen.queryByText('Update the app')).toBeNull();
+    act(() => { noteUpdateNeeded(); });
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    fireEvent.press(screen.getByText('Update the app'));
+    expect(openURL).toHaveBeenCalledWith(expect.stringMatching(/^https:\/\/play\.google\.com\/.*id=com\.brush$/));
   });
 });

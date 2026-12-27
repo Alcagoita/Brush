@@ -51,6 +51,8 @@ import {
   leaseOvertureRepromote, overtureCountryImportStatus, queueOvertureCountryImport, recordOvertureRepromote, releaseOvertureRepromote,
 } from './overtureCountryImport';
 import COUNTRY_LANGUAGES from './countryLanguages.json';
+import { isTooOld } from '../../src/utils/appVersion';
+import minimumVersions from '../../src/constants/minimumVersions.json';
 import brandDictionary from '../../src/constants/brandDictionary.json';
 import financialServiceKindDictionary from '../../src/constants/financialServiceKindDictionary.json';
 import restaurantFoodDictionary from '../../src/constants/restaurantFoodDictionary.json';
@@ -681,6 +683,8 @@ interface Caller {
 
 /** KAN-624 — the request header carrying the app's Firebase App Check token. */
 const APP_CHECK_HEADER = 'X-Firebase-AppCheck';
+/** KAN-682 — the version of the app that is asking. */
+const APP_VERSION_HEADER = 'X-Brush-Version';
 /** KAN-645 — set by the test project's functions (functions/src/cloudflarePoi.ts). It only ever takes rights away. */
 const LOOKUP_ONLY_HEADER = 'X-Brush-Lookup-Only';
 
@@ -4319,6 +4323,13 @@ const worker = {
 
     const caller = await authenticate(request, env);
     if (caller instanceof Response) return caller;
+
+    // KAN-682 — before any work. Our own key callers (no uid) are not apps.
+    const route = url.pathname.replace(/^\/(venues|export)\/.*$/, '/$1');
+    const minimum = (minimumVersions.places as Record<string, string | undefined>)[route];
+    if (caller.uid && isTooOld(request.headers.get(APP_VERSION_HEADER), minimum)) {
+      return json({ error: 'update needed' }, 426);
+    }
 
     // Settings-only lookup: the country's own native languages, which decide
     // the place-name choices the app offers. No POI search is run.

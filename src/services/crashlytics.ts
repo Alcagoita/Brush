@@ -11,6 +11,7 @@ import {
   recordError as crashlyticsRecordError,
   setUserId,
 } from '@react-native-firebase/crashlytics';
+import { isUpdateNeeded } from '../utils/updateNeeded';
 
 /**
  * Record a non-fatal error with an optional user-readable context string.
@@ -30,7 +31,8 @@ export function recordError(error: Error, context?: string): void {
 
 /**
  * Errors that are part of normal use: no connection, a cancelled sign-in, a
- * wrong password, location switched off, a permission refused. They say nothing is broken.
+ * wrong password, location switched off, a permission refused, a Brush too old for
+ * a feature (KAN-682). They say nothing is broken.
  */
 const EXPECTED_CODE = new RegExp([
   '(^|/)(unavailable|deadline-exceeded|cancelled|network-request-failed)$',
@@ -45,7 +47,7 @@ const EXPECTED_CODE = new RegExp([
 const EXPECTED_MESSAGE = /network request failed|SERVICE_NOT_AVAILABLE|location is off|location services are enabled|unsatisfied device settings|not authorized to use location|location request has been cancelled|(fetch|load) timed out$|trip search cancelled/i;
 
 function isExpected(error: unknown, code: string): boolean {
-  if (EXPECTED_CODE.test(code)) { return true; }
+  if (EXPECTED_CODE.test(code) || isUpdateNeeded(error)) { return true; }
   if (!(error instanceof Error)) { return false; }
   return error.name === 'AbortError' || error.name === 'NeedsConnectionError' || EXPECTED_MESSAGE.test(error.message);
 }

@@ -240,7 +240,7 @@ export default function GoOutSheetBody({ goOut, active, closed = false, onBackCh
         {showField ? (
           <FadeIn duration={180} style={styles.fieldWrap}>
             {offlineNote ? (
-              <Text testID="go-out-offline" style={[styles.voice, styles.note, { color: palette.tabBack }]}>{COPY.goOut.find.offline}</Text>
+              <Text testID="go-out-offline" style={[styles.voice, styles.note, { color: palette.tabBack }]}>{find.failedWhy ?? COPY.goOut.find.offline}</Text>
             ) : null}
             <TextInput
               ref={placeRef}

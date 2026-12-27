@@ -383,6 +383,7 @@ export default function Lantern({
 
   const noticeText = callText != null ? callText
     : isLanternCall(notice) ? null
+    : notice === 'updateNeeded' ? COPY.appUpdate.lantern
     : notice === 'building' ? COPY.lantern.buildingArea
     : notice === 'nearestOnly' ? COPY.lantern.nearestOnly
     : notice === 'degraded' ? COPY.lantern.degradedArea

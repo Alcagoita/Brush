@@ -39,6 +39,7 @@ import {
 import { setBatterySaverEnabled } from '../services/battery';
 import { logout } from '../services/auth';
 import { logTap } from '../services/analytics';
+import { APP_VERSION } from '../services/appUpdate';
 import { turnOnLocation, useLocationAccess } from '../services/locationAccess';
 import {
   BatteryIcon,
@@ -68,8 +69,6 @@ import { NATIVE_CHOICE, SOURCE_CHOICE, defaultPlaceNameChoice, placeNameOptions 
 import type { ThemeMode } from '../types';
 import { reportHandledError } from '../services/crashlytics';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const APP_VERSION: string = require('../../package.json').version;
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type ImportConnector = (uid: string) => Promise<ImportResult>;

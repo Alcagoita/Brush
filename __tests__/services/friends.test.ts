@@ -18,7 +18,9 @@ jest.mock('@react-native-firebase/firestore', () => ({
 const mockFetch = jest.fn();
 jest.mock('@react-native-community/netinfo', () => ({ __esModule: true, default: { fetch: () => mockFetch() } }));
 
+import { renderHook } from '@testing-library/react-native';
 import { COPY } from '../../src/constants/copy';
+import { APP_VERSION, useUpdateNeeded } from '../../src/services/appUpdate';
 import {
   answerTask, friendsErrorMessage, getFriends, getRequests, isNobody, searchPeople, sendTask,
 } from '../../src/services/friends';
@@ -46,7 +48,7 @@ it('reads only the user\'s own lists: friends by name, requests newest first', a
 it('searches through the server', async () => {
   mockCall.mockResolvedValue({ data: { people: [{ uid: 'u1', username: 'ana', photoURL: null, relation: 'none' }] } });
   expect(await searchPeople('ana', jest.fn())).toHaveLength(1);
-  expect(mockCall).toHaveBeenCalledWith('friends', { action: 'search', query: 'ana' });
+  expect(mockCall).toHaveBeenCalledWith('friends', { action: 'search', appVersion: APP_VERSION, query: 'ana' });
 });
 
 it('offline, asks nothing and says it needs a connection', async () => {
@@ -65,7 +67,7 @@ it('sends a task only once the server has it, and Today reads again', async () =
   expect(mockCall).not.toHaveBeenCalled();
   saved();
   await sending;
-  expect(mockCall).toHaveBeenCalledWith('friends', { action: 'sendTask', uid: 'u1', taskId: 't1' });
+  expect(mockCall).toHaveBeenCalledWith('friends', { action: 'sendTask', appVersion: APP_VERSION, uid: 'u1', taskId: 't1' });
   expect(consumeTasksDirty()).toBe(true);
 });
 
@@ -91,4 +93,13 @@ it('says why it did not work', () => {
   expect(friendsErrorMessage({ code: 'internal' })).toBe(COPY.friends.actionFailed);
   expect(isNobody({ code: 'functions/not-found' })).toBe(true);
   expect(isNobody(new Error('down'))).toBe(false);
+});
+
+it('refused because this Brush is too old, says it needs an update and Today knows', async () => {
+  mockCall.mockRejectedValue(Object.assign(new Error('update_needed'), {
+    code: 'functions/failed-precondition', details: { updateNeeded: true },
+  }));
+  const failed = await searchPeople('ana', jest.fn()).catch(err => err);
+  expect(friendsErrorMessage(failed, 'something else')).toBe(COPY.appUpdate.refused);
+  expect(renderHook(() => useUpdateNeeded()).result.current).toEqual({ any: true, nearby: false });
 });

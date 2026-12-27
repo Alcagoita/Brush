@@ -41,6 +41,7 @@ import {
   CameraIcon,
   CrosshairIcon,
   PinIcon,
+  RefreshIcon,
   CloudOffIcon,
 } from '../components/AppIcon';
 import Avatar from '../components/Avatar';
@@ -69,6 +70,7 @@ import { useOwnPhoto, useOwnPhotoStore } from '../store/ownPhotoStore';
 import { choosePicture, removePicture, uploadPicture } from '../services/profilePicture';
 import { showDialog } from '../services/dialog';
 import { logTap } from '../services/analytics';
+import { openStore, useUpdateNeeded } from '../services/appUpdate';
 import { reportHandledError } from '../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Profile'>;
@@ -108,6 +110,8 @@ export default function ProfileScreen() {
       setAchievements(ach);
     }).catch(err => reportHandledError('[ProfileScreen] points summary', err));
   }, [uid]));
+
+  const updateNeeded = useUpdateNeeded().any;
 
   // ── Username ───────────────────────────────────────────────────────────────
   const [currentUsername, setCurrentUsername] = useState<string | undefined>(undefined);
@@ -313,6 +317,24 @@ export default function ProfileScreen() {
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 28 }]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
+
+        {/* ── KAN-682: first, and only while something asks for a newer Brush ── */}
+        {updateNeeded ? (
+          <Pressable
+            style={[styles.shareRow, { backgroundColor: palette.surface, borderColor: palette.line }]}
+            onPress={openStore}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.appUpdate.rowA11y}>
+            <View style={[styles.iconTile, { backgroundColor: palette.surface2 }]}>
+              <RefreshIcon color={palette.muted} size={20} />
+            </View>
+            <View style={styles.mallRowTextCol}>
+              <Text style={[styles.shareRowLabel, { color: palette.text }]}>{COPY.appUpdate.profileLabel}</Text>
+              <Text style={[styles.mallRowSublabel, { color: palette.muted }]}>Google Play</Text>
+            </View>
+            <ChevronRightIcon color={palette.faint} size={18} />
+          </Pressable>
+        ) : null}
 
         {/* ── 1. Identity card ── */}
         <View style={[styles.identityCard, { backgroundColor: palette.surface, borderColor: palette.line }]}>

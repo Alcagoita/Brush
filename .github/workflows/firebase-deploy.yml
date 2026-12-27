@@ -19,6 +19,7 @@ on:
       - 'functions/**'
       # The dictionaries the functions compile in.
       - 'src/constants/*.json'
+      - 'src/utils/appVersion.ts'
       - '.github/workflows/firebase-deploy.yml'
   workflow_dispatch:
 

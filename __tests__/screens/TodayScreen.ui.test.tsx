@@ -229,6 +229,7 @@ jest.mock('../../src/components/AppIcon', () => ({
   BellIcon:         () => null,
   CloseIcon:        () => null,
   PinIcon:        () => null,
+  RefreshIcon:      () => null,
   ChevronRightIcon: () => null,
   NavigateIcon:     () => null,
   PlusIcon:         () => null,
@@ -965,5 +966,49 @@ describe('TodayScreen UI — KAN-641 "I can\'t see where you are"', () => {
     render(<TodayScreen />);
     expect(screen.getByTestId('friend-row')).toBeTruthy();
     expect(screen.queryByTestId('location-row')).toBeNull();
+  });
+});
+
+describe('TodayScreen UI — KAN-682 "I need an update"', () => {
+  const { __resetAppUpdateForTests, noteUpdateNeeded } = require('../../src/services/appUpdate');
+  const lantern = () => mockLanternProps[mockLanternProps.length - 1];
+  beforeEach(() => {
+    mockMallCard = null;
+    mockOutingDay = EMPTY_DAY;
+    mockLocationRow = { turnOn: jest.fn(), hide: jest.fn() };
+    mockHookReturn = {
+      ...DEFAULT_HOOK_RETURN, isLoading: false, nearbyReady: true, permissionGranted: true,
+      tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, poi: 'supermarket', createdAt: {} }],
+    };
+  });
+  afterEach(() => { mockLocationRow = null; __resetAppUpdateForTests(); });
+
+  it('takes the slot once a feature is refused, and opens Google Play', () => {
+    const { unmount } = render(<TodayScreen />);
+    expect(screen.queryByTestId('update-row')).toBeNull();
+    unmount();
+    noteUpdateNeeded();
+    render(<TodayScreen />);
+    expect(screen.queryByTestId('location-row')).toBeNull();
+    const openURL = jest.spyOn(require('react-native').Linking, 'openURL').mockResolvedValue(true);
+    fireEvent.press(screen.getByTestId('update-row'));
+    expect(openURL).toHaveBeenCalledWith(expect.stringContaining('id=com.brush'));
+    // Friends refused, places not: the Lantern and the tasks say nothing about it.
+    expect(lantern().notice).not.toBe('updateNeeded');
+    expect(screen.getByTestId('task-row-t').props.accessibilityHint).toBe('far');
+  });
+
+  it('with the place search refused, the Lantern says why and no task is called far', () => {
+    noteUpdateNeeded(true);
+    render(<TodayScreen />);
+    expect(lantern().notice).toBe('updateNeeded');
+    expect(screen.getByTestId('task-row-t').props.accessibilityHint).toBe('near');
+  });
+
+  it('shows over an empty list too', () => {
+    mockHookReturn = { ...mockHookReturn, tasks: [] };
+    noteUpdateNeeded();
+    render(<TodayScreen />);
+    expect(screen.getByTestId('update-row')).toBeTruthy();
   });
 });

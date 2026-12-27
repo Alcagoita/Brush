@@ -579,6 +579,19 @@ const en = {
     goOutA11y: 'Going somewhere',
   },
   // ─── Online-only actions (KAN-584) ──────────────────────────────────────────
+  /** KAN-682 — a feature asks for a newer Brush. The gap is the app's, never the user's. */
+  appUpdate: {
+    title: 'I need an update',
+    subtitle: "Some things don't work without it. Tap to open Google Play.",
+    rowA11y: "I need an update. Some things don't work without it. Open Google Play.",
+    dismissA11y: 'Hide this',
+    /** In place of the ordinary error, where the user asked for something. */
+    refused: 'I need an update for this. You can update me on Google Play.',
+    /** Under the Lantern, while I can't search for places. */
+    lantern: 'I need an update to look around here.',
+    /** The row on top of Profile. */
+    profileLabel: 'Update the app',
+  },
   connection: {
     /** The phone was offline; the app checked first and wrote nothing. */
     needed: "I need a connection for this, so nothing changed. Try again once you're back online.",
@@ -2217,6 +2230,15 @@ const ptPT: typeof en = {
     goOut:     'Passeio',
     todoA11y:  'Algo para fazer',
     goOutA11y: 'Ir a algum lado',
+  },
+  appUpdate: {
+    title: 'Preciso de uma atualização',
+    subtitle: 'Há coisas que não funcionam sem ela. Toca para abrir o Google Play.',
+    rowA11y: 'Preciso de uma atualização. Há coisas que não funcionam sem ela. Abrir o Google Play.',
+    dismissA11y: 'Esconder isto',
+    refused: 'Preciso de uma atualização para isto. Podes atualizar-me no Google Play.',
+    lantern: 'Preciso de uma atualização para ver o que há por aqui.',
+    profileLabel: 'Atualizar a app',
   },
   connection: {
     needed: 'Preciso de ligação para isto, por isso nada mudou. Tenta outra vez quando voltares a estar online.',

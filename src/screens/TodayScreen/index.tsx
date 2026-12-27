@@ -35,7 +35,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { BellIcon, ChevronRightIcon, CloseIcon, NavigateIcon, PinIcon, PlusIcon, SuitcaseIcon, UsersIcon } from '../../components/AppIcon';
+import { BellIcon, ChevronRightIcon, CloseIcon, NavigateIcon, PinIcon, PlusIcon, RefreshIcon, SuitcaseIcon, UsersIcon } from '../../components/AppIcon';
 import ScrRotatingNudge from '../../components/ScrRotatingNudge';
 import Animated from 'react-native-reanimated';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -66,6 +66,8 @@ import { useClusterRow } from '../../hooks/useClusterRow';
 import { useNotificationRow } from '../../hooks/useNotificationRow';
 import { useHomeQuestion } from '../../hooks/useHomeQuestion';
 import { useLocationRow } from '../../hooks/useLocationRow';
+import { useUpdateRow } from '../../hooks/useUpdateRow';
+import { openStore, useUpdateNeeded } from '../../services/appUpdate';
 import { openLocationSettings } from '../../services/locationAccess';
 import ClusterRow from '../../components/ClusterRow';
 import { clusterRowCoversFooter } from '../../services/clusterRow';
@@ -292,6 +294,10 @@ export default function TodayScreen() {
   const hasPlaceTask = tasks.some(t => !t.done && t.kind !== 'birthday' && !!t.poi);
   const { row: locationRow, off: locationOff } = useLocationRow({ uid, hasPlaceTask });
 
+  // KAN-682 — something asked for a newer Brush. `nearby`: the search for places did.
+  const { row: updateRow, hidden: updateRowHidden } = useUpdateRow();
+  const searchNeedsUpdate = useUpdateNeeded().nearby;
+
   // KAN-524 — far from home, outside a centre: "On a trip?" In the slot
   // right after the friend and location rows. Its three answers go to the trip planner, which
   // begins at the step the answer decides with this place already filled in.
@@ -310,12 +316,13 @@ export default function TodayScreen() {
     firstSession: !firstSession.known || firstSession.isFirstSession,
     // Go out has the day: the two never ask at once.
     dayOutToday: outingDay.hasDayToday,
-    slotFree: quietSlotFreeFor('tripOffer', [friendRow ? { kind: 'friend' } : null, locationRow ? { kind: 'location' } : null]),
+    slotFree: quietSlotFreeFor('tripOffer', [updateRow ? { kind: 'update' } : null, friendRow ? { kind: 'friend' } : null, locationRow ? { kind: 'location' } : null]),
     startPlanner: startTripPlanner,
   });
 
   // KAN-532 — the memory of a day nobody set up.
   const upperRows: QuietRowCandidate[] = [];
+  if (updateRow) { upperRows.push({ kind: 'update' }); }
   if (friendRow) { upperRows.push({ kind: 'friend' }); }
   if (locationRow) { upperRows.push({ kind: 'location' }); }
   if (tripOffer) { upperRows.push({ kind: 'tripOffer' }); }
@@ -329,7 +336,7 @@ export default function TodayScreen() {
     coords,
     nearbyReady,
     lantern: lanternState.kind,
-    areaNotice: areaNotice != null,
+    areaNotice: areaNotice != null || searchNeedsUpdate,
     tasks,
     nearbySilent: !nearbyShowsSomething && !errandBundle,
     favourites: placesKnown.favourites,
@@ -337,6 +344,7 @@ export default function TodayScreen() {
 
   // ── The one line under the word, and the light's press (KAN-508, KAN-509) ──
   const lanternNotice = resolveLanternNotice({
+    updateNeeded: searchNeedsUpdate && permissionGranted,
     areaNotice,
     // Not while the user has asked me to look closely: I am not looking less.
     // Nor with location off: I am not looking at all.
@@ -383,7 +391,8 @@ export default function TodayScreen() {
   // Never over a favourite close by or what I owe the user about this area
   // (that line also names Google Maps, so it must stay).
   const { ask: homeUnanswered, decline: declineHome } = useHomeQuestion(uid);
-  const canAskHome = homeUnanswered && lanternShown.kind === 'outside' && !areaNotice && !lanternCallOn;
+  const canAskHome = homeUnanswered && lanternShown.kind === 'outside' && !areaNotice && !lanternCallOn
+    && lanternNotice !== 'updateNeeded';
   const askHome = useCallback(() => {
     if (getCurrentDialog()) { return; }
     showDialog({
@@ -469,6 +478,30 @@ export default function TodayScreen() {
     </FadeIn>
   // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
   ) : null), [quietKind, comingUp, tripSoon, palette, openTrips, language]);
+  // KAN-682 — also over the empty state.
+  const updateRowView = useMemo(() => (quietKind === 'update' && updateRow ? (
+    <FadeIn key="update-row">
+      <QuietRow
+        testID="update-row"
+        icon={<RefreshIcon color={palette.muted} size={16} />}
+        title={COPY.appUpdate.title}
+        subtitle={COPY.appUpdate.subtitle}
+        action={(
+          <Pressable
+            testID="update-row-dismiss"
+            style={styles.rowAction}
+            onPress={updateRow.hide}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.appUpdate.dismissA11y}>
+            <CloseIcon color={palette.faint} size={14} />
+          </Pressable>
+        )}
+        a11yLabel={COPY.appUpdate.rowA11y}
+        onPress={updateRow.open}
+      />
+    </FadeIn>
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
+  ) : null), [quietKind, updateRow, palette, language]);
   const locationRowView = useMemo(() => (quietKind === 'location' && locationRow ? (
     <FadeIn key="location-row">
       <QuietRow
@@ -597,7 +630,7 @@ export default function TodayScreen() {
           // "don't show it just to yank it away" reasoning.
           // KAN-664: a brushed task is not searched for any more, so it has no
           // places. That is not the same as being far. Nor is location being off.
-          isFar={permissionGranted && nearbyReady && !item.done && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
+          isFar={permissionGranted && nearbyReady && !searchNeedsUpdate && !item.done && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
           closedNearby={closedNearIds.has(item.id)}
           onToggle={handleToggle}
           onPress={handleTaskPress}
@@ -607,7 +640,7 @@ export default function TodayScreen() {
       </View>
       )
     ),
-    [permissionGranted, nearbyReady, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text, trips, closedNearIds],
+    [permissionGranted, nearbyReady, searchNeedsUpdate, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text, trips, closedNearIds],
   );
 
   // The day's group shows with the list, not over its loading skeleton.
@@ -661,6 +694,8 @@ export default function TodayScreen() {
         />
       )}
 
+      {/* ── "I need an update" (KAN-682) ── */}
+      {updateRowView}
       {/* ── A friend brushed a to-do your way (KAN-505) ── */}
       {friendRowView}
       {/* ── "I can't see where you are" (KAN-641) ── */}
@@ -762,7 +797,7 @@ export default function TodayScreen() {
     dayId, outingDay.day, outingDay.today, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
     outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
-    upcomingRow, openUpcoming, quietKind, friendRowView, locationRowView, tripOfferView, comingUp, tripRowView,
+    upcomingRow, openUpcoming, quietKind, updateRowView, friendRowView, locationRowView, tripOfferView, comingUp, tripRowView,
     unplannedRow, openUnplanned, notificationRowView, clusterRow, coords,
     wantedToday, renderTask, showWanted,
   ]);
@@ -835,6 +870,8 @@ export default function TodayScreen() {
           onAvatarPress={() => navigation.navigate('Profile')}
           onBellPress={() => navigation.navigate('SharedTaskInbox')}
           onPeoplePress={() => navigation.navigate('SocialHub')}
+          updateNeeded={updateRowHidden}
+          onUpdatePress={openStore}
           locationOff={locationOff}
           onLocationOffPress={openLocationSettings}
           notificationsOff={notificationsOff}
@@ -849,6 +886,7 @@ export default function TodayScreen() {
         {DEBUG_SHOW_LIST && (isEmpty ? (
           /* ── Empty state body (KAN-139) — no scroll, nudge + CTA ── */
           <View style={[StyleSheet.absoluteFill, { paddingTop: SECTION_H_REST }]}>
+            {updateRowView}
             {friendRowView}
             {tripOfferView}
             {tripRowView}
