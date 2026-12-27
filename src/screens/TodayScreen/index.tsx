@@ -239,7 +239,9 @@ export default function TodayScreen() {
   );
 
   // ── Mall Nearby card (KAN-514) — null outside a centre or without its inventory ──
-  const mallCard = useMallCard(placeContext, sortedTasks, placesKnown.favourites, dayId);
+  const centreCard = useMallCard(placeContext, sortedTasks, placesKnown.favourites, dayId);
+  // The centre is remembered: with location off, it may be long behind.
+  const mallCard = permissionGranted ? centreCard : null;
 
   // The day's things sit in its section, above the rest of the list — moved,
   // not hidden. Nearby and the mall card still get every task.
@@ -321,8 +323,7 @@ export default function TodayScreen() {
   // from their last effect report.
   const nearbyShowsSomething = mallCard ? mallCard.rows.length > 0 : nearbyCardHasContent(sortedTasks, poiPlaces);
   const cluster = useClusterRow({
-    // The last position stays held after location is turned off: not one to go by.
-    coords: permissionGranted ? coords : null,
+    coords,
     nearbyReady,
     lantern: lanternState.kind,
     areaNotice: areaNotice != null,
@@ -578,8 +579,8 @@ export default function TodayScreen() {
           // on nearbyReady — see oneTripVisible's comment above, same
           // "don't show it just to yank it away" reasoning.
           // KAN-664: a brushed task is not searched for any more, so it has no
-          // places. That is not the same as being far.
-          isFar={nearbyReady && !item.done && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
+          // places. That is not the same as being far. Nor is location being off.
+          isFar={permissionGranted && nearbyReady && !item.done && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
           closedNearby={closedNearIds.has(item.id)}
           onToggle={handleToggle}
           onPress={handleTaskPress}
@@ -589,7 +590,7 @@ export default function TodayScreen() {
       </View>
       )
     ),
-    [nearbyReady, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text, trips, closedNearIds],
+    [permissionGranted, nearbyReady, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text, trips, closedNearIds],
   );
 
   // The day's group shows with the list, not over its loading skeleton.

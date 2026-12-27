@@ -52,7 +52,7 @@ const DEFAULT_HOOK_RETURN = {
   trips:                   [],
   firstSession:            { known: true, isFirstSession: false, user: null },
   handleToggle:            mockHandleToggle,
-  permissionGranted:       false,
+  permissionGranted:       true,
   errandBundle:            null,
   errandBundleLeisure:     null,
   dismissErrandBundle:     jest.fn(),
@@ -242,7 +242,6 @@ jest.mock('../../src/services/habitatCache', () => ({
 
 import TodayScreen from '../../src/screens/TodayScreen';
 import { useNewTaskSheetStore } from '../../src/store/newTaskSheetStore';
-import * as clusterRowHook from '../../src/hooks/useClusterRow';
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
@@ -881,15 +880,20 @@ describe('TodayScreen UI — KAN-509 the light calls', () => {
   });
 });
 
-describe('TodayScreen UI — KAN-641 the nearest row and an old position', () => {
-  const coords = { lat: 38.7, lng: -9.1 };
-  const clusterSpy = jest.spyOn(clusterRowHook, 'useClusterRow');
+describe('TodayScreen UI — KAN-641 location is off', () => {
+  afterEach(() => { mockMallCard = null; });
 
-  it.each([[true, coords], [false, null]])('goes by the position held only while location is allowed (%s)', (permissionGranted, expected) => {
-    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, coords, permissionGranted };
-    clusterSpy.mockClear();
+  it('calls no task far', () => {
+    mockHookReturn = {
+      ...DEFAULT_HOOK_RETURN, isLoading: false, nearbyReady: true, permissionGranted: false,
+      tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, poi: 'supermarket', createdAt: {} }],
+    };
+    const { unmount } = render(<TodayScreen />);
+    expect(screen.getByTestId('task-row-t').props.accessibilityHint).toBe('near');
+    unmount();
+    mockHookReturn = { ...mockHookReturn, permissionGranted: true };
     render(<TodayScreen />);
-    expect(clusterSpy.mock.calls[0][0].coords).toEqual(expected);
+    expect(screen.getByTestId('task-row-t').props.accessibilityHint).toBe('far');
   });
 });
 

@@ -24,6 +24,7 @@ const mockGetTotalPoints         = jest.fn();
 const mockSetTaskDone            = jest.fn();
 const mockRunProximitySearch     = jest.fn();
 const mockStartTracking          = jest.fn();
+const mockStopTracking           = jest.fn();
 const mockGetTaughtPlaces = jest.fn().mockResolvedValue([]);
 const mockGetTrips = jest.fn().mockResolvedValue([]);
 const mockGetMallSnapshot = jest.fn().mockResolvedValue(null);
@@ -136,9 +137,10 @@ jest.mock('../../src/services/datedTaskHandoff', () => ({
 }));
 
 const mockCheckLocation = jest.fn().mockResolvedValue(true);
+let mockLocationAllowed = true;
 jest.mock('../../src/services/locationAccess', () => ({
   checkLocationAllowed: () => mockCheckLocation(),
-  useLocationAccess: () => ({ allowed: true, permitted: true, asking: false }),
+  useLocationAccess: () => ({ allowed: mockLocationAllowed, permitted: true, asking: false }),
 }));
 
 const mockSetTrackingAccuracy = jest.fn();
@@ -154,7 +156,7 @@ jest.mock('../../src/services/geolocation', () => ({
   startTracking:             (...args: unknown[]) => mockStartTracking(...args),
   setTrackingBatterySaver: jest.fn(),
   setTrackingAccuracy:       (...args: unknown[]) => mockSetTrackingAccuracy(...args),
-  stopTracking:              jest.fn(),
+  stopTracking:              () => mockStopTracking(),
   LocationContext:           {},
 }));
 
@@ -638,6 +640,51 @@ describe('useTodayScreen — proximity engine', () => {
     await act(async () => {});
 
     expect(mockRunProximitySearch).not.toHaveBeenCalled();
+  });
+});
+
+describe('useTodayScreen — the phone\'s location goes off and comes back (KAN-641)', () => {
+  const SHOP = { id: 'p1', name: 'Pharmacy', lat: 38.7, lng: -9.1, distanceMeters: 40 };
+  const found = () => mockRunProximitySearch.mockImplementation((...args: unknown[]) => {
+    (args[2] as (type: string, place: unknown, all: unknown) => void)(POI_TASK.poi!, SHOP, { [POI_TASK.poi!]: [SHOP] });
+    return Promise.resolve();
+  });
+  beforeEach(() => { mockGetTasksForDate.mockResolvedValue([POI_TASK]); found(); });
+  afterEach(() => { mockLocationAllowed = true; mockRunProximitySearch.mockReset(); mockRunProximitySearch.mockResolvedValue(undefined); });
+
+  it('drops what was near, keeps the tracking, and searches again once it is back', async () => {
+    const { result, rerender } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    expect(result.current.nearbyPlace).toEqual(SHOP);
+    const answerLate = mockRunProximitySearch.mock.calls.at(-1)![2] as (type: string, place: unknown, all: unknown) => void;
+    mockStopTracking.mockClear();
+
+    mockLocationAllowed = false;
+    await act(async () => { rerender({}); });
+    expect(result.current).toMatchObject({
+      nearbyPoiType: null, nearbyPlace: null, poiPlaces: {}, coords: null, permissionGranted: false,
+    });
+    expect(mockStopTracking).not.toHaveBeenCalled();
+
+    // A search that was still running answers late.
+    act(() => answerLate(POI_TASK.poi!, SHOP, { [POI_TASK.poi!]: [SHOP] }));
+    expect(result.current.poiPlaces).toEqual({});
+
+    mockRunProximitySearch.mockClear();
+    mockLocationAllowed = true;
+    await act(async () => { rerender({}); });
+    expect(mockRunProximitySearch).toHaveBeenCalledTimes(1);
+    expect(result.current.nearbyPlace).toEqual(SHOP);
+  });
+
+  it('opened with it off, it searches nothing until it is on', async () => {
+    mockLocationAllowed = false;
+    const { rerender } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    expect(mockRunProximitySearch).not.toHaveBeenCalled();
+    mockLocationAllowed = true;
+    await act(async () => { rerender({}); });
+    expect(mockRunProximitySearch).toHaveBeenCalledTimes(1);
   });
 });
 
