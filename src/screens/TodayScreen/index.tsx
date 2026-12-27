@@ -336,7 +336,8 @@ export default function TodayScreen() {
   const lanternNotice = resolveLanternNotice({
     areaNotice,
     // Not while the user has asked me to look closely: I am not looking less.
-    batterySaver: batterySaver && !highAccuracyOpen,
+    // Nor with location off: I am not looking at all.
+    batterySaver: batterySaver && !highAccuracyOpen && permissionGranted,
     nothingInCentre: mallCard?.nothingToSolve ?? false,
     firstDaysHint: lanternHint.show && lanternResolved,
     favouriteNear: lanternCalls.favourite != null,

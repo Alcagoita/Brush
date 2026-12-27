@@ -58,6 +58,11 @@ jest.mock('../../src/services/venueInventory', () => ({
   },
 }));
 
+let mockLocationAllowed: boolean | null = true;
+jest.mock('../../src/services/locationAccess', () => ({
+  useLocationAccess: () => ({ allowed: mockLocationAllowed }),
+}));
+
 import {
   useLanternState,
   LOCATING_MIN_MS,
@@ -74,6 +79,7 @@ const mallCtx = { kind: 'mall', snapshot: { name: 'Colombo' } } as unknown as Pl
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
+  mockLocationAllowed = true;
   mockOfflineCoverage = { offline: false, hasCache: null };
   mockGetCachedAreaName.mockReturnValue(null);
   mockReverseGeocode.mockResolvedValue(null);
@@ -464,6 +470,39 @@ it('does not read a position when permission is not granted — stays locating',
   await act(async () => {});
   expect(result.current).toEqual({ kind: 'locating' });
   expect(mockGetPositionLowAccuracy).not.toHaveBeenCalled();
+});
+
+describe('location is off (KAN-641)', () => {
+  it('drops the area it knew, and looks afresh once location is back', async () => {
+    mockGetHomeLocation.mockReturnValue(HOME);
+    mockDistanceFromHome.mockReturnValue(40);
+    mockGetPositionLowAccuracy.mockResolvedValue(COORDS);
+    const { result, rerender } = renderHook(({ on }: { on: boolean }) => useLanternState(null, null, on), { initialProps: { on: true } });
+    await act(async () => { jest.advanceTimersByTime(LOCATING_MIN_MS); });
+    expect(result.current.kind).toBe('home');
+
+    mockLocationAllowed = false;
+    await act(async () => { rerender({ on: false }); });
+    expect(result.current).toEqual({ kind: 'unavailable' });
+
+    // Back, and the new fix still on its way: not "home" from before.
+    let arrive: (at: typeof COORDS) => void = () => {};
+    mockGetPositionLowAccuracy.mockReturnValue(new Promise(resolve => { arrive = resolve; }));
+    mockLocationAllowed = true;
+    await act(async () => { rerender({ on: true }); });
+    expect(result.current).toEqual({ kind: 'locating' });
+    await act(async () => { arrive(COORDS); });
+    await act(async () => { jest.advanceTimersByTime(LOCATING_MIN_MS); });
+    expect(result.current.kind).toBe('home');
+  });
+
+  it('still asks where home is when none is set', async () => {
+    mockGetHomeLocation.mockReturnValue(null);
+    mockLocationAllowed = false;
+    const { result } = renderHook(() => useLanternState(null, null, false));
+    await act(async () => {});
+    expect(result.current).toEqual({ kind: 'unset' });
+  });
 });
 
 it('shows unset when no home is stored, without needing a fix', async () => {
