@@ -7,7 +7,7 @@
  * reverse-geocoded city name, it decides the single state to render.
  *
  * Kept independent of geolocation/Firestore/theme so the mall > trip >
- * home/outside priority, the unset (no-home) branch and the home-boundary
+ * home/outside priority, the no-home branch and the home-boundary
  * hysteresis are all unit-testable without mocking any of them — mirroring
  * contextChip.ts, whose priority order this deliberately reuses.
  *
@@ -20,22 +20,21 @@ import type { PoiCoverageStatus, PoiSearchSource } from '../services/maps';
 import { isTodayWithinTripDates } from './contextChip';
 
 export type LanternStateKind =
-  | 'mall' | 'trip' | 'home' | 'outside' | 'locating' | 'unavailable' | 'unset';
+  | 'mall' | 'trip' | 'home' | 'outside' | 'locating' | 'unavailable';
 
 export type LanternState =
   | { kind: 'mall'; name: string }
   | { kind: 'trip'; destination: string }
   | { kind: 'home' }
   | { kind: 'outside'; cityName: string | null }
-  /** Home IS set but the position isn't known yet (no fix). A held state with
+  /** The position isn't known yet (no fix). A held state with
    *  its own visual ("Looking around…") — never Outside, which would flash on
    *  cold start and stick for a no-POI-task user until a fix arrives. Produced
    *  by the resolver; useLanternState owns the timing around it. */
   | { kind: 'locating' }
   /** The fix never arrived (past the ceiling). "Can't find you." Produced by
    *  useLanternState's timing, never the resolver. */
-  | { kind: 'unavailable' }
-  | { kind: 'unset' };
+  | { kind: 'unavailable' };
 
 /**
  * What the Lantern draws: a place state, or a day out on top of it (KAN-595).
@@ -172,8 +171,10 @@ export interface ResolveLanternStateInput {
   /** Mall/trip context for the last position fix, or null (from proximity.ts). */
   placeContext: PlaceContext;
   todayIso: string;
-  /** Whether a home address is stored at all (services/home). Drives unset vs. home/outside. */
+  /** Whether a home address is stored at all (services/home). Optional: without one there is only outside (KAN-678). */
   homeSet: boolean;
+  /** Whether the current position is known. */
+  located: boolean;
   /** Distance in metres from the current position to the stored home, or null when the position isn't known yet. */
   homeDistanceM: number | null;
   /** Whether the previous render resolved to Home — feeds the hysteresis buffer. */
@@ -194,16 +195,16 @@ export interface ResolveLanternStateInput {
 
 /**
  * Priority: mall > trip > home/outside. Mall and trip never need a position
- * fix. When there's no mall/trip context: unset if no home is stored; locating
- * if a home is stored but the position isn't known yet (never guess Outside —
- * that would flash on cold start and stick for a no-POI-task user); otherwise
- * home/outside via the hysteresis buffer.
+ * fix. When there's no mall/trip context: locating while the position isn't
+ * known yet (never guess Outside — that would flash on cold start and stick for
+ * a no-POI-task user); otherwise home/outside via the hysteresis buffer, or
+ * always outside when no home is stored (KAN-678).
  *
  * Exactly one kind is ever returned — never two indicators (doctrine §9).
  * Off-grid trips are excluded (a distinct concept, KAN-246).
  */
 export function resolveLanternState({
-  placeContext, todayIso, homeSet, homeDistanceM, wasHome, cityName,
+  placeContext, todayIso, homeSet, located, homeDistanceM, wasHome, cityName,
 }: ResolveLanternStateInput): LanternState {
   if (placeContext?.kind === 'centre') {
     // KAN-513 — inside the centre's outline; the name comes with the stored
@@ -223,10 +224,11 @@ export function resolveLanternState({
     return { kind: 'trip', destination: placeContext.trip.destination };
   }
 
-  if (!homeSet) { return { kind: 'unset' }; }
-  if (homeDistanceM == null) { return { kind: 'locating' }; }
-
-  if (resolveHomeProximity(homeDistanceM, wasHome)) { return { kind: 'home' }; }
+  if (!located) { return { kind: 'locating' }; }
+  if (homeSet) {
+    if (homeDistanceM == null) { return { kind: 'locating' }; }
+    if (resolveHomeProximity(homeDistanceM, wasHome)) { return { kind: 'home' }; }
+  }
 
   // Outside. A null name reads as "Out and about" (the component substitutes
   // it) — the last resort, a word that claims no place.

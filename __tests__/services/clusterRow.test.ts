@@ -59,7 +59,7 @@ describe('resolveClusterRow — when anything shows', () => {
     expect(resolveClusterRow(base({ lantern }))).toEqual(NOTHING);
   });
 
-  it.each(['home', 'outside', 'trip', 'unset'] as const)('speaks in the %s state', lantern => {
+  it.each(['home', 'outside', 'trip'] as const)('speaks in the %s state', lantern => {
     expect(resolveClusterRow(base({ lantern })).sentence).toBe(true);
   });
 

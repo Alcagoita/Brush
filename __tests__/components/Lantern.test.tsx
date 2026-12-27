@@ -2,7 +2,7 @@
  * Lantern.tsx — KAN-301 component tests.
  *
  * Covers AC1 (every state renders the right label), KAN-508 (the whole light
- * is the tap target, a chevron after the word, the pill only in `unset`), and
+ * is the tap target, a chevron after the word), and
  * the collapsed layout. State-resolution and hysteresis live in
  * utils/lantern.test.ts; the halo-tint palette in theme/contrast.test.ts.
  */
@@ -118,7 +118,6 @@ describe('Lantern — states (KAN-301 AC1, KAN-508)', () => {
     { name: 'outside offline', state: { kind: 'outside', cityName: null }, label: COPY.lantern.outside },
     { name: 'mall',    state: { kind: 'mall', name: 'Colombo' }, label: 'Colombo' },
     { name: 'trip',    state: { kind: 'trip', destination: 'Faro' }, label: 'Faro' },
-    { name: 'unset',   state: { kind: 'unset' },               label: COPY.lantern.whereIsHome },
     { name: 'locating',    state: { kind: 'locating' },        label: COPY.lantern.lookingAround },
     { name: 'unavailable', state: { kind: 'unavailable' },     label: COPY.lantern.cantFindYou },
   ];
@@ -142,23 +141,12 @@ describe('Lantern — states (KAN-301 AC1, KAN-508)', () => {
     expect(screen.getByTestId('lantern-light')).toBeTruthy();
   });
 
-  it('unset keeps its pill ("Tell me"), and the light is not a button', () => {
-    render(<Lantern state={{ kind: 'unset' }} reduceMotionOverride />);
-    expect(screen.getByText(COPY.lantern.tellMe)).toBeTruthy();
-    expect(screen.getByTestId('lantern-pill')).toBeTruthy();
-    expect(screen.queryByTestId('lantern-light')).toBeNull();
-  });
 });
 
 describe('Lantern — the light is the door (KAN-508)', () => {
-  it('follows the word with a chevron in the resolved states, and not in unset', () => {
-    const { unmount } = render(<Lantern state={{ kind: 'home' }} reduceMotionOverride />);
+  it('follows the word with a chevron', () => {
+    render(<Lantern state={{ kind: 'home' }} reduceMotionOverride />);
     expect(within(screen.getByTestId('lantern-light')).getAllByTestId('chevron-right-icon')).toHaveLength(1);
-    unmount();
-    render(<Lantern state={{ kind: 'unset' }} reduceMotionOverride />);
-    // Unset's only chevron is the pill's own.
-    expect(screen.getAllByTestId('chevron-right-icon')).toHaveLength(1);
-    expect(within(screen.getByTestId('lantern-pill')).getByTestId('chevron-right-icon')).toBeTruthy();
   });
 
   it('presses as a whole: halo, word and chevron sit inside the one button', () => {
@@ -171,13 +159,6 @@ describe('Lantern — the light is the door (KAN-508)', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
     expect(light.props.accessibilityRole).toBe('button');
     expect(light.props.accessibilityLabel).toBe(COPY.lantern.placesPillA11y('Porto'));
-  });
-
-  it('in unset, the pill fires onPress', () => {
-    const onPress = jest.fn();
-    render(<Lantern state={{ kind: 'unset' }} onPress={onPress} reduceMotionOverride />);
-    fireEvent.press(screen.getByTestId('lantern-pill'));
-    expect(onPress).toHaveBeenCalledTimes(1);
   });
 
   it('never covers the zone: the button is sized to its content, not absolutely filled', () => {
@@ -202,11 +183,6 @@ describe('Lantern — the light is the door (KAN-508)', () => {
     expect(onPress).toHaveBeenCalledTimes(1);
   });
 
-  it('collapsed unset keeps its pill on the right', () => {
-    render(<Lantern state={{ kind: 'unset' }} {...BOTH_LAYERS} collapsed reduceMotionOverride />);
-    expect(within(screen.getByTestId('lantern-collapsed')).getByTestId('lantern-pill')).toBeTruthy();
-  });
-
   it('shows the first-days hint at rest only', () => {
     render(<Lantern state={{ kind: 'home' }} notice="firstDaysHint" {...BOTH_LAYERS} reduceMotionOverride />);
     expect(within(screen.getByTestId('lantern-rest')).getByText(COPY.lantern.firstDaysHint)).toBeTruthy();
@@ -226,7 +202,6 @@ describe('Lantern — no offline mark, in any state (KAN-349 removal)', () => {
     { kind: 'outside', cityName: null },
     { kind: 'mall', name: 'Colombo' },
     { kind: 'trip', destination: 'Faro' },
-    { kind: 'unset' },
     { kind: 'locating' },
   ];
 

@@ -192,13 +192,14 @@ export function useLanternState(
     placeContext: placeContext ?? centreContext,
     todayIso: todayISO(),
     homeSet,
+    located: effectiveCoords != null,
     homeDistanceM,
     wasHome: wasHomeRef.current,
     cityName,
   });
 
   // ── Locating / unavailable timing (KAN-301 review) ──────────────────────────
-  // The resolver returns `locating` while home is set but no fix exists. We
+  // The resolver returns `locating` while no fix exists. We
   // never render an empty block, but we also don't want to flash "Looking
   // around…" for a warm start (coords already present → `state` is a real state,
   // so we're never waiting). While genuinely waiting for the FIRST fix:
@@ -212,7 +213,7 @@ export function useLanternState(
   const isReal = state.kind !== 'locating';
   if (isReal) { resolvedOnceRef.current = true; lastRealRef.current = state; }
   // Location off: the last area is not held, now or when it comes back.
-  const lost = locationOff && (!isReal || state.kind === 'unset');
+  const lost = locationOff && !isReal;
   if (lost) { resolvedOnceRef.current = false; lastRealRef.current = null; }
   const waiting = !locationOff && !isReal && !resolvedOnceRef.current;
 
@@ -260,14 +261,14 @@ export function useLanternState(
   // Outside. When the position is unknown, hold the previous value.
   const homeProximity = homeDistanceM != null
     ? resolveHomeProximity(homeDistanceM, wasHomeRef.current)
-    : wasHomeRef.current;
+    : homeSet && wasHomeRef.current;
   useEffect(() => {
     wasHomeRef.current = homeProximity;
   });
 
   // Fetch a name only when the resolved state is actually Outside — this
   // respects the hysteresis band (no wasted geocode while the buffer still
-  // reads Home) and skips it entirely for mall/trip/home/locating/unset.
+  // reads Home) and skips it entirely for mall/trip/home/locating.
   const wantCity = state.kind === 'outside' && effectiveCoords != null;
 
   // KAN-569 — a search's places are written after the search settles, which is

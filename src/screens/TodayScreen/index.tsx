@@ -373,13 +373,10 @@ export default function TodayScreen() {
     setFavouriteSheetKey(favouriteCallKey);
   }, [favouriteCallKey]);
   const onLanternPress = useCallback(() => {
-    // Unset's pill points at the home-address flow; in every other state the
-    // whole light opens Places (KAN-304, KAN-508).
-    if (lanternShown.kind === 'unset') { navigation.navigate('HomeAddress'); return; }
     onLanternTap();
     logTap('places_open', { via: lanternCallOn ? 'lantern_call' : 'lantern' });
     navigation.navigate('Places');
-  }, [lanternShown.kind, navigation, onLanternTap, lanternCallOn]);
+  }, [navigation, onLanternTap, lanternCallOn]);
   // KAN-656 — Android sends nothing until the user has said yes.
   const { row: notificationRow, off: notificationsOff } = useNotificationRow({
     uid,

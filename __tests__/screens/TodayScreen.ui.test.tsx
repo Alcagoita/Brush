@@ -153,7 +153,7 @@ jest.mock('../../src/components/Header',                () => () => null);
 // KAN-415 AC 7 records what the Lantern is given.
 const mockLanternProps: Record<string, unknown>[] = [];
 jest.mock('../../src/components/Lantern', () => (props: Record<string, unknown>) => { mockLanternProps.push(props); return null; });
-let mockLanternState: Record<string, unknown> = { kind: 'unset' };
+let mockLanternState: Record<string, unknown> = { kind: 'locating' };
 jest.mock('../../src/hooks/useLanternState', () => ({ useLanternState: () => mockLanternState }));
 // KAN-508 — the first-days hint, driven per test.
 const mockOnLanternTap = jest.fn();
@@ -251,7 +251,7 @@ beforeEach(() => {
   mockRefreshProximity.mockResolvedValue(true);
   mockHookReturn = { ...DEFAULT_HOOK_RETURN };
   mockOutingDay = EMPTY_DAY;
-  mockLanternState = { kind: 'unset' };
+  mockLanternState = { kind: 'locating' };
   mockHintShow = false;
   mockNotificationRow = null;
 });
@@ -791,13 +791,6 @@ describe('TodayScreen UI — KAN-508 the light opens Places I know', () => {
     expect(mockNavigate).toHaveBeenCalledWith('Places');
     expect(mockLogTap).toHaveBeenCalledWith('places_open', { via: 'lantern' });
     expect(mockOnLanternTap).toHaveBeenCalledTimes(1);
-  });
-
-  it('still sends unset to the home question, not Places', () => {
-    render(<TodayScreen />);
-    act(() => lastLantern().onPress());
-    expect(mockNavigate).toHaveBeenCalledWith('HomeAddress');
-    expect(mockLogTap).not.toHaveBeenCalled();
   });
 
   it('gives the Lantern the hint when it is owed and the light has a place', () => {

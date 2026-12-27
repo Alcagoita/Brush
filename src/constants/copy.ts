@@ -754,10 +754,6 @@ const en = {
     home: 'Around home',
     /** Outside state when no area or city is known — says nothing about where the user is, never a guessed place name (KAN-569). */
     outside: 'Out and about',
-    /** No-home-set state label — the question the pill answers. */
-    whereIsHome: "Where's home?",
-    /** No-home-set pill — the answer to the question above. */
-    tellMe: 'Tell me',
     /** Held state while waiting for the first position fix. Same word-budget as a place name. */
     lookingAround: 'Looking around…',
     /** The fix never arrived (past the ceiling). First-person, no claimed cause. */
@@ -796,8 +792,6 @@ const en = {
     placesPillA11y: (label: string) => `${label}. See the places I know.`,
     /** KAN-595 — a live day out; the word alone is the day's place. */
     dayOutA11y: (place: string) => `${place}. Your day out. See the places I know.`,
-    /** Pill a11y for the unset state. */
-    setHomePillA11y: 'Tell me where home is',
   },
 
   // ─── Cluster row — Today's quiet row when Nearby is silent (KAN-504) ─────────
@@ -2365,8 +2359,6 @@ const ptPT: typeof en = {
   lantern: {
     home: 'À volta de casa',
     outside: 'Por aí',
-    whereIsHome: 'Onde é casa?',
-    tellMe: 'Diz-me',
     lookingAround: 'À procura…',
     cantFindYou: 'Não te encontro',
     buildingArea: 'Ainda estou a conhecer esta zona — em breve sei mais.',
@@ -2384,7 +2376,6 @@ const ptPT: typeof en = {
     favouriteLineA11y: (name: string) => `${name} fica aqui perto. Um dos teus favoritos. Abrir.`,
     placesPillA11y: (label: string) => `${label}. Vê os sítios que conheço.`,
     dayOutA11y: (place: string) => `${place}. O teu dia fora. Vê os sítios que conheço.`,
-    setHomePillA11y: 'Diz-me onde é casa',
   },
 
   clusterRow: {

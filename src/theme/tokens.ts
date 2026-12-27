@@ -48,7 +48,7 @@ export const lightPalette = {
   haloPlace:  '#e8a86a',   // = accent (outside / trip)
   haloMall:   '#8a8540',   // = mallTile (inside a shopping centre, KAN-522)
   haloDay:    '#3f918a',   // teal: a live day out (KAN-595)
-  haloUnset:  '#8b857a',   // = muted (no home set)
+  haloUnset:  '#8b857a',   // = muted (no position)
   success:    '#4caf7d',   // accepted / positive status
   danger:     '#e05252',   // declined / error status
   onAccent:   '#ffffff',   // text/icons shown on an accent-coloured surface
@@ -104,7 +104,7 @@ export const darkPalette = {
   haloPlace:  '#e8a86a',   // brighter accent for outside / trip
   haloMall:   '#b3ae6a',   // its own brighter olive for the centre state (KAN-522)
   haloDay:    '#6fbdb6',   // brighter teal for a live day out (KAN-595)
-  haloUnset:  '#9c9c94',  // brighter than dark muted so the unset halo reads
+  haloUnset:  '#9c9c94',  // brighter than dark muted so the neutral halo reads
   success:    '#5fc090',   // accepted / positive status (brighter for dark bg)
   danger:     '#f06a6a',   // declined / error status (brighter for dark bg)
   onAccent:   '#ffffff',   // text/icons shown on an accent-coloured surface

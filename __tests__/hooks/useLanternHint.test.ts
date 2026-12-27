@@ -50,7 +50,7 @@ describe('useLanternHint', () => {
     expect(mockUpsertUser).toHaveBeenCalledWith('u1', { lanternHintOpens: 3 });
   });
 
-  it('does not count, or show, while the light has no place (unset, locating)', () => {
+  it('does not count, or show, while the light has no place (locating)', () => {
     const { result } = renderHook(() => useLanternHint('u1', seen(), false));
     expect(result.current.show).toBe(false);
     expect(mockUpsertUser).not.toHaveBeenCalled();

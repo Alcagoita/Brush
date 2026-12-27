@@ -33,6 +33,7 @@ const base = {
   placeContext: null as PlaceContext,
   todayIso: TODAY,
   homeSet: true,
+  located: true,
   homeDistanceM: null as number | null,
   wasHome: false,
   cityName: null as string | null,
@@ -74,13 +75,23 @@ describe('resolveLanternState — states (KAN-301 AC1)', () => {
       .toEqual({ kind: 'trip', destination: 'Faro' });
   });
 
-  it('unset when no home is stored (regardless of position)', () => {
-    expect(resolveLanternState({ ...base, homeSet: false, homeDistanceM: 40 })).toEqual({ kind: 'unset' });
-    expect(resolveLanternState({ ...base, homeSet: false, homeDistanceM: null })).toEqual({ kind: 'unset' });
+  it('works without a home: the area, or "locating" until there is a position (KAN-678)', () => {
+    const noHome = { ...base, homeSet: false };
+    expect(resolveLanternState({ ...noHome, cityName: 'Odivelas' })).toEqual({ kind: 'outside', cityName: 'Odivelas' });
+    expect(resolveLanternState(noHome)).toEqual({ kind: 'outside', cityName: null });
+    expect(resolveLanternState({ ...noHome, located: false })).toEqual({ kind: 'locating' });
+  });
+
+  it('never says home without one, even just after it was removed (KAN-678)', () => {
+    expect(resolveLanternState({ ...base, homeSet: false, wasHome: true }).kind).toBe('outside');
+  });
+
+  it('a centre still leads without a home (KAN-678)', () => {
+    expect(resolveLanternState({ ...base, homeSet: false, placeContext: mallCtx('Colombo') }).kind).toBe('mall');
   });
 
   it('locating when home is set but the position is not known yet (no Outside flash)', () => {
-    expect(resolveLanternState({ ...base, homeSet: true, homeDistanceM: null })).toEqual({ kind: 'locating' });
+    expect(resolveLanternState({ ...base, homeSet: true, located: false })).toEqual({ kind: 'locating' });
   });
 });
 
@@ -258,7 +269,7 @@ describe('showDayOut (KAN-595)', () => {
   it('shows a live day over every state but a shopping centre', () => {
     const states = [
       { kind: 'home' }, { kind: 'outside', cityName: 'Viseu' }, { kind: 'trip', destination: 'Faro' },
-      { kind: 'locating' }, { kind: 'unavailable' }, { kind: 'unset' },
+      { kind: 'locating' }, { kind: 'unavailable' },
     ] as const;
     states.forEach(state => expect(showDayOut(state, 'Viseu')).toEqual({ kind: 'day', name: 'Viseu' }));
   });

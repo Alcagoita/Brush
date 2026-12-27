@@ -496,23 +496,52 @@ describe('location is off (KAN-641)', () => {
     expect(result.current.kind).toBe('home');
   });
 
-  it('says so with no home set too, and asks where home is again once it is back', async () => {
+  it('says so with no home set too, and shows the area once location is back', async () => {
     mockGetHomeLocation.mockReturnValue(null);
     mockLocationAllowed = false;
-    const { result, rerender } = renderHook(() => useLanternState(null, null, false));
+    const { result, rerender } = renderHook(({ on }: { on: boolean }) => useLanternState(null, null, on), { initialProps: { on: false } });
     await act(async () => {});
     expect(result.current).toEqual({ kind: 'unavailable' });
     mockLocationAllowed = true;
-    await act(async () => { rerender({}); });
-    expect(result.current).toEqual({ kind: 'unset' });
+    mockGetPositionLowAccuracy.mockResolvedValue(COORDS);
+    mockGetCachedAreaName.mockReturnValue('Odivelas');
+    await act(async () => { rerender({ on: true }); });
+    await act(async () => { jest.advanceTimersByTime(LOCATING_MIN_MS); });
+    expect(result.current).toEqual({ kind: 'outside', cityName: 'Odivelas' });
   });
 });
 
-it('shows unset when no home is stored, without needing a fix', async () => {
-  mockGetHomeLocation.mockReturnValue(null);
-  const { result } = renderHook(() => useLanternState(null, null, true));
-  await act(async () => {});
-  expect(result.current).toEqual({ kind: 'unset' });
+describe('no home set (KAN-678)', () => {
+  beforeEach(() => { mockGetHomeLocation.mockReturnValue(null); mockDistanceFromHome.mockReturnValue(null); });
+
+  it('looks around, then shows the area it is in', async () => {
+    mockGetPositionLowAccuracy.mockResolvedValue(COORDS);
+    mockGetCachedAreaName.mockReturnValue('Odivelas');
+    const { result } = renderHook(() => useLanternState(null, null, true));
+    expect(result.current).toEqual({ kind: 'locating' });
+    await act(async () => {});
+    await act(async () => { jest.advanceTimersByTime(LOCATING_MIN_MS); });
+    expect(result.current).toEqual({ kind: 'outside', cityName: 'Odivelas' });
+  });
+
+  it('claims no place while the area has no name', async () => {
+    const { result } = renderHook(() => useLanternState(null, COORDS, true));
+    await act(async () => {});
+    expect(result.current).toEqual({ kind: 'outside', cityName: null });
+  });
+
+  it('says home as soon as one is added, and the area again when it is removed', async () => {
+    const { result, rerender } = renderHook(() => useLanternState(null, COORDS, true));
+    await act(async () => {});
+    mockGetHomeLocation.mockReturnValue(HOME);
+    mockDistanceFromHome.mockReturnValue(40);
+    await act(async () => { rerender({}); });
+    expect(result.current).toEqual({ kind: 'home' });
+    mockGetHomeLocation.mockReturnValue(null);
+    mockDistanceFromHome.mockReturnValue(null);
+    await act(async () => { rerender({}); });
+    expect(result.current.kind).toBe('outside');
+  });
 });
 
 it('keeps Home through a mall/trip override within the leave threshold (KAN-301 review)', async () => {
