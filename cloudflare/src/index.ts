@@ -110,6 +110,11 @@ export interface Env {
   FIREBASE_PROJECT_ID?: string;
   /** KAN-645 — the test project. Its users look places up and start nothing. Public, a plain var. */
   FIREBASE_TEST_PROJECT_ID?: string;
+  /**
+   * KAN-681 — "on" only on the Dev Worker, which shares the places database
+   * with PROD: it answers lookups and nothing else, whoever asks.
+   */
+  LOOKUP_ONLY?: string;
   /** KAN-624 — the Firebase project number App Check tokens are issued for. Public, a plain var. */
   FIREBASE_PROJECT_NUMBER?: string;
   /**
@@ -680,6 +685,12 @@ const APP_CHECK_HEADER = 'X-Firebase-AppCheck';
 const LOOKUP_ONLY_HEADER = 'X-Brush-Lookup-Only';
 
 /**
+ * KAN-681 — the only routes the Dev Worker answers. A new route outside these
+ * is refused there until it is added, so an import can never slip through.
+ */
+const LOOKUP_ROUTES = /^\/(?:poi\/[^/]+|venues(?:\/[^/]+\/units)?|malls\/known|coverage(?:\/request)?|export\/[^/]+)$/;
+
+/**
  * Two accepted credentials, in priority order:
  *
  *   Authorization: Bearer <Firebase ID token>  — the app (KAN-367)
@@ -707,6 +718,8 @@ async function authenticate(request: Request, env: Env): Promise<Caller | Respon
         : null;
       return testUid ? { uid: testUid, test: true } : json({ error: 'unauthorized' }, 401);
     }
+    // KAN-681 — Dev builds have no App Check token to send.
+    if (env.LOOKUP_ONLY === 'on') return { uid, test: true };
     // KAN-624 — a sign-in token alone can come from a script with a free
     // account; App Check proves our real app on a real phone sent this.
     const appToken = request.headers.get(APP_CHECK_HEADER);
@@ -722,7 +735,7 @@ async function authenticate(request: Request, env: Env): Promise<Caller | Respon
     return json({ error: 'unauthorized' }, 401);
   }
   // KAN-645 — the test project's own functions call with the key, and say so.
-  return { uid: null, test: request.headers.get(LOOKUP_ONLY_HEADER) === '1' };
+  return { uid: null, test: env.LOOKUP_ONLY === 'on' || request.headers.get(LOOKUP_ONLY_HEADER) === '1' };
 }
 
 /**
@@ -2600,6 +2613,7 @@ const worker = {
    * exactly what produced the eight-hour run with no checkpoint.
    */
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    if (env.LOOKUP_ONLY === 'on') return;
     const now = Date.now();
     // Its own failure must not stop the other imports' batches.
     await dispatchTownWork(env, ctx, now).catch(error => {
@@ -2675,6 +2689,10 @@ const worker = {
 
   async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    // Before everything else, so no import, admin or removal handler ever runs on Dev.
+    if (env.LOOKUP_ONLY === 'on' && !LOOKUP_ROUTES.test(url.pathname)) {
+      return json({ error: 'this Worker only looks places up' }, 403);
+    }
     const manualAdminPath = manualPoiAdminPathname(url.pathname);
 
     // KAN-362: the public contribution form is the only browser-open surface

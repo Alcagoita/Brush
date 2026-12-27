@@ -139,5 +139,53 @@
       "tag": "v4",
       "new_sqlite_classes": ["PhoneGuard"]
     }
-  ]
+  ],
+  // KAN-681. The Dev Worker: `npm run deploy:dev`. Same code and the same places
+  // as PROD, called only by Dev builds. Anything not named here does not exist on
+  // it: no container, Google key, phone guard, email or build secret. Its address
+  // is a custom domain and a route, both set in the dashboard (FIREBASE_SETUP.md).
+  "env": {
+    "dev": {
+      "name": "brush-poi-backend-dev",
+      // Both are inherited from PROD unless emptied: the 5-minute job, and the
+      // Durable Objects only town builds and Google places need.
+      "triggers": { "crons": [] },
+      "migrations": [],
+      "vars": {
+        "FIREBASE_PROJECT_ID": "brush-away-dev",
+        // The guard on the shared database. Never remove it, never set it on PROD.
+        "LOOKUP_ONLY": "on"
+      },
+      "ratelimits": [
+        {
+          "name": "POI_RATE_LIMITER",
+          "namespace_id": "3680",
+          "simple": { "limit": 30, "period": 60 }
+        },
+        {
+          "name": "POI_AREA_RATE_LIMITER",
+          "namespace_id": "3682",
+          "simple": { "limit": 400, "period": 60 }
+        },
+        {
+          "name": "COVERAGE_REQUEST_RATE_LIMITER",
+          "namespace_id": "3681",
+          "simple": { "limit": 5, "period": 60 }
+        }
+      ],
+      "d1_databases": [
+        {
+          "binding": "REGISTRY_DB",
+          "database_name": "brush-poi-registry",
+          "database_id": "219307c1-3ada-4df5-bd52-724e5bcc7fb8"
+        }
+      ],
+      "r2_buckets": [
+        {
+          "binding": "POI_EXPORTS",
+          "bucket_name": "brush-poi-exports"
+        }
+      ]
+    }
+  }
 }

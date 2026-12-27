@@ -15,7 +15,11 @@ import { ENFORCE_APP_CHECK, isTestProject } from './appCheck';
 const cloudflarePoiApiKey = defineSecret('CLOUDFLARE_POI_API_KEY');
 
 const FETCH_TIMEOUT_MS = 8_000;
-const CLOUDFLARE_POI_BASE_URL = 'https://poi-api.brushaway.app';
+/** KAN-681: the test project asks the Dev Worker, so new API code never runs against PROD's. */
+function poiBaseUrl(): string {
+  return isTestProject() ? 'https://poi-api-dev.brushaway.app' : 'https://poi-api.brushaway.app';
+}
+
 const CLOUDFLARE_POI_PROXY_MAX_INSTANCES = 10;
 const CLOUDFLARE_POI_RATE_LIMIT: RateLimit = {
   collection: '_cloudflarePoiProxyRateLimits', max: 30, windowMs: 60_000,
@@ -202,7 +206,7 @@ export const cloudflareCoverageProxy = onCall(
     await enforceUserRateLimit(request.auth!.uid, 'coverage', CLOUDFLARE_POI_RATE_LIMIT);
 
     return requireOkJson(
-      `${CLOUDFLARE_POI_BASE_URL}/coverage?lat=${encodeURIComponent(data.lat)}&lng=${encodeURIComponent(data.lng)}`,
+      `${poiBaseUrl()}/coverage?lat=${encodeURIComponent(data.lat)}&lng=${encodeURIComponent(data.lng)}`,
     );
   },
 );
@@ -227,14 +231,14 @@ export const cloudflarePoiAllProxy = onCall(
     await enforceUserRateLimit(request.auth!.uid, 'poiAll', CLOUDFLARE_POI_RATE_LIMIT);
 
     return requireOkJsonFrom(
-      await postWithTimeout(`${CLOUDFLARE_POI_BASE_URL}/poi/nearby`, {
+      await postWithTimeout(`${poiBaseUrl()}/poi/nearby`, {
         lat: data.lat,
         lng: data.lng,
         radius: data.radiusMeters,
         requests,
         limitPerRequest,
       }),
-      `${CLOUDFLARE_POI_BASE_URL}/poi/nearby`,
+      `${poiBaseUrl()}/poi/nearby`,
     );
   },
 );
