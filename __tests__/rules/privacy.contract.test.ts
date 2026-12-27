@@ -72,6 +72,25 @@ const text = (fields: Record<string, string>) => ({
     expect(await firestore('bob', 'GET', path)).toBe(403);
   });
 
+  it('a challenge is read by those in it, listed only as one\'s own, and written by nobody (KAN-651)', async () => {
+    const challenge = { fields: { members: { arrayValue: { values: [{ stringValue: 'ana' }] } } } };
+    expect(await firestore('server', 'PATCH', '/challenges/c', challenge)).toBe(200);
+    expect(await firestore('server', 'PATCH', '/challenges/old', text({ createdBy: 'ana' }))).toBe(200);
+    const mine = (uid: string) => ({ structuredQuery: {
+      from: [{ collectionId: 'challenges' }],
+      where: { fieldFilter: { field: { fieldPath: 'members' }, op: 'ARRAY_CONTAINS', value: { stringValue: uid } } },
+    } });
+
+    expect(await firestore('ana', 'GET', '/challenges/c')).toBe(200);
+    expect(await firestore('bob', 'GET', '/challenges/c')).toBe(403);
+    expect(await firestore('ana', 'GET', '/challenges/old')).toBe(403);
+    expect(await firestore('ana', 'POST', ':runQuery', mine('ana'))).toBe(200);
+    expect(await firestore('bob', 'POST', ':runQuery', mine('ana'))).toBe(403);
+    expect(await firestore('ana', 'PATCH', '/challenges/c', challenge)).toBe(403);
+    expect(await firestore('ana', 'PATCH', '/challenges/new', challenge)).toBe(403);
+    expect(await firestore('ana', 'DELETE', '/challenges/c')).toBe(403);
+  });
+
   it('nobody can search users by a field', async () => {
     const query = { structuredQuery: {
       from: [{ collectionId: 'users' }],

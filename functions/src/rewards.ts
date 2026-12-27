@@ -2,8 +2,9 @@ import { onCall, HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/firestore';
 import * as admin from 'firebase-admin';
 // Not `admin.firestore.FieldValue`: the functions emulator loses it.
-import { FieldPath, FieldValue } from 'firebase-admin/firestore';
+import { FieldValue } from 'firebase-admin/firestore';
 import { ENFORCE_APP_CHECK } from './appCheck';
+import { countBrush, countingFor } from './challenges';
 
 type AchievementType =
   | 'first_task'
@@ -18,6 +19,7 @@ type AchievementType =
   | 'explorer'
   | 'centurion'
   | 'challenge_winner'
+  | 'challenge_tie'
   | 'task_shared'
   | 'friend_task';
 
@@ -56,17 +58,8 @@ interface CategoryDoc {
   isBuiltIn?: boolean;
 }
 
-interface ChallengeDoc {
-  status?: string;
-  type?: string;
-  goalCount?: number;
-  participants: Record<string, { completedCount?: number }>;
-}
-
 const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
 const ONBOARDING_BONUS_POINTS = 10;
-const CHALLENGE_WINNER_BONUS = 5;
-const CHALLENGE_WINNER_ID = 'challenge_winner';
 
 const ACHIEVEMENT_DEFS: Record<AchievementType, { points: number; target: number; repeatable: boolean }> = {
   first_task:       { points: 5,  target: 1,   repeatable: false },
@@ -81,6 +74,7 @@ const ACHIEVEMENT_DEFS: Record<AchievementType, { points: number; target: number
   explorer:         { points: 25, target: 10,  repeatable: false },
   centurion:        { points: 30, target: 100, repeatable: false },
   challenge_winner: { points: 5,  target: 1,   repeatable: false },
+  challenge_tie:    { points: 5,  target: 1,   repeatable: false },
   // KAN-650: a friend took a task you sent; you brushed one a friend sent.
   task_shared:      { points: 10, target: 1,   repeatable: false },
   friend_task:      { points: 10, target: 1,   repeatable: false },
@@ -96,10 +90,6 @@ function taskRef(db: admin.firestore.Firestore, uid: string, taskId: string) {
 
 function rewardClaimRef(db: admin.firestore.Firestore, uid: string, claimId: string) {
   return userRef(db, uid).collection('rewardClaims').doc(claimId);
-}
-
-function achievementRef(db: admin.firestore.Firestore, uid: string, achievementId: string) {
-  return userRef(db, uid).collection('achievements').doc(achievementId);
 }
 
 function pointsHistoryRef(db: admin.firestore.Firestore, uid: string, entryId: string) {
@@ -182,10 +172,7 @@ export async function runTaskCompletionRewards(
       allTasksDone = scorable.length > 0 && scorable.every(item => item.done === true);
     }
 
-    const challengesSnap = await tx.get(
-      db.collection('challenges')
-        .where(new FieldPath('participants', uid, 'status'), '==', 'accepted'),
-    );
+    const challengesSnap = await tx.get(countingFor(db, uid));
 
     const poi = typeof task.poi === 'string' ? task.poi : undefined;
     const isNearby = !!poi && !!task.completedPlaceId && task.completedPoiType === poi;
@@ -302,19 +289,7 @@ export async function runTaskCompletionRewards(
       tx.update(userDocRef, updates);
     }
 
-    for (const challengeSnap of challengesSnap.docs) {
-      const challenge = challengeSnap.data() as ChallengeDoc;
-      if (challenge.status !== 'active') { continue; }
-      const count = challenge.participants[uid]?.completedCount;
-      const next = (typeof count === 'number' ? count : 0) + 1;
-      const won = challenge.type === 'goal'
-        && typeof challenge.goalCount === 'number' && next >= challenge.goalCount;
-      // `won` is what onChallengeNotifications watches for.
-      tx.update(challengeSnap.ref, {
-        [`participants.${uid}.completedCount`]: next,
-        ...(won ? { [`participants.${uid}.won`]: true, status: 'completed' } : {}),
-      });
-    }
+    countBrush(tx, db, challengesSnap.docs, uid, task.completedAt.toMillis());
 
     tx.set(claimDocRef, {
       createdAt: FieldValue.serverTimestamp(),
@@ -384,44 +359,6 @@ export async function awardSingleAchievement(
 ): Promise<void> {
   await db.runTransaction(async tx => {
     awardOnce(tx, db, await tx.get(userRef(db, uid)), achievementId);
-  });
-}
-
-export async function awardChallengeWinnerReward(
-  uid: string,
-  challengeId: string,
-  db: admin.firestore.Firestore = admin.firestore(),
-): Promise<void> {
-  await db.runTransaction(async tx => {
-    const achievementDocRef = achievementRef(db, uid, `${CHALLENGE_WINNER_ID}_${challengeId}`);
-    const histRef = pointsHistoryRef(db, uid, `challenge_winner_${challengeId}`);
-    const [achievementSnap, histSnap] = await Promise.all([
-      tx.get(achievementDocRef),
-      tx.get(histRef),
-    ]);
-
-    if (achievementSnap.exists && histSnap.exists) { return; }
-
-    if (!achievementSnap.exists) {
-      tx.set(achievementDocRef, {
-        type: CHALLENGE_WINNER_ID,
-        earnedAt: FieldValue.serverTimestamp(),
-        metadata: { challengeId },
-      });
-    }
-
-    if (!histSnap.exists) {
-      tx.set(histRef, {
-        taskId: '',
-        taskTitle: `Achievement unlocked: ${CHALLENGE_WINNER_ID}`,
-        awardedAt: FieldValue.serverTimestamp(),
-        points: CHALLENGE_WINNER_BONUS,
-        reason: 'achievement_bonus',
-      });
-      tx.update(userRef(db, uid), {
-        totalPoints: FieldValue.increment(CHALLENGE_WINNER_BONUS),
-      });
-    }
   });
 }
 

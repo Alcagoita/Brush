@@ -34,6 +34,9 @@ jest.mock('../../src/services/friends', () => ({
   friendsErrorMessage: (_: unknown, otherwise = 'failed') => otherwise,
 }));
 
+const mockChallenges = jest.fn();
+jest.mock('../../src/services/challenges', () => ({ getChallenges: () => mockChallenges() }));
+
 import SocialHubScreen from '../../src/screens/SocialHubScreen';
 import { COPY } from '../../src/constants/copy';
 
@@ -46,6 +49,7 @@ beforeEach(() => {
   mockFriends.mockResolvedValue([]);
   mockRequests.mockResolvedValue([]);
   mockBlocked.mockResolvedValue([]);
+  mockChallenges.mockResolvedValue([]);
 });
 afterEach(() => { jest.useRealTimers(); });
 
@@ -146,4 +150,41 @@ it('a failed load offers another try', async () => {
   expect(screen.getByText(COPY.friends.loadError)).toBeTruthy();
   await act(async () => { fireEvent.press(screen.getByLabelText(COPY.socialHub.retry)); });
   expect(screen.getByText(COPY.friends.none)).toBeTruthy();
+});
+
+describe('challenges (KAN-651)', () => {
+  const challenge = {
+    id: 'c1', type: 'goal', goalCount: 10, status: 'active', createdBy: 'me',
+    participants: {
+      ana: { username: 'ana', status: 'accepted', completedCount: 7 },
+      me:  { username: 'olly', status: 'accepted', completedCount: 6 },
+    },
+  };
+
+  it('lists each one with everyone\'s count, the user first, and opens it', async () => {
+    mockChallenges.mockResolvedValue([challenge]);
+    await open();
+    expect(screen.getByText('you 6 · @ana 7')).toBeTruthy();
+    fireEvent.press(screen.getByText('First to 10 tasks'));
+    expect(mockNavigate).toHaveBeenCalledWith('ChallengeDetail', { challengeId: 'c1' });
+  });
+
+  it('opens Friends when the challenges never answer', async () => {
+    jest.useFakeTimers();
+    try {
+      mockFriends.mockResolvedValue([person('rui')]);
+      mockChallenges.mockReturnValue(new Promise(() => {}));
+      render(<SocialHubScreen />);
+      await act(async () => { await jest.advanceTimersByTimeAsync(5_000); });
+      expect(screen.getByText('@rui')).toBeTruthy();
+    } finally { jest.useRealTimers(); }
+  });
+
+  it('shows no section without one, and still opens Friends when they cannot be read', async () => {
+    mockFriends.mockResolvedValue([person('rui')]);
+    mockChallenges.mockRejectedValue(new Error('refused'));
+    await open();
+    expect(screen.queryByText(COPY.challenges.section)).toBeNull();
+    expect(screen.getByText('@rui')).toBeTruthy();
+  });
 });

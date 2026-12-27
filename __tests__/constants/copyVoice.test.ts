@@ -98,7 +98,6 @@ const FINE: Record<string, string[]> = {
 const TO_REWORD: Record<string, string[]> = {
   'banned word': en(
     'categoriesScreen.editA11y', 'categoriesScreen.editButton', 'categoriesScreen.sheetTitleEdit',
-    'createChallenge.selectDeadlineA11y', 'createChallenge.stepTitleDeadline', 'createChallenge.timeTypeTitle',
     'pointsHistoryScreen.loadMoreA11y', 'pointsHistoryScreen.loadingA11y',
     'profile.closeEditA11y', 'profile.editNameA11y', 'profile.editProfileA11y', 'profile.editUsernameA11y',
     'settings.manageCategories',
@@ -111,7 +110,6 @@ const TO_REWORD: Record<string, string[]> = {
       'achievements.earnedSection', 'achievements.lockedSection', 'achievements.totalPointsLabel',
       'categoriesScreen.colorFieldLabel', 'categoriesScreen.nameFieldLabel',
       'categoriesScreen.sectionBuiltIn', 'categoriesScreen.sectionCustom',
-      'challengeDetail.finalResults', 'challengeDetail.live', 'challengeDetail.participants',
       'profile.pointsAndAchievements', 'profile.sectionCommunity', 'profile.totalPointsLabel',
       'settings.sectionAccount', 'settings.sectionAppearance', 'settings.sectionImportTasks',
       'settings.sectionLocationBattery', 'settings.sectionTasks',

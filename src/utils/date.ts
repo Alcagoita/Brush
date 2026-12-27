@@ -58,6 +58,13 @@ export function formatDateShort(iso: string): string {
   return new Date(2000, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
+/** "4 January" / "4 de janeiro" for a YYYY-MM-DD, in the app's language. */
+export function dayAndMonth(iso: string, language: 'en' | 'pt-PT'): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d)
+    .toLocaleDateString(language === 'pt-PT' ? 'pt-PT' : 'en-GB', { day: 'numeric', month: 'long' });
+}
+
 /**
  * The day card's date block (KAN-527) for a YYYY-MM-DD in the app's language:
  * `weekday` "Sat" / "sáb", `day` "21", `full` "Saturday 21 November" /

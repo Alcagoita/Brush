@@ -22,6 +22,8 @@ export interface MiniCalendarProps {
   onChange: (iso: string) => void;
   /** Dates before this (YYYY-MM-DD) are shown but not selectable. */
   minimumDate?: string;
+  /** Dates after this are shown but not selectable. */
+  maximumDate?: string;
   /** Go out (KAN-526): the selected day in ink, never amber (amber is
    *  Nearby's), and weekday letters without caps styling. */
   ink?: boolean;
@@ -49,7 +51,7 @@ function buildGrid(year: number, month: number): (number | null)[] {
   return cells;
 }
 
-export default function MiniCalendar({ value, onChange, minimumDate, ink = false }: MiniCalendarProps) {
+export default function MiniCalendar({ value, onChange, minimumDate, maximumDate, ink = false }: MiniCalendarProps) {
   const { palette } = useTheme();
 
   const initial = value ?? minimumDate ?? todayISO();
@@ -93,7 +95,7 @@ export default function MiniCalendar({ value, onChange, minimumDate, ink = false
           if (day === null) { return <View key={`pad-${i}`} style={styles.cell} />; }
           const iso = toDateISO(displayYear, displayMonth, day);
           const isSelected = iso === value;
-          const isDisabled = !!minimumDate && iso < minimumDate;
+          const isDisabled = (!!minimumDate && iso < minimumDate) || (!!maximumDate && iso > maximumDate);
           return (
             <Pressable
               key={iso}

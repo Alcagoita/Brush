@@ -557,7 +557,7 @@ export default function CalendarScreen() {
   const achievementsByDay = useMemo<Record<number, { icon: AchievementIconKey; label: string }>>(() => {
     const map: Record<number, { icon: AchievementIconKey; label: string }> = {};
     for (const def of buildAchievementCatalogue()) {
-      if (def.type === 'challenge_winner') { continue; } // not part of the day-attributable V1 set
+      if (def.type === 'challenge_winner' || def.type === 'challenge_tie') { continue; } // not part of the day-attributable V1 set
       const entry = achievementsMap[def.type];
       if (!entry?.earnedAt) { continue; }
       const d = entry.earnedAt.toDate();

@@ -19,11 +19,12 @@ import {
   StarIcon,
   MedalIcon,
   UsersIcon,
+  LevelIcon,
 } from './AppIcon';
 
 // ─── Achievement catalogue ────────────────────────────────────────────────────
 
-export type AchievementIconKey = 'check' | 'sun' | 'flame' | 'pin' | 'star' | 'medal' | 'users';
+export type AchievementIconKey = 'check' | 'sun' | 'flame' | 'pin' | 'star' | 'medal' | 'users' | 'level';
 
 export function AchievementIcon({ icon, color, size }: { icon: AchievementIconKey; color: string; size: number }) {
   switch (icon) {
@@ -34,6 +35,7 @@ export function AchievementIcon({ icon, color, size }: { icon: AchievementIconKe
     case 'star':  return <StarIcon   color={color} size={size} />;
     case 'medal': return <MedalIcon  color={color} size={size} />;
     case 'users': return <UsersIcon  color={color} size={size} />;
+    case 'level': return <LevelIcon  color={color} size={size} />;
   }
 }
 
@@ -67,6 +69,7 @@ export function buildAchievementCatalogue(): AchievementDef[] {
       icon:      'medal',
       condition: c.challengeWinnerCondition,
     },
+    { type: 'challenge_tie', label: c.challengeTieLabel, icon: 'level', condition: c.challengeTieCondition },
   ];
 }
 

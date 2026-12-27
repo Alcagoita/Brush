@@ -2,7 +2,7 @@
  * SharedTaskInboxScreen — KAN-87 / KAN-650. Notifications.
  *
  * What other people wait for an answer to, newest first: an invite to be
- * friends, or a task they sent. Each stays until it is answered.
+ * friends, a task they sent, or a challenge. Each stays until it is answered.
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -15,12 +15,14 @@ import { categories, spacing, radius as radii } from '../theme/tokens';
 import { ChevronLeftIcon } from '../components/AppIcon';
 import Avatar from '../components/Avatar';
 import { answerInvite, answerTask, friendsErrorMessage, subscribeToRequests } from '../services/friends';
+import { answerChallenge } from '../services/challenges';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { FriendRequest, TaskRequest } from '../types';
 import { COPY } from '../constants/copy';
 import { useToastStore } from '../store/toastStore';
 import { reportHandledError } from '../services/crashlytics';
 import { relativeTime } from '../utils/date';
+import { challengeTitle } from '../utils/challengeText';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'SharedTaskInbox'>;
 
@@ -43,7 +45,9 @@ function RequestRow({ request, onOpenProfile }: { request: FriendRequest; onOpen
       if (request.type === 'invite') {
         await answerInvite(request.from, accept, toast);
       } else {
-        const { gone } = await answerTask(request.from, request.taskId, accept, toast);
+        const { gone } = request.type === 'task'
+          ? await answerTask(request.from, request.taskId, accept, toast)
+          : await answerChallenge(request.challengeId, accept, toast);
         if (gone && accept) { toast(COPY.friends.requestGone); }
         // It can still be here, and be answered again if the sender takes their brush back.
         if (gone) { setAnswering(null); }
@@ -58,7 +62,12 @@ function RequestRow({ request, onOpenProfile }: { request: FriendRequest; onOpen
 
   const labels = request.type === 'invite'
     ? { yes: COPY.friends.acceptInviteA11y(handle), no: COPY.friends.declineInviteA11y(handle) }
-    : { yes: COPY.sharedTaskInbox.acceptTaskA11y, no: COPY.sharedTaskInbox.declineTaskA11y };
+    : request.type === 'challenge'
+      ? { yes: COPY.challenges.acceptA11y(handle), no: COPY.challenges.declineA11y(handle) }
+      : { yes: COPY.sharedTaskInbox.acceptTaskA11y, no: COPY.sharedTaskInbox.declineTaskA11y };
+  const says = {
+    invite: COPY.friends.inviteSuffix, task: ` ${COPY.share.activityFeedSuffix}`, challenge: COPY.challenges.inviteSuffix,
+  }[request.type];
 
   return (
     <View style={[styles.row, { backgroundColor: palette.surface, borderColor: palette.line }]}>
@@ -76,7 +85,7 @@ function RequestRow({ request, onOpenProfile }: { request: FriendRequest; onOpen
         <View style={styles.rowText}>
           <Text style={[styles.rowMain, { color: palette.text }]} numberOfLines={2}>
             <Text style={styles.strong}>{handle}</Text>
-            {request.type === 'invite' ? COPY.friends.inviteSuffix : ` ${COPY.share.activityFeedSuffix}`}
+            {says}
           </Text>
           <Text style={[styles.time, { color: palette.muted }]}>{relativeTime(request.createdAt)}</Text>
         </View>
@@ -84,6 +93,16 @@ function RequestRow({ request, onOpenProfile }: { request: FriendRequest; onOpen
 
       {request.type === 'task' ? (
         <Text style={[styles.taskTitle, { color: palette.text }]}>{request.task.title}</Text>
+      ) : null}
+      {request.type === 'challenge' ? (
+        <View style={styles.about}>
+          <Text style={[styles.challenge, { color: palette.text }]}>{challengeTitle(request.challenge)}</Text>
+          {request.others.length > 0 ? (
+            <Text style={[styles.time, { color: palette.muted }]}>
+              {COPY.challenges.alsoInvited(COPY.challenges.handles(request.others.map(name => `@${name}`)))}
+            </Text>
+          ) : null}
+        </View>
       ) : null}
       {category ? (
         <View style={[styles.categoryChip, { backgroundColor: palette.surface2 }]}>
@@ -198,6 +217,8 @@ const styles = StyleSheet.create({
   time:    { fontSize: 12, fontFamily: 'Geist-Regular', fontVariant: ['tabular-nums'] },
   pressed: { opacity: 0.7 },
 
+  about:         { gap: 2 },
+  challenge:     { fontSize: 15, fontWeight: '500', fontFamily: 'Geist-Medium', fontVariant: ['tabular-nums'] },
   taskTitle:     { fontSize: 15, fontWeight: '500', fontFamily: 'Geist-Medium' },
   categoryChip:  { alignSelf: 'flex-start', paddingHorizontal: 10, paddingVertical: 4, borderRadius: radii.chip },
   categoryLabel: { fontSize: 12, fontFamily: 'Geist-Regular' },

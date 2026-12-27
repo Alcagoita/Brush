@@ -4,7 +4,7 @@
  * The app asks here and never writes another person's data. Each action checks
  * who is asking, stores what the other side has to know, and leaves a notice
  * for their phone (friendNotices.ts). Requests that wait for an answer are in
- * `users/{uid}/requests/{id}`: invites and sent tasks today, challenges next.
+ * `users/{uid}/requests/{id}`: invites, sent tasks and challenges.
  *
  * A blocked person is answered exactly like one who does not exist.
  */
@@ -13,6 +13,7 @@ import { FieldPath, FieldValue } from 'firebase-admin/firestore';
 import { getDownloadURL } from 'firebase-admin/storage';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
+import * as challenges from './challenges';
 import { noticeRef, prepareNotice } from './friendNotices';
 import { arrivedNoticeId, planUnlink, shareRef, taskRef, taskRequestRef, type Share } from './friendTasks';
 import { enforceUserRateLimit } from './rateLimit';
@@ -44,6 +45,10 @@ const LIMITS = {
   answerInvite: { max: 60, windowMs: 60_000 },
   answerTask:   { max: 60, windowMs: 60_000 },
   remove:       { max: 60, windowMs: 60_000 },
+  challenge:       { max: 20, windowMs: DAY },
+  answerChallenge: { max: 60, windowMs: 60_000 },
+  leaveChallenge:  { max: 60, windowMs: 60_000 },
+  cancelChallenge: { max: 60, windowMs: 60_000 },
   block:        { max: 60, windowMs: 60_000 },
   unblock:      { max: 60, windowMs: 60_000 },
 };
@@ -237,6 +242,8 @@ async function planParting(tx: Transaction, db: Firestore, a: string, b: string)
 
 export async function remove(db: Firestore, uid: string, data: Data) {
   const other = otherOf(uid, data.uid);
+  // First: if it fails they are still friends, and asking again does the rest.
+  await challenges.part(db, uid, other);
   await db.runTransaction(async tx => { (await planParting(tx, db, uid, other))(); });
   return {};
 }
@@ -245,6 +252,8 @@ export async function block(db: Firestore, uid: string, data: Data) {
   const other = otherOf(uid, data.uid);
   const [them] = await peopleOf(db, [other]);
   if (!them) { throw nobody(); }
+  // First: if it fails nothing is blocked yet, and asking again does the rest.
+  await challenges.part(db, uid, other);
   await db.runTransaction(async tx => {
     const part = await planParting(tx, db, uid, other);
     part();
@@ -377,6 +386,18 @@ export async function answerTask(db: Firestore, uid: string, data: Data) {
   });
 }
 
+// ─── Challenges ───────────────────────────────────────────────────────────────
+
+export async function challenge(db: Firestore, uid: string, data: Data) {
+  if (!Array.isArray(data.uids)) { throw new HttpsError('invalid-argument', 'uids'); }
+  return challenges.create(db, await meOf(db, uid), idOf(data.id), data.uids.map(other => otherOf(uid, other)), data);
+}
+
+export const answerChallenge = (db: Firestore, uid: string, data: Data) =>
+  challenges.answer(db, uid, idOf(data.id), data.accept === true);
+export const leaveChallenge = (db: Firestore, uid: string, data: Data) => challenges.leave(db, uid, idOf(data.id));
+export const cancelChallenge = (db: Firestore, uid: string, data: Data) => challenges.cancel(db, uid, idOf(data.id));
+
 // ─── Picture and username, as friends see them ────────────────────────────────
 
 /**
@@ -392,6 +413,7 @@ async function tellFriends(db: Firestore, uid: string): Promise<void> {
     if (!copy.exists || typeof username !== 'string') { return; }
     tx.update(copy.ref, { username, ...(photoURL !== undefined ? { photoURL } : {}) });
   })));
+  await challenges.showAs(db, uid);
 }
 
 /** The user's own file behind a picture's address, if it is one. */
@@ -455,6 +477,7 @@ export const onUsernameClaimed = onDocumentCreated(
 
 const ACTIONS = {
   search, profile, invite, answerInvite, remove, block, unblock, report, sendTask, answerTask, setPicture,
+  challenge, answerChallenge, leaveChallenge, cancelChallenge,
 };
 
 export const friends = onCall(

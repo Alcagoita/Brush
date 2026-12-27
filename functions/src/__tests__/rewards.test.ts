@@ -152,33 +152,12 @@ it('counts other fields it cannot read as nothing, without throwing', async () =
   expect(userUpdates()).not.toHaveProperty('brushedPoiTypes');
 });
 
-describe('challenges', () => {
-  const challenge = (data: object) => ({
-    id: 'c1',
-    data: { status: 'active', type: 'time', participants: { u1: { completedCount: 2 } }, ...data },
-  });
+it('counts the brush in a running challenge', async () => {
+  const data = { status: 'active', type: 'time', startsAt: at(1), participants: { u1: { completedCount: 2, joinedAt: at(5) } } };
 
-  it('adds the brush to an active one', async () => {
-    await run({ task: brushed, challenges: [challenge({})] });
+  await run({ task: brushed, challenges: [{ id: 'c1', data }] });
 
-    expect(written('challenges/c1')).toEqual({ 'participants.u1.completedCount': 3 });
-  });
-
-  it('closes a goal challenge the brush reaches', async () => {
-    await run({ task: brushed, challenges: [challenge({ type: 'goal', goalCount: 3 })] });
-
-    expect(written('challenges/c1')).toEqual({
-      'participants.u1.completedCount': 3,
-      'participants.u1.won': true,
-      status: 'completed',
-    });
-  });
-
-  it('leaves a finished one alone', async () => {
-    await run({ task: brushed, challenges: [challenge({ status: 'completed' })] });
-
-    expect(written('challenges/c1')).toBeUndefined();
-  });
+  expect(written('challenges/c1')).toEqual({ 'participants.u1.completedCount': 3 });
 });
 
 it('is retried by Firebase when it fails', () => {
