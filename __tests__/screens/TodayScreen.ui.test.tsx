@@ -70,6 +70,8 @@ jest.mock('../../src/services/highAccuracy', () => ({
 // KAN-656 — the row's own conditions are tested with its hook.
 let mockNotificationRow: { accept: jest.Mock; decline: jest.Mock } | null = null;
 let mockLocationRow: { turnOn: jest.Mock; hide: jest.Mock } | null = null;
+let mockHomeRow: { opened: jest.Mock; decline: jest.Mock } | null = null;
+jest.mock('../../src/hooks/useHomeRow', () => ({ useHomeRow: () => mockHomeRow }));
 jest.mock('../../src/hooks/useLocationRow', () => ({ useLocationRow: () => ({ row: mockLocationRow, off: false }) }));
 jest.mock('../../src/hooks/useNotificationRow', () => ({
   useNotificationRow: () => ({ row: mockNotificationRow, off: false }),
@@ -222,6 +224,7 @@ jest.mock('../../src/components/TaskRow', () => {
 });
 
 jest.mock('../../src/components/AppIcon', () => ({
+  HomeIcon:         () => null,
   BellIcon:         () => null,
   CloseIcon:        () => null,
   PinIcon:        () => null,
@@ -254,6 +257,7 @@ beforeEach(() => {
   mockLanternState = { kind: 'locating' };
   mockHintShow = false;
   mockNotificationRow = null;
+  mockHomeRow = null;
 });
 
 describe('TodayScreen UI — KAN-656 the notifications row', () => {
@@ -283,6 +287,19 @@ describe('TodayScreen UI — KAN-656 the notifications row', () => {
     expect(mockNotificationRow.decline).not.toHaveBeenCalled();
     fireEvent.press(screen.getByTestId('notification-row-dismiss'));
     expect(mockNotificationRow.decline).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks about home before notifications, one at a time (KAN-678)', () => {
+    mockNotificationRow = { accept: jest.fn(), decline: jest.fn() };
+    mockHomeRow = { opened: jest.fn(), decline: jest.fn() };
+    render(<TodayScreen />);
+    expect(screen.getByText('Help around home, even offline?')).toBeTruthy();
+    expect(screen.queryByTestId('notification-row')).toBeNull();
+    fireEvent.press(screen.getByTestId('home-row'));
+    expect(mockHomeRow.opened).toHaveBeenCalledTimes(1);
+    expect(mockNavigate).toHaveBeenCalledWith('HomeAddress');
+    fireEvent.press(screen.getByTestId('home-row-dismiss'));
+    expect(mockHomeRow.decline).toHaveBeenCalledTimes(1);
   });
 });
 

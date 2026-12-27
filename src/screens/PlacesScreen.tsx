@@ -99,6 +99,7 @@ export default function PlacesScreen() {
               onTeach={() => setTeaching(true)}
               onRemoveFavourite={removePlace}
               closeByKey={closeByKey}
+              onOpenHome={() => navigation.navigate('HomeAddress')}
               onOpenCloseBy={() => { logTap('favourite_near_open', { from: 'places' }); setCloseBySheetKey(closeByKey); }}
             />
           ) : (

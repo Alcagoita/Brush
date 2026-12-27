@@ -9,6 +9,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { readPrompt, writePrompt } from '../services/dayPrompts';
 import { turnOnLocation, useLocationAccess } from '../services/locationAccess';
+import { noteAskAnswered } from '../services/todayAsks';
 
 export interface LocationRow {
   turnOn: () => void;
@@ -24,11 +25,15 @@ export function useLocationRow({ uid, hasPlaceTask }: {
   const key = `locationRowHidden:${uid ?? ''}`;
   const [hidden, setHidden] = useState(() => readPrompt(key, false));
 
-  const turnOn = useCallback(() => { void turnOnLocation(); }, []);
+  const turnOn = useCallback(() => {
+    noteAskAnswered(uid, 'location');
+    void turnOnLocation();
+  }, [uid]);
   const hide = useCallback(() => {
+    noteAskAnswered(uid, 'location');
     setHidden(true);
     writePrompt(key, true);
-  }, [key]);
+  }, [uid, key]);
 
   const isOff = !!uid && allowed === false && !asking;
   const show = isOff && !hidden && hasPlaceTask;

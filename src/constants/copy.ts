@@ -492,6 +492,13 @@ const en = {
   },
 
   /** KAN-656 — the quiet row that asks to send notifications. The × is for good. */
+  /** KAN-678 — Today's one question about a home. Two lines in all, on a narrow phone too. */
+  homeRow: {
+    title: 'Help around home, even offline?',
+    subtitle: 'Tell me where it is.',
+    dismissA11y: "Don't ask again",
+  },
+
   notificationRow: {
     title: "Shall I tell you when you're near?",
     subtitle: 'I can send a notification, unless the app is closed.',
@@ -818,7 +825,7 @@ const en = {
   places: {
     screenTitle: 'Places I know',
     /** KAN-508 — the Settings and Profile rows into this screen. */
-    rowSublabel: 'Your favourites and your trips.',
+    rowSublabel: 'Your home, your favourites and your trips.',
     backA11y: 'Back',
     // Tabs
     tabPlaces: 'Places',
@@ -2132,6 +2139,13 @@ const ptPT: typeof en = {
     dismissA11y: 'Dispensar',
   },
 
+  /** KAN-678 — Today's one question about a home. Two lines in all, on a narrow phone too. */
+  homeRow: {
+    title: 'Ajudo-te perto de casa?',
+    subtitle: 'Mesmo sem rede. Diz-me onde é.',
+    dismissA11y: 'Não voltar a perguntar',
+  },
+
   notificationRow: {
     title: 'Aviso-te quando estiveres perto?',
     subtitle: 'Posso mandar-te uma notificação, se a app não estiver fechada.',
@@ -2393,7 +2407,7 @@ const ptPT: typeof en = {
   // ─── Places — ecrã atrás do botão da Lanterna (KAN-304) ──────────────────────
   places: {
     screenTitle: 'Sítios que conheço',
-    rowSublabel: 'Os teus favoritos e as tuas viagens.',
+    rowSublabel: 'A tua casa, os teus favoritos e as tuas viagens.',
     backA11y: 'Voltar',
     tabPlaces: 'Sítios',
     tabTrips: 'Viagens',

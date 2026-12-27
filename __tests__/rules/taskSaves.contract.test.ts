@@ -18,7 +18,7 @@ import {
   createOuting, createUnplannedOuting, updateOuting, endOuting, releaseOpenLines, forgetOuting,
   addOutingLine, addKeepsake, setKeepsakeCount,
 } from '../../src/services/firestore/outings';
-import { updateUserPreferences, markLastOpenedAt, setNotificationRowDeclined } from '../../src/services/firestore/preferences';
+import { updateUserPreferences, markLastOpenedAt, setHomeRowClosed, setNotificationRowDeclined } from '../../src/services/firestore/preferences';
 import { updateTrip, deleteTrip } from '../../src/services/firestore/trips';
 import { saveTripThings } from '../../src/services/tripTasks';
 
@@ -396,6 +396,7 @@ const LEGACY: Record<string, Data> = {
     await markLastOpenedAt(UID);
     await updateUserPreferences(UID, { aNewSetting: true } as never);
     await setNotificationRowDeclined(UID);
+    await setHomeRowClosed(UID);
 
     expect(await refused()).toEqual([]);
     expect(await read(prefs)).toMatchObject({

@@ -31,6 +31,11 @@ export function tripOfferMemoryRef(uid: string) {
   return doc(getFirestore(), 'users', uid, 'private', 'tripOffer');
 }
 
+/** KAN-678 — whether Today's home row is done with. Owner-only. */
+export function homeRowRef(uid: string) {
+  return doc(getFirestore(), 'users', uid, 'notificationPreferences', 'homeRow');
+}
+
 /** KAN-656 — the answer to Today's notifications row. Owner-only. */
 export function notificationRowRef(uid: string) {
   return doc(getFirestore(), 'users', uid, 'notificationPreferences', 'todayRow');

@@ -11,7 +11,7 @@
 
 import { getDoc, getDocFromCache, setDoc, updateDoc, serverTimestamp, deleteField } from '@react-native-firebase/firestore';
 import type { User, UserPreferences } from '../../types';
-import { userRef, userPrefsRef, tripOfferMemoryRef, notificationRowRef } from './refs';
+import { userRef, userPrefsRef, tripOfferMemoryRef, notificationRowRef, homeRowRef } from './refs';
 import type { TripOfferMemory } from '../tripOffer';
 import { reportHandledError } from '../crashlytics';
 
@@ -72,6 +72,16 @@ export async function getNotificationRowDeclined(uid: string): Promise<boolean> 
 
 export async function setNotificationRowDeclined(uid: string): Promise<void> {
   await setDoc(notificationRowRef(uid), { declined: true });
+}
+
+/** KAN-678 — whether Today is done asking for a home, on any phone. */
+export async function getHomeRowClosed(uid: string): Promise<boolean> {
+  const snap = await getDoc(homeRowRef(uid));
+  return snap.data()?.closed === true;
+}
+
+export async function setHomeRowClosed(uid: string): Promise<void> {
+  await setDoc(homeRowRef(uid), { closed: true });
 }
 
 /**

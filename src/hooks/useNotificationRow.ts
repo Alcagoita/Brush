@@ -17,6 +17,7 @@ import { readPrompt, writePrompt } from '../services/dayPrompts';
 import { getNotificationRowDeclined, setNotificationRowDeclined } from '../services/firestore';
 import { notificationsRefused, turnOnNotifications } from '../services/notifications';
 import { isNotifNearbyEnabled } from '../services/proximity';
+import { askMustWait, noteAskAnswered } from '../services/todayAsks';
 import type { FirstSessionState } from './useTodayScreen/useFirstSessionGate';
 import { useNotificationsAllowed } from './useNotificationsAllowed';
 import { reportHandledError } from '../services/crashlytics';
@@ -54,6 +55,7 @@ export function useNotificationRow({ uid, firstSession, today, locationAllowed, 
   }, [uid, allowed, declined, key]);
 
   const decline = useCallback(() => {
+    noteAskAnswered(uid, 'notifications');
     setDeclined(true);
     writePrompt(key, true);
     if (uid) {
@@ -62,18 +64,20 @@ export function useNotificationRow({ uid, firstSession, today, locationAllowed, 
   }, [uid, key]);
 
   const accept = useCallback(() => {
+    noteAskAnswered(uid, 'notifications');
     turnOnNotifications()
       .then(on => {
         if (!on && notificationsRefused()) { decline(); }
       })
       .catch(err => reportHandledError('[useNotificationRow] turning on failed', err));
-  }, [decline]);
+  }, [uid, decline]);
 
   const { known, firstDay } = firstSession;
   const pastFirstDay = known && firstDay != null && firstDay < today;
   const off = allowed === false && (refused || declined === true);
   const show = Platform.OS === 'android' && !!uid && allowed === false && !refused && declined === false
-    && locationAllowed && hasPlaceTask && pastFirstDay && isNotifNearbyEnabled();
+    && locationAllowed && hasPlaceTask && pastFirstDay && isNotifNearbyEnabled()
+    && !askMustWait(uid, 'notifications', today);
 
   return useMemo(() => ({ row: show ? { accept, decline } : null, off }), [show, off, accept, decline]);
 }

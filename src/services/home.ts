@@ -9,6 +9,7 @@
  * against positions they already have.
  */
 
+import { useSyncExternalStore } from 'react';
 import { getDistanceMeters } from './maps';
 
 /**
@@ -29,14 +30,26 @@ export interface HomeLocation {
 
 /** Undefined until the user's saved home, or its absence, has been read. */
 let _home: HomeLocation | null | undefined;
+const listeners = new Set<() => void>();
 
 /** Feed in the user's home location (or null when unset / on sign-out). */
 export function setHomeLocation(home: HomeLocation | null): void {
   _home = home;
+  listeners.forEach(tell => tell());
 }
 
 export function getHomeLocation(): HomeLocation | null {
   return _home ?? null;
+}
+
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
+
+/** The home as it changes: null when there is none, undefined until it has been read (KAN-678). */
+export function useHome(): HomeLocation | null | undefined {
+  return useSyncExternalStore(subscribe, () => _home);
 }
 
 /** False until we have read whether there is a home (KAN-678). */

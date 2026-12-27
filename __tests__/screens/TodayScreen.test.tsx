@@ -101,6 +101,7 @@ jest.mock('../../src/hooks/useOffGridWelcomeBack', () => ({
 jest.mock('../../src/services/home', () => ({
   setHomeLocation: jest.fn(),
   distanceFromHome: jest.fn(() => null),
+  useHome: () => undefined,
 }));
 
 jest.mock('../../src/services/locationAccess', () => ({
