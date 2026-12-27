@@ -1228,16 +1228,18 @@ async function sweepMalls(lat: number, lng: number, radiusMeters: number): Promi
  * already fresh or recently came back empty, unlike the opportunistic
  * background path this function otherwise serves.
  *
- * Fire-and-forget from the caller's perspective — never throws.
+ * Never throws. True when the area is held as asked: already fresh, or
+ * fetched with places in the answer. False when offline, held back to Wi-Fi,
+ * failed, or empty (a town we do not hold yet).
  */
 export async function refreshHabitatCacheIfStale(
   lat: number,
   lng: number,
   poiTypes: string[],
   force = false,
-): Promise<void> {
+): Promise<boolean> {
   const mappableTypes = poiTypes.filter(isPrefetchable);
-  if (mappableTypes.length === 0) { return; }
+  if (mappableTypes.length === 0) { return true; }
 
   try {
     let isConnected: boolean | null = null;
@@ -1247,12 +1249,12 @@ export async function refreshHabitatCacheIfStale(
       isConnected = netState.isConnected;
       connectionType = netState.type;
     } catch { /* treat as unknown */ }
-    if (isConnected === false) { return; }
+    if (isConnected === false) { return false; }
     // KAN-366 — the user asked us to wait for Wi-Fi. An unknown connection
     // type (the fetch threw) is not treated as cellular: refusing to download
     // on a guess would quietly leave the cache empty for someone who never
     // asked for that.
-    if (_wifiOnlyDownloads && connectionType != null && connectionType !== 'wifi') { return; }
+    if (_wifiOnlyDownloads && connectionType != null && connectionType !== 'wifi') { return false; }
 
     const now = Date.now();
     let typesToFetch: string[];
@@ -1283,13 +1285,13 @@ export async function refreshHabitatCacheIfStale(
       );
       const freshTypes = new Set(freshRows.map(r => r.poi_type));
       const staleTypes = mappableTypes.filter(t => !freshTypes.has(t));
-      if (staleTypes.length === 0) { return; }
+      if (staleTypes.length === 0) { return true; }
 
       typesToFetch = staleTypes.filter(t => {
         const lastAttempt = _emptyResultAttempts.get(emptyResultAttemptKey(t, lat, lng));
         return lastAttempt == null || now - lastAttempt >= EMPTY_RESULT_RETRY_COOLDOWN_MS;
       });
-      if (typesToFetch.length === 0) { return; }
+      if (typesToFetch.length === 0) { return true; }
     }
 
     // KAN-366 — our API first, OSM second, mirroring the live chain. This used
@@ -1334,6 +1336,8 @@ export async function refreshHabitatCacheIfStale(
           brand:           place.brand,
           financialServiceKinds: place.financialServiceKinds,
           areaName:        place.areaName ?? search.areaName,
+          // Two shops of one name on two floors are two places (KAN-382).
+          floor:           place.floor ?? null,
           openMin:         place.openMin,
           closeMin:        place.closeMin,
         });
@@ -1343,8 +1347,10 @@ export async function refreshHabitatCacheIfStale(
 
     // Skip the full-table COUNT(*) when nothing was actually written.
     if (didUpsert) { enforceSizeBudget(); }
+    return didUpsert;
   } catch (err) {
     reportHandledError('[habitatCache] refreshHabitatCacheIfStale failed', err);
+    return false;
   }
 }
 

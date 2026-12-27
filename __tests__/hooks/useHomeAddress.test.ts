@@ -37,8 +37,10 @@ jest.mock('../../src/services/home', () => ({
 }));
 
 const mockRefreshHomeArea = jest.fn();
+const mockForgetHomeArea = jest.fn().mockResolvedValue(undefined);
 jest.mock('../../src/services/homeArea', () => ({
   refreshHomeArea: (...args: unknown[]) => mockRefreshHomeArea(...args),
+  forgetHomeArea: () => mockForgetHomeArea(),
 }));
 
 import { act, renderHook, waitFor } from '@testing-library/react-native';
@@ -48,6 +50,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockGetUser.mockResolvedValue(null);
   mockRefreshHomeArea.mockResolvedValue(undefined);
+  mockForgetHomeArea.mockResolvedValue(undefined);
 });
 
 describe('initial load', () => {
@@ -191,6 +194,7 @@ describe('clear', () => {
 
     expect(mockClearHome).toHaveBeenCalledWith('test-uid');
     expect(mockSetHomeLocation).toHaveBeenCalledWith(null);
+    expect(mockForgetHomeArea).toHaveBeenCalledTimes(1);
     expect(result.current.home).toBeNull();
     expect(result.current.query).toBe('');
     expect(result.current.saving).toBe(false);

@@ -449,7 +449,7 @@ jest.mock('../../src/services/maps', () => ({
 
 /** Shapes a searchNearbyPlaces answer the way the prefetch consumes it. */
 function nearbyAnswer(
-  results: Record<string, Array<{ placeId: string; name: string; lat: number; lng: number; sourceKind?: 'overture' | 'community' | 'manual' | 'multibanco' | 'legacy'; areaName?: string | null }>>,
+  results: Record<string, Array<{ placeId: string; name: string; lat: number; lng: number; sourceKind?: 'overture' | 'community' | 'manual' | 'multibanco' | 'legacy'; areaName?: string | null; floor?: string | null }>>,
   source: 'cloudflare' | 'osm' = 'cloudflare',
   areaName: string | null = null,
 ) {
@@ -1276,6 +1276,29 @@ describe('refreshHabitatCacheIfStale', () => {
     expect(countCalls).toHaveLength(0);
   });
 
+  it('keeps two shops of one name on two floors apart (KAN-678 review)', async () => {
+    const shop = { name: 'OAKBERRY', lat: 0, lng: 0 };
+    mockSearchNearbyPlaces.mockResolvedValue(nearbyAnswer({ cafe: [
+      { ...shop, placeId: 'node/1', floor: '-1' }, { ...shop, placeId: 'node/2', floor: '1' },
+    ] }, 'osm'));
+    await refreshHabitatCacheIfStale(ORIGIN.lat, ORIGIN.lng, ['cafe']);
+    expect(rows.map(r => r.floor).sort()).toEqual(['-1', '1']);
+  });
+
+  it('says whether the area is held: not offline, not empty, not failed (KAN-678)', async () => {
+    const ask = () => refreshHabitatCacheIfStale(ORIGIN.lat, ORIGIN.lng, ['atm'], true);
+    mockNetInfoFetch.mockResolvedValueOnce({ isConnected: false });
+    expect(await ask()).toBe(false);
+    mockSearchNearbyPlaces.mockResolvedValueOnce(nearbyAnswer({ atm: [] }, 'cloudflare'));
+    expect(await ask()).toBe(false);
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockSearchNearbyPlaces.mockRejectedValueOnce(new Error('down'));
+    expect(await ask()).toBe(false);
+    warnSpy.mockRestore();
+    mockSearchNearbyPlaces.mockResolvedValueOnce(nearbyAnswer({ atm: [{ placeId: 'node/1', name: 'ATM', lat: 0, lng: 0 }] }, 'osm'));
+    expect(await ask()).toBe(true);
+  });
+
   it('still runs enforceSizeBudget when at least one place was upserted', async () => {
     mockSearchNearbyPlaces.mockResolvedValue(
       nearbyAnswer({ atm: [{ placeId: 'node/1', name: 'New ATM', lat: 0, lng: 0 }] }, 'osm'),
@@ -1332,7 +1355,7 @@ describe('refreshHabitatCacheIfStale', () => {
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockDb.getAllSync.mockImplementationOnce(() => { throw new Error('disk full'); });
 
-    await expect(refreshHabitatCacheIfStale(ORIGIN.lat, ORIGIN.lng, ['atm'])).resolves.toBeUndefined();
+    await expect(refreshHabitatCacheIfStale(ORIGIN.lat, ORIGIN.lng, ['atm'])).resolves.toBe(false);
 
     expect(warnSpy).toHaveBeenCalledWith('[habitatCache] refreshHabitatCacheIfStale failed', expect.any(Error));
     warnSpy.mockRestore();

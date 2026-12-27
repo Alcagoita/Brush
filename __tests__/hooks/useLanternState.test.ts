@@ -524,6 +524,19 @@ describe('no home set (KAN-678)', () => {
     expect(result.current).toEqual({ kind: 'outside', cityName: 'Odivelas' });
   });
 
+  it('drops "home" once it is removed, even with no position at that moment', async () => {
+    mockGetHomeLocation.mockReturnValue(HOME);
+    mockDistanceFromHome.mockReturnValue(40);
+    const { result, rerender } = renderHook(({ at }: { at: typeof COORDS | null }) => useLanternState(null, at, true), { initialProps: { at: COORDS as typeof COORDS | null } });
+    await act(async () => {});
+    expect(result.current).toEqual({ kind: 'home' });
+    mockGetPositionLowAccuracy.mockReturnValue(new Promise(() => {}));
+    mockGetHomeLocation.mockReturnValue(null);
+    mockDistanceFromHome.mockReturnValue(null);
+    await act(async () => { rerender({ at: null }); });
+    expect(result.current).toEqual({ kind: 'locating' });
+  });
+
   it('claims no place while the area has no name', async () => {
     const { result } = renderHook(() => useLanternState(null, COORDS, true));
     await act(async () => {});

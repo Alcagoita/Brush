@@ -212,6 +212,8 @@ export function useLanternState(
   const locatingStartRef = useRef<number | null>(null);
   const isReal = state.kind !== 'locating';
   if (isReal) { resolvedOnceRef.current = true; lastRealRef.current = state; }
+  // A home just removed is not held either (KAN-678): "Around home" must go.
+  if (!homeSet && lastRealRef.current?.kind === 'home') { resolvedOnceRef.current = false; lastRealRef.current = null; }
   // Location off: the last area is not held, now or when it comes back.
   const lost = locationOff && !isReal;
   if (lost) { resolvedOnceRef.current = false; lastRealRef.current = null; }
