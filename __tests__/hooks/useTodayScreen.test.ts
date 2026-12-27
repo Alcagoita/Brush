@@ -671,9 +671,11 @@ describe('useTodayScreen — the phone\'s location goes off and comes back (KAN-
     expect(result.current.poiPlaces).toEqual({});
 
     mockRunProximitySearch.mockClear();
+    mockStartTracking.mockClear();
     mockLocationAllowed = true;
     await act(async () => { rerender({}); });
     expect(mockRunProximitySearch).toHaveBeenCalledTimes(1);
+    expect(mockStartTracking).toHaveBeenCalledTimes(1);
     expect(result.current.nearbyPlace).toEqual(SHOP);
   });
 

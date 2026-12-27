@@ -89,6 +89,8 @@ export function useProximityEngine(
   useEffect(() => { blindRef.current = blind; }, [blind]);
   /** A search was held back, or its answer thrown away, while blind. */
   const searchOwedRef = useRef(false);
+  /** Starts the tracking, or does nothing when it already runs. Null while none is wanted. */
+  const watchRef = useRef<(() => void) | null>(null);
 
   // Mirrors for the AppState handler below (empty-deps effect — can't close
   // over current values directly). KAN-285 follow-up: app foreground/resume
@@ -292,6 +294,7 @@ export function useProximityEngine(
       // retry into. The last resolved nearby state stays on screen.
       () => setLocationUnavailable(true),
     );
+    watchRef.current = watch;
     watch();
 
     // Off screen, geolocation decides: the location service carries on, the
@@ -302,6 +305,7 @@ export function useProximityEngine(
 
     return () => {
       appStateSub.remove();
+      watchRef.current = null;
       stopTracking();
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -319,6 +323,8 @@ export function useProximityEngine(
     }
     if (!searchOwedRef.current || !uid || !permissionGranted || !hasPOITasks) { return; }
     searchOwedRef.current = false;
+    // The location service cannot start while location is off, nor off screen.
+    if (AppState.currentState !== 'background') { watchRef.current?.(); }
     setHasCompletedScan(false);
     runProximitySearchOrReuseSnapshot(uid, latestTasksRef.current, onNearbyUpdate).catch(err => {
       reportHandledError('[useTodayScreen] search failed', err);

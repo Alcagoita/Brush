@@ -120,7 +120,10 @@ function toCoordinates(position: Location.LocationObject): Coordinates {
 
 function startWatcher(): void {
   const generation = ++_trackingGeneration;
-  Location.watchPositionAsync(watchOptions(), (position) => {
+  // Never Android's own "turn on location" question (KAN-641): a no to it brings
+  // the app back to the screen, which starts the watcher, which asks again. It
+  // comes only when the user taps to turn location on (locationAccess.ts).
+  Location.watchPositionAsync({ ...watchOptions(), mayShowUserSettingsDialog: false }, (position) => {
     currentLocationCallback?.(toCoordinates(position));
   }).then((sub) => {
     if (generation !== _trackingGeneration) {
@@ -230,7 +233,7 @@ function startService(): void {
     setServiceKey(key);
   }).catch(error => {
     reportHandledError('[geolocation] location service failed', error);
-    // Without it, still look while on screen. The watcher also reports location being off.
+    // Without it, still look while on screen.
     if (serviceKey === null && trackingWanted && onScreen) { stopWatcher(); startWatcher(); }
   });
 }
@@ -363,10 +366,12 @@ export function setTrackingBatterySaver(on: boolean): void {
  * One-shot current position query (high accuracy — GPS).
  * Resolves with the device's current coordinates or rejects with a GeoError.
  * Use only when GPS-level accuracy is required (e.g. turn-by-turn).
+ * `mayAsk`: Android may offer to turn location on. Only for something the user tapped.
  */
-export function getCurrentPosition(): Promise<Coordinates> {
+export function getCurrentPosition(mayAsk = true): Promise<Coordinates> {
   return Location.getCurrentPositionAsync({
     accuracy: Location.Accuracy.High,
+    mayShowUserSettingsDialog: mayAsk,
   }).then((position) => ({
     lat:       position.coords.latitude,
     lng:       position.coords.longitude,
@@ -397,7 +402,7 @@ export async function getCurrentPositionIfPermitted(timeoutMs = 8_000): Promise<
         resolve(null);
       }, timeoutMs);
       // No position now is an answer; the watcher reports what is broken.
-      getCurrentPosition().then(finish).catch(() => finish(null));
+      getCurrentPosition(false).then(finish).catch(() => finish(null));
     });
   } catch (err) {
     reportHandledError('[geolocation] one-off position failed', err);

@@ -49,6 +49,8 @@ describe('getPositionLowAccuracy — GPS fallback', () => {
     mockGetCurrentPositionAsync.mockResolvedValue(makePosition(38.7, -9.1));
     const result = await getCurrentPositionIfPermitted(8_000);
     expect(result?.lat).toBe(38.7);
+    // Nobody asked for it, so Android does not offer to turn location on.
+    expect(mockGetCurrentPositionAsync.mock.calls[0][0].mayShowUserSettingsDialog).toBe(false);
     expect(jest.getTimerCount()).toBe(0);
     jest.useRealTimers();
   });
@@ -108,7 +110,7 @@ describe('battery saver watcher', () => {
     await Promise.resolve();
 
     setTrackingBatterySaver(true);
-    expect(lastOptions()).toEqual({ accuracy: Accuracy.Low, distanceInterval: 200, timeInterval: 60_000 });
+    expect(lastOptions()).toEqual({ accuracy: Accuracy.Low, distanceInterval: 200, timeInterval: 60_000, mayShowUserSettingsDialog: false });
     await Promise.resolve();
 
     setTrackingBatterySaver(false);
