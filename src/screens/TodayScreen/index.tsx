@@ -64,6 +64,7 @@ import { useOutingDay } from '../../hooks/useOutingDay';
 import { useTripOffer } from '../../hooks/useTripOffer';
 import { useClusterRow } from '../../hooks/useClusterRow';
 import { useNotificationRow } from '../../hooks/useNotificationRow';
+import { useHomeQuestion } from '../../hooks/useHomeQuestion';
 import { useLocationRow } from '../../hooks/useLocationRow';
 import { openLocationSettings } from '../../services/locationAccess';
 import ClusterRow from '../../components/ClusterRow';
@@ -75,6 +76,7 @@ import { sharedInboxRow } from '../../services/sharedInboxRow';
 import { useUnplannedDay } from '../../hooks/useUnplannedDay';
 import { useTripTaskCleanup } from '../../hooks/useTripTaskCleanup';
 import { distanceFromHome } from '../../services/home';
+import { getCurrentDialog, showDialog } from '../../services/dialog';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
 import { useFavouriteCallStore } from '../../store/favouriteCallStore';
 import FavouriteNearSheet from '../../components/FavouriteNearSheet';
@@ -373,13 +375,26 @@ export default function TodayScreen() {
     setFavouriteSheetKey(favouriteCallKey);
   }, [favouriteCallKey]);
   const onLanternPress = useCallback(() => {
-    // Unset's pill points at the home-address flow; in every other state the
-    // whole light opens Places (KAN-304, KAN-508).
-    if (lanternShown.kind === 'unset') { navigation.navigate('HomeAddress'); return; }
     onLanternTap();
     logTap('places_open', { via: lanternCallOn ? 'lantern_call' : 'lantern' });
     navigation.navigate('Places');
-  }, [lanternShown.kind, navigation, onLanternTap, lanternCallOn]);
+  }, [navigation, onLanternTap, lanternCallOn]);
+  // KAN-678 — "Where's home?" takes turns with the area until it is answered.
+  // Never over a favourite close by or what I owe the user about this area
+  // (that line also names Google Maps, so it must stay).
+  const { ask: homeUnanswered, decline: declineHome } = useHomeQuestion(uid);
+  const canAskHome = homeUnanswered && lanternShown.kind === 'outside' && !areaNotice && !lanternCallOn;
+  const askHome = useCallback(() => {
+    if (getCurrentDialog()) { return; }
+    showDialog({
+      title: COPY.home.askTitle,
+      body: COPY.home.askBody,
+      actions: [
+        { label: COPY.home.askYes, kind: 'primary', onPress: () => navigation.navigate('HomeAddress') },
+        { label: COPY.home.askNo, onPress: declineHome },
+      ],
+    });
+  }, [navigation, declineHome]);
   // KAN-656 — Android sends nothing until the user has said yes.
   const { row: notificationRow, off: notificationsOff } = useNotificationRow({
     uid,
@@ -922,6 +937,7 @@ export default function TodayScreen() {
             callName={lanternCall?.name ?? null}
             onCallPress={openFavouriteSheet}
             onPress={onLanternPress}
+            onAskHome={canAskHome ? askHome : undefined}
             restStyle={captionStyle}
             collapsedStyle={collapsedStyle}
             collapsed={collapsed}

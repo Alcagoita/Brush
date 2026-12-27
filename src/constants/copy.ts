@@ -734,14 +734,19 @@ const en = {
     savingA11y: 'Saving',
     cancel: 'Cancel',
     settingsRowLabel: 'Home',
-    settingsRowEmptySublabel: 'Not set',
+    /** KAN-678 — the pop-up behind the Lantern's "Where's home?". */
+    askTitle: "Where's home?",
+    askBody: "I'll help you around there, even with no signal. Without it, I just show the area you're in.",
+    askYes: 'Add home',
+    askNo: 'No need',
+    settingsRowEmptySublabel: "Tell me where, and I'll help you around home, even with no signal.",
     screenTitle: 'Home',
     searchPlaceholder: 'Search for your address…',
-    note: "So I know my way around your neighborhood. Saved to your account — only you can see it.",
+    note: 'Around home, I can help you even with no signal. I keep the places there ready. Your address is saved to your account, and only you can see it.',
     changeButton: 'Change',
     clearButton: 'Clear',
     clearConfirmTitle: 'Clear home address?',
-    clearConfirmBody: "I'll stop using it to know my way around your neighborhood.",
+    clearConfirmBody: "I'll stop keeping the places around it ready for when there's no signal.",
     clearConfirmAction: 'Clear',
     clearCancelAction: 'Keep it',
     saveErrorToast: "Couldn't save — check your connection and try again.",
@@ -754,10 +759,10 @@ const en = {
     home: 'Around home',
     /** Outside state when no area or city is known — says nothing about where the user is, never a guessed place name (KAN-569). */
     outside: 'Out and about',
-    /** No-home-set state label — the question the pill answers. */
+    /** KAN-678 — takes turns with the area until there is an answer. */
     whereIsHome: "Where's home?",
-    /** No-home-set pill — the answer to the question above. */
     tellMe: 'Tell me',
+    whereIsHomeA11y: 'Tell me where home is',
     /** Held state while waiting for the first position fix. Same word-budget as a place name. */
     lookingAround: 'Looking around…',
     /** The fix never arrived (past the ceiling). First-person, no claimed cause. */
@@ -796,8 +801,6 @@ const en = {
     placesPillA11y: (label: string) => `${label}. See the places I know.`,
     /** KAN-595 — a live day out; the word alone is the day's place. */
     dayOutA11y: (place: string) => `${place}. Your day out. See the places I know.`,
-    /** Pill a11y for the unset state. */
-    setHomePillA11y: 'Tell me where home is',
   },
 
   // ─── Cluster row — Today's quiet row when Nearby is silent (KAN-504) ─────────
@@ -824,7 +827,7 @@ const en = {
   places: {
     screenTitle: 'Places I know',
     /** KAN-508 — the Settings and Profile rows into this screen. */
-    rowSublabel: 'Your favourites and your trips.',
+    rowSublabel: 'Your home, your favourites and your trips.',
     backA11y: 'Back',
     // Tabs
     tabPlaces: 'Places',
@@ -2347,14 +2350,19 @@ const ptPT: typeof en = {
     savingA11y: 'A guardar',
     cancel: 'Cancelar',
     settingsRowLabel: 'Casa',
-    settingsRowEmptySublabel: 'Não definida',
+    /** KAN-678 — the pop-up behind the Lantern's "Where's home?". */
+    askTitle: 'Onde é casa?',
+    askBody: 'Ajudo-te por lá, mesmo sem rede. Sem isso, mostro só a zona em que estás.',
+    askYes: 'Indicar a morada',
+    askNo: 'Não é preciso',
+    settingsRowEmptySublabel: 'Diz-me onde é e ajudo-te perto de casa, mesmo sem rede.',
     screenTitle: 'Casa',
     searchPlaceholder: 'Procura a tua morada…',
-    note: 'Para eu saber orientar-me pelo teu bairro. Guardado na tua conta — só tu podes ver.',
+    note: 'Perto de casa, posso ajudar-te mesmo sem rede. Tenho os sítios de lá à mão. A tua morada fica guardada na tua conta e só tu a podes ver.',
     changeButton: 'Alterar',
     clearButton: 'Limpar',
     clearConfirmTitle: 'Limpar morada de casa?',
-    clearConfirmBody: 'Vou deixar de a usar para me orientar pelo teu bairro.',
+    clearConfirmBody: 'Deixo de ter os sítios à volta à mão para quando não há rede.',
     clearConfirmAction: 'Limpar',
     clearCancelAction: 'Manter',
     saveErrorToast: 'Não consegui guardar — verifica a tua ligação e tenta outra vez.',
@@ -2365,8 +2373,10 @@ const ptPT: typeof en = {
   lantern: {
     home: 'À volta de casa',
     outside: 'Por aí',
+    /** KAN-678 — takes turns with the area until there is an answer. */
     whereIsHome: 'Onde é casa?',
     tellMe: 'Diz-me',
+    whereIsHomeA11y: 'Diz-me onde é casa',
     lookingAround: 'À procura…',
     cantFindYou: 'Não te encontro',
     buildingArea: 'Ainda estou a conhecer esta zona — em breve sei mais.',
@@ -2384,7 +2394,6 @@ const ptPT: typeof en = {
     favouriteLineA11y: (name: string) => `${name} fica aqui perto. Um dos teus favoritos. Abrir.`,
     placesPillA11y: (label: string) => `${label}. Vê os sítios que conheço.`,
     dayOutA11y: (place: string) => `${place}. O teu dia fora. Vê os sítios que conheço.`,
-    setHomePillA11y: 'Diz-me onde é casa',
   },
 
   clusterRow: {
@@ -2402,7 +2411,7 @@ const ptPT: typeof en = {
   // ─── Places — ecrã atrás do botão da Lanterna (KAN-304) ──────────────────────
   places: {
     screenTitle: 'Sítios que conheço',
-    rowSublabel: 'Os teus favoritos e as tuas viagens.',
+    rowSublabel: 'A tua casa, os teus favoritos e as tuas viagens.',
     backA11y: 'Voltar',
     tabPlaces: 'Sítios',
     tabTrips: 'Viagens',

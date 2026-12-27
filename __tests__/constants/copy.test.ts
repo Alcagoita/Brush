@@ -511,10 +511,10 @@ describe('KAN-508 copy — the light as the door to Places I know', () => {
 
   it('has the hint and the row sublabel in both languages, never naming the Lantern', () => {
     expect(COPY.lantern.firstDaysHint).toBe('Tap the light to see the places I know.');
-    expect(COPY.places.rowSublabel).toBe('Your favourites and your trips.');
+    expect(COPY.places.rowSublabel).toBe('Your home, your favourites and your trips.');
     setCopyLanguage('pt-PT');
     expect(COPY.lantern.firstDaysHint).toBe('Toca na luz para veres os sítios que conheço.');
-    expect(COPY.places.rowSublabel).toBe('Os teus favoritos e as tuas viagens.');
+    expect(COPY.places.rowSublabel).toBe('A tua casa, os teus favoritos e as tuas viagens.');
     expect(COPY.lantern.firstDaysHint.toLowerCase()).not.toMatch(/lanterna/);
     setCopyLanguage('en');
     expect(COPY.lantern.firstDaysHint.toLowerCase()).not.toMatch(/lantern/);

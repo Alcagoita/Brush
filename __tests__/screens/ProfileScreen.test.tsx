@@ -519,7 +519,7 @@ describe('ProfileScreen — off-grid entry row (KAN-246)', () => {
 
   it('has Places I know right after it, saying what is inside, and opens it (KAN-508)', async () => {
     await renderScreen();
-    expect(screen.getByText('Your favourites and your trips.')).toBeTruthy();
+    expect(screen.getByText('Your home, your favourites and your trips.')).toBeTruthy();
     const json = JSON.stringify(screen.toJSON());
     expect(json.indexOf('Places I know')).toBeGreaterThan(json.indexOf('Going off-grid?'));
     fireEvent.press(screen.getByLabelText('Places I know'));

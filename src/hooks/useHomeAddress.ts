@@ -14,6 +14,7 @@ import type { PlaceAutocompleteSuggestion } from '../services/maps';
 import { getUser, setHome, clearHome } from '../services/firestore';
 import { setHomeLocation } from '../services/home';
 import type { HomeLocation } from '../services/home';
+import { forgetHomeArea, refreshHomeArea } from '../services/homeArea';
 import { COPY } from '../constants/copy';
 import { reportHandledError } from '../services/crashlytics';
 
@@ -87,6 +88,8 @@ export function useHomeAddress(): HomeAddressState {
       await setHome(uid, next);
       setHomeState(next);
       setHomeLocation(next);
+      // Not awaited: the address is saved either way, and the next start tries again.
+      refreshHomeArea(next, true).catch(err => reportHandledError('[useHomeAddress] home places failed', err));
       return true;
     } catch (err) {
       reportHandledError('[useHomeAddress] save failed', err);
@@ -105,6 +108,7 @@ export function useHomeAddress(): HomeAddressState {
       await clearHome(uid);
       setHomeState(null);
       setHomeLocation(null);
+      forgetHomeArea().catch(err => reportHandledError('[useHomeAddress] forgetting home area failed', err));
       setQuery('');
     } catch (err) {
       reportHandledError('[useHomeAddress] clear failed', err);

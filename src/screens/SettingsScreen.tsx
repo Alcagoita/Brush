@@ -641,7 +641,7 @@ export default function SettingsScreen() {
             label={COPY.home.settingsRowLabel}
             sublabel={homeAddress ?? COPY.home.settingsRowEmptySublabel}
             onPress={() => navigation.navigate('HomeAddress')}
-            accessibilityLabel={COPY.home.settingsRowLabel}
+            accessibilityLabel={`${COPY.home.settingsRowLabel}. ${homeAddress ?? COPY.home.settingsRowEmptySublabel}`}
           />
           {/* KAN-508 — a permanent door into Places I know, beside the first place it knows. */}
           <SettingsRow

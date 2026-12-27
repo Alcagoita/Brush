@@ -222,8 +222,16 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           // review fix).
           setActiveTrips(bootData.trips);
           setProximityMallSnapshot(bootData.mallSnapshot);
-          setHomeLocation(bootData.userData?.home ?? null);
-          if (bootData.userData) { useOwnPhotoStore.getState().seed(uid, bootData.userData.photoURL); }
+          if (bootData.userData) {
+            setHomeLocation(bootData.userData.home ?? null);
+            useOwnPhotoStore.getState().seed(uid, bootData.userData.photoURL);
+          } else {
+            // The splash could not read the user: the phone's copy knows the home
+            // (KAN-678). Until something does, no saved place is dropped.
+            getSavedUser(uid)
+              .then(saved => { if (!isStale()) { setHomeLocation(saved?.home ?? null); } })
+              .catch(() => {}); // no saved copy is an answer
+          }
           updateNotifNearbyEnabled(bootData.userPrefs.notif_nearby_enabled ?? true);
           updateProximityPoiPreferences(bootData.poiPrefsMap);
           setIsLoading(false);

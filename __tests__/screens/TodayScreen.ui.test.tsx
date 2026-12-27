@@ -70,6 +70,9 @@ jest.mock('../../src/services/highAccuracy', () => ({
 // KAN-656 — the row's own conditions are tested with its hook.
 let mockNotificationRow: { accept: jest.Mock; decline: jest.Mock } | null = null;
 let mockLocationRow: { turnOn: jest.Mock; hide: jest.Mock } | null = null;
+let mockAskHome = false;
+const mockDeclineHome = jest.fn();
+jest.mock('../../src/hooks/useHomeQuestion', () => ({ useHomeQuestion: () => ({ ask: mockAskHome, decline: mockDeclineHome }) }));
 jest.mock('../../src/hooks/useLocationRow', () => ({ useLocationRow: () => ({ row: mockLocationRow, off: false }) }));
 jest.mock('../../src/hooks/useNotificationRow', () => ({
   useNotificationRow: () => ({ row: mockNotificationRow, off: false }),
@@ -153,7 +156,8 @@ jest.mock('../../src/components/Header',                () => () => null);
 // KAN-415 AC 7 records what the Lantern is given.
 const mockLanternProps: Record<string, unknown>[] = [];
 jest.mock('../../src/components/Lantern', () => (props: Record<string, unknown>) => { mockLanternProps.push(props); return null; });
-let mockLanternState: Record<string, unknown> = { kind: 'unset' };
+let mockAreaNotice: string | null = null;
+let mockLanternState: Record<string, unknown> = { kind: 'locating' };
 jest.mock('../../src/hooks/useLanternState', () => ({ useLanternState: () => mockLanternState }));
 // KAN-508 — the first-days hint, driven per test.
 const mockOnLanternTap = jest.fn();
@@ -172,7 +176,7 @@ jest.mock('../../src/services/analytics', () => ({ logTap: (...args: unknown[]) 
 // Same reason as the line above: this hook reads proximity.ts, which pulls
 // notifee into a graph this UI test deliberately keeps lean (KAN-349).
 jest.mock('../../src/hooks/useAreaCoverageNotice', () => ({
-  useAreaCoverageNotice: () => ({ notice: null, recheck: jest.fn() }),
+  useAreaCoverageNotice: () => ({ notice: mockAreaNotice, recheck: jest.fn() }),
 }));
 jest.mock('../../src/components/NearbyCard', () => {
   const { createElement } = require('react');
@@ -240,6 +244,7 @@ jest.mock('../../src/services/habitatCache', () => ({
 
 // ─── Import (after mocks) ─────────────────────────────────────────────────────
 
+import { dismissDialog, getCurrentDialog } from '../../src/services/dialog';
 import TodayScreen from '../../src/screens/TodayScreen';
 import { useNewTaskSheetStore } from '../../src/store/newTaskSheetStore';
 
@@ -251,9 +256,11 @@ beforeEach(() => {
   mockRefreshProximity.mockResolvedValue(true);
   mockHookReturn = { ...DEFAULT_HOOK_RETURN };
   mockOutingDay = EMPTY_DAY;
-  mockLanternState = { kind: 'unset' };
+  mockLanternState = { kind: 'locating' };
   mockHintShow = false;
   mockNotificationRow = null;
+  mockAskHome = false;
+  mockAreaNotice = null;
 });
 
 describe('TodayScreen UI — KAN-656 the notifications row', () => {
@@ -283,6 +290,45 @@ describe('TodayScreen UI — KAN-656 the notifications row', () => {
     expect(mockNotificationRow.decline).not.toHaveBeenCalled();
     fireEvent.press(screen.getByTestId('notification-row-dismiss'));
     expect(mockNotificationRow.decline).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TodayScreen UI — KAN-678 "Where\'s home?" in the Lantern', () => {
+  const lantern = () => mockLanternProps[mockLanternProps.length - 1] as { onAskHome?: () => void };
+  beforeEach(() => {
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false };
+    mockLanternState = { kind: 'outside', cityName: 'Porto' };
+    mockAskHome = true;
+    while (getCurrentDialog()) { dismissDialog(); }
+  });
+
+  it('explains it in a pop-up: yes opens the address search, no is for good', () => {
+    render(<TodayScreen />);
+    act(() => { lantern().onAskHome!(); lantern().onAskHome!(); });
+    const [yes, no] = getCurrentDialog()!.actions;
+    expect([yes.label, no.label]).toEqual(['Add home', 'No need']);
+    yes.onPress!();
+    expect(mockNavigate).toHaveBeenCalledWith('HomeAddress');
+    expect(mockDeclineHome).not.toHaveBeenCalled();
+    no.onPress!();
+    expect(mockDeclineHome).toHaveBeenCalledTimes(1);
+    // A double tap opened one pop-up.
+    dismissDialog();
+    expect(getCurrentDialog()).toBeNull();
+  });
+
+  it.each<[string, () => void]>([
+    ['once answered', () => { mockAskHome = false; }],
+    ['in a centre', () => { mockLanternState = { kind: 'mall', name: 'Colombo' }; }],
+    ['while looking for the user', () => { mockLanternState = { kind: 'locating' }; }],
+    ['over what the app owes about this area', () => { mockAreaNotice = 'nearestOnly'; }],
+    ['over a favourite close by', () => { mockCalls = { favourite: { poiType: 'cafe', name: 'Starbucks', key: 'k' } }; }],
+  ])('does not ask %s', (_when, set) => {
+    const before = mockCalls;
+    set();
+    render(<TodayScreen />);
+    expect(lantern().onAskHome).toBeUndefined();
+    mockCalls = before;
   });
 });
 
@@ -791,13 +837,6 @@ describe('TodayScreen UI — KAN-508 the light opens Places I know', () => {
     expect(mockNavigate).toHaveBeenCalledWith('Places');
     expect(mockLogTap).toHaveBeenCalledWith('places_open', { via: 'lantern' });
     expect(mockOnLanternTap).toHaveBeenCalledTimes(1);
-  });
-
-  it('still sends unset to the home question, not Places', () => {
-    render(<TodayScreen />);
-    act(() => lastLantern().onPress());
-    expect(mockNavigate).toHaveBeenCalledWith('HomeAddress');
-    expect(mockLogTap).not.toHaveBeenCalled();
   });
 
   it('gives the Lantern the hint when it is owed and the light has a place', () => {

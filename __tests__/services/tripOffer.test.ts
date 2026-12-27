@@ -120,7 +120,7 @@ describe('the gates', () => {
     expect(stepTripOffer(base(over as Partial<TripOfferInput>))).toEqual({ note: base().memory.note, show: false });
   });
 
-  it.each(['mall', 'trip', 'home', 'locating', 'unavailable', 'unset'] as const)(
+  it.each(['mall', 'trip', 'home', 'locating', 'unavailable'] as const)(
     'never in the %s state, however far',
     lantern => { expect(stepTripOffer(base({ lantern, homeDistanceM: 300_000 })).show).toBe(false); },
   );

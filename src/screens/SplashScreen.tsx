@@ -52,11 +52,11 @@ import {
 } from '../services/firestore';
 import { getRequests } from '../services/friends';
 import { useOwnPhotoStore } from '../store/ownPhotoStore';
-import { checkAndRunTripPreRefresh, getAreaDownloadPoiTypes } from '../services/tripDownload';
-import { deleteExpiredTripPlaces, refreshHabitatCacheIfStale } from '../services/habitatCache';
+import { checkAndRunTripPreRefresh } from '../services/tripDownload';
+import { deleteExpiredTripPlaces } from '../services/habitatCache';
+import { refreshHomeArea } from '../services/homeArea';
 import { getMallSnapshot } from '../services/mallSnapshots';
 import { setHomeLocation } from '../services/home';
-import { CLUSTER_LEISURE_TYPES } from '../types';
 import { lightPalette } from '../theme/tokens';
 import { reportHandledError } from '../services/crashlytics';
 
@@ -433,7 +433,8 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         const requests = requestsResult.status === 'fulfilled' ? requestsResult.value : [];
         const trips = tripsResult.status === 'fulfilled' ? tripsResult.value : [];
         const mallSnapshot = mallSnapshotResult.status === 'fulfilled' ? mallSnapshotResult.value : null;
-        setHomeLocation(userData?.home ?? null);
+        // A failed read says nothing about home.
+        if (userDataResult.status === 'fulfilled') { setHomeLocation(userData?.home ?? null); }
         if (userData) { useOwnPhotoStore.getState().seed(uid, userData.photoURL); }
 
         // Today already read its own list when the splash left early.
@@ -464,10 +465,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         // opportunistic habitat pool — same "non-fatal, best effort, once per
         // boot" shape as the trip pre-refresh above. No-ops when unset.
         if (userData?.home) {
-          const prefetchTypes = [...new Set([
-            ...getAreaDownloadPoiTypes(), ...CLUSTER_LEISURE_TYPES,
-          ])];
-          refreshHabitatCacheIfStale(userData.home.lat, userData.home.lng, prefetchTypes)
+          refreshHomeArea(userData.home)
             .catch(err => reportHandledError('[SplashScreen] home habitat prefetch failed (non-critical)', err));
         }
       })

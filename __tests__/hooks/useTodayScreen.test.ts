@@ -429,6 +429,28 @@ describe('useTodayScreen — one-shot fetch', () => {
 
     expect(result.current.tasks.map(task => task.id)).toEqual(['undated', 'today']);
   });
+
+  it('takes home from the phone when the splash could not read the user (KAN-678)', async () => {
+    const boot = {
+      ownerUid: UID, tasks: [], customCategories: [], totalPoints: 0, requests: [],
+      trips: [], mallSnapshot: null, userData: null, userPrefs: {}, poiPrefsMap: {},
+    };
+    const home = { address: 'Home', lat: 38.72, lng: -9.14 };
+    mockBootData = boot;
+    mockGetSavedUser.mockResolvedValue({ uid: UID, home });
+    const first = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    expect(mockSetHomeLocation).toHaveBeenCalledWith(home);
+    first.unmount();
+
+    // Nothing on the phone either: still unknown, so nothing says "no home".
+    mockSetHomeLocation.mockClear();
+    mockBootData = boot;
+    mockGetSavedUser.mockRejectedValue(new Error('not on the phone'));
+    renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    expect(mockSetHomeLocation).not.toHaveBeenCalled();
+  });
 });
 
 describe('useTodayScreen — the phone\'s copy first (KAN-611)', () => {

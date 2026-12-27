@@ -51,6 +51,11 @@ jest.mock('../../src/services/mallSnapshots', () => ({
   getMallSnapshot: (...args: unknown[]) => mockGetMallSnapshot(...args),
 }));
 
+jest.mock('expo-sqlite/kv-store', () => ({
+  __esModule: true,
+  default: { getItem: jest.fn(async () => null), setItem: jest.fn(async () => {}) },
+}));
+
 const mockSetHomeLocation = jest.fn();
 jest.mock('../../src/services/home', () => ({
   setHomeLocation: (...args: unknown[]) => mockSetHomeLocation(...args),
