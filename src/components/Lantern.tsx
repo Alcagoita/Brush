@@ -11,6 +11,10 @@
  * Places I know; only that group, never the whole zone, so the list under the
  * overlay still scrolls and takes taps.
  *
+ * KAN-678 — while there is no home and no answer about one, the rest layout
+ * takes turns: the area for longer, then "Where's home?" with its "Tell me"
+ * pill. The zone's height is fixed, so nothing below moves.
+ *
  * ── Division of labour (non-negotiable) ──
  * The WORD carries the information; the LIGHT carries the feeling. The label is
  * always present and always legible on the background — never inside the lit
@@ -34,6 +38,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   Animated,
+  AppState,
   Easing,
   Pressable,
   StyleSheet,
@@ -77,6 +82,11 @@ const BREATHE_LIT = { low: 0.14, high: 0.24 };
 const BREATHE_NEUTRAL = { low: 0.07, high: 0.13 };
 const BREATHE_SCALE = 1.18;
 
+// ── KAN-678 — the turns: the area long enough to read as the normal state ──
+export const AREA_TURN_MS = 8000;
+export const HOME_TURN_MS = 5000;
+export const TURN_FADE_MS = 250;
+
 type IconCmp = (props: IconProps) => React.JSX.Element;
 
 interface Visual {
@@ -84,6 +94,8 @@ interface Visual {
   haloToken: string;
   iconColor: string;
   label: string;
+  /** Only the home question has one. Part of the light's one tap target. */
+  pillLabel?: string;
   /** KAN-569 — an area name can be long (a union of parishes): its rest label steps down in size. */
   fitLabel?: boolean;
   a11y: string;
@@ -95,7 +107,7 @@ interface Visual {
 /** Maps a shown Lantern state to its icon, halo tint, label and a11y. Every
  *  kind renders (the Lantern is never empty); `locating`/`unavailable`
  *  share a neutral halo, differing only in the word. */
-function getVisual(state: LanternShown, palette: Palette): Visual {
+function getVisual(state: LanternShown | { kind: 'askHome' }, palette: Palette): Visual {
   const lit = {
     baseOpacity: HALO_OPACITY_LIT,
     breathe: BREATHE_LIT,
@@ -138,6 +150,12 @@ function getVisual(state: LanternShown, palette: Palette): Visual {
         Icon: SuitcaseIcon, haloToken: palette.haloPlace, iconColor: palette.text,
         label: state.destination, a11y: COPY.lantern.placesPillA11y(state.destination),
         ...lit,
+      };
+    case 'askHome':
+      return {
+        ...neutral,
+        label: COPY.lantern.whereIsHome, pillLabel: COPY.lantern.tellMe,
+        a11y: COPY.lantern.whereIsHomeA11y,
       };
     case 'locating':
       return {
@@ -235,6 +253,47 @@ function LightButton({
 }
 
 /**
+ * KAN-678 — whether it is the home question's turn, and the fade between turns.
+ * The area always goes first, and is what shows whenever there is no question.
+ */
+function useHomeTurn(enabled: boolean, reduceMotion: boolean): { asking: boolean; opacity: Animated.Value } {
+  const opacity = useRef(new Animated.Value(1)).current;
+  const [asking, setAsking] = useState(false);
+
+  useEffect(() => {
+    if (!enabled) { return; }
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    const wait = (showing: boolean) => {
+      timer = setTimeout(() => {
+        // Nobody is looking: the turn waits.
+        if (AppState.currentState === 'background') { wait(showing); return; }
+        const swap = () => {
+          if (stopped) { return; }
+          setAsking(!showing);
+          if (!reduceMotion) {
+            Animated.timing(opacity, { toValue: 1, duration: TURN_FADE_MS, useNativeDriver: true }).start();
+          }
+          wait(!showing);
+        };
+        if (reduceMotion) { swap(); return; }
+        Animated.timing(opacity, { toValue: 0, duration: TURN_FADE_MS, useNativeDriver: true }).start(swap);
+      }, showing ? HOME_TURN_MS : AREA_TURN_MS);
+    };
+    wait(false);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      opacity.stopAnimation();
+      opacity.setValue(1);
+      setAsking(false);
+    };
+  }, [enabled, reduceMotion, opacity]);
+
+  return { asking: enabled && asking, opacity };
+}
+
+/**
  * Rest-label size for a name of this length: the full 32.4 for a short name,
  * then two steps down to a 22 floor (KAN-569). A long word steps it down too,
  * so no word is split across two lines (KAN-619).
@@ -262,6 +321,8 @@ export interface LanternProps {
   state: LanternShown;
   /** Press handler: the whole light (→ Places, KAN-508). */
   onPress?: () => void;
+  /** KAN-678 — set while the home question may take turns with the area: opens its pop-up. */
+  onAskHome?: () => void;
   /** Reanimated opacity style visible at rest (TodayScreen's captionStyle). */
   restStyle?: AnimatedStyle<ViewStyle>;
   /** Reanimated opacity style visible when collapsed (TodayScreen's collapsedStyle). */
@@ -288,7 +349,7 @@ export interface LanternProps {
 }
 
 export default function Lantern({
-  state, notice = null, callName = null, onCallPress, onPress, restStyle, collapsedStyle, collapsed = false,
+  state, notice = null, callName = null, onCallPress, onPress, onAskHome, restStyle, collapsedStyle, collapsed = false,
   reduceMotionOverride,
 }: LanternProps) {
   const { palette } = useTheme();
@@ -310,7 +371,10 @@ export default function Lantern({
     return () => sub.remove();
   }, [reduceMotionOverride]);
 
+  // Scrolled down, the small row keeps the area: it has no room for the pill.
+  const { asking, opacity: turnOpacity } = useHomeTurn(onAskHome != null && !collapsed, reduceMotion);
   const v = getVisual(state, palette);
+  const rest = asking ? getVisual({ kind: 'askHome' }, palette) : v;
 
   // KAN-509 — a call needs the place it names; without one it is no call.
   const call = isLanternCall(notice) && callName ? notice : null;
@@ -329,7 +393,7 @@ export default function Lantern({
           : notice === 'closedNear' ? COPY.lantern.closedNear
             : null;
 
-  const restSize = v.fitLabel ? restLabelSize(v.label) : null;
+  const restSize = rest.fitLabel ? restLabelSize(rest.label) : null;
   const restLabelFit = restSize == null ? null
     : { fontSize: restSize, letterSpacing: -0.025 * restSize, lineHeight: Math.round(restSize * 1.05) };
 
@@ -367,31 +431,43 @@ export default function Lantern({
   const restHalo = (
     <View>
       <Halo
-        token={v.haloToken} iconColor={v.iconColor} Icon={v.Icon}
+        token={rest.haloToken} iconColor={rest.iconColor} Icon={rest.Icon}
         size={HALO_EXPANDED} iconSize={ICON_EXPANDED}
-        baseOpacity={v.baseOpacity} breathe={v.breathe} cycleMs={v.cycleMs} reduceMotion={reduceMotion}
+        baseOpacity={rest.baseOpacity} breathe={rest.breathe} cycleMs={rest.cycleMs} reduceMotion={reduceMotion}
       />
       {dot('lantern-dot')}
     </View>
   );
   const restLabel = (
-    <Text testID="lantern-name" style={[styles.restLabel, themedStyles.restLabel, restLabelFit]} {...nameLineProps(v.label)}>
-      {v.label}
+    <Text testID="lantern-name" style={[styles.restLabel, themedStyles.restLabel, restLabelFit]} {...nameLineProps(rest.label)}>
+      {rest.label}
     </Text>
   );
 
   // ── Rest layout — centred column ──
   const restContent = (
-    <>
-      <LightButton testID="lantern-light" onPress={onPress} a11yLabel={a11y} reduceMotion={reduceMotion} style={styles.restGroup}>
+    <Animated.View style={[styles.restTurn, { opacity: turnOpacity }]} pointerEvents="box-none">
+      <LightButton
+        testID="lantern-light"
+        onPress={asking ? onAskHome : onPress}
+        a11yLabel={asking ? rest.a11y : a11y}
+        reduceMotion={reduceMotion}
+        style={styles.restGroup}>
         {restHalo}
         <View style={styles.restLabelRow}>
           {restLabel}
-          <ChevronRightIcon color={palette.faint} size={restChevron} strokeWidth={2} />
+          {rest.pillLabel == null && <ChevronRightIcon color={palette.faint} size={restChevron} strokeWidth={2} />}
         </View>
+        {rest.pillLabel != null && (
+          <View testID="lantern-pill" style={[styles.pill, { backgroundColor: palette.nearTint2, borderColor: palette.nearBorder }]}>
+            <Text style={[styles.pillText, { color: palette.nearText }]}>{rest.pillLabel}</Text>
+            <ChevronRightIcon color={palette.nearText} size={11} strokeWidth={2.4} />
+          </View>
+        )}
       </LightButton>
-      {noticeView}
-    </>
+      {/* The pill takes the line's place; the line is back with the area. */}
+      {asking ? null : noticeView}
+    </Animated.View>
   );
 
   const collapsedHalo = (
@@ -449,6 +525,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  restTurn: {
+    alignItems: 'center',
+  },
   // KAN-508 — the light's press target: sized to its content, never the zone.
   restGroup: {
     alignItems: 'center',
@@ -469,6 +548,23 @@ const styles = StyleSheet.create({
     maxWidth: LABEL_MAX_W,
     textAlign: 'center',
     flexShrink: 1,
+  },
+  pill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    marginTop: 10,
+    paddingVertical: 5,
+    paddingLeft: 11,
+    paddingRight: 9,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  pillText: {
+    fontSize: 11.5,
+    fontFamily: 'Geist-Medium',
+    fontWeight: '500',
+    letterSpacing: -0.29,        // -0.025em at 11.5
   },
   collapsedLayer: {
     position: 'absolute',

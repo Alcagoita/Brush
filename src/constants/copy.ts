@@ -492,13 +492,6 @@ const en = {
   },
 
   /** KAN-656 — the quiet row that asks to send notifications. The × is for good. */
-  /** KAN-678 — Today's one question about a home. Two lines in all, on a narrow phone too. */
-  homeRow: {
-    title: 'Help around home, even offline?',
-    subtitle: 'Tell me where it is.',
-    dismissA11y: "Don't ask again",
-  },
-
   notificationRow: {
     title: "Shall I tell you when you're near?",
     subtitle: 'I can send a notification, unless the app is closed.',
@@ -741,6 +734,11 @@ const en = {
     savingA11y: 'Saving',
     cancel: 'Cancel',
     settingsRowLabel: 'Home',
+    /** KAN-678 — the pop-up behind the Lantern's "Where's home?". */
+    askTitle: "Where's home?",
+    askBody: "I'll help you around there, even with no signal. Without it, I just show the area you're in.",
+    askYes: 'Add home',
+    askNo: 'No need',
     settingsRowEmptySublabel: "Tell me where, and I'll help you around home, even with no signal.",
     screenTitle: 'Home',
     searchPlaceholder: 'Search for your address…',
@@ -761,6 +759,10 @@ const en = {
     home: 'Around home',
     /** Outside state when no area or city is known — says nothing about where the user is, never a guessed place name (KAN-569). */
     outside: 'Out and about',
+    /** KAN-678 — takes turns with the area until there is an answer. */
+    whereIsHome: "Where's home?",
+    tellMe: 'Tell me',
+    whereIsHomeA11y: 'Tell me where home is',
     /** Held state while waiting for the first position fix. Same word-budget as a place name. */
     lookingAround: 'Looking around…',
     /** The fix never arrived (past the ceiling). First-person, no claimed cause. */
@@ -2139,13 +2141,6 @@ const ptPT: typeof en = {
     dismissA11y: 'Dispensar',
   },
 
-  /** KAN-678 — Today's one question about a home. Two lines in all, on a narrow phone too. */
-  homeRow: {
-    title: 'Ajudo-te perto de casa?',
-    subtitle: 'Mesmo sem rede. Diz-me onde é.',
-    dismissA11y: 'Não voltar a perguntar',
-  },
-
   notificationRow: {
     title: 'Aviso-te quando estiveres perto?',
     subtitle: 'Posso mandar-te uma notificação, se a app não estiver fechada.',
@@ -2355,6 +2350,11 @@ const ptPT: typeof en = {
     savingA11y: 'A guardar',
     cancel: 'Cancelar',
     settingsRowLabel: 'Casa',
+    /** KAN-678 — the pop-up behind the Lantern's "Where's home?". */
+    askTitle: 'Onde é casa?',
+    askBody: 'Ajudo-te por lá, mesmo sem rede. Sem isso, mostro só a zona em que estás.',
+    askYes: 'Indicar a morada',
+    askNo: 'Não é preciso',
     settingsRowEmptySublabel: 'Diz-me onde é e ajudo-te perto de casa, mesmo sem rede.',
     screenTitle: 'Casa',
     searchPlaceholder: 'Procura a tua morada…',
@@ -2373,6 +2373,10 @@ const ptPT: typeof en = {
   lantern: {
     home: 'À volta de casa',
     outside: 'Por aí',
+    /** KAN-678 — takes turns with the area until there is an answer. */
+    whereIsHome: 'Onde é casa?',
+    tellMe: 'Diz-me',
+    whereIsHomeA11y: 'Diz-me onde é casa',
     lookingAround: 'À procura…',
     cantFindYou: 'Não te encontro',
     buildingArea: 'Ainda estou a conhecer esta zona — em breve sei mais.',

@@ -8,8 +8,8 @@
  */
 import React from 'react';
 import { StyleSheet } from 'react-native';
-import { render, screen, fireEvent, within } from '@testing-library/react-native';
-import Lantern, { nameLineProps, restLabelSize } from '../../src/components/Lantern';
+import { act, render, screen, fireEvent, within } from '@testing-library/react-native';
+import Lantern, { AREA_TURN_MS, HOME_TURN_MS, TURN_FADE_MS, nameLineProps, restLabelSize } from '../../src/components/Lantern';
 import type { LanternState } from '../../src/utils/lantern';
 import { COPY } from '../../src/constants/copy';
 import { SECTION_H_COLLAPSED, SECTION_H_REST } from '../../src/screens/TodayScreen/constants';
@@ -443,4 +443,67 @@ describe('Lantern — the light calls (KAN-509)', () => {
     expect(onPress).not.toHaveBeenCalled();
   });
 
+});
+
+describe('Lantern — the area and "Where\'s home?" take turns (KAN-678)', () => {
+  const area = { kind: 'outside', cityName: 'Porto' } as const;
+  const name = () => screen.getByTestId('lantern-name').props.children;
+  const after = (ms: number) => act(() => { jest.advanceTimersByTime(ms); });
+  beforeEach(() => jest.useFakeTimers());
+  afterEach(() => jest.useRealTimers());
+
+  it('shows the area first and for longer, then the question, over and over', () => {
+    expect(AREA_TURN_MS).toBeGreaterThan(HOME_TURN_MS);
+    render(<Lantern state={area} onAskHome={jest.fn()} reduceMotionOverride />);
+    for (let round = 0; round < 3; round++) {
+      expect(name()).toBe('Porto');
+      after(AREA_TURN_MS - 1);
+      expect(name()).toBe('Porto');
+      after(1);
+      expect(name()).toBe(COPY.lantern.whereIsHome);
+      expect(screen.getByText(COPY.lantern.tellMe)).toBeTruthy();
+      after(HOME_TURN_MS);
+    }
+  });
+
+  it('swaps with a fade when motion is allowed', () => {
+    render(<Lantern state={area} onAskHome={jest.fn()} reduceMotionOverride={false} />);
+    after(AREA_TURN_MS + TURN_FADE_MS * 3);
+    expect(name()).toBe(COPY.lantern.whereIsHome);
+  });
+
+  it('a tap does what is on the screen: Places on the area, the pop-up on the question', () => {
+    const onPress = jest.fn();
+    const onAskHome = jest.fn();
+    render(<Lantern state={area} onPress={onPress} onAskHome={onAskHome} reduceMotionOverride />);
+    fireEvent.press(screen.getByTestId('lantern-light'));
+    expect([onPress.mock.calls.length, onAskHome.mock.calls.length]).toEqual([1, 0]);
+    after(AREA_TURN_MS);
+    fireEvent.press(screen.getByLabelText(COPY.lantern.whereIsHomeA11y));
+    expect([onPress.mock.calls.length, onAskHome.mock.calls.length]).toEqual([1, 1]);
+  });
+
+  it('gives the pill the line\'s place, and the line back with the area', () => {
+    render(<Lantern state={area} notice="nothingNear" onAskHome={jest.fn()} reduceMotionOverride />);
+    expect(screen.getByText(COPY.lantern.nothingNear)).toBeTruthy();
+    after(AREA_TURN_MS);
+    expect(screen.queryByText(COPY.lantern.nothingNear)).toBeNull();
+    after(HOME_TURN_MS);
+    expect(screen.getByText(COPY.lantern.nothingNear)).toBeTruthy();
+  });
+
+  it('goes back to the area at once when answered', () => {
+    const { rerender } = render(<Lantern state={area} onAskHome={jest.fn()} reduceMotionOverride />);
+    after(AREA_TURN_MS);
+    rerender(<Lantern state={area} reduceMotionOverride />);
+    expect(name()).toBe('Porto');
+    after(60_000);
+    expect(name()).toBe('Porto');
+  });
+
+  it('keeps the area while scrolled down', () => {
+    render(<Lantern state={area} onAskHome={jest.fn()} collapsed {...BOTH_LAYERS} reduceMotionOverride />);
+    after(AREA_TURN_MS);
+    expect(screen.queryByText(COPY.lantern.whereIsHome)).toBeNull();
+  });
 });

@@ -9,7 +9,7 @@ jest.mock('@react-native-firebase/firestore', () => ({
   setDoc: (...a: unknown[]) => mockSetDoc(...a),
 }));
 
-import { getHomeRowClosed, getNotificationRowDeclined, setHomeRowClosed, setNotificationRowDeclined } from '../../../src/services/firestore/preferences';
+import { getHomeQuestionClosed, getNotificationRowDeclined, setHomeQuestionClosed, setNotificationRowDeclined } from '../../../src/services/firestore/preferences';
 
 const REF = { path: 'users/u1/notificationPreferences/todayRow' };
 
@@ -26,12 +26,12 @@ it('writes only there', async () => {
   expect(mockSetDoc.mock.calls).toEqual([[REF, { declined: true }]]);
 });
 
-it('keeps the home row beside it, under its own name (KAN-678)', async () => {
-  const homeRef = { path: 'users/u1/notificationPreferences/homeRow' };
+it('keeps the answer about home beside it, under its own name (KAN-678)', async () => {
+  const homeRef = { path: 'users/u1/notificationPreferences/homeQuestion' };
   mockSetDoc.mockClear();
-  await setHomeRowClosed('u1');
+  await setHomeQuestionClosed('u1');
   expect(mockSetDoc.mock.calls).toEqual([[homeRef, { closed: true }]]);
   mockGetDoc.mockResolvedValueOnce({ data: () => ({ closed: true }) });
-  await expect(getHomeRowClosed('u1')).resolves.toBe(true);
+  await expect(getHomeQuestionClosed('u1')).resolves.toBe(true);
   expect(mockGetDoc).toHaveBeenLastCalledWith(homeRef);
 });

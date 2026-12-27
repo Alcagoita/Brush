@@ -35,7 +35,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { BellIcon, ChevronRightIcon, CloseIcon, HomeIcon, NavigateIcon, PinIcon, PlusIcon, SuitcaseIcon, UsersIcon } from '../../components/AppIcon';
+import { BellIcon, ChevronRightIcon, CloseIcon, NavigateIcon, PinIcon, PlusIcon, SuitcaseIcon, UsersIcon } from '../../components/AppIcon';
 import ScrRotatingNudge from '../../components/ScrRotatingNudge';
 import Animated from 'react-native-reanimated';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -64,7 +64,7 @@ import { useOutingDay } from '../../hooks/useOutingDay';
 import { useTripOffer } from '../../hooks/useTripOffer';
 import { useClusterRow } from '../../hooks/useClusterRow';
 import { useNotificationRow } from '../../hooks/useNotificationRow';
-import { useHomeRow } from '../../hooks/useHomeRow';
+import { useHomeQuestion } from '../../hooks/useHomeQuestion';
 import { useLocationRow } from '../../hooks/useLocationRow';
 import { openLocationSettings } from '../../services/locationAccess';
 import ClusterRow from '../../components/ClusterRow';
@@ -76,6 +76,7 @@ import { sharedInboxRow } from '../../services/sharedInboxRow';
 import { useUnplannedDay } from '../../hooks/useUnplannedDay';
 import { useTripTaskCleanup } from '../../hooks/useTripTaskCleanup';
 import { distanceFromHome } from '../../services/home';
+import { getCurrentDialog, showDialog } from '../../services/dialog';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
 import { useFavouriteCallStore } from '../../store/favouriteCallStore';
 import FavouriteNearSheet from '../../components/FavouriteNearSheet';
@@ -378,22 +379,22 @@ export default function TodayScreen() {
     logTap('places_open', { via: lanternCallOn ? 'lantern_call' : 'lantern' });
     navigation.navigate('Places');
   }, [navigation, onLanternTap, lanternCallOn]);
-  // KAN-678 — Today asks for a home once; the Lantern works without one.
-  const homeRow = useHomeRow({
-    uid,
-    firstSession,
-    today: currentDay,
-    locationAllowed: permissionGranted,
-    lantern: lanternState.kind,
-    hasPlaceTask,
-    dayOutToday: outingDay.hasDayToday,
-    hintShowing: lanternHint.show,
-    slotFree: quietSlotFreeFor('home', upperRows),
-  });
-  const openHome = useCallback(() => {
-    homeRow?.opened();
-    navigation.navigate('HomeAddress');
-  }, [homeRow, navigation]);
+  // KAN-678 — "Where's home?" takes turns with the area until it is answered.
+  // Never over a favourite close by or what I owe the user about this area
+  // (that line also names Google Maps, so it must stay).
+  const { ask: homeUnanswered, decline: declineHome } = useHomeQuestion(uid);
+  const canAskHome = homeUnanswered && lanternShown.kind === 'outside' && !areaNotice && !lanternCallOn;
+  const askHome = useCallback(() => {
+    if (getCurrentDialog()) { return; }
+    showDialog({
+      title: COPY.home.askTitle,
+      body: COPY.home.askBody,
+      actions: [
+        { label: COPY.home.askYes, kind: 'primary', onPress: () => navigation.navigate('HomeAddress') },
+        { label: COPY.home.askNo, onPress: declineHome },
+      ],
+    });
+  }, [navigation, declineHome]);
   // KAN-656 — Android sends nothing until the user has said yes.
   const { row: notificationRow, off: notificationsOff } = useNotificationRow({
     uid,
@@ -404,7 +405,6 @@ export default function TodayScreen() {
   });
   const quietKind = pickQuietRow<QuietRowCandidate>([
     ...upperRows,
-    homeRow ? { kind: 'home' } : null,
     notificationRow ? { kind: 'notifications' } : null,
     cluster.row ? { kind: 'cluster' } : null,
   ])?.kind ?? null;
@@ -492,29 +492,6 @@ export default function TodayScreen() {
     </FadeIn>
   // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
   ) : null), [quietKind, locationRow, palette, language]);
-  const homeRowView = useMemo(() => (quietKind === 'home' && homeRow ? (
-    <FadeIn key="home-row">
-      <QuietRow
-        testID="home-row"
-        icon={<HomeIcon color={palette.muted} size={16} />}
-        title={COPY.homeRow.title}
-        subtitle={COPY.homeRow.subtitle}
-        action={(
-          <Pressable
-            testID="home-row-dismiss"
-            style={styles.rowAction}
-            onPress={homeRow.decline}
-            accessibilityRole="button"
-            accessibilityLabel={COPY.homeRow.dismissA11y}>
-            <CloseIcon color={palette.faint} size={14} />
-          </Pressable>
-        )}
-        a11yLabel={`${COPY.homeRow.title} ${COPY.homeRow.subtitle}`}
-        onPress={openHome}
-      />
-    </FadeIn>
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
-  ) : null), [quietKind, homeRow, openHome, palette, language]);
   const notificationRowView = useMemo(() => (quietKind === 'notifications' && notificationRow ? (
     <FadeIn key="notification-row">
       <QuietRow
@@ -714,8 +691,6 @@ export default function TodayScreen() {
           />
         </FadeIn>
       ) : null}
-      {/* ── "Help around home, even offline?" (KAN-678) ── */}
-      {homeRowView}
       {/* ── "Shall I tell you when you're near?" (KAN-656) ── */}
       {notificationRowView}
       {/* ── KAN-504 — things close together, or the nearest place ── */}
@@ -788,7 +763,7 @@ export default function TodayScreen() {
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
     outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
     upcomingRow, openUpcoming, quietKind, friendRowView, locationRowView, tripOfferView, comingUp, tripRowView,
-    unplannedRow, openUnplanned, homeRowView, notificationRowView, clusterRow, coords,
+    unplannedRow, openUnplanned, notificationRowView, clusterRow, coords,
     wantedToday, renderTask, showWanted,
   ]);
 
@@ -962,6 +937,7 @@ export default function TodayScreen() {
             callName={lanternCall?.name ?? null}
             onCallPress={openFavouriteSheet}
             onPress={onLanternPress}
+            onAskHome={canAskHome ? askHome : undefined}
             restStyle={captionStyle}
             collapsedStyle={collapsedStyle}
             collapsed={collapsed}

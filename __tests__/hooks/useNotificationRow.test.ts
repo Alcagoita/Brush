@@ -36,7 +36,6 @@ jest.mock('../../src/services/proximity', () => ({
 import { Platform } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
 import { useNotificationRow } from '../../src/hooks/useNotificationRow';
-import { __resetTodayAsksForTests, noteAskAnswered } from '../../src/services/todayAsks';
 import type { FirstSessionState } from '../../src/hooks/useTodayScreen/useFirstSessionGate';
 
 const TODAY = '2026-12-24';
@@ -61,7 +60,6 @@ beforeEach(() => {
   mockRefused = false;
   mockNudges = true;
   mockPrompts.clear();
-  __resetTodayAsksForTests();
   mockSaveNo.mockResolvedValue(undefined);
   mockReadNo.mockResolvedValue(false);
 });
@@ -80,13 +78,6 @@ describe('useNotificationRow', () => {
     ['without an open task that has a place', { hasPlaceTask: false }],
   ])('stays away %s', async (_when, input) => {
     expect((await row(input)).result.current.row).toBeNull();
-  });
-
-  it('waits for another day once a different question was answered (KAN-678)', async () => {
-    noteAskAnswered('u1', 'home');
-    const { todayISO } = require('../../src/utils/date');
-    expect((await row({ today: todayISO() })).result.current.row).toBeNull();
-    expect((await row({ today: '2999-01-01' })).result.current.row).not.toBeNull();
   });
 
   it('stays away when notifications are already allowed', async () => {
@@ -170,7 +161,6 @@ describe('useNotificationRow', () => {
       mockReadNo.mockResolvedValue(true);
       expect((await row()).result.current).toEqual({ row: null, off: true });
       mockPrompts.clear();
-  __resetTodayAsksForTests();
       mockReadNo.mockResolvedValue(false);
       mockRefused = true;
       expect((await row()).result.current.off).toBe(true);
