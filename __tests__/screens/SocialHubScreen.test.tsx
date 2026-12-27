@@ -169,6 +169,17 @@ describe('challenges (KAN-651)', () => {
     expect(mockNavigate).toHaveBeenCalledWith('ChallengeDetail', { challengeId: 'c1' });
   });
 
+  it('opens Friends when the challenges never answer', async () => {
+    jest.useFakeTimers();
+    try {
+      mockFriends.mockResolvedValue([person('rui')]);
+      mockChallenges.mockReturnValue(new Promise(() => {}));
+      render(<SocialHubScreen />);
+      await act(async () => { await jest.advanceTimersByTimeAsync(5_000); });
+      expect(screen.getByText('@rui')).toBeTruthy();
+    } finally { jest.useRealTimers(); }
+  });
+
   it('shows no section without one, and still opens Friends when they cannot be read', async () => {
     mockFriends.mockResolvedValue([person('rui')]);
     mockChallenges.mockRejectedValue(new Error('refused'));

@@ -12,6 +12,7 @@ if (!live && process.env.REQUIRE_FIRESTORE_EMULATOR) { throw new Error('No Fires
 if (live) { admin.initializeApp({ projectId: 'demo-challenges' }); }
 jest.setTimeout(30_000);
 
+import * as challenges from '../challenges';
 import * as friends from '../friends';
 import { wakeDue, type Challenge } from '../challenges';
 import { tellEveryone } from '../onChallengeNotifications';
@@ -297,6 +298,84 @@ const earned = async (uid: string) => Object.keys((await read(`users/${uid}`))?.
     await expect(friends.challenge(db(), 'ana', { id: 'c1', type: 'goal', goalCount: 5, uids: ['bob'], ...change }))
       .rejects.toMatchObject({ code });
     expect(await held()).toBeUndefined();
+  });
+
+  /** The start has come; the hourly job has not. */
+  const startPasses = () => db().doc('challenges/c1').update({ startsAt: Timestamp.fromMillis(Date.now() - 1) });
+  const dayEnds = () => db().doc('challenges/c1').update({
+    endsAt: Timestamp.fromMillis(Date.now()), wakeAt: Timestamp.fromMillis(Date.now() + 9 * HOUR),
+  });
+
+  describe('before the hourly job has been', () => {
+    beforeEach(async () => {
+      await db().doc('users/ana/friends/eve').set({ username: 'eve' });
+      await db().doc('users/eve/friends/ana').set({ username: 'ana' });
+      await goal(['bob', 'rui', 'eve']);
+      await answer('bob');
+    });
+
+    it('the one who made it leaves a group that has started, and the others go on', async () => {
+      await answer('rui');
+      await startPasses();
+      await friends.leaveChallenge(db(), 'ana', { id: 'c1' });
+      expect(await held()).toMatchObject({ status: 'waiting', counting: ['bob', 'rui'] });
+      await dayGoesBy();
+      expect((await held()).status).toBe('active');
+    });
+
+    it('one of the two playing leaves, and it ends, whoever has not answered', async () => {
+      await startPasses();
+      await friends.leaveChallenge(db(), 'bob', { id: 'c1' });
+      expect(await held()).toMatchObject({ status: 'ended', result: 'none' });
+    });
+  });
+
+  it('once the day is over nobody leaves or cancels, and the result stands', async () => {
+    await byDay(['bob']);
+    await answer('bob');
+    await brush('bob');
+    await dayEnds();
+    await expect(friends.leaveChallenge(db(), 'bob', { id: 'c1' })).rejects.toMatchObject({ code: 'failed-precondition' });
+    await expect(friends.cancelChallenge(db(), 'ana', { id: 'c1' })).rejects.toMatchObject({ code: 'failed-precondition' });
+    await wakeDue(db(), Date.now() + 10 * HOUR);
+    expect(await held()).toMatchObject({ result: 'won', top: ['bob'] });
+  });
+
+  describe('two invited who blocked each other', () => {
+    it('the blocked one is left out, and nothing says why', async () => {
+      await db().doc('users/bob/blocks/rui').set({ username: 'rui' });
+      expect(await goal(['bob', 'rui'])).toEqual({});
+      expect((await held()).members).toEqual(['ana', 'bob']);
+      expect(await read('users/bob/requests/challenge_c1')).toMatchObject({ others: [] });
+      expect(await read('users/rui/requests/challenge_c1')).toBeUndefined();
+      expect(await told('rui')).toEqual([]);
+    });
+
+    it('both ways, one still plays', async () => {
+      await db().doc('users/bob/blocks/rui').set({ username: 'rui' });
+      await db().doc('users/rui/blocks/bob').set({ username: 'bob' });
+      await goal(['bob', 'rui']);
+      expect((await held()).members).toEqual(['ana', 'bob']);
+    });
+  });
+
+  it('a yes after the friendship ended does not join', async () => {
+    await goal(['bob']);
+    await db().doc('users/bob/friends/ana').delete();
+    expect(await answer('bob')).toEqual({ gone: true });
+    expect(await held()).toMatchObject({ status: 'ended', result: 'not_started' });
+  });
+
+  it.each(['remove', 'block'] as const)('%s that cannot leave the challenge changes nothing, and works when asked again', async action => {
+    await goal(['bob']);
+    const failing = jest.spyOn(challenges, 'part').mockRejectedValueOnce(new Error('down'));
+    await expect(friends[action](db(), 'ana', { uid: 'bob' })).rejects.toThrow('down');
+    failing.mockRestore();
+    expect(await read('users/ana/friends/bob')).toBeDefined();
+    expect(await read('users/ana/blocks/bob')).toBeUndefined();
+    await friends[action](db(), 'ana', { uid: 'bob' });
+    expect(await read('users/ana/friends/bob')).toBeUndefined();
+    expect(await read('users/bob/requests/challenge_c1')).toBeUndefined();
   });
 
   it('a call with another challenge\'s id changes nothing', async () => {

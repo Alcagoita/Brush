@@ -1,7 +1,7 @@
 /** challengeText.ts — KAN-651: what a challenge says about itself, in the list and on its screen. */
 import { COPY, getCopyLanguage } from '../constants/copy';
 import type { Challenge, ChallengeKind, ChallengeParticipant } from '../types';
-import { dayAndMonth, formatClockTime, localDateISO, todayISO } from './date';
+import { addLocalDays, dayAndMonth, formatClockTime, localDateISO, todayISO } from './date';
 
 export function challengeTitle(c: ChallengeKind): string {
   return c.type === 'goal'
@@ -34,11 +34,15 @@ export const isDayOver = (c: Challenge) =>
 export function challengeState(c: Challenge, uid: string): string | null {
   const t = COPY.challenges;
   if (c.status === 'ended') { return resultLine(c, uid); }
-  if (isRunning(c)) { return isDayOver(c) ? t.dayOver : null; }
+  if (isDayOver(c)) { return t.dayOver; }
+  if (isRunning(c)) { return null; }
   const startsAt = c.startsAt?.toMillis?.();
   if (startsAt && startsAt > Date.now()) {
     const time = formatClockTime(startsAt);
-    return localDateISO(new Date(startsAt)) === todayISO() ? t.startsToday(time) : t.startsTomorrow(time);
+    const day = localDateISO(new Date(startsAt));
+    if (day === todayISO()) { return t.startsToday(time); }
+    // 24 hours can end two days on, when the clocks change.
+    return day === addLocalDays(todayISO(), 1) ? t.startsTomorrow(time) : t.startsOn(dayAndMonth(day, getCopyLanguage()), time);
   }
   const pending = Object.values(c.participants).filter(p => p.status === 'pending');
   return pending.length === 1 ? t.waitingFor(`@${pending[0].username}`) : t.waiting;

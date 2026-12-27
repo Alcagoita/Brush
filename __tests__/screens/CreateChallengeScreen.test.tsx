@@ -9,7 +9,7 @@ jest.mock('@react-native-firebase/auth/lib/modular', () => ({ getAuth: () => ({ 
 jest.mock('../../src/theme', () => ({ useTheme: () => ({ palette: {} }) }));
 jest.mock('../../src/components/AppIcon', () => new Proxy({ __esModule: true }, { get: (t, k) => (k in t ? (t as never)[k] : () => null) }));
 jest.mock('../../src/components/Avatar', () => () => null);
-let mockCalendar: { value: string; minimumDate: string; onChange: (iso: string) => void };
+let mockCalendar: { value: string; minimumDate: string; maximumDate: string; onChange: (iso: string) => void };
 jest.mock('../../src/components/MiniCalendar', () => (props: never) => { mockCalendar = props; return null; });
 jest.mock('../../src/services/analytics', () => ({ logTap: jest.fn() }));
 const mockToast = jest.fn();
@@ -65,6 +65,7 @@ it('takes several friends, names them, and gives a group time to join before its
   act(() => mockCalendar.onChange(todayISO()));
   tap('@ana');
   expect(mockCalendar.minimumDate).toBe(todayISO());
+  expect(mockCalendar.maximumDate).toBe(addLocalDays(todayISO(), 364));
   tap('@rui');
   expect(screen.getByText(t.groupStart('@ana and @rui'))).toBeTruthy();
   const first = addLocalDays(todayISO(), 2);
@@ -101,9 +102,10 @@ it('names the one who is not a friend any more', async () => {
 it('invites ten at most, and searches a long list', async () => {
   await open(Array.from({ length: 11 }, (_, i) => `friend${i}`));
   choose('goal');
-  for (let i = 0; i < 11; i += 1) { tap(`@friend${i}`); }
+  for (let i = 0; i < 10; i += 1) { tap(`@friend${i}`); }
+  fireEvent.changeText(screen.getByLabelText(COPY.friendPicker.searchA11y), '@friend10');
+  tap('@friend10');
   expect(mockToast).toHaveBeenCalledWith(t.tooMany(10));
   expect(screen.getByLabelText('@friend10')).not.toBeChecked();
-  fireEvent.changeText(screen.getByLabelText(COPY.friendPicker.searchA11y), '@friend10');
   expect(screen.queryByLabelText('@friend1')).toBeNull();
 });

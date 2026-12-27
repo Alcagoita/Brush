@@ -49,8 +49,8 @@ function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   ]);
 }
 
-/** Friends still opens when these cannot be read. */
-const challengesOf = (uid: string) => getChallenges(uid).catch((err): Challenge[] => {
+/** Friends still opens when these cannot be read, or not in time. */
+const challengesOf = (uid: string) => withTimeout(getChallenges(uid), LOAD_TIMEOUT_MS).catch((err): Challenge[] => {
   reportHandledError('[SocialHubScreen] challenges failed', err);
   return [];
 });
@@ -79,9 +79,10 @@ export default function SocialHubScreen() {
     setLoading(true);
     setFailed(false);
     try {
-      const [requests, friends, blocked, challenges] = await withTimeout(
-        Promise.all([getRequests(uid), getFriends(uid), getBlocked(uid), challengesOf(uid)]), LOAD_TIMEOUT_MS,
-      );
+      const [[requests, friends, blocked], challenges] = await Promise.all([
+        withTimeout(Promise.all([getRequests(uid), getFriends(uid), getBlocked(uid)]), LOAD_TIMEOUT_MS),
+        challengesOf(uid),
+      ]);
       setLists({ tasks: requests.filter((r): r is TaskRequest => r.type === 'task'), challenges, friends, blocked });
     } catch (err) {
       reportHandledError('[SocialHubScreen] load failed', err);

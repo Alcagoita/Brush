@@ -99,6 +99,27 @@ it('says when it is not there, without waiting forever', () => {
   expect(screen.getByText(t.gone)).toBeTruthy();
 });
 
+it('changes when its day ends, with nothing new to read', () => {
+  jest.useFakeTimers();
+  try {
+    const end = Date.now() + 60_000;
+    show({ type: 'time', until: '2027-01-04', endsAt: { toMillis: () => end } });
+    expect(screen.getByText(t.leave)).toBeTruthy();
+    act(() => { jest.advanceTimersByTime(60_001); });
+    expect(screen.getByText(t.dayOver)).toBeTruthy();
+    expect(screen.queryByText(t.leave)).toBeNull();
+  } finally { jest.useRealTimers(); }
+});
+
+it('never takes the ended one before it for the one just opened', () => {
+  show({ status: 'ended', result: 'won', top: ['ana'] });
+  mockSeen.mockClear();
+  mockParams = { challengeId: 'c2' };
+  screen.rerender(<ChallengeDetailScreen />);
+  expect(mockSeen).not.toHaveBeenCalled();
+  expect(screen.queryByText('@ana got to 10 first.')).toBeNull();
+});
+
 it('says so too when opened without knowing which one', () => {
   mockParams = undefined;
   render(<ChallengeDetailScreen />);

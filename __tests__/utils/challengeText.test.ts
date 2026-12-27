@@ -39,6 +39,16 @@ describe('before it starts', () => {
     expect(challengeState(waiting({ startsAt: at(NOW + HOUR) }), 'me')).toMatch(/^Starts today at /);
   });
 
+  it('gives the date when 24 hours end two days on', () => {
+    // As when the clocks change: 24 hours from 23:30 is 00:30, two days on.
+    expect(challengeState(waiting({ startsAt: at(new Date(2026, 11, 29, 0, 30).getTime()) }), 'me')).toMatch(/^Starts on 29 December at /);
+  });
+
+  it('says the day is over when nobody ever answered', () => {
+    const alone = { type: 'time', endsAt: at(NOW), participants: { me: person('olly'), ana: person('ana', 0, null) } };
+    expect(challengeState(waiting(alone), 'me')).toMatch(/^The day is over/);
+  });
+
   it('says who it waits for', () => {
     const two = { participants: { me: person('olly'), ana: person('ana', 0, null) } };
     expect(challengeState(waiting(two), 'me')).toBe('Waiting for @ana');
@@ -52,8 +62,8 @@ describe('before it starts', () => {
   });
 });
 
-it('says the result comes in the morning once the day is over', () => {
-  expect(challengeState(make({ type: 'time', endsAt: at(NOW) }), 'me')).toMatch(/in the morning/);
+it('says the result is to come once the day is over', () => {
+  expect(challengeState(make({ type: 'time', endsAt: at(NOW) }), 'me')).toMatch(/as soon as I have it/);
 });
 
 it.each([

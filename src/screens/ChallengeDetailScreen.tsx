@@ -3,7 +3,7 @@
  * person's count, and the way out. Counts are never ranked.
  */
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -25,6 +25,9 @@ import { challengeState, challengeTitle, isDayOver, isRunning, peopleIn, playing
 type Nav   = NativeStackNavigationProp<RootStackParamList, 'ChallengeDetail'>;
 type Route = RouteProp<RootStackParamList, 'ChallengeDetail'>;
 
+/** The longest a timer can wait. */
+const MAX_WAIT_MS = 2 ** 31 - 1;
+
 const toast = (message: string) => useToastStore.getState().showToast(message);
 
 export default function ChallengeDetailScreen() {
@@ -40,23 +43,36 @@ export default function ChallengeDetailScreen() {
 
   useEffect(() => {
     if (!id) { return; }
+    // Another one's, until this one arrives.
+    setChallenge(undefined);
     return subscribeToChallenge(id, setChallenge, err => {
       reportHandledError('[ChallengeDetailScreen] load failed', err);
       setChallenge(null);
     });
   }, [id]);
 
-  const ended = challenge?.status === 'ended';
+  // Its start and the end of its day change the screen, with nothing new to read.
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const next = [challenge?.startsAt, challenge?.endsAt]
+      .map(at => at?.toMillis?.() ?? 0).filter(ms => ms > Date.now()).sort((a, b) => a - b)[0];
+    if (!next || challenge?.status === 'ended') { return; }
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(next - Date.now() + 1, MAX_WAIT_MS));
+    return () => clearTimeout(timer);
+  }, [challenge, now]);
+
+  const ended = challenge?.id === id && challenge?.status === 'ended';
   useEffect(() => { if (ended && id) { markResultSeen(uid, id); } }, [ended, id, uid]);
 
-  const run = async (action: () => Promise<unknown>) => {
+  const run = async (c: Challenge, action: () => Promise<unknown>) => {
     setBusy(true);
     try {
       await action();
       navigation.goBack();
     } catch (err) {
       reportHandledError('[ChallengeDetailScreen] action failed', err);
-      toast(friendsErrorMessage(err));
+      // The day may have ended while the question was open.
+      toast(isDayOver(c) ? COPY.challenges.dayOver : friendsErrorMessage(err));
       setBusy(false);
     }
   };
@@ -65,12 +81,12 @@ export default function ChallengeDetailScreen() {
   const askToLeave = (c: Challenge) => showDialog({
     title: t.leaveTitle,
     body:  !isRunning(c) ? t.leaveBodyWaiting : playingIn(c).length === 2 ? t.leaveBodyTwo : t.leaveBodyGroup,
-    actions: [{ label: t.leaveYes, kind: 'primary', onPress: () => run(() => leaveChallenge(c.id, toast)) }, { label: t.leaveNo }],
+    actions: [{ label: t.leaveYes, kind: 'primary', onPress: () => run(c, () => leaveChallenge(c.id, toast)) }, { label: t.leaveNo }],
   });
   const askToCancel = (c: Challenge) => showDialog({
     title: t.cancelTitle,
     body:  playingIn(c).length > 1 ? t.cancelBody : t.cancelBodyWaiting,
-    actions: [{ label: t.cancelYes, kind: 'primary', onPress: () => run(() => cancelChallenge(c.id, toast)) }, { label: t.cancelNo }],
+    actions: [{ label: t.cancelYes, kind: 'primary', onPress: () => run(c, () => cancelChallenge(c.id, toast)) }, { label: t.cancelNo }],
   });
 
   const wayOut = (label: string, onPress: () => void) => (
@@ -88,13 +104,18 @@ export default function ChallengeDetailScreen() {
     const isCreator = c.createdBy === uid;
     const counted = running || c.status === 'ended';
     return (
-      <ScrollView contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}>
-        <Text style={[styles.name, { color: palette.text }]} accessibilityRole="header">{challengeTitle(c)}</Text>
-        <Text style={[styles.state, { color: palette.tabBack }]}>{challengeState(c, uid) ?? t.countsFrom}</Text>
-
-        {peopleIn(c, uid).map(([personUid, p]) => (
+      <FlatList
+        data={peopleIn(c, uid)}
+        keyExtractor={([personUid]) => personUid}
+        contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
+        ListHeaderComponent={(
+          <>
+            <Text style={[styles.name, { color: palette.text }]} accessibilityRole="header">{challengeTitle(c)}</Text>
+            <Text style={[styles.state, { color: palette.tabBack }]}>{challengeState(c, uid) ?? t.countsFrom}</Text>
+          </>
+        )}
+        renderItem={({ item: [personUid, p] }) => (
           <FriendRow
-            key={personUid}
             username={personUid === uid ? t.youRow(p.username) : p.username}
             photoURL={p.photoURL}>
             {p.status === 'pending' ? <RowStatus label={t.notAnswered} />
@@ -106,16 +127,15 @@ export default function ChallengeDetailScreen() {
                   </View>
                 )}
           </FriendRow>
-        ))}
-
-        {c.status !== 'ended' && !isDayOver(c) && c.participants[uid] ? (
+        )}
+        ListFooterComponent={c.status !== 'ended' && !isDayOver(c) && c.participants[uid] ? (
           <View style={styles.waysOut}>
             {/* With nobody else to go on, leaving and cancelling are the same thing. */}
             {!isCreator || (running && playingIn(c).length > 2) ? wayOut(t.leave, () => askToLeave(c)) : null}
             {isCreator ? wayOut(t.cancel, () => askToCancel(c)) : null}
           </View>
         ) : null}
-      </ScrollView>
+      />
     );
   };
 

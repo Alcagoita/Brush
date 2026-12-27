@@ -4,7 +4,7 @@
  */
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, FlatList, KeyboardAvoidingView, Pressable, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -32,6 +32,8 @@ type Kind = 'goal' | 'time';
 const GOAL_PRESETS = [5, 10, 15, 20];
 /** Below this the whole list is quicker to read than to search. */
 const SEARCH_ABOVE = 8;
+/** The server takes a day that ends within a year. */
+const MAX_DAYS_AHEAD = 364;
 
 const toast = (message: string) => useToastStore.getState().showToast(message);
 
@@ -64,6 +66,7 @@ export default function CreateChallengeScreen() {
   const isGroup   = picked.length > 1;
   // A group starts a day from now, and needs time to play after that.
   const firstDay  = (isGroup && addLocalDays(todayISO(), 2)) || todayISO();
+  const lastDay   = addLocalDays(todayISO(), MAX_DAYS_AHEAD) ?? undefined;
   const until     = day < firstDay ? firstDay : day;
   const goalCount = typed ? parseInt(typed, 10) : preset;
   const goodGoal  = goalCount >= MIN_GOAL && goalCount <= MAX_GOAL;
@@ -133,104 +136,110 @@ export default function CreateChallengeScreen() {
         <View style={styles.navBtn} />
       </View>
 
-      <ScrollView
+      <FlatList
+        data={kind ? shown : []}
+        extraData={picked}
+        keyExtractor={friend => friend.uid}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
-        keyboardShouldPersistTaps="handled">
-        <View style={styles.kinds} accessibilityRole="radiogroup">
-          {kindRow('goal', t.goalKind, t.goalLine)}
-          {kindRow('time', t.dayKind, t.dayLine)}
-        </View>
-
-        {kind === 'goal' ? (
+        keyboardShouldPersistTaps="handled"
+        ListHeaderComponent={(
           <>
-            {question(t.howMany)}
-            <View style={styles.chips}>
-              {GOAL_PRESETS.map(n => {
-                const on = !typed && preset === n;
-                return (
-                  <Pressable
-                    key={n}
-                    style={[styles.chip, { backgroundColor: on ? palette.text : palette.surface2, borderColor: on ? palette.text : palette.line }]}
-                    onPress={() => { setPreset(n); setTyped(''); }}
-                    accessibilityRole="radio"
-                    accessibilityState={{ checked: on }}
-                    accessibilityLabel={t.countA11y(n)}>
-                    <Text style={[styles.chipLabel, { color: on ? palette.bg : palette.text }]}>{n}</Text>
-                  </Pressable>
-                );
-              })}
-              <TextInput
-                style={[styles.chip, styles.other, styles.chipLabel, {
-                  color: palette.text, backgroundColor: palette.surface2, borderColor: typed ? palette.text : palette.line,
-                }]}
-                placeholder={t.otherNumber}
-                placeholderTextColor={palette.muted}
-                accessibilityLabel={t.otherNumberA11y}
-                keyboardType="number-pad"
-                maxLength={3}
-                value={typed}
-                onChangeText={text => setTyped(text.replace(/[^0-9]/g, ''))}
-              />
+            <View style={styles.kinds} accessibilityRole="radiogroup">
+              {kindRow('goal', t.goalKind, t.goalLine)}
+              {kindRow('time', t.dayKind, t.dayLine)}
             </View>
-            {goodGoal ? null : (
-              <Text style={[styles.small, styles.hint, { color: palette.tabBack }]} accessibilityLiveRegion="polite">
-                {t.goalRange(MIN_GOAL, MAX_GOAL)}
-              </Text>
-            )}
-          </>
-        ) : null}
 
-        {kind === 'time' ? (
-          <>
-            {question(t.whatDay)}
-            <MiniCalendar value={until} minimumDate={firstDay} onChange={setDay} />
-          </>
-        ) : null}
-
-        {kind ? (
-          <>
-            {question(t.who)}
-            {friends && friends.length > SEARCH_ABOVE ? (
-              <TextInput
-                style={[styles.search, { color: palette.text, backgroundColor: palette.surface, borderColor: palette.line }]}
-                placeholder={COPY.friendPicker.searchPlaceholder}
-                placeholderTextColor={palette.muted}
-                accessibilityLabel={COPY.friendPicker.searchA11y}
-                value={search}
-                onChangeText={setSearch}
-                autoCapitalize="none"
-                autoCorrect={false}
-              />
-            ) : null}
-            {failed ? <Text style={[styles.line, { color: palette.muted }]}>{COPY.friends.loadError}</Text>
-              : !friends ? <ActivityIndicator color={palette.accent} accessibilityLabel={COPY.friendPicker.loadingA11y} />
-                : shown.length === 0 ? (
-                  <Text style={[styles.line, { color: palette.muted }]}>
-                    {friends.length === 0 ? COPY.friends.none : COPY.friendPicker.noMatches(search)}
+            {kind === 'goal' ? (
+              <>
+                {question(t.howMany)}
+                <View style={styles.chips}>
+                  {GOAL_PRESETS.map(n => {
+                    const on = !typed && preset === n;
+                    return (
+                      <Pressable
+                        key={n}
+                        style={[styles.chip, { backgroundColor: on ? palette.text : palette.surface2, borderColor: on ? palette.text : palette.line }]}
+                        onPress={() => { setPreset(n); setTyped(''); }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ checked: on }}
+                        accessibilityLabel={t.countA11y(n)}>
+                        <Text style={[styles.chipLabel, { color: on ? palette.bg : palette.text }]}>{n}</Text>
+                      </Pressable>
+                    );
+                  })}
+                  <TextInput
+                    style={[styles.chip, styles.other, styles.chipLabel, {
+                      color: palette.text, backgroundColor: palette.surface2, borderColor: typed ? palette.text : palette.line,
+                    }]}
+                    placeholder={t.otherNumber}
+                    placeholderTextColor={palette.muted}
+                    accessibilityLabel={t.otherNumberA11y}
+                    keyboardType="number-pad"
+                    maxLength={3}
+                    value={typed}
+                    onChangeText={text => setTyped(text.replace(/[^0-9]/g, ''))}
+                  />
+                </View>
+                {goodGoal ? null : (
+                  <Text style={[styles.small, styles.hint, { color: palette.tabBack }]} accessibilityLiveRegion="polite">
+                    {t.goalRange(MIN_GOAL, MAX_GOAL)}
                   </Text>
-                ) : shown.map(friend => {
-                  const checked = picked.includes(friend.uid);
-                  return (
-                    <FriendRow
-                      key={friend.uid}
-                      username={friend.username}
-                      photoURL={friend.photoURL}
-                      picked={{ role: 'checkbox', checked }}
-                      onPress={() => toggle(friend.uid)}>
-                      <View style={[
-                        styles.checkbox,
-                        { borderColor: checked ? palette.text : palette.muted },
-                        checked && { backgroundColor: palette.text },
-                      ]}>
-                        {checked ? <CheckIcon color={palette.bg} size={14} /> : null}
-                      </View>
-                    </FriendRow>
-                  );
-                })}
-          </>
-        ) : null}
+                )}
+              </>
+            ) : null}
 
-        {ready ? (
+            {kind === 'time' ? (
+              <>
+                {question(t.whatDay)}
+                <MiniCalendar value={until} minimumDate={firstDay} maximumDate={lastDay} onChange={setDay} />
+              </>
+            ) : null}
+
+            {kind ? (
+              <>
+                {question(t.who)}
+                {friends && friends.length > SEARCH_ABOVE ? (
+                  <TextInput
+                    style={[styles.search, { color: palette.text, backgroundColor: palette.surface, borderColor: palette.line }]}
+                    placeholder={COPY.friendPicker.searchPlaceholder}
+                    placeholderTextColor={palette.muted}
+                    accessibilityLabel={COPY.friendPicker.searchA11y}
+                    value={search}
+                    onChangeText={setSearch}
+                    autoCapitalize="none"
+                    autoCorrect={false}
+                  />
+                ) : null}
+                {failed ? <Text style={[styles.line, { color: palette.muted }]}>{COPY.friends.loadError}</Text>
+                  : !friends ? <ActivityIndicator color={palette.accent} accessibilityLabel={COPY.friendPicker.loadingA11y} />
+                    : shown.length === 0 ? (
+                      <Text style={[styles.line, { color: palette.muted }]}>
+                        {friends.length === 0 ? COPY.friends.none : COPY.friendPicker.noMatches(search)}
+                      </Text>
+                    ) : null}
+              </>
+            ) : null}
+          </>
+        )}
+        renderItem={({ item: friend }) => {
+          const checked = picked.includes(friend.uid);
+          return (
+            <FriendRow
+              username={friend.username}
+              photoURL={friend.photoURL}
+              picked={{ role: 'checkbox', checked }}
+              onPress={() => toggle(friend.uid)}>
+              <View style={[
+                styles.checkbox,
+                { borderColor: checked ? palette.text : palette.muted },
+                checked && { backgroundColor: palette.text },
+              ]}>
+                {checked ? <CheckIcon color={palette.bg} size={14} /> : null}
+              </View>
+            </FriendRow>
+          );
+        }}
+        ListFooterComponent={ready ? (
           <View style={styles.send}>
             <Text style={[styles.line, { color: palette.tabBack }]}>
               {isGroup ? t.groupStart(t.handles(picked.map(handleOf))) : t.oneStart(handleOf(picked[0]))}
@@ -251,7 +260,7 @@ export default function CreateChallengeScreen() {
             </Pressable>
           </View>
         ) : null}
-      </ScrollView>
+      />
     </KeyboardAvoidingView>
   );
 }

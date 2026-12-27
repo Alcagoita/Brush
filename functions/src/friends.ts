@@ -242,8 +242,9 @@ async function planParting(tx: Transaction, db: Firestore, a: string, b: string)
 
 export async function remove(db: Firestore, uid: string, data: Data) {
   const other = otherOf(uid, data.uid);
-  await db.runTransaction(async tx => { (await planParting(tx, db, uid, other))(); });
+  // First: if it fails they are still friends, and asking again does the rest.
   await challenges.part(db, uid, other);
+  await db.runTransaction(async tx => { (await planParting(tx, db, uid, other))(); });
   return {};
 }
 
@@ -251,12 +252,13 @@ export async function block(db: Firestore, uid: string, data: Data) {
   const other = otherOf(uid, data.uid);
   const [them] = await peopleOf(db, [other]);
   if (!them) { throw nobody(); }
+  // First: if it fails nothing is blocked yet, and asking again does the rest.
+  await challenges.part(db, uid, other);
   await db.runTransaction(async tx => {
     const part = await planParting(tx, db, uid, other);
     part();
     tx.set(blockRef(db, uid, other), { username: them.username, at: FieldValue.serverTimestamp() });
   });
-  await challenges.part(db, uid, other);
   return {};
 }
 

@@ -6,9 +6,10 @@
  *
  * With one friend it starts when they accept. A group starts a day after it was
  * made, or once everyone has answered, so all begin together; an invite stays
- * open after that, and whoever joins late counts from their own yes. `members` may read it; `counting` are the ones whose brushes
- * still count, so a finished challenge costs a brush nothing. The result is told
- * by onChallengeNotifications.ts, once the challenge is marked as ended.
+ * open after that, and whoever joins late counts from their own yes. `members`
+ * may read it; `counting` are the ones whose brushes still count, so a finished
+ * challenge costs a brush nothing. The result is told by
+ * onChallengeNotifications.ts, once the challenge is marked as ended.
  */
 import * as admin from 'firebase-admin';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
@@ -99,28 +100,46 @@ const resolveAt = (c: Pick<Challenge, 'endsAt'>) =>
 const started = (c: Challenge, startsAt: Timestamp) =>
   ({ status: 'active', startsAt, wakeAt: resolveAt(c) ?? FieldValue.delete() });
 
+/**
+ * The ones to invite without two who blocked each other: the blocked one is left
+ * out, as if they had declined, so the one inviting learns nothing.
+ */
+async function withoutBlocked(tx: Transaction, db: Firestore, uids: string[]): Promise<string[]> {
+  const pairs = uids.flatMap(uid => uids.filter(other => other !== uid).map(other => [uid, other]));
+  if (pairs.length === 0) { return uids; }
+  const blocks = await tx.getAll(...pairs.map(([uid, other]) => db.doc(`users/${uid}/blocks/${other}`)));
+  const out = new Set<string>();
+  blocks.forEach((block, i) => {
+    const [uid, other] = pairs[i];
+    if (block.exists && !out.has(uid)) { out.add(other); }
+  });
+  return uids.filter(uid => !out.has(uid));
+}
+
 /** `id` is chosen by the app, so a repeated call makes one challenge. */
 export async function create(
   db: Firestore, me: { uid: string; username: string; photoURL: string | null }, id: string, uids: string[], data: Data,
 ): Promise<Data> {
   const kind = goalOrDay(data, Date.now());
-  const others = [...new Set(uids)];
-  if (others.length === 0 || others.length > MAX_FRIENDS) { throw new HttpsError('invalid-argument', 'uids'); }
-  const startsAt = others.length > 1 ? Timestamp.fromMillis(Date.now() + TIME_TO_JOIN_MS) : undefined;
+  const asked = [...new Set(uids)];
+  if (asked.length === 0 || asked.length > MAX_FRIENDS) { throw new HttpsError('invalid-argument', 'uids'); }
+  const startsAt = asked.length > 1 ? Timestamp.fromMillis(Date.now() + TIME_TO_JOIN_MS) : undefined;
   if (startsAt && kind.endsAt && kind.endsAt.toMillis() <= startsAt.toMillis()) {
     throw new HttpsError('invalid-argument', 'until');
   }
   const wakeAt = startsAt ?? resolveAt(kind);
   return db.runTransaction(async tx => {
-    const [held, ...friends] = await tx.getAll(
-      challengeRef(db, id), ...others.map(uid => db.doc(`users/${me.uid}/friends/${uid}`)),
+    const [held, ...found] = await tx.getAll(
+      challengeRef(db, id), ...asked.map(uid => db.doc(`users/${me.uid}/friends/${uid}`)),
     );
     if (held.exists) {
       if ((held.data() as Challenge).createdBy !== me.uid) { throw new HttpsError('already-exists', 'id'); }
       return {};
     }
-    const stranger = friends.find(friend => !friend.exists);
+    const stranger = found.find(friend => !friend.exists);
     if (stranger) { throw new HttpsError('failed-precondition', 'not_friends', { notFriend: stranger.id }); }
+    const others = await withoutBlocked(tx, db, asked);
+    const friends = found.filter(friend => others.includes(friend.id));
 
     const person = (username: string, photoURL: string | null, status: Participant['status']): Participant =>
       ({ username, photoURL, status, completedCount: 0 });
@@ -174,6 +193,12 @@ function end(tx: Transaction, db: Firestore, ref: Ref, c: Challenge, result: Res
 const earlier = (planned: Timestamp | undefined, now = Timestamp.now()) =>
   (planned && planned.toMillis() < now.toMillis() ? planned : now);
 
+const dayIsOver = (c: Challenge) => !!c.endsAt && c.endsAt.toMillis() <= Date.now();
+
+/** Its start has come, whether or not the hourly job has been. */
+const isRunning = (c: Challenge) => c.status === 'active'
+  || (withStatus(c.participants, 'accepted').length > 1 && !!c.startsAt && c.startsAt.toMillis() <= Date.now());
+
 /** It goes on while two are playing, or while someone may still say yes to one that has not started. */
 function takeOut(tx: Transaction, db: Firestore, ref: Ref, c: Challenge, uid: string): void {
   closeInvite(tx, db, uid, ref.id);
@@ -181,7 +206,7 @@ function takeOut(tx: Transaction, db: Firestore, ref: Ref, c: Challenge, uid: st
   delete participants[uid];
   const playing = withStatus(participants, 'accepted');
   const allAnswered = withStatus(participants, 'pending').length === 0;
-  if (c.status === 'active' && playing.length < 2) {
+  if (isRunning(c) && playing.length < 2) {
     end(tx, db, ref, { ...c, participants }, 'none');
   } else if (c.status === 'waiting' && allAnswered && playing.length < 2) {
     end(tx, db, ref, { ...c, participants }, 'not_started');
@@ -198,14 +223,17 @@ export async function answer(db: Firestore, uid: string, id: string, accept: boo
   return db.runTransaction(async tx => {
     const [request, held] = await tx.getAll(requestRef(db, uid, id), challengeRef(db, id));
     const c = held.data() as Challenge | undefined;
+    const friend = c && await tx.get(db.doc(`users/${uid}/friends/${c.createdBy}`));
     const mine = c?.participants[uid];
     // Answered already.
     if (!request.exists) { return mine?.status === 'accepted' ? {} : { gone: true }; }
-    if (!c || !mine || c.status === 'ended' || (c.endsAt && c.endsAt.toMillis() <= Date.now())) {
+    if (!c || !mine || c.status === 'ended' || dayIsOver(c)) {
       closeInvite(tx, db, uid, id);
       return { gone: true };
     }
     if (!accept) { takeOut(tx, db, held.ref, c, uid); return {}; }
+    // Not friends any more: the invite went with the friendship.
+    if (!friend?.exists) { takeOut(tx, db, held.ref, c, uid); return { gone: true }; }
 
     const now = Timestamp.now();
     const before = withStatus(c.participants, 'accepted');
@@ -224,13 +252,19 @@ export async function answer(db: Firestore, uid: string, id: string, accept: boo
   });
 }
 
+/** The brushes are in, and only the result is still to come: nobody changes it now. */
+function refuseAfterTheDay(c: Challenge): void {
+  if (dayIsOver(c)) { throw new HttpsError('failed-precondition', 'day_over'); }
+}
+
 export async function leave(db: Firestore, uid: string, id: string): Promise<Data> {
   return db.runTransaction(async tx => {
     const held = await tx.get(challengeRef(db, id));
     const c = held.data() as Challenge | undefined;
     if (!c?.participants[uid] || c.status === 'ended') { return {}; }
+    refuseAfterTheDay(c);
     // Nobody is in it yet but the one who made it.
-    if (c.status === 'waiting' && uid === c.createdBy) {
+    if (uid === c.createdBy && withStatus(c.participants, 'accepted').length === 1) {
       end(tx, db, held.ref, c, 'cancelled');
     } else {
       takeOut(tx, db, held.ref, c, uid);
@@ -244,7 +278,10 @@ export async function cancel(db: Firestore, uid: string, id: string): Promise<Da
     const held = await tx.get(challengeRef(db, id));
     const c = held.data() as Challenge | undefined;
     if (!c || c.createdBy !== uid || !c.participants[uid]) { throw new HttpsError('permission-denied', 'creator'); }
-    if (c.status !== 'ended') { end(tx, db, held.ref, c, 'cancelled'); }
+    if (c.status !== 'ended') {
+      refuseAfterTheDay(c);
+      end(tx, db, held.ref, c, 'cancelled');
+    }
     return {};
   });
 }
