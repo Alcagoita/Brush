@@ -35,8 +35,9 @@ interface Props {
   onDayKept?: (outing: Outing) => void;
 }
 
-function GoOutTab({ active, prefillPlace, editOutingId, onDone, onBackChange }: {
+function GoOutTab({ active, closed, prefillPlace, editOutingId, onDone, onBackChange }: {
   active: boolean;
+  closed: boolean;
   prefillPlace?: string;
   editOutingId?: string;
   onDone: (kept?: Outing) => void;
@@ -44,7 +45,7 @@ function GoOutTab({ active, prefillPlace, editOutingId, onDone, onBackChange }: 
 }) {
   const { language } = useTheme();
   const goOut = useGoOut({ onDone, language, initialQuery: prefillPlace, editOutingId });
-  return <GoOutSheetBody goOut={goOut} active={active} onBackChange={onBackChange} />;
+  return <GoOutSheetBody goOut={goOut} active={active} closed={closed} onBackChange={onBackChange} />;
 }
 
 export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded, onDayKept }: Props) {
@@ -92,6 +93,7 @@ export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded, o
         <GoOutTab
           key={openCount}
           active={visible && tab === 'goOut'}
+          closed={!visible}
           prefillPlace={prefillPlace}
           editOutingId={editOutingId}
           onDone={kept => onGoOutDone(openCount, kept)}

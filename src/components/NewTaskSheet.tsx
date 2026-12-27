@@ -773,6 +773,10 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                     ]}
                     value={title}
                     onChangeText={setTitle}
+                    // Off while closed: Android would leave the cursor here, or
+                    // move it here from another screen's field, and open the
+                    // keyboard on every return to the app (KAN-677).
+                    editable={visible}
                     onFocus={() => setTitleFocused(true)}
                     returnKeyType="default"
                     maxLength={200}
