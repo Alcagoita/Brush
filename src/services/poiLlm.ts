@@ -24,6 +24,7 @@
  * the rule map catches the title for free.
  */
 
+import { Asset } from 'expo-asset';
 import { loadTensorflowModel, type TensorflowModel } from 'react-native-fast-tflite';
 import type { PoiType } from '../types';
 import {
@@ -69,9 +70,18 @@ const VALID_POI = new Set<string>(POI_CATALOG.map(c => c.type));
 
 let modelPromise: Promise<TensorflowModel> | null = null;
 
+/**
+ * A release Android build names a bundled file by its resource name, which the
+ * TFLite loader can't open, so expo-asset copies it out to a real file first.
+ */
+async function loadModel(): Promise<TensorflowModel> {
+  const { localUri } = await Asset.fromModule(MODEL_ASSET).downloadAsync();
+  return loadTensorflowModel({ url: localUri! }, []); // [] = default CPU delegate
+}
+
 function getModel(): Promise<TensorflowModel> {
   if (!modelPromise) {
-    modelPromise = loadTensorflowModel(MODEL_ASSET, []); // [] = default CPU delegate
+    modelPromise = loadModel();
   }
   return modelPromise;
 }

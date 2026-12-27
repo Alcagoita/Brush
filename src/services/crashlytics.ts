@@ -42,7 +42,7 @@ const EXPECTED_CODE = new RegExp([
 ].join('|'));
 // By text where the code can't be trusted: a release build renames the classes
 // Expo makes its location codes from.
-const EXPECTED_MESSAGE = /network request failed|SERVICE_NOT_AVAILABLE|location is off|location services are enabled|unsatisfied device settings|not authorized to use location|location request has been cancelled|(fetch|load) timed out$|trip search cancelled/i;
+const EXPECTED_MESSAGE = /network request failed|^fetch failed:|SERVICE_NOT_AVAILABLE|location is off|location services are enabled|unsatisfied device settings|not authorized to use location|location request has been cancelled|(fetch|load) timed out$|trip search cancelled/i;
 
 function isExpected(error: unknown, code: string): boolean {
   if (EXPECTED_CODE.test(code)) { return true; }

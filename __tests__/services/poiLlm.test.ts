@@ -20,6 +20,11 @@ jest.mock('react-native-fast-tflite', () => ({
   loadTensorflowModel: (...a: unknown[]) => mockLoad(...a),
 }));
 
+const mockDownload = jest.fn();
+jest.mock('expo-asset', () => ({
+  Asset: { fromModule: () => ({ downloadAsync: () => mockDownload() }) },
+}));
+
 const mockPersist = jest.fn().mockResolvedValue(undefined);
 jest.mock('../../src/services/firestore', () => ({
   persistLearnedKeyword: (...a: unknown[]) => mockPersist(...a),
@@ -76,6 +81,7 @@ function probs(idx: number, p = 0.9): Float32Array {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockDownload.mockResolvedValue({ localUri: 'file:///cache/model.tflite' });
   __resetModelForTests();
   setLearnedKeywordOwner('uid-1');
   clearLearnedKeywords();
@@ -130,6 +136,15 @@ describe('validatePoi', () => {
 describe('isLlmAvailable', () => {
   it('returns true when the model loads', async () => {
     await expect(isLlmAvailable()).resolves.toBe(true);
+  });
+  it('loads the model from the local file expo-asset makes of it', async () => {
+    await isLlmAvailable();
+    expect(mockLoad).toHaveBeenCalledWith({ url: 'file:///cache/model.tflite' }, []);
+  });
+  it('returns false (no throw) when the model file cannot be copied out', async () => {
+    mockDownload.mockRejectedValue(new Error('no such resource'));
+    await expect(isLlmAvailable()).resolves.toBe(false);
+    expect(mockLoad).not.toHaveBeenCalled();
   });
   it('returns false (no throw) when the model fails to load', async () => {
     mockLoad.mockReset();

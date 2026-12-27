@@ -169,6 +169,7 @@ describe('reportHandledError', () => {
     ['no network, a callable', coded('functions/deadline-exceeded')],
     ['no network, sign-in', coded('auth/network-request-failed')],
     ['no network, fetch', new TypeError('Network request failed')],
+    ['a request that never completed, Expo fetch', new Error('fetch failed: Fetch request has been canceled')],
     ['a timeout', Object.assign(new Error('Aborted'), { name: 'AbortError' })],
     ['our own limit on a slow connection', new Error('tasks fetch timed out')],
     ['calendar access refused by the user', coded('PERMISSION_DENIED')],
