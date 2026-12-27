@@ -39,7 +39,7 @@ import {
 import { setBatterySaverEnabled } from '../services/battery';
 import { logout } from '../services/auth';
 import { logTap } from '../services/analytics';
-import { APP_VERSION, openStore, useUpdateNeeded } from '../services/appUpdate';
+import { APP_VERSION } from '../services/appUpdate';
 import { turnOnLocation, useLocationAccess } from '../services/locationAccess';
 import {
   BatteryIcon,
@@ -55,7 +55,6 @@ import {
   LogOutIcon,
   MoonIcon,
   PinIcon,
-  RefreshIcon,
   SunIcon,
 } from '../components/AppIcon';
 import { RootStackParamList } from '../navigation/AppNavigator';
@@ -70,7 +69,6 @@ import { NATIVE_CHOICE, SOURCE_CHOICE, defaultPlaceNameChoice, placeNameOptions 
 import type { ThemeMode } from '../types';
 import { reportHandledError } from '../services/crashlytics';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type ImportConnector = (uid: string) => Promise<ImportResult>;
@@ -231,11 +229,11 @@ function SettingsRow({
 
 // ─── Section ──────────────────────────────────────────────────────────────────
 
-function Section({ title, children }: { title?: string; children: React.ReactNode }) {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   const { palette } = useTheme();
   return (
     <View style={s.sectionWrapper}>
-      {title ? <Text style={[s.sectionLabel, { color: palette.muted }]}>{title}</Text> : null}
+      <Text style={[s.sectionLabel, { color: palette.muted }]}>{title}</Text>
       <View style={[s.card, { backgroundColor: palette.surface }]}>{children}</View>
     </View>
   );
@@ -398,7 +396,6 @@ export default function SettingsScreen() {
   const uid = getAuth().currentUser?.uid ?? '';
 
   const locationOff = useLocationAccess().allowed === false;
-  const updateNeeded = useUpdateNeeded().any;
   const [lowBatteryPause, setLowBatteryPause] = useState(false);
   const [wifiOnlyDownloads, setWifiOnlyDownloadsState] = useState(false);
 
@@ -575,20 +572,6 @@ export default function SettingsScreen() {
         contentContainerStyle={[s.scroll, { paddingBottom: insets.bottom + 32 }]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}>
-
-        {/* KAN-682 — first, and only while something asks for a newer Brush. */}
-        {updateNeeded && (
-          <Section>
-            <SettingsRow
-              Icon={RefreshIcon}
-              label={COPY.appUpdate.settingsLabel}
-              sublabel="Google Play"
-              onPress={openStore}
-              isLast
-              accessibilityLabel={COPY.appUpdate.rowA11y}
-            />
-          </Section>
-        )}
 
         {/* TASKS */}
         <Section title={COPY.settings.sectionTasks}>

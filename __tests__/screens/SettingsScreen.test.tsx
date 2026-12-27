@@ -117,7 +117,6 @@ jest.mock('../../src/components/AppIcon', () => ({
   LogOutIcon:       () => null,
   MoonIcon:         () => null,
   PinIcon:          () => null,
-  RefreshIcon:      () => null,
   SunIcon:          () => null,
 }));
 
@@ -577,21 +576,5 @@ describe('SettingsScreen — location is off (KAN-641)', () => {
     render(<SettingsScreen />);
     await act(async () => {});
     expect(screen.queryByText(COPY.locationRow.title)).toBeNull();
-  });
-});
-
-describe('SettingsScreen — an update is needed (KAN-682)', () => {
-  const { __resetAppUpdateForTests, noteUpdateNeeded } = require('../../src/services/appUpdate');
-  beforeEach(() => { jest.clearAllMocks(); setupDefaultMocks(); });
-  afterEach(() => { __resetAppUpdateForTests(); });
-
-  it('says so and opens Google Play, and only then', async () => {
-    render(<SettingsScreen />);
-    await act(async () => {});
-    expect(screen.queryByText(COPY.appUpdate.settingsLabel)).toBeNull();
-    act(() => { noteUpdateNeeded(); });
-    const openURL = jest.spyOn(require('react-native').Linking, 'openURL').mockResolvedValue(true);
-    fireEvent.press(screen.getByText(COPY.appUpdate.settingsLabel));
-    expect(openURL).toHaveBeenCalledWith(expect.stringMatching(/^https:\/\/play\.google\.com\/.*id=com\.brush$/));
   });
 });

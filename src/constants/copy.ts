@@ -589,7 +589,8 @@ const en = {
     refused: 'I need an update for this. You can update me on Google Play.',
     /** Under the Lantern, while I can't search for places. */
     lantern: 'I need an update to look around here.',
-    settingsLabel: 'Update the app',
+    /** The row on top of Profile. */
+    profileLabel: 'Update the app',
   },
   connection: {
     /** The phone was offline; the app checked first and wrote nothing. */
@@ -2237,7 +2238,7 @@ const ptPT: typeof en = {
     dismissA11y: 'Esconder isto',
     refused: 'Preciso de uma atualização para isto. Podes atualizar-me no Google Play.',
     lantern: 'Preciso de uma atualização para ver o que há por aqui.',
-    settingsLabel: 'Atualizar a app',
+    profileLabel: 'Atualizar a app',
   },
   connection: {
     needed: 'Preciso de ligação para isto, por isso nada mudou. Tenta outra vez quando voltares a estar online.',
