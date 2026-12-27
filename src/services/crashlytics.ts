@@ -73,6 +73,19 @@ export function reportHandledError(where: string, error: unknown): void {
 }
 
 /**
+ * KAN-680: a live place search that never completed (Expo's `fetch failed: …`)
+ * is ordinary bad signal, and the app searches again on the next move. Only for
+ * that search: elsewhere the same failure is still reported.
+ */
+export function reportSearchError(where: string, error: unknown): void {
+  if (error instanceof Error && error.message.startsWith('fetch failed:')) {
+    console.warn(where, error);
+    return;
+  }
+  reportHandledError(where, error);
+}
+
+/**
  * Tells Crashlytics about a handled error, unless it is part of normal use. For
  * a place with its own log line; anywhere else, use reportHandledError.
  *

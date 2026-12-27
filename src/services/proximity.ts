@@ -105,7 +105,7 @@ import { placeSourceRef } from './placeIdentity';
 import { brandTaskMatchesPlace } from './brandDictionary';
 import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
 import { refreshTypeOrder } from './typeOrderRefresh';
-import { reportHandledError } from './crashlytics';
+import { reportHandledError, reportSearchError } from './crashlytics';
 
 // ─── Error reporting ──────────────────────────────────────────────────────────
 //
@@ -882,7 +882,7 @@ async function runProximitySearch(
         // and wear alert all run unchanged below. Otherwise
         // (timeout, API error while online) keep showing whatever was shown
         // before.
-        reportProximityError('searchNearbyPlaces failed', err);
+        reportSearchError('[proximity] searchNearbyPlaces failed', err);
         // The same offline predicate applies when isConnected===true but
         // isInternetReachable===false (captive portal, no real internet) must
         // still fall back to the cache, not sit on a silent "keep showing

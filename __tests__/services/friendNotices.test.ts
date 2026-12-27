@@ -9,13 +9,14 @@ jest.mock('@notifee/react-native', () => ({
 const mockDelete = jest.fn();
 const mockWaiting = jest.fn();
 let mockOnNext: (snap: unknown) => void = () => {};
+let mockOnError: (err: unknown) => void = () => {};
 jest.mock('@react-native-firebase/firestore', () => ({
   getFirestore: jest.fn(() => ({})),
   collection: (_: unknown, ...path: string[]) => path.join('/'),
   doc: (parent: string, id: string) => `${parent}/${id}`,
   deleteDoc: (ref: string) => mockDelete(ref),
   getDocFromServer: async (ref: string) => { const data = mockWaiting(ref); return { ref, exists: () => !!data, data: () => data }; },
-  onSnapshot: (_: string, next: (snap: unknown) => void) => { mockOnNext = next; return jest.fn(); },
+  onSnapshot: (_: string, next: (snap: unknown) => void, error: (err: unknown) => void) => { mockOnNext = next; mockOnError = error; return jest.fn(); },
 }));
 let mockUid: string | undefined = 'me';
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({
@@ -24,6 +25,9 @@ jest.mock('@react-native-firebase/auth/lib/modular', () => ({
 
 import { handleNoticePush, showNotice, subscribeToNotices } from '../../src/services/friendNotices';
 import { __resetTasksDirtyForTests, onListsChanged } from '../../src/services/taskMutationSignal';
+
+const mockReport = jest.fn();
+jest.mock('../../src/services/crashlytics', () => ({ reportHandledError: (...a: unknown[]) => mockReport(...a) }));
 
 const push = { noticeId: 'invite_ana', uid: 'me', type: 'friend_invite', title: 'Old', body: 'Old', screen: 'SharedTaskInbox' };
 const flush = () => new Promise(resolve => setImmediate(resolve));
@@ -117,4 +121,14 @@ it('from the mailbox: removed once shown, kept when showing failed', async () =>
   await flush();
   expect(onNotice.mock.calls.map(([n]) => n.id)).toEqual(['good', 'bad']);
   expect(mockDelete.mock.calls).toEqual([['good']]);
+});
+
+it('a mailbox refused after sign-out is not reported; one refused while signed in is', () => {
+  subscribeToNotices('me', jest.fn());
+  mockUid = undefined;
+  mockOnError(new Error('permission-denied'));
+  expect(mockReport).not.toHaveBeenCalled();
+  mockUid = 'me';
+  mockOnError(new Error('permission-denied'));
+  expect(mockReport).toHaveBeenCalledTimes(1);
 });

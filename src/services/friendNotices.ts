@@ -55,7 +55,11 @@ export function subscribeToNotices(uid: string, onNotice: (notice: PendingNotifi
           .catch(err => reportHandledError('[friendNotices] showing a notice failed', err));
       });
     },
-    err => reportHandledError('[friendNotices] mailbox failed', err),
+    err => {
+      // Sign-out closes the mailbox to this listener before it is taken down.
+      if (getAuth().currentUser?.uid !== uid) { return; }
+      reportHandledError('[friendNotices] mailbox failed', err);
+    },
   );
 }
 

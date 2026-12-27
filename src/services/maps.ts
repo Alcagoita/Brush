@@ -17,7 +17,7 @@ import type { RestaurantFoodType } from './restaurantFoodTypes';
 import type { StoreSubtype } from './storeSubtypes';
 import type { FinancialServiceKind } from './financialServiceKinds';
 import type { PoiRecordSource } from './placeIdentity';
-import { reportHandledError, tellCrashlytics } from './crashlytics';
+import { reportHandledError, reportSearchError, tellCrashlytics } from './crashlytics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -570,7 +570,7 @@ async function searchNearbyPlacesCloudflare(
     }
     return { ok: true, results: result, placeName: data.placeName ?? null };
   } catch (error) {
-    reportHandledError('[maps] places search failed', error);
+    reportSearchError('[maps] places search failed', error);
     // Network error/timeout before any response — genuinely unknown, not
     // "none". A caller that cares can treat undefined as "couldn't tell."
     return { ok: false, error: error instanceof Error ? error : new Error('Brush POI search unavailable') };
