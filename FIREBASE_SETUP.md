@@ -57,8 +57,18 @@ Android picks its project by itself: debug builds and test APKs are **Brush Dev*
 (`com.brush.dev`) on `brush-away-dev`, the Play bundle is Brush on `brush-away`.
 iOS still copies its file: `bash scripts/switch-env.sh dev` (or `prod`), then rebuild.
 
-The places come from one Worker for both. Test sign-ins look places up only: they
-start no town build and cause no paid call.
+Each project has its own places Worker, on the same places database:
+
+| Worker | Address | Deploy, from `cloudflare/` |
+|---|---|---|
+| `brush-poi-backend` (PROD) | `poi-api.brushaway.app` | `npm run deploy`, in the release only |
+| `brush-poi-backend-dev` | `poi-api-dev.brushaway.app` | `npm run deploy:dev` |
+
+The Dev Worker looks places up and nothing else: no imports, no town builds, no paid
+calls, no writes. A change to the database's structure reaches both at once.
+
+Its key is `API_KEY` (`npx wrangler secret put API_KEY --env dev`), and the Dev functions
+hold the same value as `CLOUDFLARE_POI_API_KEY`.
 
 ## Deploys
 

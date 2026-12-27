@@ -15,10 +15,12 @@
 
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import '@react-native-firebase/auth';
+import { getApp } from '@react-native-firebase/app';
+import { poiApiUrl } from '../config/poiApiUrl';
 import { appCheckToken } from './appCheck';
 import { tellCrashlytics } from './crashlytics';
 
-export const POI_API_BASE_URL = 'https://poi-api.brushaway.app';
+export const POI_API_BASE_URL = poiApiUrl(getApp().options?.projectId);
 
 /**
  * Matches the timeout the retired Firebase proxy applied to its own upstream
