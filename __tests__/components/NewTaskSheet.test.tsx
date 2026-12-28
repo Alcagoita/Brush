@@ -966,6 +966,24 @@ describe('"More details" navigation', () => {
     }, { timeout: 500 });
   });
 
+  it('picks the cuisine a title names, and keeps it cleared once cleared (KAN-683)', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('restaurant');
+    renderSheet();
+    const input = screen.getByLabelText('What do you need?');
+    fireEvent.changeText(input, 'Eat Chinese food');
+    await waitFor(() => expect(screen.getByLabelText('Asian').props.accessibilityState?.selected).toBe(true));
+
+    fireEvent.press(screen.getByLabelText('Asian'));
+    fireEvent.changeText(input, 'Eat Chinese food tonight');
+    expect(screen.getByLabelText('Asian').props.accessibilityState?.selected).toBe(false);
+    fireEvent.press(screen.getByLabelText('More details'));
+    await waitFor(() => {
+      expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', expect.objectContaining({
+        initialRestaurantFoodType: undefined, initialRestaurantFoodTypeExplicitlySelected: true,
+      }));
+    }, { timeout: 500 });
+  });
+
   it('carries the chosen category through More details (KAN-372)', async () => {
     renderSheet();
 

@@ -22,6 +22,7 @@ import {
   DEFAULT_PAGE_SIZE as VENUE_DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE as VENUE_MAX_PAGE_SIZE,
 } from './venueInventory';
 import { STORE_KIND_GROUPS, withUmbrellaKinds } from './storeKinds';
+import { servedCloseMin } from './brandHours';
 import { readTypeOrder, refreshTypeOrders } from './typeOrder';
 import { bearerToken, verifyAppCheckToken, verifyFirebaseIdToken } from './firebaseAuth';
 import { PhoneGuard, phoneKey, validAndroidId } from './phoneGuard';
@@ -1743,7 +1744,7 @@ function toNearbyPoi(candidate: NearbyCandidate): NearbyPoi {
     area_name: candidate.area_name ?? null,
     primary_poi_type: candidate.primary_poi_type, brand: candidate.brand,
     category_label: candidate.category_label, address: candidate.address,
-    open_min: candidate.open_min, close_min: candidate.close_min,
+    open_min: candidate.open_min, close_min: servedCloseMin(candidate.brand, candidate.close_min),
     floor: candidate.floor,
     source: candidate.source,
     distanceMeters: candidate.distanceMeters, attributes: withUmbrellaKinds(candidate.attributes),
