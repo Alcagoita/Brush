@@ -6,6 +6,10 @@ import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..'))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
+from _stubs import stub_missing_dependencies  # noqa: E402
+stub_missing_dependencies()
 
 import osm_region  # noqa: E402
 import osm_town  # noqa: E402
