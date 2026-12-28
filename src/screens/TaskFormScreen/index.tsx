@@ -58,7 +58,7 @@ import { PoiTile } from './PoiTile';
 import { styles } from './styles';
 import { POI_TILE_WIDTH } from '../../constants/poiTile';
 import { localPoiLabel } from '../../services/poiTypeCache';
-import type { RestaurantFoodType } from '../../services/restaurantFoodTypes';
+import { inferRestaurantFoodType, type RestaurantFoodType } from '../../services/restaurantFoodTypes';
 import StoreSubtypeSelector from '../../components/StoreSubtypeSelector';
 import StoreBrandInput from '../../components/StoreBrandInput';
 import StoreDetailModeSelector from '../../components/StoreDetailModeSelector';
@@ -81,6 +81,7 @@ export interface TaskFormParams {
   initialCategory?: string;
   initialPoi?: string;
   initialRestaurantFoodType?: RestaurantFoodType;
+  initialRestaurantFoodTypeExplicitlySelected?: boolean;
   initialFinancialServiceKind?: FinancialServiceKind;
   initialFinancialServiceKindExplicitlySelected?: boolean;
   initialStoreSubtype?: StoreSubtype;
@@ -105,7 +106,7 @@ export default function TaskFormScreen() {
   const insets       = useSafeAreaInsets();
   const route        = useRoute<RouteProp<RootStackParamList, 'TaskForm'>>();
 
-  const { uid, task: existingTask, initialDate, initialTitle, initialCategory, initialPoi, initialRestaurantFoodType, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChoice, initialGymName, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected } = route.params;
+  const { uid, task: existingTask, initialDate, initialTitle, initialCategory, initialPoi, initialRestaurantFoodType, initialRestaurantFoodTypeExplicitlySelected, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChoice, initialGymName, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected } = route.params;
   const isEdit = !!existingTask;
   const hasExplicitInitialPoi = Boolean(existingTask?.poi || initialPoiExplicitlySelected);
 
@@ -193,6 +194,11 @@ export default function TaskFormScreen() {
     existingTask?.poi === 'restaurant'
       ? existingTask.restaurantFoodType ?? null
       : initialPoi === 'restaurant' ? initialRestaurantFoodType ?? null : null,
+  );
+  const [restaurantFoodTypeTouched, setRestaurantFoodTypeTouched] = useState(
+    // A value handed over with no word on who picked it counts as chosen.
+    existingTask?.restaurantFoodType != null
+      || (initialRestaurantFoodTypeExplicitlySelected ?? initialRestaurantFoodType != null),
   );
   const [financialServiceKind, setFinancialServiceKind] = useState<FinancialServiceKind | null>(
     existingTask?.poi === 'financial_service'
@@ -457,7 +463,10 @@ export default function TaskFormScreen() {
   const poiSaveable = !!poiKey || !!customPoiType || isCatalogPoiType(effectivePoi);
 
   useEffect(() => {
-    if (effectivePoi !== 'restaurant') { setRestaurantFoodType(null); }
+    if (effectivePoi !== 'restaurant') {
+      setRestaurantFoodType(null);
+      setRestaurantFoodTypeTouched(false);
+    }
     if (effectivePoi !== 'financial_service') {
       setFinancialServiceKind(null);
       setFinancialServiceKindTouched(false);
@@ -474,6 +483,12 @@ export default function TaskFormScreen() {
     }
     previousBrandPoiRef.current = effectivePoi;
   }, [effectivePoi]);
+
+  // KAN-683: a title that names a food shows its pill, as a shop kind does.
+  useEffect(() => {
+    if (effectivePoi !== 'restaurant' || restaurantFoodTypeTouched) { return; }
+    setRestaurantFoodType(inferRestaurantFoodType(title.trim()));
+  }, [effectivePoi, restaurantFoodTypeTouched, title]);
 
   useEffect(() => {
     if (effectivePoi !== 'store' || storeDetailMode !== 'type' || storeSubtypeTouched) { return; }
@@ -1035,7 +1050,7 @@ export default function TaskFormScreen() {
               </View>
               <FoodTypeSelector
                 selected={restaurantFoodType}
-                onSelect={food => { confirmPoi(); setRestaurantFoodType(food); }}
+                onSelect={food => { confirmPoi(); setRestaurantFoodTypeTouched(true); setRestaurantFoodType(food); }}
               />
             </View>
           )}

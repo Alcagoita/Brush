@@ -61,7 +61,7 @@ import RotatingTitlePlaceholder from './RotatingTitlePlaceholder';
 import { localPoiLabel } from '../services/poiTypeCache';
 import FoodTypeSelector from './FoodTypeSelector';
 import FinancialServiceKindSelector from './FinancialServiceKindSelector';
-import type { RestaurantFoodType } from '../services/restaurantFoodTypes';
+import { inferRestaurantFoodType, type RestaurantFoodType } from '../services/restaurantFoodTypes';
 import StoreSubtypeSelector from './StoreSubtypeSelector';
 import StoreBrandInput from './StoreBrandInput';
 import StoreDetailModeSelector from './StoreDetailModeSelector';
@@ -245,6 +245,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     const [category, setCategory] = useState<string | null>(null);
     const [poi,      setPoi]      = useState<string | null>(null);
     const [restaurantFoodType, setRestaurantFoodType] = useState<RestaurantFoodType | null>(null);
+    const [restaurantFoodTypeTouched, setRestaurantFoodTypeTouched] = useState(false);
     const [financialServiceKind, setFinancialServiceKind] = useState<FinancialServiceKind | null>(null);
     const [financialServiceKindTouched, setFinancialServiceKindTouched] = useState(false);
     const [storeSubtype, setStoreSubtype] = useState<StoreSubtype | null>(null);
@@ -362,6 +363,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       setCategory(null);
       setPoi(null);
       setRestaurantFoodType(null);
+      setRestaurantFoodTypeTouched(false);
       setFinancialServiceKind(null);
       setFinancialServiceKindTouched(false);
       setStoreSubtype(null);
@@ -504,7 +506,10 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     );
 
     useEffect(() => {
-      if (poi !== 'restaurant') { setRestaurantFoodType(null); }
+      if (poi !== 'restaurant') {
+        setRestaurantFoodType(null);
+        setRestaurantFoodTypeTouched(false);
+      }
       if (poi !== 'financial_service') {
         setFinancialServiceKind(null);
         setFinancialServiceKindTouched(false);
@@ -521,6 +526,12 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       }
       previousBrandPoiRef.current = poi;
     }, [poi]);
+
+    // KAN-683: a title that names a food shows its pill, as a shop kind does.
+    useEffect(() => {
+      if (poi !== 'restaurant' || restaurantFoodTypeTouched) { return; }
+      setRestaurantFoodType(inferRestaurantFoodType(title.trim()));
+    }, [poi, restaurantFoodTypeTouched, title]);
 
     useEffect(() => {
       if (poi !== 'store' || storeDetailMode !== 'type' || storeSubtypeTouched) { return; }
@@ -635,8 +646,9 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
           initialStoreSubtype: isCanonicalBrandForType('store', poiBrand) ? undefined : storeSubtype ?? undefined,
           initialStoreSubtypeExplicitlySelected: !isCanonicalBrandForType('store', poiBrand) && storeSubtypeTouched,
         } : {}),
-        ...(poi === 'restaurant' && restaurantFoodType ? {
-          initialRestaurantFoodType: restaurantFoodType,
+        ...(poi === 'restaurant' ? {
+          initialRestaurantFoodType: restaurantFoodType ?? undefined,
+          initialRestaurantFoodTypeExplicitlySelected: restaurantFoodTypeTouched,
         } : {}),
         ...(poi === 'financial_service' ? {
           initialFinancialServiceKind: financialServiceKind ?? undefined,
@@ -651,7 +663,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         } : {}),
         initialPoiExplicitlySelected: poiTouched,
       }), 80);
-    }, [handleClose, uid, title, category, poi, gymChoice, gymName, storeSubtype, storeSubtypeTouched, restaurantFoodType, financialServiceKind, financialServiceKindTouched, poiBrand, poiTouched]);
+    }, [handleClose, uid, title, category, poi, gymChoice, gymName, storeSubtype, storeSubtypeTouched, restaurantFoodType, restaurantFoodTypeTouched, financialServiceKind, financialServiceKindTouched, poiBrand, poiTouched]);
 
     // The tabs stand above the card, so they come out of the same budget:
     // with the keyboard up they must never go under the status bar.
@@ -873,7 +885,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                   <View style={styles.foodTypePad}>
                   <FoodTypeSelector
                     selected={restaurantFoodType}
-                    onSelect={food => { confirmPoi(); setRestaurantFoodType(food); }}
+                    onSelect={food => { confirmPoi(); setRestaurantFoodTypeTouched(true); setRestaurantFoodType(food); }}
                   />
                   </View>
                 </View>

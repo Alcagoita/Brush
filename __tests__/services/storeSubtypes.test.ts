@@ -36,6 +36,8 @@ describe('storeSubtypes', () => {
   it('requires shopping context before promoting subtype intent to store POI inference', () => {
     expect(inferStoreSubtypeForPoiInference('buy a t-shirt')).toBe('clothing');
     expect(inferStoreSubtypeForPoiInference('organize clothes')).toBeNull();
+    expect(inferStoreSubtypeForPoiInference('Looking for books')).toBe('books');
+    expect(inferStoreSubtypeForPoiInference('Procurar livros')).toBe('books');
   });
 
   it('does not compact-match aliases inside larger words', () => {
