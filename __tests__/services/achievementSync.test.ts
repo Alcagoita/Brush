@@ -19,6 +19,7 @@ jest.mock('@notifee/react-native', () => ({
     displayNotification: (...a: unknown[]) => mockDisplay(...a),
     getNotificationSettings: () => Promise.resolve({ authorizationStatus: mockPermission }),
   },
+  AndroidStyle: { BIGTEXT: 1 },
   AndroidImportance: { HIGH: 4 },
   AuthorizationStatus: { DENIED: 0, AUTHORIZED: 1 },
 }));
@@ -36,8 +37,8 @@ jest.mock('../../src/services/firestore/points', () => ({
 
 jest.mock('../../src/components/AchievementTile', () => ({
   buildAchievementCatalogue: () => [
-    { type: 'first_task', label: 'Off your mind' },
-    { type: 'first_brush', label: 'First brush' },
+    { type: 'first_task', label: 'Off your mind', line: 'You added your first task.' },
+    { type: 'first_brush', label: 'First brush', line: 'You brushed away your first task.' },
   ],
 }));
 
@@ -70,7 +71,7 @@ it('shows one the server has and this phone has not, once', async () => {
   await syncAchievements('u1');
   await syncAchievements('u1');
 
-  expect(shownTitles()).toEqual(['First brush']);
+  expect(shownTitles()).toEqual(['First brush. You brushed away your first task.']);
   expect(mockDisplay).toHaveBeenCalledWith(expect.objectContaining({
     data: { screen: 'Achievements', achievementId: 'first_brush' },
   }));
@@ -133,7 +134,7 @@ it('says nothing when the account changed while the server was answering', async
   mockSignedIn = 'u1';
   mockHeld.mockResolvedValue(earned('first_brush'));
   await syncAchievements('u1');
-  expect(shownTitles()).toEqual(['First brush']);
+  expect(shownTitles()).toEqual(['First brush. You brushed away your first task.']);
 });
 
 it('keeps it unshown while notifications are off', async () => {
@@ -147,5 +148,5 @@ it('keeps it unshown while notifications are off', async () => {
   mockPermission = 1;
   await syncAchievements('u1');
 
-  expect(shownTitles()).toEqual(['First brush']);
+  expect(shownTitles()).toEqual(['First brush. You brushed away your first task.']);
 });

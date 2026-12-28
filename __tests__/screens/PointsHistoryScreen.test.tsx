@@ -9,16 +9,13 @@
  *   - "Load more" button appears when the page response has a nextCursor
  *   - "Load more" button absent when nextCursor is null
  *   - "Load more" fetches the next page using the previous nextCursor
- *   - Achievements gallery: all catalogue entries rendered
- *   - Locked achievement shows "Locked" badge and condition text
- *   - Earned achievement hides "Locked" badge
+ *   - Achievements gallery: earned ones only (KAN-684)
  *   - Back button calls navigation.goBack
  */
 
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import PointsHistoryScreen from '../../src/screens/PointsHistoryScreen';
-import { buildAchievementCatalogue } from '../../src/components/AchievementTile';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -256,40 +253,17 @@ describe('PointsHistoryScreen — points history', () => {
 // ── Achievements gallery ──────────────────────────────────────────────────────
 
 describe('PointsHistoryScreen — achievements gallery', () => {
-  it('renders all catalogue achievements', async () => {
-    await renderScreen();
-    buildAchievementCatalogue().forEach((def) => {
-      expect(screen.getByLabelText(`${def.label} achievement, locked`)).toBeTruthy();
-    });
-  });
-
-  it('shows "Locked" badge on unearned achievements', async () => {
-    await renderScreen();
-    // All 9 catalogue entries are locked when no achievements earned
-    expect(screen.getAllByText('Locked').length).toBe(10);
-  });
-
-  it('shows the unlock condition for locked achievements', async () => {
-    await renderScreen();
-    expect(screen.getByText('Brush away your first task')).toBeTruthy();
-  });
-
-  it('marks an earned achievement as earned', async () => {
+  it('shows only the earned ones (KAN-684)', async () => {
     mockGetAchievements.mockResolvedValue(makeAchievementsMap('first_brush'));
     await renderScreen();
-    expect(screen.getByLabelText('First brush achievement, earned')).toBeTruthy();
-  });
-
-  it('hides "Locked" badge for earned achievements', async () => {
-    mockGetAchievements.mockResolvedValue(makeAchievementsMap('first_brush'));
-    await renderScreen();
-    // 6 locked badges remain (other 6 catalogue entries still locked)
-    expect(screen.getAllByText('Locked').length).toBe(9);
+    expect(screen.getByText('First brush')).toBeTruthy();
+    expect(screen.getByText(/^You brushed away your first task\.\s/)).toBeTruthy();
+    expect(screen.queryByText('Off your mind')).toBeNull();
   });
 
   it('treats earnCount=0 as not earned', async () => {
     mockGetAchievements.mockResolvedValue(makeAchievementsMap('first_brush', { earnCount: 0 }));
     await renderScreen();
-    expect(screen.getAllByText('Locked').length).toBe(10);
+    expect(screen.queryByText('First brush')).toBeNull();
   });
 });

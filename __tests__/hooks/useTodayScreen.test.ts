@@ -924,7 +924,7 @@ describe('useTodayScreen — optimistic toggle', () => {
       await result.current.handleToggle('task-1', true);
     });
 
-    expect(mockSetTaskDone).toHaveBeenCalledWith(UID, 'task-1', true, undefined, undefined);
+    expect(mockSetTaskDone).toHaveBeenCalledWith(UID, 'task-1', true, undefined, undefined, expect.any(Object));
   });
 
   it('cancels the task\'s pending reminder when brushed (KAN-280)', async () => {
@@ -1003,7 +1003,7 @@ describe('useTodayScreen — optimistic toggle', () => {
       placeId: 'place-abc',
       name: 'Corner Pharmacy',
       poiType: 'pharmacy',
-    }, undefined);
+    }, undefined, expect.any(Object));
   });
 
   it('does NOT pass completedPlace when the nearby place does not match the task POI type', async () => {
@@ -1020,7 +1020,7 @@ describe('useTodayScreen — optimistic toggle', () => {
       await result.current.handleToggle('poi-task-1', true);
     });
 
-    expect(mockSetTaskDone).toHaveBeenCalledWith(UID, 'poi-task-1', true, undefined, undefined);
+    expect(mockSetTaskDone).toHaveBeenCalledWith(UID, 'poi-task-1', true, undefined, undefined, expect.any(Object));
   });
 
   it('reverts the local task state when setTaskDone fails', async () => {

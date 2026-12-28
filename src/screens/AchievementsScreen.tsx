@@ -4,12 +4,13 @@
  * Tier header (KAN-136): flat card with lifetime total, TierMedal (96px),
  * TierLadder scroll strip. Replaces the old ring-based summary card.
  *
- * Achievement gallery: "EARNED · N" + "LOCKED · N" sections, 2-col grid.
+ * KAN-684: earned achievements first, then those still to find, 2 to a row. One
+ * that tapping alone could bring stays secret until it is earned.
  */
 
 import React, { useCallback, useState } from 'react';
 import {
-  FlatList,
+  SectionList,
   Pressable,
   StyleSheet,
   Text,
@@ -20,148 +21,69 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import { useTheme } from '../theme';
 import { radius, spacing } from '../theme/tokens';
-import { ChevronLeftIcon } from '../components/AppIcon';
+import { CheckIcon, ChevronLeftIcon, EyeOffIcon } from '../components/AppIcon';
 import {
   getUserPointsSummary,
 } from '../services/firestore';
-import { ACHIEVEMENT_DEFS } from '../services/achievements';
+import { ACHIEVEMENTS } from '../services/achievements';
 import { deriveTierStanding } from '../constants/tiers';
 import TierMedal from '../components/TierMedal';
 import TierLadder from '../components/TierLadder';
-import type { AchievementsMap, AchievementType } from '../types';
-import {
-  AchievementIcon,
-  buildAchievementCatalogue,
-  AchievementDef as CatalogueDef,
-} from '../components/AchievementTile';
+import type { AchievementsMap } from '../types';
+import { AchievementIcon, achievementsToFind, earnedAchievements, type AchievementDef } from '../components/AchievementTile';
 import { COPY } from '../constants/copy';
-import {
-  CheckIcon,
-  LockIcon,
-} from '../components/AppIcon';
 import { reportHandledError } from '../services/crashlytics';
 
 // ─── Achievement card ─────────────────────────────────────────────────────────
 
-interface CardProps {
-  catalogueDef: CatalogueDef;
-  earned:       boolean;
-  earnCount:    number;
-  progress:     number;
-  target:       number;
-  points:       number;
-  palette:      ReturnType<typeof useTheme>['palette'];
-}
-
-function AchievementCard({
-  catalogueDef,
-  earned,
-  earnCount,
-  progress,
-  target,
-  points,
-  palette,
-}: CardProps) {
-  const fillRatio = target > 0 ? Math.min(progress / target, 1) : 0;
-
+function AchievementCard({ def, palette }: { def: AchievementDef; palette: ReturnType<typeof useTheme>['palette'] }) {
+  const points = COPY.achievements.ptsEarned(ACHIEVEMENTS[def.type].points);
   return (
     <View
-      style={[
-        styles.card,
-        {
-          backgroundColor: earned ? palette.nearTint2  : palette.surface2,
-          borderColor:     earned ? palette.nearBorder : palette.line,
-        },
-      ]}
-      accessibilityLabel={COPY.achievements.cardA11y(catalogueDef.label, earned)}>
-
-      {/* Icon circle */}
-      <View style={[
-        styles.cardIconCircle,
-        { backgroundColor: earned ? palette.accent + '22' : palette.surface },
-      ]}>
-        <AchievementIcon
-          icon={catalogueDef.icon}
-          color={earned ? palette.accent : palette.faint}
-          size={22}
-        />
+      style={[styles.card, { backgroundColor: palette.nearTint2, borderColor: palette.nearBorder }]}
+      accessible
+      accessibilityLabel={`${COPY.achievements.cardA11y(def.label)}. ${def.line} ${points}`}>
+      <View style={[styles.cardIconCircle, { backgroundColor: palette.accent + '22' }]}>
+        <AchievementIcon icon={def.icon} color={palette.accent} size={22} />
       </View>
-
-      {/* Label + description */}
-      <Text style={[styles.cardLabel, { color: earned ? palette.nearText : palette.text }]}>
-        {catalogueDef.label}
-      </Text>
-      <Text style={[styles.cardDesc, { color: palette.muted }]} numberOfLines={2}>
-        {catalogueDef.condition}
-      </Text>
-
-      {/* Progress bar — only shown once earned; locked achievements show no progress (KAN-150: surprises, not quests) */}
-      {earned && target > 1 && (
-        <View style={[styles.progressTrack, { backgroundColor: palette.ringTrack }]}>
-          <View
-            style={[
-              styles.progressFill,
-              {
-                backgroundColor: palette.accent,
-                width: `${Math.round(fillRatio * 100)}%`,
-              },
-            ]}
-          />
-        </View>
-      )}
-
-      {earned && target > 1 && (
-        <Text style={[styles.progressFraction, { color: palette.muted }]}>
-          <Text style={{ fontVariant: ['tabular-nums'] }}>{Math.min(progress, target)}</Text>
-          {'/'}<Text style={{ fontVariant: ['tabular-nums'] }}>{target}</Text>
-        </Text>
-      )}
-
-      {/* Point value badge */}
-      <View style={[
-        styles.pointBadge,
-        { backgroundColor: earned ? palette.accent + '22' : palette.surface },
-      ]}>
-        {earned
-          ? <CheckIcon color={palette.accent} size={10} />
-          : <LockIcon  color={palette.faint}  size={10} />
-        }
-        <Text style={[
-          styles.pointBadgeText,
-          { color: earned ? palette.accent : palette.faint },
-        ]}>
-          {earned
-            ? COPY.achievements.ptsEarned(points * earnCount)
-            : COPY.achievements.ptsAvailable(points)
-          }
-        </Text>
+      <Text style={[styles.cardLabel, { color: palette.nearText }]}>{def.label}</Text>
+      <Text style={[styles.cardDesc, { color: palette.muted }]}>{def.line}</Text>
+      <View style={[styles.pointBadge, { backgroundColor: palette.accent + '22' }]}>
+        <CheckIcon color={palette.accent} size={10} />
+        <Text style={[styles.pointBadgeText, { color: palette.accent }]}>{points}</Text>
       </View>
     </View>
   );
 }
 
-// ─── List row types ───────────────────────────────────────────────────────────
-
-type SectionRow = { kind: 'section'; id: string; label: string };
-type CardsRow   = { kind: 'cards';   id: string; left: CatalogueDef; right: CatalogueDef | null; earned: boolean };
-type AchievementsRow = SectionRow | CardsRow;
-
-function buildRows(
-  earnedDefs: CatalogueDef[],
-  lockedDefs: CatalogueDef[],
-): AchievementsRow[] {
-  const rows: AchievementsRow[] = [];
-  const push = (defs: CatalogueDef[], earned: boolean, label: string) => {
-    if (!defs.length) { return; }
-    rows.push({ kind: 'section', id: `${earned ? 'e' : 'l'}-label`, label });
-    for (let i = 0; i < defs.length; i += 2) {
-      rows.push({ kind: 'cards', id: `${earned ? 'e' : 'l'}-${i}`, left: defs[i], right: defs[i + 1] ?? null, earned });
-    }
-  };
-  push(earnedDefs, true,  COPY.achievements.earnedSection(earnedDefs.length));
-  push(lockedDefs, false, COPY.achievements.lockedSection(lockedDefs.length));
-  return rows;
+/** Not earned yet: what to do for it or, when tapping alone could bring it, only that it is secret (KAN-684). */
+function ToFindCard({ def, palette }: { def: AchievementDef; palette: ReturnType<typeof useTheme>['palette'] }) {
+  const t = COPY.achievements;
+  const label  = def.goal ? def.label : t.secretLabel;
+  const line   = def.goal ?? t.secretLine;
+  const points = t.ptsToFind(ACHIEVEMENTS[def.type].points);
+  return (
+    <View
+      style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.line }]}
+      accessible
+      accessibilityLabel={`${label}. ${line} ${points}`}>
+      <View style={[styles.cardIconCircle, { backgroundColor: palette.surface2 }]}>
+        {def.goal
+          ? <AchievementIcon icon={def.icon} color={palette.muted} size={22} />
+          : <EyeOffIcon color={palette.muted} size={22} />}
+      </View>
+      <Text style={[styles.cardLabel, { color: palette.text }]}>{label}</Text>
+      <Text style={[styles.cardDesc, { color: palette.muted }]}>{line}</Text>
+      <View style={[styles.pointBadge, { backgroundColor: palette.surface2 }]}>
+        <Text style={[styles.pointBadgeText, { color: palette.muted }]}>{points}</Text>
+      </View>
+    </View>
+  );
 }
+
+/** Two to a row. */
+const inPairs = (defs: AchievementDef[]): AchievementDef[][] =>
+  defs.flatMap((_, i) => (i % 2 === 0 ? [defs.slice(i, i + 2)] : []));
 
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
@@ -173,31 +95,36 @@ export default function AchievementsScreen() {
 
   const [totalPoints,     setTotalPoints]     = useState(0);
   const [achievementsMap, setAchievementsMap] = useState<AchievementsMap>({});
+  const [loaded,          setLoaded]          = useState(false);
+  const [failed,          setFailed]          = useState(false);
 
   // One-shot fetch, re-run on every focus so returning from Today after
   // earning points/achievements shows current data (KAN-218).
-  useFocusEffect(useCallback(() => {
+  const load = useCallback(() => {
     if (!uid) { return; }
+    setFailed(false);
     getUserPointsSummary(uid).then(({ totalPoints: tp, achievements: ach }) => {
       setTotalPoints(tp);
       setAchievementsMap(ach);
-    }).catch(err => reportHandledError('[AchievementsScreen] points summary', err));
-  }, [uid]));
+      setLoaded(true);
+    }).catch(err => {
+      reportHandledError('[AchievementsScreen] points summary', err);
+      setFailed(true);
+    });
+  }, [uid]);
+  useFocusEffect(load);
 
   // ── Tier standing ─────────────────────────────────────────────────────────────
   const { curTier, nextTier, maxed, bandPct } = deriveTierStanding(totalPoints);
 
-  // ── Achievement lists ─────────────────────────────────────────────────────────
-  const achievementCatalogue = buildAchievementCatalogue();
-  const earnedDefs = achievementCatalogue.filter(
-    d => (achievementsMap[d.type as AchievementType]?.earnCount ?? 0) > 0,
-  );
-  const lockedDefs = achievementCatalogue.filter(
-    d => (achievementsMap[d.type as AchievementType]?.earnCount ?? 0) === 0,
-  );
+  const earned = earnedAchievements(achievementsMap);
+  // Nothing is left to find before the answer is in.
+  const toFind = loaded ? achievementsToFind(achievementsMap) : [];
 
-  // ── List data ─────────────────────────────────────────────────────────────────
-  const rows = buildRows(earnedDefs, lockedDefs);
+  const sections = [
+    { title: COPY.achievements.earnedSection(earned.length), earned: true,  data: inPairs(earned) },
+    { title: COPY.achievements.toFindSection(toFind.length), earned: false, data: inPairs(toFind) },
+  ].filter(section => section.data.length > 0);
 
   // ── Render ────────────────────────────────────────────────────────────────────
 
@@ -249,47 +176,32 @@ export default function AchievementsScreen() {
         <View style={styles.navBtn} />
       </View>
 
-      <FlatList<AchievementsRow>
+      <SectionList
         style={styles.scroll}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
         showsVerticalScrollIndicator={false}
-        data={rows}
-        keyExtractor={item => item.id}
+        stickySectionHeadersEnabled={false}
+        sections={sections}
+        keyExtractor={row => row[0].type}
         ListHeaderComponent={tierHeader}
-        renderItem={({ item }) => {
-          if (item.kind === 'section') {
-            return (
-              <Text style={[styles.sectionLabel, { color: palette.muted }]}>{item.label}</Text>
-            );
-          }
-          const makeProps = (catDef: CatalogueDef, earned: boolean) => {
-            const type        = catDef.type as AchievementType;
-            const entry       = achievementsMap[type];
-            const earnCount   = earned ? (entry?.earnCount ?? 0) : 0;
-            const rawProgress = entry?.progress ?? 0;
-            const def         = ACHIEVEMENT_DEFS[type];
-            return { earnCount, progress: rawProgress, target: def?.target ?? 1, points: def?.points ?? 0 };
-          };
-          return (
-            <View style={styles.cardRow}>
-              <AchievementCard
-                catalogueDef={item.left}
-                earned={item.earned}
-                {...makeProps(item.left, item.earned)}
-                palette={palette}
-              />
-              {item.right
-                ? <AchievementCard
-                    catalogueDef={item.right}
-                    earned={item.earned}
-                    {...makeProps(item.right, item.earned)}
-                    palette={palette}
-                  />
-                : <View style={styles.cardPlaceholder} />
-              }
-            </View>
-          );
-        }}
+        renderSectionHeader={({ section }) => (
+          <Text style={[styles.sectionLabel, { color: palette.muted }]}>{section.title}</Text>
+        )}
+        renderItem={({ item: row, section }) => (
+          <View style={styles.cardRow}>
+            {row.map(def => section.earned
+              ? <AchievementCard key={def.type} def={def} palette={palette} />
+              : <ToFindCard key={def.type} def={def} palette={palette} />)}
+          </View>
+        )}
+        ListFooterComponent={failed && !loaded ? (
+          <View style={styles.failed}>
+            <Text style={[styles.failedText, { color: palette.muted }]}>{COPY.achievements.loadError}</Text>
+            <Pressable style={styles.retryBtn} onPress={load} accessibilityRole="button">
+              <Text style={[styles.cardLabel, { color: palette.accent }]}>{COPY.achievements.retry}</Text>
+            </Pressable>
+          </View>
+        ) : null}
       />
     </View>
   );
@@ -386,16 +298,27 @@ const styles = StyleSheet.create({
     fontFamily:    'Geist-Medium',
     letterSpacing: 0.2,
     paddingTop:    24,
-    marginBottom:  -4,
+  },
+
+  failed: {
+    alignItems: 'center',
+    paddingTop: 24,
+  },
+  failedText: {
+    fontSize:   13,
+    fontFamily: 'Geist-Regular',
+    textAlign:  'center',
+  },
+  retryBtn: {
+    minHeight:         44,
+    justifyContent:    'center',
+    paddingHorizontal: 14,
   },
 
   // ── 2-column card row ──
   cardRow: {
     flexDirection: 'row',
     gap:           12,
-  },
-  cardPlaceholder: {
-    width: '47.5%',
   },
 
   // ── Achievement card ──
@@ -426,24 +349,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Geist-Regular',
     textAlign:  'center',
     lineHeight: 15,
-  },
-
-  // ── Progress bar ──
-  progressTrack: {
-    height:       5,
-    borderRadius: 999,
-    overflow:     'hidden',
-    width:        '100%',
-    marginTop:    4,
-  },
-  progressFill: {
-    height:       5,
-    borderRadius: 999,
-  },
-  progressFraction: {
-    fontSize:   11,
-    fontFamily: 'Geist-Regular',
-    alignSelf:  'flex-end',
   },
 
   // ── Point badge ──

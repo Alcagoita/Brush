@@ -26,6 +26,8 @@ export interface Share {
   /** The friend's copy, once they accepted. */
   copyId?: string;
   state: 'waiting' | 'accepted' | 'brushed';
+  /** The friend's brush counted for them: taking it back and brushing again adds nothing. */
+  counted?: boolean;
   /** The sender's task as it was, so the friend's undo can put it back. */
   original?: Data;
 }
@@ -109,7 +111,7 @@ export async function friendBrushed(
       );
       tx.delete(original.ref);
       // With the copy already gone there is nothing left to undo.
-      if (copy.exists) { tx.update(link, { state: 'brushed', original: original.data() }); } else { tx.delete(link); }
+      if (copy.exists) { tx.update(link, { state: 'brushed', original: original.data(), counted: true }); } else { tx.delete(link); }
       tx.delete(noticeRef(db, from, undoneNoticeId(brushedNoticeId(share))));
       tell(tx);
     } else {
@@ -118,6 +120,7 @@ export async function friendBrushed(
       tx.delete(link);
     }
     awardOnce(tx, db, friend, 'friend_task');
+    if (!share.counted) { awardOnce(tx, db, friend, 'friends_3'); }
   });
 }
 

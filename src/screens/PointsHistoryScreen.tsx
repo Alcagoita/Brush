@@ -36,7 +36,7 @@ import { COPY } from '../constants/copy';
 import { radius, spacing } from '../theme/tokens';
 import { ChevronLeftIcon } from '../components/AppIcon';
 import AchievementTile, {
-  buildAchievementCatalogue,
+  earnedAchievements,
   achievementsGridStyle,
 } from '../components/AchievementTile';
 import {
@@ -292,20 +292,14 @@ export default function PointsHistoryScreen() {
             )}
             <Text style={[styles.sectionHeading, { color: palette.text, marginTop: 12 }]}>{COPY.achievements.screenTitle}</Text>
             <View style={achievementsGridStyle}>
-              {buildAchievementCatalogue().map(def => {
-                const entry  = earnedMap[def.type];
-                const earned = (entry?.earnCount ?? 0) > 0;
-                const earnedAt = earned ? formatTimestamp(entry?.earnedAt) : undefined;
-                return (
-                  <AchievementTile
-                    key={def.type}
-                    def={def}
-                    earned={earned}
-                    earnedAt={earnedAt}
-                    palette={palette}
-                  />
-                );
-              })}
+              {earnedAchievements(earnedMap).map(def => (
+                <AchievementTile
+                  key={def.type}
+                  def={def}
+                  sub={[def.line, formatTimestamp(earnedMap[def.type]?.earnedAt)].filter(Boolean).join('\n')}
+                  palette={palette}
+                />
+              ))}
             </View>
           </View>
         }

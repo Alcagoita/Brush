@@ -4,7 +4,6 @@
  * KAN-137 changes tested:
  *   - Points hero card: "Total points" label, 56px number, toGo caption
  *   - TierMedal renders with correct props
- *   - Streak chip: shows count when > 0, hidden when = 0
  *   - "POINTS & ACHIEVEMENTS" section label present
  *   - Old ring-based copy ("Bronze badge", "earned through achievements") removed
  */
@@ -39,17 +38,6 @@ jest.mock('../../src/services/firestore', () => ({
   checkUsernameAvailable: jest.fn().mockResolvedValue(true),
   validateUsername:       jest.fn(() => null),
   USERNAME_COOLDOWN_DAYS: 30,
-}));
-
-jest.mock('../../src/services/achievements', () => ({
-  ACHIEVEMENT_DEFS: {
-    first_brush:  { id: 'first_brush',  label: 'First brush',  points: 5,  target: 1   },
-    early_bird:   { id: 'early_bird',   label: 'Early bird',   points: 10, target: 1   },
-    day_complete: { id: 'day_complete', label: 'Day complete', points: 15, target: 1   },
-    on_a_roll:    { id: 'on_a_roll',    label: 'On a roll',    points: 20, target: 3   },
-    explorer:     { id: 'explorer',     label: 'Explorer',     points: 25, target: 10  },
-    centurion:    { id: 'centurion',    label: 'Centurion',    points: 30, target: 100 },
-  },
 }));
 
 jest.mock('../../src/constants/tiers', () => ({
@@ -190,7 +178,7 @@ import * as dialog from '../../src/services/dialog';
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function setupDefaultMocks() {
-  mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
+  mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, achievements: {} });
   mockGetUser.mockResolvedValue(null);
 }
 
@@ -325,13 +313,13 @@ describe('ProfileScreen — KAN-137: points hero card', () => {
   });
 
   it('shows the point total once the fetch resolves', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 42, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 42, achievements: {} });
     await renderScreen();
     expect(screen.getByLabelText('42 points')).toBeTruthy();
   });
 
   it('shows "{toGo} pts to {name}" when not maxed', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 10, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 10, achievements: {} });
     await renderScreen();
     // 10 pts → toGo = 40, nextTier = Bronze
     expect(screen.getByText(/40 pts/)).toBeTruthy();
@@ -339,7 +327,7 @@ describe('ProfileScreen — KAN-137: points hero card', () => {
   });
 
   it('shows "Top tier · {name}" when maxed', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 3000, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 3000, achievements: {} });
     await renderScreen();
     expect(screen.getByText(/Top tier/)).toBeTruthy();
     expect(screen.getByText(/Vibranium/)).toBeTruthy();
@@ -353,7 +341,7 @@ describe('ProfileScreen — KAN-137: points hero card', () => {
   });
 
   it('passes earned=true and pct=null to TierMedal when maxed', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 3000, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 3000, achievements: {} });
     await renderScreen();
     const lastCall = mockTierMedal.mock.calls[mockTierMedal.mock.calls.length - 1][0];
     expect(lastCall.earned).toBe(true);
@@ -361,7 +349,7 @@ describe('ProfileScreen — KAN-137: points hero card', () => {
   });
 
   it('passes earned=false and numeric bandPct when not maxed', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 25, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 25, achievements: {} });
     await renderScreen();
     // 25 pts → bandPct = 25/50 = 0.5
     const lastCall = mockTierMedal.mock.calls[mockTierMedal.mock.calls.length - 1][0];
@@ -389,36 +377,17 @@ describe('ProfileScreen — pt-PT tier copy', () => {
   });
 
   it('localizes the next tier name in the points caption', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 100, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 100, achievements: {} });
     await renderScreen();
     expect(screen.getByText('100 pts para Prata')).toBeTruthy();
     expect(screen.queryByText(/Gold/)).toBeNull();
   });
 
   it('localizes the maxed tier name in the points caption', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 3000, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 3000, achievements: {} });
     await renderScreen();
     expect(screen.getByText('Nível máximo · Vibrânio')).toBeTruthy();
     expect(screen.queryByText(/Vibranium/)).toBeNull();
-  });
-});
-
-// ─── Streak chip ─────────────────────────────────────────────────────────────
-
-describe('ProfileScreen — KAN-137: streak chip', () => {
-  beforeEach(() => { jest.clearAllMocks(); setupDefaultMocks(); });
-
-  it('shows streak chip when streak > 0', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 5, achievements: {} });
-    await renderScreen();
-    expect(screen.getByText('5')).toBeTruthy();
-    expect(screen.getByText(/-day streak/)).toBeTruthy();
-  });
-
-  it('hides streak chip when streak is 0', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
-    await renderScreen();
-    expect(screen.queryByText(/-day streak/)).toBeNull();
   });
 });
 
@@ -443,30 +412,19 @@ describe('ProfileScreen — achievement medal strip', () => {
     expect(mockNavigate).toHaveBeenCalledWith('Achievements');
   });
 
-  it('shows 0/10 count when no achievements earned', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
+  it('with nothing earned, names none and says there are more to find (KAN-684)', async () => {
     await renderScreen();
-    expect(screen.getByText(/ · 0\/10/)).toBeTruthy();
+    expect(screen.getByText(/There are more to find/)).toBeTruthy();
+    for (const def of buildAchievementCatalogue()) { expect(screen.queryByText(def.label)).toBeNull(); }
   });
 
-  it('shows correct earned count when some achievements are earned', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({
-      totalPoints: 0,
-      currentStreak: 0,
-      achievements: {
-        first_task:  { earnCount: 1, progress: 1, target: 1, earnedAt: null },
-        first_brush: { earnCount: 1, progress: 1, target: 1, earnedAt: null },
-      } as AchievementsMap,
-    });
+  it('shows the earned ones and how many, never out of how many (KAN-684)', async () => {
+    const got = { earnCount: 1, progress: 1, target: 1, earnedAt: null };
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, achievements: { first_task: got, first_brush: got } as AchievementsMap });
     await renderScreen();
-    expect(screen.getByText(/ · 2\/10/)).toBeTruthy();
-  });
-
-  it('shows all 7 V1 catalogue labels in the medal strip', async () => {
-    await renderScreen();
-    for (const def of buildAchievementCatalogue()) {
-      expect(screen.getByText(def.label)).toBeTruthy();
-    }
+    expect(screen.getByText(' · 2')).toBeTruthy();
+    expect(screen.getByText('First brush')).toBeTruthy();
+    expect(screen.queryByText('Out and about')).toBeNull();
   });
 });
 

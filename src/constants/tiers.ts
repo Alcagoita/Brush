@@ -6,13 +6,14 @@ export interface Tier {
   color: string;
 }
 
+/** KAN-684: all of them can be reached with the achievements there are. Never raise one: nobody loses a level. */
 export const TIERS: Tier[] = [
   { name: 'Tin',        at: 0,    color: tierColors.tin },
   { name: 'Bronze',     at: 50,   color: tierColors.bronze },
-  { name: 'Silver',     at: 200,  color: tierColors.silver },
-  { name: 'Gold',       at: 500,  color: tierColors.gold },
-  { name: 'Adamantium', at: 1200, color: tierColors.adamantium },
-  { name: 'Vibranium',  at: 3000, color: tierColors.vibranium },
+  { name: 'Silver',     at: 150,  color: tierColors.silver },
+  { name: 'Gold',       at: 300,  color: tierColors.gold },
+  { name: 'Adamantium', at: 500,  color: tierColors.adamantium },
+  { name: 'Vibranium',  at: 600,  color: tierColors.vibranium },
 ];
 
 export function deriveTierStanding(points: number) {

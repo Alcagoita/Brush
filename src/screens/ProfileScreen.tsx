@@ -4,7 +4,7 @@
  * Sections:
  *   1. Identity card — avatar (60px, initial letter, camera badge), name/username/email, edit
  *   2. Share my profile row → Share sheet (KAN-115)
- *   3. Points hero card — TierMedal(92px) + lifetime total + streak chip (KAN-137)
+ *   3. Points hero card — TierMedal(92px) + lifetime total (KAN-137)
  *   4. Achievements card — horizontal medal strip, "See all" → KAN-114
  *   5. Settings entry row → KAN-113
  */
@@ -15,6 +15,7 @@ import {
   InteractionManager,
   Linking,
   Pressable,
+  FlatList,
   ScrollView,
   StyleSheet,
   Switch,
@@ -32,8 +33,6 @@ import { spacing, radius as radii } from '../theme/tokens';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
-  FlameIcon,
-  LockIcon,
   MedalIcon,
   PencilIcon,
   SettingsIcon,
@@ -58,7 +57,7 @@ import {
   USERNAME_COOLDOWN_DAYS,
 } from '../services/firestore';
 import type { AchievementsMap } from '../types';
-import { buildAchievementCatalogue } from '../components/AchievementTile';
+import { earnedAchievements } from '../components/AchievementTile';
 import { deriveTierStanding } from '../constants/tiers';
 import TierMedal from '../components/TierMedal';
 import ShareProfileSheet from '../components/ShareProfileSheet';
@@ -84,7 +83,6 @@ export default function ProfileScreen() {
   // Read live inside the component (KAN-252) — COPY is language-dynamic, a
   // module-scope read would freeze this list in whatever language was active
   // on first import.
-  const V1_ACHIEVEMENTS = buildAchievementCatalogue();
 
   const currentUser  = getAuth().currentUser;
   const uid          = currentUser?.uid;
@@ -97,16 +95,14 @@ export default function ProfileScreen() {
 
   // ── Live data ──────────────────────────────────────────────────────────────
   const [totalPoints,   setTotalPoints]   = useState(0);
-  const [currentStreak, setCurrentStreak] = useState(0);
   const [achievements,  setAchievements]  = useState<AchievementsMap>({});
 
   // One-shot fetch, re-run on every focus so returning from Today after
   // earning points/achievements shows current data (KAN-218).
   useFocusEffect(useCallback(() => {
     if (!uid) { return; }
-    getUserPointsSummary(uid).then(({ totalPoints: tp, currentStreak: cs, achievements: ach }) => {
+    getUserPointsSummary(uid).then(({ totalPoints: tp, achievements: ach }) => {
       setTotalPoints(tp);
-      setCurrentStreak(cs);
       setAchievements(ach);
     }).catch(err => reportHandledError('[ProfileScreen] points summary', err));
   }, [uid]));
@@ -281,16 +277,7 @@ export default function ProfileScreen() {
 
   const { nextTier, maxed, bandPct, toGo } = deriveTierStanding(totalPoints);
 
-  // KAN-129: achievements is now AchievementsMap — keyed by AchievementType.
-  const earnedCount = V1_ACHIEVEMENTS.filter(
-    d => (achievements[d.type as keyof typeof achievements]?.earnCount ?? 0) > 0,
-  ).length;
-
-  // Multi-earn counts per type (for the ×N badge)
-  const earnedCountMap: Record<string, number> = {};
-  for (const [type, entry] of Object.entries(achievements)) {
-    if (entry && entry.earnCount > 0) { earnedCountMap[type] = entry.earnCount; }
-  }
+  const earned = earnedAchievements(achievements);
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
@@ -568,17 +555,6 @@ export default function ProfileScreen() {
                 )}
               </Text>
 
-              {currentStreak > 0 ? (
-                <View style={[styles.streakChip, { backgroundColor: palette.nearTint, borderColor: palette.nearBorder }]}>
-                  <FlameIcon color={palette.nearText} size={16} />
-                  <Text style={[styles.streakText, { color: palette.nearText }]}>
-                    <Text style={{ fontWeight: '600', fontFamily: 'Geist-SemiBold', fontVariant: ['tabular-nums'] }}>
-                      {currentStreak}
-                    </Text>
-                    {COPY.profile.dayStreakSuffix}
-                  </Text>
-                </View>
-              ) : null}
             </View>
 
             {/* Right column — TierMedal */}
@@ -597,7 +573,7 @@ export default function ProfileScreen() {
           <View style={styles.achievementsHeader}>
             <Text style={[styles.achievementsTitle, { color: palette.text }]}>
               {COPY.profile.achievements}
-              <Text style={{ color: palette.muted }}>{COPY.profile.achievementsCount(earnedCount, V1_ACHIEVEMENTS.length)}</Text>
+              <Text style={{ color: palette.muted }}>{COPY.profile.achievementsCount(earned.length)}</Text>
             </Text>
             <Pressable
               onPress={() => navigation.navigate('Achievements')}
@@ -607,45 +583,26 @@ export default function ProfileScreen() {
             </Pressable>
           </View>
 
-          {/* Medal strip */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.medalStrip}>
-            {V1_ACHIEVEMENTS.map(def => {
-              const earned    = (achievements[def.type as keyof typeof achievements]?.earnCount ?? 0) > 0;
-              const earnCount = earnedCountMap[def.type] ?? 0;
-              return (
-                <View key={def.type} style={styles.medalItem}>
-                  <View style={styles.medalCircleWrap}>
-                    {/* Medal circle */}
-                    <View style={[
-                      styles.medalCircle,
-                      earned
-                        ? { backgroundColor: palette.nearTint2, borderColor: palette.nearBorder }
-                        : { backgroundColor: 'transparent', borderColor: palette.line },
-                    ]}>
-                      {earned
-                        ? <MedalIcon color={palette.nearText} size={24} />
-                        : <LockIcon  color={palette.faint}    size={20} />
-                      }
-                    </View>
-                    {/* Count badge for multi-earned */}
-                    {earnCount > 1 ? (
-                      <View style={[styles.countBadge, { backgroundColor: palette.accent, borderColor: palette.surface }]}>
-                        <Text style={[styles.countBadgeText, { color: palette.onAccent }]}>×{earnCount}</Text>
-                      </View>
-                    ) : null}
+          {/* Medal strip: earned ones only (KAN-684) */}
+          {earned.length > 0 ? (
+            <FlatList
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.medalStrip}
+              data={earned}
+              keyExtractor={def => def.type}
+              renderItem={({ item: def }) => (
+                <View style={styles.medalItem}>
+                  <View style={[styles.medalCircle, { backgroundColor: palette.nearTint2, borderColor: palette.nearBorder }]}>
+                    <MedalIcon color={palette.nearText} size={24} />
                   </View>
-                  <Text
-                    style={[styles.medalLabel, { color: earned ? palette.text : palette.faint }]}
-                    numberOfLines={1}>
-                    {def.label}
-                  </Text>
+                  <Text style={[styles.medalLabel, { color: palette.text }]} numberOfLines={2}>{def.label}</Text>
                 </View>
-              );
-            })}
-          </ScrollView>
+              )}
+            />
+          ) : (
+            <Text style={[styles.moreToFind, { color: palette.muted }]}>{COPY.achievements.moreToFind}</Text>
+          )}
         </View>
 
         {/* ── 5. Settings entry row ── */}
@@ -947,24 +904,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Geist-Regular',
     marginTop:  8,
   },
-  streakChip: {
-    flexDirection: 'row',
-    alignItems:    'center',
-    gap:            8,
-    alignSelf:     'flex-start',
-    marginTop:     14,
-    paddingTop:    7,
-    paddingBottom: 7,
-    paddingLeft:   10,
-    paddingRight:  12,
-    borderRadius:  999,
-    borderWidth:   1,
-  },
-  streakText: {
-    fontSize:   13,
-    fontFamily: 'Geist-Medium',
-    fontWeight: '500',
-  },
 
   // ── Achievements card ──
   achievementsCard: {
@@ -1000,9 +939,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap:        6,
   },
-  medalCircleWrap: {
-    position: 'relative',
-  },
   medalCircle: {
     width:          52,
     height:         52,
@@ -1011,22 +947,12 @@ const styles = StyleSheet.create({
     alignItems:     'center',
     justifyContent: 'center',
   },
-  countBadge: {
-    position:      'absolute',
-    top:           -2,
-    right:         -2,
-    minWidth:      18,
-    height:        18,
-    borderRadius:  9,
-    borderWidth:   2,
-    alignItems:    'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3,
-  },
-  countBadgeText: {
-    fontSize:   9,
-    fontWeight: '600',
-    fontFamily: 'Geist-SemiBold',
+  moreToFind: {
+    fontSize:   13,
+    fontFamily: 'Geist-Regular',
+    lineHeight: 19,
+    paddingHorizontal: 18,
+    paddingBottom: 12,
   },
   medalLabel: {
     fontSize:   11,

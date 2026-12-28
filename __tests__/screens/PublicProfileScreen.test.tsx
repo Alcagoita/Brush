@@ -74,11 +74,12 @@ it('an accepted invite shows at once, and says when the rest could not be read',
   expect(mockToast).toHaveBeenCalledWith('failed');
 });
 
-it('a friend shows points and achievements, earned ones unlocked, and can be compared', async () => {
+it('a friend shows points and only the achievements earned, and can be compared', async () => {
   await open(friend);
   expect(screen.getByText('50')).toBeTruthy();
-  expect(screen.getAllByLabelText(/achievement, earned/i)).toHaveLength(1);
-  expect(screen.getAllByLabelText(/achievement, locked/i).length).toBeGreaterThan(0);
+  expect(screen.getAllByLabelText(/ achievement\./i)).toHaveLength(1);
+  // Theirs, so never "You added".
+  expect(screen.queryByText(/^You /)).toBeNull();
   fireEvent.press(screen.getByText(COPY.publicProfile.compareAchievements));
   expect(mockNavigate).toHaveBeenCalledWith('CompareAchievements', { friendUid: 'u1', friendUsername: 'ana' });
 });

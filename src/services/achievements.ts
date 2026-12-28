@@ -1,52 +1,61 @@
 /**
- * achievements.ts — Achievement definitions.
+ * achievements.ts — every achievement the app shows: its icon and points.
  *
- * KAN-129: points come from achievements only, each with its own value.
- * KAN-655: the server decides who earns what (functions/src/rewards.ts). The
- * app only reads; these definitions are what it shows.
+ * KAN-655: the server decides who earns what (functions/src/rewards.ts); the
+ * app only reads. KAN-684: each is earned once. One that tapping alone can bring
+ * is `secret` (owner): its name and what it takes show only once earned. The
+ * points are the server's (functions/src/achievementDefs.ts), and a test compares them.
  */
 
 import type { AchievementType } from '../types';
-import { COPY } from '../constants/copy';
 
-// ─── V1 achievement definitions ───────────────────────────────────────────────
+export type AchievementIconKey = 'check' | 'sun' | 'flame' | 'pin' | 'star' | 'medal' | 'users' | 'level';
 
-const c = COPY.achievements.catalogue;
+export const ACHIEVEMENTS: Record<AchievementType, { icon: AchievementIconKey; points: number; secret?: true }> = {
+  first_task:       { icon: 'check', points: 5 },
+  first_brush:      { icon: 'check', points: 10 },
+  right_place:      { icon: 'pin',   points: 10 },
+  worth_wait:       { icon: 'flame', points: 10, secret: true },
+  custom_cat:       { icon: 'star',  points: 5, secret: true },
+  out_about:        { icon: 'pin',   points: 10, secret: true },
+  task_shared:      { icon: 'users', points: 10, secret: true },
+  friend_task:      { icon: 'users', points: 10, secret: true },
+  challenge_winner: { icon: 'medal', points: 5 },
+  challenge_tie:    { icon: 'level', points: 5, secret: true },
 
-export interface AchievementDef {
-  id:          AchievementType;
-  label:       string;
-  desc:        string;
-  /** Icon key — maps to an AppIcon component in the UI layer. */
-  icon:        'check' | 'sun' | 'flame' | 'pin' | 'star' | 'users' | 'medal' | 'level';
-  /** Points awarded when this achievement is unlocked (or re-earned). */
-  points:      number;
-  /** Condition threshold — progress must reach this value to unlock. */
-  target:      number;
-  /**
-   * Whether this achievement can be earned more than once.
-   * Repeatable achievements re-award `points` each time they are earned.
-   */
-  repeatable:  boolean;
-}
+  sushi:            { icon: 'pin',   points: 20 },
+  pizza:            { icon: 'pin',   points: 20 },
+  bakery:           { icon: 'pin',   points: 20 },
+  ice_cream:        { icon: 'pin',   points: 20 },
+  coffee_first:     { icon: 'sun',   points: 20 },
+  the_usual:        { icon: 'pin',   points: 20, secret: true },
+  full_cupboards:   { icon: 'pin',   points: 20, secret: true },
+  flowers:          { icon: 'pin',   points: 20 },
+  library:          { icon: 'pin',   points: 20 },
+  park:             { icon: 'pin',   points: 20 },
+  post:             { icon: 'pin',   points: 20 },
+  fresh_cut:        { icon: 'pin',   points: 20 },
+  beach:            { icon: 'pin',   points: 20 },
+  museum:           { icon: 'pin',   points: 20 },
+  landmark:         { icon: 'pin',   points: 20 },
+  gym:              { icon: 'pin',   points: 20 },
 
-export const ACHIEVEMENT_DEFS: Record<string, AchievementDef> = {
-  // ── Tin tier (KAN-150) — 50 pts total = Bronze threshold ─────────────────
-  first_task:   { id: 'first_task',   label: c.firstTaskLabel,   desc: c.firstTaskCondition,   icon: 'check', points: 5,  target: 1,  repeatable: false },
-  first_brush:  { id: 'first_brush',  label: c.firstBrushLabel,  desc: c.firstBrushCondition,  icon: 'check', points: 10, target: 1,  repeatable: false },
-  right_place:  { id: 'right_place',  label: c.rightPlaceLabel,  desc: c.rightPlaceCondition,  icon: 'pin',   points: 10, target: 1,  repeatable: false },
-  worth_wait:   { id: 'worth_wait',   label: c.worthWaitLabel,   desc: c.worthWaitCondition,   icon: 'flame', points: 10, target: 1,  repeatable: false },
-  custom_cat:   { id: 'custom_cat',   label: c.customCatLabel,   desc: c.customCatCondition,   icon: 'star',  points: 5,  target: 1,  repeatable: false },
-  out_about:    { id: 'out_about',    label: c.outAboutLabel,    desc: c.outAboutCondition,    icon: 'pin',   points: 10, target: 3,  repeatable: false },
-  // ── With friends (KAN-650) ────────────────────────────────────────────────
-  task_shared:  { id: 'task_shared',  label: c.taskSharedLabel,  desc: c.taskSharedCondition,  icon: 'users', points: 10, target: 1,  repeatable: false },
-  friend_task:  { id: 'friend_task',  label: c.friendTaskLabel,  desc: c.friendTaskCondition,  icon: 'users', points: 10, target: 1,  repeatable: false },
-  challenge_winner: { id: 'challenge_winner', label: c.challengeWinnerLabel, desc: c.challengeWinnerCondition, icon: 'medal', points: 5, target: 1, repeatable: false },
-  challenge_tie:    { id: 'challenge_tie',    label: c.challengeTieLabel,    desc: c.challengeTieCondition,    icon: 'level', points: 5, target: 1, repeatable: false },
-  // ── Legacy V1 (kept for existing user data — no longer awarded to new users)
-  early_bird:   { id: 'early_bird',   label: c.earlyBirdLabel,   desc: c.earlyBirdCondition,   icon: 'sun',   points: 10, target: 1,   repeatable: true  },
-  day_complete: { id: 'day_complete', label: c.dayCompleteLabel, desc: c.dayCompleteCondition, icon: 'check', points: 15, target: 1,   repeatable: true  },
-  on_a_roll:    { id: 'on_a_roll',    label: c.onARollLabel,    desc: c.onARollCondition,      icon: 'flame', points: 20, target: 3,   repeatable: true  },
-  explorer:     { id: 'explorer',     label: c.explorerLabel,   desc: c.explorerCondition,     icon: 'pin',   points: 25, target: 10,  repeatable: false },
-  centurion:    { id: 'centurion',    label: c.centurionLabel,  desc: c.centurionCondition,    icon: 'star',  points: 30, target: 100, repeatable: false },
-} as const;
+  ten_kinds:        { icon: 'star',  points: 20, secret: true },
+  twenty_kinds:     { icon: 'star',  points: 40, secret: true },
+  before_birds:     { icon: 'sun',   points: 20, secret: true },
+  night_owl:        { icon: 'star',  points: 20, secret: true },
+  long_wait:        { icon: 'flame', points: 20, secret: true },
+  three_in_one:     { icon: 'check', points: 20, secret: true },
+
+  far_10:           { icon: 'pin',   points: 20 },
+  far_100:          { icon: 'pin',   points: 40 },
+  all_over:         { icon: 'pin',   points: 20 },
+  trip_task:        { icon: 'star',  points: 20, secret: true },
+  day_out:          { icon: 'sun',   points: 20, secret: true },
+  friends_3:        { icon: 'users', points: 20, secret: true },
+
+  strokes_10:       { icon: 'medal', points: 20, secret: true },
+  strokes_50:       { icon: 'medal', points: 20, secret: true },
+  strokes_100:      { icon: 'medal', points: 40, secret: true },
+  strokes_250:      { icon: 'medal', points: 40, secret: true },
+};

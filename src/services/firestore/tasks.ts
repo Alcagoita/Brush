@@ -22,6 +22,7 @@ import { tasksRef, taskRef, brushDayRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { markTasksDirty } from '../taskMutationSignal';
 import { reportHandledError } from '../crashlytics';
+import type { StrokeFacts } from '../strokeFacts';
 
 /** Firestore caps a single batch at 500 writes — chunk any bulk write to stay under it. */
 const BATCH_LIMIT = 500;
@@ -49,8 +50,9 @@ async function commitInChunks<T>(
 
 function buildTaskDonePatch(
   done: boolean,
-  completedPlace?: { placeId: string; name: string; poiType: string },
+  completedPlace?: { placeId: string; name: string; poiType: string; food?: string },
   completedTripId?: string,
+  { fromHomeM, apartM }: StrokeFacts = {},
 ) {
   const hasPlace = done && !!completedPlace;
   return {
@@ -63,6 +65,10 @@ function buildTaskDonePatch(
     completedPlaceId: hasPlace ? completedPlace!.placeId : deleteField(),
     completedPlaceName: hasPlace ? completedPlace!.name : deleteField(),
     completedPoiType: hasPlace ? completedPlace!.poiType : deleteField(),
+    // KAN-684: what the server cannot know about a brush. Metres, never where.
+    completedFood: hasPlace && completedPlace!.food ? completedPlace!.food : deleteField(),
+    strokeFromHomeM: done && fromHomeM !== undefined ? fromHomeM : deleteField(),
+    strokeApartM: done && apartM !== undefined ? apartM : deleteField(),
     // KAN-304 — stamp the active trip id (groundwork; never surfaced yet).
     completedTripId: done && completedTripId ? completedTripId : deleteField(),
   };
@@ -409,11 +415,12 @@ export async function setTaskDone(
   uid: string,
   taskId: string,
   done: boolean,
-  completedPlace?: { placeId: string; name: string; poiType: string },
+  completedPlace?: { placeId: string; name: string; poiType: string; food?: string },
   completedTripId?: string,
+  facts?: StrokeFacts,
 ): Promise<TaskWrite> {
   const tRef = taskRef(uid, taskId);
-  const taskPatch = buildTaskDonePatch(done, completedPlace, completedTripId);
+  const taskPatch = buildTaskDonePatch(done, completedPlace, completedTripId, facts);
   // Taken with `completedAt`, before the read: the read can cross midnight.
   const brushedOn = todayISO();
 

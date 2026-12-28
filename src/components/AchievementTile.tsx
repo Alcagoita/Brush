@@ -8,7 +8,8 @@
 import React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { radius } from '../theme/tokens';
-import type { AchievementType } from '../types';
+import type { AchievementType, AchievementsMap } from '../types';
+import { ACHIEVEMENTS, type AchievementIconKey } from '../services/achievements';
 import type { useTheme } from '../theme';
 import { COPY } from '../constants/copy';
 import {
@@ -23,8 +24,6 @@ import {
 } from './AppIcon';
 
 // ─── Achievement catalogue ────────────────────────────────────────────────────
-
-export type AchievementIconKey = 'check' | 'sun' | 'flame' | 'pin' | 'star' | 'medal' | 'users' | 'level';
 
 export function AchievementIcon({ icon, color, size }: { icon: AchievementIconKey; color: string; size: number }) {
   switch (icon) {
@@ -43,34 +42,28 @@ export interface AchievementDef {
   type:      AchievementType;
   label:     string;
   icon:      AchievementIconKey;
-  condition: string;
+  /** What happened, once it is earned. */
+  line:      string;
+  /** What to do, before it is earned. A secret one has none. */
+  goal?:     string;
 }
 
-/**
- * Tin tier (KAN-150) — built by a function called inside the component
- * instead of a module-scope constant, since COPY is language-dynamic
- * (KAN-252) and a module-scope read would freeze the text in whatever
- * language was active on first import.
- */
+/** Read when called, never at import: the language can change (KAN-252). */
 export function buildAchievementCatalogue(): AchievementDef[] {
-  const c = COPY.achievements.catalogue;
-  return [
-    { type: 'first_task',  label: c.firstTaskLabel,   icon: 'check', condition: c.firstTaskCondition },
-    { type: 'first_brush', label: c.firstBrushLabel,  icon: 'check', condition: c.firstBrushCondition },
-    { type: 'right_place', label: c.rightPlaceLabel,  icon: 'pin',   condition: c.rightPlaceCondition },
-    { type: 'worth_wait',  label: c.worthWaitLabel,   icon: 'flame', condition: c.worthWaitCondition },
-    { type: 'custom_cat',  label: c.customCatLabel,   icon: 'star',  condition: c.customCatCondition },
-    { type: 'out_about',   label: c.outAboutLabel,    icon: 'pin',   condition: c.outAboutCondition },
-    { type: 'task_shared', label: c.taskSharedLabel,  icon: 'users', condition: c.taskSharedCondition },
-    { type: 'friend_task', label: c.friendTaskLabel,  icon: 'users', condition: c.friendTaskCondition },
-    {
-      type:      'challenge_winner',
-      label:     c.challengeWinnerLabel,
-      icon:      'medal',
-      condition: c.challengeWinnerCondition,
-    },
-    { type: 'challenge_tie', label: c.challengeTieLabel, icon: 'level', condition: c.challengeTieCondition },
-  ];
+  const copy = COPY.achievements.catalogue;
+  return (Object.keys(ACHIEVEMENTS) as AchievementType[])
+    .map(type => ({ type, icon: ACHIEVEMENTS[type].icon, ...copy[type] }));
+}
+
+const isEarned = (held: AchievementsMap) => (def: AchievementDef) => (held[def.type]?.earnCount ?? 0) > 0;
+
+export const earnedAchievements = (held: AchievementsMap): AchievementDef[] =>
+  buildAchievementCatalogue().filter(isEarned(held));
+
+/** Those not earned yet, the secret ones last (KAN-684). */
+export function achievementsToFind(held: AchievementsMap): AchievementDef[] {
+  const toFind = buildAchievementCatalogue().filter(def => !isEarned(held)(def));
+  return [...toFind.filter(def => def.goal), ...toFind.filter(def => !def.goal)];
 }
 
 // ─── Tile ─────────────────────────────────────────────────────────────────────
@@ -78,48 +71,23 @@ export function buildAchievementCatalogue(): AchievementDef[] {
 type Palette = ReturnType<typeof useTheme>['palette'];
 
 interface Props {
-  def:      AchievementDef;
-  earned:   boolean;
-  earnedAt?: string;
-  palette:  Palette;
+  def:     AchievementDef;
+  /** What happened, when it was earned, or both. */
+  sub?:    string;
+  palette: Palette;
 }
 
-export default function AchievementTile({ def, earned, earnedAt, palette }: Props) {
+export default function AchievementTile({ def, sub, palette }: Props) {
   return (
     <View
-      style={[
-        styles.tile,
-        {
-          backgroundColor: earned ? palette.nearTint2  : palette.surface2,
-          borderColor:     earned ? palette.nearBorder : palette.line,
-        },
-      ]}
-      accessibilityLabel={COPY.achievements.cardA11y(def.label, earned)}>
-
-      <View style={[
-        styles.iconCircle,
-        { backgroundColor: earned ? palette.accent + '22' : palette.surface },
-      ]}>
-        <AchievementIcon
-          icon={def.icon}
-          color={earned ? palette.accent : palette.faint}
-          size={22}
-        />
+      style={[styles.tile, { backgroundColor: palette.nearTint2, borderColor: palette.nearBorder }]}
+      accessible
+      accessibilityLabel={[COPY.achievements.cardA11y(def.label), sub].filter(Boolean).join('. ')}>
+      <View style={[styles.iconCircle, { backgroundColor: palette.accent + '22' }]}>
+        <AchievementIcon icon={def.icon} color={palette.accent} size={22} />
       </View>
-
-      <Text style={[styles.label, { color: earned ? palette.nearText : palette.text }]}>
-        {def.label}
-      </Text>
-
-      <Text style={[styles.sub, { color: palette.muted }]} numberOfLines={2}>
-        {earned && earnedAt ? earnedAt : def.condition}
-      </Text>
-
-      {!earned && (
-        <View style={[styles.lockedBadge, { backgroundColor: palette.surface }]}>
-          <Text style={[styles.lockedText, { color: palette.faint }]}>{COPY.achievements.lockedBadge}</Text>
-        </View>
-      )}
+      <Text style={[styles.label, { color: palette.nearText }]}>{def.label}</Text>
+      {sub ? <Text style={[styles.sub, { color: palette.muted }]}>{sub}</Text> : null}
     </View>
   );
 }
@@ -160,15 +128,5 @@ const styles = StyleSheet.create({
     fontFamily: 'Geist-Regular',
     textAlign:  'center',
     lineHeight: 16,
-  },
-  lockedBadge: {
-    paddingHorizontal: 10,
-    paddingVertical:    3,
-    borderRadius:       9999,
-    marginTop:          2,
-  },
-  lockedText: {
-    fontSize:   11,
-    fontFamily: 'Geist-Regular',
   },
 });

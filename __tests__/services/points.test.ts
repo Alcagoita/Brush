@@ -4,7 +4,7 @@
  * Covers:
  *     - returns true when the achievement document exists
  *     - returns false when the document does not exist
- *   getTotalPoints / getCurrentStreak (KAN-218 — one-shot, not live subscriptions)
+ *   getTotalPoints (KAN-218 — one-shot, not live subscriptions)
  *     - returns 0 when the field is absent from the user doc
  *     - returns the stored number when present
  *   getAchievements (KAN-218)
@@ -55,7 +55,6 @@ jest.mock('@react-native-firebase/firestore', () => ({
 
 import {
   getTotalPoints,
-  getCurrentStreak,
   getAchievements,
   getUserPointsSummary,
   getPointsHistory,
@@ -65,9 +64,9 @@ import {
 
 beforeEach(() => jest.clearAllMocks());
 
-// ─── getTotalPoints / getCurrentStreak ────────────────────────────────────────
+// ─── getTotalPoints ────────────────────────────────────────
 
-describe('getTotalPoints / getCurrentStreak (KAN-218 — one-shot, not live subscriptions)', () => {
+describe('getTotalPoints (KAN-218 — one-shot, not live subscriptions)', () => {
   it('getTotalPoints returns 0 when the field is absent from the user doc', async () => {
     mockGetDoc.mockResolvedValueOnce({ data: () => ({ uid: 'uid-1' }), exists: () => true });
     expect(await getTotalPoints('uid-1')).toBe(0);
@@ -78,15 +77,6 @@ describe('getTotalPoints / getCurrentStreak (KAN-218 — one-shot, not live subs
     expect(await getTotalPoints('uid-1')).toBe(7);
   });
 
-  it('getCurrentStreak returns 0 when the field is absent from the user doc', async () => {
-    mockGetDoc.mockResolvedValueOnce({ data: () => ({ uid: 'uid-1' }), exists: () => true });
-    expect(await getCurrentStreak('uid-1')).toBe(0);
-  });
-
-  it('getCurrentStreak returns the stored number when present', async () => {
-    mockGetDoc.mockResolvedValueOnce({ data: () => ({ currentStreak: 4 }), exists: () => true });
-    expect(await getCurrentStreak('uid-1')).toBe(4);
-  });
 });
 
 // ─── getAchievements (KAN-218) ────────────────────────────────────────────────
@@ -107,25 +97,23 @@ describe('getAchievements', () => {
 // ─── getUserPointsSummary (KAN-223) ──────────────────────────────────────────
 
 describe('getUserPointsSummary', () => {
-  it('returns defaults when the user doc has none of the three fields', async () => {
+  it('returns defaults when the user doc has neither field', async () => {
     mockGetDoc.mockResolvedValueOnce({ data: () => ({ uid: 'uid-1' }), exists: () => true });
     expect(await getUserPointsSummary('uid-1')).toEqual({
       totalPoints: 0,
-      currentStreak: 0,
       achievements: {},
     });
   });
 
-  it('returns the stored totalPoints, currentStreak, and achievements from a single getDoc', async () => {
+  it('returns the stored totalPoints and achievements from a single getDoc', async () => {
     const map = { first_task: { earnedAt: null, earnCount: 1, progress: 1, target: 1 } };
     mockGetDoc.mockResolvedValueOnce({
-      data: () => ({ totalPoints: 7, currentStreak: 4, achievements: map }),
+      data: () => ({ totalPoints: 7, achievements: map }),
       exists: () => true,
     });
 
     expect(await getUserPointsSummary('uid-1')).toEqual({
       totalPoints: 7,
-      currentStreak: 4,
       achievements: map,
     });
     expect(mockGetDoc).toHaveBeenCalledTimes(1);

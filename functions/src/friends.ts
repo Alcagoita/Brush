@@ -17,6 +17,7 @@ import * as challenges from './challenges';
 import { noticeRef, prepareNotice } from './friendNotices';
 import { arrivedNoticeId, planUnlink, shareRef, taskRef, taskRequestRef, type Share } from './friendTasks';
 import { enforceUserRateLimit } from './rateLimit';
+import { NOT_FOR_FRIENDS } from './achievementDefs';
 import { awardOnce } from './rewards';
 import { ENFORCE_APP_CHECK } from './appCheck';
 import { isTooOld } from '../../src/utils/appVersion';
@@ -160,7 +161,7 @@ export async function profile(db: Firestore, uid: string, data: Data) {
   if (relation !== 'friend' && relation !== 'self') { return { ...person, relation }; }
   const user = (await userRef(db, other).get()).data() ?? {};
   const earned = Object.entries((user.achievements ?? {}) as Record<string, { earnCount?: number; earnedAt?: { toMillis?: () => number } }>)
-    .filter(([, entry]) => (entry.earnCount ?? 0) > 0)
+    .filter(([type, entry]) => (entry.earnCount ?? 0) > 0 && (relation === 'self' || !NOT_FOR_FRIENDS.includes(type)))
     .map(([type, entry]) => ({ type, earnedAt: entry.earnedAt?.toMillis?.() ?? null }));
   return { ...person, relation, totalPoints: user.totalPoints ?? 0, achievements: earned };
 }

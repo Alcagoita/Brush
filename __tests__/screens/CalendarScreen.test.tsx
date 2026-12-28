@@ -62,22 +62,17 @@ jest.mock('@react-native-firebase/firestore', () => ({
 const mockGetTasksForMonth = jest.fn();
 const mockGetAchievements  = jest.fn();
 const mockGetCategories    = jest.fn();
-const mockSetTaskDone      = jest.fn();
+const mockBrushTask      = jest.fn();
 const mockGetTrips         = jest.fn();
 
 jest.mock('../../src/services/firestore', () => ({
   getTasksForMonth: (...args: unknown[]) => mockGetTasksForMonth(...args),
   getAchievements:  (...args: unknown[]) => mockGetAchievements(...args),
   getCategories:    (...args: unknown[]) => mockGetCategories(...args),
-  setTaskDone:      (...args: unknown[]) => mockSetTaskDone(...args),
   getTrips:         (...args: unknown[]) => mockGetTrips(...args),
 }));
 
-// KAN-280 — handleToggleTask cancels a task's reminder on brush.
-const mockCancelTaskReminder = jest.fn().mockResolvedValue(undefined);
-jest.mock('../../src/services/notifications', () => ({
-  cancelTaskReminder: (...args: unknown[]) => mockCancelTaskReminder(...args),
-}));
+jest.mock('../../src/services/brushTask', () => ({ brushTask: (...args: unknown[]) => mockBrushTask(...args) }));
 
 jest.mock('../../src/theme', () => ({
   useTheme: () => ({
@@ -129,7 +124,7 @@ describe('CalendarScreen', () => {
     mockGetTasksForMonth.mockResolvedValue([]);
     mockGetAchievements.mockResolvedValue({});
     mockGetCategories.mockResolvedValue([]);
-    mockSetTaskDone.mockResolvedValue({ synced: Promise.resolve() });
+    mockBrushTask.mockResolvedValue({ synced: Promise.resolve() });
     mockGetTrips.mockResolvedValue([]);
   });
 
@@ -643,7 +638,7 @@ describe('CalendarScreen', () => {
     });
   });
 
-  it('toggling a task applies the change locally and calls setTaskDone (KAN-218 — no live listener to reflect it)', async () => {
+  it('toggling a task applies the change locally and brushes it as every screen does (KAN-218, KAN-684 — no live listener to reflect it)', async () => {
     mockGetTasksForMonth.mockResolvedValue([
       { id: 't1', title: 'Buy groceries', category: 'errands', done: false,
         date: new Date().toISOString().slice(0, 10), createdAt: {} },
@@ -654,7 +649,7 @@ describe('CalendarScreen', () => {
       fireEvent.press(screen.getByRole('checkbox'));
     });
 
-    expect(mockSetTaskDone).toHaveBeenCalledWith('test-uid', 't1', true);
+    expect(mockBrushTask).toHaveBeenCalledWith('test-uid', 't1', true, { task: expect.objectContaining({ id: 't1', done: false }) });
   });
 
   it('a brushed task shows the dab of paint, and undoing takes it away (KAN-640)', async () => {
@@ -671,26 +666,12 @@ describe('CalendarScreen', () => {
     expect(screen.queryByTestId('brush-dab')).toBeNull();
   });
 
-  it('cancels the task\'s pending reminder when brushed (KAN-280)', async () => {
+  it('reverts the optimistic toggle when the brush fails', async () => {
     mockGetTasksForMonth.mockResolvedValue([
       { id: 't1', title: 'Buy groceries', category: 'errands', done: false,
         date: new Date().toISOString().slice(0, 10), createdAt: {} },
     ]);
-    await renderScreen();
-
-    await act(async () => {
-      fireEvent.press(screen.getByRole('checkbox'));
-    });
-
-    expect(mockCancelTaskReminder).toHaveBeenCalledWith('t1');
-  });
-
-  it('reverts the optimistic toggle when setTaskDone fails', async () => {
-    mockGetTasksForMonth.mockResolvedValue([
-      { id: 't1', title: 'Buy groceries', category: 'errands', done: false,
-        date: new Date().toISOString().slice(0, 10), createdAt: {} },
-    ]);
-    mockSetTaskDone.mockRejectedValue(new Error('write failed'));
+    mockBrushTask.mockRejectedValue(new Error('write failed'));
     await renderScreen();
 
     const checkbox = screen.getByRole('checkbox');
@@ -700,7 +681,7 @@ describe('CalendarScreen', () => {
       fireEvent.press(checkbox);
     });
 
-    expect(mockSetTaskDone).toHaveBeenCalledWith('test-uid', 't1', true);
+    expect(mockBrushTask).toHaveBeenCalledWith('test-uid', 't1', true, { task: expect.objectContaining({ id: 't1', done: false }) });
     expect(screen.getByRole('checkbox').props.accessibilityState.checked).toBe(false);
   });
 });

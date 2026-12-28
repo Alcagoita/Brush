@@ -1,71 +1,38 @@
-/**
- * achievements.test.ts — the achievement definitions the app shows.
- * Who earns what is the server's (functions/src/__tests__/rewards.test.ts).
- */
+/** KAN-684 — what the app shows of each achievement. Who earns what is tested in functions/. */
+import { ACHIEVEMENT_DEFS } from '../../functions/src/achievementDefs';
+import { ACHIEVEMENTS } from '../../src/services/achievements';
+import { TIERS } from '../../src/constants/tiers';
+import { COPY, setCopyLanguage } from '../../src/constants/copy';
 
-import { ACHIEVEMENT_DEFS } from '../../src/services/achievements';
-import { COPY } from '../../src/constants/copy';
+const points = (defs: Record<string, { points: number }>) =>
+  Object.fromEntries(Object.entries(defs).map(([id, def]) => [id, def.points]));
 
-// ─── ACHIEVEMENT_DEFS ─────────────────────────────────────────────────────────
+it('knows the same achievements as the server, with the same points', () => {
+  expect(points(ACHIEVEMENTS)).toEqual(points(ACHIEVEMENT_DEFS));
+});
 
-describe('ACHIEVEMENT_DEFS', () => {
-  const TIN_IDS  = ['first_task', 'first_brush', 'right_place', 'worth_wait', 'custom_cat', 'out_about'];
-  const V1_IDS   = ['first_brush', 'early_bird', 'day_complete', 'on_a_roll', 'explorer', 'centurion'];
-  const ALL_IDS  = [...new Set([...TIN_IDS, ...V1_IDS])];
+it('every level can be reached with the achievements there are', () => {
+  const all = Object.values(ACHIEVEMENTS).reduce((sum, def) => sum + def.points, 0);
+  expect(all).toBeGreaterThan(TIERS[TIERS.length - 1].at);
+});
 
-  it('defines all Tin-tier achievement types', () => {
-    for (const id of TIN_IDS) {
-      expect(ACHIEVEMENT_DEFS[id]).toBeDefined();
-    }
-  });
+it.each(['en', 'pt-PT'] as const)('has a short name and line for each, in %s', language => {
+  setCopyLanguage(language);
+  const { catalogue } = COPY.achievements;
+  setCopyLanguage('en');
+  expect(Object.keys(catalogue).sort()).toEqual(Object.keys(ACHIEVEMENTS).sort());
+  for (const { label, line } of Object.values(catalogue)) {
+    expect(label.length).toBeLessThanOrEqual(30);
+    expect(line.length).toBeLessThanOrEqual(75);
+  }
+});
 
-  it('defines all legacy v1 achievement types', () => {
-    for (const id of V1_IDS) {
-      expect(ACHIEVEMENT_DEFS[id]).toBeDefined();
-    }
-  });
-
-  it('Tin-tier total is exactly 50 pts (= Bronze threshold)', () => {
-    const tinTotal = TIN_IDS.reduce((sum, id) => sum + ACHIEVEMENT_DEFS[id].points, 0);
-    expect(tinTotal).toBe(50);
-  });
-
-  it('each def has id, label, desc, icon, points, target, repeatable', () => {
-    const c = COPY.achievements.catalogue;
-    const expectedCopy = {
-      first_task:   { label: c.firstTaskLabel,   desc: c.firstTaskCondition },
-      first_brush:  { label: c.firstBrushLabel,  desc: c.firstBrushCondition },
-      right_place:  { label: c.rightPlaceLabel,  desc: c.rightPlaceCondition },
-      worth_wait:   { label: c.worthWaitLabel,   desc: c.worthWaitCondition },
-      custom_cat:   { label: c.customCatLabel,   desc: c.customCatCondition },
-      out_about:    { label: c.outAboutLabel,    desc: c.outAboutCondition },
-      early_bird:   { label: c.earlyBirdLabel,   desc: c.earlyBirdCondition },
-      day_complete: { label: c.dayCompleteLabel, desc: c.dayCompleteCondition },
-      on_a_roll:    { label: c.onARollLabel,     desc: c.onARollCondition },
-      explorer:     { label: c.explorerLabel,    desc: c.explorerCondition },
-      centurion:    { label: c.centurionLabel,   desc: c.centurionCondition },
-    } as const;
-
-    for (const id of ALL_IDS) {
-      const def = ACHIEVEMENT_DEFS[id];
-      expect(typeof def.id).toBe('string');
-      expect(def.label).toBe(expectedCopy[id as keyof typeof expectedCopy].label);
-      expect(def.desc).toBe(expectedCopy[id as keyof typeof expectedCopy].desc);
-      expect(typeof def.icon).toBe('string');
-      expect(typeof def.points).toBe('number');
-      expect(def.points).toBeGreaterThan(0);
-      expect(typeof def.target).toBe('number');
-      expect(def.target).toBeGreaterThanOrEqual(1);
-      expect(typeof def.repeatable).toBe('boolean');
-    }
-  });
-
-  it('first_brush is non-repeatable', () => {
-    expect(ACHIEVEMENT_DEFS['first_brush'].repeatable).toBe(false);
-  });
-
-  it('early_bird and day_complete are repeatable', () => {
-    expect(ACHIEVEMENT_DEFS['early_bird'].repeatable).toBe(true);
-    expect(ACHIEVEMENT_DEFS['day_complete'].repeatable).toBe(true);
-  });
+// Owner: someone who knows it takes three in an hour will mark three done.
+it.each(['en', 'pt-PT'] as const)('says how to get each one, except the secret ones, in %s', language => {
+  setCopyLanguage(language);
+  const { catalogue } = COPY.achievements;
+  setCopyLanguage('en');
+  const withGoal = Object.entries(catalogue).filter(([, texts]) => 'goal' in texts).map(([id]) => id);
+  const open = Object.entries(ACHIEVEMENTS).filter(([, def]) => !def.secret).map(([id]) => id);
+  expect(withGoal.sort()).toEqual(open.sort());
 });

@@ -3,25 +3,9 @@ import { onDocumentCreated, onDocumentWritten } from 'firebase-functions/v2/fire
 import * as admin from 'firebase-admin';
 // Not `admin.firestore.FieldValue`: the functions emulator loses it.
 import { FieldValue } from 'firebase-admin/firestore';
+import { ACHIEVEMENT_DEFS, type AchievementType } from './achievementDefs';
 import { ENFORCE_APP_CHECK } from './appCheck';
 import { countBrush, countingFor } from './challenges';
-
-type AchievementType =
-  | 'first_task'
-  | 'first_brush'
-  | 'right_place'
-  | 'worth_wait'
-  | 'custom_cat'
-  | 'out_about'
-  | 'early_bird'
-  | 'day_complete'
-  | 'on_a_roll'
-  | 'explorer'
-  | 'centurion'
-  | 'challenge_winner'
-  | 'challenge_tie'
-  | 'task_shared'
-  | 'friend_task';
 
 interface AchievementEntry {
   earnedAt: FieldValue | admin.firestore.Timestamp | null;
@@ -33,9 +17,9 @@ interface AchievementEntry {
 type AchievementsMap = Partial<Record<AchievementType, AchievementEntry>>;
 
 interface UserDoc {
-  totalPoints?: number;
-  currentStreak?: number;
   brushedPoiTypes?: string[];
+  /** KAN-684: when the latest tasks were brushed, in ms, for three within an hour. */
+  lastStrokes?: number[];
   achievements?: AchievementsMap;
 }
 
@@ -49,8 +33,14 @@ interface TaskDoc {
   completedAt?: admin.firestore.Timestamp;
   /** KAN-649: the hour on the phone's clock, which only the phone knows. */
   completedHour?: number;
-  /** Only tasks made before KAN-363, and ones from the iOS share sheet. */
-  date?: string;
+  /** KAN-684: metres in a straight line, worked out on the phone; it never sends where. */
+  strokeFromHomeM?: number;
+  /** From the farthest of the day's other strokes. */
+  strokeApartM?: number;
+  /** KAN-684: the kind of food, when the place the user was near serves it. */
+  completedFood?: string;
+  tripId?: string;
+  outingId?: string;
   kind?: 'birthday' | 'keepsake';
 }
 
@@ -58,26 +48,32 @@ interface CategoryDoc {
   isBuiltIn?: boolean;
 }
 
-const THREE_DAYS_MS = 3 * 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+/** Enough to find three within an hour when brushes arrive late and out of order. */
+const STROKES_KEPT = 10;
 const ONBOARDING_BONUS_POINTS = 10;
+/** Longer than any kind of place the app has. */
+const POI_ID_MAX = 64;
 
-const ACHIEVEMENT_DEFS: Record<AchievementType, { points: number; target: number; repeatable: boolean }> = {
-  first_task:       { points: 5,  target: 1,   repeatable: false },
-  first_brush:      { points: 10, target: 1,   repeatable: false },
-  right_place:      { points: 10, target: 1,   repeatable: false },
-  worth_wait:       { points: 10, target: 1,   repeatable: false },
-  custom_cat:       { points: 5,  target: 1,   repeatable: false },
-  out_about:        { points: 10, target: 3,   repeatable: false },
-  early_bird:       { points: 10, target: 1,   repeatable: true  },
-  day_complete:     { points: 15, target: 1,   repeatable: true  },
-  on_a_roll:        { points: 20, target: 3,   repeatable: true  },
-  explorer:         { points: 25, target: 10,  repeatable: false },
-  centurion:        { points: 30, target: 100, repeatable: false },
-  challenge_winner: { points: 5,  target: 1,   repeatable: false },
-  challenge_tie:    { points: 5,  target: 1,   repeatable: false },
-  // KAN-650: a friend took a task you sent; you brushed one a friend sent.
-  task_shared:      { points: 10, target: 1,   repeatable: false },
-  friend_task:      { points: 10, target: 1,   repeatable: false },
+const STROKE_COUNTS = ['strokes_10', 'strokes_50', 'strokes_100', 'strokes_250'] as const;
+const KIND_COUNTS = ['out_about', 'ten_kinds', 'twenty_kinds'] as const;
+
+/** Brushed near this kind of place. */
+const NEAR_KINDS: Partial<Record<AchievementType, readonly string[]>> = {
+  bakery:         ['bakery'],
+  ice_cream:      ['ice_cream'],
+  the_usual:      ['cafe'],
+  full_cupboards: ['supermarket'],
+  flowers:        ['florist'],
+  library:        ['library'],
+  park:           ['park'],
+  post:           ['post'],
+  fresh_cut:      ['barber', 'hairdresser', 'salon', 'nail_salon', 'haircut'],
+  beach:          ['beach'],
+  museum:         ['museum'],
+  landmark:       ['historical_landmark', 'heritage_landmark'],
+  gym:            ['gym'],
 };
 
 function userRef(db: admin.firestore.Firestore, uid: string) {
@@ -159,126 +155,86 @@ export async function runTaskCompletionRewards(
       return;
     }
 
-    // Tasks belong to no day (KAN-363), so "Day complete" is judged only for
-    // the ones that still carry a date.
-    let allTasksDone = false;
-    if (typeof task.date === 'string' && task.date) {
-      const dayTasksSnap = await tx.get(
-        userDocRef.collection('tasks').where('date', '==', task.date),
-      );
-      const scorable = dayTasksSnap.docs
-        .map(doc => doc.data() as TaskDoc)
-        .filter(item => item.kind !== 'birthday');
-      allTasksDone = scorable.length > 0 && scorable.every(item => item.done === true);
-    }
-
+    const map: AchievementsMap = user.achievements ?? {};
     const challengesSnap = await tx.get(countingFor(db, uid));
+    // Tasks brushed before KAN-684 count too: each left a claim.
+    const strokesBefore = map.strokes_250?.progress
+      ?? (await tx.get(userDocRef.collection('rewardClaims').where('type', '==', 'task_completion').count())).data().count;
 
     const poi = typeof task.poi === 'string' ? task.poi : undefined;
     const isNearby = !!poi && !!task.completedPlaceId && task.completedPoiType === poi;
 
-    const map: AchievementsMap = (user.achievements ?? {}) as AchievementsMap;
-    const currentPoints = user.totalPoints ?? 0;
-    const currentStreak = user.currentStreak ?? 0;
     const updates: Record<string, unknown> = {};
     let pointsGained = 0;
 
-    const tryAward = (id: AchievementType, newProgress: number) => {
-      const def = ACHIEVEMENT_DEFS[id];
-      const earnCount = getEarnCount(map, id);
-      const alreadyEarned = earnCount > 0;
-      const meetsTarget = newProgress >= def.target;
-      const shouldAward = meetsTarget && (!alreadyEarned || def.repeatable);
-
-      if (shouldAward) {
-        pointsGained += def.points;
-        updates[`achievements.${id}`] = {
-          earnedAt: FieldValue.serverTimestamp(),
-          earnCount: earnCount + 1,
-          progress: newProgress,
-          target: def.target,
-        };
-      } else if (alreadyEarned) {
-        updates[`achievements.${id}.progress`] = newProgress;
-      } else {
-        updates[`achievements.${id}.progress`] = newProgress;
-        updates[`achievements.${id}.target`] = def.target;
-        updates[`achievements.${id}.earnCount`] = 0;
-        updates[`achievements.${id}.earnedAt`] = null;
-      }
+    /** Its reason has now happened `times` times. Each is earned once. */
+    const reach = (id: AchievementType, times: number) => {
+      if (getEarnCount(map, id) > 0 || times === getProgress(map, id)) { return; }
+      const { points, target } = ACHIEVEMENT_DEFS[id];
+      const earned = times >= target;
+      if (earned) { pointsGained += points; }
+      updates[`achievements.${id}`] = {
+        earnedAt: earned ? FieldValue.serverTimestamp() : null,
+        earnCount: earned ? 1 : 0,
+        progress: times,
+        target,
+      };
+    };
+    const happened = (id: AchievementType, yes: boolean) => {
+      if (yes) { reach(id, getProgress(map, id) + 1); }
     };
 
-    if (getEarnCount(map, 'first_brush') === 0) {
-      tryAward('first_brush', 1);
-    }
+    happened('first_brush', true);
+    // The last one is also the count the others start from, so it is always kept.
+    STROKE_COUNTS.forEach(id => reach(id, strokesBefore + 1));
 
-    if (isNearby && getEarnCount(map, 'right_place') === 0) {
-      tryAward('right_place', 1);
-    }
-
-    if (typeof task.createdAt?.toMillis === 'function' && getEarnCount(map, 'worth_wait') === 0) {
-      const ageMs = task.completedAt.toMillis() - task.createdAt.toMillis();
-      if (ageMs >= THREE_DAYS_MS) {
-        tryAward('worth_wait', 1);
+    happened('right_place', isNearby);
+    if (isNearby) {
+      for (const [id, kinds] of Object.entries(NEAR_KINDS)) {
+        happened(id as AchievementType, kinds.includes(poi));
       }
+      happened('sushi', poi === 'restaurant' && task.completedFood === 'sushi');
+      happened('pizza', poi === 'restaurant' && (task.completedFood === 'italian' || task.completedFood === 'pizza'));
     }
 
-    if (poi && getEarnCount(map, 'out_about') === 0) {
-      const existing = user.brushedPoiTypes ?? [];
-      const updated = existing.includes(poi) ? existing : [...existing, poi];
-      if (updated.length !== existing.length) {
-        updates.brushedPoiTypes = updated;
-      }
-      tryAward('out_about', updated.length);
+    // Kept only while a count still needs it, so a list on the user never grows
+    // without end and blocks everything else this writes.
+    if (poi && poi.length <= POI_ID_MAX && getEarnCount(map, 'twenty_kinds') === 0) {
+      const before = Array.isArray(user.brushedPoiTypes) ? user.brushedPoiTypes : [];
+      const kinds = before.includes(poi) ? before : [...before, poi];
+      if (kinds.length !== before.length) { updates.brushedPoiTypes = kinds; }
+      KIND_COUNTS.forEach(id => reach(id, kinds.length));
+    }
+
+    if (typeof task.createdAt?.toMillis === 'function') {
+      const waited = task.completedAt.toMillis() - task.createdAt.toMillis();
+      happened('worth_wait', waited >= 3 * DAY_MS);
+      happened('long_wait', waited >= 30 * DAY_MS);
     }
 
     // The phone's word, but it still has to be an hour of the day.
     const hour = task.completedHour;
-    if (typeof hour === 'number' && Number.isInteger(hour) && hour >= 0 && hour < 9) {
-      tryAward('early_bird', getProgress(map, 'early_bird') + 1);
+    if (typeof hour === 'number' && Number.isInteger(hour) && hour >= 0 && hour < 24) {
+      happened('before_birds', hour >= 4 && hour < 7);
+      happened('night_owl', hour >= 22 || hour < 4);
+      happened('coffee_first', isNearby && poi === 'cafe' && hour < 9);
     }
 
-    if (allTasksDone) {
-      tryAward('day_complete', getProgress(map, 'day_complete') + 1);
+    if (getEarnCount(map, 'three_in_one') === 0) {
+      // Judged before the oldest is dropped: a late one may belong beside it.
+      const held = Array.isArray(user.lastStrokes) ? user.lastStrokes.filter(at => typeof at === 'number') : [];
+      const strokes = [...held, task.completedAt.toMillis()].sort((x, y) => x - y);
+      updates.lastStrokes = strokes.slice(-STROKES_KEPT);
+      happened('three_in_one', strokes.some((at, i) => strokes[i + 2] - at <= HOUR_MS));
     }
 
-    if (currentStreak >= ACHIEVEMENT_DEFS.on_a_roll.target) {
-      if (getProgress(map, 'on_a_roll') < ACHIEVEMENT_DEFS.on_a_roll.target) {
-        tryAward('on_a_roll', currentStreak);
-      } else {
-        updates['achievements.on_a_roll.progress'] = currentStreak;
-      }
-    } else {
-      updates['achievements.on_a_roll.progress'] = currentStreak;
-      if (!map.on_a_roll) {
-        updates['achievements.on_a_roll.target'] = ACHIEVEMENT_DEFS.on_a_roll.target;
-        updates['achievements.on_a_roll.earnCount'] = 0;
-        updates['achievements.on_a_roll.earnedAt'] = null;
-      }
-    }
+    const moreThan = (metres: unknown, km: number) => typeof metres === 'number' && metres > km * 1000;
+    happened('far_10', moreThan(task.strokeFromHomeM, 10));
+    happened('far_100', moreThan(task.strokeFromHomeM, 100));
+    happened('all_over', moreThan(task.strokeApartM, 8));
 
-    if (poi) {
-      tryAward('explorer', getProgress(map, 'explorer') + 1);
-    }
-
-    const centurionEarned = getEarnCount(map, 'centurion') > 0;
-    const projectedPoints = currentPoints + pointsGained;
-    if (projectedPoints >= ACHIEVEMENT_DEFS.centurion.target && !centurionEarned) {
-      pointsGained += ACHIEVEMENT_DEFS.centurion.points;
-      updates['achievements.centurion'] = {
-        earnedAt: FieldValue.serverTimestamp(),
-        earnCount: 1,
-        progress: projectedPoints,
-        target: ACHIEVEMENT_DEFS.centurion.target,
-      };
-    } else {
-      updates['achievements.centurion.progress'] = projectedPoints;
-      if (!map.centurion) {
-        updates['achievements.centurion.target'] = ACHIEVEMENT_DEFS.centurion.target;
-        updates['achievements.centurion.earnCount'] = 0;
-        updates['achievements.centurion.earnedAt'] = null;
-      }
-    }
+    happened('trip_task', !!task.tripId);
+    happened('day_out', !!task.outingId);
 
     if (pointsGained > 0) {
       updates.totalPoints = FieldValue.increment(pointsGained);
@@ -327,7 +283,10 @@ async function awardOnboardingBonusInternal(
   });
 }
 
-/** Gives an achievement once, inside a transaction that already read the user. */
+/**
+ * One more step towards an achievement, given once when the steps reach its
+ * target (most need one), inside a transaction that already read the user.
+ */
 export function awardOnce(
   tx: admin.firestore.Transaction,
   db: admin.firestore.Firestore,
@@ -338,18 +297,21 @@ export function awardOnce(
   if (!userSnap.exists) { return; }
   const user = userSnap.data() as UserDoc;
   // Claimed once, so a second run gives nothing more.
-  if (getEarnCount((user.achievements ?? {}) as AchievementsMap, achievementId) > 0) { return; }
+  const map = (user.achievements ?? {}) as AchievementsMap;
+  if (getEarnCount(map, achievementId) > 0) { return; }
   const def = ACHIEVEMENT_DEFS[achievementId];
+  const progress = getProgress(map, achievementId) + 1;
+  const earned = progress >= def.target;
   tx.update(userSnap.ref, {
     [`achievements.${achievementId}`]: {
-      earnedAt: FieldValue.serverTimestamp(),
-      earnCount: 1,
-      progress: 1,
+      earnedAt: earned ? FieldValue.serverTimestamp() : null,
+      earnCount: earned ? 1 : 0,
+      progress,
       target: def.target,
     },
-    totalPoints: FieldValue.increment(def.points),
+    ...(earned ? { totalPoints: FieldValue.increment(def.points) } : {}),
   });
-  tellApp(tx, db, userSnap.id, `achievement_${achievementId}`);
+  if (earned) { tellApp(tx, db, userSnap.id, `achievement_${achievementId}`); }
 }
 
 export async function awardSingleAchievement(

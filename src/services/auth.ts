@@ -45,6 +45,10 @@ export async function logout(): Promise<void> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { resetProximityState } = require('./proximity') as typeof import('./proximity');
   resetProximityState();
+  // A happy line can name a distance or a food: it goes with the account (KAN-684).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { hideMoment } = require('./moments') as typeof import('./moments');
+  hideMoment();
   await firebaseSignOut(getAuth());
 }
 
