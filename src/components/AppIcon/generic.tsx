@@ -270,6 +270,20 @@ export function LockIcon({ color, size = 24 }: IconProps) {
   );
 }
 
+// ── Eye, crossed out (a secret achievement, KAN-684) ──────────────────────────
+export function EyeOffIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M10.7 5.1A10.7 10.7 0 0 1 22 12a11 11 0 0 1-1.6 2.7M6.6 6.6A11 11 0 0 0 2 12a10.7 10.7 0 0 0 15.4 5.4"
+        stroke={color} strokeWidth={1.6} {...S}
+      />
+      <Path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" stroke={color} strokeWidth={1.6} {...S} />
+      <Path d="M3 3l18 18" stroke={color} strokeWidth={1.6} {...S} />
+    </Svg>
+  );
+}
+
 // ── Pencil / Edit ─────────────────────────────────────────────────────────────
 export function PencilIcon({ color, size = 24 }: IconProps) {
   return (

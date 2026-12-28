@@ -92,7 +92,8 @@ const FINE: Record<string, string[]> = {
     ...both('offGrid.destinationPlaceholder', 'tripPlanner.destinationPlaceholder'), // cities
     ...both('places.teachNamePlaceholder', 'places.teachFoodTypePlaceholder', 'places.teachStoreTypePlaceholder'), // an example to type
     ...both('goOut.keptLater'), // the screen "Places I know"
-    'en achievements.catalogue.sushi.line', 'en achievements.catalogue.pizza.line', // Japanese, Italian
+    'en achievements.catalogue.sushi.line', 'en achievements.catalogue.pizza.line',
+    'en achievements.catalogue.sushi.goal', 'en achievements.catalogue.pizza.goal', // Japanese, Italian
     ...both('tripOffer.rowA11y'), // the value before it is a whole question
   ],
 };

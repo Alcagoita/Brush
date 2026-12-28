@@ -5,13 +5,13 @@
  *   - Tier header card: "Total points" label, point number, "points earned so far" caption
  *   - TierMedal caption: "{toGo} pts to {name}" / maxed state
  *   - TierLadder renders
- * KAN-684: only earned achievements are listed
+ *   - Earned, still to find and secret achievements (KAN-684)
  */
 
 import React from 'react';
 import { act, render, screen } from '@testing-library/react-native';
 import type { AchievementsMap } from '../../src/types';
-import { setCopyLanguage } from '../../src/constants/copy';
+import { COPY, setCopyLanguage } from '../../src/constants/copy';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -93,7 +93,7 @@ jest.mock('../../src/components/AppIcon', () => ({
   MedalIcon:       () => null,
   UsersIcon:       () => null,
   LevelIcon:       () => null,
-  LockIcon:        () => null,
+  EyeOffIcon:      () => null,
 }));
 
 // ─── Import ───────────────────────────────────────────────────────────────────
@@ -189,37 +189,48 @@ describe('AchievementsScreen — KAN-136: tier header card', () => {
   });
 });
 
-// ─── Only what was earned (KAN-684) ───────────────────────────────────────────
+// ─── Earned, still to find, secret (KAN-684) ─────────────────────────────────
 
-describe('AchievementsScreen — only what was earned (KAN-684)', () => {
+describe('AchievementsScreen — earned, still to find, secret (KAN-684)', () => {
   const got = { earnCount: 1, progress: 1, target: 1, earnedAt: null };
-  const more = "There are more to find. They'll turn up on their own.";
+  const all = Object.keys(ACHIEVEMENTS).length;
   const holding = async (achievements: AchievementsMap) => {
     mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, achievements });
     await renderScreen();
   };
 
-  it('with nothing earned, says only that there are more to find', async () => {
+  it('says how to get one that needs being there', async () => {
     await holding({});
-    expect(screen.getByText(more)).toBeTruthy();
     expect(screen.queryByText(/Earned ·/)).toBeNull();
-    expect(screen.queryByText('First brush')).toBeNull();
-  });
-
-  it('lists the earned ones with what happened and their points, and never names another', async () => {
-    await holding({ first_brush: got, sushi: got, out_about: { ...got, earnCount: 0, progress: 2, target: 3 } });
-    expect(screen.getByText('Earned · 2')).toBeTruthy();
     expect(screen.getByText('Roll with it')).toBeTruthy();
-    expect(screen.getByText('You brushed a task near a Japanese restaurant.')).toBeTruthy();
-    expect(screen.getByText('20 pts earned')).toBeTruthy();
-    expect(screen.queryByText('Out and about')).toBeNull();
-    expect(screen.queryByText(/Locked/)).toBeNull();
-    expect(screen.getByText(more)).toBeTruthy();
+    expect(screen.getByText('Brush a task near a Japanese restaurant.')).toBeTruthy();
   });
 
-  it('stops saying there are more once all are found', async () => {
+  it('keeps one that tapping could bring secret, name and all, until it is earned', async () => {
+    await holding({ first_brush: got, three_in_one: { ...got, earnCount: 0, progress: 0 } });
+    const secrets = Object.values(ACHIEVEMENTS).filter(def => def.secret).length;
+    expect(screen.getAllByText(COPY.achievements.secretLabel)).toHaveLength(secrets);
+    expect(screen.queryByText('While you were at it')).toBeNull();
+    expect(screen.queryByText(/three tasks/)).toBeNull();
+    expect(screen.queryByLabelText(/While you were at it|three tasks/)).toBeNull();
+  });
+
+  it('shows it whole, number included, once earned', async () => {
+    await holding({ three_in_one: got });
+    expect(screen.getByText(COPY.achievements.earnedSection(1))).toBeTruthy();
+    expect(screen.getByText(COPY.achievements.toFindSection(all - 1))).toBeTruthy();
+    expect(screen.getByText('While you were at it')).toBeTruthy();
+    expect(screen.getByText('You brushed three tasks within an hour.')).toBeTruthy();
+    expect(screen.getByText('20 pts earned')).toBeTruthy();
+  });
+
+  it('has nothing still to find once all are earned, nor before the answer is in', async () => {
     await holding(Object.fromEntries(Object.keys(ACHIEVEMENTS).map(id => [id, got])));
-    expect(screen.queryByText(more)).toBeNull();
+    expect(screen.queryByText(/^More to find/)).toBeNull();
+    screen.unmount();
+    mockGetUserPointsSummary.mockReturnValue(new Promise(() => {}));
+    await renderScreen();
+    expect(screen.queryByText(/^More to find/)).toBeNull();
   });
 });
 

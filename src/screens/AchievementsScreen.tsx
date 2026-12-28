@@ -4,13 +4,13 @@
  * Tier header (KAN-136): flat card with lifetime total, TierMedal (96px),
  * TierLadder scroll strip. Replaces the old ring-based summary card.
  *
- * KAN-684: only earned achievements are listed, 2 to a row. One quiet line says
- * there are more to find, until there are none.
+ * KAN-684: earned achievements first, then those still to find, 2 to a row. One
+ * that tapping alone could bring stays secret until it is earned.
  */
 
 import React, { useCallback, useState } from 'react';
 import {
-  FlatList,
+  ScrollView,
   Pressable,
   StyleSheet,
   Text,
@@ -21,7 +21,7 @@ import { useNavigation, useFocusEffect } from '@react-navigation/native';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import { useTheme } from '../theme';
 import { radius, spacing } from '../theme/tokens';
-import { CheckIcon, ChevronLeftIcon } from '../components/AppIcon';
+import { CheckIcon, ChevronLeftIcon, EyeOffIcon } from '../components/AppIcon';
 import {
   getUserPointsSummary,
 } from '../services/firestore';
@@ -30,7 +30,7 @@ import { deriveTierStanding } from '../constants/tiers';
 import TierMedal from '../components/TierMedal';
 import TierLadder from '../components/TierLadder';
 import type { AchievementsMap } from '../types';
-import { AchievementIcon, earnedAchievements, type AchievementDef } from '../components/AchievementTile';
+import { AchievementIcon, achievementsToFind, earnedAchievements, type AchievementDef } from '../components/AchievementTile';
 import { COPY } from '../constants/copy';
 import { reportHandledError } from '../services/crashlytics';
 
@@ -51,6 +51,31 @@ function AchievementCard({ def, palette }: { def: AchievementDef; palette: Retur
       <View style={[styles.pointBadge, { backgroundColor: palette.accent + '22' }]}>
         <CheckIcon color={palette.accent} size={10} />
         <Text style={[styles.pointBadgeText, { color: palette.accent }]}>{points}</Text>
+      </View>
+    </View>
+  );
+}
+
+/** Not earned yet: what to do for it or, when tapping alone could bring it, only that it is secret (KAN-684). */
+function ToFindCard({ def, palette }: { def: AchievementDef; palette: ReturnType<typeof useTheme>['palette'] }) {
+  const t = COPY.achievements;
+  const label  = def.goal ? def.label : t.secretLabel;
+  const line   = def.goal ?? t.secretLine;
+  const points = t.ptsToFind(ACHIEVEMENTS[def.type].points);
+  return (
+    <View
+      style={[styles.card, { backgroundColor: palette.surface, borderColor: palette.line }]}
+      accessible
+      accessibilityLabel={`${label}. ${line} ${points}`}>
+      <View style={[styles.cardIconCircle, { backgroundColor: palette.surface2 }]}>
+        {def.goal
+          ? <AchievementIcon icon={def.icon} color={palette.muted} size={22} />
+          : <EyeOffIcon color={palette.muted} size={22} />}
+      </View>
+      <Text style={[styles.cardLabel, { color: palette.text }]}>{label}</Text>
+      <Text style={[styles.cardDesc, { color: palette.muted }]}>{line}</Text>
+      <View style={[styles.pointBadge, { backgroundColor: palette.surface2 }]}>
+        <Text style={[styles.pointBadgeText, { color: palette.muted }]}>{points}</Text>
       </View>
     </View>
   );
@@ -83,7 +108,8 @@ export default function AchievementsScreen() {
   const { curTier, nextTier, maxed, bandPct } = deriveTierStanding(totalPoints);
 
   const earned = earnedAchievements(achievementsMap);
-  const moreToFind = earned.length < Object.keys(ACHIEVEMENTS).length;
+  // Nothing is left to find before the answer is in.
+  const toFind = loaded ? achievementsToFind(achievementsMap) : [];
 
   // ── Render ────────────────────────────────────────────────────────────────────
 
@@ -135,27 +161,28 @@ export default function AchievementsScreen() {
         <View style={styles.navBtn} />
       </View>
 
-      <FlatList
+      <ScrollView
         style={styles.scroll}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
-        showsVerticalScrollIndicator={false}
-        data={earned}
-        keyExtractor={def => def.type}
-        numColumns={2}
-        columnWrapperStyle={styles.cardRow}
-        ListHeaderComponent={
+        showsVerticalScrollIndicator={false}>
+        {tierHeader}
+        {earned.length > 0 ? (
           <>
-            {tierHeader}
-            {earned.length > 0 ? (
-              <Text style={[styles.sectionLabel, { color: palette.muted }]}>{COPY.achievements.earnedSection(earned.length)}</Text>
-            ) : null}
+            <Text style={[styles.sectionLabel, { color: palette.muted }]}>{COPY.achievements.earnedSection(earned.length)}</Text>
+            <View style={styles.cardGrid}>
+              {earned.map(def => <AchievementCard key={def.type} def={def} palette={palette} />)}
+            </View>
           </>
-        }
-        renderItem={({ item }) => <AchievementCard def={item} palette={palette} />}
-        ListFooterComponent={loaded && moreToFind ? (
-          <Text style={[styles.moreToFind, { color: palette.muted }]}>{COPY.achievements.moreToFind}</Text>
         ) : null}
-      />
+        {toFind.length > 0 ? (
+          <>
+            <Text style={[styles.sectionLabel, { color: palette.muted }]}>{COPY.achievements.toFindSection(toFind.length)}</Text>
+            <View style={styles.cardGrid}>
+              {toFind.map(def => <ToFindCard key={def.type} def={def} palette={palette} />)}
+            </View>
+          </>
+        ) : null}
+      </ScrollView>
     </View>
   );
 }
@@ -252,17 +279,11 @@ const styles = StyleSheet.create({
     letterSpacing: 0.2,
     paddingTop:    24,
   },
-  moreToFind: {
-    fontSize:   13,
-    fontFamily: 'Geist-Regular',
-    textAlign:  'center',
-    lineHeight: 19,
-    marginTop:  8,
-  },
 
-  // ── 2-column card row ──
-  cardRow: {
+  // ── 2-column grid ──
+  cardGrid: {
     flexDirection: 'row',
+    flexWrap:      'wrap',
     gap:           12,
   },
 

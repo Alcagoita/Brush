@@ -44,6 +44,8 @@ export interface AchievementDef {
   icon:      AchievementIconKey;
   /** What happened, once it is earned. */
   line:      string;
+  /** What to do, before it is earned. A secret one has none. */
+  goal?:     string;
 }
 
 /** Read when called, never at import: the language can change (KAN-252). */
@@ -53,9 +55,16 @@ export function buildAchievementCatalogue(): AchievementDef[] {
     .map(type => ({ type, icon: ACHIEVEMENTS[type].icon, ...copy[type] }));
 }
 
-/** KAN-684: only these are shown. The others are found, never listed. */
+const isEarned = (held: AchievementsMap) => (def: AchievementDef) => (held[def.type]?.earnCount ?? 0) > 0;
+
 export const earnedAchievements = (held: AchievementsMap): AchievementDef[] =>
-  buildAchievementCatalogue().filter(def => (held[def.type]?.earnCount ?? 0) > 0);
+  buildAchievementCatalogue().filter(isEarned(held));
+
+/** Those not earned yet, the secret ones last (KAN-684). */
+export function achievementsToFind(held: AchievementsMap): AchievementDef[] {
+  const toFind = buildAchievementCatalogue().filter(def => !isEarned(held)(def));
+  return [...toFind.filter(def => def.goal), ...toFind.filter(def => !def.goal)];
+}
 
 // ─── Tile ─────────────────────────────────────────────────────────────────────
 
