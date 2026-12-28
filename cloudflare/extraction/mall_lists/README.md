@@ -40,6 +40,12 @@ it retires real places with false confidence.
 | `forum_algarve.txt` | Forum Algarve, Faro | shops and eating (117) | 2026-11-13 |
 | `mar_shopping_algarve.txt` | MAR Shopping Algarve, Loulé | shops (88) and eating (31) | 2026-11-13 |
 | `algarveshopping.txt` | AlgarveShopping, Guia | shops and eating (116) | 2026-11-13 |
+| `cascaishopping.txt` | CascaiShopping, Cascais | shops and eating (219) | 2026-12-28 |
+| `estacao_viana.txt` | Estação Viana Shopping, Viana do Castelo | shops and eating (88) | 2026-12-28 |
+| `alegro_setubal.txt`, `alegro_setubal_eating.txt` | Alegro Setúbal | shops (81) and eating (18) | 2026-12-28 |
+| `alegro_alfragide.txt`, `alegro_alfragide_eating.txt` | Alegro Alfragide, Amadora | shops (86) and eating (23) | 2026-12-28 |
+| `alegro_castelo_branco.txt` | Alegro Castelo Branco | shops and eating (26) | 2026-12-28 |
+| `alegro_sintra.txt`, `alegro_sintra_eating.txt` | Alegro Sintra | shops (129) and eating (26) | 2026-12-28 |
 
 `ubbo_operator_categories.tsv` and `amoreiras_operator_categories.tsv` hold
 each centre's operator categories verbatim. They are first a **helper for a

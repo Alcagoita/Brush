@@ -1,0 +1,26 @@
+Amor aos Pedaços|Piso 0
+Basilico|Piso 2
+Bifanas Vendas Novas|Piso 2
+Chez Croissant|Piso 0
+Hanami Sushi|Piso 2
+Joshua Shoarma|Piso 2
+KFC|Piso 2
+Loja das Sopas|Piso 2
+McDonalds|Piso 2
+Nespresso|Piso 0
+OAKBERRY|Piso 1
+Olá|Piso 0
+Pans|Piso 2
+Pizza Hut|Piso 2
+Poke House|Piso 2
+Portugália Balcão|Piso 2
+Quasi Pronti|Piso 2
+Quiosque Buondi|Piso 1
+Sabores do Churrasco|Piso 2
+Sical|Piso 0
+Sr. Frango da Guia|Piso 2
+Taco Bell|Piso 2
+Talho Burger|Piso 2
+THE COFFEE TIME|Piso 0
+Vitaminas|Piso 2
+Wok to Walk|Piso 2

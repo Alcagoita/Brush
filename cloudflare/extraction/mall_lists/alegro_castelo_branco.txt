@@ -1,0 +1,26 @@
+112 PC|Piso 0
+Alberto Oculista|Piso 0
+Alfapress Tabacaria|Piso 0
+Auchan|Piso 0
+Barber Fama|Piso 0
+CENTROXOGO|Piso 0
+Cinebox Cinemas|Piso 0
+Comfortzone N&N|Piso 0
+CrisDietética|Piso 0
+Domino’s|Piso 0
+Douglas|Piso 0
+Espaço Casa|Piso 0
+Farmácia Vitta|Piso 0
+Fitness Up|Piso 0
+Fnac|Piso 0
+Mr Minit|Piso 0
+Normal|Piso 0
+Padaria Montalvão|Piso 0
+Parfois|Piso 0
+PhonesInn|Piso 0
+PLURICOSMÉTICA|Piso 0
+ProntoWash|Piso -1
+Quiosque 2Life|Piso 0
+Seaside|Piso 0
+Shop1One|Piso 0
+SPORTS DIRECT|Piso 0

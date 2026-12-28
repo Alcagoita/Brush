@@ -1,0 +1,86 @@
+5àSec|Piso 0
+Ale-Hop|Piso 0
+Auchan|Piso 0
+Beontime|Piso 0
+BotaMinuto|Piso 0
+Boutique dos Relógios|Piso 0
+Calzedonia|Piso 0
+Catarino – Jóias e Relógios|Piso 1
+Celeiro|Piso 0
+Cinema City|Piso 2
+Copimática|Piso 0
+Cort&Cose|Piso 0
+Cortefiel|Piso 1
+CTT|Piso 0
+Decenio Mediterrano|Piso 0
+Didatic|Piso 0
+Equivalenza|Piso 0
+Ericeira Surf Shop|Piso 0
+Estilo Visão|Piso 0
+Farmácia Silveira|Piso 0
+Flying Tiger Copenhagen|Piso 1
+Fnac|Piso 0
+Fotosport|Piso 0
+Giovanni Galli|Piso 1
+GMS – Store|Piso 0
+Horto do Campo Grande|Piso 0
+Ink&Go|Piso 0
+Intimissimi|Piso 0
+Intimissimi Uomo|Piso 1
+iServices|Piso 0
+JD Sports|Piso 0
+Jean Louis David|Piso 0
+KIKO MILANO|Piso 0
+LA CASA DE LAS CARCASAS|Piso 1
+Lanidor|Piso 1
+Lion of Porches|Piso 1
+Manuel Alves|Piso 1
+Maria Croissant|Piso 0
+Mayoral|Piso 1
+MEO|Piso 0
+MÉRITUS|Piso -1
+Misako|Piso 0
+MO|Piso 1
+Mr. Blue|Piso 0
+Multiopticas|Piso 0
+Nails 4’Us|Piso 0
+Natura|Piso 0
+New Story|Piso 0
+NORMAL|Piso 0
+NOS|Piso 0
+O Boticário|Piso 0
+Oro Vivo|Piso 0
+Pandora|Piso 1
+Parfois|Piso 0
+Perfumes & Companhia|Piso 0
+PhonesInn|Piso 0
+Pluricosmética|Piso 0
+Pull & Bear|Piso 1
+Quatro Patas|Piso 0
+Quebramar|Piso 1
+Rima|Piso 0
+Rituals|Piso 0
+Salsa|Piso 1
+Sanjam|Piso 0
+Scalpers|Piso 1
+Sephora|Piso 0
+Smile up|Piso 0
+Springfield|Piso 0
+Starwash|Piso -2
+Stone by Stone|Piso 0
+Stradivarius|Piso 1
+SUITS INC|Piso 1
+Swarovski|Piso 1
+Tezenis|Piso 0
+Tiffosi|Piso 1
+Tous|Piso 0
+Unicâmbio|Piso 0
+Viagens Abreu|Piso 0
+Vilanova|Piso 1
+Vip Malas|Piso 0
+Vodafone|Piso 0
+Widex|Piso 0
+Wink|Piso 1
+Women’secret|Piso 1
+Zara|Piso 1
+Zippy|Piso 1
