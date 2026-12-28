@@ -46,6 +46,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 import { categories, fonts, spacing } from '../theme/tokens';
+import { POI_TILE_WIDTH } from '../constants/poiTile';
 import { PoiType, CategoryKey, Category, QUICK_ACTIONABLE_POI_TYPES, POI_CATALOG, poiCatalogLabel, poiSearchFamily } from '../types';
 import HaircutPlaceSelector, { type HaircutPlace } from './HaircutPlaceSelector';
 import { addTask } from '../services/firestore';
@@ -55,12 +56,12 @@ import SheetTabs, { SHEET_TABS_ROW_HEIGHT, type SheetTab } from './SheetTabs';
 import type { AddSheetTab } from '../store/newTaskSheetStore';
 import { navigateTo } from '../navigation/navigationRef';
 import { COPY } from '../constants/copy';
-import { useToastStore } from '../store/toastStore';
+import { confirmTaskAdded } from '../services/taskAdded';
 import RotatingTitlePlaceholder from './RotatingTitlePlaceholder';
 import { localPoiLabel } from '../services/poiTypeCache';
 import FoodTypeSelector from './FoodTypeSelector';
 import FinancialServiceKindSelector from './FinancialServiceKindSelector';
-import type { RestaurantFoodType } from '../services/restaurantFoodTypes';
+import { inferRestaurantFoodType, type RestaurantFoodType } from '../services/restaurantFoodTypes';
 import StoreSubtypeSelector from './StoreSubtypeSelector';
 import StoreBrandInput from './StoreBrandInput';
 import StoreDetailModeSelector from './StoreDetailModeSelector';
@@ -71,6 +72,7 @@ import {
 } from '../services/storeSubtypes';
 import { findBrandInText, GYM_NAME_MAX, isCanonicalBrandForType, poiTypeAllowsAnyBrand, poiTypeRequiresBrand } from '../services/brandDictionary';
 import { inferFinancialServiceKind, type FinancialServiceKind } from '../services/financialServiceKinds';
+import { reportHandledError } from '../services/crashlytics';
 
 /** A gym task that needs no chain: "Any gym", or "Your gym" with a name typed (KAN-544). */
 function gymAnswered(poi: string | null, choice: 'any' | 'chain' | 'name', name: string): boolean {
@@ -80,8 +82,6 @@ function gymAnswered(poi: string | null, choice: 'any' | 'chain' | 'name', name:
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const SCREEN_H = Dimensions.get('window').height;
-
-const POI_TILE_WIDTH = 72;
 
 /** Debounce before running POI inference on the title (KAN-232) — the rule
  *  pass is cheap but the TFLite fallback isn't, so we don't run either on
@@ -245,6 +245,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     const [category, setCategory] = useState<string | null>(null);
     const [poi,      setPoi]      = useState<string | null>(null);
     const [restaurantFoodType, setRestaurantFoodType] = useState<RestaurantFoodType | null>(null);
+    const [restaurantFoodTypeTouched, setRestaurantFoodTypeTouched] = useState(false);
     const [financialServiceKind, setFinancialServiceKind] = useState<FinancialServiceKind | null>(null);
     const [financialServiceKindTouched, setFinancialServiceKindTouched] = useState(false);
     const [storeSubtype, setStoreSubtype] = useState<StoreSubtype | null>(null);
@@ -362,6 +363,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       setCategory(null);
       setPoi(null);
       setRestaurantFoodType(null);
+      setRestaurantFoodTypeTouched(false);
       setFinancialServiceKind(null);
       setFinancialServiceKindTouched(false);
       setStoreSubtype(null);
@@ -422,7 +424,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
             setSuggestedTitle(trimmed);
             if (!userTouchedPoiRef.current) { setPoi(Array.isArray(match) ? null : match); }
           })
-          .catch(() => {});
+          .catch(err => reportHandledError('[NewTaskSheet] place suggestion failed', err));
       }, POI_INFERENCE_DEBOUNCE_MS);
 
       return () => clearTimeout(timer);
@@ -504,7 +506,10 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     );
 
     useEffect(() => {
-      if (poi !== 'restaurant') { setRestaurantFoodType(null); }
+      if (poi !== 'restaurant') {
+        setRestaurantFoodType(null);
+        setRestaurantFoodTypeTouched(false);
+      }
       if (poi !== 'financial_service') {
         setFinancialServiceKind(null);
         setFinancialServiceKindTouched(false);
@@ -521,6 +526,12 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       }
       previousBrandPoiRef.current = poi;
     }, [poi]);
+
+    // KAN-683: a title that names a food shows its pill, as a shop kind does.
+    useEffect(() => {
+      if (poi !== 'restaurant' || restaurantFoodTypeTouched) { return; }
+      setRestaurantFoodType(inferRestaurantFoodType(title.trim()));
+    }, [poi, restaurantFoodTypeTouched, title]);
 
     useEffect(() => {
       if (poi !== 'store' || storeDetailMode !== 'type' || storeSubtypeTouched) { return; }
@@ -607,19 +618,19 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
             // KAN-475: a haircut pill confirms the Haircut guess and is never
             // learned for the title — "get a haircut" must not quietly become
             // "barbershop" for this user next time.
-            learnFromClassification(uid, trimmed, suggestedPoi, 'en').catch(() => {});
+            learnFromClassification(uid, trimmed, suggestedPoi, 'en').catch(err => reportHandledError('[NewTaskSheet] learning a word failed', err));
           } else {
             // Replaced — the user's pick corrects the suggestion.
-            learnFromUserEdit(uid, trimmed, poiSearchFamily(poi), 'en').catch(() => {});
+            learnFromUserEdit(uid, trimmed, poiSearchFamily(poi), 'en').catch(err => reportHandledError('[NewTaskSheet] learning a word failed', err));
           }
         }
 
-        useToastStore.getState().showToast(COPY.newTaskSheet.confirmToast);
         // Close (store flips visible → effect animates out + resets the form).
         onCloseRef.current();
         onTaskAddedRef.current?.();
+        void confirmTaskAdded(true);
       } catch (err) {
-        console.warn('[NewTaskSheet] addTask failed', err);
+        reportHandledError('[NewTaskSheet] addTask failed', err);
         setSubmitting(false);
       }
     }, [title, category, poi, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, suggestedPoi, suggestedTitle, uid, submitting]);
@@ -635,8 +646,9 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
           initialStoreSubtype: isCanonicalBrandForType('store', poiBrand) ? undefined : storeSubtype ?? undefined,
           initialStoreSubtypeExplicitlySelected: !isCanonicalBrandForType('store', poiBrand) && storeSubtypeTouched,
         } : {}),
-        ...(poi === 'restaurant' && restaurantFoodType ? {
-          initialRestaurantFoodType: restaurantFoodType,
+        ...(poi === 'restaurant' ? {
+          initialRestaurantFoodType: restaurantFoodType ?? undefined,
+          initialRestaurantFoodTypeExplicitlySelected: restaurantFoodTypeTouched,
         } : {}),
         ...(poi === 'financial_service' ? {
           initialFinancialServiceKind: financialServiceKind ?? undefined,
@@ -651,7 +663,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         } : {}),
         initialPoiExplicitlySelected: poiTouched,
       }), 80);
-    }, [handleClose, uid, title, category, poi, gymChoice, gymName, storeSubtype, storeSubtypeTouched, restaurantFoodType, financialServiceKind, financialServiceKindTouched, poiBrand, poiTouched]);
+    }, [handleClose, uid, title, category, poi, gymChoice, gymName, storeSubtype, storeSubtypeTouched, restaurantFoodType, restaurantFoodTypeTouched, financialServiceKind, financialServiceKindTouched, poiBrand, poiTouched]);
 
     // The tabs stand above the card, so they come out of the same budget:
     // with the keyboard up they must never go under the status bar.
@@ -770,6 +782,10 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                     ]}
                     value={title}
                     onChangeText={setTitle}
+                    // Off while closed: Android would leave the cursor here, or
+                    // move it here from another screen's field, and open the
+                    // keyboard on every return to the app (KAN-677).
+                    editable={visible}
                     onFocus={() => setTitleFocused(true)}
                     returnKeyType="default"
                     maxLength={200}
@@ -869,7 +885,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                   <View style={styles.foodTypePad}>
                   <FoodTypeSelector
                     selected={restaurantFoodType}
-                    onSelect={food => { confirmPoi(); setRestaurantFoodType(food); }}
+                    onSelect={food => { confirmPoi(); setRestaurantFoodTypeTouched(true); setRestaurantFoodType(food); }}
                   />
                   </View>
                 </View>

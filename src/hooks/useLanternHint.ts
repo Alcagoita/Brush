@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { upsertUser } from '../services/firestore';
 import type { FirstSessionState } from './useTodayScreen/useFirstSessionGate';
+import { reportHandledError } from '../services/crashlytics';
 
 export const LANTERN_HINT_OPENS = 5;
 
@@ -38,14 +39,14 @@ export function useLanternHint(
     const opens = user?.lanternHintOpens ?? 0;
     if (!lanternHintOwed(opens, tapped.current || user?.lanternTapped === true)) { return; }
     setShow(true);
-    upsertUser(uid, { lanternHintOpens: opens + 1 }).catch(() => {});
+    upsertUser(uid, { lanternHintOpens: opens + 1 }).catch(err => reportHandledError('[useLanternHint] save failed', err));
   }, [uid, known, isFirstSession, resolved, user]);
 
   const onLanternTap = useCallback(() => {
     setShow(false);
     if (!uid || tapped.current || user?.lanternTapped === true) { return; }
     tapped.current = true;
-    upsertUser(uid, { lanternTapped: true }).catch(() => {});
+    upsertUser(uid, { lanternTapped: true }).catch(err => reportHandledError('[useLanternHint] save failed', err));
   }, [uid, user]);
 
   return { show, onLanternTap };

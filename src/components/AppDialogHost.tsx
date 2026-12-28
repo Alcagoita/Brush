@@ -50,7 +50,7 @@ export default function AppDialogHost() {
         <Text style={[styles.title, { color: palette.text }]} accessibilityRole="header">
           {dialog.title}
         </Text>
-        <Text style={[styles.body, { color: palette.muted }]}>{dialog.body}</Text>
+        {dialog.body ? <Text style={[styles.body, { color: palette.muted }]}>{dialog.body}</Text> : null}
         <View style={styles.actions}>
           {dialog.actions.map(action => <DialogButton key={action.label} action={action} />)}
         </View>
@@ -65,7 +65,7 @@ export default function AppDialogHost() {
     return <FullWindowOverlay>{content}</FullWindowOverlay>;
   }
   return (
-    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={dismissDialog}>
+    <Modal visible transparent animationType="fade" statusBarTranslucent onRequestClose={() => { dismissDialog(); dialog.onDismiss?.(); }}>
       {content}
     </Modal>
   );

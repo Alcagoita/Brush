@@ -25,6 +25,7 @@
 import * as SQLite from 'expo-sqlite';
 import type { NearbyPlace } from './maps';
 import type { PlacesMap } from './proximity';
+import { reportHandledError } from './crashlytics';
 
 const DB_NAME = 'proximity_snapshot.db';
 
@@ -93,7 +94,7 @@ export function saveProximitySnapshot(uid: string, snapshot: ProximitySnapshot):
       ],
     );
   } catch (err) {
-    console.warn('[proximitySnapshot] save failed', err);
+    reportHandledError('[proximitySnapshot] save failed', err);
   }
 }
 
@@ -102,7 +103,7 @@ export function clearProximitySnapshot(uid: string): void {
   try {
     getDb().runSync('DELETE FROM proximity_snapshot WHERE uid = ?', [uid]);
   } catch (err) {
-    console.warn('[proximitySnapshot] delete failed', err);
+    reportHandledError('[proximitySnapshot] delete failed', err);
   }
 }
 
@@ -123,7 +124,7 @@ export function loadProximitySnapshot(uid: string): ProximitySnapshot | null {
       poiPlaces:     JSON.parse(row.poi_places_json),
     };
   } catch (err) {
-    console.warn('[proximitySnapshot] load failed', err);
+    reportHandledError('[proximitySnapshot] load failed', err);
     return null;
   }
 }
@@ -153,7 +154,7 @@ export function saveToldAlerts(uid: string, told: ToldAlerts): void {
       [uid, JSON.stringify(told)],
     );
   } catch (err) {
-    console.warn('[proximitySnapshot] saving told alerts failed', err);
+    reportHandledError('[proximitySnapshot] saving told alerts failed', err);
   }
 }
 
@@ -162,7 +163,7 @@ export function loadToldAlerts(uid: string): ToldAlerts | null {
     const row = getDb().getFirstSync<{ json: string }>('SELECT json FROM told_alerts WHERE uid = ?', [uid]);
     return row ? JSON.parse(row.json) : null;
   } catch (err) {
-    console.warn('[proximitySnapshot] loading told alerts failed', err);
+    reportHandledError('[proximitySnapshot] loading told alerts failed', err);
     return null;
   }
 }

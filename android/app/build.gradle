@@ -1,6 +1,16 @@
 apply plugin: "com.android.application"
 
 def packageJson = new groovy.json.JsonSlurper().parseText(file('../../package.json').text)
+
+// KAN-682: Google Play takes an upload only with a higher number than the last.
+// It follows the version (0.26.1 -> 260100). To upload the same version again:
+// -PplayUpload=1, then 2, up to 99.
+def playVersionCode = {
+    def (major, minor, patch) = packageJson.version.tokenize('.')*.toInteger()
+    def upload = (findProperty('playUpload') ?: '0').toInteger()
+    assert minor < 100 && patch < 100 && upload in 0..99
+    ((major * 100 + minor) * 100 + patch) * 100 + upload
+}()
 apply plugin: "org.jetbrains.kotlin.android"
 apply plugin: "com.facebook.react"
 apply plugin: "com.google.gms.google-services"
@@ -41,6 +51,12 @@ def allowDebugReleaseSigning = (readReleaseSigningValue(
     "BRUSH_ALLOW_DEBUG_RELEASE_SIGNING",
     "BRUSH_ALLOW_DEBUG_RELEASE_SIGNING"
 ) ?: "false").toBoolean()
+// KAN-645: the build picks its Firebase project. Debug builds and test APKs
+// (assembleRelease with this flag) are "Brush Dev" on brush-away-dev, with
+// their own package ID so they sit beside the real app. Everything else,
+// the Play bundle included, is Brush on brush-away.
+def devFirebaseConfig = file("google-services-dev.json")
+def prodFirebaseConfig = file("google-services-prod.json")
 def hasReleaseSigningConfig = [
     releaseStoreFilePath,
     releaseStorePassword,
@@ -55,6 +71,11 @@ def requiresConfiguredReleaseSigning = { task ->
 }
 
 gradle.taskGraph.whenReady { taskGraph ->
+    if (allowDebugReleaseSigning && taskGraph.allTasks.any { it.path == ":app:bundleRelease" }) {
+        throw new GradleException(
+            "A test build is never a Play bundle: run bundleRelease without BRUSH_ALLOW_DEBUG_RELEASE_SIGNING."
+        )
+    }
     if (!hasReleaseSigningConfig &&
         !allowDebugReleaseSigning &&
         taskGraph.allTasks.any(requiresConfiguredReleaseSigning)) {
@@ -193,8 +214,9 @@ android {
         applicationId "com.brush"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
+        versionCode playVersionCode
         versionName packageJson.version
+        manifestPlaceholders.appLabel = "@string/app_name"
     }
     signingConfigs {
         debug {
@@ -215,17 +237,39 @@ android {
     buildTypes {
         debug {
             signingConfig signingConfigs.debug
+            applicationIdSuffix ".dev"
+            manifestPlaceholders.appLabel = "Brush Dev"
         }
         release {
-            if (hasReleaseSigningConfig) {
-                signingConfig signingConfigs.release
-            } else if (allowDebugReleaseSigning) {
+            // The debug key even when the Play key is on this machine.
+            if (allowDebugReleaseSigning) {
                 signingConfig signingConfigs.debug
+                applicationIdSuffix ".dev"
+                manifestPlaceholders.appLabel = "Brush Dev"
+            } else if (hasReleaseSigningConfig) {
+                signingConfig signingConfigs.release
             }
             minifyEnabled enableMinificationInReleaseBuilds
             shrinkResources enableMinificationInReleaseBuilds
             proguardFiles getDefaultProguardFile("proguard-android.txt"), "proguard-rules.pro"
         }
+    }
+}
+
+// The file name says which app it is. The debug APK keeps its name: Expo looks for it.
+android.applicationVariants.all { variant ->
+    if (variant.buildType.name == "release") {
+        def app = allowDebugReleaseSigning ? "brush-dev" : "brush-release"
+        variant.outputs.all { outputFileName = "${app}-${variant.versionName}.apk" }
+    }
+}
+
+// After the plugin has made its tasks, or its own file choice would win. A wrong
+// pairing cannot ship: the plugin fails when the file lacks the build's package ID.
+afterEvaluate {
+    tasks.names.findAll { it ==~ /process.+GoogleServices/ }.each { name ->
+        def config = name.contains("Release") && !allowDebugReleaseSigning ? prodFirebaseConfig : devFirebaseConfig
+        tasks.named(name).configure { googleServicesJsonFiles.set([config]) }
     }
 }
 

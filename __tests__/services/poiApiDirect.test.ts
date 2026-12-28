@@ -21,7 +21,7 @@ import {
   cloudflarePoiAllProxy,
   cloudflareRequestCoverageProxy,
 } from '../../src/services/cloudflarePoiFunctions';
-import { POI_API_BASE_URL, PoiApiError } from '../../src/services/poiApi';
+import { POI_API_BASE_URL, PoiApiError, poiApiGet, poiApiPost } from '../../src/services/poiApi';
 
 const mockGetIdToken = jest.fn(async () => 'id-token-abc');
 const mockFetch = jest.fn();
@@ -211,6 +211,49 @@ describe('direct POI API transport', () => {
     }
   });
 
+  it.each([
+    ['a shopping centre', () => poiApiGet('/venues/strada-outlet/units?limit=1'), '/venues/strada-outlet/units?limit=1', '/venues/:id/units'],
+    ['a town', () => cloudflareExportProxy('strada/outlet'), '/export/strada%2Foutlet', '/export/:id'],
+  ])('keeps %s out of logs and error messages (KAN-669)', async (_what, call, address, route) => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    warn.mockClear();
+    mockFetch.mockResolvedValue(jsonResponse({ error: 'not found' }, 404));
+
+    const error = await call().then(() => null, (err: PoiApiError) => err);
+
+    expect(lastRequest().url).toBe(`${POI_API_BASE_URL}${address}`);
+    expect(error).toMatchObject({ status: 404, message: `POI API ${route} failed with 404` });
+    expect(warn.mock.calls).toEqual([[expect.any(String), route, 404, expect.any(String)]]);
+  });
+
+  it('takes a town out of the Worker\'s answer too, even where the log cuts it', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    for (const error of ["place 'strada/outlet' is not ready", "export not found for place 'strada/outlet' build 'strada/outlet-7'", `${'x'.repeat(180)} strada/outlet`]) {
+      warn.mockClear();
+      mockFetch.mockResolvedValue(jsonResponse({ error }, 404));
+      await expect(cloudflareExportProxy('strada/outlet')).rejects.toMatchObject({ status: 404 });
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('strada');
+      expect(warn.mock.calls[0][3]).toContain(error.slice(0, 5));
+    }
+  });
+
+  it('reports a refusal by route and status, with no place in it (KAN-634)', async () => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const { recordError } = jest.requireMock('@react-native-firebase/crashlytics') as { recordError: jest.Mock };
+    recordError.mockClear();
+    mockFetch.mockResolvedValue(jsonResponse({ error: "place 'strada/outlet' is not ready" }, 409));
+    await expect(cloudflareExportProxy('strada/outlet')).rejects.toMatchObject({ status: 409 });
+    expect(recordError).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ message: '[poiApi] /export/:id refused: 409' }), '[poiApi] /export/:id refused');
+    expect(recordError.mock.calls[0][1].stack).not.toContain('strada');
+  });
+
+  it.each(['/venues', '/poi/nearby', '/malls/known'])('names %s as it is when it fails', async route => {
+    jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockFetch.mockResolvedValue(jsonResponse({ error: 'bad request' }, 400));
+    await expect(poiApiPost(route, {})).rejects.toThrow(`POI API ${route} failed with 400`);
+  });
+
   it('surfaces a 401 rather than returning an empty result', async () => {
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockFetch.mockResolvedValue(jsonResponse({ error: 'unauthorized' }, 401));
@@ -227,5 +270,36 @@ describe('direct POI API transport', () => {
     (getAuth as jest.Mock).mockReturnValue({ currentUser: null });
     await expect(cloudflareCoverageProxy(38.7, -9.1)).rejects.toThrow(/signed-in user/);
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
+describe('a Brush too old for a route (KAN-682)', () => {
+  const { __resetAppUpdateForTests, APP_VERSION, useUpdateNeeded } = require('../../src/services/appUpdate');
+  const { renderHook } = require('@testing-library/react-native');
+  const needed = () => renderHook(() => useUpdateNeeded()).result.current;
+  beforeEach(() => { __resetAppUpdateForTests(); });
+
+  it('says its version on every call', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({}));
+    await poiApiGet('/venues');
+    expect(headerValue(lastRequest().init, 'X-Brush-Version')).toBe(APP_VERSION);
+  });
+
+  it.each([
+    ['/poi/nearby', { any: true, nearby: true }],
+    ['/poi/areas', { any: true, nearby: false }],
+  ])('refused at %s, remembers it and reports nothing', async (route, state) => {
+    const { recordError } = jest.requireMock('@react-native-firebase/crashlytics') as { recordError: jest.Mock };
+    recordError.mockClear();
+    mockFetch.mockResolvedValue(jsonResponse({ error: 'update needed' }, 426));
+    await expect(poiApiPost(route, {})).rejects.toMatchObject({ status: 426 });
+    expect(needed()).toEqual(state);
+    expect(recordError).not.toHaveBeenCalled();
+  });
+
+  it('another refusal is not about the version', async () => {
+    mockFetch.mockResolvedValue(jsonResponse({ error: 'no' }, 403));
+    await expect(poiApiPost('/poi/nearby', {})).rejects.toBeInstanceOf(PoiApiError);
+    expect(needed()).toEqual({ any: false, nearby: false });
   });
 });

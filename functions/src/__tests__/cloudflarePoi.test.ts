@@ -51,6 +51,24 @@ describe('authentication', () => {
   });
 });
 
+describe('which Worker is asked, and the lookup-only mark (KAN-645, KAN-681)', () => {
+  const before = process.env.GCLOUD_PROJECT;
+  afterEach(() => { if (before === undefined) { delete process.env.GCLOUD_PROJECT; } else { process.env.GCLOUD_PROJECT = before; } });
+
+  it.each([
+    ['brush-away-dev', 'https://poi-api-dev.brushaway.app', '1'],
+    ['brush-away', 'https://poi-api.brushaway.app', undefined],
+  ])('on %s: %s, mark %s', async (project, address, mark) => {
+    process.env.GCLOUD_PROJECT = project;
+    await cloudflarePoiAllProxy.run({ auth: AUTH, data: { lat: 38.7, lng: -9.1, radiusMeters: 200, poiTypes: ['cafe'], limitPerType: 20 } } as never);
+    await cloudflareCoverageProxy.run({ auth: AUTH, data: { lat: 38.7, lng: -9.1 } } as never);
+    const marks = (global.fetch as jest.Mock).mock.calls.map(([, init]) => init.headers['X-Brush-Lookup-Only']);
+    expect(marks).toEqual([mark, mark]);
+    const origins = (global.fetch as jest.Mock).mock.calls.map(([url]) => new URL(url).origin);
+    expect(origins).toEqual([address, address]);
+  });
+});
+
 describe('coordinate validation', () => {
   it.each([
     ['lat too high', { lat: 91, lng: 0 }],

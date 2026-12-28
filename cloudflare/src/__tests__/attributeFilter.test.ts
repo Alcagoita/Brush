@@ -83,6 +83,13 @@ describe('KAN-663 clothing covers the finer clothing shops', () => {
       .toEqual(['clothing', 'womens_clothing', 'mens_clothing', 'childrens_clothing']);
   });
 
+  it('counts a record shop as music (KAN-691)', () => {
+    const { binds } = buildAttributeFilterClause({ dimension: 'store_kind', values: ['music_and_dvd'] });
+    expect(binds.filter((_, index) => index % 2 === 1)).toEqual(['music_and_dvd', 'vinyl_record']);
+    expect(withUmbrellaKinds({ store_kind: ['vinyl_record'] }).store_kind)
+      .toEqual(['music_and_dvd', 'vinyl_record']);
+  });
+
   it('never works the other way round', () => {
     const { binds } = buildAttributeFilterClause({ dimension: 'store_kind', values: ['womens_clothing'] });
     expect(binds).toEqual(['store_kind', 'womens_clothing']);

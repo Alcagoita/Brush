@@ -37,6 +37,7 @@ import type { PoiCoverageStatus } from '../services/maps';
 import { getLastPoiSearchState, proximitySearchSettled } from '../services/proximity';
 import { useBatterySaverActive } from '../services/battery';
 import { resolveAreaNotice, type AreaNotice } from '../utils/lantern';
+import { reportHandledError } from '../services/crashlytics';
 
 /** Used when the server offers no `retryAfterSeconds` of its own. */
 export const RETRY_FALLBACK_MS = 60_000;
@@ -98,7 +99,7 @@ export function useAreaCoverageNotice(
         // A failed refresh must not reject out of here: this runs detached from
         // every caller (timer, foreground, manual), so a rejection would be an
         // unhandled one. The next backoff tick retries anyway.
-        await refreshRef.current().catch(() => {});
+        await refreshRef.current().catch(err => reportHandledError('[useAreaCoverageNotice] refresh failed', err));
       }
     } finally {
       inFlightRef.current = false;
@@ -143,7 +144,7 @@ export function useAreaCoverageNotice(
     const settle = async (retries: number, mine: number) => {
       await proximitySearchSettled();
       if (!live || mine !== ask) { return; }
-      await refreshRef.current().catch(() => false);
+      await refreshRef.current().catch(err => reportHandledError('[useAreaCoverageNotice] refresh failed', err));
       if (live && mine === ask && retries > 0 && getLastPoiSearchState().firstPlaces) {
         timer = setTimeout(() => { void settle(retries - 1, mine); }, RETRY_FALLBACK_MS);
       }

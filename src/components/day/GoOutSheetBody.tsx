@@ -62,6 +62,8 @@ interface GoOutSheetBodyProps {
   /** In the add sheet (KAN-526): each time this turns true, the place field
    *  takes focus, so the keyboard stays up across a tab switch. */
   active?: boolean;
+  /** In the add sheet: the sheet is closed but still there, so the field must not hold the cursor (KAN-677). */
+  closed?: boolean;
   /** The sheet header's back chevron: set while the find screen is open. */
   onBackChange?: (back: (() => void) | null) => void;
 }
@@ -97,7 +99,7 @@ function ChoiceRow({ testID, title, sub, Icon, onPress }: {
   );
 }
 
-export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutSheetBodyProps) {
+export default function GoOutSheetBody({ goOut, active, closed = false, onBackChange }: GoOutSheetBodyProps) {
   const { palette, language } = useTheme();
   const placeRef = useRef<TextInput>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
@@ -238,12 +240,13 @@ export default function GoOutSheetBody({ goOut, active, onBackChange }: GoOutShe
         {showField ? (
           <FadeIn duration={180} style={styles.fieldWrap}>
             {offlineNote ? (
-              <Text testID="go-out-offline" style={[styles.voice, styles.note, { color: palette.tabBack }]}>{COPY.goOut.find.offline}</Text>
+              <Text testID="go-out-offline" style={[styles.voice, styles.note, { color: palette.tabBack }]}>{find.failedWhy ?? COPY.goOut.find.offline}</Text>
             ) : null}
             <TextInput
               ref={placeRef}
               testID="go-out-place"
               value={query}
+              editable={!closed}
               onChangeText={text => { setOfflineNote(false); setQuery(text); }}
               onFocus={() => setFieldFocused(true)}
               onBlur={() => { setFieldFocused(false); if (!place && !query.trim() && suggestions.length === 0) { setMode('choose'); } }}

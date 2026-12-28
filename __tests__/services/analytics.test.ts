@@ -15,7 +15,10 @@ jest.mock('@react-native-firebase/analytics', () => ({
   default: jest.fn(() => mockAnalyticsInstance),
 }));
 
+jest.mock('../../src/services/crashlytics', () => ({ logBreadcrumb: jest.fn() }));
+
 import { logTap } from '../../src/services/analytics';
+import { logBreadcrumb } from '../../src/services/crashlytics';
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -56,5 +59,10 @@ describe('logTap', () => {
 
     events.forEach(event => logTap(event));
     expect(mockLogEvent).toHaveBeenCalledTimes(events.length);
+  });
+
+  it('leaves the action in the error trail by name only (KAN-634)', () => {
+    logTap('task_create', { category: 'errands' });
+    expect(logBreadcrumb).toHaveBeenCalledWith('Action: task_create');
   });
 });

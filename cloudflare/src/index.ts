@@ -1,3 +1,4 @@
+import { reportFailure, routeName } from './failureAlert';
 import { areaCellPrefixes, encodeGeohash, geohashPrefixBounds, haversineMeters, neighborPrefixes, precisionForRadius, requiredGridCells, MAX_AREA_CELLS, MAX_GRID_CELLS_PER_AXIS, MAX_RADIUS_METERS } from './geohash';
 import { DurableObject } from 'cloudflare:workers';
 import { ContainerProxy, getContainer } from '@cloudflare/containers';
@@ -17,10 +18,11 @@ import { findHeldPois, type HeldPoiSource } from './heldPois';
 import { MANUAL_POI_DUPLICATE_DISTANCE_METERS, suppressDuplicates } from './duplicateSuppression';
 import { parseSourceNames } from './sourceNames';
 import {
-  listVenues, findVenue, queryVenueUnits, pageVenueUnits,
+  listVenues, findVenue, findMallByOsm, queryVenueUnits, pageVenueUnits, type Venue,
   DEFAULT_PAGE_SIZE as VENUE_DEFAULT_PAGE_SIZE, MAX_PAGE_SIZE as VENUE_MAX_PAGE_SIZE,
 } from './venueInventory';
 import { STORE_KIND_GROUPS, withUmbrellaKinds } from './storeKinds';
+import { servedCloseMin } from './brandHours';
 import { readTypeOrder, refreshTypeOrders } from './typeOrder';
 import { bearerToken, verifyAppCheckToken, verifyFirebaseIdToken } from './firebaseAuth';
 import { PhoneGuard, phoneKey, validAndroidId } from './phoneGuard';
@@ -50,6 +52,8 @@ import {
   leaseOvertureRepromote, overtureCountryImportStatus, queueOvertureCountryImport, recordOvertureRepromote, releaseOvertureRepromote,
 } from './overtureCountryImport';
 import COUNTRY_LANGUAGES from './countryLanguages.json';
+import { isTooOld } from '../../src/utils/appVersion';
+import minimumVersions from '../../src/constants/minimumVersions.json';
 import brandDictionary from '../../src/constants/brandDictionary.json';
 import financialServiceKindDictionary from '../../src/constants/financialServiceKindDictionary.json';
 import restaurantFoodDictionary from '../../src/constants/restaurantFoodDictionary.json';
@@ -107,6 +111,13 @@ export interface Env {
    * wrong-project-proof by comparison, not by concealment.
    */
   FIREBASE_PROJECT_ID?: string;
+  /** KAN-645 — the test project. Its users look places up and start nothing. Public, a plain var. */
+  FIREBASE_TEST_PROJECT_ID?: string;
+  /**
+   * KAN-681 — "on" only on the Dev Worker, which shares the places database
+   * with PROD: it answers lookups and nothing else, whoever asks.
+   */
+  LOOKUP_ONLY?: string;
   /** KAN-624 — the Firebase project number App Check tokens are issued for. Public, a plain var. */
   FIREBASE_PROJECT_NUMBER?: string;
   /**
@@ -614,7 +625,7 @@ const PLACES_ADMIN_API = '/places-admin/api';
 /** Work that must not hold up the answer, such as an email; awaited where there is no context. */
 async function afterResponse(ctx: ExecutionContext | undefined, work: Promise<unknown>): Promise<void> {
   // An email that fails is logged, never the callback's failure.
-  const safe = work.catch(error => console.warn('[places-admin] after-response work failed', error instanceof Error ? error.message : 'unknown'));
+  const safe = work.catch(error => console.error('[places-admin] after-response work failed', error));
   if (ctx) ctx.waitUntil(safe);
   else await safe;
 }
@@ -665,10 +676,24 @@ function manualPoiAdminPathname(pathname: string): string {
  * Firebase ID token — never for the X-Api-Key path, and never from anything
  * the client can assert about itself (KAN-367).
  */
-interface Caller { uid: string | null; }
+interface Caller {
+  uid: string | null;
+  /** KAN-645 — signed in on the test project: no town build, no demand recorded, no Google call. */
+  test?: boolean;
+}
 
 /** KAN-624 — the request header carrying the app's Firebase App Check token. */
 const APP_CHECK_HEADER = 'X-Firebase-AppCheck';
+/** KAN-682 — the version of the app that is asking. */
+const APP_VERSION_HEADER = 'X-Brush-Version';
+/** KAN-645 — set by the test project's functions (functions/src/cloudflarePoi.ts). It only ever takes rights away. */
+const LOOKUP_ONLY_HEADER = 'X-Brush-Lookup-Only';
+
+/**
+ * KAN-681 — the only routes the Dev Worker answers. A new route outside these
+ * is refused there until it is added, so an import can never slip through.
+ */
+const LOOKUP_ROUTES = /^\/(?:poi\/[^/]+|venues(?:\/[^/]+\/units)?|malls\/known|coverage(?:\/request)?|export\/[^/]+)$/;
 
 /**
  * Two accepted credentials, in priority order:
@@ -688,12 +713,22 @@ const APP_CHECK_HEADER = 'X-Firebase-AppCheck';
 async function authenticate(request: Request, env: Env): Promise<Caller | Response> {
   const token = bearerToken(request);
   if (token) {
-    const uid = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID ?? '');
-    if (!uid) return json({ error: 'unauthorized' }, 401);
+    // Without Google's keys every user is refused.
+    const keysFailed = (error: unknown) => reportFailure(env, "Fetching Google's sign-in keys", error);
+    const uid = await verifyFirebaseIdToken(token, env.FIREBASE_PROJECT_ID ?? '', Date.now(), keysFailed);
+    if (!uid) {
+      // KAN-645 — a test build, which has no App Check token to send.
+      const testUid = env.FIREBASE_TEST_PROJECT_ID
+        ? await verifyFirebaseIdToken(token, env.FIREBASE_TEST_PROJECT_ID, Date.now(), keysFailed)
+        : null;
+      return testUid ? { uid: testUid, test: true } : json({ error: 'unauthorized' }, 401);
+    }
+    // KAN-681 — Dev builds have no App Check token to send.
+    if (env.LOOKUP_ONLY === 'on') return { uid, test: true };
     // KAN-624 — a sign-in token alone can come from a script with a free
     // account; App Check proves our real app on a real phone sent this.
     const appToken = request.headers.get(APP_CHECK_HEADER);
-    const app = appToken ? await verifyAppCheckToken(appToken, env.FIREBASE_PROJECT_NUMBER ?? '') : null;
+    const app = appToken ? await verifyAppCheckToken(appToken, env.FIREBASE_PROJECT_NUMBER ?? '', Date.now(), keysFailed) : null;
     if (!app) {
       if (env.APP_CHECK === 'enforce') return json({ error: 'unauthorized' }, 401);
       console.warn(`[appCheck] ${appToken ? 'invalid' : 'missing'} token, let through (not enforced)`);
@@ -704,7 +739,8 @@ async function authenticate(request: Request, env: Env): Promise<Caller | Respon
   if (request.headers.get('X-Api-Key') !== env.API_KEY) {
     return json({ error: 'unauthorized' }, 401);
   }
-  return { uid: null };
+  // KAN-645 — the test project's own functions call with the key, and say so.
+  return { uid: null, test: env.LOOKUP_ONLY === 'on' || request.headers.get(LOOKUP_ONLY_HEADER) === '1' };
 }
 
 /**
@@ -763,6 +799,9 @@ interface NearbySearchRequest {
   type: string;
   attributeFilter: AttributeFilter | null;
   brand: string | null;
+}
+interface MallNeed extends NearbySearchRequest {
+  name: string | null;
 }
 interface NearbySearchBody extends ParsedCoordsAndRadius {
   requests: NearbySearchRequest[];
@@ -900,17 +939,45 @@ function parseNearbySearchBody(body: unknown): NearbySearchBody | Response {
   if (cellsLat > MAX_GRID_CELLS_PER_AXIS || cellsLng > MAX_GRID_CELLS_PER_AXIS) {
     return json({ error: `radius ${radius}m at this latitude needs a search grid larger than supported (max ${MAX_GRID_CELLS_PER_AXIS} cells/axis)` }, 400);
   }
-  if (!Array.isArray(data.requests) || data.requests.length === 0 || data.requests.length > MAX_NEARBY_REQUESTS) {
-    return json({ error: `requests must contain between 1 and ${MAX_NEARBY_REQUESTS} entries` }, 400);
-  }
   const limitPerRequest = data.limitPerRequest;
   if (typeof limitPerRequest !== 'number' || !Number.isInteger(limitPerRequest) || limitPerRequest < 1 || limitPerRequest > MAX_NEARBY_LIMIT_PER_TYPE) {
     return json({ error: `limitPerRequest must be an integer between 1 and ${MAX_NEARBY_LIMIT_PER_TYPE}` }, 400);
   }
+  const requests = parseSearchRequests(data.requests);
+  if (requests instanceof Response) return requests;
+  return { lat, lng, radius, requests, limitPerRequest };
+}
 
+/** Longest gym name the app lets a user type (KAN-544). */
+const GYM_NAME_MAX = 60;
+
+/**
+ * What tasks need inside one centre: the nearby search's requests, plus the
+ * gym a user named ("your gym"). The nearby search returns places and the app
+ * checks that name itself; a yes or no has to have checked it.
+ */
+function parseMallNeeds(rawRequests: unknown): MallNeed[] | Response {
+  const requests = parseSearchRequests(rawRequests);
+  if (requests instanceof Response) return requests;
+  const needs: MallNeed[] = [];
+  for (const [index, request] of requests.entries()) {
+    const { name } = (rawRequests as Array<{ name?: unknown }>)[index];
+    if (name !== undefined && (request.type !== 'gym' || typeof name !== 'string' || name.length > GYM_NAME_MAX || !normalizePoiName(name))) {
+      return json({ error: `name is only for a gym, and must contain text of at most ${GYM_NAME_MAX} characters` }, 400);
+    }
+    needs.push({ ...request, name: name === undefined ? null : name as string });
+  }
+  return needs;
+}
+
+/** What the caller's tasks need: a type each, with an optional subtype or brand. */
+function parseSearchRequests(rawRequests: unknown): NearbySearchRequest[] | Response {
+  if (!Array.isArray(rawRequests) || rawRequests.length === 0 || rawRequests.length > MAX_NEARBY_REQUESTS) {
+    return json({ error: `requests must contain between 1 and ${MAX_NEARBY_REQUESTS} entries` }, 400);
+  }
   const keys = new Set<string>();
   const requests: NearbySearchRequest[] = [];
-  for (const rawRequest of data.requests) {
+  for (const rawRequest of rawRequests) {
     if (!rawRequest || typeof rawRequest !== 'object' || Array.isArray(rawRequest)) {
       return json({ error: 'each request must be an object' }, 400);
     }
@@ -944,7 +1011,7 @@ function parseNearbySearchBody(body: unknown): NearbySearchBody | Response {
     }
     requests.push({ key: request.key, type: request.type, attributeFilter, brand });
   }
-  return { lat, lng, radius, requests, limitPerRequest };
+  return requests;
 }
 
 /**
@@ -1099,7 +1166,7 @@ export async function resumeTownSteps(env: Env, ctx: ExecutionContext | undefine
 export async function dropReplacedExport(env: Env, placeId: string, oldBuildId: string | null | undefined, buildId: string): Promise<void> {
   if (!oldBuildId || oldBuildId === buildId) return;
   await env.POI_EXPORTS.delete(`exports/${placeId}/${oldBuildId}.sqlite`).catch(error => {
-    console.warn('old export delete failed', error instanceof Error ? error.message : 'unknown');
+    return reportFailure(env, 'Deleting an old town download', error);
   });
 }
 
@@ -1131,7 +1198,7 @@ export async function dispatchTownWork(env: Env, ctx: ExecutionContext | undefin
 /** After a container reports: the next in line starts without waiting for the cron. */
 function dispatchNext(env: Env, ctx: ExecutionContext | undefined): Promise<void> {
   return afterResponse(ctx, dispatchTownWork(env, ctx, Date.now()).catch(error => {
-    console.warn('town dispatch failed', error instanceof Error ? error.message : 'unknown');
+    return reportFailure(env, 'Starting the next town build', error);
   }));
 }
 
@@ -1677,7 +1744,7 @@ function toNearbyPoi(candidate: NearbyCandidate): NearbyPoi {
     area_name: candidate.area_name ?? null,
     primary_poi_type: candidate.primary_poi_type, brand: candidate.brand,
     category_label: candidate.category_label, address: candidate.address,
-    open_min: candidate.open_min, close_min: candidate.close_min,
+    open_min: candidate.open_min, close_min: servedCloseMin(candidate.brand, candidate.close_min),
     floor: candidate.floor,
     source: candidate.source,
     distanceMeters: candidate.distanceMeters, attributes: withUmbrellaKinds(candidate.attributes),
@@ -1955,6 +2022,32 @@ async function queryNearbyPoiDb(
   };
 }
 
+/**
+ * KAN-668. For each need, whether we know a place for it inside this centre:
+ * the nearby search's matching over the centre inventory's places. False
+ * means we don't know one, never that there is none.
+ */
+async function queryKnownInMall(
+  db: D1Database, mall: Venue, needs: MallNeed[],
+): Promise<Record<string, boolean>> {
+  const [{ units }, relatedTypes] = await Promise.all([
+    queryVenueUnits(db, mall),
+    Promise.all(needs.map(need => typesForSearch(db, need.type))),
+  ]);
+  return Object.fromEntries(needs.map((need, index) => [need.key, units.some(unit =>
+    relatedTypes[index].some(type => unit.types.includes(type))
+    && (need.attributeFilter == null || need.attributeFilter.values.some(value =>
+      attributeValueMatches(need.attributeFilter!.dimension, value, { attributes: unit.attributes, rawCategoryLabels: null })))
+    && (need.brand == null || unit.brand === need.brand)
+    && (need.name == null || nameHasEveryWord(unit.name, need.name)))]));
+}
+
+/** The app's rule for a named gym (`placeNameMatchesQuery`): every word typed is a whole word of the name. */
+function nameHasEveryWord(name: string, typed: string): boolean {
+  const words = new Set(normalizePoiName(name).split(' '));
+  return normalizePoiName(typed).split(' ').every(word => words.has(word));
+}
+
 /** The farthest a trip area may reach: the largest size the planner offers. */
 export const AREA_MAX_RADIUS_METERS = 15_000;
 /** The most geohash cells (about 4 x 5 km each) one request answers. */
@@ -2192,7 +2285,7 @@ export async function keptCopy(env: Env, place: PlaceRow): Promise<DurableObject
     const copy = env.TOWN_PLACES.getByName(place.place_id);
     return await copy.holdsPlaces() ? copy : undefined;
   } catch (error) {
-    console.warn('kept places failed', error instanceof Error ? error.message : 'unknown');
+    await reportFailure(env, 'Reading the first places of a town', error);
     return undefined;
   }
 }
@@ -2204,8 +2297,8 @@ async function answerCoverage(
   if (caller.uid && Array.isArray(types) && types.length > 0) {
     const copy = await keptCopy(env, place);
     // A failed read only loses the kept copy: the town is answered as ready.
-    const places = copy && await copy.held(types.filter((t): t is string => typeof t === 'string')).catch(error => {
-      console.warn('kept places failed', error instanceof Error ? error.message : 'unknown');
+    const places = copy && await copy.held(types.filter((t): t is string => typeof t === 'string')).catch(async error => {
+      await reportFailure(env, 'Reading the first places of a town', error);
       return undefined;
     });
     // Not 'ready' to the phone yet, so it keeps showing them.
@@ -2240,8 +2333,8 @@ async function phoneGate(env: Env, caller: Caller, phone: unknown): Promise<Phon
   let admitted: boolean | null = null;
   return {
     async admit(lat, lng, placeId) {
-      admitted = await guard.admit(lat, lng, placeId).catch(error => {
-        console.warn('phone guard failed', error instanceof Error ? error.message : 'unknown');
+      admitted = await guard.admit(lat, lng, placeId).catch(async error => {
+        await reportFailure(env, 'The phone guard', error);
         return false;
       });
       return admitted;
@@ -2276,7 +2369,7 @@ async function firstPlaces(
     return await env.TOWN_PLACES.getByName(place.place_id)
       .forTypes(wanted, coarse(lat), coarse(lng), caller.uid, place.place_id);
   } catch (error) {
-    console.warn('first places failed', error instanceof Error ? error.message : 'unknown');
+    await reportFailure(env, 'The first places of a town', error);
     return undefined;
   }
 }
@@ -2380,12 +2473,15 @@ function triggerBuild(
       ).bind(`import-wanted:${target}`, new Date().toISOString(), target).run();
       return;
     }
+    // Work the cron offers again by itself waits for a free container; the rest is lost.
+    if (!['place', 'town-steps', 'area-import', 'landmark-cleanup', 'area-assign'].includes(mode)) await reportFailure(env, 'Starting an import', error);
     if (mode === 'place') {
       // KAN-609: no free container. It waits in line and stays 'building'.
       const queued = extraEnv.PLACE_LAT
         && await queueBuild(env.REGISTRY_DB, target, extraEnv.PLACE_LAT, extraEnv.PLACE_LNG, Date.now())
           .then(() => true, () => false);
       if (queued) return;
+      await reportFailure(env, 'Starting a town build', error);
       await env.REGISTRY_DB.prepare(
         "UPDATE place SET status = 'none' WHERE place_id = ? AND status = 'mapping' AND build_id IS NULL",
       ).bind(target).run();
@@ -2510,7 +2606,7 @@ async function startPlaceMapping(
   return current ?? place;
 }
 
-export default {
+const worker = {
   /**
    * KAN-387. The OSM supplement's driver. Each container invocation does a
    * bounded batch and exits, so something outside it has to start the next
@@ -2522,20 +2618,21 @@ export default {
    * exactly what produced the eight-hour run with no checkpoint.
    */
   async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    if (env.LOOKUP_ONLY === 'on') return;
     const now = Date.now();
     // Its own failure must not stop the other imports' batches.
     await dispatchTownWork(env, ctx, now).catch(error => {
-      console.warn('town dispatch failed', error instanceof Error ? error.message : 'unknown');
+      return reportFailure(env, 'Starting the next town build', error);
     });
     await resumeAreaImport(env, ctx, now).catch(error => {
-      console.warn('area import resume failed', error instanceof Error ? error.message : 'unknown');
+      return reportFailure(env, 'Resuming an area import', error);
     });
     // KAN-647: one country's cuisine and shop kind order, when one is due.
     await refreshTypeOrders(env, {
       food_cuisine: [...SUBTYPE_FILTERS.restaurant.values],
       store_kind: SUBTYPE_FILTERS.store.values.filter(value => value !== 'any'),
     }, FOOD_CUISINE_LABEL_GROUPS, now).catch(error => {
-      console.warn('type order refresh failed', error instanceof Error ? error.message : 'unknown');
+      return reportFailure(env, 'Refreshing the type order', error);
     });
     for (const country of await countriesAwaitingBatch(env, now)) {
       if (!country.active_run_id) continue;
@@ -2597,6 +2694,10 @@ export default {
 
   async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    // Before everything else, so no import, admin or removal handler ever runs on Dev.
+    if (env.LOOKUP_ONLY === 'on' && !LOOKUP_ROUTES.test(url.pathname)) {
+      return json({ error: 'this Worker only looks places up' }, 403);
+    }
     const manualAdminPath = manualPoiAdminPathname(url.pathname);
 
     // KAN-362: the public contribution form is the only browser-open surface
@@ -2874,6 +2975,7 @@ export default {
           targetId: parsed.targetId,
           error: error instanceof Error ? error.message : String(error),
         });
+        await reportFailure(env, 'Saving a place report from the website', error);
         return manualPoiJson(request, { error: 'your report could not be saved; please try again' }, 500);
       }
       return manualPoiJson(request, { submissionId, status: 'pending' }, 202);
@@ -3145,7 +3247,7 @@ export default {
       } else {
         // KAN-609: the town is ready, so the rest of its country (or state) follows.
         await startAreaImport(env, ctx, body.cityId).catch(error => {
-          console.warn('area import start failed', error instanceof Error ? error.message : 'unknown');
+          return reportFailure(env, 'Starting an area import', error);
         });
         // KAN-610: one email to the owner, after the answer goes back. Not again
         // for the steps' export, which is a new version of the same town.
@@ -3155,7 +3257,7 @@ export default {
       // If that cannot be read, the paid copy stays; its alarm still ends it.
       if (!await stepsOwed(env, body.cityId).catch(() => true)) {
         await env.TOWN_PLACES?.getByName(body.cityId).clear().catch(error => {
-          console.warn('town places clear failed', error instanceof Error ? error.message : 'unknown');
+          return reportFailure(env, 'Clearing the first places of a town', error);
         });
       }
       await dropReplacedExport(env, body.cityId, before?.build_id, body.buildId);
@@ -3535,6 +3637,7 @@ export default {
       console.error('[overture-repromote] failed', { runId: body.runId, error: typeof body.error === 'string' ? body.error.slice(0, 1_000) : 'unknown' });
       const released = await releaseOvertureRepromote(env, countryCode, body.runId);
       if (!released) return json({ error: 'runId does not hold the repromote lease' }, 409);
+      await reportFailure(env, 'Refreshing the served places', body.error);
       return json({ ok: true });
     }
 
@@ -4222,6 +4325,13 @@ export default {
     const caller = await authenticate(request, env);
     if (caller instanceof Response) return caller;
 
+    // KAN-682 — before any work. Our own key callers (no uid) are not apps.
+    const route = url.pathname.replace(/^\/(venues|export)\/.*$/, '/$1');
+    const minimum = (minimumVersions.places as Record<string, string | undefined>)[route];
+    if (caller.uid && isTooOld(request.headers.get(APP_VERSION_HEADER), minimum)) {
+      return json({ error: 'update needed' }, 426);
+    }
+
     // Settings-only lookup: the country's own native languages, which decide
     // the place-name choices the app offers. No POI search is run.
     if (url.pathname === '/poi/name-languages' && request.method === 'GET') {
@@ -4321,10 +4431,10 @@ export default {
         timings.candidateCounts,
         timings.resultCount,
       );
-      if (place?.status !== 'mapped') {
+      if (place?.status !== 'mapped' && !caller.test) {
         // Never waited for, and never allowed to fail the search.
         ctx?.waitUntil(startTownInImportedArea(env, ctx, lat, lng).catch(error => {
-          console.warn('town in imported area failed', error instanceof Error ? error.message : 'unknown');
+          return reportFailure(env, 'Starting a town in an imported area', error);
         }));
       }
       return jsonWithServerTiming(
@@ -4390,6 +4500,24 @@ export default {
         venue: { id: venue.id, name: venue.name },
         version, total: units.length, units: page, nextCursor,
       });
+    }
+
+    // POST /malls/known — one centre, by its OpenStreetMap id, and what the
+    // caller's tasks need: a yes or no for each, nothing else (KAN-668).
+    // `known` is null when we hold no outline for the centre: a 404 would look
+    // the same as a Worker without this route. The centre goes in the body,
+    // never the path: it says roughly where the user is, and paths are logged.
+    if (url.pathname === '/malls/known' && request.method === 'POST') {
+      const limited = await enforceUserRateLimit(caller, env.POI_RATE_LIMITER, 'mallKnown');
+      if (limited) return limited;
+      const body = await request.json<{ osm?: unknown; requests?: unknown } | null>().catch(() => null);
+      if (typeof body?.osm !== 'string' || !/^(way|relation)\/\d{1,15}$/.test(body.osm)) {
+        return json({ error: 'osm must name a way or a relation' }, 400);
+      }
+      const needs = parseMallNeeds(body.requests);
+      if (needs instanceof Response) return needs;
+      const mall = await findMallByOsm(env.REGISTRY_DB, body.osm);
+      return json({ known: mall ? await queryKnownInMall(env.REGISTRY_DB, mall, needs) : null });
     }
 
     // GET /coverage?lat=&lng=  — is this location ready / building / none?
@@ -4498,6 +4626,8 @@ export default {
       }
 
       const existing = await findPlace(env, lat, lng);
+      // KAN-645 — what we hold, and nothing started, counted or paid for.
+      if (caller.test) return respondCoverageRequest(existing);
       if (existing) {
         // findPlace only ever matches a real bbox — i.e. a 'mapped' Place
         // (place_schema.sql) — so this is never a candidate for
@@ -4596,5 +4726,26 @@ export default {
     }
 
     return json({ error: 'not found' }, 404);
+  },
+};
+
+/** KAN-671: what nothing above caught still reaches the owner, then fails as before. */
+export default {
+  async scheduled(event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    try {
+      await worker.scheduled(event, env, ctx);
+    } catch (error) {
+      await reportFailure(env, 'The 5-minute job', error);
+      throw error;
+    }
+  },
+
+  async fetch(request: Request, env: Env, ctx?: ExecutionContext): Promise<Response> {
+    try {
+      return await worker.fetch(request, env, ctx);
+    } catch (error) {
+      await reportFailure(env, `Answering ${routeName(new URL(request.url).pathname)}`, error);
+      throw error;
+    }
   },
 };

@@ -48,6 +48,13 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
 
+// KAN-641: location allowed unless a test says otherwise.
+const mockAskLocation = jest.fn();
+jest.mock('../../src/services/locationAccess', () => ({
+  askLocationAfterTask: (...args: unknown[]) => mockAskLocation(...args),
+}));
+beforeEach(() => { mockAskLocation.mockReset().mockResolvedValue(true); });
+
 jest.mock('../../src/theme', () => ({
   useTheme: () => ({
     dark: false,
@@ -329,5 +336,5 @@ it('offers shared item alternatives with neither selected', async () => {
   renderScreen();
   await waitFor(() => expect(screen.getByText('Bakery')).toBeTruthy());
   expect(screen.getByRole('radio', { name: 'Bakery', selected: false })).toBeTruthy();
-  expect(screen.getByRole('radio', { name: 'Market', selected: false })).toBeTruthy();
+  expect(screen.getByRole('radio', { name: 'Supermarket', selected: false })).toBeTruthy();
 });

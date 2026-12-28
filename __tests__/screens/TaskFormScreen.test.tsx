@@ -13,10 +13,11 @@
  */
 
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { Keyboard, ScrollView, StyleSheet } from 'react-native';
 import TaskFormScreen from '../../src/screens/TaskFormScreen';
 import { COPY } from '../../src/constants/copy';
+import { POI_TILE_WIDTH } from '../../src/constants/poiTile';
 import { todayISO } from '../../src/utils/date';
 import * as dialog from '../../src/services/dialog';
 
@@ -121,6 +122,13 @@ jest.mock('react-native-safe-area-context', () => ({
   useSafeAreaInsets: () => ({ top: 0, right: 0, bottom: 0, left: 0 }),
 }));
 
+// KAN-641: location allowed unless a test says otherwise.
+const mockAskLocation = jest.fn();
+jest.mock('../../src/services/locationAccess', () => ({
+  askLocationAfterTask: (...args: unknown[]) => mockAskLocation(...args),
+}));
+beforeEach(() => { mockAskLocation.mockReset().mockResolvedValue(true); });
+
 jest.mock('../../src/theme', () => ({
   useTheme: () => ({
     dark: false,
@@ -167,6 +175,7 @@ type RouteParams = {
   initialCategory?: string;
   initialPoi?: string;
   initialRestaurantFoodType?: string;
+  initialRestaurantFoodTypeExplicitlySelected?: boolean;
   initialStoreSubtype?: string;
   initialPoiBrand?: string;
   initialPoiExplicitlySelected?: boolean;
@@ -226,7 +235,7 @@ describe('TaskFormScreen — create mode', () => {
     render(<TaskFormScreen />);
     expect(screen.getByText('ATM')).toBeTruthy();
     expect(screen.getByText('Café')).toBeTruthy();
-    expect(screen.getByText('Market')).toBeTruthy();
+    expect(screen.getByText('Supermarket')).toBeTruthy();
     expect(screen.getByText('Pharmacy')).toBeTruthy();
     expect(screen.getByText('Gym')).toBeTruthy();
     expect(screen.getByText('Restaurant')).toBeTruthy();
@@ -268,9 +277,20 @@ describe('TaskFormScreen — edit mode', () => {
     expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
   });
 
-  it('renders "Edit task" heading', () => {
+  it('renders "Change task" heading', () => {
     render(<TaskFormScreen />);
-    expect(screen.getByText('Edit task')).toBeTruthy();
+    expect(screen.getByText('Change task')).toBeTruthy();
+  });
+
+  it('keeps each place type name on one line, in a tile as wide as the add sheet\'s (KAN-675)', () => {
+    render(<TaskFormScreen />);
+    for (const name of ['Supermarket', 'Mini-market']) {
+      // The task's own type is there twice: as the guess tile and in the row.
+      for (const tile of screen.getAllByRole('radio', { name })) {
+        expect(StyleSheet.flatten(tile.props.style).width).toBe(POI_TILE_WIDTH);
+        expect(within(tile).getByText(name).props.numberOfLines).toBe(1);
+      }
+    }
   });
 
   it('pre-populates the title field', () => {
@@ -325,7 +345,7 @@ describe('TaskFormScreen — edit mode', () => {
     expect(suggestionStyle.borderColor).toBe('#e8c9a0');
     expect(suggestionStyle.borderStyle).toBe('dashed');
     expect(screen.getByText(COPY.newTaskSheet.poiSuggestionHint)).toBeTruthy();
-    expect(screen.getByText('Market').parent?.parent?.props.accessibilityState?.selected).toBe(true);
+    expect(screen.getByText('Supermarket').parent?.parent?.props.accessibilityState?.selected).toBe(true);
 
     jest.useRealTimers();
   });
@@ -351,7 +371,7 @@ describe('TaskFormScreen — canSubmit', () => {
       screen.getByLabelText('What do you need?'),
       'Groceries',
     );
-    fireEvent.press(screen.getByText('Market'));
+    fireEvent.press(screen.getByText('Supermarket'));
     expect(
       screen.getByLabelText('Add it').props.accessibilityState?.disabled,
     ).toBe(false);
@@ -565,7 +585,7 @@ describe('TaskFormScreen — POI free-text type', () => {
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy aspirin');
     await waitFor(() => expect(screen.getByLabelText('Pharmacy, my guess?')).toBeTruthy());
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy sunscreen');
-    await waitFor(() => expect(screen.getByLabelText('Market, my guess?')).toBeTruthy());
+    await waitFor(() => expect(screen.getByLabelText('Supermarket, my guess?')).toBeTruthy());
     expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(true);
     fireEvent.press(screen.getByLabelText('Pharmacy, my guess?'));
     expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(false);
@@ -717,7 +737,7 @@ describe('TaskFormScreen — POI quick-pick', () => {
       screen.getByLabelText('What do you need?'),
       'Groceries',
     );
-    fireEvent.press(screen.getByText('Market')); // type: 'supermarket'
+    fireEvent.press(screen.getByText('Supermarket')); // type: 'supermarket'
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Add it'));
     });
@@ -820,7 +840,7 @@ describe('TaskFormScreen — save (create)', () => {
       screen.getByLabelText('What do you need?'),
       'Groceries',
     );
-    fireEvent.press(screen.getByText('Market'));
+    fireEvent.press(screen.getByText('Supermarket'));
     fireEvent.changeText(
       screen.getByPlaceholderText('Add a note, link, or reminder…'),
       'Milk, eggs, bread',
@@ -990,6 +1010,27 @@ describe('TaskFormScreen — save (create)', () => {
     await waitFor(() => expect(mockAddTask).toHaveBeenCalledWith('user-123', expect.objectContaining({
       poi: 'restaurant', restaurantFoodType: 'vegetarian',
     })));
+  });
+
+  it('picks the cuisine a title names (KAN-683)', async () => {
+    setRouteParams({ uid: 'user-123', initialPoi: 'restaurant', initialPoiExplicitlySelected: true });
+    mockAddTask.mockResolvedValueOnce('new-id');
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Eat Chinese food');
+    expect(screen.getByLabelText('Asian').props.accessibilityState?.selected).toBe(true);
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    await waitFor(() => expect(mockAddTask).toHaveBeenCalledWith('user-123', expect.objectContaining({
+      poi: 'restaurant', restaurantFoodType: 'asian',
+    })));
+  });
+
+  it('keeps a cuisine cleared on quick create cleared (KAN-683)', () => {
+    setRouteParams({
+      uid: 'user-123', initialPoi: 'restaurant', initialPoiExplicitlySelected: true,
+      initialTitle: 'Eat Chinese food', initialRestaurantFoodTypeExplicitlySelected: true,
+    });
+    render(<TaskFormScreen />);
+    expect(screen.getByLabelText('Asian').props.accessibilityState?.selected).toBe(false);
   });
 
   it('saves a Gym task as any gym, with no chain, by default (KAN-544)', async () => {
@@ -1512,7 +1553,9 @@ describe('TaskFormScreen — confirmation toast', () => {
       fireEvent.press(screen.getByLabelText('Add it'));
     });
 
-    expect(useToastStore.getState().message).toBe("Got it — I'll keep an eye out.");
+    expect(useToastStore.getState().message).toBe("Got it. I'll keep an eye out.");
+    // KAN-641 — a task with a place is what brings the location question.
+    expect(mockAskLocation).toHaveBeenCalledWith(true);
   });
 
   it('does not show the toast after an edit/update', async () => {
@@ -1625,7 +1668,7 @@ describe('TaskFormScreen — birthday toggle (KAN-248)', () => {
 
     fireEvent.press(screen.getByLabelText('Mark as a birthday'));
     // POI section is back — pick one so the now-required field is satisfied.
-    fireEvent.press(screen.getByText('Market'));
+    fireEvent.press(screen.getByText('Supermarket'));
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Save changes'));
     });

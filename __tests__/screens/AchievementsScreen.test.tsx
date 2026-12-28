@@ -2,16 +2,17 @@
  * AchievementsScreen tests — KAN-114 / KAN-129 / KAN-136
  *
  * KAN-136 changes tested:
- *   - Tier header card: "TOTAL POINTS" label, point number, "points earned so far" caption
+ *   - Tier header card: "Total points" label, point number, "points earned so far" caption
  *   - TierMedal caption: "{toGo} pts to {name}" / maxed state
  *   - TierLadder renders
- *   - Achievement gallery split into EARNED · N and LOCKED · N sections
+ *   - Earned, still to find and secret achievements (KAN-684)
  */
 
 import React from 'react';
-import { act, render, screen } from '@testing-library/react-native';
+import { SectionList, View } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { AchievementsMap } from '../../src/types';
-import { setCopyLanguage } from '../../src/constants/copy';
+import { COPY, setCopyLanguage } from '../../src/constants/copy';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -19,17 +20,6 @@ const mockGetUserPointsSummary = jest.fn();
 
 jest.mock('../../src/services/firestore', () => ({
   getUserPointsSummary: (...args: unknown[]) => mockGetUserPointsSummary(...args),
-}));
-
-jest.mock('../../src/services/achievements', () => ({
-  ACHIEVEMENT_DEFS: {
-    first_task:       { id: 'first_task',       points: 5,  target: 1, repeatable: false },
-    first_brush:      { id: 'first_brush',      points: 10, target: 1, repeatable: false },
-    right_place:      { id: 'right_place',      points: 10, target: 1, repeatable: false },
-    worth_wait:       { id: 'worth_wait',       points: 10, target: 1, repeatable: false },
-    custom_cat:       { id: 'custom_cat',       points: 5,  target: 1, repeatable: false },
-    out_about:        { id: 'out_about',        points: 10, target: 3, repeatable: false },
-  },
 }));
 
 jest.mock('../../src/constants/tiers', () => ({
@@ -102,17 +92,20 @@ jest.mock('../../src/components/AppIcon', () => ({
   PinIcon:         () => null,
   StarIcon:        () => null,
   MedalIcon:       () => null,
-  LockIcon:        () => null,
+  UsersIcon:       () => null,
+  LevelIcon:       () => null,
+  EyeOffIcon:      () => null,
 }));
 
 // ─── Import ───────────────────────────────────────────────────────────────────
 
+import { ACHIEVEMENTS } from '../../src/services/achievements';
 import AchievementsScreen from '../../src/screens/AchievementsScreen';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function setupDefaultMocks() {
-  mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
+  mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, achievements: {} });
 }
 
 /** Renders the screen and flushes the one-shot getUserPointsSummary fetch (KAN-218). */
@@ -158,9 +151,9 @@ describe('AchievementsScreen — one-shot fetch (KAN-218)', () => {
 // ─── Tier header card (KAN-136) ───────────────────────────────────────────────
 
 describe('AchievementsScreen — KAN-136: tier header card', () => {
-  it('shows TOTAL POINTS label', async () => {
+  it('shows Total points label', async () => {
     await renderScreen();
-    expect(screen.getByText('TOTAL POINTS')).toBeTruthy();
+    expect(screen.getByText('Total points')).toBeTruthy();
   });
 
   it('shows "points earned so far" caption', async () => {
@@ -175,13 +168,13 @@ describe('AchievementsScreen — KAN-136: tier header card', () => {
   });
 
   it('shows the point total once the fetch resolves', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 42, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 42, achievements: {} });
     await renderScreen();
     expect(screen.getAllByText('42').length).toBeGreaterThanOrEqual(1);
   });
 
   it('shows "Tin · Bronze is on its way" when not maxed (KAN-150: no countdown)', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 10, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 10, achievements: {} });
     await renderScreen();
     // 10 pts → curTier = Tin, nextTier = Bronze
     expect(screen.getByText(/Tin/)).toBeTruthy();
@@ -190,106 +183,74 @@ describe('AchievementsScreen — KAN-136: tier header card', () => {
   });
 
   it('shows "Top tier · {name}" when maxed', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 3000, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 3000, achievements: {} });
     await renderScreen();
     expect(screen.getByText(/Top tier/)).toBeTruthy();
     expect(screen.getByText(/Vibranium/)).toBeTruthy();
   });
 });
 
-// ─── Achievement gallery — sections (KAN-136) ─────────────────────────────────
+// ─── Earned, still to find, secret (KAN-684) ─────────────────────────────────
 
-describe('AchievementsScreen — KAN-136: achievement sections', () => {
-  it('shows all Tin-tier catalogue labels (KAN-150)', async () => {
+describe('AchievementsScreen — earned, still to find, secret (KAN-684)', () => {
+  const got = { earnCount: 1, progress: 1, target: 1, earnedAt: null };
+  const all = Object.keys(ACHIEVEMENTS).length;
+  const holding = async (achievements: AchievementsMap) => {
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, achievements });
     await renderScreen();
-    expect(screen.getByText('Off your mind')).toBeTruthy();
-    expect(screen.getByText('First brush')).toBeTruthy();
-    expect(screen.getByText('Right place, right time')).toBeTruthy();
-    expect(screen.getByText('Worth the wait')).toBeTruthy();
-    expect(screen.getByText('Make it yours')).toBeTruthy();
-    expect(screen.getByText('Out and about')).toBeTruthy();
-    expect(screen.getByText('First to brush it away')).toBeTruthy();
+    // The list draws only the first rows here: draw them all.
+    const list = screen.UNSAFE_getByType(SectionList).props;
+    render(<>{list.sections.map((section: { title: string; data: unknown[] }) => (
+      <View key={section.title}>
+        {list.renderSectionHeader({ section })}
+        {section.data.map((item, i) => <View key={i}>{list.renderItem({ item, section })}</View>)}
+      </View>
+    ))}</>);
+  };
+
+  it('says how to get one that needs being there', async () => {
+    await holding({});
+    expect(screen.queryByText(/Earned ·/)).toBeNull();
+    expect(screen.getByText('Roll with it')).toBeTruthy();
+    expect(screen.getByText('Brush a task near a Japanese restaurant.')).toBeTruthy();
   });
 
-  it('shows LOCKED · N section when no achievements earned', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
-    await renderScreen();
-    expect(screen.getByText(/LOCKED · 7/)).toBeTruthy();
+  it('keeps one that tapping could bring secret, name and all, until it is earned', async () => {
+    await holding({ first_brush: got, three_in_one: { ...got, earnCount: 0, progress: 0 } });
+    const secrets = Object.values(ACHIEVEMENTS).filter(def => def.secret).length;
+    expect(screen.getAllByText(COPY.achievements.secretLabel)).toHaveLength(secrets);
+    expect(screen.queryByText('While you were at it')).toBeNull();
+    expect(screen.queryByText(/three tasks/)).toBeNull();
+    expect(screen.queryByLabelText(/While you were at it|three tasks/)).toBeNull();
   });
 
-  it('shows EARNED · N section after earning some', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({
-      totalPoints: 0,
-      currentStreak: 0,
-      achievements: {
-        first_task:  { earnCount: 1, progress: 1, target: 1, earnedAt: null },
-        first_brush: { earnCount: 1, progress: 1, target: 1, earnedAt: null },
-      },
-    });
-    await renderScreen();
-    expect(screen.getByText(/EARNED · 2/)).toBeTruthy();
-    expect(screen.getByText(/LOCKED · 5/)).toBeTruthy();
+  it('shows it whole, number included, once earned', async () => {
+    await holding({ three_in_one: got });
+    expect(screen.getByText(COPY.achievements.earnedSection(1))).toBeTruthy();
+    expect(screen.getByText(COPY.achievements.toFindSection(all - 1))).toBeTruthy();
+    expect(screen.getByText('While you were at it')).toBeTruthy();
+    expect(screen.getByText('You brushed three tasks within an hour.')).toBeTruthy();
+    expect(screen.getByText('20 pts earned')).toBeTruthy();
   });
 
-  it('hides EARNED section when nothing earned', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
+  it('has nothing still to find once all are earned, nor before the answer is in', async () => {
+    await holding(Object.fromEntries(Object.keys(ACHIEVEMENTS).map(id => [id, got])));
+    expect(screen.queryByText(/^More to find/)).toBeNull();
+    screen.unmount();
+    mockGetUserPointsSummary.mockReturnValue(new Promise(() => {}));
     await renderScreen();
-    expect(screen.queryByText(/EARNED ·/)).toBeNull();
-  });
-
-  it('hides LOCKED section when everything earned', async () => {
-    const allEarned: AchievementsMap = {};
-    const keys: (keyof AchievementsMap)[] = ['first_task', 'first_brush', 'right_place', 'worth_wait', 'custom_cat', 'out_about', 'challenge_winner'];
-    keys.forEach(t => { allEarned[t] = { earnCount: 1, progress: 1, target: 1, earnedAt: null }; });
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: allEarned });
-    await renderScreen();
-    expect(screen.queryByText(/LOCKED ·/)).toBeNull();
-  });
-});
-
-// ─── Achievement cards ────────────────────────────────────────────────────────
-
-describe('AchievementsScreen — achievement cards', () => {
-  it('shows "pts earned" badge for earned achievements', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({
-      totalPoints: 0,
-      currentStreak: 0,
-      achievements: { first_brush: { earnCount: 1, progress: 1, target: 1, earnedAt: null } },
-    });
-    await renderScreen();
-    expect(screen.getByText(/10 pts earned/)).toBeTruthy();
-  });
-
-  it('shows "pts available" badge for locked achievements (5pt entries)', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
-    await renderScreen();
-    const matches = screen.getAllByText(/pts available/);
-    const fivePt = matches.filter(el => el.props.children === '5 pts available');
-    expect(fivePt.length).toBeGreaterThanOrEqual(1); // first_task and custom_cat are 5 pts each
+    expect(screen.queryByText(/^More to find/)).toBeNull();
   });
 });
 
-// ─── Tin-tier anti-guilt design (KAN-150) ────────────────────────────────────
-
-describe('AchievementsScreen — KAN-150: anti-guilt design', () => {
-  it('locked cards do not show a progress bar (surprises, not quests)', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
-    await renderScreen();
-    // out_about is the only multi-step Tin achievement (target 3);
-    // its progress bar should be absent while locked.
-    expect(screen.queryByText(/\/3/)).toBeNull();
-  });
-
-  it('earned out_about card shows progress fraction', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({
-      totalPoints: 0,
-      currentStreak: 0,
-      achievements: { out_about: { earnCount: 1, progress: 3, target: 3, earnedAt: null } },
-    });
-    await renderScreen();
-    // progress fraction rendered as "3" + "/" + "3" in two sibling Text nodes
-    expect(screen.getAllByText('3').length).toBeGreaterThanOrEqual(2);
-  });
+it('says when it could not load, claims nothing unearned, and tries again (KAN-684)', async () => {
+  mockGetUserPointsSummary.mockRejectedValueOnce(new Error('offline'));
+  await renderScreen();
+  expect(screen.getByText(COPY.achievements.loadError)).toBeTruthy();
+  expect(screen.queryByText(/^More to find/)).toBeNull();
+  await act(async () => { fireEvent.press(screen.getByText(COPY.achievements.retry)); });
+  expect(screen.queryByText(COPY.achievements.loadError)).toBeNull();
+  expect(screen.getByText(/^More to find/)).toBeTruthy();
 });
 
 describe('AchievementsScreen — pt-PT localization', () => {
@@ -304,7 +265,7 @@ describe('AchievementsScreen — pt-PT localization', () => {
   it('localizes the tier copy and says pincelada', async () => {
     mockGetUserPointsSummary.mockResolvedValue({
       totalPoints: 10,
-      currentStreak: 0,
+     
       achievements: {
         first_brush: { earnCount: 1, progress: 1, target: 1, earnedAt: null },
       },
@@ -314,7 +275,7 @@ describe('AchievementsScreen — pt-PT localization', () => {
 
     expect(screen.getByText(/Estanho/)).toBeTruthy();
     expect(screen.getByText(/Bronze está perto/)).toBeTruthy();
-    expect(screen.getByText(/DESBLOQUEADAS · 1/)).toBeTruthy();
+    expect(screen.getByText(/Desbloqueadas · 1/)).toBeTruthy();
     expect(screen.getByText('Primeira pincelada')).toBeTruthy();
   });
 });

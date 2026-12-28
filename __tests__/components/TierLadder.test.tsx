@@ -43,10 +43,10 @@ describe('TierLadder', () => {
   it('formats thresholds with pts suffix', () => {
     const { getByText } = render(<TierLadder points={0} />);
     expect(getByText('50 pts')).toBeTruthy();
-    expect(getByText('200 pts')).toBeTruthy();
+    expect(getByText('150 pts')).toBeTruthy();
+    expect(getByText('300 pts')).toBeTruthy();
     expect(getByText('500 pts')).toBeTruthy();
-    expect(getByText('1,200 pts')).toBeTruthy();
-    expect(getByText('3,000 pts')).toBeTruthy();
+    expect(getByText('600 pts')).toBeTruthy();
   });
 
   it('at 0 pts: Tin is earned, Bronze is isNext', () => {
@@ -55,13 +55,13 @@ describe('TierLadder', () => {
     render(<TierLadder points={0} />);
   });
 
-  it('at 500 pts: Gold is earned, Adamantium is isNext', () => {
-    // tierIdx=4 at 500pts, so i===4 (Adamantium) is isNext
-    render(<TierLadder points={500} />);
+  it('at 300 pts: Gold is earned, Adamantium is isNext', () => {
+    // tierIdx=4 at 300pts, so i===4 (Adamantium) is isNext
+    render(<TierLadder points={300} />);
   });
 
-  it('at 3000 pts: maxed — all tiers earned', () => {
-    const { getByText } = render(<TierLadder points={3000} />);
+  it('at 600 pts: maxed — all tiers earned', () => {
+    const { getByText } = render(<TierLadder points={600} />);
     expect(getByText('Vibranium')).toBeTruthy();
   });
 });

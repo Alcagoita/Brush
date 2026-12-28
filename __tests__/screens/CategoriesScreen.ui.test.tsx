@@ -9,8 +9,8 @@
  *   - "Loading…" shown while fetching
  *   - Error message + "Try again" button shown on error
  *   - Pressing "Try again" calls setRetryKey
- *   - "Add Category" button calls handleAdd
- *   - Edit button visible only on custom rows
+ *   - "Add category" button calls handleAdd
+ *   - Change button visible only on custom rows
  *   - × (delete) button visible only on custom rows
  */
 
@@ -119,9 +119,9 @@ describe('CategoriesScreen UI — KAN-60 built-in categories', () => {
     expect(screen.getByText('Personal')).toBeTruthy();
   });
 
-  it('built-in rows have no Edit button', () => {
+  it('built-in rows have no Change button', () => {
     render(<CategoriesScreen />);
-    expect(screen.queryByLabelText('Edit Work')).toBeNull();
+    expect(screen.queryByLabelText('Change Work')).toBeNull();
   });
 
   it('built-in rows have no Delete button', () => {
@@ -156,9 +156,9 @@ describe('CategoriesScreen UI — KAN-60 success state', () => {
     expect(screen.getByText('Gym')).toBeTruthy();
   });
 
-  it('shows Edit button on custom rows', () => {
+  it('shows the Change button on custom rows', () => {
     render(<CategoriesScreen />);
-    expect(screen.getByLabelText('Edit Gym')).toBeTruthy();
+    expect(screen.getByLabelText('Change Gym')).toBeTruthy();
   });
 
   it('shows × Delete button on custom rows', () => {
@@ -211,7 +211,7 @@ describe('CategoriesScreen UI — KAN-60 interaction', () => {
     };
   });
 
-  it('calls handleAdd when "Add Category" button is pressed', async () => {
+  it('calls handleAdd when "Add category" button is pressed', async () => {
     render(<CategoriesScreen />);
     await act(async () => {
       fireEvent.press(screen.getByLabelText('Add category'));
@@ -219,10 +219,10 @@ describe('CategoriesScreen UI — KAN-60 interaction', () => {
     expect(mockHandleAdd).toHaveBeenCalledTimes(1);
   });
 
-  it('calls handleEdit with the category when Edit is pressed', async () => {
+  it('calls handleEdit with the category when Change is pressed', async () => {
     render(<CategoriesScreen />);
     await act(async () => {
-      fireEvent.press(screen.getByLabelText('Edit Gym'));
+      fireEvent.press(screen.getByLabelText('Change Gym'));
     });
     expect(mockHandleEdit).toHaveBeenCalledWith(expect.objectContaining({ id: 'cat-gym' }));
   });

@@ -23,12 +23,19 @@ import {
   scheduleDayMorning,
   cancelDayMorning,
   ensureNotificationPermission,
+  notificationsAllowed,
+  notificationsRefused,
+  turnOnNotifications,
+  useNotificationPermission,
+  __resetNotificationPermissionForTests,
   CHANNEL_DAY_MORNING,
   DATED_TASK_ACTION_FORGET,
   DATED_TASK_ACTION_TOMORROW,
 } from '../../src/services/notifications';
 import * as notifications from '../../src/services/notifications';
 import { COPY } from '../../src/constants/copy';
+import { Platform } from 'react-native';
+import { act, renderHook } from '@testing-library/react-native';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -39,6 +46,14 @@ const mockDisplayNotification        = jest.fn().mockResolvedValue(undefined);
 const mockSetNotificationCategories  = jest.fn().mockResolvedValue(undefined);
 const mockRequestPermission          = jest.fn().mockResolvedValue({ authorizationStatus: 1 });
 
+const mockGetNotificationSettings  = jest.fn().mockResolvedValue({ authorizationStatus: 0 });
+const mockOpenNotificationSettings = jest.fn().mockResolvedValue(undefined);
+const mockPrompts = new Map<string, unknown>();
+let mockWriteFails = false;
+jest.mock('../../src/services/dayPrompts', () => ({
+  readPrompt:  (key: string, fallback: unknown) => (mockPrompts.has(key) ? mockPrompts.get(key) : fallback),
+  writePrompt: (key: string, value: unknown) => { if (!mockWriteFails) { mockPrompts.set(key, value); } },
+}));
 const mockDeleteChannel = jest.fn().mockResolvedValue(undefined);
 const mockGetDisplayedNotifications = jest.fn().mockResolvedValue([]);
 jest.mock('@notifee/react-native', () => ({
@@ -52,6 +67,8 @@ jest.mock('@notifee/react-native', () => ({
     displayNotification:         (...args: any[]) => mockDisplayNotification(...args),
     setNotificationCategories:   (...args: any[]) => mockSetNotificationCategories(...args),
     requestPermission:           (...args: any[]) => mockRequestPermission(...args),
+    getNotificationSettings:     () => mockGetNotificationSettings(),
+    openNotificationSettings:    () => mockOpenNotificationSettings(),
   },
   AndroidImportance: { LOW: 2, DEFAULT: 3, HIGH: 4 },
   AuthorizationStatus: { DENIED: 0, AUTHORIZED: 1 },
@@ -262,6 +279,87 @@ describe('the morning of a day out (KAN-530)', () => {
     expect(await ensureNotificationPermission()).toBe(true);
     mockRequestPermission.mockResolvedValueOnce({ authorizationStatus: 0 });
     expect(await ensureNotificationPermission()).toBe(false);
+  });
+});
+
+describe('turnOnNotifications (KAN-656)', () => {
+  const { OS, Version } = Platform;
+  const phone = (os: string, version: number) => {
+    Object.defineProperty(Platform, 'OS', { value: os, configurable: true });
+    Object.defineProperty(Platform, 'Version', { value: version, configurable: true });
+  };
+  beforeEach(() => {
+    mockPrompts.clear();
+    mockWriteFails = false;
+    __resetNotificationPermissionForTests();
+    mockRequestPermission.mockClear();
+    mockOpenNotificationSettings.mockClear();
+    mockGetNotificationSettings.mockResolvedValue({ authorizationStatus: 0 });
+    phone('android', 34);
+  });
+  afterAll(() => phone(OS, Version as number));
+
+  it('checks without asking', async () => {
+    expect(await notificationsAllowed()).toBe(false);
+    expect(mockRequestPermission).not.toHaveBeenCalled();
+  });
+
+  it('asks nothing when they are already allowed', async () => {
+    mockGetNotificationSettings.mockResolvedValue({ authorizationStatus: 1 });
+    expect(await turnOnNotifications()).toBe(true);
+    expect(mockRequestPermission).not.toHaveBeenCalled();
+    expect(mockOpenNotificationSettings).not.toHaveBeenCalled();
+  });
+
+  it('shows the phone question the first time', async () => {
+    mockRequestPermission.mockResolvedValueOnce({ authorizationStatus: 1 });
+    expect(await turnOnNotifications()).toBe(true);
+    expect(mockOpenNotificationSettings).not.toHaveBeenCalled();
+    expect(notificationsRefused()).toBe(false);
+  });
+
+  it('remembers a no, and opens the phone settings from then on', async () => {
+    mockRequestPermission.mockResolvedValueOnce({ authorizationStatus: 0 });
+    expect(await turnOnNotifications()).toBe(false);
+    expect(notificationsRefused()).toBe(true);
+    expect(mockOpenNotificationSettings).not.toHaveBeenCalled();
+
+    expect(await turnOnNotifications()).toBe(false);
+    expect(mockRequestPermission).toHaveBeenCalledTimes(1);
+    expect(mockOpenNotificationSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a no for this run when it cannot be written', async () => {
+    mockWriteFails = true;
+    mockRequestPermission.mockResolvedValueOnce({ authorizationStatus: 0 });
+    await turnOnNotifications();
+    expect(notificationsRefused()).toBe(true);
+  });
+
+  it('counts turning them off later, in the phone settings, as a no', async () => {
+    expect(await notificationsAllowed()).toBe(false);
+    expect(notificationsRefused()).toBe(false); // never asked, never allowed: not a no
+    mockGetNotificationSettings.mockResolvedValue({ authorizationStatus: 1 });
+    await notificationsAllowed();
+    mockGetNotificationSettings.mockResolvedValue({ authorizationStatus: 0 });
+    await notificationsAllowed();
+    expect(notificationsRefused()).toBe(true);
+  });
+
+  it('tells every screen when the answer changes', async () => {
+    const { result } = renderHook(() => useNotificationPermission());
+    await act(async () => { await notificationsAllowed(); });
+    expect(result.current).toEqual({ allowed: false, refused: false });
+    mockRequestPermission.mockResolvedValueOnce({ authorizationStatus: 0 });
+    await act(async () => { await turnOnNotifications(); });
+    expect(result.current).toEqual({ allowed: false, refused: true });
+  });
+
+  it('opens the phone settings on Android 12 and below, which have no question', async () => {
+    phone('android', 32);
+    expect(await turnOnNotifications()).toBe(false);
+    expect(mockRequestPermission).not.toHaveBeenCalled();
+    expect(mockOpenNotificationSettings).toHaveBeenCalledTimes(1);
   });
 });
 

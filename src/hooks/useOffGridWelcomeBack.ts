@@ -18,6 +18,7 @@ import { useToastStore } from '../store/toastStore';
 import { toDateSafe } from '../utils/date';
 import { COPY } from '../constants/copy';
 import type { Task, Trip } from '../types';
+import { reportHandledError } from '../services/crashlytics';
 
 export function useOffGridWelcomeBack(uid: string | undefined, tasks: Task[], trips: Trip[]): void {
   // Separate concerns: the toast must fire at most once per trip, while
@@ -47,7 +48,7 @@ export function useOffGridWelcomeBack(uid: string | undefined, tasks: Task[], tr
 
     deleteTrip(uid, expired.id)
       .then(() => { deletionDoneIdsRef.current.add(expired.id); })
-      .catch(err => console.warn('[useOffGridWelcomeBack] deleteTrip failed', err));
+      .catch(err => reportHandledError('[useOffGridWelcomeBack] deleteTrip failed', err));
     deleteTripAreaPlaces(expired.cacheAreaId); // sync, never throws — see habitatCache.ts
   }, [uid, tasks, trips]);
 }

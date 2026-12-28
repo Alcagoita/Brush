@@ -67,6 +67,12 @@ describe('normalize', () => {
 
 // ─── inferPoiFromRules: English ────────────────────────────────────────────────
 
+it.each([
+  ['market', 'en'], ['supermarket', 'en'], ['mercado', 'pt-PT'], ['supermercado', 'pt-PT'],
+] as const)('still reads "%s" in a title as the supermarket (KAN-642)', (word, language) => {
+  expect(inferPoiFromRules(word, language)).toBe('supermarket');
+});
+
 describe('inferPoiFromRules (en)', () => {
   it('maps "buy bread" to bakery', () => {
     expect(inferPoiFromRules('buy bread')).toBe('bakery');

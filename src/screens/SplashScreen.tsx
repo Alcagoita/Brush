@@ -42,7 +42,6 @@ import { useAppStore } from '../store/appStore';
 import {
   tidyBrushedTasks,
   getCategories,
-  getInboxUnreadCount,
   getPoiPreferencesMap,
   ensureCurrentDay,
   getTotalPoints,
@@ -51,13 +50,15 @@ import {
   getUserPreferences,
   getSavedActiveTasks,
 } from '../services/firestore';
-import { getIncomingSharedTasks } from '../services/sharing';
-import { checkAndRunTripPreRefresh, getAreaDownloadPoiTypes } from '../services/tripDownload';
-import { deleteExpiredTripPlaces, refreshHabitatCacheIfStale } from '../services/habitatCache';
+import { getRequests } from '../services/friends';
+import { useOwnPhotoStore } from '../store/ownPhotoStore';
+import { checkAndRunTripPreRefresh } from '../services/tripDownload';
+import { deleteExpiredTripPlaces } from '../services/habitatCache';
+import { refreshHomeArea } from '../services/homeArea';
 import { getMallSnapshot } from '../services/mallSnapshots';
 import { setHomeLocation } from '../services/home';
-import { CLUSTER_LEISURE_TYPES } from '../types';
 import { lightPalette } from '../theme/tokens';
+import { reportHandledError } from '../services/crashlytics';
 
 // ─── Timing constants ─────────────────────────────────────────────────────────
 
@@ -360,9 +361,9 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
     // KAN-604: old brushed tasks are removed. Needs the server; offline it
     // waits for another launch.
     tidyBrushedTasks(uid)
-      .catch(err => console.warn('[SplashScreen] brushed tasks tidy-up failed (non-critical)', err));
+      .catch(err => reportHandledError('[SplashScreen] brushed tasks tidy-up failed (non-critical)', err));
     // Expired trip areas leave the phone first: local, and never behind the server (KAN-583).
-    try { deleteExpiredTripPlaces(); } catch (err) { console.warn('[SplashScreen] deleteExpiredTripPlaces failed (non-critical)', err); }
+    try { deleteExpiredTripPlaces(); } catch (err) { reportHandledError('[SplashScreen] deleteExpiredTripPlaces failed (non-critical)', err); }
     // KAN-583: never wait long for the server once the phone's copy is in hand.
     // A splash that left early hands no boot data to Today, which reads its own.
     let leftEarly = false;
@@ -372,14 +373,14 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         if (cancelled) { return; }
         graceTimer = setTimeout(() => { leftEarly = true; markReady(); }, SERVER_GRACE_MS);
       })
-      .catch(() => {});
+      .catch(err => reportHandledError('[SplashScreen] saved tasks read failed', err));
     // Resolve stale tasks into today's in-memory list before loading the
     // screen, but do not make splash navigation wait for their Firestore
     // write. ensureCurrentDay keeps the per-device local-day behaviour and
     // retries naturally on the next active/focus refresh if persistence fails.
     Promise.allSettled([
         ensureCurrentDay(uid).then(({ tasks, persistence }) => {
-          persistence.catch(err => console.warn('[SplashScreen] current-day persistence failed (non-critical)', err));
+          persistence.catch(err => reportHandledError('[SplashScreen] current-day persistence failed (non-critical)', err));
           return tasks;
         }),
         getUser(uid),
@@ -387,8 +388,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         getPoiPreferencesMap(uid),
         getCategories(uid),
         getTotalPoints(uid),
-        getIncomingSharedTasks(uid),
-        getInboxUnreadCount(uid),
+        getRequests(uid),
         getTrips(uid),
         getMallSnapshot(uid),
       ])
@@ -399,8 +399,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         poiPrefsMapResult,
         categoriesResult,
         totalPointsResult,
-        sharedInboxResult,
-        socialUnreadCountResult,
+        requestsResult,
         tripsResult,
         mallSnapshotResult,
       ]) => {
@@ -409,16 +408,15 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         if (cancelled && !leftEarly) { return; }
         clearTimeout(graceTimer);
 
-        if (tasksResult.status === 'rejected') { console.warn('[SplashScreen] ensureCurrentDay failed (non-critical)', tasksResult.reason); }
-        if (userDataResult.status === 'rejected') { console.warn('[SplashScreen] getUser failed (non-critical)', userDataResult.reason); }
-        if (userPrefsResult.status === 'rejected') { console.warn('[SplashScreen] getUserPreferences failed (non-critical)', userPrefsResult.reason); }
-        if (poiPrefsMapResult.status === 'rejected') { console.warn('[SplashScreen] getPoiPreferencesMap failed (non-critical)', poiPrefsMapResult.reason); }
-        if (categoriesResult.status === 'rejected') { console.warn('[SplashScreen] getCategories failed (non-critical)', categoriesResult.reason); }
-        if (totalPointsResult.status === 'rejected') { console.warn('[SplashScreen] getTotalPoints failed (non-critical)', totalPointsResult.reason); }
-        if (sharedInboxResult.status === 'rejected') { console.warn('[SplashScreen] getIncomingSharedTasks failed (non-critical)', sharedInboxResult.reason); }
-        if (socialUnreadCountResult.status === 'rejected') { console.warn('[SplashScreen] getInboxUnreadCount failed (non-critical)', socialUnreadCountResult.reason); }
-        if (tripsResult.status === 'rejected') { console.warn('[SplashScreen] getTrips failed (non-critical)', tripsResult.reason); }
-        if (mallSnapshotResult.status === 'rejected') { console.warn('[SplashScreen] getMallSnapshot failed (non-critical)', mallSnapshotResult.reason); }
+        if (tasksResult.status === 'rejected') { reportHandledError('[SplashScreen] ensureCurrentDay failed (non-critical)', tasksResult.reason); }
+        if (userDataResult.status === 'rejected') { reportHandledError('[SplashScreen] getUser failed (non-critical)', userDataResult.reason); }
+        if (userPrefsResult.status === 'rejected') { reportHandledError('[SplashScreen] getUserPreferences failed (non-critical)', userPrefsResult.reason); }
+        if (poiPrefsMapResult.status === 'rejected') { reportHandledError('[SplashScreen] getPoiPreferencesMap failed (non-critical)', poiPrefsMapResult.reason); }
+        if (categoriesResult.status === 'rejected') { reportHandledError('[SplashScreen] getCategories failed (non-critical)', categoriesResult.reason); }
+        if (totalPointsResult.status === 'rejected') { reportHandledError('[SplashScreen] getTotalPoints failed (non-critical)', totalPointsResult.reason); }
+        if (requestsResult.status === 'rejected') { reportHandledError('[SplashScreen] getRequests failed (non-critical)', requestsResult.reason); }
+        if (tripsResult.status === 'rejected') { reportHandledError('[SplashScreen] getTrips failed (non-critical)', tripsResult.reason); }
+        if (mallSnapshotResult.status === 'rejected') { reportHandledError('[SplashScreen] getMallSnapshot failed (non-critical)', mallSnapshotResult.reason); }
 
         // Do not publish a failed task read as a successful empty boot list.
         // Today will establish its listener and show a recoverable error.
@@ -432,11 +430,12 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         const poiPrefsMap = poiPrefsMapResult.status === 'fulfilled' ? poiPrefsMapResult.value : {};
         const categories = categoriesResult.status === 'fulfilled' ? categoriesResult.value : [];
         const totalPoints = totalPointsResult.status === 'fulfilled' ? totalPointsResult.value : 0;
-        const sharedInbox = sharedInboxResult.status === 'fulfilled' ? sharedInboxResult.value : [];
-        const socialUnreadCount = socialUnreadCountResult.status === 'fulfilled' ? socialUnreadCountResult.value : 0;
+        const requests = requestsResult.status === 'fulfilled' ? requestsResult.value : [];
         const trips = tripsResult.status === 'fulfilled' ? tripsResult.value : [];
         const mallSnapshot = mallSnapshotResult.status === 'fulfilled' ? mallSnapshotResult.value : null;
-        setHomeLocation(userData?.home ?? null);
+        // A failed read says nothing about home.
+        if (userDataResult.status === 'fulfilled') { setHomeLocation(userData?.home ?? null); }
+        if (userData) { useOwnPhotoStore.getState().seed(uid, userData.photoURL); }
 
         // Today already read its own list when the splash left early.
         if (!leftEarly && !cancelled) {
@@ -446,8 +445,7 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
             userData,
             customCategories: categories,
             totalPoints,
-            sharedInbox,
-            socialUnreadCount,
+            requests,
             userPrefs,
             poiPrefsMap,
             trips,
@@ -461,17 +459,14 @@ export default function SplashScreen({ onExit }: SplashScreenProps) {
         // piggyback on this boot path instead, same "non-fatal, best effort,
         // once-per-boot shape as the other prefetches above.
         checkAndRunTripPreRefresh(uid, trips)
-          .catch(err => console.warn('[SplashScreen] checkAndRunTripPreRefresh failed (non-critical)', err));
+          .catch(err => reportHandledError('[SplashScreen] checkAndRunTripPreRefresh failed (non-critical)', err));
 
         // Home anchor (KAN-247): a guaranteed prefetch point alongside the
         // opportunistic habitat pool — same "non-fatal, best effort, once per
         // boot" shape as the trip pre-refresh above. No-ops when unset.
         if (userData?.home) {
-          const prefetchTypes = [...new Set([
-            ...getAreaDownloadPoiTypes(), ...CLUSTER_LEISURE_TYPES,
-          ])];
-          refreshHabitatCacheIfStale(userData.home.lat, userData.home.lng, prefetchTypes)
-            .catch(err => console.warn('[SplashScreen] home habitat prefetch failed (non-critical)', err));
+          refreshHomeArea(userData.home)
+            .catch(err => reportHandledError('[SplashScreen] home habitat prefetch failed (non-critical)', err));
         }
       })
       .catch(() => {

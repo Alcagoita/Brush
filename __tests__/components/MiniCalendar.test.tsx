@@ -20,6 +20,12 @@ function selectedBackground() {
   return StyleSheet.flatten(cell.props.style).backgroundColor;
 }
 
+it('takes no day outside the first and last allowed (KAN-651)', () => {
+  render(<MiniCalendar value="2099-12-05" minimumDate="2099-12-04" maximumDate="2099-12-06" onChange={jest.fn()} />);
+  const open = [3, 4, 6, 7].filter(day => !screen.getByLabelText(new RegExp(` ${day}, 2099$`)).props.accessibilityState.disabled);
+  expect(open).toEqual([4, 6]);
+});
+
 describe('MiniCalendar selected day', () => {
   it('is amber by default', () => {
     render(<MiniCalendar value="2099-12-05" onChange={jest.fn()} />);

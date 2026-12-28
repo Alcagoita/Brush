@@ -17,6 +17,8 @@ import { getLastSearchCoords } from '../services/proximity';
 import { cloudflarePoiAreasProxy, type CloudflareArea } from '../services/cloudflarePoiFunctions';
 import { logTap } from '../services/analytics';
 import { FIND_MAX_KINDS, FIND_MAX_SHOWN, FIND_PAGE_SIZE, FIND_REACH_DEFAULT_M, reachFloor } from '../services/findWhere';
+import { connectionMessage } from '../services/connection';
+import { reportHandledError } from '../services/crashlytics';
 
 export const FIND_DEBOUNCE_MS = 800;
 export const FIND_SLOW_MS = 10_000;
@@ -40,6 +42,8 @@ export function useFindWhere() {
   const [status, setStatus] = useState<FindStatus>('idle');
   const [pending, setPending] = useState(false);
   const [slow, setSlow] = useState(false);
+  // Why the last request failed, when trying again won't help (KAN-682).
+  const [failedWhy, setFailedWhy] = useState<string | null>(null);
   // The user pressed "other areas" and the page that came was short: nothing more is left.
   const [endedShort, setEndedShort] = useState(false);
   // KAN-573: which fresh answer is on screen, so its rows fade in once when it lands (paging does not change it).
@@ -85,7 +89,8 @@ export function useFindWhere() {
       })
       .catch(err => {
         if (seq !== seqRef.current) { return; }
-        console.warn('[useFindWhere] areas failed', err);
+        reportHandledError('[useFindWhere] areas failed', err);
+        setFailedWhy(connectionMessage(err));
         setStatus('failed');
       })
       .finally(() => {
@@ -154,7 +159,7 @@ export function useFindWhere() {
     rows: current?.areas ?? [],
     /** What the rows on screen were asked: they are described by this, never by the chips as they are now. */
     answeredKinds: current?.kinds ?? [],
-    pageIndex, showOther, backToFirst, retry,
+    pageIndex, showOther, backToFirst, retry, failedWhy,
     // Never offered when fewer than a full page came back, once the Worker's limit of ids to leave out is
     // reached, or before the question being asked now has its own first page.
     canShowOther: pageIndex < pages.length - 1

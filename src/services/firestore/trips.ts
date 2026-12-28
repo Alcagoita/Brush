@@ -15,12 +15,13 @@ import { tripsRef, tripRef, tasksRef, taskRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { markTasksDirty } from '../taskMutationSignal';
 import { countBeforeDelete } from './tasks';
+import { reportHandledError } from '../crashlytics';
 
 // The phone is the truth (owner, 2026-12-19): a refusal is only logged, and
 // Today reads again since trips carry tasks.
 function syncFailed(what: string): (error: unknown) => void {
   return error => {
-    console.warn(`[trips] ${what} sync failed`, error);
+    reportHandledError(`[trips] ${what} sync failed`, error);
     markTasksDirty();
   };
 }

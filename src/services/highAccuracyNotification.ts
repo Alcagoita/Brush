@@ -18,6 +18,7 @@
 import notifee, { AndroidImportance } from '@notifee/react-native';
 import { COPY } from '../constants/copy';
 import { formatClockTime } from '../utils/date';
+import { reportHandledError } from './crashlytics';
 
 export const CHANNEL_HIGH_ACCURACY = 'high-accuracy';
 export const NOTIF_ID_HIGH_ACCURACY = 'high-accuracy';
@@ -71,7 +72,7 @@ export async function showHighAccuracyNotification(
     });
     if (!isCurrent()) { await notifee.cancelNotification(NOTIF_ID_HIGH_ACCURACY); }
   } catch (err) {
-    console.warn('[highAccuracyNotification] show failed', err);
+    reportHandledError('[highAccuracyNotification] show failed', err);
   }
 }
 
@@ -79,7 +80,7 @@ export async function cancelHighAccuracyNotification(): Promise<void> {
   try {
     await notifee.cancelNotification(NOTIF_ID_HIGH_ACCURACY);
   } catch (err) {
-    console.warn('[highAccuracyNotification] cancel failed', err);
+    reportHandledError('[highAccuracyNotification] cancel failed', err);
   }
 }
 
@@ -88,7 +89,8 @@ export async function isHighAccuracyNotificationShown(): Promise<boolean> {
   try {
     const shown = await notifee.getDisplayedNotifications();
     return shown.some(item => item.notification.id === NOTIF_ID_HIGH_ACCURACY);
-  } catch {
+  } catch (err) {
+    reportHandledError('[highAccuracyNotification] check failed', err);
     return true;
   }
 }

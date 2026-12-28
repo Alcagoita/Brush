@@ -21,6 +21,8 @@ import type { PoiType, Task } from '../../types';
 import { tasksRef, taskRef, brushDayRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { markTasksDirty } from '../taskMutationSignal';
+import { reportHandledError } from '../crashlytics';
+import type { StrokeFacts } from '../strokeFacts';
 
 /** Firestore caps a single batch at 500 writes — chunk any bulk write to stay under it. */
 const BATCH_LIMIT = 500;
@@ -48,8 +50,9 @@ async function commitInChunks<T>(
 
 function buildTaskDonePatch(
   done: boolean,
-  completedPlace?: { placeId: string; name: string; poiType: string },
+  completedPlace?: { placeId: string; name: string; poiType: string; food?: string },
   completedTripId?: string,
+  { fromHomeM, apartM }: StrokeFacts = {},
 ) {
   const hasPlace = done && !!completedPlace;
   return {
@@ -62,6 +65,10 @@ function buildTaskDonePatch(
     completedPlaceId: hasPlace ? completedPlace!.placeId : deleteField(),
     completedPlaceName: hasPlace ? completedPlace!.name : deleteField(),
     completedPoiType: hasPlace ? completedPlace!.poiType : deleteField(),
+    // KAN-684: what the server cannot know about a brush. Metres, never where.
+    completedFood: hasPlace && completedPlace!.food ? completedPlace!.food : deleteField(),
+    strokeFromHomeM: done && fromHomeM !== undefined ? fromHomeM : deleteField(),
+    strokeApartM: done && apartM !== undefined ? apartM : deleteField(),
     // KAN-304 — stamp the active trip id (groundwork; never surfaced yet).
     completedTripId: done && completedTripId ? completedTripId : deleteField(),
   };
@@ -111,7 +118,7 @@ function saveDayCount(
   const batch = writeBatch(getFirestore());
   batch.update(tRef, change.patch);
   batch.set(brushDayRef(uid, change.date), { date: change.date, count: increment(change.by) }, { merge: true });
-  batch.commit().catch(error => console.warn('[tasks] day count sync failed', error));
+  batch.commit().catch(error => reportHandledError('[tasks] day count sync failed', error));
 }
 
 /**
@@ -219,7 +226,7 @@ export function resolveDatedTaskHandoff(
   // Do not hold a notification action open waiting for a remote acknowledgement;
   // Firestore will roll the local mutation back if the server later rejects it.
   updateDoc(taskRef(uid, taskId), patch).catch(error =>
-    console.warn('[tasks] dated handoff sync failed', error),
+    reportHandledError('[tasks] dated handoff sync failed', error),
   );
   markTasksDirty();
   return Promise.resolve();
@@ -276,7 +283,7 @@ function brushedOnQuery(uid: string, date: string) {
 /** Today's brushed tasks, or none: they never cost the reader its open ones. */
 function brushedOrNone(read: Promise<Parameters<typeof mapTaskDocs>[0]>): Promise<Task[]> {
   return read.then(mapTaskDocs).catch(err => {
-    console.warn('[tasks] brushed-today read failed', err);
+    reportHandledError('[tasks] brushed-today read failed', err);
     return [];
   });
 }
@@ -305,6 +312,7 @@ export async function ensureCurrentDay(
   const brushedQuery = brushedOnQuery(uid, today);
   const [open, brushed] = await Promise.all([
     getDocs(activeTasksQuery(uid)),
+    // brushedOrNone reports it if the phone's copy fails too.
     brushedOrNone(getDocs(brushedQuery).catch(() => getDocsFromCache(brushedQuery))),
   ]);
   const tasks = todayList(mapTaskDocs(open), brushed, today);
@@ -367,7 +375,7 @@ export async function getTasksForMonth(uid: string, yearMonth: string): Promise<
  */
 function syncFailed(what: string): (error: unknown) => void {
   return error => {
-    console.warn(`[tasks] ${what} sync failed`, error);
+    reportHandledError(`[tasks] ${what} sync failed`, error);
     markTasksDirty();
   };
 }
@@ -407,11 +415,12 @@ export async function setTaskDone(
   uid: string,
   taskId: string,
   done: boolean,
-  completedPlace?: { placeId: string; name: string; poiType: string },
+  completedPlace?: { placeId: string; name: string; poiType: string; food?: string },
   completedTripId?: string,
+  facts?: StrokeFacts,
 ): Promise<TaskWrite> {
   const tRef = taskRef(uid, taskId);
-  const taskPatch = buildTaskDonePatch(done, completedPlace, completedTripId);
+  const taskPatch = buildTaskDonePatch(done, completedPlace, completedTripId, facts);
   // Taken with `completedAt`, before the read: the read can cross midnight.
   const brushedOn = todayISO();
 

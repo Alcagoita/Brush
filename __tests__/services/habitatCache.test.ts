@@ -126,6 +126,12 @@ function longitudeRangeCount(sql: string): number {
   return (sql.match(/lng BETWEEN \? AND \?/g) ?? []).length;
 }
 
+/** KAN-678 — the places around home that enforceSizeBudget leaves alone. */
+function isAroundHome(row: MockHabitatRow, sql: string, params: unknown[]): boolean {
+  if (!sql.includes('AND NOT (lat BETWEEN ? AND ?')) { return false; }
+  return matchesBox(row, params[0] as number, params[1] as number, longitudeRangesFromParams(params, 2, longitudeRangeCount(sql)));
+}
+
 // KAN-569 — a device that has run the area-name clear reports version 1.
 let mockUserVersion = 1;
 
@@ -176,7 +182,8 @@ const mockDb = {
         count: rows.filter(r =>
           r.cache_area_id == null
           && (mallsOnly ? r.poi_type === 'shopping_mall' : true)
-          && !(excludesMalls && r.poi_type === 'shopping_mall'),
+          && !(excludesMalls && r.poi_type === 'shopping_mall')
+          && !isAroundHome(r, s, params),
         ).length,
       }] as unknown as T[];
     }
@@ -361,7 +368,7 @@ const mockDb = {
       return {} as any;
     }
     if (s.startsWith('DELETE FROM habitat_places WHERE id IN')) {
-      const [limit] = params as [number];
+      const limit = params[params.length - 1] as number;
       // KAN-282 — two distinct eviction passes: the ordinary pool (malls
       // excluded, ordered by last_matched_at) and the malls' own budget
       // (malls only, ordered by osm_fetched_at — oldest DATA first).
@@ -370,7 +377,8 @@ const mockDb = {
       const pool = rows.filter(r =>
         r.cache_area_id == null
         && (mallsOnly ? r.poi_type === 'shopping_mall' : true)
-        && !(excludesMalls && r.poi_type === 'shopping_mall'),
+        && !(excludesMalls && r.poi_type === 'shopping_mall')
+        && !isAroundHome(r, s, params),
       );
       const oldestFirst = mallsOnly
         ? [...pool].sort((a, b) => a.osm_fetched_at - b.osm_fetched_at)
@@ -441,7 +449,7 @@ jest.mock('../../src/services/maps', () => ({
 
 /** Shapes a searchNearbyPlaces answer the way the prefetch consumes it. */
 function nearbyAnswer(
-  results: Record<string, Array<{ placeId: string; name: string; lat: number; lng: number; sourceKind?: 'overture' | 'community' | 'manual' | 'multibanco' | 'legacy'; areaName?: string | null }>>,
+  results: Record<string, Array<{ placeId: string; name: string; lat: number; lng: number; sourceKind?: 'overture' | 'community' | 'manual' | 'multibanco' | 'legacy'; areaName?: string | null; floor?: string | null }>>,
   source: 'cloudflare' | 'osm' = 'cloudflare',
   areaName: string | null = null,
 ) {
@@ -503,12 +511,14 @@ import {
   HABITAT_CACHE_STALE_MS,
   HABITAT_BYTES_PER_ROW,
 } from '../../src/services/habitatCache';
+import { setHomeLocation, __resetHomeLocation } from '../../src/services/home';
 import { displayPlaceName, setPlaceNameChoices } from '../../src/services/poiName';
 import { OverpassHttpError, OverpassRateLimitedError } from '../../src/services/osmPlaces';
 
 const ORIGIN = { lat: 0, lng: 0 };
 
 beforeEach(() => {
+  setHomeLocation(null);
   rows = [];
   links = [];
   mockUserVersion = 1;
@@ -1266,6 +1276,29 @@ describe('refreshHabitatCacheIfStale', () => {
     expect(countCalls).toHaveLength(0);
   });
 
+  it('keeps two shops of one name on two floors apart (KAN-678 review)', async () => {
+    const shop = { name: 'OAKBERRY', lat: 0, lng: 0 };
+    mockSearchNearbyPlaces.mockResolvedValue(nearbyAnswer({ cafe: [
+      { ...shop, placeId: 'node/1', floor: '-1' }, { ...shop, placeId: 'node/2', floor: '1' },
+    ] }, 'osm'));
+    await refreshHabitatCacheIfStale(ORIGIN.lat, ORIGIN.lng, ['cafe']);
+    expect(rows.map(r => r.floor).sort()).toEqual(['-1', '1']);
+  });
+
+  it('says whether the area is held: not offline, not empty, not failed (KAN-678)', async () => {
+    const ask = () => refreshHabitatCacheIfStale(ORIGIN.lat, ORIGIN.lng, ['atm'], true);
+    mockNetInfoFetch.mockResolvedValueOnce({ isConnected: false });
+    expect(await ask()).toBe(false);
+    mockSearchNearbyPlaces.mockResolvedValueOnce(nearbyAnswer({ atm: [] }, 'cloudflare'));
+    expect(await ask()).toBe(false);
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockSearchNearbyPlaces.mockRejectedValueOnce(new Error('down'));
+    expect(await ask()).toBe(false);
+    warnSpy.mockRestore();
+    mockSearchNearbyPlaces.mockResolvedValueOnce(nearbyAnswer({ atm: [{ placeId: 'node/1', name: 'ATM', lat: 0, lng: 0 }] }, 'osm'));
+    expect(await ask()).toBe(true);
+  });
+
   it('still runs enforceSizeBudget when at least one place was upserted', async () => {
     mockSearchNearbyPlaces.mockResolvedValue(
       nearbyAnswer({ atm: [{ placeId: 'node/1', name: 'New ATM', lat: 0, lng: 0 }] }, 'osm'),
@@ -1322,7 +1355,7 @@ describe('refreshHabitatCacheIfStale', () => {
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockDb.getAllSync.mockImplementationOnce(() => { throw new Error('disk full'); });
 
-    await expect(refreshHabitatCacheIfStale(ORIGIN.lat, ORIGIN.lng, ['atm'])).resolves.toBeUndefined();
+    await expect(refreshHabitatCacheIfStale(ORIGIN.lat, ORIGIN.lng, ['atm'])).resolves.toBe(false);
 
     expect(warnSpy).toHaveBeenCalledWith('[habitatCache] refreshHabitatCacheIfStale failed', expect.any(Error));
     warnSpy.mockRestore();
@@ -1392,14 +1425,14 @@ describe('refreshMallsIfDue (KAN-282)', () => {
 
     expect(queryHabitatCache(0, 0, ['shopping_mall'], 4_500).shopping_mall)
       .toEqual(expect.arrayContaining([expect.objectContaining({
-        name: 'Destination Mall', footprintAreaM2: 30_000,
+        name: 'Destination Mall', footprintAreaM2: 30_000, osmId: 'way/123',
       })]));
     expect(mockSearchNearbyPlaces).not.toHaveBeenCalled();
   });
 
   it('does not sweep the same area twice inside the cooldown', async () => {
-    await refreshMallsIfDue(0, 0, 4_500);
-    await refreshMallsIfDue(0, 0, 4_500);
+    expect(await refreshMallsIfDue(0, 0, 4_500)).toBe(true);
+    expect(await refreshMallsIfDue(0, 0, 4_500)).toBe(true);
 
     expect(mockSearchOsmPlacesStrict).toHaveBeenCalledTimes(1);
   });
@@ -1411,10 +1444,19 @@ describe('refreshMallsIfDue (KAN-282)', () => {
     expect(mockSearchOsmPlacesStrict).toHaveBeenCalledTimes(2);
   });
 
+  it('answers a call made while the search is running with that search, not with "searched"', async () => {
+    const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new OverpassRateLimitedError('rate limited'));
+    const both = [refreshMallsIfDue(0, 0, 4_500), refreshMallsIfDue(0, 0, 4_500)];
+    expect(await Promise.all(both)).toEqual([false, false]);
+    expect(mockSearchOsmPlacesStrict).toHaveBeenCalledTimes(1);
+    warnSpy.mockRestore();
+  });
+
   it('never throws when the underlying refresh fails', async () => {
     const warnSpy = jest.spyOn(console, 'warn').mockImplementation(() => {});
     mockSearchOsmPlacesStrict.mockRejectedValue(new Error('Overpass request failed: 504'));
-    await expect(refreshMallsIfDue(0, 0, 4_500)).resolves.toBeUndefined();
+    await expect(refreshMallsIfDue(0, 0, 4_500)).resolves.toBe(false);
     await refreshMallsIfDue(0, 0, 4_500);
     expect(mockSearchOsmPlacesStrict).toHaveBeenCalledTimes(6);
     warnSpy.mockRestore();
@@ -1484,6 +1526,33 @@ describe('enforceSizeBudget', () => {
     // The 5 oldest (lowest last_matched_at, i.e. i=0..4) should be gone.
     expect(rows.some(r => r.name === 'ATM 0')).toBe(false);
     expect(rows.some(r => r.name === `ATM ${MAX_CACHED_PLACES + 4}`)).toBe(true);
+  });
+
+  // KAN-678 — Settings promises help around home with no signal.
+  it('never evicts a place around home, and does not count it', () => {
+    setHomeLocation({ address: 'Home', lat: -1, lng: 0 });
+    const place = { poiType: 'atm', lng: 0 };
+    const homeId = upsertPlace({ ...place, name: 'Home ATM', lat: -1.005, source: { osm: 'node/home' } });
+    const awayId = upsertPlace({ ...place, name: 'Away ATM', lat: -1.05, source: { osm: 'node/away' } });
+    rows.forEach(r => { r.last_matched_at = -1; }); // older than every other row
+    for (let i = 0; i < MAX_CACHED_PLACES; i++) {
+      upsertPlace({ ...place, name: `ATM ${i}`, lat: i * 0.01, source: { osm: `node/${i}` } });
+    }
+
+    enforceSizeBudget();
+
+    expect(rows.some(r => r.id === homeId)).toBe(true);
+    expect(rows.some(r => r.id === awayId)).toBe(false);
+    expect(rows).toHaveLength(MAX_CACHED_PLACES + 1);
+  });
+
+  it('drops nothing until it knows whether there is a home (KAN-678)', () => {
+    __resetHomeLocation();
+    for (let i = 0; i < MAX_CACHED_PLACES + 1; i++) {
+      upsertPlace({ poiType: 'atm', name: `ATM ${i}`, lat: i * 0.01, lng: 0, source: { osm: `node/${i}` } });
+    }
+    enforceSizeBudget();
+    expect(rows).toHaveLength(MAX_CACHED_PLACES + 1);
   });
 
   it('does nothing when under the cap', () => {

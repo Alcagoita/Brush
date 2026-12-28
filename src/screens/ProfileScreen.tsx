@@ -4,7 +4,7 @@
  * Sections:
  *   1. Identity card — avatar (60px, initial letter, camera badge), name/username/email, edit
  *   2. Share my profile row → Share sheet (KAN-115)
- *   3. Points hero card — TierMedal(92px) + lifetime total + streak chip (KAN-137)
+ *   3. Points hero card — TierMedal(92px) + lifetime total (KAN-137)
  *   4. Achievements card — horizontal medal strip, "See all" → KAN-114
  *   5. Settings entry row → KAN-113
  */
@@ -15,6 +15,7 @@ import {
   InteractionManager,
   Linking,
   Pressable,
+  FlatList,
   ScrollView,
   StyleSheet,
   Switch,
@@ -32,8 +33,6 @@ import { spacing, radius as radii } from '../theme/tokens';
 import {
   ChevronLeftIcon,
   ChevronRightIcon,
-  FlameIcon,
-  LockIcon,
   MedalIcon,
   PencilIcon,
   SettingsIcon,
@@ -41,6 +40,7 @@ import {
   CameraIcon,
   CrosshairIcon,
   PinIcon,
+  RefreshIcon,
   CloudOffIcon,
 } from '../components/AppIcon';
 import Avatar from '../components/Avatar';
@@ -57,15 +57,20 @@ import {
   USERNAME_COOLDOWN_DAYS,
 } from '../services/firestore';
 import type { AchievementsMap } from '../types';
-import { buildAchievementCatalogue } from '../components/AchievementTile';
+import { earnedAchievements } from '../components/AchievementTile';
 import { deriveTierStanding } from '../constants/tiers';
 import TierMedal from '../components/TierMedal';
 import ShareProfileSheet from '../components/ShareProfileSheet';
 import { COPY } from '../constants/copy';
 import { connectionMessage, onlineOnly } from '../services/connection';
+import { friendsErrorMessage } from '../services/friends';
 import { useToastStore } from '../store/toastStore';
+import { useOwnPhoto, useOwnPhotoStore } from '../store/ownPhotoStore';
+import { choosePicture, removePicture, uploadPicture } from '../services/profilePicture';
 import { showDialog } from '../services/dialog';
 import { logTap } from '../services/analytics';
+import { openStore, useUpdateNeeded } from '../services/appUpdate';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Profile'>;
 
@@ -78,11 +83,10 @@ export default function ProfileScreen() {
   // Read live inside the component (KAN-252) — COPY is language-dynamic, a
   // module-scope read would freeze this list in whatever language was active
   // on first import.
-  const V1_ACHIEVEMENTS = buildAchievementCatalogue();
 
   const currentUser  = getAuth().currentUser;
   const uid          = currentUser?.uid;
-  const userPhotoURL = currentUser?.photoURL ?? null;
+  const userPhotoURL = useOwnPhoto(currentUser);
 
   // ── Mall snapshot toggle (KAN-237) ────────────────────────────────────────
   const {
@@ -91,26 +95,31 @@ export default function ProfileScreen() {
 
   // ── Live data ──────────────────────────────────────────────────────────────
   const [totalPoints,   setTotalPoints]   = useState(0);
-  const [currentStreak, setCurrentStreak] = useState(0);
   const [achievements,  setAchievements]  = useState<AchievementsMap>({});
 
   // One-shot fetch, re-run on every focus so returning from Today after
   // earning points/achievements shows current data (KAN-218).
   useFocusEffect(useCallback(() => {
     if (!uid) { return; }
-    getUserPointsSummary(uid).then(({ totalPoints: tp, currentStreak: cs, achievements: ach }) => {
+    getUserPointsSummary(uid).then(({ totalPoints: tp, achievements: ach }) => {
       setTotalPoints(tp);
-      setCurrentStreak(cs);
       setAchievements(ach);
-    }).catch(err => console.warn('[ProfileScreen] points summary', err));
+    }).catch(err => reportHandledError('[ProfileScreen] points summary', err));
   }, [uid]));
+
+  const updateNeeded = useUpdateNeeded().any;
 
   // ── Username ───────────────────────────────────────────────────────────────
   const [currentUsername, setCurrentUsername] = useState<string | undefined>(undefined);
 
   useEffect(() => {
     if (!uid) { return; }
-    getUser(uid).then(u => setCurrentUsername(u?.username));
+    getUser(uid)
+      .then(u => {
+        setCurrentUsername(u?.username);
+        if (u) { useOwnPhotoStore.getState().seed(uid, u.photoURL); }
+      })
+      .catch(err => reportHandledError('[ProfileScreen] username failed', err));
   }, [uid]);
 
   // ── Share sheet ───────────────────────────────────────────────────────────
@@ -156,6 +165,39 @@ export default function ProfileScreen() {
     setEditingField(null);
   };
 
+  // Picture (KAN-650): saved at once, apart from the name and username below.
+  const [newPicture,    setNewPicture]    = useState<string | null>(null);
+  const [savingPicture, setSavingPicture] = useState(false);
+
+  const savePicture = async (change: () => Promise<void>) => {
+    setSavingPicture(true);
+    try {
+      await onlineOnly(change, message => useToastStore.getState().showToast(message));
+    } catch (err) {
+      reportHandledError('[ProfileScreen] picture failed', err);
+      useToastStore.getState().showToast(friendsErrorMessage(err, COPY.profile.pictureFailed));
+    } finally {
+      setNewPicture(null);
+      setSavingPicture(false);
+    }
+  };
+
+  const changePicture = async () => {
+    if (!uid || savingPicture) { return; }
+    let file: string | null;
+    try {
+      file = await choosePicture();
+    } catch (err) {
+      reportHandledError('[ProfileScreen] choosing a picture failed', err);
+      useToastStore.getState().showToast(COPY.profile.pictureFailed);
+      return;
+    }
+    if (!file) { return; }
+    const chosen = file;
+    setNewPicture(chosen);
+    await savePicture(() => uploadPicture(uid, chosen));
+  };
+
   const handleSaveName = useCallback(async () => {
     const trimmed = nameValue.trim();
     if (!trimmed || !uid || !currentUser) { return; }
@@ -167,7 +209,7 @@ export default function ProfileScreen() {
         await updateDisplayName(uid, trimmed);
       }, message => useToastStore.getState().showToast(message));
     } catch (err) {
-      console.warn('[ProfileScreen] updateDisplayName', err);
+      reportHandledError('[ProfileScreen] updateDisplayName', err);
       useToastStore.getState().showToast(connectionMessage(err) ?? COPY.profile.saveFailed);
     } finally {
       setSavingName(false);
@@ -210,6 +252,7 @@ export default function ProfileScreen() {
         setCooldownDays(days);
         setUsernameError(COPY.profile.cooldownError(days));
       } else {
+        reportHandledError('[ProfileScreen] save username failed', err);
         setUsernameError(connectionMessage(err) ?? COPY.profile.saveFailed);
       }
     } finally {
@@ -222,7 +265,8 @@ export default function ProfileScreen() {
   // App Links for — only the routed paths are claimed (see AndroidManifest),
   // so this URL leaves the app for the browser as intended (KAN-374).
   const handleSuggestMissingPlace = useCallback(() => {
-    Linking.openURL('https://brushaway.app/manual-poi').catch(() => {
+    Linking.openURL('https://brushaway.app/manual-poi').catch(err => {
+      reportHandledError('[ProfileScreen] opening the page failed', err);
       showDialog({
         title: COPY.profile.suggestMissingPlaceErrorTitle,
         body: COPY.profile.suggestMissingPlaceError,
@@ -233,16 +277,7 @@ export default function ProfileScreen() {
 
   const { nextTier, maxed, bandPct, toGo } = deriveTierStanding(totalPoints);
 
-  // KAN-129: achievements is now AchievementsMap — keyed by AchievementType.
-  const earnedCount = V1_ACHIEVEMENTS.filter(
-    d => (achievements[d.type as keyof typeof achievements]?.earnCount ?? 0) > 0,
-  ).length;
-
-  // Multi-earn counts per type (for the ×N badge)
-  const earnedCountMap: Record<string, number> = {};
-  for (const [type, entry] of Object.entries(achievements)) {
-    if (entry && entry.earnCount > 0) { earnedCountMap[type] = entry.earnCount; }
-  }
+  const earned = earnedAchievements(achievements);
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
@@ -270,22 +305,46 @@ export default function ProfileScreen() {
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled">
 
+        {/* ── KAN-682: first, and only while something asks for a newer Brush ── */}
+        {updateNeeded ? (
+          <Pressable
+            style={[styles.shareRow, { backgroundColor: palette.surface, borderColor: palette.line }]}
+            onPress={openStore}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.appUpdate.rowA11y}>
+            <View style={[styles.iconTile, { backgroundColor: palette.surface2 }]}>
+              <RefreshIcon color={palette.muted} size={20} />
+            </View>
+            <View style={styles.mallRowTextCol}>
+              <Text style={[styles.shareRowLabel, { color: palette.text }]}>{COPY.appUpdate.profileLabel}</Text>
+              <Text style={[styles.mallRowSublabel, { color: palette.muted }]}>Google Play</Text>
+            </View>
+            <ChevronRightIcon color={palette.faint} size={18} />
+          </Pressable>
+        ) : null}
+
         {/* ── 1. Identity card ── */}
         <View style={[styles.identityCard, { backgroundColor: palette.surface, borderColor: palette.line }]}>
           <View style={styles.identityRow}>
-            {/* Avatar + camera badge */}
-            <View style={styles.avatarWrap}>
-              <Avatar
-                photoURL={userPhotoURL}
-                displayName={displayName}
-                size={60}
-                accessibilityLabel={COPY.profile.profilePhotoA11y}
-              />
-              {/* Camera badge — visible, press is no-op for v1 */}
-              <View style={[styles.cameraBadge, { backgroundColor: palette.surface2, borderColor: palette.bg }]}>
-                <CameraIcon color={palette.muted} size={11} />
+            {/* The picture; changed only while editing */}
+            <Pressable
+              style={styles.avatarWrap}
+              onPress={changePicture}
+              disabled={!editOpen || savingPicture}
+              accessibilityRole={editOpen ? 'button' : 'image'}
+              accessibilityState={{ busy: savingPicture }}
+              accessibilityLabel={editOpen ? COPY.profile.changePicture : COPY.profile.profilePhotoA11y}>
+              <View style={savingPicture && styles.savingPicture}>
+                <Avatar photoURL={newPicture ?? userPhotoURL} displayName={displayName} size={60} />
               </View>
-            </View>
+              {savingPicture ? (
+                <ActivityIndicator style={StyleSheet.absoluteFill} color={palette.text} />
+              ) : editOpen ? (
+                <View style={[styles.cameraBadge, { backgroundColor: palette.surface2, borderColor: palette.bg }]}>
+                  <CameraIcon color={palette.muted} size={11} />
+                </View>
+              ) : null}
+            </Pressable>
 
             {/* Text block */}
             <View style={styles.identityTextBlock}>
@@ -304,9 +363,20 @@ export default function ProfileScreen() {
                   </Text>
                 </>
               ) : (
-                <Text style={[styles.identityEditHint, { color: palette.muted }]}>
-                  {COPY.profile.editingProfile}
-                </Text>
+                <>
+                  <Text style={[styles.identityEditHint, { color: palette.muted }]}>
+                    {COPY.profile.editingProfile}
+                  </Text>
+                  {userPhotoURL && !savingPicture && uid ? (
+                    <Pressable
+                      style={styles.removePicture}
+                      onPress={() => savePicture(() => removePicture(uid))}
+                      hitSlop={{ top: 6, bottom: 6 }}
+                      accessibilityRole="button">
+                      <Text style={[styles.removePictureLabel, { color: palette.text }]}>{COPY.profile.removePicture}</Text>
+                    </Pressable>
+                  ) : null}
+                </>
               )}
             </View>
 
@@ -323,6 +393,7 @@ export default function ProfileScreen() {
           {/* Inline edit panel */}
           {editOpen ? (
             <View style={[styles.editPanel, { borderTopColor: palette.line }]}>
+              <Text style={[styles.editFieldHint, { color: palette.muted }]}>{COPY.profile.pictureHint}</Text>
               {/* Name field */}
               <View style={styles.editField}>
                 <Text style={[styles.editFieldLabel, { color: palette.muted }]}>{COPY.profile.nameLabel}</Text>
@@ -484,17 +555,6 @@ export default function ProfileScreen() {
                 )}
               </Text>
 
-              {currentStreak > 0 ? (
-                <View style={[styles.streakChip, { backgroundColor: palette.nearTint, borderColor: palette.nearBorder }]}>
-                  <FlameIcon color={palette.nearText} size={16} />
-                  <Text style={[styles.streakText, { color: palette.nearText }]}>
-                    <Text style={{ fontWeight: '600', fontFamily: 'Geist-SemiBold', fontVariant: ['tabular-nums'] }}>
-                      {currentStreak}
-                    </Text>
-                    {COPY.profile.dayStreakSuffix}
-                  </Text>
-                </View>
-              ) : null}
             </View>
 
             {/* Right column — TierMedal */}
@@ -513,7 +573,7 @@ export default function ProfileScreen() {
           <View style={styles.achievementsHeader}>
             <Text style={[styles.achievementsTitle, { color: palette.text }]}>
               {COPY.profile.achievements}
-              <Text style={{ color: palette.muted }}>{COPY.profile.achievementsCount(earnedCount, V1_ACHIEVEMENTS.length)}</Text>
+              <Text style={{ color: palette.muted }}>{COPY.profile.achievementsCount(earned.length)}</Text>
             </Text>
             <Pressable
               onPress={() => navigation.navigate('Achievements')}
@@ -523,45 +583,26 @@ export default function ProfileScreen() {
             </Pressable>
           </View>
 
-          {/* Medal strip */}
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.medalStrip}>
-            {V1_ACHIEVEMENTS.map(def => {
-              const earned    = (achievements[def.type as keyof typeof achievements]?.earnCount ?? 0) > 0;
-              const earnCount = earnedCountMap[def.type] ?? 0;
-              return (
-                <View key={def.type} style={styles.medalItem}>
-                  <View style={styles.medalCircleWrap}>
-                    {/* Medal circle */}
-                    <View style={[
-                      styles.medalCircle,
-                      earned
-                        ? { backgroundColor: palette.nearTint2, borderColor: palette.nearBorder }
-                        : { backgroundColor: 'transparent', borderColor: palette.line },
-                    ]}>
-                      {earned
-                        ? <MedalIcon color={palette.nearText} size={24} />
-                        : <LockIcon  color={palette.faint}    size={20} />
-                      }
-                    </View>
-                    {/* Count badge for multi-earned */}
-                    {earnCount > 1 ? (
-                      <View style={[styles.countBadge, { backgroundColor: palette.accent, borderColor: palette.surface }]}>
-                        <Text style={[styles.countBadgeText, { color: palette.onAccent }]}>×{earnCount}</Text>
-                      </View>
-                    ) : null}
+          {/* Medal strip: earned ones only (KAN-684) */}
+          {earned.length > 0 ? (
+            <FlatList
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.medalStrip}
+              data={earned}
+              keyExtractor={def => def.type}
+              renderItem={({ item: def }) => (
+                <View style={styles.medalItem}>
+                  <View style={[styles.medalCircle, { backgroundColor: palette.nearTint2, borderColor: palette.nearBorder }]}>
+                    <MedalIcon color={palette.nearText} size={24} />
                   </View>
-                  <Text
-                    style={[styles.medalLabel, { color: earned ? palette.text : palette.faint }]}
-                    numberOfLines={1}>
-                    {def.label}
-                  </Text>
+                  <Text style={[styles.medalLabel, { color: palette.text }]} numberOfLines={2}>{def.label}</Text>
                 </View>
-              );
-            })}
-          </ScrollView>
+              )}
+            />
+          ) : (
+            <Text style={[styles.moreToFind, { color: palette.muted }]}>{COPY.achievements.moreToFind}</Text>
+          )}
         </View>
 
         {/* ── 5. Settings entry row ── */}
@@ -686,6 +727,9 @@ const styles = StyleSheet.create({
   avatarWrap: {
     position: 'relative',
   },
+  savingPicture: { opacity: 0.5 },
+  removePicture: { alignSelf: 'flex-start', minHeight: 32, justifyContent: 'center' },
+  removePictureLabel: { fontSize: 13, fontWeight: '500', fontFamily: 'Geist-Medium' },
   cameraBadge: {
     position:       'absolute',
     bottom:         0,
@@ -820,7 +864,7 @@ const styles = StyleSheet.create({
     fontSize:      11,
     fontWeight:    '500',
     fontFamily:    'Geist-Medium',
-    letterSpacing: 0.8,
+    letterSpacing: 0.2,
     marginTop:     14,
     marginBottom:  -4,
   },
@@ -844,8 +888,7 @@ const styles = StyleSheet.create({
     fontSize:      11,
     fontWeight:    '500',
     fontFamily:    'Geist-Medium',
-    letterSpacing: 1.65,
-    textTransform: 'uppercase',
+    letterSpacing: 0.2,
   },
   totalPtsNumber: {
     fontSize:      56,
@@ -860,24 +903,6 @@ const styles = StyleSheet.create({
     fontSize:   12.5,
     fontFamily: 'Geist-Regular',
     marginTop:  8,
-  },
-  streakChip: {
-    flexDirection: 'row',
-    alignItems:    'center',
-    gap:            8,
-    alignSelf:     'flex-start',
-    marginTop:     14,
-    paddingTop:    7,
-    paddingBottom: 7,
-    paddingLeft:   10,
-    paddingRight:  12,
-    borderRadius:  999,
-    borderWidth:   1,
-  },
-  streakText: {
-    fontSize:   13,
-    fontFamily: 'Geist-Medium',
-    fontWeight: '500',
   },
 
   // ── Achievements card ──
@@ -914,9 +939,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap:        6,
   },
-  medalCircleWrap: {
-    position: 'relative',
-  },
   medalCircle: {
     width:          52,
     height:         52,
@@ -925,22 +947,12 @@ const styles = StyleSheet.create({
     alignItems:     'center',
     justifyContent: 'center',
   },
-  countBadge: {
-    position:      'absolute',
-    top:           -2,
-    right:         -2,
-    minWidth:      18,
-    height:        18,
-    borderRadius:  9,
-    borderWidth:   2,
-    alignItems:    'center',
-    justifyContent: 'center',
-    paddingHorizontal: 3,
-  },
-  countBadgeText: {
-    fontSize:   9,
-    fontWeight: '600',
-    fontFamily: 'Geist-SemiBold',
+  moreToFind: {
+    fontSize:   13,
+    fontFamily: 'Geist-Regular',
+    lineHeight: 19,
+    paddingHorizontal: 18,
+    paddingBottom: 12,
   },
   medalLabel: {
     fontSize:   11,

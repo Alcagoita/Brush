@@ -8,6 +8,9 @@
  *   Daily        — the morning check-in, with its user-set reminder time
  *   From people  — shared tasks from friends (sharedTasks)
  *
+ * Above them, KAN-656: whether the phone lets Brush notify at all. While it
+ * doesn't, every switch reads off, whatever is saved, and turning one on asks.
+ *
  * The old Streaks / Summary / Engagement / Achievements sections were cut
  * entirely (KAN-303) — they were performance nagging, against the app's
  * no-guilt contract.
@@ -37,7 +40,8 @@ import {
   updateUserPreferences,
 } from '../services/firestore';
 import { updateNotifNearbyEnabled } from '../services/proximity';
-import { scheduleEodReminder } from '../services/notifications';
+import { openNotificationSettings, scheduleEodReminder, turnOnNotifications } from '../services/notifications';
+import { useNotificationsAllowed } from '../hooks/useNotificationsAllowed';
 import {
   BellIcon,
   CalendarIcon,
@@ -47,6 +51,7 @@ import {
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { UserPreferences, DEFAULT_USER_PREFERENCES } from '../types';
 import { COPY } from '../constants/copy';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 
@@ -71,11 +76,11 @@ function formatTime(time: string): string {
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, children }: { title?: string; children: React.ReactNode }) {
   const { palette } = useTheme();
   return (
     <View style={s.sectionWrapper}>
-      <Text style={[s.sectionLabel, { color: palette.muted }]}>{title}</Text>
+      {title ? <Text style={[s.sectionLabel, { color: palette.muted }]}>{title}</Text> : null}
       <View style={[s.card, { backgroundColor: palette.surface, borderColor: palette.line }]}>
         {children}
       </View>
@@ -198,7 +203,7 @@ export default function NotificationPreferencesScreen() {
     if (!uid) { return; }
     getUserPreferences(uid)
       .then(p => setPrefs(p))
-      .catch(err => console.warn('[NotifPrefs] preferences fetch error', err))
+      .catch(err => reportHandledError('[NotifPrefs] preferences fetch error', err))
       .finally(() => setLoading(false));
   }, [uid]);
 
@@ -214,8 +219,28 @@ export default function NotificationPreferencesScreen() {
   useEffect(() => {
     if (loading) { return; }
     scheduleEodReminder({ enabled: eodEnabled, time: eodTime })
-      .catch(err => console.warn('[NotifPrefs] scheduleEod error', err));
+      .catch(err => reportHandledError('[NotifPrefs] scheduleEod error', err));
   }, [eodEnabled, eodTime, loading]);
+
+  // ── May Brush notify at all? (KAN-656) ─────────────────────────────────────
+  const { allowed } = useNotificationsAllowed();
+  // Read as allowed until the phone answers, so nothing flashes off.
+  const canNotify = allowed !== false;
+
+  const handleAllowedToggle = useCallback((on: boolean) => {
+    // Only the phone's settings can turn it off.
+    (on ? turnOnNotifications() : openNotificationSettings())
+      .catch(err => reportHandledError('[NotifPrefs] notification permission failed', err));
+  }, []);
+
+  /**
+   * The choice is saved either way, so it holds once notifications are on. One
+   * already saved only looks off, so there is nothing to write, or to undo.
+   */
+  const askingFirst = (saved: boolean, save: (on: boolean) => Promise<void>) => (on: boolean) => {
+    if (on !== saved) { void save(on); }
+    if (on && !canNotify) { handleAllowedToggle(true); }
+  };
 
   // ── Toggle handlers ────────────────────────────────────────────────────────
 
@@ -226,7 +251,8 @@ export default function NotificationPreferencesScreen() {
     updateNotifNearbyEnabled(value);
     try {
       await updateUserPreferences(uid, { notif_nearby_enabled: value });
-    } catch {
+    } catch (err) {
+      reportHandledError('[NotifPrefs] save nearby failed', err);
       setPrefs(p => ({ ...p, notif_nearby_enabled: !value }));
       updateNotifNearbyEnabled(!value);
     }
@@ -237,7 +263,7 @@ export default function NotificationPreferencesScreen() {
     try {
       await updateUserPreferences(uid, { eodReminder: { enabled: value, time: eodTime } });
     } catch (err) {
-      console.warn('[NotifPrefs] save eodReminder failed', err);
+      reportHandledError('[NotifPrefs] save eodReminder failed', err);
       setPrefs(p => ({ ...p, eodReminder: { enabled: !value, time: eodTime } }));
     }
   }, [uid, eodTime]);
@@ -247,7 +273,7 @@ export default function NotificationPreferencesScreen() {
     try {
       await updateUserPreferences(uid, { eodReminder: { enabled: eodEnabled, time } });
     } catch (err) {
-      console.warn('[NotifPrefs] save eodTime failed', err);
+      reportHandledError('[NotifPrefs] save eodTime failed', err);
       setPrefs(p => ({ ...p, eodReminder: { enabled: eodEnabled, time: eodTime } }));
     }
   }, [uid, eodEnabled, eodTime]);
@@ -256,7 +282,8 @@ export default function NotificationPreferencesScreen() {
     setPrefs(p => ({ ...p, sharedTasks: value }));
     try {
       await updateUserPreferences(uid, { sharedTasks: value });
-    } catch {
+    } catch (err) {
+      reportHandledError('[NotifPrefs] save sharedTasks failed', err);
       setPrefs(p => ({ ...p, sharedTasks: !value }));
     }
   }, [uid]);
@@ -290,14 +317,25 @@ export default function NotificationPreferencesScreen() {
         contentContainerStyle={[s.content, { paddingBottom: insets.bottom + 32 }]}
         showsVerticalScrollIndicator={false}>
 
+        <Section>
+          <PrefRow
+            Icon={BellIcon}
+            label={COPY.notificationPreferences.allowedLabel}
+            sublabel={canNotify ? undefined : COPY.notificationPreferences.allowedOffSublabel}
+            value={canNotify}
+            onToggle={handleAllowedToggle}
+            isLast
+          />
+        </Section>
+
         {/* When I'm out — a place */}
         <Section title={COPY.notificationPreferences.sectionWhenOut}>
           <PrefRow
             Icon={BellIcon}
             label={COPY.notificationPreferences.proximityLabel}
             sublabel={COPY.notificationPreferences.proximitySublabel}
-            value={proximityOn}
-            onToggle={handleProximityToggle}
+            value={canNotify && proximityOn}
+            onToggle={askingFirst(proximityOn, handleProximityToggle)}
             isLast
           />
         </Section>
@@ -308,8 +346,8 @@ export default function NotificationPreferencesScreen() {
             Icon={CalendarIcon}
             label={COPY.notificationPreferences.eodLabel}
             sublabel={COPY.notificationPreferences.eodSublabel}
-            value={eodEnabled}
-            onToggle={handleEodToggle}
+            value={canNotify && eodEnabled}
+            onToggle={askingFirst(eodEnabled, handleEodToggle)}
           />
           <TimePickerRow
             selectedTime={eodTime}
@@ -324,8 +362,8 @@ export default function NotificationPreferencesScreen() {
             Icon={BellIcon}
             label={COPY.notificationPreferences.sharedTasksLabel}
             sublabel={COPY.notificationPreferences.sharedTasksSublabel}
-            value={sharedTasksOn}
-            onToggle={handleSharedTasksToggle}
+            value={canNotify && sharedTasksOn}
+            onToggle={askingFirst(sharedTasksOn, handleSharedTasksToggle)}
             isLast
           />
         </Section>

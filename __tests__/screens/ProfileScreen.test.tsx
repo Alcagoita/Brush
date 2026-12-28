@@ -2,9 +2,8 @@
  * ProfileScreen tests — KAN-112 / KAN-129 / KAN-137
  *
  * KAN-137 changes tested:
- *   - Points hero card: "TOTAL POINTS" label, 56px number, toGo caption
+ *   - Points hero card: "Total points" label, 56px number, toGo caption
  *   - TierMedal renders with correct props
- *   - Streak chip: shows count when > 0, hidden when = 0
  *   - "POINTS & ACHIEVEMENTS" section label present
  *   - Old ring-based copy ("Bronze badge", "earned through achievements") removed
  */
@@ -14,7 +13,9 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Linking, Text as RNText } from 'react-native';
 import type { AchievementsMap } from '../../src/types';
 import { buildAchievementCatalogue } from '../../src/components/AchievementTile';
-import { setCopyLanguage } from '../../src/constants/copy';
+import { COPY, setCopyLanguage } from '../../src/constants/copy';
+import { useOwnPhotoStore } from '../../src/store/ownPhotoStore';
+import { useToastStore } from '../../src/store/toastStore';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -37,17 +38,6 @@ jest.mock('../../src/services/firestore', () => ({
   checkUsernameAvailable: jest.fn().mockResolvedValue(true),
   validateUsername:       jest.fn(() => null),
   USERNAME_COOLDOWN_DAYS: 30,
-}));
-
-jest.mock('../../src/services/achievements', () => ({
-  ACHIEVEMENT_DEFS: {
-    first_brush:  { id: 'first_brush',  label: 'First brush',  points: 5,  target: 1   },
-    early_bird:   { id: 'early_bird',   label: 'Early bird',   points: 10, target: 1   },
-    day_complete: { id: 'day_complete', label: 'Day complete', points: 15, target: 1   },
-    on_a_roll:    { id: 'on_a_roll',    label: 'On a roll',    points: 20, target: 3   },
-    explorer:     { id: 'explorer',     label: 'Explorer',     points: 25, target: 10  },
-    centurion:    { id: 'centurion',    label: 'Centurion',    points: 30, target: 100 },
-  },
 }));
 
 jest.mock('../../src/constants/tiers', () => ({
@@ -121,6 +111,15 @@ jest.mock('react-native-svg', () => {
   return { __esModule: true, default: Stub, Circle: Stub, Path: Stub, Rect: Stub, Line: Stub };
 });
 
+const mockChoose = jest.fn();
+const mockUpload = jest.fn();
+const mockRemove = jest.fn();
+jest.mock('../../src/services/profilePicture', () => ({
+  choosePicture: () => mockChoose(),
+  uploadPicture: (...a: unknown[]) => mockUpload(...a),
+  removePicture: (...a: unknown[]) => mockRemove(...a),
+}));
+
 jest.mock('../../src/components/AppIcon', () => ({
   ChevronLeftIcon:  () => null,
   ChevronRightIcon: () => null,
@@ -129,8 +128,11 @@ jest.mock('../../src/components/AppIcon', () => ({
   FlameIcon:        () => null,
   LockIcon:         () => null,
   MedalIcon:        () => null,
+  UsersIcon:       () => null,
+  LevelIcon:       () => null,
   PencilIcon:       () => null,
   PinIcon:          () => null,
+  RefreshIcon:      () => null,
   SettingsIcon:     () => null,
   ShareIcon:        () => null,
   StarIcon:         () => null,
@@ -176,7 +178,7 @@ import * as dialog from '../../src/services/dialog';
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
 function setupDefaultMocks() {
-  mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
+  mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, achievements: {} });
   mockGetUser.mockResolvedValue(null);
 }
 
@@ -209,28 +211,72 @@ describe('ProfileScreen — identity card', () => {
 
   it('shows the edit button', async () => {
     await renderScreen();
-    expect(screen.getByLabelText('Edit profile')).toBeTruthy();
+    expect(screen.getByLabelText('Change your profile')).toBeTruthy();
   });
 
   it('opens inline edit panel when pencil button is pressed', async () => {
     await renderScreen();
-    fireEvent.press(screen.getByLabelText('Edit profile'));
-    expect(screen.getByLabelText('Edit name')).toBeTruthy();
-    expect(screen.getByLabelText('Edit username')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Change your profile'));
+    expect(screen.getByLabelText('Name')).toBeTruthy();
+    expect(screen.getByLabelText('Username')).toBeTruthy();
   });
 
   it('shows Cancel and Save in edit mode', async () => {
     await renderScreen();
-    fireEvent.press(screen.getByLabelText('Edit profile'));
+    fireEvent.press(screen.getByLabelText('Change your profile'));
     expect(screen.getByText('Cancel')).toBeTruthy();
     expect(screen.getByText('Save')).toBeTruthy();
   });
 
   it('closes edit panel when Cancel is pressed', async () => {
     await renderScreen();
-    fireEvent.press(screen.getByLabelText('Edit profile'));
+    fireEvent.press(screen.getByLabelText('Change your profile'));
     fireEvent.press(screen.getByText('Cancel'));
-    expect(screen.queryByLabelText('Edit name')).toBeNull();
+    expect(screen.queryByLabelText('Name')).toBeNull();
+  });
+});
+
+describe('ProfileScreen — picture (KAN-650)', () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    setupDefaultMocks();
+    useOwnPhotoStore.getState().set('test-uid', 'https://old');
+    mockGetUser.mockResolvedValue({ photoURL: 'https://old' });
+    mockChoose.mockResolvedValue('file://new');
+  });
+  afterAll(() => useOwnPhotoStore.setState({ uid: null, photoURL: undefined }));
+
+  it('changes only while editing', async () => {
+    await renderScreen();
+    expect(screen.queryByLabelText(COPY.profile.changePicture)).toBeNull();
+    fireEvent.press(screen.getByLabelText('Change your profile'));
+    await act(async () => { fireEvent.press(screen.getByLabelText(COPY.profile.changePicture)); });
+    expect(mockUpload).toHaveBeenCalledWith('test-uid', 'file://new');
+  });
+
+  it('nothing chosen uploads nothing', async () => {
+    mockChoose.mockResolvedValue(null);
+    await renderScreen();
+    fireEvent.press(screen.getByLabelText('Change your profile'));
+    await act(async () => { fireEvent.press(screen.getByLabelText(COPY.profile.changePicture)); });
+    expect(mockUpload).not.toHaveBeenCalled();
+  });
+
+  it('a failed save says so', async () => {
+    mockUpload.mockRejectedValueOnce(new Error('down'));
+    await renderScreen();
+    fireEvent.press(screen.getByLabelText('Change your profile'));
+    await act(async () => { fireEvent.press(screen.getByLabelText(COPY.profile.changePicture)); });
+    expect(useToastStore.getState().message).toBe(COPY.profile.pictureFailed);
+  });
+
+  it('removes it, and offers that only when there is one', async () => {
+    await renderScreen();
+    fireEvent.press(screen.getByLabelText('Change your profile'));
+    await act(async () => { fireEvent.press(screen.getByText(COPY.profile.removePicture)); });
+    expect(mockRemove).toHaveBeenCalledWith('test-uid');
+    act(() => useOwnPhotoStore.getState().set('test-uid', null));
+    expect(screen.queryByText(COPY.profile.removePicture)).toBeNull();
   });
 });
 
@@ -250,14 +296,14 @@ describe('ProfileScreen — one-shot fetch (KAN-218)', () => {
 describe('ProfileScreen — KAN-137: points hero card', () => {
   beforeEach(() => { jest.clearAllMocks(); setupDefaultMocks(); });
 
-  it('shows TOTAL POINTS label', async () => {
+  it('shows Total points label', async () => {
     await renderScreen();
-    expect(screen.getByText('TOTAL POINTS')).toBeTruthy();
+    expect(screen.getByText('Total points')).toBeTruthy();
   });
 
   it('shows POINTS & ACHIEVEMENTS section label', async () => {
     await renderScreen();
-    expect(screen.getByText('POINTS & ACHIEVEMENTS')).toBeTruthy();
+    expect(screen.getByText('Points & achievements')).toBeTruthy();
   });
 
   it('shows 0 points before the fetch resolves', () => {
@@ -267,13 +313,13 @@ describe('ProfileScreen — KAN-137: points hero card', () => {
   });
 
   it('shows the point total once the fetch resolves', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 42, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 42, achievements: {} });
     await renderScreen();
     expect(screen.getByLabelText('42 points')).toBeTruthy();
   });
 
   it('shows "{toGo} pts to {name}" when not maxed', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 10, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 10, achievements: {} });
     await renderScreen();
     // 10 pts → toGo = 40, nextTier = Bronze
     expect(screen.getByText(/40 pts/)).toBeTruthy();
@@ -281,7 +327,7 @@ describe('ProfileScreen — KAN-137: points hero card', () => {
   });
 
   it('shows "Top tier · {name}" when maxed', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 3000, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 3000, achievements: {} });
     await renderScreen();
     expect(screen.getByText(/Top tier/)).toBeTruthy();
     expect(screen.getByText(/Vibranium/)).toBeTruthy();
@@ -295,7 +341,7 @@ describe('ProfileScreen — KAN-137: points hero card', () => {
   });
 
   it('passes earned=true and pct=null to TierMedal when maxed', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 3000, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 3000, achievements: {} });
     await renderScreen();
     const lastCall = mockTierMedal.mock.calls[mockTierMedal.mock.calls.length - 1][0];
     expect(lastCall.earned).toBe(true);
@@ -303,7 +349,7 @@ describe('ProfileScreen — KAN-137: points hero card', () => {
   });
 
   it('passes earned=false and numeric bandPct when not maxed', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 25, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 25, achievements: {} });
     await renderScreen();
     // 25 pts → bandPct = 25/50 = 0.5
     const lastCall = mockTierMedal.mock.calls[mockTierMedal.mock.calls.length - 1][0];
@@ -331,36 +377,17 @@ describe('ProfileScreen — pt-PT tier copy', () => {
   });
 
   it('localizes the next tier name in the points caption', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 100, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 100, achievements: {} });
     await renderScreen();
     expect(screen.getByText('100 pts para Prata')).toBeTruthy();
     expect(screen.queryByText(/Gold/)).toBeNull();
   });
 
   it('localizes the maxed tier name in the points caption', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 3000, currentStreak: 0, achievements: {} });
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 3000, achievements: {} });
     await renderScreen();
     expect(screen.getByText('Nível máximo · Vibrânio')).toBeTruthy();
     expect(screen.queryByText(/Vibranium/)).toBeNull();
-  });
-});
-
-// ─── Streak chip ─────────────────────────────────────────────────────────────
-
-describe('ProfileScreen — KAN-137: streak chip', () => {
-  beforeEach(() => { jest.clearAllMocks(); setupDefaultMocks(); });
-
-  it('shows streak chip when streak > 0', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 5, achievements: {} });
-    await renderScreen();
-    expect(screen.getByText('5')).toBeTruthy();
-    expect(screen.getByText(/-day streak/)).toBeTruthy();
-  });
-
-  it('hides streak chip when streak is 0', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
-    await renderScreen();
-    expect(screen.queryByText(/-day streak/)).toBeNull();
   });
 });
 
@@ -385,30 +412,19 @@ describe('ProfileScreen — achievement medal strip', () => {
     expect(mockNavigate).toHaveBeenCalledWith('Achievements');
   });
 
-  it('shows 0/7 count when no achievements earned', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
+  it('with nothing earned, names none and says there are more to find (KAN-684)', async () => {
     await renderScreen();
-    expect(screen.getByText(/ · 0\/7/)).toBeTruthy();
+    expect(screen.getByText(/There are more to find/)).toBeTruthy();
+    for (const def of buildAchievementCatalogue()) { expect(screen.queryByText(def.label)).toBeNull(); }
   });
 
-  it('shows correct earned count when some achievements are earned', async () => {
-    mockGetUserPointsSummary.mockResolvedValue({
-      totalPoints: 0,
-      currentStreak: 0,
-      achievements: {
-        first_task:  { earnCount: 1, progress: 1, target: 1, earnedAt: null },
-        first_brush: { earnCount: 1, progress: 1, target: 1, earnedAt: null },
-      } as AchievementsMap,
-    });
+  it('shows the earned ones and how many, never out of how many (KAN-684)', async () => {
+    const got = { earnCount: 1, progress: 1, target: 1, earnedAt: null };
+    mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, achievements: { first_task: got, first_brush: got } as AchievementsMap });
     await renderScreen();
-    expect(screen.getByText(/ · 2\/7/)).toBeTruthy();
-  });
-
-  it('shows all 7 V1 catalogue labels in the medal strip', async () => {
-    await renderScreen();
-    for (const def of buildAchievementCatalogue()) {
-      expect(screen.getByText(def.label)).toBeTruthy();
-    }
+    expect(screen.getByText(' · 2')).toBeTruthy();
+    expect(screen.getByText('First brush')).toBeTruthy();
+    expect(screen.queryByText('Out and about')).toBeNull();
   });
 });
 
@@ -463,7 +479,7 @@ describe('ProfileScreen — off-grid entry row (KAN-246)', () => {
 
   it('has Places I know right after it, saying what is inside, and opens it (KAN-508)', async () => {
     await renderScreen();
-    expect(screen.getByText('Your favourites and your trips.')).toBeTruthy();
+    expect(screen.getByText('Your home, your favourites and your trips.')).toBeTruthy();
     const json = JSON.stringify(screen.toJSON());
     expect(json.indexOf('Places I know')).toBeGreaterThan(json.indexOf('Going off-grid?'));
     fireEvent.press(screen.getByLabelText('Places I know'));
@@ -519,7 +535,7 @@ describe('ProfileScreen — community section (KAN-374)', () => {
   it('renders the Community section with the suggest-a-place row', async () => {
     await renderScreen();
 
-    expect(screen.getByText('COMMUNITY')).toBeTruthy();
+    expect(screen.getByText('Community')).toBeTruthy();
     expect(screen.getByText('Suggest a missing place')).toBeTruthy();
     expect(screen.getByText('Help improve nearby results')).toBeTruthy();
   });
@@ -532,8 +548,8 @@ describe('ProfileScreen — community section (KAN-374)', () => {
       .flat()
       .filter((child): child is string => typeof child === 'string');
 
-    expect(rendered.indexOf('COMMUNITY')).toBeGreaterThanOrEqual(0);
-    expect(rendered.indexOf('COMMUNITY')).toBeLessThan(rendered.indexOf('POINTS & ACHIEVEMENTS'));
+    expect(rendered.indexOf('Community')).toBeGreaterThanOrEqual(0);
+    expect(rendered.indexOf('Community')).toBeLessThan(rendered.indexOf('Points & achievements'));
   });
 
   it('opens the suggestion page when the row is pressed', async () => {
@@ -556,5 +572,19 @@ describe('ProfileScreen — community section (KAN-374)', () => {
       title: 'Error',
       body: 'Could not open the suggestion page. Please try again.',
     }));
+  });
+});
+
+describe('ProfileScreen — an update is needed (KAN-682)', () => {
+  const { __resetAppUpdateForTests, noteUpdateNeeded } = require('../../src/services/appUpdate');
+  afterEach(() => { act(() => { __resetAppUpdateForTests(); }); });
+
+  it('says so first, and opens Google Play, only while it is needed', async () => {
+    await renderScreen();
+    expect(screen.queryByText('Update the app')).toBeNull();
+    act(() => { noteUpdateNeeded(); });
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    fireEvent.press(screen.getByText('Update the app'));
+    expect(openURL).toHaveBeenCalledWith(expect.stringMatching(/^https:\/\/play\.google\.com\/.*id=com\.brush$/));
   });
 });

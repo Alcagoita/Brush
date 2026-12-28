@@ -36,7 +36,7 @@ import { COPY } from '../constants/copy';
 import { radius, spacing } from '../theme/tokens';
 import { ChevronLeftIcon } from '../components/AppIcon';
 import AchievementTile, {
-  buildAchievementCatalogue,
+  earnedAchievements,
   achievementsGridStyle,
 } from '../components/AchievementTile';
 import {
@@ -46,6 +46,7 @@ import {
 import type { PointsHistoryCursor } from '../services/firestore/points';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
 import type { AchievementsMap, PointsHistoryEntry } from '../types';
+import { reportHandledError } from '../services/crashlytics';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -176,7 +177,7 @@ export default function PointsHistoryScreen() {
       })
       .catch(err => {
         if (requestIdRef.current !== requestId) { return; }
-        console.warn('[PointsHistoryScreen] history error', err);
+        reportHandledError('[PointsHistoryScreen] history error', err);
         setHistoryLoaded(true); // clear the spinner even on failure
       });
   }, [uid]));
@@ -193,7 +194,7 @@ export default function PointsHistoryScreen() {
         setCursor(nextCursor);
         setHasMore(nextCursor !== null);
       })
-      .catch(err => console.warn('[PointsHistoryScreen] load more error', err))
+      .catch(err => reportHandledError('[PointsHistoryScreen] load more error', err))
       .finally(() => {
         loadingMoreRef.current = false;
         setLoadingMore(false);
@@ -206,7 +207,7 @@ export default function PointsHistoryScreen() {
 
   useFocusEffect(useCallback(() => {
     if (!uid) { return; }
-    getAchievements(uid).then(setEarnedMap).catch(err => console.warn('[PointsHistoryScreen] achievements error', err));
+    getAchievements(uid).then(setEarnedMap).catch(err => reportHandledError('[PointsHistoryScreen] achievements error', err));
   }, [uid]));
 
   // ── Render ──────────────────────────────────────────────────────────────────
@@ -291,20 +292,14 @@ export default function PointsHistoryScreen() {
             )}
             <Text style={[styles.sectionHeading, { color: palette.text, marginTop: 12 }]}>{COPY.achievements.screenTitle}</Text>
             <View style={achievementsGridStyle}>
-              {buildAchievementCatalogue().map(def => {
-                const entry  = earnedMap[def.type];
-                const earned = (entry?.earnCount ?? 0) > 0;
-                const earnedAt = earned ? formatTimestamp(entry?.earnedAt) : undefined;
-                return (
-                  <AchievementTile
-                    key={def.type}
-                    def={def}
-                    earned={earned}
-                    earnedAt={earnedAt}
-                    palette={palette}
-                  />
-                );
-              })}
+              {earnedAchievements(earnedMap).map(def => (
+                <AchievementTile
+                  key={def.type}
+                  def={def}
+                  sub={[def.line, formatTimestamp(earnedMap[def.type]?.earnedAt)].filter(Boolean).join('\n')}
+                  palette={palette}
+                />
+              ))}
             </View>
           </View>
         }

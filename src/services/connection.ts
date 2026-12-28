@@ -5,6 +5,7 @@
  */
 import NetInfo from '@react-native-community/netinfo';
 import { COPY } from '../constants/copy';
+import { isUpdateNeeded } from '../utils/updateNeeded';
 
 /** How long an online-only action waits in silence before saying it is still waiting. */
 export const ONLINE_ACTION_LIMIT_MS = 10_000;
@@ -23,6 +24,7 @@ export async function isOffline(): Promise<boolean> {
     const state = await NetInfo.fetch();
     return state.isConnected === false || state.isInternetReachable === false;
   } catch {
+    // Unknown counts as online.
     return false;
   }
 }
@@ -55,7 +57,8 @@ export async function onlineOnly<T>(
   return awaitWithNotice(work(), onWait, limitMs);
 }
 
-/** The line to show for an offline error, or null for any other error. */
+/** The line to show when trying again won't help: offline, or a Brush too old for this (KAN-682). Null for any other error. */
 export function connectionMessage(err: unknown): string | null {
+  if (isUpdateNeeded(err)) { return COPY.appUpdate.refused; }
   return err instanceof NeedsConnectionError ? COPY.connection.needed : null;
 }

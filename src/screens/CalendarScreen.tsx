@@ -52,23 +52,25 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, useFocusEffect } from '@react-navigation/native';
 import type { RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import Svg, { Path } from 'react-native-svg';
 import { Timestamp } from '@react-native-firebase/firestore';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import '@react-native-firebase/auth';
 import { useTheme } from '../theme';
 import { spacing, radius, fonts, categories as builtInCategories, fallbackCategoryColor } from '../theme/tokens';
-import { getTasksForMonth, getAchievements, getCategories, setTaskDone, getTrips } from '../services/firestore';
-import { cancelTaskReminder } from '../services/notifications';
+import { getTasksForMonth, getAchievements, getCategories, getTrips } from '../services/firestore';
+import { brushTask } from '../services/brushTask';
 import { Task, Category, MonthTasksUiState, AchievementsMap, Trip } from '../types';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { ChevronLeftIcon, ChevronRightIcon, SuitcaseIcon } from '../components/AppIcon';
-import { AchievementIcon, AchievementIconKey, buildAchievementCatalogue } from '../components/AchievementTile';
+import { AchievementIcon, buildAchievementCatalogue } from '../components/AchievementTile';
+import type { AchievementIconKey } from '../services/achievements';
+import BrushCircle from '../components/BrushCircle';
 import BrushStroke from '../components/BrushStroke';
 import CalendarRing from '../components/CalendarRing';
 import { todayISO, toDateSafe, formatDateShort } from '../utils/date';
 import { isTripPast, isPastMemorableTrip } from '../utils/contextChip';
 import { COPY } from '../constants/copy';
+import { reportHandledError } from '../services/crashlytics';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -206,26 +208,7 @@ function CalTaskRow({ task, customCategories, isLast, onToggle, isFuture }: CalT
         !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.line },
         pressed && { opacity: 0.7 },
       ]}>
-      {/* Check circle */}
-      <View
-        style={[
-          styles.checkCircle,
-          task.done
-            ? { backgroundColor: cat.color, borderColor: cat.color }
-            : { backgroundColor: 'transparent', borderColor: palette.faint },
-        ]}>
-        {task.done && (
-          <Svg width={10} height={10} viewBox="0 0 12 12" fill="none">
-            <Path
-              d="M2.5 6.5L5 9l4.5-5.5"
-              stroke={palette.onAccent}
-              strokeWidth={1.7}
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </Svg>
-        )}
-      </View>
+      <BrushCircle done={task.done} quiet={isFuture} />
 
       {/* Title with brush strikethrough when done */}
       <View style={styles.taskTitleWrap}>
@@ -433,15 +416,16 @@ export default function CalendarScreen() {
       })
       .catch(err => {
         if (cancelled) { return; }
-        console.warn(`[CalendarScreen] tasks fetch error${retryKey > 0 ? ' after retry' : ''}`, err);
+        reportHandledError(`[CalendarScreen] tasks fetch error${retryKey > 0 ? ' after retry' : ''}`, err);
         setMonthTasksState({ status: 'error', message: COPY.calendar.loadError });
       });
     return () => { cancelled = true; };
   }, [uid, displayYear, displayMonth, retryKey]));
 
   // Toggling a task doesn't refetch the whole month — apply the flip locally
-  // (setTaskDone itself persists it) so the checkbox updates immediately.
+  // (brushTask itself persists it) so the checkbox updates immediately.
   const handleToggleTask = useCallback((taskId: string, done: boolean) => {
+    const task = monthTasksState.status === 'success' ? monthTasksState.tasks.find(t => t.id === taskId) : undefined;
     // completedAt must move with `done` optimistically too (KAN-264 review
     // fix) — the redemption line reads task.completedAt to name the weekday
     // it was brushed on, so without this it wouldn't appear until the next
@@ -450,32 +434,28 @@ export default function CalendarScreen() {
       ? { status: 'success', tasks: prev.tasks.map(t => t.id === taskId ? { ...t, done, completedAt: done ? Timestamp.now() : undefined } : t) }
       : prev);
     const putBack = (err: unknown) => {
-      console.warn('[CalTaskRow] setTaskDone failed', err);
+      reportHandledError('[CalTaskRow] brush failed', err);
       setMonthTasksState(prev => prev.status === 'success'
         ? { status: 'success', tasks: prev.tasks.map(t => t.id === taskId ? { ...t, done: !done, completedAt: !done ? Timestamp.now() : undefined } : t) }
         : prev);
     };
     // KAN-580: on the phone at once; put back only if the server refuses it.
-    setTaskDone(uid, taskId, done)
+    brushTask(uid, taskId, done, { task })
       .then(({ synced }) => synced.catch(putBack), putBack);
-    // Brushing cancels any pending time reminder for this task (KAN-280).
-    if (done) {
-      cancelTaskReminder(taskId).catch(() => {});
-    }
-  }, [uid]);
+  }, [uid, monthTasksState]);
 
   // ── Custom categories — one-shot, mirrors TaskRow's resolution. Re-run on
   // focus so a category created via TaskForm's modal shows immediately.
   useFocusEffect(useCallback(() => {
     if (!uid) { return; }
-    getCategories(uid).then(setCustomCategories).catch(() => {});
+    getCategories(uid).then(setCustomCategories).catch(err => reportHandledError('[CalendarScreen] categories failed', err));
   }, [uid]));
 
   // ── Achievements map — drives milestone pips/chips. One-shot, re-run on
   // every focus so returning from Today after unlocking one shows it (KAN-218) ──
   useFocusEffect(useCallback(() => {
     if (!uid) { return; }
-    getAchievements(uid).then(setAchievementsMap).catch(err => console.warn('[CalendarScreen] achievements error', err));
+    getAchievements(uid).then(setAchievementsMap).catch(err => reportHandledError('[CalendarScreen] achievements error', err));
   }, [uid]));
 
   // ── Trips — drives the trip-range band (KAN-234). One-shot, re-run on
@@ -484,7 +464,7 @@ export default function CalendarScreen() {
   // touches dayStats/runLength/ring math.
   useFocusEffect(useCallback(() => {
     if (!uid) { return; }
-    getTrips(uid).then(setTrips).catch(err => console.warn('[CalendarScreen] trips error', err));
+    getTrips(uid).then(setTrips).catch(err => reportHandledError('[CalendarScreen] trips error', err));
   }, [uid]));
 
   // Wrapped in its own useMemo so the fallback `[]` keeps a stable identity
@@ -575,7 +555,7 @@ export default function CalendarScreen() {
   const achievementsByDay = useMemo<Record<number, { icon: AchievementIconKey; label: string }>>(() => {
     const map: Record<number, { icon: AchievementIconKey; label: string }> = {};
     for (const def of buildAchievementCatalogue()) {
-      if (def.type === 'challenge_winner') { continue; } // not part of the day-attributable V1 set
+      if (def.type === 'challenge_winner' || def.type === 'challenge_tie') { continue; } // not part of the day-attributable V1 set
       const entry = achievementsMap[def.type];
       if (!entry?.earnedAt) { continue; }
       const d = entry.earnedAt.toDate();
@@ -1308,15 +1288,6 @@ const styles = StyleSheet.create({
     alignItems:    'center',
     gap:            12,
     paddingVertical: 9,
-  },
-  checkCircle: {
-    width:          20,
-    height:         20,
-    borderRadius:   10,
-    borderWidth:    1.5,
-    alignItems:     'center',
-    justifyContent: 'center',
-    flexShrink:     0,
   },
   taskTitleWrap: {
     flex:    1,

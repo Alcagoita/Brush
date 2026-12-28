@@ -42,6 +42,7 @@ import DayLine from './DayLine';
 import DayShareButton from './DayShareButton';
 import { KeepsakeLine } from './KeepsakeLine';
 import { placeTypeLabel } from './placeTypeLabel';
+import { reportHandledError } from '../../services/crashlytics';
 
 /** How long the section, and its change into the memory, take to appear. */
 export const DAY_SECTION_FADE_MS = 1200;
@@ -173,7 +174,7 @@ export default function DaySection({
     try {
       await onAddKeepsake(title);
     } catch (err) {
-      console.warn('[DaySection] keepsake add failed', err);
+      reportHandledError('[DaySection] keepsake add failed', err);
       setDraft(current => current || title);
     }
   };

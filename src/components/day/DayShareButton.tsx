@@ -16,6 +16,7 @@ import { useToastStore } from '../../store/toastStore';
 import { shareImage } from '../../services/shareImage';
 import { ShareIcon } from '../AppIcon';
 import DayShareCard, { SHARE_CARD_WIDTH, SHARE_IMAGE_WIDTH, type DayShareCardProps } from './DayShareCard';
+import { reportHandledError } from '../../services/crashlytics';
 
 const SCALE = SHARE_IMAGE_WIDTH / SHARE_CARD_WIDTH;
 
@@ -35,7 +36,7 @@ export default function DayShareButton(props: DayShareCardProps) {
   }, []);
 
   const fail = useCallback((err: unknown) => {
-    console.warn('[DayShareButton] share failed', err);
+    reportHandledError('[DayShareButton] share failed', err);
     useToastStore.getState().showToast(COPY.dayMemory.sendFailed);
     finish();
   }, [finish]);

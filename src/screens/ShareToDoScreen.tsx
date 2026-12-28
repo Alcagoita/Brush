@@ -25,10 +25,11 @@ import { useTheme } from '../theme';
 import { spacing, radius as radii } from '../theme/tokens';
 import { ChevronLeftIcon } from '../components/AppIcon';
 import FriendPickerSheet from '../components/FriendPickerSheet';
-import { ensureCurrentDay, getUser } from '../services/firestore';
+import { ensureCurrentDay } from '../services/firestore';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { Task } from '../types';
 import { COPY } from '../constants/copy';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav   = NativeStackNavigationProp<RootStackParamList, 'ShareToDo'>;
 type Route = RouteProp<RootStackParamList, 'ShareToDo'>;
@@ -40,30 +41,24 @@ export default function ShareToDoScreen() {
   const route        = useRoute<Route>();
   const insets       = useSafeAreaInsets();
 
-  const currentAuth = getAuth().currentUser;
-  const uid         = currentAuth?.uid ?? '';
-  const displayName = currentAuth?.displayName ?? '';
+  const uid = getAuth().currentUser?.uid ?? '';
 
   const [tasks,            setTasks]            = useState<Task[]>([]);
   const [loading,          setLoading]          = useState(true);
-  const [senderUsername,   setSenderUsername]   = useState('');
   const [selectedTask,     setSelectedTask]     = useState<Task | null>(null);
   const [pickerVisible,    setPickerVisible]    = useState(false);
-
-  // Load current user's username once
-  useEffect(() => {
-    if (!uid) { return; }
-    getUser(uid).then(u => setSenderUsername(u?.username ?? ''));
-  }, [uid]);
 
   // Load every task that is currently active. An undated task stays active;
   // an explicitly dated task leaves only after its selected day passes.
   useEffect(() => {
     if (!uid) { return; }
     ensureCurrentDay(uid)
-      // KAN-646: the list carries today's brushed tasks too; only open ones are shared.
-      .then(({ tasks: activeTasks }) => setTasks(activeTasks.filter(t => !t.done)))
-      .catch(() => {})
+      // Open ones only (KAN-646: the list carries today's brushed tasks too), and
+      // KAN-650: none already with a friend or come from one, and no birthdays.
+      .then(({ tasks: activeTasks }) => setTasks(
+        activeTasks.filter(t => !t.done && !t.kind && !t.sharedWith && !t.sharedFrom),
+      ))
+      .catch(err => reportHandledError('[ShareToDoScreen] tasks failed', err))
       .finally(() => setLoading(false));
   }, [uid]);
 
@@ -143,10 +138,9 @@ export default function ShareToDoScreen() {
         <FriendPickerSheet
           visible={pickerVisible}
           onClose={() => { setPickerVisible(false); setSelectedTask(null); }}
+          onSent={taskId => setTasks(prev => prev.filter(t => t.id !== taskId))}
           task={selectedTask}
-          senderUid={uid}
-          senderName={displayName}
-          senderUsername={senderUsername}
+          uid={uid}
         />
       )}
     </View>
@@ -160,7 +154,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.page, paddingVertical: 12,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  navBtn: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  navBtn: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   title:    { fontSize: 17, fontWeight: '600', fontFamily: 'Geist-SemiBold' },
   subtitle: {
     paddingHorizontal: spacing.page, paddingTop: 16, paddingBottom: 8,

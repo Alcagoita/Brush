@@ -35,6 +35,7 @@ import {
 } from '../services/firestore';
 import { COPY } from '../constants/copy';
 import { connectionMessage, onlineOnly } from '../services/connection';
+import { reportHandledError } from '../services/crashlytics';
 
 interface Props {
   onComplete: () => void;
@@ -94,6 +95,7 @@ export default function UsernameSetupScreen({ onComplete }: Props) {
       }
       onComplete();
     } catch (err) {
+      reportHandledError('[UsernameSetupScreen] save failed', err);
       setSubmitError(connectionMessage(err) ?? COPY.usernameSetup.errorGeneric);
     } finally {
       setSubmitting(false);

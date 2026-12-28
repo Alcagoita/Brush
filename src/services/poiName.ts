@@ -34,7 +34,7 @@ export function setPlaceNameChoices(next: PlaceNameChoices): void {
 
 export function parsePlaceNames(value: unknown): Record<string, string> {
   if (typeof value === 'string') {
-    try { return parsePlaceNames(JSON.parse(value)); } catch { return {}; }
+    try { return parsePlaceNames(JSON.parse(value)); } catch { /* not JSON: no names */ return {}; }
   }
   if (!value || typeof value !== 'object' || Array.isArray(value)) return {};
   return Object.fromEntries(Object.entries(value).filter(([code, name]) =>

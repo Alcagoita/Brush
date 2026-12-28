@@ -17,6 +17,7 @@
 
 import * as SQLite from 'expo-sqlite';
 import type { CalendarEventItem } from './calendar';
+import { reportHandledError } from './crashlytics';
 
 // ─── Signal detection (pure, unit-testable) ────────────────────────────────────
 
@@ -140,7 +141,7 @@ export function isSignalDismissed(signalId: string): boolean {
     );
     return rows.length > 0;
   } catch (err) {
-    console.warn('[tripSuggestions] isSignalDismissed failed', err);
+    reportHandledError('[tripSuggestions] isSignalDismissed failed', err);
     return false;
   }
 }
@@ -156,7 +157,7 @@ export function getDismissedSignalIds(): ReadonlySet<string> {
     );
     return new Set(rows.map(r => r.signal_id));
   } catch (err) {
-    console.warn('[tripSuggestions] getDismissedSignalIds failed', err);
+    reportHandledError('[tripSuggestions] getDismissedSignalIds failed', err);
     return new Set();
   }
 }
@@ -169,7 +170,7 @@ export function dismissSignal(signalId: string): void {
       [signalId],
     );
   } catch (err) {
-    console.warn('[tripSuggestions] dismissSignal failed', err);
+    reportHandledError('[tripSuggestions] dismissSignal failed', err);
   }
 }
 

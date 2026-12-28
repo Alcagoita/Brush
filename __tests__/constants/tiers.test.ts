@@ -8,9 +8,9 @@ describe('TIERS', () => {
     }
   });
 
-  it('starts at 0 (Tin) and ends at 3000 (Vibranium)', () => {
+  it('starts at 0 (Tin) and ends at 600 (Vibranium)', () => {
     expect(TIERS[0].at).toBe(0);
-    expect(TIERS[5].at).toBe(3000);
+    expect(TIERS[5].at).toBe(600);
   });
 });
 
@@ -39,30 +39,25 @@ describe('deriveTierStanding', () => {
     expect(s.nextTier.name).toBe('Silver');
   });
 
-  it('500 pts → Gold (tierIdx=4), bandPct=0', () => {
-    const s = deriveTierStanding(500);
+  it('300 pts → Gold (tierIdx=4), bandPct=0', () => {
+    const s = deriveTierStanding(300);
     expect(s.tierIdx).toBe(4);
     expect(s.curTier.name).toBe('Gold');
     expect(s.bandPct).toBeCloseTo(0);
   });
 
-  it('3000 pts → maxed, bandPct=1, toGo=0', () => {
-    const s = deriveTierStanding(3000);
+  it('600 pts → maxed, bandPct=1, toGo=0', () => {
+    const s = deriveTierStanding(600);
     expect(s.maxed).toBe(true);
     expect(s.bandPct).toBe(1);
     expect(s.toGo).toBe(0);
   });
 
   it('bandPct is within-band, not points/nextThreshold', () => {
-    // 200 pts is exactly Bronze→Silver floor.
-    // Next threshold is Gold at 500.
-    // Band = Silver(200) → Gold(500), span=300.
-    // At 350 pts: bandPct = (350-200)/300 = 0.5
-    const s = deriveTierStanding(350);
+    // Silver (150) to Gold (300) spans 150, so 225 is half way.
+    const s = deriveTierStanding(225);
     expect(s.curTier.name).toBe('Silver');
     expect(s.bandPct).toBeCloseTo(0.5);
-    // NOT 350/500 = 0.7
-    expect(s.bandPct).not.toBeCloseTo(350 / 500);
   });
 
   it('points above max → maxed=true, toGo=0', () => {

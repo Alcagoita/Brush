@@ -28,6 +28,7 @@ import { groupTripsByYear, type TripYearGroup } from './useWhereWeveBeen';
 import { isTripPast, isPastMemorableTrip } from '../utils/contextChip';
 import { todayISO } from '../utils/date';
 import type { Outing, Task, Trip } from '../types';
+import { reportHandledError } from '../services/crashlytics';
 
 export interface PlacesState {
   loading: boolean;
@@ -101,15 +102,15 @@ export function usePlaces(): PlacesState {
       const [taughtRes, tripsRes, outingsRes, outingTasksRes, tripTasksRes] =
         results.map((r, i) => (skip[i] ? { status: 'rejected' as const, reason: null } : r)) as typeof results;
       if (taughtRes.status === 'fulfilled') { setTaught(taughtRes.value); }
-      else if (warn) { console.warn('[usePlaces] taught places load failed', taughtRes.reason); }
+      else if (warn) { reportHandledError('[usePlaces] taught places load failed', taughtRes.reason); }
       if (tripsRes.status === 'fulfilled') { setTrips(tripsRes.value); }
-      else if (warn) { console.warn('[usePlaces] trips load failed', tripsRes.reason); }
+      else if (warn) { reportHandledError('[usePlaces] trips load failed', tripsRes.reason); }
       if (outingsRes.status === 'fulfilled') { setOutings(outingsRes.value.filter(o => !forgotten.current.has(o.id))); }
-      else if (warn) { console.warn('[usePlaces] days load failed', outingsRes.reason); }
+      else if (warn) { reportHandledError('[usePlaces] days load failed', outingsRes.reason); }
       if (outingTasksRes.status === 'fulfilled') { setOutingTasks(outingTasksRes.value); }
-      else if (warn) { console.warn('[usePlaces] day lines load failed', outingTasksRes.reason); }
+      else if (warn) { reportHandledError('[usePlaces] day lines load failed', outingTasksRes.reason); }
       if (tripTasksRes.status === 'fulfilled') { setAllTripTasks(tripTasksRes.value); }
-      else if (warn) { console.warn('[usePlaces] trip things load failed', tripTasksRes.reason); }
+      else if (warn) { reportHandledError('[usePlaces] trip things load failed', tripTasksRes.reason); }
     };
     // KAN-583: the first open shows the phone's copy at once; the server's answer follows.
     // Only the newest refresh may write, and a collection the server answered keeps it.
@@ -120,7 +121,7 @@ export function usePlaces(): PlacesState {
         if (uidRef.current !== uid || mine !== refreshGenRef.current) { return; }
         apply(phone, false, answered ?? []);
         setLoading(false);
-      }).catch(() => {});
+      }).catch(err => reportHandledError('[usePlaces] saved places read failed', err));
     }
     const server = await read(false);
     answered = server.map(r => r.status === 'fulfilled');
@@ -186,35 +187,35 @@ export function usePlaces(): PlacesState {
     // while offline even though the mutation is queued in the local cache and
     // will replay on reconnect — rolling back would make the row vanish ~1s
     // after it appeared. A later focus refetch reconciles with the cached doc.
-    addTaughtPlace(uid, { poiType, name }).catch(err => console.warn('[usePlaces] addPlace queued/failed', err));
+    addTaughtPlace(uid, { poiType, name }).catch(err => reportHandledError('[usePlaces] addPlace queued/failed', err));
   }, [uid]);
 
   const removePlace = useCallback((id: string) => {
     if (!uid) { return; }
     setTaught(prev => prev.filter(p => p.id !== id)); // local first
-    removeTaughtPlace(uid, id).catch(err => console.warn('[usePlaces] removePlace failed', err));
+    removeTaughtPlace(uid, id).catch(err => reportHandledError('[usePlaces] removePlace failed', err));
   }, [uid]);
 
   const forgetTrip = useCallback((trip: Trip) => {
     if (!uid) { return; }
     setTrips(prev => prev.filter(t => t.id !== trip.id)); // local first
-    forgetTripAction(uid, trip).catch(err => console.warn('[usePlaces] forgetTrip failed', err));
+    forgetTripAction(uid, trip).catch(err => reportHandledError('[usePlaces] forgetTrip failed', err));
   }, [uid]);
 
   const forgetDay = useCallback((outing: Outing) => {
     if (!uid) { return; }
     forgotten.current.add(outing.id);
     setOutings(prev => prev.filter(o => o.id !== outing.id)); // local first
-    forgetOutingDoc(uid, outing.id).catch(err => console.warn('[usePlaces] forgetDay failed', err));
+    forgetOutingDoc(uid, outing.id).catch(err => reportHandledError('[usePlaces] forgetDay failed', err));
     // Its morning notification goes with it (KAN-530).
-    cancelDayMorning(outing.id).catch(err => console.warn('[usePlaces] cancel morning failed', err));
+    cancelDayMorning(outing.id).catch(err => reportHandledError('[usePlaces] cancel morning failed', err));
   }, [uid]);
 
   const refreshTrip = useCallback((trip: Trip) => {
     if (!uid) { return; }
     setRefreshingTripId(trip.id);
     retryTripAreaDownload(uid, trip)
-      .catch(err => console.warn('[usePlaces] refreshTrip failed', err))
+      .catch(err => reportHandledError('[usePlaces] refreshTrip failed', err))
       .finally(() => { if (uidRef.current === uid) { setRefreshingTripId(null); } });
   }, [uid]);
 

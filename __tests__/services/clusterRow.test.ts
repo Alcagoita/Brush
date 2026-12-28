@@ -55,7 +55,7 @@ describe('resolveClusterRow — when anything shows', () => {
     expect(resolveClusterRow(base({ nearbyReady: false }))).toEqual(NOTHING);
   });
 
-  it.each(['mall', 'unset', 'locating', 'unavailable'] as const)('shows nothing in the %s state', lantern => {
+  it.each(['mall', 'locating', 'unavailable'] as const)('shows nothing in the %s state', lantern => {
     expect(resolveClusterRow(base({ lantern }))).toEqual(NOTHING);
   });
 

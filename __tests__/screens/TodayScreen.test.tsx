@@ -22,7 +22,6 @@ const mockGetUser              = jest.fn();
 const mockGetUserPreferences   = jest.fn();
 const mockGetPoiPreferencesMap = jest.fn();
 const mockGetTotalPoints       = jest.fn();
-const mockGetInboxUnreadCount  = jest.fn();
 const mockGetTrips             = jest.fn();
 const mockGetMallSnapshot      = jest.fn();
 const mockSetTaskDone          = jest.fn();
@@ -37,8 +36,8 @@ jest.mock('../../src/services/highAccuracy', () => ({
 }));
 jest.mock('../../src/hooks/useHighAccuracyUpkeep', () => ({ useHighAccuracyUpkeep: jest.fn() }));
 
-jest.mock('../../src/services/sharing', () => ({
-  getIncomingSharedTasks: jest.fn().mockResolvedValue([]),
+jest.mock('../../src/services/friends', () => ({
+  getRequests: jest.fn().mockResolvedValue([]),
 }));
 
 jest.mock('../../src/services/firestore', () => ({
@@ -52,7 +51,6 @@ jest.mock('../../src/services/firestore', () => ({
   getUserPreferences:   (...args: unknown[]) => mockGetUserPreferences(...args),
   getPoiPreferencesMap: (...args: unknown[]) => mockGetPoiPreferencesMap(...args),
   getTotalPoints:       (...args: unknown[]) => mockGetTotalPoints(...args),
-  getInboxUnreadCount:  (...args: unknown[]) => mockGetInboxUnreadCount(...args),
   getTrips:             (...args: unknown[]) => mockGetTrips(...args),
   setTaskDone:          (...args: unknown[]) => mockSetTaskDone(...args),
   // useFavouritePlaces (inside the real useTodayScreen hook) reads them on mount.
@@ -103,16 +101,22 @@ jest.mock('../../src/hooks/useOffGridWelcomeBack', () => ({
 jest.mock('../../src/services/home', () => ({
   setHomeLocation: jest.fn(),
   distanceFromHome: jest.fn(() => null),
+  useHome: () => undefined,
 }));
 
-jest.mock('../../src/services/rewardFunctions', () => ({
-  awardOnboardingBonus: jest.fn().mockResolvedValue(undefined),
+jest.mock('../../src/services/locationAccess', () => ({
+  checkLocationAllowed: jest.fn().mockResolvedValue(true),
+  useLocationAccess: () => ({ allowed: true, permitted: true, asking: false }),
+  turnOnLocation: jest.fn(),
 }));
 
 // KAN-280 — useTaskCompletion (used by the real useTodayScreen hook rendered
 // here) cancels a task's reminder on brush.
 jest.mock('../../src/services/notifications', () => ({
   cancelTaskReminder: jest.fn().mockResolvedValue(undefined),
+  notificationsAllowed: jest.fn().mockResolvedValue(true),
+  notificationsRefused: () => false,
+  useNotificationPermission: () => ({ allowed: true, refused: false }),
 }));
 
 // ─── Auth mock ────────────────────────────────────────────────────────────────
@@ -238,7 +242,7 @@ jest.mock('../../src/components/TaskRow', () => {
 jest.mock('../../src/components/NearbyCard',       () => () => null);
 jest.mock('../../src/components/Header',           () => () => null);
 jest.mock('../../src/components/Lantern',          () => () => null);
-jest.mock('../../src/hooks/useLanternState', () => ({ useLanternState: () => ({ kind: 'unset' }) }));
+jest.mock('../../src/hooks/useLanternState', () => ({ useLanternState: () => ({ kind: 'locating' }) }));
 jest.mock('../../src/components/ScrRotatingNudge', () => ({ __esModule: true, default: () => null }));
 jest.mock('../../src/components/NewTaskSheet', () => {
   const { forwardRef } = require('react');
@@ -257,7 +261,6 @@ const mockSetTrackingAccuracy = jest.fn();
 jest.mock('../../src/services/geolocation', () => ({
   setTrackingKeptInBackground: jest.fn(),
   pauseTrackingOffScreen: jest.fn(),
-  requestLocationPermission: jest.fn().mockResolvedValue('granted'),
   getPositionLowAccuracy:    jest.fn().mockResolvedValue({ lat: 0, lng: 0 }),
   LocationContext:           {},
   setTrackingAccuracy:       (...args: unknown[]) => mockSetTrackingAccuracy(...args),
@@ -302,6 +305,7 @@ jest.mock('../../src/services/proximity', () => ({
   clearFirstPlacesState:      jest.fn(),
   setLeisurePlacesListener:      jest.fn(),
   updateNotifNearbyEnabled:      jest.fn(),
+  updateNotificationsAllowed:    jest.fn(),
   updateExitPromptPref:          jest.fn(),
   setFavouritePlaces:            jest.fn(),
   setActiveTrips:                jest.fn(),
@@ -331,7 +335,6 @@ function setupFirestoreMocks(tasks: object[]) {
   mockGetUserPreferences.mockResolvedValue({});
   mockGetPoiPreferencesMap.mockResolvedValue({});
   mockGetTotalPoints.mockResolvedValue(tasks.length);
-  mockGetInboxUnreadCount.mockResolvedValue(0);
   mockGetTrips.mockResolvedValue([]);
   mockGetMallSnapshot.mockResolvedValue(null);
   mockSetTaskDone.mockResolvedValue({ synced: Promise.resolve() });
@@ -495,7 +498,6 @@ describe('KAN-57 / KAN-58 — TasksUiState error branch & retry', () => {
     mockGetUserPreferences.mockResolvedValue({});
     mockGetPoiPreferencesMap.mockResolvedValue({});
     mockGetTotalPoints.mockResolvedValue(0);
-    mockGetInboxUnreadCount.mockResolvedValue(0);
     mockGetTrips.mockResolvedValue([]);
     mockGetMallSnapshot.mockResolvedValue(null);
   }
@@ -585,7 +587,6 @@ describe('KAN-139 — empty state body', () => {
     mockGetUserPreferences.mockResolvedValue({});
     mockGetPoiPreferencesMap.mockResolvedValue({});
     mockGetTotalPoints.mockResolvedValue(0);
-    mockGetInboxUnreadCount.mockResolvedValue(0);
     mockGetTrips.mockResolvedValue([]);
     mockGetMallSnapshot.mockResolvedValue(null);
 

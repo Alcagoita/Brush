@@ -18,6 +18,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated } from 'react-native';
 import type { StyleProp, TextStyle } from 'react-native';
+import { reportHandledError } from '../services/crashlytics';
 
 interface Props {
   examples: string[];
@@ -43,7 +44,7 @@ export default function RotatingTitlePlaceholder({
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled()
       .then(setReduceMotion)
-      .catch(() => {});
+      .catch(err => reportHandledError('[RotatingTitlePlaceholder] reduce motion check failed', err));
   }, []);
 
   useEffect(() => {

@@ -13,6 +13,7 @@
 
 import { useSyncExternalStore } from 'react';
 import * as Battery from 'expo-battery';
+import { reportHandledError } from './crashlytics';
 
 /** Battery level below which the saver starts. 0.20 = 20%. */
 export const LOW_BATTERY_THRESHOLD = 0.20;
@@ -62,7 +63,7 @@ export async function refreshBatterySaver(): Promise<boolean> {
     // Re-read the switch: it may have been turned off while we were asking.
     setActive(shouldSaveBattery(power, _enabled));
   } catch (err) {
-    console.warn('[battery] power state read failed', err);
+    reportHandledError('[battery] power state read failed', err);
   }
   return _active;
 }
@@ -82,7 +83,7 @@ export async function isBatteryLow(): Promise<boolean> {
   try {
     return shouldSaveBattery(await Battery.getPowerStateAsync(), true);
   } catch (err) {
-    console.warn('[battery] power state read failed', err);
+    reportHandledError('[battery] power state read failed', err);
     return false;
   }
 }

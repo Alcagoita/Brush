@@ -5,6 +5,7 @@
  * pickers import this file only, so it stays free of location and network.
  */
 import * as SQLite from 'expo-sqlite';
+import { reportHandledError } from './crashlytics';
 
 export interface TypeOrder {
   food_cuisine: readonly string[];
@@ -19,7 +20,7 @@ export const DEFAULT_TYPE_ORDER: TypeOrder = {
   ],
   store_kind: [
     'clothing', 'electronics', 'hardware', 'furniture', 'jewelry', 'shoes', 'home', 'eyewear_and_optician',
-    'beauty', 'phone', 'sports', 'books', 'pet', 'wine_and_spirits', 'bicycle', 'toys', 'gift',
+    'beauty', 'phone', 'sports', 'books', 'music_and_dvd', 'pet', 'wine_and_spirits', 'bicycle', 'toys', 'gift',
     'cards_and_stationery', 'discount_store', 'household_supplies', 'coffee_supplies', 'club_store',
   ],
 };
@@ -47,7 +48,8 @@ export function readHeldTypeOrder(): HeldOrder | null {
     const row = getDb().getFirstSync<{ json: string }>('SELECT json FROM type_order WHERE id = 1');
     const held = row ? JSON.parse(row.json) as HeldOrder : null;
     return held && Array.isArray(held.food_cuisine) && Array.isArray(held.store_kind) ? held : null;
-  } catch {
+  } catch (err) {
+    reportHandledError('[typeOrder] read failed', err);
     return null;
   }
 }

@@ -360,7 +360,7 @@ exports[`keeps the planned trip card unchanged 1`] = `
           ]
         }
       >
-        Edit dates
+        Change the dates
       </Text>
     </View>
     <Text
@@ -378,7 +378,7 @@ exports[`keeps the planned trip card unchanged 1`] = `
       ·
     </Text>
     <View
-      accessibilityLabel="Learn a bigger area around Faro"
+      accessibilityLabel="Change area size for Faro"
       accessibilityRole="button"
       accessibilityState={
         {
@@ -432,7 +432,7 @@ exports[`keeps the planned trip card unchanged 1`] = `
           ]
         }
       >
-        Edit area size
+        Change area size
       </Text>
     </View>
   </View>

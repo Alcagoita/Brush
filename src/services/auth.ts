@@ -10,11 +10,12 @@ import {
 import { GoogleAuthProvider, OAuthProvider } from '@react-native-firebase/auth';
 import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import { appleAuth } from '@invertase/react-native-apple-authentication';
-import { GOOGLE_OAUTH_WEB_CLIENT_ID } from '../config/oauthClient';
+import { getApp } from '@react-native-firebase/app';
+import { googleWebClientId } from '../config/oauthClient';
 
 // Scopes added in KAN-84: tasks.readonly and calendar.readonly for the import connectors.
 GoogleSignin.configure({
-  webClientId: GOOGLE_OAUTH_WEB_CLIENT_ID,
+  webClientId: googleWebClientId(getApp().options?.projectId),
   scopes: [
     'https://www.googleapis.com/auth/tasks.readonly',
     'https://www.googleapis.com/auth/calendar.readonly',
@@ -44,6 +45,10 @@ export async function logout(): Promise<void> {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
   const { resetProximityState } = require('./proximity') as typeof import('./proximity');
   resetProximityState();
+  // A happy line can name a distance or a food: it goes with the account (KAN-684).
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { hideMoment } = require('./moments') as typeof import('./moments');
+  hideMoment();
   await firebaseSignOut(getAuth());
 }
 

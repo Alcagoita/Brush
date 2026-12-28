@@ -63,7 +63,7 @@ jest.mock('../../src/native/WearNotificationModule', () => null);
 const mockToday = jest.fn(() => '2026-06-27');
 jest.mock('../../src/utils/date', () => ({ todayISO: () => mockToday() }));
 
-import { runProximitySearch, resetProximityState, updateNotifNearbyEnabled } from '../../src/services/proximity';
+import { runProximitySearch, resetProximityState, updateNotifNearbyEnabled, updateNotificationsAllowed } from '../../src/services/proximity';
 import { loadToldAlerts, saveToldAlerts } from '../../src/services/proximitySnapshot';
 import type { Task } from '../../src/types';
 
@@ -108,6 +108,7 @@ describe('the nearby alert (KAN-625)', () => {
     resetProximityState();
     mockToday.mockReturnValue('2026-06-27');
     updateNotifNearbyEnabled(true);
+    updateNotificationsAllowed(true);
     hour = jest.spyOn(Date.prototype, 'getHours').mockReturnValue(12);
     mockGetCurrentPositionAsync.mockResolvedValue({
       coords: { latitude: 38.7, longitude: -9.1, accuracy: 20 },
@@ -131,7 +132,7 @@ describe('the nearby alert (KAN-625)', () => {
     await tick([chemist, task('p2', 'pharmacy')], { pharmacy: [place('pharm', 30), place('other', 70)] });
 
     expect(shown()).toEqual([
-      { id: 'nearby-places', title: "You're near a Pharmacy", body: 'You have 2 things to brush away.' },
+      { id: 'nearby-places', title: "You're near a pharmacy", body: 'You have 2 things to brush away.' },
     ]);
   });
 
@@ -139,13 +140,13 @@ describe('the nearby alert (KAN-625)', () => {
     await tick([food, task('r2', 'restaurant')], { restaurant: [place('rest', 20)] });
 
     expect(shown()).toHaveLength(1);
-    expect(shown()[0].title).toBe("You're near a Restaurant");
+    expect(shown()[0].title).toBe("You're near a restaurant");
   });
 
   it('leaves out a place further than the orange cards reach', async () => {
     await tick([food, chemist], { restaurant: [place('rest', 20)], pharmacy: [place('pharm', 150)] });
 
-    expect(shown()[0].title).toBe("You're near a Restaurant");
+    expect(shown()[0].title).toBe("You're near a restaurant");
     expect(mockMarkAll).toHaveBeenCalledWith('uid-1', ['r'], '2026-06-27');
   });
 
@@ -154,7 +155,7 @@ describe('the nearby alert (KAN-625)', () => {
     await tick([food, chemist], bothNear);
 
     expect(shown().map(n => [n.id, n.title])).toEqual([
-      ['nearby-places', "You're near a Restaurant"],
+      ['nearby-places', "You're near a restaurant"],
       ['nearby-places', "You're close to 2 places"],
     ]);
   });
@@ -172,7 +173,7 @@ describe('the nearby alert (KAN-625)', () => {
       pharmacy: [{ ...place('row-2', 20), name: 'Corner Shop' }],
     });
 
-    expect(shown()[0].title).toBe("You're near a Restaurant");
+    expect(shown()[0].title).toBe("You're near a restaurant");
   });
 
   it('alerts a card held back by quiet hours once they end', async () => {
@@ -181,7 +182,7 @@ describe('the nearby alert (KAN-625)', () => {
     hour.mockReturnValue(8);
     await tick([food, chemist], { pharmacy: [place('pharm', 60)] });
 
-    expect(shown().map(n => n.title)).toEqual(["You're near a Pharmacy"]);
+    expect(shown().map(n => n.title)).toEqual(["You're near a pharmacy"]);
   });
 
   // ── KAN-648: one alert per place ───────────────────────────────────────────
@@ -291,7 +292,7 @@ describe('the nearby alert (KAN-625)', () => {
 
     expect(doneButton()).toEqual([undefined, 'exit_mark_done']);
     const [last] = mockDisplayNotification.mock.calls.at(-1);
-    expect(last.title).toBe("You're near a Pharmacy");
+    expect(last.title).toBe("You're near a pharmacy");
     expect(last.body).toBe('Task p');
     expect(last.data).toEqual({ screen: 'Today', taskId: 'p', uid: 'uid-1' });
   });
@@ -320,5 +321,16 @@ describe('the nearby alert (KAN-625)', () => {
 
     expect(shown()).toHaveLength(0);
     expect(mockMarkAll).not.toHaveBeenCalled();
+  });
+
+  it('counts nothing as told while the phone blocks notifications (KAN-656)', async () => {
+    updateNotificationsAllowed(false);
+    await tick([food, chemist], bothNear);
+    expect(shown()).toHaveLength(0);
+    expect(mockMarkAll).not.toHaveBeenCalled();
+
+    updateNotificationsAllowed(true);
+    await tick([food, chemist], bothNear);
+    expect(shown()).toHaveLength(1);
   });
 });

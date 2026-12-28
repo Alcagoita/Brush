@@ -23,7 +23,6 @@ import SocialHubScreen from '../screens/SocialHubScreen';
 import ShareToDoScreen from '../screens/ShareToDoScreen';
 import CreateChallengeScreen from '../screens/CreateChallengeScreen';
 import ChallengeDetailScreen from '../screens/ChallengeDetailScreen';
-import ContactSuggestionsScreen from '../screens/ContactSuggestionsScreen';
 import CompareAchievementsScreen from '../screens/CompareAchievementsScreen';
 import ShareReceiveScreen from '../screens/ShareReceiveScreen';
 import SettingsScreen from '../screens/SettingsScreen';
@@ -55,9 +54,9 @@ export type RootStackParamList = {
   PointsHistory: undefined;
   /** Public profile card opened via brushaway.app/u/{username} deep link (KAN-97). */
   PublicProfile: { username: string };
-  /** Shared-task inbox — receive, accept and decline (KAN-87). */
+  /** Notifications — invites and tasks from friends (KAN-87, KAN-650). */
   SharedTaskInbox: undefined;
-  /** Friends & Social hub — activity feed + following list (KAN-100). */
+  /** Friends & Social hub — find, add and see friends (KAN-100, KAN-650). */
   SocialHub: undefined;
   /** Task picker + friend picker for sharing a to-do (KAN-101). */
   ShareToDo: { taskId?: string } | undefined;
@@ -65,8 +64,6 @@ export type RootStackParamList = {
   CreateChallenge: undefined;
   /** Live challenge detail with leaderboard (KAN-103). */
   ChallengeDetail: { challengeId: string };
-  /** Phone contacts friend suggestions (KAN-99). */
-  ContactSuggestions: undefined;
   /** Side-by-side achievement and stats comparison with a friend (KAN-105). */
   CompareAchievements: { friendUid: string; friendUsername: string };
   /** Android Share Intent receiver — confirmation / failure form (KAN-90). */
@@ -134,7 +131,6 @@ export default function AppNavigator() {
       <Stack.Screen name="ShareToDo"        component={ShareToDoScreen} />
       <Stack.Screen name="CreateChallenge" component={CreateChallengeScreen} />
       <Stack.Screen name="ChallengeDetail"     component={ChallengeDetailScreen} />
-      <Stack.Screen name="ContactSuggestions"   component={ContactSuggestionsScreen} />
       <Stack.Screen name="CompareAchievements"  component={CompareAchievementsScreen} />
       <Stack.Screen
         name="ShareReceive"

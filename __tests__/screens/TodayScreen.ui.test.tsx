@@ -48,12 +48,11 @@ const DEFAULT_HOOK_RETURN = {
   nearbyCount:             0,
   totalPoints:             0,
   inboxCount:              0,
-  sharedInbox:             [],
+  requests:                [],
   trips:                   [],
   firstSession:            { known: true, isFirstSession: false, user: null },
-  socialUnreadCount:       0,
   handleToggle:            mockHandleToggle,
-  permissionGranted:       false,
+  permissionGranted:       true,
   errandBundle:            null,
   errandBundleLeisure:     null,
   dismissErrandBundle:     jest.fn(),
@@ -68,15 +67,22 @@ jest.mock('../../src/services/highAccuracy', () => ({
   restoreHighAccuracyWindow: jest.fn(),
   resetHighAccuracyWindow: jest.fn(),
 }));
+// KAN-656 — the row's own conditions are tested with its hook.
+let mockNotificationRow: { accept: jest.Mock; decline: jest.Mock } | null = null;
+let mockLocationRow: { turnOn: jest.Mock; hide: jest.Mock } | null = null;
+let mockAskHome = false;
+const mockDeclineHome = jest.fn();
+jest.mock('../../src/hooks/useHomeQuestion', () => ({ useHomeQuestion: () => ({ ask: mockAskHome, decline: mockDeclineHome }) }));
+jest.mock('../../src/hooks/useLocationRow', () => ({ useLocationRow: () => ({ row: mockLocationRow, off: false }) }));
+jest.mock('../../src/hooks/useNotificationRow', () => ({
+  useNotificationRow: () => ({ row: mockNotificationRow, off: false }),
+}));
+jest.mock('../../src/services/locationAccess', () => ({ askLocationAfterTask: jest.fn().mockResolvedValue(true) }));
 jest.mock('../../src/hooks/useTripTaskCleanup', () => ({ useTripTaskCleanup: jest.fn() }));
 jest.mock('../../src/hooks/useHighAccuracyUpkeep', () => ({ useHighAccuracyUpkeep: jest.fn() }));
 
 jest.mock('../../src/hooks/useTodayScreen', () => ({
   useTodayScreen: () => mockHookReturn,
-}));
-
-jest.mock('../../src/services/sharing', () => ({
-  subscribeToIncomingSharedTasks: jest.fn(() => jest.fn()),
 }));
 
 let mockHookReturn: any = { ...DEFAULT_HOOK_RETURN };
@@ -150,7 +156,8 @@ jest.mock('../../src/components/Header',                () => () => null);
 // KAN-415 AC 7 records what the Lantern is given.
 const mockLanternProps: Record<string, unknown>[] = [];
 jest.mock('../../src/components/Lantern', () => (props: Record<string, unknown>) => { mockLanternProps.push(props); return null; });
-let mockLanternState: Record<string, unknown> = { kind: 'unset' };
+let mockAreaNotice: string | null = null;
+let mockLanternState: Record<string, unknown> = { kind: 'locating' };
 jest.mock('../../src/hooks/useLanternState', () => ({ useLanternState: () => mockLanternState }));
 // KAN-508 — the first-days hint, driven per test.
 const mockOnLanternTap = jest.fn();
@@ -169,7 +176,7 @@ jest.mock('../../src/services/analytics', () => ({ logTap: (...args: unknown[]) 
 // Same reason as the line above: this hook reads proximity.ts, which pulls
 // notifee into a graph this UI test deliberately keeps lean (KAN-349).
 jest.mock('../../src/hooks/useAreaCoverageNotice', () => ({
-  useAreaCoverageNotice: () => ({ notice: null, recheck: jest.fn() }),
+  useAreaCoverageNotice: () => ({ notice: mockAreaNotice, recheck: jest.fn() }),
 }));
 jest.mock('../../src/components/NearbyCard', () => {
   const { createElement } = require('react');
@@ -219,6 +226,10 @@ jest.mock('../../src/components/TaskRow', () => {
 });
 
 jest.mock('../../src/components/AppIcon', () => ({
+  BellIcon:         () => null,
+  CloseIcon:        () => null,
+  PinIcon:        () => null,
+  RefreshIcon:      () => null,
   ChevronRightIcon: () => null,
   NavigateIcon:     () => null,
   PlusIcon:         () => null,
@@ -234,6 +245,7 @@ jest.mock('../../src/services/habitatCache', () => ({
 
 // ─── Import (after mocks) ─────────────────────────────────────────────────────
 
+import { dismissDialog, getCurrentDialog } from '../../src/services/dialog';
 import TodayScreen from '../../src/screens/TodayScreen';
 import { useNewTaskSheetStore } from '../../src/store/newTaskSheetStore';
 
@@ -245,8 +257,80 @@ beforeEach(() => {
   mockRefreshProximity.mockResolvedValue(true);
   mockHookReturn = { ...DEFAULT_HOOK_RETURN };
   mockOutingDay = EMPTY_DAY;
-  mockLanternState = { kind: 'unset' };
+  mockLanternState = { kind: 'locating' };
   mockHintShow = false;
+  mockNotificationRow = null;
+  mockAskHome = false;
+  mockAreaNotice = null;
+});
+
+describe('TodayScreen UI — KAN-656 the notifications row', () => {
+  beforeEach(() => {
+    mockHookReturn = {
+      ...DEFAULT_HOOK_RETURN,
+      isLoading: false,
+      tasks: [{
+        id: 'task-1', title: 'Buy milk', category: 'errands', poi: 'supermarket',
+        done: false, date: '2026-06-01', createdAt: { toDate: () => new Date() } as any,
+      }],
+      totalTasks: 1,
+    };
+  });
+
+  it('is absent when there is nothing to ask', () => {
+    render(<TodayScreen />);
+    expect(screen.queryByTestId('notification-row')).toBeNull();
+  });
+
+  it('asks on tap, and × says no', () => {
+    mockNotificationRow = { accept: jest.fn(), decline: jest.fn() };
+    render(<TodayScreen />);
+    expect(screen.getByText("Shall I tell you when you're near?")).toBeTruthy();
+    fireEvent.press(screen.getByTestId('notification-row'));
+    expect(mockNotificationRow.accept).toHaveBeenCalledTimes(1);
+    expect(mockNotificationRow.decline).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByTestId('notification-row-dismiss'));
+    expect(mockNotificationRow.decline).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TodayScreen UI — KAN-678 "Where\'s home?" in the Lantern', () => {
+  const lantern = () => mockLanternProps[mockLanternProps.length - 1] as { onAskHome?: () => void };
+  beforeEach(() => {
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false };
+    mockLanternState = { kind: 'outside', cityName: 'Porto' };
+    mockAskHome = true;
+    while (getCurrentDialog()) { dismissDialog(); }
+  });
+
+  it('explains it in a pop-up: yes opens the address search, no is for good', () => {
+    render(<TodayScreen />);
+    act(() => { lantern().onAskHome!(); lantern().onAskHome!(); });
+    const [yes, no] = getCurrentDialog()!.actions;
+    expect([yes.label, no.label]).toEqual(['Add home', 'No need']);
+    yes.onPress!();
+    expect(mockNavigate).toHaveBeenCalledWith('HomeAddress');
+    expect(mockDeclineHome).not.toHaveBeenCalled();
+    no.onPress!();
+    expect(mockDeclineHome).toHaveBeenCalledTimes(1);
+    // A double tap opened one pop-up.
+    dismissDialog();
+    expect(getCurrentDialog()).toBeNull();
+  });
+
+  it.each<[string, () => void]>([
+    ['once answered', () => { mockAskHome = false; }],
+    ['in a centre', () => { mockLanternState = { kind: 'mall', name: 'Colombo' }; }],
+    ['while looking for the user', () => { mockLanternState = { kind: 'locating' }; }],
+    ['over what the app owes about this area', () => { mockAreaNotice = 'nearestOnly'; }],
+    ['over a favourite close by', () => { mockCalls = { favourite: { poiType: 'cafe', name: 'Starbucks', key: 'k' } }; }],
+  ])('does not ask %s', (_when, set) => {
+    const before = mockCalls;
+    set();
+    render(<TodayScreen />);
+    expect(lantern().onAskHome).toBeUndefined();
+    mockCalls = before;
+  });
 });
 
 describe('TodayScreen UI — KAN-60 success state', () => {
@@ -336,7 +420,7 @@ describe('TodayScreen UI — KAN-300 list header', () => {
 
   it('renames the list and removes the inline done/total count', () => {
     render(<TodayScreen />);
-    expect(screen.getByText('WHAT I NEED')).toBeTruthy();
+    expect(screen.getByText('What you need')).toBeTruthy();
     expect(screen.queryByText('0/1')).toBeNull();
   });
 
@@ -545,9 +629,9 @@ describe('TodayScreen UI — KAN-530 the days before', () => {
 });
 
 describe('TodayScreen UI — KAN-505 a friend brushed a to-do your way', () => {
-  const shared = (id: string, sentBy: string, name: string, ms: number) => ({
-    id, taskId: id, title: `Task ${id}`, category: 'errands', sentBy, sentByName: name,
-    sentAt: { toMillis: () => ms }, status: 'pending',
+  const shared = (id: string, from: string, name: string, ms: number) => ({
+    id: `task_${from}_${id}`, type: 'task', from, username: name.toLowerCase(), photoURL: null, taskId: id,
+    task: { title: `Task ${id}`, category: 'errands' }, createdAt: { toMillis: () => ms },
   });
   const soon = { id: 'o-7', destination: 'Belém', centerLat: 38.69, centerLng: -9.2, date: '2026-12-05', createdAt: {} };
 
@@ -559,19 +643,19 @@ describe('TodayScreen UI — KAN-505 a friend brushed a to-do your way', () => {
   });
 
   it('names the sender and the to-do, and opens the shared to-dos', () => {
-    mockHookReturn = { ...mockHookReturn, sharedInbox: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
+    mockHookReturn = { ...mockHookReturn, requests: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
     render(<TodayScreen />);
-    expect(screen.getByText('Maya brushed a to-do your way')).toBeTruthy();
+    expect(screen.getByText('@maya sent you a task')).toBeTruthy();
     expect(screen.getByText('Task a')).toBeTruthy();
     fireEvent.press(screen.getByTestId('friend-row'));
     expect(mockNavigate).toHaveBeenCalledWith('SharedTaskInbox');
   });
 
   it('shows the row over the empty state when nothing is on the list yet', () => {
-    mockHookReturn = { ...mockHookReturn, tasks: [], sharedInbox: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
+    mockHookReturn = { ...mockHookReturn, tasks: [], requests: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
     render(<TodayScreen />);
     expect(screen.getByText('Nothing on today. That doesn’t mean nothing matters.')).toBeTruthy();
-    expect(screen.getByText('Maya brushed a to-do your way')).toBeTruthy();
+    expect(screen.getByText('@maya sent you a task')).toBeTruthy();
     fireEvent.press(screen.getByTestId('friend-row'));
     expect(mockNavigate).toHaveBeenCalledWith('SharedTaskInbox');
   });
@@ -583,7 +667,7 @@ describe('TodayScreen UI — KAN-505 a friend brushed a to-do your way', () => {
 
   it('takes the slot over another quiet row: only one shows', () => {
     mockOutingDay = { ...EMPTY_DAY, today: '2026-12-02', upcoming: soon };
-    mockHookReturn = { ...mockHookReturn, sharedInbox: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
+    mockHookReturn = { ...mockHookReturn, requests: [shared('a', 'u1', 'Maya', 1)], inboxCount: 1 };
     render(<TodayScreen />);
     expect(screen.getByTestId('friend-row')).toBeTruthy();
     expect(screen.queryByTestId('day-card-row')).toBeNull();
@@ -611,7 +695,7 @@ describe('TodayScreen UI — KAN-506 you wanted this today', () => {
     expect(testIdOrder().filter(id => id.startsWith('task-row-'))).toEqual(['task-row-a', 'task-row-b']);
   });
 
-  it('puts the one task set for today on top, above "What I need"', () => {
+  it('puts the one task set for today on top, above "What you need"', () => {
     mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [t('a'), t('today', { scheduledDate: '2026-12-09' })] };
     render(<TodayScreen />);
     const header = screen.getByText('You wanted this today');
@@ -658,7 +742,7 @@ describe('TodayScreen UI — KAN-506 you wanted this today', () => {
 
 describe('TodayScreen UI — KAN-507 a trip that starts soon', () => {
   const faro = { id: 'faro', destination: 'Faro', cacheAreaId: 'trip:faro', startDate: '2026-12-11', endDate: '2026-12-15' };
-  const shared = { id: 's', taskId: 's', title: 'Task s', category: 'errands', sentBy: 'u2', sentByName: 'Maya', sentAt: { toMillis: () => 1 }, status: 'pending' };
+  const shared = { id: 's', type: 'task', from: 'u2', username: 'maya', photoURL: null, taskId: 's', task: { title: 'Task s', category: 'errands' }, createdAt: { toMillis: () => 1 } };
   const dayOut = (date: string) => ({ id: 'o-7', destination: 'Belém', centerLat: 38.69, centerLng: -9.2, date, createdAt: {} });
 
   beforeEach(() => {
@@ -710,7 +794,7 @@ describe('TodayScreen UI — KAN-507 a trip that starts soon', () => {
   });
 
   it('yields to a friend row', () => {
-    mockHookReturn = { ...mockHookReturn, sharedInbox: [shared], inboxCount: 1 };
+    mockHookReturn = { ...mockHookReturn, requests: [shared], inboxCount: 1 };
     render(<TodayScreen />);
     expect(screen.getByTestId('friend-row')).toBeTruthy();
     expect(screen.queryByTestId('trip-soon-row')).toBeNull();
@@ -754,13 +838,6 @@ describe('TodayScreen UI — KAN-508 the light opens Places I know', () => {
     expect(mockNavigate).toHaveBeenCalledWith('Places');
     expect(mockLogTap).toHaveBeenCalledWith('places_open', { via: 'lantern' });
     expect(mockOnLanternTap).toHaveBeenCalledTimes(1);
-  });
-
-  it('still sends unset to the home question, not Places', () => {
-    render(<TodayScreen />);
-    act(() => lastLantern().onPress());
-    expect(mockNavigate).toHaveBeenCalledWith('HomeAddress');
-    expect(mockLogTap).not.toHaveBeenCalled();
   });
 
   it('gives the Lantern the hint when it is owed and the light has a place', () => {
@@ -840,5 +917,98 @@ describe('TodayScreen UI — KAN-509 the light calls', () => {
     mockLanternState = { kind: 'home' };
     render(<TodayScreen />);
     expect(lastLantern().callName).toBeNull();
+  });
+});
+
+describe('TodayScreen UI — KAN-641 location is off', () => {
+  afterEach(() => { mockMallCard = null; });
+
+  it('calls no task far', () => {
+    mockHookReturn = {
+      ...DEFAULT_HOOK_RETURN, isLoading: false, nearbyReady: true, permissionGranted: false,
+      tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, poi: 'supermarket', createdAt: {} }],
+    };
+    const { unmount } = render(<TodayScreen />);
+    expect(screen.getByTestId('task-row-t').props.accessibilityHint).toBe('near');
+    unmount();
+    mockHookReturn = { ...mockHookReturn, permissionGranted: true };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('task-row-t').props.accessibilityHint).toBe('far');
+  });
+});
+
+describe('TodayScreen UI — KAN-641 "I can\'t see where you are"', () => {
+  beforeEach(() => {
+    mockMallCard = null;
+    mockOutingDay = EMPTY_DAY;
+    mockLocationRow = { turnOn: jest.fn(), hide: jest.fn() };
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, poi: 'supermarket', createdAt: {} }] };
+  });
+  afterEach(() => { mockLocationRow = null; });
+
+  it('wires the row to turning location on, and its × to hiding it', () => {
+    render(<TodayScreen />);
+    expect(screen.getByText("I can't see where you are")).toBeTruthy();
+    fireEvent.press(screen.getByTestId('location-row'));
+    expect(mockLocationRow!.turnOn).toHaveBeenCalledTimes(1);
+    fireEvent.press(screen.getByLabelText('Hide this'));
+    expect(mockLocationRow!.hide).toHaveBeenCalledTimes(1);
+  });
+
+  it('comes before a day out, and yields to a friend', () => {
+    mockOutingDay = { ...EMPTY_DAY, today: '2026-12-02', upcoming: { id: 'o-7', destination: 'Belém', centerLat: 38.69, centerLng: -9.2, date: '2026-12-05', createdAt: {} } };
+    const { unmount } = render(<TodayScreen />);
+    expect(screen.getByTestId('location-row')).toBeTruthy();
+    expect(screen.queryByTestId('day-card-row')).toBeNull();
+    unmount();
+
+    mockHookReturn = { ...mockHookReturn, inboxCount: 1, requests: [{ id: 'task_u1_a', type: 'task', from: 'u1', username: 'maya', photoURL: null, taskId: 'a', task: { title: 'Task a', category: 'errands' }, createdAt: { toMillis: () => 1 } }] };
+    render(<TodayScreen />);
+    expect(screen.getByTestId('friend-row')).toBeTruthy();
+    expect(screen.queryByTestId('location-row')).toBeNull();
+  });
+});
+
+describe('TodayScreen UI — KAN-682 "I need an update"', () => {
+  const { __resetAppUpdateForTests, noteUpdateNeeded } = require('../../src/services/appUpdate');
+  const lantern = () => mockLanternProps[mockLanternProps.length - 1];
+  beforeEach(() => {
+    mockMallCard = null;
+    mockOutingDay = EMPTY_DAY;
+    mockLocationRow = { turnOn: jest.fn(), hide: jest.fn() };
+    mockHookReturn = {
+      ...DEFAULT_HOOK_RETURN, isLoading: false, nearbyReady: true, permissionGranted: true,
+      tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, poi: 'supermarket', createdAt: {} }],
+    };
+  });
+  afterEach(() => { mockLocationRow = null; __resetAppUpdateForTests(); });
+
+  it('takes the slot once a feature is refused, and opens Google Play', () => {
+    const { unmount } = render(<TodayScreen />);
+    expect(screen.queryByTestId('update-row')).toBeNull();
+    unmount();
+    noteUpdateNeeded();
+    render(<TodayScreen />);
+    expect(screen.queryByTestId('location-row')).toBeNull();
+    const openURL = jest.spyOn(require('react-native').Linking, 'openURL').mockResolvedValue(true);
+    fireEvent.press(screen.getByTestId('update-row'));
+    expect(openURL).toHaveBeenCalledWith(expect.stringContaining('id=com.brush'));
+    // Friends refused, places not: the Lantern and the tasks say nothing about it.
+    expect(lantern().notice).not.toBe('updateNeeded');
+    expect(screen.getByTestId('task-row-t').props.accessibilityHint).toBe('far');
+  });
+
+  it('with the place search refused, the Lantern says why and no task is called far', () => {
+    noteUpdateNeeded(true);
+    render(<TodayScreen />);
+    expect(lantern().notice).toBe('updateNeeded');
+    expect(screen.getByTestId('task-row-t').props.accessibilityHint).toBe('near');
+  });
+
+  it('shows over an empty list too', () => {
+    mockHookReturn = { ...mockHookReturn, tasks: [] };
+    noteUpdateNeeded();
+    render(<TodayScreen />);
+    expect(screen.getByTestId('update-row')).toBeTruthy();
   });
 });

@@ -4,6 +4,10 @@ type StoreSubtypeDictionary = Record<string, {
   label: string;
   labelPt?: string;
   aliases: string[];
+  // Words that mean this kind only in a title about getting something:
+  // "record" is also a verb, "disco" also a nightclub.
+  purchaseAliases?: string[];
+  purchaseExcludes?: string[];
   stores: string[];
 }>;
 type StorePlaceLike = { name: string; storeSubtype?: StoreSubtype | null; storeSubtypes?: StoreSubtype[] | null };
@@ -26,7 +30,7 @@ const PURCHASE_TERMS = [
 ];
 
 // Collection verbs alone can describe a service ("get gel nails").
-const STORE_CONTEXT_TERMS = [...PURCHASE_TERMS, 'get', 'pick up', 'buscar'];
+const STORE_CONTEXT_TERMS = [...PURCHASE_TERMS, 'get', 'pick up', 'buscar', 'look for', 'looking for', 'procurar'];
 
 export type StoreSubtype = keyof typeof STORE_SUBTYPE_DICTIONARY & string;
 
@@ -57,7 +61,12 @@ function findSubtypeMatch(title: string): StoreSubtypeMatch | null {
   let best: StoreSubtypeMatch | null = null;
 
   for (const [key, entry] of Object.entries(STORE_SUBTYPE_DICTIONARY) as Array<[StoreSubtype, StoreSubtypeDictionary[string]]>) {
-    for (const alias of entry.aliases) {
+    const purchaseAliases = entry.purchaseAliases
+      && hasStoreContext(title, STORE_CONTEXT_TERMS)
+      && !hasStoreContext(title, entry.purchaseExcludes ?? [])
+      ? entry.purchaseAliases
+      : [];
+    for (const alias of [...entry.aliases, ...purchaseAliases]) {
       const normalizedAlias = normalize(alias);
       if (!normalizedAlias) { continue; }
       const compactAlias = compact(alias);

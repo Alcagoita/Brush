@@ -28,20 +28,22 @@ import {
   getPoiPreferencesMap,
   getUser,
   getTotalPoints,
-  getInboxUnreadCount,
   getTrips,
   filterActiveTasksForDate,
 } from '../../services/firestore';
 import { getMallSnapshot } from '../../services/mallSnapshots';
-import { getIncomingSharedTasks } from '../../services/sharing';
+import { getRequests } from '../../services/friends';
+import { onListsChanged } from '../../services/taskMutationSignal';
+import { useOwnPhotoStore } from '../../store/ownPhotoStore';
 import { setHomeLocation } from '../../services/home';
 import { updateNotifNearbyEnabled, updateProximityPoiPreferences, setActiveTrips, setMallSnapshot as setProximityMallSnapshot } from '../../services/proximity';
 import { onBrushedFromNotification } from '../../services/brushSignal';
 import { syncTasksToWatch } from '../../services/wearSync';
-import type { Category, MallSnapshot, SharedTask, Task, Trip } from '../../types';
+import type { Category, FriendRequest, MallSnapshot, Task, Trip } from '../../types';
 import { todayISO } from '../../utils/date';
 import { useAppStore } from '../../store/appStore';
 import { DEBUG_DISABLE_BACKGROUND } from './debugFlags';
+import { reportHandledError } from '../../services/crashlytics';
 
 const DATA_FETCH_TIMEOUT_MS = 5_000;
 const TASKS_LOAD_ERROR = 'Could not load tasks. Check your connection.';
@@ -75,7 +77,7 @@ const byId = (tasks: Task[]) => new Map(tasks.map(t => [t.id, t]));
 
 function logFetchFailure(label: string, result: PromiseSettledResult<unknown>) {
   if (result.status === 'rejected') {
-    console.warn(`[useTodayScreenData] ${label} fetch failed`, result.reason);
+    reportHandledError(`[useTodayScreenData] ${label} fetch failed`, result.reason);
   }
 }
 
@@ -94,8 +96,7 @@ export interface TodayScreenData {
   customCategories:  Category[];
   totalPoints:       number;
   /** Shared to-dos waiting for an answer (KAN-505), one read: the bell counts them. */
-  sharedInbox:       SharedTask[];
-  socialUnreadCount: number;
+  requests:          FriendRequest[];
   /** Active trip areas + current mall snapshot (KAN-237) — fed into the
    *  proximity engine's cache-first check. Refetched on every load (boot
    *  fast path, initial non-boot fetch, and refresh) so cache-first coverage
@@ -120,8 +121,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   const [error,           setError]           = useState<string | null>(null);
   const [customCategories, setCustomCategories] = useState<Category[]>([]);
   const [totalPoints,     setTotalPoints]     = useState(0);
-  const [sharedInbox,     setSharedInbox]     = useState<SharedTask[]>([]);
-  const [socialUnreadCount, setSocialUnreadCount] = useState(0);
+  const [requests,        setRequests]        = useState<FriendRequest[]>([]);
   const [trips, setTrips] = useState<Trip[]>([]);
   const [mallSnapshot, setMallSnapshot] = useState<MallSnapshot | null>(null);
 
@@ -135,8 +135,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   const latestDataRef = useRef({
     customCategories: [] as Category[],
     totalPoints: 0,
-    sharedInbox: [] as SharedTask[],
-    socialUnreadCount: 0,
+    requests: [] as FriendRequest[],
     trips: [] as Trip[],
     mallSnapshot: null as MallSnapshot | null,
   });
@@ -144,16 +143,14 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     latestDataRef.current = {
       customCategories,
       totalPoints,
-      sharedInbox,
-      socialUnreadCount,
+      requests,
       trips,
       mallSnapshot,
     };
   }, [
     customCategories,
     totalPoints,
-    sharedInbox,
-    socialUnreadCount,
+    requests,
     trips,
     mallSnapshot,
   ]);
@@ -177,8 +174,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       setTasks([]);
       setCustomCategories([]);
       setTotalPoints(0);
-      setSharedInbox([]);
-      setSocialUnreadCount(0);
+      setRequests([]);
       setBatterySaverEnabled(false);
       resetHighAccuracyWindow();
       setTrips([]);
@@ -205,8 +201,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           setTasks(filterActiveTasksForDate(bootData.tasks, bootToday));
           setCustomCategories(bootData.customCategories.filter(c => !c.isBuiltIn));
           setTotalPoints(bootData.totalPoints);
-          setSharedInbox(bootData.sharedInbox);
-          setSocialUnreadCount(bootData.socialUnreadCount ?? 0);
+          setRequests(bootData.requests);
           if (bootData.userData) {
             setBatterySaverEnabled(bootData.userData.poiPreferences?.lowBatteryPause ?? false);
             setWifiOnlyDownloads(bootData.userData.poiPreferences?.wifiOnlyDownloads ?? false);
@@ -227,7 +222,16 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           // review fix).
           setActiveTrips(bootData.trips);
           setProximityMallSnapshot(bootData.mallSnapshot);
-          setHomeLocation(bootData.userData?.home ?? null);
+          if (bootData.userData) {
+            setHomeLocation(bootData.userData.home ?? null);
+            useOwnPhotoStore.getState().seed(uid, bootData.userData.photoURL);
+          } else {
+            // The splash could not read the user: the phone's copy knows the home
+            // (KAN-678). Until something does, no saved place is dropped.
+            getSavedUser(uid)
+              .then(saved => { if (!isStale()) { setHomeLocation(saved?.home ?? null); } })
+              .catch(() => {}); // no saved copy is an answer
+          }
           updateNotifNearbyEnabled(bootData.userPrefs.notif_nearby_enabled ?? true);
           updateProximityPoiPreferences(bootData.poiPrefsMap);
           setIsLoading(false);
@@ -259,6 +263,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
         getSavedActiveTasks(uid, currentDayRef.current)
           .then(async saved => {
             if (isStale() || serverAnswered || saved.length === 0) { return; }
+            // No saved copy is an answer.
             const prefs = await getSavedUserPreferences(uid).catch(() => null);
             if (isStale() || serverAnswered) { return; }
             // Before the tasks reach the proximity engine, so a switched-off
@@ -272,7 +277,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
             setError(null);
             setIsLoading(false);
           })
-          .catch(err => console.warn('[useTodayScreenData] saved tasks read failed', err));
+          .catch(err => reportHandledError('[useTodayScreenData] saved tasks read failed', err));
       }
 
       const tasksRead = ensureCurrentDay(uid, currentDayRef.current);
@@ -283,8 +288,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
         poiPrefsMapResult,
         categoriesResult,
         pointsResult,
-        inboxResult,
-        socialUnreadResult,
+        requestsResult,
         fetchedTripsResult,
         fetchedMallSnapshotResult,
       ] = await Promise.allSettled([
@@ -294,8 +298,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
         withTimeout(getPoiPreferencesMap(uid), 'poiPrefs'),
         withTimeout(getCategories(uid), 'categories'),
         withTimeout(getTotalPoints(uid), 'points'),
-        withTimeout(getIncomingSharedTasks(uid), 'sharedInbox'),
-        withTimeout(getInboxUnreadCount(uid), 'socialInbox'),
+        withTimeout(getRequests(uid), 'requests'),
         withTimeout(getTrips(uid), 'trips'),
         withTimeout(getMallSnapshot(uid), 'mallSnapshot'),
       ]);
@@ -308,8 +311,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       logFetchFailure('poiPrefs', poiPrefsMapResult);
       logFetchFailure('categories', categoriesResult);
       logFetchFailure('points', pointsResult);
-      logFetchFailure('sharedInbox', inboxResult);
-      logFetchFailure('socialInbox', socialUnreadResult);
+      logFetchFailure('requests', requestsResult);
       logFetchFailure('trips', fetchedTripsResult);
       logFetchFailure('mallSnapshot', fetchedMallSnapshotResult);
 
@@ -326,7 +328,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           if (isStale()) { return; }
           applyServerTasks(late.tasks);
           setError(null);
-        }).catch(() => {});
+        }).catch(err => reportHandledError('[useTodayScreenData] late tasks failed', err));
       }
 
       const categories = categoriesResult.status === 'fulfilled'
@@ -339,15 +341,10 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           ? pointsResult.value
           : latestDataRef.current.totalPoints,
       );
-      setSharedInbox(
-        inboxResult.status === 'fulfilled'
-          ? inboxResult.value
-          : latestDataRef.current.sharedInbox,
-      );
-      setSocialUnreadCount(
-        socialUnreadResult.status === 'fulfilled'
-          ? socialUnreadResult.value
-          : latestDataRef.current.socialUnreadCount,
+      setRequests(
+        requestsResult.status === 'fulfilled'
+          ? requestsResult.value
+          : latestDataRef.current.requests,
       );
 
       const fetchedTrips = fetchedTripsResult.status === 'fulfilled'
@@ -367,10 +364,10 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       // no download on cellular, no nearby alert.
       const userData = userDataResult.status === 'fulfilled'
         ? userDataResult.value
-        : await getSavedUser(uid).catch(() => undefined);
+        : await getSavedUser(uid).catch(() => undefined); // no saved copy is an answer
       const userPrefs = userPrefsResult.status === 'fulfilled'
         ? userPrefsResult.value
-        : await getSavedUserPreferences(uid).catch(() => undefined);
+        : await getSavedUserPreferences(uid).catch(() => undefined); // no saved copy is an answer
       if (isStale()) { return; }
       if (userData === undefined && !settingsKnownRef.current.user) { setWifiOnlyDownloads(true); }
       if (userPrefs === undefined && !settingsKnownRef.current.prefs) {
@@ -380,6 +377,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       if (userData !== undefined) {
         settingsKnownRef.current.user = true;
         setHomeLocation(userData?.home ?? null);
+        if (userData) { useOwnPhotoStore.getState().seed(uid, userData.photoURL); }
         setBatterySaverEnabled(userData?.poiPreferences?.lowBatteryPause ?? false);
         setWifiOnlyDownloads(userData?.poiPreferences?.wifiOnlyDownloads ?? false);
         // Skipped when the user flipped the switch after this fetch began:
@@ -399,7 +397,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       }
     } catch (err) {
       if (!isStale()) {
-        console.warn('[useTodayScreenData] loadData failed', err);
+        reportHandledError('[useTodayScreenData] loadData failed', err);
         setError(TASKS_LOAD_ERROR);
       }
     } finally {
@@ -466,6 +464,9 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     setTasks(prev => prev.map(t => t.id === taskId ? { ...t, done: true } : t));
   }), []);
 
+  // KAN-650: a friend answered, brushed or took something back while Today is open.
+  useEffect(() => onListsChanged(() => { void refresh(); }), [refresh]);
+
   // ── Wear OS sync (KAN-35) ──────────────────────────────────────────────────
 
   useEffect(() => {
@@ -483,8 +484,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     ensureCurrentDay: ensureCurrentDayForLifecycle,
     customCategories,
     totalPoints,
-    sharedInbox,
-    socialUnreadCount,
+    requests,
     trips,
     mallSnapshot,
     latestTasksRef,

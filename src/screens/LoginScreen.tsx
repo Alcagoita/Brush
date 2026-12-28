@@ -49,6 +49,7 @@ import {
 } from '../services/auth';
 import { logTap } from '../services/analytics';
 import { COPY } from '../constants/copy';
+import { reportHandledError } from '../services/crashlytics';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -419,6 +420,7 @@ export default function LoginScreen() {
       }
       logTap('login', { method: 'email' });
     } catch (error: unknown) {
+      reportHandledError(isSignUp ? '[LoginScreen] sign-up failed' : '[LoginScreen] sign-in failed', error);
       applyError(parseAuthError(errorCode(error), isSignUp));
     } finally {
       setLoading(false);
@@ -434,6 +436,7 @@ export default function LoginScreen() {
     } catch (error: unknown) {
       const code = errorCode(error);
       if (code === 'SIGN_IN_CANCELLED' || code === '12501') { return; }
+      reportHandledError('[LoginScreen] Google sign-in failed', error);
       setGeneralError(COPY.login.errorGoogleSignIn);
     } finally {
       setGoogleLoading(false);

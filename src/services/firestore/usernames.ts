@@ -7,7 +7,6 @@
  */
 
 import { getDoc, writeBatch, getFirestore, serverTimestamp, Timestamp } from '@react-native-firebase/firestore';
-import type { User } from '../../types';
 import { userRef, usernameIndexRef } from './refs';
 import { getUser } from './users';
 import { COPY } from '../../constants/copy';
@@ -104,15 +103,4 @@ export async function updateUsername(uid: string, newUsername: string): Promise<
   );
 
   await batch.commit();
-}
-
-/**
- * Look up a public user by their @username.
- * Returns null if the username is not claimed.
- */
-export async function getUserByUsername(username: string): Promise<User | null> {
-  const indexSnap = await getDoc(usernameIndexRef(username.toLowerCase()));
-  if (!indexSnap.exists()) { return null; }
-  const { uid } = indexSnap.data() as { uid: string };
-  return getUser(uid);
 }

@@ -40,7 +40,7 @@ describe('resolveFavouriteNear', () => {
     expect(resolveFavouriteNear({ ...base, lantern: 'trip' })).not.toBeNull();
   });
 
-  it.each(['home', 'mall', 'unset', 'locating', 'unavailable'] as const)('never calls in %s', lantern => {
+  it.each(['home', 'mall', 'locating', 'unavailable'] as const)('never calls in %s', lantern => {
     expect(resolveFavouriteNear({ ...base, lantern })).toBeNull();
     expect(favouriteKinds({ ...base, lantern })).toEqual([]);
   });

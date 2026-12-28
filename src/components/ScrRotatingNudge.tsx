@@ -21,6 +21,7 @@ import {
 } from 'react-native';
 import { PoiIcon } from './AppIcon';
 import { useTheme } from '../theme';
+import { reportHandledError } from '../services/crashlytics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -63,7 +64,7 @@ export default function ScrRotatingNudge({
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled()
       .then(enabled => setReduceMotion(enabled))
-      .catch(() => {});
+      .catch(err => reportHandledError('[ScrRotatingNudge] reduce motion check failed', err));
   }, []);
 
   useEffect(() => {

@@ -37,6 +37,7 @@ import { setCopyLanguage, type SupportedLanguage } from '../constants/copy';
 import { detectDeviceLanguage } from '../services/deviceLocale';
 import type { ThemeMode } from '../types';
 import { setPlaceNameChoices, type PlaceNameChoices } from '../services/poiName';
+import { reportHandledError } from '../services/crashlytics';
 
 // ─── Context shape ────────────────────────────────────────────────────────────
 
@@ -202,7 +203,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         { themeMode: value },
         { merge: true },
       );
-    } catch {
+    } catch (err) {
+      reportHandledError('[ThemeContext] save failed', err);
       // Preference update is best-effort; local state already applied.
     }
   }, []);
@@ -219,7 +221,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         { language: value },
         { merge: true },
       );
-    } catch {
+    } catch (err) {
+      reportHandledError('[ThemeContext] save failed', err);
       // Preference update is best-effort; local state already applied.
     }
   }, []);

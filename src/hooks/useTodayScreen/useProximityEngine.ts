@@ -13,8 +13,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import {
-  requestLocationPermission, startTracking, stopTracking, pauseTrackingOffScreen, setTrackingBatterySaver,
+  startTracking, stopTracking, pauseTrackingOffScreen, setTrackingBatterySaver,
 } from '../../services/geolocation';
+import { checkLocationAllowed, useLocationAccess } from '../../services/locationAccess';
 import { useBatterySaverActive, watchPower } from '../../services/battery';
 import {
   runProximitySearch,
@@ -31,6 +32,7 @@ import { getDistanceMeters } from '../../services/maps';
 import type { NearbyPlace } from '../../services/maps';
 import type { Task } from '../../types';
 import { DEBUG_DISABLE_BACKGROUND } from './debugFlags';
+import { reportHandledError } from '../../services/crashlytics';
 
 /**
  * How far the user must move before the nearby list is recomputed (KAN-377).
@@ -41,6 +43,7 @@ import { DEBUG_DISABLE_BACKGROUND } from './debugFlags';
 export const SEARCH_MOVE_M = 200;
 
 export interface ProximityEngine {
+  /** Brush can see where the user is: permission given, and the phone's location on. */
   permissionGranted:  boolean;
   /** True once the Nearby list reflects a real, settled outcome — either a
    *  proximity search has completed (success or failure), or there was
@@ -75,9 +78,19 @@ export function useProximityEngine(
   tasks: Task[],
   latestTasksRef: React.RefObject<Task[]>,
 ): ProximityEngine {
-  const [permissionGranted, setPermissionGranted] = useState(false);
+  // KAN-641: only checked here, never asked.
+  const { allowed, permitted } = useLocationAccess();
+  const permissionGranted = permitted === true;
   const permissionGrantedRef = useRef(false);
   useEffect(() => { permissionGrantedRef.current = permissionGranted; }, [permissionGranted]);
+  // Location is off: nothing found before it went off is shown or gone by.
+  const blind = allowed === false;
+  const blindRef = useRef(blind);
+  useEffect(() => { blindRef.current = blind; }, [blind]);
+  /** A search was held back, or its answer thrown away, while blind. */
+  const searchOwedRef = useRef(false);
+  /** Starts the tracking, or does nothing when it already runs. Null while none is wanted. */
+  const watchRef = useRef<(() => void) | null>(null);
 
   // Mirrors for the AppState handler below (empty-deps effect — can't close
   // over current values directly). KAN-285 follow-up: app foreground/resume
@@ -90,7 +103,7 @@ export function useProximityEngine(
   useEffect(() => { uidRef.current = uid; }, [uid]);
 
   // ── Nearby-list readiness (see ProximityEngine.nearbyReady doc) ────────────
-  const [permissionChecked, setPermissionChecked] = useState(DEBUG_DISABLE_BACKGROUND);
+  const permissionChecked = DEBUG_DISABLE_BACKGROUND || permitted != null;
   const [hasCompletedScan,  setHasCompletedScan]  = useState(false);
 
 
@@ -130,31 +143,28 @@ export function useProximityEngine(
           // refreshProximity this hook returns) is unaffected — that's an
           // explicit request, always real, never routed through this gate.
           const uidNow = uidRef.current;
-          if (uidNow && hasPOITasksRef.current) {
+          if (uidNow && hasPOITasksRef.current && !blindRef.current) {
             runProximitySearchOrReuseSnapshot(uidNow, latestTasksRef.current, onNearbyUpdateRef.current)
-              .catch(() => setLocationUnavailable(true));
+              .catch(err => {
+                reportHandledError('[useTodayScreen] search on return failed', err);
+                setLocationUnavailable(true);
+              });
           }
-        } else {
-          // Re-check in case the user granted permission in Settings while away.
-          requestLocationPermission()
-            .then(status => { if (status === 'granted') { setPermissionGranted(true); } })
-            .catch(() => {});
         }
+        // The user may come from the phone's settings.
+        void checkLocationAllowed();
       }
     });
-    return () => sub.remove();
+    // Android: location can be switched in the shade, without leaving the app.
+    const focus = AppState.addEventListener('focus', () => { void checkLocationAllowed(); });
+    return () => { sub.remove(); focus.remove(); };
   }, [latestTasksRef]);
 
-  // ── Location permission (KAN-53) ──────────────────────────────────────────
+  // ── Location permission (KAN-53, KAN-641) ─────────────────────────────────
 
   useEffect(() => {
     if (DEBUG_DISABLE_BACKGROUND) { return; }
-    if (!uid) { return; }
-    requestLocationPermission().then(status => {
-      if (status === 'granted') { setPermissionGranted(true); }
-    }).catch(err => {
-      console.warn('[useTodayScreen] location permission error', err);
-    }).finally(() => setPermissionChecked(true));
+    if (uid) { void checkLocationAllowed(); }
   }, [uid]);
 
   // ── Place context + trip planner taps (KAN-242) ───────────────────────────
@@ -162,7 +172,7 @@ export function useProximityEngine(
   useEffect(() => {
     if (!uid || !permissionGranted) { return; }
 
-    setPlaceContextTap(setPlaceContext);
+    setPlaceContextTap(context => { if (!blindRef.current) { setPlaceContext(context); } });
     setNavigateToTripPlanner(() => navigateTo('TripPlanner'));
 
     return () => {
@@ -183,6 +193,7 @@ export function useProximityEngine(
 
   const onNearbyUpdate = useCallback(
     (poiType: string | null, place: NearbyPlace | null, allPlaces: PlacesMap) => {
+      if (blindRef.current) { return; }
       nearbyPoiTypeRef.current = poiType;
       setNearbyPoiType(poiType);
       nearbyPlaceRef.current = place;
@@ -200,11 +211,25 @@ export function useProximityEngine(
   );
   // KAN-418: the leisure places each tick holds, kept apart from poiPlaces.
   useEffect(() => {
-    setLeisurePlacesListener(setLeisurePlaces);
+    setLeisurePlacesListener(places => { if (!blindRef.current) { setLeisurePlaces(places); } });
     return () => setLeisurePlacesListener(null);
   }, []);
   const onNearbyUpdateRef = useRef(onNearbyUpdate);
   useEffect(() => { onNearbyUpdateRef.current = onNearbyUpdate; }, [onNearbyUpdate]);
+
+  const clearNearby = useCallback(() => {
+    nearbyPoiTypeRef.current = null;
+    setNearbyPoiType(null);
+    nearbyPlaceRef.current = null;
+    setNearbyPlace(null);
+    setPoiPlaces({});
+    setLeisurePlaces({});
+    // Otherwise the header ContextChip keeps showing a mall/trip context
+    // from the last tick before the engine stopped searching (KAN-242
+    // review fix) — e.g. the user's last POI task got completed while
+    // inside a mall, and the chip would freeze there indefinitely.
+    setPlaceContext(null);
+  }, []);
 
   // ── Outdoor proximity lifecycle (KAN-24 / KAN-53) ─────────────────────────
 
@@ -213,18 +238,8 @@ export function useProximityEngine(
       // Also ends a location service left over from an earlier run (KAN-637).
       stopTracking();
       if (!hasPOITasks) {
-        nearbyPoiTypeRef.current = null;
-        setNearbyPoiType(null);
-        nearbyPlaceRef.current = null;
-        setNearbyPlace(null);
-        setPoiPlaces({});
-        setLeisurePlaces({});
+        clearNearby();
         clearFirstPlacesState();
-        // Otherwise the header ContextChip keeps showing a mall/trip context
-        // from the last tick before the engine stopped searching (KAN-242
-        // review fix) — e.g. the user's last POI task got completed while
-        // inside a mall, and the chip would freeze there indefinitely.
-        setPlaceContext(null);
         // No POI tasks means there was never a search to wait for — {} is already the settled,
         // correct answer.
         setHasCompletedScan(true);
@@ -232,7 +247,11 @@ export function useProximityEngine(
       return;
     }
 
-    const onSearchError = () => { setLocationUnavailable(true); setHasCompletedScan(true); };
+    const onSearchError = (err: unknown) => {
+      reportHandledError('[useTodayScreen] search failed', err);
+      setLocationUnavailable(true);
+      setHasCompletedScan(true);
+    };
 
     // A fresh check is starting for this uid/permission/POI-tasks
     // combination — the readiness flag from any previous combination (e.g.
@@ -242,7 +261,10 @@ export function useProximityEngine(
     // re-hitting the Places API when the position hasn't moved and the POI
     // type set hasn't changed since the last time this ran.
     setHasCompletedScan(false);
-    runProximitySearchOrReuseSnapshot(uid, latestTasksRef.current, onNearbyUpdate).catch(onSearchError);
+    searchOwedRef.current = blindRef.current;
+    if (!blindRef.current) {
+      runProximitySearchOrReuseSnapshot(uid, latestTasksRef.current, onNearbyUpdate).catch(onSearchError);
+    }
 
     // ── Distance, not time (KAN-377) ────────────────────────────────────────
     // This used to be a 3-minute setInterval that took a fix and compared it to
@@ -258,6 +280,8 @@ export function useProximityEngine(
     // screen or not (KAN-637), and never needs "always" permission.
     const watch = () => startTracking(
       fix => {
+        // A fix means the phone's location is back.
+        if (blindRef.current) { void checkLocationAllowed(); }
         const last = getLastSearchCoords();
         if (!last || getDistanceMeters(fix.lat, fix.lng, last.lat, last.lng) >= SEARCH_MOVE_M) {
           // The watcher's own fix: asking for another one here was a second
@@ -270,6 +294,7 @@ export function useProximityEngine(
       // retry into. The last resolved nearby state stays on screen.
       () => setLocationUnavailable(true),
     );
+    watchRef.current = watch;
     watch();
 
     // Off screen, geolocation decides: the location service carries on, the
@@ -280,10 +305,33 @@ export function useProximityEngine(
 
     return () => {
       appStateSub.remove();
+      watchRef.current = null;
       stopTracking();
     };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [uid, permissionGranted, hasPOITasks, onNearbyUpdate]);
+
+  // ── Location off, and back (KAN-641) ──────────────────────────────────────
+  // The tracking above is left alone: it carries on by itself when the phone's
+  // location comes back, also off screen.
+  useEffect(() => {
+    if (blind) {
+      clearNearby();
+      setCoords(null);
+      searchOwedRef.current = true;
+      return;
+    }
+    if (!searchOwedRef.current || !uid || !permissionGranted || !hasPOITasks) { return; }
+    searchOwedRef.current = false;
+    // The location service cannot start while location is off, nor off screen.
+    if (AppState.currentState !== 'background') { watchRef.current?.(); }
+    setHasCompletedScan(false);
+    runProximitySearchOrReuseSnapshot(uid, latestTasksRef.current, onNearbyUpdate).catch(err => {
+      reportHandledError('[useTodayScreen] search failed', err);
+      setLocationUnavailable(true);
+      setHasCompletedScan(true);
+    });
+  }, [blind, uid, permissionGranted, hasPOITasks, clearNearby, onNearbyUpdate, latestTasksRef]);
 
   // ── Re-check when tasks actually change (KAN-285 follow-up) ────────────────
   //
@@ -304,20 +352,24 @@ export function useProximityEngine(
   const isFirstTasksIdentityRef = useRef(true);
   useEffect(() => {
     if (isFirstTasksIdentityRef.current) { isFirstTasksIdentityRef.current = false; return; }
-    if (!uid || !permissionGranted || !hasPOITasks) { return; }
+    if (!uid || !permissionGranted || !hasPOITasks || blindRef.current) { return; }
     setHasCompletedScan(false);
-    runProximitySearchOrReuseSnapshot(uid, tasks, onNearbyUpdate).catch(() => setLocationUnavailable(true));
+    runProximitySearchOrReuseSnapshot(uid, tasks, onNearbyUpdate).catch(err => {
+      reportHandledError('[useTodayScreen] search failed', err);
+      setLocationUnavailable(true);
+    });
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tasks]);
 
   // ── Manual proximity refresh ────────────────────────────────────────────────
 
   const refreshProximity = useCallback(async (): Promise<boolean> => {
-    if (!uid || !permissionGranted || !hasPOITasks) { return false; }
+    if (!uid || !permissionGranted || !hasPOITasks || blindRef.current) { return false; }
     try {
       await runProximitySearch(uid, latestTasksRef.current, onNearbyUpdate, undefined, true);
       return true;
-    } catch {
+    } catch (err) {
+      reportHandledError('[useTodayScreen] refresh failed', err);
       setLocationUnavailable(true);
       return false;
     }
@@ -329,7 +381,7 @@ export function useProximityEngine(
   const nearbyReady = permissionChecked && (!permissionGranted || !hasPOITasks || hasCompletedScan);
 
   return {
-    permissionGranted,
+    permissionGranted: allowed === true,
     nearbyReady,
     nearbyPoiType,
     nearbyPoiTypeRef,

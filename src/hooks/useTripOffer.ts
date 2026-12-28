@@ -32,6 +32,7 @@ import { showDialog } from '../services/dialog';
 import { logTap } from '../services/analytics';
 import { todayISO } from '../utils/date';
 import { COPY } from '../constants/copy';
+import { reportHandledError } from '../services/crashlytics';
 
 export interface TripOfferRow {
   line: string;
@@ -75,7 +76,7 @@ export function useTripOffer(input: {
     if (!uid) { return; }
     writePrompt(key, next);
     if (toFirebase && hydratedRef.current) {
-      setTripOfferMemory(uid, next).catch(err => console.warn('[useTripOffer] firebase write failed', err));
+      setTripOfferMemory(uid, next).catch(err => reportHandledError('[useTripOffer] firebase write failed', err));
     }
   }, [uid, key]);
 
@@ -92,7 +93,7 @@ export function useTripOffer(input: {
         const merged = mergeMemory(memoryRef.current, remote);
         if (merged !== memoryRef.current || remote == null) { keep(merged); }
       })
-      .catch(err => console.warn('[useTripOffer] firebase read failed', err));
+      .catch(err => reportHandledError('[useTripOffer] firebase read failed', err));
     return () => { cancelled = true; };
   }, [uid, keep]);
 

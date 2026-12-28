@@ -27,12 +27,12 @@ describe('PoiChip', () => {
 
   it('reads the active English POI label', () => {
     render(<PoiChip poi="supermarket" />);
-    expect(screen.getByText('Market')).toBeTruthy();
+    expect(screen.getByText('Supermarket')).toBeTruthy();
   });
 
   it('reads the active pt-PT POI label', () => {
     setCopyLanguage('pt-PT');
     render(<PoiChip poi="supermarket" />);
-    expect(screen.getByText('Mercado')).toBeTruthy();
+    expect(screen.getByText('Supermercado')).toBeTruthy();
   });
 });

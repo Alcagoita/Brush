@@ -12,6 +12,7 @@ import { Platform } from 'react-native';
 import { getAndroidId } from 'expo-application';
 import { poiApiGet, poiApiGetBinary, poiApiPost } from './poiApi';
 import type { PoiRecordSource } from './placeIdentity';
+import { reportHandledError } from './crashlytics';
 
 export interface CoverageResponse {
   status: 'none' | 'building' | 'ready';
@@ -133,6 +134,33 @@ export function cloudflarePoiAllProxy(
   });
 }
 
+/** What a task needs inside a shopping centre: a nearby request, or the gym the user named. */
+export interface CloudflareMallNeed extends CloudflareNearbyRequest {
+  name?: string;
+}
+
+/** The Worker answers at most this many needs per call. */
+const MALL_NEEDS_PER_CALL = 32;
+
+/**
+ * KAN-668 — POST /malls/known: for each need, whether we know a place for it
+ * inside this shopping centre (`osmId` is `way/123` or `relation/123`). False
+ * means we don't know one; null, that we hold no outline for the centre. The
+ * centre travels in the body because a failed call logs its path, and a centre
+ * near the user says roughly where they are.
+ */
+export async function cloudflareMallKnownProxy(
+  osmId: string,
+  needs: CloudflareMallNeed[],
+): Promise<Record<string, boolean> | null> {
+  const calls: Promise<{ known: Record<string, boolean> | null }>[] = [];
+  for (let start = 0; start < needs.length; start += MALL_NEEDS_PER_CALL) {
+    calls.push(poiApiPost('/malls/known', { osm: osmId, requests: needs.slice(start, start + MALL_NEEDS_PER_CALL) }));
+  }
+  const answers = await Promise.all(calls);
+  return answers.some(({ known }) => known === null) ? null : Object.assign({}, ...answers.map(({ known }) => known));
+}
+
 /** A page of a trip area is thousands of places, so it gets a longer transport budget than a nearby search. */
 const POI_AREA_TIMEOUT_MS = 30_000;
 
@@ -162,7 +190,8 @@ function phoneId(): string | undefined {
   if (Platform.OS !== 'android') { return undefined; }
   try {
     return getAndroidId() || undefined;
-  } catch {
+  } catch (err) {
+    reportHandledError('[cloudflarePoiFunctions] no phone id', err);
     return undefined;
   }
 }

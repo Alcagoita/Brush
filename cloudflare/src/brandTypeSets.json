@@ -9,7 +9,7 @@
   "brand": {
     "Minipreço":   { "types": ["supermarket"] },
     "Worten":      { "types": ["store", "phone_repair"], "store_kinds": ["electronics", "phone"] },
-    "Fnac":        { "types": ["store", "phone_repair"], "store_kinds": ["books", "electronics", "phone"] },
+    "Fnac":        { "types": ["store", "phone_repair"], "store_kinds": ["books", "electronics", "phone", "music_and_dvd"] },
     "iServices":   { "types": ["store", "phone_repair"], "store_kinds": ["electronics", "phone"] },
     "iStore":      { "types": ["store", "phone_repair"], "store_kinds": ["electronics"] },
     "Chip7":       { "types": ["store", "phone_repair"], "store_kinds": ["electronics"] },

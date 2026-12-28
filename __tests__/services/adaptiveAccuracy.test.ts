@@ -149,6 +149,12 @@ describe('setTrackingAccuracy — passes correct options to watchPositionAsync',
     expect(opts.timeInterval).toBe(30_000);
   });
 
+  it('never lets Android ask to turn location on: a no would bring the question back (KAN-641)', async () => {
+    startTracking(noop);
+    await Promise.resolve();
+    expect(mockWatchPositionAsync.mock.calls[0][0].mayShowUserSettingsDialog).toBe(false);
+  });
+
   it('uses high-accuracy options in fine mode', async () => {
     setTrackingAccuracy('fine');
     startTracking(noop);

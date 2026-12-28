@@ -1,0 +1,15 @@
+rules_version = '2';
+
+// KAN-650: profile pictures, and nothing else.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /profilePictures/{userId}/{file} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && file.matches('^[A-Za-z0-9_-]{1,64}[.]jpg$')
+        && request.resource.contentType == 'image/jpeg'
+        && request.resource.size <= 200 * 1024;
+    }
+  }
+}

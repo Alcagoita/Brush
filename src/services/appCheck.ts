@@ -47,6 +47,7 @@ export async function appCheckToken(): Promise<string | null> {
     if (!appCheckInstance) { return null; }
     return (await getToken(appCheckInstance, false)).token;
   } catch (error) {
+    // Known and settled (KAN-624): a build not from Play gets none, and the Worker decides.
     console.warn('[appCheck] no token', error instanceof Error ? error.message : 'unknown');
     return null;
   }

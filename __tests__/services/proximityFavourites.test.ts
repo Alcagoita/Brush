@@ -69,7 +69,6 @@ jest.mock('../../src/services/firestore', () => ({
 const mockGetPosition = jest.fn();
 jest.mock('../../src/services/geolocation', () => ({
   getPositionLowAccuracy:    (...args: unknown[]) => mockGetPosition(...args),
-  requestLocationPermission: jest.fn().mockResolvedValue('granted'),
 }));
 
 jest.mock('../../src/services/notifications', () => ({
@@ -86,8 +85,9 @@ jest.mock('../../src/native/WearNotificationModule', () => ({
 
 jest.mock('../../src/constants/copy', () => ({
   COPY: {
+    poiCatalogSingular: {},
     notification: {
-      proximityTitle: (label: string) => `You're near ${label}`,
+      proximityTitle: (_type: string, label: string) => `You're near ${label}`,
       proximityBody:  (count: number) => `${count} task(s) nearby`,
       placesTitle:    (count: number) => `You're close to ${count} places`,
     },

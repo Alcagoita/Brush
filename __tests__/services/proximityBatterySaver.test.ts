@@ -80,7 +80,6 @@ jest.mock('../../src/services/geolocation', () => ({
   getPositionLowAccuracy:    (...args: unknown[]) => mockGetPosition(...args),
   // KAN-377 — consulted when a live fix fails, before the last search position.
   getLastKnownPosition:      (...args: unknown[]) => mockGetLastKnownPosition(...args),
-  requestLocationPermission: jest.fn().mockResolvedValue('granted'),
 }));
 
 const mockFireExitPrompt = jest.fn().mockResolvedValue(undefined);
@@ -98,8 +97,9 @@ jest.mock('../../src/native/WearNotificationModule', () => ({
 
 jest.mock('../../src/constants/copy', () => ({
   COPY: {
+    poiCatalogSingular: {},
     notification: {
-      proximityTitle: (label: string) => `You're near ${label}`,
+      proximityTitle: (_type: string, label: string) => `You're near ${label}`,
       proximityBody:  (count: number) => `${count} task(s) nearby`,
       // KAN-515 — the real English strings, so the test reads the shipped copy.
       centreTitle: (centre: string) => centre,
@@ -115,7 +115,7 @@ jest.mock('../../src/constants/copy', () => ({
     // placeTypeLabel() → poiCatalogLabel() reads this for every built-in
     // PoiType touched by these tests (exit prompts, notification bodies).
     poiCatalog: {
-      atm: 'ATM', cafe: 'Café', supermarket: 'Market', pharmacy: 'Pharmacy',
+      atm: 'ATM', cafe: 'Café', supermarket: 'Supermarket', pharmacy: 'Pharmacy',
       gas: 'Gas', gym: 'Gym', bank: 'Bank', restaurant: 'Restaurant',
       park: 'Park', library: 'Library', post: 'Post', store: 'Store',
       clinic: 'Clinic', salon: 'Salon', bus: 'Bus', school: 'School',

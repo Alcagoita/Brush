@@ -45,6 +45,7 @@ import { markTasksDirty } from '../services/taskMutationSignal';
 import { useNewTaskSheetStore } from '../store/newTaskSheetStore';
 import type { Outing, Task } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
+import { reportHandledError } from '../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Day'>;
 
@@ -76,7 +77,7 @@ export default function DayScreen() {
         setKeepsakes(its.filter(isKeepsake));
       })
       .catch(err => {
-        console.warn('[DayScreen] load failed', err);
+        reportHandledError('[DayScreen] load failed', err);
         setLoadFailed(true);
       });
   }, [uid, outingId]);
@@ -99,7 +100,7 @@ export default function DayScreen() {
       markTasksDirty();
       navigation.goBack();
     } catch (err) {
-      console.warn('[DayScreen] end failed', err);
+      reportHandledError('[DayScreen] end failed', err);
       endingRef.current = false;
       setEnding(false);
     }
@@ -121,11 +122,11 @@ export default function DayScreen() {
       // KAN-580: resolves once the brush is on the phone, offline included.
       const { synced } = await brushTask(uid, taskId, done, { task: before });
       synced.catch(err => {
-        console.warn('[DayScreen] brush refused by the server', err);
+        reportHandledError('[DayScreen] brush refused by the server', err);
         putBack();
       });
     } catch (err) {
-      console.warn('[DayScreen] brush failed', err);
+      reportHandledError('[DayScreen] brush failed', err);
       pending.current.delete(taskId);
       putBack();
       return;
@@ -143,6 +144,7 @@ export default function DayScreen() {
     const line = { title: label.charAt(0).toUpperCase() + label.slice(1), category: 'personal' as const, poi: kind };
     // KAN-581: shown at once; taken away if the server refuses it.
     const { id, saved } = addOutingLine(uid, day.id, line);
+    // Reported where it is written (outings.ts).
     saved.catch(() => setLines(prev => prev.filter(l => l.id !== id)));
     setLines(prev => [...prev, { ...line, id, done: false, outingId: day.id, createdAt: Timestamp.now() } as Task]);
   }, [day, uid]);

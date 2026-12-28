@@ -1,0 +1,113 @@
+# KAN-439. Derived by resolve_mall_types.py — do not hand-edit.
+# A ruling belongs in tenant_type_overrides.json, which outranks
+# every other row of evidence here.
+name	poi_type	store_kind	extra_types	evidence
+5àSec	laundry			ruled by a person
+Ale-Hop	store	discount_store		OSM variety_store
+Auchan	supermarket			ruled by a person
+Beontime	store	watch		ruled by a person
+BotaMinuto	shoe_repair		locksmith	ruled by a person
+Boutique dos Relógios	store	jewelry		held elsewhere in Portugal
+Calzedonia	store	clothing		held elsewhere in Portugal
+Catarino – Jóias e Relógios	store	jewelry		ruled by a person
+Celeiro	mini_market	health_food	store	held elsewhere in Portugal
+Cinema City	movie_theater			ruled by a person
+Copimática	store	copy_shop		ruled by a person
+Cort&Cose	clothing_repair			ruled by a person
+Cortefiel	store	clothing		held elsewhere in Portugal
+CTT	post			held elsewhere in Portugal
+Decenio Mediterrano	store	clothing		OSM clothes
+Didatic	store	toys		OSM toys
+Equivalenza	store	beauty		held elsewhere in Portugal
+Ericeira Surf Shop	store	sports		ruled by a person
+Estilo Visão	store	eyewear_and_optician		ruled by a person
+Farmácia Silveira	pharmacy			held elsewhere in Portugal
+Flying Tiger Copenhagen	store	gift		ruled by a person
+Fnac	store	books		ruled by a person
+Fotosport	store	photography_store_and_services		held elsewhere in Portugal
+Giovanni Galli	store	mens_clothing		held elsewhere in Portugal
+GMS – Store	store	electronics		ruled by a person
+Horto do Campo Grande	florist			ruled by a person
+Ink&Go	store	office_equipment		ruled by a person
+Intimissimi	store	clothing		held elsewhere in Portugal
+Intimissimi Uomo	store	mens_clothing		ruled by a person
+iServices	phone_repair			ruled by a person
+JD Sports	store	shoes		held elsewhere in Portugal
+Jean Louis David	hairdresser			OSM hairdresser
+KIKO MILANO	store	beauty		held elsewhere in Portugal
+LA CASA DE LAS CARCASAS	phone_repair	phone	store	held elsewhere in Portugal
+Lanidor	store	clothing		held elsewhere in Portugal
+Lion of Porches	store	clothing		ruled by a person
+Manuel Alves	store	shoes		OSM shoes
+Maria Croissant	bakery		cafe	ruled by a person
+Mayoral	store	clothing		OSM clothes
+MEO	store	phone		ruled by a person
+MÉRITUS	barber			ruled by a person
+Misako	store	jewelry		held elsewhere in Portugal
+MO	store	clothing		ruled by a person
+Mr. Blue	store	clothing		held elsewhere in Portugal
+Multiopticas	store	eyewear_and_optician		held elsewhere in Portugal
+Nails 4’Us	nail_salon			ruled by a person
+Natura	store	clothing		ruled by a person
+New Story	store	fashion_accessories		held elsewhere in Portugal
+NORMAL	store	discount_store		held elsewhere in Portugal
+NOS	store	phone		held elsewhere in Portugal
+O Boticário	store	beauty		ruled by a person
+Oro Vivo	store	jewelry		held elsewhere in Portugal
+Pandora	store	jewelry		ruled by a person
+Parfois	store	jewelry		held elsewhere in Portugal
+Perfumes & Companhia	store	beauty		held elsewhere in Portugal
+PhonesInn	phone_repair	phone	store	held elsewhere in Portugal
+Pluricosmética	store	beauty		ruled by a person
+Pull & Bear	store	clothing		held elsewhere in Portugal
+Quatro Patas	store	pet		held elsewhere in Portugal
+Quebramar	store	clothing		held elsewhere in Portugal
+Rima	salon			held elsewhere in Portugal
+Rituals	store	beauty		held elsewhere in Portugal
+Salsa	store	clothing		held elsewhere in Portugal
+Sanjam	hairdresser			ruled by a person
+Scalpers	store	clothing		held elsewhere in Portugal
+Sephora	store	beauty		held elsewhere in Portugal
+Smile up	clinic			ruled by a person
+Springfield	store	clothing		held elsewhere in Portugal
+Starwash	car_wash			ruled by a person
+Stone by Stone	store	jewelry		held elsewhere in Portugal
+Stradivarius	store	clothing		held elsewhere in Portugal
+SUITS INC	store	clothing		held elsewhere in Portugal
+Swarovski	store	jewelry		held elsewhere in Portugal
+Tezenis	store	clothing		held elsewhere in Portugal
+Tiffosi	store	clothing		held elsewhere in Portugal
+Tous	store	jewelry		ruled by a person
+Unicâmbio	currency_exchange			ruled by a person
+Viagens Abreu	travel_agency			OSM travel_agency
+Vilanova	store	fashion_accessories		ruled by a person
+Vip Malas	store	luggage		held elsewhere in Portugal
+Vodafone	store	phone		held elsewhere in Portugal
+Widex	store	hearing_aid_provider		ruled by a person
+Wink	nail_salon			ruled by a person
+Women’secret	store	clothing		held elsewhere in Portugal
+Zara	store	clothing		held elsewhere in Portugal
+Zippy	store	clothing		held elsewhere in Portugal
+Alentejo	restaurant			held elsewhere in Portugal
+Gleba	bakery			held elsewhere in Portugal
+Guacamole	restaurant			held elsewhere in Portugal
+H3	restaurant			held elsewhere in Portugal
+Hanami Sushi	restaurant			held elsewhere in Portugal
+Italian Republic	restaurant			held elsewhere in Portugal
+Joshua´s Shoarma	restaurant			held elsewhere in Portugal
+La Parrilla	restaurant			held elsewhere in Portugal
+McDonald’s	restaurant			ruled by a person
+Nespresso	store	coffee_supplies		ruled by a person
+Nood	restaurant			held elsewhere in Portugal
+Pan’s & Company	restaurant			held elsewhere in Portugal
+Poke House	restaurant			held elsewhere in Portugal
+Portugália	restaurant			ruled by a person
+Quiosque dos Sabores	cafe			held elsewhere in Portugal
+Sabores da Ilha	restaurant			held elsewhere in Portugal
+Starbucks	cafe			held elsewhere in Portugal
+Tomatino	restaurant			held elsewhere in Portugal
+Weeel	ice_cream			held elsewhere in Portugal
+Wok to Walk	restaurant			held elsewhere in Portugal
+Aquarius	bakery		cafe	ruled by a person
+Bifanas Vendas Novas	restaurant			ruled by a person
+Vitaminas	restaurant			ruled by a person

@@ -21,6 +21,7 @@ import { notifyTripAreaDone } from './notifications';
 import { downloadTripAreaWithCloudflare } from './tripDownload';
 import { latestTripDates, noteTripDates } from './tripDateChanges';
 import { isTripAreaDownloading, mark, running, type Job } from './tripAreaLearning';
+import { reportHandledError } from './crashlytics';
 
 export { isTripAreaDownloading };
 
@@ -60,7 +61,7 @@ async function tell(request: TripAreaDownloadRequest, ok: boolean): Promise<void
   try {
     await notifyTripAreaDone({ cacheAreaId: request.cacheAreaId, destination: request.destination, ok, until });
   } catch (error) {
-    console.warn('[tripAreaDownloads] could not post the notice', error);
+    reportHandledError('[tripAreaDownloads] could not post the notice', error);
   }
 }
 
@@ -82,7 +83,7 @@ export function startTripAreaDownload(request: TripAreaDownloadRequest): Promise
       .catch((error: unknown) => {
         mark(request.cacheAreaId, null);
         if (!started) { reject(error); return undefined; }
-        console.warn('[tripAreaDownloads] download failed after it started', error);
+        reportHandledError('[tripAreaDownloads] download failed after it started', error);
         return job.cancelled ? undefined : tell(request, false);
       });
   });

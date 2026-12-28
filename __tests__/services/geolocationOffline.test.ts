@@ -10,15 +10,12 @@ const mockGetCurrentPositionAsync = jest.fn();
 const mockGetForegroundPermissionsAsync = jest.fn();
 const mockWatchPositionAsync = jest.fn().mockResolvedValue({ remove: jest.fn() });
 
-const mockRequestForegroundPermissionsAsync = jest.fn();
-
 jest.mock('expo-location', () => ({
   Accuracy: {
     High:     4,
     Balanced: 3,
     Low:      2,
   },
-  requestForegroundPermissionsAsync:  (...args: unknown[]) => mockRequestForegroundPermissionsAsync(...args),
   getForegroundPermissionsAsync:      (...args: unknown[]) => mockGetForegroundPermissionsAsync(...args),
   requestBackgroundPermissionsAsync:  jest.fn(),
   watchPositionAsync:                 (...args: unknown[]) => mockWatchPositionAsync(...args),
@@ -26,18 +23,14 @@ jest.mock('expo-location', () => ({
 }));
 
 jest.mock('react-native', () => ({
-  Linking: { openSettings: jest.fn() },
   Platform: { OS: 'android' },
 }));
 
 import { Accuracy } from 'expo-location';
 import {
-  getCurrentPositionIfPermitted, getPositionLowAccuracy, requestLocationPermission,
+  getCurrentPositionIfPermitted, getPositionLowAccuracy,
   setTrackingAccuracy, setTrackingBatterySaver, startTracking, stopTracking,
 } from '../../src/services/geolocation';
-import { Linking } from 'react-native';
-import * as dialog from '../../src/services/dialog';
-import { COPY } from '../../src/constants/copy';
 
 const makePosition = (lat: number, lng: number) => ({
   coords: { latitude: lat, longitude: lng, accuracy: 20 },
@@ -56,6 +49,8 @@ describe('getPositionLowAccuracy — GPS fallback', () => {
     mockGetCurrentPositionAsync.mockResolvedValue(makePosition(38.7, -9.1));
     const result = await getCurrentPositionIfPermitted(8_000);
     expect(result?.lat).toBe(38.7);
+    // Nobody asked for it, so Android does not offer to turn location on.
+    expect(mockGetCurrentPositionAsync.mock.calls[0][0].mayShowUserSettingsDialog).toBe(false);
     expect(jest.getTimerCount()).toBe(0);
     jest.useRealTimers();
   });
@@ -115,7 +110,7 @@ describe('battery saver watcher', () => {
     await Promise.resolve();
 
     setTrackingBatterySaver(true);
-    expect(lastOptions()).toEqual({ accuracy: Accuracy.Low, distanceInterval: 200, timeInterval: 60_000 });
+    expect(lastOptions()).toEqual({ accuracy: Accuracy.Low, distanceInterval: 200, timeInterval: 60_000, mayShowUserSettingsDialog: false });
     await Promise.resolve();
 
     setTrackingBatterySaver(false);
@@ -157,20 +152,5 @@ describe('battery saver watcher', () => {
     setTrackingAccuracy('fine');
 
     expect(mockWatchPositionAsync).not.toHaveBeenCalled();
-  });
-});
-
-describe('requestLocationPermission — blocked (KAN-558)', () => {
-  it('asks in the app\'s own dialog and opens Settings from it', async () => {
-    mockRequestForegroundPermissionsAsync.mockResolvedValueOnce({ status: 'denied', canAskAgain: false });
-    const showDialog = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
-
-    await expect(requestLocationPermission()).resolves.toBe('blocked');
-
-    const spec = showDialog.mock.calls[0][0];
-    expect(spec.title).toBe(COPY.locationBlocked.title);
-    spec.actions.find(a => a.label === COPY.locationBlocked.openSettings)?.onPress?.();
-    expect(Linking.openSettings).toHaveBeenCalled();
-    showDialog.mockRestore();
   });
 });

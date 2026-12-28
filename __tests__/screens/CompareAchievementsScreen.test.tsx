@@ -13,13 +13,10 @@ import { render, waitFor } from '@testing-library/react-native';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
-const mockGetUser              = jest.fn();
-const mockGetAchievementsForUser = jest.fn();
-
-jest.mock('../../src/services/firestore', () => ({
-  getUser:                 (...a: unknown[]) => mockGetUser(...a),
-  getAchievementsForUser: (...a: unknown[]) => mockGetAchievementsForUser(...a),
-}));
+const mockSummary = jest.fn();
+const mockProfile = jest.fn();
+jest.mock('../../src/services/firestore', () => ({ getUserPointsSummary: (uid: string) => mockSummary(uid) }));
+jest.mock('../../src/services/friends', () => ({ getProfile: (who: unknown) => mockProfile(who) }));
 
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({
   getAuth: () => ({ currentUser: { uid: 'me-uid' } }),
@@ -50,17 +47,6 @@ jest.mock('../../src/components/AppIcon', () => ({
   ChevronLeftIcon: () => null,
 }));
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function makeUser(overrides = {}) {
-  return {
-    uid: 'me-uid', email: 'me@test.com', displayName: 'Me',
-    darkMode: false, createdAt: { seconds: 0, nanoseconds: 0 },
-    totalPoints: 42, currentStreak: 5,
-    ...overrides,
-  };
-}
-
 import CompareAchievementsScreen from '../../src/screens/CompareAchievementsScreen';
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -68,62 +54,33 @@ import CompareAchievementsScreen from '../../src/screens/CompareAchievementsScre
 describe('CompareAchievementsScreen', () => {
   beforeEach(() => { jest.clearAllMocks(); });
 
-  it('shows a loading indicator while data is in flight', () => {
-    mockGetUser.mockReturnValue(new Promise(() => {}));
-    mockGetAchievementsForUser.mockReturnValue(new Promise(() => {}));
-
+  it('shows no rows while data is in flight', () => {
+    mockSummary.mockReturnValue(new Promise(() => {}));
+    mockProfile.mockReturnValue(new Promise(() => {}));
     const { queryByText } = render(<CompareAchievementsScreen />);
-    // Data rows should not appear while loading
     expect(queryByText('Total points')).toBeNull();
-    expect(queryByText('Achievements')).toBeNull();
   });
 
-  it('renders comparison rows once data resolves', async () => {
-    mockGetUser
-      .mockResolvedValueOnce(makeUser({ totalPoints: 100, currentStreak: 7 }))
-      .mockResolvedValueOnce(makeUser({ uid: 'friend-uid', displayName: 'Bob', totalPoints: 60, currentStreak: 3 }));
-    mockGetAchievementsForUser
-      .mockResolvedValueOnce([{ id: 'first_task', type: 'first_task', earnedAt: { seconds: 0, nanoseconds: 0 } }])
-      .mockResolvedValueOnce([]);
-
-    const { getAllByText } = render(<CompareAchievementsScreen />);
-
-    await waitFor(() => {
-      // Points values
-      expect(getAllByText('100').length).toBeGreaterThan(0);
-      expect(getAllByText('60').length).toBeGreaterThan(0);
+  it('compares points and the achievements the app still gives, and no streak (KAN-650)', async () => {
+    mockSummary.mockResolvedValue({
+      totalPoints: 100, currentStreak: 7,
+      achievements: { first_task: { earnCount: 1 }, first_brush: { earnCount: 2 }, early_bird: { earnCount: 1 } },
     });
-  });
-
-  it('shows achievement counts correctly', async () => {
-    mockGetUser
-      .mockResolvedValueOnce(makeUser({ totalPoints: 10 }))
-      .mockResolvedValueOnce(makeUser({ uid: 'friend-uid', displayName: 'Bob', totalPoints: 20 }));
-    mockGetAchievementsForUser
-      .mockResolvedValueOnce([
-        { id: 'first_task',   type: 'first_task',   earnedAt: { seconds: 0, nanoseconds: 0 } },
-        { id: 'daily_complete', type: 'daily_complete', earnedAt: { seconds: 0, nanoseconds: 0 } },
-      ])
-      .mockResolvedValueOnce([
-        { id: 'first_task', type: 'first_task', earnedAt: { seconds: 0, nanoseconds: 0 } },
-      ]);
-
-    const { getAllByText } = render(<CompareAchievementsScreen />);
-
-    await waitFor(() => {
-      expect(getAllByText('2').length).toBeGreaterThan(0); // my achievements
-      expect(getAllByText('1').length).toBeGreaterThan(0); // friend's achievements
-    });
+    mockProfile.mockResolvedValue({ totalPoints: 60, achievements: [{ type: 'first_task', earnedAt: 1 }] });
+    const { getByText, queryByText } = render(<CompareAchievementsScreen />);
+    await waitFor(() => { expect(getByText('100')).toBeTruthy(); });
+    expect(getByText('60')).toBeTruthy();
+    expect(getByText('2')).toBeTruthy();
+    expect(getByText('1')).toBeTruthy();
+    expect(queryByText('7')).toBeNull();
+    expect(mockSummary).toHaveBeenCalledWith('me-uid');
+    expect(mockProfile).toHaveBeenCalledWith({ uid: 'friend-uid' });
   });
 
   it('shows an error message when the fetch fails', async () => {
-    mockGetUser.mockRejectedValue(new Error('network error'));
-    mockGetAchievementsForUser.mockResolvedValue([]);
-
+    mockSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
+    mockProfile.mockRejectedValue(new Error('network error'));
     const { getByText } = render(<CompareAchievementsScreen />);
-
-    await waitFor(() => {
-      expect(getByText(/Could not load comparison/i)).toBeTruthy();
-    });
+    await waitFor(() => { expect(getByText(/Could not load comparison/i)).toBeTruthy(); });
   });
 });

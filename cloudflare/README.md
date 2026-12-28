@@ -221,7 +221,8 @@ cd cloudflare
 npm install
 export CLOUDFLARE_API_TOKEN='<token — Workers Scripts:Edit, D1:Edit, R2:Edit, Account Settings:Read>'
 export CLOUDFLARE_ACCOUNT_ID='d1157e9669661ba343c620e2c82ab840'
-npx wrangler deploy
+npm run deploy:dev   # the Dev Worker: lookups only, on the same places database (KAN-681)
+npm run deploy       # PROD, in the release only
 ```
 
 Secrets (`API_KEY`, `BUILD_TRIGGER_SECRET`) are already set on the deployed
@@ -307,6 +308,10 @@ callback sends nothing.
 
 Big shopping centres use the outlines in `extraction/mall_lists/footprints.json`
 only; new towns get outlines with KAN-609.
+
+`POST /malls/known` (KAN-668) also reads
+`src/mallOutlines.json`: the other big centres in Portugal, whose store list we
+don't keep. `extraction/fetch_mall_outlines.py` writes it from OpenStreetMap.
 
 ### Known gaps in this token's permissions
 

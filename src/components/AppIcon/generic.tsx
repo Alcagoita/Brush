@@ -146,6 +146,28 @@ export function UsersIcon({ color, size = 24 }: IconProps) {
   );
 }
 
+// ── Find a friend (KAN-650) ───────────────────────────────────────────────────
+export function AddFriendIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" stroke={color} strokeWidth={1.6} {...S} />
+      <Circle cx="8.5" cy="7" r="4" stroke={color} strokeWidth={1.6} {...S} />
+      <Line x1="20" y1="8" x2="20" y2="14" stroke={color} strokeWidth={1.6} {...S} />
+      <Line x1="23" y1="11" x2="17" y2="11" stroke={color} strokeWidth={1.6} {...S} />
+    </Svg>
+  );
+}
+
+// ── A task on its way to a friend (KAN-650) ───────────────────────────────────
+export function SendIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path d="M22 2L11 13" stroke={color} strokeWidth={1.6} {...S} />
+      <Path d="M22 2l-7 20-4-9-9-4 20-7z" stroke={color} strokeWidth={1.6} {...S} />
+    </Svg>
+  );
+}
+
 // ── Share / Send ──────────────────────────────────────────────────────────────
 export function ShareIcon({ color, size = 24 }: IconProps) {
   return (
@@ -248,6 +270,20 @@ export function LockIcon({ color, size = 24 }: IconProps) {
   );
 }
 
+// ── Eye, crossed out (a secret achievement, KAN-684) ──────────────────────────
+export function EyeOffIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M10.7 5.1A10.7 10.7 0 0 1 22 12a11 11 0 0 1-1.6 2.7M6.6 6.6A11 11 0 0 0 2 12a10.7 10.7 0 0 0 15.4 5.4"
+        stroke={color} strokeWidth={1.6} {...S}
+      />
+      <Path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" stroke={color} strokeWidth={1.6} {...S} />
+      <Path d="M3 3l18 18" stroke={color} strokeWidth={1.6} {...S} />
+    </Svg>
+  );
+}
+
 // ── Pencil / Edit ─────────────────────────────────────────────────────────────
 export function PencilIcon({ color, size = 24 }: IconProps) {
   return (
@@ -307,6 +343,16 @@ export function MedalIcon({ color, size = 24 }: IconProps) {
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Circle cx="12" cy="14" r="7" stroke={color} strokeWidth={1.6} {...S} />
       <Path d="M7.9 4L6 7l6 2.5L18 7l-1.9-3" stroke={color} strokeWidth={1.6} {...S} />
+    </Svg>
+  );
+}
+
+// ── Level (two people level, a tied challenge) ────────────────────────────────
+export function LevelIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle cx="9" cy="12" r="6" stroke={color} strokeWidth={1.6} {...S} />
+      <Circle cx="15" cy="12" r="6" stroke={color} strokeWidth={1.6} {...S} />
     </Svg>
   );
 }
@@ -541,6 +587,36 @@ export function CloudOffIcon({ color, size = 24 }: IconProps) {
         stroke={color} strokeWidth={1.6} {...S}
       />
       <Line x1="4" y1="4" x2="20" y2="20" stroke={color} strokeWidth={1.6} {...S} />
+    </Svg>
+  );
+}
+
+// ── Bell-off (greeting line, notifications refused, KAN-656) ──────────────────
+export function BellOffIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"
+        stroke={color} strokeWidth={1.8} {...S}
+      />
+      <Path
+        d="M13.73 21a2 2 0 0 1-3.46 0"
+        stroke={color} strokeWidth={1.8} {...S}
+      />
+      <Line x1="3" y1="3" x2="21" y2="21" stroke={color} strokeWidth={1.8} {...S} />
+    </Svg>
+  );
+}
+
+// ── Pin-off (greeting line, location off, KAN-641) ────────────────────────────
+export function PinOffIcon({ color, size = 24 }: IconProps) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M12 2C8.69 2 6 4.69 6 8c0 4.5 6 12 6 12s6-7.5 6-12c0-3.31-2.69-6-6-6z"
+        stroke={color} strokeWidth={1.8} {...S}
+      />
+      <Line x1="3" y1="3" x2="21" y2="21" stroke={color} strokeWidth={1.8} {...S} />
     </Svg>
   );
 }

@@ -1,4 +1,5 @@
 import { NativeModules, Platform } from 'react-native';
+import { reportHandledError } from '../services/crashlytics';
 
 export interface WearSyncModuleInterface {
   syncTasks(tasksJson: string): void;
@@ -7,10 +8,8 @@ export interface WearSyncModuleInterface {
 const { WearSyncModule } = NativeModules;
 
 if (Platform.OS === 'android' && !WearSyncModule) {
-  console.warn(
-    '[WearSyncModule] Native module not available. ' +
-    'Ensure WearSyncModule.kt is registered in MainApplication.',
-  );
+  // Is WearSyncModule.kt registered in MainApplication?
+  reportHandledError('[WearSyncModule] native module not found', new Error('missing'));
 }
 
 export default WearSyncModule as WearSyncModuleInterface | null;

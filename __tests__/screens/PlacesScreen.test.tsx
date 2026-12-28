@@ -48,7 +48,7 @@ jest.mock('@react-navigation/native', () => ({ useNavigation: () => ({ navigate:
 jest.mock('@react-navigation/native-stack', () => ({}));
 jest.mock('../../src/components/AppIcon', () => ({
   ChevronLeftIcon: () => null, PlusIcon: () => null, StarIcon: () => null, RefreshIcon: () => null,
-  SuitcaseIcon: () => null, PinIcon: () => null, PoiIcon: () => null, CloseIcon: () => null,
+  SuitcaseIcon: () => null, PinIcon: () => null, PoiIcon: () => null, HomeIcon: () => null, CloseIcon: () => null,
   TripMapIcon: () => null, FootstepsIcon: () => null, ChevronRightIcon: () => null, MinusIcon: () => null, ShareIcon: () => null,
 }));
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
@@ -62,9 +62,24 @@ import { useFavouriteCallStore } from '../../src/store/favouriteCallStore';
 import { brandKey } from '../../src/services/places';
 import { useNewTaskSheetStore } from '../../src/store/newTaskSheetStore';
 import * as dialog from '../../src/services/dialog';
+import { setHomeLocation } from '../../src/services/home';
 
 const trip = (id: string, destination: string, startDate?: string, endDate?: string) =>
   ({ id, destination, startDate, endDate, kind: 'trip', cacheAreaId: id } as unknown as never);
+
+describe('PlacesScreen — home (KAN-678)', () => {
+  it('says what a home is for until there is one, then shows it, and opens it', () => {
+    setHomeLocation(null);
+    mockReturn = makeState();
+    render(<PlacesScreen />);
+    expect(screen.getByText(COPY.home.settingsRowEmptySublabel)).toBeTruthy();
+    act(() => setHomeLocation({ address: 'Rua A, Lisboa', lat: 38.7, lng: -9.1 }));
+    expect(screen.getByText('Rua A, Lisboa')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('places-home-row'));
+    expect(mockNavigate).toHaveBeenCalledWith('HomeAddress');
+    act(() => setHomeLocation(null));
+  });
+});
 
 describe('PlacesScreen — tabs', () => {
   it('renders exactly two tabs (Places, Trips) and no Planner (AC1)', () => {

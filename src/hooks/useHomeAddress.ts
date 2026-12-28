@@ -14,7 +14,9 @@ import type { PlaceAutocompleteSuggestion } from '../services/maps';
 import { getUser, setHome, clearHome } from '../services/firestore';
 import { setHomeLocation } from '../services/home';
 import type { HomeLocation } from '../services/home';
+import { forgetHomeArea, refreshHomeArea } from '../services/homeArea';
 import { COPY } from '../constants/copy';
+import { reportHandledError } from '../services/crashlytics';
 
 const AUTOCOMPLETE_DEBOUNCE_MS = 300;
 
@@ -49,7 +51,7 @@ export function useHomeAddress(): HomeAddressState {
     if (!uid) { setLoading(false); return; }
     getUser(uid)
       .then(u => setHomeState(u?.home ?? null))
-      .catch(err => console.warn('[useHomeAddress] getUser failed', err))
+      .catch(err => reportHandledError('[useHomeAddress] getUser failed', err))
       .finally(() => setLoading(false));
   }, [uid]);
 
@@ -62,7 +64,7 @@ export function useHomeAddress(): HomeAddressState {
       setSearching(true);
       searchAddressAutocomplete(query)
         .then(setSuggestions)
-        .catch(err => console.warn('[useHomeAddress] searchAddressAutocomplete failed', err))
+        .catch(err => reportHandledError('[useHomeAddress] searchAddressAutocomplete failed', err))
         .finally(() => setSearching(false));
     }, AUTOCOMPLETE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
@@ -86,9 +88,11 @@ export function useHomeAddress(): HomeAddressState {
       await setHome(uid, next);
       setHomeState(next);
       setHomeLocation(next);
+      // Not awaited: the address is saved either way, and the next start tries again.
+      refreshHomeArea(next, true).catch(err => reportHandledError('[useHomeAddress] home places failed', err));
       return true;
     } catch (err) {
-      console.warn('[useHomeAddress] save failed', err);
+      reportHandledError('[useHomeAddress] save failed', err);
       setError(COPY.home.saveErrorToast);
       return false;
     } finally {
@@ -104,9 +108,10 @@ export function useHomeAddress(): HomeAddressState {
       await clearHome(uid);
       setHomeState(null);
       setHomeLocation(null);
+      forgetHomeArea().catch(err => reportHandledError('[useHomeAddress] forgetting home area failed', err));
       setQuery('');
     } catch (err) {
-      console.warn('[useHomeAddress] clear failed', err);
+      reportHandledError('[useHomeAddress] clear failed', err);
       setError(COPY.home.clearErrorToast);
     } finally {
       setSaving(false);

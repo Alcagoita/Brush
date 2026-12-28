@@ -16,12 +16,13 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
-import { BellIcon, CloudOffIcon, CrosshairIcon, UsersIcon } from './AppIcon';
+import { BellIcon, BellOffIcon, CloudOffIcon, CrosshairIcon, PinOffIcon, RefreshIcon, UsersIcon } from './AppIcon';
 import Avatar from './Avatar';
 import { useOfflineCoverage } from '../hooks/useOfflineCoverage';
 import { getActiveOffGridWindow } from '../services/proximity';
 import { formatClockTime, formatLocalTime } from '../utils/date';
 import { useHighAccuracyUntil } from '../services/highAccuracy';
+import { useLocationAccess } from '../services/locationAccess';
 import { COPY } from '../constants/copy';
 
 interface Props {
@@ -34,6 +35,15 @@ interface Props {
   onAvatarPress?: () => void;
   onBellPress?: () => void;
   onPeoplePress?: () => void;
+  /** KAN-682 — Today's update row was hidden: a quiet mark that opens Google Play. */
+  updateNeeded?: boolean;
+  onUpdatePress?: () => void;
+  /** KAN-641 — location is off and Today's row about it was hidden: a quiet mark that opens the phone's location settings. */
+  locationOff?: boolean;
+  onLocationOffPress?: () => void;
+  /** KAN-656 — the user said no to notifications: a quiet mark that opens their settings. */
+  notificationsOff?: boolean;
+  onNotificationsOffPress?: () => void;
 }
 
 function greeting(): string {
@@ -52,13 +62,21 @@ export default function Header({
   onAvatarPress,
   onBellPress,
   onPeoplePress,
+  updateNeeded = false,
+  onUpdatePress,
+  locationOff = false,
+  onLocationOffPress,
+  notificationsOff = false,
+  onNotificationsOffPress,
 }: Props) {
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
   const { offline } = useOfflineCoverage();
   // KAN-521 — a quiet mark while the high-accuracy window is open, for when the
   // notification is refused or swiped away. Profile holds the switch.
-  const highAccuracyUntil = useHighAccuracyUntil();
+  // Not while location is off: nothing is looked at closely then (KAN-641).
+  const windowUntil = useHighAccuracyUntil();
+  const highAccuracyUntil = useLocationAccess().allowed === false ? null : windowUntil;
 
   const [offGridWindow, setOffGridWindow] = useState(() => getActiveOffGridWindow());
 
@@ -128,6 +146,36 @@ export default function Header({
               </Text>
             </TouchableOpacity>
           ) : null}
+          {updateNeeded ? (
+            <TouchableOpacity
+              onPress={onUpdatePress}
+              // 48 × 48 with the 12 px icon; wider on the left, clear of the marks after it.
+              hitSlop={{ top: 18, bottom: 18, left: 33, right: 3 }}
+              accessibilityRole="button"
+              accessibilityLabel={COPY.appUpdate.rowA11y}>
+              <RefreshIcon color={palette.muted} size={12} />
+            </TouchableOpacity>
+          ) : null}
+          {locationOff ? (
+            <TouchableOpacity
+              onPress={onLocationOffPress}
+              // 48 × 48 with the 12 px icon; wider on the left, clear of the bell mark after it.
+              hitSlop={{ top: 18, bottom: 18, left: updateNeeded ? 3 : 36, right: 0 }}
+              accessibilityRole="button"
+              accessibilityLabel={COPY.header.locationOffA11y}>
+              <PinOffIcon color={palette.muted} size={12} />
+            </TouchableOpacity>
+          ) : null}
+          {notificationsOff ? (
+            <TouchableOpacity
+              onPress={onNotificationsOffPress}
+              // 48 × 48 with the 12 px icon; wider on the right, clear of the mark before it.
+              hitSlop={{ top: 18, bottom: 18, left: 6, right: 30 }}
+              accessibilityRole="button"
+              accessibilityLabel={COPY.header.notificationsOffA11y}>
+              <BellOffIcon color={palette.muted} size={12} />
+            </TouchableOpacity>
+          ) : null}
         </View>
         <View style={styles.nameRow}>
           <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>
@@ -185,6 +233,8 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontFamily: 'Geist-Regular',
     letterSpacing: 0.2,
+    // Large text: the greeting shortens, the marks stay whole.
+    flexShrink: 1,
   },
   offGridWrap: {
     flexDirection: 'row',

@@ -28,6 +28,7 @@ export function rawDeviceLocale(): string {
     }
     return NativeModules.I18nManager?.localeIdentifier ?? '';
   } catch {
+    // The phone doesn't say: English is used.
     return '';
   }
 }

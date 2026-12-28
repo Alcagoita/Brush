@@ -1,0 +1,92 @@
+# KAN-439. Derived by resolve_mall_types.py — do not hand-edit.
+# A ruling belongs in tenant_type_overrides.json, which outranks
+# every other row of evidence here.
+name	poi_type	store_kind	extra_types	evidence
+BERSHKA	store	clothing		held elsewhere in Portugal
+BERTRAND LIVREIROS	store	books		held elsewhere in Portugal
+BIJOU BRIGITTE	store	jewelry		OSM jewelry
+Boutique da Flor	florist			held elsewhere in Portugal
+C&A	store	clothing		ruled by a person
+CALZEDONIA	store	clothing		held elsewhere in Portugal
+CAMELO	restaurant			held elsewhere in Portugal
+CEX	store	electronics		held elsewhere in Portugal
+CHAVIARTE	locksmith			ruled by a person
+CLAIRE’S	store	fashion_accessories		ruled by a person
+CONTINENTE BOM DIA	supermarket			held elsewhere in Portugal
+COZINHA DE TACHO	restaurant			held elsewhere in Portugal
+CRISDIETÉTICA	store	vitamins_and_supplements		ruled by a person
+D’ORO JÓIAS	store	jewelry		held elsewhere in Portugal
+D’ORO JÓIAS 2	store	jewelry		ruled by a person
+DECENIO	store	clothing		held elsewhere in Portugal
+Delta Gourmet	cafe			ruled by a person
+FATSA	restaurant			ruled by a person
+FAÚLHA	restaurant			ruled by a person
+FLYING TIGER	store	gift		ruled by a person
+FNAC	store	books		ruled by a person
+FORTE Store	store	clothing		held elsewhere in Portugal
+FOTOSPORT	store	photography_store_and_services		held elsewhere in Portugal
+GIOVANNI GALLI	store	mens_clothing		held elsewhere in Portugal
+Gourmet Café	cafe			ruled by a person
+H3 – NEW HAMBURGOLOGY	restaurant			held elsewhere in Portugal
+HEBE GYROS	restaurant			held elsewhere in Portugal
+INTIMISSIMI	store	clothing		held elsewhere in Portugal
+ISERVICES	phone_repair			ruled by a person
+JD SPORTS	store	shoes		held elsewhere in Portugal
+KIKO MILANO	store	beauty		held elsewhere in Portugal
+KIKO OURIVESARIAS	store	jewelry		ruled by a person
+KYOS PRESS CENTER	lottery	tobacco	store	held elsewhere in Portugal
+La Casa de las Carcasas	phone_repair	phone	store	held elsewhere in Portugal
+LION OF PORCHES	store	clothing		ruled by a person
+Lpoint	store	shoes		held elsewhere in Portugal
+MANGO	store	clothing		held elsewhere in Portugal
+MAYORAL	store	clothing		OSM clothes
+MCDONALD’S	restaurant			ruled by a person
+MEO	store	phone		ruled by a person
+MR. BLUE	store	clothing		held elsewhere in Portugal
+MULTIOPTICAS	store	eyewear_and_optician		held elsewhere in Portugal
+MUNDO DAS GOMAS	bakery			ruled by a person
+NESPRESSO	store	coffee_supplies		ruled by a person
+NORMAL	store	discount_store		held elsewhere in Portugal
+NOS	store	phone		held elsewhere in Portugal
+NOTE!	store	books		ruled by a person
+O BOTICÁRIO	store	beauty		ruled by a person
+ONE	store	watch		ruled by a person
+OPTICÁLIA	store	eyewear_and_optician		held elsewhere in Portugal
+PANS & COMPANY	restaurant			held elsewhere in Portugal
+PARFOIS	store	jewelry		held elsewhere in Portugal
+PERFUMES & COMPANHIA	store	beauty		held elsewhere in Portugal
+PIZZA HUT	restaurant			held elsewhere in Portugal
+PLURICOSMÉTICA	store	beauty		ruled by a person
+PRIMOR	store	beauty		held elsewhere in Portugal
+PULL & BEAR	store	clothing		held elsewhere in Portugal
+QUIOSQUE CAFÉ Buondi	cafe			ruled by a person
+QUIOSQUE DOS SABORES	cafe			held elsewhere in Portugal
+SALSA	store	clothing		held elsewhere in Portugal
+SEASIDE	store	shoes		OSM shoes
+SECRET PACK	store	gift		ruled by a person
+SPORT ZONE	store	sports		OSM sports
+SPRINGFIELD	store	clothing		held elsewhere in Portugal
+STEAKS BY BODEGÃO	restaurant			ruled by a person
+STRADIVARIUS	store	clothing		held elsewhere in Portugal
+STUDIO AUTO	car_wash			ruled by a person
+SUITS INC	store	clothing		held elsewhere in Portugal
+TEZENIS	store	clothing		held elsewhere in Portugal
+TIFFOSI	store	clothing		held elsewhere in Portugal
+TOMATINO	restaurant			held elsewhere in Portugal
+TOP ATLÂNTICO	travel_agency			ruled by a person
+TOUS	store	jewelry		ruled by a person
+UZO	store	electronics		held elsewhere in Portugal
+VILANOVA	store	fashion_accessories		ruled by a person
+VITAMINAS	restaurant			OSM restaurant
+VODAFONE	store	phone		held elsewhere in Portugal
+WIZINK	bank			ruled by a person
+WOMEN’SECRET	store	clothing		held elsewhere in Portugal
+WOO	store	phone		ruled by a person
+WOOX	store	phone		ruled by a person
+WORTEN	phone_repair	electronics	store	held elsewhere in Portugal
+Yogurlato	ice_cream			ruled by a person
+ZARA	store	clothing		held elsewhere in Portugal
+ZARA KIDS	store	clothing		held elsewhere in Portugal
+ZBU STEAKHOUSE	restaurant			ruled by a person
+ZIPPY KIDSTORE	store	clothing		held elsewhere in Portugal
+ZU	store	pet		held elsewhere in Portugal

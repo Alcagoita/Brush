@@ -58,6 +58,11 @@ jest.mock('../../src/services/venueInventory', () => ({
   },
 }));
 
+let mockLocationAllowed: boolean | null = true;
+jest.mock('../../src/services/locationAccess', () => ({
+  useLocationAccess: () => ({ allowed: mockLocationAllowed }),
+}));
+
 import {
   useLanternState,
   LOCATING_MIN_MS,
@@ -74,6 +79,7 @@ const mallCtx = { kind: 'mall', snapshot: { name: 'Colombo' } } as unknown as Pl
 beforeEach(() => {
   jest.clearAllMocks();
   jest.useFakeTimers();
+  mockLocationAllowed = true;
   mockOfflineCoverage = { offline: false, hasCache: null };
   mockGetCachedAreaName.mockReturnValue(null);
   mockReverseGeocode.mockResolvedValue(null);
@@ -466,11 +472,89 @@ it('does not read a position when permission is not granted — stays locating',
   expect(mockGetPositionLowAccuracy).not.toHaveBeenCalled();
 });
 
-it('shows unset when no home is stored, without needing a fix', async () => {
-  mockGetHomeLocation.mockReturnValue(null);
-  const { result } = renderHook(() => useLanternState(null, null, true));
-  await act(async () => {});
-  expect(result.current).toEqual({ kind: 'unset' });
+describe('location is off (KAN-641)', () => {
+  it('drops the area it knew, and looks afresh once location is back', async () => {
+    mockGetHomeLocation.mockReturnValue(HOME);
+    mockDistanceFromHome.mockReturnValue(40);
+    mockGetPositionLowAccuracy.mockResolvedValue(COORDS);
+    const { result, rerender } = renderHook(({ on }: { on: boolean }) => useLanternState(null, null, on), { initialProps: { on: true } });
+    await act(async () => { jest.advanceTimersByTime(LOCATING_MIN_MS); });
+    expect(result.current.kind).toBe('home');
+
+    mockLocationAllowed = false;
+    await act(async () => { rerender({ on: false }); });
+    expect(result.current).toEqual({ kind: 'unavailable' });
+
+    // Back, and the new fix still on its way: not "home" from before.
+    let arrive: (at: typeof COORDS) => void = () => {};
+    mockGetPositionLowAccuracy.mockReturnValue(new Promise(resolve => { arrive = resolve; }));
+    mockLocationAllowed = true;
+    await act(async () => { rerender({ on: true }); });
+    expect(result.current).toEqual({ kind: 'locating' });
+    await act(async () => { arrive(COORDS); });
+    await act(async () => { jest.advanceTimersByTime(LOCATING_MIN_MS); });
+    expect(result.current.kind).toBe('home');
+  });
+
+  it('says so with no home set too, and shows the area once location is back', async () => {
+    mockGetHomeLocation.mockReturnValue(null);
+    mockLocationAllowed = false;
+    const { result, rerender } = renderHook(({ on }: { on: boolean }) => useLanternState(null, null, on), { initialProps: { on: false } });
+    await act(async () => {});
+    expect(result.current).toEqual({ kind: 'unavailable' });
+    mockLocationAllowed = true;
+    mockGetPositionLowAccuracy.mockResolvedValue(COORDS);
+    mockGetCachedAreaName.mockReturnValue('Odivelas');
+    await act(async () => { rerender({ on: true }); });
+    await act(async () => { jest.advanceTimersByTime(LOCATING_MIN_MS); });
+    expect(result.current).toEqual({ kind: 'outside', cityName: 'Odivelas' });
+  });
+});
+
+describe('no home set (KAN-678)', () => {
+  beforeEach(() => { mockGetHomeLocation.mockReturnValue(null); mockDistanceFromHome.mockReturnValue(null); });
+
+  it('looks around, then shows the area it is in', async () => {
+    mockGetPositionLowAccuracy.mockResolvedValue(COORDS);
+    mockGetCachedAreaName.mockReturnValue('Odivelas');
+    const { result } = renderHook(() => useLanternState(null, null, true));
+    expect(result.current).toEqual({ kind: 'locating' });
+    await act(async () => {});
+    await act(async () => { jest.advanceTimersByTime(LOCATING_MIN_MS); });
+    expect(result.current).toEqual({ kind: 'outside', cityName: 'Odivelas' });
+  });
+
+  it('drops "home" once it is removed, even with no position at that moment', async () => {
+    mockGetHomeLocation.mockReturnValue(HOME);
+    mockDistanceFromHome.mockReturnValue(40);
+    const { result, rerender } = renderHook(({ at }: { at: typeof COORDS | null }) => useLanternState(null, at, true), { initialProps: { at: COORDS as typeof COORDS | null } });
+    await act(async () => {});
+    expect(result.current).toEqual({ kind: 'home' });
+    mockGetPositionLowAccuracy.mockReturnValue(new Promise(() => {}));
+    mockGetHomeLocation.mockReturnValue(null);
+    mockDistanceFromHome.mockReturnValue(null);
+    await act(async () => { rerender({ at: null }); });
+    expect(result.current).toEqual({ kind: 'locating' });
+  });
+
+  it('claims no place while the area has no name', async () => {
+    const { result } = renderHook(() => useLanternState(null, COORDS, true));
+    await act(async () => {});
+    expect(result.current).toEqual({ kind: 'outside', cityName: null });
+  });
+
+  it('says home as soon as one is added, and the area again when it is removed', async () => {
+    const { result, rerender } = renderHook(() => useLanternState(null, COORDS, true));
+    await act(async () => {});
+    mockGetHomeLocation.mockReturnValue(HOME);
+    mockDistanceFromHome.mockReturnValue(40);
+    await act(async () => { rerender({}); });
+    expect(result.current).toEqual({ kind: 'home' });
+    mockGetHomeLocation.mockReturnValue(null);
+    mockDistanceFromHome.mockReturnValue(null);
+    await act(async () => { rerender({}); });
+    expect(result.current.kind).toBe('outside');
+  });
 });
 
 it('keeps Home through a mall/trip override within the leave threshold (KAN-301 review)', async () => {

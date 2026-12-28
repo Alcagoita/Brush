@@ -35,7 +35,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { ChevronRightIcon, CloseIcon, NavigateIcon, PlusIcon, SuitcaseIcon, UsersIcon } from '../../components/AppIcon';
+import { BellIcon, ChevronRightIcon, CloseIcon, NavigateIcon, PinIcon, PlusIcon, RefreshIcon, SuitcaseIcon, UsersIcon } from '../../components/AppIcon';
 import ScrRotatingNudge from '../../components/ScrRotatingNudge';
 import Animated from 'react-native-reanimated';
 import { useNavigation, useFocusEffect } from '@react-navigation/native';
@@ -63,14 +63,22 @@ import { tripAreaOnPhone } from '../../services/habitatCache';
 import { useOutingDay } from '../../hooks/useOutingDay';
 import { useTripOffer } from '../../hooks/useTripOffer';
 import { useClusterRow } from '../../hooks/useClusterRow';
+import { useNotificationRow } from '../../hooks/useNotificationRow';
+import { useHomeQuestion } from '../../hooks/useHomeQuestion';
+import { useLocationRow } from '../../hooks/useLocationRow';
+import { useUpdateRow } from '../../hooks/useUpdateRow';
+import { openStore, useUpdateNeeded } from '../../services/appUpdate';
+import { openLocationSettings } from '../../services/locationAccess';
 import ClusterRow from '../../components/ClusterRow';
 import { clusterRowCoversFooter } from '../../services/clusterRow';
 import QuietRow from '../../components/QuietRow';
 import { pickQuietRow, quietSlotFreeFor, type QuietRowCandidate } from '../../services/quietRow';
+import { useOwnPhoto } from '../../store/ownPhotoStore';
 import { sharedInboxRow } from '../../services/sharedInboxRow';
 import { useUnplannedDay } from '../../hooks/useUnplannedDay';
 import { useTripTaskCleanup } from '../../hooks/useTripTaskCleanup';
 import { distanceFromHome } from '../../services/home';
+import { getCurrentDialog, showDialog } from '../../services/dialog';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
 import { useFavouriteCallStore } from '../../store/favouriteCallStore';
 import FavouriteNearSheet from '../../components/FavouriteNearSheet';
@@ -104,6 +112,7 @@ import { taskHasNearbyPlace } from '../../services/nearbyContent';
 import { useCollapseAnimation } from './useCollapseAnimation';
 import { SkeletonRow } from './SkeletonRow';
 import { styles } from './styles';
+import { reportHandledError } from '../../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Today'>;
 
@@ -114,6 +123,7 @@ export default function TodayScreen() {
 
   // ── Auth / display info ──────────────────────────────────────────────────────
   const user        = getAuth().currentUser;
+  const ownPhoto    = useOwnPhoto(user);
   const uid         = user?.uid;
   const displayName = user?.displayName ?? user?.email?.split('@')[0] ?? 'there';
 
@@ -138,8 +148,7 @@ export default function TodayScreen() {
     permissionGranted,
     customCategories,
     inboxCount,
-    sharedInbox,
-    socialUnreadCount,
+    requests,
     handleToggle,
     nearbyReady,
     refreshProximity,
@@ -174,7 +183,7 @@ export default function TodayScreen() {
   // somewhere since the last load (a task edited/added/deleted, a shared
   // task accepted, an import, a toggle from CalendarScreen). Every task
   // write marks taskMutationSignal at its source (services/firestore/
-  // tasks.ts, sharing.ts, import.ts); refresh() otherwise did 10 parallel
+  // tasks.ts, friends.ts, import.ts); refresh() otherwise did 10 parallel
   // Firestore reads on every single return to this screen regardless of
   // whether anything had changed (KAN-285 follow-up).
   // Skip the very first focus — SplashScreen already preloaded data.
@@ -184,7 +193,7 @@ export default function TodayScreen() {
     void ensureCurrentDay();
     if (consumeTasksDirty()) { void refreshAll(); } else { reloadIfNewDay(); }
     // KAN-509 — a favourite starred or forgotten on the Places screen.
-    if (consumePlacesDirty()) { refreshPlacesKnown().catch(() => undefined); }
+    if (consumePlacesDirty()) { refreshPlacesKnown().catch(err => reportHandledError('[TodayScreen] places refresh failed', err)); }
     lookUnplanned();
   }, [ensureCurrentDay, refreshAll, reloadIfNewDay, lookUnplanned, refreshPlacesKnown]));
 
@@ -235,7 +244,9 @@ export default function TodayScreen() {
   );
 
   // ── Mall Nearby card (KAN-514) — null outside a centre or without its inventory ──
-  const mallCard = useMallCard(placeContext, sortedTasks, placesKnown.favourites, dayId);
+  const centreCard = useMallCard(placeContext, sortedTasks, placesKnown.favourites, dayId);
+  // The centre is remembered: with location off, it may be long behind.
+  const mallCard = permissionGranted ? centreCard : null;
 
   // The day's things sit in its section, above the rest of the list — moved,
   // not hidden. Nearby and the mall card still get every task.
@@ -276,11 +287,19 @@ export default function TodayScreen() {
 
   // KAN-505 — a friend brushed a to-do your way: the highest in the slot.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
-  const friendRow = useMemo(() => sharedInboxRow(sharedInbox), [sharedInbox, language]);
+  const friendRow = useMemo(() => sharedInboxRow(requests), [requests, language]);
   const openSharedInbox = useCallback(() => navigation.navigate('SharedTaskInbox'), [navigation]);
 
-  // KAN-524 — far from home, outside a centre: "On a trip?" Second in the slot,
-  // right after the friend row. Its three answers go to the trip planner, which
+  // KAN-641 — location is off, and an open task has a place.
+  const hasPlaceTask = tasks.some(t => !t.done && t.kind !== 'birthday' && !!t.poi);
+  const { row: locationRow, off: locationOff } = useLocationRow({ uid, hasPlaceTask });
+
+  // KAN-682 — something asked for a newer Brush. `nearby`: the search for places did.
+  const { row: updateRow, hidden: updateRowHidden } = useUpdateRow();
+  const searchNeedsUpdate = useUpdateNeeded().nearby;
+
+  // KAN-524 — far from home, outside a centre: "On a trip?" In the slot
+  // right after the friend and location rows. Its three answers go to the trip planner, which
   // begins at the step the answer decides with this place already filled in.
   const startTripPlanner = useCallback(
     (params: { prefillStartDate: string; start: TripPlannerStart }) => navigation.push('TripPlanner', params),
@@ -297,13 +316,15 @@ export default function TodayScreen() {
     firstSession: !firstSession.known || firstSession.isFirstSession,
     // Go out has the day: the two never ask at once.
     dayOutToday: outingDay.hasDayToday,
-    slotFree: quietSlotFreeFor('tripOffer', friendRow ? [{ kind: 'friend' }] : []),
+    slotFree: quietSlotFreeFor('tripOffer', [updateRow ? { kind: 'update' } : null, friendRow ? { kind: 'friend' } : null, locationRow ? { kind: 'location' } : null]),
     startPlanner: startTripPlanner,
   });
 
   // KAN-532 — the memory of a day nobody set up.
   const upperRows: QuietRowCandidate[] = [];
+  if (updateRow) { upperRows.push({ kind: 'update' }); }
   if (friendRow) { upperRows.push({ kind: 'friend' }); }
+  if (locationRow) { upperRows.push({ kind: 'location' }); }
   if (tripOffer) { upperRows.push({ kind: 'tripOffer' }); }
   if (comingUp) { upperRows.push({ kind: 'comingUp' }); }
   if (unplanned.row) { upperRows.push({ kind: 'unplannedDay' }); }
@@ -315,7 +336,7 @@ export default function TodayScreen() {
     coords,
     nearbyReady,
     lantern: lanternState.kind,
-    areaNotice: areaNotice != null,
+    areaNotice: areaNotice != null || searchNeedsUpdate,
     tasks,
     nearbySilent: !nearbyShowsSomething && !errandBundle,
     favourites: placesKnown.favourites,
@@ -323,9 +344,11 @@ export default function TodayScreen() {
 
   // ── The one line under the word, and the light's press (KAN-508, KAN-509) ──
   const lanternNotice = resolveLanternNotice({
+    updateNeeded: searchNeedsUpdate && permissionGranted,
     areaNotice,
     // Not while the user has asked me to look closely: I am not looking less.
-    batterySaver: batterySaver && !highAccuracyOpen,
+    // Nor with location off: I am not looking at all.
+    batterySaver: batterySaver && !highAccuracyOpen && permissionGranted,
     nothingInCentre: mallCard?.nothingToSolve ?? false,
     firstDaysHint: lanternHint.show && lanternResolved,
     favouriteNear: lanternCalls.favourite != null,
@@ -360,15 +383,38 @@ export default function TodayScreen() {
     setFavouriteSheetKey(favouriteCallKey);
   }, [favouriteCallKey]);
   const onLanternPress = useCallback(() => {
-    // Unset's pill points at the home-address flow; in every other state the
-    // whole light opens Places (KAN-304, KAN-508).
-    if (lanternShown.kind === 'unset') { navigation.navigate('HomeAddress'); return; }
     onLanternTap();
     logTap('places_open', { via: lanternCallOn ? 'lantern_call' : 'lantern' });
     navigation.navigate('Places');
-  }, [lanternShown.kind, navigation, onLanternTap, lanternCallOn]);
+  }, [navigation, onLanternTap, lanternCallOn]);
+  // KAN-678 — "Where's home?" takes turns with the area until it is answered.
+  // Never over a favourite close by or what I owe the user about this area
+  // (that line also names Google Maps, so it must stay).
+  const { ask: homeUnanswered, decline: declineHome } = useHomeQuestion(uid);
+  const canAskHome = homeUnanswered && lanternShown.kind === 'outside' && !areaNotice && !lanternCallOn
+    && lanternNotice !== 'updateNeeded';
+  const askHome = useCallback(() => {
+    if (getCurrentDialog()) { return; }
+    showDialog({
+      title: COPY.home.askTitle,
+      body: COPY.home.askBody,
+      actions: [
+        { label: COPY.home.askYes, kind: 'primary', onPress: () => navigation.navigate('HomeAddress') },
+        { label: COPY.home.askNo, onPress: declineHome },
+      ],
+    });
+  }, [navigation, declineHome]);
+  // KAN-656 — Android sends nothing until the user has said yes.
+  const { row: notificationRow, off: notificationsOff } = useNotificationRow({
+    uid,
+    firstSession,
+    today: currentDay,
+    locationAllowed: permissionGranted,
+    hasPlaceTask,
+  });
   const quietKind = pickQuietRow<QuietRowCandidate>([
     ...upperRows,
+    notificationRow ? { kind: 'notifications' } : null,
     cluster.row ? { kind: 'cluster' } : null,
   ])?.kind ?? null;
   const unplannedRow = quietKind === 'unplannedDay' ? unplanned.row : null;
@@ -432,6 +478,76 @@ export default function TodayScreen() {
     </FadeIn>
   // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
   ) : null), [quietKind, comingUp, tripSoon, palette, openTrips, language]);
+  // KAN-682 — also over the empty state.
+  const updateRowView = useMemo(() => (quietKind === 'update' && updateRow ? (
+    <FadeIn key="update-row">
+      <QuietRow
+        testID="update-row"
+        icon={<RefreshIcon color={palette.muted} size={16} />}
+        title={COPY.appUpdate.title}
+        subtitle={COPY.appUpdate.subtitle}
+        action={(
+          <Pressable
+            testID="update-row-dismiss"
+            style={styles.rowAction}
+            onPress={updateRow.hide}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.appUpdate.dismissA11y}>
+            <CloseIcon color={palette.faint} size={14} />
+          </Pressable>
+        )}
+        a11yLabel={COPY.appUpdate.rowA11y}
+        onPress={updateRow.open}
+      />
+    </FadeIn>
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
+  ) : null), [quietKind, updateRow, palette, language]);
+  const locationRowView = useMemo(() => (quietKind === 'location' && locationRow ? (
+    <FadeIn key="location-row">
+      <QuietRow
+        testID="location-row"
+        icon={<PinIcon color={palette.muted} size={16} />}
+        title={COPY.locationRow.title}
+        subtitle={COPY.locationRow.subtitle}
+        action={(
+          <Pressable
+            testID="location-row-dismiss"
+            style={styles.rowAction}
+            onPress={locationRow.hide}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.locationRow.dismissA11y}>
+            <CloseIcon color={palette.faint} size={14} />
+          </Pressable>
+        )}
+        a11yLabel={`${COPY.locationRow.title}. ${COPY.locationRow.subtitle}`}
+        onPress={locationRow.turnOn}
+      />
+    </FadeIn>
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
+  ) : null), [quietKind, locationRow, palette, language]);
+  const notificationRowView = useMemo(() => (quietKind === 'notifications' && notificationRow ? (
+    <FadeIn key="notification-row">
+      <QuietRow
+        testID="notification-row"
+        icon={<BellIcon color={palette.muted} size={16} />}
+        title={COPY.notificationRow.title}
+        subtitle={COPY.notificationRow.subtitle}
+        action={(
+          <Pressable
+            testID="notification-row-dismiss"
+            style={styles.rowAction}
+            onPress={notificationRow.decline}
+            accessibilityRole="button"
+            accessibilityLabel={COPY.notificationRow.dismissA11y}>
+            <CloseIcon color={palette.faint} size={14} />
+          </Pressable>
+        )}
+        a11yLabel={`${COPY.notificationRow.title} ${COPY.notificationRow.subtitle}`}
+        onPress={notificationRow.accept}
+      />
+    </FadeIn>
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- COPY reads the current language
+  ) : null), [quietKind, notificationRow, palette, language]);
   const clusterRow = quietKind === 'cluster' ? cluster.row : null;
 
   // ── "One trip for all of these" entry row (KAN-281) ───────────────────────────
@@ -513,8 +629,8 @@ export default function TodayScreen() {
           // on nearbyReady — see oneTripVisible's comment above, same
           // "don't show it just to yank it away" reasoning.
           // KAN-664: a brushed task is not searched for any more, so it has no
-          // places. That is not the same as being far.
-          isFar={nearbyReady && !item.done && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
+          // places. That is not the same as being far. Nor is location being off.
+          isFar={permissionGranted && nearbyReady && !searchNeedsUpdate && !item.done && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
           closedNearby={closedNearIds.has(item.id)}
           onToggle={handleToggle}
           onPress={handleTaskPress}
@@ -524,7 +640,7 @@ export default function TodayScreen() {
       </View>
       )
     ),
-    [nearbyReady, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text, trips, closedNearIds],
+    [permissionGranted, nearbyReady, searchNeedsUpdate, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text, trips, closedNearIds],
   );
 
   // The day's group shows with the list, not over its loading skeleton.
@@ -578,8 +694,12 @@ export default function TodayScreen() {
         />
       )}
 
+      {/* ── "I need an update" (KAN-682) ── */}
+      {updateRowView}
       {/* ── A friend brushed a to-do your way (KAN-505) ── */}
       {friendRowView}
+      {/* ── "I can't see where you are" (KAN-641) ── */}
+      {locationRowView}
       {/* ── Far from home: "On a trip?" (KAN-524) ── */}
       {tripOfferView}
       {/* ── The days before a day out (KAN-530) — one quiet row ── */}
@@ -606,6 +726,8 @@ export default function TodayScreen() {
           />
         </FadeIn>
       ) : null}
+      {/* ── "Shall I tell you when you're near?" (KAN-656) ── */}
+      {notificationRowView}
       {/* ── KAN-504 — things close together, or the nearest place ── */}
       {clusterRow && coords ? (
         <FadeIn key="cluster-row">
@@ -675,8 +797,8 @@ export default function TodayScreen() {
     dayId, outingDay.day, outingDay.today, outingDay.state, outingDay.lines, outingDay.toggleLine, openDay,
     outingDay.keepsakes, outingDay.addKeepsake, outingDay.setKeepsakeCount, outingDay.answerKeepsakes,
     outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
-    upcomingRow, openUpcoming, quietKind, friendRowView, tripOfferView, comingUp, tripRowView,
-    unplannedRow, openUnplanned, clusterRow, coords,
+    upcomingRow, openUpcoming, quietKind, updateRowView, friendRowView, locationRowView, tripOfferView, comingUp, tripRowView,
+    unplannedRow, openUnplanned, notificationRowView, clusterRow, coords,
     wantedToday, renderTask, showWanted,
   ]);
 
@@ -742,12 +864,18 @@ export default function TodayScreen() {
       <View style={styles.stickyHeader}>
         <Header
           displayName={displayName}
-          photoURL={user?.photoURL}
-          hasUnread={inboxCount > 0 || socialUnreadCount > 0}
+          photoURL={ownPhoto}
+          hasUnread={inboxCount > 0}
           socialBadge={0}
           onAvatarPress={() => navigation.navigate('Profile')}
           onBellPress={() => navigation.navigate('SharedTaskInbox')}
           onPeoplePress={() => navigation.navigate('SocialHub')}
+          updateNeeded={updateRowHidden}
+          onUpdatePress={openStore}
+          locationOff={locationOff}
+          onLocationOffPress={openLocationSettings}
+          notificationsOff={notificationsOff}
+          onNotificationsOffPress={() => navigation.navigate('NotificationPreferences')}
         />
       </View>
 
@@ -758,6 +886,7 @@ export default function TodayScreen() {
         {DEBUG_SHOW_LIST && (isEmpty ? (
           /* ── Empty state body (KAN-139) — no scroll, nudge + CTA ── */
           <View style={[StyleSheet.absoluteFill, { paddingTop: SECTION_H_REST }]}>
+            {updateRowView}
             {friendRowView}
             {tripOfferView}
             {tripRowView}
@@ -846,6 +975,7 @@ export default function TodayScreen() {
             callName={lanternCall?.name ?? null}
             onCallPress={openFavouriteSheet}
             onPress={onLanternPress}
+            onAskHome={canAskHome ? askHome : undefined}
             restStyle={captionStyle}
             collapsedStyle={collapsedStyle}
             collapsed={collapsed}

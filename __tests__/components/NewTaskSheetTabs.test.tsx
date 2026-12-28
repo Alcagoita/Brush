@@ -13,7 +13,7 @@
  */
 
 import React from 'react';
-import { StyleSheet } from 'react-native';
+import { StyleSheet, TextInput } from 'react-native';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import { lightPalette } from '../../src/theme/tokens';
 
@@ -61,6 +61,7 @@ jest.mock('expo-sqlite', () => ({
   })),
 }));
 jest.mock('../../src/services/habitatCache');
+jest.mock('../../src/services/locationAccess', () => ({ askLocationAfterTask: jest.fn().mockResolvedValue(true) }));
 jest.mock('../../src/services/poiLlm', () => ({
   inferPoiForQuickAdd: jest.fn().mockResolvedValue(null),
   learnFromClassification: jest.fn(),
@@ -414,5 +415,28 @@ describe('review fixes', () => {
 
     expect(useNewTaskSheetStore.getState().visible).toBe(true);
     expect(onTaskAdded).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a closed sheet cannot hold the cursor (KAN-677)', () => {
+  /** Every text field in the sheet, hidden ones too: may it take the cursor? */
+  const fields = () => screen.UNSAFE_getAllByType(TextInput).map(field => field.props.editable !== false);
+
+  it('has its fields off before it is ever opened, and on once open', async () => {
+    renderHost();
+    expect(fields()).toEqual([false]);
+    act(() => { useNewTaskSheetStore.getState().open(); });
+    await settle();
+    expect(fields()).toEqual([true]);
+  });
+
+  it('turns both cards\' fields off when it closes', async () => {
+    renderHost();
+    act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut', prefillPlace: 'Belém' }); });
+    await settle();
+    expect(fields()).toEqual([true, true]);
+    act(() => { useNewTaskSheetStore.getState().close(); });
+    await settle();
+    expect(fields()).toEqual([false, false]);
   });
 });

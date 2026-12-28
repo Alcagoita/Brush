@@ -206,6 +206,25 @@ describe('download', () => {
     expect(unitPaths().some(path => path.startsWith('/venues/forum-coimbra'))).toBe(false);
   });
 
+  it.each([
+    ['short', { total: 5 }, 'venue download: got 0 of 5 units'],
+    ['endless', { nextCursor: 'x' }, /^venue download: more than \d+ pages$/],
+    ['changing', { nextCursor: 'x' }, 'venue download: changed during download twice'],
+  ])('never logs which centre failed: %s download (KAN-669)', async (kind, page, message) => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    warn.mockClear();
+    let calls = 0;
+    mockPoiApiGet.mockImplementation(async (path: string) => (path === '/venues' ? { venues: [ALMA] } : {
+      venue: { id: ALMA.id, name: ALMA.name }, version: kind === 'changing' ? `v${++calls}` : 'v1', total: 0, units: [], nextCursor: null, ...page,
+    }));
+
+    await refreshVenueInventoriesIfDue(NEAR_ALMA.lat, NEAR_ALMA.lng, T0);
+
+    expect(warn.mock.calls).toEqual([['[venueInventory] venue refresh failed', expect.objectContaining({ message: expect.stringMatching(message) })]]);
+    expect(warn.mock.calls.flat().map(String).join()).not.toMatch(/alma/i);
+    warn.mockRestore();
+  });
+
   it('joins a refresh already running instead of downloading twice', async () => {
     serve({ 'alma-shopping': { version: 'v1', units: [unit('community:a:zara', 'Zara')] } }, [ALMA]);
 

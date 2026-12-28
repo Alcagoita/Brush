@@ -19,7 +19,7 @@
  */
 import { insideRings, listVenues, queryVenueUnits, type Venue } from './venueInventory';
 import { DAILY_TOWN_CAP, MONTHLY_CALL_CAP } from './townPlaces';
-import { renderHtml, type OwnerEmail } from './ownerEmail';
+import { sendOwnerEmail, type OwnerEmail, type OwnerEmailEnv } from './ownerEmail';
 
 export const PAGE_URL = 'https://brushaway.app/places-admin';
 const DEFAULT_BIG_CENTRE_MIN = 20;
@@ -29,12 +29,8 @@ export interface GoogleUsage {
   month: string; calls: number; townsToday: number; byTown: Record<string, number>;
 }
 
-export interface PlacesAdminEnv {
+export interface PlacesAdminEnv extends OwnerEmailEnv {
   REGISTRY_DB: D1Database;
-  /** Cloudflare Email Service binding (`send_email`), no fixed recipient. */
-  EMAIL?: { send(message: { from: string | { email: string; name: string }; to: string; subject: string; text: string; html?: string }): Promise<unknown> };
-  /** The owner's verified destination address. A secret, never in the repo. */
-  OWNER_EMAIL?: string;
 }
 
 interface TownRow {
@@ -345,22 +341,9 @@ async function firstTime(db: D1Database, eventId: string, now: string): Promise<
   return result.meta.changes === 1;
 }
 
-/** The card (HTML) and its plain text, which stays for mail apps that need it. */
-async function send(env: PlacesAdminEnv, subject: string, lines: string[], card: Omit<OwnerEmail, 'button'>): Promise<boolean> {
-  if (!env.EMAIL || !env.OWNER_EMAIL) return false;
-  try {
-    await env.EMAIL.send({
-      from: { email: 'places@brushaway.app', name: 'Brush places' },
-      to: env.OWNER_EMAIL,
-      subject,
-      text: [...lines, '', PAGE_URL].join('\n'),
-      html: renderHtml({ ...card, button: { label: 'Open your places page', url: PAGE_URL } }),
-    });
-    return true;
-  } catch (error) {
-    console.warn('[places-admin] email failed', error instanceof Error ? error.message : 'unknown');
-    return false;
-  }
+/** An owner email whose button opens the places page. */
+function send(env: PlacesAdminEnv, subject: string, lines: string[], card: Omit<OwnerEmail, 'button'>): Promise<boolean> {
+  return sendOwnerEmail(env, subject, lines, { ...card, button: { label: 'Open your places page', url: PAGE_URL } });
 }
 
 /** One email when a town is ready: town, country, places, big centres found. */

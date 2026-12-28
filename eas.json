@@ -13,7 +13,8 @@
     "staging": {
       "distribution": "internal",
       "env": {
-        "APP_ENV": "staging"
+        "APP_ENV": "staging",
+        "BRUSH_ALLOW_DEBUG_RELEASE_SIGNING": "true"
       }
     },
     "production": {

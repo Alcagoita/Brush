@@ -115,7 +115,7 @@ describe('TeachSheet', () => {
     const input = screen.getByPlaceholderText(COPY.places.teachNamePlaceholder);
     fireEvent.press(screen.getByLabelText('Café'));
     fireEvent.changeText(input, 'Starbucks');
-    fireEvent.press(screen.getByLabelText('Market'));
+    fireEvent.press(screen.getByLabelText('Supermarket'));
 
     expect(input.props.value).toBe('');
   });

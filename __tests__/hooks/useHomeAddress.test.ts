@@ -36,12 +36,21 @@ jest.mock('../../src/services/home', () => ({
   setHomeLocation: (...args: unknown[]) => mockSetHomeLocation(...args),
 }));
 
+const mockRefreshHomeArea = jest.fn();
+const mockForgetHomeArea = jest.fn().mockResolvedValue(undefined);
+jest.mock('../../src/services/homeArea', () => ({
+  refreshHomeArea: (...args: unknown[]) => mockRefreshHomeArea(...args),
+  forgetHomeArea: () => mockForgetHomeArea(),
+}));
+
 import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { useHomeAddress } from '../../src/hooks/useHomeAddress';
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockGetUser.mockResolvedValue(null);
+  mockRefreshHomeArea.mockResolvedValue(undefined);
+  mockForgetHomeArea.mockResolvedValue(undefined);
 });
 
 describe('initial load', () => {
@@ -132,6 +141,8 @@ describe('selectSuggestion', () => {
     expect(success).toBe(true);
     expect(mockSetHome).toHaveBeenCalledWith('test-uid', expected);
     expect(mockSetHomeLocation).toHaveBeenCalledWith(expected);
+    // KAN-678 — its places are fetched at once, whole, not at the next start.
+    expect(mockRefreshHomeArea).toHaveBeenCalledWith(expected, true);
     expect(result.current.home).toEqual(expected);
     expect(result.current.error).toBeNull();
     expect(result.current.saving).toBe(false);
@@ -167,6 +178,7 @@ describe('selectSuggestion', () => {
     expect(result.current.home).toBeNull();
     expect(result.current.error).not.toBeNull();
     expect(mockSetHomeLocation).not.toHaveBeenCalled();
+    expect(mockRefreshHomeArea).not.toHaveBeenCalled();
   });
 });
 
@@ -182,6 +194,7 @@ describe('clear', () => {
 
     expect(mockClearHome).toHaveBeenCalledWith('test-uid');
     expect(mockSetHomeLocation).toHaveBeenCalledWith(null);
+    expect(mockForgetHomeArea).toHaveBeenCalledTimes(1);
     expect(result.current.home).toBeNull();
     expect(result.current.query).toBe('');
     expect(result.current.saving).toBe(false);

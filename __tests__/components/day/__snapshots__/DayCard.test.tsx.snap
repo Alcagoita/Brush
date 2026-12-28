@@ -153,11 +153,11 @@ exports[`DayCard snapshots live, dark 1`] = `
           {
             "borderRadius": 11,
             "borderWidth": 1.5,
+            "flexShrink": 0,
             "height": 22,
             "width": 22,
           },
           {
-            "backgroundColor": undefined,
             "borderColor": "#f6f5f2",
           },
         ]
@@ -371,11 +371,11 @@ exports[`DayCard snapshots live, light 1`] = `
           {
             "borderRadius": 11,
             "borderWidth": 1.5,
+            "flexShrink": 0,
             "height": 22,
             "width": 22,
           },
           {
-            "backgroundColor": undefined,
             "borderColor": "#1f1c16",
           },
         ]
@@ -614,11 +614,11 @@ exports[`DayCard snapshots making, dark 1`] = `
           {
             "borderRadius": 11,
             "borderWidth": 1.5,
+            "flexShrink": 0,
             "height": 22,
             "width": 22,
           },
           {
-            "backgroundColor": undefined,
             "borderColor": "#f6f5f2",
           },
         ]
@@ -857,11 +857,11 @@ exports[`DayCard snapshots making, light 1`] = `
           {
             "borderRadius": 11,
             "borderWidth": 1.5,
+            "flexShrink": 0,
             "height": 22,
             "width": 22,
           },
           {
-            "backgroundColor": undefined,
             "borderColor": "#1f1c16",
           },
         ]
@@ -1445,11 +1445,11 @@ exports[`DayCard snapshots waiting, dark 1`] = `
           {
             "borderRadius": 11,
             "borderWidth": 1.5,
+            "flexShrink": 0,
             "height": 22,
             "width": 22,
           },
           {
-            "backgroundColor": undefined,
             "borderColor": "#f6f5f2",
           },
         ]
@@ -1663,11 +1663,11 @@ exports[`DayCard snapshots waiting, light 1`] = `
           {
             "borderRadius": 11,
             "borderWidth": 1.5,
+            "flexShrink": 0,
             "height": 22,
             "width": 22,
           },
           {
-            "backgroundColor": undefined,
             "borderColor": "#1f1c16",
           },
         ]

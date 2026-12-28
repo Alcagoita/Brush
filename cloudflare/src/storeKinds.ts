@@ -5,6 +5,8 @@
  */
 export const STORE_KIND_GROUPS: Record<string, readonly string[]> = {
   clothing: ['clothing', 'womens_clothing', 'mens_clothing', 'childrens_clothing'],
+  // KAN-691: the app offers one Music kind.
+  music_and_dvd: ['music_and_dvd', 'vinyl_record'],
 };
 
 /**

@@ -16,6 +16,7 @@
  * so we don't re-hit Nominatim for the same empty cell.
  */
 import * as SQLite from 'expo-sqlite';
+import { reportHandledError } from './crashlytics';
 
 const DB_NAME = 'reverse_geocode_cache.db';
 
@@ -54,7 +55,8 @@ export function getCachedCity(cell: string): CachedCity {
     );
     if (!row) { return MISS; }
     return { hit: true, city: row.city ?? null };
-  } catch {
+  } catch (err) {
+    reportHandledError('[reverseGeocodeCache] read failed', err);
     return MISS;
   }
 }
@@ -68,7 +70,8 @@ export function putCachedCity(cell: string, city: string | null): void {
        ON CONFLICT(cell) DO UPDATE SET city = excluded.city, updated_at = excluded.updated_at`,
       [cell, city, Date.now()],
     );
-  } catch {
+  } catch (err) {
+    reportHandledError('[reverseGeocodeCache] save failed', err);
     /* best-effort — the in-memory cache still holds for this session */
   }
 }

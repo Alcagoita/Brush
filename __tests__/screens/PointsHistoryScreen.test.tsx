@@ -9,16 +9,13 @@
  *   - "Load more" button appears when the page response has a nextCursor
  *   - "Load more" button absent when nextCursor is null
  *   - "Load more" fetches the next page using the previous nextCursor
- *   - Achievements gallery: all catalogue entries rendered
- *   - Locked achievement shows "Locked" badge and condition text
- *   - Earned achievement hides "Locked" badge
+ *   - Achievements gallery: earned ones only (KAN-684)
  *   - Back button calls navigation.goBack
  */
 
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import PointsHistoryScreen from '../../src/screens/PointsHistoryScreen';
-import { buildAchievementCatalogue } from '../../src/components/AchievementTile';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -74,6 +71,8 @@ jest.mock('../../src/components/AppIcon', () => ({
   PinIcon:         () => null,
   StarIcon:        () => null,
   MedalIcon:       () => null,
+  UsersIcon:       () => null,
+  LevelIcon:       () => null,
   LockIcon:        () => null,
 }));
 
@@ -149,7 +148,7 @@ describe('PointsHistoryScreen — render', () => {
 describe('PointsHistoryScreen — points history', () => {
   it('shows a loading indicator before the fetch resolves', async () => {
     await renderScreen();
-    expect(screen.getByLabelText('Loading points history')).toBeTruthy();
+    expect(screen.getByLabelText('Loading your points')).toBeTruthy();
   });
 
   it('shows the empty state when history is empty', async () => {
@@ -177,7 +176,7 @@ describe('PointsHistoryScreen — points history', () => {
   it('does not show "Load more" when the page has no nextCursor', async () => {
     mockGetPointsHistory.mockResolvedValue({ entries: [makeEntry()], nextCursor: null });
     await renderScreen();
-    expect(screen.queryByLabelText('Load more history')).toBeNull();
+    expect(screen.queryByLabelText('Load older points')).toBeNull();
   });
 
   it('shows "Load more" when the first page returns a nextCursor', async () => {
@@ -189,7 +188,7 @@ describe('PointsHistoryScreen — points history', () => {
     );
     mockGetPointsHistory.mockResolvedValue({ entries, nextCursor: 'cursor-1' });
     await renderScreen();
-    expect(screen.getByLabelText('Load more history')).toBeTruthy();
+    expect(screen.getByLabelText('Load older points')).toBeTruthy();
     expect(mockGetPointsHistory).toHaveBeenCalledWith('user-123', 20);
     // Distinct taskIds — the screen's dedupe must not collapse the page down
     // to a single row.
@@ -212,17 +211,17 @@ describe('PointsHistoryScreen — points history', () => {
       .mockResolvedValueOnce({ entries: page1, nextCursor: 'cursor-1' })
       .mockResolvedValueOnce({ entries: page2, nextCursor: null });
     await renderScreen();
-    expect(screen.getByLabelText('Load more history')).toBeTruthy();
+    expect(screen.getByLabelText('Load older points')).toBeTruthy();
     expect(screen.getAllByText(/^Task \d+$/)).toHaveLength(6);
 
     await act(async () => {
-      fireEvent.press(screen.getByLabelText('Load more history'));
+      fireEvent.press(screen.getByLabelText('Load older points'));
     });
 
     expect(mockGetPointsHistory).toHaveBeenLastCalledWith('user-123', 20, 'cursor-1');
     expect(mockGetPointsHistory).toHaveBeenCalledTimes(2);
     // Server reports no more pages — "Load more" disappears
-    expect(screen.queryByLabelText('Load more history')).toBeNull();
+    expect(screen.queryByLabelText('Load older points')).toBeNull();
     // Second page's entries are appended onto the first, not replacing it.
     expect(screen.getAllByText(/^Task \d+$/)).toHaveLength(9);
     expect(screen.getByText('Task 0')).toBeTruthy();
@@ -237,7 +236,7 @@ describe('PointsHistoryScreen — points history', () => {
       .mockResolvedValueOnce({ entries: page1, nextCursor: 'cursor-1' })
       .mockResolvedValueOnce({ entries: [], nextCursor: null });
     await renderScreen();
-    const loadMoreBtn = screen.getByLabelText('Load more history');
+    const loadMoreBtn = screen.getByLabelText('Load older points');
 
     // Two rapid presses, before loadingMore state has a chance to propagate.
     await act(async () => {
@@ -254,40 +253,17 @@ describe('PointsHistoryScreen — points history', () => {
 // ── Achievements gallery ──────────────────────────────────────────────────────
 
 describe('PointsHistoryScreen — achievements gallery', () => {
-  it('renders all catalogue achievements', async () => {
-    await renderScreen();
-    buildAchievementCatalogue().forEach((def) => {
-      expect(screen.getByLabelText(`${def.label} achievement, locked`)).toBeTruthy();
-    });
-  });
-
-  it('shows "Locked" badge on unearned achievements', async () => {
-    await renderScreen();
-    // All 7 catalogue entries are locked when no achievements earned
-    expect(screen.getAllByText('Locked').length).toBe(7);
-  });
-
-  it('shows the unlock condition for locked achievements', async () => {
-    await renderScreen();
-    expect(screen.getByText('Brush away your first task')).toBeTruthy();
-  });
-
-  it('marks an earned achievement as earned', async () => {
+  it('shows only the earned ones (KAN-684)', async () => {
     mockGetAchievements.mockResolvedValue(makeAchievementsMap('first_brush'));
     await renderScreen();
-    expect(screen.getByLabelText('First brush achievement, earned')).toBeTruthy();
-  });
-
-  it('hides "Locked" badge for earned achievements', async () => {
-    mockGetAchievements.mockResolvedValue(makeAchievementsMap('first_brush'));
-    await renderScreen();
-    // 6 locked badges remain (other 6 catalogue entries still locked)
-    expect(screen.getAllByText('Locked').length).toBe(6);
+    expect(screen.getByText('First brush')).toBeTruthy();
+    expect(screen.getByText(/^You brushed away your first task\.\s/)).toBeTruthy();
+    expect(screen.queryByText('Off your mind')).toBeNull();
   });
 
   it('treats earnCount=0 as not earned', async () => {
     mockGetAchievements.mockResolvedValue(makeAchievementsMap('first_brush', { earnCount: 0 }));
     await renderScreen();
-    expect(screen.getAllByText('Locked').length).toBe(7);
+    expect(screen.queryByText('First brush')).toBeNull();
   });
 });

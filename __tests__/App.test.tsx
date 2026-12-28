@@ -23,6 +23,7 @@ jest.mock('../src/hooks/useFCM', () => ({
 jest.mock('../src/services/crashlytics', () => ({
   setCrashlyticsUser: jest.fn(),
   logBreadcrumb:      jest.fn(),
+  reportHandledError: jest.fn(),
 }));
 
 // Mock the entire navigator so no screen-level Firebase calls happen.
@@ -106,8 +107,9 @@ jest.mock('../src/services/firestore', () => ({
   backfillUserDocument:  jest.fn().mockResolvedValue(undefined),
 }));
 
-jest.mock('../src/services/sharing', () => ({
-  subscribeToSharedTaskNotifications: jest.fn(() => jest.fn()),
+jest.mock('../src/services/friendNotices', () => ({
+  subscribeToNotices: jest.fn(() => jest.fn()),
+  showNotice: jest.fn(),
 }));
 
 jest.mock('../src/services/appCheck', () => ({

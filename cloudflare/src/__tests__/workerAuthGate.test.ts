@@ -80,7 +80,7 @@ describe('worker auth gate', () => {
     mockVerify.mockResolvedValue('uid-abc');
     const response = await worker.fetch(coverageRequest({ Authorization: 'Bearer good.token' }), makeEnv());
     expect(response.status).toBe(200);
-    expect(mockVerify).toHaveBeenCalledWith('good.token', 'brush-away');
+    expect(mockVerify).toHaveBeenCalledWith('good.token', 'brush-away', expect.any(Number), expect.any(Function));
   });
 
   it('rejects an invalid or expired token with 401', async () => {
@@ -107,6 +107,63 @@ describe('worker auth gate', () => {
   it('rejects a wrong API key', async () => {
     const response = await worker.fetch(coverageRequest({ 'X-Api-Key': 'nope' }), makeEnv());
     expect(response.status).toBe(401);
+  });
+});
+
+describe('a sign-in from the test project (KAN-645)', () => {
+  const testToken = async (_token: string, project: string) => (project === 'brush-away-dev' ? 'uid-test' : null);
+  const headers = { Authorization: 'Bearer test.token', 'Content-Type': 'application/json' };
+
+  it('looks places up, with no App Check token even when it is enforced', async () => {
+    mockVerify.mockImplementation(testToken);
+    const response = await worker.fetch(
+      coverageRequest(headers), makeEnv({ FIREBASE_TEST_PROJECT_ID: 'brush-away-dev', APP_CHECK: 'enforce' }),
+    );
+    expect(response.status).toBe(200);
+    expect(limitCalls).toEqual([{ key: 'uid-test:coverage' }]);
+  });
+
+  it('is refused when the Worker names no test project', async () => {
+    mockVerify.mockImplementation(testToken);
+    expect((await worker.fetch(coverageRequest(headers), makeEnv())).status).toBe(401);
+  });
+
+  it.each([
+    ['a test sign-in', { Authorization: 'Bearer test.token' }, 0],
+    ["the test project's functions", { 'X-Api-Key': API_KEY, 'X-Brush-Lookup-Only': '1' }, 0],
+    ['our own key', { 'X-Api-Key': API_KEY }, 1],
+  ])('a nearby search in an imported area, from %s', async (_who, auth, starts) => {
+    mockVerify.mockImplementation(testToken);
+    const waitUntil = vi.fn();
+    const response = await worker.fetch(
+      new Request('https://poi-api.brushaway.app/poi/nearby', {
+        method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' } as Record<string, string>,
+        body: JSON.stringify({ lat: 38.7, lng: -9.1, radius: 200, requests: [{ key: 'cafe', type: 'cafe' }], limitPerRequest: 20 }),
+      }),
+      makeEnv({ FIREBASE_TEST_PROJECT_ID: 'brush-away-dev', AREA_IMPORT: 'on' }),
+      { waitUntil } as unknown as ExecutionContext,
+    );
+    expect(response.status).toBe(200);
+    expect(waitUntil).toHaveBeenCalledTimes(starts);
+  });
+
+  it('starts no town and asks Google nothing', async () => {
+    mockVerify.mockImplementation(testToken);
+    const resolve = vi.fn();
+    const forTypes = vi.fn();
+    const response = await worker.fetch(
+      new Request('https://poi-api.brushaway.app/coverage/request', {
+        method: 'POST', headers, body: JSON.stringify({ lat: 48.8, lng: 2.3, types: ['cafe'], phone: '9774d56d682e549c' }),
+      }),
+      makeEnv({
+        FIREBASE_TEST_PROJECT_ID: 'brush-away-dev',
+        NOMINATIM_RESOLVER: { getByName: () => ({ resolve }) } as unknown as Env['NOMINATIM_RESOLVER'],
+        TOWN_PLACES: { getByName: () => ({ forTypes }) } as unknown as Env['TOWN_PLACES'],
+      }),
+    );
+    expect(await response.json()).toEqual({ coverageStatus: 'none', placeId: null });
+    expect(resolve).not.toHaveBeenCalled();
+    expect(forTypes).not.toHaveBeenCalled();
   });
 });
 

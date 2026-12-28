@@ -24,6 +24,7 @@
  * the rule map catches the title for free.
  */
 
+import { Asset } from 'expo-asset';
 import { loadTensorflowModel, type TensorflowModel } from 'react-native-fast-tflite';
 import type { PoiType } from '../types';
 import {
@@ -46,6 +47,7 @@ import { inferStoreSubtypeForPoiInference } from './storeSubtypes';
 import { findBrandInText, findRequiredBrandInText } from './brandDictionary';
 import vocabJson from '../../assets/poi-model/vocab.json';
 import labelsJson from '../../assets/poi-model/labels.json';
+import { reportHandledError } from './crashlytics';
 
 const MODEL_ASSET = require('../../assets/poi-model/poi_classifier.tflite');
 
@@ -68,9 +70,18 @@ const VALID_POI = new Set<string>(POI_CATALOG.map(c => c.type));
 
 let modelPromise: Promise<TensorflowModel> | null = null;
 
+/**
+ * A release Android build names a bundled file by its resource name, which the
+ * TFLite loader can't open, so expo-asset copies it out to a real file first.
+ */
+async function loadModel(): Promise<TensorflowModel> {
+  const { localUri } = await Asset.fromModule(MODEL_ASSET).downloadAsync();
+  return loadTensorflowModel({ url: localUri! }, []); // [] = default CPU delegate
+}
+
 function getModel(): Promise<TensorflowModel> {
   if (!modelPromise) {
-    modelPromise = loadTensorflowModel(MODEL_ASSET, []); // [] = default CPU delegate
+    modelPromise = loadModel();
   }
   return modelPromise;
 }
@@ -111,7 +122,8 @@ export async function isLlmAvailable(): Promise<boolean> {
   try {
     await loadModelGuarded();
     return true;
-  } catch {
+  } catch (err) {
+    reportHandledError('[poiLlm] loading the model failed', err);
     return false;
   }
 }
@@ -166,7 +178,8 @@ export async function classifyPoi(
   let model: TensorflowModel;
   try {
     model = await loadModelGuarded();
-  } catch {
+  } catch (err) {
+    reportHandledError('[poiLlm] loading the model failed', err);
     return null;
   }
 
@@ -176,7 +189,8 @@ export async function classifyPoi(
     // output is the float32 softmax over the classes.
     const outputs = model.runSync([tokenize(title).buffer as ArrayBuffer]);
     probs = new Float32Array(outputs[0]);
-  } catch {
+  } catch (err) {
+    reportHandledError('[poiLlm] running the model failed', err);
     return null;
   }
   if (!probs || probs.length === 0) { return null; }
@@ -293,7 +307,8 @@ export async function learnPoiKeyword(
   registerLearnedKeyword(title, poi, lang);
   try {
     await persistLearnedKeyword(uid, { keyword: title, poi, lang, source });
-  } catch {
+  } catch (err) {
+    reportHandledError('[poiLlm] saving a word failed', err);
     // non-fatal — the in-memory registration still stands for this session.
   }
 }

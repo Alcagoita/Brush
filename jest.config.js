@@ -3,7 +3,7 @@ module.exports = {
   setupFiles: ['<rootDir>/jest.setup.js'],
   resolver: 'react-native-worklets/jest/resolver',
   transformIgnorePatterns: [
-    'node_modules/(?!(react-native|@react-native|@react-native-firebase|@react-native-google-signin|react-native-calendars|react-native-safe-area-context|react-native-swipe-gestures|recyclerlistview|memoize-one|react-native-reanimated|react-native-worklets|react-native-svg|@react-navigation|@notifee|@invertase)/)',
+    'node_modules/(?!(react-native|@react-native|@react-native-firebase|@react-native-google-signin|react-native-calendars|react-native-safe-area-context|react-native-swipe-gestures|recyclerlistview|memoize-one|react-native-gesture-handler|react-native-reanimated|react-native-worklets|react-native-svg|@react-navigation|@notifee|@invertase)/)',
   ],
   // KAN-548: only *.test.* files are suites. Without this the preset also runs
   // every file under __tests__/, so shared helpers fail as "no tests".

@@ -6,8 +6,7 @@
 - [Xcode](https://developer.apple.com/xcode/) (for iOS builds)
 - [Android Studio](https://developer.android.com/studio) + Android SDK (for Android builds)
 - Java 17+ (required by Gradle 9.x) — `brew install openjdk@17`
-- Access to the **vibe-agenda** Firebase project (request from the project owner)
-  > ℹ️ The app has been rebranded to **Brush** but the Firebase project ID `vibe-agenda` is permanent and cannot be changed.
+- Access to the **brush-away** and **brush-away-dev** Firebase projects (request from the project owner)
 
 ---
 
@@ -18,17 +17,12 @@
 firebase login
 ```
 
-### 2. Download config files
-These files contain sensitive API keys and are **not committed to git**. Download them after cloning:
+### 2. Config files
+All of them are committed. To refresh one after a change in the Firebase console:
 
 ```bash
-# Android
-firebase apps:sdkconfig ANDROID 1:187550770253:android:439283eb536d33c835e804 \
-  --project brush-away > android/app/google-services.json
-
-# iOS
-firebase apps:sdkconfig IOS 1:187550770253:ios:0f925811aad9f45235e804 \
-  --project brush-away > ios/Agenda/GoogleService-Info.plist
+firebase apps:list ANDROID --project brush-away-dev
+firebase apps:sdkconfig ANDROID <app id> --project brush-away-dev > android/app/google-services-dev.json
 ```
 
 ### 3. Install JS dependencies
@@ -52,21 +46,73 @@ npx react-native run-ios
 
 ---
 
-## Switching Environments
+## Two projects
 
-| Environment | Firebase Project |
-|---|---|
-| `dev` | `brush-away-dev` |
-| `staging` | `brush-away-staging` |
-| `prod` | `brush-away` |
+| Project | For | App Check |
+|---|---|---|
+| `brush-away` | PROD: real users only | Required by the Cloud Functions |
+| `brush-away-dev` | All development and testing | Not required: any build works |
 
-```bash
-bash scripts/switch-env.sh dev      # switch to development
-bash scripts/switch-env.sh staging  # switch to staging
-bash scripts/switch-env.sh prod     # switch to production
-```
+Android picks its project by itself: debug builds and test APKs are **Brush Dev**
+(`com.brush.dev`) on `brush-away-dev`, the Play bundle is Brush on `brush-away`.
+iOS still copies its file: `bash scripts/switch-env.sh dev` (or `prod`), then rebuild.
 
-> ⚠️ After switching environments, re-download the config files for that project.
+Each project has its own places Worker, on the same places database:
+
+| Worker | Address | Deploy, from `cloudflare/` |
+|---|---|---|
+| `brush-poi-backend` (PROD) | `poi-api.brushaway.app` | `npm run deploy`, in the release only |
+| `brush-poi-backend-dev` | `poi-api-dev.brushaway.app` | `npm run deploy:dev` |
+
+The Dev Worker looks places up and nothing else: no imports, no town builds, no paid
+calls, no writes. A change to the database's structure reaches both at once.
+
+Its address needs two entries on the Dev Worker, both in the Cloudflare dashboard: the
+custom domain `poi-api-dev.brushaway.app`, which makes the DNS record, and the route
+`poi-api-dev.brushaway.app/*`. PROD's Worker holds the route `*.brushaway.app/*`, and a
+route wins over a custom domain, so without its own route the Dev address reaches PROD.
+
+Its key is `API_KEY` (`npx wrangler secret put API_KEY --env dev`), and the Dev functions
+hold the same value as `CLOUDFLARE_POI_API_KEY`.
+
+## Deploys
+
+`.github/workflows/firebase-deploy.yml` deploys rules, indexes and Cloud Functions:
+a merge to `develop` to `brush-away-dev`, a merge to `main` to `brush-away` after the
+owner approves the run. By hand: `firebase deploy -P dev` or `-P prod`.
+
+On PROD the run stops when the code no longer has a function or an index that is
+live: delete it by hand (`firebase functions:delete <name> -P prod`), then run it again.
+
+Everything PROD runs also runs on `brush-away-dev`: rules, indexes, Cloud Functions,
+the profile picture bucket, push messages. Before the first deploy to a new project:
+
+1. **Blaze plan**, with a budget alert. Cloud Functions, the secret and the bucket need it.
+2. **Storage** → Get started, which creates the bucket. Without it the deploy stops at the
+   storage rules.
+3. **Authentication** → Sign-in method: Email/Password and Google.
+4. **Functions secret**: `firebase functions:secrets:set CLOUDFLARE_POI_API_KEY -P dev`.
+5. The first deploy by hand, `firebase deploy -P dev`: it turns on the Google Cloud APIs,
+   which the GitHub deploy may not do.
+
+The Dev database is in Europe (`eur3`) and PROD's in the US (`nam5`). Database functions
+follow their database, so on Dev they run in Europe. Nothing in the code depends on it.
+
+Setup of the GitHub deploys, for each project:
+
+1. **GitHub environments** (Settings → Environments). `development`: deployments from
+   `develop` only. `production`: deployments from `main` only, with the owner as
+   required reviewer. **Create `production` with its reviewer before adding its
+   variables**: the reviewer is the approval.
+2. **Google Cloud**: a deploy service account, and a Workload Identity Federation
+   provider for `https://token.actions.githubusercontent.com` that lets in only the
+   subject `repo:Alcagoita/Brush:environment:development` (or `:production`). Give that
+   subject **Workload Identity User** on the service account, or it cannot act as it.
+   The account itself needs, on its project: Firebase Admin, Cloud Functions Admin,
+   Service Account User, Secret Manager Viewer, Cloud Scheduler Admin and Artifact
+   Registry Administrator. If a deploy is refused, its error names the missing role.
+3. **Two variables in that GitHub environment** (not in the repository):
+   `GCP_WORKLOAD_IDENTITY_PROVIDER` and `GCP_DEPLOY_SERVICE_ACCOUNT`.
 
 ---
 
@@ -233,7 +279,7 @@ xed ios/Agenda.xcworkspace
 ```
 
 ### Android build fails — "google-services.json not found"
-Re-download the config file (see step 2 above). Make sure it lands in `android/app/`, not the root.
+The build reads `android/app/google-services-dev.json` or `-prod.json`; both are committed. "No matching client found" means that file lacks the build's package ID: refresh it (step 2 above).
 
 ### `FirebaseApp.configure()` crash on iOS
 Check that `GoogleService-Info.plist` is present in `ios/Agenda/` and is valid JSON. Re-download if in doubt.

@@ -36,9 +36,12 @@ jest.mock('../../src/components/AppIcon', () => {
   const mock = (name: string) => () => React.createElement(Text, null, name);
   return {
     BellIcon:     mock('BellIcon'),
+    BellOffIcon:  mock('BellOffIcon'),
     UsersIcon:    mock('UsersIcon'),
     CloudOffIcon: mock('CloudOffIcon'),
     CrosshairIcon: mock('CrosshairIcon'),
+    PinOffIcon:   mock('PinOffIcon'),
+    RefreshIcon:  mock('RefreshIcon'),
   };
 });
 
@@ -62,7 +65,74 @@ jest.mock('../../src/services/highAccuracy', () => ({
   useHighAccuracyUntil: () => mockHighAccuracyUntil,
 }));
 
+let mockLocationAllowed = true;
+jest.mock('../../src/services/locationAccess', () => ({
+  useLocationAccess: () => ({ allowed: mockLocationAllowed }),
+}));
+
 // ─── Tests ────────────────────────────────────────────────────────────────────
+
+describe('Header — KAN-656 (notifications off)', () => {
+  beforeEach(() => {
+    mockUseOfflineCoverage.mockReturnValue({ offline: true, hasCache: null });
+    mockGetActiveOffGridWindow.mockReturnValue(null);
+  });
+
+  it('shows no mark by default', () => {
+    render(<Header displayName="Manel" />);
+    expect(screen.queryByText('BellOffIcon')).toBeNull();
+  });
+
+  it('shows the mark beside the offline one, and a tap opens the settings', () => {
+    const onPress = jest.fn();
+    render(<Header displayName="Manel" notificationsOff onNotificationsOffPress={onPress} />);
+    expect(screen.getByText('CloudOffIcon')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Notifications are off. Open notification settings.'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Header — KAN-641 (location off)', () => {
+  beforeEach(() => {
+    mockUseOfflineCoverage.mockReturnValue({ offline: true, hasCache: null });
+    mockGetActiveOffGridWindow.mockReturnValue(null);
+  });
+  afterEach(() => { mockLocationAllowed = true; mockHighAccuracyUntil = null; });
+
+  it('shows no mark by default', () => {
+    render(<Header displayName="Manel" />);
+    expect(screen.queryByText('PinOffIcon')).toBeNull();
+  });
+
+  it('shows the mark with the others, and a tap opens the settings', () => {
+    const onPress = jest.fn();
+    render(<Header displayName="Manel" locationOff onLocationOffPress={onPress} notificationsOff />);
+    expect(screen.getByText('CloudOffIcon')).toBeTruthy();
+    expect(screen.getByText('BellOffIcon')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Location is off. Open settings.'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the update mark once its row was hidden, and a tap opens Google Play (KAN-682)', () => {
+    const onPress = jest.fn();
+    const { unmount } = render(<Header displayName="Manel" updateNeeded onUpdatePress={onPress} locationOff notificationsOff />);
+    fireEvent.press(screen.getByLabelText("I need an update. Some things don't work without it. Open Google Play."));
+    expect(onPress).toHaveBeenCalledTimes(1);
+    unmount();
+    render(<Header displayName="Manel" />);
+    expect(screen.queryByText('RefreshIcon')).toBeNull();
+  });
+
+  it('never says it looks closely while location is off', () => {
+    mockHighAccuracyUntil = 1;
+    const { unmount } = render(<Header displayName="Manel" />);
+    expect(screen.getByText('CrosshairIcon')).toBeTruthy();
+    unmount();
+    mockLocationAllowed = false;
+    render(<Header displayName="Manel" />);
+    expect(screen.queryByText('CrosshairIcon')).toBeNull();
+  });
+});
 
 describe('Header — KAN-301 (points chip removed)', () => {
   beforeEach(() => {

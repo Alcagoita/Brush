@@ -48,10 +48,18 @@ jest.mock('@react-native-firebase/analytics', () => ({
   default: jest.fn(() => ({ logEvent: jest.fn(() => Promise.resolve()) })),
 }));
 
+// KAN-634: crashlytics.ts is imported by most services now.
+jest.mock('@react-native-firebase/crashlytics', () => ({
+  getCrashlytics: jest.fn(() => ({})),
+  log: jest.fn(),
+  recordError: jest.fn(),
+  setUserId: jest.fn(),
+}));
+
 // @react-native-firebase/functions registers a native event emitter as an
 // import side effect (before firebase.ts's own getFunctions() call ever
 // runs), so any test file that transitively imports placesFunctions.ts,
-// rewardFunctions.ts, or cloudflarePoiFunctions.ts without mocking that
+// or cloudflarePoiFunctions.ts without mocking that
 // specific barrel module crashes here — same class of problem as auth
 // above, just triggered by a different file. httpsCallable resolves to an
 // empty object by default; tests that care about a specific response mock
@@ -66,7 +74,7 @@ jest.mock('@react-native-firebase/functions', () => ({
 // @react-native-firebase/app, /firestore, /messaging and /storage at its own
 // module top-level (in addition to auth/functions, already mocked above), so
 // any test file that reaches it (even transitively, e.g. via
-// rewardFunctions.ts's `functionsService` import) needs all four mocked or
+// friends.ts's `functionsService` import) needs all four mocked or
 // it crashes the same way auth used to. Kept minimal — just enough for
 // firebase.ts's own module-level calls (initializeFirestore, getFirestore,
 // getApp, etc.) to run without throwing.
@@ -148,3 +156,6 @@ jest.mock('@react-native-community/netinfo', () =>
 jest.mock('expo-application', () => ({
   getAndroidId: jest.fn(() => '9774d56d682e549c'),
 }));
+
+// KAN-640 — native module; the library ships its own Jest setup.
+require('react-native-gesture-handler/jestSetup');

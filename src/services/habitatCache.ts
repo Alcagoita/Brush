@@ -67,6 +67,8 @@ import {
   type StoreSubtype,
 } from './storeSubtypes';
 import { listFinancialServiceKinds, type FinancialServiceKind } from './financialServiceKinds';
+import { reportHandledError } from './crashlytics';
+import { getHomeLocation, isHomeKnown } from './home';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -521,6 +523,7 @@ function normalizeCachedFinancialServiceKinds(value: string | null | undefined):
     );
     return validKinds.length > 0 ? [...new Set(validKinds)] : undefined;
   } catch {
+    // Unreadable: treated as not known.
     return undefined;
   }
 }
@@ -602,7 +605,7 @@ export function findExistingPlaceId(
     const match = findMatchingRow(getDb(), poiType, name, isGenericName, lat, lng);
     return match?.id ?? null;
   } catch (err) {
-    console.warn('[habitatCache] findExistingPlaceId failed', err);
+    reportHandledError('[habitatCache] findExistingPlaceId failed', err);
     return null;
   }
 }
@@ -798,7 +801,7 @@ function upsertPlaceInternal(candidate: PlaceCandidate, trip?: TripStamp): strin
     notifyHabitatWrite();
     return id;
   } catch (err) {
-    console.warn('[habitatCache] upsertPlace failed', err);
+    reportHandledError('[habitatCache] upsertPlace failed', err);
     return generateId();
   }
 }
@@ -962,6 +965,7 @@ export function queryHabitatCache(
       if (distanceMeters > radiusMeters) { continue; }
       const place: NearbyPlace = {
         placeId: row.id,
+        osmId: row.osm_id ?? undefined,
         name:    row.name,
         nameOriginal: row.name,
         nameLocal: row.name_local,
@@ -1005,7 +1009,7 @@ export function queryHabitatCache(
       }
     }
   } catch (err) {
-    console.warn('[habitatCache] queryHabitatCache failed', err);
+    reportHandledError('[habitatCache] queryHabitatCache failed', err);
   }
 
   return result;
@@ -1050,7 +1054,7 @@ export function getHabitatPlaceById(id: string): NearbyPlace | null {
       closeMin:           row.close_min ?? null,
     };
   } catch (err) {
-    console.warn('[habitatCache] getHabitatPlaceById failed', err);
+    reportHandledError('[habitatCache] getHabitatPlaceById failed', err);
     return null;
   }
 }
@@ -1129,7 +1133,7 @@ const MALL_SWEEP_COOLDOWN_MS = 6 * 60 * 60 * 1_000; // 6 hours
 const MALL_SWEEP_MAX_ATTEMPTS = 3;
 
 /** Same in-memory, coarse-grid throttle as _emptyResultAttempts above. */
-const _mallSweepAttempts = new Map<string, number>();
+const _mallSweepAttempts = new Map<string, { at: number; searched: Promise<boolean> }>();
 
 /**
  * Fetches malls with OSM footprints across the card's full search radius,
@@ -1144,14 +1148,26 @@ const _mallSweepAttempts = new Map<string, number>();
  * chased. Presence of *a* mall says nothing about whether we ever swept the
  * area for *all* of them, so the sweep needs its own cadence.
  *
+ * Resolves to whether the area has been searched: false when the search was
+ * skipped or failed, so nobody reads "no malls" into it (KAN-668). Within the
+ * cooldown it is the last search's own answer, still running or not.
+ *
  * Never throws; safe to call fire-and-forget.
  */
-export async function refreshMallsIfDue(lat: number, lng: number, radiusMeters: number): Promise<void> {
+export function refreshMallsIfDue(lat: number, lng: number, radiusMeters: number): Promise<boolean> {
   const key = emptyResultAttemptKey('shopping_mall_sweep', lat, lng);
   const lastAttempt = _mallSweepAttempts.get(key);
-  if (lastAttempt != null && Date.now() - lastAttempt < MALL_SWEEP_COOLDOWN_MS) { return; }
-  _mallSweepAttempts.set(key, Date.now());
+  if (lastAttempt != null && Date.now() - lastAttempt.at < MALL_SWEEP_COOLDOWN_MS) { return lastAttempt.searched; }
+  const attempt = { at: Date.now(), searched: sweepMalls(lat, lng, radiusMeters) };
+  _mallSweepAttempts.set(key, attempt);
+  void attempt.searched.then(searched => {
+    // Only a finished search earns the cooldown.
+    if (!searched && _mallSweepAttempts.get(key) === attempt) { _mallSweepAttempts.delete(key); }
+  });
+  return attempt.searched;
+}
 
+async function sweepMalls(lat: number, lng: number, radiusMeters: number): Promise<boolean> {
   try {
     let isConnected: boolean | null = null;
     let connectionType: string | null = null;
@@ -1161,8 +1177,7 @@ export async function refreshMallsIfDue(lat: number, lng: number, radiusMeters: 
       connectionType = netState.type;
     } catch { /* treat as unknown */ }
     if (isConnected === false || (_wifiOnlyDownloads && connectionType != null && connectionType !== 'wifi')) {
-      _mallSweepAttempts.delete(key);
-      return;
+      return false;
     }
 
     // The general POI API has no footprint area; OSM geometry is required to
@@ -1189,9 +1204,10 @@ export async function refreshMallsIfDue(lat: number, lng: number, radiusMeters: 
       });
     }
     if (malls.length > 0) { enforceSizeBudget(); }
+    return true;
   } catch (err) {
-    _mallSweepAttempts.delete(key);
-    console.warn('[habitatCache] refreshMallsIfDue failed', err);
+    reportHandledError('[habitatCache] refreshMallsIfDue failed', err);
+    return false;
   }
 }
 
@@ -1212,16 +1228,18 @@ export async function refreshMallsIfDue(lat: number, lng: number, radiusMeters: 
  * already fresh or recently came back empty, unlike the opportunistic
  * background path this function otherwise serves.
  *
- * Fire-and-forget from the caller's perspective — never throws.
+ * Never throws. True when the area is held as asked: already fresh, or
+ * fetched with places in the answer. False when offline, held back to Wi-Fi,
+ * failed, or empty (a town we do not hold yet).
  */
 export async function refreshHabitatCacheIfStale(
   lat: number,
   lng: number,
   poiTypes: string[],
   force = false,
-): Promise<void> {
+): Promise<boolean> {
   const mappableTypes = poiTypes.filter(isPrefetchable);
-  if (mappableTypes.length === 0) { return; }
+  if (mappableTypes.length === 0) { return true; }
 
   try {
     let isConnected: boolean | null = null;
@@ -1231,12 +1249,12 @@ export async function refreshHabitatCacheIfStale(
       isConnected = netState.isConnected;
       connectionType = netState.type;
     } catch { /* treat as unknown */ }
-    if (isConnected === false) { return; }
+    if (isConnected === false) { return false; }
     // KAN-366 — the user asked us to wait for Wi-Fi. An unknown connection
     // type (the fetch threw) is not treated as cellular: refusing to download
     // on a guess would quietly leave the cache empty for someone who never
     // asked for that.
-    if (_wifiOnlyDownloads && connectionType != null && connectionType !== 'wifi') { return; }
+    if (_wifiOnlyDownloads && connectionType != null && connectionType !== 'wifi') { return false; }
 
     const now = Date.now();
     let typesToFetch: string[];
@@ -1267,13 +1285,13 @@ export async function refreshHabitatCacheIfStale(
       );
       const freshTypes = new Set(freshRows.map(r => r.poi_type));
       const staleTypes = mappableTypes.filter(t => !freshTypes.has(t));
-      if (staleTypes.length === 0) { return; }
+      if (staleTypes.length === 0) { return true; }
 
       typesToFetch = staleTypes.filter(t => {
         const lastAttempt = _emptyResultAttempts.get(emptyResultAttemptKey(t, lat, lng));
         return lastAttempt == null || now - lastAttempt >= EMPTY_RESULT_RETRY_COOLDOWN_MS;
       });
-      if (typesToFetch.length === 0) { return; }
+      if (typesToFetch.length === 0) { return true; }
     }
 
     // KAN-366 — our API first, OSM second, mirroring the live chain. This used
@@ -1318,6 +1336,8 @@ export async function refreshHabitatCacheIfStale(
           brand:           place.brand,
           financialServiceKinds: place.financialServiceKinds,
           areaName:        place.areaName ?? search.areaName,
+          // Two shops of one name on two floors are two places (KAN-382).
+          floor:           place.floor ?? null,
           openMin:         place.openMin,
           closeMin:        place.closeMin,
         });
@@ -1327,8 +1347,10 @@ export async function refreshHabitatCacheIfStale(
 
     // Skip the full-table COUNT(*) when nothing was actually written.
     if (didUpsert) { enforceSizeBudget(); }
+    return didUpsert;
   } catch (err) {
-    console.warn('[habitatCache] refreshHabitatCacheIfStale failed', err);
+    reportHandledError('[habitatCache] refreshHabitatCacheIfStale failed', err);
+    return false;
   }
 }
 
@@ -1345,7 +1367,7 @@ export function hasCachedPlaces(): boolean {
     const rows = getDb().getAllSync<{ one: number }>('SELECT 1 as one FROM habitat_places LIMIT 1');
     return rows.length > 0;
   } catch (err) {
-    console.warn('[habitatCache] hasCachedPlaces failed', err);
+    reportHandledError('[habitatCache] hasCachedPlaces failed', err);
     return false;
   }
 }
@@ -1400,7 +1422,7 @@ export function getCachedAreaName(
     }
     return best?.name ?? null;
   } catch (err) {
-    console.warn('[habitatCache] getCachedAreaName failed', err);
+    reportHandledError('[habitatCache] getCachedAreaName failed', err);
     return null;
   }
 }
@@ -1422,7 +1444,7 @@ export function hasCachedPlacesNear(
     // the real distance check before we claim anything.
     return rows.some(row => getDistanceMeters(lat, lng, row.lat, row.lng) <= radiusMeters);
   } catch (err) {
-    console.warn('[habitatCache] hasCachedPlacesNear failed', err);
+    reportHandledError('[habitatCache] hasCachedPlacesNear failed', err);
     return false;
   }
 }
@@ -1440,7 +1462,7 @@ export function getMostRecentHabitatUpdateAt(): number | null {
     );
     return maxTs ?? null;
   } catch (err) {
-    console.warn('[habitatCache] getMostRecentHabitatUpdateAt failed', err);
+    reportHandledError('[habitatCache] getMostRecentHabitatUpdateAt failed', err);
     return null;
   }
 }
@@ -1469,41 +1491,50 @@ export function getMostRecentHabitatUpdateAt(): number | null {
  *     a mall's usefulness. Malls are trimmed by `osm_fetched_at` instead —
  *     oldest DATA first, which is the only age that means anything here.
  *
- * Trip rows stay exempt from both budgets (see above).
+ * Trip rows stay exempt from both budgets (see above). So are the places around
+ * home (KAN-678): Settings promises help there with no signal. Until we know
+ * whether there is a home, nothing is dropped.
  */
 export function enforceSizeBudget(): void {
+  if (!isHomeKnown()) { return; }
   try {
     const database = getDb();
+    const home = getHomeLocation();
+    const box = home ? boundingBoxDeg(home.lat, home.lng, HABITAT_PREFETCH_RADIUS_M) : null;
+    const notHome = box ? ` AND NOT (lat BETWEEN ? AND ? AND ${longitudeRangePredicate(box.lngRanges)})` : '';
+    const homeParams = box ? [box.latMin, box.latMax, ...longitudeRangeParams(box.lngRanges)] : [];
 
     const [{ count } = { count: 0 }] = database.getAllSync<{ count: number }>(
-      "SELECT COUNT(*) as count FROM habitat_places WHERE cache_area_id IS NULL AND poi_type != 'shopping_mall'",
+      `SELECT COUNT(*) as count FROM habitat_places WHERE cache_area_id IS NULL AND poi_type != 'shopping_mall'${notHome}`,
+      homeParams,
     );
     if (count > MAX_CACHED_PLACES) {
       database.runSync(
         `DELETE FROM habitat_places WHERE id IN (
            SELECT id FROM habitat_places
-            WHERE cache_area_id IS NULL AND poi_type != 'shopping_mall'
+            WHERE cache_area_id IS NULL AND poi_type != 'shopping_mall'${notHome}
             ORDER BY last_matched_at ASC LIMIT ?
          )`,
-        [count - MAX_CACHED_PLACES],
+        [...homeParams, count - MAX_CACHED_PLACES],
       );
     }
 
     const [{ count: mallCount } = { count: 0 }] = database.getAllSync<{ count: number }>(
-      "SELECT COUNT(*) as count FROM habitat_places WHERE cache_area_id IS NULL AND poi_type = 'shopping_mall'",
+      `SELECT COUNT(*) as count FROM habitat_places WHERE cache_area_id IS NULL AND poi_type = 'shopping_mall'${notHome}`,
+      homeParams,
     );
     if (mallCount > MAX_CACHED_MALLS) {
       database.runSync(
         `DELETE FROM habitat_places WHERE id IN (
            SELECT id FROM habitat_places
-            WHERE cache_area_id IS NULL AND poi_type = 'shopping_mall'
+            WHERE cache_area_id IS NULL AND poi_type = 'shopping_mall'${notHome}
             ORDER BY osm_fetched_at ASC LIMIT ?
          )`,
-        [mallCount - MAX_CACHED_MALLS],
+        [...homeParams, mallCount - MAX_CACHED_MALLS],
       );
     }
   } catch (err) {
-    console.warn('[habitatCache] enforceSizeBudget failed', err);
+    reportHandledError('[habitatCache] enforceSizeBudget failed', err);
   }
 }
 
@@ -1523,7 +1554,7 @@ export function tripAreaOnPhone(cacheAreaId: string): boolean {
       'SELECT 1 AS one FROM habitat_place_areas WHERE cache_area_id = ? LIMIT 1', [cacheAreaId],
     ) != null;
   } catch (err) {
-    console.warn('[habitatCache] tripAreaOnPhone failed', err);
+    reportHandledError('[habitatCache] tripAreaOnPhone failed', err);
     return false;
   }
 }
@@ -1533,7 +1564,7 @@ export function deleteTripAreaPlaces(cacheAreaId: string): void {
     const database = getDb();
     database.withTransactionSync(() => removeArea(database, cacheAreaId));
   } catch (err) {
-    console.warn('[habitatCache] deleteTripAreaPlaces failed', err);
+    reportHandledError('[habitatCache] deleteTripAreaPlaces failed', err);
   }
 }
 
@@ -1547,7 +1578,7 @@ export function setAreaExpiry(cacheAreaId: string, expiresAt: number): boolean {
     });
     return true;
   } catch (err) {
-    console.warn('[habitatCache] setAreaExpiry failed', err);
+    reportHandledError('[habitatCache] setAreaExpiry failed', err);
     return false;
   }
 }
@@ -1569,7 +1600,7 @@ export function deleteExpiredTripPlaces(): void {
                            WHERE a.place_id = habitat_places.id AND a.cache_area_id = habitat_places.cache_area_id)`);
     });
   } catch (err) {
-    console.warn('[habitatCache] deleteExpiredTripPlaces failed', err);
+    reportHandledError('[habitatCache] deleteExpiredTripPlaces failed', err);
   }
 }
 
@@ -1581,7 +1612,7 @@ export function estimateHabitatAreaSizeBytes(): number {
     );
     return count * HABITAT_BYTES_PER_ROW;
   } catch (err) {
-    console.warn('[habitatCache] estimateHabitatAreaSizeBytes failed', err);
+    reportHandledError('[habitatCache] estimateHabitatAreaSizeBytes failed', err);
     return 0;
   }
 }

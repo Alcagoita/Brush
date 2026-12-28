@@ -1,0 +1,81 @@
+5àsec|Piso 1
+Acium|Piso 1
+Agência Abreu|Piso 1
+Auchan|Piso 1
+Barbearia do Armindo|Piso 1
+Bershka|Piso 2
+Bertrand|Piso 1
+Bleem|Piso 1
+Calzedonia|Piso 1
+Car Wash & SPA|Piso -1
+Celeiro|Piso 1
+Cidália Cabeleireiros|Piso 1
+Cinema City|Piso 0
+Clínica Affidea Alegro Setúbal|Piso 0
+Copimática|Piso 1
+Cort&Cose|Piso -1
+Decenio|Piso 2
+Digi|Piso 1
+Equivalenza|Piso 1
+Ericeira Surf & Skate|Piso 2
+Fábrica dos Óculos|Piso 2
+Farmácia Carmo Sobral|Piso 1
+Flying Tiger|Piso 1
+Fnac|Piso 1
+Fotosport|Piso 1
+Giovanni Galli|Piso 2
+H&M|Piso 2
+IKEA – Estúdio de Planificação|Piso 2
+Intimissimi|Piso 1
+iServices|Piso 1
+Kiko Milano|Piso 1
+La Casa de Las Carcasas|Piso 2
+Lefties|Piso 1
+Lion of Porches|Piso 1
+LPoint|Piso 1
+Mango|Piso 1
+MEO|Piso 1
+Millennium BCP|Piso 2
+Mr Minit|Piso 1
+Mr. Blue|Piso 2
+Multiopticas|Piso 2
+MyForce|Piso -1
+Natura Selection|Piso 1
+Natura Set|Piso 1
+New Home Decor|Piso 2
+Noori|Piso 2
+Normal|Piso 1
+NOS|Piso 1
+O Boticário|Piso 1
+Opticalia|Piso 1
+Optivisão|Piso 1
+Oro Vivo|Piso 1
+Ourivesarias Rodrigues|Piso 1
+Pandora|Piso 1
+Parfois|Piso 1
+Perfumes & Companhia|Piso 1
+Pluricosmética|Piso 1
+Primark|Piso 1
+Pull & Bear|Piso 2
+Punt Roma|Piso 1
+Quatro Patas|Piso 1
+Quebramar|Piso 2
+Quiosque Phonesinn|Piso 1
+Rituals|Piso 1
+Salsa|Piso 2
+Seaside|Piso 1
+Skechers|Piso 2
+Sportzone|Piso 1
+Springfield|Piso 2
+Stradivarius|Piso 2
+Tabak|Piso 1
+Tezenis|Piso 1
+Tiffosi|Piso 1
+Unicâmbio|Piso 1
+Vilanova|Piso 1
+VivaGym|Piso 0
+Vodafone|Piso 1
+Wiñk|Piso 1
+Women’secret|Piso 2
+Zara|Piso 2
+Zippy|Piso 1

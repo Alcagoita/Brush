@@ -13,18 +13,18 @@ describe('pickQuietRow', () => {
 
   it('returns exactly one row, the highest in the order', () => {
     const all = [...QUIET_ROW_ORDER].reverse().map(c);
-    expect(pickQuietRow(all)).toEqual(c('friend'));
+    expect(pickQuietRow(all)).toEqual(c('update'));
   });
 
-  it('gives the slot to a friend over every other row (KAN-505)', () => {
-    for (const kind of QUIET_ROW_ORDER.filter(k => k !== 'friend')) {
+  it('gives the slot to a friend over every other row but the update (KAN-505, KAN-682)', () => {
+    for (const kind of QUIET_ROW_ORDER.filter(k => k !== 'friend' && k !== 'update')) {
       expect(pickQuietRow([c(kind), c('friend')])?.kind).toBe('friend');
     }
   });
 
   it('keeps the order agreed for the slot', () => {
     expect(QUIET_ROW_ORDER).toEqual([
-      'friend', 'tripOffer', 'comingUp', 'unplannedDay', 'favourite', 'cluster',
+      'update', 'friend', 'location', 'tripOffer', 'comingUp', 'unplannedDay', 'favourite', 'notifications', 'cluster',
     ]);
   });
 

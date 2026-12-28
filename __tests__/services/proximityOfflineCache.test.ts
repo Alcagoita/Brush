@@ -106,7 +106,6 @@ jest.mock('../../src/services/geolocation', () => ({
   getPositionLowAccuracy:    (...args: unknown[]) => mockGetPosition(...args),
   // KAN-377 — consulted when a live fix fails, before the last search position.
   getLastKnownPosition:      (...args: unknown[]) => mockGetLastKnownPosition(...args),
-  requestLocationPermission: jest.fn().mockResolvedValue('granted'),
 }));
 
 jest.mock('../../src/services/notifications', () => ({
@@ -122,8 +121,9 @@ jest.mock('../../src/native/WearNotificationModule', () => ({
 
 jest.mock('../../src/constants/copy', () => ({
   COPY: {
+    poiCatalogSingular: {},
     notification: {
-      proximityTitle: (label: string) => `You're near ${label}`,
+      proximityTitle: (_type: string, label: string) => `You're near ${label}`,
       proximityBody:  (count: number) => `${count} task(s) nearby`,
       // KAN-515 — the real English strings, so the test reads the shipped copy.
       centreTitle: (centre: string) => centre,
@@ -139,7 +139,7 @@ jest.mock('../../src/constants/copy', () => ({
     // placeTypeLabel() → poiCatalogLabel() reads this for every built-in
     // PoiType touched by these tests (exit prompts, notification bodies).
     poiCatalog: {
-      atm: 'ATM', cafe: 'Café', supermarket: 'Market', pharmacy: 'Pharmacy',
+      atm: 'ATM', cafe: 'Café', supermarket: 'Supermarket', pharmacy: 'Pharmacy',
       gas: 'Gas', gym: 'Gym', bank: 'Bank', restaurant: 'Restaurant',
       park: 'Park', library: 'Library', post: 'Post', store: 'Store',
       clinic: 'Clinic', salon: 'Salon', bus: 'Bus', school: 'School',
@@ -297,6 +297,25 @@ describe('offline branch answers from the habitat cache', () => {
       expect.objectContaining({ atm: [expect.objectContaining({ placeId: 'hp_cached_1' })] }),
     );
     expect(mockDisplayNotification).toHaveBeenCalledTimes(1);
+  });
+
+  // KAN-682 — the server refuses this version: online, and trying again changes nothing.
+  it.each([
+    ['the places it knows', { atm: [cachedPlace()] }, 'atm'],
+    ['nothing, when it knows none', {}, null],
+  ])('too old to search, Nearby has %s, with no retry and no word about a connection', async (_what, held, hero) => {
+    mockSearchOsmPlacesStrict.mockRejectedValueOnce(Object.assign(new Error('refused'), { status: 426 }));
+    mockQueryHabitatCache.mockReturnValue(held);
+    mockHasCachedPlaces.mockReturnValue(true);
+
+    const onUpdate = jest.fn();
+    await runProximitySearch('uid-1', [makeTask()], onUpdate);
+    await flushAsync();
+
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    expect(onUpdate.mock.calls[0][0]).toBe(hero);
+    expect(__getPendingQueue()).toHaveLength(0);
+    expect(useToastStore.getState().message).toBeNull();
   });
 
   describe('a failed position fix falls back to the last known one (KAN-377 AC7)', () => {

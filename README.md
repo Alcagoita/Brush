@@ -65,7 +65,13 @@ npm start
 
 ### Android
 
-Place `google-services.json` in `android/app/`.
+Nothing to copy: the build picks its Firebase project (`android/app/build.gradle`).
+
+| Build | App | Firebase project |
+|---|---|---|
+| Debug (`npm run android`) | Brush Dev, `com.brush.dev` | `brush-away-dev` |
+| Test APK (`./gradlew assembleRelease -PBRUSH_ALLOW_DEBUG_RELEASE_SIGNING=true`) | Brush Dev, `com.brush.dev` | `brush-away-dev` |
+| Play bundle (`./gradlew bundleRelease`) | Brush, `com.brush` | `brush-away` |
 
 Android `release` builds also require a dedicated upload keystore. Copy
 `android/keystore.properties.example` to `android/keystore.properties`, then set:
@@ -78,9 +84,10 @@ Android `release` builds also require a dedicated upload keystore. Copy
 Those same four values can be supplied in CI or EAS as environment variables or
 Gradle properties instead of a local `android/keystore.properties` file.
 
-For internal test APKs only, you can intentionally keep the `release` build type
-but sign it with `debug.keystore` by setting
-`BRUSH_ALLOW_DEBUG_RELEASE_SIGNING=true`. Production and store builds should use
+`BRUSH_ALLOW_DEBUG_RELEASE_SIGNING=true` makes a test APK, always signed with
+`debug.keystore`, even when the upload keystore is configured. The file is
+`brush-dev-<version>.apk`, in `android/app/build/outputs/apk/release/`; one signed with the
+upload keystore is `brush-release-<version>.apk`. Production and store builds should use
 the dedicated upload keystore instead.
 
 ### iOS
@@ -99,9 +106,9 @@ Enable in Firebase Console → Authentication → Sign-in method → Email/Passw
 
 **Firebase Console**
 1. Authentication → Sign-in method → Google → Enable
-2. Copy the **Web client ID** and set it as `webClientId` in `src/services/auth.ts`
+2. Copy the **Web client ID** and set it for that project in `src/config/oauthClient.ts`
 
-**Android** — no extra steps; `google-services.json` contains the OAuth config.
+**Android** — no extra steps; the project's `google-services-*.json` contains the OAuth config.
 
 **iOS**
 1. Open `ios/Brush.xcworkspace` in Xcode
@@ -142,7 +149,6 @@ src/
     ChallengeDetailScreen.tsx
     CompareAchievementsScreen.tsx
     SharedTaskInboxScreen.tsx
-    ContactSuggestionsScreen.tsx
     ShareReceiveScreen.tsx        — handles share-extension imports
     ShareToDoScreen.tsx
     CalendarScreen.tsx
@@ -168,7 +174,7 @@ src/
     Avatar.tsx
     AppIcon/
     ShareProfileSheet.tsx
-    ShareTaskSheet.tsx
+    FriendRow.tsx / FriendPickerSheet.tsx
     ErrandBundleCard.tsx
     TripSuggestionCard.tsx
     TierLadder.tsx / TierMedal.tsx
@@ -196,14 +202,15 @@ src/
     offGrid.ts                    — off-grid window logic
     home.ts                       — home address handling
     functions.ts                  — on-device task parsing (no AI cost)
-    rewardFunctions.ts            — points/rewards Cloud Function calls
-    sharing.ts                    — friend task send/receive
+    locationAccess.ts             — location permission: checked on opening, asked once
+    friends.ts                    — friends, invites and shared tasks (asks the server)
+    friendNotices.ts              — what the server leaves for this phone to show
+    profilePicture.ts             — choose, shrink and upload the profile picture
     achievements.ts
     challenges.ts
     notifications.ts
     calendar.ts                   — expo-calendar import
     import.ts
-    contacts.ts
     events.ts
     birthday.ts
     wearSync.ts                   — Wear OS companion bridge
@@ -252,7 +259,7 @@ functions/
     parseMessageToTask.ts         — rate-limited AI task parsing
     places.ts                     — Places API proxy with abuse controls
     rewards.ts
-    onSharedTaskCreated.ts / onFriendActivity.ts / onFollowRequest.ts
+    friends.ts / friendTasks.ts / friendNotices.ts
     onChallengeNotifications.ts
     onUserInactive.ts / onUserLapsed.ts
     rolloverIncompleteTasks.ts

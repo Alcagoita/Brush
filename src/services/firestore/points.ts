@@ -12,6 +12,7 @@
 
 import {
   getDoc,
+  getDocFromCache,
   getDocFromServer,
   getDocs,
   query,
@@ -22,37 +23,15 @@ import {
 import type { QueryConstraint, QueryDocumentSnapshot } from '@react-native-firebase/firestore';
 import { getAuth } from '@react-native-firebase/auth';
 import type {
-  Achievement,
   AchievementsMap,
   PointsHistoryEntry,
   User,
 } from '../../types';
-import { userRef, pointsHistoryRef, achievementsRef, achievementRef } from './refs';
-import { mapSnapshotDocs } from './snapshot';
-
-/** Shown on the onboarding reward card. The server gives the points (KAN-271). */
-export const ONBOARDING_BONUS_POINTS = 10;
-
-/**
- * Check whether an achievement has already been awarded.
- */
-export async function hasAchievement(
-  uid: string,
-  achievementId: string,
-): Promise<boolean> {
-  const snap = await getDoc(achievementRef(uid, achievementId));
-  return snap.exists();
-}
+import { userRef, pointsHistoryRef } from './refs';
 
 export async function getTotalPoints(uid: string): Promise<number> {
   const snap = await getDoc(userRef(uid));
   return (snap.data() as { totalPoints?: number } | undefined)?.totalPoints ?? 0;
-}
-
-/** Read the user's current streak once. Reads the `currentStreak` field on /users/{uid}. */
-export async function getCurrentStreak(uid: string): Promise<number> {
-  const snap = await getDoc(userRef(uid));
-  return (snap.data() as { currentStreak?: number } | undefined)?.currentStreak ?? 0;
 }
 
 /**
@@ -76,14 +55,20 @@ export async function getAchievementsFromServer(uid: string): Promise<Achievemen
   return (data?.achievements ?? {}) as AchievementsMap;
 }
 
+/** The phone's own copy, at once and offline (KAN-684). Throws when it holds none. */
+export async function getAchievementsOnPhone(uid: string): Promise<AchievementsMap> {
+  const user = (await getDocFromCache(userRef(uid))).data() as User | undefined;
+  return user?.achievements ?? {};
+}
+
 /**
- * Read totalPoints, currentStreak, and achievements in a single getDoc
+ * Read totalPoints and achievements in a single getDoc
  * (KAN-223 — avoids ProfileScreen/AchievementsScreen tripling the read on
- * /users/{uid} by calling getTotalPoints/getCurrentStreak/getAchievements separately).
+ * /users/{uid} by calling getTotalPoints/getAchievements separately).
  */
 export async function getUserPointsSummary(
   uid: string,
-): Promise<{ totalPoints: number; currentStreak: number; achievements: AchievementsMap }> {
+): Promise<{ totalPoints: number; achievements: AchievementsMap }> {
   if (getAuth().currentUser?.uid !== uid) {
     throw new Error('getUserPointsSummary: uid must match the authenticated user');
   }
@@ -92,19 +77,8 @@ export async function getUserPointsSummary(
   const data = snap.data() as User | undefined;
   return {
     totalPoints: data?.totalPoints ?? 0,
-    currentStreak: data?.currentStreak ?? 0,
     achievements: (data?.achievements ?? {}) as AchievementsMap,
   };
-}
-
-/**
- * One-time fetch of any user's earned achievements, newest first.
- * Used to read a friend's achievements for the comparison view (KAN-105).
- * Firestore rules allow any authenticated user to read achievements.
- */
-export async function getAchievementsForUser(uid: string): Promise<Achievement[]> {
-  const snap = await getDocs(query(achievementsRef(uid), orderBy('earnedAt', 'desc')));
-  return mapSnapshotDocs<Achievement>(snap);
 }
 
 /** Opaque cursor for {@link getPointsHistory} pagination — pass back the

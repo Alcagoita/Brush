@@ -16,6 +16,7 @@ import { searchDestinationAutocomplete } from '../services/maps';
 import type { PlaceAutocompleteSuggestion } from '../services/maps';
 import { addTrip } from '../services/firestore';
 import { downloadTripAreaWithCloudflare } from '../services/tripDownload';
+import { connectionMessage } from '../services/connection';
 import { deleteTripAreaPlaces } from '../services/habitatCache';
 import { computeOffGridExpiresAt, OFFGRID_AREA_RADIUS_M } from '../services/offGrid';
 import type { OffGridDurationKey } from '../services/offGrid';
@@ -23,6 +24,7 @@ import { getCurrentPosition } from '../services/geolocation';
 import { useToastStore } from '../store/toastStore';
 import { todayISO, formatLocalTime } from '../utils/date';
 import { COPY } from '../constants/copy';
+import { reportHandledError } from '../services/crashlytics';
 
 const AUTOCOMPLETE_DEBOUNCE_MS = 300;
 
@@ -79,7 +81,10 @@ export function useOffGridWindow(onDone: () => void): OffGridWindowState {
       setDestinationSearching(true);
       searchDestinationAutocomplete(destinationQuery.trim())
         .then(setDestinationSuggestions)
-        .catch(() => setDestinationSuggestions([]))
+        .catch(err => {
+          reportHandledError('[useOffGridWindow] address search failed', err);
+          setDestinationSuggestions([]);
+        })
         .finally(() => setDestinationSearching(false));
     }, AUTOCOMPLETE_DEBOUNCE_MS);
 
@@ -150,9 +155,9 @@ export function useOffGridWindow(onDone: () => void): OffGridWindowState {
       useToastStore.getState().showToast(COPY.offGrid.confirmToast(formatLocalTime(expiresAt)));
       onDone();
     } catch (err) {
-      console.warn('[useOffGridWindow] confirm failed', err);
+      reportHandledError('[useOffGridWindow] confirm failed', err);
       if (cacheAreaId) { deleteTripAreaPlaces(cacheAreaId); } // sync, never throws — see habitatCache.ts
-      setError(COPY.offGrid.errorToast);
+      setError(connectionMessage(err) ?? COPY.offGrid.errorToast);
     } finally {
       setConfirming(false);
     }

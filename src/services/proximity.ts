@@ -67,6 +67,7 @@
 
 import notifee, { AndroidImportance } from '@notifee/react-native';
 import NetInfo from '@react-native-community/netinfo';
+import { isUpdateNeeded } from '../utils/updateNeeded';
 import { InteractionManager, Platform } from 'react-native';
 import WearNotificationModule from '../native/WearNotificationModule';
 import { Coordinates, getLastKnownPosition, getPositionLowAccuracy, setTrackingKeptInBackground } from './geolocation';
@@ -105,15 +106,16 @@ import { placeSourceRef } from './placeIdentity';
 import { brandTaskMatchesPlace } from './brandDictionary';
 import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
 import { refreshTypeOrder } from './typeOrderRefresh';
+import { reportHandledError, reportSearchError } from './crashlytics';
 
 // ─── Error reporting ──────────────────────────────────────────────────────────
 //
 // Single chokepoint for this module's non-fatal error logging (KAN-215) —
-// previously each catch block called console.warn independently. Also the one
-// place to wire in real crash/error reporting later.
+// previously each catch block called console.warn independently. KAN-634: the
+// ones that aren't part of normal use reach Crashlytics.
 
 function reportProximityError(context: string, err: unknown): void {
-  console.warn(`[proximity] ${context}`, err);
+  reportHandledError(`[proximity] ${context}`, err);
 }
 
 // ─── Public types ─────────────────────────────────────────────────────────────
@@ -295,6 +297,9 @@ let _mallSnapshot: MallSnapshot | null = null;
 /** Whether nearby-POI notifications are enabled (KAN-142). */
 let notifNearbyEnabled = true;
 
+/** KAN-656 — whether the phone lets Brush notify. Read as yes until it has answered. */
+let notificationsAllowed = true;
+
 /**
  * KAN-515 — the centre whose ONE entry notification has already been handled
  * (sent, or skipped for quiet hours / the setting). Cleared the first tick
@@ -363,8 +368,23 @@ function _enqueueSearch(uid: string, tasks: Task[], onUpdate: ProximityCallback)
 
 export function updateNotifNearbyEnabled(enabled: boolean): void {
   notifNearbyEnabled = enabled;
-  // KAN-637 — with nudges off there is nothing to look for off screen.
-  setTrackingKeptInBackground(enabled);
+  setTrackingKeptInBackground(canAlert());
+}
+
+/** KAN-656 — an alert the phone blocks was never seen: no place counts as told. */
+export function updateNotificationsAllowed(allowed: boolean): void {
+  notificationsAllowed = allowed;
+  setTrackingKeptInBackground(canAlert());
+}
+
+/** KAN-637 — while this is false there is nothing to look for off screen. */
+function canAlert(): boolean {
+  return notifNearbyEnabled && notificationsAllowed;
+}
+
+/** Whether the user wants "you're near" alerts (Nearby nudges). */
+export function isNotifNearbyEnabled(): boolean {
+  return notifNearbyEnabled;
 }
 
 /** The task's kind, cuisine, service and brand choices all fit this place. */
@@ -468,7 +488,7 @@ function maybeNotifyCentre(tasks: Task[]): void {
   // task added while still inside can still bring one.
   if (rows.length === 0) { return; }
   _notifiedCentreId = ctx.venueId;
-  if (!notifNearbyEnabled || isQuietHours()) { return; }
+  if (!canAlert() || isQuietHours()) { return; }
   fireCentreNotification(ctx.name, rows.length).catch(err =>
     reportProximityError('centre notification failed', err),
   );
@@ -518,8 +538,9 @@ function nearbyAlertText(
   })).size;
   if (placeCount === 1) {
     const taskCount = new Set(cards.flatMap(card => card.tasks.map(task => task.id))).size;
+    const { poiType } = cards[0].entry;
     return {
-      title: COPY.notification.proximityTitle(placeTypeLabel(cards[0].entry.poiType)),
+      title: COPY.notification.proximityTitle(poiType, COPY.poiCatalogSingular[poiType] ?? placeTypeLabel(poiType)),
       body:  COPY.notification.proximityBody(taskCount),
     };
   }
@@ -862,7 +883,7 @@ async function runProximitySearch(
         // and wear alert all run unchanged below. Otherwise
         // (timeout, API error while online) keep showing whatever was shown
         // before.
-        reportProximityError('searchNearbyPlaces failed', err);
+        reportSearchError('[proximity] searchNearbyPlaces failed', err);
         // The same offline predicate applies when isConnected===true but
         // isInternetReachable===false (captive portal, no real internet) must
         // still fall back to the cache, not sit on a silent "keep showing
@@ -872,14 +893,17 @@ async function runProximitySearch(
           const state = await NetInfo.fetch();
           offline = state.isConnected === false || state.isInternetReachable === false;
         } catch { /* treat as unknown — not offline */ }
+        // KAN-682: this Brush is too old to search, and only an update changes
+        // that. Until then Nearby has the places the phone already knows.
+        const tooOld = isUpdateNeeded(err);
         // Nothing to show from this tick, but the position is real: keep
         // the place context (centre, mall, trip) current (KAN-513).
-        if (!offline) { publishPlaceContext(uid, coords.lat, coords.lng, tasks); return; }
+        if (!offline && !tooOld) { publishPlaceContext(uid, coords.lat, coords.lng, tasks); return; }
 
-        _enqueueSearch(uid, tasks, onUpdate);
+        if (!tooOld) { _enqueueSearch(uid, tasks, onUpdate); }
         results = queryHabitatCache(coords.lat, coords.lng, uniquePoiTypes, NEARBY_RADIUS);
         answeredFromCache = true;
-        isConnectivityFallback = true;
+        isConnectivityFallback = !tooOld;
       }
     }
 
@@ -1209,7 +1233,7 @@ function processProximityTick(
     places.some(place => wasTold(task.id, place));
 
   const somethingNew = [...inReach.values()].some(found => !stillThere(found));
-  const tell = somethingNew && notifNearbyEnabled && !isQuietHours();
+  const tell = somethingNew && canAlert() && !isQuietHours();
   const named = [...inReach.values()].map(found => found.task);
   // KAN-648 — a second alert about one task asks, by its title, if it's done.
   const repeat = tell && named.length === 1 &&

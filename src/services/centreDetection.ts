@@ -27,6 +27,7 @@
 
 import { getDistanceMeters, insideRings } from './geoDistance';
 import { listStoredVenues, type Venue } from './venueInventory';
+import { reportHandledError } from './crashlytics';
 
 /** Leave only once this far outside the outline (KAN-512). */
 export const CENTRE_LEAVE_BUFFER_M = 30;
@@ -102,7 +103,7 @@ export function updateCentreContext(lat: number, lng: number): CentreContext | n
   try {
     current = nextCentre(current, lat, lng, listStoredVenues());
   } catch (err) {
-    console.warn('[centreDetection] update failed', err);
+    reportHandledError('[centreDetection] update failed', err);
   }
   return current;
 }

@@ -13,12 +13,9 @@ interface PoiTileProps {
   suggested?: boolean;
   onPress: () => void;
   palette: ReturnType<typeof useTheme>['palette'];
-  /** Live tile width from getPoiTileWidth(useWindowDimensions().width) — kept
-   *  out of the static StyleSheet so rotation/split-screen/fold reflow it. */
-  width: number;
 }
 
-export function PoiTile({ type, label, selected, suggested, onPress, palette, width }: PoiTileProps) {
+export function PoiTile({ type, label, selected, suggested, onPress, palette }: PoiTileProps) {
   const iconColor = selected ? palette.nearText : palette.muted;
   return (
     <Pressable
@@ -30,13 +27,17 @@ export function PoiTile({ type, label, selected, suggested, onPress, palette, wi
         styles.poiTile,
         suggested && styles.poiTileSuggested,
         {
-          width,
           backgroundColor: selected ? palette.nearTint2  : palette.surface,
           borderColor:     selected || suggested ? palette.nearBorder : palette.line,
         },
       ]}>
       <PoiIcon type={type} color={iconColor} size={22} />
-      <Text style={[styles.poiTileLabel, { color: iconColor }]}>{label}</Text>
+      <Text
+        style={[styles.poiTileLabel, { color: iconColor }]}
+        numberOfLines={1}
+        ellipsizeMode="tail">
+        {label}
+      </Text>
       {suggested && (
         <Text style={[styles.poiTileHint, { color: palette.nearText }]}>{COPY.newTaskSheet.poiSuggestionHint}</Text>
       )}

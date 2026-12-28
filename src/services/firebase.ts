@@ -21,8 +21,9 @@ import {
 } from '@react-native-firebase/firestore';
 import { getFunctions, connectFunctionsEmulator } from '@react-native-firebase/functions';
 import { getMessaging } from '@react-native-firebase/messaging';
-import { getStorage } from '@react-native-firebase/storage';
+import { connectStorageEmulator, getStorage } from '@react-native-firebase/storage';
 import { EMULATOR_HOST, USE_EMULATOR } from '../config/env';
+import { reportHandledError } from './crashlytics';
 
 // ─── Offline persistence ──────────────────────────────────────────────────────
 // initializeFirestore must be called once before any other Firestore access.
@@ -54,6 +55,7 @@ if (USE_EMULATOR && !_emulatorsAttached) {
   connectAuthEmulator(getAuth(), `http://${EMULATOR_HOST}:9099`);
   connectFirestoreEmulator(getFirestore(), EMULATOR_HOST, 8080);
   connectFunctionsEmulator(getFunctions(), EMULATOR_HOST, 5001);
+  connectStorageEmulator(getStorage(), EMULATOR_HOST, 9199);
   _emulatorsAttached = true;
   console.log('[Firebase] 🔧 Using local emulators —', EMULATOR_HOST);
 }
@@ -98,7 +100,7 @@ export async function checkFirebaseConnection(
   } catch (error) {
     _initialized = false;
     _initError = error as Error;
-    console.warn('[Firebase] Connection check failed:', (error as Error).message);
+    reportHandledError('[Firebase] Connection check failed', error);
     onError?.(error as Error);
     return false;
   }

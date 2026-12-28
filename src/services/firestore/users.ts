@@ -2,6 +2,7 @@ import { getAuth } from '@react-native-firebase/auth';
 import { getDoc, getDocFromCache, setDoc, updateDoc, deleteField, serverTimestamp } from '@react-native-firebase/firestore';
 import type { User } from '../../types';
 import { userRef } from './refs';
+import { reportHandledError } from '../crashlytics';
 
 export interface PlaceNameCountryState {
   countryCode: string | null;
@@ -143,12 +144,12 @@ export async function setHome(
   // KAN-582: the phone's copy has it at once; the server gets it when it can.
   updateDoc(userRef(uid), {
     home: { ...home, updatedAt: serverTimestamp() },
-  }).catch(error => console.warn('[users] set home sync failed', error));
+  }).catch(error => reportHandledError('[users] set home sync failed', error));
 }
 
 /** Clears the user's home anchor. Only the signed-in user may clear their own. */
 export async function clearHome(uid: string): Promise<void> {
   if (getAuth().currentUser?.uid !== uid) { throw new Error('clearHome: uid does not match the signed-in user'); }
   updateDoc(userRef(uid), { home: deleteField() })
-    .catch(error => console.warn('[users] clear home sync failed', error));
+    .catch(error => reportHandledError('[users] clear home sync failed', error));
 }

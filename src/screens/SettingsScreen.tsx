@@ -2,11 +2,11 @@
  * SettingsScreen — KAN-113
  *
  * Sections:
- *   TASKS            — Manage Categories, Notification Preferences (dynamic count)
- *   APPEARANCE       — Dark theme toggle
- *   LOCATION & BATTERY — Save battery when it's low toggle
- *   IMPORT TASKS     — per-platform import sources (tap-to-import, inline state)
- *   ACCOUNT          — Sign out (danger)
+ *   Tasks            — Categories, Notifications (dynamic count)
+ *   Appearance       — Dark theme toggle
+ *   Location & battery — Save battery when it's low toggle
+ *   Import tasks     — per-platform import sources (tap-to-import, inline state)
+ *   Account          — Sign out (danger), the account deletion page (KAN-653)
  *
  * Footer: "Brush Away · v{APP_VERSION}" (faint, 12px)
  */
@@ -14,6 +14,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
+  Linking,
   Modal,
   Platform,
   Pressable,
@@ -38,6 +39,8 @@ import {
 import { setBatterySaverEnabled } from '../services/battery';
 import { logout } from '../services/auth';
 import { logTap } from '../services/analytics';
+import { APP_VERSION } from '../services/appUpdate';
+import { turnOnLocation, useLocationAccess } from '../services/locationAccess';
 import {
   BatteryIcon,
   BellIcon,
@@ -64,9 +67,8 @@ import { setWifiOnlyDownloads } from '../services/habitatCache';
 import { resolvePlaceNameCountry } from '../services/placeNameCountry';
 import { NATIVE_CHOICE, SOURCE_CHOICE, defaultPlaceNameChoice, placeNameOptions } from '../services/poiName';
 import type { ThemeMode } from '../types';
+import { reportHandledError } from '../services/crashlytics';
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
-const APP_VERSION: string = require('../../package.json').version;
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type ImportConnector = (uid: string) => Promise<ImportResult>;
@@ -393,6 +395,7 @@ export default function SettingsScreen() {
 
   const uid = getAuth().currentUser?.uid ?? '';
 
+  const locationOff = useLocationAccess().allowed === false;
   const [lowBatteryPause, setLowBatteryPause] = useState(false);
   const [wifiOnlyDownloads, setWifiOnlyDownloadsState] = useState(false);
 
@@ -407,7 +410,7 @@ export default function SettingsScreen() {
         if (batteryFlippedRef.current) { return; }
         setLowBatteryPause(value);
       })
-      .catch(() => {});
+      .catch(err => reportHandledError('[SettingsScreen] low battery read failed', err));
   }, [uid]);
 
   // ── Home address (KAN-247) — re-fetched on every focus so returning from
@@ -415,7 +418,7 @@ export default function SettingsScreen() {
   const [homeAddress, setHomeAddress] = useState<string | null>(null);
   useFocusEffect(useCallback(() => {
     if (!uid) { setHomeAddress(null); return; }
-    getUser(uid).then(u => setHomeAddress(u?.home?.address ?? null)).catch(() => {});
+    getUser(uid).then(u => setHomeAddress(u?.home?.address ?? null)).catch(err => reportHandledError('[SettingsScreen] home read failed', err));
   }, [uid]));
 
   const [themeSheetOpen, setThemeSheetOpen] = useState(false);
@@ -438,7 +441,7 @@ export default function SettingsScreen() {
         setPlaceNameCountry(result.countryCode);
         setPlaceNameLanguages(result.languages);
       }
-    }).catch(() => {});
+    }).catch(err => reportHandledError('[SettingsScreen] place name country failed', err));
     return () => { cancelled = true; };
   }, [uid]));
 
@@ -460,7 +463,7 @@ export default function SettingsScreen() {
     setBatterySaverEnabled(value);
     // KAN-582: each flip is written at once; the phone's copy keeps the last.
     setLowBatteryPausePref(uid, value)
-      .catch(error => console.warn('[SettingsScreen] low battery sync failed', error));
+      .catch(error => reportHandledError('[SettingsScreen] low battery sync failed', error));
   }, [uid]);
 
   const handleWifiOnlyDownloadsToggle = useCallback(async (value: boolean) => {
@@ -471,7 +474,8 @@ export default function SettingsScreen() {
     setWifiOnlyDownloads(value);
     try {
       await setWifiOnlyDownloadsPref(uid, value);
-    } catch {
+    } catch (err) {
+      reportHandledError('[SettingsScreen] save Wi-Fi only failed', err);
       setWifiOnlyDownloadsState(!value);
       setWifiOnlyDownloads(!value);
     }
@@ -489,7 +493,8 @@ export default function SettingsScreen() {
             try {
               await logout();
               logTap('logout');
-            } catch {
+            } catch (err) {
+              reportHandledError('[SettingsScreen] sign-out failed', err);
               showDialog({
                 title: COPY.settings.signOutErrorTitle,
                 body: COPY.settings.signOutErrorBody,
@@ -501,6 +506,19 @@ export default function SettingsScreen() {
       ],
     });
   }, []);
+
+  // The app claims only /u/ and /inbox on brushaway.app (AndroidManifest), so
+  // this page opens in the browser.
+  const handleDeleteAccount = useCallback(() => {
+    Linking.openURL(`https://brushaway.app${language === 'pt-PT' ? '/pt' : ''}/delete-account`).catch(err => {
+      reportHandledError('[SettingsScreen] opening the page failed', err);
+      showDialog({
+        title: COPY.settings.deleteAccountErrorTitle,
+        body: COPY.settings.deleteAccountErrorBody,
+        actions: [{ label: COPY.dialog.ok, kind: 'primary' }],
+      });
+    });
+  }, [language]);
 
   // Stable across the component's lifetime — the platform-specific connector
   // choice never changes at runtime, only the label needs to stay live (see
@@ -607,12 +625,22 @@ export default function SettingsScreen() {
 
         {/* LOCATION & BATTERY */}
         <Section title={COPY.settings.sectionLocationBattery}>
+          {/* KAN-641 — the way back once Today's row was hidden. */}
+          {locationOff && (
+            <SettingsRow
+              Icon={PinIcon}
+              label={COPY.locationRow.title}
+              sublabel={COPY.locationRow.subtitle}
+              onPress={() => { void turnOnLocation(); }}
+              accessibilityLabel={`${COPY.locationRow.title}. ${COPY.locationRow.subtitle}`}
+            />
+          )}
           <SettingsRow
             Icon={HomeIcon}
             label={COPY.home.settingsRowLabel}
             sublabel={homeAddress ?? COPY.home.settingsRowEmptySublabel}
             onPress={() => navigation.navigate('HomeAddress')}
-            accessibilityLabel={COPY.home.settingsRowLabel}
+            accessibilityLabel={`${COPY.home.settingsRowLabel}. ${homeAddress ?? COPY.home.settingsRowEmptySublabel}`}
           />
           {/* KAN-508 — a permanent door into Places I know, beside the first place it knows. */}
           <SettingsRow
@@ -676,8 +704,15 @@ export default function SettingsScreen() {
             label={COPY.settings.signOutConfirmAction}
             onPress={handleSignOut}
             danger
-            isLast
             accessibilityLabel={COPY.settings.signOutConfirmAction}
+          />
+          <SettingsRow
+            Icon={GlobeIcon}
+            label={COPY.settings.deleteAccount}
+            sublabel={COPY.settings.deleteAccountSublabel}
+            onPress={handleDeleteAccount}
+            isLast
+            accessibilityLabel={`${COPY.settings.deleteAccount}. ${COPY.settings.deleteAccountSublabel}`}
           />
         </Section>
 
@@ -759,7 +794,7 @@ const s = StyleSheet.create({
     fontSize:          12,
     fontWeight:        '500',
     fontFamily:        'Geist-Medium',
-    letterSpacing:     0.5,
+    letterSpacing:     0.2,
     paddingHorizontal: spacing.page + 6,
   },
   card: {

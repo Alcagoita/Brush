@@ -8,8 +8,18 @@
 import { useCallback, useRef } from 'react';
 import { Platform, Vibration } from 'react-native';
 import { brushTask } from '../../services/brushTask';
+import { showMoment } from '../../services/moments';
+import { restaurantTaskFoodType, restaurantTaskMatchesPlaceName, type RestaurantFoodType } from '../../services/restaurantFoodTypes';
+import { strokesThisHour } from '../../services/strokeFacts';
 import type { NearbyPlace } from '../../services/maps';
 import type { Task } from '../../types';
+import { reportHandledError } from '../../services/crashlytics';
+
+/** The food the task asks for, when this place serves it. */
+function foodAt(task: Task, place: NearbyPlace): RestaurantFoodType | undefined {
+  const food = restaurantTaskFoodType(task);
+  return food && restaurantTaskMatchesPlaceName(task, place) ? food : undefined;
+}
 
 export function useTaskCompletion(
   uid: string | undefined,
@@ -47,10 +57,10 @@ export function useTaskCompletion(
       const nearbyPlace = nearbyPlaceRef.current;
       const completedPlace =
         done && taskBeforeToggle?.poi && taskBeforeToggle.poi === nearbyPoiTypeRef.current && nearbyPlace
-          ? { placeId: nearbyPlace.placeId, name: nearbyPlace.name, poiType: taskBeforeToggle.poi }
+          ? { placeId: nearbyPlace.placeId, name: nearbyPlace.name, poiType: taskBeforeToggle.poi, food: foodAt(taskBeforeToggle, nearbyPlace) }
           : undefined;
 
-      const { synced } = await brushTask(uid, taskId, done, {
+      const { synced, facts } = await brushTask(uid, taskId, done, {
         task: taskBeforeToggle,
         completedPlace,
       });
@@ -70,9 +80,15 @@ export function useTaskCompletion(
           onRefused?.();
         },
       );
+      if (done && taskBeforeToggle) {
+        // KAN-684: nobody waits for it, and a brush never fails because of it.
+        showMoment(uid, {
+          task: taskBeforeToggle, facts, near: !!completedPlace, food: completedPlace?.food, strokesThisHour: strokesThisHour(uid),
+        }).catch(err => reportHandledError('[useTodayScreen] no moment this time', err));
+      }
       return true;
     } catch (err) {
-      console.warn('[useTodayScreen] toggle failed — reverting', err);
+      reportHandledError('[useTodayScreen] toggle failed — reverting', err);
       revert();
       return false;
     }

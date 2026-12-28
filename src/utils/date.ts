@@ -39,6 +39,7 @@ export function uses12HourClock(): boolean {
   try {
     return new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12 === true;
   } catch {
+    // The phone doesn't say: 24-hour.
     return false;
   }
 }
@@ -55,6 +56,13 @@ export function formatClockTime(ms: number): string {
 export function formatDateShort(iso: string): string {
   const [, m, d] = iso.split('-').map(Number);
   return new Date(2000, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+/** "4 January" / "4 de janeiro" for a YYYY-MM-DD, in the app's language. */
+export function dayAndMonth(iso: string, language: 'en' | 'pt-PT'): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d)
+    .toLocaleDateString(language === 'pt-PT' ? 'pt-PT' : 'en-GB', { day: 'numeric', month: 'long' });
 }
 
 /**

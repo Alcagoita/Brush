@@ -41,7 +41,8 @@ import { todayISO, formatDateShort } from '../../utils/date';
 import type { RootStackParamList } from '../../navigation/AppNavigator';
 import { COPY } from '../../constants/copy';
 import { showDialog } from '../../services/dialog';
-import { useToastStore } from '../../store/toastStore';
+import { confirmTaskAdded } from '../../services/taskAdded';
+import { askLocationAfterTask } from '../../services/locationAccess';
 import RotatingTitlePlaceholder from '../../components/RotatingTitlePlaceholder';
 import MiniCalendar from '../../components/MiniCalendar';
 import MiniTimePicker from '../../components/MiniTimePicker';
@@ -54,9 +55,10 @@ import { isTaskFarAway, isTaskClosedNearby } from '../../services/takeMeThere';
 import PlacePill from '../../components/PlacePill';
 import { getTypeSuggestions } from './poiSuggestions';
 import { PoiTile } from './PoiTile';
-import { POI_TILE_WIDTH, styles } from './styles';
+import { styles } from './styles';
+import { POI_TILE_WIDTH } from '../../constants/poiTile';
 import { localPoiLabel } from '../../services/poiTypeCache';
-import type { RestaurantFoodType } from '../../services/restaurantFoodTypes';
+import { inferRestaurantFoodType, type RestaurantFoodType } from '../../services/restaurantFoodTypes';
 import StoreSubtypeSelector from '../../components/StoreSubtypeSelector';
 import StoreBrandInput from '../../components/StoreBrandInput';
 import StoreDetailModeSelector from '../../components/StoreDetailModeSelector';
@@ -67,6 +69,7 @@ import {
 } from '../../services/storeSubtypes';
 import { findBrandInText, GYM_NAME_MAX, isCanonicalBrandForType, poiTypeAllowsAnyBrand, poiTypeRequiresBrand } from '../../services/brandDictionary';
 import { inferFinancialServiceKind, type FinancialServiceKind } from '../../services/financialServiceKinds';
+import { reportHandledError } from '../../services/crashlytics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -78,6 +81,7 @@ export interface TaskFormParams {
   initialCategory?: string;
   initialPoi?: string;
   initialRestaurantFoodType?: RestaurantFoodType;
+  initialRestaurantFoodTypeExplicitlySelected?: boolean;
   initialFinancialServiceKind?: FinancialServiceKind;
   initialFinancialServiceKindExplicitlySelected?: boolean;
   initialStoreSubtype?: StoreSubtype;
@@ -102,7 +106,7 @@ export default function TaskFormScreen() {
   const insets       = useSafeAreaInsets();
   const route        = useRoute<RouteProp<RootStackParamList, 'TaskForm'>>();
 
-  const { uid, task: existingTask, initialDate, initialTitle, initialCategory, initialPoi, initialRestaurantFoodType, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChoice, initialGymName, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected } = route.params;
+  const { uid, task: existingTask, initialDate, initialTitle, initialCategory, initialPoi, initialRestaurantFoodType, initialRestaurantFoodTypeExplicitlySelected, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChoice, initialGymName, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected } = route.params;
   const isEdit = !!existingTask;
   const hasExplicitInitialPoi = Boolean(existingTask?.poi || initialPoiExplicitlySelected);
 
@@ -191,6 +195,11 @@ export default function TaskFormScreen() {
       ? existingTask.restaurantFoodType ?? null
       : initialPoi === 'restaurant' ? initialRestaurantFoodType ?? null : null,
   );
+  const [restaurantFoodTypeTouched, setRestaurantFoodTypeTouched] = useState(
+    // A value handed over with no word on who picked it counts as chosen.
+    existingTask?.restaurantFoodType != null
+      || (initialRestaurantFoodTypeExplicitlySelected ?? initialRestaurantFoodType != null),
+  );
   const [financialServiceKind, setFinancialServiceKind] = useState<FinancialServiceKind | null>(
     existingTask?.poi === 'financial_service'
       ? existingTask.financialServiceKind ?? null
@@ -256,7 +265,7 @@ export default function TaskFormScreen() {
   useEffect(() => {
     getCategories(uid)
       .then(cats => setCustomCategories(cats.filter(c => !c.isBuiltIn)))
-      .catch(err => console.warn('[TaskFormScreen] categories error', err));
+      .catch(err => reportHandledError('[TaskFormScreen] categories error', err));
   }, [uid]);
 
   // "Take me there" (KAN-279) — edit mode only. Only question the app asks
@@ -296,7 +305,7 @@ export default function TaskFormScreen() {
       setCategory(id);
       setAddingCat(false);
     } catch (err) {
-      console.warn('[TaskFormScreen] addCategory error', err);
+      reportHandledError('[TaskFormScreen] addCategory error', err);
     } finally {
       setNewCatSaving(false);
     }
@@ -432,7 +441,8 @@ export default function TaskFormScreen() {
           setCustomPoiType(suggestion);
           setQuery(localPoiLabel(suggestion));
         })
-        .catch(() => {
+        .catch(err => {
+          reportHandledError('[TaskFormScreen] place suggestion failed', err);
           if (userTouchedPoiRef.current || inferenceRequestIdRef.current !== myRequestId) { return; }
           setPoiKey(null);
           setCustomPoiType(null);
@@ -453,7 +463,10 @@ export default function TaskFormScreen() {
   const poiSaveable = !!poiKey || !!customPoiType || isCatalogPoiType(effectivePoi);
 
   useEffect(() => {
-    if (effectivePoi !== 'restaurant') { setRestaurantFoodType(null); }
+    if (effectivePoi !== 'restaurant') {
+      setRestaurantFoodType(null);
+      setRestaurantFoodTypeTouched(false);
+    }
     if (effectivePoi !== 'financial_service') {
       setFinancialServiceKind(null);
       setFinancialServiceKindTouched(false);
@@ -470,6 +483,12 @@ export default function TaskFormScreen() {
     }
     previousBrandPoiRef.current = effectivePoi;
   }, [effectivePoi]);
+
+  // KAN-683: a title that names a food shows its pill, as a shop kind does.
+  useEffect(() => {
+    if (effectivePoi !== 'restaurant' || restaurantFoodTypeTouched) { return; }
+    setRestaurantFoodType(inferRestaurantFoodType(title.trim()));
+  }, [effectivePoi, restaurantFoodTypeTouched, title]);
 
   useEffect(() => {
     if (effectivePoi !== 'store' || storeDetailMode !== 'type' || storeSubtypeTouched) { return; }
@@ -621,6 +640,7 @@ export default function TaskFormScreen() {
         }
         await updateTask(uid, existingTask.id, updateData as Partial<Task>);
         logTap('task_edit', { category: payload.category });
+        void askLocationAfterTask(!!payload.poi);
         // A time reminder is valid only when both a date and a time remain.
         // Clearing either one must cancel the prior trigger explicitly.
         if (date && time.trim()) {
@@ -629,9 +649,9 @@ export default function TaskFormScreen() {
             taskTitle: trimmed,
             date,
             time:      time.trim(),
-          }).catch(() => {});
+          }).catch(err => reportHandledError('[TaskFormScreen] reminder failed', err));
         } else {
-          cancelTaskReminder(existingTask.id).catch(() => {});
+          cancelTaskReminder(existingTask.id).catch(err => reportHandledError('[TaskFormScreen] cancel reminder failed', err));
         }
         // KAN-580: the handoff reads the day's tasks, which can wait on a weak
         // signal; the form closes without it.
@@ -642,21 +662,21 @@ export default function TaskFormScreen() {
           date && date !== existingTask.scheduledDate
             ? refreshDatedTaskHandoff(uid, date)
             : Promise.resolve(),
-        ]).catch(() => {});
+        ]).catch(err => reportHandledError('[TaskFormScreen] dated handoff failed', err));
       } else {
         const newTaskId = await addTask(uid, payload);
         logTap('task_create', { category: payload.category });
-        useToastStore.getState().showToast(COPY.newTaskSheet.confirmToast);
+        void confirmTaskAdded(!!payload.poi);
         if (date && time.trim()) {
           await scheduleTaskReminder({
             taskId:    newTaskId,
             taskTitle: trimmed,
             date,
             time:      time.trim(),
-          }).catch(() => {});
+          }).catch(err => reportHandledError('[TaskFormScreen] reminder failed', err));
         }
         if (date) {
-          refreshDatedTaskHandoff(uid, date).catch(() => {});
+          refreshDatedTaskHandoff(uid, date).catch(err => reportHandledError('[TaskFormScreen] dated handoff failed', err));
         }
       }
 
@@ -667,12 +687,12 @@ export default function TaskFormScreen() {
       if (effectivePoi && checkedTitle === trimmed && !alternatives.length) {
         // KAN-475: a haircut pill is learned as Haircut, never as the pill,
         // so "get a haircut" does not quietly become "barbershop" next time.
-        learnFromUserEdit(uid, trimmed, poiSearchFamily(effectivePoi), 'en').catch(() => {});
+        learnFromUserEdit(uid, trimmed, poiSearchFamily(effectivePoi), 'en').catch(err => reportHandledError('[TaskFormScreen] learning a word failed', err));
       }
 
       navigation.goBack();
     } catch (err) {
-      console.warn('[TaskFormScreen] save error', err);
+      reportHandledError('[TaskFormScreen] save error', err);
     } finally {
       setSubmitting(false);
     }
@@ -697,14 +717,14 @@ export default function TaskFormScreen() {
               await deleteTask(uid, existingTask.id);
               // Best-effort — a notifee failure here must never block
               // navigation or be reported as a delete failure.
-              cancelTaskReminder(existingTask.id).catch(() => {});
+              cancelTaskReminder(existingTask.id).catch(err => reportHandledError('[TaskFormScreen] cancel reminder failed', err));
               if (existingTask.scheduledDate) {
-                refreshDatedTaskHandoff(uid, existingTask.scheduledDate).catch(() => {});
+                refreshDatedTaskHandoff(uid, existingTask.scheduledDate).catch(err => reportHandledError('[TaskFormScreen] dated handoff failed', err));
               }
               logTap('task_delete', { category: existingTask.category });
               navigation.goBack();
             } catch (err) {
-              console.warn('[TaskFormScreen] delete error', err);
+              reportHandledError('[TaskFormScreen] delete error', err);
               setDeleting(false);
             }
           },
@@ -946,7 +966,6 @@ export default function TaskFormScreen() {
                 styles.poiTile,
                 (showSuggestionHint || confirmedSuggestion) && styles.poiTileSuggested,
                 {
-                  width: POI_TILE_WIDTH,
                   backgroundColor: liveSuggestion
                     ? palette.nearTint
                     : confirmedSuggestion
@@ -1014,7 +1033,6 @@ export default function TaskFormScreen() {
                     }
                   }}
                   palette={palette}
-                  width={POI_TILE_WIDTH}
                 />
               )}
             />
@@ -1032,7 +1050,7 @@ export default function TaskFormScreen() {
               </View>
               <FoodTypeSelector
                 selected={restaurantFoodType}
-                onSelect={food => { confirmPoi(); setRestaurantFoodType(food); }}
+                onSelect={food => { confirmPoi(); setRestaurantFoodTypeTouched(true); setRestaurantFoodType(food); }}
               />
             </View>
           )}
@@ -1409,9 +1427,9 @@ export default function TaskFormScreen() {
         {/* ── NOTES section ── */}
         <View style={styles.section} onLayout={handleNotesLayout}>
           <View style={styles.sectionLabelRow}>
-            <Text style={[styles.sectionLabel, { color: palette.muted }]}>NOTES</Text>
+            <Text style={[styles.sectionLabel, { color: palette.muted }]}>{COPY.taskFormScreen.notesLabel}</Text>
             <Text style={[styles.sectionLabelOptional, { color: palette.faint }]}>
-              {' '}(optional)
+              {' '}{COPY.taskFormScreen.notesOptional}
             </Text>
           </View>
           <TextInput

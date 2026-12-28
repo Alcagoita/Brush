@@ -8,6 +8,7 @@
 import * as SQLite from 'expo-sqlite';
 import { getDistanceMeters } from './geoDistance';
 import type { NearbyPlace } from './maps';
+import { reportHandledError } from './crashlytics';
 
 export interface FirstPlace { id: string; name: string; lat: number; lng: number }
 
@@ -41,7 +42,7 @@ function read(): HeldTown | null {
     const row = getDb().getFirstSync<{ town_json: string }>('SELECT town_json FROM first_places WHERE id = 1');
     return row ? (JSON.parse(row.town_json) as HeldTown) : null;
   } catch (err) {
-    console.warn('[firstPlaces] load failed', err);
+    reportHandledError('[firstPlaces] load failed', err);
     return null;
   }
 }
@@ -74,7 +75,7 @@ export function keepTown(placeId: string, lat: number, lng: number, places: Reco
       [JSON.stringify(town)],
     );
   } catch (err) {
-    console.warn('[firstPlaces] save failed', err);
+    reportHandledError('[firstPlaces] save failed', err);
   }
   return town;
 }
@@ -83,7 +84,7 @@ export function forgetTown(): void {
   try {
     getDb().runSync('DELETE FROM first_places');
   } catch (err) {
-    console.warn('[firstPlaces] delete failed', err);
+    reportHandledError('[firstPlaces] delete failed', err);
   }
 }
 

@@ -4,6 +4,7 @@ import {
   subscribeToAllEventDates,
   subscribeToDateEvents,
 } from '../services/events';
+import { reportHandledError } from '../services/crashlytics';
 
 /** Real-time events for a specific date. */
 export function useEvents(userId: string | null, date: DateString) {
@@ -51,7 +52,7 @@ export function useAllEvents(userId: string | null) {
     return subscribeToAllEventDates(
       userId,
       setEvents,
-      err => console.warn('[useAllEvents]', err.message),
+      err => reportHandledError('[useAllEvents] read failed', err),
     );
   }, [userId]);
 

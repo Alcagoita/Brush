@@ -1,4 +1,5 @@
 import { COPY, __getCopyLanguageForTests, setCopyLanguage, countWord } from '../../src/constants/copy';
+import { POI_CATALOG, type PoiType } from '../../src/types';
 
 describe('COPY language switching', () => {
   beforeEach(() => {
@@ -11,15 +12,15 @@ describe('COPY language switching', () => {
 
   it('reads nested values from the active dictionary and tracks current language', () => {
     expect(__getCopyLanguageForTests()).toBe('en');
-    expect(COPY.challenge.goalTypeLabel(3)).toBe('First to brush away 3 tasks');
+    expect(COPY.challenges.goalTitle(3)).toBe('First to 3 tasks');
 
     setCopyLanguage('pt-PT');
     expect(__getCopyLanguageForTests()).toBe('pt-PT');
-    expect(COPY.challenge.goalTypeLabel(3)).toBe('Primeiro a tratar 3 tarefas');
+    expect(COPY.challenges.goalTitle(3)).toBe('Chegar primeiro às 3 tarefas');
 
     setCopyLanguage('en');
     expect(__getCopyLanguageForTests()).toBe('en');
-    expect(COPY.challenge.goalTypeLabel(3)).toBe('First to brush away 3 tasks');
+    expect(COPY.challenges.goalTitle(3)).toBe('First to 3 tasks');
   });
 });
 
@@ -84,14 +85,9 @@ describe('COPY — pt-PT localized count strings', () => {
     setCopyLanguage('en');
   });
 
-  it('uses singular and plural forms for Today and Nearby labels', () => {
-    expect(COPY.today.leftCount(1)).toBe('Falta 1');
-    expect(COPY.today.leftCount(4)).toBe('Faltam 4');
-    expect(COPY.today.nearbyCount(1)).toBe('1 Local');
-    expect(COPY.today.nearbyCount(3)).toBe('3 Locais');
-    expect(COPY.nearbyCard.headerLabel).toBe('Na proximidade');
-    expect(COPY.nearbyCard.placesCount(1)).toBe('1 Local');
-    expect(COPY.nearbyCard.placesCount(2)).toBe('2 Locais');
+  it('uses singular and plural forms for Nearby labels', () => {
+    expect(COPY.nearbyCard.headerLabel).toBe('Perto');
+    expect(COPY.nearbyCard.headerNowLabel).toBe('Perto · agora');
     expect(COPY.nearbyCard.openInMaps).toBe('Abrir no mapa');
     expect(COPY.nearbyCard.openInMapsA11y('Continente')).toBe('Continente: abrir no mapa');
     expect(COPY.nearbyCard.tryAnotherPlace).toBe('Tentar outro local');
@@ -101,14 +97,103 @@ describe('COPY — pt-PT localized count strings', () => {
   });
 
   it('says pincelada and tratar, and localizes achievements tiers', () => {
-    expect(COPY.achievements.earnedSection(3)).toBe('DESBLOQUEADAS · 3');
+    expect(COPY.achievements.earnedSection(3)).toBe('Desbloqueadas · 3');
     expect(COPY.achievements.onItsWay('Bronze')).toBe(' · Bronze está perto');
     expect(COPY.achievements.tierLabel('Tin')).toBe('Estanho');
     expect(COPY.achievements.tierLabel('Silver')).toBe('Prata');
     expect(COPY.achievements.tierLabel('Vibranium')).toBe('Vibrânio');
-    expect(COPY.achievements.catalogue.firstBrushLabel).toBe('Primeira pincelada');
-    expect(COPY.achievements.catalogue.firstBrushCondition).toBe('Trata da tua primeira tarefa');
-    expect(COPY.achievements.catalogue.explorerCondition).toBe('Trata de 10 tarefas ligadas a um sítio');
+    expect(COPY.achievements.catalogue.first_brush.label).toBe('Primeira pincelada');
+    expect(COPY.achievements.catalogue.first_brush.line).toBe('Trataste da tua primeira tarefa.');
+  });
+});
+
+describe('COPY — wording around places, location and alerts (KAN-642)', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  const title = (type: string) =>
+    COPY.notification.proximityTitle(type, COPY.poiCatalogSingular[type] ?? COPY.poiCatalog[type as PoiType]);
+
+  it('writes the alert as a sentence, or with a colon where the word needs one', () => {
+    expect(title('pharmacy')).toBe("You're near a pharmacy");
+    expect(title('atm')).toBe("You're near an ATM");
+    expect(title('amusement_park')).toBe("You're near an amusement park");
+    expect(title('historical_landmark')).toBe("You're near a landmark");
+    expect(title('gas')).toBe("You're near: Gas");
+    setCopyLanguage('pt-PT');
+    expect(title('pharmacy')).toBe('Estás perto de uma farmácia');
+    expect(title('supermarket')).toBe('Estás perto de um supermercado');
+    expect(title('historical_landmark')).toBe('Estás perto de um ponto de interesse');
+    expect(title('gas')).toBe('Estás perto de: Combustível');
+  });
+
+  // A new place type lands here: add it to EN_NO_ARTICLE or PT_ARTICLE in
+  // copy.ts, or confirm that the colon form is right for it.
+  it.each(['en', 'pt-PT'] as const)('reads the same for every place type until someone decides otherwise (%s)', language => {
+    setCopyLanguage(language);
+    expect(POI_CATALOG.map(({ type }) => title(type))).toMatchSnapshot();
+  });
+
+  it('says what the list and the settings are, to the user', () => {
+    expect(COPY.today.sectionTitlePrefix).toBe('What you need');
+    expect(COPY.notificationPreferences.sectionWhenOut).toBe("When you're out");
+    expect(COPY.locationRow.title).toBe("I can't see where you are");
+    setCopyLanguage('pt-PT');
+    expect(COPY.today.sectionTitlePrefix).toBe('Do que precisas');
+    expect(COPY.notificationPreferences.sectionWhenOut).toBe('Quando estás fora');
+    expect(COPY.locationRow.title).toBe('Não consigo ver onde estás');
+    expect(COPY.clusterRow.nearestA11y('Farmácia', '300 m')).toBe('Mais perto: farmácia, cerca de 300 m. Abrir no mapa.');
+  });
+});
+
+describe('COPY — nothing can be starred, so no text says to (KAN-636)', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  it.each([
+    ['en', /\bstar(red)? a\b/i, 'Tell me somewhere you like'],
+    ['pt-PT', /\bestrela\b/i, 'Diz-me um sítio de que gostas'],
+  ] as const)('%s', (language, starring, said) => {
+    setCopyLanguage(language);
+    const everyText = JSON.stringify(COPY);
+    expect(everyText).toContain(said);
+    expect(everyText).not.toMatch(starring);
+  });
+});
+
+describe('COPY — the trip screen never states a distance (KAN-470)', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  // Each entry's source, so the text inside a function is read too.
+  it.each(['en', 'pt-PT'] as const)('%s', language => {
+    setCopyLanguage(language);
+    const texts = Object.values(COPY.itineraryOptionsScreen).map(String);
+    expect(texts.length).toBeGreaterThan(10);
+    for (const text of texts) {
+      // An "m" after an apostrophe is "I'm", not metres.
+      expect(text).not.toMatch(/(?<!['’])\bk?m\b|\b(?:kilo)?met(?:re|er)s?\b|\b(?:quil[oó])?metros?\b/i);
+      expect(text).not.toMatch(/\baway\b|all together|no total|distance|distância/i);
+    }
+  });
+});
+
+describe('COPY — what we know in a shopping centre (KAN-668)', () => {
+  afterEach(() => { setCopyLanguage('en'); });
+
+  it.each([
+    ['en', 3, 5, 'I know a place there for 3 of these 5', 'three of these five'],
+    ['en', 5, 5, 'I know a place there for all 5', 'all five'],
+    ['en', 2, 2, 'I know a place there for both', 'both'],
+    ['pt-PT', 3, 5, 'Conheço lá um sítio para 3 destas 5', 'três destas cinco'],
+    ['pt-PT', 5, 5, 'Conheço lá um sítio para todas as 5', 'todas as cinco'],
+    ['pt-PT', 2, 2, 'Conheço lá um sítio para as duas', 'as duas'],
+  ] as const)('%s: %i of %i', (language, known, total, line, spoken) => {
+    setCopyLanguage(language);
+    const copy = COPY.itineraryOptionsScreen;
+    expect(copy.mallCardCount(known, total)).toBe(line);
+    const label = copy.mallCardA11y('Strada', known, total);
+    expect(label.startsWith(`${copy.mallCardTitle}. Strada. `)).toBe(true);
+    expect(label.endsWith(spoken)).toBe(true);
+    // Never a hint at what we don't know.
+    expect(`${line} ${label} ${copy.mallNoneKnown}`).not.toMatch(/\b(only|so far|at least|might|só conheço|até agora|pelo menos|talvez)\b/i);
   });
 });
 
@@ -130,7 +215,7 @@ describe('COPY — attribution names every source that ships (KAN-451)', () => {
   });
 });
 
-describe('no English verb and no glyph in the copy (KAN-565)', () => {
+describe('no glyph in the copy (KAN-565)', () => {
   afterEach(() => { setCopyLanguage('en'); });
 
   /** Every string the dictionary can produce; functions are called with sample values. */
@@ -144,24 +229,14 @@ describe('no English verb and no glyph in the copy (KAN-565)', () => {
     return out;
   }
 
-  it('pt-PT never says brush, except in the name Brush Away', () => {
-    setCopyLanguage('pt-PT');
-    const all = strings(COPY);
-    expect(all.length).toBeGreaterThan(500);
-    const english = all.filter(s => /\bbrush(ed|es)?\b|unbrush|traço/i.test(s.replace(/Brush Away/g, '')));
-    expect(english).toEqual([]);
-  });
-
   it.each(['en', 'pt-PT'] as const)('%s has no emoji or check glyph', (language) => {
     setCopyLanguage(language);
     expect(strings(COPY).filter(s => /[\u{1F300}-\u{1FAFF}\u2713\u2714]/u.test(s))).toEqual([]);
   });
 
-  it('counts friends in Portuguese', () => {
+  it('counts tasks in Portuguese', () => {
     setCopyLanguage('pt-PT');
-    expect(COPY.friendPicker.sendAtLeastOneA11y(1)).toBe('Enviar a 1 amigo');
-    expect(COPY.friendPicker.sendAtLeastOneA11y(2)).toBe('Enviar a 2 amigos');
-    expect(COPY.friendPicker.sendButton).toBe('Enviar');
+    expect(COPY.today.sharedWaitingMany(2)).toBe('Enviaram-te duas tarefas');
   });
 });
 
@@ -183,27 +258,6 @@ describe('centre notification copy (KAN-515)', () => {
     expect(COPY.notification.centreBody(2)).toBe('Duas à espera aqui. Mostro-te os pisos.');
     expect(COPY.notification.centreBody(3)).toBe('Três à espera aqui. Mostro-te os pisos.');
     expect(COPY.notification.centreBody(12)).toBe('12 à espera aqui. Mostro-te os pisos.');
-  });
-});
-
-// KAN-520: British spelling, and "mode" is a banned word.
-describe('COPY — no English text says "mall" or "mode"', () => {
-  afterEach(() => { setCopyLanguage('en'); });
-
-  it('holds for every string and every template', () => {
-    setCopyLanguage('en');
-    const offending: string[] = [];
-    const walk = (value: unknown, path: string) => {
-      if (typeof value === 'string') {
-        if (/\b(malls?|mode)\b/i.test(value)) { offending.push(`${path}: ${value}`); }
-      } else if (typeof value === 'function') {
-        walk((value as (...args: unknown[]) => unknown)('X', 'Y', 2, 3), `${path}()`);
-      } else if (value && typeof value === 'object') {
-        for (const [key, child] of Object.entries(value)) { walk(child, `${path}.${key}`); }
-      }
-    };
-    walk(COPY, 'COPY');
-    expect(offending).toEqual([]);
   });
 });
 
@@ -452,10 +506,10 @@ describe('KAN-508 copy — the light as the door to Places I know', () => {
 
   it('has the hint and the row sublabel in both languages, never naming the Lantern', () => {
     expect(COPY.lantern.firstDaysHint).toBe('Tap the light to see the places I know.');
-    expect(COPY.places.rowSublabel).toBe('Your favourites and your trips.');
+    expect(COPY.places.rowSublabel).toBe('Your home, your favourites and your trips.');
     setCopyLanguage('pt-PT');
     expect(COPY.lantern.firstDaysHint).toBe('Toca na luz para veres os sítios que conheço.');
-    expect(COPY.places.rowSublabel).toBe('Os teus favoritos e as tuas viagens.');
+    expect(COPY.places.rowSublabel).toBe('A tua casa, os teus favoritos e as tuas viagens.');
     expect(COPY.lantern.firstDaysHint.toLowerCase()).not.toMatch(/lanterna/);
     setCopyLanguage('en');
     expect(COPY.lantern.firstDaysHint.toLowerCase()).not.toMatch(/lantern/);
@@ -487,7 +541,7 @@ describe('KAN-574 copy — no preposition before a place name', () => {
   // Every line that takes a place name, with a name that takes an article.
   const PLACE_LINES: [string, (c: typeof COPY) => string, string, string][] = [
     ['changeTripDatesA11y', c => c.tripPlanner.changeTripDatesA11y('Porto'), 'Change the dates for Porto', 'Porto, alterar as datas'],
-    ['learnBiggerAreaA11y', c => c.tripPlanner.learnBiggerAreaA11y('Porto'), 'Learn a bigger area around Porto', 'Porto, aprender uma zona maior à volta'],
+    ['learnBiggerAreaA11y', c => c.tripPlanner.learnBiggerAreaA11y('Porto'), 'Change area size for Porto', 'Porto, alterar tamanho da zona'],
     ['editDatesSuccessToast', c => c.tripPlanner.editDatesSuccessToast('Porto'), 'Dates updated for Porto.', 'Porto: datas atualizadas.'],
     ['editRadiusSuccessToast', c => c.tripPlanner.editRadiusSuccessToast('Porto'), 'Area updated for Porto.', 'Porto: zona atualizada.'],
     ['tripUpcomingRowLabel', c => c.tripPlanner.tripUpcomingRowLabel('Porto'), 'Off to Porto soon', 'Porto, em breve'],

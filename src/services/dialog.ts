@@ -18,6 +18,8 @@ export interface DialogSpec {
   title: string;
   body: string;
   actions: DialogAction[];
+  /** Closed with the back button, so with no action. */
+  onDismiss?: () => void;
 }
 
 const queue: DialogSpec[] = [];

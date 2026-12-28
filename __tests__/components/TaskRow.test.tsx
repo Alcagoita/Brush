@@ -47,6 +47,11 @@ jest.mock('../../src/services/takeMeThere', () => ({
   getPlacePillA11yLabel:   (poi: string, closed: boolean) => (closed ? `Closed ${poi}` : `Far ${poi}`),
 }));
 
+jest.mock('../../src/components/BrushCircle', () => {
+  const { View } = require('react-native');
+  return { __esModule: true, default: ({ done }: { done: boolean }) => <View testID={done ? 'circle-done' : 'circle-open'} /> };
+});
+
 // BrushStroke is mocked with a testID so tests can assert presence/absence
 // and verify the width prop received. The real SVG component cannot render
 // in the Jest/JSDOM environment.
@@ -362,5 +367,26 @@ describe('the trip tag (KAN-601)', () => {
   it('is not on an ordinary task', () => {
     render(<TaskRow task={BASE_TASK} onToggle={jest.fn()} />);
     expect(screen.queryByTestId('trip-tag')).toBeNull();
+  });
+});
+
+describe('TaskRow — a task shared with a friend (KAN-650)', () => {
+  const row = (over: Partial<Task>) => render(
+    <TaskRow task={{ id: 't', title: 'Buy bread', category: 'errands', done: false, ...over } as Task} onToggle={jest.fn()} />,
+  );
+
+  it.each([
+    ['sent', { sharedWith: { uid: 'u', username: 'ana', state: 'waiting' } }, 'To @ana', 'Sent to @ana'],
+    ['accepted', { sharedWith: { uid: 'u', username: 'ana', state: 'accepted' } }, 'To @ana', 'Sent to @ana'],
+    ['received', { sharedFrom: { uid: 'u', username: 'ana', taskId: 'x' } }, 'From @ana', 'From @ana'],
+  ] as const)('%s: names the friend, and a screen reader hears it', (_, over, label, a11y) => {
+    row(over);
+    expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.getByLabelText(`Buy bread, ${a11y}`)).toBeTruthy();
+  });
+
+  it('an ordinary task has no tag', () => {
+    row({});
+    expect(screen.queryByTestId('friend-tag')).toBeNull();
   });
 });

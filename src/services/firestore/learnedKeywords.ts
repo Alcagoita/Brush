@@ -9,6 +9,7 @@
 import { getDocs, setDoc, doc, serverTimestamp } from '@react-native-firebase/firestore';
 import { learnedKeywordSession, registerLearnedKeyword, learnedTypes, normalize, isSupportedLang, type SupportedLang, type PoiMatch } from '../poiInference';
 import { learnedChoicesRef, learnedKeywordsRef, learnedKeywordId } from './refs';
+import { reportHandledError } from '../crashlytics';
 
 /** A persisted learned keyword→POI association. */
 export interface LearnedKeyword {
@@ -59,7 +60,7 @@ export async function loadLearnedKeywords(uid: string): Promise<void> {
   if (session !== learnedKeywordSession(uid)) { return; }
   for (const result of results) {
     if (result.status === 'rejected') {
-      console.warn('[learnedKeywords] read failed', result.reason);
+      reportHandledError('[learnedKeywords] read failed', result.reason);
       continue;
     }
     for (const d of result.value.docs) {

@@ -45,6 +45,7 @@ import { useNewTaskSheetStore } from '../store/newTaskSheetStore';
 import { addLocalDays, todayISO } from '../utils/date';
 import { COPY } from '../constants/copy';
 import type { Outing, OutingWindow, Task } from '../types';
+import { reportHandledError } from '../services/crashlytics';
 
 const AUTOCOMPLETE_DEBOUNCE_MS = 300;
 
@@ -129,7 +130,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     let cancelled = false;
     ensureCurrentDay(uid)
       .then(({ tasks }) => { if (!cancelled) { setOpenTasks(tasks); } })
-      .catch(err => console.warn('[useGoOut] open tasks failed', err));
+      .catch(err => reportHandledError('[useGoOut] open tasks failed', err));
     return () => { cancelled = true; };
   }, [uid, loadSeq]);
 
@@ -149,7 +150,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
           setHere(false);
         }
       })
-      .catch(err => console.warn('[useGoOut] days failed', err));
+      .catch(err => reportHandledError('[useGoOut] days failed', err));
     return () => { cancelled = true; };
   }, [uid, editOutingId, loadSeq]);
 
@@ -162,7 +163,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
       const near = getLastSearchCoords();
       searchDestinationAutocomplete(query, near?.lat, near?.lng)
         .then(setSuggestions)
-        .catch(err => console.warn('[useGoOut] searchDestinationAutocomplete failed', err));
+        .catch(err => reportHandledError('[useGoOut] searchDestinationAutocomplete failed', err));
     }, AUTOCOMPLETE_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [query]);
@@ -192,7 +193,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
         if (seq !== placeSeqRef.current) { return; }
         setCounts(prev => ({ ...prev, ...result }));
       })
-      .catch(err => console.warn('[useGoOut] lookup failed', err));
+      .catch(err => reportHandledError('[useGoOut] lookup failed', err));
   }, []);
 
   // KAN-417: the day being edited: its place, day, window and lines. A failed
@@ -229,7 +230,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
       })
       .catch(err => {
         if (cancelled) { return; }
-        console.warn('[useGoOut] edit load failed', err);
+        reportHandledError('[useGoOut] edit load failed', err);
         setLoadFailed(true);
       });
     return () => { cancelled = true; };
@@ -350,7 +351,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     try {
       setNotifyMorningState(await ensureNotificationPermission());
     } catch (err) {
-      console.warn('[useGoOut] notification permission failed', err);
+      reportHandledError('[useGoOut] notification permission failed', err);
       setNotifyMorningState(false);
     }
   }, []);
@@ -432,7 +433,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
         return;
       }
     } catch (err) {
-      console.warn('[useGoOut] days check failed', err);
+      reportHandledError('[useGoOut] days check failed', err);
       setSaving(false);
       return;
     }
@@ -481,7 +482,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
           await cancelDayMorning(outingId);
         }
       } catch (err) {
-        console.warn('[useGoOut] morning notification failed', err);
+        reportHandledError('[useGoOut] morning notification failed', err);
       }
       // KAN-567: a day ahead in a place the phone knows nothing about starts
       // learning it now. Never a reason to fail the save.
@@ -496,13 +497,13 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
             learning = await learnDayArea(outingId, { lat: at.lat, lng: at.lng }, date);
           }
         } catch (err) {
-          console.warn('[useGoOut] learning the place failed', err);
+          reportHandledError('[useGoOut] learning the place failed', err);
         }
       }
       useToastStore.getState().showToast(keptLine(at.name, date, here, todayISO(), language === 'pt-PT' ? 'pt-PT' : 'en', learning));
       onDone(keptDay);
     } catch (err) {
-      console.warn('[useGoOut] save failed', err);
+      reportHandledError('[useGoOut] save failed', err);
       setSaving(false);
     }
   }, [date, editOutingId, here, isPlaceLocked, language, lines, notifyMorning, offered, onDone, loaded, outings, place, saving, ticked, timeWindow, uid]);

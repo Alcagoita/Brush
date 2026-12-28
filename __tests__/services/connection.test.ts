@@ -80,4 +80,10 @@ describe('connectionMessage', () => {
     expect(connectionMessage(new NeedsConnectionError())).toBe(COPY.connection.needed);
     expect(connectionMessage(new Error('x'))).toBeNull();
   });
+
+  it('asks for the update a refused call needs, never for a connection (KAN-682)', () => {
+    expect(connectionMessage({ status: 426 })).toBe(COPY.appUpdate.refused);
+    expect(connectionMessage({ code: 'functions/failed-precondition', details: { updateNeeded: true } })).toBe(COPY.appUpdate.refused);
+    expect(connectionMessage({ code: 'functions/failed-precondition', details: { notFriend: 'u1' } })).toBeNull();
+  });
 });

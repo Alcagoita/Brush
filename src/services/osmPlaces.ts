@@ -30,6 +30,7 @@ import { POI_ALSO_SEARCH, POI_OSM_TAGS, SUPPLEMENTARY_OSM_TAGS, osmTagValues, po
 import type { OsmTagSelector } from '../types';
 import { getDistanceMeters } from './geoDistance';
 import { getCanonicalBrand } from './brandDictionary';
+import { reportHandledError } from './crashlytics';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -265,7 +266,8 @@ export async function searchOsmPlaces(
         .sort((a, b) => a.distanceMeters - b.distanceMeters);
     }
     return result;
-  } catch {
+  } catch (err) {
+    reportHandledError('[osmPlaces] search failed', err);
     const result: Record<string, OsmPlace[]> = {};
     for (const poiType of poiTypes) { result[poiType] = []; }
     return result;
@@ -339,7 +341,7 @@ async function fetchOsmPlaces(
     try {
       data = await fetchOverpass(query, timeoutMs);
     } catch (err) {
-      if (keepPartialResults) { continue; }
+      if (keepPartialResults) { reportHandledError('[osmPlaces] part of a search failed', err); continue; }
       throw err;
     }
 

@@ -29,6 +29,7 @@ import { inferPoiFromRules } from './poiInference';
 import { classifyPoi } from './poiLlm';
 import { isBirthdayEvent } from './birthday';
 import { markTasksDirty } from './taskMutationSignal';
+import { reportHandledError } from './crashlytics';
 
 // ─── POI inference for imported tasks (KAN-197) ──────────────────────────────
 
@@ -74,7 +75,8 @@ export async function inferImportedPoi(
       // A bank task needs its bank (KAN-544); an import has none, and the rules
       // would refuse the whole batch. The task comes in without a place instead.
       return poi === 'bank' ? null : poi;
-    } catch {
+    } catch (err) {
+      reportHandledError('[import] place suggestion failed', err);
       cache?.delete(key);
       return null;
     }
@@ -231,6 +233,7 @@ async function getGoogleAccessToken(): Promise<string> {
     const tokens = await GoogleSignin.getTokens();
     return tokens.accessToken;
   } catch {
+    // No Google session yet: sign in.
     await GoogleSignin.hasPlayServices({ showPlayServicesUpdateDialog: true });
     await GoogleSignin.signIn();
     const tokens = await GoogleSignin.getTokens();
@@ -248,7 +251,7 @@ async function googleFetch(url: string): Promise<unknown> {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!response.ok) {
-    throw new Error(`Google API error ${response.status}: ${response.statusText}`);
+    throw Object.assign(new Error(`Google API error ${response.status}: ${response.statusText}`), { status: response.status });
   }
   return response.json();
 }
@@ -434,13 +437,14 @@ async function _importFromGoogleTasks(uid: string): Promise<ImportResult> {
       // do, so the Set never diverges from Firestore on a partial failure.
       existingTitles.add(title.toLowerCase());
       result.imported++;
-    } catch {
+    } catch (err) {
+      reportHandledError('[import] an item failed', err);
       result.failed++;
     }
   }
 
   // KAN-584: what Google gave is in hand; the phone keeps it and the server gets it when it can.
-  batch.commit().catch(error => console.warn('[import] sync failed', error));
+  batch.commit().catch(error => reportHandledError('[import] sync failed', error));
   markTasksDirty();
   return result;
 }
@@ -512,13 +516,14 @@ async function _importFromGoogleCalendar(uid: string): Promise<ImportResult> {
       });
       existingTitles.add(title.toLowerCase());
       result.imported++;
-    } catch {
+    } catch (err) {
+      reportHandledError('[import] an item failed', err);
       result.failed++;
     }
   }
 
   // KAN-584: what Google gave is in hand; the phone keeps it and the server gets it when it can.
-  batch.commit().catch(error => console.warn('[import] sync failed', error));
+  batch.commit().catch(error => reportHandledError('[import] sync failed', error));
   markTasksDirty();
   return result;
 }
@@ -601,13 +606,14 @@ export async function importFromReminders(uid: string): Promise<ImportResult> {
       });
       existingTitles.add(title.toLowerCase());
       result.imported++;
-    } catch {
+    } catch (err) {
+      reportHandledError('[import] an item failed', err);
       result.failed++;
     }
   }
 
   // KAN-582: read from the device, so the phone's copy is enough; the server gets it when it can.
-  batch.commit().catch(error => console.warn('[import] sync failed', error));
+  batch.commit().catch(error => reportHandledError('[import] sync failed', error));
   markTasksDirty();
   return result;
 }
@@ -671,13 +677,14 @@ export async function importFromCalendar(uid: string): Promise<ImportResult> {
       });
       existingTitles.add(title.toLowerCase());
       result.imported++;
-    } catch {
+    } catch (err) {
+      reportHandledError('[import] an item failed', err);
       result.failed++;
     }
   }
 
   // KAN-582: read from the device, so the phone's copy is enough; the server gets it when it can.
-  batch.commit().catch(error => console.warn('[import] sync failed', error));
+  batch.commit().catch(error => reportHandledError('[import] sync failed', error));
   markTasksDirty();
   return result;
 }
