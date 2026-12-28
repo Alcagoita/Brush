@@ -2,6 +2,7 @@ import {
   filterStorePlacesForTasks,
   groupStorePlaceCandidates,
   inferStoreSubtype,
+  storeSubtypeDisplayLabel,
   inferStoreSubtypeForPoiInference,
   storePlaceMatchesSubtype,
   storeSubtypeSuggestions,
@@ -31,6 +32,30 @@ describe('storeSubtypes', () => {
     expect(inferStoreSubtype('Comprar produtos de limpeza')).toBe('household_supplies');
     expect(inferStoreSubtype('Ir à drogaria')).toBe('household_supplies');
     expect(inferStoreSubtype('Ir beber um copo')).not.toBe('wine_and_spirits');
+  });
+
+  it.each([
+    'Buy a new record', 'Buy a new disc', 'Buy a vinyl', 'Buy a CD',
+    'Comprar um disco', 'Comprar um vinil',
+    'Buy a movie', 'Buy a film', 'Buy a DVD', 'Get the new Blu-ray', 'Comprar um filme',
+  ])('suggests the Music kind for "%s" (KAN-691)', title => {
+    expect(inferStoreSubtype(title)).toBe('music_and_dvd');
+    expect(inferStoreSubtypeForPoiInference(title)).toBe('music_and_dvd');
+  });
+
+  it.each([
+    'Record a video', 'Buy a tripod to record a video', 'Ir à discoteca', 'Disco night',
+    'Comprar um disco externo', 'Comprar um disco rígido', 'Comprar discos de travão',
+    'Comprar discos desmaquilhantes', 'Buy a disc brake', 'Buy vinyl flooring',
+    'Buy movie tickets', 'Comprar bilhetes para o filme', 'Ver um filme', 'See a film',
+    'Buy popcorn for the movie', 'Look for a film to watch', 'Buy cling film', 'Comprar um rolo de filme',
+  ])('does not read "%s" as music (KAN-691)', title => {
+    expect(inferStoreSubtype(title)).not.toBe('music_and_dvd');
+  });
+
+  it('names the music and films kind in both languages (KAN-691)', () => {
+    expect(storeSubtypeDisplayLabel('music_and_dvd', 'en')).toBe('Music & films');
+    expect(storeSubtypeDisplayLabel('music_and_dvd', 'pt-PT')).toBe('Música e filmes');
   });
 
   it('requires shopping context before promoting subtype intent to store POI inference', () => {
