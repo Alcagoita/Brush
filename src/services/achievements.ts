@@ -45,7 +45,6 @@ export const ACHIEVEMENTS: Record<AchievementType, { icon: AchievementIconKey; p
   before_birds:     { icon: 'sun',   points: 20, secret: true },
   night_owl:        { icon: 'star',  points: 20, secret: true },
   long_wait:        { icon: 'flame', points: 20, secret: true },
-  never_forgotten:  { icon: 'flame', points: 40, secret: true },
   three_in_one:     { icon: 'check', points: 20, secret: true },
 
   far_10:           { icon: 'pin',   points: 20 },

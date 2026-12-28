@@ -1020,7 +1020,7 @@ export type AchievementType =
   | 'bakery' | 'ice_cream' | 'coffee_first' | 'the_usual' | 'full_cupboards' | 'flowers'
   | 'library' | 'park' | 'post' | 'fresh_cut' | 'beach' | 'museum'
   | 'landmark' | 'gym' | 'ten_kinds' | 'twenty_kinds' | 'before_birds' | 'night_owl'
-  | 'long_wait' | 'never_forgotten' | 'three_in_one' | 'far_10' | 'far_100' | 'all_over'
+  | 'long_wait' | 'three_in_one' | 'far_10' | 'far_100' | 'all_over'
   | 'trip_task' | 'day_out' | 'friends_3' | 'strokes_10' | 'strokes_50' | 'strokes_100'
   | 'strokes_250';
 

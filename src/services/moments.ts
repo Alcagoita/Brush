@@ -43,7 +43,7 @@ function linesFor({ task, facts, near, food, strokesThisHour }: Brushed, has: (i
 
   const created = task.createdAt?.toMillis?.();
   const waited = created ? Math.floor((Date.now() - created) / DAY_MS) : 0;
-  const waitIsNews = !has('worth_wait') || (waited >= 30 && !has('long_wait')) || (waited >= 100 && !has('never_forgotten'));
+  const waitIsNews = !has('worth_wait') || (waited >= 30 && !has('long_wait'));
   if (waited >= 14 && !waitIsNews) { return t.waited(waited); }
 
   if (strokesThisHour === 3 && has('three_in_one')) { return t.threeInAnHour; }

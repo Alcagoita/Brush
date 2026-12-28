@@ -206,7 +206,6 @@ export async function runTaskCompletionRewards(
       const waited = task.completedAt.toMillis() - task.createdAt.toMillis();
       happened('worth_wait', waited >= 3 * DAY_MS);
       happened('long_wait', waited >= 30 * DAY_MS);
-      happened('never_forgotten', waited >= 100 * DAY_MS);
     }
 
     // The phone's word, but it still has to be an hour of the day.

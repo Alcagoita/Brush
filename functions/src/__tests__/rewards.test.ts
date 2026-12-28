@@ -157,7 +157,6 @@ it.each([
   ['night_owl', { ...brushed, completedHour: 0 }],
   ['night_owl', { ...brushed, completedHour: 22 }],
   ['long_wait', { ...brushed, createdAt: at(0), completedAt: at(30 * DAY) }],
-  ['never_forgotten', { ...brushed, createdAt: at(0), completedAt: at(100 * DAY) }],
   ['far_10', { ...brushed, strokeFromHomeM: 10_000 }],
   ['far_100', { ...brushed, strokeFromHomeM: 100_000 }],
   ['all_over', { ...brushed, strokeFromFirstM: 8_000 }],

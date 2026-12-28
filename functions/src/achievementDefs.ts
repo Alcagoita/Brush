@@ -45,7 +45,6 @@ export const ACHIEVEMENT_DEFS = {
   before_birds:     once(20),
   night_owl:        once(20),
   long_wait:        once(20),
-  never_forgotten:  once(40),
   three_in_one:     once(20),
 
   // Distance, trips, friends.
