@@ -52,6 +52,14 @@ function StoreSubtypeIcon({ type, color, size = 16 }: { type: StoreSubtype; colo
           <Path d="M14 8a3 3 0 0 1 3-3h2v15h-5V8z" stroke={color} strokeWidth={1.6} {...S} />
         </Svg>
       );
+    case 'music_and_dvd':
+      return (
+        <Svg {...p}>
+          <Circle cx="7" cy="17" r="3" stroke={color} strokeWidth={1.6} {...S} />
+          <Circle cx="17" cy="15" r="3" stroke={color} strokeWidth={1.6} {...S} />
+          <Path d="M10 17V6l10-2v11" stroke={color} strokeWidth={1.6} {...S} />
+        </Svg>
+      );
     case 'toys':
       return (
         <Svg {...p}>
