@@ -104,7 +104,9 @@ async function shared() {
 
     it('shows points and achievements to friends only', async () => {
       await db().doc('users/ana').update({ totalPoints: 40, achievements: {
-        first_brush: { earnCount: 1, earnedAt: new Date(5) }, explorer: { earnCount: 0, progress: 3 },
+        first_brush: { earnCount: 1, earnedAt: new Date(5) }, the_usual: { earnCount: 0, progress: 3 },
+        // KAN-684: it would say when Ana is away from home.
+        far_100: { earnCount: 1, earnedAt: new Date(6) },
       } });
       expect(await friends.profile(db(), 'bob', { username: 'ana_silva' }))
         .toEqual({ uid: 'ana', username: 'ana_silva', photoURL: 'https://google/ana', relation: 'none' });
@@ -112,6 +114,8 @@ async function shared() {
       expect(await friends.profile(db(), 'bob', { uid: 'ana' })).toMatchObject({
         relation: 'friend', totalPoints: 40, achievements: [{ type: 'first_brush', earnedAt: 5 }],
       });
+      const own = await friends.profile(db(), 'ana', { uid: 'ana' });
+      expect('achievements' in own && own.achievements).toHaveLength(2);
     });
   });
 

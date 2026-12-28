@@ -45,8 +45,6 @@ export interface User {
   photoURL?: string | null;
   /** Sum of points from all earned achievements (KAN-129). */
   totalPoints?: number;
-  /** Current consecutive-day task streak. Updated by streak logic. */
-  currentStreak?: number;
   /** Distinct POI types at which the user has brushed at least one task (KAN-150). */
   brushedPoiTypes?: string[];
   /**
@@ -417,6 +415,11 @@ export interface Task {
   completedAt?: FirebaseFirestoreTypes.Timestamp;
   /** The hour of the brush on the phone's clock (KAN-649). */
   completedHour?: number;
+  /** KAN-684: metres in a straight line from home, and from the day's first brush. Never where. */
+  strokeFromHomeM?: number;
+  strokeFromFirstM?: number;
+  /** KAN-684: the kind of food, when the place next to the user serves what the task asks for. */
+  completedFood?: string;
   /**
    * Legacy daily-list date. New code must not use this field to decide whether
    * a task is active: every pre-KAN-363 task has one, even when the user never
@@ -1010,28 +1013,16 @@ export type PointsReason =
  *   - Date-scoped (once per day):  '<name>'  — the doc ID carries the date
  *                                              e.g. 'daily_complete_2026-05-29'
  */
-/**
- * V1 achievement types — KAN-129.
- * `challenge_winner` is kept for the social challenge flow (KAN-104).
- */
+/** KAN-684: every achievement, each earned once. What earns it is in functions/src/rewards.ts. */
 export type AchievementType =
-  // ── Tin tier — KAN-150 ────────────────────────────────────────────────────
-  | 'first_task'       // Add your first task
-  | 'first_brush'      // Brush away your first task
-  | 'right_place'      // Brush a task while near its POI type
-  | 'worth_wait'       // Brush a task that waited at least 3 days
-  | 'custom_cat'       // Create a custom category
-  | 'out_about'        // Brush tasks at 3 distinct POI types
-  // ── Legacy V1 (kept for existing user data) ───────────────────────────────
-  | 'early_bird'       // Brush a task away before 9 AM
-  | 'day_complete'     // Brush away every task in a single day
-  | 'on_a_roll'        // 3-day brushing streak
-  | 'explorer'         // Brush away 10 location-based tasks
-  | 'centurion'        // Reach 100 achievement points (meta-achievement)
-  | 'challenge_winner' // Won a challenge with friends (KAN-104)
-  | 'challenge_tie'    // Tied in one (KAN-651)
-  | 'task_shared'
-  | 'friend_task';
+  | 'first_task' | 'first_brush' | 'right_place' | 'worth_wait' | 'custom_cat' | 'out_about'
+  | 'challenge_winner' | 'challenge_tie' | 'task_shared' | 'friend_task' | 'sushi' | 'pizza'
+  | 'bakery' | 'ice_cream' | 'coffee_first' | 'the_usual' | 'full_cupboards' | 'flowers'
+  | 'library' | 'park' | 'post' | 'fresh_cut' | 'beach' | 'museum'
+  | 'landmark' | 'gym' | 'ten_kinds' | 'twenty_kinds' | 'before_birds' | 'night_owl'
+  | 'long_wait' | 'never_forgotten' | 'three_in_one' | 'far_10' | 'far_100' | 'all_over'
+  | 'trip_task' | 'day_out' | 'friends_3' | 'strokes_10' | 'strokes_50' | 'strokes_100'
+  | 'strokes_250';
 
 /**
  * Entry inside the `users/{uid}.achievements` map (KAN-129).
@@ -1044,7 +1035,7 @@ export interface AchievementEntry {
   earnCount: number;
   /** Current progress toward the unlock condition. */
   progress: number;
-  /** Condition threshold (e.g. 10 for Explorer, 100 for Centurion). */
+  /** Condition threshold (e.g. 5 for five tasks near cafés). */
   target: number;
 }
 

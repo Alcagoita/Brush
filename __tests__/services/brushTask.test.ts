@@ -10,6 +10,7 @@ jest.mock('../../src/services/proximity', () => ({ getActivePlaceContext: () => 
 jest.mock('../../src/services/tripStamp', () => ({ completedTripIdFor: () => undefined }));
 jest.mock('../../src/services/notifications', () => ({ cancelTaskReminder: (...a: unknown[]) => mockCancelReminder(...a) }));
 jest.mock('../../src/services/datedTaskHandoff', () => ({ refreshDatedTaskHandoff: (...a: unknown[]) => mockRefreshHandoff(...a) }));
+jest.mock('../../src/services/strokeFacts', () => ({ noteStroke: () => ({ fromHomeM: 3000 }) }));
 
 import { brushTask } from '../../src/services/brushTask';
 
@@ -22,7 +23,7 @@ beforeEach(() => {
 
 it('saves the brush, cancels its reminder and rebuilds the dated handoff', async () => {
   await brushTask('u1', 't1', true, { task: { scheduledDate: '2026-12-05' } });
-  expect(mockSetTaskDone).toHaveBeenCalledWith('u1', 't1', true, undefined, undefined);
+  expect(mockSetTaskDone).toHaveBeenCalledWith('u1', 't1', true, undefined, undefined, { fromHomeM: 3000 });
   expect(mockCancelReminder).toHaveBeenCalledWith('t1');
   expect(mockRefreshHandoff).toHaveBeenCalledWith('u1', '2026-12-05');
 });

@@ -121,8 +121,8 @@ export default function PublicProfileScreen() {
     });
   };
 
-  const catalogue = buildAchievementCatalogue();
   const earned = new Map(person?.achievements?.map(a => [a.type, a.earnedAt]));
+  const shown = buildAchievementCatalogue().filter(def => earned.has(def.type));
   const isFriend = person?.relation === 'friend';
 
   return (
@@ -191,7 +191,7 @@ export default function PublicProfileScreen() {
                 <View style={[styles.statDivider, { backgroundColor: palette.line }]} />
                 <View style={styles.statItem}>
                   <Text style={[styles.statNum, { color: palette.text }]}>
-                    {catalogue.filter(def => earned.has(def.type)).length}
+                    {shown.length}
                   </Text>
                   <Text style={[styles.statLabel, { color: palette.muted }]}>{COPY.achievements.screenTitle}</Text>
                 </View>
@@ -213,16 +213,12 @@ export default function PublicProfileScreen() {
                 </Pressable>
               ) : null}
 
-              <Text style={[styles.sectionHeading, { color: palette.text }]}>{COPY.achievements.screenTitle}</Text>
+              {shown.length > 0 ? (
+                <Text style={[styles.sectionHeading, { color: palette.text }]}>{COPY.achievements.screenTitle}</Text>
+              ) : null}
               <View style={achievementsGridStyle}>
-                {catalogue.map(def => (
-                  <AchievementTile
-                    key={def.type}
-                    def={def}
-                    earned={earned.has(def.type)}
-                    earnedAt={earnedOn(earned.get(def.type))}
-                    palette={palette}
-                  />
+                {shown.map(def => (
+                  <AchievementTile key={def.type} def={def} sub={earnedOn(earned.get(def.type))} palette={palette} />
                 ))}
               </View>
             </>

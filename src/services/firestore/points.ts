@@ -12,6 +12,7 @@
 
 import {
   getDoc,
+  getDocFromCache,
   getDocFromServer,
   getDocs,
   query,
@@ -31,12 +32,6 @@ import { userRef, pointsHistoryRef } from './refs';
 export async function getTotalPoints(uid: string): Promise<number> {
   const snap = await getDoc(userRef(uid));
   return (snap.data() as { totalPoints?: number } | undefined)?.totalPoints ?? 0;
-}
-
-/** Read the user's current streak once. Reads the `currentStreak` field on /users/{uid}. */
-export async function getCurrentStreak(uid: string): Promise<number> {
-  const snap = await getDoc(userRef(uid));
-  return (snap.data() as { currentStreak?: number } | undefined)?.currentStreak ?? 0;
 }
 
 /**
@@ -60,14 +55,20 @@ export async function getAchievementsFromServer(uid: string): Promise<Achievemen
   return (data?.achievements ?? {}) as AchievementsMap;
 }
 
+/** The phone's own copy, at once and offline (KAN-684). Throws when it holds none. */
+export async function getAchievementsOnPhone(uid: string): Promise<AchievementsMap> {
+  const user = (await getDocFromCache(userRef(uid))).data() as User | undefined;
+  return user?.achievements ?? {};
+}
+
 /**
- * Read totalPoints, currentStreak, and achievements in a single getDoc
+ * Read totalPoints and achievements in a single getDoc
  * (KAN-223 — avoids ProfileScreen/AchievementsScreen tripling the read on
- * /users/{uid} by calling getTotalPoints/getCurrentStreak/getAchievements separately).
+ * /users/{uid} by calling getTotalPoints/getAchievements separately).
  */
 export async function getUserPointsSummary(
   uid: string,
-): Promise<{ totalPoints: number; currentStreak: number; achievements: AchievementsMap }> {
+): Promise<{ totalPoints: number; achievements: AchievementsMap }> {
   if (getAuth().currentUser?.uid !== uid) {
     throw new Error('getUserPointsSummary: uid must match the authenticated user');
   }
@@ -76,7 +77,6 @@ export async function getUserPointsSummary(
   const data = snap.data() as User | undefined;
   return {
     totalPoints: data?.totalPoints ?? 0,
-    currentStreak: data?.currentStreak ?? 0,
     achievements: (data?.achievements ?? {}) as AchievementsMap,
   };
 }

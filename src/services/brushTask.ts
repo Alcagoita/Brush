@@ -15,6 +15,7 @@
 
 import { setTaskDone, type TaskWrite } from './firestore';
 import { getActivePlaceContext } from './proximity';
+import { noteStroke, type StrokeFacts } from './strokeFacts';
 import { completedTripIdFor } from './tripStamp';
 import { cancelTaskReminder } from './notifications';
 import { refreshDatedTaskHandoff } from './datedTaskHandoff';
@@ -25,24 +26,28 @@ export interface BrushOptions {
   /** The task as it was before the brush; its date and kind decide the side effects. */
   task?: Pick<Task, 'scheduledDate' | 'kind'>;
   /** The place the user was next to, when it matches the task's type (KAN-226). */
-  completedPlace?: { placeId: string; name: string; poiType: string };
+  completedPlace?: { placeId: string; name: string; poiType: string; food?: string };
 }
 
-const ALREADY_SYNCED: TaskWrite = { synced: Promise.resolve() };
+/** The save, and what the phone knows about the brush (KAN-684). */
+export interface Brush extends TaskWrite { facts: StrokeFacts }
+
+const ALREADY_SYNCED: Brush = { facts: {}, synced: Promise.resolve() };
 
 export async function brushTask(
   uid: string,
   taskId: string,
   done: boolean,
   options: BrushOptions = {},
-): Promise<TaskWrite> {
+): Promise<Brush> {
   const { task, completedPlace } = options;
   // KAN-416: a keepsake is never brushed.
   if (task?.kind === 'keepsake') { return ALREADY_SYNCED; }
   // KAN-304 — the active trip id when brushing inside a trip area.
   const completedTripId = completedTripIdFor(getActivePlaceContext(), done);
 
-  const write = await setTaskDone(uid, taskId, done, done ? completedPlace : undefined, completedTripId);
+  const facts = noteStroke(uid, taskId, done);
+  const write = await setTaskDone(uid, taskId, done, done ? completedPlace : undefined, completedTripId, facts);
 
   // Brushing cancels a pending time reminder (KAN-280). Best-effort.
   if (done) { cancelTaskReminder(taskId).catch(err => reportHandledError('[brushTask] cancel reminder failed', err)); }
@@ -55,5 +60,5 @@ export async function brushTask(
     write.synced.catch(() => refreshDatedTaskHandoff(uid, date)).catch(err => reportHandledError('[brushTask] dated handoff failed', err));
   }
 
-  return write;
+  return { ...write, facts };
 }

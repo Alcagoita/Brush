@@ -102,9 +102,8 @@ describe('COPY — pt-PT localized count strings', () => {
     expect(COPY.achievements.tierLabel('Tin')).toBe('Estanho');
     expect(COPY.achievements.tierLabel('Silver')).toBe('Prata');
     expect(COPY.achievements.tierLabel('Vibranium')).toBe('Vibrânio');
-    expect(COPY.achievements.catalogue.firstBrushLabel).toBe('Primeira pincelada');
-    expect(COPY.achievements.catalogue.firstBrushCondition).toBe('Trata da tua primeira tarefa');
-    expect(COPY.achievements.catalogue.explorerCondition).toBe('Trata de 10 tarefas ligadas a um sítio');
+    expect(COPY.achievements.catalogue.first_brush.label).toBe('Primeira pincelada');
+    expect(COPY.achievements.catalogue.first_brush.line).toBe('Trataste da tua primeira tarefa.');
   });
 });
 
