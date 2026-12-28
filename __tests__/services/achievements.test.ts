@@ -26,3 +26,21 @@ it.each(['en', 'pt-PT'] as const)('has a short name and line for each, in %s', l
     expect(line.length).toBeLessThanOrEqual(75);
   }
 });
+
+// Owner: someone who knows it takes three in an hour will mark three done.
+it.each(['en', 'pt-PT'] as const)('never says what it took when tapping alone can bring it, in %s', language => {
+  setCopyLanguage(language);
+  const { catalogue } = COPY.achievements;
+  setCopyLanguage('en');
+  const byTapping = [
+    'worth_wait', 'long_wait', 'never_forgotten', 'custom_cat', 'out_about', 'ten_kinds', 'twenty_kinds',
+    'before_birds', 'night_owl', 'three_in_one', 'trip_task', 'day_out', 'task_shared', 'friend_task', 'friends_3',
+    'strokes_10', 'strokes_50', 'strokes_100', 'strokes_250',
+  ] as const;
+  for (const id of byTapping) {
+    expect(catalogue[id].line).not.toMatch(/\d|brushed|tasks?\b|strokes?\b|Trataste|tarefa|pincelada/i);
+  }
+  for (const id of ['the_usual', 'full_cupboards'] as const) {
+    expect(catalogue[id].line).not.toMatch(/\d|five|cinco/i);
+  }
+});
