@@ -415,9 +415,9 @@ export interface Task {
   completedAt?: FirebaseFirestoreTypes.Timestamp;
   /** The hour of the brush on the phone's clock (KAN-649). */
   completedHour?: number;
-  /** KAN-684: metres in a straight line from home, and from the day's first brush. Never where. */
+  /** KAN-684: metres in a straight line from home, and from the farthest of the day's other brushes. Never where. */
   strokeFromHomeM?: number;
-  strokeFromFirstM?: number;
+  strokeApartM?: number;
   /** KAN-684: the kind of food, when the place next to the user serves what the task asks for. */
   completedFood?: string;
   /**

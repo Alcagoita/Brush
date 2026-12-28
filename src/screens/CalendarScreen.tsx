@@ -57,8 +57,8 @@ import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import '@react-native-firebase/auth';
 import { useTheme } from '../theme';
 import { spacing, radius, fonts, categories as builtInCategories, fallbackCategoryColor } from '../theme/tokens';
-import { getTasksForMonth, getAchievements, getCategories, setTaskDone, getTrips } from '../services/firestore';
-import { cancelTaskReminder } from '../services/notifications';
+import { getTasksForMonth, getAchievements, getCategories, getTrips } from '../services/firestore';
+import { brushTask } from '../services/brushTask';
 import { Task, Category, MonthTasksUiState, AchievementsMap, Trip } from '../types';
 import { RootStackParamList } from '../navigation/AppNavigator';
 import { ChevronLeftIcon, ChevronRightIcon, SuitcaseIcon } from '../components/AppIcon';
@@ -423,8 +423,9 @@ export default function CalendarScreen() {
   }, [uid, displayYear, displayMonth, retryKey]));
 
   // Toggling a task doesn't refetch the whole month — apply the flip locally
-  // (setTaskDone itself persists it) so the checkbox updates immediately.
+  // (brushTask itself persists it) so the checkbox updates immediately.
   const handleToggleTask = useCallback((taskId: string, done: boolean) => {
+    const task = monthTasksState.status === 'success' ? monthTasksState.tasks.find(t => t.id === taskId) : undefined;
     // completedAt must move with `done` optimistically too (KAN-264 review
     // fix) — the redemption line reads task.completedAt to name the weekday
     // it was brushed on, so without this it wouldn't appear until the next
@@ -433,19 +434,15 @@ export default function CalendarScreen() {
       ? { status: 'success', tasks: prev.tasks.map(t => t.id === taskId ? { ...t, done, completedAt: done ? Timestamp.now() : undefined } : t) }
       : prev);
     const putBack = (err: unknown) => {
-      reportHandledError('[CalTaskRow] setTaskDone failed', err);
+      reportHandledError('[CalTaskRow] brush failed', err);
       setMonthTasksState(prev => prev.status === 'success'
         ? { status: 'success', tasks: prev.tasks.map(t => t.id === taskId ? { ...t, done: !done, completedAt: !done ? Timestamp.now() : undefined } : t) }
         : prev);
     };
     // KAN-580: on the phone at once; put back only if the server refuses it.
-    setTaskDone(uid, taskId, done)
+    brushTask(uid, taskId, done, { task })
       .then(({ synced }) => synced.catch(putBack), putBack);
-    // Brushing cancels any pending time reminder for this task (KAN-280).
-    if (done) {
-      cancelTaskReminder(taskId).catch(err => reportHandledError('[CalendarScreen] cancel reminder failed', err));
-    }
-  }, [uid]);
+  }, [uid, monthTasksState]);
 
   // ── Custom categories — one-shot, mirrors TaskRow's resolution. Re-run on
   // focus so a category created via TaskForm's modal shows immediately.

@@ -284,7 +284,8 @@ async function shared() {
       expect(await read('users/ana/tasks/t1')).toBeUndefined();
       expect(await notices('ana')).toContain('friend_task_brushed');
       expect(await notices('ana')).not.toContain('friend_lists');
-      expect(await read('users/bob')).toHaveProperty('totalPoints', 10);
+      // KAN-684: taken back and brushed again is still one task from a friend.
+      expect(await read('users/bob')).toMatchObject({ totalPoints: 10, achievements: { friends_3: { progress: 1, earnCount: 0 } } });
     });
 
     it('sender first: it leaves the friend\'s list and they are told', async () => {

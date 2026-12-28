@@ -8,11 +8,9 @@
 import { useCallback, useRef } from 'react';
 import { Platform, Vibration } from 'react-native';
 import { brushTask } from '../../services/brushTask';
-import { getAchievementsOnPhone } from '../../services/firestore/points';
-import { takeMoment } from '../../services/moments';
+import { showMoment } from '../../services/moments';
 import { restaurantTaskFoodType, restaurantTaskMatchesPlaceName, type RestaurantFoodType } from '../../services/restaurantFoodTypes';
 import { strokesThisHour } from '../../services/strokeFacts';
-import { useToastStore } from '../../store/toastStore';
 import type { NearbyPlace } from '../../services/maps';
 import type { Task } from '../../types';
 import { reportHandledError } from '../../services/crashlytics';
@@ -21,22 +19,6 @@ import { reportHandledError } from '../../services/crashlytics';
 function foodAt(task: Task, place: NearbyPlace): RestaurantFoodType | undefined {
   const food = restaurantTaskFoodType(task);
   return food && restaurantTaskMatchesPlaceName(task, place) ? food : undefined;
-}
-
-/** KAN-684: the moment on screen, so undoing its brush takes it away. */
-let shown: { taskId: string; line: string } | null = null;
-
-function showMoment(taskId: string, line: string | null): void {
-  if (!line) { return; }
-  shown = { taskId, line };
-  useToastStore.getState().showToast(line, undefined, true);
-}
-
-function hideMoment(taskId: string): void {
-  if (shown?.taskId !== taskId) { return; }
-  const { message, hideToast } = useToastStore.getState();
-  if (message === shown.line) { hideToast(); }
-  shown = null;
 }
 
 export function useTaskCompletion(
@@ -98,15 +80,11 @@ export function useTaskCompletion(
           onRefused?.();
         },
       );
-      if (!done) { hideMoment(taskId); }
-      else if (taskBeforeToggle) {
-        const brushed = {
+      if (done && taskBeforeToggle) {
+        // KAN-684: nobody waits for it, and a brush never fails because of it.
+        showMoment(uid, {
           task: taskBeforeToggle, facts, near: !!completedPlace, food: completedPlace?.food, strokesThisHour: strokesThisHour(uid),
-        };
-        // Nobody waits for it, and a brush never fails because of it.
-        getAchievementsOnPhone(uid)
-          .then(held => { if (isLatest()) { showMoment(taskId, takeMoment(uid, brushed, held)); } })
-          .catch(err => reportHandledError('[useTodayScreen] no moment this time', err));
+        }).catch(err => reportHandledError('[useTodayScreen] no moment this time', err));
       }
       return true;
     } catch (err) {

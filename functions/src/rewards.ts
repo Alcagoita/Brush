@@ -35,12 +35,12 @@ interface TaskDoc {
   completedHour?: number;
   /** KAN-684: metres in a straight line, worked out on the phone; it never sends where. */
   strokeFromHomeM?: number;
-  strokeFromFirstM?: number;
+  /** From the farthest of the day's other strokes. */
+  strokeApartM?: number;
   /** KAN-684: the kind of food, when the place the user was near serves it. */
   completedFood?: string;
   tripId?: string;
   outingId?: string;
-  sharedFrom?: object;
   kind?: 'birthday' | 'keepsake';
 }
 
@@ -53,6 +53,8 @@ const DAY_MS = 24 * HOUR_MS;
 /** Enough to find three within an hour when brushes arrive late and out of order. */
 const STROKES_KEPT = 10;
 const ONBOARDING_BONUS_POINTS = 10;
+/** Longer than any kind of place the app has. */
+const POI_ID_MAX = 64;
 
 const STROKE_COUNTS = ['strokes_10', 'strokes_50', 'strokes_100', 'strokes_250'] as const;
 const KIND_COUNTS = ['out_about', 'ten_kinds', 'twenty_kinds'] as const;
@@ -195,8 +197,10 @@ export async function runTaskCompletionRewards(
       happened('pizza', poi === 'restaurant' && (task.completedFood === 'italian' || task.completedFood === 'pizza'));
     }
 
-    if (poi) {
-      const before = user.brushedPoiTypes ?? [];
+    // Kept only while a count still needs it, so a list on the user never grows
+    // without end and blocks everything else this writes.
+    if (poi && poi.length <= POI_ID_MAX && getEarnCount(map, 'twenty_kinds') === 0) {
+      const before = Array.isArray(user.brushedPoiTypes) ? user.brushedPoiTypes : [];
       const kinds = before.includes(poi) ? before : [...before, poi];
       if (kinds.length !== before.length) { updates.brushedPoiTypes = kinds; }
       KIND_COUNTS.forEach(id => reach(id, kinds.length));
@@ -213,24 +217,24 @@ export async function runTaskCompletionRewards(
     if (typeof hour === 'number' && Number.isInteger(hour) && hour >= 0 && hour < 24) {
       happened('before_birds', hour >= 4 && hour < 7);
       happened('night_owl', hour >= 22 || hour < 4);
-      happened('coffee_first', isNearby && poi === 'cafe' && hour >= 4 && hour < 9);
+      happened('coffee_first', isNearby && poi === 'cafe' && hour < 9);
     }
 
     if (getEarnCount(map, 'three_in_one') === 0) {
-      const strokes = [...(user.lastStrokes ?? []), task.completedAt.toMillis()]
-        .sort((x, y) => x - y).slice(-STROKES_KEPT);
-      updates.lastStrokes = strokes;
+      // Judged before the oldest is dropped: a late one may belong beside it.
+      const held = Array.isArray(user.lastStrokes) ? user.lastStrokes.filter(at => typeof at === 'number') : [];
+      const strokes = [...held, task.completedAt.toMillis()].sort((x, y) => x - y);
+      updates.lastStrokes = strokes.slice(-STROKES_KEPT);
       happened('three_in_one', strokes.some((at, i) => strokes[i + 2] - at <= HOUR_MS));
     }
 
-    const atLeast = (metres: unknown, km: number) => typeof metres === 'number' && metres >= km * 1000;
-    happened('far_10', atLeast(task.strokeFromHomeM, 10));
-    happened('far_100', atLeast(task.strokeFromHomeM, 100));
-    happened('all_over', atLeast(task.strokeFromFirstM, 8));
+    const moreThan = (metres: unknown, km: number) => typeof metres === 'number' && metres > km * 1000;
+    happened('far_10', moreThan(task.strokeFromHomeM, 10));
+    happened('far_100', moreThan(task.strokeFromHomeM, 100));
+    happened('all_over', moreThan(task.strokeApartM, 8));
 
     happened('trip_task', !!task.tripId);
     happened('day_out', !!task.outingId);
-    happened('friends_3', !!task.sharedFrom);
 
     if (pointsGained > 0) {
       updates.totalPoints = FieldValue.increment(pointsGained);
@@ -279,7 +283,10 @@ async function awardOnboardingBonusInternal(
   });
 }
 
-/** Gives an achievement once, inside a transaction that already read the user. */
+/**
+ * One more step towards an achievement, given once when the steps reach its
+ * target (most need one), inside a transaction that already read the user.
+ */
 export function awardOnce(
   tx: admin.firestore.Transaction,
   db: admin.firestore.Firestore,
@@ -290,18 +297,21 @@ export function awardOnce(
   if (!userSnap.exists) { return; }
   const user = userSnap.data() as UserDoc;
   // Claimed once, so a second run gives nothing more.
-  if (getEarnCount((user.achievements ?? {}) as AchievementsMap, achievementId) > 0) { return; }
+  const map = (user.achievements ?? {}) as AchievementsMap;
+  if (getEarnCount(map, achievementId) > 0) { return; }
   const def = ACHIEVEMENT_DEFS[achievementId];
+  const progress = getProgress(map, achievementId) + 1;
+  const earned = progress >= def.target;
   tx.update(userSnap.ref, {
     [`achievements.${achievementId}`]: {
-      earnedAt: FieldValue.serverTimestamp(),
-      earnCount: 1,
-      progress: 1,
+      earnedAt: earned ? FieldValue.serverTimestamp() : null,
+      earnCount: earned ? 1 : 0,
+      progress,
       target: def.target,
     },
-    totalPoints: FieldValue.increment(def.points),
+    ...(earned ? { totalPoints: FieldValue.increment(def.points) } : {}),
   });
-  tellApp(tx, db, userSnap.id, `achievement_${achievementId}`);
+  if (earned) { tellApp(tx, db, userSnap.id, `achievement_${achievementId}`); }
 }
 
 export async function awardSingleAchievement(

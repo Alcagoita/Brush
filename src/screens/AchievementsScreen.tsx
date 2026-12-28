@@ -10,7 +10,7 @@
 
 import React, { useCallback, useState } from 'react';
 import {
-  ScrollView,
+  SectionList,
   Pressable,
   StyleSheet,
   Text,
@@ -81,6 +81,10 @@ function ToFindCard({ def, palette }: { def: AchievementDef; palette: ReturnType
   );
 }
 
+/** Two to a row. */
+const inPairs = (defs: AchievementDef[]): AchievementDef[][] =>
+  defs.flatMap((_, i) => (i % 2 === 0 ? [defs.slice(i, i + 2)] : []));
+
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 export default function AchievementsScreen() {
@@ -92,17 +96,23 @@ export default function AchievementsScreen() {
   const [totalPoints,     setTotalPoints]     = useState(0);
   const [achievementsMap, setAchievementsMap] = useState<AchievementsMap>({});
   const [loaded,          setLoaded]          = useState(false);
+  const [failed,          setFailed]          = useState(false);
 
   // One-shot fetch, re-run on every focus so returning from Today after
   // earning points/achievements shows current data (KAN-218).
-  useFocusEffect(useCallback(() => {
+  const load = useCallback(() => {
     if (!uid) { return; }
+    setFailed(false);
     getUserPointsSummary(uid).then(({ totalPoints: tp, achievements: ach }) => {
       setTotalPoints(tp);
       setAchievementsMap(ach);
       setLoaded(true);
-    }).catch(err => reportHandledError('[AchievementsScreen] points summary', err));
-  }, [uid]));
+    }).catch(err => {
+      reportHandledError('[AchievementsScreen] points summary', err);
+      setFailed(true);
+    });
+  }, [uid]);
+  useFocusEffect(load);
 
   // ── Tier standing ─────────────────────────────────────────────────────────────
   const { curTier, nextTier, maxed, bandPct } = deriveTierStanding(totalPoints);
@@ -110,6 +120,11 @@ export default function AchievementsScreen() {
   const earned = earnedAchievements(achievementsMap);
   // Nothing is left to find before the answer is in.
   const toFind = loaded ? achievementsToFind(achievementsMap) : [];
+
+  const sections = [
+    { title: COPY.achievements.earnedSection(earned.length), earned: true,  data: inPairs(earned) },
+    { title: COPY.achievements.toFindSection(toFind.length), earned: false, data: inPairs(toFind) },
+  ].filter(section => section.data.length > 0);
 
   // ── Render ────────────────────────────────────────────────────────────────────
 
@@ -161,28 +176,33 @@ export default function AchievementsScreen() {
         <View style={styles.navBtn} />
       </View>
 
-      <ScrollView
+      <SectionList
         style={styles.scroll}
         contentContainerStyle={[styles.content, { paddingBottom: insets.bottom + 32 }]}
-        showsVerticalScrollIndicator={false}>
-        {tierHeader}
-        {earned.length > 0 ? (
-          <>
-            <Text style={[styles.sectionLabel, { color: palette.muted }]}>{COPY.achievements.earnedSection(earned.length)}</Text>
-            <View style={styles.cardGrid}>
-              {earned.map(def => <AchievementCard key={def.type} def={def} palette={palette} />)}
-            </View>
-          </>
+        showsVerticalScrollIndicator={false}
+        stickySectionHeadersEnabled={false}
+        sections={sections}
+        keyExtractor={row => row[0].type}
+        ListHeaderComponent={tierHeader}
+        renderSectionHeader={({ section }) => (
+          <Text style={[styles.sectionLabel, { color: palette.muted }]}>{section.title}</Text>
+        )}
+        renderItem={({ item: row, section }) => (
+          <View style={styles.cardRow}>
+            {row.map(def => section.earned
+              ? <AchievementCard key={def.type} def={def} palette={palette} />
+              : <ToFindCard key={def.type} def={def} palette={palette} />)}
+          </View>
+        )}
+        ListFooterComponent={failed && !loaded ? (
+          <View style={styles.failed}>
+            <Text style={[styles.failedText, { color: palette.muted }]}>{COPY.achievements.loadError}</Text>
+            <Pressable style={styles.retryBtn} onPress={load} accessibilityRole="button">
+              <Text style={[styles.cardLabel, { color: palette.accent }]}>{COPY.achievements.retry}</Text>
+            </Pressable>
+          </View>
         ) : null}
-        {toFind.length > 0 ? (
-          <>
-            <Text style={[styles.sectionLabel, { color: palette.muted }]}>{COPY.achievements.toFindSection(toFind.length)}</Text>
-            <View style={styles.cardGrid}>
-              {toFind.map(def => <ToFindCard key={def.type} def={def} palette={palette} />)}
-            </View>
-          </>
-        ) : null}
-      </ScrollView>
+      />
     </View>
   );
 }
@@ -280,10 +300,24 @@ const styles = StyleSheet.create({
     paddingTop:    24,
   },
 
-  // ── 2-column grid ──
-  cardGrid: {
+  failed: {
+    alignItems: 'center',
+    paddingTop: 24,
+  },
+  failedText: {
+    fontSize:   13,
+    fontFamily: 'Geist-Regular',
+    textAlign:  'center',
+  },
+  retryBtn: {
+    minHeight:         44,
+    justifyContent:    'center',
+    paddingHorizontal: 14,
+  },
+
+  // ── 2-column card row ──
+  cardRow: {
     flexDirection: 'row',
-    flexWrap:      'wrap',
     gap:           12,
   },
 

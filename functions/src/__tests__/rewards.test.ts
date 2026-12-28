@@ -153,13 +153,14 @@ it.each([
   ['fresh_cut', near('hairdresser')],
   ['landmark', near('heritage_landmark')],
   ['coffee_first', near('cafe', { completedHour: 8 })],
+  ['coffee_first', near('cafe', { completedHour: 3 })],
   ['before_birds', { ...brushed, completedHour: 4 }],
   ['night_owl', { ...brushed, completedHour: 0 }],
   ['night_owl', { ...brushed, completedHour: 22 }],
   ['long_wait', { ...brushed, createdAt: at(0), completedAt: at(30 * DAY) }],
-  ['far_10', { ...brushed, strokeFromHomeM: 10_000 }],
-  ['far_100', { ...brushed, strokeFromHomeM: 100_000 }],
-  ['all_over', { ...brushed, strokeFromFirstM: 8_000 }],
+  ['far_10', { ...brushed, strokeFromHomeM: 10_001 }],
+  ['far_100', { ...brushed, strokeFromHomeM: 100_001 }],
+  ['all_over', { ...brushed, strokeApartM: 8_001 }],
   ['trip_task', { ...brushed, tripId: 'trip1' }],
   ['day_out', { ...brushed, outingId: 'o1' }],
 ])('gives %s', async (id, task) => {
@@ -171,6 +172,7 @@ it.each([
   ['a place only on the task, not near it', { ...brushed, poi: 'bakery' }, 'bakery'],
   ['a restaurant that does not serve it', near('restaurant'), 'sushi'],
   ['half past three at night', { ...brushed, completedHour: 3 }, 'before_birds'],
+  ['exactly 10 km, which is not more than 10', { ...brushed, strokeFromHomeM: 10_000 }, 'far_10'],
   ['7 in the morning', { ...brushed, completedHour: 7 }, 'before_birds'],
   ['an hour that is no hour', { ...brushed, completedHour: 30 }, 'night_owl'],
   ['a distance that is no number', { ...brushed, strokeFromHomeM: '200000' }, 'far_100'],
@@ -214,6 +216,26 @@ it('finds three within an hour, also when they arrive out of order', async () =>
   jest.clearAllMocks();
   await run({ task: { ...brushed, completedAt: at(minutes(200)) }, user: { lastStrokes: [minutes(100), minutes(155)] } });
   expect(earned()).not.toContain('three_in_one');
+});
+
+it('finds a late one that belongs beside the oldest it holds', async () => {
+  const lastStrokes = [0, 20, 120, 240, 360, 480, 600, 720, 840, 960].map(n => n * 60_000);
+  await run({ task: { ...brushed, completedAt: at(40 * 60_000) }, user: { lastStrokes } });
+  expect(earned()).toContain('three_in_one');
+});
+
+it('never lets the kinds of place grow without end, nor a bad list stop the rest', async () => {
+  await run({ task: { ...brushed, poi: 'park' }, user: { brushedPoiTypes: ['a'], achievements: { twenty_kinds: { earnCount: 1 } } } });
+  expect(userUpdates()).not.toHaveProperty('brushedPoiTypes');
+
+  jest.clearAllMocks();
+  await run({ task: { ...brushed, poi: 'x'.repeat(65) } });
+  expect(userUpdates()).not.toHaveProperty('brushedPoiTypes');
+
+  jest.clearAllMocks();
+  await run({ task: { ...brushed, poi: 'park' }, user: { lastStrokes: 5, brushedPoiTypes: 'park' } });
+  expect(earned()).toContain('first_brush');
+  expect(userUpdates()).toMatchObject({ brushedPoiTypes: ['park'] });
 });
 
 it('gives nothing any more for the retired ones', async () => {

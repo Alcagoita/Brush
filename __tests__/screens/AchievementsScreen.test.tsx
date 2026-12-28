@@ -9,7 +9,8 @@
  */
 
 import React from 'react';
-import { act, render, screen } from '@testing-library/react-native';
+import { SectionList, View } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { AchievementsMap } from '../../src/types';
 import { COPY, setCopyLanguage } from '../../src/constants/copy';
 
@@ -197,6 +198,14 @@ describe('AchievementsScreen — earned, still to find, secret (KAN-684)', () =>
   const holding = async (achievements: AchievementsMap) => {
     mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, achievements });
     await renderScreen();
+    // The list draws only the first rows here: draw them all.
+    const list = screen.UNSAFE_getByType(SectionList).props;
+    render(<>{list.sections.map((section: { title: string; data: unknown[] }) => (
+      <View key={section.title}>
+        {list.renderSectionHeader({ section })}
+        {section.data.map((item, i) => <View key={i}>{list.renderItem({ item, section })}</View>)}
+      </View>
+    ))}</>);
   };
 
   it('says how to get one that needs being there', async () => {
@@ -232,6 +241,16 @@ describe('AchievementsScreen — earned, still to find, secret (KAN-684)', () =>
     await renderScreen();
     expect(screen.queryByText(/^More to find/)).toBeNull();
   });
+});
+
+it('says when it could not load, claims nothing unearned, and tries again (KAN-684)', async () => {
+  mockGetUserPointsSummary.mockRejectedValueOnce(new Error('offline'));
+  await renderScreen();
+  expect(screen.getByText(COPY.achievements.loadError)).toBeTruthy();
+  expect(screen.queryByText(/^More to find/)).toBeNull();
+  await act(async () => { fireEvent.press(screen.getByText(COPY.achievements.retry)); });
+  expect(screen.queryByText(COPY.achievements.loadError)).toBeNull();
+  expect(screen.getByText(/^More to find/)).toBeTruthy();
 });
 
 describe('AchievementsScreen — pt-PT localization', () => {

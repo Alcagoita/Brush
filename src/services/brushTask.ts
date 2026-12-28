@@ -15,6 +15,7 @@
 
 import { setTaskDone, type TaskWrite } from './firestore';
 import { getActivePlaceContext } from './proximity';
+import { hideMoment } from './moments';
 import { noteStroke, type StrokeFacts } from './strokeFacts';
 import { completedTripIdFor } from './tripStamp';
 import { cancelTaskReminder } from './notifications';
@@ -46,8 +47,13 @@ export async function brushTask(
   // KAN-304 — the active trip id when brushing inside a trip area.
   const completedTripId = completedTripIdFor(getActivePlaceContext(), done);
 
-  const facts = noteStroke(uid, taskId, done);
-  const write = await setTaskDone(uid, taskId, done, done ? completedPlace : undefined, completedTripId, facts);
+  if (!done) { hideMoment(taskId); }
+  const { facts, putBack } = noteStroke(uid, taskId, done);
+  // A brush that did not hold is nobody's first of the day, and has no moment.
+  const notHeld = () => { putBack(); if (done) { hideMoment(taskId); } };
+  const write = await setTaskDone(uid, taskId, done, done ? completedPlace : undefined, completedTripId, facts)
+    .catch(err => { notHeld(); throw err; });
+  write.synced.catch(notHeld);
 
   // Brushing cancels a pending time reminder (KAN-280). Best-effort.
   if (done) { cancelTaskReminder(taskId).catch(err => reportHandledError('[brushTask] cancel reminder failed', err)); }

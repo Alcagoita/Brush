@@ -15,6 +15,7 @@ import {
   InteractionManager,
   Linking,
   Pressable,
+  FlatList,
   ScrollView,
   StyleSheet,
   Switch,
@@ -584,19 +585,21 @@ export default function ProfileScreen() {
 
           {/* Medal strip: earned ones only (KAN-684) */}
           {earned.length > 0 ? (
-            <ScrollView
+            <FlatList
               horizontal
               showsHorizontalScrollIndicator={false}
-              contentContainerStyle={styles.medalStrip}>
-              {earned.map(def => (
-                <View key={def.type} style={styles.medalItem}>
+              contentContainerStyle={styles.medalStrip}
+              data={earned}
+              keyExtractor={def => def.type}
+              renderItem={({ item: def }) => (
+                <View style={styles.medalItem}>
                   <View style={[styles.medalCircle, { backgroundColor: palette.nearTint2, borderColor: palette.nearBorder }]}>
                     <MedalIcon color={palette.nearText} size={24} />
                   </View>
                   <Text style={[styles.medalLabel, { color: palette.text }]} numberOfLines={2}>{def.label}</Text>
                 </View>
-              ))}
-            </ScrollView>
+              )}
+            />
           ) : (
             <Text style={[styles.moreToFind, { color: palette.muted }]}>{COPY.achievements.moreToFind}</Text>
           )}

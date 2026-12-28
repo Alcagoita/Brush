@@ -52,7 +52,7 @@ function buildTaskDonePatch(
   done: boolean,
   completedPlace?: { placeId: string; name: string; poiType: string; food?: string },
   completedTripId?: string,
-  { fromHomeM, fromFirstM }: StrokeFacts = {},
+  { fromHomeM, apartM }: StrokeFacts = {},
 ) {
   const hasPlace = done && !!completedPlace;
   return {
@@ -68,7 +68,7 @@ function buildTaskDonePatch(
     // KAN-684: what the server cannot know about a brush. Metres, never where.
     completedFood: hasPlace && completedPlace!.food ? completedPlace!.food : deleteField(),
     strokeFromHomeM: done && fromHomeM !== undefined ? fromHomeM : deleteField(),
-    strokeFromFirstM: done && fromFirstM !== undefined ? fromFirstM : deleteField(),
+    strokeApartM: done && apartM !== undefined ? apartM : deleteField(),
     // KAN-304 — stamp the active trip id (groundwork; never surfaced yet).
     completedTripId: done && completedTripId ? completedTripId : deleteField(),
   };

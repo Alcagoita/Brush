@@ -5,12 +5,15 @@
 const mockSetTaskDone = jest.fn();
 const mockCancelReminder = jest.fn();
 const mockRefreshHandoff = jest.fn();
+const mockPutBack = jest.fn();
+const mockHideMoment = jest.fn();
 jest.mock('../../src/services/firestore', () => ({ setTaskDone: (...a: unknown[]) => mockSetTaskDone(...a) }));
 jest.mock('../../src/services/proximity', () => ({ getActivePlaceContext: () => null }));
 jest.mock('../../src/services/tripStamp', () => ({ completedTripIdFor: () => undefined }));
 jest.mock('../../src/services/notifications', () => ({ cancelTaskReminder: (...a: unknown[]) => mockCancelReminder(...a) }));
 jest.mock('../../src/services/datedTaskHandoff', () => ({ refreshDatedTaskHandoff: (...a: unknown[]) => mockRefreshHandoff(...a) }));
-jest.mock('../../src/services/strokeFacts', () => ({ noteStroke: () => ({ fromHomeM: 3000 }) }));
+jest.mock('../../src/services/strokeFacts', () => ({ noteStroke: () => ({ facts: { fromHomeM: 3000 }, putBack: mockPutBack }) }));
+jest.mock('../../src/services/moments', () => ({ hideMoment: (...a: unknown[]) => mockHideMoment(...a) }));
 
 import { brushTask } from '../../src/services/brushTask';
 
@@ -58,4 +61,21 @@ it('throws when the write fails, with no side effects', async () => {
 it('does nothing for a keepsake: no write (KAN-416, AC 3, AC 4)', async () => {
   await brushTask('u1', 'k1', true, { task: { kind: 'keepsake' } });
   expect(mockSetTaskDone).not.toHaveBeenCalled();
+});
+
+it('puts back what it noted when the brush does not hold, now or later (KAN-684)', async () => {
+  mockSetTaskDone.mockRejectedValueOnce(new Error('full'));
+  await expect(brushTask('u1', 't1', true)).rejects.toThrow('full');
+  expect(mockPutBack).toHaveBeenCalledTimes(1);
+
+  mockSetTaskDone.mockResolvedValueOnce({ synced: Promise.reject(new Error('permission-denied')) });
+  await brushTask('u1', 't1', true);
+  await new Promise(process.nextTick);
+  expect(mockPutBack).toHaveBeenCalledTimes(2);
+  expect(mockHideMoment).toHaveBeenCalledWith('t1');
+});
+
+it('an undo takes its moment away, on whichever screen it happens (KAN-684)', async () => {
+  await brushTask('u1', 't1', false);
+  expect(mockHideMoment).toHaveBeenCalledWith('t1');
 });
