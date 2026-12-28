@@ -276,7 +276,7 @@
     "labelPt": "Música e filmes",
     "aliases": ["music store", "music shop", "record store", "record shop", "vinyl record", "loja de musica", "loja de música", "loja de discos", "disco de vinil", "blu ray", "bluray"],
     "purchaseAliases": ["vinyl", "vinyls", "vinil", "vinis", "cd", "cds", "dvd", "dvds", "record", "records", "disc", "discs", "disco", "discos", "movie", "movies", "film", "films", "filme", "filmes"],
-    "purchaseExcludes": ["ticket", "tickets", "bilhete", "bilhetes", "cinema", "movie night", "noite de filmes", "popcorn", "pipocas", "cling film", "plastic film", "film roll", "roll of film", "camera film", "rolo", "to record", "record of", "disc brake", "brake disc", "disc golf", "hard disc", "disco rigido", "disco duro", "disco externo", "disco ssd", "disco de travao", "discos de travao", "disco de corte", "discos de corte", "disco de lixa", "discos de lixa", "disco de embraiagem", "discos desmaquilhantes", "discos de algodao", "vinyl flooring", "vinyl gloves", "chao de vinil", "luvas de vinil", "autocolante de vinil"],
+    "purchaseExcludes": ["to watch", "para ver", "ticket", "tickets", "bilhete", "bilhetes", "cinema", "movie night", "noite de filmes", "popcorn", "pipocas", "cling film", "plastic film", "film roll", "roll of film", "camera film", "rolo", "to record", "record of", "disc brake", "brake disc", "disc golf", "hard disc", "disco rigido", "disco duro", "disco externo", "disco ssd", "disco de travao", "discos de travao", "disco de corte", "discos de corte", "disco de lixa", "discos de lixa", "disco de embraiagem", "discos desmaquilhantes", "discos de algodao", "vinyl flooring", "vinyl gloves", "chao de vinil", "luvas de vinil", "autocolante de vinil"],
     "stores": ["FNAC"]
   },
   "cards_and_stationery": {

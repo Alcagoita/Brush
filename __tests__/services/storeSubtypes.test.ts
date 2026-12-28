@@ -48,7 +48,7 @@ describe('storeSubtypes', () => {
     'Comprar um disco externo', 'Comprar um disco rígido', 'Comprar discos de travão',
     'Comprar discos desmaquilhantes', 'Buy a disc brake', 'Buy vinyl flooring',
     'Buy movie tickets', 'Comprar bilhetes para o filme', 'Ver um filme', 'See a film',
-    'Buy popcorn for the movie', 'Buy cling film', 'Comprar um rolo de filme',
+    'Buy popcorn for the movie', 'Look for a film to watch', 'Buy cling film', 'Comprar um rolo de filme',
   ])('does not read "%s" as music (KAN-691)', title => {
     expect(inferStoreSubtype(title)).not.toBe('music_and_dvd');
   });
