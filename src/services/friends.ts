@@ -16,6 +16,7 @@ import { NeedsConnectionError, connectionMessage, onlineOnly } from './connectio
 import { functionsService } from './firebase';
 import { mapSnapshotDocs } from './firestore/snapshot';
 import { markTasksDirty } from './taskMutationSignal';
+import { isKnownKind } from '../utils/challengeText';
 import { isUpdateNeeded } from '../utils/updateNeeded';
 
 /** Letters before a search asks anything; the server holds the same limit. */
@@ -55,9 +56,16 @@ export async function getBlocked(uid: string): Promise<Pick<Person, 'uid' | 'use
 const newestFirst = (a: FriendRequest, b: FriendRequest) =>
   (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0);
 
-/** Invites and tasks waiting for an answer, newest first. */
+/** What this app can show: a newer one may send more (KAN-689). */
+const isKnownRequest = (r: FriendRequest) =>
+  r.type === 'invite' || r.type === 'task' || (r.type === 'challenge' && isKnownKind(r.challenge));
+
+const requestsIn = (snap: Parameters<typeof mapSnapshotDocs>[0]) =>
+  mapSnapshotDocs<FriendRequest>(snap).filter(isKnownRequest).sort(newestFirst);
+
+/** Invites, tasks and challenges waiting for an answer, newest first. */
 export async function getRequests(uid: string): Promise<FriendRequest[]> {
-  return mapSnapshotDocs<FriendRequest>(await getDocs(listRef(uid, 'requests'))).sort(newestFirst);
+  return requestsIn(await getDocs(listRef(uid, 'requests')));
 }
 
 /** The same, kept up to date while the Notifications screen is open. */
@@ -66,7 +74,7 @@ export function subscribeToRequests(
 ): () => void {
   return onSnapshot(
     listRef(uid, 'requests'),
-    snap => { if (snap) { onNext(mapSnapshotDocs<FriendRequest>(snap).sort(newestFirst)); } },
+    snap => { if (snap) { onNext(requestsIn(snap)); } },
     onError,
   );
 }

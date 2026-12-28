@@ -10,6 +10,7 @@ import {
 } from '@react-native-firebase/firestore';
 import type { Challenge } from '../types';
 import { readPrompt, writePrompt } from './dayPrompts';
+import { isKnownKind } from '../utils/challengeText';
 import { mapSnapshotDocs } from './firestore/snapshot';
 import { answered, change, type OnWait } from './friends';
 
@@ -37,7 +38,7 @@ export async function getChallenges(uid: string): Promise<Challenge[]> {
     await getDocs(query(challengesRef(), where('members', 'array-contains', uid))),
   );
   return mine
-    .filter(c => c.participants[uid]?.status === 'accepted')
+    .filter(c => isKnownKind(c) && c.participants[uid]?.status === 'accepted')
     .filter(c => c.status !== 'ended' || (
       c.result !== 'cancelled'
       && Date.now() - (c.endedAt?.toMillis?.() ?? Date.now()) < RESULT_DAYS * DAY_MS
@@ -46,13 +47,17 @@ export async function getChallenges(uid: string): Promise<Challenge[]> {
     .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0));
 }
 
-/** One challenge, kept up to date while its screen is open. Null when it isn't there. */
+/** One challenge, kept up to date while its screen is open. Null when it isn't there, or is of a kind this app doesn't know. */
 export function subscribeToChallenge(
   id: string, onNext: (challenge: Challenge | null) => void, onError: (err: Error) => void,
 ): () => void {
   return onSnapshot(
     doc(challengesRef(), id),
-    snap => { if (snap) { onNext(snap.exists() ? ({ ...snap.data(), id: snap.id } as Challenge) : null); } },
+    snap => {
+      if (!snap) { return; }
+      const held = snap.exists() ? ({ ...snap.data(), id: snap.id } as Challenge) : null;
+      onNext(held && isKnownKind(held) ? held : null);
+    },
     onError,
   );
 }
