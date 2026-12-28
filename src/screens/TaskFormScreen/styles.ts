@@ -1,7 +1,6 @@
 import { StyleSheet } from 'react-native';
 import { fonts, radius, spacing } from '../../theme/tokens';
-
-export const POI_TILE_WIDTH = 72;
+import { POI_TILE_WIDTH } from '../../constants/poiTile';
 
 export const styles = StyleSheet.create({
   root: {
@@ -76,7 +75,7 @@ export const styles = StyleSheet.create({
     fontSize:      11,
     fontWeight:    '500',
     fontFamily:    'Geist-SemiBold',
-    letterSpacing:  1.76,
+    letterSpacing:  0.2,
   },
   sectionLabelOptional: {
     fontSize:   11,

@@ -489,7 +489,7 @@ const styles = StyleSheet.create({
     fontSize:         11,
     fontWeight:       '600',
     fontFamily:       'Geist-SemiBold',
-    letterSpacing:     1.2,
+    letterSpacing:     0.2,
     marginTop:         24,
     marginBottom:       8,
     marginHorizontal:  spacing.page,
@@ -625,7 +625,7 @@ const styles = StyleSheet.create({
     fontSize:      11,
     fontWeight:    '600',
     fontFamily:    'Geist-SemiBold',
-    letterSpacing:  1,
+    letterSpacing:  0.2,
     marginBottom:   8,
   },
   nameInputWrap: {

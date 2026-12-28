@@ -128,6 +128,9 @@ reviews:
         - Banned words in UI copy: POI, cache, snapshot, mode, geofence, optimize,
           itinerary, overdue, missed, skipped, expired, deadline, edit, manage,
           archive, history, best, optimal, recommended (and their pt-PT equivalents).
+        - Banned in pt-PT copy too: geocerca, otimizar, itinerário, atrasado,
+          em atraso, expirado, prazo, data limite, editar, gerir, arquivar,
+          recomendado. "Edit" is "Change" / "Alterar".
         - Counts say "N waiting", never "left".
         - The app speaks first person, so "my" means the app; the user's things are "your".
         - No guilt, urgency or pressure; never promise a retry or refresh that isn't implemented.

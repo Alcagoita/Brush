@@ -907,7 +907,7 @@ const styles = StyleSheet.create({
     fontSize:      11,
     fontWeight:    '500',
     fontFamily:    'Geist-Medium',
-    letterSpacing: 0.8,
+    letterSpacing: 0.2,
     marginTop:     14,
     marginBottom:  -4,
   },
@@ -931,8 +931,7 @@ const styles = StyleSheet.create({
     fontSize:      11,
     fontWeight:    '500',
     fontFamily:    'Geist-Medium',
-    letterSpacing: 1.65,
-    textTransform: 'uppercase',
+    letterSpacing: 0.2,
   },
   totalPtsNumber: {
     fontSize:      56,

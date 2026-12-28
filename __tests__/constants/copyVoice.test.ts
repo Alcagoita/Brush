@@ -56,12 +56,18 @@ function readTexts(source: string): Text[] {
 const NAMES = /Brush Away|brushaway\.app\S*|Google (Maps|Play|Tasks|Calendar)|Google|Apple|\bMaps\b|Wi-Fi/g;
 const ACRONYMS = new Set(['AI', 'AM', 'ATM', 'EV', 'IA', 'KB', 'OK', 'PM', 'QR']);
 
-const BANNED = /\b(pois?|caches?|cached|snapshots?|modes?|geofences?|optimi[sz]\w*|itinerar(y|ies)|overdue|missed|skipped|expired|deadlines?|edit|manage|archived?|history|best|optimal|recommended|malls?)\b/i;
+const BANNED = /\b(pois?|caches?|cached|snapshots?|modes?|geofences?|optimi[sz]\w*|itinerar(y|ies)|overdue|missed|skipped|expired|deadlines?|edit(ed|ing)?|manage|archived?|history|best|optimal|recommended|malls?)\b/i;
+/**
+ * The same words in Portuguese (owner, 2026-12-28). Words that are only wrong in
+ * one sense ("modo", "histórico", "faltam") are left to the reviewer: each is
+ * also ordinary Portuguese. `\b` does not know accents, so letters are named.
+ */
+const BANNED_PT = /(?<!\p{L})(geocercas?|otimiz\p{L}*|itinerários?|atrasad[oa]s?|em atraso|expir(ad[oa]s?|ar?|am|ou)|prazos?|data limite|edit(ar|a|ad[oa]s?)|edi(ção|ções)|ger(ir|e|imos)|gest(ão|ões)|arquiv\p{L}*|recomendad[oa]s?)(?!\p{L})/iu;
 const COUNTED_LEFT = /(\{\}|\d|\b(one|two|few|some|tasks?|things?)) left\b/i;
 const PT_BRUSH = /brush|traço/i;
 
 const RULES: Record<string, (t: Text) => boolean> = {
-  'banned word': t => BANNED.test(t.text),
+  'banned word': t => BANNED.test(t.text) || (t.language === 'pt-PT' && BANNED_PT.test(t.text)),
   '"left" for a count': t => COUNTED_LEFT.test(t.text),
   'ALL CAPS': t => (t.text.match(/(?<![\p{L}])\p{Lu}{2,}(?![\p{L}])/gu) ?? []).some(word => !ACRONYMS.has(word)),
   // A capital after another word of the same sentence.
@@ -75,7 +81,6 @@ function breaking(rule: string, texts: Text[]): string[] {
 }
 
 const both = (...keys: string[]) => keys.flatMap(key => [`en ${key}`, `pt-PT ${key}`]);
-const en = (...keys: string[]) => keys.map(key => `en ${key}`);
 
 /** Right as they are: the rule cannot tell a name or a new sentence from a mistake. */
 const FINE: Record<string, string[]> = {
@@ -91,43 +96,6 @@ const FINE: Record<string, string[]> = {
   ],
 };
 
-/**
- * Older texts that break a rule and wait for new words. A text leaves this list
- * when it is reworded; a new text never joins it.
- */
-const TO_REWORD: Record<string, string[]> = {
-  'banned word': en(
-    'categoriesScreen.editA11y', 'categoriesScreen.editButton', 'categoriesScreen.sheetTitleEdit',
-    'pointsHistoryScreen.loadMoreA11y', 'pointsHistoryScreen.loadingA11y',
-    'profile.closeEditA11y', 'profile.editNameA11y', 'profile.editProfileA11y', 'profile.editUsernameA11y',
-    'settings.manageCategories',
-    'taskFormScreen.birthdayWarningBody', 'taskFormScreen.editTaskTitle', 'taskRow.editA11y',
-    'tripPlanner.changeTripDates', 'tripPlanner.learnBiggerArea',
-  ),
-  '"left" for a count': en('today.leftCount', 'today.progressSummary'),
-  'ALL CAPS': [
-    ...both(
-      'achievements.earnedSection', 'achievements.lockedSection', 'achievements.totalPointsLabel',
-      'categoriesScreen.colorFieldLabel', 'categoriesScreen.nameFieldLabel',
-      'categoriesScreen.sectionBuiltIn', 'categoriesScreen.sectionCustom',
-      'profile.pointsAndAchievements', 'profile.sectionCommunity', 'profile.totalPointsLabel',
-      'settings.sectionAccount', 'settings.sectionAppearance', 'settings.sectionImportTasks',
-      'settings.sectionLocationBattery', 'settings.sectionTasks',
-      'shareReceive.sectionCategory', 'shareReceive.sectionLocation', 'shareReceive.sectionTime',
-      'today.progressLabel', 'today.sectionTitlePrefix',
-    ),
-    ...en(),
-  ],
-  'not sentence case': [
-    ...both(
-      'categoriesScreen.addCategory', 'categoriesScreen.sheetTitleEdit', 'categoriesScreen.sheetTitleNew',
-      'login.createAccount',
-      'settings.manageCategories', 'settings.notificationPreferences', 'today.nearbyCount',
-    ),
-    ...en('login.signIn'),
-  ],
-};
-
 // ─── The checks ───────────────────────────────────────────────────────────────
 
 describe('COPY — the voice rules, on every text (KAN-591)', () => {
@@ -139,15 +107,17 @@ describe('COPY — the voice rules, on every text (KAN-591)', () => {
     }
   });
 
-  // Exactly the listed ones: a new one fails, and so does one that was reworded
-  // and is still listed.
-  it.each(Object.keys(RULES))('no text outside the lists breaks: %s', rule => {
-    expect(breaking(rule, texts)).toEqual([...(FINE[rule] ?? []), ...(TO_REWORD[rule] ?? [])].sort());
+  // Exactly the listed ones: a new one fails, and so does one that no longer
+  // needs its place on the list.
+  it.each(Object.keys(RULES))('no text outside the list breaks: %s', rule => {
+    expect(breaking(rule, texts)).toEqual([...(FINE[rule] ?? [])].sort());
   });
 
   it.each([
     ['banned word', "a: 'Two tasks are overdue'"],
     ['banned word', "a: (n: number) => (n === 1 ? 'One task' : `Clear the cache of ${n}`)"],
+    ['banned word', "a: 'Editar tarefa'"],
+    ['banned word', "a: 'Uma edição'"],
     ['"left" for a count', 'a: (n: number) => `${n} left`'],
     ['ALL CAPS', "a: 'YOUR tasks'"],
     ['ALL CAPS', "a: 'DEFINIÇÕES'"],

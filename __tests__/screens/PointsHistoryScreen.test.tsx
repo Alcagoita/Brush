@@ -151,7 +151,7 @@ describe('PointsHistoryScreen — render', () => {
 describe('PointsHistoryScreen — points history', () => {
   it('shows a loading indicator before the fetch resolves', async () => {
     await renderScreen();
-    expect(screen.getByLabelText('Loading points history')).toBeTruthy();
+    expect(screen.getByLabelText('Loading your points')).toBeTruthy();
   });
 
   it('shows the empty state when history is empty', async () => {
@@ -179,7 +179,7 @@ describe('PointsHistoryScreen — points history', () => {
   it('does not show "Load more" when the page has no nextCursor', async () => {
     mockGetPointsHistory.mockResolvedValue({ entries: [makeEntry()], nextCursor: null });
     await renderScreen();
-    expect(screen.queryByLabelText('Load more history')).toBeNull();
+    expect(screen.queryByLabelText('Load older points')).toBeNull();
   });
 
   it('shows "Load more" when the first page returns a nextCursor', async () => {
@@ -191,7 +191,7 @@ describe('PointsHistoryScreen — points history', () => {
     );
     mockGetPointsHistory.mockResolvedValue({ entries, nextCursor: 'cursor-1' });
     await renderScreen();
-    expect(screen.getByLabelText('Load more history')).toBeTruthy();
+    expect(screen.getByLabelText('Load older points')).toBeTruthy();
     expect(mockGetPointsHistory).toHaveBeenCalledWith('user-123', 20);
     // Distinct taskIds — the screen's dedupe must not collapse the page down
     // to a single row.
@@ -214,17 +214,17 @@ describe('PointsHistoryScreen — points history', () => {
       .mockResolvedValueOnce({ entries: page1, nextCursor: 'cursor-1' })
       .mockResolvedValueOnce({ entries: page2, nextCursor: null });
     await renderScreen();
-    expect(screen.getByLabelText('Load more history')).toBeTruthy();
+    expect(screen.getByLabelText('Load older points')).toBeTruthy();
     expect(screen.getAllByText(/^Task \d+$/)).toHaveLength(6);
 
     await act(async () => {
-      fireEvent.press(screen.getByLabelText('Load more history'));
+      fireEvent.press(screen.getByLabelText('Load older points'));
     });
 
     expect(mockGetPointsHistory).toHaveBeenLastCalledWith('user-123', 20, 'cursor-1');
     expect(mockGetPointsHistory).toHaveBeenCalledTimes(2);
     // Server reports no more pages — "Load more" disappears
-    expect(screen.queryByLabelText('Load more history')).toBeNull();
+    expect(screen.queryByLabelText('Load older points')).toBeNull();
     // Second page's entries are appended onto the first, not replacing it.
     expect(screen.getAllByText(/^Task \d+$/)).toHaveLength(9);
     expect(screen.getByText('Task 0')).toBeTruthy();
@@ -239,7 +239,7 @@ describe('PointsHistoryScreen — points history', () => {
       .mockResolvedValueOnce({ entries: page1, nextCursor: 'cursor-1' })
       .mockResolvedValueOnce({ entries: [], nextCursor: null });
     await renderScreen();
-    const loadMoreBtn = screen.getByLabelText('Load more history');
+    const loadMoreBtn = screen.getByLabelText('Load older points');
 
     // Two rapid presses, before loadingMore state has a chance to propagate.
     await act(async () => {

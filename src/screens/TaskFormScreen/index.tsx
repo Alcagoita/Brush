@@ -55,7 +55,8 @@ import { isTaskFarAway, isTaskClosedNearby } from '../../services/takeMeThere';
 import PlacePill from '../../components/PlacePill';
 import { getTypeSuggestions } from './poiSuggestions';
 import { PoiTile } from './PoiTile';
-import { POI_TILE_WIDTH, styles } from './styles';
+import { styles } from './styles';
+import { POI_TILE_WIDTH } from '../../constants/poiTile';
 import { localPoiLabel } from '../../services/poiTypeCache';
 import type { RestaurantFoodType } from '../../services/restaurantFoodTypes';
 import StoreSubtypeSelector from '../../components/StoreSubtypeSelector';
@@ -950,7 +951,6 @@ export default function TaskFormScreen() {
                 styles.poiTile,
                 (showSuggestionHint || confirmedSuggestion) && styles.poiTileSuggested,
                 {
-                  width: POI_TILE_WIDTH,
                   backgroundColor: liveSuggestion
                     ? palette.nearTint
                     : confirmedSuggestion
@@ -1018,7 +1018,6 @@ export default function TaskFormScreen() {
                     }
                   }}
                   palette={palette}
-                  width={POI_TILE_WIDTH}
                 />
               )}
             />
@@ -1413,9 +1412,9 @@ export default function TaskFormScreen() {
         {/* ── NOTES section ── */}
         <View style={styles.section} onLayout={handleNotesLayout}>
           <View style={styles.sectionLabelRow}>
-            <Text style={[styles.sectionLabel, { color: palette.muted }]}>NOTES</Text>
+            <Text style={[styles.sectionLabel, { color: palette.muted }]}>{COPY.taskFormScreen.notesLabel}</Text>
             <Text style={[styles.sectionLabelOptional, { color: palette.faint }]}>
-              {' '}(optional)
+              {' '}{COPY.taskFormScreen.notesOptional}
             </Text>
           </View>
           <TextInput

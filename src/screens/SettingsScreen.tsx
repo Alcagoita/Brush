@@ -2,11 +2,11 @@
  * SettingsScreen — KAN-113
  *
  * Sections:
- *   TASKS            — Manage Categories, Notification Preferences (dynamic count)
- *   APPEARANCE       — Dark theme toggle
- *   LOCATION & BATTERY — Save battery when it's low toggle
- *   IMPORT TASKS     — per-platform import sources (tap-to-import, inline state)
- *   ACCOUNT          — Sign out (danger), the account deletion page (KAN-653)
+ *   Tasks            — Categories, Notifications (dynamic count)
+ *   Appearance       — Dark theme toggle
+ *   Location & battery — Save battery when it's low toggle
+ *   Import tasks     — per-platform import sources (tap-to-import, inline state)
+ *   Account          — Sign out (danger), the account deletion page (KAN-653)
  *
  * Footer: "Brush Away · v{APP_VERSION}" (faint, 12px)
  */
@@ -794,7 +794,7 @@ const s = StyleSheet.create({
     fontSize:          12,
     fontWeight:        '500',
     fontFamily:        'Geist-Medium',
-    letterSpacing:     0.5,
+    letterSpacing:     0.2,
     paddingHorizontal: spacing.page + 6,
   },
   card: {
