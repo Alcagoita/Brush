@@ -26,7 +26,7 @@ const PURCHASE_TERMS = [
 ];
 
 // Collection verbs alone can describe a service ("get gel nails").
-const STORE_CONTEXT_TERMS = [...PURCHASE_TERMS, 'get', 'pick up', 'buscar'];
+const STORE_CONTEXT_TERMS = [...PURCHASE_TERMS, 'get', 'pick up', 'buscar', 'look for', 'looking for', 'procurar'];
 
 export type StoreSubtype = keyof typeof STORE_SUBTYPE_DICTIONARY & string;
 

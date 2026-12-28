@@ -347,6 +347,18 @@ describe('POST /poi/nearby — KAN-344 cuisine groups end-to-end', () => {
     ]);
   });
 
+  it('serves a FNAC shop as open until 22:00 and leaves other shops alone (KAN-683)', async () => {
+    const window = { primary_poi_type: 'store', open_min: 540, close_min: 1140 };
+    const stores: FakePoi[] = [
+      { overture_id: 'fnac', name: 'Fnac Coimbra', brand: 'Fnac', ...window },
+      { overture_id: 'worten', name: 'Worten Coimbra', brand: 'Worten', ...window },
+    ];
+    const res = await worker.fetch(nearbyRequest([{ key: 'store', type: 'store' }]), env(stores), CTX);
+    const body = await res.json() as { results: Record<string, Array<{ name: string; open_min: number; close_min: number }>> };
+    const hours = Object.fromEntries(body.results.store.map(p => [p.name, [p.open_min, p.close_min]]));
+    expect(hours).toEqual({ 'Fnac Coimbra': [540, 1320], 'Worten Coimbra': [540, 1140] });
+  });
+
   it('accepts only the requested optional Store brand', async () => {
     const stores: FakePoi[] = [
       { overture_id: 'worten', name: 'Worten Coimbra', primary_poi_type: 'store', brand: 'Worten' },

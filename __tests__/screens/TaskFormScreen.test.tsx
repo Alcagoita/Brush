@@ -175,6 +175,7 @@ type RouteParams = {
   initialCategory?: string;
   initialPoi?: string;
   initialRestaurantFoodType?: string;
+  initialRestaurantFoodTypeExplicitlySelected?: boolean;
   initialStoreSubtype?: string;
   initialPoiBrand?: string;
   initialPoiExplicitlySelected?: boolean;
@@ -1009,6 +1010,27 @@ describe('TaskFormScreen — save (create)', () => {
     await waitFor(() => expect(mockAddTask).toHaveBeenCalledWith('user-123', expect.objectContaining({
       poi: 'restaurant', restaurantFoodType: 'vegetarian',
     })));
+  });
+
+  it('picks the cuisine a title names (KAN-683)', async () => {
+    setRouteParams({ uid: 'user-123', initialPoi: 'restaurant', initialPoiExplicitlySelected: true });
+    mockAddTask.mockResolvedValueOnce('new-id');
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Eat Chinese food');
+    expect(screen.getByLabelText('Asian').props.accessibilityState?.selected).toBe(true);
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    await waitFor(() => expect(mockAddTask).toHaveBeenCalledWith('user-123', expect.objectContaining({
+      poi: 'restaurant', restaurantFoodType: 'asian',
+    })));
+  });
+
+  it('keeps a cuisine cleared on quick create cleared (KAN-683)', () => {
+    setRouteParams({
+      uid: 'user-123', initialPoi: 'restaurant', initialPoiExplicitlySelected: true,
+      initialTitle: 'Eat Chinese food', initialRestaurantFoodTypeExplicitlySelected: true,
+    });
+    render(<TaskFormScreen />);
+    expect(screen.getByLabelText('Asian').props.accessibilityState?.selected).toBe(false);
   });
 
   it('saves a Gym task as any gym, with no chain, by default (KAN-544)', async () => {

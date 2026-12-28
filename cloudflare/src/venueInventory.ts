@@ -36,6 +36,7 @@ import { haversineMeters, neighborPrefixes, precisionForRadius } from './geohash
 import { suppressDuplicates } from './duplicateSuppression';
 import { parseSourceNames } from './sourceNames';
 import { withUmbrellaKinds } from './storeKinds';
+import { servedCloseMin } from './brandHours';
 
 type Ring = [number, number][];
 
@@ -257,7 +258,7 @@ export async function queryVenueUnits(db: D1Database, venue: Venue): Promise<{ u
         names: overridden ? {} : parseSourceNames(row.names_json),
         country_code: row.country_code, lat: row.lat, lng: row.lng,
         primary_poi_type: row.primary_poi_type, types: [], brand: row.brand,
-        address: row.address, floor: row.floor, open_min: row.open_min, close_min: row.close_min,
+        address: row.address, floor: row.floor, open_min: row.open_min, close_min: servedCloseMin(row.brand, row.close_min),
         attributes: {}, dedupeName: row.correction_dedupe_name_override ?? row.dedupe_name,
         typeSet: new Set([row.primary_poi_type]), demoZone: false,
       };
