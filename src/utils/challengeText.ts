@@ -3,6 +3,9 @@ import { COPY, getCopyLanguage } from '../constants/copy';
 import type { Challenge, ChallengeKind, ChallengeParticipant } from '../types';
 import { addLocalDays, dayAndMonth, formatClockTime, localDateISO, todayISO } from './date';
 
+/** A newer app may send a kind this one has no words for (KAN-689). It is left out where the lists are read. */
+export const isKnownKind = (c?: { type?: string }) => c?.type === 'goal' || c?.type === 'time';
+
 export function challengeTitle(c: ChallengeKind): string {
   return c.type === 'goal'
     ? COPY.challenges.goalTitle(c.goalCount ?? 0)

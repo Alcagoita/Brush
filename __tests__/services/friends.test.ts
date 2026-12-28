@@ -2,6 +2,7 @@
 const mockCall = jest.fn();
 const mockGetDocs = jest.fn();
 const mockPending = jest.fn();
+const mockSnapshot = jest.fn();
 jest.mock('@react-native-firebase/functions', () => ({
   getFunctions: jest.fn(() => ({})),
   httpsCallable: (_: unknown, name: string) => (data: unknown) => mockCall(name, data),
@@ -12,7 +13,7 @@ jest.mock('@react-native-firebase/firestore', () => ({
   CACHE_SIZE_UNLIMITED: -1,
   collection: (_: unknown, ...path: string[]) => path.join('/'),
   getDocs: (ref: string) => mockGetDocs(ref),
-  onSnapshot: jest.fn(),
+  onSnapshot: (_: string, next: unknown) => { mockSnapshot(next); return jest.fn(); },
   waitForPendingWrites: () => mockPending(),
 }));
 const mockFetch = jest.fn();
@@ -22,7 +23,7 @@ import { renderHook } from '@testing-library/react-native';
 import { COPY } from '../../src/constants/copy';
 import { APP_VERSION, useUpdateNeeded } from '../../src/services/appUpdate';
 import {
-  answerTask, friendsErrorMessage, getFriends, getRequests, isNobody, searchPeople, sendTask,
+  answerTask, friendsErrorMessage, getFriends, getRequests, isNobody, searchPeople, sendTask, subscribeToRequests,
 } from '../../src/services/friends';
 import { consumeTasksDirty } from '../../src/services/taskMutationSignal';
 
@@ -39,10 +40,27 @@ it('reads only the user\'s own lists: friends by name, requests newest first', a
   mockGetDocs.mockResolvedValueOnce(docs({ id: 'u2', username: 'rui' } as never, { id: 'u1', username: 'ana' } as never));
   expect((await getFriends('me')).map(f => [f.uid, f.username])).toEqual([['u1', 'ana'], ['u2', 'rui']]);
   mockGetDocs.mockResolvedValueOnce(docs(
-    { id: 'old', createdAt: { toMillis: () => 1 } } as never, { id: 'new', createdAt: { toMillis: () => 2 } } as never,
+    { id: 'old', type: 'invite', createdAt: { toMillis: () => 1 } } as never, { id: 'new', type: 'invite', createdAt: { toMillis: () => 2 } } as never,
   ));
   expect((await getRequests('me')).map(r => r.id)).toEqual(['new', 'old']);
   expect(mockGetDocs.mock.calls).toEqual([['users/me/friends'], ['users/me/requests']]);
+});
+
+it('leaves out a request of a kind this app does not know, read once or live', async () => {
+  const held = docs(
+    { id: 'invite', type: 'invite' } as never, { id: 'task', type: 'task' } as never,
+    { id: 'goal', type: 'challenge', challenge: { type: 'goal', goalCount: 5 } } as never,
+    { id: 'day', type: 'challenge', challenge: { type: 'time', until: '2026-12-31' } } as never,
+    { id: 'painting', type: 'challenge', challenge: { type: 'painting' } } as never,
+    { id: 'empty', type: 'challenge' } as never, { id: 'other', type: 'something' } as never,
+  );
+  const known = ['invite', 'task', 'goal', 'day'];
+  mockGetDocs.mockResolvedValueOnce(held);
+  expect((await getRequests('me')).map(r => r.id)).toEqual(known);
+  const next = jest.fn();
+  subscribeToRequests('me', next, jest.fn());
+  mockSnapshot.mock.calls[0][0](held);
+  expect(next.mock.calls[0][0].map((r: { id: string }) => r.id)).toEqual(known);
 });
 
 it('searches through the server', async () => {

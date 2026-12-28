@@ -58,6 +58,17 @@ it('says when a challenge is not there', () => {
   expect(next).toHaveBeenCalledWith(null);
 });
 
+it('leaves out a kind this app does not know, in the list and on its own screen', async () => {
+  expect(await listed(held('painting', { type: 'painting' }), held('goal'), held('day', { type: 'time' }))).toEqual(['goal', 'day']);
+  const next = jest.fn();
+  subscribeToChallenge('c1', next, jest.fn());
+  const show = (type: string) => mockSnapshot.mock.calls[0][0]({ exists: () => true, id: 'c1', data: () => ({ type }) });
+  show('painting');
+  expect(next).toHaveBeenLastCalledWith(null);
+  show('time');
+  expect(next).toHaveBeenLastCalledWith({ type: 'time', id: 'c1' });
+});
+
 it('sends a day with the moment it ends on this phone', async () => {
   await sendChallenge({ id: 'c1', uids: ['ana'], type: 'time', until: '2026-12-31' }, wait);
   expect(mockChange).toHaveBeenCalledWith('challenge', {
