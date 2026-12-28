@@ -8,6 +8,11 @@
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove" />
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" tools:node="remove" />
 
+    <!-- KAN-693: Brush has no ads. Firebase Analytics asks for these by itself. -->
+    <uses-permission android:name="com.google.android.gms.permission.AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_AD_ID" tools:node="remove" />
+    <uses-permission android:name="android.permission.ACCESS_ADSERVICES_ATTRIBUTION" tools:node="remove" />
+
     <!-- ── Notification permission (KAN-27) ── -->
     <!-- Required on Android 13+ (API 33+) for local notifications via notifee -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
