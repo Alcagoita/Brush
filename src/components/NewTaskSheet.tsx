@@ -28,7 +28,6 @@ import {
   FlatList,
   KeyboardAvoidingView,
   PanResponder,
-  PixelRatio,
   Platform,
   Pressable,
   ScrollView,
@@ -47,6 +46,7 @@ import Animated, {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 import { categories, fonts, spacing } from '../theme/tokens';
+import { POI_TILE_WIDTH } from '../constants/poiTile';
 import { PoiType, CategoryKey, Category, QUICK_ACTIONABLE_POI_TYPES, POI_CATALOG, poiCatalogLabel, poiSearchFamily } from '../types';
 import HaircutPlaceSelector, { type HaircutPlace } from './HaircutPlaceSelector';
 import { addTask } from '../services/firestore';
@@ -82,9 +82,6 @@ function gymAnswered(poi: string | null, choice: 'any' | 'chain' | 'name', name:
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const SCREEN_H = Dimensions.get('window').height;
-
-// Fits "Supermercado", the row's longest label, at the phone's text size (KAN-642).
-const POI_TILE_WIDTH = Math.round(88 * Math.max(1, PixelRatio.getFontScale()));
 
 /** Debounce before running POI inference on the title (KAN-232) — the rule
  *  pass is cheap but the TFLite fallback isn't, so we don't run either on

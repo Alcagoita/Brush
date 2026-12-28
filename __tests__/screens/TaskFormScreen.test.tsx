@@ -13,10 +13,11 @@
  */
 
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import { Keyboard, ScrollView, StyleSheet } from 'react-native';
 import TaskFormScreen from '../../src/screens/TaskFormScreen';
 import { COPY } from '../../src/constants/copy';
+import { POI_TILE_WIDTH } from '../../src/constants/poiTile';
 import { todayISO } from '../../src/utils/date';
 import * as dialog from '../../src/services/dialog';
 
@@ -278,6 +279,17 @@ describe('TaskFormScreen — edit mode', () => {
   it('renders "Change task" heading', () => {
     render(<TaskFormScreen />);
     expect(screen.getByText('Change task')).toBeTruthy();
+  });
+
+  it('keeps each place type name on one line, in a tile as wide as the add sheet\'s (KAN-675)', () => {
+    render(<TaskFormScreen />);
+    for (const name of ['Supermarket', 'Mini-market']) {
+      // The task's own type is there twice: as the guess tile and in the row.
+      for (const tile of screen.getAllByRole('radio', { name })) {
+        expect(StyleSheet.flatten(tile.props.style).width).toBe(POI_TILE_WIDTH);
+        expect(within(tile).getByText(name).props.numberOfLines).toBe(1);
+      }
+    }
   });
 
   it('pre-populates the title field', () => {
