@@ -190,6 +190,14 @@ store they sit beside. None may be touched by a brand sweep.
 | `Farmácia Ferreira da Silva` | `Farmácia do NorteShopping Porto` | NorteShopping — the same Loja 140, held twice |
 | `Farmácia Ferreira da Silva` | `Farmácia Ferreira da Silva` | NorteShopping |
 
+## Confirmed matches, six centres (KAN-690)
+
+| operator directory | we hold | mall |
+|---|---|---|
+| `5 À SEC` | `5àSec` | CascaiShopping |
+| `WELL’S SAÚDE` | `Farmácia Wells Saúde` | CascaiShopping |
+| `KIKO MILANO` | `Kiko Store` | Estação Viana Shopping, Alegro Sintra |
+
 ## Confirmed NOT matches — different businesses
 
 Similar names, different shops. The default answer to a partial name match
@@ -205,6 +213,12 @@ much the names invite merging) · `Carpisa` ≠ `Parfois` ·
 `Hubside.Store` ≠ `SEASIDE` · `Western Union` ≠
 `MISTER MINIT` · `Cacifo Locky` ≠ `FOOT LOCKER` · `Timberland` ≠
 `Silverland` · `Kiro` ≠ `Kiko` · `Mais Optica` ≠ `MultiOpticas`
+
+`FNAC` ≠ `Fnac Café` (Colombo, KAN-690): the matcher paired them at 0.90, the
+café took the shop's place and the shop's own row was withdrawn as its twin.
+The same trap at the six centres of KAN-690: `FNAC` ≠ `Clínica FNAC` ·
+`NATURA` ≠ `Go Natural` · `KIKO OURIVESARIAS` / `KIKO MILANO` ≠ each other's
+`Kiko Store` or `Milano` row.
 
 ## One shop, two doors — both rows are valid
 
@@ -1001,3 +1015,15 @@ Grupo Lusíadas Saúde's network of dental clinics, not a beauty shop —
 `clinic`, as Mollaris (`dentist` is not reachable). Every branch we hold is
 retyped: Forum Algarve, NorteShopping, LeiriaShopping and the Oeiras Parque
 row. `LEGO FAN FACTORY` at MAR is a free play space, not a toy shop.
+
+## Six centres mapped (KAN-690, 2026-12-28)
+
+CascaiShopping, Estação Viana and the four Alegro centres. Alegro lists eating
+places on a separate page (`*_eating.txt`); read both.
+
+- Floors: the centre's own map where it has the shop (CascaiShopping, Estação
+  Viana), else the store list, else the owner, else Piso 0.
+- Same shop, same types as other centres already hold (`0147`).
+- Open, no type yet: `C. SANTOS VP MERCEDES-BENZ`, `LOLA`, `ZELTICA/SIMPLE`,
+  `Natura Set`, `Papagaio Sem Penas`.
+

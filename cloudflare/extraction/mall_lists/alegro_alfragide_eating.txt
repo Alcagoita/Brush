@@ -1,0 +1,23 @@
+Alentejo|Piso 1
+Aquarius|Piso 0
+Bifanas Vendas Novas|Piso 1
+Gleba|Piso 0
+Guacamole|Piso 1
+H3|Piso 1
+Hanami Sushi|Piso 1
+Italian Republic|Piso 1
+Joshua´s Shoarma|Piso 1
+La Parrilla|Piso 1
+McDonald’s|Piso 1
+Nespresso|Piso 0
+Nood|Piso 1
+Pan’s & Company|Piso 1
+Poke House|Piso 1
+Portugália|Piso 1
+Quiosque dos Sabores|Piso 0
+Sabores da Ilha|Piso 1
+Starbucks|Piso 0
+Tomatino|Piso 1
+Vitaminas|Piso 1
+Weeel|Piso 0
+Wok to Walk|Piso 1

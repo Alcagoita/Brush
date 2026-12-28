@@ -1,0 +1,129 @@
+5àsec|Piso 0
+ACP|Piso 0
+Aldo|Piso 1
+Ale-Hop|Piso 0
+Bags & Co|Piso 0
+Bershka|Piso 1
+Bertrand|Piso 0
+Bijou Brigitte|Piso 0
+Bleem|Piso 0
+Blue Kids|Piso 0
+Calçado Guimarães|Piso 0
+Calzedonia|Piso 0
+Car Wash&Spa|Piso -1
+Carpet Store|Piso 1
+CARROSSEL|Piso 0
+Castello Lopes Cinemas|Piso 2
+Catarino Joias e Relógios|Piso 0
+CB WEED|Piso 0
+Celeiro|Piso 0
+Centroxogo|Piso 0
+CeX|Piso 0
+Chicco|Piso 0
+Cidália Cabeleireiros|Piso 0
+Claire’s|Piso 1
+Clínica Joaquim Chaves Saúde|Piso 0
+Code|Piso 0
+Copimática|Piso 0
+Cort&Cose|Piso 0
+Cortefiel|Piso 1
+Deichmann|Piso 0
+Douglas|Piso 1
+DreamFly|Piso 0
+Ericeira|Piso 0
+Essentya Cabeleireiro|Piso 0
+EUREKA|Piso 0
+Fábrica dos Óculos|Piso 1
+Farmácia Silveira|Piso 0
+Flying Tiger|Piso 0
+Fnac Alegro Sintra|Piso 0
+Foot Locker|Piso 1
+Fotosport|Piso 0
+FUN PADEL|Piso 1
+Giovanni Galli|Piso 1
+GMS-Store|Piso 0
+Grace and Beauty|Piso 1
+Guarujá Esotérico|Piso 0
+H&M|Piso 1
+Hawkers|Piso 0
+IKEA – Estúdio de Planificação|Piso 0
+Intimissimi|Piso 0
+iServices|Piso 0
+JACK & JONES|Piso 1
+JD Sports|Piso 0
+Jean Louis David|Piso 0
+Kiabi|Piso 1
+KIKO MILANO|Piso 0
+La Casa de Las Carcasas|Piso 1
+Lefties|Piso 0
+Levi’s Store|Piso 1
+Lifephone Games|Piso 0
+Lugar da Jóia|Piso 1
+Mais Optica|Piso 1
+Mango|Piso 1
+Mayoral|Piso 0
+MEO|Piso 0
+Méritus|Piso 1
+Millennium BCP|Piso 0
+Miniso|Piso 1
+Mister Minit|Piso 0
+MO|Piso 0
+MolaFlex|Piso 0
+Movida|Piso -1
+Mr. Blue|Piso 1
+Multiopticas|Piso 0
+My Auchan|Piso 0
+MyForce|Piso -2
+Natura|Piso 0
+New Yorker|Piso 1
+Normal|Piso 1
+NOS|Piso 0
+Note|Piso 0
+O Boticário|Piso 0
+Opticalia|Piso 0
+Oro Vivo|Piso 0
+Ortoger|Piso 0
+Ourivesaria Atlantis|Piso 0
+Pandora|Piso 0
+Papagaio Sem Penas|Piso 0
+Parfois|Piso 0
+Pepco|Piso 0
+Perfumes & Companhia|Piso 0
+Pingo Doce|Piso 0
+Pluricosmética|Piso 0
+Primark|Piso 0
+PRIMEBODY|Piso 0
+Primor|Piso 1
+Pull & Bear|Piso 1
+Punt Roma|Piso 0
+Quatro Patas|Piso 0
+Rima|Piso 0
+Rituals|Piso 0
+Salsa Jeans|Piso 1
+Seaside|Piso 0
+Sephora|Piso 0
+Smile.Up|Piso 0
+Sport Zone|Piso 0
+Springfield|Piso 1
+Stone by Stone|Piso 0
+Stradivarius|Piso 1
+Suits Inc|Piso 1
+Tezenis|Piso 0
+Thai Thara|Piso 0
+The Body Shop|Piso 0
+The Hair Shop|Piso 0
+Tiffosi|Piso 1
+Tramas|Piso 0
+Triumph|Piso 1
+Unicâmbio|Piso 0
+Viagens Abreu|Piso 0
+Vilanova|Piso 1
+Vip Malas|Piso 0
+Vodafone|Piso 0
+Widex|Piso 0
+Wiñk|Piso 1
+Women’secret|Piso 1
+Worten|Piso 0
+Xiaomi Store Portugal|Piso 0
+Zara|Piso 1
+Zippy|Piso 1
