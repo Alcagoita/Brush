@@ -420,7 +420,7 @@ describe('TodayScreen UI — KAN-300 list header', () => {
 
   it('renames the list and removes the inline done/total count', () => {
     render(<TodayScreen />);
-    expect(screen.getByText('WHAT YOU NEED')).toBeTruthy();
+    expect(screen.getByText('What you need')).toBeTruthy();
     expect(screen.queryByText('0/1')).toBeNull();
   });
 

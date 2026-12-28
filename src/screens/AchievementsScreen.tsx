@@ -348,8 +348,7 @@ const styles = StyleSheet.create({
     fontSize:      11,
     fontWeight:    '500',
     fontFamily:    'Geist-Medium',
-    letterSpacing: 0.15 * 11,
-    textTransform: 'uppercase',
+    letterSpacing: 0.2,
   },
   totalNumber: {
     fontSize:      58,
@@ -385,7 +384,7 @@ const styles = StyleSheet.create({
     fontSize:      11,
     fontWeight:    '500',
     fontFamily:    'Geist-Medium',
-    letterSpacing: 0.8,
+    letterSpacing: 0.2,
     paddingTop:    24,
     marginBottom:  -4,
   },

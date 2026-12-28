@@ -2,7 +2,7 @@
  * ProfileScreen tests — KAN-112 / KAN-129 / KAN-137
  *
  * KAN-137 changes tested:
- *   - Points hero card: "TOTAL POINTS" label, 56px number, toGo caption
+ *   - Points hero card: "Total points" label, 56px number, toGo caption
  *   - TierMedal renders with correct props
  *   - Streak chip: shows count when > 0, hidden when = 0
  *   - "POINTS & ACHIEVEMENTS" section label present
@@ -223,28 +223,28 @@ describe('ProfileScreen — identity card', () => {
 
   it('shows the edit button', async () => {
     await renderScreen();
-    expect(screen.getByLabelText('Edit profile')).toBeTruthy();
+    expect(screen.getByLabelText('Change your profile')).toBeTruthy();
   });
 
   it('opens inline edit panel when pencil button is pressed', async () => {
     await renderScreen();
-    fireEvent.press(screen.getByLabelText('Edit profile'));
-    expect(screen.getByLabelText('Edit name')).toBeTruthy();
-    expect(screen.getByLabelText('Edit username')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Change your profile'));
+    expect(screen.getByLabelText('Name')).toBeTruthy();
+    expect(screen.getByLabelText('Username')).toBeTruthy();
   });
 
   it('shows Cancel and Save in edit mode', async () => {
     await renderScreen();
-    fireEvent.press(screen.getByLabelText('Edit profile'));
+    fireEvent.press(screen.getByLabelText('Change your profile'));
     expect(screen.getByText('Cancel')).toBeTruthy();
     expect(screen.getByText('Save')).toBeTruthy();
   });
 
   it('closes edit panel when Cancel is pressed', async () => {
     await renderScreen();
-    fireEvent.press(screen.getByLabelText('Edit profile'));
+    fireEvent.press(screen.getByLabelText('Change your profile'));
     fireEvent.press(screen.getByText('Cancel'));
-    expect(screen.queryByLabelText('Edit name')).toBeNull();
+    expect(screen.queryByLabelText('Name')).toBeNull();
   });
 });
 
@@ -261,7 +261,7 @@ describe('ProfileScreen — picture (KAN-650)', () => {
   it('changes only while editing', async () => {
     await renderScreen();
     expect(screen.queryByLabelText(COPY.profile.changePicture)).toBeNull();
-    fireEvent.press(screen.getByLabelText('Edit profile'));
+    fireEvent.press(screen.getByLabelText('Change your profile'));
     await act(async () => { fireEvent.press(screen.getByLabelText(COPY.profile.changePicture)); });
     expect(mockUpload).toHaveBeenCalledWith('test-uid', 'file://new');
   });
@@ -269,7 +269,7 @@ describe('ProfileScreen — picture (KAN-650)', () => {
   it('nothing chosen uploads nothing', async () => {
     mockChoose.mockResolvedValue(null);
     await renderScreen();
-    fireEvent.press(screen.getByLabelText('Edit profile'));
+    fireEvent.press(screen.getByLabelText('Change your profile'));
     await act(async () => { fireEvent.press(screen.getByLabelText(COPY.profile.changePicture)); });
     expect(mockUpload).not.toHaveBeenCalled();
   });
@@ -277,14 +277,14 @@ describe('ProfileScreen — picture (KAN-650)', () => {
   it('a failed save says so', async () => {
     mockUpload.mockRejectedValueOnce(new Error('down'));
     await renderScreen();
-    fireEvent.press(screen.getByLabelText('Edit profile'));
+    fireEvent.press(screen.getByLabelText('Change your profile'));
     await act(async () => { fireEvent.press(screen.getByLabelText(COPY.profile.changePicture)); });
     expect(useToastStore.getState().message).toBe(COPY.profile.pictureFailed);
   });
 
   it('removes it, and offers that only when there is one', async () => {
     await renderScreen();
-    fireEvent.press(screen.getByLabelText('Edit profile'));
+    fireEvent.press(screen.getByLabelText('Change your profile'));
     await act(async () => { fireEvent.press(screen.getByText(COPY.profile.removePicture)); });
     expect(mockRemove).toHaveBeenCalledWith('test-uid');
     act(() => useOwnPhotoStore.getState().set('test-uid', null));
@@ -308,14 +308,14 @@ describe('ProfileScreen — one-shot fetch (KAN-218)', () => {
 describe('ProfileScreen — KAN-137: points hero card', () => {
   beforeEach(() => { jest.clearAllMocks(); setupDefaultMocks(); });
 
-  it('shows TOTAL POINTS label', async () => {
+  it('shows Total points label', async () => {
     await renderScreen();
-    expect(screen.getByText('TOTAL POINTS')).toBeTruthy();
+    expect(screen.getByText('Total points')).toBeTruthy();
   });
 
   it('shows POINTS & ACHIEVEMENTS section label', async () => {
     await renderScreen();
-    expect(screen.getByText('POINTS & ACHIEVEMENTS')).toBeTruthy();
+    expect(screen.getByText('Points & achievements')).toBeTruthy();
   });
 
   it('shows 0 points before the fetch resolves', () => {
@@ -577,7 +577,7 @@ describe('ProfileScreen — community section (KAN-374)', () => {
   it('renders the Community section with the suggest-a-place row', async () => {
     await renderScreen();
 
-    expect(screen.getByText('COMMUNITY')).toBeTruthy();
+    expect(screen.getByText('Community')).toBeTruthy();
     expect(screen.getByText('Suggest a missing place')).toBeTruthy();
     expect(screen.getByText('Help improve nearby results')).toBeTruthy();
   });
@@ -590,8 +590,8 @@ describe('ProfileScreen — community section (KAN-374)', () => {
       .flat()
       .filter((child): child is string => typeof child === 'string');
 
-    expect(rendered.indexOf('COMMUNITY')).toBeGreaterThanOrEqual(0);
-    expect(rendered.indexOf('COMMUNITY')).toBeLessThan(rendered.indexOf('POINTS & ACHIEVEMENTS'));
+    expect(rendered.indexOf('Community')).toBeGreaterThanOrEqual(0);
+    expect(rendered.indexOf('Community')).toBeLessThan(rendered.indexOf('Points & achievements'));
   });
 
   it('opens the suggestion page when the row is pressed', async () => {

@@ -1413,9 +1413,9 @@ export default function TaskFormScreen() {
         {/* ── NOTES section ── */}
         <View style={styles.section} onLayout={handleNotesLayout}>
           <View style={styles.sectionLabelRow}>
-            <Text style={[styles.sectionLabel, { color: palette.muted }]}>NOTES</Text>
+            <Text style={[styles.sectionLabel, { color: palette.muted }]}>{COPY.taskFormScreen.notesLabel}</Text>
             <Text style={[styles.sectionLabelOptional, { color: palette.faint }]}>
-              {' '}(optional)
+              {' '}{COPY.taskFormScreen.notesOptional}
             </Text>
           </View>
           <TextInput

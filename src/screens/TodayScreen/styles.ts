@@ -198,7 +198,7 @@ export const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '600',
     fontFamily: 'Geist-SemiBold',
-    letterSpacing: 1,
+    letterSpacing: 0.2,
   },
   sectionTitleRight: {
     fontSize: 11,

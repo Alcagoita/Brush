@@ -2,10 +2,10 @@
  * AchievementsScreen tests — KAN-114 / KAN-129 / KAN-136
  *
  * KAN-136 changes tested:
- *   - Tier header card: "TOTAL POINTS" label, point number, "points earned so far" caption
+ *   - Tier header card: "Total points" label, point number, "points earned so far" caption
  *   - TierMedal caption: "{toGo} pts to {name}" / maxed state
  *   - TierLadder renders
- *   - Achievement gallery split into EARNED · N and LOCKED · N sections
+ *   - Achievement gallery split into Earned · N and Locked · N sections
  */
 
 import React from 'react';
@@ -160,9 +160,9 @@ describe('AchievementsScreen — one-shot fetch (KAN-218)', () => {
 // ─── Tier header card (KAN-136) ───────────────────────────────────────────────
 
 describe('AchievementsScreen — KAN-136: tier header card', () => {
-  it('shows TOTAL POINTS label', async () => {
+  it('shows Total points label', async () => {
     await renderScreen();
-    expect(screen.getByText('TOTAL POINTS')).toBeTruthy();
+    expect(screen.getByText('Total points')).toBeTruthy();
   });
 
   it('shows "points earned so far" caption', async () => {
@@ -213,13 +213,13 @@ describe('AchievementsScreen — KAN-136: achievement sections', () => {
     expect(screen.getByText('This one\'s yours')).toBeTruthy();
   });
 
-  it('shows LOCKED · N section when no achievements earned', async () => {
+  it('shows Locked · N section when no achievements earned', async () => {
     mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
     await renderScreen();
-    expect(screen.getByText(/LOCKED · 10/)).toBeTruthy();
+    expect(screen.getByText(/Locked · 10/)).toBeTruthy();
   });
 
-  it('shows EARNED · N section after earning some', async () => {
+  it('shows Earned · N section after earning some', async () => {
     mockGetUserPointsSummary.mockResolvedValue({
       totalPoints: 0,
       currentStreak: 0,
@@ -229,23 +229,23 @@ describe('AchievementsScreen — KAN-136: achievement sections', () => {
       },
     });
     await renderScreen();
-    expect(screen.getByText(/EARNED · 2/)).toBeTruthy();
-    expect(screen.getByText(/LOCKED · 8/)).toBeTruthy();
+    expect(screen.getByText(/Earned · 2/)).toBeTruthy();
+    expect(screen.getByText(/Locked · 8/)).toBeTruthy();
   });
 
-  it('hides EARNED section when nothing earned', async () => {
+  it('hides Earned section when nothing earned', async () => {
     mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: {} });
     await renderScreen();
-    expect(screen.queryByText(/EARNED ·/)).toBeNull();
+    expect(screen.queryByText(/Earned ·/)).toBeNull();
   });
 
-  it('hides LOCKED section when everything earned', async () => {
+  it('hides Locked section when everything earned', async () => {
     const allEarned: AchievementsMap = {};
     const keys: (keyof AchievementsMap)[] = ['first_task', 'first_brush', 'right_place', 'worth_wait', 'custom_cat', 'out_about', 'task_shared', 'friend_task', 'challenge_winner', 'challenge_tie'];
     keys.forEach(t => { allEarned[t] = { earnCount: 1, progress: 1, target: 1, earnedAt: null }; });
     mockGetUserPointsSummary.mockResolvedValue({ totalPoints: 0, currentStreak: 0, achievements: allEarned });
     await renderScreen();
-    expect(screen.queryByText(/LOCKED ·/)).toBeNull();
+    expect(screen.queryByText(/Locked ·/)).toBeNull();
   });
 });
 
@@ -316,7 +316,7 @@ describe('AchievementsScreen — pt-PT localization', () => {
 
     expect(screen.getByText(/Estanho/)).toBeTruthy();
     expect(screen.getByText(/Bronze está perto/)).toBeTruthy();
-    expect(screen.getByText(/DESBLOQUEADAS · 1/)).toBeTruthy();
+    expect(screen.getByText(/Desbloqueadas · 1/)).toBeTruthy();
     expect(screen.getByText('Primeira pincelada')).toBeTruthy();
   });
 });

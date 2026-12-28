@@ -643,7 +643,7 @@ const styles = StyleSheet.create({
   sectionLabel: {
     fontSize:      11,
     fontFamily:    'Geist-SemiBold',
-    letterSpacing:  0.6,
+    letterSpacing:  0.2,
   },
 
   // ── POI chips ──

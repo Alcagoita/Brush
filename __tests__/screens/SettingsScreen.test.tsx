@@ -2,8 +2,8 @@
  * SettingsScreen tests — KAN-113
  *
  * Covers:
- *   - All 5 sections render (TASKS, APPEARANCE, LOCATION & BATTERY, IMPORT TASKS, ACCOUNT)
- *   - Settings rows: Manage Categories, Notification Preferences, Dark mode,
+ *   - All 5 sections render (Tasks, Appearance, Location & battery, Import tasks, Account)
+ *   - Settings rows: Categories, Notifications, Dark mode,
  *     Pause nearby alerts, Home (KAN-247), import rows, Sign out
  *   - Theme row opens a sheet and saves the choice
  *   - Low battery pref: fetched once on mount + optimistic update on toggle
@@ -164,29 +164,29 @@ describe('SettingsScreen — KAN-113: rendering', () => {
     expect(screen.getByText('Settings')).toBeTruthy();
   });
 
-  it('renders TASKS section label', async () => {
+  it('renders Tasks section label', async () => {
     await renderScreen();
-    expect(screen.getByText('TASKS')).toBeTruthy();
+    expect(screen.getByText('Tasks')).toBeTruthy();
   });
 
-  it('renders APPEARANCE section label', async () => {
+  it('renders Appearance section label', async () => {
     await renderScreen();
-    expect(screen.getByText('APPEARANCE')).toBeTruthy();
+    expect(screen.getByText('Appearance')).toBeTruthy();
   });
 
-  it('renders LOCATION & BATTERY section label', async () => {
+  it('renders Location & battery section label', async () => {
     await renderScreen();
-    expect(screen.getByText('LOCATION & BATTERY')).toBeTruthy();
+    expect(screen.getByText('Location & battery')).toBeTruthy();
   });
 
-  it('renders IMPORT TASKS section label', async () => {
+  it('renders Import tasks section label', async () => {
     await renderScreen();
-    expect(screen.getByText('IMPORT TASKS')).toBeTruthy();
+    expect(screen.getByText('Import tasks')).toBeTruthy();
   });
 
-  it('renders ACCOUNT section label', async () => {
+  it('renders Account section label', async () => {
     await renderScreen();
-    expect(screen.getByText('ACCOUNT')).toBeTruthy();
+    expect(screen.getByText('Account')).toBeTruthy();
   });
 
   it('renders the footer with app version', async () => {
@@ -214,19 +214,19 @@ describe('SettingsScreen — KAN-113: rendering', () => {
   });
 });
 
-// ─── TASKS section ────────────────────────────────────────────────────────────
+// ─── Tasks section ────────────────────────────────────────────────────────────
 
-describe('SettingsScreen — KAN-113: TASKS section', () => {
+describe('SettingsScreen — KAN-113: Tasks section', () => {
   beforeEach(() => { jest.clearAllMocks(); setupDefaultMocks(); });
 
-  it('renders Manage Categories row', async () => {
+  it('renders the Categories row', async () => {
     await renderScreen();
-    expect(screen.getByLabelText('Manage Categories')).toBeTruthy();
+    expect(screen.getByLabelText('Categories')).toBeTruthy();
   });
 
   it('renders row labels without extra font padding', async () => {
     await renderScreen();
-    const style = StyleSheet.flatten(screen.getByText('Manage Categories').props.style);
+    const style = StyleSheet.flatten(screen.getByText('Categories').props.style);
 
     expect(style.includeFontPadding).toBe(false);
     expect(style.textAlignVertical).toBe('center');
@@ -234,25 +234,25 @@ describe('SettingsScreen — KAN-113: TASKS section', () => {
 
   it('navigates to Categories when Manage Categories is pressed', async () => {
     await renderScreen();
-    fireEvent.press(screen.getByLabelText('Manage Categories'));
+    fireEvent.press(screen.getByLabelText('Categories'));
     expect(mockNavigate).toHaveBeenCalledWith('Categories');
   });
 
   it('renders Notification Preferences row', async () => {
     await renderScreen();
-    expect(screen.getByLabelText('Notification Preferences')).toBeTruthy();
+    expect(screen.getByLabelText('Notifications')).toBeTruthy();
   });
 
   it('navigates to NotificationPreferences when pressed', async () => {
     await renderScreen();
-    fireEvent.press(screen.getByLabelText('Notification Preferences'));
+    fireEvent.press(screen.getByLabelText('Notifications'));
     expect(mockNavigate).toHaveBeenCalledWith('NotificationPreferences');
   });
 });
 
-// ─── APPEARANCE section ───────────────────────────────────────────────────────
+// ─── Appearance section ───────────────────────────────────────────────────────
 
-describe('SettingsScreen — KAN-113: APPEARANCE section', () => {
+describe('SettingsScreen — KAN-113: Appearance section', () => {
   beforeEach(() => { jest.clearAllMocks(); setupDefaultMocks(); mockThemeMode = 'system'; });
 
   it('shows the current theme choice under the row (KAN-665)', async () => {
@@ -346,9 +346,9 @@ describe('SettingsScreen — KAN-460: place-name language', () => {
   });
 });
 
-// ─── LOCATION & BATTERY section ───────────────────────────────────────────────
+// ─── Location & battery section ───────────────────────────────────────────────
 
-describe('SettingsScreen — KAN-113: LOCATION & BATTERY section', () => {
+describe('SettingsScreen — KAN-113: Location & battery section', () => {
   beforeEach(() => { jest.clearAllMocks(); setupDefaultMocks(); });
 
   it('renders Pause nearby alerts row', async () => {
@@ -407,7 +407,7 @@ describe('SettingsScreen — KAN-113: LOCATION & BATTERY section', () => {
   });
 });
 
-// ─── LOCATION & BATTERY: Home row (KAN-247) ───────────────────────────────────
+// ─── Location & battery: Home row (KAN-247) ───────────────────────────────────
 
 describe('SettingsScreen — KAN-247: Home row', () => {
   beforeEach(() => { jest.clearAllMocks(); setupDefaultMocks(); });
@@ -444,9 +444,9 @@ describe('SettingsScreen — KAN-247: Home row', () => {
   });
 });
 
-// ─── IMPORT TASKS section ─────────────────────────────────────────────────────
+// ─── Import tasks section ─────────────────────────────────────────────────────
 
-describe('SettingsScreen — KAN-113: IMPORT TASKS section', () => {
+describe('SettingsScreen — KAN-113: Import tasks section', () => {
   beforeEach(() => { jest.clearAllMocks(); setupDefaultMocks(); });
 
   it('renders at least one import row', async () => {
@@ -476,14 +476,14 @@ describe('SettingsScreen — KAN-374: community section moved to Profile', () =>
   it('no longer shows the community section or the suggest-a-place row', async () => {
     await renderScreen();
 
-    expect(screen.queryByText('COMMUNITY')).toBeNull();
+    expect(screen.queryByText('Community')).toBeNull();
     expect(screen.queryByLabelText('Suggest a missing place')).toBeNull();
   });
 });
 
-// ─── ACCOUNT section ──────────────────────────────────────────────────────────
+// ─── Account section ──────────────────────────────────────────────────────────
 
-describe('SettingsScreen — KAN-113: ACCOUNT section', () => {
+describe('SettingsScreen — KAN-113: Account section', () => {
   beforeEach(() => { jest.clearAllMocks(); setupDefaultMocks(); });
 
   it('renders Sign out row', async () => {

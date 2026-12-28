@@ -3,10 +3,10 @@
  *
  * Covers:
  *   - Renders the 4 built-in categories
- *   - Built-in rows have no Edit/Delete actions
- *   - Custom categories (from mock subscription) render with Edit / × delete
+ *   - Built-in rows have no Change/Delete actions
+ *   - Custom categories (from mock subscription) render with Change / × delete
  *   - Empty state shown when no custom categories
- *   - "Add Category" button opens the sheet
+ *   - "Add category" button opens the sheet
  *   - Sheet: validates empty name
  *   - Sheet: calls addCategory with correct data on save
  *   - Sheet: closes on Cancel
@@ -121,7 +121,7 @@ async function renderWith(customCategories: Category[] = []) {
 /** Opens the sheet (Add or Edit) and waits for it to appear. */
 async function openAddSheet() {
   fireEvent.press(screen.getByRole('button', { name: 'Add category' }));
-  await waitFor(() => screen.getByText('New Category'));
+  await waitFor(() => screen.getByText('New category'));
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -144,9 +144,9 @@ describe('CategoriesScreen — render', () => {
     expect(screen.getByText('Categories')).toBeTruthy();
   });
 
-  it('renders the BUILT-IN section header', async () => {
+  it('renders the Built-in section header', async () => {
     await renderWith();
-    expect(screen.getByText('BUILT-IN')).toBeTruthy();
+    expect(screen.getByText('Built-in')).toBeTruthy();
   });
 
   it('renders all 4 built-in category names', async () => {
@@ -157,9 +157,9 @@ describe('CategoriesScreen — render', () => {
     expect(screen.getByText('Personal')).toBeTruthy();
   });
 
-  it('renders the CUSTOM section header', async () => {
+  it('renders the Custom section header', async () => {
     await renderWith();
-    expect(screen.getByText('CUSTOM')).toBeTruthy();
+    expect(screen.getByText('Custom')).toBeTruthy();
   });
 
   it('shows empty state when no custom categories exist', async () => {
@@ -172,7 +172,7 @@ describe('CategoriesScreen — render', () => {
     expect(screen.getByText('Shopping')).toBeTruthy();
   });
 
-  it('renders the Add Category button', async () => {
+  it('renders the Add category button', async () => {
     await renderWith();
     expect(screen.getByRole('button', { name: 'Add category' })).toBeTruthy();
   });
@@ -181,10 +181,10 @@ describe('CategoriesScreen — render', () => {
 // ── Built-in row constraints ──────────────────────────────────────────────────
 
 describe('CategoriesScreen — built-in rows', () => {
-  it('does not show Edit button for built-in categories', async () => {
+  it('does not show the Change button for built-in categories', async () => {
     await renderWith();
-    expect(screen.queryByRole('button', { name: 'Edit Work' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Edit Health' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Change Work' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Change Health' })).toBeNull();
   });
 
   it('does not show Delete button for built-in categories', async () => {
@@ -197,9 +197,9 @@ describe('CategoriesScreen — built-in rows', () => {
 // ── Custom row actions ────────────────────────────────────────────────────────
 
 describe('CategoriesScreen — custom row actions', () => {
-  it('shows Edit button for a custom category', async () => {
+  it('shows the Change button for a custom category', async () => {
     await renderWith([CUSTOM_CATEGORY]);
-    expect(screen.getByRole('button', { name: 'Edit Shopping' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Change Shopping' })).toBeTruthy();
   });
 
   it('shows × Delete button for a custom category', async () => {
@@ -211,10 +211,10 @@ describe('CategoriesScreen — custom row actions', () => {
 // ── Add category ──────────────────────────────────────────────────────────────
 
 describe('CategoriesScreen — add category', () => {
-  it('opens the sheet when Add Category is pressed', async () => {
+  it('opens the sheet when Add category is pressed', async () => {
     await renderWith();
     await openAddSheet();
-    expect(screen.getByText('New Category')).toBeTruthy();
+    expect(screen.getByText('New category')).toBeTruthy();
   });
 
   it('keeps the category form keyboard-safe and scrollable', async () => {
@@ -263,7 +263,7 @@ describe('CategoriesScreen — add category', () => {
     await openAddSheet();
     fireEvent.press(screen.getByRole('button', { name: 'Cancel' }));
     await waitFor(() =>
-      expect(screen.queryByText('New Category')).toBeNull(),
+      expect(screen.queryByText('New category')).toBeNull(),
     );
   });
 
@@ -274,7 +274,7 @@ describe('CategoriesScreen — add category', () => {
     fireEvent.press(screen.getByTestId('category-sheet-overlay'));
 
     await waitFor(() =>
-      expect(screen.queryByText('New Category')).toBeNull(),
+      expect(screen.queryByText('New category')).toBeNull(),
     );
   });
 });
@@ -282,26 +282,26 @@ describe('CategoriesScreen — add category', () => {
 // ── Edit category ─────────────────────────────────────────────────────────────
 
 describe('CategoriesScreen — edit category', () => {
-  it('opens the sheet with "Edit Category" title', async () => {
+  it('opens the sheet with "Change category" title', async () => {
     await renderWith([CUSTOM_CATEGORY]);
-    fireEvent.press(screen.getByRole('button', { name: 'Edit Shopping' }));
+    fireEvent.press(screen.getByRole('button', { name: 'Change Shopping' }));
     await waitFor(() =>
-      expect(screen.getByText('Edit Category')).toBeTruthy(),
+      expect(screen.getByText('Change category')).toBeTruthy(),
     );
   });
 
   it('pre-fills the name field with the existing name', async () => {
     await renderWith([CUSTOM_CATEGORY]);
-    fireEvent.press(screen.getByRole('button', { name: 'Edit Shopping' }));
-    await waitFor(() => screen.getByText('Edit Category'));
+    fireEvent.press(screen.getByRole('button', { name: 'Change Shopping' }));
+    await waitFor(() => screen.getByText('Change category'));
     expect(screen.getByLabelText('Category name').props.value).toBe('Shopping');
   });
 
   it('calls updateCategory with new data on save', async () => {
     mockUpdateCategory.mockResolvedValueOnce(undefined);
     await renderWith([CUSTOM_CATEGORY]);
-    fireEvent.press(screen.getByRole('button', { name: 'Edit Shopping' }));
-    await waitFor(() => screen.getByText('Edit Category'));
+    fireEvent.press(screen.getByRole('button', { name: 'Change Shopping' }));
+    await waitFor(() => screen.getByText('Change category'));
 
     fireEvent.changeText(screen.getByLabelText('Category name'), 'Groceries');
 

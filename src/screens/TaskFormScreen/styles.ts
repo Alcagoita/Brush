@@ -76,7 +76,7 @@ export const styles = StyleSheet.create({
     fontSize:      11,
     fontWeight:    '500',
     fontFamily:    'Geist-SemiBold',
-    letterSpacing:  1.76,
+    letterSpacing:  0.2,
   },
   sectionLabelOptional: {
     fontSize:   11,

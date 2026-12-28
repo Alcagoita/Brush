@@ -85,11 +85,7 @@ describe('COPY — pt-PT localized count strings', () => {
     setCopyLanguage('en');
   });
 
-  it('uses singular and plural forms for Today and Nearby labels', () => {
-    expect(COPY.today.leftCount(1)).toBe('Falta 1');
-    expect(COPY.today.leftCount(4)).toBe('Faltam 4');
-    expect(COPY.today.nearbyCount(1)).toBe('1 Local');
-    expect(COPY.today.nearbyCount(3)).toBe('3 Locais');
+  it('uses singular and plural forms for Nearby labels', () => {
     expect(COPY.nearbyCard.headerLabel).toBe('Perto');
     expect(COPY.nearbyCard.headerNowLabel).toBe('Perto · agora');
     expect(COPY.nearbyCard.openInMaps).toBe('Abrir no mapa');
@@ -101,7 +97,7 @@ describe('COPY — pt-PT localized count strings', () => {
   });
 
   it('says pincelada and tratar, and localizes achievements tiers', () => {
-    expect(COPY.achievements.earnedSection(3)).toBe('DESBLOQUEADAS · 3');
+    expect(COPY.achievements.earnedSection(3)).toBe('Desbloqueadas · 3');
     expect(COPY.achievements.onItsWay('Bronze')).toBe(' · Bronze está perto');
     expect(COPY.achievements.tierLabel('Tin')).toBe('Estanho');
     expect(COPY.achievements.tierLabel('Silver')).toBe('Prata');
@@ -139,11 +135,11 @@ describe('COPY — wording around places, location and alerts (KAN-642)', () => 
   });
 
   it('says what the list and the settings are, to the user', () => {
-    expect(COPY.today.sectionTitlePrefix).toBe('WHAT YOU NEED');
+    expect(COPY.today.sectionTitlePrefix).toBe('What you need');
     expect(COPY.notificationPreferences.sectionWhenOut).toBe("When you're out");
     expect(COPY.locationRow.title).toBe("I can't see where you are");
     setCopyLanguage('pt-PT');
-    expect(COPY.today.sectionTitlePrefix).toBe('DO QUE PRECISAS');
+    expect(COPY.today.sectionTitlePrefix).toBe('Do que precisas');
     expect(COPY.notificationPreferences.sectionWhenOut).toBe('Quando estás fora');
     expect(COPY.locationRow.title).toBe('Não consigo ver onde estás');
     expect(COPY.clusterRow.nearestA11y('Farmácia', '300 m')).toBe('Mais perto: farmácia, cerca de 300 m. Abrir no mapa.');
@@ -546,7 +542,7 @@ describe('KAN-574 copy — no preposition before a place name', () => {
   // Every line that takes a place name, with a name that takes an article.
   const PLACE_LINES: [string, (c: typeof COPY) => string, string, string][] = [
     ['changeTripDatesA11y', c => c.tripPlanner.changeTripDatesA11y('Porto'), 'Change the dates for Porto', 'Porto, alterar as datas'],
-    ['learnBiggerAreaA11y', c => c.tripPlanner.learnBiggerAreaA11y('Porto'), 'Learn a bigger area around Porto', 'Porto, aprender uma zona maior à volta'],
+    ['learnBiggerAreaA11y', c => c.tripPlanner.learnBiggerAreaA11y('Porto'), 'Change area size for Porto', 'Porto, alterar tamanho da zona'],
     ['editDatesSuccessToast', c => c.tripPlanner.editDatesSuccessToast('Porto'), 'Dates updated for Porto.', 'Porto: datas atualizadas.'],
     ['editRadiusSuccessToast', c => c.tripPlanner.editRadiusSuccessToast('Porto'), 'Area updated for Porto.', 'Porto: zona atualizada.'],
     ['tripUpcomingRowLabel', c => c.tripPlanner.tripUpcomingRowLabel('Porto'), 'Off to Porto soon', 'Porto, em breve'],

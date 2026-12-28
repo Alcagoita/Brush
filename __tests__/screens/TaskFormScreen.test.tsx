@@ -275,9 +275,9 @@ describe('TaskFormScreen — edit mode', () => {
     expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
   });
 
-  it('renders "Edit task" heading', () => {
+  it('renders "Change task" heading', () => {
     render(<TaskFormScreen />);
-    expect(screen.getByText('Edit task')).toBeTruthy();
+    expect(screen.getByText('Change task')).toBeTruthy();
   });
 
   it('pre-populates the title field', () => {
