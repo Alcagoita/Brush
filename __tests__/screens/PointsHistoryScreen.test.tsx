@@ -257,6 +257,7 @@ describe('PointsHistoryScreen — achievements gallery', () => {
     mockGetAchievements.mockResolvedValue(makeAchievementsMap('first_brush'));
     await renderScreen();
     expect(screen.getByText('First brush')).toBeTruthy();
+    expect(screen.getByText(/^You brushed away your first task\.\s/)).toBeTruthy();
     expect(screen.queryByText('Off your mind')).toBeNull();
   });
 

@@ -72,7 +72,7 @@ type Palette = ReturnType<typeof useTheme>['palette'];
 
 interface Props {
   def:     AchievementDef;
-  /** When it was earned, or what happened. */
+  /** What happened, when it was earned, or both. */
   sub?:    string;
   palette: Palette;
 }

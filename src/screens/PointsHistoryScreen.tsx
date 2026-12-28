@@ -296,7 +296,7 @@ export default function PointsHistoryScreen() {
                 <AchievementTile
                   key={def.type}
                   def={def}
-                  sub={formatTimestamp(earnedMap[def.type]?.earnedAt) || def.line}
+                  sub={[def.line, formatTimestamp(earnedMap[def.type]?.earnedAt)].filter(Boolean).join('\n')}
                   palette={palette}
                 />
               ))}
