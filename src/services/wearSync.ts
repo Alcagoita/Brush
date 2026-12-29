@@ -3,7 +3,7 @@
  *
  * Syncs the current task list to the Wear OS companion app via the
  * WearSyncModule DataClient wrapper. Called from useTodayScreen whenever
- * the task subscription emits a new list.
+ * the displayed tasks change.
  *
  * Only transmits incomplete tasks — the watch shows undone items only.
  * Payload is kept minimal (id, title, category, done) to stay within the
@@ -24,7 +24,21 @@ export interface WatchTask {
   done:     boolean;
 }
 
-export function syncTasksToWatch(tasks: Task[]): void {
+let owner: string | null | undefined;
+
+export function setWatchOwner(uid: string | null): void {
+  if (owner === uid) { return; }
+  // Replace the persisted item too, so a disconnected watch clears on reconnect.
+  if (uid === null || owner != null) { publishTasks([]); }
+  owner = uid;
+}
+
+export function syncTasksToWatch(tasks: Task[], uid: string | undefined): void {
+  // Today can still render the outgoing account during the sign-out animation.
+  if (uid && uid === owner) { publishTasks(tasks); }
+}
+
+function publishTasks(tasks: Task[]): void {
   if (Platform.OS !== 'android' || !WearSyncModule) { return; }
 
   const payload: WatchTask[] = tasks

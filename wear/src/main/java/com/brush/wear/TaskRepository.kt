@@ -19,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 
 private const val PENDING_SYNC_TIMEOUT_MS = 5_000L
@@ -49,15 +50,28 @@ object TaskRepository {
      */
     fun markDoneOptimistic(taskId: String) {
         pendingTaskIds.add(taskId)
-        _tasks.value = _tasks.value.map {
-            if (it.id == taskId) it.copy(done = true) else it
+        _tasks.update { tasks ->
+            tasks.map { if (it.id == taskId) it.copy(done = true) else it }
         }
         scope.launch {
             delay(PENDING_SYNC_TIMEOUT_MS)
             if (taskId in pendingTaskIds) {
-                _tasks.value = _tasks.value.map {
-                    if (it.id == taskId) it.copy(pendingSync = true) else it
+                _tasks.update { tasks ->
+                    tasks.map { if (it.id == taskId) it.copy(pendingSync = true) else it }
                 }
+            }
+        }
+    }
+
+    // A live update (including sign-out) wins over an older read still in flight.
+    private var revision = 0L
+
+    @Synchronized
+    fun restoreStoredTasks(read: ((String?) -> Unit) -> Unit) {
+        val startedAt = ++revision
+        read { json ->
+            synchronized(this) {
+                if (revision == startedAt) updateFromJson(json ?: "[]")
             }
         }
     }
@@ -66,7 +80,9 @@ object TaskRepository {
      * Replace the task list with authoritative data from the phone.
      * Clears all pending entries — DataClient sync is the reconciliation point.
      */
+    @Synchronized
     fun updateFromJson(json: String) {
+        revision++
         val list = mutableListOf<WatchTask>()
         runCatching {
             val arr = JSONArray(json)

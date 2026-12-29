@@ -9,6 +9,10 @@
         android:label="@string/app_name"
         android:theme="@android:style/Theme.DeviceDefault">
 
+        <meta-data
+            android:name="com.google.android.wearable.standalone"
+            android:value="false" />
+
         <!-- Main watch activity — UI implemented in KAN-37 -->
         <activity
             android:name=".MainActivity"

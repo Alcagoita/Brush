@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import '@react-native-firebase/auth'; // ensures native module registration
 import { getAuth, onAuthStateChanged } from '@react-native-firebase/auth/lib/modular';
 import type { FirebaseAuthTypes } from '@react-native-firebase/auth';
+import { setWatchOwner } from '../services/wearSync';
 import { setLearnedKeywordOwner } from '../services/poiInference';
 import { reportHandledError, setCrashlyticsUser } from '../services/crashlytics';
 
@@ -20,6 +21,7 @@ export function useAuth() {
     const unsubscribe = onAuthStateChanged(getAuth(), async newUser => {
       if (disposed) { return; }
       // Drop the previous account's suggestions before waiting for a token.
+      setWatchOwner(newUser?.uid ?? null);
       setLearnedKeywordOwner(newUser?.uid ?? null);
       const mine = ++generation;
       // Await the ID token before clearing `loading` so the Firestore SDK has

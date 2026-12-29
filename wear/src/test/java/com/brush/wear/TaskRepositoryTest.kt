@@ -58,6 +58,30 @@ class TaskRepositoryTest {
         TaskRepository.updateFromJson("[]")
     }
 
+    @Test
+    fun `opening offline restores the stored list and live changes replace it`() {
+        TaskRepository.restoreStoredTasks { restore -> restore(taskJson("saved", false)) }
+        assertTrue(TaskRepository.tasks.value.single().id == "saved")
+        TaskRepository.updateFromJson("[]")
+        assertTrue(TaskRepository.tasks.value.isEmpty())
+    }
+
+    @Test
+    fun `a missing item clears the previous list`() {
+        TaskRepository.updateFromJson(taskJson("old", false))
+        TaskRepository.restoreStoredTasks { restore -> restore(null) }
+        assertTrue(TaskRepository.tasks.value.isEmpty())
+    }
+
+    @Test
+    fun `a stored read cannot undo a live sign-out`() {
+        TaskRepository.restoreStoredTasks { restore ->
+            TaskRepository.updateFromJson("[]")
+            restore(taskJson("old", false))
+        }
+        assertTrue(TaskRepository.tasks.value.isEmpty())
+    }
+
     // ── 1. Happy path ─────────────────────────────────────────────────────────────
     // Tap mark-done → DataClient sync arrives before the 5s timeout → reconciled.
 

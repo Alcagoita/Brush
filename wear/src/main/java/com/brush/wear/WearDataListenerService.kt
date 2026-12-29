@@ -29,7 +29,7 @@ class WearDataListenerService : WearableListenerService() {
     companion object {
         private const val CHANNEL_ID   = "brush_proximity"
         private const val CHANNEL_NAME = "Nearby Task Alerts"
-        private const val PATH_TASKS   = "/brush/tasks"
+        const val PATH_TASKS   = "/brush/tasks"
         private const val PATH_ALERT   = "/brush/proximity-alert"
     }
 
@@ -56,12 +56,13 @@ class WearDataListenerService : WearableListenerService() {
     // ── DataClient: task list sync (KAN-35) ───────────────────────────────────────
     override fun onDataChanged(events: DataEventBuffer) {
         events.forEach { event ->
-            if (event.type == DataEvent.TYPE_CHANGED &&
-                event.dataItem.uri.path == PATH_TASKS
-            ) {
-                val dataMap   = DataMapItem.fromDataItem(event.dataItem).dataMap
-                val tasksJson = dataMap.getString("tasks") ?: return@forEach
-                TaskRepository.updateFromJson(tasksJson)
+            if (event.dataItem.uri.path != PATH_TASKS) return@forEach
+            when (event.type) {
+                DataEvent.TYPE_DELETED -> TaskRepository.updateFromJson("[]")
+                DataEvent.TYPE_CHANGED -> {
+                    val map = DataMapItem.fromDataItem(event.dataItem).dataMap
+                    TaskRepository.updateFromJson(map.getString("tasks") ?: "[]")
+                }
             }
         }
     }
