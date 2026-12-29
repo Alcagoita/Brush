@@ -59,7 +59,6 @@ jest.mock('../../src/services/firestore', () => ({
 }));
 
 jest.mock('../../src/services/notifications', () => ({ ACTION_MARK_DONE: 'exit_mark_done' }));
-jest.mock('../../src/native/WearNotificationModule', () => null);
 const mockToday = jest.fn(() => '2026-06-27');
 jest.mock('../../src/utils/date', () => ({ todayISO: () => mockToday() }));
 
@@ -295,6 +294,22 @@ describe('the nearby alert (KAN-625)', () => {
     expect(last.title).toBe("You're near a pharmacy");
     expect(last.body).toBe('Task p');
     expect(last.data).toEqual({ screen: 'Today', taskId: 'p', uid: 'uid-1' });
+  });
+
+  it('posts one shareable notification with the brush action for a repeat nearby task', async () => {
+    const seen = task('p', 'pharmacy', { poiAlertSeenDate: '2026-06-20' });
+    await tick([seen], pharmacy('first'));
+    await tick([seen], pharmacy('first'));
+
+    expect(mockDisplayNotification).toHaveBeenCalledTimes(1);
+    expect(mockDisplayNotification.mock.calls[0][0]).toMatchObject({
+      id: 'nearby-places',
+      data: { taskId: 'p', uid: 'uid-1' },
+      android: {
+        localOnly: false,
+        actions: [{ pressAction: { id: 'exit_mark_done' } }],
+      },
+    });
   });
 
   it('offers it at once for a task alerted on an earlier day', async () => {

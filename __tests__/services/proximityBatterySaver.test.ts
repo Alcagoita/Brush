@@ -64,7 +64,6 @@ jest.mock('@notifee/react-native', () => ({
 
 jest.mock('react-native', () => ({
   Platform:            { OS: 'android' },
-  NativeModules:       { WearNotificationModule: { sendProximityAlert: jest.fn() } },
   InteractionManager:  { runAfterInteractions: (cb: () => void) => cb() },
 }));
 
@@ -89,10 +88,6 @@ jest.mock('../../src/services/notifications', () => ({
 
 jest.mock('../../src/config/keys', () => ({
   GOOGLE_PLACES_API_KEY: 'TEST_KEY',
-}));
-
-jest.mock('../../src/native/WearNotificationModule', () => ({
-  sendProximityAlert: jest.fn(),
 }));
 
 jest.mock('../../src/constants/copy', () => ({

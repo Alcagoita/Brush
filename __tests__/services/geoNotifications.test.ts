@@ -54,7 +54,6 @@ jest.mock('@notifee/react-native', () => ({
 
 jest.mock('react-native', () => ({
   Platform:            { OS: 'android' },
-  NativeModules:       { WearNotificationModule: { sendProximityAlert: jest.fn() } },
   InteractionManager:  { runAfterInteractions: (cb: () => void) => cb() },
 }));
 
@@ -77,10 +76,6 @@ jest.mock('../../src/config/keys', () => ({
 }));
 
 jest.mock('../../src/services/notifications', () => ({
-}));
-
-jest.mock('../../src/native/WearNotificationModule', () => ({
-  sendProximityAlert: jest.fn(),
 }));
 
 // Adapt older OSM-shaped place fixtures to the Brush API's live response.

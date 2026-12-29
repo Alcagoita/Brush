@@ -69,7 +69,6 @@ import notifee, { AndroidImportance } from '@notifee/react-native';
 import NetInfo from '@react-native-community/netinfo';
 import { isUpdateNeeded } from '../utils/updateNeeded';
 import { InteractionManager, Platform } from 'react-native';
-import WearNotificationModule from '../native/WearNotificationModule';
 import { Coordinates, getLastKnownPosition, getPositionLowAccuracy, setTrackingKeptInBackground } from './geolocation';
 import { getDistanceMeters, searchNearbyPlaces, NearbyPlace, placeTypeLabel, PoiSearchSource, PoiCoverageStatus, isPoiSearchDegraded } from './maps';
 import { markAllPoiAlertsSeen } from './firestore';
@@ -171,7 +170,8 @@ export { NEARBY_RADIUS };
  */
 const SNAPSHOT_REUSE_RADIUS_M = 500;
 
-/** Notifee Android channel id for proximity alerts. */
+// Wear OS mirrors the phone notification and its actions. Posting a second
+// alert from the companion would bypass the user's device routing settings.
 const CHANNEL_ID = 'proximity_alerts';
 
 /** Queued searches older than this are discarded when connection returns. */
@@ -460,14 +460,12 @@ async function fireCentreNotification(centreName: string, taskCount: number): Pr
     data:  { screen: 'Today' },
     android: {
       channelId:   CHANNEL_ID,
+      localOnly:   false,
       importance:  AndroidImportance.HIGH,
       pressAction: { id: 'default' },
     },
     ios: { sound: 'default' },
   });
-  if (Platform.OS === 'android') {
-    WearNotificationModule?.sendProximityAlert(title, body, '');
-  }
 }
 
 /**
@@ -511,16 +509,13 @@ async function fireNotification(
     data:  { screen: 'Today', ...done },
     android: {
       channelId:   CHANNEL_ID,
+      localOnly:   false,
       importance:  AndroidImportance.HIGH,
       pressAction: { id: 'default' },
       ...(done && { actions: [{ title: COPY.notification.alreadyDone, pressAction: { id: ACTION_MARK_DONE } }] }),
     },
     ios: { sound: 'default', ...(done && { categoryId: 'nearby_repeat' }) },
   });
-
-  if (Platform.OS === 'android') {
-    WearNotificationModule?.sendProximityAlert(title, body, '');
-  }
 }
 
 /**
