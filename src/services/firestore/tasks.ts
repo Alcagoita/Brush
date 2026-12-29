@@ -60,7 +60,7 @@ function buildTaskDonePatch(
     // KAN-580 review: removed on undo, never null — the rules take a timestamp
     // or no field, and refused every undo that wrote null.
     completedAt: done ? Timestamp.now() : deleteField(),
-    // KAN-649: the server counts the brush, and only the phone knows its hour.
+    // KAN-649: the server counts the brush, and the brushing device knows its local hour.
     completedHour: done ? new Date().getHours() : deleteField(),
     completedPlaceId: hasPlace ? completedPlace!.placeId : deleteField(),
     completedPlaceName: hasPlace ? completedPlace!.name : deleteField(),
@@ -95,7 +95,7 @@ function dayCountChange(
 
 /**
  * KAN-604: a brushed task about to be deleted with its day or trip may never
- * have been counted (an older one, or brushed on the watch). Its day is added
+ * have been counted (for example, an older one). Its day is added
  * in the same batch, so the count lands only if the delete does.
  */
 export function countBeforeDelete(batch: ReturnType<typeof writeBatch>, uid: string, task: Task): void {

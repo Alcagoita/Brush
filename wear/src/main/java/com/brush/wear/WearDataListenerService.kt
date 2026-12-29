@@ -3,7 +3,6 @@
  *
  * DATA_CHANGED  /brush/tasks          → update TaskRepository (KAN-35)
  * MESSAGE       /brush/proximity-alert → show watch notification (KAN-36)
- * MESSAGE       /brush/mark-done-ack  → (reserved for future use)
  *
  * KAN-106: overrides onPeerConnected / onPeerDisconnected to track phone reachability
  * in ConnectivityRepository and flush the MarkDoneClient pending queue on reconnect.
@@ -36,6 +35,7 @@ class WearDataListenerService : WearableListenerService() {
     // ── onCreate — create the notification channel once ──────────────────────────
     override fun onCreate() {
         super.onCreate()
+        MarkDoneClient.initialise(this)
         createNotificationChannel()
     }
 
@@ -58,10 +58,9 @@ class WearDataListenerService : WearableListenerService() {
         events.forEach { event ->
             if (event.dataItem.uri.path != PATH_TASKS) return@forEach
             when (event.type) {
-                DataEvent.TYPE_DELETED -> TaskRepository.updateFromJson("[]")
+                DataEvent.TYPE_DELETED -> TaskRepository.update(null)
                 DataEvent.TYPE_CHANGED -> {
-                    val map = DataMapItem.fromDataItem(event.dataItem).dataMap
-                    TaskRepository.updateFromJson(map.getString("tasks") ?: "[]")
+                    TaskRepository.update(PhoneList.from(DataMapItem.fromDataItem(event.dataItem)))
                 }
             }
         }

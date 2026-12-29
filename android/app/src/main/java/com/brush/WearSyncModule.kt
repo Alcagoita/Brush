@@ -1,15 +1,3 @@
-/**
- * WearSyncModule.kt — DataClient wrapper for Wear OS task sync (KAN-35).
- *
- * Exposes syncTasks(tasksJson) to React Native JS. Writes the task list to
- * the Wearable DataClient path "/brush/tasks" so the companion watch app can
- * receive it via WearDataListenerService.
- *
- * react-native-wear-connectivity covers MessageClient (used in KAN-38 for
- * mark-done). This module covers DataClient, which provides persistent
- * key-value storage that survives watch disconnections.
- */
-
 package com.brush
 
 import com.facebook.react.bridge.Promise
@@ -22,14 +10,25 @@ import com.google.android.gms.wearable.Wearable
 class WearSyncModule(private val reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {
 
+    companion object {
+        // Covers a suspended bridge and the gap before Today subscribes.
+        val changedUsers = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    }
+
+    @ReactMethod
+    fun takeWatchChange(uid: String, promise: Promise) {
+        promise.resolve(changedUsers.remove(uid))
+    }
+
     override fun getName() = "WearSyncModule"
 
     @ReactMethod
-    fun syncTasks(tasksJson: String, promise: Promise) {
+    fun syncTasks(tasksJson: String, uid: String, promise: Promise) {
         // A successful put persists locally even when the watch is offline.
         try {
             val putDataReq = PutDataMapRequest.create("/brush/tasks").apply {
                 dataMap.putString("tasks", tasksJson)
+                dataMap.putString("uid", uid)
                 dataMap.putLong("updatedAt", System.currentTimeMillis())
             }.asPutDataRequest().setUrgent()
 

@@ -105,6 +105,7 @@ jest.mock('../../src/services/friends', () => ({
 
 jest.mock('../../src/services/wearSync', () => ({
   syncTasksToWatch: jest.fn(),
+  onWatchChange: jest.fn(),
 }));
 
 let mockToday = '2026-06-15';

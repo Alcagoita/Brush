@@ -38,7 +38,7 @@ import { useOwnPhotoStore } from '../../store/ownPhotoStore';
 import { setHomeLocation } from '../../services/home';
 import { updateNotifNearbyEnabled, updateProximityPoiPreferences, setActiveTrips, setMallSnapshot as setProximityMallSnapshot } from '../../services/proximity';
 import { onBrushedFromNotification } from '../../services/brushSignal';
-import { syncTasksToWatch } from '../../services/wearSync';
+import { onWatchChange, syncTasksToWatch } from '../../services/wearSync';
 import type { Category, FriendRequest, MallSnapshot, Task, Trip } from '../../types';
 import { todayISO } from '../../utils/date';
 import { useAppStore } from '../../store/appStore';
@@ -466,6 +466,8 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
 
   // KAN-650: a friend answered, brushed or took something back while Today is open.
   useEffect(() => onListsChanged(() => { void refresh(); }), [refresh]);
+
+  useEffect(() => onWatchChange(uid, refresh), [uid, refresh]);
 
   // ── Wear OS sync (KAN-35) ──────────────────────────────────────────────────
 

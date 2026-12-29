@@ -13,7 +13,6 @@
  *
  * Empty / waiting state: centred "No tasks yet" message.
  *
- * Tap on a task row is a no-op here — mark-done is implemented in KAN-38.
  */
 
 package com.brush.wear.ui
@@ -181,10 +180,7 @@ private fun TaskRow(task: WatchTask, context: Context) {
                 // Tactile confirmation — fires before the state update so the
                 // user feels the tap even if the optimistic update takes a frame.
                 hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                // Optimistic update — mark done locally immediately.
-                TaskRepository.markDoneOptimistic(task.id)
-                // Fire-and-forget message to the phone.
-                MarkDoneClient.send(context, task.id)
+                MarkDoneClient.send(context, task)
             }
             .padding(horizontal = 4.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,

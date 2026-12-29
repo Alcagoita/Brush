@@ -13,7 +13,7 @@
  * the simulator without Wear OS).
  */
 
-import { Platform } from 'react-native';
+import { AppState, DeviceEventEmitter, Platform } from 'react-native';
 import WearSyncModule from '../native/WearSyncModule';
 import { Task } from '../types';
 
@@ -65,7 +65,7 @@ async function flush(): Promise<void> {
       if (!clearing) { latestList = undefined; }
       let saved = false;
       try {
-        saved = await WearSyncModule.syncTasks(json);
+        saved = await WearSyncModule.syncTasks(json, clearing ? '' : owner!);
       } catch {
         // The native bridge can reject before Play services handles the write.
       }
@@ -82,4 +82,31 @@ async function flush(): Promise<void> {
   } finally {
     writing = false;
   }
+}
+
+// Native delivery works with JS suspended. Check on subscription and resume
+// as well as on the live signal, without polling Firestore on every foreground.
+export function onWatchChange(uid: string | undefined, refresh: () => void) {
+  const bridge = WearSyncModule;
+  if (!uid || Platform.OS !== 'android' || !bridge) { return; }
+  let disposed = false;
+  let active = AppState.currentState !== 'background';
+  const check = () => {
+    bridge.takeWatchChange(uid).then(changed => {
+      if (changed && !disposed) { refresh(); }
+    }).catch(() => { /* Today also reads Firestore on its next load. */ });
+  };
+  const event = DeviceEventEmitter.addListener('BrushWatchChanged', changedUid => {
+    if (active && changedUid === uid) { check(); }
+  });
+  const state = AppState.addEventListener('change', next => {
+    active = next === 'active';
+    if (active) { check(); }
+  });
+  if (active) { check(); }
+  return () => {
+    disposed = true;
+    event.remove();
+    state.remove();
+  };
 }

@@ -1,63 +1,58 @@
-/**
- * WearMessageListenerService.kt — receives MessageClient messages from the
- * Wear OS companion app (KAN-38).
- *
- * Handles the "/brush/mark-done" path:
- *   1. Reads the task ID from the message payload.
- *   2. Gets the current user's UID from FirebaseAuth.
- *   3. Updates users/{uid}/tasks/{taskId} in Firestore directly (no RN bridge
- *      needed — the Firebase Android SDK is already initialised by RNFBApp).
- */
-
 package com.brush
 
-import android.util.Log
-import com.google.android.gms.wearable.MessageEvent
+import com.brush.sync.WatchBrush
+import com.google.android.gms.tasks.Task
+import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.WearableListenerService
+import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
+import java.util.Date
 
 class WearMessageListenerService : WearableListenerService() {
-
-    companion object {
-        private const val TAG              = "WearMsgService"
-        private const val PATH_MARK_DONE   = "/brush/mark-done"
-    }
-
-    override fun onMessageReceived(event: MessageEvent) {
-        when (event.path) {
-            PATH_MARK_DONE -> handleMarkDone(event.data)
-        }
-    }
-
-    private fun handleMarkDone(data: ByteArray) {
-        val taskId = String(data, Charsets.UTF_8).trim()
-        if (taskId.isEmpty() || taskId.contains('/')) {
-            Log.w(TAG, "mark-done received invalid taskId — ignoring")
-            return
+    override fun onRequest(nodeId: String, path: String, data: ByteArray): Task<ByteArray> {
+        val ack = WatchBrush.ACK.toByteArray()
+        val brush = WatchBrush.decode(data.decodeToString())
+        if (path != WatchBrush.PATH || brush == null ||
+            !brush.belongsTo(FirebaseAuth.getInstance().currentUser?.uid)) {
+            return Tasks.forResult(ack)
         }
 
-        val uid = FirebaseAuth.getInstance().currentUser?.uid
-        if (uid == null) {
-            Log.w(TAG, "mark-done ignored — no authenticated user")
-            return
-        }
-
-        FirebaseFirestore.getInstance()
-            .collection("users").document(uid)
-            .collection("tasks").document(taskId)
-            .update(
-                mapOf(
-                    "done"        to true,
-                    "completedAt" to FieldValue.serverTimestamp(),
-                )
+        val db = FirebaseFirestore.getInstance()
+        val user = db.collection("users").document(brush.uid)
+        val ref = user.collection("tasks").document(brush.id)
+        // Firestore retries concurrent edits. A failed transaction fails the RPC,
+        // so the watch keeps the original brush even when the phone is offline.
+        return db.runTransaction { tx ->
+            val task = tx.get(ref).data
+            if (task == null || !brush.shouldApply(task)) return@runTransaction false
+            val patch = mutableMapOf<String, Any>(
+                "done" to true,
+                "completedAt" to Timestamp(Date(brush.at)),
+                "completedHour" to brush.hour,
+                "lastWatchBrushAt" to brush.at,
             )
-            .addOnSuccessListener {
-                Log.d(TAG, "mark-done sync completed")
+            // A watch brush carries no location or trip facts.
+            for (key in listOf("completedPlaceId", "completedPlaceName", "completedPoiType",
+                "completedFood", "strokeFromHomeM", "strokeApartM", "completedTripId")) {
+                patch[key] = FieldValue.delete()
             }
-            .addOnFailureListener { e ->
-                Log.w(TAG, "mark-done sync failed: ${e.message}")
+            if (task["countedOn"] == null) {
+                patch["countedOn"] = brush.day
+                tx.set(user.collection("brushDays").document(brush.day),
+                    mapOf("date" to brush.day, "count" to FieldValue.increment(1L)), SetOptions.merge())
             }
+            tx.update(ref, patch)
+            true
+        }.onSuccessTask { changed ->
+            if (changed) {
+                WearSyncModule.changedUsers.add(brush.uid)
+                (application as MainApplication).reactHost.currentReactContext
+                    ?.emitDeviceEvent("BrushWatchChanged", brush.uid)
+            }
+            Tasks.forResult(ack)
+        }
     }
 }

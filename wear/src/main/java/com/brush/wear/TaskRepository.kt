@@ -1,17 +1,7 @@
-/**
- * TaskRepository.kt — in-memory task store for the Wear OS companion app (KAN-35).
- *
- * Exposes a StateFlow that the watch UI (KAN-37) observes. Updated by
- * WearDataListenerService whenever the phone pushes a new task list.
- *
- * KAN-106: adds pendingSync tracking. When markDoneOptimistic() is called, a 5-second
- * timer starts. If the authoritative DataClient sync (updateFromJson) hasn't arrived
- * by then, the task's pendingSync flag is set to true so the UI can show a ⚠ indicator.
- * Calling updateFromJson() clears all pending entries — the authoritative list reconciles.
- */
-
 package com.brush.wear
 
+import com.brush.sync.WatchBrush
+import com.google.android.gms.wearable.DataMapItem
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,7 +14,16 @@ import org.json.JSONArray
 
 private const val PENDING_SYNC_TIMEOUT_MS = 5_000L
 
+data class PhoneList(val uid: String, val phone: String, val json: String) {
+    companion object {
+        fun from(item: DataMapItem) = PhoneList(item.dataMap.getString("uid").orEmpty(),
+            item.uri.host.orEmpty(), item.dataMap.getString("tasks") ?: "[]")
+    }
+}
+
 data class WatchTask(
+    val uid: String,
+    val phone: String,
     val id: String,
     val title: String,
     val category: String,
@@ -40,70 +39,70 @@ object TaskRepository {
     // Replaceable for unit tests — production uses Dispatchers.Default.
     internal var scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
 
-    // Task IDs where mark-done was sent but DataClient hasn't reconciled yet.
-    // ConcurrentHashMap.newKeySet — accessed from UI thread, Default coroutine, and service callbacks.
-    private val pendingTaskIds: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    @Volatile internal var queue: BrushQueue? = null
 
-    /**
-     * Optimistically mark a task done before the phone confirms via DataClient.
-     * Starts a 5-second timer; if no authoritative sync arrives, sets pendingSync=true.
-     */
     @Synchronized
-    fun markDoneOptimistic(taskId: String) {
-        pendingTaskIds.add(taskId)
-        _tasks.update { tasks ->
-            tasks.map { if (it.id == taskId) it.copy(done = true) else it }
-        }
+    fun brush(task: WatchTask): WatchBrush? {
+        if (task.done || task !in tasks.value || task.uid.isBlank() || task.phone.isBlank()) return null
+        val brush = WatchBrush.capture(task.uid, task.id)
+        if (queue?.add(brush, task.phone) != true) return null
+        _tasks.update { list -> list.map { if (it == task) it.copy(done = true) else it } }
         scope.launch {
             delay(PENDING_SYNC_TIMEOUT_MS)
-            if (taskId in pendingTaskIds) {
-                _tasks.update { tasks ->
-                    tasks.map { if (it.id == taskId) it.copy(pendingSync = true) else it }
+            synchronized(this@TaskRepository) {
+                if (queue?.phoneFor(brush) != null) {
+                    _tasks.update { list -> list.map {
+                        if (it.uid == brush.uid && it.id == brush.id) it.copy(pendingSync = true) else it
+                    } }
                 }
             }
         }
+        return brush
+    }
+
+    private var latestUid: String? = null
+
+    @Synchronized
+    fun acknowledge(brush: WatchBrush): Boolean {
+        // The list and the RPC reply can arrive in either order. A worker
+        // started without the UI has no list, so retain the receipt then.
+        val removed = latestUid == brush.uid && tasks.value.none { it.id == brush.id }
+        if (queue?.acknowledge(brush, removed) != true) return false
+        _tasks.update { tasks -> tasks.filterNot { it.uid == brush.uid && it.id == brush.id } }
+        return true
     }
 
     // A live update (including sign-out) wins over an older read still in flight.
     private var revision = 0L
 
     @Synchronized
-    fun restoreStoredTasks(read: ((String?) -> Unit) -> Unit) {
+    fun restoreStoredTasks(read: ((PhoneList?) -> Unit) -> Unit) {
         val startedAt = ++revision
-        read { json ->
+        read { stored ->
             synchronized(this) {
-                if (revision == startedAt) {
-                    // A stored read is not an acknowledgement from the phone.
-                    val stored = parseTasks(json ?: "[]")
-                    _tasks.update { current ->
-                        val pending = current.filter { it.id in pendingTaskIds }.associateBy { it.id }
-                        stored.map { pending[it.id] ?: it }
-                    }
-                }
+                if (revision == startedAt) update(stored)
             }
         }
     }
 
-    /**
-     * Replace the task list with authoritative data from the phone.
-     * Clears all pending entries — DataClient sync is the reconciliation point.
-     */
     @Synchronized
-    fun updateFromJson(json: String) {
+    fun update(list: PhoneList?) {
         revision++
-        val list = parseTasks(json)
-        pendingTaskIds.clear()
-        _tasks.value = list
+        latestUid = list?.uid
+        val tasks = if (list == null || list.uid.isBlank()) emptyList() else parseTasks(list)
+        _tasks.value = queue?.reconcile(list?.uid.orEmpty(), tasks) ?: tasks
     }
 
-    private fun parseTasks(json: String): List<WatchTask> {
+    private fun parseTasks(source: PhoneList): List<WatchTask> {
         val list = mutableListOf<WatchTask>()
         runCatching {
-            val arr = JSONArray(json)
+            val arr = JSONArray(source.json)
             for (i in 0 until arr.length()) {
                 val obj = arr.getJSONObject(i)
                 list.add(
                     WatchTask(
+                        uid = source.uid,
+                        phone = source.phone,
                         id       = obj.getString("id"),
                         title    = obj.getString("title"),
                         category = obj.optString("category", "personal"),
