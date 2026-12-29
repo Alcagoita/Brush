@@ -82,7 +82,8 @@ reviews:
         The POI API's answer is final. The app shows and matches the name, brand
         and types it is served; it never renames, normalises, aliases or derives
         a name or brand from a served place. Alias and rebrand logic belongs in
-        the Worker or at import (cloudflare/src/brandRebrands.json). The only
+        the Worker or at import (cloudflare/src/brandRebrands.json, keyed by
+        country: a rename applies only in the country that made it). The only
         exception is the Overpass fallback in src/services/osmPlaces.ts.
         Matching what the user types against spelling variants is allowed.
         A task never stores a place id; places match by type, then brand.
