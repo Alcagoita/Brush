@@ -292,7 +292,7 @@ export default function TodayScreen() {
 
   // KAN-641 — location is off, and an open task has a place.
   const hasPlaceTask = tasks.some(t => !t.done && t.kind !== 'birthday' && !!t.poi);
-  const { row: locationRow, off: locationOff } = useLocationRow({ uid, hasPlaceTask });
+  const { row: locationRow, off: locationOff, ask: askLocation } = useLocationRow({ uid, tasksLoading: isLoading, hasPlaceTask });
 
   // KAN-682 — something asked for a newer Brush. `nearby`: the search for places did.
   const { row: updateRow, hidden: updateRowHidden } = useUpdateRow();
@@ -407,10 +407,7 @@ export default function TodayScreen() {
   // KAN-656 — Android sends nothing until the user has said yes.
   const { row: notificationRow, off: notificationsOff } = useNotificationRow({
     uid,
-    firstSession,
-    today: currentDay,
     locationAllowed: permissionGranted,
-    hasPlaceTask,
   });
   const quietKind = pickQuietRow<QuietRowCandidate>([
     ...upperRows,
@@ -890,6 +887,7 @@ export default function TodayScreen() {
             {friendRowView}
             {tripOfferView}
             {tripRowView}
+            {notificationRowView}
             <ScrRotatingNudge
               messages={buildEmptyMessages(() => navigation.push('TripPlanner'))}
               pace={5}
@@ -976,6 +974,7 @@ export default function TodayScreen() {
             onCallPress={openFavouriteSheet}
             onPress={onLanternPress}
             onAskHome={canAskHome ? askHome : undefined}
+            onTurnOnLocation={(lanternNotice !== 'updateNeeded' && askLocation) || undefined}
             restStyle={captionStyle}
             collapsedStyle={collapsedStyle}
             collapsed={collapsed}

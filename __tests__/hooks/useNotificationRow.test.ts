@@ -36,13 +36,8 @@ jest.mock('../../src/services/proximity', () => ({
 import { Platform } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
 import { useNotificationRow } from '../../src/hooks/useNotificationRow';
-import type { FirstSessionState } from '../../src/hooks/useTodayScreen/useFirstSessionGate';
 
-const TODAY = '2026-12-24';
-const seenOn = (day: number): FirstSessionState => ({
-  known: true, isFirstSession: false, user: null, firstDay: `2026-12-${day}`,
-});
-const READY = { uid: 'u1', firstSession: seenOn(23), today: TODAY, locationAllowed: true, hasPlaceTask: true };
+const READY = { uid: 'u1', locationAllowed: true };
 
 type Input = Parameters<typeof useNotificationRow>[0];
 async function row(input: Partial<Input> = {}) {
@@ -66,18 +61,12 @@ beforeEach(() => {
 afterAll(() => Object.defineProperty(Platform, 'OS', { value: realOS, configurable: true }));
 
 describe('useNotificationRow', () => {
-  it('shows on a later day, with location, a task with a place and no permission', async () => {
+  it('shows with location and no permission, from the first day and whatever is on the list', async () => {
     expect((await row()).result.current.row).not.toBeNull();
   });
 
-  it.each<[string, Partial<Input>]>([
-    ['in the first session', { firstSession: { known: true, isFirstSession: true, user: null, firstDay: TODAY } }],
-    ['later on the first day', { firstSession: seenOn(24) }],
-    ['before the user is read', { firstSession: { known: false, isFirstSession: false, user: null } }],
-    ['without location', { locationAllowed: false }],
-    ['without an open task that has a place', { hasPlaceTask: false }],
-  ])('stays away %s', async (_when, input) => {
-    expect((await row(input)).result.current.row).toBeNull();
+  it('stays away without location', async () => {
+    expect((await row({ locationAllowed: false })).result.current.row).toBeNull();
   });
 
   it('stays away when notifications are already allowed', async () => {
@@ -117,15 +106,14 @@ describe('useNotificationRow', () => {
     expect((await row()).result.current).toEqual({ row: null, off: false });
   });
 
-  it('comes the next day in an app left open since the first', async () => {
-    const firstSession: FirstSessionState = { known: true, isFirstSession: true, user: null, firstDay: TODAY };
+  it('comes as soon as location is on', async () => {
     const { result, rerender } = renderHook(
-      ({ today }: { today: string }) => useNotificationRow({ ...READY, firstSession, today }),
-      { initialProps: { today: TODAY } },
+      ({ locationAllowed }: { locationAllowed: boolean }) => useNotificationRow({ ...READY, locationAllowed }),
+      { initialProps: { locationAllowed: false } },
     );
     await act(async () => {});
     expect(result.current.row).toBeNull();
-    rerender({ today: '2026-12-25' });
+    rerender({ locationAllowed: true });
     expect(result.current.row).not.toBeNull();
   });
 
@@ -148,7 +136,7 @@ describe('useNotificationRow', () => {
   describe('the mark on the greeting line', () => {
     it('stays away while nobody has said no, and while the row can still come', async () => {
       expect((await row()).result.current.off).toBe(false);
-      expect((await row({ hasPlaceTask: false })).result.current.off).toBe(false);
+      expect((await row({ locationAllowed: false })).result.current.off).toBe(false);
     });
 
     it('shows after ×, in the row\'s place', async () => {

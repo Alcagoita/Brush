@@ -15,6 +15,9 @@
  * takes turns: the area for longer, then "Where's home?" with its "Tell me"
  * pill. The zone's height is fixed, so nothing below moves.
  *
+ * KAN-695 — with location off and nothing else on Today saying so, "Can't find
+ * you" has a "Turn on location" pill, and the light turns it on instead.
+ *
  * ── Division of labour (non-negotiable) ──
  * The WORD carries the information; the LIGHT carries the feeling. The label is
  * always present and always legible on the background — never inside the lit
@@ -94,7 +97,7 @@ interface Visual {
   haloToken: string;
   iconColor: string;
   label: string;
-  /** Only the home question has one. Part of the light's one tap target. */
+  /** Only the home question and "Can't find you" have one. Part of the light's one tap target. */
   pillLabel?: string;
   /** KAN-569 — an area name can be long (a union of parishes): its rest label steps down in size. */
   fitLabel?: boolean;
@@ -107,7 +110,7 @@ interface Visual {
 /** Maps a shown Lantern state to its icon, halo tint, label and a11y. Every
  *  kind renders (the Lantern is never empty); `locating`/`unavailable`
  *  share a neutral halo, differing only in the word. */
-function getVisual(state: LanternShown | { kind: 'askHome' }, palette: Palette): Visual {
+function getVisual(state: LanternShown | { kind: 'askHome' } | { kind: 'askLocation' }, palette: Palette): Visual {
   const lit = {
     baseOpacity: HALO_OPACITY_LIT,
     breathe: BREATHE_LIT,
@@ -156,6 +159,12 @@ function getVisual(state: LanternShown | { kind: 'askHome' }, palette: Palette):
         ...neutral,
         label: COPY.lantern.whereIsHome, pillLabel: COPY.lantern.tellMe,
         a11y: COPY.lantern.whereIsHomeA11y,
+      };
+    case 'askLocation':
+      return {
+        ...neutral,
+        label: COPY.lantern.cantFindYou, pillLabel: COPY.lantern.turnOnLocation,
+        a11y: COPY.lantern.turnOnLocationA11y,
       };
     case 'locating':
       return {
@@ -323,6 +332,8 @@ export interface LanternProps {
   onPress?: () => void;
   /** KAN-678 — set while the home question may take turns with the area: opens its pop-up. */
   onAskHome?: () => void;
+  /** KAN-695 — set while location is off and only the Lantern can offer to turn it on. Read only on "Can't find you". */
+  onTurnOnLocation?: () => void;
   /** Reanimated opacity style visible at rest (TodayScreen's captionStyle). */
   restStyle?: AnimatedStyle<ViewStyle>;
   /** Reanimated opacity style visible when collapsed (TodayScreen's collapsedStyle). */
@@ -349,7 +360,7 @@ export interface LanternProps {
 }
 
 export default function Lantern({
-  state, notice = null, callName = null, onCallPress, onPress, onAskHome, restStyle, collapsedStyle, collapsed = false,
+  state, notice = null, callName = null, onCallPress, onPress, onAskHome, onTurnOnLocation, restStyle, collapsedStyle, collapsed = false,
   reduceMotionOverride,
 }: LanternProps) {
   const { palette } = useTheme();
@@ -373,7 +384,8 @@ export default function Lantern({
 
   // Scrolled down, the small row keeps the area: it has no room for the pill.
   const { asking, opacity: turnOpacity } = useHomeTurn(onAskHome != null && !collapsed, reduceMotion);
-  const v = getVisual(state, palette);
+  const turnOn = state.kind === 'unavailable' ? onTurnOnLocation : undefined;
+  const v = getVisual(turnOn ? { kind: 'askLocation' } : state, palette);
   const rest = asking ? getVisual({ kind: 'askHome' }, palette) : v;
 
   // KAN-509 — a call needs the place it names; without one it is no call.
@@ -450,7 +462,7 @@ export default function Lantern({
     <Animated.View style={[styles.restTurn, { opacity: turnOpacity }]} pointerEvents="box-none">
       <LightButton
         testID="lantern-light"
-        onPress={asking ? onAskHome : onPress}
+        onPress={asking ? onAskHome : turnOn ?? onPress}
         a11yLabel={asking ? rest.a11y : a11y}
         reduceMotion={reduceMotion}
         style={styles.restGroup}>
@@ -467,7 +479,7 @@ export default function Lantern({
         )}
       </LightButton>
       {/* The pill takes the line's place; the line is back with the area. */}
-      {asking ? null : noticeView}
+      {rest.pillLabel != null ? null : noticeView}
     </Animated.View>
   );
 
@@ -486,7 +498,7 @@ export default function Lantern({
   // as a whole (KAN-508). Height unchanged. ──
   const collapsedContent = (
     <View style={styles.collapsedCentre}>
-      <LightButton testID="lantern-light-collapsed" onPress={onPress} a11yLabel={a11y} reduceMotion={reduceMotion} style={styles.collapsedGroup}>
+      <LightButton testID="lantern-light-collapsed" onPress={turnOn ?? onPress} a11yLabel={a11y} reduceMotion={reduceMotion} style={styles.collapsedGroup}>
         {collapsedHalo}
         <View style={styles.collapsedLabelRow}>
           <Text testID="lantern-name-collapsed" style={[styles.collapsedLabel, themedStyles.collapsedLabel]} {...nameLineProps(v.label)}>

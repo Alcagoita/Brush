@@ -507,3 +507,34 @@ describe('Lantern — the area and "Where\'s home?" take turns (KAN-678)', () =>
     expect(screen.queryByText(COPY.lantern.whereIsHome)).toBeNull();
   });
 });
+
+describe('Lantern — "Can\'t find you" offers to turn location on (KAN-695)', () => {
+  it('shows the pill in place of the line, and the tap turns it on instead of opening Places', () => {
+    const onPress = jest.fn();
+    const onTurnOn = jest.fn();
+    render(<Lantern state={{ kind: 'unavailable' }} notice="nothingNear" onPress={onPress} onTurnOnLocation={onTurnOn} reduceMotionOverride />);
+    expect(screen.getByText(COPY.lantern.cantFindYou)).toBeTruthy();
+    expect(screen.getByText(COPY.lantern.turnOnLocation)).toBeTruthy();
+    expect(screen.queryByText(COPY.lantern.nothingNear)).toBeNull();
+    fireEvent.press(screen.getByLabelText(COPY.lantern.turnOnLocationA11y));
+    expect([onPress.mock.calls.length, onTurnOn.mock.calls.length]).toEqual([0, 1]);
+  });
+
+  it('scrolled down, the tap does the same', () => {
+    const onTurnOn = jest.fn();
+    render(<Lantern state={{ kind: 'unavailable' }} onTurnOnLocation={onTurnOn} collapsed {...BOTH_LAYERS} reduceMotionOverride />);
+    fireEvent.press(screen.getByTestId('lantern-light-collapsed'));
+    expect(onTurnOn).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['nothing to offer', { kind: 'unavailable' } as const, undefined],
+    ['the area is known', { kind: 'outside', cityName: 'Porto' } as const, jest.fn()],
+  ])('no pill, and the tap opens Places: %s', (_when, state, onTurnOn) => {
+    const onPress = jest.fn();
+    render(<Lantern state={state} onPress={onPress} onTurnOnLocation={onTurnOn} reduceMotionOverride />);
+    expect(screen.queryByTestId('lantern-pill')).toBeNull();
+    fireEvent.press(screen.getByTestId('lantern-light'));
+    expect(onPress).toHaveBeenCalledTimes(1);
+  });
+});

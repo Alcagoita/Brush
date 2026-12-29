@@ -206,7 +206,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // Uploads to Google Play, counted: add one for every upload (KAN-693).
-        versionCode 2
+        versionCode 3
         versionName packageJson.version
         manifestPlaceholders.appLabel = "@string/app_name"
     }
