@@ -271,6 +271,9 @@
     { "name": "Nails 4'Us", "aliases": ["Nails 4 Us"] },
     { "name": "Clínica do Pelo", "aliases": ["Clinica do Pelo"] }
   ],
+  "laundry": [
+    { "name": "Wash.ME", "aliases": ["Wash Me"] }
+  ],
   "real_estate_agency": [
     {"name": "RE/MAX", "aliases": ["Remax", "Re Max"]},
     {"name": "Century 21", "aliases": ["Century21"]},

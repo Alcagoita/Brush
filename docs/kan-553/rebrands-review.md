@@ -11,21 +11,24 @@ Written by `cloudflare/migrations/0148_kan553_portuguese_rebrands.sql`, **not ap
 - Two old-name rows within 50 m become one.
 - Any other old-name row is kept, with only the brand word changed.
 - Nothing is deleted.
+- Wash.ME (owner): every branch is named just `Wash.ME` and has that brand,
+  whatever the source added (`Wash.ME - Lidl`); two within 50 m become one.
 
 ## Counts
 
 | Current brand | Hidden | Renamed |
 | --- | --- | --- |
-| Moeve | 136 | 246 |
+| Moeve | 136 | 244 |
 | Novo Banco | 1 | 5 |
 | Santander | 0 | 2 |
 | Bankinter | 0 | 2 |
 | Montepio | 1 | 0 |
-| ABANCA | 10 | 137 |
+| ABANCA | 11 | 137 |
 | MEO | 0 | 17 |
 | Darty | 6 | 3 |
 | Auchan | 5 | 0 |
-| **Total** | **159** | **412** |
+| Wash.ME | 6 | 240 |
+| **Total** | **166** | **650** |
 
 Chain rows that had no brand and get one: Moeve 132, Portugália 6, Celeiro 2, Wells 1, Claire's 1.
 Looked at: rows named after a brand in the dictionary, not every row in the country.
@@ -68,6 +71,7 @@ Looked at: rows named after a brand in the dictionary, not every row in the coun
 | `f4d94e3c-d5df-4639-9947-f6a33ffc1e88` | EuroBic ABANCA - Aveiro | bank | now ABANCA: ABANCA 70 m away |
 | `1e65ee1a-3295-4ade-a008-d44f6d838c8b` | EuroBic ABANCA - Cascais | bank | now ABANCA: ABANCA 111 m away |
 | `7068f2a5-1aae-4dbf-9452-03b0545daf9b` | EuroBic ABANCA - Faro | bank | now ABANCA: ABANCA 122 m away |
+| `bf2446a5-0b97-4d75-a6d9-9b730a375fd1` | EuroBic ABANCA - Monte Redondo | gas | now ABANCA: an old bank name on a row typed as a petrol station |
 | `e33bce28-91e4-44ed-86bb-10df3d50a119` | EuroBic ABANCA Gabinete de Empresas Santarém | bank | now ABANCA: ABANCA 30 m away |
 | `58505571-61ca-44fb-ad2f-7a8e735c132a` | EuroBic Gabinete de Empresas Aveiro | bank | now ABANCA: ABANCA 75 m away |
 | `1d600f9b-7083-4809-8596-7f3a58a3f926` | EuroBic Gabinete de Empresas Braga | bank | now ABANCA: the same site as another old-name row 0 m away |
@@ -222,6 +226,12 @@ Looked at: rows named after a brand in the dictionary, not every row in the coun
 | `4455e63f-f525-44cc-bb6a-6dc5b1dfaa7e` | Posto de abastecimiento Moeve, antiga Cepsa | gas | now Moeve: Moeve 0 m away |
 | `e654b5bf-28d8-4c02-97e6-29368aeed6de` | Finibanco em Alcobaça | bank | now Montepio: Banco Montepio 144 m away |
 | `166e8c17-018e-4103-bbda-4160aed83c42` | BES Pedrulha | bank | now Novo Banco: Novo Banco, Pedrulha 62 m away |
+| `43747410-8d1a-45ea-ade8-8c406d729e8d` | Wash.ME - Amarante Intermarché | laundry | now Wash.ME: the same site as another Wash.ME row 0 m away |
+| `72bdc1e6-3b7d-4840-805d-b5b4f0322330` | Wash.ME - Intermarché | laundry | now Wash.ME: the same site as another Wash.ME row 26 m away |
+| `c6dfedbe-8a9c-4d12-8849-7ae15a79b402` | Wash.ME - Intermarché | laundry | now Wash.ME: the same site as another Wash.ME row 14 m away |
+| `dcb72526-a5d0-4ae2-90fa-3c6f705ecc66` | Wash.ME - Lidl | laundry | now Wash.ME: the same site as another Wash.ME row 45 m away |
+| `b7d57f16-6db1-40de-91d2-fd23ad320535` | Wash.ME - Montalegre Intermarché | laundry | now Wash.ME: the same site as another Wash.ME row 0 m away |
+| `f583fecc-e960-4473-befb-3ede8016dede` | Wash.ME - Valepaços Intermarché | laundry | now Wash.ME: the same site as another Wash.ME row 0 m away |
 
 ## Renamed
 
@@ -637,5 +647,243 @@ Looked at: rows named after a brand in the dictionary, not every row in the coun
 | `31de4b34-2890-4500-b45c-62037c65c99e` | Banif em Moita | Santander em Moita | bank | nearest Santander of its type 819 m |
 | `fa5235be-151c-41ea-9e04-1c2541258175` | Tertúlia Primaveril- restaurante bombas cepsa Penela | Tertúlia Primaveril- restaurante bombas Moeve Penela | restaurant | no Moeve of its type within 300 m |
 | `0184ce21-7b75-4e06-9cdc-2cb894527e08` | Total Cepsa | Total Moeve | gas | nearest Moeve of its type 794 m |
-| `16930c0b-c0f2-42e6-ba7f-96dfe905ddd7` | Wash.ME - São Romão Coronado - Cepsa | Wash.ME - São Romão Coronado - Moeve | laundry | nearest Moeve of its type 284499 m |
-| `d90508a1-842f-414a-993e-48f000d712e0` | Wash.ME - Trofa - Cepsa De Trofa | Wash.ME - Trofa - Moeve De Trofa | laundry | nearest Moeve of its type 290805 m |
+| `009d876c-a0fb-4c41-9393-1aca3bf861bf` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `020f89a9-39eb-4100-aca4-62e8353986ce` | Wash.ME - Belmonte Intermarché Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `04f2e58e-8da5-4670-966f-da2a8021053b` | Wash.ME - Helena Oliveira Martins Lda- Doce | Wash.ME | laundry | the place name is just Wash.ME |
+| `05125712-8b46-48b0-8cb8-56d31a1abbba` | Wash.ME - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `0519aaaa-0215-4960-b8c6-6dfb0badc730` | Wash.ME - - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `0682f9d5-ad16-45e6-91de-7a3b26056e86` | Wash.ME - Lidl & Companha Lda | Wash.ME | laundry | the place name is just Wash.ME |
+| `07dc673e-657b-4c22-ae1c-259750709db4` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `07e307ad-e836-446a-85a8-bb74d05da69c` | Wash.ME - Aveiro - Prio Verde Milho | Wash.ME | laundry | the place name is just Wash.ME |
+| `0832769e-3ec5-458e-a39b-f550c3995957` | Lavandaria Wash ME | Wash.ME | laundry | the place name is just Wash.ME |
+| `0875ef21-349b-4d79-ab3b-c38909e1ef3c` | Wash.ME - - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `097d33a9-1e50-4bfa-8566-21a4817dd9ba` | Wash.ME - Intermarché Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `09da9f7b-b8d2-47c2-acbb-8006b797d5fb` | Wash.ME - Intermarché Bairro Do Frei | Wash.ME | laundry | the place name is just Wash.ME |
+| `0b24c939-819e-4e91-9d87-8acb05f4d83b` | Wash.ME - Abrantes - Retail Park | Wash.ME | laundry | the place name is just Wash.ME |
+| `0b2f87cb-5cca-41a8-8e64-5c657e3c7e11` | Wash.ME - Sabugal Intermarché Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `0f24e10b-4970-47d9-b1b0-97bdfc3ce009` | Wash.ME - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `1121b05c-b6c4-4a29-b6e8-9bbf2b21d5ea` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `117e7ba9-59c9-4fa7-bace-981021913bfe` | Wash.ME - Famalicao - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `118861bb-7a59-4836-9dbc-27bd946c8c36` | Wash.ME - - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `11947120-4f5e-4bd6-9dc5-6249b989d3e2` | Wash.ME - Auchan | Wash.ME | laundry | the place name is just Wash.ME |
+| `12c31071-9b87-452a-b2c8-053db04a1ec4` | Wash.ME - Ourique Posto Combustivel Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `1463fe0a-7c16-4340-a66f-5bf2cdcbd10e` | Wash.ME - - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `14844693-0258-4aae-b221-8ebc05f5df20` | Wash.ME - Penafiel Intermarché Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `167ca711-4a01-484e-b3d1-dafcff615649` | Wash.ME - Albufeira - Albumarina | Wash.ME | laundry | the place name is just Wash.ME |
+| `1688490f-fc49-40d3-b945-f26ae54d83d1` | Wash.ME - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `16930c0b-c0f2-42e6-ba7f-96dfe905ddd7` | Wash.ME - São Romão Coronado - Cepsa | Wash.ME | laundry | the place name is just Wash.ME |
+| `1972a15e-935a-4fca-8c29-0690c46e9f78` | Wash.ME - Santo Ant. Cavaleiros Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `19bcc8b3-4f86-45af-aa6a-ec6328e30bd7` | Wash.ME - Carrasquinho & Filhos | Wash.ME | laundry | the place name is just Wash.ME |
+| `1a238ca5-1f87-4e18-af49-fbc52e7d7059` | Wash.ME - Sporting Club | Wash.ME | laundry | the place name is just Wash.ME |
+| `1a274d3a-659b-4499-8721-f6a3b460378c` | Wash.ME - - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `1aa2fe4b-5fa0-4f02-ba23-ef45dc3ff4f1` | Wash.ME - Eiras - Auchan Coimbra | Wash.ME | laundry | the place name is just Wash.ME |
+| `1dd9f890-db62-4d2a-99ff-cbe5c8341fbc` | Wash.ME - Lidl & Companhia Lda | Wash.ME | laundry | the place name is just Wash.ME |
+| `1e767a70-160f-4357-b7a3-ca28e51178bd` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `2034304d-2056-416e-aa8f-b281c7aa21f4` | Wash.ME - Vagos - Prio Posto Combustivel | Wash.ME | laundry | the place name is just Wash.ME |
+| `2090626d-ba27-4e30-98a0-ba3ab558a642` | Wash.ME - Faro - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `212dc92b-7b70-4b92-a55e-79c0e16654f3` | Wash.ME - - Prio Nutrimpor | Wash.ME | laundry | the place name is just Wash.ME |
+| `237fe154-bf98-44ad-a815-6f5d69b741aa` | Wash.ME - Coimbra Mesura Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `25750611-98ae-4133-93df-1d5f53c37060` | Wash.ME - Santarem Leclerc | Wash.ME | laundry | the place name is just Wash.ME |
+| `28303331-b57c-46e0-b023-76386940f624` | Wash.ME - Valongo Leclerc | Wash.ME | laundry | the place name is just Wash.ME |
+| `29a744be-f6d7-4ca5-bf51-039effa0a6d6` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `2b23375e-f1b7-480f-817a-696132915a3b` | Wash.ME - Lidl Brás Oleiro | Wash.ME | laundry | the place name is just Wash.ME |
+| `2b3e0758-d4d6-4c8d-9dea-2a685d26c76d` | Wash.ME - Covilha - Intermarché Revolution | Wash.ME | laundry | the place name is just Wash.ME |
+| `2b57aa97-24ba-43fe-be42-9037422bb6c8` | Wash.ME - Intermarché Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `2b6928d2-b392-42fb-9eb6-1ceed4d6ad4f` | Wash.ME - Torres Novas Retail Park | Wash.ME | laundry | the place name is just Wash.ME |
+| `2ec3e82e-7c8f-47f4-9ac5-67f105945b11` | Wash.ME - Alpendurada Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `2f2287e5-bdae-44ec-9b1b-059680fa9497` | Wash.ME - Tunes Carrasquinho E Filhos | Wash.ME | laundry | the place name is just Wash.ME |
+| `300312a4-9674-4285-bc17-866533e370fb` | Wash.ME - Lidl - Verdemilho | Wash.ME | laundry | the place name is just Wash.ME |
+| `313c9877-6761-4994-825a-6e40e9fee09f` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `328fc113-216f-40e8-bf20-5c5903a47b92` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `32ad6237-c2d8-454c-afc1-3a81c3b80b0d` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `33c31609-f6eb-4eaa-b494-efa90ba23ef7` | Wash.ME - Vila Do Prado Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `344de720-c7ce-4816-9d88-c2ab356d8fac` | Wash.ME - Coruche Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `34708ce2-41e7-4015-a2b2-fb24dcf1b7e1` | Wash.ME - Coimbra - Meu Super São Silvestre | Wash.ME | laundry | the place name is just Wash.ME |
+| `34d5d899-08d9-46dd-a856-7b9631fa6aed` | Wash.ME - - Auchan | Wash.ME | laundry | the place name is just Wash.ME |
+| `36c6b0d9-465e-41e4-a5ec-d83228e02f9c` | Wash.ME - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `386ff7d1-fe47-408d-b162-4a26725c7bef` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `389bbc39-819e-4d1e-a507-31d880979590` | Wash.ME - Setúbal - Lidl São Julião Revolution | Wash.ME | laundry | the place name is just Wash.ME |
+| `3931383a-aeea-4abd-ab00-594c24aa3f58` | Wash.ME - Meixomil - Posto Combustivel Galp | Wash.ME | laundry | the place name is just Wash.ME |
+| `39a78d62-b5c8-4718-8ffc-26c044815c4d` | Wash.ME - - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `3ab0c8ae-1e2c-45d4-b61e-83b06ceb4e39` | Wash.ME - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `3b78d079-6702-4178-b192-c453c9f143dd` | Wash.ME - Faro Prio | Wash.ME | laundry | the place name is just Wash.ME |
+| `3dedf05b-7298-4411-90ad-103805e8d55a` | Wash.ME - - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `3f8a0b84-9117-4fc1-bc61-b0de8cd19908` | Wash.ME - Lidl Cacém | Wash.ME | laundry | the place name is just Wash.ME |
+| `3fd5cc2e-a356-43db-959d-1364e98c0b13` | Wash.ME - Parque Estacionamento | Wash.ME | laundry | the place name is just Wash.ME |
+| `410566b3-5821-46a6-bda6-4311613ab3e4` | Wash.ME - Amora Prio | Wash.ME | laundry | the place name is just Wash.ME |
+| `4250868f-db33-40e7-b4f3-b5f13a1010dd` | Wash.ME - Almina Minas Do Alentejo | Wash.ME | laundry | the place name is just Wash.ME |
+| `434349be-d23b-4678-8a82-b976b79872ba` | Wash.ME - Lidl - Monte Da Virgem | Wash.ME | laundry | the place name is just Wash.ME |
+| `4361e69e-fbc4-4504-a33a-4558f5c8c163` | Wash.ME - Vale De Cambra - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `44727b2f-1f5f-4ee5-a062-bb613ab1496a` | Wash.ME - Chaves City Park | Wash.ME | laundry | the place name is just Wash.ME |
+| `44c278fe-baff-4670-b8fc-16504444cd41` | Wash.ME - - Prio Energy | Wash.ME | laundry | the place name is just Wash.ME |
+| `44dac558-ab76-477b-bc76-1b1a6fc90eb2` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `44e71a75-5110-47ad-9adc-25488d75d968` | Wash.ME - Lidl- H. Chaimite | Wash.ME | laundry | the place name is just Wash.ME |
+| `45efd01e-cbf1-4073-8f00-695ecae575bd` | Wash.ME - Carapinheira - Auchan | Wash.ME | laundry | the place name is just Wash.ME |
+| `47e77aaa-7c8f-4e10-9404-4a55c1670548` | Wash.ME - Interlda | Wash.ME | laundry | the place name is just Wash.ME |
+| `4850c14b-68eb-4dfa-97c6-269deec82a37` | Wash.ME - Barcelos - Centro Comercial Varzea | Wash.ME | laundry | the place name is just Wash.ME |
+| `48a4ef66-1ce4-49ed-b4c4-7616fc810a03` | Wash.ME - Braga Leclerc | Wash.ME | laundry | the place name is just Wash.ME |
+| `48c2ad81-e065-4f46-a7ef-23cde6b35be4` | Wash.ME - Quinta Do Conde Elefante Azul Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `496f7fa1-ce51-4893-ab03-846743b48770` | Wash.ME - Almeirim - Pingo Doce | Wash.ME | laundry | the place name is just Wash.ME |
+| `4a3ed47b-1ad1-44d9-9577-965dd6ef5b87` | Wash.ME - Arrifana - Aljezur Surf School | Wash.ME | laundry | the place name is just Wash.ME |
+| `4a926f97-ca2f-44f8-a5da-6cc300351b02` | Wash.ME - Elefante Azul Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `4b4edbed-9365-4cc9-b374-636c5db70660` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `4d201149-6e46-4b5e-b359-82665d4a6df9` | Wash.ME - Sao Joao Da Pesqueira - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `4de90911-1775-49c4-8743-0a3b395c4d66` | Wash.ME - Barreiro - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `51096272-53c0-491e-ad4b-f17afc5b0ab8` | Wash.ME - Oliveira Do Bairro Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `55c1ddcc-77d5-42dd-a24e-8c7562342fc8` | Wash.ME - Penafiel - Coviran Paço Sousa | Wash.ME | laundry | the place name is just Wash.ME |
+| `56a9fba7-fbb7-47b1-b34a-ef8f6445db33` | Wash.ME - Beloura - Posto Combustivel Bp | Wash.ME | laundry | the place name is just Wash.ME |
+| `57a0d7c4-99e4-4f8b-b5b8-6af188df40ef` | Wash.ME - Portimão - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `59e0a9a1-745d-49dc-ad09-1753c9202315` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `5a1c13b9-de95-4c79-8d95-dbd69fe06424` | Wash.ME - Canidelo - Prio | Wash.ME | laundry | the place name is just Wash.ME |
+| `5adee2ad-f0c0-49af-b34a-4ee11a0371fc` | Wash.ME - Viseu - Meu Super Bodiosa Revolution | Wash.ME | laundry | the place name is just Wash.ME |
+| `5bc49dc9-0f43-4241-8ddb-0382c90c2f3b` | Wash.ME - Cinfaes Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `5d6f8913-b4f1-4099-88ce-81ab81218618` | Wash.ME - Intermarché Ferreiras | Wash.ME | laundry | the place name is just Wash.ME |
+| `60d5a31e-a1fb-4cc0-b585-66c34bb44eb5` | Wash.ME - Sabugal - Auchan | Wash.ME | laundry | the place name is just Wash.ME |
+| `60fe9d2c-1433-4dc4-b6cf-9bd332e029bc` | Wash.ME - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `6161ddcc-5949-49bb-b9e4-9f1c0e2fb1b5` | Wash.ME - Intermarché Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `6376d6f1-9ab8-498e-bd91-cf28a1899eee` | Wash.ME - Geracao De Palavras Lda | Wash.ME | laundry | the place name is just Wash.ME |
+| `63eae33b-1121-4783-aab4-60769caccdb8` | Wash.ME - Auchan | Wash.ME | laundry | the place name is just Wash.ME |
+| `64d59a54-8a97-440a-a549-7cb3c26bb4b8` | Wash.ME - Camping | Wash.ME | laundry | the place name is just Wash.ME |
+| `684a316d-2747-4d03-9f3e-9879e1e6246f` | Wash.ME - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `69a5800a-3509-4397-9d18-5988d5410b3a` | Wash.ME - Tentugal - Junta Freguesia De Tentúgal | Wash.ME | laundry | the place name is just Wash.ME |
+| `6aaa7e2a-b835-46fb-9955-94f99a2e164c` | Wash.ME - Ovar - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `6b0e3ccb-2af4-4b13-a33a-fd3ae5e34f1c` | Wash.ME - Vieira Do Minho - Posto Bp Cerdeirinhas | Wash.ME | laundry | the place name is just Wash.ME |
+| `6c16acfd-ddf2-484a-b3e0-8faa427cc6af` | Wash.ME - Proença A Nova Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `6d16f0fd-f263-468f-83b2-1c902fb74ecc` | Wash.ME - Meu Super | Wash.ME | laundry | the place name is just Wash.ME |
+| `6d6d36c8-d643-47cf-a80d-c72704eb40c0` | Wash.ME - Montemor O Velho Alves Bandeira Lavandeira | Wash.ME | laundry | the place name is just Wash.ME |
+| `6db348da-b1d8-4f95-a339-d91a1fb8f3c6` | Wash.ME - Constancia - Base Santa Margarida | Wash.ME | laundry | the place name is just Wash.ME |
+| `6e13ee68-59cd-4357-a6dd-5401ef7bfc69` | Wash.ME - Perelhal - Supermercados Curvão | Wash.ME | laundry | the place name is just Wash.ME |
+| `6f9e7fac-9a9a-44b5-a3bb-f8d86e981864` | Wash.ME - Albufeira Intermarché Posto Combustivel Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `702855eb-299d-4764-ad1a-396f1627df82` | Wash.ME - Palhaça Minipreço | Wash.ME | laundry | the place name is just Wash.ME |
+| `709387b9-bb98-4421-a5ee-c4a8002d3a08` | Wash.ME - Benavente Intermarché Lavantaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `70ec5b4f-b96d-4879-b9e5-72872decbfd3` | Wash.ME - Pgl Sabores Lda | Wash.ME | laundry | the place name is just Wash.ME |
+| `72b0c12f-7481-4314-9891-a55c75c9b4c5` | Wash.ME - Sobreda - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `72e001fb-5de8-4684-b01b-efbf548f7555` | Wash.ME - Avelar - Auchan De Avelar | Wash.ME | laundry | the place name is just Wash.ME |
+| `731996ea-12fe-498e-b70c-5e9a3187a6da` | Wash.ME - Loulé - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `75e676f6-11f4-40e9-b899-9ea6b8390887` | Wash.ME - Auchan | Wash.ME | laundry | the place name is just Wash.ME |
+| `767b6ef7-c3f2-452e-a0c8-4698e00285af` | Wash.ME - Parchal Lagoa - Coviran | Wash.ME | laundry | the place name is just Wash.ME |
+| `76fc2715-a37c-4601-b774-42c31ea9d4ff` | Wash.ME - Vila Das Aves - Posto Comb Galp - Revolution | Wash.ME | laundry | the place name is just Wash.ME |
+| `786dbc47-3a8c-4b06-92c4-9a5b857460fb` | Wash.ME - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `79a9525e-8f73-4b2e-ac82-234b7972943c` | Wash.ME - Marinhais Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `7c221e85-99d9-4144-aaee-b04add1d5e2b` | Lavandaria Wash Me Almada | Wash.ME | laundry | the place name is just Wash.ME |
+| `7d8195b6-d8c3-4d81-8de5-d7eeca696a01` | Wash.ME - Peso Da Regua Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `7d9b6084-91ef-4fa9-959f-652de57dfc6b` | Wash.ME - - Minipreço | Wash.ME | laundry | the place name is just Wash.ME |
+| `7de4ed6a-0292-48df-a7c4-3f899f829590` | Wash.ME - Avanca - Prio | Wash.ME | laundry | the place name is just Wash.ME |
+| `7e06dba6-224c-4b09-8453-553855906058` | Wash.ME - Lidl & Cia Entreposto | Wash.ME | laundry | the place name is just Wash.ME |
+| `7e3d2868-bd6a-4022-b549-e5eec999f0f2` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `7f53ba2f-3161-4760-b014-67b68c8fa9a5` | Wash.ME - Arganil Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `808a8cb6-bb37-423f-b7fa-5690797e2365` | Wash.ME - Viseu - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `81506e90-cd7a-4bf3-a19b-3425d5202c6c` | Wash.ME - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `82e8fbe2-d3fc-439a-9390-149aa585173d` | Wash.ME - Meu Super | Wash.ME | laundry | the place name is just Wash.ME |
+| `87d05664-1f3a-4aa8-bb80-56c926a63564` | Wash.ME - Leclerc | Wash.ME | laundry | the place name is just Wash.ME |
+| `88394be1-87b6-4d58-9c04-9a8e59b1a1e3` | Wash.ME - Paredes Intermarché Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `88ae86c0-3596-4a44-acf0-dbcefbb6f097` | Wash.ME - Monchique Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `88fd1da4-a79d-47fd-93bb-ea26a256005b` | Wash.ME - Minde Posto Combustivel Galp Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `8a50b22f-d9f6-4bac-aebd-fdbe8b03be63` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `8a944eb1-d90d-4d2e-a62e-06cfd6325f46` | Wash.ME - Seixal - Lidl Mundet | Wash.ME | laundry | the place name is just Wash.ME |
+| `8b5063c5-117d-4e42-8e22-4175b948b74a` | Wash.ME - Coviran | Wash.ME | laundry | the place name is just Wash.ME |
+| `8bf0eb8a-5de8-4bfb-ae42-8f4763e21948` | Wash.ME - Meu | Wash.ME | laundry | the place name is just Wash.ME |
+| `8cbf851e-02bc-4763-8d2e-67025c830139` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `8e526f3e-8c45-44e3-b1ea-f43e22835b03` | Wash.ME - - Prio | Wash.ME | laundry | the place name is just Wash.ME |
+| `900ea81c-161c-4081-b280-cbe918cc2588` | Wash.ME - Intermarché Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `914a7f82-a41f-4a96-8894-f49d5904d5c4` | Wash.ME - Cali Comercio Alimentar Lda | Wash.ME | laundry | the place name is just Wash.ME |
+| `9286cdf7-5697-49e4-85a1-f1847d3af28d` | Wash.ME - Prio | Wash.ME | laundry | the place name is just Wash.ME |
+| `92d6468f-d1f3-4d73-88db-76e459e7e76a` | Wash.ME - Lisboa - Lidl Avª Infante D. Henrique | Wash.ME | laundry | the place name is just Wash.ME |
+| `951337d7-ec5a-4c7a-8fef-be9303259337` | Wash.ME - Pedrouços Maia - Prio | Wash.ME | laundry | the place name is just Wash.ME |
+| `9635c512-1e60-404a-8b4a-7bbfce580843` | Wash.ME - Figueira Da Foz - Lidl Buarcos | Wash.ME | laundry | the place name is just Wash.ME |
+| `96b3b119-4fad-49fb-9e4c-af44103d490e` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `97839d83-0212-4718-8f42-a306385aa301` | Wash.ME - Fernao Ferro - Parque Verde | Wash.ME | laundry | the place name is just Wash.ME |
+| `97a44f5b-fd0a-4a56-bac5-d8ea3b382722` | Wash.ME - - Lidl Revolution | Wash.ME | laundry | the place name is just Wash.ME |
+| `98007389-8f8b-46ae-9c84-ceef8ebee05f` | Wash.ME - Porto - Prio Fabrica Do Cobre | Wash.ME | laundry | the place name is just Wash.ME |
+| `9901f071-364e-42b1-9deb-560e20b3519f` | Wash.ME - Valongo - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `9d52daff-d2d9-4c53-afa9-43bb67bda3c6` | Wash.ME - Caldas Das Taipas Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `9eb11fd4-5879-470e-95f0-ce4852f31a5f` | Wash.ME - Auchan | Wash.ME | laundry | the place name is just Wash.ME |
+| `9f8f3e6c-985e-4e4b-bf95-934ba12f612e` | Wash Me | Wash.ME | laundry | the place name is just Wash.ME |
+| `9ff5a1cb-6e22-44a0-a70e-6ae52be06be0` | Wash.ME - Figueiro Dos Vinhos Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `a0d3564f-c0df-4ef2-8db8-8d3c580b5b80` | Wash.ME - Guimaraes - Espaço Guimaraes | Wash.ME | laundry | the place name is just Wash.ME |
+| `a1c2b3fd-615e-45d7-acfa-50baa688b5c1` | Wash.ME - Portimao - Estaleiro Da Marina | Wash.ME | laundry | the place name is just Wash.ME |
+| `a348d4cf-c8a2-453c-a4a6-c18ade13f3fa` | Wash.ME - Serta Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `a3b7e32d-4a6f-4c3c-b0f2-94ee1d300457` | Wash.ME - Alfragide - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `a788400b-a113-4cc0-ac49-f3198087d59c` | Wash.ME - Supermercados Cardoso | Wash.ME | laundry | the place name is just Wash.ME |
+| `ab591919-e65e-457e-8abb-7b66c2ffe215` | Wash.ME - Auchan Minipreço | Wash.ME | laundry | the place name is just Wash.ME |
+| `ab5b0a56-e3af-4bb2-b36f-d302b4904c22` | Wash.ME - Lousada Ntermarche | Wash.ME | laundry | the place name is just Wash.ME |
+| `ac6b11cf-6fd1-49dd-96ba-f7a1f5297652` | Wash.ME - Auchan Supermercado | Wash.ME | laundry | the place name is just Wash.ME |
+| `ae2bfc56-80d3-48d8-838e-34abb3089142` | Wash.ME - Lidl Companhia Lda | Wash.ME | laundry | the place name is just Wash.ME |
+| `ae3ef3bf-0b88-474c-859a-6c2b4251bde1` | Wash.ME - Laborim - Auchan Vila Nova Gaia | Wash.ME | laundry | the place name is just Wash.ME |
+| `ae99e0a5-6016-43c8-bad8-04b90634acb1` | Wash.ME - Santa Comba Dao Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `aebc91de-7f50-4d03-9959-5596603987e6` | Wash.ME - Intermarché Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `b42ca901-48d8-4930-b6c8-2ba017117143` | Wash.ME - Meu Super | Wash.ME | laundry | the place name is just Wash.ME |
+| `b4f0a188-2f31-4eaf-9f76-485946d2f9e4` | Wash.ME - Crato - Generalserv Gestao Serviços Lda | Wash.ME | laundry | the place name is just Wash.ME |
+| `b5356075-26bb-42c8-918d-3bb02cde7075` | Wash.ME - Salvaterra Magos Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `b6a9d3be-3a30-4d60-9e62-3a66007cc41a` | Wash.ME - Albufeira Soldoiro | Wash.ME | laundry | the place name is just Wash.ME |
+| `b7a30551-e33e-418b-8ea0-0d81285e2fee` | Wash.ME - Ibis - Alfragide | Wash.ME | laundry | the place name is just Wash.ME |
+| `b84afa61-8c49-4b05-b837-f880634c8df7` | Wash.ME - - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `b860754a-20d4-430c-b512-a1907987f203` | Wash.ME - Alfena - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `b8778d08-e75e-45c0-aa5b-cdae36578c98` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `ba44c54f-b563-46f0-8f95-885adbb88d7c` | Wash.ME - Para Para  Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `ba8fae09-bdf9-4df7-8646-5583f7470954` | Wash.ME - - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `bad163d8-9f11-450e-b5c4-71fa5cf7821b` | Wash.ME - - A.G.L. Renovaveis | Wash.ME | laundry | the place name is just Wash.ME |
+| `bb3de317-1e7f-4229-9ecf-1828d7b46a4a` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `bea8389e-9f7b-4f31-b607-27b53c6fe773` | Wash.ME - Setúbal - Lidl Aljeruz Revolution | Wash.ME | laundry | the place name is just Wash.ME |
+| `becc2057-a1bf-4009-ad15-b03f2c291837` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `bfb84975-95ac-4ea9-b8fc-5cdbfed2549d` | Wash.ME - - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `c0694538-3db7-4de5-b1d2-9415fb2d94ae` | Wash.ME - Penacova - Minipreço | Wash.ME | laundry | the place name is just Wash.ME |
+| `c142ef07-9dcb-444c-85d3-9ba01202fc47` | Wash.ME - Sesimbra Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `c23ea537-285b-4f08-9f7c-f05f730b7d69` | Wash.ME - Figueira Da Foz Leclerc | Wash.ME | laundry | the place name is just Wash.ME |
+| `c50329fb-b0fa-4423-903d-60df11577774` | Wash.ME - Fundao Intermarché Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `c7489390-fc6b-42b4-82ba-76cb82e8e549` | Wash.ME - Meu Super | Wash.ME | laundry | the place name is just Wash.ME |
+| `c995fa27-f55f-4a3a-9847-22e70820c9ca` | Wash.ME - Chamusca - Pingo Doce | Wash.ME | laundry | the place name is just Wash.ME |
+| `caa58110-5a87-4845-9882-f91598b84127` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `cb26eaf5-5a82-440b-b292-39e03574b03e` | Wash.ME - - Pedaços Sentidos | Wash.ME | laundry | the place name is just Wash.ME |
+| `cc75cd4f-f739-49f5-97bb-030c15eb1d45` | Wash.ME - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `cfd02948-a0c6-45a4-a0c6-0d347332e2f9` | Wash.ME - Satão - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `d0aac95a-5720-4a48-a5b4-3b1b7044a9dd` | Wash.ME - Lustosa - Coviran | Wash.ME | laundry | the place name is just Wash.ME |
+| `d19eb03e-8555-48ec-bafa-ab595d1b511a` | Wash.ME - Nisa - Posto Combustivel Moto Cars | Wash.ME | laundry | the place name is just Wash.ME |
+| `d21c2942-7a50-4454-b901-6e7f82102683` | Wash.ME - Albergaria A Velha Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `d2c95bcd-7fed-4810-b90f-e73f7b4ef89e` | Wash.ME - Meu Super Bº Dos Canaviais | Wash.ME | laundry | the place name is just Wash.ME |
+| `d3956077-f700-4926-8c2f-ff31c71c8b8d` | Wash.ME - Retail Park | Wash.ME | laundry | the place name is just Wash.ME |
+| `d4344dfb-92c6-42d5-8052-3c88b2b3d22d` | Wash.ME - Casal De Cambra - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `d51cc314-8440-4c07-9ddb-64f2b5107c83` | Wash.ME - Lagoa - Intermarché b | Wash.ME | laundry | the place name is just Wash.ME |
+| `d6a935a7-c901-4ac6-919b-08887793c8b9` | Wash.ME - Ermesinde Intermarché Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `d721ebad-ebc5-4d41-953a-f511c51a0c50` | Wash.ME - - Auchan | Wash.ME | laundry | the place name is just Wash.ME |
+| `d750cb71-f0ea-4b30-bb5a-5befc8a57996` | Wash.ME - Intermarché Massama Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `d90508a1-842f-414a-993e-48f000d712e0` | Wash.ME - Trofa - Cepsa De Trofa | Wash.ME | laundry | the place name is just Wash.ME |
+| `d9a5fc26-04ef-4ffc-b636-05732ea53b99` | Wash.ME - Almancil - Mar Shopping | Wash.ME | laundry | the place name is just Wash.ME |
+| `dab29717-ec1a-4a7a-b8df-9700c6e8df90` | Wash.ME - Casal Do Marco - Shell Posto Casal Do Marco - Revo | Wash.ME | laundry | the place name is just Wash.ME |
+| `dac509bd-bafe-4868-8fa2-71886737dc22` | Wash.ME - Bricomarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `db66d84a-2b73-48bd-a511-0da53b97178f` | Wash.ME - Taveiro Prio | Wash.ME | laundry | the place name is just Wash.ME |
+| `db77fdd2-1957-45e2-8cdf-702b6b38a3a2` | Wash.ME - Lousã Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `dbbfa5b7-32ba-4b6a-815d-0b0aa1d147a7` | Wash.ME - Alcacer Do Sal Intermarché Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `dc149bff-82b8-444b-a020-e1b872e2d455` | Wash.ME - Auchan | Wash.ME | laundry | the place name is just Wash.ME |
+| `dc97c32a-0976-4817-9dd6-4397ffd70f76` | Wash.ME - - Odivelas Prio | Wash.ME | laundry | the place name is just Wash.ME |
+| `dcc6b612-c450-4319-b266-29fcc7595192` | Wash.ME - Albufeira Intermarché Olhos De Agua | Wash.ME | laundry | the place name is just Wash.ME |
+| `ddea07e8-d215-4c7d-ba08-b0229115fc1b` | Wash.ME - Avis - Junta De Freguesia | Wash.ME | laundry | the place name is just Wash.ME |
+| `df4aad4c-d5af-4948-a37d-202a11c6ff64` | Wash.ME - Alcochete Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `dfd5f07f-47a0-4c9d-8169-216b466ee144` | Wash.ME - Penamacor | Wash.ME | laundry | the place name is just Wash.ME |
+| `e0e0bc8d-dc92-4ff6-9aab-f8c1ec957d41` | Wash.ME - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `e100dddc-66e1-4e4c-bff7-07cfb97cc1e5` | Wash.ME - Meu | Wash.ME | laundry | the place name is just Wash.ME |
+| `e243c3e6-2bfa-4e33-8d32-8774d08de8cd` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `e2c6bd36-0767-4bf1-93cf-ab4af001f7c6` | Wash.ME - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `e315d3ff-09f0-46c1-b974-983a262e0464` | Wash.ME - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `e36ce131-1a9c-41c3-85f0-62803e901521` | Wash.ME - Meu | Wash.ME | laundry | the place name is just Wash.ME |
+| `e504abbe-fda2-435e-bd70-1ef6ca70443c` | Wash.ME - Leça Do Balio - Shell De Recarei | Wash.ME | laundry | the place name is just Wash.ME |
+| `e64a70d2-c54f-4ec2-b3c3-1a772c84489c` | Wash.ME - - Prio Energy | Wash.ME | laundry | the place name is just Wash.ME |
+| `eb87b274-9829-4179-9e64-b763dd4e8232` | Wash.ME - Intermarché Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `ebb99412-9261-4c71-8b42-acfddaa45253` | Wash.ME - Geracao Palavras Lda | Wash.ME | laundry | the place name is just Wash.ME |
+| `ed848d5b-5175-4fa5-af47-94957101c19a` | Wash.ME - Alcains Intermarché Lavandaria | Wash.ME | laundry | the place name is just Wash.ME |
+| `ed912f2d-e211-49a4-8888-7aa56ed90abe` | Wash.ME - Interlda | Wash.ME | laundry | the place name is just Wash.ME |
+| `eebeaca0-3c2c-4db4-9470-9db7f079a235` | Wash.ME - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `f0305b5a-76de-4a77-931e-b3b138752fbd` | Wash.ME - Prio | Wash.ME | laundry | the place name is just Wash.ME |
+| `f214737c-e02c-4d15-bfcc-0a1cd5ca8e86` | Wash.ME - Armamar - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `f4b6148c-e557-474b-ab7c-a206dec54d6a` | Wash.ME - Chãs De Tavares - Shopping Chas Center - Revolutio | Wash.ME | laundry | the place name is just Wash.ME |
+| `f4ff6916-2ac2-4704-80a3-b55e12207f66` | Wash.ME - - Posto Combustivel Moeve | Wash.ME | laundry | the place name is just Wash.ME |
+| `f5bb293b-8956-4dc7-b228-09373e22bb7a` | Wash.ME - Esposende - Posto Combustivel Repsol  Revolution | Wash.ME | laundry | the place name is just Wash.ME |
+| `f651f34e-d972-43e3-a37d-1bd4e763106a` | Wash.ME - Braga Shell Maximinos - Revolution | Wash.ME | laundry | the place name is just Wash.ME |
+| `f69d1c8b-6edc-471b-989a-44848b42cc56` | Wash.ME - Lidl | Wash.ME | laundry | the place name is just Wash.ME |
+| `f78b3592-e30f-44cd-b20b-36cbac9dc3c8` | Wash.ME - - Para Para | Wash.ME | laundry | the place name is just Wash.ME |
+| `f936aa46-1450-485c-90a4-b1f6338731f9` | Wash.ME - - Posto Combustivel Moeve Chelas | Wash.ME | laundry | the place name is just Wash.ME |
+| `fc682e2e-19a8-42c0-beb8-00f4b2b00e3f` | Wash.ME - Bp | Wash.ME | laundry | the place name is just Wash.ME |
+| `fccdad7b-e94f-4d3a-b9db-e856e8fc9468` | Wash.ME - Moncarapacho - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `fdf530b9-090f-4038-99d2-31134322798b` | Wash.ME - - Posto Bp Nogueira | Wash.ME | laundry | the place name is just Wash.ME |
+| `fffb53ec-8a32-4c81-ae73-f8d8bd930f5c` | Wash.ME - - Intermarché | Wash.ME | laundry | the place name is just Wash.ME |
+| `osm:node/12141568190` | Wash Me | Wash.ME | laundry | the place name is just Wash.ME |
