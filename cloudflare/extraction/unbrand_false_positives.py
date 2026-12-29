@@ -75,7 +75,7 @@ def sql_quote(value):
 
 
 def main():
-    brand_dictionary = load_brand_dictionary()
+    brand_dictionary = load_brand_dictionary('PT')
     ambiguous = ambiguous_brand_names(brand_dictionary)
     if not ambiguous:
         print('-- no ambiguous brand forms in the dictionary', file=sys.stderr)

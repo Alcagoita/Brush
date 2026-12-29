@@ -57,13 +57,13 @@ if __name__ == '__main__':
 class OsmBrandTest(unittest.TestCase):
     """KAN-461 review, 2026-11-28: a chain only when its brand leads the name."""
     def test_a_portuguese_word_is_not_a_brand(self):
-        self.assertIsNone(ia.osm_brand('Heróis Como Nós', 'store'))
-        self.assertIsNone(ia.osm_brand('Informatica (Meo, Nos)', 'store'))
-        self.assertIsNone(ia.osm_brand('C & A Costa - materiais construçao', 'store'))
+        self.assertIsNone(ia.osm_brand('Heróis Como Nós', 'store', 'PT'))
+        self.assertIsNone(ia.osm_brand('Informatica (Meo, Nos)', 'store', 'PT'))
+        self.assertIsNone(ia.osm_brand('C & A Costa - materiais construçao', 'store', 'PT'))
 
     def test_a_real_branch_keeps_its_brand(self):
-        self.assertEqual(ia.osm_brand('Loja NOS', 'store'), 'NOS')
-        self.assertEqual(ia.osm_brand('C&A', 'store'), 'C&A')
-        self.assertEqual(ia.osm_brand('Telepizza - Alcobaça', 'restaurant'), 'Telepizza')
-        self.assertEqual(ia.osm_brand('Pingo Doce - Madalena', 'supermarket'), 'Pingo Doce')
-        self.assertEqual(ia.osm_brand('Solinca Classic', 'gym'), 'Solinca')
+        self.assertEqual(ia.osm_brand('Loja NOS', 'store', 'PT'), 'NOS')
+        self.assertEqual(ia.osm_brand('C&A', 'store', 'PT'), 'C&A')
+        self.assertEqual(ia.osm_brand('Telepizza - Alcobaça', 'restaurant', 'PT'), 'Telepizza')
+        self.assertEqual(ia.osm_brand('Pingo Doce - Madalena', 'supermarket', 'PT'), 'Pingo Doce')
+        self.assertEqual(ia.osm_brand('Solinca Classic', 'gym', 'PT'), 'Solinca')

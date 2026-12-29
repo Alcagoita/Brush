@@ -31,7 +31,9 @@ import osm_town
 from osm_food_candidates import types_for as food_types
 import preflight_foursquare_archive as preflight
 import rejection_registry
-from classify_and_load import NAME_TYPE_LANGUAGES, encode_geohash, normalize_text, sql_escape, types_from_name
+from classify_and_load import (
+    NAME_TYPE_LANGUAGES, chain_place_name, encode_geohash, normalize_text, sql_escape, types_from_name,
+)
 
 ACTOR = 'kan-609'
 MARGIN_DEG = 0.004   # ~400 m: a served row just outside the box still counts
@@ -134,16 +136,17 @@ def other_names(tags):
 
 
 def value(town, row, imported_at):
+    name = chain_place_name(row['name'], row['types'][0] == 'laundry', town.country_code)
     fields = (
-        sql_escape('osm:' + row['id']), sql_escape('community'), sql_escape(row['name']),
-        sql_escape(normalize_text(row['name'])), repr(float(row['lat'])), repr(float(row['lng'])),
+        sql_escape('osm:' + row['id']), sql_escape('community'), sql_escape(name),
+        sql_escape(normalize_text(name)), repr(float(row['lat'])), repr(float(row['lng'])),
         sql_escape(encode_geohash(row['lat'], row['lng'], fsq.GEOHASH_PRECISION)), sql_escape(row['types'][0]),
         sql_escape(row['address'] or None), sql_escape('active'),
         sql_escape(imported_at), sql_escape(ACTOR), sql_escape(imported_at), sql_escape(ACTOR),
         sql_escape(ia.ORIGIN_SOURCE), sql_escape(row['id']), sql_escape(ia.ORIGIN_LICENCE),
         sql_escape(imported_at), sql_escape(f'town:{town.place_id}'),
-        sql_escape(ia.osm_brand(row['name'], row['types'][0])), sql_escape(town.country_code),
-        sql_escape(other_names(row.get('tags') or {})),
+        sql_escape(ia.osm_brand(name, row['types'][0], town.country_code)), sql_escape(town.country_code),
+        sql_escape(None if name != row['name'] else other_names(row.get('tags') or {})),
     )
     return '(' + ', '.join(fields) + ')'
 

@@ -55,6 +55,7 @@ import COUNTRY_LANGUAGES from './countryLanguages.json';
 import { isTooOld } from '../../src/utils/appVersion';
 import minimumVersions from '../../src/constants/minimumVersions.json';
 import brandDictionary from '../../src/constants/brandDictionary.json';
+import brandRebrands from './brandRebrands.json';
 import financialServiceKindDictionary from '../../src/constants/financialServiceKindDictionary.json';
 import restaurantFoodDictionary from '../../src/constants/restaurantFoodDictionary.json';
 import storeSubtypeDictionary from '../../src/constants/storeSubtypeDictionary.json';
@@ -849,7 +850,7 @@ const CANONICAL_BRANDS = new Map(
 );
 
 /** Resolve a community submission name to the same canonical value the importer writes. */
-function inferCanonicalBrand(poiType: string, name: string): string | null {
+function inferCanonicalBrand(poiType: string, name: string, countryCode: string | null): string | null {
   const normalizedName = normalizePoiName(name);
   if (!normalizedName) return null;
   const haystack = ` ${normalizedName} `;
@@ -858,6 +859,11 @@ function inferCanonicalBrand(poiType: string, name: string): string | null {
       const normalizedCandidate = normalizePoiName(candidate);
       if (normalizedCandidate && haystack.includes(` ${normalizedCandidate} `)) return brand.name;
     }
+  }
+  // A retired name counts only in the country that renamed it (KAN-553).
+  const rebrands = (brandRebrands as unknown as Record<string, Record<string, Record<string, string>> | undefined>)[countryCode ?? ''];
+  for (const [retired, successor] of Object.entries(rebrands?.[poiType] ?? {})) {
+    if (haystack.includes(` ${normalizePoiName(retired)} `)) return successor;
   }
   return null;
 }
@@ -2848,7 +2854,10 @@ const worker = {
 
       const poiId = `community:${crypto.randomUUID()}`;
       const attributes = storedManualPoiAttributes(submission.attributes_json);
-      const brand = inferCanonicalBrand(submission.poi_type, submission.name);
+      const area = await env.REGISTRY_DB.prepare(
+        'SELECT area.country_code FROM area_cell JOIN area ON area.area_id = area_cell.area_id WHERE area_cell.cell = ?',
+      ).bind(encodeGeohash(submission.lat, submission.lng, 6)).first<{ country_code: string }>();
+      const brand = inferCanonicalBrand(submission.poi_type, submission.name, area?.country_code ?? null);
       const statements = [
         env.REGISTRY_DB.prepare(
           `INSERT INTO curated_poi

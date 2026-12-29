@@ -245,6 +245,12 @@ class WriteTest(unittest.TestCase):
         self.assertEqual(self.write(d1, [], [bakery('cafe', 'bakery')]), 0)
         self.assertEqual(d1.types(), ['bakery'])
 
+    def test_a_wash_me_from_openstreetmap_is_named_just_that(self):
+        d1 = SqliteD1()
+        self.write(d1, [{**bakery('laundry'), 'name': 'Wash.ME - Lidl', 'tags': {'name:es': 'Wash.ME - Lidl'}}])
+        self.assertEqual(d1.select('SELECT name, dedupe_name, brand, names_json FROM curated_poi'),
+                         [{'name': 'Wash.ME', 'dedupe_name': 'wash me', 'brand': 'Wash.ME', 'names_json': None}])
+
     def test_another_countrys_row_gets_no_type(self):
         d1 = SqliteD1()
         self.write(d1, [bakery('cafe')])

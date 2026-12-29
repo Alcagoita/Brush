@@ -12,7 +12,8 @@ const types = [...catalog.matchAll(/\{ type: '([a-z_]+)'/g)].map(match => match[
 if (!types.length) throw Error('Empty POI_CATALOG');
 
 const retired = Object.values(read('cloudflare/src/brandRebrands.json'))
-  .filter(group => typeof group === 'object').flatMap(group => Object.keys(group).map(normalize));
+  .filter(country => typeof country === 'object')
+  .flatMap(country => Object.values(country).flatMap(names => Object.keys(names).map(normalize)));
 const seen = new Set();
 const rows = new Map(types.map(type => [type, []]));
 const changes = [];

@@ -24,7 +24,7 @@ class Fixture:
     @classmethod
     def decide(cls, name, category):
         row = {'overture_id': 'x', 'name': name, 'lat': 38.7, 'lng': -9.1, 'address': None,
-               'category': category, 'category_path': None, 'confidence': 0.9, 'source_datasets': None}
+               'category': category, 'category_path': None, 'confidence': 0.9, 'source_datasets': None, 'country_code': 'PT'}
         status, types, attributes, reason = promote.decide(
             row, cls.mapping, cls.reachable, cls.brands, cls.kinds, cls.cuisines, cls.financial, cls.store_brands, {})
         return status, tuple(types), tuple(sorted(v for d, v in attributes if d == 'store_kind')), reason

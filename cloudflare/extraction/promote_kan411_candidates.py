@@ -30,7 +30,7 @@ ATTR_INSERT = 'INSERT OR IGNORE INTO poi_attribute (fsq_place_id, dimension, val
 def run(out_dir, dry_run):
     print('building identity index...', file=sys.stderr)
     index, _ = build_identity_index(10000)
-    brands = load_brand_dictionary()
+    brands = load_brand_dictionary('PT')
     refreshed = date.today().isoformat()
 
     stats = Counter()

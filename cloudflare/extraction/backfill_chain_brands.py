@@ -69,7 +69,7 @@ def chain_decisions(overture_csv, overture_key):
                 'primary': types[0],
                 'types': list(types),
                 'kinds': sorted(value for dimension, value in attributes if dimension == 'store_kind'),
-                'brand': find_brand(row['name'], [types[0]], brands),
+                'brand': find_brand(row['name'], [types[0]], promote.with_rebrands(brands, row.get('country_code'))),
             }
     return decided
 

@@ -255,11 +255,33 @@ def replaces_generic_store(tag_types, inferred, has_store_kind):
     )
 
 
-def load_brand_dictionary():
+def load_brand_dictionary(country_code=None):
     # One canonical app/import/API catalogue. Every item has a persisted
     # `name` and source/title aliases that must resolve to that same value.
     dictionary = load_mapping(os.path.join(REPO_ROOT, 'src', 'constants', 'brandDictionary.json'))
-    return apply_rebrands(dictionary, load_mapping(os.path.join(CLOUDFLARE_DIR, 'src', 'brandRebrands.json')))
+    return with_rebrands(dictionary, country_code)
+
+
+_REBRANDS = None
+_REBRANDED = {}
+
+
+def with_rebrands(dictionary, country_code):
+    """`dictionary` as the import reads it for a row of `country_code`. A
+    rename is local (KAN-553): a country with none, or a row with no country,
+    gets `dictionary` itself."""
+    global _REBRANDS
+    if _REBRANDS is None:
+        _REBRANDS = load_mapping(os.path.join(CLOUDFLARE_DIR, 'src', 'brandRebrands.json'))
+    rebrands = _REBRANDS.get((country_code or '').upper())
+    if not rebrands:
+        return dictionary
+    # Once per dictionary and country, not once per row. `dictionary` is kept
+    # so its id cannot be reused.
+    key = (id(dictionary), country_code.upper())
+    if key not in _REBRANDED:
+        _REBRANDED[key] = (dictionary, apply_rebrands(dictionary, rebrands))
+    return _REBRANDED[key][1]
 
 
 def apply_rebrands(dictionary, rebrands):
@@ -270,7 +292,7 @@ def apply_rebrands(dictionary, rebrands):
     merged = {t: [dict(b, aliases=list(b.get('aliases', []))) for b in brands]
               for t, brands in dictionary.items()}
     for poi_type, renames in rebrands.items():
-        if poi_type.startswith('_') or poi_type not in merged:
+        if poi_type not in merged:
             continue
         brands = merged[poi_type]
         for retired, successor in renames.items():
@@ -374,6 +396,17 @@ def brand_form_matches(normalized_brand, normalized_name, raw_name, canonical_na
             return True
         return leads_with_tight_ampersand(raw_name, canonical_name)
     return normalized_name == normalized_brand or normalized_name.startswith(normalized_brand + ' ')
+
+
+def chain_place_name(name, is_laundry, country_code):
+    """Owner (2026-12-29): a Wash.ME laundry is named just "Wash.ME", whatever
+    the source adds ("Wash.ME - Lidl"). In Portugal every spelling is the chain
+    ("Lavandaria Wash Me Almada"); elsewhere only its dotted spelling or the
+    bare name, so another "Wash Me Laundrette" keeps its own."""
+    spelling = r'(?i)\bwash[\s.\-]*me\b' if country_code == 'PT' else r'(?i)\bwash\.me\b'
+    if is_laundry and (re.search(spelling, name) or normalize_text(name) == 'wash me'):
+        return 'Wash.ME'
+    return name
 
 
 def find_brand(name, ranked_types, brand_dictionary):
@@ -706,7 +739,7 @@ def classify(place_id, csv_path, out_sql_path):
     store_reverse = {v['category_id']: k for k, v in store_subtypes.items()
                      if k != 'any' and 'category_id' in v}
     food_reverse = build_reverse_map(food_subtypes)
-    brand_dictionary = load_brand_dictionary()
+    brand_dictionary = load_brand_dictionary('PT')  # the Foursquare path is Portugal's
     financial_service_rules = load_financial_service_name_rules()
 
     # KAN-340: Foursquare frequently tags a place as the generic 'restaurant'
