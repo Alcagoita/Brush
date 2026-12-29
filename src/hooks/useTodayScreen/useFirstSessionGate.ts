@@ -17,7 +17,6 @@ import { useEffect, useState } from 'react';
 import type { FirebaseFirestoreTypes } from '@react-native-firebase/firestore';
 import { getUser, upsertUser, serverTimestamp } from '../../services/firestore';
 import type { User } from '../../types';
-import { localDateISO, todayISO } from '../../utils/date';
 import { reportHandledError } from '../../services/crashlytics';
 
 export interface FirstSessionState {
@@ -26,8 +25,6 @@ export interface FirstSessionState {
   isFirstSession: boolean;
   /** The user doc as read on this mount, or null. */
   user: User | null;
-  /** The local day of the first session: today, while it is that session. */
-  firstDay?: string;
 }
 
 const UNKNOWN: FirstSessionState = { known: false, isFirstSession: false, user: null };
@@ -47,7 +44,6 @@ export function useFirstSessionState(uid: string | undefined): FirstSessionState
           known: true,
           isFirstSession,
           user: user ?? null,
-          firstDay: user?.firstSessionSeenAt ? localDateISO(user.firstSessionSeenAt.toDate()) : todayISO(),
         });
         if (isFirstSession) {
           // serverTimestamp() returns a FieldValue, not a real Timestamp —

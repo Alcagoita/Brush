@@ -294,6 +294,15 @@ describe('TodayScreen UI — KAN-656 the notifications row', () => {
     fireEvent.press(screen.getByTestId('notification-row-dismiss'));
     expect(mockNotificationRow.decline).toHaveBeenCalledTimes(1);
   });
+
+  it('asks with an empty list too (KAN-695)', () => {
+    mockNotificationRow = { accept: jest.fn(), decline: jest.fn() };
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [] };
+    render(<TodayScreen />);
+    expect(screen.getByLabelText('Add something')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('notification-row'));
+    expect(mockNotificationRow.accept).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('TodayScreen UI — KAN-695 location off with an empty list', () => {

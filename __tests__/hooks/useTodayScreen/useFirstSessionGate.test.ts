@@ -81,7 +81,6 @@ describe('useFirstSessionState (KAN-508)', () => {
     await waitFor(() => expect(result.current.known).toBe(true));
     expect(result.current.isFirstSession).toBe(false);
     expect(result.current.user?.lanternHintOpens).toBe(2);
-    expect(result.current.firstDay).toBe('2026-12-20');
   });
 
   it('stays unknown when the read fails', async () => {

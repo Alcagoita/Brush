@@ -407,10 +407,7 @@ export default function TodayScreen() {
   // KAN-656 — Android sends nothing until the user has said yes.
   const { row: notificationRow, off: notificationsOff } = useNotificationRow({
     uid,
-    firstSession,
-    today: currentDay,
     locationAllowed: permissionGranted,
-    hasPlaceTask,
   });
   const quietKind = pickQuietRow<QuietRowCandidate>([
     ...upperRows,
@@ -890,6 +887,7 @@ export default function TodayScreen() {
             {friendRowView}
             {tripOfferView}
             {tripRowView}
+            {notificationRowView}
             <ScrRotatingNudge
               messages={buildEmptyMessages(() => navigation.push('TripPlanner'))}
               pace={5}
