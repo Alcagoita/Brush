@@ -21,7 +21,7 @@ jest.mock('../../src/services/dayPrompts', () => ({
 }));
 
 import {
-  __resetLocationAccessForTests, askLocationAfterTask, checkLocationAllowed, openLocationSettings, turnOnLocation,
+  __resetLocationAccessForTests, askLocationAfterTask, askLocationFromLantern, checkLocationAllowed, openLocationSettings, turnOnLocation,
 } from '../../src/services/locationAccess';
 import { confirmTaskAdded } from '../../src/services/taskAdded';
 import { dismissDialog, getCurrentDialog } from '../../src/services/dialog';
@@ -254,5 +254,65 @@ describe('turnOnLocation', () => {
     mockAsk.mockResolvedValue(GRANTED);
     await expect(turnOnLocation()).resolves.toBe(true);
     expect(mockOpenSettings).not.toHaveBeenCalled();
+  });
+});
+
+describe('askLocationFromLantern (KAN-695)', () => {
+  it('never asked: explains first, then the phone asks', async () => {
+    const done = askLocationFromLantern();
+    await settle();
+    expect(getCurrentDialog()).toMatchObject({ title: COPY.locationAsk.title });
+    expect(mockAsk).not.toHaveBeenCalled();
+    mockAsk.mockResolvedValue(GRANTED);
+    pressContinue();
+    await done;
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+  });
+
+  it('explanation closed before: a tap still brings the phone\'s question', async () => {
+    const done = askLocationFromLantern();
+    await settle();
+    const dialog = getCurrentDialog();
+    dismissDialog();
+    dialog?.onDismiss?.();
+    await done;
+    expect(mockAsk).not.toHaveBeenCalled();
+
+    mockAsk.mockResolvedValue(REFUSED);
+    await askLocationFromLantern();
+    expect(getCurrentDialog()).toBeNull();
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+  });
+
+  it('refused before: the phone\'s question, with no second explanation', async () => {
+    mockGet.mockResolvedValue(REFUSED);
+    mockAsk.mockResolvedValue(REFUSED);
+    await askLocationFromLantern();
+    expect(getCurrentDialog()).toBeNull();
+    expect(mockAsk).toHaveBeenCalledTimes(1);
+    expect(mockOpenSettings).not.toHaveBeenCalled();
+  });
+
+  it('blocked: the settings, where the phone no longer asks', async () => {
+    mockGet.mockResolvedValue(BLOCKED);
+    mockAsk.mockResolvedValue(BLOCKED);
+    await askLocationFromLantern();
+    expect(mockOpenSettings).toHaveBeenCalledTimes(1);
+  });
+
+  it('allowed, but the phone\'s own location is off: Android\'s question', async () => {
+    mockGet.mockResolvedValue(GRANTED);
+    mockServices.mockResolvedValue(false);
+    await askLocationFromLantern();
+    expect(mockEnable).toHaveBeenCalledTimes(1);
+    expect(getCurrentDialog()).toBeNull();
+  });
+
+  it('a second tap brings no second explanation', async () => {
+    void askLocationFromLantern();
+    void askLocationFromLantern();
+    await settle();
+    dismissDialog();
+    expect(getCurrentDialog()).toBeNull();
   });
 });

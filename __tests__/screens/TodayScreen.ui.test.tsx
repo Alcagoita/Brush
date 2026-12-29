@@ -69,11 +69,13 @@ jest.mock('../../src/services/highAccuracy', () => ({
 }));
 // KAN-656 — the row's own conditions are tested with its hook.
 let mockNotificationRow: { accept: jest.Mock; decline: jest.Mock } | null = null;
+let mockAskLocation: jest.Mock | null = null;
+let mockLocationRowInput: unknown;
 let mockLocationRow: { turnOn: jest.Mock; hide: jest.Mock } | null = null;
 let mockAskHome = false;
 const mockDeclineHome = jest.fn();
 jest.mock('../../src/hooks/useHomeQuestion', () => ({ useHomeQuestion: () => ({ ask: mockAskHome, decline: mockDeclineHome }) }));
-jest.mock('../../src/hooks/useLocationRow', () => ({ useLocationRow: () => ({ row: mockLocationRow, off: false }) }));
+jest.mock('../../src/hooks/useLocationRow', () => ({ useLocationRow: (input: unknown) => { mockLocationRowInput = input; return { row: mockLocationRow, off: false, ask: mockAskLocation }; } }));
 jest.mock('../../src/hooks/useNotificationRow', () => ({
   useNotificationRow: () => ({ row: mockNotificationRow, off: false }),
 }));
@@ -291,6 +293,27 @@ describe('TodayScreen UI — KAN-656 the notifications row', () => {
     expect(mockNotificationRow.decline).not.toHaveBeenCalled();
     fireEvent.press(screen.getByTestId('notification-row-dismiss'));
     expect(mockNotificationRow.decline).toHaveBeenCalledTimes(1);
+  });
+
+  it('asks with an empty list too (KAN-695)', () => {
+    mockNotificationRow = { accept: jest.fn(), decline: jest.fn() };
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [] };
+    render(<TodayScreen />);
+    expect(screen.getByLabelText('Add something')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('notification-row'));
+    expect(mockNotificationRow.accept).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('TodayScreen UI — KAN-695 location off with an empty list', () => {
+  afterEach(() => { mockAskLocation = null; });
+
+  it('hands the Lantern the way to turn location on', () => {
+    mockAskLocation = jest.fn();
+    mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [] };
+    render(<TodayScreen />);
+    expect(mockLocationRowInput).toMatchObject({ tasksLoading: false, hasPlaceTask: false });
+    expect(mockLanternProps[mockLanternProps.length - 1].onTurnOnLocation).toBe(mockAskLocation);
   });
 });
 
