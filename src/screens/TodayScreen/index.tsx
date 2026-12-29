@@ -292,7 +292,7 @@ export default function TodayScreen() {
 
   // KAN-641 — location is off, and an open task has a place.
   const hasPlaceTask = tasks.some(t => !t.done && t.kind !== 'birthday' && !!t.poi);
-  const { row: locationRow, off: locationOff } = useLocationRow({ uid, hasPlaceTask });
+  const { row: locationRow, off: locationOff, ask: askLocation } = useLocationRow({ uid, tasksLoading: isLoading, hasPlaceTask });
 
   // KAN-682 — something asked for a newer Brush. `nearby`: the search for places did.
   const { row: updateRow, hidden: updateRowHidden } = useUpdateRow();
@@ -976,6 +976,7 @@ export default function TodayScreen() {
             onCallPress={openFavouriteSheet}
             onPress={onLanternPress}
             onAskHome={canAskHome ? askHome : undefined}
+            onTurnOnLocation={(lanternNotice !== 'updateNeeded' && askLocation) || undefined}
             restStyle={captionStyle}
             collapsedStyle={collapsedStyle}
             collapsed={collapsed}

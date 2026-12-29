@@ -3,8 +3,8 @@
  * is ("While using the app", never more: KAN-231), and the one time it asks.
  *
  * Opening the app, or coming back to it, only checks. The question comes once,
- * after an explanation, when the first task with a place is saved. After that
- * only the user brings it back, from Today's quiet row or from Settings.
+ * after an explanation, when the first task with a place is saved. Otherwise
+ * only the user brings it up, from Today's quiet row, the Lantern or Settings.
  */
 
 import { useSyncExternalStore } from 'react';
@@ -138,18 +138,45 @@ async function turnOnPhoneLocation(): Promise<void> {
  * Never rejects, so a caller may let it run on.
  */
 export async function askLocationAfterTask(hasPlace: boolean): Promise<boolean> {
-  let neverAsked: boolean;
+  let toExplain: boolean;
   try {
     const permission = await readPermission();
     if (permission.granted) { return access.allowed === true; }
-    neverAsked = permission.status === Location.PermissionStatus.UNDETERMINED && permission.canAskAgain;
+    toExplain = needsExplaining(permission);
   } catch (err) {
     reportHandledError('[locationAccess] check after a task failed', err);
     // Not known now, so nothing is promised.
     return false;
   }
-  if (!hasPlace || !neverAsked || access.asking || explained || readPrompt(EXPLAINED_KEY, false)) { return false; }
+  if (!hasPlace || !toExplain || access.asking) { return false; }
+  return explainThenAsk();
+}
 
+/**
+ * KAN-695 — the user tapped the Lantern's "Turn on location": the explanation
+ * first if this phone never had it, else straight to turning it on.
+ */
+export async function askLocationFromLantern(): Promise<void> {
+  if (access.asking) { return; }
+  let toExplain = false;
+  try {
+    toExplain = needsExplaining(await readPermission());
+  } catch (err) {
+    // Turning it on asks the phone again.
+    reportHandledError('[locationAccess] check from the Lantern failed', err);
+  }
+  if (access.asking) { return; }
+  await (toExplain ? explainThenAsk() : turnOnLocation());
+}
+
+/** The phone never asked, and neither did we. */
+function needsExplaining(permission: Location.LocationPermissionResponse): boolean {
+  return permission.status === Location.PermissionStatus.UNDETERMINED && permission.canAskAgain
+    && !explained && !readPrompt(EXPLAINED_KEY, false);
+}
+
+/** Our explanation, then the phone's question. */
+async function explainThenAsk(): Promise<boolean> {
   update({ asking: true });
   const allowed = await new Promise<boolean>(resolve => {
     showDialog({

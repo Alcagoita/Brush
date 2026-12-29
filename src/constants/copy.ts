@@ -778,6 +778,9 @@ const en = {
     lookingAround: 'Looking around…',
     /** The fix never arrived (past the ceiling). First-person, no claimed cause. */
     cantFindYou: "Can't find you",
+    /** KAN-695 — the pill under it while location is off and no quiet row says so. */
+    turnOnLocation: 'Turn on location',
+    turnOnLocationA11y: "Can't find you. Turn on location.",
     /**
      * KAN-349 — the two lines the Lantern zone flexes to hold. Never name a
      * source, a server, an API or a list: the user's model is the app, not our
@@ -2440,6 +2443,8 @@ const ptPT: typeof en = {
     whereIsHomeA11y: 'Diz-me onde é casa',
     lookingAround: 'À procura…',
     cantFindYou: 'Não te encontro',
+    turnOnLocation: 'Ligar a localização',
+    turnOnLocationA11y: 'Não te encontro. Ligar a localização.',
     buildingArea: 'Ainda estou a conhecer esta zona — em breve sei mais.',
     nearestOnly: 'Ainda estou a conhecer esta zona. Para já só tenho os 20 sítios de cada tipo mais próximos.',
     townReady: 'Já conheço esta zona.',
