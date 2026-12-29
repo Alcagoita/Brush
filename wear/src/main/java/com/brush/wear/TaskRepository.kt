@@ -48,6 +48,7 @@ object TaskRepository {
      * Optimistically mark a task done before the phone confirms via DataClient.
      * Starts a 5-second timer; if no authoritative sync arrives, sets pendingSync=true.
      */
+    @Synchronized
     fun markDoneOptimistic(taskId: String) {
         pendingTaskIds.add(taskId)
         _tasks.update { tasks ->
@@ -71,7 +72,14 @@ object TaskRepository {
         val startedAt = ++revision
         read { json ->
             synchronized(this) {
-                if (revision == startedAt) updateFromJson(json ?: "[]")
+                if (revision == startedAt) {
+                    // A stored read is not an acknowledgement from the phone.
+                    val stored = parseTasks(json ?: "[]")
+                    _tasks.update { current ->
+                        val pending = current.filter { it.id in pendingTaskIds }.associateBy { it.id }
+                        stored.map { pending[it.id] ?: it }
+                    }
+                }
             }
         }
     }
@@ -83,6 +91,12 @@ object TaskRepository {
     @Synchronized
     fun updateFromJson(json: String) {
         revision++
+        val list = parseTasks(json)
+        pendingTaskIds.clear()
+        _tasks.value = list
+    }
+
+    private fun parseTasks(json: String): List<WatchTask> {
         val list = mutableListOf<WatchTask>()
         runCatching {
             val arr = JSONArray(json)
@@ -100,7 +114,6 @@ object TaskRepository {
         }.onFailure { e ->
             android.util.Log.e("TaskRepository", "Failed to parse task JSON: ${e.message}")
         }
-        pendingTaskIds.clear()
-        _tasks.value = list
+        return list
     }
 }

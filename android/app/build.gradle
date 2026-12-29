@@ -138,7 +138,7 @@ android {
     defaultConfig {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        // Uploads to Google Play, counted: add one for every upload (KAN-693).
+        // One Play sequence with wear/build.gradle. Each upload takes one above both codes.
         versionCode 3
         versionName packageJson.version
         manifestPlaceholders.appLabel = "@string/app_name"

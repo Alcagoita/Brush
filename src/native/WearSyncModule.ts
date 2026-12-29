@@ -2,7 +2,7 @@ import { NativeModules, Platform } from 'react-native';
 import { reportHandledError } from '../services/crashlytics';
 
 export interface WearSyncModuleInterface {
-  syncTasks(tasksJson: string): void;
+  syncTasks(tasksJson: string): Promise<boolean>;
 }
 
 const { WearSyncModule } = NativeModules;

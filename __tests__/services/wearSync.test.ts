@@ -46,12 +46,17 @@ function makeTask(overrides: Partial<Task> = {}): Task {
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
 describe('syncTasksToWatch', () => {
-  beforeEach(() => {
-    setWatchOwner('one');
-    jest.clearAllMocks();
+  beforeEach(async () => {
+    jest.useFakeTimers();
+    mockSyncTasks.mockReset().mockResolvedValue(true);
     // Reset to Android before each test.
     Object.defineProperty(Platform, 'OS', { value: 'android', writable: true });
+    setWatchOwner('one');
+    await Promise.resolve();
+    jest.clearAllMocks();
   });
+
+  afterEach(() => jest.useRealTimers());
 
   it('clears on sign-out and ignores late changes from the outgoing Today screen', () => {
     setWatchOwner(null);
@@ -59,13 +64,58 @@ describe('syncTasksToWatch', () => {
     expect(mockSyncTasks.mock.calls).toEqual([['[]']]);
   });
 
-  it('only publishes the new account after an account switch', () => {
+  it('only publishes the new account after an account switch', async () => {
     setWatchOwner('two');
     syncTasksToWatch([makeTask()], 'one');
     syncTasksToWatch([makeTask({ id: 'new' })], 'two');
+    await Promise.resolve();
     expect(mockSyncTasks).toHaveBeenCalledTimes(2);
     expect(mockSyncTasks).toHaveBeenNthCalledWith(1, '[]');
     expect(JSON.parse(mockSyncTasks.mock.calls[1][0])[0].id).toBe('new');
+  });
+
+  it('backs off after failed clears and stops retrying after success', async () => {
+    mockSyncTasks.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('bridge'));
+    setWatchOwner(null);
+    await jest.advanceTimersByTimeAsync(2_999);
+    expect(mockSyncTasks).toHaveBeenCalledTimes(2);
+    await jest.advanceTimersByTimeAsync(1_000_000);
+    setWatchOwner(null);
+    expect(mockSyncTasks.mock.calls).toEqual([['[]'], ['[]'], ['[]']]);
+  });
+
+  it('retries a failed clear on another signed-out callback', async () => {
+    mockSyncTasks.mockResolvedValueOnce(false);
+    setWatchOwner(null);
+    await Promise.resolve();
+    setWatchOwner(null);
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(mockSyncTasks.mock.calls).toEqual([['[]'], ['[]']]);
+  });
+
+  it('queues the new list behind a retry and never clears it afterwards', async () => {
+    let finish!: (ok: boolean) => void;
+    mockSyncTasks.mockResolvedValueOnce(false)
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    setWatchOwner(null);
+    await jest.advanceTimersByTimeAsync(1_000);
+    setWatchOwner('two');
+    syncTasksToWatch([makeTask({ id: 'new' })], 'two');
+    syncTasksToWatch([makeTask()], 'one');
+    expect(mockSyncTasks.mock.calls).toEqual([['[]'], ['[]']]);
+    finish(true);
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(mockSyncTasks).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(mockSyncTasks.mock.calls[2][0])[0].id).toBe('new');
+  });
+
+  it('discards the outgoing queued list before clearing an in-flight publish', async () => {
+    syncTasksToWatch([makeTask()], 'one');
+    syncTasksToWatch([makeTask({ id: 'stale' })], 'one');
+    setWatchOwner(null);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(mockSyncTasks).toHaveBeenCalledTimes(2);
+    expect(mockSyncTasks).toHaveBeenLastCalledWith('[]');
   });
 
   it('calls syncTasks with JSON of undone tasks', () => {

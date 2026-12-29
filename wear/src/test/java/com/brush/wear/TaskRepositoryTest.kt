@@ -82,6 +82,36 @@ class TaskRepositoryTest {
         assertTrue(TaskRepository.tasks.value.isEmpty())
     }
 
+    @Test
+    fun `a cached read keeps an earlier brush and its pending flag until live sync`() =
+        testScope.runTest {
+            val cached = taskJson("t1", false)
+            TaskRepository.updateFromJson(cached)
+            TaskRepository.markDoneOptimistic("t1")
+            advanceTimeBy(5_001)
+            TaskRepository.restoreStoredTasks { restore -> restore(cached) }
+            val task = TaskRepository.tasks.value.single()
+            assertTrue(task.done)
+            assertTrue(task.pendingSync)
+            TaskRepository.updateFromJson("[]")
+            assertTrue(TaskRepository.tasks.value.isEmpty())
+        }
+
+    @Test
+    fun `a brush during the stored read still reaches its pending timeout`() =
+        testScope.runTest {
+            val cached = taskJson("t1", false)
+            TaskRepository.updateFromJson(cached)
+            TaskRepository.restoreStoredTasks { restore ->
+                TaskRepository.markDoneOptimistic("t1")
+                restore(cached)
+            }
+            assertTrue(TaskRepository.tasks.value.single().done)
+            assertFalse(TaskRepository.tasks.value.single().pendingSync)
+            advanceTimeBy(5_001)
+            assertTrue(TaskRepository.tasks.value.single().pendingSync)
+        }
+
     // ── 1. Happy path ─────────────────────────────────────────────────────────────
     // Tap mark-done → DataClient sync arrives before the 5s timeout → reconciled.
 
