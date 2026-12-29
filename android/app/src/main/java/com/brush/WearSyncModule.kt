@@ -12,6 +12,7 @@
 
 package com.brush
 
+import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
@@ -24,10 +25,8 @@ class WearSyncModule(private val reactContext: ReactApplicationContext) :
     override fun getName() = "WearSyncModule"
 
     @ReactMethod
-    fun syncTasks(tasksJson: String) {
-        // Wrap entirely — the Wearable API is best-effort. If no watch is paired,
-        // or if Play Services Wearable isn't initialised, we log and move on.
-        // The phone app must never crash because the watch is absent.
+    fun syncTasks(tasksJson: String, promise: Promise) {
+        // A successful put persists locally even when the watch is offline.
         try {
             val putDataReq = PutDataMapRequest.create("/brush/tasks").apply {
                 dataMap.putString("tasks", tasksJson)
@@ -35,11 +34,11 @@ class WearSyncModule(private val reactContext: ReactApplicationContext) :
             }.asPutDataRequest().setUrgent()
 
             Wearable.getDataClient(reactContext).putDataItem(putDataReq)
-                .addOnFailureListener { e ->
-                    android.util.Log.d("WearSyncModule", "No watch available: ${e.message}")
-                }
-        } catch (e: Exception) {
-            android.util.Log.d("WearSyncModule", "Wearable API unavailable: ${e.message}")
+                .addOnSuccessListener { promise.resolve(true) }
+                .addOnFailureListener { promise.resolve(false) }
+                .addOnCanceledListener { promise.resolve(false) }
+        } catch (_: Exception) {
+            promise.resolve(false)
         }
     }
 }

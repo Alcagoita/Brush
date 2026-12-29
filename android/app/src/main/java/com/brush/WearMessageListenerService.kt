@@ -7,14 +7,6 @@
  *   2. Gets the current user's UID from FirebaseAuth.
  *   3. Updates users/{uid}/tasks/{taskId} in Firestore directly (no RN bridge
  *      needed — the Firebase Android SDK is already initialised by RNFBApp).
- *
- * The existing Firestore subscription in useTodayScreen (JS) picks up the
- * change automatically and calls syncTasksToWatch(), which pushes the updated
- * list back to the watch via DataClient.
- *
- * Note: point awarding on watch-side mark-done is not implemented here — the
- * JS subscription in useTodayScreen handles that for phone-initiated toggles.
- * A future ticket can extend this service to fire the award.
  */
 
 package com.brush
@@ -41,8 +33,8 @@ class WearMessageListenerService : WearableListenerService() {
 
     private fun handleMarkDone(data: ByteArray) {
         val taskId = String(data, Charsets.UTF_8).trim()
-        if (taskId.isEmpty()) {
-            Log.w(TAG, "mark-done received empty taskId — ignoring")
+        if (taskId.isEmpty() || taskId.contains('/')) {
+            Log.w(TAG, "mark-done received invalid taskId — ignoring")
             return
         }
 

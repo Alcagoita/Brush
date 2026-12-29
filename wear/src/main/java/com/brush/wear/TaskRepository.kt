@@ -19,6 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 
 private const val PENDING_SYNC_TIMEOUT_MS = 5_000L
@@ -47,16 +48,37 @@ object TaskRepository {
      * Optimistically mark a task done before the phone confirms via DataClient.
      * Starts a 5-second timer; if no authoritative sync arrives, sets pendingSync=true.
      */
+    @Synchronized
     fun markDoneOptimistic(taskId: String) {
         pendingTaskIds.add(taskId)
-        _tasks.value = _tasks.value.map {
-            if (it.id == taskId) it.copy(done = true) else it
+        _tasks.update { tasks ->
+            tasks.map { if (it.id == taskId) it.copy(done = true) else it }
         }
         scope.launch {
             delay(PENDING_SYNC_TIMEOUT_MS)
             if (taskId in pendingTaskIds) {
-                _tasks.value = _tasks.value.map {
-                    if (it.id == taskId) it.copy(pendingSync = true) else it
+                _tasks.update { tasks ->
+                    tasks.map { if (it.id == taskId) it.copy(pendingSync = true) else it }
+                }
+            }
+        }
+    }
+
+    // A live update (including sign-out) wins over an older read still in flight.
+    private var revision = 0L
+
+    @Synchronized
+    fun restoreStoredTasks(read: ((String?) -> Unit) -> Unit) {
+        val startedAt = ++revision
+        read { json ->
+            synchronized(this) {
+                if (revision == startedAt) {
+                    // A stored read is not an acknowledgement from the phone.
+                    val stored = parseTasks(json ?: "[]")
+                    _tasks.update { current ->
+                        val pending = current.filter { it.id in pendingTaskIds }.associateBy { it.id }
+                        stored.map { pending[it.id] ?: it }
+                    }
                 }
             }
         }
@@ -66,7 +88,15 @@ object TaskRepository {
      * Replace the task list with authoritative data from the phone.
      * Clears all pending entries — DataClient sync is the reconciliation point.
      */
+    @Synchronized
     fun updateFromJson(json: String) {
+        revision++
+        val list = parseTasks(json)
+        pendingTaskIds.clear()
+        _tasks.value = list
+    }
+
+    private fun parseTasks(json: String): List<WatchTask> {
         val list = mutableListOf<WatchTask>()
         runCatching {
             val arr = JSONArray(json)
@@ -84,7 +114,6 @@ object TaskRepository {
         }.onFailure { e ->
             android.util.Log.e("TaskRepository", "Failed to parse task JSON: ${e.message}")
         }
-        pendingTaskIds.clear()
-        _tasks.value = list
+        return list
     }
 }

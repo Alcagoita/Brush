@@ -12,7 +12,12 @@
 
 package com.brush.wear
 
+import android.net.Uri
 import android.os.Bundle
+import android.util.Log
+import com.google.android.gms.wearable.DataClient
+import com.google.android.gms.wearable.DataMapItem
+import com.google.android.gms.wearable.Wearable
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.brush.wear.ui.TaskListScreen
@@ -21,6 +26,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // DataClient holds the last phone list locally, even while disconnected.
+        TaskRepository.restoreStoredTasks { restore ->
+            val uri = Uri.parse("wear://*${WearDataListenerService.PATH_TASKS}")
+            Wearable.getDataClient(this).getDataItems(uri, DataClient.FILTER_LITERAL)
+                .addOnSuccessListener { items ->
+                    try {
+                        val latest = items.map { DataMapItem.fromDataItem(it).dataMap }
+                            .maxByOrNull { it.getLong("updatedAt") }
+                        restore(latest?.getString("tasks"))
+                    } finally {
+                        items.release()
+                    }
+                }
+                .addOnFailureListener { Log.w("BrushWear", "Could not read stored tasks", it) }
+        }
         setContent {
             TaskListScreen()
         }

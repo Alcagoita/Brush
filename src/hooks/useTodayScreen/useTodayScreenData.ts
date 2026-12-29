@@ -471,8 +471,8 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
 
   useEffect(() => {
     if (DEBUG_DISABLE_BACKGROUND) { return; }
-    syncTasksToWatch(tasks);
-  }, [tasks]);
+    syncTasksToWatch(tasks, uid);
+  }, [tasks, uid]);
 
   return {
     tasks,

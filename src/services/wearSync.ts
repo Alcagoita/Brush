@@ -3,7 +3,7 @@
  *
  * Syncs the current task list to the Wear OS companion app via the
  * WearSyncModule DataClient wrapper. Called from useTodayScreen whenever
- * the task subscription emits a new list.
+ * the displayed tasks change.
  *
  * Only transmits incomplete tasks — the watch shows undone items only.
  * Payload is kept minimal (id, title, category, done) to stay within the
@@ -24,12 +24,62 @@ export interface WatchTask {
   done:     boolean;
 }
 
-export function syncTasksToWatch(tasks: Task[]): void {
-  if (Platform.OS !== 'android' || !WearSyncModule) { return; }
+let owner: string | null | undefined;
 
+let clearPending = false;
+let latestList: string | undefined;
+let writing = false;
+let retry: ReturnType<typeof setTimeout> | undefined;
+let retryDelay = 1_000;
+
+export function setWatchOwner(uid: string | null): void {
+  if (owner !== uid) {
+    clearPending = clearPending || uid === null || owner != null;
+    owner = uid;
+    latestList = undefined;
+  }
+  if (clearPending) { flush(); }
+}
+
+export function syncTasksToWatch(tasks: Task[], uid: string | undefined): void {
+  // Today can still render the outgoing account during the sign-out animation.
+  if (!uid || uid !== owner || Platform.OS !== 'android' || !WearSyncModule) { return; }
   const payload: WatchTask[] = tasks
     .filter(t => !t.done)
     .map(t => ({ id: t.id, title: t.title, category: t.category, done: t.done }));
 
-  WearSyncModule.syncTasks(JSON.stringify(payload));
+  latestList = JSON.stringify(payload);
+  flush();
+}
+
+// One write at a time: an old list cannot finish after sign-out, and a delayed
+// clear cannot finish after the next account's list. Only keep the newest list.
+async function flush(): Promise<void> {
+  if (writing || Platform.OS !== 'android' || !WearSyncModule) { return; }
+  clearTimeout(retry);
+  writing = true;
+  try {
+    while (clearPending || latestList !== undefined) {
+      const clearing = clearPending;
+      const json = clearing ? '[]' : latestList!;
+      if (!clearing) { latestList = undefined; }
+      let saved = false;
+      try {
+        saved = await WearSyncModule.syncTasks(json);
+      } catch {
+        // The native bridge can reject before Play services handles the write.
+      }
+      if (clearing) {
+        if (!saved) {
+          retry = setTimeout(flush, retryDelay);
+          retryDelay = Math.min(retryDelay * 2, 300_000);
+          return;
+        }
+        clearPending = false;
+        retryDelay = 1_000;
+      }
+    }
+  } finally {
+    writing = false;
+  }
 }
