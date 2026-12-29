@@ -159,16 +159,15 @@ DEFUNCT_BANK_NAMES = {
     'banco popular': 'Santander (2018)', 'deutsche bank': 'ABANCA (2018)',
 }
 
-_BRAND_DICTIONARY = None
+_BRAND_DICTIONARIES = {}
 
 
-def brand_of(name, poi_type):
+def brand_of(name, poi_type, country):
     """The canonical brand classify_and_load would put on the row, if any.
     Loaded lazily so the tests that never touch a brand pay nothing."""
-    global _BRAND_DICTIONARY
-    if _BRAND_DICTIONARY is None:
-        _BRAND_DICTIONARY = load_brand_dictionary('PT')
-    return find_brand(name, [poi_type], _BRAND_DICTIONARY)
+    if country not in _BRAND_DICTIONARIES:
+        _BRAND_DICTIONARIES[country] = load_brand_dictionary(country)
+    return find_brand(name, [poi_type], _BRAND_DICTIONARIES[country])
 
 
 def defunct_bank(dedupe_name):
@@ -476,7 +475,7 @@ def best_counterpart(record, poi_type, grid):
     return best
 
 
-def classify_record(record, poi_type, grid, coordinate_owners, twins):
+def classify_record(record, poi_type, grid, coordinate_owners, twins, country='PT'):
     """(bucket, reason, counterpart) for one archive row of one type.
 
     A match is a match, whatever else is odd about the row: the row is
@@ -498,13 +497,13 @@ def classify_record(record, poi_type, grid, coordinate_owners, twins):
     # "Novo Banco, Almeirim" is not "the locality" — so the two name rules
     # below defer to the brand dictionary, exactly as classify_and_load does.
     financial = poi_type in FINANCIAL_FAMILY
-    brand = brand_of(record['name'], poi_type) if financial else None
+    brand = brand_of(record['name'], poi_type, country) if financial else None
     if not brand and toponym_only(record['dedupe_name'], record['locality']):
         return 'suspect', 'name is the locality', counterpart
     if not brand and not has_name_signal(record['dedupe_name']) \
             and not names_its_town(record['dedupe_name'], record['locality']):
         return 'suspect', 'no name signal (only type words)', counterpart
-    defunct = defunct_bank(record['dedupe_name']) if financial else None
+    defunct = defunct_bank(record['dedupe_name']) if financial and country == 'PT' else None
     if defunct:
         return 'suspect', f'defunct brand name: {defunct}', counterpart
     owners = coordinate_owners.get((record['lat'], record['lng']), ())
@@ -540,7 +539,7 @@ def archive_twins(records):
     return twins
 
 
-def inventory(rows_by_type, grid, coordinate_owners, candidate_types):
+def inventory(rows_by_type, grid, coordinate_owners, candidate_types, country='PT'):
     """{type: {bucket: [(record, reason, counterpart), ...]}}, rows in id order."""
     result = {}
     for poi_type in candidate_types:
@@ -548,7 +547,8 @@ def inventory(rows_by_type, grid, coordinate_owners, candidate_types):
         twins = archive_twins(records)
         buckets = {bucket: [] for bucket in BUCKETS}
         for record in records:
-            bucket, reason, counterpart = classify_record(record, poi_type, grid, coordinate_owners, twins)
+            bucket, reason, counterpart = classify_record(
+                record, poi_type, grid, coordinate_owners, twins, country)
             buckets[bucket].append((record, reason, counterpart))
         result[poi_type] = buckets
     return result
@@ -715,7 +715,7 @@ def run(args):
     served_counts = Counter(place['type'] for place in served + curated)
 
     print('[preflight] classifying', file=sys.stderr)
-    result = inventory(rows_by_type, grid, coordinate_owners, candidate_types)
+    result = inventory(rows_by_type, grid, coordinate_owners, candidate_types, args.country)
     samples = {poi_type: {bucket: sample(result[poi_type][bucket], args.sample_size, args.seed)
                           for bucket in BUCKETS} for poi_type in candidate_types}
 

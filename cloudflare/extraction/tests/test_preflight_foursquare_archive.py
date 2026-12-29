@@ -114,6 +114,14 @@ class ClassifyRecordTest(unittest.TestCase):
         # Without a brand the rules apply as for any other type.
         self.assertEqual(classify(archive('Banco'), [], 'bank')[1], 'no name signal (only type words)')
 
+    def test_a_retired_portuguese_bank_means_nothing_in_another_country(self):
+        row = archive('Banif Maia')
+        base = preflight.grid_index([])
+        self.assertEqual(preflight.classify_record(row, 'bank', base, {}, {}, 'PT')[0], 'suspect')
+        self.assertEqual(preflight.classify_record(row, 'bank', base, {}, {}, 'GB')[0], 'unique')
+        self.assertIsNone(preflight.brand_of('Barclays', 'bank', 'GB'))
+        self.assertEqual(preflight.brand_of('Barclays', 'bank', 'PT'), 'Bankinter')
+
     def test_a_defunct_bank_name_is_suspect(self):
         bucket, reason, _ = classify(archive('Banif Paços de Ferreira'), [], 'bank')
         self.assertEqual(bucket, 'suspect')

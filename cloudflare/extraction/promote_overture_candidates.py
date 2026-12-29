@@ -41,7 +41,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from analyse_poi_candidates import paged, query, reachable_types
 from classify_and_load import (
     MAX_STATEMENT_BYTES, brand_form_matches, build_alias_index, byte_len, encode_geohash, find_brand,
-    financial_service_classification, load_brand_dictionary, with_rebrands,
+    chain_place_name, financial_service_classification, load_brand_dictionary, with_rebrands,
     load_financial_service_name_rules, load_keyword_dictionary,
     match_keyword_subtypes, normalize_text, replaces_generic_store, sql_escape,
     types_from_name,
@@ -927,14 +927,16 @@ def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
 
 def poi_values(row, poi_type, brand_dictionary, refreshed):
     brand_dictionary = with_rebrands(brand_dictionary, row.get('country_code'))
-    name = row['name']
+    name = chain_place_name(row['name'], poi_type == 'laundry')
+    # The source's other spellings carry what was just taken off.
+    renamed = name != row['name']
     open_min, close_min = hours_for_poi_type(poi_type)
     confidence = row.get('confidence')
     return (
         f"({sql_escape(row['overture_id'])},{sql_escape(name)},"
-        f"{sql_escape(row.get('name_local'))},"
-        f"{sql_escape(row.get('name_local_lang'))},"
-        f"{sql_escape(row.get('names_json'))},{sql_escape(row.get('country_code'))},"
+        f"{sql_escape(None if renamed else row.get('name_local'))},"
+        f"{sql_escape(None if renamed else row.get('name_local_lang'))},"
+        f"{sql_escape(None if renamed else row.get('names_json'))},{sql_escape(row.get('country_code'))},"
         f"{sql_escape(normalize_text(name) or name.strip().lower())},"
         f"{row['lat']},{row['lng']},"
         f"{sql_escape(encode_geohash(row['lat'], row['lng']))},"

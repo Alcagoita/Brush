@@ -13,6 +13,8 @@ Written by `cloudflare/migrations/0148_kan553_portuguese_rebrands.sql`, **not ap
 - Nothing is deleted.
 - Wash.ME (owner): every branch is named just `Wash.ME` and has that brand,
   whatever the source added (`Wash.ME - Lidl`); two within 50 m become one.
+  New imports and refreshes apply the same name to a laundry spelled `Wash.ME`
+  or named just `Wash Me`; any other "Wash Me ..." name is left as it is.
 
 ## Counts
 

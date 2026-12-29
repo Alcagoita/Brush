@@ -47,7 +47,9 @@ import sys
 EXTRACTION_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, EXTRACTION_DIR)
 
-from classify_and_load import MAX_STATEMENT_BYTES, byte_len, encode_geohash, normalize_text, sql_escape  # noqa: E402
+from classify_and_load import (  # noqa: E402
+    MAX_STATEMENT_BYTES, byte_len, chain_place_name, encode_geohash, normalize_text, sql_escape,
+)
 from mall_footprints import mall_at  # noqa: E402
 
 D1_ID_BATCH = 150
@@ -153,6 +155,8 @@ def repending_statements(ids, release):
 # whose name or coordinates moved. A row with a recorded source keeps its
 # name; one without still takes whatever the source offers, so a future
 # release that does start carrying variants is not locked out.
+LAUNDRY_CATEGORIES = ('laundry_services', 'laundromat')
+
 SERVED_REFRESH_PREFIX = (
     'UPDATE overture_poi SET name = v.name, '
     'name_local = CASE WHEN overture_poi.name_local_source IS NOT NULL '
@@ -172,13 +176,14 @@ SERVED_REFRESH_SUFFIX = ')) AS v WHERE overture_poi.overture_id = v.overture_id;
 
 
 def served_refresh_value(row, refreshed):
-    name = row['name']
+    name = chain_place_name(row['name'], row.get('category') in LAUNDRY_CATEGORIES)
+    renamed = name != row['name']
     confidence = row.get('confidence')
     return (
         f"({sql_escape(row['overture_id'])},{sql_escape(name)},"
-        f"{sql_escape(row.get('name_local'))},"
-        f"{sql_escape(row.get('name_local_lang'))},"
-        f"{sql_escape(row.get('names_json'))},{sql_escape(row.get('country_code'))},"
+        f"{sql_escape(None if renamed else row.get('name_local'))},"
+        f"{sql_escape(None if renamed else row.get('name_local_lang'))},"
+        f"{sql_escape(None if renamed else row.get('names_json'))},{sql_escape(row.get('country_code'))},"
         f"{sql_escape(normalize_text(name) or name.strip().lower())},"
         f"{row['lat']},{row['lng']},{sql_escape(encode_geohash(row['lat'], row['lng']))},"
         f"{sql_escape(row.get('address'))},{sql_escape(row.get('category'))},"

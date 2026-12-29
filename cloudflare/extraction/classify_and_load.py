@@ -398,6 +398,15 @@ def brand_form_matches(normalized_brand, normalized_name, raw_name, canonical_na
     return normalized_name == normalized_brand or normalized_name.startswith(normalized_brand + ' ')
 
 
+def chain_place_name(name, is_laundry):
+    """Owner (2026-12-29): a Wash.ME laundry is named just "Wash.ME", whatever
+    the source appends ("Wash.ME - Lidl"). Only the chain's own dotted
+    spelling or the bare name, so another "Wash Me Laundrette" keeps its own."""
+    if is_laundry and (re.search(r'(?i)\bwash\.me\b', name) or normalize_text(name) == 'wash me'):
+        return 'Wash.ME'
+    return name
+
+
 def find_brand(name, ranked_types, brand_dictionary):
     """First brand match, in the same priority order as primary_poi_type
     (ranked_types), then by the brand list's own declared order."""

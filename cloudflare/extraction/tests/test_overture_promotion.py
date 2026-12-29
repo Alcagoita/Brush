@@ -683,5 +683,29 @@ class BackfillTest(unittest.TestCase):
         self.assertNotIn('DELETE FROM overture_poi_type', sql)
 
 
+class ChainPlaceNameTest(DecideBase):
+    """KAN-553: a Wash.ME laundry is named just that, on rows no correction
+    has ever seen."""
+
+    def value(self, name, poi_type='laundry'):
+        row = _row(name, 'laundry_services', overture_id='gers-new', country_code='ES',
+                   name_local=name, names_json='{"es": "x"}')
+        return self.promote.poi_values(row, poi_type, self.brands, '2026-12-29')
+
+    def test_the_host_site_is_taken_off_a_new_branch(self):
+        value = self.value('Wash.ME - Lidl')
+        self.assertIn("('gers-new','Wash.ME',NULL,NULL,NULL,'ES','wash me',", value)
+        self.assertIn(",'laundry','Wash.ME',", value)
+
+    def test_the_bare_spelling_takes_the_chain_name(self):
+        self.assertIn("('gers-new','Wash.ME',", self.value('Wash Me'))
+
+    def test_another_laundry_that_says_wash_me_keeps_its_name(self):
+        self.assertIn("('gers-new','Wash Me Laundrette',", self.value('Wash Me Laundrette'))
+
+    def test_only_laundries_are_renamed(self):
+        self.assertIn("('gers-new','Wash.me Detailing',", self.value('Wash.me Detailing', 'car_wash'))
+
+
 if __name__ == '__main__':
     unittest.main()

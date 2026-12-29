@@ -84,6 +84,13 @@ class StatementBoundsTest(unittest.TestCase):
         self.assertTrue(all(len(s.encode()) <= refresh.MAX_STATEMENT_BYTES for s in statements))
         self.assertIn('WHERE overture_poi.overture_id = v.overture_id', statements[0])
 
+    def test_a_refresh_does_not_put_the_suffix_back_on_a_wash_me(self):
+        changed = {**row('w', 'Wash.ME - Lidl', category='laundry_services'), 'name_local': 'Wash.ME - Lidl'}
+        value = refresh.served_refresh_value(changed, '2026-12-29')
+        self.assertIn("('w','Wash.ME',NULL,NULL,", value)
+        self.assertIn("'wash me',", value)
+        self.assertNotIn('Lidl', value)
+
 
 class ApplyTest(unittest.TestCase):
     """The whole refresh over the committed schema in sqlite."""
