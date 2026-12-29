@@ -1,5 +1,45 @@
 {
-  "_note": "Brands that changed name, per type: the retired name -> the brand it trades as now. Import-side only: load_brand_dictionary (extraction/classify_and_load.py) folds each retired name into its successor, so a row named after the old brand gets the new brand. The app's brandDictionary.json is not touched; a retired name has no use there. Owner: Jumbo is Auchan (2026-10-05), Minipreço is Auchan / My Auchan (2026-11-30).",
-  "supermarket": { "Jumbo": "Auchan", "Minipreço": "Auchan" },
-  "gas": { "Jumbo": "Auchan" }
+  "_note": "Brands that changed name, per country, then per type: the retired name -> the brand it trades as now. A rename is local: it applies only to rows of that country (Jumbo is still Jumbo in the Netherlands). Read by the import (with_rebrands, extraction/classify_and_load.py) and by the Worker for a community place. The app's brandDictionary.json holds none of these names. Owner: Jumbo is Auchan (2026-10-05), Minipreço is Auchan / My Auchan (2026-11-30), every Cepsa in Portugal is Moeve (2026-12-29).",
+  "PT": {
+    "supermarket": {
+      "Jumbo": "Auchan",
+      "Minipreço": "Auchan",
+      "Minipreco": "Auchan",
+      "Pão de Açúcar": "Auchan",
+      "Feira Nova": "Pingo Doce"
+    },
+    "gas": {
+      "Jumbo": "Auchan",
+      "Cepsa": "Moeve"
+    },
+    "store": {
+      "AKI": "Leroy Merlin",
+      "TMN": "MEO",
+      "MediaMarkt": "Darty",
+      "Media Markt": "Darty"
+    },
+    "bank": {
+      "BES": "Novo Banco",
+      "Banco BES": "Novo Banco",
+      "Banco Espírito Santo": "Novo Banco",
+      "Banco Espirito Santo": "Novo Banco",
+      "Banif": "Santander",
+      "Banco Banif": "Santander",
+      "Barclays": "Bankinter",
+      "Finibanco": "Montepio",
+      "Banco Finibanco": "Montepio",
+      "NovaGalicia": "ABANCA",
+      "BPN": "ABANCA",
+      "Banco BPN": "ABANCA",
+      "Banco Português de Negócios": "ABANCA",
+      "Banco Portugues de Negocios": "ABANCA",
+      "EuroBic": "ABANCA",
+      "Euro Bic": "ABANCA",
+      "Banco BIC": "ABANCA",
+      "BancoBIC": "ABANCA",
+      "BIC": "ABANCA",
+      "SabadellAtlántico": "Sabadell",
+      "SabadellAtlantico": "Sabadell"
+    }
+  }
 }

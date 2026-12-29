@@ -73,11 +73,11 @@ class CasaSelectionTest(unittest.TestCase):
         handle = tempfile.NamedTemporaryFile('w', suffix='.csv', delete=False, newline='')
         writer = csv.DictWriter(handle, fieldnames=(
             'overture_id', 'name', 'lat', 'lng', 'address', 'locality', 'category',
-            'basic_category', 'category_path', 'confidence', 'source_datasets'))
+            'basic_category', 'category_path', 'confidence', 'source_datasets', 'country_code'))
         writer.writeheader()
         for overture_id, name, category in rows:
             writer.writerow({'overture_id': overture_id, 'name': name, 'lat': 38.7, 'lng': -9.1,
-                             'category': category, 'confidence': 0.9})
+                             'category': category, 'confidence': 0.9, 'country_code': 'PT'})
         handle.close()
         self.addCleanup(os.unlink, handle.name)
         return handle.name
@@ -160,7 +160,7 @@ class FakeCandidateD1:
 def candidate(overture_id, name, category, source=SOURCE_KEY):
     return {'overture_id': overture_id, 'name': name, 'lat': 38.7, 'lng': -9.1, 'address': None,
             'category': category, 'category_path': None, 'confidence': 0.9, 'source_datasets': None,
-            'source': source}
+            'source': source, 'country_code': 'PT'}
 
 
 class RepromoteTest(unittest.TestCase):
@@ -217,11 +217,11 @@ class RepromoteTest(unittest.TestCase):
         archive = tempfile.NamedTemporaryFile('w', suffix='.csv', delete=False, newline='')
         writer = csv.DictWriter(archive, fieldnames=(
             'overture_id', 'name', 'lat', 'lng', 'address', 'locality', 'category',
-            'basic_category', 'category_path', 'confidence', 'source_datasets'))
+            'basic_category', 'category_path', 'confidence', 'source_datasets', 'country_code'))
         writer.writeheader()
         for overture_id, name, category in (('a', 'Minipreço Carvoeiro', 'shopping'), ('b', 'Charcutaria Central', 'shopping'),
                                             ('c', 'Zara Chiado', 'clothing_store'), ('h', 'Hotel Sol', 'hotel')):
-            writer.writerow({'overture_id': overture_id, 'name': name, 'lat': 38.7, 'lng': -9.1, 'category': category, 'confidence': 0.9})
+            writer.writerow({'overture_id': overture_id, 'name': name, 'lat': 38.7, 'lng': -9.1, 'category': category, 'confidence': 0.9, 'country_code': 'PT'})
         archive.close()
         backlog = tempfile.NamedTemporaryFile('w', suffix='.tsv', delete=False)
         backlog.write('status\treason\tcategory\tname\tlocality\toverture_id\n'

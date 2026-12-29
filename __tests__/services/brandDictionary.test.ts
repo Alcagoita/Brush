@@ -45,7 +45,6 @@ describe('brandDictionary', () => {
     expect(getCanonicalBrand('store', 'Worten')).toBe('Worten');
     expect(getCanonicalBrand('store', 'H & M')).toBe('H&M');
     expect(getCanonicalBrand('store', 'Loja MEO')).toBe('MEO');
-    expect(getCanonicalBrand('store', 'Media Markt')).toBe('Darty');
     expect(getCanonicalBrand('store', 'Kiwoko - Mundo Animal')).toBe('Kiwoko');
     expect(getCanonicalBrand('store', 'Normal')).toBe('Normal');
     expect(findBrandInText('store', 'Buy a cable at Worten')).toBe('Worten');
@@ -66,19 +65,26 @@ describe('brandDictionary', () => {
     expect(getCanonicalBrand('bank', 'CGD')).toBe('Caixa Geral de Depósitos');
     expect(findBrandInText('bank', 'Visit Caixa Geral de Depositos Alcobaça')).toBe('Caixa Geral de Depósitos');
     expect(getCanonicalBrand('bank', 'CaixaBank')).toBe('La Caixa');
-    expect(getCanonicalBrand('bank', 'BES')).toBe('Novo Banco');
     expect(findBrandInText('bank', 'Banco Montepio, Alcobaça')).toBe('Montepio');
     expect(findBrandInText('bank', 'Use Banco BIG near home')).toBe('Banco BiG');
-    expect(getCanonicalBrand('bank', 'SabadellAtlántico')).toBe('Sabadell');
     expect(findBrandInText('bank', 'Use BBVA near home')).toBe('BBVA');
-    expect(findBrandInText('bank', 'BANIF Batalha')).toBe('Santander');
     expect(findBrandInText('bank', 'Unicaja Banco (EspañaDuero)')).toBe('Unicaja');
     expect(getCanonicalBrand('bank', 'BPCE')).toBe('Banque Populaire');
-    expect(findBrandInText('bank', 'BPN Tomar')).toBe('ABANCA');
-    expect(findBrandInText('bank', 'BancoBIC Alhos Vedros')).toBe('ABANCA');
     expect(findBrandInText('bank', 'Caixa Credito Agricula')).toBe('Crédito Agrícola');
-    expect(findBrandInText('bank', 'Finibanco em Abrantes')).toBe('Montepio');
     expect(findRequiredBrandInText('Go to Solinca after work')).toEqual({ poiType: 'gym', brand: 'Solinca' });
+  });
+
+  it('holds no retired name: those live in the import and the Worker (KAN-553)', () => {
+    const app = require('../../src/constants/brandDictionary.json') as Record<string, { name: string; aliases: string[] }[]>;
+    const rebrands = require('../../cloudflare/src/brandRebrands.json') as Record<string, unknown>;
+    const plain = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const retired = new Set(Object.entries(rebrands)
+      .filter(([country]) => country !== '_note')
+      .flatMap(([, types]) => Object.values(types as Record<string, Record<string, string>>))
+      .flatMap(renames => Object.keys(renames))
+      .map(plain));
+    const held = Object.values(app).flat().flatMap(brand => [brand.name, ...brand.aliases]).filter(form => retired.has(plain(form)));
+    expect(held).toEqual([]);
   });
 
   it('matches required-brand tasks only with the Worker-provided canonical brand', () => {

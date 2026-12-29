@@ -86,7 +86,7 @@ class ClassifyDeduplicationTest(unittest.TestCase):
             self.assertEqual(database.execute("SELECT brand FROM curated_poi WHERE poi_id = 'manual-unlisted'").fetchone(), ('source value',))
 
     def test_brand_aliases_resolve_to_the_canonical_persisted_value(self):
-        dictionary = classify_and_load.load_brand_dictionary()
+        dictionary = classify_and_load.load_brand_dictionary('PT')
         self.assertEqual(
             classify_and_load.find_brand('CGD - Alcobaça', ['bank'], dictionary),
             'Caixa Geral de Depósitos',

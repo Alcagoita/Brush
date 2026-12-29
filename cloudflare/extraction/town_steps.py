@@ -142,7 +142,7 @@ def value(town, row, imported_at):
         sql_escape(imported_at), sql_escape(ACTOR), sql_escape(imported_at), sql_escape(ACTOR),
         sql_escape(ia.ORIGIN_SOURCE), sql_escape(row['id']), sql_escape(ia.ORIGIN_LICENCE),
         sql_escape(imported_at), sql_escape(f'town:{town.place_id}'),
-        sql_escape(ia.osm_brand(row['name'], row['types'][0])), sql_escape(town.country_code),
+        sql_escape(ia.osm_brand(row['name'], row['types'][0], town.country_code)), sql_escape(town.country_code),
         sql_escape(other_names(row.get('tags') or {})),
     )
     return '(' + ', '.join(fields) + ')'

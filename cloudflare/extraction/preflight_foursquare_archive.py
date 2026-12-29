@@ -167,7 +167,7 @@ def brand_of(name, poi_type):
     Loaded lazily so the tests that never touch a brand pay nothing."""
     global _BRAND_DICTIONARY
     if _BRAND_DICTIONARY is None:
-        _BRAND_DICTIONARY = load_brand_dictionary()
+        _BRAND_DICTIONARY = load_brand_dictionary('PT')
     return find_brand(name, [poi_type], _BRAND_DICTIONARY)
 
 
