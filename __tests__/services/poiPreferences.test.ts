@@ -69,7 +69,6 @@ jest.mock('@notifee/react-native', () => ({
 
 jest.mock('react-native', () => ({
   Platform:            { OS: 'android' },
-  NativeModules:       { WearNotificationModule: { sendProximityAlert: jest.fn() } },
   InteractionManager:  { runAfterInteractions: (cb: () => void) => cb() },
 }));
 
@@ -80,10 +79,6 @@ jest.mock('../../src/services/geolocation', () => ({
 
 jest.mock('../../src/services/notifications', () => ({
   fireExitPrompt: jest.fn().mockResolvedValue(undefined),
-}));
-
-jest.mock('../../src/native/WearNotificationModule', () => ({
-  sendProximityAlert: jest.fn(),
 }));
 
 jest.mock('../../src/constants/copy', () => ({

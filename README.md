@@ -250,7 +250,6 @@ src/
     index.ts                      — Task, User, PoiType, etc.
 
   native/
-    WearNotificationModule.ts     — Wear OS native bridge
     WearSyncModule.ts
 
 functions/
@@ -285,7 +284,7 @@ docs/
 - **Social** — friend list, task sharing (send/receive), public profiles, challenges
 - **Deep links** — `brushaway.app/u/:username` opens public profiles in-app
 - **Calendar import** — pull tasks from device calendar via expo-calendar
-- **Wear OS companion** — proximity alerts forwarded to paired watch, hardened message service
+- **Wear OS companion** — task sync, watch brushes and phone notifications mirrored by Wear OS
 - **Dark / light theme** — stored in Firestore + system `Appearance` API
 - **Share extension** — import text shared from other apps as tasks
 - **Backend abuse controls** — App Check enforcement, rate-limited Cloud Functions, Places API proxy limits
