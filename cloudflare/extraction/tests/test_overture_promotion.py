@@ -687,8 +687,8 @@ class ChainPlaceNameTest(DecideBase):
     """KAN-553: a Wash.ME laundry is named just that, on rows no correction
     has ever seen."""
 
-    def value(self, name, poi_type='laundry'):
-        row = _row(name, 'laundry_services', overture_id='gers-new', country_code='ES',
+    def value(self, name, poi_type='laundry', country='ES'):
+        row = _row(name, 'laundry_services', overture_id='gers-new', country_code=country,
                    name_local=name, names_json='{"es": "x"}')
         return self.promote.poi_values(row, poi_type, self.brands, '2026-12-29')
 
@@ -702,6 +702,10 @@ class ChainPlaceNameTest(DecideBase):
 
     def test_another_laundry_that_says_wash_me_keeps_its_name(self):
         self.assertIn("('gers-new','Wash Me Laundrette',", self.value('Wash Me Laundrette'))
+
+    def test_in_portugal_every_spelling_is_the_chain(self):
+        for name in ('Lavandaria Wash Me Almada', 'Lavandaria Wash ME', 'WashMe - Lidl', 'Wash-Me Prio'):
+            self.assertIn("('gers-new','Wash.ME',", self.value(name, country='PT'), name)
 
     def test_only_laundries_are_renamed(self):
         self.assertIn("('gers-new','Wash.me Detailing',", self.value('Wash.me Detailing', 'car_wash'))

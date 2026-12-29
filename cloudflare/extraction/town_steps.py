@@ -136,7 +136,7 @@ def other_names(tags):
 
 
 def value(town, row, imported_at):
-    name = chain_place_name(row['name'], row['types'][0] == 'laundry')
+    name = chain_place_name(row['name'], row['types'][0] == 'laundry', town.country_code)
     fields = (
         sql_escape('osm:' + row['id']), sql_escape('community'), sql_escape(name),
         sql_escape(normalize_text(name)), repr(float(row['lat'])), repr(float(row['lng'])),

@@ -927,7 +927,7 @@ def decide(row, mapping, reachable, brand_dictionary, store_kind_aliases=None,
 
 def poi_values(row, poi_type, brand_dictionary, refreshed):
     brand_dictionary = with_rebrands(brand_dictionary, row.get('country_code'))
-    name = chain_place_name(row['name'], poi_type == 'laundry')
+    name = chain_place_name(row['name'], poi_type == 'laundry', row.get('country_code'))
     # The source's other spellings carry what was just taken off.
     renamed = name != row['name']
     open_min, close_min = hours_for_poi_type(poi_type)

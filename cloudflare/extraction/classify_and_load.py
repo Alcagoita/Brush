@@ -398,11 +398,13 @@ def brand_form_matches(normalized_brand, normalized_name, raw_name, canonical_na
     return normalized_name == normalized_brand or normalized_name.startswith(normalized_brand + ' ')
 
 
-def chain_place_name(name, is_laundry):
+def chain_place_name(name, is_laundry, country_code):
     """Owner (2026-12-29): a Wash.ME laundry is named just "Wash.ME", whatever
-    the source appends ("Wash.ME - Lidl"). Only the chain's own dotted
-    spelling or the bare name, so another "Wash Me Laundrette" keeps its own."""
-    if is_laundry and (re.search(r'(?i)\bwash\.me\b', name) or normalize_text(name) == 'wash me'):
+    the source adds ("Wash.ME - Lidl"). In Portugal every spelling is the chain
+    ("Lavandaria Wash Me Almada"); elsewhere only its dotted spelling or the
+    bare name, so another "Wash Me Laundrette" keeps its own."""
+    spelling = r'(?i)\bwash[\s.\-]*me\b' if country_code == 'PT' else r'(?i)\bwash\.me\b'
+    if is_laundry and (re.search(spelling, name) or normalize_text(name) == 'wash me'):
         return 'Wash.ME'
     return name
 

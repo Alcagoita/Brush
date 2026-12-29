@@ -176,7 +176,8 @@ SERVED_REFRESH_SUFFIX = ')) AS v WHERE overture_poi.overture_id = v.overture_id;
 
 
 def served_refresh_value(row, refreshed):
-    name = chain_place_name(row['name'], row.get('category') in LAUNDRY_CATEGORIES)
+    name = chain_place_name(
+        row['name'], row.get('category') in LAUNDRY_CATEGORIES, row.get('country_code'))
     renamed = name != row['name']
     confidence = row.get('confidence')
     return (
