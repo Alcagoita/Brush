@@ -26,15 +26,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        MarkDoneClient.initialise(this)
         // DataClient holds the last phone list locally, even while disconnected.
         TaskRepository.restoreStoredTasks { restore ->
             val uri = Uri.parse("wear://*${WearDataListenerService.PATH_TASKS}")
             Wearable.getDataClient(this).getDataItems(uri, DataClient.FILTER_LITERAL)
                 .addOnSuccessListener { items ->
                     try {
-                        val latest = items.map { DataMapItem.fromDataItem(it).dataMap }
-                            .maxByOrNull { it.getLong("updatedAt") }
-                        restore(latest?.getString("tasks"))
+                        val latest = items.map { DataMapItem.fromDataItem(it) }
+                            .maxByOrNull { it.dataMap.getLong("updatedAt") }
+                        restore(latest?.let { PhoneList.from(it) })
                     } finally {
                         items.release()
                     }

@@ -38,7 +38,7 @@ import { useOwnPhotoStore } from '../../store/ownPhotoStore';
 import { setHomeLocation } from '../../services/home';
 import { updateNotifNearbyEnabled, updateProximityPoiPreferences, setActiveTrips, setMallSnapshot as setProximityMallSnapshot } from '../../services/proximity';
 import { onBrushedFromNotification } from '../../services/brushSignal';
-import { syncTasksToWatch } from '../../services/wearSync';
+import { onWatchChange, syncTasksToWatch } from '../../services/wearSync';
 import type { Category, FriendRequest, MallSnapshot, Task, Trip } from '../../types';
 import { todayISO } from '../../utils/date';
 import { useAppStore } from '../../store/appStore';
@@ -166,7 +166,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
 
   const requestIdRef = useRef(0);
 
-  const loadData = useCallback(async (isRefresh: boolean = false) => {
+  const loadData = useCallback(async (isRefresh: boolean = false): Promise<boolean> => {
     const myRequestId = ++requestIdRef.current;
     const isStale = () => requestIdRef.current !== myRequestId;
 
@@ -183,7 +183,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       setProximityMallSnapshot(null);
       setHomeLocation(null);
       setIsLoading(false);
-      return;
+      return false;
     }
 
     // Fast path — use data pre-loaded by SplashScreen (initial mount only).
@@ -237,7 +237,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           setIsLoading(false);
         }
         clearBootData();
-        return;
+        return false;
       }
     }
 
@@ -303,7 +303,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
         withTimeout(getMallSnapshot(uid), 'mallSnapshot'),
       ]);
 
-      if (isStale()) { return; }
+      if (isStale()) { return false; }
 
       logFetchFailure('tasks', fetchedTasksResult);
       logFetchFailure('user', userDataResult);
@@ -368,7 +368,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       const userPrefs = userPrefsResult.status === 'fulfilled'
         ? userPrefsResult.value
         : await getSavedUserPreferences(uid).catch(() => undefined); // no saved copy is an answer
-      if (isStale()) { return; }
+      if (isStale()) { return false; }
       if (userData === undefined && !settingsKnownRef.current.user) { setWifiOnlyDownloads(true); }
       if (userPrefs === undefined && !settingsKnownRef.current.prefs) {
         updateNotifNearbyEnabled(false);
@@ -395,11 +395,13 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       if (poiPrefsMapResult.status === 'fulfilled') {
         updateProximityPoiPreferences(poiPrefsMapResult.value);
       }
+      return fetchedTasksResult.status === 'fulfilled';
     } catch (err) {
       if (!isStale()) {
         reportHandledError('[useTodayScreenData] loadData failed', err);
         setError(TASKS_LOAD_ERROR);
       }
+      return false;
     } finally {
       if (!isStale()) {
         setIsLoading(false);
@@ -412,7 +414,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     loadData();
   }, [loadData]);
 
-  const refresh = useCallback(() => loadData(true), [loadData]);
+  const refresh = useCallback(async () => { await loadData(true); }, [loadData]);
 
   const ensureCurrentDayForLifecycle = useCallback(async () => {
     const currentDay = todayISO();
@@ -466,6 +468,8 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
 
   // KAN-650: a friend answered, brushed or took something back while Today is open.
   useEffect(() => onListsChanged(() => { void refresh(); }), [refresh]);
+
+  useEffect(() => onWatchChange(uid, () => loadData(true)), [uid, loadData]);
 
   // ── Wear OS sync (KAN-35) ──────────────────────────────────────────────────
 

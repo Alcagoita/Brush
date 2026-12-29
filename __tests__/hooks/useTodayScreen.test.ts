@@ -105,6 +105,7 @@ jest.mock('../../src/services/friends', () => ({
 
 jest.mock('../../src/services/wearSync', () => ({
   syncTasksToWatch: jest.fn(),
+  onWatchChange: jest.fn(),
 }));
 
 let mockToday = '2026-06-15';
@@ -199,6 +200,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { tellBrushedFromNotification } from '../../src/services/brushSignal';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
 import { tellListsChanged } from '../../src/services/taskMutationSignal';
+import { onWatchChange } from '../../src/services/wearSync';
 import { useTodayScreenData } from '../../src/hooks/useTodayScreen/useTodayScreenData';
 import { __resetHighAccuracyForTests, closeHighAccuracyWindow } from '../../src/services/highAccuracy';
 
@@ -363,6 +365,15 @@ describe('useTodayScreen — one-shot fetch', () => {
     expect(result.current.isLoading).toBe(false);
     expect(result.current.error).toBeNull();
     expect(result.current.tasks).toEqual([TASK]);
+  });
+
+  it('reports the task read result to the watch even when Today keeps cached rows', async () => {
+    mockGetTasksForDate.mockResolvedValueOnce([TASK]).mockRejectedValueOnce(new Error('offline'));
+    renderHook(() => useTodayScreenData(UID));
+    await act(async () => {});
+    const reload = jest.mocked(onWatchChange).mock.calls[0][1];
+    await act(async () => { expect(await reload()).toBe(false); });
+    await act(async () => { expect(await reload()).toBe(true); });
   });
 
   it('keeps cached task data when a refresh tasks read fails offline', async () => {

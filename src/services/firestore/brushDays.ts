@@ -47,8 +47,8 @@ function plan(task: Task, kept: Kept): { remove: boolean; countOn?: string } | n
 }
 
 /**
- * Counts any brushed task not yet counted (older ones, and brushes from the
- * watch) and removes those nothing needs. Reads from the server only: deciding
+ * Counts older brushed tasks that were never counted and removes those
+ * nothing needs. Reads from the server only: deciding
  * what to remove from a partial local copy could remove what a trip still
  * holds. Each task is read again inside the transaction that counts or removes
  * it, so two phones never count it twice. Safe to run again.

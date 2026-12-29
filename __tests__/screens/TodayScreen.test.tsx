@@ -92,6 +92,7 @@ jest.mock('../../src/services/clusterLeisure', () => ({
 
 jest.mock('../../src/services/wearSync', () => ({
   syncTasksToWatch: jest.fn(),
+  onWatchChange: jest.fn(),
 }));
 
 jest.mock('../../src/hooks/useOffGridWelcomeBack', () => ({

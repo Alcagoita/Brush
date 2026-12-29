@@ -6,14 +6,13 @@
  * the displayed tasks change.
  *
  * Only transmits incomplete tasks — the watch shows undone items only.
- * Payload is kept minimal (id, title, category, done) to stay within the
- * Wearable DataClient 100KB per-item limit.
+ * An open task with a watch receipt tells the watch about a phone undo.
  *
  * No-ops on iOS or when the native module is unavailable (e.g. running in
  * the simulator without Wear OS).
  */
 
-import { Platform } from 'react-native';
+import { AppState, DeviceEventEmitter, Platform } from 'react-native';
 import WearSyncModule from '../native/WearSyncModule';
 import { Task } from '../types';
 
@@ -22,6 +21,7 @@ export interface WatchTask {
   title:    string;
   category: string;
   done:     boolean;
+  lastWatchBrushAt?: number;
 }
 
 let owner: string | null | undefined;
@@ -46,7 +46,10 @@ export function syncTasksToWatch(tasks: Task[], uid: string | undefined): void {
   if (!uid || uid !== owner || Platform.OS !== 'android' || !WearSyncModule) { return; }
   const payload: WatchTask[] = tasks
     .filter(t => !t.done)
-    .map(t => ({ id: t.id, title: t.title, category: t.category, done: t.done }));
+    .map(t => ({
+      id: t.id, title: t.title, category: t.category, done: t.done,
+      lastWatchBrushAt: t.lastWatchBrushAt,
+    }));
 
   latestList = JSON.stringify(payload);
   flush();
@@ -65,7 +68,7 @@ async function flush(): Promise<void> {
       if (!clearing) { latestList = undefined; }
       let saved = false;
       try {
-        saved = await WearSyncModule.syncTasks(json);
+        saved = await WearSyncModule.syncTasks(json, clearing ? '' : owner!);
       } catch {
         // The native bridge can reject before Play services handles the write.
       }
@@ -82,4 +85,41 @@ async function flush(): Promise<void> {
   } finally {
     writing = false;
   }
+}
+
+// The native read consumes the signal. Preserve it across Today remounts,
+// and never let an earlier reload clear a newer change for the same account.
+const pendingRefresh = new Map<string, symbol>();
+
+// Native delivery works with JS suspended. Check on subscription and resume
+// as well as on the live signal, without polling Firestore on every foreground.
+export function onWatchChange(uid: string | undefined, refresh: () => Promise<boolean>) {
+  const bridge = WearSyncModule;
+  if (!uid || Platform.OS !== 'android' || !bridge) { return; }
+  let disposed = false;
+  let active = AppState.currentState !== 'background';
+  const check = () => {
+    bridge.takeWatchChange(uid).then(async changed => {
+      if (changed) { pendingRefresh.set(uid, Symbol()); }
+      const pending = pendingRefresh.get(uid);
+      if (!pending || disposed || !active) { return; }
+      const loaded = await refresh();
+      if (loaded && !disposed && pendingRefresh.get(uid) === pending) {
+        pendingRefresh.delete(uid);
+      }
+    }).catch(() => { /* Keep the pending change for the next activation. */ });
+  };
+  const event = DeviceEventEmitter.addListener('BrushWatchChanged', changedUid => {
+    if (active && changedUid === uid) { check(); }
+  });
+  const state = AppState.addEventListener('change', next => {
+    active = next === 'active';
+    if (active) { check(); }
+  });
+  if (active) { check(); }
+  return () => {
+    disposed = true;
+    event.remove();
+    state.remove();
+  };
 }

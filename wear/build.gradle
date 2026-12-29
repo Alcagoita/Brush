@@ -7,6 +7,7 @@ apply plugin: 'org.jetbrains.kotlin.plugin.compose'
 apply from: rootProject.file("brush-signing.gradle")
 
 android {
+    sourceSets.main.java.srcDir rootProject.file("wear-shared")
     namespace 'com.brush.wear'
     compileSdk 36
 
@@ -41,6 +42,7 @@ android {
 }
 
 dependencies {
+    implementation 'androidx.work:work-runtime:2.8.0'
     implementation 'com.google.android.gms:play-services-wearable:20.0.1'
 
     // Compose for Wear OS
