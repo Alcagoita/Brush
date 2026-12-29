@@ -29,6 +29,7 @@ data class WatchTask(
     val category: String,
     val done: Boolean,
     val pendingSync: Boolean = false,
+    val lastWatchBrushAt: Long = 0L,
 )
 
 object TaskRepository {
@@ -64,11 +65,19 @@ object TaskRepository {
 
     @Synchronized
     fun acknowledge(brush: WatchBrush): Boolean {
+        val pending = queue ?: return false
+        if (pending.phoneFor(brush) == null) return true
         // The list and the RPC reply can arrive in either order. A worker
         // started without the UI has no list, so retain the receipt then.
-        val removed = latestUid == brush.uid && tasks.value.none { it.id == brush.id }
-        if (queue?.acknowledge(brush, removed) != true) return false
-        _tasks.update { tasks -> tasks.filterNot { it.uid == brush.uid && it.id == brush.id } }
+        val row = tasks.value.find { it.uid == brush.uid && it.id == brush.id }
+        val removed = latestUid == brush.uid && row == null
+        val undone = row != null && row.lastWatchBrushAt >= brush.at
+        if (!pending.acknowledge(brush, removed || undone)) return false
+        if (row == null) return true
+        _tasks.update { tasks ->
+            if (undone) tasks.map { if (it == row) it.copy(done = false, pendingSync = false) else it }
+            else tasks - row
+        }
         return true
     }
 
@@ -107,6 +116,7 @@ object TaskRepository {
                         title    = obj.getString("title"),
                         category = obj.optString("category", "personal"),
                         done     = obj.optBoolean("done", false),
+                        lastWatchBrushAt = obj.optLong("lastWatchBrushAt", 0L),
                     )
                 )
             }

@@ -95,6 +95,43 @@ class TaskRepositoryTest {
         assertFalse(task.done)
     }
 
+    private fun undone(at: Long) = list.copy(
+        json = """[{"id":"t1","title":"Milk","lastWatchBrushAt":$at}]"""
+    )
+
+    @Test fun `receipt distinguishes a direct phone undo from stale open lists`() = scope.runTest {
+        val brush = repo.brush(task)!!
+        assertTrue(repo.acknowledge(brush))
+        repo.update(undone(brush.at - 1))
+        assertTrue(repo.tasks.value.isEmpty())
+        repo.update(undone(brush.at))
+        assertFalse(task.done)
+        assertFalse(task.pendingSync)
+        assertNotNull(repo.brush(task))
+    }
+
+    @Test fun `undo list before reply stays pending until acknowledged`() = scope.runTest {
+        val brush = repo.brush(task)!!
+        repo.update(undone(brush.at))
+        assertTrue(task.pendingSync)
+        assertTrue(repo.acknowledge(brush))
+        assertFalse(task.done)
+        assertFalse(task.pendingSync)
+    }
+
+    @Test fun `duplicate replies preserve retained receipts and restored rows`() = scope.runTest {
+        val brush = repo.brush(task)!!
+        assertTrue(repo.acknowledge(brush))
+        val receipt = saved
+        assertTrue(repo.acknowledge(brush))
+        assertEquals(receipt, saved)
+        restart()
+        assertTrue(repo.tasks.value.isEmpty())
+        repo.update(undone(brush.at))
+        assertTrue(repo.acknowledge(brush))
+        assertFalse(task.done)
+    }
+
     @Test fun `failed save leaves the task available`() {
         repo.queue = BrushQueue(null) { false }
         assertNull(repo.brush(task))
@@ -130,10 +167,12 @@ class TaskRepositoryTest {
         assertFalse(brush.belongsTo(null))
         assertFalse(brush.belongsTo("two"))
         assertTrue(brush.belongsTo("one"))
-        assertFalse(brush.shouldApply(null))
-        assertFalse(brush.shouldApply(mapOf("kind" to "keepsake")))
-        assertFalse(brush.shouldApply(mapOf("done" to true)))
-        assertFalse(brush.shouldApply(mapOf("done" to false, "lastWatchBrushAt" to brush.at)))
-        assertTrue(brush.shouldApply(mapOf("done" to false)))
+        assertFalse(brush.shouldRecord(null))
+        assertFalse(brush.shouldRecord(mapOf("kind" to "keepsake")))
+        assertTrue(brush.shouldRecord(mapOf("done" to true)))
+        assertTrue(brush.shouldRecord(mapOf("done" to true, "lastWatchBrushAt" to brush.at - 1)))
+        assertFalse(brush.shouldRecord(mapOf("done" to true, "lastWatchBrushAt" to brush.at + 1)))
+        assertFalse(brush.shouldRecord(mapOf("done" to false, "lastWatchBrushAt" to brush.at)))
+        assertTrue(brush.shouldRecord(mapOf("done" to false)))
     }
 }

@@ -4,8 +4,8 @@ import com.brush.sync.WatchBrush
 import org.json.JSONArray
 import org.json.JSONObject
 
-// Keep acknowledged tasks hidden from the last cached list until the phone
-// publishes a list without them. Never treat a list update as a delivery receipt.
+// An open task carrying our receipt was undone on the phone. Older lists
+// cannot restore it, and only the RPC reply can stop delivery retries.
 class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
     private data class Entry(val brush: WatchBrush, val phone: String, val acknowledged: Boolean)
     private var entries = buildList {
@@ -50,8 +50,12 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
 
     @Synchronized
     fun reconcile(uid: String, tasks: List<WatchTask>): List<WatchTask> {
-        val ids = tasks.map { it.id }.toSet()
-        replace(entries.filter { !it.acknowledged || (it.brush.uid == uid && it.brush.id in ids) })
+        val receipts = tasks.associate { it.id to it.lastWatchBrushAt }
+        replace(entries.filter { entry ->
+            val brush = entry.brush
+            val receipt = receipts[brush.id]
+            !entry.acknowledged || (brush.uid == uid && receipt != null && receipt < brush.at)
+        })
         val matching = entries.filter { it.brush.uid == uid }.associateBy { it.brush.id }
         return tasks.mapNotNull { task ->
             val entry = matching[task.id] ?: return@mapNotNull task

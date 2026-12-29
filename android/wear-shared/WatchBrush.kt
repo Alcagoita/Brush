@@ -13,8 +13,8 @@ data class WatchBrush(val uid: String, val id: String, val at: Long, val day: St
 
     // Keep the receipt on the task through a phone undo. Losing the reply must
     // never make a retry brush it a second time.
-    fun shouldApply(task: Map<String, Any>?): Boolean =
-        task != null && task["kind"] != "keepsake" && task["done"] != true &&
+    fun shouldRecord(task: Map<String, Any>?): Boolean =
+        task != null && task["kind"] != "keepsake" &&
             at > ((task["lastWatchBrushAt"] as? Number)?.toLong() ?: 0L)
 
     companion object {

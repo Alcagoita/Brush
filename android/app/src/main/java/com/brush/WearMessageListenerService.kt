@@ -27,7 +27,12 @@ class WearMessageListenerService : WearableListenerService() {
         // so the watch keeps the original brush even when the phone is offline.
         return db.runTransaction { tx ->
             val task = tx.get(ref).data
-            if (task == null || !brush.shouldApply(task)) return@runTransaction false
+            if (task == null || !brush.shouldRecord(task)) return@runTransaction false
+            if (task["done"] == true) {
+                // A lost reply must not reapply this brush after a phone undo.
+                tx.update(ref, "lastWatchBrushAt", brush.at)
+                return@runTransaction false
+            }
             val patch = mutableMapOf<String, Any>(
                 "done" to true,
                 "completedAt" to Timestamp(Date(brush.at)),

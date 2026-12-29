@@ -139,6 +139,11 @@ describe('syncTasksToWatch', () => {
     expect(sent[1]).toEqual({ id: 't2', title: 'Call dentist',  category: 'errands', done: false });
   });
 
+  it('sends the latest watch receipt with a reopened task', () => {
+    syncTasksToWatch([makeTask({ lastWatchBrushAt: 123 })], 'one');
+    expect(JSON.parse(mockSyncTasks.mock.calls[0][0])[0].lastWatchBrushAt).toBe(123);
+  });
+
   it('filters out done tasks', () => {
     const tasks = [
       makeTask({ id: 't1', done: false }),
@@ -192,7 +197,7 @@ describe('syncTasksToWatch', () => {
 });
 
 it('refreshes Today for saved, live and background brushes only for this account', async () => {
-  const refresh = jest.fn();
+  const refresh = jest.fn().mockResolvedValue(true);
   const remove = jest.fn();
   mockState.mockReturnValue({ remove });
   mockEvent.mockReturnValue({ remove });
@@ -220,4 +225,31 @@ it('refreshes Today for saved, live and background brushes only for this account
   await Promise.resolve();
   expect(refresh).toHaveBeenCalledTimes(3);
   expect(remove).toHaveBeenCalledTimes(2);
+});
+
+it('retries a failed task read only for its owner until a reload succeeds', async () => {
+  const refresh = jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(false).mockResolvedValue(true);
+  const remove = jest.fn();
+  mockState.mockReturnValue({ remove });
+  mockEvent.mockReturnValue({ remove });
+  mockTake.mockResolvedValueOnce(true).mockResolvedValue(false);
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const stop = onWatchChange('retry', refresh);
+  await settle();
+  stop?.();
+  const other = onWatchChange('other', refresh);
+  await settle();
+  expect(refresh).toHaveBeenCalledTimes(1);
+  other?.();
+  const again = onWatchChange('retry', refresh);
+  await settle();
+  expect(refresh).toHaveBeenCalledTimes(2);
+  const activate = mockState.mock.calls[mockState.mock.calls.length - 1][1];
+  activate('active');
+  await settle();
+  expect(refresh).toHaveBeenCalledTimes(3);
+  activate('active');
+  await settle();
+  expect(refresh).toHaveBeenCalledTimes(3);
+  again?.();
 });

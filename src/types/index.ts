@@ -384,6 +384,8 @@ export interface Task {
   completedTripId?: string;
   /** KAN-604: the local day (YYYY-MM-DD) whose brushed count includes this task. */
   countedOn?: string;
+  /** Latest watch receipt in epoch milliseconds, retained through a phone undo. */
+  lastWatchBrushAt?: number;
   /**
    * KAN-601 — the trip this task was added to, in the trip flow. Undefined for
    * every ordinary task. Not `completedTripId`, which is where it was brushed.
