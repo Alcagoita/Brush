@@ -15,6 +15,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   BackHandler,
+  I18nManager,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -137,7 +138,8 @@ function Walk({ poi, walk }: { poi: Pick; walk: WalkState }) {
     if (walk === 'arrived') { lit.value = withTiming(1, { duration: LIT_MS }); }
   }, [walk, along, lit]);
 
-  const reach = Math.max(0, width - placeWidth - walkerWidth - WALKER_GAP);
+  const direction = I18nManager.isRTL ? -1 : 1;
+  const reach = direction * Math.max(0, width - placeWidth - walkerWidth - WALKER_GAP);
   const walkerStyle = useAnimatedStyle(() => ({ transform: [{ translateX: along.value * reach }] }));
   // Odd steps have the legs passing, and stand a little taller. The walk ends on an even one.
   const apartStyle = useAnimatedStyle(() => ({ opacity: Math.floor(along.value * STEPS) % 2 === 0 ? 1 : 0 }));
@@ -154,13 +156,13 @@ function Walk({ poi, walk }: { poi: Pick; walk: WalkState }) {
       style={styles.scene}
       accessible
       accessibilityLabel={COPY.onboarding.walkSceneA11y(place)}>
-      <View style={styles.street} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
+      <View testID="walk-street" style={styles.street} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
         <Animated.View
           testID="walker"
           style={[styles.walker, walkerStyle]}
           onLayout={e => setWalkerWidth(e.nativeEvent.layout.width)}>
           <Text style={[styles.you, { color: palette.text }]}>{COPY.onboarding.you}</Text>
-          <View style={styles.walkerFigure}>
+          <View style={[styles.walkerFigure, { transform: [{ scaleX: direction }] }]}>
             <Animated.View style={[StyleSheet.absoluteFill, apartStyle]}>
               <WalkerIcon color={palette.text} size={WALKER} />
             </Animated.View>
@@ -169,7 +171,7 @@ function Walk({ poi, walk }: { poi: Pick; walk: WalkState }) {
             </Animated.View>
           </View>
         </Animated.View>
-        <View style={styles.streetPlace} onLayout={e => setPlaceWidth(e.nativeEvent.layout.width)}>
+        <View testID="walk-place" style={styles.streetPlace} onLayout={e => setPlaceWidth(e.nativeEvent.layout.width)}>
           <View style={[styles.placeTile, { backgroundColor: palette.surface2 }]}>
             <PoiIcon type={poi} color={palette.muted} size={22} />
             <Animated.View
@@ -180,7 +182,7 @@ function Walk({ poi, walk }: { poi: Pick; walk: WalkState }) {
               <PoiIcon type={poi} color={palette.nearText} size={22} />
             </Animated.View>
           </View>
-          <Text style={[styles.small, { color: palette.text }]}>{place}</Text>
+          <Text style={[styles.small, styles.centred, { color: palette.text }]}>{place}</Text>
         </View>
       </View>
       <Svg width="100%" height={2}>
@@ -529,10 +531,11 @@ const styles = StyleSheet.create({
   scene: { marginTop: 32, minHeight: 132, justifyContent: 'center' },
   placeTile: { width: TILE, height: TILE, borderRadius: radius.heroIcon, alignItems: 'center', justifyContent: 'center' },
   street: { flexDirection: 'row', justifyContent: 'space-between' },
-  walker: { alignSelf: 'flex-end', alignItems: 'center', marginTop: 40 },
+  // Let both labels wrap at large font sizes, reserving a quarter of the street for movement.
+  walker: { maxWidth: '35%', alignSelf: 'flex-end', alignItems: 'center', marginTop: 40 },
   walkerFigure: { width: WALKER, height: WALKER },
-  you: { fontSize: 13, lineHeight: 18, fontWeight: '500', fontFamily: 'Geist-Medium' },
-  streetPlace: { alignItems: 'center', gap: 6 },
+  you: { textAlign: 'center', fontSize: 13, lineHeight: 18, fontWeight: '500', fontFamily: 'Geist-Medium' },
+  streetPlace: { maxWidth: '40%', alignItems: 'center', gap: 6 },
   litTile: { borderWidth: 1 },
   walkAction: { marginTop: 24, minHeight: 54 },
 

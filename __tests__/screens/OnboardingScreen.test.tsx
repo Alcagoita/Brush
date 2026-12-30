@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { AccessibilityInfo, BackHandler } from 'react-native';
+import { AccessibilityInfo, BackHandler, I18nManager } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
@@ -172,6 +172,34 @@ describe('OnboardingScreen — the way through', () => {
     expect(screen.getByText(C().pickTitle)).toBeTruthy();
     for (const { task, place } of Object.values(C().picks)) {
       expect(screen.getByLabelText(`${task}, ${place}`)).toBeTruthy();
+    }
+  });
+
+  it.each([
+    { rtl: false, travel: 58 },
+    { rtl: true, travel: -58 },
+  ])('moves toward the place even when both labels wrap (RTL: $rtl)', async ({ rtl, travel }) => {
+    const original = I18nManager.isRTL;
+    I18nManager.isRTL = rtl;
+    try {
+      await open();
+      fireEvent.press(screen.getByText(C().letsBegin));
+      fireEvent.press(screen.getByText(C().picks.supermarket.task));
+      const walker = screen.getByTestId('walker');
+      const place = screen.getByTestId('walk-place');
+      expect(walker).toHaveStyle({ maxWidth: '35%' });
+      expect(place).toHaveStyle({ maxWidth: '40%' });
+
+      // Simulate both labels at their maximum widths on a 280-point street.
+      const layout = (width: number) => ({ nativeEvent: { layout: { width } } });
+      fireEvent(screen.getByTestId('walk-street'), 'layout', layout(280));
+      fireEvent(walker, 'layout', layout(98));
+      fireEvent(place, 'layout', layout(112));
+      fireEvent.press(screen.getByText(C().walk));
+      wait(3000);
+      expect(walker).toHaveStyle({ transform: [{ translateX: travel }] });
+    } finally {
+      I18nManager.isRTL = original;
     }
   });
 
