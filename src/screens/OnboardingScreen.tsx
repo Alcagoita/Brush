@@ -14,6 +14,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
+  BackHandler,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -271,6 +272,12 @@ export default function OnboardingScreen({ uid, onComplete }: Props) {
   const [metres, setMetres] = useState(FAR_M);
   const [brushed, setBrushed] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
+
+  // Onboarding sits outside the navigator, so unhandled Back would exit the app.
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled()

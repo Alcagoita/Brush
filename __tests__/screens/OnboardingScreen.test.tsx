@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, BackHandler } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
@@ -99,6 +99,27 @@ afterEach(() => {
 });
 
 describe('OnboardingScreen — the way through', () => {
+  it('consumes Android Back throughout onboarding and releases it on unmount', async () => {
+    const remove = jest.fn();
+    const listen = jest.spyOn(BackHandler, 'addEventListener').mockReturnValue({ remove });
+    try {
+      await open();
+      expect(listen).toHaveBeenCalledWith('hardwareBackPress', expect.any(Function));
+      const back = listen.mock.calls[0][1];
+      expect(back()).toBe(true);
+      fireEvent.press(screen.getByText(C().letsBegin));
+      expect(back()).toBe(true);
+      expect(screen.getByText(C().pickTitle)).toBeTruthy();
+      expect(onComplete).not.toHaveBeenCalled();
+      expect(mockUpsertUser).not.toHaveBeenCalled();
+      expect(remove).not.toHaveBeenCalled();
+      screen.unmount();
+      expect(remove).toHaveBeenCalledTimes(1);
+    } finally {
+      listen.mockRestore();
+    }
+  });
+
   it('starts with what the app does, and that nothing is saved', async () => {
     await open();
     expect(screen.getByRole('header').props.children).toBe(C().welcomeTitle);
