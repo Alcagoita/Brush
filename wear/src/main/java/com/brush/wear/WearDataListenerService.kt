@@ -3,7 +3,6 @@ package com.brush.wear
 import com.google.android.gms.wearable.DataEvent
 import com.google.android.gms.wearable.DataEventBuffer
 import com.google.android.gms.wearable.DataMapItem
-import com.google.android.gms.wearable.Node
 import com.google.android.gms.wearable.WearableListenerService
 
 class WearDataListenerService : WearableListenerService() {
@@ -28,17 +27,5 @@ class WearDataListenerService : WearableListenerService() {
                 }
             }
         }
-    }
-
-    // ── Node connectivity (KAN-106) ───────────────────────────────────────────────
-    override fun onPeerConnected(peer: Node) {
-        super.onPeerConnected(peer)
-        ConnectivityRepository.setPhoneConnected(true)
-        MarkDoneClient.flushPendingQueue(this)
-    }
-
-    override fun onPeerDisconnected(peer: Node) {
-        super.onPeerDisconnected(peer)
-        ConnectivityRepository.setPhoneConnected(false)
     }
 }

@@ -190,6 +190,7 @@ jest.mock('../../src/services/home', () => ({
 
 jest.mock('../../src/services/maps', () => ({
   getDistanceMeters: jest.fn().mockReturnValue(0),
+  formatDistance: (m: number) => `${m} m`,
 }));
 
 
@@ -200,7 +201,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { tellBrushedFromNotification } from '../../src/services/brushSignal';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
 import { tellListsChanged } from '../../src/services/taskMutationSignal';
-import { onWatchChange } from '../../src/services/wearSync';
+import { onWatchChange, syncTasksToWatch } from '../../src/services/wearSync';
 import { useTodayScreenData } from '../../src/hooks/useTodayScreen/useTodayScreenData';
 import { __resetHighAccuracyForTests, closeHighAccuracyWindow } from '../../src/services/highAccuracy';
 
@@ -303,6 +304,28 @@ describe('useTodayScreen — what friends sent (KAN-505, KAN-650)', () => {
     expect(result.current.inboxCount).toBe(0);
     expect(result.current.tasks).toEqual([TASK]);
     expect(result.current.error).toBeNull();
+  });
+});
+
+describe('useTodayScreen — the watch (KAN-661)', () => {
+  const sent = syncTasksToWatch as jest.Mock;
+
+  it('is told nothing until the list has been read, then even an empty one', async () => {
+    let answer!: (tasks: unknown[]) => void;
+    mockGetTasksForDate.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+    renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    expect(sent).not.toHaveBeenCalled();
+    await act(async () => { answer([]); });
+    expect(sent).toHaveBeenLastCalledWith([], UID);
+  });
+
+  it('is not told the list is empty when it could not be read', async () => {
+    mockGetTasksForDate.mockRejectedValue(new Error('offline'));
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    expect(result.current.error).not.toBeNull();
+    expect(sent).not.toHaveBeenCalled();
   });
 });
 
@@ -677,7 +700,7 @@ describe('useTodayScreen — proximity engine', () => {
 });
 
 describe('useTodayScreen — the phone\'s location goes off and comes back (KAN-641)', () => {
-  const SHOP = { id: 'p1', name: 'Pharmacy', lat: 38.7, lng: -9.1, distanceMeters: 40 };
+  const SHOP = { placeId: 'p1', name: 'Pharmacy', lat: 38.7, lng: -9.1, distanceMeters: 40 };
   const found = () => mockRunProximitySearch.mockImplementation((...args: unknown[]) => {
     (args[2] as (type: string, place: unknown, all: unknown) => void)(POI_TASK.poi!, SHOP, { [POI_TASK.poi!]: [SHOP] });
     return Promise.resolve();
@@ -689,6 +712,9 @@ describe('useTodayScreen — the phone\'s location goes off and comes back (KAN-
     const { result, rerender } = renderHook(() => useTodayScreen(UID));
     await act(async () => {});
     expect(result.current.nearbyPlace).toEqual(SHOP);
+    // The watch is told the same, and that it no longer holds (KAN-661).
+    const toldWatch = () => (syncTasksToWatch as jest.Mock).mock.calls.at(-1)![0][0];
+    expect(toldWatch()).toMatchObject({ id: POI_TASK.id, places: [{ name: 'Pharmacy', distance: '40 m' }] });
     const answerLate = mockRunProximitySearch.mock.calls.at(-1)![2] as (type: string, place: unknown, all: unknown) => void;
     mockStopTracking.mockClear();
 
@@ -698,6 +724,7 @@ describe('useTodayScreen — the phone\'s location goes off and comes back (KAN-
       nearbyPoiType: null, nearbyPlace: null, poiPlaces: {}, coords: null, permissionGranted: false,
     });
     expect(mockStopTracking).not.toHaveBeenCalled();
+    expect(toldWatch().places).toBeUndefined();
 
     // A search that was still running answers late.
     act(() => answerLate(POI_TASK.poi!, SHOP, { [POI_TASK.poi!]: [SHOP] }));

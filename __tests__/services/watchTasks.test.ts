@@ -1,0 +1,66 @@
+/** KAN-661 — what the watch is told about the list and about what is close by. */
+
+import { watchTasks, type WatchNearby } from '../../src/services/watchTasks';
+import type { NearbyPlace } from '../../src/services/maps';
+import type { Task } from '../../src/types';
+
+jest.mock('@react-native-firebase/firestore', () => () => ({}));
+
+const task = (id: string, extra: Partial<Task> = {}): Task =>
+  ({ id, title: id, category: 'errands', done: false, ...extra }) as Task;
+
+const place = (name: string, distanceMeters: number, extra: Partial<NearbyPlace> = {}): NearbyPlace =>
+  ({ placeId: `ovt:${name}`, name, lat: 0, lng: 0, distanceMeters, ...extra }) as NearbyPlace;
+
+const near = (poiPlaces: WatchNearby['poiPlaces'] = {}, extra: Partial<WatchNearby> = {}): WatchNearby =>
+  ({ poiPlaces, placeContext: null, locationUnavailable: false, foundAt: 42, ...extra });
+
+const pharmacy = { pharmacy: [place('Farmácia Sá', 40), place('Farmácia Central', 300)] };
+
+it('sends open tasks only, with nothing the watch does not use', () => {
+  const sent = watchTasks([task('a'), task('b', { done: true })], near());
+  expect(JSON.parse(JSON.stringify(sent))).toEqual([{ id: 'a', title: 'a', done: false }]);
+});
+
+it('keeps the watch receipt, so a phone undo reaches the watch', () => {
+  expect(watchTasks([task('a', { lastWatchBrushAt: 123 })], near())[0].lastWatchBrushAt).toBe(123);
+});
+
+it('puts the nearest first, with distances, and leaves the rest in order', () => {
+  const tasks = [task('call'), task('pill', { poi: 'pharmacy' }), task('gym', { poi: 'gym' }), task('milk', { poi: 'supermarket' })];
+  const sent = watchTasks(tasks, near({ ...pharmacy, supermarket: [place('Pingo Doce', 20)], gym: [place('Solinca', 250)] }));
+  expect(sent.map(t => t.id)).toEqual(['milk', 'pill', 'gym', 'call']);
+  expect(sent[1]).toMatchObject({
+    icon: 'pharmacy', near: true, nearAt: 42,
+    places: [{ name: 'Farmácia Sá', distance: '40 m' }, { name: 'Farmácia Central', distance: '300 m' }],
+  });
+  // Close, but not at the user's feet: the phone's "also close".
+  expect(sent[2]).toMatchObject({ near: false, places: [{ name: 'Solinca', distance: '250 m' }] });
+  expect(sent[3].places).toBeUndefined();
+});
+
+it.each([
+  ['inside a shopping centre', near(pharmacy, { placeContext: { kind: 'centre', venueId: 'v', name: 'Colombo' } })],
+  ['when the position is unknown', near(pharmacy, { locationUnavailable: true })],
+])('claims nothing is close by %s', (_, where) => {
+  const [sent] = watchTasks([task('pill', { poi: 'pharmacy' })], where);
+  expect(sent.places).toBeUndefined();
+  expect(sent.icon).toBe('pharmacy');
+});
+
+it('never sends a place borrowed from Google', () => {
+  const borrowed = place('Farmácia G', 10, { placeId: 'google:abc' });
+  const pill = [task('pill', { poi: 'pharmacy' })];
+  expect(watchTasks(pill, near({ pharmacy: [borrowed] }))[0].places).toBeUndefined();
+  expect(watchTasks(pill, near({ pharmacy: [borrowed, ...pharmacy.pharmacy] }))[0].places?.map(p => p.name))
+    .toEqual(['Farmácia Sá', 'Farmácia Central']);
+});
+
+it('names each place once and stops at five', () => {
+  const atms = ['A', 'A', 'B', 'C', 'D', 'E', 'F'].map((name, i) => place(name, 10 + i));
+  expect(watchTasks([task('cash', { poi: 'atm' })], near({ atm: atms }))[0].places?.map(p => p.name)).toEqual(['A', 'B', 'C', 'D', 'E']);
+});
+
+it('resolves a borrowed icon the way the phone does', () => {
+  expect(watchTasks([task('x', { poi: 'coffee_shop' })], near())[0].icon).toBe('cafe');
+});

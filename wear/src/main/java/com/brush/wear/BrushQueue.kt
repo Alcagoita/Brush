@@ -59,7 +59,7 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
         val matching = entries.filter { it.brush.uid == uid }.associateBy { it.brush.id }
         return tasks.mapNotNull { task ->
             val entry = matching[task.id] ?: return@mapNotNull task
-            if (entry.acknowledged) null else task.copy(done = true, pendingSync = true)
+            if (entry.acknowledged) null else task.copy(done = true)
         }
     }
 }

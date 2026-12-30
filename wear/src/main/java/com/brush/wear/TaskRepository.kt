@@ -2,17 +2,10 @@ package com.brush.wear
 
 import com.brush.sync.WatchBrush
 import com.google.android.gms.wearable.DataMapItem
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 import org.json.JSONArray
-
-private const val PENDING_SYNC_TIMEOUT_MS = 5_000L
 
 data class PhoneList(val uid: String, val phone: String, val json: String) {
     companion object {
@@ -21,14 +14,22 @@ data class PhoneList(val uid: String, val phone: String, val json: String) {
     }
 }
 
+/** A place and how far it is, written as the phone writes it. */
+data class WatchPlace(val name: String, val distance: String)
+
 data class WatchTask(
     val uid: String,
     val phone: String,
     val id: String,
     val title: String,
-    val category: String,
     val done: Boolean,
-    val pendingSync: Boolean = false,
+    /** Which of the app's icons to draw, null for a task without a place. */
+    val icon: String? = null,
+    /** Places close by that fit it, nearest first, and when the phone found them. */
+    val places: List<WatchPlace> = emptyList(),
+    /** The nearest one is at the user's feet, not just close. */
+    val near: Boolean = false,
+    val nearAt: Long = 0L,
     val lastWatchBrushAt: Long = 0L,
 )
 
@@ -37,8 +38,9 @@ object TaskRepository {
     private val _tasks = MutableStateFlow<List<WatchTask>>(emptyList())
     val tasks: StateFlow<List<WatchTask>> = _tasks
 
-    // Replaceable for unit tests — production uses Dispatchers.Default.
-    internal var scope: CoroutineScope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+    /** The account the list belongs to: null until it is read, blank when signed out. */
+    private val _owner = MutableStateFlow<String?>(null)
+    val owner: StateFlow<String?> = _owner
 
     @Volatile internal var queue: BrushQueue? = null
 
@@ -48,17 +50,19 @@ object TaskRepository {
         val brush = WatchBrush.capture(task.uid, task.id)
         if (queue?.add(brush, task.phone) != true) return null
         _tasks.update { list -> list.map { if (it == task) it.copy(done = true) else it } }
-        scope.launch {
-            delay(PENDING_SYNC_TIMEOUT_MS)
-            synchronized(this@TaskRepository) {
-                if (queue?.phoneFor(brush) != null) {
-                    _tasks.update { list -> list.map {
-                        if (it.uid == brush.uid && it.id == brush.id) it.copy(pendingSync = true) else it
-                    } }
-                }
-            }
-        }
         return brush
+    }
+
+    /** Takes a brush back while it is still on the watch. Nothing is sent before [undoMs] is over. */
+    @Synchronized
+    fun unbrush(brush: WatchBrush, undoMs: Long, now: Long = System.currentTimeMillis()): Boolean {
+        val pending = queue ?: return false
+        if (now >= brush.at + undoMs || pending.phoneFor(brush) == null) return false
+        if (!pending.acknowledge(brush, removed = true)) return false
+        _tasks.update { list -> list.map {
+            if (it.uid == brush.uid && it.id == brush.id) it.copy(done = false) else it
+        } }
+        return true
     }
 
     private var latestUid: String? = null
@@ -75,7 +79,7 @@ object TaskRepository {
         if (!pending.acknowledge(brush, removed || undone)) return false
         if (row == null) return true
         _tasks.update { tasks ->
-            if (undone) tasks.map { if (it == row) it.copy(done = false, pendingSync = false) else it }
+            if (undone) tasks.map { if (it == row) it.copy(done = false) else it }
             else tasks - row
         }
         return true
@@ -100,6 +104,7 @@ object TaskRepository {
         latestUid = list?.uid
         val tasks = if (list == null || list.uid.isBlank()) emptyList() else parseTasks(list)
         _tasks.value = queue?.reconcile(list?.uid.orEmpty(), tasks) ?: tasks
+        _owner.value = list?.uid.orEmpty()
     }
 
     private fun parseTasks(source: PhoneList): List<WatchTask> {
@@ -114,8 +119,15 @@ object TaskRepository {
                         phone = source.phone,
                         id       = obj.getString("id"),
                         title    = obj.getString("title"),
-                        category = obj.optString("category", "personal"),
                         done     = obj.optBoolean("done", false),
+                        icon     = obj.optString("icon").ifBlank { null },
+                        places   = obj.optJSONArray("places").let { names ->
+                            List(names?.length() ?: 0) { i ->
+                                names!!.getJSONObject(i).let { WatchPlace(it.getString("name"), it.getString("distance")) }
+                            }
+                        },
+                        near     = obj.optBoolean("near", false),
+                        nearAt   = obj.optLong("nearAt", 0L),
                         lastWatchBrushAt = obj.optLong("lastWatchBrushAt", 0L),
                     )
                 )
