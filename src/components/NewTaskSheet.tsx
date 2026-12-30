@@ -27,7 +27,6 @@ import {
   Keyboard,
   FlatList,
   KeyboardAvoidingView,
-  type LayoutChangeEvent,
   PanResponder,
   Platform,
   Pressable,
@@ -68,7 +67,7 @@ import StoreBrandInput from './StoreBrandInput';
 import StoreDetailModeSelector from './StoreDetailModeSelector';
 import BrandSelector from './BrandSelector';
 import MissingLine from './MissingLine';
-import { missingPlaceAnswer, useMissingAnswer, type MissingAnswer } from '../hooks/useMissingAnswer';
+import { missingPlaceAnswer, useDetailTarget, useMissingAnswer, type MissingAnswer } from '../hooks/useMissingAnswer';
 import {
   inferStoreSubtype,
   type StoreSubtype,
@@ -256,13 +255,13 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     // confirmed visual (a ref alone wouldn't trigger a re-render).
     const [poiTouched, setPoiTouched] = useState(false);
     const [submitting, setSubmitting] = useState(false);
+    const [addWaiting, setAddWaiting] = useState(false);
     // Rotating title placeholder freezes permanently once the user taps the field (KAN-148).
     const [titleFocused, setTitleFocused] = useState(false);
 
     const titleRef = useRef<TextInput>(null);
     const formRef = useRef<ScrollView>(null);
     const placeY = useRef(0);
-    const detailY = useRef(0);
 
     // KAN-232 — once the user manually touches the POI carousel, inference
     // never overwrites their choice again for this open sheet instance.
@@ -270,6 +269,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     const confirmPoi = useCallback(() => {
       userTouchedPoiRef.current = true;
       setPoiTouched(true);
+      setAddWaiting(false);
     }, []);
     // Guards a stale debounced/async inference result from landing after a
     // newer keystroke (or the sheet closing/resetting) has superseded it.
@@ -625,21 +625,26 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       }
     }, [title, category, poi, missing, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, suggestedPoi, suggestedTitle, uid, submitting]);
 
+    const scrollToY = useCallback((y: number) => { formRef.current?.scrollTo({ y, animated: true }); }, []);
+    const { ref: detailRef, onLayout: onDetailLayout, reach: reachDetail } = useDetailTarget(scrollToY);
     const pointAt = useCallback((at: MissingAnswer) => {
       if (at === 'title') { titleRef.current?.focus(); return; }
-      formRef.current?.scrollTo({ y: at === 'place' ? placeY.current : detailY.current, animated: true });
-    }, []);
+      if (at === 'place') { scrollToY(placeY.current); return; }
+      reachDetail();
+    }, [scrollToY, reachDetail]);
+    const onGoOut = tab === 'goOut' && goOutBody != null;
     const { add, line } = useMissingAnswer({
       title,
-      open: visible,
+      open: visible && !onGoOut,
       guessed: guessedTitle !== null && guessedTitle === title.trim(),
       missing,
       // Only what fits this title: the row can still show an earlier one's.
       matches: rowGuess === suggestion ? alternatives.length : 0,
+      waiting: addWaiting,
+      setWaiting: setAddWaiting,
       save: handleSubmit,
       pointAt,
     });
-    const onDetailLayout = useCallback((e: LayoutChangeEvent) => { detailY.current = e.nativeEvent.layout.y; }, []);
 
     const handleMoreDetails = useCallback(() => {
       handleClose();
@@ -676,7 +681,6 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     const keyboardSafeSheetHeight = keyboardHeight > 0
       ? Math.max(SCREEN_H - keyboardHeight - insets.top - SHEET_TABS_ROW_HEIGHT, 0)
       : undefined;
-    const onGoOut = tab === 'goOut' && goOutBody != null;
 
     // Always mounted — built once, shown/hidden via transform. `pointerEvents`
     // goes inert when closed so the off-screen sheet never blocks the screen.
@@ -942,7 +946,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
               )}
 
               {poi === 'store' && (
-                <View style={styles.foodTypeSection} onLayout={onDetailLayout}>
+                <View style={styles.foodTypeSection} ref={detailRef} onLayout={onDetailLayout}>
                   <View style={styles.questionBlock}>
                     <Text style={[styles.questionLabel, { color: palette.text }]}>
                       {COPY.newTaskSheet.storeDetailQuestion}
@@ -1023,8 +1027,9 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                 </View>
               )}
 
+              {/* Keyed: each is a new view, so each reports its own layout. */}
               {poi === 'bank' ? (
-                <View style={styles.foodTypeSection} onLayout={onDetailLayout}>
+                <View key="bank" style={styles.foodTypeSection} ref={detailRef} onLayout={onDetailLayout}>
                   <View style={styles.questionBlock}>
                     <Text style={[styles.questionLabel, { color: palette.text }]}>
                       {COPY.newTaskSheet.brandQuestion}
@@ -1051,7 +1056,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                   </View>
                 </View>
               ) : poiTypeRequiresBrand(poi) && (
-                <View style={styles.foodTypeSection} onLayout={onDetailLayout}>
+                <View key="gym" style={styles.foodTypeSection} ref={detailRef} onLayout={onDetailLayout}>
                   <View style={styles.questionBlock}>
                     <Text style={[styles.questionLabel, { color: palette.text }]}>
                       {COPY.newTaskSheet.gymQuestion}

@@ -2059,6 +2059,34 @@ describe('TaskFormScreen — KAN-704 what is missing', () => {
     render(<TaskFormScreen />);
     fireEvent.changeText(screen.getByLabelText('Task title'), 'Something else');
     await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
-    expect(mockUpdateTask).toHaveBeenCalled();
+    expect(mockUpdateTask).toHaveBeenCalledWith('user-123', 'task-1', expect.objectContaining({
+      title: 'Something else', poi: 'pharmacy',
+    }));
+  });
+
+  it('a place typed after an early tap calls the save off', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
+    setRouteParams({ uid: 'user-123' });
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'buy aspirin');
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    fireEvent.changeText(screen.getByPlaceholderText('A café, a pharmacy, a gym…'), 'bakery');
+    await waitFor(() => expect(mockInferPoiForQuickAdd).toHaveBeenCalledWith('buy aspirin'));
+    await act(async () => {});
+    expect(mockAddTask).not.toHaveBeenCalled();
+  });
+
+  it('an early tap scrolls to the bank question once it has a position', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    mockInferPoiForQuickAdd.mockResolvedValue('bank');
+    setRouteParams({ uid: 'user-123' });
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Visit my bank');
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    await screen.findByText(MISSING.bank);
+    expect(scrollTo).not.toHaveBeenCalled();
+    fireEvent(screen.getByText(MISSING.bank), 'layout', { nativeEvent: { layout: { x: 0, y: 300, width: 300, height: 90 } } });
+    expect(scrollTo).toHaveBeenCalledWith({ y: 288, animated: true });
+    scrollTo.mockRestore();
   });
 });

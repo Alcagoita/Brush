@@ -12,7 +12,7 @@
  */
 
 import React from 'react';
-import { AccessibilityInfo, StyleSheet } from 'react-native';
+import { AccessibilityInfo, ScrollView, StyleSheet, Text } from 'react-native';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import NewTaskSheet from '../../src/components/NewTaskSheet';
 import type { Category } from '../../src/types';
@@ -91,7 +91,9 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
 
 jest.mock('../../src/components/AppIcon', () => ({
+  CheckIcon: 'CheckIcon',
   CloseIcon: 'CloseIcon',
+  PinIcon:   'PinIcon',
   PoiIcon:   'PoiIcon',
 }));
 
@@ -1315,6 +1317,45 @@ describe('KAN-704 what is missing', () => {
     expect(screen.getByText(MISSING.place)).toBeTruthy();
     expect(weight()).toBe('600');
     expect(mockAddTask).not.toHaveBeenCalled();
+  });
+
+  it('picking a place after an early tap calls the save off', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
+    renderSheet();
+    write('buy aspirin');
+    await tapAdd();
+    fireEvent.press(screen.getByLabelText('Restaurant'));
+    await settle();
+    expect(mockAddTask).not.toHaveBeenCalled();
+    await tapAdd();
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'restaurant' }));
+  });
+
+  it('leaving for Go out after an early tap calls the save off', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
+    const props = { ...DEFAULT_PROPS, onSelectTab: jest.fn(), goOutBody: <Text>Go out body</Text> };
+    render(<NewTaskSheet {...props} tab="todo" />);
+    write('buy aspirin');
+    await tapAdd();
+    screen.rerender(<NewTaskSheet {...props} tab="goOut" />);
+    await settle();
+    screen.rerender(<NewTaskSheet {...props} tab="todo" />);
+    await settle();
+    expect(mockAddTask).not.toHaveBeenCalled();
+  });
+
+  it('an early tap scrolls to the bank question once it has a position', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    mockInferPoiForQuickAdd.mockResolvedValue('bank');
+    renderSheet();
+    write('Visit my bank');
+    await tapAdd();
+    await settle();
+    expect(screen.getByText(MISSING.bank)).toBeTruthy();
+    expect(scrollTo).not.toHaveBeenCalled();
+    fireEvent(screen.getByText(MISSING.bank), 'layout', { nativeEvent: { layout: { x: 0, y: 300, width: 300, height: 90 } } });
+    expect(scrollTo).toHaveBeenCalledWith({ y: 300, animated: true });
+    scrollTo.mockRestore();
   });
 
   it('writing on after an early tap does not save by itself', async () => {

@@ -7,7 +7,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, type LayoutChangeEvent, type View } from 'react-native';
 import { COPY } from '../constants/copy';
 import { isCanonicalBrandForType, poiTypeAllowsAnyBrand, poiTypeRequiresBrand } from '../services/brandDictionary';
 import type { StoreSubtype } from '../services/storeSubtypes';
@@ -48,7 +48,7 @@ function lineFor(missing: MissingAnswer, matches: number): string {
 
 interface Options {
   title: string;
-  /** The sheet is open. It keeps nothing between two openings. */
+  /** The form is on show. It keeps nothing between two openings, and never saves while away. */
   open?: boolean;
   /** The guess has answered for this title, and what follows from it is filled in. */
   guessed: boolean;
@@ -56,6 +56,10 @@ interface Options {
   missing: Exclude<MissingAnswer, 'title'> | null;
   /** How many places fit this title, when the app would not choose. */
   matches: number;
+  /** "Add it" was tapped before the guess had answered. The form keeps this, so
+   *  that anything the user answers after the tap calls it off. */
+  waiting: boolean;
+  setWaiting: (waiting: boolean) => void;
   /** Everything is there: save it. */
   save: () => void;
   /** Bring the question into view (or, for the title, put the cursor in it). */
@@ -71,19 +75,17 @@ export interface MissingLineState {
   silent: boolean;
 }
 
-export function useMissingAnswer({ title, open = true, guessed, missing, matches, save, pointAt }: Options) {
+export function useMissingAnswer({ title, open = true, guessed, missing, matches, waiting, setWaiting, save, pointAt }: Options) {
   const written = title.trim().length > 0;
   const current: MissingAnswer | null = written ? missing : 'title';
   /** What "Add it" last pointed at. */
   const [pointed, setPointed] = useState<MissingAnswer | null>(null);
-  /** "Add it" was tapped before the guess had answered. */
-  const [waiting, setWaiting] = useState(false);
 
   // Still writing: an earlier tap no longer speaks for this title.
   useEffect(() => {
     setPointed(null);
     setWaiting(false);
-  }, [title, open]);
+  }, [title, open, setWaiting]);
 
   const answer = useCallback(() => {
     if (!current) { save(); return; }
@@ -95,13 +97,13 @@ export function useMissingAnswer({ title, open = true, guessed, missing, matches
   const add = useCallback(() => {
     if (written && missing && !guessed) { setWaiting(true); return; }
     answer();
-  }, [written, missing, guessed, answer]);
+  }, [written, missing, guessed, setWaiting, answer]);
 
   useEffect(() => {
-    if (!waiting || !guessed) { return; }
+    if (!waiting || !guessed || !open) { return; }
     setWaiting(false);
     answer();
-  }, [waiting, guessed, answer]);
+  }, [waiting, guessed, open, setWaiting, answer]);
 
   // Without this the sheet, which stands on its bottom edge, would jump at every pause in the typing.
   const lastRef = useRef<MissingLineState | null>(null);
@@ -114,4 +116,31 @@ export function useMissingAnswer({ title, open = true, guessed, missing, matches
   useEffect(() => { lastRef.current = line; });
 
   return { add, line };
+}
+
+/**
+ * Scrolls to the open question about the shop, bank or gym. It can be so new that
+ * it has no position yet: then the scroll waits for its layout. `scrollTo` must be stable.
+ */
+export function useDetailTarget(scrollTo: (y: number) => void) {
+  const yRef = useRef<number | null>(null);
+  const dueRef = useRef(false);
+
+  const ref = useCallback((view: View | null) => {
+    if (view) { return; }
+    yRef.current = null;
+    dueRef.current = false;
+  }, []);
+  const onLayout = useCallback((e: LayoutChangeEvent) => {
+    yRef.current = e.nativeEvent.layout.y;
+    if (!dueRef.current) { return; }
+    dueRef.current = false;
+    scrollTo(yRef.current);
+  }, [scrollTo]);
+  const reach = useCallback(() => {
+    if (yRef.current === null) { dueRef.current = true; return; }
+    scrollTo(yRef.current);
+  }, [scrollTo]);
+
+  return { ref, onLayout, reach };
 }

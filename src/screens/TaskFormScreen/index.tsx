@@ -64,7 +64,7 @@ import StoreBrandInput from '../../components/StoreBrandInput';
 import StoreDetailModeSelector from '../../components/StoreDetailModeSelector';
 import BrandSelector from '../../components/BrandSelector';
 import MissingLine from '../../components/MissingLine';
-import { missingPlaceAnswer, useMissingAnswer, type MissingAnswer } from '../../hooks/useMissingAnswer';
+import { missingPlaceAnswer, useDetailTarget, useMissingAnswer, type MissingAnswer } from '../../hooks/useMissingAnswer';
 import {
   inferStoreSubtype,
   type StoreSubtype,
@@ -131,8 +131,10 @@ export default function TaskFormScreen() {
   // Birthday toggle (KAN-248) — edit-mode-only correction path for import
   // detection misses. Never shown/settable from the create flow.
   const [isBirthday, setIsBirthday] = useState(existingTask?.kind === 'birthday');
+  const [addWaiting, setAddWaiting] = useState(false);
 
   const handleBirthdayToggle = useCallback((next: boolean) => {
+    setAddWaiting(false);
     if (next) {
       showDialog({
         title: COPY.taskFormScreen.birthdayWarningTitle,
@@ -256,6 +258,7 @@ export default function TaskFormScreen() {
     userTouchedPoiRef.current = true;
     rowTouchedRef.current = true;
     setPoiTouched(true);
+    setAddWaiting(false);
   }, []);
   const inferenceRequestIdRef = useRef(0);
   // An existing or prefilled place can be saved before the title has been checked.
@@ -694,22 +697,27 @@ export default function TaskFormScreen() {
   }, [checkedTitle, suggestedPoi, title, category, effectivePoi, missing, submitting, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation]);
 
   const placeY = useRef(0);
-  const detailY = useRef(0);
-  const pointAt = useCallback((at: MissingAnswer) => {
-    if (at === 'title') { titleRef.current?.focus(); return; }
-    const y = at === 'place' ? placeY.current : placeY.current + detailY.current;
+  const scrollToY = useCallback((y: number) => {
     scrollRef.current?.scrollTo({ y: Math.max(y - 12, 0), animated: true });
   }, []);
+  const scrollToDetail = useCallback((y: number) => scrollToY(placeY.current + y), [scrollToY]);
+  const { ref: detailRef, onLayout: onDetailLayout, reach: reachDetail } = useDetailTarget(scrollToDetail);
+  const pointAt = useCallback((at: MissingAnswer) => {
+    if (at === 'title') { titleRef.current?.focus(); return; }
+    if (at === 'place') { scrollToY(placeY.current); return; }
+    reachDetail();
+  }, [scrollToY, reachDetail]);
   const { add, line } = useMissingAnswer({
     title,
     guessed: guessedTitle !== null && guessedTitle === title.trim(),
     missing,
     // Only what fits this title: the row can still show an earlier one's.
     matches: rowGuess === suggestedPoi ? alternatives.length : 0,
+    waiting: addWaiting,
+    setWaiting: setAddWaiting,
     save: handleSave,
     pointAt,
   });
-  const onDetailLayout = useCallback((e: LayoutChangeEvent) => { detailY.current = e.nativeEvent.layout.y; }, []);
 
   // ── Delete (edit mode only) ─────────────────────────────────────────────────
 
@@ -897,6 +905,7 @@ export default function TaskFormScreen() {
               onChangeText={v => {
                 userTouchedPoiRef.current = true;
                 rowTouchedRef.current = true;
+                setAddWaiting(false);
                 setQuery(v);
                 setCustomPoiType(null); // user is typing freely again
                 if (v) { setPoiKey(null); }
@@ -928,6 +937,7 @@ export default function TaskFormScreen() {
                   onPress={() => {
                     userTouchedPoiRef.current = true;
                     rowTouchedRef.current = true;
+                    setAddWaiting(false);
                     setQuery(s.label);
                     setCustomPoiType(s.type);
                     setPoiKey(null);
@@ -1088,7 +1098,7 @@ export default function TaskFormScreen() {
           )}
 
           {effectivePoi === 'store' && (
-            <View style={styles.subtypeSection} onLayout={onDetailLayout}>
+            <View style={styles.subtypeSection} ref={detailRef} onLayout={onDetailLayout}>
               <View style={styles.questionBlock}>
                 <Text style={[styles.questionLabel, { color: palette.text }]}>
                   {COPY.newTaskSheet.storeDetailQuestion}
@@ -1163,8 +1173,9 @@ export default function TaskFormScreen() {
             </View>
           )}
 
+          {/* Keyed: each is a new view, so each reports its own layout. */}
           {effectivePoi === 'bank' ? (
-            <View style={styles.subtypeSection} onLayout={onDetailLayout}>
+            <View key="bank" style={styles.subtypeSection} ref={detailRef} onLayout={onDetailLayout}>
               <View style={styles.questionBlock}>
                 <Text style={[styles.questionLabel, { color: palette.text }]}>
                   {COPY.newTaskSheet.brandQuestion}
@@ -1189,7 +1200,7 @@ export default function TaskFormScreen() {
               />
             </View>
           ) : poiTypeRequiresBrand(effectivePoi) && (
-            <View style={styles.subtypeSection} onLayout={onDetailLayout}>
+            <View key="gym" style={styles.subtypeSection} ref={detailRef} onLayout={onDetailLayout}>
               <View style={styles.questionBlock}>
                 <Text style={[styles.questionLabel, { color: palette.text }]}>
                   {COPY.newTaskSheet.gymQuestion}
