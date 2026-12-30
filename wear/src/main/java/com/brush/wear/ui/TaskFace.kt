@@ -109,7 +109,7 @@ internal fun BoxScope.TaskFace(
     val place = task.places.getOrNull(spot)?.takeIf { close }
     // A touch on the task offers the brush, for whoever can't swipe. Two touches, so never by accident.
     var offered by remember(task.id, done) { mutableStateOf(false) }
-    val offerMs = MarkDoneClient.undoMs(LocalContext.current)
+    val offerMs = MarkDoneClient.offerMs(LocalContext.current)
     LaunchedEffect(offered) { if (offered) { delay(offerMs); offered = false } }
     val brushLabel = stringResource(R.string.brush_task, task.title)
     val unbrushLabel = stringResource(R.string.unbrush_task, task.title)

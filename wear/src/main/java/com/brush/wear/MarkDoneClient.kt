@@ -19,9 +19,15 @@ import java.util.concurrent.TimeUnit
 private const val CHOOSING_MS = 120_000L
 
 object MarkDoneClient {
-    /** How long a brush can be taken back. Longer when the user asked the watch for more time to act. */
-    fun undoMs(context: Context): Long = context.getSystemService(AccessibilityManager::class.java)
-        .getRecommendedTimeoutMillis(10_000, AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
+    /** How long a brushed task stays on the face, and the phone waits to hear of it. After that, the list brings it back. */
+    fun undoMs(context: Context): Long = timeToAct(context, 5_000)
+
+    /** How long a touched task offers "Brush away". */
+    fun offerMs(context: Context): Long = timeToAct(context, 10_000)
+
+    // Longer when the user asked the watch for more time to act.
+    private fun timeToAct(context: Context, ms: Int): Long = context.getSystemService(AccessibilityManager::class.java)
+        .getRecommendedTimeoutMillis(ms, AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
 
     private fun prefs(context: Context) = context.getSharedPreferences("watchBrushes", Context.MODE_PRIVATE)
 
