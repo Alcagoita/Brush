@@ -6,7 +6,7 @@
  *
  * Animations (Reanimated):
  *   Open:  sheet translateY 105% → 0, 320ms cubic-bezier(0.32,0.72,0,1)
- *          scrim opacity 0 → 0.4, 250ms linear
+ *          scrim opacity 0 → 0.4 (dark theme: 0 → 1), 250ms linear
  *   Close: reverse
  *
  * Dismiss: scrim tap · ✕ button · drag handle (>80 px or velocity >0.5)
@@ -213,7 +213,7 @@ function SuggestionTile({ type, label, selected, touched, onPress, palette }: Su
 
 const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
   function NewTaskSheet({ visible, uid, onClose, onTaskAdded, tab = 'todo', onSelectTab, goOutBody, goOutBack }, ref) {
-    const { palette, language } = useTheme();
+    const { palette, dark, language } = useTheme();
     const insets = useSafeAreaInsets();
 
     // Form state
@@ -298,7 +298,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       transform: [{ translateY: translateY.value + dragOffset.value + kbOffset.value }],
     }));
     const scrimStyle = useAnimatedStyle(() => ({
-      opacity: scrimOpacity.value,
+      // The dark overlay carries its whole strength in its colour.
+      opacity: scrimOpacity.value * (dark ? 1 : 0.4),
     }));
 
     // KAN-526 — a tab switch cross-fades the card's content (opacity only;
@@ -440,7 +441,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     const openAnimation = useCallback(() => {
       dragOffset.value   = 0;
       translateY.value   = withTiming(0,   { duration: 320, easing: Easing.bezier(0.32, 0.72, 0, 1) });
-      scrimOpacity.value = withTiming(0.4, { duration: 250, easing: Easing.linear });
+      scrimOpacity.value = withTiming(1,   { duration: 250, easing: Easing.linear });
     }, [translateY, scrimOpacity, dragOffset]);
 
     const closeAnimation = useCallback(() => {
@@ -686,7 +687,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
 
         {/* ── Scrim ── */}
         <Animated.View
-          style={[StyleSheet.absoluteFill, styles.scrim, { backgroundColor: palette.scrim }, scrimStyle]}
+          // On a near-black screen a black overlay can't be seen: dark lightens instead, as in Categories.
+          style={[StyleSheet.absoluteFill, styles.scrim, { backgroundColor: dark ? palette.pullRefreshOverlay : palette.scrim }, scrimStyle]}
           // 'auto', not 'box-only': box-only makes the scrim itself the only
           // touch target, so the Pressable inside never fired and a tap
           // outside the sheet never closed it.
