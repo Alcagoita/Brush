@@ -6,7 +6,8 @@ describe('deviceLocale', () => {
 
   function loadWithReactNativeMock(mock: {
     Platform: { OS: 'ios' | 'android' };
-    NativeModules: Record<string, unknown>;
+    Settings?: { get: (key: string) => unknown };
+    I18nManager?: { getConstants: () => { localeIdentifier?: unknown } };
   }) {
     jest.doMock('react-native', () => mock);
     let loaded!: typeof import('../../src/services/deviceLocale');
@@ -16,66 +17,50 @@ describe('deviceLocale', () => {
     return loaded;
   }
 
-  it('reads iOS AppleLocale when present', () => {
+  it.each([
+    [['pt-PT', 'en'], 'en_US', 'pt-PT'],
+    [['fr', 'pt-PT'], 'pt_PT', 'en'],
+    [[], 'pt_PT', 'pt-PT'],
+    [undefined, undefined, 'en'],
+  ] as const)('uses the first iOS language %j before the region locale %s', (languages, locale, expected) => {
     const mod = loadWithReactNativeMock({
       Platform: { OS: 'ios' },
-      NativeModules: { SettingsManager: { settings: { AppleLocale: 'pt_PT' } } },
+      Settings: { get: key => key === 'AppleLanguages' ? languages : locale },
     });
 
-    expect(mod.rawDeviceLocale()).toBe('pt_PT');
-    expect(mod.detectDeviceLanguage()).toBe('pt-PT');
+    expect(mod.detectDeviceLanguage()).toBe(expected);
   });
 
-  it('falls back to iOS AppleLanguages[0]', () => {
-    const mod = loadWithReactNativeMock({
-      Platform: { OS: 'ios' },
-      NativeModules: { SettingsManager: { settings: { AppleLanguages: ['en_US'] } } },
-    });
-
-    expect(mod.rawDeviceLocale()).toBe('en_US');
-    expect(mod.detectDeviceLanguage()).toBe('en');
-  });
-
-  it('reads Android localeIdentifier', () => {
+  it.each([
+    ['pt_PT', 'pt-PT'],
+    ['pt-BR', 'pt-PT'],
+    ['pt', 'pt-PT'],
+    ['en_GB', 'en'],
+    ['fr_FR', 'en'],
+    ['ptx', 'en'],
+    [42, 'en'],
+  ] as const)('resolves Android locale %s from I18nManager constants', (localeIdentifier, expected) => {
     const mod = loadWithReactNativeMock({
       Platform: { OS: 'android' },
-      NativeModules: { I18nManager: { localeIdentifier: 'pt-BR' } },
+      I18nManager: { getConstants: () => ({ localeIdentifier }) },
     });
 
-    expect(mod.rawDeviceLocale()).toBe('pt-BR');
-    expect(mod.detectDeviceLanguage()).toBe('pt-PT');
+    expect(mod.detectDeviceLanguage()).toBe(expected);
   });
 
-  it('falls back to english for missing native shapes', () => {
-    const mod = loadWithReactNativeMock({
-      Platform: { OS: 'android' },
-      NativeModules: {},
-    });
-
+  it('falls back to English for missing native settings', () => {
+    const mod = loadWithReactNativeMock({ Platform: { OS: 'android' } });
     expect(mod.rawDeviceLocale()).toBe('');
     expect(mod.detectDeviceLanguage()).toBe('en');
   });
 
-  it('falls back to english when native access throws', () => {
+  it('falls back to English when native access throws', () => {
     const mod = loadWithReactNativeMock({
       Platform: { OS: 'ios' },
-      NativeModules: {
-        get SettingsManager() {
-          throw new Error('boom');
-        },
-      },
+      Settings: { get: () => { throw new Error('boom'); } },
     });
 
     expect(mod.rawDeviceLocale()).toBe('');
     expect(mod.detectDeviceLanguage()).toBe('en');
-  });
-
-  it('maps bare pt locales to pt-PT', () => {
-    const mod = loadWithReactNativeMock({
-      Platform: { OS: 'android' },
-      NativeModules: { I18nManager: { localeIdentifier: 'pt' } },
-    });
-
-    expect(mod.detectDeviceLanguage()).toBe('pt-PT');
   });
 });
