@@ -37,6 +37,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
@@ -46,6 +47,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ScrollAxisRange
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.verticalScrollAxisRange
@@ -63,6 +65,8 @@ import kotlinx.coroutines.launch
 
 /** The left edge leaves the screen, as everywhere on the watch, so painting never starts there. */
 private const val EDGE = 0.14f
+/** How far a swipe goes, in shares of the screen, before the list opens or closes. */
+private const val LIST_SWIPE = 0.2f
 private const val MAX_FONT_SCALE = 1.3f
 private const val LARGE_TEXT = 1.1f
 
@@ -117,9 +121,19 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
     var showList by remember { mutableStateOf(false) }
     val paint = remember { Animatable(0f) }
     val slide = remember { Animatable(0f) }
+    // 0 is the task, 1 the list. The two sit side by side and move as one.
+    val aside = remember { Animatable(0f) }
+
+    fun dragAside(to: Float) { scope.launch { aside.snapTo(to.coerceIn(0f, 1f)) } }
+
+    fun showList(show: Boolean) {
+        showList = show
+        scope.launch { aside.animateTo(if (show) 1f else 0f, tween(240)) }
+    }
 
     LaunchedEffect(openedAt) {
         showList = false
+        aside.snapTo(0f)
         if (faces.painted == null) faces.currentId = null
         while (true) {
             faces.now = System.currentTimeMillis()
@@ -174,7 +188,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         }
     }
 
-    BackHandler(enabled = showList) { showList = false }
+    BackHandler(enabled = showList) { showList(false) }
 
     val open = faces.open
     val index = faces.index
@@ -184,21 +198,13 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         Message(stringResource(R.string.empty), 20f, FontWeight.SemiBold, onLeave)
         return
     }
-    if (showList) {
-        TaskList(open, faces.now, connected, onBack = { showList = false }) { picked ->
-            faces.currentId = picked.id
-            showList = false
-        }
-        return
-    }
-
     val near = task.isNear(faces.now, connected)
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
-            .background(if (near) Palette.nearTint else Palette.bg)
-            .turning(onTurn = ::go)
+            .turning(active = !showList, onTurn = ::go)
             .semantics {
+                if (showList) return@semantics
                 verticalScrollAxisRange = ScrollAxisRange({ index.toFloat() }, { (open.size - 1).toFloat() })
                 scrollBy { _, y -> go(if (y > 0) 1 else -1); true }
             }
@@ -208,38 +214,80 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
                 onPaint = { scope.launch { paint.snapTo(it) } },
                 onRelease = { far -> if (far) brush() else scope.launch { paint.animateTo(0f, tween(260)) } },
                 onTurn = ::go,
-                onList = { if (faces.painted == null) showList = true },
+                onAside = { if (faces.painted == null) dragAside(it) },
+                onAsideEnd = { far -> showList(far && faces.painted == null) },
                 onLeave = onLeave,
             ),
     ) {
-        TaskFace(
-            task = task,
-            count = open.size,
-            index = index,
-            near = near,
-            close = task.isClose(faces.now, connected),
-            away = !connected,
-            done = painted != null,
-            paint = { paint.value },
-            slide = { slide.value },
-            layout = layoutFor(maxWidth.value, LocalDensity.current.fontScale > LARGE_TEXT,
-                notice = !connected && (painted != null || index == 0), painted = painted != null),
-            unit = maxWidth.value,
-            onCircle = { if (faces.painted == null) brush() else takeBack() },
-            onList = { if (faces.painted == null) showList = true },
-        )
+        val unit = maxWidth.value
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { translationX = -aside.value * size.width }
+                .background(if (near) Palette.nearTint else Palette.bg)
+                .silentIf(showList),
+        ) {
+            TaskFace(
+                task = task,
+                count = open.size,
+                index = index,
+                near = near,
+                close = task.isClose(faces.now, connected),
+                away = !connected,
+                done = painted != null,
+                paint = { paint.value },
+                slide = { slide.value },
+                layout = layoutFor(unit, LocalDensity.current.fontScale > LARGE_TEXT,
+                    notice = !connected && (painted != null || index == 0), painted = painted != null),
+                unit = unit,
+                onCircle = { if (faces.painted == null) brush() else takeBack() },
+                onList = { if (faces.painted == null) showList(true) },
+            )
+        }
+    }
+    // Always there, one screen to the right, so the first swipe has nothing to wait for.
+    // The finger is followed out here: inside, its position would move along with the list.
+    Box(
+        Modifier.fillMaxSize().then(
+            if (!showList) Modifier
+            else Modifier.draggedBack(onDrag = { dragAside(1f - it) }, onEnd = { far -> showList(!far) }),
+        ),
+    ) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer { translationX = (1f - aside.value) * size.width }
+                .background(Palette.bg).silentIf(!showList),
+        ) {
+            TaskList(open, faces.now, connected, active = showList) { picked ->
+                faces.currentId = picked.id
+                showList(false)
+            }
+        }
+    }
+}
+
+/** Off the screen, a view is not read out either. */
+private fun Modifier.silentIf(hidden: Boolean) = if (hidden) clearAndSetSemantics {} else this
+
+/** Follows a finger to the right, as a share of the screen. */
+private fun Modifier.draggedBack(onDrag: (Float) -> Unit, onEnd: (Boolean) -> Unit) = pointerInput(Unit) {
+    var moved = 0f
+    detectHorizontalDragGestures(
+        onDragStart = { moved = 0f },
+        onDragEnd = { onEnd(moved > size.width * LIST_SWIPE) },
+        onDragCancel = { onEnd(false) },
+    ) { _, by ->
+        moved += by
+        onDrag(moved / size.width)
     }
 }
 
 /** The crown. One notch, one task, however fast it is turned. */
 @Composable
-private fun Modifier.turning(onTurn: (Int) -> Unit): Modifier {
+private fun Modifier.turning(active: Boolean, onTurn: (Int) -> Unit): Modifier {
     val focus = remember { FocusRequester() }
     val turn by rememberUpdatedState(onTurn)
     val notch = with(LocalDensity.current) { 32.dp.toPx() }
     val moved = remember { floatArrayOf(0f) }
     val last = remember { longArrayOf(0L) }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(active) { if (active) focus.requestFocus() }
     return onRotaryScrollEvent {
         if (it.uptimeMillis - last[0] > 200) {
             moved[0] += it.verticalScrollPixels
@@ -263,7 +311,8 @@ private fun Modifier.painting(
     onPaint: (Float) -> Unit,
     onRelease: (Boolean) -> Unit,
     onTurn: (Int) -> Unit,
-    onList: () -> Unit,
+    onAside: (Float) -> Unit,
+    onAsideEnd: (Boolean) -> Unit,
     onLeave: () -> Unit,
 ): Modifier {
     val allowed by rememberUpdatedState(canPaint)
@@ -271,7 +320,8 @@ private fun Modifier.painting(
     val paint by rememberUpdatedState(onPaint)
     val release by rememberUpdatedState(onRelease)
     val turn by rememberUpdatedState(onTurn)
-    val list by rememberUpdatedState(onList)
+    val aside by rememberUpdatedState(onAside)
+    val asideEnd by rememberUpdatedState(onAsideEnd)
     val leave by rememberUpdatedState(onLeave)
     return pointerInput(Unit) {
         awaitEachGesture {
@@ -297,6 +347,7 @@ private fun Modifier.painting(
                     }
                 }
                 if (drag == Drag.PAINT) paint((at.x / size.width * 0.9f).coerceIn(0f, 1f))
+                if (drag == Drag.LIST) aside(-moved.x / size.width)
                 if (drag == Drag.TURN && !turned && abs(moved.y) > size.height * 0.15f) {
                     turned = true
                     turn(if (moved.y < 0) 1 else -1)
@@ -310,7 +361,7 @@ private fun Modifier.painting(
             }
             val across = (at.x - down.position.x) / size.width
             if (drag == Drag.PAINT) release(!cancelled && (across >= 0.5f || at.x > size.width * 0.85f))
-            if (drag == Drag.LIST && !cancelled && across < -0.25f) list()
+            if (drag == Drag.LIST) asideEnd(!cancelled && across < -LIST_SWIPE)
             if (drag == Drag.EDGE && !cancelled && across > 0.25f) leave()
         }
     }
@@ -318,10 +369,10 @@ private fun Modifier.painting(
 
 /** Scrolls a list with the crown. */
 @Composable
-internal fun Modifier.scrolledByCrown(scrollBy: suspend (Float) -> Unit): Modifier {
+internal fun Modifier.scrolledByCrown(active: Boolean, scrollBy: suspend (Float) -> Unit): Modifier {
     val focus = remember { FocusRequester() }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(active) { if (active) focus.requestFocus() }
     return onRotaryScrollEvent {
         scope.launch { scrollBy(it.verticalScrollPixels) }
         true

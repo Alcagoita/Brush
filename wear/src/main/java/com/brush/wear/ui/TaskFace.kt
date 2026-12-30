@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -67,6 +68,7 @@ import com.brush.wear.R
 import com.brush.wear.WatchPlace
 import com.brush.wear.WatchTask
 import kotlin.math.abs
+import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.drawscope.Stroke as StrokeStyle
 
 private const val TITLE_LINE = 1.17f
@@ -278,14 +280,16 @@ private fun List<Bristle>.toPath() = Path().also { path ->
 /** Everything waiting. A tap opens that task on the whole face. */
 @Composable
 internal fun TaskList(
-    tasks: List<WatchTask>, now: Long, phoneConnected: Boolean, onBack: () -> Unit, onOpen: (WatchTask) -> Unit,
+    tasks: List<WatchTask>, now: Long, phoneConnected: Boolean, active: Boolean, onOpen: (WatchTask) -> Unit,
 ) {
     val state = rememberScalingLazyListState(initialCenterItemIndex = 0)
     // In shares of the 225 dp face the list was drawn for.
     val k = LocalConfiguration.current.screenWidthDp / 225f
+    // Out of sight, it goes back to the top for the next time.
+    LaunchedEffect(active) { if (!active) { delay(300); state.scrollToItem(0) } }
     Scaffold(positionIndicator = { PositionIndicator(state) }) {
         ScalingLazyColumn(
-            Modifier.fillMaxSize().swipeAway(onBack).scrolledByCrown { state.scrollBy(it) },
+            Modifier.fillMaxSize().scrolledByCrown(active) { state.scrollBy(it) },
             state = state,
             // The list starts near the top and its last row can come up to the middle.
             autoCentering = null,
