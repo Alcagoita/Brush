@@ -111,7 +111,6 @@ export const GOOGLE_TYPE_ICON: Record<string, string> = {
   farmers_market:       'supermarket',
   flea_market:          'supermarket',
   food_store:           'supermarket',
-  florist:              'park',
   furniture_store:      'store',
   garden_center:        'store',
   general_store:        'store',
@@ -383,6 +382,17 @@ export function PoiIcon({ type, color, size = 24 }: PoiIconProps) {
           <Path d="M17 3v5" stroke={color} strokeWidth={1.6} {...S} />
           <Path d="M17 12a4 4 0 0 1-4-4V3h8v5a4 4 0 0 1-4 4z" stroke={color} strokeWidth={1.6} {...S} />
           <Line x1="17" y1="12" x2="17" y2="21" stroke={color} strokeWidth={1.6} {...S} />
+        </Svg>
+      );
+
+    case 'florist':
+      return (
+        <Svg {...p}>
+          {/* A tulip, so it is never taken for the park's tree. */}
+          <Path d="M7 3.5l2.6 2.6L12 2.5l2.4 3.6L17 3.5V8a5 5 0 0 1-10 0z" stroke={color} strokeWidth={1.6} {...S} />
+          <Path d="M12 13v8.5" stroke={color} strokeWidth={1.6} {...S} />
+          <Path d="M12 21.5c0-3.4-2.2-5.4-5.8-5.4 0 3.4 2.2 5.4 5.8 5.4z" stroke={color} strokeWidth={1.6} {...S} />
+          <Path d="M12 21.5c0-3.4 2.2-5.4 5.8-5.4 0 3.4-2.2 5.4-5.8 5.4z" stroke={color} strokeWidth={1.6} {...S} />
         </Svg>
       );
 
@@ -1048,9 +1058,8 @@ export function PoiIcon({ type, color, size = 24 }: PoiIconProps) {
  * `park`, and `movie_theater` came out as a library. Eight of ten new icons
  * were unreachable.
  *
- * `florist`, `bar` and `hairdresser` are deliberately NOT here: the first two
- * have no case of their own and are meant to borrow `park` and `cafe`, and
- * un-remapping `hairdresser` would change shipped UI, which belongs to
+ * `bar` and `hairdresser` are deliberately NOT here: the first has no case of
+ * its own and is meant to borrow `cafe`, and un-remapping `hairdresser` would change shipped UI, which belongs to
  * whichever ticket decides salon iconography — not this one.
  */
 export const SELF_DRAWN_ICON_TYPES = new Set([
@@ -1074,6 +1083,8 @@ export const SELF_DRAWN_ICON_TYPES = new Set([
   'financial_service',
   // KAN-475: its own scissors case; the `hair` heuristic would make it a salon.
   'haircut',
+  // KAN-702: a tulip of its own; it used to borrow the park's tree.
+  'florist',
   // KAN-476: GOOGLE_TYPE_ICON maps Google's locksmith to the store icon.
   'locksmith',
   // KAN-502: no Google type of its own.

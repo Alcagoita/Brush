@@ -10,14 +10,24 @@ import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.brush.sync.WatchBrush
+import com.brush.sync.WatchNewTask
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.Wearable
 import java.util.concurrent.TimeUnit
 
+/** A quick task left on the ring is sent after this long, even if the app was closed meanwhile. */
+private const val CHOOSING_MS = 120_000L
+
 object MarkDoneClient {
-    /** How long a brush can be taken back. Longer when the user asked the watch for more time to act. */
-    fun undoMs(context: Context): Long = context.getSystemService(AccessibilityManager::class.java)
-        .getRecommendedTimeoutMillis(10_000, AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
+    /** How long a brushed task stays on the face, and the phone waits to hear of it. After that, the list brings it back. */
+    fun undoMs(context: Context): Long = timeToAct(context, 5_000)
+
+    /** How long a touched task offers "Brush away". */
+    fun offerMs(context: Context): Long = timeToAct(context, 10_000)
+
+    // Longer when the user asked the watch for more time to act.
+    private fun timeToAct(context: Context, ms: Int): Long = context.getSystemService(AccessibilityManager::class.java)
+        .getRecommendedTimeoutMillis(ms, AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
 
     private fun prefs(context: Context) = context.getSharedPreferences("watchBrushes", Context.MODE_PRIVATE)
 
@@ -32,6 +42,7 @@ object MarkDoneClient {
             prefs.edit().putString("queue", it).commit()
         }
         TaskRepository.queue?.waiting()?.forEach { schedule(context, it, ExistingWorkPolicy.KEEP) }
+        TaskRepository.queue?.waitingTasks()?.forEach { schedule(context, it, ExistingWorkPolicy.KEEP) }
     }
 
     fun send(context: Context, task: WatchTask): WatchBrush? {
@@ -43,25 +54,65 @@ object MarkDoneClient {
 
     fun takeBack(context: Context, brush: WatchBrush): Boolean {
         if (!TaskRepository.unbrush(brush, undoMs(context))) return false
-        WorkManager.getInstance(context).cancelUniqueWork(workName(brush))
+        // Nothing left to say, or the phone still has to hear about the undo.
+        if (TaskRepository.queue?.phoneFor(brush) == null) WorkManager.getInstance(context).cancelUniqueWork(workName(brush))
+        else schedule(context, brush, ExistingWorkPolicy.REPLACE)
         return true
+    }
+
+    /** Saved at once, sent when the user is done choosing ([sendTasks]): until then it can be taken off. */
+    fun addTask(context: Context, kind: String, title: String): WatchNewTask? =
+        TaskRepository.addTask(kind, title)?.also { schedule(context, it, ExistingWorkPolicy.KEEP) }
+
+    fun takeOff(context: Context, task: WatchNewTask): Boolean {
+        if (!TaskRepository.takeOff(task)) return false
+        WorkManager.getInstance(context).cancelUniqueWork(workName(task))
+        return true
+    }
+
+    fun sendTasks(context: Context) {
+        TaskRepository.queue?.waitingTasks()?.forEach { schedule(context, it, ExistingWorkPolicy.REPLACE, wait = 0) }
     }
 
     fun flushPendingQueue(context: Context) {
         TaskRepository.queue?.waiting()?.forEach { schedule(context, it, ExistingWorkPolicy.REPLACE) }
+        TaskRepository.queue?.waitingTasks()?.forEach { schedule(context, it, ExistingWorkPolicy.REPLACE) }
     }
 
     private fun workName(brush: WatchBrush) = "brush/${brush.uid}/${brush.id}/${brush.at}"
+    private fun workName(task: WatchNewTask) = "new/${task.uid}/${task.id}"
 
-    // The phone hears about a brush only once it can't be taken back here.
+    // The phone hears about a brush only once it can't be taken back here, and about an undo right away.
     private fun schedule(context: Context, brush: WatchBrush, policy: ExistingWorkPolicy) {
-        val work = OneTimeWorkRequest.Builder(BrushWorker::class.java)
-            .setInputData(Data.Builder().putString("brush", brush.encode()).build())
-            .setInitialDelay((brush.at + undoMs(context) - System.currentTimeMillis()).coerceAtLeast(0),
-                TimeUnit.MILLISECONDS)
+        val wait = if (TaskRepository.queue?.isUndo(brush) == true) 0
+            else brush.at + undoMs(context) - System.currentTimeMillis()
+        enqueue(context, workName(brush), policy, wait,
+            OneTimeWorkRequest.Builder(BrushWorker::class.java)
+                .setInputData(Data.Builder().putString("brush", brush.encode()).build()))
+    }
+
+    private fun schedule(
+        context: Context, task: WatchNewTask, policy: ExistingWorkPolicy,
+        wait: Long = task.at + CHOOSING_MS - System.currentTimeMillis(),
+    ) = enqueue(context, workName(task), policy, wait,
+        OneTimeWorkRequest.Builder(NewTaskWorker::class.java)
+            .setInputData(Data.Builder().putString("task", task.encode()).build()))
+
+    private fun enqueue(
+        context: Context, name: String, policy: ExistingWorkPolicy, wait: Long, work: OneTimeWorkRequest.Builder,
+    ) {
+        WorkManager.getInstance(context).enqueueUniqueWork(name, policy, work
+            .setInitialDelay(wait.coerceAtLeast(0), TimeUnit.MILLISECONDS)
             .setBackoffCriteria(BackoffPolicy.LINEAR, 30, TimeUnit.SECONDS)
-            .build()
-        WorkManager.getInstance(context).enqueueUniqueWork(workName(brush), policy, work)
+            .build())
+    }
+
+    /** True once the phone has saved it. A timeout can also mean just the reply was lost. */
+    internal fun tell(context: Context, phone: String, path: String, json: String): Boolean = try {
+        val request = Wearable.getMessageClient(context).sendRequest(phone, path, json.toByteArray())
+        Tasks.await(request, 60, TimeUnit.SECONDS).decodeToString() == WatchBrush.ACK
+    } catch (_: Exception) {
+        false
     }
 }
 
@@ -69,16 +120,23 @@ class BrushWorker(context: Context, params: WorkerParameters) : Worker(context, 
     override fun doWork(): Result {
         val brush = WatchBrush.decode(inputData.getString("brush") ?: "") ?: return Result.failure()
         MarkDoneClient.initialise(applicationContext)
-        val phone = TaskRepository.queue?.phoneFor(brush) ?: return Result.success()
-        return try {
-            val request = Wearable.getMessageClient(applicationContext)
-                .sendRequest(phone, WatchBrush.PATH, brush.encode().toByteArray())
-            val reply = Tasks.await(request, 60, TimeUnit.SECONDS).decodeToString()
-            if (reply == WatchBrush.ACK && TaskRepository.acknowledge(brush)) Result.success()
-            else Result.retry()
-        } catch (_: Exception) {
-            // A timeout can also mean just the reply was lost.
-            Result.retry()
-        }
+        val queue = TaskRepository.queue ?: return Result.success()
+        val phone = queue.phoneFor(brush) ?: return Result.success()
+        // The phone can't brush a task it hasn't been given yet.
+        if (queue.isWaitingTask(brush.uid, brush.id)) return Result.retry()
+        val undo = queue.isUndo(brush)
+        val told = MarkDoneClient.tell(applicationContext, phone,
+            if (undo) WatchBrush.UNDO_PATH else WatchBrush.PATH, brush.encode())
+        return if (told && TaskRepository.acknowledge(brush, undo)) Result.success() else Result.retry()
+    }
+}
+
+class NewTaskWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        val task = WatchNewTask.decode(inputData.getString("task") ?: "") ?: return Result.failure()
+        MarkDoneClient.initialise(applicationContext)
+        val phone = TaskRepository.queue?.startSending(task) ?: return Result.success()
+        val told = MarkDoneClient.tell(applicationContext, phone, WatchNewTask.PATH, task.encode())
+        return if (told && TaskRepository.acknowledge(task)) Result.success() else Result.retry()
     }
 }

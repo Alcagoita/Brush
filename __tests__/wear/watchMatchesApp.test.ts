@@ -6,7 +6,9 @@
 import fs from 'fs';
 import path from 'path';
 import { darkPalette } from '../../src/theme/tokens';
-import { POI_CATALOG } from '../../src/types';
+import { COPY, setCopyLanguage } from '../../src/constants/copy';
+import { poiTypeAllowsAnyBrand, poiTypeRequiresBrand } from '../../src/services/brandDictionary';
+import { POI_CATALOG, type PoiType } from '../../src/types';
 import { resolvePoiIconType } from '../../src/components/AppIcon/poi';
 
 jest.mock('@react-native-firebase/firestore', () => () => ({}));
@@ -34,7 +36,7 @@ it('uses only colours from the app', () => {
   const watch = [...read('java/com/brush/wear/ui/BrushWearTheme.kt').matchAll(/Color\(0xFF(\w{6})\)/g)].map(m => `#${m[1]}`);
   expect(watch.length).toBeGreaterThan(5);
   expect(watch.filter(color => !app.includes(color))).toEqual([]);
-  for (const file of ['TaskFace.kt', 'WatchScreen.kt']) {
+  for (const file of ['TaskFace.kt', 'WatchScreen.kt', 'QuickTask.kt']) {
     expect(read(`java/com/brush/wear/ui/${file}`)).not.toMatch(/Color\(0x/);
   }
 });
@@ -64,5 +66,23 @@ describe('texts', () => {
   it('use no banned words', () => {
     expect(words(en)).not.toMatch(/\b(left|overdue|missed|skipped|expired|deadline|edit|manage|archive|history|best|today)\b/i);
     expect(words(pt)).not.toMatch(/\b(atrasado|expirado|prazo|editar|gerir|arquivar|faltam|brush away|falhado)\b/i);
+  });
+
+  it('name the quick kinds as the app does', () => {
+    const rings = read('java/com/brush/wear/ui/Faces.kt').match(/QUICK_KINDS = listOf\(([\s\S]*?)\n\)/)![1];
+    const kinds = [...rings.matchAll(/"(\w+)"/g)].map(m => m[1] as PoiType);
+    expect(kinds).toHaveLength(14);
+    // One task is for one landmark, where the catalogue says "Landmarks".
+    const singular = () => COPY.poiCatalogSingular as Partial<Record<PoiType, string>>;
+    const name = (kind: PoiType) => (kind === 'historical_landmark' ? singular()[kind] : COPY.poiCatalog[kind]);
+    for (const [xml, language] of [[en, 'en'], [pt, 'pt-PT']] as const) {
+      setCopyLanguage(language);
+      for (const kind of kinds) {
+        expect([kind, xml.match(new RegExp(`name="kind_${kind}">([^<]+)<`))?.[1]]).toEqual([kind, name(kind)]);
+      }
+    }
+    setCopyLanguage('en');
+    // A kind that asks which brand can't be added with one touch.
+    expect(kinds.filter(kind => poiTypeRequiresBrand(kind) && !poiTypeAllowsAnyBrand(kind))).toEqual([]);
   });
 });

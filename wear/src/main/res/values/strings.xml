@@ -4,7 +4,6 @@
     <string name="brushed">Brushed away</string>
     <string name="brush">Brush away</string>
     <string name="hint">Done? Swipe right\nto brush it away.</string>
-    <string name="undo">Undo</string>
     <string name="phone_away">I can\'t reach your phone.</string>
     <string name="tell_later">I\'ll tell your phone when it\'s back.</string>
     <string name="empty">Nothing waiting.</string>
@@ -27,4 +26,26 @@
     <string name="unbrush_task">Undo: %1$s</string>
     <string name="open_list">%1$s. Open your list.</string>
     <string name="another_place">%1$s. Try another place for %2$s</string>
+    <string name="quick_task">Quick task</string>
+    <string name="pick_kind">Pick a kind of place</string>
+    <string name="add_it">Add it</string>
+    <string name="take_off">Take it off</string>
+    <string name="on_your_list">On your list</string>
+    <string name="already_listed">Already on your list</string>
+    <string name="more_kinds">More kinds of place</string>
+    <!-- The names the phone uses (poiCatalog in copy.ts). -->
+    <string name="kind_supermarket">Supermarket</string>
+    <string name="kind_pharmacy">Pharmacy</string>
+    <string name="kind_atm">ATM</string>
+    <string name="kind_cafe">Café</string>
+    <string name="kind_bakery">Bakery</string>
+    <string name="kind_florist">Florist</string>
+    <string name="kind_post">Post</string>
+    <string name="kind_park">Park</string>
+    <string name="kind_playground">Playground</string>
+    <string name="kind_viewpoint">Viewpoint</string>
+    <string name="kind_historical_landmark">Landmark</string>
+    <string name="kind_museum">Museum</string>
+    <string name="kind_ice_cream">Ice cream</string>
+    <string name="kind_library">Library</string>
 </resources>

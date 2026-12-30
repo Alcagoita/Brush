@@ -1,16 +1,17 @@
 package com.brush.wear
 
 import com.brush.sync.WatchBrush
+import com.brush.sync.WatchNewTask
 import com.google.android.gms.wearable.DataMapItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.update
 import org.json.JSONArray
 
-data class PhoneList(val uid: String, val phone: String, val json: String) {
+data class PhoneList(val uid: String, val phone: String, val json: String, val writtenAt: Long = 0L) {
     companion object {
         fun from(item: DataMapItem) = PhoneList(item.dataMap.getString("uid").orEmpty(),
-            item.uri.host.orEmpty(), item.dataMap.getString("tasks") ?: "[]")
+            item.uri.host.orEmpty(), item.dataMap.getString("tasks") ?: "[]",
+            item.dataMap.getLong("updatedAt"))
     }
 }
 
@@ -25,12 +26,16 @@ data class WatchTask(
     val done: Boolean,
     /** Which of the app's icons to draw, null for a task without a place. */
     val icon: String? = null,
+    /** Its kind of place: one quick task for each at a time. */
+    val kind: String? = null,
     /** Places close by that fit it, nearest first, and when the phone found them. */
     val places: List<WatchPlace> = emptyList(),
     /** The nearest one is at the user's feet, not just close. */
     val near: Boolean = false,
     val nearAt: Long = 0L,
     val lastWatchBrushAt: Long = 0L,
+    /** The brush made on this watch, while the task is painted here. */
+    val brush: WatchBrush? = null,
 )
 
 object TaskRepository {
@@ -44,44 +49,64 @@ object TaskRepository {
 
     @Volatile internal var queue: BrushQueue? = null
 
+    private var latest: PhoneList? = null
+    private var rows: List<WatchTask> = emptyList()
+
+    private fun show(now: Long = System.currentTimeMillis()) {
+        val list = latest ?: return
+        queue?.settle(list.uid, rows, list.writtenAt, now)
+        _tasks.value = if (list.uid.isBlank()) emptyList() else queue?.over(list.uid, rows) ?: rows
+    }
+
     @Synchronized
     fun brush(task: WatchTask): WatchBrush? {
         if (task.done || task !in tasks.value || task.uid.isBlank() || task.phone.isBlank()) return null
         val brush = WatchBrush.capture(task.uid, task.id)
-        if (queue?.add(brush, task.phone) != true) return null
-        _tasks.update { list -> list.map { if (it == task) it.copy(done = true) else it } }
+        if (queue?.add(brush, task) != true) return null
+        show()
         return brush
     }
 
-    /** Takes a brush back while it is still on the watch. Nothing is sent before [undoMs] is over. */
+    /** Takes a brush back. Nothing is sent before [undoMs] is over, so until then the phone need not know. */
     @Synchronized
     fun unbrush(brush: WatchBrush, undoMs: Long, now: Long = System.currentTimeMillis()): Boolean {
-        val pending = queue ?: return false
-        if (now >= brush.at + undoMs || pending.phoneFor(brush) == null) return false
-        if (!pending.acknowledge(brush, removed = true)) return false
-        _tasks.update { list -> list.map {
-            if (it.uid == brush.uid && it.id == brush.id) it.copy(done = false) else it
-        } }
+        val listed = latest?.uid == brush.uid && rows.any { it.id == brush.id }
+        if (queue?.takeBack(brush, unsent = now < brush.at + undoMs, listed = listed) != true) return false
+        show(now)
         return true
     }
 
-    private var latestUid: String? = null
+    @Synchronized
+    fun acknowledge(brush: WatchBrush, undo: Boolean = false, now: Long = System.currentTimeMillis()): Boolean {
+        // The list and the RPC reply can arrive in either order. A worker
+        // started without the UI has no list, so the receipt stays until there is one.
+        if (queue?.acknowledge(brush, undo, now) != true) return false
+        show(now)
+        return true
+    }
+
+    /** A quick task: only a kind of place, and only when nothing of that kind is waiting. */
+    @Synchronized
+    fun addTask(kind: String, title: String): WatchNewTask? {
+        val list = latest?.takeIf { it.uid.isNotBlank() && it.phone.isNotBlank() } ?: return null
+        if (tasks.value.any { !it.done && it.kind == kind }) return null
+        val task = WatchNewTask.make(list.uid, title, kind)
+        if (queue?.addTask(task, list.phone) != true) return null
+        show()
+        return task
+    }
 
     @Synchronized
-    fun acknowledge(brush: WatchBrush): Boolean {
-        val pending = queue ?: return false
-        if (pending.phoneFor(brush) == null) return true
-        // The list and the RPC reply can arrive in either order. A worker
-        // started without the UI has no list, so retain the receipt then.
-        val row = tasks.value.find { it.uid == brush.uid && it.id == brush.id }
-        val removed = latestUid == brush.uid && row == null
-        val undone = row != null && row.lastWatchBrushAt >= brush.at
-        if (!pending.acknowledge(brush, removed || undone)) return false
-        if (row == null) return true
-        _tasks.update { tasks ->
-            if (undone) tasks.map { if (it == row) it.copy(done = false) else it }
-            else tasks - row
-        }
+    fun takeOff(task: WatchNewTask): Boolean {
+        if (queue?.takeOff(task) != true) return false
+        show()
+        return true
+    }
+
+    @Synchronized
+    fun acknowledge(task: WatchNewTask, now: Long = System.currentTimeMillis()): Boolean {
+        if (queue?.acknowledge(task, now) != true) return false
+        show(now)
         return true
     }
 
@@ -101,9 +126,9 @@ object TaskRepository {
     @Synchronized
     fun update(list: PhoneList?) {
         revision++
-        latestUid = list?.uid
-        val tasks = if (list == null || list.uid.isBlank()) emptyList() else parseTasks(list)
-        _tasks.value = queue?.reconcile(list?.uid.orEmpty(), tasks) ?: tasks
+        latest = list
+        rows = if (list == null || list.uid.isBlank()) emptyList() else parseTasks(list)
+        if (list == null) _tasks.value = emptyList() else show()
         _owner.value = list?.uid.orEmpty()
     }
 
@@ -121,6 +146,7 @@ object TaskRepository {
                         title    = obj.getString("title"),
                         done     = obj.optBoolean("done", false),
                         icon     = obj.optString("icon").ifBlank { null },
+                        kind     = obj.optString("kind").ifBlank { null },
                         places   = obj.optJSONArray("places").let { names ->
                             List(names?.length() ?: 0) { i ->
                                 names!!.getJSONObject(i).let { WatchPlace(it.getString("name"), it.getString("distance")) }

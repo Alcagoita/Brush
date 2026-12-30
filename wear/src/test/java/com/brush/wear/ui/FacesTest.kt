@@ -2,6 +2,7 @@ package com.brush.wear.ui
 
 import androidx.compose.runtime.mutableStateOf
 import com.brush.sync.WatchBrush
+import com.brush.wear.BrushQueue
 import com.brush.wear.WatchPlace
 import com.brush.wear.WatchTask
 import org.junit.Assert.*
@@ -104,6 +105,48 @@ class FacesTest {
         assertTrue(full.all { it.x0 < 0 && it.x1 > 450f })
     }
 
+    @Test fun `in the list the stroke covers the title and ends just after it, however short`() {
+        for (width in listOf(60f, 150f, 300f)) {
+            val row = stroke(1f, width, 20f, 47f, end = width + 26)
+            assertTrue(row.body.all { it.x0 < 0 && it.x1 > width - 12 && it.x1 <= width + 26 })
+            assertTrue(row.edge.all { it.x1 <= width + 26 })
+            assertTrue((row.body + row.edge).all { it.cy > -14 && it.cy < 54 })
+        }
+    }
+
+    @Test fun `painted ones are today's, the latest first, and never among the waiting`() {
+        fun brushed(id: String, at: Long, day: String = BrushQueue.dayOf(now)) =
+            task(id, done = true).copy(brush = WatchBrush("one", id, at, day, 10))
+        val faces = Faces(mutableStateOf(listOf(brushed("a", 1), task("b"), brushed("c", 2), brushed("d", 3, "2001-01-01"))),
+            mutableStateOf(true)).also { it.now = now }
+        assertEquals(listOf("c", "a"), faces.brushed.map { it.id })
+        assertEquals(listOf("b"), faces.waiting.map { it.id })
+        faces.painted = Painted(brushed("a", 1), WatchBrush("one", "a", 1, "", 10))
+        assertEquals("the one just painted isn't waiting", listOf("b"), faces.waiting.map { it.id })
+    }
+
+    @Test fun `only kinds with a task waiting are taken`() {
+        val tasks = listOf(task("a").copy(kind = "pharmacy"), task("b", done = true).copy(kind = "cafe"), task("c"))
+        assertEquals(setOf("pharmacy"), Faces(mutableStateOf(tasks), mutableStateOf(true)).kinds)
+    }
+
+    @Test fun `each ring has seven kinds, none twice, each with an icon of its own`() {
+        val kinds = QUICK_KINDS.flatten()
+        assertEquals(listOf(7, 7), QUICK_KINDS.map { it.size })
+        assertEquals(14, kinds.map { PLACE_ICONS.getValue(it) }.toSet().size)
+    }
+
+    @Test fun `a long name shrinks to fit the middle of the ring`() {
+        for (small in listOf(true, false)) {
+            val room = if (small) 162f else 200f
+            for (name in listOf("Supermercado", "Ponto de interesse", "Parque infantil", "ATM")) {
+                val size = middleSize(name, small)
+                assertTrue(size >= 21f)
+                assertTrue(size * 0.6f * name.split(' ').maxOf { it.length } <= room + 0.01f)
+            }
+        }
+    }
+
     @Test fun `nothing on a face sits on top of something else`() {
         for (width in listOf(192f, 207f, 225f, 240f)) for (large in listOf(false, true))
             for (notice in listOf(false, true)) for (painted in listOf(false, true)) for (hint in listOf(false, true)) {
@@ -116,7 +159,7 @@ class FacesTest {
                     val scale = if (large) 1.3f else 1f
                     if (painted) {
                         add(at.subY + 12 to 36f)
-                        add(at.undoY to at.undoSize * scale * 1.3f)
+                        add(at.waitingY to at.waitingSize * scale * 1.3f)
                     } else {
                         // The name of the place, then its distance.
                         add(at.subY to at.subSize * scale * 1.18f * (at.placeLines + 1))

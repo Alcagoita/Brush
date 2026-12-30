@@ -4,7 +4,11 @@
 
 package com.brush.wear.ui
 
+import android.os.SystemClock
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
@@ -18,34 +22,42 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -76,10 +88,12 @@ import com.brush.wear.WatchPlace
 import com.brush.wear.WatchTask
 import kotlin.math.abs
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.drawscope.Stroke as StrokeStyle
 
 private const val TITLE_LINE = 1.17f
 private const val CHEVRON = "M9 5l7 7-7 7"
+internal const val PLUS = "M12 4v16M4 12h16"
 
 /** [unit] is the screen's width in dp. Every measure of [layout] is a share of it. */
 @Composable
@@ -95,22 +109,23 @@ internal fun BoxScope.TaskFace(
     val place = task.places.getOrNull(spot)?.takeIf { close }
     // A touch on the task offers the brush, for whoever can't swipe. Two touches, so never by accident.
     var offered by remember(task.id, done) { mutableStateOf(false) }
-    val offerMs = MarkDoneClient.undoMs(LocalContext.current)
+    val offerMs = MarkDoneClient.offerMs(LocalContext.current)
     LaunchedEffect(offered) { if (offered) { delay(offerMs); offered = false } }
     val brushLabel = stringResource(R.string.brush_task, task.title)
-    val offer by rememberUpdatedState { if (!done) { offered = true; onNudge() } }
+    val unbrushLabel = stringResource(R.string.unbrush_task, task.title)
+    // A second tap meant for "Brush away" must not land on what takes its place.
+    val paintedAt = remember(task.id, done) { SystemClock.uptimeMillis() }
+    fun settled() = !done || SystemClock.uptimeMillis() - paintedAt > 600
+    val offer by rememberUpdatedState {
+        if (done) { if (settled()) onUndo() } else { offered = true; onNudge() }
+    }
 
     Canvas(Modifier.fillMaxSize()) {
         val px = size.width / layout.width
         // Tall enough for two lines of the title, or all of it when the text is large.
         val height = if (layout.titleH > 150) layout.titleH - 14 else layout.titleH - 3
         val stroke = stroke(paint(), layout.width, layout.titleY + layout.titleH / 2, height)
-        scale(px, Offset.Zero) {
-            drawPath(stroke.body.toPath(), Palette.accent, alpha = 0.42f,
-                style = StrokeStyle(stroke.thickness, cap = StrokeCap.Round))
-            drawPath(stroke.edge.toPath(), Palette.paint, alpha = 0.8f,
-                style = StrokeStyle(2.4f, cap = StrokeCap.Round))
-        }
+        scale(px, Offset.Zero) { paintStroke(stroke) }
     }
 
     if (layout.showClock) {
@@ -144,12 +159,10 @@ internal fun BoxScope.TaskFace(
         Slot(
             layout.titleY.u(), layout.titleW.u(), layout.titleH.u(),
             Modifier.pointerInput(Unit) { detectTapGestures { offer() } }.clearAndSetSemantics {
-                contentDescription = if (done) task.title else brushLabel
-                if (!done) {
-                    role = Role.Button
-                    // Whoever hears the button's name has already been asked.
-                    onClick { onBrush(); true }
-                }
+                contentDescription = if (done) unbrushLabel else brushLabel
+                role = Role.Button
+                // Whoever hears the button's name has already been asked.
+                onClick { if (done) onUndo() else onBrush(); true }
             },
         ) {
             Title(task.title, layout.titleSize * k, layout.titleH * k)
@@ -173,18 +186,17 @@ internal fun BoxScope.TaskFace(
         val counts = stringArrayResource(R.array.counts)
         val waiting = stringResource(R.string.waiting, counts.getOrNull(count - 1) ?: count.toString())
         when {
-            done -> Action(stringResource(R.string.undo), stringResource(R.string.unbrush_task, task.title),
-                layout.undoY.u(), 300f.u(), (layout.width - layout.undoY).u(),
-                words(layout.undoSize.t(), FontWeight.SemiBold, Palette.paint), onUndo)
-            offered -> Action(stringResource(R.string.brush), brushLabel,
+            // Everything is brushed: the list with the painted ones comes by itself.
+            count == 0 -> Unit
+            offered && !done -> Action(stringResource(R.string.brush), brushLabel,
                 layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
                 words(layout.waitingSize.t(), FontWeight.SemiBold, Palette.paint), onBrush)
-            hint -> Action(stringResource(R.string.hint), stringResource(R.string.hint).replace('\n', ' '),
+            hint && !done -> Action(stringResource(R.string.hint), stringResource(R.string.hint).replace('\n', ' '),
                 layout.hintY.u(), 300f.u(), (layout.width - layout.hintY).u(),
                 words(layout.hintSize.t(), FontWeight.Medium, Palette.quiet, lineHeight = 1.2f)) { offer() }
             else -> Action(waiting, stringResource(R.string.open_list, waiting),
                 layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
-                words(layout.waitingSize.t(), FontWeight.Medium, Palette.quiet, tabular = true), onList)
+                words(layout.waitingSize.t(), FontWeight.Medium, Palette.quiet, tabular = true)) { if (settled()) onList() }
         }
     }
 
@@ -273,7 +285,7 @@ internal fun PlaceIcon(key: String, color: Color, size: Dp) =
     LineIcon(PLACE_ICONS[key] ?: PLACE_ICONS.getValue("pin"), color, size, 1.6f)
 
 @Composable
-private fun LineIcon(data: String, color: Color, size: Dp, weight: Float) {
+internal fun LineIcon(data: String, color: Color, size: Dp, weight: Float) {
     val path = remember(data) { PathParser().parsePathString(data).toPath() }
     Canvas(Modifier.size(size)) {
         scale(this.size.width / 24f, Offset.Zero) {
@@ -289,10 +301,20 @@ private fun List<Bristle>.toPath() = Path().also { path ->
     }
 }
 
-/** Everything waiting. A tap opens that task on the whole face. */
+private fun DrawScope.paintStroke(stroke: Stroke) {
+    drawPath(stroke.body.toPath(), Palette.accent, alpha = 0.42f,
+        style = StrokeStyle(stroke.thickness, cap = StrokeCap.Round))
+    drawPath(stroke.edge.toPath(), Palette.paint, alpha = 0.8f, style = StrokeStyle(2.4f, cap = StrokeCap.Round))
+}
+
+/**
+ * A quick task, then everything waiting, then what was brushed here today. A tap opens
+ * a waiting task on the whole face, and brings a painted one back.
+ */
 @Composable
 internal fun TaskList(
-    tasks: List<WatchTask>, now: Long, phoneConnected: Boolean, active: Boolean, onOpen: (WatchTask) -> Unit,
+    tasks: List<WatchTask>, painted: List<WatchTask>, now: Long, phoneConnected: Boolean, active: Boolean,
+    onQuickTask: () -> Unit, onOpen: (WatchTask) -> Unit, onUndo: (WatchTask) -> Boolean,
 ) {
     val state = rememberScalingLazyListState(initialCenterItemIndex = 0)
     // In shares of the 225 dp face the list was drawn for.
@@ -305,10 +327,15 @@ internal fun TaskList(
             state = state,
             // The list starts near the top and its last row can come up to the middle.
             autoCentering = null,
-            contentPadding = PaddingValues(top = (42 * k).dp, bottom = (97 * k).dp),
+            contentPadding = PaddingValues(top = (26 * k).dp, bottom = (97 * k).dp),
             // The usual edge shrinks a title to 70%, too small to read.
             scalingParams = ScalingLazyColumnDefaults.scalingParams(edgeScale = 0.88f, edgeAlpha = 0.6f),
         ) {
+            item(key = "quick") { QuickTaskButton(k, onQuickTask) }
+            if (tasks.isEmpty()) item(key = "empty") {
+                Text(stringResource(R.string.empty), Modifier.padding(top = (6 * k).dp, bottom = (4 * k).dp),
+                    style = words(18 * k, FontWeight.SemiBold, Palette.text, 1.17f))
+            }
             items(tasks, key = { it.id }) { task ->
                 val near = task.isNear(now, phoneConnected)
                 Row(
@@ -334,6 +361,58 @@ internal fun TaskList(
                     }
                 }
             }
+            if (painted.isNotEmpty()) item(key = "gap") { Spacer(Modifier.height((8 * k).dp)) }
+            items(painted, key = { "painted/${it.id}" }) { task -> PaintedRow(task, k) { onUndo(task) } }
         }
     }
+}
+
+/** A brushed task, under the same stroke as on the whole face. The paint pulls back before the task moves up. */
+@Composable
+private fun PaintedRow(task: WatchTask, k: Float, onUndo: () -> Boolean) {
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val paint = remember(task.brush) { Animatable(1f) }
+    val label = stringResource(R.string.unbrush_task, task.title)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button) {
+                if (paint.value == 1f && !paint.isRunning) scope.launch {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    paint.animateTo(0f, tween(300))
+                    if (!onUndo()) paint.animateTo(1f, tween(260))
+                }
+            }
+            .clearAndSetSemantics {
+                contentDescription = label
+                role = Role.Button
+                onClick { onUndo() }
+            }
+            .padding(start = (27 * k).dp, end = (19 * k).dp, top = 5.dp, bottom = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Box(Modifier.size((21 * k).dp)) { task.icon?.let { PlaceIcon(it, Palette.muted, (21 * k).dp) } }
+        Text(task.title,
+            Modifier.drawBehind {
+                // In the face's pixels: two to a dp.
+                val px = k * density / 2
+                val width = size.width / px
+                val height = size.height / px
+                scale(px, Offset.Zero) { paintStroke(stroke(paint.value, width, height / 2, height + 8, end = width + 26)) }
+            },
+            maxLines = 2, overflow = TextOverflow.Ellipsis,
+            style = words(17 * k, FontWeight.SemiBold, Palette.text, 1.15f).copy(textAlign = TextAlign.Start))
+    }
+}
+
+@Composable
+private fun QuickTaskButton(k: Float, onClick: () -> Unit) = Row(
+    Modifier.heightIn(min = 40.dp).clip(CircleShape).background(Palette.surface)
+        .clickable(role = Role.Button, onClick = onClick).padding(horizontal = (15 * k).dp, vertical = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(6.dp),
+) {
+    LineIcon(PLUS, Palette.text, (13 * k).dp, 2.2f)
+    Text(stringResource(R.string.quick_task), style = words(13.5f * k, FontWeight.Medium, Palette.text))
 }
