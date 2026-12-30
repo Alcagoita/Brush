@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { AccessibilityInfo, BackHandler } from 'react-native';
+import { AccessibilityInfo, BackHandler, I18nManager } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
@@ -24,7 +24,7 @@ jest.mock('react-native-reanimated', () => {
 jest.mock('../../src/theme', () => ({
   useTheme: () => ({ palette: jest.requireActual('../../src/theme/tokens').lightPalette, language: 'en' }),
 }));
-jest.mock('../../src/components/AppIcon', () => ({ PoiIcon: () => null, ChevronRightIcon: () => null }));
+jest.mock('../../src/components/AppIcon', () => ({ PoiIcon: () => null, ChevronRightIcon: () => null, WalkerIcon: () => null }));
 jest.mock('../../src/components/TitleBristles', () => () => null);
 jest.mock('../../src/components/BrushWash', () => () => null);
 
@@ -133,7 +133,7 @@ describe('OnboardingScreen — the way through', () => {
       expect(screen.getByText(C().picks.atm.near)).toBeTruthy();
       expect(screen.getByTestId('practice-circle')).toBeEnabled();
       pressBack();
-      expect(screen.getByText('600 m')).toBeTruthy();
+      expect(screen.getByText(C().walk)).toBeTruthy();
       pressBack();
       expect(screen.getByText(C().pickTitle)).toBeTruthy();
       pressBack();
@@ -154,7 +154,7 @@ describe('OnboardingScreen — the way through', () => {
       walkEnds();
       expect(screen.getByText(C().pickTitle)).toBeTruthy();
       fireEvent.press(screen.getByText(C().picks.cafe.task));
-      expect(screen.getByText('600 m')).toBeTruthy();
+      expect(screen.getByText(C().walk)).toBeTruthy();
       screen.unmount();
       expect(back).toBeUndefined();
     });
@@ -175,18 +175,51 @@ describe('OnboardingScreen — the way through', () => {
     }
   });
 
-  it('puts the pick on the list, walks 600 m to 40 m, and arrives by itself', async () => {
+  it.each([
+    { rtl: false, travel: 58 },
+    { rtl: true, travel: -58 },
+  ])('moves toward the place even when both labels wrap (RTL: $rtl)', async ({ rtl, travel }) => {
+    const original = I18nManager.isRTL;
+    I18nManager.isRTL = rtl;
+    try {
+      await open();
+      fireEvent.press(screen.getByText(C().letsBegin));
+      fireEvent.press(screen.getByText(C().picks.supermarket.task));
+      const walker = screen.getByTestId('walker');
+      const place = screen.getByTestId('walk-place');
+      expect(walker).toHaveStyle({ maxWidth: '35%' });
+      expect(place).toHaveStyle({ maxWidth: '40%' });
+
+      // Simulate both labels at their maximum widths on a 280-point street.
+      const layout = (width: number) => ({ nativeEvent: { layout: { width } } });
+      fireEvent(screen.getByTestId('walk-street'), 'layout', layout(280));
+      fireEvent(walker, 'layout', layout(98));
+      fireEvent(place, 'layout', layout(112));
+      fireEvent.press(screen.getByText(C().walk));
+      wait(3000);
+      expect(walker).toHaveStyle({ transform: [{ translateX: travel }] });
+    } finally {
+      I18nManager.isRTL = original;
+    }
+  });
+
+  it('says who is walking, walks, and arrives by itself', async () => {
+    const announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility');
     await open();
     fireEvent.press(screen.getByText(C().letsBegin));
     fireEvent.press(screen.getByText(C().picks.atm.task));
     expect(screen.getByText(C().waitingTitle)).toBeTruthy();
-    expect(screen.getByText('600 m')).toBeTruthy();
+    expect(screen.getByText(C().you)).toBeTruthy();
+    expect(screen.getByLabelText(C().walkSceneA11y(COPY.poiCatalog.atm!))).toBeTruthy();
+    // The street goes past the place: nothing counts down to it.
+    expect(screen.queryByText(/\d m$/)).toBeNull();
 
     fireEvent.press(screen.getByText(C().walk));
+    expect(announce).toHaveBeenLastCalledWith(C().walkingA11y);
     expect(screen.queryByText(C().walk)).toBeNull();
-    wait(170);
-    expect(screen.getByText('560 m')).toBeTruthy();
-    walkEnds();
+    wait(3000);
+    expect(screen.getByText(C().waitingTitle)).toBeTruthy();
+    wait(700);
     expect(screen.getByText(C().picks.atm.near)).toBeTruthy();
     expect(screen.getByText(/ · 40 m$/)).toBeTruthy();
   });
@@ -225,14 +258,15 @@ describe('OnboardingScreen — the way through', () => {
     expect(screen.getByText(C().swipeHint)).toBeTruthy();
   });
 
-  it('cannot be brushed before the walk', async () => {
+  it('shows the task only after the walk, so there is one thing to do', async () => {
     await open();
     fireEvent.press(screen.getByText(C().letsBegin));
     fireEvent.press(screen.getByText(C().picks.cafe.task));
-    fireEvent.press(screen.getByTestId('practice-circle', { includeHiddenElements: true }));
-    await swipe(200);
-    wait(3000);
-    expect(screen.getByText(C().waitingTitle)).toBeTruthy();
+    expect(screen.queryByTestId('practice-circle', { includeHiddenElements: true })).toBeNull();
+    fireEvent.press(screen.getByText(C().walk));
+    expect(screen.queryByTestId('practice-circle', { includeHiddenElements: true })).toBeNull();
+    walkEnds();
+    expect(screen.getByTestId('practice-circle')).toBeEnabled();
   });
 
   it('shows a fingertip crossing the task, and nothing moving with reduced motion', async () => {

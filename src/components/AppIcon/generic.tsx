@@ -654,3 +654,19 @@ export function CakeIcon({ color, size = 24 }: IconProps) {
     </Svg>
   );
 }
+
+// ── Walker (the user, on the onboarding's practice walk — KAN-701) ─────────────
+/** One of the two poses a walk swaps between: legs apart, or legs passing. */
+export function WalkerIcon({ color, size = 24, passing = false }: IconProps & { passing?: boolean }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
+      <Circle cx="13.2" cy="3.4" r="2.2" fill={color} />
+      <Path
+        d={passing
+          ? 'M12.4 7.6 11.2 14M12.2 8.6 13 11.8 15 13.2M12.2 8.6 10.6 11.4 11 13.4M11.2 14 11.9 18 11.4 22M11.2 14 13.6 17.3 11 20'
+          : 'M12.4 7.6 11.2 14M12.2 8.6 14.8 11.3 17 10.7M12.2 8.6 9.2 10.4 8.5 13.2M11.2 14 14.3 17.3 15.3 22M11.2 14 10.4 18 7 21.4'}
+        stroke={color} strokeWidth={1.8} {...S}
+      />
+    </Svg>
+  );
+}

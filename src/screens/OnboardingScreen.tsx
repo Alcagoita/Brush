@@ -15,6 +15,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
   BackHandler,
+  I18nManager,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -33,7 +34,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import Svg, { Line, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChevronRightIcon, PoiIcon } from '../components/AppIcon';
+import { ChevronRightIcon, PoiIcon, WalkerIcon } from '../components/AppIcon';
 import BrushCircle from '../components/BrushCircle';
 import BrushWash from '../components/BrushWash';
 import PoiChip from '../components/PoiChip';
@@ -49,6 +50,7 @@ import { radius, spacing } from '../theme/tokens';
 
 type Stage = 'welcome' | 'pick' | 'waiting' | 'near' | 'done';
 type Pick = keyof typeof COPY.onboarding.picks;
+type WalkState = 'still' | 'walking' | 'arrived';
 
 const PREVIOUS_STAGE = {
   pick: 'welcome',
@@ -59,18 +61,20 @@ const PREVIOUS_STAGE = {
 
 const PICKS: Pick[] = ['supermarket', 'atm', 'pharmacy', 'cafe'];
 
-/** The walk: 600 m to 40 m, a step at a time, while the dot crosses. */
-const FAR_M = 600;
+/** How near the place is once the walk is over, on the Nearby card. */
 const NEAR_M = 40;
-const STEP_M = 40;
-const STEP_MS = 170;
-const WALK_MS = ((FAR_M - NEAR_M) / STEP_M) * STEP_MS;
-/** A breath at the end of the walk, before Near opens. */
-const ARRIVED_MS = 350;
+/** The practice walk: this many steps, two poses in turn. */
+const STEPS = 14;
+const WALK_MS = 3000;
+/** Beside the place, now lit, long enough to be seen before Near opens. */
+const ARRIVED_MS = 700;
+const LIT_MS = 200;
 /** Long enough for the paint to finish (useBrushPaint), and to be seen. */
 const BRUSHED_MS = 1300;
 
-const DOT = 20;
+const WALKER = 48;
+/** Between the user's label and the place's name, once beside it. */
+const WALKER_GAP = 12;
 const TILE = 46;
 const FINGER = 30;
 const FINGER_LEFT = 36;
@@ -118,38 +122,75 @@ function MainButton({ label, onPress }: { label: string; onPress: () => void }) 
   );
 }
 
-/** You, a dotted line, and the place: the dot crosses while the metres count down. */
-function Walk({ poi, metres, walking }: { poi: Pick; metres: number; walking: boolean }) {
+/**
+ * The user, walking down a street that runs on past the place (KAN-701): they
+ * come by it, they are not going to it. Amber only on arrival: it means "now".
+ */
+function Walk({ poi, walk }: { poi: Pick; walk: WalkState }) {
   const { palette } = useTheme();
   const [width, setWidth] = useState(0);
+  const [walkerWidth, setWalkerWidth] = useState(0);
+  const [placeWidth, setPlaceWidth] = useState(0);
   const along = useSharedValue(0);
+  const lit = useSharedValue(0);
   useEffect(() => {
-    if (walking) { along.value = withTiming(1, { duration: WALK_MS, easing: Easing.linear }); }
-  }, [walking, along]);
-  const reach = Math.max(0, width - TILE - DOT - 8);
-  const dotStyle = useAnimatedStyle(() => ({ transform: [{ translateX: along.value * reach }] }));
+    if (walk === 'walking') { along.value = withTiming(1, { duration: WALK_MS, easing: Easing.linear }); }
+    if (walk === 'arrived') { lit.value = withTiming(1, { duration: LIT_MS }); }
+  }, [walk, along, lit]);
+
+  const direction = I18nManager.isRTL ? -1 : 1;
+  const reach = direction * Math.max(0, width - placeWidth - walkerWidth - WALKER_GAP);
+  const walkerStyle = useAnimatedStyle(() => ({ transform: [{ translateX: along.value * reach }] }));
+  // Odd steps have the legs passing, and stand a little taller. The walk ends on an even one.
+  const apartStyle = useAnimatedStyle(() => ({ opacity: Math.floor(along.value * STEPS) % 2 === 0 ? 1 : 0 }));
+  const passingStyle = useAnimatedStyle(() => {
+    const passing = Math.floor(along.value * STEPS) % 2 === 1;
+    return { opacity: passing ? 1 : 0, transform: [{ translateY: passing ? -1.5 : 0 }] };
+  });
+  const litStyle = useAnimatedStyle(() => ({ opacity: lit.value }));
+  const place = placeTypeLabel(poi);
 
   return (
-    <View style={styles.scene}>
-      <View style={styles.track} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
-        <Svg width="100%" height={2} style={styles.trackLine}>
-          <Line
-            x1={DOT / 2} y1={1} x2={Math.max(DOT / 2, width - TILE - 10)} y2={1}
-            stroke={palette.faint} strokeWidth={2} strokeLinecap="round" strokeDasharray="0.1 5"
-          />
-        </Svg>
+    <View
+      testID="walk-scene"
+      style={styles.scene}
+      accessible
+      accessibilityLabel={COPY.onboarding.walkSceneA11y(place)}>
+      <View testID="walk-street" style={styles.street} onLayout={e => setWidth(e.nativeEvent.layout.width)}>
         <Animated.View
-          testID="walk-dot"
-          style={[styles.dot, { backgroundColor: palette.accent, borderColor: palette.bg }, dotStyle]}
-        />
-        <View style={[styles.placeTile, styles.trackPlace, { backgroundColor: palette.surface2 }]}>
-          <PoiIcon type={poi} color={palette.muted} size={22} />
+          testID="walker"
+          style={[styles.walker, walkerStyle]}
+          onLayout={e => setWalkerWidth(e.nativeEvent.layout.width)}>
+          <Text style={[styles.you, { color: palette.text }]}>{COPY.onboarding.you}</Text>
+          <View style={[styles.walkerFigure, { transform: [{ scaleX: direction }] }]}>
+            <Animated.View style={[StyleSheet.absoluteFill, apartStyle]}>
+              <WalkerIcon color={palette.text} size={WALKER} />
+            </Animated.View>
+            <Animated.View style={[StyleSheet.absoluteFill, passingStyle]}>
+              <WalkerIcon color={palette.text} size={WALKER} passing />
+            </Animated.View>
+          </View>
+        </Animated.View>
+        <View testID="walk-place" style={styles.streetPlace} onLayout={e => setPlaceWidth(e.nativeEvent.layout.width)}>
+          <View style={[styles.placeTile, { backgroundColor: palette.surface2 }]}>
+            <PoiIcon type={poi} color={palette.muted} size={22} />
+            <Animated.View
+              style={[
+                StyleSheet.absoluteFill, styles.placeTile, styles.litTile,
+                { backgroundColor: palette.nearTint2, borderColor: palette.nearBorder }, litStyle,
+              ]}>
+              <PoiIcon type={poi} color={palette.nearText} size={22} />
+            </Animated.View>
+          </View>
+          <Text style={[styles.small, styles.centred, { color: palette.text }]}>{place}</Text>
         </View>
       </View>
-      <View style={styles.trackLabels}>
-        <Text style={[styles.small, { color: palette.muted }]}>{COPY.onboarding.you}</Text>
-        <Text style={[styles.small, { color: palette.muted }]}>{formatDistance(metres)}</Text>
-      </View>
+      <Svg width="100%" height={2}>
+        <Line
+          x1={1} y1={1} x2={Math.max(1, width - 1)} y2={1}
+          stroke={palette.faint} strokeWidth={2} strokeLinecap="round" strokeDasharray="0.1 5"
+        />
+      </Svg>
     </View>
   );
 }
@@ -275,8 +316,7 @@ export default function OnboardingScreen({ uid, onComplete }: Props) {
   const { palette } = useTheme();
   const [stage, setStage] = useState<Stage>('welcome');
   const [poi, setPoi] = useState<Pick>('supermarket');
-  const [walking, setWalking] = useState(false);
-  const [metres, setMetres] = useState(FAR_M);
+  const [walk, setWalk] = useState<WalkState>('still');
   const [brushed, setBrushed] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
 
@@ -285,8 +325,7 @@ export default function OnboardingScreen({ uid, onComplete }: Props) {
     if (stage === 'welcome') { return; }
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
       // Cancel pending walk and paint transitions and let the user replay them.
-      setWalking(false);
-      setMetres(FAR_M);
+      setWalk('still');
       setBrushed(false);
       setStage(PREVIOUS_STAGE[stage]);
       return true;
@@ -310,20 +349,19 @@ export default function OnboardingScreen({ uid, onComplete }: Props) {
     setStage('waiting');
   }, []);
 
-  const walk = useCallback(() => {
+  const startWalk = useCallback(() => {
     if (reduceMotion) { setStage('near'); return; }
-    setWalking(true);
+    AccessibilityInfo.announceForAccessibility(COPY.onboarding.walkingA11y);
+    setWalk('walking');
   }, [reduceMotion]);
 
   useEffect(() => {
-    if (!walking) { return; }
-    if (metres > NEAR_M) {
-      const step = setTimeout(() => setMetres(m => m - STEP_M), STEP_MS);
-      return () => clearTimeout(step);
-    }
-    const arrived = setTimeout(() => { setWalking(false); setStage('near'); }, ARRIVED_MS);
-    return () => clearTimeout(arrived);
-  }, [walking, metres]);
+    if (walk === 'still') { return; }
+    const next = walk === 'walking'
+      ? setTimeout(() => setWalk('arrived'), WALK_MS)
+      : setTimeout(() => { setWalk('still'); setStage('near'); }, ARRIVED_MS);
+    return () => clearTimeout(next);
+  }, [walk]);
 
   const brush = useCallback(() => setBrushed(true), []);
   useEffect(() => {
@@ -405,9 +443,17 @@ export default function OnboardingScreen({ uid, onComplete }: Props) {
             </View>
           )}
 
-          {stage === 'waiting' && <Walk poi={poi} metres={metres} walking={walking} />}
+          {stage === 'waiting' && (
+            <>
+              <Walk poi={poi} walk={walk} />
+              {/* Right under the walk, where the eye is. Its room stays while they walk. */}
+              <View style={styles.walkAction}>
+                {walk === 'still' && <MainButton label={COPY.onboarding.walk} onPress={startWalk} />}
+              </View>
+            </>
+          )}
           {stage === 'near' && <PracticeNearby poi={poi} />}
-          {stage !== 'pick' && (
+          {(stage === 'near' || stage === 'done') && (
             <PracticeRow
               poi={poi}
               canBrush={canBrush}
@@ -422,7 +468,6 @@ export default function OnboardingScreen({ uid, onComplete }: Props) {
 
           <View style={styles.spacer} />
 
-          {stage === 'waiting' && !walking && <MainButton label={COPY.onboarding.walk} onPress={walk} />}
           {stage === 'done' && (
             <>
               <Text style={[styles.small, styles.centred, styles.overButton, { color: palette.muted }]}>
@@ -483,14 +528,16 @@ const styles = StyleSheet.create({
   pickText: { flex: 1, gap: 2 },
   pickTask: { fontSize: 15, lineHeight: 20, fontWeight: '500', fontFamily: 'Geist-Medium' },
 
-  // The walk and the Nearby card take the same room, so the task under them stays put.
   scene: { marginTop: 32, minHeight: 132, justifyContent: 'center' },
   placeTile: { width: TILE, height: TILE, borderRadius: radius.heroIcon, alignItems: 'center', justifyContent: 'center' },
-  track: { height: TILE, justifyContent: 'center' },
-  trackLine: { position: 'absolute', left: 0, top: TILE / 2 - 1 },
-  trackPlace: { position: 'absolute', right: 0, top: 0 },
-  trackLabels: { marginTop: 10, flexDirection: 'row', justifyContent: 'space-between' },
-  dot: { width: DOT, height: DOT, borderRadius: DOT / 2, borderWidth: 3 },
+  street: { flexDirection: 'row', justifyContent: 'space-between' },
+  // Let both labels wrap at large font sizes, reserving a quarter of the street for movement.
+  walker: { maxWidth: '35%', alignSelf: 'flex-end', alignItems: 'center', marginTop: 40 },
+  walkerFigure: { width: WALKER, height: WALKER },
+  you: { textAlign: 'center', fontSize: 13, lineHeight: 18, fontWeight: '500', fontFamily: 'Geist-Medium' },
+  streetPlace: { maxWidth: '40%', alignItems: 'center', gap: 6 },
+  litTile: { borderWidth: 1 },
+  walkAction: { marginTop: 24, minHeight: 54 },
 
   nearHeader: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 10 },
   nearDot: { width: 6, height: 6, borderRadius: 3 },
