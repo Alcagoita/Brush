@@ -1,8 +1,8 @@
 /**
  * TaskFormScreen — KAN-143 (create) / KAN-13 (edit)
  *
- * Full-screen task form. In create mode: POI-first, required POI + title before
- * "Add task" is enabled. In edit mode: pre-populated, same layout.
+ * Full-screen task form. In create mode: POI-first; "Add it" saves, or says what is
+ * missing (KAN-704). In edit mode: pre-populated, same layout.
  *
  * POI sources are mutually exclusive:
  *   (a) Free-text POI type (e.g. "bakery", "florist") → becomes task.poi
@@ -63,6 +63,8 @@ import StoreSubtypeSelector from '../../components/StoreSubtypeSelector';
 import StoreBrandInput from '../../components/StoreBrandInput';
 import StoreDetailModeSelector from '../../components/StoreDetailModeSelector';
 import BrandSelector from '../../components/BrandSelector';
+import MissingLine from '../../components/MissingLine';
+import { missingPlaceAnswer, useMissingAnswer, type MissingAnswer } from '../../hooks/useMissingAnswer';
 import {
   inferStoreSubtype,
   type StoreSubtype,
@@ -91,11 +93,6 @@ export interface TaskFormParams {
   initialGymName?: string;
   initialStoreSubtypeExplicitlySelected?: boolean;
   initialPoiExplicitlySelected?: boolean;
-}
-
-/** A gym task that needs no chain: "Any gym", or "Your gym" with a name typed (KAN-544). */
-function gymAnswered(poi: string | null, choice: 'any' | 'chain' | 'name', name: string): boolean {
-  return poiTypeAllowsAnyBrand(poi) && (choice === 'any' || (choice === 'name' && name.trim().length > 0));
 }
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
@@ -246,13 +243,18 @@ export default function TaskFormScreen() {
   const [suggestedPoi, setSuggestedPoi] = useState<string | PoiType[] | null>(
     existingTask?.poi ?? (hasExplicitInitialPoi ? null : initialPoi ?? null),
   );
-  const [suggestedTitle, setSuggestedTitle] = useState<string | null>(
-    hasExplicitInitialPoi ? (existingTask?.title?.trim() || null) : (initialTitle?.trim() || existingTask?.title?.trim() || null),
-  );
+  /** What the row shows first: as `suggestedPoi`, but it never changes once the row was touched. */
+  const [rowGuess, setRowGuess] = useState<string | PoiType[] | null>(suggestedPoi);
+  const rowTouchedRef = useRef(false);
+  /** The title the guess answered for, and the same one render later, when the
+   *  kind and brand that follow from it are filled in too (KAN-704). */
+  const [answeredTitle, setAnsweredTitle] = useState<string | null>(null);
+  const [guessedTitle, setGuessedTitle] = useState<string | null>(null);
   const [poiTouched, setPoiTouched] = useState(hasExplicitInitialPoi);
   const userTouchedPoiRef = useRef(hasExplicitInitialPoi);
   const confirmPoi = useCallback(() => {
     userTouchedPoiRef.current = true;
+    rowTouchedRef.current = true;
     setPoiTouched(true);
   }, []);
   const inferenceRequestIdRef = useRef(0);
@@ -392,6 +394,8 @@ export default function TaskFormScreen() {
   useEffect(() => {
     const myRequestId = ++inferenceRequestIdRef.current;
     setCheckedTitle(null);
+    setAnsweredTitle(null);
+    setGuessedTitle(null);
     const trimmed = title.trim();
 
     if (!userTouchedPoiRef.current) {
@@ -401,10 +405,12 @@ export default function TaskFormScreen() {
       setCustomPoiType(null);
       setQuery('');
       setSuggestedPoi(null);
-      setSuggestedTitle(trimmed || null);
     }
 
-    if (!trimmed) { return; }
+    if (!trimmed) {
+      if (!userTouchedPoiRef.current) { setRowGuess(null); }
+      return;
+    }
 
     const timer = setTimeout(() => {
       if (inferenceRequestIdRef.current !== myRequestId) { return; }
@@ -414,9 +420,12 @@ export default function TaskFormScreen() {
           if (inferenceRequestIdRef.current !== myRequestId) { return; }
 
           setCheckedTitle(trimmed);
+          setAnsweredTitle(trimmed);
+          // A guess that comes after a touch never moves the tiles, and no guess
+          // never takes away the place this to-do already has.
+          if (!rowTouchedRef.current && (suggestion || !userTouchedPoiRef.current)) { setRowGuess(suggestion); }
           if (!suggestion || Array.isArray(suggestion)) {
             setSuggestedPoi(suggestion);
-            setSuggestedTitle(trimmed);
             if (!userTouchedPoiRef.current) {
               setPoiKey(null);
               setCustomPoiType(null);
@@ -426,7 +435,6 @@ export default function TaskFormScreen() {
           }
 
           setSuggestedPoi(suggestion);
-          setSuggestedTitle(trimmed);
 
           if (userTouchedPoiRef.current) { return; }
 
@@ -443,12 +451,15 @@ export default function TaskFormScreen() {
         })
         .catch(err => {
           reportHandledError('[TaskFormScreen] place suggestion failed', err);
-          if (userTouchedPoiRef.current || inferenceRequestIdRef.current !== myRequestId) { return; }
+          if (inferenceRequestIdRef.current !== myRequestId) { return; }
+          // No guess is an answer too, or "Add it" would wait for ever.
+          setAnsweredTitle(trimmed);
+          if (userTouchedPoiRef.current) { return; }
+          setRowGuess(null);
           setPoiKey(null);
           setCustomPoiType(null);
           setQuery('');
           setSuggestedPoi(null);
-          setSuggestedTitle(trimmed);
         });
     }, 350);
 
@@ -524,48 +535,32 @@ export default function TaskFormScreen() {
 
   // Suggestions shown while the user is actively typing (hidden once a suggestion is selected)
   const suggestions = !customPoiType && query.trim() ? getTypeSuggestions(query) : [];
+  // After the effects above, so what they fill in arrives in the same render.
+  useEffect(() => { setGuessedTitle(answeredTitle); }, [answeredTitle]);
+
   // Birthday tasks are exempt from the POI requirement (KAN-248) — date-shaped, not place-shaped.
-  const hasRequiredStoreDetail = effectivePoi !== 'store' || (
-    storeDetailMode === 'brand'
-      ? isCanonicalBrandForType('store', poiBrand)
-      : Boolean(storeSubtype && storeSubtype !== 'any')
-  );
-  const canSubmit = title.trim().length > 0 && (isBirthday || (
-    effectivePoi !== null
-      && poiSaveable
-      && hasRequiredStoreDetail
-      && (!poiTypeRequiresBrand(effectivePoi)
-        || gymAnswered(effectivePoi, gymChoice, gymName)
-        || isCanonicalBrandForType(effectivePoi, poiBrand))
-  ));
-  const currentSuggestion = suggestedTitle === title.trim() ? suggestedPoi : null;
-  const alternatives = Array.isArray(currentSuggestion) ? currentSuggestion : [];
-  const suggestionType = typeof currentSuggestion === 'string' ? currentSuggestion : null;
+  const missing = isBirthday ? null : missingPlaceAnswer({
+    poi: poiSaveable ? effectivePoi : null, storeDetailMode, storeSubtype, poiBrand, gymChoice, gymName,
+  });
+  const canSubmit = title.trim().length > 0 && !missing;
+  const alternatives = Array.isArray(rowGuess) ? rowGuess : [];
+  const suggestionType = typeof rowGuess === 'string' ? rowGuess : null;
   const suggestionLabel = suggestionType
     ? (isCatalogPoiType(suggestionType) ? poiCatalogLabel(suggestionType) : localPoiLabel(suggestionType))
     : null;
   // KAN-475: a Barbershop/Hairdresser pill refines a Haircut guess.
   const suggestionSelected = suggestionType !== null && effectivePoi !== null
     && poiSearchFamily(effectivePoi) === poiSearchFamily(suggestionType);
-  const liveSuggestion = suggestionType !== null && (
-    (suggestionSelected && !poiTouched)
-    || (isEdit && !suggestionSelected && suggestionType !== existingTask?.poi)
-  );
-  const confirmedSuggestion = suggestionType !== null && suggestionSelected && poiTouched;
-  const showSuggestionHint = liveSuggestion || suggestionType === null;
-  const suggestionHighlighted = liveSuggestion || suggestionSelected;
+  const liveSuggestion = suggestionSelected && !poiTouched;
+  // A new title can suggest another place for a saved to-do: offered, not picked.
+  const offeredSuggestion = isEdit && suggestionType !== null && !suggestionSelected && suggestionType !== existingTask?.poi;
   const suggestedStoreSubtype = effectivePoi === 'store' && storeSubtype && !storeSubtypeTouched && storeSubtype !== 'any'
     ? storeSubtype
     : null;
 
   const handleSave = useCallback(async () => {
     const trimmed = title.trim();
-    const canSaveStoreDetail = effectivePoi !== 'store' || (
-      storeDetailMode === 'brand'
-        ? isCanonicalBrandForType('store', poiBrand)
-        : Boolean(storeSubtype && storeSubtype !== 'any')
-    );
-    if (!trimmed || (!isBirthday && (!effectivePoi || !poiSaveable || !canSaveStoreDetail || (poiTypeRequiresBrand(effectivePoi) && !gymAnswered(effectivePoi, gymChoice, gymName) && !isCanonicalBrandForType(effectivePoi, poiBrand))))) { return; }
+    if (!trimmed || missing || submitting) { return; }
 
     setSubmitting(true);
     try {
@@ -684,7 +679,7 @@ export default function TaskFormScreen() {
       // (KAN-197) so future imports recognise it. The user is the source of
       // truth. Best-effort and non-blocking — never affects the save.
       // Picking one alternative for this task must not hide the rest next time.
-      if (effectivePoi && checkedTitle === trimmed && !alternatives.length) {
+      if (effectivePoi && checkedTitle === trimmed && !Array.isArray(suggestedPoi)) {
         // KAN-475: a haircut pill is learned as Haircut, never as the pill,
         // so "get a haircut" does not quietly become "barbershop" next time.
         learnFromUserEdit(uid, trimmed, poiSearchFamily(effectivePoi), 'en').catch(err => reportHandledError('[TaskFormScreen] learning a word failed', err));
@@ -696,7 +691,25 @@ export default function TaskFormScreen() {
     } finally {
       setSubmitting(false);
     }
-  }, [checkedTitle, alternatives.length, title, category, effectivePoi, poiSaveable, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation]);
+  }, [checkedTitle, suggestedPoi, title, category, effectivePoi, missing, submitting, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation]);
+
+  const placeY = useRef(0);
+  const detailY = useRef(0);
+  const pointAt = useCallback((at: MissingAnswer) => {
+    if (at === 'title') { titleRef.current?.focus(); return; }
+    const y = at === 'place' ? placeY.current : placeY.current + detailY.current;
+    scrollRef.current?.scrollTo({ y: Math.max(y - 12, 0), animated: true });
+  }, []);
+  const { add, line } = useMissingAnswer({
+    title,
+    guessed: guessedTitle !== null && guessedTitle === title.trim(),
+    missing,
+    // Only what fits this title: the row can still show an earlier one's.
+    matches: rowGuess === suggestedPoi ? alternatives.length : 0,
+    save: handleSave,
+    pointAt,
+  });
+  const onDetailLayout = useCallback((e: LayoutChangeEvent) => { detailY.current = e.nativeEvent.layout.y; }, []);
 
   // ── Delete (edit mode only) ─────────────────────────────────────────────────
 
@@ -826,6 +839,7 @@ export default function TaskFormScreen() {
               />
             )}
           </View>
+          <MissingLine at="title" line={line} />
         </View>
 
         {/* ── Birthday toggle (KAN-248, edit-mode-only correction path) ── */}
@@ -858,11 +872,12 @@ export default function TaskFormScreen() {
 
         {/* ── Where does this happen? ── */}
         {!isBirthday && (
-        <View style={styles.section}>
-          <View style={styles.questionRow}>
+        <View style={styles.section} onLayout={e => { placeY.current = e.nativeEvent.layout.y; }}>
+          <View style={styles.questionBlock}>
             <Text style={[styles.questionLabel, { color: palette.text }]}>
               {COPY.newTaskSheet.poiQuestion}
             </Text>
+            <MissingLine at="place" line={line} />
           </View>
 
           {/* Search field */}
@@ -881,6 +896,7 @@ export default function TaskFormScreen() {
               value={query}
               onChangeText={v => {
                 userTouchedPoiRef.current = true;
+                rowTouchedRef.current = true;
                 setQuery(v);
                 setCustomPoiType(null); // user is typing freely again
                 if (v) { setPoiKey(null); }
@@ -911,6 +927,7 @@ export default function TaskFormScreen() {
                   ]}
                   onPress={() => {
                     userTouchedPoiRef.current = true;
+                    rowTouchedRef.current = true;
                     setQuery(s.label);
                     setCustomPoiType(s.type);
                     setPoiKey(null);
@@ -922,16 +939,18 @@ export default function TaskFormScreen() {
             </View>
           )}
 
-          <View style={styles.swipeHintRow}>
-            <Text style={[styles.quickPicksHint, { color: palette.faint }]}>
-              {COPY.newTaskSheet.swipeHint}
-            </Text>
-          </View>
-
-          <View style={styles.poiRow}>
-            {alternatives.length === 0 && <Pressable
+          <View
+            testID="poi-row"
+            style={[
+              styles.poiRow,
+              line?.at === 'place' && line.strong && [
+                styles.poiRowAsking,
+                { backgroundColor: palette.nearTint2, borderColor: palette.nearBorder },
+              ],
+            ]}>
+            {/* Only when there is a guess: never an empty tile (KAN-704). */}
+            {suggestionType !== null && suggestionLabel && <Pressable
               onPress={() => {
-                if (suggestionType === null) { return; }
                 const isLiveGuess = !poiTouched && effectivePoi === suggestionType;
                 confirmPoi();
                 if (isLiveGuess) { return; }
@@ -952,51 +971,36 @@ export default function TaskFormScreen() {
                 setCustomPoiType(suggestionType);
                 setQuery(localPoiLabel(suggestionType));
               }}
-              disabled={suggestionType === null}
               accessibilityRole="radio"
-              accessibilityLabel={
-                !suggestionLabel
-                  ? COPY.newTaskSheet.poiSuggestionHint
-                  : showSuggestionHint
-                    ? `${suggestionLabel}, ${COPY.newTaskSheet.poiSuggestionHint}`
-                    : `${suggestionLabel} ${COPY.newTaskSheet.poiSuggestionConfirmedSuffix}`
-              }
-              accessibilityState={{ selected: suggestionSelected, disabled: suggestionType === null }}
+              accessibilityLabel={liveSuggestion
+                ? `${suggestionLabel}, ${COPY.newTaskSheet.poiSuggestionHint}`
+                : `${suggestionLabel} ${COPY.newTaskSheet.poiSuggestionConfirmedSuffix}`}
+              accessibilityState={{ selected: suggestionSelected }}
               style={[
                 styles.poiTile,
-                (showSuggestionHint || confirmedSuggestion) && styles.poiTileSuggested,
+                suggestionSelected && styles.poiTileSuggested,
                 {
                   backgroundColor: liveSuggestion
                     ? palette.nearTint
-                    : confirmedSuggestion
-                      ? palette.nearTint2
-                      : suggestionType
-                        ? palette.surface
-                        : palette.nearTint,
-                  borderColor: liveSuggestion || confirmedSuggestion || suggestionType === null
-                    ? palette.nearBorder
-                    : palette.line,
+                    : suggestionSelected ? palette.nearTint2 : palette.surface,
+                  borderColor: suggestionSelected || offeredSuggestion ? palette.nearBorder : palette.line,
                 },
               ]}>
-              {suggestionType !== null && suggestionLabel && (
-                <>
-                  <PoiIcon
-                    type={suggestionType}
-                    color={suggestionHighlighted ? palette.nearText : palette.muted}
-                    size={22}
-                  />
-                  <Text
-                    style={[
-                      styles.poiTileLabel,
-                      { color: suggestionHighlighted ? palette.nearText : palette.muted },
-                    ]}
-                    numberOfLines={1}
-                    ellipsizeMode="tail">
-                    {suggestionLabel}
-                  </Text>
-                </>
-              )}
-              {showSuggestionHint && (
+              <PoiIcon
+                type={suggestionType}
+                color={suggestionSelected ? palette.nearText : palette.muted}
+                size={22}
+              />
+              <Text
+                style={[
+                  styles.poiTileLabel,
+                  { color: suggestionSelected ? palette.nearText : palette.muted },
+                ]}
+                numberOfLines={1}
+                ellipsizeMode="tail">
+                {suggestionLabel}
+              </Text>
+              {liveSuggestion && (
                 <Text
                   style={[styles.poiTileHint, { color: palette.nearText }]}
                   numberOfLines={1}>
@@ -1020,7 +1024,7 @@ export default function TaskFormScreen() {
                 <PoiTile
                   type={type}
                   label={poiCatalogLabel(type)}
-                  suggested={alternatives.includes(type) && !poiTouched}
+                  match={alternatives.includes(type)}
                   selected={effectivePoi === type}
                   onPress={() => {
                     confirmPoi();
@@ -1036,6 +1040,12 @@ export default function TaskFormScreen() {
                 />
               )}
             />
+          </View>
+
+          <View style={styles.swipeHintRow}>
+            <Text style={[styles.quickPicksHint, { color: palette.faint }]}>
+              {COPY.newTaskSheet.swipeHint}
+            </Text>
           </View>
 
           {effectivePoi === 'restaurant' && (
@@ -1078,11 +1088,12 @@ export default function TaskFormScreen() {
           )}
 
           {effectivePoi === 'store' && (
-            <View style={styles.subtypeSection}>
-              <View style={styles.questionRow}>
+            <View style={styles.subtypeSection} onLayout={onDetailLayout}>
+              <View style={styles.questionBlock}>
                 <Text style={[styles.questionLabel, { color: palette.text }]}>
                   {COPY.newTaskSheet.storeDetailQuestion}
                 </Text>
+                <MissingLine at="shop" line={line} />
               </View>
               <StoreDetailModeSelector
                 value={storeDetailMode}
@@ -1153,11 +1164,12 @@ export default function TaskFormScreen() {
           )}
 
           {effectivePoi === 'bank' ? (
-            <View style={styles.subtypeSection}>
-              <View style={styles.questionRow}>
+            <View style={styles.subtypeSection} onLayout={onDetailLayout}>
+              <View style={styles.questionBlock}>
                 <Text style={[styles.questionLabel, { color: palette.text }]}>
                   {COPY.newTaskSheet.brandQuestion}
                 </Text>
+                <MissingLine at="bank" line={line} />
               </View>
               <StoreBrandInput
                 poiType="bank"
@@ -1177,11 +1189,12 @@ export default function TaskFormScreen() {
               />
             </View>
           ) : poiTypeRequiresBrand(effectivePoi) && (
-            <View style={styles.subtypeSection}>
-              <View style={styles.questionRow}>
+            <View style={styles.subtypeSection} onLayout={onDetailLayout}>
+              <View style={styles.questionBlock}>
                 <Text style={[styles.questionLabel, { color: palette.text }]}>
                   {COPY.newTaskSheet.gymQuestion}
                 </Text>
+                <MissingLine at="gym" line={line} />
               </View>
               <StoreDetailModeSelector
                 value={gymChoice === 'any' ? 'type' : gymChoice === 'chain' ? 'brand' : 'name'}
@@ -1492,22 +1505,20 @@ export default function TaskFormScreen() {
             : (canSubmit ? 'Ready to add' : COPY.newTaskSheet.footerHint)}
         </Text>
         <Pressable
-          onPress={handleSave}
-          disabled={!canSubmit || submitting}
+          onPress={add}
+          disabled={submitting}
           style={[
             styles.ctaBtn,
             {
-              backgroundColor: canSubmit && !submitting
-                ? palette.text
-                : palette.surface2,
+              backgroundColor: submitting ? palette.surface2 : palette.text,
             },
           ]}
           accessibilityRole="button"
           accessibilityLabel={isEdit ? 'Save changes' : COPY.newTaskSheet.cta}
-          accessibilityState={{ disabled: !canSubmit || submitting }}>
+          accessibilityState={{ disabled: submitting }}>
           <Text style={[
             styles.ctaBtnLabel,
-            { color: canSubmit && !submitting ? palette.bg : palette.muted },
+            { color: submitting ? palette.muted : palette.bg },
           ]}>
             {submitting
               ? (isEdit ? 'Saving…' : COPY.newTaskSheet.ctaSubmitting)

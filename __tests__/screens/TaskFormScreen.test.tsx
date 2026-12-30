@@ -4,7 +4,7 @@
  * Covers:
  *   - Render: create mode (heading, POI grid, category pills, helper text)
  *   - Render: edit mode (pre-populated title, "Save changes" label)
- *   - canSubmit: button disabled until title + POI both provided
+ *   - "Add it" is never grey: it saves, or says what is missing (KAN-704)
  *   - POI quick-pick: selecting/deselecting tiles
  *   - Save (create): calls addTask with correct payload, navigates back
  *   - Save (edit): calls updateTask, navigates back
@@ -192,6 +192,18 @@ function setRouteParams(params: RouteParams) {
   mockRouteParams = params;
 }
 
+/** The button is ready, saves nothing, and says this instead (KAN-704). */
+async function expectMissing(line: string, button = 'Add it') {
+  const save = screen.getByLabelText(button);
+  expect(save.props.accessibilityState?.disabled).toBe(false);
+  await act(async () => { fireEvent.press(save); });
+  expect(await screen.findByText(line)).toBeTruthy();
+  expect(screen.getAllByTestId('missing-line')).toHaveLength(1);
+  expect(mockAddTask).not.toHaveBeenCalled();
+  expect(mockUpdateTask).not.toHaveBeenCalled();
+}
+const MISSING = COPY.newTaskSheet.missing;
+
 // ─── Task factory ─────────────────────────────────────────────────────────────
 
 function makeTask(overrides: Partial<any> = {}) {
@@ -254,10 +266,9 @@ describe('TaskFormScreen — create mode', () => {
     expect(screen.getByText('Just the what and the where')).toBeTruthy();
   });
 
-  it('"Add task" button is disabled by default', () => {
+  it('asks for the title when nothing is written', async () => {
     render(<TaskFormScreen />);
-    const btn = screen.getByLabelText('Add it');
-    expect(btn.props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.title);
   });
 });
 
@@ -336,15 +347,16 @@ describe('TaskFormScreen — edit mode', () => {
 
     let suggestion: ReturnType<typeof screen.getByLabelText>;
     await waitFor(() => {
-      suggestion = screen.getByLabelText(`Police, ${COPY.newTaskSheet.poiSuggestionHint}`);
+      suggestion = screen.getByLabelText(`Police ${COPY.newTaskSheet.poiSuggestionConfirmedSuffix}`);
       expect(suggestion).toBeTruthy();
     });
     const suggestionStyle = StyleSheet.flatten(suggestion!.props.style);
 
-    expect(suggestionStyle.backgroundColor).toBe('#fdf7f0');
+    // Offered, not picked: no "my guess?" (KAN-704).
+    expect(suggestionStyle.backgroundColor).toBe('#f6f5f1');
     expect(suggestionStyle.borderColor).toBe('#e8c9a0');
-    expect(suggestionStyle.borderStyle).toBe('dashed');
-    expect(screen.getByText(COPY.newTaskSheet.poiSuggestionHint)).toBeTruthy();
+    expect(suggestionStyle.borderStyle).not.toBe('dashed');
+    expect(screen.queryByText(COPY.newTaskSheet.poiSuggestionHint)).toBeNull();
     expect(screen.getByText('Supermarket').parent?.parent?.props.accessibilityState?.selected).toBe(true);
 
     jest.useRealTimers();
@@ -377,23 +389,19 @@ describe('TaskFormScreen — canSubmit', () => {
     ).toBe(false);
   });
 
-  it('keeps "Add task" disabled when title is set but POI is not', () => {
+  it('asks for the place when only a title is set', async () => {
     render(<TaskFormScreen />);
     fireEvent.changeText(
       screen.getByLabelText('What do you need?'),
       'Groceries',
     );
-    expect(
-      screen.getByLabelText('Add it').props.accessibilityState?.disabled,
-    ).toBe(true);
+    await expectMissing(MISSING.place);
   });
 
-  it('keeps "Add task" disabled when POI is set but title is empty', () => {
+  it('asks for the title when only a POI is set', async () => {
     render(<TaskFormScreen />);
     fireEvent.press(screen.getByText('ATM'));
-    expect(
-      screen.getByLabelText('Add it').props.accessibilityState?.disabled,
-    ).toBe(true);
+    await expectMissing(MISSING.title);
   });
 
   it('shows "Ready to add" helper once canSubmit is true', () => {
@@ -515,7 +523,7 @@ describe('TaskFormScreen — POI free-text type', () => {
     expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(false);
   });
 
-  it('keeps an inferred initial poi reinferable during title edits', () => {
+  it('keeps an inferred initial poi reinferable during title edits', async () => {
     setRouteParams({
       uid: 'user-123',
       initialTitle: 'Visit police',
@@ -527,7 +535,7 @@ describe('TaskFormScreen — POI free-text type', () => {
 
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Call mum');
 
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.place);
   });
 
   it('preserves an explicitly selected initial poi during title edits', () => {
@@ -562,7 +570,8 @@ describe('TaskFormScreen — POI free-text type', () => {
     render(<TaskFormScreen />);
     const input = screen.getByLabelText('What do you need?');
     fireEvent.changeText(input, 'Buy sunscreen');
-    fireEvent.press(await screen.findByLabelText('Pharmacy, my guess?'));
+    await screen.findByText(MISSING.either);
+    fireEvent.press(screen.getByLabelText('Pharmacy'));
     fireEvent.changeText(input, 'Buy sunscreen today');
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
     expect(mockAddTask.mock.calls[0][1].poi).toBe('pharmacy');
@@ -585,10 +594,10 @@ describe('TaskFormScreen — POI free-text type', () => {
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy aspirin');
     await waitFor(() => expect(screen.getByLabelText('Pharmacy, my guess?')).toBeTruthy());
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy sunscreen');
-    await waitFor(() => expect(screen.getByLabelText('Supermarket, my guess?')).toBeTruthy());
-    expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(true);
-    fireEvent.press(screen.getByLabelText('Pharmacy, my guess?'));
-    expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(false);
+    await screen.findByText(MISSING.either);
+    expect(screen.queryByText('my guess?')).toBeNull();
+    await expectMissing(MISSING.either);
+    fireEvent.press(screen.getByLabelText('Pharmacy'));
     mockAddTask.mockResolvedValueOnce('new-id');
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
     expect(mockAddTask.mock.calls[0][1].poi).toBe('pharmacy');
@@ -666,7 +675,8 @@ describe('TaskFormScreen — POI free-text type', () => {
 
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'call mum');
 
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    expect(screen.queryByText('my guess?')).toBeNull();
+    expect(screen.getByLabelText('Pharmacy').props.accessibilityState?.selected).toBe(false);
 
     jest.useRealTimers();
   });
@@ -683,9 +693,7 @@ describe('TaskFormScreen — POI free-text type', () => {
       await Promise.resolve();
     });
 
-    await waitFor(() => {
-      expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
-    });
+    await expectMissing(MISSING.place);
 
     jest.useRealTimers();
   });
@@ -749,7 +757,7 @@ describe('TaskFormScreen — POI quick-pick', () => {
     });
   });
 
-  it('deselecting a tile clears the POI and disables submit', () => {
+  it('deselecting a tile clears the POI and asks for a place', async () => {
     render(<TaskFormScreen />);
     fireEvent.changeText(
       screen.getByLabelText('What do you need?'),
@@ -760,9 +768,7 @@ describe('TaskFormScreen — POI quick-pick', () => {
       screen.getByLabelText('Add it').props.accessibilityState?.disabled,
     ).toBe(false);
     fireEvent.press(screen.getByText('ATM')); // deselect
-    expect(
-      screen.getByLabelText('Add it').props.accessibilityState?.disabled,
-    ).toBe(true);
+    await expectMissing(MISSING.place);
   });
 
   it('selecting a second tile replaces the first', async () => {
@@ -876,12 +882,12 @@ describe('TaskFormScreen — save (create)', () => {
     });
   });
 
-  it('requires a Store subtype or a recognised Store brand in create mode', () => {
+  it('requires a Store subtype or a recognised Store brand in create mode', async () => {
     setRouteParams({ uid: 'user-123', initialPoi: 'store', initialPoiExplicitlySelected: true });
     render(<TaskFormScreen />);
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Find a shop');
 
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.shop);
 
     fireEvent.press(screen.getByLabelText('Clothing'));
     expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(false);
@@ -1054,7 +1060,7 @@ describe('TaskFormScreen — save (create)', () => {
     render(<TaskFormScreen />);
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
     fireEvent.press(screen.getByLabelText('A specific chain'));
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.gym);
     fireEvent.press(screen.getByLabelText('Solinca'));
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
     await waitFor(() => expect(mockAddTask).toHaveBeenCalledWith('user-123', expect.objectContaining({
@@ -1075,12 +1081,12 @@ describe('TaskFormScreen — save (create)', () => {
     expect(mockAddTask.mock.calls[0][1]).not.toHaveProperty('poiBrand');
   });
 
-  it('opens on "A chain", chain list showing and Add disabled, when the sheet had it chosen with none picked (KAN-544)', () => {
+  it('opens on "A chain", chain list showing and the chain asked for, when the sheet had it chosen with none picked (KAN-544)', async () => {
     setRouteParams({ uid: 'user-123', initialPoi: 'gym', initialPoiExplicitlySelected: true, initialGymChoice: 'chain' });
     render(<TaskFormScreen />);
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
     expect(screen.getByLabelText('Solinca')).toBeTruthy();
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.gym);
   });
 
   it('create → reopen → edit: a saved "Any gym" stays any gym even when the title names a chain (KAN-544)', async () => {
@@ -1119,7 +1125,7 @@ describe('TaskFormScreen — save (create)', () => {
     render(<TaskFormScreen />);
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Walk there');
     fireEvent.press(screen.getByLabelText('A gym you name'));
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.gym);
     fireEvent.changeText(screen.getByLabelText("Your gym's name"), 'Walk to Fitness');
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
     await waitFor(() => expect(mockAddTask).toHaveBeenCalled());
@@ -1167,7 +1173,7 @@ describe('TaskFormScreen — save (create)', () => {
     mockAddTask.mockResolvedValueOnce('new-id');
     render(<TaskFormScreen />);
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Visit my bank');
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.bank);
     fireEvent.changeText(screen.getByLabelText('Search a bank'), 'novo');
     fireEvent.press(screen.getByLabelText('Novo Banco'));
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
@@ -1176,14 +1182,14 @@ describe('TaskFormScreen — save (create)', () => {
     })));
   });
 
-  it('keeps Bank saving disabled for an unknown typed brand', () => {
+  it('asks for the bank after an unknown typed brand', async () => {
     setRouteParams({ uid: 'user-123', initialPoi: 'bank', initialPoiExplicitlySelected: true });
     render(<TaskFormScreen />);
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Visit my bank');
     fireEvent.changeText(screen.getByLabelText('Search a bank'), 'A made-up bank');
 
     expect(screen.getByText("I don't know that bank yet — choose one from the list.")).toBeTruthy();
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.bank);
   });
 });
 
@@ -1271,14 +1277,14 @@ describe('TaskFormScreen — save (edit)', () => {
     })));
   });
 
-  it('requires an existing generic Store task to gain a specific detail before saving', () => {
+  it('requires an existing generic Store task to gain a specific detail before saving', async () => {
     setRouteParams({
       uid: 'user-123',
       task: makeTask({ poi: 'store', storeSubtype: 'any' }),
     });
     render(<TaskFormScreen />);
 
-    expect(screen.getByLabelText('Save changes').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.shop, 'Save changes');
 
     fireEvent.press(screen.getByLabelText('Clothing'));
     expect(screen.getByLabelText('Save changes').props.accessibilityState?.disabled).toBe(false);
@@ -2022,5 +2028,37 @@ describe('TaskFormScreen — initialCategory (KAN-372)', () => {
         category: 'errands',
       })),
     );
+  });
+});
+
+// ── KAN-704 — "Add it" always answers ────────────────────────────────────────
+
+describe('TaskFormScreen — KAN-704 what is missing', () => {
+  it('a tap before the guess has answered waits for it, then saves', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
+    mockAddTask.mockResolvedValueOnce('new-id');
+    setRouteParams({ uid: 'user-123' });
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'buy aspirin');
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockAddTask).toHaveBeenCalledWith('user-123', expect.objectContaining({ poi: 'pharmacy' })));
+    expect(mockAddTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no empty "my guess?" tile', () => {
+    setRouteParams({ uid: 'user-123' });
+    render(<TaskFormScreen />);
+    expect(screen.queryByText('my guess?')).toBeNull();
+    expect(screen.queryByLabelText('my guess?')).toBeNull();
+  });
+
+  it('saves a to-do whose place was already set at once, without waiting for a guess', async () => {
+    mockUpdateTask.mockResolvedValueOnce(undefined);
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'pharmacy' }) });
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('Task title'), 'Something else');
+    await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+    expect(mockUpdateTask).toHaveBeenCalled();
   });
 });

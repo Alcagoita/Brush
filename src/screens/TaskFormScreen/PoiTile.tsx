@@ -3,32 +3,31 @@ import { Pressable, Text } from 'react-native';
 import { useTheme } from '../../theme';
 import { PoiIcon } from '../../components/AppIcon';
 import type { PoiType } from '../../types';
-import { COPY } from '../../constants/copy';
 import { styles } from './styles';
 
 interface PoiTileProps {
   type: PoiType;
   label: string;
   selected: boolean;
-  suggested?: boolean;
+  /** One of several places that fit the title; none is picked (KAN-704). */
+  match?: boolean;
   onPress: () => void;
   palette: ReturnType<typeof useTheme>['palette'];
 }
 
-export function PoiTile({ type, label, selected, suggested, onPress, palette }: PoiTileProps) {
+export function PoiTile({ type, label, selected, match, onPress, palette }: PoiTileProps) {
   const iconColor = selected ? palette.nearText : palette.muted;
   return (
     <Pressable
       onPress={onPress}
       accessibilityRole="radio"
-      accessibilityLabel={suggested ? `${label}, ${COPY.newTaskSheet.poiSuggestionHint}` : label}
+      accessibilityLabel={label}
       accessibilityState={{ selected }}
       style={[
         styles.poiTile,
-        suggested && styles.poiTileSuggested,
         {
           backgroundColor: selected ? palette.nearTint2  : palette.surface,
-          borderColor:     selected || suggested ? palette.nearBorder : palette.line,
+          borderColor:     selected || match ? palette.nearBorder : palette.line,
         },
       ]}>
       <PoiIcon type={type} color={iconColor} size={22} />
@@ -38,9 +37,6 @@ export function PoiTile({ type, label, selected, suggested, onPress, palette }: 
         ellipsizeMode="tail">
         {label}
       </Text>
-      {suggested && (
-        <Text style={[styles.poiTileHint, { color: palette.nearText }]}>{COPY.newTaskSheet.poiSuggestionHint}</Text>
-      )}
     </Pressable>
   );
 }

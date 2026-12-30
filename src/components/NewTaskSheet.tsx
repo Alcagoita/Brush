@@ -2,7 +2,7 @@
  * NewTaskSheet — KAN-143
  *
  * POI-first bottom sheet for creating a new task.
- * "Add task" is disabled until both title and POI are set.
+ * "Add it" always answers: it saves, or says what is missing (KAN-704).
  *
  * Animations (Reanimated):
  *   Open:  sheet translateY 105% → 0, 320ms cubic-bezier(0.32,0.72,0,1)
@@ -27,6 +27,7 @@ import {
   Keyboard,
   FlatList,
   KeyboardAvoidingView,
+  type LayoutChangeEvent,
   PanResponder,
   Platform,
   Pressable,
@@ -66,6 +67,8 @@ import StoreSubtypeSelector from './StoreSubtypeSelector';
 import StoreBrandInput from './StoreBrandInput';
 import StoreDetailModeSelector from './StoreDetailModeSelector';
 import BrandSelector from './BrandSelector';
+import MissingLine from './MissingLine';
+import { missingPlaceAnswer, useMissingAnswer, type MissingAnswer } from '../hooks/useMissingAnswer';
 import {
   inferStoreSubtype,
   type StoreSubtype,
@@ -73,11 +76,6 @@ import {
 import { findBrandInText, GYM_NAME_MAX, isCanonicalBrandForType, poiTypeAllowsAnyBrand, poiTypeRequiresBrand } from '../services/brandDictionary';
 import { inferFinancialServiceKind, type FinancialServiceKind } from '../services/financialServiceKinds';
 import { reportHandledError } from '../services/crashlytics';
-
-/** A gym task that needs no chain: "Any gym", or "Your gym" with a name typed (KAN-544). */
-function gymAnswered(poi: string | null, choice: 'any' | 'chain' | 'name', name: string): boolean {
-  return poiTypeAllowsAnyBrand(poi) && (choice === 'any' || (choice === 'name' && name.trim().length > 0));
-}
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -118,11 +116,13 @@ interface PoiTileProps {
   type: PoiType;
   label: string;
   selected: boolean;
+  /** One of several places that fit the title; none is picked (KAN-704). */
+  match?: boolean;
   onPress: () => void;
   palette: ReturnType<typeof useTheme>['palette'];
 }
 
-function PoiTile({ type, label, selected, onPress, palette }: PoiTileProps) {
+function PoiTile({ type, label, selected, match, onPress, palette }: PoiTileProps) {
   const iconColor = selected ? palette.nearText : palette.muted;
   return (
     <Pressable
@@ -134,7 +134,7 @@ function PoiTile({ type, label, selected, onPress, palette }: PoiTileProps) {
         styles.poiTile,
         {
           backgroundColor: selected ? palette.nearTint2  : palette.surface,
-          borderColor:     selected ? palette.nearBorder : palette.line,
+          borderColor:     selected || match ? palette.nearBorder : palette.line,
         },
       ]}>
       <PoiIcon type={type} color={iconColor} size={22} />
@@ -150,24 +150,17 @@ function PoiTile({ type, label, selected, onPress, palette }: PoiTileProps) {
 
 // ─── Suggestion tile (KAN-249) — dedicated leading carousel slot ─────────────
 //
-// Always the first item in the POI carousel, separate from the 16 catalog
-// tiles (which stay exactly as they were pre-KAN-249). Once inference lands
-// on a type, this tile keeps showing that guess's icon/label for the rest of
-// the compose session — replacing it with a different catalog pick must NOT
-// blank it back out, only change its look:
-//   - never inferred yet → empty placeholder, no icon, just the "my guess?" hint.
-//   - guess is live and untouched (poi === the guess) → dashed/suggested look + hint.
-//   - the user accepted it (poi === the guess, carousel touched) → normal
-//     confirmed look (solid border, no hint).
-//   - the user picked something else instead (poi !== the guess) → plain
-//     unselected look, same as an ordinary catalog tile — icon/label stay put.
-// Tapping it re-selects the guess (same toggle rule as a catalog tile);
-// inert only while there's no guess to act on.
+// First in the POI row, and only when there is a guess (KAN-704: never an empty
+// tile). It stays put for the rest of the compose session: picking another tile
+// only changes its look.
+//   - guess picked by the app, untouched → dashed, with the "my guess?" hint.
+//   - the user accepted it → normal confirmed look, no hint.
+//   - the user picked something else → plain, same as an ordinary tile.
+// Tapping it re-selects the guess (same toggle rule as a catalog tile).
 
 interface SuggestionTileProps {
-  /** The inferred guess — sticky once known, regardless of what's replaced it. */
-  type: string | null;
-  label: string | null;
+  type: string;
+  label: string;
   /** True when this guess is the current `poi` value (live or confirmed). */
   selected: boolean;
   /** True once the user has interacted with the carousel at all. */
@@ -177,52 +170,37 @@ interface SuggestionTileProps {
 }
 
 function SuggestionTile({ type, label, selected, touched, onPress, palette }: SuggestionTileProps) {
-  const known     = type !== null;
-  const live      = known && selected && !touched;
-  const confirmed = known && selected && touched;
-  // Dashed + hint whenever there's no accepted/rejected verdict yet: the
-  // still-live guess, or the placeholder before anything has been inferred.
-  const showHint  = !touched || !known;
-
+  const live = selected && !touched;
   const iconColor = selected ? palette.nearText : palette.muted;
 
-  // Mirrors the same three-way state the visual hint uses (showHint) instead
-  // of just `known` — otherwise a screen reader keeps announcing "my guess?"
-  // on the confirmed/rejected tile after the on-screen hint has disappeared.
-  // Always keeps a "suggestion" qualifier (rather than collapsing to the bare
-  // `label`) so this tile's accessibilityLabel never exactly matches the
-  // separate catalog tile for the same type once both are on screen.
-  const accessibilityLabel = !known
-    ? COPY.newTaskSheet.poiSuggestionHint
-    : showHint
-      ? `${label}, ${COPY.newTaskSheet.poiSuggestionHint}`
-      : `${label} ${COPY.newTaskSheet.poiSuggestionConfirmedSuffix}`;
+  // Always keeps a qualifier, so this tile never reads exactly like the
+  // separate catalog tile of the same type.
+  const accessibilityLabel = live
+    ? `${label}, ${COPY.newTaskSheet.poiSuggestionHint}`
+    : `${label} ${COPY.newTaskSheet.poiSuggestionConfirmedSuffix}`;
 
   return (
     <Pressable
       onPress={onPress}
-      disabled={!known}
       accessibilityRole="radio"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ selected, disabled: !known }}
+      accessibilityState={{ selected }}
       style={[
         styles.poiTile,
-        (showHint || confirmed) && styles.poiTileSuggested,
+        selected && styles.poiTileSuggested,
         {
-          backgroundColor: live ? palette.nearTint : confirmed ? palette.nearTint2 : known ? palette.surface : palette.nearTint,
-          borderColor:     showHint || confirmed ? palette.nearBorder : palette.line,
+          backgroundColor: live ? palette.nearTint : selected ? palette.nearTint2 : palette.surface,
+          borderColor:     selected ? palette.nearBorder : palette.line,
         },
       ]}>
-      {known && <PoiIcon type={type} color={iconColor} size={22} />}
-      {known && (
-        <Text
-          style={[styles.poiTileLabel, { color: iconColor }]}
-          numberOfLines={1}
-          ellipsizeMode="tail">
-          {label}
-        </Text>
-      )}
-      {showHint && (
+      <PoiIcon type={type} color={iconColor} size={22} />
+      <Text
+        style={[styles.poiTileLabel, { color: iconColor }]}
+        numberOfLines={1}
+        ellipsizeMode="tail">
+        {label}
+      </Text>
+      {live && (
         <Text
           style={[styles.poiTileHint, { color: palette.nearText }]}
           numberOfLines={1}>
@@ -268,6 +246,12 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     // `suggestedPoi` stale relative to the title actually being submitted —
     // learn-back at submit time is only valid when this still matches.
     const [suggestedTitle, setSuggestedTitle] = useState<string | null>(null);
+    /** What the row shows first: as `suggestion`, but it never changes once the row was touched. */
+    const [rowGuess, setRowGuess] = useState<string | PoiType[] | null>(null);
+    /** The title the guess answered for, and the same one render later, when the
+     *  kind and brand that follow from it are filled in too (KAN-704). */
+    const [answeredTitle, setAnsweredTitle] = useState<string | null>(null);
+    const [guessedTitle, setGuessedTitle] = useState<string | null>(null);
     // True once the user has tapped any POI tile — drives the suggested-vs-
     // confirmed visual (a ref alone wouldn't trigger a re-render).
     const [poiTouched, setPoiTouched] = useState(false);
@@ -276,6 +260,9 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     const [titleFocused, setTitleFocused] = useState(false);
 
     const titleRef = useRef<TextInput>(null);
+    const formRef = useRef<ScrollView>(null);
+    const placeY = useRef(0);
+    const detailY = useRef(0);
 
     // KAN-232 — once the user manually touches the POI carousel, inference
     // never overwrites their choice again for this open sheet instance.
@@ -375,6 +362,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       setPoiBrandTouched(false);
       setSuggestion(null);
       setSuggestedTitle(null);
+      setRowGuess(null);
       setPoiTouched(false);
       setSubmitting(false);
       setTitleFocused(false);
@@ -400,6 +388,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
 
       const myRequestId = ++inferenceRequestIdRef.current;
       const trimmed = title.trim();
+      setAnsweredTitle(null);
+      setGuessedTitle(null);
 
       // A previous automatic pick can't be saved while a new title is being matched.
       if (!userTouchedPoiRef.current) {
@@ -413,7 +403,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         if (!trimmed) {
           setSuggestion(null);
           setSuggestedTitle(null);
-          if (!userTouchedPoiRef.current) { setPoi(null); }
+          if (!userTouchedPoiRef.current) { setPoi(null); setRowGuess(null); }
           return;
         }
 
@@ -422,9 +412,20 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
             if (inferenceRequestIdRef.current !== myRequestId) { return; }
             setSuggestion(match);
             setSuggestedTitle(trimmed);
-            if (!userTouchedPoiRef.current) { setPoi(Array.isArray(match) ? null : match); }
+            setAnsweredTitle(trimmed);
+            // A guess that comes after a touch never moves the tiles.
+            if (!userTouchedPoiRef.current) {
+              setPoi(Array.isArray(match) ? null : match);
+              setRowGuess(match);
+            }
           })
-          .catch(err => reportHandledError('[NewTaskSheet] place suggestion failed', err));
+          .catch(err => {
+            reportHandledError('[NewTaskSheet] place suggestion failed', err);
+            if (inferenceRequestIdRef.current !== myRequestId) { return; }
+            // No guess is an answer too, or "Add it" would wait for ever.
+            setAnsweredTitle(trimmed);
+            if (!userTouchedPoiRef.current) { setRowGuess(null); }
+          });
       }, POI_INFERENCE_DEBOUNCE_MS);
 
       return () => clearTimeout(timer);
@@ -494,16 +495,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }), []);
 
-    const hasRequiredStoreDetail = poi !== 'store' || (
-      storeDetailMode === 'brand'
-        ? isCanonicalBrandForType('store', poiBrand)
-        : Boolean(storeSubtype && storeSubtype !== 'any')
-    );
-    const canSubmit = title.trim().length > 0 && poi !== null && hasRequiredStoreDetail && (
-      !poiTypeRequiresBrand(poi)
-      || gymAnswered(poi, gymChoice, gymName)
-      || isCanonicalBrandForType(poi, poiBrand)
-    );
+    const missing = missingPlaceAnswer({ poi, storeDetailMode, storeSubtype, poiBrand, gymChoice, gymName });
 
     useEffect(() => {
       if (poi !== 'restaurant') {
@@ -565,12 +557,15 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       }
     }, [poi, poiBrandTouched, storeSubtypeTouched, suggestedBrand]);
 
+    // After the effects above, so what they fill in arrives in the same render.
+    useEffect(() => { setGuessedTitle(answeredTitle); }, [answeredTitle]);
+
     // KAN-249 — the leading suggestion tile's content. `suggestionType` is
     // sticky once inference lands on something: replacing it with a
     // different catalog pick must NOT blank the guess back out, it only
     // stops being the current `poi` value (handled inside SuggestionTile).
-    const alternatives = Array.isArray(suggestion) && suggestedTitle === title.trim() ? suggestion : [];
-    const suggestionType = suggestedPoi;
+    const alternatives = Array.isArray(rowGuess) ? rowGuess : [];
+    const suggestionType = typeof rowGuess === 'string' ? rowGuess : null;
     const suggestionLabel    = suggestionType
       ? (POI_CATALOG.some(item => item.type === suggestionType)
         ? poiCatalogLabel(suggestionType as PoiType)
@@ -586,12 +581,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
 
     const handleSubmit = useCallback(async () => {
       const trimmed = title.trim();
-      const canSaveStoreDetail = poi !== 'store' || (
-        storeDetailMode === 'brand'
-          ? isCanonicalBrandForType('store', poiBrand)
-          : Boolean(storeSubtype && storeSubtype !== 'any')
-      );
-      if (!trimmed || !poi || !uid || submitting || !canSaveStoreDetail || (poiTypeRequiresBrand(poi) && !gymAnswered(poi, gymChoice, gymName) && !isCanonicalBrandForType(poi, poiBrand))) { return; }
+      if (!trimmed || !poi || missing || !uid || submitting) { return; }
 
       setSubmitting(true);
       try {
@@ -633,7 +623,23 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         reportHandledError('[NewTaskSheet] addTask failed', err);
         setSubmitting(false);
       }
-    }, [title, category, poi, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, suggestedPoi, suggestedTitle, uid, submitting]);
+    }, [title, category, poi, missing, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, suggestedPoi, suggestedTitle, uid, submitting]);
+
+    const pointAt = useCallback((at: MissingAnswer) => {
+      if (at === 'title') { titleRef.current?.focus(); return; }
+      formRef.current?.scrollTo({ y: at === 'place' ? placeY.current : detailY.current, animated: true });
+    }, []);
+    const { add, line } = useMissingAnswer({
+      title,
+      open: visible,
+      guessed: guessedTitle !== null && guessedTitle === title.trim(),
+      missing,
+      // Only what fits this title: the row can still show an earlier one's.
+      matches: rowGuess === suggestion ? alternatives.length : 0,
+      save: handleSubmit,
+      pointAt,
+    });
+    const onDetailLayout = useCallback((e: LayoutChangeEvent) => { detailY.current = e.nativeEvent.layout.y; }, []);
 
     const handleMoreDetails = useCallback(() => {
       handleClose();
@@ -763,6 +769,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
               accessibilityElementsHidden={onGoOut}
               importantForAccessibility={onGoOut ? 'no-hide-descendants' : 'auto'}>
             <ScrollView
+              ref={formRef}
               style={styles.formScroll}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}>
@@ -803,33 +810,35 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                     />
                   )}
                 </View>
+                {line?.at === 'title' && (
+                  <View style={styles.titleLine}><MissingLine at="title" line={line} /></View>
+                )}
               </View>
 
               {/* ── POI question ── */}
-              <View style={styles.questionRow}>
+              <View style={styles.questionBlock} onLayout={e => { placeY.current = e.nativeEvent.layout.y; }}>
                 <Text style={[styles.questionLabel, { color: palette.text }]}>
                   {COPY.newTaskSheet.poiQuestion}
                 </Text>
-              </View>
-
-              {/* ── "Swipe for more" hint — right-aligned, no "Quick picks" sublabel ── */}
-              <View style={styles.swipeHintRow}>
-                <Text style={[styles.quickPicksHint, { color: palette.faint }]}>
-                  {COPY.newTaskSheet.swipeHint}
-                </Text>
+                <MissingLine at="place" line={line} />
               </View>
 
               {/* ── POI row: guess tile static, only the catalog scrolls ── */}
-              <View style={styles.poiRow}>
-                {alternatives.length === 0 && <SuggestionTile
+              <View
+                testID="poi-row"
+                style={[
+                  styles.poiRow,
+                  line?.at === 'place' && line.strong && [
+                    styles.poiRowAsking,
+                    { backgroundColor: palette.nearTint2, borderColor: palette.nearBorder },
+                  ],
+                ]}>
+                {suggestionType !== null && <SuggestionTile
                   type={suggestionType}
-                  label={suggestionLabel}
+                  label={suggestionLabel ?? ''}
                   selected={suggestionSelected}
                   touched={poiTouched}
                   onPress={() => {
-                    // A no-op while there's no guess at all (Pressable is
-                    // `disabled` in that case, but guard anyway).
-                    if (suggestionType === null) { return; }
                     // First tap on a still-live guess confirms it in place —
                     // poi already equals suggestionType, so it must NOT fall
                     // into the toggle-off branch below. Any later tap (once
@@ -853,23 +862,27 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                   snapToInterval={POI_TILE_WIDTH + 10}
                   decelerationRate="fast"
                   style={styles.carouselMask}
-                  renderItem={({ item: type }) => {
-                    const Tile = alternatives.includes(type) ? SuggestionTile : PoiTile;
-                    return (
-                      <Tile
-                        type={type}
-                        label={poiCatalogLabel(type)}
-                        selected={poi === type}
-                        touched={poiTouched}
-                        onPress={() => {
-                          confirmPoi();
-                          setPoi(prev => prev === type ? null : type);
-                        }}
-                        palette={palette}
-                      />
-                    );
-                  }}
+                  renderItem={({ item: type }) => (
+                    <PoiTile
+                      type={type}
+                      label={poiCatalogLabel(type)}
+                      selected={poi === type}
+                      match={alternatives.includes(type)}
+                      onPress={() => {
+                        confirmPoi();
+                        setPoi(prev => prev === type ? null : type);
+                      }}
+                      palette={palette}
+                    />
+                  )}
                 />
+              </View>
+
+              {/* ── "Swipe for more" hint — right-aligned, under the tiles ── */}
+              <View style={styles.swipeHintRow}>
+                <Text style={[styles.quickPicksHint, { color: palette.faint }]}>
+                  {COPY.newTaskSheet.swipeHint}
+                </Text>
               </View>
 
               {poi === 'restaurant' && (
@@ -914,11 +927,12 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
               )}
 
               {poi === 'store' && (
-                <View style={styles.foodTypeSection}>
-                  <View style={styles.questionRow}>
+                <View style={styles.foodTypeSection} onLayout={onDetailLayout}>
+                  <View style={styles.questionBlock}>
                     <Text style={[styles.questionLabel, { color: palette.text }]}>
                       {COPY.newTaskSheet.storeDetailQuestion}
                     </Text>
+                    <MissingLine at="shop" line={line} />
                   </View>
                   <View style={styles.storeDetailModePad}>
                     <StoreDetailModeSelector
@@ -995,11 +1009,12 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
               )}
 
               {poi === 'bank' ? (
-                <View style={styles.foodTypeSection}>
-                  <View style={styles.questionRow}>
+                <View style={styles.foodTypeSection} onLayout={onDetailLayout}>
+                  <View style={styles.questionBlock}>
                     <Text style={[styles.questionLabel, { color: palette.text }]}>
                       {COPY.newTaskSheet.brandQuestion}
                     </Text>
+                    <MissingLine at="bank" line={line} />
                   </View>
                   <View style={[styles.foodTypePad, styles.storeBrandPad]}>
                     <StoreBrandInput
@@ -1021,11 +1036,12 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                   </View>
                 </View>
               ) : poiTypeRequiresBrand(poi) && (
-                <View style={styles.foodTypeSection}>
-                  <View style={styles.questionRow}>
+                <View style={styles.foodTypeSection} onLayout={onDetailLayout}>
+                  <View style={styles.questionBlock}>
                     <Text style={[styles.questionLabel, { color: palette.text }]}>
                       {COPY.newTaskSheet.gymQuestion}
                     </Text>
+                    <MissingLine at="gym" line={line} />
                   </View>
                   <View style={styles.storeDetailModePad}>
                     <StoreDetailModeSelector
@@ -1161,19 +1177,17 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                   style={[
                     styles.ctaSubmit,
                     {
-                      backgroundColor: canSubmit && !submitting
-                        ? palette.text
-                        : palette.surface2,
+                      backgroundColor: submitting ? palette.surface2 : palette.text,
                     },
                   ]}
-                  onPress={handleSubmit}
-                  disabled={!canSubmit || submitting}
+                  onPress={add}
+                  disabled={submitting}
                   accessibilityRole="button"
                   accessibilityLabel={COPY.newTaskSheet.cta}
-                  accessibilityState={{ disabled: !canSubmit || submitting }}>
+                  accessibilityState={{ disabled: submitting }}>
                   <Text style={[
                     styles.ctaSubmitLabel,
-                    { color: canSubmit && !submitting ? palette.bg : palette.muted },
+                    { color: submitting ? palette.muted : palette.bg },
                   ]}>
                     {submitting ? COPY.newTaskSheet.ctaSubmitting : COPY.newTaskSheet.cta}
                   </Text>
@@ -1326,6 +1340,16 @@ const styles = StyleSheet.create({
     paddingTop:        20,
     paddingBottom:     10,
   },
+  // A question that can have a line under it (KAN-704).
+  questionBlock: {
+    paddingHorizontal: 22,
+    paddingTop:        20,
+    paddingBottom:     10,
+    gap:                4,
+  },
+  titleLine: {
+    paddingTop: 6,
+  },
   questionLabel: {
     fontSize:      15,
     fontWeight:    '500',
@@ -1340,7 +1364,7 @@ const styles = StyleSheet.create({
     flexDirection:     'row',
     justifyContent:    'flex-end',
     paddingHorizontal: 22,
-    marginBottom:       8,
+    paddingTop:         2,
   },
   quickPicksHint: {
     fontSize:   11,
@@ -1351,6 +1375,12 @@ const styles = StyleSheet.create({
     paddingLeft:        22,
     paddingBottom:       4,
     gap:                10,
+  },
+  // "Add it" was tapped with no place picked.
+  poiRowAsking: {
+    paddingVertical:   10,
+    borderTopWidth:     1,
+    borderBottomWidth:  1,
   },
   foodTypePad: {
     paddingLeft:   22,
