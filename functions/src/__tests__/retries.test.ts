@@ -55,8 +55,26 @@ it.each(Object.entries(JOBS))('%s is run again when it fails', (_name, job) => {
   expect(job.__endpoint.eventTrigger?.retry).toBe(true);
 });
 
+const task = { title: 'Milk', done: false, createdAt: { toMillis: () => 1000 } };
+
 it.each([
-  ['first_task', onTaskCreatedRewards, { title: 'Milk' }],
+  { kind: 'keepsake' },
+  { kind: 'birthday' },
+  { title: '   ' },
+  { title: 42 },
+  { done: undefined },
+  { createdAt: null },
+])('does not award or announce a first task for %j, even on retry', async invalid => {
+  store.set('users/u1', {});
+
+  await runTwice(onTaskCreatedRewards, { uid: 'u1' }, { ...task, ...invalid });
+
+  expect(updates).toEqual([]);
+  expect(store.size).toBe(1);
+});
+
+it.each([
+  ['first_task', onTaskCreatedRewards, task],
   ['custom_cat', onCategoryCreatedRewards, { name: 'Garden', isBuiltIn: false }],
 ])('gives "%s" once', async (id, job, data) => {
   store.set('users/u1', {});
@@ -71,7 +89,7 @@ it.each([
   ['first task', onTaskCreatedRewards],
   ['own category', onCategoryCreatedRewards],
 ])('ends quietly for the %s of a deleted account', async (_name, job) => {
-  await runTwice(job, { uid: 'gone' }, { isBuiltIn: false });
+  await runTwice(job, { uid: 'gone' }, { ...task, isBuiltIn: false });
 
   expect(updates).toEqual([]);
   expect(store.size).toBe(0);

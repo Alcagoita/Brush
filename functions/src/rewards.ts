@@ -386,8 +386,14 @@ export const awardOnboardingBonus = onCall(
 export const onTaskCreatedRewards = onDocumentCreated(
   { document: 'users/{uid}/tasks/{taskId}', retry: true },
   async (event) => {
-    const uid = event.params.uid;
-    await awardSingleAchievement(uid, 'first_task');
+    // Use the server's creation snapshot. A retry may arrive after a brush or deletion.
+    const task = event.data?.data() as TaskDoc | undefined;
+    if (!task || task.kind === 'birthday' || task.kind === 'keepsake'
+      || typeof task.title !== 'string' || !task.title.trim()
+      || typeof task.done !== 'boolean' || typeof task.createdAt?.toMillis !== 'function') {
+      return;
+    }
+    await awardSingleAchievement(event.params.uid, 'first_task');
   },
 );
 

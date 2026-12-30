@@ -12,10 +12,11 @@ jest.mock('expo-sqlite', () => ({
 }));
 
 const mockDisplay = jest.fn();
+const mockCreateChannel = jest.fn();
 jest.mock('@notifee/react-native', () => ({
   __esModule: true,
   default: {
-    createChannel: jest.fn().mockResolvedValue(undefined),
+    createChannel: () => mockCreateChannel(),
     displayNotification: (...a: unknown[]) => mockDisplay(...a),
     getNotificationSettings: () => Promise.resolve({ authorizationStatus: mockPermission }),
   },
@@ -149,4 +150,37 @@ it('keeps it unshown while notifications are off', async () => {
   await syncAchievements('u1');
 
   expect(shownTitles()).toEqual(['First brush. You brushed away your first task.']);
+});
+
+it('does not announce a first task when notifications open on an empty account', async () => {
+  mockPermission = 0;
+  mockHeld.mockResolvedValue({});
+  await syncAchievements('u1');
+  mockHeld.mockResolvedValue(earned('first_task'));
+  await syncAchievements('u1');
+
+  mockSignedIn = 'u2';
+  mockHeld.mockResolvedValue({});
+  await syncAchievements('u2');
+  mockPermission = 1;
+  await syncAchievements('u2');
+  expect(mockDisplay).not.toHaveBeenCalled();
+
+  mockSignedIn = 'u1';
+  mockHeld.mockResolvedValue(earned('first_task'));
+  await syncAchievements('u1');
+  expect(shownTitles()).toEqual(['Off your mind. You added your first task.']);
+});
+
+it('keeps the first task pending if the account switches while opening the channel', async () => {
+  mockHeld.mockResolvedValue({});
+  await syncAchievements('u1');
+  mockHeld.mockResolvedValue(earned('first_task'));
+  mockCreateChannel.mockImplementationOnce(async () => { mockSignedIn = 'u2'; });
+  await syncAchievements('u1');
+  expect(mockDisplay).not.toHaveBeenCalled();
+
+  mockSignedIn = 'u1';
+  await syncAchievements('u1');
+  expect(mockDisplay).toHaveBeenCalledTimes(1);
 });
