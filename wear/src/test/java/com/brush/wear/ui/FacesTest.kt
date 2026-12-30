@@ -106,22 +106,28 @@ class FacesTest {
 
     @Test fun `nothing on a face sits on top of something else`() {
         for (width in listOf(192f, 207f, 225f, 240f)) for (large in listOf(false, true))
-            for (notice in listOf(false, true)) for (painted in listOf(false, true)) {
-                val at = layoutFor(width, large, notice, painted)
+            for (notice in listOf(false, true)) for (painted in listOf(false, true)) for (hint in listOf(false, true)) {
+                val at = layoutFor(width, large, notice, painted, hint)
                 val rows = buildList {
                     if (at.showClock) add(at.clockY to at.clockSize * 1.2f)
                     if (notice) add(at.noticeY to at.noticeH)
                     if (at.showIcon) add(at.iconY to at.iconSize)
                     add(at.titleY to at.titleH)
-                    // The words of the place and the ring itself, not the roomier touch targets.
-                    add(at.subY + 12 to 36f)
-                    add(at.circleY + 12 to 48f)
-                    add(at.waitingY to at.waitingSize * 1.3f)
+                    val scale = if (large) 1.3f else 1f
+                    if (painted) {
+                        add(at.subY + 12 to 36f)
+                        add(at.undoY to at.undoSize * scale * 1.3f)
+                    } else {
+                        // The name of the place, then its distance.
+                        add(at.subY to at.subSize * scale * 1.18f * (at.placeLines + 1))
+                        if (hint) add(at.hintY to at.hintSize * scale * 1.2f * 2)
+                        else add(at.waitingY to at.waitingSize * scale * 1.3f)
+                    }
                 }
                 rows.zipWithNext { (y, height), (next, _) ->
                     assertTrue("$width $large $notice $painted: ${y + height} > $next", y + height <= next + 2)
                 }
-                assertTrue(at.waitingY + at.waitingSize * 1.3f < at.width)
+                assertTrue(at.waitingY + at.waitingSize * 1.3f * 1.3f < at.width)
             }
     }
 }

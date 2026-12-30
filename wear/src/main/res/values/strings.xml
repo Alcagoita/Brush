@@ -2,6 +2,8 @@
 <resources>
     <string name="app_name">Brush</string>
     <string name="brushed">Brushed away</string>
+    <string name="brush">Brush away</string>
+    <string name="hint">Done? Swipe right\nto brush it away.</string>
     <string name="undo">Undo</string>
     <string name="phone_away">I can\'t reach your phone.</string>
     <string name="tell_later">I\'ll tell your phone when it\'s back.</string>

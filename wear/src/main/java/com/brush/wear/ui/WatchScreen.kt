@@ -119,6 +119,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
     val connected by phoneConnected
     val faces = remember { Faces(tasks, phoneConnected) }
     var showList by remember { mutableStateOf(false) }
+    var hint by remember { mutableStateOf(!MarkDoneClient.hasBrushed(context)) }
     val paint = remember { Animatable(0f) }
     val slide = remember { Animatable(0f) }
     // 0 is the task, 1 the list. The two sit side by side and move as one.
@@ -168,6 +169,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         val brush = MarkDoneClient.send(context, target)
         if (brush != null) {
             faces.painted = Painted(target, brush)
+            hint = false
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         }
         scope.launch { paint.animateTo(if (brush == null) 0f else 1f, tween(260)) }
@@ -236,9 +238,15 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
                 paint = { paint.value },
                 slide = { slide.value },
                 layout = layoutFor(unit, LocalDensity.current.fontScale > LARGE_TEXT,
-                    notice = !connected && (painted != null || index == 0), painted = painted != null),
+                    notice = !connected && (painted != null || index == 0), painted = painted != null, hint = hint),
                 unit = unit,
-                onCircle = { if (faces.painted == null) brush() else takeBack() },
+                hint = hint,
+                onNudge = {
+                    // Shows the way the paint goes, then leaves it to the user.
+                    scope.launch { paint.animateTo(0.16f, tween(220)); paint.animateTo(0f, tween(260)) }
+                },
+                onBrush = ::brush,
+                onUndo = ::takeBack,
                 onList = { if (faces.painted == null) showList(true) },
             )
         }

@@ -19,10 +19,15 @@ object MarkDoneClient {
     fun undoMs(context: Context): Long = context.getSystemService(AccessibilityManager::class.java)
         .getRecommendedTimeoutMillis(10_000, AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
 
+    private fun prefs(context: Context) = context.getSharedPreferences("watchBrushes", Context.MODE_PRIVATE)
+
+    /** Whether anyone has brushed on this watch: until then, the screen says how. */
+    fun hasBrushed(context: Context) = prefs(context).getBoolean("hasBrushed", false)
+
     @Synchronized
     fun initialise(context: Context) {
         if (TaskRepository.queue != null) return
-        val prefs = context.getSharedPreferences("watchBrushes", Context.MODE_PRIVATE)
+        val prefs = prefs(context)
         TaskRepository.queue = BrushQueue(prefs.getString("queue", null)) {
             prefs.edit().putString("queue", it).commit()
         }
@@ -31,6 +36,7 @@ object MarkDoneClient {
 
     fun send(context: Context, task: WatchTask): WatchBrush? {
         val brush = TaskRepository.brush(task) ?: return null
+        prefs(context).edit().putBoolean("hasBrushed", true).apply()
         schedule(context, brush, ExistingWorkPolicy.KEEP)
         return brush
     }

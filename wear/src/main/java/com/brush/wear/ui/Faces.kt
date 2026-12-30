@@ -127,25 +127,33 @@ internal data class Layout(
     val iconY: Float, val iconSize: Float,
     val titleY: Float, val titleH: Float, val titleW: Float, val titleSize: Float,
     val subY: Float, val subW: Float, val subSize: Float,
-    val circleY: Float,
+    val undoY: Float, val undoSize: Float,
     val waitingY: Float, val waitingW: Float, val waitingSize: Float,
+    val hintSize: Float = waitingSize, val placeLines: Int = 2,
     val showClock: Boolean = true, val showIcon: Boolean = true,
-)
+) {
+    /** The hint takes two lines, so it starts higher than the count. */
+    val hintY get() = waitingY - 30
+}
 
 private val SMALL = Layout(
     width = 384f, clockY = 16f, clockSize = 22f, noticeY = 43f, noticeW = 240f, noticeH = 61f, iconY = 58f, iconSize = 44f,
-    titleY = 104f, titleH = 114f, titleW = 296f, titleSize = 34f, subY = 218f, subW = 334f, subSize = 25f,
-    circleY = 262f, waitingY = 328f, waitingW = 200f, waitingSize = 23f,
+    titleY = 104f, titleH = 114f, titleW = 296f, titleSize = 34f, subY = 218f, subW = 334f, subSize = 26f,
+    undoY = 266f, undoSize = 29f, waitingY = 328f, waitingW = 200f, waitingSize = 23f,
 )
 private val LARGE = Layout(
     width = 450f, clockY = 20f, clockSize = 24f, noticeY = 56f, noticeW = 290f, noticeH = 66f, iconY = 66f, iconSize = 52f,
-    titleY = 122f, titleH = 134f, titleW = 344f, titleSize = 40f, subY = 256f, subW = 390f, subSize = 27f,
-    circleY = 310f, waitingY = 384f, waitingW = 240f, waitingSize = 25f,
+    titleY = 122f, titleH = 134f, titleW = 344f, titleSize = 40f, subY = 256f, subW = 390f, subSize = 29f,
+    undoY = 312f, undoSize = 32f, waitingY = 384f, waitingW = 240f, waitingSize = 25f,
 )
 
 /** [notice] is the line about the phone being away. It takes the icon's place, and the clock's when text is large. */
-internal fun layoutFor(widthDp: Float, largeText: Boolean, notice: Boolean, painted: Boolean): Layout {
-    val base = if (widthDp < 208) SMALL else LARGE
+internal fun layoutFor(widthDp: Float, largeText: Boolean, notice: Boolean, painted: Boolean, hint: Boolean = false): Layout {
+    // Large text, or the hint, leaves room for the distance and one line of the name.
+    // The hint keeps its size: any larger and the round edge would cut it.
+    val base = (if (widthDp < 208) SMALL else LARGE).let {
+        if (largeText) it.copy(placeLines = 1, hintSize = it.waitingSize / 1.3f) else if (hint) it.copy(placeLines = 1) else it
+    }
     return when {
         notice && largeText -> base.copy(noticeY = base.titleY - 66, noticeH = 64f, noticeSize = 20f,
             showClock = false, showIcon = false)

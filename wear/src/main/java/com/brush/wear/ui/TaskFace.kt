@@ -6,6 +6,7 @@ package com.brush.wear.ui
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -14,7 +15,6 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,7 +27,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,7 +42,9 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -49,6 +53,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -64,6 +70,7 @@ import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.TimeTextDefaults
+import com.brush.wear.MarkDoneClient
 import com.brush.wear.R
 import com.brush.wear.WatchPlace
 import com.brush.wear.WatchTask
@@ -72,21 +79,26 @@ import kotlinx.coroutines.delay
 import androidx.compose.ui.graphics.drawscope.Stroke as StrokeStyle
 
 private const val TITLE_LINE = 1.17f
-private const val DAB = "M10 31Q34 22 62 27M14 37Q38 30 58 33"
 private const val CHEVRON = "M9 5l7 7-7 7"
 
 /** [unit] is the screen's width in dp. Every measure of [layout] is a share of it. */
 @Composable
 internal fun BoxScope.TaskFace(
     task: WatchTask, count: Int, index: Int, near: Boolean, close: Boolean, away: Boolean, done: Boolean,
-    paint: () -> Float, slide: () -> Float, layout: Layout, unit: Float,
-    onCircle: () -> Unit, onList: () -> Unit,
+    hint: Boolean, paint: () -> Float, slide: () -> Float, layout: Layout, unit: Float,
+    onNudge: () -> Unit, onBrush: () -> Unit, onUndo: () -> Unit, onList: () -> Unit,
 ) {
     val k = unit / layout.width
     fun Float.u() = (this * k).dp
     fun Float.t() = this * k
     var spot by remember(task.id, task.places) { mutableIntStateOf(0) }
     val place = task.places.getOrNull(spot)?.takeIf { close }
+    // A touch on the task offers the brush, for whoever can't swipe. Two touches, so never by accident.
+    var offered by remember(task.id, done) { mutableStateOf(false) }
+    val offerMs = MarkDoneClient.undoMs(LocalContext.current)
+    LaunchedEffect(offered) { if (offered) { delay(offerMs); offered = false } }
+    val brushLabel = stringResource(R.string.brush_task, task.title)
+    val offer by rememberUpdatedState { if (!done) { offered = true; onNudge() } }
 
     Canvas(Modifier.fillMaxSize()) {
         val px = size.width / layout.width
@@ -131,7 +143,14 @@ internal fun BoxScope.TaskFace(
         }
         Slot(
             layout.titleY.u(), layout.titleW.u(), layout.titleH.u(),
-            Modifier.clearAndSetSemantics { contentDescription = task.title },
+            Modifier.pointerInput(Unit) { detectTapGestures { offer() } }.clearAndSetSemantics {
+                contentDescription = if (done) task.title else brushLabel
+                if (!done) {
+                    role = Role.Button
+                    // Whoever hears the button's name has already been asked.
+                    onClick { onBrush(); true }
+                }
+            },
         ) {
             Title(task.title, layout.titleSize * k, layout.titleH * k)
         }
@@ -145,38 +164,43 @@ internal fun BoxScope.TaskFace(
         } else if (place != null) {
             PlaceName(
                 place, near, more = task.places.size > 1, title = task.title, size = layout.subSize.t(),
-                hidden = { paint() > 0.02f },
+                hidden = { paint() > 0.2f },
                 modifier = Modifier.align(Alignment.TopCenter).offset(y = layout.subY.u())
-                    .size(layout.subW.u(), 60f.u()),
+                    .size(layout.subW.u(), ((if (hint) layout.hintY else layout.waitingY) - layout.subY).u()),
+                lines = layout.placeLines,
             ) { spot = (spot + 1) % task.places.size }
-        }
-        val label = stringResource(if (done) R.string.unbrush_task else R.string.brush_task, task.title)
-        Slot(
-            layout.circleY.u(), 120f.u(), 72f.u(),
-            Modifier.clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onCircle)
-                .semantics { contentDescription = label },
-        ) {
-            BrushCircle(done, Modifier.size(72f.u(), 56f.u()))
         }
         val counts = stringArrayResource(R.array.counts)
         val waiting = stringResource(R.string.waiting, counts.getOrNull(count - 1) ?: count.toString())
-        val openList = stringResource(R.string.open_list, waiting)
-        Slot(
-            // The words sit at the top of a target that runs down to the screen's edge.
-            layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
-            Modifier.clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button,
-                onClick = if (done) onCircle else onList)
-                .semantics { contentDescription = if (done) label else openList },
-            Alignment.TopCenter,
-        ) {
-            Text(if (done) stringResource(R.string.undo) else waiting, Modifier.padding(top = 4f.u()), maxLines = 1,
-                style = words(layout.waitingSize.t(), if (done) FontWeight.SemiBold else FontWeight.Medium,
-                    if (done) Palette.paint else Palette.quiet, tabular = true))
+        when {
+            done -> Action(stringResource(R.string.undo), stringResource(R.string.unbrush_task, task.title),
+                layout.undoY.u(), 300f.u(), (layout.width - layout.undoY).u(),
+                words(layout.undoSize.t(), FontWeight.SemiBold, Palette.paint), onUndo)
+            offered -> Action(stringResource(R.string.brush), brushLabel,
+                layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
+                words(layout.waitingSize.t(), FontWeight.SemiBold, Palette.paint), onBrush)
+            hint -> Action(stringResource(R.string.hint), stringResource(R.string.hint).replace('\n', ' '),
+                layout.hintY.u(), 300f.u(), (layout.width - layout.hintY).u(),
+                words(layout.hintSize.t(), FontWeight.Medium, Palette.quiet, lineHeight = 1.2f)) { offer() }
+            else -> Action(waiting, stringResource(R.string.open_list, waiting),
+                layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
+                words(layout.waitingSize.t(), FontWeight.Medium, Palette.quiet, tabular = true), onList)
         }
     }
 
     if (count > 1 && !done) PositionMark(index, count, layout.width)
 }
+
+/** The one thing to touch at the bottom. Its target runs down to the screen's edge. */
+@Composable
+private fun BoxScope.Action(
+    text: String, label: String, y: Dp, width: Dp, height: Dp, style: TextStyle, onClick: () -> Unit,
+) = Slot(
+    y, width, height,
+    Modifier.clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
+        .semantics { contentDescription = label },
+    Alignment.TopCenter,
+) { Text(text, Modifier.padding(top = 2.dp), maxLines = 2, style = style) }
 
 /** A box at a height of its own, centred across the round screen. */
 @Composable
@@ -200,10 +224,13 @@ private fun Title(title: String, size: Float, height: Float) {
     )
 }
 
-/** Where the task can be solved. A tap offers the next place, and comes back round to the first. */
+/**
+ * Where the task can be solved, with the distance on a line of its own. A tap
+ * offers the next place, and comes back round to the first.
+ */
 @Composable
 private fun PlaceName(
-    place: WatchPlace, near: Boolean, more: Boolean, title: String, size: Float, hidden: () -> Boolean,
+    place: WatchPlace, near: Boolean, more: Boolean, title: String, size: Float, lines: Int, hidden: () -> Boolean,
     modifier: Modifier, onAnother: () -> Unit,
 ) {
     val color = if (near) Palette.nearText else Palette.quiet
@@ -211,33 +238,18 @@ private fun PlaceName(
     val tap = if (!more) Modifier else Modifier
         .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onAnother)
         .semantics { contentDescription = another; liveRegion = LiveRegionMode.Polite }
-    Row(
+    Column(
         modifier.graphicsLayer { alpha = if (hidden()) 0f else 1f }.then(tap),
-        horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        PlaceWords(place, words(size, FontWeight.Medium, color, tabular = true))
-        if (more) {
-            Spacer(Modifier.width(4.dp))
-            LineIcon(CHEVRON, color, 13.dp, 1.8f)
-        }
-    }
-}
-
-/** "Pingo Doce · 240 m", as on the phone. A long name is cut, never the distance. */
-@Composable
-private fun RowScope.PlaceWords(place: WatchPlace, style: TextStyle) {
-    Text(place.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
-    Text(" · ${place.distance}", maxLines = 1, softWrap = false, style = style)
-}
-
-/** An open ring to paint, or the dab of paint that was left in it. */
-@Composable
-private fun BrushCircle(done: Boolean, modifier: Modifier) {
-    val dab = remember { PathParser().parsePathString(DAB).toPath() }
-    Canvas(modifier) {
-        scale(size.width / 72f, Offset.Zero) {
-            drawCircle(if (done) Palette.muted else Palette.text, 22f, Offset(36f, 28f), style = StrokeStyle(3f))
-            if (done) drawPath(dab, Palette.paint, style = StrokeStyle(7f, cap = StrokeCap.Round))
+        Text(place.name, maxLines = lines, overflow = TextOverflow.Ellipsis,
+            style = words(size, FontWeight.Medium, color, lineHeight = 1.18f))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(place.distance, maxLines = 1, style = words(size, FontWeight.SemiBold, color, 1.18f, tabular = true))
+            if (more) {
+                Spacer(Modifier.width(4.dp))
+                LineIcon(CHEVRON, color, 13.dp, 1.8f)
+            }
         }
     }
 }
@@ -313,10 +325,11 @@ internal fun TaskList(
                         Text(task.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             style = words(17 * k, FontWeight.SemiBold, Palette.text, 1.15f).copy(textAlign = TextAlign.Start))
                         if (task.isClose(now, phoneConnected)) {
-                            Row {
-                                PlaceWords(task.places.first(), words(13.5f * k, FontWeight.Medium,
-                                    if (near) Palette.nearText else Palette.quiet, tabular = true))
-                            }
+                            val place = task.places.first()
+                            // The distance stays in one piece, and a long name takes another line.
+                            Text("${place.name} ·\u00a0${place.distance.replace(' ', '\u00a0')}", maxLines = 3,
+                                style = words(13.5f * k, FontWeight.Medium, if (near) Palette.nearText else Palette.quiet,
+                                    lineHeight = 1.2f, tabular = true).copy(textAlign = TextAlign.Start))
                         }
                     }
                 }
