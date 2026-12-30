@@ -91,14 +91,14 @@ private fun nameOf(kind: String): Int = when (kind) {
     "cafe" -> R.string.kind_cafe
     "bakery" -> R.string.kind_bakery
     "florist" -> R.string.kind_florist
-    "tobacco" -> R.string.kind_tobacco
     "post" -> R.string.kind_post
-    "laundry" -> R.string.kind_laundry
-    "shoe_repair" -> R.string.kind_shoe_repair
-    "library" -> R.string.kind_library
-    "ice_cream" -> R.string.kind_ice_cream
     "park" -> R.string.kind_park
+    "playground" -> R.string.kind_playground
     "viewpoint" -> R.string.kind_viewpoint
+    "historical_landmark" -> R.string.kind_historical_landmark
+    "museum" -> R.string.kind_museum
+    "ice_cream" -> R.string.kind_ice_cream
+    "library" -> R.string.kind_library
     else -> error("No name for $kind")
 }
 

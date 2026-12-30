@@ -37,12 +37,12 @@
     <string name="kind_cafe">Café</string>
     <string name="kind_bakery">Padaria</string>
     <string name="kind_florist">Florista</string>
-    <string name="kind_tobacco">Tabacaria</string>
     <string name="kind_post">Correios</string>
-    <string name="kind_laundry">Lavandaria</string>
-    <string name="kind_shoe_repair">Sapateiro</string>
-    <string name="kind_library">Biblioteca</string>
-    <string name="kind_ice_cream">Geladaria</string>
     <string name="kind_park">Parque</string>
+    <string name="kind_playground">Parque infantil</string>
     <string name="kind_viewpoint">Miradouro</string>
+    <string name="kind_historical_landmark">Ponto de interesse</string>
+    <string name="kind_museum">Museu</string>
+    <string name="kind_ice_cream">Geladaria</string>
+    <string name="kind_library">Biblioteca</string>
 </resources>

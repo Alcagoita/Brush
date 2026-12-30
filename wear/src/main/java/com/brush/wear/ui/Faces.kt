@@ -181,13 +181,13 @@ internal fun layoutFor(widthDp: Float, largeText: Boolean, notice: Boolean, pain
 }
 
 /**
- * The kinds of place a quick task can be for, one ring each: errands, then the ones for a longer walk.
+ * The kinds of place a quick task can be for, one ring each: errands, then a stroll.
  * Each makes sense on foot, needs no more than its name, and has an icon of its own. So no restaurant
  * or store (which kind?), no gym (your own, not any), no haircut (often booked) and no gas.
  */
 internal val QUICK_KINDS = listOf(
-    listOf("supermarket", "pharmacy", "atm", "cafe", "bakery", "florist", "tobacco"),
-    listOf("post", "laundry", "shoe_repair", "library", "ice_cream", "park", "viewpoint"),
+    listOf("supermarket", "pharmacy", "atm", "cafe", "bakery", "florist", "post"),
+    listOf("park", "playground", "viewpoint", "historical_landmark", "museum", "ice_cream", "library"),
 )
 
 /** The largest size a kind's name can take in the middle of the ring without breaking a word. */

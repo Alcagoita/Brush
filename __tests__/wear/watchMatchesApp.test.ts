@@ -72,10 +72,13 @@ describe('texts', () => {
     const rings = read('java/com/brush/wear/ui/Faces.kt').match(/QUICK_KINDS = listOf\(([\s\S]*?)\n\)/)![1];
     const kinds = [...rings.matchAll(/"(\w+)"/g)].map(m => m[1] as PoiType);
     expect(kinds).toHaveLength(14);
+    // One task is for one landmark, where the catalogue says "Landmarks".
+    const singular = () => COPY.poiCatalogSingular as Partial<Record<PoiType, string>>;
+    const name = (kind: PoiType) => (kind === 'historical_landmark' ? singular()[kind] : COPY.poiCatalog[kind]);
     for (const [xml, language] of [[en, 'en'], [pt, 'pt-PT']] as const) {
       setCopyLanguage(language);
       for (const kind of kinds) {
-        expect([kind, xml.match(new RegExp(`name="kind_${kind}">([^<]+)<`))?.[1]]).toEqual([kind, COPY.poiCatalog[kind]]);
+        expect([kind, xml.match(new RegExp(`name="kind_${kind}">([^<]+)<`))?.[1]]).toEqual([kind, name(kind)]);
       }
     }
     setCopyLanguage('en');

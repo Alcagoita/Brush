@@ -40,12 +40,12 @@
     <string name="kind_cafe">Café</string>
     <string name="kind_bakery">Bakery</string>
     <string name="kind_florist">Florist</string>
-    <string name="kind_tobacco">Tobacco</string>
     <string name="kind_post">Post</string>
-    <string name="kind_laundry">Laundry</string>
-    <string name="kind_shoe_repair">Shoe repair</string>
-    <string name="kind_library">Library</string>
-    <string name="kind_ice_cream">Ice cream</string>
     <string name="kind_park">Park</string>
+    <string name="kind_playground">Playground</string>
     <string name="kind_viewpoint">Viewpoint</string>
+    <string name="kind_historical_landmark">Landmark</string>
+    <string name="kind_museum">Museum</string>
+    <string name="kind_ice_cream">Ice cream</string>
+    <string name="kind_library">Library</string>
 </resources>
