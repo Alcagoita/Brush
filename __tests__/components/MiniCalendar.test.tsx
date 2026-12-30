@@ -26,6 +26,17 @@ it('takes no day outside the first and last allowed (KAN-651)', () => {
   expect(open).toEqual([4, 6]);
 });
 
+it('keeps Saturday and the following Sunday in separate seven-day rows', () => {
+  render(<MiniCalendar value="2026-08-01" onChange={jest.fn()} />);
+  const saturday = screen.getByLabelText('August 1, 2026');
+  const sunday = screen.getByLabelText('August 2, 2026');
+  const firstWeek = screen.getByTestId('calendar-week-0');
+  expect(firstWeek).toHaveStyle({ flexDirection: 'row' });
+  expect(firstWeek.children).toHaveLength(7);
+  expect(firstWeek).toContainElement(saturday);
+  expect(screen.getByTestId('calendar-week-1')).toContainElement(sunday);
+});
+
 describe('MiniCalendar selected day', () => {
   it('is amber by default', () => {
     render(<MiniCalendar value="2099-12-05" onChange={jest.fn()} />);
