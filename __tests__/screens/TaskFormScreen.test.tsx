@@ -172,7 +172,6 @@ type RouteParams = {
   task?: any;
   initialDate?: string;
   initialTitle?: string;
-  initialCategory?: string;
   initialPoi?: string;
   initialRestaurantFoodType?: string;
   initialRestaurantFoodTypeExplicitlySelected?: boolean;
@@ -811,7 +810,6 @@ describe('TaskFormScreen — save (create)', () => {
         'user-123',
         expect.objectContaining({
           title:    'Walk the dog',
-          category: 'personal', // default when none selected
           done:     false,
           poi:      'park',
         }),
@@ -1969,65 +1967,43 @@ describe('TaskFormScreen — Notes stays above the keyboard (KAN-369)', () => {
   });
 });
 
-// ── Category handed over from the quick sheet (KAN-372) ───────────────────────
+// ── KAN-705 — a category only when one was chosen ────────────────────────────
 
-describe('TaskFormScreen — initialCategory (KAN-372)', () => {
-  it('saves the category chosen in the quick sheet', async () => {
-    setRouteParams({
-      uid:             'user-123',
-      initialTitle:    'Call the clinic',
-      initialCategory: 'health',
-      initialPoi:      'pharmacy',
-      initialPoiExplicitlySelected: true,
-    });
+describe('TaskFormScreen — category (KAN-705)', () => {
+  const fromSheet = { uid: 'user-123', initialTitle: 'Call the clinic', initialPoi: 'pharmacy', initialPoiExplicitlySelected: true };
+
+  it('starts with none picked and saves none', async () => {
+    setRouteParams(fromSheet);
     mockAddTask.mockResolvedValueOnce('new-id');
-
     render(<TaskFormScreen />);
+    expect(screen.queryByRole('radio', { name: 'Personal', selected: true })).toBeNull();
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
-
-    await waitFor(() =>
-      expect(mockAddTask).toHaveBeenCalledWith('user-123', expect.objectContaining({
-        title:    'Call the clinic',
-        category: 'health',
-      })),
-    );
+    await waitFor(() => expect(mockAddTask).toHaveBeenCalled());
+    expect(mockAddTask.mock.calls[0][1]).not.toHaveProperty('category');
   });
 
-  it('still falls back to personal when the quick sheet passes no category', async () => {
-    setRouteParams({
-      uid:          'user-123',
-      initialTitle: 'Call the clinic',
-      initialPoi:   'pharmacy',
-      initialPoiExplicitlySelected: true,
-    });
+  it('saves the one chosen', async () => {
+    setRouteParams(fromSheet);
     mockAddTask.mockResolvedValueOnce('new-id');
-
     render(<TaskFormScreen />);
+    fireEvent.press(screen.getByText('Health'));
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
-
-    await waitFor(() =>
-      expect(mockAddTask).toHaveBeenCalledWith('user-123', expect.objectContaining({
-        category: 'personal',
-      })),
-    );
+    await waitFor(() => expect(mockAddTask).toHaveBeenCalledWith('user-123', expect.objectContaining({ category: 'health' })));
   });
 
-  it('prefers the edited task own category over any passed-in one', async () => {
-    setRouteParams({
-      uid:             'user-123',
-      task:            makeTask({ category: 'errands' }),
-      initialCategory: 'health',
-    });
-    mockUpdateTask.mockResolvedValueOnce(undefined);
-
+  it('keeps a saved task\'s own category', async () => {
+    setRouteParams({ uid: 'user-123', task: makeTask({ category: 'errands' }) });
     render(<TaskFormScreen />);
     await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+    await waitFor(() => expect(mockUpdateTask).toHaveBeenCalledWith('user-123', 'task-1', expect.objectContaining({ category: 'errands' })));
+  });
 
-    await waitFor(() =>
-      expect(mockUpdateTask).toHaveBeenCalledWith('user-123', 'task-1', expect.objectContaining({
-        category: 'errands',
-      })),
-    );
+  it('takes the category off a saved task when it is unpicked', async () => {
+    setRouteParams({ uid: 'user-123', task: makeTask({ category: 'errands' }) });
+    render(<TaskFormScreen />);
+    fireEvent.press(screen.getByText('Errands'));
+    await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+    await waitFor(() => expect(mockUpdateTask).toHaveBeenCalledWith('user-123', 'task-1', expect.objectContaining({ category: DELETE_FIELD_SENTINEL })));
   });
 });
 

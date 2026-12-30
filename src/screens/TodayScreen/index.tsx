@@ -1013,7 +1013,6 @@ export default function TodayScreen() {
         uid={uid ?? ''}
         onTaskAdded={refreshAll}
         onDayKept={outingDay.keepDay}
-        customCategories={customCategories}
       />
 
       {/* ── Loading overlay — blocks touches until initial fetch completes ── */}

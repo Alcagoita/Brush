@@ -6,17 +6,15 @@
  *   - "Add task" is enabled when title + POI are both present
  *   - Tapping a POI tile selects it
  *   - Tapping the selected tile again deselects it (toggle)
- *   - Category is optional (no category → still canSubmit when title+POI set)
- *   - addTask called with correct payload (poi required, category defaults to 'personal')
- *   - Custom categories render after built-ins
+ *   - addTask called with correct payload (poi required, no category: KAN-705)
  */
 
 import React from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, Text } from 'react-native';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import NewTaskSheet from '../../src/components/NewTaskSheet';
-import type { Category } from '../../src/types';
-import { COPY } from '../../src/constants/copy';
+import { categories } from '../../src/theme/tokens';
+import { COPY, setCopyLanguage } from '../../src/constants/copy';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -98,10 +96,6 @@ jest.mock('../../src/components/AppIcon', () => ({
 }));
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
-
-const CUSTOM_CATEGORIES: Category[] = [
-  { id: 'custom-gym', name: 'Gym', color: '#ff6b6b', isBuiltIn: false },
-];
 
 const DEFAULT_PROPS = {
   visible:  true,
@@ -597,7 +591,7 @@ describe('KAN-249 suggested POI states', () => {
 });
 
 describe('addTask submission', () => {
-  it('calls addTask with poi and default category when no category selected', async () => {
+  it('saves without a category, which nobody chose (KAN-705)', async () => {
     renderSheet();
 
     fireEvent.changeText(
@@ -614,32 +608,10 @@ describe('addTask submission', () => {
       expect.objectContaining({
         title:    'Pick up prescription',
         poi:      'pharmacy',
-        category: 'personal',
         done:     false,
       }),
     );
-  });
-
-  it('calls addTask with the selected category', async () => {
-    renderSheet();
-
-    fireEvent.changeText(
-      screen.getByLabelText('What do you need?'),
-      'Morning run',
-    );
-    fireEvent.press(screen.getByLabelText('Gym'));
-    fireEvent.press(screen.getByLabelText('A specific chain'));
-    fireEvent.press(screen.getByLabelText('Solinca'));
-    fireEvent.press(screen.getByLabelText('Health'));
-
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText('Add it'));
-    });
-
-    expect(mockAddTask).toHaveBeenCalledWith(
-      'test-uid',
-      expect.objectContaining({ category: 'health', poiBrand: 'Solinca' }),
-    );
+    expect(mockAddTask.mock.calls[0][1]).not.toHaveProperty('category');
   });
 
   it('saves a selected Store brand without a Store subtype', async () => {
@@ -771,7 +743,6 @@ describe('"More details" navigation', () => {
       expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', {
         uid:                          'test-uid',
         initialTitle:                 'Visit police',
-        initialCategory:              undefined,
         initialPoi:                   'police',
         initialStoreSubtype:          undefined,
         initialPoiExplicitlySelected: false,
@@ -794,7 +765,6 @@ describe('"More details" navigation', () => {
       expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', {
         uid:                          'test-uid',
         initialTitle:                 'Buy groceries',
-        initialCategory:              undefined,
         initialPoi:                   'supermarket',
         initialStoreSubtype:          undefined,
         initialPoiExplicitlySelected: true,
@@ -814,7 +784,6 @@ describe('"More details" navigation', () => {
       expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', {
         uid:                          'test-uid',
         initialTitle:                 'Buy a t-shirt',
-        initialCategory:              undefined,
         initialPoi:                   'store',
         initialStoreSubtype:          'clothing',
         initialStoreSubtypeExplicitlySelected: true,
@@ -992,21 +961,6 @@ describe('"More details" navigation', () => {
     }, { timeout: 500 });
   });
 
-  it('carries the chosen category through More details (KAN-372)', async () => {
-    renderSheet();
-
-    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Call the clinic');
-    fireEvent.press(screen.getByLabelText('Health'));
-    fireEvent.press(screen.getByLabelText('More details'));
-
-    await waitFor(() => {
-      expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', expect.objectContaining({
-        initialTitle:    'Call the clinic',
-        initialCategory: 'health',
-      }));
-    }, { timeout: 500 });
-  });
-
   it('navigates to TaskForm with only uid when title and POI are empty', async () => {
     renderSheet();
     fireEvent.press(screen.getByLabelText('More details'));
@@ -1015,7 +969,6 @@ describe('"More details" navigation', () => {
       expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', {
         uid:                          'test-uid',
         initialTitle:                 undefined,
-        initialCategory:              undefined,
         initialPoi:                   undefined,
         initialStoreSubtype:          undefined,
         initialPoiExplicitlySelected: false,
@@ -1024,36 +977,22 @@ describe('"More details" navigation', () => {
   });
 });
 
-describe('category chips', () => {
-  it('renders all 4 built-in categories', () => {
-    renderSheet();
-    expect(screen.getByLabelText('Personal')).toBeTruthy();
-    expect(screen.getByLabelText('Work')).toBeTruthy();
-    expect(screen.getByLabelText('Health')).toBeTruthy();
-    expect(screen.getByLabelText('Errands')).toBeTruthy();
-  });
+// ─── KAN-148 — conversational copy pass ────────────────────────────────────────
 
-  it('renders custom categories after built-ins', () => {
-    renderSheet({ customCategories: CUSTOM_CATEGORIES });
-    // 'Gym' appears as both POI tile and custom category chip
-    const gymElements = screen.getAllByLabelText('Gym');
-    expect(gymElements.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('category is optional — no category selected is valid when title+POI set', () => {
-    renderSheet();
-    fireEvent.changeText(
-      screen.getByLabelText('What do you need?'),
-      'Test task',
-    );
-    fireEvent.press(screen.getByLabelText('ATM'));
-
-    const addBtn = screen.getByLabelText('Add it');
-    expect(addBtn.props.accessibilityState?.disabled).toBe(false);
+describe('KAN-705 — no category question', () => {
+  it.each(['en', 'pt-PT'] as const)('asks nothing about a category in %s', language => {
+    setCopyLanguage(language);
+    try {
+      renderSheet();
+      expect(screen.queryByText(COPY.newTaskSheet.catQuestion)).toBeNull();
+      for (const { label } of Object.values(categories)) {
+        expect(screen.queryByRole('radio', { name: label })).toBeNull();
+      }
+    } finally {
+      setCopyLanguage('en');
+    }
   });
 });
-
-// ─── KAN-148 — conversational copy pass ────────────────────────────────────────
 
 describe('KAN-148 copy', () => {
   it('sheet title reads "What do you need?"', () => {
@@ -1065,12 +1004,6 @@ describe('KAN-148 copy', () => {
     renderSheet();
     expect(screen.getByText('Where does this happen?')).toBeTruthy();
     expect(screen.queryByText(/required/i)).toBeNull();
-  });
-
-  it('category question reads "Which part of your life?" with "(optional)"', () => {
-    renderSheet();
-    expect(screen.getByText('Which part of your life?')).toBeTruthy();
-    expect(screen.getByText(' (optional)')).toBeTruthy();
   });
 
   it('"Quick picks" sublabel is removed; "Swipe for more" hint is kept', () => {

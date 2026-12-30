@@ -119,7 +119,9 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
     ? { color: builtIn.color, label: builtIn.label }
     : custom
     ? { color: custom.color,  label: custom.name }
-    : FALLBACK_CAT;
+    : task.category
+    ? FALLBACK_CAT
+    : null;
   const subtypeLabel = task.poi === 'store' && task.storeSubtype && task.storeSubtype !== 'any'
     ? storeSubtypeDisplayLabel(task.storeSubtype, language)
     : task.poi === 'restaurant' && task.restaurantFoodType
@@ -132,7 +134,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
   const bodyAccessibilityLabel = `${onPress ? COPY.taskRow.editA11y(task.title) : task.title}${subtypeLabel ? `, ${subtypeLabel}` : ''}${task.tripId ? `, ${tripA11y}` : ''}${friendA11y ? `, ${friendA11y}` : ''}`;
 
   const toggle = () => {
-    if (!task.done) { logTap('task_complete', { category: task.category }); }
+    if (!task.done) { logTap('task_complete', { category: task.category ?? 'none' }); }
     onToggle(task.id, !task.done);
   };
   const paint = useBrushPaint({ done: task.done, onSwiped: toggle, testID: `brush-swipe-${task.id}` });
@@ -151,9 +153,11 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
               {task.title}
             </Text>
             <View style={styles.chips}>
-              <View style={[styles.catChip, { backgroundColor: cat.color + '1a', borderColor: cat.color + '40' }]}>
-                <Text style={[styles.catLabel, { color: cat.color }]}>{cat.label}</Text>
-              </View>
+              {cat && (
+                <View style={[styles.catChip, { backgroundColor: cat.color + '1a', borderColor: cat.color + '40' }]}>
+                  <Text style={[styles.catLabel, { color: cat.color }]}>{cat.label}</Text>
+                </View>
+              )}
               {task.poi && (
                 <PoiChip poi={task.poi} isNearby={task.poi === nearbyPoiType} />
               )}
@@ -164,7 +168,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
                   testID="birthday-cake-icon"
                   accessible
                   accessibilityLabel={COPY.taskFormScreen.birthdayToggleLabel}>
-                  <CakeIcon color={cat.color} size={14} />
+                  <CakeIcon color={cat?.color ?? palette.muted} size={14} />
                 </View>
               )}
             </View>
@@ -237,19 +241,21 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
             </View>
 
             <View style={styles.chips}>
-              {/* Category chip */}
-              <View
-                style={[
-                  styles.catChip,
-                  {
-                    backgroundColor: cat.color + '1a',
-                    borderColor:     cat.color + '40',
-                  },
-                ]}>
-                <Text style={[styles.catLabel, { color: cat.color }]}>
-                  {cat.label}
-                </Text>
-              </View>
+              {/* Category chip, only when one was chosen (KAN-705) */}
+              {cat && (
+                <View
+                  style={[
+                    styles.catChip,
+                    {
+                      backgroundColor: cat.color + '1a',
+                      borderColor:     cat.color + '40',
+                    },
+                  ]}>
+                  <Text style={[styles.catLabel, { color: cat.color }]}>
+                    {cat.label}
+                  </Text>
+                </View>
+              )}
 
               {/* POI chip */}
               {task.poi && !DEBUG_TASKROW_LIGHT && (
@@ -283,7 +289,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
                   testID="birthday-cake-icon"
                   accessible
                   accessibilityLabel={COPY.taskFormScreen.birthdayToggleLabel}>
-                  <CakeIcon color={cat.color} size={14} />
+                  <CakeIcon color={cat?.color ?? palette.muted} size={14} />
                 </View>
               )}
 

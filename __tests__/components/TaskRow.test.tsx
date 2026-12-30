@@ -199,6 +199,12 @@ describe('TaskRow — custom categories (KAN-61)', () => {
     expect(screen.getByText('Other')).toBeTruthy();
   });
 
+  it('shows no category chip when nobody chose one (KAN-705)', () => {
+    render(<TaskRow task={{ ...BASE_TASK, category: undefined, poi: 'supermarket' }} onToggle={onToggle} />);
+    expect(screen.getByText('Buy groceries')).toBeTruthy();
+    for (const label of ['Other', 'Personal', 'Errands']) { expect(screen.queryByText(label)).toBeNull(); }
+  });
+
   it('built-in categories still resolve correctly when customCategories prop is provided', () => {
     render(
       <TaskRow

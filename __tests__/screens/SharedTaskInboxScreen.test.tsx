@@ -73,6 +73,14 @@ it('shows a task with the name of the sender\'s own category, and declines it', 
   expect(mockAnswerTask).toHaveBeenCalledWith('u2', 't1', false);
 });
 
+it('shows no category for a task sent without one, and accepts it (KAN-705)', async () => {
+  show({ ...task, task: { title: 'Buy stamps' }, categoryName: undefined });
+  expect(screen.getByText('Buy stamps')).toBeTruthy();
+  for (const label of ['Other', 'Personal', 'Errands']) { expect(screen.queryByText(label)).toBeNull(); }
+  await act(async () => { fireEvent.press(screen.getByLabelText(COPY.sharedTaskInbox.acceptTaskA11y)); });
+  expect(mockAnswerTask).toHaveBeenCalledWith('u2', 't1', true);
+});
+
 it('says so when the task was already gone', async () => {
   mockAnswerTask.mockResolvedValue({ gone: true });
   show(task);

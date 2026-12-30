@@ -246,6 +246,19 @@ async function shared() {
       const copies = (await db().collection('users/bob/tasks').get()).docs.map(d => [d.data().title, d.data().category]).sort();
       expect(copies).toEqual([['g', 'c9'], ['h', 'errands']]);
     });
+
+    it('is taken without a category when the sender chose none (KAN-705)', async () => {
+      await befriended();
+      await db().doc('users/ana/tasks/n').set({ title: 'Stamps', poi: 'post', done: false });
+      await friends.sendTask(db(), 'ana', { uid: 'bob', taskId: 'n' });
+      expect(await read('users/bob/requests/' + (await ids('users/bob/requests'))[0])).not.toHaveProperty('categoryName');
+      await friends.answerTask(db(), 'bob', { uid: 'ana', taskId: 'n', accept: true });
+      const [copy] = await ids('users/bob/tasks');
+      expect(await read(`users/bob/tasks/${copy}`)).toEqual({
+        title: 'Stamps', poi: 'post', done: false,
+        createdAt: expect.anything(), sharedFrom: { uid: 'ana', username: 'ana_silva', taskId: 'n' },
+      });
+    });
   });
 
   describe('brushing a shared task', () => {

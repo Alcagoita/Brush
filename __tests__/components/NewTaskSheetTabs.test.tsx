@@ -93,7 +93,7 @@ function isShown(testID: string): boolean {
 }
 
 function renderHost() {
-  return render(<NewTaskSheetHost uid="uid-1" customCategories={[]} onTaskAdded={jest.fn()} />);
+  return render(<NewTaskSheetHost uid="uid-1" onTaskAdded={jest.fn()} />);
 }
 
 async function settle() {
@@ -387,7 +387,7 @@ describe('review fixes', () => {
 
     setCopyLanguage('pt-PT');
     mockTheme.language = 'pt-PT';
-    view.rerender(<NewTaskSheetHost uid="uid-1" customCategories={[]} onTaskAdded={jest.fn()} />);
+    view.rerender(<NewTaskSheetHost uid="uid-1" onTaskAdded={jest.fn()} />);
     expect(screen.getByText('Passeio')).toBeTruthy();
     expect(screen.getByTestId('sheet-tab-goOut').props.accessibilityLabel).toBe('Ir a algum lado');
   });
@@ -398,7 +398,7 @@ describe('review fixes', () => {
     mockGetSavedOutings.mockImplementationOnce(() => new Promise(resolve => { finishSave = resolve; }));
     mockAutocomplete.mockResolvedValue([{ placeId: 'n-1', name: 'Belém', address: 'Lisboa', lat: 38.6971, lng: -9.2063 }]);
     const onTaskAdded = jest.fn();
-    render(<NewTaskSheetHost uid="uid-1" customCategories={[]} onTaskAdded={onTaskAdded} />);
+    render(<NewTaskSheetHost uid="uid-1" onTaskAdded={onTaskAdded} />);
 
     act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut' }); });
     fireEvent.press(screen.getByTestId('go-out-know'));

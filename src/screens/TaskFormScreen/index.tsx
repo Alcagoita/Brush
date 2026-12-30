@@ -80,7 +80,6 @@ export interface TaskFormParams {
   task?: Task;
   initialDate?: string;
   initialTitle?: string;
-  initialCategory?: string;
   initialPoi?: string;
   initialRestaurantFoodType?: RestaurantFoodType;
   initialRestaurantFoodTypeExplicitlySelected?: boolean;
@@ -103,14 +102,14 @@ export default function TaskFormScreen() {
   const insets       = useSafeAreaInsets();
   const route        = useRoute<RouteProp<RootStackParamList, 'TaskForm'>>();
 
-  const { uid, task: existingTask, initialDate, initialTitle, initialCategory, initialPoi, initialRestaurantFoodType, initialRestaurantFoodTypeExplicitlySelected, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChoice, initialGymName, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected } = route.params;
+  const { uid, task: existingTask, initialDate, initialTitle, initialPoi, initialRestaurantFoodType, initialRestaurantFoodTypeExplicitlySelected, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChoice, initialGymName, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected } = route.params;
   const isEdit = !!existingTask;
   const hasExplicitInitialPoi = Boolean(existingTask?.poi || initialPoiExplicitlySelected);
 
   // ── Form state ──────────────────────────────────────────────────────────────
 
   const [title,    setTitle]    = useState(existingTask?.title    ?? initialTitle ?? '');
-  const [category, setCategory] = useState<string | null>(existingTask?.category ?? initialCategory ?? null);
+  const [category, setCategory] = useState<string | null>(existingTask?.category ?? null);
   const [notes,    setNotes]    = useState(existingTask?.description ?? '');
   // Rotating title placeholder freezes permanently once the user taps the field (KAN-149).
   const [titleFocused, setTitleFocused] = useState(false);
@@ -569,8 +568,9 @@ export default function TaskFormScreen() {
     try {
       const payload: Omit<Task, 'id' | 'createdAt' | 'completedAt'> = {
         title:    trimmed,
-        category: isBirthday ? 'personal' : (category ?? 'personal'),
         done:     existingTask?.done ?? false,
+        // None chosen is saved as none, never as "Personal" (KAN-705).
+        ...(isBirthday ? { category: 'personal' } : category ? { category } : {}),
         ...(date ? {
           scheduledDate: date,
           originalScheduledDate: existingTask?.originalScheduledDate ?? existingTask?.scheduledDate ?? date,
@@ -629,6 +629,9 @@ export default function TaskFormScreen() {
         if (!isBirthday && (gymNowAny || (!poiTypeRequiresBrand(effectivePoi) && (effectivePoi !== 'store' || !isCanonicalBrandForType('store', poiBrand))))) {
           updateData.poiBrand = deleteField();
         }
+        if (!payload.category) {
+          updateData.category = deleteField();
+        }
         if (!date) {
           updateData.scheduledDate = deleteField();
           updateData.originalScheduledDate = deleteField();
@@ -637,7 +640,7 @@ export default function TaskFormScreen() {
           updateData.time = deleteField();
         }
         await updateTask(uid, existingTask.id, updateData as Partial<Task>);
-        logTap('task_edit', { category: payload.category });
+        logTap('task_edit', { category: payload.category ?? 'none' });
         void askLocationAfterTask(!!payload.poi);
         // A time reminder is valid only when both a date and a time remain.
         // Clearing either one must cancel the prior trigger explicitly.
@@ -663,7 +666,7 @@ export default function TaskFormScreen() {
         ]).catch(err => reportHandledError('[TaskFormScreen] dated handoff failed', err));
       } else {
         const newTaskId = await addTask(uid, payload);
-        logTap('task_create', { category: payload.category });
+        logTap('task_create', { category: payload.category ?? 'none' });
         void confirmTaskAdded(!!payload.poi);
         if (date && time.trim()) {
           await scheduleTaskReminder({
@@ -742,7 +745,7 @@ export default function TaskFormScreen() {
               if (existingTask.scheduledDate) {
                 refreshDatedTaskHandoff(uid, existingTask.scheduledDate).catch(err => reportHandledError('[TaskFormScreen] dated handoff failed', err));
               }
-              logTap('task_delete', { category: existingTask.category });
+              logTap('task_delete', { category: existingTask.category ?? 'none' });
               navigation.goBack();
             } catch (err) {
               reportHandledError('[TaskFormScreen] delete error', err);

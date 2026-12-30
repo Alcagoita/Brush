@@ -6,7 +6,7 @@
  *
  * Animations (Reanimated):
  *   Open:  sheet translateY 105% → 0, 320ms cubic-bezier(0.32,0.72,0,1)
- *          scrim opacity 0 → 0.4, 250ms linear
+ *          scrim opacity 0 → 0.4 (dark theme: 0 → 1), 250ms linear
  *   Close: reverse
  *
  * Dismiss: scrim tap · ✕ button · drag handle (>80 px or velocity >0.5)
@@ -45,9 +45,9 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
-import { categories, fonts, spacing } from '../theme/tokens';
+import { fonts, spacing } from '../theme/tokens';
 import { POI_TILE_WIDTH } from '../constants/poiTile';
-import { PoiType, CategoryKey, Category, QUICK_ACTIONABLE_POI_TYPES, POI_CATALOG, poiCatalogLabel, poiSearchFamily } from '../types';
+import { PoiType, QUICK_ACTIONABLE_POI_TYPES, POI_CATALOG, poiCatalogLabel, poiSearchFamily } from '../types';
 import HaircutPlaceSelector, { type HaircutPlace } from './HaircutPlaceSelector';
 import { addTask } from '../services/firestore';
 import { inferPoiForQuickAdd, learnFromClassification, learnFromUserEdit } from '../services/poiLlm';
@@ -106,7 +106,6 @@ interface NewTaskSheetProps {
   goOutBody?: React.ReactNode;
   /** KAN-528: a back chevron before the Go out title, while its find screen is open. */
   goOutBack?: () => void;
-  customCategories?: Category[];
 }
 
 // ─── POI Tile (shared within this module) ────────────────────────────────────
@@ -213,13 +212,12 @@ function SuggestionTile({ type, label, selected, touched, onPress, palette }: Su
 // ─── Component ────────────────────────────────────────────────────────────────
 
 const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
-  function NewTaskSheet({ visible, uid, onClose, onTaskAdded, customCategories = [], tab = 'todo', onSelectTab, goOutBody, goOutBack }, ref) {
-    const { palette, language } = useTheme();
+  function NewTaskSheet({ visible, uid, onClose, onTaskAdded, tab = 'todo', onSelectTab, goOutBody, goOutBack }, ref) {
+    const { palette, dark, language } = useTheme();
     const insets = useSafeAreaInsets();
 
     // Form state
     const [title,    setTitle]    = useState('');
-    const [category, setCategory] = useState<string | null>(null);
     const [poi,      setPoi]      = useState<string | null>(null);
     const [restaurantFoodType, setRestaurantFoodType] = useState<RestaurantFoodType | null>(null);
     const [restaurantFoodTypeTouched, setRestaurantFoodTypeTouched] = useState(false);
@@ -300,7 +298,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       transform: [{ translateY: translateY.value + dragOffset.value + kbOffset.value }],
     }));
     const scrimStyle = useAnimatedStyle(() => ({
-      opacity: scrimOpacity.value,
+      // The dark overlay carries its whole strength in its colour.
+      opacity: scrimOpacity.value * (dark ? 1 : 0.4),
     }));
 
     // KAN-526 — a tab switch cross-fades the card's content (opacity only;
@@ -347,7 +346,6 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
 
     const resetForm = useCallback(() => {
       setTitle('');
-      setCategory(null);
       setPoi(null);
       setRestaurantFoodType(null);
       setRestaurantFoodTypeTouched(false);
@@ -443,7 +441,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     const openAnimation = useCallback(() => {
       dragOffset.value   = 0;
       translateY.value   = withTiming(0,   { duration: 320, easing: Easing.bezier(0.32, 0.72, 0, 1) });
-      scrimOpacity.value = withTiming(0.4, { duration: 250, easing: Easing.linear });
+      scrimOpacity.value = withTiming(1,   { duration: 250, easing: Easing.linear });
     }, [translateY, scrimOpacity, dragOffset]);
 
     const closeAnimation = useCallback(() => {
@@ -587,7 +585,6 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       try {
         await addTask(uid, {
           title:    trimmed,
-          category: category ?? 'personal',
           done:     false,
           poi,
           ...(poi === 'store' && storeDetailMode === 'type' && storeSubtype && storeSubtype !== 'any' ? { storeSubtype } : {}),
@@ -623,7 +620,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         reportHandledError('[NewTaskSheet] addTask failed', err);
         setSubmitting(false);
       }
-    }, [title, category, poi, missing, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, suggestedPoi, suggestedTitle, uid, submitting]);
+    }, [title, poi, missing, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, suggestedPoi, suggestedTitle, uid, submitting]);
 
     const scrollToY = useCallback((y: number) => { formRef.current?.scrollTo({ y, animated: true }); }, []);
     const { ref: detailRef, onLayout: onDetailLayout, reach: reachDetail } = useDetailTarget(scrollToY);
@@ -651,7 +648,6 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       setTimeout(() => navigateTo('TaskForm', {
         uid,
         initialTitle:    title.trim() || undefined,
-        initialCategory: category ?? undefined,
         initialPoi:      poi ?? undefined,
         ...(poi === 'store' ? {
           initialStoreSubtype: isCanonicalBrandForType('store', poiBrand) ? undefined : storeSubtype ?? undefined,
@@ -674,7 +670,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         } : {}),
         initialPoiExplicitlySelected: poiTouched,
       }), 80);
-    }, [handleClose, uid, title, category, poi, gymChoice, gymName, storeSubtype, storeSubtypeTouched, restaurantFoodType, restaurantFoodTypeTouched, financialServiceKind, financialServiceKindTouched, poiBrand, poiTouched]);
+    }, [handleClose, uid, title, poi, gymChoice, gymName, storeSubtype, storeSubtypeTouched, restaurantFoodType, restaurantFoodTypeTouched, financialServiceKind, financialServiceKindTouched, poiBrand, poiTouched]);
 
     // The tabs stand above the card, so they come out of the same budget:
     // with the keyboard up they must never go under the status bar.
@@ -691,7 +687,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
 
         {/* ── Scrim ── */}
         <Animated.View
-          style={[StyleSheet.absoluteFill, styles.scrim, { backgroundColor: palette.scrim }, scrimStyle]}
+          // On a near-black screen a black overlay can't be seen: dark lightens instead, as in Categories.
+          style={[StyleSheet.absoluteFill, styles.scrim, { backgroundColor: dark ? palette.pullRefreshOverlay : palette.scrim }, scrimStyle]}
           // 'auto', not 'box-only': box-only makes the scrim itself the only
           // touch target, so the Pressable inside never fired and a tap
           // outside the sheet never closed it.
@@ -1123,65 +1120,6 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                 </View>
               )}
 
-              {/* ── Category question (optional) ── */}
-              <View style={styles.questionRow}>
-                <Text style={[styles.questionLabel, { color: palette.text }]}>
-                  {COPY.newTaskSheet.catQuestion}
-                </Text>
-                <Text style={[styles.questionOptional, { color: palette.faint }]}>
-                  {COPY.newTaskSheet.catOptional}
-                </Text>
-              </View>
-              <View style={styles.categoryRow}>
-                {(Object.keys(categories) as CategoryKey[]).map(key => {
-                  const cat    = categories[key];
-                  const active = category === key;
-                  return (
-                    <Pressable
-                      key={key}
-                      style={[
-                        styles.categoryPill,
-                        {
-                          backgroundColor: active ? palette.text : palette.surface,
-                          borderColor:     active ? palette.text : palette.line,
-                        },
-                      ]}
-                      onPress={() => setCategory(active ? null : key)}
-                      accessibilityRole="radio"
-                      accessibilityLabel={cat.label}
-                      accessibilityState={{ selected: active }}>
-                      <View style={[styles.categoryDot, { backgroundColor: cat.color }]} />
-                      <Text style={[styles.categoryLabel, { color: active ? palette.bg : palette.text }]}>
-                        {cat.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-                {customCategories.map(cat => {
-                  const active = category === cat.id;
-                  return (
-                    <Pressable
-                      key={cat.id}
-                      style={[
-                        styles.categoryPill,
-                        {
-                          backgroundColor: active ? palette.text : palette.surface,
-                          borderColor:     active ? palette.text : palette.line,
-                        },
-                      ]}
-                      onPress={() => setCategory(active ? null : cat.id)}
-                      accessibilityRole="radio"
-                      accessibilityLabel={cat.name}
-                      accessibilityState={{ selected: active }}>
-                      <View style={[styles.categoryDot, { backgroundColor: cat.color }]} />
-                      <Text style={[styles.categoryLabel, { color: active ? palette.bg : palette.text }]}>
-                        {cat.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
               {/* ── CTA row ── */}
               <View style={styles.ctaRow}>
                 <Pressable
@@ -1465,31 +1403,6 @@ const styles = StyleSheet.create({
     fontSize:   9,
     fontFamily: fonts.families.regular,
     textAlign:  'center',
-  },
-  categoryRow: {
-    flexDirection:     'row',
-    flexWrap:          'wrap',
-    gap:                8,
-    paddingHorizontal: 22,
-  },
-  categoryPill: {
-    flexDirection:     'row',
-    alignItems:        'center',
-    gap:                6,
-    paddingHorizontal: 12,
-    paddingVertical:    8,
-    borderRadius:      9999,
-    borderWidth:        1,
-  },
-  categoryDot: {
-    width:        8,
-    height:       8,
-    borderRadius: 4,
-  },
-  categoryLabel: {
-    fontSize:   13,
-    fontWeight: '500',
-    fontFamily: 'Geist-Medium',
   },
   ctaRow: {
     flexDirection:     'row',

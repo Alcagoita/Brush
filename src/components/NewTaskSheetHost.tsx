@@ -24,11 +24,10 @@ import GoOutSheetBody from './day/GoOutSheetBody';
 import { useGoOut } from '../hooks/useGoOut';
 import { useTheme } from '../theme';
 import { useNewTaskSheetStore } from '../store/newTaskSheetStore';
-import type { Category, Outing } from '../types';
+import type { Outing } from '../types';
 
 interface Props {
   uid: string;
-  customCategories: Category[];
   /** Fired after a task is created so the Today list can refresh. */
   onTaskAdded: () => void;
   /** KAN-581: a day kept or changed in Go out, as the phone now holds it. */
@@ -48,7 +47,7 @@ function GoOutTab({ active, closed, prefillPlace, editOutingId, onDone, onBackCh
   return <GoOutSheetBody goOut={goOut} active={active} closed={closed} onBackChange={onBackChange} />;
 }
 
-export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded, onDayKept }: Props) {
+export default function NewTaskSheetHost({ uid, onTaskAdded, onDayKept }: Props) {
   const focused      = useIsFocused();
   const visible      = useNewTaskSheetStore(s => s.visible) && focused;
   const close        = useNewTaskSheetStore(s => s.close);
@@ -85,7 +84,6 @@ export default function NewTaskSheetHost({ uid, customCategories, onTaskAdded, o
       uid={uid}
       onClose={close}
       onTaskAdded={onTaskAdded}
-      customCategories={customCategories}
       tab={tab}
       onSelectTab={setTab}
       goOutBack={goOutBack ?? undefined}
