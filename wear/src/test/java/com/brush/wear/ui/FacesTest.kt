@@ -105,7 +105,7 @@ class FacesTest {
                     // The words of the place and the ring itself, not the roomier touch targets.
                     add(at.subY + 12 to 36f)
                     add(at.circleY + 12 to 48f)
-                    if (!painted) add(at.waitingY to at.waitingSize * 1.3f)
+                    add(at.waitingY to at.waitingSize * 1.3f)
                 }
                 rows.zipWithNext { (y, height), (next, _) ->
                     assertTrue("$width $large $notice $painted: ${y + height} > $next", y + height <= next + 2)

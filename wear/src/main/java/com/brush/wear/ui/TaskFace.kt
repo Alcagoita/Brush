@@ -152,20 +152,20 @@ internal fun BoxScope.TaskFace(
         ) {
             BrushCircle(done, Modifier.size(72f.u(), 56f.u()))
         }
-        if (!done) {
-            val words = stringArrayResource(R.array.counts)
-            val waiting = stringResource(R.string.waiting, words.getOrNull(count - 1) ?: count.toString())
-            val openList = stringResource(R.string.open_list, waiting)
-            Slot(
-                // The words sit at the top of a target that runs down to the screen's edge.
-                layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
-                Modifier.clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onList)
-                    .semantics { contentDescription = openList },
-                Alignment.TopCenter,
-            ) {
-                Text(waiting, Modifier.padding(top = 4f.u()), maxLines = 1,
-                    style = words(layout.waitingSize.t(), FontWeight.Medium, Palette.quiet, tabular = true))
-            }
+        val counts = stringArrayResource(R.array.counts)
+        val waiting = stringResource(R.string.waiting, counts.getOrNull(count - 1) ?: count.toString())
+        val openList = stringResource(R.string.open_list, waiting)
+        Slot(
+            // The words sit at the top of a target that runs down to the screen's edge.
+            layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
+            Modifier.clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button,
+                onClick = if (done) onCircle else onList)
+                .semantics { contentDescription = if (done) label else openList },
+            Alignment.TopCenter,
+        ) {
+            Text(if (done) stringResource(R.string.undo) else waiting, Modifier.padding(top = 4f.u()), maxLines = 1,
+                style = words(layout.waitingSize.t(), if (done) FontWeight.SemiBold else FontWeight.Medium,
+                    if (done) Palette.paint else Palette.quiet, tabular = true))
         }
     }
 

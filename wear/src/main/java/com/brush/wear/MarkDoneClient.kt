@@ -17,7 +17,7 @@ import java.util.concurrent.TimeUnit
 object MarkDoneClient {
     /** How long a brush can be taken back. Longer when the user asked the watch for more time to act. */
     fun undoMs(context: Context): Long = context.getSystemService(AccessibilityManager::class.java)
-        .getRecommendedTimeoutMillis(5_000, AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
+        .getRecommendedTimeoutMillis(10_000, AccessibilityManager.FLAG_CONTENT_CONTROLS).toLong()
 
     @Synchronized
     fun initialise(context: Context) {

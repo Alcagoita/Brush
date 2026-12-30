@@ -2,6 +2,7 @@
 <resources>
     <string name="app_name">Brush</string>
     <string name="brushed">Já está</string>
+    <string name="undo">Desfazer</string>
     <string name="phone_away">Estou sem ligação ao telemóvel.</string>
     <string name="tell_later">Digo ao telemóvel quando ele voltar.</string>
     <string name="empty">Nada à espera.</string>
