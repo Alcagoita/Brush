@@ -181,13 +181,13 @@ internal fun layoutFor(widthDp: Float, largeText: Boolean, notice: Boolean, pain
 }
 
 /**
- * The kinds of place a quick task can be for, one ring each, in the phone's own order
- * (QUICK_ACTIONABLE_POI_TYPES). A ring has icons only, so kinds that borrow another's icon stay
- * out (florist, bar, mini-market), and so does a store, which says nothing without what it sells.
+ * The kinds of place a quick task can be for, one ring each: errands, then the ones for a longer walk.
+ * Each makes sense on foot, needs no more than its name, and has an icon of its own. So no restaurant
+ * or store (which kind?), no gym (your own, not any), no haircut (often booked) and no gas.
  */
 internal val QUICK_KINDS = listOf(
-    listOf("supermarket", "pharmacy", "atm", "cafe", "restaurant", "bakery", "gym"),
-    listOf("park", "ice_cream", "library", "tobacco", "post", "gas", "haircut"),
+    listOf("supermarket", "pharmacy", "atm", "cafe", "bakery", "florist", "tobacco"),
+    listOf("post", "laundry", "shoe_repair", "library", "ice_cream", "park", "viewpoint"),
 )
 
 /** The largest size a kind's name can take in the middle of the ring without breaking a word. */

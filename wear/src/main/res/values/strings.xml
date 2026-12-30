@@ -38,14 +38,14 @@
     <string name="kind_pharmacy">Pharmacy</string>
     <string name="kind_atm">ATM</string>
     <string name="kind_cafe">Café</string>
-    <string name="kind_restaurant">Restaurant</string>
     <string name="kind_bakery">Bakery</string>
-    <string name="kind_gym">Gym</string>
-    <string name="kind_park">Park</string>
-    <string name="kind_ice_cream">Ice cream</string>
-    <string name="kind_library">Library</string>
+    <string name="kind_florist">Florist</string>
     <string name="kind_tobacco">Tobacco</string>
     <string name="kind_post">Post</string>
-    <string name="kind_gas">Gas</string>
-    <string name="kind_haircut">Haircut</string>
+    <string name="kind_laundry">Laundry</string>
+    <string name="kind_shoe_repair">Shoe repair</string>
+    <string name="kind_library">Library</string>
+    <string name="kind_ice_cream">Ice cream</string>
+    <string name="kind_park">Park</string>
+    <string name="kind_viewpoint">Viewpoint</string>
 </resources>

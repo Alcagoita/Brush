@@ -10,6 +10,7 @@ package com.brush.wear.ui
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -32,7 +33,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -86,16 +89,16 @@ private fun nameOf(kind: String): Int = when (kind) {
     "pharmacy" -> R.string.kind_pharmacy
     "atm" -> R.string.kind_atm
     "cafe" -> R.string.kind_cafe
-    "restaurant" -> R.string.kind_restaurant
     "bakery" -> R.string.kind_bakery
-    "gym" -> R.string.kind_gym
-    "park" -> R.string.kind_park
-    "ice_cream" -> R.string.kind_ice_cream
-    "library" -> R.string.kind_library
+    "florist" -> R.string.kind_florist
     "tobacco" -> R.string.kind_tobacco
     "post" -> R.string.kind_post
-    "gas" -> R.string.kind_gas
-    "haircut" -> R.string.kind_haircut
+    "laundry" -> R.string.kind_laundry
+    "shoe_repair" -> R.string.kind_shoe_repair
+    "library" -> R.string.kind_library
+    "ice_cream" -> R.string.kind_ice_cream
+    "park" -> R.string.kind_park
+    "viewpoint" -> R.string.kind_viewpoint
     else -> error("No name for $kind")
 }
 
@@ -193,35 +196,61 @@ private fun BoxScope.Ring(
     val icon = ((if (small) 40 else 46) * u).dp
     val slots = QUICK_KINDS[page] + null
     slots.forEachIndexed { i, kind ->
-        val angle = -PI / 2 + i * 2 * PI / slots.size
-        val spot = Modifier.align(Alignment.Center).offset((radius * cos(angle)).dp, (radius * sin(angle)).dp)
-        // The dots stay where they were touched.
-        val place = (if (kind == null) spot else spot.graphicsLayer {
-            val to = angle + turn.value * TURN
-            translationX = (radius * (cos(to) - cos(angle))).toFloat() * density
-            translationY = (radius * (sin(to) - sin(angle))).toFloat() * density
-            alpha = 1 - abs(turn.value)
-        }).size(size).clip(CircleShape)
-        if (kind == null) {
-            val more = stringResource(R.string.more_kinds)
-            Box(place.clickable(role = Role.Button) { more() }
-                .semantics { contentDescription = more }, Alignment.Center) {
-                LineIcon(MORE, Palette.text, icon, 2.6f)
-            }
-        } else {
-            val on = kind in mine
-            val grey = held(kind)
-            val label = spoken(kind, on, grey)
-            Box(
-                place.background(if (on) Palette.text else if (grey) Color.Transparent else Palette.surface)
-                    .then(if (kind == chosen && !on) Modifier.border((3 * u).dp, Palette.text, CircleShape) else Modifier)
-                    .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button) { onChoose(kind) }
-                    .semantics { contentDescription = label },
-                Alignment.Center,
-            ) {
-                PlaceIcon(kind, if (on) Palette.bg else if (grey) Palette.faint else Palette.text, icon)
+        key(kind) {
+            val angle = -PI / 2 + i * 2 * PI / slots.size
+            val spot = Modifier.align(Alignment.Center).offset((radius * cos(angle)).dp, (radius * sin(angle)).dp)
+            // The dots stay where they were touched.
+            val place = (if (kind == null) spot else spot.graphicsLayer {
+                val to = angle + turn.value * TURN
+                translationX = (radius * (cos(to) - cos(angle))).toFloat() * density
+                translationY = (radius * (sin(to) - sin(angle))).toFloat() * density
+                alpha = 1 - abs(turn.value)
+            }).size(size).clip(CircleShape)
+            if (kind == null) {
+                val more = stringResource(R.string.more_kinds)
+                Box(place.clickable(role = Role.Button) { more() }
+                    .semantics { contentDescription = more }, Alignment.Center) {
+                    LineIcon(MORE, Palette.text, icon, 2.6f)
+                }
+            } else {
+                val on = kind in mine
+                val grey = held(kind)
+                val label = spoken(kind, on, grey)
+                Box(
+                    place.background(if (on) Palette.text else if (grey) Color.Transparent else Palette.surface)
+                        .then(if (kind == chosen && !on) Modifier.border((3 * u).dp, Palette.text, CircleShape) else Modifier)
+                        .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button) { onChoose(kind) }
+                        .semantics { contentDescription = label },
+                    Alignment.Center,
+                ) {
+                    Box(Modifier.shakesWhen(on)) {
+                        PlaceIcon(kind, if (on) Palette.bg else if (grey) Palette.faint else Palette.text, icon)
+                    }
+                }
             }
         }
+    }
+}
+
+/** A happy little shake, the moment a task is added. Not for one that was there already. */
+@Composable
+private fun Modifier.shakesWhen(added: Boolean): Modifier {
+    val shake = remember { Animatable(0f) }
+    var was by remember { mutableStateOf(added) }
+    LaunchedEffect(added) {
+        if (added && !was) {
+            shake.snapTo(0f)
+            shake.animateTo(1f, tween(560, easing = LinearEasing))
+        }
+        was = added
+    }
+    return graphicsLayer {
+        // Three swings, each smaller than the last, and a little bigger on the way.
+        val left = 1 - shake.value
+        rotationZ = 20 * left * sin(shake.value * 6 * PI).toFloat()
+        val grown = 1 + 0.18f * sin(shake.value * PI).toFloat()
+        scaleX = grown
+        scaleY = grown
     }
 }
 
@@ -275,7 +304,7 @@ private fun Names(k: Float, active: Boolean, mine: Set<String>, held: (String) -
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(9.dp),
                 ) {
-                    PlaceIcon(kind, ink, (22 * k).dp)
+                    Box(Modifier.shakesWhen(on)) { PlaceIcon(kind, ink, (22 * k).dp) }
                     Column {
                         Text(name, style = words(14 * k, FontWeight.SemiBold, ink, 1.15f).copy(textAlign = TextAlign.Start))
                         if (on || grey) {

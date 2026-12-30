@@ -35,14 +35,14 @@
     <string name="kind_pharmacy">Farmácia</string>
     <string name="kind_atm">Multibanco</string>
     <string name="kind_cafe">Café</string>
-    <string name="kind_restaurant">Restaurante</string>
     <string name="kind_bakery">Padaria</string>
-    <string name="kind_gym">Ginásio</string>
-    <string name="kind_park">Parque</string>
-    <string name="kind_ice_cream">Geladaria</string>
-    <string name="kind_library">Biblioteca</string>
+    <string name="kind_florist">Florista</string>
     <string name="kind_tobacco">Tabacaria</string>
     <string name="kind_post">Correios</string>
-    <string name="kind_gas">Combustível</string>
-    <string name="kind_haircut">Corte de cabelo</string>
+    <string name="kind_laundry">Lavandaria</string>
+    <string name="kind_shoe_repair">Sapateiro</string>
+    <string name="kind_library">Biblioteca</string>
+    <string name="kind_ice_cream">Geladaria</string>
+    <string name="kind_park">Parque</string>
+    <string name="kind_viewpoint">Miradouro</string>
 </resources>

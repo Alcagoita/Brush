@@ -164,10 +164,9 @@ describe('KAN-412 type reachability', () => {
     }
   });
 
-  it('leaves the deliberate icon borrowings alone', () => {
-    // Guards the fix above from over-reaching. `florist` and `bar` have no
-    // case of their own and are MEANT to borrow these.
-    expect(resolvePoiIconType('florist')).toBe('park');
+  it('leaves the deliberate icon borrowing alone', () => {
+    // Guards the fix above from over-reaching. `bar` has no
+    // case of its own and is MEANT to borrow the café's.
     expect(resolvePoiIconType('bar')).toBe('cafe');
   });
 

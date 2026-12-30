@@ -139,7 +139,7 @@ class FacesTest {
     @Test fun `a long name shrinks to fit the middle of the ring`() {
         for (small in listOf(true, false)) {
             val room = if (small) 162f else 200f
-            for (name in listOf("Supermercado", "Combustível", "Corte de cabelo", "ATM")) {
+            for (name in listOf("Supermercado", "Lavandaria", "Shoe repair", "ATM")) {
                 val size = middleSize(name, small)
                 assertTrue(size >= 21f)
                 assertTrue(size * 0.6f * name.split(' ').maxOf { it.length } <= room + 0.01f)
