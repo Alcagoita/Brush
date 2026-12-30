@@ -15,16 +15,31 @@ data class WatchBrush(val uid: String, val id: String, val at: Long, val day: St
     // never make a retry brush it a second time.
     fun shouldRecord(task: Map<String, Any>?): Boolean =
         task != null && task["kind"] != "keepsake" &&
-            at > ((task["lastWatchBrushAt"] as? Number)?.toLong() ?: 0L)
+            at > receipt(task)
+
+    /**
+     * Whether taking this brush back opens [task] again. Not when it was brushed
+     * once more since, on the phone ([completedAt]) or on the watch.
+     */
+    fun shouldUndo(task: Map<String, Any>, completedAt: Long?): Boolean =
+        task["done"] == true && (completedAt ?: 0L) <= at && receipt(task) <= at
+
+    /** The receipt an undo leaves behind: if the brush itself arrives after it, it is ignored. */
+    fun receiptAfterUndo(task: Map<String, Any>): Long = maxOf(at, receipt(task))
+
+    private fun receipt(task: Map<String, Any>) = (task["lastWatchBrushAt"] as? Number)?.toLong() ?: 0L
 
     companion object {
         const val PATH = "/brush/mark-done"
+        const val UNDO_PATH = "/brush/take-back"
         const val ACK = "ack"
 
         fun capture(uid: String, id: String, now: Calendar = Calendar.getInstance()): WatchBrush {
-            val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = now.timeZone }
-            return WatchBrush(uid, id, now.timeInMillis, date.format(now.time), now.get(Calendar.HOUR_OF_DAY))
+            return WatchBrush(uid, id, now.timeInMillis, dayOf(now), now.get(Calendar.HOUR_OF_DAY))
         }
+
+        fun dayOf(now: Calendar): String =
+            SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { timeZone = now.timeZone }.format(now.time)
 
         fun decode(json: String): WatchBrush? = runCatching {
             val data = JSONObject(json)

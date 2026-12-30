@@ -22,9 +22,11 @@ import com.brush.wear.R
 
 internal object Palette {
     val bg = Color(0xFF0E0E0C)
+    val surface = Color(0xFF232321)
     val text = Color(0xFFF6F5F2)
     val quiet = Color(0xFFC8C3B8) // farText
     val muted = Color(0xFF96968F)
+    val faint = Color(0xFF6E6E69)
     val accent = Color(0xFFD4955A)
     val paint = Color(0xFFE8A86A) // haloPlace: wet paint, brighter than the accent
     val nearTint = Color(0xFF2A1E12)

@@ -4,7 +4,6 @@
     <string name="brushed">Já está</string>
     <string name="brush">Dar a pincelada</string>
     <string name="hint">Já está? Passa o dedo\npara a direita.</string>
-    <string name="undo">Desfazer</string>
     <string name="phone_away">Estou sem ligação ao telemóvel.</string>
     <string name="tell_later">Digo ao telemóvel quando ele voltar.</string>
     <string name="empty">Nada à espera.</string>
@@ -25,4 +24,25 @@
     <string name="unbrush_task">Desfazer a pincelada: %1$s</string>
     <string name="open_list">%1$s. Abrir a tua lista.</string>
     <string name="another_place">%1$s. Tentar outro local para %2$s</string>
+    <string name="quick_task">Tarefa rápida</string>
+    <string name="pick_kind">Escolhe um tipo de sítio</string>
+    <string name="add_it">Adicionar</string>
+    <string name="take_off">Tirar</string>
+    <string name="on_your_list">Está na tua lista</string>
+    <string name="already_listed">Já está na tua lista</string>
+    <string name="more_kinds">Mais tipos de sítio</string>
+    <string name="kind_supermarket">Supermercado</string>
+    <string name="kind_pharmacy">Farmácia</string>
+    <string name="kind_atm">Multibanco</string>
+    <string name="kind_cafe">Café</string>
+    <string name="kind_restaurant">Restaurante</string>
+    <string name="kind_bakery">Padaria</string>
+    <string name="kind_gym">Ginásio</string>
+    <string name="kind_park">Parque</string>
+    <string name="kind_ice_cream">Geladaria</string>
+    <string name="kind_library">Biblioteca</string>
+    <string name="kind_tobacco">Tabacaria</string>
+    <string name="kind_post">Correios</string>
+    <string name="kind_gas">Combustível</string>
+    <string name="kind_haircut">Corte de cabelo</string>
 </resources>

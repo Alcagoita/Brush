@@ -61,6 +61,11 @@ it('names each place once and stops at five', () => {
   expect(watchTasks([task('cash', { poi: 'atm' })], near({ atm: atms }))[0].places?.map(p => p.name)).toEqual(['A', 'B', 'C', 'D', 'E']);
 });
 
+it('says what kind of place it is, with a barber and a hairdresser both a haircut', () => {
+  const kinds = watchTasks([task('a', { poi: 'pharmacy' }), task('b', { poi: 'barber' }), task('c')], near()).map(t => t.kind);
+  expect(kinds).toEqual(['pharmacy', 'haircut', undefined]);
+});
+
 it('resolves a borrowed icon the way the phone does', () => {
   expect(watchTasks([task('x', { poi: 'coffee_shop' })], near())[0].icon).toBe('cafe');
 });

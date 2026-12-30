@@ -6,7 +6,7 @@
  */
 
 import { resolvePoiIconType } from '../components/AppIcon/poi';
-import { HERO_RADIUS_M, type Task } from '../types';
+import { HERO_RADIUS_M, poiSearchFamily, type Task } from '../types';
 import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
 import { formatDistance, type NearbyPlace } from './maps';
 import { placesForTask, taskMatchesAnyPlace } from './nearbyContent';
@@ -21,6 +21,8 @@ export interface WatchTask {
   done:   boolean;
   /** Which of the app's icons to draw. Absent for a task without a place. */
   icon?:  string;
+  /** Its kind of place, so the watch never offers a second quick task of the same kind (KAN-702). */
+  kind?:  string;
   /** Places close by that fit it, nearest first, with the distance as the phone writes it. */
   places?: { name: string; distance: string }[];
   /** The nearest one is at the user's feet: the phone's hero, not its "also close". */
@@ -60,6 +62,7 @@ export function watchTasks(tasks: readonly Task[], near: WatchNearby): WatchTask
       title: task.title,
       done: task.done,
       icon: task.poi ? resolvePoiIconType(task.poi) : undefined,
+      kind: task.poi ? poiSearchFamily(task.poi) : undefined,
       ...(places.length > 0 && {
         places: places
           .map(place => ({ name: displayPlaceName(place), distance: formatDistance(place.distanceMeters) }))

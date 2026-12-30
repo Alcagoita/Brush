@@ -4,7 +4,8 @@
  * One task fills the face. What can be solved right now comes first, on amber,
  * then what is close, both with the place and its distance. Crown or a swipe up
  * and down moves between tasks, a swipe to the right paints the task away, and
- * a swipe to the left or a tap on the count opens the full list.
+ * a swipe to the left or a tap on the count opens the full list. With nothing
+ * waiting, the list is the face.
  */
 
 package com.brush.wear.ui
@@ -59,6 +60,7 @@ import com.brush.wear.ConnectivityRepository
 import com.brush.wear.MarkDoneClient
 import com.brush.wear.R
 import com.brush.wear.TaskRepository
+import com.brush.wear.WatchTask
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -68,7 +70,7 @@ private const val EDGE = 0.14f
 /** How far a swipe goes, in shares of the screen, before the list opens or closes. */
 private const val LIST_SWIPE = 0.2f
 private const val MAX_FONT_SCALE = 1.3f
-private const val LARGE_TEXT = 1.1f
+internal const val LARGE_TEXT = 1.1f
 
 @Composable
 fun WatchScreen(openedAt: Long, onLeave: () -> Unit) {
@@ -119,6 +121,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
     val connected by phoneConnected
     val faces = remember { Faces(tasks, phoneConnected) }
     var showList by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf(!MarkDoneClient.hasBrushed(context)) }
     val paint = remember { Animatable(0f) }
     val slide = remember { Animatable(0f) }
@@ -134,6 +137,8 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
 
     LaunchedEffect(openedAt) {
         showList = false
+        picking = false
+        MarkDoneClient.sendTasks(context)
         aside.snapTo(0f)
         if (faces.painted == null) faces.currentId = null
         while (true) {
@@ -168,6 +173,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         // Saved on the watch before anything says so. If that fails, the stroke goes back.
         val brush = MarkDoneClient.send(context, target)
         if (brush != null) {
+            faces.now = brush.at
             faces.painted = Painted(target, brush)
             hint = false
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -183,6 +189,25 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         scope.launch { paint.animateTo(0f, tween(260)) }
     }
 
+    /** From the list. The task goes back among the ones waiting, and the list stays where it is. */
+    fun bringBack(row: WatchTask): Boolean {
+        val brush = row.brush ?: return false
+        // With nothing waiting the list is the face, and the task that comes back would take its place.
+        val alone = faces.task == null
+        if (alone) showList = true
+        if (!MarkDoneClient.takeBack(context, brush)) {
+            if (alone) showList = false
+            return false
+        }
+        if (faces.painted?.brush == brush) faces.painted = null
+        faces.currentId = row.id
+        scope.launch {
+            paint.snapTo(0f)
+            if (alone) aside.snapTo(1f)
+        }
+        return true
+    }
+
     LaunchedEffect(faces.painted) {
         if (faces.painted != null) {
             delay(MarkDoneClient.undoMs(context))
@@ -190,14 +215,32 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         }
     }
 
+    if (picking) {
+        QuickTask(faces.kinds, connected) { added ->
+            picking = false
+            MarkDoneClient.sendTasks(context)
+            if (added != null) {
+                // The new one is on the face, as after adding on the phone.
+                faces.painted = null
+                faces.currentId = added
+                showList = false
+                scope.launch { paint.snapTo(0f); aside.snapTo(0f) }
+            }
+        }
+        return
+    }
+
     BackHandler(enabled = showList) { showList(false) }
 
-    val open = faces.open
+    val waiting = faces.waiting
     val index = faces.index
     val painted = faces.painted
     val task = faces.task
     if (task == null) {
-        Message(stringResource(R.string.empty), 20f, FontWeight.SemiBold, onLeave)
+        Box(Modifier.fillMaxSize().swipeAway(onLeave)) {
+            TaskList(emptyList(), faces.brushed, faces.now, connected, active = true,
+                onQuickTask = { picking = true }, onOpen = {}, onUndo = ::bringBack)
+        }
         return
     }
     val near = task.isNear(faces.now, connected)
@@ -207,7 +250,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
             .turning(active = !showList, onTurn = ::go)
             .semantics {
                 if (showList) return@semantics
-                verticalScrollAxisRange = ScrollAxisRange({ index.toFloat() }, { (open.size - 1).toFloat() })
+                verticalScrollAxisRange = ScrollAxisRange({ index.toFloat() }, { (faces.open.size - 1).toFloat() })
                 scrollBy { _, y -> go(if (y > 0) 1 else -1); true }
             }
             .painting(
@@ -216,8 +259,8 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
                 onPaint = { scope.launch { paint.snapTo(it) } },
                 onRelease = { far -> if (far) brush() else scope.launch { paint.animateTo(0f, tween(260)) } },
                 onTurn = ::go,
-                onAside = { if (faces.painted == null) dragAside(it) },
-                onAsideEnd = { far -> showList(far && faces.painted == null) },
+                onAside = ::dragAside,
+                onAsideEnd = { far -> showList(far) },
                 onLeave = onLeave,
             ),
     ) {
@@ -229,7 +272,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         ) {
             TaskFace(
                 task = task,
-                count = open.size,
+                count = waiting.size,
                 index = index,
                 near = near,
                 close = task.isClose(faces.now, connected),
@@ -247,7 +290,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
                 },
                 onBrush = ::brush,
                 onUndo = ::takeBack,
-                onList = { if (faces.painted == null) showList(true) },
+                onList = { showList(true) },
             )
         }
     }
@@ -263,10 +306,15 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
             Modifier.fillMaxSize().graphicsLayer { translationX = (1f - aside.value) * size.width }
                 .background(Palette.bg).silentIf(!showList),
         ) {
-            TaskList(open, faces.now, connected, active = showList) { picked ->
-                faces.currentId = picked.id
-                showList(false)
-            }
+            TaskList(waiting, faces.brushed, faces.now, connected, active = showList,
+                onQuickTask = { picking = true },
+                onOpen = { picked ->
+                    faces.painted = null
+                    faces.currentId = picked.id
+                    scope.launch { paint.snapTo(0f) }
+                    showList(false)
+                },
+                onUndo = ::bringBack)
         }
     }
 }
