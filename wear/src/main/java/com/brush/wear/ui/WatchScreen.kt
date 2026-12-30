@@ -26,7 +26,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -53,12 +52,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material.Text
-import com.brush.sync.WatchBrush
 import com.brush.wear.ConnectivityRepository
 import com.brush.wear.MarkDoneClient
 import com.brush.wear.R
 import com.brush.wear.TaskRepository
-import com.brush.wear.WatchTask
 import kotlin.math.abs
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -107,43 +104,30 @@ internal fun Modifier.swipeAway(onLeave: () -> Unit) = pointerInput(Unit) {
     ) { _, by -> moved += by }
 }
 
-private class Painted(val task: WatchTask, val brush: WatchBrush)
-
 @Composable
 private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val tasks by TaskRepository.tasks.collectAsState()
-    val connected by ConnectivityRepository.phoneConnected.collectAsState()
-
-    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    // Null until the user touches the screen: what is close by may still arrive and go first.
-    var currentId by remember { mutableStateOf<String?>(null) }
-    var painted by remember { mutableStateOf<Painted?>(null) }
+    val tasks = TaskRepository.tasks.collectAsState()
+    val phoneConnected = ConnectivityRepository.phoneConnected.collectAsState()
+    val connected by phoneConnected
+    val faces = remember { Faces(tasks, phoneConnected) }
     var showList by remember { mutableStateOf(false) }
     val paint = remember { Animatable(0f) }
     val slide = remember { Animatable(0f) }
 
     LaunchedEffect(openedAt) {
         showList = false
-        if (painted == null) currentId = null
+        if (faces.painted == null) faces.currentId = null
         while (true) {
-            now = System.currentTimeMillis()
+            faces.now = System.currentTimeMillis()
             delay(30_000)
         }
     }
 
-    val open = remember(tasks, painted, now, connected) {
-        openTasks(tasks, painted?.task?.id, now, connected)
-    }
-    val index = open.indexOfFirst { it.id == (painted?.task?.id ?: currentId) }.coerceAtLeast(0)
-    // Another device can take the painted one off the list. It still leaves in its own time.
-    val task = painted?.task ?: open.getOrNull(index)
-
     fun leave() {
-        currentId = afterLeaving(open, index)
-        painted = null
+        faces.leavePainted()
         scope.launch {
             paint.snapTo(0f)
             slide.snapTo(1f)
@@ -152,9 +136,8 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
     }
 
     fun go(step: Int) {
-        if (painted != null) { leave(); return }
-        val next = open.getOrNull(index + step) ?: return
-        currentId = next.id
+        if (faces.painted != null) { leave(); return }
+        if (!faces.move(step)) return
         haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         scope.launch {
             paint.snapTo(0f)
@@ -164,48 +147,51 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
     }
 
     fun brush() {
-        val target = task ?: return
-        if (painted != null) return
+        val target = faces.task ?: return
+        if (faces.painted != null) return
         // Saved on the watch before anything says so. If that fails, the stroke goes back.
         val brush = MarkDoneClient.send(context, target)
         if (brush != null) {
-            painted = Painted(target, brush)
+            faces.painted = Painted(target, brush)
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         }
         scope.launch { paint.animateTo(if (brush == null) 0f else 1f, tween(260)) }
     }
 
     fun takeBack() {
-        val done = painted ?: return
+        val done = faces.painted ?: return
         if (!MarkDoneClient.takeBack(context, done.brush)) { leave(); return }
-        currentId = done.task.id
-        painted = null
+        faces.currentId = done.task.id
+        faces.painted = null
         scope.launch { paint.animateTo(0f, tween(260)) }
     }
 
-    val leaveNow by rememberUpdatedState(::leave)
-    LaunchedEffect(painted) {
-        if (painted != null) {
+    LaunchedEffect(faces.painted) {
+        if (faces.painted != null) {
             delay(MarkDoneClient.undoMs(context))
-            leaveNow()
+            leave()
         }
     }
 
     BackHandler(enabled = showList) { showList = false }
 
+    val open = faces.open
+    val index = faces.index
+    val painted = faces.painted
+    val task = faces.task
     if (task == null) {
         Message(stringResource(R.string.empty), 20f, FontWeight.SemiBold, onLeave)
         return
     }
     if (showList) {
-        TaskList(open, now, connected, onBack = { showList = false }) { picked ->
-            currentId = picked.id
+        TaskList(open, faces.now, connected, onBack = { showList = false }) { picked ->
+            faces.currentId = picked.id
             showList = false
         }
         return
     }
 
-    val near = task.isNear(now, connected)
+    val near = task.isNear(faces.now, connected)
     BoxWithConstraints(
         Modifier
             .fillMaxSize()
@@ -217,7 +203,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
             }
             .painting(
                 canPaint = painted == null,
-                onTouch = { if (painted == null) currentId = task.id },
+                onTouch = { if (faces.painted == null) faces.currentId = faces.task?.id },
                 onPaint = { scope.launch { paint.snapTo(it) } },
                 onRelease = { far -> if (far) brush() else scope.launch { paint.animateTo(0f, tween(260)) } },
                 onTurn = ::go,
@@ -236,8 +222,8 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
             layout = layoutFor(maxWidth.value, LocalDensity.current.fontScale > LARGE_TEXT,
                 notice = !connected && (painted != null || index == 0), painted = painted != null),
             unit = maxWidth.value,
-            onCircle = { if (painted == null) brush() else takeBack() },
-            onList = { if (painted == null) showList = true },
+            onCircle = { if (faces.painted == null) brush() else takeBack() },
+            onList = { if (faces.painted == null) showList = true },
         )
     }
 }

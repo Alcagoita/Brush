@@ -1,5 +1,7 @@
 package com.brush.wear.ui
 
+import androidx.compose.runtime.mutableStateOf
+import com.brush.sync.WatchBrush
 import com.brush.wear.WatchTask
 import org.junit.Assert.*
 import org.junit.Test
@@ -35,6 +37,52 @@ class FacesTest {
         assertEquals("b", afterLeaving(open, 0))
         assertEquals("b", afterLeaving(open, 2))
         assertNull(afterLeaving(open.take(1), 0))
+    }
+
+    @Test fun `every task can be reached, there and back, with the same gesture`() {
+        val faces = Faces(mutableStateOf(listOf(task("a"), task("b"), task("c"), task("d"))), mutableStateOf(true))
+        val turn = faces::move // Made once and kept, as the screen keeps its gestures.
+        fun walk(by: Int) = List(4) { turn(by); faces.task!!.id }
+        assertEquals("a", faces.task!!.id)
+        assertEquals(listOf("b", "c", "d", "d"), walk(1))
+        assertFalse(turn(1))
+        assertEquals(listOf("c", "b", "a", "a"), walk(-1))
+        assertFalse(turn(-1))
+    }
+
+    @Test fun `a new list keeps the user on their task, and moving goes on from there`() {
+        val list = mutableStateOf(listOf(task("a"), task("b"), task("c")))
+        val faces = Faces(list, mutableStateOf(true))
+        faces.move(1)
+        list.value = listOf(task("x"), task("a"), task("b"), task("c"))
+        assertEquals("b", faces.task!!.id)
+        faces.move(1)
+        assertEquals("c", faces.task!!.id)
+        faces.move(-3)
+        assertEquals("x", faces.task!!.id)
+    }
+
+    @Test fun `a painted task stays in view, then the next one follows, also at the end`() {
+        val list = mutableStateOf(listOf(task("a"), task("b"), task("c")))
+        val faces = Faces(list, mutableStateOf(true))
+        fun paint(id: String) {
+            faces.painted = Painted(faces.task!!, WatchBrush("one", id, 1, "2026-12-30", 10))
+            list.value = list.value.map { if (it.id == id) it.copy(done = true) else it }
+        }
+        faces.move(1)
+        paint("b")
+        assertEquals("b", faces.task!!.id)
+        faces.leavePainted()
+        assertEquals("c", faces.task!!.id)
+        paint("c")
+        faces.leavePainted()
+        assertEquals("a", faces.task!!.id)
+        paint("a")
+        // The phone has already dropped it.
+        list.value = emptyList()
+        assertEquals("a", faces.task!!.id)
+        faces.leavePainted()
+        assertNull(faces.task)
     }
 
     @Test fun `the stroke starts empty, grows with the finger and ends past the screen`() {

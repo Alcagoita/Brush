@@ -4,6 +4,12 @@
 
 package com.brush.wear.ui
 
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.brush.sync.WatchBrush
 import com.brush.wear.WatchTask
 import kotlin.math.abs
 import kotlin.math.floor
@@ -26,6 +32,42 @@ internal fun openTasks(
 /** The task to show once the one at [index] is gone: the next one, or the last. */
 internal fun afterLeaving(open: List<WatchTask>, index: Int): String? =
     (open.getOrNull(index + 1) ?: open.getOrNull(index - 1))?.id
+
+internal class Painted(val task: WatchTask, val brush: WatchBrush)
+
+/**
+ * Which task is on the face. Gestures outlive the drawing they were made for, so they
+ * ask here every time and never carry a position of their own.
+ */
+internal class Faces(tasks: State<List<WatchTask>>, phoneConnected: State<Boolean>) {
+    private val tasks by tasks
+    private val phoneConnected by phoneConnected
+    var now by mutableLongStateOf(System.currentTimeMillis())
+    /** Null until the user touches the screen: what is close by may still arrive and go first. */
+    var currentId by mutableStateOf<String?>(null)
+    var painted by mutableStateOf<Painted?>(null)
+
+    val open get() = openTasks(tasks, painted?.task?.id, now, phoneConnected)
+    val index get() = indexIn(open)
+    // Another device can take the painted one off the list. It still leaves in its own time.
+    val task get() = painted?.task ?: open.let { it.getOrNull(indexIn(it)) }
+
+    private fun indexIn(open: List<WatchTask>) =
+        open.indexOfFirst { it.id == (painted?.task?.id ?: currentId) }.coerceAtLeast(0)
+
+    /** Moves [by] tasks. False at either end. */
+    fun move(by: Int): Boolean {
+        val next = open.let { it.getOrNull(indexIn(it) + by) } ?: return false
+        currentId = next.id
+        return true
+    }
+
+    /** The painted task goes, and the one after it takes its place. */
+    fun leavePainted() {
+        currentId = open.let { afterLeaving(it, indexIn(it)) }
+        painted = null
+    }
+}
 
 /** One bristle: a curve from (x0, y0) to (x1, y1), pulled towards (cx, cy). */
 internal data class Bristle(
