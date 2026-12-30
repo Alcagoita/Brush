@@ -10,7 +10,17 @@ jest.mock('../../src/components/AppIcon', () => ({ ChevronLeftIcon: () => null, 
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({ getAuth: () => ({ currentUser: { uid: 'u' } }) }));
-const mockNav = { goBack: jest.fn(), navigate: jest.fn(), popToTop: jest.fn() };
+let mockLeave: () => void = () => {};
+const mockNav = {
+  goBack: jest.fn(), navigate: jest.fn(), popToTop: jest.fn(),
+  addListener: (_event: string, listener: () => void) => { mockLeave = listener; return () => {}; },
+};
+const mockLeaveList = jest.fn();
+const mockListChanged = jest.fn();
+jest.mock('../../src/services/leaveList', () => ({
+  leaveList: (...a: unknown[]) => mockLeaveList(...a), listChanged: (...a: unknown[]) => mockListChanged(...a),
+}));
+jest.mock('../../src/services/listRest', () => ({ unsayKept: jest.fn() }));
 const mockRoute = { params: { taskId: 't' } };
 jest.mock('@react-navigation/native', () => ({
   useNavigation: () => mockNav,
@@ -26,21 +36,17 @@ jest.mock('../../src/services/firestore', () => ({
 }));
 
 import TaskListScreen from '../../src/screens/TaskListScreen';
-import { onBrushAsked, onTasksChanged } from '../../src/services/brushSignal';
+import { onTasksChanged } from '../../src/services/brushSignal';
 
 const task = {
   id: 't', title: 'Go to the supermarket', description: 'Blue pack', poi: 'supermarket', done: false,
   list: { a: { text: 'Milk', at: 1 }, b: { text: 'Eggs', at: 2, painted: true } },
 };
-const mockBrush = jest.fn();
-let stop: () => void;
 beforeEach(() => {
   jest.clearAllMocks();
   mockSaved.mockResolvedValue(task);
-  mockBrush.mockResolvedValue(true);
-  stop = onBrushAsked(mockBrush);
+  mockLeaveList.mockResolvedValue(undefined);
 });
-afterEach(() => stop());
 
 const open = async () => { const view = render(<TaskListScreen />); await act(async () => {}); return view; };
 const added = () => Object.values(mockAddLines.mock.calls.at(-1)[2]).map((l: any) => l.text);
@@ -62,7 +68,7 @@ it('paints a line, takes it back, keeps its place and tells Today', async () => 
   expect(screen.getAllByRole('checkbox').map(line => line.props.accessibilityLabel)).toEqual(['Milk', 'Eggs']);
   fireEvent.press(screen.getByLabelText('Milk'));
   expect(mockPaint).toHaveBeenLastCalledWith('u', 't', 'a', false);
-  expect(mockBrush).not.toHaveBeenCalled();
+  expect(mockLeaveList).not.toHaveBeenCalled();
   off();
 });
 
@@ -74,30 +80,40 @@ it('adds what was forgotten at the end', async () => {
   expect(screen.getAllByRole('checkbox').map(line => line.props.accessibilityLabel)).toEqual(['Milk', 'Eggs', 'Rice']);
 });
 
-it('"Brush it away" saves words still in the field, brushes through Today and goes back there', async () => {
+it('painting the last thing stays on the screen; leaving hands over the list as found and as left', async () => {
   await open();
-  fireEvent.changeText(screen.getByLabelText('Anything else?'), 'Rice');
-  await act(async () => { fireEvent.press(screen.getByText('Brush it away')); });
-  expect(added()).toEqual(['Rice']);
-  expect(mockAddLines).toHaveBeenCalledTimes(1);
-  expect(mockBrush).toHaveBeenCalledWith('t');
-  expect(mockNav.popToTop).toHaveBeenCalled();
+  fireEvent.press(screen.getByLabelText('Milk'));
+  expect(mockNav.goBack).not.toHaveBeenCalled();
+  expect(mockNav.popToTop).not.toHaveBeenCalled();
+  expect(mockLeaveList).not.toHaveBeenCalled();
+  act(() => mockLeave());
+  expect(mockLeaveList).toHaveBeenCalledTimes(1);
+  expect(mockLeaveList).toHaveBeenCalledWith('u', 't', task.list, { ...task.list, a: { text: 'Milk', at: 1, painted: true } });
 });
 
-it('never loses words by leaving', async () => {
-  const { unmount } = await open();
+it('words still in the field are a thing too when leaving', async () => {
+  await open();
   fireEvent.changeText(screen.getByLabelText('Anything else?'), 'Rice');
-  unmount();
+  act(() => mockLeave());
   expect(added()).toEqual(['Rice']);
+  expect(Object.values(mockLeaveList.mock.calls[0][3]).map((l: any) => l.text)).toEqual(['Milk', 'Eggs', 'Rice']);
 });
 
-it('"Change" opens the full form; a task that is gone goes back to Today', async () => {
+it('has no button to end the task; "More details" opens the form and ends nothing', async () => {
   await open();
-  fireEvent.press(screen.getByText('Change'));
+  expect(screen.queryByText('Brush it away')).toBeNull();
+  expect(screen.queryByText('Change')).toBeNull();
+  fireEvent.press(screen.getByText('More details'));
   expect(mockNav.navigate).toHaveBeenCalledWith('TaskForm', { uid: 'u', task });
+  expect(mockLeaveList).not.toHaveBeenCalled();
+});
+
+it('goes back to Today when the task is gone', async () => {
   mockSaved.mockResolvedValue(null);
   await open();
   expect(mockNav.popToTop).toHaveBeenCalled();
+  act(() => mockLeave());
+  expect(mockLeaveList).not.toHaveBeenCalled();
 });
 
 it('writes nothing while the next task is still loading', async () => {

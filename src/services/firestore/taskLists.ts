@@ -31,6 +31,23 @@ export function setLinePainted(uid: string, taskId: string, lineId: string, pain
   markTasksDirty();
 }
 
+/** What the full form changed: only the lines that differ, so painting elsewhere stays. */
+export function editListLines(uid: string, taskId: string, before: Record<string, ListLine>, after: Record<string, ListLine>): void {
+  const changes: Record<string, unknown> = {};
+  for (const [id, line] of Object.entries(after)) {
+    if (!before[id]) { changes[`list.${id}`] = line; } else if (before[id].text !== line.text) { changes[`list.${id}.text`] = line.text; }
+  }
+  for (const id of Object.keys(before)) { if (!after[id]) { changes[`list.${id}`] = deleteField(); } }
+  if (Object.keys(changes).length === 0) { return; }
+  updateDoc(taskRef(uid, taskId), changes).catch(syncFailed('edited lines'));
+  markTasksDirty();
+}
+
+/** "No need": the task is about to be done, and nothing is kept from it. */
+export function saveNothingKept(uid: string, taskId: string): void {
+  updateDoc(taskRef(uid, taskId), { restKept: 'none' }).catch(syncFailed('nothing kept'));
+}
+
 /**
  * The new task with what was not painted, and the mark that it was kept: both or neither.
  * Merged, never replaced: another phone may have kept it first and added to it since.

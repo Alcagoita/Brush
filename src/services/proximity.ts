@@ -76,7 +76,7 @@ import { LEISURE_NEAR_STOP_RADIUS_M } from './clusterLeisure';
 import { Task, ALL_POI_TYPES, CLUSTER_LEISURE_TYPES, HERO_RADIUS_M, NEARBY_RADIUS, Trip, MallSnapshot } from '../types';
 import { SUPPORTED_GOOGLE_PLACE_TYPES } from '../constants/googlePlaceTypes';
 import { ACTION_MARK_DONE } from './notifications';
-import { openLines } from './taskList';
+import { allPainted, openLines } from './taskList';
 import { COPY } from '../constants/copy';
 import { todayISO } from '../utils/date';
 import { recordLiveResult, refreshHabitatCacheIfStale, queryHabitatCache, findExistingPlaceId, hasCachedPlaces, hasCachedPlacesNear } from './habitatCache';
@@ -482,7 +482,7 @@ function maybeNotifyCentre(tasks: Task[]): void {
   if (ctx?.kind !== 'centre') { _notifiedCentreId = null; return; }
   if (_notifiedCentreId === ctx.venueId) { return; }
   if (!getVenueInventory(ctx.venueId)?.complete) { return; }
-  const rows = buildMallRows(tasks, poiType => searchVenueUnits(ctx.venueId, { poiType }), _favouritePlaces);
+  const rows = buildMallRows(tasks.filter(t => !allPainted(t)), poiType => searchVenueUnits(ctx.venueId, { poiType }), _favouritePlaces);
   // Nothing to solve here yet: don't spend this entry's notification, so a
   // task added while still inside can still bring one.
   if (rows.length === 0) { return; }
@@ -1212,8 +1212,10 @@ function processProximityTick(
 
   // KAN-625 — the alert follows the orange cards. Inside a centre no card
   // counts (KAN-515).
-  const cards = insideCentre ? [] : nearbyCardRows(undonePoiTasks, allPlaces).heroEntries
-    .map(entry => ({ entry, tasks: tasksSolvedByCard(entry, undonePoiTasks) }))
+  // A list with everything painted has nothing left to alert about (KAN-706).
+  const alertable = undonePoiTasks.filter(t => !allPainted(t));
+  const cards = insideCentre ? [] : nearbyCardRows(alertable, allPlaces).heroEntries
+    .map(entry => ({ entry, tasks: tasksSolvedByCard(entry, alertable) }))
     .filter(card => card.tasks.length > 0);
 
   // Each task on the cards, with the places within reach that solve it.

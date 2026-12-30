@@ -32,11 +32,13 @@ const mockGoBack                = jest.fn();
 const mockInferPoiForQuickAdd   = jest.fn();
 const mockLearnFromUserEdit     = jest.fn();
 
+const mockEditListLines = jest.fn();
 const mockGetCategories = jest.fn().mockResolvedValue([]);
 
 jest.mock('../../src/services/firestore', () => ({
   addTask:               jest.fn((...args: unknown[]) => mockAddTask(...args)),
   updateTask:            jest.fn((...args: unknown[]) => mockUpdateTask(...args)),
+  editListLines:         jest.fn((...args: unknown[]) => mockEditListLines(...args)),
   deleteTask:            jest.fn((...args: unknown[]) => mockDeleteTask(...args)),
   addCategory:           jest.fn((...args: unknown[]) => mockAddCategory(...args)),
   subscribeToCategories: jest.fn((...args: unknown[]) => mockSubscribeToCategories(...args)),
@@ -1207,6 +1209,38 @@ describe('TaskFormScreen — save (create)', () => {
 describe('TaskFormScreen — save (edit)', () => {
   beforeEach(() => {
     setRouteParams({ uid: 'user-123', task: makeTask() });
+  });
+
+  it('adds, corrects and removes things in the list of a saved task (KAN-706)', async () => {
+    const list = { a: { text: 'Milk', at: 1, painted: true }, b: { text: 'Egs', at: 2 }, c: { text: 'Rice', at: 3 } };
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'supermarket', list }) });
+    mockUpdateTask.mockResolvedValueOnce(undefined);
+    render(<TaskFormScreen />);
+    expect(screen.getByText('Your shopping list')).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId('task-form-line-b'), '');
+    fireEvent.changeText(screen.getByTestId('task-form-line-b'), 'Eggs');
+    fireEvent.press(screen.getByLabelText('Remove: Rice'));
+    // Still in the field when saving.
+    fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Salt');
+    await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+    const [, id, before, after] = mockEditListLines.mock.calls.at(-1);
+    expect([id, before]).toEqual(['task-1', list]);
+    expect(after).toMatchObject({ a: list.a, b: { text: 'Eggs', at: 2 } });
+    expect(Object.values(after).map((l: any) => l.text)).toEqual(['Milk', 'Eggs', 'Salt']);
+  });
+
+  it('shows the list for the four kinds of place, and for any task that has one (KAN-706)', () => {
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'pharmacy' }) });
+    const { unmount } = render(<TaskFormScreen />);
+    expect(screen.getByText('What do you need from there?')).toBeTruthy();
+    unmount();
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'cafe' }) });
+    const cafe = render(<TaskFormScreen />);
+    expect(screen.queryByTestId('task-form-list')).toBeNull();
+    cafe.unmount();
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'cafe', list: { a: { text: 'Beans', at: 1 } } }) });
+    render(<TaskFormScreen />);
+    expect(screen.getByTestId('task-form-line-a').props.value).toBe('Beans');
   });
 
   it('calls updateTask (not addTask) and navigates back', async () => {

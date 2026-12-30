@@ -16,7 +16,9 @@
  * No JSX — independently testable with renderHook.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { finishPaintedList } from '../../services/leaveList';
+import { reportHandledError } from '../../services/crashlytics';
 import type { NearbyPlace } from '../../services/maps';
 import { setFavouritePlaces } from '../../services/proximity';
 import type { PlacesMap, PlaceContext } from '../../services/proximity';
@@ -123,6 +125,15 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     proximity.nearbyPoiTypeRef,
     proximity.nearbyPlaceRef,
   );
+
+  // KAN-706: once per opening, as soon as there is a list to brush on.
+  const finished = useRef(false);
+  const hasTasks = data.tasks.length > 0;
+  useEffect(() => {
+    if (!uid || !hasTasks || finished.current) { return; }
+    finished.current = true;
+    finishPaintedList(uid).catch(err => reportHandledError('[useTodayScreen] finishing a list failed', err));
+  }, [uid, hasTasks]);
 
   const { favourites, loaded: placesLoaded, refresh: refreshPlacesKnown } = useFavouritePlaces(uid);
   const placesKnown = useMemo(() => ({ favourites, loaded: placesLoaded }), [favourites, placesLoaded]);

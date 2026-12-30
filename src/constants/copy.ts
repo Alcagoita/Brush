@@ -1736,8 +1736,6 @@ const en = {
     next:          'Anything else?',
     removeA11y:    (thing: string) => `Remove: ${thing}`,
     backA11y:      'Back',
-    change:        'Change',
-    end:           'Brush it away',
     /** Under a title: the first things to get, and how many more. */
     things: (named: string[], more: number) =>
       named.join(', ') + (more > 0 ? ` and ${countWord(more, 'en').toLowerCase()} more` : ''),
@@ -3345,8 +3343,6 @@ const ptPT: typeof en = {
     next:          'Mais alguma coisa?',
     removeA11y:    (thing: string) => `Tirar: ${thing}`,
     backA11y:      'Voltar',
-    change:        'Alterar',
-    end:           'Dar a pincelada',
     things: (named: string[], more: number) =>
       named.join(', ') + (more > 0 ? ` e mais ${countWord(more, 'pt-PT').toLowerCase()} ${more === 1 ? 'coisa' : 'coisas'}` : ''),
     kept: (named: string[], more: number) =>

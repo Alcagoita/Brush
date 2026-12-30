@@ -24,16 +24,25 @@ export function takesList(poi: string | null | undefined): poi is ListPoiType {
 
 export interface Line extends ListLine { id: string }
 
-/** Every line, in the order it was written. */
+export const byWritten = (a: Line, b: Line) => a.at - b.at || a.id.localeCompare(b.id);
+
+/**
+ * Every line, in the order it was written. One painted here after another phone
+ * took it out has no words left, and is no line.
+ */
 export function listLines(task: Pick<Task, 'list'>): Line[] {
   return Object.entries(task.list ?? {})
+    .filter(([, line]) => line.text)
     .map(([id, line]) => ({ ...line, id }))
-    .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+    .sort(byWritten);
 }
 
 export const openLines = (task: Pick<Task, 'list'>) => listLines(task).filter(line => !line.painted);
 
 export const hasList = (task: Pick<Task, 'list'>) => listLines(task).length > 0;
+
+/** Nothing left to get. */
+export const allPainted = (task: Pick<Task, 'list'>) => hasList(task) && openLines(task).length === 0;
 
 /** New lines for these words, in their order. */
 export function newLines(words: readonly string[]): Record<string, ListLine> {

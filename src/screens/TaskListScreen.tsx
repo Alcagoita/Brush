@@ -2,8 +2,8 @@
  * TaskListScreen — KAN-706
  *
  * The list inside a task, for the shop: one line per thing, painted with a tap
- * and never moved. The field at the bottom adds what was forgotten. Painting the
- * last line does not end the task; "Brush it away" does, through Today's own brush.
+ * and never moved, and a field under the last one for what was forgotten.
+ * Nothing ends here; leaving decides (services/leaveList.ts).
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -20,7 +20,9 @@ import BrushCircle from '../components/BrushCircle';
 import ListField from '../components/ListField';
 import TitleBristles from '../components/TitleBristles';
 import { addListLines, getSavedTask, getTask, setLinePainted } from '../services/firestore';
-import { askToBrush, tellTasksChanged } from '../services/brushSignal';
+import { tellTasksChanged } from '../services/brushSignal';
+import { leaveList, listChanged } from '../services/leaveList';
+import { unsayKept } from '../services/listRest';
 import { listLines, newLines, type Line } from '../services/taskList';
 import { getScreenKeyboardAvoidingBehavior } from '../utils/keyboardAvoiding';
 import { reportHandledError } from '../services/crashlytics';
@@ -71,12 +73,13 @@ export default function TaskListScreen() {
   const wordsRef = useRef('');
   const scrollRef = useRef<FlatList<Line>>(null);
   const added = useRef(false);
-  const brushing = useRef(false);
+  /** The list as this visit found it. */
+  const opened = useRef<{ list: Task['list'] } | null>(null);
 
   const show = useCallback((next: Task) => { taskRef.current = next; setTask(next); }, []);
   const write = useCallback((text: string) => { wordsRef.current = text; setWords(text); }, []);
 
-  // Again on every return: "Change" may have renamed the task, or thrown it away.
+  // Again on every return: "More details" may have renamed the task, or thrown it away.
   useFocusEffect(useCallback(() => {
     let away = false;
     // Not on this phone yet: asked for.
@@ -86,6 +89,12 @@ export default function TaskListScreen() {
         if (away) { return; }
         // Gone, brushed since an alert named it, or another account's.
         if (!found || found.done) { navigation.popToTop(); return; }
+        if (!opened.current) {
+          opened.current = { list: found.list };
+          unsayKept(taskId);
+        }
+        // The form can take the last open line out.
+        if (taskRef.current) { listChanged(uid, taskRef.current, found); }
         show(found);
       });
     return () => { away = true; };
@@ -94,9 +103,11 @@ export default function TaskListScreen() {
   /** On this screen and on Today, which holds its own copy. */
   const showList = useCallback((list: Task['list']) => {
     if (!taskRef.current) { return; }
-    show({ ...taskRef.current, list });
+    const next = { ...taskRef.current, list };
+    listChanged(uid, taskRef.current, next);
+    show(next);
     tellTasksChanged({ patch: { id: taskId, list } });
-  }, [show, taskId]);
+  }, [show, uid, taskId]);
 
   const add = useCallback((things: string[]) => {
     const lines = newLines(things);
@@ -116,12 +127,14 @@ export default function TaskListScreen() {
     showList({ ...list, [line.id]: { ...list[line.id], painted } });
   }, [uid, taskId, showList]);
 
-  /** Words still in the field are a thing too: never lost by leaving. */
-  const addWritten = useCallback(() => {
+  // Every way out: the button, the phone's back, the swipe. Opening the form is not one.
+  useEffect(() => navigation.addListener('beforeRemove', () => {
+    // Words still in the field are a thing too.
     if (wordsRef.current.trim()) { add([wordsRef.current]); }
     wordsRef.current = '';
-  }, [add]);
-  useEffect(() => addWritten, [addWritten]);
+    if (!opened.current) { return; }
+    leaveList(uid, taskId, opened.current.list, taskRef.current?.list).catch(err => reportHandledError('[TaskListScreen] leaving failed', err));
+  }), [navigation, add, uid, taskId]);
 
   // Android 15 and later draw under the keyboard without resizing: the field is
   // lifted by what the keyboard covers, and by nothing where the system already
@@ -134,19 +147,6 @@ export default function TaskListScreen() {
     const hidden = Keyboard.addListener('keyboardDidHide', () => setCovered(0));
     return () => { shown.remove(); hidden.remove(); };
   }, []);
-
-  const end = async () => {
-    if (brushing.current) { return; }
-    brushing.current = true;
-    addWritten();
-    setWords('');
-    const brushed = await askToBrush(taskId).catch(err => {
-      reportHandledError('[TaskListScreen] brush failed', err);
-      return false;
-    });
-    brushing.current = false;
-    if (brushed) { navigation.popToTop(); }
-  };
 
   return (
     <KeyboardAvoidingView
@@ -164,11 +164,11 @@ export default function TaskListScreen() {
         </Pressable>
         {task ? (
           <Pressable
-            style={styles.change}
+            style={styles.more}
             onPress={() => navigation.navigate('TaskForm', { uid, task })}
             accessibilityRole="button"
-            accessibilityLabel={COPY.taskRow.editA11y(task.title)}>
-            <Text style={[styles.quiet, { color: palette.tabBack }]}>{COPY.taskList.change}</Text>
+            accessibilityLabel={COPY.newTaskSheet2.moreDetailsA11y}>
+            <Text style={[styles.quiet, { color: palette.tabBack }]}>{COPY.newTaskSheet2.moreDetailsA11y}</Text>
           </Pressable>
         ) : null}
       </View>
@@ -195,16 +195,9 @@ export default function TaskListScreen() {
                 {task.description ? <Text style={[styles.notes, { color: palette.tabBack }]}>{task.description}</Text> : null}
               </View>
             }
-            ListFooterComponent={
-              <Pressable
-                style={({ pressed }) => [styles.end, { borderTopColor: palette.line, opacity: pressed ? 0.6 : 1 }]}
-                onPress={end}
-                accessibilityRole="button">
-                <Text style={[styles.quiet, { color: palette.tabBack }]}>{COPY.taskList.end}</Text>
-              </Pressable>
-            }
           />
 
+          {/* Right under the last line; a long list scrolls behind it. */}
           <View style={[styles.foot, { borderTopColor: palette.line, paddingBottom: covered > 0 ? 12 : Math.max(insets.bottom + 12, 28) }]}>
             <View style={[styles.field, { backgroundColor: palette.surface, borderColor: palette.line }]}>
               <PlusIcon color={palette.tabBack} size={18} />
@@ -221,17 +214,16 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 11 },
   back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
-  change: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 11 },
+  more: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 11 },
   quiet: { fontSize: 15, fontFamily: fonts.families.medium },
-  scroll: { flex: 1 },
-  content: { paddingHorizontal: spacing.page, paddingBottom: 12 },
+  scroll: { flexGrow: 0, flexShrink: 1 },
+  content: { paddingHorizontal: spacing.page },
   head: { paddingTop: 6, paddingBottom: 18, gap: 4 },
   title: { fontSize: 22, lineHeight: 28, fontFamily: fonts.families.semibold },
   notes: { fontSize: 13, lineHeight: 18, fontFamily: fonts.families.regular },
   line: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 58, paddingVertical: 8, borderTopWidth: 1 },
   wordsWrap: { flexShrink: 1, position: 'relative' },
   words: { fontSize: 18, lineHeight: 24, fontFamily: fonts.families.regular },
-  end: { alignItems: 'center', paddingVertical: 16, borderTopWidth: 1 },
   foot: { paddingHorizontal: spacing.page, paddingTop: 12, borderTopWidth: 1 },
   field: {
     flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52,

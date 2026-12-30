@@ -122,7 +122,8 @@ export default function AppNavigator() {
       <Stack.Screen name="Calendar"   component={CalendarScreen} />
       <Stack.Screen name="Profile"    component={ProfileScreen} />
       <Stack.Screen name="Categories" component={CategoriesScreen} />
-      <Stack.Screen name="TaskList"   component={TaskListScreen} />
+      {/* One screen per task: an alert about another never replaces a list being left. */}
+      <Stack.Screen name="TaskList" component={TaskListScreen} getId={({ params }) => params.taskId} />
       <Stack.Screen
         name="TaskForm"
         component={TaskFormScreen}
