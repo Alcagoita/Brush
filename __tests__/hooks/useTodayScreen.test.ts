@@ -198,7 +198,7 @@ jest.mock('../../src/services/maps', () => ({
 
 import { AppState } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
-import { tellBrushedFromNotification } from '../../src/services/brushSignal';
+import { askToBrush, tellBrushedFromNotification, tellTasksChanged } from '../../src/services/brushSignal';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
 import { tellListsChanged } from '../../src/services/taskMutationSignal';
 import { onWatchChange, syncTasksToWatch } from '../../src/services/wearSync';
@@ -262,6 +262,24 @@ describe('useTodayScreen — a task marked done from a notification (KAN-648)', 
 
     act(() => tellBrushedFromNotification(TASK.id));
 
+    expect(result.current.tasks[0].done).toBe(true);
+  });
+});
+
+describe('useTodayScreen — the list inside a task (KAN-706)', () => {
+  it('shows a painted line, what was kept and what was let go, and brushes for the list screen', async () => {
+    mockGetTasksForDate.mockResolvedValue([TASK]);
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    const list = { a: { text: 'Milk', at: 1, painted: true } };
+    act(() => tellTasksChanged({ patch: { id: TASK.id, list } }));
+    expect(result.current.tasks[0].list).toEqual(list);
+    act(() => tellTasksChanged({ added: { ...TASK, id: 'kept' } }));
+    expect(result.current.tasks.map(t => t.id)).toContain('kept');
+    act(() => tellTasksChanged({ gone: 'kept' }));
+    expect(result.current.tasks.map(t => t.id)).not.toContain('kept');
+
+    await act(async () => { expect(await askToBrush(TASK.id)).toBe(true); });
     expect(result.current.tasks[0].done).toBe(true);
   });
 });

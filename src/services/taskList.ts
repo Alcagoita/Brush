@@ -1,0 +1,114 @@
+/**
+ * taskList.ts — KAN-706: the list inside a task ("Go to the supermarket": milk,
+ * eggs…). Only reads and words; the saves are in firestore/taskLists.ts.
+ *
+ * Lines are a map by id, never an array: each one is painted by its own field,
+ * so two phones painting offline keep both changes.
+ */
+
+import { COPY } from '../constants/copy';
+import type { ListLine, Task } from '../types';
+import { normalize } from './poiInference';
+
+/** The places people go to for several things (owner, 2026-12). */
+const LIST_POI_TYPES = ['supermarket', 'mini_market', 'pharmacy', 'bakery'] as const;
+type ListPoiType = typeof LIST_POI_TYPES[number];
+
+const LINE_MAX = 200;
+/** Things named under a title before "and four more". */
+const NAMED = 2;
+
+export function takesList(poi: string | null | undefined): poi is ListPoiType {
+  return (LIST_POI_TYPES as readonly string[]).includes(poi ?? '');
+}
+
+export interface Line extends ListLine { id: string }
+
+/** Every line, in the order it was written. */
+export function listLines(task: Pick<Task, 'list'>): Line[] {
+  return Object.entries(task.list ?? {})
+    .map(([id, line]) => ({ ...line, id }))
+    .sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+}
+
+export const openLines = (task: Pick<Task, 'list'>) => listLines(task).filter(line => !line.painted);
+
+export const hasList = (task: Pick<Task, 'list'>) => listLines(task).length > 0;
+
+/** New lines for these words, in their order. */
+export function newLines(words: readonly string[]): Record<string, ListLine> {
+  const at = Date.now();
+  return Object.fromEntries(words
+    .map(word => word.trim().slice(0, LINE_MAX))
+    .filter(Boolean)
+    .map((text, i) => [`l${at.toString(36)}${i.toString(36)}${Math.random().toString(36).slice(2, 8)}`, { text, at: at + i }]));
+}
+
+/**
+ * The lines in a pasted text, or null when the change was only typing. A comma
+ * typed by hand is part of the words, and so is the one in "1,5 l".
+ */
+export function linesFromPaste(before: string, after: string): string[] | null {
+  let start = 0;
+  while (start < before.length && before[start] === after[start]) { start++; }
+  let end = 0;
+  while (end < before.length - start && before[before.length - 1 - end] === after[after.length - 1 - end]) { end++; }
+  const put = after.slice(start, after.length - end);
+  const separator = /\r?\n|(?<!\d),|,(?!\d)/;
+  if (!put.includes('\n') && !(put.trim().length > 1 && separator.test(put))) { return null; }
+  return after.split(separator).map(word => word.trim()).filter(Boolean);
+}
+
+/** "Eggs" → "eggs"; "Coca-Cola", "USB cable" and "A4 paper" stay. */
+function insideSentence(text: string): string {
+  const [first] = text.split(/\s/);
+  return /^\p{Lu}(\p{Ll}[^\p{Lu}]*)?$/u.test(first) ? text[0].toLowerCase() + text.slice(1) : text;
+}
+
+/** "Milk, eggs and four more", with only what is still to paint, or null. */
+export function thingsLine(task: Pick<Task, 'list'>): string | null {
+  const [first, ...others] = openLines(task).map(line => line.text);
+  if (!first) { return null; }
+  const named = [first[0].toUpperCase() + first.slice(1), ...others.slice(0, NAMED - 1).map(insideSentence)];
+  return COPY.taskList.things(named, others.length + 1 - named.length);
+}
+
+/** "I kept rice and tomatoes for next time." */
+export function keptSentence(lines: readonly ListLine[]): string {
+  const named = lines.slice(0, NAMED).map(line => insideSentence(line.text));
+  return COPY.taskList.kept(named, lines.length - named.length);
+}
+
+/** Going there, and nothing about what for. As `normalize` leaves the words. */
+const GOING = new Set((
+  'go going to the a an at by into in stop pop visit run swing trip i need have must '
+  + 'ir vou ao a o no na passar pelo pela um uma dar salto preciso tenho de que'
+).split(' '));
+
+const PLACE_NAMES: Record<ListPoiType, readonly string[]> = {
+  supermarket: ['supermarket', 'grocery store', 'supermercado', 'super'],
+  mini_market: ['mini market', 'minimarket', 'convenience store', 'corner shop', 'minimercado', 'mini mercado', 'mercearia'],
+  pharmacy: ['pharmacy', 'chemist', 'drugstore', 'farmacia'],
+  bakery: ['bakery', 'padaria'],
+};
+
+/** "Go to the supermarket", "Supermercado": a title that says where and not what. */
+export function titleOnlyNamesPlace(title: string, poi: string | undefined): boolean {
+  if (!takesList(poi)) { return false; }
+  return PLACE_NAMES[poi].includes(normalize(title).split(' ').filter(word => !GOING.has(word)).join(' '));
+}
+
+/** The task already waiting for this place that new lines can go into. */
+export function waitingFor(poi: string, tasks: readonly Task[]): Task | undefined {
+  // A shared task has a copy on the friend's phone that would not get them, and
+  // one with a day, a trip or a day out is not simply waiting.
+  const waiting = tasks.filter(task => task.poi === poi && !task.done
+    && !task.sharedWith && !task.sharedFrom && !task.scheduledDate && !task.tripId && !task.outingId);
+  return waiting.find(hasList) ?? waiting.find(task => titleOnlyNamesPlace(task.title, poi));
+}
+
+/** Always the same id for the same task, so two phones never keep two copies. */
+export function keptTaskId(taskId: string): string {
+  const [, base, count = '1'] = /^(.*?)(?:~(\d+))?$/.exec(taskId)!;
+  return `${base}~${Number(count) + 1}`;
+}

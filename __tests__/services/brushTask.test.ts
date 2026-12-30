@@ -14,6 +14,11 @@ jest.mock('../../src/services/notifications', () => ({ cancelTaskReminder: (...a
 jest.mock('../../src/services/datedTaskHandoff', () => ({ refreshDatedTaskHandoff: (...a: unknown[]) => mockRefreshHandoff(...a) }));
 jest.mock('../../src/services/strokeFacts', () => ({ noteStroke: () => ({ facts: { fromHomeM: 3000 }, putBack: mockPutBack }) }));
 jest.mock('../../src/services/moments', () => ({ hideMoment: (...a: unknown[]) => mockHideMoment(...a) }));
+const mockKeepRest = jest.fn();
+const mockBringRestBack = jest.fn();
+jest.mock('../../src/services/listRest', () => ({
+  keepRest: (...a: unknown[]) => mockKeepRest(...a), bringRestBack: (...a: unknown[]) => mockBringRestBack(...a),
+}));
 
 import { brushTask } from '../../src/services/brushTask';
 
@@ -21,6 +26,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mockSetTaskDone.mockResolvedValue({ synced: Promise.resolve() });
   mockCancelReminder.mockResolvedValue(undefined);
+  mockKeepRest.mockResolvedValue(undefined);
+  mockBringRestBack.mockResolvedValue(undefined);
   mockRefreshHandoff.mockResolvedValue(undefined);
 });
 
@@ -78,4 +85,17 @@ it('puts back what it noted when the brush does not hold, now or later (KAN-684)
 it('an undo takes its moment away, on whichever screen it happens (KAN-684)', async () => {
   await brushTask('u1', 't1', false);
   expect(mockHideMoment).toHaveBeenCalledWith('t1');
+});
+
+it('keeps the rest of a list on a brush, brings it back on undo or a refusal, and never waits on its errors (KAN-706)', async () => {
+  mockKeepRest.mockRejectedValueOnce(new Error('full'));
+  await brushTask('u1', 't1', true);
+  expect(mockSetTaskDone).toHaveBeenCalledTimes(1);
+  await brushTask('u1', 't1', false);
+  expect(mockBringRestBack).toHaveBeenCalledWith('u1', 't1');
+
+  mockBringRestBack.mockClear();
+  mockSetTaskDone.mockRejectedValueOnce(new Error('full'));
+  await expect(brushTask('u1', 't1', true)).rejects.toThrow('full');
+  expect(mockBringRestBack).toHaveBeenCalledTimes(1);
 });

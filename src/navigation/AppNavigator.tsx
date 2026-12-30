@@ -15,6 +15,7 @@ import TodayScreen from '../screens/TodayScreen';
 import CalendarScreen from '../screens/CalendarScreen';
 import ProfileScreen from '../screens/ProfileScreen';
 import CategoriesScreen from '../screens/CategoriesScreen';
+import TaskListScreen from '../screens/TaskListScreen';
 import TaskFormScreen, { TaskFormParams } from '../screens/TaskFormScreen';
 import PointsHistoryScreen from '../screens/PointsHistoryScreen';
 import PublicProfileScreen from '../screens/PublicProfileScreen';
@@ -50,6 +51,8 @@ export type RootStackParamList = {
   Categories: undefined;
   /** Full task creation / edit form (KAN-12 / KAN-13). Presented as a modal. */
   TaskForm: TaskFormParams;
+  /** The list inside a task, in the shop (KAN-706). */
+  TaskList: { taskId: string };
   /** Points history + achievements gallery (KAN-33). Pushed from ProfileScreen. */
   PointsHistory: undefined;
   /** Public profile card opened via brushaway.app/u/{username} deep link (KAN-97). */
@@ -119,6 +122,7 @@ export default function AppNavigator() {
       <Stack.Screen name="Calendar"   component={CalendarScreen} />
       <Stack.Screen name="Profile"    component={ProfileScreen} />
       <Stack.Screen name="Categories" component={CategoriesScreen} />
+      <Stack.Screen name="TaskList"   component={TaskListScreen} />
       <Stack.Screen
         name="TaskForm"
         component={TaskFormScreen}

@@ -394,3 +394,17 @@ describe('TaskRow — a task shared with a friend (KAN-650)', () => {
     expect(screen.queryByTestId('friend-tag')).toBeNull();
   });
 });
+
+describe('TaskRow — the list inside a task (KAN-706)', () => {
+  const listed = { ...BASE_TASK, poi: 'supermarket', list: { a: { text: 'Milk', at: 1 }, b: { text: 'Eggs', at: 2 }, c: { text: 'Bread', at: 3, painted: true } } } as Task;
+  it('shows what is still to get in place of the place, and says it', () => {
+    render(<TaskRow task={listed} onToggle={onToggle} onPress={jest.fn()} />);
+    expect(screen.getByText('Milk, eggs')).toBeTruthy();
+    expect(screen.queryByText('Supermarket')).toBeNull();
+    expect(screen.getByLabelText(/^Buy groceries, Milk, eggs/)).toBeTruthy();
+  });
+  it('does not repeat it while the Nearby card shows it', () => {
+    render(<TaskRow task={listed} onToggle={onToggle} onCard />);
+    expect(screen.queryByText('Milk, eggs')).toBeNull();
+  });
+});

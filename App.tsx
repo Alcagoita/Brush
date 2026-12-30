@@ -262,6 +262,8 @@ function AppShell() {
             date: data.scheduledDate as string,
             taskIds: notificationTaskIds(data as Record<string, unknown>),
           }
+          : screen === 'TaskList'
+          ? { taskId: data.taskId as string }
           : data.challengeId
           ? { challengeId: data.challengeId as string }
           : data.achievementId
@@ -301,6 +303,8 @@ function AppShell() {
             date: data.scheduledDate as string,
             taskIds: notificationTaskIds(data as Record<string, unknown>),
           }
+          : screen === 'TaskList'
+          ? { taskId: data.taskId as string }
           : data.challengeId
           ? { challengeId: data.challengeId as string }
           : data.achievementId

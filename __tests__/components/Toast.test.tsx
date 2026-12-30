@@ -23,7 +23,7 @@ jest.mock('react-native-safe-area-context', () => ({
 
 jest.mock('../../src/theme', () => ({
   useTheme: () => ({
-    palette: { surface: '#f6f5f1', text: '#1a1a18', accent: '#e8a86a' },
+    palette: { surface: '#f6f5f1', text: '#1a1a18', accent: '#e8a86a', line: '#eee', nearText: '#7a4a20' },
   }),
 }));
 

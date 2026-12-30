@@ -37,7 +37,8 @@ import { onListsChanged } from '../../services/taskMutationSignal';
 import { useOwnPhotoStore } from '../../store/ownPhotoStore';
 import { setHomeLocation } from '../../services/home';
 import { updateNotifNearbyEnabled, updateProximityPoiPreferences, setActiveTrips, setMallSnapshot as setProximityMallSnapshot } from '../../services/proximity';
-import { onBrushedFromNotification } from '../../services/brushSignal';
+import { onBrushedFromNotification, onTasksChanged } from '../../services/brushSignal';
+import { keepRest } from '../../services/listRest';
 import { onWatchChange } from '../../services/wearSync';
 import type { Category, FriendRequest, MallSnapshot, Task, Trip } from '../../types';
 import { todayISO } from '../../utils/date';
@@ -257,6 +258,9 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       const applyServerTasks = (server: Task[]) => {
         serverAnswered = true;
         setTasks(prev => keepLocalChanges(server, prev, shown));
+        // KAN-706: brushed on the watch or by a friend, where nothing kept the rest of the list.
+        server.filter(t => t.done && t.list && !t.restKept)
+          .forEach(t => { keepRest(uid, t.id, true).catch(err => reportHandledError('[useTodayScreenData] keeping the rest failed', err)); });
       };
       if (latestTasksRef.current.length === 0) {
         getSavedActiveTasks(uid, currentDayRef.current)
@@ -463,6 +467,16 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   // KAN-648 — a task marked done from its notification is done here too.
   useEffect(() => onBrushedFromNotification(taskId => {
     setTasks(prev => prev.map(t => t.id === taskId ? { ...t, done: true } : t));
+  }), []);
+
+  // KAN-706 — a line written or painted on the list screen, or things kept for next time.
+  useEffect(() => onTasksChanged(({ added, patch, gone }) => {
+    setTasks(prev => {
+      const next = prev
+        .filter(t => t.id !== gone && t.id !== added?.id)
+        .map(t => t.id === patch?.id ? { ...t, ...patch } : t);
+      return added ? [...next, added] : next;
+    });
   }), []);
 
   // KAN-650: a friend answered, brushed or took something back while Today is open.

@@ -312,6 +312,16 @@ describe('the nearby alert (KAN-625)', () => {
     });
   });
 
+  it('opens the list, names nothing in it and never offers to end it (KAN-706)', async () => {
+    const listed = task('p', 'pharmacy', { poiAlertSeenDate: '2026-06-20', list: { a: { text: 'Plasters', at: 1 } } });
+    await tick([listed], pharmacy('first'));
+
+    const [alert] = mockDisplayNotification.mock.calls[0];
+    expect(alert.data).toEqual({ screen: 'TaskList', taskId: 'p' });
+    expect(alert.android.actions).toBeUndefined();
+    expect(JSON.stringify(alert)).not.toContain('Plasters');
+  });
+
   it('offers it at once for a task alerted on an earlier day', async () => {
     await tick([task('p', 'pharmacy', { poiAlertSeenDate: '2026-06-20' })], pharmacy('first'));
 

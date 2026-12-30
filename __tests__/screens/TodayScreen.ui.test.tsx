@@ -218,9 +218,9 @@ jest.mock('../../src/components/NewTaskSheet', () => {
 // TaskRow stub — renders task title as a pressable so interaction tests work
 jest.mock('../../src/components/TaskRow', () => {
   const { TouchableOpacity, Text } = require('react-native');
-  return function MockTaskRow({ task, onToggle, isFar }: any) {
+  return function MockTaskRow({ task, onToggle, onPress, isFar }: any) {
     return (
-      <TouchableOpacity testID={`task-row-${task.id}`} accessibilityHint={isFar ? 'far' : 'near'} onPress={() => onToggle(task.id, !task.done)}>
+      <TouchableOpacity testID={`task-row-${task.id}`} accessibilityHint={isFar ? 'far' : 'near'} onPress={() => onToggle(task.id, !task.done)} onLongPress={() => onPress?.(task)}>
         <Text>{task.title}</Text>
       </TouchableOpacity>
     );
@@ -1034,4 +1034,19 @@ describe('TodayScreen UI — KAN-682 "I need an update"', () => {
     render(<TodayScreen />);
     expect(screen.getByTestId('update-row')).toBeTruthy();
   });
+});
+
+it('opens the list of a task that has one, and the form for any other (KAN-706)', () => {
+  mockMallCard = null;
+  mockOutingDay = EMPTY_DAY;
+  mockNavigate.mockClear();
+  const plain = { id: 'p', title: 'Buy milk', done: false, createdAt: {} };
+  const listed = { id: 'l', title: 'Supermarket', poi: 'supermarket', done: false, createdAt: {}, list: { a: { text: 'Milk', at: 1 } } };
+  mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [plain, listed] };
+  render(<TodayScreen />);
+  // The stub's long press stands for a tap on the row's body.
+  fireEvent(screen.getByTestId('task-row-l'), 'longPress');
+  expect(mockNavigate).toHaveBeenLastCalledWith('TaskList', { taskId: 'l' });
+  fireEvent(screen.getByTestId('task-row-p'), 'longPress');
+  expect(mockNavigate).toHaveBeenLastCalledWith('TaskForm', expect.objectContaining({ task: plain }));
 });

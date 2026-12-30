@@ -76,6 +76,7 @@ import { LEISURE_NEAR_STOP_RADIUS_M } from './clusterLeisure';
 import { Task, ALL_POI_TYPES, CLUSTER_LEISURE_TYPES, HERO_RADIUS_M, NEARBY_RADIUS, Trip, MallSnapshot } from '../types';
 import { SUPPORTED_GOOGLE_PLACE_TYPES } from '../constants/googlePlaceTypes';
 import { ACTION_MARK_DONE } from './notifications';
+import { openLines } from './taskList';
 import { COPY } from '../constants/copy';
 import { todayISO } from '../utils/date';
 import { recordLiveResult, refreshHabitatCacheIfStale, queryHabitatCache, findExistingPlaceId, hasCachedPlaces, hasCachedPlacesNear } from './habitatCache';
@@ -500,13 +501,15 @@ async function fireNotification(
   body: string,
   /** KAN-648 — on a repeat alert about one task: offer to mark it done. */
   done?: { taskId: string; uid: string },
+  /** KAN-706 — the one task named, when its list still has something to paint: the alert opens it. */
+  listTaskId?: string,
 ): Promise<void> {
   await ensureChannel();
   await notifee.displayNotification({
     id: NEARBY_NOTIFICATION_ID,
     title,
     body,
-    data:  { screen: 'Today', ...done },
+    data:  listTaskId ? { screen: 'TaskList', taskId: listTaskId } : { screen: 'Today', ...done },
     android: {
       channelId:   CHANNEL_ID,
       localOnly:   false,
@@ -1254,7 +1257,9 @@ function processProximityTick(
   if (tell) {
     named.forEach(task => _toldTaskIds.add(task.id));
     const { title, body } = nearbyAlertText(cards);
-    fireNotification(title, repeat ? repeat.title : body, repeat ? { taskId: repeat.id, uid } : undefined).catch(err => {
+    const withList = named.length === 1 && openLines(named[0]).length > 0 ? named[0].id : undefined;
+    const done = repeat && !withList ? { taskId: repeat.id, uid } : undefined;
+    fireNotification(title, repeat ? repeat.title : body, done, withList).catch(err => {
       reportProximityError('notification failed', err);
       // Never shown: these places can still alert.
       if (_toldUid !== uid) { return; }

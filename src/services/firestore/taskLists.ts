@@ -1,0 +1,50 @@
+/**
+ * taskLists.ts — KAN-706: saving the list inside a task. Each line is written by
+ * its own path (`list.<id>`), so two phones offline never undo each other. As
+ * for any task, the write is on the phone at once and nobody waits for the server.
+ */
+
+import { deleteField, getFirestore, updateDoc, writeBatch } from '@react-native-firebase/firestore';
+import type { ListLine, Task } from '../../types';
+import { reportHandledError } from '../crashlytics';
+import { markTasksDirty } from '../taskMutationSignal';
+import { taskRef } from './refs';
+
+function syncFailed(what: string): (error: unknown) => void {
+  return err => {
+    reportHandledError(`[taskLists] ${what} sync failed`, err);
+    markTasksDirty();
+  };
+}
+
+const byPath = (lines: Record<string, ListLine>) =>
+  Object.fromEntries(Object.entries(lines).map(([id, line]) => [`list.${id}`, line]));
+
+export function addListLines(uid: string, taskId: string, lines: Record<string, ListLine>): void {
+  if (Object.keys(lines).length === 0) { return; }
+  updateDoc(taskRef(uid, taskId), byPath(lines)).catch(syncFailed('new lines'));
+  markTasksDirty();
+}
+
+export function setLinePainted(uid: string, taskId: string, lineId: string, painted: boolean): void {
+  updateDoc(taskRef(uid, taskId), { [`list.${lineId}.painted`]: painted }).catch(syncFailed('painted line'));
+  markTasksDirty();
+}
+
+/** The new task with what was not painted, and the mark that it was kept: both or neither. */
+export function saveKeptRest(uid: string, taskId: string, { id, ...kept }: Task): void {
+  const batch = writeBatch(getFirestore());
+  batch.set(taskRef(uid, id), kept);
+  batch.update(taskRef(uid, taskId), { restKept: id });
+  batch.commit().catch(syncFailed('kept things'));
+  markTasksDirty();
+}
+
+/** The brush was undone: the lines go back as they are now, and `keptId`, when given, goes. */
+export function saveRestBack(uid: string, taskId: string, lines: Record<string, ListLine>, keptId?: string): void {
+  const batch = writeBatch(getFirestore());
+  batch.update(taskRef(uid, taskId), { ...byPath(lines), restKept: deleteField() });
+  if (keptId) { batch.delete(taskRef(uid, keptId)); }
+  batch.commit().catch(syncFailed('things back'));
+  markTasksDirty();
+}

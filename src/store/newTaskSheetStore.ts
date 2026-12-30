@@ -29,6 +29,9 @@ interface NewTaskSheetStore {
   prefillPlace: string | undefined;
   editOutingId: string | undefined;
   openCount:    number;
+  /** KAN-706: the list written in the sheet was saved from More details, so the sheet can let it go. */
+  listsSaved:   number;
+  listSaved: () => void;
   open:   (options?: OpenNewTaskSheetOptions) => void;
   close:  () => void;
   setTab: (tab: AddSheetTab) => void;
@@ -40,6 +43,8 @@ export const useNewTaskSheetStore = create<NewTaskSheetStore>((set) => ({
   prefillPlace: undefined,
   editOutingId: undefined,
   openCount:    0,
+  listsSaved:   0,
+  listSaved: () => set(state => ({ listsSaved: state.listsSaved + 1 })),
   open: (options) => set(state => ({
     visible:      true,
     tab:          options?.tab ?? 'todo',

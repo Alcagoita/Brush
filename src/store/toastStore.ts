@@ -16,6 +16,8 @@ import { create } from 'zustand';
 export interface ToastAction {
   label: string;
   onPress: () => void;
+  /** KAN-706 — the button beside the message, not under it. */
+  beside?: boolean;
 }
 
 interface ToastState {

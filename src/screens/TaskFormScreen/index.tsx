@@ -42,6 +42,8 @@ import type { RootStackParamList } from '../../navigation/AppNavigator';
 import { COPY } from '../../constants/copy';
 import { showDialog } from '../../services/dialog';
 import { confirmTaskAdded } from '../../services/taskAdded';
+import { newLines } from '../../services/taskList';
+import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
 import { askLocationAfterTask } from '../../services/locationAccess';
 import RotatingTitlePlaceholder from '../../components/RotatingTitlePlaceholder';
 import MiniCalendar from '../../components/MiniCalendar';
@@ -92,6 +94,8 @@ export interface TaskFormParams {
   initialGymName?: string;
   initialStoreSubtypeExplicitlySelected?: boolean;
   initialPoiExplicitlySelected?: boolean;
+  /** The list written in the quick to-do (KAN-706), saved with the new task. */
+  initialList?: string[];
 }
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
@@ -102,7 +106,7 @@ export default function TaskFormScreen() {
   const insets       = useSafeAreaInsets();
   const route        = useRoute<RouteProp<RootStackParamList, 'TaskForm'>>();
 
-  const { uid, task: existingTask, initialDate, initialTitle, initialPoi, initialRestaurantFoodType, initialRestaurantFoodTypeExplicitlySelected, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChoice, initialGymName, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected } = route.params;
+  const { uid, task: existingTask, initialDate, initialTitle, initialPoi, initialRestaurantFoodType, initialRestaurantFoodTypeExplicitlySelected, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChoice, initialGymName, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected, initialList } = route.params;
   const isEdit = !!existingTask;
   const hasExplicitInitialPoi = Boolean(existingTask?.poi || initialPoiExplicitlySelected);
 
@@ -665,7 +669,9 @@ export default function TaskFormScreen() {
             : Promise.resolve(),
         ]).catch(err => reportHandledError('[TaskFormScreen] dated handoff failed', err));
       } else {
-        const newTaskId = await addTask(uid, payload);
+        const list = initialList && !isBirthday ? newLines(initialList) : undefined;
+        const newTaskId = await addTask(uid, list ? { ...payload, list } : payload);
+        if (list) { useNewTaskSheetStore.getState().listSaved(); }
         logTap('task_create', { category: payload.category ?? 'none' });
         void confirmTaskAdded(!!payload.poi);
         if (date && time.trim()) {
@@ -697,7 +703,7 @@ export default function TaskFormScreen() {
     } finally {
       setSubmitting(false);
     }
-  }, [checkedTitle, suggestedPoi, title, category, effectivePoi, missing, submitting, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation]);
+  }, [checkedTitle, suggestedPoi, title, category, effectivePoi, missing, submitting, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation, initialList]);
 
   const placeY = useRef(0);
   const scrollToY = useCallback((y: number) => {

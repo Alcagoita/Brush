@@ -50,8 +50,8 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
     return;
   }
   if (type === EventType.PRESS) {
-    const { screen = 'Today', challengeId } = detail.notification?.data ?? {};
-    navigateTo(screen, challengeId ? { challengeId } : undefined);
+    const { screen = 'Today', challengeId, taskId } = detail.notification?.data ?? {};
+    navigateTo(screen, screen === 'TaskList' ? { taskId } : challengeId ? { challengeId } : undefined);
   }
 });
 

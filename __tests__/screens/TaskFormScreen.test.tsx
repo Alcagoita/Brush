@@ -182,6 +182,7 @@ type RouteParams = {
   initialFinancialServiceKindExplicitlySelected?: boolean;
   initialGymChoice?: 'chain' | 'name';
   initialGymName?: string;
+  initialList?: string[];
   initialStoreSubtypeExplicitlySelected?: boolean;
 };
 
@@ -561,6 +562,16 @@ describe('TaskFormScreen — POI free-text type', () => {
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
     expect(mockAddTask.mock.calls[0][1].poi).toBe('pharmacy');
     expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
+  });
+
+  it('saves the list written in the quick to-do (KAN-706)', async () => {
+    setRouteParams({
+      uid: 'user-123', initialTitle: 'Buy sunscreen', initialPoi: 'pharmacy', initialPoiExplicitlySelected: true, initialList: ['Sunscreen', 'Plasters'],
+    });
+    mockAddTask.mockResolvedValueOnce('new-id');
+    render(<TaskFormScreen />);
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(Object.values(mockAddTask.mock.calls[0][1].list).map((l: any) => l.text)).toEqual(['Sunscreen', 'Plasters']);
   });
 
   it('does not learn a previous choice while checking an edited title', async () => {

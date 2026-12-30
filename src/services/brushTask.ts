@@ -16,6 +16,7 @@
 import { setTaskDone, type TaskWrite } from './firestore';
 import { getActivePlaceContext } from './proximity';
 import { hideMoment } from './moments';
+import { bringRestBack, keepRest } from './listRest';
 import { noteStroke, type StrokeFacts } from './strokeFacts';
 import { completedTripIdFor } from './tripStamp';
 import { cancelTaskReminder } from './notifications';
@@ -32,6 +33,8 @@ export interface BrushOptions {
 
 /** The save, and what the phone knows about the brush (KAN-684). */
 export interface Brush extends TaskWrite { facts: StrokeFacts }
+
+const listFailed = (err: unknown) => reportHandledError('[brushTask] the rest of the list failed', err);
 
 const ALREADY_SYNCED: Brush = { facts: {}, synced: Promise.resolve() };
 
@@ -50,7 +53,10 @@ export async function brushTask(
   if (!done) { hideMoment(taskId); }
   const { facts, putBack } = noteStroke(uid, taskId, done);
   // A brush that did not hold is nobody's first of the day, and has no moment.
-  const notHeld = () => { putBack(); if (done) { hideMoment(taskId); } };
+  const notHeld = () => { putBack(); if (done) { hideMoment(taskId); bringRestBack(uid, taskId).catch(listFailed); } };
+  // KAN-706: before the brush, so a phone that stops in between loses nothing.
+  // The list never stops the brush itself.
+  await (done ? keepRest(uid, taskId) : bringRestBack(uid, taskId)).catch(listFailed);
   const write = await setTaskDone(uid, taskId, done, done ? completedPlace : undefined, completedTripId, facts)
     .catch(err => { notHeld(); throw err; });
   write.synced.catch(notHeld);

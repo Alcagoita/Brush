@@ -74,6 +74,8 @@ export async function showMoment(uid: string, brushed: Brushed): Promise<void> {
   const held = await getAchievementsOnPhone(uid);
   // Undone on any screen, refused, or signed out while it was reading.
   if (!isStrokeNoted(uid, brushed.task.id) || authService.currentUser?.uid !== uid) { return; }
+  // KAN-706: something the user can still answer is on screen ("No need"), so the moment waits for another day.
+  if (useToastStore.getState().action) { return; }
   const line = takeMoment(uid, brushed, held);
   if (!line) { return; }
   shown = { taskId: brushed.task.id, line };

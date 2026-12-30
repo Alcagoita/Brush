@@ -53,6 +53,7 @@ import { logTap } from '../services/analytics';
 import { COPY } from '../constants/copy';
 import { displayPlaceName } from '../services/poiName';
 import { dayFirst } from '../services/dayLive';
+import { hasList, thingsLine } from '../services/taskList';
 import { nearbyCardHasContent, nearbyCardRows, placesForTask } from '../services/nearbyContent';
 
 
@@ -81,6 +82,8 @@ interface NearbyCardProps {
   onHasContent?: (has: boolean) => void;
   /** A live day out (KAN-415): its tasks come first in "also close". Never a filter. */
   dayId?: string | null;
+  /** KAN-706: opens the list inside a task from its slide. */
+  onOpenList?: (task: Task) => void;
 }
 
 // ─── Pulsing dot (header) ─────────────────────────────────────────────────────
@@ -171,10 +174,12 @@ function HeroCard({
   poiType,
   task,
   places,
+  onOpenList,
 }: {
   poiType: string;
   task:    Task;
   places:  NearbyPlace[];
+  onOpenList?: (task: Task) => void;
 }) {
   const { palette } = useTheme();
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -189,6 +194,9 @@ function HeroCard({
 
   const place = places[Math.min(currentIndex, places.length - 1)];
   if (!place) { return null; }
+
+  const things = thingsLine(task);
+  const opensList = !!onOpenList && hasList(task);
 
   const handleTryAnother = () => {
     setCurrentIndex(i => (i + 1) % places.length);
@@ -210,8 +218,16 @@ function HeroCard({
         pointerEvents="none"
       />
 
-      {/* Icon + text row */}
-      <View style={styles.heroRow}>
+      {/* Icon + text row. With a list, all of it opens the list (KAN-706). */}
+      <Pressable
+        style={({ pressed }) => [styles.heroRow, { opacity: pressed ? 0.65 : 1 }]}
+        disabled={!opensList}
+        onPress={() => onOpenList?.(task)}
+        accessible={opensList}
+        accessibilityRole={opensList ? 'button' : undefined}
+        accessibilityLabel={opensList
+          ? [task.title, things, displayPlaceName(place), formatDistance(place.distanceMeters)].filter(Boolean).join(', ')
+          : undefined}>
         <HaloIcon poiType={poiType} accentColor={palette.accent} />
 
         <View style={styles.heroText}>
@@ -227,8 +243,12 @@ function HeroCard({
             numberOfLines={2}>
             {task.title}
           </Text>
+          {things ? (
+            <Text style={[styles.heroThings, { color: palette.nearText }]} numberOfLines={1}>{things}</Text>
+          ) : null}
         </View>
-      </View>
+        {opensList ? <ChevronRightIcon color={palette.nearText} size={14} strokeWidth={1.8} /> : null}
+      </Pressable>
 
       {/* Open in Maps CTA */}
       <Pressable
@@ -314,6 +334,7 @@ function NearbyCard({
   onRefreshLocation,
   onHasContent,
   dayId = null,
+  onOpenList,
 }: NearbyCardProps) {
 
   const { palette } = useTheme();
@@ -452,7 +473,7 @@ function NearbyCard({
             contentContainerStyle={styles.carouselContent}>
             {heroEntries.map(({ task, places, poiType }) => (
               <View key={`${poiType}:${task.id}`} style={{ width: slideWidth }}>
-                <HeroCard poiType={poiType} task={task} places={places} />
+                <HeroCard poiType={poiType} task={task} places={places} onOpenList={onOpenList} />
               </View>
             ))}
           </ScrollView>
@@ -630,6 +651,11 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     fontFamily: 'Geist-Regular',
     lineHeight: 22,
+  },
+  heroThings: {
+    fontSize:   13,
+    lineHeight: 18,
+    fontFamily: 'Geist-Regular',
   },
   ctaButton: {
     borderRadius:    radius.ctaBtn,
