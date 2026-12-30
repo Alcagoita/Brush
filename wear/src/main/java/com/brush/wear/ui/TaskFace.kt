@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +38,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
+import androidx.wear.compose.foundation.lazy.ScalingLazyColumnDefaults
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
 import androidx.wear.compose.material.PositionIndicator
@@ -269,30 +272,37 @@ private fun List<Bristle>.toPath() = Path().also { path ->
 internal fun TaskList(
     tasks: List<WatchTask>, now: Long, phoneConnected: Boolean, onBack: () -> Unit, onOpen: (WatchTask) -> Unit,
 ) {
-    val state = rememberScalingLazyListState()
+    val state = rememberScalingLazyListState(initialCenterItemIndex = 0)
+    // In shares of the 225 dp face the list was drawn for.
+    val k = LocalConfiguration.current.screenWidthDp / 225f
     Scaffold(positionIndicator = { PositionIndicator(state) }) {
         ScalingLazyColumn(
             Modifier.fillMaxSize().swipeAway(onBack).scrolledByCrown { state.scrollBy(it) },
             state = state,
+            // The list starts near the top and its last row can come up to the middle.
+            autoCentering = null,
+            contentPadding = PaddingValues(top = (42 * k).dp, bottom = (97 * k).dp),
+            // The usual edge shrinks a title to 70%, too small to read.
+            scalingParams = ScalingLazyColumnDefaults.scalingParams(edgeScale = 0.88f, edgeAlpha = 0.6f),
         ) {
             items(tasks, key = { it.id }) { task ->
                 val near = task.isNear(now, phoneConnected)
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .clickable(role = Role.Button) { onOpen(task) }
-                        .padding(start = 26.dp, end = 20.dp, top = 4.dp, bottom = 4.dp),
+                        .padding(start = (27 * k).dp, end = (19 * k).dp, top = 5.dp, bottom = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Box(Modifier.size(19.dp)) {
-                        task.icon?.let { PlaceIcon(it, if (near) Palette.paint else Palette.muted, 19.dp) }
+                    Box(Modifier.size((21 * k).dp)) {
+                        task.icon?.let { PlaceIcon(it, if (near) Palette.paint else Palette.muted, (21 * k).dp) }
                     }
                     Column {
                         Text(task.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                            style = words(15f, FontWeight.SemiBold, Palette.text, 1.15f).copy(textAlign = TextAlign.Start))
+                            style = words(17 * k, FontWeight.SemiBold, Palette.text, 1.15f).copy(textAlign = TextAlign.Start))
                         if (near) {
                             Text(task.places.first(), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = words(12.5f, FontWeight.Medium, Palette.nearText).copy(textAlign = TextAlign.Start))
+                                style = words(13.5f * k, FontWeight.Medium, Palette.nearText).copy(textAlign = TextAlign.Start))
                         }
                     }
                 }
