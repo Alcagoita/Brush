@@ -176,15 +176,16 @@ describe('DayLine', () => {
     expect(screen.queryByTestId('day-line-stroke')).toBeNull();
   });
 
-  it('brushed: title in muted with the stroke, never a line-through', () => {
+  it('brushed: title in text on its stroke, never a line-through', () => {
     render(<DayLine title="Pastéis de nata" brushed />);
     const title = StyleSheet.flatten(screen.getByText('Pastéis de nata').props.style);
-    expect(title.color).toBe(lightPalette.muted);
+    expect(title.color).toBe(lightPalette.text);
     expect(title.textDecorationLine).toBeUndefined();
     // The stroke is drawn once the title has a width; the circle's dab at once.
     expect(screen.UNSAFE_getAllByType(Svg)).toHaveLength(1);
-    fireEvent(screen.getByText('Pastéis de nata'), 'layout', { nativeEvent: { layout: { width: 120 } } });
-    expect(screen.UNSAFE_getAllByType(Svg).map(svg => svg.props.width)).toContain(120);
+    fireEvent(screen.getByText('Pastéis de nata'), 'layout', { nativeEvent: { layout: { width: 120, height: 20 } } });
+    // The title's paint, with room for the bristles that reach past it.
+    expect(Math.max(...screen.UNSAFE_getAllByType(Svg).map(svg => svg.props.width))).toBeGreaterThan(120);
     expect(screen.getByTestId('brush-dab')).toBeTruthy();
   });
 
@@ -197,7 +198,7 @@ describe('DayLine', () => {
 
   it('an open line never draws the stroke, even with a width', () => {
     render(<DayLine title="Pastéis de nata" />);
-    fireEvent(screen.getByText('Pastéis de nata'), 'layout', { nativeEvent: { layout: { width: 120 } } });
+    fireEvent(screen.getByText('Pastéis de nata'), 'layout', { nativeEvent: { layout: { width: 120, height: 20 } } });
     expect(screen.UNSAFE_queryByType(Svg)).toBeNull();
   });
 

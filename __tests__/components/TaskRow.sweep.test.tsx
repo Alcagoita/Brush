@@ -9,7 +9,7 @@
  */
 
 import React from 'react';
-import { render, screen, act, waitFor } from '@testing-library/react-native';
+import { fireEvent, render, screen, act, waitFor } from '@testing-library/react-native';
 import TaskRow from '../../src/components/TaskRow';
 import { AccessibilityInfo } from 'react-native';
 
@@ -44,6 +44,7 @@ jest.mock('../../src/theme/tokens', () => ({
 
 jest.mock('../../src/components/PoiChip',     () => () => null);
 jest.mock('../../src/components/BrushStroke', () => () => null);
+jest.mock('../../src/components/TitleBristles', () => () => null);
 jest.mock('../../src/components/AppIcon',     () => ({
   BuildingIcon: () => null,
   CakeIcon:     () => null,
@@ -64,19 +65,6 @@ jest.mock('../../src/constants/copy', () => ({
     },
   },
 }));
-
-// Stub react-native-svg so no native module is needed
-jest.mock('react-native-svg', () => {
-  const { View } = require('react-native');
-  return {
-    __esModule: true,
-    default:    ({ children, ...p }: any) => <View {...p}>{children}</View>,
-    Defs:       ({ children }: any) => <>{children}</>,
-    LinearGradient: ({ children }: any) => <>{children}</>,
-    Rect:       (p: any) => <View testID="brushSweepRect" {...p} />,
-    Stop:       () => null,
-  };
-});
 
 // Reanimated shims — use the official mock.
 // withTiming is overridden to NOT invoke its callback synchronously; the real
@@ -100,6 +88,10 @@ const BASE_TASK = {
   date:      '2026-06-08',
 };
 
+/** The paint is drawn at the row's size, so the row has to be measured first. */
+const measureRow = () => fireEvent(screen.getByRole('checkbox').parent!.parent!, 'layout',
+  { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 70 } } });
+
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
 describe('TaskRow — KAN-134 brush-away sweep', () => {
@@ -119,6 +111,7 @@ describe('TaskRow — KAN-134 brush-away sweep', () => {
     const { rerender } = render(
       <TaskRow task={{ ...BASE_TASK, done: false }} onToggle={jest.fn()} />,
     );
+    measureRow();
 
     await act(async () => {
       rerender(<TaskRow task={{ ...BASE_TASK, done: true }} onToggle={jest.fn()} />);
@@ -154,6 +147,7 @@ describe('TaskRow — KAN-134 brush-away sweep', () => {
     const { rerender } = render(
       <TaskRow task={{ ...BASE_TASK, done: false }} onToggle={jest.fn()} />,
     );
+    measureRow();
 
     await act(async () => {
       rerender(<TaskRow task={{ ...BASE_TASK, done: true }} onToggle={jest.fn()} />);
@@ -162,7 +156,7 @@ describe('TaskRow — KAN-134 brush-away sweep', () => {
     // waitFor polls until the async promise chain settles and setSweeping(true)
     // triggers a re-render that mounts the overlay
     await waitFor(() => {
-      expect(screen.queryByTestId('brushSweepRect')).not.toBeNull();
+      expect(screen.queryByTestId('brush-wash')).not.toBeNull();
     });
   });
 
@@ -172,6 +166,7 @@ describe('TaskRow — KAN-134 brush-away sweep', () => {
     const { rerender } = render(
       <TaskRow task={{ ...BASE_TASK, done: false }} onToggle={jest.fn()} />,
     );
+    measureRow();
 
     await act(async () => {
       rerender(<TaskRow task={{ ...BASE_TASK, done: true }} onToggle={jest.fn()} />);
@@ -179,6 +174,6 @@ describe('TaskRow — KAN-134 brush-away sweep', () => {
     });
 
     // With reduce-motion on, the sweep overlay (Animated.View + Svg) never mounts
-    expect(screen.queryByTestId('brushSweepRect')).toBeNull();
+    expect(screen.queryByTestId('brush-wash')).toBeNull();
   });
 });

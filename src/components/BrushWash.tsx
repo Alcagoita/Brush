@@ -1,49 +1,67 @@
 /**
- * BrushWash — KAN-134 / KAN-640
+ * BrushWash — KAN-134 / KAN-640 / KAN-703
  *
- * The peach paint that crosses a row as it is brushed. It lies behind the row's
- * text, so the title stays readable under the finger: render it first in the row.
+ * The paint that crosses a row as it is brushed, in separate bristles with a
+ * ragged front. It lies behind the row's text, so the title stays readable under
+ * the finger: render it first in the row, and only while the row is painted.
+ *
+ * The drawing never changes: the paint slides in, and the wet lines stay where
+ * they are while a window opens over them (never layout per frame, KAN-157).
  */
 
-import React from 'react';
-import { StyleSheet, View, type ViewStyle } from 'react-native';
+import React, { useMemo } from 'react';
+import { StyleSheet, type ViewStyle } from 'react-native';
 import Animated, { type AnimatedStyle } from 'react-native-reanimated';
-import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import { useTheme } from '../theme';
+import { BODY_OPACITY, bristlePaths, ROW_OVERRUN, STREAK_OPACITY, STREAK_WIDTH } from '../utils/bristles';
 
-interface BrushWashProps {
-  /** Unique per row: SVG gradients share one namespace. */
-  id: string;
-  /** `washStyle` of useBrushPaint. */
-  style: AnimatedStyle<ViewStyle>;
+/** Kept clear of the row's top and bottom lines. */
+const INSET = 4;
+/** Rounds the window's front, so the wet lines taper off instead of being cut. */
+const WINDOW_ROUND = 32;
+
+export interface WashStyles {
+  fade: AnimatedStyle<ViewStyle>;
+  slide: AnimatedStyle<ViewStyle>;
+  still: AnimatedStyle<ViewStyle>;
 }
 
-export default function BrushWash({ id, style }: BrushWashProps) {
+interface BrushWashProps {
+  /** The row's measured size. */
+  width: number;
+  height: number;
+  /** `washStyles` of useBrushPaint. */
+  styles: WashStyles;
+}
+
+export default function BrushWash({ width, height, styles: moving }: BrushWashProps) {
   const { palette } = useTheme();
+  const paths = useMemo(() => bristlePaths(width, height - INSET * 2, 'row'), [width, height]);
+  if (!paths.body) { return null; }
   return (
-    <View pointerEvents="none" style={styles.clip}>
-      <Animated.View style={[styles.paint, style]}>
-        <Svg style={StyleSheet.absoluteFill} preserveAspectRatio="none">
-          <Defs>
-            <LinearGradient id={`brushSweep_${id}`} x1="0" y1="0" x2="1" y2="0">
-              <Stop offset="0"   stopColor={palette.nearTint}  stopOpacity="1" />
-              <Stop offset="0.7" stopColor={palette.nearTint2} stopOpacity="1" />
-              <Stop offset="1"   stopColor={palette.accent}    stopOpacity="1" />
-            </LinearGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100%" height="100%" fill={`url(#brushSweep_${id})`} />
+    <Animated.View
+      testID="brush-wash"
+      pointerEvents="none"
+      style={[styles.clip, moving.fade]}>
+      <Animated.View style={[styles.fill, { width: width + ROW_OVERRUN }, moving.slide]}>
+        <Svg width={width + ROW_OVERRUN} height={height} viewBox={`0 ${-INSET} ${width + ROW_OVERRUN} ${height}`}>
+          <Path d={paths.body} stroke={palette.accent} strokeOpacity={BODY_OPACITY} strokeWidth={paths.thickness} strokeLinecap="round" fill="none" />
         </Svg>
       </Animated.View>
-    </View>
+      <Animated.View style={[styles.fill, styles.window, { width: width + WINDOW_ROUND }, moving.slide]}>
+        <Animated.View style={moving.still}>
+          <Svg width={width} height={height} viewBox={`0 ${-INSET} ${width} ${height}`}>
+            <Path d={paths.streaks} stroke={palette.wetPaint} strokeOpacity={STREAK_OPACITY} strokeWidth={STREAK_WIDTH} strokeLinecap="round" fill="none" />
+          </Svg>
+        </Animated.View>
+      </Animated.View>
+    </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
   clip: { ...StyleSheet.absoluteFill, overflow: 'hidden' },
-  paint: {
-    ...StyleSheet.absoluteFill,
-    overflow: 'hidden',
-    borderTopRightRadius: 40,
-    borderBottomRightRadius: 40,
-  },
+  fill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
+  window: { overflow: 'hidden', borderTopRightRadius: WINDOW_ROUND, borderBottomRightRadius: WINDOW_ROUND },
 });

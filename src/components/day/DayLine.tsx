@@ -16,7 +16,7 @@ import { useTheme } from '../../theme';
 import { fonts } from '../../theme/tokens';
 import { COPY } from '../../constants/copy';
 import BrushCircle from '../BrushCircle';
-import BrushStroke from '../BrushStroke';
+import TitleBristles from '../TitleBristles';
 import FadeIn from './FadeIn';
 
 interface DayLineProps {
@@ -32,7 +32,7 @@ interface DayLineProps {
 
 export default function DayLine({ title, sub, brushed = false, onToggle, bare = false, fadeSub = false }: DayLineProps) {
   const { palette } = useTheme();
-  const [titleWidth, setTitleWidth] = useState(0);
+  const [titleSize, setTitleSize] = useState({ width: 0, height: 0 });
 
   const circle = <BrushCircle done={brushed} testID="day-line-circle" />;
 
@@ -53,16 +53,16 @@ export default function DayLine({ title, sub, brushed = false, onToggle, bare = 
 
       <View style={styles.body}>
         <View style={styles.titleWrapper}>
-          <Text
-            style={bare ? [styles.title, styles.bareTitle, { color: brushed ? palette.muted : palette.text }] : [styles.title, { color: brushed ? palette.muted : palette.text }]}
-            onLayout={e => setTitleWidth(e.nativeEvent.layout.width)}>
-            {title}
-          </Text>
           {brushed ? (
-            <View testID="day-line-stroke" pointerEvents="none" style={styles.strokeOverlay}>
-              <BrushStroke width={titleWidth} color={palette.accent} />
+            <View testID="day-line-stroke" pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <TitleBristles width={titleSize.width} height={titleSize.height} />
             </View>
           ) : null}
+          <Text
+            style={bare ? [styles.title, styles.bareTitle, { color: palette.text }] : [styles.title, { color: palette.text }]}
+            onLayout={e => setTitleSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
+            {title}
+          </Text>
         </View>
         {sub ? (
           fadeSub ? (
@@ -93,12 +93,6 @@ const styles = StyleSheet.create({
   titleWrapper: {
     position:  'relative',
     alignSelf: 'flex-start',
-  },
-  strokeOverlay: {
-    position: 'absolute',
-    top:      0,
-    left:     0,
-    right:    0,
   },
   title: {
     fontSize:   14.5,

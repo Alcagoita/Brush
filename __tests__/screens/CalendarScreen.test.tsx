@@ -10,7 +10,7 @@
  *   - Day cell accessibility label includes "today" for the current day
  *   - Detail card status label rules (Today / Upcoming / Day complete / Past)
  *   - Stats line copy rules
- *   - Task list renders with BrushStroke (not textDecoration) on completed items
+ *   - Task list renders with TitleBristles (not textDecoration) on completed items
  *   - Error state renders retry button when subscription fails
  *   - Achievement / streak-run chips render from the achievements map
  */
@@ -246,7 +246,7 @@ describe('CalendarScreen', () => {
     expect(screen.getByText('1 task · none completed')).toBeTruthy();
   });
 
-  it('does not use text-decoration line-through for completed tasks (uses BrushStroke instead)', async () => {
+  it('does not use text-decoration line-through for completed tasks (uses TitleBristles instead)', async () => {
     mockGetTasksForMonth.mockResolvedValue([
       { id: 't1', title: 'Done task', category: 'errands', done: true,
         date: new Date().toISOString().slice(0, 10), createdAt: {} },

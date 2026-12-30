@@ -11,7 +11,7 @@
  *   6. Detail card   — slides up + fades in on selection change. Status label
  *                       (Today / Upcoming / Day complete / Past) + date +
  *                       stats line + large ring (68×68), achievement/run
- *                       chips, full task list with BrushStroke strikethrough,
+ *                       chips, full task list with brushed titles painted,
  *                       "Open today" CTA when the selected day is today.
  *
  * Ring states (see CalendarRing.tsx):
@@ -65,7 +65,7 @@ import { ChevronLeftIcon, ChevronRightIcon, SuitcaseIcon } from '../components/A
 import { AchievementIcon, buildAchievementCatalogue } from '../components/AchievementTile';
 import type { AchievementIconKey } from '../services/achievements';
 import BrushCircle from '../components/BrushCircle';
-import BrushStroke from '../components/BrushStroke';
+import TitleBristles from '../components/TitleBristles';
 import CalendarRing from '../components/CalendarRing';
 import { todayISO, toDateSafe, formatDateShort } from '../utils/date';
 import { isTripPast, isPastMemorableTrip } from '../utils/contextChip';
@@ -190,7 +190,7 @@ interface CalTaskRowProps {
 function CalTaskRow({ task, customCategories, isLast, onToggle, isFuture }: CalTaskRowProps) {
   const { palette } = useTheme();
   const cat = resolveCategory(task, customCategories);
-  const [titleWidth, setTitleWidth] = useState(0);
+  const [titleSize, setTitleSize] = useState({ width: 0, height: 0 });
   const brushedAwayWeekday = formatWeekdayName(task.completedAt);
 
   const handleToggle = () => {
@@ -210,21 +210,21 @@ function CalTaskRow({ task, customCategories, isLast, onToggle, isFuture }: CalT
       ]}>
       <BrushCircle done={task.done} quiet={isFuture} />
 
-      {/* Title with brush strikethrough when done */}
+      {/* Title, on its paint when done */}
       <View style={styles.taskTitleWrap}>
         <View
           style={styles.taskTitleInner}
-          onLayout={e => setTitleWidth(e.nativeEvent.layout.width)}>
+          onLayout={e => setTitleSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
+          {task.done && (
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <TitleBristles width={titleSize.width} height={titleSize.height} />
+            </View>
+          )}
           <Text
-            style={[styles.taskTitle, { color: task.done ? palette.muted : palette.text }]}
+            style={[styles.taskTitle, { color: palette.text }]}
             numberOfLines={1}>
             {task.title}
           </Text>
-          {task.done && titleWidth > 0 && (
-            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-              <BrushStroke width={titleWidth} color={palette.accent} />
-            </View>
-          )}
         </View>
         {/* KAN-264 redemption line — only for a task that rolled (has an
             originDate, so it's showing here on a day other than where it now

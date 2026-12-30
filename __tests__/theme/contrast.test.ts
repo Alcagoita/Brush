@@ -9,6 +9,7 @@
  */
 
 import { lightPalette, darkPalette } from '../../src/theme/tokens';
+import { BODY_OPACITY } from '../../src/utils/bristles';
 
 function srgbToLinear(channel: number): number {
   const c = channel / 255;
@@ -56,6 +57,14 @@ function blendOntoBg(rgba: string, bgHex: string): string {
   const toHex = (n: number) => n.toString(16).padStart(2, '0');
   return `#${toHex(blend(r, br))}${toHex(blend(g, bgG))}${toHex(blend(b, bb))}`;
 }
+
+describe('a title on its paint (KAN-703)', () => {
+  it.each([['light', lightPalette], ['dark', darkPalette]] as const)('is easy to read in %s', (_, palette) => {
+    for (const under of [palette.bg, palette.dayPaper]) {
+      expect(contrastRatio(palette.text, blendHexOntoBg(palette.accent, BODY_OPACITY, under))).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+});
 
 describe('darkPalette contrast (KAN-258)', () => {
   const p = darkPalette;
