@@ -174,6 +174,8 @@ export function useBrushPaint({ done, enabled = true, onSwiped, testID }: BrushP
     const { width, height } = e.nativeEvent.layout;
     rowWidth.value = width;
     rowSize.current = { width, height };
+    // Resized while painted: the paint takes the new size, and goes on from where it is.
+    setPainting(size => (size && (size.width !== width || size.height !== height) ? { width, height } : size));
   }, [rowWidth]);
   const onBodyLayout = useCallback((e: LayoutChangeEvent) => { bodyLeft.value = e.nativeEvent.layout.x; }, [bodyLeft]);
   const onTitleLayout = useCallback((e: LayoutChangeEvent) => {

@@ -47,7 +47,12 @@ describe('a row', () => {
 
 describe('a title', () => {
   it.each([[24, 20], [120, 20], [260, 40]])('of %i by %i is covered, and the paint ends just after it', (width, height) => {
-    for (const [x0, y0, , , x1] of curves(bristlePaths(width, height, 'title').body)) {
+    const { body, thickness } = bristlePaths(width, height, 'title');
+    const bristles = curves(body);
+    expect(bristles).toHaveLength(22);
+    expect(Math.min(...bristles.map(b => b[1])) - thickness / 2).toBeLessThanOrEqual(2);
+    expect(Math.max(...bristles.map(b => b[1])) + thickness / 2).toBeGreaterThanOrEqual(height);
+    for (const [x0, y0, , , x1] of bristles) {
       expect(x0).toBeLessThan(0);
       expect(x1).toBeGreaterThan(width - 8);
       expect(x1).toBeLessThanOrEqual(width + TITLE_OVERRUN);
