@@ -1265,6 +1265,24 @@ describe('KAN-704 what is missing', () => {
     expect(screen.getByText(line)).toBeTruthy();
   });
 
+  it('offers the other places only while none is picked, and opens the full form with the title', async () => {
+    const more = COPY.newTaskSheet.morePlaces;
+    renderSheet();
+    expect(screen.queryByText(more)).toBeNull();
+    write('something odd');
+    expect(screen.queryByText(more)).toBeNull();
+    await settle();
+    expect(screen.getByText(more)).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText('Pharmacy'));
+    expect(screen.queryByText(more)).toBeNull();
+    fireEvent.press(screen.getByLabelText('Pharmacy')); // unpicked again
+
+    fireEvent.press(screen.getByText(more));
+    await settle();
+    expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', expect.objectContaining({ initialTitle: 'something odd' }));
+  });
+
   it('a tap before the guess has answered waits for it, then saves', async () => {
     mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
     renderSheet();

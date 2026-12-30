@@ -189,6 +189,8 @@ const en = {
     catQuestion:  'Which part of your life?',
     catOptional:  ' (optional)',
     swipeHint:    'Swipe for more',
+    /** Under the tiles while no place is picked; names the moreDetails button (KAN-704). */
+    morePlaces:   'None of these? I know others, in More details.',
     moreDetails:  'More details ›',
     cta:          'Add it',
     ctaSubmitting: 'Adding…',
@@ -1981,6 +1983,7 @@ const ptPT: typeof en = {
     catQuestion:  'Que parte da tua vida?',
     catOptional:  ' (opcional)',
     swipeHint:    'Desliza para ver mais',
+    morePlaces:   'Nenhum destes? Conheço outros, em Mais detalhes.',
     moreDetails:  'Mais detalhes ›',
     cta:          'Adicionar',
     ctaSubmitting: 'A adicionar…',

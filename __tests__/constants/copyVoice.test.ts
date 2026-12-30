@@ -89,6 +89,7 @@ const FINE: Record<string, string[]> = {
   ],
   'not sentence case': [
     ...both('settings.footerAttribution'), // the sources' own names
+    ...both('newTaskSheet.morePlaces'), // the button's own name, More details
     ...both('offGrid.destinationPlaceholder', 'tripPlanner.destinationPlaceholder'), // cities
     ...both('places.teachNamePlaceholder', 'places.teachFoodTypePlaceholder', 'places.teachStoreTypePlaceholder'), // an example to type
     ...both('goOut.keptLater'), // the screen "Places I know"

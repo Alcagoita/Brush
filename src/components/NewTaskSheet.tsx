@@ -885,6 +885,21 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                 </Text>
               </View>
 
+              {/* ── No place picked: the full form knows more of them (KAN-704) ── */}
+              {line?.at === 'place' && (
+                <Pressable
+                  onPress={handleMoreDetails}
+                  disabled={line.silent}
+                  style={[styles.morePlaces, line.silent && styles.morePlacesSilent]}
+                  accessibilityRole="button"
+                  accessibilityElementsHidden={line.silent}
+                  importantForAccessibility={line.silent ? 'no-hide-descendants' : 'auto'}>
+                  <Text style={[styles.morePlacesText, { color: palette.muted }]}>
+                    {COPY.newTaskSheet.morePlaces}
+                  </Text>
+                </Pressable>
+              )}
+
               {poi === 'restaurant' && (
                 <View style={styles.foodTypeSection}>
                   <View style={styles.questionRow}>
@@ -1365,6 +1380,19 @@ const styles = StyleSheet.create({
     justifyContent:    'flex-end',
     paddingHorizontal: 22,
     paddingTop:         2,
+  },
+  morePlaces: {
+    paddingHorizontal: 22,
+    paddingVertical:   12,
+  },
+  // Keeps its room while the guess is worked out again, like the line above the tiles.
+  morePlacesSilent: {
+    opacity: 0,
+  },
+  morePlacesText: {
+    fontSize:   13,
+    lineHeight: 18,
+    fontFamily: 'Geist-Regular',
   },
   quickPicksHint: {
     fontSize:   11,
