@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Brush</string>
+    <string name="brushed">Já está</string>
+    <string name="phone_away">Estou sem ligação ao telemóvel.</string>
+    <string name="tell_later">Digo ao telemóvel quando ele voltar.</string>
+    <string name="empty">Nada à espera.</string>
+    <string name="signed_out">Entra na tua conta no telemóvel e a tua lista aparece aqui.</string>
+    <string name="waiting">%1$s à espera</string>
+    <string-array name="counts">
+        <item>Uma</item>
+        <item>Duas</item>
+        <item>Três</item>
+        <item>Quatro</item>
+        <item>Cinco</item>
+        <item>Seis</item>
+        <item>Sete</item>
+        <item>Oito</item>
+        <item>Nove</item>
+    </string-array>
+    <string name="brush_task">Dar a pincelada: %1$s</string>
+    <string name="unbrush_task">Desfazer a pincelada: %1$s</string>
+    <string name="open_list">%1$s. Abrir a tua lista.</string>
+    <string name="another_place">%1$s. Tentar outro local para %2$s</string>
+</resources>

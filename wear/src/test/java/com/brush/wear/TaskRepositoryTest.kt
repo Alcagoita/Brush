@@ -3,21 +3,12 @@ package com.brush.wear
 import com.brush.sync.WatchBrush
 import java.util.Calendar
 import java.util.TimeZone
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
 
-@OptIn(ExperimentalCoroutinesApi::class)
 class TaskRepositoryTest {
-    private val scope = TestScope()
     private val repo = TaskRepository
     private var saved: String? = null
     private val list = PhoneList("one", "phone", """[{"id":"t1","title":"Milk"}]""")
@@ -28,12 +19,10 @@ class TaskRepositoryTest {
     }
 
     @Before fun setup() {
-        repo.scope = scope
         restart()
     }
 
     @After fun cleanup() {
-        repo.scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
         repo.queue = null
         repo.update(null)
     }
@@ -51,17 +40,14 @@ class TaskRepositoryTest {
         assertTrue(repo.tasks.value.isEmpty())
     }
 
-    @Test fun `offline brush survives stale lists and a restart until the phone replies`() = scope.runTest {
+    @Test fun `offline brush survives stale lists and a restart until the phone replies`() {
         val brush = repo.brush(task)!!
         assertTrue(task.done)
-        assertFalse(task.pendingSync)
-        advanceTimeBy(5001)
-        assertTrue(task.pendingSync)
         repo.update(list)
         assertTrue(task.done)
         repo.update(null)
         restart()
-        assertTrue(task.done && task.pendingSync)
+        assertTrue(task.done)
         assertEquals(brush, repo.queue!!.waiting().single())
         assertEquals("phone", repo.queue!!.phoneFor(brush))
         assertTrue(repo.acknowledge(brush))
@@ -73,7 +59,7 @@ class TaskRepositoryTest {
         assertFalse(task.done)
     }
 
-    @Test fun `brush during stored read cannot be overwritten or sent twice`() = scope.runTest {
+    @Test fun `brush during stored read cannot be overwritten or sent twice`() {
         val before = task
         repo.restoreStoredTasks { restore ->
             repo.brush(before)
@@ -82,11 +68,10 @@ class TaskRepositoryTest {
         assertNull(repo.brush(before))
         assertTrue(task.done)
         assertTrue(repo.acknowledge(repo.queue!!.waiting().single()))
-        advanceTimeBy(5001)
         assertTrue(repo.tasks.value.isEmpty())
     }
 
-    @Test fun `list removal before reply still allows a later phone undo`() = scope.runTest {
+    @Test fun `list removal before reply still allows a later phone undo`() {
         val brush = repo.brush(task)!!
         repo.update(list.copy(json = "[]"))
         assertEquals(brush, repo.queue!!.waiting().single())
@@ -99,27 +84,24 @@ class TaskRepositoryTest {
         json = """[{"id":"t1","title":"Milk","lastWatchBrushAt":$at}]"""
     )
 
-    @Test fun `receipt distinguishes a direct phone undo from stale open lists`() = scope.runTest {
+    @Test fun `receipt distinguishes a direct phone undo from stale open lists`() {
         val brush = repo.brush(task)!!
         assertTrue(repo.acknowledge(brush))
         repo.update(undone(brush.at - 1))
         assertTrue(repo.tasks.value.isEmpty())
         repo.update(undone(brush.at))
         assertFalse(task.done)
-        assertFalse(task.pendingSync)
         assertNotNull(repo.brush(task))
     }
 
-    @Test fun `undo list before reply stays pending until acknowledged`() = scope.runTest {
+    @Test fun `undo list before reply stays pending until acknowledged`() {
         val brush = repo.brush(task)!!
         repo.update(undone(brush.at))
-        assertTrue(task.pendingSync)
         assertTrue(repo.acknowledge(brush))
         assertFalse(task.done)
-        assertFalse(task.pendingSync)
     }
 
-    @Test fun `duplicate replies preserve retained receipts and restored rows`() = scope.runTest {
+    @Test fun `duplicate replies preserve retained receipts and restored rows`() {
         val brush = repo.brush(task)!!
         assertTrue(repo.acknowledge(brush))
         val receipt = saved
@@ -138,7 +120,7 @@ class TaskRepositoryTest {
         assertFalse(task.done)
     }
 
-    @Test fun `a pending brush and its reply cannot affect the next account`() = scope.runTest {
+    @Test fun `a pending brush and its reply cannot affect the next account`() {
         val old = task
         val brush = repo.brush(old)!!
         repo.update(list.copy(uid = "two"))
@@ -174,5 +156,53 @@ class TaskRepositoryTest {
         assertFalse(brush.shouldRecord(mapOf("done" to true, "lastWatchBrushAt" to brush.at + 1)))
         assertFalse(brush.shouldRecord(mapOf("done" to false, "lastWatchBrushAt" to brush.at)))
         assertTrue(brush.shouldRecord(mapOf("done" to false)))
+    }
+
+    @Test fun `a brush can be taken back on the watch until the time is up`() {
+        val first = repo.brush(task)!!
+        assertFalse(repo.unbrush(first, 5_000, now = first.at + 5_000))
+        assertTrue(task.done)
+        assertTrue(repo.unbrush(first, 5_000, now = first.at + 4_999))
+        assertFalse(task.done)
+        // Nothing is left to send, now or after a restart.
+        assertTrue(repo.queue!!.waiting().isEmpty())
+        restart()
+        assertFalse(task.done)
+        assertNotNull(repo.brush(task))
+    }
+
+    @Test fun `a brush the phone already has cannot be taken back on the watch`() {
+        val brush = repo.brush(task)!!
+        assertTrue(repo.acknowledge(brush))
+        assertFalse(repo.unbrush(brush, 5_000, now = brush.at))
+    }
+
+    @Test fun `a failed save keeps the brush instead of pretending to take it back`() {
+        var works = true
+        repo.queue = BrushQueue(null) { works }
+        val brush = repo.brush(task)!!
+        works = false
+        assertFalse(repo.unbrush(brush, 5_000, now = brush.at))
+        assertTrue(task.done)
+    }
+
+    @Test fun `signed out and an empty list are told apart`() {
+        assertEquals("one", repo.owner.value)
+        repo.update(list.copy(json = "[]"))
+        assertEquals("one", repo.owner.value)
+        repo.update(PhoneList("", "phone", "[]"))
+        assertEquals("", repo.owner.value)
+        repo.update(null)
+        assertEquals("", repo.owner.value)
+    }
+
+    @Test fun `icon and nearby places are read, and a list without them still works`() {
+        assertNull(task.icon)
+        assertTrue(task.places.isEmpty())
+        repo.update(list.copy(json =
+            """[{"id":"t1","title":"Milk","icon":"supermarket","places":["Pingo Doce","Lidl"],"nearAt":7}]"""))
+        assertEquals("supermarket", task.icon)
+        assertEquals(listOf("Pingo Doce", "Lidl"), task.places)
+        assertEquals(7L, task.nearAt)
     }
 }

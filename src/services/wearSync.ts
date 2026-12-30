@@ -5,7 +5,7 @@
  * WearSyncModule DataClient wrapper. Called from useTodayScreen whenever
  * the displayed tasks change.
  *
- * Only transmits incomplete tasks — the watch shows undone items only.
+ * What is sent is built by watchTasks.ts: open tasks only.
  * An open task with a watch receipt tells the watch about a phone undo.
  *
  * No-ops on iOS or when the native module is unavailable (e.g. running in
@@ -14,15 +14,7 @@
 
 import { AppState, DeviceEventEmitter, Platform } from 'react-native';
 import WearSyncModule from '../native/WearSyncModule';
-import { Task } from '../types';
-
-export interface WatchTask {
-  id:       string;
-  title:    string;
-  category: string;
-  done:     boolean;
-  lastWatchBrushAt?: number;
-}
+import type { WatchTask } from './watchTasks';
 
 let owner: string | null | undefined;
 
@@ -41,17 +33,10 @@ export function setWatchOwner(uid: string | null): void {
   if (clearPending) { flush(); }
 }
 
-export function syncTasksToWatch(tasks: Task[], uid: string | undefined): void {
+export function syncTasksToWatch(tasks: WatchTask[], uid: string | undefined): void {
   // Today can still render the outgoing account during the sign-out animation.
   if (!uid || uid !== owner || Platform.OS !== 'android' || !WearSyncModule) { return; }
-  const payload: WatchTask[] = tasks
-    .filter(t => !t.done)
-    .map(t => ({
-      id: t.id, title: t.title, category: t.category, done: t.done,
-      lastWatchBrushAt: t.lastWatchBrushAt,
-    }));
-
-  latestList = JSON.stringify(payload);
+  latestList = JSON.stringify(tasks);
   flush();
 }
 

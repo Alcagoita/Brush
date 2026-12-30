@@ -38,11 +38,10 @@ import { useOwnPhotoStore } from '../../store/ownPhotoStore';
 import { setHomeLocation } from '../../services/home';
 import { updateNotifNearbyEnabled, updateProximityPoiPreferences, setActiveTrips, setMallSnapshot as setProximityMallSnapshot } from '../../services/proximity';
 import { onBrushedFromNotification } from '../../services/brushSignal';
-import { onWatchChange, syncTasksToWatch } from '../../services/wearSync';
+import { onWatchChange } from '../../services/wearSync';
 import type { Category, FriendRequest, MallSnapshot, Task, Trip } from '../../types';
 import { todayISO } from '../../utils/date';
 import { useAppStore } from '../../store/appStore';
-import { DEBUG_DISABLE_BACKGROUND } from './debugFlags';
 import { reportHandledError } from '../../services/crashlytics';
 
 const DATA_FETCH_TIMEOUT_MS = 5_000;
@@ -470,13 +469,6 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   useEffect(() => onListsChanged(() => { void refresh(); }), [refresh]);
 
   useEffect(() => onWatchChange(uid, () => loadData(true)), [uid, loadData]);
-
-  // ── Wear OS sync (KAN-35) ──────────────────────────────────────────────────
-
-  useEffect(() => {
-    if (DEBUG_DISABLE_BACKGROUND) { return; }
-    syncTasksToWatch(tasks, uid);
-  }, [tasks, uid]);
 
   return {
     tasks,

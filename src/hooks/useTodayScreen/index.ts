@@ -34,6 +34,9 @@ import { useFirstSessionState, type FirstSessionState } from './useFirstSessionG
 import { useTripSuggestion } from './useTripSuggestion';
 import type { CalendarSuggestion } from '../../services/tripSuggestions';
 import { useOffGridWelcomeBack } from '../useOffGridWelcomeBack';
+import { DEBUG_DISABLE_BACKGROUND } from './debugFlags';
+import { syncTasksToWatch } from '../../services/wearSync';
+import { watchTasks } from '../../services/watchTasks';
 
 export interface TodayScreenState {
   /** Today's tasks. Empty while loading. */
@@ -144,6 +147,16 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
   useEffect(() => {
     setFavouritePlaces(favourites);
   }, [favourites]);
+
+  // ── Wear OS sync (KAN-35, KAN-661) ─────────────────────────────────────────
+  const { poiPlaces, placeContext, locationUnavailable } = proximity;
+  const placesFound = useMemo(() => ({ poiPlaces, foundAt: Date.now() }), [poiPlaces]);
+  // An unread list is not an empty one: the watch would say nothing is waiting.
+  const listUnread = data.tasks.length === 0 && (data.isLoading || data.error !== null);
+  useEffect(() => {
+    if (DEBUG_DISABLE_BACKGROUND || listUnread) { return; }
+    syncTasksToWatch(watchTasks(data.tasks, { ...placesFound, placeContext, locationUnavailable }), uid);
+  }, [data.tasks, uid, placesFound, placeContext, locationUnavailable, listUnread]);
 
   // setActiveTrips/setMallSnapshot (KAN-237) are fed synchronously from
   // useTodayScreenData's loadData, not from an effect here — see that file

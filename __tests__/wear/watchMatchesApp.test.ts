@@ -1,0 +1,57 @@
+/**
+ * KAN-661 — the watch is Kotlin, so it holds its own copy of the app's icons
+ * and colours. These fail when a copy drifts, or when a text breaks the voice.
+ */
+
+import fs from 'fs';
+import path from 'path';
+import { darkPalette } from '../../src/theme/tokens';
+import { POI_CATALOG } from '../../src/types';
+import { resolvePoiIconType } from '../../src/components/AppIcon/poi';
+
+jest.mock('@react-native-firebase/firestore', () => () => ({}));
+
+const { icons, kotlin, TARGET } = require('../../scripts/watch-icons');
+const WEAR = path.join(__dirname, '../../wear/src/main');
+const read = (file: string) => fs.readFileSync(path.join(WEAR, file), 'utf8');
+
+it('draws the same icons as the app (run: node scripts/watch-icons.js)', () => {
+  expect(fs.readFileSync(TARGET, 'utf8')).toBe(kotlin());
+});
+
+it('has an icon for every place type that has one in the app', () => {
+  const source = fs.readFileSync(path.join(__dirname, '../../src/components/AppIcon/poi.tsx'), 'utf8');
+  const drawn = [...source.matchAll(/^ {4}case '(\w+)':/gm)].map(m => m[1]);
+  const keys = new Set(icons().map(([key]: [string, string]) => key));
+  expect(drawn.filter(key => !keys.has(key))).toEqual([]);
+  const missing = POI_CATALOG.map(({ type }) => resolvePoiIconType(type)).filter(key => drawn.includes(key) && !keys.has(key));
+  expect(missing).toEqual([]);
+  icons().forEach(([, d]: [string, string]) => expect(d).toMatch(/^M[-\d.]/));
+});
+
+it('uses only colours from the app', () => {
+  const app = Object.values(darkPalette).map(value => String(value).toUpperCase());
+  const watch = [...read('java/com/brush/wear/ui/BrushWearTheme.kt').matchAll(/Color\(0xFF(\w{6})\)/g)].map(m => `#${m[1]}`);
+  expect(watch.length).toBeGreaterThan(5);
+  expect(watch.filter(color => !app.includes(color))).toEqual([]);
+  for (const file of ['TaskFace.kt', 'WatchScreen.kt']) {
+    expect(read(`java/com/brush/wear/ui/${file}`)).not.toMatch(/Color\(0x/);
+  }
+});
+
+describe('texts', () => {
+  const names = (xml: string) => [...xml.matchAll(/<string(?:-array)? name="(\w+)"/g)].map(m => m[1]);
+  const words = (xml: string) => [...xml.matchAll(/<(?:string|item)[^>]*>([^<]+)</g)].map(m => m[1]).join('\n');
+  const en = read('res/values/strings.xml');
+  const pt = read('res/values-pt/strings.xml');
+
+  it('exist in English and Portuguese', () => {
+    expect(names(pt)).toEqual(names(en));
+    expect(pt.match(/<item>/g)).toHaveLength(en.match(/<item>/g)!.length);
+  });
+
+  it('use no banned words', () => {
+    expect(words(en)).not.toMatch(/\b(left|overdue|missed|skipped|expired|deadline|edit|manage|archive|history|best|today)\b/i);
+    expect(words(pt)).not.toMatch(/\b(atrasado|expirado|prazo|editar|gerir|arquivar|faltam|brush away|falhado)\b/i);
+  });
+});

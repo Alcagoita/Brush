@@ -2,12 +2,11 @@
  * KAN-35 / KAN-38 — wearSync service unit tests.
  *
  * Covers:
- *   - syncTasksToWatch filters out done tasks before serialising
- *   - syncTasksToWatch sends only id/title/category/done fields
+ *   - syncTasksToWatch sends the newest list, for the signed-in account only
  *   - syncTasksToWatch no-ops on iOS
  */
 
-import { Task } from '../../src/types';
+import type { WatchTask } from '../../src/services/watchTasks';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
@@ -36,16 +35,8 @@ import { Platform } from 'react-native';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    id:        'task-1',
-    title:     'Buy groceries',
-    category:  'errands',
-    done:      false,
-    date:      '2026-06-10',
-    createdAt: { seconds: 0, nanoseconds: 0 } as unknown as Task['createdAt'],
-    ...overrides,
-  } as Task;
+function makeTask(overrides: Partial<WatchTask> = {}): WatchTask {
+  return { id: 'task-1', title: 'Buy groceries', done: false, ...overrides };
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -61,7 +52,10 @@ describe('syncTasksToWatch', () => {
     jest.clearAllMocks();
   });
 
-  afterEach(() => jest.useRealTimers());
+  afterEach(() => {
+    jest.useRealTimers();
+    Object.defineProperty(Platform, 'OS', { value: 'android', writable: true });
+  });
 
   it('clears on sign-out and ignores late changes from the outgoing Today screen', () => {
     setWatchOwner(null);
@@ -124,75 +118,17 @@ describe('syncTasksToWatch', () => {
     expect(mockSyncTasks).toHaveBeenLastCalledWith('[]', '');
   });
 
-  it('calls syncTasks with JSON of undone tasks', () => {
-    const tasks = [
-      makeTask({ id: 't1', title: 'Buy groceries', done: false }),
-      makeTask({ id: 't2', title: 'Call dentist',  done: false }),
-    ];
-
-    syncTasksToWatch(tasks, 'one');
-
+  it('sends the list as it was built', () => {
+    const list = [makeTask({ id: 't1', icon: 'cafe', places: ['A'], nearAt: 1 }), makeTask({ id: 't2' })];
+    syncTasksToWatch(list, 'one');
     expect(mockSyncTasks).toHaveBeenCalledTimes(1);
-    const sent = JSON.parse(mockSyncTasks.mock.calls[0][0]);
-    expect(sent).toHaveLength(2);
-    expect(sent[0]).toEqual({ id: 't1', title: 'Buy groceries', category: 'errands', done: false });
-    expect(sent[1]).toEqual({ id: 't2', title: 'Call dentist',  category: 'errands', done: false });
-  });
-
-  it('sends the latest watch receipt with a reopened task', () => {
-    syncTasksToWatch([makeTask({ lastWatchBrushAt: 123 })], 'one');
-    expect(JSON.parse(mockSyncTasks.mock.calls[0][0])[0].lastWatchBrushAt).toBe(123);
-  });
-
-  it('filters out done tasks', () => {
-    const tasks = [
-      makeTask({ id: 't1', done: false }),
-      makeTask({ id: 't2', done: true }),
-    ];
-
-    syncTasksToWatch(tasks, 'one');
-
-    const sent = JSON.parse(mockSyncTasks.mock.calls[0][0]);
-    expect(sent).toHaveLength(1);
-    expect(sent[0].id).toBe('t1');
-  });
-
-  it('sends an empty array when all tasks are done', () => {
-    syncTasksToWatch([makeTask({ done: true })], 'one');
-
-    const sent = JSON.parse(mockSyncTasks.mock.calls[0][0]);
-    expect(sent).toHaveLength(0);
-  });
-
-  it('sends an empty array when the task list is empty', () => {
-    syncTasksToWatch([], 'one');
-
-    const sent = JSON.parse(mockSyncTasks.mock.calls[0][0]);
-    expect(sent).toHaveLength(0);
-  });
-
-  it('does not include extra fields beyond id/title/category/done', () => {
-    syncTasksToWatch([makeTask({ id: 't1', done: false })], 'one');
-
-    const sent = JSON.parse(mockSyncTasks.mock.calls[0][0]);
-    expect(Object.keys(sent[0]).sort()).toEqual(['category', 'done', 'id', 'title']);
+    expect(JSON.parse(mockSyncTasks.mock.calls[0][0])).toEqual(list);
   });
 
   it('no-ops on iOS', () => {
     Object.defineProperty(Platform, 'OS', { value: 'ios', writable: true });
     syncTasksToWatch([makeTask()], 'one');
     expect(mockSyncTasks).not.toHaveBeenCalled();
-  });
-
-  it('excludes a task that was just marked done', () => {
-    const tasks = [
-      makeTask({ id: 't1', done: false }),
-      makeTask({ id: 't2', done: true }), // marked done by watch
-    ];
-    syncTasksToWatch(tasks, 'one');
-    const sent = JSON.parse(mockSyncTasks.mock.calls[0][0]);
-    expect(sent).toHaveLength(1);
-    expect(sent[0].id).toBe('t1');
   });
 });
 
