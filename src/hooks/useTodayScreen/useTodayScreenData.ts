@@ -37,8 +37,7 @@ import { onListsChanged } from '../../services/taskMutationSignal';
 import { useOwnPhotoStore } from '../../store/ownPhotoStore';
 import { setHomeLocation } from '../../services/home';
 import { updateNotifNearbyEnabled, updateProximityPoiPreferences, setActiveTrips, setMallSnapshot as setProximityMallSnapshot } from '../../services/proximity';
-import { onBrushedFromNotification, onTasksChanged } from '../../services/brushSignal';
-import { bringRestBack, keepRest, saving } from '../../services/listRest';
+import { brushing, onBrushedFromNotification, onTaskListChanged } from '../../services/brushSignal';
 import { onWatchChange } from '../../services/wearSync';
 import type { Category, FriendRequest, MallSnapshot, Task, Trip } from '../../types';
 import { todayISO } from '../../utils/date';
@@ -61,9 +60,9 @@ function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
  * KAN-611: a server answer replaces the list, except the rows the user changed
  * while it was on its way (the answer was read before the change).
  */
-function keepLocalChanges(server: Task[], current: Task[], shown: Map<string, Task>, brushing: Set<string>): Task[] {
+function keepLocalChanges(server: Task[], current: Task[], shown: Map<string, Task>, unsaved: Set<string>): Task[] {
   const changed = new Map(
-    current.filter(t => shown.has(t.id) && (shown.get(t.id) !== t || brushing.has(t.id))).map(t => [t.id, t]),
+    current.filter(t => shown.has(t.id) && (shown.get(t.id) !== t || unsaved.has(t.id))).map(t => [t.id, t]),
   );
   if (changed.size === 0) { return server; }
   const inServer = new Set(server.map(t => t.id));
@@ -165,8 +164,6 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   // call is allowed to commit state.
 
   const requestIdRef = useRef(0);
-  /** KAN-706: ids of the tasks kept for next time or let go, in order. */
-  const cameOrWentRef = useRef<string[]>([]);
 
   const loadData = useCallback(async (isRefresh: boolean = false): Promise<boolean> => {
     const myRequestId = ++requestIdRef.current;
@@ -257,22 +254,11 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       let serverAnswered = false;
       // The rows as last shown: one that differs later was changed by the user.
       let shown = byId(latestTasksRef.current);
-      const cameOrWent = cameOrWentRef.current.length;
       // Brushed on leaving a list, right as Today comes back: maybe not on the phone yet.
-      const brushing = new Set(saving);
+      const unsaved = new Set(brushing);
       const applyServerTasks = (server: Task[]) => {
         serverAnswered = true;
-        setTasks(prev => {
-          // KAN-706: tasks kept or let go since the read are as they are on screen.
-          const since = new Set(cameOrWentRef.current.slice(cameOrWent));
-          const next = keepLocalChanges(server, prev, shown, brushing);
-          return since.size === 0 ? next : [...next.filter(t => !since.has(t.id)), ...prev.filter(t => since.has(t.id))];
-        });
-        // KAN-706: brushed or undone on the watch or by a friend, where nobody looked after the list.
-        server.filter(t => t.list && t.done === !t.restKept).forEach(t => {
-          (t.done ? keepRest(uid, t.id, true) : bringRestBack(uid, t.id, true))
-            .catch(err => reportHandledError('[useTodayScreenData] the rest of a list failed', err));
-        });
+        setTasks(prev => keepLocalChanges(server, prev, shown, unsaved));
       };
       if (latestTasksRef.current.length === 0) {
         getSavedActiveTasks(uid, currentDayRef.current)
@@ -481,15 +467,9 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     setTasks(prev => prev.map(t => t.id === taskId ? { ...t, done: true } : t));
   }), []);
 
-  // KAN-706 — a line written or painted on the list screen, or things kept for next time.
-  useEffect(() => onTasksChanged(({ added, patch, gone }) => {
-    for (const id of [added?.id, gone]) { if (id) { cameOrWentRef.current.push(id); } }
-    setTasks(prev => {
-      const next = prev
-        .filter(t => t.id !== gone && t.id !== added?.id)
-        .map(t => t.id === patch?.id ? { ...t, ...patch } : t);
-      return added ? [...next, added] : next;
-    });
+  // KAN-706 — a line written or painted on the list screen.
+  useEffect(() => onTaskListChanged(patch => {
+    setTasks(prev => prev.map(t => t.id === patch.id ? { ...t, ...patch } : t));
   }), []);
 
   // KAN-650: a friend answered, brushed or took something back while Today is open.

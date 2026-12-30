@@ -107,7 +107,7 @@ export function useTaskCompletion(
     }
   }, [uid, setTasks, latestTasksRef, nearbyPoiTypeRef, nearbyPlaceRef]);
 
-  // KAN-706: "Brush it away" on the list screen, over Today.
+  // KAN-706: a list left with everything painted, or "No need".
   useEffect(() => onBrushAsked(taskId => handleToggle(taskId, true)), [handleToggle]);
 
   return { handleToggle };

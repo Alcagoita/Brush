@@ -42,7 +42,7 @@ import type { RootStackParamList } from '../../navigation/AppNavigator';
 import { COPY } from '../../constants/copy';
 import { showDialog } from '../../services/dialog';
 import { confirmTaskAdded } from '../../services/taskAdded';
-import { newLines, takesList } from '../../services/taskList';
+import { listPlace, newLines, takesList } from '../../services/taskList';
 import TaskListEditor from '../../components/TaskListEditor';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
 import { askLocationAfterTask } from '../../services/locationAccess';
@@ -101,6 +101,9 @@ export interface TaskFormParams {
   listSheet?: string;
 }
 
+interface WrittenList { list: NonNullable<Task['list']>; thing: string }
+const NO_LIST: WrittenList = { list: {}, thing: '' };
+
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
 export default function TaskFormScreen() {
@@ -118,9 +121,11 @@ export default function TaskFormScreen() {
   const [title,    setTitle]    = useState(existingTask?.title    ?? initialTitle ?? '');
   const [category, setCategory] = useState<string | null>(existingTask?.category ?? null);
   const [notes,    setNotes]    = useState(existingTask?.description ?? '');
-  // The list inside the task (KAN-706), and the words still in its field.
-  const [list, setList] = useState<NonNullable<Task['list']>>(() => existingTask?.list ?? newLines(initialList ?? []));
-  const [thing, setThing] = useState('');
+  // The list inside the task and the words still in its field, one for each place
+  // chosen here: another type starts empty, and going back brings the first one back (KAN-706).
+  const [lists, setLists] = useState<Record<string, WrittenList>>(() => ({
+    [listPlace(existingTask?.poi ?? initialPoi)]: { list: existingTask?.list ?? newLines(initialList ?? []), thing: '' },
+  }));
   // Rotating title placeholder freezes permanently once the user taps the field (KAN-149).
   const [titleFocused, setTitleFocused] = useState(false);
 
@@ -494,6 +499,14 @@ export default function TaskFormScreen() {
 
   // poi is required: quick-pick key → customPoiType (from suggestion) → raw query text
   const effectivePoi: string | null = poiKey ?? customPoiType ?? (query.trim() || null);
+  const place = listPlace(effectivePoi);
+  const { list, thing } = lists[place] ?? NO_LIST;
+  const changeList = useCallback((change: (now: WrittenList) => Partial<WrittenList>) => {
+    setLists(all => {
+      const now = all[place] ?? NO_LIST;
+      return { ...all, [place]: { ...now, ...change(now) } };
+    });
+  }, [place]);
   // KAN-580 review: typed text alone is saved only when it names a type of
   // ours. The rules refuse anything else, and since the save no longer waits
   // for the server, the form would close on a task that cannot sync.
@@ -661,6 +674,11 @@ export default function TaskFormScreen() {
         if (!payload.category) {
           updateData.category = deleteField();
         }
+        // The things belonged to the place the task had: only the list on screen is saved.
+        const samePlace = !isBirthday && listPlace(existingTask.poi) === listPlace(effectivePoi);
+        if (!samePlace && (existingTask.list || Object.keys(things).length > 0)) {
+          updateData.list = Object.keys(things).length > 0 ? things : deleteField();
+        }
         if (!date) {
           updateData.scheduledDate = deleteField();
           updateData.originalScheduledDate = deleteField();
@@ -669,7 +687,7 @@ export default function TaskFormScreen() {
           updateData.time = deleteField();
         }
         await updateTask(uid, existingTask.id, updateData as Partial<Task>);
-        editListLines(uid, existingTask.id, existingTask.list ?? {}, things);
+        if (samePlace) { editListLines(uid, existingTask.id, existingTask.list ?? {}, things); }
         logTap('task_edit', { category: payload.category ?? 'none' });
         void askLocationAfterTask(!!payload.poi);
         // A time reminder is valid only when both a date and a time remain.
@@ -1305,9 +1323,9 @@ export default function TaskFormScreen() {
             </View>
             <TaskListEditor
               list={list}
-              onChange={setList}
+              onChange={update => changeList(now => ({ list: update(now.list) }))}
               words={thing}
-              onWords={setThing}
+              onWords={words => changeList(() => ({ thing: words }))}
               onFocusAt={handleListFocus}
               onBlur={handleListBlur}
             />

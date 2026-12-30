@@ -347,9 +347,6 @@ export interface Task {
   description?: string;
   /** KAN-706: the list inside the task, by line id. Each line is saved by its own path. */
   list?: Record<string, ListLine>;
-  /** KAN-706: brushed with things not painted: the id of the task that keeps them, or
-   *  'none' when the user let them go. */
-  restKept?: string;
   /** Scheduled time in "HH:MM" format — optional. */
   time?: string;
   /**

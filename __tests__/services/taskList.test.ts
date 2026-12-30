@@ -1,6 +1,6 @@
 /** KAN-706 — writing, pasting and naming the things in a list. */
 import {
-  keptSentence, keptTaskId, linesFromPaste, listLines, newLines, openLines, thingsLine, titleOnlyNamesPlace, waitingFor,
+  keptSentence, linesFromPaste, listLines, newLines, openLines, thingsLine, titleOnlyNamesPlace, waitingFor,
 } from '../../src/services/taskList';
 import { setCopyLanguage } from '../../src/constants/copy';
 import type { ListLine, Task } from '../../src/types';
@@ -82,9 +82,4 @@ describe('waitingFor', () => {
   ])('never %s', (_, over) => {
     expect(waitingFor('supermarket', [task({ title: 'Supermarket', list: list('Rice'), ...over } as Partial<Task>)])).toBeUndefined();
   });
-});
-
-it('gives a kept task the same id on every phone, and a new one each time', () => {
-  expect(keptTaskId('abc')).toBe('abc~2');
-  expect(keptTaskId('abc~2')).toBe('abc~3');
 });

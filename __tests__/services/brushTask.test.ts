@@ -14,21 +14,16 @@ jest.mock('../../src/services/notifications', () => ({ cancelTaskReminder: (...a
 jest.mock('../../src/services/datedTaskHandoff', () => ({ refreshDatedTaskHandoff: (...a: unknown[]) => mockRefreshHandoff(...a) }));
 jest.mock('../../src/services/strokeFacts', () => ({ noteStroke: () => ({ facts: { fromHomeM: 3000 }, putBack: mockPutBack }) }));
 jest.mock('../../src/services/moments', () => ({ hideMoment: (...a: unknown[]) => mockHideMoment(...a) }));
-const mockKeepRest = jest.fn();
-const mockBringRestBack = jest.fn();
-jest.mock('../../src/services/listRest', () => ({
-  saving: new Set(),
-  keepRest: (...a: unknown[]) => mockKeepRest(...a), bringRestBack: (...a: unknown[]) => mockBringRestBack(...a),
-}));
+const mockUnsay = jest.fn();
+jest.mock('../../src/services/listRest', () => ({ unsayKept: (...a: unknown[]) => mockUnsay(...a) }));
 
 import { brushTask } from '../../src/services/brushTask';
+import { brushing } from '../../src/services/brushSignal';
 
 beforeEach(() => {
   jest.clearAllMocks();
   mockSetTaskDone.mockResolvedValue({ synced: Promise.resolve() });
   mockCancelReminder.mockResolvedValue(undefined);
-  mockKeepRest.mockResolvedValue(undefined);
-  mockBringRestBack.mockResolvedValue(undefined);
   mockRefreshHandoff.mockResolvedValue(undefined);
 });
 
@@ -88,28 +83,13 @@ it('an undo takes its moment away, on whichever screen it happens (KAN-684)', as
   expect(mockHideMoment).toHaveBeenCalledWith('t1');
 });
 
-it('keeps the rest of a list on a brush, brings it back on undo or a refusal, and never waits on its errors (KAN-706)', async () => {
-  mockKeepRest.mockRejectedValueOnce(new Error('full'));
-  await brushTask('u1', 't1', true);
-  expect(mockSetTaskDone).toHaveBeenCalledTimes(1);
-  await brushTask('u1', 't1', false);
-  expect(mockBringRestBack).toHaveBeenCalledWith('u1', 't1');
-
-  mockBringRestBack.mockClear();
+it('is known as not saved yet until it is on the phone, held or not, and takes "I kept…" away (KAN-706)', async () => {
+  const brush = brushTask('u1', 't1', true);
+  expect(brushing.has('t1')).toBe(true);
+  expect(mockUnsay).toHaveBeenCalledWith('t1');
+  await brush;
+  expect(brushing.has('t1')).toBe(false);
   mockSetTaskDone.mockRejectedValueOnce(new Error('full'));
   await expect(brushTask('u1', 't1', true)).rejects.toThrow('full');
-  expect(mockBringRestBack).toHaveBeenCalledTimes(1);
-});
-
-it('a late refusal leaves the list to a newer brush (KAN-706)', async () => {
-  let refuse!: (err: Error) => void;
-  mockSetTaskDone.mockResolvedValueOnce({ synced: new Promise((_, reject) => { refuse = reject; }) });
-  await brushTask('u1', 't1', true);
-  await brushTask('u1', 't1', false);
-  await brushTask('u1', 't1', true);
-  mockBringRestBack.mockClear();
-  refuse(new Error('permission-denied'));
-  await new Promise(process.nextTick);
-  expect(mockPutBack).toHaveBeenCalledTimes(1);
-  expect(mockBringRestBack).not.toHaveBeenCalled();
+  expect(brushing.has('t1')).toBe(false);
 });

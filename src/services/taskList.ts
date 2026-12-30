@@ -22,6 +22,9 @@ export function takesList(poi: string | null | undefined): poi is ListPoiType {
   return (LIST_POI_TYPES as readonly string[]).includes(poi ?? '');
 }
 
+/** One shopping list for both markets; any other place has its own (owner, 2026-12). */
+export const listPlace = (poi: string | null | undefined): string => (poi === 'mini_market' ? 'supermarket' : poi ?? '');
+
 export interface Line extends ListLine { id: string }
 
 export const byWritten = (a: Line, b: Line) => a.at - b.at || a.id.localeCompare(b.id);
@@ -114,10 +117,4 @@ export function waitingFor(poi: string, tasks: readonly Task[]): Task | undefine
   const waiting = tasks.filter(task => task.poi === poi && !task.done
     && !task.sharedWith && !task.sharedFrom && !task.scheduledDate && !task.tripId && !task.outingId);
   return waiting.find(hasList) ?? waiting.find(task => titleOnlyNamesPlace(task.title, poi));
-}
-
-/** Always the same id for the same task, so two phones never keep two copies. */
-export function keptTaskId(taskId: string): string {
-  const [, base, count = '1'] = /^(.*?)(?:~(\d+))?$/.exec(taskId)!;
-  return `${base}~${Number(count) + 1}`;
 }

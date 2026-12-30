@@ -2,12 +2,14 @@
  * TaskListScreen — KAN-706
  *
  * The list inside a task, for the shop: one line per thing, painted with a tap
- * and never moved, and a field under the last one for what was forgotten.
+ * or a swipe and never moved, and a field under the last one for what was forgotten.
  * Nothing ends here; leaving decides (services/leaveList.ts).
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
+import { GestureDetector } from 'react-native-gesture-handler';
+import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -17,13 +19,15 @@ import { fonts, radius, spacing } from '../theme/tokens';
 import { COPY } from '../constants/copy';
 import { ChevronLeftIcon, PlusIcon } from '../components/AppIcon';
 import BrushCircle from '../components/BrushCircle';
+import BrushWash from '../components/BrushWash';
 import ListField from '../components/ListField';
 import TitleBristles from '../components/TitleBristles';
+import { useBrushPaint } from '../hooks/useBrushPaint';
 import { addListLines, getSavedTask, getTask, setLinePainted } from '../services/firestore';
-import { tellTasksChanged } from '../services/brushSignal';
+import { tellTaskListChanged } from '../services/brushSignal';
 import { leaveList, listChanged } from '../services/leaveList';
 import { unsayKept } from '../services/listRest';
-import { listLines, newLines, type Line } from '../services/taskList';
+import { hasList, listLines, newLines, takesList, type Line } from '../services/taskList';
 import { getScreenKeyboardAvoidingBehavior } from '../utils/keyboardAvoiding';
 import { reportHandledError } from '../services/crashlytics';
 import type { RootStackParamList } from '../navigation/AppNavigator';
@@ -31,32 +35,39 @@ import type { Task } from '../types';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'TaskList'>;
 
+/** A tap or a swipe paints it, with the to-do list's own paint (TaskRow). */
 function PaintedLine({ line, onToggle }: { line: Line; onToggle: (line: Line) => void }) {
   const { palette } = useTheme();
-  const [size, setSize] = useState({ width: 0, height: 0 });
   const painted = !!line.painted;
+  const paint = useBrushPaint({ done: painted, onSwiped: () => onToggle(line), testID: `brush-swipe-${line.id}` });
   return (
-    <Pressable
-      testID={`list-line-${line.id}`}
-      onPress={() => onToggle(line)}
-      accessibilityRole="checkbox"
-      accessibilityLabel={line.text}
-      accessibilityState={{ checked: painted }}
-      style={({ pressed }) => [styles.line, { borderTopColor: palette.line, opacity: pressed ? 0.6 : 1 }]}>
-      <BrushCircle done={painted} />
-      <View style={styles.wordsWrap}>
-        {painted ? (
-          <View testID="list-line-stroke" pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <TitleBristles width={size.width} height={size.height} />
+    <View testID={`list-line-${line.id}`} style={[styles.line, { borderTopColor: palette.line }]} onLayout={paint.onRowLayout}>
+      {/* First, so it lies behind the words. */}
+      {paint.painting ? <BrushWash {...paint.painting} styles={paint.washStyles} /> : null}
+      <GestureDetector gesture={paint.swipe}>
+        <Pressable
+          onLayout={paint.onBodyLayout}
+          onPress={() => onToggle(line)}
+          accessibilityRole="checkbox"
+          accessibilityLabel={line.text}
+          accessibilityState={{ checked: painted }}
+          style={({ pressed }) => [styles.lineBody, { opacity: pressed ? 0.6 : 1 }]}>
+          <BrushCircle done={painted} />
+          <View style={styles.wordsWrap}>
+            {painted || paint.painting ? (
+              <Animated.View testID="list-line-stroke" pointerEvents="none" style={[StyleSheet.absoluteFill, paint.strokeStyle]}>
+                <TitleBristles {...paint.titleSize} />
+              </Animated.View>
+            ) : null}
+            <Text
+              style={[styles.words, { color: painted ? palette.tabBack : palette.text }]}
+              onLayout={paint.onTitleLayout}>
+              {line.text}
+            </Text>
           </View>
-        ) : null}
-        <Text
-          style={[styles.words, { color: painted ? palette.tabBack : palette.text }]}
-          onLayout={e => setSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
-          {line.text}
-        </Text>
-      </View>
-    </Pressable>
+        </Pressable>
+      </GestureDetector>
+    </View>
   );
 }
 
@@ -96,9 +107,14 @@ export default function TaskListScreen() {
         // The form can take the last open line out.
         if (taskRef.current) { listChanged(uid, taskRef.current, found); }
         show(found);
+        // Saved for a place with no list: a normal task from here on.
+        if (!hasList(found) && !takesList(found.poi)) {
+          write('');
+          navigation.popToTop();
+        }
       });
     return () => { away = true; };
-  }, [uid, taskId, navigation, show]));
+  }, [uid, taskId, navigation, show, write]));
 
   /** On this screen and on Today, which holds its own copy. */
   const showList = useCallback((list: Task['list']) => {
@@ -106,7 +122,7 @@ export default function TaskListScreen() {
     const next = { ...taskRef.current, list };
     listChanged(uid, taskRef.current, next);
     show(next);
-    tellTasksChanged({ patch: { id: taskId, list } });
+    tellTaskListChanged({ id: taskId, list });
   }, [show, uid, taskId]);
 
   const add = useCallback((things: string[]) => {
@@ -221,7 +237,8 @@ const styles = StyleSheet.create({
   head: { paddingTop: 6, paddingBottom: 18, gap: 4 },
   title: { fontSize: 22, lineHeight: 28, fontFamily: fonts.families.semibold },
   notes: { fontSize: 13, lineHeight: 18, fontFamily: fonts.families.regular },
-  line: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 58, paddingVertical: 8, borderTopWidth: 1 },
+  line: { borderTopWidth: 1 },
+  lineBody: { flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 58, paddingVertical: 8 },
   wordsWrap: { flexShrink: 1, position: 'relative' },
   words: { fontSize: 18, lineHeight: 24, fontFamily: fonts.families.regular },
   foot: { paddingHorizontal: spacing.page, paddingTop: 12, borderTopWidth: 1 },

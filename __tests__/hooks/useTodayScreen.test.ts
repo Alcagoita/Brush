@@ -198,7 +198,7 @@ jest.mock('../../src/services/maps', () => ({
 
 import { AppState } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
-import { askToBrush, tellBrushedFromNotification, tellTasksChanged } from '../../src/services/brushSignal';
+import { askToBrush, tellBrushedFromNotification, tellTaskListChanged } from '../../src/services/brushSignal';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
 import { tellListsChanged } from '../../src/services/taskMutationSignal';
 import { onWatchChange, syncTasksToWatch } from '../../src/services/wearSync';
@@ -267,26 +267,13 @@ describe('useTodayScreen — a task marked done from a notification (KAN-648)', 
 });
 
 describe('useTodayScreen — the list inside a task (KAN-706)', () => {
-  it('shows a painted line, what was kept and what was let go, and brushes for the list screen', async () => {
+  it('shows a painted line, and brushes for the list screen', async () => {
     mockGetTasksForDate.mockResolvedValue([TASK]);
     const { result } = renderHook(() => useTodayScreen(UID));
     await act(async () => {});
     const list = { a: { text: 'Milk', at: 1, painted: true } };
-    act(() => tellTasksChanged({ patch: { id: TASK.id, list } }));
+    act(() => tellTaskListChanged({ id: TASK.id, list }));
     expect(result.current.tasks[0].list).toEqual(list);
-    act(() => tellTasksChanged({ added: { ...TASK, id: 'kept' } }));
-    expect(result.current.tasks.map(t => t.id)).toContain('kept');
-    act(() => tellTasksChanged({ gone: 'kept' }));
-    expect(result.current.tasks.map(t => t.id)).not.toContain('kept');
-
-    // Kept while a refresh was on its way with an older answer.
-    let answer!: (tasks: unknown[]) => void;
-    mockGetTasksForDate.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
-    act(() => { result.current.refresh(); });
-    act(() => tellTasksChanged({ added: { ...TASK, id: 'kept' } }));
-    await act(async () => { answer([TASK]); });
-    expect(result.current.tasks.map(t => t.id)).toEqual([TASK.id, 'kept']);
-
     await act(async () => { expect(await askToBrush(TASK.id)).toBe(true); });
     expect(result.current.tasks[0].done).toBe(true);
   });

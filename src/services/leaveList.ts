@@ -9,7 +9,7 @@ import { askToBrush } from './brushSignal';
 import { reportHandledError } from './crashlytics';
 import { readPrompt, writePrompt } from './dayPrompts';
 import { getSavedTask } from './firestore/tasks';
-import { letRestGo, sayKept } from './listRest';
+import { sayKept } from './listRest';
 import { cancelTaskReminder, scheduleTaskReminder } from './notifications';
 import { allPainted, listLines } from './taskList';
 
@@ -47,7 +47,9 @@ export async function leaveList(uid: string, taskId: string, opened: Task['list'
   const lines = listLines({ list });
   const touched = lines.some(line => !opened?.[line.id] || (line.painted && !opened[line.id].painted));
   if (touched && lines.some(line => line.painted)) {
-    sayKept(taskId, lines.filter(line => !line.painted), () => letRestGo(taskId));
+    sayKept(taskId, lines.filter(line => !line.painted), () => {
+      askToBrush(taskId).catch(err => reportHandledError('[leaveList] no need failed', err));
+    });
   }
 }
 

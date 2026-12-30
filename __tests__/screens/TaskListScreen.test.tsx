@@ -2,6 +2,8 @@
 import React from 'react';
 import { Keyboard, Platform } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { State } from 'react-native-gesture-handler';
+import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
 import { lightPalette } from '../../src/theme/tokens';
 
 jest.mock('../../src/theme', () => ({ useTheme: () => ({ palette: mockPalette, language: 'en' }) }));
@@ -36,7 +38,7 @@ jest.mock('../../src/services/firestore', () => ({
 }));
 
 import TaskListScreen from '../../src/screens/TaskListScreen';
-import { onTasksChanged } from '../../src/services/brushSignal';
+import { onTaskListChanged } from '../../src/services/brushSignal';
 
 const task = {
   id: 't', title: 'Go to the supermarket', description: 'Blue pack', poi: 'supermarket', done: false,
@@ -60,11 +62,11 @@ it('says each thing and whether it is painted, with the notes under the title', 
 
 it('paints a line, takes it back, keeps its place and tells Today', async () => {
   const told = jest.fn();
-  const off = onTasksChanged(told);
+  const off = onTaskListChanged(told);
   await open();
   fireEvent.press(screen.getByLabelText('Milk'));
   expect(mockPaint).toHaveBeenLastCalledWith('u', 't', 'a', true);
-  expect(told).toHaveBeenLastCalledWith({ patch: { id: 't', list: expect.objectContaining({ a: expect.objectContaining({ painted: true }) }) } });
+  expect(told).toHaveBeenLastCalledWith({ id: 't', list: expect.objectContaining({ a: expect.objectContaining({ painted: true }) }) });
   expect(screen.getAllByRole('checkbox').map(line => line.props.accessibilityLabel)).toEqual(['Milk', 'Eggs']);
   fireEvent.press(screen.getByLabelText('Milk'));
   expect(mockPaint).toHaveBeenLastCalledWith('u', 't', 'a', false);
@@ -114,6 +116,55 @@ it('goes back to Today when the task is gone', async () => {
   expect(mockNav.popToTop).toHaveBeenCalled();
   act(() => mockLeave());
   expect(mockLeaveList).not.toHaveBeenCalled();
+});
+
+it('a task saved for a place with no list goes back to Today, and leaves nothing behind', async () => {
+  const { rerender } = await open();
+  fireEvent.press(screen.getByLabelText('Milk'));
+  fireEvent.changeText(screen.getByLabelText('Anything else?'), 'Rice');
+  mockSaved.mockResolvedValue({ ...task, id: 't', poi: 'cafe', list: undefined });
+  mockRoute.params = { taskId: 't2' }; // read again, as on every return
+  rerender(<TaskListScreen />);
+  await act(async () => {});
+  expect(mockNav.popToTop).toHaveBeenCalled();
+  act(() => mockLeave());
+  expect(mockAddLines).not.toHaveBeenCalled();
+  expect(mockLeaveList.mock.calls[0][3]).toBeUndefined();
+  mockRoute.params = { taskId: 't' };
+});
+
+describe('painting a line, as a to-do on Today', () => {
+  const lay = () => {
+    const layout = (x: number, width: number) => ({ nativeEvent: { layout: { x, y: 0, width, height: 58 } } });
+    fireEvent(screen.getByTestId('list-line-a'), 'layout', layout(0, 300));
+    fireEvent(screen.getByLabelText('Milk'), 'layout', layout(0, 300));
+  };
+  const swipe = (by: number) => act(() => {
+    fireGestureHandler(getByGestureTestId('brush-swipe-a'), [
+      { state: State.BEGAN, x: 20 }, { state: State.ACTIVE, x: 40 }, { state: State.ACTIVE, x: 20 + by }, { state: State.END, x: 20 + by },
+    ]);
+  });
+
+  it('a swipe across it paints it once', async () => {
+    await open();
+    lay();
+    swipe(200);
+    expect(mockPaint.mock.calls).toEqual([['u', 't', 'a', true]]);
+  });
+
+  it('let go too early, nothing is painted', async () => {
+    await open();
+    lay();
+    swipe(60);
+    expect(mockPaint).not.toHaveBeenCalled();
+  });
+
+  it('a line already painted does not animate when the screen opens, nor swipe', async () => {
+    await open();
+    expect(screen.queryByTestId('brush-wash')).toBeNull();
+    expect(screen.getAllByTestId('list-line-stroke')).toHaveLength(1);
+    expect(getByGestureTestId('brush-swipe-b').config.enabled).toBe(false);
+  });
 });
 
 it('writes nothing while the next task is still loading', async () => {

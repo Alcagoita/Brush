@@ -19,24 +19,23 @@ export function tellBrushedFromNotification(taskId: string): void {
   listeners.forEach(listener => listener(taskId));
 }
 
-/** KAN-706 — something about the list inside a task changed while Today holds its own copy. */
-export interface TasksChange {
-  added?: Task;
-  patch?: Pick<Task, 'id' | 'list'>;
-  gone?: string;
-}
-const changeListeners = new Set<(change: TasksChange) => void>();
+/** KAN-706 — the list inside a task changed while Today holds its own copy. */
+type ListPatch = Pick<Task, 'id' | 'list'>;
+const patchListeners = new Set<(patch: ListPatch) => void>();
 
-export function onTasksChanged(listener: (change: TasksChange) => void): () => void {
-  changeListeners.add(listener);
-  return () => { changeListeners.delete(listener); };
+export function onTaskListChanged(listener: (patch: ListPatch) => void): () => void {
+  patchListeners.add(listener);
+  return () => { patchListeners.delete(listener); };
 }
 
-export function tellTasksChanged(change: TasksChange): void {
-  changeListeners.forEach(listener => listener(change));
+export function tellTaskListChanged(patch: ListPatch): void {
+  patchListeners.forEach(listener => listener(patch));
 }
 
-/** KAN-706 — "Brush it away" on the list screen is Today's own brush: it knows the place nearby. */
+/** KAN-706 — tasks whose brush or undo is not on the phone yet: what it holds is older than the screen. */
+export const brushing = new Set<string>();
+
+/** KAN-706 — a list left with everything painted is brushed by Today: it knows the place nearby. */
 type Brusher = (taskId: string) => Promise<boolean>;
 let brusher: Brusher | null = null;
 

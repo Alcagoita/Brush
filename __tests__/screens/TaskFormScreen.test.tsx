@@ -1229,6 +1229,66 @@ describe('TaskFormScreen — save (edit)', () => {
     expect(Object.values(after).map((l: any) => l.text)).toEqual(['Milk', 'Eggs', 'Salt']);
   });
 
+  // KAN-706: the list belongs to the place it was written for.
+  const LIST = { a: { text: 'Milk', at: 1, painted: true }, b: { text: 'Eggs', at: 2 } };
+  const editList = () => {
+    mockEditListLines.mockClear();
+    mockUpdateTask.mockClear().mockResolvedValueOnce(undefined);
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'supermarket', list: LIST }) });
+    render(<TaskFormScreen />);
+  };
+  const pick = (type: string) => fireEvent.press(screen.getByLabelText(type));
+  const save = async () => {
+    await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+    return mockUpdateTask.mock.calls[0][2];
+  };
+
+  it('another place hides the list, and going back before saving brings it back as it was', async () => {
+    editList();
+    fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Salt');
+    pick('Café');
+    expect(screen.queryByTestId('task-form-list')).toBeNull();
+    pick('Supermarket');
+    expect(screen.getByTestId('task-form-list-field').props.value).toBe('Salt');
+    expect(await save()).not.toHaveProperty('list');
+    const after = mockEditListLines.mock.calls[0][3];
+    expect(after).toMatchObject(LIST);
+    expect(Object.values(after).map((l: any) => l.text)).toEqual(['Milk', 'Eggs', 'Salt']);
+  });
+
+  it('supermarket and mini market share the list', async () => {
+    editList();
+    pick('Mini-market');
+    expect(screen.getByTestId('task-form-line-a').props.value).toBe('Milk');
+    expect(await save()).not.toHaveProperty('list');
+    expect(mockEditListLines).toHaveBeenCalledWith('user-123', 'task-1', LIST, LIST);
+  });
+
+  it('saved as a café, the list is gone', async () => {
+    editList();
+    pick('Café');
+    expect(await save()).toMatchObject({ poi: 'cafe', list: DELETE_FIELD_SENTINEL });
+    expect(mockEditListLines).not.toHaveBeenCalled();
+  });
+
+  it('saved as a pharmacy, only the list written for it is saved', async () => {
+    editList();
+    pick('Pharmacy');
+    expect(screen.queryByTestId('task-form-line-a')).toBeNull();
+    fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Plasters');
+    const { list } = await save();
+    expect(Object.values(list).map((l: any) => l.text)).toEqual(['Plasters']);
+    expect(mockEditListLines).not.toHaveBeenCalled();
+  });
+
+  it('left without saving, nothing changes', () => {
+    editList();
+    pick('Café');
+    fireEvent.press(screen.getByLabelText('Go back'));
+    expect(mockUpdateTask).not.toHaveBeenCalled();
+    expect(mockEditListLines).not.toHaveBeenCalled();
+  });
+
   it('shows the list for the four kinds of place, and for any task that has one (KAN-706)', () => {
     setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'pharmacy' }) });
     const { unmount } = render(<TaskFormScreen />);

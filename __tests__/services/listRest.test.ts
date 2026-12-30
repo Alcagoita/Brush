@@ -1,4 +1,4 @@
-/** KAN-706 — brushing, undoing and what is kept, against a small copy of the phone's own data. */
+/** KAN-706 — brushing, undoing and leaving the list, against a small copy of the phone's own data. */
 const mockDocs = new Map<string, Record<string, any>>();
 const mockGone = Symbol('delete');
 const mockSet = (path: string, patch: Record<string, any>) => {
@@ -54,14 +54,13 @@ jest.mock('../../src/services/strokeFacts', () => ({ noteStroke: () => ({ facts:
 jest.mock('../../src/services/moments', () => ({ hideMoment: () => {} }));
 
 import { brushTask } from '../../src/services/brushTask';
-import { onBrushAsked, onTasksChanged } from '../../src/services/brushSignal';
+import { onBrushAsked } from '../../src/services/brushSignal';
 import { editListLines, setLinePainted } from '../../src/services/firestore/taskLists';
-import { bringRestBack, keepRest, saving } from '../../src/services/listRest';
 import { finishPaintedList, leaveList, listChanged } from '../../src/services/leaveList';
 import { useToastStore } from '../../src/store/toastStore';
 
 const at = (id: string) => `users/u/tasks/${id}`;
-const kept = () => mockDocs.get(at('t~2'));
+const tasks = () => [...mockDocs.keys()].filter(path => path.startsWith(at('')));
 const texts = (doc?: Record<string, any>) => Object.values(doc?.list ?? {}).map((l: any) => `${l.painted ? '✓' : ''}${l.text}`);
 const toast = () => useToastStore.getState();
 const write = (...words: string[]) => mockDocs.set(at('t'), {
@@ -71,96 +70,18 @@ const write = (...words: string[]) => mockDocs.set(at('t'), {
 
 beforeEach(() => { mockDocs.clear(); mockPrompts.clear(); jest.clearAllMocks(); toast().hideToast(); });
 
-it('keeps the two not painted as a new task named by the place', async () => {
-  write('✓Milk', '✓Eggs', '✓Bread', '✓Soap', 'Rice', 'Tomatoes');
-  const told: any[] = [];
-  const stop = onTasksChanged(change => told.push(change));
-  await brushTask('u', 't', true);
-  stop();
-  expect(kept()).toMatchObject({ title: 'Supermarket', poi: 'supermarket', done: false });
-  expect(texts(kept())).toEqual(['Rice', 'Tomatoes']);
-  expect(mockDocs.get(at('t'))!.done).toBe(true);
-  expect(toast().message).toBe('I kept rice and tomatoes for next time.');
-  expect(told).toEqual([{ added: expect.objectContaining({ id: 't~2' }) }]);
-});
-
-it('"No need" lets them go', async () => {
-  write('✓Milk', 'Rice');
-  await brushTask('u', 't', true);
-  toast().action!.onPress();
-  expect(kept()).toBeUndefined();
-});
-
-it.each([['none', ['Milk', 'Rice']], ['every one', ['✓Milk', '✓Rice']]])('keeps nothing with %s painted', async (_, words) => {
+it.each([
+  ['none', ['Milk', 'Rice']], ['some', ['✓Milk', 'Rice']], ['all', ['✓Milk', '✓Rice']],
+])('brushing the task with %s of it painted is done: nothing kept or said, and an undo has the same lines', async (_, words) => {
   write(...words);
+  const before = structuredClone(mockDocs.get(at('t'))!.list);
   await brushTask('u', 't', true);
-  expect(mockDocs.size).toBe(1 + 1); // the task and the day's count
-  expect(kept()).toBeUndefined();
+  expect(mockDocs.get(at('t'))).toMatchObject({ done: true, list: before });
+  expect(tasks()).toEqual([at('t')]);
   expect(toast().message).toBeNull();
-});
-
-it('undoing brings the task back once, with its lines, and no second copy', async () => {
-  write('✓Milk', 'Rice', 'Salt');
-  await brushTask('u', 't', true);
-  setLinePainted('u', 't~2', 'l1', true); // painted there meanwhile
   await brushTask('u', 't', false);
-  expect(kept()).toBeUndefined();
-  expect(texts(mockDocs.get(at('t')))).toEqual(['✓Milk', '✓Rice', 'Salt']);
-  expect(mockDocs.get(at('t'))).toMatchObject({ done: false });
-  expect(mockDocs.get(at('t'))).not.toHaveProperty('restKept');
-  expect(toast().message).toBeNull();
-  await brushTask('u', 't', true);
-  expect(texts(kept())).toEqual(['Salt']);
-});
-
-it('leaves a kept task that was brushed itself', async () => {
-  write('✓Milk', 'Rice');
-  await brushTask('u', 't', true);
-  await brushTask('u', 't~2', true);
-  await brushTask('u', 't', false);
-  expect(kept()).toMatchObject({ done: true });
-  mockSet(at('t'), { 'list.l1.painted': false });
-  await brushTask('u', 't', true);
-  expect(kept()).toMatchObject({ done: true });
-  expect(texts(mockDocs.get(at('t~3')))).toEqual(['Rice']);
-});
-
-it('keeps once, however often it is asked (a brush from the watch)', async () => {
-  write('✓Milk', 'Rice');
-  await keepRest('u', 't', true); // not brushed: nothing yet
-  expect(kept()).toBeUndefined();
-  mockSet(at('t'), { done: true });
-  await keepRest('u', 't', true);
-  expect(texts(kept())).toEqual(['Rice']);
-  toast().action!.onPress();
-  await keepRest('u', 't', true);
-  expect(kept()).toBeUndefined();
-});
-
-it('puts the lines back after an undo on the watch, but never in the middle of a brush', async () => {
-  write('✓Milk', 'Rice');
-  await brushTask('u', 't', true);
-  await bringRestBack('u', 't', true); // still brushed
-  expect(texts(kept())).toEqual(['Rice']);
-  mockSet(at('t'), { done: false });
-  saving.add('t');
-  await bringRestBack('u', 't', true);
-  expect(texts(kept())).toEqual(['Rice']);
-  saving.delete('t');
-  await bringRestBack('u', 't', true);
-  expect(kept()).toBeUndefined();
-  expect(mockDocs.get(at('t'))).not.toHaveProperty('restKept');
-});
-
-it('undoing one task leaves the message of another', async () => {
-  write('✓Milk', 'Rice');
-  mockDocs.set(at('o'), structuredClone(mockDocs.get(at('t'))!));
-  await brushTask('u', 't', true);
-  await brushTask('u', 'o', true);
-  await brushTask('u', 't', false);
-  expect(toast().message).toBe('I kept rice for next time.');
-  await brushTask('u', 'o', false);
-  expect(toast().message).toBeNull();
+  expect(mockDocs.get(at('t'))).toMatchObject({ done: false, list: before });
+  expect(tasks()).toEqual([at('t')]);
 });
 
 it('paints one line by its own path, so another phone\'s change stays', async () => {
@@ -188,7 +109,7 @@ describe('leaving the list screen', () => {
     await leaveList('u', 't', opened, list());
     expect(brush).toHaveBeenCalledTimes(1);
     expect(mockDocs.get(at('t'))!.done).toBe(true);
-    expect(kept()).toBeUndefined();
+    expect(tasks()).toEqual([at('t')]);
     expect(toast().message).toBeNull();
   });
 
@@ -198,7 +119,7 @@ describe('leaving the list screen', () => {
     setLinePainted('u', 't', 'l0', true);
     await leaveList('u', 't', opened, list());
     expect(brush).not.toHaveBeenCalled();
-    expect(kept()).toBeUndefined();
+    expect(tasks()).toEqual([at('t')]);
     expect(texts(mockDocs.get(at('t')))).toEqual(['✓Milk', 'Rice', 'Tomatoes']);
     expect(toast().message).toBe('I kept rice and tomatoes for next time.');
   });
@@ -211,12 +132,21 @@ describe('leaving the list screen', () => {
     toast().action!.onPress();
     await settle();
     expect(mockDocs.get(at('t'))!.done).toBe(true);
-    expect(kept()).toBeUndefined();
+    expect(tasks()).toEqual([at('t')]);
     await brushTask('u', 't', false);
     expect(texts(mockDocs.get(at('t')))).toEqual(['✓Milk', 'Rice']);
-    // Brushed again without "No need", the rest is kept as always.
+  });
+
+  it('brushed from Today while the message is up: the message goes', async () => {
+    write('Milk', 'Rice');
+    const opened = list();
+    setLinePainted('u', 't', 'l0', true);
+    await leaveList('u', 't', opened, list());
+    await brushTask('u', 'other', true);
+    expect(toast().message).toBe('I kept rice for next time.');
     await brushTask('u', 't', true);
-    expect(texts(kept())).toEqual(['Rice']);
+    expect(toast().message).toBeNull();
+    expect(tasks()).toContain(at('t'));
   });
 
   it.each([
