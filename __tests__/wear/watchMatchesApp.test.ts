@@ -39,6 +39,17 @@ it('uses only colours from the app', () => {
   }
 });
 
+it('has the same launcher icon as the phone', () => {
+  const phone = path.join(__dirname, '../../android/app/src/main/res');
+  for (const file of [
+    'mipmap-anydpi-v26/ic_launcher.xml', 'values/ic_launcher_background.xml',
+    ...['hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'].flatMap(size =>
+      [`mipmap-${size}/ic_launcher_foreground.png`, `mipmap-${size}/ic_launcher_monochrome.png`]),
+  ]) {
+    expect(fs.readFileSync(path.join(WEAR, 'res', file)).equals(fs.readFileSync(path.join(phone, file)))).toBe(true);
+  }
+});
+
 describe('texts', () => {
   const names = (xml: string) => [...xml.matchAll(/<string(?:-array)? name="(\w+)"/g)].map(m => m[1]);
   const words = (xml: string) => [...xml.matchAll(/<(?:string|item)[^>]*>([^<]+)</g)].map(m => m[1]).join('\n');
