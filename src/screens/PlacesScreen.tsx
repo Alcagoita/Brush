@@ -27,12 +27,9 @@ import PlacesTab from './PlacesTab';
 import TripsTab from './TripsTab';
 import NewTaskSheetHost from '../components/NewTaskSheetHost';
 import { usePlaces } from '../hooks/usePlaces';
-import { getCategories } from '../services/firestore';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
-import type { Category } from '../types';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import { COPY } from '../constants/copy';
-import { reportHandledError } from '../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'Places'>;
 
@@ -47,12 +44,6 @@ export default function PlacesScreen() {
     waitingDays, pastDayGroups, dayTasks, tripTasks, forgetDay, refresh,
   } = usePlaces();
   const uid = getAuth().currentUser?.uid ?? '';
-  // The sheet's To do tab offers the user's own categories, as on Today.
-  const [categories, setCategories] = useState<Category[]>([]);
-  useEffect(() => {
-    if (!uid) { return; }
-    getCategories(uid).then(setCategories).catch(err => reportHandledError('[PlacesScreen] categories failed', err));
-  }, [uid]);
   const [tab, setTab] = useState<'places' | 'trips'>(route.params?.tab ?? 'places');
   const [teaching, setTeaching] = useState(false);
   // KAN-620 — the favourite the Lantern is calling about, from Today (no location here).
@@ -119,7 +110,7 @@ export default function PlacesScreen() {
         </ScrollView>
       )}
 
-      <NewTaskSheetHost uid={uid} customCategories={categories} onTaskAdded={() => { void refresh(); }} />
+      <NewTaskSheetHost uid={uid} onTaskAdded={() => { void refresh(); }} />
 
       <FavouriteNearSheet
         favourite={closeBy && closeBy.key === closeBySheetKey ? closeBy : null}

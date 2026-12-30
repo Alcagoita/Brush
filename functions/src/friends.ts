@@ -307,9 +307,9 @@ export async function sendTask(db: Firestore, uid: string, data: Data) {
 
     const payload = Object.fromEntries(SHARED_FIELDS.filter(key => held[key] != null).map(key => [key, held[key]]));
     // A category of the sender's own is only an id to anyone else.
-    const own = BUILT_IN_CATEGORIES.includes(String(held.category))
+    const own = !held.category || BUILT_IN_CATEGORIES.includes(String(held.category))
       ? undefined
-      : (await tx.get(db.doc(`users/${uid}/categories/${String(held.category || '-')}`))).data();
+      : (await tx.get(db.doc(`users/${uid}/categories/${String(held.category)}`))).data();
     const tell = await prepareNotice(
       db, other, 'friend_task', arrivedNoticeId(uid, taskId), me.username, String(held.title ?? ''),
     );
@@ -326,9 +326,10 @@ export async function sendTask(db: Firestore, uid: string, data: Data) {
   });
 }
 
-/** The friend's own category of the same name, or errands: a sent task is one. */
-async function categoryFor(tx: Transaction, db: Firestore, uid: string, sent: Data): Promise<string> {
+/** The friend's own category of the same name, or errands. None when the sender chose none (KAN-705). */
+async function categoryFor(tx: Transaction, db: Firestore, uid: string, sent: Data): Promise<string | undefined> {
   const category = String((sent.task as Data).category ?? '');
+  if (!category) { return undefined; }
   if (BUILT_IN_CATEGORIES.includes(category)) { return category; }
   const name = String(sent.categoryName ?? '').trim().toLowerCase();
   const mine = name ? (await tx.get(db.collection(`users/${uid}/categories`))).docs : [];
@@ -378,7 +379,7 @@ export async function answerTask(db: Firestore, uid: string, data: Data) {
     const copy = db.collection(`users/${uid}/tasks`).doc();
     close();
     tx.set(copy, {
-      ...(sent.task as Data), category, done: false, createdAt: FieldValue.serverTimestamp(),
+      ...(sent.task as Data), ...(category ? { category } : {}), done: false, createdAt: FieldValue.serverTimestamp(),
       sharedFrom: { uid: from, username: sent.username, taskId },
     });
     tx.update(link.ref, { state: 'accepted', copyId: copy.id });

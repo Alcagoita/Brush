@@ -332,8 +332,8 @@ export type CategoryKey = 'work' | 'health' | 'errands' | 'personal';
 export interface Task {
   id: string;
   title: string;
-  /** Built-in CategoryKey or a Firestore custom category ID (KAN-61). */
-  category: string;
+  /** Built-in CategoryKey or a Firestore custom category ID (KAN-61). None when nobody chose one (KAN-705). */
+  category?: string;
   done: boolean;
   /** Free-text description — optional, added in KAN-12. */
   description?: string;

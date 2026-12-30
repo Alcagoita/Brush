@@ -145,7 +145,9 @@ function resolveCategory(task: Task, customCategories: Category[]) {
     ? { color: builtIn.color, label: builtIn.label }
     : custom
     ? { color: custom.color, label: custom.name }
-    : FALLBACK_CAT;
+    : task.category
+    ? FALLBACK_CAT
+    : null;
 }
 
 // ─── CalTaskRow — one task inside the detail card ────────────────────────────
@@ -208,13 +210,16 @@ function CalTaskRow({ task, customCategories, isLast, onToggle, isFuture }: CalT
         )}
       </View>
 
-      {/* Category dot */}
-      <View
-        style={[
-          styles.categoryDot,
-          { backgroundColor: cat.color, opacity: task.done ? 0.4 : 0.85 },
-        ]}
-      />
+      {/* Category dot, only when one was chosen (KAN-705) */}
+      {cat && (
+        <View
+          testID="calendar-category-dot"
+          style={[
+            styles.categoryDot,
+            { backgroundColor: cat.color, opacity: task.done ? 0.4 : 0.85 },
+          ]}
+        />
+      )}
     </Pressable>
   );
 }

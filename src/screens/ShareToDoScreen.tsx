@@ -85,9 +85,11 @@ export default function ShareToDoScreen() {
         <Text style={[styles.rowTitle, { color: palette.text }]} numberOfLines={1}>
           {item.title}
         </Text>
-        <Text style={[styles.rowCategory, { color: palette.muted }]}>
-          {item.category}
-        </Text>
+        {item.category ? (
+          <Text style={[styles.rowCategory, { color: palette.muted }]}>
+            {item.category}
+          </Text>
+        ) : null}
       </View>
       <Text style={[styles.chevron, { color: palette.faint }]}>›</Text>
     </Pressable>

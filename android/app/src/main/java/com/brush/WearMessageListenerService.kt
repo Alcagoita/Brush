@@ -53,7 +53,6 @@ class WearMessageListenerService : WearableListenerService() {
             if (tx.get(ref).exists()) return@runTransaction false
             tx.set(ref, mapOf(
                 "title" to new.title,
-                "category" to "personal",
                 "done" to false,
                 "poi" to new.poi,
                 "createdAt" to Timestamp(Date(new.at)),

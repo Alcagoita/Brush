@@ -54,7 +54,6 @@ jest.mock('../../src/components/AppIcon', () => ({
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
 jest.mock('../../src/components/NewTaskSheetHost', () => () => null);
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({ getAuth: () => ({ currentUser: { uid: 'u1' } }) }));
-jest.mock('../../src/services/firestore', () => ({ getCategories: jest.fn().mockResolvedValue([]) }));
 
 import PlacesScreen from '../../src/screens/PlacesScreen';
 import { act } from '@testing-library/react-native';

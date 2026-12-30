@@ -241,6 +241,17 @@ describe('CalendarScreen', () => {
     expect(screen.getByText('0 of 1 done · 0%')).toBeTruthy();
   });
 
+  it('shows a category dot only for a task whose category was chosen (KAN-705)', async () => {
+    const date = new Date().toISOString().slice(0, 10);
+    mockGetTasksForMonth.mockResolvedValue([
+      { id: 't1', title: 'Buy groceries', category: 'errands', done: false, date, createdAt: {} },
+      { id: 't2', title: 'Buy stamps', done: false, date, createdAt: {} },
+    ]);
+    await renderScreen();
+    expect(screen.getByText('Buy stamps')).toBeTruthy();
+    expect(screen.getAllByTestId('calendar-category-dot')).toHaveLength(1);
+  });
+
   it('shows "none completed" stats line for a past day with 0% done', async () => {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
