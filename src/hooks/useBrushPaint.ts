@@ -40,6 +40,12 @@ const WASH_ACROSS = 0.58;
 const WASH_MS = 660;
 const PUT_BACK_MS = 220;
 
+/** How far the paint still has to slide, in dp: 0 once it is across the row. */
+function leftToSlide(wash: number, rowWidth: number): number {
+  'worklet';
+  return (1 - Math.min(1, wash / WASH_ACROSS)) * (rowWidth + ROW_OVERRUN);
+}
+
 interface BrushPaintOptions {
   done: boolean;
   /** False while the row can only be looked at. On by default. */
@@ -158,14 +164,11 @@ export function useBrushPaint({ done, enabled = true, onSwiped, testID }: BrushP
   const fade = useAnimatedStyle(() => ({
     opacity: interpolate(wash.value, [0, 0.01, WASH_ACROSS, 1], [0, 1, 1, 0]),
   }));
-  /** How far the paint still has to slide, in dp: 0 once it is across the row. */
-  const left = () => {
-    'worklet';
-    return (1 - Math.min(1, wash.value / WASH_ACROSS)) * (rowWidth.value + ROW_OVERRUN);
-  };
-  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: -left() }] }));
+  // `wash` and `rowWidth` are read here, not inside the helper: Reanimated runs a
+  // style again only for the shared values it sees in the style itself.
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: -leftToSlide(wash.value, rowWidth.value) }] }));
   // Undoes the slide, for what stays still inside it.
-  const still = useAnimatedStyle(() => ({ transform: [{ translateX: left() }] }));
+  const still = useAnimatedStyle(() => ({ transform: [{ translateX: leftToSlide(wash.value, rowWidth.value) }] }));
 
   const onRowLayout = useCallback((e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
