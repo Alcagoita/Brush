@@ -119,7 +119,7 @@ describe('syncTasksToWatch', () => {
   });
 
   it('sends the list as it was built', () => {
-    const list = [makeTask({ id: 't1', icon: 'cafe', places: ['A'], nearAt: 1 }), makeTask({ id: 't2' })];
+    const list = [makeTask({ id: 't1', icon: 'cafe', places: [{ name: 'A', distance: '40 m' }], near: true, nearAt: 1 }), makeTask({ id: 't2' })];
     syncTasksToWatch(list, 'one');
     expect(mockSyncTasks).toHaveBeenCalledTimes(1);
     expect(JSON.parse(mockSyncTasks.mock.calls[0][0])).toEqual(list);

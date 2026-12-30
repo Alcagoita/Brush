@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -48,6 +49,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +64,7 @@ import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.TimeTextDefaults
 import com.brush.wear.R
+import com.brush.wear.WatchPlace
 import com.brush.wear.WatchTask
 import kotlin.math.abs
 import androidx.compose.ui.graphics.drawscope.Stroke as StrokeStyle
@@ -73,7 +76,7 @@ private const val CHEVRON = "M9 5l7 7-7 7"
 /** [unit] is the screen's width in dp. Every measure of [layout] is a share of it. */
 @Composable
 internal fun BoxScope.TaskFace(
-    task: WatchTask, count: Int, index: Int, near: Boolean, away: Boolean, done: Boolean,
+    task: WatchTask, count: Int, index: Int, near: Boolean, close: Boolean, away: Boolean, done: Boolean,
     paint: () -> Float, slide: () -> Float, layout: Layout, unit: Float,
     onCircle: () -> Unit, onList: () -> Unit,
 ) {
@@ -81,7 +84,7 @@ internal fun BoxScope.TaskFace(
     fun Float.u() = (this * k).dp
     fun Float.t() = this * k
     var spot by remember(task.id, task.places) { mutableIntStateOf(0) }
-    val place = task.places.getOrNull(spot)?.takeIf { near }
+    val place = task.places.getOrNull(spot)?.takeIf { close }
 
     Canvas(Modifier.fillMaxSize()) {
         val px = size.width / layout.width
@@ -126,9 +129,7 @@ internal fun BoxScope.TaskFace(
         }
         Slot(
             layout.titleY.u(), layout.titleW.u(), layout.titleH.u(),
-            Modifier.clickable(remember { MutableInteractionSource() }, indication = null, onClick = onList)
-                // The count below already offers the list to the screen reader.
-                .clearAndSetSemantics { contentDescription = task.title },
+            Modifier.clearAndSetSemantics { contentDescription = task.title },
         ) {
             Title(task.title, layout.titleSize * k, layout.titleH * k)
         }
@@ -141,7 +142,7 @@ internal fun BoxScope.TaskFace(
             }
         } else if (place != null) {
             PlaceName(
-                place, more = task.places.size > 1, title = task.title, size = layout.subSize.t(),
+                place, near, more = task.places.size > 1, title = task.title, size = layout.subSize.t(),
                 hidden = { paint() > 0.02f },
                 modifier = Modifier.align(Alignment.TopCenter).offset(y = layout.subY.u())
                     .size(layout.subW.u(), 60f.u()),
@@ -200,10 +201,11 @@ private fun Title(title: String, size: Float, height: Float) {
 /** Where the task can be solved. A tap offers the next place, and comes back round to the first. */
 @Composable
 private fun PlaceName(
-    place: String, more: Boolean, title: String, size: Float, hidden: () -> Boolean,
+    place: WatchPlace, near: Boolean, more: Boolean, title: String, size: Float, hidden: () -> Boolean,
     modifier: Modifier, onAnother: () -> Unit,
 ) {
-    val another = stringResource(R.string.another_place, place, title)
+    val color = if (near) Palette.nearText else Palette.quiet
+    val another = stringResource(R.string.another_place, "${place.name}, ${place.distance}", title)
     val tap = if (!more) Modifier else Modifier
         .clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onAnother)
         .semantics { contentDescription = another; liveRegion = LiveRegionMode.Polite }
@@ -211,13 +213,19 @@ private fun PlaceName(
         modifier.graphicsLayer { alpha = if (hidden()) 0f else 1f }.then(tap),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(place, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis,
-            style = words(size, FontWeight.Medium, Palette.nearText))
+        PlaceWords(place, words(size, FontWeight.Medium, color, tabular = true))
         if (more) {
             Spacer(Modifier.width(4.dp))
-            LineIcon(CHEVRON, Palette.nearText, 13.dp, 1.8f)
+            LineIcon(CHEVRON, color, 13.dp, 1.8f)
         }
     }
+}
+
+/** "Pingo Doce · 240 m", as on the phone. A long name is cut, never the distance. */
+@Composable
+private fun RowScope.PlaceWords(place: WatchPlace, style: TextStyle) {
+    Text(place.name, Modifier.weight(1f, fill = false), maxLines = 1, overflow = TextOverflow.Ellipsis, style = style)
+    Text(" · ${place.distance}", maxLines = 1, softWrap = false, style = style)
 }
 
 /** An open ring to paint, or the dab of paint that was left in it. */
@@ -300,9 +308,11 @@ internal fun TaskList(
                     Column {
                         Text(task.title, maxLines = 2, overflow = TextOverflow.Ellipsis,
                             style = words(17 * k, FontWeight.SemiBold, Palette.text, 1.15f).copy(textAlign = TextAlign.Start))
-                        if (near) {
-                            Text(task.places.first(), maxLines = 1, overflow = TextOverflow.Ellipsis,
-                                style = words(13.5f * k, FontWeight.Medium, Palette.nearText).copy(textAlign = TextAlign.Start))
+                        if (task.isClose(now, phoneConnected)) {
+                            Row {
+                                PlaceWords(task.places.first(), words(13.5f * k, FontWeight.Medium,
+                                    if (near) Palette.nearText else Palette.quiet, tabular = true))
+                            }
                         }
                     }
                 }

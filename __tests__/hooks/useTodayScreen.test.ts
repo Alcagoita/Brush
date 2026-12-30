@@ -190,6 +190,7 @@ jest.mock('../../src/services/home', () => ({
 
 jest.mock('../../src/services/maps', () => ({
   getDistanceMeters: jest.fn().mockReturnValue(0),
+  formatDistance: (m: number) => `${m} m`,
 }));
 
 
@@ -713,7 +714,7 @@ describe('useTodayScreen — the phone\'s location goes off and comes back (KAN-
     expect(result.current.nearbyPlace).toEqual(SHOP);
     // The watch is told the same, and that it no longer holds (KAN-661).
     const toldWatch = () => (syncTasksToWatch as jest.Mock).mock.calls.at(-1)![0][0];
-    expect(toldWatch()).toMatchObject({ id: POI_TASK.id, places: ['Pharmacy'] });
+    expect(toldWatch()).toMatchObject({ id: POI_TASK.id, places: [{ name: 'Pharmacy', distance: '40 m' }] });
     const answerLate = mockRunProximitySearch.mock.calls.at(-1)![2] as (type: string, place: unknown, all: unknown) => void;
     mockStopTracking.mockClear();
 

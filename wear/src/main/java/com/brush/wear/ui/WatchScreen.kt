@@ -2,8 +2,9 @@
  * WatchScreen.kt — the watch companion (KAN-661).
  *
  * One task fills the face. What can be solved right now comes first, on amber,
- * with the place's name. Crown or a swipe up and down moves between tasks,
- * a swipe to the right paints the task away, and the count opens the full list.
+ * then what is close, both with the place and its distance. Crown or a swipe up
+ * and down moves between tasks, a swipe to the right paints the task away, and
+ * a swipe to the left or a tap on the count opens the full list.
  */
 
 package com.brush.wear.ui
@@ -207,6 +208,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
                 onPaint = { scope.launch { paint.snapTo(it) } },
                 onRelease = { far -> if (far) brush() else scope.launch { paint.animateTo(0f, tween(260)) } },
                 onTurn = ::go,
+                onList = { if (faces.painted == null) showList = true },
                 onLeave = onLeave,
             ),
     ) {
@@ -215,6 +217,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
             count = open.size,
             index = index,
             near = near,
+            close = task.isClose(faces.now, connected),
             away = !connected,
             done = painted != null,
             paint = { paint.value },
@@ -250,9 +253,9 @@ private fun Modifier.turning(onTurn: (Int) -> Unit): Modifier {
     }.focusRequester(focus).focusable()
 }
 
-private enum class Drag { NONE, PAINT, TURN, EDGE }
+private enum class Drag { NONE, PAINT, TURN, LIST, EDGE }
 
-/** Right paints, up and down moves between tasks, right from the left edge leaves. */
+/** Right paints, left opens the list, up and down moves between tasks, right from the left edge leaves. */
 @Composable
 private fun Modifier.painting(
     canPaint: Boolean,
@@ -260,6 +263,7 @@ private fun Modifier.painting(
     onPaint: (Float) -> Unit,
     onRelease: (Boolean) -> Unit,
     onTurn: (Int) -> Unit,
+    onList: () -> Unit,
     onLeave: () -> Unit,
 ): Modifier {
     val allowed by rememberUpdatedState(canPaint)
@@ -267,6 +271,7 @@ private fun Modifier.painting(
     val paint by rememberUpdatedState(onPaint)
     val release by rememberUpdatedState(onRelease)
     val turn by rememberUpdatedState(onTurn)
+    val list by rememberUpdatedState(onList)
     val leave by rememberUpdatedState(onLeave)
     return pointerInput(Unit) {
         awaitEachGesture {
@@ -285,7 +290,7 @@ private fun Modifier.painting(
                 if (drag == Drag.NONE && moved.getDistance() > viewConfiguration.touchSlop) {
                     drag = when {
                         abs(moved.y) > abs(moved.x) -> Drag.TURN
-                        moved.x < 0 -> Drag.NONE
+                        moved.x < 0 -> Drag.LIST
                         down.position.x < size.width * EDGE -> Drag.EDGE
                         allowed -> Drag.PAINT
                         else -> Drag.NONE
@@ -305,6 +310,7 @@ private fun Modifier.painting(
             }
             val across = (at.x - down.position.x) / size.width
             if (drag == Drag.PAINT) release(!cancelled && (across >= 0.5f || at.x > size.width * 0.85f))
+            if (drag == Drag.LIST && !cancelled && across < -0.25f) list()
             if (drag == Drag.EDGE && !cancelled && across > 0.25f) leave()
         }
     }

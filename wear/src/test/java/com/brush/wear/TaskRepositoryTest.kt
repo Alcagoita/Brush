@@ -200,9 +200,11 @@ class TaskRepositoryTest {
         assertNull(task.icon)
         assertTrue(task.places.isEmpty())
         repo.update(list.copy(json =
-            """[{"id":"t1","title":"Milk","icon":"supermarket","places":["Pingo Doce","Lidl"],"nearAt":7}]"""))
+            """[{"id":"t1","title":"Milk","icon":"supermarket","near":true,"nearAt":7,
+                "places":[{"name":"Pingo Doce","distance":"40 m"},{"name":"Lidl","distance":"240 m"}]}]"""))
         assertEquals("supermarket", task.icon)
-        assertEquals(listOf("Pingo Doce", "Lidl"), task.places)
+        assertEquals(listOf(WatchPlace("Pingo Doce", "40 m"), WatchPlace("Lidl", "240 m")), task.places)
+        assertTrue(task.near)
         assertEquals(7L, task.nearAt)
     }
 }

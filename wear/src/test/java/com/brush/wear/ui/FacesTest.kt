@@ -2,20 +2,31 @@ package com.brush.wear.ui
 
 import androidx.compose.runtime.mutableStateOf
 import com.brush.sync.WatchBrush
+import com.brush.wear.WatchPlace
 import com.brush.wear.WatchTask
 import org.junit.Assert.*
 import org.junit.Test
 
 class FacesTest {
     private val now = 1_000_000_000L
-    private fun task(id: String, near: Long? = null, done: Boolean = false) = WatchTask(
-        "one", "phone", id, id, done, places = if (near == null) emptyList() else listOf("Farmácia Sá"), nearAt = near ?: 0L,
+    private fun task(id: String, near: Long? = null, close: Long? = null, done: Boolean = false) = WatchTask(
+        "one", "phone", id, id, done, near = near != null, nearAt = near ?: close ?: 0L,
+        places = if (near == null && close == null) emptyList() else listOf(WatchPlace("Farmácia Sá", "40 m")),
     )
     private fun ids(tasks: List<WatchTask>, painted: String? = null, connected: Boolean = true) =
         openTasks(tasks, painted, now, connected).map { it.id }
 
     @Test fun `what is close by comes first and the rest keep the phone's order`() {
         assertEquals(listOf("c", "a", "b", "d"), ids(listOf(task("a"), task("b"), task("c", now), task("d"))))
+    }
+
+    @Test fun `what is close comes after what is here and before the rest`() {
+        val tasks = listOf(task("a"), task("b", close = now), task("c", now), task("d", close = now), task("e"))
+        assertEquals(listOf("c", "b", "d", "a", "e"), ids(tasks))
+        assertFalse(tasks[1].isNear(now, true))
+        assertTrue(tasks[1].isClose(now, true))
+        assertFalse(task("b", close = now - NEAR_FOR_MS).isClose(now, true))
+        assertEquals(listOf("a", "b", "c", "d", "e"), ids(tasks, connected = false))
     }
 
     @Test fun `nothing claims to be close once the news is old or the phone is away`() {

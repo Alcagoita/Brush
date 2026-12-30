@@ -14,6 +14,9 @@ data class PhoneList(val uid: String, val phone: String, val json: String) {
     }
 }
 
+/** A place and how far it is, written as the phone writes it. */
+data class WatchPlace(val name: String, val distance: String)
+
 data class WatchTask(
     val uid: String,
     val phone: String,
@@ -23,7 +26,9 @@ data class WatchTask(
     /** Which of the app's icons to draw, null for a task without a place. */
     val icon: String? = null,
     /** Places close by that fit it, nearest first, and when the phone found them. */
-    val places: List<String> = emptyList(),
+    val places: List<WatchPlace> = emptyList(),
+    /** The nearest one is at the user's feet, not just close. */
+    val near: Boolean = false,
     val nearAt: Long = 0L,
     val lastWatchBrushAt: Long = 0L,
 )
@@ -117,8 +122,11 @@ object TaskRepository {
                         done     = obj.optBoolean("done", false),
                         icon     = obj.optString("icon").ifBlank { null },
                         places   = obj.optJSONArray("places").let { names ->
-                            List(names?.length() ?: 0) { names!!.getString(it) }
+                            List(names?.length() ?: 0) { i ->
+                                names!!.getJSONObject(i).let { WatchPlace(it.getString("name"), it.getString("distance")) }
+                            }
                         },
+                        near     = obj.optBoolean("near", false),
                         nearAt   = obj.optLong("nearAt", 0L),
                         lastWatchBrushAt = obj.optLong("lastWatchBrushAt", 0L),
                     )

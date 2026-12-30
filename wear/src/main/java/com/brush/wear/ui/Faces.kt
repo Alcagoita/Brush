@@ -20,14 +20,22 @@ import kotlin.math.sin
 /** The phone only speaks up when the user moves, so an older "you are here" may be about another street. */
 internal const val NEAR_FOR_MS = 20 * 60_000L
 
-internal fun WatchTask.isNear(now: Long, phoneConnected: Boolean) =
+internal fun WatchTask.isClose(now: Long, phoneConnected: Boolean) =
     phoneConnected && places.isNotEmpty() && now - nearAt < NEAR_FOR_MS
 
-/** What is waiting, with what can be solved right now first. The one just painted stays until it leaves. */
+internal fun WatchTask.isNear(now: Long, phoneConnected: Boolean) = near && isClose(now, phoneConnected)
+
+/** What is waiting: what can be solved right now, then what is close, then the rest. The one just painted stays until it leaves. */
 internal fun openTasks(
     tasks: List<WatchTask>, paintedId: String?, now: Long, phoneConnected: Boolean,
 ): List<WatchTask> = tasks.filter { !it.done || it.id == paintedId }
-    .sortedBy { !it.isNear(now, phoneConnected) }
+    .sortedBy {
+        when {
+            it.isNear(now, phoneConnected) -> 0
+            it.isClose(now, phoneConnected) -> 1
+            else -> 2
+        }
+    }
 
 /** The task to show once the one at [index] is gone: the next one, or the last. */
 internal fun afterLeaving(open: List<WatchTask>, index: Int): String? =
@@ -126,12 +134,12 @@ internal data class Layout(
 
 private val SMALL = Layout(
     width = 384f, clockY = 16f, clockSize = 22f, noticeY = 43f, noticeW = 240f, noticeH = 61f, iconY = 58f, iconSize = 44f,
-    titleY = 104f, titleH = 114f, titleW = 296f, titleSize = 34f, subY = 218f, subW = 270f, subSize = 25f,
+    titleY = 104f, titleH = 114f, titleW = 296f, titleSize = 34f, subY = 218f, subW = 334f, subSize = 25f,
     circleY = 262f, waitingY = 328f, waitingW = 200f, waitingSize = 23f,
 )
 private val LARGE = Layout(
     width = 450f, clockY = 20f, clockSize = 24f, noticeY = 56f, noticeW = 290f, noticeH = 66f, iconY = 66f, iconSize = 52f,
-    titleY = 122f, titleH = 134f, titleW = 344f, titleSize = 40f, subY = 256f, subW = 310f, subSize = 27f,
+    titleY = 122f, titleH = 134f, titleW = 344f, titleSize = 40f, subY = 256f, subW = 390f, subSize = 27f,
     circleY = 310f, waitingY = 384f, waitingW = 240f, waitingSize = 25f,
 )
 

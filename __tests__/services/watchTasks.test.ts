@@ -26,12 +26,16 @@ it('keeps the watch receipt, so a phone undo reaches the watch', () => {
   expect(watchTasks([task('a', { lastWatchBrushAt: 123 })], near())[0].lastWatchBrushAt).toBe(123);
 });
 
-it('puts what can be solved now first, nearest first, and leaves the rest in order', () => {
+it('puts the nearest first, with distances, and leaves the rest in order', () => {
   const tasks = [task('call'), task('pill', { poi: 'pharmacy' }), task('gym', { poi: 'gym' }), task('milk', { poi: 'supermarket' })];
   const sent = watchTasks(tasks, near({ ...pharmacy, supermarket: [place('Pingo Doce', 20)], gym: [place('Solinca', 250)] }));
-  expect(sent.map(t => t.id)).toEqual(['milk', 'pill', 'call', 'gym']);
-  expect(sent[1]).toMatchObject({ icon: 'pharmacy', places: ['Farmácia Sá', 'Farmácia Central'], nearAt: 42 });
-  // Close, but not at the user's feet: no claim.
+  expect(sent.map(t => t.id)).toEqual(['milk', 'pill', 'gym', 'call']);
+  expect(sent[1]).toMatchObject({
+    icon: 'pharmacy', near: true, nearAt: 42,
+    places: [{ name: 'Farmácia Sá', distance: '40 m' }, { name: 'Farmácia Central', distance: '300 m' }],
+  });
+  // Close, but not at the user's feet: the phone's "also close".
+  expect(sent[2]).toMatchObject({ near: false, places: [{ name: 'Solinca', distance: '250 m' }] });
   expect(sent[3].places).toBeUndefined();
 });
 
@@ -48,13 +52,13 @@ it('never sends a place borrowed from Google', () => {
   const borrowed = place('Farmácia G', 10, { placeId: 'google:abc' });
   const pill = [task('pill', { poi: 'pharmacy' })];
   expect(watchTasks(pill, near({ pharmacy: [borrowed] }))[0].places).toBeUndefined();
-  expect(watchTasks(pill, near({ pharmacy: [borrowed, ...pharmacy.pharmacy] }))[0].places)
+  expect(watchTasks(pill, near({ pharmacy: [borrowed, ...pharmacy.pharmacy] }))[0].places?.map(p => p.name))
     .toEqual(['Farmácia Sá', 'Farmácia Central']);
 });
 
 it('names each place once and stops at five', () => {
   const atms = ['A', 'A', 'B', 'C', 'D', 'E', 'F'].map((name, i) => place(name, 10 + i));
-  expect(watchTasks([task('cash', { poi: 'atm' })], near({ atm: atms }))[0].places).toEqual(['A', 'B', 'C', 'D', 'E']);
+  expect(watchTasks([task('cash', { poi: 'atm' })], near({ atm: atms }))[0].places?.map(p => p.name)).toEqual(['A', 'B', 'C', 'D', 'E']);
 });
 
 it('resolves a borrowed icon the way the phone does', () => {
