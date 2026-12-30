@@ -34,9 +34,9 @@ import Svg, { Line, Path } from 'react-native-svg';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChevronRightIcon, PoiIcon } from '../components/AppIcon';
 import BrushCircle from '../components/BrushCircle';
-import BrushStroke from '../components/BrushStroke';
 import BrushWash from '../components/BrushWash';
 import PoiChip from '../components/PoiChip';
+import TitleBristles from '../components/TitleBristles';
 import { COPY } from '../constants/copy';
 import { useBrushPaint } from '../hooks/useBrushPaint';
 import { reportHandledError } from '../services/crashlytics';
@@ -211,7 +211,7 @@ function PracticeRow({ poi, canBrush, brushed, onBrush, showFinger }: {
 
   return (
     <View style={[styles.row, { borderColor: palette.line }]} onLayout={onLayout}>
-      {paint.painting && <BrushWash id="practice" style={paint.washStyle} />}
+      {paint.painting && <BrushWash {...paint.painting} styles={paint.washStyles} />}
       <Pressable
         testID="practice-circle"
         onPress={onBrush}
@@ -227,16 +227,16 @@ function PracticeRow({ poi, canBrush, brushed, onBrush, showFinger }: {
       <GestureDetector gesture={paint.swipe}>
         <View style={styles.rowBody} onLayout={paint.onBodyLayout}>
           <View style={styles.rowTitle}>
+            {(brushed || paint.painting) && (
+              <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, paint.strokeStyle]}>
+                <TitleBristles {...paint.titleSize} />
+              </Animated.View>
+            )}
             <Text
               style={[styles.rowTitleText, { color: brushed ? palette.muted : palette.text }]}
               onLayout={paint.onTitleLayout}>
               {task}
             </Text>
-            {(brushed || paint.painting) && (
-              <Animated.View pointerEvents="none" style={[styles.stroke, paint.strokeStyle]}>
-                <BrushStroke width={paint.titleDisplayWidth} color={palette.accent} />
-              </Animated.View>
-            )}
           </View>
           <View style={styles.rowChip}><PoiChip poi={poi} /></View>
         </View>
@@ -491,7 +491,6 @@ const styles = StyleSheet.create({
   rowTitle: { alignSelf: 'flex-start' },
   rowTitleText: { fontSize: 15, lineHeight: 20, fontFamily: 'Geist-Regular' },
   rowChip: { alignSelf: 'flex-start' },
-  stroke: { position: 'absolute', top: 0, left: 0, right: 0 },
   finger: {
     position:     'absolute',
     left:         FINGER_LEFT,

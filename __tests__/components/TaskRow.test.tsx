@@ -6,9 +6,9 @@
  *   - Custom category ID resolved from customCategories prop
  *   - Fallback 'Other' chip shown for orphaned/unknown category IDs
  *   - Built-in categories still work when customCategories prop is provided
- *   - No textDecorationLine strikethrough (replaced by BrushStroke in KAN-109)
- *   - BrushStroke rendered with measured width after onLayout fires
- *   - BrushStroke absent for undone tasks even after layout fires
+ *   - No textDecorationLine strikethrough (replaced by paint in KAN-109)
+ *   - TitleBristles rendered with measured width after onLayout fires
+ *   - TitleBristles absent for undone tasks even after layout fires
  *   - strokeScale initialised to 1 for already-done tasks (no animation on mount)
  *   - onToggle callback fired on press
  */
@@ -52,16 +52,16 @@ jest.mock('../../src/components/BrushCircle', () => {
   return { __esModule: true, default: ({ done }: { done: boolean }) => <View testID={done ? 'circle-done' : 'circle-open'} /> };
 });
 
-// BrushStroke is mocked with a testID so tests can assert presence/absence
-// and verify the width prop received. The real SVG component cannot render
+// TitleBristles is mocked with a testID so tests can assert presence/absence
+// and verify the size received. The real SVG component cannot render
 // in the Jest/JSDOM environment.
-jest.mock('../../src/components/BrushStroke', () => {
+jest.mock('../../src/components/TitleBristles', () => {
   const React = require('react');
   const { View } = require('react-native');
   return {
     __esModule: true,
-    default: ({ width, color: _color }: { width: number; color: string }) =>
-      width > 0 ? <View testID="brush-stroke" accessibilityLabel={`stroke-${width}`} /> : null,
+    default: ({ width, height }: { width: number; height: number }) =>
+      width > 0 ? <View testID="brush-stroke" accessibilityLabel={`stroke-${width}x${height}`} /> : null,
   };
 });
 
@@ -248,7 +248,7 @@ describe('TaskRow — done state (KAN-109: brushstroke replaces strikethrough)',
     expect(hasTextDecoration).toBe(false);
   });
 
-  it('renders BrushStroke after onLayout fires on a done task', () => {
+  it('renders TitleBristles after onLayout fires on a done task', () => {
     render(<TaskRow task={{ ...BASE_TASK, done: true }} onToggle={onToggle} />);
 
     // No stroke visible yet — width not measured
@@ -258,17 +258,17 @@ describe('TaskRow — done state (KAN-109: brushstroke replaces strikethrough)',
     const title = screen.getByText('Buy groceries');
     fireEvent(title, 'layout', { nativeEvent: { layout: { width: 180, height: 20 } } });
 
-    // BrushStroke should now be present with the measured width
+    // TitleBristles should now be present with the measured width
     expect(screen.getByTestId('brush-stroke')).toBeTruthy();
-    expect(screen.getByLabelText('stroke-180')).toBeTruthy();
+    expect(screen.getByLabelText('stroke-180x20')).toBeTruthy();
   });
 
-  it('does not render BrushStroke for an undone task even after layout fires', () => {
+  it('does not render TitleBristles for an undone task even after layout fires', () => {
     render(<TaskRow task={BASE_TASK} onToggle={onToggle} />);
     const title = screen.getByText('Buy groceries');
     fireEvent(title, 'layout', { nativeEvent: { layout: { width: 180, height: 20 } } });
 
-    // Width is measured but task is not done — BrushStroke should have width=0 and return null
+    // Width is measured but task is not done — TitleBristles should have width=0 and return null
     expect(screen.queryByTestId('brush-stroke')).toBeNull();
   });
 

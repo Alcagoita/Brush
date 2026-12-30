@@ -20,8 +20,8 @@ import { useTheme } from '../theme';
 import { categories, fallbackCategoryColor } from '../theme/tokens';
 import PoiChip from './PoiChip';
 import BrushCircle from './BrushCircle';
-import BrushStroke from './BrushStroke';
 import BrushWash from './BrushWash';
+import TitleBristles from './TitleBristles';
 import { useBrushPaint } from '../hooks/useBrushPaint';
 import { CakeIcon, SendIcon, SuitcaseIcon, UsersIcon } from './AppIcon';
 import PlacePill from './PlacePill';
@@ -193,7 +193,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
       onLayout={paint.onRowLayout}>
 
       {/* First, so it lies behind the text (KAN-134, KAN-640) */}
-      {paint.painting && <BrushWash id={task.id} style={paint.washStyle} />}
+      {paint.painting && <BrushWash {...paint.painting} styles={paint.washStyles} />}
 
       {/* ── Checkbox — toggles done ── */}
       <Pressable
@@ -217,24 +217,23 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
           accessibilityLabel={bodyAccessibilityLabel}>
 
           <View style={styles.content}>
-            {/* Title + brushstroke overlay */}
+            {/* The title, on the paint that stays */}
             <View style={styles.titleWrapper}>
+              {/* Mounted only when done or being painted, so un-completing
+                  takes it away at once (no fade-out animation needed per spec). */}
+              {(task.done || paint.painting) && !DEBUG_TASKROW_LIGHT && (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[styles.titlePaint, paint.strokeStyle]}>
+                  <TitleBristles {...paint.titleSize} />
+                </Animated.View>
+              )}
               <Text
                 style={[styles.title, { color: task.done ? palette.muted : palette.text }]}
                 numberOfLines={2}
                 onLayout={paint.onTitleLayout}>
                 {task.title}
               </Text>
-              {/* Animated brushstroke — replaces text-decoration: line-through.
-                  Mounted only when done or under a swipe, so un-completing causes
-                  an instant unmount (no fade-out animation needed per spec). */}
-              {(task.done || paint.painting) && !DEBUG_TASKROW_LIGHT && (
-                <Animated.View
-                  pointerEvents="none"
-                  style={[styles.strokeOverlay, paint.strokeStyle]}>
-                  <BrushStroke width={paint.titleDisplayWidth} color={palette.accent} />
-                </Animated.View>
-              )}
             </View>
 
             <View style={styles.chips}>
@@ -343,14 +342,8 @@ const styles = StyleSheet.create({
     position:  'relative',
     alignSelf: 'flex-start',
   },
-  strokeOverlay: {
-    position: 'absolute',
-    top:      0,
-    left:     0,
-    right:    0,
-    // No overflow: 'hidden' — on Android it clips incorrectly when combined
-    // with scaleX/translateX transforms.
-  },
+  // absoluteFill, never clipped: the bristles reach a little past the title.
+  titlePaint: StyleSheet.absoluteFill,
   title: {
     fontSize:   15,
     fontFamily: 'Geist-Regular',

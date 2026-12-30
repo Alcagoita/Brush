@@ -25,7 +25,7 @@ jest.mock('../../src/theme', () => ({
   useTheme: () => ({ palette: jest.requireActual('../../src/theme/tokens').lightPalette, language: 'en' }),
 }));
 jest.mock('../../src/components/AppIcon', () => ({ PoiIcon: () => null, ChevronRightIcon: () => null }));
-jest.mock('../../src/components/BrushStroke', () => () => null);
+jest.mock('../../src/components/TitleBristles', () => () => null);
 jest.mock('../../src/components/BrushWash', () => () => null);
 
 const mockAddTask = jest.fn();

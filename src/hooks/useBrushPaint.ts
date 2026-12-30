@@ -1,8 +1,8 @@
 /**
  * useBrushPaint — KAN-640
  *
- * The paint of one row: the stroke over its title (KAN-109), the wash across it
- * (KAN-134), and the swipe that draws both under the finger. The row says
+ * The paint of one row: the wash across it (KAN-134), which the swipe draws under
+ * the finger, and the small stroke it leaves behind the title. The row says
  * whether it is done; this hook only moves and fades (never layout, KAN-157),
  * and the swipe runs on the UI thread, so a drag re-renders nothing per frame.
  *
@@ -15,12 +15,18 @@ import { AccessibilityInfo, type LayoutChangeEvent } from 'react-native';
 import { Gesture } from 'react-native-gesture-handler';
 import {
   Easing,
+  Extrapolation,
   interpolate,
   runOnJS,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withTiming,
 } from 'react-native-reanimated';
+import { ROW_OVERRUN } from '../utils/bristles';
+
+interface Size { width: number; height: number }
+const NOTHING: Size = { width: 0, height: 0 };
 
 /** How far across the row, as a part of its width, a swipe must go to brush. */
 export const BRUSH_SWIPE_PART = 0.4;
@@ -29,10 +35,9 @@ export const BRUSH_SWIPE_PART = 0.4;
 const SIDEWAYS_START = 16;
 const SCROLL_START = 10;
 
-/** `wash` from 0 to here is the paint crossing the row; from here to 1 it fades. */
+/** `wash` from 0 to here is the paint crossing the row; from here to 1 it fades into the title's stroke. */
 const WASH_ACROSS = 0.58;
 const WASH_MS = 660;
-const STROKE_MS = 380;
 const PUT_BACK_MS = 220;
 
 interface BrushPaintOptions {
@@ -46,11 +51,11 @@ interface BrushPaintOptions {
 }
 
 export function useBrushPaint({ done, enabled = true, onSwiped, testID }: BrushPaintOptions) {
-  /** The wash is on the row: a swipe under way, or the paint finishing. */
-  const [painting, setPainting] = useState(false);
-  // State for BrushStroke's SVG width, shared value for the worklets.
-  const [titleDisplayWidth, setTitleDisplayWidth] = useState(0);
-  const titleWidth = useSharedValue(0);
+  /** The row's size while the wash is on it (a swipe under way, or the paint finishing), or null. */
+  const [painting, setPainting] = useState<Size | null>(null);
+  const [titleSize, setTitleSize] = useState(NOTHING);
+  // Read only when a paint starts, so measuring a row doesn't render it again.
+  const rowSize = useRef(NOTHING);
   const rowWidth = useSharedValue(0);
   /** Where the swiped part starts inside the row (the circle comes first). */
   const bodyLeft = useSharedValue(0);
@@ -67,10 +72,13 @@ export function useBrushPaint({ done, enabled = true, onSwiped, testID }: BrushP
   /** The paint came to rest: leave only what the row's own state calls for. */
   const settle = useCallback(() => {
     swipedRef.current = false;
-    setPainting(false);
+    setPainting(null);
     stroke.value = doneRef.current ? 1 : 0;
     wash.value = 0;
   }, [stroke, wash]);
+
+  const start = useCallback(() => setPainting(rowSize.current), []);
+  const putBack = useCallback(() => setPainting(null), []);
 
   useEffect(() => {
     const was = doneRef.current;
@@ -83,12 +91,13 @@ export function useBrushPaint({ done, enabled = true, onSwiped, testID }: BrushP
     }
     // Swiped: the paint is already going on from the finger.
     if (swipedRef.current) { return; }
-    stroke.value = withTiming(1, { duration: STROKE_MS, easing: Easing.bezier(0.25, 0.1, 0.25, 1) });
+    // The title's stroke comes as the wash goes, or at once with reduced motion.
+    stroke.value = withDelay(WASH_MS * WASH_ACROSS, withTiming(1, { duration: WASH_MS * (1 - WASH_ACROSS) }));
     // Undone before the answer below came: it belongs to a brush that is gone.
     let gone = false;
     const sweep = () => {
       if (gone) { return; }
-      setPainting(true);
+      start();
       wash.value = 0;
       wash.value = withTiming(1, { duration: WASH_MS, easing: Easing.bezier(0.4, 0, 0.2, 1) }, finished => {
         if (finished) { runOnJS(settle)(); }
@@ -99,7 +108,7 @@ export function useBrushPaint({ done, enabled = true, onSwiped, testID }: BrushP
       // Without an answer, the paint plays.
       .catch(sweep);
     return () => { gone = true; };
-  }, [done, settle, stroke, wash]);
+  }, [done, settle, start, stroke, wash]);
 
   const swiped = useCallback(() => {
     if (swipedRef.current || doneRef.current) { return; }
@@ -116,11 +125,10 @@ export function useBrushPaint({ done, enabled = true, onSwiped, testID }: BrushP
       .failOffsetX(-SCROLL_START)
       .failOffsetY([-SCROLL_START, SCROLL_START])
       .onBegin(e => { touchStart.value = e.x; })
-      .onStart(() => { runOnJS(setPainting)(true); })
+      .onStart(() => { runOnJS(start)(); })
       .onUpdate(e => {
-        const part = (x: number, width: number) => (width > 0 ? Math.max(0, Math.min(1, x / width)) : 0);
-        wash.value = part(bodyLeft.value + e.x, rowWidth.value) * WASH_ACROSS;
-        stroke.value = part(e.x, titleWidth.value);
+        const part = rowWidth.value > 0 ? (bodyLeft.value + e.x) / rowWidth.value : 0;
+        wash.value = Math.max(0, Math.min(1, part)) * WASH_ACROSS;
       })
       // Also called, with success false, when the system takes the touch away.
       .onEnd((e, success) => {
@@ -129,44 +137,49 @@ export function useBrushPaint({ done, enabled = true, onSwiped, testID }: BrushP
         if (success && farEnough) {
           runOnJS(swiped)();
           // On from the finger, never from the start again.
-          stroke.value = withTiming(1, { duration: STROKE_MS * (1 - stroke.value), easing });
           wash.value = withTiming(1, { duration: WASH_MS * (1 - wash.value), easing }, finished => {
             if (finished) { runOnJS(settle)(); }
           });
         } else {
-          stroke.value = withTiming(0, { duration: PUT_BACK_MS, easing });
           wash.value = withTiming(0, { duration: PUT_BACK_MS, easing }, finished => {
             // The paint is back at 0 already. Writing it again from JavaScript
             // could wipe a new swipe that has just begun.
-            if (finished) { runOnJS(setPainting)(false); }
+            if (finished) { runOnJS(putBack)(); }
           });
         }
       });
     return testID ? pan.withTestId(testID) : pan;
-  }, [done, enabled, testID, settle, swiped, stroke, wash, touchStart, rowWidth, titleWidth, bodyLeft]);
+  }, [done, enabled, testID, settle, start, putBack, swiped, wash, touchStart, rowWidth, bodyLeft]);
 
-  // Stands in for transformOrigin 'left center': RN scales from the centre.
-  // Android: scaleX 0 at mount zeroes the GPU layer and can stop repaints, so
-  // the empty stroke is also transparent.
   const strokeStyle = useAnimatedStyle(() => ({
-    opacity: Math.min(1, stroke.value * 6),
-    transform: [
-      { translateX: -(titleWidth.value / 2) * (1 - stroke.value) },
-      { scaleX: stroke.value },
-    ],
+    opacity: Math.max(stroke.value, interpolate(wash.value, [WASH_ACROSS, 1], [0, 1], Extrapolation.CLAMP)),
   }));
 
-  const washStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(wash.value, [0, 0.01, WASH_ACROSS, 1], [0, 0.9, 0.9, 0]),
-    transform: [{ translateX: (interpolate(wash.value, [0, WASH_ACROSS, 1], [0, 1, 1]) - 1) * rowWidth.value }],
+  const fade = useAnimatedStyle(() => ({
+    opacity: interpolate(wash.value, [0, 0.01, WASH_ACROSS, 1], [0, 1, 1, 0]),
   }));
+  /** How far the paint still has to slide, in dp: 0 once it is across the row. */
+  const left = () => {
+    'worklet';
+    return (1 - Math.min(1, wash.value / WASH_ACROSS)) * (rowWidth.value + ROW_OVERRUN);
+  };
+  const slide = useAnimatedStyle(() => ({ transform: [{ translateX: -left() }] }));
+  // Undoes the slide, for what stays still inside it.
+  const still = useAnimatedStyle(() => ({ transform: [{ translateX: left() }] }));
 
-  const onRowLayout = useCallback((e: LayoutChangeEvent) => { rowWidth.value = e.nativeEvent.layout.width; }, [rowWidth]);
+  const onRowLayout = useCallback((e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    rowWidth.value = width;
+    rowSize.current = { width, height };
+  }, [rowWidth]);
   const onBodyLayout = useCallback((e: LayoutChangeEvent) => { bodyLeft.value = e.nativeEvent.layout.x; }, [bodyLeft]);
   const onTitleLayout = useCallback((e: LayoutChangeEvent) => {
-    titleWidth.value = e.nativeEvent.layout.width;
-    setTitleDisplayWidth(e.nativeEvent.layout.width);
-  }, [titleWidth]);
+    const { width, height } = e.nativeEvent.layout;
+    setTitleSize(size => (size.width === width && size.height === height ? size : { width, height }));
+  }, []);
 
-  return { swipe, painting, titleDisplayWidth, strokeStyle, washStyle, onRowLayout, onBodyLayout, onTitleLayout };
+  return {
+    swipe, painting, titleSize, strokeStyle, washStyles: { fade, slide, still },
+    onRowLayout, onBodyLayout, onTitleLayout,
+  };
 }

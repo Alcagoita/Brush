@@ -1,8 +1,8 @@
 /**
  * BrushStroke — KAN-109
  *
- * An organic filled SVG brushstroke that overlays a completed task title,
- * replacing the standard CSS line-through.
+ * An organic filled SVG brushstroke: the dab across a brushed task's circle
+ * (BrushCircle). Titles have TitleBristles since KAN-703.
  *
  * Shape anatomy (viewBox 0 0 260 16):
  *   - Main body: filled closed bezier path, slightly arced upward in the centre
@@ -11,7 +11,7 @@
  *   - Colour: tokens.accent; fillOpacity 0.42 so the title stays readable
  *
  * Usage:
- *   <BrushStroke width={titleWidth} color={palette.accent} />
+ *   <BrushStroke width={28} height={16} opacity={0.95} color={palette.accent} />
  *   Render inside a View that has position: 'relative'; add pointerEvents="none".
  */
 
