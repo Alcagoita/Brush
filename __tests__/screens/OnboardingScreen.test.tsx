@@ -99,25 +99,65 @@ afterEach(() => {
 });
 
 describe('OnboardingScreen — the way through', () => {
-  it('consumes Android Back throughout onboarding and releases it on unmount', async () => {
-    const remove = jest.fn();
-    const listen = jest.spyOn(BackHandler, 'addEventListener').mockReturnValue({ remove });
-    try {
+  describe('Android Back', () => {
+    let back: (() => boolean | null | undefined) | undefined;
+
+    beforeEach(() => {
+      jest.spyOn(BackHandler, 'addEventListener').mockImplementation((event, handler) => {
+        expect(event).toBe('hardwareBackPress');
+        back = handler;
+        return { remove: () => { back = undefined; } };
+      });
+    });
+
+    afterEach(() => {
+      jest.mocked(BackHandler.addEventListener).mockRestore();
+    });
+
+    function pressBack() {
+      act(() => { expect(back?.()).toBe(true); });
+    }
+
+    it('leaves the first screen to Android and goes back one screen at a time', async () => {
       await open();
-      expect(listen).toHaveBeenCalledWith('hardwareBackPress', expect.any(Function));
-      const back = listen.mock.calls[0][1];
-      expect(back()).toBe(true);
+      expect(back).toBeUndefined();
       fireEvent.press(screen.getByText(C().letsBegin));
-      expect(back()).toBe(true);
+      fireEvent.press(screen.getByText(C().picks.atm.task));
+      fireEvent.press(screen.getByText(C().walk));
+      walkEnds();
+      fireEvent.press(screen.getByTestId('practice-circle'));
+      wait(1300);
+      expect(screen.getByText(C().doneTitle)).toBeTruthy();
+
+      pressBack();
+      expect(screen.getByText(C().picks.atm.near)).toBeTruthy();
+      expect(screen.getByTestId('practice-circle')).toBeEnabled();
+      pressBack();
+      expect(screen.getByText('600 m')).toBeTruthy();
+      pressBack();
       expect(screen.getByText(C().pickTitle)).toBeTruthy();
+      pressBack();
+      expect(screen.getByText(C().letsBegin)).toBeTruthy();
+      expect(back).toBeUndefined();
       expect(onComplete).not.toHaveBeenCalled();
       expect(mockUpsertUser).not.toHaveBeenCalled();
-      expect(remove).not.toHaveBeenCalled();
+    });
+
+    it('cancels pending transitions and releases Back when onboarding closes', async () => {
+      await toNear();
+      fireEvent.press(screen.getByTestId('practice-circle'));
+      pressBack();
+      wait(1500);
+      fireEvent.press(screen.getByText(C().walk));
+      wait(170);
+      pressBack();
+      walkEnds();
+      expect(screen.getByText(C().pickTitle)).toBeTruthy();
+      fireEvent.press(screen.getByText(C().picks.cafe.task));
+      expect(screen.getByText('600 m')).toBeTruthy();
       screen.unmount();
-      expect(remove).toHaveBeenCalledTimes(1);
-    } finally {
-      listen.mockRestore();
-    }
+      expect(back).toBeUndefined();
+    });
   });
 
   it('starts with what the app does, and that nothing is saved', async () => {

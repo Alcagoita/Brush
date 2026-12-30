@@ -50,6 +50,13 @@ import { radius, spacing } from '../theme/tokens';
 type Stage = 'welcome' | 'pick' | 'waiting' | 'near' | 'done';
 type Pick = keyof typeof COPY.onboarding.picks;
 
+const PREVIOUS_STAGE = {
+  pick: 'welcome',
+  waiting: 'pick',
+  near: 'waiting',
+  done: 'near',
+} as const;
+
 const PICKS: Pick[] = ['supermarket', 'atm', 'pharmacy', 'cafe'];
 
 /** The walk: 600 m to 40 m, a step at a time, while the dot crosses. */
@@ -273,11 +280,19 @@ export default function OnboardingScreen({ uid, onComplete }: Props) {
   const [brushed, setBrushed] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
 
-  // Onboarding sits outside the navigator, so unhandled Back would exit the app.
   useEffect(() => {
-    const sub = BackHandler.addEventListener('hardwareBackPress', () => true);
+    // Leave Back to Android when there is no previous screen.
+    if (stage === 'welcome') { return; }
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      // Cancel pending walk and paint transitions and let the user replay them.
+      setWalking(false);
+      setMetres(FAR_M);
+      setBrushed(false);
+      setStage(PREVIOUS_STAGE[stage]);
+      return true;
+    });
     return () => sub.remove();
-  }, []);
+  }, [stage]);
 
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled()
