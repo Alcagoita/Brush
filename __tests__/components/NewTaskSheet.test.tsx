@@ -591,6 +591,18 @@ describe('KAN-249 suggested POI states', () => {
 });
 
 describe('addTask submission', () => {
+  it('closing a complete draft without pressing Add it creates no task', async () => {
+    const onTaskAdded = jest.fn();
+    renderSheet({ onTaskAdded });
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Pick up prescription');
+    fireEvent.press(screen.getByLabelText('Pharmacy'));
+    await act(async () => { fireEvent.press(screen.getByLabelText(COPY.newTaskSheet2.closeA11y)); });
+
+    expect(DEFAULT_PROPS.onClose).toHaveBeenCalledTimes(1);
+    expect(mockAddTask).not.toHaveBeenCalled();
+    expect(onTaskAdded).not.toHaveBeenCalled();
+  });
+
   it('saves without a category, which nobody chose (KAN-705)', async () => {
     renderSheet();
 

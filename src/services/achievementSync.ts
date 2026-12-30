@@ -45,11 +45,6 @@ function saveShown(uid: string, shown: Shown): void {
 
 /** Says what the user did, not only the achievement's name (KAN-684, owner). */
 async function show(achievementId: string, label: string, line: string): Promise<void> {
-  await notifee.createChannel({
-    id:         CHANNEL_ID,
-    name:       COPY.achievements.screenTitle,
-    importance: AndroidImportance.HIGH,
-  });
   const body = COPY.achievements.newNotificationBody(label, line);
   await notifee.displayNotification({
     id:    `achievement_${achievementId}`,
@@ -82,8 +77,16 @@ async function run(uid: string): Promise<void> {
   const { authorizationStatus } = await notifee.getNotificationSettings();
   if (authorizationStatus === AuthorizationStatus.DENIED) { return; }
 
-  for (const { type, label, line, times } of earned) {
-    if (times <= (shown[type] ?? 0)) { continue; }
+  const pending = earned.filter(({ type, times }) => times > (shown[type] ?? 0));
+  if (!pending.length || !isSignedIn(uid)) { return; }
+  await notifee.createChannel({
+    id:         CHANNEL_ID,
+    name:       COPY.achievements.screenTitle,
+    importance: AndroidImportance.HIGH,
+  });
+
+  // The account can change while Android opens the channel, or between notices.
+  for (const { type, label, line, times } of pending) {
     if (!isSignedIn(uid)) { return; }
     await show(type, label, line);
     // Saved only once shown, so a failure is tried again next time.

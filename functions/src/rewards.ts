@@ -52,7 +52,6 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 /** Enough to find three within an hour when brushes arrive late and out of order. */
 const STROKES_KEPT = 10;
-const ONBOARDING_BONUS_POINTS = 10;
 /** Longer than any kind of place the app has. */
 const POI_ID_MAX = 64;
 
@@ -86,10 +85,6 @@ function taskRef(db: admin.firestore.Firestore, uid: string, taskId: string) {
 
 function rewardClaimRef(db: admin.firestore.Firestore, uid: string, claimId: string) {
   return userRef(db, uid).collection('rewardClaims').doc(claimId);
-}
-
-function pointsHistoryRef(db: admin.firestore.Firestore, uid: string, entryId: string) {
-  return userRef(db, uid).collection('pointsHistory').doc(entryId);
 }
 
 function getEarnCount(map: AchievementsMap, id: AchievementType): number {
@@ -255,34 +250,6 @@ export async function runTaskCompletionRewards(
   });
 }
 
-async function awardOnboardingBonusInternal(
-  uid: string,
-  taskId: string,
-  db: admin.firestore.Firestore = admin.firestore(),
-): Promise<void> {
-  await db.runTransaction(async tx => {
-    const histRef = pointsHistoryRef(db, uid, `onboarding_${uid}`);
-    const taskDocRef = taskRef(db, uid, taskId);
-    const [histSnap, taskSnap] = await Promise.all([tx.get(histRef), tx.get(taskDocRef)]);
-    if (histSnap.exists) { return; }
-    if (!taskSnap.exists) {
-      throw new HttpsError('not-found', 'Task not found.');
-    }
-    const task = taskSnap.data() as TaskDoc;
-
-    tx.set(histRef, {
-      taskId,
-      taskTitle: task.title,
-      awardedAt: FieldValue.serverTimestamp(),
-      points: ONBOARDING_BONUS_POINTS,
-      reason: 'onboarding_bonus',
-    });
-    tx.update(userRef(db, uid), {
-      totalPoints: FieldValue.increment(ONBOARDING_BONUS_POINTS),
-    });
-  });
-}
-
 /**
  * One more step towards an achievement, given once when the steps reach its
  * target (most need one), inside a transaction that already read the user.
@@ -361,6 +328,7 @@ export const onTaskBrushedRewards = onDocumentWritten(
   },
 );
 
+// Older clients still call this endpoint. Acknowledge them without rewarding practice.
 export const awardOnboardingBonus = onCall(
   {
     enforceAppCheck: ENFORCE_APP_CHECK,
@@ -377,7 +345,6 @@ export const awardOnboardingBonus = onCall(
       throw new HttpsError('invalid-argument', 'taskId is required.');
     }
 
-    await awardOnboardingBonusInternal(request.auth.uid, taskId);
     return { ok: true };
   },
 );
@@ -386,8 +353,14 @@ export const awardOnboardingBonus = onCall(
 export const onTaskCreatedRewards = onDocumentCreated(
   { document: 'users/{uid}/tasks/{taskId}', retry: true },
   async (event) => {
-    const uid = event.params.uid;
-    await awardSingleAchievement(uid, 'first_task');
+    // Use the server's creation snapshot. A retry may arrive after a brush or deletion.
+    const task = event.data?.data() as TaskDoc | undefined;
+    if (!task || task.kind === 'birthday' || task.kind === 'keepsake'
+      || typeof task.title !== 'string' || !task.title.trim()
+      || typeof task.done !== 'boolean' || typeof task.createdAt?.toMillis !== 'function') {
+      return;
+    }
+    await awardSingleAchievement(event.params.uid, 'first_task');
   },
 );
 
