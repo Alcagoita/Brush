@@ -46,14 +46,11 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
 import androidx.wear.compose.foundation.lazy.items
 import androidx.wear.compose.foundation.lazy.rememberScalingLazyListState
@@ -181,14 +178,6 @@ private fun BoxScope.Slot(
     y: Dp, width: Dp, height: Dp, modifier: Modifier = Modifier,
     align: Alignment = Alignment.Center, content: @Composable BoxScope.() -> Unit,
 ) = Box(Modifier.align(Alignment.TopCenter).offset(y = y).size(width, height).then(modifier), align, content = content)
-
-private fun words(
-    size: Float, weight: FontWeight, color: Color, lineHeight: Float = 1.3f, tabular: Boolean = false,
-) = TextStyle(
-    color = color, fontWeight = weight, fontSize = size.sp, lineHeight = (size * lineHeight).sp,
-    textAlign = TextAlign.Center, lineBreak = LineBreak.Heading,
-    fontFeatureSettings = if (tabular) "tnum" else null,
-)
 
 /** The user's own words. Long ones get smaller before they are cut. */
 @Composable

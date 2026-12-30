@@ -9,12 +9,15 @@ package com.brush.wear.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.Colors
 import androidx.wear.compose.material.MaterialTheme
-import androidx.wear.compose.material.Typography
 import com.brush.wear.R
 
 internal object Palette {
@@ -34,6 +37,15 @@ private val Geist = FontFamily(
     Font(R.font.geist_semibold, FontWeight.SemiBold),
 )
 
+/** Every text on the watch. A style given to Text replaces the theme's, so the font has to be in it. */
+internal fun words(
+    size: Float, weight: FontWeight, color: Color, lineHeight: Float = 1.3f, tabular: Boolean = false,
+) = TextStyle(
+    color = color, fontFamily = Geist, fontWeight = weight, fontSize = size.sp, lineHeight = (size * lineHeight).sp,
+    textAlign = TextAlign.Center, lineBreak = LineBreak.Heading,
+    fontFeatureSettings = if (tabular) "tnum" else null,
+)
+
 @Composable
 fun BrushWearTheme(content: @Composable () -> Unit) {
     MaterialTheme(
@@ -42,7 +54,6 @@ fun BrushWearTheme(content: @Composable () -> Unit) {
             background = Palette.bg,
             onBackground = Palette.text,
         ),
-        typography = Typography(defaultFontFamily = Geist),
         content = content,
     )
 }

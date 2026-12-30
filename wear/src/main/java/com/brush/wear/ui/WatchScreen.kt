@@ -49,13 +49,9 @@ import androidx.compose.ui.semantics.ScrollAxisRange
 import androidx.compose.ui.semantics.scrollBy
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.verticalScrollAxisRange
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.LineBreak
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.wear.compose.material.Text
 import com.brush.sync.WatchBrush
 import com.brush.wear.ConnectivityRepository
@@ -75,6 +71,7 @@ private const val LARGE_TEXT = 1.1f
 @Composable
 fun WatchScreen(openedAt: Long, onLeave: () -> Unit) {
     val owner by TaskRepository.owner.collectAsState()
+    val connected by ConnectivityRepository.phoneConnected.collectAsState()
     val density = LocalDensity.current
     BrushWearTheme {
         // Past this, a word no longer fits a round screen.
@@ -84,7 +81,8 @@ fun WatchScreen(openedAt: Long, onLeave: () -> Unit) {
             Box(Modifier.fillMaxSize().background(Palette.bg)) {
                 when (val uid = owner) {
                     null -> Unit // Not read yet: saying anything here could be wrong.
-                    "" -> Message(stringResource(R.string.signed_out), 14.5f, FontWeight.Normal, onLeave)
+                    // Without the phone there is no telling whether anyone is signed in.
+                    "" -> Message(stringResource(if (connected) R.string.signed_out else R.string.phone_away), 14.5f, FontWeight.Normal, onLeave)
                     else -> key(uid) { Tasks(openedAt, onLeave) }
                 }
             }
@@ -96,10 +94,7 @@ fun WatchScreen(openedAt: Long, onLeave: () -> Unit) {
 @Composable
 private fun Message(text: String, size: Float, weight: FontWeight, onLeave: () -> Unit) {
     Box(Modifier.fillMaxSize().swipeAway(onLeave), contentAlignment = Alignment.Center) {
-        Text(
-            text, Modifier.padding(horizontal = 30.dp), color = Palette.text, textAlign = TextAlign.Center,
-            style = TextStyle(fontWeight = weight, fontSize = size.sp, lineHeight = (size * 1.3f).sp, lineBreak = LineBreak.Heading),
-        )
+        Text(text, Modifier.padding(horizontal = 30.dp), style = words(size, weight, Palette.text))
     }
 }
 
