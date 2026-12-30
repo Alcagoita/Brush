@@ -13,12 +13,14 @@ import { sayKept } from './listRest';
 import { cancelTaskReminder, scheduleTaskReminder } from './notifications';
 import { allPainted, listLines } from './taskList';
 
-/** The list fully painted and still on screen, in case the app closes there. */
-const KEY = 'painted_list';
+/** The lists fully painted and still open, one over another at times, in case the app closes there. */
+const KEY = 'painted_lists';
 interface PaintedList { uid: string; taskId: string }
 
+const held = () => readPrompt<PaintedList[]>(KEY, []);
 const forget = (taskId: string) => {
-  if (readPrompt<PaintedList | null>(KEY, null)?.taskId === taskId) { writePrompt(KEY, null); }
+  const lists = held();
+  if (lists.some(l => l.taskId === taskId)) { writePrompt(KEY, lists.filter(l => l.taskId !== taskId)); }
 };
 
 const onPhone = (uid: string, taskId: string) => getSavedTask(uid, taskId).catch(() => null); // not there is an answer
@@ -26,8 +28,10 @@ const onPhone = (uid: string, taskId: string) => getSavedTask(uid, taskId).catch
 /** The list on screen went from `before` to `after`. A fully painted one sends no reminder. */
 export function listChanged(uid: string, before: Task, after: Task): void {
   const painted = allPainted(after);
-  if (painted === allPainted(before)) { return; }
-  if (painted) { writePrompt(KEY, { uid, taskId: after.id } satisfies PaintedList); } else { forget(after.id); }
+  // Still painted counts too: the form may have just set a new reminder.
+  if (!painted && !allPainted(before)) { return; }
+  forget(after.id);
+  if (painted) { writePrompt(KEY, [...held(), { uid, taskId: after.id }]); }
   const { id: taskId, title: taskTitle, scheduledDate: date, time } = after;
   if (!date || !time) { return; }
   (painted ? cancelTaskReminder(taskId) : scheduleTaskReminder({ taskId, taskTitle, date, time }))
@@ -53,10 +57,10 @@ export async function leaveList(uid: string, taskId: string, opened: Task['list'
   }
 }
 
-/** The app closed on a fully painted list: its task is done now. */
+/** The app closed on fully painted lists: their tasks are done now. */
 export async function finishPaintedList(uid: string): Promise<void> {
-  const left = readPrompt<PaintedList | null>(KEY, null);
-  if (!left || left.uid !== uid) { return; }
-  const list = (await onPhone(uid, left.taskId))?.list;
-  await leaveList(uid, left.taskId, list, list);
+  for (const { taskId } of held().filter(l => l.uid === uid)) {
+    const list = (await onPhone(uid, taskId))?.list;
+    await leaveList(uid, taskId, list, list);
+  }
 }

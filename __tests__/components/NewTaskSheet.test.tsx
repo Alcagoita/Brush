@@ -1415,6 +1415,34 @@ describe('KAN-706 the list', () => {
     expect(screen.queryByLabelText('Remove: Milk')).toBeNull();
   });
 
+  it('takes no more things once it is saving', async () => {
+    let saved!: () => void;
+    mockAddTask.mockReturnValueOnce(new Promise<void>(resolve => { saved = resolve; }));
+    renderSheet();
+    openList('Dinner for six');
+    writeThing('Milk');
+    await add();
+    expect(field().props.editable).toBe(false);
+    fireEvent.press(screen.getByLabelText('Remove: Milk'));
+    expect(screen.getByLabelText('Remove: Milk')).toBeTruthy();
+    await act(async () => { saved(); });
+  });
+
+  it('closed while saving, it does not close the sheet opened meanwhile on another screen', async () => {
+    let saved!: () => void;
+    mockAddTask.mockReturnValueOnce(new Promise<void>(resolve => { saved = resolve; }));
+    const onClose = jest.fn();
+    const { rerender } = render(<NewTaskSheet {...DEFAULT_PROPS} onClose={onClose} />);
+    openList('Dinner for six');
+    writeThing('Milk');
+    await add();
+    await act(async () => { rerender(<NewTaskSheet {...DEFAULT_PROPS} onClose={onClose} visible={false} />); });
+    act(() => useNewTaskSheetStore.getState().open());
+    await act(async () => { saved(); });
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => useNewTaskSheetStore.getState().close());
+  });
+
   it('gives the list to More details, which lets it go once saved', async () => {
     jest.useFakeTimers();
     renderSheet();

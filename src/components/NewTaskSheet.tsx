@@ -616,6 +616,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       if (!trimmed || !poi || missing || !uid || submitting) { return; }
 
       setSubmitting(true);
+      const { openCount } = useNewTaskSheetStore.getState();
       try {
         const list = writing && written.length > 0 ? newLines(written) : undefined;
         // KAN-706: "Go to the supermarket" with one already waiting: the things go there.
@@ -659,8 +660,9 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
 
         // Closed while it was saving: nothing left to close, only to let go.
         if (visibleRef.current) { savedRef.current = true; } else { resetForm(); }
-        // Close (store flips visible → effect animates out + resets the form).
-        onCloseRef.current();
+        // Close (store flips visible → effect animates out + resets the form), unless
+        // the sheet open by now is another screen's.
+        if (visibleRef.current || useNewTaskSheetStore.getState().openCount === openCount) { onCloseRef.current(); }
         onTaskAddedRef.current?.();
         void confirmTaskAdded(true);
       } catch (err) {
@@ -746,6 +748,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         <Pressable
           style={[styles.ctaGhost, { borderColor: palette.line }]}
           onPress={handleMoreDetails}
+          disabled={submitting}
           accessibilityRole="button"
           accessibilityLabel={COPY.newTaskSheet2.moreDetailsA11y}>
           <Text style={[styles.ctaGhostLabel, { color: palette.muted }]}>
@@ -1006,8 +1009,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                     <ListField
                       testID="list-field"
                       autoFocus
-                      // Off while closed, as the title (KAN-677).
-                      editable={visible}
+                      // Off while closed, as the title (KAN-677), and once saving: it would not be saved.
+                      editable={visible && !submitting}
                       value={thing}
                       onChange={setThing}
                       onAdd={words => setThings(prev => [...prev, ...words])}
@@ -1023,6 +1026,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                       <Pressable
                         style={styles.listRemove}
                         onPress={() => setThings(prev => prev.filter((_, at) => at !== i))}
+                        disabled={submitting}
                         accessibilityRole="button"
                         accessibilityLabel={COPY.taskList.removeA11y(words)}>
                         <CloseIcon color={palette.muted} size={15} />

@@ -42,7 +42,7 @@ import type { RootStackParamList } from '../../navigation/AppNavigator';
 import { COPY } from '../../constants/copy';
 import { showDialog } from '../../services/dialog';
 import { confirmTaskAdded } from '../../services/taskAdded';
-import { listPlace, newLines, takesList } from '../../services/taskList';
+import { listPlace, newLines, takesList, withWords } from '../../services/taskList';
 import TaskListEditor from '../../components/TaskListEditor';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
 import { askLocationAfterTask } from '../../services/locationAccess';
@@ -124,7 +124,7 @@ export default function TaskFormScreen() {
   // The list inside the task and the words still in its field, one for each place
   // chosen here: another type starts empty, and going back brings the first one back (KAN-706).
   const [lists, setLists] = useState<Record<string, WrittenList>>(() => ({
-    [listPlace(existingTask?.poi ?? initialPoi)]: { list: existingTask?.list ?? newLines(initialList ?? []), thing: '' },
+    [listPlace(existingTask?.poi ?? initialPoi)]: { list: existingTask ? withWords(existingTask.list) : newLines(initialList ?? []), thing: '' },
   }));
   // Rotating title placeholder freezes permanently once the user taps the field (KAN-149).
   const [titleFocused, setTitleFocused] = useState(false);

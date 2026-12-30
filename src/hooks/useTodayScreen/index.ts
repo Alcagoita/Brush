@@ -126,14 +126,14 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     proximity.nearbyPlaceRef,
   );
 
-  // KAN-706: once per opening, as soon as there is a list to brush on.
+  // KAN-706: once per opening, when the tasks were read. There may be none: a
+  // task whose day has passed is not on Today.
   const finished = useRef(false);
-  const hasTasks = data.tasks.length > 0;
   useEffect(() => {
-    if (!uid || !hasTasks || finished.current) { return; }
+    if (!uid || data.isLoading || finished.current) { return; }
     finished.current = true;
     finishPaintedList(uid).catch(err => reportHandledError('[useTodayScreen] finishing a list failed', err));
-  }, [uid, hasTasks]);
+  }, [uid, data.isLoading]);
 
   const { favourites, loaded: placesLoaded, refresh: refreshPlacesKnown } = useFavouritePlaces(uid);
   const placesKnown = useMemo(() => ({ favourites, loaded: placesLoaded }), [favourites, placesLoaded]);

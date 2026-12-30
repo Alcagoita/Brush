@@ -1256,6 +1256,17 @@ describe('TaskFormScreen — save (edit)', () => {
     expect(Object.values(after).map((l: any) => l.text)).toEqual(['Milk', 'Eggs', 'Salt']);
   });
 
+  it('a line with no words left, painted after another phone took it out, never stops a save', async () => {
+    mockEditListLines.mockClear();
+    mockUpdateTask.mockClear().mockResolvedValueOnce(undefined);
+    const list = { ...LIST, gone: { painted: true } };
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'supermarket', list }) });
+    render(<TaskFormScreen />);
+    expect(screen.queryByTestId('task-form-line-gone')).toBeNull();
+    await save();
+    expect(mockEditListLines).toHaveBeenCalledWith('user-123', 'task-1', list, LIST);
+  });
+
   it('supermarket and mini market share the list', async () => {
     editList();
     pick('Mini-market');

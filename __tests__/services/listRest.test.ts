@@ -197,6 +197,25 @@ describe('leaving the list screen', () => {
     expect(mockDocs.get(at('t'))!.done).toBe(false);
   });
 
+  it('the app closed with two lists painted, one over the other: both are done', async () => {
+    write('✓Milk');
+    mockDocs.set(at('o'), structuredClone(mockDocs.get(at('t'))!));
+    const open = (id: string) => ({ ...task(), id, list: { l0: { text: 'Milk', at: 0 } } });
+    listChanged('u', open('t'), task());
+    listChanged('u', open('o'), { ...task(), id: 'o' });
+    await finishPaintedList('u');
+    expect([mockDocs.get(at('t'))!.done, mockDocs.get(at('o'))!.done]).toEqual([true, true]);
+    await finishPaintedList('u');
+    expect(brush).toHaveBeenCalledTimes(2);
+  });
+
+  it('a reminder set on the form with everything still painted is cancelled again', () => {
+    write('✓Milk');
+    listChanged('u', task(), { ...task(), scheduledDate: '2027-01-02', time: '10:00' });
+    expect(mockCancelReminder).toHaveBeenCalledWith('t');
+    expect(mockRemind).not.toHaveBeenCalled();
+  });
+
   it('paint taken off before the app closed: still waiting', async () => {
     write('✓Milk');
     const before = task();

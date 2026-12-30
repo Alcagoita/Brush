@@ -29,13 +29,13 @@ export interface Line extends ListLine { id: string }
 
 export const byWritten = (a: Line, b: Line) => a.at - b.at || a.id.localeCompare(b.id);
 
-/**
- * Every line, in the order it was written. One painted here after another phone
- * took it out has no words left, and is no line.
- */
+/** A line painted here after another phone took it out has no words left, and is no line. */
+export const withWords = (list: Task['list']): Record<string, ListLine> =>
+  Object.fromEntries(Object.entries(list ?? {}).filter(([, line]) => line.text));
+
+/** Every line, in the order it was written. */
 export function listLines(task: Pick<Task, 'list'>): Line[] {
-  return Object.entries(task.list ?? {})
-    .filter(([, line]) => line.text)
+  return Object.entries(withWords(task.list))
     .map(([id, line]) => ({ ...line, id }))
     .sort(byWritten);
 }
