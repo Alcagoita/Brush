@@ -72,6 +72,7 @@ import androidx.wear.compose.material.Text
 import com.brush.sync.WatchNewTask
 import com.brush.wear.MarkDoneClient
 import com.brush.wear.R
+import com.brush.wear.TaskRepository
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -112,13 +113,20 @@ internal fun QuickTask(
     var chosen by remember { mutableStateOf<String?>(null) }
     var fresh by remember { mutableStateOf(false) }
     fun held(kind: String) = kind in waiting && kind !in mine
+    fun removable(kind: String) = !fresh && mine[kind]?.let { TaskRepository.queue?.canTakeOff(it) } == true
 
     fun toggle(kind: String, title: String) {
         if (!active) return // On its way out.
         val added = mine[kind]
         if (added != null) {
-            if (MarkDoneClient.takeOff(context, added)) mine -= kind
-            chosen = null
+            if (MarkDoneClient.takeOff(context, added)) {
+                mine -= kind
+                chosen = null
+            } else {
+                // On its way to the phone since the ring opened: it says so, and offers nothing.
+                fresh = true
+                return
+            }
         } else if (!held(kind)) {
             MarkDoneClient.addTask(context, kind, title)?.let { mine[kind] = it; fresh = true }
         }
@@ -141,11 +149,11 @@ internal fun QuickTask(
                 kind == null -> R.string.pick_kind
                 held(kind) -> R.string.already_listed
                 kind !in mine -> R.string.add_it
-                !fresh -> R.string.take_off
+                removable(kind) -> R.string.take_off
                 phoneConnected -> R.string.on_your_list
                 else -> R.string.tell_later
             },
-            canTap = kind != null && !held(kind) && !(kind in mine && fresh),
+            canTap = kind != null && !held(kind) && (kind !in mine || removable(kind)),
         ) { title -> toggle(kind!!, title) }
         Ring(u, small, chosen, mine.keys, ::held) { chosen = it; fresh = false }
     }

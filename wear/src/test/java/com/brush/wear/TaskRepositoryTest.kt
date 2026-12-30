@@ -288,10 +288,13 @@ class TaskRepositoryTest {
 
     @Test fun `a quick task can be taken off until it is on its way`() {
         val first = quick()
+        assertTrue(repo.queue!!.canTakeOff(first))
         assertTrue(repo.takeOff(first))
+        assertFalse(repo.queue!!.canTakeOff(first))
         assertEquals(listOf("Milk"), open.map { it.title })
         val second = quick()
         repo.queue!!.startSending(second)
+        assertFalse(repo.queue!!.canTakeOff(second))
         assertFalse(repo.takeOff(second))
         assertEquals(2, open.size)
     }

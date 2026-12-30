@@ -10,21 +10,28 @@ import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import java.util.Date
+import java.util.concurrent.TimeUnit
 
 class WearMessageListenerService : WearableListenerService() {
     override fun onRequest(nodeId: String, path: String, data: ByteArray): Task<ByteArray> {
         val json = data.decodeToString()
         val uid = FirebaseAuth.getInstance().currentUser?.uid
-        val brush = WatchBrush.decode(json)?.takeIf { it.belongsTo(uid) }
+        val brush = WatchBrush.decode(json)
         return when (path) {
-            WatchBrush.PATH -> brush?.let { answer(it.uid, record(it)) }
-            WatchBrush.UNDO_PATH -> brush?.let { answer(it.uid, takeBack(it)) }
-            WatchNewTask.PATH -> WatchNewTask.decode(json)?.takeIf { it.belongsTo(uid) }
-                ?.let { answer(it.uid, add(it)) }
+            // A brush for an account no longer signed in is let go (KAN-659).
+            WatchBrush.PATH -> brush?.takeIf { it.belongsTo(uid) }?.let { answer(it.uid, record(it)) }
+            WatchBrush.UNDO_PATH -> brush?.let { if (it.belongsTo(uid)) answer(it.uid, takeBack(it)) else notNow() }
+            WatchNewTask.PATH -> WatchNewTask.decode(json)
+                ?.let { if (it.belongsTo(uid)) answer(it.uid, add(it)) else notNow() }
             else -> null
+        // Nothing this phone could ever save: the watch can let it go.
         } ?: Tasks.forResult(WatchBrush.ACK.toByteArray())
     }
+
+    /** Its account isn't signed in here. Anything but an ACK keeps it on the watch, which tries again. */
+    private fun notNow(): Task<ByteArray> = Tasks.forResult(ByteArray(0))
 
     /** Tells the watch it is saved, and the app that the list changed. A failure here keeps it on the watch. */
     private fun answer(uid: String, saved: Task<Boolean>): Task<ByteArray> = saved.onSuccessTask { changed ->
@@ -55,11 +62,17 @@ class WearMessageListenerService : WearableListenerService() {
         }
     }
 
-    /** The same as an undo on the phone (`setTaskDone(..., false)`), the day's count included. */
+    /**
+     * The same as an undo on the phone (`setTaskDone(..., false)`), the day's count included.
+     * An undo made on the phone and still waiting to be sent goes first, and the phone's copy is
+     * brought up to date after, so the two never both take the task off the day's count.
+     */
     private fun takeBack(brush: WatchBrush): Task<Boolean> {
+        val db = FirebaseFirestore.getInstance()
         val user = userOf(brush.uid)
         val ref = user.collection("tasks").document(brush.id)
-        return FirebaseFirestore.getInstance().runTransaction { tx ->
+        // Offline this runs out, and the watch tries again.
+        return Tasks.withTimeout(db.waitForPendingWrites(), 20, TimeUnit.SECONDS).onSuccessTask { db.runTransaction { tx ->
             val task = tx.get(ref).data ?: return@runTransaction false
             val patch = mutableMapOf<String, Any>("lastWatchBrushAt" to brush.receiptAfterUndo(task))
             if (brush.shouldUndo(task, (task["completedAt"] as? Timestamp)?.toDate()?.time)) {
@@ -73,6 +86,9 @@ class WearMessageListenerService : WearableListenerService() {
             }
             tx.update(ref, patch)
             true
+        } }.onSuccessTask { changed ->
+            // Saved already, so a failure here is not one.
+            ref.get(Source.SERVER).continueWith { changed }
         }
     }
 

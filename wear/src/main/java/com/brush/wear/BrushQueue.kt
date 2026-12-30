@@ -123,12 +123,13 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
     fun acknowledge(task: WatchNewTask, now: Long): Boolean =
         replace(state.copy(added = state.added.map { if (it.task == task) it.copy(acknowledgedAt = now) else it }))
 
+    @Synchronized
+    fun canTakeOff(task: WatchNewTask) = task !in sending && task in waitingTasks()
+
     /** Takes off a quick task the phone never heard about. */
     @Synchronized
-    fun takeOff(task: WatchNewTask): Boolean {
-        val added = state.added.find { it.task == task && it.acknowledgedAt == 0L } ?: return false
-        return task !in sending && replace(state.copy(added = state.added - added))
-    }
+    fun takeOff(task: WatchNewTask): Boolean =
+        canTakeOff(task) && replace(state.copy(added = state.added.filterNot { it.task == task }))
 
     /** Forgets what the phone's list, written at [writtenAt], now says by itself. */
     @Synchronized
