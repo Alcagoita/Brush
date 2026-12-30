@@ -7,8 +7,11 @@
 
 package com.brush.wear.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -31,14 +34,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -66,9 +70,13 @@ import com.brush.sync.WatchNewTask
 import com.brush.wear.MarkDoneClient
 import com.brush.wear.R
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
+import kotlinx.coroutines.launch
 
+/** How far the icons travel round the circle as one ring gives way to the other. */
+private const val TURN = PI / 7
 private const val MORE = "M5 12h.01M12 12h.01M19 12h.01"
 
 /** The phone's own names for them: this is also the new task's title. */
@@ -91,19 +99,19 @@ private fun nameOf(kind: String): Int = when (kind) {
     else -> error("No name for $kind")
 }
 
-/** [waiting] are the kinds with a task already. [onClose] gets the last one added here, if any stayed. */
+/** [waiting] are the kinds with a task already. [mine] were added since the ring opened: these can still be taken off. */
 @Composable
-internal fun QuickTask(waiting: Set<String>, phoneConnected: Boolean, onClose: (String?) -> Unit) {
+internal fun QuickTask(
+    waiting: Set<String>, mine: MutableMap<String, WatchNewTask>, phoneConnected: Boolean, active: Boolean,
+) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    // Added since the ring opened: these can still be taken off.
-    val mine = remember { mutableStateMapOf<String, WatchNewTask>() }
     var chosen by remember { mutableStateOf<String?>(null) }
     var fresh by remember { mutableStateOf(false) }
-    val close = { onClose(mine.values.maxByOrNull { it.at }?.id) }
     fun held(kind: String) = kind in waiting && kind !in mine
 
     fun toggle(kind: String, title: String) {
+        if (!active) return // On its way out.
         val added = mine[kind]
         if (added != null) {
             if (MarkDoneClient.takeOff(context, added)) mine -= kind
@@ -114,12 +122,13 @@ internal fun QuickTask(waiting: Set<String>, phoneConnected: Boolean, onClose: (
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
     }
 
-    BackHandler(onBack = close)
-    BoxWithConstraints(Modifier.fillMaxSize().background(Palette.bg).swipeAway(close)) {
+    BoxWithConstraints(Modifier.fillMaxSize().background(Palette.bg)) {
         if (LocalDensity.current.fontScale > LARGE_TEXT) {
-            Names(maxWidth.value / 225f, mine.keys, ::held) { kind, title -> toggle(kind, title) }
+            Names(maxWidth.value / 225f, active, mine.keys, ::held) { kind, title -> toggle(kind, title) }
             return@BoxWithConstraints
         }
+        // The crown has nothing to do here, and must not turn the list behind.
+        Box(Modifier.fillMaxSize().scrolledByCrown(active) {})
         val small = maxWidth.value < 208
         val u = maxWidth.value / if (small) 384f else 450f
         val kind = chosen
@@ -166,17 +175,36 @@ private fun BoxScope.Ring(
     u: Float, small: Boolean, chosen: String?, mine: Set<String>, held: (String) -> Boolean, onChoose: (String?) -> Unit,
 ) {
     var page by remember { mutableIntStateOf(0) }
+    val scope = rememberCoroutineScope()
+    // 0 at rest. Up to 1 the old icons turn away, and from -1 the new ones turn in.
+    val turn = remember { Animatable(0f) }
+    fun more() {
+        if (turn.isRunning) return
+        onChoose(null)
+        scope.launch {
+            turn.animateTo(1f, tween(140, easing = FastOutLinearInEasing))
+            page = 1 - page
+            turn.snapTo(-1f)
+            turn.animateTo(0f, tween(220, easing = LinearOutSlowInEasing))
+        }
+    }
     val radius = (if (small) 136 else 162) * u
     val size = ((if (small) 84 else 98) * u).dp
     val icon = ((if (small) 40 else 46) * u).dp
     val slots = QUICK_KINDS[page] + null
     slots.forEachIndexed { i, kind ->
         val angle = -PI / 2 + i * 2 * PI / slots.size
-        val place = Modifier.align(Alignment.Center)
-            .offset((radius * cos(angle)).dp, (radius * sin(angle)).dp).size(size).clip(CircleShape)
+        val spot = Modifier.align(Alignment.Center).offset((radius * cos(angle)).dp, (radius * sin(angle)).dp)
+        // The dots stay where they were touched.
+        val place = (if (kind == null) spot else spot.graphicsLayer {
+            val to = angle + turn.value * TURN
+            translationX = (radius * (cos(to) - cos(angle))).toFloat() * density
+            translationY = (radius * (sin(to) - sin(angle))).toFloat() * density
+            alpha = 1 - abs(turn.value)
+        }).size(size).clip(CircleShape)
         if (kind == null) {
             val more = stringResource(R.string.more_kinds)
-            Box(place.clickable(role = Role.Button) { page = 1 - page; onChoose(null) }
+            Box(place.clickable(role = Role.Button) { more() }
                 .semantics { contentDescription = more }, Alignment.Center) {
                 LineIcon(MORE, Palette.text, icon, 2.6f)
             }
@@ -210,11 +238,11 @@ private fun spoken(kind: String, on: Boolean, held: Boolean): String {
 
 /** Large text: the same kinds by name. The name is already there, so one touch is enough. */
 @Composable
-private fun Names(k: Float, mine: Set<String>, held: (String) -> Boolean, onTap: (String, String) -> Unit) {
+private fun Names(k: Float, active: Boolean, mine: Set<String>, held: (String) -> Boolean, onTap: (String, String) -> Unit) {
     val state = rememberScalingLazyListState(initialCenterItemIndex = 0)
     Scaffold(positionIndicator = { PositionIndicator(state) }) {
         ScalingLazyColumn(
-            Modifier.fillMaxSize().scrolledByCrown(active = true) { state.scrollBy(it) },
+            Modifier.fillMaxSize().scrolledByCrown(active) { state.scrollBy(it) },
             state = state,
             autoCentering = null,
             contentPadding = PaddingValues(top = (26 * k).dp, bottom = (80 * k).dp),

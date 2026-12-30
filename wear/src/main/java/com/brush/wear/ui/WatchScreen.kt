@@ -26,8 +26,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.material.Text
+import com.brush.sync.WatchNewTask
 import com.brush.wear.ConnectivityRepository
 import com.brush.wear.MarkDoneClient
 import com.brush.wear.R
@@ -122,11 +127,19 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
     val faces = remember { Faces(tasks, phoneConnected) }
     var showList by remember { mutableStateOf(false) }
     var picking by remember { mutableStateOf(false) }
+    // Quick tasks added since the ring opened.
+    val added = remember { mutableStateMapOf<String, WatchNewTask>() }
+    var fromList by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf(!MarkDoneClient.hasBrushed(context)) }
     val paint = remember { Animatable(0f) }
     val slide = remember { Animatable(0f) }
     // 0 is the task, 1 the list. The two sit side by side and move as one.
     val aside = remember { Animatable(0f) }
+    // 1 is the ring of quick tasks, one more screen to the right.
+    val ring = remember { Animatable(0f) }
+    // Counts the rings opened, so each one starts from the beginning.
+    var opened by remember { mutableIntStateOf(0) }
+    val ringInView by remember { derivedStateOf { ring.value > 0f } }
 
     fun dragAside(to: Float) { scope.launch { aside.snapTo(to.coerceIn(0f, 1f)) } }
 
@@ -135,10 +148,43 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         scope.launch { aside.animateTo(if (show) 1f else 0f, tween(240)) }
     }
 
+    fun pick() {
+        added.clear()
+        fromList = showList
+        picking = true
+        scope.launch { ring.animateTo(1f, tween(240)) }
+    }
+
+    fun closeRing() {
+        picking = false
+        MarkDoneClient.sendTasks(context)
+        scope.launch {
+            ring.animateTo(0f, tween(240))
+            added.clear()
+            opened++
+        }
+    }
+
+    // Behind the ring, ready before it moves away: the task just added, or the list it came from.
+    LaunchedEffect(picking, added.size) {
+        if (!picking) return@LaunchedEffect
+        val last = added.values.maxByOrNull { it.at }
+        if (last != null) {
+            faces.painted = null
+            faces.currentId = last.id
+            paint.snapTo(0f)
+        }
+        showList = last == null && fromList
+        aside.snapTo(if (showList) 1f else 0f)
+    }
+
     LaunchedEffect(openedAt) {
         showList = false
         picking = false
         MarkDoneClient.sendTasks(context)
+        ring.snapTo(0f)
+        added.clear()
+        opened++
         aside.snapTo(0f)
         if (faces.painted == null) faces.currentId = null
         while (true) {
@@ -215,106 +261,111 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         }
     }
 
-    if (picking) {
-        QuickTask(faces.kinds, connected) { added ->
-            picking = false
-            MarkDoneClient.sendTasks(context)
-            if (added != null) {
-                // The new one is on the face, as after adding on the phone.
-                faces.painted = null
-                faces.currentId = added
-                showList = false
-                scope.launch { paint.snapTo(0f); aside.snapTo(0f) }
-            }
-        }
-        return
-    }
+    BackHandler(enabled = showList && !picking) { showList(false) }
+    BackHandler(enabled = picking) { closeRing() }
 
-    BackHandler(enabled = showList) { showList(false) }
-
-    val waiting = faces.waiting
-    val index = faces.index
-    val painted = faces.painted
-    val task = faces.task
-    if (task == null) {
-        Box(Modifier.fillMaxSize().swipeAway(onLeave)) {
-            TaskList(emptyList(), faces.brushed, faces.now, connected, active = true,
-                onQuickTask = { picking = true }, onOpen = {}, onUndo = ::bringBack)
-        }
-        return
-    }
-    val near = task.isNear(faces.now, connected)
-    BoxWithConstraints(
-        Modifier
-            .fillMaxSize()
-            .turning(active = !showList, onTurn = ::go)
-            .semantics {
-                if (showList) return@semantics
-                verticalScrollAxisRange = ScrollAxisRange({ index.toFloat() }, { (faces.open.size - 1).toFloat() })
-                scrollBy { _, y -> go(if (y > 0) 1 else -1); true }
+    Box(Modifier.fillMaxSize().graphicsLayer { translationX = -ring.value * size.width }.silentIf(picking)) {
+        val waiting = faces.waiting
+        val index = faces.index
+        val painted = faces.painted
+        val task = faces.task
+        if (task == null) {
+            Box(Modifier.fillMaxSize().swipeAway(onLeave)) {
+                TaskList(emptyList(), faces.brushed, faces.now, connected, active = !picking,
+                    onQuickTask = ::pick, onOpen = {}, onUndo = ::bringBack)
             }
-            .painting(
-                canPaint = painted == null,
-                onTouch = { if (faces.painted == null) faces.currentId = faces.task?.id },
-                onPaint = { scope.launch { paint.snapTo(it) } },
-                onRelease = { far -> if (far) brush() else scope.launch { paint.animateTo(0f, tween(260)) } },
-                onTurn = ::go,
-                onAside = ::dragAside,
-                onAsideEnd = { far -> showList(far) },
-                onLeave = onLeave,
-            ),
-    ) {
-        val unit = maxWidth.value
-        Box(
-            Modifier.fillMaxSize().graphicsLayer { translationX = -aside.value * size.width }
-                .background(if (near) Palette.nearTint else Palette.bg)
-                .silentIf(showList),
+            return@Box
+        }
+        val near = task.isNear(faces.now, connected)
+        BoxWithConstraints(
+            Modifier
+                .fillMaxSize()
+                .turning(active = !showList && !picking, onTurn = ::go)
+                .semantics {
+                    if (showList) return@semantics
+                    verticalScrollAxisRange = ScrollAxisRange({ index.toFloat() }, { (faces.open.size - 1).toFloat() })
+                    scrollBy { _, y -> go(if (y > 0) 1 else -1); true }
+                }
+                .painting(
+                    canPaint = painted == null,
+                    onTouch = { if (faces.painted == null) faces.currentId = faces.task?.id },
+                    onPaint = { scope.launch { paint.snapTo(it) } },
+                    onRelease = { far -> if (far) brush() else scope.launch { paint.animateTo(0f, tween(260)) } },
+                    onTurn = ::go,
+                    onAside = ::dragAside,
+                    onAsideEnd = { far -> showList(far) },
+                    onLeave = onLeave,
+                ),
         ) {
-            TaskFace(
-                task = task,
-                count = waiting.size,
-                index = index,
-                near = near,
-                close = task.isClose(faces.now, connected),
-                away = !connected,
-                done = painted != null,
-                paint = { paint.value },
-                slide = { slide.value },
-                layout = layoutFor(unit, LocalDensity.current.fontScale > LARGE_TEXT,
-                    notice = !connected && (painted != null || index == 0), painted = painted != null, hint = hint),
-                unit = unit,
-                hint = hint,
-                onNudge = {
-                    // Shows the way the paint goes, then leaves it to the user.
-                    scope.launch { paint.animateTo(0.16f, tween(220)); paint.animateTo(0f, tween(260)) }
-                },
-                onBrush = ::brush,
-                onUndo = ::takeBack,
-                onList = { showList(true) },
-            )
+            val unit = maxWidth.value
+            Box(
+                Modifier.fillMaxSize().graphicsLayer { translationX = -aside.value * size.width }
+                    .background(if (near) Palette.nearTint else Palette.bg)
+                    .silentIf(showList),
+            ) {
+                TaskFace(
+                    task = task,
+                    count = waiting.size,
+                    index = index,
+                    near = near,
+                    close = task.isClose(faces.now, connected),
+                    away = !connected,
+                    done = painted != null,
+                    paint = { paint.value },
+                    slide = { slide.value },
+                    layout = layoutFor(unit, LocalDensity.current.fontScale > LARGE_TEXT,
+                        notice = !connected && (painted != null || index == 0), painted = painted != null, hint = hint),
+                    unit = unit,
+                    hint = hint,
+                    onNudge = {
+                        // Shows the way the paint goes, then leaves it to the user.
+                        scope.launch { paint.animateTo(0.16f, tween(220)); paint.animateTo(0f, tween(260)) }
+                    },
+                    onBrush = ::brush,
+                    onUndo = ::takeBack,
+                    onList = { showList(true) },
+                )
+            }
+        }
+        // Always there, one screen to the right, so the first swipe has nothing to wait for.
+        // The finger is followed out here: inside, its position would move along with the list.
+        Box(
+            Modifier.fillMaxSize().then(
+                if (!showList) Modifier
+                else Modifier.draggedBack(onDrag = { dragAside(1f - it) }, onEnd = { far -> showList(!far) }),
+            ),
+        ) {
+            Box(
+                Modifier.fillMaxSize().graphicsLayer { translationX = (1f - aside.value) * size.width }
+                    .background(Palette.bg).silentIf(!showList),
+            ) {
+                TaskList(waiting, faces.brushed, faces.now, connected, active = showList && !picking,
+                    onQuickTask = ::pick,
+                    onOpen = { picked ->
+                        faces.painted = null
+                        faces.currentId = picked.id
+                        scope.launch { paint.snapTo(0f) }
+                        showList(false)
+                    },
+                    onUndo = ::bringBack)
+            }
         }
     }
-    // Always there, one screen to the right, so the first swipe has nothing to wait for.
-    // The finger is followed out here: inside, its position would move along with the list.
+
+    // Ready as soon as its button can be touched, so the first slide has nothing to wait for.
+    if (!picking && !ringInView && !showList && faces.task != null) return
+    // As with the list, the finger is followed out here, not inside what moves.
     Box(
         Modifier.fillMaxSize().then(
-            if (!showList) Modifier
-            else Modifier.draggedBack(onDrag = { dragAside(1f - it) }, onEnd = { far -> showList(!far) }),
+            if (!picking) Modifier
+            else Modifier.draggedBack(
+                onDrag = { scope.launch { ring.snapTo((1f - it).coerceIn(0f, 1f)) } },
+                onEnd = { far -> if (far) closeRing() else scope.launch { ring.animateTo(1f, tween(240)) } },
+            ),
         ),
     ) {
-        Box(
-            Modifier.fillMaxSize().graphicsLayer { translationX = (1f - aside.value) * size.width }
-                .background(Palette.bg).silentIf(!showList),
-        ) {
-            TaskList(waiting, faces.brushed, faces.now, connected, active = showList,
-                onQuickTask = { picking = true },
-                onOpen = { picked ->
-                    faces.painted = null
-                    faces.currentId = picked.id
-                    scope.launch { paint.snapTo(0f) }
-                    showList(false)
-                },
-                onUndo = ::bringBack)
+        Box(Modifier.fillMaxSize().graphicsLayer { translationX = (1f - ring.value) * size.width }.silentIf(!picking)) {
+            key(opened) { QuickTask(faces.kinds, added, connected, active = picking) }
         }
     }
 }
