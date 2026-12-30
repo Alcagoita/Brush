@@ -16,7 +16,7 @@
 import { setTaskDone, type TaskWrite } from './firestore';
 import { getActivePlaceContext } from './proximity';
 import { hideMoment } from './moments';
-import { bringRestBack, keepRest } from './listRest';
+import { bringRestBack, keepRest, saving } from './listRest';
 import { noteStroke, type StrokeFacts } from './strokeFacts';
 import { completedTripIdFor } from './tripStamp';
 import { cancelTaskReminder } from './notifications';
@@ -36,6 +36,9 @@ export interface Brush extends TaskWrite { facts: StrokeFacts }
 
 const listFailed = (err: unknown) => reportHandledError('[brushTask] the rest of the list failed', err);
 
+/** The newest brush or undo of each task: a late refusal of an older one leaves its list alone. */
+const newest = new Map<string, object>();
+
 const ALREADY_SYNCED: Brush = { facts: {}, synced: Promise.resolve() };
 
 export async function brushTask(
@@ -53,12 +56,21 @@ export async function brushTask(
   if (!done) { hideMoment(taskId); }
   const { facts, putBack } = noteStroke(uid, taskId, done);
   // A brush that did not hold is nobody's first of the day, and has no moment.
-  const notHeld = () => { putBack(); if (done) { hideMoment(taskId); bringRestBack(uid, taskId).catch(listFailed); } };
+  const mine = {};
+  newest.set(taskId, mine);
+  const notHeld = () => {
+    putBack();
+    if (!done) { return; }
+    hideMoment(taskId);
+    if (newest.get(taskId) === mine) { bringRestBack(uid, taskId).catch(listFailed); }
+  };
   // KAN-706: before the brush, so a phone that stops in between loses nothing.
   // The list never stops the brush itself.
+  saving.add(taskId);
   await (done ? keepRest(uid, taskId) : bringRestBack(uid, taskId)).catch(listFailed);
   const write = await setTaskDone(uid, taskId, done, done ? completedPlace : undefined, completedTripId, facts)
-    .catch(err => { notHeld(); throw err; });
+    .catch(err => { notHeld(); throw err; })
+    .finally(() => { if (newest.get(taskId) === mine) { saving.delete(taskId); } });
   write.synced.catch(notHeld);
 
   // Brushing cancels a pending time reminder (KAN-280). Best-effort.

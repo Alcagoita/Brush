@@ -17,6 +17,7 @@ jest.mock('../../src/services/moments', () => ({ hideMoment: (...a: unknown[]) =
 const mockKeepRest = jest.fn();
 const mockBringRestBack = jest.fn();
 jest.mock('../../src/services/listRest', () => ({
+  saving: new Set(),
   keepRest: (...a: unknown[]) => mockKeepRest(...a), bringRestBack: (...a: unknown[]) => mockBringRestBack(...a),
 }));
 
@@ -98,4 +99,17 @@ it('keeps the rest of a list on a brush, brings it back on undo or a refusal, an
   mockSetTaskDone.mockRejectedValueOnce(new Error('full'));
   await expect(brushTask('u1', 't1', true)).rejects.toThrow('full');
   expect(mockBringRestBack).toHaveBeenCalledTimes(1);
+});
+
+it('a late refusal leaves the list to a newer brush (KAN-706)', async () => {
+  let refuse!: (err: Error) => void;
+  mockSetTaskDone.mockResolvedValueOnce({ synced: new Promise((_, reject) => { refuse = reject; }) });
+  await brushTask('u1', 't1', true);
+  await brushTask('u1', 't1', false);
+  await brushTask('u1', 't1', true);
+  mockBringRestBack.mockClear();
+  refuse(new Error('permission-denied'));
+  await new Promise(process.nextTick);
+  expect(mockPutBack).toHaveBeenCalledTimes(1);
+  expect(mockBringRestBack).not.toHaveBeenCalled();
 });

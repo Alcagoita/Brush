@@ -19,7 +19,7 @@ import { tellTasksChanged } from './brushSignal';
 const onPhone = (uid: string, taskId: string) => getSavedTask(uid, taskId).catch(() => null);
 
 /** The message on screen, so undoing the brush takes it away. */
-let said: string | null = null;
+let said: { taskId: string; message: string } | null = null;
 
 /** Called right before the brush, or later (`brushed`) for one that came from elsewhere. */
 export async function keepRest(uid: string, taskId: string, brushed = false): Promise<void> {
@@ -44,8 +44,8 @@ export async function keepRest(uid: string, taskId: string, brushed = false): Pr
   saveKeptRest(uid, taskId, kept);
   tellTasksChanged({ added: kept });
 
-  said = keptSentence(rest);
-  useToastStore.getState().showToast(said, {
+  said = { taskId, message: keptSentence(rest) };
+  useToastStore.getState().showToast(said.message, {
     label: COPY.taskList.noNeed,
     beside: true,
     onPress: () => {
@@ -55,12 +55,19 @@ export async function keepRest(uid: string, taskId: string, brushed = false): Pr
   });
 }
 
-export async function bringRestBack(uid: string, taskId: string): Promise<void> {
+/** Tasks being brushed on this phone right now. */
+export const saving = new Set<string>();
+
+/** Called with the undo, or later (`undone`) for one that came from the watch or a friend. */
+export async function bringRestBack(uid: string, taskId: string, undone = false): Promise<void> {
   const task = await onPhone(uid, taskId);
-  if (!task?.restKept) { return; }
+  // A brush marks what it kept right before it is done: that is no undo.
+  if (!task?.restKept || (undone && (task.done || saving.has(taskId)))) { return; }
   const { message, hideToast } = useToastStore.getState();
-  if (said && message === said) { hideToast(); }
-  said = null;
+  if (said?.taskId === taskId) {
+    if (message === said.message) { hideToast(); }
+    said = null;
+  }
 
   const kept = await onPhone(uid, task.restKept);
   // What was painted or written there since comes back too. One already brushed,

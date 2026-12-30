@@ -34,7 +34,10 @@ jest.mock('../../src/theme', () => ({
 
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
 
-jest.mock('../../src/components/PoiChip', () => 'PoiChip');
+jest.mock('../../src/components/PoiChip', () => {
+  const { View } = require('react-native');
+  return () => <View testID="poi-chip" />;
+});
 
 // KAN-279 — mocked at the service boundary: openTakeMeThereMaps/getTakeMeThereA11yLabel
 // live in services/takeMeThere.ts, which pulls in proximity.ts (notifee/NetInfo/
@@ -400,11 +403,12 @@ describe('TaskRow — the list inside a task (KAN-706)', () => {
   it('shows what is still to get in place of the place, and says it', () => {
     render(<TaskRow task={listed} onToggle={onToggle} onPress={jest.fn()} />);
     expect(screen.getByText('Milk, eggs')).toBeTruthy();
-    expect(screen.queryByText('Supermarket')).toBeNull();
+    expect(screen.queryByTestId('poi-chip')).toBeNull();
     expect(screen.getByLabelText(/^Buy groceries, Milk, eggs/)).toBeTruthy();
   });
   it('does not repeat it while the Nearby card shows it', () => {
     render(<TaskRow task={listed} onToggle={onToggle} onCard />);
     expect(screen.queryByText('Milk, eggs')).toBeNull();
+    expect(screen.getByTestId('poi-chip')).toBeTruthy();
   });
 });

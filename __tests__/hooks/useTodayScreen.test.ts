@@ -279,6 +279,14 @@ describe('useTodayScreen — the list inside a task (KAN-706)', () => {
     act(() => tellTasksChanged({ gone: 'kept' }));
     expect(result.current.tasks.map(t => t.id)).not.toContain('kept');
 
+    // Kept while a refresh was on its way with an older answer.
+    let answer!: (tasks: unknown[]) => void;
+    mockGetTasksForDate.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    act(() => { result.current.refresh(); });
+    act(() => tellTasksChanged({ added: { ...TASK, id: 'kept' } }));
+    await act(async () => { answer([TASK]); });
+    expect(result.current.tasks.map(t => t.id)).toEqual([TASK.id, 'kept']);
+
     await act(async () => { expect(await askToBrush(TASK.id)).toBe(true); });
     expect(result.current.tasks[0].done).toBe(true);
   });

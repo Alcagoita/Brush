@@ -31,10 +31,13 @@ export function setLinePainted(uid: string, taskId: string, lineId: string, pain
   markTasksDirty();
 }
 
-/** The new task with what was not painted, and the mark that it was kept: both or neither. */
+/**
+ * The new task with what was not painted, and the mark that it was kept: both or neither.
+ * Merged, never replaced: another phone may have kept it first and added to it since.
+ */
 export function saveKeptRest(uid: string, taskId: string, { id, ...kept }: Task): void {
   const batch = writeBatch(getFirestore());
-  batch.set(taskRef(uid, id), kept);
+  batch.set(taskRef(uid, id), kept, { merge: true });
   batch.update(taskRef(uid, taskId), { restKept: id });
   batch.commit().catch(syncFailed('kept things'));
   markTasksDirty();

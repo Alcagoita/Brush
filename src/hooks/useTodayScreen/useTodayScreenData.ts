@@ -38,7 +38,7 @@ import { useOwnPhotoStore } from '../../store/ownPhotoStore';
 import { setHomeLocation } from '../../services/home';
 import { updateNotifNearbyEnabled, updateProximityPoiPreferences, setActiveTrips, setMallSnapshot as setProximityMallSnapshot } from '../../services/proximity';
 import { onBrushedFromNotification, onTasksChanged } from '../../services/brushSignal';
-import { keepRest } from '../../services/listRest';
+import { bringRestBack, keepRest } from '../../services/listRest';
 import { onWatchChange } from '../../services/wearSync';
 import type { Category, FriendRequest, MallSnapshot, Task, Trip } from '../../types';
 import { todayISO } from '../../utils/date';
@@ -165,6 +165,8 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   // call is allowed to commit state.
 
   const requestIdRef = useRef(0);
+  /** KAN-706: ids of the tasks kept for next time or let go, in order. */
+  const cameOrWentRef = useRef<string[]>([]);
 
   const loadData = useCallback(async (isRefresh: boolean = false): Promise<boolean> => {
     const myRequestId = ++requestIdRef.current;
@@ -255,12 +257,20 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       let serverAnswered = false;
       // The rows as last shown: one that differs later was changed by the user.
       let shown = byId(latestTasksRef.current);
+      const cameOrWent = cameOrWentRef.current.length;
       const applyServerTasks = (server: Task[]) => {
         serverAnswered = true;
-        setTasks(prev => keepLocalChanges(server, prev, shown));
-        // KAN-706: brushed on the watch or by a friend, where nothing kept the rest of the list.
-        server.filter(t => t.done && t.list && !t.restKept)
-          .forEach(t => { keepRest(uid, t.id, true).catch(err => reportHandledError('[useTodayScreenData] keeping the rest failed', err)); });
+        setTasks(prev => {
+          // KAN-706: tasks kept or let go since the read are as they are on screen.
+          const since = new Set(cameOrWentRef.current.slice(cameOrWent));
+          const next = keepLocalChanges(server, prev, shown);
+          return since.size === 0 ? next : [...next.filter(t => !since.has(t.id)), ...prev.filter(t => since.has(t.id))];
+        });
+        // KAN-706: brushed or undone on the watch or by a friend, where nobody looked after the list.
+        server.filter(t => t.list && t.done === !t.restKept).forEach(t => {
+          (t.done ? keepRest(uid, t.id, true) : bringRestBack(uid, t.id, true))
+            .catch(err => reportHandledError('[useTodayScreenData] the rest of a list failed', err));
+        });
       };
       if (latestTasksRef.current.length === 0) {
         getSavedActiveTasks(uid, currentDayRef.current)
@@ -471,6 +481,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
 
   // KAN-706 — a line written or painted on the list screen, or things kept for next time.
   useEffect(() => onTasksChanged(({ added, patch, gone }) => {
+    for (const id of [added?.id, gone]) { if (id) { cameOrWentRef.current.push(id); } }
     setTasks(prev => {
       const next = prev
         .filter(t => t.id !== gone && t.id !== added?.id)

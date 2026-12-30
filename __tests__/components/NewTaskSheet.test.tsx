@@ -1386,6 +1386,35 @@ describe('KAN-706 the list', () => {
     expect(screen.getByLabelText('What do you need?').props.value).toBe('');
   });
 
+  it('keeps written things in sight, and saves them, when the place changes', async () => {
+    renderSheet();
+    openList('Dinner for six');
+    writeThing('Milk');
+    fireEvent.press(screen.getByLabelText('Café'));
+    expect(screen.getByLabelText('Remove: Milk')).toBeTruthy();
+    await add();
+    expect(mockAddTask.mock.calls[0][1].poi).toBe('cafe');
+    expect(words()).toEqual(['Milk']);
+  });
+
+  it('saves once when closed and opened again while saving', async () => {
+    let saved!: () => void;
+    mockAddTask.mockReturnValueOnce(new Promise<void>(resolve => { saved = resolve; }));
+    const { rerender } = renderSheet();
+    openList('Dinner for six');
+    writeThing('Milk');
+    await add();
+    const show = (visible: boolean) => act(async () => { rerender(<NewTaskSheet {...DEFAULT_PROPS} visible={visible} />); });
+    await show(false);
+    await show(true);
+    fireEvent.press(screen.getByLabelText('Add it'));
+    await show(false);
+    await act(async () => { saved(); });
+    expect(mockAddTask).toHaveBeenCalledTimes(1);
+    await show(true);
+    expect(screen.queryByLabelText('Remove: Milk')).toBeNull();
+  });
+
   it('gives the list to More details, which lets it go once saved', async () => {
     jest.useFakeTimers();
     renderSheet();
@@ -1395,7 +1424,9 @@ describe('KAN-706 the list', () => {
     await act(async () => { await jest.advanceTimersByTimeAsync(100); });
     expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', expect.objectContaining({ initialList: ['Milk'] }));
     expect(screen.getByLabelText('Remove: Milk')).toBeTruthy();
-    act(() => useNewTaskSheetStore.getState().listSaved());
+    act(() => useNewTaskSheetStore.getState().listSaved('another sheet'));
+    expect(screen.getByLabelText('Remove: Milk')).toBeTruthy();
+    act(() => useNewTaskSheetStore.getState().listSaved(mockNavigateTo.mock.calls[0][1].listSheet));
     expect(screen.queryByLabelText('Remove: Milk')).toBeNull();
     jest.useRealTimers();
   });

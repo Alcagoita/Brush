@@ -96,6 +96,8 @@ export interface TaskFormParams {
   initialPoiExplicitlySelected?: boolean;
   /** The list written in the quick to-do (KAN-706), saved with the new task. */
   initialList?: string[];
+  /** The sheet it was written in, which keeps it until it is saved. */
+  listSheet?: string;
 }
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
@@ -106,7 +108,7 @@ export default function TaskFormScreen() {
   const insets       = useSafeAreaInsets();
   const route        = useRoute<RouteProp<RootStackParamList, 'TaskForm'>>();
 
-  const { uid, task: existingTask, initialDate, initialTitle, initialPoi, initialRestaurantFoodType, initialRestaurantFoodTypeExplicitlySelected, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChoice, initialGymName, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected, initialList } = route.params;
+  const { uid, task: existingTask, initialDate, initialTitle, initialPoi, initialRestaurantFoodType, initialRestaurantFoodTypeExplicitlySelected, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChoice, initialGymName, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected, initialList, listSheet } = route.params;
   const isEdit = !!existingTask;
   const hasExplicitInitialPoi = Boolean(existingTask?.poi || initialPoiExplicitlySelected);
 
@@ -671,7 +673,7 @@ export default function TaskFormScreen() {
       } else {
         const list = initialList && !isBirthday ? newLines(initialList) : undefined;
         const newTaskId = await addTask(uid, list ? { ...payload, list } : payload);
-        if (list) { useNewTaskSheetStore.getState().listSaved(); }
+        if (list && listSheet) { useNewTaskSheetStore.getState().listSaved(listSheet); }
         logTap('task_create', { category: payload.category ?? 'none' });
         void confirmTaskAdded(!!payload.poi);
         if (date && time.trim()) {
@@ -703,7 +705,7 @@ export default function TaskFormScreen() {
     } finally {
       setSubmitting(false);
     }
-  }, [checkedTitle, suggestedPoi, title, category, effectivePoi, missing, submitting, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation, initialList]);
+  }, [checkedTitle, suggestedPoi, title, category, effectivePoi, missing, submitting, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation, initialList, listSheet]);
 
   const placeY = useRef(0);
   const scrollToY = useCallback((y: number) => {

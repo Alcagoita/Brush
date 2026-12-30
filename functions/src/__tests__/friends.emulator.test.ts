@@ -279,6 +279,26 @@ async function shared() {
       expect(await ids('shares')).toEqual([]);
     });
 
+    it('friend first: what the sender had not painted waits in a task of its own (KAN-706)', async () => {
+      const list = { a: { text: 'Rye', at: 1, painted: true }, b: { text: 'Rolls', at: 2 } };
+      await db().doc('users/ana/tasks/t1').update({ list });
+      const copy = await shared();
+      expect(await read(`users/bob/tasks/${copy}`)).not.toHaveProperty('list');
+      await write('bob', copy, brush);
+      expect(await ids('users/ana/tasks')).toEqual(['t1~f']);
+      expect(await read('users/ana/tasks/t1~f')).toMatchObject({ title: 'Buy bread', poi: 'bakery', done: false, list: { b: { text: 'Rolls', at: 2 } } });
+      expect(await read('users/ana/tasks/t1~f')).not.toHaveProperty('sharedWith');
+      // Back with its lines, and the mark the app puts the rest back by.
+      await write('bob', copy, undo);
+      expect(await read('users/ana/tasks/t1')).toMatchObject({ list, restKept: 't1~f', done: false });
+    });
+
+    it('friend first, with nothing painted: nothing is kept (KAN-706)', async () => {
+      await db().doc('users/ana/tasks/t1').update({ list: { a: { text: 'Rye', at: 1 } } });
+      await write('bob', await shared(), brush);
+      expect(await ids('users/ana/tasks')).toEqual([]);
+    });
+
     it('friend takes it back: the sender has it again, as it was', async () => {
       const copy = await shared();
       const mine = await read('users/ana/tasks/t1');

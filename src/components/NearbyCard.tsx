@@ -653,6 +653,7 @@ const styles = StyleSheet.create({
     lineHeight: 22,
   },
   heroThings: {
+    fontVariant: ['tabular-nums'],
     fontSize:   13,
     lineHeight: 18,
     fontFamily: 'Geist-Regular',

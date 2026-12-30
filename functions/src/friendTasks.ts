@@ -89,6 +89,23 @@ export async function senderFinished(from: string, taskId: string, db: Firestore
 function unshared({ sharedWith: _mark, ...task }: Data): Data { return task; }
 
 /**
+ * KAN-706: a list never travels to the friend, so what the sender had not
+ * painted yet waits in a task of its own, as after their own brush. Undone, the
+ * app finds `restKept` on the open task and puts the lines back.
+ */
+function keepRest(tx: Transaction, db: Firestore, from: string, taskId: string, original: Data): Data {
+  const lines = Object.entries((original.list ?? {}) as Record<string, Data>);
+  const rest = lines.filter(([, line]) => !line.painted);
+  if (original.restKept || rest.length === 0 || rest.length === lines.length) { return original; }
+  const id = `${taskId}~f`;
+  tx.set(taskRef(db, from, id), {
+    title: original.title, ...(original.poi ? { poi: original.poi } : {}),
+    done: false, list: Object.fromEntries(rest), createdAt: FieldValue.serverTimestamp(),
+  });
+  return { ...original, restKept: id };
+}
+
+/**
  * The friend brushed their copy: it leaves the sender's list. `deleted` when
  * the copy was brushed and then deleted: only then is a missing copy a brush.
  */
@@ -110,8 +127,9 @@ export async function friendBrushed(
         String(friend.data()?.username ?? ''), String(original.data()?.title ?? ''),
       );
       tx.delete(original.ref);
+      const asItWas = keepRest(tx, db, from, taskId, original.data()!);
       // With the copy already gone there is nothing left to undo.
-      if (copy.exists) { tx.update(link, { state: 'brushed', original: original.data(), counted: true }); } else { tx.delete(link); }
+      if (copy.exists) { tx.update(link, { state: 'brushed', original: asItWas, counted: true }); } else { tx.delete(link); }
       tx.delete(noticeRef(db, from, undoneNoticeId(brushedNoticeId(share))));
       tell(tx);
     } else {

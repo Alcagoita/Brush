@@ -99,6 +99,7 @@ function MallRowView({ row, isLast, selectedKey, onSelect, onOpenList }: {
       <View style={styles.rowText}>
         <Pressable
           disabled={!opensList}
+          style={opensList && styles.opensList}
           onPress={() => onOpenList?.(row.task)}
           accessible={opensList}
           accessibilityRole={opensList ? 'button' : undefined}
@@ -110,7 +111,7 @@ function MallRowView({ row, isLast, selectedKey, onSelect, onOpenList }: {
             {row.task.title}
           </Text>
           {things ? (
-            <Text style={[styles.placeLine, { color: palette.mallText }]} numberOfLines={1}>{things}</Text>
+            <Text style={[styles.placeLine, styles.things, { color: palette.mallText }]} numberOfLines={1}>{things}</Text>
           ) : null}
           <Text style={[styles.placeLine, { color: palette.mallAccent }]} numberOfLines={1}>
             {placeLine}
@@ -323,6 +324,8 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     fontFamily: 'Geist-Medium',
   },
+  opensList: { minHeight: 44, justifyContent: 'center' },
+  things: { fontVariant: ['tabular-nums'] },
   placeLine: {
     fontSize:    12,
     fontFamily:  'Geist-Regular',

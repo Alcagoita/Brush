@@ -364,7 +364,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Geist-Regular',
     lineHeight: 20,
   },
-  things: { fontSize: 12.5, lineHeight: 17, fontFamily: 'Geist-Regular' },
+  things: { fontSize: 12.5, lineHeight: 17, fontFamily: 'Geist-Regular', fontVariant: ['tabular-nums'] },
   chips: {
     flexDirection: 'row',
     flexWrap:      'wrap',

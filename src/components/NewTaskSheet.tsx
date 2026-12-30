@@ -15,7 +15,7 @@
 import React, {
   forwardRef,
   useCallback,
-  useEffect,
+  useEffect, useId,
   useImperativeHandle,
   useMemo,
   useRef,
@@ -263,10 +263,14 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     const [listOpen, setListOpen] = useState(false);
     const [things, setThings] = useState<string[]>([]);
     const [thing, setThing] = useState('');
-    const writing = listOpen && takesList(poi);
+    // Things already written stay in sight when the place changes, never dropped unseen.
+    const writing = listOpen && (takesList(poi) || (poi != null && things.length + thing.trim().length > 0));
     const written = useMemo(() => [...things, thing.trim()].filter(Boolean), [things, thing]);
     /** True once saved: the list closes with the sheet instead of staying in it. */
     const savedRef = useRef(false);
+    const visibleRef = useRef(visible);
+    visibleRef.current = visible;
+    const sheetId = useId();
     const listY = useRef(0);
 
     const titleRef = useRef<TextInput>(null);
@@ -474,8 +478,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       } else {
         closeAnimation();
         // KAN-706: closing by accident never loses a list that was not saved.
+        // A save still running goes on, and stays the only one.
         if (written.length > 0 && !savedRef.current) {
-          setSubmitting(false);
           setKeyboardHeight(0);
           kbOffset.value = 0;
         } else if (didMountRef.current) { resetForm(); }
@@ -486,13 +490,13 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     }, [visible]);
 
     // KAN-706: More details saved the list that stayed here.
-    const listsSaved = useNewTaskSheetStore(s => s.listsSaved);
-    const listsSavedRef = useRef(listsSaved);
+    const savedList = useNewTaskSheetStore(s => s.savedList);
+    const lastSavedList = useRef(savedList);
     useEffect(() => {
-      if (listsSavedRef.current === listsSaved) { return; }
-      listsSavedRef.current = listsSaved;
-      resetForm();
-    }, [listsSaved, resetForm]);
+      if (lastSavedList.current === savedList) { return; }
+      lastSavedList.current = savedList;
+      if (savedList?.sheet === sheetId) { resetForm(); }
+    }, [savedList, sheetId, resetForm]);
 
     // Android hardware back closes the sheet while it's open (Modal used to do this).
     useEffect(() => {
@@ -653,7 +657,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
           }
         }
 
-        savedRef.current = true;
+        // Closed while it was saving: nothing left to close, only to let go.
+        if (visibleRef.current) { savedRef.current = true; } else { resetForm(); }
         // Close (store flips visible → effect animates out + resets the form).
         onCloseRef.current();
         onTaskAddedRef.current?.();
@@ -662,7 +667,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         reportHandledError('[NewTaskSheet] addTask failed', err);
         setSubmitting(false);
       }
-    }, [title, poi, missing, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, suggestedPoi, suggestedTitle, uid, submitting, writing, written]);
+    }, [title, poi, missing, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, suggestedPoi, suggestedTitle, uid, submitting, writing, written, resetForm]);
 
     const scrollToY = useCallback((y: number) => { formRef.current?.scrollTo({ y, animated: true }); }, []);
     const { ref: detailRef, onLayout: onDetailLayout, reach: reachDetail } = useDetailTarget(scrollToY);
@@ -716,9 +721,9 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         } : {}),
         initialPoiExplicitlySelected: poiTouched,
         // The list stays here too, until the form saves it.
-        ...(writing && written.length > 0 ? { initialList: written } : {}),
+        ...(writing && written.length > 0 ? { initialList: written, listSheet: sheetId } : {}),
       }), 80);
-    }, [handleClose, uid, title, poi, gymChoice, gymName, storeSubtype, storeSubtypeTouched, restaurantFoodType, restaurantFoodTypeTouched, financialServiceKind, financialServiceKindTouched, poiBrand, poiTouched, writing, written]);
+    }, [handleClose, uid, title, poi, gymChoice, gymName, storeSubtype, storeSubtypeTouched, restaurantFoodType, restaurantFoodTypeTouched, financialServiceKind, financialServiceKindTouched, poiBrand, poiTouched, writing, written, sheetId]);
 
     // KAN-706: with the keyboard up, the field is the first thing in view.
     const showListField = useCallback(() => scrollToY(listY.current), [scrollToY]);

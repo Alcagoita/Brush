@@ -26,7 +26,10 @@ jest.mock('@react-native-firebase/firestore', () => ({
   writeBatch: () => {
     const all: (() => void)[] = [];
     return {
-      set: (path: string, data: Record<string, any>) => all.push(() => mockDocs.set(path, data)),
+      set: (path: string, data: Record<string, any>, options?: { merge: boolean }) => all.push(() => {
+        const old = options?.merge ? mockDocs.get(path) : undefined;
+        mockDocs.set(path, { ...old, ...data, list: { ...old?.list, ...data.list } });
+      }),
       update: (path: string, patch: Record<string, any>) => all.push(() => mockSet(path, patch)),
       delete: (path: string) => all.push(() => mockDocs.delete(path)),
       commit: async () => all.forEach(write => write()),
@@ -44,7 +47,7 @@ jest.mock('../../src/services/moments', () => ({ hideMoment: () => {} }));
 import { brushTask } from '../../src/services/brushTask';
 import { onTasksChanged } from '../../src/services/brushSignal';
 import { setLinePainted } from '../../src/services/firestore/taskLists';
-import { keepRest } from '../../src/services/listRest';
+import { bringRestBack, keepRest, saving } from '../../src/services/listRest';
 import { useToastStore } from '../../src/store/toastStore';
 
 const at = (id: string) => `users/u/tasks/${id}`;
@@ -122,6 +125,32 @@ it('keeps once, however often it is asked (a brush from the watch)', async () =>
   toast().action!.onPress();
   await keepRest('u', 't', true);
   expect(kept()).toBeUndefined();
+});
+
+it('puts the lines back after an undo on the watch, but never in the middle of a brush', async () => {
+  write('✓Milk', 'Rice');
+  await brushTask('u', 't', true);
+  await bringRestBack('u', 't', true); // still brushed
+  expect(texts(kept())).toEqual(['Rice']);
+  mockSet(at('t'), { done: false });
+  saving.add('t');
+  await bringRestBack('u', 't', true);
+  expect(texts(kept())).toEqual(['Rice']);
+  saving.delete('t');
+  await bringRestBack('u', 't', true);
+  expect(kept()).toBeUndefined();
+  expect(mockDocs.get(at('t'))).not.toHaveProperty('restKept');
+});
+
+it('undoing one task leaves the message of another', async () => {
+  write('✓Milk', 'Rice');
+  mockDocs.set(at('o'), structuredClone(mockDocs.get(at('t'))!));
+  await brushTask('u', 't', true);
+  await brushTask('u', 'o', true);
+  await brushTask('u', 't', false);
+  expect(toast().message).toBe('I kept rice for next time.');
+  await brushTask('u', 'o', false);
+  expect(toast().message).toBeNull();
 });
 
 it('paints one line by its own path, so another phone\'s change stays', async () => {

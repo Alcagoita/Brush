@@ -1,5 +1,6 @@
 /** KAN-706 — the list in the shop. */
 import React from 'react';
+import { Keyboard, Platform } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { lightPalette } from '../../src/theme/tokens';
 
@@ -97,4 +98,35 @@ it('"Change" opens the full form; a task that is gone goes back to Today', async
   mockSaved.mockResolvedValue(null);
   await open();
   expect(mockNav.popToTop).toHaveBeenCalled();
+});
+
+it('writes nothing while the next task is still loading', async () => {
+  const { rerender } = await open();
+  mockSaved.mockReturnValue(new Promise(() => {}));
+  mockRoute.params = { taskId: 'next' };
+  rerender(<TaskListScreen />);
+  fireEvent.press(screen.getByLabelText('Milk'));
+  fireEvent.changeText(screen.getByLabelText('Anything else?'), 'Rice');
+  fireEvent(screen.getByLabelText('Anything else?'), 'submitEditing');
+  expect(mockPaint).not.toHaveBeenCalled();
+  expect(mockAddLines).not.toHaveBeenCalled();
+  mockRoute.params = { taskId: 't' };
+});
+
+it('lifts the field by what the keyboard covers on Android, and by nothing when the window made room', async () => {
+  const os = Platform.OS;
+  Platform.OS = 'android';
+  const on: Record<string, (e?: unknown) => void> = {};
+  const spy = jest.spyOn(Keyboard, 'addListener').mockImplementation(((name: string, fn: () => void) => { on[name] = fn; return { remove: jest.fn() }; }) as never);
+  await open();
+  const pad = () => [screen.getByTestId('task-list').props.style].flat(3).reduce((all: object, one: object) => ({ ...all, ...one }), {}).paddingBottom;
+  await act(async () => { fireEvent(screen.getByTestId('task-list'), 'layout', { persist: () => {}, nativeEvent: { layout: { height: 800 } } }); });
+  act(() => on.keyboardDidShow({ endCoordinates: { screenY: 500 } }));
+  expect(pad()).toBe(300);
+  act(() => on.keyboardDidHide());
+  await act(async () => { fireEvent(screen.getByTestId('task-list'), 'layout', { persist: () => {}, nativeEvent: { layout: { height: 500 } } }); });
+  act(() => on.keyboardDidShow({ endCoordinates: { screenY: 500 } }));
+  expect(pad()).toBe(0);
+  spy.mockRestore();
+  Platform.OS = os;
 });

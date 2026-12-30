@@ -7,7 +7,7 @@
  */
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, Vibration, View } from 'react-native';
+import { FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -69,7 +69,7 @@ export default function TaskListScreen() {
   const taskRef = useRef<Task | null>(null);
   const [words, setWords] = useState('');
   const wordsRef = useRef('');
-  const scrollRef = useRef<ScrollView>(null);
+  const scrollRef = useRef<FlatList<Line>>(null);
   const added = useRef(false);
   const brushing = useRef(false);
 
@@ -100,7 +100,8 @@ export default function TaskListScreen() {
 
   const add = useCallback((things: string[]) => {
     const lines = newLines(things);
-    if (!taskRef.current || Object.keys(lines).length === 0) { return; }
+    // While another task loads, the one on screen is not the one to write to.
+    if (taskRef.current?.id !== taskId || Object.keys(lines).length === 0) { return; }
     addListLines(uid, taskId, lines);
     showList({ ...taskRef.current.list, ...lines });
     added.current = true;
@@ -108,7 +109,7 @@ export default function TaskListScreen() {
 
   const toggle = useCallback((line: Line) => {
     const list = taskRef.current?.list;
-    if (!list?.[line.id]) { return; }
+    if (taskRef.current?.id !== taskId || !list?.[line.id]) { return; }
     const painted = !list[line.id].painted;
     Vibration.vibrate(Platform.OS === 'android' ? 18 : 1);
     setLinePainted(uid, taskId, line.id, painted);
@@ -121,6 +122,18 @@ export default function TaskListScreen() {
     wordsRef.current = '';
   }, [add]);
   useEffect(() => addWritten, [addWritten]);
+
+  // Android 15 and later draw under the keyboard without resizing: the field is
+  // lifted by what the keyboard covers, and by nothing where the system already
+  // made room (the same measure as TaskFormScreen, KAN-369).
+  const height = useRef(0);
+  const [covered, setCovered] = useState(0);
+  useEffect(() => {
+    if (Platform.OS !== 'android') { return; }
+    const shown = Keyboard.addListener('keyboardDidShow', e => setCovered(Math.max(height.current - e.endCoordinates.screenY, 0)));
+    const hidden = Keyboard.addListener('keyboardDidHide', () => setCovered(0));
+    return () => { shown.remove(); hidden.remove(); };
+  }, []);
 
   const end = async () => {
     if (brushing.current) { return; }
@@ -137,7 +150,9 @@ export default function TaskListScreen() {
 
   return (
     <KeyboardAvoidingView
-      style={[styles.root, { backgroundColor: palette.bg, paddingTop: insets.top }]}
+      style={[styles.root, { backgroundColor: palette.bg, paddingTop: insets.top, paddingBottom: covered }]}
+      testID="task-list"
+      onLayout={e => { height.current = e.nativeEvent.layout.height; }}
       behavior={getScreenKeyboardAvoidingBehavior()}>
       <View style={styles.top}>
         <Pressable
@@ -160,7 +175,11 @@ export default function TaskListScreen() {
 
       {task ? (
         <>
-          <ScrollView
+          <FlatList
+            data={listLines(task)}
+            keyExtractor={line => line.id}
+            renderItem={({ item }) => <PaintedLine line={item} onToggle={toggle} />}
+            initialNumToRender={20}
             ref={scrollRef}
             style={styles.scroll}
             contentContainerStyle={styles.content}
@@ -169,21 +188,24 @@ export default function TaskListScreen() {
               if (!added.current) { return; }
               added.current = false;
               scrollRef.current?.scrollToEnd({ animated: true });
-            }}>
-            <View style={styles.head}>
-              <Text style={[styles.title, { color: palette.text }]} accessibilityRole="header">{task.title}</Text>
-              {task.description ? <Text style={[styles.notes, { color: palette.tabBack }]}>{task.description}</Text> : null}
-            </View>
-            {listLines(task).map(line => <PaintedLine key={line.id} line={line} onToggle={toggle} />)}
-            <Pressable
-              style={({ pressed }) => [styles.end, { borderTopColor: palette.line, opacity: pressed ? 0.6 : 1 }]}
-              onPress={end}
-              accessibilityRole="button">
-              <Text style={[styles.quiet, { color: palette.tabBack }]}>{COPY.taskList.end}</Text>
-            </Pressable>
-          </ScrollView>
+            }}
+            ListHeaderComponent={
+              <View style={styles.head}>
+                <Text style={[styles.title, { color: palette.text }]} accessibilityRole="header">{task.title}</Text>
+                {task.description ? <Text style={[styles.notes, { color: palette.tabBack }]}>{task.description}</Text> : null}
+              </View>
+            }
+            ListFooterComponent={
+              <Pressable
+                style={({ pressed }) => [styles.end, { borderTopColor: palette.line, opacity: pressed ? 0.6 : 1 }]}
+                onPress={end}
+                accessibilityRole="button">
+                <Text style={[styles.quiet, { color: palette.tabBack }]}>{COPY.taskList.end}</Text>
+              </Pressable>
+            }
+          />
 
-          <View style={[styles.foot, { borderTopColor: palette.line, paddingBottom: Math.max(insets.bottom + 12, 28) }]}>
+          <View style={[styles.foot, { borderTopColor: palette.line, paddingBottom: covered > 0 ? 12 : Math.max(insets.bottom + 12, 28) }]}>
             <View style={[styles.field, { backgroundColor: palette.surface, borderColor: palette.line }]}>
               <PlusIcon color={palette.tabBack} size={18} />
               <ListField value={words} onChange={write} onAdd={add} placeholder={COPY.taskList.next} />
