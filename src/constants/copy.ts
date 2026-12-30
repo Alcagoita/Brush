@@ -189,6 +189,8 @@ const en = {
     catQuestion:  'Which part of your life?',
     catOptional:  ' (optional)',
     swipeHint:    'Swipe for more',
+    /** Under the tiles while no place is picked; names the moreDetails button (KAN-704). */
+    morePlaces:   'None of these? I know others, in More details.',
     moreDetails:  'More details ›',
     cta:          'Add it',
     ctaSubmitting: 'Adding…',
@@ -217,6 +219,16 @@ const en = {
     poiSuggestionHint:    'my guess?',
     /** Accessibility-only suffix once an inferred suggestion is confirmed/reselected. */
     poiSuggestionConfirmedSuffix: 'suggestion',
+    /** KAN-704: what "Add it" still needs, one at a time, under its question. */
+    missing: {
+      title:   'Tell me what you need first.',
+      place:   "I'm not sure where. Pick one for me?",
+      either:  'It could be either. Which one?',
+      several: 'It could be a few of these. Which one?',
+      shop:    'Tell me what kind of shop, or which one.',
+      bank:    'Tell me which bank.',
+      gym:     'Tell me which gym. Any is fine.',
+    },
   },
 
   // ─── Offline expectations messaging (KAN-236) ──────────────────────────────
@@ -1971,6 +1983,7 @@ const ptPT: typeof en = {
     catQuestion:  'Que parte da tua vida?',
     catOptional:  ' (opcional)',
     swipeHint:    'Desliza para ver mais',
+    morePlaces:   'Nenhum destes? Conheço outros, em Mais detalhes.',
     moreDetails:  'Mais detalhes ›',
     cta:          'Adicionar',
     ctaSubmitting: 'A adicionar…',
@@ -1993,6 +2006,15 @@ const ptPT: typeof en = {
     confirmToastNoLocation: 'Entendido. Está na tua lista.',
     poiSuggestionHint:    'o meu palpite?',
     poiSuggestionConfirmedSuffix: 'sugestão',
+    missing: {
+      title:   'Primeiro, diz-me do que precisas.',
+      place:   'Não sei bem onde. Escolhes tu?',
+      either:  'Pode ser um ou outro. Qual?',
+      several: 'Pode ser em vários sítios. Qual?',
+      shop:    'Diz-me que tipo de loja, ou qual.',
+      bank:    'Diz-me qual é o banco.',
+      gym:     'Diz-me que ginásio. Pode ser qualquer um.',
+    },
   },
 
   offline: {
