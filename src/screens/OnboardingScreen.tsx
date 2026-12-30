@@ -14,6 +14,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo,
+  BackHandler,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -48,6 +49,13 @@ import { radius, spacing } from '../theme/tokens';
 
 type Stage = 'welcome' | 'pick' | 'waiting' | 'near' | 'done';
 type Pick = keyof typeof COPY.onboarding.picks;
+
+const PREVIOUS_STAGE = {
+  pick: 'welcome',
+  waiting: 'pick',
+  near: 'waiting',
+  done: 'near',
+} as const;
 
 const PICKS: Pick[] = ['supermarket', 'atm', 'pharmacy', 'cafe'];
 
@@ -271,6 +279,20 @@ export default function OnboardingScreen({ uid, onComplete }: Props) {
   const [metres, setMetres] = useState(FAR_M);
   const [brushed, setBrushed] = useState(false);
   const [reduceMotion, setReduceMotion] = useState(false);
+
+  useEffect(() => {
+    // Leave Back to Android when there is no previous screen.
+    if (stage === 'welcome') { return; }
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      // Cancel pending walk and paint transitions and let the user replay them.
+      setWalking(false);
+      setMetres(FAR_M);
+      setBrushed(false);
+      setStage(PREVIOUS_STAGE[stage]);
+      return true;
+    });
+    return () => sub.remove();
+  }, [stage]);
 
   useEffect(() => {
     AccessibilityInfo.isReduceMotionEnabled()

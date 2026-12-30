@@ -4,7 +4,7 @@
  */
 
 import React from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, BackHandler } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
@@ -99,6 +99,67 @@ afterEach(() => {
 });
 
 describe('OnboardingScreen — the way through', () => {
+  describe('Android Back', () => {
+    let back: (() => boolean | null | undefined) | undefined;
+
+    beforeEach(() => {
+      jest.spyOn(BackHandler, 'addEventListener').mockImplementation((event, handler) => {
+        expect(event).toBe('hardwareBackPress');
+        back = handler;
+        return { remove: () => { back = undefined; } };
+      });
+    });
+
+    afterEach(() => {
+      jest.mocked(BackHandler.addEventListener).mockRestore();
+    });
+
+    function pressBack() {
+      act(() => { expect(back?.()).toBe(true); });
+    }
+
+    it('leaves the first screen to Android and goes back one screen at a time', async () => {
+      await open();
+      expect(back).toBeUndefined();
+      fireEvent.press(screen.getByText(C().letsBegin));
+      fireEvent.press(screen.getByText(C().picks.atm.task));
+      fireEvent.press(screen.getByText(C().walk));
+      walkEnds();
+      fireEvent.press(screen.getByTestId('practice-circle'));
+      wait(1300);
+      expect(screen.getByText(C().doneTitle)).toBeTruthy();
+
+      pressBack();
+      expect(screen.getByText(C().picks.atm.near)).toBeTruthy();
+      expect(screen.getByTestId('practice-circle')).toBeEnabled();
+      pressBack();
+      expect(screen.getByText('600 m')).toBeTruthy();
+      pressBack();
+      expect(screen.getByText(C().pickTitle)).toBeTruthy();
+      pressBack();
+      expect(screen.getByText(C().letsBegin)).toBeTruthy();
+      expect(back).toBeUndefined();
+      expect(onComplete).not.toHaveBeenCalled();
+      expect(mockUpsertUser).not.toHaveBeenCalled();
+    });
+
+    it('cancels pending transitions and releases Back when onboarding closes', async () => {
+      await toNear();
+      fireEvent.press(screen.getByTestId('practice-circle'));
+      pressBack();
+      wait(1500);
+      fireEvent.press(screen.getByText(C().walk));
+      wait(170);
+      pressBack();
+      walkEnds();
+      expect(screen.getByText(C().pickTitle)).toBeTruthy();
+      fireEvent.press(screen.getByText(C().picks.cafe.task));
+      expect(screen.getByText('600 m')).toBeTruthy();
+      screen.unmount();
+      expect(back).toBeUndefined();
+    });
+  });
+
   it('starts with what the app does, and that nothing is saved', async () => {
     await open();
     expect(screen.getByRole('header').props.children).toBe(C().welcomeTitle);
