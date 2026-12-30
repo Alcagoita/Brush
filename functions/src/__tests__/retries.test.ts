@@ -39,7 +39,7 @@ jest.mock('firebase-admin', () => {
 import { onFriendNotice } from '../friendNotices';
 import { onFriendTaskChanged } from '../friendTasks';
 import { onUsernameClaimed } from '../friends';
-import { onCategoryCreatedRewards, onTaskCreatedRewards } from '../rewards';
+import { awardOnboardingBonus, onCategoryCreatedRewards, onTaskCreatedRewards } from '../rewards';
 
 const JOBS = { onTaskCreatedRewards, onCategoryCreatedRewards, onFriendNotice, onFriendTaskChanged, onUsernameClaimed };
 
@@ -56,6 +56,17 @@ it.each(Object.entries(JOBS))('%s is run again when it fails', (_name, job) => {
 });
 
 const task = { title: 'Milk', done: false, createdAt: { toMillis: () => 1000 } };
+
+it('acknowledges older onboarding calls without points, achievements or notices', async () => {
+  store.set('users/u1', { onboardingDone: true });
+  store.set('users/u1/tasks/t1', task);
+  const request = { auth: { uid: 'u1' }, data: { taskId: 't1' } } as never;
+
+  await expect(awardOnboardingBonus.run(request)).resolves.toEqual({ ok: true });
+
+  expect(updates).toEqual([]);
+  expect(store.size).toBe(2);
+});
 
 it.each([
   { kind: 'keepsake' },

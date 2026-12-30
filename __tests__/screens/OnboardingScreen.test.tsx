@@ -299,6 +299,8 @@ describe('OnboardingScreen — the end', () => {
     fireEvent.press(screen.getByText(C().addSomething));
     expect(onComplete).toHaveBeenCalledTimes(1);
     expect(useNewTaskSheetStore.getState().visible).toBe(true);
+    expect(mockAddTask).not.toHaveBeenCalled();
+    expect(mockSetTaskDone).not.toHaveBeenCalled();
     expect(mockUpsertUser.mock.calls).toEqual([['u1', { onboardingDone: true }]]);
   });
 
