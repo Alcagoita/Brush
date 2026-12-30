@@ -41,7 +41,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Animated,
-  Dimensions,
   Easing,
   Pressable,
   StyleSheet,
@@ -67,38 +66,24 @@ import type { AchievementIconKey } from '../services/achievements';
 import BrushCircle from '../components/BrushCircle';
 import TitleBristles from '../components/TitleBristles';
 import CalendarRing from '../components/CalendarRing';
-import { todayISO, toDateSafe, formatDateShort } from '../utils/date';
+import { monthWeeks, todayISO, toDateSafe, formatDateShort } from '../utils/date';
 import { isTripPast, isPastMemorableTrip } from '../utils/contextChip';
 import { COPY } from '../constants/copy';
 import { reportHandledError } from '../services/crashlytics';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const SCREEN_W = Dimensions.get('window').width;
 // Intentionally 10 (not the standard 22 page margin) — the design handoff
 // specifies "Day Grid: padding: 0 10px 8px" explicitly for this 7-column
 // grid; fitting 7 ring-bearing cells comfortably needs the tighter margin.
 const GRID_H_PADDING = 10;
 const CELL_GAP = 2;
-// 7 columns + 6 inter-column gaps must fit inside the grid's horizontal padding.
-const CELL_W = (SCREEN_W - GRID_H_PADDING * 2 - CELL_GAP * 6) / 7;
-
 const RING_SM        = 36;
 const RING_SM_STROKE = 2.6;
 const RING_LG        = 68;
 const RING_LG_STROKE = 5.5;
 
-// Streak chain link geometry — computed so the tick's two ends land exactly
-// on the tangent of each ring (touching, never overlapping the circle).
-// Cells are square (width === height === CELL_W) with CELL_GAP between them.
-// In the LATER cell's own coordinate space (0 = its left edge):
-//   the previous ring's right edge sits at  -(CELL_W + CELL_GAP) + CELL_W/2 + RING_R
-//   this ring's left edge sits at            CELL_W/2 - RING_R
-const RING_R     = RING_SM / 2;
-const CHAIN_LEFT  = -(CELL_W + CELL_GAP) + CELL_W / 2 + RING_R; // distance from cell's left edge (negative — reaches into the previous cell)
-const CHAIN_RIGHT = CELL_W - (CELL_W / 2 - RING_R);             // distance from cell's right edge
-const CHAIN_TOP   = CELL_W / 2 - 1; // vertical center of a CELL_W-tall cell, minus half the 2px line height
-
+const RING_R = RING_SM / 2;
 
 const CARD_ANIM_MS = 300;
 
@@ -121,20 +106,6 @@ function shiftMonth(year: number, month: number, delta: number): { year: number;
   if (m < 1)  { m = 12; y -= 1; }
   if (m > 12) { m = 1;  y += 1; }
   return { year: y, month: m };
-}
-
-/**
- * Build the grid cell array for a month.
- * Returns day numbers (1-based) for real cells, null for padding cells.
- */
-function buildGrid(year: number, month: number): (number | null)[] {
-  const firstWeekday = new Date(year, month - 1, 1).getDay(); // 0=Sun
-  const daysInMonth  = new Date(year, month, 0).getDate();
-  const cells: (number | null)[] = [];
-  for (let i = 0; i < firstWeekday; i++) { cells.push(null); }
-  for (let d = 1; d <= daysInMonth; d++) { cells.push(d); }
-  while (cells.length % 7 !== 0) { cells.push(null); }
-  return cells;
 }
 
 /** Pretty label for the detail card header: "Friday, May 22". */
@@ -476,8 +447,8 @@ export default function CalendarScreen() {
   );
 
   // ── Day grid ──
-  const grid = useMemo(
-    () => buildGrid(displayYear, displayMonth),
+  const weeks = useMemo(
+    () => monthWeeks(displayYear, displayMonth),
     [displayYear, displayMonth],
   );
 
@@ -735,7 +706,7 @@ export default function CalendarScreen() {
         {COPY.calendar.weekdayLabels.map((label, i) => (
           <Text
             key={i}
-            style={[styles.weekdayLabel, { width: CELL_W, color: palette.muted }]}>
+            style={[styles.weekdayLabel, { color: palette.muted }]}>
             {label}
           </Text>
         ))}
@@ -743,39 +714,42 @@ export default function CalendarScreen() {
 
       {/* ── Day grid ── */}
       <View style={styles.grid}>
-        {grid.map((day, i) => {
-          if (day === null) {
-            return <View key={`pad-${i}`} style={{ width: CELL_W, height: CELL_W }} />;
-          }
-          const iso       = toDateISO(displayYear, displayMonth, day);
-          const stats      = dayStats[iso] ?? { done: 0, total: 0 };
-          const isSel      = iso === selectedDate;
-          const isTod      = iso === today;
-          const isFut      = iso > today;
-          const isComplete = stats.total > 0 && stats.done === stats.total;
-          const col        = i % 7;
-          const chainsBack = isComplete && col > 0 && isDayComplete(isoAddDays(iso, -1));
-          const ach        = achievementsByDay[day];
-          const cellTrip   = tripForDate(iso);
+        {weeks.map((week, row) => (
+          <View key={row} testID={`calendar-week-${row}`} style={styles.week}>
+            {week.map((day, i) => {
+              if (day === null) {
+                return <View key={`pad-${i}`} style={styles.cell} />;
+              }
+              const iso       = toDateISO(displayYear, displayMonth, day);
+              const stats      = dayStats[iso] ?? { done: 0, total: 0 };
+              const isSel      = iso === selectedDate;
+              const isTod      = iso === today;
+              const isFut      = iso > today;
+              const isComplete = stats.total > 0 && stats.done === stats.total;
+              const chainsBack = isComplete && i > 0 && isDayComplete(isoAddDays(iso, -1));
+              const ach        = achievementsByDay[day];
+              const cellTrip   = tripForDate(iso);
 
-          return (
-            <DayCell
-              key={iso}
-              day={day}
-              isToday={isTod}
-              isSelected={isSel}
-              isFuture={isFut}
-              done={stats.done}
-              total={stats.total}
-              isComplete={isComplete}
-              chainsBack={chainsBack}
-              inTripRange={!!cellTrip}
-              tripExpired={!!cellTrip && cellTrip.expiresAt <= Date.now()}
-              achievement={ach}
-              onPress={() => onDayPress(day)}
-            />
-          );
-        })}
+              return (
+                <DayCell
+                  key={iso}
+                  day={day}
+                  isToday={isTod}
+                  isSelected={isSel}
+                  isFuture={isFut}
+                  done={stats.done}
+                  total={stats.total}
+                  isComplete={isComplete}
+                  chainsBack={chainsBack}
+                  inTripRange={!!cellTrip}
+                  tripExpired={!!cellTrip && cellTrip.expiresAt <= Date.now()}
+                  achievement={ach}
+                  onPress={() => onDayPress(day)}
+                />
+              );
+            })}
+          </View>
+        ))}
       </View>
 
       {/* ── Trip entry row (KAN-243 / KAN-250 / KAN-257 / KAN-251) — always
@@ -1039,11 +1013,13 @@ const styles = StyleSheet.create({
 
   // ── Weekday row ──
   weekdayRow: {
+    gap: CELL_GAP,
     flexDirection:    'row',
     paddingHorizontal: GRID_H_PADDING,
     paddingBottom:      3,
   },
   weekdayLabel: {
+    flex: 1,
     textAlign:     'center',
     fontSize:      10,
     fontWeight:    '500',
@@ -1053,16 +1029,15 @@ const styles = StyleSheet.create({
   },
 
   // ── Day grid ──
+  week: { flexDirection: 'row', gap: CELL_GAP },
   grid: {
-    flexDirection:    'row',
-    flexWrap:         'wrap',
     paddingHorizontal: GRID_H_PADDING,
     paddingBottom:      8,
     gap: CELL_GAP,
   },
   cell: {
-    width:          CELL_W,
-    height:         CELL_W,
+    flex:           1,
+    aspectRatio:    1,
     alignItems:     'center',
     justifyContent: 'center',
     borderRadius:   11,
@@ -1098,9 +1073,13 @@ const styles = StyleSheet.create({
   },
   chainLink: {
     position:    'absolute',
-    top:          CHAIN_TOP,
-    left:         CHAIN_LEFT,
-    right:        CHAIN_RIGHT,
+    // Span the two cell centres, inset to the edges of the rings.
+    top:          '50%',
+    marginTop:    -1,
+    left:         '-50%',
+    right:        '50%',
+    marginLeft:   RING_R - CELL_GAP,
+    marginRight:  RING_R,
     height:       2,
     borderRadius: 1,
     opacity:      0.4,

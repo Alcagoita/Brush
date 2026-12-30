@@ -132,6 +132,17 @@ describe('CalendarScreen', () => {
     jest.useRealTimers();
   });
 
+  it('aligns June 2026 with Monday and starts a new row on Sunday', async () => {
+    await renderScreen();
+    const monday = screen.getByLabelText('1');
+    const sunday = screen.getByLabelText('7');
+    const firstWeek = screen.getByTestId('calendar-week-0');
+    expect(firstWeek).toHaveStyle({ flexDirection: 'row' });
+    expect(firstWeek.children).toHaveLength(7);
+    expect(firstWeek).toContainElement(monday);
+    expect(screen.getByTestId('calendar-week-1')).toContainElement(sunday);
+  });
+
   it('renders the current month and year labels', async () => {
     await renderScreen();
     const now = new Date();
