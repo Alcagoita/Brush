@@ -147,7 +147,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
         </Pressable>
         <Pressable style={styles.body} onPress={onPress ? () => onPress(task) : undefined}>
           <View style={styles.content}>
-            <Text style={[styles.title, { color: task.done ? palette.muted : palette.text }]} numberOfLines={2}>
+            <Text style={[styles.title, { color: palette.text }]} numberOfLines={2}>
               {task.title}
             </Text>
             <View style={styles.chips}>
@@ -229,7 +229,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
                 </Animated.View>
               )}
               <Text
-                style={[styles.title, { color: task.done ? palette.muted : palette.text }]}
+                style={[styles.title, { color: palette.text }]}
                 numberOfLines={2}
                 onLayout={paint.onTitleLayout}>
                 {task.title}

@@ -221,7 +221,7 @@ function CalTaskRow({ task, customCategories, isLast, onToggle, isFuture }: CalT
             </View>
           )}
           <Text
-            style={[styles.taskTitle, { color: task.done ? palette.muted : palette.text }]}
+            style={[styles.taskTitle, { color: palette.text }]}
             numberOfLines={1}>
             {task.title}
           </Text>

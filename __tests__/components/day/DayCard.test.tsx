@@ -176,10 +176,10 @@ describe('DayLine', () => {
     expect(screen.queryByTestId('day-line-stroke')).toBeNull();
   });
 
-  it('brushed: title in muted with the stroke, never a line-through', () => {
+  it('brushed: title in text on its stroke, never a line-through', () => {
     render(<DayLine title="Pastéis de nata" brushed />);
     const title = StyleSheet.flatten(screen.getByText('Pastéis de nata').props.style);
-    expect(title.color).toBe(lightPalette.muted);
+    expect(title.color).toBe(lightPalette.text);
     expect(title.textDecorationLine).toBeUndefined();
     // The stroke is drawn once the title has a width; the circle's dab at once.
     expect(screen.UNSAFE_getAllByType(Svg)).toHaveLength(1);

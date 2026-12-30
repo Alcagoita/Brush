@@ -233,7 +233,7 @@ function PracticeRow({ poi, canBrush, brushed, onBrush, showFinger }: {
               </Animated.View>
             )}
             <Text
-              style={[styles.rowTitleText, { color: brushed ? palette.muted : palette.text }]}
+              style={[styles.rowTitleText, { color: palette.text }]}
               onLayout={paint.onTitleLayout}>
               {task}
             </Text>

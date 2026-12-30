@@ -59,7 +59,7 @@ export default function DayLine({ title, sub, brushed = false, onToggle, bare = 
             </View>
           ) : null}
           <Text
-            style={bare ? [styles.title, styles.bareTitle, { color: brushed ? palette.muted : palette.text }] : [styles.title, { color: brushed ? palette.muted : palette.text }]}
+            style={bare ? [styles.title, styles.bareTitle, { color: palette.text }] : [styles.title, { color: palette.text }]}
             onLayout={e => setTitleSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
             {title}
           </Text>

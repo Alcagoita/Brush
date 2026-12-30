@@ -272,13 +272,11 @@ describe('TaskRow — done state (KAN-109: brushstroke replaces strikethrough)',
     expect(screen.queryByTestId('brush-stroke')).toBeNull();
   });
 
-  it('mutes title colour when task is done', () => {
+  it('keeps the title in the text colour when done, readable on its paint (KAN-703)', () => {
     render(<TaskRow task={{ ...BASE_TASK, done: true }} onToggle={onToggle} />);
     const title = screen.getByText('Buy groceries');
     const styles = [title.props.style].flat();
-    // palette.muted in the mock is '#8a8a85'
-    const hasMuted = styles.some((s: any) => s?.color === '#8a8a85');
-    expect(hasMuted).toBe(true);
+    expect(styles.some((s: any) => s?.color === '#1a1a18')).toBe(true);
   });
 
   it('uses text colour when task is not done', () => {
