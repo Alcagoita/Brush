@@ -11,7 +11,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.brush.sync.WatchBrush
 import com.brush.wear.BrushQueue
+import com.brush.wear.WatchLine
 import com.brush.wear.WatchTask
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
@@ -46,6 +48,26 @@ internal fun paintedTasks(tasks: List<WatchTask>, day: String): List<WatchTask> 
 internal fun afterLeaving(open: List<WatchTask>, index: Int): String? =
     (open.getOrNull(index + 1) ?: open.getOrNull(index - 1))?.id
 
+internal enum class Leaving { DONE, KEPT, NOTHING }
+
+/**
+ * What leaving a list does, as on the phone (leaveList.ts). [before] has the lines
+ * already painted when it was opened: a visit that painted nothing says nothing.
+ */
+internal fun leaving(list: List<WatchLine>, before: Set<String>): Leaving = when {
+    list.isEmpty() -> Leaving.NOTHING
+    list.all { it.painted } -> Leaving.DONE
+    list.any { it.painted && it.id !in before } -> Leaving.KEPT
+    else -> Leaving.NOTHING
+}
+
+private val CAPITAL_ONLY_FIRST = Regex("^\\p{Lu}(\\p{Ll}[^\\p{Lu}]*)?$")
+
+/** "Eggs" → "eggs"; "Coca-Cola" and "USB cable" stay. The same as insideSentence.ts on the phone. */
+internal fun insideSentence(text: String): String =
+    if (CAPITAL_ONLY_FIRST.matches(text.split(Regex("\\s")).first())) text.take(1).lowercase(Locale.ROOT) + text.drop(1)
+    else text
+
 internal class Painted(val task: WatchTask, val brush: WatchBrush)
 
 /**
@@ -59,6 +81,8 @@ internal class Faces(tasks: State<List<WatchTask>>, phoneConnected: State<Boolea
     /** Null until the user touches the screen: what is close by may still arrive and go first. */
     var currentId by mutableStateOf<String?>(null)
     var painted by mutableStateOf<Painted?>(null)
+    /** The task whose list was just left with some of it painted: its face says what was kept. */
+    var keptId by mutableStateOf<String?>(null)
 
     val open get() = openTasks(tasks, painted?.task?.id, now, phoneConnected)
     val index get() = indexIn(open)
@@ -68,6 +92,9 @@ internal class Faces(tasks: State<List<WatchTask>>, phoneConnected: State<Boolea
     val kinds get() = tasks.mapNotNullTo(mutableSetOf()) { it.kind.takeIf { _ -> !it.done } }
     // Another device can take the painted one off the list. It still leaves in its own time.
     val task get() = painted?.task ?: open.let { it.getOrNull(indexIn(it)) }
+
+    /** What "I kept" speaks of, or nothing to say. */
+    val kept get() = task?.takeIf { painted == null && it.id == keptId }?.openLines.orEmpty()
 
     private fun indexIn(open: List<WatchTask>) =
         open.indexOfFirst { it.id == (painted?.task?.id ?: currentId) }.coerceAtLeast(0)

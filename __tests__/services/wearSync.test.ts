@@ -11,13 +11,15 @@ import type { WatchTask } from '../../src/services/watchTasks';
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
 const mockTake = jest.fn();
+const mockPaints = jest.fn((_uid: string) => Promise.resolve([] as string[]));
+const readTask = jest.fn((_taskId: string) => Promise.resolve());
 const mockEvent = jest.fn();
 const mockState = jest.fn();
 const mockSyncTasks = jest.fn();
 
 jest.mock('../../src/native/WearSyncModule', () => ({
   __esModule: true,
-  default: { takeWatchChange: (uid: string) => mockTake(uid), syncTasks: (...args: unknown[]) => mockSyncTasks(...args) },
+  default: { takeWatchChange: (uid: string) => mockTake(uid), takeWatchPaints: (uid: string) => mockPaints(uid), syncTasks: (...args: unknown[]) => mockSyncTasks(...args) },
 }));
 
 jest.mock('@react-native-firebase/firestore', () => () => ({}));
@@ -138,7 +140,7 @@ it('refreshes Today for saved, live and background brushes only for this account
   mockState.mockReturnValue({ remove });
   mockEvent.mockReturnValue({ remove });
   mockTake.mockResolvedValue(true);
-  const stop = onWatchChange('one', refresh);
+  const stop = onWatchChange('one', refresh, readTask);
   await Promise.resolve();
   expect(refresh).toHaveBeenCalledTimes(1);
   const event = mockEvent.mock.calls[0][1];
@@ -170,14 +172,14 @@ it('retries a failed task read only for its owner until a reload succeeds', asyn
   mockEvent.mockReturnValue({ remove });
   mockTake.mockResolvedValueOnce(true).mockResolvedValue(false);
   const settle = () => new Promise(resolve => setImmediate(resolve));
-  const stop = onWatchChange('retry', refresh);
+  const stop = onWatchChange('retry', refresh, readTask);
   await settle();
   stop?.();
-  const other = onWatchChange('other', refresh);
+  const other = onWatchChange('other', refresh, readTask);
   await settle();
   expect(refresh).toHaveBeenCalledTimes(1);
   other?.();
-  const again = onWatchChange('retry', refresh);
+  const again = onWatchChange('retry', refresh, readTask);
   await settle();
   expect(refresh).toHaveBeenCalledTimes(2);
   const activate = mockState.mock.calls[mockState.mock.calls.length - 1][1];
@@ -188,4 +190,23 @@ it('retries a failed task read only for its owner until a reload succeeds', asyn
   await settle();
   expect(refresh).toHaveBeenCalledTimes(3);
   again?.();
+});
+
+it('a line painted on the watch reads only its task again, and Today is not reloaded (KAN-710)', async () => {
+  const refresh = jest.fn().mockResolvedValue(true);
+  mockState.mockReset().mockReturnValue({ remove: jest.fn() });
+  mockEvent.mockReset().mockReturnValue({ remove: jest.fn() });
+  mockTake.mockReset().mockResolvedValue(false);
+  readTask.mockClear();
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  mockPaints.mockResolvedValueOnce(['t1', 't2']);
+  const stop = onWatchChange('painter', refresh, readTask);
+  await settle();
+  expect(readTask.mock.calls.map(([id]) => id)).toEqual(['t1', 't2']);
+  mockPaints.mockResolvedValueOnce(['t1']);
+  mockEvent.mock.calls[0][1]('painter');
+  await settle();
+  expect(readTask).toHaveBeenCalledTimes(3);
+  expect(refresh).not.toHaveBeenCalled();
+  stop?.();
 });

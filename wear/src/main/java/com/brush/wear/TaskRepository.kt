@@ -2,10 +2,12 @@ package com.brush.wear
 
 import com.brush.sync.WatchBrush
 import com.brush.sync.WatchNewTask
+import com.brush.sync.WatchPaint
 import com.google.android.gms.wearable.DataMapItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
+import org.json.JSONObject
 
 data class PhoneList(val uid: String, val phone: String, val json: String, val writtenAt: Long = 0L) {
     companion object {
@@ -17,6 +19,21 @@ data class PhoneList(val uid: String, val phone: String, val json: String, val w
 
 /** A place and how far it is, written as the phone writes it. */
 data class WatchPlace(val name: String, val distance: String)
+
+/** One thing on a task's list (KAN-710), in the phone's order. */
+data class WatchLine(val id: String, val text: String, val painted: Boolean = false, val paintedAt: Long = 0L) {
+    companion object {
+        fun read(lines: JSONArray?) = List(lines?.length() ?: 0) { i ->
+            lines!!.getJSONObject(i).let {
+                WatchLine(it.getString("id"), it.getString("text"), it.optBoolean("painted"), it.optLong("paintedAt"))
+            }
+        }
+
+        fun write(lines: List<WatchLine>) = JSONArray(lines.map {
+            JSONObject().put("id", it.id).put("text", it.text).put("painted", it.painted).put("paintedAt", it.paintedAt)
+        })
+    }
+}
 
 data class WatchTask(
     val uid: String,
@@ -36,7 +53,13 @@ data class WatchTask(
     val lastWatchBrushAt: Long = 0L,
     /** The brush made on this watch, while the task is painted here. */
     val brush: WatchBrush? = null,
-)
+    /** The things on it. Empty for a task without a list, or from a phone that doesn't send them. */
+    val list: List<WatchLine> = emptyList(),
+) {
+    /** What there still is to get. */
+    val openLines get() = list.filterNot { it.painted }
+    val allPainted get() = list.isNotEmpty() && list.all { it.painted }
+}
 
 object TaskRepository {
 
@@ -83,6 +106,35 @@ object TaskRepository {
         if (queue?.acknowledge(brush, undo, now) != true) return false
         show(now)
         return true
+    }
+
+    /** Paints one line, or takes its paint off. Saved here at once, sent when the phone can be reached. */
+    @Synchronized
+    fun paint(taskId: String, lineId: String, painted: Boolean, now: Long = System.currentTimeMillis()): WatchPaint? {
+        val task = tasks.value.find { it.id == taskId && !it.done && it.uid.isNotBlank() && it.phone.isNotBlank() } ?: return null
+        val line = task.list.find { it.id == lineId && it.painted != painted } ?: return null
+        // This is the newest change, even when the phone's clock is ahead.
+        val paint = WatchPaint(task.uid, taskId, lineId, painted, maxOf(now, line.paintedAt + 1))
+        if (queue?.paint(paint, task.phone, finished = painted && task.openLines == listOf(line)) != true) return null
+        show(now)
+        return paint
+    }
+
+    @Synchronized
+    fun acknowledge(paint: WatchPaint, now: Long = System.currentTimeMillis()): Boolean {
+        if (queue?.acknowledge(paint, now) != true) return false
+        show(now)
+        return true
+    }
+
+    /** The task to mark done now: the app closed on its list with everything painted. */
+    @Synchronized
+    fun finished(): WatchTask? {
+        val id = queue?.finished(latest?.uid ?: return null) ?: return null
+        val task = tasks.value.find { it.id == id && !it.done && it.allPainted }
+        // Brushed or deleted on the phone since, or with something new to get.
+        if (task == null) queue?.forgetFinished()
+        return task
     }
 
     /** A quick task: only a kind of place, and only when nothing of that kind is waiting. */
@@ -155,6 +207,7 @@ object TaskRepository {
                         near     = obj.optBoolean("near", false),
                         nearAt   = obj.optLong("nearAt", 0L),
                         lastWatchBrushAt = obj.optLong("lastWatchBrushAt", 0L),
+                        list     = WatchLine.read(obj.optJSONArray("list")),
                     )
                 )
             }

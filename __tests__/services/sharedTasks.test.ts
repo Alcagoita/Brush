@@ -1,17 +1,20 @@
 /** KAN-711: a shared list changes on the server, and one changed task is read alone. */
 const mockAsk = jest.fn();
 const mockRead = jest.fn();
+const mockSaved = jest.fn();
 jest.mock('../../src/services/friends', () => ({
   change: (action: string, data: object) => mockAsk(action, data), friendsErrorMessage: () => 'too many', isListFull: (err: any) => !!err?.details?.listFull,
 }));
-jest.mock('../../src/services/firestore/tasks', () => ({ getTaskFromServer: (...a: unknown[]) => mockRead(...a) }));
+jest.mock('../../src/services/firestore/tasks', () => ({
+  getTaskFromServer: (...a: unknown[]) => mockRead(...a), getSavedTask: (...a: unknown[]) => mockSaved(...a),
+}));
 const mockReport = jest.fn();
 jest.mock('../../src/services/crashlytics', () => ({ reportHandledError: (...a: unknown[]) => mockReport(...a) }));
 
 import { COPY } from '../../src/constants/copy';
 import { NeedsConnectionError } from '../../src/services/connection';
 import {
-  changeSharedList, isShared, listChangeBetween, onSharedTaskRead, readSharedTask, sharedListProblem, TaskGoneError,
+  changeSharedList, isShared, listChangeBetween, onSharedTaskRead, readPaintedTask, readSharedTask, sharedListProblem, TaskGoneError,
 } from '../../src/services/sharedTasks';
 import { __resetTasksDirtyForTests, consumeTasksDirty, onListsChanged } from '../../src/services/taskMutationSignal';
 
@@ -77,6 +80,16 @@ it('before Today is there, it reads everything when it opens', async () => {
   const reload = jest.fn();
   onListsChanged(reload)();
   expect(reload).toHaveBeenCalledTimes(1);
+});
+
+it('one painted on the watch is read from this phone, so it needs no internet (KAN-710)', async () => {
+  mockSaved.mockResolvedValue({ id: 't', title: 'Shop', done: false });
+  const heard = jest.fn();
+  const stop = onSharedTaskRead(heard);
+  await readPaintedTask('u', 't');
+  stop();
+  expect(heard).toHaveBeenCalledWith('t', { id: 't', title: 'Shop', done: false });
+  expect(mockRead).not.toHaveBeenCalled();
 });
 
 it('a read that fails is made up the next time Today is on screen', async () => {

@@ -2,11 +2,13 @@ package com.brush
 
 import com.brush.sync.WatchBrush
 import com.brush.sync.WatchNewTask
+import com.brush.sync.WatchPaint
 import com.google.android.gms.tasks.Task
 import com.google.android.gms.tasks.Tasks
 import com.google.android.gms.wearable.WearableListenerService
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.firestore.FieldPath
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
@@ -24,6 +26,9 @@ class WearMessageListenerService : WearableListenerService() {
             WatchBrush.UNDO_PATH -> brush?.let { if (it.belongsTo(uid)) answer(it.uid, takeBack(it)) else notNow() }
             WatchNewTask.PATH -> WatchNewTask.decode(json)
                 ?.let { if (it.belongsTo(uid)) answer(it.uid, add(it)) else notNow() }
+            // Let go with its task's brush, when the account is no longer the same.
+            WatchPaint.PATH -> WatchPaint.decode(json)?.takeIf { it.belongsTo(uid) }
+                ?.let { answer(it.uid, paint(it), WearSyncModule.paintedTasks, "${it.uid}/${it.task}") }
             else -> null
         // Nothing this phone could ever save: the watch can let it go.
         } ?: Tasks.forResult(WatchBrush.ACK.toByteArray())
@@ -33,9 +38,11 @@ class WearMessageListenerService : WearableListenerService() {
     private fun notNow(): Task<ByteArray> = Tasks.forResult(ByteArray(0))
 
     /** Tells the watch it is saved, and the app that the list changed. A failure here keeps it on the watch. */
-    private fun answer(uid: String, saved: Task<Boolean>): Task<ByteArray> = saved.onSuccessTask { changed ->
+    private fun answer(
+        uid: String, saved: Task<Boolean>, news: MutableSet<String> = WearSyncModule.changedUsers, what: String = uid,
+    ): Task<ByteArray> = saved.onSuccessTask { changed ->
         if (changed) {
-            WearSyncModule.changedUsers.add(uid)
+            news.add(what)
             (application as MainApplication).reactHost.currentReactContext
                 ?.emitDeviceEvent("BrushWatchChanged", uid)
         }
@@ -58,6 +65,22 @@ class WearMessageListenerService : WearableListenerService() {
                 "createdAt" to Timestamp(Date(new.at)),
             ))
             true
+        }
+    }
+
+    /**
+     * One line, as when it is painted on the phone: saved here at once, with or without
+     * internet. The read has what this phone changed itself, sent or not.
+     */
+    private fun paint(paint: WatchPaint): Task<Boolean> {
+        val ref = userOf(paint.uid).collection("tasks").document(paint.task)
+        return ref.get().onSuccessTask { found ->
+            if (!paint.shouldRecord(found.data)) return@onSuccessTask Tasks.forResult(false)
+            // Its answer comes from the server, so nobody waits for it.
+            ref.update(FieldPath.of("list", paint.line, "painted"), paint.painted,
+                FieldPath.of("list", paint.line, "paintedAt"), paint.at)
+            // Read after the write, so it is on the phone before the watch is told.
+            ref.get(Source.CACHE).onSuccessTask { Tasks.forResult(true) }
         }
     }
 

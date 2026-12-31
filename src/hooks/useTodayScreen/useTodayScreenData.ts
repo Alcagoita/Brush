@@ -33,7 +33,7 @@ import {
 } from '../../services/firestore';
 import { getMallSnapshot } from '../../services/mallSnapshots';
 import { getRequests } from '../../services/friends';
-import { onSharedTaskRead } from '../../services/sharedTasks';
+import { onSharedTaskRead, readPaintedTask } from '../../services/sharedTasks';
 import { onListsChanged } from '../../services/taskMutationSignal';
 import { useOwnPhotoStore } from '../../store/ownPhotoStore';
 import { setHomeLocation } from '../../services/home';
@@ -488,7 +488,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     setTasks(prev => (task ? prev.map(t => (t.id === taskId ? task : t)) : prev.filter(t => t.id !== taskId)));
   }), [refresh]);
 
-  useEffect(() => onWatchChange(uid, () => loadData(true)), [uid, loadData]);
+  useEffect(() => onWatchChange(uid, () => loadData(true), taskId => readPaintedTask(uid!, taskId)), [uid, loadData]);
 
   return {
     tasks,

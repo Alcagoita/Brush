@@ -12,8 +12,17 @@ import { formatDistance, type NearbyPlace } from './maps';
 import { placesForTask, taskMatchesAnyPlace } from './nearbyContent';
 import { displayPlaceName } from './poiName';
 import type { PlaceContext, PlacesMap } from './proximity';
+import { listLines } from './taskList';
 
 const MAX_PLACES = 5;
+/**
+ * Characters of lists in one message. The watch takes 100 KB at most and would get
+ * nothing at all past that, so the furthest tasks go without theirs: they still work
+ * as tasks.
+ */
+const LISTS_MAX = 25_000;
+
+export interface WatchLine { id: string; text: string; painted?: boolean; paintedAt?: number }
 
 export interface WatchTask {
   id:     string;
@@ -30,6 +39,8 @@ export interface WatchTask {
   /** When those places were found. The watch stops showing them once this is old. */
   nearAt?: number;
   lastWatchBrushAt?: number;
+  /** The things on it, in the order they were written (KAN-710). */
+  list?: WatchLine[];
 }
 
 export interface WatchNearby {
@@ -54,6 +65,14 @@ function placesCloseBy(task: Task, near: WatchNearby): NearbyPlace[] {
 
 export function watchTasks(tasks: readonly Task[], near: WatchNearby): WatchTask[] {
   const rows = tasks.filter(task => !task.done).map(task => ({ task, places: placesCloseBy(task, near) }));
+  let room = LISTS_MAX;
+  const listOf = (task: Task): WatchLine[] | undefined => {
+    const list = listLines(task).map(({ id, text, painted, paintedAt }) => ({ id, text, painted, paintedAt }));
+    const size = JSON.stringify(list).length;
+    if (list.length === 0 || size > room) { return undefined; }
+    room -= size;
+    return list;
+  };
   const distance = (row: typeof rows[number]) => row.places[0]?.distanceMeters ?? Number.MAX_VALUE;
   return rows
     .sort((a, b) => distance(a) - distance(b))
@@ -72,5 +91,6 @@ export function watchTasks(tasks: readonly Task[], near: WatchNearby): WatchTask
         nearAt: near.foundAt,
       }),
       lastWatchBrushAt: task.lastWatchBrushAt,
+      list: listOf(task),
     }));
 }

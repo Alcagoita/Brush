@@ -3,6 +3,8 @@ import { reportHandledError } from '../services/crashlytics';
 
 export interface WearSyncModuleInterface {
   takeWatchChange(uid: string): Promise<boolean>;
+  /** The tasks with a line painted on the watch since the last call (KAN-710). */
+  takeWatchPaints(uid: string): Promise<string[]>;
   syncTasks(tasksJson: string, uid: string): Promise<boolean>;
 }
 

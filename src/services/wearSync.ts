@@ -78,12 +78,18 @@ const pendingRefresh = new Map<string, symbol>();
 
 // Native delivery works with JS suspended. Check on subscription and resume
 // as well as on the live signal, without polling Firestore on every foreground.
-export function onWatchChange(uid: string | undefined, refresh: () => Promise<boolean>) {
+// A line painted on the watch changes one task, so only that one is read again (KAN-710).
+export function onWatchChange(
+  uid: string | undefined, refresh: () => Promise<boolean>, readTask: (taskId: string) => Promise<void>,
+) {
   const bridge = WearSyncModule;
   if (!uid || Platform.OS !== 'android' || !bridge) { return; }
   let disposed = false;
   let active = AppState.currentState !== 'background';
   const check = () => {
+    bridge.takeWatchPaints(uid)
+      .then(tasks => Promise.all(tasks.map(readTask)))
+      .catch(() => { /* Saved already: read with the rest, the next time Today loads. */ });
     bridge.takeWatchChange(uid).then(async changed => {
       if (changed) { pendingRefresh.set(uid, Symbol()); }
       const pending = pendingRefresh.get(uid);

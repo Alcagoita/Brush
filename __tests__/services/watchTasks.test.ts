@@ -69,3 +69,20 @@ it('says what kind of place it is, with a barber and a hairdresser both a haircu
 it('resolves a borrowed icon the way the phone does', () => {
   expect(watchTasks([task('x', { poi: 'coffee_shop' })], near())[0].icon).toBe('cafe');
 });
+
+describe('the list inside a task (KAN-710)', () => {
+  const list = { b: { text: 'Eggs', at: 2, painted: true, paintedAt: 9 }, a: { text: 'Milk', at: 1 }, gone: { painted: true, paintedAt: 3 } };
+
+  it('goes in the order it was written, with only what the watch uses', () => {
+    const [sent, plain] = watchTasks([task('shop', { list } as unknown as Partial<Task>), task('call')], near());
+    expect(JSON.parse(JSON.stringify(sent.list))).toEqual([{ id: 'a', text: 'Milk' }, { id: 'b', text: 'Eggs', painted: true, paintedAt: 9 }]);
+    expect(plain.list).toBeUndefined();
+  });
+
+  it('never makes the message too big for the watch: the nearest tasks keep theirs', () => {
+    const long = Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`l${i}`, { text: 'x'.repeat(150), at: i }]));
+    const tasks = ['far', 'one', 'two'].map(id => task(id, { list: long, ...(id === 'far' ? {} : { poi: 'pharmacy' as const }) }));
+    const sent = watchTasks(tasks, near(pharmacy));
+    expect(sent.map(t => [t.id, t.list?.length])).toEqual([['one', 80], ['two', undefined], ['far', undefined]]);
+  });
+});

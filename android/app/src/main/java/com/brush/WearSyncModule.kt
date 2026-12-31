@@ -1,5 +1,6 @@
 package com.brush
 
+import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
@@ -13,11 +14,19 @@ class WearSyncModule(private val reactContext: ReactApplicationContext) :
     companion object {
         // Covers a suspended bridge and the gap before Today subscribes.
         val changedUsers = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        /** "uid/task" for each task with a line painted on the watch (KAN-710). */
+        val paintedTasks = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     }
 
     @ReactMethod
     fun takeWatchChange(uid: String, promise: Promise) {
         promise.resolve(changedUsers.remove(uid))
+    }
+
+    @ReactMethod
+    fun takeWatchPaints(uid: String, promise: Promise) {
+        val tasks = paintedTasks.filter { it.startsWith("$uid/") && paintedTasks.remove(it) }
+        promise.resolve(Arguments.fromList(tasks.map { it.removePrefix("$uid/") }))
     }
 
     override fun getName() = "WearSyncModule"

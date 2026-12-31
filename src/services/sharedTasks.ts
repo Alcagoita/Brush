@@ -8,7 +8,7 @@ import { COPY } from '../constants/copy';
 import type { ListLine, Task } from '../types';
 import { NeedsConnectionError } from './connection';
 import { reportHandledError } from './crashlytics';
-import { getTaskFromServer } from './firestore/tasks';
+import { getSavedTask, getTaskFromServer } from './firestore/tasks';
 import { change as askServer, friendsErrorMessage, isListFull } from './friends';
 import { markTasksDirty, tellListsChanged } from './taskMutationSignal';
 import { listLines, newLines, withWords } from './taskList';
@@ -34,12 +34,15 @@ export function onSharedTaskRead(listener: Listener): () => void {
   return () => { listeners.delete(listener); };
 }
 
+/** One painted on the watch is on this phone already, with or without internet (KAN-710). */
+export const readPaintedTask = (uid: string, taskId: string) => readSharedTask(uid, taskId, getSavedTask);
+
 /** Reads that one task again, and tells the screens that show it. */
-export async function readSharedTask(uid: string, taskId: string): Promise<void> {
+export async function readSharedTask(uid: string, taskId: string, read = getTaskFromServer): Promise<void> {
   // Before Today is there: it reads everything when it opens.
   if (listeners.size === 0) { tellListsChanged(); return; }
   try {
-    const task = await getTaskFromServer(uid, taskId);
+    const task = await read(uid, taskId);
     listeners.forEach(listener => listener(taskId, task));
   } catch (err) {
     // Read with the rest, the next time Today is on screen.

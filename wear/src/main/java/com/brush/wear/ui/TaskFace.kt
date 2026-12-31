@@ -69,9 +69,11 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
@@ -84,6 +86,7 @@ import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.TimeTextDefaults
 import com.brush.wear.MarkDoneClient
 import com.brush.wear.R
+import com.brush.wear.WatchLine
 import com.brush.wear.WatchPlace
 import com.brush.wear.WatchTask
 import kotlin.math.abs
@@ -99,8 +102,8 @@ internal const val PLUS = "M12 4v16M4 12h16"
 @Composable
 internal fun BoxScope.TaskFace(
     task: WatchTask, count: Int, index: Int, near: Boolean, close: Boolean, away: Boolean, done: Boolean,
-    hint: Boolean, paint: () -> Float, slide: () -> Float, layout: Layout, unit: Float,
-    onNudge: () -> Unit, onBrush: () -> Unit, onUndo: () -> Unit, onList: () -> Unit,
+    hint: Boolean, kept: List<WatchLine>, paint: () -> Float, slide: () -> Float, layout: Layout, unit: Float,
+    onNudge: () -> Unit, onBrush: () -> Unit, onUndo: () -> Unit, onList: () -> Unit, onThings: () -> Unit,
 ) {
     val k = unit / layout.width
     fun Float.u() = (this * k).dp
@@ -174,6 +177,12 @@ internal fun BoxScope.TaskFace(
                     style = words(layout.subSize.t(), FontWeight.Medium, Palette.text),
                 )
             }
+        } else if (kept.isNotEmpty()) {
+            val style = words((layout.subSize - 1).t(), FontWeight.Medium, Palette.text, lineHeight = 1.2f)
+            Slot(layout.subY.u(), layout.subW.u(), (layout.waitingY - layout.subY).u(), align = Alignment.TopCenter) {
+                Text(keptSentence(kept, style, layout.subW.u()),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = style)
+            }
         } else if (place != null) {
             PlaceName(
                 place, near, more = task.places.size > 1, title = task.title, size = layout.subSize.t(),
@@ -190,7 +199,17 @@ internal fun BoxScope.TaskFace(
             count == 0 -> Unit
             offered && !done -> Action(stringResource(R.string.brush), brushLabel,
                 layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
-                words(layout.waitingSize.t(), FontWeight.SemiBold, Palette.paint), onBrush)
+                words(layout.waitingSize.t(), FontWeight.SemiBold, Palette.paint), onClick = onBrush)
+            kept.isNotEmpty() -> stringResource(R.string.no_need).let { Action(it, it,
+                layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
+                words(layout.waitingSize.t(), FontWeight.SemiBold, Palette.paint), onClick = onBrush) }
+            task.list.isNotEmpty() && !done -> {
+                val things = if (task.allPainted) stringResource(R.string.see_list) else things(task.openLines.size)
+                Action(things, if (task.allPainted) things else stringResource(R.string.open_things, things),
+                    layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
+                    words(layout.waitingSize.t(), FontWeight.SemiBold, Palette.paint, tabular = true),
+                    chevron = 24f.u()) { if (settled()) onThings() }
+            }
             hint && !done -> Action(stringResource(R.string.hint), stringResource(R.string.hint).replace('\n', ' '),
                 layout.hintY.u(), 300f.u(), (layout.width - layout.hintY).u(),
                 words(layout.hintSize.t(), FontWeight.Medium, Palette.quiet, lineHeight = 1.2f)) { offer() }
@@ -206,13 +225,43 @@ internal fun BoxScope.TaskFace(
 /** The one thing to touch at the bottom. Its target runs down to the screen's edge. */
 @Composable
 private fun BoxScope.Action(
-    text: String, label: String, y: Dp, width: Dp, height: Dp, style: TextStyle, onClick: () -> Unit,
+    text: String, label: String, y: Dp, width: Dp, height: Dp, style: TextStyle, chevron: Dp? = null, onClick: () -> Unit,
 ) = Slot(
     y, width, height,
     Modifier.clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label },
     Alignment.TopCenter,
-) { Text(text, Modifier.padding(top = 2.dp), maxLines = 2, style = style) }
+) {
+    Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
+        Text(text, maxLines = 2, style = style)
+        if (chevron != null) LineIcon(CHEVRON, style.color, chevron, 2f)
+    }
+}
+
+/** "Six things", in words up to nine. */
+@Composable
+private fun things(count: Int): String =
+    if (count == 1) stringResource(R.string.one_thing) else stringResource(R.string.things, countWord(count))
+
+@Composable
+private fun countWord(count: Int) = stringArrayResource(R.array.counts).getOrNull(count - 1) ?: count.toString()
+
+/** "I kept rice and tomatoes for next time." A name is never cut: what doesn't fit two lines is counted. */
+@Composable
+private fun keptSentence(rest: List<WatchLine>, style: TextStyle, width: Dp): String {
+    val counted = if (rest.size == 1) stringResource(R.string.kept_one_thing)
+        else stringResource(R.string.kept_things, countWord(rest.size).lowercase())
+    if (rest.size > 2) return counted
+    val names = rest.map { insideSentence(it.text) }
+    val named = if (names.size == 1) stringResource(R.string.kept_one, names[0])
+        else stringResource(R.string.kept_two, names[0], names[1])
+    val measurer = rememberTextMeasurer()
+    val room = with(LocalDensity.current) { width.roundToPx() }
+    val fits = remember(named, style, room) {
+        !measurer.measure(named, style, maxLines = 2, constraints = Constraints(maxWidth = room)).hasVisualOverflow
+    }
+    return if (fits) named else counted
+}
 
 /** A box at a height of its own, centred across the round screen. */
 @Composable
@@ -394,16 +443,19 @@ private fun PaintedRow(task: WatchTask, k: Float, onUndo: () -> Boolean) {
     ) {
         Box(Modifier.size((21 * k).dp)) { task.icon?.let { PlaceIcon(it, Palette.muted, (21 * k).dp) } }
         Text(task.title,
-            Modifier.drawBehind {
-                // In the face's pixels: two to a dp.
-                val px = k * density / 2
-                val width = size.width / px
-                val height = size.height / px
-                scale(px, Offset.Zero) { paintStroke(stroke(paint.value, width, height / 2, height + 8, end = width + 26)) }
-            },
+            Modifier.brushedOver(k) { paint.value },
             maxLines = 2, overflow = TextOverflow.Ellipsis,
             style = words(17 * k, FontWeight.SemiBold, Palette.text, 1.15f).copy(textAlign = TextAlign.Start))
     }
+}
+
+/** The stroke behind a title in a list, ending just after it. */
+internal fun Modifier.brushedOver(k: Float, progress: () -> Float) = drawBehind {
+    // In the face's pixels: two to a dp.
+    val px = k * density / 2
+    val width = size.width / px
+    val height = size.height / px
+    scale(px, Offset.Zero) { paintStroke(stroke(progress(), width, height / 2, height + 8, end = width + 26)) }
 }
 
 @Composable
