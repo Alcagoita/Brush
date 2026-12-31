@@ -714,7 +714,7 @@ export default function TaskFormScreen() {
         }
         // The things belonged to the place the task had: only the list on screen is saved.
         const samePlace = !isBirthday && listPlace(existingTask.poi) === listPlace(effectivePoi);
-        if (!samePlace && (existingTask.list || Object.keys(things).length > 0)) {
+        if (!samePlace && (shared || existingTask.list || Object.keys(things).length > 0)) {
           updateData.list = Object.keys(things).length > 0 ? things : deleteField();
         }
         if (!date) {
@@ -732,7 +732,7 @@ export default function TaskFormScreen() {
           if (isAsBefore('description')) { delete updateData.description; }
         }
         await updateTask(uid, existingTask.id, updateData as Partial<Task>);
-        if (samePlace) { editListLines(uid, existingTask.id, existingTask.list ?? {}, things); }
+        if (samePlace) { editListLines(uid, existingTask.id, existingTask.list ?? {}, things, existingTask.poi); }
         logTap('task_edit', { category: payload.category ?? 'none' });
         void askLocationAfterTask(!!payload.poi);
         // A time reminder is valid only when both a date and a time remain.

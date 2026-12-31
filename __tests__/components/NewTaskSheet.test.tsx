@@ -1378,7 +1378,7 @@ describe('KAN-706 the list', () => {
     writeThing('Milk');
     await add();
     expect(mockAddTask).not.toHaveBeenCalled();
-    expect(mockAddListLines).toHaveBeenCalledWith('test-uid', 'w', expect.anything());
+    expect(mockAddListLines).toHaveBeenCalledWith('test-uid', 'w', expect.anything(), expect.any(String));
     expect(words()).toEqual(['Milk']);
   });
 

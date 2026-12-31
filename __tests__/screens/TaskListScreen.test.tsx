@@ -228,13 +228,13 @@ describe('taking one thing out', () => {
     const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {});
     await open();
     takeOut('Milk');
-    expect(mockEditLines.mock.calls).toEqual([['u', 't', { a: task.list.a }, {}]]);
+    expect(mockEditLines.mock.calls).toEqual([['u', 't', { a: task.list.a }, {}, 'supermarket']]);
     expect(told).toHaveBeenLastCalledWith({ id: 't', list: { b: task.list.b } });
     expect(rows()).toEqual(['list-out-a', 'list-line-b']);
     expect(focus).toHaveBeenCalledWith(expect.anything(), 'focus');
     expect(mockPaint).not.toHaveBeenCalled();
     fireEvent.press(screen.getByLabelText('Put it back: Milk'));
-    expect(mockAddLines.mock.calls).toEqual([['u', 't', { a: task.list.a }]]);
+    expect(mockAddLines.mock.calls).toEqual([['u', 't', { a: task.list.a }, 'supermarket']]);
     expect(told).toHaveBeenLastCalledWith({ id: 't', list: task.list });
     expect(rows()).toEqual(['list-line-a', 'list-line-b']);
     off();
@@ -288,10 +288,10 @@ describe('taking one thing out', () => {
     it('goes and comes back at once, saved on this phone, and the server is not waited for', async () => {
       await open();
       takeOut('Milk');
-      expect(mockEditLines.mock.calls).toEqual([['u', 't', { a: task.list.a }, {}]]);
+      expect(mockEditLines.mock.calls).toEqual([['u', 't', { a: task.list.a }, {}, 'supermarket']]);
       expect(rows()).toEqual(['list-out-a', 'list-line-b', 'list-line-c']);
       fireEvent.press(screen.getByLabelText('Put it back: Milk'));
-      expect(mockAddLines.mock.calls).toEqual([['u', 't', { a: task.list.a }]]);
+      expect(mockAddLines.mock.calls).toEqual([['u', 't', { a: task.list.a }, 'supermarket']]);
       expect(rows()).toEqual(['list-line-a', 'list-line-b', 'list-line-c']);
       expect(mockRead).not.toHaveBeenCalled();
     });
@@ -304,6 +304,14 @@ describe('taking one thing out', () => {
       expect(screen.queryByLabelText(/^Remove/)).toBeNull();
       expect(screen.queryByText('Put it back')).toBeNull();
       expect(screen.getByText(COPY.taskList.needsConnection)).toBeTruthy();
+    });
+
+    it.each([['pharmacy', false], ['mini_market', true]])('the friend moves it to a %s: the way back stays is %s', async (poi, stays) => {
+      await open();
+      takeOut('Milk');
+      mockRead.mockResolvedValue({ ...shared, poi, list: { b: task.list.b } });
+      await act(() => readSharedTask('u', 't'));
+      expect(!!screen.queryByLabelText('Put it back: Milk')).toBe(stays);
     });
 
     it('filled by the friend meanwhile: there is no room to put it back, and it says so', async () => {

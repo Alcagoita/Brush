@@ -15,7 +15,7 @@ import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { noticeRef, prepareNotice, tellQuietly, tellTaskChanged, undoneNoticeId } from './friendNotices';
 import { askForAlert, noteAdded, type AlertAsk } from './listAlerts';
 import { awardOnce } from './rewards';
-import { contentOf, fits, merge, patchTo, sameContent, withContent, type Content } from './sharedContent';
+import { contentOf, fits, hasStrays, merge, patchTo, sameContent, withContent, type Content } from './sharedContent';
 
 type Firestore = admin.firestore.Firestore;
 type Transaction = admin.firestore.Transaction;
@@ -107,10 +107,10 @@ export async function senderFinished(from: string, taskId: string, db: Firestore
   });
 }
 
-/** What the two copies have in common after changes on either, from the last time they had. */
-function together(share: Share, original: Data, copy: Data, originalNewer: boolean): Content {
+/** What the two copies have in common after changes on either, from the last time they had. `known`: lines both had, when the share does not say. */
+function together(share: Share, original: Data, copy: Data, originalNewer: boolean, known: Content['list'] = {}): Content {
   // Accepted before the copies were kept the same: the newer one leads, and no line is lost.
-  const synced = share.synced ?? { ...contentOf(originalNewer ? copy : original), list: {} };
+  const synced = share.synced ?? { ...contentOf(originalNewer ? copy : original), list: known };
   return merge(synced, contentOf(original, synced), contentOf(copy, synced), originalNewer, Date.now());
 }
 
@@ -181,13 +181,16 @@ async function followed(tx: Transaction, db: Firestore, uid: string, taskId: str
 }
 
 /** A phone changed its own copy (the list, its paint, title, place, notes): the other gets it. */
-export async function passOn(uid: string, taskId: string, task: Data, db: Firestore = admin.firestore()): Promise<void> {
+export async function passOn(uid: string, taskId: string, before: Data, task: Data, db: Firestore = admin.firestore()): Promise<void> {
   const asks = await db.runTransaction(async tx => {
     const found = await followed(tx, db, uid, taskId, task);
     if (!found) { return []; }
     const { link, share, original, copy } = found;
-    const synced = together(share, original.data()!, copy.data()!, isOriginalNewer(original, copy, uid, share));
-    // More than one share can hold. The app never gets there.
+    // One just taken out here was on both when the other still has it.
+    const others = contentOf((uid === share.from ? copy : original).data()!).list ?? {};
+    const known = Object.fromEntries(Object.entries(contentOf(before).list ?? {}).filter(([id]) => others[id]));
+    const synced = together(share, original.data()!, copy.data()!, isOriginalNewer(original, copy, uid, share), known);
+    // More than the app lets two people write.
     if (!fits(synced)) { return []; }
     return keepTogether(tx, db, link, original, copy, synced);
   });
@@ -338,8 +341,8 @@ export async function onTaskChanged(
   if (isSender(after) && undone) { await senderUndid(uid, taskId, db); }
 
   // Changed by a phone, not by the server passing something on.
-  if (before && after && (isSender(after) || origin(after)) && before.syncRev === after.syncRev && !sameContent(before, after)) {
-    await passOn(uid, taskId, after, db);
+  if (before && after && (isSender(after) || origin(after)) && before.syncRev === after.syncRev && (!sameContent(before, after) || hasStrays(after))) {
+    await passOn(uid, taskId, before, after, db);
   }
 
   const { uid: from, taskId: source } = origin(before) ?? {};

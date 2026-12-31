@@ -336,6 +336,8 @@ export interface ListLine {
   painted?: boolean;
   /** When it was painted, or the paint taken off, in epoch milliseconds: the newest wins (KAN-711). */
   paintedAt?: number;
+  /** The place it was written for, as in `listPlace`: on a shared list it does not follow the task to another one (KAN-712). */
+  for?: string;
 }
 
 /** /users/{uid}/tasks/{taskId} */

@@ -30,7 +30,7 @@ import { leaveList, listChanged } from '../services/leaveList';
 import { unsayKept } from '../services/listRest';
 import { useNoConnection } from '../hooks/useNoConnection';
 import { hasRoom, isListOpen, isShared, onSharedTaskRead, setOpenList } from '../services/sharedTasks';
-import { byWritten, hasList, listLines, newLines, takesList, type Line } from '../services/taskList';
+import { byWritten, hasList, listLines, listPlace, newLines, takesList, type Line } from '../services/taskList';
 import { getScreenKeyboardAvoidingBehavior } from '../utils/keyboardAvoiding';
 import { reportHandledError } from '../services/crashlytics';
 import { useToastStore } from '../store/toastStore';
@@ -205,6 +205,8 @@ export default function TaskListScreen() {
     if (opened.current) {
       opened.current = { list: withTheirs(opened.current.list, taskRef.current.list, found.list) };
     }
+    // What was taken out belonged to the list of the place before.
+    if (listPlace(found.poi) !== listPlace(taskRef.current.poi)) { setOut(null); }
     listChanged(uid, taskRef.current, found);
     show(found);
     // There may be room now.
@@ -230,7 +232,7 @@ export default function TaskListScreen() {
     const lines = newLines(things);
     // While another task loads, the one on screen is not the one to write to.
     if (taskRef.current?.id !== taskId || Object.keys(lines).length === 0) { return; }
-    addListLines(uid, taskId, lines);
+    addListLines(uid, taskId, lines, taskRef.current.poi);
     showList({ ...taskRef.current.list, ...lines });
     added.current = true;
   }, [uid, taskId, showList]);
@@ -256,7 +258,7 @@ export default function TaskListScreen() {
     const held = taskRef.current;
     if (held?.id !== taskId || !held.list?.[line.id] || isDoubleTap()) { return; }
     const { [line.id]: gone, ...rest } = held.list;
-    editListLines(uid, taskId, { [line.id]: gone }, {});
+    editListLines(uid, taskId, { [line.id]: gone }, {}, held.poi);
     takesFocus.current = true;
     setOut(line);
     setProblem(null);
@@ -267,7 +269,7 @@ export default function TaskListScreen() {
     const held = taskRef.current;
     if (held?.id !== taskId || isDoubleTap()) { return; }
     if (!hasRoom(held)) { setProblem(COPY.taskList.sharedFull); return; }
-    addListLines(uid, taskId, { [id]: line });
+    addListLines(uid, taskId, { [id]: line }, held.poi);
     setOut(null);
     showList({ ...held.list, [id]: line });
   }, [uid, taskId, showList]);

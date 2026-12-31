@@ -625,7 +625,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
           ? waitingFor(poi, await getSavedActiveTasks(uid).catch(() => []))
           : undefined;
         if (list && waiting) {
-          addListLines(uid, waiting.id, list);
+          addListLines(uid, waiting.id, list, waiting.poi);
         } else {
           await addTask(uid, {
             title:    trimmed,

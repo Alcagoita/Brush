@@ -12,6 +12,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import financialServiceKinds from '../../src/constants/financialServiceKindDictionary.json';
 import restaurantFoods from '../../src/constants/restaurantFoodDictionary.json';
 import storeSubtypes from '../../src/constants/storeSubtypeDictionary.json';
+import { SHARED_LIST_MAX } from '../../src/utils/sharedList';
 
 type Data = Record<string, unknown>;
 
@@ -26,7 +27,7 @@ const GROUPS = [['title'], ['description'], PLACE];
 const FIELDS = [...GROUPS.flat(), 'list'];
 
 const LINE_MAX = 200;
-/** What is still read of a list that got past that before it was shared. */
+/** What is read of a list at all. */
 const LINES_MAX = 500;
 /** Characters in one list. Up to three are kept in one share, which has room for 1 MiB. */
 const LIST_MAX = 50_000;
@@ -57,16 +58,23 @@ const isId = (id: unknown): id is string => typeof id === 'string' && /^[A-Za-z0
 
 export const sizeOf = ({ list = {} }: Content) => Object.keys(list).length;
 
-export const fits = ({ list = {} }: Content) => Object.keys(list).length <= LINES_MAX
-  && Object.values(list).reduce((sum, line) => sum + line.text.length, 0) <= LIST_MAX;
+/** What may cross: the app stops at 20, and two people who fill their copies at the same time end on 40 at most. */
+export const fits = (content: Content) => sizeOf(content) <= 2 * SHARED_LIST_MAX;
 
-/** One painted on a phone after another took it out has no words left, and is no line. */
-function linesOf(list: unknown, otherwise: Lines): Lines {
+/** The two markets share one list, as in the app (listPlace). */
+const shelfOf = (poi: unknown) => (poi === 'mini_market' ? 'supermarket' : poi);
+
+/** Written for a place the task had left by the time it got here. */
+const isStray = (line: unknown, poi: unknown) => isMap(line) && line.for != null && line.for !== shelfOf(poi);
+export const hasStrays = ({ list, poi }: Data) => isMap(list) && Object.values(list).some(line => isStray(line, poi));
+
+/** One painted or corrected on a phone after another took it out is no longer whole, and is no line. */
+function linesOf({ list, poi }: Data, otherwise: Lines): Lines {
   if (list == null) { return {}; }
   if (!isMap(list) || Object.keys(list).length > LINES_MAX) { return otherwise; }
   const lines: Lines = {};
   for (const [id, line] of Object.entries(list)) {
-    if (!isId(id) || line == null || (isMap(line) && (line.text == null || line.text === ''))) { continue; }
+    if (!isId(id) || line == null || (isMap(line) && (line.text == null || line.text === '' || line.at == null)) || isStray(line, poi)) { continue; }
     if (!isMap(line) || !isText(LINE_MAX)(line.text)) {
       if (otherwise[id]) { lines[id] = otherwise[id]; }
       continue;
@@ -77,7 +85,7 @@ function linesOf(list: unknown, otherwise: Lines): Lines {
       ...(line.painted === undefined ? {} : { painted: line.painted === true, paintedAt: number(line.paintedAt) }),
     };
   }
-  return fits({ list: lines }) ? lines : otherwise;
+  return Object.values(lines).reduce((sum, line) => sum + line.text.length, 0) <= LIST_MAX ? lines : otherwise;
 }
 
 const pick = (from: Data, fields: string[]): Data =>
@@ -91,13 +99,10 @@ export function contentOf(task: Data, otherwise: Content = {}): Content {
     const held = pick(task, group);
     return pick(Object.keys(held).every(key => IS_VALID[key](held[key])) ? held : otherwise, group);
   });
-  return withList(Object.assign({}, ...rest), linesOf(task.list, otherwise.list ?? {}));
+  return withList(Object.assign({}, ...rest), linesOf(task, otherwise.list ?? {}));
 }
 
 export const sameContent = (a: Data, b: Data) => isDeepStrictEqual(contentOf(a), contentOf(b));
-
-/** The two markets share one list, as in the app (listPlace). */
-const shelfOf = ({ poi }: Data) => (poi === 'mini_market' ? 'supermarket' : poi);
 
 /** The newest paint, by when it was made. A phone whose clock is ahead gets no more than now. */
 function paintOf(lines: (Line | undefined)[], now: number): Pick<Line, 'painted' | 'paintedAt'> {
@@ -120,8 +125,8 @@ export function merge(synced: Content, a: Content, b: Content, aNewer: boolean, 
 
   const rest = Object.assign({}, ...GROUPS.map(group => settle(pick(synced, group), pick(a, group), pick(b, group))));
   const was = synced.list ?? {};
-  const moved = shelfOf(rest) !== shelfOf(synced);
-  const [one, other] = [a, b].map(({ list = {}, ...at }) => (moved && shelfOf(at) !== shelfOf(rest)
+  const moved = shelfOf(rest.poi) !== shelfOf(synced.poi);
+  const [one, other] = [a, b].map(({ list = {}, ...at }) => (moved && shelfOf(at.poi) !== shelfOf(rest.poi)
     ? Object.fromEntries(Object.entries(list).filter(([id]) => was[id])) : list));
   const list: Lines = {};
   for (const id of new Set([...Object.keys(one), ...Object.keys(other)])) {
@@ -139,7 +144,7 @@ export function merge(synced: Content, a: Content, b: Content, aNewer: boolean, 
 /** What to write on `task` so it has this content, or null when it already does. A value that did not cross stays its owner's. */
 export function patchTo(task: Data, content: Content): Data | null {
   const has = contentOf(task, content);
-  const changed = FIELDS.filter(key => !isDeepStrictEqual(has[key], content[key]));
+  const changed = FIELDS.filter(key => !isDeepStrictEqual(has[key], content[key]) || (key === 'list' && hasStrays(task)));
   if (changed.length === 0) { return null; }
   return Object.fromEntries(changed.map(key => [key, content[key] ?? FieldValue.delete()]));
 }

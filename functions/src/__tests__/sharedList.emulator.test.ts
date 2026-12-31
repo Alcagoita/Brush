@@ -289,6 +289,29 @@ async function share(taskId = 't1') {
     expect((await both()).map(task => [task.poi, words(task)])).toEqual([['bakery', ['Rolls']], ['bakery', ['Rolls']]]);
   });
 
+  it('a late correction does not bring back what the friend took out', async () => {
+    await after(() => change('bob', copy, { remove: ['c'] }));
+    await after(() => change('ana', 't1', { edit: { c: 'Brown rice' } }));
+    expect(words((await both())[1])).toEqual(['✓Milk', 'Eggs']);
+    expect(words(await read(`users/bob/tasks/${copy}`))).not.toContain('Brown rice');
+  });
+
+  it('something written for a pharmacy after the friend moved the task: on neither list, and in no alert', async () => {
+    await after(() => change('ana', 't1', { poi: 'pharmacy', list: { p: { text: 'Plasters', at: 1 } } }));
+    await after(() => change('bob', copy, { poi: 'bakery', list: { r: { text: 'Rolls', at: 2 } } }));
+    mockEnqueue.mockClear();
+    await after(() => change('ana', 't1', { add: { m: { text: 'Cough medicine', at: 3, for: 'pharmacy' } } }));
+    expect((await both()).map(words)).toEqual([['Rolls'], ['Rolls']]);
+    expect(mockEnqueue).not.toHaveBeenCalled();
+    expect(JSON.stringify([await everyTask(), await read('shares/ana_t1')].map(all => (all instanceof Map ? [...all] : all)))).not.toContain('Cough');
+  });
+
+  it('shared before the copies were kept the same: the first thing taken out stays out', async () => {
+    await db().doc('shares/ana_t1').update({ synced: GONE });
+    await after(() => change('bob', copy, { remove: ['c'] }));
+    expect((await both()).map(words)).toEqual([['✓Milk', 'Eggs'], ['✓Milk', 'Eggs']]);
+  });
+
   describe('up to 20 things (owner, 2026-12-31)', () => {
     const things = (from: number, to: number) => Object.fromEntries(
       Array.from({ length: to - from }, (_, i) => [`n${from + i}`, { text: `Thing ${from + i}`, at: 10 + from + i }]));
@@ -298,6 +321,13 @@ async function share(taskId = 't1') {
       await after(() => change('ana', 't1', { add: things(0, 16) }));
       await after(async () => { await change('ana', 't1', { add: things(16, 17) }); await change('bob', copy, { add: things(17, 18) }); });
       expect((await both()).map(task => words(task).length)).toEqual([21, 21]);
+    });
+
+    it('hundreds written past the app stay on that account, and the rest passes once they go', async () => {
+      await after(() => change('bob', copy, { add: things(0, 300) }));
+      expect(words((await both())[0])).toHaveLength(3);
+      await after(() => change('bob', copy, { list: { r: { text: 'Rolls', at: 1 } } }));
+      expect((await both()).map(words)).toEqual([['Rolls'], ['Rolls']]);
     });
 
     it('a longer one is not sent', async () => {

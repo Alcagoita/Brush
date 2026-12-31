@@ -1,5 +1,5 @@
 /** KAN-711: two copies become one, whatever the order. */
-import { contentOf, merge, patchTo } from '../sharedContent';
+import { contentOf, fits, hasStrays, merge, patchTo } from '../sharedContent';
 
 const line = (text: string, at: number, paintedAt?: number, painted = true) =>
   ({ text, at, ...(paintedAt === undefined ? {} : { painted, paintedAt }) });
@@ -93,4 +93,26 @@ describe('one takes the task to another place while the other adds something', (
     const moved = contentOf({ title: 'Shop', poi: 'mini_market', list: { a: line('Milk', 1) } });
     expect(merge(was, moved, added, true, NOW)).toEqual({ ...moved, list: added.list });
   });
+});
+
+it('corrected by one after the other took it out: still out', () => {
+  const was = list({ a: line('Milk', 1), b: line('Rice', 2) });
+  const out = list({ a: line('Milk', 1) });
+  const late = contentOf({ ...out, list: { ...out.list, b: { text: 'Brown rice' } } });
+  expect(merge(out, late, out, true, NOW)).toEqual(out);
+  expect(merge(was, contentOf({ ...was, list: { ...was.list, b: line('Brown rice', 2) } }), was, true, NOW).list!.b.text).toBe('Brown rice');
+});
+
+it('written for the place before: it does not cross, and goes from the copy it was written on', () => {
+  const task = { title: 'Shop', poi: 'bakery', list: { r: line('Rolls', 1), m: { ...line('Cough medicine', 2), for: 'pharmacy' }, b: { ...line('Bread', 3), for: 'bakery' } } };
+  const content = contentOf(task);
+  expect(Object.keys(content.list!)).toEqual(['r', 'b']);
+  expect(hasStrays(task)).toBe(true);
+  expect(patchTo(task, content)).toEqual({ list: content.list });
+  // The two markets share one list.
+  expect(hasStrays({ poi: 'mini_market', list: { a: { ...line('Milk', 1), for: 'supermarket' } } })).toBe(false);
+});
+
+it.each([[40, true], [41, false]])('%d things may cross: %s', (n, may) => {
+  expect(fits({ list: Object.fromEntries(Array.from({ length: n }, (_, i) => [`l${i}`, line('x', i)])) })).toBe(may);
 });

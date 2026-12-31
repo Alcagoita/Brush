@@ -56,6 +56,7 @@ jest.mock('../../src/services/moments', () => ({ hideMoment: () => {} }));
 import { brushTask } from '../../src/services/brushTask';
 import { brushing, onBrushAsked } from '../../src/services/brushSignal';
 import { editListLines, setLinePainted } from '../../src/services/firestore/taskLists';
+import { listLines } from '../../src/services/taskList';
 import { finishPaintedList, leaveList, listChanged } from '../../src/services/leaveList';
 import { useToastStore } from '../../src/store/toastStore';
 
@@ -261,14 +262,16 @@ it('the form writes only what it changed, so paint from another phone stays', ()
   write('Milk', 'Eggs', 'Rice');
   const before = structuredClone(mockDocs.get(at('t'))!.list);
   setLinePainted('u', 't', 'l1', true);
-  editListLines('u', 't', before, { l0: before.l0, l1: { ...before.l1, text: 'Brown eggs' }, n: { text: 'Salt', at: 9 } });
+  editListLines('u', 't', before, { l0: before.l0, l1: { ...before.l1, text: 'Brown eggs' }, n: { text: 'Salt', at: 9 } }, 'mini_market');
   expect(texts(mockDocs.get(at('t')))).toEqual(['Milk', '✓Brown eggs', 'Salt']);
+  // Where it was written for, so it does not follow the task to another place.
+  expect(mockDocs.get(at('t'))!.list.n).toEqual({ text: 'Salt', at: 9, for: 'supermarket' });
 });
 
-it('a line corrected here and taken out on another phone comes back in its place', () => {
+it('a line corrected here and taken out on another phone stays out', () => {
   write('Milk', 'Eggs');
   const before = structuredClone(mockDocs.get(at('t'))!.list);
   mockSet(at('t'), { 'list.l1': mockGone });
-  editListLines('u', 't', before, { ...before, l1: { ...before.l1, text: 'Brown eggs' } });
-  expect(mockDocs.get(at('t'))!.list.l1).toEqual({ text: 'Brown eggs', at: 1 });
+  editListLines('u', 't', before, { ...before, l1: { ...before.l1, text: 'Brown eggs' } }, 'supermarket');
+  expect(listLines(mockDocs.get(at('t')) as never).map(line => line.text)).toEqual(['Milk']);
 });

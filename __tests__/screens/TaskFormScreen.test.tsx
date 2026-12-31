@@ -1294,7 +1294,7 @@ describe('TaskFormScreen — save (edit)', () => {
     render(<TaskFormScreen />);
     expect(screen.queryByTestId('task-form-line-gone')).toBeNull();
     await save();
-    expect(mockEditListLines).toHaveBeenCalledWith('user-123', 'task-1', list, LIST);
+    expect(mockEditListLines).toHaveBeenCalledWith('user-123', 'task-1', list, LIST, expect.any(String));
   });
 
   it('supermarket and mini market share the list', async () => {
@@ -1302,7 +1302,7 @@ describe('TaskFormScreen — save (edit)', () => {
     pick('Mini-market');
     expect(screen.getByTestId('task-form-line-a').props.value).toBe('Milk');
     expect(await save()).not.toHaveProperty('list');
-    expect(mockEditListLines).toHaveBeenCalledWith('user-123', 'task-1', LIST, LIST);
+    expect(mockEditListLines).toHaveBeenCalledWith('user-123', 'task-1', LIST, LIST, 'supermarket');
   });
 
   it('saved as a café, the list is gone', async () => {
@@ -1339,8 +1339,8 @@ describe('TaskFormScreen — save (edit)', () => {
       fireEvent.press(screen.getByLabelText('Remove: Milk'));
       fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Salt');
       const saved = await save();
-      const [uid, id, before, after] = mockEditListLines.mock.calls[0];
-      expect([uid, id, before]).toEqual(['user-123', 'task-1', LIST]);
+      const [uid, id, before, after, poi] = mockEditListLines.mock.calls[0];
+      expect([uid, id, before, poi]).toEqual(['user-123', 'task-1', LIST, 'supermarket']);
       expect(Object.values(after).map((l: any) => l.text)).toEqual(['Six eggs', 'Salt']);
       // The friend's own change to them is not written over.
       for (const key of ['list', 'title', 'poi']) { expect(saved).not.toHaveProperty(key); }
