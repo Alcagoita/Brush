@@ -396,8 +396,14 @@ service cloud.firestore {
       }
 
       // ─── Brushed per day (KAN-604) ───────────────────────────────────────────
+      // KAN-632: keep owner writes until clients that count locally have retired.
       match /brushDays/{date} {
         allow read, write: if isOwner(userId);
+      }
+
+      // Only the server knows which day currently includes each task.
+      match /brushDayClaims/{taskId} {
+        allow read, write: if false;
       }
 
       // ─── Achievements ────────────────────────────────────────────────────────

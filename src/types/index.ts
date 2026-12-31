@@ -392,8 +392,8 @@ export interface Task {
    * surfaced.
    */
   completedTripId?: string;
-  /** KAN-604: the local day (YYYY-MM-DD) whose brushed count includes this task. */
-  countedOn?: string;
+  /** Local YYYY-MM-DD at brush time, null after undo. Older apps omit it. */
+  completedDay?: string | null;
   /** Latest watch receipt in epoch milliseconds, retained through a phone undo. */
   lastWatchBrushAt?: number;
   /**

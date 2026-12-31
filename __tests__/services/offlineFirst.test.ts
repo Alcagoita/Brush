@@ -3,7 +3,7 @@
  *
  * Verifies:
  *   1. addTask uses Timestamp.now() (not serverTimestamp) for createdAt
- *   2. setTaskDone uses Timestamp.now() (not serverTimestamp) for completedAt
+ *   2. setTaskDone saves the time on the phone for completedAt
  *   3. rolloverIncompleteTasks uses Timestamp.now() for createdAt
  *   4. KAN-580: add, change, brush and forget return before the server answers,
  *      and a failed sync never reaches the caller as a thrown error
@@ -20,9 +20,6 @@ const mockBatchCommit = jest.fn().mockResolvedValue(undefined);
 const mockWhere       = jest.fn((...a: unknown[]) => a);
 const mockQuery       = jest.fn((...a: unknown[]) => a);
 
-// setTaskDone (KAN-580) reads the task from the phone's copy and writes it; this stub reports a task with no prior place.
-const mockGetDocFromCache = jest.fn().mockResolvedValue({ exists: () => false, data: () => undefined });
-
 const NOW_TIMESTAMP = { seconds: 1_700_000_000, nanoseconds: 0, _isNow: true };
 
 jest.mock('@react-native-firebase/firestore', () => ({
@@ -30,7 +27,6 @@ jest.mock('@react-native-firebase/firestore', () => ({
   collection:      jest.fn(() => ({ _type: 'collection' })),
   doc:             jest.fn(() => ({ _type: 'doc', id: 'new-task-id' })),
   getDoc:          jest.fn(),
-  getDocFromCache: (...args: unknown[]) => mockGetDocFromCache(...args),
   getDocs:         (...args: unknown[]) => mockGetDocs(...args),
   updateDoc:       (...args: unknown[]) => mockUpdateDoc(...args),
   deleteDoc:       (...args: unknown[]) => mockDeleteDoc(...args),
@@ -43,7 +39,7 @@ jest.mock('@react-native-firebase/firestore', () => ({
   onSnapshot:      jest.fn(),
   serverTimestamp: jest.fn(() => ({ _serverTimestamp: true })),
   increment:       jest.fn(),
-  Timestamp:       { now: jest.fn(() => NOW_TIMESTAMP) },
+  Timestamp:       { now: jest.fn(() => NOW_TIMESTAMP), fromDate: (at: Date) => ({ at }) },
 }));
 
 jest.mock('../../src/services/poiInference', () => ({
@@ -52,6 +48,7 @@ jest.mock('../../src/services/poiInference', () => ({
 }));
 
 jest.mock('../../src/utils/date', () => ({
+  localDateISO: jest.requireActual('../../src/utils/date').localDateISO,
   getCurrentWeekBoundaries: jest.fn(),
   todayISO: jest.fn(() => '2026-06-26'),
 }));
@@ -115,13 +112,13 @@ describe('setTaskDone — offline-first timestamps', () => {
     mockBatchCommit.mockResolvedValue(undefined);
   });
 
-  it('uses Timestamp.now() for completedAt when marking done', async () => {
+  it('uses the local brush time for completedAt when marking done', async () => {
     await setTaskDone('uid-1', 'task-1', true);
 
     expect(mockUpdateDoc).toHaveBeenCalledTimes(1);
     const payload = mockUpdateDoc.mock.calls[0][1];
     expect(payload.done).toBe(true);
-    expect(payload.completedAt).toBe(NOW_TIMESTAMP);
+    expect(payload.completedAt).toEqual({ at: expect.any(Date) });
     expect(payload.completedAt).not.toEqual({ _serverTimestamp: true });
   });
 
