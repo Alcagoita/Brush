@@ -15,7 +15,7 @@ export function rawDeviceLocale(): string {
     const locale = I18nManager.getConstants().localeIdentifier;
     return typeof locale === 'string' ? locale : '';
   } catch {
-    // The phone doesn't say: English is used.
+    // Locale lookup is optional at startup. An empty locale lets Brush open in English.
     return '';
   }
 }
