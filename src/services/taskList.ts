@@ -8,6 +8,7 @@
 
 import { COPY } from '../constants/copy';
 import type { ListLine, Task } from '../types';
+import { insideSentence } from '../utils/insideSentence';
 import { normalize } from './poiInference';
 
 /** The places people go to for several things (owner, 2026-12). */
@@ -69,12 +70,6 @@ export function linesFromPaste(before: string, after: string): string[] | null {
   const separator = /\r?\n|(?<!\d),|,(?!\d)/;
   if (!put.includes('\n') && !(put.trim().length > 1 && separator.test(put))) { return null; }
   return after.split(separator).map(word => word.trim()).filter(Boolean);
-}
-
-/** "Eggs" → "eggs"; "Coca-Cola", "USB cable" and "A4 paper" stay. */
-function insideSentence(text: string): string {
-  const [first] = text.split(/\s/);
-  return /^\p{Lu}(\p{Ll}[^\p{Lu}]*)?$/u.test(first) ? text[0].toLowerCase() + text.slice(1) : text;
 }
 
 /** "Milk, eggs and four more", with only what is still to paint, or null. */

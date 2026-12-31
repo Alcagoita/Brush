@@ -67,6 +67,7 @@ export const styles = StyleSheet.create({
   section: {
     gap: 12,
   },
+  listNote: { fontSize: 13, lineHeight: 18, fontFamily: fonts.families.regular },
   sectionLabelRow: {
     flexDirection: 'row',
     alignItems:    'baseline',

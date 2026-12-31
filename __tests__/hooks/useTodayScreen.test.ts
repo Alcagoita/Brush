@@ -39,6 +39,11 @@ const mockClearBootData = jest.fn();
 let mockBootData: any = null;
 
 const mockFinishPainted = jest.fn(async (..._a: unknown[]) => {});
+const mockGetTaskFromServer = jest.fn();
+jest.mock('../../src/services/firestore/tasks', () => ({
+  ...jest.requireActual('../../src/services/firestore/tasks'),
+  getTaskFromServer: (...args: unknown[]) => mockGetTaskFromServer(...args),
+}));
 jest.mock('../../src/services/leaveList', () => ({ finishPaintedList: (...a: unknown[]) => mockFinishPainted(...a) }));
 jest.mock('../../src/services/highAccuracyNotification', () => ({
   HIGH_ACCURACY_ACTION_OFF: 'high-accuracy-off',
@@ -202,6 +207,7 @@ import { AppState } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
 import { askToBrush, tellBrushedFromNotification, tellTaskListChanged } from '../../src/services/brushSignal';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
+import { readSharedTask } from '../../src/services/sharedTasks';
 import { tellListsChanged } from '../../src/services/taskMutationSignal';
 import { onWatchChange, syncTasksToWatch } from '../../src/services/wearSync';
 import { useTodayScreenData } from '../../src/hooks/useTodayScreen/useTodayScreenData';
@@ -321,6 +327,22 @@ describe('useTodayScreen — what friends sent (KAN-505, KAN-650)', () => {
     getRequests.mockResolvedValueOnce([{ id: 'invite_bob', type: 'invite' }]);
     await act(async () => { tellListsChanged(); });
     expect(result.current.inboxCount).toBe(1);
+  });
+
+  it('one shared task that changed replaces its row and reads nothing again (KAN-711)', async () => {
+    const other = { ...TASK, id: 'other' };
+    mockGetTasksForDate.mockResolvedValue([TASK, other]);
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    mockGetTasksForDate.mockClear();
+    mockGetTaskFromServer.mockResolvedValueOnce({ ...TASK, title: 'Changed' });
+    await act(() => readSharedTask(UID, TASK.id));
+    expect(result.current.tasks.map(t => t.title)).toEqual(['Changed', other.title]);
+    expect(result.current.tasks[1]).toBe(other);
+    mockGetTaskFromServer.mockResolvedValueOnce(null);
+    await act(() => readSharedTask(UID, TASK.id));
+    expect(result.current.tasks).toEqual([other]);
+    expect(mockGetTasksForDate).not.toHaveBeenCalled();
   });
 
   it('a failed read leaves no row and no count, and nothing else breaks', async () => {

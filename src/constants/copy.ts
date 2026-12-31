@@ -1744,6 +1744,8 @@ const en = {
     kept: (named: string[], more: number) =>
       `I kept ${listed(more > 0 ? [...named, `${countWord(more, 'en').toLowerCase()} more`] : named, 'and')} for next time.`,
     noNeed: 'No need',
+    /** KAN-711: a list shared with a friend, and no answer from the server. */
+    needsConnection: 'I need a connection to change a shared list.',
   },
 
   /** KAN-602 — the things added to a trip: the last screen of the trip flow, and from a saved trip. */
@@ -3352,6 +3354,7 @@ const ptPT: typeof en = {
     kept: (named: string[], more: number) =>
       `Guardei para a próxima: ${listed(more > 0 ? [...named, `mais ${countWord(more, 'pt-PT').toLowerCase()} ${more === 1 ? 'coisa' : 'coisas'}`] : named, 'e')}.`,
     noNeed: 'Não é preciso',
+    needsConnection: 'Preciso de ligação para alterar uma lista partilhada.',
   },
 
   tripThings: {

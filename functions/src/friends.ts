@@ -15,11 +15,12 @@ import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import * as challenges from './challenges';
 import { noticeRef, prepareNotice } from './friendNotices';
-import { arrivedNoticeId, planUnlink, shareRef, taskRef, taskRequestRef, type Share } from './friendTasks';
+import { arrivedNoticeId, changeBoth, planUnlink, shareRef, taskRef, taskRequestRef, type Share } from './friendTasks';
 import { enforceUserRateLimit } from './rateLimit';
 import { NOT_FOR_FRIENDS } from './achievementDefs';
 import { awardOnce } from './rewards';
 import { ENFORCE_APP_CHECK } from './appCheck';
+import { contentOf, readChange } from './sharedContent';
 import { isTooOld } from '../../src/utils/appVersion';
 import minimumVersions from '../../src/constants/minimumVersions.json';
 
@@ -47,6 +48,7 @@ const LIMITS = {
   setPicture:   { max: 20, windowMs: DAY },
   answerInvite: { max: 60, windowMs: 60_000 },
   answerTask:   { max: 60, windowMs: 60_000 },
+  changeList:   { max: 60, windowMs: 60_000 },
   remove:       { max: 60, windowMs: 60_000 },
   challenge:       { max: 20, windowMs: DAY },
   answerChallenge: { max: 60, windowMs: 60_000 },
@@ -336,16 +338,6 @@ async function categoryFor(tx: Transaction, db: Firestore, uid: string, sent: Da
   return mine.find(own => String(own.data().name ?? '').trim().toLowerCase() === name)?.id ?? 'errands';
 }
 
-/** KAN-706: the things on the sender's list not painted yet, as they are when the friend accepts. */
-function stillToGet(list: unknown): Data | undefined {
-  const lines = Object.entries((list ?? {}) as Record<string, Data>)
-    // One painted on a phone after another took it out has no words left.
-    .filter(([, line]) => typeof line.text === 'string' && line.text && !line.painted)
-    // Without a time, the save would be refused and the friend could not accept.
-    .map(([id, { text, at }]) => [id, { text, at: typeof at === 'number' ? at : 0 }]);
-  return lines.length > 0 ? Object.fromEntries(lines) : undefined;
-}
-
 export async function answerTask(db: Firestore, uid: string, data: Data) {
   const from = otherOf(uid, data.uid);
   const taskId = idOf(data.taskId);
@@ -370,7 +362,7 @@ export async function answerTask(db: Firestore, uid: string, data: Data) {
       // Finished on the sender's side: a "no" is no news to them.
       const tell = original.exists && original.data()?.done !== true
         ? await prepareNotice(
-          db, from, 'friend_task_declined', `declined_${from}_${taskId}`, me.username, String(original.data()?.title ?? ''),
+          db, from, 'friend_task_declined', `declined_${from}_${taskId}`, me.username, String(original.data()?.title ?? ''), taskId,
         )
         : () => {};
       close();
@@ -384,21 +376,29 @@ export async function answerTask(db: Firestore, uid: string, data: Data) {
 
     const category = await categoryFor(tx, db, uid, sent);
     const tell = await prepareNotice(
-      db, from, 'friend_task_accepted', `taken_${from}_${taskId}`, me.username, String(original.data()?.title ?? ''),
+      db, from, 'friend_task_accepted', `taken_${from}_${taskId}`, me.username, String(original.data()?.title ?? ''), taskId,
     );
     const copy = db.collection(`users/${uid}/tasks`).doc();
-    const list = stillToGet(original.data()?.list);
+    // As the sender's is now, list and all, not as when it was sent (KAN-711).
+    const synced = contentOf(original.data()!);
     close();
     tx.set(copy, {
-      ...(sent.task as Data), ...(category ? { category } : {}), ...(list ? { list } : {}), done: false, createdAt: FieldValue.serverTimestamp(),
+      ...synced, ...(category ? { category } : {}), done: false, createdAt: FieldValue.serverTimestamp(),
       sharedFrom: { uid: from, username: sent.username, taskId },
     });
-    tx.update(link.ref, { state: 'accepted', copyId: copy.id });
+    tx.update(link.ref, { state: 'accepted', copyId: copy.id, synced });
     tx.update(original.ref, { 'sharedWith.state': 'accepted' });
     awardOnce(tx, db, sender, 'task_shared');
     tell(tx);
     return {};
   });
+}
+
+/** KAN-711: things added, corrected or taken out of a shared list. `gone`: it was brushed or taken back meanwhile. */
+export async function changeList(db: Firestore, uid: string, data: Data) {
+  const change = readChange(data);
+  if (!change) { throw new HttpsError('invalid-argument', 'A valid change is required.'); }
+  return await changeBoth(db, uid, idOf(data.taskId), change) ? {} : { gone: true };
 }
 
 // ─── Challenges ───────────────────────────────────────────────────────────────
@@ -491,7 +491,7 @@ export const onUsernameClaimed = onDocumentCreated(
 // ─── The door ─────────────────────────────────────────────────────────────────
 
 const ACTIONS = {
-  search, profile, invite, answerInvite, remove, block, unblock, report, sendTask, answerTask, setPicture,
+  search, profile, invite, answerInvite, remove, block, unblock, report, sendTask, answerTask, changeList, setPicture,
   challenge, answerChallenge, leaveChallenge, cancelChallenge,
 };
 

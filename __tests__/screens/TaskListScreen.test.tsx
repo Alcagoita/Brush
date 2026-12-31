@@ -14,7 +14,7 @@ jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({ getAuth: () => ({ currentUser: { uid: 'u' } }) }));
 let mockLeave: () => void = () => {};
 const mockNav = {
-  goBack: jest.fn(), navigate: jest.fn(), popToTop: jest.fn(),
+  goBack: jest.fn(), navigate: jest.fn(), popToTop: jest.fn(), isFocused: () => true,
   addListener: (_event: string, listener: () => void) => { mockLeave = listener; return () => {}; },
 };
 const mockLeaveList = jest.fn();
@@ -37,8 +37,18 @@ jest.mock('../../src/services/firestore', () => ({
   setLinePainted: (...a: unknown[]) => mockPaint(...a), addListLines: (...a: unknown[]) => mockAddLines(...a),
 }));
 
+const mockAsk = jest.fn();
+const mockRead = jest.fn();
+jest.mock('../../src/services/friends', () => ({ change: (...a: unknown[]) => mockAsk(...a), friendsErrorMessage: () => 'refused' }));
+jest.mock('../../src/services/firestore/tasks', () => ({ getTaskFromServer: (...a: unknown[]) => mockRead(...a) }));
+let mockOnline = true;
+jest.mock('@react-native-community/netinfo', () => ({
+  __esModule: true, default: {}, useNetInfo: () => ({ isConnected: mockOnline, isInternetReachable: mockOnline }),
+}));
+
 import TaskListScreen from '../../src/screens/TaskListScreen';
 import { onTaskListChanged } from '../../src/services/brushSignal';
+import { isListOpen, readSharedTask } from '../../src/services/sharedTasks';
 
 const task = {
   id: 't', title: 'Go to the supermarket', description: 'Blue pack', poi: 'supermarket', done: false,
@@ -90,7 +100,7 @@ it('painting the last thing stays on the screen; leaving hands over the list as 
   expect(mockLeaveList).not.toHaveBeenCalled();
   act(() => mockLeave());
   expect(mockLeaveList).toHaveBeenCalledTimes(1);
-  expect(mockLeaveList).toHaveBeenCalledWith('u', 't', task.list, { ...task.list, a: { text: 'Milk', at: 1, painted: true } });
+  expect(mockLeaveList).toHaveBeenCalledWith('u', 't', task.list, { ...task.list, a: { text: 'Milk', at: 1, painted: true, paintedAt: expect.any(Number) } });
 });
 
 it('words still in the field are a thing too when leaving', async () => {
@@ -197,4 +207,123 @@ it('lifts the field by what the keyboard covers on Android, and by nothing when 
   expect(pad()).toBe(0);
   spy.mockRestore();
   Platform.OS = os;
+});
+
+// KAN-711
+describe('shared with a friend', () => {
+  const NEEDS = 'I need a connection to change a shared list.';
+  const shared = { ...task, sharedFrom: { uid: 'ana', taskId: 't0' } };
+  const field = () => screen.queryByLabelText('Anything else?');
+  const say = (text: string) => {
+    fireEvent.changeText(field()!, text);
+    fireEvent(field()!, 'submitEditing');
+  };
+  const sent = (call = -1) => (mockAsk.mock.calls.at(call)![1] as any).add as Record<string, { text: string }>;
+  const things = () => screen.getAllByRole('checkbox').map(line => line.props.accessibilityLabel);
+  /** The server puts what it was asked on the list, and the phone reads it. */
+  const serve = () => mockAsk.mockImplementation(async (_: string, { add }: any) => {
+    mockRead.mockResolvedValue({ ...shared, list: { ...shared.list, ...add } });
+    return {};
+  });
+  beforeEach(() => {
+    mockOnline = true;
+    mockSaved.mockResolvedValue(shared);
+    mockRead.mockResolvedValue(shared);
+    serve();
+  });
+
+  it('a thing shows once the server has it; until then its words stay in the field', async () => {
+    let answer!: () => void;
+    mockAsk.mockReturnValue(new Promise<object>(resolve => { answer = () => resolve({}); }));
+    await open();
+    say('Rice');
+    expect(things()).toEqual(['Milk', 'Eggs']);
+    expect(field()!.props.value).toBe('Rice');
+    mockRead.mockResolvedValue({ ...shared, list: { ...shared.list, ...sent() } });
+    await act(async () => { answer(); });
+    expect(things()).toEqual(['Milk', 'Eggs', 'Rice']);
+    expect(field()!.props.value).toBe('');
+    expect(mockAddLines).not.toHaveBeenCalled();
+  });
+
+  it('offline the line takes the place of the field, and things still paint', async () => {
+    mockOnline = false;
+    await open();
+    expect(screen.getByText(NEEDS)).toBeTruthy();
+    expect(field()).toBeNull();
+    fireEvent.press(screen.getByLabelText('Milk'));
+    expect(mockPaint).toHaveBeenCalledWith('u', 't', 'a', true);
+  });
+
+  it('a list of one\'s own changes offline as always', async () => {
+    mockOnline = false;
+    mockSaved.mockResolvedValue({ ...task, sharedWith: { uid: 'ana', state: 'waiting' } });
+    await open();
+    say('Rice');
+    expect(added()).toEqual(['Rice']);
+    expect(screen.queryByText(NEEDS)).toBeNull();
+  });
+
+  it('a change that fails keeps the words, and sending them again is the same thing', async () => {
+    mockAsk.mockRejectedValue(Object.assign(new Error('x'), { code: 'functions/unavailable' }));
+    await open();
+    say('Rice');
+    await act(async () => {});
+    expect(screen.getByText(NEEDS)).toBeTruthy();
+    expect(field()!.props.value).toBe('Rice');
+    const first = sent();
+    serve();
+    await act(async () => { fireEvent(field()!, 'submitEditing'); });
+    expect(sent()).toEqual(first);
+    expect(screen.queryByText(NEEDS)).toBeNull();
+    expect(things()).toEqual(['Milk', 'Eggs', 'Rice']);
+  });
+
+  it('a friend\'s change shows in place, with what is being written kept', async () => {
+    await open();
+    fireEvent.changeText(field()!, 'Ric');
+    mockRead.mockResolvedValue({ ...shared, list: { a: { ...shared.list.a, painted: true }, c: { text: 'Butter', at: 9 } } });
+    await act(() => readSharedTask('u', 't'));
+    expect(things()).toEqual(['Milk', 'Butter']);
+    expect(screen.getByLabelText('Milk').props.accessibilityState).toMatchObject({ checked: true });
+    expect(field()!.props.value).toBe('Ric');
+    // The friend's paint is not this visit's.
+    fireEvent.changeText(field()!, '');
+    act(() => mockLeave());
+    expect(mockLeaveList.mock.calls[0][2]).toMatchObject({ a: { painted: true }, c: { text: 'Butter' } });
+  });
+
+  it('goes back to Today when the friend finished it', async () => {
+    await open();
+    mockRead.mockResolvedValue(null);
+    await act(() => readSharedTask('u', 't'));
+    expect(mockNav.popToTop).toHaveBeenCalled();
+  });
+
+  it('left with words in the field: sent first, then the visit ends', async () => {
+    await open();
+    fireEvent.changeText(field()!, 'Rice');
+    await act(async () => mockLeave());
+    expect(Object.values(sent()).map(line => line.text)).toEqual(['Rice']);
+    expect(Object.values(mockLeaveList.mock.calls[0][3]).map((l: any) => l.text)).toEqual(['Milk', 'Eggs', 'Rice']);
+  });
+
+  it('left offline with words in the field: not added, and all painted still ends the task', async () => {
+    const view = await open();
+    fireEvent.changeText(field()!, 'Rice');
+    fireEvent.press(screen.getByLabelText('Milk'));
+    mockOnline = false;
+    view.rerender(<TaskListScreen />);
+    expect(field()!.props.value).toBe('Rice');
+    await act(async () => mockLeave());
+    expect(mockAsk).not.toHaveBeenCalled();
+    expect(Object.values(mockLeaveList.mock.calls[0][3]).map((l: any) => [l.text, l.painted])).toEqual([['Milk', true], ['Eggs', true]]);
+  });
+
+  it('says which list is on screen, for its alert to stay quiet', async () => {
+    const view = await open();
+    expect(isListOpen('t')).toBe(true);
+    view.unmount();
+    expect(isListOpen('t')).toBe(false);
+  });
 });

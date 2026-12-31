@@ -33,6 +33,7 @@ import {
 } from '../../services/firestore';
 import { getMallSnapshot } from '../../services/mallSnapshots';
 import { getRequests } from '../../services/friends';
+import { onSharedTaskRead } from '../../services/sharedTasks';
 import { onListsChanged } from '../../services/taskMutationSignal';
 import { useOwnPhotoStore } from '../../store/ownPhotoStore';
 import { setHomeLocation } from '../../services/home';
@@ -474,6 +475,18 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
 
   // KAN-650: a friend answered, brushed or took something back while Today is open.
   useEffect(() => onListsChanged(() => { void refresh(); }), [refresh]);
+
+  // KAN-711: one shared task changed, so one row does.
+  useEffect(() => onSharedTaskRead((taskId, task) => {
+    const isHere = latestTasksRef.current.some(t => t.id === taskId);
+    if (!isHere) {
+      if (task && filterActiveTasksForDate([task], currentDayRef.current).length > 0) { void refresh(); }
+      return;
+    }
+    // Being brushed right now: the screen knows more than the phone's copy.
+    if (brushing.has(taskId)) { return; }
+    setTasks(prev => (task ? prev.map(t => (t.id === taskId ? task : t)) : prev.filter(t => t.id !== taskId)));
+  }), [refresh]);
 
   useEffect(() => onWatchChange(uid, () => loadData(true)), [uid, loadData]);
 
