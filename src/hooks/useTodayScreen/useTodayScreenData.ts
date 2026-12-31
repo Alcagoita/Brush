@@ -166,10 +166,14 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   // call is allowed to commit state.
 
   const requestIdRef = useRef(0);
+  // Deleted since the last read began: its answer may still have them.
+  const goneRef = useRef(new Set<string>());
 
   const loadData = useCallback(async (isRefresh: boolean = false): Promise<boolean> => {
     const myRequestId = ++requestIdRef.current;
     const isStale = () => requestIdRef.current !== myRequestId;
+    goneRef.current.clear();
+    const isThere = (task: Task) => !goneRef.current.has(task.id);
 
     if (!uid) {
       setTasks([]);
@@ -260,15 +264,16 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       const unsaved = new Set(brushing.keys());
       const applyServerTasks = (server: Task[]) => {
         serverAnswered = true;
-        setTasks(prev => keepLocalChanges(server, prev, shown, unsaved));
+        setTasks(prev => keepLocalChanges(server.filter(isThere), prev, shown, unsaved));
       };
       if (latestTasksRef.current.length === 0) {
         getSavedActiveTasks(uid, currentDayRef.current)
-          .then(async saved => {
-            if (isStale() || serverAnswered || saved.length === 0) { return; }
+          .then(async found => {
+            if (isStale() || serverAnswered || found.length === 0) { return; }
             // No saved copy is an answer.
             const prefs = await getSavedUserPreferences(uid).catch(() => null);
             if (isStale() || serverAnswered) { return; }
+            const saved = found.filter(isThere);
             // Before the tasks reach the proximity engine, so a switched-off
             // notification stays off. With no saved copy, hold both until the
             // server answers.
@@ -479,6 +484,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
 
   // KAN-711: one shared task changed, so one row does.
   useEffect(() => onSharedTaskRead((taskId, task) => {
+    if (task) { goneRef.current.delete(taskId); } else { goneRef.current.add(taskId); }
     const isHere = latestTasksRef.current.some(t => t.id === taskId);
     if (!isHere) {
       if (task && filterActiveTasksForDate([task], currentDayRef.current).length > 0) { void refresh(); }

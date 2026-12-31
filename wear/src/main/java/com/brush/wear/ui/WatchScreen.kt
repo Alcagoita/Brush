@@ -239,6 +239,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         asking = false
         visits++
         inThings = true
+        TaskRepository.opened(task.id)
         scope.launch {
             // Drawing it for the first time can take longer than the slide, and it would
             // just be there. So it is drawn beside the screen first, then it moves in.

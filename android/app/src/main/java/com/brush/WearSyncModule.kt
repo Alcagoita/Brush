@@ -1,5 +1,6 @@
 package com.brush
 
+import android.content.Context
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
@@ -16,8 +17,8 @@ class WearSyncModule(private val reactContext: ReactApplicationContext) :
         val changedUsers = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         /** "uid/task" for each task with a line painted on the watch (KAN-710). */
         val paintedTasks = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-        /** "uid/task" for each task deleted on the watch, with the day it was for, or blank. */
-        val deletedTasks = java.util.concurrent.ConcurrentHashMap<String, String>()
+        /** "uid/task" for each task deleted on the watch, with the day it was for, or blank. Kept until the app is done with it. */
+        fun deletedTasks(context: Context) = context.getSharedPreferences("watchDeletes", Context.MODE_PRIVATE)
     }
 
     @ReactMethod
@@ -32,16 +33,21 @@ class WearSyncModule(private val reactContext: ReactApplicationContext) :
     }
 
     @ReactMethod
-    fun takeWatchDeletes(uid: String, promise: Promise) {
+    fun getWatchDeletes(uid: String, promise: Promise) {
         val gone = Arguments.createArray()
-        for (key in deletedTasks.keys.filter { it.startsWith("$uid/") }) {
-            val date = deletedTasks.remove(key) ?: continue
+        for ((key, date) in deletedTasks(reactContext).all) {
+            if (!key.startsWith("$uid/")) continue
             gone.pushMap(Arguments.createMap().apply {
                 putString("id", key.removePrefix("$uid/"))
-                if (date.isNotEmpty()) putString("date", date)
+                if (date is String && date.isNotEmpty()) putString("date", date)
             })
         }
         promise.resolve(gone)
+    }
+
+    @ReactMethod
+    fun forgetWatchDelete(uid: String, id: String) {
+        deletedTasks(reactContext).edit().remove("$uid/$id").apply()
     }
 
     override fun getName() = "WearSyncModule"

@@ -83,7 +83,7 @@ const pendingRefresh = new Map<string, symbol>();
 // one deleted there only leaves (KAN-710).
 export function onWatchChange(
   uid: string | undefined, refresh: () => Promise<boolean>, readTask: (taskId: string) => Promise<void>,
-  onDeleted: (task: WatchDeleted) => void,
+  onDeleted: (task: WatchDeleted) => Promise<boolean>,
 ) {
   const bridge = WearSyncModule;
   if (!uid || Platform.OS !== 'android' || !bridge) { return; }
@@ -93,8 +93,10 @@ export function onWatchChange(
     bridge.takeWatchPaints(uid)
       .then(tasks => Promise.all(tasks.map(readTask)))
       .catch(() => { /* Saved already: read with the rest, the next time Today loads. */ });
-    bridge.takeWatchDeletes(uid)
-      .then(tasks => tasks.forEach(onDeleted))
+    bridge.getWatchDeletes(uid)
+      .then(tasks => Promise.all(tasks.map(async task => {
+        if (await onDeleted(task)) { bridge.forgetWatchDelete(uid, task.id); }
+      })))
       .catch(() => { /* Deleted already: gone the next time Today loads. */ });
     bridge.takeWatchChange(uid).then(async changed => {
       if (changed) { pendingRefresh.set(uid, Symbol()); }

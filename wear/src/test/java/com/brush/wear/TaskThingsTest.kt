@@ -87,10 +87,61 @@ class TaskThingsTest {
         repo.update(phone("a" to now))
         assertFalse(saved!!.contains("Thing") || saved!!.contains("paint"))
         assertEquals(listOf("a"), painted)
-        // One the phone did not take, as its line was gone or newer there, is not kept for ever.
+        // One the phone did not take, as the line was changed later there, or the task is gone.
         repo.acknowledge(paint("b")!!, now)
-        repo.update(phone(writtenAt = now + BrushQueue.SETTLE_MS + 1))
-        assertTrue(painted.isEmpty())
+        repo.update(phone(off = mapOf("b" to now + 1)))
+        assertFalse("b" in painted)
+        repo.acknowledge(repo.paint("t1", "b", true, now + 2)!!, now)
+        repo.update(PhoneList("one", "phone", "[]"))
+        assertFalse(saved!!.contains("paint"))
+    }
+
+    @Test fun `a phone whose clock is ahead does not make paint it has yet to show disappear`() {
+        repo.acknowledge(paint("a")!!, now)
+        repo.update(phone(writtenAt = now + 3_600_000))
+        assertEquals(listOf("a"), painted)
+        repo.update(phone("a" to now, writtenAt = now + 3_600_001))
+        assertEquals(listOf("a"), painted)
+        assertFalse(saved!!.contains("paint"))
+    }
+
+    @Test fun `a list with no room in the message stays as it was, and one taken away goes`() {
+        val omitted = PhoneList("one", "phone", """[{"id":"t1","title":"Shop","listOmitted":true}]""")
+        listOf("a", "b", "c").forEach { repo.acknowledge(paint(it)!!, now) }
+        repo.update(omitted)
+        assertEquals(listOf("a", "b", "c"), painted)
+        assertEquals("t1", repo.finished()!!.id)
+        // Started again, the watch no longer knows the list, and waits to hear of it.
+        repo.update(null)
+        restart(omitted)
+        assertTrue(task.list.isEmpty())
+        assertNull(repo.finished())
+        repo.update(phone("a" to now, "b" to now, "c" to now))
+        assertEquals("t1", repo.finished()!!.id)
+        repo.update(PhoneList("one", "phone", """[{"id":"t1","title":"Shop"}]"""))
+        assertTrue(task.list.isEmpty())
+        assertNull(repo.finished())
+    }
+
+    @Test fun `opened again with everything painted, closing the app marks it done too`() {
+        listOf("a", "b", "c").forEach { paint(it) }
+        val brush = repo.brush(task)!!
+        repo.unbrush(brush, undoMs = 5_000, now = brush.at + 1)
+        assertNull("undone, it stays open", repo.finished())
+        repo.opened("t1")
+        restart()
+        assertEquals("t1", repo.finished()!!.id)
+        repo.paint("t1", "c", false, now + 1)
+        repo.opened("t1")
+        assertNull(repo.finished())
+    }
+
+    @Test fun `what is sent about a line is its latest change, whichever was asked for`() {
+        val on = paint("a")!!
+        val off = repo.paint("t1", "a", false, now + 1)!!
+        assertEquals(off, repo.queue!!.newest(on))
+        repo.acknowledge(off)
+        assertNull(repo.queue!!.newest(on))
     }
 
     @Test fun `nothing is painted when it can't be saved, twice the same, or on a line that is gone`() {

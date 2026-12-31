@@ -88,12 +88,19 @@ class WearMessageListenerService : WearableListenerService() {
         }
     }
 
-    /** As when it is deleted on the phone: with or without internet, and nobody waits for the server. */
+    /**
+     * As when it is deleted on the phone: with or without internet, and nobody waits for
+     * the server. Not a transaction: that would not see a brush this phone has yet to send.
+     * What stays open: another device brushing the task after this read, or before this
+     * phone is online again. The delete then wins, as it does from the phone.
+     */
     private fun delete(delete: WatchDelete): Task<Boolean> {
         val ref = userOf(delete.uid).collection("tasks").document(delete.id)
         return ref.get().onSuccessTask { found ->
             if (!delete.shouldDelete(found.data)) return@onSuccessTask Tasks.forResult(false)
-            WearSyncModule.deletedTasks["${delete.uid}/${delete.id}"] = found.getString("scheduledDate").orEmpty()
+            // Saved first, so its reminder is cancelled even if the app closes now.
+            check(WearSyncModule.deletedTasks(this).edit()
+                .putString("${delete.uid}/${delete.id}", found.getString("scheduledDate").orEmpty()).commit())
             ref.delete()
             // Answered after the delete is on the phone. A task that is gone can also be a failed read.
             ref.get(Source.CACHE).continueWith { true }

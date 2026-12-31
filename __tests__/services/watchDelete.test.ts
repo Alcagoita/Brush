@@ -16,22 +16,21 @@ beforeEach(() => {
   mockHandoff.mockResolvedValue(undefined);
 });
 
-it('takes its row off, and its reminder and the evening notice of its day with it', () => {
-  deletedOnWatch('u', { id: 't', date: '2027-01-02' });
+it('takes its row off, and its reminder and the evening notice of its day with it', async () => {
+  expect(await deletedOnWatch('u', { id: 't', date: '2027-01-02' })).toBe(true);
   expect(mockGone).toHaveBeenCalledWith('t');
   expect(mockCancel).toHaveBeenCalledWith('t');
   expect(mockHandoff).toHaveBeenCalledWith('u', '2027-01-02');
 });
 
-it('has no evening notice to change without a day', () => {
-  deletedOnWatch('u', { id: 't' });
+it('has no evening notice to change without a day', async () => {
+  expect(await deletedOnWatch('u', { id: 't' })).toBe(true);
   expect(mockHandoff).not.toHaveBeenCalled();
 });
 
 it('a reminder that cannot be cancelled is reported, and nothing else stops', async () => {
   mockCancel.mockRejectedValue(new Error('notifee'));
-  deletedOnWatch('u', { id: 't', date: '2027-01-02' });
-  await new Promise(resolve => setImmediate(resolve));
+  expect(await deletedOnWatch('u', { id: 't', date: '2027-01-02' })).toBe(false);
   expect(mockReport).toHaveBeenCalledTimes(1);
   expect(mockHandoff).toHaveBeenCalled();
 });

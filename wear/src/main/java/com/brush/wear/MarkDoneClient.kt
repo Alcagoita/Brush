@@ -165,7 +165,9 @@ class NewTaskWorker(context: Context, params: WorkerParameters) : Worker(context
     override fun doWork(): Result {
         val task = WatchNewTask.decode(inputData.getString("task") ?: "") ?: return Result.failure()
         MarkDoneClient.initialise(applicationContext)
-        val phone = TaskRepository.queue?.startSending(task) ?: return Result.success()
+        val queue = TaskRepository.queue ?: return Result.success()
+        val phone = queue.startSending(task)
+            ?: return if (queue.isWaitingTask(task.uid, task.id)) Result.retry() else Result.success()
         val told = MarkDoneClient.tell(applicationContext, phone, WatchNewTask.PATH, task.encode())
         return if (told && TaskRepository.acknowledge(task)) Result.success() else Result.retry()
     }
@@ -173,8 +175,10 @@ class NewTaskWorker(context: Context, params: WorkerParameters) : Worker(context
 
 class PaintWorker(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
-        val paint = WatchPaint.decode(inputData.getString("paint") ?: "") ?: return Result.failure()
+        val asked = WatchPaint.decode(inputData.getString("paint") ?: "") ?: return Result.failure()
         MarkDoneClient.initialise(applicationContext)
+        // The app may have closed after saving a later change and before scheduling it.
+        val paint = TaskRepository.queue?.newest(asked) ?: return Result.success()
         val phone = TaskRepository.queue?.phoneFor(paint) ?: return Result.success()
         val told = MarkDoneClient.tell(applicationContext, phone, WatchPaint.PATH, paint.encode())
         return if (told && TaskRepository.acknowledge(paint)) Result.success() else Result.retry()

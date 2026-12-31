@@ -31,7 +31,10 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
         fun row(done: Boolean) = WatchTask(brush.uid, phone, brush.id, title, done, icon, kind,
             brush = brush.takeIf { done }, list = list)
     }
-    private data class Added(val task: WatchNewTask, val phone: String, val acknowledgedAt: Long = 0L)
+    /** [sent]: it may have reached the phone, even with no answer. */
+    private data class Added(
+        val task: WatchNewTask, val phone: String, val acknowledgedAt: Long = 0L, val sent: Boolean = false,
+    )
     /** The latest change to one line. */
     private data class Painted(val paint: WatchPaint, val phone: String, val acknowledgedAt: Long = 0L)
     /** A task whose list was painted to the end and not left yet: leaving is what marks it done. */
@@ -55,7 +58,7 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
             },
             items.mapNotNull { item ->
                 val task = WatchNewTask.decode(item.optString("new")) ?: return@mapNotNull null
-                Added(task, item.getString("phone"), item.optLong("ackAt"))
+                Added(task, item.getString("phone"), item.optLong("ackAt"), item.optBoolean("sent"))
             },
             items.mapNotNull { item ->
                 val paint = WatchPaint.decode(item.optString("paint")) ?: return@mapNotNull null
@@ -76,7 +79,7 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
             .put("ack", it.acknowledged).put("title", it.title).put("icon", it.icon).put("kind", it.kind)
             .put("list", WatchLine.write(it.list)).put("undo", it.undo).put("overUndo", it.overUndo).put("ackAt", it.acknowledgedAt)) }
         next.added.forEach { json.put(JSONObject().put("new", it.task.encode()).put("phone", it.phone)
-            .put("ackAt", it.acknowledgedAt)) }
+            .put("ackAt", it.acknowledgedAt).put("sent", it.sent)) }
         next.paints.forEach { json.put(JSONObject().put("paint", it.paint.encode()).put("phone", it.phone)
             .put("ackAt", it.acknowledgedAt)) }
         next.deleted.forEach { json.put(JSONObject().put("delete", it.delete.encode()).put("phone", it.phone)
@@ -133,8 +136,6 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
         })
     }
 
-    private val sending = mutableSetOf<WatchNewTask>()
-
     @Synchronized
     fun addTask(task: WatchNewTask, phone: String) = replace(state.copy(added = state.added + Added(task, phone)))
 
@@ -144,17 +145,23 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
     @Synchronized
     fun isWaitingTask(uid: String, id: String) = waitingTasks().any { it.uid == uid && it.id == id }
 
-    /** Where to send it, or null when there is nothing to send. From here on it can't be taken off again. */
+    /**
+     * Where to send it, or null when there is nothing to send, or that couldn't be noted.
+     * From here on it can't be taken off again, also after a restart.
+     */
     @Synchronized
-    fun startSending(task: WatchNewTask): String? =
-        state.added.find { it.task == task && it.acknowledgedAt == 0L }?.phone?.also { sending += task }
+    fun startSending(task: WatchNewTask): String? {
+        val new = state.added.find { it.task == task && it.acknowledgedAt == 0L } ?: return null
+        val noted = replace(state.copy(added = state.added.map { if (it == new) it.copy(sent = true) else it }))
+        return new.phone.takeIf { noted }
+    }
 
     @Synchronized
     fun acknowledge(task: WatchNewTask, now: Long): Boolean =
         replace(state.copy(added = state.added.map { if (it.task == task) it.copy(acknowledgedAt = now) else it }))
 
     @Synchronized
-    fun canTakeOff(task: WatchNewTask) = task !in sending && task in waitingTasks()
+    fun canTakeOff(task: WatchNewTask) = state.added.any { it.task == task && !it.sent && it.acknowledgedAt == 0L }
 
     /** Takes off a quick task the phone never heard about. */
     @Synchronized
@@ -175,6 +182,10 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
 
     @Synchronized
     fun waitingPaints() = state.paints.filter { it.acknowledgedAt == 0L }.map { it.paint }
+
+    /** What is still to be sent about the line of [paint]: a later change may have taken its place. */
+    @Synchronized
+    fun newest(paint: WatchPaint) = waitingPaints().find { it.isSameLine(paint) }
 
     /** Where to send it, or null once the phone has it, or the line was changed again since. */
     @Synchronized
@@ -214,13 +225,21 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
     fun isTooEarly(delete: WatchDelete) = isWaitingTask(delete.uid, delete.id) ||
         waiting().any { it.uid == delete.uid && it.id == delete.id }
 
+    /** Whatever else was kept about the task has done its job. */
     @Synchronized
-    fun acknowledge(delete: WatchDelete, now: Long): Boolean =
-        replace(state.copy(deleted = state.deleted.map { if (it.delete == delete) it.copy(acknowledgedAt = now) else it }))
+    fun acknowledge(delete: WatchDelete, now: Long): Boolean = replace(state.copy(
+        deleted = state.deleted.map { if (it.delete == delete) it.copy(acknowledgedAt = now) else it },
+        brushes = state.brushes.filterNot { it.brush.uid == delete.uid && it.brush.id == delete.id },
+        added = state.added.filterNot { it.task.uid == delete.uid && it.task.id == delete.id },
+    ))
 
     /** The task whose list the app closed on with everything painted. */
     @Synchronized
     fun finished(uid: String) = state.finished?.takeIf { it.uid == uid }?.id
+
+    /** Its list was opened with everything painted already: leaving it marks it done too. */
+    @Synchronized
+    fun markFinished(uid: String, id: String) { replace(state.copy(finished = Finished(uid, id))) }
 
     @Synchronized
     fun forgetFinished() { replace(state.copy(finished = null)) }
@@ -230,7 +249,7 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
     fun settle(uid: String, rows: List<WatchTask>, writtenAt: Long, now: Long) {
         val receipts = rows.associate { it.id to it.lastWatchBrushAt }
         val today = dayOf(now)
-        val lines = rows.associate { row -> row.id to row.list.associate { it.id to it.paintedAt } }
+        val listed = rows.associateBy { it.id }
         fun isOld(acknowledgedAt: Long) = writtenAt > acknowledgedAt + SETTLE_MS
         replace(state.copy(
             brushes = state.brushes.filter { entry ->
@@ -249,13 +268,14 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
                 it.acknowledgedAt == 0L ||
                     (it.task.uid == uid && it.task.id !in receipts && !isOld(it.acknowledgedAt))
             },
+            // These two go by what the list says, never by comparing the phone's clock with the watch's.
             paints = state.paints.filter {
-                it.acknowledgedAt == 0L || (it.paint.uid == uid && !isOld(it.acknowledgedAt)
-                    && (lines[it.paint.task]?.get(it.paint.line) ?: 0L) < it.paint.at)
+                val task = listed[it.paint.task]
+                it.acknowledgedAt == 0L || (it.paint.uid == uid && task != null && (task.listOmitted ||
+                    task.list.any { line -> line.id == it.paint.line && line.paintedAt < it.paint.at }))
             },
-            // An older list still has it.
             deleted = state.deleted.filter {
-                it.acknowledgedAt == 0L || (it.delete.uid == uid && !isOld(it.acknowledgedAt))
+                it.acknowledgedAt == 0L || (it.delete.uid == uid && it.delete.id in listed)
             },
         ))
     }

@@ -79,10 +79,21 @@ describe('the list inside a task (KAN-710)', () => {
     expect(plain.list).toBeUndefined();
   });
 
-  it('never makes the message too big for the watch: the nearest tasks keep theirs', () => {
-    const long = Object.fromEntries(Array.from({ length: 80 }, (_, i) => [`l${i}`, { text: 'x'.repeat(150), at: i }]));
+  it('never makes the message too big for the watch: the nearest tasks keep theirs, the rest say so', () => {
+    // Two bytes a letter: counting letters would let twice as much through.
+    const long = Object.fromEntries(Array.from({ length: 180 }, (_, i) => [`l${i}`, { text: 'ã'.repeat(150), at: i }]));
     const tasks = ['far', 'one', 'two'].map(id => task(id, { list: long, ...(id === 'far' ? {} : { poi: 'pharmacy' as const }) }));
-    const sent = watchTasks(tasks, near(pharmacy));
-    expect(sent.map(t => [t.id, t.list?.length])).toEqual([['one', 80], ['two', undefined], ['far', undefined]]);
+    const sent = watchTasks([...tasks, task('plain')], near(pharmacy));
+    expect(sent.map(t => [t.id, t.list?.length, t.listOmitted])).toEqual([
+      ['one', 180, undefined], ['two', undefined, true], ['far', undefined, true], ['plain', undefined, undefined],
+    ]);
+    expect(Buffer.byteLength(JSON.stringify(sent))).toBeLessThan(100_000);
+  });
+
+  it('counts the tasks themselves too', () => {
+    const list = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`l${i}`, { text: '日'.repeat(100), at: i }]));
+    const sent = watchTasks([task('shop', { list }), ...Array.from({ length: 300 }, (_, i) => task(`t${i}`, { title: '日'.repeat(80) }))], near());
+    expect(sent[0].listOmitted).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify(sent))).toBeLessThan(100_000);
   });
 });

@@ -35,15 +35,15 @@ class TaskDeleteTest {
         assertEquals("phone", queue.phoneFor(gone))
         repo.acknowledge(gone, now)
         assertNull(queue.phoneFor(gone))
-        // The phone's list was written before it heard.
-        repo.update(phone("t1", "t2", writtenAt = now))
+        // The phone's list was written before it heard, whatever its clock says.
+        repo.update(phone("t1", "t2", writtenAt = now + 3_600_000))
         assertEquals(listOf("t2"), ids)
     }
 
-    @Test fun `once the phone's own list is newer, it is forgotten here`() {
+    @Test fun `once the phone's own list is without it, it is forgotten here`() {
         repo.delete("t1")
         repo.acknowledge(gone, now)
-        repo.update(phone("t2", writtenAt = now + BrushQueue.SETTLE_MS + 1))
+        repo.update(phone("t2", writtenAt = now - 3_600_000))
         assertFalse(saved!!.contains("delete"))
         assertEquals(listOf("t2"), ids)
     }
@@ -77,11 +77,17 @@ class TaskDeleteTest {
         val task = repo.addTask("pharmacy", "Pharmacy")!!
         val delete = WatchDelete("one", task.id)
         queue.startSending(task)
+        // The reply can be lost, and the watch started again: the phone may still have it.
+        restart()
+        assertFalse(queue.canTakeOff(task))
         assertTrue(repo.delete(task.id))
+        assertEquals(listOf(task), queue.waitingTasks())
         assertEquals(listOf("t1", "t2"), ids)
         assertTrue(queue.isTooEarly(delete))
         repo.acknowledge(task, now)
         assertFalse(queue.isTooEarly(delete))
+        assertEquals(listOf("t1", "t2"), ids)
+        repo.acknowledge(delete, now)
         assertEquals(listOf("t1", "t2"), ids)
     }
 

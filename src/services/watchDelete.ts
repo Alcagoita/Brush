@@ -6,10 +6,14 @@ import { tellTaskGone } from './sharedTasks';
 
 export interface WatchDeleted { id: string; date?: string }
 
-export function deletedOnWatch(uid: string, { id, date }: WatchDeleted): void {
+/** False when something could not be done: it is tried again the next time the app opens. */
+export async function deletedOnWatch(uid: string, { id, date }: WatchDeleted): Promise<boolean> {
   tellTaskGone(id);
-  cancelTaskReminder(id).catch(err => reportHandledError('[watchDelete] cancel reminder failed', err));
-  if (date) {
-    refreshDatedTaskHandoff(uid, date).catch(err => reportHandledError('[watchDelete] dated handoff failed', err));
-  }
+  const done = await Promise.all([
+    cancelTaskReminder(id).then(() => true)
+      .catch(err => { reportHandledError('[watchDelete] cancel reminder failed', err); return false; }),
+    !date || refreshDatedTaskHandoff(uid, date).then(() => true)
+      .catch(err => { reportHandledError('[watchDelete] dated handoff failed', err); return false; }),
+  ]);
+  return done.every(Boolean);
 }

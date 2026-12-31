@@ -56,6 +56,8 @@ data class WatchTask(
     val brush: WatchBrush? = null,
     /** The things on it. Empty for a task without a list, or from a phone that doesn't send them. */
     val list: List<WatchLine> = emptyList(),
+    /** It has a list, but there was no room to send it: [list] is then the last one known. */
+    val listOmitted: Boolean = false,
 ) {
     /** What there still is to get. */
     val openLines get() = list.filterNot { it.painted }
@@ -150,8 +152,15 @@ object TaskRepository {
         val id = queue?.finished(latest?.uid ?: return null) ?: return null
         val task = tasks.value.find { it.id == id && !it.done && it.allPainted }
         // Brushed or deleted on the phone since, or with something new to get.
-        if (task == null) queue?.forgetFinished()
+        val isUnknown = tasks.value.any { it.id == id && !it.done && it.listOmitted && it.list.isEmpty() }
+        if (task == null && !isUnknown) queue?.forgetFinished()
         return task
+    }
+
+    /** A task's list was opened. If the app closes now, [finished] has to know. */
+    @Synchronized
+    fun opened(taskId: String) {
+        tasks.value.find { it.id == taskId && !it.done && it.allPainted }?.let { queue?.markFinished(it.uid, it.id) }
     }
 
     /** A quick task: only a kind of place, and only when nothing of that kind is waiting. */
@@ -195,8 +204,11 @@ object TaskRepository {
     @Synchronized
     fun update(list: PhoneList?) {
         revision++
+        val before = if (list?.uid == latest?.uid) rows.associateBy { it.id } else emptyMap()
         latest = list
-        rows = if (list == null || list.uid.isBlank()) emptyList() else parseTasks(list)
+        rows = if (list == null || list.uid.isBlank()) emptyList() else parseTasks(list).map {
+            if (it.listOmitted) it.copy(list = before[it.id]?.list.orEmpty()) else it
+        }
         if (list == null) _tasks.value = emptyList() else show()
         _owner.value = list?.uid.orEmpty()
     }
@@ -225,6 +237,7 @@ object TaskRepository {
                         nearAt   = obj.optLong("nearAt", 0L),
                         lastWatchBrushAt = obj.optLong("lastWatchBrushAt", 0L),
                         list     = WatchLine.read(obj.optJSONArray("list")),
+                        listOmitted = obj.optBoolean("listOmitted", false),
                     )
                 )
             }
