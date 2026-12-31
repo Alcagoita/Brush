@@ -146,7 +146,7 @@ const OUT_KEPT = 50;
 function keepTogether(tx: Transaction, db: Firestore, link: Snapshot, original: Snapshot, copy: Snapshot, synced: Content): AlertAsk[] {
   const share = link.data() as Share;
   for (const [task, other, uid] of [[original, copy, share.from], [copy, original, share.to]] as const) {
-    const [content, seen] = [patchTo(task.data()!, synced), friendSeenPatch(task.data()!, other.data()!)];
+    const [content, seen] = [patchTo(task.data()!, synced), friendSeenPatch(task.data()!, other.data()!, synced)];
     if (!content && !seen) { continue; }
     const patch = { ...content, ...seen };
     // `syncRev` marks a write as the server's own: the job it starts has nothing to pass on.

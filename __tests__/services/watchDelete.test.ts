@@ -3,6 +3,8 @@ const mockGone = jest.fn();
 const mockCancel = jest.fn();
 const mockHandoff = jest.fn();
 const mockReport = jest.fn();
+const mockForgetSeen = jest.fn();
+jest.mock('../../src/services/seenPlaces', () => ({ forgetSeen: (...args: unknown[]) => mockForgetSeen(...args) }));
 jest.mock('../../src/services/sharedTasks', () => ({ tellTaskGone: (...a: unknown[]) => mockGone(...a) }));
 jest.mock('../../src/services/notifications', () => ({ cancelTaskReminder: (...a: unknown[]) => mockCancel(...a) }));
 jest.mock('../../src/services/datedTaskHandoff', () => ({ refreshDatedTaskHandoff: (...a: unknown[]) => mockHandoff(...a) }));
@@ -18,6 +20,7 @@ beforeEach(() => {
 
 it('takes its row off, and its reminder and the evening notice of its day with it', async () => {
   expect(await deletedOnWatch('u', { id: 't', date: '2027-01-02' })).toBe(true);
+  expect(mockForgetSeen).toHaveBeenCalledWith('u', 't');
   expect(mockGone).toHaveBeenCalledWith('t');
   expect(mockCancel).toHaveBeenCalledWith('t');
   expect(mockHandoff).toHaveBeenCalledWith('u', '2027-01-02');

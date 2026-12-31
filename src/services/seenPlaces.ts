@@ -8,6 +8,7 @@
  */
 
 import * as SQLite from 'expo-sqlite';
+import { forgetTaskAlerts } from './toldAlerts';
 import { samePlace } from '../utils/samePlace';
 import { reportHandledError } from './crashlytics';
 
@@ -56,7 +57,7 @@ function all(): Map<string, SeenPlace[]> {
   if (marks) { return marks; }
   const read = new Map<string, SeenPlace[]>();
   try {
-    const rows = getDb().getAllSync<Omit<SeenPlace, 'placeId'> & { task_id: string; place_id: string }>('SELECT * FROM seen ORDER BY at');
+    const rows = getDb().getAllSync<Omit<SeenPlace, 'placeId'> & { task_id: string; place_id: string }>('SELECT * FROM seen ORDER BY at, rowid');
     for (const { task_id: taskId, place_id: placeId, id, name, shown, lat, lng, at } of rows) {
       read.set(taskId, [...(read.get(taskId) ?? []), { id, placeId, name, shown, lat, lng, at }]);
     }
@@ -114,7 +115,8 @@ export function dropSeen(taskId: string, id: string): void {
 }
 
 /** The task is gone, and its marks with it. */
-export function forgetSeen(taskId: string): void {
+export function forgetSeen(uid: string, taskId: string): void {
+  forgetTaskAlerts(uid, taskId);
   if (seenPlaces(taskId).length === 0) { return; }
   change(taskId, []);
   write('forget', 'DELETE FROM seen WHERE task_id = ?', [taskId]);

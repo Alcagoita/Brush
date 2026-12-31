@@ -33,9 +33,8 @@
  *   identity table (findExistingPlaceId) before the hero split runs: a
  *   place already known to both sources gets the same internal id
  *   regardless of which one answered, so the Nearby card's carousel and the
- *   memory of places already told don't reset on a source flip. A
- *   place with no cache counterpart yet keeps its own Google placeId
- *   unchanged (never invented — see findExistingPlaceId's docs).
+ *   memory of places already told don't reset on a source flip.
+ *   Temporary Google results always retain their original placeId.
  *
  * Offline expectations messaging (KAN-236):
  *   A cache miss (nothing cached near this position) fires a one-time,
@@ -86,7 +85,8 @@ import { recordLiveResult, refreshHabitatCacheIfStale, queryHabitatCache, findEx
 import { refreshVenueInventoriesIfDue, downloadVenueAt, getVenueInventory, searchVenueUnits, subscribeVenueInventory } from './venueInventory';
 import { buildMallRows } from './mallSuggestions';
 import { updateCentreContext } from './centreDetection';
-import { saveProximitySnapshot, loadProximitySnapshot, clearProximitySnapshot, saveToldAlerts, loadToldAlerts, type ToldPlace } from './proximitySnapshot';
+import { saveProximitySnapshot, loadProximitySnapshot, clearProximitySnapshot, type ToldPlace } from './proximitySnapshot';
+import { alertHistory, loadTold, saveTold } from './toldAlerts';
 import { isBatterySaverActive, refreshBatterySaver } from './battery';
 import { useToastStore } from '../store/toastStore';
 import { getFavouriteForPoiType, placeIsFavourite, type FavouriteBrand } from './favouritePlaces';
@@ -223,35 +223,12 @@ export function getLastPoiSearchState(): { source: PoiSearchSource | null; cover
  *  the same set NearbyCard's hero+grey lists are built from (KAN-279). */
 let _lastAllPlaces: PlacesMap = {};
 
-/**
- * KAN-648 — what the user has been told, kept on the phone only: the places
- * still close by that an alert covered, and every task ever named. A card held
- * back (quiet hours, nudges off) is in neither, so it can still alert.
- */
-let _toldPlaces: ToldPlace[] = [];
-const _toldTaskIds = new Set<string>();
-let _toldUid: string | null = null;
-
 /** Past the hero reach, so GPS noise at its edge doesn't count as leaving. */
 const TOLD_FORGET_M = HERO_RADIUS_M + 50;
 
-function loadTold(uid: string): void {
-  if (_toldUid === uid) { return; }
-  const saved = loadToldAlerts(uid);
-  _toldUid = uid;
-  _toldPlaces = saved?.places ?? [];
-  _toldTaskIds.clear();
-  saved?.taskIds.forEach(id => _toldTaskIds.add(id));
-}
-
 /** A place walked away from can be told about again. */
 function forgetPlacesLeft(lat: number, lng: number): void {
-  _toldPlaces = _toldPlaces.filter(told => told.once || getDistanceMeters(lat, lng, told.lat, told.lng) <= TOLD_FORGET_M);
-}
-
-/** KAN-605 — a temporary place is never written to the phone. */
-function saveTold(uid: string): void {
-  saveToldAlerts(uid, { places: _toldPlaces.filter(told => !told.temporary), taskIds: [..._toldTaskIds] });
+  alertHistory.places = alertHistory.places.filter(told => told.once || getDistanceMeters(lat, lng, told.lat, told.lng) <= TOLD_FORGET_M);
 }
 
 /** Guards against concurrent search calls. */
@@ -493,6 +470,13 @@ function maybeNotifyCentre(tasks: Task[]): void {
 /** The most our API gives of one kind. */
 const SEEN_PLACES_LIMIT = 50;
 
+/** A first mark needs a wider search. Later marks can reuse that wider answer. */
+function searchScope(tasks: Task[], requests: ReturnType<typeof buildNearbySearchRequests>) {
+  const limit = tasks.some(task => isAsYouGo(task) && seenPlaces(task.id).length > 0) ? SEEN_PLACES_LIMIT : undefined;
+  const key = requests.map(request => request.key).sort().join(',');
+  return { limit, poiTypesKey: limit ? `walk:${limit}:${key}` : key };
+}
+
 /** One id, so a later alert replaces the last one instead of stacking (KAN-625). */
 const NEARBY_NOTIFICATION_ID = 'nearby-places';
 
@@ -532,7 +516,7 @@ async function firePlaceNotification(uid: string, task: Task, place: NearbyPlace
     body:  task.title,
     // The place itself, not only its task: "Seen it" can be tapped after the user has walked on.
     data:  {
-      screen: 'Today', uid, taskId: task.id,
+      screen: 'Today', uid, taskId: task.id, poi: task.poi!,
       placeId: place.placeId, name: place.name, shown: displayPlaceName(place), lat: String(place.lat), lng: String(place.lng),
     },
     android: {
@@ -564,14 +548,14 @@ export function tellNextUnseen(uid: string, task: Task): void {
   if (!place || place.distanceMeters >= HERO_RADIUS_M) { return; }
   const { placeId, name, lat, lng } = place;
   const record: ToldPlace = { taskId: task.id, placeId, name, lat, lng, once: true, ...(isTemporaryPlace(placeId) && { temporary: true }) };
-  if (_toldPlaces.some(told => told.taskId === task.id && samePlace(told, record))) { return; }
-  _toldPlaces.push(record);
+  if (alertHistory.places.some(told => told.taskId === task.id && samePlace(told, record))) { return; }
+  alertHistory.places.push(record);
   saveTold(uid);
   firePlaceNotification(uid, task, place).catch(err => {
     reportProximityError('place notification failed', err);
     // Never shown: this place can still alert.
-    if (_toldUid !== uid) { return; }
-    _toldPlaces = _toldPlaces.filter(told => told !== record);
+    if (alertHistory.uid !== uid) { return; }
+    alertHistory.places = alertHistory.places.filter(told => told !== record);
     saveTold(uid);
   });
 }
@@ -723,12 +707,12 @@ function publishPlaceContext(uid: string, lat: number, lng: number, tasks: Task[
   // Loaded first: after a restart the memory is still empty, and a search that
   // outlived its account must only touch that account's row.
   loadTold(uid);
-  const told = _toldPlaces.length;
+  const told = alertHistory.places.length;
   forgetPlacesLeft(lat, lng);
   _lastPlaceContext = findActivePlaceContext(lat, lng);
   _placeContextTap?.(_lastPlaceContext);
   if (_lastPlaceContext?.kind === 'centre') { enterCentreQuiet(); }
-  if (_toldPlaces.length !== told) { saveTold(uid); }
+  if (alertHistory.places.length !== told) { saveTold(uid); }
   _lastTickTasks = tasks;
   ensureInventoryListener();
   maybeNotifyCentre(tasks);
@@ -743,7 +727,7 @@ function publishPlaceContext(uid: string, lat: number, lng: number, tasks: Task[
  * places told from outside are released, so they can alert after the visit.
  */
 function enterCentreQuiet(): void {
-  _toldPlaces = _toldPlaces.filter(told => told.once);
+  alertHistory.places = alertHistory.places.filter(told => told.once);
 }
 
 /** KAN-515 — the tasks from the latest tick, for the inventory-change re-check below. */
@@ -880,7 +864,7 @@ async function runProximitySearch(
     // A legacy Gym/Bank task without its now-required brand stays readable,
     // but must not silently fall back to a generic nearby result.
     const uniquePoiTypes = [...new Set(nearbyRequests.map(request => request.type))];
-    const poiTypesKey = nearbyRequests.map(request => request.key).sort().join(',');
+    const { limit, poiTypesKey } = searchScope(undonePoiTasks, nearbyRequests);
 
     if (uniquePoiTypes.length === 0) {
       publishPlaceContext(uid, coords.lat, coords.lng, tasks);
@@ -919,9 +903,7 @@ async function runProximitySearch(
       answeredFromCache = true;
     } else {
       try {
-        const search = await searchNearbyPlaces(coords.lat, coords.lng, uniquePoiTypes, NEARBY_RADIUS, nearbyRequests,
-          // Those already seen must not use up the places of a kind (KAN-708).
-          undonePoiTasks.some(task => isAsYouGo(task) && seenPlaces(task.id).length > 0) ? SEEN_PLACES_LIMIT : undefined, true);
+        const search = await searchNearbyPlaces(coords.lat, coords.lng, uniquePoiTypes, NEARBY_RADIUS, nearbyRequests, limit, true);
         results = search.results;
         tickSource = search.source;
         tickCoverageStatus = search.coverageStatus;
@@ -1143,21 +1125,11 @@ function processProximityTick(
     // the cluster row (KAN-504) so both read the same places.
     const { places, restaurantGroups, storeGroups } = servablePlaces(poiType, results[poiType] ?? [], undonePoiTasks);
 
-    // Reconcile live results against the cache's cross-source identity
-    // (KAN-229): a place already known to both Google and the OSM cache
-    // gets its stable internal id instead of this tick's raw Google
-    // placeId, so a later source flip (cache ↔ live) doesn't look like a
-    // different place downstream (the alert memory, hero card's
-    // carousel). A place with no cache counterpart yet keeps its own
-    // Google placeId — findExistingPlaceId never invents a new identity.
-    //
-    // Only the nearest place is reconciled here (one sync SQLite read per
-    // type, not per place) — that's the only one a potential heroPlace
-    // ever looks at. The rest of a type's list
-    // only matters once we know it's the hero type and its carousel is
-    // actually shown — reconciled in a second pass below.
+    // Match our live results to stable cache IDs. Temporary places keep
+    // their Google IDs so the phone, shared tasks and watch can exclude them.
+    // Reconcile the nearest now and the winning carousel below.
     let nearest = places[0] ?? null;
-    if (!answeredFromCache && nearest) {
+    if (!answeredFromCache && nearest && !isTemporaryPlace(nearest.placeId)) {
       const existingId = findExistingPlaceId(poiType, nearest.name, nearest.lat, nearest.lng);
       if (existingId) { nearest = { ...nearest, placeId: existingId }; }
     }
@@ -1199,7 +1171,7 @@ function processProximityTick(
   if (!answeredFromCache && heroType !== null) {
     const winningType = heroType;
     allPlaces[winningType] = (allPlaces[winningType] ?? []).map((place, i) => {
-      if (i === 0) { return place; } // already reconciled above
+      if (i === 0 || isTemporaryPlace(place.placeId)) { return place; }
       const existingId = findExistingPlaceId(winningType, place.name, place.lat, place.lng);
       return existingId ? { ...place, placeId: existingId } : place;
     });
@@ -1286,7 +1258,7 @@ function processProximityTick(
     }
   }
   const wasTold = (taskId: string, place: NearbyPlace) =>
-    _toldPlaces.some(told => told.taskId === taskId && samePlace(told, place));
+    alertHistory.places.some(told => told.taskId === taskId && samePlace(told, place));
   const stillThere = ({ task, places }: { task: Task; places: NearbyPlace[] }) =>
     places.some(place => wasTold(task.id, place));
 
@@ -1295,7 +1267,7 @@ function processProximityTick(
   const named = [...inReach.values()].map(found => found.task);
   // KAN-648 — a second alert about one task asks, by its title, if it's done.
   const repeat = tell && named.length === 1 &&
-    (named[0].poiAlertSeenDate != null || _toldTaskIds.has(named[0].id)) ? named[0] : null;
+    (named[0].poiAlertSeenDate != null || alertHistory.taskIds.has(named[0].id)) ? named[0] : null;
 
   // Told about this task here already, or right now: every place in reach is covered.
   const added: ToldPlace[] = [];
@@ -1303,27 +1275,27 @@ function processProximityTick(
     if (!tell && !stillThere(found)) { continue; }
     for (const { placeId, name, lat, lng } of found.places) {
       const record: ToldPlace = { taskId: found.task.id, placeId, name, lat, lng, ...(temporary && { temporary }) };
-      const known = _toldPlaces.findIndex(told => told.taskId === record.taskId && samePlace(told, record));
+      const known = alertHistory.places.findIndex(told => told.taskId === record.taskId && samePlace(told, record));
       if (known < 0) {
-        _toldPlaces.push(record);
+        alertHistory.places.push(record);
         added.push(record);
-      } else if (_toldPlaces[known].temporary && !temporary) {
+      } else if (alertHistory.places[known].temporary && !temporary) {
         // The town is ready: ours replaces the temporary one and can be saved.
-        _toldPlaces[known] = record;
+        alertHistory.places[known] = record;
       }
     }
   }
 
   if (tell) {
-    named.forEach(task => _toldTaskIds.add(task.id));
+    named.forEach(task => alertHistory.taskIds.add(task.id));
     const { title, body } = nearbyAlertText(cards);
     const withList = named.length === 1 && openLines(named[0]).length > 0 ? named[0].id : undefined;
     const done = repeat && !withList ? { taskId: repeat.id, uid } : undefined;
     fireNotification(title, repeat ? repeat.title : body, done, withList).catch(err => {
       reportProximityError('notification failed', err);
       // Never shown: these places can still alert.
-      if (_toldUid !== uid) { return; }
-      _toldPlaces = _toldPlaces.filter(told => !added.includes(told));
+      if (alertHistory.uid !== uid) { return; }
+      alertHistory.places = alertHistory.places.filter(told => !added.includes(told));
       saveTold(uid);
     });
     // One save per place type: a task that no longer exists must not stop the
@@ -1375,12 +1347,8 @@ export { runProximitySearch };
 
 /**
  * KAN-285 — entry point for an *automatic* proximity check: screen mount,
- * app reopen, or a same-type task being added. Reuses a persisted snapshot
- * instead of calling runProximitySearch (and therefore the Places API — or
- * even the offline habitat cache) when NEITHER of the two things that would
- * make the snapshot wrong has happened: the position hasn't moved more than
- * SNAPSHOT_REUSE_RADIUS_M from the snapshot's origin, and the set of open
- * POI-task types is identical to what that snapshot covered.
+ * app reopen, or a task change. Reuse requires the same search requests
+ * and result limit within SNAPSHOT_REUSE_RADIUS_M of the original position.
  *
  * Deliberately NOT used by runProximitySearch's other callers — the
  * foreground position watcher (already gates itself on SEARCH_MOVE_M) and
@@ -1406,7 +1374,7 @@ export async function runProximitySearchOrReuseSnapshot(
     return;
   }
 
-  const poiTypesKey = nearbyRequests.map(request => request.key).sort().join(',');
+  const { poiTypesKey } = searchScope(undonePoiTasks, nearbyRequests);
 
   let coords: Coordinates;
   try {
@@ -1469,9 +1437,9 @@ export function clearFirstPlacesState(): void {
 }
 
 export function resetProximityState(): void {
-  _toldPlaces = [];
-  _toldTaskIds.clear();
-  _toldUid = null;
+  alertHistory.places = [];
+  alertHistory.taskIds.clear();
+  alertHistory.uid = null;
   _lastAllPlaces          = {};
   _lastSearchCoords       = null;
   _isSearching            = false;

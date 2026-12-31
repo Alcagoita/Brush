@@ -41,7 +41,7 @@ export function seenLines(task: Task): SeenLine[] {
   const theirs: SeenLine[] = shared
     ? Object.entries(task.friendSeen ?? {}).map(([id, seen]) => ({ id, name: seen.name, at: seen.at, username: friend }))
     : [];
-  return [...mine, ...theirs].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id));
+  return [...mine, ...theirs].sort((a, b) => a.at - b.at);
 }
 
 export interface SeenCount { count: number; today: boolean }
@@ -105,12 +105,18 @@ function shareMarks(uid: string, taskId: string, marks: readonly SeenPlace[]): v
   if (crossing.length > 0) { keepOnSharedSeen(uid, taskId, crossing.map(({ id, shown, at }) => ({ id, name: shown, at }))); }
 }
 
-/** Marks made before the friend said yes. Only adds: one taken back was taken off both already. */
-export function shareEarlierMarks(uid: string, tasks: readonly Task[]): void {
+/** Backfill once when a walk first appears shared. Live changes already write their own mark. */
+export function shareEarlierMarks(uid: string, tasks: readonly Task[], previous?: ReadonlyMap<string, string>): Map<string, string> {
+  const shared = new Map<string, string>();
   for (const task of tasks) {
     if (!isAsYouGo(task) || !isShared(task)) { continue; }
+    const friend = task.sharedFrom?.uid ?? task.sharedWith?.uid;
+    if (!friend) { continue; }
+    shared.set(task.id, friend);
+    if (previous?.get(task.id) === friend) { continue; }
     shareMarks(uid, task.id, seenPlaces(task.id).filter(seen => !task.seen?.[seen.id]));
   }
+  return shared;
 }
 
 /** "Seen it", on the card or on the alert: the mark, and what the user is told. `next`: what the task shows now. */

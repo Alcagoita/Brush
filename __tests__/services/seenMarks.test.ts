@@ -116,6 +116,17 @@ describe('a shared task', () => {
     expect(mockDrop).not.toHaveBeenCalled();
   });
 
+  it('a stale Today row does not resend either earlier or live marks', () => {
+    see('A');
+    const accepted = shareEarlierMarks('u', [shared]);
+    see('B', shared);
+    const stillShared = shareEarlierMarks('u', [{ ...shared }], accepted);
+    expect(mockKeep).toHaveBeenCalledTimes(2);
+    const unshared = shareEarlierMarks('u', [walk()], stillShared);
+    shareEarlierMarks('u', [shared], unshared);
+    expect(mockKeep).toHaveBeenCalledTimes(3);
+  });
+
   it('marks from before the yes are sent once', () => {
     const seen = see('A');
     shareEarlierMarks('u', [walk(), shared]);

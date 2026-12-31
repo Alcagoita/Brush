@@ -185,6 +185,17 @@ async function share(taskId = 't1') {
   describe('what each saw on a walk (KAN-708)', () => {
     const mark = (uid: string, id: string, mark_: string, name: string, at = 1) => after(() => phone(uid, id, { [`seen.${mark_}`]: { name, at } }));
 
+    beforeEach(async () => {
+      await after(() => phone('ana', 't1', { poi: 'church', asYouGo: true, list: GONE }));
+    });
+
+    it('stops sharing marks when the task stops being a walk', async () => {
+      await mark('ana', 't1', 'a', 'Sé');
+      await after(() => phone('bob', copy, { asYouGo: GONE }));
+      await mark('ana', 't1', 'b', 'Torre');
+      expect((await both())[1]).not.toHaveProperty('friendSeen');
+    });
+
     it('shows on the other one, each keeping their own, and one taken back goes there too', async () => {
       await mark('ana', 't1', 'a', 'Sé');
       await mark('bob', copy, 'b', 'Sé', 2);

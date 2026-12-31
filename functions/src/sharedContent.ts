@@ -7,6 +7,7 @@
  * differs from it is a change, so the same change twice, or two in the wrong
  * order, end the same.
  */
+import { asksAsYouGo } from '../../src/utils/visitTypes';
 import { isDeepStrictEqual } from 'util';
 import { FieldValue } from 'firebase-admin/firestore';
 import financialServiceKinds from '../../src/constants/financialServiceKindDictionary.json';
@@ -158,8 +159,8 @@ const SEEN_MAX = 200;
  * copy keeps its own marks in `seen`, and shows the other's, only to read, in
  * `friendSeen`. A name and a time, never where.
  */
-export function seenOf({ seen }: Data): Data {
-  if (!isMap(seen)) { return {}; }
+export function seenOf({ seen, poi, asYouGo }: Data): Data {
+  if (asYouGo !== true || typeof poi !== 'string' || !asksAsYouGo(poi) || !isMap(seen)) { return {}; }
   return Object.fromEntries(Object.entries(seen)
     .filter(([id, mark]) => isId(id) && isMap(mark) && isText(LINE_MAX)(mark.name))
     .slice(0, SEEN_MAX)
@@ -169,15 +170,15 @@ export function seenOf({ seen }: Data): Data {
 export const sameSeen = (a: Data, b: Data) => isDeepStrictEqual(seenOf(a), seenOf(b));
 
 /** What to write on `task` so it shows the other copy's marks, or null when it already does. */
-export function friendSeenPatch(task: Data, other: Data): Data | null {
-  const seen = seenOf(other);
+export function friendSeenPatch(task: Data, other: Data, synced: Content = task): Data | null {
+  const seen = synced.asYouGo === true && synced.poi === other.poi ? seenOf(other) : {};
   if (isDeepStrictEqual(task.friendSeen ?? {}, seen)) { return null; }
   return { friendSeen: Object.keys(seen).length > 0 ? seen : FieldValue.delete() };
 }
 
 /** The same, for one kept aside: it is written whole. */
 export function withFriendSeen({ friendSeen: _old, ...task }: Data, other: Data): Data {
-  const seen = seenOf(other);
+  const seen = task.asYouGo === true && task.poi === other.poi ? seenOf(other) : {};
   return Object.keys(seen).length > 0 ? { ...task, friendSeen: seen } : task;
 }
 

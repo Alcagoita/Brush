@@ -36,9 +36,12 @@ jest.mock('../../src/services/firestore', () => ({
 jest.mock('../../src/services/firestore/seen', () => ({ keepOnSharedSeen: jest.fn(), dropFromSharedSeen: jest.fn() }));
 jest.mock('../../src/services/notifications', () => ({ ACTION_MARK_DONE: 'done', ACTION_SEEN_IT: 'landmark_seen', CATEGORY_SEEN_IT: 'nearby_seen' }));
 
+import { findExistingPlaceId } from '../../src/services/habitatCache';
+import { loadProximitySnapshot, saveProximitySnapshot, loadToldAlerts, saveToldAlerts } from '../../src/services/proximitySnapshot';
+import { keepOnSharedSeen } from '../../src/services/firestore/seen';
 import { seeFromNotification } from '../../src/services/notificationSeen';
-import { resetProximityState, runProximitySearch, updateNotificationsAllowed, updateNotifNearbyEnabled } from '../../src/services/proximity';
-import { __resetSeenPlacesForTests, addSeen, seenPlaces } from '../../src/services/seenPlaces';
+import { resetProximityState, runProximitySearch, runProximitySearchOrReuseSnapshot, updateNotificationsAllowed, updateNotifNearbyEnabled } from '../../src/services/proximity';
+import { __resetSeenPlacesForTests, addSeen, forgetSeen, seenPlaces } from '../../src/services/seenPlaces';
 import { useToastStore } from '../../src/store/toastStore';
 import type { Task } from '../../src/types';
 
@@ -149,4 +152,58 @@ describe('"Seen it" on the alert', () => {
     await seeFromNotification('u', alerts()[0]);
     expect(seenPlaces('t')).toEqual([]);
   });
+});
+
+it.each([{ asYouGo: false }, { poi: 'park' }, { poi: 'supermarket' }])('ignores a stale alert after a change to %o', async change => {
+  await tick([jeronimos]);
+  mockSaved.mockResolvedValue({ ...walk, ...change, sharedFrom: { uid: 'friend' } });
+  await seeFromNotification('u', alerts()[0]);
+  expect(seenPlaces('t')).toEqual([]);
+  expect(keepOnSharedSeen).not.toHaveBeenCalled();
+});
+
+it('keeps temporary identities for both the nearest place and the carousel even with cache matches', async () => {
+  const results = { historical_landmark: [jeronimos, boneca].map((p, i) => ({ ...p, placeId: `google:${i}` })) };
+  mockPosition.mockResolvedValue({ coords: { latitude: LAT, longitude: -9.1, accuracy: 20 }, timestamp: 1 });
+  mockSearch.mockResolvedValue({ results, source: 'cloudflare', firstPlaces: true });
+  const match = findExistingPlaceId as jest.Mock;
+  match.mockReturnValue('hp_existing');
+  try {
+    await runProximitySearch('u', [walk], jest.fn());
+    await new Promise(resolve => setImmediate(resolve));
+    mockSaved.mockResolvedValue({ ...walk, sharedFrom: { uid: 'friend' } });
+    await seeFromNotification('u', alerts()[0]);
+    await new Promise(resolve => setImmediate(resolve));
+    expect(alerts().map(n => n.data.placeId)).toEqual(['google:0', 'google:1']);
+    expect(keepOnSharedSeen).not.toHaveBeenCalled();
+    expect((saveToldAlerts as jest.Mock).mock.calls.at(-1)[1].places).toEqual([]);
+  } finally { match.mockReturnValue(null); }
+});
+
+it('widens a 20-place snapshot once and reuses the wider answer', async () => {
+  const old = Array.from({ length: 20 }, (_, i) => place(`Old ${i}`, 5 + i));
+  await tick(old);
+  const latest = () => (saveProximitySnapshot as jest.Mock).mock.calls.at(-1)[1];
+  (loadProximitySnapshot as jest.Mock).mockReturnValueOnce(latest());
+  old.forEach(p => addSeen('t', p, p.name));
+  mockSearch.mockResolvedValue({ results: { historical_landmark: [...old, boneca] }, source: 'cloudflare' });
+  await runProximitySearchOrReuseSnapshot('u', [walk], jest.fn());
+  expect(mockSearch.mock.calls[1][5]).toBe(50);
+  (loadProximitySnapshot as jest.Mock).mockReturnValueOnce(latest());
+  await runProximitySearchOrReuseSnapshot('u', [walk], jest.fn());
+  expect(mockSearch).toHaveBeenCalledTimes(2);
+});
+
+it('deletion removes alerts even without marks, from disk and memory, keeping other walks', async () => {
+  const other = { ...walk, id: 'other' };
+  await tick([jeronimos], [walk, other]);
+  forgetSeen('u', 't');
+  const saved = () => (saveToldAlerts as jest.Mock).mock.calls.at(-1)[1];
+  expect(saved().places.map((p: { taskId: string }) => p.taskId)).toEqual(['other']);
+  await tick([jeronimos], [other]);
+  expect(saved().places).toHaveLength(1);
+  (loadToldAlerts as jest.Mock).mockReturnValueOnce(saved());
+  resetProximityState();
+  forgetSeen('u', 'other');
+  expect(saved().places).toEqual([]);
 });

@@ -7,6 +7,8 @@ const mockWhere = jest.fn();
 const mockTx = { get: jest.fn(), delete: jest.fn(), update: jest.fn() };
 const mockRunTransaction = jest.fn();
 const mockBatch = { set: jest.fn(), update: jest.fn(), delete: jest.fn(), commit: jest.fn() };
+const mockForgetSeen = jest.fn();
+jest.mock('../../src/services/seenPlaces', () => ({ forgetSeen: (...args: unknown[]) => mockForgetSeen(...args) }));
 jest.mock('@react-native-firebase/firestore', () => ({
   getFirestore: jest.fn(),
   getDocs: (...args: unknown[]) => mockGetDocs(...args),
@@ -80,6 +82,7 @@ describe('the trip\'s things', () => {
     });
     expect(mockBatch.update).toHaveBeenCalledWith('tasks/r', { title: 'Bread' });
     expect(mockBatch.delete).toHaveBeenCalledWith('tasks/x');
+    expect(mockForgetSeen.mock.calls).toEqual([['uid', 'x']]);
     expect(mockBatch.commit).toHaveBeenCalledTimes(1);
   });
 
@@ -94,12 +97,14 @@ describe('a finished trip, with a home set', () => {
     await expect(reconcileTripTasks('uid', '2026-07-11')).resolves.toBe(1);
     expect(mockWhere).toHaveBeenCalledWith('tripId', '>', '');
     expect(removed()).toEqual(['tasks/trip-task']);
+    expect(mockForgetSeen).toHaveBeenCalledWith('uid', 'trip-task');
   });
 
   it('keeps the brushed ones', async () => {
     both([{ ...TASK, done: true }], [TRIP]);
     await expect(reconcileTripTasks('uid', '2026-07-11')).resolves.toBe(0);
     expect(removed()).toEqual([]);
+    expect(mockForgetSeen).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -113,6 +118,7 @@ describe('a finished trip, with a home set', () => {
     arrange();
     await expect(reconcileTripTasks('uid', '2026-07-20')).resolves.toBe(0);
     expect(removed()).toEqual([]);
+    expect(mockForgetSeen).not.toHaveBeenCalled();
   });
 
   it('keeps them on the last day of the trip, without asking where the user is', async () => {
@@ -139,12 +145,14 @@ describe('a task an edit made offline did not reach', () => {
     both([{ ...TASK, done }], []);
     await expect(reconcileTripTasks('uid', '2026-07-05')).resolves.toBe(1);
     expect(removed()).toEqual(['tasks/trip-task']);
+    expect(mockForgetSeen).toHaveBeenCalledWith('uid', 'trip-task');
   });
 
   it('stays when the trip is only missing from this phone', async () => {
     phoneHolds([TASK], []);
     await expect(reconcileTripTasks('uid', '2026-07-05')).resolves.toBe(0);
     expect(removed()).toEqual([]);
+    expect(mockForgetSeen).not.toHaveBeenCalled();
   });
 
   it('takes the trip\'s new first day', async () => {

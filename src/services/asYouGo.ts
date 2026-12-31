@@ -9,18 +9,12 @@ import type { NearbyPlace } from './maps';
 import type { Task } from '../types';
 import { normalize } from './poiInference';
 import { isSeen, seenPlaces, type MarkedPlace } from './seenPlaces';
+import { asksAsYouGo } from '../utils/visitTypes';
 
-/** The kinds of place people go to only to see. */
-const VISIT_POI_TYPES: ReadonlySet<string> = new Set([
-  'historical_landmark', 'heritage_landmark', 'tourist_attraction', 'viewpoint', 'bridge', 'lighthouse', 'plaza',
-  'museum', 'art_gallery', 'church', 'mosque', 'synagogue', 'cemetery',
-  'park', 'botanical_garden', 'nature_preserve', 'beach', 'waterfall', 'lake', 'river', 'mountain', 'island',
-]);
+export { asksAsYouGo };
 
 /** One of these is usually the whole plan. */
 const ONE_IS_THE_PLAN: ReadonlySet<string> = new Set(['museum', 'beach']);
-
-export const asksAsYouGo = (poi: string | null | undefined): boolean => VISIT_POI_TYPES.has(poi ?? '');
 
 /** Its place could have been changed by an app that does not know the answer: then the answer says nothing. */
 export const isAsYouGo = (task: Pick<Task, 'asYouGo' | 'poi'>): boolean => task.asYouGo === true && asksAsYouGo(task.poi);

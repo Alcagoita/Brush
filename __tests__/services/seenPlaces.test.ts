@@ -55,7 +55,7 @@ it('a temporary place from Google is never written down', () => {
 
 it('the marks go with the task', () => {
   addSeen('t1', jeronimos, 'Jerónimos');
-  forgetSeen('t1');
+  forgetSeen('u', 't1');
   expect(seenPlaces('t1')).toEqual([]);
   expect(mockRun).toHaveBeenLastCalledWith('DELETE FROM seen WHERE task_id = ?', ['t1']);
 });

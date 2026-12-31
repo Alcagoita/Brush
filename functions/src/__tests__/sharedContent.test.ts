@@ -126,6 +126,14 @@ describe('what was seen on a walk (KAN-708)', () => {
     expect(contentOf({ title: 'x', poi: 'church', asYouGo: 'yes' })).not.toHaveProperty('asYouGo');
   });
 
+  it('never sends marks outside the same eligible walk', () => {
+    const source = seen({ a: good });
+    expect(seenOf({ ...source, poi: 'supermarket' })).toEqual({});
+    expect(seenOf({ ...source, asYouGo: false })).toEqual({});
+    expect(friendSeenPatch({ ...seen({}), poi: 'park' }, source)).toBeNull();
+    expect(withFriendSeen({ title: 'Buy milk' }, source)).toEqual({ title: 'Buy milk' });
+  });
+
   it('a mark crosses as a name and a time, never where', () => {
     expect(seenOf(seen({ a: { ...good, lat: 38, lng: -9 }, b: { name: { evil: 1 }, at: 1 }, c: 'x', d: { name: 'x'.repeat(201), at: 1 } })))
       .toEqual({ a: good });
@@ -133,7 +141,7 @@ describe('what was seen on a walk (KAN-708)', () => {
   });
 
   it('writes the other one\'s marks only when they are new, and takes them off when none is left', () => {
-    const mine = { title: 'See landmarks' };
+    const mine = seen({});
     expect(friendSeenPatch(mine, seen({ a: good }))).toEqual({ friendSeen: { a: good } });
     expect(friendSeenPatch({ ...mine, friendSeen: { a: good } }, seen({ a: good }))).toBeNull();
     expect(friendSeenPatch(mine, mine)).toBeNull();

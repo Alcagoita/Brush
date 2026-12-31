@@ -404,7 +404,7 @@ export async function updateTask(
 /** Permanently delete a task. KAN-580: as `updateTask`, never waits for the server. */
 export async function deleteTask(uid: string, taskId: string): Promise<void> {
   deleteDoc(taskRef(uid, taskId)).catch(syncFailed('delete'));
-  forgetSeen(taskId);
+  forgetSeen(uid, taskId);
   markTasksDirty();
 }
 

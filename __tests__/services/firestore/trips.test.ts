@@ -23,6 +23,8 @@ const mockWhere = jest.fn();
 
 const NOW_TIMESTAMP = { _isNow: true };
 
+const mockForgetSeen = jest.fn();
+jest.mock('../../../src/services/seenPlaces', () => ({ forgetSeen: (...args: unknown[]) => mockForgetSeen(...args) }));
 jest.mock('@react-native-firebase/firestore', () => ({
   getFirestore: jest.fn(),
   collection:   jest.fn(() => ({ _type: 'collection' })),
@@ -330,6 +332,7 @@ describe('a trip and its tasks (KAN-601)', () => {
     await deleteTrip('uid-1', 'trip-1');
 
     expect(mockQuery).toHaveBeenCalledWith(expect.anything(), 'tripId == trip-1');
+    expect(mockForgetSeen.mock.calls).toEqual([['uid-1', 'a'], ['uid-1', 'b']]);
     expect(mockBatch.delete.mock.calls).toEqual([
       ['users/uid-1/tasks/a'], ['users/uid-1/tasks/b'], ['users/uid-1/trips/trip-1'],
     ]);

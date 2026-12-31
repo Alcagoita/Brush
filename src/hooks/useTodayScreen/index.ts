@@ -171,8 +171,12 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
   }, [data.tasks, uid, placesFound, placeContext, locationUnavailable, listUnread]);
 
   // KAN-708: marks made before the friend said yes reach their list.
+  const sharedWalks = useRef<{ uid: string; walks: Map<string, string> } | null>(null);
   useEffect(() => {
-    if (uid) { shareEarlierMarks(uid, data.tasks); }
+    const previous = sharedWalks.current;
+    sharedWalks.current = uid ? {
+      uid, walks: shareEarlierMarks(uid, data.tasks, previous?.uid === uid ? previous.walks : undefined),
+    } : null;
   }, [uid, data.tasks]);
 
   // setActiveTrips/setMallSnapshot (KAN-237) are fed synchronously from

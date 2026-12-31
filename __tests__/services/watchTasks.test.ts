@@ -103,7 +103,11 @@ describe('what was seen on a walk (KAN-708)', () => {
   const walk = task('walk', { poi: 'historical_landmark', asYouGo: true });
   beforeEach(() => __resetSeenPlacesForTests());
 
-  it('goes by name, in order, and nothing at all before the first', () => {
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  it('keeps insertion order even when two marks have the same timestamp', () => {
+    jest.spyOn(Date, 'now').mockReturnValue(100);
+    jest.spyOn(Math, 'random').mockReturnValueOnce(0.9).mockReturnValueOnce(0.1);
     expect(watchTasks([walk], near())[0]).not.toHaveProperty('seen');
     addSeen('walk', place('Jerónimos', 0), 'Jerónimos');
     addSeen('walk', place('Torre', 0, { lat: 1 }), 'Torre');
