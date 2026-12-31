@@ -2,7 +2,7 @@
  * HomeAddressScreen — KAN-247.
  *
  * Settings' "Home" flow: shows the currently-set address (if any) with
- * Change/Clear actions, or an address search (debounced autocomplete
+ * Change/Clear actions, or an address search (submitted search
  * dropdown, mirrors TripPlannerScreen's destination step) when unset or
  * mid-change. Selecting a suggestion resolves + saves immediately — no
  * separate "confirm" step, since this is a single field, not a multi-step flow.
@@ -10,6 +10,7 @@
  * Copy is explicit-not-inferred, brand voice — never "detection"/"fill this"
  * form language (see constants/copy.ts's home section).
  */
+import { PlaceSearchAction } from '../components/PlaceSearchAction';
 import React, { useState } from 'react';
 import {
   ActivityIndicator,
@@ -42,8 +43,8 @@ export default function HomeAddressScreen() {
   const insets      = useSafeAreaInsets();
 
   const {
-    loading, home, query, setQuery, suggestions, searching,
-    selectSuggestion, saving, error, clear,
+    loading, home, query, setQuery, suggestions, searching, submitSearch, searchStatus,
+    saveHere, selectSuggestion, saving, error, clear,
   } = useHomeAddress();
 
   // Search mode is entered explicitly (tapping Change, or there's no home
@@ -97,11 +98,15 @@ export default function HomeAddressScreen() {
                 placeholderTextColor={palette.muted}
                 value={query}
                 onChangeText={setQuery}
-                autoFocus
+                editable={!saving}
                 returnKeyType="search"
+                onSubmitEditing={submitSearch}
               />
             </View>
 
+            {!!query.trim() && !searching && (
+              <PlaceSearchAction status={searchStatus} submit={submitSearch} />
+            )}
             {searching && suggestions.length === 0 && (
               <View style={styles.searchLoadingWrap}>
                 <LoadingDots color={palette.accent} size={6} />
@@ -131,11 +136,18 @@ export default function HomeAddressScreen() {
               </View>
             )}
 
+            <Pressable
+              accessibilityRole="button"
+              disabled={saving}
+              style={[styles.actionBtn, styles.useHere, { borderColor: palette.line }]}
+              onPress={async () => { if (await saveHere()) { setSearchMode(false); } }}>
+              <Text style={[styles.actionLabel, { color: palette.accent }]}>{COPY.home.useHere}</Text>
+            </Pressable>
             {saving && <ActivityIndicator color={palette.muted} accessibilityLabel={COPY.home.savingA11y} />}
             {!!error && <Text style={[styles.errorText, { color: palette.nearText }]}>{error}</Text>}
 
             {home && (
-              <Pressable onPress={() => setSearchMode(false)} accessibilityRole="button">
+              <Pressable disabled={saving} onPress={() => setSearchMode(false)} accessibilityRole="button">
                 <Text style={[styles.cancelLink, { color: palette.muted }]}>{COPY.home.cancel}</Text>
               </Pressable>
             )}
@@ -243,6 +255,7 @@ const styles = StyleSheet.create({
   },
   currentAddress: { flex: 1, fontSize: 15, fontFamily: 'Geist-Regular' },
   actionsRow: { flexDirection: 'row', gap: 10 },
+  useHere: { flex: 0 },
   actionBtn: {
     flex:              1,
     alignItems:        'center',

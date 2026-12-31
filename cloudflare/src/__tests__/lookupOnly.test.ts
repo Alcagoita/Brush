@@ -151,11 +151,12 @@ describe('wrangler.jsonc', () => {
   const { config } = ts.parseConfigFileTextToJson(file, readFileSync(file, 'utf8'));
   const { dev } = config.env;
 
-  it('Dev only looks places up, on PROD\'s own places, with no job and no key of its own to spend', () => {
+  it('Dev only looks places up, on PROD\'s own places, with no jobs or Google places', () => {
     expect(dev.name).toBe('brush-poi-backend-dev');
-    expect(dev.vars).toEqual({ FIREBASE_PROJECT_ID: 'brush-away-dev', LOOKUP_ONLY: 'on' });
+    expect(dev.vars).toEqual({ FIREBASE_PROJECT_ID: 'brush-away-dev', LOOKUP_ONLY: 'on', SEARCH_PROVIDER: 'locationiq' });
     expect(dev.triggers.crons).toEqual([]);
-    expect(dev.migrations).toEqual([]);
+    expect(dev.durable_objects.bindings).toEqual([{ name: 'PLACE_SEARCH', class_name: 'PlaceSearch' }]);
+    expect(dev.migrations).toEqual([{ tag: 'dev-search-v1', new_sqlite_classes: ['PlaceSearch'] }]);
     expect(dev.d1_databases).toEqual(config.d1_databases);
     const limits = (env: { ratelimits: Array<{ namespace_id: string }> }) => env.ratelimits.map(limit => limit.namespace_id);
     expect(limits(dev).filter(id => limits(config).includes(id))).toEqual([]);

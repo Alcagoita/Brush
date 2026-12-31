@@ -8,6 +8,7 @@
  * is rendering only.
  */
 
+import { PlaceSearchAction } from '../components/PlaceSearchAction';
 import React from 'react';
 import {
   ActivityIndicator,
@@ -52,7 +53,7 @@ export default function OffGridScreen() {
     duration, setDuration,
     pickedTime, setPickedTime,
     destinationOverride, destinationQuery, setDestinationQuery,
-    destinationSuggestions, destinationSearching, selectDestinationOverride, clearDestinationOverride,
+    destinationSuggestions, destinationSearching, submitSearch, searchStatus, selectDestinationOverride, clearDestinationOverride,
     confirming, error, canConfirm, confirm,
   } = useOffGridWindow(() => navigation.goBack());
 
@@ -158,9 +159,13 @@ export default function OffGridScreen() {
                 onChangeText={setDestinationQuery}
                 autoFocus
                 returnKeyType="search"
+                onSubmitEditing={submitSearch}
               />
             </View>
 
+            {!!destinationQuery.trim() && !destinationSearching && (
+              <PlaceSearchAction status={searchStatus} submit={submitSearch} />
+            )}
             {destinationSearching && destinationSuggestions.length === 0 && (
               <View style={styles.searchLoadingWrap}>
                 <LoadingDots color={palette.accent} size={6} />

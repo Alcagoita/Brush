@@ -69,6 +69,7 @@ async function authHeaders(): Promise<Record<string, string>> {
  */
 function withoutPlace(path: string, answer: string): { route: string; detail: string } {
   const route = path.split('?')[0];
+  if (route === '/search') { return { route, detail: '' }; }
   const id = /^\/(?:venues|export)\/([^/]+)/.exec(route)?.[1];
   if (!id) { return { route, detail: answer.slice(0, 200) }; }
   return {

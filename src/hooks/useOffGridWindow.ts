@@ -9,7 +9,8 @@
  * split as useTripPlanner.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { usePlaceSearch, type SearchStatus } from './usePlaceSearch';
+import { useCallback, useState } from 'react';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import '@react-native-firebase/auth';
 import { searchDestinationAutocomplete } from '../services/maps';
@@ -25,8 +26,6 @@ import { useToastStore } from '../store/toastStore';
 import { todayISO, formatLocalTime } from '../utils/date';
 import { COPY } from '../constants/copy';
 import { reportHandledError } from '../services/crashlytics';
-
-const AUTOCOMPLETE_DEBOUNCE_MS = 300;
 
 export interface ResolvedOffGridDestination {
   placeId: string;
@@ -48,6 +47,8 @@ export interface OffGridWindowState {
   setDestinationQuery: (q: string) => void;
   destinationSuggestions: PlaceAutocompleteSuggestion[];
   destinationSearching: boolean;
+  submitSearch: () => Promise<void>;
+  searchStatus: SearchStatus;
   selectDestinationOverride: (s: PlaceAutocompleteSuggestion) => Promise<void>;
   clearDestinationOverride: () => void;
 
@@ -64,47 +65,23 @@ export function useOffGridWindow(onDone: () => void): OffGridWindowState {
   const [pickedTime, setPickedTime] = useState<string | undefined>(undefined);
 
   const [destinationOverride, setDestinationOverride] = useState<ResolvedOffGridDestination | null>(null);
-  const [destinationQuery, setDestinationQuery] = useState('');
-  const [destinationSuggestions, setDestinationSuggestions] = useState<PlaceAutocompleteSuggestion[]>([]);
-  const [destinationSearching, setDestinationSearching] = useState(false);
+  const { query: destinationQuery, setQuery: setDestinationQuery, suggestions: destinationSuggestions,
+    searching: destinationSearching, submitSearch, searchStatus } = usePlaceSearch(searchDestinationAutocomplete);
 
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const justSelectedRef = useRef(false);
-
-  useEffect(() => {
-    if (justSelectedRef.current) { justSelectedRef.current = false; return; }
-    if (!destinationQuery.trim()) { setDestinationSuggestions([]); setDestinationSearching(false); return; }
-
-    const timer = setTimeout(() => {
-      setDestinationSearching(true);
-      searchDestinationAutocomplete(destinationQuery.trim())
-        .then(setDestinationSuggestions)
-        .catch(err => {
-          reportHandledError('[useOffGridWindow] address search failed', err);
-          setDestinationSuggestions([]);
-        })
-        .finally(() => setDestinationSearching(false));
-    }, AUTOCOMPLETE_DEBOUNCE_MS);
-
-    return () => clearTimeout(timer);
-  }, [destinationQuery]);
-
   const selectDestinationOverride = useCallback(async (s: PlaceAutocompleteSuggestion) => {
-    justSelectedRef.current = true;
     setDestinationQuery(s.name);
-    setDestinationSuggestions([]);
 
     if (s.lat == null || s.lng == null) { return; }
     setDestinationOverride({ placeId: s.placeId, name: s.name, lat: s.lat, lng: s.lng });
-  }, []);
+  }, [setDestinationQuery]);
 
   const clearDestinationOverride = useCallback(() => {
     setDestinationOverride(null);
     setDestinationQuery('');
-    setDestinationSuggestions([]);
-  }, []);
+  }, [setDestinationQuery]);
 
   const timeMissing = duration === 'pick_time' && pickedTime === undefined;
   const canConfirm = duration !== null && !timeMissing && !!uid && !confirming;
@@ -167,7 +144,7 @@ export function useOffGridWindow(onDone: () => void): OffGridWindowState {
     duration, setDuration,
     pickedTime, setPickedTime,
     destinationOverride, destinationQuery, setDestinationQuery,
-    destinationSuggestions, destinationSearching, selectDestinationOverride, clearDestinationOverride,
+    destinationSuggestions, destinationSearching, submitSearch, searchStatus, selectDestinationOverride, clearDestinationOverride,
     confirming, error, canConfirm, confirm,
   };
 }

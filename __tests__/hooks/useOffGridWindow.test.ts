@@ -10,8 +10,8 @@
  *     the confirmation toast, and calls onDone
  *   - confirm() failure surfaces an error, rolls back the cache write, and
  *     does not call onDone
- *   - destination override: debounced autocomplete, selecting a suggestion
- *     uses its lat/lng (Nominatim, KAN-320), clearing it resets the query
+ *   - destination override: search on submit, selecting a suggestion
+ *     uses its lat/lng, clearing it resets the query
  */
 
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({
@@ -202,7 +202,7 @@ describe('confirm()', () => {
 });
 
 describe('destination override', () => {
-  it('debounces autocomplete search as the user types', async () => {
+  it('waits for submission even after typing stops', async () => {
     jest.useFakeTimers();
     mockSearchDestinationAutocomplete.mockResolvedValue([{ placeId: 'p1', name: 'Faro', address: 'Portugal' }]);
 
@@ -212,12 +212,14 @@ describe('destination override', () => {
     expect(mockSearchDestinationAutocomplete).not.toHaveBeenCalled();
 
     await act(async () => { jest.advanceTimersByTime(300); });
+    expect(mockSearchDestinationAutocomplete).not.toHaveBeenCalled();
+    await act(async () => { await result.current.submitSearch(); });
     expect(mockSearchDestinationAutocomplete).toHaveBeenCalledWith('Far');
 
     jest.useRealTimers();
   });
 
-  it('sets destinationSearching true while the debounced request is in flight, false once it resolves', async () => {
+  it('sets destinationSearching true while the submitted request is in flight, false once it resolves', async () => {
     jest.useFakeTimers();
     let resolveSearch: (v: unknown[]) => void = () => {};
     mockSearchDestinationAutocomplete.mockReturnValue(new Promise(resolve => { resolveSearch = resolve; }));
@@ -227,7 +229,7 @@ describe('destination override', () => {
     act(() => { result.current.setDestinationQuery('Far'); });
     expect(result.current.destinationSearching).toBe(false);
 
-    await act(async () => { jest.advanceTimersByTime(300); });
+    act(() => { result.current.submitSearch(); });
     expect(result.current.destinationSearching).toBe(true);
 
     await act(async () => { resolveSearch([]); });

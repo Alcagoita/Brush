@@ -10,6 +10,7 @@
  * section).
  */
 
+import { PlaceSearchAction } from '../components/PlaceSearchAction';
 import React from 'react';
 import {
   KeyboardAvoidingView,
@@ -64,7 +65,7 @@ export default function TripPlannerScreen() {
     : undefined;
 
   const {
-    step, query, setQuery, suggestions, searching, selectDestination, destination,
+    step, query, setQuery, suggestions, searching, submitSearch, searchStatus, selectDestination, destination,
     startDate, endDate, setStartDate, setEndDate, goToRadius, hasDates,
     radiusKey, setRadiusKey, estimatedBytes, radiusMeters, exactDownloadBytes,
     confirmDownload, error, goBack, isEditing, editInitialStep,
@@ -153,9 +154,13 @@ export default function TripPlannerScreen() {
                 onChangeText={setQuery}
                 autoFocus
                 returnKeyType="search"
+                onSubmitEditing={submitSearch}
               />
             </View>
 
+            {!!query.trim() && !searching && (
+              <PlaceSearchAction status={searchStatus} submit={submitSearch} />
+            )}
             {searching && suggestions.length === 0 && (
               <View style={styles.searchLoadingWrap}>
                 <LoadingDots color={palette.accent} size={6} />

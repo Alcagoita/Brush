@@ -266,3 +266,22 @@ describe('per-uid rate limiting', () => {
     expect(response.status).toBe(200);
   });
 });
+
+it('allows only signed-in app searches, subject to the switch and user limits', async () => {
+  const search = vi.fn(async () => Response.json({ results: [] }));
+  const env = makeEnv({ LOOKUP_ONLY: 'on', SEARCH_PROVIDER: 'locationiq', LOCATIONIQ_API_KEY: 'test',
+    PLACE_SEARCH: { getByName: () => ({ search }) } as unknown as Env['PLACE_SEARCH'] });
+  const call = (headers: Record<string, string>) => worker.fetch(new Request('https://example.org/search', {
+    method: 'POST', headers, body: JSON.stringify({ text: 'Faro', kind: 'destination' }),
+  }), env);
+  expect((await call({})).status).toBe(401);
+  expect((await call({ 'X-Api-Key': API_KEY })).status).toBe(401);
+  mockVerify.mockResolvedValue('uid');
+  const auth = { Authorization: 'Bearer good.token' };
+  expect((await call(auth)).status).toBe(200);
+  env.SEARCH_PROVIDER = 'off';
+  expect((await call(auth)).status).toBe(503);
+  limitAllows = false;
+  expect((await call(auth)).status).toBe(429);
+  expect(search).toHaveBeenCalledTimes(1);
+});

@@ -15,6 +15,7 @@
  * app's own lines speak in `tabBack`, and answers fade in when they arrive.
  */
 
+import { PlaceSearchAction } from '../PlaceSearchAction';
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { useNetInfo } from '@react-native-community/netinfo';
@@ -108,7 +109,7 @@ export default function GoOutSheetBody({ goOut, active, closed = false, onBackCh
   const [offlineNote, setOfflineNote] = useState(false);
   const [fieldFocused, setFieldFocused] = useState(false);
   const {
-    query, setQuery, suggestions, selectPlace, selectArea, clearPlace,
+    query, setQuery, suggestions, submitSearch, searchStatus, selectPlace, selectArea, clearPlace,
     place, here, placeLocked, date, setDate, minimumDate, heldText, editHeld, timeWindow, setTimeWindow,
     lines, toggleKind, removeLine, answerFor,
     notifyMorning, setNotifyMorning, morningOffered, offered, ticked, toggleTick, canSave, save, loadFailed, retryLoad,
@@ -245,6 +246,8 @@ export default function GoOutSheetBody({ goOut, active, closed = false, onBackCh
             <TextInput
               ref={placeRef}
               testID="go-out-place"
+              returnKeyType="search"
+              onSubmitEditing={submitSearch}
               value={query}
               editable={!closed}
               onChangeText={text => { setOfflineNote(false); setQuery(text); }}
@@ -255,6 +258,7 @@ export default function GoOutSheetBody({ goOut, active, closed = false, onBackCh
               accessibilityLabel={COPY.goOut.title}
               style={[styles.input, { color: palette.text, backgroundColor: palette.bg, borderColor: fieldFocused ? palette.text : palette.dayPaperLine }]}
             />
+            {!closed && !place && !!query.trim() && <PlaceSearchAction status={searchStatus} submit={submitSearch} />}
             {suggestions.length > 0 ? (
               <View style={[styles.suggestions, { backgroundColor: palette.bg, borderColor: palette.dayPaperLine }]}>
                 {suggestions.slice(0, MAX_SUGGESTIONS).map(s => (

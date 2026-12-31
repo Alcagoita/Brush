@@ -2,8 +2,8 @@
  * KAN-234 — useTripPlanner hook tests.
  *
  * Covers independently-testable hook behaviour (no JSX):
- *   - destination search: debounced autocomplete, selecting a suggestion
- *     uses its lat/lng (Nominatim, KAN-320) and advances to the dates step
+ *   - destination search: search on submit, selecting a suggestion
+ *     uses its lat/lng and advances to the dates step
  *   - dates step: both dates are needed (KAN-598); goToRadius keeps them
  *   - radius step: estimatedBytes and radiusMeters update when radiusKey changes
  *   - confirmDownload: calls downloadTripArea then addTrip with a fresh
@@ -108,7 +108,7 @@ const EDIT_TRIP = {
 const TOWN_TRIP = { ...EDIT_TRIP, areaRadius: 5_000 };
 
 describe('destination step', () => {
-  it('debounces autocomplete search as the user types', async () => {
+  it('waits for submission even after typing stops', async () => {
     jest.useFakeTimers();
     mockSearchDestinationAutocomplete.mockResolvedValue([{ placeId: 'p1', name: 'Faro', address: 'Portugal' }]);
 
@@ -119,12 +119,14 @@ describe('destination step', () => {
     expect(mockSearchDestinationAutocomplete).not.toHaveBeenCalled();
 
     await act(async () => { jest.advanceTimersByTime(300); });
+    expect(mockSearchDestinationAutocomplete).not.toHaveBeenCalled();
+    await act(async () => { await result.current.submitSearch(); });
     expect(mockSearchDestinationAutocomplete).toHaveBeenCalledWith('Far');
 
     jest.useRealTimers();
   });
 
-  it('sets searching true while the debounced request is in flight, false once it resolves', async () => {
+  it('sets searching true while the submitted request is in flight, false once it resolves', async () => {
     jest.useFakeTimers();
     let resolveSearch: (v: unknown[]) => void = () => {};
     mockSearchDestinationAutocomplete.mockReturnValue(new Promise(resolve => { resolveSearch = resolve; }));
@@ -134,7 +136,7 @@ describe('destination step', () => {
     act(() => { result.current.setQuery('Far'); });
     expect(result.current.searching).toBe(false);
 
-    await act(async () => { jest.advanceTimersByTime(300); });
+    act(() => { result.current.submitSearch(); });
     expect(result.current.searching).toBe(true);
 
     await act(async () => { resolveSearch([]); });
@@ -143,14 +145,14 @@ describe('destination step', () => {
     jest.useRealTimers();
   });
 
-  it('clears searching when the query is emptied mid-debounce', async () => {
+  it('clears searching when the query is emptied during a search', async () => {
     jest.useFakeTimers();
     mockSearchDestinationAutocomplete.mockReturnValue(new Promise(() => {})); // never resolves
 
     const { result } = renderHook(() => useTripPlanner(jest.fn()));
 
     act(() => { result.current.setQuery('Far'); });
-    await act(async () => { jest.advanceTimersByTime(300); });
+    act(() => { result.current.submitSearch(); });
     expect(result.current.searching).toBe(true);
 
     act(() => { result.current.setQuery(''); });
@@ -181,7 +183,7 @@ describe('destination step', () => {
     expect(result.current.error).not.toBeNull();
   });
 
-  it('does not re-fire the debounced search once a destination has been selected (KAN-234 review fix)', async () => {
+  it('does not re-fire the search once a destination has been selected (KAN-234 review fix)', async () => {
     jest.useFakeTimers();
 
     const { result } = renderHook(() => useTripPlanner(jest.fn()));
@@ -191,9 +193,6 @@ describe('destination step', () => {
     });
     mockSearchDestinationAutocomplete.mockClear();
 
-    // selectDestination internally calls setQuery(suggestion.name), which
-    // re-triggers the debounced-search effect exactly like real typing would
-    // — the "just selected" guard must suppress this one re-fire.
     await act(async () => { jest.advanceTimersByTime(300); });
     expect(mockSearchDestinationAutocomplete).not.toHaveBeenCalled();
 

@@ -150,9 +150,13 @@
       // Both are inherited from PROD unless emptied: the 5-minute job, and the
       // Durable Objects only town builds and Google places need.
       "triggers": { "crons": [] },
-      "migrations": [],
+      "durable_objects": {
+        "bindings": [{ "name": "PLACE_SEARCH", "class_name": "PlaceSearch" }]
+      },
+      "migrations": [{ "tag": "dev-search-v1", "new_sqlite_classes": ["PlaceSearch"] }],
       "vars": {
         "FIREBASE_PROJECT_ID": "brush-away-dev",
+        "SEARCH_PROVIDER": "locationiq",
         // The guard on the shared database. Never remove it, never set it on PROD.
         "LOOKUP_ONLY": "on"
       },
