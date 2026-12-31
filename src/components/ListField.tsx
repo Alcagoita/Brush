@@ -15,10 +15,12 @@ interface ListFieldProps extends Pick<TextInputProps, 'editable' | 'autoFocus' |
   value: string;
   onChange: (text: string) => void;
   onAdd: (words: string[]) => void;
+  /** False leaves the field as it is: there is no room for them (KAN-711). */
+  canAdd?: (words: string[]) => boolean;
   placeholder: string;
 }
 
-const ListField = forwardRef<TextInput, ListFieldProps>(function ListField({ value, onChange, onAdd, placeholder, ...rest }, ref) {
+const ListField = forwardRef<TextInput, ListFieldProps>(function ListField({ value, onChange, onAdd, canAdd = () => true, placeholder, ...rest }, ref) {
   const { palette } = useTheme();
   return (
     <TextInput
@@ -29,11 +31,12 @@ const ListField = forwardRef<TextInput, ListFieldProps>(function ListField({ val
       onChangeText={text => {
         const pasted = linesFromPaste(value, text);
         if (!pasted) { onChange(text); return; }
+        if (!canAdd(pasted)) { return; }
         onChange('');
         onAdd(pasted);
       }}
       onSubmitEditing={() => {
-        if (!value.trim()) { return; }
+        if (!value.trim() || !canAdd([value])) { return; }
         onChange('');
         onAdd([value.trim()]);
       }}

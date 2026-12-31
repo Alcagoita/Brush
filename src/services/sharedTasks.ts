@@ -11,12 +11,17 @@ import { reportHandledError } from './crashlytics';
 import { getTaskFromServer } from './firestore/tasks';
 import { change as askServer, friendsErrorMessage, isListFull } from './friends';
 import { markTasksDirty, tellListsChanged } from './taskMutationSignal';
-import { newLines, withWords } from './taskList';
+import { listLines, newLines, withWords } from './taskList';
+import { SHARED_LIST_MAX } from '../utils/sharedList';
 import { isUpdateNeeded } from '../utils/updateNeeded';
 
 /** Both copies follow each other: from the friend's yes until one of them ends it. */
 export const isShared = (task: Pick<Task, 'sharedWith' | 'sharedFrom'>): boolean =>
   !!task.sharedFrom || task.sharedWith?.state === 'accepted';
+
+/** Room for `more` things on it. One a friend was sent, answered or not, holds only so many. */
+export const hasRoom = (task: Pick<Task, 'list' | 'sharedWith' | 'sharedFrom'>, more = 1): boolean =>
+  !(task.sharedWith || task.sharedFrom) || listLines(task).length + more <= SHARED_LIST_MAX;
 
 // ─── One task changed on the server ───────────────────────────────────────────
 

@@ -1382,6 +1382,23 @@ describe('TaskFormScreen — save (edit)', () => {
       expect(mockGoBack).toHaveBeenCalledTimes(1);
     });
 
+    it('at 20 things adding is not offered, until one is taken out', async () => {
+      const list = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`n${i}`, { text: `Thing ${i}`, at: i }]));
+      openShared({ list });
+      expect(screen.getByText(COPY.taskList.sharedFull)).toBeTruthy();
+      expect(screen.queryByTestId('task-form-list-field')).toBeNull();
+      expect(screen.getByTestId('task-form-line-n3').props.editable).toBe(true);
+      fireEvent.press(screen.getByLabelText('Remove: Thing 3'));
+      expect(screen.queryByText(COPY.taskList.sharedFull)).toBeNull();
+      // A paste with no room for all of it is not taken.
+      fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Rice, salt');
+      expect(screen.getByTestId('task-form-list-field').props.value).toBe('');
+      expect(screen.getByText(COPY.taskList.sharedFull)).toBeTruthy();
+      fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Rice');
+      await save();
+      expect(Object.values(mockAsk.mock.calls[0][1].add).map((l: any) => l.text)).toEqual(['Rice']);
+    });
+
     it('a place that ends the list says why it was not saved, with no list on screen', async () => {
       openShared();
       mockAsk.mockRejectedValueOnce(new Error('unavailable'));

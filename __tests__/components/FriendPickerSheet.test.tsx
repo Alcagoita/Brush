@@ -60,3 +60,12 @@ it('says so with no friends yet', async () => {
   await open();
   expect(screen.getByText(COPY.friends.none)).toBeTruthy();
 });
+
+it('offers nobody for a list longer than a shared one holds (KAN-711)', async () => {
+  const list = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`n${i}`, { text: `Thing ${i}`, at: i }]));
+  render(<FriendPickerSheet visible onClose={onClose} task={{ id: 't1', title: 'Shop', list }} uid="me" />);
+  await act(async () => {});
+  expect(screen.getByText(COPY.taskList.sharedFull)).toBeTruthy();
+  expect(screen.queryByLabelText('@ana')).toBeNull();
+  expect(screen.queryByLabelText(COPY.friendPicker.searchA11y)).toBeNull();
+});

@@ -340,6 +340,60 @@ describe('shared with a friend', () => {
     expect(mockLeaveList.mock.calls.at(-1)[3]).toEqual(shared.list);
   });
 
+  describe('at 20 things', () => {
+    const FULL = COPY.taskList.sharedFull;
+    const many = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`n${i}`, { text: `Thing ${i}`, at: i }]));
+
+    it.each([['accepted', shared], ['still waiting for the friend', { ...task, sharedWith: { uid: 'ana', state: 'waiting' } }]])(
+      'adding is not offered, %s, and things still paint', async (_, held) => {
+        mockSaved.mockResolvedValue({ ...held, list: many(20) });
+        await open();
+        expect(screen.getByText(FULL)).toBeTruthy();
+        expect(field()).toBeNull();
+        fireEvent.press(screen.getByLabelText('Thing 3'));
+        expect(mockPaint).toHaveBeenCalledWith('u', 't', 'n3', true);
+      });
+
+    it('one of one\'s own has no end', async () => {
+      mockSaved.mockResolvedValue({ ...task, list: many(25) });
+      await open();
+      say('Rice');
+      expect(added()).toEqual(['Rice']);
+    });
+
+    it('a paste with no room for all of it is not taken, and nothing is asked of the server', async () => {
+      mockSaved.mockResolvedValue({ ...shared, list: many(18) });
+      await open();
+      fireEvent.changeText(field()!, 'Rice, salt, tea');
+      expect(screen.getByText(FULL)).toBeTruthy();
+      expect(field()!.props.value).toBe('');
+      expect(mockAsk).not.toHaveBeenCalled();
+      expect(things()).toHaveLength(18);
+    });
+
+    it('offered again once the friend takes something out', async () => {
+      mockSaved.mockResolvedValue({ ...shared, list: many(20) });
+      await open();
+      mockRead.mockResolvedValue({ ...shared, list: many(19) });
+      await act(() => readSharedTask('u', 't'));
+      expect(screen.queryByText(FULL)).toBeNull();
+      expect(field()).toBeTruthy();
+    });
+
+    it('filled by the friend while words were being written: they stay, and leaving says so', async () => {
+      mockSaved.mockResolvedValue({ ...shared, list: many(19) });
+      await open();
+      fireEvent.changeText(field()!, 'Rice');
+      mockRead.mockResolvedValue({ ...shared, list: many(20) });
+      await act(() => readSharedTask('u', 't'));
+      expect(field()!.props.value).toBe('Rice');
+      await act(async () => mockLeave());
+      expect(mockAsk).not.toHaveBeenCalled();
+      expect(useToastStore.getState().message).toBe(FULL);
+      expect(mockLeaveList).toHaveBeenCalledTimes(1);
+    });
+  });
+
   it('left offline with words in the field: not added, and all painted still ends the task', async () => {
     const view = await open();
     fireEvent.changeText(field()!, 'Rice');

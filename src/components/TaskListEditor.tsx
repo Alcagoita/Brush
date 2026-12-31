@@ -28,11 +28,14 @@ interface TaskListEditorProps {
   editable: boolean;
   /** KAN-711: said in place of the add field, which stays only while there are words in it. */
   cannotAdd?: string | null;
+  /** Nothing more can be added: no connection, or no room. */
+  closed?: boolean;
+  canAdd?: (words: string[]) => boolean;
   /** The things can't be corrected or taken out: no connection. */
   locked?: boolean;
 }
 
-export default function TaskListEditor({ list, onChange, words, onWords, onFocusAt, onBlur, editable, cannotAdd = null, locked = false }: TaskListEditorProps) {
+export default function TaskListEditor({ list, onChange, words, onWords, onFocusAt, onBlur, editable, cannotAdd = null, closed = false, canAdd, locked = false }: TaskListEditorProps) {
   const { palette } = useTheme();
   const tops = useRef<Record<string, number>>({});
   // One emptied to be written again stays in its place.
@@ -43,11 +46,12 @@ export default function TaskListEditor({ list, onChange, words, onWords, onFocus
       {cannotAdd ? (
         <Text style={[styles.cannot, { color: palette.muted }]} accessibilityLiveRegion="polite">{cannotAdd}</Text>
       ) : null}
-      {!locked || words ? <View style={[styles.field, { borderBottomColor: palette.nearBorder }]}>
+      {!closed || words ? <View style={[styles.field, { borderBottomColor: palette.nearBorder }]}>
         <ListField
           testID="task-form-list-field"
           value={words}
           onChange={onWords}
+          canAdd={canAdd}
           onAdd={things => onChange(now => ({ ...now, ...newLines(things) }))}
           placeholder={lines.length === 0 ? COPY.taskList.first : COPY.taskList.next}
           onFocus={() => onFocusAt(0)}

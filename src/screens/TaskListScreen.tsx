@@ -29,7 +29,7 @@ import { tellTaskListChanged } from '../services/brushSignal';
 import { leaveList, listChanged } from '../services/leaveList';
 import { isListFull } from '../services/friends';
 import { unsayKept } from '../services/listRest';
-import { changeSharedList, isListOpen, isShared, newChangeId, onSharedTaskRead, setOpenList, sharedListProblem, TaskGoneError } from '../services/sharedTasks';
+import { changeSharedList, hasRoom, isListOpen, isShared, newChangeId, onSharedTaskRead, setOpenList, sharedListProblem, TaskGoneError } from '../services/sharedTasks';
 import { hasList, listLines, newLines, takesList, type Line } from '../services/taskList';
 import { getScreenKeyboardAvoidingBehavior } from '../utils/keyboardAvoiding';
 import { reportHandledError } from '../services/crashlytics';
@@ -155,6 +155,8 @@ export default function TaskListScreen() {
     }
     listChanged(uid, taskRef.current, found);
     show(found);
+    // There may be room now.
+    setProblem(now => (now === COPY.taskList.sharedFull ? null : now));
     // Answered late: the words are on the list by now.
     if (attempt.current && Object.keys(attempt.current.lines).every(line => found.list?.[line])) {
       if (wordsRef.current === attempt.current.words) { write(''); }
@@ -239,7 +241,10 @@ export default function TaskListScreen() {
       if (!opened.current) { return; }
       leaveList(uid, taskId, opened.current.list, list).catch(err => reportHandledError('[TaskListScreen] leaving failed', err));
     };
-    if (left && taskRef.current?.id === taskId && isShared(taskRef.current)) {
+    // The friend filled it while these were being written.
+    const room = !taskRef.current || hasRoom(taskRef.current);
+    if (left && !room) { useToastStore.getState().showToast(COPY.taskList.sharedFull); }
+    if (left && room && taskRef.current?.id === taskId && isShared(taskRef.current)) {
       const { list } = taskRef.current;
       const { id, lines } = linesToSend([left]);
       // Not without a connection. Everything painted then still ends the task.
@@ -253,7 +258,7 @@ export default function TaskListScreen() {
       return;
     }
     // Words still in the field are a thing too.
-    if (left) { add([wordsRef.current]); }
+    if (left && room) { add([wordsRef.current]); }
     wordsRef.current = '';
     leave(taskRef.current?.list);
   }), [navigation, add, uid, taskId, linesToSend, noConnection, problem]);
@@ -277,7 +282,14 @@ export default function TaskListScreen() {
     // It was about the words before.
     setProblem(null);
   }, [write]);
-  const cannotAdd = task && isShared(task) ? (problem ?? (noConnection ? COPY.taskList.needsConnection : null)) : null;
+  const canAdd = useCallback((things: string[]) => {
+    const room = !taskRef.current || hasRoom(taskRef.current, things.length);
+    if (!room) { setProblem(COPY.taskList.sharedFull); }
+    return room;
+  }, []);
+  const offline = !!task && isShared(task) && noConnection;
+  const full = !!task && !hasRoom(task);
+  const cannotAdd = problem ?? (offline ? COPY.taskList.needsConnection : full ? COPY.taskList.sharedFull : null);
 
   return (
     <KeyboardAvoidingView
@@ -333,11 +345,11 @@ export default function TaskListScreen() {
             {cannotAdd ? (
               <Text style={[styles.notes, { color: palette.muted }, words ? styles.over : null]} accessibilityLiveRegion="polite">{cannotAdd}</Text>
             ) : null}
-            {/* Words already written stay, for when the connection is back. */}
-            {!cannotAdd || problem || words ? (
+            {/* Words already written stay, for when there is a connection, or room. */}
+            {words || !(offline || full) ? (
               <View style={[styles.field, { backgroundColor: palette.surface, borderColor: palette.line }]}>
                 <PlusIcon color={palette.tabBack} size={18} />
-                <ListField value={words} onChange={type} onAdd={add} placeholder={COPY.taskList.next} />
+                <ListField value={words} onChange={type} onAdd={add} canAdd={canAdd} placeholder={COPY.taskList.next} />
               </View>
             ) : null}
           </View>

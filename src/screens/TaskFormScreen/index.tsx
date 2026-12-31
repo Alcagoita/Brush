@@ -43,7 +43,7 @@ import { COPY } from '../../constants/copy';
 import { showDialog } from '../../services/dialog';
 import { confirmTaskAdded } from '../../services/taskAdded';
 import { hasList, listPlace, newLines, takesList, withWords } from '../../services/taskList';
-import { changeSharedList, isShared, listChangeBetween, newChangeId, sharedListProblem, TaskGoneError } from '../../services/sharedTasks';
+import { changeSharedList, hasRoom, isShared, listChangeBetween, newChangeId, sharedListProblem, TaskGoneError } from '../../services/sharedTasks';
 import { useNoConnection } from '../../hooks/useNoConnection';
 import TaskListEditor from '../../components/TaskListEditor';
 import { useToastStore } from '../../store/toastStore';
@@ -519,7 +519,12 @@ export default function TaskFormScreen() {
   const shared = !!existingTask && !isBirthday && isShared(existingTask);
   const listEnds = shared && hasList(existingTask) && listPlace(existingTask.poi) !== place;
   const [listProblem, setListProblem] = useState<string | null>(null);
-  const cannotChangeList = shared ? (listProblem ?? (noConnection ? COPY.taskList.needsConnection : null)) : null;
+  const offlineList = shared && noConnection;
+  /** One a friend was sent holds only so many: at that, nothing more is offered. */
+  const roomFor = (now: Task['list'], more = 1) => !existingTask || isBirthday || hasRoom({ ...existingTask, list: now }, more);
+  const listFull = !roomFor(list);
+  const cannotChangeList = listProblem
+    ?? (offlineList ? COPY.taskList.needsConnection : listFull ? COPY.taskList.sharedFull : null);
   /** The words sent and not answered: sent again, they are the same line. */
   const sentThing = useRef<{ thing: string; lines: ReturnType<typeof newLines> } | null>(null);
   /** The change sent and not answered: the same one again keeps its id. */
@@ -655,6 +660,14 @@ export default function TaskFormScreen() {
       const things = isBirthday ? {} : Object.fromEntries(
         Object.entries({ ...list, ...sentThing.current.lines }).filter(([, line]) => line.text.trim()),
       );
+
+      // Words left in the field with no room for them. One that is over already can still be made shorter.
+      if (existingTask && !isBirthday && !hasRoom({ ...existingTask, list: things }, 0)
+        && Object.keys(things).length > Object.keys(withWords(existingTask.list)).length) {
+        setListProblem(COPY.taskList.sharedFull);
+        scrollToY(listTopRef.current);
+        return;
+      }
 
       if (isEdit && existingTask) {
         // Toggling the birthday flag needs an explicit field delete on the
@@ -1383,7 +1396,13 @@ export default function TaskFormScreen() {
               onBlur={handleListBlur}
               editable={!submitting}
               cannotAdd={cannotChangeList}
-              locked={shared && noConnection}
+              closed={offlineList || listFull}
+              canAdd={more => {
+                const room = roomFor(list, more.length);
+                if (!room) { setListProblem(COPY.taskList.sharedFull); }
+                return room;
+              }}
+              locked={offlineList}
             />
           </View>
         )}

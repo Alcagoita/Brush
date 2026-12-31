@@ -25,6 +25,8 @@ import type { Person, Task } from '../types';
 import { COPY } from '../constants/copy';
 import { CheckIcon, CloseIcon } from './AppIcon';
 import { reportHandledError } from '../services/crashlytics';
+import { listLines } from '../services/taskList';
+import { SHARED_LIST_MAX } from '../utils/sharedList';
 import { useToastStore } from '../store/toastStore';
 
 export interface FriendPickerSheetProps {
@@ -32,7 +34,7 @@ export interface FriendPickerSheetProps {
   onClose: () => void;
   /** The task reached the server; the sheet closes itself. */
   onSent?: (taskId: string) => void;
-  task:    Pick<Task, 'id' | 'title'>;
+  task:    Pick<Task, 'id' | 'title' | 'list'>;
   uid:     string;
 }
 
@@ -68,6 +70,9 @@ export default function FriendPickerSheet({ visible, onClose, onSent, task, uid 
     const q = query.trim().replace(/^@/, '').toLowerCase();
     return (friends ?? []).filter(friend => friend.username.includes(q));
   }, [friends, query]);
+
+  /** Nobody is offered for a list longer than a shared one holds (KAN-711). */
+  const isTooLong = listLines(task).length > SHARED_LIST_MAX;
 
   const send = async () => {
     if (!picked || sending) { return; }
@@ -119,7 +124,7 @@ export default function FriendPickerSheet({ visible, onClose, onSent, task, uid 
           </View>
 
           {/* Search */}
-          <View style={[styles.searchRow, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
+          {isTooLong ? null : <View style={[styles.searchRow, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
             <TextInput
               style={[styles.searchInput, { color: palette.text }]}
               placeholder={COPY.friendPicker.searchPlaceholder}
@@ -130,12 +135,12 @@ export default function FriendPickerSheet({ visible, onClose, onSent, task, uid 
               autoCorrect={false}
               accessibilityLabel={COPY.friendPicker.searchA11y}
             />
-          </View>
+          </View>}
 
-          {failed || friends?.length === 0 ? (
+          {isTooLong || failed || friends?.length === 0 ? (
             <View style={styles.emptyWrap}>
               <Text style={[styles.emptyText, { color: palette.muted }]}>
-                {failed ? COPY.friends.loadError : COPY.friends.none}
+                {isTooLong ? COPY.taskList.sharedFull : failed ? COPY.friends.loadError : COPY.friends.none}
               </Text>
             </View>
           ) : !friends ? (
