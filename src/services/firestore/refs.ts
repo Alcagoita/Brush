@@ -79,11 +79,6 @@ export function poiInferenceMissesRef(uid: string) {
   return collection(getFirestore(), 'users', uid, 'poiInferenceMisses');
 }
 
-/** users/{uid}/brushDays/{date} — how many tasks were brushed that day (KAN-604). */
-export function brushDayRef(uid: string, date: string) {
-  return doc(getFirestore(), 'users', uid, 'brushDays', date);
-}
-
 /** Stable doc id for a learned keyword: "<lang>:<normalized keyword>". */
 export function learnedKeywordId(keyword: string, lang: SupportedLang): string {
   return `${lang}:${normalize(keyword)}`;

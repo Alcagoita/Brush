@@ -14,7 +14,6 @@ import type { Task, Trip } from '../../types';
 import { tripsRef, tripRef, tasksRef, taskRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { markTasksDirty } from '../taskMutationSignal';
-import { countBeforeDelete } from './tasks';
 import { reportHandledError } from '../crashlytics';
 
 // The phone is the truth (owner, 2026-12-19): a refusal is only logged, and
@@ -101,7 +100,6 @@ export async function deleteTrip(uid: string, tripId: string): Promise<void> {
   } else {
     const batch = writeBatch(getFirestore());
     tasks.forEach(task => {
-      countBeforeDelete(batch, uid, task);
       batch.delete(taskRef(uid, task.id));
     });
     batch.delete(tripRef(uid, tripId));

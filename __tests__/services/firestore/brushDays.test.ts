@@ -7,8 +7,6 @@ const mockDocs: Record<string, Array<Record<string, unknown>>> = {};
 type Write = [string, string, unknown?];
 /** Writes of transactions that committed. */
 const mockWrites: Write[] = [];
-/** Writes of every transaction, committed or refused. */
-const mockAttempts: Write[] = [];
 /** How a task reads inside a transaction, when it changed since the query. */
 const mockNow: Record<string, Record<string, unknown> | undefined> = {};
 const mockGetDocsFromServer = jest.fn(async (ref: { path: string }) => ({
@@ -22,7 +20,6 @@ jest.mock('@react-native-firebase/firestore', () => ({
   doc: jest.fn((_db: unknown, ...path: string[]) => ({ path: path.slice(2).join('/') })),
   query: jest.fn((ref: unknown) => ref),
   where: jest.fn(),
-  increment: jest.fn((by: number) => by),
   getDocsFromServer: (ref: { path: string }) => mockGetDocsFromServer(ref),
   runTransaction: jest.fn(async (_db: unknown, run: (tx: unknown) => Promise<void>) => {
     const writes: Write[] = [];
@@ -36,7 +33,6 @@ jest.mock('@react-native-firebase/firestore', () => ({
       update: (ref: { path: string }, data: unknown) => writes.push(['update', ref.path, data]),
       delete: (ref: { path: string }) => writes.push(['delete', ref.path]),
     });
-    mockAttempts.push(...writes);
     await mockCommit();
     mockWrites.push(...writes);
   }),
@@ -53,18 +49,16 @@ const counted = () => mockWrites.filter(w => w[0] === 'set').map(w => w[1]);
 beforeEach(() => {
   jest.clearAllMocks();
   mockWrites.length = 0;
-  mockAttempts.length = 0;
   Object.keys(mockNow).forEach(key => delete mockNow[key]);
   Object.keys(mockDocs).forEach(key => delete mockDocs[key]);
 });
 
-it('counts an old brushed task into its day and removes it', async () => {
+it('only deletes an old brushed task, leaving the server to count it', async () => {
   mockDocs.tasks = [brushed('old', '2026-10-20')];
 
   await tidyBrushedTasks('uid', TODAY);
 
-  expect(removed()).toEqual(['tasks/old']);
-  expect(mockWrites).toContainEqual(['set', 'brushDays/2026-10-20', { date: '2026-10-20', count: 1 }]);
+  expect(mockWrites).toEqual([['delete', 'tasks/old']]);
 });
 
 // KAN-644: the rules no longer check a task's fields.
@@ -74,10 +68,10 @@ it('leaves a task whose date it cannot read, and still tidies the others', async
   await tidyBrushedTasks('uid', TODAY);
 
   expect(removed()).toEqual(['tasks/old']);
-  expect(counted()).toEqual(['brushDays/2026-10-20']);
+  expect(counted()).toEqual([]);
 });
 
-it('does not count a task twice', async () => {
+it('removes a task counted by a released version without changing the total', async () => {
   mockDocs.tasks = [brushed('old', '2026-10-20', { countedOn: '2026-10-20' })];
 
   await tidyBrushedTasks('uid', TODAY);
@@ -86,14 +80,12 @@ it('does not count a task twice', async () => {
   expect(counted()).toEqual([]);
 });
 
-it('keeps today and yesterday, counting what the watch brushed', async () => {
+it('keeps today and yesterday without writing anything', async () => {
   mockDocs.tasks = [brushed('today', TODAY), brushed('yesterday', '2026-10-23', { countedOn: '2026-10-23' })];
 
   await tidyBrushedTasks('uid', TODAY);
 
-  expect(removed()).toEqual([]);
-  expect(mockWrites).toContainEqual(['update', 'tasks/today', { countedOn: TODAY }]);
-  expect(counted()).toEqual([`brushDays/${TODAY}`]);
+  expect(mockWrites).toEqual([]);
 });
 
 it('keeps the tasks of a trip and of a day with a memory', async () => {
@@ -133,20 +125,6 @@ it('removes nothing when the server cannot be read', async () => {
 
   await expect(tidyBrushedTasks('uid', TODAY)).rejects.toThrow('unavailable');
   expect(mockWrites).toEqual([]);
-});
-
-it('carries on when one old task cannot be marked', async () => {
-  jest.spyOn(console, 'warn').mockImplementation(() => {});
-  mockDocs.tasks = [brushed('a', TODAY), brushed('b', TODAY)];
-  mockCommit.mockRejectedValueOnce(new Error('permission-denied'));
-
-  await tidyBrushedTasks('uid', TODAY);
-
-  expect(mockAttempts).toContainEqual(['update', 'tasks/a', { countedOn: TODAY }]);
-  expect(mockWrites).toEqual([
-    ['update', 'tasks/b', { countedOn: TODAY }],
-    ['set', `brushDays/${TODAY}`, { date: TODAY, count: 1 }],
-  ]);
 });
 
 it('leaves what another phone already did, or the user undid', async () => {

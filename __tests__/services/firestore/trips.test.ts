@@ -228,7 +228,7 @@ describe('deleteTrip', () => {
     expect(mockDeleteDoc).toHaveBeenCalledWith({ _type: 'doc' });
   });
 
-  it('counts a brush not yet counted in the batch that deletes it (KAN-604)', async () => {
+  it('deletes trip tasks without writing day counts', async () => {
     const completedAt = { toDate: () => new Date('2026-10-01T12:00:00') };
     mockGetDocs.mockResolvedValue(fakeSnap([
       { id: 'uncounted', data: { done: true, completedAt } },
@@ -238,8 +238,7 @@ describe('deleteTrip', () => {
 
     await deleteTrip('uid-1', 'trip-1');
 
-    expect(mockBatch.set).toHaveBeenCalledTimes(1);
-    expect(mockBatch.set.mock.calls[0][1]).toEqual({ date: '2026-10-01', count: { _increment: 1 } });
+    expect(mockBatch.set).not.toHaveBeenCalled();
     expect(mockBatch.delete).toHaveBeenCalledTimes(4);
   });
 });

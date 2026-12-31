@@ -14,11 +14,10 @@ import {
   where,
   orderBy,
   Timestamp,
-  increment,
 } from '@react-native-firebase/firestore';
 import { getCurrentWeekBoundaries, localDateISO, todayISO } from '../../utils/date';
 import type { PoiType, Task } from '../../types';
-import { tasksRef, taskRef, brushDayRef } from './refs';
+import { tasksRef, taskRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { markTasksDirty } from '../taskMutationSignal';
 import { reportHandledError } from '../crashlytics';
@@ -54,14 +53,18 @@ function buildTaskDonePatch(
   completedTripId?: string,
   { fromHomeM, apartM }: StrokeFacts = {},
 ) {
+  const at = done ? new Date() : null;
   const hasPlace = done && !!completedPlace;
   return {
     done,
     // KAN-580 review: removed on undo, never null — the rules take a timestamp
     // or no field, and refused every undo that wrote null.
-    completedAt: done ? Timestamp.now() : deleteField(),
-    // KAN-649: the server counts the brush, and the brushing device knows its local hour.
-    completedHour: done ? new Date().getHours() : deleteField(),
+    completedAt: at ? Timestamp.fromDate(at) : deleteField(),
+    // Use one instant even at midnight. Null distinguishes an undo from older
+    // releases that still remove their own day count in a separate write.
+    completedHour: at ? at.getHours() : deleteField(),
+    completedDay: at ? localDateISO(at) : null,
+    completedDayAtMs: at ? at.getTime() : deleteField(),
     completedPlaceId: hasPlace ? completedPlace!.placeId : deleteField(),
     completedPlaceName: hasPlace ? completedPlace!.name : deleteField(),
     completedPoiType: hasPlace ? completedPlace!.poiType : deleteField(),
@@ -72,53 +75,6 @@ function buildTaskDonePatch(
     // KAN-304 — stamp the active trip id (groundwork; never surfaced yet).
     completedTripId: done && completedTripId ? completedTripId : deleteField(),
   };
-}
-
-/**
- * KAN-604: what a brush or an undo does to the day's brushed count. A task is
- * counted once, and says where (`countedOn`), so an undo takes from that day.
- */
-function dayCountChange(
-  done: boolean,
-  task: Task | undefined,
-  brushedOn: string,
-): { patch: Record<string, unknown>; date: string; by: 1 | -1 } | null {
-  const counted = task?.countedOn;
-  if (done && !counted) {
-    return { patch: { countedOn: brushedOn }, date: brushedOn, by: 1 };
-  }
-  if (!done && counted) {
-    return { patch: { countedOn: deleteField() }, date: counted, by: -1 };
-  }
-  return null;
-}
-
-/**
- * KAN-604: a brushed task about to be deleted with its day or trip may never
- * have been counted (for example, an older one). Its day is added
- * in the same batch, so the count lands only if the delete does.
- */
-export function countBeforeDelete(batch: ReturnType<typeof writeBatch>, uid: string, task: Task): void {
-  if (!task.done || task.kind === 'keepsake' || task.countedOn) { return; }
-  // KAN-644: the server no longer checks the date, so one that can't be read is skipped.
-  if (typeof task.completedAt?.toDate !== 'function') { return; }
-  const date = localDateISO(task.completedAt.toDate());
-  batch.set(brushDayRef(uid, date), { date, count: increment(1) }, { merge: true });
-}
-
-/**
- * KAN-644: the count is saved apart from the brush, so a refused count can't
- * undo it. `countedOn` goes with the increment: it is there only if the count is.
- */
-function saveDayCount(
-  uid: string,
-  tRef: ReturnType<typeof taskRef>,
-  change: NonNullable<ReturnType<typeof dayCountChange>>,
-): void {
-  const batch = writeBatch(getFirestore());
-  batch.update(tRef, change.patch);
-  batch.set(brushDayRef(uid, change.date), { date: change.date, count: increment(change.by) }, { merge: true });
-  batch.commit().catch(error => reportHandledError('[tasks] day count sync failed', error));
 }
 
 /**
@@ -402,12 +358,6 @@ export interface TaskWrite {
  * other case (`done: false`, or `done: true` with no matching place), so a
  * later re-completion without a place can never resurrect stale metadata.
  *
- * KAN-580: offline first. The task is read from the phone's copy, which holds
- * every change not yet sent, and nothing waits for the server. `synced` is the
- * server's answer to the task save alone; the day count (KAN-604,
- * `/users/{uid}/brushDays/{date}`) and `countedOn` are saved together, apart
- * from it (KAN-644).
- *
  * `completedPlace` is a guess (the Nearby place at brush time), so nothing is
  * learned from it (KAN-627).
  */
@@ -421,24 +371,8 @@ export async function setTaskDone(
 ): Promise<TaskWrite> {
   const tRef = taskRef(uid, taskId);
   const taskPatch = buildTaskDonePatch(done, completedPlace, completedTripId, facts);
-  // Taken with `completedAt`, before the read: the read can cross midnight.
-  const brushedOn = todayISO();
-
-  let task: Task | undefined;
-  try {
-    task = (await getDocFromCache(tRef)).data() as Task | undefined;
-  } catch {
-    // Not on the phone: write the task without moving any count.
-    task = undefined;
-  }
-  const dayCount = dayCountChange(done, task, brushedOn);
-
-  // The server must never hold a brushed task that is not yet marked counted,
-  // or the tidy would count it too: a brush sends its count first, an undo last.
-  if (dayCount && done) { saveDayCount(uid, tRef, dayCount); }
   const synced = updateDoc(tRef, taskPatch);
   synced.catch(syncFailed('brush'));
-  if (dayCount && !done) { saveDayCount(uid, tRef, dayCount); }
 
   markTasksDirty();
   return { synced };

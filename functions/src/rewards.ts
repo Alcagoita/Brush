@@ -6,6 +6,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { ACHIEVEMENT_DEFS, type AchievementType } from './achievementDefs';
 import { ENFORCE_APP_CHECK } from './appCheck';
 import { countBrush, countingFor } from './challenges';
+import { syncBrushDay } from './brushDays';
 
 interface AchievementEntry {
   earnedAt: FieldValue | admin.firestore.Timestamp | null;
@@ -322,9 +323,14 @@ export const onTaskBrushedRewards = onDocumentWritten(
   // or an undo and a new brush, from counting a task twice.
   { document: 'users/{uid}/tasks/{taskId}', retry: true, maxInstances: 10 },
   async (event) => {
-    const brush = brushToCount(event.data?.before.data(), event.data?.after.data());
+    const before = event.data?.before.data();
+    const after = event.data?.after.data();
+    const { uid, taskId } = event.params;
+    // Day totals follow undos and re-brushes even when rewards are already claimed.
+    await syncBrushDay(admin.firestore(), uid, taskId, before, after);
+    const brush = brushToCount(before, after);
     if (!brush) { return; }
-    await runTaskCompletionRewards(event.params.uid, event.params.taskId, brush.deleted);
+    await runTaskCompletionRewards(uid, taskId, brush.deleted);
   },
 );
 

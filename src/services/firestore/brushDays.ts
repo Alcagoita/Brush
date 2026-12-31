@@ -6,14 +6,13 @@
  */
 
 import {
-  getFirestore, getDocsFromServer, runTransaction, query, where, increment,
+  getFirestore, getDocsFromServer, runTransaction, query, where,
 } from '@react-native-firebase/firestore';
 import type { Outing, Task, Trip } from '../../types';
-import { tasksRef, taskRef, tripsRef, outingsRef, brushDayRef } from './refs';
+import { tasksRef, taskRef, tripsRef, outingsRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { dayState } from '../dayLive';
 import { addLocalDays, localDateISO, todayISO } from '../../utils/date';
-import { reportHandledError } from '../crashlytics';
 
 /** Tasks re-read and removed in one transaction. */
 const REMOVE_CHUNK = 20;
@@ -32,27 +31,19 @@ interface Kept {
   since: string;
 }
 
-/** What is still to do about a brushed task, or null when nothing is. */
-function plan(task: Task, kept: Kept): { remove: boolean; countOn?: string } | null {
+function shouldRemove(task: Task, kept: Kept): boolean {
   // A keepsake was never brushed; it lives and goes with its day.
-  if (!task.done || task.kind === 'keepsake') { return null; }
+  if (!task.done || task.kind === 'keepsake') { return false; }
   // KAN-644: the server no longer checks the date. A task whose date can't be
   // read is left as it is, and stops nothing else.
-  if (task.completedAt && typeof task.completedAt.toDate !== 'function') { return null; }
+  if (task.completedAt && typeof task.completedAt.toDate !== 'function') { return false; }
   const brushedOn = task.completedAt ? localDateISO(task.completedAt.toDate()) : undefined;
-  const countOn = task.countedOn ? undefined : brushedOn;
   const needed = (!!task.tripId && kept.trips.has(task.tripId)) || (!!task.outingId && kept.days.has(task.outingId));
-  const remove = !needed && (!brushedOn || brushedOn < kept.since);
-  return remove || countOn ? { remove, countOn } : null;
+  return !needed && (!brushedOn || brushedOn < kept.since);
 }
 
-/**
- * Counts older brushed tasks that were never counted and removes those
- * nothing needs. Reads from the server only: deciding
- * what to remove from a partial local copy could remove what a trip still
- * holds. Each task is read again inside the transaction that counts or removes
- * it, so two phones never count it twice. Safe to run again.
- */
+/** Only a server read can tell which trips and days still need their tasks.
+ * Recheck each task in the transaction in case another phone undid the brush. */
 export async function tidyBrushedTasks(uid: string, today: string = todayISO()): Promise<void> {
   const done = mapSnapshotDocs<Task>(
     await getDocsFromServer(query(tasksRef(uid), where('done', '==', true))),
@@ -71,34 +62,17 @@ export async function tidyBrushedTasks(uid: string, today: string = todayISO()):
   };
 
   const db = getFirestore();
-  /** One transaction over `ids`, doing only what `remove` asks for. */
-  const tidy = (ids: string[], remove: boolean) => runTransaction(db, async tx => {
-    const fresh: { id: string; task: Task | undefined }[] = [];
-    for (const id of ids) {
-      fresh.push({ id, task: (await tx.get(taskRef(uid, id))).data() as Task | undefined });
-    }
-    const counts = new Map<string, number>();
-    for (const { id, task } of fresh) {
-      const todo = task && plan(task, kept);
-      if (!todo || todo.remove !== remove) { continue; }
-      if (remove) {
-        tx.delete(taskRef(uid, id));
-      } else {
-        tx.update(taskRef(uid, id), { countedOn: todo.countOn });
-      }
-      if (todo.countOn) { counts.set(todo.countOn, (counts.get(todo.countOn) ?? 0) + 1); }
-    }
-    counts.forEach((by, date) => tx.set(brushDayRef(uid, date), { date, count: increment(by) }, { merge: true }));
-  });
-
-  const todo = done.map(task => ({ id: task.id, plan: plan(task, kept) }));
-  const remove = todo.filter(t => t.plan?.remove).map(t => t.id);
+  const remove = done.filter(task => shouldRemove(task, kept)).map(task => task.id);
   for (let i = 0; i < remove.length; i += REMOVE_CHUNK) {
-    await tidy(remove.slice(i, i + REMOVE_CHUNK), true);
-  }
-
-  // One each: an old task the rules refuse must not stop the rest.
-  for (const { id } of todo.filter(t => t.plan && !t.plan.remove)) {
-    await tidy([id], false).catch(err => reportHandledError('[brushDays] task not counted', err));
+    const ids = remove.slice(i, i + REMOVE_CHUNK);
+    await runTransaction(db, async tx => {
+      const refs = [];
+      for (const id of ids) {
+        const ref = taskRef(uid, id);
+        const task = (await tx.get(ref)).data() as Task | undefined;
+        if (task && shouldRemove(task, kept)) { refs.push(ref); }
+      }
+      for (const ref of refs) { tx.delete(ref); }
+    });
   }
 }

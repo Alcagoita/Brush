@@ -9,7 +9,6 @@ import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
-import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.Source
 import java.util.Date
 import java.util.concurrent.TimeUnit
@@ -62,11 +61,7 @@ class WearMessageListenerService : WearableListenerService() {
         }
     }
 
-    /**
-     * The same as an undo on the phone (`setTaskDone(..., false)`), the day's count included.
-     * An undo made on the phone and still waiting to be sent goes first, and the phone's copy is
-     * brought up to date after, so the two never both take the task off the day's count.
-     */
+    // Let pending phone writes reach Firestore before checking which brush to undo.
     private fun takeBack(brush: WatchBrush): Task<Boolean> {
         val db = FirebaseFirestore.getInstance()
         val user = userOf(brush.uid)
@@ -74,15 +69,12 @@ class WearMessageListenerService : WearableListenerService() {
         // Offline this runs out, and the watch tries again.
         return Tasks.withTimeout(db.waitForPendingWrites(), 20, TimeUnit.SECONDS).onSuccessTask { db.runTransaction { tx ->
             val task = tx.get(ref).data ?: return@runTransaction false
-            val patch = mutableMapOf<String, Any>("lastWatchBrushAt" to brush.receiptAfterUndo(task))
+            val patch = mutableMapOf<String, Any?>("lastWatchBrushAt" to brush.receiptAfterUndo(task))
             if (brush.shouldUndo(task, (task["completedAt"] as? Timestamp)?.toDate()?.time)) {
                 patch["done"] = false
+                patch["completedDay"] = null
+                patch["completedDayAtMs"] = FieldValue.delete()
                 for (key in COMPLETED + BRUSH_FACTS) patch[key] = FieldValue.delete()
-                (task["countedOn"] as? String)?.let { day ->
-                    patch["countedOn"] = FieldValue.delete()
-                    tx.set(user.collection("brushDays").document(day),
-                        mapOf("date" to day, "count" to FieldValue.increment(-1L)), SetOptions.merge())
-                }
             }
             tx.update(ref, patch)
             true
@@ -110,16 +102,13 @@ class WearMessageListenerService : WearableListenerService() {
                 "done" to true,
                 "completedAt" to Timestamp(Date(brush.at)),
                 "completedHour" to brush.hour,
+                "completedDay" to brush.day,
+                "completedDayAtMs" to brush.at,
                 "lastWatchBrushAt" to brush.at,
             )
             // A watch brush carries no location or trip facts.
             for (key in BRUSH_FACTS) {
                 patch[key] = FieldValue.delete()
-            }
-            if (task["countedOn"] == null) {
-                patch["countedOn"] = brush.day
-                tx.set(user.collection("brushDays").document(brush.day),
-                    mapOf("date" to brush.day, "count" to FieldValue.increment(1L)), SetOptions.merge())
             }
             tx.update(ref, patch)
             true

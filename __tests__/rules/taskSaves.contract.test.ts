@@ -302,22 +302,24 @@ const LEGACY: Record<string, Data> = {
     });
   });
 
-  describe.each(['doubleValue', 'integerValue'] as const)('brush and undo, count sent as %s', incrementAs => {
-    it('brushes and undoes a task', async () => {
-      await stored(path('t'), task());
-      await setTaskDone(UID, 't', true, place, 'trip1');
-      mockPhone.set(path('t'), task({ done: true, countedOn: '2026-12-23', completedPlaceId: 'p1' }));
-      await setTaskDone(UID, 't', false);
+  it('saves the local day on the task and clears it on undo without a count batch', async () => {
+    await stored(path('t'), task());
+    await setTaskDone(UID, 't', true, place, 'trip1');
+    expect(mockCommits).toHaveLength(1);
+    expect(await refused()).toEqual([]);
+    expect((await read(path('t'))).completedDay).toEqual({ stringValue: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
 
-      expect(await refused(incrementAs)).toEqual([]);
-    });
+    await setTaskDone(UID, 't', false);
+    expect(mockCommits).toHaveLength(1);
+    expect(await refused()).toEqual([]);
+    expect((await read(path('t'))).completedDay).toEqual({ nullValue: null });
+  });
 
-    it('undoes when the day has no count yet', async () => {
-      await stored(path('t'), task({ done: true, completedAt: Timestamp.now(), countedOn: '2026-12-01' }));
-      await setTaskDone(UID, 't', false);
-
-      expect(await refused(incrementAs)).toEqual([]);
-    });
+  it('undoes a legacy task without changing its countedOn marker', async () => {
+    await stored(path('t'), task({ done: true, completedAt: Timestamp.now(), countedOn: '2026-12-01' }));
+    await setTaskDone(UID, 't', false);
+    expect(await refused()).toEqual([]);
+    expect((await read(path('t'))).countedOn).toEqual({ stringValue: '2026-12-01' });
   });
 
   it.each(Object.keys(LEGACY))('never blocks a stored task with %s', async name => {
@@ -331,12 +333,12 @@ const LEGACY: Record<string, Data> = {
     expect(await refused()).toEqual([]);
   });
 
-  // The count and `countedOn` share a batch: with the task gone, neither lands.
+  // A deleted task refuses just one write. There is no separate count batch.
   it('leaves no count behind when the brushed task was deleted elsewhere', async () => {
     mockPhone.set(path('gone'), task());
     await setTaskDone(UID, 'gone', true);
 
-    expect(await refused()).toHaveLength(2);
+    expect(await refused()).toHaveLength(1);
     expect(await read(`users/${UID}/brushDays/${new Date().toLocaleDateString('en-CA')}`)).toBeUndefined();
   });
 
@@ -414,6 +416,14 @@ const LEGACY: Record<string, Data> = {
     expect(await commit([{ op: 'delete', path: prefs }])).toBe(403);
   });
 
+  it('keeps the server day claim private even from the owner', async () => {
+    const claim = `users/${UID}/brushDayClaims/t`;
+    await stored(claim, { date: '2026-12-23' });
+    expect(await call('GET', `/v1/${ROOT}/${claim}`, null, tokenFor(UID))).toBe(403);
+    expect(await commit([{ op: 'set', path: claim, data: { date: null } }])).toBe(403);
+    expect(await commit([{ op: 'delete', path: claim }])).toBe(403);
+  });
+
   // Phones update when they like, so what 0.24.0 sends must keep working.
   describe('saves from the released app (0.24.0) and the watch', () => {
     const day = `users/${UID}/brushDays/2026-12-23`;
@@ -421,18 +431,18 @@ const LEGACY: Record<string, Data> = {
     const visits = `users/${UID}/learnedPlaceCounts/p1`;
     const placeFields = (value: unknown) => ({ completedPlaceId: value, completedPlaceName: value, completedPoiType: value, completedTripId: { remove: true } });
 
-    it('brush and undo, each with its counts in one batch', async () => {
+    it.each(['doubleValue', 'integerValue'] as const)('brush and undo with %s counts in one batch', async incrementAs => {
       await stored(path('t'), task());
       const brush = await commit([
         { op: 'update', path: path('t'), data: { done: true, completedAt: Timestamp.now(), countedOn: '2026-12-23', completedPlaceId: 'p1', completedPlaceName: 'A place', completedPoiType: 'a_new_type', completedTripId: { remove: true } } },
         count(1),
         { op: 'set', path: visits, data: { placeId: 'p1', name: 'A place', poiType: 'a_new_type', visitCount: 1 } },
-      ]);
+      ], incrementAs);
       const undo = await commit([
         { op: 'update', path: path('t'), data: { done: false, completedAt: null, countedOn: { remove: true }, ...placeFields({ remove: true }) } },
         count(-1),
         { op: 'delete', path: visits },
-      ]);
+      ], incrementAs);
       expect([brush, undo]).toEqual([200, 200]);
     });
 
