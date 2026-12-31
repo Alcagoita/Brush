@@ -1747,6 +1747,9 @@ const en = {
     first:         'Write one thing',
     next:          'Anything else?',
     removeA11y:    (thing: string) => `Remove: ${thing}`,
+    /** KAN-712: where a thing just taken out was. */
+    putBack:       'Put it back',
+    putBackA11y:   (thing: string) => `Put it back: ${thing}`,
     backA11y:      'Back',
     /** Under a title: the first things to get, and how many more. */
     things: (named: string[], more: number) =>
@@ -1754,8 +1757,8 @@ const en = {
     kept: (named: string[], more: number) =>
       `I kept ${listed(more > 0 ? [...named, `${countWord(more, 'en').toLowerCase()} more`] : named, 'and')} for next time.`,
     noNeed: 'No need',
-    /** KAN-711: a list shared with a friend, and no answer from the server. */
-    needsConnection: 'I need a connection to change a shared list.',
+    /** KAN-711: a list shared with a friend, and no internet. */
+    needsConnection: 'I need a connection to add or remove things on a shared list.',
     sharedFull: `A shared list holds up to ${SHARED_LIST_MAX} things.`,
   },
 
@@ -3368,13 +3371,15 @@ const ptPT: typeof en = {
     first:         'Escreve uma coisa',
     next:          'Mais alguma coisa?',
     removeA11y:    (thing: string) => `Tirar: ${thing}`,
+    putBack:       'Voltar a pôr',
+    putBackA11y:   (thing: string) => `Voltar a pôr: ${thing}`,
     backA11y:      'Voltar',
     things: (named: string[], more: number) =>
       named.join(', ') + (more > 0 ? ` e mais ${countWord(more, 'pt-PT').toLowerCase()} ${more === 1 ? 'coisa' : 'coisas'}` : ''),
     kept: (named: string[], more: number) =>
       `Guardei para a próxima: ${listed(more > 0 ? [...named, `mais ${countWord(more, 'pt-PT').toLowerCase()} ${more === 1 ? 'coisa' : 'coisas'}`] : named, 'e')}.`,
     noNeed: 'Não é preciso',
-    needsConnection: 'Para alterar uma lista partilhada, é preciso internet.',
+    needsConnection: 'Para acrescentar ou tirar coisas de uma lista partilhada, é preciso internet.',
     sharedFull: `Numa lista partilhada cabem até ${SHARED_LIST_MAX} coisas.`,
   },
 

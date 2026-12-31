@@ -12,6 +12,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import financialServiceKinds from '../../src/constants/financialServiceKindDictionary.json';
 import restaurantFoods from '../../src/constants/restaurantFoodDictionary.json';
 import storeSubtypes from '../../src/constants/storeSubtypeDictionary.json';
+import { SHARED_LIST_MAX } from '../../src/utils/sharedList';
 
 type Data = Record<string, unknown>;
 
@@ -26,7 +27,7 @@ const GROUPS = [['title'], ['description'], PLACE];
 const FIELDS = [...GROUPS.flat(), 'list'];
 
 const LINE_MAX = 200;
-/** What is still read of a list that got past that before it was shared. */
+/** What is read of a list at all. */
 const LINES_MAX = 500;
 /** Characters in one list. Up to three are kept in one share, which has room for 1 MiB. */
 const LIST_MAX = 50_000;
@@ -57,16 +58,23 @@ const isId = (id: unknown): id is string => typeof id === 'string' && /^[A-Za-z0
 
 export const sizeOf = ({ list = {} }: Content) => Object.keys(list).length;
 
-export const fits = ({ list = {} }: Content) => Object.keys(list).length <= LINES_MAX
-  && Object.values(list).reduce((sum, line) => sum + line.text.length, 0) <= LIST_MAX;
+/** What may cross: the app stops at 20, and two people who fill their copies at the same time end on 40 at most. */
+export const fits = (content: Content) => sizeOf(content) <= 2 * SHARED_LIST_MAX;
 
-/** One painted on a phone after another took it out has no words left, and is no line. */
-function linesOf(list: unknown, otherwise: Lines): Lines {
+/** The two markets share one list, as in the app (listPlace). */
+const shelfOf = (poi: unknown) => (poi === 'mini_market' ? 'supermarket' : poi);
+
+/** Written for a place the task had left by the time it got here. */
+const isStray = (line: unknown, poi: unknown) => isMap(line) && line.for != null && line.for !== shelfOf(poi);
+export const hasStrays = ({ list, poi }: Data) => isMap(list) && Object.values(list).some(line => isStray(line, poi));
+
+/** One painted or corrected on a phone after another took it out is no longer whole, and is no line. */
+function linesOf({ list, poi }: Data, otherwise: Lines): Lines {
   if (list == null) { return {}; }
   if (!isMap(list) || Object.keys(list).length > LINES_MAX) { return otherwise; }
   const lines: Lines = {};
   for (const [id, line] of Object.entries(list)) {
-    if (!isId(id) || line == null || (isMap(line) && (line.text == null || line.text === ''))) { continue; }
+    if (!isId(id) || line == null || (isMap(line) && (line.text == null || line.text === '' || line.at == null)) || isStray(line, poi)) { continue; }
     if (!isMap(line) || !isText(LINE_MAX)(line.text)) {
       if (otherwise[id]) { lines[id] = otherwise[id]; }
       continue;
@@ -77,7 +85,7 @@ function linesOf(list: unknown, otherwise: Lines): Lines {
       ...(line.painted === undefined ? {} : { painted: line.painted === true, paintedAt: number(line.paintedAt) }),
     };
   }
-  return fits({ list: lines }) ? lines : otherwise;
+  return Object.values(lines).reduce((sum, line) => sum + line.text.length, 0) <= LIST_MAX ? lines : otherwise;
 }
 
 const pick = (from: Data, fields: string[]): Data =>
@@ -91,7 +99,7 @@ export function contentOf(task: Data, otherwise: Content = {}): Content {
     const held = pick(task, group);
     return pick(Object.keys(held).every(key => IS_VALID[key](held[key])) ? held : otherwise, group);
   });
-  return withList(Object.assign({}, ...rest), linesOf(task.list, otherwise.list ?? {}));
+  return withList(Object.assign({}, ...rest), linesOf(task, otherwise.list ?? {}));
 }
 
 export const sameContent = (a: Data, b: Data) => isDeepStrictEqual(contentOf(a), contentOf(b));
@@ -109,13 +117,17 @@ function paintOf(lines: (Line | undefined)[], now: number): Pick<Line, 'painted'
 /**
  * One content from two copies. `aNewer` settles what both changed; paint has its
  * own times. A line one of them took out is out, whatever the other painted on it.
+ * Another kind of place has a list of its own: what the other added to the old one meanwhile goes with it.
  */
 export function merge(synced: Content, a: Content, b: Content, aNewer: boolean, now: number): Content {
   const settle = <T>(was: T | undefined, one: T, other: T): T =>
     (isDeepStrictEqual(one, was) ? other : isDeepStrictEqual(other, was) || aNewer ? one : other);
 
   const rest = Object.assign({}, ...GROUPS.map(group => settle(pick(synced, group), pick(a, group), pick(b, group))));
-  const [was, one, other] = [synced.list ?? {}, a.list ?? {}, b.list ?? {}];
+  const was = synced.list ?? {};
+  const moved = shelfOf(rest.poi) !== shelfOf(synced.poi);
+  const [one, other] = [a, b].map(({ list = {}, ...at }) => (moved && shelfOf(at.poi) !== shelfOf(rest.poi)
+    ? Object.fromEntries(Object.entries(list).filter(([id]) => was[id])) : list));
   const list: Lines = {};
   for (const id of new Set([...Object.keys(one), ...Object.keys(other)])) {
     const [s, x, y] = [was[id], one[id], other[id]];
@@ -132,7 +144,7 @@ export function merge(synced: Content, a: Content, b: Content, aNewer: boolean, 
 /** What to write on `task` so it has this content, or null when it already does. A value that did not cross stays its owner's. */
 export function patchTo(task: Data, content: Content): Data | null {
   const has = contentOf(task, content);
-  const changed = FIELDS.filter(key => !isDeepStrictEqual(has[key], content[key]));
+  const changed = FIELDS.filter(key => !isDeepStrictEqual(has[key], content[key]) || (key === 'list' && hasStrays(task)));
   if (changed.length === 0) { return null; }
   return Object.fromEntries(changed.map(key => [key, content[key] ?? FieldValue.delete()]));
 }
@@ -141,53 +153,4 @@ export function patchTo(task: Data, content: Content): Data | null {
 export function withContent(task: Data, content: Content): Data {
   if (sameContent(task, content)) { return task; }
   return { ...Object.fromEntries(Object.entries(task).filter(([key]) => !FIELDS.includes(key))), ...content };
-}
-
-// ─── A change to the list, as the app asks for it ─────────────────────────────
-
-export interface ListChange {
-  add: Lines;
-  /** New words, by line. */
-  edit: Record<string, string>;
-  remove: string[];
-  /** The same change sent again has the same id, and counts once. */
-  id?: string;
-  /** Another place: the list ends, and `add` is the one of the new place. */
-  place?: Data;
-}
-
-const isWords = (text: unknown): text is string => typeof text === 'string' && !!text.trim();
-const words = (text: string) => text.trim().slice(0, LINE_MAX);
-
-/** Null when it is not a change this app could have sent. */
-export function readChange(data: Data): ListChange | null {
-  const { add = {}, edit = {}, remove = [], place, changeId } = data;
-  if (!isMap(add) || !isMap(edit) || !Array.isArray(remove) || (place != null && !isMap(place)) || (changeId != null && !isId(changeId))) { return null; }
-  const changed = [...Object.keys(add), ...Object.keys(edit), ...remove];
-  if (changed.length > LINES_MAX || !changed.every(isId)) { return null; }
-  const added = Object.entries(add) as [string, Data | null][];
-  if (!added.every(([, line]) => isWords(line?.text)) || !Object.values(edit).every(isWords)) { return null; }
-  if (place != null && !PLACE.every(key => place[key] == null || IS_VALID[key](place[key]))) { return null; }
-  return {
-    add: Object.fromEntries(added.map(([id, line]) => [id, { text: words(line!.text as string), at: number(line!.at) }])),
-    edit: Object.fromEntries(Object.entries(edit as Record<string, string>).map(([id, text]) => [id, words(text)])),
-    remove,
-    ...(changeId != null ? { id: changeId } : {}),
-    ...(place != null ? { place: pick(place, PLACE) } : {}),
-  };
-}
-
-export function changed(content: Content, { add, edit, remove, place }: ListChange): Content {
-  const { list: held = {}, ...rest } = content;
-  // Already at that place: a first try got through, or the friend was quicker. What is there now belongs to it.
-  const isThere = place != null && place.poi === rest.poi;
-  // Sent twice, a line already there stays as it is.
-  const kept = Object.entries(place && !isThere ? {} : held)
-    .filter(([id]) => !remove.includes(id))
-    .map(([id, line]) => {
-      const text = edit[id] ?? (isThere ? add[id]?.text : undefined);
-      return [id, text ? { ...line, text } : line];
-    });
-  const where = place ?? pick(rest, PLACE);
-  return withList({ ...pick(rest, ['title', 'description']), ...where }, { ...add, ...Object.fromEntries(kept) });
 }

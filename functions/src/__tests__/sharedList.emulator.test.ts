@@ -21,6 +21,7 @@ import { onTaskChanged } from '../friendTasks';
 import { tellListAdded, type AlertAsk } from '../listAlerts';
 
 type Data = Record<string, any>;
+const GONE = admin.firestore.FieldValue.delete();
 const db = () => admin.firestore();
 const read = async (path: string) => (await db().doc(path).get()).data() as Data;
 const ids = async (path: string) => (await db().collection(path).get()).docs.map(d => d.id).sort();
@@ -50,7 +51,14 @@ async function after(doing: () => Promise<unknown>, reversed = false) {
 const phone = (uid: string, id: string, change: Data) => db().doc(`users/${uid}/tasks/${id}`).update(change);
 const paint = (uid: string, id: string, line: string, painted = true, at = Date.now()) =>
   phone(uid, id, { [`list.${line}.painted`]: painted, [`list.${line}.paintedAt`]: at });
-const ask = (uid: string, taskId: string, change: Data) => friends.changeList(db(), uid, { taskId, ...change });
+/** What the app writes on its own copy of the list, offline or not. */
+const change = (uid: string, id: string, { add = {}, edit = {}, remove = [], ...rest }: Data) => phone(uid, id, {
+  ...Object.fromEntries(Object.entries(add).map(([line, value]) => [`list.${line}`, value])),
+  ...Object.fromEntries(Object.entries(edit).map(([line, text]) => [`list.${line}.text`, text])),
+  ...Object.fromEntries(remove.map((line: string) => [`list.${line}`, GONE])),
+  ...rest,
+});
+const ask = (uid: string, id: string, what: Data) => after(() => change(uid, id, what));
 const words = (task: Data) => Object.entries(task.list ?? {}).sort()
   .map(([, l]: [string, any]) => `${l.painted ? '✓' : ''}${l.text}`);
 const changedNotice = (uid: string, id: string) => read(`pendingNotifications/${uid}/items/changed_${id}`);
@@ -103,16 +111,16 @@ async function share(taskId = 't1') {
   });
 
   it('a thing added by one is on both, and only the other phone is told which task', async () => {
-    await after(() => ask('ana', 't1', { add: { d: { text: 'Butter', at: 4 } } }));
+    await after(() => change('ana', 't1', { add: { d: { text: 'Butter', at: 4 } } }));
     expect((await both()).map(words)).toEqual([['✓Milk', 'Eggs', 'Rice', 'Butter'], ['✓Milk', 'Eggs', 'Rice', 'Butter']]);
     expect(await changedNotice('bob', copy)).toMatchObject({ type: 'friend_lists', silent: true, data: { taskId: copy } });
     expect(await changedNotice('ana', 't1')).toBeUndefined();
-    // The two writes were the server's own: each started a job, and neither wrote again.
+    // The phone's write and the server's: each started a job, and the second wrote nothing.
     expect(jobs).toBe(2);
   });
 
   it('the friend corrects and takes out, and both have it', async () => {
-    await after(() => ask('bob', copy, { edit: { b: 'Brown eggs' }, remove: ['c'] }));
+    await after(() => change('bob', copy, { edit: { b: 'Brown eggs' }, remove: ['c'] }));
     expect((await both()).map(words)).toEqual([['✓Milk', 'Brown eggs'], ['✓Milk', 'Brown eggs']]);
   });
 
@@ -130,7 +138,7 @@ async function share(taskId = 't1') {
   });
 
   it('one paints offline while the other adds bread and takes the eggs out', async () => {
-    await after(() => ask('ana', 't1', { add: { n: { text: 'Bread', at: 9 } }, remove: ['b'] }));
+    await after(() => change('ana', 't1', { add: { n: { text: 'Bread', at: 9 } }, remove: ['b'] }));
     // Bob's phone is back, with paint on both made before he knew.
     await after(async () => { await paint('bob', copy, 'b'); await paint('bob', copy, 'c'); });
     const [mine, theirs] = await both();
@@ -168,9 +176,9 @@ async function share(taskId = 't1') {
   });
 
   it('another kind of place ends the list on both, with the new one\'s things', async () => {
-    await after(() => ask('ana', 't1', { place: { poi: 'pharmacy' }, add: { p: { text: 'Plasters', at: 1 } } }));
+    await after(() => change('ana', 't1', { poi: 'pharmacy', list: { p: { text: 'Plasters', at: 1 } } }));
     for (const task of await both()) { expect([task.poi, words(task)]).toEqual(['pharmacy', ['Plasters']]); }
-    await after(() => ask('ana', 't1', { place: { poi: 'cafe' } }));
+    await after(() => change('ana', 't1', { poi: 'cafe', list: GONE }));
     for (const task of await both()) { expect(task.poi).toBe('cafe'); expect(task).not.toHaveProperty('list'); }
   });
 
@@ -229,7 +237,7 @@ async function share(taskId = 't1') {
         const [original, taken] = await both();
         expect([original.sharedWith?.state, taken.sharedFrom?.uid, original.done, taken.done]).toEqual(['accepted', 'ana', false, false]);
       }
-      await after(() => ask('ana', 't1', { add: { d: { text: 'Butter', at: 4 } } }));
+      await after(() => change('ana', 't1', { add: { d: { text: 'Butter', at: 4 } } }));
       expect((await both()).map(words)).toEqual([['✓Milk', 'Eggs', 'Rice', 'Butter'], ['✓Milk', 'Eggs', 'Rice', 'Butter']]);
     });
 
@@ -244,8 +252,6 @@ async function share(taskId = 't1') {
       await after(() => phone('bob', copy, { done: true }));
       await onTaskChanged('bob', copy, open, { ...open, title: 'Late' });
       expect(await ids('users/ana/tasks')).toEqual([]);
-      expect(await ask('bob', copy, { add: { d: { text: 'Butter', at: 4 } } })).toEqual({ gone: true });
-      expect(await ask('ana', 't1', { remove: ['a'] })).toEqual({ gone: true });
       expect((await read(`users/bob/tasks/${copy}`)).done).toBe(true);
     });
   });
@@ -253,7 +259,7 @@ async function share(taskId = 't1') {
   it('the friendship ends: nothing passes either way, and each changes their own', async () => {
     await friends.remove(db(), 'ana', { uid: 'bob' });
     await after(() => paint('bob', copy, 'b'));
-    await after(() => ask('ana', 't1', { add: { d: { text: 'Butter', at: 4 } } }));
+    await after(() => change('ana', 't1', { add: { d: { text: 'Butter', at: 4 } } }));
     expect((await both()).map(words)).toEqual([['✓Milk', 'Eggs', 'Rice', 'Butter'], ['✓Milk', '✓Eggs', 'Rice']]);
     expect(mockEnqueue).not.toHaveBeenCalled();
   });
@@ -273,29 +279,37 @@ async function share(taskId = 't1') {
     await ask('bob', 'fake', { add: { z: { text: 'Junk', at: 1 } } });
     expect(await read('users/ana/tasks/t1')).toMatchObject({ title: 'Go to the supermarket' });
     expect(words(await read('users/ana/tasks/t1'))).not.toContain('Junk');
-    await expect(ask('bob', copy, { remove: ['a/b'] })).rejects.toMatchObject({ code: 'invalid-argument' });
   });
 
-  describe('sent again after no answer', () => {
-    it('another place counts once: what the friend added since stays', async () => {
-      const move = { changeId: 'c1', place: { poi: 'bakery' }, add: { m: { text: 'Rolls', at: 1 } } };
-      await after(() => ask('ana', 't1', move));
-      await after(() => ask('bob', copy, { changeId: 'c2', add: { t: { text: 'Tea', at: 2 } } }));
-      await after(() => ask('ana', 't1', move));
-      expect((await both()).map(words)).toEqual([['Rolls', 'Tea'], ['Rolls', 'Tea']]);
-      // The friend moved it back meanwhile: the old change does not move it again.
-      await after(() => ask('bob', copy, { changeId: 'c3', place: { poi: 'supermarket' } }));
-      await after(() => ask('ana', 't1', move));
-      expect((await both()).map(task => task.poi)).toEqual(['supermarket', 'supermarket']);
+  it('one moves it to another place while the other adds to the old list: the old list ends on both', async () => {
+    await after(async () => {
+      await change('ana', 't1', { poi: 'bakery', list: { m: { text: 'Rolls', at: 1 } } });
+      await change('bob', copy, { add: { t: { text: 'Tea', at: 2 } } });
     });
+    expect((await both()).map(task => [task.poi, words(task)])).toEqual([['bakery', ['Rolls']], ['bakery', ['Rolls']]]);
+  });
 
-    it('a correction does not go over the friend\'s later one', async () => {
-      const edit = { changeId: 'c1', edit: { b: 'Six eggs' } };
-      await after(() => ask('ana', 't1', edit));
-      await after(() => ask('bob', copy, { changeId: 'c2', edit: { b: 'Brown eggs' } }));
-      await after(() => ask('ana', 't1', edit));
-      expect((await both()).map(words)).toEqual([['✓Milk', 'Brown eggs', 'Rice'], ['✓Milk', 'Brown eggs', 'Rice']]);
-    });
+  it('a late correction does not bring back what the friend took out', async () => {
+    await after(() => change('bob', copy, { remove: ['c'] }));
+    await after(() => change('ana', 't1', { edit: { c: 'Brown rice' } }));
+    expect(words((await both())[1])).toEqual(['✓Milk', 'Eggs']);
+    expect(words(await read(`users/bob/tasks/${copy}`))).not.toContain('Brown rice');
+  });
+
+  it('something written for a pharmacy after the friend moved the task: on neither list, and in no alert', async () => {
+    await after(() => change('ana', 't1', { poi: 'pharmacy', list: { p: { text: 'Plasters', at: 1 } } }));
+    await after(() => change('bob', copy, { poi: 'bakery', list: { r: { text: 'Rolls', at: 2 } } }));
+    mockEnqueue.mockClear();
+    await after(() => change('ana', 't1', { add: { m: { text: 'Cough medicine', at: 3, for: 'pharmacy' } } }));
+    expect((await both()).map(words)).toEqual([['Rolls'], ['Rolls']]);
+    expect(mockEnqueue).not.toHaveBeenCalled();
+    expect(JSON.stringify([await everyTask(), await read('shares/ana_t1')].map(all => (all instanceof Map ? [...all] : all)))).not.toContain('Cough');
+  });
+
+  it('shared before the copies were kept the same: the first thing taken out stays out', async () => {
+    await db().doc('shares/ana_t1').update({ synced: GONE });
+    await after(() => change('bob', copy, { remove: ['c'] }));
+    expect((await both()).map(words)).toEqual([['✓Milk', 'Eggs'], ['✓Milk', 'Eggs']]);
   });
 
   describe('up to 20 things (owner, 2026-12-31)', () => {
@@ -303,14 +317,17 @@ async function share(taskId = 't1') {
       Array.from({ length: to - from }, (_, i) => [`n${from + i}`, { text: `Thing ${from + i}`, at: 10 + from + i }]));
     const full = { code: 'failed-precondition', details: { listFull: true } };
 
-    it('takes the twentieth, painted ones counted, and not one more, on either side', async () => {
-      await after(() => ask('ana', 't1', { add: things(0, 17) }));
-      for (const [uid, id] of [['ana', 't1'], ['bob', copy]]) {
-        await expect(ask(uid, id, { add: things(17, 18) })).rejects.toMatchObject(full);
-      }
-      expect((await both()).map(task => words(task).length)).toEqual([20, 20]);
-      await after(() => ask('bob', copy, { add: things(17, 18), remove: ['c'] }));
-      expect((await both()).map(task => words(task).length)).toEqual([20, 20]);
+    it('both add at the same moment and go past it: nothing is lost', async () => {
+      await after(() => change('ana', 't1', { add: things(0, 16) }));
+      await after(async () => { await change('ana', 't1', { add: things(16, 17) }); await change('bob', copy, { add: things(17, 18) }); });
+      expect((await both()).map(task => words(task).length)).toEqual([21, 21]);
+    });
+
+    it('hundreds written past the app stay on that account, and the rest passes once they go', async () => {
+      await after(() => change('bob', copy, { add: things(0, 300) }));
+      expect(words((await both())[0])).toHaveLength(3);
+      await after(() => change('bob', copy, { list: { r: { text: 'Rolls', at: 1 } } }));
+      expect((await both()).map(words)).toEqual([['Rolls'], ['Rolls']]);
     });
 
     it('a longer one is not sent', async () => {
@@ -330,9 +347,8 @@ async function share(taskId = 't1') {
       await friends.answerTask(db(), 'bob', { uid: 'ana', taskId: 't6', accept: true });
       const id = (await ids('users/bob/tasks')).find(task => !had.includes(task))!;
       expect(words(await read(`users/bob/tasks/${id}`))).toHaveLength(23);
-      await after(() => ask('bob', id, { edit: { n1: 'Rolls' }, remove: ['n0'] }));
+      await after(() => change('bob', id, { edit: { n1: 'Rolls' }, remove: ['n0'] }));
       expect(words(await read('users/ana/tasks/t6'))).toHaveLength(22);
-      await expect(ask('bob', id, { add: things(30, 31) })).rejects.toMatchObject(full);
     });
   });
 
@@ -359,12 +375,6 @@ async function share(taskId = 't1') {
       const id = (await ids('users/bob/tasks')).find(task => !had.includes(task));
       expect((await read(`users/bob/tasks/${id}`)).title).toBe('Rolls');
     });
-  });
-
-  it('shared before the copies were kept the same: the first thing taken out stays out', async () => {
-    await db().doc('shares/ana_t1').update({ synced: admin.firestore.FieldValue.delete() });
-    await after(() => ask('ana', 't1', { changeId: 'c1', remove: ['c'] }));
-    expect((await both()).map(words)).toEqual([['✓Milk', 'Eggs'], ['✓Milk', 'Eggs']]);
   });
 
   it('shared before the copies were kept the same: they become so, and no line is lost', async () => {
@@ -405,6 +415,24 @@ async function share(taskId = 't1') {
       expect(await alert()).toEqual([expect.objectContaining({
         title: '@ana acrescentou algo à vossa lista', body: 'Butter, bread e mais duas coisas',
       })]);
+    });
+
+    it('something taken out and put back is on both again, with no alert (KAN-712)', async () => {
+      await after(() => change('ana', 't1', { remove: ['b'] }));
+      expect(words((await both())[1])).toEqual(['✓Milk', 'Rice']);
+      await after(() => change('ana', 't1', { add: { b: { text: 'Eggs', at: 2 } } }));
+      for (const task of await both()) { expect(words(task)).toEqual(['✓Milk', 'Eggs', 'Rice']); }
+      expect(mockEnqueue).not.toHaveBeenCalled();
+    });
+
+    it('both add at the same moment: each is told of the other\'s', async () => {
+      await after(async () => {
+        await change('ana', 't1', { add: { d: { text: 'Butter', at: 4 } } });
+        await change('bob', copy, { add: { e: { text: 'Bread', at: 5 } } });
+      });
+      for (const [asked] of mockEnqueue.mock.calls) { await tellListAdded(asked as AlertAsk, db()); }
+      expect((await alert()).map(a => a.body)).toEqual(['Butter']);
+      expect((await alert('ana')).map(a => a.body)).toEqual(['Bread']);
     });
 
     it('works the other way too', async () => {
@@ -473,7 +501,7 @@ async function share(taskId = 't1') {
     it('a timer that can\'t be set does not undo the thing', async () => {
       const log = jest.spyOn(console, 'error').mockImplementation(() => {});
       mockEnqueue.mockRejectedValueOnce(new Error('down'));
-      expect(await add('d', 'Butter', 4)).toEqual({});
+      await add('d', 'Butter', 4);
       expect(words((await both())[1])).toContain('Butter');
       expect(log).toHaveBeenCalled();
       log.mockRestore();

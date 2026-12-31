@@ -1,19 +1,15 @@
 /**
  * sharedTasks.ts — KAN-711: a task shared with a friend is one task, in two
- * copies the server keeps the same. Paint, title, place and notes are saved on
- * the phone as always and passed on later; the things on the list change on the
- * server, so they need a connection.
+ * copies the server keeps the same. Every change is saved on the phone at once
+ * and passed on in the background. The things on the list can't be changed
+ * without internet; painting them can.
  */
-import { COPY } from '../constants/copy';
-import type { ListLine, Task } from '../types';
-import { NeedsConnectionError } from './connection';
+import type { Task } from '../types';
 import { reportHandledError } from './crashlytics';
 import { getSavedTask, getTaskFromServer } from './firestore/tasks';
-import { change as askServer, friendsErrorMessage, isListFull } from './friends';
 import { markTasksDirty, tellListsChanged } from './taskMutationSignal';
-import { listLines, newLines, withWords } from './taskList';
+import { listLines } from './taskList';
 import { SHARED_LIST_MAX } from '../utils/sharedList';
-import { isUpdateNeeded } from '../utils/updateNeeded';
 
 /** Both copies follow each other: from the friend's yes until one of them ends it. */
 export const isShared = (task: Pick<Task, 'sharedWith' | 'sharedFrom'>): boolean =>
@@ -55,67 +51,6 @@ export async function readSharedTask(uid: string, taskId: string, read = getTask
     markTasksDirty();
     reportHandledError('[sharedTasks] reading a changed task failed', err);
   }
-}
-
-// ─── Changing the list ────────────────────────────────────────────────────────
-
-/** No answer after this long is no connection: a shop's Wi-Fi can lead nowhere. */
-const ANSWER_MS = 5_000;
-
-export interface SharedListChange {
-  add?: Record<string, ListLine>;
-  /** New words, by line. */
-  edit?: Record<string, string>;
-  remove?: string[];
-  /** Another place: the list ends for both, and `add` is the new one's. */
-  place?: Record<string, string>;
-}
-
-/** It was brushed or taken back before the change got there: nothing was saved. */
-export class TaskGoneError extends Error {
-  constructor() { super('The shared task is gone.'); }
-}
-
-/** An id for one change, kept when it is sent again: the server then knows it has it. */
-export const newChangeId = () => Object.keys(newLines(['change']))[0];
-
-/** What the form changed, or null when the list is as it was. */
-export function listChangeBetween(before: Task['list'], after: Record<string, ListLine>, place?: Record<string, string>): SharedListChange | null {
-  const had = withWords(before);
-  if (place) { return Object.keys(had).length + Object.keys(after).length > 0 ? { place, add: after } : null; }
-  const add = Object.fromEntries(Object.entries(after).filter(([id]) => !had[id]));
-  const edit = Object.fromEntries(Object.entries(after)
-    .filter(([id, line]) => had[id] && had[id].text !== line.text).map(([id, line]) => [id, line.text]));
-  const remove = Object.keys(had).filter(id => !after[id]);
-  return Object.keys(add).length + Object.keys(edit).length + remove.length > 0 ? { add, edit, remove } : null;
-}
-
-/**
- * Settles once the server has it on both sides, and throws when it did not answer
- * in time, or the task is gone. A late answer still reaches the screens, and a
- * change sent again with its `changeId` is not made twice.
- */
-export async function changeSharedList(uid: string, taskId: string, change: SharedListChange, changeId: string): Promise<void> {
-  const sent = askServer<{ gone?: true }>('changeList', { taskId, changeId, ...change }, () => {}).then(async ({ gone }) => {
-    await readSharedTask(uid, taskId);
-    if (gone) { throw new TaskGoneError(); }
-  });
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new NeedsConnectionError()), ANSWER_MS);
-  });
-  try {
-    await Promise.race([sent, limit]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/** The line to show when a change did not reach the server. */
-export function sharedListProblem(err: unknown): string {
-  // Any other failure is a server that did not answer: phones call that "internal".
-  const isRefusal = isUpdateNeeded(err) || isListFull(err) || /resource-exhausted/.test(String((err as { code?: unknown } | null)?.code));
-  return isRefusal ? friendsErrorMessage(err) : COPY.taskList.needsConnection;
 }
 
 // ─── The list on screen ───────────────────────────────────────────────────────

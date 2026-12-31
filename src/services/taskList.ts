@@ -30,9 +30,9 @@ export interface Line extends ListLine { id: string }
 
 export const byWritten = (a: Line, b: Line) => a.at - b.at || a.id.localeCompare(b.id);
 
-/** A line painted here after another phone took it out has no words left, and is no line. */
+/** A line painted or corrected here after another phone took it out is no longer whole, and is no line. */
 export const withWords = (list: Task['list']): Record<string, ListLine> =>
-  Object.fromEntries(Object.entries(list ?? {}).filter(([, line]) => line.text));
+  Object.fromEntries(Object.entries(list ?? {}).filter(([, line]) => line.text && line.at != null));
 
 /** Every line, in the order it was written. */
 export function listLines(task: Pick<Task, 'list'>): Line[] {

@@ -7,6 +7,7 @@
 import { deleteField, updateDoc } from '@react-native-firebase/firestore';
 import type { ListLine } from '../../types';
 import { reportHandledError } from '../crashlytics';
+import { listPlace } from '../taskList';
 import { markTasksDirty } from '../taskMutationSignal';
 import { taskRef } from './refs';
 
@@ -17,12 +18,13 @@ function syncFailed(what: string): (error: unknown) => void {
   };
 }
 
-const byPath = (lines: Record<string, ListLine>) =>
-  Object.fromEntries(Object.entries(lines).map(([id, line]) => [`list.${id}`, line]));
+/** `poi`: the task's, as this phone had it when they were written. */
+const byPath = (lines: Record<string, ListLine>, poi: string | undefined) =>
+  Object.fromEntries(Object.entries(lines).map(([id, line]) => [`list.${id}`, { ...line, ...(poi ? { for: listPlace(poi) } : {}) }]));
 
-export function addListLines(uid: string, taskId: string, lines: Record<string, ListLine>): void {
+export function addListLines(uid: string, taskId: string, lines: Record<string, ListLine>, poi: string | undefined): void {
   if (Object.keys(lines).length === 0) { return; }
-  updateDoc(taskRef(uid, taskId), byPath(lines)).catch(syncFailed('new lines'));
+  updateDoc(taskRef(uid, taskId), byPath(lines, poi)).catch(syncFailed('new lines'));
   markTasksDirty();
 }
 
@@ -34,14 +36,11 @@ export function setLinePainted(uid: string, taskId: string, lineId: string, pain
 }
 
 /** What the full form changed: only the lines that differ, so painting elsewhere stays. */
-export function editListLines(uid: string, taskId: string, before: Record<string, ListLine>, after: Record<string, ListLine>): void {
-  const changes: Record<string, unknown> = {};
+export function editListLines(uid: string, taskId: string, before: Record<string, ListLine>, after: Record<string, ListLine>, poi: string | undefined): void {
+  const changes: Record<string, unknown> = byPath(Object.fromEntries(Object.entries(after).filter(([id]) => !before[id])), poi);
   for (const [id, line] of Object.entries(after)) {
-    if (!before[id]) { changes[`list.${id}`] = line; } else if (before[id].text !== line.text) { 
-      changes[`list.${id}.text`] = line.text;
-      // Taken out on another phone meanwhile, the line comes back whole.
-      changes[`list.${id}.at`] = before[id].at;
-    }
+    // Only the words: taken out on another phone meanwhile, it stays out.
+    if (before[id] && before[id].text !== line.text) { changes[`list.${id}.text`] = line.text; }
   }
   for (const id of Object.keys(before)) { if (!after[id]) { changes[`list.${id}`] = deleteField(); } }
   if (Object.keys(changes).length === 0) { return; }

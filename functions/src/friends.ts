@@ -15,12 +15,12 @@ import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import * as challenges from './challenges';
 import { noticeRef, prepareNotice, preparePharmacySent } from './friendNotices';
-import { arrivedNoticeId, changeBoth, listFull, planUnlink, shareRef, taskRef, taskRequestRef, type Share } from './friendTasks';
+import { arrivedNoticeId, planUnlink, shareRef, taskRef, taskRequestRef, type Share } from './friendTasks';
 import { enforceUserRateLimit } from './rateLimit';
 import { NOT_FOR_FRIENDS } from './achievementDefs';
 import { awardOnce } from './rewards';
 import { ENFORCE_APP_CHECK } from './appCheck';
-import { contentOf, readChange, sizeOf } from './sharedContent';
+import { contentOf, sizeOf } from './sharedContent';
 import { isTooOld } from '../../src/utils/appVersion';
 import { SHARED_LIST_MAX } from '../../src/utils/sharedList';
 import minimumVersions from '../../src/constants/minimumVersions.json';
@@ -49,7 +49,6 @@ const LIMITS = {
   setPicture:   { max: 20, windowMs: DAY },
   answerInvite: { max: 60, windowMs: 60_000 },
   answerTask:   { max: 60, windowMs: 60_000 },
-  changeList:   { max: 60, windowMs: 60_000 },
   remove:       { max: 60, windowMs: 60_000 },
   challenge:       { max: 20, windowMs: DAY },
   answerChallenge: { max: 60, windowMs: 60_000 },
@@ -78,6 +77,9 @@ const friendRef = (db: Firestore, uid: string, friend: string) => db.doc(`users/
 const blockRef = (db: Firestore, uid: string, blocked: string) => db.doc(`users/${uid}/blocks/${blocked}`);
 const inviteRef = (db: Firestore, to: string, from: string) => db.doc(`users/${to}/requests/invite_${from}`);
 const inviteNoticeId = (from: string) => `invite_${from}`;
+
+/** The app knows this answer by its detail, and says how many a shared list holds. */
+const listFull = () => new HttpsError('failed-precondition', 'list_full', { listFull: true });
 
 const nobody = () => new HttpsError('not-found', 'nobody');
 
@@ -403,13 +405,6 @@ export async function answerTask(db: Firestore, uid: string, data: Data) {
   });
 }
 
-/** KAN-711: things added, corrected or taken out of a shared list. `gone`: it was brushed or taken back meanwhile. */
-export async function changeList(db: Firestore, uid: string, data: Data) {
-  const change = readChange(data);
-  if (!change) { throw new HttpsError('invalid-argument', 'A valid change is required.'); }
-  return await changeBoth(db, uid, idOf(data.taskId), change) ? {} : { gone: true };
-}
-
 // ─── Challenges ───────────────────────────────────────────────────────────────
 
 export async function challenge(db: Firestore, uid: string, data: Data) {
@@ -500,7 +495,7 @@ export const onUsernameClaimed = onDocumentCreated(
 // ─── The door ─────────────────────────────────────────────────────────────────
 
 const ACTIONS = {
-  search, profile, invite, answerInvite, remove, block, unblock, report, sendTask, answerTask, changeList, setPicture,
+  search, profile, invite, answerInvite, remove, block, unblock, report, sendTask, answerTask, setPicture,
   challenge, answerChallenge, leaveChallenge, cancelChallenge,
 };
 
