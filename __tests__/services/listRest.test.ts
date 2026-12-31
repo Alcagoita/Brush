@@ -35,7 +35,7 @@ jest.mock('@react-native-firebase/firestore', () => ({
       commit: async () => all.forEach(write => write()),
     };
   },
-  Timestamp: { now: () => 5 },
+  Timestamp: { now: () => 5, fromDate: (date: Date) => date.getTime() },
 }));
 jest.mock('../../src/services/proximity', () => ({ getActivePlaceContext: () => null }));
 jest.mock('../../src/services/tripStamp', () => ({ completedTripIdFor: () => undefined }));
