@@ -21,10 +21,7 @@
         <item>Eight</item>
         <item>Nine</item>
     </string-array>
-    <!-- The list inside a task: "Six things", the number a word up to nine. -->
-    <string name="one_thing">One thing</string>
-    <string name="things">%1$s things</string>
-    <string name="see_list">See the list</string>
+    <!-- Said on leaving a list with things still to get. The number is a word up to nine. -->
     <string name="kept_one">I kept %1$s for next time.</string>
     <string name="kept_two">I kept %1$s and %2$s for next time.</string>
     <string name="kept_one_thing">I kept one thing for next time.</string>

@@ -20,9 +20,6 @@
         <item>Oito</item>
         <item>Nove</item>
     </string-array>
-    <string name="one_thing">Uma coisa</string>
-    <string name="things">%1$s coisas</string>
-    <string name="see_list">Ver a lista</string>
     <string name="kept_one">Guardei para a próxima: %1$s.</string>
     <string name="kept_two">Guardei para a próxima: %1$s e %2$s.</string>
     <string name="kept_one_thing">Guardei uma coisa para a próxima.</string>

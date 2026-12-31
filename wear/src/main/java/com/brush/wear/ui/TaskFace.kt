@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,10 +61,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
@@ -110,17 +113,26 @@ internal fun BoxScope.TaskFace(
     fun Float.t() = this * k
     var spot by remember(task.id, task.places) { mutableIntStateOf(0) }
     val place = task.places.getOrNull(spot)?.takeIf { close }
-    // A touch on the task offers the brush, for whoever can't swipe. Two touches, so never by accident.
+    // A touch on a task with a list opens it. On any other it offers the brush, for
+    // whoever can't swipe. Two touches, so never by accident.
     var offered by remember(task.id, done) { mutableStateOf(false) }
     val offerMs = MarkDoneClient.offerMs(LocalContext.current)
     LaunchedEffect(offered) { if (offered) { delay(offerMs); offered = false } }
     val brushLabel = stringResource(R.string.brush_task, task.title)
     val unbrushLabel = stringResource(R.string.unbrush_task, task.title)
+    val openLabel = stringResource(R.string.open_things, task.title)
     // A second tap meant for "Brush away" must not land on what takes its place.
     val paintedAt = remember(task.id, done) { SystemClock.uptimeMillis() }
     fun settled() = !done || SystemClock.uptimeMillis() - paintedAt > 600
-    val offer by rememberUpdatedState {
-        if (done) { if (settled()) onUndo() } else { offered = true; onNudge() }
+    // Nor may one meant for the undo open the list.
+    var undoneAt by remember(task.id) { mutableLongStateOf(0L) }
+    val hasList = task.list.isNotEmpty()
+    val tap by rememberUpdatedState {
+        when {
+            done -> if (settled()) { undoneAt = SystemClock.uptimeMillis(); onUndo() }
+            hasList -> if (SystemClock.uptimeMillis() - undoneAt > 600) onThings()
+            else -> { offered = true; onNudge() }
+        }
     }
 
     Canvas(Modifier.fillMaxSize()) {
@@ -145,6 +157,8 @@ internal fun BoxScope.TaskFace(
             alpha = 1 - abs(slide()) * 0.8f
         },
     ) {
+        // Anywhere on the task that isn't a button of its own.
+        if (hasList && !done) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { tap() } })
         if (away && (done || index == 0)) {
             Slot(layout.noticeY.u(), layout.noticeW.u(), layout.noticeH.u()) {
                 Text(
@@ -161,11 +175,13 @@ internal fun BoxScope.TaskFace(
         }
         Slot(
             layout.titleY.u(), layout.titleW.u(), layout.titleH.u(),
-            Modifier.pointerInput(Unit) { detectTapGestures { offer() } }.clearAndSetSemantics {
-                contentDescription = if (done) unbrushLabel else brushLabel
+            Modifier.pointerInput(Unit) { detectTapGestures { tap() } }.clearAndSetSemantics {
+                contentDescription = if (done) unbrushLabel else if (hasList) openLabel else brushLabel
                 role = Role.Button
                 // Whoever hears the button's name has already been asked.
-                onClick { if (done) onUndo() else onBrush(); true }
+                onClick { if (done) onUndo() else if (hasList) onThings() else onBrush(); true }
+                // The swipe, for whoever can't make it. Offered by the screen reader only.
+                if (hasList && !done) customActions = listOf(CustomAccessibilityAction(brushLabel) { onBrush(); true })
             },
         ) {
             Title(task.title, layout.titleSize * k, layout.titleH * k)
@@ -203,16 +219,9 @@ internal fun BoxScope.TaskFace(
             kept.isNotEmpty() -> stringResource(R.string.no_need).let { Action(it, it,
                 layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
                 words(layout.waitingSize.t(), FontWeight.SemiBold, Palette.paint), onClick = onBrush) }
-            task.list.isNotEmpty() && !done -> {
-                val things = if (task.allPainted) stringResource(R.string.see_list) else things(task.openLines.size)
-                Action(things, if (task.allPainted) things else stringResource(R.string.open_things, things),
-                    layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
-                    words(layout.waitingSize.t(), FontWeight.SemiBold, Palette.paint, tabular = true),
-                    chevron = 24f.u()) { if (settled()) onThings() }
-            }
             hint && !done -> Action(stringResource(R.string.hint), stringResource(R.string.hint).replace('\n', ' '),
                 layout.hintY.u(), 300f.u(), (layout.width - layout.hintY).u(),
-                words(layout.hintSize.t(), FontWeight.Medium, Palette.quiet, lineHeight = 1.2f)) { offer() }
+                words(layout.hintSize.t(), FontWeight.Medium, Palette.quiet, lineHeight = 1.2f)) { tap() }
             else -> Action(waiting, stringResource(R.string.open_list, waiting),
                 layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
                 words(layout.waitingSize.t(), FontWeight.Medium, Palette.quiet, tabular = true)) { if (settled()) onList() }
@@ -225,24 +234,15 @@ internal fun BoxScope.TaskFace(
 /** The one thing to touch at the bottom. Its target runs down to the screen's edge. */
 @Composable
 private fun BoxScope.Action(
-    text: String, label: String, y: Dp, width: Dp, height: Dp, style: TextStyle, chevron: Dp? = null, onClick: () -> Unit,
+    text: String, label: String, y: Dp, width: Dp, height: Dp, style: TextStyle, onClick: () -> Unit,
 ) = Slot(
     y, width, height,
     Modifier.clickable(remember { MutableInteractionSource() }, indication = null, role = Role.Button, onClick = onClick)
         .semantics { contentDescription = label },
     Alignment.TopCenter,
-) {
-    Row(Modifier.padding(top = 2.dp), Arrangement.spacedBy(2.dp), Alignment.CenterVertically) {
-        Text(text, maxLines = 2, style = style)
-        if (chevron != null) LineIcon(CHEVRON, style.color, chevron, 2f)
-    }
-}
+) { Text(text, Modifier.padding(top = 2.dp), maxLines = 2, style = style) }
 
-/** "Six things", in words up to nine. */
-@Composable
-private fun things(count: Int): String =
-    if (count == 1) stringResource(R.string.one_thing) else stringResource(R.string.things, countWord(count))
-
+/** In words up to nine. */
 @Composable
 private fun countWord(count: Int) = stringArrayResource(R.array.counts).getOrNull(count - 1) ?: count.toString()
 

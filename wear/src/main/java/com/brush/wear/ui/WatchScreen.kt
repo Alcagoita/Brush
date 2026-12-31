@@ -5,8 +5,8 @@
  * then what is close, both with the place and its distance. Crown or a swipe up
  * and down moves between tasks, a swipe to the right paints the task away, and
  * a swipe to the left or a tap on the count opens the full list. With nothing
- * waiting, the list is the face. A task with a list shows how many things are on
- * it, and a tap there opens them (KAN-710).
+ * waiting, the list is the face. A tap on a task with a list opens the things on
+ * it (KAN-710).
  */
 
 package com.brush.wear.ui
@@ -363,7 +363,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         ) {
             val unit = maxWidth.value
             val kept = faces.kept
-            // The count of things takes the hint's place.
+            // A task with a list says nothing about brushing: a tap opens the list.
             val showHint = hint && task.list.isEmpty()
             Box(
                 Modifier.fillMaxSize().graphicsLayer { translationX = -aside.value * size.width }
