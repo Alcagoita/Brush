@@ -39,7 +39,7 @@ jest.mock('../../src/services/firestore', () => ({
 
 const mockAsk = jest.fn();
 const mockRead = jest.fn();
-jest.mock('../../src/services/friends', () => ({ change: (...a: unknown[]) => mockAsk(...a), friendsErrorMessage: () => 'refused' }));
+jest.mock('../../src/services/friends', () => ({ change: (...a: unknown[]) => mockAsk(...a), friendsErrorMessage: () => 'refused', isListFull: (err: any) => !!err?.details?.listFull }));
 jest.mock('../../src/services/firestore/tasks', () => ({ getTaskFromServer: (...a: unknown[]) => mockRead(...a) }));
 let mockOnline = true;
 jest.mock('@react-native-community/netinfo', () => ({
@@ -48,6 +48,7 @@ jest.mock('@react-native-community/netinfo', () => ({
 
 import TaskListScreen from '../../src/screens/TaskListScreen';
 import { onTaskListChanged } from '../../src/services/brushSignal';
+import { COPY } from '../../src/constants/copy';
 import { useToastStore } from '../../src/store/toastStore';
 import { isListOpen, readSharedTask } from '../../src/services/sharedTasks';
 
@@ -322,6 +323,21 @@ describe('shared with a friend', () => {
     await act(async () => mockLeave());
     expect(Object.values(sent()).map(line => line.text)).toEqual(['Rice']);
     expect(Object.values(mockLeaveList.mock.calls[0][3]).map((l: any) => l.text)).toEqual(['Milk', 'Eggs', 'Rice']);
+  });
+
+  it('no room for one more: says so and keeps the words; leaving with them says so too', async () => {
+    mockAsk.mockRejectedValue(Object.assign(new Error('list_full'), { details: { listFull: true } }));
+    const view = await open();
+    say('Rice');
+    await act(async () => {});
+    expect(screen.getByText('refused')).toBeTruthy();
+    expect(field()!.props.value).toBe('Rice');
+    view.unmount();
+    await open();
+    fireEvent.changeText(field()!, 'Rice');
+    await act(async () => mockLeave());
+    expect(useToastStore.getState().message).toBe(COPY.taskList.sharedFull);
+    expect(mockLeaveList.mock.calls.at(-1)[3]).toEqual(shared.list);
   });
 
   it('left offline with words in the field: not added, and all painted still ends the task', async () => {

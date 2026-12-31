@@ -9,7 +9,7 @@ import type { ListLine, Task } from '../types';
 import { NeedsConnectionError } from './connection';
 import { reportHandledError } from './crashlytics';
 import { getTaskFromServer } from './firestore/tasks';
-import { change as askServer, friendsErrorMessage } from './friends';
+import { change as askServer, friendsErrorMessage, isListFull } from './friends';
 import { markTasksDirty, tellListsChanged } from './taskMutationSignal';
 import { newLines, withWords } from './taskList';
 import { isUpdateNeeded } from '../utils/updateNeeded';
@@ -100,7 +100,7 @@ export async function changeSharedList(uid: string, taskId: string, change: Shar
 /** The line to show when a change did not reach the server. */
 export function sharedListProblem(err: unknown): string {
   // Any other failure is a server that did not answer: phones call that "internal".
-  const isRefusal = isUpdateNeeded(err) || /resource-exhausted/.test(String((err as { code?: unknown } | null)?.code));
+  const isRefusal = isUpdateNeeded(err) || isListFull(err) || /resource-exhausted/.test(String((err as { code?: unknown } | null)?.code));
   return isRefusal ? friendsErrorMessage(err) : COPY.taskList.needsConnection;
 }
 

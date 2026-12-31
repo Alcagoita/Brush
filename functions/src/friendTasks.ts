@@ -13,10 +13,11 @@ import * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { SHARED_LIST_MAX } from '../../src/utils/sharedList';
 import { noticeRef, prepareNotice, tellQuietly, tellTaskChanged, undoneNoticeId } from './friendNotices';
 import { askForAlert, noteAdded, type AlertAsk } from './listAlerts';
 import { awardOnce } from './rewards';
-import { changed, contentOf, fits, merge, patchTo, sameContent, withContent, type Content, type ListChange } from './sharedContent';
+import { changed, contentOf, fits, merge, patchTo, sameContent, sizeOf, withContent, type Content, type ListChange } from './sharedContent';
 
 type Firestore = admin.firestore.Firestore;
 type Transaction = admin.firestore.Transaction;
@@ -189,6 +190,9 @@ export async function passOn(uid: string, taskId: string, task: Data, db: Firest
   await askForAlert(ask);
 }
 
+/** The app knows this answer by its detail, and says how many a shared list holds. */
+export const listFull = () => new HttpsError('failed-precondition', 'list_full', { listFull: true });
+
 const CHANGES_KEPT = 50;
 
 /** A change to the list of a shared task: on both copies at once, or on neither. False when the task is gone. */
@@ -206,8 +210,11 @@ export async function changeBoth(db: Firestore, uid: string, taskId: string, cha
     const { link, share, original, copy } = found;
     if (change.id && share.changes?.includes(change.id)) { return { found: true, ask: null }; }
     // On top of what both have by now, so what is taken out is out of both.
-    const synced = changed(together(share, original.data()!, copy.data()!, isOriginalNewer(original, copy, uid, share)), change);
-    if (!fits(synced)) { throw new HttpsError('resource-exhausted', 'list_full'); }
+    const agreed = together(share, original.data()!, copy.data()!, isOriginalNewer(original, copy, uid, share));
+    const synced = changed(agreed, change);
+    // One that is over already can still be corrected and made shorter.
+    const grew = sizeOf(synced) > (change.place ? 0 : sizeOf(agreed));
+    if ((grew && sizeOf(synced) > SHARED_LIST_MAX) || !fits(synced)) { throw listFull(); }
     if (change.id) { tx.update(link.ref, { changes: [...(share.changes ?? []), change.id].slice(-CHANGES_KEPT) }); }
     return { found: true, ask: keepTogether(tx, db, link, original, copy, synced, uid, true) };
   });

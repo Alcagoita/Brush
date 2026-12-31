@@ -47,7 +47,7 @@ jest.mock('../../src/services/firestore', () => ({
 
 // KAN-711: the server's answer to a change on a shared list.
 const mockAsk = jest.fn();
-jest.mock('../../src/services/friends', () => ({ change: (...args: unknown[]) => mockAsk(...args), friendsErrorMessage: () => 'refused' }));
+jest.mock('../../src/services/friends', () => ({ change: (...args: unknown[]) => mockAsk(...args), friendsErrorMessage: () => 'refused', isListFull: () => false }));
 jest.mock('../../src/services/firestore/tasks', () => ({ getTaskFromServer: jest.fn().mockResolvedValue(null) }));
 let mockOnline = true;
 jest.mock('@react-native-community/netinfo', () => ({

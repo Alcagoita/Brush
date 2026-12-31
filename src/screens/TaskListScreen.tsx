@@ -27,6 +27,7 @@ import { useNoConnection } from '../hooks/useNoConnection';
 import { addListLines, getSavedTask, getTask, setLinePainted } from '../services/firestore';
 import { tellTaskListChanged } from '../services/brushSignal';
 import { leaveList, listChanged } from '../services/leaveList';
+import { isListFull } from '../services/friends';
 import { unsayKept } from '../services/listRest';
 import { changeSharedList, isListOpen, isShared, newChangeId, onSharedTaskRead, setOpenList, sharedListProblem, TaskGoneError } from '../services/sharedTasks';
 import { hasList, listLines, newLines, takesList, type Line } from '../services/taskList';
@@ -244,7 +245,11 @@ export default function TaskListScreen() {
       // Not without a connection. Everything painted then still ends the task.
       if (noConnection || problem) { leave(list); return; }
       changeSharedList(uid, taskId, { add: lines }, id)
-        .then(() => leave({ ...list, ...lines }), () => leave(list)); // not added, as with no connection
+        .then(() => leave({ ...list, ...lines }), err => {
+          // Not added, as with no connection. One with no room says so.
+          if (isListFull(err)) { useToastStore.getState().showToast(COPY.taskList.sharedFull); }
+          leave(list);
+        });
       return;
     }
     // Words still in the field are a thing too.
@@ -267,7 +272,10 @@ export default function TaskListScreen() {
 
   const type = useCallback((text: string) => {
     // On its way to the server: what is typed now would be lost with the answer.
-    if (!sending.current) { write(text); }
+    if (sending.current) { return; }
+    write(text);
+    // It was about the words before.
+    setProblem(null);
   }, [write]);
   const cannotAdd = task && isShared(task) ? (problem ?? (noConnection ? COPY.taskList.needsConnection : null)) : null;
 

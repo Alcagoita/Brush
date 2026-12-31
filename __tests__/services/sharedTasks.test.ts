@@ -2,7 +2,7 @@
 const mockAsk = jest.fn();
 const mockRead = jest.fn();
 jest.mock('../../src/services/friends', () => ({
-  change: (action: string, data: object) => mockAsk(action, data), friendsErrorMessage: () => 'too many',
+  change: (action: string, data: object) => mockAsk(action, data), friendsErrorMessage: () => 'too many', isListFull: (err: any) => !!err?.details?.listFull,
 }));
 jest.mock('../../src/services/firestore/tasks', () => ({ getTaskFromServer: (...a: unknown[]) => mockRead(...a) }));
 const mockReport = jest.fn();
@@ -67,6 +67,7 @@ it('a task that is gone was not changed: the screens hear it, and so does whoeve
 
 it('says a refusal as what it is, and a server that is down as no connection', () => {
   expect(sharedListProblem({ code: 'functions/resource-exhausted' })).toBe('too many');
+  expect(sharedListProblem({ code: 'functions/failed-precondition', details: { listFull: true } })).toBe('too many');
   expect(sharedListProblem({ code: 'functions/internal' })).toBe(COPY.taskList.needsConnection);
 });
 

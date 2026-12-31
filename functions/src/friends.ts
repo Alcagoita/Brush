@@ -15,13 +15,14 @@ import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import * as challenges from './challenges';
 import { noticeRef, prepareNotice } from './friendNotices';
-import { arrivedNoticeId, changeBoth, planUnlink, shareRef, taskRef, taskRequestRef, type Share } from './friendTasks';
+import { arrivedNoticeId, changeBoth, listFull, planUnlink, shareRef, taskRef, taskRequestRef, type Share } from './friendTasks';
 import { enforceUserRateLimit } from './rateLimit';
 import { NOT_FOR_FRIENDS } from './achievementDefs';
 import { awardOnce } from './rewards';
 import { ENFORCE_APP_CHECK } from './appCheck';
-import { contentOf, readChange } from './sharedContent';
+import { contentOf, readChange, sizeOf } from './sharedContent';
 import { isTooOld } from '../../src/utils/appVersion';
+import { SHARED_LIST_MAX } from '../../src/utils/sharedList';
 import minimumVersions from '../../src/constants/minimumVersions.json';
 
 type Firestore = admin.firestore.Firestore;
@@ -310,6 +311,7 @@ export async function sendTask(db: Firestore, uid: string, data: Data) {
       throw new HttpsError('already-exists', 'already_shared');
     }
 
+    if (sizeOf(contentOf(held)) > SHARED_LIST_MAX) { throw listFull(); }
     const payload = toShare(held);
     if (!payload.title) { throw new HttpsError('invalid-argument', 'not_a_task'); }
     // A category of the sender's own is only an id to anyone else.

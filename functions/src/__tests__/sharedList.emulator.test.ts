@@ -297,6 +297,44 @@ async function share(taskId = 't1') {
     });
   });
 
+  describe('up to 20 things (owner, 2026-12-31)', () => {
+    const things = (from: number, to: number) => Object.fromEntries(
+      Array.from({ length: to - from }, (_, i) => [`n${from + i}`, { text: `Thing ${from + i}`, at: 10 + from + i }]));
+    const full = { code: 'failed-precondition', details: { listFull: true } };
+
+    it('takes the twentieth, painted ones counted, and not one more, on either side', async () => {
+      await after(() => ask('ana', 't1', { add: things(0, 17) }));
+      for (const [uid, id] of [['ana', 't1'], ['bob', copy]]) {
+        await expect(ask(uid, id, { add: things(17, 18) })).rejects.toMatchObject(full);
+      }
+      expect((await both()).map(task => words(task).length)).toEqual([20, 20]);
+      await after(() => ask('bob', copy, { add: things(17, 18), remove: ['c'] }));
+      expect((await both()).map(task => words(task).length)).toEqual([20, 20]);
+    });
+
+    it('a longer one is not sent', async () => {
+      const task = (n: number) => ({ title: 'Go to the bakery', poi: 'bakery', done: false, list: things(0, n) });
+      await db().doc('users/ana/tasks/t5').set(task(21));
+      await expect(friends.sendTask(db(), 'ana', { uid: 'bob', taskId: 't5' })).rejects.toMatchObject(full);
+      expect(await read('shares/ana_t5')).toBeUndefined();
+      await db().doc('users/ana/tasks/t5').set(task(20));
+      await expect(friends.sendTask(db(), 'ana', { uid: 'bob', taskId: 't5' })).resolves.toEqual({});
+    });
+
+    it('one that grew while it waited crosses whole, and can still be made shorter', async () => {
+      await db().doc('users/ana/tasks/t6').set({ title: 'Go to the bakery', poi: 'bakery', done: false, list: things(0, 20) });
+      await friends.sendTask(db(), 'ana', { uid: 'bob', taskId: 't6' });
+      await phone('ana', 't6', { list: things(0, 23) });
+      const had = await ids('users/bob/tasks');
+      await friends.answerTask(db(), 'bob', { uid: 'ana', taskId: 't6', accept: true });
+      const id = (await ids('users/bob/tasks')).find(task => !had.includes(task))!;
+      expect(words(await read(`users/bob/tasks/${id}`))).toHaveLength(23);
+      await after(() => ask('bob', id, { edit: { n1: 'Rolls' }, remove: ['n0'] }));
+      expect(words(await read('users/ana/tasks/t6'))).toHaveLength(22);
+      await expect(ask('bob', id, { add: things(30, 31) })).rejects.toMatchObject(full);
+    });
+  });
+
   describe('what a phone wrote by itself, past the app', () => {
     it('stays on its own account, and the rest still passes', async () => {
       await after(() => phone('ana', 't1', { title: { evil: 1 }, storeSubtype: 'nothing', 'list.b.text': ['x'], description: 'Fine' }));

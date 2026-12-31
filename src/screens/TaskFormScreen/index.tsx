@@ -1376,9 +1376,9 @@ export default function TaskFormScreen() {
             </View>
             <TaskListEditor
               list={list}
-              onChange={update => changeList(now => ({ list: update(now.list) }))}
+              onChange={update => { setListProblem(null); changeList(now => ({ list: update(now.list) })); }}
               words={thing}
-              onWords={words => changeList(() => ({ thing: words }))}
+              onWords={words => { setListProblem(null); changeList(() => ({ thing: words })); }}
               onFocusAt={handleListFocus}
               onBlur={handleListBlur}
               editable={!submitting}

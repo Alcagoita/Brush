@@ -26,6 +26,7 @@ const GROUPS = [['title'], ['description'], PLACE];
 const FIELDS = [...GROUPS.flat(), 'list'];
 
 const LINE_MAX = 200;
+/** What is still read of a list that got past that before it was shared. */
 const LINES_MAX = 500;
 /** Characters in one list. Up to three are kept in one share, which has room for 1 MiB. */
 const LIST_MAX = 50_000;
@@ -53,6 +54,8 @@ const IS_VALID: Record<string, (value: unknown) => boolean> = {
 const number = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
 const isMap = (value: unknown): value is Data => typeof value === 'object' && value !== null && !Array.isArray(value);
 const isId = (id: unknown): id is string => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,59}$/.test(id) && !(id in {});
+
+export const sizeOf = ({ list = {} }: Content) => Object.keys(list).length;
 
 export const fits = ({ list = {} }: Content) => Object.keys(list).length <= LINES_MAX
   && Object.values(list).reduce((sum, line) => sum + line.text.length, 0) <= LIST_MAX;

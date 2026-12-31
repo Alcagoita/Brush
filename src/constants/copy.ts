@@ -18,6 +18,7 @@
  * a language change already re-renders almost the entire app the same way a
  * dark-mode toggle does.
  */
+import { SHARED_LIST_MAX } from '../utils/sharedList';
 
 export type SupportedLanguage = 'en' | 'pt-PT';
 
@@ -1746,6 +1747,7 @@ const en = {
     noNeed: 'No need',
     /** KAN-711: a list shared with a friend, and no answer from the server. */
     needsConnection: 'I need a connection to change a shared list.',
+    sharedFull: `A shared list holds up to ${SHARED_LIST_MAX} things.`,
   },
 
   /** KAN-602 — the things added to a trip: the last screen of the trip flow, and from a saved trip. */
@@ -3355,6 +3357,7 @@ const ptPT: typeof en = {
       `Guardei para a próxima: ${listed(more > 0 ? [...named, `mais ${countWord(more, 'pt-PT').toLowerCase()} ${more === 1 ? 'coisa' : 'coisas'}`] : named, 'e')}.`,
     noNeed: 'Não é preciso',
     needsConnection: 'Para alterar uma lista partilhada, é preciso internet.',
+    sharedFull: `Numa lista partilhada cabem até ${SHARED_LIST_MAX} coisas.`,
   },
 
   tripThings: {
