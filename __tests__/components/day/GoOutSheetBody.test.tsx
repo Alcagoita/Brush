@@ -18,6 +18,8 @@ import { lightPalette } from '../../../src/theme/tokens';
 
 const mockTheme = { palette: {} as typeof lightPalette, language: 'en' as const };
 jest.mock('../../../src/theme', () => ({ useTheme: () => mockTheme }));
+// Reanimated's Jest mock leaves the field at its initial opacity of zero.
+jest.mock('../../../src/components/day/FadeIn', () => require('react-native').View);
 jest.mock('../../../src/components/AppIcon', () => ({
   ChevronRightIcon: () => null, CheckIcon: () => null, CloseIcon: () => null, PlusIcon: () => null,
   PinIcon: () => null, AreaIcon: () => null, PoiIcon: () => null,
@@ -316,6 +318,7 @@ describe('the place field (AC 10)', () => {
     expect(mockAutocomplete).not.toHaveBeenCalled();
     fireEvent(field, 'submitEditing');
     await flush();
+    expect(screen.getByText(COPY.placeSearch.empty)).toBeVisible();
     expect(mockAutocomplete).toHaveBeenCalledTimes(1);
     // Biased to where the user is, so the nearby Belém comes first.
     expect(mockAutocomplete).toHaveBeenCalledWith('Bel', LISBON.lat, LISBON.lng);

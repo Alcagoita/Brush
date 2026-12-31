@@ -12,10 +12,10 @@ export function PlaceSearchAction({ status, submit }: { status: SearchStatus; su
   const label = { color: palette.muted, fontFamily: fonts.families.regular, fontSize: fonts.sizes.label };
   if (status === 'found') {
     return (
-      <Text accessibilityRole="link" style={label}
+      <Pressable accessibilityRole="link" style={styles.link}
         onPress={() => { Linking.openURL('https://locationiq.com/').catch(err => reportHandledError('[PlaceSearchAction] opening attribution failed', err)); }}>
-        {copy.attribution}
-      </Text>
+        <Text style={label}>{copy.attribution}</Text>
+      </Pressable>
     );
   }
   if (status === 'searching') {
@@ -24,7 +24,7 @@ export function PlaceSearchAction({ status, submit }: { status: SearchStatus; su
   return (
     <View style={styles.row}>
       <Text accessibilityLiveRegion="polite" style={[label, styles.message]}>
-        {status === 'failed' ? copy.failed : status === 'empty' ? copy.empty : ''}
+        {status === 'idle' ? '' : copy[status]}
       </Text>
       <Pressable accessibilityRole="button" onPress={submit} hitSlop={6} style={styles.button}>
         <Text style={[label, { color: palette.accent, fontFamily: fonts.families.semibold }]}>{copy.submit}</Text>
@@ -34,6 +34,7 @@ export function PlaceSearchAction({ status, submit }: { status: SearchStatus; su
 }
 
 const styles = StyleSheet.create({
+  link: { minHeight: 44, minWidth: 44, justifyContent: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   message: { flex: 1 },
   button: { paddingVertical: 12 },

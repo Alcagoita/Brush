@@ -81,7 +81,8 @@ describe('initial load', () => {
 describe('address search', () => {
   it('waits for submission even after typing stops', async () => {
     jest.useFakeTimers();
-    mockSearchAddressAutocomplete.mockResolvedValue([{ placeId: 'p1', name: 'Baker Street', address: 'London' }]);
+    const matches = [{ placeId: 'p1', name: 'Baker Street', address: 'London' }];
+    mockSearchAddressAutocomplete.mockResolvedValue(matches);
 
     const { result } = renderHook(() => useHomeAddress());
 
@@ -92,6 +93,8 @@ describe('address search', () => {
     expect(mockSearchAddressAutocomplete).not.toHaveBeenCalled();
     await act(async () => { await result.current.submitSearch(); });
     expect(mockSearchAddressAutocomplete).toHaveBeenCalledWith('Baker');
+    expect(result.current.suggestions).toEqual(matches);
+    expect(result.current.searchStatus).toBe('found');
 
     jest.useRealTimers();
   });

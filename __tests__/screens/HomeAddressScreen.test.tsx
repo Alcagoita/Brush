@@ -42,3 +42,19 @@ it('supports Enter and an explicit retry after an outage', async () => {
   await waitFor(() => expect(screen.getByText(COPY.placeSearch.empty)).toBeTruthy());
   expect(mockSearch).toHaveBeenCalledTimes(2);
 });
+
+it('rejects 201 characters locally and announces the search after shortening to 200', async () => {
+  mockSearch.mockClear().mockResolvedValueOnce([{ placeId: 'p1', name: 'Faro', address: 'Portugal' }]);
+  render(<HomeAddressScreen />);
+  const field = await screen.findByPlaceholderText(COPY.home.searchPlaceholder);
+  fireEvent.changeText(field, 'a'.repeat(201));
+  fireEvent(field, 'submitEditing');
+  expect(screen.getByText(COPY.placeSearch.tooLong)).toBeVisible();
+  expect(mockSearch).not.toHaveBeenCalled();
+
+  fireEvent.changeText(field, 'a'.repeat(200));
+  fireEvent(field, 'submitEditing');
+  expect(screen.getByText(COPY.placeSearch.searching)).toBeVisible();
+  expect(await screen.findByRole('link', { name: COPY.placeSearch.attribution })).toBeVisible();
+  expect(mockSearch).toHaveBeenCalledWith('a'.repeat(200));
+});

@@ -1,7 +1,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { PlaceAutocompleteSuggestion } from '../services/maps';
 
-export type SearchStatus = 'idle' | 'searching' | 'empty' | 'failed' | 'found';
+export type SearchStatus = 'idle' | 'searching' | 'empty' | 'tooLong' | 'failed' | 'found';
 
 /** Typing, restoring a saved place and prefilling from a calendar never send text. */
 export function usePlaceSearch(
@@ -21,6 +21,10 @@ export function usePlaceSearch(
   const submitSearch = async () => {
     const text = query.trim();
     if (!text || current.current) { return; }
+    if (text.length > 200) {
+      setStatus('tooLong');
+      return;
+    }
     const request = Symbol();
     current.current = request;
     setStatus('searching');

@@ -204,7 +204,8 @@ describe('confirm()', () => {
 describe('destination override', () => {
   it('waits for submission even after typing stops', async () => {
     jest.useFakeTimers();
-    mockSearchDestinationAutocomplete.mockResolvedValue([{ placeId: 'p1', name: 'Faro', address: 'Portugal' }]);
+    const matches = [{ placeId: 'p1', name: 'Faro', address: 'Portugal' }];
+    mockSearchDestinationAutocomplete.mockResolvedValue(matches);
 
     const { result } = renderHook(() => useOffGridWindow(jest.fn()));
 
@@ -215,6 +216,8 @@ describe('destination override', () => {
     expect(mockSearchDestinationAutocomplete).not.toHaveBeenCalled();
     await act(async () => { await result.current.submitSearch(); });
     expect(mockSearchDestinationAutocomplete).toHaveBeenCalledWith('Far');
+    expect(result.current.destinationSuggestions).toEqual(matches);
+    expect(result.current.searchStatus).toBe('found');
 
     jest.useRealTimers();
   });

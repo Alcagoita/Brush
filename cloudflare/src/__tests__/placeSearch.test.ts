@@ -20,8 +20,10 @@ afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe('submitted searches', () => {
   it('refuses blank, oversized and invalid inputs', () => {
-    for (const body of [null, {}, { ...town, text: ' ' }, { ...town, text: 'x'.repeat(257) },
+    for (const body of [null, {}, { ...town, text: ' ' }, { ...town, text: 'x'.repeat(201) },
       { ...town, kind: 'all' }, { ...town, near: { lat: 99, lng: 0 } }]) expect(parseSearch(body)).toBeNull();
+    const maximum = { ...town, text: 'x'.repeat(200) };
+    expect(parseSearch(maximum)).toEqual(maximum);
     expect(parseSearch({ ...town, text: ' Faro ', uid: 'ignored' })).toEqual(town);
   });
 

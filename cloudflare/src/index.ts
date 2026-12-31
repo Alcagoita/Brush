@@ -1,4 +1,4 @@
-import { parseSearch, PlaceSearch } from './placeSearch';
+import { parseSearch, PlaceSearch, readSearchBody } from './placeSearch';
 import { reportFailure, routeName } from './failureAlert';
 import { areaCellPrefixes, encodeGeohash, geohashPrefixBounds, haversineMeters, neighborPrefixes, precisionForRadius, requiredGridCells, MAX_AREA_CELLS, MAX_GRID_CELLS_PER_AXIS, MAX_RADIUS_METERS } from './geohash';
 import { DurableObject } from 'cloudflare:workers';
@@ -4352,7 +4352,9 @@ const worker = {
       if (!env.PLACE_SEARCH || env.SEARCH_PROVIDER !== 'locationiq' || !env.LOCATIONIQ_API_KEY) {
         return json({ error: 'unavailable' }, 503);
       }
-      const query = parseSearch(await request.json().catch(() => null));
+      const body = await readSearchBody(request);
+      if (body instanceof Response) return body;
+      const query = parseSearch(body);
       if (!query) return json({ error: 'invalid search' }, 400);
       try {
         return await env.PLACE_SEARCH.getByName('locationiq').search(query);

@@ -8,10 +8,35 @@ function validPoint(lat: number, lng: number): boolean {
   return Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
 }
 
+// Allow room for 200 JSON-escaped characters and optional coordinates.
+export async function readSearchBody(request: Request): Promise<unknown> {
+  const reader = request.body?.getReader();
+  if (!reader) return null;
+  const bytes = new Uint8Array(2048);
+  let size = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (size + value.byteLength > bytes.length) {
+        void reader.cancel().catch(() => {});
+        return new Response(null, { status: 413 });
+      }
+      bytes.set(value, size);
+      size += value.byteLength;
+    }
+    return JSON.parse(new TextDecoder().decode(bytes.subarray(0, size)));
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
+
 export function parseSearch(body: unknown): Query | null {
   if (!body || typeof body !== 'object') return null;
   const { text, kind, near } = body as Query;
-  if (typeof text !== 'string' || !text.trim() || text.length > 256) return null;
+  if (typeof text !== 'string' || !text.trim() || text.length > 200) return null;
   if (kind !== 'address' && kind !== 'destination') return null;
   if (near === undefined) return { text: text.trim(), kind };
   if (kind !== 'destination' || !near || !validPoint(near.lat, near.lng)) return null;

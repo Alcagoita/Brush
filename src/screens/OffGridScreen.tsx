@@ -163,7 +163,7 @@ export default function OffGridScreen() {
               />
             </View>
 
-            {!!destinationQuery.trim() && !destinationSearching && (
+            {!!destinationQuery.trim() && (
               <PlaceSearchAction status={searchStatus} submit={submitSearch} />
             )}
             {destinationSearching && destinationSuggestions.length === 0 && (

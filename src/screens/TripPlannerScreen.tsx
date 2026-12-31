@@ -158,7 +158,7 @@ export default function TripPlannerScreen() {
               />
             </View>
 
-            {!!query.trim() && !searching && (
+            {!!query.trim() && (
               <PlaceSearchAction status={searchStatus} submit={submitSearch} />
             )}
             {searching && suggestions.length === 0 && (

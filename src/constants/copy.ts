@@ -93,6 +93,7 @@ function mallCountPt(known: number, total: number, say: (n: number) => string): 
 const en = {
   placeSearch: {
     submit: 'Search', searching: 'I’m looking…', empty: 'I couldn’t find a match.',
+    tooLong: 'Please use 200 characters or fewer.',
     failed: 'I can’t search right now. Please try again later.',
     attribution: 'Search by LocationIQ.com · © OpenStreetMap contributors',
   },
@@ -758,7 +759,7 @@ const en = {
   // ─── Home address (KAN-247) ────────────────────────────────────────────────
   // Explicit beats inferred — never "detection"/"fill this" form language.
   home: {
-    useHere: 'Use my current location',
+    useHere: 'Use your current location',
     savedHere: 'Saved from your location',
     locationError: 'I couldn’t get your location. Check location access or search for an address.',
     backA11y: 'Back',
@@ -1936,6 +1937,7 @@ const en = {
 const ptPT: typeof en = {
   placeSearch: {
     submit: 'Procurar', searching: 'Estou a procurar…', empty: 'Não encontrei nada.',
+    tooLong: 'Usa até 200 caracteres.',
     failed: 'Não consigo procurar agora. Tenta outra vez mais tarde.',
     attribution: 'Pesquisa por LocationIQ.com · © colaboradores do OpenStreetMap',
   },
@@ -2467,7 +2469,7 @@ const ptPT: typeof en = {
   },
 
   home: {
-    useHere: 'Usar a minha localização atual',
+    useHere: 'Usar a tua localização atual',
     savedHere: 'Guardada a partir da tua localização',
     locationError: 'Não consegui obter a tua localização. Verifica o acesso à localização ou procura uma morada.',
     backA11y: 'Voltar',
