@@ -16,6 +16,7 @@ const mockEnqueue = jest.fn(async (..._a: unknown[]) => {});
 jest.mock('firebase-admin/functions', () => ({ getFunctions: () => ({ taskQueue: () => ({ enqueue: mockEnqueue }) }) }));
 
 import * as friends from '../friends';
+import { PHARMACY_SENT_WORDS } from '../friendNotices';
 import { onTaskChanged } from '../friendTasks';
 import { tellListAdded, type AlertAsk } from '../listAlerts';
 
@@ -439,9 +440,21 @@ async function share(taskId = 't1') {
       await ask('ana', 't3', { add: { m: { text: 'Cough medicine', at: 2 } } });
       await minuteLater();
       const [said] = await alert();
-      expect(said.body).toBe('Go to the pharmacy');
-      expect(JSON.stringify(said)).not.toContain('Cough');
+      expect(said).toMatchObject({ title: '@ana added to your shared list', body: '' });
+      expect(JSON.stringify(said)).not.toMatch(/Cough|Go to/);
     });
+
+    it.each([[true, 'en'], [false, 'en'], [true, 'pt-PT'], [false, 'pt-PT']] as const)(
+      'a pharmacy task arrives with no title and nothing on its list (list: %s, %s)', async (hasList, language) => {
+        await db().doc('users/bob').update({ language });
+        await db().doc('users/ana/tasks/t7').set({
+          title: 'Collect insulin', poi: 'pharmacy', done: false, ...(hasList ? { list: { r: { text: 'Needles', at: 1 } } } : {}),
+        });
+        await friends.sendTask(db(), 'ana', { uid: 'bob', taskId: 't7' });
+        const said = await read('pendingNotifications/bob/items/task_ana_t7');
+        expect(said).toMatchObject({ ...PHARMACY_SENT_WORDS[language]('ana', hasList), data: { type: 'friend_task', screen: 'SharedTaskInbox' } });
+        expect(JSON.stringify(said)).not.toMatch(/insulin|Needles/i);
+      });
 
     it('silent with "From people" switched off; none for paint, corrections or a finished task', async () => {
       await after(() => paint('ana', 't1', 'b'));

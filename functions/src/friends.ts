@@ -14,7 +14,7 @@ import { getDownloadURL } from 'firebase-admin/storage';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import * as challenges from './challenges';
-import { noticeRef, prepareNotice } from './friendNotices';
+import { noticeRef, prepareNotice, preparePharmacySent } from './friendNotices';
 import { arrivedNoticeId, changeBoth, listFull, planUnlink, shareRef, taskRef, taskRequestRef, type Share } from './friendTasks';
 import { enforceUserRateLimit } from './rateLimit';
 import { NOT_FOR_FRIENDS } from './achievementDefs';
@@ -318,9 +318,10 @@ export async function sendTask(db: Firestore, uid: string, data: Data) {
     const own = !payload.category || BUILT_IN_CATEGORIES.includes(String(payload.category))
       ? undefined
       : (await tx.get(db.doc(`users/${uid}/categories/${String(payload.category)}`))).data();
-    const tell = await prepareNotice(
-      db, other, 'friend_task', arrivedNoticeId(uid, taskId), me.username, String(held.title ?? ''),
-    );
+    const noticeId = arrivedNoticeId(uid, taskId);
+    const tell = held.poi === 'pharmacy'
+      ? await preparePharmacySent(db, other, noticeId, me.username, sizeOf(contentOf(held)) > 0)
+      : await prepareNotice(db, other, 'friend_task', noticeId, me.username, String(held.title ?? ''));
     const link: Share = { from: uid, to: other, taskId, state: 'waiting' };
     tx.set(share.ref, { ...link, createdAt: FieldValue.serverTimestamp() });
     tx.set(taskRequestRef(db, link), {

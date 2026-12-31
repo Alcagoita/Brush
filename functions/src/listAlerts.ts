@@ -63,9 +63,9 @@ export async function tellListAdded({ shareId, to }: AlertAsk, db: Firestore = a
     const tell = await prepareListAdded(db, to, {
       id: `added_${taskId}_${waiting.since}`, taskId,
       name: String((sender as admin.firestore.DocumentSnapshot).data()?.username ?? ''),
-      // Medicine would show on a locked phone (owner, 2026-12-30).
+      // Medicine would show on a locked phone, in the title too (owner, 2026-12-31).
       things: poi === 'pharmacy' ? [] : things,
-      title: poi === 'pharmacy' || lists.length > 1 ? String(title ?? '') : '',
+      title: poi !== 'pharmacy' && lists.length > 1 ? String(title ?? '') : '',
     });
     clear();
     tell(tx);

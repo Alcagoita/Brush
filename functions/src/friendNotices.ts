@@ -47,6 +47,15 @@ export const NOTICE_WORDS: Record<Lang, Record<NoticeKind, Words>> = {
   },
 };
 
+/**
+ * KAN-711: a pharmacy task a friend sends. Its title and things would show on a
+ * locked phone (owner, 2026-12-31), so neither is in the notice.
+ */
+export const PHARMACY_SENT_WORDS: Record<Lang, (name: string, hasList: boolean) => { title: string; body: string }> = {
+  en: (name, hasList) => ({ title: `@${name} shared a Pharmacy task with you`, body: hasList ? 'It has a list.' : '' }),
+  'pt-PT': (name, hasList) => ({ title: `@${name} partilhou contigo uma tarefa de Farmácia`, body: hasList ? 'Tem uma lista.' : '' }),
+};
+
 export type ChallengeNoticeKind =
   | 'challenge_invite'
   | 'challenge_joined'
@@ -175,7 +184,14 @@ export function prepareNotice(
   return prepare(db, to, id, lang => NOTICE_WORDS[lang][kind](name, task), { type: kind, screen: SCREEN[kind], ...(taskId ? { taskId } : {}) });
 }
 
-/** Things added to a shared list (KAN-711). Without `things` only the title is said. A tap opens the list. */
+/** A pharmacy task sent to a friend: says only that, and whether it has a list. */
+export function preparePharmacySent(
+  db: Firestore, to: string, id: string, name: string, hasList: boolean,
+): Promise<(tx: admin.firestore.Transaction) => void> {
+  return prepare(db, to, id, lang => PHARMACY_SENT_WORDS[lang](name, hasList), { type: 'friend_task', screen: SCREEN.friend_task });
+}
+
+/** Things added to a shared list (KAN-711). A tap opens the list. */
 export function prepareListAdded(
   db: Firestore,
   to: string,
