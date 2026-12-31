@@ -12,8 +12,21 @@ import { formatDistance, type NearbyPlace } from './maps';
 import { placesForTask, taskMatchesAnyPlace } from './nearbyContent';
 import { displayPlaceName } from './poiName';
 import type { PlaceContext, PlacesMap } from './proximity';
+import { listLines } from './taskList';
 
 const MAX_PLACES = 5;
+/**
+ * Bytes in one message. The watch takes 102,400 at most, wrapping included, and would
+ * get nothing at all past that, so the furthest tasks go without their lists: they
+ * still work as tasks.
+ */
+const MESSAGE_MAX = 100_000;
+/** What a list, or saying it was left out, adds around it: `,"listOmitted":true`. */
+const LIST_KEY = 19;
+
+const bytesOf = (value: unknown) => encodeURIComponent(JSON.stringify(value)).replace(/%../g, '_').length;
+
+export interface WatchLine { id: string; text: string; painted?: boolean; paintedAt?: number }
 
 export interface WatchTask {
   id:     string;
@@ -30,6 +43,10 @@ export interface WatchTask {
   /** When those places were found. The watch stops showing them once this is old. */
   nearAt?: number;
   lastWatchBrushAt?: number;
+  /** The things on it, in the order they were written (KAN-710). */
+  list?: WatchLine[];
+  /** It has a list, and there was no room for it here: the watch keeps the one it knows. */
+  listOmitted?: true;
 }
 
 export interface WatchNearby {
@@ -55,7 +72,7 @@ function placesCloseBy(task: Task, near: WatchNearby): NearbyPlace[] {
 export function watchTasks(tasks: readonly Task[], near: WatchNearby): WatchTask[] {
   const rows = tasks.filter(task => !task.done).map(task => ({ task, places: placesCloseBy(task, near) }));
   const distance = (row: typeof rows[number]) => row.places[0]?.distanceMeters ?? Number.MAX_VALUE;
-  return rows
+  const sent: WatchTask[] = rows
     .sort((a, b) => distance(a) - distance(b))
     .map(({ task, places }) => ({
       id: task.id,
@@ -73,4 +90,13 @@ export function watchTasks(tasks: readonly Task[], near: WatchNearby): WatchTask
       }),
       lastWatchBrushAt: task.lastWatchBrushAt,
     }));
+  const lists = rows.map(({ task }) => listLines(task).map(({ id, text, painted, paintedAt }) => ({ id, text, painted, paintedAt })));
+  let room = MESSAGE_MAX - bytesOf(sent) - LIST_KEY * lists.filter(list => list.length > 0).length;
+  return sent.map((row, i) => {
+    if (lists[i].length === 0) { return row; }
+    const size = bytesOf(lists[i]);
+    if (size > room) { return { ...row, listOmitted: true }; }
+    room -= size;
+    return { ...row, list: lists[i] };
+  });
 }

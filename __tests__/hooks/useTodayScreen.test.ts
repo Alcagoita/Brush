@@ -329,6 +329,37 @@ describe('useTodayScreen — what friends sent (KAN-505, KAN-650)', () => {
     expect(result.current.inboxCount).toBe(1);
   });
 
+  it('one deleted on the watch leaves the list and takes its reminder along (KAN-710)', async () => {
+    const other = { ...TASK, id: 'other' };
+    mockGetTasksForDate.mockResolvedValue([TASK, other]);
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    mockGetTasksForDate.mockClear();
+    mockCancelTaskReminder.mockClear();
+    const deleted = jest.mocked(onWatchChange).mock.lastCall![3];
+    await act(async () => { await deleted({ id: TASK.id }); });
+    expect(result.current.tasks).toEqual([other]);
+    expect(mockCancelTaskReminder).toHaveBeenCalledWith(TASK.id);
+    expect(mockGetTasksForDate).not.toHaveBeenCalled();
+  });
+
+  it('a read already on its way does not bring a deleted one back, and the next one says what is there (KAN-710)', async () => {
+    const other = { ...TASK, id: 'other' };
+    mockGetTasksForDate.mockResolvedValue([TASK, other]);
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    let answer!: (tasks: unknown[]) => void;
+    mockGetTasksForDate.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    const [, reload, , deleted] = jest.mocked(onWatchChange).mock.lastCall!;
+    let reading!: Promise<boolean>;
+    act(() => { reading = reload(); });
+    await act(async () => { await deleted({ id: TASK.id }); });
+    await act(async () => { answer([TASK, other]); await reading; });
+    expect(result.current.tasks.map(t => t.id)).toEqual(['other']);
+    await act(async () => { await reload(); });
+    expect(result.current.tasks.map(t => t.id)).toEqual([TASK.id, 'other']);
+  });
+
   it('one shared task that changed replaces its row and reads nothing again (KAN-711)', async () => {
     const other = { ...TASK, id: 'other' };
     mockGetTasksForDate.mockResolvedValue([TASK, other]);

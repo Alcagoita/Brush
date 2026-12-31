@@ -3,6 +3,7 @@ package com.brush.wear.ui
 import androidx.compose.runtime.mutableStateOf
 import com.brush.sync.WatchBrush
 import com.brush.wear.BrushQueue
+import com.brush.wear.WatchLine
 import com.brush.wear.WatchPlace
 import com.brush.wear.WatchTask
 import org.junit.Assert.*
@@ -125,6 +126,40 @@ class FacesTest {
         assertEquals("the one just painted isn't waiting", listOf("b"), faces.waiting.map { it.id })
     }
 
+    private fun line(id: String, painted: Boolean = false) = WatchLine(id, "Thing $id", painted)
+
+    @Test fun `leaving a list with everything painted is done, with some it is kept, with nothing it is nothing`() {
+        val some = listOf(line("a", true), line("b", true), line("c"))
+        assertEquals(Leaving.DONE, leaving(some.map { it.copy(painted = true) }, emptySet()))
+        assertEquals("also when opened that way", Leaving.DONE, leaving(listOf(line("a", true)), setOf("a")))
+        assertEquals(Leaving.KEPT, leaving(some, emptySet()))
+        assertEquals(Leaving.KEPT, leaving(some, setOf("a")))
+        assertEquals("painted before this visit", Leaving.NOTHING, leaving(some, setOf("a", "b")))
+        assertEquals("one taken back", Leaving.NOTHING, leaving(some, setOf("a", "b", "c")))
+        assertEquals(Leaving.NOTHING, leaving(listOf(line("a")), emptySet()))
+        assertEquals(Leaving.NOTHING, leaving(emptyList(), emptySet()))
+    }
+
+    @Test fun `what was kept is said on its own task only, until it is brushed or gone`() {
+        val list = listOf(line("a", true), line("b"), line("c"))
+        val tasks = mutableStateOf(listOf(task("t").copy(list = list), task("u").copy(list = list)))
+        val faces = Faces(tasks, mutableStateOf(true))
+        assertTrue(faces.kept.isEmpty())
+        faces.currentId = "t"
+        faces.keptId = "t"
+        assertEquals(listOf("b", "c"), faces.kept.map { it.id })
+        faces.move(1)
+        assertTrue(faces.kept.isEmpty())
+        faces.move(-1)
+        faces.painted = Painted(faces.task!!, WatchBrush("one", "t", 1, "2026-12-30", 10))
+        assertTrue(faces.kept.isEmpty())
+    }
+
+    @Test fun `a thing in the middle of a sentence reads as on the phone`() {
+        for ((written, said) in listOf("Eggs" to "eggs", "Água com gás" to "água com gás", "Coca-Cola" to "Coca-Cola",
+            "USB cable" to "USB cable", "A4 paper" to "A4 paper", "milk" to "milk", "A" to "a")) assertEquals(said, insideSentence(written))
+    }
+
     @Test fun `only kinds with a task waiting are taken`() {
         val tasks = listOf(task("a").copy(kind = "pharmacy"), task("b", done = true).copy(kind = "cafe"), task("c"))
         assertEquals(setOf("pharmacy"), Faces(mutableStateOf(tasks), mutableStateOf(true)).kinds)
@@ -171,6 +206,8 @@ class FacesTest {
                     assertTrue("$width $large $notice $painted: ${y + height} > $next", y + height <= next + 2)
                 }
                 assertTrue(at.waitingY + at.waitingSize * 1.3f * 1.3f < at.width)
+                // "I kept…" takes two lines, above "No need".
+                if (!hint) assertTrue(at.subY + (at.subSize - 1) * (if (large) 1.3f else 1f) * 1.2f * 2 <= at.waitingY)
             }
     }
 }

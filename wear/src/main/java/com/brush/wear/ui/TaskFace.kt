@@ -33,7 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -55,23 +55,26 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.wear.compose.foundation.lazy.ScalingLazyColumn
@@ -82,8 +85,8 @@ import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.TimeTextDefaults
-import com.brush.wear.MarkDoneClient
 import com.brush.wear.R
+import com.brush.wear.WatchLine
 import com.brush.wear.WatchPlace
 import com.brush.wear.WatchTask
 import kotlin.math.abs
@@ -99,25 +102,26 @@ internal const val PLUS = "M12 4v16M4 12h16"
 @Composable
 internal fun BoxScope.TaskFace(
     task: WatchTask, count: Int, index: Int, near: Boolean, close: Boolean, away: Boolean, done: Boolean,
-    hint: Boolean, paint: () -> Float, slide: () -> Float, layout: Layout, unit: Float,
-    onNudge: () -> Unit, onBrush: () -> Unit, onUndo: () -> Unit, onList: () -> Unit,
+    hint: Boolean, kept: List<WatchLine>, paint: () -> Float, slide: () -> Float, layout: Layout, unit: Float,
+    onBrush: () -> Unit, onUndo: () -> Unit, onList: () -> Unit, onOpen: () -> Unit,
 ) {
     val k = unit / layout.width
     fun Float.u() = (this * k).dp
     fun Float.t() = this * k
     var spot by remember(task.id, task.places) { mutableIntStateOf(0) }
     val place = task.places.getOrNull(spot)?.takeIf { close }
-    // A touch on the task offers the brush, for whoever can't swipe. Two touches, so never by accident.
-    var offered by remember(task.id, done) { mutableStateOf(false) }
-    val offerMs = MarkDoneClient.offerMs(LocalContext.current)
-    LaunchedEffect(offered) { if (offered) { delay(offerMs); offered = false } }
     val brushLabel = stringResource(R.string.brush_task, task.title)
     val unbrushLabel = stringResource(R.string.unbrush_task, task.title)
-    // A second tap meant for "Brush away" must not land on what takes its place.
+    val openLabel = stringResource(R.string.open_task, task.title)
+    // A tap meant for what was here before must not land on what takes its place.
     val paintedAt = remember(task.id, done) { SystemClock.uptimeMillis() }
     fun settled() = !done || SystemClock.uptimeMillis() - paintedAt > 600
-    val offer by rememberUpdatedState {
-        if (done) { if (settled()) onUndo() } else { offered = true; onNudge() }
+    // Nor may one meant for the undo open the task.
+    var undoneAt by remember(task.id) { mutableLongStateOf(0L) }
+    val hasList = task.list.isNotEmpty()
+    val tap by rememberUpdatedState {
+        if (!done) { if (SystemClock.uptimeMillis() - undoneAt > 600) onOpen() }
+        else if (settled()) { undoneAt = SystemClock.uptimeMillis(); onUndo() }
     }
 
     Canvas(Modifier.fillMaxSize()) {
@@ -142,6 +146,8 @@ internal fun BoxScope.TaskFace(
             alpha = 1 - abs(slide()) * 0.8f
         },
     ) {
+        // Anywhere on the task that isn't a button of its own.
+        if (!done) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { tap() } })
         if (away && (done || index == 0)) {
             Slot(layout.noticeY.u(), layout.noticeW.u(), layout.noticeH.u()) {
                 Text(
@@ -158,14 +164,22 @@ internal fun BoxScope.TaskFace(
         }
         Slot(
             layout.titleY.u(), layout.titleW.u(), layout.titleH.u(),
-            Modifier.pointerInput(Unit) { detectTapGestures { offer() } }.clearAndSetSemantics {
-                contentDescription = if (done) unbrushLabel else brushLabel
+            Modifier.pointerInput(Unit) { detectTapGestures { tap() } }.clearAndSetSemantics {
+                contentDescription = if (done) unbrushLabel else openLabel
                 role = Role.Button
-                // Whoever hears the button's name has already been asked.
-                onClick { if (done) onUndo() else onBrush(); true }
+                onClick { if (done) onUndo() else onOpen(); true }
+                // The swipe, for whoever can't make it. Offered by the screen reader only.
+                if (!done) customActions = listOf(CustomAccessibilityAction(brushLabel) { onBrush(); true })
             },
         ) {
-            Title(task.title, layout.titleSize * k, layout.titleH * k)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f, fill = false)) { Title(task.title, layout.titleSize * k, layout.titleH * k) }
+                // There is a list behind it, said as on the phone's Nearby card.
+                if (hasList && !done) {
+                    Spacer(Modifier.width(6.dp))
+                    LineIcon(CHEVRON, if (near) Palette.nearText else Palette.quiet, 14.dp, 1.8f)
+                }
+            }
         }
         if (done) {
             Slot(layout.subY.u(), layout.subW.u(), 60f.u()) {
@@ -174,9 +188,15 @@ internal fun BoxScope.TaskFace(
                     style = words(layout.subSize.t(), FontWeight.Medium, Palette.text),
                 )
             }
+        } else if (kept.isNotEmpty()) {
+            val style = words((layout.subSize - 1).t(), FontWeight.Medium, Palette.text, lineHeight = 1.2f)
+            Slot(layout.subY.u(), layout.subW.u(), (layout.waitingY - layout.subY).u(), align = Alignment.TopCenter) {
+                Text(keptSentence(kept, style, layout.subW.u()),
+                    Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = style)
+            }
         } else if (place != null) {
             PlaceName(
-                place, near, more = task.places.size > 1, title = task.title, size = layout.subSize.t(),
+                place, near, spot = spot, spots = task.places.size, title = task.title, size = layout.subSize.t(),
                 hidden = { paint() > 0.2f },
                 modifier = Modifier.align(Alignment.TopCenter).offset(y = layout.subY.u())
                     .size(layout.subW.u(), ((if (hint) layout.hintY else layout.waitingY) - layout.subY).u()),
@@ -188,12 +208,12 @@ internal fun BoxScope.TaskFace(
         when {
             // Everything is brushed: the list with the painted ones comes by itself.
             count == 0 -> Unit
-            offered && !done -> Action(stringResource(R.string.brush), brushLabel,
+            kept.isNotEmpty() -> stringResource(R.string.no_need).let { Action(it, it,
                 layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
-                words(layout.waitingSize.t(), FontWeight.SemiBold, Palette.paint), onBrush)
+                words(layout.waitingSize.t(), FontWeight.SemiBold, Palette.paint), onClick = onBrush) }
             hint && !done -> Action(stringResource(R.string.hint), stringResource(R.string.hint).replace('\n', ' '),
                 layout.hintY.u(), 300f.u(), (layout.width - layout.hintY).u(),
-                words(layout.hintSize.t(), FontWeight.Medium, Palette.quiet, lineHeight = 1.2f)) { offer() }
+                words(layout.hintSize.t(), FontWeight.Medium, Palette.quiet, lineHeight = 1.2f)) { tap() }
             else -> Action(waiting, stringResource(R.string.open_list, waiting),
                 layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
                 words(layout.waitingSize.t(), FontWeight.Medium, Palette.quiet, tabular = true)) { if (settled()) onList() }
@@ -213,6 +233,27 @@ private fun BoxScope.Action(
         .semantics { contentDescription = label },
     Alignment.TopCenter,
 ) { Text(text, Modifier.padding(top = 2.dp), maxLines = 2, style = style) }
+
+/** In words up to nine. */
+@Composable
+private fun countWord(count: Int) = stringArrayResource(R.array.counts).getOrNull(count - 1) ?: count.toString()
+
+/** "I kept rice and tomatoes for next time." A name is never cut: what doesn't fit two lines is counted. */
+@Composable
+private fun keptSentence(rest: List<WatchLine>, style: TextStyle, width: Dp): String {
+    val counted = if (rest.size == 1) stringResource(R.string.kept_one_thing)
+        else stringResource(R.string.kept_things, countWord(rest.size).lowercase())
+    if (rest.size > 2) return counted
+    val names = rest.map { insideSentence(it.text) }
+    val named = if (names.size == 1) stringResource(R.string.kept_one, names[0])
+        else stringResource(R.string.kept_two, names[0], names[1])
+    val measurer = rememberTextMeasurer()
+    val room = with(LocalDensity.current) { width.roundToPx() }
+    val fits = remember(named, style, room) {
+        !measurer.measure(named, style, maxLines = 2, constraints = Constraints(maxWidth = room)).hasVisualOverflow
+    }
+    return if (fits) named else counted
+}
 
 /** A box at a height of its own, centred across the round screen. */
 @Composable
@@ -242,9 +283,10 @@ private fun Title(title: String, size: Float, height: Float) {
  */
 @Composable
 private fun PlaceName(
-    place: WatchPlace, near: Boolean, more: Boolean, title: String, size: Float, lines: Int, hidden: () -> Boolean,
+    place: WatchPlace, near: Boolean, spot: Int, spots: Int, title: String, size: Float, lines: Int, hidden: () -> Boolean,
     modifier: Modifier, onAnother: () -> Unit,
 ) {
+    val more = spots > 1
     val color = if (near) Palette.nearText else Palette.quiet
     val another = stringResource(R.string.another_place, "${place.name}, ${place.distance}", title)
     val tap = if (!more) Modifier else Modifier
@@ -259,8 +301,11 @@ private fun PlaceName(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(place.distance, maxLines = 1, style = words(size, FontWeight.SemiBold, color, 1.18f, tabular = true))
             if (more) {
-                Spacer(Modifier.width(4.dp))
-                LineIcon(CHEVRON, color, 13.dp, 1.8f)
+                Spacer(Modifier.width(7.dp))
+                // One for each place. The arrow is for a list.
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    repeat(spots) { Box(Modifier.size(4.dp).clip(CircleShape).background(color.copy(alpha = if (it == spot) 1f else 0.35f))) }
+                }
             }
         }
     }
@@ -394,16 +439,19 @@ private fun PaintedRow(task: WatchTask, k: Float, onUndo: () -> Boolean) {
     ) {
         Box(Modifier.size((21 * k).dp)) { task.icon?.let { PlaceIcon(it, Palette.muted, (21 * k).dp) } }
         Text(task.title,
-            Modifier.drawBehind {
-                // In the face's pixels: two to a dp.
-                val px = k * density / 2
-                val width = size.width / px
-                val height = size.height / px
-                scale(px, Offset.Zero) { paintStroke(stroke(paint.value, width, height / 2, height + 8, end = width + 26)) }
-            },
+            Modifier.brushedOver(k) { paint.value },
             maxLines = 2, overflow = TextOverflow.Ellipsis,
             style = words(17 * k, FontWeight.SemiBold, Palette.text, 1.15f).copy(textAlign = TextAlign.Start))
     }
+}
+
+/** The stroke behind a title in a list, ending just after it. */
+internal fun Modifier.brushedOver(k: Float, progress: () -> Float) = drawBehind {
+    // In the face's pixels: two to a dp.
+    val px = k * density / 2
+    val width = size.width / px
+    val height = size.height / px
+    scale(px, Offset.Zero) { paintStroke(stroke(progress(), width, height / 2, height + 8, end = width + 26)) }
 }
 
 @Composable

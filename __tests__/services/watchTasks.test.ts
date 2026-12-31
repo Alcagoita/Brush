@@ -69,3 +69,31 @@ it('says what kind of place it is, with a barber and a hairdresser both a haircu
 it('resolves a borrowed icon the way the phone does', () => {
   expect(watchTasks([task('x', { poi: 'coffee_shop' })], near())[0].icon).toBe('cafe');
 });
+
+describe('the list inside a task (KAN-710)', () => {
+  const list = { b: { text: 'Eggs', at: 2, painted: true, paintedAt: 9 }, a: { text: 'Milk', at: 1 }, gone: { painted: true, paintedAt: 3 } };
+
+  it('goes in the order it was written, with only what the watch uses', () => {
+    const [sent, plain] = watchTasks([task('shop', { list } as unknown as Partial<Task>), task('call')], near());
+    expect(JSON.parse(JSON.stringify(sent.list))).toEqual([{ id: 'a', text: 'Milk' }, { id: 'b', text: 'Eggs', painted: true, paintedAt: 9 }]);
+    expect(plain.list).toBeUndefined();
+  });
+
+  it('never makes the message too big for the watch: the nearest tasks keep theirs, the rest say so', () => {
+    // Two bytes a letter: counting letters would let twice as much through.
+    const long = Object.fromEntries(Array.from({ length: 180 }, (_, i) => [`l${i}`, { text: 'ã'.repeat(150), at: i }]));
+    const tasks = ['far', 'one', 'two'].map(id => task(id, { list: long, ...(id === 'far' ? {} : { poi: 'pharmacy' as const }) }));
+    const sent = watchTasks([...tasks, task('plain')], near(pharmacy));
+    expect(sent.map(t => [t.id, t.list?.length, t.listOmitted])).toEqual([
+      ['one', 180, undefined], ['two', undefined, true], ['far', undefined, true], ['plain', undefined, undefined],
+    ]);
+    expect(Buffer.byteLength(JSON.stringify(sent))).toBeLessThan(100_000);
+  });
+
+  it('counts the tasks themselves too', () => {
+    const list = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`l${i}`, { text: '日'.repeat(100), at: i }]));
+    const sent = watchTasks([task('shop', { list }), ...Array.from({ length: 300 }, (_, i) => task(`t${i}`, { title: '日'.repeat(80) }))], near());
+    expect(sent[0].listOmitted).toBe(true);
+    expect(Buffer.byteLength(JSON.stringify(sent))).toBeLessThan(100_000);
+  });
+});

@@ -5,7 +5,8 @@
  * then what is close, both with the place and its distance. Crown or a swipe up
  * and down moves between tasks, a swipe to the right paints the task away, and
  * a swipe to the left or a tap on the count opens the full list. With nothing
- * waiting, the list is the face.
+ * waiting, the list is the face. A tap on a task opens it: the things on its
+ * list, or what can be done with it (KAN-710).
  */
 
 package com.brush.wear.ui
@@ -17,7 +18,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitHorizontalTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.horizontalDrag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -70,7 +74,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The left edge leaves the screen, as everywhere on the watch, so painting never starts there. */
-private const val EDGE = 0.14f
+internal const val EDGE = 0.14f
 /** How far a swipe goes, in shares of the screen, before the list opens or closes. */
 private const val LIST_SWIPE = 0.2f
 private const val MAX_FONT_SCALE = 1.3f
@@ -136,6 +140,18 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
     val aside = remember { Animatable(0f) }
     // 1 is the ring of quick tasks, one more screen to the right.
     val ring = remember { Animatable(0f) }
+    // One task opened, on a screen of its own. 1 is that screen.
+    val things = remember { Animatable(0f) }
+    var inThings by remember { mutableStateOf(false) }
+    // Kept while the screen leaves, so it doesn't empty on the way out.
+    var thingsId by remember { mutableStateOf<String?>(null) }
+    var paintedBefore by remember { mutableStateOf(emptySet<String>()) }
+    var hadList by remember { mutableStateOf(false) }
+    // "Delete this task?", over the opened task.
+    var asking by remember { mutableStateOf(false) }
+    // Counts the tasks opened, so each one starts at the top.
+    var visits by remember { mutableIntStateOf(0) }
+    val thingsInView by remember { derivedStateOf { things.value > 0f } }
     // Counts the rings opened, so each one starts from the beginning.
     var opened by remember { mutableIntStateOf(0) }
     val ringInView by remember { derivedStateOf { ring.value > 0f } }
@@ -167,6 +183,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
     // Behind the ring, ready before it moves away: the task just added, or the list it came from.
     LaunchedEffect(picking, added.size) {
         if (!picking) return@LaunchedEffect
+        faces.keptId = null
         val last = added.values.maxByOrNull { it.at }
         if (last != null) {
             faces.painted = null
@@ -175,21 +192,6 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         }
         showList = last == null && fromList
         aside.snapTo(if (showList) 1f else 0f)
-    }
-
-    LaunchedEffect(openedAt) {
-        showList = false
-        picking = false
-        MarkDoneClient.sendTasks(context)
-        ring.snapTo(0f)
-        added.clear()
-        opened++
-        aside.snapTo(0f)
-        if (faces.painted == null) faces.currentId = null
-        while (true) {
-            faces.now = System.currentTimeMillis()
-            delay(30_000)
-        }
     }
 
     fun leave() {
@@ -215,6 +217,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
     fun brush() {
         val target = faces.task ?: return
         if (faces.painted != null) return
+        faces.keptId = null
         // Saved on the watch before anything says so. If that fails, the stroke goes back.
         val brush = MarkDoneClient.send(context, target)
         if (brush != null) {
@@ -224,6 +227,52 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         }
         scope.launch { paint.animateTo(if (brush == null) 0f else 1f, tween(260)) }
+    }
+
+    fun openThings() {
+        val task = faces.task?.takeIf { faces.painted == null } ?: return
+        faces.currentId = task.id
+        faces.keptId = null
+        thingsId = task.id
+        paintedBefore = task.list.filter { it.painted }.mapTo(mutableSetOf()) { it.id }
+        hadList = task.list.isNotEmpty()
+        asking = false
+        visits++
+        inThings = true
+        TaskRepository.opened(task.id)
+        scope.launch {
+            // Drawing it for the first time can take longer than the slide, and it would
+            // just be there. So it is drawn beside the screen first, then it moves in.
+            repeat(2) { withFrameNanos {} }
+            if (inThings) things.animateTo(1f, tween(300))
+        }
+    }
+
+    fun closeThings() {
+        inThings = false
+        scope.launch { things.animateTo(0f, tween(240)) }
+    }
+
+    /** Leaving decides, by the phone's rules: everything painted, the task is done. */
+    fun leaveThings() {
+        closeThings()
+        val task = tasks.value.find { it.id == thingsId && !it.done } ?: return
+        faces.currentId = task.id
+        when (leaving(task.list, paintedBefore)) {
+            Leaving.DONE -> brush()
+            Leaving.KEPT -> faces.keptId = task.id
+            Leaving.NOTHING -> Unit
+        }
+    }
+
+    fun deleteTask() {
+        val id = thingsId ?: return
+        val next = faces.open.let { open -> afterLeaving(open, open.indexOfFirst { it.id == id }) }
+        asking = false
+        if (!MarkDoneClient.delete(context, id)) return
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        faces.currentId = next
+        closeThings()
     }
 
     fun takeBack() {
@@ -260,10 +309,50 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         }
     }
 
+    LaunchedEffect(openedAt) {
+        // The app closed, or the wrist went down, with everything on a list painted: its task is done now.
+        val finished = TaskRepository.finished()
+        // Nobody should raise the wrist to that question.
+        asking = false
+        // Any other list open stays open each time the wrist comes up: there is still shopping to do.
+        if (!inThings || !hadList || finished != null) {
+            showList = false
+            picking = false
+            inThings = false
+            MarkDoneClient.sendTasks(context)
+            ring.snapTo(0f)
+            things.snapTo(0f)
+            added.clear()
+            opened++
+            aside.snapTo(0f)
+            faces.keptId = null
+            if (faces.painted == null) faces.currentId = finished?.id
+            if (finished != null) brush()
+        }
+        while (true) {
+            faces.now = System.currentTimeMillis()
+            delay(30_000)
+        }
+    }
+
+    // Said for as long as a painted task can be taken back.
+    LaunchedEffect(faces.keptId) {
+        if (faces.keptId != null) {
+            delay(MarkDoneClient.undoMs(context))
+            faces.keptId = null
+        }
+    }
+
+    // Brushed or deleted on the phone, or its list taken away or added, while it is open here.
+    val thingsTask = tasks.value.find { it.id == thingsId }
+    val isGone = thingsTask == null || thingsTask.done || thingsTask.list.isNotEmpty() != hadList
+    LaunchedEffect(inThings, isGone) { if (inThings && isGone) closeThings() }
+
+    BackHandler(enabled = inThings) { if (asking) asking = false else leaveThings() }
     BackHandler(enabled = showList && !picking) { showList(false) }
     BackHandler(enabled = picking) { closeRing() }
 
-    Box(Modifier.fillMaxSize().graphicsLayer { translationX = -ring.value * size.width }.silentIf(picking)) {
+    Box(Modifier.fillMaxSize().graphicsLayer { translationX = -(ring.value + things.value) * size.width }.silentIf(picking || inThings)) {
         val waiting = faces.waiting
         val index = faces.index
         val painted = faces.painted
@@ -279,7 +368,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         BoxWithConstraints(
             Modifier
                 .fillMaxSize()
-                .turning(active = !showList && !picking, onTurn = ::go)
+                .turning(active = !showList && !picking && !inThings, onTurn = ::go)
                 .semantics {
                     if (showList) return@semantics
                     verticalScrollAxisRange = ScrollAxisRange({ index.toFloat() }, { (faces.open.size - 1).toFloat() })
@@ -297,6 +386,9 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
                 ),
         ) {
             val unit = maxWidth.value
+            val kept = faces.kept
+            // A task with a list says nothing about brushing.
+            val showHint = hint && task.list.isEmpty()
             Box(
                 Modifier.fillMaxSize().graphicsLayer { translationX = -aside.value * size.width }
                     .background(if (near) Palette.nearTint else Palette.bg)
@@ -313,16 +405,14 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
                     paint = { paint.value },
                     slide = { slide.value },
                     layout = layoutFor(unit, LocalDensity.current.fontScale > LARGE_TEXT,
-                        notice = !connected && (painted != null || index == 0), painted = painted != null, hint = hint),
+                        notice = !connected && (painted != null || index == 0), painted = painted != null, hint = showHint),
                     unit = unit,
-                    hint = hint,
-                    onNudge = {
-                        // Shows the way the paint goes, then leaves it to the user.
-                        scope.launch { paint.animateTo(0.16f, tween(220)); paint.animateTo(0f, tween(260)) }
-                    },
+                    hint = showHint,
+                    kept = kept,
                     onBrush = ::brush,
                     onUndo = ::takeBack,
                     onList = { showList(true) },
+                    onOpen = ::openThings,
                 )
             }
         }
@@ -347,6 +437,35 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
                         showList(false)
                     },
                     onUndo = ::bringBack)
+            }
+        }
+    }
+
+    if (inThings || thingsInView) {
+        // As with the full list, the finger is followed out here. Only from the edge: elsewhere a swipe paints.
+        Box(
+            Modifier.fillMaxSize().then(
+                if (!inThings) Modifier
+                else Modifier.draggedFromEdge(
+                    onDrag = { if (!asking) scope.launch { things.snapTo((1f - it).coerceIn(0f, 1f)) } },
+                    onEnd = { far -> if (asking) { if (far) asking = false } else if (far) leaveThings() else scope.launch { things.animateTo(1f, tween(240)) } },
+                ),
+            ),
+        ) {
+            Box(
+                Modifier.fillMaxSize().graphicsLayer { translationX = (1f - things.value) * size.width }
+                    .background(Palette.bg).silentIf(!inThings),
+            ) {
+                if (thingsTask != null) key(visits) {
+                    // Under the question it keeps its place.
+                    Box(Modifier.fillMaxSize().silentIf(asking)) {
+                        if (hadList) ThingList(thingsTask, active = inThings && !asking, onDelete = { asking = true }) { line, to ->
+                            MarkDoneClient.paint(context, thingsTask.id, line, to)
+                        } else TaskActions(thingsTask, active = inThings && !asking,
+                            onBrush = { closeThings(); brush() }, onDelete = { asking = true })
+                    }
+                    if (asking) DeleteQuestion(thingsTask, active = inThings, onDelete = ::deleteTask, onCancel = { asking = false })
+                }
             }
         }
     }
@@ -382,6 +501,23 @@ private fun Modifier.draggedBack(onDrag: (Float) -> Unit, onEnd: (Boolean) -> Un
     ) { _, by ->
         moved += by
         onDrag(moved / size.width)
+    }
+}
+
+/** As [draggedBack], for a finger that starts at the left edge. */
+private fun Modifier.draggedFromEdge(onDrag: (Float) -> Unit, onEnd: (Boolean) -> Unit) = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false)
+        if (down.position.x >= size.width * EDGE) return@awaitEachGesture
+        val start = awaitHorizontalTouchSlopOrCancellation(down.id) { change, over -> if (over > 0) change.consume() }
+            ?: return@awaitEachGesture
+        var moved = start.position.x - down.position.x
+        val let = horizontalDrag(start.id) {
+            moved = it.position.x - down.position.x
+            onDrag(moved / size.width)
+            it.consume()
+        }
+        onEnd(let && moved > size.width * LIST_SWIPE)
     }
 }
 

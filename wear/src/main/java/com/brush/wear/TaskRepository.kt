@@ -1,11 +1,14 @@
 package com.brush.wear
 
 import com.brush.sync.WatchBrush
+import com.brush.sync.WatchDelete
 import com.brush.sync.WatchNewTask
+import com.brush.sync.WatchPaint
 import com.google.android.gms.wearable.DataMapItem
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
+import org.json.JSONObject
 
 data class PhoneList(val uid: String, val phone: String, val json: String, val writtenAt: Long = 0L) {
     companion object {
@@ -17,6 +20,21 @@ data class PhoneList(val uid: String, val phone: String, val json: String, val w
 
 /** A place and how far it is, written as the phone writes it. */
 data class WatchPlace(val name: String, val distance: String)
+
+/** One thing on a task's list (KAN-710), in the phone's order. */
+data class WatchLine(val id: String, val text: String, val painted: Boolean = false, val paintedAt: Long = 0L) {
+    companion object {
+        fun read(lines: JSONArray?) = List(lines?.length() ?: 0) { i ->
+            lines!!.getJSONObject(i).let {
+                WatchLine(it.getString("id"), it.getString("text"), it.optBoolean("painted"), it.optLong("paintedAt"))
+            }
+        }
+
+        fun write(lines: List<WatchLine>) = JSONArray(lines.map {
+            JSONObject().put("id", it.id).put("text", it.text).put("painted", it.painted).put("paintedAt", it.paintedAt)
+        })
+    }
+}
 
 data class WatchTask(
     val uid: String,
@@ -36,7 +54,15 @@ data class WatchTask(
     val lastWatchBrushAt: Long = 0L,
     /** The brush made on this watch, while the task is painted here. */
     val brush: WatchBrush? = null,
-)
+    /** The things on it. Empty for a task without a list, or from a phone that doesn't send them. */
+    val list: List<WatchLine> = emptyList(),
+    /** It has a list, but there was no room to send it: [list] is then the last one known. */
+    val listOmitted: Boolean = false,
+) {
+    /** What there still is to get. */
+    val openLines get() = list.filterNot { it.painted }
+    val allPainted get() = list.isNotEmpty() && list.all { it.painted }
+}
 
 object TaskRepository {
 
@@ -85,6 +111,58 @@ object TaskRepository {
         return true
     }
 
+    /** Paints one line, or takes its paint off. Saved here at once, sent when the phone can be reached. */
+    @Synchronized
+    fun paint(taskId: String, lineId: String, painted: Boolean, now: Long = System.currentTimeMillis()): WatchPaint? {
+        val task = tasks.value.find { it.id == taskId && !it.done && it.uid.isNotBlank() && it.phone.isNotBlank() } ?: return null
+        val line = task.list.find { it.id == lineId && it.painted != painted } ?: return null
+        // This is the newest change, even when the phone's clock is ahead.
+        val paint = WatchPaint(task.uid, taskId, lineId, painted, maxOf(now, line.paintedAt + 1))
+        if (queue?.paint(paint, task.phone, finished = painted && task.openLines == listOf(line)) != true) return null
+        show(now)
+        return paint
+    }
+
+    @Synchronized
+    fun acknowledge(paint: WatchPaint, now: Long = System.currentTimeMillis()): Boolean {
+        if (queue?.acknowledge(paint, now) != true) return false
+        show(now)
+        return true
+    }
+
+    /** Deletes a waiting task. False when it could not be saved: then it stays. */
+    @Synchronized
+    fun delete(taskId: String): Boolean {
+        val task = tasks.value.find { it.id == taskId && !it.done && it.uid.isNotBlank() && it.phone.isNotBlank() } ?: return false
+        if (queue?.delete(WatchDelete(task.uid, taskId), task.phone) != true) return false
+        show()
+        return true
+    }
+
+    @Synchronized
+    fun acknowledge(delete: WatchDelete, now: Long = System.currentTimeMillis()): Boolean {
+        if (queue?.acknowledge(delete, now) != true) return false
+        show(now)
+        return true
+    }
+
+    /** The task to mark done now: the app closed on its list with everything painted. */
+    @Synchronized
+    fun finished(): WatchTask? {
+        val id = queue?.finished(latest?.uid ?: return null) ?: return null
+        val task = tasks.value.find { it.id == id && !it.done && it.allPainted }
+        // Brushed or deleted on the phone since, or with something new to get.
+        val isUnknown = tasks.value.any { it.id == id && !it.done && it.listOmitted && it.list.isEmpty() }
+        if (task == null && !isUnknown) queue?.forgetFinished()
+        return task
+    }
+
+    /** A task's list was opened. If the app closes now, [finished] has to know. */
+    @Synchronized
+    fun opened(taskId: String) {
+        tasks.value.find { it.id == taskId && !it.done && it.allPainted }?.let { queue?.markFinished(it.uid, it.id) }
+    }
+
     /** A quick task: only a kind of place, and only when nothing of that kind is waiting. */
     @Synchronized
     fun addTask(kind: String, title: String): WatchNewTask? {
@@ -126,8 +204,11 @@ object TaskRepository {
     @Synchronized
     fun update(list: PhoneList?) {
         revision++
+        val before = if (list?.uid == latest?.uid) rows.associateBy { it.id } else emptyMap()
         latest = list
-        rows = if (list == null || list.uid.isBlank()) emptyList() else parseTasks(list)
+        rows = if (list == null || list.uid.isBlank()) emptyList() else parseTasks(list).map {
+            if (it.listOmitted) it.copy(list = before[it.id]?.list.orEmpty()) else it
+        }
         if (list == null) _tasks.value = emptyList() else show()
         _owner.value = list?.uid.orEmpty()
     }
@@ -155,6 +236,8 @@ object TaskRepository {
                         near     = obj.optBoolean("near", false),
                         nearAt   = obj.optLong("nearAt", 0L),
                         lastWatchBrushAt = obj.optLong("lastWatchBrushAt", 0L),
+                        list     = WatchLine.read(obj.optJSONArray("list")),
+                        listOmitted = obj.optBoolean("listOmitted", false),
                     )
                 )
             }

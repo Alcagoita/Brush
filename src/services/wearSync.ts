@@ -14,6 +14,7 @@
 
 import { AppState, DeviceEventEmitter, Platform } from 'react-native';
 import WearSyncModule from '../native/WearSyncModule';
+import type { WatchDeleted } from './watchDelete';
 import type { WatchTask } from './watchTasks';
 
 let owner: string | null | undefined;
@@ -78,12 +79,25 @@ const pendingRefresh = new Map<string, symbol>();
 
 // Native delivery works with JS suspended. Check on subscription and resume
 // as well as on the live signal, without polling Firestore on every foreground.
-export function onWatchChange(uid: string | undefined, refresh: () => Promise<boolean>) {
+// A line painted on the watch changes one task, so only that one is read again, and
+// one deleted there only leaves (KAN-710).
+export function onWatchChange(
+  uid: string | undefined, refresh: () => Promise<boolean>, readTask: (taskId: string) => Promise<void>,
+  onDeleted: (task: WatchDeleted) => Promise<boolean>,
+) {
   const bridge = WearSyncModule;
   if (!uid || Platform.OS !== 'android' || !bridge) { return; }
   let disposed = false;
   let active = AppState.currentState !== 'background';
   const check = () => {
+    bridge.takeWatchPaints(uid)
+      .then(tasks => Promise.all(tasks.map(readTask)))
+      .catch(() => { /* Saved already: read with the rest, the next time Today loads. */ });
+    bridge.getWatchDeletes(uid)
+      .then(tasks => Promise.all(tasks.map(async task => {
+        if (await onDeleted(task)) { bridge.forgetWatchDelete(uid, task.id); }
+      })))
+      .catch(() => { /* Deleted already: gone the next time Today loads. */ });
     bridge.takeWatchChange(uid).then(async changed => {
       if (changed) { pendingRefresh.set(uid, Symbol()); }
       const pending = pendingRefresh.get(uid);
