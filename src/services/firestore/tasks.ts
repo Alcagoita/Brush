@@ -3,6 +3,7 @@ import {
   doc,
   getDoc,
   getDocFromCache,
+  getDocFromServer,
   getDocs,
   getDocsFromCache,
   updateDoc,
@@ -144,6 +145,14 @@ export const getTasksForDate = getScheduledTasksForDate;
 export async function getTask(uid: string, taskId: string): Promise<Task | null> {
   const snap = await getDoc(taskRef(uid, taskId));
   return snap.exists() ? ({ id: snap.id, ...(snap.data() as Omit<Task, 'id'>) }) : null;
+}
+
+/** As the server has it now, with what this phone has still to send. Throws offline. */
+export async function getTaskFromServer(uid: string, taskId: string): Promise<Task | null> {
+  if (!(await getDocFromServer(taskRef(uid, taskId))).exists()) { return null; }
+  // From the phone's copy, just refreshed: it also has what was painted while the answer was on its way.
+  const task = await getSavedTask(uid, taskId);
+  return task && normalizeLegacyTaskPoi(task);
 }
 
 /** The phone's own copy, without waiting for the server. Throws when it has none. */

@@ -334,6 +334,8 @@ export interface ListLine {
   /** When it was written, in epoch milliseconds: the order of the list. */
   at: number;
   painted?: boolean;
+  /** When it was painted, or the paint taken off, in epoch milliseconds: the newest wins (KAN-711). */
+  paintedAt?: number;
 }
 
 /** /users/{uid}/tasks/{taskId} */

@@ -42,8 +42,11 @@ import type { RootStackParamList } from '../../navigation/AppNavigator';
 import { COPY } from '../../constants/copy';
 import { showDialog } from '../../services/dialog';
 import { confirmTaskAdded } from '../../services/taskAdded';
-import { listPlace, newLines, takesList, withWords } from '../../services/taskList';
+import { hasList, listPlace, newLines, takesList, withWords } from '../../services/taskList';
+import { changeSharedList, hasRoom, isShared, listChangeBetween, newChangeId, sharedListProblem, TaskGoneError } from '../../services/sharedTasks';
+import { useNoConnection } from '../../hooks/useNoConnection';
 import TaskListEditor from '../../components/TaskListEditor';
+import { useToastStore } from '../../store/toastStore';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
 import { askLocationAfterTask } from '../../services/locationAccess';
 import RotatingTitlePlaceholder from '../../components/RotatingTitlePlaceholder';
@@ -102,6 +105,10 @@ export interface TaskFormParams {
 }
 
 interface WrittenList { list: NonNullable<Task['list']>; thing: string }
+
+/** One answer to "where", passed on whole to the other side of a shared task (KAN-711). */
+const PLACE_FIELDS = ['poi', 'poiBrand', 'poiNameQuery', 'storeSubtype', 'restaurantFoodType', 'financialServiceKind'] as const;
+
 const NO_LIST: WrittenList = { list: {}, thing: '' };
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
@@ -507,6 +514,21 @@ export default function TaskFormScreen() {
       return new Map(all).set(place, { ...now, ...change(now) });
     });
   }, [place]);
+  // KAN-711: the list of a shared task is changed on the server, for both.
+  const noConnection = useNoConnection();
+  const shared = !!existingTask && !isBirthday && isShared(existingTask);
+  const listEnds = shared && hasList(existingTask) && listPlace(existingTask.poi) !== place;
+  const [listProblem, setListProblem] = useState<string | null>(null);
+  const offlineList = shared && noConnection;
+  /** One a friend was sent holds only so many: at that, nothing more is offered. */
+  const roomFor = (now: Task['list'], more = 1) => !existingTask || isBirthday || hasRoom({ ...existingTask, list: now }, more);
+  const listFull = !roomFor(list);
+  const cannotChangeList = listProblem
+    ?? (offlineList ? COPY.taskList.needsConnection : listFull ? COPY.taskList.sharedFull : null);
+  /** The words sent and not answered: sent again, they are the same line. */
+  const sentThing = useRef<{ thing: string; lines: ReturnType<typeof newLines> } | null>(null);
+  /** The change sent and not answered: the same one again keeps its id. */
+  const sentChange = useRef<{ change: string; id: string } | null>(null);
   // KAN-580 review: typed text alone is saved only when it names a type of
   // ours. The rules refuse anything else, and since the save no longer waits
   // for the server, the form would close on a task that cannot sync.
@@ -597,6 +619,10 @@ export default function TaskFormScreen() {
     ? storeSubtype
     : null;
 
+  const scrollToY = useCallback((y: number) => {
+    scrollRef.current?.scrollTo({ y: Math.max(y - 12, 0), animated: true });
+  }, []);
+
   const handleSave = useCallback(async () => {
     const trimmed = title.trim();
     if (!trimmed || missing || submitting) { return; }
@@ -630,9 +656,18 @@ export default function TaskFormScreen() {
       }
 
       // A line left with no words is a line taken out.
+      if (sentThing.current?.thing !== thing) { sentThing.current = { thing, lines: newLines([thing]) }; }
       const things = isBirthday ? {} : Object.fromEntries(
-        Object.entries({ ...list, ...newLines([thing]) }).filter(([, line]) => line.text.trim()),
+        Object.entries({ ...list, ...sentThing.current.lines }).filter(([, line]) => line.text.trim()),
       );
+
+      // Words left in the field with no room for them. One that is over already can still be made shorter.
+      if (existingTask && !isBirthday && !hasRoom({ ...existingTask, list: things }, 0)
+        && Object.keys(things).length > Object.keys(withWords(existingTask.list)).length) {
+        setListProblem(COPY.taskList.sharedFull);
+        scrollToY(listTopRef.current);
+        return;
+      }
 
       if (isEdit && existingTask) {
         // Toggling the birthday flag needs an explicit field delete on the
@@ -686,8 +721,37 @@ export default function TaskFormScreen() {
         if (!time.trim()) {
           updateData.time = deleteField();
         }
+        if (shared) {
+          delete updateData.list;
+          // Before the rest, which works offline: the list changes for both, or nothing does.
+          const where = Object.fromEntries(PLACE_FIELDS
+            .filter(key => typeof updateData[key] === 'string').map(key => [key, updateData[key] as string]));
+          const change = listChangeBetween(existingTask.list, things, samePlace ? undefined : where);
+          if (change) {
+            setListProblem(null);
+            const asked = JSON.stringify(change);
+            if (sentChange.current?.change !== asked) { sentChange.current = { change: asked, id: newChangeId() }; }
+            try {
+              await changeSharedList(uid, existingTask.id, change, sentChange.current.id);
+            } catch (err) {
+              if (err instanceof TaskGoneError) {
+                useToastStore.getState().showToast(COPY.friends.requestGone);
+                navigation.goBack();
+                return;
+              }
+              setListProblem(sharedListProblem(err)); // said on screen, with everything still there
+              scrollToY(listTopRef.current);
+              return;
+            }
+          }
+          // Only what was changed here: the friend may have changed the rest meanwhile.
+          const isAsBefore = (key: keyof Task) => (typeof updateData[key] === 'string' ? updateData[key] : undefined) === existingTask[key];
+          if (change?.place || PLACE_FIELDS.every(isAsBefore)) { PLACE_FIELDS.forEach(key => { delete updateData[key]; }); }
+          if (isAsBefore('title')) { delete updateData.title; }
+          if (isAsBefore('description')) { delete updateData.description; }
+        }
         await updateTask(uid, existingTask.id, updateData as Partial<Task>);
-        if (samePlace) { editListLines(uid, existingTask.id, existingTask.list ?? {}, things); }
+        if (samePlace && !shared) { editListLines(uid, existingTask.id, existingTask.list ?? {}, things); }
         logTap('task_edit', { category: payload.category ?? 'none' });
         void askLocationAfterTask(!!payload.poi);
         // A time reminder is valid only when both a date and a time remain.
@@ -746,12 +810,9 @@ export default function TaskFormScreen() {
     } finally {
       setSubmitting(false);
     }
-  }, [checkedTitle, suggestedPoi, title, category, effectivePoi, missing, submitting, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation, list, thing, listSheet]);
+  }, [checkedTitle, suggestedPoi, title, category, effectivePoi, missing, submitting, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation, list, thing, listSheet, shared, scrollToY]);
 
   const placeY = useRef(0);
-  const scrollToY = useCallback((y: number) => {
-    scrollRef.current?.scrollTo({ y: Math.max(y - 12, 0), animated: true });
-  }, []);
   const scrollToDetail = useCallback((y: number) => scrollToY(placeY.current + y), [scrollToY]);
   const { ref: detailRef, onLayout: onDetailLayout, reach: reachDetail } = useDetailTarget(scrollToDetail);
   const pointAt = useCallback((at: MissingAnswer) => {
@@ -1314,6 +1375,11 @@ export default function TaskFormScreen() {
         )}
 
         {/* ── The list, where people go for several things (KAN-706) ── */}
+        {cannotChangeList && listEnds && !takesList(effectivePoi) && Object.keys(list).length === 0 ? (
+          <View style={styles.section} onLayout={e => { listTopRef.current = e.nativeEvent.layout.y; }}>
+            <Text style={[styles.listNote, { color: palette.muted }]} accessibilityLiveRegion="polite">{cannotChangeList}</Text>
+          </View>
+        ) : null}
         {!isBirthday && (takesList(effectivePoi) || Object.keys(list).length > 0) && (
           <View style={styles.section} onLayout={e => { listTopRef.current = e.nativeEvent.layout.y; }}>
             <View style={styles.sectionLabelRow}>
@@ -1323,12 +1389,20 @@ export default function TaskFormScreen() {
             </View>
             <TaskListEditor
               list={list}
-              onChange={update => changeList(now => ({ list: update(now.list) }))}
+              onChange={update => { setListProblem(null); changeList(now => ({ list: update(now.list) })); }}
               words={thing}
-              onWords={words => changeList(() => ({ thing: words }))}
+              onWords={words => { setListProblem(null); changeList(() => ({ thing: words })); }}
               onFocusAt={handleListFocus}
               onBlur={handleListBlur}
               editable={!submitting}
+              cannotAdd={cannotChangeList}
+              closed={offlineList || listFull}
+              canAdd={more => {
+                const room = roomFor(list, more.length);
+                if (!room) { setListProblem(COPY.taskList.sharedFull); }
+                return room;
+              }}
+              locked={offlineList}
             />
           </View>
         )}

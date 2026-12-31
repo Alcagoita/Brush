@@ -27,7 +27,9 @@ export function addListLines(uid: string, taskId: string, lines: Record<string, 
 }
 
 export function setLinePainted(uid: string, taskId: string, lineId: string, painted: boolean): void {
-  updateDoc(taskRef(uid, taskId), { [`list.${lineId}.painted`]: painted }).catch(syncFailed('painted line'));
+  updateDoc(taskRef(uid, taskId), {
+    [`list.${lineId}.painted`]: painted, [`list.${lineId}.paintedAt`]: Date.now(),
+  }).catch(syncFailed('painted line'));
   markTasksDirty();
 }
 
