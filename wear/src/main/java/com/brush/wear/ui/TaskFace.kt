@@ -184,7 +184,14 @@ internal fun BoxScope.TaskFace(
                 if (hasList && !done) customActions = listOf(CustomAccessibilityAction(brushLabel) { onBrush(); true })
             },
         ) {
-            Title(task.title, layout.titleSize * k, layout.titleH * k)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f, fill = false)) { Title(task.title, layout.titleSize * k, layout.titleH * k) }
+                // There is a list behind it, said as on the phone's Nearby card.
+                if (hasList && !done) {
+                    Spacer(Modifier.width(6.dp))
+                    LineIcon(CHEVRON, if (near) Palette.nearText else Palette.quiet, 14.dp, 1.8f)
+                }
+            }
         }
         if (done) {
             Slot(layout.subY.u(), layout.subW.u(), 60f.u()) {
