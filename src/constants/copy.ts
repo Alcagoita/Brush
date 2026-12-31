@@ -1758,7 +1758,7 @@ const en = {
       `I kept ${listed(more > 0 ? [...named, `${countWord(more, 'en').toLowerCase()} more`] : named, 'and')} for next time.`,
     noNeed: 'No need',
     /** KAN-711: a list shared with a friend, and no internet. */
-    needsConnection: 'I need a connection to change a shared list.',
+    needsConnection: 'I need a connection to add or remove things on a shared list.',
     sharedFull: `A shared list holds up to ${SHARED_LIST_MAX} things.`,
   },
 
@@ -3379,7 +3379,7 @@ const ptPT: typeof en = {
     kept: (named: string[], more: number) =>
       `Guardei para a próxima: ${listed(more > 0 ? [...named, `mais ${countWord(more, 'pt-PT').toLowerCase()} ${more === 1 ? 'coisa' : 'coisas'}`] : named, 'e')}.`,
     noNeed: 'Não é preciso',
-    needsConnection: 'Para alterar uma lista partilhada, é preciso internet.',
+    needsConnection: 'Para acrescentar ou tirar coisas de uma lista partilhada, é preciso internet.',
     sharedFull: `Numa lista partilhada cabem até ${SHARED_LIST_MAX} coisas.`,
   },
 
