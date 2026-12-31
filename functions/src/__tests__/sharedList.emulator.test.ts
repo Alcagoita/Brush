@@ -407,6 +407,14 @@ async function share(taskId = 't1') {
       })]);
     });
 
+    it('something taken out and put back is on both again, with no alert (KAN-712)', async () => {
+      await after(() => ask('ana', 't1', { remove: ['b'] }));
+      expect(words((await both())[1])).toEqual(['✓Milk', 'Rice']);
+      await after(() => ask('ana', 't1', { add: { b: { text: 'Eggs', at: 2 } }, back: true }));
+      for (const task of await both()) { expect(words(task)).toEqual(['✓Milk', 'Eggs', 'Rice']); }
+      expect(mockEnqueue).not.toHaveBeenCalled();
+    });
+
     it('works the other way too', async () => {
       await ask('bob', copy, { add: { d: { text: 'Butter', at: 4 }, e: { text: 'Bread', at: 5 } } });
       await minuteLater();

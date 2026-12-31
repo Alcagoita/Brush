@@ -141,7 +141,7 @@ export async function senderUndid(from: string, taskId: string, db: Firestore = 
 }
 
 /** Writes on each copy only what it lacks, and tells whoever got something. Null when there is no alert to ask for. */
-function keepTogether(tx: Transaction, db: Firestore, link: Snapshot, original: Snapshot, copy: Snapshot, synced: Content, by: string, asked = false): AlertAsk | null {
+function keepTogether(tx: Transaction, db: Firestore, link: Snapshot, original: Snapshot, copy: Snapshot, synced: Content, by: string, asked?: ListChange): AlertAsk | null {
   const share = link.data() as Share;
   for (const [task, uid] of [[original, share.from], [copy, share.to]] as const) {
     const patch = patchTo(task.data()!, synced);
@@ -153,7 +153,7 @@ function keepTogether(tx: Transaction, db: Firestore, link: Snapshot, original: 
   }
   if (!share.synced || !sameContent(share.synced, synced)) { tx.update(link.ref, { synced }); }
   const had = share.synced?.list ?? contentOf(by === share.from ? copy.data()! : original.data()!).list ?? {};
-  const added = Object.keys(synced.list ?? {}).filter(id => !had[id]);
+  const added = Object.keys(synced.list ?? {}).filter(id => !had[id] && !(asked?.back && asked.add[id]));
   const to = by === share.from ? share.to : share.from;
   return added.length > 0 && noteAdded(tx, link.ref, share, to, added) ? { shareId: link.id, to } : null;
 }
@@ -216,7 +216,7 @@ export async function changeBoth(db: Firestore, uid: string, taskId: string, cha
     const grew = sizeOf(synced) > (change.place ? 0 : sizeOf(agreed));
     if ((grew && sizeOf(synced) > SHARED_LIST_MAX) || !fits(synced)) { throw listFull(); }
     if (change.id) { tx.update(link.ref, { changes: [...(share.changes ?? []), change.id].slice(-CHANGES_KEPT) }); }
-    return { found: true, ask: keepTogether(tx, db, link, original, copy, synced, uid, true) };
+    return { found: true, ask: keepTogether(tx, db, link, original, copy, synced, uid, change) };
   });
   await askForAlert(answer.ask);
   return answer.found;

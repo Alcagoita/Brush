@@ -1,6 +1,6 @@
 /** KAN-706 — the list in the shop. */
 import React from 'react';
-import { Keyboard, Platform } from 'react-native';
+import { AccessibilityInfo, Keyboard, Platform } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { State } from 'react-native-gesture-handler';
 import { fireGestureHandler, getByGestureTestId } from 'react-native-gesture-handler/jest-utils';
@@ -8,7 +8,7 @@ import { lightPalette } from '../../src/theme/tokens';
 
 jest.mock('../../src/theme', () => ({ useTheme: () => ({ palette: mockPalette, language: 'en' }) }));
 const mockPalette = lightPalette;
-jest.mock('../../src/components/AppIcon', () => ({ ChevronLeftIcon: () => null, PlusIcon: () => null }));
+jest.mock('../../src/components/AppIcon', () => ({ ChevronLeftIcon: () => null, CloseIcon: () => null, PlusIcon: () => null }));
 jest.mock('react-native-safe-area-context', () => ({ useSafeAreaInsets: () => ({ top: 0, bottom: 0, left: 0, right: 0 }) }));
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
 jest.mock('@react-native-firebase/auth/lib/modular', () => ({ getAuth: () => ({ currentUser: { uid: 'u' } }) }));
@@ -32,9 +32,11 @@ jest.mock('@react-navigation/native', () => ({
 const mockSaved = jest.fn();
 const mockPaint = jest.fn();
 const mockAddLines = jest.fn();
+const mockEditLines = jest.fn();
 jest.mock('../../src/services/firestore', () => ({
   getSavedTask: (...a: unknown[]) => mockSaved(...a), getTask: jest.fn(),
   setLinePainted: (...a: unknown[]) => mockPaint(...a), addListLines: (...a: unknown[]) => mockAddLines(...a),
+  editListLines: (...a: unknown[]) => mockEditLines(...a),
 }));
 
 const mockAsk = jest.fn();
@@ -209,6 +211,147 @@ it('lifts the field by what the keyboard covers on Android, and by nothing when 
   expect(pad()).toBe(0);
   spy.mockRestore();
   Platform.OS = os;
+});
+
+// KAN-712
+describe('taking one thing out', () => {
+  const rows = () => screen.getAllByTestId(/^list-(line|out)-(?!stroke)/).map(row => row.props.testID);
+  let clock = 0;
+  const later = () => { clock += 1_000; };
+  beforeEach(() => { clock = 1_800_000_000_000; jest.spyOn(Date, 'now').mockImplementation(() => clock); });
+  afterEach(() => { jest.mocked(Date.now).mockRestore(); });
+  const takeOut = (thing: string) => { fireEvent.press(screen.getByLabelText(`Remove: ${thing}`)); later(); };
+  const three = { ...task, list: { ...task.list, c: { text: 'Rice', at: 3 } } };
+
+  it('goes at once, paints nothing, tells Today, and can be put back where it was', async () => {
+    const told = jest.fn();
+    const off = onTaskListChanged(told);
+    const focus = jest.spyOn(AccessibilityInfo, 'sendAccessibilityEvent').mockImplementation(() => {});
+    await open();
+    takeOut('Milk');
+    expect(mockEditLines.mock.calls).toEqual([['u', 't', { a: task.list.a }, {}]]);
+    expect(told).toHaveBeenLastCalledWith({ id: 't', list: { b: task.list.b } });
+    expect(rows()).toEqual(['list-out-a', 'list-line-b']);
+    expect(focus).toHaveBeenCalledWith(expect.anything(), 'focus');
+    expect(mockPaint).not.toHaveBeenCalled();
+    fireEvent.press(screen.getByLabelText('Put it back: Milk'));
+    expect(mockAddLines.mock.calls).toEqual([['u', 't', { a: task.list.a }]]);
+    expect(told).toHaveBeenLastCalledWith({ id: 't', list: task.list });
+    expect(rows()).toEqual(['list-line-a', 'list-line-b']);
+    off();
+    focus.mockRestore();
+  });
+
+  it('a painted one has no x, until its paint is taken off', async () => {
+    await open();
+    expect(screen.queryByLabelText('Remove: Eggs')).toBeNull();
+    fireEvent.press(screen.getByLabelText('Eggs'));
+    expect(screen.getByLabelText('Remove: Eggs')).toBeTruthy();
+  });
+
+  it('a double tap takes out one thing and does not put it back', async () => {
+    await open();
+    fireEvent.press(screen.getByLabelText('Remove: Milk'));
+    fireEvent.press(screen.getByLabelText('Put it back: Milk'));
+    expect(mockAddLines).not.toHaveBeenCalled();
+    expect(rows()).toEqual(['list-out-a', 'list-line-b']);
+  });
+
+  it('only the last one keeps its place', async () => {
+    mockSaved.mockResolvedValue(three);
+    await open();
+    takeOut('Milk');
+    takeOut('Rice');
+    expect(rows()).toEqual(['list-line-b', 'list-out-c']);
+  });
+
+  it('the last thing on the list: the screen stays, and leaving hands over an empty list', async () => {
+    mockSaved.mockResolvedValue({ ...task, list: { a: task.list.a } });
+    await open();
+    takeOut('Milk');
+    expect(mockNav.popToTop).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(COPY.taskList.first)).toBeTruthy();
+    act(() => mockLeave());
+    expect(mockLeaveList).toHaveBeenCalledWith('u', 't', { a: task.list.a }, {});
+  });
+
+  it('the only one not painted: leaving hands over a list with everything painted', async () => {
+    await open();
+    takeOut('Milk');
+    act(() => mockLeave());
+    expect(mockLeaveList).toHaveBeenCalledWith('u', 't', task.list, { b: task.list.b });
+  });
+
+  describe('on a shared list', () => {
+    const shared = { ...three, sharedFrom: { uid: 'ana', taskId: 't0' } };
+    const without = { ...shared, list: { b: task.list.b, c: three.list.c } };
+    beforeEach(() => {
+      mockOnline = true;
+      mockSaved.mockResolvedValue(shared);
+      mockRead.mockResolvedValue(without);
+      mockAsk.mockReset().mockResolvedValue({});
+    });
+    afterEach(() => { mockOnline = true; });
+
+    it('goes once the server has it, and is put back there too, with no alert for the friend', async () => {
+      let answer!: () => void;
+      mockAsk.mockReturnValueOnce(new Promise<object>(resolve => { answer = () => resolve({}); }));
+      await open();
+      takeOut('Milk');
+      expect(mockAsk).toHaveBeenLastCalledWith('changeList', expect.objectContaining({ remove: ['a'] }), expect.anything());
+      expect(rows()).toEqual(['list-line-a', 'list-line-b', 'list-line-c']);
+      fireEvent.press(screen.getByLabelText('Milk'));
+      expect(mockPaint).not.toHaveBeenCalled();
+      await act(async () => { answer(); });
+      expect(rows()).toEqual(['list-out-a', 'list-line-b', 'list-line-c']);
+      later();
+      mockRead.mockResolvedValue(shared);
+      await act(async () => { fireEvent.press(screen.getByLabelText('Put it back: Milk')); });
+      expect(mockAsk).toHaveBeenLastCalledWith('changeList', expect.objectContaining({ add: { a: task.list.a }, back: true }), expect.anything());
+      expect(rows()).toEqual(['list-line-a', 'list-line-b', 'list-line-c']);
+      expect(mockEditLines).not.toHaveBeenCalled();
+      expect(mockAddLines).not.toHaveBeenCalled();
+    });
+
+    it('with no connection there is no x, and the screen says why', async () => {
+      mockOnline = false;
+      await open();
+      expect(screen.queryByLabelText(/^Remove/)).toBeNull();
+      expect(screen.getByText(COPY.taskList.needsConnection)).toBeTruthy();
+    });
+
+    it('one the server never got stays, and the screen says why', async () => {
+      mockAsk.mockRejectedValue(Object.assign(new Error('x'), { code: 'functions/unavailable' }));
+      await open();
+      await act(async () => { takeOut('Milk'); });
+      expect(rows()).toEqual(['list-line-a', 'list-line-b', 'list-line-c']);
+      expect(screen.getByText(COPY.taskList.needsConnection)).toBeTruthy();
+    });
+
+    it('left before the server answers: it is not among what is left', async () => {
+      let answer!: () => void;
+      mockAsk.mockReturnValueOnce(new Promise<object>(resolve => { answer = () => resolve({}); }));
+      await open();
+      takeOut('Milk');
+      act(() => mockLeave());
+      expect(mockLeaveList).not.toHaveBeenCalled();
+      await act(async () => { answer(); });
+      expect(mockLeaveList).toHaveBeenCalledTimes(1);
+      expect(Object.keys(mockLeaveList.mock.calls[0][3])).toEqual(['b', 'c']);
+    });
+
+    it('filled by the friend meanwhile: there is no room to put it back, and it says so', async () => {
+      await open();
+      await act(async () => { takeOut('Milk'); });
+      const full = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`n${i}`, { text: `Thing ${i}`, at: 10 + i }]));
+      mockRead.mockResolvedValue({ ...shared, list: full });
+      await act(() => readSharedTask('u', 't'));
+      mockAsk.mockClear();
+      fireEvent.press(screen.getByLabelText('Put it back: Milk'));
+      expect(mockAsk).not.toHaveBeenCalled();
+      expect(screen.getByText(COPY.taskList.sharedFull)).toBeTruthy();
+    });
+  });
 });
 
 // KAN-711

@@ -154,6 +154,8 @@ export interface ListChange {
   id?: string;
   /** Another place: the list ends, and `add` is the one of the new place. */
   place?: Data;
+  /** `add` is something just taken out and put back: nothing new to tell the other of. */
+  back?: true;
 }
 
 const isWords = (text: unknown): text is string => typeof text === 'string' && !!text.trim();
@@ -174,6 +176,7 @@ export function readChange(data: Data): ListChange | null {
     remove,
     ...(changeId != null ? { id: changeId } : {}),
     ...(place != null ? { place: pick(place, PLACE) } : {}),
+    ...(data.back === true ? { back: true as const } : {}),
   };
 }
 

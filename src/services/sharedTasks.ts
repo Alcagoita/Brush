@@ -67,6 +67,8 @@ export interface SharedListChange {
   /** New words, by line. */
   edit?: Record<string, string>;
   remove?: string[];
+  /** What `add` has was just taken out: the friend gets no alert for it. */
+  back?: true;
   /** Another place: the list ends for both, and `add` is the new one's. */
   place?: Record<string, string>;
 }

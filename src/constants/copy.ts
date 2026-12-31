@@ -1747,6 +1747,9 @@ const en = {
     first:         'Write one thing',
     next:          'Anything else?',
     removeA11y:    (thing: string) => `Remove: ${thing}`,
+    /** KAN-712: where a thing just taken out was. */
+    putBack:       'Put it back',
+    putBackA11y:   (thing: string) => `Put it back: ${thing}`,
     backA11y:      'Back',
     /** Under a title: the first things to get, and how many more. */
     things: (named: string[], more: number) =>
@@ -3368,6 +3371,8 @@ const ptPT: typeof en = {
     first:         'Escreve uma coisa',
     next:          'Mais alguma coisa?',
     removeA11y:    (thing: string) => `Tirar: ${thing}`,
+    putBack:       'Voltar a pôr',
+    putBackA11y:   (thing: string) => `Voltar a pôr: ${thing}`,
     backA11y:      'Voltar',
     things: (named: string[], more: number) =>
       named.join(', ') + (more > 0 ? ` e mais ${countWord(more, 'pt-PT').toLowerCase()} ${more === 1 ? 'coisa' : 'coisas'}` : ''),
