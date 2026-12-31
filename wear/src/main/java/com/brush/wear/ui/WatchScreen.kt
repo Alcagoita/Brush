@@ -39,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -238,7 +239,12 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         asking = false
         visits++
         inThings = true
-        scope.launch { things.animateTo(1f, tween(240)) }
+        scope.launch {
+            // Drawing it for the first time can take longer than the slide, and it would
+            // just be there. So it is drawn beside the screen first, then it moves in.
+            repeat(2) { withFrameNanos {} }
+            if (inThings) things.animateTo(1f, tween(300))
+        }
     }
 
     fun closeThings() {
