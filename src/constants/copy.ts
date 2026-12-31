@@ -91,6 +91,12 @@ function mallCountPt(known: number, total: number, say: (n: number) => string): 
 }
 
 const en = {
+  placeSearch: {
+    submit: 'Search', searching: 'I’m looking…', empty: 'I couldn’t find a match.',
+    tooLong: 'Please use 200 characters or fewer.',
+    failed: 'I can’t search right now. Please try again later.',
+    attribution: 'Search by LocationIQ.com · © OpenStreetMap contributors',
+  },
 
   // ─── Task row ─────────────────────────────────────────────────────────────
   taskRow: {
@@ -753,6 +759,9 @@ const en = {
   // ─── Home address (KAN-247) ────────────────────────────────────────────────
   // Explicit beats inferred — never "detection"/"fill this" form language.
   home: {
+    useHere: 'Use your current location',
+    savedHere: 'Saved from your location',
+    locationError: 'I couldn’t get your location. Check location access or search for an address.',
     backA11y: 'Back',
     loadingA11y: 'Loading home address',
     savingA11y: 'Saving',
@@ -966,7 +975,7 @@ const en = {
     deleteAccountErrorTitle: "I couldn't open the page",
     deleteAccountErrorBody: 'You can find it at brushaway.app/delete-account.',
     footerVersion: (version: string) => `Brush Away · v${version}`,
-    footerAttribution: 'Place & location data © Overture Maps Foundation (CDLA-Permissive 2.0) and OpenStreetMap contributors (ODbL), with Brush community corrections and official MULTIBANCO ATM data. Google Maps while I get to know a new town',
+    footerAttribution: 'Place & location data © Overture Maps Foundation (CDLA-Permissive 2.0) and OpenStreetMap contributors (ODbL), with Brush community corrections and official MULTIBANCO ATM data. Address search by LocationIQ. Google Maps while I get to know a new town',
   },
 
   // ─── Login (KAN-252) ────────────────────────────────────────────────────────
@@ -1926,6 +1935,12 @@ const en = {
 };
 
 const ptPT: typeof en = {
+  placeSearch: {
+    submit: 'Procurar', searching: 'Estou a procurar…', empty: 'Não encontrei nada.',
+    tooLong: 'Usa até 200 caracteres.',
+    failed: 'Não consigo procurar agora. Tenta outra vez mais tarde.',
+    attribution: 'Pesquisa por LocationIQ.com · © colaboradores do OpenStreetMap',
+  },
 
   // In Portuguese "Brush Away" is the app's name and stays in English; the verb
   // never does. Finishing a task is a "pincelada", or "tratar" once done
@@ -2454,6 +2469,9 @@ const ptPT: typeof en = {
   },
 
   home: {
+    useHere: 'Usar a tua localização atual',
+    savedHere: 'Guardada a partir da tua localização',
+    locationError: 'Não consegui obter a tua localização. Verifica o acesso à localização ou procura uma morada.',
     backA11y: 'Voltar',
     loadingA11y: 'A carregar morada',
     savingA11y: 'A guardar',
@@ -2618,7 +2636,7 @@ const ptPT: typeof en = {
     deleteAccountErrorTitle: 'Não consegui abrir a página',
     deleteAccountErrorBody: 'Podes encontrá-la em brushaway.app/pt/delete-account.',
     footerVersion: (version: string) => `Brush Away · v${version}`,
-    footerAttribution: 'Dados de locais e localização © Overture Maps Foundation (CDLA-Permissive 2.0) e colaboradores do OpenStreetMap (ODbL), com correções da comunidade Brush Away e dados oficiais de caixas MULTIBANCO. Google Maps enquanto conheço uma zona nova',
+    footerAttribution: 'Dados de locais e localização © Overture Maps Foundation (CDLA-Permissive 2.0) e colaboradores do OpenStreetMap (ODbL), com correções da comunidade Brush Away e dados oficiais de caixas MULTIBANCO. Pesquisa de moradas por LocationIQ. Google Maps enquanto conheço uma zona nova',
   },
 
   login: {

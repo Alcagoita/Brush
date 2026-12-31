@@ -266,3 +266,46 @@ describe('per-uid rate limiting', () => {
     expect(response.status).toBe(200);
   });
 });
+
+it('allows only signed-in app searches, subject to the switch and user limits', async () => {
+  const search = vi.fn(async () => Response.json({ results: [] }));
+  const env = makeEnv({ LOOKUP_ONLY: 'on', SEARCH_PROVIDER: 'locationiq', LOCATIONIQ_API_KEY: 'test',
+    PLACE_SEARCH: { getByName: () => ({ search }) } as unknown as Env['PLACE_SEARCH'] });
+  const call = (headers: Record<string, string>) => worker.fetch(new Request('https://example.org/search', {
+    method: 'POST', headers, body: JSON.stringify({ text: 'Faro', kind: 'destination' }),
+  }), env);
+  expect((await call({})).status).toBe(401);
+  expect((await call({ 'X-Api-Key': API_KEY })).status).toBe(401);
+  mockVerify.mockResolvedValue('uid');
+  const auth = { Authorization: 'Bearer good.token' };
+  expect((await call(auth)).status).toBe(200);
+  env.SEARCH_PROVIDER = 'off';
+  expect((await call(auth)).status).toBe(503);
+  limitAllows = false;
+  expect((await call(auth)).status).toBe(429);
+  expect(search).toHaveBeenCalledTimes(1);
+});
+
+it('bounds streamed search bytes before parsing or spending provider quota', async () => {
+  mockVerify.mockResolvedValue('uid');
+  const search = vi.fn(async () => Response.json({ results: [] }));
+  const env = makeEnv({ LOOKUP_ONLY: 'on', SEARCH_PROVIDER: 'locationiq', LOCATIONIQ_API_KEY: 'test',
+    PLACE_SEARCH: { getByName: () => ({ search }) } as unknown as Env['PLACE_SEARCH'] });
+  const call = (body: string | ReadableStream<Uint8Array>) => worker.fetch(new Request('https://example.org/search', {
+    method: 'POST', headers: { Authorization: 'Bearer good.token' }, body, duplex: 'half',
+  } as RequestInit), env);
+  const cancel = vi.fn();
+  const stream = new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode('á'.repeat(1024)));
+      controller.enqueue(new Uint8Array([1]));
+    },
+    cancel,
+  });
+  expect((await call(stream)).status).toBe(413);
+  expect(cancel).toHaveBeenCalled();
+  expect((await call('{')).status).toBe(400);
+  expect((await call(JSON.stringify({ kind: 'address', text: 'a'.repeat(201) }))).status).toBe(400);
+  expect(search).not.toHaveBeenCalled();
+  expect((await call(JSON.stringify({ kind: 'address', text: 'a'.repeat(200) }).padEnd(2048))).status).toBe(200);
+});

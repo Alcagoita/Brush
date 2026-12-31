@@ -8,6 +8,7 @@
  * retired in KAN-350.
  */
 
+import type { PlaceAutocompleteSuggestion } from './maps';
 import { Platform } from 'react-native';
 import { getAndroidId } from 'expo-application';
 import { poiApiGet, poiApiGetBinary, poiApiPost } from './poiApi';
@@ -232,4 +233,17 @@ export function cloudflarePoiAreasProxy(
   minDistance = 0,
 ): Promise<{ areas: CloudflareArea[]; hasMore: boolean }> {
   return poiApiPost<{ areas: CloudflareArea[]; hasMore: boolean }>('/poi/areas', { lat, lng, reach, types, limit, exclude, minDistance });
+}
+
+// Keep addresses in the authenticated POST body, never in the request URL.
+export async function cloudflarePlaceSearch(
+  query: string, kind: 'address' | 'destination', lat?: number, lng?: number,
+): Promise<PlaceAutocompleteSuggestion[]> {
+  const text = query.trim();
+  if (!text) { return []; }
+  const near = lat != null && lng != null
+    ? { lat: Number(lat.toFixed(2)), lng: Number(lng.toFixed(2)) } : undefined;
+  const { results } = await poiApiPost<{ results: PlaceAutocompleteSuggestion[] }>('/search', { text, kind, near });
+  if (!Array.isArray(results)) { throw new Error('Search unavailable'); }
+  return results.slice(0, 5);
 }

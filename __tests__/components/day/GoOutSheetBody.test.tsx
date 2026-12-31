@@ -3,7 +3,7 @@
  *
  * Covers:
  *   - renders DayCard in `making` (AC 11)
- *   - autocomplete at most once per 300 ms of typing (AC 10)
+ *   - autocomplete only on submit (AC 10)
  *   - "Around when?" shown ahead, absent when already there, shown with no fix (AC 4, AC 14)
  *   - per-line answers: three, one, none, no answer; one lookup per place and
  *     per new type (AC 12)
@@ -18,6 +18,8 @@ import { lightPalette } from '../../../src/theme/tokens';
 
 const mockTheme = { palette: {} as typeof lightPalette, language: 'en' as const };
 jest.mock('../../../src/theme', () => ({ useTheme: () => mockTheme }));
+// Reanimated's Jest mock leaves the field at its initial opacity of zero.
+jest.mock('../../../src/components/day/FadeIn', () => require('react-native').View);
 jest.mock('../../../src/components/AppIcon', () => ({
   ChevronRightIcon: () => null, CheckIcon: () => null, CloseIcon: () => null, PlusIcon: () => null,
   PinIcon: () => null, AreaIcon: () => null, PoiIcon: () => null,
@@ -139,7 +141,7 @@ async function choose(place: typeof BELEM) {
     fireEvent.press(screen.getByTestId('go-out-know'));
   }
   fireEvent.changeText(screen.getByTestId('go-out-place'), place.name);
-  await act(async () => { jest.advanceTimersByTime(300); });
+  fireEvent(screen.getByTestId('go-out-place'), 'submitEditing');
   await flush();
   fireEvent.press(screen.getByTestId('go-out-suggestion'));
   await flush();
@@ -283,7 +285,7 @@ describe('the first screen (KAN-526)', () => {
     await flush();
     fireEvent.press(screen.getByTestId('go-out-know'));
     fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
-    await act(async () => { jest.advanceTimersByTime(300); });
+    fireEvent(screen.getByTestId('go-out-place'), 'submitEditing');
     await flush();
     expect(screen.getAllByTestId('go-out-suggestion')).toHaveLength(5);
   });
@@ -299,7 +301,7 @@ describe('the first screen (KAN-526)', () => {
 });
 
 describe('the place field (AC 10)', () => {
-  it('asks for suggestions at most once per 300 ms of typing', async () => {
+  it('asks for suggestions only on submit', async () => {
     mockAutocomplete.mockResolvedValue([]);
     render(<Harness />);
     await flush();
@@ -312,7 +314,11 @@ describe('the place field (AC 10)', () => {
     fireEvent.changeText(field, 'Bel');
     act(() => { jest.advanceTimersByTime(299); });
     expect(mockAutocomplete).not.toHaveBeenCalled();
-    await act(async () => { jest.advanceTimersByTime(1); });
+    act(() => { jest.advanceTimersByTime(1000); });
+    expect(mockAutocomplete).not.toHaveBeenCalled();
+    fireEvent(field, 'submitEditing');
+    await flush();
+    expect(screen.getByText(COPY.placeSearch.empty)).toBeVisible();
     expect(mockAutocomplete).toHaveBeenCalledTimes(1);
     // Biased to where the user is, so the nearby Belém comes first.
     expect(mockAutocomplete).toHaveBeenCalledWith('Bel', LISBON.lat, LISBON.lng);

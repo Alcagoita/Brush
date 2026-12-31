@@ -174,6 +174,7 @@ describe('drafts', () => {
     await settle();
     fireEvent.press(screen.getByTestId('go-out-know'));
     fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
+    fireEvent(screen.getByTestId('go-out-place'), 'submitEditing');
 
     fireEvent.press(screen.getByTestId('sheet-tab-todo'));
     await settle();
@@ -190,6 +191,7 @@ describe('drafts', () => {
     await settle();
     fireEvent.press(screen.getByTestId('go-out-know'));
     fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
+    fireEvent(screen.getByTestId('go-out-place'), 'submitEditing');
 
     act(() => { useNewTaskSheetStore.getState().close(); });
     await settle();
@@ -368,6 +370,7 @@ describe('tap outside', () => {
     await settle();
     fireEvent.press(screen.getByTestId('go-out-know'));
     fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
+    fireEvent(screen.getByTestId('go-out-place'), 'submitEditing');
     fireEvent.press(screen.getByTestId('new-task-sheet-scrim', { includeHiddenElements: true }));
     await settle();
     act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut' }); });
@@ -403,6 +406,7 @@ describe('review fixes', () => {
     act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut' }); });
     fireEvent.press(screen.getByTestId('go-out-know'));
     fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
+    fireEvent(screen.getByTestId('go-out-place'), 'submitEditing');
     await waitFor(() => expect(screen.getByTestId('go-out-suggestion')).toBeTruthy());
     fireEvent.press(screen.getByTestId('go-out-suggestion'));
     await settle();

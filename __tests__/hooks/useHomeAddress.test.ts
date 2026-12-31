@@ -3,9 +3,8 @@
  *
  * Covers:
  *   - initial load: reads home from getUser, loading flips false either way
- *   - debounced address search, suppressed right after a selection (mirrors
- *     useTripPlanner's "just selected" guard)
- *   - selectSuggestion: uses the suggestion's lat/lng (Nominatim, KAN-320),
+ *   - submitted address searches and current location
+ *   - selectSuggestion: uses the suggestion's lat/lng,
  *     saves via setHome, updates local state and the home.ts module state
  *   - selectSuggestion failure: surfaces an error, does not touch saved state
  *   - clear: clears via clearHome, resets local state and home.ts module state
@@ -16,6 +15,11 @@ jest.mock('@react-native-firebase/auth/lib/modular', () => ({
   getAuth: () => ({ currentUser: { uid: 'test-uid' } }),
 }));
 jest.mock('@react-native-firebase/auth', () => ({}));
+
+const mockPermission = jest.fn();
+const mockPosition = jest.fn();
+jest.mock('../../src/services/locationAccess', () => ({ turnOnLocation: () => mockPermission() }));
+jest.mock('../../src/services/geolocation', () => ({ getCurrentPositionIfPermitted: () => mockPosition() }));
 
 const mockSearchAddressAutocomplete = jest.fn();
 jest.mock('../../src/services/maps', () => ({
@@ -44,6 +48,7 @@ jest.mock('../../src/services/homeArea', () => ({
 }));
 
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { COPY } from '../../src/constants/copy';
 import { useHomeAddress } from '../../src/hooks/useHomeAddress';
 
 beforeEach(() => {
@@ -74,9 +79,10 @@ describe('initial load', () => {
 });
 
 describe('address search', () => {
-  it('debounces autocomplete search as the user types', async () => {
+  it('waits for submission even after typing stops', async () => {
     jest.useFakeTimers();
-    mockSearchAddressAutocomplete.mockResolvedValue([{ placeId: 'p1', name: 'Baker Street', address: 'London' }]);
+    const matches = [{ placeId: 'p1', name: 'Baker Street', address: 'London' }];
+    mockSearchAddressAutocomplete.mockResolvedValue(matches);
 
     const { result } = renderHook(() => useHomeAddress());
 
@@ -84,12 +90,16 @@ describe('address search', () => {
     expect(mockSearchAddressAutocomplete).not.toHaveBeenCalled();
 
     await act(async () => { jest.advanceTimersByTime(300); });
+    expect(mockSearchAddressAutocomplete).not.toHaveBeenCalled();
+    await act(async () => { await result.current.submitSearch(); });
     expect(mockSearchAddressAutocomplete).toHaveBeenCalledWith('Baker');
+    expect(result.current.suggestions).toEqual(matches);
+    expect(result.current.searchStatus).toBe('found');
 
     jest.useRealTimers();
   });
 
-  it('sets searching true while the debounced request is in flight, false once it resolves', async () => {
+  it('sets searching true while the submitted request is in flight, false once it resolves', async () => {
     jest.useFakeTimers();
     let resolveSearch: (v: unknown[]) => void = () => {};
     mockSearchAddressAutocomplete.mockReturnValue(new Promise(resolve => { resolveSearch = resolve; }));
@@ -99,7 +109,7 @@ describe('address search', () => {
     act(() => { result.current.setQuery('Baker'); });
     expect(result.current.searching).toBe(false);
 
-    await act(async () => { jest.advanceTimersByTime(300); });
+    act(() => { result.current.submitSearch(); });
     expect(result.current.searching).toBe(true);
 
     await act(async () => { resolveSearch([]); });
@@ -108,7 +118,7 @@ describe('address search', () => {
     jest.useRealTimers();
   });
 
-  it('does not re-fire the debounced search right after a selection', async () => {
+  it('does not re-fire the search right after a selection', async () => {
     jest.useFakeTimers();
 
     const { result } = renderHook(() => useHomeAddress());
@@ -212,4 +222,42 @@ describe('clear', () => {
     expect(result.current.home).not.toBeNull();
     expect(result.current.error).not.toBeNull();
   });
+});
+
+it('saves Home from this position without sending an address search', async () => {
+  mockPermission.mockResolvedValue(true);
+  mockPosition.mockResolvedValue({ lat: 38.71, lng: -9.13 });
+  mockSetHome.mockResolvedValue(undefined);
+  const { result } = renderHook(() => useHomeAddress());
+  await act(async () => { expect(await result.current.saveHere()).toBe(true); });
+  expect(mockSetHome).toHaveBeenCalledWith('test-uid', { lat: 38.71, lng: -9.13, address: COPY.home.savedHere });
+  expect(mockSearchAddressAutocomplete).not.toHaveBeenCalled();
+});
+
+it.each([false, true])('keeps the previous Home when no fix is available (permission %s)', async allowed => {
+  mockPermission.mockResolvedValue(allowed);
+  mockPosition.mockResolvedValue(null);
+  mockGetUser.mockResolvedValue({ home: { address: 'Faro', lat: 37, lng: -8 } });
+  const { result } = renderHook(() => useHomeAddress());
+  await act(async () => { expect(await result.current.saveHere()).toBe(false); });
+  expect(result.current.error).toBe(COPY.home.locationError);
+  expect(result.current.home?.address).toBe('Faro');
+  expect(mockSetHome).not.toHaveBeenCalled();
+  if (!allowed) { expect(mockPosition).not.toHaveBeenCalled(); }
+});
+
+it('ignores a stale response and distinguishes failed searches from empty ones', async () => {
+  let finish!: (v: unknown[]) => void;
+  mockSearchAddressAutocomplete.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }))
+    .mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce([]);
+  const { result } = renderHook(() => useHomeAddress());
+  act(() => result.current.setQuery('Porto'));
+  act(() => { result.current.submitSearch(); result.current.submitSearch(); });
+  expect(mockSearchAddressAutocomplete).toHaveBeenCalledTimes(1);
+  act(() => result.current.setQuery('Faro'));
+  await act(async () => { await result.current.submitSearch(); finish([{ name: 'Porto' }]); });
+  expect(result.current.searchStatus).toBe('failed');
+  expect(result.current.suggestions).toEqual([]);
+  await act(async () => { await result.current.submitSearch(); });
+  expect(result.current.searchStatus).toBe('empty');
 });

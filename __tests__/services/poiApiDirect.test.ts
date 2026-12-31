@@ -226,6 +226,15 @@ describe('direct POI API transport', () => {
     expect(warn.mock.calls).toEqual([[expect.any(String), route, 404, expect.any(String)]]);
   });
 
+  it('never logs an address echoed by the search service', async () => {
+    const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
+    const text = 'Rua de Belém 84';
+    mockFetch.mockResolvedValue(jsonResponse({ error: text }, 503));
+    await expect(poiApiPost('/search', { text, kind: 'address' })).rejects.toThrow('POI API /search failed with 503');
+    expect(lastRequest().url).toBe(`${POI_API_BASE_URL}/search`);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(text);
+  });
+
   it('takes a town out of the Worker\'s answer too, even where the log cuts it', async () => {
     const warn = jest.spyOn(console, 'warn').mockImplementation(() => {});
     for (const error of ["place 'strada/outlet' is not ready", "export not found for place 'strada/outlet' build 'strada/outlet-7'", `${'x'.repeat(180)} strada/outlet`]) {

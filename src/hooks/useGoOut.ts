@@ -15,6 +15,7 @@
  * fixed from the day's own date on.
  */
 
+import { usePlaceSearch } from './usePlaceSearch';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import '@react-native-firebase/auth';
@@ -46,8 +47,6 @@ import { addLocalDays, todayISO } from '../utils/date';
 import { COPY } from '../constants/copy';
 import type { Outing, OutingWindow, Task } from '../types';
 import { reportHandledError } from '../services/crashlytics';
-
-const AUTOCOMPLETE_DEBOUNCE_MS = 300;
 
 export interface GoOutPlace { name: string; lat: number; lng: number }
 
@@ -88,8 +87,10 @@ interface UseGoOutOptions {
 export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGoOutOptions) {
   const uid = getAuth().currentUser?.uid ?? '';
 
-  const [query, setQueryState] = useState(initialQuery ?? '');
-  const [suggestions, setSuggestions] = useState<PlaceAutocompleteSuggestion[]>([]);
+  const { query, setQuery: setQueryState, suggestions, submitSearch, searchStatus } = usePlaceSearch(text => {
+    const near = getLastSearchCoords();
+    return searchDestinationAutocomplete(text, near?.lat, near?.lng);
+  }, initialQuery ?? '');
   const [place, setPlace] = useState<GoOutPlace | null>(null);
   const [here, setHere] = useState(false);
   const [date, setDate] = useState(todayISO());
@@ -118,7 +119,6 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
   const isPlaceLocked = useCallback(() => editDate != null && editDate <= todayISO(), [editDate]);
   const placeLocked = isPlaceLocked();
 
-  const justSelectedRef = useRef(false);
   const lineSeqRef = useRef(0);
   // Kinds already asked about for the current place; reset when it changes.
   const askedRef = useRef<Set<string>>(new Set());
@@ -153,20 +153,6 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
       .catch(err => reportHandledError('[useGoOut] days failed', err));
     return () => { cancelled = true; };
   }, [uid, editOutingId, loadSeq]);
-
-  // Debounced place autocomplete — one call per 300 ms of typing.
-  useEffect(() => {
-    if (justSelectedRef.current) { justSelectedRef.current = false; return; }
-    if (!query.trim()) { setSuggestions([]); return; }
-    const timer = setTimeout(() => {
-      // Places near the user first: Belém in Lisbon before Belém in Brazil.
-      const near = getLastSearchCoords();
-      searchDestinationAutocomplete(query, near?.lat, near?.lng)
-        .then(setSuggestions)
-        .catch(err => reportHandledError('[useGoOut] searchDestinationAutocomplete failed', err));
-    }, AUTOCOMPLETE_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [query]);
 
   const candidates = useMemo(() => bringAlongCandidates(openTasks), [openTasks]);
 
@@ -218,7 +204,6 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
           }));
         editLineIds.current = dayLines.map(line => line.taskId as string);
         editPlace.current = at;
-        justSelectedRef.current = true;
         setQueryState(outing.destination);
         setPlace(at);
         setDate(outing.date);
@@ -234,7 +219,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
         setLoadFailed(true);
       });
     return () => { cancelled = true; };
-  }, [uid, editOutingId, loadSeq]);
+  }, [uid, editOutingId, loadSeq, setQueryState]);
 
   const retryLoad = useCallback(() => {
     setLoadFailed(false);
@@ -265,7 +250,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
       setCounts({});
       setTicked(new Set());
     }
-  }, [isPlaceLocked, place]);
+  }, [isPlaceLocked, place, setQueryState]);
 
   /**
    * KAN-528: takes the chosen place back, so the user can choose again. Its answers, ticks and
@@ -275,24 +260,18 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
     if (isPlaceLocked()) { return; }
     placeSeqRef.current += 1;
     askedRef.current = new Set();
-    justSelectedRef.current = false;
-    if (!keepText) { setQueryState(''); }
-    setSuggestions([]);
+    setQueryState(keepText ? query : '');
     setPlace(null);
     setHere(false);
     setCounts({});
     setTicked(new Set());
     setLines(prev => prev.filter(line => !line.generated));
-  }, [isPlaceLocked]);
+  }, [isPlaceLocked, query, setQueryState]);
 
   const selectPlace = useCallback((suggestion: PlaceAutocompleteSuggestion) => {
     if (isPlaceLocked() || suggestion.lat == null || suggestion.lng == null) { return; }
     const chosen: GoOutPlace = { name: suggestion.name, lat: suggestion.lat, lng: suggestion.lng };
-    // Skip the autocomplete only if the field's text actually changes; an
-    // unchanged query never re-runs the effect, so the flag would linger.
-    if (suggestion.name !== query) { justSelectedRef.current = true; }
     setQueryState(suggestion.name);
-    setSuggestions([]);
     placeSeqRef.current += 1;
     askedRef.current = new Set();
     setCounts({});
@@ -310,7 +289,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
       ...candidates.map(task => lineKind(task)),
     ].filter((kind): kind is PlaceKind => kind != null);
     ask(chosen, kinds);
-  }, [ask, candidates, date, isPlaceLocked, lines, query]);
+  }, [ask, candidates, date, isPlaceLocked, lines, setQueryState]);
 
   /**
    * KAN-528: an area chosen from "Not sure where?" becomes the place. One line
@@ -318,9 +297,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
    */
   const selectArea = useCallback((chosen: GoOutPlace, kinds: string[]) => {
     if (isPlaceLocked()) { return; }
-    if (chosen.name !== query) { justSelectedRef.current = true; }
     setQueryState(chosen.name);
-    setSuggestions([]);
     placeSeqRef.current += 1;
     askedRef.current = new Set();
     setCounts({});
@@ -341,8 +318,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
       ...lines.map(lineKind),
       ...candidates.map(task => lineKind(task)),
     ].filter((kind): kind is PlaceKind => kind != null));
-  }, [ask, candidates, date, isPlaceLocked, lines, query]);
-
+  }, [ask, candidates, date, isPlaceLocked, lines, setQueryState]);
 
   // Switching on asks for notification permission through the system prompt;
   // refused, it stays off and says nothing more (KAN-530).
@@ -509,7 +485,7 @@ export function useGoOut({ onDone, language, initialQuery, editOutingId }: UseGo
   }, [date, editOutingId, here, isPlaceLocked, language, lines, notifyMorning, offered, onDone, loaded, outings, place, saving, ticked, timeWindow, uid]);
 
   return {
-    query, setQuery, suggestions, selectPlace, selectArea, clearPlace,
+    query, setQuery, suggestions, submitSearch, searchStatus, selectPlace, selectArea, clearPlace,
     place, here, placeLocked, loadFailed, retryLoad, editing: editOutingId != null,
     date, setDate,
     // KAN-596: today is taken by a day out; the calendar starts after it.

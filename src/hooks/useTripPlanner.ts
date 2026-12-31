@@ -6,6 +6,7 @@
  * testable, matching the rest of this codebase's screen/hook split.
  */
 
+import { usePlaceSearch, type SearchStatus } from './usePlaceSearch';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import NetInfo from '@react-native-community/netinfo';
 import { getAuth } from '@react-native-firebase/auth/lib/modular';
@@ -39,8 +40,6 @@ function isValidIsoDate(iso: string | undefined): iso is string {
   const date = new Date(y, m - 1, d);
   return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d;
 }
-
-const AUTOCOMPLETE_DEBOUNCE_MS = 300;
 
 /** The trip is not saved with dates its places on the phone do not have. */
 function movePhoneExpiry(cacheAreaId: string, expiresAt: number): void {
@@ -80,6 +79,8 @@ export interface TripPlannerState {
   setQuery: (q: string) => void;
   suggestions: PlaceAutocompleteSuggestion[];
   searching: boolean;
+  submitSearch: () => Promise<void>;
+  searchStatus: SearchStatus;
   selectDestination: (s: PlaceAutocompleteSuggestion) => Promise<void>;
   destination: ResolvedDestination | null;
 
@@ -125,9 +126,7 @@ export function useTripPlanner(
   // deliberately never geocodes (on-device text match only), so there are no
   // coordinates to hand the destination step directly — the user still picks
   // from the resulting autocomplete suggestions, same as typing it manually.
-  const [query, setQuery] = useState(start?.destination.name ?? initialDestinationQuery?.trim() ?? '');
-  const [suggestions, setSuggestions] = useState<PlaceAutocompleteSuggestion[]>([]);
-  const [searching, setSearching] = useState(false);
+  const { query, setQuery, suggestions, searching, submitSearch, searchStatus } = usePlaceSearch(searchDestinationAutocomplete, start?.destination.name ?? initialDestinationQuery?.trim() ?? '');
   // A known start has no autocomplete suggestion behind it, so no place id:
   // the trip keeps an empty placeRef, as the off-grid window does.
   const [destination, setDestination] = useState<ResolvedDestination | null>(
@@ -147,30 +146,11 @@ export function useTripPlanner(
   const [error, setError] = useState<string | null>(null);
   const [editingTrip, setEditingTrip] = useState<Trip | null>(null);
 
-  // Set right before selectDestination or edit-mode hydration changes `query`
-  // itself, so the debounced effect below can tell those controlled changes
-  // apart from "user is typing".
-  const justSelectedRef = useRef(!!start);
   const onDoneRef = useRef(onDone);
 
   useEffect(() => {
     onDoneRef.current = onDone;
   }, [onDone]);
-
-  // Debounced destination autocomplete.
-  useEffect(() => {
-    if (justSelectedRef.current) { justSelectedRef.current = false; return; }
-    if (!query.trim()) { setSuggestions([]); setSearching(false); return; }
-
-    const timer = setTimeout(() => {
-      setSearching(true);
-      searchDestinationAutocomplete(query)
-        .then(setSuggestions)
-        .catch(err => reportHandledError('[useTripPlanner] searchDestinationAutocomplete failed', err))
-        .finally(() => setSearching(false));
-    }, AUTOCOMPLETE_DEBOUNCE_MS);
-    return () => clearTimeout(timer);
-  }, [query]);
 
   useEffect(() => {
     if (!editTripId || !editInitialStep || !uid) { return; }
@@ -187,7 +167,6 @@ export function useTripPlanner(
           onDoneRef.current();
           return;
         }
-        justSelectedRef.current = true;
         setEditingTrip(trip);
         setQuery(trip.destination);
         setDestination({
@@ -210,12 +189,10 @@ export function useTripPlanner(
       });
 
     return () => { cancelled = true; };
-  }, [editTripId, editInitialStep, uid]);
+  }, [editTripId, editInitialStep, uid, setQuery]);
 
   const selectDestination = useCallback(async (suggestion: PlaceAutocompleteSuggestion) => {
-    justSelectedRef.current = true;
     setQuery(suggestion.name);
-    setSuggestions([]);
     setExactDownloadBytes(null);
     if (suggestion.lat == null || suggestion.lng == null) {
       setError(COPY.tripPlanner.downloadErrorToast);
@@ -224,7 +201,7 @@ export function useTripPlanner(
     setDestination({ placeId: suggestion.placeId, name: suggestion.name, lat: suggestion.lat, lng: suggestion.lng });
     setError(null);
     setStep('dates');
-  }, []);
+  }, [setQuery]);
 
   const goToRadius = useCallback(() => setStep('radius'), []);
 
@@ -379,7 +356,7 @@ export function useTripPlanner(
 
   return {
     step,
-    query, setQuery, suggestions, searching, selectDestination, destination,
+    query, setQuery, suggestions, searching, submitSearch, searchStatus, selectDestination, destination,
     startDate, endDate, setStartDate, setEndDate, goToRadius, hasDates: !!startDate && !!endDate,
     radiusKey, setRadiusKey: setTripRadiusKey, estimatedBytes, radiusMeters: preset.radiusMeters, exactDownloadBytes,
     confirmDownload, error, goBack,
