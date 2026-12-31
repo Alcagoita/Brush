@@ -24,25 +24,24 @@ import BrushWash from '../components/BrushWash';
 import ListField from '../components/ListField';
 import TitleBristles from '../components/TitleBristles';
 import { useBrushPaint } from '../hooks/useBrushPaint';
-import { useNoConnection } from '../hooks/useNoConnection';
 import { addListLines, editListLines, getSavedTask, getTask, setLinePainted } from '../services/firestore';
 import { tellTaskListChanged } from '../services/brushSignal';
 import { leaveList, listChanged } from '../services/leaveList';
-import { isListFull } from '../services/friends';
 import { unsayKept } from '../services/listRest';
-import { changeSharedList, hasRoom, isListOpen, isShared, newChangeId, onSharedTaskRead, setOpenList, sharedListProblem, TaskGoneError } from '../services/sharedTasks';
+import { useNoConnection } from '../hooks/useNoConnection';
+import { hasRoom, isListOpen, isShared, onSharedTaskRead, setOpenList } from '../services/sharedTasks';
 import { byWritten, hasList, listLines, newLines, takesList, type Line } from '../services/taskList';
 import { getScreenKeyboardAvoidingBehavior } from '../utils/keyboardAvoiding';
 import { reportHandledError } from '../services/crashlytics';
 import { useToastStore } from '../store/toastStore';
 import type { RootStackParamList } from '../navigation/AppNavigator';
-import type { ListLine, Task } from '../types';
+import type { Task } from '../types';
 
 /** The list as the visit found it, once a friend's changes came in: those are not this visit's. */
-function withTheirs(opened: Task['list'], shown: Task['list'] = {}, now: Task['list'] = {}, mine: Record<string, ListLine> = {}): Task['list'] {
+function withTheirs(opened: Task['list'], shown: Task['list'] = {}, now: Task['list'] = {}): Task['list'] {
   const next = { ...opened };
   for (const id of new Set([...Object.keys(shown), ...Object.keys(now)])) {
-    if (mine[id] || (!!shown[id] === !!now[id] && !!shown[id]?.painted === !!now[id]?.painted)) { continue; }
+    if (!!shown[id] === !!now[id] && !!shown[id]?.painted === !!now[id]?.painted) { continue; }
     if (now[id]) { next[id] = now[id]; } else { delete next[id]; }
   }
   return next;
@@ -51,16 +50,14 @@ function withTheirs(opened: Task['list'], shown: Task['list'] = {}, now: Task['l
 type Nav = NativeStackNavigationProp<RootStackParamList, 'TaskList'>;
 
 /** A tap or a swipe paints it, with the to-do list's own paint (TaskRow). */
-function PaintedLine({ line, onToggle, onRemove, busy, locked }: {
+function PaintedLine({ line, onToggle, onRemove, locked }: {
   line: Line; onToggle: (line: Line) => void; onRemove: (line: Line) => void;
-  /** On its way out of a shared list. */
-  busy: boolean;
   /** A shared list and no connection: nothing can be taken out. */
   locked: boolean;
 }) {
   const { palette } = useTheme();
   const painted = !!line.painted;
-  const paint = useBrushPaint({ done: painted, enabled: !busy, onSwiped: () => onToggle(line), testID: `brush-swipe-${line.id}` });
+  const paint = useBrushPaint({ done: painted, onSwiped: () => onToggle(line), testID: `brush-swipe-${line.id}` });
   return (
     <View testID={`list-line-${line.id}`} style={[styles.line, { borderTopColor: palette.line }]} onLayout={paint.onRowLayout}>
       {/* First, so it lies behind the words. */}
@@ -69,11 +66,10 @@ function PaintedLine({ line, onToggle, onRemove, busy, locked }: {
         <Pressable
           onLayout={paint.onBodyLayout}
           onPress={() => onToggle(line)}
-          disabled={busy}
           accessibilityRole="checkbox"
           accessibilityLabel={line.text}
           accessibilityState={{ checked: painted }}
-          style={({ pressed }) => [styles.lineBody, { opacity: pressed || busy ? 0.6 : 1 }]}>
+          style={({ pressed }) => [styles.lineBody, { opacity: pressed ? 0.6 : 1 }]}>
           <BrushCircle done={painted} />
           <View style={styles.wordsWrap}>
             {painted || paint.painting ? (
@@ -95,7 +91,6 @@ function PaintedLine({ line, onToggle, onRemove, busy, locked }: {
           <Pressable
             style={styles.removeBtn}
             onPress={() => onRemove(line)}
-            disabled={busy}
             accessibilityRole="button"
             accessibilityLabel={COPY.taskList.removeA11y(line.text)}>
             <CloseIcon color={palette.muted} size={15} />
@@ -107,8 +102,8 @@ function PaintedLine({ line, onToggle, onRemove, busy, locked }: {
 }
 
 /** Where the last thing taken out was. No circle and no stroke: it was not painted. */
-function TakenOutLine({ line, onPutBack, busy, locked, takesFocus }: {
-  line: Line; onPutBack: (line: Line) => void; busy: boolean; locked: boolean;
+function TakenOutLine({ line, onPutBack, locked, takesFocus }: {
+  line: Line; onPutBack: (line: Line) => void; locked: boolean;
   /** Just taken out: the screen reader goes on from here, not from the top. */
   takesFocus: React.RefObject<boolean>;
 }) {
@@ -125,9 +120,8 @@ function TakenOutLine({ line, onPutBack, busy, locked, takesFocus }: {
       {locked ? null : (
         <Pressable
           ref={button}
-          style={({ pressed }) => [styles.putBack, { opacity: pressed || busy ? 0.6 : 1 }]}
+          style={({ pressed }) => [styles.putBack, { opacity: pressed ? 0.6 : 1 }]}
           onPress={() => onPutBack(line)}
-          disabled={busy}
           accessibilityRole="button"
           accessibilityLabel={COPY.taskList.putBackA11y(line.text)}>
           <Text style={[styles.quiet, { color: palette.text }]}>{COPY.taskList.putBack}</Text>
@@ -156,19 +150,14 @@ export default function TaskListScreen() {
   /** The list as this visit found it. */
   const opened = useRef<{ list: Task['list'] } | null>(null);
 
-  // KAN-711: a shared list changes on the server, and only then shows as saved.
+  // A shared list can't be changed without internet.
   const noConnection = useNoConnection();
+  const offline = !!task && isShared(task) && noConnection;
+  /** No room for what was written. */
   const [problem, setProblem] = useState<string | null>(null);
-  const sending = useRef(false);
-  /** What was sent and not answered yet: the same words sent again are the same lines. */
-  const attempt = useRef<{ words: string; id: string; lines: Record<string, ListLine> } | null>(null);
 
-  // KAN-712: the last thing taken out, and the one on its way out or back.
+  // KAN-712: the last thing taken out.
   const [out, setOut] = useState<Line | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
-  const busyRef = useRef<string | null>(null);
-  /** Under way on the server: what it did to the list, or null when it failed. */
-  const moving = useRef<Promise<((list: Task['list']) => Task['list']) | null> | null>(null);
   const movedAt = useRef(0);
   const takesFocus = useRef(false);
 
@@ -208,25 +197,18 @@ export default function TaskListScreen() {
     if (!navigation.isFocused()) { return; }
     const isOver = !found || found.done;
     if (isOver || (!hasList(found) && !takesList(found.poi))) {
-      attempt.current = null;
       write('');
       if (found && !isOver) { show(found); }
       navigation.popToTop();
       return;
     }
     if (opened.current) {
-      opened.current = { list: withTheirs(opened.current.list, taskRef.current.list, found.list, attempt.current?.lines) };
+      opened.current = { list: withTheirs(opened.current.list, taskRef.current.list, found.list) };
     }
     listChanged(uid, taskRef.current, found);
     show(found);
     // There may be room now.
     setProblem(now => (now === COPY.taskList.sharedFull ? null : now));
-    // Answered late: the words are on the list by now.
-    if (attempt.current && Object.keys(attempt.current.lines).every(line => found.list?.[line])) {
-      if (wordsRef.current === attempt.current.words) { write(''); }
-      attempt.current = null;
-      setProblem(null);
-    }
   }), [uid, taskId, navigation, show, write]);
 
   useFocusEffect(useCallback(() => {
@@ -244,129 +226,65 @@ export default function TaskListScreen() {
     tellTaskListChanged({ id: taskId, list });
   }, [show, uid, taskId]);
 
-  const linesToSend = useCallback((things: string[]) => {
-    const together = things.join(', ');
-    if (attempt.current?.words !== together) { attempt.current = { words: together, id: newChangeId(), lines: newLines(things) }; }
-    return attempt.current!;
-  }, []);
-
-  /** Brushed or taken back by the friend, before a change got there. */
-  const sayGone = useCallback(() => {
-    attempt.current = null;
-    write('');
-    useToastStore.getState().showToast(COPY.friends.requestGone);
-    // Back on Today already, when the phone could read that it is gone.
-    if (navigation.isFocused()) { navigation.popToTop(); }
-  }, [write, navigation]);
-
-  /** The words stay in the field until the server has them on both sides. */
-  const addShared = useCallback(async (things: string[]) => {
-    const { words: sent, id, lines } = linesToSend(things);
-    write(sent);
-    if (sending.current || Object.keys(lines).length === 0) { return; }
-    sending.current = true;
-    added.current = true;
-    setProblem(null);
-    try {
-      await changeSharedList(uid, taskId, { add: lines }, id);
-      if (taskRef.current?.id === taskId) { showList({ ...lines, ...taskRef.current.list }); }
-      attempt.current = null;
-      write('');
-    } catch (err) {
-      added.current = false;
-      if (err instanceof TaskGoneError) { sayGone(); return; }
-      setProblem(sharedListProblem(err)); // said on screen, with the words still there
-    } finally {
-      sending.current = false;
-    }
-  }, [uid, taskId, linesToSend, showList, write, sayGone]);
-
   const add = useCallback((things: string[]) => {
-    if (taskRef.current?.id === taskId && isShared(taskRef.current)) { void addShared(things); return; }
     const lines = newLines(things);
     // While another task loads, the one on screen is not the one to write to.
     if (taskRef.current?.id !== taskId || Object.keys(lines).length === 0) { return; }
     addListLines(uid, taskId, lines);
     showList({ ...taskRef.current.list, ...lines });
     added.current = true;
-  }, [uid, taskId, showList, addShared]);
+  }, [uid, taskId, showList]);
 
   const toggle = useCallback((line: Line) => {
     const list = taskRef.current?.list;
-    if (taskRef.current?.id !== taskId || !list?.[line.id] || busyRef.current === line.id) { return; }
+    if (taskRef.current?.id !== taskId || !list?.[line.id]) { return; }
     const painted = !list[line.id].painted;
     Vibration.vibrate(Platform.OS === 'android' ? 18 : 1);
     setLinePainted(uid, taskId, line.id, painted);
     showList({ ...list, [line.id]: { ...list[line.id], painted, paintedAt: Date.now() } });
   }, [uid, taskId, showList]);
 
-  /** Takes a line out, or puts it back as it was. On a shared list, once the server has it. */
-  const move = useCallback((line: Line, isBack: boolean) => {
+  /** Not on a double tap: "Put it back" shows right where the x was. */
+  const isDoubleTap = () => {
+    const now = Date.now();
+    if (now - movedAt.current < DOUBLE_TAP_MS) { return true; }
+    movedAt.current = now;
+    return false;
+  };
+
+  const takeOut = useCallback((line: Line) => {
     const held = taskRef.current;
-    if (held?.id !== taskId || busyRef.current || Date.now() - movedAt.current < DOUBLE_TAP_MS) { return; }
-    if (!isBack && !held.list?.[line.id]) { return; }
-    if (isBack && !hasRoom(held)) { setProblem(COPY.taskList.sharedFull); return; }
-    const { id, ...thing } = line;
-    const moved = (list: Task['list']): Task['list'] => (isBack
-      ? { [id]: thing, ...list }
-      : Object.fromEntries(Object.entries(list ?? {}).filter(([other]) => other !== id)));
-    const done = () => {
-      if (taskRef.current?.id !== taskId) { return; }
-      movedAt.current = Date.now();
-      showList(moved(taskRef.current.list));
-      if (isBack) { setOut(null); }
-    };
+    if (held?.id !== taskId || !held.list?.[line.id] || isDoubleTap()) { return; }
+    const { [line.id]: gone, ...rest } = held.list;
+    editListLines(uid, taskId, { [line.id]: gone }, {});
+    takesFocus.current = true;
+    setOut(line);
     setProblem(null);
-    if (!isBack) { takesFocus.current = true; setOut(line); }
-    if (!isShared(held)) {
-      if (isBack) { addListLines(uid, taskId, { [id]: thing }); } else { editListLines(uid, taskId, { [id]: thing }, {}); }
-      done();
-      return;
-    }
-    busyRef.current = id;
-    setBusy(id);
-    moving.current = changeSharedList(uid, taskId, isBack ? { add: { [id]: thing }, back: true } : { remove: [id] }, newChangeId())
-      .then(() => { done(); return moved; }, err => {
-        // Said on screen, with the line as it was.
-        takesFocus.current = false;
-        if (err instanceof TaskGoneError) { sayGone(); } else { setProblem(sharedListProblem(err)); }
-        return null;
-      })
-      .finally(() => { busyRef.current = null; moving.current = null; setBusy(null); });
-  }, [uid, taskId, showList, sayGone]);
+    showList(rest);
+  }, [uid, taskId, showList]);
+
+  const putBack = useCallback(({ id, ...line }: Line) => {
+    const held = taskRef.current;
+    if (held?.id !== taskId || isDoubleTap()) { return; }
+    if (!hasRoom(held)) { setProblem(COPY.taskList.sharedFull); return; }
+    addListLines(uid, taskId, { [id]: line });
+    setOut(null);
+    showList({ ...held.list, [id]: line });
+  }, [uid, taskId, showList]);
 
   // Every way out: the button, the phone's back, the swipe. Opening the form is not one.
   useEffect(() => navigation.addListener('beforeRemove', () => {
     const left = wordsRef.current.trim();
-    const leave = (list: Task['list']) => {
-      if (!opened.current) { return; }
-      const { list: found } = opened.current;
-      const end = (last: Task['list']) => leaveList(uid, taskId, found, last)
-        .catch(err => reportHandledError('[TaskListScreen] leaving failed', err));
-      // What is on its way out is not left, nor kept for next time.
-      if (moving.current) { void moving.current.then(moved => end(moved ? moved(list) : list)); } else { void end(list); }
-    };
     // The friend filled it while these were being written.
     const room = !taskRef.current || hasRoom(taskRef.current);
     if (left && !room) { useToastStore.getState().showToast(COPY.taskList.sharedFull); }
-    if (left && room && taskRef.current?.id === taskId && isShared(taskRef.current)) {
-      const { list } = taskRef.current;
-      const { id, lines } = linesToSend([left]);
-      // Not without a connection. Everything painted then still ends the task.
-      if (noConnection || problem) { leave(list); return; }
-      changeSharedList(uid, taskId, { add: lines }, id)
-        .then(() => leave({ ...list, ...lines }), err => {
-          // Not added, as with no connection. One with no room says so.
-          if (isListFull(err)) { useToastStore.getState().showToast(COPY.taskList.sharedFull); }
-          leave(list);
-        });
-      return;
-    }
-    // Words still in the field are a thing too.
-    if (left && room) { add([wordsRef.current]); }
+    // Words still in the field are a thing too, but not on a shared list without internet.
+    if (left && room && !offline) { add([wordsRef.current]); }
     wordsRef.current = '';
-    leave(taskRef.current?.list);
-  }), [navigation, add, uid, taskId, linesToSend, noConnection, problem]);
+    if (!opened.current) { return; }
+    leaveList(uid, taskId, opened.current.list, taskRef.current?.list)
+      .catch(err => reportHandledError('[TaskListScreen] leaving failed', err));
+  }), [navigation, add, uid, taskId, offline]);
 
   // Android 15 and later draw under the keyboard without resizing: the field is
   // lifted by what the keyboard covers, and by nothing where the system already
@@ -381,18 +299,16 @@ export default function TaskListScreen() {
   }, []);
 
   const type = useCallback((text: string) => {
-    // On its way to the server: what is typed now would be lost with the answer.
-    if (sending.current) { return; }
     write(text);
     // It was about the words before.
     setProblem(null);
   }, [write]);
   const canAdd = useCallback((things: string[]) => {
+    if (offline) { return false; }
     const room = !taskRef.current || hasRoom(taskRef.current, things.length);
     if (!room) { setProblem(COPY.taskList.sharedFull); }
     return room;
-  }, []);
-  const offline = !!task && isShared(task) && noConnection;
+  }, [offline]);
   const full = !!task && !hasRoom(task);
   const held = task ? listLines(task) : [];
   const lines = out && !held.some(line => line.id === out.id) ? [...held, out].sort(byWritten) : held;
@@ -429,8 +345,8 @@ export default function TaskListScreen() {
             data={lines}
             keyExtractor={line => line.id}
             renderItem={({ item }) => (task.list?.[item.id]
-              ? <PaintedLine line={item} onToggle={toggle} onRemove={line => move(line, false)} busy={busy === item.id} locked={offline} />
-              : <TakenOutLine line={item} onPutBack={line => move(line, true)} busy={busy === item.id} locked={offline} takesFocus={takesFocus} />)}
+              ? <PaintedLine line={item} onToggle={toggle} onRemove={takeOut} locked={offline} />
+              : <TakenOutLine line={item} onPutBack={putBack} locked={offline} takesFocus={takesFocus} />)}
             initialNumToRender={20}
             ref={scrollRef}
             style={styles.scroll}

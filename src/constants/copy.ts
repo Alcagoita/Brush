@@ -1757,7 +1757,7 @@ const en = {
     kept: (named: string[], more: number) =>
       `I kept ${listed(more > 0 ? [...named, `${countWord(more, 'en').toLowerCase()} more`] : named, 'and')} for next time.`,
     noNeed: 'No need',
-    /** KAN-711: a list shared with a friend, and no answer from the server. */
+    /** KAN-711: a list shared with a friend, and no internet. */
     needsConnection: 'I need a connection to change a shared list.',
     sharedFull: `A shared list holds up to ${SHARED_LIST_MAX} things.`,
   },

@@ -11,13 +11,11 @@
  */
 import * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
-import { HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
-import { SHARED_LIST_MAX } from '../../src/utils/sharedList';
 import { noticeRef, prepareNotice, tellQuietly, tellTaskChanged, undoneNoticeId } from './friendNotices';
 import { askForAlert, noteAdded, type AlertAsk } from './listAlerts';
 import { awardOnce } from './rewards';
-import { changed, contentOf, fits, merge, patchTo, sameContent, sizeOf, withContent, type Content, type ListChange } from './sharedContent';
+import { contentOf, fits, merge, patchTo, sameContent, withContent, type Content } from './sharedContent';
 
 type Firestore = admin.firestore.Firestore;
 type Transaction = admin.firestore.Transaction;
@@ -40,8 +38,8 @@ export interface Share {
   copy?: Data;
   /** What both copies last had in common (KAN-711). */
   synced?: Content;
-  /** The last changes to the list, by id, so one sent again is not made again. */
-  changes?: string[];
+  /** The last lines taken out, by id: one put back is nothing new to tell (KAN-712). */
+  out?: string[];
   /** What was added for each of the two since their last alert. */
   added?: Record<string, { ids: string[]; since: number }>;
 }
@@ -140,22 +138,28 @@ export async function senderUndid(from: string, taskId: string, db: Firestore = 
   });
 }
 
-/** Writes on each copy only what it lacks, and tells whoever got something. Null when there is no alert to ask for. */
-function keepTogether(tx: Transaction, db: Firestore, link: Snapshot, original: Snapshot, copy: Snapshot, synced: Content, by: string, asked?: ListChange): AlertAsk | null {
+const OUT_KEPT = 50;
+
+/** Writes on each copy only what it lacks, and tells whoever got something. Returns the alerts to ask for. */
+function keepTogether(tx: Transaction, db: Firestore, link: Snapshot, original: Snapshot, copy: Snapshot, synced: Content): AlertAsk[] {
   const share = link.data() as Share;
   for (const [task, uid] of [[original, share.from], [copy, share.to]] as const) {
     const patch = patchTo(task.data()!, synced);
     if (!patch) { continue; }
     // `syncRev` marks a write as the server's own: the job it starts has nothing to pass on.
     tx.update(task.ref, { ...patch, syncRev: FieldValue.increment(1) });
-    // The phone that asked reads its own copy with the answer.
-    if (!asked || uid !== by) { tellTaskChanged(tx, db, uid, task.id); }
+    tellTaskChanged(tx, db, uid, task.id);
   }
-  if (!share.synced || !sameContent(share.synced, synced)) { tx.update(link.ref, { synced }); }
-  const had = share.synced?.list ?? contentOf(by === share.from ? copy.data()! : original.data()!).list ?? {};
-  const added = Object.keys(synced.list ?? {}).filter(id => !had[id] && !(asked?.back && asked.add[id]));
-  const to = by === share.from ? share.to : share.from;
-  return added.length > 0 && noteAdded(tx, link.ref, share, to, added) ? { shareId: link.id, to } : null;
+  const [had, now] = [share.synced?.list ?? {}, synced.list ?? {}];
+  const out = [...(share.out ?? []), ...Object.keys(had).filter(id => !now[id])].slice(-OUT_KEPT);
+  if (!share.synced || !sameContent(share.synced, synced)) { tx.update(link.ref, { synced, out }); }
+  // Whoever has it alone wrote it, whichever phone's change started this job.
+  const [mine, theirs] = [original, copy].map(task => contentOf(task.data()!).list ?? {});
+  const added = (by: typeof mine, other: typeof mine) =>
+    Object.keys(now).filter(id => by[id] && !other[id] && !had[id] && !share.out?.includes(id));
+  return ([[added(mine, theirs), share.to], [added(theirs, mine), share.from]] as const)
+    .filter(([ids, to]) => ids.length > 0 && noteAdded(tx, link.ref, share, to, ids))
+    .map(([, to]) => ({ shareId: link.id, to }));
 }
 
 /** The share a task belongs to and both its copies, when they follow each other. Marks only say where to look. */
@@ -176,50 +180,18 @@ async function followed(tx: Transaction, db: Firestore, uid: string, taskId: str
   return { link, share, original, copy };
 }
 
-/** A phone changed its own copy (paint, title, place, notes): the other gets it. */
+/** A phone changed its own copy (the list, its paint, title, place, notes): the other gets it. */
 export async function passOn(uid: string, taskId: string, task: Data, db: Firestore = admin.firestore()): Promise<void> {
-  const ask = await db.runTransaction(async tx => {
+  const asks = await db.runTransaction(async tx => {
     const found = await followed(tx, db, uid, taskId, task);
-    if (!found) { return null; }
+    if (!found) { return []; }
     const { link, share, original, copy } = found;
     const synced = together(share, original.data()!, copy.data()!, isOriginalNewer(original, copy, uid, share));
     // More than one share can hold. The app never gets there.
-    if (!fits(synced)) { return null; }
-    return keepTogether(tx, db, link, original, copy, synced, uid);
+    if (!fits(synced)) { return []; }
+    return keepTogether(tx, db, link, original, copy, synced);
   });
-  await askForAlert(ask);
-}
-
-/** The app knows this answer by its detail, and says how many a shared list holds. */
-export const listFull = () => new HttpsError('failed-precondition', 'list_full', { listFull: true });
-
-const CHANGES_KEPT = 50;
-
-/** A change to the list of a shared task: on both copies at once, or on neither. False when the task is gone. */
-export async function changeBoth(db: Firestore, uid: string, taskId: string, change: ListChange): Promise<boolean> {
-  const answer = await db.runTransaction(async tx => {
-    const mine = await tx.get(taskRef(db, uid, taskId));
-    if (!mine.exists || mine.data()?.done === true) { return { found: false, ask: null }; }
-    const found = await followed(tx, db, uid, taskId, mine.data()!);
-    if (!found) {
-      // They stopped following each other: it is this person's own list again.
-      const patch = patchTo(mine.data()!, changed(contentOf(mine.data()!), change));
-      if (patch) { tx.update(mine.ref, patch); }
-      return { found: true, ask: null };
-    }
-    const { link, share, original, copy } = found;
-    if (change.id && share.changes?.includes(change.id)) { return { found: true, ask: null }; }
-    // On top of what both have by now, so what is taken out is out of both.
-    const agreed = together(share, original.data()!, copy.data()!, isOriginalNewer(original, copy, uid, share));
-    const synced = changed(agreed, change);
-    // One that is over already can still be corrected and made shorter.
-    const grew = sizeOf(synced) > (change.place ? 0 : sizeOf(agreed));
-    if ((grew && sizeOf(synced) > SHARED_LIST_MAX) || !fits(synced)) { throw listFull(); }
-    if (change.id) { tx.update(link.ref, { changes: [...(share.changes ?? []), change.id].slice(-CHANGES_KEPT) }); }
-    return { found: true, ask: keepTogether(tx, db, link, original, copy, synced, uid, change) };
-  });
-  await askForAlert(answer.ask);
-  return answer.found;
+  await Promise.all(asks.map(askForAlert));
 }
 
 /** The sender's task as their own again. */

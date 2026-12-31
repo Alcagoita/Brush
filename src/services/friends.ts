@@ -149,7 +149,7 @@ const codeOf = (err: unknown) => String((err as { code?: unknown } | null)?.code
 export const isNobody = (err: unknown) => codeOf(err) === 'not-found';
 
 /** A shared list holds only so many things (KAN-711). */
-export const isListFull = (err: unknown): boolean =>
+const isListFull = (err: unknown): boolean =>
   (err as { details?: { listFull?: unknown } | null } | null)?.details?.listFull === true;
 
 export function friendsErrorMessage(err: unknown, otherwise = COPY.friends.actionFailed): string {

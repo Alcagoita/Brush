@@ -1,5 +1,5 @@
 /** KAN-711: two copies become one, whatever the order. */
-import { changed, contentOf, merge, patchTo, readChange } from '../sharedContent';
+import { contentOf, merge, patchTo } from '../sharedContent';
 
 const line = (text: string, at: number, paintedAt?: number, painted = true) =>
   ({ text, at, ...(paintedAt === undefined ? {} : { painted, paintedAt }) });
@@ -52,19 +52,6 @@ it('nothing to write when the copy already has it, own fields left alone', () =>
   expect(patchTo(task, { ...contentOf(task), title: 'Market' })).toEqual({ title: 'Market' });
 });
 
-it('the same change twice is one', () => {
-  const change = readChange({ add: { n: { text: ' Butter ', at: 5 } }, edit: { a: 'Oat milk' }, remove: ['b'] })!;
-  const once = changed(list({ a: line('Milk', 1, 10), b: line('Eggs', 2) }), change);
-  expect(once.list).toEqual({ a: line('Oat milk', 1, 10), n: { text: 'Butter', at: 5 } });
-  expect(changed(once, change)).toEqual(once);
-});
-
-it.each([
-  ['words missing', { add: { n: { at: 1 } } }], ['empty words', { edit: { a: ' ' } }], ['an id that is a path', { remove: ['a.b'] }],
-  ['an id of the language', { remove: ['__proto__'] }], ['not a map', { add: ['x'] }], ['a place that is not words', { place: { poi: { a: 1 } } }],
-  ['too many', { remove: Array.from({ length: 501 }, (_, i) => `l${i}`) }],
-])('refuses %s', (_, data) => expect(readChange(data as never)).toBeNull());
-
 describe('what may cross to another account', () => {
   const good = { title: 'Shop', poi: 'store', storeSubtype: 'discount_store', description: 'Blue', list: { a: { text: 'Milk', at: 1 } } };
 
@@ -94,12 +81,16 @@ describe('what may cross to another account', () => {
   });
 });
 
-describe('another place, sent again', () => {
-  const move = readChange({ changeId: 'c1', place: { poi: 'bakery' }, add: { m: { text: 'Rolls', at: 1 } } })!;
-  it('keeps what was added there since, and takes the newer words', () => {
-    const there = changed(list({ a: line('Milk', 1) }), move);
-    expect(there).toEqual({ title: 'Shop', poi: 'bakery', list: { m: line('Rolls', 1) } });
-    const since = { ...there, list: { ...there.list, t: line('Tea', 2) } };
-    expect(changed(since, { ...move, id: 'c2', add: { m: line('Six rolls', 1) } }).list).toEqual({ m: line('Six rolls', 1), t: line('Tea', 2) });
+describe('one takes the task to another place while the other adds something', () => {
+  const was = list({ a: line('Milk', 1) });
+  const added = list({ a: line('Milk', 1), t: line('Tea', 2) });
+  it.each([true, false])('the old list ends whole, whoever is newer (%s)', newer => {
+    const moved = contentOf({ title: 'Shop', poi: 'bakery', list: { m: line('Rolls', 3) } });
+    expect(merge(was, moved, added, newer, NOW)).toEqual(moved);
+    expect(merge(was, added, moved, newer, NOW)).toEqual(moved);
+  });
+  it('the two markets share one list, so it stays', () => {
+    const moved = contentOf({ title: 'Shop', poi: 'mini_market', list: { a: line('Milk', 1) } });
+    expect(merge(was, moved, added, true, NOW)).toEqual({ ...moved, list: added.list });
   });
 });

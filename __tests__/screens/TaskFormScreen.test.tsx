@@ -45,9 +45,6 @@ jest.mock('../../src/services/firestore', () => ({
   getCategories:         jest.fn((...args: unknown[]) => mockGetCategories(...args)),
 }));
 
-// KAN-711: the server's answer to a change on a shared list.
-const mockAsk = jest.fn();
-jest.mock('../../src/services/friends', () => ({ change: (...args: unknown[]) => mockAsk(...args), friendsErrorMessage: () => 'refused', isListFull: () => false }));
 jest.mock('../../src/services/firestore/tasks', () => ({ getTaskFromServer: jest.fn().mockResolvedValue(null) }));
 let mockOnline = true;
 jest.mock('@react-native-community/netinfo', () => ({
@@ -1326,60 +1323,66 @@ describe('TaskFormScreen — save (edit)', () => {
   });
 
   describe('shared with a friend (KAN-711)', () => {
-    const NEEDS = 'I need a connection to change a shared list.';
+    const NEEDS = COPY.taskList.needsConnection;
+    afterEach(() => { mockOnline = true; });
     const openShared = (more = {}) => {
       mockEditListLines.mockClear();
       mockGoBack.mockClear();
       mockUpdateTask.mockReset().mockResolvedValue(undefined);
-      mockAsk.mockReset().mockResolvedValue({});
       setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'supermarket', list: LIST, sharedWith: { uid: 'ana', state: 'accepted' }, ...more } as never) });
       render(<TaskFormScreen />);
     };
-    afterEach(() => { mockOnline = true; });
 
-    it('the list goes to the server, and only then the rest is saved', async () => {
+    it('the list is saved on this phone like any other, and what was not touched here is left alone', async () => {
       openShared();
       fireEvent.changeText(screen.getByTestId('task-form-line-b'), 'Six eggs');
       fireEvent.press(screen.getByLabelText('Remove: Milk'));
       fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Salt');
       const saved = await save();
-      const [action, asked] = mockAsk.mock.calls[0];
-      expect([action, asked]).toEqual(['changeList', { taskId: 'task-1', changeId: expect.any(String), edit: { b: 'Six eggs' }, remove: ['a'], add: expect.any(Object) }]);
-      expect(Object.values(asked.add).map((l: any) => l.text)).toEqual(['Salt']);
-      // Unchanged here, so the friend's own change to them is not written over.
+      const [uid, id, before, after] = mockEditListLines.mock.calls[0];
+      expect([uid, id, before]).toEqual(['user-123', 'task-1', LIST]);
+      expect(Object.values(after).map((l: any) => l.text)).toEqual(['Six eggs', 'Salt']);
+      // The friend's own change to them is not written over.
       for (const key of ['list', 'title', 'poi']) { expect(saved).not.toHaveProperty(key); }
-      expect(mockEditListLines).not.toHaveBeenCalled();
       expect(mockGoBack).toHaveBeenCalled();
     });
 
-    it('another place ends the list with the place, in one change', async () => {
+    it('offline: the line instead of the field, the things stay as they are, and the title still saves', async () => {
+      mockOnline = false;
+      openShared();
+      expect(screen.getByText(NEEDS)).toBeTruthy();
+      expect(screen.queryByTestId('task-form-list-field')).toBeNull();
+      expect(screen.getByTestId('task-form-line-b').props.editable).toBe(false);
+      fireEvent.press(screen.getByLabelText('Remove: Eggs'));
+      expect(screen.getByTestId('task-form-line-b')).toBeTruthy();
+      fireEvent.changeText(screen.getByLabelText('Task title'), 'Market');
+      expect(await save()).toMatchObject({ title: 'Market' });
+    });
+
+    it('offline, another place would end the list: not saved, and the screen says why', async () => {
+      mockOnline = false;
       openShared();
       pick('Café');
-      expect(await save()).not.toHaveProperty('poi');
-      expect(mockAsk).toHaveBeenCalledWith('changeList', { taskId: 'task-1', changeId: expect.any(String), place: { poi: 'cafe' }, add: {} }, expect.anything());
-    });
-
-    it('a change that fails saves nothing and keeps the form, and the next try is the same change', async () => {
-      openShared();
-      mockAsk.mockRejectedValueOnce(new Error('unavailable'));
-      fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Salt');
       await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+      expect(screen.getByText(NEEDS)).toBeTruthy();
       expect(mockUpdateTask).not.toHaveBeenCalled();
       expect(mockGoBack).not.toHaveBeenCalled();
-      expect(screen.getByText(NEEDS)).toBeTruthy();
-      expect(screen.getByTestId('task-form-list-field').props.value).toBe('Salt');
-      await save();
-      expect(mockAsk.mock.calls[1][1]).toEqual(mockAsk.mock.calls[0][1]);
-      expect(mockGoBack).toHaveBeenCalled();
     });
 
-    it('gone before the change got there: nothing is saved, and the form closes', async () => {
+    it('offline, one not shared changes as always', async () => {
+      mockOnline = false;
+      openShared({ sharedWith: undefined });
+      expect(screen.queryByText(NEEDS)).toBeNull();
+      fireEvent.press(screen.getByLabelText('Remove: Eggs'));
+      await save();
+      expect(mockEditListLines).toHaveBeenCalled();
+    });
+
+    it('another place ends the list with the place, in one save', async () => {
       openShared();
-      mockAsk.mockResolvedValueOnce({ gone: true });
-      fireEvent.press(screen.getByLabelText('Remove: Milk'));
-      await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
-      expect(mockUpdateTask).not.toHaveBeenCalled();
-      expect(mockGoBack).toHaveBeenCalledTimes(1);
+      pick('Café');
+      expect(await save()).toMatchObject({ poi: 'cafe', list: DELETE_FIELD_SENTINEL });
+      expect(mockEditListLines).not.toHaveBeenCalled();
     });
 
     it('at 20 things adding is not offered, until one is taken out', async () => {
@@ -1396,39 +1399,7 @@ describe('TaskFormScreen — save (edit)', () => {
       expect(screen.getByText(COPY.taskList.sharedFull)).toBeTruthy();
       fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Rice');
       await save();
-      expect(Object.values(mockAsk.mock.calls[0][1].add).map((l: any) => l.text)).toEqual(['Rice']);
-    });
-
-    it('a place that ends the list says why it was not saved, with no list on screen', async () => {
-      openShared();
-      mockAsk.mockRejectedValueOnce(new Error('unavailable'));
-      pick('Café');
-      await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
-      expect(screen.getByText(NEEDS)).toBeTruthy();
-      expect(mockUpdateTask).not.toHaveBeenCalled();
-    });
-
-    it('offline: the line instead of the field, the things stay as they are, and the title still saves', async () => {
-      mockOnline = false;
-      openShared();
-      expect(screen.getByText(NEEDS)).toBeTruthy();
-      expect(screen.queryByTestId('task-form-list-field')).toBeNull();
-      expect(screen.getByTestId('task-form-line-b').props.editable).toBe(false);
-      fireEvent.press(screen.getByLabelText('Remove: Eggs'));
-      expect(screen.getByTestId('task-form-line-b')).toBeTruthy();
-      fireEvent.changeText(screen.getByLabelText('Task title'), 'Market');
-      expect(await save()).toMatchObject({ title: 'Market' });
-      expect(mockAsk).not.toHaveBeenCalled();
-    });
-
-    it('offline, one not shared changes as always', async () => {
-      mockOnline = false;
-      openShared({ sharedWith: undefined });
-      expect(screen.queryByText(NEEDS)).toBeNull();
-      fireEvent.press(screen.getByLabelText('Remove: Eggs'));
-      await save();
-      expect(mockEditListLines).toHaveBeenCalled();
-      expect(mockAsk).not.toHaveBeenCalled();
+      expect(Object.values(mockEditListLines.mock.calls[0][3]).slice(-1).map((l: any) => l.text)).toEqual(['Rice']);
     });
   });
 

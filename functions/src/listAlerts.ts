@@ -28,8 +28,7 @@ export function noteAdded(tx: admin.firestore.Transaction, link: admin.firestore
 }
 
 /** The things are saved by now: an alert that can't be asked for is no reason to say they were not. */
-export async function askForAlert(ask: AlertAsk | null): Promise<void> {
-  if (!ask) { return; }
+export async function askForAlert(ask: AlertAsk): Promise<void> {
   await getFunctions().taskQueue('sendListAlert').enqueue(ask, { scheduleDelaySeconds: WAIT_S })
     .catch(err => console.error('[listAlerts] alert not asked for', err));
 }

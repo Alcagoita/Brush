@@ -39,9 +39,7 @@ jest.mock('../../src/services/firestore', () => ({
   editListLines: (...a: unknown[]) => mockEditLines(...a),
 }));
 
-const mockAsk = jest.fn();
 const mockRead = jest.fn();
-jest.mock('../../src/services/friends', () => ({ change: (...a: unknown[]) => mockAsk(...a), friendsErrorMessage: () => 'refused', isListFull: (err: any) => !!err?.details?.listFull }));
 jest.mock('../../src/services/firestore/tasks', () => ({ getTaskFromServer: (...a: unknown[]) => mockRead(...a) }));
 let mockOnline = true;
 jest.mock('@react-native-community/netinfo', () => ({
@@ -59,6 +57,7 @@ const task = {
   list: { a: { text: 'Milk', at: 1 }, b: { text: 'Eggs', at: 2, painted: true } },
 };
 beforeEach(() => {
+  mockOnline = true;
   jest.clearAllMocks();
   mockSaved.mockResolvedValue(task);
   mockLeaveList.mockResolvedValue(undefined);
@@ -284,71 +283,37 @@ describe('taking one thing out', () => {
 
   describe('on a shared list', () => {
     const shared = { ...three, sharedFrom: { uid: 'ana', taskId: 't0' } };
-    const without = { ...shared, list: { b: task.list.b, c: three.list.c } };
-    beforeEach(() => {
-      mockOnline = true;
-      mockSaved.mockResolvedValue(shared);
-      mockRead.mockResolvedValue(without);
-      mockAsk.mockReset().mockResolvedValue({});
-    });
-    afterEach(() => { mockOnline = true; });
+    beforeEach(() => { mockSaved.mockResolvedValue(shared); });
 
-    it('goes once the server has it, and is put back there too, with no alert for the friend', async () => {
-      let answer!: () => void;
-      mockAsk.mockReturnValueOnce(new Promise<object>(resolve => { answer = () => resolve({}); }));
+    it('goes and comes back at once, saved on this phone, and the server is not waited for', async () => {
       await open();
       takeOut('Milk');
-      expect(mockAsk).toHaveBeenLastCalledWith('changeList', expect.objectContaining({ remove: ['a'] }), expect.anything());
-      expect(rows()).toEqual(['list-line-a', 'list-line-b', 'list-line-c']);
-      fireEvent.press(screen.getByLabelText('Milk'));
-      expect(mockPaint).not.toHaveBeenCalled();
-      await act(async () => { answer(); });
+      expect(mockEditLines.mock.calls).toEqual([['u', 't', { a: task.list.a }, {}]]);
       expect(rows()).toEqual(['list-out-a', 'list-line-b', 'list-line-c']);
-      later();
-      mockRead.mockResolvedValue(shared);
-      await act(async () => { fireEvent.press(screen.getByLabelText('Put it back: Milk')); });
-      expect(mockAsk).toHaveBeenLastCalledWith('changeList', expect.objectContaining({ add: { a: task.list.a }, back: true }), expect.anything());
+      fireEvent.press(screen.getByLabelText('Put it back: Milk'));
+      expect(mockAddLines.mock.calls).toEqual([['u', 't', { a: task.list.a }]]);
       expect(rows()).toEqual(['list-line-a', 'list-line-b', 'list-line-c']);
-      expect(mockEditLines).not.toHaveBeenCalled();
-      expect(mockAddLines).not.toHaveBeenCalled();
+      expect(mockRead).not.toHaveBeenCalled();
     });
 
-    it('with no connection there is no x, and the screen says why', async () => {
-      mockOnline = false;
-      await open();
-      expect(screen.queryByLabelText(/^Remove/)).toBeNull();
-      expect(screen.getByText(COPY.taskList.needsConnection)).toBeTruthy();
-    });
-
-    it('one the server never got stays, and the screen says why', async () => {
-      mockAsk.mockRejectedValue(Object.assign(new Error('x'), { code: 'functions/unavailable' }));
-      await open();
-      await act(async () => { takeOut('Milk'); });
-      expect(rows()).toEqual(['list-line-a', 'list-line-b', 'list-line-c']);
-      expect(screen.getByText(COPY.taskList.needsConnection)).toBeTruthy();
-    });
-
-    it('left before the server answers: it is not among what is left', async () => {
-      let answer!: () => void;
-      mockAsk.mockReturnValueOnce(new Promise<object>(resolve => { answer = () => resolve({}); }));
-      await open();
+    it('with no connection there is no x and no way back, and the screen says why', async () => {
+      const view = await open();
       takeOut('Milk');
-      act(() => mockLeave());
-      expect(mockLeaveList).not.toHaveBeenCalled();
-      await act(async () => { answer(); });
-      expect(mockLeaveList).toHaveBeenCalledTimes(1);
-      expect(Object.keys(mockLeaveList.mock.calls[0][3])).toEqual(['b', 'c']);
+      mockOnline = false;
+      view.rerender(<TaskListScreen />);
+      expect(screen.queryByLabelText(/^Remove/)).toBeNull();
+      expect(screen.queryByText('Put it back')).toBeNull();
+      expect(screen.getByText(COPY.taskList.needsConnection)).toBeTruthy();
     });
 
     it('filled by the friend meanwhile: there is no room to put it back, and it says so', async () => {
       await open();
-      await act(async () => { takeOut('Milk'); });
+      takeOut('Milk');
       const full = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`n${i}`, { text: `Thing ${i}`, at: 10 + i }]));
       mockRead.mockResolvedValue({ ...shared, list: full });
       await act(() => readSharedTask('u', 't'));
-      mockAsk.mockClear();
       fireEvent.press(screen.getByLabelText('Put it back: Milk'));
-      expect(mockAsk).not.toHaveBeenCalled();
+      expect(mockAddLines).not.toHaveBeenCalled();
       expect(screen.getByText(COPY.taskList.sharedFull)).toBeTruthy();
     });
   });
@@ -356,45 +321,31 @@ describe('taking one thing out', () => {
 
 // KAN-711
 describe('shared with a friend', () => {
-  const NEEDS = 'I need a connection to change a shared list.';
   const shared = { ...task, sharedFrom: { uid: 'ana', taskId: 't0' } };
   const field = () => screen.queryByLabelText('Anything else?');
   const say = (text: string) => {
     fireEvent.changeText(field()!, text);
     fireEvent(field()!, 'submitEditing');
   };
-  const sent = (call = -1) => (mockAsk.mock.calls.at(call)![1] as any).add as Record<string, { text: string }>;
   const things = () => screen.getAllByRole('checkbox').map(line => line.props.accessibilityLabel);
-  /** The server puts what it was asked on the list, and the phone reads it. */
-  const serve = () => mockAsk.mockImplementation(async (_: string, { add }: any) => {
-    mockRead.mockResolvedValue({ ...shared, list: { ...shared.list, ...add } });
-    return {};
-  });
   beforeEach(() => {
-    mockOnline = true;
     mockSaved.mockResolvedValue(shared);
     mockRead.mockResolvedValue(shared);
-    serve();
   });
 
-  it('a thing shows once the server has it; until then its words stay in the field', async () => {
-    let answer!: () => void;
-    mockAsk.mockReturnValue(new Promise<object>(resolve => { answer = () => resolve({}); }));
+  it('Enter puts the thing on the list at once, saved on this phone, and the server is not waited for', async () => {
     await open();
     say('Rice');
-    expect(things()).toEqual(['Milk', 'Eggs']);
-    expect(field()!.props.value).toBe('Rice');
-    mockRead.mockResolvedValue({ ...shared, list: { ...shared.list, ...sent() } });
-    await act(async () => { answer(); });
     expect(things()).toEqual(['Milk', 'Eggs', 'Rice']);
     expect(field()!.props.value).toBe('');
-    expect(mockAddLines).not.toHaveBeenCalled();
+    expect(added()).toEqual(['Rice']);
+    expect(mockRead).not.toHaveBeenCalled();
   });
 
   it('offline the line takes the place of the field, and things still paint', async () => {
     mockOnline = false;
     await open();
-    expect(screen.getByText(NEEDS)).toBeTruthy();
+    expect(screen.getByText(COPY.taskList.needsConnection)).toBeTruthy();
     expect(field()).toBeNull();
     fireEvent.press(screen.getByLabelText('Milk'));
     expect(mockPaint).toHaveBeenCalledWith('u', 't', 'a', true);
@@ -406,25 +357,20 @@ describe('shared with a friend', () => {
     await open();
     say('Rice');
     expect(added()).toEqual(['Rice']);
-    expect(screen.queryByText(NEEDS)).toBeNull();
+    expect(screen.queryByText(COPY.taskList.needsConnection)).toBeNull();
   });
 
-  it('a change that fails keeps the words, and sending them again is the same thing', async () => {
-    mockAsk.mockRejectedValue(Object.assign(new Error('x'), { code: 'functions/unavailable' }));
-    await open();
-    say('Rice');
-    await act(async () => {});
-    expect(screen.getByText(NEEDS)).toBeTruthy();
+  it('the internet goes while words are written: they stay, Enter adds nothing, and leaving adds nothing', async () => {
+    const view = await open();
+    fireEvent.changeText(field()!, 'Rice');
+    fireEvent.press(screen.getByLabelText('Milk'));
+    mockOnline = false;
+    view.rerender(<TaskListScreen />);
+    fireEvent(field()!, 'submitEditing');
     expect(field()!.props.value).toBe('Rice');
-    const first = sent();
-    const { changeId } = mockAsk.mock.calls.at(-1)![1] as any;
-    expect(changeId).toEqual(expect.any(String));
-    serve();
-    await act(async () => { fireEvent(field()!, 'submitEditing'); });
-    expect(sent()).toEqual(first);
-    expect((mockAsk.mock.calls.at(-1)![1] as any).changeId).toBe(changeId);
-    expect(screen.queryByText(NEEDS)).toBeNull();
-    expect(things()).toEqual(['Milk', 'Eggs', 'Rice']);
+    await act(async () => mockLeave());
+    expect(mockAddLines).not.toHaveBeenCalled();
+    expect(Object.values(mockLeaveList.mock.calls[0][3]).map((l: any) => [l.text, l.painted])).toEqual([['Milk', true], ['Eggs', true]]);
   });
 
   it('a friend\'s change shows in place, with what is being written kept', async () => {
@@ -448,41 +394,6 @@ describe('shared with a friend', () => {
     expect(mockNav.popToTop).toHaveBeenCalled();
   });
 
-  it.each([['it can read that', () => mockRead.mockResolvedValue(null)], ['it can\'t', () => mockRead.mockRejectedValue(new Error('x'))]])(
-    'gone before the words got there: says so and goes back to Today, when %s', async (_, reads) => {
-      mockAsk.mockResolvedValue({ gone: true });
-      reads();
-      await open();
-      say('Rice');
-      await act(async () => {});
-      expect(useToastStore.getState().message).toBe("That one isn't waiting anymore.");
-      expect(mockNav.popToTop).toHaveBeenCalled();
-      expect(screen.queryByLabelText('Rice')).toBeNull();
-    });
-
-  it('left with words in the field: sent first, then the visit ends', async () => {
-    await open();
-    fireEvent.changeText(field()!, 'Rice');
-    await act(async () => mockLeave());
-    expect(Object.values(sent()).map(line => line.text)).toEqual(['Rice']);
-    expect(Object.values(mockLeaveList.mock.calls[0][3]).map((l: any) => l.text)).toEqual(['Milk', 'Eggs', 'Rice']);
-  });
-
-  it('no room for one more: says so and keeps the words; leaving with them says so too', async () => {
-    mockAsk.mockRejectedValue(Object.assign(new Error('list_full'), { details: { listFull: true } }));
-    const view = await open();
-    say('Rice');
-    await act(async () => {});
-    expect(screen.getByText('refused')).toBeTruthy();
-    expect(field()!.props.value).toBe('Rice');
-    view.unmount();
-    await open();
-    fireEvent.changeText(field()!, 'Rice');
-    await act(async () => mockLeave());
-    expect(useToastStore.getState().message).toBe(COPY.taskList.sharedFull);
-    expect(mockLeaveList.mock.calls.at(-1)[3]).toEqual(shared.list);
-  });
-
   describe('at 20 things', () => {
     const FULL = COPY.taskList.sharedFull;
     const many = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`n${i}`, { text: `Thing ${i}`, at: i }]));
@@ -504,13 +415,13 @@ describe('shared with a friend', () => {
       expect(added()).toEqual(['Rice']);
     });
 
-    it('a paste with no room for all of it is not taken, and nothing is asked of the server', async () => {
+    it('a paste with no room for all of it is not taken', async () => {
       mockSaved.mockResolvedValue({ ...shared, list: many(18) });
       await open();
       fireEvent.changeText(field()!, 'Rice, salt, tea');
       expect(screen.getByText(FULL)).toBeTruthy();
       expect(field()!.props.value).toBe('');
-      expect(mockAsk).not.toHaveBeenCalled();
+      expect(mockAddLines).not.toHaveBeenCalled();
       expect(things()).toHaveLength(18);
     });
 
@@ -531,22 +442,10 @@ describe('shared with a friend', () => {
       await act(() => readSharedTask('u', 't'));
       expect(field()!.props.value).toBe('Rice');
       await act(async () => mockLeave());
-      expect(mockAsk).not.toHaveBeenCalled();
+      expect(mockAddLines).not.toHaveBeenCalled();
       expect(useToastStore.getState().message).toBe(FULL);
       expect(mockLeaveList).toHaveBeenCalledTimes(1);
     });
-  });
-
-  it('left offline with words in the field: not added, and all painted still ends the task', async () => {
-    const view = await open();
-    fireEvent.changeText(field()!, 'Rice');
-    fireEvent.press(screen.getByLabelText('Milk'));
-    mockOnline = false;
-    view.rerender(<TaskListScreen />);
-    expect(field()!.props.value).toBe('Rice');
-    await act(async () => mockLeave());
-    expect(mockAsk).not.toHaveBeenCalled();
-    expect(Object.values(mockLeaveList.mock.calls[0][3]).map((l: any) => [l.text, l.painted])).toEqual([['Milk', true], ['Eggs', true]]);
   });
 
   it('says which list is on screen, for its alert to stay quiet', async () => {
