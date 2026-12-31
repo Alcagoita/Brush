@@ -6,7 +6,7 @@
  *
  * Interactions (KAN-13):
  *   - Tap the checkbox circle  → onToggle (marks done/undone)
- *   - Tap the title/chips area → onPress  (opens edit form)
+ *   - Tap the title/chips area → onPress  (opens the edit form, or the task's list)
  *   - Swipe right across it    → onToggle (KAN-640; only while undone)
  *
  * The circle is BrushCircle: an outline, with a dab of paint once brushed.
@@ -28,6 +28,7 @@ import PlacePill from './PlacePill';
 import { COPY } from '../constants/copy';
 import { Task, Category } from '../types';
 import { logTap } from '../services/analytics';
+import { hasList, thingsLine } from '../services/taskList';
 import { storeSubtypeDisplayLabel } from '../services/storeSubtypes';
 import { restaurantFoodTypeDisplayLabel } from '../services/restaurantFoodTypes';
 import { financialServiceKindDisplayLabel } from '../services/financialServiceKinds';
@@ -50,6 +51,8 @@ interface TaskRowProps {
   closedNearby?: boolean;
   /** KAN-602: where the task's trip goes, for what a screen reader hears. */
   tripName?: string;
+  /** KAN-706: the Nearby card is showing this task, with its things: not repeated here. */
+  onCard?: boolean;
 }
 
 /** Fallback for tasks whose category ID doesn't match any known category. */
@@ -111,7 +114,7 @@ function friendTag({ sharedWith, sharedFrom }: Task): { label: string; a11y: str
   return null;
 }
 
-function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategories = [], isFar = false, closedNearby = false, tripName }: TaskRowProps) {
+function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategories = [], isFar = false, closedNearby = false, tripName, onCard = false }: TaskRowProps) {
   const { palette, language } = useTheme();
   const builtIn = categories[task.category as keyof typeof categories];
   const custom  = customCategories.find(c => c.id === task.category);
@@ -131,7 +134,10 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
       : null;
   const tripA11y = tripName ? COPY.tripThings.tagA11y(tripName) : COPY.taskRow.tripTag;
   const friendA11y = friendTag(task)?.a11y;
-  const bodyAccessibilityLabel = `${onPress ? COPY.taskRow.editA11y(task.title) : task.title}${subtypeLabel ? `, ${subtypeLabel}` : ''}${task.tripId ? `, ${tripA11y}` : ''}${friendA11y ? `, ${friendA11y}` : ''}`;
+  // KAN-706: what is still to get, in the place chip's room.
+  const things = task.done || onCard ? null : thingsLine(task);
+  // With a list the row opens it, so "Change" would be wrong.
+  const bodyAccessibilityLabel = `${onPress && !(hasList(task) && !task.done) ? COPY.taskRow.editA11y(task.title) : task.title}${things ? `, ${things}` : ''}${subtypeLabel ? `, ${subtypeLabel}` : ''}${task.tripId ? `, ${tripA11y}` : ''}${friendA11y ? `, ${friendA11y}` : ''}`;
 
   const toggle = () => {
     if (!task.done) { logTap('task_complete', { category: task.category ?? 'none' }); }
@@ -240,6 +246,9 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
               </Text>
             </View>
 
+            {things ? (
+              <Text style={[styles.things, { color: palette.muted }]} numberOfLines={1}>{things}</Text>
+            ) : null}
             <View style={styles.chips}>
               {/* Category chip, only when one was chosen (KAN-705) */}
               {cat && (
@@ -258,7 +267,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
               )}
 
               {/* POI chip */}
-              {task.poi && !DEBUG_TASKROW_LIGHT && (
+              {task.poi && !things && !DEBUG_TASKROW_LIGHT && (
                 <PoiChip
                   poi={task.poi}
                   isNearby={task.poi === nearbyPoiType}
@@ -355,6 +364,7 @@ const styles = StyleSheet.create({
     fontFamily: 'Geist-Regular',
     lineHeight: 20,
   },
+  things: { fontSize: 12.5, lineHeight: 17, fontFamily: 'Geist-Regular', fontVariant: ['tabular-nums'] },
   chips: {
     flexDirection: 'row',
     flexWrap:      'wrap',

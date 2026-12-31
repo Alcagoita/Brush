@@ -336,6 +336,16 @@ async function categoryFor(tx: Transaction, db: Firestore, uid: string, sent: Da
   return mine.find(own => String(own.data().name ?? '').trim().toLowerCase() === name)?.id ?? 'errands';
 }
 
+/** KAN-706: the things on the sender's list not painted yet, as they are when the friend accepts. */
+function stillToGet(list: unknown): Data | undefined {
+  const lines = Object.entries((list ?? {}) as Record<string, Data>)
+    // One painted on a phone after another took it out has no words left.
+    .filter(([, line]) => typeof line.text === 'string' && line.text && !line.painted)
+    // Without a time, the save would be refused and the friend could not accept.
+    .map(([id, { text, at }]) => [id, { text, at: typeof at === 'number' ? at : 0 }]);
+  return lines.length > 0 ? Object.fromEntries(lines) : undefined;
+}
+
 export async function answerTask(db: Firestore, uid: string, data: Data) {
   const from = otherOf(uid, data.uid);
   const taskId = idOf(data.taskId);
@@ -377,9 +387,10 @@ export async function answerTask(db: Firestore, uid: string, data: Data) {
       db, from, 'friend_task_accepted', `taken_${from}_${taskId}`, me.username, String(original.data()?.title ?? ''),
     );
     const copy = db.collection(`users/${uid}/tasks`).doc();
+    const list = stillToGet(original.data()?.list);
     close();
     tx.set(copy, {
-      ...(sent.task as Data), ...(category ? { category } : {}), done: false, createdAt: FieldValue.serverTimestamp(),
+      ...(sent.task as Data), ...(category ? { category } : {}), ...(list ? { list } : {}), done: false, createdAt: FieldValue.serverTimestamp(),
       sharedFrom: { uid: from, username: sent.username, taskId },
     });
     tx.update(link.ref, { state: 'accepted', copyId: copy.id });

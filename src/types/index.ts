@@ -328,6 +328,14 @@ export interface PoiPreference {
 
 export type CategoryKey = 'work' | 'health' | 'errands' | 'personal';
 
+/** One thing in the list inside a task (KAN-706). Not a task: no points, no achievement counts it. */
+export interface ListLine {
+  text: string;
+  /** When it was written, in epoch milliseconds: the order of the list. */
+  at: number;
+  painted?: boolean;
+}
+
 /** /users/{uid}/tasks/{taskId} */
 export interface Task {
   id: string;
@@ -337,6 +345,8 @@ export interface Task {
   done: boolean;
   /** Free-text description — optional, added in KAN-12. */
   description?: string;
+  /** KAN-706: the list inside the task, by line id. Each line is saved by its own path. */
+  list?: Record<string, ListLine>;
   /** Scheduled time in "HH:MM" format — optional. */
   time?: string;
   /**

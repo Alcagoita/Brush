@@ -9,7 +9,7 @@ jest.mock('../../src/services/cloudflarePoiFunctions', () => ({
   cloudflareCoverageProxy: jest.fn(), cloudflarePoiAllProxy: jest.fn(),
 }));
 
-import { nearbyCardHasContent } from '../../src/services/nearbyContent';
+import { nearbyCardHasContent, nearbyCardRows } from '../../src/services/nearbyContent';
 import type { NearbyPlace } from '../../src/services/maps';
 import type { Task } from '../../src/types';
 
@@ -33,4 +33,12 @@ describe('nearbyCardHasContent', () => {
     const sushi = task('sushi', 'restaurant', { restaurantFoodType: 'japanese' } as Partial<Task>);
     expect(nearbyCardHasContent([sushi], { restaurant: [place('pizza', { restaurantFoodType: 'italian' } as Partial<NearbyPlace>)] })).toBe(false);
   });
+});
+
+it('gives the one slide of a kind of place to the task with a list to paint (KAN-706)', () => {
+  const plain = task('plain', 'pharmacy');
+  const listed = task('listed', 'pharmacy', { list: { a: { text: 'Plasters', at: 1 } } });
+  const here = { pharmacy: [place('ph', { distanceMeters: 50 })] };
+  expect(nearbyCardRows([plain, listed], here).heroEntries.map(e => e.task.id)).toEqual(['listed']);
+  expect(nearbyCardRows([plain, task('other', 'pharmacy')], here).heroEntries.map(e => e.task.id)).toEqual(['plain']);
 });

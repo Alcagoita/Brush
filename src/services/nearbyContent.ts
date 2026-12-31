@@ -10,6 +10,7 @@ import { HERO_RADIUS_M, type Task } from '../types';
 import { restaurantPlacesForTask, restaurantTaskMatchesAnyPlace } from './restaurantFoodTypes';
 import { storePlacesForTask, storeTaskMatchesAnyPlace } from './storeSubtypes';
 import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
+import { openLines } from './taskList';
 
 /** The places of a task's type that fit its food type or store subtype. */
 export function placesForTask(task: Task, places: NearbyPlace[]): NearbyPlace[] {
@@ -42,7 +43,13 @@ export function nearbyCardRows(tasks: readonly Task[], poiPlaces: PlacesMap): { 
       const places = placesForTask(t, poiPlaces[t.poi] ?? []);
       if (!places?.length || places[0].distanceMeters >= HERO_RADIUS_M) { return acc; }
       if (!taskMatchesAnyPlace(t, places)) { return acc; }
-      if (t.poi !== 'restaurant' && t.poi !== 'store' && acc.find(e => e.poiType === t.poi)) { return acc; }
+      if (t.poi !== 'restaurant' && t.poi !== 'store' && acc.some(e => e.poiType === t.poi)) {
+        // One slide per kind of place: the task with a list to paint takes it,
+        // or its things could not be seen in the shop (KAN-706).
+        const held = acc.findIndex(e => e.poiType === t.poi);
+        if (openLines(t).length > 0 && openLines(acc[held].task).length === 0) { acc[held] = { task: t, places, poiType: t.poi }; }
+        return acc;
+      }
       acc.push({ task: t, places, poiType: t.poi });
       return acc;
     },

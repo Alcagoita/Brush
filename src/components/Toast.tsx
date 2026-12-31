@@ -15,6 +15,7 @@ import React, { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
+import { radius } from '../theme/tokens';
 import { useToastStore } from '../store/toastStore';
 
 const AUTO_DISMISS_MS = 2500;
@@ -79,20 +80,23 @@ export default function Toast() {
         styles.toast,
         {
           backgroundColor: palette.surface,
+          borderColor: palette.line,
           bottom: insets.bottom + 24,
           opacity,
           transform: [{ translateY }],
         },
+        action?.beside && styles.beside,
       ]}>
-      <Text style={[styles.label, { color: palette.text }]}>{message}</Text>
+      <Text style={[styles.label, action?.beside && styles.labelBeside, { color: palette.text }]}>{message}</Text>
       {action && (
-        <View style={styles.actionRow} pointerEvents="box-none">
+        <View style={action.beside ? styles.actionBeside : styles.actionRow} pointerEvents="box-none">
           <Pressable
             onPress={handleActionPress}
             hitSlop={16}
+            style={action.beside && styles.actionTarget}
             accessibilityRole="button"
             accessibilityLabel={action.label}>
-            <Text style={[styles.actionLabel, { color: palette.accent }]}>{action.label}</Text>
+            <Text style={[styles.actionLabel, { color: action.beside ? palette.nearText : palette.accent }]}>{action.label}</Text>
           </Pressable>
         </View>
       )}
@@ -116,6 +120,21 @@ const styles = StyleSheet.create({
     letterSpacing: -0.14,
     textAlign:     'center',
   },
+  beside: {
+    left:              16,
+    right:             16,
+    minHeight:         52,
+    paddingHorizontal: 16,
+    paddingVertical:   4,
+    borderRadius:      radius.ctaBtn,
+    borderWidth:       1,
+    flexDirection:     'row',
+    alignItems:        'center',
+    gap:               12,
+  },
+  labelBeside: { flex: 1, textAlign: 'left' },
+  actionBeside: { flexShrink: 0 },
+  actionTarget: { minHeight: 44, justifyContent: 'center' },
   actionRow: {
     alignItems: 'center',
     marginTop:  10,

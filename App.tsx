@@ -24,7 +24,7 @@ import ErrorBoundary from './src/components/ErrorBoundary';
 import { ensureAppCheckInitialized } from './src/services/appCheck';
 import { ThemeProvider, useTheme } from './src/theme/ThemeContext';
 import AppNavigator from './src/navigation/AppNavigator';
-import { navigationRef, navigateTo, logScreen } from './src/navigation/navigationRef';
+import { logScreen, navigateTo, navigateWhenReady, navigationRef, openWaitingScreen } from './src/navigation/navigationRef';
 import type { RootStackParamList } from './src/navigation/AppNavigator';
 import { loadLearnedKeywords, getUser, getSavedUser, markLastOpenedAt, backfillUserDocument } from './src/services/firestore';
 import SplashScreen from './src/screens/SplashScreen';
@@ -262,6 +262,8 @@ function AppShell() {
             date: data.scheduledDate as string,
             taskIds: notificationTaskIds(data as Record<string, unknown>),
           }
+          : screen === 'TaskList'
+          ? { taskId: data.taskId as string }
           : data.challengeId
           ? { challengeId: data.challengeId as string }
           : data.achievementId
@@ -301,12 +303,14 @@ function AppShell() {
             date: data.scheduledDate as string,
             taskIds: notificationTaskIds(data as Record<string, unknown>),
           }
+          : screen === 'TaskList'
+          ? { taskId: data.taskId as string }
           : data.challengeId
           ? { challengeId: data.challengeId as string }
           : data.achievementId
             ? { achievementId: data.achievementId as string }
             : undefined;
-        setTimeout(() => navigateTo(screen, params as any), 300);
+        navigateWhenReady(screen, params as any);
       }
     }).catch(err => reportHandledError('[App] opening from a notification failed', err));
   }, []);
@@ -400,7 +404,7 @@ function AppShell() {
               key={displayUser.uid}
               ref={navigationRef}
               linking={LINKING_CONFIG}
-              onReady={logScreen}
+              onReady={() => { logScreen(); openWaitingScreen(); }}
               onStateChange={logScreen}>
               <AppNavigator />
             </NavigationContainer>

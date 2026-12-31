@@ -5,9 +5,10 @@
  * persistence (revert on failure).
  */
 
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { Platform, Vibration } from 'react-native';
 import { brushTask } from '../../services/brushTask';
+import { onBrushAsked } from '../../services/brushSignal';
 import { showMoment } from '../../services/moments';
 import { restaurantTaskFoodType, restaurantTaskMatchesPlaceName, type RestaurantFoodType } from '../../services/restaurantFoodTypes';
 import { strokesThisHour } from '../../services/strokeFacts';
@@ -105,6 +106,9 @@ export function useTaskCompletion(
       ));
     }
   }, [uid, setTasks, latestTasksRef, nearbyPoiTypeRef, nearbyPlaceRef]);
+
+  // KAN-706: a list left with everything painted, or "No need".
+  useEffect(() => onBrushAsked(taskId => handleToggle(taskId, true)), [handleToggle]);
 
   return { handleToggle };
 }

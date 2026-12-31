@@ -1729,6 +1729,23 @@ const en = {
     loadMoreA11y: 'Load older points',
   },
 
+  // ─── The list inside a task (KAN-706) ──────────────────────────────────────
+  taskList: {
+    offerShopping: 'Want to add a shopping list?',
+    offerOther:    'What do you need from there?',
+    heading:       'Your shopping list',
+    first:         'Write one thing',
+    next:          'Anything else?',
+    removeA11y:    (thing: string) => `Remove: ${thing}`,
+    backA11y:      'Back',
+    /** Under a title: the first things to get, and how many more. */
+    things: (named: string[], more: number) =>
+      named.join(', ') + (more > 0 ? ` and ${countWord(more, 'en').toLowerCase()} more` : ''),
+    kept: (named: string[], more: number) =>
+      `I kept ${listed(more > 0 ? [...named, `${countWord(more, 'en').toLowerCase()} more`] : named, 'and')} for next time.`,
+    noNeed: 'No need',
+  },
+
   /** KAN-602 — the things added to a trip: the last screen of the trip flow, and from a saved trip. */
   tripThings: {
     question:      "Anything to sort out while you're there?",
@@ -3320,6 +3337,21 @@ const ptPT: typeof en = {
     backA11y: 'Voltar',
     loadingA11y: 'A carregar os teus pontos',
     loadMoreA11y: 'Carregar pontos mais antigos',
+  },
+
+  taskList: {
+    offerShopping: 'Queres fazer uma lista de compras?',
+    offerOther:    'O que precisas de lá?',
+    heading:       'A tua lista de compras',
+    first:         'Escreve uma coisa',
+    next:          'Mais alguma coisa?',
+    removeA11y:    (thing: string) => `Tirar: ${thing}`,
+    backA11y:      'Voltar',
+    things: (named: string[], more: number) =>
+      named.join(', ') + (more > 0 ? ` e mais ${countWord(more, 'pt-PT').toLowerCase()} ${more === 1 ? 'coisa' : 'coisas'}` : ''),
+    kept: (named: string[], more: number) =>
+      `Guardei para a próxima: ${listed(more > 0 ? [...named, `mais ${countWord(more, 'pt-PT').toLowerCase()} ${more === 1 ? 'coisa' : 'coisas'}`] : named, 'e')}.`,
+    noNeed: 'Não é preciso',
   },
 
   tripThings: {

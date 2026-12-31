@@ -586,3 +586,12 @@ describe('NearbyCard — keepsakes (KAN-416)', () => {
     expect(toJSON()).toBeNull();
   });
 });
+
+it('shows the things under the title and opens the list (KAN-706)', () => {
+  const onOpenList = jest.fn();
+  const task = makeTask({ list: { a: { text: 'Milk', at: 1 }, b: { text: 'Eggs', at: 2 } } });
+  render(<NearbyCard tasks={[task]} nearbyPoiType="pharmacy" poiPlaces={PLACES_MAP} onOpenList={onOpenList} />);
+  expect(screen.getByText('Milk, eggs')).toBeTruthy();
+  fireEvent.press(screen.getByLabelText(/^Pick up prescription, Milk, eggs/));
+  expect(onOpenList).toHaveBeenCalledWith(task);
+});

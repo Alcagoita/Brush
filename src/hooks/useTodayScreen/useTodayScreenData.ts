@@ -37,7 +37,7 @@ import { onListsChanged } from '../../services/taskMutationSignal';
 import { useOwnPhotoStore } from '../../store/ownPhotoStore';
 import { setHomeLocation } from '../../services/home';
 import { updateNotifNearbyEnabled, updateProximityPoiPreferences, setActiveTrips, setMallSnapshot as setProximityMallSnapshot } from '../../services/proximity';
-import { onBrushedFromNotification } from '../../services/brushSignal';
+import { brushing, onBrushedFromNotification, onTaskListChanged } from '../../services/brushSignal';
 import { onWatchChange } from '../../services/wearSync';
 import type { Category, FriendRequest, MallSnapshot, Task, Trip } from '../../types';
 import { todayISO } from '../../utils/date';
@@ -60,9 +60,9 @@ function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
  * KAN-611: a server answer replaces the list, except the rows the user changed
  * while it was on its way (the answer was read before the change).
  */
-function keepLocalChanges(server: Task[], current: Task[], shown: Map<string, Task>): Task[] {
+function keepLocalChanges(server: Task[], current: Task[], shown: Map<string, Task>, unsaved: Set<string>): Task[] {
   const changed = new Map(
-    current.filter(t => shown.has(t.id) && shown.get(t.id) !== t).map(t => [t.id, t]),
+    current.filter(t => shown.has(t.id) && (shown.get(t.id) !== t || unsaved.has(t.id))).map(t => [t.id, t]),
   );
   if (changed.size === 0) { return server; }
   const inServer = new Set(server.map(t => t.id));
@@ -254,9 +254,11 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       let serverAnswered = false;
       // The rows as last shown: one that differs later was changed by the user.
       let shown = byId(latestTasksRef.current);
+      // Brushed on leaving a list, right as Today comes back: maybe not on the phone yet.
+      const unsaved = new Set(brushing.keys());
       const applyServerTasks = (server: Task[]) => {
         serverAnswered = true;
-        setTasks(prev => keepLocalChanges(server, prev, shown));
+        setTasks(prev => keepLocalChanges(server, prev, shown, unsaved));
       };
       if (latestTasksRef.current.length === 0) {
         getSavedActiveTasks(uid, currentDayRef.current)
@@ -463,6 +465,11 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   // KAN-648 — a task marked done from its notification is done here too.
   useEffect(() => onBrushedFromNotification(taskId => {
     setTasks(prev => prev.map(t => t.id === taskId ? { ...t, done: true } : t));
+  }), []);
+
+  // KAN-706 — a line written or painted on the list screen.
+  useEffect(() => onTaskListChanged(patch => {
+    setTasks(prev => prev.map(t => t.id === patch.id ? { ...t, ...patch } : t));
   }), []);
 
   // KAN-650: a friend answered, brushed or took something back while Today is open.

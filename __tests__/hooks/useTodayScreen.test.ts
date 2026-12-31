@@ -38,6 +38,8 @@ const mockGetSavedUser = jest.fn();
 const mockClearBootData = jest.fn();
 let mockBootData: any = null;
 
+const mockFinishPainted = jest.fn(async (..._a: unknown[]) => {});
+jest.mock('../../src/services/leaveList', () => ({ finishPaintedList: (...a: unknown[]) => mockFinishPainted(...a) }));
 jest.mock('../../src/services/highAccuracyNotification', () => ({
   HIGH_ACCURACY_ACTION_OFF: 'high-accuracy-off',
   showHighAccuracyNotification: jest.fn().mockResolvedValue(undefined),
@@ -198,7 +200,7 @@ jest.mock('../../src/services/maps', () => ({
 
 import { AppState } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
-import { tellBrushedFromNotification } from '../../src/services/brushSignal';
+import { askToBrush, tellBrushedFromNotification, tellTaskListChanged } from '../../src/services/brushSignal';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
 import { tellListsChanged } from '../../src/services/taskMutationSignal';
 import { onWatchChange, syncTasksToWatch } from '../../src/services/wearSync';
@@ -262,6 +264,32 @@ describe('useTodayScreen — a task marked done from a notification (KAN-648)', 
 
     act(() => tellBrushedFromNotification(TASK.id));
 
+    expect(result.current.tasks[0].done).toBe(true);
+  });
+});
+
+describe('useTodayScreen — the list inside a task (KAN-706)', () => {
+  it('finishes a list left painted once the tasks were read, also with none on Today', async () => {
+    mockFinishPainted.mockClear();
+    let answer!: (tasks: unknown[]) => void;
+    mockGetTasksForDate.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    const { result } = renderHook(() => useTodayScreen(UID));
+    expect(mockFinishPainted).not.toHaveBeenCalled();
+    await act(async () => { answer([]); });
+    expect(result.current.tasks).toEqual([]);
+    expect(mockFinishPainted.mock.calls).toEqual([[UID]]);
+    await act(async () => { await result.current.refresh(); });
+    expect(mockFinishPainted.mock.calls).toEqual([[UID]]);
+  });
+
+  it('shows a painted line, and brushes for the list screen', async () => {
+    mockGetTasksForDate.mockResolvedValue([TASK]);
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    const list = { a: { text: 'Milk', at: 1, painted: true } };
+    act(() => tellTaskListChanged({ id: TASK.id, list }));
+    expect(result.current.tasks[0].list).toEqual(list);
+    await act(async () => { expect(await askToBrush(TASK.id)).toBe(true); });
     expect(result.current.tasks[0].done).toBe(true);
   });
 });

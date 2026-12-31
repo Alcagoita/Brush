@@ -30,7 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme';
 import { categories as builtInCategories, categoryHues } from '../../theme/tokens';
 import { getScreenKeyboardAvoidingBehavior } from '../../utils/keyboardAvoiding';
-import { addTask, updateTask, deleteTask, getCategories, addCategory } from '../../services/firestore';
+import { addTask, editListLines, updateTask, deleteTask, getCategories, addCategory } from '../../services/firestore';
 import { deleteField } from '@react-native-firebase/firestore';
 import { inferPoiForQuickAdd, learnFromUserEdit } from '../../services/poiLlm';
 import { CakeIcon, CalendarIcon, ClockIcon, CloseIcon, PoiIcon } from '../../components/AppIcon';
@@ -42,6 +42,9 @@ import type { RootStackParamList } from '../../navigation/AppNavigator';
 import { COPY } from '../../constants/copy';
 import { showDialog } from '../../services/dialog';
 import { confirmTaskAdded } from '../../services/taskAdded';
+import { listPlace, newLines, takesList, withWords } from '../../services/taskList';
+import TaskListEditor from '../../components/TaskListEditor';
+import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
 import { askLocationAfterTask } from '../../services/locationAccess';
 import RotatingTitlePlaceholder from '../../components/RotatingTitlePlaceholder';
 import MiniCalendar from '../../components/MiniCalendar';
@@ -92,7 +95,14 @@ export interface TaskFormParams {
   initialGymName?: string;
   initialStoreSubtypeExplicitlySelected?: boolean;
   initialPoiExplicitlySelected?: boolean;
+  /** The list written in the quick to-do (KAN-706), saved with the new task. */
+  initialList?: string[];
+  /** The sheet it was written in, which keeps it until it is saved. */
+  listSheet?: string;
 }
+
+interface WrittenList { list: NonNullable<Task['list']>; thing: string }
+const NO_LIST: WrittenList = { list: {}, thing: '' };
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
@@ -102,7 +112,7 @@ export default function TaskFormScreen() {
   const insets       = useSafeAreaInsets();
   const route        = useRoute<RouteProp<RootStackParamList, 'TaskForm'>>();
 
-  const { uid, task: existingTask, initialDate, initialTitle, initialPoi, initialRestaurantFoodType, initialRestaurantFoodTypeExplicitlySelected, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChoice, initialGymName, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected } = route.params;
+  const { uid, task: existingTask, initialDate, initialTitle, initialPoi, initialRestaurantFoodType, initialRestaurantFoodTypeExplicitlySelected, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChoice, initialGymName, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected, initialList, listSheet } = route.params;
   const isEdit = !!existingTask;
   const hasExplicitInitialPoi = Boolean(existingTask?.poi || initialPoiExplicitlySelected);
 
@@ -111,6 +121,11 @@ export default function TaskFormScreen() {
   const [title,    setTitle]    = useState(existingTask?.title    ?? initialTitle ?? '');
   const [category, setCategory] = useState<string | null>(existingTask?.category ?? null);
   const [notes,    setNotes]    = useState(existingTask?.description ?? '');
+  // The list inside the task and the words still in its field, one for each place
+  // chosen here: another type starts empty, and going back brings the first one back (KAN-706).
+  const [lists, setLists] = useState<ReadonlyMap<string, WrittenList>>(() => new Map([
+    [listPlace(existingTask?.poi ?? initialPoi), { list: existingTask ? withWords(existingTask.list) : newLines(initialList ?? []), thing: '' }],
+  ]));
   // Rotating title placeholder freezes permanently once the user taps the field (KAN-149).
   const [titleFocused, setTitleFocused] = useState(false);
 
@@ -372,6 +387,19 @@ export default function TaskFormScreen() {
     scrollNotesIntoView();
   }, [scrollNotesIntoView]);
 
+  // The same for the list: the line being written in, not always the first.
+  const listTopRef = useRef(0);
+  const listFocusRef = useRef<number | null>(null);
+  const scrollListIntoView = useCallback(() => {
+    if (listFocusRef.current === null) { return; }
+    scrollRef.current?.scrollTo({ y: Math.max(listTopRef.current + listFocusRef.current - 24, 0), animated: true });
+  }, []);
+  const handleListFocus = useCallback((y: number) => {
+    listFocusRef.current = y;
+    scrollListIntoView();
+  }, [scrollListIntoView]);
+  const handleListBlur = useCallback(() => { listFocusRef.current = null; }, []);
+
   const handleNotesBlur = useCallback(() => {
     notesFocusedRef.current = false;
   }, []);
@@ -383,6 +411,7 @@ export default function TaskFormScreen() {
       // and this clamps to 0 — no double compensation.
       setKeyboardInset(Math.max(screenHeightRef.current - e.endCoordinates.screenY, 0));
       if (notesFocusedRef.current) { scrollNotesIntoView(); }
+      scrollListIntoView();
     });
     const hideSub = Keyboard.addListener('keyboardDidHide', () => {
       setKeyboardInset(0);
@@ -391,7 +420,7 @@ export default function TaskFormScreen() {
       showSub.remove();
       hideSub.remove();
     };
-  }, [scrollNotesIntoView]);
+  }, [scrollNotesIntoView, scrollListIntoView]);
 
   useEffect(() => {
     const myRequestId = ++inferenceRequestIdRef.current;
@@ -470,6 +499,14 @@ export default function TaskFormScreen() {
 
   // poi is required: quick-pick key → customPoiType (from suggestion) → raw query text
   const effectivePoi: string | null = poiKey ?? customPoiType ?? (query.trim() || null);
+  const place = listPlace(effectivePoi);
+  const { list, thing } = lists.get(place) ?? NO_LIST;
+  const changeList = useCallback((change: (now: WrittenList) => Partial<WrittenList>) => {
+    setLists(all => {
+      const now = all.get(place) ?? NO_LIST;
+      return new Map(all).set(place, { ...now, ...change(now) });
+    });
+  }, [place]);
   // KAN-580 review: typed text alone is saved only when it names a type of
   // ours. The rules refuse anything else, and since the save no longer waits
   // for the server, the form would close on a task that cannot sync.
@@ -592,6 +629,11 @@ export default function TaskFormScreen() {
         (payload as any).description = notes.trim();
       }
 
+      // A line left with no words is a line taken out.
+      const things = isBirthday ? {} : Object.fromEntries(
+        Object.entries({ ...list, ...newLines([thing]) }).filter(([, line]) => line.text.trim()),
+      );
+
       if (isEdit && existingTask) {
         // Toggling the birthday flag needs an explicit field delete on the
         // side that's turning off — updateDoc merges, it never clears a
@@ -632,6 +674,11 @@ export default function TaskFormScreen() {
         if (!payload.category) {
           updateData.category = deleteField();
         }
+        // The things belonged to the place the task had: only the list on screen is saved.
+        const samePlace = !isBirthday && listPlace(existingTask.poi) === listPlace(effectivePoi);
+        if (!samePlace && (existingTask.list || Object.keys(things).length > 0)) {
+          updateData.list = Object.keys(things).length > 0 ? things : deleteField();
+        }
         if (!date) {
           updateData.scheduledDate = deleteField();
           updateData.originalScheduledDate = deleteField();
@@ -640,6 +687,7 @@ export default function TaskFormScreen() {
           updateData.time = deleteField();
         }
         await updateTask(uid, existingTask.id, updateData as Partial<Task>);
+        if (samePlace) { editListLines(uid, existingTask.id, existingTask.list ?? {}, things); }
         logTap('task_edit', { category: payload.category ?? 'none' });
         void askLocationAfterTask(!!payload.poi);
         // A time reminder is valid only when both a date and a time remain.
@@ -665,7 +713,8 @@ export default function TaskFormScreen() {
             : Promise.resolve(),
         ]).catch(err => reportHandledError('[TaskFormScreen] dated handoff failed', err));
       } else {
-        const newTaskId = await addTask(uid, payload);
+        const newTaskId = await addTask(uid, Object.keys(things).length > 0 ? { ...payload, list: things } : payload);
+        if (listSheet) { useNewTaskSheetStore.getState().listSaved(listSheet); }
         logTap('task_create', { category: payload.category ?? 'none' });
         void confirmTaskAdded(!!payload.poi);
         if (date && time.trim()) {
@@ -697,7 +746,7 @@ export default function TaskFormScreen() {
     } finally {
       setSubmitting(false);
     }
-  }, [checkedTitle, suggestedPoi, title, category, effectivePoi, missing, submitting, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation]);
+  }, [checkedTitle, suggestedPoi, title, category, effectivePoi, missing, submitting, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation, list, thing, listSheet]);
 
   const placeY = useRef(0);
   const scrollToY = useCallback((y: number) => {
@@ -1262,6 +1311,26 @@ export default function TaskFormScreen() {
             </View>
           )}
         </View>
+        )}
+
+        {/* ── The list, where people go for several things (KAN-706) ── */}
+        {!isBirthday && (takesList(effectivePoi) || Object.keys(list).length > 0) && (
+          <View style={styles.section} onLayout={e => { listTopRef.current = e.nativeEvent.layout.y; }}>
+            <View style={styles.sectionLabelRow}>
+              <Text style={[styles.sectionLabel, { color: palette.muted }]}>
+                {effectivePoi === 'supermarket' || effectivePoi === 'mini_market' ? COPY.taskList.heading : COPY.taskList.offerOther}
+              </Text>
+            </View>
+            <TaskListEditor
+              list={list}
+              onChange={update => changeList(now => ({ list: update(now.list) }))}
+              words={thing}
+              onWords={words => changeList(() => ({ thing: words }))}
+              onFocusAt={handleListFocus}
+              onBlur={handleListBlur}
+              editable={!submitting}
+            />
+          </View>
         )}
 
         {/* ── Which part of your life? (optional) ── */}
