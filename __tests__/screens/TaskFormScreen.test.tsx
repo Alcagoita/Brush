@@ -1236,7 +1236,7 @@ describe('TaskFormScreen — save (edit)', () => {
   });
 
   // KAN-706: the list belongs to the place it was written for.
-  const LIST = { a: { text: 'Milk', at: 1, painted: true }, b: { text: 'Eggs', at: 2 } };
+  const LIST = { a: { text: 'Milk', at: 1 }, b: { text: 'Eggs', at: 2 } };
   const editList = () => {
     mockEditListLines.mockClear();
     mockUpdateTask.mockClear().mockResolvedValueOnce(undefined);
@@ -1248,6 +1248,34 @@ describe('TaskFormScreen — save (edit)', () => {
     await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
     return mockUpdateTask.mock.calls[0][2];
   };
+
+  it('with something painted the place stays, and says why, until that thing is out (KAN-713)', async () => {
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'supermarket', list: { ...LIST, a: { ...LIST.a, painted: true } } }) });
+    mockUpdateTask.mockClear().mockResolvedValueOnce(undefined);
+    render(<TaskFormScreen />);
+    expect(screen.getByText('Supermarket')).toBeTruthy();
+    expect(screen.getByText(COPY.taskList.placeStays)).toBeTruthy();
+    expect(screen.queryByTestId('poi-row')).toBeNull();
+    expect(screen.queryByLabelText('Mark as a birthday')).toBeNull();
+    fireEvent.changeText(screen.getByLabelText('Task title'), 'Coffee with Ana');
+    fireEvent.press(screen.getByLabelText('Remove: Eggs'));
+    expect(screen.queryByTestId('poi-row')).toBeNull();
+    expect(await save()).toMatchObject({ title: 'Coffee with Ana', poi: 'supermarket' });
+    fireEvent.press(screen.getByLabelText('Remove: Milk'));
+    expect(screen.getByTestId('poi-row')).toBeTruthy();
+    expect(screen.queryByText(COPY.taskList.placeStays)).toBeNull();
+  });
+
+  it('a haircut with something painted can\'t become another kind of haircut place (KAN-713)', () => {
+    const kinds = () => screen.queryByLabelText('Barbershop');
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'haircut', list: LIST }) });
+    const { unmount } = render(<TaskFormScreen />);
+    expect(kinds()).toBeTruthy();
+    unmount();
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'haircut', list: { a: { ...LIST.a, painted: true } } }) });
+    render(<TaskFormScreen />);
+    expect(kinds()).toBeNull();
+  });
 
   it('another place hides the list, and going back before saving brings it back as it was', async () => {
     editList();

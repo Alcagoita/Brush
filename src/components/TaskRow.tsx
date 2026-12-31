@@ -136,8 +136,8 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
   const friendA11y = friendTag(task)?.a11y;
   // KAN-706: what is still to get, in the place chip's room.
   const things = task.done || onCard ? null : thingsLine(task);
-  // With a list the row opens it, so "Change" would be wrong.
-  const bodyAccessibilityLabel = `${onPress && !(hasList(task) && !task.done) ? COPY.taskRow.editA11y(task.title) : task.title}${things ? `, ${things}` : ''}${subtypeLabel ? `, ${subtypeLabel}` : ''}${task.tripId ? `, ${tripA11y}` : ''}${friendA11y ? `, ${friendA11y}` : ''}`;
+  // With a list the row opens it, and a done task only shows itself, so "Change" would be wrong.
+  const bodyAccessibilityLabel = `${onPress && !hasList(task) && !task.done ? COPY.taskRow.editA11y(task.title) : task.title}${things ? `, ${things}` : ''}${subtypeLabel ? `, ${subtypeLabel}` : ''}${task.tripId ? `, ${tripA11y}` : ''}${friendA11y ? `, ${friendA11y}` : ''}`;
 
   const toggle = () => {
     if (!task.done) { logTap('task_complete', { category: task.category ?? 'none' }); }

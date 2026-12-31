@@ -57,7 +57,7 @@ import { brushTask } from '../../src/services/brushTask';
 import { brushing, onBrushAsked } from '../../src/services/brushSignal';
 import { editListLines, setLinePainted } from '../../src/services/firestore/taskLists';
 import { listLines } from '../../src/services/taskList';
-import { finishPaintedList, leaveList, listChanged } from '../../src/services/leaveList';
+import { doneListChanged, finishPaintedList, leaveDoneList, leaveList, listChanged } from '../../src/services/leaveList';
 import { useToastStore } from '../../src/store/toastStore';
 
 const at = (id: string) => `users/u/tasks/${id}`;
@@ -105,7 +105,7 @@ describe('leaving the list screen', () => {
   const list = () => mockDocs.get(at('t'))!.list;
   const task = () => ({ id: 't', ...mockDocs.get(at('t')) }) as any;
   const settle = () => new Promise(resolve => setTimeout(resolve, 0));
-  const brush = jest.fn(async (id: string) => { await brushTask('u', id, true); return true; });
+  const brush = jest.fn(async (id: string, done: boolean) => { await brushTask('u', id, done); return true; });
   let stop: () => void;
   beforeEach(() => { stop = onBrushAsked(brush); });
   afterEach(() => stop());
@@ -235,6 +235,71 @@ describe('leaving the list screen', () => {
     listChanged('u', task(), { ...task(), scheduledDate: '2027-01-02', time: '10:00' });
     expect(mockCancelReminder).toHaveBeenCalledWith('t');
     expect(mockRemind).not.toHaveBeenCalled();
+  });
+
+  // KAN-713: the summary of a done task.
+  describe('a done task', () => {
+    const done = (...words: string[]) => { write(...words); mockSet(at('t'), { done: true }); };
+    const change = (opened: any, id: string, painted: boolean) => {
+      setLinePainted('u', 't', id, painted);
+      doneListChanged('u', 't', opened, list());
+    };
+
+    it('paint taken off one thing: the task waits again, once, with that thing still to get', async () => {
+      done('✓Milk', '✓Rice');
+      const opened = list();
+      change(opened, 'l1', false);
+      expect(mockDocs.get(at('t'))!.done).toBe(true);
+      await leaveDoneList('u', 't', opened, list());
+      expect(mockDocs.get(at('t'))!.done).toBe(false);
+      expect(texts(mockDocs.get(at('t')))).toEqual(['✓Milk', 'Rice']);
+      await finishPaintedList('u');
+      expect(brush.mock.calls).toEqual([['t', false]]);
+    });
+
+    it.each([
+      ['painted again before leaving', ['✓Milk', '✓Rice'], [['l1', false], ['l1', true]]],
+      ['one never painted is painted now', ['✓Milk', 'Rice'], [['l1', true]]],
+      ['nothing touched, with one never painted', ['✓Milk', 'Rice'], []],
+    ] as [string, string[], [string, boolean][]][])('%s: it stays done', async (_, words, changes) => {
+      done(...words);
+      const opened = list();
+      changes.forEach(([id, painted]) => change(opened, id, painted));
+      await leaveDoneList('u', 't', opened, list());
+      await finishPaintedList('u');
+      expect(brush).not.toHaveBeenCalled();
+      expect(mockDocs.get(at('t'))!.done).toBe(true);
+    });
+
+    it('the app closed with paint taken off: it waits again at the next opening', async () => {
+      done('✓Milk');
+      change(list(), 'l0', false);
+      await finishPaintedList('u');
+      expect(mockDocs.get(at('t'))!.done).toBe(false);
+      await finishPaintedList('u');
+      expect(brush).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([
+      ['painted again', ['✓Milk', '✓Rice', 'Salt']], ['taken out', ['✓Milk']],
+    ])('the app closed, and the thing was %s elsewhere: it stays done, for good', async (_, words) => {
+      done('✓Milk', '✓Rice', 'Salt');
+      change(list(), 'l1', false);
+      done(...words);
+      await finishPaintedList('u');
+      done('✓Milk', 'Rice');
+      await finishPaintedList('u');
+      expect(brush).not.toHaveBeenCalled();
+    });
+
+    it('marked as not done meanwhile: left alone', async () => {
+      done('✓Milk');
+      const opened = list();
+      change(opened, 'l0', false);
+      mockSet(at('t'), { done: false });
+      await leaveDoneList('u', 't', opened, list());
+      expect(brush).not.toHaveBeenCalled();
+    });
   });
 
   it('paint taken off before the app closed: still waiting', async () => {

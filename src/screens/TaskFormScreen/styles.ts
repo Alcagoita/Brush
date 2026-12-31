@@ -67,6 +67,9 @@ export const styles = StyleSheet.create({
   section: {
     gap: 12,
   },
+  stayingPlace: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  stayingTile: { width: 36, height: 36, borderRadius: radius.listIcon, alignItems: 'center', justifyContent: 'center' },
+  stayingLabel: { flexShrink: 1, fontSize: 16, lineHeight: 22, fontFamily: fonts.families.regular },
   listNote: { fontSize: 13, lineHeight: 18, fontFamily: fonts.families.regular },
   sectionLabelRow: {
     flexDirection: 'row',

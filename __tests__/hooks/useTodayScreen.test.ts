@@ -297,6 +297,8 @@ describe('useTodayScreen — the list inside a task (KAN-706)', () => {
     expect(result.current.tasks[0].list).toEqual(list);
     await act(async () => { expect(await askToBrush(TASK.id)).toBe(true); });
     expect(result.current.tasks[0].done).toBe(true);
+    await act(async () => { expect(await askToBrush(TASK.id, false)).toBe(true); });
+    expect(result.current.tasks[0].done).toBe(false);
   });
 });
 

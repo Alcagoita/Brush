@@ -11,11 +11,12 @@ import { readPrompt, writePrompt } from './dayPrompts';
 import { getSavedTask } from './firestore/tasks';
 import { sayKept } from './listRest';
 import { cancelTaskReminder, scheduleTaskReminder } from './notifications';
-import { allPainted, listLines } from './taskList';
+import { allPainted, listLines, openLines } from './taskList';
 
 /** The lists fully painted and still open, one over another at times, in case the app closes there. */
 const KEY = 'painted_lists';
-interface PaintedList { uid: string; taskId: string }
+/** `reopen`: the things a done task had their paint taken off, for it to wait again (KAN-713). */
+interface PaintedList { uid: string; taskId: string; reopen?: string[] }
 
 const held = () => readPrompt<PaintedList[]>(KEY, []);
 const forget = (taskId: string) => {
@@ -59,9 +60,35 @@ export async function leaveList(uid: string, taskId: string, opened: Task['list'
   }
 }
 
-/** The app closed on fully painted lists: their tasks are done now. */
+/** The things painted when the summary opened that no longer are. */
+export const paintTakenOff = (opened: Task['list'], list: Task['list']): string[] =>
+  listLines({ list }).filter(line => !line.painted && opened?.[line.id]?.painted).map(line => line.id);
+
+/** KAN-713: the list of a done task changed on its summary. Kept in case the app closes there. */
+export function doneListChanged(uid: string, taskId: string, opened: Task['list'], list: Task['list']): void {
+  forget(taskId);
+  const ids = paintTakenOff(opened, list);
+  if (ids.length > 0) { writePrompt(KEY, [...held(), { uid, taskId, reopen: ids }]); }
+}
+
+async function reopen(uid: string, taskId: string, ids: string[]): Promise<void> {
+  const task = await onPhone(uid, taskId);
+  if (task === undefined) { return; }
+  // Deleted, waiting again already, or those things painted again or taken out elsewhere.
+  const waits = !!task?.done && openLines(task).some(line => ids.includes(line.id));
+  if (!waits || await askToBrush(taskId, false)) { forget(taskId); }
+}
+
+/** The summary of a done task is left: with paint taken off something, the task waits again. */
+export async function leaveDoneList(uid: string, taskId: string, opened: Task['list'], list: Task['list']): Promise<void> {
+  const ids = paintTakenOff(opened, list);
+  if (ids.length > 0) { await reopen(uid, taskId, ids); }
+}
+
+/** The app closed on fully painted lists: their tasks are done now. On a done one with paint taken off: it waits again. */
 export async function finishPaintedList(uid: string): Promise<void> {
-  for (const { taskId } of held().filter(l => l.uid === uid)) {
+  for (const { taskId, reopen: ids } of held().filter(l => l.uid === uid)) {
+    if (ids) { await reopen(uid, taskId, ids); continue; }
     const task = await onPhone(uid, taskId);
     if (task !== undefined) { await leaveList(uid, taskId, task?.list, task?.list); }
   }

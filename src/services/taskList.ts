@@ -41,6 +41,16 @@ export function listLines(task: Pick<Task, 'list'>): Line[] {
     .sort(byWritten);
 }
 
+/** The list as the visit found it, once a friend's changes came in: those are not this visit's. */
+export function withTheirs(opened: Task['list'], shown: Task['list'] = {}, now: Task['list'] = {}): Task['list'] {
+  const next = { ...opened };
+  for (const id of new Set([...Object.keys(shown), ...Object.keys(now)])) {
+    if (!!shown[id] === !!now[id] && !!shown[id]?.painted === !!now[id]?.painted) { continue; }
+    if (now[id]) { next[id] = now[id]; } else { delete next[id]; }
+  }
+  return next;
+}
+
 export const openLines = (task: Pick<Task, 'list'>) => listLines(task).filter(line => !line.painted);
 
 export const hasList = (task: Pick<Task, 'list'>) => listLines(task).length > 0;
