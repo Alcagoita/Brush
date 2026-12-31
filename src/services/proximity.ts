@@ -298,7 +298,7 @@ function _ensureNetInfoListener(): void {
   if (_netInfoUnsubscribe) { return; }
   _netInfoUnsubscribe = NetInfo.addEventListener(state => {
     if (state.isConnected) {
-      void _flushQueue().catch(err => reportProximityError('flush failed', err));
+      _flushQueue().catch(err => reportProximityError('flush failed', err));
     }
   });
 }
@@ -313,10 +313,9 @@ async function _flushQueue(): Promise<void> {
     if (_isSearching) {
       // Search engine busy — restore remaining entries and retry after current search.
       _pendingQueue.unshift(entry, ...(snapshot.slice(snapshot.indexOf(entry) + 1)));
-      setTimeout(
-        () => void _flushQueue().catch(err => reportProximityError('flush retry failed', err)),
-        250,
-      );
+      setTimeout(() => {
+        _flushQueue().catch(err => reportProximityError('flush retry failed', err));
+      }, 250);
       return;
     }
     try {
@@ -718,7 +717,7 @@ function publishPlaceContext(uid: string, lat: number, lng: number, tasks: Task[
   maybeNotifyCentre(tasks);
   // KAN-520 — saving battery, the background downloads are off except for the
   // centre the user is inside. Its arrival re-runs the centre checks.
-  if (isBatterySaverActive()) { void downloadVenueAt(lat, lng); }
+  if (isBatterySaverActive()) { downloadVenueAt(lat, lng); }
 }
 
 /**

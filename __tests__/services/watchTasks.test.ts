@@ -92,8 +92,8 @@ describe('the list inside a task (KAN-710)', () => {
   });
 
   it('counts the tasks themselves too', () => {
-    const list = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`l${i}`, { text: '日'.repeat(100), at: i }]));
-    const sent = watchTasks([task('shop', { list }), ...Array.from({ length: 300 }, (_, i) => task(`t${i}`, { title: '日'.repeat(80) }))], near());
+    const largeList = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`l${i}`, { text: '日'.repeat(100), at: i }]));
+    const sent = watchTasks([task('shop', { list: largeList }), ...Array.from({ length: 300 }, (_, i) => task(`t${i}`, { title: '日'.repeat(80) }))], near());
     expect(sent[0].listOmitted).toBe(true);
     expect(Buffer.byteLength(JSON.stringify(sent))).toBeLessThan(100_000);
   });

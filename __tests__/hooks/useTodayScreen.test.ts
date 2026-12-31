@@ -431,12 +431,25 @@ describe('useTodayScreen — location (KAN-641)', () => {
 });
 
 describe('useTodayScreen — one-shot fetch', () => {
-  it('starts in loading state before the fetch resolves', () => {
-    // Never resolves — stays in loading
-    mockGetTasksForDate.mockReturnValue(new Promise(() => {}));
+  it('starts in loading state before the fetch resolves', async () => {
     const { result } = renderHook(() => useTodayScreen(UID));
     expect(result.current.isLoading).toBe(true);
     expect(result.current.error).toBeNull();
+    await act(async () => {});
+  });
+
+  it('clears fetch timeouts after successful and failed reads', async () => {
+    jest.useFakeTimers();
+    try {
+      mockGetCategories.mockRejectedValueOnce(new Error('offline'));
+      const { unmount } = renderHook(() => useTodayScreen(UID));
+      await act(async () => {});
+      unmount();
+      jest.advanceTimersByTime(0);
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('transitions to loaded after the fetch resolves', async () => {
@@ -577,13 +590,15 @@ describe('useTodayScreen — the phone\'s copy first (KAN-611)', () => {
 
   it('shows the saved tasks while the server has not answered', async () => {
     mockGetSavedActiveTasks.mockResolvedValue([SAVED]);
-    mockEnsureCurrentDay.mockReturnValue(new Promise(() => {}));
+    let finish!: (tasks: unknown[]) => void;
+    mockGetTasksForDate.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     const { result } = renderHook(() => useTodayScreen(UID));
     await act(async () => {});
 
     expect(result.current.tasks).toEqual([SAVED]);
     expect(result.current.isLoading).toBe(false);
     expect(result.current.error).toBeNull();
+    await act(async () => { finish([FRESH]); });
   });
 
   it('keeps them past the timeout, and takes the late answer', async () => {
@@ -632,12 +647,14 @@ describe('useTodayScreen — the phone\'s copy first (KAN-611)', () => {
     notif.mockClear();
     arrange();
     mockGetSavedActiveTasks.mockResolvedValue([SAVED]);
-    mockEnsureCurrentDay.mockReturnValue(new Promise(() => {}));
+    let finish!: (tasks: unknown[]) => void;
+    mockGetTasksForDate.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     const { result } = renderHook(() => useTodayScreen(UID));
     await act(async () => {});
 
     expect(result.current.tasks).toEqual([SAVED]);
     expect(notif.mock.calls).toEqual([[false]]);
+    await act(async () => { finish([FRESH]); });
   });
 
   it('keeps a brush made while another read was still pending', async () => {
@@ -732,17 +749,14 @@ describe('useTodayScreen — refresh', () => {
   });
 
   it('sets isRefreshing=true during a pull-to-refresh fetch', async () => {
-    // First fetch resolves, second hangs so we can observe isRefreshing
-    mockGetTasksForDate
-      .mockResolvedValueOnce([])
-      .mockReturnValue(new Promise(() => {}));
-
     const { result } = renderHook(() => useTodayScreen(UID));
     await act(async () => {});
     expect(result.current.isLoading).toBe(false);
 
     act(() => { result.current.refresh(); });
     expect(result.current.isRefreshing).toBe(true);
+    await act(async () => {});
+    expect(result.current.isRefreshing).toBe(false);
   });
 });
 
