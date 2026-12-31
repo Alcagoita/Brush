@@ -11,7 +11,7 @@ jest.mock('../../src/services/crashlytics', () => ({ reportHandledError: (...a: 
 import { COPY } from '../../src/constants/copy';
 import { NeedsConnectionError } from '../../src/services/connection';
 import {
-  changeSharedList, isShared, listChangeBetween, onSharedTaskRead, readSharedTask, sharedListProblem,
+  changeSharedList, isShared, listChangeBetween, onSharedTaskRead, readSharedTask, sharedListProblem, TaskGoneError,
 } from '../../src/services/sharedTasks';
 import { __resetTasksDirtyForTests, consumeTasksDirty, onListsChanged } from '../../src/services/taskMutationSignal';
 
@@ -32,9 +32,9 @@ it('is shared from the friend\'s yes, on both sides', () => {
 it('settles once the server has it, and the screens get the task as it is there', async () => {
   const heard = jest.fn();
   const stop = onSharedTaskRead(heard);
-  await changeSharedList('u', 't', { remove: ['a'] });
+  await changeSharedList('u', 't', { remove: ['a'] }, 'c1');
   stop();
-  expect(mockAsk).toHaveBeenCalledWith('changeList', { taskId: 't', remove: ['a'] });
+  expect(mockAsk).toHaveBeenCalledWith('changeList', { taskId: 't', changeId: 'c1', remove: ['a'] });
   expect(heard).toHaveBeenCalledWith('t', { id: 't', title: 'Shop' });
 });
 
@@ -44,7 +44,7 @@ it('no answer in time is no connection; a late one still reaches the screens', a
   const stop = onSharedTaskRead(heard);
   let answer!: (value: object) => void;
   mockAsk.mockReturnValue(new Promise(resolve => { answer = resolve; }));
-  const failed = changeSharedList('u', 't', { remove: ['a'] }).catch(err => err);
+  const failed = changeSharedList('u', 't', { remove: ['a'] }, 'c1').catch(err => err);
   await jest.advanceTimersByTimeAsync(5_000);
   expect(await failed).toBeInstanceOf(NeedsConnectionError);
   expect(sharedListProblem(await failed)).toBe(COPY.taskList.needsConnection);
@@ -53,6 +53,16 @@ it('no answer in time is no connection; a late one still reaches the screens', a
   expect(heard).toHaveBeenCalledTimes(1);
   stop();
   jest.useRealTimers();
+});
+
+it('a task that is gone was not changed: the screens hear it, and so does whoever asked', async () => {
+  mockAsk.mockResolvedValue({ gone: true });
+  mockRead.mockResolvedValue(null);
+  const heard = jest.fn();
+  const stop = onSharedTaskRead(heard);
+  await expect(changeSharedList('u', 't', { remove: ['a'] }, 'c1')).rejects.toBeInstanceOf(TaskGoneError);
+  stop();
+  expect(heard).toHaveBeenCalledWith('t', null);
 });
 
 it('says a refusal as what it is, and a server that is down as no connection', () => {

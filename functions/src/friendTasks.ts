@@ -11,11 +11,12 @@
  */
 import * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
+import { HttpsError } from 'firebase-functions/v2/https';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { noticeRef, prepareNotice, tellQuietly, tellTaskChanged, undoneNoticeId } from './friendNotices';
 import { askForAlert, noteAdded, type AlertAsk } from './listAlerts';
 import { awardOnce } from './rewards';
-import { changed, contentOf, merge, patchTo, sameContent, withContent, type Content, type ListChange } from './sharedContent';
+import { changed, contentOf, fits, merge, patchTo, sameContent, withContent, type Content, type ListChange } from './sharedContent';
 
 type Firestore = admin.firestore.Firestore;
 type Transaction = admin.firestore.Transaction;
@@ -38,6 +39,8 @@ export interface Share {
   copy?: Data;
   /** What both copies last had in common (KAN-711). */
   synced?: Content;
+  /** The last changes to the list, by id, so one sent again is not made again. */
+  changes?: string[];
   /** What was added for each of the two since their last alert. */
   added?: Record<string, { ids: string[]; since: number }>;
 }
@@ -107,10 +110,15 @@ export async function senderFinished(from: string, taskId: string, db: Firestore
 
 /** What the two copies have in common after changes on either, from the last time they had. */
 function together(share: Share, original: Data, copy: Data, originalNewer: boolean): Content {
-  const [a, b] = [contentOf(original), contentOf(copy)];
   // Accepted before the copies were kept the same: the newer one leads, and no line is lost.
-  const synced = share.synced ?? { ...(originalNewer ? b : a), list: {} };
-  return merge(synced, a, b, originalNewer, Date.now());
+  const synced = share.synced ?? { ...contentOf(originalNewer ? copy : original), list: {} };
+  return merge(synced, contentOf(original, synced), contentOf(copy, synced), originalNewer, Date.now());
+}
+
+/** Which copy settles what both changed: the last one saved. */
+function isOriginalNewer(original: Snapshot, copy: Snapshot, uid: string, share: Share): boolean {
+  const [a, b] = [original.updateTime!.toMillis(), copy.updateTime!.toMillis()];
+  return a === b ? uid === share.from : a > b;
 }
 
 /** The sender took their brush back: the friend has the task again too (KAN-711). */
@@ -173,33 +181,34 @@ export async function passOn(uid: string, taskId: string, task: Data, db: Firest
     const found = await followed(tx, db, uid, taskId, task);
     if (!found) { return null; }
     const { link, share, original, copy } = found;
-    const originalNewer = original.updateTime!.toMillis() === copy.updateTime!.toMillis()
-      ? uid === share.from
-      : original.updateTime!.toMillis() > copy.updateTime!.toMillis();
-    const synced = together(share, original.data()!, copy.data()!, originalNewer);
+    const synced = together(share, original.data()!, copy.data()!, isOriginalNewer(original, copy, uid, share));
+    // More than one share can hold. The app never gets there.
+    if (!fits(synced)) { return null; }
     return keepTogether(tx, db, link, original, copy, synced, uid);
   });
   await askForAlert(ask);
 }
+
+const CHANGES_KEPT = 50;
 
 /** A change to the list of a shared task: on both copies at once, or on neither. False when the task is gone. */
 export async function changeBoth(db: Firestore, uid: string, taskId: string, change: ListChange): Promise<boolean> {
   const answer = await db.runTransaction(async tx => {
     const mine = await tx.get(taskRef(db, uid, taskId));
     if (!mine.exists || mine.data()?.done === true) { return { found: false, ask: null }; }
-    const next = changed(contentOf(mine.data()!), change);
     const found = await followed(tx, db, uid, taskId, mine.data()!);
     if (!found) {
       // They stopped following each other: it is this person's own list again.
-      const patch = patchTo(mine.data()!, next);
+      const patch = patchTo(mine.data()!, changed(contentOf(mine.data()!), change));
       if (patch) { tx.update(mine.ref, patch); }
       return { found: true, ask: null };
     }
     const { link, share, original, copy } = found;
-    const isSenders = uid === share.from;
-    const synced = isSenders
-      ? together(share, next, copy.data()!, true)
-      : together(share, original.data()!, next, false);
+    if (change.id && share.changes?.includes(change.id)) { return { found: true, ask: null }; }
+    // On top of what both have by now, so what is taken out is out of both.
+    const synced = changed(together(share, original.data()!, copy.data()!, isOriginalNewer(original, copy, uid, share)), change);
+    if (!fits(synced)) { throw new HttpsError('resource-exhausted', 'list_full'); }
+    if (change.id) { tx.update(link.ref, { changes: [...(share.changes ?? []), change.id].slice(-CHANGES_KEPT) }); }
     return { found: true, ask: keepTogether(tx, db, link, original, copy, synced, uid, true) };
   });
   await askForAlert(answer.ask);
@@ -280,7 +289,9 @@ export async function friendDeleted(
     const share = (await tx.get(link)).data() as Share | undefined;
     // 'finished': the server took it off the friend's list, not the friend.
     if (!share || share.to !== uid || share.copyId !== copyId || share.state === 'finished') { return; }
-    const original = await tx.get(taskRef(db, from, taskId));
+    const [original, copy] = await Promise.all([tx.get(taskRef(db, from, taskId)), tx.get(taskRef(db, uid, copyId))]);
+    // An undo put it back before this ran: nothing was deleted by the friend.
+    if (copy.exists) { return; }
     if (original.exists) {
       tx.update(original.ref, { sharedWith: FieldValue.delete() });
       tellQuietly(tx, db, from);

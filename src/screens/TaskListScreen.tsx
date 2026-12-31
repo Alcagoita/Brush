@@ -28,10 +28,11 @@ import { addListLines, getSavedTask, getTask, setLinePainted } from '../services
 import { tellTaskListChanged } from '../services/brushSignal';
 import { leaveList, listChanged } from '../services/leaveList';
 import { unsayKept } from '../services/listRest';
-import { changeSharedList, isListOpen, isShared, onSharedTaskRead, setOpenList, sharedListProblem } from '../services/sharedTasks';
+import { changeSharedList, isListOpen, isShared, newChangeId, onSharedTaskRead, setOpenList, sharedListProblem, TaskGoneError } from '../services/sharedTasks';
 import { hasList, listLines, newLines, takesList, type Line } from '../services/taskList';
 import { getScreenKeyboardAvoidingBehavior } from '../utils/keyboardAvoiding';
 import { reportHandledError } from '../services/crashlytics';
+import { useToastStore } from '../store/toastStore';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { ListLine, Task } from '../types';
 
@@ -104,7 +105,7 @@ export default function TaskListScreen() {
   const [problem, setProblem] = useState<string | null>(null);
   const sending = useRef(false);
   /** What was sent and not answered yet: the same words sent again are the same lines. */
-  const attempt = useRef<{ words: string; lines: Record<string, ListLine> } | null>(null);
+  const attempt = useRef<{ words: string; id: string; lines: Record<string, ListLine> } | null>(null);
 
   const show = useCallback((next: Task) => { taskRef.current = next; setTask(next); }, []);
   const write = useCallback((text: string) => { wordsRef.current = text; setWords(text); }, []);
@@ -178,30 +179,38 @@ export default function TaskListScreen() {
 
   const linesToSend = useCallback((things: string[]) => {
     const together = things.join(', ');
-    if (attempt.current?.words !== together) { attempt.current = { words: together, lines: newLines(things) }; }
+    if (attempt.current?.words !== together) { attempt.current = { words: together, id: newChangeId(), lines: newLines(things) }; }
     return attempt.current!;
   }, []);
 
   /** The words stay in the field until the server has them on both sides. */
   const addShared = useCallback(async (things: string[]) => {
-    const { words: sent, lines } = linesToSend(things);
+    const { words: sent, id, lines } = linesToSend(things);
     write(sent);
     if (sending.current || Object.keys(lines).length === 0) { return; }
     sending.current = true;
     added.current = true;
     setProblem(null);
     try {
-      await changeSharedList(uid, taskId, { add: lines });
+      await changeSharedList(uid, taskId, { add: lines }, id);
       if (taskRef.current?.id === taskId) { showList({ ...lines, ...taskRef.current.list }); }
       attempt.current = null;
       write('');
     } catch (err) {
       added.current = false;
+      if (err instanceof TaskGoneError) {
+        attempt.current = null;
+        write('');
+        useToastStore.getState().showToast(COPY.friends.requestGone);
+        // Back on Today already, when the phone could read that it is gone.
+        if (navigation.isFocused()) { navigation.popToTop(); }
+        return;
+      }
       setProblem(sharedListProblem(err)); // said on screen, with the words still there
     } finally {
       sending.current = false;
     }
-  }, [uid, taskId, linesToSend, showList, write]);
+  }, [uid, taskId, linesToSend, showList, write, navigation]);
 
   const add = useCallback((things: string[]) => {
     if (taskRef.current?.id === taskId && isShared(taskRef.current)) { void addShared(things); return; }
@@ -231,10 +240,10 @@ export default function TaskListScreen() {
     };
     if (left && taskRef.current?.id === taskId && isShared(taskRef.current)) {
       const { list } = taskRef.current;
-      const { lines } = linesToSend([left]);
+      const { id, lines } = linesToSend([left]);
       // Not without a connection. Everything painted then still ends the task.
       if (noConnection || problem) { leave(list); return; }
-      changeSharedList(uid, taskId, { add: lines })
+      changeSharedList(uid, taskId, { add: lines }, id)
         .then(() => leave({ ...list, ...lines }), () => leave(list)); // not added, as with no connection
       return;
     }

@@ -199,6 +199,45 @@ async function share(taskId = 't1') {
       expect((await read('users/bob')).totalPoints).toBe(0);
     });
 
+    // Firebase promises neither order nor speed: every job of a brush and its undo, in every order.
+    const orders = <T,>(all: T[]): T[][] => (all.length < 2 ? [all]
+      : all.flatMap((one, i) => orders([...all.slice(0, i), ...all.slice(i + 1)]).map(rest => [one, ...rest])));
+    it.each(['ana', 'bob'])('brushed and undone by %s, with every job late and in any order: still shared', async uid => {
+      const id = () => (uid === 'ana' ? 't1' : copy);
+      const other = uid === 'ana' ? 'bob' : 'ana';
+      for (let order = 0; order < 24; order++) {
+        const start = await everyTask();
+        const mine = start.get(`${uid}/${id()}`)!;
+        const theirs = start.get(`${other}/${uid === 'ana' ? copy : 't1'}`)!;
+        // The brush runs, so the server takes the other copy away. Its own job is held back.
+        await phone(uid, id(), { done: true });
+        const brushed = await read(`users/${uid}/tasks/${id()}`);
+        await onTaskChanged(uid, id(), mine, brushed);
+        await phone(uid, id(), { done: false });
+        const undone = await read(`users/${uid}/tasks/${id()}`);
+        const otherId = uid === 'ana' ? copy : 't1';
+        const late = [
+          () => onTaskChanged(uid, id(), brushed, undone),
+          () => onTaskChanged(uid, id(), mine, brushed),
+          () => onTaskChanged(other, otherId, theirs, undefined),
+          async () => onTaskChanged(other, otherId, undefined, await read(`users/${other}/tasks/${otherId}`)),
+        ];
+        for (const job of orders(late)[order]) { await job(); }
+        const share = await read('shares/ana_t1');
+        expect([order, share?.state]).toEqual([order, 'accepted']);
+        const [original, taken] = await both();
+        expect([original.sharedWith?.state, taken.sharedFrom?.uid, original.done, taken.done]).toEqual(['accepted', 'ana', false, false]);
+      }
+      await after(() => ask('ana', 't1', { add: { d: { text: 'Butter', at: 4 } } }));
+      expect((await both()).map(words)).toEqual([['✓Milk', 'Eggs', 'Rice', 'Butter'], ['✓Milk', 'Eggs', 'Rice', 'Butter']]);
+    });
+
+    it('a copy the friend really threw away still ends it', async () => {
+      await after(() => db().doc(`users/bob/tasks/${copy}`).delete());
+      expect(await ids('shares')).toEqual([]);
+      expect(await read('users/ana/tasks/t1')).not.toHaveProperty('sharedWith');
+    });
+
     it('a late change never reopens it', async () => {
       const open = await read(`users/bob/tasks/${copy}`);
       await after(() => phone('bob', copy, { done: true }));
@@ -234,6 +273,59 @@ async function share(taskId = 't1') {
     expect(await read('users/ana/tasks/t1')).toMatchObject({ title: 'Go to the supermarket' });
     expect(words(await read('users/ana/tasks/t1'))).not.toContain('Junk');
     await expect(ask('bob', copy, { remove: ['a/b'] })).rejects.toMatchObject({ code: 'invalid-argument' });
+  });
+
+  describe('sent again after no answer', () => {
+    it('another place counts once: what the friend added since stays', async () => {
+      const move = { changeId: 'c1', place: { poi: 'bakery' }, add: { m: { text: 'Rolls', at: 1 } } };
+      await after(() => ask('ana', 't1', move));
+      await after(() => ask('bob', copy, { changeId: 'c2', add: { t: { text: 'Tea', at: 2 } } }));
+      await after(() => ask('ana', 't1', move));
+      expect((await both()).map(words)).toEqual([['Rolls', 'Tea'], ['Rolls', 'Tea']]);
+      // The friend moved it back meanwhile: the old change does not move it again.
+      await after(() => ask('bob', copy, { changeId: 'c3', place: { poi: 'supermarket' } }));
+      await after(() => ask('ana', 't1', move));
+      expect((await both()).map(task => task.poi)).toEqual(['supermarket', 'supermarket']);
+    });
+
+    it('a correction does not go over the friend\'s later one', async () => {
+      const edit = { changeId: 'c1', edit: { b: 'Six eggs' } };
+      await after(() => ask('ana', 't1', edit));
+      await after(() => ask('bob', copy, { changeId: 'c2', edit: { b: 'Brown eggs' } }));
+      await after(() => ask('ana', 't1', edit));
+      expect((await both()).map(words)).toEqual([['✓Milk', 'Brown eggs', 'Rice'], ['✓Milk', 'Brown eggs', 'Rice']]);
+    });
+  });
+
+  describe('what a phone wrote by itself, past the app', () => {
+    it('stays on its own account, and the rest still passes', async () => {
+      await after(() => phone('ana', 't1', { title: { evil: 1 }, storeSubtype: 'nothing', 'list.b.text': ['x'], description: 'Fine' }));
+      const [mine, theirs] = await both();
+      expect(theirs).toMatchObject({ title: 'Go to the supermarket', poi: 'supermarket', description: 'Fine' });
+      expect(theirs).not.toHaveProperty('storeSubtype');
+      expect(words(theirs)).toEqual(['✓Milk', 'Eggs', 'Rice']);
+      expect(mine.title).toEqual({ evil: 1 });
+    });
+
+    it('does not cross when the task is sent or accepted either', async () => {
+      const bad = { poi: 'bakery', done: false, category: { evil: 1 } };
+      await db().doc('users/ana/tasks/t4').set({ ...bad, title: { evil: 1 } });
+      await expect(friends.sendTask(db(), 'ana', { uid: 'bob', taskId: 't4' })).rejects.toMatchObject({ code: 'invalid-argument' });
+      await db().doc('users/ana/tasks/t4').set({ ...bad, title: 'Rolls', description: { evil: 1 } });
+      await friends.sendTask(db(), 'ana', { uid: 'bob', taskId: 't4' });
+      expect((await read('users/bob/requests/task_ana_t4')).task).toEqual({ title: 'Rolls', poi: 'bakery' });
+      await phone('ana', 't4', { title: ['evil'] });
+      const had = await ids('users/bob/tasks');
+      await friends.answerTask(db(), 'bob', { uid: 'ana', taskId: 't4', accept: true });
+      const id = (await ids('users/bob/tasks')).find(task => !had.includes(task));
+      expect((await read(`users/bob/tasks/${id}`)).title).toBe('Rolls');
+    });
+  });
+
+  it('shared before the copies were kept the same: the first thing taken out stays out', async () => {
+    await db().doc('shares/ana_t1').update({ synced: admin.firestore.FieldValue.delete() });
+    await after(() => ask('ana', 't1', { changeId: 'c1', remove: ['c'] }));
+    expect((await both()).map(words)).toEqual([['✓Milk', 'Eggs'], ['✓Milk', 'Eggs']]);
   });
 
   it('shared before the copies were kept the same: they become so, and no line is lost', async () => {

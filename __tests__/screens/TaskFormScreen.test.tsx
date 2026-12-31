@@ -1344,7 +1344,7 @@ describe('TaskFormScreen — save (edit)', () => {
       fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Salt');
       const saved = await save();
       const [action, asked] = mockAsk.mock.calls[0];
-      expect([action, asked]).toEqual(['changeList', { taskId: 'task-1', edit: { b: 'Six eggs' }, remove: ['a'], add: expect.any(Object) }]);
+      expect([action, asked]).toEqual(['changeList', { taskId: 'task-1', changeId: expect.any(String), edit: { b: 'Six eggs' }, remove: ['a'], add: expect.any(Object) }]);
       expect(Object.values(asked.add).map((l: any) => l.text)).toEqual(['Salt']);
       // Unchanged here, so the friend's own change to them is not written over.
       for (const key of ['list', 'title', 'poi']) { expect(saved).not.toHaveProperty(key); }
@@ -1356,7 +1356,7 @@ describe('TaskFormScreen — save (edit)', () => {
       openShared();
       pick('Café');
       expect(await save()).not.toHaveProperty('poi');
-      expect(mockAsk).toHaveBeenCalledWith('changeList', { taskId: 'task-1', place: { poi: 'cafe' }, add: {} }, expect.anything());
+      expect(mockAsk).toHaveBeenCalledWith('changeList', { taskId: 'task-1', changeId: expect.any(String), place: { poi: 'cafe' }, add: {} }, expect.anything());
     });
 
     it('a change that fails saves nothing and keeps the form, and the next try is the same change', async () => {
@@ -1371,6 +1371,15 @@ describe('TaskFormScreen — save (edit)', () => {
       await save();
       expect(mockAsk.mock.calls[1][1]).toEqual(mockAsk.mock.calls[0][1]);
       expect(mockGoBack).toHaveBeenCalled();
+    });
+
+    it('gone before the change got there: nothing is saved, and the form closes', async () => {
+      openShared();
+      mockAsk.mockResolvedValueOnce({ gone: true });
+      fireEvent.press(screen.getByLabelText('Remove: Milk'));
+      await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+      expect(mockUpdateTask).not.toHaveBeenCalled();
+      expect(mockGoBack).toHaveBeenCalledTimes(1);
     });
 
     it('a place that ends the list says why it was not saved, with no list on screen', async () => {

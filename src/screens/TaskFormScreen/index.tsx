@@ -43,9 +43,10 @@ import { COPY } from '../../constants/copy';
 import { showDialog } from '../../services/dialog';
 import { confirmTaskAdded } from '../../services/taskAdded';
 import { hasList, listPlace, newLines, takesList, withWords } from '../../services/taskList';
-import { changeSharedList, isShared, listChangeBetween, sharedListProblem } from '../../services/sharedTasks';
+import { changeSharedList, isShared, listChangeBetween, newChangeId, sharedListProblem, TaskGoneError } from '../../services/sharedTasks';
 import { useNoConnection } from '../../hooks/useNoConnection';
 import TaskListEditor from '../../components/TaskListEditor';
+import { useToastStore } from '../../store/toastStore';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
 import { askLocationAfterTask } from '../../services/locationAccess';
 import RotatingTitlePlaceholder from '../../components/RotatingTitlePlaceholder';
@@ -521,6 +522,8 @@ export default function TaskFormScreen() {
   const cannotChangeList = shared ? (listProblem ?? (noConnection ? COPY.taskList.needsConnection : null)) : null;
   /** The words sent and not answered: sent again, they are the same line. */
   const sentThing = useRef<{ thing: string; lines: ReturnType<typeof newLines> } | null>(null);
+  /** The change sent and not answered: the same one again keeps its id. */
+  const sentChange = useRef<{ change: string; id: string } | null>(null);
   // KAN-580 review: typed text alone is saved only when it names a type of
   // ours. The rules refuse anything else, and since the save no longer waits
   // for the server, the form would close on a task that cannot sync.
@@ -713,9 +716,16 @@ export default function TaskFormScreen() {
           const change = listChangeBetween(existingTask.list, things, samePlace ? undefined : where);
           if (change) {
             setListProblem(null);
+            const asked = JSON.stringify(change);
+            if (sentChange.current?.change !== asked) { sentChange.current = { change: asked, id: newChangeId() }; }
             try {
-              await changeSharedList(uid, existingTask.id, change);
+              await changeSharedList(uid, existingTask.id, change, sentChange.current.id);
             } catch (err) {
+              if (err instanceof TaskGoneError) {
+                useToastStore.getState().showToast(COPY.friends.requestGone);
+                navigation.goBack();
+                return;
+              }
               setListProblem(sharedListProblem(err)); // said on screen, with everything still there
               scrollToY(listTopRef.current);
               return;

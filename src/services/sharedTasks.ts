@@ -11,7 +11,7 @@ import { reportHandledError } from './crashlytics';
 import { getTaskFromServer } from './firestore/tasks';
 import { change as askServer, friendsErrorMessage } from './friends';
 import { markTasksDirty, tellListsChanged } from './taskMutationSignal';
-import { withWords } from './taskList';
+import { newLines, withWords } from './taskList';
 import { isUpdateNeeded } from '../utils/updateNeeded';
 
 /** Both copies follow each other: from the friend's yes until one of them ends it. */
@@ -57,6 +57,14 @@ export interface SharedListChange {
   place?: Record<string, string>;
 }
 
+/** It was brushed or taken back before the change got there: nothing was saved. */
+export class TaskGoneError extends Error {
+  constructor() { super('The shared task is gone.'); }
+}
+
+/** An id for one change, kept when it is sent again: the server then knows it has it. */
+export const newChangeId = () => Object.keys(newLines(['change']))[0];
+
 /** What the form changed, or null when the list is as it was. */
 export function listChangeBetween(before: Task['list'], after: Record<string, ListLine>, place?: Record<string, string>): SharedListChange | null {
   const had = withWords(before);
@@ -70,11 +78,14 @@ export function listChangeBetween(before: Task['list'], after: Record<string, Li
 
 /**
  * Settles once the server has it on both sides, and throws when it did not answer
- * in time. A late answer still reaches the screens, and the same lines sent again
- * are not added twice.
+ * in time, or the task is gone. A late answer still reaches the screens, and a
+ * change sent again with its `changeId` is not made twice.
  */
-export async function changeSharedList(uid: string, taskId: string, change: SharedListChange): Promise<void> {
-  const sent = askServer('changeList', { taskId, ...change }, () => {}).then(() => readSharedTask(uid, taskId));
+export async function changeSharedList(uid: string, taskId: string, change: SharedListChange, changeId: string): Promise<void> {
+  const sent = askServer<{ gone?: true }>('changeList', { taskId, changeId, ...change }, () => {}).then(async ({ gone }) => {
+    await readSharedTask(uid, taskId);
+    if (gone) { throw new TaskGoneError(); }
+  });
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new NeedsConnectionError()), ANSWER_MS);

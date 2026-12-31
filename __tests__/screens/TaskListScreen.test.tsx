@@ -48,6 +48,7 @@ jest.mock('@react-native-community/netinfo', () => ({
 
 import TaskListScreen from '../../src/screens/TaskListScreen';
 import { onTaskListChanged } from '../../src/services/brushSignal';
+import { useToastStore } from '../../src/store/toastStore';
 import { isListOpen, readSharedTask } from '../../src/services/sharedTasks';
 
 const task = {
@@ -272,9 +273,12 @@ describe('shared with a friend', () => {
     expect(screen.getByText(NEEDS)).toBeTruthy();
     expect(field()!.props.value).toBe('Rice');
     const first = sent();
+    const { changeId } = mockAsk.mock.calls.at(-1)![1] as any;
+    expect(changeId).toEqual(expect.any(String));
     serve();
     await act(async () => { fireEvent(field()!, 'submitEditing'); });
     expect(sent()).toEqual(first);
+    expect((mockAsk.mock.calls.at(-1)![1] as any).changeId).toBe(changeId);
     expect(screen.queryByText(NEEDS)).toBeNull();
     expect(things()).toEqual(['Milk', 'Eggs', 'Rice']);
   });
@@ -299,6 +303,18 @@ describe('shared with a friend', () => {
     await act(() => readSharedTask('u', 't'));
     expect(mockNav.popToTop).toHaveBeenCalled();
   });
+
+  it.each([['it can read that', () => mockRead.mockResolvedValue(null)], ['it can\'t', () => mockRead.mockRejectedValue(new Error('x'))]])(
+    'gone before the words got there: says so and goes back to Today, when %s', async (_, reads) => {
+      mockAsk.mockResolvedValue({ gone: true });
+      reads();
+      await open();
+      say('Rice');
+      await act(async () => {});
+      expect(useToastStore.getState().message).toBe("That one isn't waiting anymore.");
+      expect(mockNav.popToTop).toHaveBeenCalled();
+      expect(screen.queryByLabelText('Rice')).toBeNull();
+    });
 
   it('left with words in the field: sent first, then the visit ends', async () => {
     await open();

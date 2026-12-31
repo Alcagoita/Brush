@@ -64,3 +64,42 @@ it.each([
   ['an id of the language', { remove: ['__proto__'] }], ['not a map', { add: ['x'] }], ['a place that is not words', { place: { poi: { a: 1 } } }],
   ['too many', { remove: Array.from({ length: 501 }, (_, i) => `l${i}`) }],
 ])('refuses %s', (_, data) => expect(readChange(data as never)).toBeNull());
+
+describe('what may cross to another account', () => {
+  const good = { title: 'Shop', poi: 'store', storeSubtype: 'discount_store', description: 'Blue', list: { a: { text: 'Milk', at: 1 } } };
+
+  it.each<[string, Record<string, unknown>]>([
+    ['a title that is not words', { title: { evil: 1 } }],
+    ['a title longer than the app writes', { title: 'x'.repeat(201) }],
+    ['no title', { title: ' ' }],
+    ['notes that are not words', { description: ['x'] }],
+    ['a kind of shop there is none of', { storeSubtype: 'constructor' }],
+    ['a brand that is not words', { poiBrand: { a: 1 } }],
+    ['a list that is not one', { list: ['Milk'] }],
+    ['a line that is not words', { list: { a: { text: { evil: 1 }, at: 1 } } }],
+    ['a line too long', { list: { a: { text: 'x'.repeat(201), at: 1 } } }],
+    ['too many lines', { list: Object.fromEntries(Array.from({ length: 501 }, (_, i) => [`l${i}`, { text: 'x', at: i }])) }],
+    ['too much in the list', { list: Object.fromEntries(Array.from({ length: 300 }, (_, i) => [`l${i}`, { text: 'x'.repeat(190), at: i }])) }],
+  ])('%s: neither passed on nor taken as a change', (_, bad) => {
+    const synced = contentOf(good);
+    const task = { ...good, ...bad };
+    const agreed = merge(synced, contentOf(task, synced), synced, true, NOW);
+    expect(agreed).toEqual(synced);
+    // What its owner wrote stays theirs.
+    expect(patchTo(task, agreed)).toBeNull();
+  });
+
+  it('a line whose id could not be the app\'s stays where it is', () => {
+    expect(contentOf({ title: 'Shop', list: { 'a.b': { text: 'x', at: 1 }, constructor: { text: 'x', at: 1 } } })).toEqual({ title: 'Shop' });
+  });
+});
+
+describe('another place, sent again', () => {
+  const move = readChange({ changeId: 'c1', place: { poi: 'bakery' }, add: { m: { text: 'Rolls', at: 1 } } })!;
+  it('keeps what was added there since, and takes the newer words', () => {
+    const there = changed(list({ a: line('Milk', 1) }), move);
+    expect(there).toEqual({ title: 'Shop', poi: 'bakery', list: { m: line('Rolls', 1) } });
+    const since = { ...there, list: { ...there.list, t: line('Tea', 2) } };
+    expect(changed(since, { ...move, id: 'c2', add: { m: line('Six rolls', 1) } }).list).toEqual({ m: line('Six rolls', 1), t: line('Tea', 2) });
+  });
+});

@@ -64,10 +64,13 @@ const MAX_PICTURE_BYTES = 200 * 1024;
 const BUILT_IN_CATEGORIES = ['work', 'health', 'errands', 'personal'];
 
 /** What the friend's copy carries. No dates, no trip, no day out. */
-const SHARED_FIELDS = [
-  'title', 'category', 'poi', 'poiBrand', 'poiNameQuery',
-  'storeSubtype', 'restaurantFoodType', 'financialServiceKind', 'description',
-];
+function toShare(held: Data): Data {
+  const task: Data = contentOf(held);
+  // The things are for once they accept.
+  delete task.list;
+  const { category } = held;
+  return { ...task, ...(typeof category === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(category) ? { category } : {}) };
+}
 
 const userRef = (db: Firestore, uid: string) => db.doc(`users/${uid}`);
 const friendRef = (db: Firestore, uid: string, friend: string) => db.doc(`users/${uid}/friends/${friend}`);
@@ -307,11 +310,12 @@ export async function sendTask(db: Firestore, uid: string, data: Data) {
       throw new HttpsError('already-exists', 'already_shared');
     }
 
-    const payload = Object.fromEntries(SHARED_FIELDS.filter(key => held[key] != null).map(key => [key, held[key]]));
+    const payload = toShare(held);
+    if (!payload.title) { throw new HttpsError('invalid-argument', 'not_a_task'); }
     // A category of the sender's own is only an id to anyone else.
-    const own = !held.category || BUILT_IN_CATEGORIES.includes(String(held.category))
+    const own = !payload.category || BUILT_IN_CATEGORIES.includes(String(payload.category))
       ? undefined
-      : (await tx.get(db.doc(`users/${uid}/categories/${String(held.category)}`))).data();
+      : (await tx.get(db.doc(`users/${uid}/categories/${String(payload.category)}`))).data();
     const tell = await prepareNotice(
       db, other, 'friend_task', arrivedNoticeId(uid, taskId), me.username, String(held.title ?? ''),
     );
@@ -380,7 +384,9 @@ export async function answerTask(db: Firestore, uid: string, data: Data) {
     );
     const copy = db.collection(`users/${uid}/tasks`).doc();
     // As the sender's is now, list and all, not as when it was sent (KAN-711).
-    const synced = contentOf(original.data()!);
+    // A value that may not cross is as it was sent, when that one may.
+    const synced = contentOf(original.data()!, contentOf(sent.task as Data));
+    if (!synced.title) { return { gone: true }; }
     close();
     tx.set(copy, {
       ...synced, ...(category ? { category } : {}), done: false, createdAt: FieldValue.serverTimestamp(),

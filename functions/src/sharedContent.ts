@@ -9,6 +9,9 @@
  */
 import { isDeepStrictEqual } from 'util';
 import { FieldValue } from 'firebase-admin/firestore';
+import financialServiceKinds from '../../src/constants/financialServiceKindDictionary.json';
+import restaurantFoods from '../../src/constants/restaurantFoodDictionary.json';
+import storeSubtypes from '../../src/constants/storeSubtypeDictionary.json';
 
 type Data = Record<string, unknown>;
 
@@ -22,17 +25,56 @@ const PLACE = ['poi', 'poiBrand', 'poiNameQuery', 'storeSubtype', 'restaurantFoo
 const GROUPS = [['title'], ['description'], PLACE];
 const FIELDS = [...GROUPS.flat(), 'list'];
 
+const LINE_MAX = 200;
+const LINES_MAX = 500;
+/** Characters in one list. Up to three are kept in one share, which has room for 1 MiB. */
+const LIST_MAX = 50_000;
+
+const isText = (max: number) => (value: unknown) => typeof value === 'string' && !!value.trim() && value.length <= max;
+const isKeyOf = (known: object) => (value: unknown) =>
+  typeof value === 'string' && Object.prototype.hasOwnProperty.call(known, value);
+
+/**
+ * What may reach another person's account. The rules let people save anything on
+ * their own tasks, so every value is checked here before it crosses. The lengths
+ * are the app's own.
+ */
+const IS_VALID: Record<string, (value: unknown) => boolean> = {
+  title:                isText(200),
+  description:          value => typeof value === 'string' && value.length <= 2000,
+  poi:                  isText(60),
+  poiBrand:             isText(120),
+  poiNameQuery:         isText(60),
+  storeSubtype:         isKeyOf(storeSubtypes),
+  restaurantFoodType:   isKeyOf(restaurantFoods),
+  financialServiceKind: isKeyOf(financialServiceKinds),
+};
+
 const number = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
+const isMap = (value: unknown): value is Data => typeof value === 'object' && value !== null && !Array.isArray(value);
+const isId = (id: unknown): id is string => typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,59}$/.test(id) && !(id in {});
+
+export const fits = ({ list = {} }: Content) => Object.keys(list).length <= LINES_MAX
+  && Object.values(list).reduce((sum, line) => sum + line.text.length, 0) <= LIST_MAX;
 
 /** One painted on a phone after another took it out has no words left, and is no line. */
-function linesOf(list: unknown): Lines {
-  return Object.fromEntries(Object.entries((list ?? {}) as Record<string, Data | null>)
-    .filter(([, line]) => typeof line?.text === 'string' && line.text)
-    .map(([id, line]) => [id, {
-      text: line!.text as string,
-      at: number(line!.at),
-      ...(line!.painted === undefined ? {} : { painted: line!.painted === true, paintedAt: number(line!.paintedAt) }),
-    }]));
+function linesOf(list: unknown, otherwise: Lines): Lines {
+  if (list == null) { return {}; }
+  if (!isMap(list) || Object.keys(list).length > LINES_MAX) { return otherwise; }
+  const lines: Lines = {};
+  for (const [id, line] of Object.entries(list)) {
+    if (!isId(id) || line == null || (isMap(line) && (line.text == null || line.text === ''))) { continue; }
+    if (!isMap(line) || !isText(LINE_MAX)(line.text)) {
+      if (otherwise[id]) { lines[id] = otherwise[id]; }
+      continue;
+    }
+    lines[id] = {
+      text: line.text as string,
+      at: number(line.at),
+      ...(line.painted === undefined ? {} : { painted: line.painted === true, paintedAt: number(line.paintedAt) }),
+    };
+  }
+  return fits({ list: lines }) ? lines : otherwise;
 }
 
 const pick = (from: Data, fields: string[]): Data =>
@@ -40,7 +82,14 @@ const pick = (from: Data, fields: string[]): Data =>
 
 const withList = (rest: Data, list: Lines): Content => ({ ...rest, ...(Object.keys(list).length > 0 ? { list } : {}) });
 
-export const contentOf = (task: Data): Content => withList(pick(task, GROUPS.flat()), linesOf(task.list));
+/** What of a task is shared. A value that may not cross counts as not changed: `otherwise` has it as it was. */
+export function contentOf(task: Data, otherwise: Content = {}): Content {
+  const rest = GROUPS.map(group => {
+    const held = pick(task, group);
+    return pick(Object.keys(held).every(key => IS_VALID[key](held[key])) ? held : otherwise, group);
+  });
+  return withList(Object.assign({}, ...rest), linesOf(task.list, otherwise.list ?? {}));
+}
 
 export const sameContent = (a: Data, b: Data) => isDeepStrictEqual(contentOf(a), contentOf(b));
 
@@ -77,9 +126,9 @@ export function merge(synced: Content, a: Content, b: Content, aNewer: boolean, 
   return withList(rest, list);
 }
 
-/** What to write on `task` so it has this content, or null when it already does. */
+/** What to write on `task` so it has this content, or null when it already does. A value that did not cross stays its owner's. */
 export function patchTo(task: Data, content: Content): Data | null {
-  const has = contentOf(task);
+  const has = contentOf(task, content);
   const changed = FIELDS.filter(key => !isDeepStrictEqual(has[key], content[key]));
   if (changed.length === 0) { return null; }
   return Object.fromEntries(changed.map(key => [key, content[key] ?? FieldValue.delete()]));
@@ -98,40 +147,44 @@ export interface ListChange {
   /** New words, by line. */
   edit: Record<string, string>;
   remove: string[];
+  /** The same change sent again has the same id, and counts once. */
+  id?: string;
   /** Another place: the list ends, and `add` is the one of the new place. */
   place?: Data;
 }
 
-const LINE_MAX = 200;
-const LINES_MAX = 500;
-const isId = (id: string) => /^[A-Za-z0-9][A-Za-z0-9_-]{0,59}$/.test(id);
 const isWords = (text: unknown): text is string => typeof text === 'string' && !!text.trim();
 const words = (text: string) => text.trim().slice(0, LINE_MAX);
 
 /** Null when it is not a change this app could have sent. */
 export function readChange(data: Data): ListChange | null {
-  const isMap = (value: unknown): value is Data => typeof value === 'object' && value !== null && !Array.isArray(value);
-  const { add = {}, edit = {}, remove = [], place } = data;
-  if (!isMap(add) || !isMap(edit) || !Array.isArray(remove) || (place != null && !isMap(place))) { return null; }
+  const { add = {}, edit = {}, remove = [], place, changeId } = data;
+  if (!isMap(add) || !isMap(edit) || !Array.isArray(remove) || (place != null && !isMap(place)) || (changeId != null && !isId(changeId))) { return null; }
   const changed = [...Object.keys(add), ...Object.keys(edit), ...remove];
-  if (changed.length > LINES_MAX || !changed.every(id => typeof id === 'string' && isId(id))) { return null; }
+  if (changed.length > LINES_MAX || !changed.every(isId)) { return null; }
   const added = Object.entries(add) as [string, Data | null][];
   if (!added.every(([, line]) => isWords(line?.text)) || !Object.values(edit).every(isWords)) { return null; }
-  if (place != null && !Object.values(pick(place, PLACE)).every(value => typeof value === 'string' && value.length <= 200)) { return null; }
+  if (place != null && !PLACE.every(key => place[key] == null || IS_VALID[key](place[key]))) { return null; }
   return {
     add: Object.fromEntries(added.map(([id, line]) => [id, { text: words(line!.text as string), at: number(line!.at) }])),
     edit: Object.fromEntries(Object.entries(edit as Record<string, string>).map(([id, text]) => [id, words(text)])),
     remove,
+    ...(changeId != null ? { id: changeId } : {}),
     ...(place != null ? { place: pick(place, PLACE) } : {}),
   };
 }
 
 export function changed(content: Content, { add, edit, remove, place }: ListChange): Content {
   const { list: held = {}, ...rest } = content;
+  // Already at that place: a first try got through, or the friend was quicker. What is there now belongs to it.
+  const isThere = place != null && place.poi === rest.poi;
   // Sent twice, a line already there stays as it is.
-  const kept = Object.entries(place ? {} : held)
+  const kept = Object.entries(place && !isThere ? {} : held)
     .filter(([id]) => !remove.includes(id))
-    .map(([id, line]) => [id, edit[id] ? { ...line, text: edit[id] } : line]);
+    .map(([id, line]) => {
+      const text = edit[id] ?? (isThere ? add[id]?.text : undefined);
+      return [id, text ? { ...line, text } : line];
+    });
   const where = place ?? pick(rest, PLACE);
   return withList({ ...pick(rest, ['title', 'description']), ...where }, { ...add, ...Object.fromEntries(kept) });
 }
