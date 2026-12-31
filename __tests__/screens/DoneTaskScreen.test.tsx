@@ -121,13 +121,34 @@ it('says the task will wait again only while something that was painted is not',
   expect(waits()).toBeNull();
 });
 
+it('a friend\'s change shows, and paint they took off is not this visit\'s', async () => {
+  await open();
+  fireEvent.press(screen.getByLabelText('Eggs'));
+  const theirs = { a: { ...list.a, painted: false }, b: { ...list.b, painted: false }, c: { text: 'Rice', at: 3 } };
+  mockRead.mockResolvedValue({ ...full, list: theirs });
+  await act(async () => { await readSharedTask('u', 't'); });
+  expect(screen.getByLabelText('Rice')).toBeTruthy();
+  const opened = { a: theirs.a, b: list.b, c: theirs.c };
+  expect(mockChanged).toHaveBeenLastCalledWith('u', 't', opened, theirs);
+  expect(screen.getByText(COPY.taskList.waitsAgain)).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('Eggs'));
+  expect(screen.queryByText(COPY.taskList.waitsAgain)).toBeNull();
+  act(() => mockLeave());
+  expect(mockLeaveDone).toHaveBeenCalledWith('u', 't', opened, { ...theirs, b: { ...theirs.b, painted: true, paintedAt: expect.any(Number) } });
+});
+
 it('deletes only after asking', async () => {
   const ask = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
   await open();
   fireEvent.press(screen.getByText('Delete task'));
   expect(mockDelete).not.toHaveBeenCalled();
-  const { actions } = ask.mock.calls[0][0] as any;
-  await act(async () => { await actions[1].onPress(); });
+  const { title, body, actions } = ask.mock.calls[0][0] as any;
+  expect([title, body]).toEqual(['Delete this task?', 'Weekly shop']);
+  const choose = (label: string) => act(async () => { await actions.find((a: any) => a.label === label).onPress?.(); });
+  await choose('Cancel');
+  expect(mockDelete).not.toHaveBeenCalled();
+  expect(mockNav.goBack).not.toHaveBeenCalled();
+  await choose('Delete');
   expect(mockDelete).toHaveBeenCalledWith('u', 't');
   expect(mockCancel).toHaveBeenCalledWith('t');
   expect(mockNav.goBack).toHaveBeenCalled();

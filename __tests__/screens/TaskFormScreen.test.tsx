@@ -1266,6 +1266,17 @@ describe('TaskFormScreen — save (edit)', () => {
     expect(screen.queryByText(COPY.taskList.placeStays)).toBeNull();
   });
 
+  it('a haircut with something painted can\'t become another kind of haircut place (KAN-713)', () => {
+    const kinds = () => screen.queryByLabelText('Barbershop');
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'haircut', list: LIST }) });
+    const { unmount } = render(<TaskFormScreen />);
+    expect(kinds()).toBeTruthy();
+    unmount();
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'haircut', list: { a: { ...LIST.a, painted: true } } }) });
+    render(<TaskFormScreen />);
+    expect(kinds()).toBeNull();
+  });
+
   it('another place hides the list, and going back before saving brings it back as it was', async () => {
     editList();
     fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Salt');

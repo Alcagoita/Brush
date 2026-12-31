@@ -28,7 +28,7 @@ import { doneListChanged, leaveDoneList, paintTakenOff } from '../services/leave
 import { restaurantFoodTypeDisplayLabel } from '../services/restaurantFoodTypes';
 import { onSharedTaskRead } from '../services/sharedTasks';
 import { storeSubtypeDisplayLabel } from '../services/storeSubtypes';
-import { listLines, listPlace, type Line } from '../services/taskList';
+import { listLines, listPlace, withTheirs, type Line } from '../services/taskList';
 import { dayAndMonth } from '../utils/date';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { Task } from '../types';
@@ -68,6 +68,8 @@ export default function DoneTaskScreen() {
 
   const [list, setList] = useState(task.list);
   const listRef = useRef(task.list);
+  /** The list as this visit found it, with what a friend changed since. */
+  const opened = useRef(task.list);
   const [titleSize, setTitleSize] = useState({ width: 0, height: 0 });
   const { deleting, askToDelete } = useDeleteTask(uid, task, navigation.goBack);
 
@@ -80,20 +82,25 @@ export default function DoneTaskScreen() {
     setList(next);
     Vibration.vibrate(Platform.OS === 'android' ? 18 : 1);
     setLinePainted(uid, task.id, id, painted);
-    doneListChanged(uid, task.id, task.list, next);
+    doneListChanged(uid, task.id, opened.current, next);
     tellTaskListChanged({ id: task.id, list: next });
   }, [uid, task]);
 
   // Every way out: the button, the phone's back, the swipe.
   useEffect(() => navigation.addListener('beforeRemove', () => {
-    leaveDoneList(uid, task.id, task.list, listRef.current)
+    leaveDoneList(uid, task.id, opened.current, listRef.current)
       .catch(err => reportHandledError('[DoneTaskScreen] leaving failed', err));
   }), [navigation, uid, task]);
 
-  // Deleted, or waiting again, from somewhere else.
+  // Changed, deleted, or waiting again, from somewhere else.
   useEffect(() => onSharedTaskRead((id, found) => {
-    if (id === task.id && !found?.done) { navigation.popToTop(); }
-  }), [navigation, task.id]);
+    if (id !== task.id) { return; }
+    if (!found?.done) { navigation.popToTop(); return; }
+    opened.current = withTheirs(opened.current, listRef.current, found.list);
+    listRef.current = found.list;
+    setList(found.list);
+    doneListChanged(uid, id, opened.current, found.list);
+  }), [navigation, uid, task.id]);
 
   const lines = listLines({ list });
 
@@ -141,7 +148,7 @@ export default function DoneTaskScreen() {
               <Text style={[styles.label, { color: palette.muted }]} accessibilityRole="header">{COPY.taskList.heading}</Text>
             ) : null}
             {lines.map(line => <PaintedLine key={line.id} line={line} onToggle={toggle} />)}
-            {paintTakenOff(task.list, list) ? (
+            {paintTakenOff(opened.current, list).length > 0 ? (
               <Text style={[styles.waits, { color: palette.tabBack }]} accessibilityLiveRegion="polite">{COPY.taskList.waitsAgain}</Text>
             ) : null}
           </View>

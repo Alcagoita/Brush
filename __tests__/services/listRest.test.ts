@@ -280,6 +280,18 @@ describe('leaving the list screen', () => {
       expect(brush).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+      ['painted again', ['✓Milk', '✓Rice', 'Salt']], ['taken out', ['✓Milk']],
+    ])('the app closed, and the thing was %s elsewhere: it stays done, for good', async (_, words) => {
+      done('✓Milk', '✓Rice', 'Salt');
+      change(list(), 'l1', false);
+      done(...words);
+      await finishPaintedList('u');
+      done('✓Milk', 'Rice');
+      await finishPaintedList('u');
+      expect(brush).not.toHaveBeenCalled();
+    });
+
     it('marked as not done meanwhile: left alone', async () => {
       done('✓Milk');
       const opened = list();

@@ -1156,7 +1156,7 @@ export default function TaskFormScreen() {
             </View>
           )}
 
-          {effectivePoi !== null && poiSearchFamily(effectivePoi) === 'haircut' && (
+          {!placeStays && effectivePoi !== null && poiSearchFamily(effectivePoi) === 'haircut' && (
             <View style={styles.subtypeSection}>
               <View style={styles.questionRow}>
                 <Text style={[styles.questionLabel, { color: palette.text }]}>

@@ -25,22 +25,12 @@ import { leaveList, listChanged } from '../services/leaveList';
 import { unsayKept } from '../services/listRest';
 import { useNoConnection } from '../hooks/useNoConnection';
 import { hasRoom, isListOpen, isShared, onSharedTaskRead, setOpenList } from '../services/sharedTasks';
-import { byWritten, hasList, listLines, listPlace, newLines, takesList, type Line } from '../services/taskList';
+import { byWritten, hasList, listLines, listPlace, newLines, takesList, withTheirs, type Line } from '../services/taskList';
 import { getScreenKeyboardAvoidingBehavior } from '../utils/keyboardAvoiding';
 import { reportHandledError } from '../services/crashlytics';
 import { useToastStore } from '../store/toastStore';
 import type { RootStackParamList } from '../navigation/AppNavigator';
 import type { Task } from '../types';
-
-/** The list as the visit found it, once a friend's changes came in: those are not this visit's. */
-function withTheirs(opened: Task['list'], shown: Task['list'] = {}, now: Task['list'] = {}): Task['list'] {
-  const next = { ...opened };
-  for (const id of new Set([...Object.keys(shown), ...Object.keys(now)])) {
-    if (!!shown[id] === !!now[id] && !!shown[id]?.painted === !!now[id]?.painted) { continue; }
-    if (now[id]) { next[id] = now[id]; } else { delete next[id]; }
-  }
-  return next;
-}
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'TaskList'>;
 
