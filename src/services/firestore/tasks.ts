@@ -22,6 +22,7 @@ import { tasksRef, taskRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
 import { markTasksDirty } from '../taskMutationSignal';
 import { reportHandledError } from '../crashlytics';
+import { forgetSeen } from '../seenPlaces';
 import type { StrokeFacts } from '../strokeFacts';
 
 /** Firestore caps a single batch at 500 writes — chunk any bulk write to stay under it. */
@@ -403,6 +404,7 @@ export async function updateTask(
 /** Permanently delete a task. KAN-580: as `updateTask`, never waits for the server. */
 export async function deleteTask(uid: string, taskId: string): Promise<void> {
   deleteDoc(taskRef(uid, taskId)).catch(syncFailed('delete'));
+  forgetSeen(taskId);
   markTasksDirty();
 }
 

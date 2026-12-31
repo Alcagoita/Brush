@@ -182,6 +182,31 @@ async function share(taskId = 't1') {
     for (const task of await both()) { expect(task.poi).toBe('cafe'); expect(task).not.toHaveProperty('list'); }
   });
 
+  describe('what each saw on a walk (KAN-708)', () => {
+    const mark = (uid: string, id: string, mark_: string, name: string, at = 1) => after(() => phone(uid, id, { [`seen.${mark_}`]: { name, at } }));
+
+    it('shows on the other one, each keeping their own, and one taken back goes there too', async () => {
+      await mark('ana', 't1', 'a', 'Sé');
+      await mark('bob', copy, 'b', 'Sé', 2);
+      let [mine, theirs] = await both();
+      expect([mine.seen, mine.friendSeen]).toEqual([{ a: { name: 'Sé', at: 1 } }, { b: { name: 'Sé', at: 2 } }]);
+      expect([theirs.seen, theirs.friendSeen]).toEqual([{ b: { name: 'Sé', at: 2 } }, { a: { name: 'Sé', at: 1 } }]);
+      await after(() => phone('ana', 't1', { 'seen.a': GONE }));
+      [mine, theirs] = await both();
+      expect(theirs).not.toHaveProperty('friendSeen');
+      expect(mine.friendSeen).toEqual({ b: { name: 'Sé', at: 2 } });
+    });
+
+    it('goes when the friend deletes their copy, and the task is one\'s own again', async () => {
+      await mark('ana', 't1', 'a', 'Sé');
+      await mark('bob', copy, 'b', 'Torre');
+      await after(() => db().doc(`users/bob/tasks/${copy}`).delete());
+      const mine = await read('users/ana/tasks/t1');
+      expect(mine).not.toHaveProperty('friendSeen');
+      expect(mine.seen).toEqual({ a: { name: 'Sé', at: 1 } });
+    });
+  });
+
   describe('done', () => {
     it('one paints the rest and leaves: done for both, once; undone, both have it as it was last', async () => {
       await after(() => paint('ana', 't1', 'b'));

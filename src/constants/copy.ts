@@ -64,6 +64,32 @@ const PT_ARTICLE: Partial<Record<string, 'um' | 'uma'>> = {
   pharmacy: 'uma', library: 'uma', store: 'uma', florist: 'uma', clinic: 'uma', school: 'uma',
 };
 
+/** KAN-708: what is counted as seen, one and several. */
+const SEEN_EN: Record<string, [string, string]> = {
+  historical_landmark: ['landmark', 'landmarks'], heritage_landmark: ['historic site', 'historic sites'],
+  tourist_attraction: ['attraction', 'attractions'], viewpoint: ['viewpoint', 'viewpoints'], bridge: ['bridge', 'bridges'],
+  lighthouse: ['lighthouse', 'lighthouses'], plaza: ['square', 'squares'], museum: ['museum', 'museums'],
+  art_gallery: ['art gallery', 'art galleries'], church: ['church', 'churches'], mosque: ['mosque', 'mosques'],
+  synagogue: ['synagogue', 'synagogues'], cemetery: ['cemetery', 'cemeteries'], park: ['park', 'parks'],
+  botanical_garden: ['botanical garden', 'botanical gardens'], nature_preserve: ['nature reserve', 'nature reserves'],
+  beach: ['beach', 'beaches'], waterfall: ['waterfall', 'waterfalls'], lake: ['lake', 'lakes'], river: ['river', 'rivers'],
+  mountain: ['mountain', 'mountains'], island: ['island', 'islands'],
+};
+const SEEN_PT: Record<string, [string, string]> = {
+  historical_landmark: ['ponto de interesse', 'pontos de interesse'], heritage_landmark: ['local histórico', 'locais históricos'],
+  tourist_attraction: ['ponto de interesse', 'pontos de interesse'], viewpoint: ['miradouro', 'miradouros'], bridge: ['ponte', 'pontes'],
+  lighthouse: ['farol', 'faróis'], plaza: ['praça', 'praças'], museum: ['museu', 'museus'],
+  art_gallery: ['galeria de arte', 'galerias de arte'], church: ['igreja', 'igrejas'], mosque: ['mesquita', 'mesquitas'],
+  synagogue: ['sinagoga', 'sinagogas'], cemetery: ['cemitério', 'cemitérios'], park: ['parque', 'parques'],
+  botanical_garden: ['jardim botânico', 'jardins botânicos'], nature_preserve: ['reserva natural', 'reservas naturais'],
+  beach: ['praia', 'praias'], waterfall: ['cascata', 'cascatas'], lake: ['lago', 'lagos'], river: ['rio', 'rios'],
+  mountain: ['montanha', 'montanhas'], island: ['ilha', 'ilhas'],
+};
+const isFeminine = (poi: string) => PT_ARTICLE[poi] === 'uma';
+/** "um", "duas", "três", "10", as the place type asks. */
+const countPt = (poi: string, n: number) =>
+  (isFeminine(poi) ? undefined : ['um', 'dois'][n - 1]) ?? countWord(n, 'pt-PT').toLowerCase();
+
 /** "a, b and c" */
 const listed = (all: string[], and: string) =>
   [...all.slice(0, -2), all.slice(-2).join(` ${and} `)].join(', ');
@@ -129,6 +155,8 @@ const en = {
       `You have ${count} thing${count === 1 ? '' : 's'} to brush away.`,
     /** KAN-648 — the button on a repeat alert about one task. */
     alreadyDone: 'Already done',
+    /** KAN-708 — one place to visit, by its name. */
+    placeTitle: (name: string) => `You're near ${name}`,
     /** KAN-625 — two or more places at hand; the body names their types. */
     placesTitle: (count: number) => `You're close to ${count} places`,
 
@@ -1827,6 +1855,24 @@ const en = {
     alsoClose: 'Also close',
   },
 
+  // ── One task for a whole walk (KAN-708) ──
+  asYouGo: {
+    question:   (_poi: string) => 'Just one, or as you go?',
+    asYouGo:    'As you go',
+    justOne:    (_poi: string) => 'Just one',
+    seenIt:     'Seen it',
+    seenItA11y: (name: string) => `Mark ${name} as seen. The task stays open.`,
+    showAnother: (_poi: string) => 'Show me another',
+    undo:       'Undo',
+    /** Nothing at zero, and "today" only while every mark is from today. */
+    count: (poi: string, n: number, today: boolean) =>
+      `You've seen ${countWord(n, 'en').toLowerCase()} ${SEEN_EN[poi][n === 1 ? 0 : 1]}${today ? ' today' : ''}`,
+    markedA11y: (name: string, next?: string) =>
+      `${name} marked as seen. ${next ? `Next: ${next}.` : "I don't know anything else close by for this task."}`,
+    /** Under a done task's title. */
+    named: (_poi: string, names: string[], more: number) => listed(more > 0 ? [...names, `${countWord(more, 'en').toLowerCase()} more`] : names, 'and'),
+  },
+
   // ── Mall Nearby card (KAN-514) — inside a shopping centre: floors, never distances ──
   mallNearbyCard: {
     title: (centre: string) => `While you're at ${centre}`,
@@ -1978,6 +2024,8 @@ const ptPT: typeof en = {
     proximityBody: (count: number) =>
       `Tens ${count} coisa${count === 1 ? '' : 's'} para tratar.`,
     alreadyDone: 'Já está',
+    // A colon: no preposition touches a served name (KAN-574).
+    placeTitle: (name: string) => `Estás perto de: ${name}`,
     placesTitle: (count: number) => `Estás perto de ${count} locais`,
 
     centreTitle: (centre: string) => centre,
@@ -3445,6 +3493,22 @@ const ptPT: typeof en = {
     refreshUpdated: 'Atualizado',
     refreshFailed: 'Falhou',
     alsoClose: 'Também perto',
+  },
+
+  asYouGo: {
+    question:   (poi: string) => `${isFeminine(poi) ? 'Só uma' : 'Só um'}, ou pelo caminho?`,
+    asYouGo:    'Pelo caminho',
+    justOne:    (poi: string) => (isFeminine(poi) ? 'Só uma' : 'Só um'),
+    seenIt:     'Já vi',
+    // Starts with the words on the button.
+    seenItA11y: (name: string) => `Já vi: ${name}. A tarefa continua à espera.`,
+    showAnother: (poi: string) => `Mostra-me ${isFeminine(poi) ? 'outra' : 'outro'}`,
+    undo:       'Desfazer',
+    count: (poi: string, n: number, today: boolean) =>
+      `${today ? 'Hoje já' : 'Já'} viste ${countPt(poi, n)} ${SEEN_PT[poi][n === 1 ? 0 : 1]}`,
+    markedA11y: (name: string, next?: string) =>
+      `${name}: já viste. ${next ? `A seguir: ${next}.` : 'Não conheço mais nada aqui perto para esta tarefa.'}`,
+    named: (poi: string, names: string[], more: number) => listed(more > 0 ? [...names, `mais ${countPt(poi, more)}`] : names, 'e'),
   },
 
   // ── Mall Nearby card (KAN-514) ──

@@ -54,6 +54,8 @@ import MiniCalendar from '../../components/MiniCalendar';
 import MiniTimePicker from '../../components/MiniTimePicker';
 import FoodTypeSelector from '../../components/FoodTypeSelector';
 import HaircutPlaceSelector, { type HaircutPlace } from '../../components/HaircutPlaceSelector';
+import AsYouGoQuestion from '../../components/AsYouGoQuestion';
+import { asksAsYouGo, asYouGoComesPicked } from '../../services/asYouGo';
 import FinancialServiceKindSelector from '../../components/FinancialServiceKindSelector';
 import { scheduleTaskReminder, cancelTaskReminder } from '../../services/notifications';
 import { refreshDatedTaskHandoff } from '../../services/datedTaskHandoff';
@@ -99,6 +101,8 @@ export interface TaskFormParams {
   initialGymName?: string;
   initialStoreSubtypeExplicitlySelected?: boolean;
   initialPoiExplicitlySelected?: boolean;
+  /** What the quick to-do's "Just one, or as you go?" was answered with (KAN-708). */
+  initialAsYouGo?: boolean;
   /** The list written in the quick to-do (KAN-706), saved with the new task. */
   initialList?: string[];
   /** The sheet it was written in, which keeps it until it is saved. */
@@ -120,7 +124,7 @@ export default function TaskFormScreen() {
   const insets       = useSafeAreaInsets();
   const route        = useRoute<RouteProp<RootStackParamList, 'TaskForm'>>();
 
-  const { uid, task: existingTask, initialDate, initialTitle, initialPoi, initialRestaurantFoodType, initialRestaurantFoodTypeExplicitlySelected, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChoice, initialGymName, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected, initialList, listSheet } = route.params;
+  const { uid, task: existingTask, initialDate, initialTitle, initialPoi, initialRestaurantFoodType, initialRestaurantFoodTypeExplicitlySelected, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChoice, initialGymName, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected, initialAsYouGo, initialList, listSheet } = route.params;
   const isEdit = !!existingTask;
   const hasExplicitInitialPoi = Boolean(existingTask?.poi || initialPoiExplicitlySelected);
 
@@ -129,6 +133,11 @@ export default function TaskFormScreen() {
   const [title,    setTitle]    = useState(existingTask?.title    ?? initialTitle ?? '');
   const [category, setCategory] = useState<string | null>(existingTask?.category ?? null);
   const [notes,    setNotes]    = useState(existingTask?.description ?? '');
+  /** KAN-708: the answer picked, for that kind of place only. Until then the title decides. */
+  const [asYouGoPick, setAsYouGoPick] = useState(
+    existingTask?.poi ? { poi: existingTask.poi, value: existingTask.asYouGo === true }
+      : initialPoi && initialAsYouGo !== undefined ? { poi: initialPoi, value: initialAsYouGo } : null,
+  );
   // The list inside the task and the words still in its field, one for each place
   // chosen here: another type starts empty, and going back brings the first one back (KAN-706).
   const [lists, setLists] = useState<ReadonlyMap<string, WrittenList>>(() => new Map([
@@ -507,6 +516,7 @@ export default function TaskFormScreen() {
 
   // poi is required: quick-pick key → customPoiType (from suggestion) → raw query text
   const effectivePoi: string | null = poiKey ?? customPoiType ?? (query.trim() || null);
+  const asYouGo = !isBirthday && (asYouGoPick?.poi === effectivePoi ? asYouGoPick!.value : asYouGoComesPicked(title, effectivePoi));
   const place = listPlace(effectivePoi);
   const { list, thing } = lists.get(place) ?? NO_LIST;
   const changeList = useCallback((change: (now: WrittenList) => Partial<WrittenList>) => {
@@ -713,6 +723,7 @@ export default function TaskFormScreen() {
         if (!isBirthday && (gymNowAny || (!poiTypeRequiresBrand(effectivePoi) && (effectivePoi !== 'store' || !isCanonicalBrandForType('store', poiBrand))))) {
           updateData.poiBrand = deleteField();
         }
+        if (asYouGo !== (existingTask.asYouGo === true)) { updateData.asYouGo = asYouGo || deleteField(); }
         if (!payload.category) {
           updateData.category = deleteField();
         }
@@ -762,7 +773,9 @@ export default function TaskFormScreen() {
             : Promise.resolve(),
         ]).catch(err => reportHandledError('[TaskFormScreen] dated handoff failed', err));
       } else {
-        const newTaskId = await addTask(uid, Object.keys(things).length > 0 ? { ...payload, list: things } : payload);
+        const newTaskId = await addTask(uid, {
+          ...payload, ...(Object.keys(things).length > 0 ? { list: things } : {}), ...(asYouGo ? { asYouGo } : {}),
+        });
         if (listSheet) { useNewTaskSheetStore.getState().listSaved(listSheet); }
         logTap('task_create', { category: payload.category ?? 'none' });
         void confirmTaskAdded(!!payload.poi);
@@ -795,7 +808,7 @@ export default function TaskFormScreen() {
     } finally {
       setSubmitting(false);
     }
-  }, [checkedTitle, suggestedPoi, title, category, effectivePoi, missing, submitting, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation, list, thing, listSheet, shared, offlineList, place, scrollToY]);
+  }, [checkedTitle, suggestedPoi, title, category, effectivePoi, missing, submitting, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation, list, thing, listSheet, shared, offlineList, place, asYouGo, scrollToY]);
 
   const placeY = useRef(0);
   const scrollToDetail = useCallback((y: number) => scrollToY(placeY.current + y), [scrollToY]);
@@ -1341,6 +1354,15 @@ export default function TaskFormScreen() {
           )}
         </View>
         )}
+
+        {/* ── One place, or a whole walk (KAN-708) ── */}
+        {!isBirthday && asksAsYouGo(effectivePoi) ? (
+          <AsYouGoQuestion
+            poi={effectivePoi!}
+            value={asYouGo}
+            onChange={value => { confirmPoi(); setAsYouGoPick({ poi: effectivePoi!, value }); }}
+          />
+        ) : null}
 
         {/* ── The list, where people go for several things (KAN-706) ── */}
         {cannotChangeList && listEnds && !takesList(effectivePoi) && Object.keys(list).length === 0 ? (

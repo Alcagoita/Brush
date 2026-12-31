@@ -54,6 +54,7 @@ import { COPY } from '../constants/copy';
 import { displayPlaceName } from '../services/poiName';
 import { dayFirst } from '../services/dayLive';
 import { hasList, thingsLine } from '../services/taskList';
+import { isAsYouGo } from '../services/asYouGo';
 import { nearbyCardHasContent, nearbyCardRows, placesForTask } from '../services/nearbyContent';
 
 
@@ -84,6 +85,8 @@ interface NearbyCardProps {
   dayId?: string | null;
   /** KAN-706: opens the list inside a task from its slide. */
   onOpenList?: (task: Task) => void;
+  /** KAN-708: "Seen it", on a task that stays open. Never changes. */
+  onSeen?: (task: Task, place: NearbyPlace) => void;
 }
 
 // ─── Pulsing dot (header) ─────────────────────────────────────────────────────
@@ -168,6 +171,59 @@ function HaloIcon({
   );
 }
 
+/** A second tap this soon was meant for the place that just left the card. */
+const DOUBLE_TAP_MS = 500;
+/** How long after "Seen it" a change of the slides is still because of it. */
+const FOLLOW_MS = 2_000;
+/** Above this text size the two buttons go one under the other. */
+const STACK_ABOVE = 1.15;
+
+/** KAN-708 — the buttons of a task that stays open for a walk. They never change places. */
+function SeenActions({ task, place, onSeen, onAnother }: {
+  task: Task; place: NearbyPlace; onSeen: (task: Task, place: NearbyPlace) => void; onAnother?: () => void;
+}) {
+  const { palette } = useTheme();
+  const { fontScale } = useWindowDimensions();
+  const lastTap = React.useRef(0);
+  const name = displayPlaceName(place);
+  const see = () => {
+    const now = Date.now();
+    if (now - lastTap.current < DOUBLE_TAP_MS) { return; }
+    lastTap.current = now;
+    logTap('nearby_seen_it');
+    onSeen(task, place);
+  };
+  const stacked = fontScale > STACK_ABOVE;
+  return (
+    <>
+      <View testID="seen-actions" style={[styles.actions, stacked && styles.actionsStacked]}>
+        <Pressable
+          style={({ pressed }) => [styles.action, !stacked && styles.actionHalf, { backgroundColor: palette.text, borderColor: palette.text, opacity: pressed ? 0.8 : 1 }]}
+          onPress={() => { logTap('nearby_open_maps'); openInMaps(place.lat, place.lng, name); }}
+          accessibilityRole="button"
+          accessibilityLabel={COPY.nearbyCard.openInMapsA11y(name)}>
+          <Text style={[styles.ctaLabel, { color: palette.bg }]}>{COPY.nearbyCard.openInMaps}</Text>
+        </Pressable>
+        <Pressable
+          style={({ pressed }) => [styles.action, !stacked && styles.actionHalf, { borderColor: palette.nearText, opacity: pressed ? 0.6 : 1 }]}
+          onPress={see}
+          accessibilityRole="button"
+          accessibilityLabel={COPY.asYouGo.seenItA11y(name)}>
+          <Text style={[styles.ctaLabel, { color: palette.nearText }]}>{COPY.asYouGo.seenIt}</Text>
+        </Pressable>
+      </View>
+      {onAnother ? (
+        <Pressable
+          style={({ pressed }) => [styles.another, { opacity: pressed ? 0.6 : 1 }]}
+          onPress={onAnother}
+          accessibilityRole="button">
+          <Text style={[styles.tryAnotherLabel, { color: palette.nearText }]}>{COPY.asYouGo.showAnother(task.poi!)}</Text>
+        </Pressable>
+      ) : null}
+    </>
+  );
+}
+
 // ─── Single hero card (one slide in the carousel) ────────────────────────────
 
 function HeroCard({
@@ -175,11 +231,13 @@ function HeroCard({
   task,
   places,
   onOpenList,
+  onSeen,
 }: {
   poiType: string;
   task:    Task;
   places:  NearbyPlace[];
   onOpenList?: (task: Task) => void;
+  onSeen?: (task: Task, place: NearbyPlace) => void;
 }) {
   const { palette } = useTheme();
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -197,6 +255,7 @@ function HeroCard({
 
   const things = thingsLine(task);
   const opensList = !!onOpenList && hasList(task);
+  const walk = isAsYouGo(task);
 
   const handleTryAnother = () => {
     setCurrentIndex(i => (i + 1) % places.length);
@@ -231,6 +290,12 @@ function HeroCard({
         <HaloIcon poiType={poiType} accentColor={palette.accent} />
 
         <View style={styles.heroText}>
+          {/* On a walk the place is what matters: its name is the title (KAN-708). */}
+          {walk ? (
+            <Text style={[styles.walkLine, { color: palette.nearText }]} numberOfLines={1}>
+              {formatDistance(place.distanceMeters)} · {task.title}
+            </Text>
+          ) : (
           <Text style={[styles.heroDistance, { color: palette.nearText }]}>
             {formatDistance(place.distanceMeters).toUpperCase()}
             {'  '}
@@ -238,10 +303,11 @@ function HeroCard({
               {displayPlaceName(place).toUpperCase()}
             </Text>
           </Text>
+          )}
           <Text
-            style={[styles.heroTitle, { color: palette.text }]}
+            style={[styles.heroTitle, walk && styles.walkTitle, { color: palette.text }]}
             numberOfLines={2}>
-            {task.title}
+            {walk ? displayPlaceName(place) : task.title}
           </Text>
           {things ? (
             <Text style={[styles.heroThings, { color: palette.nearText }]} numberOfLines={1}>{things}</Text>
@@ -250,6 +316,10 @@ function HeroCard({
         {opensList ? <ChevronRightIcon color={palette.nearText} size={14} strokeWidth={1.8} /> : null}
       </Pressable>
 
+      {walk && onSeen ? (
+        <SeenActions task={task} place={place} onSeen={onSeen} onAnother={places.length > 1 ? handleTryAnother : undefined} />
+      ) : (
+      <>
       {/* Open in Maps CTA */}
       <Pressable
         style={({ pressed }) => [
@@ -276,6 +346,8 @@ function HeroCard({
             {COPY.nearbyCard.tryAnotherPlace}
           </Text>
         </Pressable>
+      )}
+      </>
       )}
     </View>
   );
@@ -335,6 +407,7 @@ function NearbyCard({
   onHasContent,
   dayId = null,
   onOpenList,
+  onSeen,
 }: NearbyCardProps) {
 
   const { palette } = useTheme();
@@ -396,7 +469,9 @@ function NearbyCard({
 
   const { heroEntries, greyTasks: greyRows } = nearbyCardRows(poiTasks, poiPlaces);
 
-  const isHero = heroEntries.length > 0 || nearbyPoiType !== null;
+  const isHero = heroEntries.length > 0
+    // The nearest one can be seen already, and then it is nobody's "now" (KAN-708).
+    || (nearbyPoiType !== null && !poiTasks.some(t => t.poi === nearbyPoiType && isAsYouGo(t)));
 
   // Grey-zone tasks: nearest first. The hero above is chosen exactly as before;
   // only this list sorts a live day's things first (KAN-415).
@@ -419,10 +494,21 @@ function NearbyCard({
   // just the count) also covers a same-length set whose slides are different
   // tasks, where the offset stays valid but lands on an unrelated card.
   const heroSignature = heroEntries.map(e => `${e.poiType}:${e.task.id}`).join(',');
+  // After "Seen it" the next place can be further than another slide's, which
+  // moves its task along: that slide is followed, never swapped for another (KAN-708).
+  const lastSeen = React.useRef<{ key: string; at: number } | null>(null);
   React.useEffect(() => {
-    carouselRef.current?.scrollTo({ x: 0, animated: false });
-    setActiveIndex(0);
+    const seen = lastSeen.current;
+    const index = seen && Date.now() - seen.at < FOLLOW_MS
+      ? Math.max(heroSignature.split(',').indexOf(seen.key), 0) : 0;
+    carouselRef.current?.scrollTo({ x: index * slideWidth, animated: false });
+    setActiveIndex(index);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [heroSignature]);
+  const handleSeen = React.useCallback((task: Task, place: NearbyPlace) => {
+    lastSeen.current = { key: `${task.poi}:${task.id}`, at: Date.now() };
+    onSeen?.(task, place);
+  }, [onSeen]);
 
   if (poiTasks.length === 0) { return null; }
 
@@ -430,7 +516,10 @@ function NearbyCard({
   if (heroEntries.length === 0 && greyTasks.length === 0) { return null; }
 
   return (
-    <View style={[styles.card, { marginHorizontal: spacing.page, marginTop: 14 }]}>
+    <View
+      style={[styles.card, { marginHorizontal: spacing.page, marginTop: 14 }]}
+      // Nor may that second tap land on what moved up into the slide's room.
+      onStartShouldSetResponderCapture={() => Date.now() - (lastSeen.current?.at ?? 0) < DOUBLE_TAP_MS}>
 
       {/* ── Header ── */}
       <View style={styles.header}>
@@ -473,7 +562,7 @@ function NearbyCard({
             contentContainerStyle={styles.carouselContent}>
             {heroEntries.map(({ task, places, poiType }) => (
               <View key={`${poiType}:${task.id}`} style={{ width: slideWidth }}>
-                <HeroCard poiType={poiType} task={task} places={places} onOpenList={onOpenList} />
+                <HeroCard poiType={poiType} task={task} places={places} onOpenList={onOpenList} onSeen={onSeen && handleSeen} />
               </View>
             ))}
           </ScrollView>
@@ -664,9 +753,45 @@ const styles = StyleSheet.create({
     alignItems:      'center',
   },
   ctaLabel: {
+    textAlign:  'center',
     fontSize:   15,
     fontWeight: '600',
     fontFamily: 'Geist-SemiBold',
+  },
+  // ── A task that stays open for a walk (KAN-708) ──
+  walkLine: {
+    fontSize:    12,
+    lineHeight:  17,
+    fontFamily:  'Geist-SemiBold',
+    fontVariant: ['tabular-nums'],
+  },
+  walkTitle: {
+    fontFamily: 'Geist-Medium',
+  },
+  actions: {
+    flexDirection: 'row',
+    gap:           8,
+  },
+  actionsStacked: {
+    flexDirection: 'column',
+  },
+  actionHalf: {
+    flex: 1,
+  },
+  action: {
+    minHeight:         44,
+    paddingHorizontal: 8,
+    paddingVertical:   8,
+    borderRadius:      radius.ctaBtn,
+    borderWidth:       1,
+    alignItems:        'center',
+    justifyContent:    'center',
+  },
+  another: {
+    minHeight:      44,
+    marginBottom:   -10,
+    alignItems:     'center',
+    justifyContent: 'center',
   },
   tryAnotherBtn: {
     marginTop:     8,

@@ -22,7 +22,7 @@ type Lines = Record<string, Line>;
 export type Content = Data & { list?: Lines };
 
 /** One answer to "where": taken together, so a brand never ends on another kind of place. */
-const PLACE = ['poi', 'poiBrand', 'poiNameQuery', 'storeSubtype', 'restaurantFoodType', 'financialServiceKind'];
+const PLACE = ['poi', 'poiBrand', 'poiNameQuery', 'storeSubtype', 'restaurantFoodType', 'financialServiceKind', 'asYouGo'];
 const GROUPS = [['title'], ['description'], PLACE];
 const FIELDS = [...GROUPS.flat(), 'list'];
 
@@ -50,6 +50,7 @@ const IS_VALID: Record<string, (value: unknown) => boolean> = {
   storeSubtype:         isKeyOf(storeSubtypes),
   restaurantFoodType:   isKeyOf(restaurantFoods),
   financialServiceKind: isKeyOf(financialServiceKinds),
+  asYouGo:              value => value === true,
 };
 
 const number = (value: unknown) => (typeof value === 'number' && Number.isFinite(value) ? value : 0);
@@ -147,6 +148,37 @@ export function patchTo(task: Data, content: Content): Data | null {
   const changed = FIELDS.filter(key => !isDeepStrictEqual(has[key], content[key]) || (key === 'list' && hasStrays(task)));
   if (changed.length === 0) { return null; }
   return Object.fromEntries(changed.map(key => [key, content[key] ?? FieldValue.delete()]));
+}
+
+/** Marks read of one copy (KAN-708). */
+const SEEN_MAX = 200;
+
+/**
+ * KAN-708: what one of the two marked as seen on their walk. Not content: each
+ * copy keeps its own marks in `seen`, and shows the other's, only to read, in
+ * `friendSeen`. A name and a time, never where.
+ */
+export function seenOf({ seen }: Data): Data {
+  if (!isMap(seen)) { return {}; }
+  return Object.fromEntries(Object.entries(seen)
+    .filter(([id, mark]) => isId(id) && isMap(mark) && isText(LINE_MAX)(mark.name))
+    .slice(0, SEEN_MAX)
+    .map(([id, mark]) => [id, { name: (mark as Data).name, at: number((mark as Data).at) }]));
+}
+
+export const sameSeen = (a: Data, b: Data) => isDeepStrictEqual(seenOf(a), seenOf(b));
+
+/** What to write on `task` so it shows the other copy's marks, or null when it already does. */
+export function friendSeenPatch(task: Data, other: Data): Data | null {
+  const seen = seenOf(other);
+  if (isDeepStrictEqual(task.friendSeen ?? {}, seen)) { return null; }
+  return { friendSeen: Object.keys(seen).length > 0 ? seen : FieldValue.delete() };
+}
+
+/** The same, for one kept aside: it is written whole. */
+export function withFriendSeen({ friendSeen: _old, ...task }: Data, other: Data): Data {
+  const seen = seenOf(other);
+  return Object.keys(seen).length > 0 ? { ...task, friendSeen: seen } : task;
 }
 
 /** A task kept aside, as it is with this content. */

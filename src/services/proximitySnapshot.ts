@@ -138,6 +138,8 @@ export interface ToldPlace {
   lng: number;
   /** KAN-605 — kept in memory only. */
   temporary?: boolean;
+  /** KAN-708 — on a task that stays open for a walk a place is told about once, however often it is passed. */
+  once?: boolean;
 }
 
 export interface ToldAlerts {

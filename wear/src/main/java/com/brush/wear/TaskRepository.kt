@@ -58,6 +58,8 @@ data class WatchTask(
     val list: List<WatchLine> = emptyList(),
     /** It has a list, but there was no room to send it: [list] is then the last one known. */
     val listOmitted: Boolean = false,
+    /** What was seen on a task that stays open for a walk (KAN-708), marked on the phone. Only to read. */
+    val seen: List<String> = emptyList(),
 ) {
     /** What there still is to get. */
     val openLines get() = list.filterNot { it.painted }
@@ -238,6 +240,7 @@ object TaskRepository {
                         lastWatchBrushAt = obj.optLong("lastWatchBrushAt", 0L),
                         list     = WatchLine.read(obj.optJSONArray("list")),
                         listOmitted = obj.optBoolean("listOmitted", false),
+                        seen     = obj.optJSONArray("seen").let { names -> List(names?.length() ?: 0) { names!!.getString(it) } },
                     )
                 )
             }

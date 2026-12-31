@@ -19,29 +19,37 @@ import BrushCircle from './BrushCircle';
 import BrushWash from './BrushWash';
 import TitleBristles from './TitleBristles';
 
-export default function PaintedLine({ line, onToggle, onRemove, locked = false }: {
-  line: Line; onToggle: (line: Line) => void;
+export default function PaintedLine({ line, onToggle, onRemove, locked = false, note }: {
+  line: Line;
+  /** None on a friend's: it is only read (KAN-708). */
+  onToggle?: (line: Line) => void;
   /** None on a done task: nothing is taken out there. */
   onRemove?: (line: Line) => void;
   /** A shared list and no connection: nothing can be taken out. */
   locked?: boolean;
+  /** After the words: whose it is, on a shared task (KAN-708). */
+  note?: string;
 }) {
   const { palette } = useTheme();
   const painted = !!line.painted;
-  const paint = useBrushPaint({ done: painted, onSwiped: () => onToggle(line), testID: `brush-swipe-${line.id}` });
+  const paint = useBrushPaint({ done: painted, onSwiped: () => onToggle?.(line), testID: `brush-swipe-${line.id}` });
+  const Body = (onToggle ? Pressable : View) as React.ElementType;
   return (
     <View testID={`list-line-${line.id}`} style={[lineStyles.line, { borderTopColor: palette.line }]} onLayout={paint.onRowLayout}>
       {/* First, so it lies behind the words. */}
       {paint.painting ? <BrushWash {...paint.painting} styles={paint.washStyles} /> : null}
       <GestureDetector gesture={paint.swipe}>
-        <Pressable
+        <Body
           onLayout={paint.onBodyLayout}
-          onPress={() => onToggle(line)}
-          accessibilityRole="checkbox"
-          accessibilityLabel={line.text}
-          accessibilityState={{ checked: painted }}
-          style={({ pressed }) => [styles.lineBody, { opacity: pressed ? 0.6 : 1 }]}>
-          <BrushCircle done={painted} />
+          accessibilityLabel={note ? `${line.text}, ${note}` : line.text}
+          {...(onToggle ? {
+            onPress: () => onToggle(line),
+            accessibilityRole: 'checkbox',
+            accessibilityState: { checked: painted },
+            style: ({ pressed }: { pressed: boolean }) => [styles.lineBody, { opacity: pressed ? 0.6 : 1 }],
+          } : { accessible: true, style: styles.lineBody })}>
+          {/* The circle says a tap does something: a friend's line keeps only its room. */}
+          {onToggle ? <BrushCircle done={painted} /> : <View style={styles.noCircle} />}
           <View style={styles.wordsWrap}>
             {painted || paint.painting ? (
               <Animated.View testID="list-line-stroke" pointerEvents="none" style={[StyleSheet.absoluteFill, paint.strokeStyle]}>
@@ -54,7 +62,8 @@ export default function PaintedLine({ line, onToggle, onRemove, locked = false }
               {line.text}
             </Text>
           </View>
-        </Pressable>
+          {note ? <Text style={[styles.note, { color: palette.muted }]} numberOfLines={1}>{note}</Text> : null}
+        </Body>
       </GestureDetector>
       {/* Its room stays when it goes, so painting never wraps the words anew. */}
       {onRemove ? (
@@ -82,7 +91,9 @@ export const lineStyles = StyleSheet.create({
 
 const styles = StyleSheet.create({
   lineBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 58, paddingVertical: 8 },
+  noCircle: { width: 22 },
   wordsWrap: { flexShrink: 1, position: 'relative' },
+  note: { flexShrink: 0, maxWidth: '40%', marginLeft: 'auto', fontSize: 13, lineHeight: 18, fontFamily: fonts.families.regular },
   remove: { width: 44, marginRight: -13 },
   removeBtn: { flex: 1, minHeight: 58, alignItems: 'center', justifyContent: 'center' },
 });

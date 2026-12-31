@@ -53,6 +53,8 @@ interface TaskRowProps {
   tripName?: string;
   /** KAN-706: the Nearby card is showing this task, with its things: not repeated here. */
   onCard?: boolean;
+  /** KAN-708: what was seen on a task that stays open for a walk. With it, the row opens the list of them. */
+  seen?: string | null;
 }
 
 /** Fallback for tasks whose category ID doesn't match any known category. */
@@ -114,7 +116,7 @@ function friendTag({ sharedWith, sharedFrom }: Task): { label: string; a11y: str
   return null;
 }
 
-function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategories = [], isFar = false, closedNearby = false, tripName, onCard = false }: TaskRowProps) {
+function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategories = [], isFar = false, closedNearby = false, tripName, onCard = false, seen = null }: TaskRowProps) {
   const { palette, language } = useTheme();
   const builtIn = categories[task.category as keyof typeof categories];
   const custom  = customCategories.find(c => c.id === task.category);
@@ -135,9 +137,9 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
   const tripA11y = tripName ? COPY.tripThings.tagA11y(tripName) : COPY.taskRow.tripTag;
   const friendA11y = friendTag(task)?.a11y;
   // KAN-706: what is still to get, in the place chip's room.
-  const things = task.done || onCard ? null : thingsLine(task);
+  const things = seen || (task.done || onCard ? null : thingsLine(task));
   // With a list the row opens it, and a done task only shows itself, so "Change" would be wrong.
-  const bodyAccessibilityLabel = `${onPress && !hasList(task) && !task.done ? COPY.taskRow.editA11y(task.title) : task.title}${things ? `, ${things}` : ''}${subtypeLabel ? `, ${subtypeLabel}` : ''}${task.tripId ? `, ${tripA11y}` : ''}${friendA11y ? `, ${friendA11y}` : ''}`;
+  const bodyAccessibilityLabel = `${onPress && !hasList(task) && !task.done && seen === null ? COPY.taskRow.editA11y(task.title) : task.title}${things ? `, ${things}` : ''}${subtypeLabel ? `, ${subtypeLabel}` : ''}${task.tripId ? `, ${tripA11y}` : ''}${friendA11y ? `, ${friendA11y}` : ''}`;
 
   const toggle = () => {
     if (!task.done) { logTap('task_complete', { category: task.category ?? 'none' }); }
@@ -247,7 +249,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
             </View>
 
             {things ? (
-              <Text style={[styles.things, { color: palette.muted }]} numberOfLines={1}>{things}</Text>
+              <Text style={[styles.things, { color: palette.muted }]} numberOfLines={seen ? 2 : 1}>{things}</Text>
             ) : null}
             <View style={styles.chips}>
               {/* Category chip, only when one was chosen (KAN-705) */}

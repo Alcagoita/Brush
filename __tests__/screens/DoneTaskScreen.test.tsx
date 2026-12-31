@@ -35,6 +35,7 @@ jest.mock('../../src/services/firestore', () => ({
   setLinePainted: (...a: unknown[]) => mockPaint(...a), deleteTask: (...a: unknown[]) => mockDelete(...a),
   getCategories: (...a: unknown[]) => mockCategories(...a),
 }));
+jest.mock('../../src/services/firestore/seen', () => ({ keepOnSharedSeen: jest.fn(), dropFromSharedSeen: jest.fn() }));
 const mockRead = jest.fn();
 jest.mock('../../src/services/firestore/tasks', () => ({ getTaskFromServer: (...a: unknown[]) => mockRead(...a) }));
 const mockCancel = jest.fn(async (..._a: unknown[]) => {});
@@ -45,7 +46,9 @@ import DoneTaskScreen from '../../src/screens/DoneTaskScreen';
 import { COPY } from '../../src/constants/copy';
 import { onTaskListChanged } from '../../src/services/brushSignal';
 import * as dialog from '../../src/services/dialog';
+import { __resetSeenPlacesForTests, addSeen, seenPlaces } from '../../src/services/seenPlaces';
 import { readSharedTask } from '../../src/services/sharedTasks';
+import { useToastStore } from '../../src/store/toastStore';
 
 const list = { a: { text: 'Milk', at: 1, painted: true }, b: { text: 'Eggs', at: 2, painted: true } };
 const full = {
@@ -159,4 +162,69 @@ it.each([[null, 1], [{ ...full, done: false }, 1], [full, 0]])('gone or waiting 
   await open();
   await act(async () => { await readSharedTask('u', 't'); });
   expect(mockNav.popToTop).toHaveBeenCalledTimes(times);
+});
+
+describe('a task that stays open for a walk (KAN-708)', () => {
+  const place = (name: string, lat: number) => ({ placeId: `ovt:${name}`, name, lat, lng: -9.2 });
+  const walk = { id: 'w', title: 'See landmarks', poi: 'historical_landmark', asYouGo: true, done: false };
+  const boxes = () => screen.getAllByRole('checkbox').map(box => box.props.accessibilityState.checked);
+  beforeEach(() => {
+    __resetSeenPlacesForTests();
+    mockTask = walk;
+    const at = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValueOnce(at - 2).mockReturnValueOnce(at - 1);
+    addSeen('w', place('Jerónimos', 38.1), 'Jerónimos');
+    addSeen('w', place('Torre de Belém', 38.2), 'Torre de Belém');
+    clock.mockRestore();
+  });
+
+  it('shows what was marked and how many, with nothing to write in', async () => {
+    await open();
+    expect(boxes()).toEqual([true, true]);
+    expect(screen.getByText("You've seen two landmarks today")).toBeTruthy();
+    // Not done, so its name is not painted.
+    expect(screen.getByLabelText('See landmarks')).toBeTruthy();
+    expect(screen.queryByLabelText('Save changes')).toBeNull();
+  });
+
+  it('a tap takes a mark back, the line stays, and a second tap brings it back', async () => {
+    await open();
+    fireEvent.press(screen.getByLabelText('Jerónimos'));
+    expect(boxes()).toEqual([false, true]);
+    expect(seenPlaces('w').map(seen => seen.shown)).toEqual(['Torre de Belém']);
+    expect(screen.getByText("You've seen one landmark today")).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Torre de Belém'));
+    expect(boxes()).toEqual([false, false]);
+    expect(screen.queryByText(/You've seen/)).toBeNull();
+    fireEvent.press(screen.getByLabelText('Jerónimos'));
+    expect(seenPlaces('w').map(seen => seen.shown)).toEqual(['Jerónimos']);
+  });
+
+  it('leaving with everything painted ends nothing and says nothing', async () => {
+    mockLeaveDone.mockImplementation(jest.requireActual('../../src/services/leaveList').leaveDoneList);
+    const say = jest.spyOn(useToastStore.getState(), 'showToast');
+    await open();
+    await act(async () => { mockLeave(); });
+    expect(seenPlaces('w')).toHaveLength(2);
+    expect(say).not.toHaveBeenCalled();
+    expect(mockPaint).not.toHaveBeenCalled();
+    expect(mockChanged).not.toHaveBeenCalled();
+  });
+
+  it('once brushed, taking a mark back corrects the count and the task stays done', async () => {
+    mockTask = { ...walk, done: true };
+    await open();
+    fireEvent.press(screen.getByLabelText('Jerónimos'));
+    expect(screen.getByText("You've seen one landmark today")).toBeTruthy();
+    expect(screen.queryByText(COPY.taskList.waitsAgain)).toBeNull();
+    expect(mockChanged).not.toHaveBeenCalled();
+  });
+
+  it('a friend\'s mark says whose it is, and is only to read', async () => {
+    mockTask = { ...walk, sharedWith: { uid: 'a', username: 'ana', state: 'accepted' }, friendSeen: { f: { name: 'Fonte da Boneca', at: 1 } } };
+    await open();
+    expect(screen.getByText('@ana')).toBeTruthy();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+    expect(screen.getByText("You've seen two landmarks today")).toBeTruthy();
+  });
 });

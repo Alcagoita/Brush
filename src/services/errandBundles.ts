@@ -21,6 +21,7 @@
  */
 
 import * as SQLite from 'expo-sqlite';
+import { canStillSee } from './asYouGo';
 import { getDistanceMeters } from './maps';
 import type { NearbyPlace } from './maps';
 import type { PlacesMap } from './proximity';
@@ -61,12 +62,12 @@ export function computeErrandBundles(
   options: {
     /** Defaults to ERRAND_BUNDLE_RADIUS_M, the errand card's walk. */
     radiusM?: number;
-    /** Whether a place can solve this task; every place of its type by default. */
+    /** Whether a place can solve this task; by default every place of its type not marked as seen. */
     serves?: (task: Task, place: NearbyPlace) => boolean;
   } = {},
 ): ErrandBundle[] {
   const radiusM = options.radiusM ?? ERRAND_BUNDLE_RADIUS_M;
-  const serves = options.serves ?? (() => true);
+  const serves = options.serves ?? canStillSee;
   const openPoiTasks = tasks.filter((t): t is Task & { poi: string } => !t.done && !!t.poi);
   if (openPoiTasks.length < MIN_BUNDLE_TASKS) { return []; }
 

@@ -35,12 +35,14 @@ import {
   DATED_TASK_ACTION_FORGET,
   DATED_TASK_ACTION_TOMORROW,
   ACTION_MARK_DONE,
+  ACTION_SEEN_IT,
   registerNotificationCategories,
   cancelRetiredNotifications,
 } from './src/services/notifications';
 import { handleHighAccuracyAction } from './src/services/highAccuracy';
 import { forgetDatedTask, moveDatedTaskToTomorrow } from './src/services/datedTaskHandoff';
 import { brushFromNotification } from './src/services/notificationBrush';
+import { seeFromNotification } from './src/services/notificationSeen';
 import { syncAchievements } from './src/services/achievementSync';
 import ShareMenu from 'react-native-share-menu';
 
@@ -241,6 +243,11 @@ function AppShell() {
             (!data.uid || data.uid === displayUser.uid)) {
           brushFromNotification(displayUser.uid, data.taskId as string, detail.notification?.id)
             .catch(err => reportHandledError('[App] mark-done action failed', err));
+        }
+        // "Seen it" on the alert of a place to visit (KAN-708).
+        if (detail.pressAction?.id === ACTION_SEEN_IT) {
+          seeFromNotification(displayUser?.uid, detail.notification, true)
+            .catch(err => reportHandledError('[App] seen-it action failed', err));
         }
         if (
           displayUser &&

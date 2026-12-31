@@ -160,3 +160,15 @@ describe('Toast', () => {
     expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith('Same text');
   });
 });
+
+it('says a second line under the name, and tells the screen reader the whole of it (KAN-708)', () => {
+  render(<Toast />);
+  act(() => {
+    useToastStore.getState().showToast('Jerónimos', { label: 'Undo', onPress: jest.fn() }, undefined, {
+      detail: "You've seen one landmark today", announce: 'Jerónimos marked as seen. Next: Torre, 90 m.',
+    });
+  });
+  expect(screen.getByText('Jerónimos')).toBeTruthy();
+  expect(screen.getByText("You've seen one landmark today")).toBeTruthy();
+  expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledWith('Jerónimos marked as seen. Next: Torre, 90 m.');
+});

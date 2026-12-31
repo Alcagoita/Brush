@@ -11,7 +11,8 @@ import appConfig from './app.json';
 const appName = appConfig.expo.name;
 import { navigateTo } from './src/navigation/navigationRef';
 import './src/services/backgroundWatchTask';
-import { ACTION_MARK_DONE } from './src/services/notifications';
+import { ACTION_MARK_DONE, ACTION_SEEN_IT } from './src/services/notifications';
+import { seeFromNotification } from './src/services/notificationSeen';
 import { brushFromNotification } from './src/services/notificationBrush';
 import { handleNoticePush } from './src/services/friendNotices';
 import { handleHighAccuracyAction } from './src/services/highAccuracy';
@@ -37,6 +38,12 @@ notifee.onBackgroundEvent(async ({ type, detail }) => {
     if (await handleHighAccuracyAction(
       detail.pressAction?.id, detail.notification?.data?.uid, getAuth().currentUser?.uid,
     )) { return; }
+    if (detail.pressAction?.id === ACTION_SEEN_IT) {
+      await seeFromNotification(getAuth().currentUser?.uid, detail.notification).catch(err =>
+        reportHandledError('[index] seen-it action failed', err),
+      );
+      return;
+    }
     if (detail.pressAction?.id === ACTION_MARK_DONE) {
       const { taskId, uid: ownerUid } = detail.notification?.data ?? {};
       const uid = getAuth().currentUser?.uid;

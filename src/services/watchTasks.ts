@@ -12,6 +12,8 @@ import { formatDistance, type NearbyPlace } from './maps';
 import { placesForTask, taskMatchesAnyPlace } from './nearbyContent';
 import { displayPlaceName } from './poiName';
 import type { PlaceContext, PlacesMap } from './proximity';
+import { isTemporaryPlace } from './seenPlaces';
+import { seenLines } from './seenMarks';
 import { listLines } from './taskList';
 
 const MAX_PLACES = 5;
@@ -23,6 +25,9 @@ const MAX_PLACES = 5;
 const MESSAGE_MAX = 100_000;
 /** What a list, or saying it was left out, adds around it: `,"listOmitted":true`. */
 const LIST_KEY = 19;
+
+/** What `,"seen":` adds. */
+const SEEN_KEY = 8;
 
 const bytesOf = (value: unknown) => encodeURIComponent(JSON.stringify(value)).replace(/%../g, '_').length;
 
@@ -45,6 +50,8 @@ export interface WatchTask {
   lastWatchBrushAt?: number;
   /** The things on it, in the order they were written (KAN-710). */
   list?: WatchLine[];
+  /** KAN-708: what was marked as seen on it, in order, with whose it is on a shared task. Only to read. */
+  seen?: string[];
   /** It has a list, and there was no room for it here: the watch keeps the one it knows. */
   listOmitted?: true;
 }
@@ -58,7 +65,7 @@ export interface WatchNearby {
 }
 
 /** A place we only borrow from Google for a new town never leaves the phone (KAN-605). */
-const isOurs = (place: NearbyPlace) => !place.placeId.startsWith('google:');
+const isOurs = (place: Pick<NearbyPlace, 'placeId'>) => !isTemporaryPlace(place.placeId);
 
 function placesCloseBy(task: Task, near: WatchNearby): NearbyPlace[] {
   const inCentre = near.placeContext?.kind === 'centre' || near.placeContext?.kind === 'mall';
@@ -93,6 +100,15 @@ export function watchTasks(tasks: readonly Task[], near: WatchNearby): WatchTask
   const lists = rows.map(({ task }) => listLines(task).map(({ id, text, painted, paintedAt }) => ({ id, text, painted, paintedAt })));
   let room = MESSAGE_MAX - bytesOf(sent) - LIST_KEY * lists.filter(list => list.length > 0).length;
   return sent.map((row, i) => {
+    const seen = seenLines(rows[i].task).filter(({ mine }) => !mine || isOurs(mine))
+      .map(({ name, username }) => (username ? `${name} @${username}` : name));
+    if (seen.length > 0) {
+      const size = bytesOf(seen) + SEEN_KEY;
+      // Never with a list: people only go to these places to see them.
+      if (size > room) { return row; }
+      room -= size;
+      return { ...row, seen };
+    }
     if (lists[i].length === 0) { return row; }
     const size = bytesOf(lists[i]);
     if (size > room) { return { ...row, listOmitted: true }; }

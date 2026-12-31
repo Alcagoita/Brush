@@ -1471,3 +1471,44 @@ describe('KAN-706 the list', () => {
     jest.useRealTimers();
   });
 });
+
+describe('"Just one, or as you go?" (KAN-708)', () => {
+  const answer = (label: string) => screen.getByRole('radio', { name: label }).props.accessibilityState.checked;
+  async function pick(poi: string, title: string) {
+    mockInferPoiForQuickAdd.mockResolvedValue(poi);
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), title);
+    await waitFor(() => expect(screen.getByTestId('as-you-go')).toBeTruthy(), { timeout: 3000 });
+  }
+  const save = async () => {
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    await waitFor(() => expect(mockAddTask).toHaveBeenCalled());
+    return mockAddTask.mock.calls[0][1];
+  };
+
+  it('comes with "As you go" for landmarks, and saves it', async () => {
+    await pick('historical_landmark', 'See landmarks');
+    expect([answer('As you go'), answer('Just one')]).toEqual([true, false]);
+    expect(await save()).toMatchObject({ poi: 'historical_landmark', asYouGo: true });
+  });
+
+  it('comes with "Just one" for a title that names a place, which is a plain task', async () => {
+    await pick('historical_landmark', 'See Torre de Belém');
+    expect(answer('Just one')).toBe(true);
+    expect(await save()).not.toHaveProperty('asYouGo');
+  });
+
+  it('keeps what the user picked while they go on writing', async () => {
+    await pick('historical_landmark', 'See landmarks');
+    fireEvent.press(screen.getByRole('radio', { name: 'Just one' }));
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'See landmarks in Belém');
+    expect(answer('Just one')).toBe(true);
+    expect(await save()).not.toHaveProperty('asYouGo');
+  });
+
+  it('is not asked for an errand', () => {
+    renderSheet();
+    fireEvent.press(screen.getByLabelText('Supermarket'));
+    expect(screen.queryByTestId('as-you-go')).toBeNull();
+  });
+});

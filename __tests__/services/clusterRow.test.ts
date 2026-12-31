@@ -17,6 +17,7 @@ jest.mock('../../src/services/cloudflarePoiFunctions', () => ({
 import {
   closedNearTaskIds, nextHoursChange, clusterRowCoversFooter, clusterRowKinds, resolveClusterRow, type ClusterRowInput,
 } from '../../src/services/clusterRow';
+import { __resetSeenPlacesForTests, addSeen } from '../../src/services/seenPlaces';
 import type { NearbyPlace } from '../../src/services/maps';
 import type { Task } from '../../src/types';
 
@@ -265,4 +266,14 @@ describe('nextHoursChange (KAN-616)', () => {
     expect(nextHoursChange([task('meds', 'pharmacy')], { pharmacy: [place('p', 0.001)] }, at(10))).toBeNull();
     expect(nextHoursChange([], { pharmacy: [place('p', 0.001, hours)] }, at(10))).toBeNull();
   });
+});
+
+it('a place already seen on a walk is not somewhere to go (KAN-708)', () => {
+  __resetSeenPlacesForTests();
+  const walk = task('walk', 'church', { asYouGo: true });
+  const church = place('sé', 0.008);
+  const input = base({ tasks: [walk], inReach: { church: [church] } });
+  expect(resolveClusterRow(input).row).not.toBeNull();
+  addSeen('walk', church, 'Sé');
+  expect(resolveClusterRow(input).row).toBeNull();
 });

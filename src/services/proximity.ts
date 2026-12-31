@@ -75,10 +75,13 @@ import { markAllPoiAlertsSeen } from './firestore';
 import { LEISURE_NEAR_STOP_RADIUS_M } from './clusterLeisure';
 import { Task, ALL_POI_TYPES, CLUSTER_LEISURE_TYPES, HERO_RADIUS_M, NEARBY_RADIUS, Trip, MallSnapshot } from '../types';
 import { SUPPORTED_GOOGLE_PLACE_TYPES } from '../constants/googlePlaceTypes';
-import { ACTION_MARK_DONE } from './notifications';
+import { ACTION_MARK_DONE, ACTION_SEEN_IT, CATEGORY_SEEN_IT } from './notifications';
+import { isAsYouGo } from './asYouGo';
+import { displayPlaceName } from './poiName';
 import { allPainted, openLines } from './taskList';
 import { COPY } from '../constants/copy';
 import { todayISO } from '../utils/date';
+import { samePlace } from '../utils/samePlace';
 import { recordLiveResult, refreshHabitatCacheIfStale, queryHabitatCache, findExistingPlaceId, hasCachedPlaces, hasCachedPlacesNear } from './habitatCache';
 import { refreshVenueInventoriesIfDue, downloadVenueAt, getVenueInventory, searchVenueUnits, subscribeVenueInventory } from './venueInventory';
 import { buildMallRows } from './mallSuggestions';
@@ -101,7 +104,8 @@ import {
 } from './storeSubtypes';
 import { buildNearbySearchRequests } from './nearbySearchRequests';
 import { servablePlaces } from './servablePlaces';
-import { nearbyCardRows, type NearbyHeroEntry } from './nearbyContent';
+import { isTemporaryPlace, seenPlaces } from './seenPlaces';
+import { nearbyCardRows, placesForTask, type NearbyHeroEntry } from './nearbyContent';
 import { placeSourceRef } from './placeIdentity';
 import { brandTaskMatchesPlace } from './brandDictionary';
 import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
@@ -231,13 +235,6 @@ let _toldUid: string | null = null;
 /** Past the hero reach, so GPS noise at its edge doesn't count as leaving. */
 const TOLD_FORGET_M = HERO_RADIUS_M + 50;
 
-/** One venue can carry a different id in the offline cache than in the API. */
-function samePlace(told: ToldPlace, place: Pick<NearbyPlace, 'placeId' | 'name' | 'lat' | 'lng'>): boolean {
-  return told.placeId === place.placeId ||
-    (told.name.toLowerCase() === place.name.toLowerCase() &&
-      getDistanceMeters(told.lat, told.lng, place.lat, place.lng) < 30);
-}
-
 function loadTold(uid: string): void {
   if (_toldUid === uid) { return; }
   const saved = loadToldAlerts(uid);
@@ -249,7 +246,7 @@ function loadTold(uid: string): void {
 
 /** A place walked away from can be told about again. */
 function forgetPlacesLeft(lat: number, lng: number): void {
-  _toldPlaces = _toldPlaces.filter(told => getDistanceMeters(lat, lng, told.lat, told.lng) <= TOLD_FORGET_M);
+  _toldPlaces = _toldPlaces.filter(told => told.once || getDistanceMeters(lat, lng, told.lat, told.lng) <= TOLD_FORGET_M);
 }
 
 /** KAN-605 — a temporary place is never written to the phone. */
@@ -493,6 +490,9 @@ function maybeNotifyCentre(tasks: Task[]): void {
   );
 }
 
+/** The most our API gives of one kind. */
+const SEEN_PLACES_LIMIT = 50;
+
 /** One id, so a later alert replaces the last one instead of stacking (KAN-625). */
 const NEARBY_NOTIFICATION_ID = 'nearby-places';
 
@@ -518,6 +518,61 @@ async function fireNotification(
       ...(done && { actions: [{ title: COPY.notification.alreadyDone, pressAction: { id: ACTION_MARK_DONE } }] }),
     },
     ios: { sound: 'default', ...(done && { categoryId: 'nearby_repeat' }) },
+  });
+}
+
+/** KAN-708 — one for each task that stays open for a walk: the next place replaces the last. */
+const placeNotificationId = (taskId: string) => `place-${taskId}`;
+
+async function firePlaceNotification(uid: string, task: Task, place: NearbyPlace): Promise<void> {
+  await ensureChannel();
+  await notifee.displayNotification({
+    id:    placeNotificationId(task.id),
+    title: COPY.notification.placeTitle(displayPlaceName(place)),
+    body:  task.title,
+    // The place itself, not only its task: "Seen it" can be tapped after the user has walked on.
+    data:  {
+      screen: 'Today', uid, taskId: task.id,
+      placeId: place.placeId, name: place.name, shown: displayPlaceName(place), lat: String(place.lat), lng: String(place.lng),
+    },
+    android: {
+      channelId:   CHANNEL_ID,
+      localOnly:   false,
+      importance:  AndroidImportance.HIGH,
+      pressAction: { id: 'default' },
+      actions:     [{ title: COPY.asYouGo.seenIt, pressAction: { id: ACTION_SEEN_IT } }],
+    },
+    ios: { sound: 'default', categoryId: CATEGORY_SEEN_IT },
+  });
+}
+
+/** What a task that stays open shows now, from the latest search: the nearest place not marked as seen. */
+export function nextUnseenPlace(task: Task): NearbyPlace | undefined {
+  return placesForTask(task, _lastAllPlaces[task.poi!] ?? [])
+    .reduce<NearbyPlace | undefined>((best, place) => (best && best.distanceMeters <= place.distanceMeters ? best : place), undefined);
+}
+
+/**
+ * KAN-708 — each place to visit is told about once, by its name, when it is the
+ * nearest one not marked as seen. Called on each search, and again when one is
+ * marked from its alert, so the next one close by follows it.
+ */
+export function tellNextUnseen(uid: string, task: Task): void {
+  loadTold(uid);
+  if (task.done || !isAsYouGo(task) || !canAlert() || isQuietHours() || _lastPlaceContext?.kind === 'centre') { return; }
+  const place = nextUnseenPlace(task);
+  if (!place || place.distanceMeters >= HERO_RADIUS_M) { return; }
+  const { placeId, name, lat, lng } = place;
+  const record: ToldPlace = { taskId: task.id, placeId, name, lat, lng, once: true, ...(isTemporaryPlace(placeId) && { temporary: true }) };
+  if (_toldPlaces.some(told => told.taskId === task.id && samePlace(told, record))) { return; }
+  _toldPlaces.push(record);
+  saveTold(uid);
+  firePlaceNotification(uid, task, place).catch(err => {
+    reportProximityError('place notification failed', err);
+    // Never shown: this place can still alert.
+    if (_toldUid !== uid) { return; }
+    _toldPlaces = _toldPlaces.filter(told => told !== record);
+    saveTold(uid);
   });
 }
 
@@ -688,7 +743,7 @@ function publishPlaceContext(uid: string, lat: number, lng: number, tasks: Task[
  * places told from outside are released, so they can alert after the visit.
  */
 function enterCentreQuiet(): void {
-  _toldPlaces = [];
+  _toldPlaces = _toldPlaces.filter(told => told.once);
 }
 
 /** KAN-515 — the tasks from the latest tick, for the inventory-change re-check below. */
@@ -864,7 +919,9 @@ async function runProximitySearch(
       answeredFromCache = true;
     } else {
       try {
-        const search = await searchNearbyPlaces(coords.lat, coords.lng, uniquePoiTypes, NEARBY_RADIUS, nearbyRequests, undefined, true);
+        const search = await searchNearbyPlaces(coords.lat, coords.lng, uniquePoiTypes, NEARBY_RADIUS, nearbyRequests,
+          // Those already seen must not use up the places of a kind (KAN-708).
+          undonePoiTasks.some(task => isAsYouGo(task) && seenPlaces(task.id).length > 0) ? SEEN_PLACES_LIMIT : undefined, true);
         results = search.results;
         tickSource = search.source;
         tickCoverageStatus = search.coverageStatus;
@@ -1213,7 +1270,8 @@ function processProximityTick(
   // KAN-625 — the alert follows the orange cards. Inside a centre no card
   // counts (KAN-515).
   // A list with everything painted has nothing left to alert about (KAN-706).
-  const alertable = undonePoiTasks.filter(t => !allPainted(t));
+  // One that stays open for a walk has an alert of its own (KAN-708).
+  const alertable = undonePoiTasks.filter(t => !allPainted(t) && !isAsYouGo(t));
   const cards = insideCentre ? [] : nearbyCardRows(alertable, allPlaces).heroEntries
     .map(entry => ({ entry, tasks: tasksSolvedByCard(entry, alertable) }))
     .filter(card => card.tasks.length > 0);
@@ -1282,6 +1340,7 @@ function processProximityTick(
   saveTold(uid);
   _lastAllPlaces = allPlaces;
   _lastSearchCoords = { lat: coords.lat, lng: coords.lng };
+  undonePoiTasks.forEach(task => tellNextUnseen(uid, task));
   onUpdate(heroType, heroPlace, allPlaces);
   publishLeisurePlaces(coords);
   // KAN-285 — persist so the next automatic check (screen mount, app

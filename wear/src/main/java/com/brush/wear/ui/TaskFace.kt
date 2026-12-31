@@ -118,7 +118,7 @@ internal fun BoxScope.TaskFace(
     fun settled() = !done || SystemClock.uptimeMillis() - paintedAt > 600
     // Nor may one meant for the undo open the task.
     var undoneAt by remember(task.id) { mutableLongStateOf(0L) }
-    val hasList = task.list.isNotEmpty()
+    val hasList = task.list.isNotEmpty() || task.seen.isNotEmpty()
     val tap by rememberUpdatedState {
         if (!done) { if (SystemClock.uptimeMillis() - undoneAt > 600) onOpen() }
         else if (settled()) { undoneAt = SystemClock.uptimeMillis(); onUndo() }
