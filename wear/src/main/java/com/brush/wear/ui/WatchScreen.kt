@@ -5,8 +5,8 @@
  * then what is close, both with the place and its distance. Crown or a swipe up
  * and down moves between tasks, a swipe to the right paints the task away, and
  * a swipe to the left or a tap on the count opens the full list. With nothing
- * waiting, the list is the face. A tap on a task with a list opens the things on
- * it (KAN-710).
+ * waiting, the list is the face. A tap on a task opens it: the things on its
+ * list, or what can be done with it (KAN-710).
  */
 
 package com.brush.wear.ui
@@ -139,13 +139,16 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
     val aside = remember { Animatable(0f) }
     // 1 is the ring of quick tasks, one more screen to the right.
     val ring = remember { Animatable(0f) }
-    // The things on one task, on a screen of their own. 1 is that screen.
+    // One task opened, on a screen of its own. 1 is that screen.
     val things = remember { Animatable(0f) }
     var inThings by remember { mutableStateOf(false) }
     // Kept while the screen leaves, so it doesn't empty on the way out.
     var thingsId by remember { mutableStateOf<String?>(null) }
     var paintedBefore by remember { mutableStateOf(emptySet<String>()) }
-    // Counts the lists opened, so each one starts at the top.
+    var hadList by remember { mutableStateOf(false) }
+    // "Delete this task?", over the opened task.
+    var asking by remember { mutableStateOf(false) }
+    // Counts the tasks opened, so each one starts at the top.
     var visits by remember { mutableIntStateOf(0) }
     val thingsInView by remember { derivedStateOf { things.value > 0f } }
     // Counts the rings opened, so each one starts from the beginning.
@@ -231,6 +234,8 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         faces.keptId = null
         thingsId = task.id
         paintedBefore = task.list.filter { it.painted }.mapTo(mutableSetOf()) { it.id }
+        hadList = task.list.isNotEmpty()
+        asking = false
         visits++
         inThings = true
         scope.launch { things.animateTo(1f, tween(240)) }
@@ -251,6 +256,16 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
             Leaving.KEPT -> faces.keptId = task.id
             Leaving.NOTHING -> Unit
         }
+    }
+
+    fun deleteTask() {
+        val id = thingsId ?: return
+        val next = faces.open.let { open -> afterLeaving(open, open.indexOfFirst { it.id == id }) }
+        asking = false
+        if (!MarkDoneClient.delete(context, id)) return
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        faces.currentId = next
+        closeThings()
     }
 
     fun takeBack() {
@@ -290,8 +305,10 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
     LaunchedEffect(openedAt) {
         // The app closed, or the wrist went down, with everything on a list painted: its task is done now.
         val finished = TaskRepository.finished()
+        // Nobody should raise the wrist to that question.
+        asking = false
         // Any other list open stays open each time the wrist comes up: there is still shopping to do.
-        if (!inThings || finished != null) {
+        if (!inThings || !hadList || finished != null) {
             showList = false
             picking = false
             inThings = false
@@ -319,12 +336,12 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         }
     }
 
-    // Brushed or deleted on the phone, or its list taken away, while it is open here.
+    // Brushed or deleted on the phone, or its list taken away or added, while it is open here.
     val thingsTask = tasks.value.find { it.id == thingsId }
-    val isGone = thingsTask == null || thingsTask.done || thingsTask.list.isEmpty()
+    val isGone = thingsTask == null || thingsTask.done || thingsTask.list.isNotEmpty() != hadList
     LaunchedEffect(inThings, isGone) { if (inThings && isGone) closeThings() }
 
-    BackHandler(enabled = inThings) { leaveThings() }
+    BackHandler(enabled = inThings) { if (asking) asking = false else leaveThings() }
     BackHandler(enabled = showList && !picking) { showList(false) }
     BackHandler(enabled = picking) { closeRing() }
 
@@ -363,7 +380,7 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
         ) {
             val unit = maxWidth.value
             val kept = faces.kept
-            // A task with a list says nothing about brushing: a tap opens the list.
+            // A task with a list says nothing about brushing.
             val showHint = hint && task.list.isEmpty()
             Box(
                 Modifier.fillMaxSize().graphicsLayer { translationX = -aside.value * size.width }
@@ -385,14 +402,10 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
                     unit = unit,
                     hint = showHint,
                     kept = kept,
-                    onNudge = {
-                        // Shows the way the paint goes, then leaves it to the user.
-                        scope.launch { paint.animateTo(0.16f, tween(220)); paint.animateTo(0f, tween(260)) }
-                    },
                     onBrush = ::brush,
                     onUndo = ::takeBack,
                     onList = { showList(true) },
-                    onThings = ::openThings,
+                    onOpen = ::openThings,
                 )
             }
         }
@@ -427,8 +440,8 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
             Modifier.fillMaxSize().then(
                 if (!inThings) Modifier
                 else Modifier.draggedFromEdge(
-                    onDrag = { scope.launch { things.snapTo((1f - it).coerceIn(0f, 1f)) } },
-                    onEnd = { far -> if (far) leaveThings() else scope.launch { things.animateTo(1f, tween(240)) } },
+                    onDrag = { if (!asking) scope.launch { things.snapTo((1f - it).coerceIn(0f, 1f)) } },
+                    onEnd = { far -> if (asking) { if (far) asking = false } else if (far) leaveThings() else scope.launch { things.animateTo(1f, tween(240)) } },
                 ),
             ),
         ) {
@@ -437,7 +450,14 @@ private fun Tasks(openedAt: Long, onLeave: () -> Unit) {
                     .background(Palette.bg).silentIf(!inThings),
             ) {
                 if (thingsTask != null) key(visits) {
-                    ThingList(thingsTask, active = inThings) { line, to -> MarkDoneClient.paint(context, thingsTask.id, line, to) }
+                    // Under the question it keeps its place.
+                    Box(Modifier.fillMaxSize().silentIf(asking)) {
+                        if (hadList) ThingList(thingsTask, active = inThings && !asking, onDelete = { asking = true }) { line, to ->
+                            MarkDoneClient.paint(context, thingsTask.id, line, to)
+                        } else TaskActions(thingsTask, active = inThings && !asking,
+                            onBrush = { closeThings(); brush() }, onDelete = { asking = true })
+                    }
+                    if (asking) DeleteQuestion(thingsTask, active = inThings, onDelete = ::deleteTask, onCancel = { asking = false })
                 }
             }
         }

@@ -1,7 +1,8 @@
 /**
  * ThingList.kt — the things on one task's list, for the shop (KAN-710). A tap or a
  * swipe to the right paints one, a tap takes the paint off, and nothing moves.
- * Nothing ends here: leaving decides (`leaving` in Faces.kt).
+ * Leaving decides what is done (`leaving` in Faces.kt). The things are written and
+ * deleted on the phone; the last row deletes the whole task.
  */
 
 package com.brush.wear.ui
@@ -58,7 +59,9 @@ private const val PAINT_SWIPE = 0.35f
 
 /** [onPaint] says whether it was saved: if not, the stroke goes back. */
 @Composable
-internal fun ThingList(task: WatchTask, active: Boolean, onPaint: (line: String, painted: Boolean) -> Boolean) {
+internal fun ThingList(
+    task: WatchTask, active: Boolean, onDelete: () -> Unit, onPaint: (line: String, painted: Boolean) -> Boolean,
+) {
     val state = rememberScalingLazyListState(initialCenterItemIndex = 0)
     // In shares of the 225 dp face the list was drawn for.
     val k = LocalConfiguration.current.screenWidthDp / 225f
@@ -79,6 +82,9 @@ internal fun ThingList(task: WatchTask, active: Boolean, onPaint: (line: String,
             }
             // By id, so a line that arrives from the phone moves nothing the user is looking at.
             items(task.list, key = { "line/${it.id}" }) { line -> Thing(line, k) { onPaint(line.id, it) } }
+            item(key = "delete") {
+                Box(Modifier.padding(top = 16.dp)) { DeleteButton(task, k, onDelete) }
+            }
         }
     }
 }

@@ -27,8 +27,13 @@
     <string name="kept_one_thing">I kept one thing for next time.</string>
     <string name="kept_things">I kept %1$s things for next time.</string>
     <string name="no_need">No need</string>
+    <!-- As the phone says it (taskFormScreen in copy.ts). -->
+    <string name="delete">Delete</string>
+    <string name="delete_question">Delete this task?</string>
+    <string name="cancel">Cancel</string>
     <!-- Read by the screen reader only. -->
-    <string name="open_things">%1$s. Open the list.</string>
+    <string name="open_task">%1$s. Open the task.</string>
+    <string name="delete_task">Delete task: %1$s</string>
     <string name="brush_task">Brush away: %1$s</string>
     <string name="unbrush_task">Undo: %1$s</string>
     <string name="open_list">%1$s. Open your list.</string>

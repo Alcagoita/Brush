@@ -16,6 +16,8 @@ class WearSyncModule(private val reactContext: ReactApplicationContext) :
         val changedUsers = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
         /** "uid/task" for each task with a line painted on the watch (KAN-710). */
         val paintedTasks = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+        /** "uid/task" for each task deleted on the watch, with the day it was for, or blank. */
+        val deletedTasks = java.util.concurrent.ConcurrentHashMap<String, String>()
     }
 
     @ReactMethod
@@ -27,6 +29,19 @@ class WearSyncModule(private val reactContext: ReactApplicationContext) :
     fun takeWatchPaints(uid: String, promise: Promise) {
         val tasks = paintedTasks.filter { it.startsWith("$uid/") && paintedTasks.remove(it) }
         promise.resolve(Arguments.fromList(tasks.map { it.removePrefix("$uid/") }))
+    }
+
+    @ReactMethod
+    fun takeWatchDeletes(uid: String, promise: Promise) {
+        val gone = Arguments.createArray()
+        for (key in deletedTasks.keys.filter { it.startsWith("$uid/") }) {
+            val date = deletedTasks.remove(key) ?: continue
+            gone.pushMap(Arguments.createMap().apply {
+                putString("id", key.removePrefix("$uid/"))
+                if (date.isNotEmpty()) putString("date", date)
+            })
+        }
+        promise.resolve(gone)
     }
 
     override fun getName() = "WearSyncModule"

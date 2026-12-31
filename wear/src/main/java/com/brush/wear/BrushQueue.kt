@@ -1,6 +1,7 @@
 package com.brush.wear
 
 import com.brush.sync.WatchBrush
+import com.brush.sync.WatchDelete
 import com.brush.sync.WatchNewTask
 import com.brush.sync.WatchPaint
 import org.json.JSONArray
@@ -8,8 +9,8 @@ import org.json.JSONObject
 import java.util.Calendar
 
 /**
- * What was done on this watch: brushes, brushes taken back, quick tasks, and things
- * painted on a list.
+ * What was done on this watch: brushes, brushes taken back, quick tasks, things
+ * painted on a list, and tasks deleted.
  * It is saved before the screen says so, and kept until the phone has it and
  * the phone's own list shows it.
  *
@@ -35,9 +36,11 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
     private data class Painted(val paint: WatchPaint, val phone: String, val acknowledgedAt: Long = 0L)
     /** A task whose list was painted to the end and not left yet: leaving is what marks it done. */
     private data class Finished(val uid: String, val id: String)
+    private data class Deleted(val delete: WatchDelete, val phone: String, val acknowledgedAt: Long = 0L)
     private data class State(
         val brushes: List<Entry>, val added: List<Added>,
         val paints: List<Painted> = emptyList(), val finished: Finished? = null,
+        val deleted: List<Deleted> = emptyList(),
     )
 
     private var state = JSONArray(saved ?: "[]").let { array ->
@@ -59,6 +62,10 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
                 Painted(paint, item.getString("phone"), item.optLong("ackAt"))
             },
             items.find { it.has("finished") }?.let { Finished(it.getString("uid"), it.getString("finished")) },
+            items.mapNotNull { item ->
+                val delete = WatchDelete.decode(item.optString("delete")) ?: return@mapNotNull null
+                Deleted(delete, item.getString("phone"), item.optLong("ackAt"))
+            },
         )
     }
 
@@ -71,6 +78,8 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
         next.added.forEach { json.put(JSONObject().put("new", it.task.encode()).put("phone", it.phone)
             .put("ackAt", it.acknowledgedAt)) }
         next.paints.forEach { json.put(JSONObject().put("paint", it.paint.encode()).put("phone", it.phone)
+            .put("ackAt", it.acknowledgedAt)) }
+        next.deleted.forEach { json.put(JSONObject().put("delete", it.delete.encode()).put("phone", it.phone)
             .put("ackAt", it.acknowledgedAt)) }
         next.finished?.let { json.put(JSONObject().put("finished", it.id).put("uid", it.uid)) }
         if (!save(json.toString())) return false
@@ -175,6 +184,40 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
     fun acknowledge(paint: WatchPaint, now: Long): Boolean =
         replace(state.copy(paints = state.paints.map { if (it.paint == paint) it.copy(acknowledgedAt = now) else it }))
 
+    /**
+     * Deletes a task, with whatever was done to it here. The phone never hears of a
+     * quick task it was not told about.
+     */
+    @Synchronized
+    fun delete(delete: WatchDelete, phone: String): Boolean {
+        fun isIt(uid: String, id: String) = uid == delete.uid && id == delete.id
+        val new = state.added.find { isIt(it.task.uid, it.task.id) }
+        val rest = state.copy(
+            paints = state.paints.filterNot { isIt(it.paint.uid, it.paint.task) },
+            finished = state.finished?.takeUnless { isIt(it.uid, it.id) },
+        )
+        return replace(
+            if (new != null && canTakeOff(new.task)) rest.copy(added = rest.added - new,
+                brushes = rest.brushes.filterNot { isIt(it.brush.uid, it.brush.id) })
+            else rest.copy(deleted = rest.deleted.filterNot { it.delete == delete } + Deleted(delete, phone)),
+        )
+    }
+
+    @Synchronized
+    fun waitingDeletes() = state.deleted.filter { it.acknowledgedAt == 0L }.map { it.delete }
+
+    @Synchronized
+    fun phoneFor(delete: WatchDelete) = state.deleted.find { it.delete == delete && it.acknowledgedAt == 0L }?.phone
+
+    /** Told in order: the phone must have the task, and any brush taken back, before it can be deleted there. */
+    @Synchronized
+    fun isTooEarly(delete: WatchDelete) = isWaitingTask(delete.uid, delete.id) ||
+        waiting().any { it.uid == delete.uid && it.id == delete.id }
+
+    @Synchronized
+    fun acknowledge(delete: WatchDelete, now: Long): Boolean =
+        replace(state.copy(deleted = state.deleted.map { if (it.delete == delete) it.copy(acknowledgedAt = now) else it }))
+
     /** The task whose list the app closed on with everything painted. */
     @Synchronized
     fun finished(uid: String) = state.finished?.takeIf { it.uid == uid }?.id
@@ -210,6 +253,10 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
                 it.acknowledgedAt == 0L || (it.paint.uid == uid && !isOld(it.acknowledgedAt)
                     && (lines[it.paint.task]?.get(it.paint.line) ?: 0L) < it.paint.at)
             },
+            // An older list still has it.
+            deleted = state.deleted.filter {
+                it.acknowledgedAt == 0L || (it.delete.uid == uid && !isOld(it.acknowledgedAt))
+            },
         ))
     }
 
@@ -226,7 +273,8 @@ class BrushQueue(saved: String?, private val save: (String) -> Boolean) {
         val added = state.added.filter { it.task.uid == uid && it.task.id !in ids && it.task.id !in brushes }
             .map { WatchTask(uid, it.phone, it.task.id, it.task.title, false, it.task.poi, it.task.poi) }
         val paints = state.paints.map { it.paint }.filter { it.uid == uid }.groupBy { it.task }
-        return (listed + kept + added).map { row -> paints[row.id]?.let { row.copy(list = row.list.with(it)) } ?: row }
+        val deleted = state.deleted.filter { it.delete.uid == uid }.mapTo(mutableSetOf()) { it.delete.id }
+        return (listed + kept + added).filterNot { it.id in deleted }.map { row -> paints[row.id]?.let { row.copy(list = row.list.with(it)) } ?: row }
     }
 
     /** The newest change to a line wins, here or on the phone. */

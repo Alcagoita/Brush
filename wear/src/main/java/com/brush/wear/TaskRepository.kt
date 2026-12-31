@@ -1,6 +1,7 @@
 package com.brush.wear
 
 import com.brush.sync.WatchBrush
+import com.brush.sync.WatchDelete
 import com.brush.sync.WatchNewTask
 import com.brush.sync.WatchPaint
 import com.google.android.gms.wearable.DataMapItem
@@ -123,6 +124,22 @@ object TaskRepository {
     @Synchronized
     fun acknowledge(paint: WatchPaint, now: Long = System.currentTimeMillis()): Boolean {
         if (queue?.acknowledge(paint, now) != true) return false
+        show(now)
+        return true
+    }
+
+    /** Deletes a waiting task. False when it could not be saved: then it stays. */
+    @Synchronized
+    fun delete(taskId: String): Boolean {
+        val task = tasks.value.find { it.id == taskId && !it.done && it.uid.isNotBlank() && it.phone.isNotBlank() } ?: return false
+        if (queue?.delete(WatchDelete(task.uid, taskId), task.phone) != true) return false
+        show()
+        return true
+    }
+
+    @Synchronized
+    fun acknowledge(delete: WatchDelete, now: Long = System.currentTimeMillis()): Boolean {
+        if (queue?.acknowledge(delete, now) != true) return false
         show(now)
         return true
     }

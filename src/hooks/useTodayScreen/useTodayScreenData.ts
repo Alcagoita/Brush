@@ -39,6 +39,7 @@ import { useOwnPhotoStore } from '../../store/ownPhotoStore';
 import { setHomeLocation } from '../../services/home';
 import { updateNotifNearbyEnabled, updateProximityPoiPreferences, setActiveTrips, setMallSnapshot as setProximityMallSnapshot } from '../../services/proximity';
 import { brushing, onBrushedFromNotification, onTaskListChanged } from '../../services/brushSignal';
+import { deletedOnWatch } from '../../services/watchDelete';
 import { onWatchChange } from '../../services/wearSync';
 import type { Category, FriendRequest, MallSnapshot, Task, Trip } from '../../types';
 import { todayISO } from '../../utils/date';
@@ -488,7 +489,9 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     setTasks(prev => (task ? prev.map(t => (t.id === taskId ? task : t)) : prev.filter(t => t.id !== taskId)));
   }), [refresh]);
 
-  useEffect(() => onWatchChange(uid, () => loadData(true), taskId => readPaintedTask(uid!, taskId)), [uid, loadData]);
+  useEffect(() => onWatchChange(
+    uid, () => loadData(true), taskId => readPaintedTask(uid!, taskId), task => deletedOnWatch(uid!, task),
+  ), [uid, loadData]);
 
   return {
     tasks,

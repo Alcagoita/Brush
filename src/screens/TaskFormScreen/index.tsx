@@ -1637,7 +1637,7 @@ export default function TaskFormScreen() {
             accessibilityRole="button"
             accessibilityLabel={COPY.taskFormScreen.deleteTaskA11y}>
             <Text style={[styles.deleteBtnLabel, { color: palette.danger }]}>
-              {deleting ? 'Deleting…' : 'Delete task'}
+              {COPY.taskFormScreen.deleteTaskA11y}
             </Text>
           </Pressable>
         )}

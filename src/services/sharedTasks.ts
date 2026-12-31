@@ -37,6 +37,12 @@ export function onSharedTaskRead(listener: Listener): () => void {
 /** One painted on the watch is on this phone already, with or without internet (KAN-710). */
 export const readPaintedTask = (uid: string, taskId: string) => readSharedTask(uid, taskId, getSavedTask);
 
+/** One deleted on the watch: the screens that show it let it go. */
+export function tellTaskGone(taskId: string): void {
+  if (listeners.size === 0) { tellListsChanged(); return; }
+  listeners.forEach(listener => listener(taskId, null));
+}
+
 /** Reads that one task again, and tells the screens that show it. */
 export async function readSharedTask(uid: string, taskId: string, read = getTaskFromServer): Promise<void> {
   // Before Today is there: it reads everything when it opens.

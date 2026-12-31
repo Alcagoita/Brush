@@ -12,6 +12,8 @@ import type { WatchTask } from '../../src/services/watchTasks';
 
 const mockTake = jest.fn();
 const mockPaints = jest.fn((_uid: string) => Promise.resolve([] as string[]));
+const mockDeletes = jest.fn((_uid: string) => Promise.resolve([] as { id: string; date?: string }[]));
+const onDeleted = jest.fn();
 const readTask = jest.fn((_taskId: string) => Promise.resolve());
 const mockEvent = jest.fn();
 const mockState = jest.fn();
@@ -19,7 +21,8 @@ const mockSyncTasks = jest.fn();
 
 jest.mock('../../src/native/WearSyncModule', () => ({
   __esModule: true,
-  default: { takeWatchChange: (uid: string) => mockTake(uid), takeWatchPaints: (uid: string) => mockPaints(uid), syncTasks: (...args: unknown[]) => mockSyncTasks(...args) },
+  default: { takeWatchChange: (uid: string) => mockTake(uid), takeWatchPaints: (uid: string) => mockPaints(uid),
+    takeWatchDeletes: (uid: string) => mockDeletes(uid), syncTasks: (...args: unknown[]) => mockSyncTasks(...args) },
 }));
 
 jest.mock('@react-native-firebase/firestore', () => () => ({}));
@@ -140,7 +143,7 @@ it('refreshes Today for saved, live and background brushes only for this account
   mockState.mockReturnValue({ remove });
   mockEvent.mockReturnValue({ remove });
   mockTake.mockResolvedValue(true);
-  const stop = onWatchChange('one', refresh, readTask);
+  const stop = onWatchChange('one', refresh, readTask, onDeleted);
   await Promise.resolve();
   expect(refresh).toHaveBeenCalledTimes(1);
   const event = mockEvent.mock.calls[0][1];
@@ -172,14 +175,14 @@ it('retries a failed task read only for its owner until a reload succeeds', asyn
   mockEvent.mockReturnValue({ remove });
   mockTake.mockResolvedValueOnce(true).mockResolvedValue(false);
   const settle = () => new Promise(resolve => setImmediate(resolve));
-  const stop = onWatchChange('retry', refresh, readTask);
+  const stop = onWatchChange('retry', refresh, readTask, onDeleted);
   await settle();
   stop?.();
-  const other = onWatchChange('other', refresh, readTask);
+  const other = onWatchChange('other', refresh, readTask, onDeleted);
   await settle();
   expect(refresh).toHaveBeenCalledTimes(1);
   other?.();
-  const again = onWatchChange('retry', refresh, readTask);
+  const again = onWatchChange('retry', refresh, readTask, onDeleted);
   await settle();
   expect(refresh).toHaveBeenCalledTimes(2);
   const activate = mockState.mock.calls[mockState.mock.calls.length - 1][1];
@@ -200,13 +203,28 @@ it('a line painted on the watch reads only its task again, and Today is not relo
   readTask.mockClear();
   const settle = () => new Promise(resolve => setImmediate(resolve));
   mockPaints.mockResolvedValueOnce(['t1', 't2']);
-  const stop = onWatchChange('painter', refresh, readTask);
+  const stop = onWatchChange('painter', refresh, readTask, onDeleted);
   await settle();
   expect(readTask.mock.calls.map(([id]) => id)).toEqual(['t1', 't2']);
   mockPaints.mockResolvedValueOnce(['t1']);
   mockEvent.mock.calls[0][1]('painter');
   await settle();
   expect(readTask).toHaveBeenCalledTimes(3);
+  expect(refresh).not.toHaveBeenCalled();
+  stop?.();
+});
+
+it('a task deleted on the watch is told once, and Today is not reloaded (KAN-710)', async () => {
+  const refresh = jest.fn().mockResolvedValue(true);
+  mockState.mockReset().mockReturnValue({ remove: jest.fn() });
+  mockEvent.mockReset().mockReturnValue({ remove: jest.fn() });
+  mockTake.mockReset().mockResolvedValue(false);
+  mockDeletes.mockResolvedValueOnce([{ id: 't1', date: '2027-01-02' }, { id: 't2' }]);
+  const stop = onWatchChange('deleter', refresh, readTask, onDeleted);
+  await new Promise(resolve => setImmediate(resolve));
+  mockEvent.mock.calls[0][1]('deleter');
+  await new Promise(resolve => setImmediate(resolve));
+  expect(onDeleted.mock.calls.map(([task]) => task)).toEqual([{ id: 't1', date: '2027-01-02' }, { id: 't2' }]);
   expect(refresh).not.toHaveBeenCalled();
   stop?.();
 });

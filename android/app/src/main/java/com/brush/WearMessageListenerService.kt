@@ -1,6 +1,7 @@
 package com.brush
 
 import com.brush.sync.WatchBrush
+import com.brush.sync.WatchDelete
 import com.brush.sync.WatchNewTask
 import com.brush.sync.WatchPaint
 import com.google.android.gms.tasks.Task
@@ -28,7 +29,10 @@ class WearMessageListenerService : WearableListenerService() {
                 ?.let { if (it.belongsTo(uid)) answer(it.uid, add(it)) else notNow() }
             // Let go with its task's brush, when the account is no longer the same.
             WatchPaint.PATH -> WatchPaint.decode(json)?.takeIf { it.belongsTo(uid) }
-                ?.let { answer(it.uid, paint(it), WearSyncModule.paintedTasks, "${it.uid}/${it.task}") }
+                ?.let { answer(it.uid, paint(it)) { WearSyncModule.paintedTasks.add("${it.uid}/${it.task}") } }
+            WatchDelete.PATH -> WatchDelete.decode(json)
+                // What the app has to know is kept by delete() itself.
+                ?.let { if (it.belongsTo(uid)) answer(it.uid, delete(it)) {} else notNow() }
             else -> null
         // Nothing this phone could ever save: the watch can let it go.
         } ?: Tasks.forResult(WatchBrush.ACK.toByteArray())
@@ -39,10 +43,10 @@ class WearMessageListenerService : WearableListenerService() {
 
     /** Tells the watch it is saved, and the app that the list changed. A failure here keeps it on the watch. */
     private fun answer(
-        uid: String, saved: Task<Boolean>, news: MutableSet<String> = WearSyncModule.changedUsers, what: String = uid,
+        uid: String, saved: Task<Boolean>, note: () -> Unit = { WearSyncModule.changedUsers.add(uid) },
     ): Task<ByteArray> = saved.onSuccessTask { changed ->
         if (changed) {
-            news.add(what)
+            note()
             (application as MainApplication).reactHost.currentReactContext
                 ?.emitDeviceEvent("BrushWatchChanged", uid)
         }
@@ -81,6 +85,18 @@ class WearMessageListenerService : WearableListenerService() {
                 FieldPath.of("list", paint.line, "paintedAt"), paint.at)
             // Read after the write, so it is on the phone before the watch is told.
             ref.get(Source.CACHE).onSuccessTask { Tasks.forResult(true) }
+        }
+    }
+
+    /** As when it is deleted on the phone: with or without internet, and nobody waits for the server. */
+    private fun delete(delete: WatchDelete): Task<Boolean> {
+        val ref = userOf(delete.uid).collection("tasks").document(delete.id)
+        return ref.get().onSuccessTask { found ->
+            if (!delete.shouldDelete(found.data)) return@onSuccessTask Tasks.forResult(false)
+            WearSyncModule.deletedTasks["${delete.uid}/${delete.id}"] = found.getString("scheduledDate").orEmpty()
+            ref.delete()
+            // Answered after the delete is on the phone. A task that is gone can also be a failed read.
+            ref.get(Source.CACHE).continueWith { true }
         }
     }
 

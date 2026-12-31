@@ -25,7 +25,11 @@
     <string name="kept_one_thing">Guardei uma coisa para a próxima.</string>
     <string name="kept_things">Guardei %1$s coisas para a próxima.</string>
     <string name="no_need">Não é preciso</string>
-    <string name="open_things">%1$s. Abrir a lista.</string>
+    <string name="delete">Eliminar</string>
+    <string name="delete_question">Eliminar esta tarefa?</string>
+    <string name="cancel">Cancelar</string>
+    <string name="open_task">%1$s. Abrir a tarefa.</string>
+    <string name="delete_task">Eliminar tarefa: %1$s</string>
     <string name="brush_task">Dar a pincelada: %1$s</string>
     <string name="unbrush_task">Desfazer a pincelada: %1$s</string>
     <string name="open_list">%1$s. Abrir a tua lista.</string>

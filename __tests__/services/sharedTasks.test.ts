@@ -14,7 +14,7 @@ jest.mock('../../src/services/crashlytics', () => ({ reportHandledError: (...a: 
 import { COPY } from '../../src/constants/copy';
 import { NeedsConnectionError } from '../../src/services/connection';
 import {
-  changeSharedList, isShared, listChangeBetween, onSharedTaskRead, readPaintedTask, readSharedTask, sharedListProblem, TaskGoneError,
+  changeSharedList, isShared, listChangeBetween, onSharedTaskRead, readPaintedTask, readSharedTask, sharedListProblem, TaskGoneError, tellTaskGone,
 } from '../../src/services/sharedTasks';
 import { __resetTasksDirtyForTests, consumeTasksDirty, onListsChanged } from '../../src/services/taskMutationSignal';
 
@@ -90,6 +90,20 @@ it('one painted on the watch is read from this phone, so it needs no internet (K
   stop();
   expect(heard).toHaveBeenCalledWith('t', { id: 't', title: 'Shop', done: false });
   expect(mockRead).not.toHaveBeenCalled();
+});
+
+it('one deleted on the watch leaves the screens without a read (KAN-710)', () => {
+  const reload = jest.fn();
+  tellTaskGone('t');
+  onListsChanged(reload)();
+  expect(reload).toHaveBeenCalledTimes(1);
+  const heard = jest.fn();
+  const stop = onSharedTaskRead(heard);
+  tellTaskGone('t');
+  stop();
+  expect(heard).toHaveBeenCalledWith('t', null);
+  expect(mockRead).not.toHaveBeenCalled();
+  expect(mockSaved).not.toHaveBeenCalled();
 });
 
 it('a read that fails is made up the next time Today is on screen', async () => {

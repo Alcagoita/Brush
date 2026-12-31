@@ -34,7 +34,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
@@ -56,7 +55,6 @@ import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringArrayResource
@@ -87,7 +85,6 @@ import androidx.wear.compose.material.PositionIndicator
 import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.Text
 import androidx.wear.compose.material.TimeTextDefaults
-import com.brush.wear.MarkDoneClient
 import com.brush.wear.R
 import com.brush.wear.WatchLine
 import com.brush.wear.WatchPlace
@@ -106,33 +103,25 @@ internal const val PLUS = "M12 4v16M4 12h16"
 internal fun BoxScope.TaskFace(
     task: WatchTask, count: Int, index: Int, near: Boolean, close: Boolean, away: Boolean, done: Boolean,
     hint: Boolean, kept: List<WatchLine>, paint: () -> Float, slide: () -> Float, layout: Layout, unit: Float,
-    onNudge: () -> Unit, onBrush: () -> Unit, onUndo: () -> Unit, onList: () -> Unit, onThings: () -> Unit,
+    onBrush: () -> Unit, onUndo: () -> Unit, onList: () -> Unit, onOpen: () -> Unit,
 ) {
     val k = unit / layout.width
     fun Float.u() = (this * k).dp
     fun Float.t() = this * k
     var spot by remember(task.id, task.places) { mutableIntStateOf(0) }
     val place = task.places.getOrNull(spot)?.takeIf { close }
-    // A touch on a task with a list opens it. On any other it offers the brush, for
-    // whoever can't swipe. Two touches, so never by accident.
-    var offered by remember(task.id, done) { mutableStateOf(false) }
-    val offerMs = MarkDoneClient.offerMs(LocalContext.current)
-    LaunchedEffect(offered) { if (offered) { delay(offerMs); offered = false } }
     val brushLabel = stringResource(R.string.brush_task, task.title)
     val unbrushLabel = stringResource(R.string.unbrush_task, task.title)
-    val openLabel = stringResource(R.string.open_things, task.title)
-    // A second tap meant for "Brush away" must not land on what takes its place.
+    val openLabel = stringResource(R.string.open_task, task.title)
+    // A tap meant for what was here before must not land on what takes its place.
     val paintedAt = remember(task.id, done) { SystemClock.uptimeMillis() }
     fun settled() = !done || SystemClock.uptimeMillis() - paintedAt > 600
-    // Nor may one meant for the undo open the list.
+    // Nor may one meant for the undo open the task.
     var undoneAt by remember(task.id) { mutableLongStateOf(0L) }
     val hasList = task.list.isNotEmpty()
     val tap by rememberUpdatedState {
-        when {
-            done -> if (settled()) { undoneAt = SystemClock.uptimeMillis(); onUndo() }
-            hasList -> if (SystemClock.uptimeMillis() - undoneAt > 600) onThings()
-            else -> { offered = true; onNudge() }
-        }
+        if (!done) { if (SystemClock.uptimeMillis() - undoneAt > 600) onOpen() }
+        else if (settled()) { undoneAt = SystemClock.uptimeMillis(); onUndo() }
     }
 
     Canvas(Modifier.fillMaxSize()) {
@@ -158,7 +147,7 @@ internal fun BoxScope.TaskFace(
         },
     ) {
         // Anywhere on the task that isn't a button of its own.
-        if (hasList && !done) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { tap() } })
+        if (!done) Box(Modifier.fillMaxSize().pointerInput(Unit) { detectTapGestures { tap() } })
         if (away && (done || index == 0)) {
             Slot(layout.noticeY.u(), layout.noticeW.u(), layout.noticeH.u()) {
                 Text(
@@ -176,12 +165,11 @@ internal fun BoxScope.TaskFace(
         Slot(
             layout.titleY.u(), layout.titleW.u(), layout.titleH.u(),
             Modifier.pointerInput(Unit) { detectTapGestures { tap() } }.clearAndSetSemantics {
-                contentDescription = if (done) unbrushLabel else if (hasList) openLabel else brushLabel
+                contentDescription = if (done) unbrushLabel else openLabel
                 role = Role.Button
-                // Whoever hears the button's name has already been asked.
-                onClick { if (done) onUndo() else if (hasList) onThings() else onBrush(); true }
+                onClick { if (done) onUndo() else onOpen(); true }
                 // The swipe, for whoever can't make it. Offered by the screen reader only.
-                if (hasList && !done) customActions = listOf(CustomAccessibilityAction(brushLabel) { onBrush(); true })
+                if (!done) customActions = listOf(CustomAccessibilityAction(brushLabel) { onBrush(); true })
             },
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -208,7 +196,7 @@ internal fun BoxScope.TaskFace(
             }
         } else if (place != null) {
             PlaceName(
-                place, near, more = task.places.size > 1, title = task.title, size = layout.subSize.t(),
+                place, near, spot = spot, spots = task.places.size, title = task.title, size = layout.subSize.t(),
                 hidden = { paint() > 0.2f },
                 modifier = Modifier.align(Alignment.TopCenter).offset(y = layout.subY.u())
                     .size(layout.subW.u(), ((if (hint) layout.hintY else layout.waitingY) - layout.subY).u()),
@@ -220,9 +208,6 @@ internal fun BoxScope.TaskFace(
         when {
             // Everything is brushed: the list with the painted ones comes by itself.
             count == 0 -> Unit
-            offered && !done -> Action(stringResource(R.string.brush), brushLabel,
-                layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
-                words(layout.waitingSize.t(), FontWeight.SemiBold, Palette.paint), onClick = onBrush)
             kept.isNotEmpty() -> stringResource(R.string.no_need).let { Action(it, it,
                 layout.waitingY.u(), layout.waitingW.u(), (layout.width - layout.waitingY).u(),
                 words(layout.waitingSize.t(), FontWeight.SemiBold, Palette.paint), onClick = onBrush) }
@@ -298,9 +283,10 @@ private fun Title(title: String, size: Float, height: Float) {
  */
 @Composable
 private fun PlaceName(
-    place: WatchPlace, near: Boolean, more: Boolean, title: String, size: Float, lines: Int, hidden: () -> Boolean,
+    place: WatchPlace, near: Boolean, spot: Int, spots: Int, title: String, size: Float, lines: Int, hidden: () -> Boolean,
     modifier: Modifier, onAnother: () -> Unit,
 ) {
+    val more = spots > 1
     val color = if (near) Palette.nearText else Palette.quiet
     val another = stringResource(R.string.another_place, "${place.name}, ${place.distance}", title)
     val tap = if (!more) Modifier else Modifier
@@ -315,8 +301,11 @@ private fun PlaceName(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(place.distance, maxLines = 1, style = words(size, FontWeight.SemiBold, color, 1.18f, tabular = true))
             if (more) {
-                Spacer(Modifier.width(4.dp))
-                LineIcon(CHEVRON, color, 13.dp, 1.8f)
+                Spacer(Modifier.width(7.dp))
+                // One for each place. The arrow is for a list.
+                Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    repeat(spots) { Box(Modifier.size(4.dp).clip(CircleShape).background(color.copy(alpha = if (it == spot) 1f else 0.35f))) }
+                }
             }
         }
     }

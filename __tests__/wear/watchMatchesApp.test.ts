@@ -36,7 +36,7 @@ it('uses only colours from the app', () => {
   const watch = [...read('java/com/brush/wear/ui/BrushWearTheme.kt').matchAll(/Color\(0xFF(\w{6})\)/g)].map(m => `#${m[1]}`);
   expect(watch.length).toBeGreaterThan(5);
   expect(watch.filter(color => !app.includes(color))).toEqual([]);
-  for (const file of ['TaskFace.kt', 'WatchScreen.kt', 'QuickTask.kt', 'ThingList.kt']) {
+  for (const file of ['TaskFace.kt', 'WatchScreen.kt', 'QuickTask.kt', 'ThingList.kt', 'TaskSheet.kt']) {
     expect(read(`java/com/brush/wear/ui/${file}`)).not.toMatch(/Color\(0x/);
   }
 });
@@ -68,7 +68,7 @@ describe('texts', () => {
     expect(words(pt)).not.toMatch(/\b(atrasado|expirado|prazo|editar|gerir|arquivar|faltam|brush away|falhado)\b/i);
   });
 
-  it('say what was kept as the app does', () => {
+  it('say what was kept, and ask before deleting, as the app does', () => {
     const say = (xml: string, name: string, ...given: string[]) =>
       given.reduce((said, word, i) => said.replace(`%${i + 1}$s`, word), xml.match(new RegExp(`name="${name}">([^<]+)<`))![1]);
     for (const [xml, language] of [[en, 'en'], [pt, 'pt-PT']] as const) {
@@ -76,6 +76,10 @@ describe('texts', () => {
       expect(say(xml, 'kept_one', 'rice')).toBe(COPY.taskList.kept(['rice'], 0));
       expect(say(xml, 'kept_two', 'rice', 'tomatoes')).toBe(COPY.taskList.kept(['rice', 'tomatoes'], 0));
       expect(say(xml, 'no_need')).toBe(COPY.taskList.noNeed);
+      expect(say(xml, 'delete')).toBe(COPY.taskFormScreen.delete);
+      expect(say(xml, 'delete_question')).toBe(COPY.taskFormScreen.deleteConfirmTitle);
+      expect(say(xml, 'cancel')).toBe(COPY.taskFormScreen.cancel);
+      expect(say(xml, 'delete_task', 'x')).toBe(`${COPY.taskFormScreen.deleteTaskA11y}: x`);
     }
     setCopyLanguage('en');
   });
