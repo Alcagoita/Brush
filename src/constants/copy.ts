@@ -3354,7 +3354,7 @@ const ptPT: typeof en = {
     kept: (named: string[], more: number) =>
       `Guardei para a próxima: ${listed(more > 0 ? [...named, `mais ${countWord(more, 'pt-PT').toLowerCase()} ${more === 1 ? 'coisa' : 'coisas'}`] : named, 'e')}.`,
     noNeed: 'Não é preciso',
-    needsConnection: 'Preciso de ligação para alterar uma lista partilhada.',
+    needsConnection: 'Para alterar uma lista partilhada, é preciso internet.',
   },
 
   tripThings: {
