@@ -1256,6 +1256,30 @@ describe('TaskFormScreen — save (edit)', () => {
     expect(Object.values(after).map((l: any) => l.text)).toEqual(['Milk', 'Eggs', 'Salt']);
   });
 
+  it.each(['constructor', '__proto__'])('a place typed as "%s" is a place with no list', typed => {
+    setRouteParams({ uid: 'user-123' });
+    render(<TaskFormScreen />);
+    const place = screen.getByPlaceholderText('A café, a pharmacy, a gym…');
+    fireEvent.changeText(place, typed);
+    expect(place.props.value).toBe(typed);
+    expect(screen.queryByTestId('task-form-list')).toBeNull();
+  });
+
+  it('the list takes no changes while the form is saving', async () => {
+    let reminded!: () => void;
+    mockScheduleTaskReminder.mockReturnValueOnce(new Promise<void>(resolve => { reminded = resolve; }));
+    mockUpdateTask.mockClear().mockResolvedValueOnce(undefined);
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'supermarket', list: LIST, scheduledDate: '2099-01-02', time: '10:00' }) });
+    render(<TaskFormScreen />);
+    expect(screen.getByTestId('task-form-list-field').props.editable).toBe(true);
+    await save();
+    expect(screen.getByTestId('task-form-list-field').props.editable).toBe(false);
+    expect(screen.getByTestId('task-form-line-b').props.editable).toBe(false);
+    fireEvent.press(screen.getByLabelText('Remove: Eggs'));
+    expect(screen.getByTestId('task-form-line-b')).toBeTruthy();
+    await act(async () => { reminded(); });
+  });
+
   it('a line with no words left, painted after another phone took it out, never stops a save', async () => {
     mockEditListLines.mockClear();
     mockUpdateTask.mockClear().mockResolvedValueOnce(undefined);

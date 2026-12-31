@@ -57,10 +57,13 @@ export async function brushTask(
     putBack();
     if (done) { hideMoment(taskId); }
   };
-  brushing.add(taskId);
+  brushing.set(taskId, (brushing.get(taskId) ?? 0) + 1);
   const write = await setTaskDone(uid, taskId, done, done ? completedPlace : undefined, completedTripId, facts)
     .catch(err => { notHeld(); throw err; })
-    .finally(() => brushing.delete(taskId));
+    .finally(() => {
+      const left = (brushing.get(taskId) ?? 1) - 1;
+      if (left > 0) { brushing.set(taskId, left); } else { brushing.delete(taskId); }
+    });
   write.synced.catch(notHeld);
 
   // Brushing cancels a pending time reminder (KAN-280). Best-effort.

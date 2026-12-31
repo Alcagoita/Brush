@@ -150,6 +150,7 @@ describe('painting a line, as a to-do on Today', () => {
     lay();
     swipe(200);
     expect(mockPaint.mock.calls).toEqual([['u', 't', 'a', true]]);
+    expect(screen.getByLabelText('Milk').props.accessibilityState).toMatchObject({ checked: true });
   });
 
   it('let go too early, nothing is painted', async () => {

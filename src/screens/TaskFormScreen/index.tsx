@@ -123,9 +123,9 @@ export default function TaskFormScreen() {
   const [notes,    setNotes]    = useState(existingTask?.description ?? '');
   // The list inside the task and the words still in its field, one for each place
   // chosen here: another type starts empty, and going back brings the first one back (KAN-706).
-  const [lists, setLists] = useState<Record<string, WrittenList>>(() => ({
-    [listPlace(existingTask?.poi ?? initialPoi)]: { list: existingTask ? withWords(existingTask.list) : newLines(initialList ?? []), thing: '' },
-  }));
+  const [lists, setLists] = useState<ReadonlyMap<string, WrittenList>>(() => new Map([
+    [listPlace(existingTask?.poi ?? initialPoi), { list: existingTask ? withWords(existingTask.list) : newLines(initialList ?? []), thing: '' }],
+  ]));
   // Rotating title placeholder freezes permanently once the user taps the field (KAN-149).
   const [titleFocused, setTitleFocused] = useState(false);
 
@@ -500,11 +500,11 @@ export default function TaskFormScreen() {
   // poi is required: quick-pick key → customPoiType (from suggestion) → raw query text
   const effectivePoi: string | null = poiKey ?? customPoiType ?? (query.trim() || null);
   const place = listPlace(effectivePoi);
-  const { list, thing } = lists[place] ?? NO_LIST;
+  const { list, thing } = lists.get(place) ?? NO_LIST;
   const changeList = useCallback((change: (now: WrittenList) => Partial<WrittenList>) => {
     setLists(all => {
-      const now = all[place] ?? NO_LIST;
-      return { ...all, [place]: { ...now, ...change(now) } };
+      const now = all.get(place) ?? NO_LIST;
+      return new Map(all).set(place, { ...now, ...change(now) });
     });
   }, [place]);
   // KAN-580 review: typed text alone is saved only when it names a type of
@@ -1328,6 +1328,7 @@ export default function TaskFormScreen() {
               onWords={words => changeList(() => ({ thing: words }))}
               onFocusAt={handleListFocus}
               onBlur={handleListBlur}
+              editable={!submitting}
             />
           </View>
         )}

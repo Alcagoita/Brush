@@ -255,7 +255,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       // The rows as last shown: one that differs later was changed by the user.
       let shown = byId(latestTasksRef.current);
       // Brushed on leaving a list, right as Today comes back: maybe not on the phone yet.
-      const unsaved = new Set(brushing);
+      const unsaved = new Set(brushing.keys());
       const applyServerTasks = (server: Task[]) => {
         serverAnswered = true;
         setTasks(prev => keepLocalChanges(server, prev, shown, unsaved));

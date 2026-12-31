@@ -277,6 +277,7 @@ describe('useTodayScreen — the list inside a task (KAN-706)', () => {
     expect(mockFinishPainted).not.toHaveBeenCalled();
     await act(async () => { answer([]); });
     expect(result.current.tasks).toEqual([]);
+    expect(mockFinishPainted.mock.calls).toEqual([[UID]]);
     await act(async () => { await result.current.refresh(); });
     expect(mockFinishPainted.mock.calls).toEqual([[UID]]);
   });

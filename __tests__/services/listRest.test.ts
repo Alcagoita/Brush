@@ -54,7 +54,7 @@ jest.mock('../../src/services/strokeFacts', () => ({ noteStroke: () => ({ facts:
 jest.mock('../../src/services/moments', () => ({ hideMoment: () => {} }));
 
 import { brushTask } from '../../src/services/brushTask';
-import { onBrushAsked } from '../../src/services/brushSignal';
+import { brushing, onBrushAsked } from '../../src/services/brushSignal';
 import { editListLines, setLinePainted } from '../../src/services/firestore/taskLists';
 import { finishPaintedList, leaveList, listChanged } from '../../src/services/leaveList';
 import { useToastStore } from '../../src/store/toastStore';
@@ -82,6 +82,14 @@ it.each([
   await brushTask('u', 't', false);
   expect(mockDocs.get(at('t'))).toMatchObject({ done: false, list: before });
   expect(tasks()).toEqual([at('t')]);
+});
+
+it('a brush and its undo at once: still being saved until both are on the phone', async () => {
+  write('Milk');
+  const both = [brushTask('u', 't', true), brushTask('u', 't', false)];
+  expect(brushing.get('t')).toBe(2);
+  await Promise.all(both);
+  expect(brushing.has('t')).toBe(false);
 });
 
 it('paints one line by its own path, so another phone\'s change stays', async () => {
@@ -209,6 +217,18 @@ describe('leaving the list screen', () => {
     expect(brush).toHaveBeenCalledTimes(2);
   });
 
+  it('the phone could not read the task: tried again at the next opening', async () => {
+    write('✓Milk');
+    listChanged('u', { ...task(), list: { l0: { text: 'Milk', at: 0 } } }, task());
+    const saved = mockDocs.get(at('t'))!;
+    mockDocs.delete(at('t')); // the read throws
+    await finishPaintedList('u');
+    expect(brush).not.toHaveBeenCalled();
+    mockDocs.set(at('t'), saved);
+    await finishPaintedList('u');
+    expect(mockDocs.get(at('t'))!.done).toBe(true);
+  });
+
   it('a reminder set on the form with everything still painted is cancelled again', () => {
     write('✓Milk');
     listChanged('u', task(), { ...task(), scheduledDate: '2027-01-02', time: '10:00' });
@@ -243,4 +263,12 @@ it('the form writes only what it changed, so paint from another phone stays', ()
   setLinePainted('u', 't', 'l1', true);
   editListLines('u', 't', before, { l0: before.l0, l1: { ...before.l1, text: 'Brown eggs' }, n: { text: 'Salt', at: 9 } });
   expect(texts(mockDocs.get(at('t')))).toEqual(['Milk', '✓Brown eggs', 'Salt']);
+});
+
+it('a line corrected here and taken out on another phone comes back in its place', () => {
+  write('Milk', 'Eggs');
+  const before = structuredClone(mockDocs.get(at('t'))!.list);
+  mockSet(at('t'), { 'list.l1': mockGone });
+  editListLines('u', 't', before, { ...before, l1: { ...before.l1, text: 'Brown eggs' } });
+  expect(mockDocs.get(at('t'))!.list.l1).toEqual({ text: 'Brown eggs', at: 1 });
 });

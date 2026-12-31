@@ -267,11 +267,11 @@ async function shared() {
     await db().doc('users/ana/tasks/t1').update({ list: { a: line('Rye', 1, true), b: line('Rolls', 2), c: line('Cake', 3, false) } });
     await friends.sendTask(db(), 'ana', { uid: 'bob', taskId: 't1' });
     expect(JSON.stringify(await read('users/bob/requests/' + (await ids('users/bob/requests'))[0]))).not.toContain('Rolls');
-    // Added after sending, and a line with no words left.
-    await db().doc('users/ana/tasks/t1').update({ 'list.d': line('Butter', 4), 'list.e': { painted: false } });
+    // Added after sending, a line with no words left, and one with no time.
+    await db().doc('users/ana/tasks/t1').update({ 'list.d': line('Butter', 4), 'list.e': { painted: false }, 'list.f': { text: 'Jam' } });
     await friends.answerTask(db(), 'bob', { uid: 'ana', taskId: 't1', accept: true });
     const [copy] = await ids('users/bob/tasks');
-    expect((await read(`users/bob/tasks/${copy}`))!.list).toEqual({ b: line('Rolls', 2), c: line('Cake', 3), d: line('Butter', 4) });
+    expect((await read(`users/bob/tasks/${copy}`))!.list).toEqual({ b: line('Rolls', 2), c: line('Cake', 3), d: line('Butter', 4), f: line('Jam', 0) });
   });
 
   it('a list with everything painted is no list for the friend (KAN-706)', async () => {

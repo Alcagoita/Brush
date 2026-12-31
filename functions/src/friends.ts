@@ -341,7 +341,8 @@ function stillToGet(list: unknown): Data | undefined {
   const lines = Object.entries((list ?? {}) as Record<string, Data>)
     // One painted on a phone after another took it out has no words left.
     .filter(([, line]) => typeof line.text === 'string' && line.text && !line.painted)
-    .map(([id, { text, at }]) => [id, { text, at }]);
+    // Without a time, the save would be refused and the friend could not accept.
+    .map(([id, { text, at }]) => [id, { text, at: typeof at === 'number' ? at : 0 }]);
   return lines.length > 0 ? Object.fromEntries(lines) : undefined;
 }
 

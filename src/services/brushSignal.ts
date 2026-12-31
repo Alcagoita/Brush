@@ -32,8 +32,9 @@ export function tellTaskListChanged(patch: ListPatch): void {
   patchListeners.forEach(listener => listener(patch));
 }
 
-/** KAN-706 — tasks whose brush or undo is not on the phone yet: what it holds is older than the screen. */
-export const brushing = new Set<string>();
+/** KAN-706 — tasks whose brush or undo is not on the phone yet: what it holds is older than the screen.
+ * How many of each, as an undo can start before its brush is saved. */
+export const brushing = new Map<string, number>();
 
 /** KAN-706 — a list left with everything painted is brushed by Today: it knows the place nearby. */
 type Brusher = (taskId: string) => Promise<boolean>;

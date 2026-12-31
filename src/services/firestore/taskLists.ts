@@ -35,7 +35,11 @@ export function setLinePainted(uid: string, taskId: string, lineId: string, pain
 export function editListLines(uid: string, taskId: string, before: Record<string, ListLine>, after: Record<string, ListLine>): void {
   const changes: Record<string, unknown> = {};
   for (const [id, line] of Object.entries(after)) {
-    if (!before[id]) { changes[`list.${id}`] = line; } else if (before[id].text !== line.text) { changes[`list.${id}.text`] = line.text; }
+    if (!before[id]) { changes[`list.${id}`] = line; } else if (before[id].text !== line.text) { 
+      changes[`list.${id}.text`] = line.text;
+      // Taken out on another phone meanwhile, the line comes back whole.
+      changes[`list.${id}.at`] = before[id].at;
+    }
   }
   for (const id of Object.keys(before)) { if (!after[id]) { changes[`list.${id}`] = deleteField(); } }
   if (Object.keys(changes).length === 0) { return; }

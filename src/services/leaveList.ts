@@ -23,7 +23,8 @@ const forget = (taskId: string) => {
   if (lists.some(l => l.taskId === taskId)) { writePrompt(KEY, lists.filter(l => l.taskId !== taskId)); }
 };
 
-const onPhone = (uid: string, taskId: string) => getSavedTask(uid, taskId).catch(() => null); // not there is an answer
+/** Null when the task is gone, undefined when the phone could not say: then nothing is decided. */
+const onPhone = (uid: string, taskId: string) => getSavedTask(uid, taskId).catch(() => undefined); // tried again at the next opening
 
 /** The list on screen went from `before` to `after`. A fully painted one sends no reminder. */
 export function listChanged(uid: string, before: Task, after: Task): void {
@@ -41,6 +42,7 @@ export function listChanged(uid: string, before: Task, after: Task): void {
 /** The list as the visit found it, and as it leaves it. */
 export async function leaveList(uid: string, taskId: string, opened: Task['list'], list: Task['list']): Promise<void> {
   const task = await onPhone(uid, taskId);
+  if (task === undefined) { return; }
   // Deleted, or brushed elsewhere meanwhile.
   if (!task || task.done) { forget(taskId); return; }
   if (allPainted({ list })) {
@@ -60,7 +62,7 @@ export async function leaveList(uid: string, taskId: string, opened: Task['list'
 /** The app closed on fully painted lists: their tasks are done now. */
 export async function finishPaintedList(uid: string): Promise<void> {
   for (const { taskId } of held().filter(l => l.uid === uid)) {
-    const list = (await onPhone(uid, taskId))?.list;
-    await leaveList(uid, taskId, list, list);
+    const task = await onPhone(uid, taskId);
+    if (task !== undefined) { await leaveList(uid, taskId, task?.list, task?.list); }
   }
 }

@@ -24,9 +24,11 @@ interface TaskListEditorProps {
   /** Where the field being written in starts, for the form to keep it above the keyboard. */
   onFocusAt: (y: number) => void;
   onBlur: () => void;
+  /** False while the form saves: what was written then would be lost. */
+  editable: boolean;
 }
 
-export default function TaskListEditor({ list, onChange, words, onWords, onFocusAt, onBlur }: TaskListEditorProps) {
+export default function TaskListEditor({ list, onChange, words, onWords, onFocusAt, onBlur, editable }: TaskListEditorProps) {
   const { palette } = useTheme();
   const tops = useRef<Record<string, number>>({});
   // One emptied to be written again stays in its place.
@@ -43,6 +45,7 @@ export default function TaskListEditor({ list, onChange, words, onWords, onFocus
           placeholder={lines.length === 0 ? COPY.taskList.first : COPY.taskList.next}
           onFocus={() => onFocusAt(0)}
           onBlur={onBlur}
+          editable={editable}
         />
       </View>
       {/* Newest first, right under the field, as in the quick to-do. */}
@@ -58,12 +61,14 @@ export default function TaskListEditor({ list, onChange, words, onWords, onFocus
             onChangeText={text => onChange(now => ({ ...now, [line.id]: { ...now[line.id], text } }))}
             onFocus={() => onFocusAt(tops.current[line.id] ?? 0)}
             onBlur={onBlur}
+            editable={editable}
             multiline
             submitBehavior="blurAndSubmit"
             maxLength={200}
           />
           <Pressable
             style={styles.remove}
+            disabled={!editable}
             onPress={() => onChange(({ [line.id]: _gone, ...rest }) => rest)}
             accessibilityRole="button"
             accessibilityLabel={COPY.taskList.removeA11y(line.text)}>
