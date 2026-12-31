@@ -1050,3 +1050,14 @@ it('opens the list of a task that has one, and the form for any other (KAN-706)'
   fireEvent(screen.getByTestId('task-row-p'), 'longPress');
   expect(mockNavigate).toHaveBeenLastCalledWith('TaskForm', expect.objectContaining({ task: plain }));
 });
+
+it.each([undefined, { a: { text: 'Milk', at: 1, painted: true } }])('a done task opens as what it was, with a list or without (KAN-713)', list => {
+  mockMallCard = null;
+  mockOutingDay = EMPTY_DAY;
+  mockNavigate.mockClear();
+  const done = { id: 'd', title: 'Supermarket', poi: 'supermarket', done: true, createdAt: {}, list };
+  mockHookReturn = { ...DEFAULT_HOOK_RETURN, isLoading: false, tasks: [done] };
+  render(<TodayScreen />);
+  fireEvent(screen.getByTestId('task-row-d'), 'longPress');
+  expect(mockNavigate.mock.calls).toEqual([['DoneTask', { task: done }]]);
+});

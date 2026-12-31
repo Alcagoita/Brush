@@ -73,7 +73,7 @@ const onPress = jest.fn();
 function show(task: Task = TASK) {
   const view = render(<TaskRow task={task} onToggle={onToggle} onPress={onPress} />);
   const layout = (x: number, width: number) => ({ nativeEvent: { layout: { x, y: 0, width, height: 40 } } });
-  const body = screen.getByLabelText('Change Buy milk');
+  const body = screen.getByLabelText(task.done ? 'Buy milk' : 'Change Buy milk');
   // The row's own layout: the first host view that holds the circle and the body.
   fireEvent(screen.getByRole('checkbox').parent!.parent!, 'layout', layout(0, ROW));
   fireEvent(body, 'layout', layout(BODY_LEFT, ROW - BODY_LEFT));

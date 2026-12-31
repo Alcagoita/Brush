@@ -9,8 +9,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, Vibration, View } from 'react-native';
-import { GestureDetector } from 'react-native-gesture-handler';
-import Animated from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -18,12 +16,9 @@ import { getAuth } from '@react-native-firebase/auth/lib/modular';
 import { useTheme } from '../theme';
 import { fonts, radius, spacing } from '../theme/tokens';
 import { COPY } from '../constants/copy';
-import { ChevronLeftIcon, CloseIcon, PlusIcon } from '../components/AppIcon';
-import BrushCircle from '../components/BrushCircle';
-import BrushWash from '../components/BrushWash';
+import { ChevronLeftIcon, PlusIcon } from '../components/AppIcon';
 import ListField from '../components/ListField';
-import TitleBristles from '../components/TitleBristles';
-import { useBrushPaint } from '../hooks/useBrushPaint';
+import PaintedLine, { lineStyles } from '../components/PaintedLine';
 import { addListLines, editListLines, getSavedTask, getTask, setLinePainted } from '../services/firestore';
 import { tellTaskListChanged } from '../services/brushSignal';
 import { leaveList, listChanged } from '../services/leaveList';
@@ -49,58 +44,6 @@ function withTheirs(opened: Task['list'], shown: Task['list'] = {}, now: Task['l
 
 type Nav = NativeStackNavigationProp<RootStackParamList, 'TaskList'>;
 
-/** A tap or a swipe paints it, with the to-do list's own paint (TaskRow). */
-function PaintedLine({ line, onToggle, onRemove, locked }: {
-  line: Line; onToggle: (line: Line) => void; onRemove: (line: Line) => void;
-  /** A shared list and no connection: nothing can be taken out. */
-  locked: boolean;
-}) {
-  const { palette } = useTheme();
-  const painted = !!line.painted;
-  const paint = useBrushPaint({ done: painted, onSwiped: () => onToggle(line), testID: `brush-swipe-${line.id}` });
-  return (
-    <View testID={`list-line-${line.id}`} style={[styles.line, { borderTopColor: palette.line }]} onLayout={paint.onRowLayout}>
-      {/* First, so it lies behind the words. */}
-      {paint.painting ? <BrushWash {...paint.painting} styles={paint.washStyles} /> : null}
-      <GestureDetector gesture={paint.swipe}>
-        <Pressable
-          onLayout={paint.onBodyLayout}
-          onPress={() => onToggle(line)}
-          accessibilityRole="checkbox"
-          accessibilityLabel={line.text}
-          accessibilityState={{ checked: painted }}
-          style={({ pressed }) => [styles.lineBody, { opacity: pressed ? 0.6 : 1 }]}>
-          <BrushCircle done={painted} />
-          <View style={styles.wordsWrap}>
-            {painted || paint.painting ? (
-              <Animated.View testID="list-line-stroke" pointerEvents="none" style={[StyleSheet.absoluteFill, paint.strokeStyle]}>
-                <TitleBristles {...paint.titleSize} />
-              </Animated.View>
-            ) : null}
-            <Text
-              style={[styles.words, { color: painted ? palette.tabBack : palette.text }]}
-              onLayout={paint.onTitleLayout}>
-              {line.text}
-            </Text>
-          </View>
-        </Pressable>
-      </GestureDetector>
-      {/* Its room stays when it goes, so painting never wraps the words anew. */}
-      <View style={styles.remove}>
-        {painted || locked ? null : (
-          <Pressable
-            style={styles.removeBtn}
-            onPress={() => onRemove(line)}
-            accessibilityRole="button"
-            accessibilityLabel={COPY.taskList.removeA11y(line.text)}>
-            <CloseIcon color={palette.muted} size={15} />
-          </Pressable>
-        )}
-      </View>
-    </View>
-  );
-}
-
 /** Where the last thing taken out was. No circle and no stroke: it was not painted. */
 function TakenOutLine({ line, onPutBack, locked, takesFocus }: {
   line: Line; onPutBack: (line: Line) => void; locked: boolean;
@@ -115,8 +58,8 @@ function TakenOutLine({ line, onPutBack, locked, takesFocus }: {
     AccessibilityInfo.sendAccessibilityEvent(button.current, 'focus');
   }, [takesFocus]);
   return (
-    <View testID={`list-out-${line.id}`} style={[styles.line, styles.out, { borderTopColor: palette.line }]}>
-      <Text style={[styles.words, styles.outWords, { color: palette.tabBack }]}>{line.text}</Text>
+    <View testID={`list-out-${line.id}`} style={[lineStyles.line, styles.out, { borderTopColor: palette.line }]}>
+      <Text style={[lineStyles.words, styles.outWords, { color: palette.tabBack }]}>{line.text}</Text>
       {locked ? null : (
         <Pressable
           ref={button}
@@ -398,12 +341,6 @@ const styles = StyleSheet.create({
   title: { fontSize: 22, lineHeight: 28, fontFamily: fonts.families.semibold },
   notes: { fontSize: 13, lineHeight: 18, fontFamily: fonts.families.regular },
   over: { paddingBottom: 10 },
-  line: { borderTopWidth: 1, flexDirection: 'row' },
-  lineBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 14, minHeight: 58, paddingVertical: 8 },
-  wordsWrap: { flexShrink: 1, position: 'relative' },
-  words: { fontSize: 18, lineHeight: 24, fontFamily: fonts.families.regular },
-  remove: { width: 44, marginRight: -13 },
-  removeBtn: { flex: 1, minHeight: 58, alignItems: 'center', justifyContent: 'center' },
   // With large text the button goes under the words.
   out: { flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 14, minHeight: 59, paddingLeft: 36 },
   outWords: { flexShrink: 1, paddingVertical: 8 },

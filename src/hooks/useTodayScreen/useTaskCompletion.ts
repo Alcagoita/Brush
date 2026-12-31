@@ -107,8 +107,8 @@ export function useTaskCompletion(
     }
   }, [uid, setTasks, latestTasksRef, nearbyPoiTypeRef, nearbyPlaceRef]);
 
-  // KAN-706: a list left with everything painted, or "No need".
-  useEffect(() => onBrushAsked(taskId => handleToggle(taskId, true)), [handleToggle]);
+  // KAN-706: a list left with everything painted, or "No need". KAN-713: a done one left with paint taken off.
+  useEffect(() => onBrushAsked((taskId, done) => handleToggle(taskId, done)), [handleToggle]);
 
   return { handleToggle };
 }

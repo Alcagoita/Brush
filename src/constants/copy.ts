@@ -1759,6 +1759,8 @@ const en = {
     noNeed: 'No need',
     /** KAN-711: a list shared with a friend, and no internet. */
     needsConnection: 'I need a connection to add or remove things on a shared list.',
+    /** KAN-713: in place of the picker, once something on the list is painted. */
+    placeStays: 'Something on this list is already brushed, so the place stays as it is.',
     sharedFull: `A shared list holds up to ${SHARED_LIST_MAX} things.`,
   },
 
@@ -3380,6 +3382,7 @@ const ptPT: typeof en = {
       `Guardei para a próxima: ${listed(more > 0 ? [...named, `mais ${countWord(more, 'pt-PT').toLowerCase()} ${more === 1 ? 'coisa' : 'coisas'}`] : named, 'e')}.`,
     noNeed: 'Não é preciso',
     needsConnection: 'Para acrescentar ou tirar coisas de uma lista partilhada, é preciso internet.',
+    placeStays: 'Já há uma pincelada nesta lista, por isso o sítio fica como está.',
     sharedFull: `Numa lista partilhada cabem até ${SHARED_LIST_MAX} coisas.`,
   },
 

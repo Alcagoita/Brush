@@ -581,8 +581,10 @@ export default function TodayScreen() {
   // render and defeat React.memo on TaskRow.
   const handleTaskPress = useCallback(
     (t: typeof tasks[number]) => {
+      // KAN-713: a done task can't be changed, only looked at.
+      if (t.done) { navigation.navigate('DoneTask', { task: t }); return; }
       // KAN-706: a list opens as a list; "Change" there opens the form.
-      if (!t.done && hasList(t)) { navigation.navigate('TaskList', { taskId: t.id }); return; }
+      if (hasList(t)) { navigation.navigate('TaskList', { taskId: t.id }); return; }
       navigation.navigate('TaskForm', { uid: uid ?? '', task: t });
     },
     [navigation, uid],

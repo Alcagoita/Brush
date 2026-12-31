@@ -15,7 +15,8 @@ import { allPainted, listLines } from './taskList';
 
 /** The lists fully painted and still open, one over another at times, in case the app closes there. */
 const KEY = 'painted_lists';
-interface PaintedList { uid: string; taskId: string }
+/** `reopen`: a done task with paint taken off, to wait again (KAN-713). */
+interface PaintedList { uid: string; taskId: string; reopen?: true }
 
 const held = () => readPrompt<PaintedList[]>(KEY, []);
 const forget = (taskId: string) => {
@@ -59,9 +60,32 @@ export async function leaveList(uid: string, taskId: string, opened: Task['list'
   }
 }
 
-/** The app closed on fully painted lists: their tasks are done now. */
+/** Something painted when the summary opened no longer is. */
+const paintTakenOff = (opened: Task['list'], list: Task['list']) =>
+  listLines({ list }).some(line => !line.painted && opened?.[line.id]?.painted);
+
+/** KAN-713: the list of a done task changed on its summary. Kept in case the app closes there. */
+export function doneListChanged(uid: string, taskId: string, opened: Task['list'], list: Task['list']): void {
+  forget(taskId);
+  if (paintTakenOff(opened, list)) { writePrompt(KEY, [...held(), { uid, taskId, reopen: true }]); }
+}
+
+async function reopen(uid: string, taskId: string): Promise<void> {
+  const task = await onPhone(uid, taskId);
+  if (task === undefined) { return; }
+  // Deleted, or waiting again already.
+  if (!task?.done || await askToBrush(taskId, false)) { forget(taskId); }
+}
+
+/** The summary of a done task is left: with paint taken off something, the task waits again. */
+export async function leaveDoneList(uid: string, taskId: string, opened: Task['list'], list: Task['list']): Promise<void> {
+  if (paintTakenOff(opened, list)) { await reopen(uid, taskId); }
+}
+
+/** The app closed on fully painted lists: their tasks are done now. On a done one with paint taken off: it waits again. */
 export async function finishPaintedList(uid: string): Promise<void> {
-  for (const { taskId } of held().filter(l => l.uid === uid)) {
+  for (const { taskId, reopen: isReopened } of held().filter(l => l.uid === uid)) {
+    if (isReopened) { await reopen(uid, taskId); continue; }
     const task = await onPhone(uid, taskId);
     if (task !== undefined) { await leaveList(uid, taskId, task?.list, task?.list); }
   }

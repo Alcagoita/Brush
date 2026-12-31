@@ -30,7 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme';
 import { categories as builtInCategories, categoryHues } from '../../theme/tokens';
 import { getScreenKeyboardAvoidingBehavior } from '../../utils/keyboardAvoiding';
-import { addTask, editListLines, updateTask, deleteTask, getCategories, addCategory } from '../../services/firestore';
+import { addTask, editListLines, updateTask, getCategories, addCategory } from '../../services/firestore';
 import { deleteField } from '@react-native-firebase/firestore';
 import { inferPoiForQuickAdd, learnFromUserEdit } from '../../services/poiLlm';
 import { CakeIcon, CalendarIcon, ClockIcon, CloseIcon, PoiIcon } from '../../components/AppIcon';
@@ -42,8 +42,9 @@ import type { RootStackParamList } from '../../navigation/AppNavigator';
 import { COPY } from '../../constants/copy';
 import { showDialog } from '../../services/dialog';
 import { confirmTaskAdded } from '../../services/taskAdded';
-import { hasList, listPlace, newLines, takesList, withWords } from '../../services/taskList';
+import { hasList, listLines, listPlace, newLines, takesList, withWords } from '../../services/taskList';
 import { hasRoom, isShared } from '../../services/sharedTasks';
+import { useDeleteTask } from '../../hooks/useDeleteTask';
 import { useNoConnection } from '../../hooks/useNoConnection';
 import TaskListEditor from '../../components/TaskListEditor';
 import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
@@ -59,6 +60,7 @@ import { refreshDatedTaskHandoff } from '../../services/datedTaskHandoff';
 import { isTaskFarAway, isTaskClosedNearby } from '../../services/takeMeThere';
 import PlacePill from '../../components/PlacePill';
 import { getTypeSuggestions } from './poiSuggestions';
+import { placeTypeLabel } from '../../components/day/placeTypeLabel';
 import { PoiTile } from './PoiTile';
 import { styles } from './styles';
 import { POI_TILE_WIDTH } from '../../constants/poiTile';
@@ -513,6 +515,8 @@ export default function TaskFormScreen() {
       return new Map(all).set(place, { ...now, ...change(now) });
     });
   }, [place]);
+  // KAN-713: what is painted was got there, so the place stays.
+  const placeStays = isEdit && !isBirthday && !!effectivePoi && listLines({ list }).some(line => line.painted);
   const shared = !!existingTask && !isBirthday && isShared(existingTask);
   // KAN-711: the list of a shared task can't be changed without internet.
   const offlineList = useNoConnection() && shared;
@@ -815,38 +819,7 @@ export default function TaskFormScreen() {
 
   // ── Delete (edit mode only) ─────────────────────────────────────────────────
 
-  const [deleting, setDeleting] = useState(false);
-
-  const handleDelete = useCallback(() => {
-    if (!existingTask) { return; }
-    showDialog({
-      title: COPY.taskFormScreen.deleteConfirmTitle,
-      body: existingTask.title,
-      actions: [
-        { label: COPY.taskFormScreen.cancel, kind: 'primary' },
-        {
-          label: COPY.taskFormScreen.delete,
-          onPress: async () => {
-            setDeleting(true);
-            try {
-              await deleteTask(uid, existingTask.id);
-              // Best-effort — a notifee failure here must never block
-              // navigation or be reported as a delete failure.
-              cancelTaskReminder(existingTask.id).catch(err => reportHandledError('[TaskFormScreen] cancel reminder failed', err));
-              if (existingTask.scheduledDate) {
-                refreshDatedTaskHandoff(uid, existingTask.scheduledDate).catch(err => reportHandledError('[TaskFormScreen] dated handoff failed', err));
-              }
-              logTap('task_delete', { category: existingTask.category ?? 'none' });
-              navigation.goBack();
-            } catch (err) {
-              reportHandledError('[TaskFormScreen] delete error', err);
-              setDeleting(false);
-            }
-          },
-        },
-      ],
-    });
-  }, [uid, existingTask, navigation]);
+  const { deleting, askToDelete } = useDeleteTask(uid, existingTask, navigation.goBack);
 
   // ── Category list ───────────────────────────────────────────────────────────
 
@@ -945,7 +918,7 @@ export default function TaskFormScreen() {
         </View>
 
         {/* ── Birthday toggle (KAN-248, edit-mode-only correction path) ── */}
-        {isEdit && (
+        {isEdit && !placeStays && (
           <View style={styles.section}>
             <Pressable
               onPress={() => handleBirthdayToggle(!isBirthday)}
@@ -982,6 +955,18 @@ export default function TaskFormScreen() {
             <MissingLine at="place" line={line} />
           </View>
 
+          {placeStays ? (
+            <>
+              <View style={styles.stayingPlace}>
+                <View style={[styles.stayingTile, { backgroundColor: palette.surface2 }]}>
+                  <PoiIcon type={effectivePoi!} color={palette.muted} size={20} />
+                </View>
+                <Text style={[styles.stayingLabel, { color: palette.text }]}>{placeTypeLabel(effectivePoi!)}</Text>
+              </View>
+              <Text style={[styles.listNote, { color: palette.muted }]}>{COPY.taskList.placeStays}</Text>
+            </>
+          ) : (
+          <>
           {/* Search field */}
           <View style={[
             styles.searchWrap,
@@ -1151,6 +1136,8 @@ export default function TaskFormScreen() {
               {COPY.newTaskSheet.swipeHint}
             </Text>
           </View>
+          </>
+          )}
 
           {effectivePoi === 'restaurant' && (
             <View style={styles.subtypeSection}>
@@ -1610,7 +1597,7 @@ export default function TaskFormScreen() {
         {/* ── Delete button (edit mode only) ── */}
         {isEdit && existingTask && (
           <Pressable
-            onPress={handleDelete}
+            onPress={askToDelete}
             disabled={deleting || submitting}
             style={({ pressed }) => [
               styles.deleteBtn,

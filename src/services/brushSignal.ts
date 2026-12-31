@@ -37,7 +37,7 @@ export function tellTaskListChanged(patch: ListPatch): void {
 export const brushing = new Map<string, number>();
 
 /** KAN-706 — a list left with everything painted is brushed by Today: it knows the place nearby. */
-type Brusher = (taskId: string) => Promise<boolean>;
+type Brusher = (taskId: string, done: boolean) => Promise<boolean>;
 let brusher: Brusher | null = null;
 
 export function onBrushAsked(brush: Brusher): () => void {
@@ -45,7 +45,7 @@ export function onBrushAsked(brush: Brusher): () => void {
   return () => { if (brusher === brush) { brusher = null; } };
 }
 
-/** True once the brush is on the phone. */
-export async function askToBrush(taskId: string): Promise<boolean> {
-  return brusher ? brusher(taskId) : false;
+/** True once the brush is on the phone. `done` false takes a brush back (KAN-713). */
+export async function askToBrush(taskId: string, done = true): Promise<boolean> {
+  return brusher ? brusher(taskId, done) : false;
 }
