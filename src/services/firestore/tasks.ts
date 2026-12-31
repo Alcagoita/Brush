@@ -64,6 +64,7 @@ function buildTaskDonePatch(
     // releases that still remove their own day count in a separate write.
     completedHour: at ? at.getHours() : deleteField(),
     completedDay: at ? localDateISO(at) : null,
+    completedDayAtMs: at ? at.getTime() : deleteField(),
     completedPlaceId: hasPlace ? completedPlace!.placeId : deleteField(),
     completedPlaceName: hasPlace ? completedPlace!.name : deleteField(),
     completedPoiType: hasPlace ? completedPlace!.poiType : deleteField(),

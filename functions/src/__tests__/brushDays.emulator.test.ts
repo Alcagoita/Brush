@@ -21,7 +21,10 @@ if (!live && process.env.REQUIRE_FIRESTORE_EMULATOR) { throw new Error('No Fires
     const phones = [apps[first].firestore().doc(path), apps[1 - first].firestore().doc(path)];
     const count = async (date: string) => (await db.doc(`users/${uid}/brushDays/${date}`).get()).get('count') ?? 0;
     const days = ['2026-12-30', '2026-12-31'];
-    const brushes = days.map(completedDay => ({ done: true, completedDay, completedAt: Timestamp.now() }));
+    const brushes = days.map(completedDay => {
+      const completedDayAtMs = Date.parse(completedDay);
+      return { done: true, completedDay, completedDayAtMs, completedAt: Timestamp.fromMillis(completedDayAtMs) };
+    });
     const open = { done: false };
     const undo = { done: false, completedDay: null };
     await db.doc(path).set(open);
@@ -34,7 +37,7 @@ if (!live && process.env.REQUIRE_FIRESTORE_EMULATOR) { throw new Error('No Fires
     expect(await count(days[first])).toBe(0);
     expect(await count(days[1 - first])).toBe(1);
 
-    for (const phone of phones) { await phone.update({ ...undo, completedAt: FieldValue.delete() }); }
+    for (const phone of phones) { await phone.update({ ...undo, completedAt: FieldValue.delete(), completedDayAtMs: FieldValue.delete() }); }
     await Promise.all(brushes.map(brush => sync(brush, undo)));
     await sync(open, brushes[first]);
     expect(await count(days[0])).toBe(0);

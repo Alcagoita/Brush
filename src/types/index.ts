@@ -394,6 +394,8 @@ export interface Task {
   completedTripId?: string;
   /** Local YYYY-MM-DD at brush time, null after undo. Older apps omit it. */
   completedDay?: string | null;
+  /** Identifies the completion that supplied the day, even across older app writes. */
+  completedDayAtMs?: number;
   /** Latest watch receipt in epoch milliseconds, retained through a phone undo. */
   lastWatchBrushAt?: number;
   /**

@@ -96,6 +96,7 @@ describe('setTaskDone', () => {
     expect(mockStore[TASK_PATH]).not.toHaveProperty('completedAt');
     expect(mockStore[TASK_PATH]).not.toHaveProperty('completedHour');
     expect(mockStore[TASK_PATH]?.completedDay).toBeNull();
+    expect(mockStore[TASK_PATH]).not.toHaveProperty('completedDayAtMs');
     expect(mockStore[TASK_PATH]).not.toHaveProperty('completedPlaceId');
   });
 
@@ -156,7 +157,7 @@ describe('setTaskDone', () => {
         jest.setSystemTime(at);
         await setTaskDone('uid-1', 'task-1', true);
         expect(mockStore[TASK_PATH]).toMatchObject({
-          completedAt: at, completedHour: at.getHours(), completedDay: day,
+          completedAt: at, completedHour: at.getHours(), completedDay: day, completedDayAtMs: at.getTime(),
         });
       }
     } finally {

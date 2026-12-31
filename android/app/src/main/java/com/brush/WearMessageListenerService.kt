@@ -73,6 +73,7 @@ class WearMessageListenerService : WearableListenerService() {
             if (brush.shouldUndo(task, (task["completedAt"] as? Timestamp)?.toDate()?.time)) {
                 patch["done"] = false
                 patch["completedDay"] = null
+                patch["completedDayAtMs"] = FieldValue.delete()
                 for (key in COMPLETED + BRUSH_FACTS) patch[key] = FieldValue.delete()
             }
             tx.update(ref, patch)
@@ -102,6 +103,7 @@ class WearMessageListenerService : WearableListenerService() {
                 "completedAt" to Timestamp(Date(brush.at)),
                 "completedHour" to brush.hour,
                 "completedDay" to brush.day,
+                "completedDayAtMs" to brush.at,
                 "lastWatchBrushAt" to brush.at,
             )
             // A watch brush carries no location or trip facts.

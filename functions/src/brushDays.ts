@@ -7,6 +7,10 @@ function day(value: unknown): string | null {
   return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value ? value : null;
 }
 
+function completionMs(task: DocumentData): number | undefined {
+  return typeof task.completedAt?.toMillis === 'function' ? task.completedAt.toMillis() : undefined;
+}
+
 /**
  * KAN-632: one contribution per task. The event wakes the transaction, but
  * the current task decides. Only a deletion can tell us its final state when
@@ -16,7 +20,9 @@ export async function syncBrushDay(
   db: Firestore, uid: string, taskId: string,
   before: DocumentData | undefined, after: DocumentData | undefined,
 ): Promise<void> {
-  if (after && before?.done === after.done && before?.completedDay === after.completedDay) { return; }
+  if (after && before && before.done === after.done && before.completedDay === after.completedDay
+    && before.completedDayAtMs === after.completedDayAtMs && before.countedOn === after.countedOn
+    && completionMs(before) === completionMs(after)) { return; }
   // Old clients supply neither a local day nor an explicit null on undo.
   if (before?.completedDay === undefined && after?.completedDay === undefined) { return; }
 
@@ -27,15 +33,25 @@ export async function syncBrushDay(
     const current = await tx.get(user.collection('tasks').doc(taskId));
     const task = current.data() ?? (after ? undefined : before);
     if (!task || task.kind === 'keepsake' || typeof task.done !== 'boolean') { return; }
-    const next = task.done ? day(task.completedDay) : null;
-    if (task.done && (!next || typeof task.completedAt?.toMillis !== 'function')) { return; }
+    // Older phones overwrite completedAt but preserve the newer phone's day.
+    const bound = Number.isSafeInteger(task.completedDayAtMs) && completionMs(task) === task.completedDayAtMs;
+    const next = task.done && bound ? day(task.completedDay) : null;
+    const marker = day(task.countedOn);
+    const legacyBrush = task.done && !next;
+    if (legacyBrush && !marker) { return; }
 
     const record = await tx.get(claim);
-    // An updated phone can undo an older app's brush. Once adopted, even a
-    // null claim takes precedence over that old marker, which the app leaves alone.
-    const previous = record.exists ? day(record.get('date')) : day(task.countedOn);
     if (!record.exists && !task.done && task.completedDay !== null) { return; }
-    if (previous === next) { return; }
+    // A legacy brush already incremented its day. Leave that count alone until
+    // a new phone undoes it. Remember the consumed marker across retries.
+    const consumed = day(record.get('consumedCountedOn'));
+    const unclaimed = !legacyBrush && marker !== consumed ? marker : null;
+    const previous = day(record.get('date')) ?? unclaimed;
+    if (previous === next) {
+      // A removed marker can be written again, even on the same calendar day.
+      if (consumed && marker !== consumed) { tx.set(claim, { date: next }); }
+      return;
+    }
 
     const changes: [string, number][] = [];
     if (previous) { changes.push([previous, -1]); }
@@ -46,6 +62,7 @@ export async function syncBrushDay(
       const held = Number.isSafeInteger(count) && count > 0 ? count : 0;
       tx.set(days.doc(date), { date, count: Math.max(0, held + delta) }, { merge: true });
     });
-    tx.set(claim, { date: next });
+    const consumedCountedOn = legacyBrush ? null : marker;
+    tx.set(claim, consumedCountedOn ? { date: next, consumedCountedOn } : { date: next });
   });
 }
