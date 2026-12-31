@@ -25,6 +25,7 @@ jest.mock('@react-navigation/native', () => ({
 const mockLeaveDone = jest.fn();
 const mockChanged = jest.fn();
 jest.mock('../../src/services/leaveList', () => ({
+  paintTakenOff: jest.requireActual('../../src/services/leaveList').paintTakenOff,
   leaveDoneList: (...a: unknown[]) => mockLeaveDone(...a), doneListChanged: (...a: unknown[]) => mockChanged(...a),
 }));
 const mockPaint = jest.fn();
@@ -41,6 +42,7 @@ jest.mock('../../src/services/notifications', () => ({ cancelTaskReminder: (...a
 jest.mock('../../src/services/datedTaskHandoff', () => ({ refreshDatedTaskHandoff: async () => {} }));
 
 import DoneTaskScreen from '../../src/screens/DoneTaskScreen';
+import { COPY } from '../../src/constants/copy';
 import { onTaskListChanged } from '../../src/services/brushSignal';
 import * as dialog from '../../src/services/dialog';
 import { readSharedTask } from '../../src/services/sharedTasks';
@@ -89,7 +91,7 @@ it('says the brand with the place, and a part of life of the user\'s own', async
 it('a birthday has no place', async () => {
   mockTask = { id: 't', title: 'Ana', kind: 'birthday', category: 'personal', done: true };
   await open();
-  expect(screen.getByText("It's a birthday")).toBeTruthy();
+  expect(screen.getByText('Birthday')).toBeTruthy();
 });
 
 it('takes the paint off a thing, tells Today, and hands both lists over on leaving', async () => {
@@ -106,6 +108,17 @@ it('takes the paint off a thing, tells Today, and hands both lists over on leavi
   act(() => mockLeave());
   expect(mockLeaveDone).toHaveBeenCalledWith('u', 't', list, next);
   off();
+});
+
+it('says the task will wait again only while something that was painted is not', async () => {
+  mockTask = { ...full, list: { ...list, c: { text: 'Rice', at: 3 } } };
+  await open();
+  const waits = () => screen.queryByText(COPY.taskList.waitsAgain);
+  expect(waits()).toBeNull();
+  fireEvent.press(screen.getByLabelText('Eggs'));
+  expect(waits()).toBeTruthy();
+  fireEvent.press(screen.getByLabelText('Eggs'));
+  expect(waits()).toBeNull();
 });
 
 it('deletes only after asking', async () => {

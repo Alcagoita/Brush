@@ -24,7 +24,7 @@ import { tellTaskListChanged } from '../services/brushSignal';
 import { reportHandledError } from '../services/crashlytics';
 import { financialServiceKindDisplayLabel } from '../services/financialServiceKinds';
 import { getCategories, setLinePainted } from '../services/firestore';
-import { doneListChanged, leaveDoneList } from '../services/leaveList';
+import { doneListChanged, leaveDoneList, paintTakenOff } from '../services/leaveList';
 import { restaurantFoodTypeDisplayLabel } from '../services/restaurantFoodTypes';
 import { onSharedTaskRead } from '../services/sharedTasks';
 import { storeSubtypeDisplayLabel } from '../services/storeSubtypes';
@@ -130,7 +130,7 @@ export default function DoneTaskScreen() {
                 : <PoiIcon type={task.poi!} color={palette.muted} size={20} />}
             </View>
             <Text style={[styles.words, { color: palette.text }]}>
-              {task.kind === 'birthday' ? COPY.taskFormScreen.birthdayToggleLabel : placeWords(task, language)}
+              {task.kind === 'birthday' ? COPY.taskFormScreen.birthday : placeWords(task, language)}
             </Text>
           </View>
         ) : null}
@@ -138,32 +138,38 @@ export default function DoneTaskScreen() {
         {lines.length > 0 ? (
           <View>
             {listPlace(task.poi) === 'supermarket' ? (
-              <Text style={[styles.label, { color: palette.muted }]}>{COPY.taskList.heading}</Text>
+              <Text style={[styles.label, { color: palette.muted }]} accessibilityRole="header">{COPY.taskList.heading}</Text>
             ) : null}
             {lines.map(line => <PaintedLine key={line.id} line={line} onToggle={toggle} />)}
+            {paintTakenOff(task.list, list) ? (
+              <Text style={[styles.waits, { color: palette.tabBack }]} accessibilityLiveRegion="polite">{COPY.taskList.waitsAgain}</Text>
+            ) : null}
           </View>
         ) : null}
 
-        {partOfLife ? (
-          <View style={styles.row}>
-            <View style={styles.mark}><View style={[styles.dot, { backgroundColor: partOfLife.color }]} /></View>
-            <Text style={[styles.words, { color: palette.text }]}>{partOfLife.label}</Text>
-          </View>
-        ) : null}
-
-        {task.scheduledDate ? (
-          <View style={styles.row}>
-            <View style={styles.mark}><CalendarIcon color={palette.muted} size={20} /></View>
-            <Text style={[styles.words, styles.numbers, { color: palette.text }]}>
-              {[dayAndMonth(task.scheduledDate, language), task.time].filter(Boolean).join(' · ')}
-            </Text>
+        {partOfLife || task.scheduledDate ? (
+          <View style={styles.facts}>
+            {partOfLife ? (
+              <View style={styles.row}>
+                <View style={styles.mark}><View style={[styles.dot, { backgroundColor: partOfLife.color }]} /></View>
+                <Text style={[styles.words, { color: palette.text }]}>{partOfLife.label}</Text>
+              </View>
+            ) : null}
+            {task.scheduledDate ? (
+              <View style={styles.row}>
+                <View style={styles.mark}><CalendarIcon color={palette.muted} size={20} /></View>
+                <Text style={[styles.words, styles.numbers, { color: palette.text }]}>
+                  {[dayAndMonth(task.scheduledDate, language), task.time].filter(Boolean).join(' · ')}
+                </Text>
+              </View>
+            ) : null}
           </View>
         ) : null}
 
         {task.description ? (
           <View>
-            <Text style={[styles.label, { color: palette.muted }]}>{COPY.taskFormScreen.notesLabel}</Text>
-            <Text style={[styles.notes, { color: palette.text }]}>{task.description}</Text>
+            <Text style={[styles.label, { color: palette.muted }]} accessibilityRole="header">{COPY.taskFormScreen.notesLabel}</Text>
+            <Text style={[styles.words, { color: palette.text }]}>{task.description}</Text>
           </View>
         ) : null}
 
@@ -182,7 +188,7 @@ export default function DoneTaskScreen() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   back: { width: 44, height: 44, marginLeft: 11, alignItems: 'center', justifyContent: 'center' },
-  content: { paddingHorizontal: spacing.page, paddingTop: 6, gap: 22 },
+  content: { flexGrow: 1, paddingHorizontal: spacing.page, paddingTop: 6, gap: 22 },
   titleWrap: { alignSelf: 'flex-start' },
   title: { fontSize: 22, lineHeight: 28, fontFamily: fonts.families.semibold },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
@@ -193,6 +199,8 @@ const styles = StyleSheet.create({
   words: { flexShrink: 1, fontSize: 16, lineHeight: 22, fontFamily: fonts.families.regular },
   numbers: { fontVariant: ['tabular-nums'] },
   label: { fontSize: 13, lineHeight: 18, paddingBottom: 8, fontFamily: fonts.families.medium },
-  notes: { fontSize: 15, lineHeight: 22, fontFamily: fonts.families.regular },
-  delete: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
+  waits: { fontSize: 13, lineHeight: 18, paddingTop: 8, fontFamily: fonts.families.regular },
+  facts: { gap: 12 },
+  // At the bottom of the screen on a short task, after the rest on a long one.
+  delete: { marginTop: 'auto', paddingVertical: 20, alignItems: 'center', justifyContent: 'center' },
 });

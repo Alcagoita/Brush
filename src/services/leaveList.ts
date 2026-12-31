@@ -61,7 +61,7 @@ export async function leaveList(uid: string, taskId: string, opened: Task['list'
 }
 
 /** Something painted when the summary opened no longer is. */
-const paintTakenOff = (opened: Task['list'], list: Task['list']) =>
+export const paintTakenOff = (opened: Task['list'], list: Task['list']) =>
   listLines({ list }).some(line => !line.painted && opened?.[line.id]?.painted);
 
 /** KAN-713: the list of a done task changed on its summary. Kept in case the app closes there. */
