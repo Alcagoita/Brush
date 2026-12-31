@@ -40,7 +40,9 @@ export async function syncBrushDay(
     const legacyBrush = task.done && !next;
     if (legacyBrush && !marker) { return; }
 
-    const record = await tx.get(claim);
+    // Account deletion can outlive the task. Never recreate its counts or claims.
+    const [account, record] = await Promise.all([tx.get(user), tx.get(claim)]);
+    if (!account.exists) { return; }
     if (!record.exists && !task.done && task.completedDay !== null) { return; }
     // A legacy brush already incremented its day. Leave that count alone until
     // a new phone undoes it. Remember the consumed marker across retries.

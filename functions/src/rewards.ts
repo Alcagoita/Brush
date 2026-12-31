@@ -138,11 +138,15 @@ export async function runTaskCompletionRewards(
       tx.get(claimDocRef),
     ]);
 
+    // Username setup commits the profile before a first brush. A missing
+    // account is gone, so retrying the update cannot award anything.
+    if (!userSnap.exists) { return; }
+
     // Gone: only a deletion says whether it was still brushed, and it passes
     // the task in. An undone task deleted before this ran counts for nothing.
     const task = (taskSnap.data() as TaskDoc | undefined) ?? deleted;
     if (!task) { return; }
-    const user = (userSnap.data() as UserDoc | undefined) ?? {};
+    const user = userSnap.data() as UserDoc;
 
     // Already counted, unscored, undone again, or unreadable (KAN-644: the
     // rules no longer check a task's fields). A retry would change none of it.

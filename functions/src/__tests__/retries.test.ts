@@ -39,7 +39,7 @@ jest.mock('firebase-admin', () => {
 import { onFriendNotice } from '../friendNotices';
 import { onFriendTaskChanged } from '../friendTasks';
 import { onUsernameClaimed } from '../friends';
-import { awardOnboardingBonus, onCategoryCreatedRewards, onTaskCreatedRewards } from '../rewards';
+import { awardOnboardingBonus, onCategoryCreatedRewards, onTaskBrushedRewards, onTaskCreatedRewards } from '../rewards';
 
 const JOBS = { onTaskCreatedRewards, onCategoryCreatedRewards, onFriendNotice, onFriendTaskChanged, onUsernameClaimed };
 
@@ -105,3 +105,18 @@ it.each([
   expect(updates).toEqual([]);
   expect(store.size).toBe(0);
 });
+
+it.each([{}, { completedDay: '2026-12-29', completedDayAtMs: 1000 }])(
+  'acknowledges a deleted account’s uncounted brush twice without writes %j', async day => {
+    const before = { ...task, done: true, completedHour: 10, completedAt: { toMillis: () => 1000 }, ...day };
+    const event = {
+      params: { uid: 'gone', taskId: 't1' },
+      data: { before: { data: () => before }, after: { data: () => undefined } },
+    } as never;
+
+    await onTaskBrushedRewards.run(event);
+    await onTaskBrushedRewards.run(event);
+    expect(updates).toEqual([]);
+    expect(store.size).toBe(0);
+  },
+);

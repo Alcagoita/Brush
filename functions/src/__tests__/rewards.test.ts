@@ -16,7 +16,7 @@ interface World {
   /** Tasks counted before KAN-684. */
   claims?: number;
   claimed?: boolean;
-  user?: object;
+  user?: object | null;
   challenges?: { id: string; data: object }[];
 }
 
@@ -31,7 +31,7 @@ function database({ task, claims = 0, claimed = false, user = {}, challenges = [
     },
   });
   const found: Record<string, object | undefined> = {
-    'users/u1': user,
+    'users/u1': user ?? undefined,
     'users/u1/tasks/t1': task,
     'users/u1/rewardClaims/task_completion_t1': claimed ? {} : undefined,
   };
@@ -84,6 +84,13 @@ it('counts nothing for a task that is gone, unless its deletion is what is being
 
   await run({ task: undefined }, brushed);
   expect(userUpdates()).toHaveProperty(['achievements.first_brush']);
+});
+
+it('writes nothing for a missing account on deletion or a delayed brush', async () => {
+  await run({ user: null }, brushed);
+  await run({ user: null, task: brushed });
+  expect(writes.update).not.toHaveBeenCalled();
+  expect(writes.set).not.toHaveBeenCalled();
 });
 
 describe('brushToCount', () => {

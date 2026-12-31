@@ -32,7 +32,10 @@ const db = {
 const send = (before?: DocumentData, after?: DocumentData) => syncBrushDay(db, 'u', 't', before, after);
 const count = (date: string) => rows.get(dayPath(date))?.count;
 
-beforeEach(() => { rows.clear(); });
+beforeEach(() => {
+  rows.clear();
+  rows.set('users/u', {});
+});
 
 it('counts the local day once across UTC midnight and takes it back once even on late delivery', async () => {
   rows.set(taskPath, brush);
@@ -102,7 +105,7 @@ it.each([
   const invalid = { ...brush, ...fields };
   rows.set(taskPath, invalid);
   await send({ done: false }, invalid);
-  expect(rows.size).toBe(1);
+  expect([...rows.keys()]).toEqual(['users/u', taskPath]);
 });
 
 it('ignores a stale local day after an older phone undoes and re-brushes', async () => {

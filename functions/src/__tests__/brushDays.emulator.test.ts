@@ -27,6 +27,7 @@ if (!live && process.env.REQUIRE_FIRESTORE_EMULATOR) { throw new Error('No Fires
     });
     const open = { done: false };
     const undo = { done: false, completedDay: null };
+    await db.doc(`users/${uid}`).set({});
     await db.doc(path).set(open);
 
     // Both phones queued a brush from the same open task. Deliver the jobs in reverse and in parallel.
