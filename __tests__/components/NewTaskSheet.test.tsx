@@ -13,6 +13,7 @@ import React from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, Text } from 'react-native';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import NewTaskSheet from '../../src/components/NewTaskSheet';
+import { useToastStore } from '../../src/store/toastStore';
 import { useNewTaskSheetStore } from '../../src/store/newTaskSheetStore';
 import { categories } from '../../src/theme/tokens';
 import { COPY, setCopyLanguage } from '../../src/constants/copy';
@@ -22,7 +23,9 @@ import { COPY, setCopyLanguage } from '../../src/constants/copy';
 const mockAddTask = jest.fn();
 const mockNavigateTo = jest.fn();
 const mockAddListLines = jest.fn();
+const mockJoinTask = jest.fn();
 let mockSavedTasks: unknown[] = [];
+const mockGetSaved = jest.fn(async () => mockSavedTasks);
 const mockInferPoiForQuickAdd = jest.fn();
 const mockLearnFromClassification = jest.fn();
 const mockLearnFromUserEdit = jest.fn();
@@ -35,7 +38,8 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('../../src/services/firestore', () => ({
   addTask: (...args: unknown[]) => mockAddTask(...args),
   addListLines: (...args: unknown[]) => mockAddListLines(...args),
-  getSavedActiveTasks: async () => mockSavedTasks,
+  joinTask: (...args: unknown[]) => mockJoinTask(...args),
+  getSavedActiveTasks: () => mockGetSaved(),
 }));
 
 jest.mock('../../src/services/placesFunctions', () => ({
@@ -1074,7 +1078,6 @@ describe('KAN-148 copy', () => {
 
 describe('KAN-149 confirmation toast', () => {
   it('shows the toast after a successful add', async () => {
-    const { useToastStore } = require('../../src/store/toastStore');
     useToastStore.setState({ message: null });
 
     renderSheet();
@@ -1090,7 +1093,6 @@ describe('KAN-149 confirmation toast', () => {
   });
 
   it('does not show the toast when addTask fails', async () => {
-    const { useToastStore } = require('../../src/store/toastStore');
     useToastStore.setState({ message: null });
     mockAddTask.mockRejectedValueOnce(new Error('Network error'));
 
@@ -1427,6 +1429,25 @@ describe('KAN-706 the list', () => {
     expect(screen.queryByLabelText('Remove: Milk')).toBeNull();
   });
 
+  it('lets a saved list go from the sheet opened again meanwhile, and leaves that one open', async () => {
+    let saved!: () => void;
+    mockAddTask.mockReturnValueOnce(new Promise<void>(resolve => { saved = resolve; }));
+    const onClose = jest.fn();
+    const { rerender } = render(<NewTaskSheet {...DEFAULT_PROPS} onClose={onClose} />);
+    const show = (visible: boolean) => act(async () => { rerender(<NewTaskSheet {...DEFAULT_PROPS} onClose={onClose} visible={visible} />); });
+    openList('Dinner for six');
+    writeThing('Milk');
+    await add();
+    await show(false);
+    act(() => useNewTaskSheetStore.getState().open());
+    await show(true);
+    await act(async () => { saved(); });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Remove: Milk')).toBeNull();
+    expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(false);
+    act(() => useNewTaskSheetStore.getState().close());
+  });
+
   it('takes no more things once it is saving', async () => {
     let saved!: () => void;
     mockAddTask.mockReturnValueOnce(new Promise<void>(resolve => { saved = resolve; }));
@@ -1510,5 +1531,173 @@ describe('"Just one, or as you go?" (KAN-708)', () => {
     renderSheet();
     fireEvent.press(screen.getByLabelText('Supermarket'));
     expect(screen.queryByTestId('as-you-go')).toBeNull();
+  });
+});
+
+describe('two tasks one place can solve (KAN-707)', () => {
+  const cough = { id: 'w', title: 'Cough medicine', poi: 'pharmacy', done: false, description: 'the blue one' };
+  const question = 'Put it with "Cough medicine"?';
+  const toast = () => useToastStore.getState().message;
+  const open = async () => { renderSheet(); await act(async () => {}); };
+  const write = (title: string, place = 'Pharmacy') => {
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), title);
+    fireEvent.press(screen.getByLabelText(place));
+  };
+  const add = () => act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+  beforeEach(() => { mockSavedTasks = [cough]; useToastStore.getState().hideToast(); });
+  afterEach(() => { mockSavedTasks = []; setCopyLanguage('en'); });
+
+  it('asks with "Yes, together" picked, and leaves one task', async () => {
+    await open();
+    write('Toothpaste');
+    expect(screen.getByText(question).props.numberOfLines).toBe(1);
+    expect(screen.getByRole('radio', { name: 'Yes, together' }).props.accessibilityState).toEqual({ checked: true });
+    await add();
+    expect(mockAddTask).not.toHaveBeenCalled();
+    expect(mockJoinTask).toHaveBeenCalledWith('test-uid', cough, { title: 'Pharmacy', things: ['Cough medicine', 'Toothpaste'], place: { poi: 'pharmacy' } });
+    expect(toast()).toBe("Got it. They're together: Pharmacy.");
+  });
+
+  it('asks in Portuguese', async () => {
+    setCopyLanguage('pt-PT');
+    await open();
+    fireEvent.changeText(screen.getByLabelText(COPY.newTaskSheet.title), 'Pasta de dentes');
+    fireEvent.press(screen.getByLabelText('Farmácia'));
+    expect(screen.getByText('Juntar com "Cough medicine"?')).toBeTruthy();
+    expect(screen.getByText('Sim, juntar')).toBeTruthy();
+    expect(screen.getByText('Manter separadas')).toBeTruthy();
+  });
+
+  it('"Keep it apart" leaves two tasks', async () => {
+    await open();
+    write('Toothpaste');
+    fireEvent.press(screen.getByText('Keep it apart'));
+    await add();
+    expect(mockJoinTask).not.toHaveBeenCalled();
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', { title: 'Toothpaste', done: false, poi: 'pharmacy' });
+    expect(toast()).toBe(COPY.newTaskSheet.confirmToast);
+  });
+
+  it('asks first when "Add it" was tapped before the guess, and saves on the next tap', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
+    await open();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Toothpaste');
+    await add();
+    expect(await screen.findByText(question)).toBeTruthy();
+    await act(async () => {});
+    expect(mockJoinTask).not.toHaveBeenCalled();
+    expect(mockAddTask).not.toHaveBeenCalled();
+    await add();
+    expect(mockJoinTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no change while it saves', async () => {
+    await open();
+    write('Toothpaste');
+    let found!: (tasks: unknown[]) => void;
+    mockGetSaved.mockReturnValueOnce(new Promise(resolve => { found = resolve; }));
+    await add();
+    expect(screen.getByLabelText('What do you need?').props.editable).toBe(false);
+    fireEvent.press(screen.getByText('Keep it apart'));
+    expect(screen.getByRole('radio', { name: 'Yes, together' }).props.accessibilityState).toEqual({ checked: true });
+    await act(async () => { found([cough]); });
+    expect(mockJoinTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds it on its own when the waiting task was brushed meanwhile', async () => {
+    await open();
+    write('Toothpaste');
+    mockSavedTasks = [{ ...cough, done: true }];
+    await add();
+    expect(mockJoinTask).not.toHaveBeenCalled();
+    expect(mockAddTask).toHaveBeenCalledTimes(1);
+  });
+
+  describe('closed while it looks for what is waiting, and opened for another task', () => {
+    /** "Toothpaste" still saving, "Milk" being written in the sheet opened since. */
+    async function reopenWhileSaving(onClose: jest.Mock) {
+      const { rerender } = render(<NewTaskSheet {...DEFAULT_PROPS} onClose={onClose} />);
+      const show = (visible: boolean) => act(async () => { rerender(<NewTaskSheet {...DEFAULT_PROPS} onClose={onClose} visible={visible} />); });
+      await act(async () => {});
+      write('Toothpaste');
+      let found!: (tasks: unknown[]) => void;
+      mockGetSaved.mockReturnValueOnce(new Promise(resolve => { found = resolve; }));
+      await add();
+      await show(false);
+      act(() => useNewTaskSheetStore.getState().open());
+      await show(true);
+      write('Milk', 'Supermarket');
+      return (tasks: unknown[]) => act(async () => { found(tasks); });
+    }
+    const expectMilkStays = (onClose: jest.Mock) => {
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('What do you need?').props.value).toBe('Milk');
+      expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(false);
+    };
+    afterEach(() => act(() => useNewTaskSheetStore.getState().close()));
+
+    it('saves the first and leaves the second alone', async () => {
+      const onClose = jest.fn();
+      const found = await reopenWhileSaving(onClose);
+      await found([cough]);
+      expect(mockJoinTask).toHaveBeenCalledTimes(1);
+      expectMilkStays(onClose);
+    });
+
+    it('adds the first on its own when a task not asked about turns up', async () => {
+      const onClose = jest.fn();
+      const found = await reopenWhileSaving(onClose);
+      await found([{ ...cough, id: 'other' }]);
+      expect(mockJoinTask).not.toHaveBeenCalled();
+      expect(mockAddTask).toHaveBeenCalledWith('test-uid', { title: 'Toothpaste', done: false, poi: 'pharmacy' });
+      expectMilkStays(onClose);
+    });
+  });
+
+  describe('with a list for the new task too', () => {
+    const texts = (lines: unknown) => Object.values(lines as Record<string, { text: string }>).map(l => l.text);
+    const writeList = async () => {
+      mockSavedTasks = [{ ...cough, title: 'Fill a prescription', list: { l1: { text: 'Cough medicine', at: 1 } } }];
+      await open();
+      write('Toothpaste');
+      fireEvent.press(screen.getByTestId('list-offer'));
+      fireEvent.changeText(screen.getByTestId('list-field'), 'Plasters');
+      fireEvent(screen.getByTestId('list-field'), 'submitEditing');
+      fireEvent.changeText(screen.getByTestId('list-field'), 'Soap');
+      expect(screen.getByText('Put it with "Fill a prescription"?')).toBeTruthy();
+    };
+
+    it('"Yes, together" puts its things in the joined task', async () => {
+      await writeList();
+      await add();
+      expect(mockAddTask).not.toHaveBeenCalled();
+      expect(mockJoinTask).toHaveBeenCalledTimes(1);
+      expect(mockJoinTask.mock.calls[0][2]).toMatchObject({ title: 'Pharmacy', things: ['Plasters', 'Soap'], notes: 'the blue one\nFill a prescription\nToothpaste' });
+    });
+
+    it('"Keep it apart" keeps them in its own list', async () => {
+      await writeList();
+      fireEvent.press(screen.getByText('Keep it apart'));
+      await add();
+      expect(mockJoinTask).not.toHaveBeenCalled();
+      expect(mockAddTask.mock.calls[0][1]).toMatchObject({ title: 'Toothpaste', poi: 'pharmacy' });
+      expect(texts(mockAddTask.mock.calls[0][1].list)).toEqual(['Plasters', 'Soap']);
+    });
+
+    it('asks for any kind of place, and offers a list only where there is one', async () => {
+      mockSavedTasks = [{ ...cough, title: 'Breakfast', poi: 'cafe' }];
+      await open();
+      write('Coffee beans', 'Café');
+      expect(screen.getByText('Put it with "Breakfast"?')).toBeTruthy();
+      expect(screen.queryByTestId('list-offer')).toBeNull();
+    });
+  });
+
+  it('is not asked for a title that only names the place, or for another place', async () => {
+    await open();
+    write('Go to the pharmacy');
+    expect(screen.queryByTestId('join-question')).toBeNull();
+    write('Milk', 'Supermarket');
+    expect(screen.queryByTestId('join-question')).toBeNull();
   });
 });

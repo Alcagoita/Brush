@@ -15,7 +15,7 @@ import { normalize } from './poiInference';
 const LIST_POI_TYPES = ['supermarket', 'mini_market', 'pharmacy', 'bakery'] as const;
 type ListPoiType = typeof LIST_POI_TYPES[number];
 
-const LINE_MAX = 200;
+export const LINE_MAX = 200;
 /** Things named under a title before "and four more". */
 const NAMED = 2;
 
@@ -102,6 +102,9 @@ const GOING = new Set((
   + 'ir vou ao a o no na passar pelo pela um uma dar salto preciso tenho de que'
 ).split(' '));
 
+/** What is left of a title, or of a place's name, without the words for going there. */
+export const withoutGoing = (words: string): string => normalize(words).split(' ').filter(word => !GOING.has(word)).join(' ');
+
 const PLACE_NAMES: Record<ListPoiType, readonly string[]> = {
   supermarket: ['supermarket', 'grocery store', 'supermercado', 'super'],
   mini_market: ['mini market', 'minimarket', 'convenience store', 'corner shop', 'minimercado', 'mini mercado', 'mercearia'],
@@ -112,7 +115,7 @@ const PLACE_NAMES: Record<ListPoiType, readonly string[]> = {
 /** "Go to the supermarket", "Supermercado": a title that says where and not what. */
 export function titleOnlyNamesPlace(title: string, poi: string | undefined): boolean {
   if (!takesList(poi)) { return false; }
-  return PLACE_NAMES[poi].includes(normalize(title).split(' ').filter(word => !GOING.has(word)).join(' '));
+  return PLACE_NAMES[poi].includes(withoutGoing(title));
 }
 
 /** The task already waiting for this place that new lines can go into. */

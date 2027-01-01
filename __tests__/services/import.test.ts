@@ -3,7 +3,7 @@
  *
  * Covers:
  *   - isDuplicate (case-insensitive, whitespace)
- *   - fetchExistingTitles (Firestore path, lowercase, missing title field)
+ *   - fetchExistingTasks (Firestore path, lowercase, missing title field)
  *   - importFromReminders (happy path, duplicate skip, permission denied)
  *   - importFromCalendar  (happy path, duplicate skip, 30-day filter, permission denied)
  *
@@ -13,9 +13,11 @@
 
 import {
   isDuplicate,
-  fetchExistingTitles,
+  fetchExistingTasks,
   importFromReminders,
   importFromCalendar,
+  importFromGoogleTasks,
+  importFromGoogleCalendar,
   runImportWithTimeout,
   importWithRetry,
   makeImportDocId,
@@ -26,6 +28,7 @@ import {
   IMPORT_TIMEOUT_ERROR,
   RETRY_DELAYS_MS,
 } from '../../src/services/import';
+import { GoogleSignin } from '@react-native-google-signin/google-signin';
 import type { ImportPoiCache } from '../../src/services/import';
 import type { ImportResult } from '../../src/types';
 
@@ -33,6 +36,7 @@ import type { ImportResult } from '../../src/types';
 
 jest.mock('@react-native-google-signin/google-signin', () => ({
   GoogleSignin: { getTokens: jest.fn(), configure: jest.fn() },
+  statusCodes: {},
 }));
 
 // ─── react-native mocks ───────────────────────────────────────────────────────
@@ -409,7 +413,7 @@ describe('isDuplicate', () => {
   });
 
   it('returns true when the existing title has mixed case and the input is lowercase', () => {
-    // Titles in the set are already lowercased by fetchExistingTitles; check
+    // Titles in the set are already lowercased by fetchExistingTasks; check
     // that isDuplicate lowercases the incoming title.
     const titles = new Set(['buy bread']);
     expect(isDuplicate('BUY BREAD', titles)).toBe(true);
@@ -435,9 +439,9 @@ describe('isDuplicate', () => {
   });
 });
 
-// ─── fetchExistingTitles ──────────────────────────────────────────────────────
+// ─── fetchExistingTasks ───────────────────────────────────────────────────────
 
-describe('fetchExistingTitles', () => {
+describe('fetchExistingTasks', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
@@ -450,7 +454,7 @@ describe('fetchExistingTitles', () => {
       ],
     });
 
-    const result = await fetchExistingTitles('uid-123');
+    const { titles: result } = await fetchExistingTasks('uid-123');
     expect(result).toEqual(new Set(['pick up milk', 'call mom']));
   });
 
@@ -461,7 +465,7 @@ describe('fetchExistingTitles', () => {
       ],
     });
 
-    const result = await fetchExistingTitles('uid-123');
+    const { titles: result } = await fetchExistingTasks('uid-123');
     expect(result.has('buy bread')).toBe(true);
   });
 
@@ -473,19 +477,47 @@ describe('fetchExistingTitles', () => {
       ],
     });
 
-    const result = await fetchExistingTitles('uid-123');
+    const { titles: result } = await fetchExistingTasks('uid-123');
     expect(result.size).toBe(1);
     expect(result.has('valid task')).toBe(true);
   });
 
   it('returns an empty set when there are no tasks', async () => {
     mockGet.mockResolvedValueOnce({ docs: [] });
-    const result = await fetchExistingTitles('uid-123');
+    const { titles: result } = await fetchExistingTasks('uid-123');
     expect(result.size).toBe(0);
   });
 });
 
 // ─── importFromReminders ──────────────────────────────────────────────────────
+
+// KAN-707: joined with another, its old title may be gone from everything the task says.
+describe('imported again, a task that no longer has its title stays as it is', () => {
+  const event = { title: 'Fill a prescription', startDateString: new Date().toISOString(), isAllDay: false };
+  const answer = (items: unknown) => ({ ok: true, json: async () => ({ items }) });
+  const realFetch = global.fetch;
+  // Each run uses one source: what was set up for the others must not reach the next test.
+  afterEach(() => { global.fetch = realFetch; mockFetchReminders.mockReset(); mockFetchCalendarEvents.mockReset(); });
+
+  it.each<[string, (uid: string) => Promise<ImportResult>]>([
+    ['eventkit_reminders', importFromReminders],
+    ['eventkit_calendar', importFromCalendar],
+    ['google_tasks', importFromGoogleTasks],
+    ['google_calendar', importFromGoogleCalendar],
+  ])('%s', async (source, run) => {
+    jest.clearAllMocks();
+    jest.mocked(GoogleSignin.getTokens).mockResolvedValue({ accessToken: 'token', idToken: '' });
+    mockFetchReminders.mockResolvedValueOnce([event]);
+    mockFetchCalendarEvents.mockResolvedValueOnce([event]);
+    global.fetch = jest.fn(async (url: string) => answer(url.includes('/users/@me/lists')
+      ? [{ id: 'l', title: 'Mine' }]
+      : [{ id: 'e', title: event.title, summary: event.title, status: 'needsAction', start: { dateTime: event.startDateString } }])) as never;
+    const joinedTask = { id: makeImportDocId(source, event.title), data: () => ({ title: 'Pharmacy', source }) };
+    mockGet.mockResolvedValueOnce({ docs: [joinedTask] });
+    expect(await run('uid-1')).toMatchObject({ imported: 0, skipped: 1, failed: 0 });
+    expect(mockBatchSet).not.toHaveBeenCalled();
+  });
+});
 
 describe('importFromReminders', () => {
   beforeEach(() => {

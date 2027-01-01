@@ -413,6 +413,24 @@ describe('TaskRow — the list inside a task (KAN-706)', () => {
   });
 });
 
+describe('tasks put together, titled by their place (KAN-707)', () => {
+  const shoes = { ...BASE_TASK, title: 'Shoe shop', poi: 'store', storeSubtype: 'shoes', list: { a: { text: 'Trainers', at: 1 }, b: { text: 'Laces', at: 2 } } } as Task;
+  it('says the place once: in the title, with the things under it', () => {
+    const { rerender } = render(<TaskRow key="row" task={shoes} onToggle={onToggle} />);
+    expect(screen.getByText('Trainers, laces')).toBeTruthy();
+    expect(screen.queryByText('Shoes')).toBeNull();
+    for (const row of [<TaskRow key="row" task={shoes} onToggle={onToggle} onCard />, <TaskRow key="row" task={{ ...shoes, done: true }} onToggle={onToggle} />]) {
+      rerender(row);
+      expect(screen.queryByTestId('poi-chip')).toBeNull();
+      expect(screen.queryByText('Shoes')).toBeNull();
+    }
+  });
+  it('a title of the user\'s own keeps the kind beside it', () => {
+    render(<TaskRow task={{ ...shoes, title: 'For the wedding' }} onToggle={onToggle} />);
+    expect(screen.getByText('Shoes')).toBeTruthy();
+  });
+});
+
 describe('a task that stays open for a walk (KAN-708)', () => {
   const walk = { id: 'w', title: 'See landmarks', category: 'personal', done: false, poi: 'historical_landmark', asYouGo: true } as unknown as Task;
   const row = (seen: string | null) => render(<TaskRow task={walk} onToggle={jest.fn()} onPress={jest.fn()} seen={seen} />);

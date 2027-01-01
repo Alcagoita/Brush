@@ -55,7 +55,7 @@ jest.mock('../../src/services/moments', () => ({ hideMoment: () => {} }));
 
 import { brushTask } from '../../src/services/brushTask';
 import { brushing, onBrushAsked } from '../../src/services/brushSignal';
-import { editListLines, setLinePainted } from '../../src/services/firestore/taskLists';
+import { editListLines, joinTask, setLinePainted } from '../../src/services/firestore/taskLists';
 import { listLines } from '../../src/services/taskList';
 import { doneListChanged, finishPaintedList, leaveDoneList, leaveList, listChanged } from '../../src/services/leaveList';
 import { useToastStore } from '../../src/store/toastStore';
@@ -99,6 +99,17 @@ it('paints one line by its own path, so another phone\'s change stays', async ()
   setLinePainted('u', 't', 'l1', true);
   setLinePainted('u', 't', 'l0', false);
   expect(texts(mockDocs.get(at('t')))).toEqual(['Milk', '✓Eggs']);
+});
+
+it('joins two tasks in the one waiting: its notes and its painted things stay, and it is one task (KAN-707)', () => {
+  mockDocs.set(at('t'), { title: 'Buy shoes', poi: 'store', done: false, description: 'size 42', list: { a: { text: 'Laces', at: 1, painted: true } } });
+  joinTask('u', { id: 't', ...mockDocs.get(at('t')) } as any,
+    { title: 'Shoe shop', things: ['Polish', 'Insoles'], place: { poi: 'store', storeSubtype: 'shoes' } });
+  expect(tasks()).toEqual([at('t')]);
+  expect(mockDocs.get(at('t'))).toMatchObject({ title: 'Shoe shop', poi: 'store', storeSubtype: 'shoes', done: false, description: 'size 42' });
+  expect(texts(mockDocs.get(at('t')))).toEqual(['✓Laces', 'Polish', 'Insoles']);
+  joinTask('u', { id: 't', ...mockDocs.get(at('t')) } as any, { title: 'Shoe shop', things: ['Socks'], notes: 'size 42\nBuy shoes', place: { poi: 'store' } });
+  expect(mockDocs.get(at('t'))!.description).toBe('size 42\nBuy shoes');
 });
 
 describe('leaving the list screen', () => {

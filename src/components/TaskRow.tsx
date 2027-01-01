@@ -29,6 +29,7 @@ import { COPY } from '../constants/copy';
 import { Task, Category } from '../types';
 import { logTap } from '../services/analytics';
 import { hasList, thingsLine } from '../services/taskList';
+import { titleNamesPlace } from '../services/joinTasks';
 import { storeSubtypeDisplayLabel } from '../services/storeSubtypes';
 import { restaurantFoodTypeDisplayLabel } from '../services/restaurantFoodTypes';
 import { financialServiceKindDisplayLabel } from '../services/financialServiceKinds';
@@ -127,7 +128,9 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
     : task.category
     ? FALLBACK_CAT
     : null;
-  const subtypeLabel = task.poi === 'store' && task.storeSubtype && task.storeSubtype !== 'any'
+  // KAN-707: "Pharmacy" with its list would say the place twice.
+  const placeInTitle = hasList(task) && titleNamesPlace(task);
+  const subtypeLabel = placeInTitle ? null : task.poi === 'store' && task.storeSubtype && task.storeSubtype !== 'any'
     ? storeSubtypeDisplayLabel(task.storeSubtype, language)
     : task.poi === 'restaurant' && task.restaurantFoodType
       ? restaurantFoodTypeDisplayLabel(task.restaurantFoodType, language)
@@ -269,26 +272,16 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
               )}
 
               {/* POI chip */}
-              {task.poi && !things && !DEBUG_TASKROW_LIGHT && (
+              {task.poi && !things && !placeInTitle && !DEBUG_TASKROW_LIGHT && (
                 <PoiChip
                   poi={task.poi}
                   isNearby={task.poi === nearbyPoiType}
                 />
               )}
 
-              {task.poi === 'store' && task.storeSubtype && task.storeSubtype !== 'any' && (
+              {subtypeLabel && (
                 <View style={[styles.catChip, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
-                  <Text style={[styles.catLabel, { color: palette.muted }]}>{storeSubtypeDisplayLabel(task.storeSubtype, language)}</Text>
-                </View>
-              )}
-              {task.poi === 'financial_service' && task.financialServiceKind && (
-                <View style={[styles.catChip, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
-                  <Text style={[styles.catLabel, { color: palette.muted }]}>{financialServiceKindDisplayLabel(task.financialServiceKind, language)}</Text>
-                </View>
-              )}
-              {task.poi === 'restaurant' && task.restaurantFoodType && (
-                <View style={[styles.catChip, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
-                  <Text style={[styles.catLabel, { color: palette.muted }]}>{restaurantFoodTypeDisplayLabel(task.restaurantFoodType, language)}</Text>
+                  <Text style={[styles.catLabel, { color: palette.muted }]}>{subtypeLabel}</Text>
                 </View>
               )}
 

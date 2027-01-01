@@ -23,6 +23,7 @@ import { addListLines, editListLines, getSavedTask, getTask, setLinePainted } fr
 import { tellTaskListChanged } from '../services/brushSignal';
 import { leaveList, listChanged } from '../services/leaveList';
 import { unsayKept } from '../services/listRest';
+import { useDeleteTask } from '../hooks/useDeleteTask';
 import { useNoConnection } from '../hooks/useNoConnection';
 import { hasRoom, isListOpen, isShared, onSharedTaskRead, setOpenList } from '../services/sharedTasks';
 import { byWritten, hasList, listLines, listPlace, newLines, takesList, withTheirs, type Line } from '../services/taskList';
@@ -179,6 +180,9 @@ export default function TaskListScreen() {
     showList({ ...list, [line.id]: { ...list[line.id], painted, paintedAt: Date.now() } });
   }, [uid, taskId, showList]);
 
+  // Words still in the field go with it.
+  const { deleting, askToDelete } = useDeleteTask(uid, task ?? undefined, useCallback(() => { write(''); navigation.goBack(); }, [write, navigation]));
+
   /** Not on a double tap: "Put it back" shows right where the x was. */
   const isDoubleTap = () => {
     const now = Date.now();
@@ -226,10 +230,15 @@ export default function TaskListScreen() {
   // made room (the same measure as TaskFormScreen, KAN-369).
   const height = useRef(0);
   const [covered, setCovered] = useState(0);
+  /** The keyboard is up. */
+  const [writing, setWriting] = useState(false);
   useEffect(() => {
-    if (Platform.OS !== 'android') { return; }
-    const shown = Keyboard.addListener('keyboardDidShow', e => setCovered(Math.max(height.current - e.endCoordinates.screenY, 0)));
-    const hidden = Keyboard.addListener('keyboardDidHide', () => setCovered(0));
+    const isAndroid = Platform.OS === 'android';
+    const shown = Keyboard.addListener(isAndroid ? 'keyboardDidShow' : 'keyboardWillShow', e => {
+      setWriting(true);
+      if (isAndroid) { setCovered(Math.max(height.current - e.endCoordinates.screenY, 0)); }
+    });
+    const hidden = Keyboard.addListener(isAndroid ? 'keyboardDidHide' : 'keyboardWillHide', () => { setWriting(false); setCovered(0); });
     return () => { shown.remove(); hidden.remove(); };
   }, []);
 
@@ -301,7 +310,7 @@ export default function TaskListScreen() {
           />
 
           {/* Right under the last line; a long list scrolls behind it. */}
-          <View style={[styles.foot, { borderTopColor: palette.line, paddingBottom: covered > 0 ? 12 : Math.max(insets.bottom + 12, 28) }]}>
+          <View style={[styles.foot, { borderTopColor: palette.line }]}>
             {cannotAdd ? (
               <Text style={[styles.notes, { color: palette.muted }, words ? styles.over : null]} accessibilityLiveRegion="polite">{cannotAdd}</Text>
             ) : null}
@@ -313,6 +322,17 @@ export default function TaskListScreen() {
               </View>
             ) : null}
           </View>
+
+          {/* At the bottom of the page, as high as on Edit task (TaskFormScreen). Never between the field and the keyboard. */}
+          {writing ? null : (
+            <Pressable
+              onPress={askToDelete}
+              disabled={deleting}
+              style={({ pressed }) => [styles.delete, { marginBottom: insets.bottom + 120, opacity: deleting || pressed ? 0.6 : 1 }]}
+              accessibilityRole="button">
+              <Text style={[styles.deleteWords, { color: palette.danger }]}>{COPY.taskFormScreen.deleteTaskA11y}</Text>
+            </Pressable>
+          )}
         </>
       ) : null}
     </KeyboardAvoidingView>
@@ -335,7 +355,9 @@ const styles = StyleSheet.create({
   out: { flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 14, minHeight: 59, paddingLeft: 36 },
   outWords: { flexShrink: 1, paddingVertical: 8 },
   putBack: { minHeight: 44, justifyContent: 'center' },
-  foot: { paddingHorizontal: spacing.page, paddingTop: 12, borderTopWidth: 1 },
+  delete: { marginTop: 'auto', paddingVertical: 20, alignItems: 'center' },
+  deleteWords: { fontSize: 16, lineHeight: 22, fontFamily: fonts.families.regular },
+  foot: { paddingHorizontal: spacing.page, paddingVertical: 12, borderTopWidth: 1 },
   field: {
     flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52,
     borderWidth: 1, borderRadius: radius.ctaBtn, paddingHorizontal: 14,

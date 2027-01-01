@@ -36,6 +36,7 @@ jest.mock('../../src/services/firestore', () => ({
   addTask: jest.fn(),
   createOuting: (...args: [string, object]) => mockCreateOuting(...args),
   ensureCurrentDay: jest.fn().mockResolvedValue({ tasks: [] }),
+  getSavedActiveTasks: jest.fn().mockResolvedValue([]),
   getOutings: jest.fn().mockResolvedValue([]),
   getSavedOutings: (...args: unknown[]) => mockGetSavedOutings(...args),
 }));
