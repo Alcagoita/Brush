@@ -489,6 +489,14 @@ describe('fetchExistingTitles', () => {
     expect(await fetchExistingTitles('uid-123')).toEqual(new Set(['pharmacy', 'cough medicine', 'supermarket']));
   });
 
+  it('knows one that had a list by its title in the notes, and takes no other note for a title (KAN-707)', async () => {
+    const id = makeImportDocId('google_tasks', 'Fill a prescription');
+    mockGet.mockResolvedValueOnce({
+      docs: [{ id, data: () => ({ title: 'Pharmacy', source: 'google_tasks', description: 'Buy milk\nFill a prescription' }) }],
+    });
+    expect(await fetchExistingTitles('uid-123')).toEqual(new Set(['pharmacy', 'fill a prescription']));
+  });
+
   it('returns an empty set when there are no tasks', async () => {
     mockGet.mockResolvedValueOnce({ docs: [] });
     const result = await fetchExistingTitles('uid-123');

@@ -7,8 +7,8 @@
 import { deleteField, updateDoc } from '@react-native-firebase/firestore';
 import type { ListLine, Task } from '../../types';
 import { reportHandledError } from '../crashlytics';
-import type { TaskPlace } from '../joinTasks';
-import { listPlace } from '../taskList';
+import type { JoinedTask } from '../joinTasks';
+import { listPlace, newLines } from '../taskList';
 import { markTasksDirty } from '../taskMutationSignal';
 import { taskRef } from './refs';
 
@@ -30,10 +30,10 @@ export function addListLines(uid: string, taskId: string, lines: Record<string, 
 }
 
 /** KAN-707: a waiting task becomes one for everything to do at its place. Its notes, and the lines it had, stay. */
-export function joinTask(uid: string, waiting: Task, title: string, lines: Record<string, ListLine>, place: TaskPlace): void {
+export function joinTask(uid: string, waiting: Task, { title, things, notes, place }: JoinedTask): void {
   updateDoc(taskRef(uid, waiting.id), {
     // Said by the task from here on: an older one said its kind only in the title that goes.
-    ...place, title, ...byPath(lines, place.poi),
+    ...place, title, ...(notes ? { description: notes } : {}), ...byPath(newLines(things), place.poi),
   }).catch(syncFailed('joined task'));
   markTasksDirty();
 }

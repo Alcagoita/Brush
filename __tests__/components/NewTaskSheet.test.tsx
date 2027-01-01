@@ -1554,9 +1554,7 @@ describe('two tasks one place can solve (KAN-707)', () => {
     expect(screen.getByRole('radio', { name: 'Yes, together' }).props.accessibilityState).toEqual({ checked: true });
     await add();
     expect(mockAddTask).not.toHaveBeenCalled();
-    const [uid, waiting, title, lines, place] = mockJoinTask.mock.calls[0];
-    expect([uid, waiting, title, place]).toEqual(['test-uid', cough, 'Pharmacy', { poi: 'pharmacy' }]);
-    expect(Object.values(lines as Record<string, { text: string }>).map(l => l.text)).toEqual(['Cough medicine', 'Toothpaste']);
+    expect(mockJoinTask).toHaveBeenCalledWith('test-uid', cough, { title: 'Pharmacy', things: ['Cough medicine', 'Toothpaste'], place: { poi: 'pharmacy' } });
     expect(toast()).toBe("Got it. They're together: Pharmacy.");
   });
 
@@ -1661,7 +1659,7 @@ describe('two tasks one place can solve (KAN-707)', () => {
       await add();
       expect(mockAddTask).not.toHaveBeenCalled();
       expect(mockJoinTask).toHaveBeenCalledTimes(1);
-      expect(texts(mockJoinTask.mock.calls[0][3])).toEqual(['Fill a prescription', 'Toothpaste', 'Plasters', 'Soap']);
+      expect(mockJoinTask.mock.calls[0][2]).toMatchObject({ title: 'Pharmacy', things: ['Plasters', 'Soap'], notes: 'the blue one\nFill a prescription\nToothpaste' });
     });
 
     it('"Keep it apart" keeps them in its own list', async () => {

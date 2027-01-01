@@ -103,11 +103,13 @@ it('paints one line by its own path, so another phone\'s change stays', async ()
 
 it('joins two tasks in the one waiting: its notes and its painted things stay, and it is one task (KAN-707)', () => {
   mockDocs.set(at('t'), { title: 'Buy shoes', poi: 'store', done: false, description: 'size 42', list: { a: { text: 'Laces', at: 1, painted: true } } });
-  joinTask('u', { id: 't', ...mockDocs.get(at('t')) } as any, 'Shoe shop',
-    { b: { text: 'Buy shoes', at: 2 }, c: { text: 'Polish', at: 3 } }, { poi: 'store', storeSubtype: 'shoes' });
+  joinTask('u', { id: 't', ...mockDocs.get(at('t')) } as any,
+    { title: 'Shoe shop', things: ['Polish', 'Insoles'], place: { poi: 'store', storeSubtype: 'shoes' } });
   expect(tasks()).toEqual([at('t')]);
   expect(mockDocs.get(at('t'))).toMatchObject({ title: 'Shoe shop', poi: 'store', storeSubtype: 'shoes', done: false, description: 'size 42' });
-  expect(texts(mockDocs.get(at('t')))).toEqual(['✓Laces', 'Buy shoes', 'Polish']);
+  expect(texts(mockDocs.get(at('t')))).toEqual(['✓Laces', 'Polish', 'Insoles']);
+  joinTask('u', { id: 't', ...mockDocs.get(at('t')) } as any, { title: 'Shoe shop', things: ['Socks'], notes: 'size 42\nBuy shoes', place: { poi: 'store' } });
+  expect(mockDocs.get(at('t'))!.description).toBe('size 42\nBuy shoes');
 });
 
 describe('leaving the list screen', () => {

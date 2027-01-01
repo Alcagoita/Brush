@@ -363,6 +363,10 @@ export async function fetchExistingTitles(uid: string, fromPhone = false): Promi
     // of it. Imported again it would land on that same doc and replace it all.
     if (data.source) {
       listLines({ list: data.list }).forEach(line => titles.add(line.text.toLowerCase().trim()));
+      // One that had a list left its title in the notes. Only its own: other notes are not titles.
+      String(data.description ?? '').split('\n')
+        .filter(note => makeImportDocId(data.source, note) === doc.id)
+        .forEach(note => titles.add(note.toLowerCase().trim()));
     }
   }
   return titles;

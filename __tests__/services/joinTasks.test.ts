@@ -72,6 +72,36 @@ describe('what the two become', () => {
     expect(joined(waiting(), 'Toothpaste')).toEqual({ title: 'Pharmacy', things: ['Cough medicine', 'Toothpaste'], place: { poi: 'pharmacy' } });
   });
 
+  describe('with a list, only its things go in the one list, and its title goes to the notes', () => {
+    const pills = { title: 'Fill a prescription', list: list('Pills') };
+
+    it('the waiting one', () => {
+      expect(joined(waiting(pills), 'Grab cough medicine'))
+        .toEqual({ title: 'Pharmacy', things: ['Grab cough medicine'], notes: 'Fill a prescription', place: { poi: 'pharmacy' } });
+    });
+
+    it('the new one', () => {
+      expect(joined(waiting(), 'Toothpaste', ['Plasters', 'Soap']))
+        .toMatchObject({ things: ['Cough medicine', 'Plasters', 'Soap'], notes: 'Toothpaste' });
+    });
+
+    it('both, after the notes it had', () => {
+      expect(joined(waiting({ ...pills, description: 'the blue ones' }), 'For the trip', ['Plasters']))
+        .toMatchObject({ things: ['Plasters'], notes: 'the blue ones\nFill a prescription\nFor the trip' });
+    });
+
+    it('also when everything on it is painted', () => {
+      const painted = { l1: { text: 'Pills', at: 1, painted: true, paintedAt: 2 } };
+      expect(joined(waiting({ ...pills, list: painted }), 'Soap')).toMatchObject({ things: ['Soap'], notes: 'Fill a prescription' });
+    });
+
+    it('a title that names the place stays, and is no note', () => {
+      const result = joined(waiting({ title: 'Pharmacy', list: list('Pills') }), 'Soap');
+      expect(result).toMatchObject({ title: 'Pharmacy', things: ['Soap'] });
+      expect(result).not.toHaveProperty('notes');
+    });
+  });
+
   it('keeps a title that already names the place, in either language, so a third thing joins the same task', () => {
     for (const title of ['Pharmacy', 'Go to the pharmacy', 'Farmácia']) {
       expect(joined(waiting({ title }), 'Toothpaste')).toMatchObject({ title, things: ['Toothpaste'] });

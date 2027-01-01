@@ -678,13 +678,13 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
           AccessibilityInfo.announceForAccessibility(COPY.joinTasks.question(join.title));
           return;
         }
-        const one = join && join.id === askedAbout && join.id !== apartFrom ? joined(join, trimmed) : undefined;
+        const one = join && join.id === askedAbout && join.id !== apartFrom ? joined(join, trimmed, listed) : undefined;
         // KAN-706: "Go to the supermarket" with one already waiting: the things go there.
         const waiting = list && titleOnlyNamesPlace(trimmed, poi)
           ? waitingFor(poi, saved)
           : undefined;
         if (join && one) {
-          joinTask(uid, join, one.title, newLines([...one.things, ...listed]), one.place);
+          joinTask(uid, join, one);
         } else if (list && waiting) {
           addListLines(uid, waiting.id, list, waiting.poi);
         } else {

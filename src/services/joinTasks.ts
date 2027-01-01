@@ -90,10 +90,31 @@ export function taskToJoin(task: PlacedTask, tasks: readonly Task[]): Task | und
     .sort((a, b) => Number(hasList(b)) - Number(hasList(a)) || writtenAt(b) - writtenAt(a))[0];
 }
 
-/** What the two become: one title, and what each was for. A title that already names the place stays. */
-export function joined(waiting: Task, title: string): { title: string; things: string[]; place: TaskPlace } {
+/** What a waiting task becomes once another goes with it. */
+export interface JoinedTask {
+  title: string;
+  /** New lines for its one list. */
+  things: string[];
+  /** Its notes, when they change. */
+  notes?: string;
+  place: TaskPlace;
+}
+
+/**
+ * One task and one list. A task with a list gives only its things: its title
+ * would say the same errand twice, so it goes to the notes and nothing written
+ * is lost. One without a list gives its title. A title that already names the
+ * place stays. `listed`: the things written with the new task.
+ */
+export function joined(waiting: Task, title: string, listed: readonly string[] = []): JoinedTask {
+  const stays = titleNamesPlace(waiting);
+  const listHeld = hasList(waiting);
+  const noted = [!stays && listHeld ? waiting.title : '', listed.length > 0 ? title : ''].filter(Boolean);
   const place = placeToJoin(waiting)!;
-  return titleNamesPlace(waiting)
-    ? { title: waiting.title, things: [title], place }
-    : { title: placeTitle(place), things: [waiting.title, title], place };
+  return {
+    title: stays ? waiting.title : placeTitle(place),
+    things: [...(stays || listHeld ? [] : [waiting.title]), ...(listed.length > 0 ? listed : [title])],
+    ...(noted.length > 0 ? { notes: [waiting.description, ...noted].filter(Boolean).join('\n') } : {}),
+    place,
+  };
 }
