@@ -22,6 +22,7 @@ import React, {
   useState,
 } from 'react';
 import {
+  AccessibilityInfo,
   BackHandler,
   Dimensions,
   Keyboard,
@@ -47,9 +48,9 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
 import { fonts, spacing } from '../theme/tokens';
 import { POI_TILE_WIDTH } from '../constants/poiTile';
-import { PoiType, QUICK_ACTIONABLE_POI_TYPES, POI_CATALOG, poiCatalogLabel, poiSearchFamily } from '../types';
+import { type Task, PoiType, QUICK_ACTIONABLE_POI_TYPES, POI_CATALOG, poiCatalogLabel, poiSearchFamily } from '../types';
 import HaircutPlaceSelector, { type HaircutPlace } from './HaircutPlaceSelector';
-import { addListLines, addTask, getSavedActiveTasks } from '../services/firestore';
+import { addListLines, addTask, getSavedActiveTasks, joinTask } from '../services/firestore';
 import { inferPoiForQuickAdd, learnFromClassification, learnFromUserEdit } from '../services/poiLlm';
 import { CheckIcon, ChevronLeftIcon, CloseIcon, PinIcon, PlusIcon, PoiIcon } from './AppIcon';
 import SheetTabs, { SHEET_TABS_ROW_HEIGHT, type SheetTab } from './SheetTabs';
@@ -58,11 +59,13 @@ import { newLines, takesList, titleOnlyNamesPlace, waitingFor } from '../service
 import ListField from './ListField';
 import { navigateTo } from '../navigation/navigationRef';
 import { COPY } from '../constants/copy';
+import { joined, taskToJoin } from '../services/joinTasks';
 import { confirmTaskAdded } from '../services/taskAdded';
 import RotatingTitlePlaceholder from './RotatingTitlePlaceholder';
 import { localPoiLabel } from '../services/poiTypeCache';
 import FoodTypeSelector from './FoodTypeSelector';
 import AsYouGoQuestion from './AsYouGoQuestion';
+import TwoAnswers from './TwoAnswers';
 import FinancialServiceKindSelector from './FinancialServiceKindSelector';
 import { asksAsYouGo, asYouGoComesPicked } from '../services/asYouGo';
 import { inferRestaurantFoodType, type RestaurantFoodType } from '../services/restaurantFoodTypes';
@@ -271,6 +274,11 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     // Things already written stay in sight when the place changes, never dropped unseen.
     const writing = listOpen && (takesList(poi) || (poi != null && things.length + thing.trim().length > 0));
     const written = useMemo(() => [...things, thing.trim()].filter(Boolean), [things, thing]);
+    // KAN-707 — what is waiting, and the task the user keeps this one apart from.
+    const [waitingTasks, setWaitingTasks] = useState<Task[]>([]);
+    const [apartFrom, setApartFrom] = useState<string | null>(null);
+    /** The task the question named when "Add it" was tapped: nothing is joined that was not asked. */
+    const askedAboutRef = useRef<string | null>(null);
     /** True once saved: the list closes with the sheet instead of staying in it. */
     const savedRef = useRef(false);
     const visibleRef = useRef(visible);
@@ -384,6 +392,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       setRowGuess(null);
       setPoiTouched(false);
       setAsYouGoPick(null);
+      setApartFrom(null);
       setListOpen(false);
       setThings([]);
       setThing('');
@@ -617,6 +626,34 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       ? storeSubtype
       : null;
 
+    /** What the answers say about the place, as the task keeps it. */
+    const answers = useMemo(() => ({
+      poi: poi ?? undefined,
+      ...(poi === 'store' && storeDetailMode === 'type' && storeSubtype && storeSubtype !== 'any' ? { storeSubtype } : {}),
+      ...(poi === 'restaurant' && restaurantFoodType ? { restaurantFoodType } : {}),
+      ...(poi === 'financial_service' && financialServiceKind ? { financialServiceKind } : {}),
+      ...((poiTypeRequiresBrand(poi) || poi === 'store') && !(poiTypeAllowsAnyBrand(poi) && gymChoice !== 'chain') && isCanonicalBrandForType(poi, poiBrand) ? { poiBrand: poiBrand! } : {}),
+      ...(poiTypeAllowsAnyBrand(poi) && gymChoice === 'name' && gymName.trim() ? { poiNameQuery: gymName.trim().slice(0, GYM_NAME_MAX) } : {}),
+    }), [poi, storeDetailMode, storeSubtype, restaurantFoodType, financialServiceKind, gymChoice, gymName, poiBrand]);
+
+    // KAN-707: what the question is asked from. Looked at again when saving.
+    useEffect(() => {
+      if (!visible) { return; }
+      let away = false;
+      // Nothing saved to look in: nothing to ask.
+      getSavedActiveTasks(uid).catch(() => []).then(tasks => { if (!away) { setWaitingTasks(tasks); } });
+      return () => { away = true; };
+    }, [visible, uid]);
+
+    /** The waiting task this one can go with. Never asked while a list is being written. */
+    const joinIn = useCallback((tasks: readonly Task[]) =>
+      (title.trim() && !missing && !writing ? taskToJoin({ title: title.trim(), ...answers }, tasks) : undefined),
+    [title, missing, writing, answers]);
+    const together = useMemo(() => joinIn(waitingTasks), [joinIn, waitingTasks]);
+
+    const scrollToY = useCallback((y: number) => { formRef.current?.scrollTo({ y, animated: true }); }, []);
+    const { ref: joinRef, onLayout: onJoinLayout, reach: reachJoin } = useDetailTarget(scrollToY);
+
     const handleSubmit = useCallback(async () => {
       const trimmed = title.trim();
       if (!trimmed || !poi || missing || !uid || submitting) { return; }
@@ -625,25 +662,33 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       const { openCount } = useNewTaskSheetStore.getState();
       try {
         const list = writing && written.length > 0 ? newLines(written) : undefined;
+        // Nothing saved to look in: a new task, as always.
+        const saved = await getSavedActiveTasks(uid).catch(() => []);
+        const join = joinIn(saved);
+        // KAN-707: tapped before the question was there. It is asked first.
+        if (join && join.id !== askedAboutRef.current && visibleRef.current) {
+          setWaitingTasks(saved);
+          setSubmitting(false);
+          reachJoin();
+          AccessibilityInfo.announceForAccessibility(COPY.joinTasks.question(join.title));
+          return;
+        }
+        const one = join && join.id === askedAboutRef.current && join.id !== apartFrom ? joined(join, trimmed) : undefined;
         // KAN-706: "Go to the supermarket" with one already waiting: the things go there.
         const waiting = list && titleOnlyNamesPlace(trimmed, poi)
-          // Nothing saved to look in: a new task, as always.
-          ? waitingFor(poi, await getSavedActiveTasks(uid).catch(() => []))
+          ? waitingFor(poi, saved)
           : undefined;
-        if (list && waiting) {
+        if (join && one) {
+          joinTask(uid, join, one.title, newLines(one.things), one.place);
+        } else if (list && waiting) {
           addListLines(uid, waiting.id, list, waiting.poi);
         } else {
           await addTask(uid, {
             title:    trimmed,
             done:     false,
-            poi,
+            ...answers,
             ...(list ? { list } : {}),
             ...(asYouGo ? { asYouGo } : {}),
-            ...(poi === 'store' && storeDetailMode === 'type' && storeSubtype && storeSubtype !== 'any' ? { storeSubtype } : {}),
-            ...(poi === 'restaurant' && restaurantFoodType ? { restaurantFoodType } : {}),
-            ...(poi === 'financial_service' && financialServiceKind ? { financialServiceKind } : {}),
-            ...((poiTypeRequiresBrand(poi) || poi === 'store') && !(poiTypeAllowsAnyBrand(poi) && gymChoice !== 'chain') && isCanonicalBrandForType(poi, poiBrand) ? { poiBrand: poiBrand! } : {}),
-            ...(poiTypeAllowsAnyBrand(poi) && gymChoice === 'name' && gymName.trim() ? { poiNameQuery: gymName.trim().slice(0, GYM_NAME_MAX) } : {}),
           });
         }
         // KAN-249 learn-back — only meaningful when a suggestion actually
@@ -671,14 +716,13 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         // the sheet open by now is another screen's.
         if (visibleRef.current || useNewTaskSheetStore.getState().openCount === openCount) { onCloseRef.current(); }
         onTaskAddedRef.current?.();
-        void confirmTaskAdded(true);
+        void confirmTaskAdded(true, one?.title);
       } catch (err) {
         reportHandledError('[NewTaskSheet] addTask failed', err);
         setSubmitting(false);
       }
-    }, [title, poi, missing, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, suggestedPoi, suggestedTitle, uid, submitting, writing, written, asYouGo, resetForm]);
+    }, [title, poi, missing, answers, suggestedPoi, suggestedTitle, uid, submitting, writing, written, asYouGo, joinIn, apartFrom, reachJoin, resetForm]);
 
-    const scrollToY = useCallback((y: number) => { formRef.current?.scrollTo({ y, animated: true }); }, []);
     const { ref: detailRef, onLayout: onDetailLayout, reach: reachDetail } = useDetailTarget(scrollToY);
     const pointAt = useCallback((at: MissingAnswer) => {
       if (at === 'title') {
@@ -770,7 +814,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
               backgroundColor: submitting ? palette.surface2 : palette.text,
             },
           ]}
-          onPress={add}
+          onPress={() => { askedAboutRef.current = together?.id ?? null; add(); }}
           disabled={submitting}
           accessibilityRole="button"
           accessibilityLabel={COPY.newTaskSheet.cta}
@@ -1003,7 +1047,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
               ) : null}
 
               {/* ── A list, for the places people go to for several things (KAN-706) ── */}
-              {takesList(poi) && !listOpen ? (
+              {takesList(poi) && !listOpen && !together ? (
                 <View style={styles.listOffer}>
                   <Pressable
                     testID="list-offer"
@@ -1285,6 +1329,23 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                 </View>
               )}
 
+              {/* ── One already waiting for the same place (KAN-707) ── */}
+              {together ? (
+                <View style={styles.join} ref={joinRef} onLayout={onJoinLayout}>
+                  <TwoAnswers
+                    testID="join-question"
+                    question={COPY.joinTasks.question(together.title)}
+                    oneLine
+                    answers={[
+                      { value: true, label: COPY.joinTasks.yes },
+                      { value: false, label: COPY.joinTasks.no },
+                    ]}
+                    value={apartFrom !== together.id}
+                    onChange={yes => { confirmPoi(); setApartFrom(yes ? null : together.id); }}
+                  />
+                </View>
+              ) : null}
+
               {writing ? null : ctaRow}
 
               {writing ? null : <View style={[styles.bottomSpacer, { height: 28 + insets.bottom }]} />}
@@ -1491,6 +1552,10 @@ const styles = StyleSheet.create({
   asYouGo: {
     paddingHorizontal: 22,
     paddingTop:        12,
+  },
+  join: {
+    paddingHorizontal: 22,
+    paddingTop:        18,
   },
   // "Add it" was tapped with no place picked.
   poiRowAsking: {

@@ -30,6 +30,7 @@ import { classifyPoi } from './poiLlm';
 import { isBirthdayEvent } from './birthday';
 import { markTasksDirty } from './taskMutationSignal';
 import { reportHandledError } from './crashlytics';
+import { listLines } from './taskList';
 
 // ─── POI inference for imported tasks (KAN-197) ──────────────────────────────
 
@@ -357,6 +358,11 @@ export async function fetchExistingTitles(uid: string, fromPhone = false): Promi
     const data = doc.data();
     if (typeof data.title === 'string') {
       titles.add(data.title.toLowerCase().trim());
+    }
+    // KAN-707: put together with another, an imported task's title is now a line
+    // of it. Imported again it would land on that same doc and replace it all.
+    if (data.source) {
+      listLines({ list: data.list }).forEach(line => titles.add(line.text.toLowerCase().trim()));
     }
   }
   return titles;

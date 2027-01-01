@@ -13,6 +13,7 @@ import React from 'react';
 import { AccessibilityInfo, ScrollView, StyleSheet, Text } from 'react-native';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import NewTaskSheet from '../../src/components/NewTaskSheet';
+import { useToastStore } from '../../src/store/toastStore';
 import { useNewTaskSheetStore } from '../../src/store/newTaskSheetStore';
 import { categories } from '../../src/theme/tokens';
 import { COPY, setCopyLanguage } from '../../src/constants/copy';
@@ -22,6 +23,7 @@ import { COPY, setCopyLanguage } from '../../src/constants/copy';
 const mockAddTask = jest.fn();
 const mockNavigateTo = jest.fn();
 const mockAddListLines = jest.fn();
+const mockJoinTask = jest.fn();
 let mockSavedTasks: unknown[] = [];
 const mockInferPoiForQuickAdd = jest.fn();
 const mockLearnFromClassification = jest.fn();
@@ -35,6 +37,7 @@ jest.mock('@react-navigation/native', () => ({
 jest.mock('../../src/services/firestore', () => ({
   addTask: (...args: unknown[]) => mockAddTask(...args),
   addListLines: (...args: unknown[]) => mockAddListLines(...args),
+  joinTask: (...args: unknown[]) => mockJoinTask(...args),
   getSavedActiveTasks: async () => mockSavedTasks,
 }));
 
@@ -1074,7 +1077,6 @@ describe('KAN-148 copy', () => {
 
 describe('KAN-149 confirmation toast', () => {
   it('shows the toast after a successful add', async () => {
-    const { useToastStore } = require('../../src/store/toastStore');
     useToastStore.setState({ message: null });
 
     renderSheet();
@@ -1090,7 +1092,6 @@ describe('KAN-149 confirmation toast', () => {
   });
 
   it('does not show the toast when addTask fails', async () => {
-    const { useToastStore } = require('../../src/store/toastStore');
     useToastStore.setState({ message: null });
     mockAddTask.mockRejectedValueOnce(new Error('Network error'));
 
@@ -1510,5 +1511,86 @@ describe('"Just one, or as you go?" (KAN-708)', () => {
     renderSheet();
     fireEvent.press(screen.getByLabelText('Supermarket'));
     expect(screen.queryByTestId('as-you-go')).toBeNull();
+  });
+});
+
+describe('two tasks one place can solve (KAN-707)', () => {
+  const cough = { id: 'w', title: 'Cough medicine', poi: 'pharmacy', done: false, description: 'the blue one' };
+  const question = 'Put it with "Cough medicine"?';
+  const toast = () => useToastStore.getState().message;
+  const open = async () => { renderSheet(); await act(async () => {}); };
+  const write = (title: string, place = 'Pharmacy') => {
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), title);
+    fireEvent.press(screen.getByLabelText(place));
+  };
+  const add = () => act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+  beforeEach(() => { mockSavedTasks = [cough]; useToastStore.getState().hideToast(); });
+  afterEach(() => { mockSavedTasks = []; setCopyLanguage('en'); });
+
+  it('asks with "Yes, together" picked, in place of the list question, and leaves one task', async () => {
+    await open();
+    write('Toothpaste');
+    expect(screen.getByText(question).props.numberOfLines).toBe(1);
+    expect(screen.getByRole('radio', { name: 'Yes, together' }).props.accessibilityState).toEqual({ checked: true });
+    expect(screen.queryByTestId('list-offer')).toBeNull();
+    await add();
+    expect(mockAddTask).not.toHaveBeenCalled();
+    const [uid, waiting, title, lines, place] = mockJoinTask.mock.calls[0];
+    expect([uid, waiting, title, place]).toEqual(['test-uid', cough, 'Pharmacy', { poi: 'pharmacy' }]);
+    expect(Object.values(lines as Record<string, { text: string }>).map(l => l.text)).toEqual(['Cough medicine', 'Toothpaste']);
+    expect(toast()).toBe("Got it. They're together: Pharmacy.");
+  });
+
+  it('asks in Portuguese', async () => {
+    setCopyLanguage('pt-PT');
+    await open();
+    fireEvent.changeText(screen.getByLabelText(COPY.newTaskSheet.title), 'Pasta de dentes');
+    fireEvent.press(screen.getByLabelText('Farmácia'));
+    expect(screen.getByText('Juntar com "Cough medicine"?')).toBeTruthy();
+    expect(screen.getByText('Sim, juntar')).toBeTruthy();
+    expect(screen.getByText('Manter separadas')).toBeTruthy();
+  });
+
+  it('"Keep it apart" leaves two tasks', async () => {
+    await open();
+    write('Toothpaste');
+    fireEvent.press(screen.getByText('Keep it apart'));
+    await add();
+    expect(mockJoinTask).not.toHaveBeenCalled();
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', { title: 'Toothpaste', done: false, poi: 'pharmacy' });
+    expect(toast()).toBe(COPY.newTaskSheet.confirmToast);
+  });
+
+  it('asks first when "Add it" was tapped before the guess, and saves on the next tap', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
+    await open();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Toothpaste');
+    await add();
+    expect(await screen.findByText(question)).toBeTruthy();
+    await act(async () => {});
+    expect(mockJoinTask).not.toHaveBeenCalled();
+    expect(mockAddTask).not.toHaveBeenCalled();
+    await add();
+    expect(mockJoinTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds it on its own when the waiting task was brushed meanwhile', async () => {
+    await open();
+    write('Toothpaste');
+    mockSavedTasks = [{ ...cough, done: true }];
+    await add();
+    expect(mockJoinTask).not.toHaveBeenCalled();
+    expect(mockAddTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('is not asked while a list is written, for a title that only names the place, or for another place', async () => {
+    await open();
+    write('Go to the pharmacy');
+    expect(screen.queryByTestId('join-question')).toBeNull();
+    fireEvent.press(screen.getByTestId('list-offer'));
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Toothpaste');
+    expect(screen.queryByTestId('join-question')).toBeNull();
+    write('Milk', 'Supermarket');
+    expect(screen.queryByTestId('join-question')).toBeNull();
   });
 });

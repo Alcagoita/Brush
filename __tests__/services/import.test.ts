@@ -478,6 +478,17 @@ describe('fetchExistingTitles', () => {
     expect(result.has('valid task')).toBe(true);
   });
 
+  it('knows an imported task that was put together with another by its line (KAN-707)', async () => {
+    const list = { a: { text: 'Cough medicine', at: 1 } };
+    mockGet.mockResolvedValueOnce({
+      docs: [
+        { data: () => ({ title: 'Pharmacy', source: 'google_tasks', list }) },
+        { data: () => ({ title: 'Supermarket', list: { b: { text: 'Milk', at: 1 } } }) },
+      ],
+    });
+    expect(await fetchExistingTitles('uid-123')).toEqual(new Set(['pharmacy', 'cough medicine', 'supermarket']));
+  });
+
   it('returns an empty set when there are no tasks', async () => {
     mockGet.mockResolvedValueOnce({ docs: [] });
     const result = await fetchExistingTitles('uid-123');
