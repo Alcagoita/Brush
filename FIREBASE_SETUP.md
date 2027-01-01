@@ -78,8 +78,8 @@ hold the same value as `CLOUDFLARE_POI_API_KEY`.
 ## Deploys
 
 `.github/workflows/firebase-deploy.yml` deploys rules, indexes and Cloud Functions:
-a merge to `develop` to `brush-away-dev`, a merge to `main` to `brush-away` after the
-owner approves the run. Do not repeat it by hand. `firebase deploy -P dev` or `-P prod`
+a merge to `develop` to `brush-away-dev`, a merge to `main` to `brush-away` straight away:
+the owner's word to merge is the approval. Do not repeat it by hand. `firebase deploy -P dev` or `-P prod`
 is for a run that failed or did not start, and for testing an unmerged ticket on Dev (the
 next deploy from `develop` overwrites it). A command with no project name acts on Dev.
 A project chosen earlier with `firebase use` wins over that default: run `firebase use dev`
@@ -113,9 +113,8 @@ follow their database, so on Dev they run in Europe. Nothing in the code depends
 Setup of the GitHub deploys, for each project:
 
 1. **GitHub environments** (Settings → Environments). `development`: deployments from
-   `develop` only. `production`: deployments from `main` only, with the owner as
-   required reviewer. **Create `production` with its reviewer before adding its
-   variables**: the reviewer is the approval.
+   `develop` only. `production`: deployments from `main` only. No reviewer: a
+   merge to `main` deploys.
 2. **Google Cloud**: a deploy service account, and a Workload Identity Federation
    provider for `https://token.actions.githubusercontent.com` that lets in only the
    subject `repo:Alcagoita/Brush:environment:development` (or `:production`). Give that
