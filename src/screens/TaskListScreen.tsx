@@ -23,6 +23,7 @@ import { addListLines, editListLines, getSavedTask, getTask, setLinePainted } fr
 import { tellTaskListChanged } from '../services/brushSignal';
 import { leaveList, listChanged } from '../services/leaveList';
 import { unsayKept } from '../services/listRest';
+import { useDeleteTask } from '../hooks/useDeleteTask';
 import { useNoConnection } from '../hooks/useNoConnection';
 import { hasRoom, isListOpen, isShared, onSharedTaskRead, setOpenList } from '../services/sharedTasks';
 import { byWritten, hasList, listLines, listPlace, newLines, takesList, withTheirs, type Line } from '../services/taskList';
@@ -179,6 +180,9 @@ export default function TaskListScreen() {
     showList({ ...list, [line.id]: { ...list[line.id], painted, paintedAt: Date.now() } });
   }, [uid, taskId, showList]);
 
+  // Words still in the field go with it.
+  const { deleting, askToDelete } = useDeleteTask(uid, task ?? undefined, useCallback(() => { write(''); navigation.goBack(); }, [write, navigation]));
+
   /** Not on a double tap: "Put it back" shows right where the x was. */
   const isDoubleTap = () => {
     const now = Date.now();
@@ -298,6 +302,16 @@ export default function TaskListScreen() {
                 {task.description ? <Text style={[styles.notes, { color: palette.tabBack }]}>{task.description}</Text> : null}
               </View>
             }
+            // After the last thing, as on a done task and on the watch.
+            ListFooterComponent={
+              <Pressable
+                onPress={askToDelete}
+                disabled={deleting}
+                style={({ pressed }) => [styles.delete, { opacity: deleting || pressed ? 0.6 : 1 }]}
+                accessibilityRole="button">
+                <Text style={[styles.deleteWords, { color: palette.danger }]}>{COPY.taskFormScreen.deleteTaskA11y}</Text>
+              </Pressable>
+            }
           />
 
           {/* Right under the last line; a long list scrolls behind it. */}
@@ -335,6 +349,8 @@ const styles = StyleSheet.create({
   out: { flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 14, minHeight: 59, paddingLeft: 36 },
   outWords: { flexShrink: 1, paddingVertical: 8 },
   putBack: { minHeight: 44, justifyContent: 'center' },
+  delete: { minHeight: 48, marginTop: 12, marginBottom: 8, alignItems: 'center', justifyContent: 'center' },
+  deleteWords: { fontSize: 16, lineHeight: 22, fontFamily: fonts.families.regular },
   foot: { paddingHorizontal: spacing.page, paddingTop: 12, borderTopWidth: 1 },
   field: {
     flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 52,

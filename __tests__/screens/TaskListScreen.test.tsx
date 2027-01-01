@@ -33,11 +33,14 @@ const mockSaved = jest.fn();
 const mockPaint = jest.fn();
 const mockAddLines = jest.fn();
 const mockEditLines = jest.fn();
+const mockDelete = jest.fn();
 jest.mock('../../src/services/firestore', () => ({
   getSavedTask: (...a: unknown[]) => mockSaved(...a), getTask: jest.fn(),
   setLinePainted: (...a: unknown[]) => mockPaint(...a), addListLines: (...a: unknown[]) => mockAddLines(...a),
-  editListLines: (...a: unknown[]) => mockEditLines(...a),
+  editListLines: (...a: unknown[]) => mockEditLines(...a), deleteTask: async (...a: unknown[]) => mockDelete(...a),
 }));
+jest.mock('../../src/services/notifications', () => ({ cancelTaskReminder: async () => {} }));
+jest.mock('../../src/services/datedTaskHandoff', () => ({ refreshDatedTaskHandoff: async () => {} }));
 
 const mockRead = jest.fn();
 jest.mock('../../src/services/firestore/tasks', () => ({ getTaskFromServer: (...a: unknown[]) => mockRead(...a) }));
@@ -49,6 +52,7 @@ jest.mock('@react-native-community/netinfo', () => ({
 import TaskListScreen from '../../src/screens/TaskListScreen';
 import { onTaskListChanged } from '../../src/services/brushSignal';
 import { COPY } from '../../src/constants/copy';
+import * as dialog from '../../src/services/dialog';
 import { useToastStore } from '../../src/store/toastStore';
 import { isListOpen, readSharedTask } from '../../src/services/sharedTasks';
 
@@ -104,6 +108,24 @@ it('painting the last thing stays on the screen; leaving hands over the list as 
   act(() => mockLeave());
   expect(mockLeaveList).toHaveBeenCalledTimes(1);
   expect(mockLeaveList).toHaveBeenCalledWith('u', 't', task.list, { ...task.list, a: { text: 'Milk', at: 1, painted: true, paintedAt: expect.any(Number) } });
+});
+
+it('deletes the task only after asking, and adds nothing to it on the way out (KAN-707)', async () => {
+  const ask = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
+  await open();
+  fireEvent.changeText(screen.getByLabelText('Anything else?'), 'Rice');
+  fireEvent.press(screen.getByText('Delete task'));
+  const { body, actions } = ask.mock.calls[0][0] as any;
+  const choose = (label: string) => act(async () => { await actions.find((a: any) => a.label === label).onPress?.(); });
+  expect(body).toBe('Go to the supermarket');
+  await choose('Cancel');
+  expect(mockDelete).not.toHaveBeenCalled();
+  await choose('Delete');
+  expect(mockDelete).toHaveBeenCalledWith('u', 't');
+  expect(mockNav.goBack).toHaveBeenCalledTimes(1);
+  act(() => mockLeave());
+  expect(mockAddLines).not.toHaveBeenCalled();
+  ask.mockRestore();
 });
 
 it('words still in the field are a thing too when leaving', async () => {

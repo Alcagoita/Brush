@@ -1,4 +1,4 @@
-/** useDeleteTask — asks first, then deletes the task with its reminder. For the task form and a done task's summary (KAN-713). */
+/** useDeleteTask — asks first, then deletes the task with its reminder. For the task form, its list, and a done task's summary (KAN-713). */
 
 import { useCallback, useState } from 'react';
 import { COPY } from '../constants/copy';
