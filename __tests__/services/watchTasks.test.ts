@@ -1,6 +1,8 @@
 /** KAN-661 — what the watch is told about the list and about what is close by. */
 
 import { watchTasks, type WatchNearby } from '../../src/services/watchTasks';
+import { joined } from '../../src/services/joinTasks';
+import { newLines } from '../../src/services/taskList';
 import { __resetSeenPlacesForTests, addSeen } from '../../src/services/seenPlaces';
 import type { NearbyPlace } from '../../src/services/maps';
 import type { Task } from '../../src/types';
@@ -69,6 +71,16 @@ it('says what kind of place it is, with a barber and a hairdresser both a haircu
 
 it('resolves a borrowed icon the way the phone does', () => {
   expect(watchTasks([task('x', { poi: 'coffee_shop' })], near())[0].icon).toBe('cafe');
+});
+
+it('sends a joined task as one task with one list, and no notes (KAN-707)', () => {
+  const pills = task('t', { title: 'Fill a prescription', poi: 'pharmacy', list: { a: { text: 'Pills', at: 1, painted: true, paintedAt: 2 } } });
+  const { title, things, notes, place: where } = joined(pills, 'Grab cough medicine');
+  const sent = watchTasks([{ ...pills, ...where, title, description: notes, list: { ...pills.list, ...newLines(things) } }], near(pharmacy));
+  expect(sent).toHaveLength(1);
+  expect(sent[0]).toMatchObject({ id: 't', title: 'Pharmacy', icon: 'pharmacy', kind: 'pharmacy', near: true });
+  expect(sent[0].list?.map(({ text, painted }) => [text, !!painted])).toEqual([['Pills', true], ['Grab cough medicine', false]]);
+  expect(JSON.stringify(sent)).not.toContain('Fill a prescription');
 });
 
 describe('the list inside a task (KAN-710)', () => {
