@@ -118,8 +118,8 @@ Setup of the GitHub deploys, for each project:
    subject `repo:Alcagoita/Brush:environment:development` (or `:production`). Give that
    subject **Workload Identity User** on the service account, or it cannot act as it.
    The account itself needs, on its project: Firebase Admin, Cloud Functions Admin,
-   Service Account User, Secret Manager Viewer, Cloud Scheduler Admin and Artifact
-   Registry Administrator. If a deploy is refused, its error names the missing role.
+   Service Account User, Secret Manager Viewer, Cloud Scheduler Admin, Cloud Tasks
+   Queue Admin and Artifact Registry Administrator. If a deploy is refused, its error names the missing role.
 3. **Two variables in that GitHub environment** (not in the repository):
    `GCP_WORKLOAD_IDENTITY_PROVIDER` and `GCP_DEPLOY_SERVICE_ACCOUNT`.
 
