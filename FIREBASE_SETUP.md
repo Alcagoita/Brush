@@ -79,7 +79,16 @@ hold the same value as `CLOUDFLARE_POI_API_KEY`.
 
 `.github/workflows/firebase-deploy.yml` deploys rules, indexes and Cloud Functions:
 a merge to `develop` to `brush-away-dev`, a merge to `main` to `brush-away` after the
-owner approves the run. By hand: `firebase deploy -P dev` or `-P prod`.
+owner approves the run. Do not repeat it by hand. `firebase deploy -P dev` or `-P prod`
+is for a run that failed or did not start, and for testing an unmerged ticket on Dev (the
+next deploy from `develop` overwrites it). A command with no project name acts on Dev.
+A project chosen earlier with `firebase use` wins over that default: run `firebase use dev`
+once in the main checkout.
+
+Each deploy leaves function builds in Artifact Registry, where 0.5 GB is free for the whole
+billing account. A cleanup policy deletes them after 1 day on both projects; live functions
+do not need them. A new functions region needs its own:
+`firebase functions:artifacts:setpolicy -P <dev|prod> --location <region> --days 1`.
 
 On PROD the run stops when the code no longer has a function or an index that is
 live: delete it by hand (`firebase functions:delete <name> -P prod`), then run it again.
