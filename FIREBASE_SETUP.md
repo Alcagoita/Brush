@@ -79,7 +79,16 @@ hold the same value as `CLOUDFLARE_POI_API_KEY`.
 
 `.github/workflows/firebase-deploy.yml` deploys rules, indexes and Cloud Functions:
 a merge to `develop` to `brush-away-dev`, a merge to `main` to `brush-away` after the
-owner approves the run. By hand: `firebase deploy -P dev` or `-P prod`.
+owner approves the run. Do not repeat it by hand. `firebase deploy -P dev` or `-P prod`
+is for a run that failed or did not start, and for testing an unmerged ticket on Dev (the
+next deploy from `develop` overwrites it). A command with no project name acts on Dev.
+A project chosen earlier with `firebase use` wins over that default: run `firebase use dev`
+once in the main checkout.
+
+Each deploy leaves function builds in Artifact Registry, where 0.5 GB is free for the whole
+billing account. A cleanup policy deletes them after 1 day on both projects; live functions
+do not need them. A new functions region needs its own:
+`firebase functions:artifacts:setpolicy -P <dev|prod> --location <region> --days 1`.
 
 On PROD the run stops when the code no longer has a function or an index that is
 live: delete it by hand (`firebase functions:delete <name> -P prod`), then run it again.
@@ -109,8 +118,8 @@ Setup of the GitHub deploys, for each project:
    subject `repo:Alcagoita/Brush:environment:development` (or `:production`). Give that
    subject **Workload Identity User** on the service account, or it cannot act as it.
    The account itself needs, on its project: Firebase Admin, Cloud Functions Admin,
-   Service Account User, Secret Manager Viewer, Cloud Scheduler Admin and Artifact
-   Registry Administrator. If a deploy is refused, its error names the missing role.
+   Service Account User, Secret Manager Viewer, Cloud Scheduler Admin, Cloud Tasks
+   Queue Admin and Artifact Registry Administrator. If a deploy is refused, its error names the missing role.
 3. **Two variables in that GitHub environment** (not in the repository):
    `GCP_WORKLOAD_IDENTITY_PROVIDER` and `GCP_DEPLOY_SERVICE_ACCOUNT`.
 
