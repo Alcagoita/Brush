@@ -98,7 +98,7 @@ class Town:
 
     def osm(self):
         if self._osm is None:
-            self._osm = dict(zip(('food', 'money', 'outings', 'malls'), osm_town.fetch(self.bbox)))
+            self._osm = dict(zip(('food', 'money', 'outings', 'malls', 'worship'), osm_town.fetch(self.bbox)))
             save_malls(self.place_id, self._osm['malls'])
         return self._osm
 
@@ -317,8 +317,8 @@ def add_type(place, poi_type):
 def name_types(town):
     # In any language, and first: a country with no word list has monasteries too.
     found = [p for p in town.own() if p['type'] in monasteries.FROM_TYPES and monasteries.named(p['name'])]
-    outings = town.osm()['outings'] if found else []
-    old = sum(add_type(p, t) for p in found for t in monasteries.types_to_add(p, outings, li.metres))
+    recorded = town.osm()['outings'] + town.osm()['worship'] if found else []
+    old = sum(add_type(p, t) for p in found for t in monasteries.types_to_add(p, recorded, li.metres))
     note = f'; {old} for monasteries' if old else ''
 
     place = d1_client.select(f'SELECT region FROM place WHERE place_id = {sql_escape(town.place_id)}')

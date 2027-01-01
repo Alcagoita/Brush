@@ -64,7 +64,7 @@ class AgeTest(unittest.TestCase):
     def test_a_recorded_age_beats_the_name(self):
         row = place('Monasterio de las Clarisas')
         self.assertEqual(added(row), [])
-        self.assertEqual(added(row, place('Monasterio de Santa Clara', start_date='1380')), BOTH)
+        self.assertEqual(added(row, place('Monasterio de las Clarisas', start_date='1380')), BOTH)
         new = place('Mosteiro do Lumiar')
         self.assertEqual(added(new, place('Mosteiro do Lumiar', start_date='1980')), [])
 
@@ -72,6 +72,25 @@ class AgeTest(unittest.TestCase):
         row = place('Mosteiro do Lumiar')
         self.assertEqual(added(row, place('Mosteiro do Lumiar', lat=39.51, start_date='1980')), BOTH)
         self.assertEqual(added(row, place('Centro Comercial', start_date='1980')), BOTH)
+
+    def test_another_monastery_next_door_says_nothing_about_this_one(self):
+        temple = place('Mosteiro Budista Sumedharama')
+        self.assertEqual(added(temple, place('Mosteiro de São Bento', lat=39.5005, start_date='1380')), [])
+        old = place('Mosteiro de São Bento')
+        self.assertEqual(added(old, place('Mosteiro Budista Sumedharama', lat=39.5005, start_date='1998')), BOTH)
+
+    def test_the_same_monastery_under_another_name(self):
+        row = place('Mosteiro do Lumiar')
+        for name, tags in (('Mosteiro de Santa Maria do Lumiar', {}), ('Lumiar Monastery', {}),
+                           ('Mosteiro das Irmãs', {'alt_name': 'Convento Novo;Mosteiro do Lumiar'}),
+                           ('Mosteiro das Irmãs', {'name:en': 'Lumiar Monastery'})):
+            with self.subTest(name, **tags):
+                self.assertEqual(added(row, place(name, start_date='1980', **tags)), [])
+
+    def test_names_with_no_word_of_their_own_match_only_when_equal(self):
+        row = place('Mosteiro de Nossa Senhora')
+        self.assertEqual(added(row, place('Mosteiro de Nossa Senhora', start_date='1980')), [])
+        self.assertEqual(added(row, place('Mosteiro de Santa Clara', start_date='1980')), BOTH)
 
 
 if __name__ == '__main__':

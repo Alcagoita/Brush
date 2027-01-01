@@ -203,11 +203,12 @@ class LaterStepsTest(unittest.TestCase):
 
 
 class MonasteryTest(unittest.TestCase):
-    def run_step(self, rows, outings=(), country='ES'):
+    def run_step(self, rows, outings=(), country='ES', worship=()):
         d1 = FakeD1(served=[{**r, 'country': country} for r in rows])
         with mock.patch.object(town_steps, 'd1_client', d1):
             town = town_steps.Town('osm-relation-1', country, BBOX)
-            town._osm = {'food': [], 'money': [], 'outings': list(outings), 'malls': []}
+            town._osm = {'food': [], 'money': [], 'outings': list(outings), 'malls': [],
+                         'worship': list(worship)}
             return town_steps.name_types(town), ''.join(d1.executed)
 
     def test_an_old_monastery_becomes_a_landmark_and_a_historic_site_and_stays_a_church(self):
@@ -230,6 +231,13 @@ class MonasteryTest(unittest.TestCase):
         outing = {'id': 'way/1', 'name': 'Monasterio de Calatrava', 'lat': 38.1, 'lng': -3.8, 'types': ['church'],
                   'tags': {'start_date': '1968'}}
         _, written = self.run_step([served('Monasterio de Calatrava', 'church')], [outing])
+        self.assertEqual(written, '')
+
+    def test_a_date_on_a_row_tagged_only_as_a_place_of_worship_counts(self):
+        element = node(1, amenity='place_of_worship', name='Monasterio de Calatrava', start_date='1968')
+        *_, outings, _, worship = osm_town.parse([element])
+        self.assertEqual(outings, [])
+        _, written = self.run_step([served('Monasterio de Calatrava', 'church')], worship=worship)
         self.assertEqual(written, '')
 
 

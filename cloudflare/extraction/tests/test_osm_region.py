@@ -138,6 +138,8 @@ class ReadTest(unittest.TestCase):
             Obj({'shop': 'mall'}, ring=ring, oid=5),
             # An open way: a river through the town is a place to visit.
             Obj({'waterway': 'river', 'name': 'Río Azuer'}, line=[(38.99, -3.38), (39.01, -3.36)], oid=6),
+            Obj({'amenity': 'place_of_worship', 'name': 'Monasterio de Calatrava'}, 39.0, -3.37, oid=7),
+            Obj({'amenity': 'place_of_worship'}, 39.0, -3.37, oid=8),
         ]
         chain = mock.MagicMock()
         chain.with_locations.return_value.with_areas.return_value.with_filter.return_value = objects
@@ -145,11 +147,13 @@ class ReadTest(unittest.TestCase):
                                      filter=types.SimpleNamespace(KeyFilter=lambda *keys: keys))
         with mock.patch.dict(sys.modules, {'osmium': fake}), \
                 mock.patch.object(osm_region, 'region_file', lambda bbox: 'region.osm.pbf'):
-            food, money, outings, malls = osm_town.fetch(BBOX)
+            food, money, outings, malls, worship = osm_town.fetch(BBOX)
         self.assertEqual([r['id'] for r in food], ['node/1'])
         self.assertEqual([m['venue_id'] for m in malls], ['osm-way-4'])
         self.assertEqual(money, [])
         self.assertEqual([(o['id'], o['lat'], o['lng']) for o in outings], [('way/6', 39.0, -3.37)])
+        # A place of worship is read, but is not a place to import.
+        self.assertEqual([r['id'] for r in worship], ['node/7'])
         # A piece of a longer line, so the steps keep one per Place.
         self.assertTrue(outings[0]['line'])
         self.assertNotIn('line', food[0])
