@@ -145,6 +145,9 @@ export async function cancelEodReminder(): Promise<void> {
  * prompt's, so a question still in the shade after an update keeps working.
  */
 export const ACTION_MARK_DONE = 'exit_mark_done';
+/** KAN-708 — "Seen it" on the alert of a place to visit. The task stays open. */
+export const ACTION_SEEN_IT = 'landmark_seen';
+export const CATEGORY_SEEN_IT = 'nearby_seen';
 export const DATED_TASK_ACTION_FORGET = 'dated_task_forget';
 export const DATED_TASK_ACTION_TOMORROW = 'dated_task_tomorrow';
 
@@ -231,6 +234,10 @@ export async function registerNotificationCategories(): Promise<void> {
     {
       id: 'nearby_repeat',
       actions: [{ id: ACTION_MARK_DONE, title: COPY.notification.alreadyDone }],
+    },
+    {
+      id: CATEGORY_SEEN_IT,
+      actions: [{ id: ACTION_SEEN_IT, title: COPY.asYouGo.seenIt }],
     },
     {
       id: HIGH_ACCURACY_CATEGORY,

@@ -50,12 +50,11 @@ const DATA_FETCH_TIMEOUT_MS = 5_000;
 const TASKS_LOAD_ERROR = 'Could not load tasks. Check your connection.';
 
 function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error(`${label} fetch timed out`)), DATA_FETCH_TIMEOUT_MS),
-    ),
-  ]);
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} fetch timed out`)), DATA_FETCH_TIMEOUT_MS);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 /**
@@ -425,13 +424,13 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   const refresh = useCallback(async () => { await loadData(true); }, [loadData]);
 
   const ensureCurrentDayForLifecycle = useCallback(async () => {
-    const currentDay = todayISO();
-    if (currentDay === currentDayRef.current) { return; }
-    currentDayRef.current = currentDay;
-    setCurrentDay(currentDay);
+    const today = todayISO();
+    if (today === currentDayRef.current) { return; }
+    currentDayRef.current = today;
+    setCurrentDay(today);
     // KAN-646: yesterday's rows leave now, whether or not the read below answers.
-    latestTasksRef.current = filterActiveTasksForDate(latestTasksRef.current, currentDay);
-    setTasks(prev => filterActiveTasksForDate(prev, currentDay));
+    latestTasksRef.current = filterActiveTasksForDate(latestTasksRef.current, today);
+    setTasks(prev => filterActiveTasksForDate(prev, today));
     await loadData(true);
   }, [loadData]);
 
@@ -449,7 +448,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       const next = new Date(now);
       next.setHours(24, 0, 1, 0);
       timer = setTimeout(() => {
-        void ensureCurrentDayForLifecycle().finally(scheduleNextMidnight);
+        ensureCurrentDayForLifecycle().finally(scheduleNextMidnight);
       }, next.getTime() - now.getTime());
     };
     scheduleNextMidnight();
@@ -463,7 +462,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     if (!uid) { return; }
     const subscription = AppState.addEventListener('change', nextState => {
       if (nextState === 'active') {
-        void ensureCurrentDayForLifecycle();
+        ensureCurrentDayForLifecycle();
       }
     });
     return () => subscription.remove();
@@ -480,14 +479,14 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   }), []);
 
   // KAN-650: a friend answered, brushed or took something back while Today is open.
-  useEffect(() => onListsChanged(() => { void refresh(); }), [refresh]);
+  useEffect(() => onListsChanged(() => { refresh(); }), [refresh]);
 
   // KAN-711: one shared task changed, so one row does.
   useEffect(() => onSharedTaskRead((taskId, task) => {
     if (task) { goneRef.current.delete(taskId); } else { goneRef.current.add(taskId); }
     const isHere = latestTasksRef.current.some(t => t.id === taskId);
     if (!isHere) {
-      if (task && filterActiveTasksForDate([task], currentDayRef.current).length > 0) { void refresh(); }
+      if (task && filterActiveTasksForDate([task], currentDayRef.current).length > 0) { refresh(); }
       return;
     }
     // Being brushed right now: the screen knows more than the phone's copy.

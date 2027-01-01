@@ -412,3 +412,25 @@ describe('TaskRow — the list inside a task (KAN-706)', () => {
     expect(screen.getByTestId('poi-chip')).toBeTruthy();
   });
 });
+
+describe('a task that stays open for a walk (KAN-708)', () => {
+  const walk = { id: 'w', title: 'See landmarks', category: 'personal', done: false, poi: 'historical_landmark', asYouGo: true } as unknown as Task;
+  const row = (seen: string | null) => render(<TaskRow task={walk} onToggle={jest.fn()} onPress={jest.fn()} seen={seen} />);
+
+  it('says what was seen, and no longer that a tap changes it', () => {
+    row("You've seen two landmarks today");
+    expect(screen.getByText("You've seen two landmarks today")).toBeTruthy();
+    expect(screen.getByLabelText(/^See landmarks, You've seen two landmarks today/)).toBeTruthy();
+  });
+
+  it('with only a friend\'s marks it says no count, and still opens the list', () => {
+    row('');
+    expect(screen.queryByText(/seen/)).toBeNull();
+    expect(screen.getByLabelText(/^See landmarks/)).toBeTruthy();
+  });
+
+  it('with nothing marked it can be changed', () => {
+    row(null);
+    expect(screen.getByLabelText(new RegExp(`^${COPY.taskRow.editA11y('See landmarks')}`))).toBeTruthy();
+  });
+});

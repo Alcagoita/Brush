@@ -351,6 +351,15 @@ export interface Task {
   description?: string;
   /** KAN-706: the list inside the task, by line id. Each line is saved by its own path. */
   list?: Record<string, ListLine>;
+  /**
+   * KAN-708: "As you go". The task stays open while places are marked as seen,
+   * and ends only when the user brushes it. Read it with `isAsYouGo`.
+   */
+  asYouGo?: boolean;
+  /** KAN-708: on a shared task only, this user's marks by id, for the friend. The user's own are in seenPlaces.ts. */
+  seen?: Record<string, { name: string; at: number }>;
+  /** KAN-708: the friend's marks, written by the server. */
+  friendSeen?: Record<string, { name: string; at: number }>;
   /** Scheduled time in "HH:MM" format — optional. */
   time?: string;
   /**

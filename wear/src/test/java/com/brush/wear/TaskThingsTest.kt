@@ -39,6 +39,14 @@ class TaskThingsTest {
         assertFalse(task.allPainted)
     }
 
+    @Test fun `what was seen on a walk comes by name, and an older phone sends none`() {
+        repo.update(PhoneList("one", "phone", """[{"id":"t1","title":"See landmarks","seen":["Jerónimos @ana","Torre"]}]"""))
+        assertEquals(listOf("Jerónimos @ana", "Torre"), task.seen)
+        assertTrue(task.list.isEmpty())
+        repo.update(PhoneList("one", "phone", """[{"id":"t1","title":"See landmarks"}]"""))
+        assertTrue(task.seen.isEmpty())
+    }
+
     @Test fun `painted with the phone away, the same after a restart, and sent once the phone is back`() {
         val milk = paint("a")!!
         val eggs = paint("b")!!

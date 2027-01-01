@@ -38,6 +38,7 @@ import type { CalendarSuggestion } from '../../services/tripSuggestions';
 import { useOffGridWelcomeBack } from '../useOffGridWelcomeBack';
 import { DEBUG_DISABLE_BACKGROUND } from './debugFlags';
 import { syncTasksToWatch } from '../../services/wearSync';
+import { shareEarlierMarks } from '../../services/seenMarks';
 import { watchTasks } from '../../services/watchTasks';
 
 export interface TodayScreenState {
@@ -168,6 +169,15 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     if (DEBUG_DISABLE_BACKGROUND || listUnread) { return; }
     syncTasksToWatch(watchTasks(data.tasks, { ...placesFound, placeContext, locationUnavailable }), uid);
   }, [data.tasks, uid, placesFound, placeContext, locationUnavailable, listUnread]);
+
+  // KAN-708: marks made before the friend said yes reach their list.
+  const sharedWalks = useRef<{ uid: string; walks: Map<string, string> } | null>(null);
+  useEffect(() => {
+    const previous = sharedWalks.current;
+    sharedWalks.current = uid ? {
+      uid, walks: shareEarlierMarks(uid, data.tasks, previous?.uid === uid ? previous.walks : undefined),
+    } : null;
+  }, [uid, data.tasks]);
 
   // setActiveTrips/setMallSnapshot (KAN-237) are fed synchronously from
   // useTodayScreenData's loadData, not from an effect here — see that file

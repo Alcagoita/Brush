@@ -4,9 +4,12 @@
  * A done task can't be changed. This says what it was: its name, its place, its
  * list, and the part of life, date and notes it had, if any. Only the paint on
  * the list can be taken off or put back; leaving decides (services/leaveList.ts).
+ *
+ * KAN-708: also a task that stays open for a walk, once something on it is
+ * marked as seen. Leaving that one never ends it.
  */
 
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, Vibration, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, type RouteProp } from '@react-navigation/native';
@@ -20,6 +23,7 @@ import PaintedLine from '../components/PaintedLine';
 import TitleBristles from '../components/TitleBristles';
 import { placeTypeLabel } from '../components/day/placeTypeLabel';
 import { useDeleteTask } from '../hooks/useDeleteTask';
+import { useSeenLines } from '../hooks/useSeenLines';
 import { tellTaskListChanged } from '../services/brushSignal';
 import { reportHandledError } from '../services/crashlytics';
 import { financialServiceKindDisplayLabel } from '../services/financialServiceKinds';
@@ -95,14 +99,18 @@ export default function DoneTaskScreen() {
   // Changed, deleted, or waiting again, from somewhere else.
   useEffect(() => onSharedTaskRead((id, found) => {
     if (id !== task.id) { return; }
-    if (!found?.done) { navigation.popToTop(); return; }
+    if (!found || found.done !== task.done) { navigation.popToTop(); return; }
+    setFriendSeen(found.friendSeen);
     opened.current = withTheirs(opened.current, listRef.current, found.list);
     listRef.current = found.list;
     setList(found.list);
     doneListChanged(uid, id, opened.current, found.list);
-  }), [navigation, uid, task.id]);
+  }), [navigation, uid, task.id, task.done]);
 
   const lines = listLines({ list });
+  const [friendSeen, setFriendSeen] = useState(task.friendSeen);
+  const walk = useMemo(() => ({ ...task, friendSeen }), [task, friendSeen]);
+  const { seen, count, toggleSeen } = useSeenLines(uid, walk);
 
   return (
     <View style={[styles.root, { backgroundColor: palette.bg, paddingTop: insets.top }]} testID="done-task">
@@ -118,16 +126,28 @@ export default function DoneTaskScreen() {
         <View
           style={styles.titleWrap}
           onLayout={e => setTitleSize({ width: e.nativeEvent.layout.width, height: e.nativeEvent.layout.height })}>
-          <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-            <TitleBristles {...titleSize} />
-          </View>
+          {task.done ? (
+            <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+              <TitleBristles {...titleSize} />
+            </View>
+          ) : null}
           <Text
             style={[styles.title, { color: palette.text }]}
             accessibilityRole="header"
-            accessibilityLabel={COPY.tripMemory.lineA11y(task.title)}>
+            accessibilityLabel={task.done ? COPY.tripMemory.lineA11y(task.title) : task.title}>
             {task.title}
           </Text>
         </View>
+        {/* With every mark taken back it says nothing, and keeps its room so no line moves under the finger. */}
+        {count || seen.some(({ mine }) => mine) ? (
+          <Text
+            style={[styles.count, { color: palette.tabBack }]}
+            accessibilityLiveRegion="polite"
+            accessibilityElementsHidden={!count}
+            importantForAccessibility={count ? 'auto' : 'no'}>
+            {count ?? ' '}
+          </Text>
+        ) : null}
 
         {task.kind === 'birthday' || task.poi ? (
           <View style={styles.row}>
@@ -151,6 +171,14 @@ export default function DoneTaskScreen() {
             {paintTakenOff(opened.current, list).length > 0 ? (
               <Text style={[styles.waits, { color: palette.tabBack }]} accessibilityLiveRegion="polite">{COPY.taskList.waitsAgain}</Text>
             ) : null}
+          </View>
+        ) : null}
+
+        {seen.length > 0 ? (
+          <View>
+            {seen.map(({ line, username, mine }) => (
+              <PaintedLine key={line.id} line={line} onToggle={mine ? toggleSeen : undefined} note={username ? `@${username}` : undefined} />
+            ))}
           </View>
         ) : null}
 
@@ -198,6 +226,8 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, paddingHorizontal: spacing.page, paddingTop: 6, gap: 22 },
   titleWrap: { alignSelf: 'flex-start' },
   title: { fontSize: 22, lineHeight: 28, fontFamily: fonts.families.semibold },
+  // Right under the title.
+  count: { marginTop: -16, fontSize: 14, lineHeight: 20, fontFamily: fonts.families.regular, fontVariant: ['tabular-nums'] },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   tile: { width: 36, height: 36, borderRadius: radius.listIcon, alignItems: 'center', justifyContent: 'center' },
   // As wide as the tile, so the words line up.

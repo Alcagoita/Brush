@@ -2321,3 +2321,28 @@ describe('TaskFormScreen — KAN-704 what is missing', () => {
     scrollTo.mockRestore();
   });
 });
+
+describe('"Just one, or as you go?" (KAN-708)', () => {
+  const walk = { id: 'w', title: 'See landmarks', poi: 'historical_landmark', category: 'personal', done: false, asYouGo: true } as any;
+  const save = async () => {
+    await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+    await waitFor(() => expect(mockUpdateTask).toHaveBeenCalled());
+    return mockUpdateTask.mock.calls[0][2];
+  };
+
+  it('shows the saved answer, and changing it to "Just one" takes the mark off', async () => {
+    setRouteParams({ uid: 'user-123', task: walk });
+    render(<TaskFormScreen />);
+    expect(screen.getByRole('radio', { name: 'As you go' }).props.accessibilityState.checked).toBe(true);
+    fireEvent.press(screen.getByRole('radio', { name: 'Just one' }));
+    expect(await save()).toMatchObject({ asYouGo: DELETE_FIELD_SENTINEL });
+  });
+
+  it('never turns an older task into a walk by itself', async () => {
+    setRouteParams({ uid: 'user-123', task: { ...walk, asYouGo: undefined } });
+    render(<TaskFormScreen />);
+    expect(screen.getByRole('radio', { name: 'Just one' }).props.accessibilityState.checked).toBe(true);
+    fireEvent.changeText(screen.getByDisplayValue('See landmarks'), 'See more landmarks');
+    expect(await save()).not.toHaveProperty('asYouGo');
+  });
+});

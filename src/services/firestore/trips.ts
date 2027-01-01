@@ -13,6 +13,7 @@ import {
 import type { Task, Trip } from '../../types';
 import { tripsRef, tripRef, tasksRef, taskRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
+import { forgetSeen } from '../seenPlaces';
 import { markTasksDirty } from '../taskMutationSignal';
 import { reportHandledError } from '../crashlytics';
 
@@ -104,6 +105,7 @@ export async function deleteTrip(uid: string, tripId: string): Promise<void> {
     });
     batch.delete(tripRef(uid, tripId));
     batch.commit().catch(syncFailed('delete'));
+    tasks.forEach(task => forgetSeen(uid, task.id));
   }
   markTasksDirty();
 }

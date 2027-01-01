@@ -1,5 +1,5 @@
 /** KAN-711: two copies become one, whatever the order. */
-import { contentOf, fits, hasStrays, merge, patchTo } from '../sharedContent';
+import { contentOf, fits, friendSeenPatch, hasStrays, merge, patchTo, seenOf, withFriendSeen } from '../sharedContent';
 
 const line = (text: string, at: number, paintedAt?: number, painted = true) =>
   ({ text, at, ...(paintedAt === undefined ? {} : { painted, paintedAt }) });
@@ -115,4 +115,37 @@ it('written for the place before: it does not cross, and goes from the copy it w
 
 it.each([[40, true], [41, false]])('%d things may cross: %s', (n, may) => {
   expect(fits({ list: Object.fromEntries(Array.from({ length: n }, (_, i) => [`l${i}`, line('x', i)])) })).toBe(may);
+});
+
+describe('what was seen on a walk (KAN-708)', () => {
+  const seen = (marks: Record<string, unknown>) => ({ title: 'See landmarks', poi: 'church', asYouGo: true, seen: marks });
+  const good = { name: 'Sé', at: 1 };
+
+  it('that a task stays open crosses with the place, and nothing but true does', () => {
+    expect(contentOf(seen({}))).toEqual({ title: 'See landmarks', poi: 'church', asYouGo: true });
+    expect(contentOf({ title: 'x', poi: 'church', asYouGo: 'yes' })).not.toHaveProperty('asYouGo');
+  });
+
+  it('never sends marks outside the same eligible walk', () => {
+    const source = seen({ a: good });
+    expect(seenOf({ ...source, poi: 'supermarket' })).toEqual({});
+    expect(seenOf({ ...source, asYouGo: false })).toEqual({});
+    expect(friendSeenPatch({ ...seen({}), poi: 'park' }, source)).toBeNull();
+    expect(withFriendSeen({ title: 'Buy milk' }, source)).toEqual({ title: 'Buy milk' });
+  });
+
+  it('a mark crosses as a name and a time, never where', () => {
+    expect(seenOf(seen({ a: { ...good, lat: 38, lng: -9 }, b: { name: { evil: 1 }, at: 1 }, c: 'x', d: { name: 'x'.repeat(201), at: 1 } })))
+      .toEqual({ a: good });
+    expect(seenOf({ seen: 'x' })).toEqual({});
+  });
+
+  it('writes the other one\'s marks only when they are new, and takes them off when none is left', () => {
+    const mine = seen({});
+    expect(friendSeenPatch(mine, seen({ a: good }))).toEqual({ friendSeen: { a: good } });
+    expect(friendSeenPatch({ ...mine, friendSeen: { a: good } }, seen({ a: good }))).toBeNull();
+    expect(friendSeenPatch(mine, mine)).toBeNull();
+    expect(friendSeenPatch({ ...mine, friendSeen: { a: good } }, seen({}))).toEqual({ friendSeen: expect.anything() });
+    expect(withFriendSeen({ ...mine, friendSeen: { a: good } }, seen({}))).toEqual(mine);
+  });
 });

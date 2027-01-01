@@ -60,6 +60,15 @@ internal fun TaskActions(task: WatchTask, active: Boolean, onBrush: () -> Unit, 
     Text(task.title, Modifier.width((150 * k).dp).semantics { heading() }, maxLines = 2, overflow = TextOverflow.Ellipsis,
         style = words(17 * k, FontWeight.SemiBold, Palette.text, 1.17f))
     Spacer(Modifier.height((10 * k).dp))
+    // What was seen so far (KAN-708), as painted on the phone. Nothing here can be tapped.
+    if (task.seen.isNotEmpty()) {
+        task.seen.forEach { name ->
+            Text(name, Modifier.width((165 * k).dp).padding(vertical = (6 * k).dp).brushedOver(k) { 1f },
+                maxLines = 3, overflow = TextOverflow.Ellipsis,
+                style = words(15 * k, FontWeight.Medium, Palette.text, 1.15f))
+        }
+        Spacer(Modifier.height((10 * k).dp))
+    }
     SheetButton(stringResource(R.string.brush), stringResource(R.string.brush_task, task.title), k, Palette.paint, pill = true) {
         if (settled()) onBrush()
     }

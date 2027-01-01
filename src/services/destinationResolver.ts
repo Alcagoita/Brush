@@ -26,6 +26,7 @@ import { financialServiceTaskMatchesPlace } from './financialServiceKinds';
 import { restaurantPlacesForTask } from './restaurantFoodTypes';
 import { storePlacesForTask } from './storeSubtypes';
 import type { NearbyPlace } from './maps';
+import { unseenPlaces } from './asYouGo';
 import type { PlacesMap } from './proximity';
 import type { Task } from '../types';
 
@@ -54,7 +55,7 @@ export interface ResolvedPlace {
 export function filterRoutePlacesForTask(task: Task, places: NearbyPlace[]): NearbyPlace[] {
   const storeMatches = storePlacesForTask(task, places);
   const restaurantMatches = restaurantPlacesForTask(task, storeMatches);
-  return restaurantMatches.filter(place => financialServiceTaskMatchesPlace(task, place));
+  return unseenPlaces(task, restaurantMatches).filter(place => financialServiceTaskMatchesPlace(task, place));
 }
 
 /** Resolves one task to a matching favourite, cached, or pre-fetched live destination. */

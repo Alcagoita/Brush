@@ -15,7 +15,9 @@ import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { noticeRef, prepareNotice, tellQuietly, tellTaskChanged, undoneNoticeId } from './friendNotices';
 import { askForAlert, noteAdded, type AlertAsk } from './listAlerts';
 import { awardOnce } from './rewards';
-import { contentOf, fits, hasStrays, merge, patchTo, sameContent, withContent, type Content } from './sharedContent';
+import {
+  contentOf, fits, friendSeenPatch, hasStrays, merge, patchTo, sameContent, sameSeen, withContent, withFriendSeen, type Content,
+} from './sharedContent';
 
 type Firestore = admin.firestore.Firestore;
 type Transaction = admin.firestore.Transaction;
@@ -129,7 +131,7 @@ export async function senderUndid(from: string, taskId: string, db: Firestore = 
     const mine = await tx.get(taskRef(db, from, taskId));
     if (!mine.exists || mine.data()?.done === true) { return; }
     const synced = together(share, mine.data()!, share.copy, true);
-    tx.set(taskRef(db, share.to, share.copyId!), withContent(share.copy, synced));
+    tx.set(taskRef(db, share.to, share.copyId!), withFriendSeen(withContent(share.copy, synced), mine.data()!));
     const patch = patchTo(mine.data()!, synced);
     if (patch) { tx.update(mine.ref, { ...patch, syncRev: FieldValue.increment(1) }); }
     tx.update(link, { state: 'accepted', copy: FieldValue.delete(), synced });
@@ -143,9 +145,10 @@ const OUT_KEPT = 50;
 /** Writes on each copy only what it lacks, and tells whoever got something. Returns the alerts to ask for. */
 function keepTogether(tx: Transaction, db: Firestore, link: Snapshot, original: Snapshot, copy: Snapshot, synced: Content): AlertAsk[] {
   const share = link.data() as Share;
-  for (const [task, uid] of [[original, share.from], [copy, share.to]] as const) {
-    const patch = patchTo(task.data()!, synced);
-    if (!patch) { continue; }
+  for (const [task, other, uid] of [[original, copy, share.from], [copy, original, share.to]] as const) {
+    const [content, seen] = [patchTo(task.data()!, synced), friendSeenPatch(task.data()!, other.data()!, synced)];
+    if (!content && !seen) { continue; }
+    const patch = { ...content, ...seen };
     // `syncRev` marks a write as the server's own: the job it starts has nothing to pass on.
     tx.update(task.ref, { ...patch, syncRev: FieldValue.increment(1) });
     tellTaskChanged(tx, db, uid, task.id);
@@ -198,7 +201,7 @@ export async function passOn(uid: string, taskId: string, before: Data, task: Da
 }
 
 /** The sender's task as their own again. */
-function unshared({ sharedWith: _mark, ...task }: Data): Data { return task; }
+function unshared({ sharedWith: _mark, friendSeen: _seen, ...task }: Data): Data { return task; }
 
 /**
  * The friend brushed their copy: it leaves the sender's list. `deleted` when
@@ -250,7 +253,7 @@ export async function friendUndid(
     if (!copy.exists || copy.data()?.done === true || original.exists) { return; }
     // What the friend painted until the brush is on the list that comes back.
     const synced = together(share, share.original, copy.data()!, false);
-    tx.set(original.ref, withContent(share.original, synced));
+    tx.set(original.ref, withFriendSeen(withContent(share.original, synced), copy.data()!));
     const patch = patchTo(copy.data()!, synced);
     if (patch) { tx.update(copy.ref, { ...patch, syncRev: FieldValue.increment(1) }); }
     tx.update(link, { state: 'accepted', original: FieldValue.delete(), synced });
@@ -275,7 +278,7 @@ export async function friendDeleted(
     // An undo put it back before this ran: nothing was deleted by the friend.
     if (copy.exists) { return; }
     if (original.exists) {
-      tx.update(original.ref, { sharedWith: FieldValue.delete() });
+      tx.update(original.ref, { sharedWith: FieldValue.delete(), friendSeen: FieldValue.delete() });
       tellQuietly(tx, db, from);
     } else if (!wasDone && share.state === 'brushed' && share.original) {
       // Undone and deleted before the undo was seen.
@@ -310,17 +313,18 @@ export async function planUnlink(tx: Transaction, db: Firestore, a: string, b: s
       tx.delete(taskRequestRef(db, share));
       tx.delete(noticeRef(db, share.to, arrivedNoticeId(share.from, share.taskId)));
       if (original.exists) {
-        tx.update(original.ref, { sharedWith: FieldValue.delete() });
+        tx.update(original.ref, { sharedWith: FieldValue.delete(), friendSeen: FieldValue.delete() });
       } else if (share.state === 'brushed' && share.original && copy?.exists && copy.data()?.done !== true) {
         // The friend took their brush back, and the job that returns it is on its way.
         tx.set(original.ref, unshared(share.original));
         tx.delete(noticeRef(db, share.from, brushedNoticeId(share)));
       }
-      if (copy?.exists) { tx.update(copy.ref, { sharedFrom: FieldValue.delete() }); }
+      if (copy?.exists) { tx.update(copy.ref, { sharedFrom: FieldValue.delete(), friendSeen: FieldValue.delete() }); }
       if (share.state === 'finished' && share.copy && original.exists && original.data()?.done !== true) {
         // The sender took their brush back, and the job that returns it is on its way.
         const theirs = { ...share.copy };
         delete theirs.sharedFrom;
+        delete theirs.friendSeen;
         tx.set(taskRef(db, share.to, share.copyId!), theirs);
         tx.delete(noticeRef(db, share.to, brushedNoticeId(share)));
       }
@@ -341,7 +345,7 @@ export async function onTaskChanged(
   if (isSender(after) && undone) { await senderUndid(uid, taskId, db); }
 
   // Changed by a phone, not by the server passing something on.
-  if (before && after && (isSender(after) || origin(after)) && before.syncRev === after.syncRev && (!sameContent(before, after) || hasStrays(after))) {
+  if (before && after && (isSender(after) || origin(after)) && before.syncRev === after.syncRev && (!sameContent(before, after) || hasStrays(after) || !sameSeen(before, after))) {
     await passOn(uid, taskId, before, after, db);
   }
 

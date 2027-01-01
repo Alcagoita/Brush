@@ -1,6 +1,7 @@
 /** KAN-661 — what the watch is told about the list and about what is close by. */
 
 import { watchTasks, type WatchNearby } from '../../src/services/watchTasks';
+import { __resetSeenPlacesForTests, addSeen } from '../../src/services/seenPlaces';
 import type { NearbyPlace } from '../../src/services/maps';
 import type { Task } from '../../src/types';
 
@@ -91,9 +92,33 @@ describe('the list inside a task (KAN-710)', () => {
   });
 
   it('counts the tasks themselves too', () => {
-    const list = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`l${i}`, { text: '日'.repeat(100), at: i }]));
-    const sent = watchTasks([task('shop', { list }), ...Array.from({ length: 300 }, (_, i) => task(`t${i}`, { title: '日'.repeat(80) }))], near());
+    const largeList = Object.fromEntries(Array.from({ length: 100 }, (_, i) => [`l${i}`, { text: '日'.repeat(100), at: i }]));
+    const sent = watchTasks([task('shop', { list: largeList }), ...Array.from({ length: 300 }, (_, i) => task(`t${i}`, { title: '日'.repeat(80) }))], near());
     expect(sent[0].listOmitted).toBe(true);
     expect(Buffer.byteLength(JSON.stringify(sent))).toBeLessThan(100_000);
+  });
+});
+
+describe('what was seen on a walk (KAN-708)', () => {
+  const walk = task('walk', { poi: 'historical_landmark', asYouGo: true });
+  beforeEach(() => __resetSeenPlacesForTests());
+
+  afterEach(() => { jest.restoreAllMocks(); });
+
+  it('keeps insertion order even when two marks have the same timestamp', () => {
+    jest.spyOn(Date, 'now').mockReturnValue(100);
+    jest.spyOn(Math, 'random').mockReturnValueOnce(0.9).mockReturnValueOnce(0.1);
+    expect(watchTasks([walk], near())[0]).not.toHaveProperty('seen');
+    addSeen('walk', place('Jerónimos', 0), 'Jerónimos');
+    addSeen('walk', place('Torre', 0, { lat: 1 }), 'Torre');
+    expect(watchTasks([walk], near())[0].seen).toEqual(['Jerónimos', 'Torre']);
+  });
+
+  it('says whose each is on a shared task, and never sends a place borrowed from Google', () => {
+    addSeen('walk', place('G', 0, { placeId: 'google:1' }), 'G');
+    const shared = task('walk', {
+      ...walk, sharedWith: { uid: 'a', username: 'ana', state: 'accepted' }, friendSeen: { f: { name: 'Fonte da Boneca', at: 1 } },
+    });
+    expect(watchTasks([shared], near())[0].seen).toEqual(['Fonte da Boneca @ana']);
   });
 });

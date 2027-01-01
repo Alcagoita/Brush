@@ -20,6 +20,8 @@ const mockAddDoc = jest.fn();
 const mockSetDoc = jest.fn();
 let mockDocSeq = 0;
 
+const mockForgetSeen = jest.fn();
+jest.mock('../../../src/services/seenPlaces', () => ({ forgetSeen: (...args: unknown[]) => mockForgetSeen(...args) }));
 jest.mock('@react-native-firebase/firestore', () => ({
   getFirestore: jest.fn(),
   collection:   jest.fn((_db: unknown, ...segments: string[]) => ({ path: segments.join('/') })),
@@ -363,6 +365,7 @@ describe('the Trips tab (KAN-417)', () => {
     const deleted: string[] = [];
     mockBatchDelete.mockImplementation((ref: { path: string }) => { deleted.push(ref.path); });
     await forgetOuting('u1', 'o-1');
+    expect(mockForgetSeen.mock.calls).toEqual([['u1', 'brushed'], ['u1', 'keep']]);
     expect(deleted).toEqual(['users/u1/tasks/brushed', 'users/u1/tasks/keep', 'users/u1/outings/o-1']);
     expect(mockBatchUpdate).toHaveBeenCalledTimes(1);
     expect(mockBatchUpdate.mock.calls[0][0].path).toBe('users/u1/tasks/open');

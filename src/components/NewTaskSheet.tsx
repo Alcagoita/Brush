@@ -62,7 +62,9 @@ import { confirmTaskAdded } from '../services/taskAdded';
 import RotatingTitlePlaceholder from './RotatingTitlePlaceholder';
 import { localPoiLabel } from '../services/poiTypeCache';
 import FoodTypeSelector from './FoodTypeSelector';
+import AsYouGoQuestion from './AsYouGoQuestion';
 import FinancialServiceKindSelector from './FinancialServiceKindSelector';
+import { asksAsYouGo, asYouGoComesPicked } from '../services/asYouGo';
 import { inferRestaurantFoodType, type RestaurantFoodType } from '../services/restaurantFoodTypes';
 import StoreSubtypeSelector from './StoreSubtypeSelector';
 import StoreBrandInput from './StoreBrandInput';
@@ -260,6 +262,9 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     const [titleFocused, setTitleFocused] = useState(false);
 
     // KAN-706 — the list, in the order it was written, and the words still in its field.
+    /** KAN-708: the answer the user picked, for that kind of place only. Until then the title decides. */
+    const [asYouGoPick, setAsYouGoPick] = useState<{ poi: string; value: boolean } | null>(null);
+    const asYouGo = asYouGoPick?.poi === poi ? asYouGoPick!.value : asYouGoComesPicked(title, poi);
     const [listOpen, setListOpen] = useState(false);
     const [things, setThings] = useState<string[]>([]);
     const [thing, setThing] = useState('');
@@ -378,6 +383,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       setSuggestedTitle(null);
       setRowGuess(null);
       setPoiTouched(false);
+      setAsYouGoPick(null);
       setListOpen(false);
       setThings([]);
       setThing('');
@@ -632,6 +638,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
             done:     false,
             poi,
             ...(list ? { list } : {}),
+            ...(asYouGo ? { asYouGo } : {}),
             ...(poi === 'store' && storeDetailMode === 'type' && storeSubtype && storeSubtype !== 'any' ? { storeSubtype } : {}),
             ...(poi === 'restaurant' && restaurantFoodType ? { restaurantFoodType } : {}),
             ...(poi === 'financial_service' && financialServiceKind ? { financialServiceKind } : {}),
@@ -669,7 +676,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         reportHandledError('[NewTaskSheet] addTask failed', err);
         setSubmitting(false);
       }
-    }, [title, poi, missing, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, suggestedPoi, suggestedTitle, uid, submitting, writing, written, resetForm]);
+    }, [title, poi, missing, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, suggestedPoi, suggestedTitle, uid, submitting, writing, written, asYouGo, resetForm]);
 
     const scrollToY = useCallback((y: number) => { formRef.current?.scrollTo({ y, animated: true }); }, []);
     const { ref: detailRef, onLayout: onDetailLayout, reach: reachDetail } = useDetailTarget(scrollToY);
@@ -722,10 +729,11 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
           ...(gymChoice === 'name' && gymName.trim() ? { initialGymName: gymName.trim() } : {}),
         } : {}),
         initialPoiExplicitlySelected: poiTouched,
+        ...(asYouGoPick && asYouGoPick.poi === poi ? { initialAsYouGo: asYouGoPick.value } : {}),
         // The list stays here too, until the form saves it.
         ...(writing && written.length > 0 ? { initialList: written, listSheet: sheetId } : {}),
       }), 80);
-    }, [handleClose, uid, title, poi, gymChoice, gymName, storeSubtype, storeSubtypeTouched, restaurantFoodType, restaurantFoodTypeTouched, financialServiceKind, financialServiceKindTouched, poiBrand, poiTouched, writing, written, sheetId]);
+    }, [handleClose, uid, title, poi, gymChoice, gymName, storeSubtype, storeSubtypeTouched, restaurantFoodType, restaurantFoodTypeTouched, financialServiceKind, financialServiceKindTouched, poiBrand, poiTouched, asYouGoPick, writing, written, sheetId]);
 
     // KAN-706: with the keyboard up, the field is the first thing in view.
     const showListField = useCallback(() => scrollToY(listY.current), [scrollToY]);
@@ -986,6 +994,13 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                   </Text>
                 </View>
               )}
+
+              {/* ── One place, or a whole walk (KAN-708) ── */}
+              {asksAsYouGo(poi) ? (
+                <View style={styles.asYouGo}>
+                  <AsYouGoQuestion poi={poi!} value={asYouGo} onChange={value => { confirmPoi(); setAsYouGoPick({ poi: poi!, value }); }} />
+                </View>
+              ) : null}
 
               {/* ── A list, for the places people go to for several things (KAN-706) ── */}
               {takesList(poi) && !listOpen ? (
@@ -1472,6 +1487,10 @@ const styles = StyleSheet.create({
     paddingLeft:        22,
     paddingBottom:       4,
     gap:                10,
+  },
+  asYouGo: {
+    paddingHorizontal: 22,
+    paddingTop:        12,
   },
   // "Add it" was tapped with no place picked.
   poiRowAsking: {

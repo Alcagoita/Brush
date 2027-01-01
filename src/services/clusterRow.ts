@@ -19,6 +19,7 @@ import type { PlacesMap } from './proximity';
 import type { LanternStateKind } from '../utils/lantern';
 import { CLUSTER_REACH_M, NEARBY_RADIUS, ROUTE_CLUSTER_RADIUS_M, type Task } from '../types';
 import { computeErrandBundles } from './errandBundles';
+import { canStillSee } from './asYouGo';
 import { servablePlaces, servablePlacesAnyHours } from './servablePlaces';
 import { isOpenNow } from './openingHours';
 import { getFavouriteForPoiType, type FavouriteBrand } from './favouritePlaces';
@@ -87,7 +88,8 @@ function placeServesTask(task: Task, place: NearbyPlace): boolean {
   return restaurantTaskMatchesPlaceName(task, place)
     && storeTaskMatchesPlaceName(task, place)
     && financialServiceTaskMatchesPlace(task, place)
-    && brandTaskMatchesPlace(task, place);
+    && brandTaskMatchesPlace(task, place)
+    && canStillSee(task, place);
 }
 
 /**

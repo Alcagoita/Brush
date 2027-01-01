@@ -16,6 +16,7 @@ import { getUser } from './firestore/users';
 import { getLastKnownPosition } from './geolocation';
 import { getDistanceMeters } from './geoDistance';
 import { HOME_RADIUS_M } from './home';
+import { forgetSeen } from './seenPlaces';
 import { markTasksDirty } from './taskMutationSignal';
 import { addLocalDays, todayISO } from '../utils/date';
 import { reportHandledError } from './crashlytics';
@@ -55,6 +56,7 @@ export function saveTripThings(uid: string, trip: Pick<Trip, 'id' | 'startDate'>
   change.renamed.forEach(({ id, title }) => batch.update(taskRef(uid, id), { title }));
   change.removed.forEach(id => batch.delete(taskRef(uid, id)));
   const saved = batch.commit();
+  change.removed.forEach(id => forgetSeen(uid, id));
   markTasksDirty();
   return saved;
 }
@@ -109,14 +111,15 @@ export async function reconcileTripTasks(uid: string, today: string = todayISO()
         const current = (await tx.get(ref)).data() as Task | undefined;
         if (!current?.tripId) { return false; }
         const tripSnap = await tx.get(tripRef(uid, current.tripId));
-        if (!tripSnap.exists()) { tx.delete(ref); return true; }
+        if (!tripSnap.exists()) { tx.delete(ref); return 'deleted'; }
         // Brushed in the meantime: it is the trip's history now.
         if (current.done) { return false; }
         const { startDate, endDate } = tripSnap.data() as Trip;
-        if (endDate && mayEnd(endDate)) { tx.delete(ref); return true; }
+        if (endDate && mayEnd(endDate)) { tx.delete(ref); return 'deleted'; }
         if (startDate && startDate !== current.tripStartDate) { tx.update(ref, { tripStartDate: startDate }); return true; }
         return false;
       });
+      if (applied === 'deleted') { forgetSeen(uid, task.id); }
       if (applied) { changed += 1; }
     } catch (err) {
       reportHandledError('[tripTasks] could not check a trip task; keeping it', err);
