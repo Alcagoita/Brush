@@ -28,6 +28,8 @@ describe('when it is offered', () => {
     ['the same shop', { poi: 'store', poiBrand: 'FNAC' }, { poi: 'store', poiBrand: 'FNAC' }],
     ['any gym, twice', { poi: 'gym' }, { poi: 'gym' }],
     ['the same gym name', { poi: 'gym', poiNameQuery: 'Ginásio Azul' }, { poi: 'gym', poiNameQuery: 'ginasio azul' }],
+    ['the same gym name in another alphabet', { poi: 'gym', poiNameQuery: 'Спортзал №1' }, { poi: 'gym', poiNameQuery: 'спортзал 1' }],
+    ['a title as long as a line', {}, { title: 'a'.repeat(200) }],
     ['the same financial service', { poi: 'financial_service', financialServiceKind: 'insurance' }, { poi: 'financial_service', financialServiceKind: 'insurance' }],
   ])('%s', (_, draft, other) => { expect(asked(draft, waiting(other))).toBe('w'); });
 
@@ -39,6 +41,10 @@ describe('when it is offered', () => {
     ['a shop and a kind of shop', { poi: 'store', poiBrand: 'FNAC' }, { poi: 'store', storeSubtype: 'books' }],
     ['two different banks', { poi: 'bank', poiBrand: 'Santander' }, { poi: 'bank', poiBrand: 'BPI' }],
     ['a chain and any gym', { poi: 'gym', poiBrand: 'Solinca' }, { poi: 'gym' }],
+    ['two gym names in another alphabet', { poi: 'gym', poiNameQuery: 'Спортзал' }, { poi: 'gym', poiNameQuery: 'Атлет' }],
+    ['a gym name in another alphabet and any gym', { poi: 'gym', poiNameQuery: '健身房' }, { poi: 'gym' }],
+    ['a gym name with no letters and any gym', { poi: 'gym', poiNameQuery: '+++' }, { poi: 'gym' }],
+    ['an imported title too long for a line', {}, { title: 'a'.repeat(201) }],
     ['two financial services', { poi: 'financial_service', financialServiceKind: 'insurance' }, { poi: 'financial_service', financialServiceKind: 'central_bank' }],
     ['two castles', { poi: 'historical_landmark', title: 'Castle of Leiria' }, { poi: 'historical_landmark', title: 'Castle of Tomar' }],
     ['two museums', { poi: 'museum' }, { poi: 'museum' }],

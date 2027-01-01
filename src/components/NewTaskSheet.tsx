@@ -281,6 +281,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     const askedAboutRef = useRef<string | null>(null);
     /** True once saved: the list closes with the sheet instead of staying in it. */
     const savedRef = useRef(false);
+    /** Changes when the form is emptied: a save that ends later knows if what is written is still its own. */
+    const draftRef = useRef(0);
     const visibleRef = useRef(visible);
     visibleRef.current = visible;
     const sheetId = useId();
@@ -398,14 +400,12 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       setThing('');
       setSubmitting(false);
       setTitleFocused(false);
-      setKeyboardHeight(0);
-      dragOffset.value = 0;
-      kbOffset.value = 0;
+      draftRef.current++;
       userTouchedPoiRef.current = false;
       // Invalidate any in-flight (debounced or async) inference so a late
       // result can't repopulate `poi` after the sheet has been reset/closed.
       inferenceRequestIdRef.current++;
-    }, [dragOffset, kbOffset]);
+    }, []);
 
     // KAN-232 — auto-suggest a POI as the title is typed: cheap offline
     // keyword rules first, on-device TFLite classifier as fallback. The
@@ -492,12 +492,11 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         openAnimation();
       } else {
         closeAnimation();
+        setKeyboardHeight(0);
+        kbOffset.value = 0;
         // KAN-706: closing by accident never loses a list that was not saved.
         // A save still running goes on, and stays the only one.
-        if (written.length > 0 && !savedRef.current) {
-          setKeyboardHeight(0);
-          kbOffset.value = 0;
-        } else if (didMountRef.current) { resetForm(); }
+        if (didMountRef.current && (written.length === 0 || savedRef.current)) { resetForm(); }
         savedRef.current = false;
       }
       didMountRef.current = true;
@@ -659,21 +658,26 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       if (!trimmed || !poi || missing || !uid || submitting) { return; }
 
       setSubmitting(true);
+      // The sheet can be closed, and opened for another task, while this one saves.
       const { openCount } = useNewTaskSheetStore.getState();
+      const draft = draftRef.current;
+      const askedAbout = askedAboutRef.current;
+      const isOwnDraft = () => draftRef.current === draft;
+      const isSameOpen = () => useNewTaskSheetStore.getState().openCount === openCount;
       try {
         const list = writing && written.length > 0 ? newLines(written) : undefined;
         // Nothing saved to look in: a new task, as always.
         const saved = await getSavedActiveTasks(uid).catch(() => []);
         const join = joinIn(saved);
         // KAN-707: tapped before the question was there. It is asked first.
-        if (join && join.id !== askedAboutRef.current && visibleRef.current) {
+        if (join && join.id !== askedAbout && visibleRef.current && isOwnDraft() && isSameOpen()) {
           setWaitingTasks(saved);
           setSubmitting(false);
           reachJoin();
           AccessibilityInfo.announceForAccessibility(COPY.joinTasks.question(join.title));
           return;
         }
-        const one = join && join.id === askedAboutRef.current && join.id !== apartFrom ? joined(join, trimmed) : undefined;
+        const one = join && join.id === askedAbout && join.id !== apartFrom ? joined(join, trimmed) : undefined;
         // KAN-706: "Go to the supermarket" with one already waiting: the things go there.
         const waiting = list && titleOnlyNamesPlace(trimmed, poi)
           ? waitingFor(poi, saved)
@@ -710,16 +714,19 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
           }
         }
 
-        // Closed while it was saving: nothing left to close, only to let go.
-        if (visibleRef.current) { savedRef.current = true; } else { resetForm(); }
         // Close (store flips visible → effect animates out + resets the form), unless
-        // the sheet open by now is another screen's.
-        if (visibleRef.current || useNewTaskSheetStore.getState().openCount === openCount) { onCloseRef.current(); }
+        // the sheet was opened again meanwhile, here or on another screen.
+        const closes = isSameOpen() && (isOwnDraft() || !visibleRef.current);
+        // Closed while it was saving: a list stayed in the form, and is let go.
+        if (isOwnDraft()) {
+          if (closes && visibleRef.current) { savedRef.current = true; } else { resetForm(); }
+        }
+        if (closes) { onCloseRef.current(); }
         onTaskAddedRef.current?.();
         void confirmTaskAdded(true, one?.title);
       } catch (err) {
         reportHandledError('[NewTaskSheet] addTask failed', err);
-        setSubmitting(false);
+        if (isOwnDraft()) { setSubmitting(false); }
       }
     }, [title, poi, missing, answers, suggestedPoi, suggestedTitle, uid, submitting, writing, written, asYouGo, joinIn, apartFrom, reachJoin, resetForm]);
 

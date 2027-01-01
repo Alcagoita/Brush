@@ -8,11 +8,10 @@ import { COPY, copyIn } from '../constants/copy';
 import type { Task } from '../types';
 import { asksAsYouGo } from '../utils/visitTypes';
 import { financialServiceTaskKind } from './financialServiceKinds';
-import { normalize } from './poiInference';
 import { localPoiLabel } from './poiTypeCache';
 import { restaurantTaskFoodType } from './restaurantFoodTypes';
 import { storeTaskSubtype } from './storeSubtypes';
-import { hasList, titleOnlyNamesPlace, withoutGoing } from './taskList';
+import { hasList, LINE_MAX, titleOnlyNamesPlace, withoutGoing } from './taskList';
 
 /** What a task says about where it is solved. */
 export type TaskPlace = Pick<Task, 'poi' | 'storeSubtype' | 'restaurantFoodType' | 'financialServiceKind' | 'poiBrand' | 'poiNameQuery'>;
@@ -43,10 +42,14 @@ export function placeToJoin(task: PlacedTask): TaskPlace | null {
   return { poi, ...(poiNameQuery ? { poiNameQuery } : {}) };
 }
 
+/** A gym's name in any alphabet, without accents or punctuation. Never empty for a name that is there. */
+const nameKey = (name = '') => name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim() || name.trim();
+
 const samePlace = (a: TaskPlace | null, b: TaskPlace | null) => !!a && !!b
   && a.poi === b.poi && a.poiBrand === b.poiBrand && a.storeSubtype === b.storeSubtype
   && a.restaurantFoodType === b.restaurantFoodType && a.financialServiceKind === b.financialServiceKind
-  && normalize(a.poiNameQuery ?? '') === normalize(b.poiNameQuery ?? '');
+  && nameKey(a.poiNameQuery) === nameKey(b.poiNameQuery);
 
 function titleIn(copy: typeof COPY, { poi, poiBrand, poiNameQuery, storeSubtype, restaurantFoodType, financialServiceKind }: TaskPlace): string | undefined {
   const names = copy.placeTitles;
@@ -82,7 +85,8 @@ export function taskToJoin(task: PlacedTask, tasks: readonly Task[]): Task | und
   // "Go to the pharmacy" says nothing to put on a list.
   if (!place || titleNamesPlace(task)) { return undefined; }
   return tasks
-    .filter(other => simplyWaiting(other) && samePlace(place, placeToJoin(other)))
+    // An imported title can be longer than a line, which would cut it.
+    .filter(other => simplyWaiting(other) && other.title.trim().length <= LINE_MAX && samePlace(place, placeToJoin(other)))
     .sort((a, b) => Number(hasList(b)) - Number(hasList(a)) || writtenAt(b) - writtenAt(a))[0];
 }
 

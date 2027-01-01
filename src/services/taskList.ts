@@ -15,7 +15,7 @@ import { normalize } from './poiInference';
 const LIST_POI_TYPES = ['supermarket', 'mini_market', 'pharmacy', 'bakery'] as const;
 type ListPoiType = typeof LIST_POI_TYPES[number];
 
-const LINE_MAX = 200;
+export const LINE_MAX = 200;
 /** Things named under a title before "and four more". */
 const NAMED = 2;
 

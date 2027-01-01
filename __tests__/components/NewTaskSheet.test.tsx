@@ -25,6 +25,7 @@ const mockNavigateTo = jest.fn();
 const mockAddListLines = jest.fn();
 const mockJoinTask = jest.fn();
 let mockSavedTasks: unknown[] = [];
+const mockGetSaved = jest.fn(async () => mockSavedTasks);
 const mockInferPoiForQuickAdd = jest.fn();
 const mockLearnFromClassification = jest.fn();
 const mockLearnFromUserEdit = jest.fn();
@@ -38,7 +39,7 @@ jest.mock('../../src/services/firestore', () => ({
   addTask: (...args: unknown[]) => mockAddTask(...args),
   addListLines: (...args: unknown[]) => mockAddListLines(...args),
   joinTask: (...args: unknown[]) => mockJoinTask(...args),
-  getSavedActiveTasks: async () => mockSavedTasks,
+  getSavedActiveTasks: () => mockGetSaved(),
 }));
 
 jest.mock('../../src/services/placesFunctions', () => ({
@@ -1428,6 +1429,25 @@ describe('KAN-706 the list', () => {
     expect(screen.queryByLabelText('Remove: Milk')).toBeNull();
   });
 
+  it('lets a saved list go from the sheet opened again meanwhile, and leaves that one open', async () => {
+    let saved!: () => void;
+    mockAddTask.mockReturnValueOnce(new Promise<void>(resolve => { saved = resolve; }));
+    const onClose = jest.fn();
+    const { rerender } = render(<NewTaskSheet {...DEFAULT_PROPS} onClose={onClose} />);
+    const show = (visible: boolean) => act(async () => { rerender(<NewTaskSheet {...DEFAULT_PROPS} onClose={onClose} visible={visible} />); });
+    openList('Dinner for six');
+    writeThing('Milk');
+    await add();
+    await show(false);
+    act(() => useNewTaskSheetStore.getState().open());
+    await show(true);
+    await act(async () => { saved(); });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Remove: Milk')).toBeNull();
+    expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(false);
+    act(() => useNewTaskSheetStore.getState().close());
+  });
+
   it('takes no more things once it is saving', async () => {
     let saved!: () => void;
     mockAddTask.mockReturnValueOnce(new Promise<void>(resolve => { saved = resolve; }));
@@ -1581,6 +1601,47 @@ describe('two tasks one place can solve (KAN-707)', () => {
     await add();
     expect(mockJoinTask).not.toHaveBeenCalled();
     expect(mockAddTask).toHaveBeenCalledTimes(1);
+  });
+
+  describe('closed while it looks for what is waiting, and opened for another task', () => {
+    /** "Toothpaste" still saving, "Milk" being written in the sheet opened since. */
+    async function reopenWhileSaving(onClose: jest.Mock) {
+      const { rerender } = render(<NewTaskSheet {...DEFAULT_PROPS} onClose={onClose} />);
+      const show = (visible: boolean) => act(async () => { rerender(<NewTaskSheet {...DEFAULT_PROPS} onClose={onClose} visible={visible} />); });
+      await act(async () => {});
+      write('Toothpaste');
+      let found!: (tasks: unknown[]) => void;
+      mockGetSaved.mockReturnValueOnce(new Promise(resolve => { found = resolve; }));
+      await add();
+      await show(false);
+      act(() => useNewTaskSheetStore.getState().open());
+      await show(true);
+      write('Milk', 'Supermarket');
+      return (tasks: unknown[]) => act(async () => { found(tasks); });
+    }
+    const expectMilkStays = (onClose: jest.Mock) => {
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('What do you need?').props.value).toBe('Milk');
+      expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(false);
+    };
+    afterEach(() => act(() => useNewTaskSheetStore.getState().close()));
+
+    it('saves the first and leaves the second alone', async () => {
+      const onClose = jest.fn();
+      const found = await reopenWhileSaving(onClose);
+      await found([cough]);
+      expect(mockJoinTask).toHaveBeenCalledTimes(1);
+      expectMilkStays(onClose);
+    });
+
+    it('adds the first on its own when a task not asked about turns up', async () => {
+      const onClose = jest.fn();
+      const found = await reopenWhileSaving(onClose);
+      await found([{ ...cough, id: 'other' }]);
+      expect(mockJoinTask).not.toHaveBeenCalled();
+      expect(mockAddTask).toHaveBeenCalledWith('test-uid', { title: 'Toothpaste', done: false, poi: 'pharmacy' });
+      expectMilkStays(onClose);
+    });
   });
 
   it('is not asked while a list is written, for a title that only names the place, or for another place', async () => {
