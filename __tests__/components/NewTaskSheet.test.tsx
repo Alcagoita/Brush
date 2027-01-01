@@ -1591,6 +1591,19 @@ describe('two tasks one place can solve (KAN-707)', () => {
     expect(mockJoinTask).toHaveBeenCalledTimes(1);
   });
 
+  it('takes no change while it saves', async () => {
+    await open();
+    write('Toothpaste');
+    let found!: (tasks: unknown[]) => void;
+    mockGetSaved.mockReturnValueOnce(new Promise(resolve => { found = resolve; }));
+    await add();
+    expect(screen.getByLabelText('What do you need?').props.editable).toBe(false);
+    fireEvent.press(screen.getByText('Keep it apart'));
+    expect(screen.getByRole('radio', { name: 'Yes, together' }).props.accessibilityState).toEqual({ checked: true });
+    await act(async () => { found([cough]); });
+    expect(mockJoinTask).toHaveBeenCalledTimes(1);
+  });
+
   it('adds it on its own when the waiting task was brushed meanwhile', async () => {
     await open();
     write('Toothpaste');

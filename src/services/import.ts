@@ -15,8 +15,8 @@
  *
  * Duplicate detection (shared across all connectors):
  *   A task is a duplicate if a task with the same title (case-insensitive) already
- *   exists in the user's task list. Duplicates are silently skipped — their count
- *   is incremented in ImportResult.skipped.
+ *   exists in the user's task list, or if it was imported before and renamed since.
+ *   Duplicates are silently skipped — their count is incremented in ImportResult.skipped.
  */
 
 import { isOffline, NeedsConnectionError } from './connection';
@@ -30,7 +30,6 @@ import { classifyPoi } from './poiLlm';
 import { isBirthdayEvent } from './birthday';
 import { markTasksDirty } from './taskMutationSignal';
 import { reportHandledError } from './crashlytics';
-import { listLines } from './taskList';
 
 // ─── POI inference for imported tasks (KAN-197) ──────────────────────────────
 
@@ -340,11 +339,11 @@ export function toDescription(
 
 // ─── Duplicate detection ──────────────────────────────────────────────────────
 
-/**
- * Fetch the set of lowercase titles for all tasks belonging to `uid`.
- * Used by every connector to check for duplicates before writing.
- */
-export async function fetchExistingTitles(uid: string, fromPhone = false): Promise<Set<string>> {
+/** What the user already has: every title in lowercase, and every task's id. */
+interface ExistingTasks { titles: Set<string>; ids: Set<string> }
+
+/** Used by every connector to check for duplicates before writing. */
+export async function fetchExistingTasks(uid: string, fromPhone = false): Promise<ExistingTasks> {
   // KAN-582: the device imports read the phone's copy, so they never wait for the server.
   // An import's doc id comes from its title, so a title this copy lacks lands on the same doc.
   const snapshot = await firestore()
@@ -355,21 +354,10 @@ export async function fetchExistingTitles(uid: string, fromPhone = false): Promi
 
   const titles = new Set<string>();
   for (const doc of snapshot.docs) {
-    const data = doc.data();
-    if (typeof data.title === 'string') {
-      titles.add(data.title.toLowerCase().trim());
-    }
-    // KAN-707: put together with another, an imported task's title is now a line
-    // of it. Imported again it would land on that same doc and replace it all.
-    if (data.source) {
-      listLines({ list: data.list }).forEach(line => titles.add(line.text.toLowerCase().trim()));
-      // One that had a list left its title in the notes. Only its own: other notes are not titles.
-      String(data.description ?? '').split('\n')
-        .filter(note => makeImportDocId(data.source, note) === doc.id)
-        .forEach(note => titles.add(note.toLowerCase().trim()));
-    }
+    const { title } = doc.data();
+    if (typeof title === 'string') { titles.add(title.toLowerCase().trim()); }
   }
-  return titles;
+  return { titles, ids: new Set(snapshot.docs.map(doc => doc.id)) };
 }
 
 /**
@@ -401,7 +389,7 @@ async function _importFromGoogleTasks(uid: string): Promise<ImportResult> {
   const result: ImportResult = { imported: 0, skipped: 0, failed: 0, cancelled: 0 };
   const poiCache: ImportPoiCache = new Map();
 
-  const existingTitles = await fetchExistingTitles(uid);
+  const existing = await fetchExistingTasks(uid);
   const listsData = await googleFetch(GOOGLE_TASK_LISTS_URL) as { items?: GoogleTaskList[] };
   const lists: GoogleTaskList[] = listsData.items ?? [];
   const allItems: GoogleTaskItem[] = [];
@@ -421,13 +409,15 @@ async function _importFromGoogleTasks(uid: string): Promise<ImportResult> {
     const title = item.title?.trim().slice(0, TITLE_MAX);
     if (!title) { result.skipped++; continue; }
 
-    if (isDuplicate(title, existingTitles)) { result.skipped++; continue; }
+    const id = makeImportDocId('google_tasks', title);
+    // By id too: one renamed since, or joined with another (KAN-707), would be written over.
+    if (isDuplicate(title, existing.titles) || existing.ids.has(id)) { result.skipped++; continue; }
 
     try {
       const dueDate = parseGoogleDate(item.due);
       const description = toDescription(item.notes);
       const poi = await inferImportedPoi(title, poiCache);
-      const docRef = tasksRef.doc(makeImportDocId('google_tasks', title));
+      const docRef = tasksRef.doc(id);
       batch.set(docRef, {
         id:        docRef.id,
         title,
@@ -445,7 +435,7 @@ async function _importFromGoogleTasks(uid: string): Promise<ImportResult> {
       // Track the title in the local Set to prevent intra-batch duplicates.
       // Safe because batch.commit() is atomic — either all writes land or none
       // do, so the Set never diverges from Firestore on a partial failure.
-      existingTitles.add(title.toLowerCase());
+      existing.titles.add(title.toLowerCase());
       result.imported++;
     } catch (err) {
       reportHandledError('[import] an item failed', err);
@@ -480,7 +470,7 @@ async function _importFromGoogleCalendar(uid: string): Promise<ImportResult> {
   const poiCache: ImportPoiCache = new Map();
   const now = new Date();
 
-  const existingTitles = await fetchExistingTitles(uid);
+  const existing = await fetchExistingTasks(uid);
   const data = await googleFetch(GOOGLE_CALENDAR_URL(now.toISOString())) as { items?: GoogleCalendarEvent[] };
   const items: GoogleCalendarEvent[] = data.items ?? [];
 
@@ -494,7 +484,9 @@ async function _importFromGoogleCalendar(uid: string): Promise<ImportResult> {
     const title = item.summary?.trim().slice(0, TITLE_MAX);
     if (!title) { result.skipped++; continue; }
 
-    if (isDuplicate(title, existingTitles)) { result.skipped++; continue; }
+    const id = makeImportDocId('google_calendar', title);
+    // By id too: one renamed since, or joined with another (KAN-707), would be written over.
+    if (isDuplicate(title, existing.titles) || existing.ids.has(id)) { result.skipped++; continue; }
 
     try {
       // Google Calendar start: all-day events have start.date; timed events have start.dateTime.
@@ -510,7 +502,7 @@ async function _importFromGoogleCalendar(uid: string): Promise<ImportResult> {
       // Birthday tasks are date-shaped, not place-shaped (KAN-248) — never
       // worth a POI lookup, and POI/place fields must stay empty for them.
       const poi = isBirthday ? null : await inferImportedPoi(title, poiCache);
-      const docRef = tasksRef.doc(makeImportDocId('google_calendar', title));
+      const docRef = tasksRef.doc(id);
       batch.set(docRef, {
         id:        docRef.id,
         title,
@@ -524,7 +516,7 @@ async function _importFromGoogleCalendar(uid: string): Promise<ImportResult> {
         ...(isBirthday ? { kind: 'birthday' as const } : {}),
         createdAt: firestore.FieldValue.serverTimestamp(),
       });
-      existingTitles.add(title.toLowerCase());
+      existing.titles.add(title.toLowerCase());
       result.imported++;
     } catch (err) {
       reportHandledError('[import] an item failed', err);
@@ -584,20 +576,22 @@ export async function importFromReminders(uid: string): Promise<ImportResult> {
 
   const result: ImportResult = { imported: 0, skipped: 0, failed: 0, cancelled: 0 };
   const poiCache: ImportPoiCache = new Map();
-  const existingTitles = await fetchExistingTitles(uid, true);
+  const existing = await fetchExistingTasks(uid, true);
   const batch = firestore().batch();
   const tasksRef = firestore().collection('users').doc(uid).collection('tasks');
 
   for (const item of items) {
     const title = item.title?.trim().slice(0, TITLE_MAX);
     if (!title) { result.skipped++; continue; }
-    if (isDuplicate(title, existingTitles)) { result.skipped++; continue; }
+    const id = makeImportDocId('eventkit_reminders', title);
+    // By id too: one renamed since, or joined with another (KAN-707), would be written over.
+    if (isDuplicate(title, existing.titles) || existing.ids.has(id)) { result.skipped++; continue; }
 
     try {
       const dueDate = item.dueDateString ? new Date(item.dueDateString) : null;
       const description = toDescription(item.notes);
       const poi = await inferImportedPoi(title, poiCache);
-      const docRef = tasksRef.doc(makeImportDocId('eventkit_reminders', title));
+      const docRef = tasksRef.doc(id);
       batch.set(docRef, {
         id:        docRef.id,
         title,
@@ -614,7 +608,7 @@ export async function importFromReminders(uid: string): Promise<ImportResult> {
         ...(poi ? { poi } : {}),
         createdAt: firestore.FieldValue.serverTimestamp(),
       });
-      existingTitles.add(title.toLowerCase());
+      existing.titles.add(title.toLowerCase());
       result.imported++;
     } catch (err) {
       reportHandledError('[import] an item failed', err);
@@ -653,14 +647,16 @@ export async function importFromCalendar(uid: string): Promise<ImportResult> {
   const result: ImportResult = { imported: 0, skipped: 0, failed: 0, cancelled: 0 };
   const poiCache: ImportPoiCache = new Map();
   const now = new Date();
-  const existingTitles = await fetchExistingTitles(uid, true);
+  const existing = await fetchExistingTasks(uid, true);
   const batch = firestore().batch();
   const tasksRef = firestore().collection('users').doc(uid).collection('tasks');
 
   for (const item of items) {
     const title = item.title?.trim().slice(0, TITLE_MAX);
     if (!title) { result.skipped++; continue; }
-    if (isDuplicate(title, existingTitles)) { result.skipped++; continue; }
+    const id = makeImportDocId('eventkit_calendar', title);
+    // By id too: one renamed since, or joined with another (KAN-707), would be written over.
+    if (isDuplicate(title, existing.titles) || existing.ids.has(id)) { result.skipped++; continue; }
 
     try {
       const startDate = new Date(item.startDateString);
@@ -671,7 +667,7 @@ export async function importFromCalendar(uid: string): Promise<ImportResult> {
       // EventKit exposes no event-type field equivalent to Google's — title/description heuristic only.
       const isBirthday = isBirthdayEvent(title, undefined, description);
       const poi = isBirthday ? null : await inferImportedPoi(title, poiCache);
-      const docRef = tasksRef.doc(makeImportDocId('eventkit_calendar', title));
+      const docRef = tasksRef.doc(id);
       batch.set(docRef, {
         id:        docRef.id,
         title,
@@ -685,7 +681,7 @@ export async function importFromCalendar(uid: string): Promise<ImportResult> {
         ...(isBirthday ? { kind: 'birthday' as const } : {}),
         createdAt: firestore.FieldValue.serverTimestamp(),
       });
-      existingTitles.add(title.toLowerCase());
+      existing.titles.add(title.toLowerCase());
       result.imported++;
     } catch (err) {
       reportHandledError('[import] an item failed', err);

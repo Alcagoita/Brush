@@ -931,6 +931,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
             <ScrollView
               ref={formRef}
               style={styles.formScroll}
+              // What is changed once saving would be lost.
+              pointerEvents={submitting ? 'none' : 'auto'}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}>
 
@@ -952,7 +954,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                     // Off while closed: Android would leave the cursor here, or
                     // move it here from another screen's field, and open the
                     // keyboard on every return to the app (KAN-677).
-                    editable={visible}
+                    editable={visible && !submitting}
                     onFocus={() => setTitleFocused(true)}
                     returnKeyType="default"
                     maxLength={200}
