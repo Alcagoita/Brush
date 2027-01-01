@@ -1,0 +1,113 @@
+name: dev-storage-clean
+
+# KAN-717. Every functions deploy leaves builds in Artifact Registry, and Dev and PROD
+# may share one free 0.5 GB. Started at the beginning of a release, before PROD gets its
+# own builds: above the limit, Dev's stored builds are deleted. Live functions do not
+# need them. Only Dev: the project is written here and its sign-in reaches nothing else.
+#
+#   gh workflow run dev-storage-clean.yml --ref develop
+
+on:
+  workflow_dispatch:
+    inputs:
+      limit_mb:
+        description: Delete the stored builds above this size in MB (0 always deletes)
+        default: '200'
+  # Runs once when this file changes, so a change is tried on Dev before a release needs it.
+  push:
+    branches: [develop]
+    paths: ['.github/workflows/dev-storage-clean.yml']
+
+permissions: {}
+
+jobs:
+  # Joining the deploy's queue while a deploy waits in it would cancel that deploy.
+  no-deploy-running:
+    if: github.ref_name == 'develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    steps:
+      - name: Check that no Dev deploy is running
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          active=$(gh run list --workflow firebase-deploy.yml --branch develop --limit 20 \
+            --json status --jq '[.[] | select(.status != "completed")] | length')
+          if [ "$active" != 0 ]; then
+            echo "::error::Nothing deleted: a Dev deploy is running. Start this again when it has finished."
+            exit 1
+          fi
+
+  clean:
+    needs: no-deploy-running
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: development
+    permissions:
+      id-token: write
+    # The Dev deploy's own group: a deploy that starts now waits until this has finished.
+    concurrency:
+      group: firebase-deploy-develop
+      cancel-in-progress: false
+    steps:
+      - uses: google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed # v2.1.13
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+      - name: Clean Dev's stored builds
+        env:
+          LIMIT_MB: ${{ inputs.limit_mb || '200' }}
+        run: |
+          set -euo pipefail
+          project=brush-away-dev
+          regions='us-central1 europe-west1'
+          [[ "$LIMIT_MB" =~ ^[0-9]{1,6}$ ]] || { echo '::error::limit_mb must be a whole number.'; exit 1; }
+
+          packages() {
+            gcloud artifacts packages list --project="$project" --location="$1" \
+              --repository=gcf-artifacts --format='value(name)'
+          }
+
+          token=$(gcloud auth print-access-token)
+          echo "::add-mask::$token"
+          total=0
+          for region in $regions; do
+            bytes=$(curl -fsS -H "Authorization: Bearer $token" \
+              "https://artifactregistry.googleapis.com/v1/projects/$project/locations/$region/repositories/gcf-artifacts" |
+              jq -r '.sizeBytes // 0')
+            echo "$region: $((bytes / 1000000)) MB"
+            total=$((total + bytes))
+          done
+          echo "Total: $((total / 1000000)) MB, limit $LIMIT_MB MB"
+          if [ "$total" -le $((10#$LIMIT_MB * 1000000)) ]; then
+            echo "::notice::Dev holds $((total / 1000000)) MB, within the limit of $LIMIT_MB MB. Nothing deleted."
+            exit 0
+          fi
+
+          # The packages only, never the repository: its cleanup policy would go with it.
+          deleted=0
+          for region in $regions; do
+            list=$(packages "$region")
+            while read -r name; do
+              [ -n "$name" ] || continue
+              name=${name##*/packages/}
+              name=${name//\//%2F} # friends/cache is one package, and its slash must be escaped
+              gcloud artifacts packages delete "$name" --project="$project" --location="$region" \
+                --repository=gcf-artifacts --quiet < /dev/null
+              deleted=$((deleted + 1))
+            done <<< "$list"
+          done
+
+          # The size takes a while to drop after a delete, so the lists say whether it worked.
+          for region in $regions; do
+            left=$(packages "$region")
+            if [ -n "$left" ]; then
+              echo "::error::Dev is not clean. Still stored in $region: ${left//$'\n'/, }"
+              exit 1
+            fi
+          done
+          echo "::notice::Dev is clean: $deleted packages deleted, none left. The size shown can take longer to drop."

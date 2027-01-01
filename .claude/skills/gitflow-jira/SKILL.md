@@ -49,7 +49,7 @@ This project follows **standard Gitflow**. Never deviate from these rules.
 
 When all tickets in a sprint are merged into `develop`, follow these steps **in order** before declaring the sprint done:
 
-1. Cut a `release/X.Y.Z` branch from `develop`
+1. Cut a `release/X.Y.Z` branch from `develop`. **Before that, clean Dev's stored builds** (KAN-717): Dev and PROD may share one free 0.5 GB, and a full PROD release adds up to about 240 MB. Run `gh workflow run dev-storage-clean.yml --ref develop` and wait for it to finish green. Above 200 MB it deletes them; below, it deletes nothing. It refuses to start while a Dev deploy is running. The size can stay high for a while after a clean, so go by the run's "none left", not by the size.
 2. Bump the version in `package.json`
 3. PR the release branch into `main`, merge with `--admin` if needed
    - **Warning:** GitHub deletes a branch as soon as its PR merges ("Automatically delete head branches", on since 2026-12-24). `develop` is protected, so step 8 needs a PR: first press **Restore branch** on the merged PR, or push your local copy again. The same applies to a hotfix branch merged into `main` before it reaches `develop`. After step 8 GitHub deletes it again, so step 9 is only the local branch.

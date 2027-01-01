@@ -89,6 +89,9 @@ Each deploy leaves function builds in Artifact Registry, where 0.5 GB is free fo
 billing account. A cleanup policy deletes them after 1 day on both projects; live functions
 do not need them. A new functions region needs its own:
 `firebase functions:artifacts:setpolicy -P <dev|prod> --location <region> --days 1`.
+Before a release, `gh workflow run dev-storage-clean.yml --ref develop` deletes Dev's stored
+builds when they are above 200 MB, so PROD's fit (`-f limit_mb=0` always deletes). A new
+functions region on Dev also goes in that workflow's `regions`.
 
 On PROD the run stops when the code no longer has a function or an index that is
 live: delete it by hand (`firebase functions:delete <name> -P prod`), then run it again.
