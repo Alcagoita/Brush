@@ -110,6 +110,24 @@ it('painting the last thing stays on the screen; leaving hands over the list as 
   expect(mockLeaveList).toHaveBeenCalledWith('u', 't', task.list, { ...task.list, a: { text: 'Milk', at: 1, painted: true, paintedAt: expect.any(Number) } });
 });
 
+it('has the field right under the list and "Delete task" last, gone while the keyboard is up', async () => {
+  const on: Record<string, () => void> = {};
+  const listen = jest.spyOn(Keyboard, 'addListener').mockImplementation(((event: string, run: () => void) => {
+    on[event] = run;
+    return { remove: () => {} };
+  }) as never);
+  await open();
+  const said = (node: any): string[] => (typeof node === 'string' ? [node]
+    : [node?.props?.placeholder, ...(Array.isArray(node) ? node : node?.children ?? []).flatMap(said)].filter(Boolean));
+  expect(said(screen.toJSON()).slice(-3)).toEqual(['Eggs', 'Anything else?', 'Delete task']);
+  act(() => on.keyboardWillShow());
+  expect(screen.queryByText('Delete task')).toBeNull();
+  expect(screen.getByLabelText('Anything else?')).toBeTruthy();
+  act(() => on.keyboardWillHide());
+  expect(screen.getByText('Delete task')).toBeTruthy();
+  listen.mockRestore();
+});
+
 it('deletes the task only after asking, and adds nothing to it on the way out (KAN-707)', async () => {
   const ask = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
   await open();
