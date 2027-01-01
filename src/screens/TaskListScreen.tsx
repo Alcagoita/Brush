@@ -323,12 +323,12 @@ export default function TaskListScreen() {
             ) : null}
           </View>
 
-          {/* At the bottom of the page, as on a done task. Never between the field and the keyboard. */}
+          {/* At the bottom of the page, as high as on Edit task (TaskFormScreen). Never between the field and the keyboard. */}
           {writing ? null : (
             <Pressable
               onPress={askToDelete}
               disabled={deleting}
-              style={({ pressed }) => [styles.delete, { marginBottom: Math.max(insets.bottom, 12), opacity: deleting || pressed ? 0.6 : 1 }]}
+              style={({ pressed }) => [styles.delete, { marginBottom: insets.bottom + 120, opacity: deleting || pressed ? 0.6 : 1 }]}
               accessibilityRole="button">
               <Text style={[styles.deleteWords, { color: palette.danger }]}>{COPY.taskFormScreen.deleteTaskA11y}</Text>
             </Pressable>
@@ -355,7 +355,7 @@ const styles = StyleSheet.create({
   out: { flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 14, minHeight: 59, paddingLeft: 36 },
   outWords: { flexShrink: 1, paddingVertical: 8 },
   putBack: { minHeight: 44, justifyContent: 'center' },
-  delete: { minHeight: 48, marginTop: 'auto', alignItems: 'center', justifyContent: 'center' },
+  delete: { marginTop: 'auto', paddingVertical: 20, alignItems: 'center' },
   deleteWords: { fontSize: 16, lineHeight: 22, fontFamily: fonts.families.regular },
   foot: { paddingHorizontal: spacing.page, paddingVertical: 12, borderTopWidth: 1 },
   field: {
