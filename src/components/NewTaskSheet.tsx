@@ -644,10 +644,10 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       return () => { away = true; };
     }, [visible, uid]);
 
-    /** The waiting task this one can go with. Never asked while a list is being written. */
+    /** The waiting task this one can go with. */
     const joinIn = useCallback((tasks: readonly Task[]) =>
-      (title.trim() && !missing && !writing ? taskToJoin({ title: title.trim(), ...answers }, tasks) : undefined),
-    [title, missing, writing, answers]);
+      (title.trim() && !missing ? taskToJoin({ title: title.trim(), ...answers }, tasks) : undefined),
+    [title, missing, answers]);
     const together = useMemo(() => joinIn(waitingTasks), [joinIn, waitingTasks]);
 
     const scrollToY = useCallback((y: number) => { formRef.current?.scrollTo({ y, animated: true }); }, []);
@@ -665,7 +665,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       const isOwnDraft = () => draftRef.current === draft;
       const isSameOpen = () => useNewTaskSheetStore.getState().openCount === openCount;
       try {
-        const list = writing && written.length > 0 ? newLines(written) : undefined;
+        const listed = writing ? written : [];
+        const list = listed.length > 0 ? newLines(listed) : undefined;
         // Nothing saved to look in: a new task, as always.
         const saved = await getSavedActiveTasks(uid).catch(() => []);
         const join = joinIn(saved);
@@ -683,7 +684,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
           ? waitingFor(poi, saved)
           : undefined;
         if (join && one) {
-          joinTask(uid, join, one.title, newLines(one.things), one.place);
+          joinTask(uid, join, one.title, newLines([...one.things, ...listed]), one.place);
         } else if (list && waiting) {
           addListLines(uid, waiting.id, list, waiting.poi);
         } else {
@@ -1053,55 +1054,6 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                 </View>
               ) : null}
 
-              {/* ── A list, for the places people go to for several things (KAN-706) ── */}
-              {takesList(poi) && !listOpen && !together ? (
-                <View style={styles.listOffer}>
-                  <Pressable
-                    testID="list-offer"
-                    style={[styles.listOfferRow, { borderColor: palette.line }]}
-                    onPress={() => { confirmPoi(); setListOpen(true); }}
-                    accessibilityRole="button">
-                    <Text style={[styles.questionLabel, styles.listOfferLabel, { color: palette.text }]}>{listQuestion}</Text>
-                    <PlusIcon color={palette.muted} size={18} />
-                  </Pressable>
-                </View>
-              ) : null}
-              {writing ? (
-                <View testID="list-writing" style={styles.list} onLayout={e => { listY.current = e.nativeEvent.layout.y; if (listFocused.current && things.length === 0) { showListField(); } }}>
-                  <Text style={[styles.questionLabel, { color: palette.text }]}>
-                    {shopping ? COPY.taskList.heading : listQuestion}
-                  </Text>
-                  <View style={[styles.listField, { borderBottomColor: palette.nearBorder }]}>
-                    <ListField
-                      testID="list-field"
-                      autoFocus
-                      // Off while closed, as the title (KAN-677), and once saving: it would not be saved.
-                      editable={visible && !submitting}
-                      value={thing}
-                      onChange={setThing}
-                      onAdd={words => setThings(prev => [...prev, ...words])}
-                      placeholder={things.length === 0 ? COPY.taskList.first : COPY.taskList.next}
-                      onFocus={() => { listFocused.current = true; showListField(); }}
-                      onBlur={() => { listFocused.current = false; }}
-                    />
-                  </View>
-                  {/* Newest first, right under the field. */}
-                  {things.map((words, i) => (
-                    <View key={i} style={[styles.listLine, { borderBottomColor: palette.line }]}>
-                      <Text style={[styles.listWords, { color: palette.text }]}>{words}</Text>
-                      <Pressable
-                        style={styles.listRemove}
-                        onPress={() => setThings(prev => prev.filter((_, at) => at !== i))}
-                        disabled={submitting}
-                        accessibilityRole="button"
-                        accessibilityLabel={COPY.taskList.removeA11y(words)}>
-                        <CloseIcon color={palette.muted} size={15} />
-                      </Pressable>
-                    </View>
-                  )).reverse()}
-                </View>
-              ) : null}
-
               {/* ── No place picked: the full form knows more of them (KAN-704) ── */}
               {line?.at === 'place' && (
                 <Pressable
@@ -1350,6 +1302,56 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                     value={apartFrom !== together.id}
                     onChange={yes => { confirmPoi(); setApartFrom(yes ? null : together.id); }}
                   />
+                </View>
+              ) : null}
+
+              {/* ── A list, for the places people go to for several things (KAN-706).
+                  After the question: whatever the answer, its things go where the task goes. ── */}
+              {takesList(poi) && !listOpen ? (
+                <View style={styles.listOffer}>
+                  <Pressable
+                    testID="list-offer"
+                    style={[styles.listOfferRow, { borderColor: palette.line }]}
+                    onPress={() => { confirmPoi(); setListOpen(true); }}
+                    accessibilityRole="button">
+                    <Text style={[styles.questionLabel, styles.listOfferLabel, { color: palette.text }]}>{listQuestion}</Text>
+                    <PlusIcon color={palette.muted} size={18} />
+                  </Pressable>
+                </View>
+              ) : null}
+              {writing ? (
+                <View testID="list-writing" style={styles.list} onLayout={e => { listY.current = e.nativeEvent.layout.y; if (listFocused.current && things.length === 0) { showListField(); } }}>
+                  <Text style={[styles.questionLabel, { color: palette.text }]}>
+                    {shopping ? COPY.taskList.heading : listQuestion}
+                  </Text>
+                  <View style={[styles.listField, { borderBottomColor: palette.nearBorder }]}>
+                    <ListField
+                      testID="list-field"
+                      autoFocus
+                      // Off while closed, as the title (KAN-677), and once saving: it would not be saved.
+                      editable={visible && !submitting}
+                      value={thing}
+                      onChange={setThing}
+                      onAdd={words => setThings(prev => [...prev, ...words])}
+                      placeholder={things.length === 0 ? COPY.taskList.first : COPY.taskList.next}
+                      onFocus={() => { listFocused.current = true; showListField(); }}
+                      onBlur={() => { listFocused.current = false; }}
+                    />
+                  </View>
+                  {/* Newest first, right under the field. */}
+                  {things.map((words, i) => (
+                    <View key={i} style={[styles.listLine, { borderBottomColor: palette.line }]}>
+                      <Text style={[styles.listWords, { color: palette.text }]}>{words}</Text>
+                      <Pressable
+                        style={styles.listRemove}
+                        onPress={() => setThings(prev => prev.filter((_, at) => at !== i))}
+                        disabled={submitting}
+                        accessibilityRole="button"
+                        accessibilityLabel={COPY.taskList.removeA11y(words)}>
+                        <CloseIcon color={palette.muted} size={15} />
+                      </Pressable>
+                    </View>
+                  )).reverse()}
                 </View>
               ) : null}
 

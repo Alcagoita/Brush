@@ -1547,12 +1547,11 @@ describe('two tasks one place can solve (KAN-707)', () => {
   beforeEach(() => { mockSavedTasks = [cough]; useToastStore.getState().hideToast(); });
   afterEach(() => { mockSavedTasks = []; setCopyLanguage('en'); });
 
-  it('asks with "Yes, together" picked, in place of the list question, and leaves one task', async () => {
+  it('asks with "Yes, together" picked, and leaves one task', async () => {
     await open();
     write('Toothpaste');
     expect(screen.getByText(question).props.numberOfLines).toBe(1);
     expect(screen.getByRole('radio', { name: 'Yes, together' }).props.accessibilityState).toEqual({ checked: true });
-    expect(screen.queryByTestId('list-offer')).toBeNull();
     await add();
     expect(mockAddTask).not.toHaveBeenCalled();
     const [uid, waiting, title, lines, place] = mockJoinTask.mock.calls[0];
@@ -1644,12 +1643,48 @@ describe('two tasks one place can solve (KAN-707)', () => {
     });
   });
 
-  it('is not asked while a list is written, for a title that only names the place, or for another place', async () => {
+  describe('with a list for the new task too', () => {
+    const texts = (lines: unknown) => Object.values(lines as Record<string, { text: string }>).map(l => l.text);
+    const writeList = async () => {
+      mockSavedTasks = [{ ...cough, title: 'Fill a prescription', list: { l1: { text: 'Cough medicine', at: 1 } } }];
+      await open();
+      write('Toothpaste');
+      fireEvent.press(screen.getByTestId('list-offer'));
+      fireEvent.changeText(screen.getByTestId('list-field'), 'Plasters');
+      fireEvent(screen.getByTestId('list-field'), 'submitEditing');
+      fireEvent.changeText(screen.getByTestId('list-field'), 'Soap');
+      expect(screen.getByText('Put it with "Fill a prescription"?')).toBeTruthy();
+    };
+
+    it('"Yes, together" puts its things in the joined task', async () => {
+      await writeList();
+      await add();
+      expect(mockAddTask).not.toHaveBeenCalled();
+      expect(mockJoinTask).toHaveBeenCalledTimes(1);
+      expect(texts(mockJoinTask.mock.calls[0][3])).toEqual(['Fill a prescription', 'Toothpaste', 'Plasters', 'Soap']);
+    });
+
+    it('"Keep it apart" keeps them in its own list', async () => {
+      await writeList();
+      fireEvent.press(screen.getByText('Keep it apart'));
+      await add();
+      expect(mockJoinTask).not.toHaveBeenCalled();
+      expect(mockAddTask.mock.calls[0][1]).toMatchObject({ title: 'Toothpaste', poi: 'pharmacy' });
+      expect(texts(mockAddTask.mock.calls[0][1].list)).toEqual(['Plasters', 'Soap']);
+    });
+
+    it('asks for any kind of place, and offers a list only where there is one', async () => {
+      mockSavedTasks = [{ ...cough, title: 'Breakfast', poi: 'cafe' }];
+      await open();
+      write('Coffee beans', 'Café');
+      expect(screen.getByText('Put it with "Breakfast"?')).toBeTruthy();
+      expect(screen.queryByTestId('list-offer')).toBeNull();
+    });
+  });
+
+  it('is not asked for a title that only names the place, or for another place', async () => {
     await open();
     write('Go to the pharmacy');
-    expect(screen.queryByTestId('join-question')).toBeNull();
-    fireEvent.press(screen.getByTestId('list-offer'));
-    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Toothpaste');
     expect(screen.queryByTestId('join-question')).toBeNull();
     write('Milk', 'Supermarket');
     expect(screen.queryByTestId('join-question')).toBeNull();
