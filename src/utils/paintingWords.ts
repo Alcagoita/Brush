@@ -29,13 +29,22 @@ const STAND_INS: Record<string, string> = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: '
 
 const tokens = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}@$!]+/u).map(t => t.replace(/!+$/, '')).filter(Boolean);
 
-/** "f u c k" is one word. */
-function joinSpelled(list: string[]): string[] {
+/** "f u c k" is one word. `inside`: only what such a run may hold, as in "a f u c k". */
+function joinSpelled(list: string[], inside = false): string[] {
   const out: string[] = [];
   let run: string[] = [];
-  const close = () => { out.push(...(run.length > 2 ? [run.join('')] : run)); run = []; };
+  const close = () => {
+    if (inside) {
+      run.forEach((_, from) => {
+        for (let to = from + 3; to <= run.length; to += 1) { out.push(run.slice(from, to).join('')); }
+      });
+    } else {
+      out.push(...(run.length > 2 ? [run.join('')] : run));
+    }
+    run = [];
+  };
   for (const token of list) {
-    if (token.length === 1) { run.push(token); } else { close(); out.push(token); }
+    if (token.length === 1) { run.push(token); } else { close(); if (!inside) { out.push(token); } }
   }
   close();
   return out;
@@ -44,11 +53,12 @@ function joinSpelled(list: string[]): string[] {
 /** The ways a text may have been meant: as written, with its disguises off, and without drawn out letters. */
 function readings(text: string): string[] {
   const plain = tokens(text);
-  const undisguised = joinSpelled(plain).map(t => (/\p{L}/u.test(t) ? t.replace(/[013457@$!]/g, c => STAND_INS[c]) : t));
+  const undisguised = [joinSpelled(plain), joinSpelled(plain, true)]
+    .map(list => list.map(t => (/\p{L}/u.test(t) ? t.replace(/[013457@$!]/g, c => STAND_INS[c]) : t)));
   return [
-    plain, undisguised,
-    undisguised.map(t => t.replace(/(\p{L})\1{2,}/gu, '$1')),
-    undisguised.map(t => t.replace(/(\p{L})\1{2,}/gu, '$1$1')),
+    plain, ...undisguised,
+    ...undisguised.map(list => list.map(t => t.replace(/(\p{L})\1{2,}/gu, '$1'))),
+    ...undisguised.map(list => list.map(t => t.replace(/(\p{L})\1{2,}/gu, '$1$1'))),
   ].map(list => ` ${list.join(' ')} `);
 }
 

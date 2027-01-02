@@ -272,6 +272,29 @@ const earlierDay = (uid = 'ana') => db().doc(`paintingTurns/${uid}`).set({ day: 
       expect(mockAsk).toHaveBeenCalledTimes(1);
     });
 
+    it('called off while it was being made, and the file could not be deleted: the next hour deletes it', async () => {
+      const broken = jest.spyOn(bucket, 'file');
+      mockAsk.mockImplementation(async () => {
+        await friends.cancelChallenge(db(), 'ana', { id: 'p1' });
+        await job();
+        expect((await held()).picture).toBe('gone');
+        const real = bucket.file('paintings/p1.jpg');
+        broken.mockReturnValue({ ...real, delete: async () => { throw new Error('no storage'); } });
+        return Buffer.from('painted');
+      });
+      const log = jest.spyOn(console, 'error').mockImplementation();
+      await start();
+      expect(files.has('paintings/p1.jpg')).toBe(true);
+      // Still broken: it stays due.
+      await expect(wakePaintings(db(), Date.now() + 1000)).rejects.toThrow('no storage');
+      broken.mockRestore();
+      await wakePaintings(db(), Date.now() + 3_600_000);
+      expect(files.has('paintings/p1.jpg')).toBe(false);
+      expect(await held()).toMatchObject({ status: 'ended', result: 'cancelled', picture: 'gone' });
+      expect(await held()).not.toHaveProperty('wakeAt');
+      log.mockRestore();
+    });
+
     it('called off while it was being made: no file stays', async () => {
       mockAsk.mockImplementation(async () => {
         await friends.cancelChallenge(db(), 'ana', { id: 'p1' });

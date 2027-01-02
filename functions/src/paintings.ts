@@ -77,8 +77,15 @@ export async function paint(db: Firestore, id: string, now = Date.now()): Promis
     });
     return true;
   });
+  if (kept) { return; }
   // Called off while it was being made.
-  if (!kept) { await fileOf(id).delete({ ignoreNotFound: true }); }
+  try {
+    await fileOf(id).delete({ ignoreNotFound: true });
+  } catch (err) {
+    console.error('[painting] not deleted', (err as Error)?.name);
+    // There is a file again, so `clear` has work again: at this write, and every hour until it is gone.
+    await ref.update({ picture: 'ready', wakeAt: Timestamp.now() });
+  }
 }
 
 /** No picture will come: it ends, and it was never their painting of the day. */
@@ -107,7 +114,8 @@ export async function clear(db: Firestore, id: string): Promise<void> {
   await fileOf(id).delete({ ignoreNotFound: true });
   await db.runTransaction(async tx => {
     const c = (await tx.get(ref)).data() as Challenge | undefined;
-    if (!c || c.picture === 'gone') { return; }
+    // Changed since it was read: a late picture was left there, and that write clears it.
+    if (!c || c.picture !== held.picture) { return; }
     tx.delete(secretRef(ref));
     tx.update(ref, { picture: 'gone', idea: FieldValue.delete(), wakeAt: FieldValue.delete() });
   });
