@@ -880,7 +880,7 @@ describe('place context tap (KAN-242) — feeds the header ContextChip, mall-fir
     const onUpdate = jest.fn();
     await runProximitySearch('uid-1', [makeTask()], onUpdate);
 
-    expect(onUpdate).not.toHaveBeenCalled(); // nothing to show from this tick
+    expect(onUpdate).toHaveBeenCalledWith(null, null, {}, false); // nothing known close by
     expect(tap).toHaveBeenCalledWith({ kind: 'centre', venueId: 'colombo', name: 'Centro Comercial Colombo' });
     mockUpdateCentreContext.mockReturnValue(null);
   });

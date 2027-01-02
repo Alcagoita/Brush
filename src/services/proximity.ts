@@ -196,6 +196,13 @@ const CHANNEL_ID = 'proximity_alerts';
 /** Where the last Places API search was run from. Movement gate. */
 let _lastSearchCoords: { lat: number; lng: number } | null = null;
 
+/** KAN-721 — the last search failed while online, so the next position searches again, however near it is. */
+let _searchOwed = false;
+
+export function isSearchOwed(): boolean {
+  return _searchOwed;
+}
+
 // A connection change alone is never a reason to wake the location provider.
 // Hold no old coordinates, tasks or callbacks for the next connection.
 let offlineSearchUid: string | null = null;
@@ -837,6 +844,7 @@ async function runProximitySearch(
       onUpdate(null, null, {});
       publishLeisurePlaces(coords);
       _lastSearchCoords = { lat: coords.lat, lng: coords.lng };
+      _searchOwed = false;
       return { kind: 'answered' };
     }
 
@@ -884,17 +892,37 @@ async function runProximitySearch(
         // KAN-682: this Brush is too old to search, and only an update changes
         // that. Until then Nearby has the places the phone already knows.
         const tooOld = isUpdateNeeded(err);
-        // Nothing to show from this tick, but the position is real: keep
-        // the place context (centre, mall, trip) current (KAN-513).
         if (!tooOld && !(await isOffline())) {
-          offlineSearchUid = null;
-          publishPlaceContext(uid, coords.lat, coords.lng, tasks);
+          // The connection may have gone before the phone noticed.
+          offlineSearchUid = uid;
+          // KAN-721: the places the phone remembers answer a failed search, as
+          // they do offline, next to what the last search found and is still
+          // close by. No full answer, so nothing is called far. The source
+          // and coverage stay those of the last search that worked: "cache"
+          // would end the checks on a town still being built.
+          const remembered = queryHabitatCache(coords.lat, coords.lng, uniquePoiTypes, NEARBY_RADIUS);
+          for (const type of uniquePoiTypes) {
+            const found = (_lastAllPlaces[type] ?? [])
+              .map(place => ({ ...place, distanceMeters: getDistanceMeters(coords.lat, coords.lng, place.lat, place.lng) }))
+              .filter(place => !isTemporaryPlace(place.placeId) && place.distanceMeters < NEARBY_RADIUS);
+            // The found one wins: it can know more, such as the cuisine.
+            const others = (remembered[type] ?? []).filter(place => !found.some(known => samePlace(known, place)));
+            remembered[type] = [...found, ...others].sort((a, b) => a.distanceMeters - b.distanceMeters);
+          }
+          const held = includeHeldPlaces(remembered, nearbyRequests, coords.lat, coords.lng, NEARBY_RADIUS, limit);
+          _lastPoiSearchFirstPlaces = held;
+          processProximityTick(uid, tasks, undonePoiTasks, uniquePoiTypes, poiTypesKey, coords, remembered, true, onUpdate, held, true);
+          _searchOwed = true;
           return { kind: 'noAnswer', at: { lat: coords.lat, lng: coords.lng } };
         }
 
         results = queryHabitatCache(coords.lat, coords.lng, uniquePoiTypes, NEARBY_RADIUS);
         answeredFromCache = true;
         offlineOutsideDownload = !tooOld;
+        if (tooOld) {
+          tickFirstPlaces = includeHeldPlaces(results, nearbyRequests, coords.lat, coords.lng, NEARBY_RADIUS, limit);
+          if (tickFirstPlaces) { tickCoverageStatus = 'building'; }
+        }
       }
     }
 
@@ -1257,6 +1285,7 @@ function processProximityTick(
   saveTold(uid);
   _lastAllPlaces = allPlaces;
   _lastSearchCoords = { lat: coords.lat, lng: coords.lng };
+  _searchOwed = false;
   undonePoiTasks.forEach(task => tellNextUnseen(uid, task));
   if (offlineOutsideDownload) { onUpdate(heroType, heroPlace, allPlaces, false); } else { onUpdate(heroType, heroPlace, allPlaces); }
   publishLeisurePlaces(coords);
@@ -1393,6 +1422,7 @@ export function resetProximityState(): void {
   alertHistory.uid = null;
   _lastAllPlaces          = {};
   _lastSearchCoords       = null;
+  _searchOwed             = false;
   _isSearching            = false;
   _endSearch();
   _offlineUncoveredNoticeShown = false;

@@ -29,6 +29,7 @@ jest.mock('react-native', () => ({
 const mockSearchNearbyPlaces = jest.fn();
 jest.mock('../../src/services/maps', () => ({
   includeHeldPlaces: jest.fn(() => false),
+  isPoiSearchDegraded: jest.fn(() => false),
   getDistanceMeters: jest.fn(() => 50),
   searchNearbyPlaces: (...args: unknown[]) => mockSearchNearbyPlaces(...args),
   placeTypeLabel: jest.fn((t: string) => t),
@@ -55,8 +56,11 @@ jest.mock('../../src/utils/date', () => ({
 
 // ─── Imports ──────────────────────────────────────────────────────────────────
 
+import { getDistanceMeters, includeHeldPlaces } from '../../src/services/maps';
 import { markAllPoiAlertsSeen } from '../../src/services/firestore';
 import {
+  getLastPoiSearchState,
+  isSearchOwed,
   takeReconnectCheck,
   runProximitySearch,
   resetProximityState,
@@ -133,7 +137,7 @@ it('owes one check only to the account that searched offline and forgets it on r
   expect(takeReconnectCheck('u')).toBe(false);
 });
 
-it.each([true, false])('an intervening online search clears the check (success: %s)', async success => {
+it.each([true, false])('an online search clears the check only if it worked (%s)', async success => {
   const search = () => runProximitySearch('u', [makeTask('t', 'pharmacy')], jest.fn());
   (queryHabitatCache as jest.Mock).mockReturnValue({ pharmacy: [] });
   await search();
@@ -144,7 +148,7 @@ it.each([true, false])('an intervening online search clears the check (success: 
     mockSearchNearbyPlaces.mockRejectedValueOnce(new Error('server error'));
   }
   await search();
-  expect(takeReconnectCheck('u')).toBe(false);
+  expect(takeReconnectCheck('u')).toBe(!success);
 });
 
 describe('how a search ended (KAN-720)', () => {
@@ -168,7 +172,7 @@ describe('how a search ended (KAN-720)', () => {
     mockSearchNearbyPlaces.mockRejectedValue(new Error('down'));
     const update = jest.fn();
     await expect(runProximitySearch('u', tasks, update)).resolves.toEqual({ kind: 'noAnswer', at: { lat: 38.7, lng: -9.1 } });
-    expect(update).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledWith(null, null, {}, false);
   });
 
   it('offline, what the phone holds is not a full answer', async () => {
@@ -182,5 +186,108 @@ describe('how a search ended (KAN-720)', () => {
     const first = runProximitySearch('u', tasks, jest.fn());
     await expect(runProximitySearch('u', tasks, jest.fn())).resolves.toEqual({ kind: 'busy' });
     await first;
+  });
+});
+
+describe('a search that fails online is answered from the phone (KAN-721)', () => {
+  const PHARMACY = { name: 'Local', placeId: 'hp_1', lat: 38.7001, lng: -9.1, distanceMeters: 11 };
+  const ATM = { name: 'Cash', placeId: 'hp_2', lat: 38.7002, lng: -9.1, distanceMeters: 22 };
+  const tasks = [makeTask('t', 'pharmacy')];
+  const noAnswer = { kind: 'noAnswer', at: { lat: 38.7, lng: -9.1 } };
+  const works = (results: object) => mockSearchNearbyPlaces.mockResolvedValueOnce({ results, source: 'cloudflare', coverageStatus: 'ready' });
+  const fails = () => mockSearchNearbyPlaces.mockRejectedValueOnce(new Error('down'));
+
+  beforeEach(() => {
+    jest.spyOn(Date.prototype, 'getHours').mockReturnValue(10);
+    (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true, isInternetReachable: true });
+    (loadProximitySnapshot as jest.Mock).mockReturnValue(null);
+    (queryHabitatCache as jest.Mock).mockReturnValue({ pharmacy: [PHARMACY] });
+  });
+
+  it('shows the place the phone remembers, never as a full answer, and keeps nothing for reuse', async () => {
+    fails();
+    const update = jest.fn();
+    await expect(runProximitySearch('u', tasks, update)).resolves.toEqual(noAnswer);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledWith('pharmacy', expect.objectContaining({ placeId: 'hp_1' }), { pharmacy: [PHARMACY] }, false);
+    expect(saveProximitySnapshot).not.toHaveBeenCalled();
+  });
+
+  it('empties Nearby when nothing is known close by, so the no-answer line can show', async () => {
+    fails();
+    (queryHabitatCache as jest.Mock).mockReturnValue({ pharmacy: [] });
+    const update = jest.fn();
+    await expect(runProximitySearch('u', tasks, update)).resolves.toEqual(noAnswer);
+    expect(update).toHaveBeenCalledWith(null, null, {}, false);
+  });
+
+  it('does not show a remembered place that is closed now', async () => {
+    fails();
+    (queryHabitatCache as jest.Mock).mockReturnValue({ pharmacy: [{ ...PHARMACY, openMin: 20 * 60, closeMin: 21 * 60 }] });
+    const update = jest.fn();
+    await runProximitySearch('u', tasks, update);
+    expect(update).toHaveBeenCalledWith(null, null, {}, false);
+  });
+
+  it('keeps what the last search found for a kind the phone has nothing for', async () => {
+    const two = [...tasks, makeTask('c', 'atm')];
+    works({ pharmacy: [], atm: [ATM] });
+    await runProximitySearch('u', two, jest.fn());
+    fails();
+    const update = jest.fn();
+    await runProximitySearch('u', two, update);
+    expect(Object.keys(update.mock.calls[0][2]).sort()).toEqual(['atm', 'pharmacy']);
+  });
+
+  it('keeps the found place of one task when the phone only remembers the other, of the same kind', async () => {
+    const other = { ...PHARMACY, name: 'Other', placeId: 'live-2' };
+    works({ pharmacy: [other] });
+    await runProximitySearch('u', tasks, jest.fn());
+    fails();
+    const update = jest.fn();
+    await runProximitySearch('u', tasks, update);
+    expect(update.mock.calls[0][2].pharmacy.map((p: { name: string }) => p.name).sort()).toEqual(['Local', 'Other']);
+  });
+
+  it('lets go of places walked away from', async () => {
+    works({ pharmacy: [PHARMACY] });
+    await runProximitySearch('u', tasks, jest.fn());
+    fails();
+    (queryHabitatCache as jest.Mock).mockReturnValue({});
+    (getDistanceMeters as jest.Mock).mockReturnValue(450);
+    const update = jest.fn();
+    await runProximitySearch('u', tasks, update);
+    (getDistanceMeters as jest.Mock).mockReturnValue(50);
+    expect(update).toHaveBeenCalledWith(null, null, {}, false);
+  });
+
+  it('a Brush too old to search still shows the temporary places of a new town', async () => {
+    mockSearchNearbyPlaces.mockRejectedValueOnce({ status: 426 });
+    (includeHeldPlaces as jest.Mock).mockReturnValueOnce(true);
+    await expect(runProximitySearch('u', tasks, jest.fn())).resolves.toEqual({ kind: 'answered' });
+    expect(getLastPoiSearchState()).toEqual(expect.objectContaining({ firstPlaces: true }));
+  });
+
+  it('owes a new search until one works', async () => {
+    expect(isSearchOwed()).toBe(false);
+    fails();
+    await runProximitySearch('u', tasks, jest.fn());
+    expect(isSearchOwed()).toBe(true);
+    (queryHabitatCache as jest.Mock).mockReturnValue({});
+    fails();
+    await runProximitySearch('u', tasks, jest.fn());
+    expect(isSearchOwed()).toBe(true);
+    works({ pharmacy: [] });
+    await runProximitySearch('u', tasks, jest.fn());
+    expect(isSearchOwed()).toBe(false);
+  });
+
+  it('keeps the source of the last search, and says when temporary places are shown', async () => {
+    works({ pharmacy: [] });
+    await runProximitySearch('u', tasks, jest.fn());
+    fails();
+    (includeHeldPlaces as jest.Mock).mockReturnValueOnce(true);
+    await runProximitySearch('u', tasks, jest.fn());
+    expect(getLastPoiSearchState()).toEqual(expect.objectContaining({ source: 'cloudflare', firstPlaces: true }));
   });
 });

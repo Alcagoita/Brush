@@ -686,12 +686,14 @@ export async function searchNearbyPlaces(
     }
   }
 
-  if (town) {
+  // A failed search is no answer, in a new town either: the caller then shows
+  // these places with what the phone remembers (KAN-721).
+  if (town && cf.ok) {
     const results: Record<string, NearbyPlace[]> = {};
     for (const type of poiTypes) { results[type] = cf.results?.[type] ?? []; }
     const temporary = includeHeldPlaces(results, requestedSearches, lat, lng, radiusMeters, limitPerRequest, town);
     // Nothing temporary showing where we have places of our own: that is an ordinary answer.
-    if (temporary || !cf.ok || cf.settledEmpty) {
+    if (temporary || cf.settledEmpty) {
       return {
         results,
         source: 'cloudflare',
