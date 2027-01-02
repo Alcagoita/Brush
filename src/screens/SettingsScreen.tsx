@@ -6,7 +6,7 @@
  *   Appearance       — Dark theme toggle
  *   Location & battery — Save battery when it's low toggle
  *   Import tasks     — per-platform import sources (tap-to-import, inline state)
- *   Account          — Sign out (danger), the account deletion page (KAN-653)
+ *   Account          — Feedback, Sign out (danger), the account deletion page (KAN-653)
  *
  * Footer: "Brush Away · v{APP_VERSION}" (faint, 12px)
  */
@@ -53,6 +53,7 @@ import {
   HomeIcon,
   ListCheckIcon,
   LogOutIcon,
+  MessageIcon,
   MoonIcon,
   PinIcon,
   SunIcon,
@@ -72,6 +73,8 @@ import { reportHandledError } from '../services/crashlytics';
 
 type Nav = NativeStackNavigationProp<RootStackParamList>;
 type ImportConnector = (uid: string) => Promise<ImportResult>;
+
+const FEEDBACK_ADDRESS = 'support@brushaway.app';
 
 interface ImportSource {
   key:       ImportSourceKey;
@@ -481,6 +484,22 @@ export default function SettingsScreen() {
     }
   }, [uid]);
 
+  const handleFeedback = useCallback(() => {
+    const phone = Platform.OS === 'android'
+      ? [`Android ${Platform.constants.Release}`, Platform.constants.Model]
+      : [`iOS ${Platform.Version}`, Platform.OS === 'ios' && Platform.isPad ? 'iPad' : 'iPhone'];
+    const body = ['', '', COPY.settings.feedbackPhone, `Brush Away ${APP_VERSION}`, ...phone].join('\r\n');
+    const subject = encodeURIComponent(COPY.settings.feedbackSubject);
+    Linking.openURL(`mailto:${FEEDBACK_ADDRESS}?subject=${subject}&body=${encodeURIComponent(body)}`).catch(() => {
+      // The native error can contain the entire draft. Keep it out of logs.
+      showDialog({
+        title: COPY.settings.feedbackErrorTitle,
+        body: COPY.settings.feedbackErrorBody(FEEDBACK_ADDRESS),
+        actions: [{ label: COPY.dialog.ok, kind: 'primary' }],
+      });
+    });
+  }, []);
+
   const handleSignOut = useCallback(() => {
     showDialog({
       title: COPY.settings.signOutConfirmTitle,
@@ -699,6 +718,13 @@ export default function SettingsScreen() {
 
         {/* ACCOUNT */}
         <Section title={COPY.settings.sectionAccount}>
+          <SettingsRow
+            Icon={MessageIcon}
+            label={COPY.settings.feedback}
+            sublabel={COPY.settings.feedbackSub}
+            onPress={handleFeedback}
+            accessibilityLabel={`${COPY.settings.feedback} ${COPY.settings.feedbackSub}`}
+          />
           <SettingsRow
             Icon={LogOutIcon}
             label={COPY.settings.signOutConfirmAction}

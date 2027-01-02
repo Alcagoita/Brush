@@ -13,7 +13,7 @@
  */
 
 import React from 'react';
-import { Linking, ScrollView, StyleSheet } from 'react-native';
+import { Linking, Platform, ScrollView, StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
@@ -115,6 +115,7 @@ jest.mock('../../src/components/AppIcon', () => ({
   HomeIcon:         () => null,
   ListCheckIcon:    () => null,
   LogOutIcon:       () => null,
+  MessageIcon:      () => null,
   MoonIcon:         () => null,
   PinIcon:          () => null,
   SunIcon:          () => null,
@@ -133,6 +134,7 @@ jest.mock('../../src/services/analytics', () => ({ logTap: (...args: unknown[]) 
 // ─── Imports ──────────────────────────────────────────────────────────────────
 
 import SettingsScreen from '../../src/screens/SettingsScreen';
+import { APP_VERSION } from '../../src/services/appUpdate';
 import AppDialogHost from '../../src/components/AppDialogHost';
 import * as dialog from '../../src/services/dialog';
 import { COPY, setCopyLanguage } from '../../src/constants/copy';
@@ -482,6 +484,60 @@ describe('SettingsScreen — KAN-374: community section moved to Profile', () =>
 });
 
 // ─── Account section ──────────────────────────────────────────────────────────
+
+describe('SettingsScreen — feedback (KAN-698)', () => {
+  const originalOS = Platform.OS;
+  beforeEach(() => {
+    jest.clearAllMocks();
+    setupDefaultMocks();
+  });
+  afterEach(() => {
+    jest.restoreAllMocks();
+    Platform.OS = originalOS;
+    mockLanguage = 'en';
+    setCopyLanguage('en');
+  });
+
+  it.each([
+    ['en', 'Something wrong?', 'Or an idea? Send me an email.', 'Brush Away: a problem or an idea', 'About this phone:'],
+    ['pt-PT', 'Alguma coisa não está bem?', 'Ou tens uma ideia? Manda-me um email.', 'Brush Away: um problema ou uma ideia', 'Sobre este telemóvel:'],
+  ] as const)('opens a draft with only the three phone details (%s)', async (language, title, sub, subject, heading) => {
+    mockLanguage = language;
+    setCopyLanguage(language);
+    Platform.OS = 'android';
+    const constants = { ...Platform.constants, Release: '16', Model: 'Pixel 8 & Pro' };
+    jest.spyOn(Platform, 'constants', 'get').mockReturnValue(constants);
+    const openURL = jest.spyOn(Linking, 'openURL').mockResolvedValue(true);
+    await renderScreen();
+    expect(screen.getByText(title)).toBeTruthy();
+    expect(screen.getByText(sub)).toBeTruthy();
+    const buttons = screen.getAllByRole('button');
+    const feedback = screen.getByLabelText(`${title} ${sub}`);
+    expect(buttons[buttons.indexOf(feedback) + 1]).toBe(screen.getByLabelText(COPY.settings.signOutConfirmAction));
+    fireEvent.press(feedback);
+    const body = `\r\n\r\n${heading}\r\nBrush Away ${APP_VERSION}\r\nAndroid 16\r\nPixel 8 & Pro`;
+    expect(openURL).toHaveBeenCalledWith(
+      `mailto:support@brushaway.app?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`,
+    );
+    expect(mockLogout).not.toHaveBeenCalled();
+  });
+
+  it.each(['en', 'pt-PT'] as const)('shows the address when no email app opens (%s)', async language => {
+    mockLanguage = language;
+    setCopyLanguage(language);
+    jest.spyOn(Linking, 'openURL').mockRejectedValue(new Error('no handler'));
+    const show = jest.spyOn(dialog, 'showDialog').mockImplementation(() => {});
+    await renderScreen();
+    await act(async () => {
+      fireEvent.press(screen.getByLabelText(`${COPY.settings.feedback} ${COPY.settings.feedbackSub}`));
+    });
+    expect(show).toHaveBeenCalledWith({
+      title: COPY.settings.feedbackErrorTitle,
+      body: COPY.settings.feedbackErrorBody('support@brushaway.app'),
+      actions: [{ label: COPY.dialog.ok, kind: 'primary' }],
+    });
+  });
+});
 
 describe('SettingsScreen — KAN-113: Account section', () => {
   beforeEach(() => { jest.clearAllMocks(); setupDefaultMocks(); });
