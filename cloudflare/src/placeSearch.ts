@@ -95,7 +95,8 @@ export class PlaceSearch extends DurableObject<{ LOCATIONIQ_API_KEY?: string }> 
     }
     try {
       const response = await fetch('https://api.locationiq.com/v1/autocomplete?' + params, {
-        redirect: 'error', signal: AbortSignal.timeout(6000),
+        // Workers throw on 'error'. With 'manual' a redirect is a 3xx, refused below, and the key goes nowhere else.
+        redirect: 'manual', signal: AbortSignal.timeout(6000),
       });
       if (!response.ok && response.status !== 404) return unavailable();
       const raw = await response.json<{ error?: string }>();

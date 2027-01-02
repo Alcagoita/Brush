@@ -41,6 +41,14 @@ describe('submitted searches', () => {
     expect(new URL(request.mock.calls[1][0]).searchParams.has('tag')).toBe(false);
   });
 
+  it('asks in a way the Workers runtime accepts, and follows no redirect', async () => {
+    // The real fetch throws on redirect: 'error', which a mock does not show.
+    request.mockResolvedValueOnce(new Response(null, { status: 302, headers: { Location: 'https://elsewhere.test' } }));
+    expect((await object().search(town)).status).toBe(503);
+    expect(request.mock.calls[0][1].redirect).toBe('manual');
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+
   it('caps at five and caches in memory without persisting the text', async () => {
     request.mockResolvedValueOnce(Response.json(Array.from({ length: 7 }, (_, i) => ({ ...row, place_id: String(i) }))));
     const search = object();
