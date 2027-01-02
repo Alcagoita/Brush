@@ -47,6 +47,11 @@ Looked at: rows named after a brand in the dictionary, not every row in the coun
   ([ECO](https://eco.sapo.pt/2025/09/23/fnac-transforma-media-markt-em-darty-investimento-e-de-30-milhoes-e-cria-500-empregos/)).
 - `Plus → Lidl` is left out: the only served supermarkets with "Plus" are Coviran Plus.
 
+**Confirmed by the owner, 2027-01-02 (KAN-590):** TMN is MEO, MediaMarkt is Darty,
+BES is Novo Banco, Banif is Santander, Barclays is Bankinter, Finibanco is Montepio,
+NovaGalicia, BPN, EuroBic and BIC are ABANCA, SabadellAtlántico is Sabadell,
+Pão de Açúcar is Auchan and Feira Nova is Pingo Doce.
+
 ## Worth knowing before it is applied
 
 - A kept row may be a branch that closed instead of changing its sign (old
