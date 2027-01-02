@@ -7,7 +7,7 @@
  *   Location & battery — Save battery when it's low toggle
  *   Import tasks     — per-platform import sources (tap-to-import, inline state)
  *   Account          — Sign out (danger), the account deletion page (KAN-653)
- *   About Brush Away — Feedback (KAN-698)
+ *   The app — Feedback (KAN-698)
  *
  * Footer: "Brush Away · v{APP_VERSION}" (faint, 12px)
  */
@@ -736,7 +736,7 @@ export default function SettingsScreen() {
           />
         </Section>
 
-        <Section title={COPY.settings.sectionAbout}>
+        <Section title={COPY.settings.sectionApp}>
           <SettingsRow
             Icon={MessageIcon}
             label={COPY.settings.feedback}
