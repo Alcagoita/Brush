@@ -12,6 +12,7 @@ on:
       - 'cloudflare/src/*.json'
       - 'src/constants/storeSubtypeDictionary.json'
       - 'src/constants/brandDictionary.json'
+      - 'src/types/index.ts'
       - 'cloudflare/type_relation_schema.sql'
       - 'cloudflare/migrations/*.sql'
       - 'docs/kan-433/*.json'
