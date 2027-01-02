@@ -21,7 +21,7 @@ import type { Task } from '../../src/types';
 
 const TASKS = [{ id: 'meds', title: 'meds', category: 'health', done: false, poi: 'pharmacy', createdAt: {} } as unknown as Task];
 const input = {
-  coords: { lat: 38.7, lng: -9.14 }, nearbyReady: true, lantern: 'outside' as const, areaNotice: false,
+  coords: { lat: 38.7, lng: -9.14 }, lantern: 'outside' as const, areaNotice: false,
   tasks: TASKS, nearbySilent: true, favourites: [],
 };
 

@@ -355,12 +355,14 @@ export interface LanternProps {
   callName?: string | null;
   /** KAN-620 — the favourite's line is its own tap, apart from the light: it opens the favourite's sheet. */
   onCallPress?: () => void;
+  /** KAN-720 — "Try again", under the line that says I couldn't check. */
+  onTryAgain?: () => void;
   /** Test override for reduce-motion. */
   reduceMotionOverride?: boolean;
 }
 
 export default function Lantern({
-  state, notice = null, callName = null, onCallPress, onPress, onAskHome, onTurnOnLocation, restStyle, collapsedStyle, collapsed = false,
+  state, notice = null, callName = null, onCallPress, onTryAgain, onPress, onAskHome, onTurnOnLocation, restStyle, collapsedStyle, collapsed = false,
   reduceMotionOverride,
 }: LanternProps) {
   const { palette } = useTheme();
@@ -402,6 +404,8 @@ export default function Lantern({
       : notice === 'saving' ? COPY.lantern.savingBattery
         : notice === 'firstDaysHint' ? COPY.lantern.firstDaysHint
         : notice === 'nothingInCentre' ? COPY.lantern.nothingInCentre
+          : notice === 'looking' ? COPY.lantern.looking
+          : notice === 'noAnswer' ? COPY.lantern.noAnswer
           : notice === 'nothingNear' ? COPY.lantern.nothingNear
           : notice === 'closedNear' ? COPY.lantern.closedNear
             : null;
@@ -412,10 +416,14 @@ export default function Lantern({
 
   // The chevron reads as part of the word: about half its cap height (KAN-508).
   const restChevron = Math.round((restSize ?? 32.4) / 2);
+  const canTryAgain = notice === 'noAnswer' && onTryAgain != null;
+  // KAN-720 — the wait and how it ended are said aloud, once each.
+  const spoken = notice === 'looking' || notice === 'noAnswer' || notice === 'nothingNear' || notice === 'closedNear';
   const noticeLine = noticeText != null && (
     <Text
+      accessibilityLiveRegion={spoken ? 'polite' : undefined}
       testID={call ? 'lantern-call-line' : undefined}
-      style={[styles.notice, call ? themedStyles.call : themedStyles.notice, call === 'favouriteNear' && onCallPress ? styles.noticeInRow : null]}
+      style={[styles.notice, call ? themedStyles.call : themedStyles.notice, (call === 'favouriteNear' && onCallPress) || canTryAgain ? styles.noticeInRow : null]}
       numberOfLines={notice === 'nearestOnly' ? 3 : 2}
       accessibilityRole="text">
       {noticeText}
@@ -433,6 +441,17 @@ export default function Lantern({
       accessibilityLabel={COPY.lantern.favouriteLineA11y(callName!)}>
       {noticeLine}
       <ChevronRightIcon color={palette.faint} size={13} strokeWidth={2} />
+    </Pressable>
+  ) : canTryAgain ? (
+    <Pressable
+      testID="lantern-try-again"
+      onPress={onTryAgain}
+      hitSlop={{ top: 0, bottom: 14, left: 12, right: 12 }}
+      style={({ pressed }) => [styles.tryAgain, { opacity: pressed ? 0.6 : 1 }]}
+      accessibilityRole="button"
+      accessibilityLabel={`${COPY.lantern.noAnswer} ${COPY.lantern.tryAgain}`}>
+      {noticeLine}
+      <Text style={[styles.tryAgainText, themedStyles.collapsedLabel]}>{COPY.lantern.tryAgain}</Text>
     </Pressable>
   ) : noticeLine;
   // The dot: a plain View beside the halo, never inside or animated with the
@@ -630,6 +649,20 @@ const styles = StyleSheet.create({
     maxWidth: 260,
   },
   noticeInRow: { marginTop: 0, flexShrink: 1 },
+  // KAN-720 — like callRow, it starts where the light's slop ends.
+  tryAgain: {
+    alignItems: 'center',
+    gap: 2,
+    marginTop: 8,
+    paddingTop: 2,
+    maxWidth: 260,
+  },
+  tryAgainText: {
+    fontSize: 13,
+    fontFamily: 'Geist-Medium',
+    fontWeight: '500',
+    lineHeight: 17,
+  },
   notice: {
     marginTop: 10,
     maxWidth: 260,

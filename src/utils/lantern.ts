@@ -113,7 +113,7 @@ export function resolveAreaNotice({ source, coverageStatus, firstPlaces }: Resol
 }
 
 /** Every line the Lantern's one notice slot can show. */
-export type LanternNotice = AreaNotice | 'updateNeeded' | 'saving' | 'favouriteNear' | 'firstDaysHint' | 'nothingInCentre' | 'nothingNear' | 'closedNear';
+export type LanternNotice = AreaNotice | 'updateNeeded' | 'looking' | 'noAnswer' | 'saving' | 'favouriteNear' | 'firstDaysHint' | 'nothingInCentre' | 'nothingNear' | 'closedNear';
 
 /** The line that is a call (KAN-509): only it carries the dot. */
 export function isLanternCall(notice: LanternNotice | null | undefined): notice is 'favouriteNear' {
@@ -125,6 +125,8 @@ export interface ResolveLanternNoticeInput {
   updateNeeded?: boolean;
   /** The coverage line owed here, from resolveAreaNotice. */
   areaNotice: AreaNotice | null;
+  /** KAN-720 — Nearby is empty because nothing has answered yet: still checking, or couldn't. */
+  lookingLine?: 'looking' | 'noAnswer' | null;
   /** The battery saver is on (KAN-516). */
   batterySaver: boolean;
   /** Inside a centre we hold completely that solves none of the open place tasks (KAN-519). */
@@ -150,7 +152,8 @@ export interface ResolveLanternNoticeInput {
  * The one line the zone shows, if any. First wins (owner, 2026-12-08): an
  * update I need before I can look around (KAN-682), a
  * favourite close by (KAN-509, even while saving battery, never while the
- * area is learning or degraded), saving battery (KAN-516), the coverage line
+ * area is learning or degraded), still checking or couldn't check (KAN-720,
+ * owner 2027-01-02, same exception), saving battery (KAN-516), the coverage line
  * (KAN-349), the first-days hint (KAN-508), then "nothing on your list in
  * here" (KAN-519) or "nothing on your list close by" (KAN-504). The last two
  * are claims of knowledge, so they never show while the area is still learning
@@ -158,11 +161,12 @@ export interface ResolveLanternNoticeInput {
  */
 export function resolveLanternNotice(
   {
-    updateNeeded = false, areaNotice, batterySaver, nothingInCentre, firstDaysHint = false, favouriteNear = false, nothingNear, closedNear = false,
+    updateNeeded = false, areaNotice, lookingLine = null, batterySaver, nothingInCentre, firstDaysHint = false, favouriteNear = false, nothingNear, closedNear = false,
   }: ResolveLanternNoticeInput,
 ): LanternNotice | null {
   if (updateNeeded) { return 'updateNeeded'; }
   if (favouriteNear && !areaNotice) { return 'favouriteNear'; }
+  if (lookingLine && !areaNotice) { return lookingLine; }
   if (batterySaver) { return 'saving'; }
   if (areaNotice) { return areaNotice; }
   if (firstDaysHint) { return 'firstDaysHint'; }

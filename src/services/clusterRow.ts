@@ -40,11 +40,10 @@ export interface ClusterRowResult {
 export interface ClusterRowInput {
   /** The engine's settled search position (getLastSearchCoords). */
   coords: { lat: number; lng: number } | null;
-  /** The engine finished a search for this position. */
-  nearbyReady: boolean;
   lantern: LanternStateKind;
   /** The Lantern is explaining a building or degraded area (KAN-349). */
   areaNotice: boolean;
+  /** Only tasks a search has answered for (KAN-720). */
   tasks: Task[];
   /** Nearby shows nothing: no Nearby card content and no errand bundle card. */
   nearbySilent: boolean;
@@ -76,7 +75,6 @@ export function clusterRowKinds(tasks: Task[]): string[] {
 
 function gatesPass(input: ClusterRowInput, openTasks: Task[]): boolean {
   return input.coords != null
-    && input.nearbyReady
     && (input.lantern === 'home' || input.lantern === 'outside' || input.lantern === 'trip')
     && !input.areaNotice
     && openTasks.length > 0

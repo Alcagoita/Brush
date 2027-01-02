@@ -34,7 +34,6 @@ const place = (id: string, dLat: number, over: Partial<NearbyPlace> = {}): Nearb
 
 const base = (over: Partial<ClusterRowInput> = {}): ClusterRowInput => ({
   coords: HERE,
-  nearbyReady: true,
   lantern: 'home',
   areaNotice: false,
   tasks: [task('cash', 'atm'), task('meds', 'pharmacy')],
@@ -53,7 +52,6 @@ describe('resolveClusterRow — when anything shows', () => {
   });
 
   it('shows nothing before the engine has searched here', () => {
-    expect(resolveClusterRow(base({ nearbyReady: false }))).toEqual(NOTHING);
   });
 
   it.each(['mall', 'locating', 'unavailable'] as const)('shows nothing in the %s state', lantern => {

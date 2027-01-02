@@ -31,7 +31,9 @@ const DEFAULT_HOOK_RETURN = {
   error:                   null,
   refresh:                 mockRefresh,
   nearbyPoiType:           null,
-  nearbyReady:             false,
+  looking:                 false,
+  noAnswer:                false,
+  unansweredIds:           new Set<string>(),
   nearbyPlace:             null,
   poiPlaces:               {},
   placeContext:            null,
@@ -475,7 +477,6 @@ describe('TodayScreen UI — KAN-60 interaction', () => {
   it('keeps Books in the far-task anchors when only an unrelated store is nearby', () => {
     mockHookReturn = {
       ...mockHookReturn,
-      nearbyReady: true,
       coords: { lat: 38.7, lng: -9.1 },
       tasks: [
         { ...TASK, poi: 'store', storeSubtype: 'books' },
@@ -738,7 +739,7 @@ describe('TodayScreen UI — KAN-506 you wanted this today', () => {
 
   it('never marks a brushed task as far (KAN-664)', () => {
     mockHookReturn = {
-      ...DEFAULT_HOOK_RETURN, isLoading: false, nearbyReady: true, coords: { lat: 38.7, lng: -9.1 },
+      ...DEFAULT_HOOK_RETURN, isLoading: false, coords: { lat: 38.7, lng: -9.1 },
       tasks: [t('walk', { poi: 'park', done: true }), t('cash', { poi: 'atm' })],
       poiPlaces: {},
     };
@@ -747,9 +748,44 @@ describe('TodayScreen UI — KAN-506 you wanted this today', () => {
     expect(screen.getByTestId('task-row-cash').props.accessibilityHint).toBe('far');
   });
 
+  describe('before a search has answered (KAN-720)', () => {
+    const notice = () => mockLanternProps.at(-1)!.notice;
+    const list = (over: Record<string, unknown>) => {
+      mockLanternState = { kind: 'outside', cityName: 'Porto' };
+      mockHookReturn = {
+        ...DEFAULT_HOOK_RETURN, isLoading: false, permissionGranted: true, coords: { lat: 38.7, lng: -9.1 },
+        ensureCurrentDay: jest.fn(),
+        tasks: [t('meds', { poi: 'pharmacy' }), t('cash', { poi: 'atm' })], poiPlaces: {}, ...over,
+      };
+      render(<TodayScreen />);
+    };
+
+    it('calls only the answered task far, and never the whole list empty', () => {
+      list({ unansweredIds: new Set(['cash']) });
+      expect(screen.getByTestId('task-row-meds').props.accessibilityHint).toBe('far');
+      expect(screen.getByTestId('task-row-cash').props.accessibilityHint).toBe('near');
+      expect(notice()).not.toBe('nothingNear');
+    });
+
+    it('says it could not check, and offers to try again', () => {
+      list({ unansweredIds: new Set(['meds', 'cash']), noAnswer: true });
+      expect(screen.getByTestId('task-row-meds').props.accessibilityHint).toBe('near');
+      expect(screen.queryByLabelText('One trip for all of these')).toBeNull();
+      expect(notice()).toBe('noAnswer');
+      mockRefreshProximity.mockResolvedValueOnce(true);
+      act(() => { (mockLanternProps.at(-1)!.onTryAgain as () => void)(); });
+      expect(mockRefreshProximity).toHaveBeenCalled();
+    });
+
+    it('says nothing of it once every task has an answer', () => {
+      list({ noAnswer: true });
+      expect(notice()).not.toBe('noAnswer');
+    });
+  });
+
   it('leaves isFar and "One trip for all of these" reading every task', () => {
     mockHookReturn = {
-      ...DEFAULT_HOOK_RETURN, isLoading: false, nearbyReady: true, coords: { lat: 38.7, lng: -9.1 },
+      ...DEFAULT_HOOK_RETURN, isLoading: false, coords: { lat: 38.7, lng: -9.1 },
       tasks: [t('meds', { poi: 'pharmacy', scheduledDate: '2026-12-09' }), t('cash', { poi: 'atm' })],
       poiPlaces: {},
     };
@@ -948,7 +984,7 @@ describe('TodayScreen UI — KAN-641 location is off', () => {
 
   it('calls no task far', () => {
     mockHookReturn = {
-      ...DEFAULT_HOOK_RETURN, isLoading: false, nearbyReady: true, permissionGranted: false,
+      ...DEFAULT_HOOK_RETURN, isLoading: false, permissionGranted: false,
       tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, poi: 'supermarket', createdAt: {} }],
     };
     const { unmount } = render(<TodayScreen />);
@@ -1000,7 +1036,7 @@ describe('TodayScreen UI — KAN-682 "I need an update"', () => {
     mockOutingDay = EMPTY_DAY;
     mockLocationRow = { turnOn: jest.fn(), hide: jest.fn() };
     mockHookReturn = {
-      ...DEFAULT_HOOK_RETURN, isLoading: false, nearbyReady: true, permissionGranted: true,
+      ...DEFAULT_HOOK_RETURN, isLoading: false, permissionGranted: true,
       tasks: [{ id: 't', title: 'Buy milk', category: 'errands', done: false, poi: 'supermarket', createdAt: {} }],
     };
   });
