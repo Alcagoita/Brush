@@ -42,9 +42,16 @@ let mockBootData: any = null;
 
 const mockFinishPainted = jest.fn(async (..._a: unknown[]) => {});
 const mockGetTaskFromServer = jest.fn();
+const mockGetSavedTask = jest.fn();
+const mockWatch = {
+  takeWatchPaints: jest.fn(), takeWatchChange: jest.fn(),
+  getWatchDeletes: jest.fn().mockResolvedValue([]), forgetWatchDelete: jest.fn(),
+};
+jest.mock('../../src/native/WearSyncModule', () => ({ __esModule: true, get default() { return mockWatch; } }));
 jest.mock('../../src/services/firestore/tasks', () => ({
   ...jest.requireActual('../../src/services/firestore/tasks'),
   getTaskFromServer: (...args: unknown[]) => mockGetTaskFromServer(...args),
+  getSavedTask: (...args: unknown[]) => mockGetSavedTask(...args),
 }));
 jest.mock('../../src/services/leaveList', () => ({ finishPaintedList: (...a: unknown[]) => mockFinishPainted(...a) }));
 jest.mock('../../src/services/highAccuracyNotification', () => ({
@@ -209,7 +216,7 @@ jest.mock('../../src/services/maps', () => ({
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 
 import NetInfo from '@react-native-community/netinfo';
-import { AppState } from 'react-native';
+import { AppState, DeviceEventEmitter, Platform } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
 import { askToBrush, tellBrushedFromNotification, tellTaskListChanged } from '../../src/services/brushSignal';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
@@ -418,6 +425,91 @@ describe('useTodayScreen — the watch (KAN-661)', () => {
     await act(async () => {});
     expect(result.current.error).not.toBeNull();
     expect(sent).not.toHaveBeenCalled();
+  });
+});
+
+describe('useTodayScreen — painted and brushed on the watch (KAN-722)', () => {
+  const os = Platform.OS;
+  const DONE = { ...TASK, done: true };
+  const other = { ...TASK, id: 'other' };
+  const LINES = { l1: { text: 'Bread', at: 1, painted: true, paintedAt: 2 } };
+
+  beforeEach(() => {
+    Platform.OS = 'android';
+    mockWatch.takeWatchPaints.mockReset().mockResolvedValue([]);
+    mockWatch.takeWatchChange.mockReset().mockResolvedValue(false);
+    jest.mocked(onWatchChange).mockImplementation(
+      jest.requireActual('../../src/services/wearSync').onWatchChange);
+  });
+  afterEach(() => {
+    Platform.OS = os;
+    jest.mocked(onWatchChange).mockReset();
+  });
+
+  async function open() {
+    mockGetTasksForDate.mockResolvedValue([TASK, other]);
+    const view = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    return view;
+  }
+
+  it('shows it done when both arrive together and the phone\'s copy still says open', async () => {
+    const { result, unmount } = await open();
+    mockGetSavedTask.mockResolvedValue({ ...TASK });
+    mockGetTasksForDate.mockResolvedValue([DONE, other]);
+    mockWatch.takeWatchPaints.mockResolvedValueOnce([TASK.id]);
+    mockWatch.takeWatchChange.mockResolvedValueOnce(true);
+    await act(async () => { DeviceEventEmitter.emit('BrushWatchChanged', UID); });
+    expect(mockGetSavedTask).toHaveBeenCalledWith(UID, TASK.id);
+    expect(result.current.tasks.map(t => [t.id, t.done])).toEqual([[TASK.id, true], ['other', false]]);
+    unmount();
+  });
+
+  // act() renders sooner than the app does: here the list read starts before the painted row is drawn.
+  it('shows it done when the painted row is not drawn yet as the list read starts', async () => {
+    const { result, unmount } = await open();
+    mockGetSavedTask.mockResolvedValue({ ...TASK });
+    mockGetTasksForDate.mockResolvedValue([DONE, other]);
+    mockWatch.takeWatchPaints.mockResolvedValueOnce([TASK.id]);
+    mockWatch.takeWatchChange.mockResolvedValueOnce(true);
+    const env = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = false;
+    try {
+      DeviceEventEmitter.emit('BrushWatchChanged', UID);
+      await new Promise(resolve => setTimeout(resolve, 50));
+    } finally {
+      env.IS_REACT_ACT_ENVIRONMENT = true;
+    }
+    expect(result.current.tasks.map(t => [t.id, t.done])).toEqual([[TASK.id, true], ['other', false]]);
+    unmount();
+  });
+
+  it('shows it done when the brush arrives while the painted task is still being read', async () => {
+    const { result, unmount } = await open();
+    let saved!: (task: unknown) => void;
+    mockGetSavedTask.mockReturnValue(new Promise(resolve => { saved = resolve; }));
+    mockGetTasksForDate.mockResolvedValue([DONE, other]);
+    mockWatch.takeWatchPaints.mockResolvedValueOnce([TASK.id]);
+    await act(async () => { DeviceEventEmitter.emit('BrushWatchChanged', UID); });
+    mockWatch.takeWatchChange.mockResolvedValueOnce(true);
+    await act(async () => { DeviceEventEmitter.emit('BrushWatchChanged', UID); });
+    await act(async () => { saved({ ...TASK }); });
+    expect(result.current.tasks.map(t => [t.id, t.done])).toEqual([[TASK.id, true], ['other', false]]);
+    unmount();
+  });
+
+  it('still keeps what the user changes on the phone while the list is being read (KAN-611)', async () => {
+    const { result, unmount } = await open();
+    mockGetSavedTask.mockResolvedValue({ ...TASK });
+    let answer!: (tasks: unknown[]) => void;
+    mockGetTasksForDate.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    mockWatch.takeWatchPaints.mockResolvedValueOnce([TASK.id]);
+    mockWatch.takeWatchChange.mockResolvedValueOnce(true);
+    await act(async () => { DeviceEventEmitter.emit('BrushWatchChanged', UID); });
+    await act(async () => { tellTaskListChanged({ id: 'other', list: LINES }); });
+    await act(async () => { answer([DONE, other]); });
+    expect(result.current.tasks.map(t => [t.list, t.done])).toEqual([[undefined, true], [LINES, false]]);
+    unmount();
   });
 });
 

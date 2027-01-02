@@ -141,11 +141,12 @@ describe('syncTasksToWatch', () => {
 it('refreshes Today for saved, live and background brushes only for this account', async () => {
   const refresh = jest.fn().mockResolvedValue(true);
   const remove = jest.fn();
+  const settle = () => new Promise(resolve => setImmediate(resolve));
   mockState.mockReturnValue({ remove });
   mockEvent.mockReturnValue({ remove });
   mockTake.mockResolvedValue(true);
   const stop = onWatchChange('one', refresh, readTask, onDeleted);
-  await Promise.resolve();
+  await settle();
   expect(refresh).toHaveBeenCalledTimes(1);
   const event = mockEvent.mock.calls[0][1];
   const state = mockState.mock.calls[0][1];
@@ -154,17 +155,17 @@ it('refreshes Today for saved, live and background brushes only for this account
   event('one');
   expect(mockTake).toHaveBeenCalledTimes(1);
   state('active');
-  await Promise.resolve();
+  await settle();
   expect(refresh).toHaveBeenCalledTimes(2);
   event('one');
-  await Promise.resolve();
+  await settle();
   expect(refresh).toHaveBeenCalledTimes(3);
   mockTake.mockResolvedValueOnce(false);
   state('active');
-  await Promise.resolve();
+  await settle();
   event('one');
   stop?.();
-  await Promise.resolve();
+  await settle();
   expect(refresh).toHaveBeenCalledTimes(3);
   expect(remove).toHaveBeenCalledTimes(2);
 });
@@ -213,6 +214,72 @@ it('a line painted on the watch reads only its task again, and Today is not relo
   expect(readTask).toHaveBeenCalledTimes(3);
   expect(refresh).not.toHaveBeenCalled();
   stop?.();
+});
+
+describe('painted and brushed on the watch together (KAN-722)', () => {
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const refresh = jest.fn();
+  let stop: (() => void) | undefined;
+  beforeEach(() => {
+    refresh.mockReset().mockResolvedValue(true);
+    mockState.mockReset().mockReturnValue({ remove: jest.fn() });
+    mockEvent.mockReset().mockReturnValue({ remove: jest.fn() });
+    mockTake.mockReset().mockResolvedValueOnce(true).mockResolvedValue(false);
+  });
+  afterEach(() => { stop?.(); readTask.mockReset().mockResolvedValue(undefined); });
+
+  it('reads the list only once every painted task has been read, a failed one included', async () => {
+    let finish!: () => void;
+    mockPaints.mockResolvedValueOnce(['t1', 't2']);
+    readTask.mockReset().mockRejectedValueOnce(new Error('cache'))
+      .mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+    stop = onWatchChange('both', refresh, readTask, onDeleted);
+    await settle();
+    expect(readTask).toHaveBeenCalledTimes(2);
+    expect(refresh).not.toHaveBeenCalled();
+    finish();
+    await settle();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('an earlier event does not read the list before a later one has read its painted task', async () => {
+    const finish: Record<string, () => void> = {};
+    readTask.mockReset().mockImplementation(id => new Promise<void>(resolve => { finish[id] = resolve; }));
+    mockTake.mockReset().mockResolvedValueOnce(false).mockResolvedValueOnce(true).mockResolvedValue(false);
+    mockPaints.mockResolvedValueOnce(['a']).mockResolvedValueOnce(['b']);
+    stop = onWatchChange('both', refresh, readTask, onDeleted);
+    await settle();
+    mockEvent.mock.calls[0][1]('both');
+    await settle();
+    finish.a();
+    await settle();
+    expect(refresh).not.toHaveBeenCalled();
+    finish.b();
+    await settle();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('still reads the list when the painted tasks cannot be asked for', async () => {
+    mockPaints.mockRejectedValueOnce(new Error('bridge'));
+    stop = onWatchChange('both', refresh, readTask, onDeleted);
+    await settle();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the brush for the next time when Today closes during the painted read', async () => {
+    let finish!: () => void;
+    mockPaints.mockResolvedValueOnce(['t1']);
+    readTask.mockReset().mockReturnValueOnce(new Promise<void>(resolve => { finish = resolve; }));
+    stop = onWatchChange('both', refresh, readTask, onDeleted);
+    await settle();
+    stop?.();
+    finish();
+    await settle();
+    expect(refresh).not.toHaveBeenCalled();
+    stop = onWatchChange('both', refresh, readTask, onDeleted);
+    await settle();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
 });
 
 it('a task deleted on the watch is kept until all of it is done, and Today is not reloaded (KAN-710)', async () => {

@@ -491,7 +491,11 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     }
     // Being brushed right now: the screen knows more than the phone's copy.
     if (brushing.has(taskId)) { return; }
-    setTasks(prev => (task ? prev.map(t => (t.id === taskId ? task : t)) : prev.filter(t => t.id !== taskId)));
+    const withRead = (rows: Task[]) => (task ? rows.map(t => (t.id === taskId ? task : t)) : rows.filter(t => t.id !== taskId));
+    // KAN-722: now, not on the next render: a list read starting before it would
+    // take this row for the user's own change.
+    latestTasksRef.current = withRead(latestTasksRef.current);
+    setTasks(withRead);
   }), [refresh]);
 
   useEffect(() => onWatchChange(
