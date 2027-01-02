@@ -255,7 +255,7 @@ function setupDefaults() {
   mockGetTotalPoints.mockResolvedValue(0);
   mockSetTaskDone.mockResolvedValue({ synced: Promise.resolve() });
   mockRunProximitySearch.mockResolvedValue(undefined);
-  mockTakeReconnectCheck.mockReturnValue(false);
+  mockTakeReconnectCheck.mockReset().mockReturnValue(false);
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -808,6 +808,7 @@ describe('useTodayScreen — proximity engine', () => {
     expect(mockRunProximitySearch).toHaveBeenCalledTimes(1);
     expect(mockRunProximitySearch).toHaveBeenCalledWith(UID, [changed], expect.any(Function));
 
+    mockTakeReconnectCheck.mockReturnValueOnce(true);
     connection({ isConnected: false });
     connection(online);
     unmount();

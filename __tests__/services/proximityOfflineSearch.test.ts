@@ -35,12 +35,13 @@ jest.mock('../../src/services/maps', () => ({
 }));
 
 jest.mock('@notifee/react-native', () => ({
+  __esModule: true,
   default: { createChannel: jest.fn(), displayNotification: jest.fn() },
   AndroidImportance: { HIGH: 4 },
 }));
 
 jest.mock('../../src/services/firestore', () => ({
-  markAllPoiAlertsSeen: jest.fn(),
+  markAllPoiAlertsSeen: jest.fn().mockResolvedValue(undefined),
   markExitPromptSeen: jest.fn(),
 }));
 
@@ -54,6 +55,7 @@ jest.mock('../../src/utils/date', () => ({
 
 // ─── Imports ──────────────────────────────────────────────────────────────────
 
+import { markAllPoiAlertsSeen } from '../../src/services/firestore';
 import {
   takeReconnectCheck,
   runProximitySearch,
@@ -85,7 +87,10 @@ beforeEach(() => {
   mockGetCurrentPositionAsync.mockResolvedValue(makePosition(38.7, -9.1));
 });
 
+afterEach(() => { jest.restoreAllMocks(); });
+
 it('uses the newly downloaded places even inside the previous snapshot radius', async () => {
+  jest.spyOn(Date.prototype, 'getHours').mockReturnValue(10);
   const update = jest.fn();
   const tasks = [makeTask('t', 'pharmacy')];
   (NetInfo.fetch as jest.Mock).mockResolvedValueOnce({ isConnected: true });
@@ -98,6 +103,7 @@ it('uses the newly downloaded places even inside the previous snapshot radius', 
   (queryHabitatCache as jest.Mock).mockReturnValue({ pharmacy: [pharmacy] });
   await runProximitySearchOrReuseSnapshot('u', tasks, update);
   expect(update).toHaveBeenLastCalledWith('pharmacy', expect.objectContaining({ placeId: 'hp_1' }), expect.anything());
+  expect(markAllPoiAlertsSeen).toHaveBeenCalledWith('u', ['t'], '2026-06-27');
   expect(mockSearchNearbyPlaces).not.toHaveBeenCalled();
   expect(clearProximitySnapshot).toHaveBeenCalledWith('u');
 });
