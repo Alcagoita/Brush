@@ -38,15 +38,25 @@ RUNS_DIR = os.path.join(REPO_DIR, 'docs', 'kan-592')
 FIXTURE_PATH = os.path.join(EXTRACTION_DIR, 'tests', 'fixtures', 'owner_decisions.json')
 
 API = 'https://api.cloudflare.com/client/v4/accounts'
+# What each model costs in neurons a token ($0.011 is 1,000 neurons), and how it is asked.
+MODELS = {
+    # $0.0605 and $0.40 per million tokens.
+    '@cf/zai-org/glm-4.7-flash': {
+        'input': 0.0055, 'output': 0.03637,
+        'options': {'max_completion_tokens': 1500, 'chat_template_kwargs': {'enable_thinking': False},
+                    'response_format': {'type': 'json_object'}}},
+    # $0.293 and $2.253 per million tokens. Asked for JSON by `response_format`, it stops
+    # after five tokens (2027-01-02); asked in words only, it answers.
+    '@cf/meta/llama-3.3-70b-instruct-fp8-fast': {
+        'input': 0.02664, 'output': 0.20482, 'options': {'max_tokens': 1500}},
+}
 MODEL = '@cf/zai-org/glm-4.7-flash'
-# $0.0605 and $0.40 per million tokens, at $0.011 per 1,000 neurons.
-NEURONS_PER_INPUT_TOKEN = 0.0055
-NEURONS_PER_OUTPUT_TOKEN = 0.03637
 # The account has 10,000 free neurons a day, and the surprise paintings (KAN-685)
 # may use 9,795 of them. This is what is always left.
 DAILY_CAP = 200
 BATCH = 10
 AT_ONCE = 4
+# As in the options of each model.
 MAX_OUTPUT_TOKENS = 1500
 
 CONFIDENCE = ('low', 'medium', 'high')
@@ -128,13 +138,12 @@ reason: at most 12 words.
 Answer with JSON only: {{"places": [{{"n": 1, "type": ["..."], "brand": null, "confidence": "high", "reason": "..."}}]}}, one entry for each place."""
 
 
-def request_body(places, allowed):
+def request_body(places, allowed, model=MODEL):
     lines = [json.dumps({'n': n, 'name': place['name'], 'category': place.get('category') or None,
                          'country': place.get('country') or None}, ensure_ascii=False) for n, place in enumerate(places, 1)]
     return {'messages': [{'role': 'system', 'content': instructions(allowed)},
                          {'role': 'user', 'content': '\n'.join(lines)}],
-            'temperature': 0, 'seed': 592, 'max_completion_tokens': MAX_OUTPUT_TOKENS,
-            'chat_template_kwargs': {'enable_thinking': False}, 'response_format': {'type': 'json_object'}}
+            'temperature': 0, 'seed': 592, **MODELS[model]['options']}
 
 
 def read_answer(text, places, allowed):
@@ -154,13 +163,13 @@ def read_answer(text, places, allowed):
 
 # ---------------------------------------------------------------- Cloudflare
 
-def neurons(input_tokens, output_tokens):
-    return round(input_tokens * NEURONS_PER_INPUT_TOKEN + output_tokens * NEURONS_PER_OUTPUT_TOKEN, 2)
+def neurons(input_tokens, output_tokens, model=MODEL):
+    return round(input_tokens * MODELS[model]['input'] + output_tokens * MODELS[model]['output'], 2)
 
 
-def most_it_can_use(body):
+def most_it_can_use(body, model=MODEL):
     # Two characters a token is more tokens than any of this text takes.
-    return neurons(sum(len(m['content']) for m in body['messages']) / 2, MAX_OUTPUT_TOKENS)
+    return neurons(sum(len(m['content']) for m in body['messages']) / 2, MAX_OUTPUT_TOKENS, model)
 
 
 def _fetch(request):
@@ -173,7 +182,7 @@ def _fetch(request):
         raise CallFailed(str(error)) from None
 
 
-def cloudflare():
+def cloudflare(model=MODEL):
     """A function that sends one request and returns (text, neurons used)."""
     token = os.environ.get('CLOUDFLARE_API_TOKEN')
     if not token:
@@ -188,22 +197,24 @@ def cloudflare():
         account = accounts[0]['id']
 
     def send(body):
-        answer = _fetch(urllib.request.Request(f'{API}/{account}/ai/run/{MODEL}', headers=headers,
+        answer = _fetch(urllib.request.Request(f'{API}/{account}/ai/run/{model}', headers=headers,
                                                data=json.dumps(body).encode('utf-8')))
         result = answer.get('result') or {}
         usage = result.get('usage') or {}
-        used = neurons(usage['prompt_tokens'], usage['completion_tokens']) if {'prompt_tokens', 'completion_tokens'} <= set(usage) \
-            else most_it_can_use(body)
+        used = neurons(usage['prompt_tokens'], usage['completion_tokens'], model) if {'prompt_tokens', 'completion_tokens'} <= set(usage) \
+            else most_it_can_use(body, model)
         choices = result.get('choices')
-        return (choices[0]['message'].get('content') if choices else result.get('response')) or '', used
+        text = (choices[0]['message'].get('content') if choices else result.get('response')) or ''
+        # Some models give the JSON already read.
+        return text if isinstance(text, str) else json.dumps(text, ensure_ascii=False), used
     return send
 
 
 # ---------------------------------------------------------------- a run
 
-def fingerprint(place, allowed):
+def fingerprint(place, allowed, model=MODEL):
     """What an answer depends on: the model, the whole question and the place."""
-    asked = json.dumps([MODEL, request_body([place], allowed)], ensure_ascii=False, sort_keys=True)
+    asked = json.dumps([model, request_body([place], allowed, model)], ensure_ascii=False, sort_keys=True)
     return hashlib.sha256(asked.encode('utf-8')).hexdigest()[:16]
 
 
@@ -236,7 +247,7 @@ def used_on(day, runs_dir):
                for line in read_lines(path) if line.get('day') == day and 'neurons' in line)
 
 
-def run(places, path, send, cap=DAILY_CAP, allowed=None):
+def run(places, path, send, cap=DAILY_CAP, allowed=None, model=MODEL):
     """{id: proposal or None} for every place, asking only for those `path` does not hold.
 
     Raises CapReached before a call that could pass the cap. A call is written
@@ -247,14 +258,14 @@ def run(places, path, send, cap=DAILY_CAP, allowed=None):
     with open(path, 'a', encoding='utf-8') as handle:
         try:
             with locked(path, wait=False):
-                return _run(places, path, handle, send, cap, allowed)
+                return _run(places, path, handle, send, cap, allowed, model)
         except BlockingIOError:
             raise SystemExit(f'{path} is in use by another run') from None
 
 
-def _run(places, path, handle, send, cap, allowed):
+def _run(places, path, handle, send, cap, allowed, model):
     runs_dir = os.path.dirname(path)
-    asked = {place['id']: fingerprint(place, allowed) for place in places}
+    asked = {place['id']: fingerprint(place, allowed, model) for place in places}
     held = {line['id']: line['proposal'] for line in read_lines(path) if 'id' in line and line['asked'] == asked.get(line['id'])}
     todo = [place for place in places if place['id'] not in held]
     batches = [todo[start:start + BATCH] for start in range(0, len(todo), BATCH)]
@@ -272,12 +283,12 @@ def _run(places, path, handle, send, cap, allowed):
                 day = today()
                 used = used_on(day, runs_dir)
                 while batches and len(sent) < AT_ONCE:
-                    body = request_body(batches[0], allowed)
-                    most = most_it_can_use(body)
+                    body = request_body(batches[0], allowed, model)
+                    most = most_it_can_use(body, model)
                     if used + most > cap:
                         break
                     used += most
-                    write(day=day, model=MODEL, neurons=most)
+                    write(day=day, model=model, neurons=most)
                     sent.append((batches.pop(0), most, pool.submit(send, body)))
             if not sent:
                 raise CapReached(f'{sum(map(len, batches))} places left: {used:.0f} neurons used today, the cap is {cap:.0f}')
@@ -288,7 +299,7 @@ def _run(places, path, handle, send, cap, allowed):
                 except CallFailed as error:
                     failed = error
                     continue
-                write(day=day, model=MODEL, neurons=round(really - most, 2), places=len(batch))
+                write(day=day, model=model, neurons=round(really - most, 2), places=len(batch))
                 for place, proposal in zip(batch, read_answer(text, batch, allowed)):
                     held[place['id']] = proposal
                     write(**place, asked=asked[place['id']], proposal=proposal)
@@ -468,6 +479,7 @@ def main(argv=None):
         command = commands.add_parser(name)
         command.add_argument('run', help='name of the run; the same name goes on with it')
         command.add_argument('--cap', type=float, default=DAILY_CAP, help='neurons a day, over all runs')
+        command.add_argument('--model', choices=MODELS, default=MODEL)
         if name == 'propose':
             command.add_argument('csv', help='places, with the columns of the Overture extract')
     command = commands.add_parser('accept')
@@ -485,13 +497,13 @@ def main(argv=None):
                 data = json.load(handle)
             cases = scored_cases(data['cases'])
             places = [{'id': case['id'], **{k: case['input'].get(k) for k in ('name', 'category', 'country')}} for case in cases]
-            text = score_text(cases, run(places, f'{out}.jsonl', cloudflare(), args.cap), data['sources'])
+            text = score_text(cases, run(places, f'{out}.jsonl', cloudflare(args.model), args.cap, model=args.model), data['sources'])
             with open(f'{out}.md', 'w', encoding='utf-8') as handle:
-                handle.write(f'# {args.run}: {MODEL} against the owner\'s decisions\n\n{text}')
+                handle.write(f'# {args.run}: {args.model} against the owner\'s decisions\n\n{text}')
             print(text)
         else:
             places = read_places(args.csv)
-            kept = write_review(places, run(places, f'{out}.jsonl', cloudflare(), args.cap), f'{out}.tsv')
+            kept = write_review(places, run(places, f'{out}.jsonl', cloudflare(args.model), args.cap, model=args.model), f'{out}.tsv')
             print(f'{kept} proposals of {len(places)} places to review in {out}.tsv')
     except CapReached as stop:
         raise SystemExit(f'Stopped. {stop}. Run the same command tomorrow to go on.') from None

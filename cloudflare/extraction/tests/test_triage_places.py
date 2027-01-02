@@ -16,6 +16,7 @@ os.environ.setdefault('BRUSH_TYPE_RELATION', 'sql')
 import triage_places as triage  # noqa: E402
 
 ALLOWED = triage.allowed_types()
+OTHER_MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
 
 
 def item(n=1, **changes):
@@ -124,11 +125,21 @@ class RunTest(unittest.TestCase):
             before = send.calls
             triage.run([{**places(1)[0], **changed}], self.path, send, cap=10000)
             self.assertEqual(send.calls, before + 1, changed)
-        for name, value in (('MODEL', '@cf/other'), ('instructions', lambda allowed: 'another question')):
-            with mock.patch.object(triage, name, value):
-                before = send.calls
-                triage.run(places(1), self.path, send, cap=10000)
-                self.assertEqual(send.calls, before + 1, name)
+        before = send.calls
+        triage.run(places(1), self.path, send, cap=10000, model=OTHER_MODEL)
+        self.assertEqual(send.calls, before + 1)
+        with mock.patch.object(triage, 'instructions', lambda allowed: 'another question'):
+            triage.run(places(1), self.path, send, cap=10000)
+        self.assertEqual(send.calls, before + 2)
+
+    def test_a_dearer_model_is_counted_at_its_own_price(self):
+        body = triage.request_body(places(10), ALLOWED, OTHER_MODEL)
+        most = triage.most_it_can_use(body, OTHER_MODEL)
+        self.assertGreater(most, 4 * triage.most_it_can_use(body))
+        with self.assertRaises(triage.CapReached):
+            triage.run(places(10), self.path, answers(), cap=most - 1, model=OTHER_MODEL)
+        for model in triage.MODELS.values():
+            self.assertIn(triage.MAX_OUTPUT_TOKENS, model['options'].values())
 
     def test_runs_at_the_same_time_share_the_cap(self):
         most = triage.most_it_can_use(triage.request_body(places(10), ALLOWED))
