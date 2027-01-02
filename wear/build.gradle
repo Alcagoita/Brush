@@ -19,10 +19,18 @@ android {
         // One Play sequence with android/app/build.gradle. Each upload takes one above both codes.
         versionCode 6
         versionName '1.0'
+        manifestPlaceholders.appLabel = "@string/app_name"
     }
 
+    // Test builds have their own name, as on the phone (android/app/build.gradle).
     buildTypes {
+        debug {
+            manifestPlaceholders.appLabel = "Brush Dev"
+        }
         release {
+            if (allowDebugReleaseSigning) {
+                manifestPlaceholders.appLabel = "Brush Dev"
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
