@@ -6,7 +6,8 @@
  *   Appearance       — Dark theme toggle
  *   Location & battery — Save battery when it's low toggle
  *   Import tasks     — per-platform import sources (tap-to-import, inline state)
- *   Account          — Feedback, Sign out (danger), the account deletion page (KAN-653)
+ *   Account          — Sign out (danger), the account deletion page (KAN-653)
+ *   About Brush Away — Feedback (KAN-698)
  *
  * Footer: "Brush Away · v{APP_VERSION}" (faint, 12px)
  */
@@ -719,13 +720,6 @@ export default function SettingsScreen() {
         {/* ACCOUNT */}
         <Section title={COPY.settings.sectionAccount}>
           <SettingsRow
-            Icon={MessageIcon}
-            label={COPY.settings.feedback}
-            sublabel={COPY.settings.feedbackSub}
-            onPress={handleFeedback}
-            accessibilityLabel={`${COPY.settings.feedback} ${COPY.settings.feedbackSub}`}
-          />
-          <SettingsRow
             Icon={LogOutIcon}
             label={COPY.settings.signOutConfirmAction}
             onPress={handleSignOut}
@@ -739,6 +733,17 @@ export default function SettingsScreen() {
             onPress={handleDeleteAccount}
             isLast
             accessibilityLabel={`${COPY.settings.deleteAccount}. ${COPY.settings.deleteAccountSublabel}`}
+          />
+        </Section>
+
+        <Section title={COPY.settings.sectionAbout}>
+          <SettingsRow
+            Icon={MessageIcon}
+            label={COPY.settings.feedback}
+            sublabel={COPY.settings.feedbackSub}
+            onPress={handleFeedback}
+            isLast
+            accessibilityLabel={`${COPY.settings.feedback} ${COPY.settings.feedbackSub}`}
           />
         </Section>
 

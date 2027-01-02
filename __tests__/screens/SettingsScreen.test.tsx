@@ -2,7 +2,7 @@
  * SettingsScreen tests — KAN-113
  *
  * Covers:
- *   - All 5 sections render (Tasks, Appearance, Location & battery, Import tasks, Account)
+ *   - All 6 sections render (Tasks, Appearance, Location & battery, Import tasks, Account, About Brush Away)
  *   - Settings rows: Categories, Notifications, Dark mode,
  *     Pause nearby alerts, Home (KAN-247), import rows, Sign out
  *   - Theme row opens a sheet and saves the choice
@@ -511,9 +511,11 @@ describe('SettingsScreen — feedback (KAN-698)', () => {
     await renderScreen();
     expect(screen.getByText(title)).toBeTruthy();
     expect(screen.getByText(sub)).toBeTruthy();
-    const buttons = screen.getAllByRole('button');
+    const section = language === 'en' ? 'About Brush Away' : 'Sobre o Brush Away';
+    const labels = screen.getAllByText(/.+/).map(node => node.props.children);
+    expect(labels.indexOf(section)).toBeGreaterThan(labels.indexOf(COPY.settings.deleteAccount));
+    expect(labels.indexOf(title)).toBe(labels.indexOf(section) + 1);
     const feedback = screen.getByLabelText(`${title} ${sub}`);
-    expect(buttons[buttons.indexOf(feedback) + 1]).toBe(screen.getByLabelText(COPY.settings.signOutConfirmAction));
     fireEvent.press(feedback);
     const body = `\r\n\r\n${heading}\r\nBrush Away ${APP_VERSION}\r\nAndroid 16\r\nPixel 8 & Pro`;
     expect(openURL).toHaveBeenCalledWith(
