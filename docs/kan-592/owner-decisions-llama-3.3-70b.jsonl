@@ -1,0 +1,349 @@
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 364.13}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -331.39, "places": 10}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 363.84}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -331.34, "places": 10}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 102.3, "note": "three calls to find out why the JSON mode gave nothing"}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 364.13}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 363.84}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 364.24}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 364.33}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -265.43, "places": 10}
+{"id": "jumbo-01", "name": "Jumbo", "category": "supermarket", "country": "PT", "asked": "6ff4f82f43c9f704", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Category matches"}}
+{"id": "jumbo-02", "name": "Jumbo Famalicão", "category": "supermarket", "country": "PT", "asked": "8e499a4b3f3c7fe4", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Category matches"}}
+{"id": "jumbo-03", "name": "Jumbo da Maia", "category": "supermarket", "country": "PT", "asked": "723a7e1559908bfa", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Category matches"}}
+{"id": "jumbo-04", "name": "Jumbo de Gondomar", "category": "supermarket", "country": "PT", "asked": "082e03d9fa4c7fad", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Category matches"}}
+{"id": "jumbo-05", "name": "Jumbo de Viseu", "category": "supermarket", "country": "PT", "asked": "80d7c6b1e179541a", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Category matches"}}
+{"id": "jumbo-06", "name": "Jumbo Combustíveis", "category": "gas_station", "country": "PT", "asked": "8d83556164575a19", "proposal": {"type": ["gas"], "brand": "Jumbo", "confidence": "high", "reason": "Category matches"}}
+{"id": "jumbo-07", "name": "Gasolineira Jumbo Faro", "category": "gas_station", "country": "PT", "asked": "d7c00bf878cb3c34", "proposal": {"type": ["gas"], "brand": "Jumbo", "confidence": "high", "reason": "Category matches"}}
+{"id": "jumbo-08", "name": "Jumbo", "category": "supermarket", "country": "NL", "asked": "54ae682828a96299", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Category matches"}}
+{"id": "jumbo-09", "name": "Jumbo Cascais", "category": "bar", "country": "PT", "asked": "32d4c05bfe0814c2", "proposal": {"type": ["bar"], "brand": null, "confidence": "medium", "reason": "Category unsure"}}
+{"id": "jumbo-10", "name": "Restaurante Chinês Jumbo", "category": "chinese_restaurant", "country": "PT", "asked": "afcd3ccaf1bd25f0", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Category matches"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -263.13, "places": 10}
+{"id": "jumbo-11", "name": "Quiq+, Jumbo Aveiro", "category": "electronics", "country": "PT", "asked": "7a28659c8d549607", "proposal": null}
+{"id": "aki-01", "name": "AKI", "category": "hardware_store", "country": "PT", "asked": "1bb1ce2e2d1c0446", "proposal": null}
+{"id": "aki-02", "name": "Aki", "category": "hardware_store", "country": "PT", "asked": "1cb661068bb494fa", "proposal": null}
+{"id": "aki-03", "name": "AKI Ponta Delgada", "category": "hardware_store", "country": "PT", "asked": "02ea228e79f7e7b6", "proposal": null}
+{"id": "aki-04", "name": "Aki, Cascais", "category": "hardware_store", "country": "PT", "asked": "cd6cbfa7e5700ab2", "proposal": null}
+{"id": "minipreco-01", "name": "Minipreço", "category": "supermarket", "country": "PT", "asked": "5d6c99ffe2398f03", "proposal": {"type": ["supermarket"], "brand": "Minipreço", "confidence": "high", "reason": "Category matches"}}
+{"id": "minipreco-02", "name": "Mini Preço", "category": "supermarket", "country": "PT", "asked": "a6791b62b5e4a145", "proposal": {"type": ["supermarket"], "brand": "Minipreço", "confidence": "high", "reason": "Category matches"}}
+{"id": "minipreco-03", "name": "Mini Preço Cuba", "category": "supermarket", "country": "PT", "asked": "61d9ddf7c314d476", "proposal": {"type": ["supermarket"], "brand": "Minipreço", "confidence": "high", "reason": "Category matches"}}
+{"id": "minipreco-04", "name": "Mini Preço Recarei", "category": "supermarket", "country": "PT", "asked": "500a908436354c90", "proposal": {"type": ["supermarket"], "brand": "Minipreço", "confidence": "high", "reason": "Category matches"}}
+{"id": "cepsa-01", "name": "Cepsa", "category": "gas_station", "country": "PT", "asked": "3f3fefcfd97a186e", "proposal": {"type": ["gas"], "brand": "Cepsa", "confidence": "high", "reason": "Category matches"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -258.06, "places": 10}
+{"id": "washme-01", "name": "Wash.ME", "category": "laundromat", "country": "PT", "asked": "5fb0ee4541c616e2", "proposal": {"type": ["laundry"], "brand": null, "confidence": "high", "reason": "laundromat category"}}
+{"id": "washme-02", "name": "Wash.ME - Lidl", "category": "laundromat", "country": "PT", "asked": "23a2d3f64dd35321", "proposal": {"type": ["laundry", "supermarket"], "brand": "Lidl", "confidence": "high", "reason": "laundromat and Lidl"}}
+{"id": "washme-03", "name": "Lavandaria Wash Me Almada", "category": "laundromat", "country": "PT", "asked": "873a4b970731e08d", "proposal": {"type": ["laundry"], "brand": null, "confidence": "high", "reason": "laundromat category"}}
+{"id": "washme-04", "name": "Wash.ME - Auchan Minipreço", "category": "laundromat", "country": "PT", "asked": "49081cd53ed6ed82", "proposal": {"type": ["laundry", "supermarket"], "brand": "Auchan", "confidence": "high", "reason": "laundromat and Auchan"}}
+{"id": "washme-05", "name": "Wash.ME - Palhaça Minipreço", "category": "laundromat", "country": "PT", "asked": "af837ab86cc2903c", "proposal": {"type": ["laundry", "supermarket"], "brand": null, "confidence": "medium", "reason": "Minipreço unclear"}}
+{"id": "other-rebrands-01", "name": "TMN", "category": "mobile_phone_store", "country": "PT", "asked": "d44a8ed6023da5da", "proposal": {"type": ["phone_repair"], "brand": "TMN", "confidence": "high", "reason": "mobile phone store"}}
+{"id": "other-rebrands-02", "name": "MediaMarkt", "category": "electronics", "country": "PT", "asked": "09f34389dd61f438", "proposal": null}
+{"id": "other-rebrands-03", "name": "Media Markt", "category": "electronics", "country": "PT", "asked": "f6046a8d2141fc39", "proposal": null}
+{"id": "other-rebrands-04", "name": "MediaMarkt Portugal", "category": "electronics", "country": "PT", "asked": "c9f959a41344ab56", "proposal": null}
+{"id": "other-rebrands-05", "name": "BES", "category": "bank_credit_union", "country": "PT", "asked": "84aa79b4f57a9f64", "proposal": {"type": ["bank"], "brand": "BES", "confidence": "high", "reason": "bank category"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -262.52, "places": 10}
+{"id": "other-rebrands-06", "name": "Banco BES", "category": "bank_credit_union", "country": "PT", "asked": "cc58f96925087513", "proposal": {"type": ["bank"], "brand": "BES", "confidence": "high", "reason": "Known bank name"}}
+{"id": "other-rebrands-07", "name": "Banco Espírito Santo", "category": "bank_credit_union", "country": "PT", "asked": "e15e0c1f8a2e9b78", "proposal": {"type": ["bank"], "brand": "Banco Espírito Santo", "confidence": "high", "reason": "Full bank name"}}
+{"id": "other-rebrands-08", "name": "Banif", "category": "bank_credit_union", "country": "PT", "asked": "a9fbf1da9e5ca0b3", "proposal": {"type": ["bank"], "brand": "Banif", "confidence": "high", "reason": "Known bank name"}}
+{"id": "other-rebrands-09", "name": "Banco Banif", "category": "bank_credit_union", "country": "PT", "asked": "aef17103db487b27", "proposal": {"type": ["bank"], "brand": "Banif", "confidence": "high", "reason": "Known bank name"}}
+{"id": "other-rebrands-10", "name": "Barclays", "category": "bank_credit_union", "country": "PT", "asked": "7ce4d7f07624bc4d", "proposal": {"type": ["bank"], "brand": "Barclays", "confidence": "high", "reason": "Known bank name"}}
+{"id": "other-rebrands-11", "name": "Finibanco", "category": "bank_credit_union", "country": "PT", "asked": "39279ee5693275b7", "proposal": {"type": ["bank"], "brand": "Finibanco", "confidence": "high", "reason": "Known bank name"}}
+{"id": "other-rebrands-12", "name": "Banco Finibanco", "category": "bank_credit_union", "country": "PT", "asked": "e69f79720bee26a5", "proposal": {"type": ["bank"], "brand": "Finibanco", "confidence": "high", "reason": "Known bank name"}}
+{"id": "other-rebrands-13", "name": "NovaGalicia", "category": "bank_credit_union", "country": "PT", "asked": "4f47c176bdcd14cc", "proposal": {"type": ["bank"], "brand": "Novo Banco", "confidence": "high", "reason": "Known bank name"}}
+{"id": "other-rebrands-14", "name": "BPN", "category": "bank_credit_union", "country": "PT", "asked": "16aa0707bbae3d7c", "proposal": {"type": ["bank"], "brand": "BPN", "confidence": "high", "reason": "Known bank name"}}
+{"id": "other-rebrands-15", "name": "Banco BPN", "category": "bank_credit_union", "country": "PT", "asked": "9676134d76d8f982", "proposal": {"type": ["bank"], "brand": "BPN", "confidence": "high", "reason": "Known bank name"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 364.77}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 363.16}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 363.12}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 363.72}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -260.05, "places": 10}
+{"id": "other-rebrands-16", "name": "Banco Português de Negócios", "category": "bank_credit_union", "country": "PT", "asked": "73f2587f14a0d254", "proposal": {"type": ["bank"], "brand": "Banco Português de Negócios", "confidence": "high", "reason": "Name matches"}}
+{"id": "other-rebrands-17", "name": "EuroBic", "category": "bank_credit_union", "country": "PT", "asked": "5ba18b29c0887835", "proposal": {"type": ["bank"], "brand": "EuroBic", "confidence": "high", "reason": "Name matches"}}
+{"id": "other-rebrands-18", "name": "Euro Bic", "category": "bank_credit_union", "country": "PT", "asked": "68b9897289dc8197", "proposal": {"type": ["bank"], "brand": "EuroBic", "confidence": "high", "reason": "Name matches"}}
+{"id": "other-rebrands-19", "name": "EuroBic Gabinete de Empresas Aveiro", "category": "bank_credit_union", "country": "PT", "asked": "41d646f2d6561a08", "proposal": {"type": ["bank"], "brand": "EuroBic", "confidence": "high", "reason": "Name matches"}}
+{"id": "other-rebrands-20", "name": "Banco BIC", "category": "bank_credit_union", "country": "PT", "asked": "fb7b9214b261fdb6", "proposal": {"type": ["bank"], "brand": "Banco BIC", "confidence": "high", "reason": "Name matches"}}
+{"id": "other-rebrands-21", "name": "BIC", "category": "bank_credit_union", "country": "PT", "asked": "30c6e4595560eebd", "proposal": {"type": ["bank"], "brand": "Banco BIC", "confidence": "high", "reason": "Name matches"}}
+{"id": "other-rebrands-22", "name": "SabadellAtlántico", "category": "bank_credit_union", "country": "PT", "asked": "e73fa74b67f31da0", "proposal": {"type": ["bank"], "brand": "SabadellAtlántico", "confidence": "high", "reason": "Name matches"}}
+{"id": "other-rebrands-23", "name": "Pão de Açúcar", "category": "supermarket", "country": "PT", "asked": "04a9a7e98b6a07f8", "proposal": {"type": ["supermarket"], "brand": "Pão de Açúcar", "confidence": "high", "reason": "Name matches"}}
+{"id": "other-rebrands-24", "name": "Pão de Açúcar de Eiras", "category": "supermarket", "country": "PT", "asked": "35fa21600cd0050c", "proposal": {"type": ["supermarket"], "brand": "Pão de Açúcar", "confidence": "high", "reason": "Name matches"}}
+{"id": "other-rebrands-25", "name": "Feira Nova", "category": "supermarket", "country": "PT", "asked": "f2d88688b17ca97b", "proposal": {"type": ["supermarket"], "brand": "Feira Nova", "confidence": "high", "reason": "Name matches"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -263.92, "places": 10}
+{"id": "eight-names-01", "name": "Nespresso", "category": "cafe", "country": "PT", "asked": "5119c0110d6b9e00", "proposal": {"type": ["cafe"], "brand": "Nespresso", "confidence": "high", "reason": "Nespresso cafe"}}
+{"id": "eight-names-02", "name": "Nespresso", "category": "supermarket", "country": "PT", "asked": "7ee4b4d008de3b08", "proposal": {"type": ["store:coffee_supplies"], "brand": "Nespresso", "confidence": "high", "reason": "Nespresso machines"}}
+{"id": "eight-names-03", "name": "Santini", "category": "butcher_shop", "country": "PT", "asked": "5d8c55db2f630b2d", "proposal": {"type": ["butcher"], "brand": null, "confidence": "high", "reason": "Butcher shop"}}
+{"id": "eight-names-04", "name": "Wiñk", "category": "spa", "country": "PT", "asked": "decf0dcb151a564c", "proposal": {"type": ["spa"], "brand": null, "confidence": "high", "reason": "Spa services"}}
+{"id": "eight-names-05", "name": "Pluricosmética", "category": "spa", "country": "PT", "asked": "884c837d0f09396b", "proposal": {"type": ["spa"], "brand": null, "confidence": "high", "reason": "Spa services"}}
+{"id": "eight-names-06", "name": "Casa da Sorte", "category": "restaurant", "country": "PT", "asked": "7d071112afa83a4f", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Restaurant services"}}
+{"id": "eight-names-07", "name": "Laranjinha", "category": "restaurant", "country": "PT", "asked": "cf93311f718bd9b4", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Restaurant services"}}
+{"id": "eight-names-08", "name": "Maria Croissant", "category": "cafe", "country": "PT", "asked": "6b2b53cdcbab839f", "proposal": {"type": ["cafe"], "brand": null, "confidence": "high", "reason": "Cafe services"}}
+{"id": "eight-names-09", "name": "Maria Croissant", "category": "bakery", "country": "PT", "asked": "29cde3094a576a3b", "proposal": {"type": ["bakery"], "brand": null, "confidence": "high", "reason": "Bakery services"}}
+{"id": "eight-names-10", "name": "Padaria do Bairro", "category": "bakery", "country": "PT", "asked": "0cadbbf726966ba9", "proposal": {"type": ["bakery"], "brand": null, "confidence": "high", "reason": "Bakery services"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -257.39, "places": 10}
+{"id": "type-sets-01", "name": "MEO", "category": "mobile_phone_store", "country": "PT", "asked": "712e0a3c5601c8f6", "proposal": {"type": ["phone_repair"], "brand": "MEO", "confidence": "high", "reason": "Mobile phone store"}}
+{"id": "type-sets-02", "name": "NOS", "category": "mobile_phone_store", "country": "PT", "asked": "23c61618ac83a529", "proposal": {"type": ["phone_repair"], "brand": "NOS", "confidence": "high", "reason": "Mobile phone store"}}
+{"id": "type-sets-03", "name": "Vodafone", "category": "mobile_phone_store", "country": "PT", "asked": "b477f2663e1da006", "proposal": {"type": ["phone_repair"], "brand": "Vodafone", "confidence": "high", "reason": "Mobile phone store"}}
+{"id": "type-sets-04", "name": "L'Oréal Professionnel", "category": "spa", "country": "PT", "asked": "abd8b83dfc7df6b9", "proposal": {"type": ["beauty_salon", "hairdresser"], "brand": "L'Oréal Professionnel", "confidence": "high", "reason": "Spa and hair products"}}
+{"id": "type-sets-05", "name": "Redken", "category": "spa", "country": "PT", "asked": "c6dde82574dec0e5", "proposal": {"type": ["beauty_salon", "hairdresser"], "brand": "Redken", "confidence": "high", "reason": "Spa and hair products"}}
+{"id": "type-sets-06", "name": "Redken", "category": "bar", "country": "PT", "asked": "f8f2ed3eebf539e7", "proposal": {"type": ["bar"], "brand": null, "confidence": "low", "reason": "Category mismatch"}}
+{"id": "type-sets-07", "name": "Celeiro", "category": "supermarket", "country": "PT", "asked": "728b1c097682155a", "proposal": {"type": ["supermarket"], "brand": "Celeiro", "confidence": "high", "reason": "Supermarket category"}}
+{"id": "type-sets-08", "name": "Grab & Go", "category": "restaurant", "country": "PT", "asked": "5e2228d8bef936e8", "proposal": {"type": ["restaurant"], "brand": "Grab & Go", "confidence": "high", "reason": "Restaurant category"}}
+{"id": "type-sets-09", "name": "Grab and Go", "category": "cafe", "country": "PT", "asked": "4bdb64dafb9cbc38", "proposal": {"type": ["cafe"], "brand": "Grab and Go", "confidence": "high", "reason": "Cafe category"}}
+{"id": "type-sets-10", "name": "Action", "category": "supermarket", "country": "PT", "asked": "cf99ab4d0106cc56", "proposal": {"type": ["supermarket"], "brand": "Action", "confidence": "high", "reason": "Supermarket category"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -263.48, "places": 10}
+{"id": "type-sets-11", "name": "Loja CTT", "category": "post_office", "country": "PT", "asked": "998ef8581486d8e0", "proposal": {"type": ["post"], "brand": "CTT", "confidence": "high", "reason": "CTT is postal"}}
+{"id": "type-sets-12", "name": "Ponto CTT", "category": "post_office", "country": "PT", "asked": "a1187b454862af77", "proposal": {"type": ["post"], "brand": "CTT", "confidence": "high", "reason": "CTT is postal"}}
+{"id": "type-sets-13", "name": "Loja CTT", "category": "bank_credit_union", "country": "PT", "asked": "42cbba8a4997b931", "proposal": {"type": ["post"], "brand": "CTT", "confidence": "high", "reason": "CTT is postal"}}
+{"id": "type-sets-14", "name": "Worten", "category": "electronics", "country": "PT", "asked": "7ce3afb6438f394f", "proposal": {"type": ["store:electronics"], "brand": "Worten", "confidence": "high", "reason": "Electronics store"}}
+{"id": "type-sets-15", "name": "iServices", "category": "mobile_phone_store", "country": "PT", "asked": "a16c4c797acaccbb", "proposal": {"type": ["store:phone"], "brand": null, "confidence": "high", "reason": "Mobile phone store"}}
+{"id": "type-sets-16", "name": "Chip7", "category": "computer_store", "country": "PT", "asked": "e20faa09c90b08d5", "proposal": {"type": ["store:electronics"], "brand": null, "confidence": "high", "reason": "Computer store"}}
+{"id": "type-sets-17", "name": "iStore", "category": "computer_store", "country": "PT", "asked": "7b56e5b77a612235", "proposal": {"type": ["store:electronics"], "brand": "Apple", "confidence": "high", "reason": "iStore is Apple"}}
+{"id": "type-sets-18", "name": "Jeronymo", "category": "restaurant", "country": "PT", "asked": "e89db9cefc18b24a", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Restaurant category"}}
+{"id": "type-sets-19", "name": "Cacifo Locky", "category": "bank_credit_union", "country": "PT", "asked": "6d21165d7414c768", "proposal": {"type": ["skip"], "brand": null, "confidence": "low", "reason": "Unknown service"}}
+{"id": "type-sets-20", "name": "Western Union", "category": "bank_credit_union", "country": "PT", "asked": "411f50d9a504b70e", "proposal": {"type": ["money_transfer"], "brand": "Western Union", "confidence": "high", "reason": "Money transfer service"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 363.23}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 365.09}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 365.76}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 366.17}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -259.85, "places": 10}
+{"id": "type-sets-21", "name": "Powerdot", "category": "restaurant", "country": "PT", "asked": "15c0d50d6980d8cf", "proposal": {"type": ["restaurant"], "brand": "Powerdot", "confidence": "medium", "reason": "Category says restaurant"}}
+{"id": "type-sets-22", "name": "Coviran", "category": "hardware_store", "country": "PT", "asked": "4ced9373c2d26b4a", "proposal": null}
+{"id": "type-sets-23", "name": "Opticalia", "category": "butcher_shop", "country": "PT", "asked": "9489e30a187d36c0", "proposal": null}
+{"id": "type-sets-24", "name": "5àsec", "category": "hardware_store", "country": "PT", "asked": "f094f9404835a0f2", "proposal": {"type": ["laundry"], "brand": "5àsec", "confidence": "high", "reason": "Known laundry chain"}}
+{"id": "type-sets-25", "name": "Fidelidade", "category": "bank_credit_union", "country": "PT", "asked": "d1cb05cbc7e5822a", "proposal": null}
+{"id": "type-sets-26", "name": "Tous", "category": "lottery_ticket", "country": "PT", "asked": "badcd77441a050ed", "proposal": null}
+{"id": "type-sets-27", "name": "Subway", "category": "bar", "country": "PT", "asked": "81fcc580f69d3f23", "proposal": {"type": ["restaurant"], "brand": "Subway", "confidence": "high", "reason": "Known restaurant chain"}}
+{"id": "type-sets-28", "name": "Avis", "category": "restaurant", "country": "PT", "asked": "9c00c4a7f6133bcb", "proposal": {"type": ["car_rental"], "brand": "Avis", "confidence": "high", "reason": "Known car rental chain"}}
+{"id": "type-sets-29", "name": "Meu Super", "category": "hardware_store", "country": "PT", "asked": "06487be80e12b9e4", "proposal": {"type": ["supermarket"], "brand": "Meu Super", "confidence": "medium", "reason": "Name suggests supermarket"}}
+{"id": "type-sets-30", "name": "Pizzaria Luzzo", "category": "bar", "country": "PT", "asked": "fb173288e4aaaeef", "proposal": {"type": ["restaurant"], "brand": "Pizzaria Luzzo", "confidence": "high", "reason": "Name suggests restaurant"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -250.96, "places": 10}
+{"id": "type-sets-31", "name": "Minipreço", "category": "seafood_market", "country": "PT", "asked": "fdf7a5e24739de6d", "proposal": {"type": ["supermarket"], "brand": "Minipreço", "confidence": "high", "reason": "Minipreço is supermarket"}}
+{"id": "type-sets-32", "name": "MEO Suil Park", "category": "park", "country": "PT", "asked": "5cca126282705514", "proposal": {"type": ["park"], "brand": null, "confidence": "high", "reason": "Category is park"}}
+{"id": "acp-01", "name": "ACP", "category": "auto_parts_and_supply_store", "country": "PT", "asked": "1530c551e4a125c3", "proposal": {"type": ["store:auto_parts_and_supply"], "brand": "ACP", "confidence": "high", "reason": "Category matches name"}}
+{"id": "acp-02", "name": "Automóvel Club de Portugal", "category": "auto_parts_and_supply_store", "country": "PT", "asked": "e6d9b36f4fb479ce", "proposal": {"type": ["store:auto_parts_and_supply"], "brand": "ACP", "confidence": "high", "reason": "Category matches name"}}
+{"id": "fnac-music-01", "name": "Fnac", "category": "bookstore", "country": "PT", "asked": "5e956bf6224fe910", "proposal": {"type": ["store:books", "store:music_and_dvd", "store:electronics"], "brand": "Fnac", "confidence": "high", "reason": "Fnac sells multiple products"}}
+{"id": "host-name-01", "name": "Cafetaria LIDL Sesimbra", "category": "shopping", "country": "PT", "asked": "966e08587b9bb586", "proposal": {"type": ["cafe", "supermarket"], "brand": "LIDL", "confidence": "medium", "reason": "LIDL is supermarket chain"}}
+{"id": "host-name-02", "name": "Papelaria/Tabacaria Intermarché De Palmela", "category": "shopping", "country": "PT", "asked": "9181eb646362b7e8", "proposal": {"type": ["store:cards_and_stationery", "store:tobacco"], "brand": "Intermarché", "confidence": "medium", "reason": "Intermarché has multiple shops"}}
+{"id": "host-name-03", "name": "Papelaria Intermarché Alfena", "category": "shopping", "country": "PT", "asked": "a3ab1bcdff981906", "proposal": {"type": ["store:cards_and_stationery"], "brand": "Intermarché", "confidence": "medium", "reason": "Intermarché has multiple shops"}}
+{"id": "host-name-04", "name": "Snack Bar O Celeiro", "category": "shopping", "country": "PT", "asked": "f411bf7973418a43", "proposal": {"type": ["bar"], "brand": null, "confidence": "high", "reason": "Snack Bar in name"}}
+{"id": "host-name-05", "name": "Restaurante \"O Celeiro\" / Loja da Ana", "category": "shopping", "country": "PT", "asked": "181d66f2cf55fd3c", "proposal": null}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -262.35, "places": 10}
+{"id": "host-name-06", "name": "Cafetaria \"Tempo Caffé - Supermercado Auchan\"", "category": "shopping", "country": "PT", "asked": "3f47f2cdcc54739e", "proposal": {"type": ["cafe", "supermarket"], "brand": "Auchan", "confidence": "high", "reason": "Name includes cafe and supermarket"}}
+{"id": "host-name-07", "name": "Atlântico pizzaria S. FÉLIX", "category": "shopping", "country": "PT", "asked": "625693a88b3c3641", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Pizzaria in name"}}
+{"id": "real-branch-01", "name": "Loja MEO Braga", "category": "shopping", "country": "PT", "asked": "e612cba725512cbb", "proposal": {"type": ["store:phone"], "brand": "MEO", "confidence": "high", "reason": "Phone store in name"}}
+{"id": "real-branch-02", "name": "Ópticas MultiOpticas Faro", "category": "shopping", "country": "PT", "asked": "324e2b16205d940e", "proposal": null}
+{"id": "real-branch-03", "name": "The Phone House", "category": "shopping", "country": "PT", "asked": "48a1a69aa443d0ef", "proposal": {"type": ["store:phone"], "brand": "The Phone House", "confidence": "high", "reason": "Phone store in name"}}
+{"id": "estate-seller-01", "name": "Agente imobiliária Laura sousa", "category": "beauty_salon", "country": "PT", "asked": "7c5a8ea0c6b26077", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Agent in name"}}
+{"id": "estate-seller-02", "name": "Alexandra Campos Re/max", "category": "hardware_store", "country": "PT", "asked": "11d2ad7a05bf8bfc", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Agent in name"}}
+{"id": "estate-seller-03", "name": "Arlete Fraga Remax Praia", "category": "beach", "country": "PT", "asked": "78f2a4e6f7e33b30", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Agent in name"}}
+{"id": "estate-seller-04", "name": "Cathy & David Consultores Imobiliários", "category": "restaurant", "country": "PT", "asked": "a7b51c43a097d8f0", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Agent in name"}}
+{"id": "estate-seller-05", "name": "Claudia Faria - Licensed Real Estate Agent", "category": "music_venue", "country": "PT", "asked": "ebee106d9ecf98c3", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Agent in name"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -263.55, "places": 10}
+{"id": "estate-seller-06", "name": "Consultor Imobiliário KW", "category": "restaurant", "country": "PT", "asked": "c9b0ff086f006cb9", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent"}}
+{"id": "estate-seller-07", "name": "Consultora Imobiliária", "category": "restaurant", "country": "PT", "asked": "95c5d3c7ef73e9af", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent"}}
+{"id": "estate-seller-08", "name": "Cristina Braga - Remax Lounge Alcochete", "category": "bar", "country": "PT", "asked": "fe32f58c86e9a38a", "proposal": {"type": ["real_estate_agency"], "brand": "Remax", "confidence": "high", "reason": "Remax lounge"}}
+{"id": "estate-seller-09", "name": "Ildze Kretaine - Lisbon Real Estate", "category": "hardware_store", "country": "PT", "asked": "c0d1594342d0f6e8", "proposal": {"type": ["real_estate_agency"], "brand": null, "confidence": "high", "reason": "Real estate agent"}}
+{"id": "estate-seller-10", "name": "Imobiliário sem filtros", "category": "hardware_store", "country": "PT", "asked": "669347375fd2c987", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate blog"}}
+{"id": "estate-seller-11", "name": "Isabel Benedito RE/MAX Grupo Praia", "category": "beach", "country": "PT", "asked": "c3a983238b5fac99", "proposal": {"type": ["real_estate_agency"], "brand": "Remax", "confidence": "high", "reason": "Remax group"}}
+{"id": "estate-seller-12", "name": "Johnny Real Estate", "category": "hardware_store", "country": "PT", "asked": "ec026c1b29c53a73", "proposal": {"type": ["real_estate_agency"], "brand": null, "confidence": "high", "reason": "Real estate agent"}}
+{"id": "estate-seller-13", "name": "José Gravito - Consultor Imobiliario", "category": "restaurant", "country": "PT", "asked": "e0f9fd347019f8ee", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent"}}
+{"id": "estate-seller-14", "name": "João Domingues - Consultor Imobiliário", "category": "hardware_store", "country": "PT", "asked": "cd95f005554d459b", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent"}}
+{"id": "estate-seller-15", "name": "Lucian Chiscop - Remax Vantagem", "category": "ice_cream_shop", "country": "PT", "asked": "1079a26d04aa21f9", "proposal": {"type": ["real_estate_agency"], "brand": "Remax", "confidence": "high", "reason": "Remax vantagem"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 366.45}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 366.64}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 366.36}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 366.45}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -259.38, "places": 10}
+{"id": "estate-seller-16", "name": "Miguel Almeida - Imobiliário", "category": "bar", "country": "PT", "asked": "270d1937b9e223e2", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Imobiliário"}}
+{"id": "estate-seller-17", "name": "Miguel Vieira - Consultor Imobiliário", "category": "cafe", "country": "PT", "asked": "0652c5a5dad217d3", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Consultor Imobiliário"}}
+{"id": "estate-seller-18", "name": "Mónica Costa - Remax Family", "category": "hardware_store", "country": "PT", "asked": "414187645b3bc0c3", "proposal": {"type": ["real_estate_agency"], "brand": "Remax", "confidence": "high", "reason": "Remax Family"}}
+{"id": "estate-seller-19", "name": "Noel Estudante - Equipa Noel Estudante Remax", "category": "hardware_store", "country": "PT", "asked": "1d786aac1e4ec29a", "proposal": {"type": ["real_estate_agency"], "brand": "Remax", "confidence": "high", "reason": "Remax agent"}}
+{"id": "estate-seller-20", "name": "Pedro Espada Consultor Imobiliário RE/MAX SIGA", "category": "supermarket", "country": "PT", "asked": "c441257e558e74fb", "proposal": {"type": ["real_estate_agency"], "brand": "Remax", "confidence": "high", "reason": "RE/MAX SIGA"}}
+{"id": "estate-seller-21", "name": "Romba Real Estate", "category": "beauty_salon", "country": "PT", "asked": "22ba2ad4a095f1cb", "proposal": {"type": ["real_estate_agency"], "brand": null, "confidence": "high", "reason": "Real Estate"}}
+{"id": "estate-seller-22", "name": "Sónia Marreiros - Consultora Imobiliária RE/MAX", "category": "bakery", "country": "PT", "asked": "c3232bc65e6525ce", "proposal": {"type": ["real_estate_agency"], "brand": "Remax", "confidence": "high", "reason": "RE/MAX"}}
+{"id": "van-desk-01", "name": "Alfragide - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "301004117f3955a9", "proposal": null}
+{"id": "van-desk-02", "name": "Alverca - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "45b4b80dd05a0f95", "proposal": null}
+{"id": "van-desk-03", "name": "Amadora - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "a2b0cd397cb6cecd", "proposal": null}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -256.96, "places": 10}
+{"id": "van-desk-04", "name": "Barcelos, Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "e8157eed40611a78", "proposal": null}
+{"id": "van-desk-05", "name": "Barreiro - ALLMAT - Coina", "category": "car_rental_agency", "country": "PT", "asked": "bb8f1aadfad6e4b6", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "Unknown ALLMAT"}}
+{"id": "van-desk-06", "name": "Barreiro - Leroy Merlin Barreiro", "category": "car_rental_agency", "country": "PT", "asked": "6090909b61cc2080", "proposal": null}
+{"id": "van-desk-07", "name": "Braga - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "98dec3778aacabd8", "proposal": null}
+{"id": "van-desk-08", "name": "Caldas da Rainha, AKI", "category": "car_rental_agency", "country": "PT", "asked": "9d882fe169fd9b94", "proposal": null}
+{"id": "van-desk-09", "name": "Cascais, Alcabideche - Leroy Merlin Cascais", "category": "car_rental_agency", "country": "PT", "asked": "c1eb02d239d3ee2c", "proposal": null}
+{"id": "van-desk-10", "name": "Coimbra - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "46e328d41db7bcdd", "proposal": null}
+{"id": "van-desk-11", "name": "Evora, Quinta do Alcaide - Leroy Merlin Evora", "category": "car_rental_agency", "country": "PT", "asked": "27fb0bfb2a46dbbe", "proposal": null}
+{"id": "van-desk-12", "name": "Figueira da Foz, AKI", "category": "car_rental_agency", "country": "PT", "asked": "1d893aecc2bf4323", "proposal": null}
+{"id": "van-desk-13", "name": "Gondomar - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "9b7fd6d0a074783d", "proposal": null}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -252.14, "places": 10}
+{"id": "van-desk-14", "name": "Guarda, Viceg - Leroy Merlin Guarda", "category": "car_rental_agency", "country": "PT", "asked": "dca8bf8b578745a8", "proposal": {"type": ["store:home"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin home store"}}
+{"id": "van-desk-15", "name": "Guimaraes - Intermarche de Urgeses", "category": "car_rental_agency", "country": "PT", "asked": "d5820842384fd806", "proposal": {"type": ["supermarket"], "brand": "Intermarche", "confidence": "high", "reason": "Intermarche supermarket"}}
+{"id": "van-desk-16", "name": "Guimaraes - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "1c7b8475b116a462", "proposal": {"type": ["store:home"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin home store"}}
+{"id": "van-desk-17", "name": "Lisbon, Leroy Merlin Alta de Lisboa", "category": "car_rental_agency", "country": "PT", "asked": "547f515df464b6cb", "proposal": {"type": ["store:home"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin home store"}}
+{"id": "van-desk-18", "name": "Lisbon, Leroy Merlin Telheiras", "category": "car_rental_agency", "country": "PT", "asked": "b27e8ec26b141021", "proposal": {"type": ["store:home"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin home store"}}
+{"id": "van-desk-19", "name": "Loule - Ikea", "category": "car_rental_agency", "country": "PT", "asked": "04cc50b674c2e95b", "proposal": {"type": ["store:furniture"], "brand": "Ikea", "confidence": "high", "reason": "Ikea furniture store"}}
+{"id": "van-desk-20", "name": "Loule - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "9fb736d4c38e84f6", "proposal": {"type": ["store:home"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin home store"}}
+{"id": "van-desk-21", "name": "Loures - Bricot Depot", "category": "car_rental_agency", "country": "PT", "asked": "d6b06c24e3142cfd", "proposal": {"type": ["store:home"], "brand": "Bricot Depot", "confidence": "high", "reason": "Bricot Depot home store"}}
+{"id": "van-desk-22", "name": "Loures - IKEA", "category": "car_rental_agency", "country": "PT", "asked": "14881234907f559c", "proposal": {"type": ["store:furniture"], "brand": "Ikea", "confidence": "high", "reason": "Ikea furniture store"}}
+{"id": "van-desk-23", "name": "Loures - Leroy Merlin Loures", "category": "car_rental_agency", "country": "PT", "asked": "d8cb844015c63f1e", "proposal": {"type": ["store:home"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin home store"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -253.93, "places": 10}
+{"id": "van-desk-24", "name": "Madeira, Funchal, AKI", "category": "car_rental_agency", "country": "PT", "asked": "4d18c9980cce13f4", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI car rental"}}
+{"id": "van-desk-25", "name": "Maia - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "ab862ac90131c973", "proposal": {"type": ["store:home"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin home store"}}
+{"id": "van-desk-26", "name": "Matosinhos, Leca Palmeira Sta Cruz do Bispo - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "78a89362ce277874", "proposal": {"type": ["store:home"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin home store"}}
+{"id": "van-desk-27", "name": "Oeiras,Casal do Brejo - Leroy Merlin Oeiras", "category": "car_rental_agency", "country": "PT", "asked": "df26056857af7b86", "proposal": {"type": ["store:home"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin home store"}}
+{"id": "van-desk-28", "name": "Oporto, AKI", "category": "car_rental_agency", "country": "PT", "asked": "bc06306592adb859", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI car rental"}}
+{"id": "van-desk-29", "name": "Penafiel, AKI", "category": "car_rental_agency", "country": "PT", "asked": "1fe07465fdf24c08", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI car rental"}}
+{"id": "van-desk-30", "name": "Portimao, AKI", "category": "car_rental_agency", "country": "PT", "asked": "0746e9253311db82", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI car rental"}}
+{"id": "van-desk-31", "name": "Rio de Mouro - Bricot Depot", "category": "car_rental_agency", "country": "PT", "asked": "6de3d932310f164c", "proposal": {"type": ["store:home"], "brand": "Bricot Depot", "confidence": "high", "reason": "Bricot Depot home store"}}
+{"id": "van-desk-32", "name": "Santarem Quinta das Cegonhas, Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "e2748e89bbf50c01", "proposal": {"type": ["store:home"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin home store"}}
+{"id": "van-desk-33", "name": "Setubal, AKI", "category": "car_rental_agency", "country": "PT", "asked": "967c420c248e1156", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI car rental"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 366.84}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 363.27}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 362.39}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 362.49}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -256.58, "places": 10}
+{"id": "van-desk-34", "name": "Sintra - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "296468d29f37fbfd", "proposal": null}
+{"id": "van-desk-35", "name": "Sintra, Sao Pedro de Penaferim - Leroy Merlin Sintra Construcao", "category": "car_rental_agency", "country": "PT", "asked": "c6e5f83290e8433e", "proposal": null}
+{"id": "van-desk-36", "name": "Torres Vedras - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "b01ec711a9d88db2", "proposal": null}
+{"id": "van-desk-37", "name": "Viana do Castelo, Darque - Leroy Merlin Viana do Castelo", "category": "car_rental_agency", "country": "PT", "asked": "4df04ebe58cada4c", "proposal": null}
+{"id": "van-desk-38", "name": "Vila Nova de Gaia - Bricot Depot Gaia", "category": "car_rental_agency", "country": "PT", "asked": "50523fdbc2fca4c6", "proposal": null}
+{"id": "van-desk-39", "name": "Vila Nova de Gaia - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "3fc47f9df4f09e95", "proposal": null}
+{"id": "van-desk-40", "name": "Viseu - Leroy Merlin Viseu", "category": "car_rental_agency", "country": "PT", "asked": "f2dd1a1d27504393", "proposal": null}
+{"id": "van-desk-real-01", "name": "AKI Rent a Car", "category": "car_rental_agency", "country": "PT", "asked": "cf4e9f1c12e45ded", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "Name matches car rental"}}
+{"id": "ev-charger-01", "name": "Powerdot", "category": "ev_charging_station", "country": "PT", "asked": "76af4a916eb2096f", "proposal": {"type": ["electric_vehicle_charging_station"], "brand": "Powerdot", "confidence": "high", "reason": "Category matches"}}
+{"id": "ubbo-units-01", "name": "1920 Barber Shop", "category": null, "country": null, "asked": "c7d6d68dc1ceddb6", "proposal": {"type": ["barber"], "brand": null, "confidence": "high", "reason": "Name matches barber"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -263.84, "places": 10}
+{"id": "ubbo-units-02", "name": "Barber Best Boss", "category": null, "country": null, "asked": "72b6868badce3f90", "proposal": {"type": ["barber"], "brand": null, "confidence": "high", "reason": "Name contains barber"}}
+{"id": "ubbo-units-03", "name": "Grace Hair", "category": null, "country": null, "asked": "2acd6e0569577821", "proposal": {"type": ["hairdresser"], "brand": null, "confidence": "high", "reason": "Name contains hair"}}
+{"id": "ubbo-units-04", "name": "Gold Suisse", "category": null, "country": null, "asked": "da792437951bf905", "proposal": null}
+{"id": "ubbo-units-05", "name": "MyForce", "category": null, "country": null, "asked": "55d614f08053315d", "proposal": {"type": ["gym"], "brand": null, "confidence": "medium", "reason": "Force in name"}}
+{"id": "unit-rulings-01", "name": "JOSE LUIS Joyerías", "category": null, "country": null, "asked": "514f8126882b59f5", "proposal": null}
+{"id": "unit-rulings-02", "name": "Balthazar por Confeitaria Nacional", "category": null, "country": null, "asked": "f45e4573ae34bce6", "proposal": {"type": ["bakery"], "brand": null, "confidence": "high", "reason": "Confeitaria in name"}}
+{"id": "unit-rulings-03", "name": "Delta Coffee House Experience", "category": null, "country": null, "asked": "97c639d76c94a8ef", "proposal": {"type": ["cafe"], "brand": null, "confidence": "high", "reason": "Coffee in name"}}
+{"id": "unit-rulings-04", "name": "Joana Reymão Nogueira doçarias", "category": null, "country": null, "asked": "f85a4b64f390407b", "proposal": {"type": ["bakery"], "brand": null, "confidence": "high", "reason": "Doçarias in name"}}
+{"id": "unit-rulings-05", "name": "O Lisboeta", "category": null, "country": null, "asked": "02d394aaac40a13f", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Name sounds like restaurant"}}
+{"id": "unit-rulings-06", "name": "U Chá", "category": null, "country": null, "asked": "0ebf31d22daf9dfb", "proposal": {"type": ["cafe"], "brand": null, "confidence": "high", "reason": "Chá in name"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -261.93, "places": 10}
+{"id": "unit-rulings-07", "name": "Morena Rosa", "category": null, "country": null, "asked": "880c22ed8cbb6812", "proposal": {"type": ["beauty_salon"], "brand": null, "confidence": "low", "reason": "Name sounds beauty"}}
+{"id": "unit-rulings-08", "name": "BAEBE", "category": null, "country": null, "asked": "0d1f35bf58ffad1f", "proposal": null}
+{"id": "unit-rulings-09", "name": "Le Laboratoire", "category": null, "country": null, "asked": "3278a72c753262de", "proposal": {"type": ["beauty_salon"], "brand": null, "confidence": "medium", "reason": "Lab for beauty"}}
+{"id": "unit-rulings-10", "name": "M.A.C", "category": null, "country": null, "asked": "1f753d15e11f8140", "proposal": null}
+{"id": "unit-rulings-11", "name": "Nails4’Us", "category": null, "country": null, "asked": "ace0737e9a679db5", "proposal": {"type": ["nail_salon"], "brand": null, "confidence": "high", "reason": "Name has nails"}}
+{"id": "unit-rulings-12", "name": "Monster Cookies – Quiosque", "category": null, "country": null, "asked": "e49fb32eb03d2476", "proposal": {"type": ["bakery", "cafe"], "brand": null, "confidence": "medium", "reason": "Cookies and quiosque"}}
+{"id": "unit-rulings-13", "name": "BACHIYO", "category": null, "country": null, "asked": "d6648017807f33df", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No clue"}}
+{"id": "unit-rulings-14", "name": "Arara", "category": null, "country": null, "asked": "a8b8297430901cc7", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No clue"}}
+{"id": "unit-rulings-15", "name": "Oakberry Truck", "category": null, "country": null, "asked": "aad27922c30c8102", "proposal": {"type": ["restaurant", "cafe"], "brand": null, "confidence": "medium", "reason": "Food truck"}}
+{"id": "unit-rulings-16", "name": "Big Foot", "category": null, "country": null, "asked": "b7ea1d245d1591a3", "proposal": {"type": ["restaurant", "cafe"], "brand": null, "confidence": "medium", "reason": "Sounds like food"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -263.54, "places": 10}
+{"id": "unit-rulings-17", "name": "Cantê", "category": null, "country": null, "asked": "2ffe5d97e9aa23fa", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "unit-rulings-18", "name": "Favorite People", "category": null, "country": null, "asked": "0f43281d674df7de", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "unit-rulings-19", "name": "Happy Faces", "category": null, "country": null, "asked": "3cd663cb25eae69e", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "unit-rulings-20", "name": "Presse Linha", "category": null, "country": null, "asked": "595ea9811e6358c0", "proposal": null}
+{"id": "unit-rulings-21", "name": "Presse Linha", "category": null, "country": null, "asked": "595ea9811e6358c0", "proposal": null}
+{"id": "unit-rulings-22", "name": "MCS Men", "category": null, "country": null, "asked": "0dc2e187304328cd", "proposal": {"type": ["store:clothing"], "brand": null, "confidence": "medium", "reason": "Men's clothing"}}
+{"id": "unit-rulings-23", "name": "Merrell CAT", "category": null, "country": null, "asked": "70823eb32e412838", "proposal": {"type": ["store:clothing"], "brand": null, "confidence": "medium", "reason": "CAT is clothing"}}
+{"id": "unit-rulings-24", "name": "Mobile Fix", "category": null, "country": null, "asked": "3515933302402553", "proposal": {"type": ["phone_repair"], "brand": null, "confidence": "high", "reason": "Fix in name"}}
+{"id": "unit-rulings-25", "name": "Tip Top Tailor", "category": null, "country": null, "asked": "279a8c47f56f1df6", "proposal": {"type": ["clothing_repair"], "brand": null, "confidence": "high", "reason": "Tailor in name"}}
+{"id": "unit-rulings-26", "name": "Bubbles Company", "category": null, "country": null, "asked": "82fa642919041700", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 362.92}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 363.13}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 362.65}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 362.79}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -263.06, "places": 10}
+{"id": "unit-rulings-27", "name": "Elements 75'80", "category": null, "country": null, "asked": "fabb03f00bcb6dff", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "Unknown name"}}
+{"id": "unit-rulings-28", "name": "Espiral Relojoaria", "category": null, "country": null, "asked": "8ad24d5f4ba6ebec", "proposal": null}
+{"id": "unit-rulings-29", "name": "GreenKiss", "category": null, "country": null, "asked": "22151a58ec534c7f", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "Unknown name"}}
+{"id": "unit-rulings-30", "name": "Lola Casademunt", "category": null, "country": null, "asked": "d55bb0b87f08d379", "proposal": null}
+{"id": "unit-rulings-31", "name": "Migacho", "category": null, "country": null, "asked": "01420eb19b4ea237", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "Unknown name"}}
+{"id": "unit-rulings-32", "name": "AWA Massage", "category": null, "country": null, "asked": "ac8245013df90660", "proposal": {"type": ["spa"], "brand": null, "confidence": "high", "reason": "Massage service"}}
+{"id": "unit-rulings-33", "name": "Ortopedia.pt", "category": null, "country": null, "asked": "f69f1d646d3a8e06", "proposal": null}
+{"id": "unit-rulings-34", "name": "Security Center", "category": null, "country": null, "asked": "116e5929ba24f6d7", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "Unknown purpose"}}
+{"id": "unit-rulings-35", "name": "Simple & Fast – Oficina Auto", "category": null, "country": null, "asked": "d78034a61e8c39b7", "proposal": {"type": ["car_repair"], "brand": null, "confidence": "high", "reason": "Oficina Auto means car repair"}}
+{"id": "unit-rulings-36", "name": "Simple Eco Wash", "category": null, "country": null, "asked": "e03cec9ee7c9dfd9", "proposal": {"type": ["car_wash"], "brand": null, "confidence": "high", "reason": "Eco Wash means car wash"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -259.36, "places": 10}
+{"id": "unit-rulings-37", "name": "IQOS Store", "category": null, "country": null, "asked": "75b64b70494346cf", "proposal": {"type": ["store:tobacco"], "brand": "IQOS", "confidence": "high", "reason": "IQOS is tobacco"}}
+{"id": "norteshopping-01", "name": "ACASCATA", "category": null, "country": null, "asked": "cc74ed08b90b457b", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "norteshopping-02", "name": "AMORINO – GELATO AL NATURALE", "category": null, "country": null, "asked": "94001a0e6d59f0c0", "proposal": {"type": ["ice_cream"], "brand": null, "confidence": "high", "reason": "Gelato shop"}}
+{"id": "norteshopping-03", "name": "ARCÁDIA – NESCAFÉ", "category": null, "country": null, "asked": "6ba4fa070468e459", "proposal": {"type": ["cafe"], "brand": "Nescafe", "confidence": "high", "reason": "Nescafe cafe"}}
+{"id": "norteshopping-04", "name": "Arcádia – Roastelier by Nescafé", "category": null, "country": null, "asked": "a4d48bf460e6cd33", "proposal": {"type": ["cafe"], "brand": "Nescafe", "confidence": "high", "reason": "Nescafe cafe"}}
+{"id": "norteshopping-05", "name": "B STRONG KIDS", "category": null, "country": null, "asked": "f9b889bab74e59d2", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "norteshopping-06", "name": "CAFÉ JERONYMO", "category": null, "country": null, "asked": "0b55be6ce013aa52", "proposal": {"type": ["cafe"], "brand": null, "confidence": "high", "reason": "Cafe in name"}}
+{"id": "norteshopping-07", "name": "CAFÉ JOYEUX", "category": null, "country": null, "asked": "ebee02d5db2d2c0e", "proposal": {"type": ["cafe"], "brand": null, "confidence": "high", "reason": "Cafe in name"}}
+{"id": "norteshopping-08", "name": "CALVIN KLEIN JEANS", "category": null, "country": null, "asked": "ba65086648ba02d8", "proposal": {"type": ["store:clothing"], "brand": "Calvin Klein", "confidence": "high", "reason": "Clothing brand"}}
+{"id": "norteshopping-09", "name": "CINEMAS NOS", "category": null, "country": null, "asked": "905fbc67fdd901da", "proposal": {"type": ["movie_theater"], "brand": "Cinemas NOS", "confidence": "high", "reason": "Movie theater"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -262.43, "places": 10}
+{"id": "norteshopping-10", "name": "COLUNEX", "category": null, "country": null, "asked": "1da38da01a572d99", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "Unknown name"}}
+{"id": "norteshopping-11", "name": "Dyson", "category": null, "country": null, "asked": "29b7e092a2caa84c", "proposal": {"type": ["store:electronics"], "brand": "Dyson", "confidence": "high", "reason": "Dyson electronics"}}
+{"id": "norteshopping-12", "name": "Florista Luciano Arte Flores", "category": null, "country": null, "asked": "f720f8d144647647", "proposal": {"type": ["florist"], "brand": null, "confidence": "high", "reason": "Florista name"}}
+{"id": "norteshopping-13", "name": "GRAFIPRONTO", "category": null, "country": null, "asked": "e0e7f6059b1f70db", "proposal": null}
+{"id": "norteshopping-14", "name": "GUACAMOLE GMG", "category": null, "country": null, "asked": "0ac89be45afd0643", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Food name"}}
+{"id": "norteshopping-15", "name": "H&M", "category": null, "country": null, "asked": "3e5603b494ff9647", "proposal": {"type": ["store:clothing"], "brand": "H&M", "confidence": "high", "reason": "H&M clothing"}}
+{"id": "norteshopping-16", "name": "HAPPY FOOD", "category": null, "country": null, "asked": "3d3cb6771f0a3c58", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Food name"}}
+{"id": "norteshopping-17", "name": "INÊS PEREIRA CABELEIREIROS", "category": null, "country": null, "asked": "87988bc0e5ddaa96", "proposal": {"type": ["barber"], "brand": null, "confidence": "high", "reason": "Cabeleireiros name"}}
+{"id": "norteshopping-18", "name": "Jo Malone", "category": null, "country": null, "asked": "ba3fe3d1dcd56a1e", "proposal": {"type": ["store:beauty"], "brand": "Jo Malone", "confidence": "high", "reason": "Jo Malone beauty"}}
+{"id": "norteshopping-19", "name": "JUST IN CASE", "category": null, "country": null, "asked": "6c7b384a9d07f6e3", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "Unknown name"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -260.66, "places": 10}
+{"id": "norteshopping-20", "name": "LEITARIA DA QUINTA DO PAÇO", "category": null, "country": null, "asked": "e23f62966c111505", "proposal": {"type": ["bakery"], "brand": null, "confidence": "medium", "reason": "Leitaria is bakery"}}
+{"id": "norteshopping-21", "name": "MALVÓN", "category": null, "country": null, "asked": "ddd1f21a25c11084", "proposal": {"type": ["bakery"], "brand": null, "confidence": "medium", "reason": "Sounds like bakery"}}
+{"id": "norteshopping-22", "name": "MANUEL ALVES SAPATARIAS", "category": null, "country": null, "asked": "cef6bec53acf747e", "proposal": {"type": ["shoe_repair"], "brand": null, "confidence": "high", "reason": "Sapatarias is shoe"}}
+{"id": "norteshopping-23", "name": "MaxMara", "category": null, "country": null, "asked": "dc5d3c05645ba800", "proposal": null}
+{"id": "norteshopping-24", "name": "MCDONALD’S", "category": null, "country": null, "asked": "5858a834cb9fcfeb", "proposal": {"type": ["restaurant"], "brand": "McDonald's", "confidence": "high", "reason": "Fast food chain"}}
+{"id": "norteshopping-25", "name": "MEO 2", "category": null, "country": null, "asked": "22d2e577e8f4c94d", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Phone store inside"}}
+{"id": "norteshopping-26", "name": "Miss Pavlova", "category": null, "country": null, "asked": "fb34c1e99b963eea", "proposal": {"type": ["bakery"], "brand": null, "confidence": "medium", "reason": "Sounds like bakery"}}
+{"id": "norteshopping-27", "name": "MOLDURA MINUTO", "category": null, "country": null, "asked": "6d32e8a31fb6d32b", "proposal": null}
+{"id": "norteshopping-28", "name": "MONTBLANC", "category": null, "country": null, "asked": "e261add5a5cfb76e", "proposal": {"type": ["store:jewelry"], "brand": "Montblanc", "confidence": "high", "reason": "Luxury brand"}}
+{"id": "norteshopping-29", "name": "MR. PARKING / STARWASH", "category": null, "country": null, "asked": "18adbba01bd676b5", "proposal": null}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 362.44}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 363.04}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 361.98}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 362.73}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -261.71, "places": 10}
+{"id": "norteshopping-30", "name": "Nata Sweet Nata", "category": null, "country": null, "asked": "09cc2df43a4ebf02", "proposal": {"type": ["bakery"], "brand": null, "confidence": "low", "reason": "Nata Sweet"}}
+{"id": "norteshopping-31", "name": "NICI", "category": null, "country": null, "asked": "472dec97ea3e5cfc", "proposal": {"type": ["store:toys"], "brand": "NICI", "confidence": "medium", "reason": "NICI brand"}}
+{"id": "norteshopping-32", "name": "NORTH FACE", "category": null, "country": null, "asked": "74df35f0679b3848", "proposal": {"type": ["store:sports"], "brand": "The North Face", "confidence": "high", "reason": "The North Face"}}
+{"id": "norteshopping-33", "name": "NOTE!", "category": null, "country": null, "asked": "3c04a87462aa1921", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "norteshopping-34", "name": "NOVA CÂMBIOS", "category": null, "country": null, "asked": "ff67207eb748b22b", "proposal": {"type": ["currency_exchange"], "brand": null, "confidence": "high", "reason": "Câmbios means exchange"}}
+{"id": "norteshopping-35", "name": "NP4GAME", "category": null, "country": null, "asked": "b5949909da41e0a3", "proposal": {"type": ["store:video_game"], "brand": null, "confidence": "medium", "reason": "Game in name"}}
+{"id": "norteshopping-36", "name": "NUTRYSTORE", "category": null, "country": null, "asked": "886da8b70ec60095", "proposal": {"type": ["store:health_food"], "brand": null, "confidence": "medium", "reason": "Nutry in name"}}
+{"id": "norteshopping-37", "name": "O Quiosque", "category": null, "country": null, "asked": "59eb7ef741cd694a", "proposal": {"type": ["cafe"], "brand": null, "confidence": "medium", "reason": "Quiosque means kiosk"}}
+{"id": "norteshopping-38", "name": "PIZZA HUT DELIVERY", "category": null, "country": null, "asked": "8aed2de6a2750bc4", "proposal": {"type": ["restaurant"], "brand": "Pizza Hut", "confidence": "high", "reason": "Pizza Hut"}}
+{"id": "norteshopping-39", "name": "PORTUGÁLIA BALCÃO", "category": null, "country": null, "asked": "8d2a67e118412081", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Airline counter"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -262.14, "places": 10}
+{"id": "norteshopping-40", "name": "Q Store", "category": null, "country": null, "asked": "64aabc4c6ec4c674", "proposal": null}
+{"id": "norteshopping-41", "name": "RECREIO INFANTIL – NORTELAND", "category": null, "country": null, "asked": "548f5ae1f9f133a3", "proposal": {"type": ["playground"], "brand": null, "confidence": "medium", "reason": "Name suggests kids"}}
+{"id": "norteshopping-42", "name": "RELLENO", "category": null, "country": null, "asked": "ab0bc0df91456a67", "proposal": null}
+{"id": "norteshopping-43", "name": "RT FOCACCIAS BY REITORIA", "category": null, "country": null, "asked": "159954aaf5740010", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "FOCACCIA is food"}}
+{"id": "norteshopping-44", "name": "SOLÁRIO PAREDÃO", "category": null, "country": null, "asked": "a31d744153888f50", "proposal": null}
+{"id": "norteshopping-45", "name": "TALHO DO MERCADO", "category": null, "country": null, "asked": "583351901ce240c6", "proposal": {"type": ["butcher"], "brand": null, "confidence": "medium", "reason": "TALHO means cut"}}
+{"id": "norteshopping-46", "name": "TIENDA ANIMAL", "category": null, "country": null, "asked": "e772712aefdc9f71", "proposal": null}
+{"id": "norteshopping-47", "name": "TOP COSTURA", "category": null, "country": null, "asked": "34a8e692fa11fd7d", "proposal": {"type": ["clothing_repair"], "brand": null, "confidence": "medium", "reason": "COSTURA means sewing"}}
+{"id": "norteshopping-48", "name": "UNIKE Jewellery", "category": null, "country": null, "asked": "7dd398f70b20299d", "proposal": {"type": ["store:jewelry"], "brand": null, "confidence": "high", "reason": "Jewellery in name"}}
+{"id": "norteshopping-49", "name": "VICTORIA’S SECRET", "category": null, "country": null, "asked": "03197b15b03b3b3f", "proposal": {"type": ["store:clothing"], "brand": "Victoria's Secret", "confidence": "high", "reason": "Known brand"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -263.1, "places": 10}
+{"id": "norteshopping-50", "name": "VILANOVA", "category": null, "country": null, "asked": "f670d100f6b3fb1c", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "norteshopping-51", "name": "VISTA ALEGRE", "category": null, "country": null, "asked": "d598a73b6ba525f3", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "norteshopping-52", "name": "WELL’S ÓPTICA", "category": null, "country": null, "asked": "da70de553604b1db", "proposal": null}
+{"id": "norteshopping-53", "name": "WIZINK", "category": null, "country": null, "asked": "25d830cc7cc46e35", "proposal": {"type": ["bank", "financial_service"], "brand": "Wizink", "confidence": "high", "reason": "Bank name"}}
+{"id": "norteshopping-54", "name": "WOO", "category": null, "country": null, "asked": "a8ed497a8ebb5a27", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "norteshopping-55", "name": "WTF", "category": null, "country": null, "asked": "04b3fbe2f1171ebb", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "norteshopping-56", "name": "YORN", "category": null, "country": null, "asked": "2c1d4b9376bb0e9e", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "norteshopping-57", "name": "FLYING TIGER", "category": null, "country": null, "asked": "9e7fb79387207ef1", "proposal": {"type": ["store:gift"], "brand": "Flying Tiger", "confidence": "high", "reason": "Known store"}}
+{"id": "norteshopping-58", "name": "MAC", "category": null, "country": null, "asked": "39968aa024edc6e9", "proposal": null}
+{"id": "norteshopping-59", "name": "ZARA HOME", "category": null, "country": null, "asked": "21b5b1ad1c46c924", "proposal": {"type": ["store:home"], "brand": "Zara", "confidence": "high", "reason": "Known home store"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -262.44, "places": 10}
+{"id": "norteshopping-60", "name": "OTRO Perfume Concept", "category": null, "country": null, "asked": "77ff332a6af44786", "proposal": null}
+{"id": "norteshopping-61", "name": "TWINSET", "category": null, "country": null, "asked": "fc77aadc5a1eca07", "proposal": {"type": ["store:clothing"], "brand": "TWINSET", "confidence": "high", "reason": "Fashion brand"}}
+{"id": "norteshopping-62", "name": "TERESINHA CARTEIRAS", "category": null, "country": null, "asked": "49373d20102a00aa", "proposal": {"type": ["store:handbag"], "brand": null, "confidence": "high", "reason": "Handbags in name"}}
+{"id": "other-units-01", "name": "Jardim Verde", "category": null, "country": null, "asked": "3475fc61029dbd73", "proposal": {"type": ["park"], "brand": null, "confidence": "high", "reason": "Garden in name"}}
+{"id": "other-units-02", "name": "Mineral Store", "category": null, "country": null, "asked": "f79deb14677b00ea", "proposal": {"type": ["store:health_food"], "brand": null, "confidence": "medium", "reason": "Mineral in name"}}
+{"id": "other-units-03", "name": "Cartório Notarial de Odivelas", "category": null, "country": null, "asked": "7d6eb2bf70a0b8e7", "proposal": {"type": ["local_government_office"], "brand": null, "confidence": "high", "reason": "Notarial in name"}}
+{"id": "other-units-04", "name": "2 Life", "category": null, "country": null, "asked": "24d4910b72846f19", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "other-units-05", "name": "COOLAND", "category": null, "country": null, "asked": "c51edf9e3d9708f8", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "other-units-06", "name": "Grazze", "category": null, "country": null, "asked": "93550b247908b80f", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Sounds like cafe"}}
+{"id": "other-units-07", "name": "Intercentro", "category": null, "country": null, "asked": "4fa7f7a11f76688f", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": 358.61}
+{"day": "2027-01-02", "model": "@cf/meta/llama-3.3-70b-instruct-fp8-fast", "neurons": -291.25, "places": 6}
+{"id": "other-units-08", "name": "JUST K", "category": null, "country": null, "asked": "42e1253193ec7fda", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "other-units-09", "name": "JMB", "category": null, "country": null, "asked": "6642aa62f0ed57de", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "other-units-10", "name": "Happ'li", "category": null, "country": null, "asked": "c8b71edec09b1fdd", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "tutto-cars-01", "name": "TUTTO CARS", "category": null, "country": null, "asked": "9a1f1ffaab6c8213", "proposal": {"type": ["car_repair"], "brand": null, "confidence": "medium", "reason": "Name suggests cars"}}
+{"id": "vicios-urbanos-01", "name": "Vícios Urbanos", "category": null, "country": null, "asked": "ee95e08e8b4bb498", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
+{"id": "seeds-01", "name": "Seeds", "category": null, "country": null, "asked": "8f34cdfc6fca9229", "proposal": {"type": ["unsure"], "brand": null, "confidence": "low", "reason": "No info"}}
