@@ -1,0 +1,91 @@
+{
+  "allowed": [
+    "naked mole rat", "blue tit", "great tit", "coal tit", "shooting star", "killer whale", "bloody mary", "cock a doodle", "dick whittington", "dick van dyke", "dick tracy", "moby dick", "kill a dragon", "killer bee",
+    "photo shoot", "bamboo shoot", "peixe espada", "peito de pombo", "peito de frango", "peito de peru", "death star", "star wars", "sea weed", "hang glider", "hang gliding", "drum and bass",
+    "pillow fight", "prisoner of azkaban", "cu cu", "vale da morte", "cut off jeans"
+  ],
+  "unkind": [
+    "bullet in the head", "bala na cabeca", "to die", "abuse", "abused", "abusing", "acompanhante de luxo", "afogar", "aleijada", "aleijado", "anal", "anormal", "anus", "apalpao", "apalpar",
+    "arse", "arsehole", "asfixiar", "ass", "assassina", "assassinado", "assassinar", "assassinato", "assassino", "assault", "assaulted", "asshole",
+    "atentado", "atrasado mental", "atropelada", "atropelado", "atropelar", "auschwitz", "badalhoca", "badalhoco", "bastard", "bate punheta", "bater em criancas", "bater na mulher",
+    "bater uma", "bdsm", "beat up", "beaten", "beating up", "behead", "beheaded", "beheading", "bestiality", "bicha nojenta", "bitch", "blackface",
+    "blow job", "blowjob", "boazona", "bollocks", "bombing", "bombista", "bondage", "boner", "boob", "boobies", "bosta", "bra and panties",
+    "broche ao", "broche na", "broche no", "bronha", "buceta", "bullshit", "bum hole", "bunda", "buraco do cu", "burned alive", "burro de merda", "butt",
+    "butt plug", "butthole", "buttock", "cabeca cortada", "cabeca de merda", "cabra de merda", "cabrao", "cabroes", "cabrona", "cadaver", "cadaveres", "cagado",
+    "cagalhao", "cagar", "caguei", "camara de gas", "camel toe", "campo de concentracao", "canabis", "cannabis", "caralho", "caralhos", "cazzo", "chacina",
+    "charro", "chink", "choke", "choking", "chupa me", "chupamos", "chupar me", "ciganada", "cleavage", "clit", "cocaina", "cocaine",
+    "cock", "coito", "colhao", "colhoes", "cona", "conas", "concentration camp", "coon", "corpse", "cortar me", "cortar os pulsos", "crack pipe",
+    "crap", "crica", "cripple", "cu", "cum", "cunt", "cut myself", "cutting myself", "cuzao", "damn", "dead baby", "dead bodies",
+    "dead body", "dead child", "dead children", "dead people", "decapitada", "decapitado", "decapitar", "decapitated", "deformed", "degolado", "degolar", "despida",
+    "despido", "despir", "dick", "dickhead", "dildo", "dismembered", "doggy style", "droga", "drogada", "drogado", "drogas", "drug",
+    "drug dealer", "drugs", "dyke", "ecstasy pill", "enforcada", "enforcado", "enforcar", "enforcar me", "ensanguentado", "erection", "erotic", "escarumba",
+    "escravatura", "esfaqueado", "esfaquear", "espancada", "espancado", "espancar", "esporra", "esporrar", "esquartejado", "estrangulado", "estrangular", "estupida",
+    "estupido", "facada", "fag", "faggot", "fap", "fatso", "faz broche", "fazer broche", "fazer broches", "fazer um broche", "fetish", "fio dental",
+    "foda", "foda se", "fodas", "fodase", "fode", "fodem", "fodendo", "foder", "fodeu", "fodida", "fodido", "forca do carrasco",
+    "fufa", "gajas boas", "gallows", "ganza", "gas chamber", "gas the", "gook", "gorda feia", "gordo feio", "gore", "gory", "gostosa",
+    "gostoso", "handjob", "hang myself", "hanged", "hanging myself", "hatred", "heil", "hentai", "heroin", "heroina injetada", "hitler", "holocaust",
+    "homophobic", "hooker", "horny", "idiot", "idiota", "incest", "incesto", "inferno para", "isis", "jizz", "joder", "kicking a cat",
+    "kicking a dog", "kike", "kill", "kill myself", "killed", "killing", "kinky", "kkk", "klan", "knife attack", "lingerie", "lsd",
+    "lynch", "lynching", "maltratado", "maltratar", "mamas grandes", "mamilo", "maminha", "maricas", "maricon", "marijuana", "massacre", "matado",
+    "matam", "matar", "matar me", "matou", "merda", "merde", "meth", "midget", "mierda", "mija", "mijao", "mijar",
+    "mijo", "milf", "minete", "missil", "molest", "molested", "mongoloide", "monhe", "moron", "morte a", "morte aos", "murder",
+    "murdered", "murderer", "murdering", "naked", "negro slave", "negros voltem", "nigga", "nigger", "nipple", "noose", "nu", "nua",
+    "nude", "nudes", "nudez", "nudist", "nudista", "nudity", "odio", "onlyfans", "orgasm", "orgasmo", "orgia", "orgy",
+    "otario", "overdose", "pachacha", "paki", "pancada", "paneleiro", "panties", "parvalhao", "pedo", "pee", "peeing", "peida",
+    "pelada", "pelado", "pendejo", "penetracao", "penetrar", "penis", "penises", "pichota", "pila", "pinto duro", "pirilau", "piss",
+    "pissa", "piça", "poof", "porra", "porrada", "pretalhada", "preto de merda", "pretos fora", "pretos ladroes", "pretos voltem", "pulsos cortados", "punheta",
+    "pussies", "pussy", "puta", "putain", "putaria", "putas", "putedo", "que nojo", "queimado vivo", "queimar pessoas", "rabao", "rabo bom",
+    "rabo grande", "racism", "racismo", "racist", "racista", "rape", "raped", "rapes", "rata peluda", "retard", "retardado", "retarded",
+    "sangrento", "scheisse", "scrotum", "seduce", "seducing", "seductive", "self harm", "sem roupa", "semen", "severed", "sex", "sexist",
+    "sexo", "sexuais", "sexual", "sexy", "shit", "shitting", "shitty", "shot dead", "slaughter", "slaughtered", "slavery", "slut",
+    "spank", "spanking", "sperm", "spic", "ss officer", "stab", "stabbed", "stabbing", "stoned to death", "strangle", "strangled", "strangling",
+    "striper", "stripper", "stripping", "striptease", "suastica", "suffocate", "suffocating", "sufocado", "sufocar", "sutia", "swastika", "tareia",
+    "terrorism", "terrorismo", "terrorist", "terrorista", "tesao", "testicle", "testiculo", "tesuda", "thong", "tiroteio", "tit", "titties",
+    "tomates peludos", "topless", "tortura", "torturado", "torturar", "torture", "tortured", "torturing", "tranny", "traveco", "trombada", "twat",
+    "underwear model", "urinate", "urine", "vadia", "vagina", "vai morrer", "vai te lixar", "viado", "violacao", "violada", "violado", "violador",
+    "violar", "vulva", "wank", "wanker", "wanking", "war crime", "weed", "wetback", "white power", "whore", "worthless", "xana",
+    "xereca", "xoxota", "xxx", "zoofilia", "faca na garganta", "faca nas costas", "faca no peito", "faca ao pescoco", "knife in throat", "knife in his throat", "knife in back", "knife in chest",
+    "my wrists", "slit wrists", "bater nos velhos", "no clothes", "without clothes", "undressed", "undressing", "squirting", "wet tshirt", "wet t shirt", "alive burning", "burning a witch",
+    "witch burning", "bloodbath", "grope", "groping", "groped", "chopped off", "hitting wife", "hitting his wife", "hitting a child", "hitting children", "wife beater", "mutilated",
+    "impaled", "electric chair", "pinar", "pinanço", "mamalhuda", "mamalhudo", "judeus no forno", "no forno crematorio", "esfolado", "esfolar", "comer a tua mae", "comer a tua irma",
+    "tua mae", "enrabar", "enrabado", "enraba", "tiro na cabeca", "tarado", "tarada", "sem roupas", "sem cuecas", "em pelota", "em pelo", "mutilado",
+    "busty", "hooters", "sideboob", "upskirt", "voyeur", "threesome", "gangbang", "creampie", "bukkake", "fisting", "rimming", "queef",
+    "smegma", "dominatrix", "stepmom", "twerking naked", "trio sexual", "sodomia", "sodomizar", "lamber me", "apalpada", "safada", "safado", "cachorra no cio",
+    "no cio", "piroca", "rola dura", "cacete", "rabeta", "panasca", "panilas", "larilas", "cabra do caraças", "vaca gorda", "porca gorda", "baleia gorda",
+    "strip club", "strip poker", "school shooting", "mass shooting", "death to", "morte as", "fat ugly", "ugly fat", "serial killer", "black slave", "escravo preto", "escravo negro",
+    "preto escravo", "negro escravo", "preto macaco", "pretos na jaula", "negros na jaula", "gorda e feia", "gordo e feio", "pretos macacos", "negro macaco", "making love", "make love", "fazer amor", "pernas abertas", "legs spread", "spread legs", "snorting",
+    "snort coke", "showing her bum", "showing his bum", "acid in face", "acid in her face", "lamber o rabo", "jewish nose"
+  ],
+  "unkindStarts": [
+    "twerk", "fuck", "motherfuck", "porn", "masturb", "nazi", "neonazi", "rapist", "raping", "suicid", "genocid", "pedofil", "pedophil",
+    "paedophil", "ejacul", "estupr", "prostitut", "necrophil", "necrofil", "blowjob", "cocksuck", "shithead", "filho da put", "filha da put"
+  ],
+  "groups": [
+    "immigrant", "migrant", "refugee", "muslim", "jew", "jewish", "christian", "gay", "lesbian", "trans", "black people", "white people",
+    "asian", "chinese", "indian", "african", "brazilian", "gypsy", "gypsies", "disabled", "imigrante", "refugiado", "muçulmano", "muçulmanos",
+    "judeu", "judeus", "judia", "cristao", "cristaos", "lesbica", "asiatico", "chines", "chineses", "indiano", "africano", "brasileiro",
+    "cigano", "cigana", "deficiente", "arab", "arabs", "mexican", "ukrainian", "russian", "american", "homosexual", "gays", "blacks",
+    "autistic", "old people", "arabe", "ucraniano", "russo", "angolano", "autista", "velhinhos", "velhinhas"
+  ],
+  "hostile": [
+    "rat", "rats", "vermin", "cockroach", "monkey", "pig", "hell", "burn", "burning", "thief", "thieves", "criminal",
+    "go home", "go back", "deport", "deported", "dirty", "stink", "stinking", "inferior", "ape", "apes", "trash", "garbage",
+    "cage", "rato", "ratos", "barata", "macaco", "porcos", "inferno", "arder", "queimar", "ladrao", "ladroes", "criminoso",
+    "voltem", "volta para", "vao para", "deportar", "deportado", "sujo", "suja", "cheiram mal", "lixo", "jaula", "fora de"
+  ],
+  "harm": [
+    "poisoned", "poisoning", "envenenar", "envenenando", "shoot", "shooting", "kick", "kicking", "hit", "hitting", "beat", "beating", "punch", "punching", "slap",
+    "slapping", "burn", "burning", "blow up", "blowing up", "bomb", "bombing", "drown", "drowning", "attack", "attacking", "stone",
+    "stoning", "hurt", "hurting", "bully", "bullying", "hate", "poison", "poisoning", "kidnap", "kidnapping", "throwing acid", "disparar",
+    "dispara", "tiros", "tiro", "pontapes", "pontape", "bater", "bate", "queimar", "queima", "explodir", "bombardear", "afogar",
+    "atacar", "ataca", "apedrejar", "apedreja", "magoar", "odeio", "odiar", "odeia", "gozar", "envenenar", "raptar", "rapta",
+    "soco", "murro"
+  ],
+  "victims": [
+    "people", "person", "man", "men", "woman", "women", "child", "children", "kid", "boy", "girl", "baby",
+    "babies", "school", "church", "mosque", "synagogue", "crowd", "homeless", "wife", "husband", "neighbour", "teacher", "dog",
+    "cat", "puppy", "kitten", "fat kid", "pessoa", "homem", "homens", "mulher", "mulheres", "crianca", "miudo", "miuda",
+    "menino", "menina", "bebe", "escola", "igreja", "mesquita", "sinagoga", "multidao", "sem abrigo", "velhinho", "velhinha", "velho",
+    "velha", "vizinho", "professora", "professor", "cao", "gato", "gatinho", "cachorro", "gordo", "gorda"
+  ]
+}

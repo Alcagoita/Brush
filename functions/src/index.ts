@@ -17,7 +17,7 @@ export { friends, onUsernameClaimed } from './friends';
 export { onFriendNotice } from './friendNotices';
 export { onFriendTaskChanged } from './friendTasks';
 export { sendListAlert } from './listAlerts';
-export { wakeChallenges } from './challenges';
+export { onPaintingChanged, wakeChallenges } from './paintings';
 export { onChallengeNotifications } from './onChallengeNotifications';
 export {
   onTaskBrushedRewards,

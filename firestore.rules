@@ -496,6 +496,11 @@ service cloud.firestore {
     match /challenges/{challengeId} {
       allow read: if request.auth != null && request.auth.uid in resource.data.members;
       allow write: if false;
+      // KAN-685: what a surprise painting is of. Only whoever picked it, until it
+      // is finished and the server copies it to the challenge.
+      match /secret/{secretId} {
+        allow get: if request.auth != null && request.auth.uid == resource.data.createdBy;
+      }
     }
 
     // ─── Health check ─────────────────────────────────────────────────────────

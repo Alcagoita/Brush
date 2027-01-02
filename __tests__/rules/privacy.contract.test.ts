@@ -156,4 +156,63 @@ const text = (fields: Record<string, string>) => ({
       expect(await upload(as, name, type, size)).toBe(403);
     });
   });
+
+  /** KAN-685. */
+  describe('a surprise painting', () => {
+    const file = (name: string) => `/v0/b/${PROJECT}.appspot.com/o/${encodeURIComponent(name)}`;
+    const ask = (as: string | null, name: string, method = 'GET') =>
+      call(pictures!, method, file(name), null, as ? { authorization: `Bearer ${tokenFor(as)}` } : {});
+    const put = (as: string, name: string) => call(
+      pictures!, 'POST', `/v0/b/${PROJECT}.appspot.com/o?name=${encodeURIComponent(name)}`,
+      ['--B', 'Content-Type: application/json', '', JSON.stringify({ name, contentType: 'image/jpeg' }),
+        '--B', 'Content-Type: image/jpeg', '', 'picture', '--B--'].join('\r\n'),
+      {
+        authorization: as === 'server' ? 'Bearer owner' : `Firebase ${tokenFor(as)}`,
+        'content-type': 'multipart/related; boundary=B', 'x-goog-upload-protocol': 'multipart',
+      },
+    );
+
+    beforeAll(async () => {
+      const who = (status: string) => ({ mapValue: text({ status }) });
+      const painting = { fields: {
+        members: { arrayValue: { values: ['ana', 'bob', 'rui'].map(stringValue => ({ stringValue })) } },
+        participants: { mapValue: { fields: { ana: who('accepted'), bob: who('accepted'), rui: who('pending') } } },
+      } };
+      // The storage rules read the project the emulators were started for.
+      for (const project of [PROJECT, 'demo-brush']) {
+        expect(await call(store!, 'PATCH', `/v1/projects/${project}/databases/(default)/documents/challenges/paint1`,
+          JSON.stringify(painting), { authorization: 'Bearer owner', 'content-type': 'application/json' })).toBe(200);
+      }
+      expect(await firestore('server', 'PATCH', '/challenges/paint1/secret/idea', text({ createdBy: 'ana', idea: 'x' }))).toBe(200);
+      for (const name of ['paintings/paint1.jpg', 'paintings/nobody.jpg', 'readyPictures/r1.jpg']) {
+        expect(await put('server', name)).toBe(200);
+      }
+    });
+
+    it('its idea is read by whoever picked it, and by no friend', async () => {
+      expect(await firestore('ana', 'GET', '/challenges/paint1/secret/idea')).toBe(200);
+      for (const uid of ['bob', 'rui', 'eve']) { expect(await firestore(uid, 'GET', '/challenges/paint1/secret/idea')).toBe(403); }
+      expect(await firestore('bob', 'GET', '/challenges/paint1/secret')).toBe(403);
+      expect(await firestore('ana', 'PATCH', '/challenges/paint1/secret/idea', text({ createdBy: 'ana' }))).toBe(403);
+    });
+
+    it('its picture is read by those who said yes, and by nobody else', async () => {
+      for (const uid of ['ana', 'bob']) { expect(await ask(uid, 'paintings/paint1.jpg')).toBe(200); }
+      for (const uid of ['rui', 'eve', null]) { expect(await ask(uid, 'paintings/paint1.jpg')).toBe(403); }
+      // One with no challenge behind it, and the shared set.
+      expect(await ask('ana', 'paintings/nobody.jpg')).toBe(403);
+      expect(await ask('ana', 'readyPictures/r1.jpg')).toBe(403);
+    });
+
+    it('is written and deleted by the server only', async () => {
+      expect(await put('ana', 'paintings/paint1.jpg')).toBe(403);
+      expect(await ask('ana', 'paintings/paint1.jpg', 'DELETE')).toBe(403);
+    });
+
+    it.each(['/paintingDays/2027-01-02', '/paintingTurns/ana'])('%s is the server\'s', async path => {
+      expect(await firestore('server', 'PATCH', path, text({ used: '1' }))).toBe(200);
+      expect(await firestore('ana', 'GET', path)).toBe(403);
+      expect(await firestore('ana', 'PATCH', path, text({ used: '0' }))).toBe(403);
+    });
+  });
 });

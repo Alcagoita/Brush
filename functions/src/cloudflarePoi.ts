@@ -12,7 +12,7 @@ import { ENFORCE_APP_CHECK, isTestProject } from './appCheck';
  * KAN-329 through KAN-341). It uses onCall, defineSecret, a per-user rate
  * limit, and HttpsError so the API key never enters the client bundle.
  */
-const cloudflarePoiApiKey = defineSecret('CLOUDFLARE_POI_API_KEY');
+export const cloudflarePoiApiKey = defineSecret('CLOUDFLARE_POI_API_KEY');
 
 const FETCH_TIMEOUT_MS = 8_000;
 /** KAN-681: the test project asks the Dev Worker, so new API code never runs against PROD's. */
@@ -242,3 +242,30 @@ export const cloudflarePoiAllProxy = onCall(
     );
   },
 );
+
+/** The model takes some ten seconds, and is sometimes busy. */
+const PAINT_TIMEOUT_MS = 90_000;
+
+/**
+ * KAN-685: the picture of a surprise painting, from our Worker. `refused`: these
+ * words will not be painted. `later`: not now, and another try may work. The
+ * words are in no log, here or there.
+ */
+export async function askForPicture(words: string): Promise<Buffer | 'refused' | 'later'> {
+  try {
+    const response = await fetch(`${poiBaseUrl()}/painting`, {
+      method: 'POST',
+      headers: { ...poiHeaders(), 'Content-Type': 'application/json' },
+      body: JSON.stringify({ words }),
+      signal: AbortSignal.timeout(PAINT_TIMEOUT_MS),
+    });
+    if (response.status === 422) { return 'refused'; }
+    if (response.ok && response.headers.get('content-type') === 'image/jpeg') {
+      return Buffer.from(await response.arrayBuffer());
+    }
+    console.warn('[painting] no picture yet', response.status);
+  } catch (err) {
+    console.warn('[painting] no picture yet', (err as Error)?.name);
+  }
+  return 'later';
+}
