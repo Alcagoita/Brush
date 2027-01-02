@@ -3,13 +3,7 @@
  * KAN-236 — Offline expectations messaging (the "moved beyond coverage" toast).
  *
  * Covers:
- *   - a live searchNearbyPlaces failure while offline answers from the
- *     habitat cache instead of just queuing — hero split, notification and
- *     exit-prompt all run off the cache's Record<string, NearbyPlace[]>,
- *     exactly as they would off a live result (the AC's "impersonates the
- *     Places response")
- *   - the offline tick still enqueues the search so a live refresh replaces
- *     it on reconnect (KAN-205 queue untouched)
+ *   - offline, saved places drive the same cards and alerts without a live call
  *   - the offline tick does NOT feed the habitat cache's live-seed/refresh
  *     path — there's no live data to seed back into it
  *   - a live result already known to the cache (findExistingPlaceId returns
@@ -23,9 +17,7 @@
  *   - alert dedup survives a source switch: a notification fired from a
  *     cache-answered tick suppresses the same notification from a
  *     live-answered tick for the same place/type later that day
- *   - a cache miss (offline, nothing cached for this area) does not call
- *     onUpdate at all — a transient "no answer" tick must not clear
- *     whatever hero/grey state was already on screen
+ *   - leaving saved coverage clears places that are no longer in range
  *   - identity reconciliation only reads the cache once per type (the
  *     nearest place), plus once more per extra place but ONLY for the
  *     type that actually won the hero slot — never for every place of
@@ -189,7 +181,6 @@ function mockOsmPlacesResponse(places: Array<{
 import {
   runProximitySearch,
   resetProximityState,
-  __getPendingQueue,
   __resetCoverageInvitationCount,
   setActiveTrips,
   setMallSnapshot,
@@ -260,6 +251,7 @@ async function flushAsync(): Promise<void> {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  (NetInfo.fetch as jest.Mock).mockReset().mockResolvedValue({ isConnected: true });
   mockFetch.mockReset();
   mockSearchOsmPlacesStrict.mockReset();
   mockGetPosition.mockResolvedValue(ORIGIN);
@@ -276,9 +268,8 @@ beforeEach(() => {
 });
 
 describe('offline branch answers from the habitat cache', () => {
-  it('fires the hero card and notification off a cached hit when the live search fails offline', async () => {
+  it('fires the hero card and notification off a cached hit without any live search offline', async () => {
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [cachedPlace()] });
 
     const onUpdate = jest.fn();
@@ -292,6 +283,32 @@ describe('offline branch answers from the habitat cache', () => {
       expect.objectContaining({ atm: [expect.objectContaining({ placeId: 'hp_cached_1' })] }),
     );
     expect(mockDisplayNotification).toHaveBeenCalledTimes(1);
+  });
+
+  it('updates the hero, also-close list and alerts while walking across a downloaded city offline', async () => {
+    setActiveTrips([makeTrip()]);
+    (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: false });
+    const update = jest.fn();
+    const walk = async (lat: number, places: NearbyPlace[]) => {
+      mockQueryHabitatCache.mockReturnValue({ atm: places });
+      await runProximitySearch('uid-1', [makeTask()], update, { ...ORIGIN, lat, timestamp: Date.now() });
+      await flushAsync();
+      expect(mockQueryHabitatCache).toHaveBeenCalledWith(lat, 0, ['atm'], 400);
+    };
+    const north = cachedPlace({ placeId: 'hp_north', name: 'North ATM', lat: 0.003, distanceMeters: 334 });
+    await walk(0, [cachedPlace(), north]);
+    expect(update).toHaveBeenLastCalledWith('atm', expect.objectContaining({ placeId: 'hp_cached_1' }), expect.anything());
+    await walk(0.003, [{ ...north, distanceMeters: 0 }, cachedPlace({ distanceMeters: 311 })]);
+    expect(update).toHaveBeenLastCalledWith('atm', expect.objectContaining({ placeId: 'hp_north' }), expect.anything());
+    await walk(0.005, [{ ...north, distanceMeters: 222 }]);
+    expect(update).toHaveBeenLastCalledWith(null, null, { atm: [expect.objectContaining({ distanceMeters: 222 })] });
+    await walk(0.008, []);
+    expect(update).toHaveBeenLastCalledWith(null, null, {});
+    expect(mockDisplayNotification).toHaveBeenCalledTimes(2);
+    expect(mockGetPosition).not.toHaveBeenCalled();
+    expect(mockSearchOsmPlacesStrict).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(useToastStore.getState().message).toBeNull();
   });
 
   // KAN-682 — the server refuses this version: online, and trying again changes nothing.
@@ -309,7 +326,7 @@ describe('offline branch answers from the habitat cache', () => {
 
     expect(onUpdate).toHaveBeenCalledTimes(1);
     expect(onUpdate.mock.calls[0][0]).toBe(hero);
-    expect(__getPendingQueue()).toHaveLength(0);
+    expect(mockSearchOsmPlacesStrict).toHaveBeenCalledTimes(1);
     expect(useToastStore.getState().message).toBeNull();
   });
 
@@ -317,7 +334,6 @@ describe('offline branch answers from the habitat cache', () => {
     it('recomputes from the cache instead of rejecting — refresh must never report failure over places we hold', async () => {
       // First tick establishes a known position.
       goOffline();
-      mockSearchOsmPlacesStrict.mockRejectedValue(new Error('network down'));
       mockQueryHabitatCache.mockReturnValue({ atm: [cachedPlace()] });
       await runProximitySearch('uid-1', [makeTask()], jest.fn());
       await flushAsync();
@@ -345,7 +361,6 @@ describe('offline branch answers from the habitat cache', () => {
       // nothing to read, so it is consulted first — and it is the only thing
       // standing between a cold start offline and no answer at all.
       goOffline();
-      mockSearchOsmPlacesStrict.mockRejectedValue(new Error('network down'));
       mockGetPosition.mockRejectedValue(new Error('no fix'));
       mockGetLastKnownPosition.mockResolvedValue({ lat: 0, lng: 0, accuracy: 50, timestamp: Date.now() });
       mockQueryHabitatCache.mockReturnValue({ atm: [cachedPlace()] });
@@ -372,19 +387,17 @@ describe('offline branch answers from the habitat cache', () => {
     });
   });
 
-  it('still enqueues the search for a live refresh on reconnect', async () => {
+  it('does not attempt a live search for a saved place', async () => {
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [cachedPlace()] });
 
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
 
-    expect(__getPendingQueue()).toHaveLength(1);
+    expect(mockSearchOsmPlacesStrict).not.toHaveBeenCalled();
   });
 
   it('also answers from the cache when connected but unreachable (captive portal)', async () => {
     goCaptivePortal();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [cachedPlace()] });
 
     const onUpdate = jest.fn();
@@ -395,12 +408,11 @@ describe('offline branch answers from the habitat cache', () => {
       expect.objectContaining({ placeId: 'hp_cached_1' }),
       expect.anything(),
     );
-    expect(__getPendingQueue()).toHaveLength(1);
+    expect(mockSearchOsmPlacesStrict).not.toHaveBeenCalled();
   });
 
   it('does not seed the live-result cache or trigger a refresh from a cache-answered tick', async () => {
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [cachedPlace()] });
 
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
@@ -411,7 +423,6 @@ describe('offline branch answers from the habitat cache', () => {
 
   it('does not remap cache-sourced placeIds through findExistingPlaceId (already internal ids)', async () => {
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [cachedPlace()] });
 
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
@@ -419,26 +430,24 @@ describe('offline branch answers from the habitat cache', () => {
     expect(mockFindExistingPlaceId).not.toHaveBeenCalled();
   });
 
-  it('does not call onUpdate on a cache miss — preserves whatever was already on screen', async () => {
+  it('clears out-of-range places on a cache miss', async () => {
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] }); // nothing cached for this area yet
 
     const onUpdate = jest.fn();
     await runProximitySearch('uid-1', [makeTask()], onUpdate);
 
-    expect(onUpdate).not.toHaveBeenCalled();
+    expect(onUpdate).toHaveBeenCalledWith(null, null, {});
     expect(mockDisplayNotification).not.toHaveBeenCalled();
   });
 
-  it('still enqueues for a live retry on a cache miss', async () => {
+  it('does not attempt a live search outside saved coverage', async () => {
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
 
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
 
-    expect(__getPendingQueue()).toHaveLength(1);
+    expect(mockSearchOsmPlacesStrict).not.toHaveBeenCalled();
   });
 });
 
@@ -507,7 +516,6 @@ describe('alert dedup survives a source switch', () => {
   it('does not re-fire a notification from a live hit for a type already alerted from a cache hit', async () => {
     // Tick 1 — offline, cache answers, fires the notification.
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [cachedPlace()] });
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
     await flushAsync();
@@ -530,7 +538,6 @@ describe('alert dedup survives a source switch', () => {
 describe('offline expectations messaging — "moved beyond coverage" toast (KAN-236 / KAN-244)', () => {
   it('fires the invitation-variant toast (under the lifetime cap) on a cache miss when the cache has data elsewhere', async () => {
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     mockHasCachedPlaces.mockReturnValue(true);
 
@@ -545,7 +552,6 @@ describe('offline expectations messaging — "moved beyond coverage" toast (KAN-
     setNavigateToTripPlanner(mockNavigate);
 
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     mockHasCachedPlaces.mockReturnValue(true);
 
@@ -560,7 +566,6 @@ describe('offline expectations messaging — "moved beyond coverage" toast (KAN-
     setNavigateToTripPlanner(null);
 
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     mockHasCachedPlaces.mockReturnValue(true);
 
@@ -571,7 +576,6 @@ describe('offline expectations messaging — "moved beyond coverage" toast (KAN-
 
   it('does not fire the toast on a cache miss when the cache is empty everywhere', async () => {
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     mockHasCachedPlaces.mockReturnValue(false);
 
@@ -582,7 +586,6 @@ describe('offline expectations messaging — "moved beyond coverage" toast (KAN-
 
   it('does not fire the toast when the cache actually answers (not a miss)', async () => {
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [cachedPlace()] });
     mockHasCachedPlaces.mockReturnValue(true);
 
@@ -595,7 +598,6 @@ describe('offline expectations messaging — "moved beyond coverage" toast (KAN-
     mockHasCachedPlaces.mockReturnValue(true);
 
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
     expect(useToastStore.getState().message).toBe(COPY.offline.uncoveredAreaInvitationToast);
@@ -603,7 +605,6 @@ describe('offline expectations messaging — "moved beyond coverage" toast (KAN-
     // Dismiss it, then hit another cache miss in the same session.
     useToastStore.getState().hideToast();
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
 
@@ -614,13 +615,11 @@ describe('offline expectations messaging — "moved beyond coverage" toast (KAN-
     mockHasCachedPlaces.mockReturnValue(true);
 
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
     expect(mockHasCachedPlaces).toHaveBeenCalledTimes(1);
 
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
 
@@ -632,7 +631,6 @@ describe('offline expectations messaging — "moved beyond coverage" toast (KAN-
     mockHasCachedPlaces.mockReturnValue(true);
 
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
     expect(useToastStore.getState().message).toBe(COPY.offline.uncoveredAreaInvitationToast);
@@ -641,7 +639,6 @@ describe('offline expectations messaging — "moved beyond coverage" toast (KAN-
     resetProximityState();
 
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
 
@@ -654,7 +651,6 @@ describe('offline expectations messaging — "moved beyond coverage" toast (KAN-
     // Three sessions, each fires the invitation variant (count 0 → 1 → 2 → 3).
     for (let i = 0; i < 3; i += 1) {
       goOffline();
-      mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
       mockQueryHabitatCache.mockReturnValue({ atm: [] });
       await runProximitySearch('uid-1', [makeTask()], jest.fn());
       expect(useToastStore.getState().message).toBe(COPY.offline.uncoveredAreaInvitationToast);
@@ -665,7 +661,6 @@ describe('offline expectations messaging — "moved beyond coverage" toast (KAN-
 
     // Fourth session, cap now reached — plain apology copy, no action.
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
 
@@ -684,7 +679,6 @@ describe('off-grid window suppresses the coverage toast for free (KAN-246 — vi
     })]);
 
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
 
@@ -698,7 +692,6 @@ describe('off-grid window suppresses the coverage toast for free (KAN-246 — vi
     })]);
 
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
     expect(useToastStore.getState().message).toBeNull();
@@ -707,7 +700,6 @@ describe('off-grid window suppresses the coverage toast for free (KAN-246 — vi
     // the earlier tick didn't quietly mark the session/notice as "shown".
     setActiveTrips(null);
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
 
@@ -721,7 +713,6 @@ describe('off-grid window suppresses the coverage toast for free (KAN-246 — vi
     })]);
 
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
 
@@ -735,7 +726,6 @@ describe('off-grid window suppresses the coverage toast for free (KAN-246 — vi
     })]);
 
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     await runProximitySearch('uid-1', [makeTask()], jest.fn()); // position is (0,0) per ORIGIN
 
@@ -747,7 +737,6 @@ describe('off-grid window suppresses the coverage toast for free (KAN-246 — vi
     setActiveTrips([makeTrip({ centerLat: 0, centerLng: 0, areaRadius: 15_000, expiresAt: Date.now() + 1_000_000 })]);
 
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
 
@@ -803,7 +792,7 @@ describe('cache-first coverage (KAN-237) — trip areas and the mall snapshot sk
     expect(mockSearchOsmPlacesStrict).toHaveBeenCalledTimes(1);
   });
 
-  it('a cache-first empty result proceeds through to onUpdate (confident "nothing here"), unlike the ambiguous offline-cache-miss path', async () => {
+  it('a cache-first empty result proceeds through to onUpdate', async () => {
     setActiveTrips([makeTrip({ centerLat: 0, centerLng: 0, areaRadius: 5_000 })]);
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     mockHasCachedPlaces.mockReturnValue(true); // would otherwise be eligible for the "beyond coverage" toast
@@ -894,8 +883,6 @@ describe('place context tap (KAN-242) — feeds the header ContextChip, mall-fir
 
   it('still publishes the centre offline when the cache has nothing for this spot (KAN-513)', async () => {
     goOffline();
-    mockFetch.mockRejectedValue(new Error('network down'));
-    mockSearchOsmPlacesStrict.mockRejectedValue(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [] });
     mockUpdateCentreContext.mockReturnValue({ venueId: 'colombo', name: 'Centro Comercial Colombo' });
 
@@ -904,7 +891,7 @@ describe('place context tap (KAN-242) — feeds the header ContextChip, mall-fir
     const onUpdate = jest.fn();
     await runProximitySearch('uid-1', [makeTask()], onUpdate);
 
-    expect(onUpdate).not.toHaveBeenCalled(); // the cache miss still preserves what was on screen
+    expect(onUpdate).toHaveBeenCalledWith(null, null, {});
     expect(tap).toHaveBeenCalledWith({ kind: 'centre', venueId: 'colombo', name: 'Centro Comercial Colombo' });
     mockUpdateCentreContext.mockReturnValue(null);
   });
@@ -928,7 +915,6 @@ describe('inside a shopping centre: no alerts (KAN-515)', () => {
 
   it('shows the hero but sends no "X nearby" notification while inside a centre', async () => {
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [cachedPlace()] });
     mockUpdateCentreContext.mockReturnValue(COLOMBO);
 
@@ -942,7 +928,6 @@ describe('inside a shopping centre: no alerts (KAN-515)', () => {
 
   it('alerts again for the first real nearby place after walking out', async () => {
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [cachedPlace()] });
     mockUpdateCentreContext.mockReturnValue(COLOMBO);
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
@@ -950,7 +935,6 @@ describe('inside a shopping centre: no alerts (KAN-515)', () => {
     expect(mockDisplayNotification).not.toHaveBeenCalled();
 
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockUpdateCentreContext.mockReturnValue(null);
     await runProximitySearch('uid-1', [makeTask()], jest.fn());
     await flushAsync();
@@ -961,7 +945,6 @@ describe('inside a shopping centre: no alerts (KAN-515)', () => {
   it('alerts again after a visit for a type that had alerted before the user went in', async () => {
     const tickAt = async (inside: boolean) => {
       goOffline();
-      mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
       mockQueryHabitatCache.mockReturnValue({ atm: [cachedPlace()] });
       mockUpdateCentreContext.mockReturnValue(inside ? COLOMBO : null);
       await runProximitySearch('uid-1', [makeTask()], jest.fn());
@@ -990,7 +973,6 @@ describe('inside a shopping centre: one notification per entry (KAN-515)', () =>
 
   async function tick(inside: boolean): Promise<void> {
     goOffline();
-    mockSearchOsmPlacesStrict.mockRejectedValueOnce(new Error('network down'));
     mockQueryHabitatCache.mockReturnValue({ atm: [cachedPlace()] });
     mockUpdateCentreContext.mockReturnValue(inside ? COLOMBO : null);
     await runProximitySearch('uid-1', [makeTask()], jest.fn());

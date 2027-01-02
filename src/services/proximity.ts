@@ -26,10 +26,9 @@
  *   writes never delay this search's own hero-card/notification result.
  *
  * Cache-backed offline proximity (KAN-229):
- *   When a live search fails while offline, the cache answers instead
- *   (queryHabitatCache impersonates searchNearbyPlaces's return shape) and
- *   the search is queued (KAN-205) so a live refresh replaces it on
- *   reconnect. Live results are reconciled against the cache's cross-source
+ *   Offline searches use saved places directly. Today checks once with the
+ *   current tasks when the internet returns. Live results are reconciled
+ *   against the cache's cross-source
  *   identity table (findExistingPlaceId) before the hero split runs: a
  *   place already known to both sources gets the same internal id
  *   regardless of which one answered, so the Nearby card's carousel and the
@@ -65,11 +64,11 @@
  */
 
 import notifee, { AndroidImportance } from '@notifee/react-native';
-import NetInfo from '@react-native-community/netinfo';
+import { isOffline } from './connection';
 import { isUpdateNeeded } from '../utils/updateNeeded';
 import { InteractionManager, Platform } from 'react-native';
 import { Coordinates, getLastKnownPosition, getPositionLowAccuracy, setTrackingKeptInBackground } from './geolocation';
-import { getDistanceMeters, searchNearbyPlaces, NearbyPlace, placeTypeLabel, PoiSearchSource, PoiCoverageStatus, isPoiSearchDegraded } from './maps';
+import { getDistanceMeters, includeHeldPlaces, searchNearbyPlaces, NearbyPlace, placeTypeLabel, PoiSearchSource, PoiCoverageStatus, isPoiSearchDegraded } from './maps';
 import { markAllPoiAlertsSeen } from './firestore';
 import { LEISURE_NEAR_STOP_RADIUS_M } from './clusterLeisure';
 import { Task, ALL_POI_TYPES, CLUSTER_LEISURE_TYPES, HERO_RADIUS_M, NEARBY_RADIUS, Trip, MallSnapshot } from '../types';
@@ -179,13 +178,20 @@ const SNAPSHOT_REUSE_RADIUS_M = 500;
 // alert from the companion would bypass the user's device routing settings.
 const CHANNEL_ID = 'proximity_alerts';
 
-/** Queued searches older than this are discarded when connection returns. */
-const QUEUE_STALE_MS = 5 * 60 * 1_000;
-
 // ─── Internal state ───────────────────────────────────────────────────────────
 
 /** Where the last Places API search was run from. Movement gate. */
 let _lastSearchCoords: { lat: number; lng: number } | null = null;
+
+// A connection change alone is never a reason to wake the location provider.
+// Hold no old coordinates, tasks or callbacks for the next connection.
+let offlineSearchUid: string | null = null;
+
+export function takeReconnectCheck(uid: string): boolean {
+  if (offlineSearchUid !== uid) { return false; }
+  offlineSearchUid = null;
+  return true;
+}
 
 /**
  * KAN-342: which source actually answered the last search tick, and the
@@ -281,62 +287,6 @@ let notificationsAllowed = true;
  * the user is no longer inside it, so the next entry notifies again.
  */
 let _notifiedCentreId: string | null = null;
-
-// ─── Offline queue (KAN-205) ──────────────────────────────────────────────────
-
-type PendingSearch = {
-  uid:         string;
-  tasks:       Task[];
-  onUpdate:    ProximityCallback;
-  enqueuedAt:  number;
-};
-
-let _pendingQueue:        PendingSearch[]  = [];
-let _netInfoUnsubscribe:  (() => void) | null = null;
-
-function _ensureNetInfoListener(): void {
-  if (_netInfoUnsubscribe) { return; }
-  _netInfoUnsubscribe = NetInfo.addEventListener(state => {
-    if (state.isConnected) {
-      _flushQueue().catch(err => reportProximityError('flush failed', err));
-    }
-  });
-}
-
-async function _flushQueue(): Promise<void> {
-  const now   = Date.now();
-  // Snapshot + clear before iterating so new enqueues during flush go to a fresh queue.
-  const snapshot = _pendingQueue.filter(e => now - e.enqueuedAt < QUEUE_STALE_MS);
-  _pendingQueue  = [];
-
-  for (const entry of snapshot) {
-    if (_isSearching) {
-      // Search engine busy — restore remaining entries and retry after current search.
-      _pendingQueue.unshift(entry, ...(snapshot.slice(snapshot.indexOf(entry) + 1)));
-      setTimeout(() => {
-        _flushQueue().catch(err => reportProximityError('flush retry failed', err));
-      }, 250);
-      return;
-    }
-    try {
-      await runProximitySearch(entry.uid, entry.tasks, entry.onUpdate);
-    } catch (err) {
-      reportProximityError('flush entry failed', err);
-      // Don't re-enqueue — runProximitySearch already re-enqueues on offline.
-    }
-  }
-
-  // Tear down listener when queue is fully drained.
-  if (_pendingQueue.length === 0) {
-    _netInfoUnsubscribe?.();
-    _netInfoUnsubscribe = null;
-  }
-}
-
-function _enqueueSearch(uid: string, tasks: Task[], onUpdate: ProximityCallback): void {
-  _pendingQueue.push({ uid, tasks, onUpdate, enqueuedAt: Date.now() });
-  _ensureNetInfoListener();
-}
 
 // ─── Public flag helpers ──────────────────────────────────────────────────────
 
@@ -596,9 +546,7 @@ function nearbyAlertText(
  * the caller should fall through to the normal live-API-first flow.
  *
  * Deliberately narrow: only these two deliberately-downloaded, bounded areas
- * trigger cache-first. The opportunistic habitat pool (KAN-228/229) is
- * unaffected — it still only answers on a live-search failure, same as
- * before this ticket.
+ * trigger cache-first even online. Offline, all saved places are eligible.
  */
 function findActiveCacheArea(lat: number, lng: number): string | null {
   const now = Date.now();
@@ -808,6 +756,17 @@ function leisurePlacesAround(coords: { lat: number; lng: number }): PlacesMap {
 
 // ─── Core: one-shot proximity search ─────────────────────────────────────────
 
+// Incidental checks can use a fix just supplied by the watcher. Keep the
+// longer battery-saver allowance separate. Manual refresh still asks directly.
+const RECENT_FIX_MS = 5_000;
+
+async function positionAfterFailure(error: unknown): Promise<Coordinates> {
+  const cached = await getLastKnownPosition();
+  if (cached) { return cached; }
+  if (!_lastSearchCoords) { throw error; }
+  return { ..._lastSearchCoords, accuracy: 999, timestamp: Date.now() };
+}
+
 /**
  * Get current position, search Places API for all needed POI types within
  * NEARBY_RADIUS_M, split results by distance, and fire onUpdate.
@@ -845,18 +804,12 @@ async function runProximitySearch(
     // KAN-516 — saving battery, an automatic search takes the OS's recent fix
     // before asking for a new one.
     const recent = !presetCoords && saving && !userRequested ? await getLastKnownPosition() : null;
-    const coords = presetCoords ?? recent ?? await getPositionLowAccuracy().catch(async err => {
-      // The OS's cached fix is fresher than our own last search position and
-      // costs nothing to read, so it goes first.
-      const cached = await getLastKnownPosition();
-      if (cached) { return cached; }
-      if (_lastSearchCoords == null) { throw err; } // nothing to fall back to
-      return { ..._lastSearchCoords, accuracy: 999, timestamp: Date.now() };
-    });
+    const coords = presetCoords ?? recent ?? await getPositionLowAccuracy().catch(positionAfterFailure);
 
     // KAN-647: the pickers follow the country the user is in. Never waited for,
     // and never an extra call while the battery is being saved.
-    if (!saving) { refreshTypeOrder(coords); }
+    const offline = await isOffline();
+    if (!saving && !offline) { refreshTypeOrder(coords); }
 
     const undonePoiTasks = tasks.filter(t => !t.done && t.poi != null);
     const nearbyRequests = buildNearbySearchRequests(undonePoiTasks);
@@ -874,14 +827,12 @@ async function runProximitySearch(
       return;
     }
 
-    // One API call covers all POI types.
+    // The local and live paths feed the same distance and task filters.
     let results: Record<string, NearbyPlace[]> = {};
     let answeredFromCache = false;
-    // True only for the "live call failed, falling back to cache" path below
-    // — distinct from the KAN-237 cache-first hit, where an empty result is
-    // a confident "nothing here" (the snapshot was downloaded specifically
-    // to answer this), not an ambiguous cache-miss to bail out on.
-    let isConnectivityFallback = false;
+    // Outside a saved area an offline answer can be incomplete. It should
+    // drive Nearby now, but never suppress a later online lookup.
+    let offlineOutsideDownload = false;
     // KAN-342: which source actually answered this tick, threaded through to
     // _lastPoiSearchSource/_lastPoiSearchCoverageStatus below and to
     // recordLiveResult (source-aware place identity — see there for why
@@ -897,7 +848,9 @@ async function runProximitySearch(
     // area, so the cache is trusted the same way the offline fallback below
     // already trusts it, without needing a failed live call first.
     const cacheAreaId = findActiveCacheArea(coords.lat, coords.lng);
-    if (cacheAreaId != null || (saving && !userRequested && answerFromSavedPlaces(coords))) {
+    const savedArea = cacheAreaId != null || (saving && !userRequested && answerFromSavedPlaces(coords));
+    if (savedArea || offline) {
+      offlineOutsideDownload = !savedArea;
       results = queryHabitatCache(coords.lat, coords.lng, uniquePoiTypes, NEARBY_RADIUS);
       answeredFromCache = true;
     } else {
@@ -913,57 +866,39 @@ async function runProximitySearch(
         // search must not be answered from it here.
         if (saving && !tickFirstPlaces) { _saverSearchedCells.add(saverCell(coords)); }
       } catch (err) {
-        // If offline, queue this search for retry when connection returns, and
-        // answer from the habitat cache in the meantime (KAN-229) — the cache
-        // impersonates the Places response, so hero split, notification,
-        // and wear alert all run unchanged below. Otherwise
-        // (timeout, API error while online) keep showing whatever was shown
-        // before.
         reportSearchError('[proximity] searchNearbyPlaces failed', err);
-        // The same offline predicate applies when isConnected===true but
-        // isInternetReachable===false (captive portal, no real internet) must
-        // still fall back to the cache, not sit on a silent "keep showing
-        // what's there" state that never resolves.
-        let offline = false;
-        try {
-          const state = await NetInfo.fetch();
-          offline = state.isConnected === false || state.isInternetReachable === false;
-        } catch { /* treat as unknown — not offline */ }
+        // Connectivity may have changed while the request was in flight.
         // KAN-682: this Brush is too old to search, and only an update changes
         // that. Until then Nearby has the places the phone already knows.
         const tooOld = isUpdateNeeded(err);
         // Nothing to show from this tick, but the position is real: keep
         // the place context (centre, mall, trip) current (KAN-513).
-        if (!offline && !tooOld) { publishPlaceContext(uid, coords.lat, coords.lng, tasks); return; }
+        if (!tooOld && !(await isOffline())) {
+          offlineSearchUid = null;
+          publishPlaceContext(uid, coords.lat, coords.lng, tasks);
+          return;
+        }
 
-        if (!tooOld) { _enqueueSearch(uid, tasks, onUpdate); }
         results = queryHabitatCache(coords.lat, coords.lng, uniquePoiTypes, NEARBY_RADIUS);
         answeredFromCache = true;
-        isConnectivityFallback = !tooOld;
+        offlineOutsideDownload = !tooOld;
       }
     }
 
+    const searchedOffline = offline || offlineOutsideDownload;
+    offlineSearchUid = searchedOffline ? uid : null;
+    if (searchedOffline && cacheAreaId == null) {
+      tickFirstPlaces = includeHeldPlaces(results, nearbyRequests, coords.lat, coords.lng, NEARBY_RADIUS, limit);
+      if (tickFirstPlaces) { tickCoverageStatus = 'building'; }
+    }
     _lastPoiSearchSource = tickSource;
     _lastPoiSearchFirstPlaces = tickFirstPlaces;
     _lastPoiSearchCoverageStatus = tickCoverageStatus;
     _lastSearchCoords = { lat: coords.lat, lng: coords.lng };
 
-    // A cache miss (nothing cached for this area yet) is not the same as
-    // "nothing nearby" — it just means this tick has no answer. Bail out
-    // before onUpdate so whatever hero/grey state was already on screen
-    // survives untouched; the
-    // search stays queued above for a live retry on reconnect. Only applies
-    // to the connectivity-fallback path — a KAN-237 cache-first empty result
-    // is a confident "nothing here," not an ambiguous miss, so it proceeds
-    // through to onUpdate normally (hero clears like any other empty tick).
-    //
-    // KAN-246 note: this also means an active off-grid window already
-    // suppresses the toast below for free — off-grid windows are stored as
-    // Trip docs, so findActiveCacheArea (above) already routes any position
-    // inside one through the cache-first branch, which never reaches here.
-    // No dedicated off-grid check needed; see proximityOfflineCache.test.ts's
-    // "off-grid window suppresses the coverage toast" suite for the proof.
-    if (isConnectivityFallback && uniquePoiTypes.every(t => (results[t] ?? []).length === 0)) {
+    // A gap outside a download can warrant a coverage notice. Still publish
+    // this tick so a place the user walked away from disappears normally.
+    if (offlineOutsideDownload && uniquePoiTypes.every(t => (results[t] ?? []).length === 0)) {
       // KAN-236 — only worth telling the user if the cache has data
       // *somewhere* (they've genuinely walked past its coverage); if it's
       // empty everywhere, stay quiet — there is no coverage gap to describe.
@@ -983,10 +918,6 @@ async function runProximitySearch(
           useToastStore.getState().showToast(COPY.offline.uncoveredAreaToast);
         }
       }
-      // No places, but the position is real — offline under a mall roof is
-      // the case that matters here (KAN-513).
-      publishPlaceContext(uid, coords.lat, coords.lng, tasks);
-      return;
     }
 
     // Habitat cache (KAN-228): seed the cross-source identity table with
@@ -1069,7 +1000,7 @@ async function runProximitySearch(
       });
     }
 
-    processProximityTick(uid, tasks, undonePoiTasks, uniquePoiTypes, poiTypesKey, coords, results, answeredFromCache, onUpdate, tickFirstPlaces);
+    processProximityTick(uid, tasks, undonePoiTasks, uniquePoiTypes, poiTypesKey, coords, results, answeredFromCache, onUpdate, tickFirstPlaces, offlineOutsideDownload);
   } finally {
     _isSearching = false;
     _endSearch();
@@ -1102,6 +1033,7 @@ function processProximityTick(
   onUpdate: ProximityCallback,
   /** KAN-605 — temporary places are not kept for reuse either. */
   temporary = false,
+  offlineOutsideDownload = false,
 ): void {
   publishPlaceContext(uid, coords.lat, coords.lng, tasks);
   // KAN-515 — inside a shopping centre location isn't trusted: many units sit
@@ -1317,7 +1249,7 @@ function processProximityTick(
   // KAN-285 — persist so the next automatic check (screen mount, app
   // reopen) can reuse this instead of re-hitting the Places API when
   // neither condition (moved >500m, POI types changed) actually holds.
-  if (temporary) {
+  if (temporary || offlineOutsideDownload) {
     clearProximitySnapshot(uid);
     return;
   }
@@ -1375,21 +1307,25 @@ export async function runProximitySearchOrReuseSnapshot(
 
   const { poiTypesKey } = searchScope(undonePoiTasks, nearbyRequests);
 
+  const saving = await refreshBatterySaver();
+  const recent = await getLastKnownPosition(saving ? undefined : RECENT_FIX_MS);
   let coords: Coordinates;
   try {
-    const saving = await refreshBatterySaver();
-    coords = (saving ? await getLastKnownPosition() : null) ?? await getPositionLowAccuracy();
-  } catch {
-    // No position available — let runProximitySearch handle this failure
-    // the same way it always has (it'll hit the same error itself).
-    await runProximitySearch(uid, tasks, onUpdate);
+    coords = recent ?? await getPositionLowAccuracy();
+  } catch (error) {
+    // Balanced and GPS have both failed. Fall back once, without starting
+    // either provider again or trusting a snapshot at a guessed position.
+    const fallback = await positionAfterFailure(error);
+    await runProximitySearch(uid, tasks, onUpdate, fallback);
     return;
   }
 
   const snapshot = loadProximitySnapshot(uid);
   if (snapshot && snapshot.poiTypesKey === poiTypesKey) {
     const moved = getDistanceMeters(coords.lat, coords.lng, snapshot.lat, snapshot.lng);
-    if (moved <= SNAPSHOT_REUSE_RADIUS_M) {
+    // Offline, a snapshot can omit a shop that just came into range or
+    // arrived in a city download. Re-query the phone at this position.
+    if (moved <= SNAPSHOT_REUSE_RADIUS_M && !(await isOffline())) {
       // KAN-285 review fix — a snapshot within the reuse radius can still be
       // up to SNAPSHOT_REUSE_RADIUS_M (500m) away from the CURRENT position,
       // easily enough to cross the much tighter HERO_RADIUS_M/NEARBY_RADIUS
@@ -1407,6 +1343,7 @@ export async function runProximitySearchOrReuseSnapshot(
           .map(p => ({ ...p, distanceMeters: getDistanceMeters(coords.lat, coords.lng, p.lat, p.lng) }))
           .sort((a, b) => a.distanceMeters - b.distanceMeters);
       }
+      offlineSearchUid = null;
       processProximityTick(uid, tasks, undonePoiTasks, uniquePoiTypes, poiTypesKey, coords, results, true, onUpdate);
       return;
     }
@@ -1432,10 +1369,12 @@ export function getNearbyPlacesOfType(poiType: string): NearbyPlace[] {
 /** Reset deduplication state (call on sign-out or day boundary). */
 /** With no POI task left there are no places, so none of them is temporary. */
 export function clearFirstPlacesState(): void {
+  offlineSearchUid = null;
   _lastPoiSearchFirstPlaces = false;
 }
 
 export function resetProximityState(): void {
+  offlineSearchUid = null;
   alertHistory.places = [];
   alertHistory.taskIds.clear();
   alertHistory.uid = null;
@@ -1443,9 +1382,6 @@ export function resetProximityState(): void {
   _lastSearchCoords       = null;
   _isSearching            = false;
   _endSearch();
-  _pendingQueue   = [];
-  _netInfoUnsubscribe?.();
-  _netInfoUnsubscribe = null;
   _offlineUncoveredNoticeShown = false;
   _favouritePlaces = [];
   _activeTrips = [];
@@ -1475,8 +1411,5 @@ export async function scanNow(
 
 // ─── Test helpers ─────────────────────────────────────────────────────────────
 
-export function __getPendingQueue(): PendingSearch[] { return _pendingQueue; }
-export function __clearPendingQueue(): void { _pendingQueue = []; }
-export function __setNetInfoUnsubscribe(fn: (() => void) | null): void { _netInfoUnsubscribe = fn; }
 /** KAN-244 — test-only: resetProximityState() deliberately doesn't touch the lifetime cap counter (see its declaration). */
 export function __resetCoverageInvitationCount(): void { _coverageInvitationShownCount = 0; }

@@ -85,14 +85,16 @@ export function useAreaCoverageNotice(
    */
   const runCheck = useCallback(async () => {
     const at = coordsRef.current;
-    if (!at || inFlightRef.current) { return; }
+    // Temporary places also need their attribution when served offline.
+    // The reconnect check owns the next live lookup.
+    if (!at || inFlightRef.current || getLastPoiSearchState().source === 'cache') { return; }
     inFlightRef.current = true;
     try {
       const answer = await checkAreaCoverage(at.lat, at.lng);
       // A failed check leaves the current line exactly as it was — "we still
       // don't know" is not news, and flipping the copy on a transport blip
       // would make the zone twitch.
-      if (!answer) { return; }
+      if (!answer || getLastPoiSearchState().source === 'cache') { return; }
       setCoverageStatus(answer.coverageStatus);
       setRetryAfterSeconds(answer.retryAfterSeconds);
       if (answer.coverageStatus === 'ready') {
@@ -143,7 +145,7 @@ export function useAreaCoverageNotice(
     let ask = 0;
     const settle = async (retries: number, mine: number) => {
       await proximitySearchSettled();
-      if (!live || mine !== ask) { return; }
+      if (!live || mine !== ask || getLastPoiSearchState().source === 'cache') { return; }
       await refreshRef.current().catch(err => reportHandledError('[useAreaCoverageNotice] refresh failed', err));
       if (live && mine === ask && retries > 0 && getLastPoiSearchState().firstPlaces) {
         timer = setTimeout(() => { void settle(retries - 1, mine); }, RETRY_FALLBACK_MS);

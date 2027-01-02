@@ -55,6 +55,19 @@ describe('getPositionLowAccuracy — GPS fallback', () => {
     jest.useRealTimers();
   });
 
+  it('shares a pending fix and releases it after both failure and success', async () => {
+    mockGetCurrentPositionAsync
+      .mockRejectedValueOnce(new Error('no network'))
+      .mockRejectedValueOnce(new Error('no GPS'))
+      .mockResolvedValue(makePosition(38.7, -9.1));
+    await expect(Promise.all([getPositionLowAccuracy(), getPositionLowAccuracy()])).rejects.toThrow('no GPS');
+    expect(mockGetCurrentPositionAsync).toHaveBeenCalledTimes(2);
+    await Promise.all([getPositionLowAccuracy(), getPositionLowAccuracy()]);
+    expect(mockGetCurrentPositionAsync).toHaveBeenCalledTimes(3);
+    await getPositionLowAccuracy();
+    expect(mockGetCurrentPositionAsync).toHaveBeenCalledTimes(4);
+  });
+
   it('returns Balanced result when network positioning succeeds', async () => {
     mockGetCurrentPositionAsync.mockResolvedValueOnce(makePosition(38.7, -9.1));
 

@@ -57,7 +57,7 @@ export const LOCATING_CEILING_MS = 10_000;
  * outdoors and indoors, with the radio off. Set this from that number.
  */
 export const LOCATING_CEILING_OFFLINE_MS = 90_000;
-/** Gap between position retries while we have no fix at all. */
+/** First gap after a rejected fix. Keep looking less often during a long outage. */
 export const FIX_RETRY_MS = 5_000;
 
 export function useLanternState(
@@ -104,8 +104,9 @@ export function useLanternState(
   // first attempt failing is the ordinary case — the satellites simply aren't
   // acquired yet — so giving up on it read as the app having stopped.
   useEffect(() => {
-    if (coords || seedCoords || !permissionGranted) { return; }
+    if (coords || seedCoords || !permissionGranted || locationOff) { return; }
     let cancelled = false;
+    let delay = FIX_RETRY_MS;
     let retry: ReturnType<typeof setTimeout> | null = null;
 
     // The OS's cached fix first — it answers now, costs nothing, and offline
@@ -131,13 +132,14 @@ export function useLanternState(
           // Keep the FIRST rejection's timestamp: the budget runs from when we
           // started failing, not from the latest retry.
           setFixRejectedAt(prev => prev ?? Date.now());
-          retry = setTimeout(attempt, FIX_RETRY_MS);
+          retry = setTimeout(attempt, delay);
+          delay = Math.min(delay * 2, 60_000);
         });
     };
     attempt();
 
     return () => { cancelled = true; if (retry) { clearTimeout(retry); } };
-  }, [coords, seedCoords, permissionGranted]);
+  }, [coords, seedCoords, permissionGranted, locationOff]);
 
   // Re-seed on foreground. The seed above runs once and then holds forever, so
   // without this a no-POI-task user (whom the engine never supplies coords for)

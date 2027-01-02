@@ -327,11 +327,13 @@ interface CloudflareAttempt {
  */
 // KAN-346: which coarse cells we've already asked the Worker to record
 // demand for this app session — records demand once per area, not once per
-// proximity tick (proximity.ts re-searches every 200m/3min). Cleared on
+// proximity tick (proximity.ts re-searches every 200m). Cleared on
 // restart; the real, permanent dedupe lives server-side (the Worker dedupes
 // on the reverse-geocoded municipality id, forever) — this Set is purely a
 // courtesy to skip pointless round-trips, not a correctness requirement.
 const coverageDemandRequestedCells = new Set<string>();
+// A confirmed absence of a settlement applies to every type in this cell.
+const cellsWithoutTown = new Set<string>();
 
 /** ~1km cells (2 decimal places) — matches KAN-354's eventual tier-1 scale, coarse enough that nearby ticks within the same area collapse to one request. */
 function coverageDemandCellKey(lat: number, lng: number): string {
@@ -369,7 +371,8 @@ async function classifyLocation(lat: number, lng: number): Promise<LocationClass
     });
     if (!res.ok) { tellCrashlytics('[maps] Nominatim refused', { status: res.status }); return null; }
     const json = (await res.json()) as { address?: OsmAddress & { country_code?: string } };
-    if (!json.address?.country_code) { return 'no-country'; }
+    if (!json.address || typeof json.address !== 'object' || Array.isArray(json.address)) { return null; }
+    if (!json.address.country_code) { return 'no-country'; }
     return extractCityName(json.address) ? 'settlement' : 'no-settlement';
   } catch (err) {
     reportHandledError('[maps] looking up the town failed', err);
@@ -416,13 +419,21 @@ async function askTown(
   requests: NearbySearchRequest[],
   holding: boolean,
 ): Promise<RequestCoverageResponse | undefined> {
-  if (!holding && await classifyLocation(lat, lng) !== 'settlement') { return undefined; }
   const types = plainTypes(requests);
   const cell = coverageDemandCellKey(lat, lng);
   const key = `${cell}|${types.join()}`;
-  if (coverageDemandRequestedCells.has(key)) { return undefined; }
+  if ((!holding && cellsWithoutTown.has(cell)) || coverageDemandRequestedCells.has(key)) { return undefined; }
+  // Reserve before geocoding so overlapping searches share the same gate.
   coverageDemandRequestedCells.add(key);
   try {
+    if (!holding) {
+      const area = await classifyLocation(lat, lng);
+      if (area !== 'settlement') {
+        coverageDemandRequestedCells.delete(key);
+        if (area !== null) { cellsWithoutTown.add(cell); }
+        return undefined;
+      }
+    }
     const answer = await cloudflareRequestCoverageProxy(lat, lng, types);
     if (answer.coverageStatus === 'building' && answer.placeId) { watchTown(answer.placeId); }
     // A lookup or a Google call that failed looks like this: worth another try.
@@ -454,6 +465,23 @@ function mergeNearby(ours: NearbyPlace[], held: NearbyPlace[]): NearbyPlace[] {
 /** Google knows no brand or kind, so a narrowed task waits for our own data. */
 function plainTypes(requests: NearbySearchRequest[]): string[] {
   return [...new Set(requests.filter(r => !r.brand && !r.attribute).map(r => r.type))];
+}
+
+/** Add only eligible, in-range temporary places to this display result.
+ * The separate town store enforces expiry even when the phone is offline. */
+export function includeHeldPlaces(
+  results: Record<string, NearbyPlace[]>, requests: NearbySearchRequest[],
+  lat: number, lng: number, radius: number, limit = 20, town = loadTown(lat, lng),
+): boolean {
+  if (!town) { return false; }
+  let included = false;
+  for (const type of plainTypes(requests)) {
+    const held = townPlacesAround(town, type, lat, lng, radius, limit);
+    if (!held.length) { continue; }
+    results[type] = mergeNearby(results[type] ?? [], held);
+    included = true;
+  }
+  return included;
 }
 
 /** Queries typed Cloudflare buckets with the caller's per-bucket result limit. */
@@ -659,24 +687,9 @@ export async function searchNearbyPlaces(
   }
 
   if (town) {
-    // Until the build ends, ours and the places already paid for are shown
-    // together; only ours knows a brand or a kind.
     const results: Record<string, NearbyPlace[]> = {};
-    const plain = plainTypes(requestedSearches);
-    let temporary = false;
-    for (const type of poiTypes) {
-      const ours = cf.results?.[type] ?? [];
-      const held = plain.includes(type)
-        ? townPlacesAround(town, type, lat, lng, radiusMeters, limitPerRequest)
-        : [];
-      if (held.length === 0) {
-        results[type] = ours;
-        continue;
-      }
-      temporary = true;
-      // Ours and the ones already paid for, side by side (owner, 2026-12-17).
-      results[type] = mergeNearby(ours, held);
-    }
+    for (const type of poiTypes) { results[type] = cf.results?.[type] ?? []; }
+    const temporary = includeHeldPlaces(results, requestedSearches, lat, lng, radiusMeters, limitPerRequest, town);
     // Nothing temporary showing where we have places of our own: that is an ordinary answer.
     if (temporary || !cf.ok || cf.settledEmpty) {
       return {

@@ -394,7 +394,7 @@ export async function fetchVenueUnits(venueId: string): Promise<{ version: strin
 async function downloadAllowed(): Promise<boolean> {
   try {
     const state = await NetInfo.fetch();
-    if (state.isConnected === false) { return false; }
+    if (state.isConnected === false || state.isInternetReachable === false) { return false; }
     // Same rule as the habitat prefetch (KAN-366): an unknown type is not cellular.
     if (getWifiOnlyDownloads() && state.type != null && state.type !== 'wifi') { return false; }
     return true;

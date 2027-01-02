@@ -451,6 +451,9 @@ export async function getLastKnownPosition(
   }
 }
 
+// Lantern and Nearby can start together. Share only the pending native read.
+let pendingPosition: Promise<Coordinates> | null = null;
+
 /**
  * One-shot position query using network/cell location when available.
  *
@@ -460,28 +463,28 @@ export async function getLastKnownPosition(
  *
  * Use this for all background proximity checks.
  */
-export async function getPositionLowAccuracy(): Promise<Coordinates> {
-  const toCoords = (position: Location.LocationObject): Coordinates => ({
-    lat:       position.coords.latitude,
-    lng:       position.coords.longitude,
-    accuracy:  position.coords.accuracy ?? 999,
-    timestamp: position.timestamp,
-  });
+export function getPositionLowAccuracy(): Promise<Coordinates> {
+  if (!pendingPosition) {
+    pendingPosition = readPosition().finally(() => { pendingPosition = null; });
+  }
+  return pendingPosition;
+}
 
+async function readPosition(): Promise<Coordinates> {
   try {
     const position = await Location.getCurrentPositionAsync({
       accuracy:    Location.Accuracy.Balanced,
       timeInterval: 3_000,
       mayShowUserSettingsDialog: false,
     });
-    return toCoords(position);
+    return toCoordinates(position);
   } catch {
     // Network-based positioning failed (offline) — fall back to GPS.
     const position = await Location.getCurrentPositionAsync({
       accuracy: Location.Accuracy.High,
       mayShowUserSettingsDialog: false,
     });
-    return toCoords(position);
+    return toCoordinates(position);
   }
 }
 

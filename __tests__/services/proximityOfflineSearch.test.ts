@@ -1,0 +1,148 @@
+/** KAN-555 — saved places answer each tick, including after a city download. */
+import NetInfo from '@react-native-community/netinfo';
+import { queryHabitatCache } from '../../src/services/habitatCache';
+import { loadProximitySnapshot, saveProximitySnapshot, clearProximitySnapshot } from '../../src/services/proximitySnapshot';
+
+jest.mock('../../src/services/habitatCache');
+jest.mock('../../src/services/proximitySnapshot');
+
+// ─── Other required mocks ─────────────────────────────────────────────────────
+
+const mockGetCurrentPositionAsync = jest.fn();
+
+jest.mock('expo-location', () => ({
+  Accuracy: { High: 4, Balanced: 3, Low: 2 },
+  requestForegroundPermissionsAsync: jest.fn(),
+  requestBackgroundPermissionsAsync: jest.fn(),
+  watchPositionAsync: jest.fn(),
+  stopGeofencingAsync: jest.fn().mockResolvedValue(undefined),
+  getCurrentPositionAsync: (...args: unknown[]) => mockGetCurrentPositionAsync(...args),
+}));
+
+jest.mock('react-native', () => ({
+  Alert:              { alert: jest.fn() },
+  Linking:            { openSettings: jest.fn() },
+  Platform:           { OS: 'android' },
+  InteractionManager: { runAfterInteractions: (cb: () => void) => cb() },
+}));
+
+const mockSearchNearbyPlaces = jest.fn();
+jest.mock('../../src/services/maps', () => ({
+  includeHeldPlaces: jest.fn(() => false),
+  getDistanceMeters: jest.fn(() => 50),
+  searchNearbyPlaces: (...args: unknown[]) => mockSearchNearbyPlaces(...args),
+  placeTypeLabel: jest.fn((t: string) => t),
+}));
+
+jest.mock('@notifee/react-native', () => ({
+  __esModule: true,
+  default: { createChannel: jest.fn(), displayNotification: jest.fn() },
+  AndroidImportance: { HIGH: 4 },
+}));
+
+jest.mock('../../src/services/firestore', () => ({
+  markAllPoiAlertsSeen: jest.fn().mockResolvedValue(undefined),
+  markExitPromptSeen: jest.fn(),
+}));
+
+jest.mock('../../src/services/notifications', () => ({
+  fireExitPrompt: jest.fn(),
+}));
+
+jest.mock('../../src/utils/date', () => ({
+  todayISO: jest.fn(() => '2026-06-27'),
+}));
+
+// ─── Imports ──────────────────────────────────────────────────────────────────
+
+import { markAllPoiAlertsSeen } from '../../src/services/firestore';
+import {
+  takeReconnectCheck,
+  runProximitySearch,
+  resetProximityState,
+  runProximitySearchOrReuseSnapshot,
+} from '../../src/services/proximity';
+import { Task } from '../../src/types';
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+const makePosition = (lat: number, lng: number) => ({
+  coords: { latitude: lat, longitude: lng, accuracy: 20 },
+});
+
+const makeTask = (id: string, poi: string): Task => ({
+  id,
+  title:     'Test task',
+  category:  'errands',
+  done:      false,
+  poi:       poi as Task['poi'],
+  date:      '2026-06-27',
+  createdAt: { toDate: () => new Date() } as unknown as Task['createdAt'],
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  resetProximityState();
+  (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: false });
+  mockGetCurrentPositionAsync.mockResolvedValue(makePosition(38.7, -9.1));
+});
+
+afterEach(() => { jest.restoreAllMocks(); });
+
+it('uses the newly downloaded places even inside the previous snapshot radius', async () => {
+  jest.spyOn(Date.prototype, 'getHours').mockReturnValue(10);
+  const update = jest.fn();
+  const tasks = [makeTask('t', 'pharmacy')];
+  (NetInfo.fetch as jest.Mock).mockResolvedValueOnce({ isConnected: true });
+  mockSearchNearbyPlaces.mockResolvedValueOnce({ results: { pharmacy: [] }, source: 'cloudflare' });
+  await runProximitySearch('u', tasks, update);
+  mockSearchNearbyPlaces.mockClear();
+  const saved = (saveProximitySnapshot as jest.Mock).mock.calls[0][1];
+  (loadProximitySnapshot as jest.Mock).mockReturnValue(saved);
+  const pharmacy = { name: 'Local', placeId: 'hp_1', lat: 38.7001, lng: -9.1, distanceMeters: 11 };
+  (queryHabitatCache as jest.Mock).mockReturnValue({ pharmacy: [pharmacy] });
+  await runProximitySearchOrReuseSnapshot('u', tasks, update);
+  expect(update).toHaveBeenLastCalledWith('pharmacy', expect.objectContaining({ placeId: 'hp_1' }), expect.anything());
+  expect(markAllPoiAlertsSeen).toHaveBeenCalledWith('u', ['t'], '2026-06-27');
+  expect(mockSearchNearbyPlaces).not.toHaveBeenCalled();
+  expect(clearProximitySnapshot).toHaveBeenCalledWith('u');
+});
+
+it('uses saved places when the connection drops during a live search', async () => {
+  (NetInfo.fetch as jest.Mock).mockResolvedValueOnce({ isConnected: true });
+  mockSearchNearbyPlaces.mockRejectedValueOnce(new Error('disconnected'));
+  (queryHabitatCache as jest.Mock).mockReturnValue({ pharmacy: [] });
+  const update = jest.fn();
+  await runProximitySearch('u', [makeTask('t', 'pharmacy')], update);
+  expect(mockSearchNearbyPlaces).toHaveBeenCalledTimes(1);
+  expect(queryHabitatCache).toHaveBeenCalled();
+  expect(update).toHaveBeenCalledWith(null, null, {});
+});
+
+it('owes one check only to the account that searched offline and forgets it on reset', async () => {
+  const search = () => runProximitySearch('u', [makeTask('t', 'pharmacy')], jest.fn());
+  (queryHabitatCache as jest.Mock).mockReturnValue({ pharmacy: [] });
+  expect(takeReconnectCheck('u')).toBe(false);
+  await search();
+  await search();
+  expect(takeReconnectCheck('other')).toBe(false);
+  expect(takeReconnectCheck('u')).toBe(true);
+  expect(takeReconnectCheck('u')).toBe(false);
+  await search();
+  resetProximityState();
+  expect(takeReconnectCheck('u')).toBe(false);
+});
+
+it.each([true, false])('an intervening online search clears the check (success: %s)', async success => {
+  const search = () => runProximitySearch('u', [makeTask('t', 'pharmacy')], jest.fn());
+  (queryHabitatCache as jest.Mock).mockReturnValue({ pharmacy: [] });
+  await search();
+  (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
+  if (success) {
+    mockSearchNearbyPlaces.mockResolvedValueOnce({ results: { pharmacy: [] }, source: 'cloudflare' });
+  } else {
+    mockSearchNearbyPlaces.mockRejectedValueOnce(new Error('server error'));
+  }
+  await search();
+  expect(takeReconnectCheck('u')).toBe(false);
+});

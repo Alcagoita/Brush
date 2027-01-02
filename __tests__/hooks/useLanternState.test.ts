@@ -225,6 +225,28 @@ describe('"Can\'t find you" means we gave up, never "still trying" (KAN-377 AC3)
     expect(result.current).toEqual({ kind: 'unavailable' });
   });
 
+  it('backs off to one minute, stops when location is off, and resumes immediately', async () => {
+    mockGetHomeLocation.mockReturnValue(null);
+    mockGetPositionLowAccuracy.mockRejectedValue(new Error('no fix'));
+    const { rerender } = renderHook(() => useLanternState(null, null, true));
+    await act(async () => {});
+    for (const delay of [5, 10, 20, 40, 60, 60]) {
+      const count = mockGetPositionLowAccuracy.mock.calls.length;
+      await act(async () => { jest.advanceTimersByTime(delay * 1000 - 1); });
+      expect(mockGetPositionLowAccuracy).toHaveBeenCalledTimes(count);
+      await act(async () => { jest.advanceTimersByTime(1); });
+      expect(mockGetPositionLowAccuracy).toHaveBeenCalledTimes(count + 1);
+    }
+    mockLocationAllowed = false;
+    await act(async () => { rerender({}); });
+    await act(async () => { jest.advanceTimersByTime(120_000); });
+    expect(mockGetPositionLowAccuracy).toHaveBeenCalledTimes(7);
+    mockLocationAllowed = true;
+    mockGetPositionLowAccuracy.mockResolvedValue(COORDS);
+    await act(async () => { rerender({}); });
+    expect(mockGetPositionLowAccuracy).toHaveBeenCalledTimes(8);
+  });
+
   it('retries after a rejection instead of giving up silently, and recovers', async () => {
     // Before KAN-377 one rejection ended the seed for good: the effect's deps
     // could not change without a fix, so nothing ever asked again.
@@ -242,7 +264,7 @@ describe('"Can\'t find you" means we gave up, never "still trying" (KAN-377 AC3)
     await act(async () => { jest.advanceTimersByTime(FIX_RETRY_MS); });
     expect(mockGetPositionLowAccuracy).toHaveBeenCalledTimes(2);
 
-    await act(async () => { jest.advanceTimersByTime(FIX_RETRY_MS); });
+    await act(async () => { jest.advanceTimersByTime(2 * FIX_RETRY_MS); });
     await act(async () => { jest.advanceTimersByTime(LOCATING_MIN_MS); });
 
     expect(mockGetPositionLowAccuracy).toHaveBeenCalledTimes(3);

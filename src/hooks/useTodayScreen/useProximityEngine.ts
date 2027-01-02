@@ -11,13 +11,16 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import NetInfo from '@react-native-community/netinfo';
 import { AppState } from 'react-native';
 import {
-  startTracking, stopTracking, pauseTrackingOffScreen, setTrackingBatterySaver,
+  startTracking, stopTracking, pauseTrackingOffScreen, setTrackingBatterySaver, isWatchingInBackground,
 } from '../../services/geolocation';
 import { checkLocationAllowed, useLocationAccess } from '../../services/locationAccess';
 import { useBatterySaverActive, watchPower } from '../../services/battery';
 import {
+  proximitySearchSettled,
+  takeReconnectCheck,
   runProximitySearch,
   setLeisurePlacesListener,
   runProximitySearchOrReuseSnapshot,
@@ -297,6 +300,25 @@ export function useProximityEngine(
     watchRef.current = watch;
     watch();
 
+    // KAN-555: the phone already answered offline. Check the current tasks once
+    // when internet access returns, even if the user hasn't moved.
+    let disconnected = false;
+    let disposed = false;
+    const unsubscribe = NetInfo.addEventListener(state => {
+      if (state.isConnected === false || state.isInternetReachable === false) {
+        disconnected = true;
+      } else if (disconnected && state.isConnected && state.isInternetReachable) {
+        disconnected = false;
+        proximitySearchSettled().then(() => {
+          if (disposed || disconnected || blindRef.current) { return; }
+          // With on-screen tracking only, the foreground check will do this.
+          if (AppState.currentState === 'background' && !isWatchingInBackground()) { return; }
+          if (!takeReconnectCheck(uid)) { return; }
+          return runProximitySearch(uid, latestTasksRef.current, onNearbyUpdate);
+        }).catch(onSearchError);
+      }
+    });
+
     // Off screen, geolocation decides: the location service carries on, the
     // plain watcher stops. Back on screen, a stopped source is started again.
     const appStateSub = AppState.addEventListener('change', next => {
@@ -304,6 +326,8 @@ export function useProximityEngine(
     });
 
     return () => {
+      disposed = true;
+      unsubscribe();
       appStateSub.remove();
       watchRef.current = null;
       stopTracking();
