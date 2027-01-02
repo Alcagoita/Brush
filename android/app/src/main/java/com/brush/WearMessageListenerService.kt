@@ -158,6 +158,10 @@ class WearMessageListenerService : WearableListenerService() {
             }
             tx.update(ref, patch)
             true
+        }.onSuccessTask { changed ->
+            if (!changed) return@onSuccessTask Tasks.forResult(false)
+            // On the phone before the app is told (KAN-722). Saved already, so a failure here is not one.
+            ref.get(Source.SERVER).continueWith { true }
         }
     }
 
