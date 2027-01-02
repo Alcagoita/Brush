@@ -276,6 +276,34 @@ describe('KAN-342: source-aware identity + source/coverageStatus threading', () 
     expect(state).not.toHaveProperty('_degraded');
   });
 
+  it('keeps temporary places offline, recomputes distance, and drops them beyond 400 m', async () => {
+    const town = jest.spyOn(require('../../src/services/firstPlaces'), 'loadTown').mockReturnValue({
+      placeId: 'town-1', lat: 0, lng: 0, savedAt: Date.now(),
+      places: { atm: [{ id: 'g', name: 'Held ATM', lat: 0.0002, lng: 0 }] },
+    });
+    const update = jest.fn();
+    const walk = async (lat: number) => {
+      (NetInfo.fetch as jest.Mock).mockResolvedValueOnce({ isConnected: false });
+      mockQueryHabitatCache.mockReturnValue({ atm: [] });
+      await runProximitySearch('uid-1', [makeTask()], update, { ...ORIGIN, lat, timestamp: Date.now() });
+    };
+    await runProximitySearch('uid-1', [makeTask()], update);
+    expect(getLastPoiSearchState().firstPlaces).toBe(true);
+    mockCloudflarePoiAllProxy.mockClear();
+    await walk(0);
+    expect(update).toHaveBeenLastCalledWith('atm', expect.objectContaining({ placeId: 'google:g' }), expect.anything());
+    expect(getLastPoiSearchState().firstPlaces).toBe(true);
+    await walk(0.002);
+    expect(update.mock.calls.at(-1)[0]).toBeNull();
+    expect(update.mock.calls.at(-1)[2].atm[0].distanceMeters).toBeCloseTo(200, 0);
+    await walk(0.005);
+    expect(update).toHaveBeenLastCalledWith(null, null, {});
+    expect(getLastPoiSearchState().firstPlaces).toBe(false);
+    expect(mockRecordLiveResult).not.toHaveBeenCalled();
+    expect(mockCloudflarePoiAllProxy).not.toHaveBeenCalled();
+    town.mockRestore();
+  });
+
   it('KAN-605: the temporary places of a new town are never stored in the habitat cache', async () => {
     jest.spyOn(require('../../src/services/firstPlaces'), 'loadTown').mockReturnValue({
       placeId: 'town-1', lat: 0, lng: 0, savedAt: Date.now(),

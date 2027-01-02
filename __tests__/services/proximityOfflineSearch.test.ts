@@ -28,6 +28,7 @@ jest.mock('react-native', () => ({
 
 const mockSearchNearbyPlaces = jest.fn();
 jest.mock('../../src/services/maps', () => ({
+  includeHeldPlaces: jest.fn(() => false),
   getDistanceMeters: jest.fn(() => 50),
   searchNearbyPlaces: (...args: unknown[]) => mockSearchNearbyPlaces(...args),
   placeTypeLabel: jest.fn((t: string) => t),
@@ -54,6 +55,7 @@ jest.mock('../../src/utils/date', () => ({
 // ─── Imports ──────────────────────────────────────────────────────────────────
 
 import {
+  takeReconnectCheck,
   runProximitySearch,
   resetProximityState,
   runProximitySearchOrReuseSnapshot,
@@ -109,4 +111,32 @@ it('uses saved places when the connection drops during a live search', async () 
   expect(mockSearchNearbyPlaces).toHaveBeenCalledTimes(1);
   expect(queryHabitatCache).toHaveBeenCalled();
   expect(update).toHaveBeenCalledWith(null, null, {});
+});
+
+it('owes one check only to the account that searched offline and forgets it on reset', async () => {
+  const search = () => runProximitySearch('u', [makeTask('t', 'pharmacy')], jest.fn());
+  (queryHabitatCache as jest.Mock).mockReturnValue({ pharmacy: [] });
+  expect(takeReconnectCheck('u')).toBe(false);
+  await search();
+  await search();
+  expect(takeReconnectCheck('other')).toBe(false);
+  expect(takeReconnectCheck('u')).toBe(true);
+  expect(takeReconnectCheck('u')).toBe(false);
+  await search();
+  resetProximityState();
+  expect(takeReconnectCheck('u')).toBe(false);
+});
+
+it.each([true, false])('an intervening online search clears the check (success: %s)', async success => {
+  const search = () => runProximitySearch('u', [makeTask('t', 'pharmacy')], jest.fn());
+  (queryHabitatCache as jest.Mock).mockReturnValue({ pharmacy: [] });
+  await search();
+  (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected: true });
+  if (success) {
+    mockSearchNearbyPlaces.mockResolvedValueOnce({ results: { pharmacy: [] }, source: 'cloudflare' });
+  } else {
+    mockSearchNearbyPlaces.mockRejectedValueOnce(new Error('server error'));
+  }
+  await search();
+  expect(takeReconnectCheck('u')).toBe(false);
 });

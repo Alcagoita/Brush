@@ -31,6 +31,7 @@ jest.mock('../../src/services/proximitySnapshot', () => ({
 }));
 
 const mockGetCurrentPositionAsync = jest.fn();
+const mockLastKnown = jest.fn();
 const mockOnUpdate = jest.fn();
 
 jest.mock('expo-location', () => ({
@@ -39,6 +40,7 @@ jest.mock('expo-location', () => ({
   requestBackgroundPermissionsAsync: jest.fn(),
   watchPositionAsync: jest.fn(),
   stopGeofencingAsync: jest.fn().mockResolvedValue(undefined),
+  getLastKnownPositionAsync: (...args: unknown[]) => mockLastKnown(...args),
   getCurrentPositionAsync: (...args: unknown[]) => mockGetCurrentPositionAsync(...args),
 }));
 
@@ -121,8 +123,43 @@ describe('runProximitySearchOrReuseSnapshot', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     resetProximityState();
+    mockLastKnown.mockResolvedValue(null);
+    mockLoadProximitySnapshot.mockReturnValue(null);
     mockGetCurrentPositionAsync.mockResolvedValue(NEARBY_POS);
     mockSearchNearbyPlaces.mockResolvedValue({ results: {}, source: 'osm' });
+  });
+
+  it('uses a fresh phone fix for incidental checks and still searches for a changed task', async () => {
+    mockLastKnown.mockResolvedValue(NEARBY_POS);
+    mockLoadProximitySnapshot.mockReturnValue(makeSnapshot());
+    await runProximitySearchOrReuseSnapshot('u', [makeTask('t', 'pharmacy')], mockOnUpdate);
+    expect(mockSearchNearbyPlaces).not.toHaveBeenCalled();
+    await runProximitySearchOrReuseSnapshot('u', [makeTask('t', 'atm')], mockOnUpdate);
+    expect(mockLastKnown).toHaveBeenCalledWith({ maxAge: 5_000 });
+    expect(mockGetCurrentPositionAsync).not.toHaveBeenCalled();
+    expect(mockSearchNearbyPlaces).toHaveBeenCalledTimes(1);
+    expect(mockSearchNearbyPlaces.mock.calls[0][2]).toEqual(['atm']);
+  });
+
+  it('asks for a current fix when the phone has no recent one', async () => {
+    await runProximitySearchOrReuseSnapshot('u', [makeTask('t', 'pharmacy')], mockOnUpdate);
+    expect(mockGetCurrentPositionAsync).toHaveBeenCalledTimes(1);
+    expect(mockSearchNearbyPlaces).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the older offline fix after one Balanced and GPS pair', async () => {
+    mockLastKnown.mockResolvedValueOnce(null).mockResolvedValueOnce(FAR_POS);
+    mockGetCurrentPositionAsync.mockRejectedValue(new Error('no fix'));
+    await runProximitySearchOrReuseSnapshot('u', [makeTask('t', 'pharmacy')], mockOnUpdate);
+    expect(mockGetCurrentPositionAsync.mock.calls.map(([opts]) => opts.accuracy)).toEqual([3, 4]);
+    expect(mockSearchNearbyPlaces.mock.calls[0][0]).toBe(FAR_POS.coords.latitude);
+  });
+
+  it('propagates failure after one pair when no position exists', async () => {
+    mockGetCurrentPositionAsync.mockRejectedValue(new Error('no fix'));
+    await expect(runProximitySearchOrReuseSnapshot('u', [makeTask('t', 'pharmacy')], mockOnUpdate)).rejects.toThrow('no fix');
+    expect(mockGetCurrentPositionAsync).toHaveBeenCalledTimes(2);
+    expect(mockSearchNearbyPlaces).not.toHaveBeenCalled();
   });
 
   it('reuses the snapshot (no Places API call) when position and POI types are unchanged', async () => {

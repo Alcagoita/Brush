@@ -20,6 +20,7 @@ import { checkLocationAllowed, useLocationAccess } from '../../services/location
 import { useBatterySaverActive, watchPower } from '../../services/battery';
 import {
   proximitySearchSettled,
+  takeReconnectCheck,
   runProximitySearch,
   setLeisurePlacesListener,
   runProximitySearchOrReuseSnapshot,
@@ -312,6 +313,7 @@ export function useProximityEngine(
           if (disposed || disconnected || blindRef.current) { return; }
           // With on-screen tracking only, the foreground check will do this.
           if (AppState.currentState === 'background' && !isWatchingInBackground()) { return; }
+          if (!takeReconnectCheck(uid)) { return; }
           return runProximitySearch(uid, latestTasksRef.current, onNearbyUpdate);
         }).catch(onSearchError);
       }

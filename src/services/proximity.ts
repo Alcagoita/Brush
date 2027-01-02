@@ -68,7 +68,7 @@ import { isOffline } from './connection';
 import { isUpdateNeeded } from '../utils/updateNeeded';
 import { InteractionManager, Platform } from 'react-native';
 import { Coordinates, getLastKnownPosition, getPositionLowAccuracy, setTrackingKeptInBackground } from './geolocation';
-import { getDistanceMeters, searchNearbyPlaces, NearbyPlace, placeTypeLabel, PoiSearchSource, PoiCoverageStatus, isPoiSearchDegraded } from './maps';
+import { getDistanceMeters, includeHeldPlaces, searchNearbyPlaces, NearbyPlace, placeTypeLabel, PoiSearchSource, PoiCoverageStatus, isPoiSearchDegraded } from './maps';
 import { markAllPoiAlertsSeen } from './firestore';
 import { LEISURE_NEAR_STOP_RADIUS_M } from './clusterLeisure';
 import { Task, ALL_POI_TYPES, CLUSTER_LEISURE_TYPES, HERO_RADIUS_M, NEARBY_RADIUS, Trip, MallSnapshot } from '../types';
@@ -182,6 +182,16 @@ const CHANNEL_ID = 'proximity_alerts';
 
 /** Where the last Places API search was run from. Movement gate. */
 let _lastSearchCoords: { lat: number; lng: number } | null = null;
+
+// A connection change alone is never a reason to wake the location provider.
+// Hold no old coordinates, tasks or callbacks for the next connection.
+let offlineSearchUid: string | null = null;
+
+export function takeReconnectCheck(uid: string): boolean {
+  if (offlineSearchUid !== uid) { return false; }
+  offlineSearchUid = null;
+  return true;
+}
 
 /**
  * KAN-342: which source actually answered the last search tick, and the
@@ -746,6 +756,17 @@ function leisurePlacesAround(coords: { lat: number; lng: number }): PlacesMap {
 
 // ─── Core: one-shot proximity search ─────────────────────────────────────────
 
+// Incidental checks can use a fix just supplied by the watcher. Keep the
+// longer battery-saver allowance separate. Manual refresh still asks directly.
+const RECENT_FIX_MS = 5_000;
+
+async function positionAfterFailure(error: unknown): Promise<Coordinates> {
+  const cached = await getLastKnownPosition();
+  if (cached) { return cached; }
+  if (!_lastSearchCoords) { throw error; }
+  return { ..._lastSearchCoords, accuracy: 999, timestamp: Date.now() };
+}
+
 /**
  * Get current position, search Places API for all needed POI types within
  * NEARBY_RADIUS_M, split results by distance, and fire onUpdate.
@@ -783,14 +804,7 @@ async function runProximitySearch(
     // KAN-516 — saving battery, an automatic search takes the OS's recent fix
     // before asking for a new one.
     const recent = !presetCoords && saving && !userRequested ? await getLastKnownPosition() : null;
-    const coords = presetCoords ?? recent ?? await getPositionLowAccuracy().catch(async err => {
-      // The OS's cached fix is fresher than our own last search position and
-      // costs nothing to read, so it goes first.
-      const cached = await getLastKnownPosition();
-      if (cached) { return cached; }
-      if (_lastSearchCoords == null) { throw err; } // nothing to fall back to
-      return { ..._lastSearchCoords, accuracy: 999, timestamp: Date.now() };
-    });
+    const coords = presetCoords ?? recent ?? await getPositionLowAccuracy().catch(positionAfterFailure);
 
     // KAN-647: the pickers follow the country the user is in. Never waited for,
     // and never an extra call while the battery is being saved.
@@ -859,7 +873,11 @@ async function runProximitySearch(
         const tooOld = isUpdateNeeded(err);
         // Nothing to show from this tick, but the position is real: keep
         // the place context (centre, mall, trip) current (KAN-513).
-        if (!tooOld && !(await isOffline())) { publishPlaceContext(uid, coords.lat, coords.lng, tasks); return; }
+        if (!tooOld && !(await isOffline())) {
+          offlineSearchUid = null;
+          publishPlaceContext(uid, coords.lat, coords.lng, tasks);
+          return;
+        }
 
         results = queryHabitatCache(coords.lat, coords.lng, uniquePoiTypes, NEARBY_RADIUS);
         answeredFromCache = true;
@@ -867,6 +885,12 @@ async function runProximitySearch(
       }
     }
 
+    const searchedOffline = offline || offlineOutsideDownload;
+    offlineSearchUid = searchedOffline ? uid : null;
+    if (searchedOffline && cacheAreaId == null) {
+      tickFirstPlaces = includeHeldPlaces(results, nearbyRequests, coords.lat, coords.lng, NEARBY_RADIUS, limit);
+      if (tickFirstPlaces) { tickCoverageStatus = 'building'; }
+    }
     _lastPoiSearchSource = tickSource;
     _lastPoiSearchFirstPlaces = tickFirstPlaces;
     _lastPoiSearchCoverageStatus = tickCoverageStatus;
@@ -1283,14 +1307,16 @@ export async function runProximitySearchOrReuseSnapshot(
 
   const { poiTypesKey } = searchScope(undonePoiTasks, nearbyRequests);
 
+  const saving = await refreshBatterySaver();
+  const recent = await getLastKnownPosition(saving ? undefined : RECENT_FIX_MS);
   let coords: Coordinates;
   try {
-    const saving = await refreshBatterySaver();
-    coords = (saving ? await getLastKnownPosition() : null) ?? await getPositionLowAccuracy();
-  } catch {
-    // No position available — let runProximitySearch handle this failure
-    // the same way it always has (it'll hit the same error itself).
-    await runProximitySearch(uid, tasks, onUpdate);
+    coords = recent ?? await getPositionLowAccuracy();
+  } catch (error) {
+    // Balanced and GPS have both failed. Fall back once, without starting
+    // either provider again or trusting a snapshot at a guessed position.
+    const fallback = await positionAfterFailure(error);
+    await runProximitySearch(uid, tasks, onUpdate, fallback);
     return;
   }
 
@@ -1317,6 +1343,7 @@ export async function runProximitySearchOrReuseSnapshot(
           .map(p => ({ ...p, distanceMeters: getDistanceMeters(coords.lat, coords.lng, p.lat, p.lng) }))
           .sort((a, b) => a.distanceMeters - b.distanceMeters);
       }
+      offlineSearchUid = null;
       processProximityTick(uid, tasks, undonePoiTasks, uniquePoiTypes, poiTypesKey, coords, results, true, onUpdate);
       return;
     }
@@ -1342,10 +1369,12 @@ export function getNearbyPlacesOfType(poiType: string): NearbyPlace[] {
 /** Reset deduplication state (call on sign-out or day boundary). */
 /** With no POI task left there are no places, so none of them is temporary. */
 export function clearFirstPlacesState(): void {
+  offlineSearchUid = null;
   _lastPoiSearchFirstPlaces = false;
 }
 
 export function resetProximityState(): void {
+  offlineSearchUid = null;
   alertHistory.places = [];
   alertHistory.taskIds.clear();
   alertHistory.uid = null;

@@ -23,6 +23,7 @@ const mockGetPoiPreferencesMap   = jest.fn();
 const mockGetTotalPoints         = jest.fn();
 const mockSetTaskDone            = jest.fn();
 const mockRunProximitySearch     = jest.fn();
+const mockTakeReconnectCheck = jest.fn();
 const mockStartTracking          = jest.fn();
 const mockStopTracking           = jest.fn();
 const mockGetTaughtPlaces = jest.fn().mockResolvedValue([]);
@@ -170,6 +171,7 @@ jest.mock('../../src/services/geolocation', () => ({
 }));
 
 jest.mock('../../src/services/proximity', () => ({
+  takeReconnectCheck: (uid: string) => mockTakeReconnectCheck(uid),
   proximitySearchSettled: jest.fn().mockResolvedValue(undefined),
   runProximitySearch:            (...args: unknown[]) => mockRunProximitySearch(...args),
   // The automatic paths (mount, foreground) go through the snapshot-reusing
@@ -253,6 +255,7 @@ function setupDefaults() {
   mockGetTotalPoints.mockResolvedValue(0);
   mockSetTaskDone.mockResolvedValue({ synced: Promise.resolve() });
   mockRunProximitySearch.mockResolvedValue(undefined);
+  mockTakeReconnectCheck.mockReturnValue(false);
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -792,6 +795,11 @@ describe('useTodayScreen — proximity engine', () => {
     });
     expect(mockRunProximitySearch).not.toHaveBeenCalled();
 
+    // A brief outage with no search must not wake the position provider.
+    await act(async () => { connection(online); });
+    expect(mockRunProximitySearch).not.toHaveBeenCalled();
+    connection({ isConnected: false });
+    mockTakeReconnectCheck.mockReturnValueOnce(true);
     const changed = { ...POI_TASK, id: 'new', poi: 'atm' };
     mockGetTasksForDate.mockResolvedValue([changed]);
     await act(async () => { await result.current.refresh(); });
@@ -816,6 +824,7 @@ describe('useTodayScreen — proximity engine', () => {
     const state = AppState.currentState;
     try {
       AppState.currentState = 'background';
+      mockTakeReconnectCheck.mockReturnValue(true);
       await act(async () => {
         connection({ isConnected: false });
         connection({ isConnected: true, isInternetReachable: true });

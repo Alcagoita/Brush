@@ -193,6 +193,16 @@ describe('the refresh loop (AC6/AC7/AC8)', () => {
 });
 
 describe('a town being built (KAN-609)', () => {
+  it('keeps the offline attribution without a coverage request or a delayed refresh', async () => {
+    mockPoiSearchState.mockReturnValue({ source: 'cache', firstPlaces: true });
+    const { result, refresh } = renderNotice();
+    expect(result.current.notice).toBe('nearestOnly');
+    await act(async () => { appStateHandler?.('active'); townReady?.(); });
+    await act(async () => { jest.advanceTimersByTime(RETRY_FALLBACK_MS * 2); });
+    expect(mockCheckAreaCoverage).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it('never asks on a timer', async () => {
     renderNotice();
     await act(async () => {});

@@ -39,6 +39,42 @@ beforeEach(() => {
 });
 
 describe('searchNearbyPlaces — a town still being built (KAN-605)', () => {
+  it('classifies a settled cell once per missing type set, including overlapping searches', async () => {
+    mockCoverage.mockResolvedValue({ coverageStatus: 'ready' });
+    const check = (lat: number, type: string) => searchNearbyPlaces(lat, 18, [type], 400, undefined, 20, true);
+    await Promise.all([check(18, 'cafe'), check(18.001, 'cafe')]);
+    await check(18.002, 'cafe');
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(mockCoverage).toHaveBeenCalledTimes(1);
+    await check(18, 'atm');
+    await check(18.01, 'cafe');
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+    expect(mockCoverage).toHaveBeenCalledTimes(3);
+  });
+
+  it('remembers a confirmed absence of a town across types, only in that cell', async () => {
+    mockCoverage.mockResolvedValue({ coverageStatus: 'ready' });
+    (global.fetch as jest.Mock).mockResolvedValueOnce({ ok: true, json: async () => ({ address: { country_code: 'pt' } }) });
+    await searchNearbyPlaces(17, 17, ['cafe'], 400, undefined, 20, true);
+    await searchNearbyPlaces(17.002, 17, ['atm'], 400, undefined, 20, true);
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    expect(mockCoverage).not.toHaveBeenCalled();
+    await searchNearbyPlaces(17.01, 17, ['cafe'], 400, undefined, 20, true);
+    expect(mockCoverage).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not remember a failed or malformed lookup as an empty area', async () => {
+    mockCoverage.mockResolvedValue({ coverageStatus: 'ready' });
+    (global.fetch as jest.Mock)
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce({ ok: true, json: async () => ({ error: 'unavailable' }) });
+    await searchNearbyPlaces(19, 19, ['cafe'], 400, undefined, 20, true);
+    await searchNearbyPlaces(19, 19, ['cafe'], 400, undefined, 20, true);
+    await searchNearbyPlaces(19.001, 19, ['cafe'], 400, undefined, 20, true);
+    expect(global.fetch).toHaveBeenCalledTimes(3);
+    expect(mockCoverage).toHaveBeenCalledTimes(1);
+  });
+
   it('asks for the plain types only and answers with what came back', async () => {
     mockCoverage.mockResolvedValue({ coverageStatus: 'building', placeId: 'town-1', places: PLACES });
     mockKeep.mockReturnValue(TOWN);
