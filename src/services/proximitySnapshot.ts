@@ -14,7 +14,7 @@
  * result (hero type/place + the full nearby-places map). proximity.ts's
  * runProximitySearchOrReuseSnapshot reads it before deciding whether a
  * fresh Places API call is actually warranted — see that function's doc for
- * the two conditions (moved >500m, POI type set changed) that force one.
+ * how distance, request types and the result limit affect reuse.
  *
  * SQLite (not AsyncStorage/MMKV, neither of which this project depends on)
  * — same choice as habitatCache.ts, and for the same reason: it already
@@ -32,8 +32,7 @@ const DB_NAME = 'proximity_snapshot.db';
 export interface ProximitySnapshot {
   lat: number;
   lng: number;
-  /** Sorted, comma-joined unique POI types the search covered — the exact
-   *  value compared against the current task list's own key. */
+  /** Sorted request keys, prefixed with the wider limit for a walk. */
   poiTypesKey: string;
   nearbyPoiType: string | null;
   nearbyPlace: NearbyPlace | null;
@@ -138,6 +137,8 @@ export interface ToldPlace {
   lng: number;
   /** KAN-605 — kept in memory only. */
   temporary?: boolean;
+  /** KAN-708 — on a task that stays open for a walk a place is told about once, however often it is passed. */
+  once?: boolean;
 }
 
 export interface ToldAlerts {

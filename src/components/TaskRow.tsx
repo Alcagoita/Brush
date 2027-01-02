@@ -6,7 +6,7 @@
  *
  * Interactions (KAN-13):
  *   - Tap the checkbox circle  → onToggle (marks done/undone)
- *   - Tap the title/chips area → onPress  (opens edit form)
+ *   - Tap the title/chips area → onPress  (opens the edit form, or the task's list)
  *   - Swipe right across it    → onToggle (KAN-640; only while undone)
  *
  * The circle is BrushCircle: an outline, with a dab of paint once brushed.
@@ -20,14 +20,16 @@ import { useTheme } from '../theme';
 import { categories, fallbackCategoryColor } from '../theme/tokens';
 import PoiChip from './PoiChip';
 import BrushCircle from './BrushCircle';
-import BrushStroke from './BrushStroke';
 import BrushWash from './BrushWash';
+import TitleBristles from './TitleBristles';
 import { useBrushPaint } from '../hooks/useBrushPaint';
 import { CakeIcon, SendIcon, SuitcaseIcon, UsersIcon } from './AppIcon';
 import PlacePill from './PlacePill';
 import { COPY } from '../constants/copy';
 import { Task, Category } from '../types';
 import { logTap } from '../services/analytics';
+import { hasList, thingsLine } from '../services/taskList';
+import { titleNamesPlace } from '../services/joinTasks';
 import { storeSubtypeDisplayLabel } from '../services/storeSubtypes';
 import { restaurantFoodTypeDisplayLabel } from '../services/restaurantFoodTypes';
 import { financialServiceKindDisplayLabel } from '../services/financialServiceKinds';
@@ -50,6 +52,10 @@ interface TaskRowProps {
   closedNearby?: boolean;
   /** KAN-602: where the task's trip goes, for what a screen reader hears. */
   tripName?: string;
+  /** KAN-706: the Nearby card is showing this task, with its things: not repeated here. */
+  onCard?: boolean;
+  /** KAN-708: what was seen on a task that stays open for a walk. With it, the row opens the list of them. */
+  seen?: string | null;
 }
 
 /** Fallback for tasks whose category ID doesn't match any known category. */
@@ -111,7 +117,7 @@ function friendTag({ sharedWith, sharedFrom }: Task): { label: string; a11y: str
   return null;
 }
 
-function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategories = [], isFar = false, closedNearby = false, tripName }: TaskRowProps) {
+function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategories = [], isFar = false, closedNearby = false, tripName, onCard = false, seen = null }: TaskRowProps) {
   const { palette, language } = useTheme();
   const builtIn = categories[task.category as keyof typeof categories];
   const custom  = customCategories.find(c => c.id === task.category);
@@ -119,8 +125,12 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
     ? { color: builtIn.color, label: builtIn.label }
     : custom
     ? { color: custom.color,  label: custom.name }
-    : FALLBACK_CAT;
-  const subtypeLabel = task.poi === 'store' && task.storeSubtype && task.storeSubtype !== 'any'
+    : task.category
+    ? FALLBACK_CAT
+    : null;
+  // KAN-707: "Pharmacy" with its list would say the place twice.
+  const placeInTitle = hasList(task) && titleNamesPlace(task);
+  const subtypeLabel = placeInTitle ? null : task.poi === 'store' && task.storeSubtype && task.storeSubtype !== 'any'
     ? storeSubtypeDisplayLabel(task.storeSubtype, language)
     : task.poi === 'restaurant' && task.restaurantFoodType
       ? restaurantFoodTypeDisplayLabel(task.restaurantFoodType, language)
@@ -129,10 +139,13 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
       : null;
   const tripA11y = tripName ? COPY.tripThings.tagA11y(tripName) : COPY.taskRow.tripTag;
   const friendA11y = friendTag(task)?.a11y;
-  const bodyAccessibilityLabel = `${onPress ? COPY.taskRow.editA11y(task.title) : task.title}${subtypeLabel ? `, ${subtypeLabel}` : ''}${task.tripId ? `, ${tripA11y}` : ''}${friendA11y ? `, ${friendA11y}` : ''}`;
+  // KAN-706: what is still to get, in the place chip's room.
+  const things = seen || (task.done || onCard ? null : thingsLine(task));
+  // With a list the row opens it, and a done task only shows itself, so "Change" would be wrong.
+  const bodyAccessibilityLabel = `${onPress && !hasList(task) && !task.done && seen === null ? COPY.taskRow.editA11y(task.title) : task.title}${things ? `, ${things}` : ''}${subtypeLabel ? `, ${subtypeLabel}` : ''}${task.tripId ? `, ${tripA11y}` : ''}${friendA11y ? `, ${friendA11y}` : ''}`;
 
   const toggle = () => {
-    if (!task.done) { logTap('task_complete', { category: task.category }); }
+    if (!task.done) { logTap('task_complete', { category: task.category ?? 'none' }); }
     onToggle(task.id, !task.done);
   };
   const paint = useBrushPaint({ done: task.done, onSwiped: toggle, testID: `brush-swipe-${task.id}` });
@@ -147,13 +160,15 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
         </Pressable>
         <Pressable style={styles.body} onPress={onPress ? () => onPress(task) : undefined}>
           <View style={styles.content}>
-            <Text style={[styles.title, { color: task.done ? palette.muted : palette.text }]} numberOfLines={2}>
+            <Text style={[styles.title, { color: palette.text }]} numberOfLines={2}>
               {task.title}
             </Text>
             <View style={styles.chips}>
-              <View style={[styles.catChip, { backgroundColor: cat.color + '1a', borderColor: cat.color + '40' }]}>
-                <Text style={[styles.catLabel, { color: cat.color }]}>{cat.label}</Text>
-              </View>
+              {cat && (
+                <View style={[styles.catChip, { backgroundColor: cat.color + '1a', borderColor: cat.color + '40' }]}>
+                  <Text style={[styles.catLabel, { color: cat.color }]}>{cat.label}</Text>
+                </View>
+              )}
               {task.poi && (
                 <PoiChip poi={task.poi} isNearby={task.poi === nearbyPoiType} />
               )}
@@ -164,7 +179,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
                   testID="birthday-cake-icon"
                   accessible
                   accessibilityLabel={COPY.taskFormScreen.birthdayToggleLabel}>
-                  <CakeIcon color={cat.color} size={14} />
+                  <CakeIcon color={cat?.color ?? palette.muted} size={14} />
                 </View>
               )}
             </View>
@@ -193,7 +208,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
       onLayout={paint.onRowLayout}>
 
       {/* First, so it lies behind the text (KAN-134, KAN-640) */}
-      {paint.painting && <BrushWash id={task.id} style={paint.washStyle} />}
+      {paint.painting && <BrushWash {...paint.painting} styles={paint.washStyles} />}
 
       {/* ── Checkbox — toggles done ── */}
       <Pressable
@@ -217,62 +232,56 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
           accessibilityLabel={bodyAccessibilityLabel}>
 
           <View style={styles.content}>
-            {/* Title + brushstroke overlay */}
+            {/* The title, on the paint that stays */}
             <View style={styles.titleWrapper}>
+              {/* Mounted only when done or being painted, so un-completing
+                  takes it away at once (no fade-out animation needed per spec). */}
+              {(task.done || paint.painting) && !DEBUG_TASKROW_LIGHT && (
+                <Animated.View
+                  pointerEvents="none"
+                  style={[styles.titlePaint, paint.strokeStyle]}>
+                  <TitleBristles {...paint.titleSize} />
+                </Animated.View>
+              )}
               <Text
-                style={[styles.title, { color: task.done ? palette.muted : palette.text }]}
+                style={[styles.title, { color: palette.text }]}
                 numberOfLines={2}
                 onLayout={paint.onTitleLayout}>
                 {task.title}
               </Text>
-              {/* Animated brushstroke — replaces text-decoration: line-through.
-                  Mounted only when done or under a swipe, so un-completing causes
-                  an instant unmount (no fade-out animation needed per spec). */}
-              {(task.done || paint.painting) && !DEBUG_TASKROW_LIGHT && (
-                <Animated.View
-                  pointerEvents="none"
-                  style={[styles.strokeOverlay, paint.strokeStyle]}>
-                  <BrushStroke width={paint.titleDisplayWidth} color={palette.accent} />
-                </Animated.View>
-              )}
             </View>
 
+            {things ? (
+              <Text style={[styles.things, { color: palette.muted }]} numberOfLines={seen ? 2 : 1}>{things}</Text>
+            ) : null}
             <View style={styles.chips}>
-              {/* Category chip */}
-              <View
-                style={[
-                  styles.catChip,
-                  {
-                    backgroundColor: cat.color + '1a',
-                    borderColor:     cat.color + '40',
-                  },
-                ]}>
-                <Text style={[styles.catLabel, { color: cat.color }]}>
-                  {cat.label}
-                </Text>
-              </View>
+              {/* Category chip, only when one was chosen (KAN-705) */}
+              {cat && (
+                <View
+                  style={[
+                    styles.catChip,
+                    {
+                      backgroundColor: cat.color + '1a',
+                      borderColor:     cat.color + '40',
+                    },
+                  ]}>
+                  <Text style={[styles.catLabel, { color: cat.color }]}>
+                    {cat.label}
+                  </Text>
+                </View>
+              )}
 
               {/* POI chip */}
-              {task.poi && !DEBUG_TASKROW_LIGHT && (
+              {task.poi && !things && !placeInTitle && !DEBUG_TASKROW_LIGHT && (
                 <PoiChip
                   poi={task.poi}
                   isNearby={task.poi === nearbyPoiType}
                 />
               )}
 
-              {task.poi === 'store' && task.storeSubtype && task.storeSubtype !== 'any' && (
+              {subtypeLabel && (
                 <View style={[styles.catChip, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
-                  <Text style={[styles.catLabel, { color: palette.muted }]}>{storeSubtypeDisplayLabel(task.storeSubtype, language)}</Text>
-                </View>
-              )}
-              {task.poi === 'financial_service' && task.financialServiceKind && (
-                <View style={[styles.catChip, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
-                  <Text style={[styles.catLabel, { color: palette.muted }]}>{financialServiceKindDisplayLabel(task.financialServiceKind, language)}</Text>
-                </View>
-              )}
-              {task.poi === 'restaurant' && task.restaurantFoodType && (
-                <View style={[styles.catChip, { backgroundColor: palette.surface2, borderColor: palette.line }]}>
-                  <Text style={[styles.catLabel, { color: palette.muted }]}>{restaurantFoodTypeDisplayLabel(task.restaurantFoodType, language)}</Text>
+                  <Text style={[styles.catLabel, { color: palette.muted }]}>{subtypeLabel}</Text>
                 </View>
               )}
 
@@ -284,7 +293,7 @@ function TaskRow({ task, nearbyPoiType = null, onToggle, onPress, customCategori
                   testID="birthday-cake-icon"
                   accessible
                   accessibilityLabel={COPY.taskFormScreen.birthdayToggleLabel}>
-                  <CakeIcon color={cat.color} size={14} />
+                  <CakeIcon color={cat?.color ?? palette.muted} size={14} />
                 </View>
               )}
 
@@ -343,19 +352,14 @@ const styles = StyleSheet.create({
     position:  'relative',
     alignSelf: 'flex-start',
   },
-  strokeOverlay: {
-    position: 'absolute',
-    top:      0,
-    left:     0,
-    right:    0,
-    // No overflow: 'hidden' — on Android it clips incorrectly when combined
-    // with scaleX/translateX transforms.
-  },
+  // absoluteFill, never clipped: the bristles reach a little past the title.
+  titlePaint: StyleSheet.absoluteFill,
   title: {
     fontSize:   15,
     fontFamily: 'Geist-Regular',
     lineHeight: 20,
   },
+  things: { fontSize: 12.5, lineHeight: 17, fontFamily: 'Geist-Regular', fontVariant: ['tabular-nums'] },
   chips: {
     flexDirection: 'row',
     flexWrap:      'wrap',

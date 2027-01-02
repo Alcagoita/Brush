@@ -14,8 +14,11 @@ jest.mock('../../src/services/notifications', () => ({ cancelTaskReminder: (...a
 jest.mock('../../src/services/datedTaskHandoff', () => ({ refreshDatedTaskHandoff: (...a: unknown[]) => mockRefreshHandoff(...a) }));
 jest.mock('../../src/services/strokeFacts', () => ({ noteStroke: () => ({ facts: { fromHomeM: 3000 }, putBack: mockPutBack }) }));
 jest.mock('../../src/services/moments', () => ({ hideMoment: (...a: unknown[]) => mockHideMoment(...a) }));
+const mockUnsay = jest.fn();
+jest.mock('../../src/services/listRest', () => ({ unsayKept: (...a: unknown[]) => mockUnsay(...a) }));
 
 import { brushTask } from '../../src/services/brushTask';
+import { brushing } from '../../src/services/brushSignal';
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -78,4 +81,15 @@ it('puts back what it noted when the brush does not hold, now or later (KAN-684)
 it('an undo takes its moment away, on whichever screen it happens (KAN-684)', async () => {
   await brushTask('u1', 't1', false);
   expect(mockHideMoment).toHaveBeenCalledWith('t1');
+});
+
+it('is known as not saved yet until it is on the phone, held or not, and takes "I kept…" away (KAN-706)', async () => {
+  const brush = brushTask('u1', 't1', true);
+  expect(brushing.has('t1')).toBe(true);
+  expect(mockUnsay).toHaveBeenCalledWith('t1');
+  await brush;
+  expect(brushing.has('t1')).toBe(false);
+  mockSetTaskDone.mockRejectedValueOnce(new Error('full'));
+  await expect(brushTask('u1', 't1', true)).rejects.toThrow('full');
+  expect(brushing.has('t1')).toBe(false);
 });

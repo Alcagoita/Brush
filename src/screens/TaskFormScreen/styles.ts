@@ -67,6 +67,10 @@ export const styles = StyleSheet.create({
   section: {
     gap: 12,
   },
+  stayingPlace: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  stayingTile: { width: 36, height: 36, borderRadius: radius.listIcon, alignItems: 'center', justifyContent: 'center' },
+  stayingLabel: { flexShrink: 1, fontSize: 16, lineHeight: 22, fontFamily: fonts.families.regular },
+  listNote: { fontSize: 13, lineHeight: 18, fontFamily: fonts.families.regular },
   sectionLabelRow: {
     flexDirection: 'row',
     alignItems:    'baseline',
@@ -87,6 +91,10 @@ export const styles = StyleSheet.create({
   questionRow: {
     flexDirection: 'row',
     alignItems:    'baseline',
+  },
+  // A question that can have a line under it (KAN-704).
+  questionBlock: {
+    gap: 4,
   },
   questionLabel: {
     fontSize:      15,
@@ -184,6 +192,14 @@ export const styles = StyleSheet.create({
   poiRow: {
     flexDirection: 'row',
     gap:             10,
+  },
+  // "Add it" was tapped with no place picked: a tint from edge to edge.
+  poiRowAsking: {
+    marginHorizontal:  -spacing.page,
+    paddingHorizontal:  spacing.page,
+    paddingVertical:    10,
+    borderTopWidth:     1,
+    borderBottomWidth:  1,
   },
   poiCarouselMask: {
     // Guess tile (outside the scroller) sits at the row's left edge already —

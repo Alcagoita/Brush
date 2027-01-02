@@ -2,7 +2,7 @@
 
 Everything the town's steps need is read in one pass of the region's file:
 cafés and bakeries, ATMs
-and banks, places to visit, and the outlines of its shopping centres. What a
+and banks, places to visit, places of worship, and the outlines of its shopping centres. What a
 tag means is decided by the code Portugal's imports already use
 (`osm_food_candidates`, `supplement_osm_pois`).
 """
@@ -12,12 +12,18 @@ import osm_region
 from osm_food_candidates import BAKERY_SHOPS, OUTING_TYPES, closed, outing_types, types_for as food_types
 from supplement_osm_pois import TAG_TYPES
 
+# Read only for what they say about a place we serve (a monastery's age), never imported:
+# most are tagged this way alone, with no building or historic tag.
+WORSHIP = {('amenity', 'place_of_worship'), ('amenity', 'monastery'), ('building', 'monastery')}
+
+
 def selectors():
     """{key: values} of everything the town's steps read."""
     pairs = {('amenity', 'cafe'), ('amenity', 'atm'), ('amenity', 'bank')}
     pairs |= {('shop', value) for value in BAKERY_SHOPS}
     pairs |= {('shop', 'mall')}
     pairs |= {(rule[0], rule[1]) for rule in TAG_TYPES if rule[2] in OUTING_TYPES}
+    pairs |= WORSHIP
     by_key = {}
     for key, value in pairs:
         by_key.setdefault(key, set()).add(value)
@@ -66,8 +72,8 @@ def mall_from(element):
 
 
 def parse(elements):
-    """(food, money, outings, malls) from the answer's elements."""
-    food, money, outings, malls = [], [], [], []
+    """(food, money, outings, malls, worship) from the answer's elements."""
+    food, money, outings, malls, worship = [], [], [], [], []
     seen = set()
     for element in elements:
         tags = element.get('tags') or {}
@@ -102,7 +108,9 @@ def parse(elements):
             food.append({**row, 'types': food_types(tags)})
         elif outing_types(tags):
             outings.append({**row, 'types': outing_types(tags)})
-    return food, money, outings, malls
+        elif any(tags.get(key) == value for key, value in WORSHIP):
+            worship.append(row)
+    return food, money, outings, malls, worship
 
 
 def fetch(bbox):

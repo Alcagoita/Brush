@@ -38,6 +38,13 @@ const mockGetSavedUser = jest.fn();
 const mockClearBootData = jest.fn();
 let mockBootData: any = null;
 
+const mockFinishPainted = jest.fn(async (..._a: unknown[]) => {});
+const mockGetTaskFromServer = jest.fn();
+jest.mock('../../src/services/firestore/tasks', () => ({
+  ...jest.requireActual('../../src/services/firestore/tasks'),
+  getTaskFromServer: (...args: unknown[]) => mockGetTaskFromServer(...args),
+}));
+jest.mock('../../src/services/leaveList', () => ({ finishPaintedList: (...a: unknown[]) => mockFinishPainted(...a) }));
 jest.mock('../../src/services/highAccuracyNotification', () => ({
   HIGH_ACCURACY_ACTION_OFF: 'high-accuracy-off',
   showHighAccuracyNotification: jest.fn().mockResolvedValue(undefined),
@@ -105,6 +112,7 @@ jest.mock('../../src/services/friends', () => ({
 
 jest.mock('../../src/services/wearSync', () => ({
   syncTasksToWatch: jest.fn(),
+  onWatchChange: jest.fn(),
 }));
 
 let mockToday = '2026-06-15';
@@ -189,6 +197,7 @@ jest.mock('../../src/services/home', () => ({
 
 jest.mock('../../src/services/maps', () => ({
   getDistanceMeters: jest.fn().mockReturnValue(0),
+  formatDistance: (m: number) => `${m} m`,
 }));
 
 
@@ -196,9 +205,11 @@ jest.mock('../../src/services/maps', () => ({
 
 import { AppState } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
-import { tellBrushedFromNotification } from '../../src/services/brushSignal';
+import { askToBrush, tellBrushedFromNotification, tellTaskListChanged } from '../../src/services/brushSignal';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
+import { readSharedTask } from '../../src/services/sharedTasks';
 import { tellListsChanged } from '../../src/services/taskMutationSignal';
+import { onWatchChange, syncTasksToWatch } from '../../src/services/wearSync';
 import { useTodayScreenData } from '../../src/hooks/useTodayScreen/useTodayScreenData';
 import { __resetHighAccuracyForTests, closeHighAccuracyWindow } from '../../src/services/highAccuracy';
 
@@ -263,6 +274,34 @@ describe('useTodayScreen — a task marked done from a notification (KAN-648)', 
   });
 });
 
+describe('useTodayScreen — the list inside a task (KAN-706)', () => {
+  it('finishes a list left painted once the tasks were read, also with none on Today', async () => {
+    mockFinishPainted.mockClear();
+    let answer!: (tasks: unknown[]) => void;
+    mockGetTasksForDate.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    const { result } = renderHook(() => useTodayScreen(UID));
+    expect(mockFinishPainted).not.toHaveBeenCalled();
+    await act(async () => { answer([]); });
+    expect(result.current.tasks).toEqual([]);
+    expect(mockFinishPainted.mock.calls).toEqual([[UID]]);
+    await act(async () => { await result.current.refresh(); });
+    expect(mockFinishPainted.mock.calls).toEqual([[UID]]);
+  });
+
+  it('shows a painted line, and brushes for the list screen', async () => {
+    mockGetTasksForDate.mockResolvedValue([TASK]);
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    const list = { a: { text: 'Milk', at: 1, painted: true } };
+    act(() => tellTaskListChanged({ id: TASK.id, list }));
+    expect(result.current.tasks[0].list).toEqual(list);
+    await act(async () => { expect(await askToBrush(TASK.id)).toBe(true); });
+    expect(result.current.tasks[0].done).toBe(true);
+    await act(async () => { expect(await askToBrush(TASK.id, false)).toBe(true); });
+    expect(result.current.tasks[0].done).toBe(false);
+  });
+});
+
 describe('useTodayScreen — the day the list was read for (KAN-506)', () => {
   it('exposes the local day', async () => {
     const { result } = renderHook(() => useTodayScreen(UID));
@@ -292,6 +331,53 @@ describe('useTodayScreen — what friends sent (KAN-505, KAN-650)', () => {
     expect(result.current.inboxCount).toBe(1);
   });
 
+  it('one deleted on the watch leaves the list and takes its reminder along (KAN-710)', async () => {
+    const other = { ...TASK, id: 'other' };
+    mockGetTasksForDate.mockResolvedValue([TASK, other]);
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    mockGetTasksForDate.mockClear();
+    mockCancelTaskReminder.mockClear();
+    const deleted = jest.mocked(onWatchChange).mock.lastCall![3];
+    await act(async () => { await deleted({ id: TASK.id }); });
+    expect(result.current.tasks).toEqual([other]);
+    expect(mockCancelTaskReminder).toHaveBeenCalledWith(TASK.id);
+    expect(mockGetTasksForDate).not.toHaveBeenCalled();
+  });
+
+  it('a read already on its way does not bring a deleted one back, and the next one says what is there (KAN-710)', async () => {
+    const other = { ...TASK, id: 'other' };
+    mockGetTasksForDate.mockResolvedValue([TASK, other]);
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    let answer!: (tasks: unknown[]) => void;
+    mockGetTasksForDate.mockReturnValueOnce(new Promise(resolve => { answer = resolve; }));
+    const [, reload, , deleted] = jest.mocked(onWatchChange).mock.lastCall!;
+    let reading!: Promise<boolean>;
+    act(() => { reading = reload(); });
+    await act(async () => { await deleted({ id: TASK.id }); });
+    await act(async () => { answer([TASK, other]); await reading; });
+    expect(result.current.tasks.map(t => t.id)).toEqual(['other']);
+    await act(async () => { await reload(); });
+    expect(result.current.tasks.map(t => t.id)).toEqual([TASK.id, 'other']);
+  });
+
+  it('one shared task that changed replaces its row and reads nothing again (KAN-711)', async () => {
+    const other = { ...TASK, id: 'other' };
+    mockGetTasksForDate.mockResolvedValue([TASK, other]);
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    mockGetTasksForDate.mockClear();
+    mockGetTaskFromServer.mockResolvedValueOnce({ ...TASK, title: 'Changed' });
+    await act(() => readSharedTask(UID, TASK.id));
+    expect(result.current.tasks.map(t => t.title)).toEqual(['Changed', other.title]);
+    expect(result.current.tasks[1]).toBe(other);
+    mockGetTaskFromServer.mockResolvedValueOnce(null);
+    await act(() => readSharedTask(UID, TASK.id));
+    expect(result.current.tasks).toEqual([other]);
+    expect(mockGetTasksForDate).not.toHaveBeenCalled();
+  });
+
   it('a failed read leaves no row and no count, and nothing else breaks', async () => {
     mockGetTasksForDate.mockResolvedValue([TASK]);
     getRequests.mockRejectedValueOnce(new Error('offline'));
@@ -301,6 +387,28 @@ describe('useTodayScreen — what friends sent (KAN-505, KAN-650)', () => {
     expect(result.current.inboxCount).toBe(0);
     expect(result.current.tasks).toEqual([TASK]);
     expect(result.current.error).toBeNull();
+  });
+});
+
+describe('useTodayScreen — the watch (KAN-661)', () => {
+  const sent = syncTasksToWatch as jest.Mock;
+
+  it('is told nothing until the list has been read, then even an empty one', async () => {
+    let answer!: (tasks: unknown[]) => void;
+    mockGetTasksForDate.mockReturnValue(new Promise(resolve => { answer = resolve; }));
+    renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    expect(sent).not.toHaveBeenCalled();
+    await act(async () => { answer([]); });
+    expect(sent).toHaveBeenLastCalledWith([], UID);
+  });
+
+  it('is not told the list is empty when it could not be read', async () => {
+    mockGetTasksForDate.mockRejectedValue(new Error('offline'));
+    const { result } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    expect(result.current.error).not.toBeNull();
+    expect(sent).not.toHaveBeenCalled();
   });
 });
 
@@ -323,12 +431,25 @@ describe('useTodayScreen — location (KAN-641)', () => {
 });
 
 describe('useTodayScreen — one-shot fetch', () => {
-  it('starts in loading state before the fetch resolves', () => {
-    // Never resolves — stays in loading
-    mockGetTasksForDate.mockReturnValue(new Promise(() => {}));
+  it('starts in loading state before the fetch resolves', async () => {
     const { result } = renderHook(() => useTodayScreen(UID));
     expect(result.current.isLoading).toBe(true);
     expect(result.current.error).toBeNull();
+    await act(async () => {});
+  });
+
+  it('clears fetch timeouts after successful and failed reads', async () => {
+    jest.useFakeTimers();
+    try {
+      mockGetCategories.mockRejectedValueOnce(new Error('offline'));
+      const { unmount } = renderHook(() => useTodayScreen(UID));
+      await act(async () => {});
+      unmount();
+      jest.advanceTimersByTime(0);
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it('transitions to loaded after the fetch resolves', async () => {
@@ -363,6 +484,15 @@ describe('useTodayScreen — one-shot fetch', () => {
     expect(result.current.isLoading).toBe(false);
     expect(result.current.error).toBeNull();
     expect(result.current.tasks).toEqual([TASK]);
+  });
+
+  it('reports the task read result to the watch even when Today keeps cached rows', async () => {
+    mockGetTasksForDate.mockResolvedValueOnce([TASK]).mockRejectedValueOnce(new Error('offline'));
+    renderHook(() => useTodayScreenData(UID));
+    await act(async () => {});
+    const reload = jest.mocked(onWatchChange).mock.calls[0][1];
+    await act(async () => { expect(await reload()).toBe(false); });
+    await act(async () => { expect(await reload()).toBe(true); });
   });
 
   it('keeps cached task data when a refresh tasks read fails offline', async () => {
@@ -460,13 +590,15 @@ describe('useTodayScreen — the phone\'s copy first (KAN-611)', () => {
 
   it('shows the saved tasks while the server has not answered', async () => {
     mockGetSavedActiveTasks.mockResolvedValue([SAVED]);
-    mockEnsureCurrentDay.mockReturnValue(new Promise(() => {}));
+    let finish!: (tasks: unknown[]) => void;
+    mockGetTasksForDate.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     const { result } = renderHook(() => useTodayScreen(UID));
     await act(async () => {});
 
     expect(result.current.tasks).toEqual([SAVED]);
     expect(result.current.isLoading).toBe(false);
     expect(result.current.error).toBeNull();
+    await act(async () => { finish([FRESH]); });
   });
 
   it('keeps them past the timeout, and takes the late answer', async () => {
@@ -515,12 +647,14 @@ describe('useTodayScreen — the phone\'s copy first (KAN-611)', () => {
     notif.mockClear();
     arrange();
     mockGetSavedActiveTasks.mockResolvedValue([SAVED]);
-    mockEnsureCurrentDay.mockReturnValue(new Promise(() => {}));
+    let finish!: (tasks: unknown[]) => void;
+    mockGetTasksForDate.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     const { result } = renderHook(() => useTodayScreen(UID));
     await act(async () => {});
 
     expect(result.current.tasks).toEqual([SAVED]);
     expect(notif.mock.calls).toEqual([[false]]);
+    await act(async () => { finish([FRESH]); });
   });
 
   it('keeps a brush made while another read was still pending', async () => {
@@ -615,17 +749,14 @@ describe('useTodayScreen — refresh', () => {
   });
 
   it('sets isRefreshing=true during a pull-to-refresh fetch', async () => {
-    // First fetch resolves, second hangs so we can observe isRefreshing
-    mockGetTasksForDate
-      .mockResolvedValueOnce([])
-      .mockReturnValue(new Promise(() => {}));
-
     const { result } = renderHook(() => useTodayScreen(UID));
     await act(async () => {});
     expect(result.current.isLoading).toBe(false);
 
     act(() => { result.current.refresh(); });
     expect(result.current.isRefreshing).toBe(true);
+    await act(async () => {});
+    expect(result.current.isRefreshing).toBe(false);
   });
 });
 
@@ -666,7 +797,7 @@ describe('useTodayScreen — proximity engine', () => {
 });
 
 describe('useTodayScreen — the phone\'s location goes off and comes back (KAN-641)', () => {
-  const SHOP = { id: 'p1', name: 'Pharmacy', lat: 38.7, lng: -9.1, distanceMeters: 40 };
+  const SHOP = { placeId: 'p1', name: 'Pharmacy', lat: 38.7, lng: -9.1, distanceMeters: 40 };
   const found = () => mockRunProximitySearch.mockImplementation((...args: unknown[]) => {
     (args[2] as (type: string, place: unknown, all: unknown) => void)(POI_TASK.poi!, SHOP, { [POI_TASK.poi!]: [SHOP] });
     return Promise.resolve();
@@ -678,6 +809,9 @@ describe('useTodayScreen — the phone\'s location goes off and comes back (KAN-
     const { result, rerender } = renderHook(() => useTodayScreen(UID));
     await act(async () => {});
     expect(result.current.nearbyPlace).toEqual(SHOP);
+    // The watch is told the same, and that it no longer holds (KAN-661).
+    const toldWatch = () => (syncTasksToWatch as jest.Mock).mock.calls.at(-1)![0][0];
+    expect(toldWatch()).toMatchObject({ id: POI_TASK.id, places: [{ name: 'Pharmacy', distance: '40 m' }] });
     const answerLate = mockRunProximitySearch.mock.calls.at(-1)![2] as (type: string, place: unknown, all: unknown) => void;
     mockStopTracking.mockClear();
 
@@ -687,6 +821,7 @@ describe('useTodayScreen — the phone\'s location goes off and comes back (KAN-
       nearbyPoiType: null, nearbyPlace: null, poiPlaces: {}, coords: null, permissionGranted: false,
     });
     expect(mockStopTracking).not.toHaveBeenCalled();
+    expect(toldWatch().places).toBeUndefined();
 
     // A search that was still running answers late.
     act(() => answerLate(POI_TASK.poi!, SHOP, { [POI_TASK.poi!]: [SHOP] }));

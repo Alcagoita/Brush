@@ -17,6 +17,18 @@ export function todayISO(): string {
   return localDateISO(new Date());
 }
 
+/** Sunday-first weeks for a 1-based month. Empty cells keep both calendars aligned. */
+export function monthWeeks(year: number, month: number): (number | null)[][] {
+  const offset = new Date(year, month - 1, 1).getDay();
+  const days = new Date(year, month, 0).getDate();
+  return Array.from({ length: Math.ceil((offset + days) / 7) }, (_, week) =>
+    Array.from({ length: 7 }, (_cell, column) => {
+      const day = week * 7 + column - offset + 1;
+      return day >= 1 && day <= days ? day : null;
+    }),
+  );
+}
+
 /** Advance a real YYYY-MM-DD value by whole local calendar days without UTC drift. */
 export function addLocalDays(iso: string, days: number): string | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso) || !Number.isInteger(days)) { return null; }

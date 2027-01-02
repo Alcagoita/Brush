@@ -20,6 +20,8 @@ const mockAddDoc = jest.fn();
 const mockSetDoc = jest.fn();
 let mockDocSeq = 0;
 
+const mockForgetSeen = jest.fn();
+jest.mock('../../../src/services/seenPlaces', () => ({ forgetSeen: (...args: unknown[]) => mockForgetSeen(...args) }));
 jest.mock('@react-native-firebase/firestore', () => ({
   getFirestore: jest.fn(),
   collection:   jest.fn((_db: unknown, ...segments: string[]) => ({ path: segments.join('/') })),
@@ -363,6 +365,7 @@ describe('the Trips tab (KAN-417)', () => {
     const deleted: string[] = [];
     mockBatchDelete.mockImplementation((ref: { path: string }) => { deleted.push(ref.path); });
     await forgetOuting('u1', 'o-1');
+    expect(mockForgetSeen.mock.calls).toEqual([['u1', 'brushed'], ['u1', 'keep']]);
     expect(deleted).toEqual(['users/u1/tasks/brushed', 'users/u1/tasks/keep', 'users/u1/outings/o-1']);
     expect(mockBatchUpdate).toHaveBeenCalledTimes(1);
     expect(mockBatchUpdate.mock.calls[0][0].path).toBe('users/u1/tasks/open');
@@ -370,13 +373,12 @@ describe('the Trips tab (KAN-417)', () => {
     expect(mockBatchCommit).toHaveBeenCalledTimes(1);
   });
 
-  it('counts a brush not yet counted in the batch that forgets it (KAN-604)', async () => {
+  it('forgets a day without writing brush counts', async () => {
     const completedAt = { toDate: () => new Date('2026-10-01T12:00:00') };
     const held = (id: string, over: Record<string, unknown>) => ({ id, data: () => ({ title: id, outingId: 'o-1', done: true, completedAt, ...over }) });
     mockGetDocs.mockResolvedValue({ docs: [held('uncounted', {}), held('counted', { countedOn: '2026-10-01' })] });
     await forgetOuting('u1', 'o-1');
-    expect(mockBatchSet).toHaveBeenCalledTimes(1);
-    expect(mockBatchSet.mock.calls[0][0].path).toBe('users/u1/brushDays/2026-10-01');
+    expect(mockBatchSet).not.toHaveBeenCalled();
     expect(mockBatchCommit).toHaveBeenCalledTimes(1);
   });
 

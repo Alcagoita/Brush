@@ -53,7 +53,7 @@ function readTexts(source: string): Text[] {
 // ─── The rules ────────────────────────────────────────────────────────────────
 
 /** Names keep their capitals wherever they stand. */
-const NAMES = /Brush Away|brushaway\.app\S*|Google (Maps|Play|Tasks|Calendar)|Google|Apple|\bMaps\b|Wi-Fi/g;
+const NAMES = /LocationIQ|OpenStreetMap|Brush Away|brushaway\.app\S*|Google (Maps|Play|Tasks|Calendar)|Google|Apple|\bMaps\b|Wi-Fi/g;
 const ACRONYMS = new Set(['AI', 'AM', 'ATM', 'EV', 'IA', 'KB', 'OK', 'PM', 'QR']);
 
 const BANNED = /\b(pois?|caches?|cached|snapshots?|modes?|geofences?|optimi[sz]\w*|itinerar(y|ies)|overdue|missed|skipped|expired|deadlines?|edit(ed|ing)?|manage|archived?|history|best|optimal|recommended|malls?)\b/i;
@@ -89,6 +89,7 @@ const FINE: Record<string, string[]> = {
   ],
   'not sentence case': [
     ...both('settings.footerAttribution'), // the sources' own names
+    ...both('newTaskSheet.morePlaces'), // the button's own name, More details
     ...both('offGrid.destinationPlaceholder', 'tripPlanner.destinationPlaceholder'), // cities
     ...both('places.teachNamePlaceholder', 'places.teachFoodTypePlaceholder', 'places.teachStoreTypePlaceholder'), // an example to type
     ...both('goOut.keptLater'), // the screen "Places I know"

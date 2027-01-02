@@ -16,6 +16,8 @@
 import { setTaskDone, type TaskWrite } from './firestore';
 import { getActivePlaceContext } from './proximity';
 import { hideMoment } from './moments';
+import { brushing } from './brushSignal';
+import { unsayKept } from './listRest';
 import { noteStroke, type StrokeFacts } from './strokeFacts';
 import { completedTripIdFor } from './tripStamp';
 import { cancelTaskReminder } from './notifications';
@@ -48,11 +50,20 @@ export async function brushTask(
   const completedTripId = completedTripIdFor(getActivePlaceContext(), done);
 
   if (!done) { hideMoment(taskId); }
+  unsayKept(taskId);
   const { facts, putBack } = noteStroke(uid, taskId, done);
   // A brush that did not hold is nobody's first of the day, and has no moment.
-  const notHeld = () => { putBack(); if (done) { hideMoment(taskId); } };
+  const notHeld = () => {
+    putBack();
+    if (done) { hideMoment(taskId); }
+  };
+  brushing.set(taskId, (brushing.get(taskId) ?? 0) + 1);
   const write = await setTaskDone(uid, taskId, done, done ? completedPlace : undefined, completedTripId, facts)
-    .catch(err => { notHeld(); throw err; });
+    .catch(err => { notHeld(); throw err; })
+    .finally(() => {
+      const left = (brushing.get(taskId) ?? 1) - 1;
+      if (left > 0) { brushing.set(taskId, left); } else { brushing.delete(taskId); }
+    });
   write.synced.catch(notHeld);
 
   // Brushing cancels a pending time reminder (KAN-280). Best-effort.

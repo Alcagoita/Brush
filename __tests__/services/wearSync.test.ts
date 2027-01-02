@@ -2,23 +2,28 @@
  * KAN-35 / KAN-38 — wearSync service unit tests.
  *
  * Covers:
- *   - syncTasksToWatch filters out done tasks before serialising
- *   - syncTasksToWatch sends only id/title/category/done fields
+ *   - syncTasksToWatch sends the newest list, for the signed-in account only
  *   - syncTasksToWatch no-ops on iOS
- *   - When a task is marked done on phone, it is excluded from the next sync
- *     payload (simulating the watch receiving the authoritative update after
- *     WearMessageListenerService updates Firestore)
  */
 
-import { Task } from '../../src/types';
+import type { WatchTask } from '../../src/services/watchTasks';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
+const mockTake = jest.fn();
+const mockPaints = jest.fn((_uid: string) => Promise.resolve([] as string[]));
+const mockDeletes = jest.fn((_uid: string) => Promise.resolve([] as { id: string; date?: string }[]));
+const mockForget = jest.fn();
+const onDeleted = jest.fn((_task: { id: string }) => Promise.resolve(true));
+const readTask = jest.fn((_taskId: string) => Promise.resolve());
+const mockEvent = jest.fn();
+const mockState = jest.fn();
 const mockSyncTasks = jest.fn();
 
 jest.mock('../../src/native/WearSyncModule', () => ({
   __esModule: true,
-  default: { syncTasks: (...args: unknown[]) => mockSyncTasks(...args) },
+  default: { takeWatchChange: (uid: string) => mockTake(uid), takeWatchPaints: (uid: string) => mockPaints(uid),
+    getWatchDeletes: (uid: string) => mockDeletes(uid), forgetWatchDelete: (...a: unknown[]) => mockForget(...a), syncTasks: (...args: unknown[]) => mockSyncTasks(...args) },
 }));
 
 jest.mock('@react-native-firebase/firestore', () => () => ({}));
@@ -27,102 +32,203 @@ jest.mock('@react-native-firebase/firestore', () => () => ({}));
 jest.mock('react-native', () => ({
   Platform:      { OS: 'android' },
   NativeModules: {},
+  DeviceEventEmitter: { addListener: (...args: unknown[]) => mockEvent(...args) },
+  AppState: { addEventListener: (...args: unknown[]) => mockState(...args) },
 }));
 
-import { syncTasksToWatch } from '../../src/services/wearSync';
+import { onWatchChange, setWatchOwner, syncTasksToWatch } from '../../src/services/wearSync';
 import { Platform } from 'react-native';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function makeTask(overrides: Partial<Task> = {}): Task {
-  return {
-    id:        'task-1',
-    title:     'Buy groceries',
-    category:  'errands',
-    done:      false,
-    date:      '2026-06-10',
-    createdAt: { seconds: 0, nanoseconds: 0 } as unknown as Task['createdAt'],
-    ...overrides,
-  } as Task;
+function makeTask(overrides: Partial<WatchTask> = {}): WatchTask {
+  return { id: 'task-1', title: 'Buy groceries', done: false, ...overrides };
 }
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
 describe('syncTasksToWatch', () => {
-  beforeEach(() => {
-    jest.clearAllMocks();
+  beforeEach(async () => {
+    jest.useFakeTimers();
+    mockSyncTasks.mockReset().mockResolvedValue(true);
     // Reset to Android before each test.
+    Object.defineProperty(Platform, 'OS', { value: 'android', writable: true });
+    setWatchOwner('one');
+    await Promise.resolve();
+    jest.clearAllMocks();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
     Object.defineProperty(Platform, 'OS', { value: 'android', writable: true });
   });
 
-  it('calls syncTasks with JSON of undone tasks', () => {
-    const tasks = [
-      makeTask({ id: 't1', title: 'Buy groceries', done: false }),
-      makeTask({ id: 't2', title: 'Call dentist',  done: false }),
-    ];
+  it('clears on sign-out and ignores late changes from the outgoing Today screen', () => {
+    setWatchOwner(null);
+    syncTasksToWatch([makeTask()], 'one');
+    expect(mockSyncTasks.mock.calls).toEqual([['[]', '']]);
+  });
 
-    syncTasksToWatch(tasks);
+  it('only publishes the new account after an account switch', async () => {
+    setWatchOwner('two');
+    syncTasksToWatch([makeTask()], 'one');
+    syncTasksToWatch([makeTask({ id: 'new' })], 'two');
+    await Promise.resolve();
+    expect(mockSyncTasks).toHaveBeenCalledTimes(2);
+    expect(mockSyncTasks).toHaveBeenNthCalledWith(1, '[]', '');
+    expect(mockSyncTasks.mock.calls[1][1]).toBe('two');
+    expect(JSON.parse(mockSyncTasks.mock.calls[1][0])[0].id).toBe('new');
+  });
 
+  it('backs off after failed clears and stops retrying after success', async () => {
+    mockSyncTasks.mockResolvedValueOnce(false).mockRejectedValueOnce(new Error('bridge'));
+    setWatchOwner(null);
+    await jest.advanceTimersByTimeAsync(2_999);
+    expect(mockSyncTasks).toHaveBeenCalledTimes(2);
+    await jest.advanceTimersByTimeAsync(1_000_000);
+    setWatchOwner(null);
+    expect(mockSyncTasks.mock.calls).toEqual([['[]', ''], ['[]', ''], ['[]', '']]);
+  });
+
+  it('retries a failed clear on another signed-out callback', async () => {
+    mockSyncTasks.mockResolvedValueOnce(false);
+    setWatchOwner(null);
+    await Promise.resolve();
+    setWatchOwner(null);
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(mockSyncTasks.mock.calls).toEqual([['[]', ''], ['[]', '']]);
+  });
+
+  it('queues the new list behind a retry and never clears it afterwards', async () => {
+    let finish!: (ok: boolean) => void;
+    mockSyncTasks.mockResolvedValueOnce(false)
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
+    setWatchOwner(null);
+    await jest.advanceTimersByTimeAsync(1_000);
+    setWatchOwner('two');
+    syncTasksToWatch([makeTask({ id: 'new' })], 'two');
+    syncTasksToWatch([makeTask()], 'one');
+    expect(mockSyncTasks.mock.calls).toEqual([['[]', ''], ['[]', '']]);
+    finish(true);
+    await jest.advanceTimersByTimeAsync(10_000);
+    expect(mockSyncTasks).toHaveBeenCalledTimes(3);
+    expect(JSON.parse(mockSyncTasks.mock.calls[2][0])[0].id).toBe('new');
+  });
+
+  it('discards the outgoing queued list before clearing an in-flight publish', async () => {
+    syncTasksToWatch([makeTask()], 'one');
+    syncTasksToWatch([makeTask({ id: 'stale' })], 'one');
+    setWatchOwner(null);
+    await jest.advanceTimersByTimeAsync(0);
+    expect(mockSyncTasks).toHaveBeenCalledTimes(2);
+    expect(mockSyncTasks).toHaveBeenLastCalledWith('[]', '');
+  });
+
+  it('sends the list as it was built', () => {
+    const list = [makeTask({ id: 't1', icon: 'cafe', places: [{ name: 'A', distance: '40 m' }], near: true, nearAt: 1 }), makeTask({ id: 't2' })];
+    syncTasksToWatch(list, 'one');
     expect(mockSyncTasks).toHaveBeenCalledTimes(1);
-    const sent = JSON.parse(mockSyncTasks.mock.calls[0][0]);
-    expect(sent).toHaveLength(2);
-    expect(sent[0]).toEqual({ id: 't1', title: 'Buy groceries', category: 'errands', done: false });
-    expect(sent[1]).toEqual({ id: 't2', title: 'Call dentist',  category: 'errands', done: false });
-  });
-
-  it('filters out done tasks', () => {
-    const tasks = [
-      makeTask({ id: 't1', done: false }),
-      makeTask({ id: 't2', done: true }),
-    ];
-
-    syncTasksToWatch(tasks);
-
-    const sent = JSON.parse(mockSyncTasks.mock.calls[0][0]);
-    expect(sent).toHaveLength(1);
-    expect(sent[0].id).toBe('t1');
-  });
-
-  it('sends an empty array when all tasks are done', () => {
-    syncTasksToWatch([makeTask({ done: true })]);
-
-    const sent = JSON.parse(mockSyncTasks.mock.calls[0][0]);
-    expect(sent).toHaveLength(0);
-  });
-
-  it('sends an empty array when the task list is empty', () => {
-    syncTasksToWatch([]);
-
-    const sent = JSON.parse(mockSyncTasks.mock.calls[0][0]);
-    expect(sent).toHaveLength(0);
-  });
-
-  it('does not include extra fields beyond id/title/category/done', () => {
-    syncTasksToWatch([makeTask({ id: 't1', done: false })]);
-
-    const sent = JSON.parse(mockSyncTasks.mock.calls[0][0]);
-    expect(Object.keys(sent[0]).sort()).toEqual(['category', 'done', 'id', 'title']);
+    expect(JSON.parse(mockSyncTasks.mock.calls[0][0])).toEqual(list);
   });
 
   it('no-ops on iOS', () => {
     Object.defineProperty(Platform, 'OS', { value: 'ios', writable: true });
-    syncTasksToWatch([makeTask()]);
+    syncTasksToWatch([makeTask()], 'one');
     expect(mockSyncTasks).not.toHaveBeenCalled();
   });
+});
 
-  // ── KAN-38: authoritative sync after watch mark-done ──────────────────────
-  // When WearMessageListenerService marks a task done in Firestore, the JS
-  // subscription fires syncTasksToWatch() with the updated list. The task
-  // should be absent from the payload (filter: !done).
+it('refreshes Today for saved, live and background brushes only for this account', async () => {
+  const refresh = jest.fn().mockResolvedValue(true);
+  const remove = jest.fn();
+  mockState.mockReturnValue({ remove });
+  mockEvent.mockReturnValue({ remove });
+  mockTake.mockResolvedValue(true);
+  const stop = onWatchChange('one', refresh, readTask, onDeleted);
+  await Promise.resolve();
+  expect(refresh).toHaveBeenCalledTimes(1);
+  const event = mockEvent.mock.calls[0][1];
+  const state = mockState.mock.calls[0][1];
+  event('two');
+  state('background');
+  event('one');
+  expect(mockTake).toHaveBeenCalledTimes(1);
+  state('active');
+  await Promise.resolve();
+  expect(refresh).toHaveBeenCalledTimes(2);
+  event('one');
+  await Promise.resolve();
+  expect(refresh).toHaveBeenCalledTimes(3);
+  mockTake.mockResolvedValueOnce(false);
+  state('active');
+  await Promise.resolve();
+  event('one');
+  stop?.();
+  await Promise.resolve();
+  expect(refresh).toHaveBeenCalledTimes(3);
+  expect(remove).toHaveBeenCalledTimes(2);
+});
 
-  it('excludes a task that was just marked done (watch→phone round-trip)', () => {
-    const tasks = [
-      makeTask({ id: 't1', done: false }),
-      makeTask({ id: 't2', done: true }), // marked done by watch
-    ];
-    syncTasksToWatch(tasks);
-    const sent = JSON.parse(mockSyncTasks.mock.calls[0][0]);
-    expect(sent).toHaveLength(1);
-    expect(sent[0].id).toBe('t1');
-  });
+it('retries a failed task read only for its owner until a reload succeeds', async () => {
+  const refresh = jest.fn().mockResolvedValueOnce(false).mockResolvedValueOnce(false).mockResolvedValue(true);
+  const remove = jest.fn();
+  mockState.mockReturnValue({ remove });
+  mockEvent.mockReturnValue({ remove });
+  mockTake.mockResolvedValueOnce(true).mockResolvedValue(false);
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  const stop = onWatchChange('retry', refresh, readTask, onDeleted);
+  await settle();
+  stop?.();
+  const other = onWatchChange('other', refresh, readTask, onDeleted);
+  await settle();
+  expect(refresh).toHaveBeenCalledTimes(1);
+  other?.();
+  const again = onWatchChange('retry', refresh, readTask, onDeleted);
+  await settle();
+  expect(refresh).toHaveBeenCalledTimes(2);
+  const activate = mockState.mock.calls[mockState.mock.calls.length - 1][1];
+  activate('active');
+  await settle();
+  expect(refresh).toHaveBeenCalledTimes(3);
+  activate('active');
+  await settle();
+  expect(refresh).toHaveBeenCalledTimes(3);
+  again?.();
+});
+
+it('a line painted on the watch reads only its task again, and Today is not reloaded (KAN-710)', async () => {
+  const refresh = jest.fn().mockResolvedValue(true);
+  mockState.mockReset().mockReturnValue({ remove: jest.fn() });
+  mockEvent.mockReset().mockReturnValue({ remove: jest.fn() });
+  mockTake.mockReset().mockResolvedValue(false);
+  readTask.mockClear();
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  mockPaints.mockResolvedValueOnce(['t1', 't2']);
+  const stop = onWatchChange('painter', refresh, readTask, onDeleted);
+  await settle();
+  expect(readTask.mock.calls.map(([id]) => id)).toEqual(['t1', 't2']);
+  mockPaints.mockResolvedValueOnce(['t1']);
+  mockEvent.mock.calls[0][1]('painter');
+  await settle();
+  expect(readTask).toHaveBeenCalledTimes(3);
+  expect(refresh).not.toHaveBeenCalled();
+  stop?.();
+});
+
+it('a task deleted on the watch is kept until all of it is done, and Today is not reloaded (KAN-710)', async () => {
+  const refresh = jest.fn().mockResolvedValue(true);
+  mockState.mockReset().mockReturnValue({ remove: jest.fn() });
+  mockEvent.mockReset().mockReturnValue({ remove: jest.fn() });
+  mockTake.mockReset().mockResolvedValue(false);
+  mockDeletes.mockResolvedValueOnce([{ id: 't1', date: '2027-01-02' }, { id: 't2' }]);
+  onDeleted.mockImplementation(({ id }) => Promise.resolve(id === 't1'));
+  const stop = onWatchChange('deleter', refresh, readTask, onDeleted);
+  await new Promise(resolve => setImmediate(resolve));
+  mockEvent.mock.calls[0][1]('deleter');
+  await new Promise(resolve => setImmediate(resolve));
+  expect(onDeleted.mock.calls.map(([task]) => task)).toEqual([{ id: 't1', date: '2027-01-02' }, { id: 't2' }]);
+  // The second one failed, so the phone's note of it stays.
+  expect(mockForget.mock.calls).toEqual([['deleter', 't1']]);
+  expect(refresh).not.toHaveBeenCalled();
+  stop?.();
 });

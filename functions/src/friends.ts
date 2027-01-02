@@ -14,13 +14,15 @@ import { getDownloadURL } from 'firebase-admin/storage';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import * as challenges from './challenges';
-import { noticeRef, prepareNotice } from './friendNotices';
+import { noticeRef, prepareNotice, preparePharmacySent } from './friendNotices';
 import { arrivedNoticeId, planUnlink, shareRef, taskRef, taskRequestRef, type Share } from './friendTasks';
 import { enforceUserRateLimit } from './rateLimit';
 import { NOT_FOR_FRIENDS } from './achievementDefs';
 import { awardOnce } from './rewards';
 import { ENFORCE_APP_CHECK } from './appCheck';
+import { contentOf, sizeOf } from './sharedContent';
 import { isTooOld } from '../../src/utils/appVersion';
+import { SHARED_LIST_MAX } from '../../src/utils/sharedList';
 import minimumVersions from '../../src/constants/minimumVersions.json';
 
 type Firestore = admin.firestore.Firestore;
@@ -62,16 +64,22 @@ const MAX_PICTURE_BYTES = 200 * 1024;
 const BUILT_IN_CATEGORIES = ['work', 'health', 'errands', 'personal'];
 
 /** What the friend's copy carries. No dates, no trip, no day out. */
-const SHARED_FIELDS = [
-  'title', 'category', 'poi', 'poiBrand', 'poiNameQuery',
-  'storeSubtype', 'restaurantFoodType', 'financialServiceKind', 'description',
-];
+function toShare(held: Data): Data {
+  const task: Data = contentOf(held);
+  // The things are for once they accept.
+  delete task.list;
+  const { category } = held;
+  return { ...task, ...(typeof category === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(category) ? { category } : {}) };
+}
 
 const userRef = (db: Firestore, uid: string) => db.doc(`users/${uid}`);
 const friendRef = (db: Firestore, uid: string, friend: string) => db.doc(`users/${uid}/friends/${friend}`);
 const blockRef = (db: Firestore, uid: string, blocked: string) => db.doc(`users/${uid}/blocks/${blocked}`);
 const inviteRef = (db: Firestore, to: string, from: string) => db.doc(`users/${to}/requests/invite_${from}`);
 const inviteNoticeId = (from: string) => `invite_${from}`;
+
+/** The app knows this answer by its detail, and says how many a shared list holds. */
+const listFull = () => new HttpsError('failed-precondition', 'list_full', { listFull: true });
 
 const nobody = () => new HttpsError('not-found', 'nobody');
 
@@ -305,14 +313,17 @@ export async function sendTask(db: Firestore, uid: string, data: Data) {
       throw new HttpsError('already-exists', 'already_shared');
     }
 
-    const payload = Object.fromEntries(SHARED_FIELDS.filter(key => held[key] != null).map(key => [key, held[key]]));
+    if (sizeOf(contentOf(held)) > SHARED_LIST_MAX) { throw listFull(); }
+    const payload = toShare(held);
+    if (!payload.title) { throw new HttpsError('invalid-argument', 'not_a_task'); }
     // A category of the sender's own is only an id to anyone else.
-    const own = BUILT_IN_CATEGORIES.includes(String(held.category))
+    const own = !payload.category || BUILT_IN_CATEGORIES.includes(String(payload.category))
       ? undefined
-      : (await tx.get(db.doc(`users/${uid}/categories/${String(held.category || '-')}`))).data();
-    const tell = await prepareNotice(
-      db, other, 'friend_task', arrivedNoticeId(uid, taskId), me.username, String(held.title ?? ''),
-    );
+      : (await tx.get(db.doc(`users/${uid}/categories/${String(payload.category)}`))).data();
+    const noticeId = arrivedNoticeId(uid, taskId);
+    const tell = held.poi === 'pharmacy'
+      ? await preparePharmacySent(db, other, noticeId, me.username, sizeOf(contentOf(held)) > 0)
+      : await prepareNotice(db, other, 'friend_task', noticeId, me.username, String(held.title ?? ''));
     const link: Share = { from: uid, to: other, taskId, state: 'waiting' };
     tx.set(share.ref, { ...link, createdAt: FieldValue.serverTimestamp() });
     tx.set(taskRequestRef(db, link), {
@@ -326,9 +337,10 @@ export async function sendTask(db: Firestore, uid: string, data: Data) {
   });
 }
 
-/** The friend's own category of the same name, or errands: a sent task is one. */
-async function categoryFor(tx: Transaction, db: Firestore, uid: string, sent: Data): Promise<string> {
+/** The friend's own category of the same name, or errands. None when the sender chose none (KAN-705). */
+async function categoryFor(tx: Transaction, db: Firestore, uid: string, sent: Data): Promise<string | undefined> {
   const category = String((sent.task as Data).category ?? '');
+  if (!category) { return undefined; }
   if (BUILT_IN_CATEGORIES.includes(category)) { return category; }
   const name = String(sent.categoryName ?? '').trim().toLowerCase();
   const mine = name ? (await tx.get(db.collection(`users/${uid}/categories`))).docs : [];
@@ -359,7 +371,7 @@ export async function answerTask(db: Firestore, uid: string, data: Data) {
       // Finished on the sender's side: a "no" is no news to them.
       const tell = original.exists && original.data()?.done !== true
         ? await prepareNotice(
-          db, from, 'friend_task_declined', `declined_${from}_${taskId}`, me.username, String(original.data()?.title ?? ''),
+          db, from, 'friend_task_declined', `declined_${from}_${taskId}`, me.username, String(original.data()?.title ?? ''), taskId,
         )
         : () => {};
       close();
@@ -373,15 +385,19 @@ export async function answerTask(db: Firestore, uid: string, data: Data) {
 
     const category = await categoryFor(tx, db, uid, sent);
     const tell = await prepareNotice(
-      db, from, 'friend_task_accepted', `taken_${from}_${taskId}`, me.username, String(original.data()?.title ?? ''),
+      db, from, 'friend_task_accepted', `taken_${from}_${taskId}`, me.username, String(original.data()?.title ?? ''), taskId,
     );
     const copy = db.collection(`users/${uid}/tasks`).doc();
+    // As the sender's is now, list and all, not as when it was sent (KAN-711).
+    // A value that may not cross is as it was sent, when that one may.
+    const synced = contentOf(original.data()!, contentOf(sent.task as Data));
+    if (!synced.title) { return { gone: true }; }
     close();
     tx.set(copy, {
-      ...(sent.task as Data), category, done: false, createdAt: FieldValue.serverTimestamp(),
+      ...synced, ...(category ? { category } : {}), done: false, createdAt: FieldValue.serverTimestamp(),
       sharedFrom: { uid: from, username: sent.username, taskId },
     });
-    tx.update(link.ref, { state: 'accepted', copyId: copy.id });
+    tx.update(link.ref, { state: 'accepted', copyId: copy.id, synced });
     tx.update(original.ref, { 'sharedWith.state': 'accepted' });
     awardOnce(tx, db, sender, 'task_shared');
     tell(tx);

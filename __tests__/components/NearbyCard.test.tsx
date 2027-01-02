@@ -586,3 +586,91 @@ describe('NearbyCard — keepsakes (KAN-416)', () => {
     expect(toJSON()).toBeNull();
   });
 });
+
+it('shows the things under the title and opens the list (KAN-706)', () => {
+  const onOpenList = jest.fn();
+  const task = makeTask({ list: { a: { text: 'Milk', at: 1 }, b: { text: 'Eggs', at: 2 } } });
+  render(<NearbyCard tasks={[task]} nearbyPoiType="pharmacy" poiPlaces={PLACES_MAP} onOpenList={onOpenList} />);
+  expect(screen.getByText('Milk, eggs')).toBeTruthy();
+  fireEvent.press(screen.getByLabelText(/^Pick up prescription, Milk, eggs/));
+  expect(onOpenList).toHaveBeenCalledWith(task);
+});
+
+describe('NearbyCard — a task that stays open for a walk (KAN-708)', () => {
+  const task = makeTask({ title: 'See landmarks', poi: 'historical_landmark', asYouGo: true });
+  const at = (name: string, distanceMeters: number) => ({ ...NEARBY_PLACE, placeId: name, name, distanceMeters });
+  const [first, second] = [at('Jerónimos', 50), at('Fonte da Boneca', 85)];
+  const onSeen = jest.fn();
+  const card = (places = [first, second]) =>
+    <NearbyCard tasks={[task]} nearbyPoiType="historical_landmark" poiPlaces={{ historical_landmark: places }} onSeen={onSeen} />;
+  let now: jest.SpyInstance;
+  beforeEach(() => { onSeen.mockClear(); now = jest.spyOn(Date, 'now').mockReturnValue(10_000); });
+  afterEach(() => { now.mockRestore(); jest.restoreAllMocks(); setCopyLanguage('en'); });
+
+  it('names the place, with the distance and the task above it', () => {
+    render(card());
+    expect(screen.getByText('Jerónimos')).toBeTruthy();
+    expect(screen.getByText('50 m · See landmarks')).toBeTruthy();
+    expect(screen.getByText('Seen it')).toBeTruthy();
+    expect(screen.getByLabelText('Mark Jerónimos as seen. The task stays open.')).toBeTruthy();
+  });
+
+  it('marks the place on the card, and not the next one with the same double tap', () => {
+    const { rerender } = render(card());
+    fireEvent.press(screen.getByText('Seen it'));
+    expect(onSeen).toHaveBeenCalledWith(task, first);
+    rerender(card([second]));
+    now.mockReturnValue(10_400);
+    fireEvent.press(screen.getByText('Seen it'));
+    expect(onSeen).toHaveBeenCalledTimes(1);
+    now.mockReturnValue(10_600);
+    fireEvent.press(screen.getByText('Seen it'));
+    expect(onSeen).toHaveBeenLastCalledWith(task, second);
+  });
+
+  it('stays with its task when the next place is further than another slide\'s', () => {
+    const scrolled = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    const cafe = makeTask({ id: 'coffee', title: 'Coffee', poi: 'cafe' });
+    const two = (places: typeof first[]) => (
+      <NearbyCard tasks={[task, cafe]} nearbyPoiType="historical_landmark" onSeen={onSeen}
+        poiPlaces={{ historical_landmark: places, cafe: [at('Café', 60)] }} />
+    );
+    const activeDot = () => screen.getAllByTestId(/^nearby-page-dot(-active)?$/).findIndex(dot => dot.props.testID.endsWith('-active'));
+    const { rerender } = render(two([first, second]));
+    expect(activeDot()).toBe(0);
+    fireEvent.press(screen.getByText('Seen it'));
+    rerender(two([second]));
+    expect(activeDot()).toBe(1);
+    expect((scrolled.mock.calls.at(-1)![0] as { x: number }).x).toBeGreaterThan(0);
+  });
+
+  it('"Show me another" counts nothing, and is there only with another one', () => {
+    const { rerender } = render(card());
+    fireEvent.press(screen.getByText('Show me another'));
+    expect(screen.getByText('Fonte da Boneca')).toBeTruthy();
+    expect(onSeen).not.toHaveBeenCalled();
+    // The second one is marked: the first is the one left.
+    rerender(card([first]));
+    expect(screen.getByText('Jerónimos')).toBeTruthy();
+    expect(screen.queryByText('Show me another')).toBeNull();
+  });
+
+  it('puts the buttons one under the other with large text', () => {
+    const { StyleSheet } = require('react-native');
+    const direction = () => StyleSheet.flatten(screen.getByTestId('seen-actions').props.style).flexDirection;
+    const size = jest.spyOn(require('react-native'), 'useWindowDimensions');
+    size.mockReturnValue({ width: 390, height: 800, scale: 2, fontScale: 1.15 });
+    const { unmount } = render(card());
+    expect(direction()).toBe('row');
+    unmount();
+    size.mockReturnValue({ width: 390, height: 800, scale: 2, fontScale: 1.3 });
+    render(card());
+    expect(direction()).toBe('column');
+  });
+
+  it('a task for just one keeps the card as it was', () => {
+    render(<NearbyCard tasks={[{ ...task, asYouGo: undefined }]} nearbyPoiType="historical_landmark" poiPlaces={{ historical_landmark: [first] }} onSeen={onSeen} />);
+    expect(screen.queryByText('Seen it')).toBeNull();
+    expect(screen.getByText('See landmarks')).toBeTruthy();
+  });
+});

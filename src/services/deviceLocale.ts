@@ -1,39 +1,26 @@
-/**
- * deviceLocale.ts — KAN-252
- *
- * Detects the device's system language with zero new native dependencies —
- * reads the same NativeModules RN itself already links for iOS/Android
- * locale info, rather than pulling in expo-localization for a one-shot
- * lookup used only as the signed-out/first-launch default.
- *
- * Brush ships exactly two UI languages: English and Português-Portugal
- * (pt-PT — never pt-BR). Any Portuguese-tagged device locale (pt, pt-BR,
- * pt-PT, ...) maps to our single pt-PT copy; everything else falls back to
- * English.
- */
-
-import { NativeModules, Platform } from 'react-native';
+import { I18nManager, Platform, Settings } from 'react-native';
 import type { SupportedLanguage } from '../constants/copy';
 
-/**
- * Raw locale identifier string from the platform (e.g. "en_US", "pt-PT",
- * "pt_BR"). Never throws — an unexpected/missing native shape falls back to
- * an empty string, which `detectDeviceLanguage` treats as English.
- */
+/** Read the phone's language before the first render, without a native dependency. */
 export function rawDeviceLocale(): string {
   try {
     if (Platform.OS === 'ios') {
-      const settings = NativeModules.SettingsManager?.settings;
-      return settings?.AppleLocale ?? settings?.AppleLanguages?.[0] ?? '';
+      // The preferred language can differ from the locale used for formatting.
+      const languages: unknown = Settings.get('AppleLanguages');
+      const first = Array.isArray(languages) ? languages[0] : undefined;
+      if (typeof first === 'string' && first) { return first; }
+      const locale: unknown = Settings.get('AppleLocale');
+      return typeof locale === 'string' ? locale : '';
     }
-    return NativeModules.I18nManager?.localeIdentifier ?? '';
+    const locale = I18nManager.getConstants().localeIdentifier;
+    return typeof locale === 'string' ? locale : '';
   } catch {
-    // The phone doesn't say: English is used.
+    // Locale lookup is optional at startup. An empty locale lets Brush open in English.
     return '';
   }
 }
 
-/** Resolves the device's system language to one of Brush's two supported UI languages. */
+/** All Portuguese variants use Brush's pt-PT copy. Other languages default to English. */
 export function detectDeviceLanguage(): SupportedLanguage {
-  return rawDeviceLocale().toLowerCase().startsWith('pt') ? 'pt-PT' : 'en';
+  return /^pt(?:[-_]|$)/i.test(rawDeviceLocale()) ? 'pt-PT' : 'en';
 }

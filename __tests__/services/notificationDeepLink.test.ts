@@ -43,7 +43,6 @@ jest.mock('@react-native-community/netinfo', () =>
 
 jest.mock('react-native', () => ({
   Platform:            { OS: 'android' },
-  NativeModules:       { WearNotificationModule: { sendProximityAlert: jest.fn() } },
   InteractionManager:  { runAfterInteractions: (cb: () => void) => cb() },
 }));
 

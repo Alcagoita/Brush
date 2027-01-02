@@ -36,6 +36,7 @@ jest.mock('../../src/services/firestore', () => ({
   addTask: jest.fn(),
   createOuting: (...args: [string, object]) => mockCreateOuting(...args),
   ensureCurrentDay: jest.fn().mockResolvedValue({ tasks: [] }),
+  getSavedActiveTasks: jest.fn().mockResolvedValue([]),
   getOutings: jest.fn().mockResolvedValue([]),
   getSavedOutings: (...args: unknown[]) => mockGetSavedOutings(...args),
 }));
@@ -93,7 +94,7 @@ function isShown(testID: string): boolean {
 }
 
 function renderHost() {
-  return render(<NewTaskSheetHost uid="uid-1" customCategories={[]} onTaskAdded={jest.fn()} />);
+  return render(<NewTaskSheetHost uid="uid-1" onTaskAdded={jest.fn()} />);
 }
 
 async function settle() {
@@ -174,6 +175,7 @@ describe('drafts', () => {
     await settle();
     fireEvent.press(screen.getByTestId('go-out-know'));
     fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
+    fireEvent(screen.getByTestId('go-out-place'), 'submitEditing');
 
     fireEvent.press(screen.getByTestId('sheet-tab-todo'));
     await settle();
@@ -190,6 +192,7 @@ describe('drafts', () => {
     await settle();
     fireEvent.press(screen.getByTestId('go-out-know'));
     fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
+    fireEvent(screen.getByTestId('go-out-place'), 'submitEditing');
 
     act(() => { useNewTaskSheetStore.getState().close(); });
     await settle();
@@ -368,6 +371,7 @@ describe('tap outside', () => {
     await settle();
     fireEvent.press(screen.getByTestId('go-out-know'));
     fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
+    fireEvent(screen.getByTestId('go-out-place'), 'submitEditing');
     fireEvent.press(screen.getByTestId('new-task-sheet-scrim', { includeHiddenElements: true }));
     await settle();
     act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut' }); });
@@ -387,7 +391,7 @@ describe('review fixes', () => {
 
     setCopyLanguage('pt-PT');
     mockTheme.language = 'pt-PT';
-    view.rerender(<NewTaskSheetHost uid="uid-1" customCategories={[]} onTaskAdded={jest.fn()} />);
+    view.rerender(<NewTaskSheetHost uid="uid-1" onTaskAdded={jest.fn()} />);
     expect(screen.getByText('Passeio')).toBeTruthy();
     expect(screen.getByTestId('sheet-tab-goOut').props.accessibilityLabel).toBe('Ir a algum lado');
   });
@@ -398,11 +402,12 @@ describe('review fixes', () => {
     mockGetSavedOutings.mockImplementationOnce(() => new Promise(resolve => { finishSave = resolve; }));
     mockAutocomplete.mockResolvedValue([{ placeId: 'n-1', name: 'Belém', address: 'Lisboa', lat: 38.6971, lng: -9.2063 }]);
     const onTaskAdded = jest.fn();
-    render(<NewTaskSheetHost uid="uid-1" customCategories={[]} onTaskAdded={onTaskAdded} />);
+    render(<NewTaskSheetHost uid="uid-1" onTaskAdded={onTaskAdded} />);
 
     act(() => { useNewTaskSheetStore.getState().open({ tab: 'goOut' }); });
     fireEvent.press(screen.getByTestId('go-out-know'));
     fireEvent.changeText(screen.getByTestId('go-out-place'), 'Bel');
+    fireEvent(screen.getByTestId('go-out-place'), 'submitEditing');
     await waitFor(() => expect(screen.getByTestId('go-out-suggestion')).toBeTruthy());
     fireEvent.press(screen.getByTestId('go-out-suggestion'));
     await settle();

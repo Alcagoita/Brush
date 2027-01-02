@@ -108,7 +108,11 @@ import {
   DEBUG_SIMPLE_ROWS,
   DEBUG_MINIMAL,
 } from './constants';
-import { taskHasNearbyPlace } from '../../services/nearbyContent';
+import { nearbyCardRows, placesForTask, taskHasNearbyPlace } from '../../services/nearbyContent';
+import type { NearbyPlace } from '../../services/maps';
+import type { Task } from '../../types';
+import { seeIt, seenLines, seenRowLine } from '../../services/seenMarks';
+import { hasList } from '../../services/taskList';
 import { useCollapseAnimation } from './useCollapseAnimation';
 import { SkeletonRow } from './SkeletonRow';
 import { styles } from './styles';
@@ -579,8 +583,27 @@ export default function TodayScreen() {
   // Stable row-press handler — an inline arrow here would change identity every
   // render and defeat React.memo on TaskRow.
   const handleTaskPress = useCallback(
-    (t: typeof tasks[number]) => navigation.navigate('TaskForm', { uid: uid ?? '', task: t }),
+    (t: typeof tasks[number]) => {
+      // KAN-713: a done task can't be changed, only looked at.
+      if (t.done) { navigation.navigate('DoneTask', { task: t }); return; }
+      // KAN-706: a list opens as a list; "Change" there opens the form.
+      // KAN-708: once something is marked it can't be changed, only looked at.
+      if (seenLines(t).length > 0) { navigation.navigate('DoneTask', { task: t }); return; }
+      if (hasList(t)) { navigation.navigate('TaskList', { taskId: t.id }); return; }
+      navigation.navigate('TaskForm', { uid: uid ?? '', task: t });
+    },
     [navigation, uid],
+  );
+  // KAN-708: read through refs, so the card keeps one handler across location ticks.
+  const placesRef = useRef(poiPlaces);
+  placesRef.current = poiPlaces;
+  const handleSeen = useCallback((task: Task, place: NearbyPlace) => {
+    seeIt(uid ?? '', task, place, t => placesForTask(t, placesRef.current[t.poi!] ?? [])[0]);
+  }, [uid]);
+  /** KAN-706: the tasks whose things the card above already shows. */
+  const onCardIds = useMemo(
+    () => new Set((mallCard ? mallCard.rows : nearbyCardRows(sortedTasks, poiPlaces).heroEntries).map(shown => shown.task.id)),
+    [mallCard, sortedTasks, poiPlaces],
   );
 
   // KAN-245 — acting on the trip suggestion resolves it, same as an explicit
@@ -629,6 +652,8 @@ export default function TodayScreen() {
           // places. That is not the same as being far. Nor is location being off.
           isFar={permissionGranted && nearbyReady && !searchNeedsUpdate && !item.done && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
           closedNearby={closedNearIds.has(item.id)}
+          onCard={onCardIds.has(item.id)}
+          seen={seenRowLine(item)}
           onToggle={handleToggle}
           onPress={handleTaskPress}
           customCategories={customCategories}
@@ -637,7 +662,7 @@ export default function TodayScreen() {
       </View>
       )
     ),
-    [permissionGranted, nearbyReady, searchNeedsUpdate, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text, trips, closedNearIds],
+    [permissionGranted, nearbyReady, searchNeedsUpdate, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text, trips, closedNearIds, onCardIds],
   );
 
   // The day's group shows with the list, not over its loading skeleton.
@@ -657,6 +682,7 @@ export default function TodayScreen() {
         centreName={mallCard.name}
         rows={mallCard.rows}
         onHasContent={setNearbyHasContent}
+        onOpenList={handleTaskPress}
       />
       ) : (
       <NearbyCard
@@ -666,6 +692,8 @@ export default function TodayScreen() {
         dayId={dayId}
         onRefreshLocation={refreshProximity}
         onHasContent={setNearbyHasContent}
+        onOpenList={handleTaskPress}
+        onSeen={handleSeen}
       />
       ))}
       {areaNotice === 'nearestOnly' && nearbyHasContent && (
@@ -796,7 +824,7 @@ export default function TodayScreen() {
     outingDay.leftAsked, outingDay.answerLeft, outingDay.landmark, outingDay.dismissLandmark,
     upcomingRow, openUpcoming, quietKind, updateRowView, friendRowView, locationRowView, tripOfferView, comingUp, tripRowView,
     unplannedRow, openUnplanned, notificationRowView, clusterRow, coords,
-    wantedToday, renderTask, showWanted,
+    wantedToday, renderTask, showWanted, handleTaskPress, handleSeen,
   ]);
 
   const listFooter = useMemo(() => (
@@ -1013,7 +1041,6 @@ export default function TodayScreen() {
         uid={uid ?? ''}
         onTaskAdded={refreshAll}
         onDayKept={outingDay.keepDay}
-        customCategories={customCategories}
       />
 
       {/* ── Loading overlay — blocks touches until initial fetch completes ── */}

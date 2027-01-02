@@ -148,7 +148,12 @@ const codeOf = (err: unknown) => String((err as { code?: unknown } | null)?.code
 /** True when there is nobody by that name, or one of the two blocked the other. */
 export const isNobody = (err: unknown) => codeOf(err) === 'not-found';
 
+/** A shared list holds only so many things (KAN-711). */
+const isListFull = (err: unknown): boolean =>
+  (err as { details?: { listFull?: unknown } | null } | null)?.details?.listFull === true;
+
 export function friendsErrorMessage(err: unknown, otherwise = COPY.friends.actionFailed): string {
+  if (isListFull(err)) { return COPY.taskList.sharedFull; }
   if (codeOf(err) === 'resource-exhausted') { return COPY.friends.tooMany; }
   return connectionMessage(err) ?? otherwise;
 }

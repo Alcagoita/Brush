@@ -27,11 +27,14 @@ import landmark_cleanup_job as cleanup
 import landmark_identity as li
 import local_names as names
 import mall_footprints
+import monasteries
 import osm_town
 from osm_food_candidates import types_for as food_types
 import preflight_foursquare_archive as preflight
 import rejection_registry
-from classify_and_load import NAME_TYPE_LANGUAGES, encode_geohash, normalize_text, sql_escape, types_from_name
+from classify_and_load import (
+    NAME_TYPE_LANGUAGES, chain_place_name, encode_geohash, normalize_text, sql_escape, types_from_name,
+)
 
 ACTOR = 'kan-609'
 MARGIN_DEG = 0.004   # ~400 m: a served row just outside the box still counts
@@ -95,7 +98,7 @@ class Town:
 
     def osm(self):
         if self._osm is None:
-            self._osm = dict(zip(('food', 'money', 'outings', 'malls'), osm_town.fetch(self.bbox)))
+            self._osm = dict(zip(('food', 'money', 'outings', 'malls', 'worship'), osm_town.fetch(self.bbox)))
             save_malls(self.place_id, self._osm['malls'])
         return self._osm
 
@@ -134,16 +137,17 @@ def other_names(tags):
 
 
 def value(town, row, imported_at):
+    name = chain_place_name(row['name'], row['types'][0] == 'laundry', town.country_code)
     fields = (
-        sql_escape('osm:' + row['id']), sql_escape('community'), sql_escape(row['name']),
-        sql_escape(normalize_text(row['name'])), repr(float(row['lat'])), repr(float(row['lng'])),
+        sql_escape('osm:' + row['id']), sql_escape('community'), sql_escape(name),
+        sql_escape(normalize_text(name)), repr(float(row['lat'])), repr(float(row['lng'])),
         sql_escape(encode_geohash(row['lat'], row['lng'], fsq.GEOHASH_PRECISION)), sql_escape(row['types'][0]),
         sql_escape(row['address'] or None), sql_escape('active'),
         sql_escape(imported_at), sql_escape(ACTOR), sql_escape(imported_at), sql_escape(ACTOR),
         sql_escape(ia.ORIGIN_SOURCE), sql_escape(row['id']), sql_escape(ia.ORIGIN_LICENCE),
         sql_escape(imported_at), sql_escape(f'town:{town.place_id}'),
-        sql_escape(ia.osm_brand(row['name'], row['types'][0])), sql_escape(town.country_code),
-        sql_escape(other_names(row.get('tags') or {})),
+        sql_escape(ia.osm_brand(name, row['types'][0], town.country_code)), sql_escape(town.country_code),
+        sql_escape(None if name != row['name'] else other_names(row.get('tags') or {})),
     )
     return '(' + ', '.join(fields) + ')'
 
@@ -296,26 +300,34 @@ def twins_cleanup(town):
     return f'{len(hide)} hidden' + (f'; landmarks left as they are: {held}' if held else '')
 
 
+def add_type(place, poi_type):
+    """One more type for a served place; returns 1 when it did not have it."""
+    if place['source'] == 'overture':
+        statement = ('INSERT OR IGNORE INTO overture_poi_type (overture_id, poi_type, rank) '
+                     f"SELECT {sql_escape(place['id'])}, {sql_escape(poi_type)}, "
+                     'COALESCE(MAX(rank), 0) + 1 FROM overture_poi_type '
+                     f"WHERE overture_id = {sql_escape(place['id'])}")
+    else:
+        statement = ('INSERT OR IGNORE INTO curated_poi_attribute (poi_id, dimension, value) VALUES ('
+                     f"{sql_escape(place['id'])}, {sql_escape(fsq.EXTRA_TYPE_DIMENSION)}, "
+                     f'{sql_escape(poi_type)})')
+    return (d1_client.execute(statement) or {}).get('changes', 0)
+
+
 def name_types(town):
+    # In any language, and first: a country with no word list has monasteries too.
+    found = [p for p in town.own() if p['type'] in monasteries.FROM_TYPES and monasteries.named(p['name'])]
+    recorded = town.osm()['outings'] + town.osm()['worship'] if found else []
+    old = sum(add_type(p, t) for p in found for t in monasteries.types_to_add(p, recorded, li.metres))
+    note = f'; {old} for monasteries' if old else ''
+
     place = d1_client.select(f'SELECT region FROM place WHERE place_id = {sql_escape(town.place_id)}')
     # A country with several languages reads names in the region's.
     language = names.language_of(town.country_code, place[0].get('region') if place else None)
     if language not in NAME_TYPE_LANGUAGES:
-        return f'no word list for {town.country_code}'
-    added = 0
-    for place in town.own():
-        for poi_type in types_from_name(place['name'], (place['type'],), language):
-            if place['source'] == 'overture':
-                statement = ('INSERT OR IGNORE INTO overture_poi_type (overture_id, poi_type, rank) '
-                             f"SELECT {sql_escape(place['id'])}, {sql_escape(poi_type)}, "
-                             'COALESCE(MAX(rank), 0) + 1 FROM overture_poi_type '
-                             f"WHERE overture_id = {sql_escape(place['id'])}")
-            else:
-                statement = ('INSERT OR IGNORE INTO curated_poi_attribute (poi_id, dimension, value) VALUES ('
-                             f"{sql_escape(place['id'])}, {sql_escape(fsq.EXTRA_TYPE_DIMENSION)}, "
-                             f'{sql_escape(poi_type)})')
-            added += (d1_client.execute(statement) or {}).get('changes', 0)
-    return f'{added} types added'
+        return f'no word list for {town.country_code}{note}'
+    added = sum(add_type(p, t) for p in town.own() for t in types_from_name(p['name'], (p['type'],), language))
+    return f'{added} types added{note}'
 
 
 def neighbourhoods(town):

@@ -202,6 +202,45 @@ class LaterStepsTest(unittest.TestCase):
         self.assertIn('store', written)
 
 
+class MonasteryTest(unittest.TestCase):
+    def run_step(self, rows, outings=(), country='ES', worship=()):
+        d1 = FakeD1(served=[{**r, 'country': country} for r in rows])
+        with mock.patch.object(town_steps, 'd1_client', d1):
+            town = town_steps.Town('osm-relation-1', country, BBOX)
+            town._osm = {'food': [], 'money': [], 'outings': list(outings), 'malls': [],
+                         'worship': list(worship)}
+            return town_steps.name_types(town), ''.join(d1.executed)
+
+    def test_an_old_monastery_becomes_a_landmark_and_a_historic_site_and_stays_a_church(self):
+        note, written = self.run_step([served('Monasterio de Calatrava', 'church')])
+        self.assertEqual(note, '0 types added; 2 for monasteries')
+        self.assertIn('historical_landmark', written)
+        self.assertIn('heritage_landmark', written)
+        self.assertNotIn('DELETE', written)
+        self.assertNotIn('UPDATE', written)
+
+    def test_a_country_with_no_word_list_gets_them_too(self):
+        note, _ = self.run_step([served('Abbazia di San Galgano', 'church')], country='IT')
+        self.assertEqual(note, 'no word list for IT; 2 for monasteries')
+
+    def test_a_plain_church_gets_nothing(self):
+        _, written = self.run_step([served('Catedral da Esperança', 'church')])
+        self.assertEqual(written, '')
+
+    def test_openstreetmap_says_the_building_is_new(self):
+        outing = {'id': 'way/1', 'name': 'Monasterio de Calatrava', 'lat': 38.1, 'lng': -3.8, 'types': ['church'],
+                  'tags': {'start_date': '1968'}}
+        _, written = self.run_step([served('Monasterio de Calatrava', 'church')], [outing])
+        self.assertEqual(written, '')
+
+    def test_a_date_on_a_row_tagged_only_as_a_place_of_worship_counts(self):
+        element = node(1, amenity='place_of_worship', name='Monasterio de Calatrava', start_date='1968')
+        *_, outings, _, worship = osm_town.parse([element])
+        self.assertEqual(outings, [])
+        _, written = self.run_step([served('Monasterio de Calatrava', 'church')], worship=worship)
+        self.assertEqual(written, '')
+
+
 class SqliteD1:
     """The writes against the repo's own schema."""
 
@@ -244,6 +283,12 @@ class WriteTest(unittest.TestCase):
         self.assertEqual(self.write(d1, [bakery('cafe')]), 1)
         self.assertEqual(self.write(d1, [], [bakery('cafe', 'bakery')]), 0)
         self.assertEqual(d1.types(), ['bakery'])
+
+    def test_a_wash_me_from_openstreetmap_is_named_just_that(self):
+        d1 = SqliteD1()
+        self.write(d1, [{**bakery('laundry'), 'name': 'Wash.ME - Lidl', 'tags': {'name:es': 'Wash.ME - Lidl'}}])
+        self.assertEqual(d1.select('SELECT name, dedupe_name, brand, names_json FROM curated_poi'),
+                         [{'name': 'Wash.ME', 'dedupe_name': 'wash me', 'brand': 'Wash.ME', 'names_json': None}])
 
     def test_another_countrys_row_gets_no_type(self):
         d1 = SqliteD1()

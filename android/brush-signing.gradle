@@ -1,0 +1,103 @@
+// Wear Data Layer requires the same installed package and signing certificate.
+def releaseKeystoreProperties = new Properties()
+def releaseKeystorePropertiesFile = rootProject.file("keystore.properties")
+if (releaseKeystorePropertiesFile.exists()) {
+    releaseKeystorePropertiesFile.withInputStream { stream ->
+        releaseKeystoreProperties.load(stream)
+    }
+}
+
+def readReleaseSigningValue = { String envKey, String propertyKey ->
+    def envValue = System.getenv(envKey)
+    if (envValue != null && !envValue.trim().isEmpty()) {
+        return envValue.trim()
+    }
+
+    def gradlePropertyValue = project.findProperty(propertyKey)
+    if (gradlePropertyValue != null && !gradlePropertyValue.toString().trim().isEmpty()) {
+        return gradlePropertyValue.toString().trim()
+    }
+
+    def keystorePropertyValue = releaseKeystoreProperties.getProperty(propertyKey)
+    if (keystorePropertyValue != null && !keystorePropertyValue.trim().isEmpty()) {
+        return keystorePropertyValue.trim()
+    }
+
+    return null
+}
+
+def releaseStoreFilePath = readReleaseSigningValue("BRUSH_UPLOAD_STORE_FILE", "BRUSH_UPLOAD_STORE_FILE")
+def releaseStorePassword = readReleaseSigningValue("BRUSH_UPLOAD_STORE_PASSWORD", "BRUSH_UPLOAD_STORE_PASSWORD")
+def releaseKeyAlias = readReleaseSigningValue("BRUSH_UPLOAD_KEY_ALIAS", "BRUSH_UPLOAD_KEY_ALIAS")
+def releaseKeyPassword = readReleaseSigningValue("BRUSH_UPLOAD_KEY_PASSWORD", "BRUSH_UPLOAD_KEY_PASSWORD")
+ext.allowDebugReleaseSigning = (readReleaseSigningValue(
+    "BRUSH_ALLOW_DEBUG_RELEASE_SIGNING",
+    "BRUSH_ALLOW_DEBUG_RELEASE_SIGNING"
+) ?: "false").toBoolean()
+def hasReleaseSigningConfig = [
+    releaseStoreFilePath,
+    releaseStorePassword,
+    releaseKeyAlias,
+    releaseKeyPassword,
+].every { it != null }
+def requiresConfiguredReleaseSigning = { task ->
+    def taskName = task.name.toLowerCase()
+    task.project == project &&
+        taskName.contains("release") &&
+        ["assemble", "bundle", "package"].any { taskName.contains(it) }
+}
+
+gradle.taskGraph.whenReady { taskGraph ->
+    if (allowDebugReleaseSigning && taskGraph.allTasks.any { it.project == project && it.name == "bundleRelease" }) {
+        throw new GradleException(
+            "A test build is never a Play bundle: run bundleRelease without BRUSH_ALLOW_DEBUG_RELEASE_SIGNING."
+        )
+    }
+    if (!hasReleaseSigningConfig &&
+        !allowDebugReleaseSigning &&
+        taskGraph.allTasks.any(requiresConfiguredReleaseSigning)) {
+        throw new GradleException(
+            "Android release signing is not configured. " +
+            "Set BRUSH_UPLOAD_STORE_FILE, BRUSH_UPLOAD_STORE_PASSWORD, " +
+            "BRUSH_UPLOAD_KEY_ALIAS, and BRUSH_UPLOAD_KEY_PASSWORD " +
+            "via environment variables, Gradle properties, or android/keystore.properties. " +
+            "For internal test APKs only, you may opt in to debug signing with " +
+            "BRUSH_ALLOW_DEBUG_RELEASE_SIGNING=true."
+        )
+    }
+}
+
+android {
+    defaultConfig { applicationId "com.brush" }
+    signingConfigs {
+        debug {
+            storeFile rootProject.file('app/debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+        if (hasReleaseSigningConfig) {
+            release {
+                storeFile project(':app').file(releaseStoreFilePath)
+                storePassword releaseStorePassword
+                keyAlias releaseKeyAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.debug
+            applicationIdSuffix ".dev"
+        }
+        release {
+            // The debug key even when the Play key is on this machine.
+            if (allowDebugReleaseSigning) {
+                signingConfig signingConfigs.debug
+                applicationIdSuffix ".dev"
+            } else if (hasReleaseSigningConfig) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+}

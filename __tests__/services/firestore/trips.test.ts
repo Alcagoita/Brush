@@ -23,6 +23,8 @@ const mockWhere = jest.fn();
 
 const NOW_TIMESTAMP = { _isNow: true };
 
+const mockForgetSeen = jest.fn();
+jest.mock('../../../src/services/seenPlaces', () => ({ forgetSeen: (...args: unknown[]) => mockForgetSeen(...args) }));
 jest.mock('@react-native-firebase/firestore', () => ({
   getFirestore: jest.fn(),
   collection:   jest.fn(() => ({ _type: 'collection' })),
@@ -228,7 +230,7 @@ describe('deleteTrip', () => {
     expect(mockDeleteDoc).toHaveBeenCalledWith({ _type: 'doc' });
   });
 
-  it('counts a brush not yet counted in the batch that deletes it (KAN-604)', async () => {
+  it('deletes trip tasks without writing day counts', async () => {
     const completedAt = { toDate: () => new Date('2026-10-01T12:00:00') };
     mockGetDocs.mockResolvedValue(fakeSnap([
       { id: 'uncounted', data: { done: true, completedAt } },
@@ -238,8 +240,7 @@ describe('deleteTrip', () => {
 
     await deleteTrip('uid-1', 'trip-1');
 
-    expect(mockBatch.set).toHaveBeenCalledTimes(1);
-    expect(mockBatch.set.mock.calls[0][1]).toEqual({ date: '2026-10-01', count: { _increment: 1 } });
+    expect(mockBatch.set).not.toHaveBeenCalled();
     expect(mockBatch.delete).toHaveBeenCalledTimes(4);
   });
 });
@@ -331,6 +332,7 @@ describe('a trip and its tasks (KAN-601)', () => {
     await deleteTrip('uid-1', 'trip-1');
 
     expect(mockQuery).toHaveBeenCalledWith(expect.anything(), 'tripId == trip-1');
+    expect(mockForgetSeen.mock.calls).toEqual([['uid-1', 'a'], ['uid-1', 'b']]);
     expect(mockBatch.delete.mock.calls).toEqual([
       ['users/uid-1/tasks/a'], ['users/uid-1/tasks/b'], ['users/uid-1/trips/trip-1'],
     ]);

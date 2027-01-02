@@ -4,7 +4,7 @@
  * Covers:
  *   - Render: create mode (heading, POI grid, category pills, helper text)
  *   - Render: edit mode (pre-populated title, "Save changes" label)
- *   - canSubmit: button disabled until title + POI both provided
+ *   - "Add it" is never grey: it saves, or says what is missing (KAN-704)
  *   - POI quick-pick: selecting/deselecting tiles
  *   - Save (create): calls addTask with correct payload, navigates back
  *   - Save (edit): calls updateTask, navigates back
@@ -32,15 +32,23 @@ const mockGoBack                = jest.fn();
 const mockInferPoiForQuickAdd   = jest.fn();
 const mockLearnFromUserEdit     = jest.fn();
 
+const mockEditListLines = jest.fn();
 const mockGetCategories = jest.fn().mockResolvedValue([]);
 
 jest.mock('../../src/services/firestore', () => ({
   addTask:               jest.fn((...args: unknown[]) => mockAddTask(...args)),
   updateTask:            jest.fn((...args: unknown[]) => mockUpdateTask(...args)),
+  editListLines:         jest.fn((...args: unknown[]) => mockEditListLines(...args)),
   deleteTask:            jest.fn((...args: unknown[]) => mockDeleteTask(...args)),
   addCategory:           jest.fn((...args: unknown[]) => mockAddCategory(...args)),
   subscribeToCategories: jest.fn((...args: unknown[]) => mockSubscribeToCategories(...args)),
   getCategories:         jest.fn((...args: unknown[]) => mockGetCategories(...args)),
+}));
+
+jest.mock('../../src/services/firestore/tasks', () => ({ getTaskFromServer: jest.fn().mockResolvedValue(null) }));
+let mockOnline = true;
+jest.mock('@react-native-community/netinfo', () => ({
+  __esModule: true, default: {}, useNetInfo: () => ({ isConnected: mockOnline, isInternetReachable: mockOnline }),
 }));
 
 jest.mock('../../src/services/poiLlm', () => ({
@@ -172,7 +180,6 @@ type RouteParams = {
   task?: any;
   initialDate?: string;
   initialTitle?: string;
-  initialCategory?: string;
   initialPoi?: string;
   initialRestaurantFoodType?: string;
   initialRestaurantFoodTypeExplicitlySelected?: boolean;
@@ -183,6 +190,7 @@ type RouteParams = {
   initialFinancialServiceKindExplicitlySelected?: boolean;
   initialGymChoice?: 'chain' | 'name';
   initialGymName?: string;
+  initialList?: string[];
   initialStoreSubtypeExplicitlySelected?: boolean;
 };
 
@@ -191,6 +199,18 @@ let mockRouteParams: RouteParams = { uid: 'user-123' };
 function setRouteParams(params: RouteParams) {
   mockRouteParams = params;
 }
+
+/** The button is ready, saves nothing, and says this instead (KAN-704). */
+async function expectMissing(line: string, button = 'Add it') {
+  const save = screen.getByLabelText(button);
+  expect(save.props.accessibilityState?.disabled).toBe(false);
+  await act(async () => { fireEvent.press(save); });
+  expect(await screen.findByText(line)).toBeTruthy();
+  expect(screen.getAllByTestId('missing-line')).toHaveLength(1);
+  expect(mockAddTask).not.toHaveBeenCalled();
+  expect(mockUpdateTask).not.toHaveBeenCalled();
+}
+const MISSING = COPY.newTaskSheet.missing;
 
 // ─── Task factory ─────────────────────────────────────────────────────────────
 
@@ -254,10 +274,9 @@ describe('TaskFormScreen — create mode', () => {
     expect(screen.getByText('Just the what and the where')).toBeTruthy();
   });
 
-  it('"Add task" button is disabled by default', () => {
+  it('asks for the title when nothing is written', async () => {
     render(<TaskFormScreen />);
-    const btn = screen.getByLabelText('Add it');
-    expect(btn.props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.title);
   });
 });
 
@@ -336,15 +355,16 @@ describe('TaskFormScreen — edit mode', () => {
 
     let suggestion: ReturnType<typeof screen.getByLabelText>;
     await waitFor(() => {
-      suggestion = screen.getByLabelText(`Police, ${COPY.newTaskSheet.poiSuggestionHint}`);
+      suggestion = screen.getByLabelText(`Police ${COPY.newTaskSheet.poiSuggestionConfirmedSuffix}`);
       expect(suggestion).toBeTruthy();
     });
     const suggestionStyle = StyleSheet.flatten(suggestion!.props.style);
 
-    expect(suggestionStyle.backgroundColor).toBe('#fdf7f0');
+    // Offered, not picked: no "my guess?" (KAN-704).
+    expect(suggestionStyle.backgroundColor).toBe('#f6f5f1');
     expect(suggestionStyle.borderColor).toBe('#e8c9a0');
-    expect(suggestionStyle.borderStyle).toBe('dashed');
-    expect(screen.getByText(COPY.newTaskSheet.poiSuggestionHint)).toBeTruthy();
+    expect(suggestionStyle.borderStyle).not.toBe('dashed');
+    expect(screen.queryByText(COPY.newTaskSheet.poiSuggestionHint)).toBeNull();
     expect(screen.getByText('Supermarket').parent?.parent?.props.accessibilityState?.selected).toBe(true);
 
     jest.useRealTimers();
@@ -377,23 +397,19 @@ describe('TaskFormScreen — canSubmit', () => {
     ).toBe(false);
   });
 
-  it('keeps "Add task" disabled when title is set but POI is not', () => {
+  it('asks for the place when only a title is set', async () => {
     render(<TaskFormScreen />);
     fireEvent.changeText(
       screen.getByLabelText('What do you need?'),
       'Groceries',
     );
-    expect(
-      screen.getByLabelText('Add it').props.accessibilityState?.disabled,
-    ).toBe(true);
+    await expectMissing(MISSING.place);
   });
 
-  it('keeps "Add task" disabled when POI is set but title is empty', () => {
+  it('asks for the title when only a POI is set', async () => {
     render(<TaskFormScreen />);
     fireEvent.press(screen.getByText('ATM'));
-    expect(
-      screen.getByLabelText('Add it').props.accessibilityState?.disabled,
-    ).toBe(true);
+    await expectMissing(MISSING.title);
   });
 
   it('shows "Ready to add" helper once canSubmit is true', () => {
@@ -515,7 +531,7 @@ describe('TaskFormScreen — POI free-text type', () => {
     expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(false);
   });
 
-  it('keeps an inferred initial poi reinferable during title edits', () => {
+  it('keeps an inferred initial poi reinferable during title edits', async () => {
     setRouteParams({
       uid: 'user-123',
       initialTitle: 'Visit police',
@@ -527,7 +543,7 @@ describe('TaskFormScreen — POI free-text type', () => {
 
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Call mum');
 
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.place);
   });
 
   it('preserves an explicitly selected initial poi during title edits', () => {
@@ -556,13 +572,24 @@ describe('TaskFormScreen — POI free-text type', () => {
     expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
   });
 
+  it('saves the list written in the quick to-do (KAN-706)', async () => {
+    setRouteParams({
+      uid: 'user-123', initialTitle: 'Buy sunscreen', initialPoi: 'pharmacy', initialPoiExplicitlySelected: true, initialList: ['Sunscreen', 'Plasters'],
+    });
+    mockAddTask.mockResolvedValueOnce('new-id');
+    render(<TaskFormScreen />);
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(Object.values(mockAddTask.mock.calls[0][1].list).map((l: any) => l.text)).toEqual(['Sunscreen', 'Plasters']);
+  });
+
   it('does not learn a previous choice while checking an edited title', async () => {
     mockInferPoiForQuickAdd.mockResolvedValue(['pharmacy', 'supermarket']);
     mockAddTask.mockResolvedValueOnce('new-id');
     render(<TaskFormScreen />);
     const input = screen.getByLabelText('What do you need?');
     fireEvent.changeText(input, 'Buy sunscreen');
-    fireEvent.press(await screen.findByLabelText('Pharmacy, my guess?'));
+    await screen.findByText(MISSING.either);
+    fireEvent.press(screen.getByLabelText('Pharmacy'));
     fireEvent.changeText(input, 'Buy sunscreen today');
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
     expect(mockAddTask.mock.calls[0][1].poi).toBe('pharmacy');
@@ -585,10 +612,10 @@ describe('TaskFormScreen — POI free-text type', () => {
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy aspirin');
     await waitFor(() => expect(screen.getByLabelText('Pharmacy, my guess?')).toBeTruthy());
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy sunscreen');
-    await waitFor(() => expect(screen.getByLabelText('Supermarket, my guess?')).toBeTruthy());
-    expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(true);
-    fireEvent.press(screen.getByLabelText('Pharmacy, my guess?'));
-    expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(false);
+    await screen.findByText(MISSING.either);
+    expect(screen.queryByText('my guess?')).toBeNull();
+    await expectMissing(MISSING.either);
+    fireEvent.press(screen.getByLabelText('Pharmacy'));
     mockAddTask.mockResolvedValueOnce('new-id');
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
     expect(mockAddTask.mock.calls[0][1].poi).toBe('pharmacy');
@@ -666,7 +693,8 @@ describe('TaskFormScreen — POI free-text type', () => {
 
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'call mum');
 
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    expect(screen.queryByText('my guess?')).toBeNull();
+    expect(screen.getByLabelText('Pharmacy').props.accessibilityState?.selected).toBe(false);
 
     jest.useRealTimers();
   });
@@ -683,9 +711,7 @@ describe('TaskFormScreen — POI free-text type', () => {
       await Promise.resolve();
     });
 
-    await waitFor(() => {
-      expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
-    });
+    await expectMissing(MISSING.place);
 
     jest.useRealTimers();
   });
@@ -749,7 +775,7 @@ describe('TaskFormScreen — POI quick-pick', () => {
     });
   });
 
-  it('deselecting a tile clears the POI and disables submit', () => {
+  it('deselecting a tile clears the POI and asks for a place', async () => {
     render(<TaskFormScreen />);
     fireEvent.changeText(
       screen.getByLabelText('What do you need?'),
@@ -760,9 +786,7 @@ describe('TaskFormScreen — POI quick-pick', () => {
       screen.getByLabelText('Add it').props.accessibilityState?.disabled,
     ).toBe(false);
     fireEvent.press(screen.getByText('ATM')); // deselect
-    expect(
-      screen.getByLabelText('Add it').props.accessibilityState?.disabled,
-    ).toBe(true);
+    await expectMissing(MISSING.place);
   });
 
   it('selecting a second tile replaces the first', async () => {
@@ -805,7 +829,6 @@ describe('TaskFormScreen — save (create)', () => {
         'user-123',
         expect.objectContaining({
           title:    'Walk the dog',
-          category: 'personal', // default when none selected
           done:     false,
           poi:      'park',
         }),
@@ -876,12 +899,12 @@ describe('TaskFormScreen — save (create)', () => {
     });
   });
 
-  it('requires a Store subtype or a recognised Store brand in create mode', () => {
+  it('requires a Store subtype or a recognised Store brand in create mode', async () => {
     setRouteParams({ uid: 'user-123', initialPoi: 'store', initialPoiExplicitlySelected: true });
     render(<TaskFormScreen />);
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Find a shop');
 
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.shop);
 
     fireEvent.press(screen.getByLabelText('Clothing'));
     expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(false);
@@ -1054,7 +1077,7 @@ describe('TaskFormScreen — save (create)', () => {
     render(<TaskFormScreen />);
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
     fireEvent.press(screen.getByLabelText('A specific chain'));
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.gym);
     fireEvent.press(screen.getByLabelText('Solinca'));
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
     await waitFor(() => expect(mockAddTask).toHaveBeenCalledWith('user-123', expect.objectContaining({
@@ -1075,12 +1098,12 @@ describe('TaskFormScreen — save (create)', () => {
     expect(mockAddTask.mock.calls[0][1]).not.toHaveProperty('poiBrand');
   });
 
-  it('opens on "A chain", chain list showing and Add disabled, when the sheet had it chosen with none picked (KAN-544)', () => {
+  it('opens on "A chain", chain list showing and the chain asked for, when the sheet had it chosen with none picked (KAN-544)', async () => {
     setRouteParams({ uid: 'user-123', initialPoi: 'gym', initialPoiExplicitlySelected: true, initialGymChoice: 'chain' });
     render(<TaskFormScreen />);
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
     expect(screen.getByLabelText('Solinca')).toBeTruthy();
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.gym);
   });
 
   it('create → reopen → edit: a saved "Any gym" stays any gym even when the title names a chain (KAN-544)', async () => {
@@ -1119,7 +1142,7 @@ describe('TaskFormScreen — save (create)', () => {
     render(<TaskFormScreen />);
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Walk there');
     fireEvent.press(screen.getByLabelText('A gym you name'));
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.gym);
     fireEvent.changeText(screen.getByLabelText("Your gym's name"), 'Walk to Fitness');
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
     await waitFor(() => expect(mockAddTask).toHaveBeenCalled());
@@ -1167,7 +1190,7 @@ describe('TaskFormScreen — save (create)', () => {
     mockAddTask.mockResolvedValueOnce('new-id');
     render(<TaskFormScreen />);
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Visit my bank');
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.bank);
     fireEvent.changeText(screen.getByLabelText('Search a bank'), 'novo');
     fireEvent.press(screen.getByLabelText('Novo Banco'));
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
@@ -1176,14 +1199,14 @@ describe('TaskFormScreen — save (create)', () => {
     })));
   });
 
-  it('keeps Bank saving disabled for an unknown typed brand', () => {
+  it('asks for the bank after an unknown typed brand', async () => {
     setRouteParams({ uid: 'user-123', initialPoi: 'bank', initialPoiExplicitlySelected: true });
     render(<TaskFormScreen />);
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Visit my bank');
     fireEvent.changeText(screen.getByLabelText('Search a bank'), 'A made-up bank');
 
     expect(screen.getByText("I don't know that bank yet — choose one from the list.")).toBeTruthy();
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.bank);
   });
 });
 
@@ -1192,6 +1215,242 @@ describe('TaskFormScreen — save (create)', () => {
 describe('TaskFormScreen — save (edit)', () => {
   beforeEach(() => {
     setRouteParams({ uid: 'user-123', task: makeTask() });
+  });
+
+  it('adds, corrects and removes things in the list of a saved task (KAN-706)', async () => {
+    const list = { a: { text: 'Milk', at: 1, painted: true }, b: { text: 'Egs', at: 2 }, c: { text: 'Rice', at: 3 } };
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'supermarket', list }) });
+    mockUpdateTask.mockResolvedValueOnce(undefined);
+    render(<TaskFormScreen />);
+    expect(screen.getByText('Your shopping list')).toBeTruthy();
+    fireEvent.changeText(screen.getByTestId('task-form-line-b'), '');
+    fireEvent.changeText(screen.getByTestId('task-form-line-b'), 'Eggs');
+    fireEvent.press(screen.getByLabelText('Remove: Rice'));
+    // Still in the field when saving.
+    fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Salt');
+    await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+    const [, id, before, after] = mockEditListLines.mock.calls.at(-1);
+    expect([id, before]).toEqual(['task-1', list]);
+    expect(after).toMatchObject({ a: list.a, b: { text: 'Eggs', at: 2 } });
+    expect(Object.values(after).map((l: any) => l.text)).toEqual(['Milk', 'Eggs', 'Salt']);
+  });
+
+  // KAN-706: the list belongs to the place it was written for.
+  const LIST = { a: { text: 'Milk', at: 1 }, b: { text: 'Eggs', at: 2 } };
+  const editList = () => {
+    mockEditListLines.mockClear();
+    mockUpdateTask.mockClear().mockResolvedValueOnce(undefined);
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'supermarket', list: LIST }) });
+    render(<TaskFormScreen />);
+  };
+  const pick = (type: string) => fireEvent.press(screen.getByLabelText(type));
+  const save = async () => {
+    await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+    return mockUpdateTask.mock.calls[0][2];
+  };
+
+  it('with something painted the place stays, and says why, until that thing is out (KAN-713)', async () => {
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'supermarket', list: { ...LIST, a: { ...LIST.a, painted: true } } }) });
+    mockUpdateTask.mockClear().mockResolvedValueOnce(undefined);
+    render(<TaskFormScreen />);
+    expect(screen.getByText('Supermarket')).toBeTruthy();
+    expect(screen.getByText(COPY.taskList.placeStays)).toBeTruthy();
+    expect(screen.queryByTestId('poi-row')).toBeNull();
+    expect(screen.queryByLabelText('Mark as a birthday')).toBeNull();
+    fireEvent.changeText(screen.getByLabelText('Task title'), 'Coffee with Ana');
+    fireEvent.press(screen.getByLabelText('Remove: Eggs'));
+    expect(screen.queryByTestId('poi-row')).toBeNull();
+    expect(await save()).toMatchObject({ title: 'Coffee with Ana', poi: 'supermarket' });
+    fireEvent.press(screen.getByLabelText('Remove: Milk'));
+    expect(screen.getByTestId('poi-row')).toBeTruthy();
+    expect(screen.queryByText(COPY.taskList.placeStays)).toBeNull();
+  });
+
+  it('a haircut with something painted can\'t become another kind of haircut place (KAN-713)', () => {
+    const kinds = () => screen.queryByLabelText('Barbershop');
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'haircut', list: LIST }) });
+    const { unmount } = render(<TaskFormScreen />);
+    expect(kinds()).toBeTruthy();
+    unmount();
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'haircut', list: { a: { ...LIST.a, painted: true } } }) });
+    render(<TaskFormScreen />);
+    expect(kinds()).toBeNull();
+  });
+
+  it('another place hides the list, and going back before saving brings it back as it was', async () => {
+    editList();
+    fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Salt');
+    pick('Café');
+    expect(screen.queryByTestId('task-form-list')).toBeNull();
+    pick('Supermarket');
+    expect(screen.getByTestId('task-form-list-field').props.value).toBe('Salt');
+    expect(await save()).not.toHaveProperty('list');
+    const after = mockEditListLines.mock.calls[0][3];
+    expect(after).toMatchObject(LIST);
+    expect(Object.values(after).map((l: any) => l.text)).toEqual(['Milk', 'Eggs', 'Salt']);
+  });
+
+  it.each(['constructor', '__proto__'])('a place typed as "%s" is a place with no list', typed => {
+    setRouteParams({ uid: 'user-123' });
+    render(<TaskFormScreen />);
+    const place = screen.getByPlaceholderText('A café, a pharmacy, a gym…');
+    fireEvent.changeText(place, typed);
+    expect(place.props.value).toBe(typed);
+    expect(screen.queryByTestId('task-form-list')).toBeNull();
+  });
+
+  it('the list takes no changes while the form is saving', async () => {
+    let reminded!: () => void;
+    mockScheduleTaskReminder.mockReturnValueOnce(new Promise<void>(resolve => { reminded = resolve; }));
+    mockUpdateTask.mockClear().mockResolvedValueOnce(undefined);
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'supermarket', list: LIST, scheduledDate: '2099-01-02', time: '10:00' }) });
+    render(<TaskFormScreen />);
+    expect(screen.getByTestId('task-form-list-field').props.editable).toBe(true);
+    await save();
+    expect(screen.getByTestId('task-form-list-field').props.editable).toBe(false);
+    expect(screen.getByTestId('task-form-line-b').props.editable).toBe(false);
+    fireEvent.press(screen.getByLabelText('Remove: Eggs'));
+    expect(screen.getByTestId('task-form-line-b')).toBeTruthy();
+    await act(async () => { reminded(); });
+  });
+
+  it('a line with no words left, painted after another phone took it out, never stops a save', async () => {
+    mockEditListLines.mockClear();
+    mockUpdateTask.mockClear().mockResolvedValueOnce(undefined);
+    const list = { ...LIST, gone: { painted: true } };
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'supermarket', list }) });
+    render(<TaskFormScreen />);
+    expect(screen.queryByTestId('task-form-line-gone')).toBeNull();
+    await save();
+    expect(mockEditListLines).toHaveBeenCalledWith('user-123', 'task-1', list, LIST, expect.any(String));
+  });
+
+  it('supermarket and mini market share the list', async () => {
+    editList();
+    pick('Mini-market');
+    expect(screen.getByTestId('task-form-line-a').props.value).toBe('Milk');
+    expect(await save()).not.toHaveProperty('list');
+    expect(mockEditListLines).toHaveBeenCalledWith('user-123', 'task-1', LIST, LIST, 'supermarket');
+  });
+
+  it('saved as a café, the list is gone', async () => {
+    editList();
+    pick('Café');
+    expect(await save()).toMatchObject({ poi: 'cafe', list: DELETE_FIELD_SENTINEL });
+    expect(mockEditListLines).not.toHaveBeenCalled();
+  });
+
+  it('saved as a pharmacy, only the list written for it is saved', async () => {
+    editList();
+    pick('Pharmacy');
+    expect(screen.queryByTestId('task-form-line-a')).toBeNull();
+    fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Plasters');
+    const { list } = await save();
+    expect(Object.values(list).map((l: any) => l.text)).toEqual(['Plasters']);
+    expect(mockEditListLines).not.toHaveBeenCalled();
+  });
+
+  describe('shared with a friend (KAN-711)', () => {
+    const NEEDS = COPY.taskList.needsConnection;
+    afterEach(() => { mockOnline = true; });
+    const openShared = (more = {}) => {
+      mockEditListLines.mockClear();
+      mockGoBack.mockClear();
+      mockUpdateTask.mockReset().mockResolvedValue(undefined);
+      setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'supermarket', list: LIST, sharedWith: { uid: 'ana', state: 'accepted' }, ...more } as never) });
+      render(<TaskFormScreen />);
+    };
+
+    it('the list is saved on this phone like any other, and what was not touched here is left alone', async () => {
+      openShared();
+      fireEvent.changeText(screen.getByTestId('task-form-line-b'), 'Six eggs');
+      fireEvent.press(screen.getByLabelText('Remove: Milk'));
+      fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Salt');
+      const saved = await save();
+      const [uid, id, before, after, poi] = mockEditListLines.mock.calls[0];
+      expect([uid, id, before, poi]).toEqual(['user-123', 'task-1', LIST, 'supermarket']);
+      expect(Object.values(after).map((l: any) => l.text)).toEqual(['Six eggs', 'Salt']);
+      // The friend's own change to them is not written over.
+      for (const key of ['list', 'title', 'poi']) { expect(saved).not.toHaveProperty(key); }
+      expect(mockGoBack).toHaveBeenCalled();
+    });
+
+    it('offline: the line instead of the field, the things stay as they are, and the title still saves', async () => {
+      mockOnline = false;
+      openShared();
+      expect(screen.getByText(NEEDS)).toBeTruthy();
+      expect(screen.queryByTestId('task-form-list-field')).toBeNull();
+      expect(screen.getByTestId('task-form-line-b').props.editable).toBe(false);
+      fireEvent.press(screen.getByLabelText('Remove: Eggs'));
+      expect(screen.getByTestId('task-form-line-b')).toBeTruthy();
+      fireEvent.changeText(screen.getByLabelText('Task title'), 'Market');
+      expect(await save()).toMatchObject({ title: 'Market' });
+    });
+
+    it('offline, another place would end the list: not saved, and the screen says why', async () => {
+      mockOnline = false;
+      openShared();
+      pick('Café');
+      await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+      expect(screen.getByText(NEEDS)).toBeTruthy();
+      expect(mockUpdateTask).not.toHaveBeenCalled();
+      expect(mockGoBack).not.toHaveBeenCalled();
+    });
+
+    it('offline, one not shared changes as always', async () => {
+      mockOnline = false;
+      openShared({ sharedWith: undefined });
+      expect(screen.queryByText(NEEDS)).toBeNull();
+      fireEvent.press(screen.getByLabelText('Remove: Eggs'));
+      await save();
+      expect(mockEditListLines).toHaveBeenCalled();
+    });
+
+    it('another place ends the list with the place, in one save', async () => {
+      openShared();
+      pick('Café');
+      expect(await save()).toMatchObject({ poi: 'cafe', list: DELETE_FIELD_SENTINEL });
+      expect(mockEditListLines).not.toHaveBeenCalled();
+    });
+
+    it('at 20 things adding is not offered, until one is taken out', async () => {
+      const list = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [`n${i}`, { text: `Thing ${i}`, at: i }]));
+      openShared({ list });
+      expect(screen.getByText(COPY.taskList.sharedFull)).toBeTruthy();
+      expect(screen.queryByTestId('task-form-list-field')).toBeNull();
+      expect(screen.getByTestId('task-form-line-n3').props.editable).toBe(true);
+      fireEvent.press(screen.getByLabelText('Remove: Thing 3'));
+      expect(screen.queryByText(COPY.taskList.sharedFull)).toBeNull();
+      // A paste with no room for all of it is not taken.
+      fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Rice, salt');
+      expect(screen.getByTestId('task-form-list-field').props.value).toBe('');
+      expect(screen.getByText(COPY.taskList.sharedFull)).toBeTruthy();
+      fireEvent.changeText(screen.getByTestId('task-form-list-field'), 'Rice');
+      await save();
+      expect(Object.values(mockEditListLines.mock.calls[0][3]).slice(-1).map((l: any) => l.text)).toEqual(['Rice']);
+    });
+  });
+
+  it('left without saving, nothing changes', () => {
+    editList();
+    pick('Café');
+    fireEvent.press(screen.getByLabelText('Go back'));
+    expect(mockUpdateTask).not.toHaveBeenCalled();
+    expect(mockEditListLines).not.toHaveBeenCalled();
+  });
+
+  it('shows the list for the four kinds of place, and for any task that has one (KAN-706)', () => {
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'pharmacy' }) });
+    const { unmount } = render(<TaskFormScreen />);
+    expect(screen.getByText('What do you need from there?')).toBeTruthy();
+    unmount();
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'cafe' }) });
+    const cafe = render(<TaskFormScreen />);
+    expect(screen.queryByTestId('task-form-list')).toBeNull();
+    cafe.unmount();
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'cafe', list: { a: { text: 'Beans', at: 1 } } }) });
+    render(<TaskFormScreen />);
+    expect(screen.getByTestId('task-form-line-a').props.value).toBe('Beans');
   });
 
   it('calls updateTask (not addTask) and navigates back', async () => {
@@ -1271,14 +1530,14 @@ describe('TaskFormScreen — save (edit)', () => {
     })));
   });
 
-  it('requires an existing generic Store task to gain a specific detail before saving', () => {
+  it('requires an existing generic Store task to gain a specific detail before saving', async () => {
     setRouteParams({
       uid: 'user-123',
       task: makeTask({ poi: 'store', storeSubtype: 'any' }),
     });
     render(<TaskFormScreen />);
 
-    expect(screen.getByLabelText('Save changes').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.shop, 'Save changes');
 
     fireEvent.press(screen.getByLabelText('Clothing'));
     expect(screen.getByLabelText('Save changes').props.accessibilityState?.disabled).toBe(false);
@@ -1963,64 +2222,127 @@ describe('TaskFormScreen — Notes stays above the keyboard (KAN-369)', () => {
   });
 });
 
-// ── Category handed over from the quick sheet (KAN-372) ───────────────────────
+// ── KAN-705 — a category only when one was chosen ────────────────────────────
 
-describe('TaskFormScreen — initialCategory (KAN-372)', () => {
-  it('saves the category chosen in the quick sheet', async () => {
-    setRouteParams({
-      uid:             'user-123',
-      initialTitle:    'Call the clinic',
-      initialCategory: 'health',
-      initialPoi:      'pharmacy',
-      initialPoiExplicitlySelected: true,
-    });
+describe('TaskFormScreen — category (KAN-705)', () => {
+  const fromSheet = { uid: 'user-123', initialTitle: 'Call the clinic', initialPoi: 'pharmacy', initialPoiExplicitlySelected: true };
+
+  it('starts with none picked and saves none', async () => {
+    setRouteParams(fromSheet);
     mockAddTask.mockResolvedValueOnce('new-id');
-
     render(<TaskFormScreen />);
+    expect(screen.queryByRole('radio', { name: 'Personal', selected: true })).toBeNull();
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
-
-    await waitFor(() =>
-      expect(mockAddTask).toHaveBeenCalledWith('user-123', expect.objectContaining({
-        title:    'Call the clinic',
-        category: 'health',
-      })),
-    );
+    await waitFor(() => expect(mockAddTask).toHaveBeenCalled());
+    expect(mockAddTask.mock.calls[0][1]).not.toHaveProperty('category');
   });
 
-  it('still falls back to personal when the quick sheet passes no category', async () => {
-    setRouteParams({
-      uid:          'user-123',
-      initialTitle: 'Call the clinic',
-      initialPoi:   'pharmacy',
-      initialPoiExplicitlySelected: true,
-    });
+  it('saves the one chosen', async () => {
+    setRouteParams(fromSheet);
     mockAddTask.mockResolvedValueOnce('new-id');
-
     render(<TaskFormScreen />);
+    fireEvent.press(screen.getByText('Health'));
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
-
-    await waitFor(() =>
-      expect(mockAddTask).toHaveBeenCalledWith('user-123', expect.objectContaining({
-        category: 'personal',
-      })),
-    );
+    await waitFor(() => expect(mockAddTask).toHaveBeenCalledWith('user-123', expect.objectContaining({ category: 'health' })));
   });
 
-  it('prefers the edited task own category over any passed-in one', async () => {
-    setRouteParams({
-      uid:             'user-123',
-      task:            makeTask({ category: 'errands' }),
-      initialCategory: 'health',
-    });
-    mockUpdateTask.mockResolvedValueOnce(undefined);
-
+  it('keeps a saved task\'s own category', async () => {
+    setRouteParams({ uid: 'user-123', task: makeTask({ category: 'errands' }) });
     render(<TaskFormScreen />);
     await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+    await waitFor(() => expect(mockUpdateTask).toHaveBeenCalledWith('user-123', 'task-1', expect.objectContaining({ category: 'errands' })));
+  });
 
-    await waitFor(() =>
-      expect(mockUpdateTask).toHaveBeenCalledWith('user-123', 'task-1', expect.objectContaining({
-        category: 'errands',
-      })),
-    );
+  it('takes the category off a saved task when it is unpicked', async () => {
+    setRouteParams({ uid: 'user-123', task: makeTask({ category: 'errands' }) });
+    render(<TaskFormScreen />);
+    fireEvent.press(screen.getByText('Errands'));
+    await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+    await waitFor(() => expect(mockUpdateTask).toHaveBeenCalledWith('user-123', 'task-1', expect.objectContaining({ category: DELETE_FIELD_SENTINEL })));
+  });
+});
+
+// ── KAN-704 — "Add it" always answers ────────────────────────────────────────
+
+describe('TaskFormScreen — KAN-704 what is missing', () => {
+  it('a tap before the guess has answered waits for it, then saves', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
+    mockAddTask.mockResolvedValueOnce('new-id');
+    setRouteParams({ uid: 'user-123' });
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'buy aspirin');
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    expect(mockAddTask).not.toHaveBeenCalled();
+    await waitFor(() => expect(mockAddTask).toHaveBeenCalledWith('user-123', expect.objectContaining({ poi: 'pharmacy' })));
+    expect(mockAddTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no empty "my guess?" tile', () => {
+    setRouteParams({ uid: 'user-123' });
+    render(<TaskFormScreen />);
+    expect(screen.queryByText('my guess?')).toBeNull();
+    expect(screen.queryByLabelText('my guess?')).toBeNull();
+  });
+
+  it('saves a to-do whose place was already set at once, without waiting for a guess', async () => {
+    mockUpdateTask.mockResolvedValueOnce(undefined);
+    setRouteParams({ uid: 'user-123', task: makeTask({ poi: 'pharmacy' }) });
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('Task title'), 'Something else');
+    await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+    expect(mockUpdateTask).toHaveBeenCalledWith('user-123', 'task-1', expect.objectContaining({
+      title: 'Something else', poi: 'pharmacy',
+    }));
+  });
+
+  it('a place typed after an early tap calls the save off', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
+    setRouteParams({ uid: 'user-123' });
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'buy aspirin');
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    fireEvent.changeText(screen.getByPlaceholderText('A café, a pharmacy, a gym…'), 'bakery');
+    await waitFor(() => expect(mockInferPoiForQuickAdd).toHaveBeenCalledWith('buy aspirin'));
+    await act(async () => {});
+    expect(mockAddTask).not.toHaveBeenCalled();
+  });
+
+  it('an early tap scrolls to the bank question once it has a position', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    mockInferPoiForQuickAdd.mockResolvedValue('bank');
+    setRouteParams({ uid: 'user-123' });
+    render(<TaskFormScreen />);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Visit my bank');
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    await screen.findByText(MISSING.bank);
+    expect(scrollTo).not.toHaveBeenCalled();
+    fireEvent(screen.getByText(MISSING.bank), 'layout', { nativeEvent: { layout: { x: 0, y: 300, width: 300, height: 90 } } });
+    expect(scrollTo).toHaveBeenCalledWith({ y: 288, animated: true });
+    scrollTo.mockRestore();
+  });
+});
+
+describe('"Just one, or as you go?" (KAN-708)', () => {
+  const walk = { id: 'w', title: 'See landmarks', poi: 'historical_landmark', category: 'personal', done: false, asYouGo: true } as any;
+  const save = async () => {
+    await act(async () => { fireEvent.press(screen.getByLabelText('Save changes')); });
+    await waitFor(() => expect(mockUpdateTask).toHaveBeenCalled());
+    return mockUpdateTask.mock.calls[0][2];
+  };
+
+  it('shows the saved answer, and changing it to "Just one" takes the mark off', async () => {
+    setRouteParams({ uid: 'user-123', task: walk });
+    render(<TaskFormScreen />);
+    expect(screen.getByRole('radio', { name: 'As you go' }).props.accessibilityState.checked).toBe(true);
+    fireEvent.press(screen.getByRole('radio', { name: 'Just one' }));
+    expect(await save()).toMatchObject({ asYouGo: DELETE_FIELD_SENTINEL });
+  });
+
+  it('never turns an older task into a walk by itself', async () => {
+    setRouteParams({ uid: 'user-123', task: { ...walk, asYouGo: undefined } });
+    render(<TaskFormScreen />);
+    expect(screen.getByRole('radio', { name: 'Just one' }).props.accessibilityState.checked).toBe(true);
+    fireEvent.changeText(screen.getByDisplayValue('See landmarks'), 'See more landmarks');
+    expect(await save()).not.toHaveProperty('asYouGo');
   });
 });

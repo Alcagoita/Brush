@@ -15,6 +15,7 @@ import React, { useEffect, useRef } from 'react';
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
+import { fonts, radius } from '../theme/tokens';
 import { useToastStore } from '../store/toastStore';
 
 const AUTO_DISMISS_MS = 2500;
@@ -25,6 +26,7 @@ export default function Toast() {
   const { palette } = useTheme();
   const insets = useSafeAreaInsets();
   const message = useToastStore(s => s.message);
+  const more = useToastStore(s => s.more);
   const action = useToastStore(s => s.action);
   const long = useToastStore(s => s.long);
   const hideToast = useToastStore(s => s.hideToast);
@@ -36,7 +38,7 @@ export default function Toast() {
   useEffect(() => {
     if (!message) { return; }
 
-    AccessibilityInfo.announceForAccessibility?.(message);
+    AccessibilityInfo.announceForAccessibility?.(more?.announce ?? message);
 
     opacity.setValue(0);
     translateY.setValue(12);
@@ -74,25 +76,36 @@ export default function Toast() {
     <Animated.View
       pointerEvents="box-none"
       accessibilityRole="alert"
-      accessibilityLiveRegion="polite"
+      // Two lines are announced above, whole: not read again here.
+      accessibilityLiveRegion={more ? 'none' : 'polite'}
       style={[
         styles.toast,
         {
           backgroundColor: palette.surface,
+          borderColor: palette.line,
           bottom: insets.bottom + 24,
           opacity,
           transform: [{ translateY }],
         },
+        action?.beside && styles.beside,
       ]}>
-      <Text style={[styles.label, { color: palette.text }]}>{message}</Text>
+      {more ? (
+        <View style={styles.two}>
+          <Text style={[styles.name, { color: palette.text }]} numberOfLines={1}>{message}</Text>
+          <Text style={[styles.detail, { color: palette.tabBack }]}>{more.detail}</Text>
+        </View>
+      ) : (
+        <Text style={[styles.label, action?.beside && styles.labelBeside, { color: palette.text }]}>{message}</Text>
+      )}
       {action && (
-        <View style={styles.actionRow} pointerEvents="box-none">
+        <View style={action.beside ? styles.actionBeside : styles.actionRow} pointerEvents="box-none">
           <Pressable
             onPress={handleActionPress}
             hitSlop={16}
+            style={action.beside && styles.actionTarget}
             accessibilityRole="button"
             accessibilityLabel={action.label}>
-            <Text style={[styles.actionLabel, { color: palette.accent }]}>{action.label}</Text>
+            <Text style={[styles.actionLabel, { color: action.beside ? palette.nearText : palette.accent }]}>{action.label}</Text>
           </Pressable>
         </View>
       )}
@@ -116,6 +129,24 @@ const styles = StyleSheet.create({
     letterSpacing: -0.14,
     textAlign:     'center',
   },
+  beside: {
+    left:              16,
+    right:             16,
+    minHeight:         52,
+    paddingHorizontal: 16,
+    paddingVertical:   4,
+    borderRadius:      radius.ctaBtn,
+    borderWidth:       1,
+    flexDirection:     'row',
+    alignItems:        'center',
+    gap:               12,
+  },
+  labelBeside: { flex: 1, textAlign: 'left' },
+  two: { flex: 1, paddingVertical: 6 },
+  name: { fontSize: 14, lineHeight: 19, fontFamily: fonts.families.medium },
+  detail: { fontSize: 13, lineHeight: 18, fontFamily: fonts.families.regular, fontVariant: ['tabular-nums'] },
+  actionBeside: { flexShrink: 0 },
+  actionTarget: { minHeight: 44, justifyContent: 'center' },
   actionRow: {
     alignItems: 'center',
     marginTop:  10,

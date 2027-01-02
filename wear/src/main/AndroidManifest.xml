@@ -7,7 +7,11 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
-        android:theme="@android:style/Theme.DeviceDefault">
+        android:theme="@style/BrushWatch">
+
+        <meta-data
+            android:name="com.google.android.wearable.standalone"
+            android:value="false" />
 
         <!-- Main watch activity — UI implemented in KAN-37 -->
         <activity
@@ -19,7 +23,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Receives task data and proximity alerts from the phone (KAN-35/36) -->
+        <!-- Receives task data from the phone (KAN-35) -->
         <service
             android:name=".WearDataListenerService"
             android:exported="true">
@@ -29,14 +33,6 @@
                 <data
                     android:host="*"
                     android:pathPrefix="/brush/tasks"
-                    android:scheme="wear" />
-            </intent-filter>
-            <!-- Proximity alerts via MessageClient (KAN-36) -->
-            <intent-filter>
-                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
-                <data
-                    android:host="*"
-                    android:pathPrefix="/brush/proximity-alert"
                     android:scheme="wear" />
             </intent-filter>
         </service>

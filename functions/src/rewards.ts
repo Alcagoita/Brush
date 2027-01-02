@@ -6,6 +6,7 @@ import { FieldValue } from 'firebase-admin/firestore';
 import { ACHIEVEMENT_DEFS, type AchievementType } from './achievementDefs';
 import { ENFORCE_APP_CHECK } from './appCheck';
 import { countBrush, countingFor } from './challenges';
+import { syncBrushDay } from './brushDays';
 
 interface AchievementEntry {
   earnedAt: FieldValue | admin.firestore.Timestamp | null;
@@ -52,7 +53,6 @@ const HOUR_MS = 60 * 60 * 1000;
 const DAY_MS = 24 * HOUR_MS;
 /** Enough to find three within an hour when brushes arrive late and out of order. */
 const STROKES_KEPT = 10;
-const ONBOARDING_BONUS_POINTS = 10;
 /** Longer than any kind of place the app has. */
 const POI_ID_MAX = 64;
 
@@ -86,10 +86,6 @@ function taskRef(db: admin.firestore.Firestore, uid: string, taskId: string) {
 
 function rewardClaimRef(db: admin.firestore.Firestore, uid: string, claimId: string) {
   return userRef(db, uid).collection('rewardClaims').doc(claimId);
-}
-
-function pointsHistoryRef(db: admin.firestore.Firestore, uid: string, entryId: string) {
-  return userRef(db, uid).collection('pointsHistory').doc(entryId);
 }
 
 function getEarnCount(map: AchievementsMap, id: AchievementType): number {
@@ -142,11 +138,15 @@ export async function runTaskCompletionRewards(
       tx.get(claimDocRef),
     ]);
 
+    // Username setup commits the profile before a first brush. A missing
+    // account is gone, so retrying the update cannot award anything.
+    if (!userSnap.exists) { return; }
+
     // Gone: only a deletion says whether it was still brushed, and it passes
     // the task in. An undone task deleted before this ran counts for nothing.
     const task = (taskSnap.data() as TaskDoc | undefined) ?? deleted;
     if (!task) { return; }
-    const user = (userSnap.data() as UserDoc | undefined) ?? {};
+    const user = userSnap.data() as UserDoc;
 
     // Already counted, unscored, undone again, or unreadable (KAN-644: the
     // rules no longer check a task's fields). A retry would change none of it.
@@ -255,34 +255,6 @@ export async function runTaskCompletionRewards(
   });
 }
 
-async function awardOnboardingBonusInternal(
-  uid: string,
-  taskId: string,
-  db: admin.firestore.Firestore = admin.firestore(),
-): Promise<void> {
-  await db.runTransaction(async tx => {
-    const histRef = pointsHistoryRef(db, uid, `onboarding_${uid}`);
-    const taskDocRef = taskRef(db, uid, taskId);
-    const [histSnap, taskSnap] = await Promise.all([tx.get(histRef), tx.get(taskDocRef)]);
-    if (histSnap.exists) { return; }
-    if (!taskSnap.exists) {
-      throw new HttpsError('not-found', 'Task not found.');
-    }
-    const task = taskSnap.data() as TaskDoc;
-
-    tx.set(histRef, {
-      taskId,
-      taskTitle: task.title,
-      awardedAt: FieldValue.serverTimestamp(),
-      points: ONBOARDING_BONUS_POINTS,
-      reason: 'onboarding_bonus',
-    });
-    tx.update(userRef(db, uid), {
-      totalPoints: FieldValue.increment(ONBOARDING_BONUS_POINTS),
-    });
-  });
-}
-
 /**
  * One more step towards an achievement, given once when the steps reach its
  * target (most need one), inside a transaction that already read the user.
@@ -355,12 +327,18 @@ export const onTaskBrushedRewards = onDocumentWritten(
   // or an undo and a new brush, from counting a task twice.
   { document: 'users/{uid}/tasks/{taskId}', retry: true, maxInstances: 10 },
   async (event) => {
-    const brush = brushToCount(event.data?.before.data(), event.data?.after.data());
+    const before = event.data?.before.data();
+    const after = event.data?.after.data();
+    const { uid, taskId } = event.params;
+    // Day totals follow undos and re-brushes even when rewards are already claimed.
+    await syncBrushDay(admin.firestore(), uid, taskId, before, after);
+    const brush = brushToCount(before, after);
     if (!brush) { return; }
-    await runTaskCompletionRewards(event.params.uid, event.params.taskId, brush.deleted);
+    await runTaskCompletionRewards(uid, taskId, brush.deleted);
   },
 );
 
+// Older clients still call this endpoint. Acknowledge them without rewarding practice.
 export const awardOnboardingBonus = onCall(
   {
     enforceAppCheck: ENFORCE_APP_CHECK,
@@ -377,7 +355,6 @@ export const awardOnboardingBonus = onCall(
       throw new HttpsError('invalid-argument', 'taskId is required.');
     }
 
-    await awardOnboardingBonusInternal(request.auth.uid, taskId);
     return { ok: true };
   },
 );
@@ -386,8 +363,14 @@ export const awardOnboardingBonus = onCall(
 export const onTaskCreatedRewards = onDocumentCreated(
   { document: 'users/{uid}/tasks/{taskId}', retry: true },
   async (event) => {
-    const uid = event.params.uid;
-    await awardSingleAchievement(uid, 'first_task');
+    // Use the server's creation snapshot. A retry may arrive after a brush or deletion.
+    const task = event.data?.data() as TaskDoc | undefined;
+    if (!task || task.kind === 'birthday' || task.kind === 'keepsake'
+      || typeof task.title !== 'string' || !task.title.trim()
+      || typeof task.done !== 'boolean' || typeof task.createdAt?.toMillis !== 'function') {
+      return;
+    }
+    await awardSingleAchievement(event.params.uid, 'first_task');
   },
 );
 

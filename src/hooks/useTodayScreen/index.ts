@@ -16,7 +16,9 @@
  * No JSX — independently testable with renderHook.
  */
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
+import { finishPaintedList } from '../../services/leaveList';
+import { reportHandledError } from '../../services/crashlytics';
 import type { NearbyPlace } from '../../services/maps';
 import { setFavouritePlaces } from '../../services/proximity';
 import type { PlacesMap, PlaceContext } from '../../services/proximity';
@@ -34,6 +36,10 @@ import { useFirstSessionState, type FirstSessionState } from './useFirstSessionG
 import { useTripSuggestion } from './useTripSuggestion';
 import type { CalendarSuggestion } from '../../services/tripSuggestions';
 import { useOffGridWelcomeBack } from '../useOffGridWelcomeBack';
+import { DEBUG_DISABLE_BACKGROUND } from './debugFlags';
+import { syncTasksToWatch } from '../../services/wearSync';
+import { shareEarlierMarks } from '../../services/seenMarks';
+import { watchTasks } from '../../services/watchTasks';
 
 export interface TodayScreenState {
   /** Today's tasks. Empty while loading. */
@@ -121,6 +127,15 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
     proximity.nearbyPlaceRef,
   );
 
+  // KAN-706: once per opening, when the tasks were read. There may be none: a
+  // task whose day has passed is not on Today.
+  const finished = useRef(false);
+  useEffect(() => {
+    if (!uid || data.isLoading || finished.current) { return; }
+    finished.current = true;
+    finishPaintedList(uid).catch(err => reportHandledError('[useTodayScreen] finishing a list failed', err));
+  }, [uid, data.isLoading]);
+
   const { favourites, loaded: placesLoaded, refresh: refreshPlacesKnown } = useFavouritePlaces(uid);
   const placesKnown = useMemo(() => ({ favourites, loaded: placesLoaded }), [favourites, placesLoaded]);
 
@@ -144,6 +159,25 @@ export function useTodayScreen(uid: string | undefined): TodayScreenState {
   useEffect(() => {
     setFavouritePlaces(favourites);
   }, [favourites]);
+
+  // ── Wear OS sync (KAN-35, KAN-661) ─────────────────────────────────────────
+  const { poiPlaces, placeContext, locationUnavailable } = proximity;
+  const placesFound = useMemo(() => ({ poiPlaces, foundAt: Date.now() }), [poiPlaces]);
+  // An unread list is not an empty one: the watch would say nothing is waiting.
+  const listUnread = data.tasks.length === 0 && (data.isLoading || data.error !== null);
+  useEffect(() => {
+    if (DEBUG_DISABLE_BACKGROUND || listUnread) { return; }
+    syncTasksToWatch(watchTasks(data.tasks, { ...placesFound, placeContext, locationUnavailable }), uid);
+  }, [data.tasks, uid, placesFound, placeContext, locationUnavailable, listUnread]);
+
+  // KAN-708: marks made before the friend said yes reach their list.
+  const sharedWalks = useRef<{ uid: string; walks: Map<string, string> } | null>(null);
+  useEffect(() => {
+    const previous = sharedWalks.current;
+    sharedWalks.current = uid ? {
+      uid, walks: shareEarlierMarks(uid, data.tasks, previous?.uid === uid ? previous.walks : undefined),
+    } : null;
+  }, [uid, data.tasks]);
 
   // setActiveTrips/setMallSnapshot (KAN-237) are fed synchronously from
   // useTodayScreenData's loadData, not from an effect here — see that file

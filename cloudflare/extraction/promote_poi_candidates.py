@@ -250,7 +250,7 @@ def run(batch, out_dir, dry_run):
     index, _ = build_identity_index(batch)
     mapped_labels = mapped_category_labels()
     reachable = reachable_types()
-    brand_dictionary = load_brand_dictionary()
+    brand_dictionary = load_brand_dictionary('PT')
     refreshed = date.today().isoformat()
 
     stats = Counter()

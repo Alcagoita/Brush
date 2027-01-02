@@ -8,6 +8,7 @@ export type AnalyticsEvent =
   | 'task_delete'
   | 'poi_chip_tap'
   | 'nearby_open_maps'
+  | 'nearby_seen_it'
   | 'nearby_refresh'
   | 'login'
   | 'logout'

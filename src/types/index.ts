@@ -328,15 +328,38 @@ export interface PoiPreference {
 
 export type CategoryKey = 'work' | 'health' | 'errands' | 'personal';
 
+/** One thing in the list inside a task (KAN-706). Not a task: no points, no achievement counts it. */
+export interface ListLine {
+  text: string;
+  /** When it was written, in epoch milliseconds: the order of the list. */
+  at: number;
+  painted?: boolean;
+  /** When it was painted, or the paint taken off, in epoch milliseconds: the newest wins (KAN-711). */
+  paintedAt?: number;
+  /** The place it was written for, as in `listPlace`: on a shared list it does not follow the task to another one (KAN-712). */
+  for?: string;
+}
+
 /** /users/{uid}/tasks/{taskId} */
 export interface Task {
   id: string;
   title: string;
-  /** Built-in CategoryKey or a Firestore custom category ID (KAN-61). */
-  category: string;
+  /** Built-in CategoryKey or a Firestore custom category ID (KAN-61). None when nobody chose one (KAN-705). */
+  category?: string;
   done: boolean;
   /** Free-text description — optional, added in KAN-12. */
   description?: string;
+  /** KAN-706: the list inside the task, by line id. Each line is saved by its own path. */
+  list?: Record<string, ListLine>;
+  /**
+   * KAN-708: "As you go". The task stays open while places are marked as seen,
+   * and ends only when the user brushes it. Read it with `isAsYouGo`.
+   */
+  asYouGo?: boolean;
+  /** KAN-708: on a shared task only, this user's marks by id, for the friend. The user's own are in seenPlaces.ts. */
+  seen?: Record<string, { name: string; at: number }>;
+  /** KAN-708: the friend's marks, written by the server. */
+  friendSeen?: Record<string, { name: string; at: number }>;
   /** Scheduled time in "HH:MM" format — optional. */
   time?: string;
   /**
@@ -382,8 +405,12 @@ export interface Task {
    * surfaced.
    */
   completedTripId?: string;
-  /** KAN-604: the local day (YYYY-MM-DD) whose brushed count includes this task. */
-  countedOn?: string;
+  /** Local YYYY-MM-DD at brush time, null after undo. Older apps omit it. */
+  completedDay?: string | null;
+  /** Identifies the completion that supplied the day, even across older app writes. */
+  completedDayAtMs?: number;
+  /** Latest watch receipt in epoch milliseconds, retained through a phone undo. */
+  lastWatchBrushAt?: number;
   /**
    * KAN-601 — the trip this task was added to, in the trip flow. Undefined for
    * every ordinary task. Not `completedTripId`, which is where it was brushed.

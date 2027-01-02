@@ -9,7 +9,8 @@ import { deleteField, doc, getDoc, getDocs, getDocsFromCache, getFirestore, quer
 import type { NearPlace, Outing, OutingWindow, Task } from '../../types';
 import { outingRef, outingsRef, taskRef, tasksRef } from './refs';
 import { mapSnapshotDocs } from './snapshot';
-import { countBeforeDelete, normalizeLegacyTaskPoi } from './tasks';
+import { normalizeLegacyTaskPoi } from './tasks';
+import { forgetSeen } from '../seenPlaces';
 import { markTasksDirty } from '../taskMutationSignal';
 import { reportHandledError } from '../crashlytics';
 
@@ -166,7 +167,6 @@ export async function forgetOuting(uid: string, outingId: string): Promise<void>
   const batch = writeBatch(getFirestore());
   tasks.forEach(task => {
     if (task.done || task.kind === 'keepsake') {
-      countBeforeDelete(batch, uid, task);
       batch.delete(taskRef(uid, task.id));
     } else {
       batch.update(taskRef(uid, task.id), { outingId: deleteField() });
@@ -176,6 +176,7 @@ export async function forgetOuting(uid: string, outingId: string): Promise<void>
   const saved = batch.commit();
   markTasksDirty();
   await saved;
+  tasks.forEach(task => { if (task.done || task.kind === 'keepsake') { forgetSeen(uid, task.id); } });
 }
 
 /** Every task that belongs to some day, in one read (Places → Trips, KAN-417). */

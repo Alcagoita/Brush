@@ -2,11 +2,11 @@
  * NewTaskSheet — KAN-143
  *
  * POI-first bottom sheet for creating a new task.
- * "Add task" is disabled until both title and POI are set.
+ * "Add it" always answers: it saves, or says what is missing (KAN-704).
  *
  * Animations (Reanimated):
  *   Open:  sheet translateY 105% → 0, 320ms cubic-bezier(0.32,0.72,0,1)
- *          scrim opacity 0 → 0.4, 250ms linear
+ *          scrim opacity 0 → 0.4 (dark theme: 0 → 1), 250ms linear
  *   Close: reverse
  *
  * Dismiss: scrim tap · ✕ button · drag handle (>80 px or velocity >0.5)
@@ -15,13 +15,14 @@
 import React, {
   forwardRef,
   useCallback,
-  useEffect,
+  useEffect, useId,
   useImperativeHandle,
   useMemo,
   useRef,
   useState,
 } from 'react';
 import {
+  AccessibilityInfo,
   BackHandler,
   Dimensions,
   Keyboard,
@@ -45,27 +46,35 @@ import Animated, {
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../theme';
-import { categories, fonts, spacing } from '../theme/tokens';
+import { fonts, spacing } from '../theme/tokens';
 import { POI_TILE_WIDTH } from '../constants/poiTile';
-import { PoiType, CategoryKey, Category, QUICK_ACTIONABLE_POI_TYPES, POI_CATALOG, poiCatalogLabel, poiSearchFamily } from '../types';
+import { type Task, PoiType, QUICK_ACTIONABLE_POI_TYPES, POI_CATALOG, poiCatalogLabel, poiSearchFamily } from '../types';
 import HaircutPlaceSelector, { type HaircutPlace } from './HaircutPlaceSelector';
-import { addTask } from '../services/firestore';
+import { addListLines, addTask, getSavedActiveTasks, joinTask } from '../services/firestore';
 import { inferPoiForQuickAdd, learnFromClassification, learnFromUserEdit } from '../services/poiLlm';
-import { CheckIcon, ChevronLeftIcon, CloseIcon, PinIcon, PoiIcon } from './AppIcon';
+import { CheckIcon, ChevronLeftIcon, CloseIcon, PinIcon, PlusIcon, PoiIcon } from './AppIcon';
 import SheetTabs, { SHEET_TABS_ROW_HEIGHT, type SheetTab } from './SheetTabs';
-import type { AddSheetTab } from '../store/newTaskSheetStore';
+import { useNewTaskSheetStore, type AddSheetTab } from '../store/newTaskSheetStore';
+import { newLines, takesList, titleOnlyNamesPlace, waitingFor } from '../services/taskList';
+import ListField from './ListField';
 import { navigateTo } from '../navigation/navigationRef';
 import { COPY } from '../constants/copy';
+import { joined, taskToJoin } from '../services/joinTasks';
 import { confirmTaskAdded } from '../services/taskAdded';
 import RotatingTitlePlaceholder from './RotatingTitlePlaceholder';
 import { localPoiLabel } from '../services/poiTypeCache';
 import FoodTypeSelector from './FoodTypeSelector';
+import AsYouGoQuestion from './AsYouGoQuestion';
+import TwoAnswers from './TwoAnswers';
 import FinancialServiceKindSelector from './FinancialServiceKindSelector';
+import { asksAsYouGo, asYouGoComesPicked } from '../services/asYouGo';
 import { inferRestaurantFoodType, type RestaurantFoodType } from '../services/restaurantFoodTypes';
 import StoreSubtypeSelector from './StoreSubtypeSelector';
 import StoreBrandInput from './StoreBrandInput';
 import StoreDetailModeSelector from './StoreDetailModeSelector';
 import BrandSelector from './BrandSelector';
+import MissingLine from './MissingLine';
+import { missingPlaceAnswer, useDetailTarget, useMissingAnswer, type MissingAnswer } from '../hooks/useMissingAnswer';
 import {
   inferStoreSubtype,
   type StoreSubtype,
@@ -73,11 +82,6 @@ import {
 import { findBrandInText, GYM_NAME_MAX, isCanonicalBrandForType, poiTypeAllowsAnyBrand, poiTypeRequiresBrand } from '../services/brandDictionary';
 import { inferFinancialServiceKind, type FinancialServiceKind } from '../services/financialServiceKinds';
 import { reportHandledError } from '../services/crashlytics';
-
-/** A gym task that needs no chain: "Any gym", or "Your gym" with a name typed (KAN-544). */
-function gymAnswered(poi: string | null, choice: 'any' | 'chain' | 'name', name: string): boolean {
-  return poiTypeAllowsAnyBrand(poi) && (choice === 'any' || (choice === 'name' && name.trim().length > 0));
-}
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -109,7 +113,6 @@ interface NewTaskSheetProps {
   goOutBody?: React.ReactNode;
   /** KAN-528: a back chevron before the Go out title, while its find screen is open. */
   goOutBack?: () => void;
-  customCategories?: Category[];
 }
 
 // ─── POI Tile (shared within this module) ────────────────────────────────────
@@ -118,11 +121,13 @@ interface PoiTileProps {
   type: PoiType;
   label: string;
   selected: boolean;
+  /** One of several places that fit the title; none is picked (KAN-704). */
+  match?: boolean;
   onPress: () => void;
   palette: ReturnType<typeof useTheme>['palette'];
 }
 
-function PoiTile({ type, label, selected, onPress, palette }: PoiTileProps) {
+function PoiTile({ type, label, selected, match, onPress, palette }: PoiTileProps) {
   const iconColor = selected ? palette.nearText : palette.muted;
   return (
     <Pressable
@@ -134,7 +139,7 @@ function PoiTile({ type, label, selected, onPress, palette }: PoiTileProps) {
         styles.poiTile,
         {
           backgroundColor: selected ? palette.nearTint2  : palette.surface,
-          borderColor:     selected ? palette.nearBorder : palette.line,
+          borderColor:     selected || match ? palette.nearBorder : palette.line,
         },
       ]}>
       <PoiIcon type={type} color={iconColor} size={22} />
@@ -150,24 +155,17 @@ function PoiTile({ type, label, selected, onPress, palette }: PoiTileProps) {
 
 // ─── Suggestion tile (KAN-249) — dedicated leading carousel slot ─────────────
 //
-// Always the first item in the POI carousel, separate from the 16 catalog
-// tiles (which stay exactly as they were pre-KAN-249). Once inference lands
-// on a type, this tile keeps showing that guess's icon/label for the rest of
-// the compose session — replacing it with a different catalog pick must NOT
-// blank it back out, only change its look:
-//   - never inferred yet → empty placeholder, no icon, just the "my guess?" hint.
-//   - guess is live and untouched (poi === the guess) → dashed/suggested look + hint.
-//   - the user accepted it (poi === the guess, carousel touched) → normal
-//     confirmed look (solid border, no hint).
-//   - the user picked something else instead (poi !== the guess) → plain
-//     unselected look, same as an ordinary catalog tile — icon/label stay put.
-// Tapping it re-selects the guess (same toggle rule as a catalog tile);
-// inert only while there's no guess to act on.
+// First in the POI row, and only when there is a guess (KAN-704: never an empty
+// tile). It stays put for the rest of the compose session: picking another tile
+// only changes its look.
+//   - guess picked by the app, untouched → dashed, with the "my guess?" hint.
+//   - the user accepted it → normal confirmed look, no hint.
+//   - the user picked something else → plain, same as an ordinary tile.
+// Tapping it re-selects the guess (same toggle rule as a catalog tile).
 
 interface SuggestionTileProps {
-  /** The inferred guess — sticky once known, regardless of what's replaced it. */
-  type: string | null;
-  label: string | null;
+  type: string;
+  label: string;
   /** True when this guess is the current `poi` value (live or confirmed). */
   selected: boolean;
   /** True once the user has interacted with the carousel at all. */
@@ -177,52 +175,37 @@ interface SuggestionTileProps {
 }
 
 function SuggestionTile({ type, label, selected, touched, onPress, palette }: SuggestionTileProps) {
-  const known     = type !== null;
-  const live      = known && selected && !touched;
-  const confirmed = known && selected && touched;
-  // Dashed + hint whenever there's no accepted/rejected verdict yet: the
-  // still-live guess, or the placeholder before anything has been inferred.
-  const showHint  = !touched || !known;
-
+  const live = selected && !touched;
   const iconColor = selected ? palette.nearText : palette.muted;
 
-  // Mirrors the same three-way state the visual hint uses (showHint) instead
-  // of just `known` — otherwise a screen reader keeps announcing "my guess?"
-  // on the confirmed/rejected tile after the on-screen hint has disappeared.
-  // Always keeps a "suggestion" qualifier (rather than collapsing to the bare
-  // `label`) so this tile's accessibilityLabel never exactly matches the
-  // separate catalog tile for the same type once both are on screen.
-  const accessibilityLabel = !known
-    ? COPY.newTaskSheet.poiSuggestionHint
-    : showHint
-      ? `${label}, ${COPY.newTaskSheet.poiSuggestionHint}`
-      : `${label} ${COPY.newTaskSheet.poiSuggestionConfirmedSuffix}`;
+  // Always keeps a qualifier, so this tile never reads exactly like the
+  // separate catalog tile of the same type.
+  const accessibilityLabel = live
+    ? `${label}, ${COPY.newTaskSheet.poiSuggestionHint}`
+    : `${label} ${COPY.newTaskSheet.poiSuggestionConfirmedSuffix}`;
 
   return (
     <Pressable
       onPress={onPress}
-      disabled={!known}
       accessibilityRole="radio"
       accessibilityLabel={accessibilityLabel}
-      accessibilityState={{ selected, disabled: !known }}
+      accessibilityState={{ selected }}
       style={[
         styles.poiTile,
-        (showHint || confirmed) && styles.poiTileSuggested,
+        selected && styles.poiTileSuggested,
         {
-          backgroundColor: live ? palette.nearTint : confirmed ? palette.nearTint2 : known ? palette.surface : palette.nearTint,
-          borderColor:     showHint || confirmed ? palette.nearBorder : palette.line,
+          backgroundColor: live ? palette.nearTint : selected ? palette.nearTint2 : palette.surface,
+          borderColor:     selected ? palette.nearBorder : palette.line,
         },
       ]}>
-      {known && <PoiIcon type={type} color={iconColor} size={22} />}
-      {known && (
-        <Text
-          style={[styles.poiTileLabel, { color: iconColor }]}
-          numberOfLines={1}
-          ellipsizeMode="tail">
-          {label}
-        </Text>
-      )}
-      {showHint && (
+      <PoiIcon type={type} color={iconColor} size={22} />
+      <Text
+        style={[styles.poiTileLabel, { color: iconColor }]}
+        numberOfLines={1}
+        ellipsizeMode="tail">
+        {label}
+      </Text>
+      {live && (
         <Text
           style={[styles.poiTileHint, { color: palette.nearText }]}
           numberOfLines={1}>
@@ -236,13 +219,12 @@ function SuggestionTile({ type, label, selected, touched, onPress, palette }: Su
 // ─── Component ────────────────────────────────────────────────────────────────
 
 const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
-  function NewTaskSheet({ visible, uid, onClose, onTaskAdded, customCategories = [], tab = 'todo', onSelectTab, goOutBody, goOutBack }, ref) {
-    const { palette, language } = useTheme();
+  function NewTaskSheet({ visible, uid, onClose, onTaskAdded, tab = 'todo', onSelectTab, goOutBody, goOutBack }, ref) {
+    const { palette, dark, language } = useTheme();
     const insets = useSafeAreaInsets();
 
     // Form state
     const [title,    setTitle]    = useState('');
-    const [category, setCategory] = useState<string | null>(null);
     const [poi,      setPoi]      = useState<string | null>(null);
     const [restaurantFoodType, setRestaurantFoodType] = useState<RestaurantFoodType | null>(null);
     const [restaurantFoodTypeTouched, setRestaurantFoodTypeTouched] = useState(false);
@@ -268,14 +250,47 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     // `suggestedPoi` stale relative to the title actually being submitted —
     // learn-back at submit time is only valid when this still matches.
     const [suggestedTitle, setSuggestedTitle] = useState<string | null>(null);
+    /** What the row shows first: as `suggestion`, but it never changes once the row was touched. */
+    const [rowGuess, setRowGuess] = useState<string | PoiType[] | null>(null);
+    /** The title the guess answered for, and the same one render later, when the
+     *  kind and brand that follow from it are filled in too (KAN-704). */
+    const [answeredTitle, setAnsweredTitle] = useState<string | null>(null);
+    const [guessedTitle, setGuessedTitle] = useState<string | null>(null);
     // True once the user has tapped any POI tile — drives the suggested-vs-
     // confirmed visual (a ref alone wouldn't trigger a re-render).
     const [poiTouched, setPoiTouched] = useState(false);
     const [submitting, setSubmitting] = useState(false);
+    const [addWaiting, setAddWaiting] = useState(false);
     // Rotating title placeholder freezes permanently once the user taps the field (KAN-148).
     const [titleFocused, setTitleFocused] = useState(false);
 
+    // KAN-706 — the list, in the order it was written, and the words still in its field.
+    /** KAN-708: the answer the user picked, for that kind of place only. Until then the title decides. */
+    const [asYouGoPick, setAsYouGoPick] = useState<{ poi: string; value: boolean } | null>(null);
+    const asYouGo = asYouGoPick?.poi === poi ? asYouGoPick!.value : asYouGoComesPicked(title, poi);
+    const [listOpen, setListOpen] = useState(false);
+    const [things, setThings] = useState<string[]>([]);
+    const [thing, setThing] = useState('');
+    // Things already written stay in sight when the place changes, never dropped unseen.
+    const writing = listOpen && (takesList(poi) || (poi != null && things.length + thing.trim().length > 0));
+    const written = useMemo(() => [...things, thing.trim()].filter(Boolean), [things, thing]);
+    // KAN-707 — what is waiting, and the task the user keeps this one apart from.
+    const [waitingTasks, setWaitingTasks] = useState<Task[]>([]);
+    const [apartFrom, setApartFrom] = useState<string | null>(null);
+    /** The task the question named when "Add it" was tapped: nothing is joined that was not asked. */
+    const askedAboutRef = useRef<string | null>(null);
+    /** True once saved: the list closes with the sheet instead of staying in it. */
+    const savedRef = useRef(false);
+    /** Changes when the form is emptied: a save that ends later knows if what is written is still its own. */
+    const draftRef = useRef(0);
+    const visibleRef = useRef(visible);
+    visibleRef.current = visible;
+    const sheetId = useId();
+    const listY = useRef(0);
+
     const titleRef = useRef<TextInput>(null);
+    const formRef = useRef<ScrollView>(null);
+    const placeY = useRef(0);
 
     // KAN-232 — once the user manually touches the POI carousel, inference
     // never overwrites their choice again for this open sheet instance.
@@ -283,6 +298,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     const confirmPoi = useCallback(() => {
       userTouchedPoiRef.current = true;
       setPoiTouched(true);
+      setAddWaiting(false);
     }, []);
     // Guards a stale debounced/async inference result from landing after a
     // newer keystroke (or the sheet closing/resetting) has superseded it.
@@ -313,7 +329,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       transform: [{ translateY: translateY.value + dragOffset.value + kbOffset.value }],
     }));
     const scrimStyle = useAnimatedStyle(() => ({
-      opacity: scrimOpacity.value,
+      // The dark overlay carries its whole strength in its colour.
+      opacity: scrimOpacity.value * (dark ? 1 : 0.4),
     }));
 
     // KAN-526 — a tab switch cross-fades the card's content (opacity only;
@@ -360,7 +377,6 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
 
     const resetForm = useCallback(() => {
       setTitle('');
-      setCategory(null);
       setPoi(null);
       setRestaurantFoodType(null);
       setRestaurantFoodTypeTouched(false);
@@ -375,17 +391,21 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       setPoiBrandTouched(false);
       setSuggestion(null);
       setSuggestedTitle(null);
+      setRowGuess(null);
       setPoiTouched(false);
+      setAsYouGoPick(null);
+      setApartFrom(null);
+      setListOpen(false);
+      setThings([]);
+      setThing('');
       setSubmitting(false);
       setTitleFocused(false);
-      setKeyboardHeight(0);
-      dragOffset.value = 0;
-      kbOffset.value = 0;
+      draftRef.current++;
       userTouchedPoiRef.current = false;
       // Invalidate any in-flight (debounced or async) inference so a late
       // result can't repopulate `poi` after the sheet has been reset/closed.
       inferenceRequestIdRef.current++;
-    }, [dragOffset, kbOffset]);
+    }, []);
 
     // KAN-232 — auto-suggest a POI as the title is typed: cheap offline
     // keyword rules first, on-device TFLite classifier as fallback. The
@@ -400,6 +420,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
 
       const myRequestId = ++inferenceRequestIdRef.current;
       const trimmed = title.trim();
+      setAnsweredTitle(null);
+      setGuessedTitle(null);
 
       // A previous automatic pick can't be saved while a new title is being matched.
       if (!userTouchedPoiRef.current) {
@@ -413,7 +435,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         if (!trimmed) {
           setSuggestion(null);
           setSuggestedTitle(null);
-          if (!userTouchedPoiRef.current) { setPoi(null); }
+          if (!userTouchedPoiRef.current) { setPoi(null); setRowGuess(null); }
           return;
         }
 
@@ -422,9 +444,20 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
             if (inferenceRequestIdRef.current !== myRequestId) { return; }
             setSuggestion(match);
             setSuggestedTitle(trimmed);
-            if (!userTouchedPoiRef.current) { setPoi(Array.isArray(match) ? null : match); }
+            setAnsweredTitle(trimmed);
+            // A guess that comes after a touch never moves the tiles.
+            if (!userTouchedPoiRef.current) {
+              setPoi(Array.isArray(match) ? null : match);
+              setRowGuess(match);
+            }
           })
-          .catch(err => reportHandledError('[NewTaskSheet] place suggestion failed', err));
+          .catch(err => {
+            reportHandledError('[NewTaskSheet] place suggestion failed', err);
+            if (inferenceRequestIdRef.current !== myRequestId) { return; }
+            // No guess is an answer too, or "Add it" would wait for ever.
+            setAnsweredTitle(trimmed);
+            if (!userTouchedPoiRef.current) { setRowGuess(null); }
+          });
       }, POI_INFERENCE_DEBOUNCE_MS);
 
       return () => clearTimeout(timer);
@@ -442,7 +475,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
     const openAnimation = useCallback(() => {
       dragOffset.value   = 0;
       translateY.value   = withTiming(0,   { duration: 320, easing: Easing.bezier(0.32, 0.72, 0, 1) });
-      scrimOpacity.value = withTiming(0.4, { duration: 250, easing: Easing.linear });
+      scrimOpacity.value = withTiming(1,   { duration: 250, easing: Easing.linear });
     }, [translateY, scrimOpacity, dragOffset]);
 
     const closeAnimation = useCallback(() => {
@@ -459,11 +492,25 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
         openAnimation();
       } else {
         closeAnimation();
-        if (didMountRef.current) { resetForm(); }
+        setKeyboardHeight(0);
+        kbOffset.value = 0;
+        // KAN-706: closing by accident never loses a list that was not saved.
+        // A save still running goes on, and stays the only one.
+        if (didMountRef.current && (written.length === 0 || savedRef.current)) { resetForm(); }
+        savedRef.current = false;
       }
       didMountRef.current = true;
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [visible]);
+
+    // KAN-706: More details saved the list that stayed here.
+    const savedList = useNewTaskSheetStore(s => s.savedList);
+    const lastSavedList = useRef(savedList);
+    useEffect(() => {
+      if (lastSavedList.current === savedList) { return; }
+      lastSavedList.current = savedList;
+      if (savedList?.sheet === sheetId) { resetForm(); }
+    }, [savedList, sheetId, resetForm]);
 
     // Android hardware back closes the sheet while it's open (Modal used to do this).
     useEffect(() => {
@@ -494,16 +541,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }), []);
 
-    const hasRequiredStoreDetail = poi !== 'store' || (
-      storeDetailMode === 'brand'
-        ? isCanonicalBrandForType('store', poiBrand)
-        : Boolean(storeSubtype && storeSubtype !== 'any')
-    );
-    const canSubmit = title.trim().length > 0 && poi !== null && hasRequiredStoreDetail && (
-      !poiTypeRequiresBrand(poi)
-      || gymAnswered(poi, gymChoice, gymName)
-      || isCanonicalBrandForType(poi, poiBrand)
-    );
+    const missing = missingPlaceAnswer({ poi, storeDetailMode, storeSubtype, poiBrand, gymChoice, gymName });
 
     useEffect(() => {
       if (poi !== 'restaurant') {
@@ -565,12 +603,15 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       }
     }, [poi, poiBrandTouched, storeSubtypeTouched, suggestedBrand]);
 
+    // After the effects above, so what they fill in arrives in the same render.
+    useEffect(() => { setGuessedTitle(answeredTitle); }, [answeredTitle]);
+
     // KAN-249 — the leading suggestion tile's content. `suggestionType` is
     // sticky once inference lands on something: replacing it with a
     // different catalog pick must NOT blank the guess back out, it only
     // stops being the current `poi` value (handled inside SuggestionTile).
-    const alternatives = Array.isArray(suggestion) && suggestedTitle === title.trim() ? suggestion : [];
-    const suggestionType = suggestedPoi;
+    const alternatives = Array.isArray(rowGuess) ? rowGuess : [];
+    const suggestionType = typeof rowGuess === 'string' ? rowGuess : null;
     const suggestionLabel    = suggestionType
       ? (POI_CATALOG.some(item => item.type === suggestionType)
         ? poiCatalogLabel(suggestionType as PoiType)
@@ -584,28 +625,77 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
       ? storeSubtype
       : null;
 
+    /** What the answers say about the place, as the task keeps it. */
+    const answers = useMemo(() => ({
+      poi: poi ?? undefined,
+      ...(poi === 'store' && storeDetailMode === 'type' && storeSubtype && storeSubtype !== 'any' ? { storeSubtype } : {}),
+      ...(poi === 'restaurant' && restaurantFoodType ? { restaurantFoodType } : {}),
+      ...(poi === 'financial_service' && financialServiceKind ? { financialServiceKind } : {}),
+      ...((poiTypeRequiresBrand(poi) || poi === 'store') && !(poiTypeAllowsAnyBrand(poi) && gymChoice !== 'chain') && isCanonicalBrandForType(poi, poiBrand) ? { poiBrand: poiBrand! } : {}),
+      ...(poiTypeAllowsAnyBrand(poi) && gymChoice === 'name' && gymName.trim() ? { poiNameQuery: gymName.trim().slice(0, GYM_NAME_MAX) } : {}),
+    }), [poi, storeDetailMode, storeSubtype, restaurantFoodType, financialServiceKind, gymChoice, gymName, poiBrand]);
+
+    // KAN-707: what the question is asked from. Looked at again when saving.
+    useEffect(() => {
+      if (!visible) { return; }
+      let away = false;
+      // Nothing saved to look in: nothing to ask.
+      getSavedActiveTasks(uid).catch(() => []).then(tasks => { if (!away) { setWaitingTasks(tasks); } });
+      return () => { away = true; };
+    }, [visible, uid]);
+
+    /** The waiting task this one can go with. */
+    const joinIn = useCallback((tasks: readonly Task[]) =>
+      (title.trim() && !missing ? taskToJoin({ title: title.trim(), ...answers }, tasks) : undefined),
+    [title, missing, answers]);
+    const together = useMemo(() => joinIn(waitingTasks), [joinIn, waitingTasks]);
+
+    const scrollToY = useCallback((y: number) => { formRef.current?.scrollTo({ y, animated: true }); }, []);
+    const { ref: joinRef, onLayout: onJoinLayout, reach: reachJoin } = useDetailTarget(scrollToY);
+
     const handleSubmit = useCallback(async () => {
       const trimmed = title.trim();
-      const canSaveStoreDetail = poi !== 'store' || (
-        storeDetailMode === 'brand'
-          ? isCanonicalBrandForType('store', poiBrand)
-          : Boolean(storeSubtype && storeSubtype !== 'any')
-      );
-      if (!trimmed || !poi || !uid || submitting || !canSaveStoreDetail || (poiTypeRequiresBrand(poi) && !gymAnswered(poi, gymChoice, gymName) && !isCanonicalBrandForType(poi, poiBrand))) { return; }
+      if (!trimmed || !poi || missing || !uid || submitting) { return; }
 
       setSubmitting(true);
+      // The sheet can be closed, and opened for another task, while this one saves.
+      const { openCount } = useNewTaskSheetStore.getState();
+      const draft = draftRef.current;
+      const askedAbout = askedAboutRef.current;
+      const isOwnDraft = () => draftRef.current === draft;
+      const isSameOpen = () => useNewTaskSheetStore.getState().openCount === openCount;
       try {
-        await addTask(uid, {
-          title:    trimmed,
-          category: category ?? 'personal',
-          done:     false,
-          poi,
-          ...(poi === 'store' && storeDetailMode === 'type' && storeSubtype && storeSubtype !== 'any' ? { storeSubtype } : {}),
-          ...(poi === 'restaurant' && restaurantFoodType ? { restaurantFoodType } : {}),
-          ...(poi === 'financial_service' && financialServiceKind ? { financialServiceKind } : {}),
-          ...((poiTypeRequiresBrand(poi) || poi === 'store') && !(poiTypeAllowsAnyBrand(poi) && gymChoice !== 'chain') && isCanonicalBrandForType(poi, poiBrand) ? { poiBrand: poiBrand! } : {}),
-          ...(poiTypeAllowsAnyBrand(poi) && gymChoice === 'name' && gymName.trim() ? { poiNameQuery: gymName.trim().slice(0, GYM_NAME_MAX) } : {}),
-        });
+        const listed = writing ? written : [];
+        const list = listed.length > 0 ? newLines(listed) : undefined;
+        // Nothing saved to look in: a new task, as always.
+        const saved = await getSavedActiveTasks(uid).catch(() => []);
+        const join = joinIn(saved);
+        // KAN-707: tapped before the question was there. It is asked first.
+        if (join && join.id !== askedAbout && visibleRef.current && isOwnDraft() && isSameOpen()) {
+          setWaitingTasks(saved);
+          setSubmitting(false);
+          reachJoin();
+          AccessibilityInfo.announceForAccessibility(COPY.joinTasks.question(join.title));
+          return;
+        }
+        const one = join && join.id === askedAbout && join.id !== apartFrom ? joined(join, trimmed, listed) : undefined;
+        // KAN-706: "Go to the supermarket" with one already waiting: the things go there.
+        const waiting = list && titleOnlyNamesPlace(trimmed, poi)
+          ? waitingFor(poi, saved)
+          : undefined;
+        if (join && one) {
+          joinTask(uid, join, one);
+        } else if (list && waiting) {
+          addListLines(uid, waiting.id, list, waiting.poi);
+        } else {
+          await addTask(uid, {
+            title:    trimmed,
+            done:     false,
+            ...answers,
+            ...(list ? { list } : {}),
+            ...(asYouGo ? { asYouGo } : {}),
+          });
+        }
         // KAN-249 learn-back — only meaningful when a suggestion actually
         // fired for THIS title. Inference is skipped once the carousel is
         // touched, so a title edit after that point can leave `suggestedPoi`
@@ -625,22 +715,51 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
           }
         }
 
-        // Close (store flips visible → effect animates out + resets the form).
-        onCloseRef.current();
+        // Close (store flips visible → effect animates out + resets the form), unless
+        // the sheet was opened again meanwhile, here or on another screen.
+        const closes = isSameOpen() && (isOwnDraft() || !visibleRef.current);
+        // Closed while it was saving: a list stayed in the form, and is let go.
+        if (isOwnDraft()) {
+          if (closes && visibleRef.current) { savedRef.current = true; } else { resetForm(); }
+        }
+        if (closes) { onCloseRef.current(); }
         onTaskAddedRef.current?.();
-        void confirmTaskAdded(true);
+        void confirmTaskAdded(true, one?.title);
       } catch (err) {
         reportHandledError('[NewTaskSheet] addTask failed', err);
-        setSubmitting(false);
+        if (isOwnDraft()) { setSubmitting(false); }
       }
-    }, [title, category, poi, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, suggestedPoi, suggestedTitle, uid, submitting]);
+    }, [title, poi, missing, answers, suggestedPoi, suggestedTitle, uid, submitting, writing, written, asYouGo, joinIn, apartFrom, reachJoin, resetForm]);
+
+    const { ref: detailRef, onLayout: onDetailLayout, reach: reachDetail } = useDetailTarget(scrollToY);
+    const pointAt = useCallback((at: MissingAnswer) => {
+      if (at === 'title') {
+        if (writing) { scrollToY(0); }
+        titleRef.current?.focus();
+        return;
+      }
+      if (at === 'place') { scrollToY(placeY.current); return; }
+      reachDetail();
+    }, [scrollToY, reachDetail, writing]);
+    const onGoOut = tab === 'goOut' && goOutBody != null;
+    const { add, line } = useMissingAnswer({
+      title,
+      open: visible && !onGoOut,
+      guessed: guessedTitle !== null && guessedTitle === title.trim(),
+      missing,
+      // Only what fits this title: the row can still show an earlier one's.
+      matches: rowGuess === suggestion ? alternatives.length : 0,
+      waiting: addWaiting,
+      setWaiting: setAddWaiting,
+      save: handleSubmit,
+      pointAt,
+    });
 
     const handleMoreDetails = useCallback(() => {
       handleClose();
       setTimeout(() => navigateTo('TaskForm', {
         uid,
         initialTitle:    title.trim() || undefined,
-        initialCategory: category ?? undefined,
         initialPoi:      poi ?? undefined,
         ...(poi === 'store' ? {
           initialStoreSubtype: isCanonicalBrandForType('store', poiBrand) ? undefined : storeSubtype ?? undefined,
@@ -662,15 +781,61 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
           ...(gymChoice === 'name' && gymName.trim() ? { initialGymName: gymName.trim() } : {}),
         } : {}),
         initialPoiExplicitlySelected: poiTouched,
+        ...(asYouGoPick && asYouGoPick.poi === poi ? { initialAsYouGo: asYouGoPick.value } : {}),
+        // The list stays here too, until the form saves it.
+        ...(writing && written.length > 0 ? { initialList: written, listSheet: sheetId } : {}),
       }), 80);
-    }, [handleClose, uid, title, category, poi, gymChoice, gymName, storeSubtype, storeSubtypeTouched, restaurantFoodType, restaurantFoodTypeTouched, financialServiceKind, financialServiceKindTouched, poiBrand, poiTouched]);
+    }, [handleClose, uid, title, poi, gymChoice, gymName, storeSubtype, storeSubtypeTouched, restaurantFoodType, restaurantFoodTypeTouched, financialServiceKind, financialServiceKindTouched, poiBrand, poiTouched, asYouGoPick, writing, written, sheetId]);
+
+    // KAN-706: with the keyboard up, the field is the first thing in view.
+    const showListField = useCallback(() => scrollToY(listY.current), [scrollToY]);
+    const listFocused = useRef(false);
+    useEffect(() => {
+      if (writing && keyboardHeight > 0 && listFocused.current) { showListField(); }
+    }, [writing, keyboardHeight, showListField]);
 
     // The tabs stand above the card, so they come out of the same budget:
     // with the keyboard up they must never go under the status bar.
     const keyboardSafeSheetHeight = keyboardHeight > 0
       ? Math.max(SCREEN_H - keyboardHeight - insets.top - SHEET_TABS_ROW_HEIGHT, 0)
       : undefined;
-    const onGoOut = tab === 'goOut' && goOutBody != null;
+
+    const shopping = poi === 'supermarket' || poi === 'mini_market';
+    const listQuestion = shopping ? COPY.taskList.offerShopping : COPY.taskList.offerOther;
+
+    const ctaRow = (
+      <View style={[styles.ctaRow, writing && styles.ctaRowPinned]}>
+        <Pressable
+          style={[styles.ctaGhost, { borderColor: palette.line }]}
+          onPress={handleMoreDetails}
+          disabled={submitting}
+          accessibilityRole="button"
+          accessibilityLabel={COPY.newTaskSheet2.moreDetailsA11y}>
+          <Text style={[styles.ctaGhostLabel, { color: palette.muted }]}>
+            {COPY.newTaskSheet.moreDetails}
+          </Text>
+        </Pressable>
+        <Pressable
+          style={[
+            styles.ctaSubmit,
+            {
+              backgroundColor: submitting ? palette.surface2 : palette.text,
+            },
+          ]}
+          onPress={() => { askedAboutRef.current = together?.id ?? null; add(); }}
+          disabled={submitting}
+          accessibilityRole="button"
+          accessibilityLabel={COPY.newTaskSheet.cta}
+          accessibilityState={{ disabled: submitting }}>
+          <Text style={[
+            styles.ctaSubmitLabel,
+            { color: submitting ? palette.muted : palette.bg },
+          ]}>
+            {submitting ? COPY.newTaskSheet.ctaSubmitting : COPY.newTaskSheet.cta}
+          </Text>
+        </Pressable>
+      </View>
+    );
 
     // Always mounted — built once, shown/hidden via transform. `pointerEvents`
     // goes inert when closed so the off-screen sheet never blocks the screen.
@@ -681,7 +846,8 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
 
         {/* ── Scrim ── */}
         <Animated.View
-          style={[StyleSheet.absoluteFill, styles.scrim, { backgroundColor: palette.scrim }, scrimStyle]}
+          // On a near-black screen a black overlay can't be seen: dark lightens instead, as in Categories.
+          style={[StyleSheet.absoluteFill, styles.scrim, { backgroundColor: dark ? palette.pullRefreshOverlay : palette.scrim }, scrimStyle]}
           // 'auto', not 'box-only': box-only makes the scrim itself the only
           // touch target, so the Pressable inside never fired and a tap
           // outside the sheet never closed it.
@@ -763,7 +929,10 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
               accessibilityElementsHidden={onGoOut}
               importantForAccessibility={onGoOut ? 'no-hide-descendants' : 'auto'}>
             <ScrollView
+              ref={formRef}
               style={styles.formScroll}
+              // What is changed once saving would be lost.
+              pointerEvents={submitting ? 'none' : 'auto'}
               keyboardShouldPersistTaps="handled"
               showsVerticalScrollIndicator={false}>
 
@@ -785,7 +954,7 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                     // Off while closed: Android would leave the cursor here, or
                     // move it here from another screen's field, and open the
                     // keyboard on every return to the app (KAN-677).
-                    editable={visible}
+                    editable={visible && !submitting}
                     onFocus={() => setTitleFocused(true)}
                     returnKeyType="default"
                     maxLength={200}
@@ -803,33 +972,35 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                     />
                   )}
                 </View>
+                {line?.at === 'title' && (
+                  <View style={styles.titleLine}><MissingLine at="title" line={line} /></View>
+                )}
               </View>
 
               {/* ── POI question ── */}
-              <View style={styles.questionRow}>
+              <View style={styles.questionBlock} onLayout={e => { placeY.current = e.nativeEvent.layout.y; }}>
                 <Text style={[styles.questionLabel, { color: palette.text }]}>
                   {COPY.newTaskSheet.poiQuestion}
                 </Text>
-              </View>
-
-              {/* ── "Swipe for more" hint — right-aligned, no "Quick picks" sublabel ── */}
-              <View style={styles.swipeHintRow}>
-                <Text style={[styles.quickPicksHint, { color: palette.faint }]}>
-                  {COPY.newTaskSheet.swipeHint}
-                </Text>
+                <MissingLine at="place" line={line} />
               </View>
 
               {/* ── POI row: guess tile static, only the catalog scrolls ── */}
-              <View style={styles.poiRow}>
-                {alternatives.length === 0 && <SuggestionTile
+              <View
+                testID="poi-row"
+                style={[
+                  styles.poiRow,
+                  line?.at === 'place' && line.strong && [
+                    styles.poiRowAsking,
+                    { backgroundColor: palette.nearTint2, borderColor: palette.nearBorder },
+                  ],
+                ]}>
+                {suggestionType !== null && <SuggestionTile
                   type={suggestionType}
-                  label={suggestionLabel}
+                  label={suggestionLabel ?? ''}
                   selected={suggestionSelected}
                   touched={poiTouched}
                   onPress={() => {
-                    // A no-op while there's no guess at all (Pressable is
-                    // `disabled` in that case, but guard anyway).
-                    if (suggestionType === null) { return; }
                     // First tap on a still-live guess confirms it in place —
                     // poi already equals suggestionType, so it must NOT fall
                     // into the toggle-off branch below. Any later tap (once
@@ -853,24 +1024,52 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                   snapToInterval={POI_TILE_WIDTH + 10}
                   decelerationRate="fast"
                   style={styles.carouselMask}
-                  renderItem={({ item: type }) => {
-                    const Tile = alternatives.includes(type) ? SuggestionTile : PoiTile;
-                    return (
-                      <Tile
-                        type={type}
-                        label={poiCatalogLabel(type)}
-                        selected={poi === type}
-                        touched={poiTouched}
-                        onPress={() => {
-                          confirmPoi();
-                          setPoi(prev => prev === type ? null : type);
-                        }}
-                        palette={palette}
-                      />
-                    );
-                  }}
+                  renderItem={({ item: type }) => (
+                    <PoiTile
+                      type={type}
+                      label={poiCatalogLabel(type)}
+                      selected={poi === type}
+                      match={alternatives.includes(type)}
+                      onPress={() => {
+                        confirmPoi();
+                        setPoi(prev => prev === type ? null : type);
+                      }}
+                      palette={palette}
+                    />
+                  )}
                 />
               </View>
+
+              {/* ── "Swipe for more" hint — right-aligned, under the tiles ── */}
+              {writing ? null : (
+                <View style={styles.swipeHintRow}>
+                  <Text style={[styles.quickPicksHint, { color: palette.faint }]}>
+                    {COPY.newTaskSheet.swipeHint}
+                  </Text>
+                </View>
+              )}
+
+              {/* ── One place, or a whole walk (KAN-708) ── */}
+              {asksAsYouGo(poi) ? (
+                <View style={styles.asYouGo}>
+                  <AsYouGoQuestion poi={poi!} value={asYouGo} onChange={value => { confirmPoi(); setAsYouGoPick({ poi: poi!, value }); }} />
+                </View>
+              ) : null}
+
+              {/* ── No place picked: the full form knows more of them (KAN-704) ── */}
+              {line?.at === 'place' && (
+                <Pressable
+                  onPress={handleMoreDetails}
+                  disabled={line.silent}
+                  style={[styles.morePlaces, line.silent && styles.morePlacesSilent]}
+                  accessibilityRole="button"
+                  accessibilityElementsHidden={line.silent}
+                  importantForAccessibility={line.silent ? 'no-hide-descendants' : 'auto'}>
+                  <Text style={[styles.morePlacesText, { color: palette.muted }]}>
+                    {COPY.newTaskSheet.morePlaces}
+                  </Text>
+                </Pressable>
+              )}
 
               {poi === 'restaurant' && (
                 <View style={styles.foodTypeSection}>
@@ -914,11 +1113,12 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
               )}
 
               {poi === 'store' && (
-                <View style={styles.foodTypeSection}>
-                  <View style={styles.questionRow}>
+                <View style={styles.foodTypeSection} ref={detailRef} onLayout={onDetailLayout}>
+                  <View style={styles.questionBlock}>
                     <Text style={[styles.questionLabel, { color: palette.text }]}>
                       {COPY.newTaskSheet.storeDetailQuestion}
                     </Text>
+                    <MissingLine at="shop" line={line} />
                   </View>
                   <View style={styles.storeDetailModePad}>
                     <StoreDetailModeSelector
@@ -994,12 +1194,14 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                 </View>
               )}
 
+              {/* Keyed: each is a new view, so each reports its own layout. */}
               {poi === 'bank' ? (
-                <View style={styles.foodTypeSection}>
-                  <View style={styles.questionRow}>
+                <View key="bank" style={styles.foodTypeSection} ref={detailRef} onLayout={onDetailLayout}>
+                  <View style={styles.questionBlock}>
                     <Text style={[styles.questionLabel, { color: palette.text }]}>
                       {COPY.newTaskSheet.brandQuestion}
                     </Text>
+                    <MissingLine at="bank" line={line} />
                   </View>
                   <View style={[styles.foodTypePad, styles.storeBrandPad]}>
                     <StoreBrandInput
@@ -1021,11 +1223,12 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                   </View>
                 </View>
               ) : poiTypeRequiresBrand(poi) && (
-                <View style={styles.foodTypeSection}>
-                  <View style={styles.questionRow}>
+                <View key="gym" style={styles.foodTypeSection} ref={detailRef} onLayout={onDetailLayout}>
+                  <View style={styles.questionBlock}>
                     <Text style={[styles.questionLabel, { color: palette.text }]}>
                       {COPY.newTaskSheet.gymQuestion}
                     </Text>
+                    <MissingLine at="gym" line={line} />
                   </View>
                   <View style={styles.storeDetailModePad}>
                     <StoreDetailModeSelector
@@ -1087,101 +1290,83 @@ const NewTaskSheet = forwardRef<NewTaskSheetHandle, NewTaskSheetProps>(
                 </View>
               )}
 
-              {/* ── Category question (optional) ── */}
-              <View style={styles.questionRow}>
-                <Text style={[styles.questionLabel, { color: palette.text }]}>
-                  {COPY.newTaskSheet.catQuestion}
-                </Text>
-                <Text style={[styles.questionOptional, { color: palette.faint }]}>
-                  {COPY.newTaskSheet.catOptional}
-                </Text>
-              </View>
-              <View style={styles.categoryRow}>
-                {(Object.keys(categories) as CategoryKey[]).map(key => {
-                  const cat    = categories[key];
-                  const active = category === key;
-                  return (
-                    <Pressable
-                      key={key}
-                      style={[
-                        styles.categoryPill,
-                        {
-                          backgroundColor: active ? palette.text : palette.surface,
-                          borderColor:     active ? palette.text : palette.line,
-                        },
-                      ]}
-                      onPress={() => setCategory(active ? null : key)}
-                      accessibilityRole="radio"
-                      accessibilityLabel={cat.label}
-                      accessibilityState={{ selected: active }}>
-                      <View style={[styles.categoryDot, { backgroundColor: cat.color }]} />
-                      <Text style={[styles.categoryLabel, { color: active ? palette.bg : palette.text }]}>
-                        {cat.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-                {customCategories.map(cat => {
-                  const active = category === cat.id;
-                  return (
-                    <Pressable
-                      key={cat.id}
-                      style={[
-                        styles.categoryPill,
-                        {
-                          backgroundColor: active ? palette.text : palette.surface,
-                          borderColor:     active ? palette.text : palette.line,
-                        },
-                      ]}
-                      onPress={() => setCategory(active ? null : cat.id)}
-                      accessibilityRole="radio"
-                      accessibilityLabel={cat.name}
-                      accessibilityState={{ selected: active }}>
-                      <View style={[styles.categoryDot, { backgroundColor: cat.color }]} />
-                      <Text style={[styles.categoryLabel, { color: active ? palette.bg : palette.text }]}>
-                        {cat.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              {/* ── One already waiting for the same place (KAN-707) ── */}
+              {together ? (
+                <View style={styles.join} ref={joinRef} onLayout={onJoinLayout}>
+                  <TwoAnswers
+                    testID="join-question"
+                    question={COPY.joinTasks.question(together.title)}
+                    oneLine
+                    answers={[
+                      { value: true, label: COPY.joinTasks.yes },
+                      { value: false, label: COPY.joinTasks.no },
+                    ]}
+                    value={apartFrom !== together.id}
+                    onChange={yes => { confirmPoi(); setApartFrom(yes ? null : together.id); }}
+                  />
+                </View>
+              ) : null}
 
-              {/* ── CTA row ── */}
-              <View style={styles.ctaRow}>
-                <Pressable
-                  style={[styles.ctaGhost, { borderColor: palette.line }]}
-                  onPress={handleMoreDetails}
-                  accessibilityRole="button"
-                  accessibilityLabel={COPY.newTaskSheet2.moreDetailsA11y}>
-                  <Text style={[styles.ctaGhostLabel, { color: palette.muted }]}>
-                    {COPY.newTaskSheet.moreDetails}
+              {/* ── A list, for the places people go to for several things (KAN-706).
+                  After the question: whatever the answer, its things go where the task goes. ── */}
+              {takesList(poi) && !listOpen ? (
+                <View style={styles.listOffer}>
+                  <Pressable
+                    testID="list-offer"
+                    style={[styles.listOfferRow, { borderColor: palette.line }]}
+                    onPress={() => { confirmPoi(); setListOpen(true); }}
+                    accessibilityRole="button">
+                    <Text style={[styles.questionLabel, styles.listOfferLabel, { color: palette.text }]}>{listQuestion}</Text>
+                    <PlusIcon color={palette.muted} size={18} />
+                  </Pressable>
+                </View>
+              ) : null}
+              {writing ? (
+                <View testID="list-writing" style={styles.list} onLayout={e => { listY.current = e.nativeEvent.layout.y; if (listFocused.current && things.length === 0) { showListField(); } }}>
+                  <Text style={[styles.questionLabel, { color: palette.text }]}>
+                    {shopping ? COPY.taskList.heading : listQuestion}
                   </Text>
-                </Pressable>
-                <Pressable
-                  style={[
-                    styles.ctaSubmit,
-                    {
-                      backgroundColor: canSubmit && !submitting
-                        ? palette.text
-                        : palette.surface2,
-                    },
-                  ]}
-                  onPress={handleSubmit}
-                  disabled={!canSubmit || submitting}
-                  accessibilityRole="button"
-                  accessibilityLabel={COPY.newTaskSheet.cta}
-                  accessibilityState={{ disabled: !canSubmit || submitting }}>
-                  <Text style={[
-                    styles.ctaSubmitLabel,
-                    { color: canSubmit && !submitting ? palette.bg : palette.muted },
-                  ]}>
-                    {submitting ? COPY.newTaskSheet.ctaSubmitting : COPY.newTaskSheet.cta}
-                  </Text>
-                </Pressable>
-              </View>
+                  <View style={[styles.listField, { borderBottomColor: palette.nearBorder }]}>
+                    <ListField
+                      testID="list-field"
+                      autoFocus
+                      // Off while closed, as the title (KAN-677), and once saving: it would not be saved.
+                      editable={visible && !submitting}
+                      value={thing}
+                      onChange={setThing}
+                      onAdd={words => setThings(prev => [...prev, ...words])}
+                      placeholder={things.length === 0 ? COPY.taskList.first : COPY.taskList.next}
+                      onFocus={() => { listFocused.current = true; showListField(); }}
+                      onBlur={() => { listFocused.current = false; }}
+                    />
+                  </View>
+                  {/* Newest first, right under the field. */}
+                  {things.map((words, i) => (
+                    <View key={i} style={[styles.listLine, { borderBottomColor: palette.line }]}>
+                      <Text style={[styles.listWords, { color: palette.text }]}>{words}</Text>
+                      <Pressable
+                        style={styles.listRemove}
+                        onPress={() => setThings(prev => prev.filter((_, at) => at !== i))}
+                        disabled={submitting}
+                        accessibilityRole="button"
+                        accessibilityLabel={COPY.taskList.removeA11y(words)}>
+                        <CloseIcon color={palette.muted} size={15} />
+                      </Pressable>
+                    </View>
+                  )).reverse()}
+                </View>
+              ) : null}
 
-              <View style={[styles.bottomSpacer, { height: 28 + insets.bottom }]} />
+              {writing ? null : ctaRow}
+
+              {writing ? null : <View style={[styles.bottomSpacer, { height: 28 + insets.bottom }]} />}
             </ScrollView>
+            {/* While a list is written the buttons never scroll away (KAN-706). */}
+            {writing ? (
+              <View style={[styles.ctaPinned, { borderTopColor: palette.line, paddingBottom: keyboardHeight > 0 ? 12 : 28 + insets.bottom }]}>
+                {ctaRow}
+              </View>
+            ) : null}
             </View>
 
             {goOutBody != null ? (
@@ -1326,6 +1511,16 @@ const styles = StyleSheet.create({
     paddingTop:        20,
     paddingBottom:     10,
   },
+  // A question that can have a line under it (KAN-704).
+  questionBlock: {
+    paddingHorizontal: 22,
+    paddingTop:        20,
+    paddingBottom:     10,
+    gap:                4,
+  },
+  titleLine: {
+    paddingTop: 6,
+  },
   questionLabel: {
     fontSize:      15,
     fontWeight:    '500',
@@ -1340,7 +1535,20 @@ const styles = StyleSheet.create({
     flexDirection:     'row',
     justifyContent:    'flex-end',
     paddingHorizontal: 22,
-    marginBottom:       8,
+    paddingTop:         2,
+  },
+  morePlaces: {
+    paddingHorizontal: 22,
+    paddingVertical:   12,
+  },
+  // Keeps its room while the guess is worked out again, like the line above the tiles.
+  morePlacesSilent: {
+    opacity: 0,
+  },
+  morePlacesText: {
+    fontSize:   13,
+    lineHeight: 18,
+    fontFamily: 'Geist-Regular',
   },
   quickPicksHint: {
     fontSize:   11,
@@ -1351,6 +1559,20 @@ const styles = StyleSheet.create({
     paddingLeft:        22,
     paddingBottom:       4,
     gap:                10,
+  },
+  asYouGo: {
+    paddingHorizontal: 22,
+    paddingTop:        12,
+  },
+  join: {
+    paddingHorizontal: 22,
+    paddingTop:        18,
+  },
+  // "Add it" was tapped with no place picked.
+  poiRowAsking: {
+    paddingVertical:   10,
+    borderTopWidth:     1,
+    borderBottomWidth:  1,
   },
   foodTypePad: {
     paddingLeft:   22,
@@ -1403,31 +1625,30 @@ const styles = StyleSheet.create({
     fontFamily: fonts.families.regular,
     textAlign:  'center',
   },
-  categoryRow: {
-    flexDirection:     'row',
-    flexWrap:          'wrap',
-    gap:                8,
-    paddingHorizontal: 22,
-  },
-  categoryPill: {
+  listOffer: { paddingHorizontal: 22, paddingTop: 16 },
+  listOfferRow: {
     flexDirection:     'row',
     alignItems:        'center',
-    gap:                6,
-    paddingHorizontal: 12,
-    paddingVertical:    8,
-    borderRadius:      9999,
-    borderWidth:        1,
+    justifyContent:    'space-between',
+    gap:               12,
+    minHeight:         48,
+    borderTopWidth:    1,
+    borderBottomWidth: 1,
   },
-  categoryDot: {
-    width:        8,
-    height:       8,
-    borderRadius: 4,
+  listOfferLabel: { flex: 1 },
+  list: { paddingHorizontal: 22, paddingTop: 14 },
+  listField: { minHeight: 44, flexDirection: 'row', alignItems: 'center', borderBottomWidth: 1 },
+  listLine: {
+    flexDirection:     'row',
+    alignItems:        'center',
+    justifyContent:    'space-between',
+    minHeight:         44,
+    borderBottomWidth: 1,
   },
-  categoryLabel: {
-    fontSize:   13,
-    fontWeight: '500',
-    fontFamily: 'Geist-Medium',
-  },
+  listWords: { flex: 1, fontSize: 16, paddingVertical: 8, fontFamily: fonts.families.regular },
+  listRemove: { width: 44, height: 44, marginRight: -13, alignItems: 'center', justifyContent: 'center' },
+  ctaPinned: { borderTopWidth: 1 },
+  ctaRowPinned: { paddingTop: 12 },
   ctaRow: {
     flexDirection:     'row',
     gap:               10,

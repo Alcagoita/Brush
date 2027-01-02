@@ -26,6 +26,11 @@ jest.mock('@react-native-firebase/auth/lib/modular', () => ({
 import { handleNoticePush, showNotice, subscribeToNotices } from '../../src/services/friendNotices';
 import { __resetTasksDirtyForTests, onListsChanged } from '../../src/services/taskMutationSignal';
 
+const mockReadTask = jest.fn();
+let mockOpenList: string | undefined;
+jest.mock('../../src/services/sharedTasks', () => ({
+  readSharedTask: (...a: unknown[]) => mockReadTask(...a), isListOpen: (id: string) => id === mockOpenList,
+}));
 const mockReport = jest.fn();
 jest.mock('../../src/services/crashlytics', () => ({ reportHandledError: (...a: unknown[]) => mockReport(...a) }));
 
@@ -36,6 +41,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   __resetTasksDirtyForTests();
   mockUid = 'me';
+  mockOpenList = undefined;
   mockDisplay.mockResolvedValue('');
   mockDelete.mockResolvedValue(undefined);
   mockWaiting.mockReturnValue({ type: 'friend_invite', title: 'T', body: 'B', data: { screen: 'SharedTaskInbox' } });
@@ -131,4 +137,41 @@ it('a mailbox refused after sign-out is not reported; one refused while signed i
   mockUid = 'me';
   mockOnError(new Error('permission-denied'));
   expect(mockReport).toHaveBeenCalledTimes(1);
+});
+
+// KAN-711
+describe('one shared task', () => {
+  const quiet = { type: 'friend_lists', title: '', body: '', silent: true, data: { type: 'friend_lists', taskId: 't1' } };
+  const added = { type: 'friend_list_added', title: '@ana added to your shared list', body: 'Butter', data: { screen: 'TaskList', taskId: 't1' } };
+  const arrive = async (notice: object) => {
+    subscribeToNotices('me', showNotice);
+    mockOnNext({ docChanges: () => [{ type: 'added', doc: { id: 'n', ref: 'n', data: () => notice } }] });
+    await flush();
+  };
+
+  it('is read alone, after its notice is gone, and Today reads nothing else', async () => {
+    const reload = jest.fn();
+    const stop = onListsChanged(reload);
+    await arrive(quiet);
+    stop();
+    expect(mockReadTask).toHaveBeenCalledWith('me', 't1');
+    expect(mockDelete.mock.invocationCallOrder[0]).toBeLessThan(mockReadTask.mock.invocationCallOrder[0]);
+    expect(reload).not.toHaveBeenCalled();
+    expect(mockDisplay).not.toHaveBeenCalled();
+  });
+
+  it('something added is shown, and a tap opens that list', async () => {
+    await arrive(added);
+    expect(mockDisplay).toHaveBeenCalledWith(expect.objectContaining({
+      title: '@ana added to your shared list', body: 'Butter', data: expect.objectContaining({ screen: 'TaskList', taskId: 't1' }),
+    }));
+  });
+
+  it('nothing is shown with that list on screen, and its notice goes', async () => {
+    require('react-native').AppState.currentState = 'active';
+    mockOpenList = 't1';
+    await arrive(added);
+    expect(mockDisplay).not.toHaveBeenCalled();
+    expect(mockDelete).toHaveBeenCalledWith('n');
+  });
 });

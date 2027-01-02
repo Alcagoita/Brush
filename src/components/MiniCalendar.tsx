@@ -13,7 +13,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useTheme } from '../theme';
 import { radius as radii } from '../theme/tokens';
 import { ChevronLeftIcon, ChevronRightIcon } from './AppIcon';
-import { todayISO } from '../utils/date';
+import { monthWeeks, todayISO } from '../utils/date';
 import { COPY } from '../constants/copy';
 
 export interface MiniCalendarProps {
@@ -41,16 +41,6 @@ function shiftMonth(year: number, month: number, delta: number): { year: number;
   return { year: y, month: m };
 }
 
-function buildGrid(year: number, month: number): (number | null)[] {
-  const firstWeekday = new Date(year, month - 1, 1).getDay();
-  const daysInMonth  = new Date(year, month, 0).getDate();
-  const cells: (number | null)[] = [];
-  for (let i = 0; i < firstWeekday; i++) { cells.push(null); }
-  for (let d = 1; d <= daysInMonth; d++) { cells.push(d); }
-  while (cells.length % 7 !== 0) { cells.push(null); }
-  return cells;
-}
-
 export default function MiniCalendar({ value, onChange, minimumDate, maximumDate, ink = false }: MiniCalendarProps) {
   const { palette } = useTheme();
 
@@ -59,7 +49,7 @@ export default function MiniCalendar({ value, onChange, minimumDate, maximumDate
   const [displayYear, setDisplayYear]   = useState(initY);
   const [displayMonth, setDisplayMonth] = useState(initM);
 
-  const grid = useMemo(() => buildGrid(displayYear, displayMonth), [displayYear, displayMonth]);
+  const weeks = useMemo(() => monthWeeks(displayYear, displayMonth), [displayYear, displayMonth]);
   const monthLabel = COPY.calendar.monthNamesFull[displayMonth - 1];
 
   return (
@@ -84,41 +74,45 @@ export default function MiniCalendar({ value, onChange, minimumDate, maximumDate
         </Pressable>
       </View>
 
-      <View style={styles.weekdayRow}>
+      <View style={styles.week}>
         {COPY.calendar.weekdayLabels.map((label, i) => (
           <Text key={i} style={[styles.weekdayLabel, ink && styles.weekdayLabelPlain, { color: palette.muted }]}>{label}</Text>
         ))}
       </View>
 
-      <View style={styles.grid}>
-        {grid.map((day, i) => {
-          if (day === null) { return <View key={`pad-${i}`} style={styles.cell} />; }
-          const iso = toDateISO(displayYear, displayMonth, day);
-          const isSelected = iso === value;
-          const isDisabled = (!!minimumDate && iso < minimumDate) || (!!maximumDate && iso > maximumDate);
-          return (
-            <Pressable
-              key={iso}
-              disabled={isDisabled}
-              onPress={() => onChange(iso)}
-              hitSlop={8}
-              style={[
-                styles.cell,
-                styles.cellPressable,
-                isSelected && { backgroundColor: ink ? palette.text : palette.accent },
-              ]}
-              accessibilityRole="button"
-              accessibilityLabel={`${COPY.calendar.monthNamesFull[displayMonth - 1]} ${day}, ${displayYear}`}
-              accessibilityState={{ selected: isSelected, disabled: isDisabled }}>
-              <Text style={[
-                styles.cellDay,
-                { color: isSelected ? (ink ? palette.bg : palette.onAccent) : isDisabled ? palette.faint : palette.text },
-              ]}>
-                {day}
-              </Text>
-            </Pressable>
-          );
-        })}
+      <View>
+        {weeks.map((week, row) => (
+          <View key={row} testID={`calendar-week-${row}`} style={styles.week}>
+            {week.map((day, i) => {
+              if (day === null) { return <View key={`pad-${i}`} style={styles.cell} />; }
+              const iso = toDateISO(displayYear, displayMonth, day);
+              const isSelected = iso === value;
+              const isDisabled = (!!minimumDate && iso < minimumDate) || (!!maximumDate && iso > maximumDate);
+              return (
+                <Pressable
+                  key={iso}
+                  disabled={isDisabled}
+                  onPress={() => onChange(iso)}
+                  hitSlop={8}
+                  style={[
+                    styles.cell,
+                    styles.cellPressable,
+                    isSelected && { backgroundColor: ink ? palette.text : palette.accent },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`${COPY.calendar.monthNamesFull[displayMonth - 1]} ${day}, ${displayYear}`}
+                  accessibilityState={{ selected: isSelected, disabled: isDisabled }}>
+                  <Text style={[
+                    styles.cellDay,
+                    { color: isSelected ? (ink ? palette.bg : palette.onAccent) : isDisabled ? palette.faint : palette.text },
+                  ]}>
+                    {day}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        ))}
       </View>
     </View>
   );
@@ -142,14 +136,13 @@ const styles = StyleSheet.create({
   },
   navBtn: { width: 28, height: 28, alignItems: 'center', justifyContent: 'center' },
   navLabel: { fontSize: 14, fontWeight: '500', fontFamily: 'Geist-Medium' },
-  weekdayRow: { flexDirection: 'row' },
+  week: { flexDirection: 'row', justifyContent: 'center' },
   weekdayLabel: {
-    width: CELL_SIZE, textAlign: 'center',
+    flex: 1, maxWidth: CELL_SIZE, textAlign: 'center',
     fontSize: 10, fontFamily: 'Geist-Regular', letterSpacing: 0.5, textTransform: 'uppercase',
   },
   weekdayLabelPlain: { letterSpacing: 0, textTransform: 'none', fontSize: 11 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap' },
-  cell: { width: CELL_SIZE, height: CELL_SIZE, alignItems: 'center', justifyContent: 'center' },
+  cell: { flex: 1, maxWidth: CELL_SIZE, height: CELL_SIZE, alignItems: 'center', justifyContent: 'center' },
   cellPressable: { borderRadius: CELL_SIZE / 2 },
   cellDay: { fontSize: 13.5, fontFamily: 'Geist-Regular', fontVariant: ['tabular-nums'] },
 });

@@ -1,8 +1,8 @@
 /**
  * TaskFormScreen — KAN-143 (create) / KAN-13 (edit)
  *
- * Full-screen task form. In create mode: POI-first, required POI + title before
- * "Add task" is enabled. In edit mode: pre-populated, same layout.
+ * Full-screen task form. In create mode: POI-first; "Add it" saves, or says what is
+ * missing (KAN-704). In edit mode: pre-populated, same layout.
  *
  * POI sources are mutually exclusive:
  *   (a) Free-text POI type (e.g. "bakery", "florist") → becomes task.poi
@@ -30,7 +30,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTheme } from '../../theme';
 import { categories as builtInCategories, categoryHues } from '../../theme/tokens';
 import { getScreenKeyboardAvoidingBehavior } from '../../utils/keyboardAvoiding';
-import { addTask, updateTask, deleteTask, getCategories, addCategory } from '../../services/firestore';
+import { addTask, editListLines, updateTask, getCategories, addCategory } from '../../services/firestore';
 import { deleteField } from '@react-native-firebase/firestore';
 import { inferPoiForQuickAdd, learnFromUserEdit } from '../../services/poiLlm';
 import { CakeIcon, CalendarIcon, ClockIcon, CloseIcon, PoiIcon } from '../../components/AppIcon';
@@ -42,18 +42,27 @@ import type { RootStackParamList } from '../../navigation/AppNavigator';
 import { COPY } from '../../constants/copy';
 import { showDialog } from '../../services/dialog';
 import { confirmTaskAdded } from '../../services/taskAdded';
+import { hasList, listLines, listPlace, newLines, takesList, withWords } from '../../services/taskList';
+import { hasRoom, isShared } from '../../services/sharedTasks';
+import { useDeleteTask } from '../../hooks/useDeleteTask';
+import { useNoConnection } from '../../hooks/useNoConnection';
+import TaskListEditor from '../../components/TaskListEditor';
+import { useNewTaskSheetStore } from '../../store/newTaskSheetStore';
 import { askLocationAfterTask } from '../../services/locationAccess';
 import RotatingTitlePlaceholder from '../../components/RotatingTitlePlaceholder';
 import MiniCalendar from '../../components/MiniCalendar';
 import MiniTimePicker from '../../components/MiniTimePicker';
 import FoodTypeSelector from '../../components/FoodTypeSelector';
 import HaircutPlaceSelector, { type HaircutPlace } from '../../components/HaircutPlaceSelector';
+import AsYouGoQuestion from '../../components/AsYouGoQuestion';
+import { asksAsYouGo, asYouGoComesPicked } from '../../services/asYouGo';
 import FinancialServiceKindSelector from '../../components/FinancialServiceKindSelector';
 import { scheduleTaskReminder, cancelTaskReminder } from '../../services/notifications';
 import { refreshDatedTaskHandoff } from '../../services/datedTaskHandoff';
 import { isTaskFarAway, isTaskClosedNearby } from '../../services/takeMeThere';
 import PlacePill from '../../components/PlacePill';
 import { getTypeSuggestions } from './poiSuggestions';
+import { placeTypeLabel } from '../../components/day/placeTypeLabel';
 import { PoiTile } from './PoiTile';
 import { styles } from './styles';
 import { POI_TILE_WIDTH } from '../../constants/poiTile';
@@ -63,6 +72,8 @@ import StoreSubtypeSelector from '../../components/StoreSubtypeSelector';
 import StoreBrandInput from '../../components/StoreBrandInput';
 import StoreDetailModeSelector from '../../components/StoreDetailModeSelector';
 import BrandSelector from '../../components/BrandSelector';
+import MissingLine from '../../components/MissingLine';
+import { missingPlaceAnswer, useDetailTarget, useMissingAnswer, type MissingAnswer } from '../../hooks/useMissingAnswer';
 import {
   inferStoreSubtype,
   type StoreSubtype,
@@ -78,7 +89,6 @@ export interface TaskFormParams {
   task?: Task;
   initialDate?: string;
   initialTitle?: string;
-  initialCategory?: string;
   initialPoi?: string;
   initialRestaurantFoodType?: RestaurantFoodType;
   initialRestaurantFoodTypeExplicitlySelected?: boolean;
@@ -91,12 +101,20 @@ export interface TaskFormParams {
   initialGymName?: string;
   initialStoreSubtypeExplicitlySelected?: boolean;
   initialPoiExplicitlySelected?: boolean;
+  /** What the quick to-do's "Just one, or as you go?" was answered with (KAN-708). */
+  initialAsYouGo?: boolean;
+  /** The list written in the quick to-do (KAN-706), saved with the new task. */
+  initialList?: string[];
+  /** The sheet it was written in, which keeps it until it is saved. */
+  listSheet?: string;
 }
 
-/** A gym task that needs no chain: "Any gym", or "Your gym" with a name typed (KAN-544). */
-function gymAnswered(poi: string | null, choice: 'any' | 'chain' | 'name', name: string): boolean {
-  return poiTypeAllowsAnyBrand(poi) && (choice === 'any' || (choice === 'name' && name.trim().length > 0));
-}
+interface WrittenList { list: NonNullable<Task['list']>; thing: string }
+
+/** One answer to "where", passed on whole to the other side of a shared task (KAN-711). */
+const PLACE_FIELDS = ['poi', 'poiBrand', 'poiNameQuery', 'storeSubtype', 'restaurantFoodType', 'financialServiceKind'] as const;
+
+const NO_LIST: WrittenList = { list: {}, thing: '' };
 
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
@@ -106,15 +124,25 @@ export default function TaskFormScreen() {
   const insets       = useSafeAreaInsets();
   const route        = useRoute<RouteProp<RootStackParamList, 'TaskForm'>>();
 
-  const { uid, task: existingTask, initialDate, initialTitle, initialCategory, initialPoi, initialRestaurantFoodType, initialRestaurantFoodTypeExplicitlySelected, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChoice, initialGymName, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected } = route.params;
+  const { uid, task: existingTask, initialDate, initialTitle, initialPoi, initialRestaurantFoodType, initialRestaurantFoodTypeExplicitlySelected, initialFinancialServiceKind, initialFinancialServiceKindExplicitlySelected, initialStoreSubtype, initialPoiBrand, initialGymChoice, initialGymName, initialStoreSubtypeExplicitlySelected, initialPoiExplicitlySelected, initialAsYouGo, initialList, listSheet } = route.params;
   const isEdit = !!existingTask;
   const hasExplicitInitialPoi = Boolean(existingTask?.poi || initialPoiExplicitlySelected);
 
   // ── Form state ──────────────────────────────────────────────────────────────
 
   const [title,    setTitle]    = useState(existingTask?.title    ?? initialTitle ?? '');
-  const [category, setCategory] = useState<string | null>(existingTask?.category ?? initialCategory ?? null);
+  const [category, setCategory] = useState<string | null>(existingTask?.category ?? null);
   const [notes,    setNotes]    = useState(existingTask?.description ?? '');
+  /** KAN-708: the answer picked, for that kind of place only. Until then the title decides. */
+  const [asYouGoPick, setAsYouGoPick] = useState(
+    existingTask?.poi ? { poi: existingTask.poi, value: existingTask.asYouGo === true }
+      : initialPoi && initialAsYouGo !== undefined ? { poi: initialPoi, value: initialAsYouGo } : null,
+  );
+  // The list inside the task and the words still in its field, one for each place
+  // chosen here: another type starts empty, and going back brings the first one back (KAN-706).
+  const [lists, setLists] = useState<ReadonlyMap<string, WrittenList>>(() => new Map([
+    [listPlace(existingTask?.poi ?? initialPoi), { list: existingTask ? withWords(existingTask.list) : newLines(initialList ?? []), thing: '' }],
+  ]));
   // Rotating title placeholder freezes permanently once the user taps the field (KAN-149).
   const [titleFocused, setTitleFocused] = useState(false);
 
@@ -134,8 +162,10 @@ export default function TaskFormScreen() {
   // Birthday toggle (KAN-248) — edit-mode-only correction path for import
   // detection misses. Never shown/settable from the create flow.
   const [isBirthday, setIsBirthday] = useState(existingTask?.kind === 'birthday');
+  const [addWaiting, setAddWaiting] = useState(false);
 
   const handleBirthdayToggle = useCallback((next: boolean) => {
+    setAddWaiting(false);
     if (next) {
       showDialog({
         title: COPY.taskFormScreen.birthdayWarningTitle,
@@ -246,14 +276,20 @@ export default function TaskFormScreen() {
   const [suggestedPoi, setSuggestedPoi] = useState<string | PoiType[] | null>(
     existingTask?.poi ?? (hasExplicitInitialPoi ? null : initialPoi ?? null),
   );
-  const [suggestedTitle, setSuggestedTitle] = useState<string | null>(
-    hasExplicitInitialPoi ? (existingTask?.title?.trim() || null) : (initialTitle?.trim() || existingTask?.title?.trim() || null),
-  );
+  /** What the row shows first: as `suggestedPoi`, but it never changes once the row was touched. */
+  const [rowGuess, setRowGuess] = useState<string | PoiType[] | null>(suggestedPoi);
+  const rowTouchedRef = useRef(false);
+  /** The title the guess answered for, and the same one render later, when the
+   *  kind and brand that follow from it are filled in too (KAN-704). */
+  const [answeredTitle, setAnsweredTitle] = useState<string | null>(null);
+  const [guessedTitle, setGuessedTitle] = useState<string | null>(null);
   const [poiTouched, setPoiTouched] = useState(hasExplicitInitialPoi);
   const userTouchedPoiRef = useRef(hasExplicitInitialPoi);
   const confirmPoi = useCallback(() => {
     userTouchedPoiRef.current = true;
+    rowTouchedRef.current = true;
     setPoiTouched(true);
+    setAddWaiting(false);
   }, []);
   const inferenceRequestIdRef = useRef(0);
   // An existing or prefilled place can be saved before the title has been checked.
@@ -368,6 +404,19 @@ export default function TaskFormScreen() {
     scrollNotesIntoView();
   }, [scrollNotesIntoView]);
 
+  // The same for the list: the line being written in, not always the first.
+  const listTopRef = useRef(0);
+  const listFocusRef = useRef<number | null>(null);
+  const scrollListIntoView = useCallback(() => {
+    if (listFocusRef.current === null) { return; }
+    scrollRef.current?.scrollTo({ y: Math.max(listTopRef.current + listFocusRef.current - 24, 0), animated: true });
+  }, []);
+  const handleListFocus = useCallback((y: number) => {
+    listFocusRef.current = y;
+    scrollListIntoView();
+  }, [scrollListIntoView]);
+  const handleListBlur = useCallback(() => { listFocusRef.current = null; }, []);
+
   const handleNotesBlur = useCallback(() => {
     notesFocusedRef.current = false;
   }, []);
@@ -379,6 +428,7 @@ export default function TaskFormScreen() {
       // and this clamps to 0 — no double compensation.
       setKeyboardInset(Math.max(screenHeightRef.current - e.endCoordinates.screenY, 0));
       if (notesFocusedRef.current) { scrollNotesIntoView(); }
+      scrollListIntoView();
     });
     const hideSub = Keyboard.addListener('keyboardDidHide', () => {
       setKeyboardInset(0);
@@ -387,11 +437,13 @@ export default function TaskFormScreen() {
       showSub.remove();
       hideSub.remove();
     };
-  }, [scrollNotesIntoView]);
+  }, [scrollNotesIntoView, scrollListIntoView]);
 
   useEffect(() => {
     const myRequestId = ++inferenceRequestIdRef.current;
     setCheckedTitle(null);
+    setAnsweredTitle(null);
+    setGuessedTitle(null);
     const trimmed = title.trim();
 
     if (!userTouchedPoiRef.current) {
@@ -401,10 +453,12 @@ export default function TaskFormScreen() {
       setCustomPoiType(null);
       setQuery('');
       setSuggestedPoi(null);
-      setSuggestedTitle(trimmed || null);
     }
 
-    if (!trimmed) { return; }
+    if (!trimmed) {
+      if (!userTouchedPoiRef.current) { setRowGuess(null); }
+      return;
+    }
 
     const timer = setTimeout(() => {
       if (inferenceRequestIdRef.current !== myRequestId) { return; }
@@ -414,9 +468,12 @@ export default function TaskFormScreen() {
           if (inferenceRequestIdRef.current !== myRequestId) { return; }
 
           setCheckedTitle(trimmed);
+          setAnsweredTitle(trimmed);
+          // A guess that comes after a touch never moves the tiles, and no guess
+          // never takes away the place this to-do already has.
+          if (!rowTouchedRef.current && (suggestion || !userTouchedPoiRef.current)) { setRowGuess(suggestion); }
           if (!suggestion || Array.isArray(suggestion)) {
             setSuggestedPoi(suggestion);
-            setSuggestedTitle(trimmed);
             if (!userTouchedPoiRef.current) {
               setPoiKey(null);
               setCustomPoiType(null);
@@ -426,7 +483,6 @@ export default function TaskFormScreen() {
           }
 
           setSuggestedPoi(suggestion);
-          setSuggestedTitle(trimmed);
 
           if (userTouchedPoiRef.current) { return; }
 
@@ -443,12 +499,15 @@ export default function TaskFormScreen() {
         })
         .catch(err => {
           reportHandledError('[TaskFormScreen] place suggestion failed', err);
-          if (userTouchedPoiRef.current || inferenceRequestIdRef.current !== myRequestId) { return; }
+          if (inferenceRequestIdRef.current !== myRequestId) { return; }
+          // No guess is an answer too, or "Add it" would wait for ever.
+          setAnsweredTitle(trimmed);
+          if (userTouchedPoiRef.current) { return; }
+          setRowGuess(null);
           setPoiKey(null);
           setCustomPoiType(null);
           setQuery('');
           setSuggestedPoi(null);
-          setSuggestedTitle(trimmed);
         });
     }, 350);
 
@@ -457,6 +516,27 @@ export default function TaskFormScreen() {
 
   // poi is required: quick-pick key → customPoiType (from suggestion) → raw query text
   const effectivePoi: string | null = poiKey ?? customPoiType ?? (query.trim() || null);
+  const asYouGo = !isBirthday && (asYouGoPick?.poi === effectivePoi ? asYouGoPick!.value : asYouGoComesPicked(title, effectivePoi));
+  const place = listPlace(effectivePoi);
+  const { list, thing } = lists.get(place) ?? NO_LIST;
+  const changeList = useCallback((change: (now: WrittenList) => Partial<WrittenList>) => {
+    setLists(all => {
+      const now = all.get(place) ?? NO_LIST;
+      return new Map(all).set(place, { ...now, ...change(now) });
+    });
+  }, [place]);
+  // KAN-713: what is painted was got there, so the place stays.
+  const placeStays = isEdit && !isBirthday && !!effectivePoi && listLines({ list }).some(line => line.painted);
+  const shared = !!existingTask && !isBirthday && isShared(existingTask);
+  // KAN-711: the list of a shared task can't be changed without internet.
+  const offlineList = useNoConnection() && shared;
+  const listEnds = shared && hasList(existingTask) && listPlace(existingTask.poi) !== place;
+  const [listProblem, setListProblem] = useState<string | null>(null);
+  /** One a friend was sent holds only so many: at that, nothing more is offered. */
+  const roomFor = (now: Task['list'], more = 1) => !existingTask || isBirthday || hasRoom({ ...existingTask, list: now }, more);
+  const listFull = !roomFor(list);
+  const cannotChangeList = listProblem
+    ?? (offlineList ? COPY.taskList.needsConnection : listFull ? COPY.taskList.sharedFull : null);
   // KAN-580 review: typed text alone is saved only when it names a type of
   // ours. The rules refuse anything else, and since the save no longer waits
   // for the server, the form would close on a task that cannot sync.
@@ -524,55 +604,44 @@ export default function TaskFormScreen() {
 
   // Suggestions shown while the user is actively typing (hidden once a suggestion is selected)
   const suggestions = !customPoiType && query.trim() ? getTypeSuggestions(query) : [];
+  // After the effects above, so what they fill in arrives in the same render.
+  useEffect(() => { setGuessedTitle(answeredTitle); }, [answeredTitle]);
+
   // Birthday tasks are exempt from the POI requirement (KAN-248) — date-shaped, not place-shaped.
-  const hasRequiredStoreDetail = effectivePoi !== 'store' || (
-    storeDetailMode === 'brand'
-      ? isCanonicalBrandForType('store', poiBrand)
-      : Boolean(storeSubtype && storeSubtype !== 'any')
-  );
-  const canSubmit = title.trim().length > 0 && (isBirthday || (
-    effectivePoi !== null
-      && poiSaveable
-      && hasRequiredStoreDetail
-      && (!poiTypeRequiresBrand(effectivePoi)
-        || gymAnswered(effectivePoi, gymChoice, gymName)
-        || isCanonicalBrandForType(effectivePoi, poiBrand))
-  ));
-  const currentSuggestion = suggestedTitle === title.trim() ? suggestedPoi : null;
-  const alternatives = Array.isArray(currentSuggestion) ? currentSuggestion : [];
-  const suggestionType = typeof currentSuggestion === 'string' ? currentSuggestion : null;
+  const missing = isBirthday ? null : missingPlaceAnswer({
+    poi: poiSaveable ? effectivePoi : null, storeDetailMode, storeSubtype, poiBrand, gymChoice, gymName,
+  });
+  const canSubmit = title.trim().length > 0 && !missing;
+  const alternatives = Array.isArray(rowGuess) ? rowGuess : [];
+  const suggestionType = typeof rowGuess === 'string' ? rowGuess : null;
   const suggestionLabel = suggestionType
     ? (isCatalogPoiType(suggestionType) ? poiCatalogLabel(suggestionType) : localPoiLabel(suggestionType))
     : null;
   // KAN-475: a Barbershop/Hairdresser pill refines a Haircut guess.
   const suggestionSelected = suggestionType !== null && effectivePoi !== null
     && poiSearchFamily(effectivePoi) === poiSearchFamily(suggestionType);
-  const liveSuggestion = suggestionType !== null && (
-    (suggestionSelected && !poiTouched)
-    || (isEdit && !suggestionSelected && suggestionType !== existingTask?.poi)
-  );
-  const confirmedSuggestion = suggestionType !== null && suggestionSelected && poiTouched;
-  const showSuggestionHint = liveSuggestion || suggestionType === null;
-  const suggestionHighlighted = liveSuggestion || suggestionSelected;
+  const liveSuggestion = suggestionSelected && !poiTouched;
+  // A new title can suggest another place for a saved to-do: offered, not picked.
+  const offeredSuggestion = isEdit && suggestionType !== null && !suggestionSelected && suggestionType !== existingTask?.poi;
   const suggestedStoreSubtype = effectivePoi === 'store' && storeSubtype && !storeSubtypeTouched && storeSubtype !== 'any'
     ? storeSubtype
     : null;
 
+  const scrollToY = useCallback((y: number) => {
+    scrollRef.current?.scrollTo({ y: Math.max(y - 12, 0), animated: true });
+  }, []);
+
   const handleSave = useCallback(async () => {
     const trimmed = title.trim();
-    const canSaveStoreDetail = effectivePoi !== 'store' || (
-      storeDetailMode === 'brand'
-        ? isCanonicalBrandForType('store', poiBrand)
-        : Boolean(storeSubtype && storeSubtype !== 'any')
-    );
-    if (!trimmed || (!isBirthday && (!effectivePoi || !poiSaveable || !canSaveStoreDetail || (poiTypeRequiresBrand(effectivePoi) && !gymAnswered(effectivePoi, gymChoice, gymName) && !isCanonicalBrandForType(effectivePoi, poiBrand))))) { return; }
+    if (!trimmed || missing || submitting) { return; }
 
     setSubmitting(true);
     try {
       const payload: Omit<Task, 'id' | 'createdAt' | 'completedAt'> = {
         title:    trimmed,
-        category: isBirthday ? 'personal' : (category ?? 'personal'),
         done:     existingTask?.done ?? false,
+        // None chosen is saved as none, never as "Personal" (KAN-705).
+        ...(isBirthday ? { category: 'personal' } : category ? { category } : {}),
         ...(date ? {
           scheduledDate: date,
           originalScheduledDate: existingTask?.originalScheduledDate ?? existingTask?.scheduledDate ?? date,
@@ -592,6 +661,29 @@ export default function TaskFormScreen() {
       if (notes.trim()) {
         // notes stored as description for backwards compat with task model
         (payload as any).description = notes.trim();
+      }
+
+      // A line left with no words is a line taken out.
+      const things = isBirthday ? {} : Object.fromEntries(
+        Object.entries({ ...list, ...newLines([thing]) }).filter(([, line]) => line.text.trim()),
+      );
+
+      // The screen already says why. The rest of the task still saves without internet.
+      const had = existingTask ? withWords(existingTask.list) : {};
+      const changesList = listPlace(existingTask?.poi) === place
+        ? JSON.stringify(things) !== JSON.stringify(had)
+        : Object.keys(had).length + Object.keys(things).length > 0;
+      if (offlineList && changesList) {
+        scrollToY(listTopRef.current);
+        return;
+      }
+
+      // Words left in the field with no room for them. One that is over already can still be made shorter.
+      if (existingTask && !isBirthday && !hasRoom({ ...existingTask, list: things }, 0)
+        && Object.keys(things).length > Object.keys(withWords(existingTask.list)).length) {
+        setListProblem(COPY.taskList.sharedFull);
+        scrollToY(listTopRef.current);
+        return;
       }
 
       if (isEdit && existingTask) {
@@ -631,6 +723,15 @@ export default function TaskFormScreen() {
         if (!isBirthday && (gymNowAny || (!poiTypeRequiresBrand(effectivePoi) && (effectivePoi !== 'store' || !isCanonicalBrandForType('store', poiBrand))))) {
           updateData.poiBrand = deleteField();
         }
+        if (asYouGo !== (existingTask.asYouGo === true)) { updateData.asYouGo = asYouGo || deleteField(); }
+        if (!payload.category) {
+          updateData.category = deleteField();
+        }
+        // The things belonged to the place the task had: only the list on screen is saved.
+        const samePlace = !isBirthday && listPlace(existingTask.poi) === listPlace(effectivePoi);
+        if (!samePlace && (shared || existingTask.list || Object.keys(things).length > 0)) {
+          updateData.list = Object.keys(things).length > 0 ? things : deleteField();
+        }
         if (!date) {
           updateData.scheduledDate = deleteField();
           updateData.originalScheduledDate = deleteField();
@@ -638,8 +739,16 @@ export default function TaskFormScreen() {
         if (!time.trim()) {
           updateData.time = deleteField();
         }
+        if (shared) {
+          // Only what was changed here: the friend may have changed the rest meanwhile.
+          const isAsBefore = (key: keyof Task) => (typeof updateData[key] === 'string' ? updateData[key] : undefined) === existingTask[key];
+          if (PLACE_FIELDS.every(isAsBefore)) { PLACE_FIELDS.forEach(key => { delete updateData[key]; }); }
+          if (isAsBefore('title')) { delete updateData.title; }
+          if (isAsBefore('description')) { delete updateData.description; }
+        }
         await updateTask(uid, existingTask.id, updateData as Partial<Task>);
-        logTap('task_edit', { category: payload.category });
+        if (samePlace) { editListLines(uid, existingTask.id, existingTask.list ?? {}, things, existingTask.poi); }
+        logTap('task_edit', { category: payload.category ?? 'none' });
         void askLocationAfterTask(!!payload.poi);
         // A time reminder is valid only when both a date and a time remain.
         // Clearing either one must cancel the prior trigger explicitly.
@@ -664,8 +773,11 @@ export default function TaskFormScreen() {
             : Promise.resolve(),
         ]).catch(err => reportHandledError('[TaskFormScreen] dated handoff failed', err));
       } else {
-        const newTaskId = await addTask(uid, payload);
-        logTap('task_create', { category: payload.category });
+        const newTaskId = await addTask(uid, {
+          ...payload, ...(Object.keys(things).length > 0 ? { list: things } : {}), ...(asYouGo ? { asYouGo } : {}),
+        });
+        if (listSheet) { useNewTaskSheetStore.getState().listSaved(listSheet); }
+        logTap('task_create', { category: payload.category ?? 'none' });
         void confirmTaskAdded(!!payload.poi);
         if (date && time.trim()) {
           await scheduleTaskReminder({
@@ -684,7 +796,7 @@ export default function TaskFormScreen() {
       // (KAN-197) so future imports recognise it. The user is the source of
       // truth. Best-effort and non-blocking — never affects the save.
       // Picking one alternative for this task must not hide the rest next time.
-      if (effectivePoi && checkedTitle === trimmed && !alternatives.length) {
+      if (effectivePoi && checkedTitle === trimmed && !Array.isArray(suggestedPoi)) {
         // KAN-475: a haircut pill is learned as Haircut, never as the pill,
         // so "get a haircut" does not quietly become "barbershop" next time.
         learnFromUserEdit(uid, trimmed, poiSearchFamily(effectivePoi), 'en').catch(err => reportHandledError('[TaskFormScreen] learning a word failed', err));
@@ -696,42 +808,31 @@ export default function TaskFormScreen() {
     } finally {
       setSubmitting(false);
     }
-  }, [checkedTitle, alternatives.length, title, category, effectivePoi, poiSaveable, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation]);
+  }, [checkedTitle, suggestedPoi, title, category, effectivePoi, missing, submitting, storeDetailMode, gymChoice, gymName, storeSubtype, restaurantFoodType, financialServiceKind, poiBrand, time, date, notes, uid, isEdit, existingTask, isBirthday, navigation, list, thing, listSheet, shared, offlineList, place, asYouGo, scrollToY]);
+
+  const placeY = useRef(0);
+  const scrollToDetail = useCallback((y: number) => scrollToY(placeY.current + y), [scrollToY]);
+  const { ref: detailRef, onLayout: onDetailLayout, reach: reachDetail } = useDetailTarget(scrollToDetail);
+  const pointAt = useCallback((at: MissingAnswer) => {
+    if (at === 'title') { titleRef.current?.focus(); return; }
+    if (at === 'place') { scrollToY(placeY.current); return; }
+    reachDetail();
+  }, [scrollToY, reachDetail]);
+  const { add, line } = useMissingAnswer({
+    title,
+    guessed: guessedTitle !== null && guessedTitle === title.trim(),
+    missing,
+    // Only what fits this title: the row can still show an earlier one's.
+    matches: rowGuess === suggestedPoi ? alternatives.length : 0,
+    waiting: addWaiting,
+    setWaiting: setAddWaiting,
+    save: handleSave,
+    pointAt,
+  });
 
   // ── Delete (edit mode only) ─────────────────────────────────────────────────
 
-  const [deleting, setDeleting] = useState(false);
-
-  const handleDelete = useCallback(() => {
-    if (!existingTask) { return; }
-    showDialog({
-      title: COPY.taskFormScreen.deleteConfirmTitle,
-      body: existingTask.title,
-      actions: [
-        { label: COPY.taskFormScreen.cancel, kind: 'primary' },
-        {
-          label: COPY.taskFormScreen.delete,
-          onPress: async () => {
-            setDeleting(true);
-            try {
-              await deleteTask(uid, existingTask.id);
-              // Best-effort — a notifee failure here must never block
-              // navigation or be reported as a delete failure.
-              cancelTaskReminder(existingTask.id).catch(err => reportHandledError('[TaskFormScreen] cancel reminder failed', err));
-              if (existingTask.scheduledDate) {
-                refreshDatedTaskHandoff(uid, existingTask.scheduledDate).catch(err => reportHandledError('[TaskFormScreen] dated handoff failed', err));
-              }
-              logTap('task_delete', { category: existingTask.category });
-              navigation.goBack();
-            } catch (err) {
-              reportHandledError('[TaskFormScreen] delete error', err);
-              setDeleting(false);
-            }
-          },
-        },
-      ],
-    });
-  }, [uid, existingTask, navigation]);
+  const { deleting, askToDelete } = useDeleteTask(uid, existingTask, navigation.goBack);
 
   // ── Category list ───────────────────────────────────────────────────────────
 
@@ -826,10 +927,11 @@ export default function TaskFormScreen() {
               />
             )}
           </View>
+          <MissingLine at="title" line={line} />
         </View>
 
         {/* ── Birthday toggle (KAN-248, edit-mode-only correction path) ── */}
-        {isEdit && (
+        {isEdit && !placeStays && (
           <View style={styles.section}>
             <Pressable
               onPress={() => handleBirthdayToggle(!isBirthday)}
@@ -858,13 +960,26 @@ export default function TaskFormScreen() {
 
         {/* ── Where does this happen? ── */}
         {!isBirthday && (
-        <View style={styles.section}>
-          <View style={styles.questionRow}>
+        <View style={styles.section} onLayout={e => { placeY.current = e.nativeEvent.layout.y; }}>
+          <View style={styles.questionBlock}>
             <Text style={[styles.questionLabel, { color: palette.text }]}>
               {COPY.newTaskSheet.poiQuestion}
             </Text>
+            <MissingLine at="place" line={line} />
           </View>
 
+          {placeStays ? (
+            <>
+              <View style={styles.stayingPlace}>
+                <View style={[styles.stayingTile, { backgroundColor: palette.surface2 }]}>
+                  <PoiIcon type={effectivePoi!} color={palette.muted} size={20} />
+                </View>
+                <Text style={[styles.stayingLabel, { color: palette.text }]}>{placeTypeLabel(effectivePoi!)}</Text>
+              </View>
+              <Text style={[styles.listNote, { color: palette.muted }]}>{COPY.taskList.placeStays}</Text>
+            </>
+          ) : (
+          <>
           {/* Search field */}
           <View style={[
             styles.searchWrap,
@@ -881,6 +996,8 @@ export default function TaskFormScreen() {
               value={query}
               onChangeText={v => {
                 userTouchedPoiRef.current = true;
+                rowTouchedRef.current = true;
+                setAddWaiting(false);
                 setQuery(v);
                 setCustomPoiType(null); // user is typing freely again
                 if (v) { setPoiKey(null); }
@@ -911,6 +1028,8 @@ export default function TaskFormScreen() {
                   ]}
                   onPress={() => {
                     userTouchedPoiRef.current = true;
+                    rowTouchedRef.current = true;
+                    setAddWaiting(false);
                     setQuery(s.label);
                     setCustomPoiType(s.type);
                     setPoiKey(null);
@@ -922,16 +1041,18 @@ export default function TaskFormScreen() {
             </View>
           )}
 
-          <View style={styles.swipeHintRow}>
-            <Text style={[styles.quickPicksHint, { color: palette.faint }]}>
-              {COPY.newTaskSheet.swipeHint}
-            </Text>
-          </View>
-
-          <View style={styles.poiRow}>
-            {alternatives.length === 0 && <Pressable
+          <View
+            testID="poi-row"
+            style={[
+              styles.poiRow,
+              line?.at === 'place' && line.strong && [
+                styles.poiRowAsking,
+                { backgroundColor: palette.nearTint2, borderColor: palette.nearBorder },
+              ],
+            ]}>
+            {/* Only when there is a guess: never an empty tile (KAN-704). */}
+            {suggestionType !== null && suggestionLabel && <Pressable
               onPress={() => {
-                if (suggestionType === null) { return; }
                 const isLiveGuess = !poiTouched && effectivePoi === suggestionType;
                 confirmPoi();
                 if (isLiveGuess) { return; }
@@ -952,51 +1073,36 @@ export default function TaskFormScreen() {
                 setCustomPoiType(suggestionType);
                 setQuery(localPoiLabel(suggestionType));
               }}
-              disabled={suggestionType === null}
               accessibilityRole="radio"
-              accessibilityLabel={
-                !suggestionLabel
-                  ? COPY.newTaskSheet.poiSuggestionHint
-                  : showSuggestionHint
-                    ? `${suggestionLabel}, ${COPY.newTaskSheet.poiSuggestionHint}`
-                    : `${suggestionLabel} ${COPY.newTaskSheet.poiSuggestionConfirmedSuffix}`
-              }
-              accessibilityState={{ selected: suggestionSelected, disabled: suggestionType === null }}
+              accessibilityLabel={liveSuggestion
+                ? `${suggestionLabel}, ${COPY.newTaskSheet.poiSuggestionHint}`
+                : `${suggestionLabel} ${COPY.newTaskSheet.poiSuggestionConfirmedSuffix}`}
+              accessibilityState={{ selected: suggestionSelected }}
               style={[
                 styles.poiTile,
-                (showSuggestionHint || confirmedSuggestion) && styles.poiTileSuggested,
+                suggestionSelected && styles.poiTileSuggested,
                 {
                   backgroundColor: liveSuggestion
                     ? palette.nearTint
-                    : confirmedSuggestion
-                      ? palette.nearTint2
-                      : suggestionType
-                        ? palette.surface
-                        : palette.nearTint,
-                  borderColor: liveSuggestion || confirmedSuggestion || suggestionType === null
-                    ? palette.nearBorder
-                    : palette.line,
+                    : suggestionSelected ? palette.nearTint2 : palette.surface,
+                  borderColor: suggestionSelected || offeredSuggestion ? palette.nearBorder : palette.line,
                 },
               ]}>
-              {suggestionType !== null && suggestionLabel && (
-                <>
-                  <PoiIcon
-                    type={suggestionType}
-                    color={suggestionHighlighted ? palette.nearText : palette.muted}
-                    size={22}
-                  />
-                  <Text
-                    style={[
-                      styles.poiTileLabel,
-                      { color: suggestionHighlighted ? palette.nearText : palette.muted },
-                    ]}
-                    numberOfLines={1}
-                    ellipsizeMode="tail">
-                    {suggestionLabel}
-                  </Text>
-                </>
-              )}
-              {showSuggestionHint && (
+              <PoiIcon
+                type={suggestionType}
+                color={suggestionSelected ? palette.nearText : palette.muted}
+                size={22}
+              />
+              <Text
+                style={[
+                  styles.poiTileLabel,
+                  { color: suggestionSelected ? palette.nearText : palette.muted },
+                ]}
+                numberOfLines={1}
+                ellipsizeMode="tail">
+                {suggestionLabel}
+              </Text>
+              {liveSuggestion && (
                 <Text
                   style={[styles.poiTileHint, { color: palette.nearText }]}
                   numberOfLines={1}>
@@ -1020,7 +1126,7 @@ export default function TaskFormScreen() {
                 <PoiTile
                   type={type}
                   label={poiCatalogLabel(type)}
-                  suggested={alternatives.includes(type) && !poiTouched}
+                  match={alternatives.includes(type)}
                   selected={effectivePoi === type}
                   onPress={() => {
                     confirmPoi();
@@ -1037,6 +1143,14 @@ export default function TaskFormScreen() {
               )}
             />
           </View>
+
+          <View style={styles.swipeHintRow}>
+            <Text style={[styles.quickPicksHint, { color: palette.faint }]}>
+              {COPY.newTaskSheet.swipeHint}
+            </Text>
+          </View>
+          </>
+          )}
 
           {effectivePoi === 'restaurant' && (
             <View style={styles.subtypeSection}>
@@ -1055,7 +1169,7 @@ export default function TaskFormScreen() {
             </View>
           )}
 
-          {effectivePoi !== null && poiSearchFamily(effectivePoi) === 'haircut' && (
+          {!placeStays && effectivePoi !== null && poiSearchFamily(effectivePoi) === 'haircut' && (
             <View style={styles.subtypeSection}>
               <View style={styles.questionRow}>
                 <Text style={[styles.questionLabel, { color: palette.text }]}>
@@ -1078,11 +1192,12 @@ export default function TaskFormScreen() {
           )}
 
           {effectivePoi === 'store' && (
-            <View style={styles.subtypeSection}>
-              <View style={styles.questionRow}>
+            <View style={styles.subtypeSection} ref={detailRef} onLayout={onDetailLayout}>
+              <View style={styles.questionBlock}>
                 <Text style={[styles.questionLabel, { color: palette.text }]}>
                   {COPY.newTaskSheet.storeDetailQuestion}
                 </Text>
+                <MissingLine at="shop" line={line} />
               </View>
               <StoreDetailModeSelector
                 value={storeDetailMode}
@@ -1152,12 +1267,14 @@ export default function TaskFormScreen() {
             </View>
           )}
 
+          {/* Keyed: each is a new view, so each reports its own layout. */}
           {effectivePoi === 'bank' ? (
-            <View style={styles.subtypeSection}>
-              <View style={styles.questionRow}>
+            <View key="bank" style={styles.subtypeSection} ref={detailRef} onLayout={onDetailLayout}>
+              <View style={styles.questionBlock}>
                 <Text style={[styles.questionLabel, { color: palette.text }]}>
                   {COPY.newTaskSheet.brandQuestion}
                 </Text>
+                <MissingLine at="bank" line={line} />
               </View>
               <StoreBrandInput
                 poiType="bank"
@@ -1177,11 +1294,12 @@ export default function TaskFormScreen() {
               />
             </View>
           ) : poiTypeRequiresBrand(effectivePoi) && (
-            <View style={styles.subtypeSection}>
-              <View style={styles.questionRow}>
+            <View key="gym" style={styles.subtypeSection} ref={detailRef} onLayout={onDetailLayout}>
+              <View style={styles.questionBlock}>
                 <Text style={[styles.questionLabel, { color: palette.text }]}>
                   {COPY.newTaskSheet.gymQuestion}
                 </Text>
+                <MissingLine at="gym" line={line} />
               </View>
               <StoreDetailModeSelector
                 value={gymChoice === 'any' ? 'type' : gymChoice === 'chain' ? 'brand' : 'name'}
@@ -1235,6 +1353,49 @@ export default function TaskFormScreen() {
             </View>
           )}
         </View>
+        )}
+
+        {/* ── One place, or a whole walk (KAN-708) ── */}
+        {!isBirthday && asksAsYouGo(effectivePoi) ? (
+          <AsYouGoQuestion
+            poi={effectivePoi!}
+            value={asYouGo}
+            onChange={value => { confirmPoi(); setAsYouGoPick({ poi: effectivePoi!, value }); }}
+          />
+        ) : null}
+
+        {/* ── The list, where people go for several things (KAN-706) ── */}
+        {cannotChangeList && listEnds && !takesList(effectivePoi) && Object.keys(list).length === 0 ? (
+          <View style={styles.section} onLayout={e => { listTopRef.current = e.nativeEvent.layout.y; }}>
+            <Text style={[styles.listNote, { color: palette.muted }]} accessibilityLiveRegion="polite">{cannotChangeList}</Text>
+          </View>
+        ) : null}
+        {!isBirthday && (takesList(effectivePoi) || Object.keys(list).length > 0) && (
+          <View style={styles.section} onLayout={e => { listTopRef.current = e.nativeEvent.layout.y; }}>
+            <View style={styles.sectionLabelRow}>
+              <Text style={[styles.sectionLabel, { color: palette.muted }]}>
+                {effectivePoi === 'supermarket' || effectivePoi === 'mini_market' ? COPY.taskList.heading : COPY.taskList.offerOther}
+              </Text>
+            </View>
+            <TaskListEditor
+              list={list}
+              onChange={update => { setListProblem(null); changeList(now => ({ list: update(now.list) })); }}
+              words={thing}
+              onWords={words => { setListProblem(null); changeList(() => ({ thing: words })); }}
+              onFocusAt={handleListFocus}
+              onBlur={handleListBlur}
+              editable={!submitting}
+              cannotAdd={cannotChangeList}
+              closed={offlineList || listFull}
+              canAdd={more => {
+                if (offlineList) { return false; }
+                const room = roomFor(list, more.length);
+                if (!room) { setListProblem(COPY.taskList.sharedFull); }
+                return room;
+              }}
+              locked={offlineList}
+            />
+          </View>
         )}
 
         {/* ── Which part of your life? (optional) ── */}
@@ -1458,7 +1619,7 @@ export default function TaskFormScreen() {
         {/* ── Delete button (edit mode only) ── */}
         {isEdit && existingTask && (
           <Pressable
-            onPress={handleDelete}
+            onPress={askToDelete}
             disabled={deleting || submitting}
             style={({ pressed }) => [
               styles.deleteBtn,
@@ -1467,7 +1628,7 @@ export default function TaskFormScreen() {
             accessibilityRole="button"
             accessibilityLabel={COPY.taskFormScreen.deleteTaskA11y}>
             <Text style={[styles.deleteBtnLabel, { color: palette.danger }]}>
-              {deleting ? 'Deleting…' : 'Delete task'}
+              {COPY.taskFormScreen.deleteTaskA11y}
             </Text>
           </Pressable>
         )}
@@ -1492,22 +1653,20 @@ export default function TaskFormScreen() {
             : (canSubmit ? 'Ready to add' : COPY.newTaskSheet.footerHint)}
         </Text>
         <Pressable
-          onPress={handleSave}
-          disabled={!canSubmit || submitting}
+          onPress={add}
+          disabled={submitting}
           style={[
             styles.ctaBtn,
             {
-              backgroundColor: canSubmit && !submitting
-                ? palette.text
-                : palette.surface2,
+              backgroundColor: submitting ? palette.surface2 : palette.text,
             },
           ]}
           accessibilityRole="button"
           accessibilityLabel={isEdit ? 'Save changes' : COPY.newTaskSheet.cta}
-          accessibilityState={{ disabled: !canSubmit || submitting }}>
+          accessibilityState={{ disabled: submitting }}>
           <Text style={[
             styles.ctaBtnLabel,
-            { color: canSubmit && !submitting ? palette.bg : palette.muted },
+            { color: submitting ? palette.muted : palette.bg },
           ]}>
             {submitting
               ? (isEdit ? 'Saving…' : COPY.newTaskSheet.ctaSubmitting)

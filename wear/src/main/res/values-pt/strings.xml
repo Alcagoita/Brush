@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Brush</string>
+    <string name="brushed">Já está</string>
+    <string name="brush">Dar a pincelada</string>
+    <string name="hint">Já está? Passa o dedo\npara a direita.</string>
+    <string name="phone_away">Estou sem ligação ao telemóvel.</string>
+    <string name="tell_later">Digo ao telemóvel quando ele voltar.</string>
+    <string name="empty">Nada à espera.</string>
+    <string name="signed_out">Entra na tua conta no telemóvel e a tua lista aparece aqui.</string>
+    <string name="waiting">%1$s à espera</string>
+    <string-array name="counts">
+        <item>Uma</item>
+        <item>Duas</item>
+        <item>Três</item>
+        <item>Quatro</item>
+        <item>Cinco</item>
+        <item>Seis</item>
+        <item>Sete</item>
+        <item>Oito</item>
+        <item>Nove</item>
+    </string-array>
+    <string name="kept_one">Guardei para a próxima: %1$s.</string>
+    <string name="kept_two">Guardei para a próxima: %1$s e %2$s.</string>
+    <string name="kept_one_thing">Guardei uma coisa para a próxima.</string>
+    <string name="kept_things">Guardei %1$s coisas para a próxima.</string>
+    <string name="no_need">Não é preciso</string>
+    <string name="delete">Eliminar</string>
+    <string name="delete_question">Eliminar esta tarefa?</string>
+    <string name="cancel">Cancelar</string>
+    <string name="open_task">%1$s. Abrir a tarefa.</string>
+    <string name="delete_task">Eliminar tarefa: %1$s</string>
+    <string name="brush_task">Dar a pincelada: %1$s</string>
+    <string name="unbrush_task">Desfazer a pincelada: %1$s</string>
+    <string name="open_list">%1$s. Abrir a tua lista.</string>
+    <string name="another_place">%1$s. Tentar outro local para %2$s</string>
+    <string name="quick_task">Tarefa rápida</string>
+    <string name="pick_kind">Escolhe um tipo de sítio</string>
+    <string name="add_it">Adicionar</string>
+    <string name="take_off">Tirar</string>
+    <string name="on_your_list">Está na tua lista</string>
+    <string name="already_listed">Já está na tua lista</string>
+    <string name="more_kinds">Mais tipos de sítio</string>
+    <string name="kind_supermarket">Supermercado</string>
+    <string name="kind_pharmacy">Farmácia</string>
+    <string name="kind_atm">Multibanco</string>
+    <string name="kind_cafe">Café</string>
+    <string name="kind_bakery">Padaria</string>
+    <string name="kind_florist">Florista</string>
+    <string name="kind_post">Correios</string>
+    <string name="kind_park">Parque</string>
+    <string name="kind_playground">Parque infantil</string>
+    <string name="kind_viewpoint">Miradouro</string>
+    <string name="kind_historical_landmark">Ponto de interesse</string>
+    <string name="kind_museum">Museu</string>
+    <string name="kind_ice_cream">Geladaria</string>
+    <string name="kind_library">Biblioteca</string>
+</resources>

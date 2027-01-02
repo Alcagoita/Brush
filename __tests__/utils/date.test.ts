@@ -1,4 +1,19 @@
-import { addLocalDays, dayDateParts, formatClockTime, toDateSafe, relativeTime, localDateISO } from '../../src/utils/date';
+import { monthWeeks, addLocalDays, dayDateParts, formatClockTime, toDateSafe, relativeTime, localDateISO } from '../../src/utils/date';
+
+describe('monthWeeks', () => {
+  it('pads a Saturday start and a Monday finish across six weeks', () => {
+    const weeks = monthWeeks(2026, 8);
+    expect(weeks).toHaveLength(6);
+    expect(weeks[0]).toEqual([null, null, null, null, null, null, 1]);
+    expect(weeks[1]).toEqual([2, 3, 4, 5, 6, 7, 8]);
+    expect(weeks[5]).toEqual([30, 31, null, null, null, null, null]);
+  });
+
+  it('places leap day on Thursday and adds no empty weeks to a four-week February', () => {
+    expect(monthWeeks(2024, 2)[4]).toEqual([25, 26, 27, 28, 29, null, null]);
+    expect(monthWeeks(2026, 2)).toHaveLength(4);
+  });
+});
 
 describe('localDateISO', () => {
   it('formats a plain local date as YYYY-MM-DD', () => {

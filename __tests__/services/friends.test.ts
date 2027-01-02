@@ -121,3 +121,7 @@ it('refused because this Brush is too old, says it needs an update and Today kno
   expect(friendsErrorMessage(failed, 'something else')).toBe(COPY.appUpdate.refused);
   expect(renderHook(() => useUpdateNeeded()).result.current).toEqual({ any: true, nearby: false });
 });
+
+it('a list too long to share says how many it holds', () => {
+  expect(friendsErrorMessage({ code: 'functions/failed-precondition', details: { listFull: true } }, 'other')).toBe(COPY.taskList.sharedFull);
+});

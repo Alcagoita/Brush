@@ -2,26 +2,30 @@
  * Unit tests for src/components/NewTaskSheet.tsx — KAN-143
  *
  * Covers:
- *   - "Add task" is disabled until BOTH title and POI are set
+ *   - "Add it" is never grey: it saves, or says what is missing (KAN-704)
  *   - "Add task" is enabled when title + POI are both present
  *   - Tapping a POI tile selects it
  *   - Tapping the selected tile again deselects it (toggle)
- *   - Category is optional (no category → still canSubmit when title+POI set)
- *   - addTask called with correct payload (poi required, category defaults to 'personal')
- *   - Custom categories render after built-ins
+ *   - addTask called with correct payload (poi required, no category: KAN-705)
  */
 
 import React from 'react';
-import { StyleSheet } from 'react-native';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { AccessibilityInfo, ScrollView, StyleSheet, Text } from 'react-native';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react-native';
 import NewTaskSheet from '../../src/components/NewTaskSheet';
-import type { Category } from '../../src/types';
-import { COPY } from '../../src/constants/copy';
+import { useToastStore } from '../../src/store/toastStore';
+import { useNewTaskSheetStore } from '../../src/store/newTaskSheetStore';
+import { categories } from '../../src/theme/tokens';
+import { COPY, setCopyLanguage } from '../../src/constants/copy';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
 const mockAddTask = jest.fn();
 const mockNavigateTo = jest.fn();
+const mockAddListLines = jest.fn();
+const mockJoinTask = jest.fn();
+let mockSavedTasks: unknown[] = [];
+const mockGetSaved = jest.fn(async () => mockSavedTasks);
 const mockInferPoiForQuickAdd = jest.fn();
 const mockLearnFromClassification = jest.fn();
 const mockLearnFromUserEdit = jest.fn();
@@ -33,6 +37,9 @@ jest.mock('@react-navigation/native', () => ({
 
 jest.mock('../../src/services/firestore', () => ({
   addTask: (...args: unknown[]) => mockAddTask(...args),
+  addListLines: (...args: unknown[]) => mockAddListLines(...args),
+  joinTask: (...args: unknown[]) => mockJoinTask(...args),
+  getSavedActiveTasks: () => mockGetSaved(),
 }));
 
 jest.mock('../../src/services/placesFunctions', () => ({
@@ -91,15 +98,14 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
 
 jest.mock('../../src/components/AppIcon', () => ({
+  CheckIcon: 'CheckIcon',
   CloseIcon: 'CloseIcon',
+  PinIcon:   'PinIcon',
+  PlusIcon:  'PlusIcon',
   PoiIcon:   'PoiIcon',
 }));
 
 // ─── Fixtures ─────────────────────────────────────────────────────────────────
-
-const CUSTOM_CATEGORIES: Category[] = [
-  { id: 'custom-gym', name: 'Gym', color: '#ff6b6b', isBuiltIn: false },
-];
 
 const DEFAULT_PROPS = {
   visible:  true,
@@ -112,6 +118,17 @@ const DEFAULT_PROPS = {
 function renderSheet(overrides = {}) {
   return render(<NewTaskSheet {...DEFAULT_PROPS} {...overrides} />);
 }
+
+/** "Add it" is ready, saves nothing, and says this instead (KAN-704). */
+async function expectMissing(line: string) {
+  const add = screen.getByLabelText('Add it');
+  expect(add.props.accessibilityState?.disabled).toBe(false);
+  await act(async () => { fireEvent.press(add); });
+  expect(await screen.findByText(line)).toBeTruthy();
+  expect(screen.getAllByTestId('missing-line')).toHaveLength(1);
+  expect(mockAddTask).not.toHaveBeenCalled();
+}
+const MISSING = COPY.newTaskSheet.missing;
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
@@ -126,28 +143,22 @@ beforeEach(() => {
 });
 
 describe('canSubmit: requires title AND POI', () => {
-  it('Add task button is disabled when sheet first opens (no title, no POI)', () => {
+  it('asks for the title when nothing is written', async () => {
     renderSheet();
-    const addBtn = screen.getByLabelText('Add it');
-    expect(addBtn.props.accessibilityState?.disabled).toBe(true);
+    expect(screen.queryByTestId('missing-line')).toBeNull();
+    await expectMissing(MISSING.title);
   });
 
-  it('Add task button remains disabled when only title is entered', () => {
+  it('asks for the place when only a title is entered', async () => {
     renderSheet();
-    const titleInput = screen.getByLabelText('What do you need?');
-    fireEvent.changeText(titleInput, 'Buy bread');
-
-    const addBtn = screen.getByLabelText('Add it');
-    expect(addBtn.props.accessibilityState?.disabled).toBe(true);
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Buy bread');
+    await expectMissing(MISSING.place);
   });
 
-  it('Add task button remains disabled when only a POI is selected', () => {
+  it('asks for the title when only a POI is selected', async () => {
     renderSheet();
-    const cafeTile = screen.getByLabelText('Café');
-    fireEvent.press(cafeTile);
-
-    const addBtn = screen.getByLabelText('Add it');
-    expect(addBtn.props.accessibilityState?.disabled).toBe(true);
+    fireEvent.press(screen.getByLabelText('Café'));
+    await expectMissing(MISSING.title);
   });
 
   it('Add task button is enabled when title AND POI are both set', () => {
@@ -178,7 +189,7 @@ describe('canSubmit: requires title AND POI', () => {
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
     fireEvent.press(screen.getByLabelText('Gym'));
     fireEvent.press(screen.getByLabelText('A specific chain'));
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.gym);
 
     fireEvent.press(screen.getByLabelText('Solinca'));
     expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(false);
@@ -193,7 +204,7 @@ describe('canSubmit: requires title AND POI', () => {
     renderSheet();
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Visit my bank');
     await waitFor(() => expect(screen.getByLabelText('Search a bank')).toBeTruthy());
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.bank);
 
     fireEvent.changeText(screen.getByLabelText('Search a bank'), 'novo');
     fireEvent.press(screen.getByLabelText('Novo Banco'));
@@ -264,10 +275,11 @@ describe('KAN-232 POI inference auto-suggestion', () => {
     await act(async () => { await jest.advanceTimersByTimeAsync(400); });
     for (const name of ['Pharmacy', 'Supermarket']) {
       expect(screen.getAllByText(name)).toHaveLength(1);
-      expect(screen.getByLabelText(name + ', my guess?').props.accessibilityState.selected).toBe(false);
+      expect(screen.getByLabelText(name).props.accessibilityState.selected).toBe(false);
     }
-    fireEvent.press(screen.getByLabelText('Supermarket, my guess?'));
-    expect(screen.getByLabelText('Supermarket suggestion').props.accessibilityState.selected).toBe(true);
+    expect(screen.queryByText('my guess?')).toBeNull();
+    fireEvent.press(screen.getByLabelText('Supermarket'));
+    expect(screen.getByLabelText('Supermarket').props.accessibilityState.selected).toBe(true);
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
     expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'supermarket' }));
     expect(mockLearnFromUserEdit).not.toHaveBeenCalled();
@@ -476,14 +488,14 @@ describe('KAN-249 suggested POI states', () => {
     expect(screen.getByLabelText('Pharmacy').props.accessibilityState?.selected).toBe(false);
   });
 
-  it('pressing the empty placeholder (no guess yet) is a no-op — no POI gets selected', async () => {
+  it('has no empty "my guess?" tile (KAN-704)', async () => {
+    jest.useFakeTimers();
     renderSheet();
-
-    fireEvent.press(screen.getByLabelText('my guess?'));
-
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
-    expect(screen.getByLabelText('ATM').props.accessibilityState?.selected).toBe(false);
-    expect(screen.getByLabelText('Supermarket').props.accessibilityState?.selected).toBe(false);
+    expect(screen.queryByText('my guess?')).toBeNull();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'something odd');
+    await act(async () => { await jest.advanceTimersByTimeAsync(400); });
+    expect(screen.queryByText('my guess?')).toBeNull();
+    expect(screen.queryByLabelText('my guess?')).toBeNull();
   });
 
   it('tapping a different tile replaces the suggestion: old tile deselects, new tile selects normally', async () => {
@@ -589,7 +601,19 @@ describe('KAN-249 suggested POI states', () => {
 });
 
 describe('addTask submission', () => {
-  it('calls addTask with poi and default category when no category selected', async () => {
+  it('closing a complete draft without pressing Add it creates no task', async () => {
+    const onTaskAdded = jest.fn();
+    renderSheet({ onTaskAdded });
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Pick up prescription');
+    fireEvent.press(screen.getByLabelText('Pharmacy'));
+    await act(async () => { fireEvent.press(screen.getByLabelText(COPY.newTaskSheet2.closeA11y)); });
+
+    expect(DEFAULT_PROPS.onClose).toHaveBeenCalledTimes(1);
+    expect(mockAddTask).not.toHaveBeenCalled();
+    expect(onTaskAdded).not.toHaveBeenCalled();
+  });
+
+  it('saves without a category, which nobody chose (KAN-705)', async () => {
     renderSheet();
 
     fireEvent.changeText(
@@ -606,32 +630,10 @@ describe('addTask submission', () => {
       expect.objectContaining({
         title:    'Pick up prescription',
         poi:      'pharmacy',
-        category: 'personal',
         done:     false,
       }),
     );
-  });
-
-  it('calls addTask with the selected category', async () => {
-    renderSheet();
-
-    fireEvent.changeText(
-      screen.getByLabelText('What do you need?'),
-      'Morning run',
-    );
-    fireEvent.press(screen.getByLabelText('Gym'));
-    fireEvent.press(screen.getByLabelText('A specific chain'));
-    fireEvent.press(screen.getByLabelText('Solinca'));
-    fireEvent.press(screen.getByLabelText('Health'));
-
-    await act(async () => {
-      fireEvent.press(screen.getByLabelText('Add it'));
-    });
-
-    expect(mockAddTask).toHaveBeenCalledWith(
-      'test-uid',
-      expect.objectContaining({ category: 'health', poiBrand: 'Solinca' }),
-    );
+    expect(mockAddTask.mock.calls[0][1]).not.toHaveProperty('category');
   });
 
   it('saves a selected Store brand without a Store subtype', async () => {
@@ -650,7 +652,7 @@ describe('addTask submission', () => {
     expect(mockAddTask.mock.calls.at(-1)?.[1]).not.toHaveProperty('storeSubtype');
   });
 
-  it('requires a recognised Store brand instead of falling back to a generic Store task', () => {
+  it('requires a recognised Store brand instead of falling back to a generic Store task', async () => {
     renderSheet();
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Find a shop');
     fireEvent.press(screen.getByLabelText('Store'));
@@ -658,15 +660,15 @@ describe('addTask submission', () => {
     fireEvent.changeText(screen.getByLabelText(COPY.newTaskSheet.storeBrandPlaceholder), 'Adidas Kids');
 
     expect(screen.getByText(COPY.newTaskSheet.storeBrandUnknown)).toBeTruthy();
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.shop);
   });
 
-  it('requires a specific Store subtype before quick create can submit', () => {
+  it('requires a specific Store subtype before quick create can submit', async () => {
     renderSheet();
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Find a shop');
     fireEvent.press(screen.getByLabelText('Store'));
 
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.shop);
 
     fireEvent.press(screen.getByLabelText('Clothing'));
     expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(false);
@@ -763,7 +765,6 @@ describe('"More details" navigation', () => {
       expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', {
         uid:                          'test-uid',
         initialTitle:                 'Visit police',
-        initialCategory:              undefined,
         initialPoi:                   'police',
         initialStoreSubtype:          undefined,
         initialPoiExplicitlySelected: false,
@@ -786,7 +787,6 @@ describe('"More details" navigation', () => {
       expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', {
         uid:                          'test-uid',
         initialTitle:                 'Buy groceries',
-        initialCategory:              undefined,
         initialPoi:                   'supermarket',
         initialStoreSubtype:          undefined,
         initialPoiExplicitlySelected: true,
@@ -806,7 +806,6 @@ describe('"More details" navigation', () => {
       expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', {
         uid:                          'test-uid',
         initialTitle:                 'Buy a t-shirt',
-        initialCategory:              undefined,
         initialPoi:                   'store',
         initialStoreSubtype:          'clothing',
         initialStoreSubtypeExplicitlySelected: true,
@@ -865,7 +864,7 @@ describe('"More details" navigation', () => {
     fireEvent.press(screen.getByLabelText('Gym'));
     fireEvent.press(screen.getByLabelText('A gym you name'));
     expect(screen.queryByLabelText('Solinca')).toBeNull();
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.gym);
 
     fireEvent.changeText(screen.getByLabelText("Your gym's name"), '  Walk to Fitness ');
     expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(false);
@@ -886,13 +885,13 @@ describe('"More details" navigation', () => {
     expect(style.paddingRight).toBe(22);
   });
 
-  it('"Your gym" with only spaces typed cannot be added', () => {
+  it('"Your gym" with only spaces typed cannot be added', async () => {
     renderSheet();
     fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Training tonight');
     fireEvent.press(screen.getByLabelText('Gym'));
     fireEvent.press(screen.getByLabelText('A gym you name'));
     fireEvent.changeText(screen.getByLabelText("Your gym's name"), '   ');
-    expect(screen.getByLabelText('Add it').props.accessibilityState?.disabled).toBe(true);
+    await expectMissing(MISSING.gym);
   });
 
   it('switching from "Your gym" back to "Any gym" drops the typed name', async () => {
@@ -984,21 +983,6 @@ describe('"More details" navigation', () => {
     }, { timeout: 500 });
   });
 
-  it('carries the chosen category through More details (KAN-372)', async () => {
-    renderSheet();
-
-    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Call the clinic');
-    fireEvent.press(screen.getByLabelText('Health'));
-    fireEvent.press(screen.getByLabelText('More details'));
-
-    await waitFor(() => {
-      expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', expect.objectContaining({
-        initialTitle:    'Call the clinic',
-        initialCategory: 'health',
-      }));
-    }, { timeout: 500 });
-  });
-
   it('navigates to TaskForm with only uid when title and POI are empty', async () => {
     renderSheet();
     fireEvent.press(screen.getByLabelText('More details'));
@@ -1007,7 +991,6 @@ describe('"More details" navigation', () => {
       expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', {
         uid:                          'test-uid',
         initialTitle:                 undefined,
-        initialCategory:              undefined,
         initialPoi:                   undefined,
         initialStoreSubtype:          undefined,
         initialPoiExplicitlySelected: false,
@@ -1016,36 +999,22 @@ describe('"More details" navigation', () => {
   });
 });
 
-describe('category chips', () => {
-  it('renders all 4 built-in categories', () => {
-    renderSheet();
-    expect(screen.getByLabelText('Personal')).toBeTruthy();
-    expect(screen.getByLabelText('Work')).toBeTruthy();
-    expect(screen.getByLabelText('Health')).toBeTruthy();
-    expect(screen.getByLabelText('Errands')).toBeTruthy();
-  });
+// ─── KAN-148 — conversational copy pass ────────────────────────────────────────
 
-  it('renders custom categories after built-ins', () => {
-    renderSheet({ customCategories: CUSTOM_CATEGORIES });
-    // 'Gym' appears as both POI tile and custom category chip
-    const gymElements = screen.getAllByLabelText('Gym');
-    expect(gymElements.length).toBeGreaterThanOrEqual(1);
-  });
-
-  it('category is optional — no category selected is valid when title+POI set', () => {
-    renderSheet();
-    fireEvent.changeText(
-      screen.getByLabelText('What do you need?'),
-      'Test task',
-    );
-    fireEvent.press(screen.getByLabelText('ATM'));
-
-    const addBtn = screen.getByLabelText('Add it');
-    expect(addBtn.props.accessibilityState?.disabled).toBe(false);
+describe('KAN-705 — no category question', () => {
+  it.each(['en', 'pt-PT'] as const)('asks nothing about a category in %s', language => {
+    setCopyLanguage(language);
+    try {
+      renderSheet();
+      expect(screen.queryByText(COPY.newTaskSheet.catQuestion)).toBeNull();
+      for (const { label } of Object.values(categories)) {
+        expect(screen.queryByRole('radio', { name: label })).toBeNull();
+      }
+    } finally {
+      setCopyLanguage('en');
+    }
   });
 });
-
-// ─── KAN-148 — conversational copy pass ────────────────────────────────────────
 
 describe('KAN-148 copy', () => {
   it('sheet title reads "What do you need?"', () => {
@@ -1057,12 +1026,6 @@ describe('KAN-148 copy', () => {
     renderSheet();
     expect(screen.getByText('Where does this happen?')).toBeTruthy();
     expect(screen.queryByText(/required/i)).toBeNull();
-  });
-
-  it('category question reads "Which part of your life?" with "(optional)"', () => {
-    renderSheet();
-    expect(screen.getByText('Which part of your life?')).toBeTruthy();
-    expect(screen.getByText(' (optional)')).toBeTruthy();
   });
 
   it('"Quick picks" sublabel is removed; "Swipe for more" hint is kept', () => {
@@ -1115,7 +1078,6 @@ describe('KAN-148 copy', () => {
 
 describe('KAN-149 confirmation toast', () => {
   it('shows the toast after a successful add', async () => {
-    const { useToastStore } = require('../../src/store/toastStore');
     useToastStore.setState({ message: null });
 
     renderSheet();
@@ -1131,7 +1093,6 @@ describe('KAN-149 confirmation toast', () => {
   });
 
   it('does not show the toast when addTask fails', async () => {
-    const { useToastStore } = require('../../src/store/toastStore');
     useToastStore.setState({ message: null });
     mockAddTask.mockRejectedValueOnce(new Error('Network error'));
 
@@ -1211,5 +1172,532 @@ describe('KAN-475 haircut place pills', () => {
 
     await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
     expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'haircut' }));
+  });
+});
+
+// ─── KAN-704 — "Add it" always answers ───────────────────────────────────────
+
+describe('KAN-704 what is missing', () => {
+  let announce: jest.SpyInstance;
+  beforeEach(() => {
+    jest.useFakeTimers();
+    announce = jest.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => {});
+  });
+  afterEach(() => { announce.mockRestore(); jest.useRealTimers(); });
+
+  const write = (title: string) => fireEvent.changeText(screen.getByLabelText('What do you need?'), title);
+  const settle = () => act(async () => { await jest.advanceTimersByTimeAsync(400); });
+  const tapAdd = () => act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+  const weight = () => StyleSheet.flatten(screen.getByTestId('missing-line').props.style).fontWeight;
+
+  it('says it is not sure only once the guess has answered; a tap points at the row and reads it out', async () => {
+    renderSheet();
+    write('something odd');
+    expect(screen.queryByTestId('missing-line')).toBeNull();
+    await settle();
+    expect(screen.getByText(MISSING.place)).toBeTruthy();
+    expect(weight()).toBeUndefined();
+    expect(announce).not.toHaveBeenCalled();
+
+    await tapAdd();
+    expect(weight()).toBe('600');
+    expect(StyleSheet.flatten(screen.getByTestId('poi-row').props.style).backgroundColor).toBe('#f9ede0');
+    expect(announce).toHaveBeenCalledWith(MISSING.place);
+    expect(mockAddTask).not.toHaveBeenCalled();
+
+    fireEvent.press(screen.getByLabelText('Pharmacy'));
+    expect(screen.queryByTestId('missing-line')).toBeNull();
+  });
+
+  it.each([
+    [['pharmacy', 'supermarket'], MISSING.either],
+    [['pharmacy', 'supermarket', 'cafe'], MISSING.several],
+  ])('asks which one when %j fit', async (types, line) => {
+    mockInferPoiForQuickAdd.mockResolvedValue(types);
+    renderSheet();
+    write('Buy sunscreen');
+    await settle();
+    expect(screen.getByText(line)).toBeTruthy();
+  });
+
+  it('offers the other places only while none is picked, and opens the full form with the title', async () => {
+    const more = COPY.newTaskSheet.morePlaces;
+    renderSheet();
+    expect(screen.queryByText(more)).toBeNull();
+    write('something odd');
+    expect(screen.queryByText(more)).toBeNull();
+    await settle();
+    expect(screen.getByText(more)).toBeTruthy();
+
+    fireEvent.press(screen.getByLabelText('Pharmacy'));
+    expect(screen.queryByText(more)).toBeNull();
+    fireEvent.press(screen.getByLabelText('Pharmacy')); // unpicked again
+
+    fireEvent.press(screen.getByText(more));
+    await settle();
+    expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', expect.objectContaining({ initialTitle: 'something odd' }));
+  });
+
+  it('a tap before the guess has answered waits for it, then saves', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
+    renderSheet();
+    write('buy aspirin');
+    await tapAdd();
+    expect(mockAddTask).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('missing-line')).toBeNull();
+    await settle();
+    expect(mockAddTask).toHaveBeenCalledTimes(1);
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'pharmacy' }));
+  });
+
+  it('an early tap also saves the shop that comes with the guess', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('store');
+    renderSheet();
+    write('Buy a new shirt');
+    await tapAdd();
+    await settle();
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({
+      poi: 'store', storeSubtype: 'clothing',
+    }));
+  });
+
+  it('an early tap shows the line when the guess fails', async () => {
+    mockInferPoiForQuickAdd.mockRejectedValue(new Error('boom'));
+    renderSheet();
+    write('something odd');
+    await tapAdd();
+    await settle();
+    expect(screen.getByText(MISSING.place)).toBeTruthy();
+    expect(weight()).toBe('600');
+    expect(mockAddTask).not.toHaveBeenCalled();
+  });
+
+  it('picking a place after an early tap calls the save off', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
+    renderSheet();
+    write('buy aspirin');
+    await tapAdd();
+    fireEvent.press(screen.getByLabelText('Restaurant'));
+    await settle();
+    expect(mockAddTask).not.toHaveBeenCalled();
+    await tapAdd();
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', expect.objectContaining({ poi: 'restaurant' }));
+  });
+
+  it('leaving for Go out after an early tap calls the save off', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
+    const props = { ...DEFAULT_PROPS, onSelectTab: jest.fn(), goOutBody: <Text>Go out body</Text> };
+    render(<NewTaskSheet {...props} tab="todo" />);
+    write('buy aspirin');
+    await tapAdd();
+    screen.rerender(<NewTaskSheet {...props} tab="goOut" />);
+    await settle();
+    screen.rerender(<NewTaskSheet {...props} tab="todo" />);
+    await settle();
+    expect(mockAddTask).not.toHaveBeenCalled();
+  });
+
+  it('an early tap scrolls to the bank question once it has a position', async () => {
+    const scrollTo = jest.spyOn(ScrollView.prototype, 'scrollTo').mockImplementation(() => {});
+    mockInferPoiForQuickAdd.mockResolvedValue('bank');
+    renderSheet();
+    write('Visit my bank');
+    await tapAdd();
+    await settle();
+    expect(screen.getByText(MISSING.bank)).toBeTruthy();
+    expect(scrollTo).not.toHaveBeenCalled();
+    fireEvent(screen.getByText(MISSING.bank), 'layout', { nativeEvent: { layout: { x: 0, y: 300, width: 300, height: 90 } } });
+    expect(scrollTo).toHaveBeenCalledWith({ y: 300, animated: true });
+    scrollTo.mockRestore();
+  });
+
+  it('writing on after an early tap does not save by itself', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
+    renderSheet();
+    write('buy');
+    await tapAdd();
+    write('buy aspirin');
+    await settle();
+    expect(mockAddTask).not.toHaveBeenCalled();
+  });
+
+  it('a guess that arrives after the row was touched leaves the tiles alone', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue(['cinema', 'museum']);
+    renderSheet();
+    const tiles = () => within(screen.getByTestId('poi-row')).getAllByRole('radio').map(t => t.props.accessibilityLabel);
+    const before = tiles();
+    write('something odd');
+    fireEvent.press(screen.getByLabelText('Pharmacy'));
+    await settle();
+    expect(tiles()).toEqual(before);
+    expect(screen.getByLabelText('Pharmacy').props.accessibilityState.selected).toBe(true);
+  });
+});
+
+describe('KAN-706 the list', () => {
+  const words = () => Object.values((mockAddTask.mock.calls[0]?.[1].list ?? mockAddListLines.mock.calls[0]?.[2]) as Record<string, { text: string }>).map(l => l.text);
+  const field = () => screen.getByTestId('list-field');
+  const writeThing = (text: string) => { fireEvent.changeText(field(), text); fireEvent(field(), 'submitEditing'); };
+  const openList = (title: string, place = 'Supermarket') => {
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), title);
+    fireEvent.press(screen.getByLabelText(place));
+    fireEvent.press(screen.getByTestId('list-offer'));
+  };
+  const add = () => act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+  beforeEach(() => { mockSavedTasks = []; });
+  afterEach(() => setCopyLanguage('en'));
+
+  it('asks only for the places people go to for several things', () => {
+    renderSheet();
+    expect(screen.queryByTestId('list-offer')).toBeNull();
+    fireEvent.press(screen.getByLabelText('Café'));
+    expect(screen.queryByTestId('list-offer')).toBeNull();
+    fireEvent.press(screen.getByLabelText('Supermarket'));
+    expect(screen.getByText('Want to add a shopping list?')).toBeTruthy();
+    fireEvent.press(screen.getByLabelText('Pharmacy'));
+    expect(screen.getByText('What do you need from there?')).toBeTruthy();
+  });
+
+  it('writes, pastes, takes one out, newest first, and saves words still in the field', async () => {
+    renderSheet();
+    openList('Dinner for six');
+    expect(screen.getByText('Your shopping list')).toBeTruthy();
+    writeThing('Milk');
+    fireEvent.changeText(field(), 'eggs, bread\nsoap');
+    expect(screen.getAllByLabelText(/^Remove: /).map(x => x.props.accessibilityLabel))
+      .toEqual(['Remove: soap', 'Remove: bread', 'Remove: eggs', 'Remove: Milk']);
+    fireEvent.press(screen.getByLabelText('Remove: bread'));
+    fireEvent.changeText(field(), 'Rice');
+    await add();
+    expect(mockAddTask.mock.calls[0][1]).toMatchObject({ title: 'Dinner for six', poi: 'supermarket' });
+    expect(words()).toEqual(['Milk', 'eggs', 'soap', 'Rice']);
+  });
+
+  it('puts the things in the task already waiting when the title only names the place', async () => {
+    mockSavedTasks = [{ id: 'w', title: 'Supermarket', poi: 'supermarket', done: false }];
+    renderSheet();
+    openList('Go to the supermarket');
+    writeThing('Milk');
+    await add();
+    expect(mockAddTask).not.toHaveBeenCalled();
+    expect(mockAddListLines).toHaveBeenCalledWith('test-uid', 'w', expect.anything(), expect.any(String));
+    expect(words()).toEqual(['Milk']);
+  });
+
+  it('keeps an unsaved list when the sheet closes, and lets a saved one go', async () => {
+    const { rerender } = renderSheet();
+    openList('Dinner for six');
+    writeThing('Milk');
+    const show = (visible: boolean) => act(async () => { rerender(<NewTaskSheet {...DEFAULT_PROPS} visible={visible} />); });
+    await show(false);
+    await show(true);
+    expect(screen.getByLabelText('Remove: Milk')).toBeTruthy();
+    expect(screen.getByLabelText('What do you need?').props.value).toBe('Dinner for six');
+    await add();
+    await show(false);
+    await show(true);
+    expect(screen.queryByLabelText('Remove: Milk')).toBeNull();
+    expect(screen.getByLabelText('What do you need?').props.value).toBe('');
+  });
+
+  it('keeps written things in sight, and saves them, when the place changes', async () => {
+    renderSheet();
+    openList('Dinner for six');
+    writeThing('Milk');
+    fireEvent.press(screen.getByLabelText('Café'));
+    expect(screen.getByLabelText('Remove: Milk')).toBeTruthy();
+    await add();
+    expect(mockAddTask.mock.calls[0][1].poi).toBe('cafe');
+    expect(words()).toEqual(['Milk']);
+  });
+
+  it('saves once when closed and opened again while saving', async () => {
+    let saved!: () => void;
+    mockAddTask.mockReturnValueOnce(new Promise<void>(resolve => { saved = resolve; }));
+    const { rerender } = renderSheet();
+    openList('Dinner for six');
+    writeThing('Milk');
+    await add();
+    const show = (visible: boolean) => act(async () => { rerender(<NewTaskSheet {...DEFAULT_PROPS} visible={visible} />); });
+    await show(false);
+    await show(true);
+    fireEvent.press(screen.getByLabelText('Add it'));
+    await show(false);
+    await act(async () => { saved(); });
+    expect(mockAddTask).toHaveBeenCalledTimes(1);
+    await show(true);
+    expect(screen.queryByLabelText('Remove: Milk')).toBeNull();
+  });
+
+  it('lets a saved list go from the sheet opened again meanwhile, and leaves that one open', async () => {
+    let saved!: () => void;
+    mockAddTask.mockReturnValueOnce(new Promise<void>(resolve => { saved = resolve; }));
+    const onClose = jest.fn();
+    const { rerender } = render(<NewTaskSheet {...DEFAULT_PROPS} onClose={onClose} />);
+    const show = (visible: boolean) => act(async () => { rerender(<NewTaskSheet {...DEFAULT_PROPS} onClose={onClose} visible={visible} />); });
+    openList('Dinner for six');
+    writeThing('Milk');
+    await add();
+    await show(false);
+    act(() => useNewTaskSheetStore.getState().open());
+    await show(true);
+    await act(async () => { saved(); });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.queryByLabelText('Remove: Milk')).toBeNull();
+    expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(false);
+    act(() => useNewTaskSheetStore.getState().close());
+  });
+
+  it('takes no more things once it is saving', async () => {
+    let saved!: () => void;
+    mockAddTask.mockReturnValueOnce(new Promise<void>(resolve => { saved = resolve; }));
+    renderSheet();
+    openList('Dinner for six');
+    writeThing('Milk');
+    await add();
+    expect(field().props.editable).toBe(false);
+    fireEvent.press(screen.getByLabelText('Remove: Milk'));
+    expect(screen.getByLabelText('Remove: Milk')).toBeTruthy();
+    await act(async () => { saved(); });
+  });
+
+  it('closed while saving, it does not close the sheet opened meanwhile on another screen', async () => {
+    let saved!: () => void;
+    mockAddTask.mockReturnValueOnce(new Promise<void>(resolve => { saved = resolve; }));
+    const onClose = jest.fn();
+    const { rerender } = render(<NewTaskSheet {...DEFAULT_PROPS} onClose={onClose} />);
+    openList('Dinner for six');
+    writeThing('Milk');
+    await add();
+    await act(async () => { rerender(<NewTaskSheet {...DEFAULT_PROPS} onClose={onClose} visible={false} />); });
+    act(() => useNewTaskSheetStore.getState().open());
+    await act(async () => { saved(); });
+    expect(onClose).not.toHaveBeenCalled();
+    act(() => useNewTaskSheetStore.getState().close());
+  });
+
+  it('gives the list to More details, which lets it go once saved', async () => {
+    jest.useFakeTimers();
+    renderSheet();
+    openList('Dinner for six');
+    writeThing('Milk');
+    fireEvent.press(screen.getByLabelText('More details'));
+    await act(async () => { await jest.advanceTimersByTimeAsync(100); });
+    expect(mockNavigateTo).toHaveBeenCalledWith('TaskForm', expect.objectContaining({ initialList: ['Milk'] }));
+    expect(screen.getByLabelText('Remove: Milk')).toBeTruthy();
+    act(() => useNewTaskSheetStore.getState().listSaved('another sheet'));
+    expect(screen.getByLabelText('Remove: Milk')).toBeTruthy();
+    act(() => useNewTaskSheetStore.getState().listSaved(mockNavigateTo.mock.calls[0][1].listSheet));
+    expect(screen.queryByLabelText('Remove: Milk')).toBeNull();
+    jest.useRealTimers();
+  });
+});
+
+describe('"Just one, or as you go?" (KAN-708)', () => {
+  const answer = (label: string) => screen.getByRole('radio', { name: label }).props.accessibilityState.checked;
+  async function pick(poi: string, title: string) {
+    mockInferPoiForQuickAdd.mockResolvedValue(poi);
+    renderSheet();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), title);
+    await waitFor(() => expect(screen.getByTestId('as-you-go')).toBeTruthy(), { timeout: 3000 });
+  }
+  const save = async () => {
+    await act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+    await waitFor(() => expect(mockAddTask).toHaveBeenCalled());
+    return mockAddTask.mock.calls[0][1];
+  };
+
+  it('comes with "As you go" for landmarks, and saves it', async () => {
+    await pick('historical_landmark', 'See landmarks');
+    expect([answer('As you go'), answer('Just one')]).toEqual([true, false]);
+    expect(await save()).toMatchObject({ poi: 'historical_landmark', asYouGo: true });
+  });
+
+  it('comes with "Just one" for a title that names a place, which is a plain task', async () => {
+    await pick('historical_landmark', 'See Torre de Belém');
+    expect(answer('Just one')).toBe(true);
+    expect(await save()).not.toHaveProperty('asYouGo');
+  });
+
+  it('keeps what the user picked while they go on writing', async () => {
+    await pick('historical_landmark', 'See landmarks');
+    fireEvent.press(screen.getByRole('radio', { name: 'Just one' }));
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'See landmarks in Belém');
+    expect(answer('Just one')).toBe(true);
+    expect(await save()).not.toHaveProperty('asYouGo');
+  });
+
+  it('is not asked for an errand', () => {
+    renderSheet();
+    fireEvent.press(screen.getByLabelText('Supermarket'));
+    expect(screen.queryByTestId('as-you-go')).toBeNull();
+  });
+});
+
+describe('two tasks one place can solve (KAN-707)', () => {
+  const cough = { id: 'w', title: 'Cough medicine', poi: 'pharmacy', done: false, description: 'the blue one' };
+  const question = 'Put it with "Cough medicine"?';
+  const toast = () => useToastStore.getState().message;
+  const open = async () => { renderSheet(); await act(async () => {}); };
+  const write = (title: string, place = 'Pharmacy') => {
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), title);
+    fireEvent.press(screen.getByLabelText(place));
+  };
+  const add = () => act(async () => { fireEvent.press(screen.getByLabelText('Add it')); });
+  beforeEach(() => { mockSavedTasks = [cough]; useToastStore.getState().hideToast(); });
+  afterEach(() => { mockSavedTasks = []; setCopyLanguage('en'); });
+
+  it('asks with "Yes, together" picked, and leaves one task', async () => {
+    await open();
+    write('Toothpaste');
+    expect(screen.getByText(question).props.numberOfLines).toBe(1);
+    expect(screen.getByRole('radio', { name: 'Yes, together' }).props.accessibilityState).toEqual({ checked: true });
+    await add();
+    expect(mockAddTask).not.toHaveBeenCalled();
+    expect(mockJoinTask).toHaveBeenCalledWith('test-uid', cough, { title: 'Pharmacy', things: ['Cough medicine', 'Toothpaste'], place: { poi: 'pharmacy' } });
+    expect(toast()).toBe("Got it. They're together: Pharmacy.");
+  });
+
+  it('asks in Portuguese', async () => {
+    setCopyLanguage('pt-PT');
+    await open();
+    fireEvent.changeText(screen.getByLabelText(COPY.newTaskSheet.title), 'Pasta de dentes');
+    fireEvent.press(screen.getByLabelText('Farmácia'));
+    expect(screen.getByText('Juntar com "Cough medicine"?')).toBeTruthy();
+    expect(screen.getByText('Sim, juntar')).toBeTruthy();
+    expect(screen.getByText('Manter separadas')).toBeTruthy();
+  });
+
+  it('"Keep it apart" leaves two tasks', async () => {
+    await open();
+    write('Toothpaste');
+    fireEvent.press(screen.getByText('Keep it apart'));
+    await add();
+    expect(mockJoinTask).not.toHaveBeenCalled();
+    expect(mockAddTask).toHaveBeenCalledWith('test-uid', { title: 'Toothpaste', done: false, poi: 'pharmacy' });
+    expect(toast()).toBe(COPY.newTaskSheet.confirmToast);
+  });
+
+  it('asks first when "Add it" was tapped before the guess, and saves on the next tap', async () => {
+    mockInferPoiForQuickAdd.mockResolvedValue('pharmacy');
+    await open();
+    fireEvent.changeText(screen.getByLabelText('What do you need?'), 'Toothpaste');
+    await add();
+    expect(await screen.findByText(question)).toBeTruthy();
+    await act(async () => {});
+    expect(mockJoinTask).not.toHaveBeenCalled();
+    expect(mockAddTask).not.toHaveBeenCalled();
+    await add();
+    expect(mockJoinTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('takes no change while it saves', async () => {
+    await open();
+    write('Toothpaste');
+    let found!: (tasks: unknown[]) => void;
+    mockGetSaved.mockReturnValueOnce(new Promise(resolve => { found = resolve; }));
+    await add();
+    expect(screen.getByLabelText('What do you need?').props.editable).toBe(false);
+    fireEvent.press(screen.getByText('Keep it apart'));
+    expect(screen.getByRole('radio', { name: 'Yes, together' }).props.accessibilityState).toEqual({ checked: true });
+    await act(async () => { found([cough]); });
+    expect(mockJoinTask).toHaveBeenCalledTimes(1);
+  });
+
+  it('adds it on its own when the waiting task was brushed meanwhile', async () => {
+    await open();
+    write('Toothpaste');
+    mockSavedTasks = [{ ...cough, done: true }];
+    await add();
+    expect(mockJoinTask).not.toHaveBeenCalled();
+    expect(mockAddTask).toHaveBeenCalledTimes(1);
+  });
+
+  describe('closed while it looks for what is waiting, and opened for another task', () => {
+    /** "Toothpaste" still saving, "Milk" being written in the sheet opened since. */
+    async function reopenWhileSaving(onClose: jest.Mock) {
+      const { rerender } = render(<NewTaskSheet {...DEFAULT_PROPS} onClose={onClose} />);
+      const show = (visible: boolean) => act(async () => { rerender(<NewTaskSheet {...DEFAULT_PROPS} onClose={onClose} visible={visible} />); });
+      await act(async () => {});
+      write('Toothpaste');
+      let found!: (tasks: unknown[]) => void;
+      mockGetSaved.mockReturnValueOnce(new Promise(resolve => { found = resolve; }));
+      await add();
+      await show(false);
+      act(() => useNewTaskSheetStore.getState().open());
+      await show(true);
+      write('Milk', 'Supermarket');
+      return (tasks: unknown[]) => act(async () => { found(tasks); });
+    }
+    const expectMilkStays = (onClose: jest.Mock) => {
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByLabelText('What do you need?').props.value).toBe('Milk');
+      expect(screen.getByLabelText('Add it').props.accessibilityState.disabled).toBe(false);
+    };
+    afterEach(() => act(() => useNewTaskSheetStore.getState().close()));
+
+    it('saves the first and leaves the second alone', async () => {
+      const onClose = jest.fn();
+      const found = await reopenWhileSaving(onClose);
+      await found([cough]);
+      expect(mockJoinTask).toHaveBeenCalledTimes(1);
+      expectMilkStays(onClose);
+    });
+
+    it('adds the first on its own when a task not asked about turns up', async () => {
+      const onClose = jest.fn();
+      const found = await reopenWhileSaving(onClose);
+      await found([{ ...cough, id: 'other' }]);
+      expect(mockJoinTask).not.toHaveBeenCalled();
+      expect(mockAddTask).toHaveBeenCalledWith('test-uid', { title: 'Toothpaste', done: false, poi: 'pharmacy' });
+      expectMilkStays(onClose);
+    });
+  });
+
+  describe('with a list for the new task too', () => {
+    const texts = (lines: unknown) => Object.values(lines as Record<string, { text: string }>).map(l => l.text);
+    const writeList = async () => {
+      mockSavedTasks = [{ ...cough, title: 'Fill a prescription', list: { l1: { text: 'Cough medicine', at: 1 } } }];
+      await open();
+      write('Toothpaste');
+      fireEvent.press(screen.getByTestId('list-offer'));
+      fireEvent.changeText(screen.getByTestId('list-field'), 'Plasters');
+      fireEvent(screen.getByTestId('list-field'), 'submitEditing');
+      fireEvent.changeText(screen.getByTestId('list-field'), 'Soap');
+      expect(screen.getByText('Put it with "Fill a prescription"?')).toBeTruthy();
+    };
+
+    it('"Yes, together" puts its things in the joined task', async () => {
+      await writeList();
+      await add();
+      expect(mockAddTask).not.toHaveBeenCalled();
+      expect(mockJoinTask).toHaveBeenCalledTimes(1);
+      expect(mockJoinTask.mock.calls[0][2]).toMatchObject({ title: 'Pharmacy', things: ['Plasters', 'Soap'], notes: 'the blue one\nFill a prescription\nToothpaste' });
+    });
+
+    it('"Keep it apart" keeps them in its own list', async () => {
+      await writeList();
+      fireEvent.press(screen.getByText('Keep it apart'));
+      await add();
+      expect(mockJoinTask).not.toHaveBeenCalled();
+      expect(mockAddTask.mock.calls[0][1]).toMatchObject({ title: 'Toothpaste', poi: 'pharmacy' });
+      expect(texts(mockAddTask.mock.calls[0][1].list)).toEqual(['Plasters', 'Soap']);
+    });
+
+    it('asks for any kind of place, and offers a list only where there is one', async () => {
+      mockSavedTasks = [{ ...cough, title: 'Breakfast', poi: 'cafe' }];
+      await open();
+      write('Coffee beans', 'Café');
+      expect(screen.getByText('Put it with "Breakfast"?')).toBeTruthy();
+      expect(screen.queryByTestId('list-offer')).toBeNull();
+    });
+  });
+
+  it('is not asked for a title that only names the place, or for another place', async () => {
+    await open();
+    write('Go to the pharmacy');
+    expect(screen.queryByTestId('join-question')).toBeNull();
+    write('Milk', 'Supermarket');
+    expect(screen.queryByTestId('join-question')).toBeNull();
   });
 });

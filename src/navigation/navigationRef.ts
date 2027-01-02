@@ -46,6 +46,21 @@ export function navigateTo<RouteName extends keyof RootStackParamList>(
   }
 }
 
+let waiting: (() => void) | null = null;
+
+/** KAN-706: for a tap that started the app: the splash is still up, so the screen opens once there is a navigator. */
+export function navigateWhenReady(...args: Parameters<typeof navigateTo>): void {
+  if (navigationRef.isReady()) { navigateTo(...args); return; }
+  waiting = () => navigateTo(...args);
+}
+
+/** The navigator is up: what a tap asked for meanwhile opens now. */
+export function openWaitingScreen(): void {
+  const open = waiting;
+  waiting = null;
+  open?.();
+}
+
 let loggedScreen: string | undefined;
 
 /** KAN-634: the trail before an error. The screen's name only, never what it was opened with. */

@@ -108,16 +108,16 @@
 
 
       <!-- ── Wear OS message listener (KAN-38) ── -->
-      <!-- Receives mark-done MessageClient messages from the watch companion. -->
+      <!-- WearableListenerService verifies the Play services caller.
+           BIND_LISTENER is a bind action, not a permission. -->
       <service
         android:name=".WearMessageListenerService"
-        android:exported="true"
-        android:permission="com.google.android.gms.wearable.BIND_LISTENER">
+        android:exported="true">
         <intent-filter>
-          <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+          <action android:name="com.google.android.gms.wearable.REQUEST_RECEIVED" />
           <data
             android:host="*"
-            android:pathPrefix="/brush/mark-done"
+            android:pathPrefix="/brush/"
             android:scheme="wear" />
         </intent-filter>
       </service>

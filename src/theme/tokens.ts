@@ -22,6 +22,7 @@ export const lightPalette = {
   ringTrack:  'rgba(20,20,18,0.08)',
   ringFill:   '#db9657',   // oklch(0.73 0.115 62) soft peach
   accent:     '#e8a86a',   // oklch(0.66 0.13 65)
+  wetPaint:   '#db9657',   // = ringFill: the wet lines of a brush stroke (KAN-703)
   pullRefreshIndicator: '#e8a86a',
   pullRefreshOverlay:   'rgba(0,0,0,0.12)',
   nearTint:   '#fdf7f0',   // oklch(0.97 0.028 65)
@@ -84,6 +85,7 @@ export const darkPalette = {
   ringTrack:  'rgba(255,255,255,0.12)',
   ringFill:   '#f6f5f2',
   accent:     '#d4955a',   // oklch(0.72 0.14 65)
+  wetPaint:   '#e8a86a',   // = haloPlace, as on the watch
   pullRefreshIndicator: '#d4955a',
   pullRefreshOverlay:   'rgba(255,255,255,0.14)',
   nearTint:   '#2a1e12',   // oklch(0.22 0.045 65)
@@ -136,6 +138,7 @@ export type Palette = {
   ringTrack: string;
   ringFill: string;
   accent: string;
+  wetPaint: string;
   pullRefreshIndicator: string;
   pullRefreshOverlay: string;
   nearTint: string;

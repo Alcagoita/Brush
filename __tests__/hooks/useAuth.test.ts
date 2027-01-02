@@ -14,6 +14,9 @@ jest.mock('@react-native-firebase/auth/lib/modular', () => ({
 }));
 jest.mock('../../src/services/crashlytics', () => ({ reportHandledError: jest.fn(), setCrashlyticsUser: jest.fn() }));
 
+jest.mock('../../src/services/wearSync', () => ({ setWatchOwner: jest.fn() }));
+
+import { setWatchOwner } from '../../src/services/wearSync';
 import { inferPoiFromRules, registerLearnedKeyword } from '../../src/services/poiInference';
 import { TOKEN_WAIT_MS, useAuth } from '../../src/hooks/useAuth';
 
@@ -81,4 +84,12 @@ it('clears learned terms on logout and before a new account obtains its token', 
   registerLearnedKeyword('passeio especial', 'museum', 'pt-PT');
   await act(async () => { await mockListener!(null); });
   expect(inferPoiFromRules('passeio especial', 'both')).toBeNull();
+});
+
+it('clears the watch on sign-out even while the old token is pending', async () => {
+  renderHook(() => useAuth());
+  act(() => { mockListener!({ uid: 'one', getIdToken: () => new Promise(() => {}) }); });
+  expect(setWatchOwner).toHaveBeenLastCalledWith('one');
+  await act(async () => { await mockListener!(null); });
+  expect(setWatchOwner).toHaveBeenLastCalledWith(null);
 });

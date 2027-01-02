@@ -27,6 +27,8 @@ import { useTheme } from '../theme';
 import { radius, spacing } from '../theme/tokens';
 import { PoiIcon } from './AppIcon';
 import { COPY } from '../constants/copy';
+import { hasList, thingsLine } from '../services/taskList';
+import type { Task } from '../types';
 import { formatFloors, nextCandidateIndex, type MallRow } from '../services/mallSuggestions';
 
 interface MallNearbyCardProps {
@@ -34,6 +36,8 @@ interface MallNearbyCardProps {
   rows: MallRow[];
   /** Same contract as NearbyCard: tells Today whether the card shows anything. */
   onHasContent?: (has: boolean) => void;
+  /** KAN-706: opens the list inside a task from its row. */
+  onOpenList?: (task: Task) => void;
 }
 
 /** Most rows on one page (KAN-522): more than this and the row area becomes a pager. */
@@ -66,8 +70,9 @@ const TRY_ANOTHER_LINE_H = 16;
 const TRY_ANOTHER_V_PAD = 4;
 const TRY_ANOTHER_HIT_SLOP = { top: 10, bottom: 10, left: 8, right: 8 };
 
-function MallRowView({ row, isLast, selectedKey, onSelect }: {
+function MallRowView({ row, isLast, selectedKey, onSelect, onOpenList }: {
   row: MallRow; isLast: boolean; selectedKey: string | undefined; onSelect: (taskId: string, key: string) => void;
+  onOpenList?: (task: Task) => void;
 }) {
   const { palette } = useTheme();
   // The chosen place is held by its stable key, not its position: Today
@@ -81,6 +86,9 @@ function MallRowView({ row, isLast, selectedKey, onSelect }: {
   const floorLine = formatFloors(candidate.floors, COPY.mallNearbyCard);
   const placeLine = floorLine ? `${candidate.name} · ${floorLine}` : candidate.name;
 
+  const things = thingsLine(row.task);
+  const opensList = !!onOpenList && hasList(row.task);
+
   return (
     <View
       style={[styles.row, !isLast && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: palette.mallTint2 }]}
@@ -89,15 +97,26 @@ function MallRowView({ row, isLast, selectedKey, onSelect }: {
         <PoiIcon type={candidate.poiType} color={palette.onAccent} size={20} />
       </View>
       <View style={styles.rowText}>
-        <Text
-          style={[styles.taskTitle, { color: palette.text }]}
-          numberOfLines={2}
-          accessibilityLabel={COPY.mallNearbyCard.rowA11y(row.task.title, placeLine)}>
-          {row.task.title}
-        </Text>
-        <Text style={[styles.placeLine, { color: palette.mallAccent }]} numberOfLines={1}>
-          {placeLine}
-        </Text>
+        <Pressable
+          disabled={!opensList}
+          style={opensList && styles.opensList}
+          onPress={() => onOpenList?.(row.task)}
+          accessible={opensList}
+          accessibilityRole={opensList ? 'button' : undefined}
+          accessibilityLabel={opensList ? `${COPY.mallNearbyCard.rowA11y(row.task.title, placeLine)}${things ? `, ${things}` : ''}` : undefined}>
+          <Text
+            style={[styles.taskTitle, { color: palette.text }]}
+            numberOfLines={2}
+            accessibilityLabel={COPY.mallNearbyCard.rowA11y(row.task.title, placeLine)}>
+            {row.task.title}
+          </Text>
+          {things ? (
+            <Text style={[styles.placeLine, styles.things, { color: palette.mallText }]} numberOfLines={1}>{things}</Text>
+          ) : null}
+          <Text style={[styles.placeLine, { color: palette.mallAccent }]} numberOfLines={1}>
+            {placeLine}
+          </Text>
+        </Pressable>
         {row.candidates.length > 1 && (
           <Pressable
             style={({ pressed }) => [
@@ -120,7 +139,7 @@ function MallRowView({ row, isLast, selectedKey, onSelect }: {
   );
 }
 
-export default function MallNearbyCard({ centreName, rows, onHasContent }: MallNearbyCardProps) {
+export default function MallNearbyCard({ centreName, rows, onHasContent, onOpenList }: MallNearbyCardProps) {
   const { palette } = useTheme();
   const { width: windowWidth } = useWindowDimensions();
   const hasContent = rows.length > 0;
@@ -216,7 +235,7 @@ export default function MallNearbyCard({ centreName, rows, onHasContent }: MallN
                   {page.map((row, i) => (
                     <MallRowView
                       key={row.task.id} row={row} isLast={i === page.length - 1}
-                      selectedKey={selections[row.task.id]} onSelect={onSelect}
+                      selectedKey={selections[row.task.id]} onSelect={onSelect} onOpenList={onOpenList}
                     />
                   ))}
                 </View>
@@ -245,7 +264,7 @@ export default function MallNearbyCard({ centreName, rows, onHasContent }: MallN
         rows.map((row, i) => (
           <MallRowView
             key={row.task.id} row={row} isLast={i === rows.length - 1}
-            selectedKey={selections[row.task.id]} onSelect={onSelect}
+            selectedKey={selections[row.task.id]} onSelect={onSelect} onOpenList={onOpenList}
           />
         ))
       )}
@@ -305,6 +324,8 @@ const styles = StyleSheet.create({
     fontWeight: '500',
     fontFamily: 'Geist-Medium',
   },
+  opensList: { minHeight: 44, justifyContent: 'center' },
+  things: { fontVariant: ['tabular-nums'] },
   placeLine: {
     fontSize:    12,
     fontFamily:  'Geist-Regular',

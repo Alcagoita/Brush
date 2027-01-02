@@ -299,3 +299,11 @@ describe('MallNearbyCard pages of three (KAN-522)', () => {
     expect(screen.getByTestId('mall-page-dots').props.accessibilityValue.text).toBe('Page 2 of 2');
   });
 });
+
+it('shows the things under the title and opens the list (KAN-706)', () => {
+  const onOpenList = jest.fn();
+  const listed = { ...ROWS[0].task, list: { a: { text: 'Milk', at: 1 } } };
+  render(<MallNearbyCard centreName="Alma Shopping" rows={[{ ...ROWS[0], task: listed }]} onOpenList={onOpenList} />);
+  fireEvent.press(screen.getByText('Milk'));
+  expect(onOpenList).toHaveBeenCalledWith(listed);
+});

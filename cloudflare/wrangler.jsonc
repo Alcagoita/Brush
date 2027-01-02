@@ -27,7 +27,9 @@
     "APP_CHECK": "log",
     // KAN-609: "on" lets a new town bring in its whole country or state.
     // Turn it on only on the owner's word.
-    "AREA_IMPORT": "off"
+    "AREA_IMPORT": "off",
+    // KAN-679: address and destination search. Empty it to switch search off.
+    "SEARCH_PROVIDER": "locationiq"
   },
   // Per-uid rate limits, carrying over the exact budgets the retired Firebase
   // proxy enforced in Firestore: 30/min on the read paths, 5/min on coverage
@@ -119,6 +121,10 @@
       {
         "name": "PHONE_GUARD",
         "class_name": "PhoneGuard"
+      },
+      {
+        "name": "PLACE_SEARCH",
+        "class_name": "PlaceSearch"
       }
     ]
   },
@@ -138,6 +144,10 @@
     {
       "tag": "v4",
       "new_sqlite_classes": ["PhoneGuard"]
+    },
+    {
+      "tag": "v5",
+      "new_sqlite_classes": ["PlaceSearch"]
     }
   ],
   // KAN-681. The Dev Worker: `npm run deploy:dev`. Same code and the same places
@@ -150,9 +160,13 @@
       // Both are inherited from PROD unless emptied: the 5-minute job, and the
       // Durable Objects only town builds and Google places need.
       "triggers": { "crons": [] },
-      "migrations": [],
+      "durable_objects": {
+        "bindings": [{ "name": "PLACE_SEARCH", "class_name": "PlaceSearch" }]
+      },
+      "migrations": [{ "tag": "dev-search-v1", "new_sqlite_classes": ["PlaceSearch"] }],
       "vars": {
         "FIREBASE_PROJECT_ID": "brush-away-dev",
+        "SEARCH_PROVIDER": "locationiq",
         // The guard on the shared database. Never remove it, never set it on PROD.
         "LOOKUP_ONLY": "on"
       },

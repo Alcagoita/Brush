@@ -35,6 +35,8 @@ jest.mock('../src/navigation/AppNavigator', () => {
 jest.mock('../src/navigation/navigationRef', () => ({
   navigationRef: { current: null },
   navigateTo:    jest.fn(),
+  navigateWhenReady: jest.fn(),
+  openWaitingScreen: jest.fn(),
 }));
 
 jest.mock('@react-native-firebase/messaging', () => ({

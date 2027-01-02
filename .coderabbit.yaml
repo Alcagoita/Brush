@@ -82,7 +82,8 @@ reviews:
         The POI API's answer is final. The app shows and matches the name, brand
         and types it is served; it never renames, normalises, aliases or derives
         a name or brand from a served place. Alias and rebrand logic belongs in
-        the Worker or at import (cloudflare/src/brandRebrands.json). The only
+        the Worker or at import (cloudflare/src/brandRebrands.json, keyed by
+        country: a rename applies only in the country that made it). The only
         exception is the Overpass fallback in src/services/osmPlaces.ts.
         Matching what the user types against spelling variants is allowed.
         A task never stores a place id; places match by type, then brand.
@@ -174,8 +175,11 @@ reviews:
         Brush's POI registry (Cloudflare Worker, D1, R2, Python extraction):
         - The served set is exactly overture_poi + curated_poi + multibanco_poi.
           Overture is the base; every other served place is a curated_poi row with
-          its source and licence recorded. No new rows keyed on an OSM or
-          Foursquare id; osm_poi and legacy_poi receive nothing.
+          its source and licence recorded. A place imported from OpenStreetMap or
+          Foursquare has the poi_id osm:<type>/<id> or fsq:<id>, with its original
+          id recorded too: the importers find it by that poi_id, so do not ask for
+          another one.
+          osm_poi and legacy_poi receive nothing.
         - Google Places has two permitted uses, and no Google place, name or
           coordinate enters the registry. (1) src/townPlaces.ts, the Worker's only runtime call: the
           first answer in a town whose coverage is not mapped, for signed-in

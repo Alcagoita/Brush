@@ -1,3 +1,4 @@
+import { parseSearch, PlaceSearch, readSearchBody } from './placeSearch';
 import { reportFailure, routeName } from './failureAlert';
 import { areaCellPrefixes, encodeGeohash, geohashPrefixBounds, haversineMeters, neighborPrefixes, precisionForRadius, requiredGridCells, MAX_AREA_CELLS, MAX_GRID_CELLS_PER_AXIS, MAX_RADIUS_METERS } from './geohash';
 import { DurableObject } from 'cloudflare:workers';
@@ -55,6 +56,7 @@ import COUNTRY_LANGUAGES from './countryLanguages.json';
 import { isTooOld } from '../../src/utils/appVersion';
 import minimumVersions from '../../src/constants/minimumVersions.json';
 import brandDictionary from '../../src/constants/brandDictionary.json';
+import brandRebrands from './brandRebrands.json';
 import financialServiceKindDictionary from '../../src/constants/financialServiceKindDictionary.json';
 import restaurantFoodDictionary from '../../src/constants/restaurantFoodDictionary.json';
 import storeSubtypeDictionary from '../../src/constants/storeSubtypeDictionary.json';
@@ -62,9 +64,12 @@ import storeSubtypeDictionary from '../../src/constants/storeSubtypeDictionary.j
 // Re-exported (not just imported) — the Workers runtime resolves the
 // `durable_objects` binding's `class_name` against this module's exports,
 // per wrangler.jsonc. See extractionContainer.ts for what it actually runs.
-export { ContainerProxy, ExtractionContainer, PhoneGuard, TownPlaces };
+export { PlaceSearch, ContainerProxy, ExtractionContainer, PhoneGuard, TownPlaces };
 
 export interface Env {
+  PLACE_SEARCH?: DurableObjectNamespace<PlaceSearch>;
+  SEARCH_PROVIDER?: string;
+  LOCATIONIQ_API_KEY?: string;
   /** KAN-609: 'on' lets a town's build start its country or state import. Off otherwise. */
   AREA_IMPORT?: string;
   // One shared D1 database for everything — 10GB is D1's hard per-database
@@ -693,7 +698,7 @@ const LOOKUP_ONLY_HEADER = 'X-Brush-Lookup-Only';
  * KAN-681 — the only routes the Dev Worker answers. A new route outside these
  * is refused there until it is added, so an import can never slip through.
  */
-const LOOKUP_ROUTES = /^\/(?:poi\/[^/]+|venues(?:\/[^/]+\/units)?|malls\/known|coverage(?:\/request)?|export\/[^/]+)$/;
+const LOOKUP_ROUTES = /^\/(?:search|poi\/[^/]+|venues(?:\/[^/]+\/units)?|malls\/known|coverage(?:\/request)?|export\/[^/]+)$/;
 
 /**
  * Two accepted credentials, in priority order:
@@ -849,7 +854,7 @@ const CANONICAL_BRANDS = new Map(
 );
 
 /** Resolve a community submission name to the same canonical value the importer writes. */
-function inferCanonicalBrand(poiType: string, name: string): string | null {
+function inferCanonicalBrand(poiType: string, name: string, countryCode: string | null): string | null {
   const normalizedName = normalizePoiName(name);
   if (!normalizedName) return null;
   const haystack = ` ${normalizedName} `;
@@ -858,6 +863,11 @@ function inferCanonicalBrand(poiType: string, name: string): string | null {
       const normalizedCandidate = normalizePoiName(candidate);
       if (normalizedCandidate && haystack.includes(` ${normalizedCandidate} `)) return brand.name;
     }
+  }
+  // A retired name counts only in the country that renamed it (KAN-553).
+  const rebrands = (brandRebrands as unknown as Record<string, Record<string, Record<string, string>> | undefined>)[countryCode ?? ''];
+  for (const [retired, successor] of Object.entries(rebrands?.[poiType] ?? {})) {
+    if (haystack.includes(` ${normalizePoiName(retired)} `)) return successor;
   }
   return null;
 }
@@ -2848,7 +2858,10 @@ const worker = {
 
       const poiId = `community:${crypto.randomUUID()}`;
       const attributes = storedManualPoiAttributes(submission.attributes_json);
-      const brand = inferCanonicalBrand(submission.poi_type, submission.name);
+      const area = await env.REGISTRY_DB.prepare(
+        'SELECT area.country_code FROM area_cell JOIN area ON area.area_id = area_cell.area_id WHERE area_cell.cell = ?',
+      ).bind(encodeGeohash(submission.lat, submission.lng, 6)).first<{ country_code: string }>();
+      const brand = inferCanonicalBrand(submission.poi_type, submission.name, area?.country_code ?? null);
       const statements = [
         env.REGISTRY_DB.prepare(
           `INSERT INTO curated_poi
@@ -4330,6 +4343,24 @@ const worker = {
     const minimum = (minimumVersions.places as Record<string, string | undefined>)[route];
     if (caller.uid && isTooOld(request.headers.get(APP_VERSION_HEADER), minimum)) {
       return json({ error: 'update needed' }, 426);
+    }
+
+    if (url.pathname === '/search' && request.method === 'POST') {
+      if (!caller.uid) return json({ error: 'unauthorized' }, 401);
+      const limited = await enforceUserRateLimit(caller, env.POI_RATE_LIMITER, 'search');
+      if (limited) return limited;
+      if (!env.PLACE_SEARCH || env.SEARCH_PROVIDER !== 'locationiq' || !env.LOCATIONIQ_API_KEY) {
+        return json({ error: 'unavailable' }, 503);
+      }
+      const body = await readSearchBody(request);
+      if (body instanceof Response) return body;
+      const query = parseSearch(body);
+      if (!query) return json({ error: 'invalid search' }, 400);
+      try {
+        return await env.PLACE_SEARCH.getByName('locationiq').search(query);
+      } catch {
+        return json({ error: 'unavailable' }, 503);
+      }
     }
 
     // Settings-only lookup: the country's own native languages, which decide

@@ -7,7 +7,7 @@
 
 import { Linking, Platform } from 'react-native';
 import type { Feature, Polygon } from 'geojson';
-import { cloudflareCoverageProxy, cloudflarePoiAllProxy, cloudflareRequestCoverageProxy, type CloudflareNearbyRequest, type RequestCoverageResponse } from './cloudflarePoiFunctions';
+import { cloudflarePlaceSearch, cloudflareCoverageProxy, cloudflarePoiAllProxy, cloudflareRequestCoverageProxy, type CloudflareNearbyRequest, type RequestCoverageResponse } from './cloudflarePoiFunctions';
 import { forgetTown, keepTown, loadTown, townPlacesAround } from './firstPlaces';
 import { stopWatchingTown, watchTown } from './townReady';
 import { getDistanceMeters } from './geoDistance';
@@ -213,9 +213,7 @@ export async function reverseGeocode(lat: number, lng: number): Promise<string |
   }
 
   // 3) Rate limit — never two reverse-geocode requests within 1 s. Skips
-  // rather than waits: this is a background label refresh, not a user action
-  // waiting on a result — see the autocomplete search below for the
-  // user-facing counterpart, which waits instead.
+  // a background label refresh while the last request is still recent.
   const now = Date.now();
   if (now - lastReverseGeocodeRequestAt < NOMINATIM_MIN_INTERVAL_MS) { return null; }
   lastReverseGeocodeRequestAt = now;
@@ -976,7 +974,7 @@ export function placeTypeLabel(type: string): string {
 
 /** A single autocomplete suggestion returned by an autocomplete search. */
 export interface PlaceAutocompleteSuggestion {
-  /** OSM Nominatim place id, prefixed so it cannot be mistaken for another source. */
+  /** Search provider place id, prefixed so it cannot be mistaken for another source. */
   placeId: string;
   /** Display name of the place (e.g. "Nike Store", "Faro"). */
   name: string;
@@ -986,156 +984,12 @@ export interface PlaceAutocompleteSuggestion {
   lng?: number;
 }
 
-// ─── Nominatim search — destination / address autocomplete (KAN-320) ─────────
-//
-// Google Places' free establishment autocomplete has no OSM equivalent, but
-// city and free-form address geocoding do — Nominatim's /search endpoint,
-// same service already used for reverse geocoding above. Unlike Google
-// Places, Nominatim returns lat/lon directly in the search response, so
-// these two search functions need no follow-up getPlaceDetails call.
-
-const NOMINATIM_SEARCH_URL = 'https://nominatim.openstreetmap.org/search';
-
-/**
- * `addresstype` values that mean "this result IS a settlement" — city/town/
- * village/etc, as opposed to a street, POI, or a bigger administrative region
- * (county/state/country) that also comes back tagged `category: "boundary"`.
- * Verified against live Nominatim responses (KAN-320 review) — `category`
- * alone can't distinguish these: Lisboa, Faro, and "Beja" (a county) all come
- * back as `category: "boundary", type: "administrative"`; `addresstype` is
- * the field that actually says "city" vs "county" vs "state".
- */
-const NOMINATIM_SETTLEMENT_ADDRESS_TYPES = new Set([
-  'city', 'town', 'village', 'hamlet', 'municipality',
-]);
-
-interface NominatimSearchResult {
-  place_id: number;
-  display_name: string;
-  lat: string;
-  lon: string;
-  addresstype?: string;
-  name?: string;
+export function searchDestinationAutocomplete(query: string, lat?: number, lng?: number) {
+  return cloudflarePlaceSearch(query, 'destination', lat, lng);
 }
 
-// Own clock, independent of reverseGeocode's (KAN-320 review) — see the
-// NOMINATIM_MIN_INTERVAL_MS comment above for why these must not share one.
-let lastAutocompleteRequestAt = 0;
-
-/**
- * Blocks until it's safe to fire the next autocomplete request. Unlike
- * reverseGeocode's skip-and-return-null (fine for a background "Outside"
- * label refresh), a user-initiated search must not be silently dropped —
- * that read as "search is broken, no results ever come back" (KAN-320
- * review). Re-checks after each wait in case a concurrent search call
- * claimed the slot first.
- */
-async function waitForAutocompleteSlot(): Promise<void> {
-  for (;;) {
-    const wait = NOMINATIM_MIN_INTERVAL_MS - (Date.now() - lastAutocompleteRequestAt);
-    if (wait <= 0) { return; }
-    await new Promise(resolve => setTimeout(resolve, wait));
-  }
-}
-
-async function fetchNominatimAutocomplete(
-  query: string,
-  citiesOnly: boolean,
-  lat?: number,
-  lng?: number,
-): Promise<PlaceAutocompleteSuggestion[]> {
-  if (!query.trim()) { return []; }
-
-  await waitForAutocompleteSlot();
-  lastAutocompleteRequestAt = Date.now();
-
-  const params = new URLSearchParams({
-    q: query,
-    format: 'jsonv2',
-    addressdetails: '1',
-    limit: '8',
-  });
-  // Soft bias (not a hard restriction) toward the caller's current region,
-  // same intent as a local destination search.
-  if (lat != null && lng != null) {
-    const delta = 0.5; // ~55 km at the equator — plenty for a soft bias box
-    params.set('viewbox', `${lng - delta},${lat + delta},${lng + delta},${lat - delta}`);
-    params.set('bounded', '0');
-  }
-
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), NOMINATIM_TIMEOUT_MS);
-  try {
-    const res = await fetch(`${NOMINATIM_SEARCH_URL}?${params.toString()}`, {
-      method: 'GET',
-      headers: { 'User-Agent': NOMINATIM_USER_AGENT },
-      signal: controller.signal,
-    });
-    if (!res.ok) { tellCrashlytics('[maps] Nominatim refused', { status: res.status }); return []; }
-
-    const raw = (await res.json()) as NominatimSearchResult[];
-    const filtered = citiesOnly
-      ? raw.filter(r => !!r.addresstype && NOMINATIM_SETTLEMENT_ADDRESS_TYPES.has(r.addresstype))
-      : raw;
-
-    return filtered.slice(0, 5).map((r) => {
-      const parts = r.display_name.split(', ');
-      return {
-        placeId: `osm:${r.place_id}`,
-        name:    r.name || parts[0],
-        address: parts.slice(1).join(', '),
-        lat:     parseFloat(r.lat),
-        lng:     parseFloat(r.lon),
-      };
-    });
-  } catch (err) {
-    reportHandledError('[maps] address search failed', err);
-    return [];
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
- * Search for cities/towns/regions matching the user-typed `query` string
- * (KAN-234 Trip Planner destination search) — excludes individual businesses/
- * landmarks/street addresses, unlike searchAddressAutocomplete.
- *
- * `lat`/`lng`, when available, bias ambiguous queries (e.g. "Faro" — several
- * exist worldwide) toward the caller's current region — a soft bias, it
- * doesn't exclude far-away matches, just ranks nearby ones higher.
- *
- * Uses OSM Nominatim (KAN-320) — replaces the former Google Places `(cities)`
- * search. Results carry lat/lng directly, no getPlaceDetails follow-up needed.
- */
-export async function searchDestinationAutocomplete(
-  query: string,
-  lat?: number,
-  lng?: number,
-): Promise<PlaceAutocompleteSuggestion[]> {
-  return fetchNominatimAutocomplete(query, true, lat, lng);
-}
-
-/**
- * Free-form address search for the Settings "Home" flow (KAN-247) — no
- * settlement-only restriction, so a specific street address/premise resolves
- * just as well as a named place. Same 5-result cap and best-effort (never
- * throws) contract as the rest of this file's search functions.
- *
- * Uses OSM Nominatim (KAN-320) — replaces the former Google Places free-form
- * search. Results carry lat/lng directly, no getPlaceDetails follow-up needed.
- */
-export async function searchAddressAutocomplete(
-  query: string,
-  lat?: number,
-  lng?: number,
-): Promise<PlaceAutocompleteSuggestion[]> {
-  return fetchNominatimAutocomplete(query, false, lat, lng);
-}
-
-/** Test-only: clears the autocomplete rate-limit clock. */
-export function __resetNominatimAutocompleteForTests(): void {
-  lastAutocompleteRequestAt = 0;
+export function searchAddressAutocomplete(query: string) {
+  return cloudflarePlaceSearch(query, 'address');
 }
 
 // ─── Trip radius map preview (KAN-321) ────────────────────────────────────────

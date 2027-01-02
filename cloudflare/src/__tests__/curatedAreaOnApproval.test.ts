@@ -27,16 +27,16 @@ async function assertion() {
 const CTX = { waitUntil() {}, passThroughOnException() {} } as unknown as ExecutionContext;
 const BELEM = { lat: 38.6979, lng: -9.2062 };
 
-async function approve(lat: number, lng: number, withCell: boolean) {
+async function approve(lat: number, lng: number, withCell: boolean, name = 'Padaria Nova', poiType = 'bakery', country = 'PT') {
   const db = schemaDb();
   if (withCell) {
-    db.prepare("INSERT INTO area (area_id, name, level, lat, lng, country_code, source_release) VALUES ('belem', 'Belém', 'locality', 38.7, -9.21, 'PT', 'r')").run();
+    db.prepare("INSERT INTO area (area_id, name, level, lat, lng, country_code, source_release) VALUES ('belem', 'Belém', 'locality', 38.7, -9.21, ?, 'r')").run(country);
     db.prepare('INSERT INTO area_cell (cell, area_id) VALUES (?, ?)').run(encodeGeohash(BELEM.lat, BELEM.lng, 6), 'belem');
   }
   db.prepare(
     `INSERT INTO manual_poi_submission (submission_id, idempotency_key, name, dedupe_name, lat, lng, poi_type, attributes_json, ip_hash, status, submitted_at)
-     VALUES ('s1', 'k1', 'Padaria Nova', 'padaria nova', ?, ?, 'bakery', '[]', 'h', 'pending', '2026-12-05T00:00:00.000Z')`,
-  ).run(lat, lng);
+     VALUES ('s1', 'k1', ?, ?, ?, ?, ?, '[]', 'h', 'pending', '2026-12-05T00:00:00.000Z')`,
+  ).run(name, name.toLowerCase(), lat, lng, poiType);
   const jwk = await crypto.subtle.exportKey('jwk', keys.publicKey);
   vi.stubGlobal('fetch', vi.fn().mockImplementation(() => Promise.resolve(
     new Response(JSON.stringify({ keys: [{ ...jwk, kid: 'k', kty: 'RSA', alg: 'RS256' }] })),
@@ -50,7 +50,7 @@ async function approve(lat: number, lng: number, withCell: boolean) {
     headers: { 'Content-Type': 'application/json', 'Cf-Access-Jwt-Assertion': await assertion() },
     body: JSON.stringify({ action: 'approve' }),
   }), env, CTX);
-  const row = db.prepare("SELECT area_id FROM curated_poi WHERE source = 'community'").get() as { area_id: string | null } | undefined;
+  const row = db.prepare("SELECT area_id, brand FROM curated_poi WHERE source = 'community'").get() as { area_id: string | null; brand: string | null } | undefined;
   return { status: response.status, row };
 }
 
@@ -68,5 +68,19 @@ describe('KAN-568 area on an approved community place', () => {
     expect(status).toBe(200);
     expect(row).toBeDefined();
     expect(row?.area_id).toBeNull();
+  });
+});
+
+describe('KAN-553 a retired name on an approved community place', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('takes the brand it trades as now, in Portugal', async () => {
+    const { row } = await approve(BELEM.lat, BELEM.lng, true, 'BES Belém', 'bank');
+    expect(row?.brand).toBe('Novo Banco');
+  });
+
+  it('takes no brand from that name in another country, or with no known area', async () => {
+    expect((await approve(BELEM.lat, BELEM.lng, true, 'BES Belém', 'bank', 'ES')).row?.brand).toBeNull();
+    expect((await approve(BELEM.lat, BELEM.lng, false, 'BES Belém', 'bank')).row?.brand).toBeNull();
   });
 });

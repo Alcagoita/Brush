@@ -21,7 +21,7 @@ def _row(name, category, **overrides):
     row = {
         'overture_id': 'gers-1', 'name': name, 'lat': 38.79, 'lng': -9.17,
         'address': None, 'category': category, 'confidence': 0.9,
-        'source_datasets': 'Overture|meta',
+        'source_datasets': 'Overture|meta', 'country_code': 'PT',
     }
     row.update(overrides)
     return row
@@ -395,7 +395,7 @@ class RetiredBrandTest(unittest.TestCase):
 
     def test_jumbo_is_auchan_and_aki_is_leroy_merlin(self):
         from classify_and_load import find_brand, load_brand_dictionary
-        brands = load_brand_dictionary()
+        brands = load_brand_dictionary('PT')
         self.assertEqual(find_brand('Jumbo Sintra', ['supermarket'], brands), 'Auchan')
         self.assertEqual(find_brand('Jumbo Vila Real', ['gas'], brands), 'Auchan')
         self.assertEqual(find_brand('Aki, Cascais', ['store'], brands), 'Leroy Merlin')
@@ -409,10 +409,29 @@ class RetiredBrandTest(unittest.TestCase):
         app = json.load(open(os.path.join(c.REPO_ROOT, 'src', 'constants', 'brandDictionary.json')))
         auchan = next(b for b in app['supermarket'] if b['name'] == 'Auchan')
         self.assertNotIn('Jumbo', auchan['aliases'])
-        merged = c.apply_rebrands(app, {'supermarket': {'Minipreço': 'Auchan'}})
-        self.assertNotIn('Minipreço', [b['name'] for b in merged['supermarket']])
-        self.assertIn('Minipreco', next(b for b in merged['supermarket'] if b['name'] == 'Auchan')['aliases'])
-        self.assertIn('Minipreço', [b['name'] for b in app['supermarket']])  # the app's copy is untouched
+        merged = c.with_rebrands(app, 'PT')
+        self.assertIn('Minipreço', next(b for b in merged['supermarket'] if b['name'] == 'Auchan')['aliases'])
+        self.assertNotIn('Minipreço', auchan['aliases'])  # the app's copy is untouched
+
+    def test_a_rename_is_local(self):
+        """KAN-553: Jumbo is still Jumbo in the Netherlands."""
+        from classify_and_load import find_brand, load_brand_dictionary
+        for country in (None, 'NL', 'ES'):
+            brands = load_brand_dictionary(country)
+            self.assertIsNone(find_brand('Jumbo Utrecht', ['supermarket'], brands))
+            self.assertIsNone(find_brand('MediaMarkt Sevilla', ['store'], brands))
+            self.assertIsNone(find_brand('Barclays', ['bank'], brands))
+        portugal = load_brand_dictionary('PT')
+        for name, poi_type, brand in (('Cepsa Alverca', 'gas', 'Moeve'), ('BES Sintra', 'bank', 'Novo Banco'),
+                                      ('TMN', 'store', 'MEO'), ('Feira Nova', 'supermarket', 'Pingo Doce')):
+            self.assertEqual(find_brand(name, [poi_type], portugal), brand)
+
+    def test_a_row_is_branded_by_its_own_country(self):
+        import promote_overture_candidates as promote
+        for country, brand in (('PT', "'Moeve'"), ('NL', 'NULL')):
+            values = promote.poi_values(_row('Cepsa Faro', 'gas_station', country_code=country), 'gas',
+                                        promote.load_brand_dictionary(), '2026-12-29')
+            self.assertIn(f"'gas',{brand},", values)
 
 
 class BrandTypeSetTest(DecideBase):
@@ -662,6 +681,34 @@ class BackfillTest(unittest.TestCase):
         finally:
             analyse._type_relation_pairs = original_pairs
         self.assertNotIn('DELETE FROM overture_poi_type', sql)
+
+
+class ChainPlaceNameTest(DecideBase):
+    """KAN-553: a Wash.ME laundry is named just that, on rows no correction
+    has ever seen."""
+
+    def value(self, name, poi_type='laundry', country='ES'):
+        row = _row(name, 'laundry_services', overture_id='gers-new', country_code=country,
+                   name_local=name, names_json='{"es": "x"}')
+        return self.promote.poi_values(row, poi_type, self.brands, '2026-12-29')
+
+    def test_the_host_site_is_taken_off_a_new_branch(self):
+        value = self.value('Wash.ME - Lidl')
+        self.assertIn("('gers-new','Wash.ME',NULL,NULL,NULL,'ES','wash me',", value)
+        self.assertIn(",'laundry','Wash.ME',", value)
+
+    def test_the_bare_spelling_takes_the_chain_name(self):
+        self.assertIn("('gers-new','Wash.ME',", self.value('Wash Me'))
+
+    def test_another_laundry_that_says_wash_me_keeps_its_name(self):
+        self.assertIn("('gers-new','Wash Me Laundrette',", self.value('Wash Me Laundrette'))
+
+    def test_in_portugal_every_spelling_is_the_chain(self):
+        for name in ('Lavandaria Wash Me Almada', 'Lavandaria Wash ME', 'WashMe - Lidl', 'Wash-Me Prio'):
+            self.assertIn("('gers-new','Wash.ME',", self.value(name, country='PT'), name)
+
+    def test_only_laundries_are_renamed(self):
+        self.assertIn("('gers-new','Wash.me Detailing',", self.value('Wash.me Detailing', 'car_wash'))
 
 
 if __name__ == '__main__':

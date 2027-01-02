@@ -26,7 +26,7 @@ jest.mock('../../src/services/crashlytics', () => ({ logBreadcrumb: jest.fn() })
 
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 
-import { logScreen, navigateTo } from '../../src/navigation/navigationRef';
+import { logScreen, navigateTo, navigateWhenReady, openWaitingScreen } from '../../src/navigation/navigationRef';
 import { logBreadcrumb } from '../../src/services/crashlytics';
 
 // ─── Tests ────────────────────────────────────────────────────────────────────
@@ -71,4 +71,16 @@ describe('logScreen', () => {
     open({ name: 'ShareReceive', params: { sharedText: 'something else' } });
     expect((logBreadcrumb as jest.Mock).mock.calls).toEqual([['Screen: Today'], ['Screen: ShareReceive']]);
   });
+});
+
+it('navigateWhenReady keeps a tap from before the navigator was up, and opens it once (KAN-706)', () => {
+  jest.clearAllMocks();
+  mockIsReady.mockReturnValue(false);
+  navigateWhenReady('TaskList', { taskId: 't' });
+  expect(mockNavigate).not.toHaveBeenCalled();
+  mockIsReady.mockReturnValue(true);
+  openWaitingScreen();
+  openWaitingScreen();
+  expect(mockNavigate).toHaveBeenCalledTimes(1);
+  expect(mockNavigate).toHaveBeenCalledWith('TaskList', { taskId: 't' });
 });

@@ -9,6 +9,7 @@
 import * as admin from 'firebase-admin';
 import { FieldValue } from 'firebase-admin/firestore';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
+import { insideSentence } from '../../src/utils/insideSentence';
 
 type Firestore = admin.firestore.Firestore;
 type Lang = 'en' | 'pt-PT';
@@ -44,6 +45,15 @@ export const NOTICE_WORDS: Record<Lang, Record<NoticeKind, Words>> = {
     friend_task_brushed:    (name, task) => ({ title: `@${name} já deu a pincelada`, body: `${task} já saiu da tua lista.` }),
     friend_task_taken_back: (name, task) => ({ title: `@${name} retirou uma tarefa`, body: `${task} já saiu da tua lista.` }),
   },
+};
+
+/**
+ * KAN-711: a pharmacy task a friend sends. Its title and things would show on a
+ * locked phone (owner, 2026-12-31), so neither is in the notice.
+ */
+export const PHARMACY_SENT_WORDS: Record<Lang, (name: string, hasList: boolean) => { title: string; body: string }> = {
+  en: (name, hasList) => ({ title: `@${name} shared a Pharmacy task with you`, body: hasList ? 'It has a list.' : '' }),
+  'pt-PT': (name, hasList) => ({ title: `@${name} partilhou contigo uma tarefa de Farmácia`, body: hasList ? 'Tem uma lista.' : '' }),
 };
 
 export type ChallengeNoticeKind =
@@ -102,6 +112,32 @@ export const CHALLENGE_WORDS: Record<Lang, Record<ChallengeNoticeKind, Challenge
   },
 };
 
+const COUNTS: Record<Lang, string[]> = {
+  en: ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'],
+  'pt-PT': ['uma', 'duas', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove'],
+};
+
+/** KAN-711: "Butter, bread and two more", first word as written on a line of its own. */
+export const LIST_ADDED_WORDS: Record<Lang, { title: (name: string) => string; body: (things: string[]) => string }> = {
+  en: {
+    title: name => `@${name} added to your shared list`,
+    body:  things => sayThings(things, 'and', n => `${COUNTS.en[n - 1] ?? n} more`),
+  },
+  'pt-PT': {
+    title: name => `@${name} acrescentou algo à vossa lista`,
+    body:  things => sayThings(things, 'e', n => `mais ${COUNTS['pt-PT'][n - 1] ?? n} ${n === 1 ? 'coisa' : 'coisas'}`),
+  },
+};
+
+function sayThings([first, second, ...more]: string[], and: string, others: (n: number) => string): string {
+  if (!first) { return ''; }
+  const start = first[0].toUpperCase() + first.slice(1);
+  if (!second) { return start; }
+  return more.length > 0
+    ? `${start}, ${insideSentence(second)} ${and} ${others(more.length)}`
+    : `${start} ${and} ${insideSentence(second)}`;
+}
+
 /** The screen a tap opens. The app keeps its own list of allowed ones. */
 const SCREEN: Record<NoticeKind, string> = {
   friend_invite:          'SharedTaskInbox',
@@ -134,7 +170,7 @@ async function languageOf(db: Firestore, uid: string): Promise<Lang> {
  * Reads what a notice needs and returns the write for it, so a transaction can
  * call this before its first write. With "From people" switched off the notice
  * is silent: nothing is shown or pushed, and the phone still learns, next time
- * it is open, that its lists changed.
+ * it is open, that its lists changed. With `taskId` it reads only that task (KAN-711).
  */
 export function prepareNotice(
   db: Firestore,
@@ -143,8 +179,29 @@ export function prepareNotice(
   id: string,
   name: string,
   task = '',
+  taskId?: string,
 ): Promise<(tx: admin.firestore.Transaction) => void> {
-  return prepare(db, to, id, lang => NOTICE_WORDS[lang][kind](name, task), { type: kind, screen: SCREEN[kind] });
+  return prepare(db, to, id, lang => NOTICE_WORDS[lang][kind](name, task), { type: kind, screen: SCREEN[kind], ...(taskId ? { taskId } : {}) });
+}
+
+/** A pharmacy task sent to a friend: says only that, and whether it has a list. */
+export function preparePharmacySent(
+  db: Firestore, to: string, id: string, name: string, hasList: boolean,
+): Promise<(tx: admin.firestore.Transaction) => void> {
+  return prepare(db, to, id, lang => PHARMACY_SENT_WORDS[lang](name, hasList), { type: 'friend_task', screen: SCREEN.friend_task });
+}
+
+/** Things added to a shared list (KAN-711). A tap opens the list. */
+export function prepareListAdded(
+  db: Firestore,
+  to: string,
+  { id, taskId, name, things, title }: { id: string; taskId: string; name: string; things: string[]; title: string },
+): Promise<(tx: admin.firestore.Transaction) => void> {
+  const say = (lang: Lang) => {
+    const { title: head, body } = LIST_ADDED_WORDS[lang];
+    return { title: head(name), body: [body(things), title].filter(Boolean).join(' · ') };
+  };
+  return prepare(db, to, id, say, { type: 'friend_list_added', screen: 'TaskList', taskId });
 }
 
 /** The same for a challenge. `names` are the usernames it speaks of. */
@@ -207,6 +264,18 @@ export function tellQuietly(tx: admin.firestore.Transaction, db: Firestore, to: 
   tx.set(ref, {
     type: 'friend_lists', title: '', body: '', silent: true,
     data: shown ? { type: 'friend_lists', undoes: shown } : { type: 'friend_lists' },
+    createdAt: FieldValue.serverTimestamp(),
+  });
+}
+
+/**
+ * KAN-711: one shared task changed. The phone reads that one again and nothing
+ * else. Many changes while the phone is away leave one notice.
+ */
+export function tellTaskChanged(tx: admin.firestore.Transaction, db: Firestore, to: string, taskId: string): void {
+  tx.set(noticeRef(db, to, `changed_${taskId}`), {
+    type: 'friend_lists', title: '', body: '', silent: true,
+    data: { type: 'friend_lists', taskId },
     createdAt: FieldValue.serverTimestamp(),
   });
 }

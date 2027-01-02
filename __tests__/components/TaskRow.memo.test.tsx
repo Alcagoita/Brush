@@ -34,7 +34,7 @@ jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock
 // Render counter — one call per TaskRow render (task has a poi).
 jest.mock('../../src/components/PoiChip', () => jest.fn(() => null));
 
-jest.mock('../../src/components/BrushStroke', () => ({
+jest.mock('../../src/components/TitleBristles', () => ({
   __esModule: true,
   default: () => null,
 }));

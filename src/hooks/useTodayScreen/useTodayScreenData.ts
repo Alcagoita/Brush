@@ -33,37 +33,37 @@ import {
 } from '../../services/firestore';
 import { getMallSnapshot } from '../../services/mallSnapshots';
 import { getRequests } from '../../services/friends';
+import { onSharedTaskRead, readPaintedTask } from '../../services/sharedTasks';
 import { onListsChanged } from '../../services/taskMutationSignal';
 import { useOwnPhotoStore } from '../../store/ownPhotoStore';
 import { setHomeLocation } from '../../services/home';
 import { updateNotifNearbyEnabled, updateProximityPoiPreferences, setActiveTrips, setMallSnapshot as setProximityMallSnapshot } from '../../services/proximity';
-import { onBrushedFromNotification } from '../../services/brushSignal';
-import { syncTasksToWatch } from '../../services/wearSync';
+import { brushing, onBrushedFromNotification, onTaskListChanged } from '../../services/brushSignal';
+import { deletedOnWatch } from '../../services/watchDelete';
+import { onWatchChange } from '../../services/wearSync';
 import type { Category, FriendRequest, MallSnapshot, Task, Trip } from '../../types';
 import { todayISO } from '../../utils/date';
 import { useAppStore } from '../../store/appStore';
-import { DEBUG_DISABLE_BACKGROUND } from './debugFlags';
 import { reportHandledError } from '../../services/crashlytics';
 
 const DATA_FETCH_TIMEOUT_MS = 5_000;
 const TASKS_LOAD_ERROR = 'Could not load tasks. Check your connection.';
 
 function withTimeout<T>(promise: Promise<T>, label: string): Promise<T> {
-  return Promise.race([
-    promise,
-    new Promise<T>((_, reject) =>
-      setTimeout(() => reject(new Error(`${label} fetch timed out`)), DATA_FETCH_TIMEOUT_MS),
-    ),
-  ]);
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} fetch timed out`)), DATA_FETCH_TIMEOUT_MS);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 /**
  * KAN-611: a server answer replaces the list, except the rows the user changed
  * while it was on its way (the answer was read before the change).
  */
-function keepLocalChanges(server: Task[], current: Task[], shown: Map<string, Task>): Task[] {
+function keepLocalChanges(server: Task[], current: Task[], shown: Map<string, Task>, unsaved: Set<string>): Task[] {
   const changed = new Map(
-    current.filter(t => shown.has(t.id) && shown.get(t.id) !== t).map(t => [t.id, t]),
+    current.filter(t => shown.has(t.id) && (shown.get(t.id) !== t || unsaved.has(t.id))).map(t => [t.id, t]),
   );
   if (changed.size === 0) { return server; }
   const inServer = new Set(server.map(t => t.id));
@@ -165,10 +165,14 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
   // call is allowed to commit state.
 
   const requestIdRef = useRef(0);
+  // Deleted since the last read began: its answer may still have them.
+  const goneRef = useRef(new Set<string>());
 
-  const loadData = useCallback(async (isRefresh: boolean = false) => {
+  const loadData = useCallback(async (isRefresh: boolean = false): Promise<boolean> => {
     const myRequestId = ++requestIdRef.current;
     const isStale = () => requestIdRef.current !== myRequestId;
+    goneRef.current.clear();
+    const isThere = (task: Task) => !goneRef.current.has(task.id);
 
     if (!uid) {
       setTasks([]);
@@ -183,7 +187,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       setProximityMallSnapshot(null);
       setHomeLocation(null);
       setIsLoading(false);
-      return;
+      return false;
     }
 
     // Fast path — use data pre-loaded by SplashScreen (initial mount only).
@@ -237,7 +241,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
           setIsLoading(false);
         }
         clearBootData();
-        return;
+        return false;
       }
     }
 
@@ -255,17 +259,20 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       let serverAnswered = false;
       // The rows as last shown: one that differs later was changed by the user.
       let shown = byId(latestTasksRef.current);
+      // Brushed on leaving a list, right as Today comes back: maybe not on the phone yet.
+      const unsaved = new Set(brushing.keys());
       const applyServerTasks = (server: Task[]) => {
         serverAnswered = true;
-        setTasks(prev => keepLocalChanges(server, prev, shown));
+        setTasks(prev => keepLocalChanges(server.filter(isThere), prev, shown, unsaved));
       };
       if (latestTasksRef.current.length === 0) {
         getSavedActiveTasks(uid, currentDayRef.current)
-          .then(async saved => {
-            if (isStale() || serverAnswered || saved.length === 0) { return; }
+          .then(async found => {
+            if (isStale() || serverAnswered || found.length === 0) { return; }
             // No saved copy is an answer.
             const prefs = await getSavedUserPreferences(uid).catch(() => null);
             if (isStale() || serverAnswered) { return; }
+            const saved = found.filter(isThere);
             // Before the tasks reach the proximity engine, so a switched-off
             // notification stays off. With no saved copy, hold both until the
             // server answers.
@@ -303,7 +310,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
         withTimeout(getMallSnapshot(uid), 'mallSnapshot'),
       ]);
 
-      if (isStale()) { return; }
+      if (isStale()) { return false; }
 
       logFetchFailure('tasks', fetchedTasksResult);
       logFetchFailure('user', userDataResult);
@@ -368,7 +375,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       const userPrefs = userPrefsResult.status === 'fulfilled'
         ? userPrefsResult.value
         : await getSavedUserPreferences(uid).catch(() => undefined); // no saved copy is an answer
-      if (isStale()) { return; }
+      if (isStale()) { return false; }
       if (userData === undefined && !settingsKnownRef.current.user) { setWifiOnlyDownloads(true); }
       if (userPrefs === undefined && !settingsKnownRef.current.prefs) {
         updateNotifNearbyEnabled(false);
@@ -395,11 +402,13 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       if (poiPrefsMapResult.status === 'fulfilled') {
         updateProximityPoiPreferences(poiPrefsMapResult.value);
       }
+      return fetchedTasksResult.status === 'fulfilled';
     } catch (err) {
       if (!isStale()) {
         reportHandledError('[useTodayScreenData] loadData failed', err);
         setError(TASKS_LOAD_ERROR);
       }
+      return false;
     } finally {
       if (!isStale()) {
         setIsLoading(false);
@@ -412,16 +421,16 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     loadData();
   }, [loadData]);
 
-  const refresh = useCallback(() => loadData(true), [loadData]);
+  const refresh = useCallback(async () => { await loadData(true); }, [loadData]);
 
   const ensureCurrentDayForLifecycle = useCallback(async () => {
-    const currentDay = todayISO();
-    if (currentDay === currentDayRef.current) { return; }
-    currentDayRef.current = currentDay;
-    setCurrentDay(currentDay);
+    const today = todayISO();
+    if (today === currentDayRef.current) { return; }
+    currentDayRef.current = today;
+    setCurrentDay(today);
     // KAN-646: yesterday's rows leave now, whether or not the read below answers.
-    latestTasksRef.current = filterActiveTasksForDate(latestTasksRef.current, currentDay);
-    setTasks(prev => filterActiveTasksForDate(prev, currentDay));
+    latestTasksRef.current = filterActiveTasksForDate(latestTasksRef.current, today);
+    setTasks(prev => filterActiveTasksForDate(prev, today));
     await loadData(true);
   }, [loadData]);
 
@@ -439,7 +448,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
       const next = new Date(now);
       next.setHours(24, 0, 1, 0);
       timer = setTimeout(() => {
-        void ensureCurrentDayForLifecycle().finally(scheduleNextMidnight);
+        ensureCurrentDayForLifecycle().finally(scheduleNextMidnight);
       }, next.getTime() - now.getTime());
     };
     scheduleNextMidnight();
@@ -453,7 +462,7 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     if (!uid) { return; }
     const subscription = AppState.addEventListener('change', nextState => {
       if (nextState === 'active') {
-        void ensureCurrentDayForLifecycle();
+        ensureCurrentDayForLifecycle();
       }
     });
     return () => subscription.remove();
@@ -464,15 +473,30 @@ export function useTodayScreenData(uid: string | undefined): TodayScreenData {
     setTasks(prev => prev.map(t => t.id === taskId ? { ...t, done: true } : t));
   }), []);
 
+  // KAN-706 — a line written or painted on the list screen.
+  useEffect(() => onTaskListChanged(patch => {
+    setTasks(prev => prev.map(t => t.id === patch.id ? { ...t, ...patch } : t));
+  }), []);
+
   // KAN-650: a friend answered, brushed or took something back while Today is open.
-  useEffect(() => onListsChanged(() => { void refresh(); }), [refresh]);
+  useEffect(() => onListsChanged(() => { refresh(); }), [refresh]);
 
-  // ── Wear OS sync (KAN-35) ──────────────────────────────────────────────────
+  // KAN-711: one shared task changed, so one row does.
+  useEffect(() => onSharedTaskRead((taskId, task) => {
+    if (task) { goneRef.current.delete(taskId); } else { goneRef.current.add(taskId); }
+    const isHere = latestTasksRef.current.some(t => t.id === taskId);
+    if (!isHere) {
+      if (task && filterActiveTasksForDate([task], currentDayRef.current).length > 0) { refresh(); }
+      return;
+    }
+    // Being brushed right now: the screen knows more than the phone's copy.
+    if (brushing.has(taskId)) { return; }
+    setTasks(prev => (task ? prev.map(t => (t.id === taskId ? task : t)) : prev.filter(t => t.id !== taskId)));
+  }), [refresh]);
 
-  useEffect(() => {
-    if (DEBUG_DISABLE_BACKGROUND) { return; }
-    syncTasksToWatch(tasks);
-  }, [tasks]);
+  useEffect(() => onWatchChange(
+    uid, () => loadData(true), taskId => readPaintedTask(uid!, taskId), task => deletedOnWatch(uid!, task),
+  ), [uid, loadData]);
 
   return {
     tasks,

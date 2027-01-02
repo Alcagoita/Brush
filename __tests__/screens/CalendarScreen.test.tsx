@@ -10,7 +10,7 @@
  *   - Day cell accessibility label includes "today" for the current day
  *   - Detail card status label rules (Today / Upcoming / Day complete / Past)
  *   - Stats line copy rules
- *   - Task list renders with BrushStroke (not textDecoration) on completed items
+ *   - Task list renders with TitleBristles (not textDecoration) on completed items
  *   - Error state renders retry button when subscription fails
  *   - Achievement / streak-run chips render from the achievements map
  */
@@ -132,6 +132,17 @@ describe('CalendarScreen', () => {
     jest.useRealTimers();
   });
 
+  it('aligns June 2026 with Monday and starts a new row on Sunday', async () => {
+    await renderScreen();
+    const monday = screen.getByLabelText('1');
+    const sunday = screen.getByLabelText('7');
+    const firstWeek = screen.getByTestId('calendar-week-0');
+    expect(firstWeek).toHaveStyle({ flexDirection: 'row' });
+    expect(firstWeek.children).toHaveLength(7);
+    expect(firstWeek).toContainElement(monday);
+    expect(screen.getByTestId('calendar-week-1')).toContainElement(sunday);
+  });
+
   it('renders the current month and year labels', async () => {
     await renderScreen();
     const now = new Date();
@@ -230,6 +241,17 @@ describe('CalendarScreen', () => {
     expect(screen.getByText('0 of 1 done · 0%')).toBeTruthy();
   });
 
+  it('shows a category dot only for a task whose category was chosen (KAN-705)', async () => {
+    const date = new Date().toISOString().slice(0, 10);
+    mockGetTasksForMonth.mockResolvedValue([
+      { id: 't1', title: 'Buy groceries', category: 'errands', done: false, date, createdAt: {} },
+      { id: 't2', title: 'Buy stamps', done: false, date, createdAt: {} },
+    ]);
+    await renderScreen();
+    expect(screen.getByText('Buy stamps')).toBeTruthy();
+    expect(screen.getAllByTestId('calendar-category-dot')).toHaveLength(1);
+  });
+
   it('shows "none completed" stats line for a past day with 0% done', async () => {
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
@@ -246,7 +268,7 @@ describe('CalendarScreen', () => {
     expect(screen.getByText('1 task · none completed')).toBeTruthy();
   });
 
-  it('does not use text-decoration line-through for completed tasks (uses BrushStroke instead)', async () => {
+  it('does not use text-decoration line-through for completed tasks (uses TitleBristles instead)', async () => {
     mockGetTasksForMonth.mockResolvedValue([
       { id: 't1', title: 'Done task', category: 'errands', done: true,
         date: new Date().toISOString().slice(0, 10), createdAt: {} },

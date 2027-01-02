@@ -6,9 +6,9 @@
  *   - Custom category ID resolved from customCategories prop
  *   - Fallback 'Other' chip shown for orphaned/unknown category IDs
  *   - Built-in categories still work when customCategories prop is provided
- *   - No textDecorationLine strikethrough (replaced by BrushStroke in KAN-109)
- *   - BrushStroke rendered with measured width after onLayout fires
- *   - BrushStroke absent for undone tasks even after layout fires
+ *   - No textDecorationLine strikethrough (replaced by paint in KAN-109)
+ *   - TitleBristles rendered with measured width after onLayout fires
+ *   - TitleBristles absent for undone tasks even after layout fires
  *   - strokeScale initialised to 1 for already-done tasks (no animation on mount)
  *   - onToggle callback fired on press
  */
@@ -34,7 +34,10 @@ jest.mock('../../src/theme', () => ({
 
 jest.mock('react-native-reanimated', () => require('react-native-reanimated/mock'));
 
-jest.mock('../../src/components/PoiChip', () => 'PoiChip');
+jest.mock('../../src/components/PoiChip', () => {
+  const { View } = require('react-native');
+  return () => <View testID="poi-chip" />;
+});
 
 // KAN-279 — mocked at the service boundary: openTakeMeThereMaps/getTakeMeThereA11yLabel
 // live in services/takeMeThere.ts, which pulls in proximity.ts (notifee/NetInfo/
@@ -52,16 +55,16 @@ jest.mock('../../src/components/BrushCircle', () => {
   return { __esModule: true, default: ({ done }: { done: boolean }) => <View testID={done ? 'circle-done' : 'circle-open'} /> };
 });
 
-// BrushStroke is mocked with a testID so tests can assert presence/absence
-// and verify the width prop received. The real SVG component cannot render
+// TitleBristles is mocked with a testID so tests can assert presence/absence
+// and verify the size received. The real SVG component cannot render
 // in the Jest/JSDOM environment.
-jest.mock('../../src/components/BrushStroke', () => {
+jest.mock('../../src/components/TitleBristles', () => {
   const React = require('react');
   const { View } = require('react-native');
   return {
     __esModule: true,
-    default: ({ width, color: _color }: { width: number; color: string }) =>
-      width > 0 ? <View testID="brush-stroke" accessibilityLabel={`stroke-${width}`} /> : null,
+    default: ({ width, height }: { width: number; height: number }) =>
+      width > 0 ? <View testID="brush-stroke" accessibilityLabel={`stroke-${width}x${height}`} /> : null,
   };
 });
 
@@ -199,6 +202,12 @@ describe('TaskRow — custom categories (KAN-61)', () => {
     expect(screen.getByText('Other')).toBeTruthy();
   });
 
+  it('shows no category chip when nobody chose one (KAN-705)', () => {
+    render(<TaskRow task={{ ...BASE_TASK, category: undefined, poi: 'supermarket' }} onToggle={onToggle} />);
+    expect(screen.getByText('Buy groceries')).toBeTruthy();
+    for (const label of ['Other', 'Personal', 'Errands']) { expect(screen.queryByText(label)).toBeNull(); }
+  });
+
   it('built-in categories still resolve correctly when customCategories prop is provided', () => {
     render(
       <TaskRow
@@ -248,7 +257,7 @@ describe('TaskRow — done state (KAN-109: brushstroke replaces strikethrough)',
     expect(hasTextDecoration).toBe(false);
   });
 
-  it('renders BrushStroke after onLayout fires on a done task', () => {
+  it('renders TitleBristles after onLayout fires on a done task', () => {
     render(<TaskRow task={{ ...BASE_TASK, done: true }} onToggle={onToggle} />);
 
     // No stroke visible yet — width not measured
@@ -258,27 +267,25 @@ describe('TaskRow — done state (KAN-109: brushstroke replaces strikethrough)',
     const title = screen.getByText('Buy groceries');
     fireEvent(title, 'layout', { nativeEvent: { layout: { width: 180, height: 20 } } });
 
-    // BrushStroke should now be present with the measured width
+    // TitleBristles should now be present with the measured width
     expect(screen.getByTestId('brush-stroke')).toBeTruthy();
-    expect(screen.getByLabelText('stroke-180')).toBeTruthy();
+    expect(screen.getByLabelText('stroke-180x20')).toBeTruthy();
   });
 
-  it('does not render BrushStroke for an undone task even after layout fires', () => {
+  it('does not render TitleBristles for an undone task even after layout fires', () => {
     render(<TaskRow task={BASE_TASK} onToggle={onToggle} />);
     const title = screen.getByText('Buy groceries');
     fireEvent(title, 'layout', { nativeEvent: { layout: { width: 180, height: 20 } } });
 
-    // Width is measured but task is not done — BrushStroke should have width=0 and return null
+    // Width is measured but task is not done — TitleBristles should have width=0 and return null
     expect(screen.queryByTestId('brush-stroke')).toBeNull();
   });
 
-  it('mutes title colour when task is done', () => {
+  it('keeps the title in the text colour when done, readable on its paint (KAN-703)', () => {
     render(<TaskRow task={{ ...BASE_TASK, done: true }} onToggle={onToggle} />);
     const title = screen.getByText('Buy groceries');
     const styles = [title.props.style].flat();
-    // palette.muted in the mock is '#8a8a85'
-    const hasMuted = styles.some((s: any) => s?.color === '#8a8a85');
-    expect(hasMuted).toBe(true);
+    expect(styles.some((s: any) => s?.color === '#1a1a18')).toBe(true);
   });
 
   it('uses text colour when task is not done', () => {
@@ -388,5 +395,60 @@ describe('TaskRow — a task shared with a friend (KAN-650)', () => {
   it('an ordinary task has no tag', () => {
     row({});
     expect(screen.queryByTestId('friend-tag')).toBeNull();
+  });
+});
+
+describe('TaskRow — the list inside a task (KAN-706)', () => {
+  const listed = { ...BASE_TASK, poi: 'supermarket', list: { a: { text: 'Milk', at: 1 }, b: { text: 'Eggs', at: 2 }, c: { text: 'Bread', at: 3, painted: true } } } as Task;
+  it('shows what is still to get in place of the place, and says it', () => {
+    render(<TaskRow task={listed} onToggle={onToggle} onPress={jest.fn()} />);
+    expect(screen.getByText('Milk, eggs')).toBeTruthy();
+    expect(screen.queryByTestId('poi-chip')).toBeNull();
+    expect(screen.getByLabelText(/^Buy groceries, Milk, eggs/)).toBeTruthy();
+  });
+  it('does not repeat it while the Nearby card shows it', () => {
+    render(<TaskRow task={listed} onToggle={onToggle} onCard />);
+    expect(screen.queryByText('Milk, eggs')).toBeNull();
+    expect(screen.getByTestId('poi-chip')).toBeTruthy();
+  });
+});
+
+describe('tasks put together, titled by their place (KAN-707)', () => {
+  const shoes = { ...BASE_TASK, title: 'Shoe shop', poi: 'store', storeSubtype: 'shoes', list: { a: { text: 'Trainers', at: 1 }, b: { text: 'Laces', at: 2 } } } as Task;
+  it('says the place once: in the title, with the things under it', () => {
+    const { rerender } = render(<TaskRow key="row" task={shoes} onToggle={onToggle} />);
+    expect(screen.getByText('Trainers, laces')).toBeTruthy();
+    expect(screen.queryByText('Shoes')).toBeNull();
+    for (const row of [<TaskRow key="row" task={shoes} onToggle={onToggle} onCard />, <TaskRow key="row" task={{ ...shoes, done: true }} onToggle={onToggle} />]) {
+      rerender(row);
+      expect(screen.queryByTestId('poi-chip')).toBeNull();
+      expect(screen.queryByText('Shoes')).toBeNull();
+    }
+  });
+  it('a title of the user\'s own keeps the kind beside it', () => {
+    render(<TaskRow task={{ ...shoes, title: 'For the wedding' }} onToggle={onToggle} />);
+    expect(screen.getByText('Shoes')).toBeTruthy();
+  });
+});
+
+describe('a task that stays open for a walk (KAN-708)', () => {
+  const walk = { id: 'w', title: 'See landmarks', category: 'personal', done: false, poi: 'historical_landmark', asYouGo: true } as unknown as Task;
+  const row = (seen: string | null) => render(<TaskRow task={walk} onToggle={jest.fn()} onPress={jest.fn()} seen={seen} />);
+
+  it('says what was seen, and no longer that a tap changes it', () => {
+    row("You've seen two landmarks today");
+    expect(screen.getByText("You've seen two landmarks today")).toBeTruthy();
+    expect(screen.getByLabelText(/^See landmarks, You've seen two landmarks today/)).toBeTruthy();
+  });
+
+  it('with only a friend\'s marks it says no count, and still opens the list', () => {
+    row('');
+    expect(screen.queryByText(/seen/)).toBeNull();
+    expect(screen.getByLabelText(/^See landmarks/)).toBeTruthy();
+  });
+
+  it('with nothing marked it can be changed', () => {
+    row(null);
+    expect(screen.getByLabelText(new RegExp(`^${COPY.taskRow.editA11y('See landmarks')}`))).toBeTruthy();
   });
 });

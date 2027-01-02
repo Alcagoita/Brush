@@ -71,8 +71,6 @@ jest.mock('../../src/services/notifications', () => ({
   fireExitPrompt: jest.fn(),
 }));
 
-jest.mock('../../src/native/WearNotificationModule', () => null);
-
 jest.mock('../../src/utils/date', () => ({
   todayISO: jest.fn(() => '2026-06-27'),
 }));

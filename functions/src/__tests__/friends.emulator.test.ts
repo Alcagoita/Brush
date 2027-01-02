@@ -246,6 +246,19 @@ async function shared() {
       const copies = (await db().collection('users/bob/tasks').get()).docs.map(d => [d.data().title, d.data().category]).sort();
       expect(copies).toEqual([['g', 'c9'], ['h', 'errands']]);
     });
+
+    it('is taken without a category when the sender chose none (KAN-705)', async () => {
+      await befriended();
+      await db().doc('users/ana/tasks/n').set({ title: 'Stamps', poi: 'post', done: false });
+      await friends.sendTask(db(), 'ana', { uid: 'bob', taskId: 'n' });
+      expect(await read('users/bob/requests/' + (await ids('users/bob/requests'))[0])).not.toHaveProperty('categoryName');
+      await friends.answerTask(db(), 'bob', { uid: 'ana', taskId: 'n', accept: true });
+      const [copy] = await ids('users/bob/tasks');
+      expect(await read(`users/bob/tasks/${copy}`)).toEqual({
+        title: 'Stamps', poi: 'post', done: false,
+        createdAt: expect.anything(), sharedFrom: { uid: 'ana', username: 'ana_silva', taskId: 'n' },
+      });
+    });
   });
 
   describe('brushing a shared task', () => {
@@ -293,8 +306,10 @@ async function shared() {
       await write('ana', 't1', brush);
       expect(await read(`users/bob/tasks/${copy}`)).toBeUndefined();
       expect(await notices('bob')).toEqual(['friend_task_brushed']);
-      expect(await read('users/ana/tasks/t1')).not.toHaveProperty('sharedWith');
       expect(await read('users/bob')).toHaveProperty('totalPoints', 0);
+      // Tidied away days later.
+      await write('ana', 't1', null);
+      expect(await ids('shares')).toEqual([]);
     });
 
     it('sender deletes it: the same, in other words', async () => {

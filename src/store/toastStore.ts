@@ -16,22 +16,29 @@ import { create } from 'zustand';
 export interface ToastAction {
   label: string;
   onPress: () => void;
+  /** KAN-706 — the button beside the message, not under it. */
+  beside?: boolean;
 }
+
+/** KAN-708 — a name with a line under it, and what a screen reader says instead. */
+export interface ToastMore { detail: string; announce: string }
 
 interface ToastState {
   message: string | null;
+  more: ToastMore | null;
   action: ToastAction | null;
   /** KAN-587 — more than one sentence: stays as long as an actionable toast. */
   long: boolean;
   /** KAN-244 — an actionable toast (e.g. the coverage-invitation moment) needs longer to read + tap than a plain confirmation. */
-  showToast: (message: string, action?: ToastAction, long?: boolean) => void;
+  showToast: (message: string, action?: ToastAction, long?: boolean, more?: ToastMore) => void;
   hideToast: () => void;
 }
 
 export const useToastStore = create<ToastState>((set) => ({
   message: null,
+  more: null,
   action: null,
   long: false,
-  showToast: (message, action, long) => set({ message, action: action ?? null, long: long ?? false }),
-  hideToast: () => set({ message: null, action: null, long: false }),
+  showToast: (message, action, long, more) => set({ message, more: more ?? null, action: action ?? null, long: long ?? false }),
+  hideToast: () => set({ message: null, more: null, action: null, long: false }),
 }));

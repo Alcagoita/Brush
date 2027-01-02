@@ -18,7 +18,6 @@ class MainApplication : Application(), ReactApplication {
       packageList =
         PackageList(this).packages.apply {
           add(WearSyncPackage())           // KAN-35: Wear OS DataClient sync
-          add(WearNotificationPackage())   // KAN-36: Wear OS proximity alerts
         },
     )
   }

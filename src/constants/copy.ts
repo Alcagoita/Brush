@@ -18,6 +18,7 @@
  * a language change already re-renders almost the entire app the same way a
  * dark-mode toggle does.
  */
+import { SHARED_LIST_MAX } from '../utils/sharedList';
 
 export type SupportedLanguage = 'en' | 'pt-PT';
 
@@ -63,6 +64,32 @@ const PT_ARTICLE: Partial<Record<string, 'um' | 'uma'>> = {
   pharmacy: 'uma', library: 'uma', store: 'uma', florist: 'uma', clinic: 'uma', school: 'uma',
 };
 
+/** KAN-708: what is counted as seen, one and several. */
+const SEEN_EN: Record<string, [string, string]> = {
+  historical_landmark: ['landmark', 'landmarks'], heritage_landmark: ['historic site', 'historic sites'],
+  tourist_attraction: ['attraction', 'attractions'], viewpoint: ['viewpoint', 'viewpoints'], bridge: ['bridge', 'bridges'],
+  lighthouse: ['lighthouse', 'lighthouses'], plaza: ['square', 'squares'], museum: ['museum', 'museums'],
+  art_gallery: ['art gallery', 'art galleries'], church: ['church', 'churches'], mosque: ['mosque', 'mosques'],
+  synagogue: ['synagogue', 'synagogues'], cemetery: ['cemetery', 'cemeteries'], park: ['park', 'parks'],
+  botanical_garden: ['botanical garden', 'botanical gardens'], nature_preserve: ['nature reserve', 'nature reserves'],
+  beach: ['beach', 'beaches'], waterfall: ['waterfall', 'waterfalls'], lake: ['lake', 'lakes'], river: ['river', 'rivers'],
+  mountain: ['mountain', 'mountains'], island: ['island', 'islands'],
+};
+const SEEN_PT: Record<string, [string, string]> = {
+  historical_landmark: ['ponto de interesse', 'pontos de interesse'], heritage_landmark: ['local histórico', 'locais históricos'],
+  tourist_attraction: ['ponto de interesse', 'pontos de interesse'], viewpoint: ['miradouro', 'miradouros'], bridge: ['ponte', 'pontes'],
+  lighthouse: ['farol', 'faróis'], plaza: ['praça', 'praças'], museum: ['museu', 'museus'],
+  art_gallery: ['galeria de arte', 'galerias de arte'], church: ['igreja', 'igrejas'], mosque: ['mesquita', 'mesquitas'],
+  synagogue: ['sinagoga', 'sinagogas'], cemetery: ['cemitério', 'cemitérios'], park: ['parque', 'parques'],
+  botanical_garden: ['jardim botânico', 'jardins botânicos'], nature_preserve: ['reserva natural', 'reservas naturais'],
+  beach: ['praia', 'praias'], waterfall: ['cascata', 'cascatas'], lake: ['lago', 'lagos'], river: ['rio', 'rios'],
+  mountain: ['montanha', 'montanhas'], island: ['ilha', 'ilhas'],
+};
+const isFeminine = (poi: string) => PT_ARTICLE[poi] === 'uma';
+/** "um", "duas", "três", "10", as the place type asks. */
+const countPt = (poi: string, n: number) =>
+  (isFeminine(poi) ? undefined : ['um', 'dois'][n - 1]) ?? countWord(n, 'pt-PT').toLowerCase();
+
 /** "a, b and c" */
 const listed = (all: string[], and: string) =>
   [...all.slice(0, -2), all.slice(-2).join(` ${and} `)].join(', ');
@@ -90,6 +117,12 @@ function mallCountPt(known: number, total: number, say: (n: number) => string): 
 }
 
 const en = {
+  placeSearch: {
+    submit: 'Search', searching: 'I’m looking…', empty: 'I couldn’t find a match.',
+    tooLong: 'Please use 200 characters or fewer.',
+    failed: 'I can’t search right now. Please try again later.',
+    attribution: 'Search by LocationIQ.com · © OpenStreetMap contributors',
+  },
 
   // ─── Task row ─────────────────────────────────────────────────────────────
   taskRow: {
@@ -122,6 +155,8 @@ const en = {
       `You have ${count} thing${count === 1 ? '' : 's'} to brush away.`,
     /** KAN-648 — the button on a repeat alert about one task. */
     alreadyDone: 'Already done',
+    /** KAN-708 — one place to visit, by its name. */
+    placeTitle: (name: string) => `You're near ${name}`,
     /** KAN-625 — two or more places at hand; the body names their types. */
     placesTitle: (count: number) => `You're close to ${count} places`,
 
@@ -189,6 +224,8 @@ const en = {
     catQuestion:  'Which part of your life?',
     catOptional:  ' (optional)',
     swipeHint:    'Swipe for more',
+    /** Under the tiles while no place is picked; names the moreDetails button (KAN-704). */
+    morePlaces:   'None of these? I know others, in More details.',
     moreDetails:  'More details ›',
     cta:          'Add it',
     ctaSubmitting: 'Adding…',
@@ -217,6 +254,16 @@ const en = {
     poiSuggestionHint:    'my guess?',
     /** Accessibility-only suffix once an inferred suggestion is confirmed/reselected. */
     poiSuggestionConfirmedSuffix: 'suggestion',
+    /** KAN-704: what "Add it" still needs, one at a time, under its question. */
+    missing: {
+      title:   'Tell me what you need first.',
+      place:   "I'm not sure where. Pick one for me?",
+      either:  'It could be either. Which one?',
+      several: 'It could be a few of these. Which one?',
+      shop:    'Tell me what kind of shop, or which one.',
+      bank:    'Tell me which bank.',
+      gym:     'Tell me which gym. Any is fine.',
+    },
   },
 
   // ─── Offline expectations messaging (KAN-236) ──────────────────────────────
@@ -740,6 +787,9 @@ const en = {
   // ─── Home address (KAN-247) ────────────────────────────────────────────────
   // Explicit beats inferred — never "detection"/"fill this" form language.
   home: {
+    useHere: 'Use your current location',
+    savedHere: 'Saved from your location',
+    locationError: 'I couldn’t get your location. Check location access or search for an address.',
     backA11y: 'Back',
     loadingA11y: 'Loading home address',
     savingA11y: 'Saving',
@@ -953,7 +1003,7 @@ const en = {
     deleteAccountErrorTitle: "I couldn't open the page",
     deleteAccountErrorBody: 'You can find it at brushaway.app/delete-account.',
     footerVersion: (version: string) => `Brush Away · v${version}`,
-    footerAttribution: 'Place & location data © Overture Maps Foundation (CDLA-Permissive 2.0) and OpenStreetMap contributors (ODbL), with Brush community corrections and official MULTIBANCO ATM data. Google Maps while I get to know a new town',
+    footerAttribution: 'Place & location data © Overture Maps Foundation (CDLA-Permissive 2.0) and OpenStreetMap contributors (ODbL), with Brush community corrections and official MULTIBANCO ATM data. Address search by LocationIQ. Google Maps while I get to know a new town',
   },
 
   // ─── Login (KAN-252) ────────────────────────────────────────────────────────
@@ -1048,9 +1098,11 @@ const en = {
       cafe: { task: 'Have a coffee', place: 'Any café', near: "You're near a café." },
     },
     waitingTitle: 'On your list.\nYou can forget it now.',
-    waitingBody: "I'll keep an eye out while you get on with your day.",
-    walk: 'Go for a walk',
-    you: 'You',
+    waitingBody: "Now imagine you're out, thinking of something else. I'll keep an eye out.",
+    walk: "Let's take a walk",
+    you: 'This is you',
+    walkSceneA11y: (place: string) => `A street. This is you. Further along: ${place}.`,
+    walkingA11y: "You're walking.",
     nearBody: 'So here it is.',
     swipeHint: 'Done? Swipe across it to brush it away.',
     doneTitle: "That's how it works.",
@@ -1652,6 +1704,8 @@ const en = {
     notesOptional: '(optional)',
     notesPlaceholder: 'Add a note, link, or reminder…',
     deleteTaskA11y: 'Delete task',
+    /** On a done task (KAN-713). */
+    birthday: 'Birthday',
     birthdayToggleLabel: "It's a birthday",
     birthdayToggleSublabel: 'No place needed, and it clears itself the day after.',
     birthdayToggleA11y: 'Mark as a birthday',
@@ -1715,6 +1769,124 @@ const en = {
     loadMoreA11y: 'Load older points',
   },
 
+  // ─── The list inside a task (KAN-706) ──────────────────────────────────────
+  taskList: {
+    offerShopping: 'Want to add a shopping list?',
+    offerOther:    'What do you need from there?',
+    heading:       'Your shopping list',
+    first:         'Write one thing',
+    next:          'Anything else?',
+    removeA11y:    (thing: string) => `Remove: ${thing}`,
+    /** KAN-712: where a thing just taken out was. */
+    putBack:       'Put it back',
+    putBackA11y:   (thing: string) => `Put it back: ${thing}`,
+    backA11y:      'Back',
+    /** Under a title: the first things to get, and how many more. */
+    things: (named: string[], more: number) =>
+      named.join(', ') + (more > 0 ? ` and ${countWord(more, 'en').toLowerCase()} more` : ''),
+    kept: (named: string[], more: number) =>
+      `I kept ${listed(more > 0 ? [...named, `${countWord(more, 'en').toLowerCase()} more`] : named, 'and')} for next time.`,
+    noNeed: 'No need',
+    /** KAN-711: a list shared with a friend, and no internet. */
+    needsConnection: 'I need a connection to add or remove things on a shared list.',
+    /** KAN-713: a done task, while something that was painted no longer is. */
+    waitsAgain: 'When you leave here, this goes back to waiting on your list.',
+    /** KAN-713: in place of the picker, once something on the list is painted. */
+    placeStays: 'Something on this list is already brushed, so the place stays as it is.',
+    sharedFull: `A shared list holds up to ${SHARED_LIST_MAX} things.`,
+  },
+
+  /** KAN-707 — two tasks one place can solve, put together. */
+  joinTasks: {
+    question: (title: string) => `Put it with "${title}"?`,
+    yes:      'Yes, together',
+    no:       'Keep it apart',
+    together: (title: string) => `Got it. They're together: ${title}.`,
+  },
+  /** KAN-707 — the title of a task for everything to do at one place: where, never what ("Shoe shop", not "Shoes"). */
+  placeTitles: {
+    /** Only the kinds whose label in `poiCatalog` does not name a place, in one language or the other. */
+    kinds: {
+      ice_cream: 'Ice cream shop',
+      phone_repair: 'Phone repair shop',
+      shoe_repair: 'Shoe repair shop',
+      tobacco: 'Tobacconist',
+      gas: 'Petrol station',
+      post: 'Post office',
+      // Where a type covers two kinds of place, the title says both.
+      bus: 'Bus stop or station',
+      haircut: 'Barber or hairdresser',
+      laundry: 'Launderette or dry cleaner',
+      clothing_repair: 'Alterations shop',
+      lottery: 'Lottery shop',
+      money_transfer: 'Money transfer shop',
+      salon: 'Beauty salon',
+      pet_sitting: 'Pet hotel and daycare',
+      motoring_services: 'Motoring club',
+      car_rental: 'Car hire office',
+      financial_service: 'Financial services office',
+      bowling_alley: 'Bowling alley',
+      electric_vehicle_charging_station: 'EV charging station',
+      juice: 'Juice bar',
+      currency_exchange: 'Currency exchange',
+      nail_salon: 'Nail salon',
+      locksmith: 'Locksmith',
+    } as Partial<Record<string, string>>,
+    shops: {
+      discount_store: 'Discount store',
+      coffee_supplies: 'Coffee capsule shop',
+      household_supplies: 'Household goods shop',
+      clothing: 'Clothes shop',
+      shoes: 'Shoe shop',
+      electronics: 'Electronics shop',
+      eyewear_and_optician: 'Optician',
+      books: 'Bookshop',
+      music_and_dvd: 'Music and film shop',
+      cards_and_stationery: 'Stationery shop',
+      furniture: 'Furniture shop',
+      hardware: 'Hardware shop',
+      bicycle: 'Bike shop',
+      jewelry: 'Jewellery shop',
+      toys: 'Toy shop',
+      pet: 'Pet shop',
+      club_store: 'Club shop',
+      sports: 'Sports shop',
+      home: 'Homeware shop',
+      beauty: 'Beauty shop',
+      wine_and_spirits: 'Wine shop',
+      phone: 'Phone shop',
+      gift: 'Gift shop',
+    } as Partial<Record<string, string>>,
+    restaurants: {
+      sushi: 'Japanese restaurant',
+      vegetarian: 'Vegetarian restaurant',
+      gluten_free: 'Gluten-free restaurant',
+      fondue: 'Fondue restaurant',
+      portuguese: 'Portuguese restaurant',
+      italian: 'Italian restaurant',
+      burger: 'Burger restaurant',
+      healthy: 'Healthy food restaurant',
+      indian: 'Indian restaurant',
+      thai: 'Thai restaurant',
+      mexican: 'Mexican restaurant',
+      steak: 'Steakhouse',
+      pizza: 'Pizzeria',
+      seafood: 'Seafood restaurant',
+      bbq: 'Barbecue restaurant',
+      brazilian: 'Brazilian restaurant',
+      mediterranean: 'Mediterranean restaurant',
+      asian: 'Asian restaurant',
+    } as Partial<Record<string, string>>,
+    financial: {
+      consumer_credit: 'Credit office',
+      insurance: 'Insurance office',
+      financial_intermediary: 'Financial intermediary',
+      leasing_factoring: 'Leasing company',
+      central_bank: 'Central bank',
+      public_finance: 'Tax office',
+    } as Partial<Record<string, string>>,
+  },
+
   /** KAN-602 — the things added to a trip: the last screen of the trip flow, and from a saved trip. */
   tripThings: {
     question:      "Anything to sort out while you're there?",
@@ -1772,6 +1944,24 @@ const en = {
     refreshUpdated: 'Updated',
     refreshFailed: 'Failed',
     alsoClose: 'Also close',
+  },
+
+  // ── One task for a whole walk (KAN-708) ──
+  asYouGo: {
+    question:   (_poi: string) => 'Just one, or as you go?',
+    asYouGo:    'As you go',
+    justOne:    (_poi: string) => 'Just one',
+    seenIt:     'Seen it',
+    seenItA11y: (name: string) => `Mark ${name} as seen. The task stays open.`,
+    showAnother: (_poi: string) => 'Show me another',
+    undo:       'Undo',
+    /** Nothing at zero, and "today" only while every mark is from today. */
+    count: (poi: string, n: number, today: boolean) =>
+      `You've seen ${countWord(n, 'en').toLowerCase()} ${SEEN_EN[poi][n === 1 ? 0 : 1]}${today ? ' today' : ''}`,
+    markedA11y: (name: string, next?: string) =>
+      `${name} marked as seen. ${next ? `Next: ${next}.` : "I don't know anything else close by for this task."}`,
+    /** Under a done task's title. */
+    named: (_poi: string, names: string[], more: number) => listed(more > 0 ? [...names, `${countWord(more, 'en').toLowerCase()} more`] : names, 'and'),
   },
 
   // ── Mall Nearby card (KAN-514) — inside a shopping centre: floors, never distances ──
@@ -1891,6 +2081,12 @@ const en = {
 };
 
 const ptPT: typeof en = {
+  placeSearch: {
+    submit: 'Procurar', searching: 'Estou a procurar…', empty: 'Não encontrei nada.',
+    tooLong: 'Usa até 200 caracteres.',
+    failed: 'Não consigo procurar agora. Tenta outra vez mais tarde.',
+    attribution: 'Pesquisa por LocationIQ.com · © colaboradores do OpenStreetMap',
+  },
 
   // In Portuguese "Brush Away" is the app's name and stays in English; the verb
   // never does. Finishing a task is a "pincelada", or "tratar" once done
@@ -1919,6 +2115,8 @@ const ptPT: typeof en = {
     proximityBody: (count: number) =>
       `Tens ${count} coisa${count === 1 ? '' : 's'} para tratar.`,
     alreadyDone: 'Já está',
+    // A colon: no preposition touches a served name (KAN-574).
+    placeTitle: (name: string) => `Estás perto de: ${name}`,
     placesTitle: (count: number) => `Estás perto de ${count} locais`,
 
     centreTitle: (centre: string) => centre,
@@ -1971,6 +2169,7 @@ const ptPT: typeof en = {
     catQuestion:  'Que parte da tua vida?',
     catOptional:  ' (opcional)',
     swipeHint:    'Desliza para ver mais',
+    morePlaces:   'Nenhum destes? Conheço outros, em Mais detalhes.',
     moreDetails:  'Mais detalhes ›',
     cta:          'Adicionar',
     ctaSubmitting: 'A adicionar…',
@@ -1993,6 +2192,15 @@ const ptPT: typeof en = {
     confirmToastNoLocation: 'Entendido. Está na tua lista.',
     poiSuggestionHint:    'o meu palpite?',
     poiSuggestionConfirmedSuffix: 'sugestão',
+    missing: {
+      title:   'Primeiro, diz-me do que precisas.',
+      place:   'Não sei bem onde. Escolhes tu?',
+      either:  'Pode ser um ou outro. Qual?',
+      several: 'Pode ser em vários sítios. Qual?',
+      shop:    'Diz-me que tipo de loja, ou qual.',
+      bank:    'Diz-me qual é o banco.',
+      gym:     'Diz-me que ginásio. Pode ser qualquer um.',
+    },
   },
 
   offline: {
@@ -2409,6 +2617,9 @@ const ptPT: typeof en = {
   },
 
   home: {
+    useHere: 'Usar a tua localização atual',
+    savedHere: 'Guardada a partir da tua localização',
+    locationError: 'Não consegui obter a tua localização. Verifica o acesso à localização ou procura uma morada.',
     backA11y: 'Voltar',
     loadingA11y: 'A carregar morada',
     savingA11y: 'A guardar',
@@ -2573,7 +2784,7 @@ const ptPT: typeof en = {
     deleteAccountErrorTitle: 'Não consegui abrir a página',
     deleteAccountErrorBody: 'Podes encontrá-la em brushaway.app/pt/delete-account.',
     footerVersion: (version: string) => `Brush Away · v${version}`,
-    footerAttribution: 'Dados de locais e localização © Overture Maps Foundation (CDLA-Permissive 2.0) e colaboradores do OpenStreetMap (ODbL), com correções da comunidade Brush Away e dados oficiais de caixas MULTIBANCO. Google Maps enquanto conheço uma zona nova',
+    footerAttribution: 'Dados de locais e localização © Overture Maps Foundation (CDLA-Permissive 2.0) e colaboradores do OpenStreetMap (ODbL), com correções da comunidade Brush Away e dados oficiais de caixas MULTIBANCO. Pesquisa de moradas por LocationIQ. Google Maps enquanto conheço uma zona nova',
   },
 
   login: {
@@ -2662,9 +2873,11 @@ const ptPT: typeof en = {
       cafe: { task: 'Beber um café', place: 'Qualquer café', near: 'Estás perto de um café.' },
     },
     waitingTitle: 'Está na tua lista.\nJá podes esquecer.',
-    waitingBody: 'Eu fico atento enquanto fazes a tua vida.',
-    walk: 'Dar uma volta',
-    you: 'Tu',
+    waitingBody: 'Agora imagina que andas na rua, a pensar noutra coisa. Eu fico atento.',
+    walk: 'Vamos dar uma volta',
+    you: 'És tu',
+    walkSceneA11y: (place: string) => `Uma rua. És tu. Mais à frente: ${place}.`,
+    walkingA11y: 'Vais a andar.',
     nearBody: 'Por isso, aqui está.',
     swipeHint: 'Já está? Passa o dedo para dar a pincelada.',
     doneTitle: 'É assim que funciona.',
@@ -3245,6 +3458,7 @@ const ptPT: typeof en = {
     notesOptional: '(opcional)',
     notesPlaceholder: 'Adiciona uma nota, link ou lembrete…',
     deleteTaskA11y: 'Eliminar tarefa',
+    birthday: 'Aniversário',
     birthdayToggleLabel: 'É um aniversário',
     birthdayToggleSublabel: 'Não precisa de local, nunca afeta os teus dias seguidos e desaparece sozinho no dia seguinte.',
     birthdayToggleA11y: 'Marcar como aniversário',
@@ -3294,6 +3508,114 @@ const ptPT: typeof en = {
     backA11y: 'Voltar',
     loadingA11y: 'A carregar os teus pontos',
     loadMoreA11y: 'Carregar pontos mais antigos',
+  },
+
+  taskList: {
+    offerShopping: 'Queres fazer uma lista de compras?',
+    offerOther:    'O que precisas de lá?',
+    heading:       'A tua lista de compras',
+    first:         'Escreve uma coisa',
+    next:          'Mais alguma coisa?',
+    removeA11y:    (thing: string) => `Tirar: ${thing}`,
+    putBack:       'Voltar a pôr',
+    putBackA11y:   (thing: string) => `Voltar a pôr: ${thing}`,
+    backA11y:      'Voltar',
+    things: (named: string[], more: number) =>
+      named.join(', ') + (more > 0 ? ` e mais ${countWord(more, 'pt-PT').toLowerCase()} ${more === 1 ? 'coisa' : 'coisas'}` : ''),
+    kept: (named: string[], more: number) =>
+      `Guardei para a próxima: ${listed(more > 0 ? [...named, `mais ${countWord(more, 'pt-PT').toLowerCase()} ${more === 1 ? 'coisa' : 'coisas'}`] : named, 'e')}.`,
+    noNeed: 'Não é preciso',
+    needsConnection: 'Para acrescentar ou tirar coisas de uma lista partilhada, é preciso internet.',
+    waitsAgain: 'Quando saíres daqui, isto volta a ficar à espera na tua lista.',
+    placeStays: 'Já há uma pincelada nesta lista, por isso o sítio fica como está.',
+    sharedFull: `Numa lista partilhada cabem até ${SHARED_LIST_MAX} coisas.`,
+  },
+
+  joinTasks: {
+    question: (title: string) => `Juntar com "${title}"?`,
+    yes:      'Sim, juntar',
+    no:       'Manter separadas',
+    together: (title: string) => `Entendido. Ficaram juntas: ${title}.`,
+  },
+  placeTitles: {
+    kinds: {
+      ice_cream: 'Geladaria',
+      phone_repair: 'Loja de reparação de telemóveis',
+      shoe_repair: 'Sapateiro',
+      tobacco: 'Tabacaria',
+      gas: 'Posto de combustível',
+      post: 'Correios',
+      bus: 'Paragem ou estação de autocarros',
+      haircut: 'Barbearia ou cabeleireiro',
+      laundry: 'Lavandaria',
+      clothing_repair: 'Loja de arranjos de roupa',
+      lottery: 'Casa de lotarias',
+      money_transfer: 'Loja de transferências de dinheiro',
+      salon: 'Salão de beleza',
+      pet_sitting: 'Creche e hotel para animais',
+      motoring_services: 'Clube automóvel',
+      car_rental: 'Rent-a-car',
+      financial_service: 'Serviços financeiros',
+      bowling_alley: 'Bowling',
+      electric_vehicle_charging_station: 'Posto de carregamento',
+      juice: 'Casa de sumos',
+      currency_exchange: 'Casa de câmbio',
+      nail_salon: 'Salão de manicure',
+      locksmith: 'Loja de chaves e fechaduras',
+    },
+    shops: {
+      discount_store: 'Loja de descontos',
+      coffee_supplies: 'Loja de cápsulas de café',
+      household_supplies: 'Drogaria',
+      clothing: 'Loja de roupa',
+      shoes: 'Sapataria',
+      electronics: 'Loja de eletrónica',
+      eyewear_and_optician: 'Ótica',
+      books: 'Livraria',
+      music_and_dvd: 'Loja de música e filmes',
+      cards_and_stationery: 'Papelaria',
+      furniture: 'Loja de móveis',
+      hardware: 'Loja de ferragens',
+      bicycle: 'Loja de bicicletas',
+      jewelry: 'Joalharia',
+      toys: 'Loja de brinquedos',
+      pet: 'Loja de animais',
+      club_store: 'Loja do clube',
+      sports: 'Loja de desporto',
+      home: 'Loja de artigos para a casa',
+      beauty: 'Perfumaria',
+      wine_and_spirits: 'Garrafeira',
+      phone: 'Loja de telemóveis',
+      gift: 'Loja de presentes',
+    },
+    restaurants: {
+      sushi: 'Restaurante japonês',
+      vegetarian: 'Restaurante vegetariano',
+      gluten_free: 'Restaurante sem glúten',
+      fondue: 'Restaurante de fondue',
+      portuguese: 'Restaurante português',
+      italian: 'Restaurante italiano',
+      burger: 'Hamburgueria',
+      healthy: 'Restaurante de comida saudável',
+      indian: 'Restaurante indiano',
+      thai: 'Restaurante tailandês',
+      mexican: 'Restaurante mexicano',
+      steak: 'Restaurante de carnes',
+      pizza: 'Pizzaria',
+      seafood: 'Marisqueira',
+      bbq: 'Churrasqueira',
+      brazilian: 'Restaurante brasileiro',
+      mediterranean: 'Restaurante mediterrânico',
+      asian: 'Restaurante asiático',
+    },
+    financial: {
+      consumer_credit: 'Empresa de crédito',
+      insurance: 'Seguradora',
+      financial_intermediary: 'Intermediário financeiro',
+      leasing_factoring: 'Empresa de leasing',
+      central_bank: 'Banco central',
+      public_finance: 'Finanças',
+    },
   },
 
   tripThings: {
@@ -3349,6 +3671,22 @@ const ptPT: typeof en = {
     refreshUpdated: 'Atualizado',
     refreshFailed: 'Falhou',
     alsoClose: 'Também perto',
+  },
+
+  asYouGo: {
+    question:   (poi: string) => `${isFeminine(poi) ? 'Só uma' : 'Só um'}, ou pelo caminho?`,
+    asYouGo:    'Pelo caminho',
+    justOne:    (poi: string) => (isFeminine(poi) ? 'Só uma' : 'Só um'),
+    seenIt:     'Já vi',
+    // Starts with the words on the button.
+    seenItA11y: (name: string) => `Já vi: ${name}. A tarefa continua à espera.`,
+    showAnother: (poi: string) => `Mostra-me ${isFeminine(poi) ? 'outra' : 'outro'}`,
+    undo:       'Desfazer',
+    count: (poi: string, n: number, today: boolean) =>
+      `${today ? 'Hoje já' : 'Já'} viste ${countPt(poi, n)} ${SEEN_PT[poi][n === 1 ? 0 : 1]}`,
+    markedA11y: (name: string, next?: string) =>
+      `${name}: já viste. ${next ? `A seguir: ${next}.` : 'Não conheço mais nada aqui perto para esta tarefa.'}`,
+    named: (poi: string, names: string[], more: number) => listed(more > 0 ? [...names, `mais ${countPt(poi, more)}`] : names, 'e'),
   },
 
   // ── Mall Nearby card (KAN-514) ──
@@ -3485,6 +3823,9 @@ export function getCopyLanguage(): SupportedLanguage {
 export function __getCopyLanguageForTests(): SupportedLanguage {
   return currentLang;
 }
+
+/** The words in one language, whichever is active: what the user wrote may be in the other. */
+export const copyIn = (lang: SupportedLanguage): typeof en => DICTIONARIES[lang];
 
 export const COPY: typeof en = new Proxy(en, {
   get(_target, prop: string) {

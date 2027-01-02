@@ -362,7 +362,7 @@ def report(path, candidates, rows, thresholds):
 def run(min_support, min_lift, min_precision, out_path, batch=10000):
     print('collecting...', file=sys.stderr)
     token_type, type_totals, rows = collect(batch)
-    brands = brand_tokens(load_brand_dictionary())
+    brands = brand_tokens(load_brand_dictionary('PT'))
     print(f'  {rows:,} rows, {len(token_type):,} distinct tokens, '
           f'{len(brands):,} brand tokens excluded', file=sys.stderr)
     candidates = score(token_type, type_totals, rows, brands,

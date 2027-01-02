@@ -50,7 +50,7 @@ jest.mock('../../src/services/takeMeThere', () => ({
   getPlacePillA11yLabel: () => 'Far',
 }));
 jest.mock('../../src/services/analytics', () => ({ logTap: jest.fn() }));
-jest.mock('../../src/components/BrushStroke', () => {
+jest.mock('../../src/components/TitleBristles', () => {
   const { View } = require('react-native');
   return { __esModule: true, default: () => <View testID="stroke" /> };
 });
@@ -60,7 +60,7 @@ jest.mock('../../src/components/BrushCircle', () => {
 });
 jest.mock('../../src/components/BrushWash', () => {
   const { View } = require('react-native');
-  return { __esModule: true, default: () => <View testID="wash" /> };
+  return { __esModule: true, default: ({ width, height }: { width: number; height: number }) => <View testID="wash" accessibilityLabel={`${width}x${height}`} /> };
 });
 
 const TASK = { id: 't1', title: 'Buy milk', category: 'errands', done: false } as unknown as Task;
@@ -73,7 +73,7 @@ const onPress = jest.fn();
 function show(task: Task = TASK) {
   const view = render(<TaskRow task={task} onToggle={onToggle} onPress={onPress} />);
   const layout = (x: number, width: number) => ({ nativeEvent: { layout: { x, y: 0, width, height: 40 } } });
-  const body = screen.getByLabelText('Change Buy milk');
+  const body = screen.getByLabelText(task.done ? 'Buy milk' : 'Change Buy milk');
   // The row's own layout: the first host view that holds the circle and the body.
   fireEvent(screen.getByRole('checkbox').parent!.parent!, 'layout', layout(0, ROW));
   fireEvent(body, 'layout', layout(BODY_LEFT, ROW - BODY_LEFT));
@@ -212,6 +212,12 @@ describe('TaskRow — swipe to brush (KAN-640)', () => {
     expect(screen.queryByTestId('stroke')).toBeNull();
     swipe(ROW * 0.5);
     expect(onToggle).toHaveBeenCalledTimes(2);
+  });
+
+  it('paints the row at its measured size', () => {
+    show();
+    swipe(ROW * 0.2);
+    expect(screen.getByTestId('wash').props.accessibilityLabel).toBe(`${ROW}x40`);
   });
 
   it('puts the row back when the brush was not taken at all', () => {
