@@ -14,6 +14,11 @@ on:
       - 'src/constants/brandDictionary.json'
       - 'cloudflare/type_relation_schema.sql'
       - 'cloudflare/migrations/*.sql'
+      - 'docs/kan-433/*.json'
+      - 'docs/kan-461/keep-both.json'
+      - 'docs/kan-461/landmark-kinds.json'
+      - 'docs/kan-461/place-names-PT.txt'
+      - 'docs/kan-571/landmark-cleanup-rules.json'
       - '.github/workflows/extraction-tests.yml'
 permissions:
   contents: read
