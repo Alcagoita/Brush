@@ -1,9 +1,9 @@
 name: firebase-deploy
 
 # KAN-645. Rules, indexes and Cloud Functions follow the code: a merge to develop
-# updates the test project, a merge to main updates PROD once the owner approves.
+# updates the test project, a merge to main updates PROD.
 #
-# The approval and the access live in two GitHub environments, "development" and
+# The access lives in two GitHub environments, "development" and
 # "production" (setup: FIREBASE_SETUP.md). No key is stored: GitHub signs in with
 # Workload Identity Federation. An environment without its variables deploys nothing.
 

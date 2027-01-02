@@ -52,9 +52,12 @@ function matches(raw: unknown, kind: Query['kind']): Match[] | null {
       || !validPoint(Number(row.lat), Number(row.lon))) return null;
     if (kind === 'destination' && (row.class !== 'place' || !['city', 'town'].includes(row.type))) continue;
     const name = row.display_place;
-    const address = typeof row.display_address === 'string' ? row.display_address : '';
+    // The postal code is the street segment's, not the user's door, so it only misleads.
+    const postcode = row.address?.postcode;
+    const address = typeof row.display_address === 'string'
+      ? row.display_address.split(', ').filter((part: string) => part !== postcode).join(', ') : '';
     const placeId = 'locationiq:' + row.place_id;
-    if (results.some(m => m.placeId === placeId || (kind === 'destination' && m.name === name && m.address === address))) continue;
+    if (results.some(m => m.placeId === placeId || (m.name === name && m.address === address))) continue;
     results.push({ placeId, name, address, lat: Number(row.lat), lng: Number(row.lon) });
     if (results.length === 5) break;
   }
@@ -95,7 +98,8 @@ export class PlaceSearch extends DurableObject<{ LOCATIONIQ_API_KEY?: string }> 
     }
     try {
       const response = await fetch('https://api.locationiq.com/v1/autocomplete?' + params, {
-        redirect: 'error', signal: AbortSignal.timeout(6000),
+        // Workers throw on 'error'. With 'manual' a redirect is a 3xx, refused below, and the key goes nowhere else.
+        redirect: 'manual', signal: AbortSignal.timeout(6000),
       });
       if (!response.ok && response.status !== 404) return unavailable();
       const raw = await response.json<{ error?: string }>();

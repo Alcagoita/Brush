@@ -140,7 +140,7 @@ android {
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         // One Play sequence with wear/build.gradle. Each upload takes one above both codes.
-        versionCode 3
+        versionCode 5
         versionName packageJson.version
         manifestPlaceholders.appLabel = "@string/app_name"
     }
