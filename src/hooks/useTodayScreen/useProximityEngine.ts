@@ -21,6 +21,7 @@ import { useBatterySaverActive, watchPower } from '../../services/battery';
 import {
   proximitySearchSettled,
   takeReconnectCheck,
+  isSearchOwed,
   runProximitySearch,
   setLeisurePlacesListener,
   runProximitySearchOrReuseSnapshot,
@@ -243,6 +244,8 @@ export function useProximityEngine(
       if (outcome?.kind === 'noAnswer') {
         dropAnswersLeftBehind(outcome.at);
         setNoAnswer(true);
+        // Refresh says "Failed" when the search did. Offline, the distances are new.
+        return !isSearchOwed();
       }
       return true;
     } catch (err) {
@@ -355,7 +358,7 @@ export function useProximityEngine(
         // A fix means the phone's location is back.
         if (blindRef.current) { void checkLocationAllowed(); }
         const last = getLastSearchCoords();
-        if (!last || getDistanceMeters(fix.lat, fix.lng, last.lat, last.lng) >= SEARCH_MOVE_M) {
+        if (!last || isSearchOwed() || getDistanceMeters(fix.lat, fix.lng, last.lat, last.lng) >= SEARCH_MOVE_M) {
           // The watcher's own fix: asking for another one here was a second
           // location read per search (KAN-516).
           return check((list, onUpdate) => runProximitySearch(uid, list, onUpdate, fix));

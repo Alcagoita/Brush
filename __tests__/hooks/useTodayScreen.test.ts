@@ -180,6 +180,7 @@ jest.mock('../../src/services/proximity', () => ({
   // threw "is not a function" out of the hook's mount effect.
   runProximitySearchOrReuseSnapshot: (...args: unknown[]) => mockRunProximitySearch(...args),
   getLastSearchCoords:           jest.fn().mockReturnValue(null),
+  isSearchOwed:                  jest.fn().mockReturnValue(false),
   // useTaskCompletion reads this to stamp completedTripId — omitting it threw
   // "is not a function" inside handleToggle's try block, silently swallowing
   // every optimistic-toggle test (caught by the same block's catch/revert).
@@ -213,7 +214,7 @@ import { AppState } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
 import { askToBrush, tellBrushedFromNotification, tellTaskListChanged } from '../../src/services/brushSignal';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
-import { getLastSearchCoords } from '../../src/services/proximity';
+import { getLastSearchCoords, isSearchOwed } from '../../src/services/proximity';
 import { getDistanceMeters } from '../../src/services/maps';
 import { readSharedTask } from '../../src/services/sharedTasks';
 import { tellListsChanged } from '../../src/services/taskMutationSignal';
@@ -1018,6 +1019,29 @@ describe('useTodayScreen — what the searches have answered (KAN-720)', () => {
     expect(view.result.current.noAnswer).toBe(true);
     expect(view.result.current.unansweredIds.size).toBe(1);
     expect(searches).toHaveLength(1);
+  });
+
+  it.each([[true, 2], [false, 1]])('a position close by searches again only after a failed search (owed: %s)', async (owed, count) => {
+    (getLastSearchCoords as jest.Mock).mockReturnValue({ lat: 1, lng: 1 });
+    (getDistanceMeters as jest.Mock).mockReturnValue(20);
+    await open();
+    await answer(0);
+    (isSearchOwed as jest.Mock).mockReturnValue(owed);
+    await act(async () => { void mockStartTracking.mock.calls.at(-1)?.[0]({ lat: 1, lng: 1 }); });
+    expect(searches).toHaveLength(count);
+    (isSearchOwed as jest.Mock).mockReturnValue(false);
+    (getLastSearchCoords as jest.Mock).mockReturnValue(null);
+  });
+
+  it.each([[true, false], [false, true]])('refresh says it worked unless the search failed online (failed: %s)', async (failed, result) => {
+    const view = await open();
+    await answer(0);
+    (isSearchOwed as jest.Mock).mockReturnValue(failed);
+    let refreshed: Promise<boolean> | undefined;
+    await act(async () => { refreshed = view.result.current.refreshProximity(); });
+    await act(async () => { searches[1].end({ kind: 'noAnswer', at: { lat: 1, lng: 1 } }); });
+    await expect(refreshed).resolves.toBe(result);
+    (isSearchOwed as jest.Mock).mockReturnValue(false);
   });
 
   it('ends without an answer when the search throws', async () => {

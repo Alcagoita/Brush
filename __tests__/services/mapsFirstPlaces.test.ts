@@ -102,12 +102,12 @@ describe('searchNearbyPlaces — a town still being built (KAN-605)', () => {
     expect(answer.results.cafe.map(p => p.name).sort()).toEqual(['Held', 'Ours']);
   });
 
-  it('keeps showing them with no connection', async () => {
+  it('a failed search is no answer, in a new town either (KAN-721)', async () => {
     mockLoad.mockReturnValue(TOWN);
     mockPoiAll.mockRejectedValue(new Error('offline'));
     mockReady.mockRejectedValue(new Error('offline'));
 
-    await expect(searchNearbyPlaces(1, 1, ['cafe'], 400, undefined, 20, true)).resolves.toMatchObject({ firstPlaces: true });
+    await expect(searchNearbyPlaces(1, 1, ['cafe'], 400, undefined, 20, true)).rejects.toThrow();
   });
 
   it('looks nothing up while every type on the list is showing', async () => {

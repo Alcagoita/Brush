@@ -292,6 +292,7 @@ jest.mock('../../src/services/proximity', () => ({
   }),
   runProximitySearchOrReuseSnapshot: (...args: Parameters<typeof mockRunProximitySearchOrReuseSnapshot>) => mockRunProximitySearchOrReuseSnapshot(...args),
   getLastSearchCoords:           jest.fn().mockReturnValue(null),
+  isSearchOwed:                  jest.fn().mockReturnValue(false),
   // KAN-349 — the Lantern zone's notice reads the last search's source.
   // Default: nothing has answered yet, so no line and no coverage check.
   getLastPoiSearchState:         jest.fn().mockReturnValue({ source: null, coverageStatus: undefined, degraded: true }),

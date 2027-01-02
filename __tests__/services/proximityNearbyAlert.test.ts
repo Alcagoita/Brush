@@ -38,6 +38,7 @@ const mockSearchNearbyPlaces = jest.fn();
 jest.mock('../../src/services/maps', () => ({
   // North-south only: enough to walk away from a place and back.
   getDistanceMeters: jest.fn((latA: number, _a: number, latB: number) => Math.abs(latA - latB) * 111_000),
+  includeHeldPlaces: () => false,
   searchNearbyPlaces: (...args: unknown[]) => mockSearchNearbyPlaces(...args),
   placeTypeLabel: (type: string) => type[0].toUpperCase() + type.slice(1),
   isPoiSearchDegraded: jest.fn(() => true),
