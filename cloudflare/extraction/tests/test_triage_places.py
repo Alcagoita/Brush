@@ -5,7 +5,9 @@ import os
 import re
 import sys
 import tempfile
+import threading
 import unittest
+from unittest import mock
 
 EXTRACTION_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, EXTRACTION_DIR)
@@ -89,7 +91,7 @@ class RunTest(unittest.TestCase):
         with self.assertRaises(triage.CapReached):
             triage.run(places(40), self.path, send, cap=2 * most)
         self.assertEqual(send.calls, 2)
-        self.assertAlmostEqual(triage.used_today(self.folder), 120)
+        self.assertAlmostEqual(triage.used_on(triage.today(), self.folder), 120)
         self.assertEqual(len(triage.run(places(40), self.path, send, cap=10000)), 40)
         self.assertEqual(send.calls, 4)
 
@@ -103,7 +105,7 @@ class RunTest(unittest.TestCase):
             raise triage.CallFailed('429')
         with self.assertRaises(triage.CallFailed):
             triage.run(places(10), self.path, send, cap=10000)
-        self.assertEqual(triage.used_today(self.folder), triage.most_it_can_use(triage.request_body(places(10), ALLOWED)))
+        self.assertEqual(triage.used_on(triage.today(), self.folder), triage.most_it_can_use(triage.request_body(places(10), ALLOWED)))
         self.assertEqual(len(triage.run(places(10), self.path, answers(), cap=10000)), 10)
 
     def test_one_failed_call_does_not_lose_the_others(self):
@@ -115,10 +117,65 @@ class RunTest(unittest.TestCase):
             triage.run(places(40), self.path, send, cap=10000)
         self.assertEqual(sum('id' in line for line in triage.read_lines(self.path)), 30)
 
+    def test_a_changed_place_or_question_is_asked_again(self):
+        send = answers()
+        triage.run(places(1), self.path, send, cap=10000)
+        for changed in ({'name': 'Talho'}, {'category': 'butcher'}, {'country': 'FR'}):
+            before = send.calls
+            triage.run([{**places(1)[0], **changed}], self.path, send, cap=10000)
+            self.assertEqual(send.calls, before + 1, changed)
+        for name, value in (('MODEL', '@cf/other'), ('instructions', lambda allowed: 'another question')):
+            with mock.patch.object(triage, name, value):
+                before = send.calls
+                triage.run(places(1), self.path, send, cap=10000)
+                self.assertEqual(send.calls, before + 1, name)
+
+    def test_runs_at_the_same_time_share_the_cap(self):
+        most = triage.most_it_can_use(triage.request_body(places(10), ALLOWED))
+        ready, stopped, read = threading.Barrier(2), [], triage.used_on
+
+        def slowly(*args):
+            used = read(*args)
+            # Long enough for the other run to read the same amount, if it could.
+            threading.Event().wait(0.2)
+            return used
+
+        def start(name):
+            ready.wait()
+            try:
+                triage.run(places(10), os.path.join(self.folder, name), answers(used=most), cap=most * 1.5)
+            except triage.CapReached:
+                stopped.append(name)
+
+        with mock.patch.object(triage, 'used_on', slowly):
+            threads = [threading.Thread(target=start, args=(name,)) for name in ('a.jsonl', 'b.jsonl')]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual(len(stopped), 1)
+        self.assertAlmostEqual(triage.used_on(triage.today(), self.folder), most)
+
+    def test_one_run_is_not_started_twice(self):
+        def send(body):
+            with self.assertRaises(SystemExit):
+                triage.run(places(1), self.path, answers(), cap=10000)
+            return answers()(body)
+        self.assertEqual(len(triage.run(places(1), self.path, send, cap=10000)), 1)
+
+    def test_a_call_over_midnight_belongs_to_the_day_it_was_made(self):
+        with mock.patch.object(triage, 'today', return_value='2027-01-01') as today:
+            def send(body):
+                today.return_value = '2027-01-02'
+                return answers(used=5)(body)
+            triage.run(places(1), self.path, send, cap=10000)
+        self.assertAlmostEqual(triage.used_on('2027-01-01', self.folder), 5)
+        self.assertEqual(triage.used_on('2027-01-02', self.folder), 0)
+
     def test_yesterday_does_not_count(self):
         with open(self.path, 'w') as handle:
             handle.write('{"day": "2026-01-01", "neurons": 9000}\n')
-        self.assertEqual(triage.used_today(self.folder), 0)
+        self.assertEqual(triage.used_on(triage.today(), self.folder), 0)
 
     def test_the_cap_leaves_the_paintings_their_share_and_lets_a_batch_through(self):
         self.assertLessEqual(triage.DAILY_CAP, 10000 - 94 * 104.2)
@@ -184,54 +241,112 @@ class ReviewTest(unittest.TestCase):
             writer.writerows((str(i), 'Café', 'cafe', country) for i, country in enumerate(countries))
         return path
 
-    def test_portugal_is_refused(self):
-        self.assertEqual(len(triage.read_places(self.places_csv('ES', 'ES'))), 2)
-        for countries in (('ES', 'PT'), ('ES', '')):
-            with self.assertRaises(SystemExit):
-                triage.read_places(self.places_csv(*countries))
+    def test_portugal_is_refused_however_it_is_written(self):
+        self.assertEqual([place['country'] for place in triage.read_places(self.places_csv('ES', ' es '))], ['ES', 'ES'])
+        for country in ('PT', 'pt', ' PT ', 'Pt\t', 'Portugal', 'PRT', '', 'P1'):
+            with self.subTest(country), self.assertRaises(SystemExit):
+                triage.read_places(self.places_csv('ES', country))
 
-    def write(self, verdicts):
-        found = places(len(verdicts))
-        proposals = {place['id']: item() for place in found}
-        proposals['p1'] = item(type=['skip'])
-        self.assertEqual(triage.write_review(found, proposals, self.review), len(verdicts))
+    def propose(self, found, proposals):
+        """A run and its review file, as `propose` leaves them."""
+        def send(body):
+            return json.dumps({'places': [{**p, 'n': n} for n, p in enumerate(proposals, 1)]}), 5
+        got = triage.run(found, self.review.replace('.tsv', '.jsonl'), send, cap=10000)
+        return triage.write_review(found, got, self.review)
+
+    def rows(self):
         with open(self.review, encoding='utf-8', newline='') as handle:
-            rows = list(csv.DictReader(handle, delimiter='\t'))
-        self.assertEqual({row['verdict'] for row in rows}, {''})
+            return list(csv.DictReader(handle, delimiter='\t'))
+
+    def decide(self, *verdicts, **changes):
+        rows = self.rows()
         with open(self.review, 'w', encoding='utf-8', newline='') as handle:
             writer = csv.DictWriter(handle, triage.REVIEW_COLUMNS, delimiter='\t')
             writer.writeheader()
-            writer.writerows({**row, 'verdict': verdict} for row, verdict in zip(rows, verdicts))
+            writer.writerows({**row, 'verdict': verdict, **changes} for row, verdict in zip(rows, verdicts))
 
-    def cases(self):
+    def accept(self):
+        return triage.accept(self.review, 'KAN-592', '2027-01-02', self.fixture)
+
+    def data(self):
         with open(self.fixture, encoding='utf-8') as handle:
-            return json.load(handle)['cases']
+            return json.load(handle)
 
     def test_doubt_is_left_out_of_the_review(self):
-        self.assertEqual(triage.write_review(places(2), {'p0': item(confidence='low'), 'p1': None}, self.review), 0)
+        self.assertEqual(self.propose(places(2), [item(confidence='low'), item(type=['castle'])]), 0)
 
     def test_a_started_review_is_never_written_over(self):
-        self.write(['approve', ''])
+        self.propose(places(1), [item()])
         with self.assertRaises(FileExistsError):
             triage.write_review(places(1), {'p0': item()}, self.review)
 
     def test_only_what_the_owner_approved_becomes_a_case(self):
-        self.write(['approve', 'approve', 'reject', ''])
-        self.assertEqual(triage.accept(self.review, 'KAN-592', '2027-01-02', self.fixture), 2)
-        cafe, skipped = self.cases()
+        self.assertEqual(self.propose(places(4), [item(), item(type=['skip']), item(), item()]), 4)
+        self.assertEqual({row['verdict'] for row in self.rows()}, {''})
+        self.decide('approve', 'approve', 'reject', '')
+        self.assertEqual(self.accept(), 2)
+        cafe, skipped = self.data()['cases']
         self.assertEqual(cafe, {'id': 'spain-1-01', 'source': 'spain-1', 'step': 'overture',
-                                'input': {'name': 'Café 0', 'category': 'cafe', 'country': 'ES', 'id_source': 'overture', 'source_id': 'p0'},
+                                'input': {'name': 'Café 0', 'category': 'cafe', 'country': 'ES', 'overture_id': 'p0'},
                                 'expect': {'decision': 'keep', 'types': ['cafe']}})
         self.assertEqual(skipped['expect'], {'decision': 'skip'})
         self.assertIn('known_gap', skipped)
         with self.assertRaises(SystemExit):
-            triage.accept(self.review, 'KAN-592', '2027-01-02', self.fixture)
+            self.accept()
 
-    def test_an_unknown_verdict_adds_nothing(self):
-        self.write(['approve', 'yes'])
+    def test_approved_cases_pass_the_checks_of_the_test_set(self):
+        self.propose(places(3), [item(), item(type=['skip']), item(type=['store:watch', 'cafe'], brand='Zara')])
+        self.decide('approve', 'approve', 'approve')
+        self.assertEqual(self.accept(), 3)
+        tests, data = triage.harness(), self.data()
+        suite = unittest.TestSuite(unittest.defaultTestLoader.loadTestsFromTestCase(case)
+                                   for case in (tests.OwnerDecisionsTest, tests.FixtureTest))
+        result = unittest.TestResult()
+        with mock.patch.object(tests, 'load', return_value=data), mock.patch.object(sys, 'stderr'):
+            suite.run(result)
+        self.assertGreaterEqual(result.testsRun, 5)
+        self.assertEqual([text for _, text in result.failures + result.errors], [])
+
+    def test_nothing_in_the_review_runs_in_a_spreadsheet(self):
+        names = ['=HYPERLINK("x")', '+351 Bar', '-Bar', '@Bar', '\t=1+1', '\r\n=1+1', "'Tasca", 'Bar = Café']
+        found = [{**place, 'name': name, 'category': '=cmd'} for place, name in zip(places(len(names)), names)]
+        self.propose(found, [item(brand='=B', reason='@SUM(1)') for _ in names])
+        for row, name in zip(self.rows(), names):
+            for key, value in row.items():
+                self.assertFalse(value.startswith(('=', '+', '-', '@', '\t', '\r')), (key, value))
+            self.assertIn(name.strip(), row['name'])
+
+    def test_a_case_keeps_the_name_as_it_was(self):
+        names = ['=1+1', "'Tasca", 'A|B  Café']
+        self.propose([{**place, 'name': name} for place, name in zip(places(3), names)], [item(brand='-X')] * 3)
+        rows = self.rows()
+        self.decide('approve', 'approve', 'approve')
+        self.accept()
+        self.assertEqual([case['input']['name'] for case in self.data()['cases']], names)
+        self.assertEqual({case['expect']['brand'] for case in self.data()['cases']}, {'-X'})
+        self.assertEqual(rows[2]['name'], 'A|B Café')
+
+    def test_a_line_that_was_changed_is_not_an_approval(self):
+        for changes in ({'type': 'bar'}, {'brand': 'Zara'}, {'name': 'Bar'}, {'id': 'p9'}):
+            with self.subTest(changes):
+                if os.path.exists(self.review):
+                    os.remove(self.review)
+                self.propose(places(1), [item()])
+                self.decide('approve', **changes)
+                with self.assertRaises(SystemExit):
+                    self.accept()
+                self.assertEqual(self.data()['cases'], [])
+
+    def test_what_the_test_set_would_refuse_adds_nothing(self):
+        self.propose(places(2), [item(), item()])
+        self.decide('approve', 'yes')
         with self.assertRaises(SystemExit):
-            triage.accept(self.review, 'KAN-592', '2027-01-02', self.fixture)
-        self.assertEqual(self.cases(), [])
+            self.accept()
+        self.decide('approve', 'approve')
+        for ticket, decided in (('592', '2027-01-02'), ('KAN-592', 'today')):
+            with self.assertRaises(SystemExit):
+                triage.accept(self.review, ticket, decided, self.fixture)
+        self.assertEqual(self.data()['cases'], [])
 
 
 if __name__ == '__main__':

@@ -10,7 +10,9 @@
 
 A proposal with the wrong shape, or one the model is not sure of, is no answer.
 
-**Cost.** Each call is counted in the run file before it is made. The default cap is 200 neurons a day, over all runs: what the surprise paintings (KAN-685) always leave of the 10,000 free ones. `--cap` changes it for one run.
+**Cost.** Each call is counted in the run file before it is made. The default cap is 200 neurons a day, over all runs: what the surprise paintings (KAN-685) always leave of the 10,000 free ones. `--cap` changes it for one run. The cap counts the runs of one checkout: two worktrees do not see each other.
+
+**Reviewing.** Only the verdict is read from the review file; the place and the proposal come from the run file beside it, so commit both. A line whose name, type or brand was changed is refused: reject it instead. A leading `'` only keeps a spreadsheet from reading the value as a formula.
 
 ## First score, 2027-01-02
 

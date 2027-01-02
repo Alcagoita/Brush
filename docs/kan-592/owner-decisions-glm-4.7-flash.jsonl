@@ -1,344 +1,344 @@
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.3}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -45.37, "places": 10}
-{"id": "jumbo-01", "name": "Jumbo", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Jumbo is a major supermarket chain in Portugal."}}
-{"id": "jumbo-02", "name": "Jumbo Famalicão", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Jumbo is a major supermarket chain in Portugal."}}
-{"id": "jumbo-03", "name": "Jumbo da Maia", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Jumbo is a major supermarket chain in Portugal."}}
-{"id": "jumbo-04", "name": "Jumbo de Gondomar", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Jumbo is a major supermarket chain in Portugal."}}
-{"id": "jumbo-05", "name": "Jumbo de Viseu", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Jumbo is a major supermarket chain in Portugal."}}
-{"id": "jumbo-06", "name": "Jumbo Combustíveis", "proposal": {"type": ["gas"], "brand": "Jumbo", "confidence": "high", "reason": "Jumbo operates gas stations in Portugal."}}
-{"id": "jumbo-07", "name": "Gasolineira Jumbo Faro", "proposal": {"type": ["gas"], "brand": "Jumbo", "confidence": "high", "reason": "Jumbo operates gas stations in Portugal."}}
-{"id": "jumbo-08", "name": "Jumbo", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Jumbo is a major supermarket chain in the Netherlands."}}
-{"id": "jumbo-09", "name": "Jumbo Cascais", "proposal": null}
-{"id": "jumbo-10", "name": "Restaurante Chinês Jumbo", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Likely a restaurant, not a supermarket."}}
+{"id": "jumbo-01", "name": "Jumbo", "category": "supermarket", "country": "PT", "asked": "65d18021da46de4f", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Jumbo is a major supermarket chain in Portugal."}}
+{"id": "jumbo-02", "name": "Jumbo Famalicão", "category": "supermarket", "country": "PT", "asked": "940134ba96eb4df2", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Jumbo is a major supermarket chain in Portugal."}}
+{"id": "jumbo-03", "name": "Jumbo da Maia", "category": "supermarket", "country": "PT", "asked": "c858ecca4575657b", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Jumbo is a major supermarket chain in Portugal."}}
+{"id": "jumbo-04", "name": "Jumbo de Gondomar", "category": "supermarket", "country": "PT", "asked": "469aa2449cc1d56e", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Jumbo is a major supermarket chain in Portugal."}}
+{"id": "jumbo-05", "name": "Jumbo de Viseu", "category": "supermarket", "country": "PT", "asked": "8db37bbf682e91ef", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Jumbo is a major supermarket chain in Portugal."}}
+{"id": "jumbo-06", "name": "Jumbo Combustíveis", "category": "gas_station", "country": "PT", "asked": "3823937b5fb72808", "proposal": {"type": ["gas"], "brand": "Jumbo", "confidence": "high", "reason": "Jumbo operates gas stations in Portugal."}}
+{"id": "jumbo-07", "name": "Gasolineira Jumbo Faro", "category": "gas_station", "country": "PT", "asked": "273eed645d3f604f", "proposal": {"type": ["gas"], "brand": "Jumbo", "confidence": "high", "reason": "Jumbo operates gas stations in Portugal."}}
+{"id": "jumbo-08", "name": "Jumbo", "category": "supermarket", "country": "NL", "asked": "e81bf8720f476117", "proposal": {"type": ["supermarket"], "brand": "Jumbo", "confidence": "high", "reason": "Jumbo is a major supermarket chain in the Netherlands."}}
+{"id": "jumbo-09", "name": "Jumbo Cascais", "category": "bar", "country": "PT", "asked": "5a4a75a4f1346f0c", "proposal": null}
+{"id": "jumbo-10", "name": "Restaurante Chinês Jumbo", "category": "chinese_restaurant", "country": "PT", "asked": "bc97dab9e8ee2413", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Likely a restaurant, not a supermarket."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.24}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.33}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.34}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.44}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -44.38, "places": 10}
-{"id": "jumbo-11", "name": "Quiq+, Jumbo Aveiro", "proposal": null}
-{"id": "aki-01", "name": "AKI", "proposal": null}
-{"id": "aki-02", "name": "Aki", "proposal": null}
-{"id": "aki-03", "name": "AKI Ponta Delgada", "proposal": null}
-{"id": "aki-04", "name": "Aki, Cascais", "proposal": null}
-{"id": "minipreco-01", "name": "Minipreço", "proposal": {"type": ["supermarket"], "brand": "Minipreço", "confidence": "high", "reason": "Minipreço is a supermarket chain in Portugal."}}
-{"id": "minipreco-02", "name": "Mini Preço", "proposal": {"type": ["supermarket"], "brand": "Minipreço", "confidence": "high", "reason": "Minipreço is a supermarket chain in Portugal."}}
-{"id": "minipreco-03", "name": "Mini Preço Cuba", "proposal": {"type": ["supermarket"], "brand": "Minipreço", "confidence": "high", "reason": "Minipreço is a supermarket chain in Portugal."}}
-{"id": "minipreco-04", "name": "Mini Preço Recarei", "proposal": {"type": ["supermarket"], "brand": "Minipreço", "confidence": "high", "reason": "Minipreço is a supermarket chain in Portugal."}}
-{"id": "cepsa-01", "name": "Cepsa", "proposal": {"type": ["gas"], "brand": "Cepsa", "confidence": "high", "reason": "Cepsa is a major gas station brand in Portugal."}}
+{"id": "jumbo-11", "name": "Quiq+, Jumbo Aveiro", "category": "electronics", "country": "PT", "asked": "9b5064e8d18e6edb", "proposal": null}
+{"id": "aki-01", "name": "AKI", "category": "hardware_store", "country": "PT", "asked": "10534b955ccdd8fc", "proposal": null}
+{"id": "aki-02", "name": "Aki", "category": "hardware_store", "country": "PT", "asked": "afdef9d03887c7f1", "proposal": null}
+{"id": "aki-03", "name": "AKI Ponta Delgada", "category": "hardware_store", "country": "PT", "asked": "773bb9a9de1580cf", "proposal": null}
+{"id": "aki-04", "name": "Aki, Cascais", "category": "hardware_store", "country": "PT", "asked": "0b34902b358f7cad", "proposal": null}
+{"id": "minipreco-01", "name": "Minipreço", "category": "supermarket", "country": "PT", "asked": "517edd710286ad59", "proposal": {"type": ["supermarket"], "brand": "Minipreço", "confidence": "high", "reason": "Minipreço is a supermarket chain in Portugal."}}
+{"id": "minipreco-02", "name": "Mini Preço", "category": "supermarket", "country": "PT", "asked": "4f45665808741eb6", "proposal": {"type": ["supermarket"], "brand": "Minipreço", "confidence": "high", "reason": "Minipreço is a supermarket chain in Portugal."}}
+{"id": "minipreco-03", "name": "Mini Preço Cuba", "category": "supermarket", "country": "PT", "asked": "fe7724ad3976029b", "proposal": {"type": ["supermarket"], "brand": "Minipreço", "confidence": "high", "reason": "Minipreço is a supermarket chain in Portugal."}}
+{"id": "minipreco-04", "name": "Mini Preço Recarei", "category": "supermarket", "country": "PT", "asked": "79d77ec47df7b014", "proposal": {"type": ["supermarket"], "brand": "Minipreço", "confidence": "high", "reason": "Minipreço is a supermarket chain in Portugal."}}
+{"id": "cepsa-01", "name": "Cepsa", "category": "gas_station", "country": "PT", "asked": "448fc914ea32b259", "proposal": {"type": ["gas"], "brand": "Cepsa", "confidence": "high", "reason": "Cepsa is a major gas station brand in Portugal."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -45.65, "places": 10}
-{"id": "washme-01", "name": "Wash.ME", "proposal": {"type": ["laundry"], "brand": "Wash.ME", "confidence": "high", "reason": "Chain of laundromats in Portugal."}}
-{"id": "washme-02", "name": "Wash.ME - Lidl", "proposal": {"type": ["laundry"], "brand": "Wash.ME", "confidence": "high", "reason": "Inside Lidl store."}}
-{"id": "washme-03", "name": "Lavandaria Wash Me Almada", "proposal": {"type": ["laundry"], "brand": null, "confidence": "medium", "reason": "Independent laundry, not a chain."}}
-{"id": "washme-04", "name": "Wash.ME - Auchan Minipreço", "proposal": {"type": ["laundry"], "brand": "Wash.ME", "confidence": "high", "reason": "Inside Auchan Minipreço store."}}
-{"id": "washme-05", "name": "Wash.ME - Palhaça Minipreço", "proposal": {"type": ["laundry"], "brand": "Wash.ME", "confidence": "high", "reason": "Inside Palhaça Minipreço store."}}
-{"id": "other-rebrands-01", "name": "TMN", "proposal": {"type": ["phone_repair"], "brand": "TMN", "confidence": "high", "reason": "Portuguese mobile operator chain."}}
-{"id": "other-rebrands-02", "name": "MediaMarkt", "proposal": null}
-{"id": "other-rebrands-03", "name": "Media Markt", "proposal": null}
-{"id": "other-rebrands-04", "name": "MediaMarkt Portugal", "proposal": null}
-{"id": "other-rebrands-05", "name": "BES", "proposal": {"type": ["bank"], "brand": null, "confidence": "low", "reason": "Old bank name, likely defunct."}}
+{"id": "washme-01", "name": "Wash.ME", "category": "laundromat", "country": "PT", "asked": "93301fd7620b32eb", "proposal": {"type": ["laundry"], "brand": "Wash.ME", "confidence": "high", "reason": "Chain of laundromats in Portugal."}}
+{"id": "washme-02", "name": "Wash.ME - Lidl", "category": "laundromat", "country": "PT", "asked": "5d43df212a08e406", "proposal": {"type": ["laundry"], "brand": "Wash.ME", "confidence": "high", "reason": "Inside Lidl store."}}
+{"id": "washme-03", "name": "Lavandaria Wash Me Almada", "category": "laundromat", "country": "PT", "asked": "f0ad7bd5d8121bbd", "proposal": {"type": ["laundry"], "brand": null, "confidence": "medium", "reason": "Independent laundry, not a chain."}}
+{"id": "washme-04", "name": "Wash.ME - Auchan Minipreço", "category": "laundromat", "country": "PT", "asked": "a1e12fe112944651", "proposal": {"type": ["laundry"], "brand": "Wash.ME", "confidence": "high", "reason": "Inside Auchan Minipreço store."}}
+{"id": "washme-05", "name": "Wash.ME - Palhaça Minipreço", "category": "laundromat", "country": "PT", "asked": "dd86747844082aaa", "proposal": {"type": ["laundry"], "brand": "Wash.ME", "confidence": "high", "reason": "Inside Palhaça Minipreço store."}}
+{"id": "other-rebrands-01", "name": "TMN", "category": "mobile_phone_store", "country": "PT", "asked": "4860f3074ed33842", "proposal": {"type": ["phone_repair"], "brand": "TMN", "confidence": "high", "reason": "Portuguese mobile operator chain."}}
+{"id": "other-rebrands-02", "name": "MediaMarkt", "category": "electronics", "country": "PT", "asked": "f7d6622feecfefbd", "proposal": null}
+{"id": "other-rebrands-03", "name": "Media Markt", "category": "electronics", "country": "PT", "asked": "1fc7e2980500e057", "proposal": null}
+{"id": "other-rebrands-04", "name": "MediaMarkt Portugal", "category": "electronics", "country": "PT", "asked": "7147e3c6d546fd81", "proposal": null}
+{"id": "other-rebrands-05", "name": "BES", "category": "bank_credit_union", "country": "PT", "asked": "a3fa27c23c4a42e2", "proposal": {"type": ["bank"], "brand": null, "confidence": "low", "reason": "Old bank name, likely defunct."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -46.24, "places": 10}
-{"id": "other-rebrands-06", "name": "Banco BES", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "Banco BES is a Portuguese bank."}}
-{"id": "other-rebrands-07", "name": "Banco Espírito Santo", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "Banco Espírito Santo is a Portuguese bank."}}
-{"id": "other-rebrands-08", "name": "Banif", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "Banif is a Portuguese bank."}}
-{"id": "other-rebrands-09", "name": "Banco Banif", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "Banco Banif is a Portuguese bank."}}
-{"id": "other-rebrands-10", "name": "Barclays", "proposal": {"type": ["bank"], "brand": null, "confidence": "low", "reason": "Barclays is a UK bank, rare in PT."}}
-{"id": "other-rebrands-11", "name": "Finibanco", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "Finibanco is a Portuguese bank."}}
-{"id": "other-rebrands-12", "name": "Banco Finibanco", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "Banco Finibanco is a Portuguese bank."}}
-{"id": "other-rebrands-13", "name": "NovaGalicia", "proposal": {"type": ["bank"], "brand": null, "confidence": "low", "reason": "NovaGalicia is a Spanish bank, rare in PT."}}
-{"id": "other-rebrands-14", "name": "BPN", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "BPN is a Portuguese bank."}}
-{"id": "other-rebrands-15", "name": "Banco BPN", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "Banco BPN is a Portuguese bank."}}
+{"id": "other-rebrands-06", "name": "Banco BES", "category": "bank_credit_union", "country": "PT", "asked": "aee85440be2de516", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "Banco BES is a Portuguese bank."}}
+{"id": "other-rebrands-07", "name": "Banco Espírito Santo", "category": "bank_credit_union", "country": "PT", "asked": "f9005c3a6575320b", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "Banco Espírito Santo is a Portuguese bank."}}
+{"id": "other-rebrands-08", "name": "Banif", "category": "bank_credit_union", "country": "PT", "asked": "cda73a469db24294", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "Banif is a Portuguese bank."}}
+{"id": "other-rebrands-09", "name": "Banco Banif", "category": "bank_credit_union", "country": "PT", "asked": "07e672e15213251a", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "Banco Banif is a Portuguese bank."}}
+{"id": "other-rebrands-10", "name": "Barclays", "category": "bank_credit_union", "country": "PT", "asked": "e766219f5fc61dea", "proposal": {"type": ["bank"], "brand": null, "confidence": "low", "reason": "Barclays is a UK bank, rare in PT."}}
+{"id": "other-rebrands-11", "name": "Finibanco", "category": "bank_credit_union", "country": "PT", "asked": "036d9992190160e5", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "Finibanco is a Portuguese bank."}}
+{"id": "other-rebrands-12", "name": "Banco Finibanco", "category": "bank_credit_union", "country": "PT", "asked": "dc3e3d394a20fbbb", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "Banco Finibanco is a Portuguese bank."}}
+{"id": "other-rebrands-13", "name": "NovaGalicia", "category": "bank_credit_union", "country": "PT", "asked": "e5f241eee56981a4", "proposal": {"type": ["bank"], "brand": null, "confidence": "low", "reason": "NovaGalicia is a Spanish bank, rare in PT."}}
+{"id": "other-rebrands-14", "name": "BPN", "category": "bank_credit_union", "country": "PT", "asked": "f63e6180534af554", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "BPN is a Portuguese bank."}}
+{"id": "other-rebrands-15", "name": "Banco BPN", "category": "bank_credit_union", "country": "PT", "asked": "f31e1c0bb7861fb7", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "Banco BPN is a Portuguese bank."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -43.45, "places": 10}
-{"id": "other-rebrands-16", "name": "Banco Português de Negócios", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "Banco Português de Negócios is a Portuguese bank."}}
-{"id": "other-rebrands-17", "name": "EuroBic", "proposal": {"type": ["bank"], "brand": "Banco BIC", "confidence": "high", "reason": "EuroBic is a branch of Banco BIC."}}
-{"id": "other-rebrands-18", "name": "Euro Bic", "proposal": {"type": ["bank"], "brand": "Banco BIC", "confidence": "high", "reason": "Euro Bic is a branch of Banco BIC."}}
-{"id": "other-rebrands-19", "name": "EuroBic Gabinete de Empresas Aveiro", "proposal": {"type": ["bank"], "brand": "Banco BIC", "confidence": "high", "reason": "EuroBic Gabinete de Empresas is a branch of Banco BIC."}}
-{"id": "other-rebrands-20", "name": "Banco BIC", "proposal": {"type": ["bank"], "brand": "Banco BIC", "confidence": "high", "reason": "Banco BIC is a Portuguese bank."}}
-{"id": "other-rebrands-21", "name": "BIC", "proposal": {"type": ["bank"], "brand": "Banco BIC", "confidence": "high", "reason": "BIC is a branch of Banco BIC."}}
-{"id": "other-rebrands-22", "name": "SabadellAtlántico", "proposal": {"type": ["bank"], "brand": "Banco Sabadell", "confidence": "high", "reason": "SabadellAtlántico is a branch of Banco Sabadell."}}
-{"id": "other-rebrands-23", "name": "Pão de Açúcar", "proposal": {"type": ["supermarket"], "brand": "Pão de Açúcar", "confidence": "high", "reason": "Pão de Açúcar is a Portuguese supermarket chain."}}
-{"id": "other-rebrands-24", "name": "Pão de Açúcar de Eiras", "proposal": {"type": ["supermarket"], "brand": "Pão de Açúcar", "confidence": "high", "reason": "Pão de Açúcar de Eiras is a branch of Pão de Açúcar."}}
-{"id": "other-rebrands-25", "name": "Feira Nova", "proposal": {"type": ["supermarket"], "brand": "Feira Nova", "confidence": "high", "reason": "Feira Nova is a Portuguese supermarket chain."}}
+{"id": "other-rebrands-16", "name": "Banco Português de Negócios", "category": "bank_credit_union", "country": "PT", "asked": "6b97905a75b920ff", "proposal": {"type": ["bank"], "brand": null, "confidence": "high", "reason": "Banco Português de Negócios is a Portuguese bank."}}
+{"id": "other-rebrands-17", "name": "EuroBic", "category": "bank_credit_union", "country": "PT", "asked": "52be864f364903f4", "proposal": {"type": ["bank"], "brand": "Banco BIC", "confidence": "high", "reason": "EuroBic is a branch of Banco BIC."}}
+{"id": "other-rebrands-18", "name": "Euro Bic", "category": "bank_credit_union", "country": "PT", "asked": "77718dc78fa3abc8", "proposal": {"type": ["bank"], "brand": "Banco BIC", "confidence": "high", "reason": "Euro Bic is a branch of Banco BIC."}}
+{"id": "other-rebrands-19", "name": "EuroBic Gabinete de Empresas Aveiro", "category": "bank_credit_union", "country": "PT", "asked": "9e8d4ab0efe5a26a", "proposal": {"type": ["bank"], "brand": "Banco BIC", "confidence": "high", "reason": "EuroBic Gabinete de Empresas is a branch of Banco BIC."}}
+{"id": "other-rebrands-20", "name": "Banco BIC", "category": "bank_credit_union", "country": "PT", "asked": "0889fb44a90051a3", "proposal": {"type": ["bank"], "brand": "Banco BIC", "confidence": "high", "reason": "Banco BIC is a Portuguese bank."}}
+{"id": "other-rebrands-21", "name": "BIC", "category": "bank_credit_union", "country": "PT", "asked": "e990637c9f4ee7a8", "proposal": {"type": ["bank"], "brand": "Banco BIC", "confidence": "high", "reason": "BIC is a branch of Banco BIC."}}
+{"id": "other-rebrands-22", "name": "SabadellAtlántico", "category": "bank_credit_union", "country": "PT", "asked": "1f70ec4bac8bd224", "proposal": {"type": ["bank"], "brand": "Banco Sabadell", "confidence": "high", "reason": "SabadellAtlántico is a branch of Banco Sabadell."}}
+{"id": "other-rebrands-23", "name": "Pão de Açúcar", "category": "supermarket", "country": "PT", "asked": "59eed2ca92ceb300", "proposal": {"type": ["supermarket"], "brand": "Pão de Açúcar", "confidence": "high", "reason": "Pão de Açúcar is a Portuguese supermarket chain."}}
+{"id": "other-rebrands-24", "name": "Pão de Açúcar de Eiras", "category": "supermarket", "country": "PT", "asked": "08445efb87b04b03", "proposal": {"type": ["supermarket"], "brand": "Pão de Açúcar", "confidence": "high", "reason": "Pão de Açúcar de Eiras is a branch of Pão de Açúcar."}}
+{"id": "other-rebrands-25", "name": "Feira Nova", "category": "supermarket", "country": "PT", "asked": "fff060840888181b", "proposal": {"type": ["supermarket"], "brand": "Feira Nova", "confidence": "high", "reason": "Feira Nova is a Portuguese supermarket chain."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.1}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.09}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.22}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.12}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -45.52, "places": 10}
-{"id": "eight-names-01", "name": "Nespresso", "proposal": {"type": ["cafe"], "brand": "Nespresso", "confidence": "high", "reason": "Nespresso is a coffee chain."}}
-{"id": "eight-names-02", "name": "Nespresso", "proposal": {"type": ["supermarket"], "brand": "Nespresso", "confidence": "high", "reason": "Nespresso sells coffee in supermarkets."}}
-{"id": "eight-names-03", "name": "Santini", "proposal": {"type": ["butcher"], "brand": "Santini", "confidence": "high", "reason": "Santini is a known Portuguese butcher."}}
-{"id": "eight-names-04", "name": "Wiñk", "proposal": {"type": ["spa"], "brand": "Wiñk", "confidence": "high", "reason": "Wiñk is a chain of beauty salons."}}
-{"id": "eight-names-05", "name": "Pluricosmética", "proposal": {"type": ["spa"], "brand": null, "confidence": "medium", "reason": "Pluricosmética is a local spa."}}
-{"id": "eight-names-06", "name": "Casa da Sorte", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Casa da Sorte is a local restaurant."}}
-{"id": "eight-names-07", "name": "Laranjinha", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Laranjinha is a local restaurant."}}
-{"id": "eight-names-08", "name": "Maria Croissant", "proposal": {"type": ["cafe"], "brand": null, "confidence": "medium", "reason": "Maria Croissant is a local cafe."}}
-{"id": "eight-names-09", "name": "Maria Croissant", "proposal": {"type": ["bakery"], "brand": null, "confidence": "medium", "reason": "Maria Croissant is a local bakery."}}
-{"id": "eight-names-10", "name": "Padaria do Bairro", "proposal": {"type": ["bakery"], "brand": null, "confidence": "medium", "reason": "Padaria do Bairro is a local bakery."}}
+{"id": "eight-names-01", "name": "Nespresso", "category": "cafe", "country": "PT", "asked": "42564b2a8fbaf674", "proposal": {"type": ["cafe"], "brand": "Nespresso", "confidence": "high", "reason": "Nespresso is a coffee chain."}}
+{"id": "eight-names-02", "name": "Nespresso", "category": "supermarket", "country": "PT", "asked": "f2a2928687607968", "proposal": {"type": ["supermarket"], "brand": "Nespresso", "confidence": "high", "reason": "Nespresso sells coffee in supermarkets."}}
+{"id": "eight-names-03", "name": "Santini", "category": "butcher_shop", "country": "PT", "asked": "71bb5e4de294a3b4", "proposal": {"type": ["butcher"], "brand": "Santini", "confidence": "high", "reason": "Santini is a known Portuguese butcher."}}
+{"id": "eight-names-04", "name": "Wiñk", "category": "spa", "country": "PT", "asked": "39f4fe9a2eb255a6", "proposal": {"type": ["spa"], "brand": "Wiñk", "confidence": "high", "reason": "Wiñk is a chain of beauty salons."}}
+{"id": "eight-names-05", "name": "Pluricosmética", "category": "spa", "country": "PT", "asked": "67c4c5baf9348ee1", "proposal": {"type": ["spa"], "brand": null, "confidence": "medium", "reason": "Pluricosmética is a local spa."}}
+{"id": "eight-names-06", "name": "Casa da Sorte", "category": "restaurant", "country": "PT", "asked": "7419bbc826aa98e4", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Casa da Sorte is a local restaurant."}}
+{"id": "eight-names-07", "name": "Laranjinha", "category": "restaurant", "country": "PT", "asked": "7dc78aa81afbc2fc", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Laranjinha is a local restaurant."}}
+{"id": "eight-names-08", "name": "Maria Croissant", "category": "cafe", "country": "PT", "asked": "b209f3a509b0d0b5", "proposal": {"type": ["cafe"], "brand": null, "confidence": "medium", "reason": "Maria Croissant is a local cafe."}}
+{"id": "eight-names-09", "name": "Maria Croissant", "category": "bakery", "country": "PT", "asked": "90655a5d66ee77b2", "proposal": {"type": ["bakery"], "brand": null, "confidence": "medium", "reason": "Maria Croissant is a local bakery."}}
+{"id": "eight-names-10", "name": "Padaria do Bairro", "category": "bakery", "country": "PT", "asked": "a1d356c2da35b2b5", "proposal": {"type": ["bakery"], "brand": null, "confidence": "medium", "reason": "Padaria do Bairro is a local bakery."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -44.77, "places": 10}
-{"id": "type-sets-01", "name": "MEO", "proposal": {"type": ["store:phone"], "brand": "MEO", "confidence": "high", "reason": "MEO is a major Portuguese telecom provider."}}
-{"id": "type-sets-02", "name": "NOS", "proposal": {"type": ["store:phone"], "brand": "NOS", "confidence": "high", "reason": "NOS is a major Portuguese telecom provider."}}
-{"id": "type-sets-03", "name": "Vodafone", "proposal": {"type": ["store:phone"], "brand": "Vodafone", "confidence": "high", "reason": "Vodafone is a major Portuguese telecom provider."}}
-{"id": "type-sets-04", "name": "L'Oréal Professionnel", "proposal": {"type": ["hairdresser"], "brand": "L'Oréal Professionnel", "confidence": "high", "reason": "L'Oréal Professionnel is a professional hair salon brand."}}
-{"id": "type-sets-05", "name": "Redken", "proposal": {"type": ["hairdresser"], "brand": "Redken", "confidence": "high", "reason": "Redken is a professional hair salon brand."}}
-{"id": "type-sets-06", "name": "Redken", "proposal": {"type": ["bar"], "brand": "Redken", "confidence": "low", "reason": "Redken is a hair brand, not a bar."}}
-{"id": "type-sets-07", "name": "Celeiro", "proposal": {"type": ["supermarket"], "brand": "Celeiro", "confidence": "high", "reason": "Celeiro is a Portuguese supermarket chain."}}
-{"id": "type-sets-08", "name": "Grab & Go", "proposal": {"type": ["restaurant"], "brand": "Grab & Go", "confidence": "high", "reason": "Grab & Go is a fast food chain."}}
-{"id": "type-sets-09", "name": "Grab and Go", "proposal": {"type": ["cafe"], "brand": "Grab and Go", "confidence": "high", "reason": "Grab and Go is a fast food chain."}}
-{"id": "type-sets-10", "name": "Action", "proposal": {"type": ["supermarket"], "brand": "Action", "confidence": "high", "reason": "Action is a Portuguese supermarket chain."}}
+{"id": "type-sets-01", "name": "MEO", "category": "mobile_phone_store", "country": "PT", "asked": "2ded69a50bb3222b", "proposal": {"type": ["store:phone"], "brand": "MEO", "confidence": "high", "reason": "MEO is a major Portuguese telecom provider."}}
+{"id": "type-sets-02", "name": "NOS", "category": "mobile_phone_store", "country": "PT", "asked": "42f5a5325eb5ef40", "proposal": {"type": ["store:phone"], "brand": "NOS", "confidence": "high", "reason": "NOS is a major Portuguese telecom provider."}}
+{"id": "type-sets-03", "name": "Vodafone", "category": "mobile_phone_store", "country": "PT", "asked": "ef4cfc455c1dba1f", "proposal": {"type": ["store:phone"], "brand": "Vodafone", "confidence": "high", "reason": "Vodafone is a major Portuguese telecom provider."}}
+{"id": "type-sets-04", "name": "L'Oréal Professionnel", "category": "spa", "country": "PT", "asked": "edac9b15bdedaf36", "proposal": {"type": ["hairdresser"], "brand": "L'Oréal Professionnel", "confidence": "high", "reason": "L'Oréal Professionnel is a professional hair salon brand."}}
+{"id": "type-sets-05", "name": "Redken", "category": "spa", "country": "PT", "asked": "6213841826bfa3b5", "proposal": {"type": ["hairdresser"], "brand": "Redken", "confidence": "high", "reason": "Redken is a professional hair salon brand."}}
+{"id": "type-sets-06", "name": "Redken", "category": "bar", "country": "PT", "asked": "cd8a7670ad585a7a", "proposal": {"type": ["bar"], "brand": "Redken", "confidence": "low", "reason": "Redken is a hair brand, not a bar."}}
+{"id": "type-sets-07", "name": "Celeiro", "category": "supermarket", "country": "PT", "asked": "fb251b0af19d189f", "proposal": {"type": ["supermarket"], "brand": "Celeiro", "confidence": "high", "reason": "Celeiro is a Portuguese supermarket chain."}}
+{"id": "type-sets-08", "name": "Grab & Go", "category": "restaurant", "country": "PT", "asked": "b5e6cea7dcc3b6e5", "proposal": {"type": ["restaurant"], "brand": "Grab & Go", "confidence": "high", "reason": "Grab & Go is a fast food chain."}}
+{"id": "type-sets-09", "name": "Grab and Go", "category": "cafe", "country": "PT", "asked": "50b09dee1ce9cf21", "proposal": {"type": ["cafe"], "brand": "Grab and Go", "confidence": "high", "reason": "Grab and Go is a fast food chain."}}
+{"id": "type-sets-10", "name": "Action", "category": "supermarket", "country": "PT", "asked": "2b62bc4133992ce8", "proposal": {"type": ["supermarket"], "brand": "Action", "confidence": "high", "reason": "Action is a Portuguese supermarket chain."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -45.43, "places": 10}
-{"id": "type-sets-11", "name": "Loja CTT", "proposal": {"type": ["post"], "brand": "CTT", "confidence": "high", "reason": "CTT is the national post office in Portugal."}}
-{"id": "type-sets-12", "name": "Ponto CTT", "proposal": {"type": ["post"], "brand": "CTT", "confidence": "high", "reason": "CTT is the national post office in Portugal."}}
-{"id": "type-sets-13", "name": "Loja CTT", "proposal": {"type": ["bank"], "brand": "CTT", "confidence": "medium", "reason": "CTT offers banking services in Portugal."}}
-{"id": "type-sets-14", "name": "Worten", "proposal": null}
-{"id": "type-sets-15", "name": "iServices", "proposal": {"type": ["phone_repair"], "brand": "iServices", "confidence": "medium", "reason": "iServices is a mobile phone service provider."}}
-{"id": "type-sets-16", "name": "Chip7", "proposal": null}
-{"id": "type-sets-17", "name": "iStore", "proposal": null}
-{"id": "type-sets-18", "name": "Jeronymo", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Jeronymo is a restaurant name."}}
-{"id": "type-sets-19", "name": "Cacifo Locky", "proposal": {"type": ["bank"], "brand": "Locky", "confidence": "medium", "reason": "Cacifo Locky is a bank."}}
-{"id": "type-sets-20", "name": "Western Union", "proposal": {"type": ["money_transfer"], "brand": "Western Union", "confidence": "high", "reason": "Western Union is a money transfer service."}}
+{"id": "type-sets-11", "name": "Loja CTT", "category": "post_office", "country": "PT", "asked": "69132a1c578dfdbd", "proposal": {"type": ["post"], "brand": "CTT", "confidence": "high", "reason": "CTT is the national post office in Portugal."}}
+{"id": "type-sets-12", "name": "Ponto CTT", "category": "post_office", "country": "PT", "asked": "444de50abb7f40bd", "proposal": {"type": ["post"], "brand": "CTT", "confidence": "high", "reason": "CTT is the national post office in Portugal."}}
+{"id": "type-sets-13", "name": "Loja CTT", "category": "bank_credit_union", "country": "PT", "asked": "20cc89846bec1a08", "proposal": {"type": ["bank"], "brand": "CTT", "confidence": "medium", "reason": "CTT offers banking services in Portugal."}}
+{"id": "type-sets-14", "name": "Worten", "category": "electronics", "country": "PT", "asked": "9b1e42c103d7d117", "proposal": null}
+{"id": "type-sets-15", "name": "iServices", "category": "mobile_phone_store", "country": "PT", "asked": "41bbf14ec597665c", "proposal": {"type": ["phone_repair"], "brand": "iServices", "confidence": "medium", "reason": "iServices is a mobile phone service provider."}}
+{"id": "type-sets-16", "name": "Chip7", "category": "computer_store", "country": "PT", "asked": "5a79430696cab0b8", "proposal": null}
+{"id": "type-sets-17", "name": "iStore", "category": "computer_store", "country": "PT", "asked": "5a79bbc49dc5ce91", "proposal": null}
+{"id": "type-sets-18", "name": "Jeronymo", "category": "restaurant", "country": "PT", "asked": "60e32194abf14678", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Jeronymo is a restaurant name."}}
+{"id": "type-sets-19", "name": "Cacifo Locky", "category": "bank_credit_union", "country": "PT", "asked": "996fa9eab707b483", "proposal": {"type": ["bank"], "brand": "Locky", "confidence": "medium", "reason": "Cacifo Locky is a bank."}}
+{"id": "type-sets-20", "name": "Western Union", "category": "bank_credit_union", "country": "PT", "asked": "58ecfa4ede5f0bbf", "proposal": {"type": ["money_transfer"], "brand": "Western Union", "confidence": "high", "reason": "Western Union is a money transfer service."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -44.67, "places": 10}
-{"id": "type-sets-21", "name": "Powerdot", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Restaurant named Powerdot in Portugal."}}
-{"id": "type-sets-22", "name": "Coviran", "proposal": {"type": ["store:hardware"], "brand": "Coviran", "confidence": "high", "reason": "Coviran is a hardware chain in Portugal."}}
-{"id": "type-sets-23", "name": "Opticalia", "proposal": null}
-{"id": "type-sets-24", "name": "5àsec", "proposal": {"type": ["store:hardware"], "brand": "5àsec", "confidence": "high", "reason": "5àsec is a hardware chain in Portugal."}}
-{"id": "type-sets-25", "name": "Fidelidade", "proposal": {"type": ["bank"], "brand": "Fidelidade", "confidence": "high", "reason": "Fidelidade is a bank in Portugal."}}
-{"id": "type-sets-26", "name": "Tous", "proposal": {"type": ["lottery"], "brand": "Tous", "confidence": "high", "reason": "Tous is a lottery chain in Portugal."}}
-{"id": "type-sets-27", "name": "Subway", "proposal": {"type": ["restaurant"], "brand": "Subway", "confidence": "high", "reason": "Subway is a restaurant chain in Portugal."}}
-{"id": "type-sets-28", "name": "Avis", "proposal": {"type": ["restaurant"], "brand": "Avis", "confidence": "low", "reason": "Category 'restaurant' is likely wrong for Avis."}}
-{"id": "type-sets-29", "name": "Meu Super", "proposal": {"type": ["store:hardware"], "brand": "Meu Super", "confidence": "low", "reason": "Category 'hardware_store' is likely wrong for Meu Super."}}
-{"id": "type-sets-30", "name": "Pizzaria Luzzo", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Pizzaria Luzzo is a restaurant in Portugal."}}
+{"id": "type-sets-21", "name": "Powerdot", "category": "restaurant", "country": "PT", "asked": "44f1792e83ca5f86", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Restaurant named Powerdot in Portugal."}}
+{"id": "type-sets-22", "name": "Coviran", "category": "hardware_store", "country": "PT", "asked": "b66e59b721d18994", "proposal": {"type": ["store:hardware"], "brand": "Coviran", "confidence": "high", "reason": "Coviran is a hardware chain in Portugal."}}
+{"id": "type-sets-23", "name": "Opticalia", "category": "butcher_shop", "country": "PT", "asked": "b53682ae44ee9304", "proposal": null}
+{"id": "type-sets-24", "name": "5àsec", "category": "hardware_store", "country": "PT", "asked": "5608e544e0833ea0", "proposal": {"type": ["store:hardware"], "brand": "5àsec", "confidence": "high", "reason": "5àsec is a hardware chain in Portugal."}}
+{"id": "type-sets-25", "name": "Fidelidade", "category": "bank_credit_union", "country": "PT", "asked": "c447243d7ffdc270", "proposal": {"type": ["bank"], "brand": "Fidelidade", "confidence": "high", "reason": "Fidelidade is a bank in Portugal."}}
+{"id": "type-sets-26", "name": "Tous", "category": "lottery_ticket", "country": "PT", "asked": "13c8c496b2bf7014", "proposal": {"type": ["lottery"], "brand": "Tous", "confidence": "high", "reason": "Tous is a lottery chain in Portugal."}}
+{"id": "type-sets-27", "name": "Subway", "category": "bar", "country": "PT", "asked": "c7fff55110c27910", "proposal": {"type": ["restaurant"], "brand": "Subway", "confidence": "high", "reason": "Subway is a restaurant chain in Portugal."}}
+{"id": "type-sets-28", "name": "Avis", "category": "restaurant", "country": "PT", "asked": "80c67d2581cde237", "proposal": {"type": ["restaurant"], "brand": "Avis", "confidence": "low", "reason": "Category 'restaurant' is likely wrong for Avis."}}
+{"id": "type-sets-29", "name": "Meu Super", "category": "hardware_store", "country": "PT", "asked": "9ca31c67d0a7e650", "proposal": {"type": ["store:hardware"], "brand": "Meu Super", "confidence": "low", "reason": "Category 'hardware_store' is likely wrong for Meu Super."}}
+{"id": "type-sets-30", "name": "Pizzaria Luzzo", "category": "bar", "country": "PT", "asked": "99c6e086f34c24c3", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Pizzaria Luzzo is a restaurant in Portugal."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.5}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.64}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.72}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.78}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -44.71, "places": 10}
-{"id": "type-sets-31", "name": "Minipreço", "proposal": null}
-{"id": "type-sets-32", "name": "MEO Suil Park", "proposal": {"type": ["park"], "brand": null, "confidence": "medium", "reason": "MEO Suil Park is a park in Lisbon."}}
-{"id": "acp-01", "name": "ACP", "proposal": null}
-{"id": "acp-02", "name": "Automóvel Club de Portugal", "proposal": null}
-{"id": "fnac-music-01", "name": "Fnac", "proposal": null}
-{"id": "host-name-01", "name": "Cafetaria LIDL Sesimbra", "proposal": {"type": ["cafe"], "brand": "Lidl", "confidence": "high", "reason": "Cafetaria inside Lidl supermarket."}}
-{"id": "host-name-02", "name": "Papelaria/Tabacaria Intermarché De Palmela", "proposal": null}
-{"id": "host-name-03", "name": "Papelaria Intermarché Alfena", "proposal": null}
-{"id": "host-name-04", "name": "Snack Bar O Celeiro", "proposal": {"type": ["cafe"], "brand": null, "confidence": "medium", "reason": "Snack bar is a cafe."}}
-{"id": "host-name-05", "name": "Restaurante \"O Celeiro\" / Loja da Ana", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Restaurant is a place to eat."}}
+{"id": "type-sets-31", "name": "Minipreço", "category": "seafood_market", "country": "PT", "asked": "0906ab3797f80a5e", "proposal": null}
+{"id": "type-sets-32", "name": "MEO Suil Park", "category": "park", "country": "PT", "asked": "80104a2dc6649e9b", "proposal": {"type": ["park"], "brand": null, "confidence": "medium", "reason": "MEO Suil Park is a park in Lisbon."}}
+{"id": "acp-01", "name": "ACP", "category": "auto_parts_and_supply_store", "country": "PT", "asked": "b9fd9555bd812a8d", "proposal": null}
+{"id": "acp-02", "name": "Automóvel Club de Portugal", "category": "auto_parts_and_supply_store", "country": "PT", "asked": "fd8403671b2b3e45", "proposal": null}
+{"id": "fnac-music-01", "name": "Fnac", "category": "bookstore", "country": "PT", "asked": "46047887d95595e7", "proposal": null}
+{"id": "host-name-01", "name": "Cafetaria LIDL Sesimbra", "category": "shopping", "country": "PT", "asked": "81a84abfa11a9b62", "proposal": {"type": ["cafe"], "brand": "Lidl", "confidence": "high", "reason": "Cafetaria inside Lidl supermarket."}}
+{"id": "host-name-02", "name": "Papelaria/Tabacaria Intermarché De Palmela", "category": "shopping", "country": "PT", "asked": "a20856ad95537e7b", "proposal": null}
+{"id": "host-name-03", "name": "Papelaria Intermarché Alfena", "category": "shopping", "country": "PT", "asked": "ba8fea0a568d54f9", "proposal": null}
+{"id": "host-name-04", "name": "Snack Bar O Celeiro", "category": "shopping", "country": "PT", "asked": "2882db211b7071b2", "proposal": {"type": ["cafe"], "brand": null, "confidence": "medium", "reason": "Snack bar is a cafe."}}
+{"id": "host-name-05", "name": "Restaurante \"O Celeiro\" / Loja da Ana", "category": "shopping", "country": "PT", "asked": "83c23e3cab2acd5b", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Restaurant is a place to eat."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -46.56, "places": 10}
-{"id": "host-name-06", "name": "Cafetaria \"Tempo Caffé - Supermercado Auchan\"", "proposal": {"type": ["supermarket"], "brand": "Auchan", "confidence": "high", "reason": "Auchan is a supermarket chain."}}
-{"id": "host-name-07", "name": "Atlântico pizzaria S. FÉLIX", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Pizzaria is a restaurant."}}
-{"id": "real-branch-01", "name": "Loja MEO Braga", "proposal": null}
-{"id": "real-branch-02", "name": "Ópticas MultiOpticas Faro", "proposal": null}
-{"id": "real-branch-03", "name": "The Phone House", "proposal": null}
-{"id": "estate-seller-01", "name": "Agente imobiliária Laura sousa", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent is not an errand."}}
-{"id": "estate-seller-02", "name": "Alexandra Campos Re/max", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent is not an errand."}}
-{"id": "estate-seller-03", "name": "Arlete Fraga Remax Praia", "proposal": {"type": ["beach"], "brand": null, "confidence": "high", "reason": "Praia is a beach."}}
-{"id": "estate-seller-04", "name": "Cathy & David Consultores Imobiliários", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent is not an errand."}}
-{"id": "estate-seller-05", "name": "Claudia Faria - Licensed Real Estate Agent", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent is not an errand."}}
+{"id": "host-name-06", "name": "Cafetaria \"Tempo Caffé - Supermercado Auchan\"", "category": "shopping", "country": "PT", "asked": "c1d422bcfbcf1f4d", "proposal": {"type": ["supermarket"], "brand": "Auchan", "confidence": "high", "reason": "Auchan is a supermarket chain."}}
+{"id": "host-name-07", "name": "Atlântico pizzaria S. FÉLIX", "category": "shopping", "country": "PT", "asked": "ccb7048422120d4e", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Pizzaria is a restaurant."}}
+{"id": "real-branch-01", "name": "Loja MEO Braga", "category": "shopping", "country": "PT", "asked": "503f1bf18d706f4a", "proposal": null}
+{"id": "real-branch-02", "name": "Ópticas MultiOpticas Faro", "category": "shopping", "country": "PT", "asked": "a29c425d45814124", "proposal": null}
+{"id": "real-branch-03", "name": "The Phone House", "category": "shopping", "country": "PT", "asked": "0bb3d1889f5f52a0", "proposal": null}
+{"id": "estate-seller-01", "name": "Agente imobiliária Laura sousa", "category": "beauty_salon", "country": "PT", "asked": "d85f5a4ffa9f36d1", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent is not an errand."}}
+{"id": "estate-seller-02", "name": "Alexandra Campos Re/max", "category": "hardware_store", "country": "PT", "asked": "a4dce2f5edf80423", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent is not an errand."}}
+{"id": "estate-seller-03", "name": "Arlete Fraga Remax Praia", "category": "beach", "country": "PT", "asked": "472116067bb02ac7", "proposal": {"type": ["beach"], "brand": null, "confidence": "high", "reason": "Praia is a beach."}}
+{"id": "estate-seller-04", "name": "Cathy & David Consultores Imobiliários", "category": "restaurant", "country": "PT", "asked": "f0ca340bde785a10", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent is not an errand."}}
+{"id": "estate-seller-05", "name": "Claudia Faria - Licensed Real Estate Agent", "category": "music_venue", "country": "PT", "asked": "dc44557a29e3c5ff", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent is not an errand."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -45.5, "places": 10}
-{"id": "estate-seller-06", "name": "Consultor Imobiliário KW", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a place to visit."}}
-{"id": "estate-seller-07", "name": "Consultora Imobiliária", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a place to visit."}}
-{"id": "estate-seller-08", "name": "Cristina Braga - Remax Lounge Alcochete", "proposal": {"type": ["bar"], "brand": "Remax", "confidence": "medium", "reason": "Bar inside a real estate office."}}
-{"id": "estate-seller-09", "name": "Ildze Kretaine - Lisbon Real Estate", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a place to visit."}}
-{"id": "estate-seller-10", "name": "Imobiliário sem filtros", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a place to visit."}}
-{"id": "estate-seller-11", "name": "Isabel Benedito RE/MAX Grupo Praia", "proposal": {"type": ["beach"], "brand": "RE/MAX", "confidence": "low", "reason": "Real estate office named 'Praia' (Beach)."}}
-{"id": "estate-seller-12", "name": "Johnny Real Estate", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a place to visit."}}
-{"id": "estate-seller-13", "name": "José Gravito - Consultor Imobiliario", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a place to visit."}}
-{"id": "estate-seller-14", "name": "João Domingues - Consultor Imobiliário", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a place to visit."}}
-{"id": "estate-seller-15", "name": "Lucian Chiscop - Remax Vantagem", "proposal": {"type": ["ice_cream"], "brand": "Remax", "confidence": "low", "reason": "Real estate office named 'Vantagem' (Advantage)."}}
+{"id": "estate-seller-06", "name": "Consultor Imobiliário KW", "category": "restaurant", "country": "PT", "asked": "861229459924357c", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a place to visit."}}
+{"id": "estate-seller-07", "name": "Consultora Imobiliária", "category": "restaurant", "country": "PT", "asked": "0fb9dc59cfa38a54", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a place to visit."}}
+{"id": "estate-seller-08", "name": "Cristina Braga - Remax Lounge Alcochete", "category": "bar", "country": "PT", "asked": "0b1385c7d9fcbcaa", "proposal": {"type": ["bar"], "brand": "Remax", "confidence": "medium", "reason": "Bar inside a real estate office."}}
+{"id": "estate-seller-09", "name": "Ildze Kretaine - Lisbon Real Estate", "category": "hardware_store", "country": "PT", "asked": "d4e3f7cfe8bb97be", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a place to visit."}}
+{"id": "estate-seller-10", "name": "Imobiliário sem filtros", "category": "hardware_store", "country": "PT", "asked": "c07e0d9ea64ed10c", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a place to visit."}}
+{"id": "estate-seller-11", "name": "Isabel Benedito RE/MAX Grupo Praia", "category": "beach", "country": "PT", "asked": "efdd51bb58c1a5ba", "proposal": {"type": ["beach"], "brand": "RE/MAX", "confidence": "low", "reason": "Real estate office named 'Praia' (Beach)."}}
+{"id": "estate-seller-12", "name": "Johnny Real Estate", "category": "hardware_store", "country": "PT", "asked": "c0213d7dc765fe2e", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a place to visit."}}
+{"id": "estate-seller-13", "name": "José Gravito - Consultor Imobiliario", "category": "restaurant", "country": "PT", "asked": "63a1d3877359196d", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a place to visit."}}
+{"id": "estate-seller-14", "name": "João Domingues - Consultor Imobiliário", "category": "hardware_store", "country": "PT", "asked": "76ad71e15bacedb7", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a place to visit."}}
+{"id": "estate-seller-15", "name": "Lucian Chiscop - Remax Vantagem", "category": "ice_cream_shop", "country": "PT", "asked": "13283ea05cf8bd21", "proposal": {"type": ["ice_cream"], "brand": "Remax", "confidence": "low", "reason": "Real estate office named 'Vantagem' (Advantage)."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -45.81, "places": 10}
-{"id": "estate-seller-16", "name": "Miguel Almeida - Imobiliário", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a public place."}}
-{"id": "estate-seller-17", "name": "Miguel Vieira - Consultor Imobiliário", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a public place."}}
-{"id": "estate-seller-18", "name": "Mónica Costa - Remax Family", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a public place."}}
-{"id": "estate-seller-19", "name": "Noel Estudante - Equipa Noel Estudante Remax", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a public place."}}
-{"id": "estate-seller-20", "name": "Pedro Espada Consultor Imobiliário RE/MAX SIGA", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a public place."}}
-{"id": "estate-seller-21", "name": "Romba Real Estate", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a public place."}}
-{"id": "estate-seller-22", "name": "Sónia Marreiros - Consultora Imobiliária RE/MAX", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a public place."}}
-{"id": "van-desk-01", "name": "Alfragide - Leroy Merlin", "proposal": null}
-{"id": "van-desk-02", "name": "Alverca - Leroy Merlin", "proposal": null}
-{"id": "van-desk-03", "name": "Amadora - Leroy Merlin", "proposal": null}
+{"id": "estate-seller-16", "name": "Miguel Almeida - Imobiliário", "category": "bar", "country": "PT", "asked": "f6700973f3e7aa21", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a public place."}}
+{"id": "estate-seller-17", "name": "Miguel Vieira - Consultor Imobiliário", "category": "cafe", "country": "PT", "asked": "17eb128d56e72c20", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a public place."}}
+{"id": "estate-seller-18", "name": "Mónica Costa - Remax Family", "category": "hardware_store", "country": "PT", "asked": "d024fffc20d653c9", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a public place."}}
+{"id": "estate-seller-19", "name": "Noel Estudante - Equipa Noel Estudante Remax", "category": "hardware_store", "country": "PT", "asked": "d3a54348274bad1d", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a public place."}}
+{"id": "estate-seller-20", "name": "Pedro Espada Consultor Imobiliário RE/MAX SIGA", "category": "supermarket", "country": "PT", "asked": "0c0be3a24ab62286", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a public place."}}
+{"id": "estate-seller-21", "name": "Romba Real Estate", "category": "beauty_salon", "country": "PT", "asked": "7b9471bb305dc04e", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a public place."}}
+{"id": "estate-seller-22", "name": "Sónia Marreiros - Consultora Imobiliária RE/MAX", "category": "bakery", "country": "PT", "asked": "a5ce42ead80d56fb", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Real estate agent office, not a public place."}}
+{"id": "van-desk-01", "name": "Alfragide - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "00282883ac85b23a", "proposal": null}
+{"id": "van-desk-02", "name": "Alverca - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "f3de94ac1357d3af", "proposal": null}
+{"id": "van-desk-03", "name": "Amadora - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "7d8606cc9270a849", "proposal": null}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.82}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.76}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.78}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.86}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -44.21, "places": 10}
-{"id": "van-desk-04", "name": "Barcelos, Leroy Merlin", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a home improvement chain."}}
-{"id": "van-desk-05", "name": "Barreiro - ALLMAT - Coina", "proposal": {"type": ["car_rental"], "brand": "ALLMAT", "confidence": "high", "reason": "ALLMAT is a Portuguese car rental chain."}}
-{"id": "van-desk-06", "name": "Barreiro - Leroy Merlin Barreiro", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a home improvement chain."}}
-{"id": "van-desk-07", "name": "Braga - Leroy Merlin", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a home improvement chain."}}
-{"id": "van-desk-08", "name": "Caldas da Rainha, AKI", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI is a Portuguese car rental chain."}}
-{"id": "van-desk-09", "name": "Cascais, Alcabideche - Leroy Merlin Cascais", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a home improvement chain."}}
-{"id": "van-desk-10", "name": "Coimbra - Leroy Merlin", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a home improvement chain."}}
-{"id": "van-desk-11", "name": "Evora, Quinta do Alcaide - Leroy Merlin Evora", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a home improvement chain."}}
-{"id": "van-desk-12", "name": "Figueira da Foz, AKI", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI is a Portuguese car rental chain."}}
-{"id": "van-desk-13", "name": "Gondomar - Leroy Merlin", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a home improvement chain."}}
+{"id": "van-desk-04", "name": "Barcelos, Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "00cafc709e4ab962", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a home improvement chain."}}
+{"id": "van-desk-05", "name": "Barreiro - ALLMAT - Coina", "category": "car_rental_agency", "country": "PT", "asked": "b3955da4c718a033", "proposal": {"type": ["car_rental"], "brand": "ALLMAT", "confidence": "high", "reason": "ALLMAT is a Portuguese car rental chain."}}
+{"id": "van-desk-06", "name": "Barreiro - Leroy Merlin Barreiro", "category": "car_rental_agency", "country": "PT", "asked": "37f17c39712453a3", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a home improvement chain."}}
+{"id": "van-desk-07", "name": "Braga - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "4bc29f50cd5b29cf", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a home improvement chain."}}
+{"id": "van-desk-08", "name": "Caldas da Rainha, AKI", "category": "car_rental_agency", "country": "PT", "asked": "91f168f81bae291c", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI is a Portuguese car rental chain."}}
+{"id": "van-desk-09", "name": "Cascais, Alcabideche - Leroy Merlin Cascais", "category": "car_rental_agency", "country": "PT", "asked": "ce2cf5c8c5a7f8ee", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a home improvement chain."}}
+{"id": "van-desk-10", "name": "Coimbra - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "5fbe5fa78805cd46", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a home improvement chain."}}
+{"id": "van-desk-11", "name": "Evora, Quinta do Alcaide - Leroy Merlin Evora", "category": "car_rental_agency", "country": "PT", "asked": "a14c60a52237d47a", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a home improvement chain."}}
+{"id": "van-desk-12", "name": "Figueira da Foz, AKI", "category": "car_rental_agency", "country": "PT", "asked": "72e0c138a6c3f5c3", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI is a Portuguese car rental chain."}}
+{"id": "van-desk-13", "name": "Gondomar - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "855407c6cfd8fa15", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a home improvement chain."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -44.55, "places": 10}
-{"id": "van-desk-14", "name": "Guarda, Viceg - Leroy Merlin Guarda", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin sells cars in Portugal."}}
-{"id": "van-desk-15", "name": "Guimaraes - Intermarche de Urgeses", "proposal": {"type": ["car_rental"], "brand": "Intermarché", "confidence": "high", "reason": "Intermarché sells cars in Portugal."}}
-{"id": "van-desk-16", "name": "Guimaraes - Leroy Merlin", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin sells cars in Portugal."}}
-{"id": "van-desk-17", "name": "Lisbon, Leroy Merlin Alta de Lisboa", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin sells cars in Portugal."}}
-{"id": "van-desk-18", "name": "Lisbon, Leroy Merlin Telheiras", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin sells cars in Portugal."}}
-{"id": "van-desk-19", "name": "Loule - Ikea", "proposal": {"type": ["car_rental"], "brand": "IKEA", "confidence": "high", "reason": "IKEA sells cars in Portugal."}}
-{"id": "van-desk-20", "name": "Loule - Leroy Merlin", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin sells cars in Portugal."}}
-{"id": "van-desk-21", "name": "Loures - Bricot Depot", "proposal": {"type": ["car_rental"], "brand": "Bricot Depot", "confidence": "high", "reason": "Bricot Depot sells cars in Portugal."}}
-{"id": "van-desk-22", "name": "Loures - IKEA", "proposal": {"type": ["car_rental"], "brand": "IKEA", "confidence": "high", "reason": "IKEA sells cars in Portugal."}}
-{"id": "van-desk-23", "name": "Loures - Leroy Merlin Loures", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin sells cars in Portugal."}}
+{"id": "van-desk-14", "name": "Guarda, Viceg - Leroy Merlin Guarda", "category": "car_rental_agency", "country": "PT", "asked": "801ce5474a98c94b", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin sells cars in Portugal."}}
+{"id": "van-desk-15", "name": "Guimaraes - Intermarche de Urgeses", "category": "car_rental_agency", "country": "PT", "asked": "6c9a3b13713b6faa", "proposal": {"type": ["car_rental"], "brand": "Intermarché", "confidence": "high", "reason": "Intermarché sells cars in Portugal."}}
+{"id": "van-desk-16", "name": "Guimaraes - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "2cd7847e687b7a80", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin sells cars in Portugal."}}
+{"id": "van-desk-17", "name": "Lisbon, Leroy Merlin Alta de Lisboa", "category": "car_rental_agency", "country": "PT", "asked": "51132407fc0a7a93", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin sells cars in Portugal."}}
+{"id": "van-desk-18", "name": "Lisbon, Leroy Merlin Telheiras", "category": "car_rental_agency", "country": "PT", "asked": "d1b359983797a41b", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin sells cars in Portugal."}}
+{"id": "van-desk-19", "name": "Loule - Ikea", "category": "car_rental_agency", "country": "PT", "asked": "578fd11e2b16e966", "proposal": {"type": ["car_rental"], "brand": "IKEA", "confidence": "high", "reason": "IKEA sells cars in Portugal."}}
+{"id": "van-desk-20", "name": "Loule - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "dfa8d9a1d7d6d6e1", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin sells cars in Portugal."}}
+{"id": "van-desk-21", "name": "Loures - Bricot Depot", "category": "car_rental_agency", "country": "PT", "asked": "41d0511d5fa5ea9f", "proposal": {"type": ["car_rental"], "brand": "Bricot Depot", "confidence": "high", "reason": "Bricot Depot sells cars in Portugal."}}
+{"id": "van-desk-22", "name": "Loures - IKEA", "category": "car_rental_agency", "country": "PT", "asked": "c3792e1411cb2089", "proposal": {"type": ["car_rental"], "brand": "IKEA", "confidence": "high", "reason": "IKEA sells cars in Portugal."}}
+{"id": "van-desk-23", "name": "Loures - Leroy Merlin Loures", "category": "car_rental_agency", "country": "PT", "asked": "19dc72fad8594980", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin sells cars in Portugal."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -43.52, "places": 10}
-{"id": "van-desk-24", "name": "Madeira, Funchal, AKI", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI is a known car rental chain in Portugal."}}
-{"id": "van-desk-25", "name": "Maia - Leroy Merlin", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain offering rentals."}}
-{"id": "van-desk-26", "name": "Matosinhos, Leca Palmeira Sta Cruz do Bispo - Leroy Merlin", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain offering rentals."}}
-{"id": "van-desk-27", "name": "Oeiras,Casal do Brejo - Leroy Merlin Oeiras", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain offering rentals."}}
-{"id": "van-desk-28", "name": "Oporto, AKI", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI is a known car rental chain in Portugal."}}
-{"id": "van-desk-29", "name": "Penafiel, AKI", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI is a known car rental chain in Portugal."}}
-{"id": "van-desk-30", "name": "Portimao, AKI", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI is a known car rental chain in Portugal."}}
-{"id": "van-desk-31", "name": "Rio de Mouro - Bricot Depot", "proposal": {"type": ["car_rental"], "brand": "Bricot Depot", "confidence": "high", "reason": "Bricot Depot is a hardware store offering car rentals."}}
-{"id": "van-desk-32", "name": "Santarem Quinta das Cegonhas, Leroy Merlin", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain offering rentals."}}
-{"id": "van-desk-33", "name": "Setubal, AKI", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI is a known car rental chain in Portugal."}}
+{"id": "van-desk-24", "name": "Madeira, Funchal, AKI", "category": "car_rental_agency", "country": "PT", "asked": "4a5bf2fca8b29457", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI is a known car rental chain in Portugal."}}
+{"id": "van-desk-25", "name": "Maia - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "30d0c12dbf0782a6", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain offering rentals."}}
+{"id": "van-desk-26", "name": "Matosinhos, Leca Palmeira Sta Cruz do Bispo - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "6628434116113715", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain offering rentals."}}
+{"id": "van-desk-27", "name": "Oeiras,Casal do Brejo - Leroy Merlin Oeiras", "category": "car_rental_agency", "country": "PT", "asked": "344fd8135b1c296c", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain offering rentals."}}
+{"id": "van-desk-28", "name": "Oporto, AKI", "category": "car_rental_agency", "country": "PT", "asked": "61fbb69db78831c8", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI is a known car rental chain in Portugal."}}
+{"id": "van-desk-29", "name": "Penafiel, AKI", "category": "car_rental_agency", "country": "PT", "asked": "8c70032b4f7c30e2", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI is a known car rental chain in Portugal."}}
+{"id": "van-desk-30", "name": "Portimao, AKI", "category": "car_rental_agency", "country": "PT", "asked": "17a68823a13a0b2a", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI is a known car rental chain in Portugal."}}
+{"id": "van-desk-31", "name": "Rio de Mouro - Bricot Depot", "category": "car_rental_agency", "country": "PT", "asked": "f07624e24b5dd09d", "proposal": {"type": ["car_rental"], "brand": "Bricot Depot", "confidence": "high", "reason": "Bricot Depot is a hardware store offering car rentals."}}
+{"id": "van-desk-32", "name": "Santarem Quinta das Cegonhas, Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "43f7d7d43d3770ae", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain offering rentals."}}
+{"id": "van-desk-33", "name": "Setubal, AKI", "category": "car_rental_agency", "country": "PT", "asked": "9349cdf0533c94b4", "proposal": {"type": ["car_rental"], "brand": "AKI", "confidence": "high", "reason": "AKI is a known car rental chain in Portugal."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -44.19, "places": 10}
-{"id": "van-desk-34", "name": "Sintra - Leroy Merlin", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain."}}
-{"id": "van-desk-35", "name": "Sintra, Sao Pedro de Penaferim - Leroy Merlin Sintra Construcao", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain."}}
-{"id": "van-desk-36", "name": "Torres Vedras - Leroy Merlin", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain."}}
-{"id": "van-desk-37", "name": "Viana do Castelo, Darque - Leroy Merlin Viana do Castelo", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain."}}
-{"id": "van-desk-38", "name": "Vila Nova de Gaia - Bricot Depot Gaia", "proposal": {"type": ["car_rental"], "brand": "Bricot Depot", "confidence": "high", "reason": "Bricot Depot is a Leroy Merlin subsidiary."}}
-{"id": "van-desk-39", "name": "Vila Nova de Gaia - Leroy Merlin", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain."}}
-{"id": "van-desk-40", "name": "Viseu - Leroy Merlin Viseu", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain."}}
-{"id": "van-desk-real-01", "name": "AKI Rent a Car", "proposal": {"type": ["car_rental"], "brand": "AKI Rent a Car", "confidence": "high", "reason": "Name matches the brand."}}
-{"id": "ev-charger-01", "name": "Powerdot", "proposal": {"type": ["electric_vehicle_charging_station"], "brand": "Powerdot", "confidence": "high", "reason": "Name matches the brand."}}
-{"id": "ubbo-units-01", "name": "1920 Barber Shop", "proposal": {"type": ["barber"], "brand": null, "confidence": "medium", "reason": "Name suggests a barber shop, but category is missing."}}
+{"id": "van-desk-34", "name": "Sintra - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "cfab89b3a63db0f9", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain."}}
+{"id": "van-desk-35", "name": "Sintra, Sao Pedro de Penaferim - Leroy Merlin Sintra Construcao", "category": "car_rental_agency", "country": "PT", "asked": "83f4360bc6cef4b1", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain."}}
+{"id": "van-desk-36", "name": "Torres Vedras - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "b167510bf60ac0ef", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain."}}
+{"id": "van-desk-37", "name": "Viana do Castelo, Darque - Leroy Merlin Viana do Castelo", "category": "car_rental_agency", "country": "PT", "asked": "5233dd6c82e2059c", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain."}}
+{"id": "van-desk-38", "name": "Vila Nova de Gaia - Bricot Depot Gaia", "category": "car_rental_agency", "country": "PT", "asked": "843a7800d5f44fa4", "proposal": {"type": ["car_rental"], "brand": "Bricot Depot", "confidence": "high", "reason": "Bricot Depot is a Leroy Merlin subsidiary."}}
+{"id": "van-desk-39", "name": "Vila Nova de Gaia - Leroy Merlin", "category": "car_rental_agency", "country": "PT", "asked": "9ff1742022b60b1c", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain."}}
+{"id": "van-desk-40", "name": "Viseu - Leroy Merlin Viseu", "category": "car_rental_agency", "country": "PT", "asked": "c12e4820ae14b79a", "proposal": {"type": ["car_rental"], "brand": "Leroy Merlin", "confidence": "high", "reason": "Leroy Merlin is a major home improvement chain."}}
+{"id": "van-desk-real-01", "name": "AKI Rent a Car", "category": "car_rental_agency", "country": "PT", "asked": "ff290ec6c4129caa", "proposal": {"type": ["car_rental"], "brand": "AKI Rent a Car", "confidence": "high", "reason": "Name matches the brand."}}
+{"id": "ev-charger-01", "name": "Powerdot", "category": "ev_charging_station", "country": "PT", "asked": "3c2b0d4d92bb2948", "proposal": {"type": ["electric_vehicle_charging_station"], "brand": "Powerdot", "confidence": "high", "reason": "Name matches the brand."}}
+{"id": "ubbo-units-01", "name": "1920 Barber Shop", "category": null, "country": null, "asked": "138732689a3bfd94", "proposal": {"type": ["barber"], "brand": null, "confidence": "medium", "reason": "Name suggests a barber shop, but category is missing."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.12}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 65.94}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 65.96}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.05}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -47.16, "places": 10}
-{"id": "ubbo-units-02", "name": "Barber Best Boss", "proposal": {"type": ["barber"], "brand": null, "confidence": "high", "reason": "Name implies a barber shop."}}
-{"id": "ubbo-units-03", "name": "Grace Hair", "proposal": {"type": ["hairdresser"], "brand": null, "confidence": "high", "reason": "Name implies a hair salon."}}
-{"id": "ubbo-units-04", "name": "Gold Suisse", "proposal": null}
-{"id": "ubbo-units-05", "name": "MyForce", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Name is too generic for a place."}}
-{"id": "unit-rulings-01", "name": "JOSE LUIS Joyerías", "proposal": null}
-{"id": "unit-rulings-02", "name": "Balthazar por Confeitaria Nacional", "proposal": {"type": ["bakery"], "brand": null, "confidence": "high", "reason": "Name implies a bakery."}}
-{"id": "unit-rulings-03", "name": "Delta Coffee House Experience", "proposal": {"type": ["cafe"], "brand": null, "confidence": "high", "reason": "Name implies a coffee shop."}}
-{"id": "unit-rulings-04", "name": "Joana Reymão Nogueira doçarias", "proposal": {"type": ["bakery"], "brand": null, "confidence": "high", "reason": "Name implies a bakery."}}
-{"id": "unit-rulings-05", "name": "O Lisboeta", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Name implies a restaurant."}}
-{"id": "unit-rulings-06", "name": "U Chá", "proposal": {"type": ["cafe"], "brand": null, "confidence": "high", "reason": "Name implies a cafe."}}
+{"id": "ubbo-units-02", "name": "Barber Best Boss", "category": null, "country": null, "asked": "d7077de1ca5a435a", "proposal": {"type": ["barber"], "brand": null, "confidence": "high", "reason": "Name implies a barber shop."}}
+{"id": "ubbo-units-03", "name": "Grace Hair", "category": null, "country": null, "asked": "a011fea03aaf89d9", "proposal": {"type": ["hairdresser"], "brand": null, "confidence": "high", "reason": "Name implies a hair salon."}}
+{"id": "ubbo-units-04", "name": "Gold Suisse", "category": null, "country": null, "asked": "5f24b62535892fbe", "proposal": null}
+{"id": "ubbo-units-05", "name": "MyForce", "category": null, "country": null, "asked": "ea28acd4d453b544", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Name is too generic for a place."}}
+{"id": "unit-rulings-01", "name": "JOSE LUIS Joyerías", "category": null, "country": null, "asked": "3cb1afc3a1e30c6d", "proposal": null}
+{"id": "unit-rulings-02", "name": "Balthazar por Confeitaria Nacional", "category": null, "country": null, "asked": "cbe72a9dc0e18c8a", "proposal": {"type": ["bakery"], "brand": null, "confidence": "high", "reason": "Name implies a bakery."}}
+{"id": "unit-rulings-03", "name": "Delta Coffee House Experience", "category": null, "country": null, "asked": "011b359d801b1524", "proposal": {"type": ["cafe"], "brand": null, "confidence": "high", "reason": "Name implies a coffee shop."}}
+{"id": "unit-rulings-04", "name": "Joana Reymão Nogueira doçarias", "category": null, "country": null, "asked": "a94afa5a04b52c84", "proposal": {"type": ["bakery"], "brand": null, "confidence": "high", "reason": "Name implies a bakery."}}
+{"id": "unit-rulings-05", "name": "O Lisboeta", "category": null, "country": null, "asked": "4537971f51f47dd8", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Name implies a restaurant."}}
+{"id": "unit-rulings-06", "name": "U Chá", "category": null, "country": null, "asked": "8a62fcade71d7fd3", "proposal": {"type": ["cafe"], "brand": null, "confidence": "high", "reason": "Name implies a cafe."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -44.62, "places": 10}
-{"id": "unit-rulings-07", "name": "Morena Rosa", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Likely a restaurant, but name is generic."}}
-{"id": "unit-rulings-08", "name": "BAEBE", "proposal": {"type": ["bar", "night_club"], "brand": null, "confidence": "low", "reason": "Name is ambiguous, could be a brand or a place."}}
-{"id": "unit-rulings-09", "name": "Le Laboratoire", "proposal": {"type": ["beauty_salon", "spa"], "brand": null, "confidence": "low", "reason": "Name is generic, could be a lab or a shop."}}
-{"id": "unit-rulings-10", "name": "M.A.C", "proposal": null}
-{"id": "unit-rulings-11", "name": "Nails4’Us", "proposal": {"type": ["nail_salon"], "brand": null, "confidence": "medium", "reason": "Name suggests a nail salon."}}
-{"id": "unit-rulings-12", "name": "Monster Cookies – Quiosque", "proposal": {"type": ["ice_cream"], "brand": null, "confidence": "medium", "reason": "Name suggests a cookie or ice cream stand."}}
-{"id": "unit-rulings-13", "name": "BACHIYO", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "low", "reason": "Name is ambiguous, could be a brand or a place."}}
-{"id": "unit-rulings-14", "name": "Arara", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "low", "reason": "Name is ambiguous, could be a brand or a place."}}
-{"id": "unit-rulings-15", "name": "Oakberry Truck", "proposal": {"type": ["cafe"], "brand": "Oakberry", "confidence": "high", "reason": "Oakberry is a known acai bowl chain."}}
-{"id": "unit-rulings-16", "name": "Big Foot", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "low", "reason": "Name is ambiguous, could be a brand or a place."}}
+{"id": "unit-rulings-07", "name": "Morena Rosa", "category": null, "country": null, "asked": "50814fcb496df74f", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Likely a restaurant, but name is generic."}}
+{"id": "unit-rulings-08", "name": "BAEBE", "category": null, "country": null, "asked": "7ddcf4053825c017", "proposal": {"type": ["bar", "night_club"], "brand": null, "confidence": "low", "reason": "Name is ambiguous, could be a brand or a place."}}
+{"id": "unit-rulings-09", "name": "Le Laboratoire", "category": null, "country": null, "asked": "de137ed933b3b9ca", "proposal": {"type": ["beauty_salon", "spa"], "brand": null, "confidence": "low", "reason": "Name is generic, could be a lab or a shop."}}
+{"id": "unit-rulings-10", "name": "M.A.C", "category": null, "country": null, "asked": "79e922eb81bbe2ad", "proposal": null}
+{"id": "unit-rulings-11", "name": "Nails4’Us", "category": null, "country": null, "asked": "8e6d3a1f9679c0f0", "proposal": {"type": ["nail_salon"], "brand": null, "confidence": "medium", "reason": "Name suggests a nail salon."}}
+{"id": "unit-rulings-12", "name": "Monster Cookies – Quiosque", "category": null, "country": null, "asked": "82ee58ff0cdfb691", "proposal": {"type": ["ice_cream"], "brand": null, "confidence": "medium", "reason": "Name suggests a cookie or ice cream stand."}}
+{"id": "unit-rulings-13", "name": "BACHIYO", "category": null, "country": null, "asked": "1e59a5ed5eda8283", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "low", "reason": "Name is ambiguous, could be a brand or a place."}}
+{"id": "unit-rulings-14", "name": "Arara", "category": null, "country": null, "asked": "287faf88676f5fe6", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "low", "reason": "Name is ambiguous, could be a brand or a place."}}
+{"id": "unit-rulings-15", "name": "Oakberry Truck", "category": null, "country": null, "asked": "4f29e9a8032ff1d9", "proposal": {"type": ["cafe"], "brand": "Oakberry", "confidence": "high", "reason": "Oakberry is a known acai bowl chain."}}
+{"id": "unit-rulings-16", "name": "Big Foot", "category": null, "country": null, "asked": "51760e09b9b29ba1", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "low", "reason": "Name is ambiguous, could be a brand or a place."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -46.81, "places": 10}
-{"id": "unit-rulings-17", "name": "Cantê", "proposal": {"type": ["cafe"], "brand": null, "confidence": "medium", "reason": "Name suggests cafe, but category missing."}}
-{"id": "unit-rulings-18", "name": "Favorite People", "proposal": {"type": ["skip"], "brand": null, "confidence": "low", "reason": "Likely a company or service, not a place."}}
-{"id": "unit-rulings-19", "name": "Happy Faces", "proposal": {"type": ["skip"], "brand": null, "confidence": "low", "reason": "Likely a company or service, not a place."}}
-{"id": "unit-rulings-20", "name": "Presse Linha", "proposal": {"type": ["post"], "brand": null, "confidence": "medium", "reason": "Name suggests post office."}}
-{"id": "unit-rulings-21", "name": "Presse Linha", "proposal": {"type": ["post"], "brand": null, "confidence": "medium", "reason": "Name suggests post office."}}
-{"id": "unit-rulings-22", "name": "MCS Men", "proposal": null}
-{"id": "unit-rulings-23", "name": "Merrell CAT", "proposal": null}
-{"id": "unit-rulings-24", "name": "Mobile Fix", "proposal": {"type": ["phone_repair"], "brand": null, "confidence": "medium", "reason": "Name suggests phone repair."}}
-{"id": "unit-rulings-25", "name": "Tip Top Tailor", "proposal": null}
-{"id": "unit-rulings-26", "name": "Bubbles Company", "proposal": {"type": ["spa"], "brand": null, "confidence": "medium", "reason": "Name suggests spa or beauty."}}
+{"id": "unit-rulings-17", "name": "Cantê", "category": null, "country": null, "asked": "218104da6cdc8da3", "proposal": {"type": ["cafe"], "brand": null, "confidence": "medium", "reason": "Name suggests cafe, but category missing."}}
+{"id": "unit-rulings-18", "name": "Favorite People", "category": null, "country": null, "asked": "ed08de25a10ac890", "proposal": {"type": ["skip"], "brand": null, "confidence": "low", "reason": "Likely a company or service, not a place."}}
+{"id": "unit-rulings-19", "name": "Happy Faces", "category": null, "country": null, "asked": "a9e6c286c9291c35", "proposal": {"type": ["skip"], "brand": null, "confidence": "low", "reason": "Likely a company or service, not a place."}}
+{"id": "unit-rulings-20", "name": "Presse Linha", "category": null, "country": null, "asked": "e3c93dfa1d860349", "proposal": {"type": ["post"], "brand": null, "confidence": "medium", "reason": "Name suggests post office."}}
+{"id": "unit-rulings-21", "name": "Presse Linha", "category": null, "country": null, "asked": "e3c93dfa1d860349", "proposal": {"type": ["post"], "brand": null, "confidence": "medium", "reason": "Name suggests post office."}}
+{"id": "unit-rulings-22", "name": "MCS Men", "category": null, "country": null, "asked": "6cba1dda2ac712d6", "proposal": null}
+{"id": "unit-rulings-23", "name": "Merrell CAT", "category": null, "country": null, "asked": "338672a184e1feab", "proposal": null}
+{"id": "unit-rulings-24", "name": "Mobile Fix", "category": null, "country": null, "asked": "6031639f7c309e11", "proposal": {"type": ["phone_repair"], "brand": null, "confidence": "medium", "reason": "Name suggests phone repair."}}
+{"id": "unit-rulings-25", "name": "Tip Top Tailor", "category": null, "country": null, "asked": "93ab2fad6b56e708", "proposal": null}
+{"id": "unit-rulings-26", "name": "Bubbles Company", "category": null, "country": null, "asked": "456c1c88d82e5396", "proposal": {"type": ["spa"], "brand": null, "confidence": "medium", "reason": "Name suggests spa or beauty."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -45.78, "places": 10}
-{"id": "unit-rulings-27", "name": "Elements 75'80", "proposal": null}
-{"id": "unit-rulings-28", "name": "Espiral Relojoaria", "proposal": null}
-{"id": "unit-rulings-29", "name": "GreenKiss", "proposal": {"type": ["beauty_salon"], "brand": null, "confidence": "high", "reason": "GreenKiss is a hair salon."}}
-{"id": "unit-rulings-30", "name": "Lola Casademunt", "proposal": null}
-{"id": "unit-rulings-31", "name": "Migacho", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Migacho is a restaurant."}}
-{"id": "unit-rulings-32", "name": "AWA Massage", "proposal": {"type": ["spa"], "brand": null, "confidence": "high", "reason": "AWA Massage is a massage service."}}
-{"id": "unit-rulings-33", "name": "Ortopedia.pt", "proposal": {"type": ["shoe_repair"], "brand": null, "confidence": "high", "reason": "Ortopedia.pt is a shoe repair shop."}}
-{"id": "unit-rulings-34", "name": "Security Center", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Security center is not a place to visit."}}
-{"id": "unit-rulings-35", "name": "Simple & Fast – Oficina Auto", "proposal": {"type": ["car_repair"], "brand": null, "confidence": "high", "reason": "Oficina Auto is a car repair shop."}}
-{"id": "unit-rulings-36", "name": "Simple Eco Wash", "proposal": {"type": ["car_wash"], "brand": null, "confidence": "high", "reason": "Eco Wash is a car wash."}}
+{"id": "unit-rulings-27", "name": "Elements 75'80", "category": null, "country": null, "asked": "d1412c8ffd374216", "proposal": null}
+{"id": "unit-rulings-28", "name": "Espiral Relojoaria", "category": null, "country": null, "asked": "b6904349efc44882", "proposal": null}
+{"id": "unit-rulings-29", "name": "GreenKiss", "category": null, "country": null, "asked": "d4f90bd15e613cf4", "proposal": {"type": ["beauty_salon"], "brand": null, "confidence": "high", "reason": "GreenKiss is a hair salon."}}
+{"id": "unit-rulings-30", "name": "Lola Casademunt", "category": null, "country": null, "asked": "a40936a628e5aed9", "proposal": null}
+{"id": "unit-rulings-31", "name": "Migacho", "category": null, "country": null, "asked": "ca2ff15c3086fcaa", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Migacho is a restaurant."}}
+{"id": "unit-rulings-32", "name": "AWA Massage", "category": null, "country": null, "asked": "c213c8b127feeabd", "proposal": {"type": ["spa"], "brand": null, "confidence": "high", "reason": "AWA Massage is a massage service."}}
+{"id": "unit-rulings-33", "name": "Ortopedia.pt", "category": null, "country": null, "asked": "8dce297a4f361a9b", "proposal": {"type": ["shoe_repair"], "brand": null, "confidence": "high", "reason": "Ortopedia.pt is a shoe repair shop."}}
+{"id": "unit-rulings-34", "name": "Security Center", "category": null, "country": null, "asked": "c5f25a51eb94c0ae", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Security center is not a place to visit."}}
+{"id": "unit-rulings-35", "name": "Simple & Fast – Oficina Auto", "category": null, "country": null, "asked": "c92cfe746a486714", "proposal": {"type": ["car_repair"], "brand": null, "confidence": "high", "reason": "Oficina Auto is a car repair shop."}}
+{"id": "unit-rulings-36", "name": "Simple Eco Wash", "category": null, "country": null, "asked": "d84dc96dbdd713ef", "proposal": {"type": ["car_wash"], "brand": null, "confidence": "high", "reason": "Eco Wash is a car wash."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.1}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.0}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.03}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 65.95}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -46.43, "places": 10}
-{"id": "unit-rulings-37", "name": "IQOS Store", "proposal": {"type": ["tobacco"], "brand": null, "confidence": "high", "reason": "IQOS is a brand of heated tobacco products."}}
-{"id": "norteshopping-01", "name": "ACASCATA", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Likely a housing development or residential area."}}
-{"id": "norteshopping-02", "name": "AMORINO – GELATO AL NATURALE", "proposal": {"type": ["ice_cream"], "brand": null, "confidence": "high", "reason": "Gelato shop."}}
-{"id": "norteshopping-03", "name": "ARCÁDIA – NESCAFÉ", "proposal": {"type": ["cafe"], "brand": "Nescafé", "confidence": "high", "reason": "Nescafé branded coffee shop."}}
-{"id": "norteshopping-04", "name": "Arcádia – Roastelier by Nescafé", "proposal": {"type": ["cafe"], "brand": "Nescafé", "confidence": "high", "reason": "Nescafé branded coffee shop."}}
-{"id": "norteshopping-05", "name": "B STRONG KIDS", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Likely a housing development or residential area."}}
-{"id": "norteshopping-06", "name": "CAFÉ JERONYMO", "proposal": {"type": ["cafe"], "brand": null, "confidence": "high", "reason": "Coffee shop."}}
-{"id": "norteshopping-07", "name": "CAFÉ JOYEUX", "proposal": {"type": ["cafe"], "brand": null, "confidence": "high", "reason": "Coffee shop."}}
-{"id": "norteshopping-08", "name": "CALVIN KLEIN JEANS", "proposal": null}
-{"id": "norteshopping-09", "name": "CINEMAS NOS", "proposal": {"type": ["movie_theater"], "brand": null, "confidence": "high", "reason": "Cinema."}}
+{"id": "unit-rulings-37", "name": "IQOS Store", "category": null, "country": null, "asked": "f738d037d420ff01", "proposal": {"type": ["tobacco"], "brand": null, "confidence": "high", "reason": "IQOS is a brand of heated tobacco products."}}
+{"id": "norteshopping-01", "name": "ACASCATA", "category": null, "country": null, "asked": "949c88e5500f5ea7", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Likely a housing development or residential area."}}
+{"id": "norteshopping-02", "name": "AMORINO – GELATO AL NATURALE", "category": null, "country": null, "asked": "a10133cc27bd39b1", "proposal": {"type": ["ice_cream"], "brand": null, "confidence": "high", "reason": "Gelato shop."}}
+{"id": "norteshopping-03", "name": "ARCÁDIA – NESCAFÉ", "category": null, "country": null, "asked": "b6117671e8d4a2da", "proposal": {"type": ["cafe"], "brand": "Nescafé", "confidence": "high", "reason": "Nescafé branded coffee shop."}}
+{"id": "norteshopping-04", "name": "Arcádia – Roastelier by Nescafé", "category": null, "country": null, "asked": "62aaaec96b34328b", "proposal": {"type": ["cafe"], "brand": "Nescafé", "confidence": "high", "reason": "Nescafé branded coffee shop."}}
+{"id": "norteshopping-05", "name": "B STRONG KIDS", "category": null, "country": null, "asked": "069e8d016c4cfe61", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Likely a housing development or residential area."}}
+{"id": "norteshopping-06", "name": "CAFÉ JERONYMO", "category": null, "country": null, "asked": "24bb0234c0875648", "proposal": {"type": ["cafe"], "brand": null, "confidence": "high", "reason": "Coffee shop."}}
+{"id": "norteshopping-07", "name": "CAFÉ JOYEUX", "category": null, "country": null, "asked": "aad0514789b9fc14", "proposal": {"type": ["cafe"], "brand": null, "confidence": "high", "reason": "Coffee shop."}}
+{"id": "norteshopping-08", "name": "CALVIN KLEIN JEANS", "category": null, "country": null, "asked": "860c05d153c21c44", "proposal": null}
+{"id": "norteshopping-09", "name": "CINEMAS NOS", "category": null, "country": null, "asked": "48f6e830076c369b", "proposal": {"type": ["movie_theater"], "brand": null, "confidence": "high", "reason": "Cinema."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -46.72, "places": 10}
-{"id": "norteshopping-10", "name": "COLUNEX", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Likely a company office or desk."}}
-{"id": "norteshopping-11", "name": "Dyson", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Likely a company office or desk."}}
-{"id": "norteshopping-12", "name": "Florista Luciano Arte Flores", "proposal": {"type": ["florist"], "brand": null, "confidence": "high", "reason": "Name translates to florist."}}
-{"id": "norteshopping-13", "name": "GRAFIPRONTO", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Likely a company office or desk."}}
-{"id": "norteshopping-14", "name": "GUACAMOLE GMG", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Name translates to guacamole."}}
-{"id": "norteshopping-15", "name": "H&M", "proposal": null}
-{"id": "norteshopping-16", "name": "HAPPY FOOD", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Generic name for a restaurant."}}
-{"id": "norteshopping-17", "name": "INÊS PEREIRA CABELEIREIROS", "proposal": {"type": ["barber"], "brand": null, "confidence": "high", "reason": "Name translates to hairdressers."}}
-{"id": "norteshopping-18", "name": "Jo Malone", "proposal": null}
-{"id": "norteshopping-19", "name": "JUST IN CASE", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Likely a company office or desk."}}
+{"id": "norteshopping-10", "name": "COLUNEX", "category": null, "country": null, "asked": "2e2792f6ef3e4d77", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Likely a company office or desk."}}
+{"id": "norteshopping-11", "name": "Dyson", "category": null, "country": null, "asked": "f3b759b953be10a9", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Likely a company office or desk."}}
+{"id": "norteshopping-12", "name": "Florista Luciano Arte Flores", "category": null, "country": null, "asked": "b6837eff8eb8aa28", "proposal": {"type": ["florist"], "brand": null, "confidence": "high", "reason": "Name translates to florist."}}
+{"id": "norteshopping-13", "name": "GRAFIPRONTO", "category": null, "country": null, "asked": "a1e4fe00fbf5f1b5", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Likely a company office or desk."}}
+{"id": "norteshopping-14", "name": "GUACAMOLE GMG", "category": null, "country": null, "asked": "8b87e68e8e270c4f", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Name translates to guacamole."}}
+{"id": "norteshopping-15", "name": "H&M", "category": null, "country": null, "asked": "378f34d88a0cd91e", "proposal": null}
+{"id": "norteshopping-16", "name": "HAPPY FOOD", "category": null, "country": null, "asked": "ff871e8cb4b330c3", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "high", "reason": "Generic name for a restaurant."}}
+{"id": "norteshopping-17", "name": "INÊS PEREIRA CABELEIREIROS", "category": null, "country": null, "asked": "539f71dfead5550a", "proposal": {"type": ["barber"], "brand": null, "confidence": "high", "reason": "Name translates to hairdressers."}}
+{"id": "norteshopping-18", "name": "Jo Malone", "category": null, "country": null, "asked": "5722fb987e1a6a41", "proposal": null}
+{"id": "norteshopping-19", "name": "JUST IN CASE", "category": null, "country": null, "asked": "a7648d1d3f70a326", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Likely a company office or desk."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -45.35, "places": 10}
-{"id": "norteshopping-20", "name": "LEITARIA DA QUINTA DO PAÇO", "proposal": {"type": ["cafe"], "brand": null, "confidence": "high", "reason": "Name suggests a tea house/cafe."}}
-{"id": "norteshopping-21", "name": "MALVÓN", "proposal": {"type": ["shoe_repair"], "brand": null, "confidence": "high", "reason": "Sapatarias is Portuguese for shoe repair."}}
-{"id": "norteshopping-22", "name": "MANUEL ALVES SAPATARIAS", "proposal": {"type": ["shoe_repair"], "brand": null, "confidence": "high", "reason": "Sapatarias is Portuguese for shoe repair."}}
-{"id": "norteshopping-23", "name": "MaxMara", "proposal": {"type": ["store:clothing"], "brand": "Max Mara", "confidence": "high", "reason": "Luxury Italian fashion brand."}}
-{"id": "norteshopping-24", "name": "MCDONALD’S", "proposal": {"type": ["restaurant"], "brand": "McDonald's", "confidence": "high", "reason": "Global fast food chain."}}
-{"id": "norteshopping-25", "name": "MEO 2", "proposal": {"type": ["skip"], "brand": null, "confidence": "low", "reason": "MEO is a telecom provider, not a place."}}
-{"id": "norteshopping-26", "name": "Miss Pavlova", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Likely a restaurant or cafe."}}
-{"id": "norteshopping-27", "name": "MOLDURA MINUTO", "proposal": {"type": ["store:photography_store_and_services"], "brand": null, "confidence": "high", "reason": "Moldura means frame, Minute implies quick service."}}
-{"id": "norteshopping-28", "name": "MONTBLANC", "proposal": {"type": ["store:watch"], "brand": "Montblanc", "confidence": "high", "reason": "Luxury brand known for pens and watches."}}
-{"id": "norteshopping-29", "name": "MR. PARKING / STARWASH", "proposal": {"type": ["car_wash"], "brand": "Starwash", "confidence": "high", "reason": "Starwash is a car wash chain."}}
+{"id": "norteshopping-20", "name": "LEITARIA DA QUINTA DO PAÇO", "category": null, "country": null, "asked": "c7505a08ce371d7f", "proposal": {"type": ["cafe"], "brand": null, "confidence": "high", "reason": "Name suggests a tea house/cafe."}}
+{"id": "norteshopping-21", "name": "MALVÓN", "category": null, "country": null, "asked": "9c73e7cf35611c3c", "proposal": {"type": ["shoe_repair"], "brand": null, "confidence": "high", "reason": "Sapatarias is Portuguese for shoe repair."}}
+{"id": "norteshopping-22", "name": "MANUEL ALVES SAPATARIAS", "category": null, "country": null, "asked": "39d697338982f6ad", "proposal": {"type": ["shoe_repair"], "brand": null, "confidence": "high", "reason": "Sapatarias is Portuguese for shoe repair."}}
+{"id": "norteshopping-23", "name": "MaxMara", "category": null, "country": null, "asked": "80b4c7d61d0421a9", "proposal": {"type": ["store:clothing"], "brand": "Max Mara", "confidence": "high", "reason": "Luxury Italian fashion brand."}}
+{"id": "norteshopping-24", "name": "MCDONALD’S", "category": null, "country": null, "asked": "f6520a1a327f67d5", "proposal": {"type": ["restaurant"], "brand": "McDonald's", "confidence": "high", "reason": "Global fast food chain."}}
+{"id": "norteshopping-25", "name": "MEO 2", "category": null, "country": null, "asked": "630581edda46ef25", "proposal": {"type": ["skip"], "brand": null, "confidence": "low", "reason": "MEO is a telecom provider, not a place."}}
+{"id": "norteshopping-26", "name": "Miss Pavlova", "category": null, "country": null, "asked": "c0bdc6e540d235dd", "proposal": {"type": ["restaurant"], "brand": null, "confidence": "medium", "reason": "Likely a restaurant or cafe."}}
+{"id": "norteshopping-27", "name": "MOLDURA MINUTO", "category": null, "country": null, "asked": "02c7176d10f3c9cd", "proposal": {"type": ["store:photography_store_and_services"], "brand": null, "confidence": "high", "reason": "Moldura means frame, Minute implies quick service."}}
+{"id": "norteshopping-28", "name": "MONTBLANC", "category": null, "country": null, "asked": "5a44686d0d2de14d", "proposal": {"type": ["store:watch"], "brand": "Montblanc", "confidence": "high", "reason": "Luxury brand known for pens and watches."}}
+{"id": "norteshopping-29", "name": "MR. PARKING / STARWASH", "category": null, "country": null, "asked": "435944416edaaf78", "proposal": {"type": ["car_wash"], "brand": "Starwash", "confidence": "high", "reason": "Starwash is a car wash chain."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -45.12, "places": 10}
-{"id": "norteshopping-30", "name": "Nata Sweet Nata", "proposal": {"type": ["ice_cream"], "brand": null, "confidence": "medium", "reason": "Likely an ice cream shop, name suggests sweets."}}
-{"id": "norteshopping-31", "name": "NICI", "proposal": null}
-{"id": "norteshopping-32", "name": "NORTH FACE", "proposal": null}
-{"id": "norteshopping-33", "name": "NOTE!", "proposal": null}
-{"id": "norteshopping-34", "name": "NOVA CÂMBIOS", "proposal": {"type": ["car_repair"], "brand": null, "confidence": "medium", "reason": "Câmbios means gearboxes, a car repair shop."}}
-{"id": "norteshopping-35", "name": "NP4GAME", "proposal": null}
-{"id": "norteshopping-36", "name": "NUTRYSTORE", "proposal": {"type": ["supermarket"], "brand": null, "confidence": "medium", "reason": "NUTRYSTORE sounds like a health food store."}}
-{"id": "norteshopping-37", "name": "O Quiosque", "proposal": {"type": ["cafe"], "brand": null, "confidence": "medium", "reason": "Quiosque is a Portuguese term for a kiosk."}}
-{"id": "norteshopping-38", "name": "PIZZA HUT DELIVERY", "proposal": {"type": ["restaurant"], "brand": "Pizza Hut", "confidence": "high", "reason": "Pizza Hut is a well-known restaurant chain."}}
-{"id": "norteshopping-39", "name": "PORTUGÁLIA BALCÃO", "proposal": {"type": ["supermarket"], "brand": "Portugalálio", "confidence": "high", "reason": "Portugalálio is a major Portuguese supermarket chain."}}
+{"id": "norteshopping-30", "name": "Nata Sweet Nata", "category": null, "country": null, "asked": "688364ada71d48f3", "proposal": {"type": ["ice_cream"], "brand": null, "confidence": "medium", "reason": "Likely an ice cream shop, name suggests sweets."}}
+{"id": "norteshopping-31", "name": "NICI", "category": null, "country": null, "asked": "c1399f7a2af335d3", "proposal": null}
+{"id": "norteshopping-32", "name": "NORTH FACE", "category": null, "country": null, "asked": "61e5478e3ebf3e5d", "proposal": null}
+{"id": "norteshopping-33", "name": "NOTE!", "category": null, "country": null, "asked": "cbca1c6344e0c4c3", "proposal": null}
+{"id": "norteshopping-34", "name": "NOVA CÂMBIOS", "category": null, "country": null, "asked": "65cfc322389d2310", "proposal": {"type": ["car_repair"], "brand": null, "confidence": "medium", "reason": "Câmbios means gearboxes, a car repair shop."}}
+{"id": "norteshopping-35", "name": "NP4GAME", "category": null, "country": null, "asked": "f369beadbb011a82", "proposal": null}
+{"id": "norteshopping-36", "name": "NUTRYSTORE", "category": null, "country": null, "asked": "36acc89f59a90a15", "proposal": {"type": ["supermarket"], "brand": null, "confidence": "medium", "reason": "NUTRYSTORE sounds like a health food store."}}
+{"id": "norteshopping-37", "name": "O Quiosque", "category": null, "country": null, "asked": "cb426d0c57b19661", "proposal": {"type": ["cafe"], "brand": null, "confidence": "medium", "reason": "Quiosque is a Portuguese term for a kiosk."}}
+{"id": "norteshopping-38", "name": "PIZZA HUT DELIVERY", "category": null, "country": null, "asked": "a6c7d17ae7f0b7db", "proposal": {"type": ["restaurant"], "brand": "Pizza Hut", "confidence": "high", "reason": "Pizza Hut is a well-known restaurant chain."}}
+{"id": "norteshopping-39", "name": "PORTUGÁLIA BALCÃO", "category": null, "country": null, "asked": "5985598465858534", "proposal": {"type": ["supermarket"], "brand": "Portugalálio", "confidence": "high", "reason": "Portugalálio is a major Portuguese supermarket chain."}}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.08}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 65.86}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 66.01}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": 65.16}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -46.6, "places": 10}
-{"id": "norteshopping-40", "name": "Q Store", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Generic name, no category."}}
-{"id": "norteshopping-41", "name": "RECREIO INFANTIL – NORTELAND", "proposal": {"type": ["playground"], "brand": null, "confidence": "high", "reason": "Recreio infantil means children's play area."}}
-{"id": "norteshopping-42", "name": "RELLENO", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Generic name, no category."}}
-{"id": "norteshopping-43", "name": "RT FOCACCIAS BY REITORIA", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "University office, not a shop."}}
-{"id": "norteshopping-44", "name": "SOLÁRIO PAREDÃO", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Generic name, no category."}}
-{"id": "norteshopping-45", "name": "TALHO DO MERCADO", "proposal": {"type": ["butcher"], "brand": null, "confidence": "high", "reason": "Talho means butcher shop."}}
-{"id": "norteshopping-46", "name": "TIENDA ANIMAL", "proposal": null}
-{"id": "norteshopping-47", "name": "TOP COSTURA", "proposal": null}
-{"id": "norteshopping-48", "name": "UNIKE Jewellery", "proposal": null}
-{"id": "norteshopping-49", "name": "VICTORIA’S SECRET", "proposal": null}
+{"id": "norteshopping-40", "name": "Q Store", "category": null, "country": null, "asked": "dc5373b6f47bb19b", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Generic name, no category."}}
+{"id": "norteshopping-41", "name": "RECREIO INFANTIL – NORTELAND", "category": null, "country": null, "asked": "b01bd6a65147f1e0", "proposal": {"type": ["playground"], "brand": null, "confidence": "high", "reason": "Recreio infantil means children's play area."}}
+{"id": "norteshopping-42", "name": "RELLENO", "category": null, "country": null, "asked": "92ce5eb92286cdac", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Generic name, no category."}}
+{"id": "norteshopping-43", "name": "RT FOCACCIAS BY REITORIA", "category": null, "country": null, "asked": "f25749ad58f1e9fd", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "University office, not a shop."}}
+{"id": "norteshopping-44", "name": "SOLÁRIO PAREDÃO", "category": null, "country": null, "asked": "48fed12020864603", "proposal": {"type": ["skip"], "brand": null, "confidence": "high", "reason": "Generic name, no category."}}
+{"id": "norteshopping-45", "name": "TALHO DO MERCADO", "category": null, "country": null, "asked": "a749c7a36ab992c6", "proposal": {"type": ["butcher"], "brand": null, "confidence": "high", "reason": "Talho means butcher shop."}}
+{"id": "norteshopping-46", "name": "TIENDA ANIMAL", "category": null, "country": null, "asked": "3a4b4249af2f9a1c", "proposal": null}
+{"id": "norteshopping-47", "name": "TOP COSTURA", "category": null, "country": null, "asked": "5e43fee6ee3b89ac", "proposal": null}
+{"id": "norteshopping-48", "name": "UNIKE Jewellery", "category": null, "country": null, "asked": "ad369bac8d02c447", "proposal": null}
+{"id": "norteshopping-49", "name": "VICTORIA’S SECRET", "category": null, "country": null, "asked": "8af071427ddfa130", "proposal": null}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -45.19, "places": 10}
-{"id": "norteshopping-50", "name": "VILANOVA", "proposal": {"type": ["viewpoint"], "brand": null, "confidence": "medium", "reason": "Likely a viewpoint or area name, but ambiguous."}}
-{"id": "norteshopping-51", "name": "VISTA ALEGRE", "proposal": {"type": ["viewpoint"], "brand": null, "confidence": "medium", "reason": "Likely a viewpoint or area name, but ambiguous."}}
-{"id": "norteshopping-52", "name": "WELL’S ÓPTICA", "proposal": null}
-{"id": "norteshopping-53", "name": "WIZINK", "proposal": {"type": ["bar"], "brand": null, "confidence": "high", "reason": "Wizink is a Spanish betting and casino brand."}}
-{"id": "norteshopping-54", "name": "WOO", "proposal": {"type": ["bar"], "brand": null, "confidence": "high", "reason": "Woo is a chain of bars in Spain."}}
-{"id": "norteshopping-55", "name": "WTF", "proposal": {"type": ["bar"], "brand": null, "confidence": "high", "reason": "WTF is a chain of bars in Spain."}}
-{"id": "norteshopping-56", "name": "YORN", "proposal": {"type": ["bar"], "brand": null, "confidence": "high", "reason": "Yorn is a chain of bars in Spain."}}
-{"id": "norteshopping-57", "name": "FLYING TIGER", "proposal": null}
-{"id": "norteshopping-58", "name": "MAC", "proposal": null}
-{"id": "norteshopping-59", "name": "ZARA HOME", "proposal": null}
+{"id": "norteshopping-50", "name": "VILANOVA", "category": null, "country": null, "asked": "7cc7511ed4e798a9", "proposal": {"type": ["viewpoint"], "brand": null, "confidence": "medium", "reason": "Likely a viewpoint or area name, but ambiguous."}}
+{"id": "norteshopping-51", "name": "VISTA ALEGRE", "category": null, "country": null, "asked": "7830be7cdf7046a3", "proposal": {"type": ["viewpoint"], "brand": null, "confidence": "medium", "reason": "Likely a viewpoint or area name, but ambiguous."}}
+{"id": "norteshopping-52", "name": "WELL’S ÓPTICA", "category": null, "country": null, "asked": "8274c6590d5dbb60", "proposal": null}
+{"id": "norteshopping-53", "name": "WIZINK", "category": null, "country": null, "asked": "ef94cce8755c4329", "proposal": {"type": ["bar"], "brand": null, "confidence": "high", "reason": "Wizink is a Spanish betting and casino brand."}}
+{"id": "norteshopping-54", "name": "WOO", "category": null, "country": null, "asked": "aa810531594194a8", "proposal": {"type": ["bar"], "brand": null, "confidence": "high", "reason": "Woo is a chain of bars in Spain."}}
+{"id": "norteshopping-55", "name": "WTF", "category": null, "country": null, "asked": "7388d9a55c3df087", "proposal": {"type": ["bar"], "brand": null, "confidence": "high", "reason": "WTF is a chain of bars in Spain."}}
+{"id": "norteshopping-56", "name": "YORN", "category": null, "country": null, "asked": "d78012edbeef2584", "proposal": {"type": ["bar"], "brand": null, "confidence": "high", "reason": "Yorn is a chain of bars in Spain."}}
+{"id": "norteshopping-57", "name": "FLYING TIGER", "category": null, "country": null, "asked": "29aef65ab0f8d2bf", "proposal": null}
+{"id": "norteshopping-58", "name": "MAC", "category": null, "country": null, "asked": "f2a02d52282548e8", "proposal": null}
+{"id": "norteshopping-59", "name": "ZARA HOME", "category": null, "country": null, "asked": "391f3299a85e07e8", "proposal": null}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -45.59, "places": 10}
-{"id": "norteshopping-60", "name": "OTRO Perfume Concept", "proposal": null}
-{"id": "norteshopping-61", "name": "TWINSET", "proposal": null}
-{"id": "norteshopping-62", "name": "TERESINHA CARTEIRAS", "proposal": {"type": ["store:leather_goods"], "brand": null, "confidence": "high", "reason": "Carteiras means wallets, a leather goods shop."}}
-{"id": "other-units-01", "name": "Jardim Verde", "proposal": {"type": ["park"], "brand": null, "confidence": "high", "reason": "Jardim Verde means green garden, a park."}}
-{"id": "other-units-02", "name": "Mineral Store", "proposal": {"type": ["store:gift"], "brand": null, "confidence": "medium", "reason": "Mineral Store could be a gift shop."}}
-{"id": "other-units-03", "name": "Cartório Notarial de Odivelas", "proposal": {"type": ["local_government_office"], "brand": null, "confidence": "high", "reason": "Cartório Notarial is a notary office."}}
-{"id": "other-units-04", "name": "2 Life", "proposal": null}
-{"id": "other-units-05", "name": "COOLAND", "proposal": {"type": ["store:clothing"], "brand": null, "confidence": "medium", "reason": "COOLAND could be a clothing store."}}
-{"id": "other-units-06", "name": "Grazze", "proposal": {"type": ["cafe"], "brand": null, "confidence": "medium", "reason": "Grazze could be a cafe."}}
-{"id": "other-units-07", "name": "Intercentro", "proposal": null}
+{"id": "norteshopping-60", "name": "OTRO Perfume Concept", "category": null, "country": null, "asked": "c41286173371ccbb", "proposal": null}
+{"id": "norteshopping-61", "name": "TWINSET", "category": null, "country": null, "asked": "2e35bda2527e38e2", "proposal": null}
+{"id": "norteshopping-62", "name": "TERESINHA CARTEIRAS", "category": null, "country": null, "asked": "793b7cb38d40a54e", "proposal": {"type": ["store:leather_goods"], "brand": null, "confidence": "high", "reason": "Carteiras means wallets, a leather goods shop."}}
+{"id": "other-units-01", "name": "Jardim Verde", "category": null, "country": null, "asked": "fcd948d98627ce0b", "proposal": {"type": ["park"], "brand": null, "confidence": "high", "reason": "Jardim Verde means green garden, a park."}}
+{"id": "other-units-02", "name": "Mineral Store", "category": null, "country": null, "asked": "0f3daa3fb42febff", "proposal": {"type": ["store:gift"], "brand": null, "confidence": "medium", "reason": "Mineral Store could be a gift shop."}}
+{"id": "other-units-03", "name": "Cartório Notarial de Odivelas", "category": null, "country": null, "asked": "62dc8ec0be01ed7a", "proposal": {"type": ["local_government_office"], "brand": null, "confidence": "high", "reason": "Cartório Notarial is a notary office."}}
+{"id": "other-units-04", "name": "2 Life", "category": null, "country": null, "asked": "253330b8879b475f", "proposal": null}
+{"id": "other-units-05", "name": "COOLAND", "category": null, "country": null, "asked": "8e80de557bf64343", "proposal": {"type": ["store:clothing"], "brand": null, "confidence": "medium", "reason": "COOLAND could be a clothing store."}}
+{"id": "other-units-06", "name": "Grazze", "category": null, "country": null, "asked": "2d7614a22312f356", "proposal": {"type": ["cafe"], "brand": null, "confidence": "medium", "reason": "Grazze could be a cafe."}}
+{"id": "other-units-07", "name": "Intercentro", "category": null, "country": null, "asked": "4ab309073dc73264", "proposal": null}
 {"day": "2027-01-02", "model": "@cf/zai-org/glm-4.7-flash", "neurons": -50.2, "places": 6}
-{"id": "other-units-08", "name": "JUST K", "proposal": {"type": ["bar"], "brand": null, "confidence": "medium", "reason": "Name suggests a bar, but 'JUST K' is ambiguous."}}
-{"id": "other-units-09", "name": "JMB", "proposal": {"type": ["bar"], "brand": null, "confidence": "medium", "reason": "Name suggests a bar, but 'JMB' is ambiguous."}}
-{"id": "other-units-10", "name": "Happ'li", "proposal": {"type": ["cafe"], "brand": null, "confidence": "medium", "reason": "Name suggests a cafe, but 'Happ'li' is ambiguous."}}
-{"id": "tutto-cars-01", "name": "TUTTO CARS", "proposal": {"type": ["car_rental"], "brand": null, "confidence": "medium", "reason": "Name suggests a car rental, but 'TUTTO CARS' is ambiguous."}}
-{"id": "vicios-urbanos-01", "name": "Vícios Urbanos", "proposal": {"type": ["bar"], "brand": null, "confidence": "medium", "reason": "Name suggests a bar, but 'Vícios Urbanos' is ambiguous."}}
-{"id": "seeds-01", "name": "Seeds", "proposal": null}
+{"id": "other-units-08", "name": "JUST K", "category": null, "country": null, "asked": "5333ec908c99474e", "proposal": {"type": ["bar"], "brand": null, "confidence": "medium", "reason": "Name suggests a bar, but 'JUST K' is ambiguous."}}
+{"id": "other-units-09", "name": "JMB", "category": null, "country": null, "asked": "3dea1199c4ab744b", "proposal": {"type": ["bar"], "brand": null, "confidence": "medium", "reason": "Name suggests a bar, but 'JMB' is ambiguous."}}
+{"id": "other-units-10", "name": "Happ'li", "category": null, "country": null, "asked": "bedb26f2ebfba7e6", "proposal": {"type": ["cafe"], "brand": null, "confidence": "medium", "reason": "Name suggests a cafe, but 'Happ'li' is ambiguous."}}
+{"id": "tutto-cars-01", "name": "TUTTO CARS", "category": null, "country": null, "asked": "bff3e255f6234b4f", "proposal": {"type": ["car_rental"], "brand": null, "confidence": "medium", "reason": "Name suggests a car rental, but 'TUTTO CARS' is ambiguous."}}
+{"id": "vicios-urbanos-01", "name": "Vícios Urbanos", "category": null, "country": null, "asked": "0f8b03da98cf749a", "proposal": {"type": ["bar"], "brand": null, "confidence": "medium", "reason": "Name suggests a bar, but 'Vícios Urbanos' is ambiguous."}}
+{"id": "seeds-01", "name": "Seeds", "category": null, "country": null, "asked": "8ed7b0cb5152e3b3", "proposal": null}

@@ -7,16 +7,21 @@ it. A proposal is a line in a review file until the owner approves it.
     propose  a review file for a CSV of places (the Overture extract columns)
     accept   the approved lines of a review file become cases of the test set
 
-Every answer is kept in a run file, so a run that stopped goes on where it was
-and no place is paid for twice. The run files also hold what each call used:
-together they are the count for the daily cap.
+Every answer is kept in a run file with a mark of what was asked, so a run that
+stopped goes on where it was, no place is paid for twice, and a place whose name,
+category or question changed is asked again. The run files also hold what each
+call used: together they are the count for the daily cap. The cap knows the runs
+of this checkout only.
 
 Needs a Cloudflare login (`npx wrangler login`), or CLOUDFLARE_API_TOKEN.
 """
 import argparse
+import contextlib
 import csv
 import datetime
+import fcntl
 import glob
+import hashlib
 import json
 import os
 import re
@@ -196,6 +201,24 @@ def cloudflare():
 
 # ---------------------------------------------------------------- a run
 
+def fingerprint(place, allowed):
+    """What an answer depends on: the model, the whole question and the place."""
+    asked = json.dumps([MODEL, request_body([place], allowed)], ensure_ascii=False, sort_keys=True)
+    return hashlib.sha256(asked.encode('utf-8')).hexdigest()[:16]
+
+
+@contextlib.contextmanager
+def locked(path, wait=True):
+    """Hold a file or a folder against every other process. Without `wait`, raises
+    BlockingIOError when another one has it."""
+    handle = os.open(path, os.O_RDONLY)
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+        yield
+    finally:
+        os.close(handle)
+
+
 def today():
     # Cloudflare's day, which starts at 00:00 UTC.
     return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d')
@@ -208,9 +231,9 @@ def read_lines(path):
         return [json.loads(line) for line in handle if line.strip()]
 
 
-def used_today(runs_dir):
+def used_on(day, runs_dir):
     return sum(line['neurons'] for path in glob.glob(os.path.join(runs_dir, '*.jsonl'))
-               for line in read_lines(path) if line.get('day') == today() and 'neurons' in line)
+               for line in read_lines(path) if line.get('day') == day and 'neurons' in line)
 
 
 def run(places, path, send, cap=DAILY_CAP, allowed=None):
@@ -220,25 +243,42 @@ def run(places, path, send, cap=DAILY_CAP, allowed=None):
     down at the most it can use before it is made, and corrected afterwards, so
     one that fails or is cut off still counts."""
     allowed = allowed or allowed_types()
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, 'a', encoding='utf-8') as handle:
+        try:
+            with locked(path, wait=False):
+                return _run(places, path, handle, send, cap, allowed)
+        except BlockingIOError:
+            raise SystemExit(f'{path} is in use by another run') from None
+
+
+def _run(places, path, handle, send, cap, allowed):
     runs_dir = os.path.dirname(path)
-    os.makedirs(runs_dir, exist_ok=True)
-    held = {line['id']: line['proposal'] for line in read_lines(path) if 'id' in line}
+    asked = {place['id']: fingerprint(place, allowed) for place in places}
+    held = {line['id']: line['proposal'] for line in read_lines(path) if 'id' in line and line['asked'] == asked.get(line['id'])}
     todo = [place for place in places if place['id'] not in held]
     batches = [todo[start:start + BATCH] for start in range(0, len(todo), BATCH)]
-    with open(path, 'a', encoding='utf-8') as handle, ThreadPoolExecutor(AT_ONCE) as pool:
-        def write(**line):
-            handle.write(json.dumps(line, ensure_ascii=False) + '\n')
-            handle.flush()
+
+    def write(**line):
+        handle.write(json.dumps(line, ensure_ascii=False) + '\n')
+        handle.flush()
+
+    with ThreadPoolExecutor(AT_ONCE) as pool:
         while batches:
-            used, sent = used_today(runs_dir), []
-            while batches and len(sent) < AT_ONCE:
-                body = request_body(batches[0], allowed)
-                most = most_it_can_use(body)
-                if used + most > cap:
-                    break
-                used += most
-                write(day=today(), model=MODEL, neurons=most)
-                sent.append((batches.pop(0), most, pool.submit(send, body)))
+            sent = []
+            # Reading what is left and taking it is one step, for every run at once.
+            with locked(runs_dir):
+                # One day for a call, also when its answer comes after midnight.
+                day = today()
+                used = used_on(day, runs_dir)
+                while batches and len(sent) < AT_ONCE:
+                    body = request_body(batches[0], allowed)
+                    most = most_it_can_use(body)
+                    if used + most > cap:
+                        break
+                    used += most
+                    write(day=day, model=MODEL, neurons=most)
+                    sent.append((batches.pop(0), most, pool.submit(send, body)))
             if not sent:
                 raise CapReached(f'{sum(map(len, batches))} places left: {used:.0f} neurons used today, the cap is {cap:.0f}')
             failed = None
@@ -248,10 +288,10 @@ def run(places, path, send, cap=DAILY_CAP, allowed=None):
                 except CallFailed as error:
                     failed = error
                     continue
-                write(day=today(), model=MODEL, neurons=round(really - most, 2), places=len(batch))
+                write(day=day, model=MODEL, neurons=round(really - most, 2), places=len(batch))
                 for place, proposal in zip(batch, read_answer(text, batch, allowed)):
                     held[place['id']] = proposal
-                    write(id=place['id'], name=place['name'], proposal=proposal)
+                    write(**place, asked=asked[place['id']], proposal=proposal)
             if failed:
                 raise failed
     return {place['id']: held[place['id']] for place in places}
@@ -329,50 +369,75 @@ def cell(text):
 
 def read_places(path):
     with open(path, encoding='utf-8', newline='') as handle:
-        places = [{'id': row['overture_id'], 'name': row['name'], 'category': row['category'], 'country': row['country_code']}
-                  for row in csv.DictReader(handle)]
-    done = sorted({place['country'] for place in places} & FINISHED_COUNTRIES)
-    if done or not all(place['country'] for place in places):
-        raise SystemExit(f'{", ".join(done) or "A place without a country"}: these places are finished, or nobody can tell. Nothing was asked.')
+        places = [{'id': row['overture_id'], 'name': row['name'], 'category': row['category'],
+                   'country': (row['country_code'] or '').strip().upper()} for row in csv.DictReader(handle)]
+    countries = {place['country'] for place in places}
+    unknown = sorted(country for country in countries if not re.fullmatch('[A-Z]{2}', country))
+    if unknown:
+        raise SystemExit(f'Not a two-letter country: {unknown}. Nothing was asked.')
+    if countries & FINISHED_COUNTRIES:
+        raise SystemExit(f'{sorted(countries & FINISHED_COUNTRIES)}: these places are finished. Nothing was asked.')
     return places
+
+
+def as_text(value):
+    """A value a spreadsheet shows and never runs: a leading quote marks it as text."""
+    value = ' '.join(str(value or '').split())
+    return f"'{value}" if value.startswith(('=', '+', '-', '@', "'")) else value
+
+
+def review_row(place, proposal):
+    return dict(zip(REVIEW_COLUMNS, ['', *map(as_text, (
+        place['id'], place['name'], place['category'], place['country'],
+        ' '.join(proposal['type']), proposal['brand'], proposal['confidence'], proposal['reason']))]))
 
 
 def write_review(places, proposals, path):
     """A line for each proposal worth reading, its verdict empty. Returns how many."""
-    rows = [(place, proposals[place['id']]) for place in places if not doubtful(proposals[place['id']])]
+    rows = [review_row(place, proposals[place['id']]) for place in places if not doubtful(proposals[place['id']])]
     # A review the owner has started on is never written over.
     with open(path, 'x', encoding='utf-8', newline='') as handle:
-        writer = csv.writer(handle, delimiter='\t')
-        writer.writerow(REVIEW_COLUMNS)
-        for place, p in rows:
-            writer.writerow(('', place['id'], cell(place['name']), place['category'], place['country'],
-                             ' '.join(p['type']), p['brand'] or '', p['confidence'], cell(p['reason'])))
+        writer = csv.DictWriter(handle, REVIEW_COLUMNS, delimiter='\t')
+        writer.writeheader()
+        writer.writerows(rows)
     return len(rows)
 
 
 def accept(review_path, ticket, decided, fixture_path=FIXTURE_PATH):
-    """Add the approved lines to the test set as the owner's decisions. Returns how many."""
+    """Add the approved lines to the test set as the owner's decisions. Returns how many.
+
+    Only the verdict is read from the review file. The place and the proposal come
+    from the run file beside it, as they were before a spreadsheet touched them."""
+    if not re.fullmatch(r'KAN-\d+', ticket) or not re.fullmatch(r'20\d\d-\d\d-\d\d', decided):
+        raise SystemExit('The ticket is KAN-<number> and the day is YYYY-MM-DD')
     with open(review_path, encoding='utf-8', newline='') as handle:
         rows = list(csv.DictReader(handle, delimiter='\t'))
     odd = {row['verdict'] for row in rows} - {'', 'approve', 'reject'}
     if odd:
         raise SystemExit(f'A verdict is approve, reject or empty, not {sorted(odd)}')
-    source = re.sub(r'[^a-z0-9]+', '-', os.path.splitext(os.path.basename(review_path))[0].lower()).strip('-')
+    name = os.path.splitext(review_path)[0]
+    source = re.sub(r'[^a-z0-9]+', '-', os.path.basename(name).lower()).strip('-')
     with open(fixture_path, encoding='utf-8') as handle:
         data = json.load(handle)
     if source in data['sources']:
         raise SystemExit(f'{source} is already in the test set')
-    cases = []
+    asked = {as_text(line['id']): line for line in read_lines(f'{name}.jsonl') if 'id' in line}
+    tests, cases = harness(), []
     for row in rows:
         if row['verdict'] != 'approve':
             continue
-        answer = as_answer({'type': row['type'].split(), 'brand': row['brand'] or None})
+        line = asked.get(row['id'])
+        # He approved what he read. A line that now says something else is not that.
+        if not line or not line['proposal'] or \
+                any(row[key].lstrip("'") != review_row(line, line['proposal'])[key].lstrip("'") for key in ('name', 'type', 'brand')):
+            raise SystemExit(f"{row['id']} {row['name']}: not what was proposed. Reject it instead of changing it. Nothing was added.")
+        answer = as_answer(line['proposal'])
         expect = {'decision': 'skip'} if answer['decision'] == 'skip' else \
             {key: value for key, value in answer.items() if value}
+        # `overture_id` and not `source_id`: that one says a migration rejects the place.
         case = {'id': f'{source}-{len(cases) + 1:02}', 'source': source, 'step': 'overture',
-                'input': {'name': row['name'], 'category': row['category'], 'country': row['country'],
-                          'id_source': 'overture', 'source_id': row['id']}, 'expect': expect}
-        tests = harness()
+                'input': {'name': line['name'], 'category': line['category'], 'country': line['country'],
+                          'overture_id': line['id']}, 'expect': expect}
         if tests.differences(expect, tests.todays_rules('overture', case['input'])):
             case['known_gap'] = 'approved from a proposal; the import rules do not give this answer'
         cases.append(case)
@@ -381,7 +446,8 @@ def accept(review_path, ticket, decided, fixture_path=FIXTURE_PATH):
                                    'ref': os.path.relpath(os.path.abspath(review_path), REPO_DIR),
                                    'says': 'Proposals of a model that the owner approved one by one'}
         data['cases'] += cases
-        save_fixture(data, fixture_path)
+        with open(fixture_path, 'w', encoding='utf-8') as handle:
+            handle.write(fixture_text(data))
     return len(cases)
 
 
@@ -393,11 +459,6 @@ def fixture_text(data):
     sources = ',\n'.join(f'  {line(key)}: {line(value)}' for key, value in data['sources'].items())
     cases = ',\n'.join(f'  {line(case)}' for case in data['cases'])
     return f'{{\n "_comment": [\n{comment}\n ],\n "sources": {{\n{sources}\n }},\n "cases": [\n{cases}\n ]\n}}\n'
-
-
-def save_fixture(data, path):
-    with open(path, 'w', encoding='utf-8') as handle:
-        handle.write(fixture_text(data))
 
 
 def main(argv=None):
@@ -436,7 +497,7 @@ def main(argv=None):
         raise SystemExit(f'Stopped. {stop}. Run the same command tomorrow to go on.') from None
     except CallFailed as error:
         raise SystemExit(f'Cloudflare refused: {error}. What was answered is kept; run the same command to go on.') from None
-    print(f'{used_today(RUNS_DIR):.0f} neurons used today')
+    print(f'{used_on(today(), RUNS_DIR):.0f} neurons used today')
 
 
 if __name__ == '__main__':
