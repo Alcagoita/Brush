@@ -230,7 +230,10 @@ export function useProximityEngine(
         onNearbyUpdate(poiType, place, allPlaces);
         if (!isAnswer) { dropAnswersLeftBehind(getLastSearchCoords()); return; }
         setNoAnswer(false);
-        keepAnswered(new Set(list.filter(isOpenPlaceTask).map(askedFor)), getLastSearchCoords());
+        const next = new Set(list.filter(isOpenPlaceTask).map(askedFor));
+        // An answer this one replaces is gone, so its task may be asked for again.
+        answeredRef.current.forEach(key => { if (!next.has(key)) { askedRef.current.delete(key); } });
+        keepAnswered(next, getLastSearchCoords());
       });
       if (outcome?.kind === 'busy') {
         await proximitySearchSettled();

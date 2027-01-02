@@ -990,6 +990,27 @@ describe('useTodayScreen — what the searches have answered (KAN-720)', () => {
     expect(searches).toHaveLength(2);
   });
 
+  it('looks again for a task put back after its answer was dropped in the same round', async () => {
+    const view = await open();
+    const setTasks = async (tasks: unknown[]) => {
+      mockGetTasksForDate.mockResolvedValue(tasks);
+      await act(async () => { await view.result.current.refresh(); });
+    };
+    await setTasks([CAFE_TASK]);
+    await answer(0);
+    expect(searches[1].tasks.map(task => task.id)).toEqual(['cafe-task']);
+
+    await setTasks([POI_TASK, CAFE_TASK]);
+    await answer(1);
+    expect(searches).toHaveLength(3);
+    expect(searches[2].tasks.map(task => task.id)).toEqual([POI_TASK.id, 'cafe-task']);
+
+    await answer(2);
+    expect(view.result.current.unansweredIds.size).toBe(0);
+    expect(view.result.current.looking).toBe(false);
+    expect(searches).toHaveLength(3);
+  });
+
   it('ends without an answer when online search fails, and answers nothing', async () => {
     const view = await open();
     await act(async () => { searches[0].end({ kind: 'noAnswer', at: { lat: 1, lng: 1 } }); });
