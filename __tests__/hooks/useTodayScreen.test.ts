@@ -155,6 +155,7 @@ const mockSetTrackingAccuracy = jest.fn();
 jest.mock('../../src/services/geolocation', () => ({
   setTrackingKeptInBackground: jest.fn(),
   pauseTrackingOffScreen: jest.fn(),
+  isWatchingInBackground: jest.fn(() => false),
   // KAN-301 — useProximityEngine seeds the Lantern's position with one
   // low-accuracy fix on permission grant. Mocked so it resolves cleanly.
   getPositionLowAccuracy:    jest.fn().mockResolvedValue({ lat: 0, lng: 0 }),
@@ -169,6 +170,7 @@ jest.mock('../../src/services/geolocation', () => ({
 }));
 
 jest.mock('../../src/services/proximity', () => ({
+  proximitySearchSettled: jest.fn().mockResolvedValue(undefined),
   runProximitySearch:            (...args: unknown[]) => mockRunProximitySearch(...args),
   // The automatic paths (mount, foreground) go through the snapshot-reusing
   // wrapper since the KAN-285 follow-up; the mock predated it and omitting it
@@ -203,6 +205,7 @@ jest.mock('../../src/services/maps', () => ({
 
 // ─── Imports (after mocks) ────────────────────────────────────────────────────
 
+import NetInfo from '@react-native-community/netinfo';
 import { AppState } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
 import { askToBrush, tellBrushedFromNotification, tellTaskListChanged } from '../../src/services/brushSignal';
@@ -772,6 +775,55 @@ describe('useTodayScreen — proximity engine', () => {
       expect.arrayContaining([expect.objectContaining({ id: 'poi-task-1' })]),
       expect.any(Function),
     );
+  });
+
+  it('checks the current list once after real internet returns and stops on unmount', async () => {
+    mockGetTasksForDate.mockResolvedValue([POI_TASK]);
+    const { result, unmount } = renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    const connection = (NetInfo.addEventListener as jest.Mock).mock.calls.at(-1)![0];
+    const online = { isConnected: true, isInternetReachable: true };
+    mockRunProximitySearch.mockClear();
+    await act(async () => {
+      connection(online);
+      connection({ isConnected: false });
+      connection({ isConnected: true, isInternetReachable: false });
+      connection({ isConnected: true, isInternetReachable: null });
+    });
+    expect(mockRunProximitySearch).not.toHaveBeenCalled();
+
+    const changed = { ...POI_TASK, id: 'new', poi: 'atm' };
+    mockGetTasksForDate.mockResolvedValue([changed]);
+    await act(async () => { await result.current.refresh(); });
+    mockRunProximitySearch.mockClear();
+    await act(async () => { connection(online); connection(online); });
+    expect(mockRunProximitySearch).toHaveBeenCalledTimes(1);
+    expect(mockRunProximitySearch).toHaveBeenCalledWith(UID, [changed], expect.any(Function));
+
+    connection({ isConnected: false });
+    connection(online);
+    unmount();
+    await act(async () => {});
+    expect(mockRunProximitySearch).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start an off-screen location read on reconnect with the plain watcher', async () => {
+    mockGetTasksForDate.mockResolvedValue([POI_TASK]);
+    renderHook(() => useTodayScreen(UID));
+    await act(async () => {});
+    const connection = (NetInfo.addEventListener as jest.Mock).mock.calls.at(-1)![0];
+    mockRunProximitySearch.mockClear();
+    const state = AppState.currentState;
+    try {
+      AppState.currentState = 'background';
+      await act(async () => {
+        connection({ isConnected: false });
+        connection({ isConnected: true, isInternetReachable: true });
+      });
+      expect(mockRunProximitySearch).not.toHaveBeenCalled();
+    } finally {
+      AppState.currentState = state;
+    }
   });
 
   // KAN-516 — one location read per move, not two.

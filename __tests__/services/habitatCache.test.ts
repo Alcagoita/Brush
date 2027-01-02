@@ -810,6 +810,17 @@ describe('getHabitatPlaceById', () => {
 
 describe('queryHabitatCache', () => {
   beforeEach(() => setPlaceNameChoices({}));
+  it('recomputes the nearest places across a downloaded city as the phone moves', () => {
+    const area = { cacheAreaId: 'trip-city', expiresAt: Date.now() + 86_400_000 };
+    upsertTripPlace({ ...area, poiType: 'atm', name: 'South', lat: 0.0002, lng: 0, source: { osm: 'node/1' } });
+    upsertTripPlace({ ...area, poiType: 'atm', name: 'North', lat: 0.003, lng: 0, source: { osm: 'node/2' } });
+    const nearby = (lat: number) => queryHabitatCache(lat, 0, ['atm'], 400).atm;
+    expect(nearby(0).map(p => p.name)).toEqual(['South', 'North']);
+    expect(nearby(0.003).map(p => p.name)).toEqual(['North', 'South']);
+    expect(nearby(0.005).map(p => p.name)).toEqual(['North']);
+    expect(nearby(0.008)).toEqual([]);
+  });
+
   it('retains source names through an offline cache read', () => {
     upsertPlace({ poiType: 'store', name: 'Livraria', nameLocal: 'Livraria',
       nameLocalLang: 'pt', names: { pt: 'Livraria', en: 'Bookshop' }, countryCode: 'PT',

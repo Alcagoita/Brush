@@ -159,6 +159,8 @@ describe('download', () => {
     jest.spyOn(NetInfo, 'fetch').mockResolvedValue({ isConnected: false, type: 'none' } as never);
     mockWifiOnly = false;
     await refreshVenueInventoriesIfDue(NEAR_ALMA.lat, NEAR_ALMA.lng, T0);
+    jest.spyOn(NetInfo, 'fetch').mockResolvedValue({ isConnected: true, isInternetReachable: false, type: 'wifi' } as never);
+    await refreshVenueInventoriesIfDue(NEAR_ALMA.lat, NEAR_ALMA.lng, T0);
 
     expect(mockPoiApiGet).not.toHaveBeenCalled();
     expect(getVenueInventory('alma-shopping')).toBeNull();
