@@ -48,6 +48,11 @@ jobs:
         run: ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" -PincludeWear :wear:testDebugUnitTest
         working-directory: android
 
+      # Signed with the debug key. It runs the release checks the Play bundle goes through.
+      - name: Build the release app
+        run: ./gradlew -Dorg.gradle.java.home="$JAVA_HOME" -PincludeWear -PBRUSH_ALLOW_DEBUG_RELEASE_SIGNING=true :wear:assembleRelease
+        working-directory: android
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

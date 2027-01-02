@@ -198,11 +198,4 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:34.10.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-firestore")
-
-    // Embeds the Wear OS companion APK into the phone AAB for Play Store
-    // automatic watch installation (KAN-37). Only active when -PbundleWear
-    // is passed; omitting it keeps the phone build fully independent.
-    if (project.hasProperty('bundleWear')) {
-        wearApp project(':wear')
-    }
 }

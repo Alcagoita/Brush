@@ -72,6 +72,7 @@ Nothing to copy: the build picks its Firebase project (`android/app/build.gradle
 | Debug (`npm run android`) | Brush Dev, `com.brush.dev` | `brush-away-dev` |
 | Test APK (`./gradlew assembleRelease -PBRUSH_ALLOW_DEBUG_RELEASE_SIGNING=true`) | Brush Dev, `com.brush.dev` | `brush-away-dev` |
 | Play bundle (`./gradlew bundleRelease`) | Brush, `com.brush` | `brush-away` |
+| Watch Play bundle (`./gradlew -PincludeWear :wear:bundleRelease`) | Brush, `com.brush` | none: it talks to the phone |
 
 Android `release` builds also require a dedicated upload keystore. Copy
 `android/keystore.properties.example` to `android/keystore.properties`, then set:

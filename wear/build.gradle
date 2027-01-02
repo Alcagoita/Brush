@@ -14,9 +14,10 @@ android {
     defaultConfig {
         // Wear OS 3.0 minimum — required for Compose for Wear OS and modern Data Layer APIs.
         minSdk 30
-        targetSdk 34
+        // Google Play asks Wear OS apps for 35 since 2026-08-31.
+        targetSdk 35
         // One Play sequence with android/app/build.gradle. Each upload takes one above both codes.
-        versionCode 4
+        versionCode 6
         versionName '1.0'
     }
 
@@ -55,9 +56,8 @@ dependencies {
     // Kotlin coroutines for StateFlow
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
 
-    // JSON parsing for the task payload
-    implementation 'org.json:json:20240303'
-
     // Unit tests
     testImplementation 'junit:junit:4.13.2'
+    // Android has its own org.json; only the JVM tests need one.
+    testImplementation 'org.json:json:20240303'
 }
