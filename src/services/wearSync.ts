@@ -93,7 +93,7 @@ export function onWatchChange(
   const check = () => {
     const reading = painted = Promise.allSettled([
       painted, bridge.takeWatchPaints(uid).then(tasks => Promise.allSettled(tasks.map(readTask))),
-    ]); // One that fails is saved already: read with the rest, the next time Today loads.
+    ]).then(() => {}); // One that fails is saved already: read with the rest, the next time Today loads.
     bridge.getWatchDeletes(uid)
       .then(tasks => Promise.all(tasks.map(async task => {
         if (await onDeleted(task)) { bridge.forgetWatchDelete(uid, task.id); }
@@ -104,6 +104,8 @@ export function onWatchChange(
       // KAN-722: a painted task landing during the list read looks like the user's own
       // change, and would be kept over the server's answer.
       await reading;
+      // A later check is still reading its own: the list is read after that one.
+      if (reading !== painted) { return; }
       const pending = pendingRefresh.get(uid);
       if (!pending || disposed || !active) { return; }
       const loaded = await refresh();

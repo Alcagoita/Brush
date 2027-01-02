@@ -242,6 +242,23 @@ describe('painted and brushed on the watch together (KAN-722)', () => {
     expect(refresh).toHaveBeenCalledTimes(1);
   });
 
+  it('an earlier event does not read the list before a later one has read its painted task', async () => {
+    const finish: Record<string, () => void> = {};
+    readTask.mockReset().mockImplementation(id => new Promise<void>(resolve => { finish[id] = resolve; }));
+    mockTake.mockReset().mockResolvedValueOnce(false).mockResolvedValueOnce(true).mockResolvedValue(false);
+    mockPaints.mockResolvedValueOnce(['a']).mockResolvedValueOnce(['b']);
+    stop = onWatchChange('both', refresh, readTask, onDeleted);
+    await settle();
+    mockEvent.mock.calls[0][1]('both');
+    await settle();
+    finish.a();
+    await settle();
+    expect(refresh).not.toHaveBeenCalled();
+    finish.b();
+    await settle();
+    expect(refresh).toHaveBeenCalledTimes(1);
+  });
+
   it('still reads the list when the painted tasks cannot be asked for', async () => {
     mockPaints.mockRejectedValueOnce(new Error('bridge'));
     stop = onWatchChange('both', refresh, readTask, onDeleted);
