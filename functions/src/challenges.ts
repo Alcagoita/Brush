@@ -10,12 +10,17 @@
  * may read it; `counting` are the ones whose brushes still count, so a finished
  * challenge costs a brush nothing. The result is told by
  * onChallengeNotifications.ts, once the challenge is marked as ended.
+ *
+ * KAN-685: a surprise painting (`painting`) is the third kind, and no race. It
+ * starts with the first yes, everyone's brushes add to one total, and one person
+ * can finish it alone. Its picture and its deletion are in paintings.ts.
  */
 import * as admin from 'firebase-admin';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import { HttpsError } from 'firebase-functions/v2/https';
-import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { noticeRef, prepareChallengeNotice, tellQuietly } from './friendNotices';
+import { planPainting, type Idea } from './paintingIdea';
+import { freeTurn } from './paintingTurns';
 
 type Firestore = admin.firestore.Firestore;
 type Transaction = admin.firestore.Transaction;
@@ -31,17 +36,25 @@ export interface Participant {
   joinedAt?: Timestamp;
 }
 
-export type Result = 'won' | 'tie' | 'none' | 'not_started' | 'cancelled';
+/** The last two are a painting's: all painted, and the picture that could not be made. */
+export type Result = 'won' | 'tie' | 'none' | 'not_started' | 'cancelled' | 'finished' | 'no_picture';
 
 export interface Challenge {
-  type: 'goal' | 'time';
+  type: 'goal' | 'time' | 'painting';
   goalCount?: number;
+  /** A painting: the tasks it takes, all together, and how many it has. Whoever leaves, leaves theirs in it. */
+  total?: number;
+  painted?: number;
+  /** A painting's picture: on its way, there to read, or deleted. */
+  picture?: 'making' | 'ready' | 'gone';
+  /** What it was, once it is finished. Until then only who picked it can read it (paintingIdea.ts). */
+  idea?: Idea;
   /** The last day (YYYY-MM-DD), and the moment it ends where the creator is. */
   until?: string;
   endsAt?: Timestamp;
   /** Brushes count from here. Until it starts, set for a group only: when it will. */
   startsAt?: Timestamp;
-  /** When the hourly job has something to do here: start it, or work out the result. */
+  /** When the hourly job has something to do here: start it, or work out the result. A finished painting goes then. */
   wakeAt?: Timestamp;
   createdBy: string;
   participants: Record<string, Participant>;
@@ -66,6 +79,13 @@ const MORNING_MS = 9 * HOUR;
 const MIN_GOAL = 2;
 const MAX_GOAL = 100;
 const MAX_FRIENDS = 10;
+const MIN_PAINTING = 5;
+const MAX_PAINTING = 15;
+/** A painting nobody brushed for goes after this, and a finished one after the week to save it. */
+export const UNTOUCHED_MS = 60 * DAY;
+export const KEPT_MS = 7 * DAY;
+/** A picture that did not come is asked for again by the next hourly job after this. */
+export const RETRY_MS = 10 * 60 * 1000;
 
 const challengeRef = (db: Firestore, id: string) => db.collection('challenges').doc(id);
 const requestRef = (db: Firestore, uid: string, id: string) => db.doc(`users/${uid}/requests/challenge_${id}`);
@@ -75,7 +95,14 @@ const withStatus = (people: Challenge['participants'], status: Participant['stat
   Object.keys(people).filter(uid => people[uid].status === status);
 
 /** What the app asked for, or a refusal. */
-function goalOrDay(data: Data, now: number): Pick<Challenge, 'type' | 'goalCount' | 'until' | 'endsAt'> {
+function goalOrDay(data: Data, now: number): Pick<Challenge, 'type' | 'goalCount' | 'until' | 'endsAt' | 'total' | 'painted' | 'picture'> {
+  if (data.type === 'painting') {
+    const { total } = data;
+    if (typeof total !== 'number' || !Number.isInteger(total) || total < MIN_PAINTING || total > MAX_PAINTING) {
+      throw new HttpsError('invalid-argument', 'total');
+    }
+    return { type: 'painting', total, painted: 0, picture: 'making' };
+  }
   if (data.type === 'goal') {
     const goalCount = data.goalCount;
     if (typeof goalCount !== 'number' || !Number.isInteger(goalCount) || goalCount < MIN_GOAL || goalCount > MAX_GOAL) {
@@ -96,9 +123,11 @@ function goalOrDay(data: Data, now: number): Pick<Challenge, 'type' | 'goalCount
 const resolveAt = (c: Pick<Challenge, 'endsAt'>) =>
   (c.endsAt ? Timestamp.fromMillis(c.endsAt.toMillis() + MORNING_MS) : undefined);
 
-/** The change that starts it. */
+const fromNow = (ms: number) => Timestamp.fromMillis(Date.now() + ms);
+
+/** The change that starts it. A painting already has its next wake. */
 const started = (c: Challenge, startsAt: Timestamp) =>
-  ({ status: 'active', startsAt, wakeAt: resolveAt(c) ?? FieldValue.delete() });
+  ({ status: 'active', startsAt, ...(c.type === 'painting' ? {} : { wakeAt: resolveAt(c) ?? FieldValue.delete() }) });
 
 /**
  * The ones to invite without two who blocked each other: the blocked one is left
@@ -123,11 +152,12 @@ export async function create(
   const kind = goalOrDay(data, Date.now());
   const asked = [...new Set(uids)];
   if (asked.length === 0 || asked.length > MAX_FRIENDS) { throw new HttpsError('invalid-argument', 'uids'); }
-  const startsAt = asked.length > 1 ? Timestamp.fromMillis(Date.now() + TIME_TO_JOIN_MS) : undefined;
+  const painting = kind.type === 'painting';
+  const startsAt = asked.length > 1 && !painting ? Timestamp.fromMillis(Date.now() + TIME_TO_JOIN_MS) : undefined;
   if (startsAt && kind.endsAt && kind.endsAt.toMillis() <= startsAt.toMillis()) {
     throw new HttpsError('invalid-argument', 'until');
   }
-  const wakeAt = startsAt ?? resolveAt(kind);
+  const wakeAt = painting ? fromNow(RETRY_MS) : startsAt ?? resolveAt(kind);
   return db.runTransaction(async tx => {
     const [held, ...found] = await tx.getAll(
       challengeRef(db, id), ...asked.map(uid => db.doc(`users/${me.uid}/friends/${uid}`)),
@@ -139,6 +169,7 @@ export async function create(
     const stranger = found.find(friend => !friend.exists);
     if (stranger) { throw new HttpsError('failed-precondition', 'not_friends', { notFriend: stranger.id }); }
     const others = await withoutBlocked(tx, db, asked);
+    const keepIdea = painting ? await planPainting(tx, db, me.uid, held.ref, data) : undefined;
     const friends = found.filter(friend => others.includes(friend.id));
 
     const person = (username: string, photoURL: string | null, status: Participant['status']): Participant =>
@@ -156,6 +187,7 @@ export async function create(
       prepareChallengeNotice(db, uid, 'challenge_invite', inviteNoticeId(id), id, challenge, [me.username])));
 
     tx.set(held.ref, { ...challenge, createdAt: FieldValue.serverTimestamp() });
+    keepIdea?.();
     others.forEach(uid => tx.set(requestRef(db, uid, id), {
       type: 'challenge', from: me.uid, username: me.username, photoURL: me.photoURL, challengeId: id,
       challenge: {
@@ -177,18 +209,25 @@ function closeInvite(tx: Transaction, db: Firestore, uid: string, id: string): v
 }
 
 /** Only writes, so a brush can end one in the transaction that counts it. */
-function end(tx: Transaction, db: Firestore, ref: Ref, c: Challenge, result: Result, top: string[] = []): void {
+export function end(tx: Transaction, db: Firestore, ref: Ref, c: Challenge, result: Result, top: string[] = []): void {
   for (const uid of withStatus(c.participants, 'pending')) {
     closeInvite(tx, db, uid, ref.id);
     tellQuietly(tx, db, uid, inviteNoticeId(ref.id));
   }
+  if (c.type === 'painting') { freeTurn(tx, db, c.createdBy, ref.id); }
   const members = withStatus(c.participants, 'accepted');
   tx.update(ref, {
     participants: Object.fromEntries(members.map(uid => [uid, c.participants[uid]])),
     members, counting: [], status: 'ended', result, top,
-    wakeAt: FieldValue.delete(), endedAt: FieldValue.serverTimestamp(),
+    ...(c.type === 'painting' ? endOfPainting(c, result) : { wakeAt: FieldValue.delete() }), endedAt: FieldValue.serverTimestamp(),
   });
 }
+
+/** The last stroke can come before the picture: it is asked for until it is there. Any other end deletes it at once. */
+const endOfPainting = (c: Challenge, result: Result) => ({
+  painted: c.painted,
+  wakeAt: result !== 'finished' ? Timestamp.now() : c.picture === 'ready' ? fromNow(KEPT_MS) : c.wakeAt ?? Timestamp.now(),
+});
 
 const earlier = (planned: Timestamp | undefined, now = Timestamp.now()) =>
   (planned && planned.toMillis() < now.toMillis() ? planned : now);
@@ -199,20 +238,26 @@ const dayIsOver = (c: Challenge) => !!c.endsAt && c.endsAt.toMillis() <= Date.no
 const isRunning = (c: Challenge) => c.status === 'active'
   || (withStatus(c.participants, 'accepted').length > 1 && !!c.startsAt && c.startsAt.toMillis() <= Date.now());
 
-/** It goes on while two are playing, or while someone may still say yes to one that has not started. */
+/**
+ * It goes on while two are playing, or while someone may still say yes to one that
+ * has not started. A painting that has started goes on with one.
+ */
 function takeOut(tx: Transaction, db: Firestore, ref: Ref, c: Challenge, uid: string): void {
   closeInvite(tx, db, uid, ref.id);
   const participants = { ...c.participants };
   delete participants[uid];
   const playing = withStatus(participants, 'accepted');
   const allAnswered = withStatus(participants, 'pending').length === 0;
-  if (isRunning(c) && playing.length < 2) {
+  const enough = c.type === 'painting' && isRunning(c) ? 1 : 2;
+  if (isRunning(c) && playing.length < enough) {
     end(tx, db, ref, { ...c, participants }, 'none');
   } else if (c.status === 'waiting' && allAnswered && playing.length < 2) {
     end(tx, db, ref, { ...c, participants }, 'not_started');
   } else {
+    // Theirs goes on without them, and they may start another.
+    if (c.type === 'painting' && uid === c.createdBy) { freeTurn(tx, db, uid, ref.id); }
     tx.update(ref, {
-      participants, members: Object.keys(participants), counting: playing.length < 2 ? [] : playing,
+      participants, members: Object.keys(participants), counting: playing.length < enough ? [] : playing,
       ...(c.status === 'waiting' && allAnswered ? started(c, earlier(c.startsAt)) : {}),
     });
   }
@@ -247,6 +292,8 @@ export async function answer(db: Firestore, uid: string, id: string, accept: boo
       [`participants.${uid}.status`]: 'accepted',
       [`participants.${uid}.joinedAt`]: now,
       ...(starts ? { ...started(c, earlier(planned, now)), startedBy: uid } : {}),
+      // Someone is in: its 60 days start again.
+      ...(c.type === 'painting' && c.picture === 'ready' ? { wakeAt: fromNow(UNTOUCHED_MS) } : {}),
     });
     return {};
   });
@@ -335,6 +382,20 @@ export function countBrush(
     if (!mine || data.status === 'ended' || at < from || Date.now() < from
       || (data.endsAt && at >= data.endsAt.toMillis())) { continue; }
     const completedCount = mine.completedCount + 1;
+    if (data.type === 'painting') {
+      const painted = (data.painted ?? 0) + 1;
+      const participants = { ...data.participants, [uid]: { ...mine, completedCount } };
+      if (painted >= data.total!) {
+        end(tx, db, ref, { ...data, participants, painted }, 'finished');
+      } else {
+        tx.update(ref, {
+          [`participants.${uid}.completedCount`]: completedCount, painted,
+          // Until the picture is there, the wake is the next try for it.
+          ...(data.picture === 'ready' ? { wakeAt: fromNow(UNTOUCHED_MS) } : {}),
+        });
+      }
+      continue;
+    }
     if (data.type === 'goal' && completedCount >= data.goalCount!) {
       const participants = { ...data.participants, [uid]: { ...mine, completedCount } };
       end(tx, db, ref, { ...data, participants }, 'won', [uid]);
@@ -349,7 +410,8 @@ export async function wakeDue(db: Firestore, now = Date.now()): Promise<void> {
   const due = await db.collection('challenges').where('wakeAt', '<=', Timestamp.fromMillis(now)).get();
   const woken = await Promise.allSettled(due.docs.map(({ ref }) => db.runTransaction(async tx => {
     const c = (await tx.get(ref)).data() as Challenge | undefined;
-    if (!c || c.status === 'ended') { return; }
+    // A painting has its own job (paintings.ts).
+    if (!c || c.status === 'ended' || c.type === 'painting') { return; }
     const playing = withStatus(c.participants, 'accepted');
     const over = resolveAt(c);
     if (over && over.toMillis() <= now) {
@@ -373,5 +435,3 @@ function settle(tx: Transaction, db: Firestore, ref: Ref, c: Challenge, playing:
   const top = most > 0 ? playing.filter(uid => c.participants[uid].completedCount === most) : [];
   end(tx, db, ref, c, top.length === 0 ? 'none' : top.length === 1 ? 'won' : 'tie', top);
 }
-
-export const wakeChallenges = onSchedule('every 60 minutes', () => wakeDue(admin.firestore()));

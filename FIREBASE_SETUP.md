@@ -67,6 +67,11 @@ Each project has its own places Worker, on the same places database:
 The Dev Worker looks places up and nothing else: no imports, no town builds, no paid
 calls, no writes. A change to the database's structure reaches both at once.
 
+Both paint pictures for surprise paintings (KAN-685) with Workers AI, inside the 10,000
+neurons a day the account has for free. `PICTURE_CALLS_A_DAY` in `wrangler.jsonc` is each
+one's daily stop, and the two together stay under it. Pictures made by any other way count
+in the same amount: make those when little else is running.
+
 Its address needs two entries on the Dev Worker, both in the Cloudflare dashboard: the
 custom domain `poi-api-dev.brushaway.app`, which makes the DNS record, and the route
 `poi-api-dev.brushaway.app/*`. PROD's Worker holds the route `*.brushaway.app/*`, and a
@@ -106,6 +111,10 @@ the profile picture bucket, push messages. Before the first deploy to a new proj
 4. **Functions secret**: `firebase functions:secrets:set CLOUDFLARE_POI_API_KEY -P dev`.
 5. The first deploy by hand, `firebase deploy -P dev`: it turns on the Google Cloud APIs,
    which the GitHub deploy may not do.
+6. **Storage rules that read Firestore** (surprise paintings, KAN-685) need a role once per
+   project. The GitHub deploy does not add it and does not complain; without it nobody can
+   open a painting. In Cloud Shell, with the project's own number:
+   `gcloud projects add-iam-policy-binding <project> --member=serviceAccount:service-<number>@gcp-sa-firebasestorage.iam.gserviceaccount.com --role=roles/firebaserules.firestoreServiceAgent`
 
 The Dev database is in Europe (`eur3`) and PROD's in the US (`nam5`). Database functions
 follow their database, so on Dev they run in Europe. Nothing in the code depends on it.

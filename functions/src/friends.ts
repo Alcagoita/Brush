@@ -14,6 +14,7 @@ import { getDownloadURL } from 'firebase-admin/storage';
 import { onDocumentCreated } from 'firebase-functions/v2/firestore';
 import { HttpsError, onCall } from 'firebase-functions/v2/https';
 import * as challenges from './challenges';
+import { holdPlace, myTurn } from './paintingTurns';
 import { noticeRef, prepareNotice, preparePharmacySent } from './friendNotices';
 import { arrivedNoticeId, planUnlink, shareRef, taskRef, taskRequestRef, type Share } from './friendTasks';
 import { enforceUserRateLimit } from './rateLimit';
@@ -54,6 +55,8 @@ const LIMITS = {
   answerChallenge: { max: 60, windowMs: 60_000 },
   leaveChallenge:  { max: 60, windowMs: 60_000 },
   cancelChallenge: { max: 60, windowMs: 60_000 },
+  paintingTurn:    { max: 60, windowMs: 60_000 },
+  holdPainting:    { max: 60, windowMs: 60_000 },
   block:        { max: 60, windowMs: 60_000 },
   unblock:      { max: 60, windowMs: 60_000 },
 };
@@ -417,6 +420,11 @@ export const answerChallenge = (db: Firestore, uid: string, data: Data) =>
 export const leaveChallenge = (db: Firestore, uid: string, data: Data) => challenges.leave(db, uid, idOf(data.id));
 export const cancelChallenge = (db: Firestore, uid: string, data: Data) => challenges.cancel(db, uid, idOf(data.id));
 
+/** KAN-685: may they start a painting, and write its idea? Never a number. */
+export const paintingTurn = (db: Firestore, uid: string) => myTurn(db, uid);
+/** "Or write your own" was opened. The same answer, with the place kept for them. */
+export const holdPainting = (db: Firestore, uid: string) => holdPlace(db, uid);
+
 // ─── Picture and username, as friends see them ────────────────────────────────
 
 /**
@@ -496,7 +504,7 @@ export const onUsernameClaimed = onDocumentCreated(
 
 const ACTIONS = {
   search, profile, invite, answerInvite, remove, block, unblock, report, sendTask, answerTask, setPicture,
-  challenge, answerChallenge, leaveChallenge, cancelChallenge,
+  challenge, answerChallenge, leaveChallenge, cancelChallenge, paintingTurn, holdPainting,
 };
 
 export const friends = onCall(

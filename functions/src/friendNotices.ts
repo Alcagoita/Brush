@@ -66,14 +66,18 @@ export type ChallengeNoticeKind =
   | 'challenge_tie'
   | 'challenge_no_winner'
   | 'challenge_not_started'
-  | 'challenge_cancelled';
+  | 'challenge_cancelled'
+  | PaintingNoticeKind;
+
+/** A surprise painting (KAN-685) says all of its own, and only these. */
+type PaintingNoticeKind = 'challenge_finished' | 'challenge_no_picture';
 
 /** The number to reach, or the last day. */
-type Kind = { goalCount?: number; until?: string };
+type Kind = { type: string; goalCount?: number; until?: string };
 /** `who` is one or more @usernames; `n` the number, or none when it ends on a `day`. */
 type ChallengeWords = (who: string, n: number | undefined, day: string) => { title: string; body: string };
 
-export const CHALLENGE_WORDS: Record<Lang, Record<ChallengeNoticeKind, ChallengeWords>> = {
+export const CHALLENGE_WORDS: Record<Lang, Record<Exclude<ChallengeNoticeKind, PaintingNoticeKind>, ChallengeWords>> = {
   en: {
     challenge_invite:      (who, n, day) => ({
       title: `${who} has a challenge for you`,
@@ -109,6 +113,26 @@ export const CHALLENGE_WORDS: Record<Lang, Record<ChallengeNoticeKind, Challenge
     challenge_no_winner:   () => ({ title: 'O desafio terminou', body: 'Desta vez, ninguém ganha.' }),
     challenge_not_started: () => ({ title: 'O teu desafio não começou', body: 'São precisas pelo menos duas pessoas.' }),
     challenge_cancelled:   who => ({ title: `${who} cancelou o desafio`, body: 'O que já trataste continua tratado.' }),
+  },
+};
+
+/** Never what it is, how many are left, or a push to brush more: it is no race (KAN-685). */
+export const PAINTING_WORDS: Record<Lang, Partial<Record<ChallengeNoticeKind, (who: string) => { title: string; body: string }>>> = {
+  en: {
+    challenge_invite:      who => ({ title: `${who} has a surprise painting for you`, body: 'Each task any of you brushes shows a bit more. Can you guess what it is?' }),
+    challenge_joined:      who => ({ title: `${who} is in`, body: 'Your painting has started.' }),
+    challenge_finished:    () => ({ title: 'Your painting is finished', body: 'Come and see the whole picture. I’ll keep it for 7 days.' }),
+    challenge_cancelled:   who => ({ title: `${who} cancelled the painting`, body: 'What you brushed stays brushed.' }),
+    challenge_not_started: () => ({ title: 'Your painting didn’t start', body: 'It needs at least two people.' }),
+    challenge_no_picture:  () => ({ title: 'I couldn’t make the picture', body: 'So the painting ends here. What you brushed stays brushed.' }),
+  },
+  'pt-PT': {
+    challenge_invite:      who => ({ title: `${who} tem uma pintura surpresa para ti`, body: 'Cada pincelada mostra mais um bocado. Consegues adivinhar o que é?' }),
+    challenge_joined:      who => ({ title: `${who} alinha`, body: 'A vossa pintura já começou.' }),
+    challenge_finished:    () => ({ title: 'A vossa pintura está pronta', body: 'Vem ver a imagem completa. Fica disponível durante 7 dias.' }),
+    challenge_cancelled:   who => ({ title: `${who} cancelou a pintura`, body: 'O que já trataste continua tratado.' }),
+    challenge_not_started: () => ({ title: 'A tua pintura ainda não começou', body: 'São precisas pelo menos duas pessoas.' }),
+    challenge_no_picture:  () => ({ title: 'Não consegui fazer a imagem', body: 'Por isso a pintura acaba aqui. O que já trataste continua tratado.' }),
   },
 };
 
@@ -211,7 +235,7 @@ export function prepareChallengeNotice(
   kind: ChallengeNoticeKind,
   id: string,
   challengeId: string,
-  { goalCount, until }: Kind,
+  { type, goalCount, until }: Kind,
   names: string[],
 ): Promise<(tx: admin.firestore.Transaction) => void> {
   const say = (lang: Lang) => {
@@ -222,7 +246,8 @@ export function prepareChallengeNotice(
     const day = until
       ? new Date(`${until}T12:00:00Z`).toLocaleDateString(locale, { day: 'numeric', month: 'long', timeZone: 'UTC' })
       : '';
-    return CHALLENGE_WORDS[lang][kind](who, goalCount, day);
+    const painting = type === 'painting' ? PAINTING_WORDS[lang][kind]?.(who) : undefined;
+    return painting ?? CHALLENGE_WORDS[lang][kind as keyof typeof CHALLENGE_WORDS.en]?.(who, goalCount, day) ?? { title: '', body: '' };
   };
   return prepare(db, to, id, say, {
     type: kind, challengeId, screen: kind === 'challenge_invite' ? 'SharedTaskInbox' : 'ChallengeDetail',

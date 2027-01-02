@@ -29,8 +29,17 @@
     // Turn it on only on the owner's word.
     "AREA_IMPORT": "off",
     // KAN-679: address and destination search. Empty it to switch search off.
-    "SEARCH_PROVIDER": "locationiq"
+    "SEARCH_PROVIDER": "locationiq",
+    // KAN-685: painted pictures. 104.2 neurons each, 10,000 free a day for the
+    // whole account, and Cloudflare charges past that. These calls and Dev's
+    // together must stay under it (painting.test.ts checks).
+    "PICTURE_CALLS_A_DAY": "80",
+    "PICTURES_A_DAY": "60"
   },
+  // KAN-685. Workers AI makes the picture and Images makes it smaller (5,000 a
+  // month free; past that it refuses, it does not charge).
+  "ai": { "binding": "AI" },
+  "images": { "binding": "IMAGES" },
   // Per-uid rate limits, carrying over the exact budgets the retired Firebase
   // proxy enforced in Firestore: 30/min on the read paths, 5/min on coverage
   // demand (which can trigger a server-side Nominatim reverse-geocode).
@@ -125,6 +134,10 @@
       {
         "name": "PLACE_SEARCH",
         "class_name": "PlaceSearch"
+      },
+      {
+        "name": "PAINTING_BUDGET",
+        "class_name": "PaintingBudget"
       }
     ]
   },
@@ -148,6 +161,10 @@
     {
       "tag": "v5",
       "new_sqlite_classes": ["PlaceSearch"]
+    },
+    {
+      "tag": "v6",
+      "new_sqlite_classes": ["PaintingBudget"]
     }
   ],
   // KAN-681. The Dev Worker: `npm run deploy:dev`. Same code and the same places
@@ -161,12 +178,22 @@
       // Durable Objects only town builds and Google places need.
       "triggers": { "crons": [] },
       "durable_objects": {
-        "bindings": [{ "name": "PLACE_SEARCH", "class_name": "PlaceSearch" }]
+        "bindings": [
+          { "name": "PLACE_SEARCH", "class_name": "PlaceSearch" },
+          { "name": "PAINTING_BUDGET", "class_name": "PaintingBudget" }
+        ]
       },
-      "migrations": [{ "tag": "dev-search-v1", "new_sqlite_classes": ["PlaceSearch"] }],
+      "migrations": [
+        { "tag": "dev-search-v1", "new_sqlite_classes": ["PlaceSearch"] },
+        { "tag": "dev-painting-v1", "new_sqlite_classes": ["PaintingBudget"] }
+      ],
+      "ai": { "binding": "AI" },
+      "images": { "binding": "IMAGES" },
       "vars": {
         "FIREBASE_PROJECT_ID": "brush-away-dev",
         "SEARCH_PROVIDER": "locationiq",
+        "PICTURE_CALLS_A_DAY": "14",
+        "PICTURES_A_DAY": "10",
         // The guard on the shared database. Never remove it, never set it on PROD.
         "LOOKUP_ONLY": "on"
       },

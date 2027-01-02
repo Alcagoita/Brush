@@ -1,5 +1,6 @@
 import { parseSearch, PlaceSearch, readSearchBody } from './placeSearch';
 import { reportFailure, routeName } from './failureAlert';
+import { PaintingBudget, paintPicture, readWords, type PaintingEnv } from './painting';
 import { areaCellPrefixes, encodeGeohash, geohashPrefixBounds, haversineMeters, neighborPrefixes, precisionForRadius, requiredGridCells, MAX_AREA_CELLS, MAX_GRID_CELLS_PER_AXIS, MAX_RADIUS_METERS } from './geohash';
 import { DurableObject } from 'cloudflare:workers';
 import { ContainerProxy, getContainer } from '@cloudflare/containers';
@@ -64,7 +65,7 @@ import storeSubtypeDictionary from '../../src/constants/storeSubtypeDictionary.j
 // Re-exported (not just imported) — the Workers runtime resolves the
 // `durable_objects` binding's `class_name` against this module's exports,
 // per wrangler.jsonc. See extractionContainer.ts for what it actually runs.
-export { PlaceSearch, ContainerProxy, ExtractionContainer, PhoneGuard, TownPlaces };
+export { PlaceSearch, ContainerProxy, ExtractionContainer, PaintingBudget, PhoneGuard, TownPlaces };
 
 export interface Env {
   PLACE_SEARCH?: DurableObjectNamespace<PlaceSearch>;
@@ -140,6 +141,12 @@ export interface Env {
   /** KAN-600: the trip area's pages, counted apart from the searches. */
   POI_AREA_RATE_LIMITER?: RateLimit;
   COVERAGE_REQUEST_RATE_LIMITER?: RateLimit;
+  /** KAN-685: the surprise painting's picture, its daily count and its size. */
+  AI?: PaintingEnv['AI'];
+  IMAGES?: PaintingEnv['IMAGES'];
+  PAINTING_BUDGET?: DurableObjectNamespace<PaintingBudget>;
+  PICTURE_CALLS_A_DAY?: string;
+  PICTURES_A_DAY?: string;
 }
 
 /** Shape of a Workers `ratelimits` binding (no ambient type ships with workers-types yet). */
@@ -697,8 +704,9 @@ const LOOKUP_ONLY_HEADER = 'X-Brush-Lookup-Only';
 /**
  * KAN-681 — the only routes the Dev Worker answers. A new route outside these
  * is refused there until it is added, so an import can never slip through.
+ * `/painting` touches no place and has its own small daily count (KAN-685).
  */
-const LOOKUP_ROUTES = /^\/(?:search|poi\/[^/]+|venues(?:\/[^/]+\/units)?|malls\/known|coverage(?:\/request)?|export\/[^/]+)$/;
+const LOOKUP_ROUTES = /^\/(?:search|poi\/[^/]+|venues(?:\/[^/]+\/units)?|malls\/known|coverage(?:\/request)?|export\/[^/]+|painting)$/;
 
 /**
  * Two accepted credentials, in priority order:
@@ -4343,6 +4351,13 @@ const worker = {
     const minimum = (minimumVersions.places as Record<string, string | undefined>)[route];
     if (caller.uid && isTooOld(request.headers.get(APP_VERSION_HEADER), minimum)) {
       return json({ error: 'update needed' }, 426);
+    }
+
+    // KAN-685: only our functions ask, with the key. The test project's belong on the Dev Worker.
+    if (url.pathname === '/painting' && request.method === 'POST') {
+      if (caller.uid || (caller.test && env.LOOKUP_ONLY !== 'on')) return json({ error: 'forbidden' }, 403);
+      const words = readWords(await request.json().catch(() => null));
+      return words ? paintPicture(env, words) : json({ error: 'words are required' }, 400);
     }
 
     if (url.pathname === '/search' && request.method === 'POST') {

@@ -1237,12 +1237,18 @@ export interface ChallengeParticipant {
   joinedAt?:      FirebaseFirestoreTypes.Timestamp;
 }
 
-/** First to `goalCount` tasks, or the most by the end of `until` (YYYY-MM-DD). */
+/**
+ * First to `goalCount` tasks, or the most by the end of `until` (YYYY-MM-DD). A
+ * surprise painting (KAN-685) is no race: this app doesn't show it until KAN-687.
+ */
 export interface ChallengeKind {
-  type:       'goal' | 'time';
+  type:       'goal' | 'time' | 'painting';
   goalCount?: number;
   until?:     string;
 }
+
+/** Someone's own words, or the id of a ready picture (KAN-686). */
+export type PaintingIdea = { words: string } | { ready: string };
 
 /** /challenges/{challengeId}: written only by the server (functions/src/challenges.ts). */
 export interface Challenge extends ChallengeKind {
@@ -1255,11 +1261,20 @@ export interface Challenge extends ChallengeKind {
   participants: Record<string, ChallengeParticipant>;
   members:      string[];
   status:       'waiting' | 'active' | 'ended';
-  result?:      'won' | 'tie' | 'none' | 'not_started' | 'cancelled';
+  result?:      'won' | 'tie' | 'none' | 'not_started' | 'cancelled' | 'finished' | 'no_picture';
   /** Who won, or everyone tied. */
   top?:         string[];
   createdAt:    FirebaseFirestoreTypes.Timestamp;
   endedAt?:     FirebaseFirestoreTypes.Timestamp;
+  /** A painting: the tasks it takes, all together, and how many it has. */
+  total?:       number;
+  painted?:     number;
+  /** On its way, at `paintings/{id}.jpg` in Storage, or deleted. */
+  picture?:     'making' | 'ready' | 'gone';
+  /** What it was, once finished. Before that, its creator reads /challenges/{id}/secret/idea. */
+  idea?:        PaintingIdea;
+  /** For a finished painting, when its picture goes. */
+  wakeAt?:      FirebaseFirestoreTypes.Timestamp;
 }
 
 // ─── Friends (KAN-650) ────────────────────────────────────────────────────────

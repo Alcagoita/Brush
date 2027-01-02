@@ -109,7 +109,8 @@ const { Timestamp } = jest.requireMock('@react-native-firebase/firestore');
 const host = process.env.FIRESTORE_EMULATOR_HOST;
 if (!host && process.env.REQUIRE_FIRESTORE_EMULATOR) { throw new Error('No Firestore emulator to test the rules on'); }
 
-const PROJECT = process.env.GCLOUD_PROJECT ?? 'demo-brush';
+// Its own: it empties it between cases, and the storage rules read the shared one.
+const PROJECT = 'demo-task-saves';
 const ROOT = `projects/${PROJECT}/databases/(default)/documents`;
 const UID = 'u1';
 const OWNER = 'owner';

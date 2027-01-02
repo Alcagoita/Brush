@@ -1,6 +1,6 @@
 rules_version = '2';
 
-// KAN-650: profile pictures, and nothing else.
+// KAN-650: profile pictures. KAN-685: surprise paintings. Nothing else.
 service firebase.storage {
   match /b/{bucket}/o {
     match /profilePictures/{userId}/{file} {
@@ -10,6 +10,14 @@ service firebase.storage {
         && file.matches('^[A-Za-z0-9_-]{1,64}[.]jpg$')
         && request.resource.contentType == 'image/jpeg'
         && request.resource.size <= 200 * 1024;
+    }
+    // Written and deleted by the server. Read by who said yes to the painting, from
+    // the challenge of the same id. Needs a role, once per project: FIREBASE_SETUP.md.
+    match /paintings/{file} {
+      allow get: if request.auth != null
+        && file.matches('^[A-Za-z0-9_-]+[.]jpg$')
+        && firestore.get(/databases/(default)/documents/challenges/$(file.split('[.]')[0]))
+          .data.participants[request.auth.uid].status == 'accepted';
     }
   }
 }

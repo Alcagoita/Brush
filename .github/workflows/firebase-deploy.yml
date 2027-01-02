@@ -20,6 +20,7 @@ on:
       # The dictionaries the functions compile in.
       - 'src/constants/*.json'
       - 'src/utils/appVersion.ts'
+      - 'src/utils/paintingWords.ts'
       - '.github/workflows/firebase-deploy.yml'
   workflow_dispatch:
 
