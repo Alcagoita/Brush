@@ -129,9 +129,9 @@ export const PAINTING_WORDS: Record<Lang, Partial<Record<ChallengeNoticeKind, (w
   'pt-PT': {
     challenge_invite:      who => ({ title: `${who} tem uma pintura surpresa para ti`, body: 'Cada pincelada mostra mais um bocado. Consegues adivinhar o que é?' }),
     challenge_joined:      who => ({ title: `${who} alinha`, body: 'A vossa pintura já começou.' }),
-    challenge_finished:    () => ({ title: 'A vossa pintura está pronta', body: 'Vem ver a imagem inteira. Fico com ela 7 dias.' }),
+    challenge_finished:    () => ({ title: 'A vossa pintura está pronta', body: 'Vem ver a imagem completa. Fica disponível durante 7 dias.' }),
     challenge_cancelled:   who => ({ title: `${who} cancelou a pintura`, body: 'O que já trataste continua tratado.' }),
-    challenge_not_started: () => ({ title: 'A tua pintura não começou', body: 'São precisas pelo menos duas pessoas.' }),
+    challenge_not_started: () => ({ title: 'A tua pintura ainda não começou', body: 'São precisas pelo menos duas pessoas.' }),
     challenge_no_picture:  () => ({ title: 'Não consegui fazer a imagem', body: 'Por isso a pintura acaba aqui. O que já trataste continua tratado.' }),
   },
 };
