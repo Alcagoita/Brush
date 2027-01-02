@@ -63,6 +63,7 @@ import { tripAreaOnPhone } from '../../services/habitatCache';
 import { useOutingDay } from '../../hooks/useOutingDay';
 import { useTripOffer } from '../../hooks/useTripOffer';
 import { useClusterRow } from '../../hooks/useClusterRow';
+import { useLookingLine } from '../../hooks/useLookingLine';
 import { useNotificationRow } from '../../hooks/useNotificationRow';
 import { useHomeQuestion } from '../../hooks/useHomeQuestion';
 import { useLocationRow } from '../../hooks/useLocationRow';
@@ -154,7 +155,9 @@ export default function TodayScreen() {
     inboxCount,
     requests,
     handleToggle,
-    nearbyReady,
+    looking,
+    noAnswer,
+    unansweredIds,
     refreshProximity,
     errandBundle,
     errandBundleLeisure,
@@ -336,27 +339,39 @@ export default function TodayScreen() {
   // Read from this render's scan, the same rule the cards render from, never
   // from their last effect report.
   const nearbyShowsSomething = mallCard ? mallCard.rows.length > 0 : nearbyCardHasContent(sortedTasks, poiPlaces);
+  // KAN-720 — only about tasks with an answer: one just added is not "far" yet.
+  const answeredTasks = useMemo(() => tasks.filter(task => !unansweredIds.has(task.id)), [tasks, unansweredIds]);
+  const nearbySilent = !nearbyShowsSomething && !errandBundle;
   const cluster = useClusterRow({
     coords,
-    nearbyReady,
     lantern: lanternState.kind,
     areaNotice: areaNotice != null || searchNeedsUpdate,
-    tasks,
-    nearbySilent: !nearbyShowsSomething && !errandBundle,
+    tasks: answeredTasks,
+    nearbySilent,
     favourites: placesKnown.favourites,
+  });
+  // Not in a centre, where "close by" is not how I look, nor before I know where the user is.
+  const { line: lookingLine, tryAgain } = useLookingLine({
+    waiting: nearbySilent && permissionGranted && !mallCard && unansweredIds.size > 0
+      && (lanternState.kind === 'home' || lanternState.kind === 'outside' || lanternState.kind === 'trip'),
+    looking,
+    noAnswer,
+    search: refreshProximity,
   });
 
   // ── The one line under the word, and the light's press (KAN-508, KAN-509) ──
   const lanternNotice = resolveLanternNotice({
     updateNeeded: searchNeedsUpdate && permissionGranted,
     areaNotice,
+    lookingLine,
     // Not while the user has asked me to look closely: I am not looking less.
     // Nor with location off: I am not looking at all.
     batterySaver: batterySaver && !highAccuracyOpen && permissionGranted,
     nothingInCentre: mallCard?.nothingToSolve ?? false,
     firstDaysHint: lanternHint.show && lanternResolved,
     favouriteNear: lanternCalls.favourite != null,
-    nothingNear: cluster.sentence,
+    // The whole list, so not while one task is unanswered.
+    nothingNear: cluster.sentence && unansweredIds.size === 0,
     // KAN-616 — what matches close by is closed: say that, not "nothing".
     closedNear: cluster.closedNear.size > 0,
   });
@@ -396,7 +411,7 @@ export default function TodayScreen() {
   // (that line also names Google Maps, so it must stay).
   const { ask: homeUnanswered, decline: declineHome } = useHomeQuestion(uid);
   const canAskHome = homeUnanswered && lanternShown.kind === 'outside' && !areaNotice && !lanternCallOn
-    && lanternNotice !== 'updateNeeded';
+    && lanternNotice !== 'updateNeeded' && !lookingLine;
   const askHome = useCallback(() => {
     if (getCurrentDialog()) { return; }
     showDialog({
@@ -559,11 +574,9 @@ export default function TodayScreen() {
   // that are all already nearby don't need a trip — that's what the Nearby
   // card is for.
   //
-  // Gated on `nearbyReady`: before the Nearby list has actually been
-  // computed, poiPlaces is just its {} default, which would make every POI
-  // task read as "not nearby" — showing the button, then yanking it away
-  // moments later once the real scan lands is worse than not showing it at
-  // all, so it waits.
+  // Needs a task that an answer says is not nearby (KAN-720): before one,
+  // poiPlaces is just its {} default, and the button would show and then be
+  // yanked away moments later.
   //
   // Also needs a position to start the trip from (KAN-563): without one the
   // tap has nowhere to route from, and a row that does nothing when tapped
@@ -573,12 +586,12 @@ export default function TodayScreen() {
   // would be the same offer twice, so it steps aside. Covering more tasks, it
   // is a different offer and stays.
   const oneTripVisible = useMemo(() => {
-    if (!nearbyReady || !coords) { return false; }
+    if (!coords) { return false; }
     const eligible = sortedTasks.filter(t => !t.done && t.kind !== 'birthday' && t.poi);
     if (eligible.length < 2) { return false; }
     if (clusterRowCoversFooter(clusterRow, eligible)) { return false; }
-    return eligible.some(t => !taskHasNearbyPlace(t, poiPlaces));
-  }, [nearbyReady, coords, sortedTasks, poiPlaces, clusterRow]);
+    return eligible.some(t => !unansweredIds.has(t.id) && !taskHasNearbyPlace(t, poiPlaces));
+  }, [unansweredIds, coords, sortedTasks, poiPlaces, clusterRow]);
 
   // Stable row-press handler — an inline arrow here would change identity every
   // render and defeat React.memo on TaskRow.
@@ -645,12 +658,11 @@ export default function TodayScreen() {
           nearbyPoiType={item.poi && item.poi === nearbyPoiType ? nearbyPoiType : null}
           // KAN-279 — quiet nav-arrow indicator: this task's POI isn't in
           // the Nearby list at all (same hero+grey set NearbyCard renders
-          // from poiPlaces), so "Take me there" is available for it. Gated
-          // on nearbyReady — see oneTripVisible's comment above, same
-          // "don't show it just to yank it away" reasoning.
+          // from poiPlaces), so "Take me there" is available for it. Only once
+          // a search has answered for this task (KAN-720).
           // KAN-664: a brushed task is not searched for any more, so it has no
           // places. That is not the same as being far. Nor is location being off.
-          isFar={permissionGranted && nearbyReady && !searchNeedsUpdate && !item.done && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
+          isFar={permissionGranted && !unansweredIds.has(item.id) && !searchNeedsUpdate && !item.done && !!item.poi && !taskHasNearbyPlace(item, poiPlaces)}
           closedNearby={closedNearIds.has(item.id)}
           onCard={onCardIds.has(item.id)}
           seen={seenRowLine(item)}
@@ -662,7 +674,7 @@ export default function TodayScreen() {
       </View>
       )
     ),
-    [permissionGranted, nearbyReady, searchNeedsUpdate, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text, trips, closedNearIds, onCardIds],
+    [permissionGranted, unansweredIds, searchNeedsUpdate, nearbyPoiType, poiPlaces, handleToggle, handleTaskPress, customCategories, palette.text, trips, closedNearIds, onCardIds],
   );
 
   // The day's group shows with the list, not over its loading skeleton.
@@ -1000,6 +1012,7 @@ export default function TodayScreen() {
             notice={lanternNotice}
             callName={lanternCall?.name ?? null}
             onCallPress={openFavouriteSheet}
+            onTryAgain={tryAgain}
             onPress={onLanternPress}
             onAskHome={canAskHome ? askHome : undefined}
             onTurnOnLocation={(lanternNotice !== 'updateNeeded' && askLocation) || undefined}

@@ -299,6 +299,22 @@ describe('Lantern — the area notice (KAN-349)', () => {
     expect(within(screen.getByTestId('lantern-collapsed')).queryByText(COPY.lantern.nothingNear)).toBeNull();
   });
 
+  it('says it is still checking, with nothing to tap (KAN-720)', () => {
+    render(<Lantern state={HOME} notice="looking" onTryAgain={jest.fn()} reduceMotionOverride />);
+    expect(screen.getByText(COPY.lantern.looking).props.accessibilityLiveRegion).toBe('polite');
+    expect(screen.queryByTestId('lantern-try-again')).toBeNull();
+  });
+
+  it('says it could not check, and tries again on a tap, apart from the light (KAN-720)', () => {
+    const onPress = jest.fn();
+    const onTryAgain = jest.fn();
+    render(<Lantern state={HOME} notice="noAnswer" onPress={onPress} onTryAgain={onTryAgain} reduceMotionOverride />);
+    expect(screen.getByText(COPY.lantern.noAnswer)).toBeTruthy();
+    fireEvent.press(screen.getByText(COPY.lantern.tryAgain));
+    expect(onTryAgain).toHaveBeenCalledTimes(1);
+    expect(onPress).not.toHaveBeenCalled();
+  });
+
   it('says what is close by is probably closed, with no dot (KAN-616)', () => {
     render(<Lantern state={HOME} notice="closedNear" reduceMotionOverride />);
     expect(screen.getByText(COPY.lantern.closedNear)).toBeTruthy();

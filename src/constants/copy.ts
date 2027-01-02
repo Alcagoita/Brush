@@ -851,6 +851,11 @@ const en = {
     nothingInCentre: 'Nothing on your list in here.',
     /** KAN-504 — outside a centre, nothing on the list within Nearby's reach. */
     nothingNear: 'Nothing on your list close by.',
+    /** KAN-720 — places are being searched and Nearby is empty. "Looking around…" is about finding the user; this is about the list. */
+    looking: "Checking what's close by for your list…",
+    /** KAN-720 — the search got no answer. No cause, and no promise to try again by itself. */
+    noAnswer: "I couldn't check what's close by.",
+    tryAgain: 'Try again',
     /** KAN-616 — Nearby is silent because what matches close by is closed. */
     closedNear: "What's close by is probably closed now.",
     /** KAN-508 — the first-days hint: what tapping the light opens. */
@@ -2671,6 +2676,9 @@ const ptPT: typeof en = {
     savingBattery: 'A poupar bateria, por isso procuro menos vezes.',
     nothingInCentre: 'Nada da tua lista aqui dentro.',
     nothingNear: 'Nada da tua lista aqui perto.',
+    looking: 'A ver o que há aqui perto para a tua lista…',
+    noAnswer: 'Não consegui ver o que há aqui perto.',
+    tryAgain: 'Tentar outra vez',
     closedNear: 'O que há aqui perto deve estar fechado agora.',
     firstDaysHint: 'Toca na luz para veres os sítios que conheço.',
     favouriteNear: (name: string) => `${name} fica aqui perto. Um dos teus favoritos.`,

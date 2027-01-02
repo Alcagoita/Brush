@@ -183,6 +183,13 @@ describe('resolveLanternNotice — one line, first wins (KAN-519)', () => {
     })).toBe('updateNeeded');
   });
 
+  it.each(['looking', 'noAnswer'] as const)('"%s" comes before saving battery and the hint, after a favourite, an update and the coverage line (KAN-720)', lookingLine => {
+    expect(resolveLanternNotice({ ...quiet, lookingLine, batterySaver: true, firstDaysHint: true, nothingNear: true })).toBe(lookingLine);
+    expect(resolveLanternNotice({ ...quiet, lookingLine, favouriteNear: true })).toBe('favouriteNear');
+    expect(resolveLanternNotice({ ...quiet, lookingLine, updateNeeded: true })).toBe('updateNeeded');
+    expect(resolveLanternNotice({ ...quiet, lookingLine, areaNotice: 'nearestOnly' })).toBe('nearestOnly');
+  });
+
   it('says nothing on the list is close by (KAN-504)', () => {
     expect(resolveLanternNotice({ ...quiet, nothingNear: true })).toBe('nothingNear');
   });

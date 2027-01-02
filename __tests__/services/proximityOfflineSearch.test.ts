@@ -102,7 +102,7 @@ it('uses the newly downloaded places even inside the previous snapshot radius', 
   const pharmacy = { name: 'Local', placeId: 'hp_1', lat: 38.7001, lng: -9.1, distanceMeters: 11 };
   (queryHabitatCache as jest.Mock).mockReturnValue({ pharmacy: [pharmacy] });
   await runProximitySearchOrReuseSnapshot('u', tasks, update);
-  expect(update).toHaveBeenLastCalledWith('pharmacy', expect.objectContaining({ placeId: 'hp_1' }), expect.anything());
+  expect(update).toHaveBeenLastCalledWith('pharmacy', expect.objectContaining({ placeId: 'hp_1' }), expect.anything(), false);
   expect(markAllPoiAlertsSeen).toHaveBeenCalledWith('u', ['t'], '2026-06-27');
   expect(mockSearchNearbyPlaces).not.toHaveBeenCalled();
   expect(clearProximitySnapshot).toHaveBeenCalledWith('u');
@@ -116,7 +116,7 @@ it('uses saved places when the connection drops during a live search', async () 
   await runProximitySearch('u', [makeTask('t', 'pharmacy')], update);
   expect(mockSearchNearbyPlaces).toHaveBeenCalledTimes(1);
   expect(queryHabitatCache).toHaveBeenCalled();
-  expect(update).toHaveBeenCalledWith(null, null, {});
+  expect(update).toHaveBeenCalledWith(null, null, {}, false);
 });
 
 it('owes one check only to the account that searched offline and forgets it on reset', async () => {
@@ -145,4 +145,42 @@ it.each([true, false])('an intervening online search clears the check (success: 
   }
   await search();
   expect(takeReconnectCheck('u')).toBe(false);
+});
+
+describe('how a search ended (KAN-720)', () => {
+  const tasks = [makeTask('t', 'pharmacy')];
+  const online = (isConnected: boolean) => (NetInfo.fetch as jest.Mock).mockResolvedValue({ isConnected, isInternetReachable: isConnected });
+  beforeEach(() => {
+    resetProximityState();
+    (loadProximitySnapshot as jest.Mock).mockReturnValue(null);
+    (queryHabitatCache as jest.Mock).mockReturnValue({});
+    mockGetCurrentPositionAsync.mockResolvedValue(makePosition(38.7, -9.1));
+  });
+
+  it('an empty answer is an answer', async () => {
+    online(true);
+    mockSearchNearbyPlaces.mockResolvedValue({ results: {}, source: 'cloudflare' });
+    await expect(runProximitySearch('u', tasks, jest.fn())).resolves.toEqual({ kind: 'answered' });
+  });
+
+  it('a failed search online says so', async () => {
+    online(true);
+    mockSearchNearbyPlaces.mockRejectedValue(new Error('down'));
+    const update = jest.fn();
+    await expect(runProximitySearch('u', tasks, update)).resolves.toEqual({ kind: 'noAnswer', at: { lat: 38.7, lng: -9.1 } });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('offline, what the phone holds is not a full answer', async () => {
+    online(false);
+    await expect(runProximitySearchOrReuseSnapshot('u', tasks, jest.fn())).resolves.toEqual({ kind: 'noAnswer', at: { lat: 38.7, lng: -9.1 } });
+  });
+
+  it('a search refused because one is running says it was not done', async () => {
+    online(true);
+    mockSearchNearbyPlaces.mockResolvedValue({ results: {}, source: 'cloudflare' });
+    const first = runProximitySearch('u', tasks, jest.fn());
+    await expect(runProximitySearch('u', tasks, jest.fn())).resolves.toEqual({ kind: 'busy' });
+    await first;
+  });
 });

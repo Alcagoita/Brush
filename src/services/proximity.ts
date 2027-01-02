@@ -152,7 +152,20 @@ export type ProximityCallback = (
   nearbyPoiType: string | null,
   nearbyPlace:   NearbyPlace | null,
   allPlaces:     PlacesMap,
+  /** False when the places come from the phone alone and may be missing some (KAN-720). Left out, it is an answer. */
+  answered?: boolean,
 ) => void;
+
+/**
+ * How a search ended (KAN-720).
+ *   answered — onUpdate had the answer, which may be that there is nothing.
+ *   noAnswer — nothing could be asked. Never to be shown as "nothing close by".
+ *   busy     — another search was running, so this one was not done.
+ */
+export type SearchOutcome =
+  | { kind: 'answered' | 'busy' }
+  | { kind: 'noAnswer'; at: { lat: number; lng: number } };
+
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -781,8 +794,8 @@ async function runProximitySearch(
   presetCoords?: Coordinates,
   /** The user tapped refresh: always a live look, saver or not (KAN-516). */
   userRequested = false,
-): Promise<void> {
-  if (_isSearching) { return; }
+): Promise<SearchOutcome> {
+  if (_isSearching) { return { kind: 'busy' }; }
   _isSearching = true;
   _searchEnded = new Promise(resolve => { _endSearch = resolve; });
 
@@ -824,7 +837,7 @@ async function runProximitySearch(
       onUpdate(null, null, {});
       publishLeisurePlaces(coords);
       _lastSearchCoords = { lat: coords.lat, lng: coords.lng };
-      return;
+      return { kind: 'answered' };
     }
 
     // The local and live paths feed the same distance and task filters.
@@ -876,7 +889,7 @@ async function runProximitySearch(
         if (!tooOld && !(await isOffline())) {
           offlineSearchUid = null;
           publishPlaceContext(uid, coords.lat, coords.lng, tasks);
-          return;
+          return { kind: 'noAnswer', at: { lat: coords.lat, lng: coords.lng } };
         }
 
         results = queryHabitatCache(coords.lat, coords.lng, uniquePoiTypes, NEARBY_RADIUS);
@@ -1001,6 +1014,7 @@ async function runProximitySearch(
     }
 
     processProximityTick(uid, tasks, undonePoiTasks, uniquePoiTypes, poiTypesKey, coords, results, answeredFromCache, onUpdate, tickFirstPlaces, offlineOutsideDownload);
+    return offlineOutsideDownload ? { kind: 'noAnswer', at: { lat: coords.lat, lng: coords.lng } } : { kind: 'answered' };
   } finally {
     _isSearching = false;
     _endSearch();
@@ -1244,7 +1258,7 @@ function processProximityTick(
   _lastAllPlaces = allPlaces;
   _lastSearchCoords = { lat: coords.lat, lng: coords.lng };
   undonePoiTasks.forEach(task => tellNextUnseen(uid, task));
-  onUpdate(heroType, heroPlace, allPlaces);
+  if (offlineOutsideDownload) { onUpdate(heroType, heroPlace, allPlaces, false); } else { onUpdate(heroType, heroPlace, allPlaces); }
   publishLeisurePlaces(coords);
   // KAN-285 — persist so the next automatic check (screen mount, app
   // reopen) can reuse this instead of re-hitting the Places API when
@@ -1291,7 +1305,7 @@ export async function runProximitySearchOrReuseSnapshot(
   uid: string,
   tasks: Task[],
   onUpdate: ProximityCallback,
-): Promise<void> {
+): Promise<SearchOutcome> {
   const undonePoiTasks = tasks.filter(t => !t.done && t.poi != null);
   const nearbyRequests = buildNearbySearchRequests(undonePoiTasks);
   const uniquePoiTypes = [...new Set(nearbyRequests.map(request => request.type))];
@@ -1302,7 +1316,7 @@ export async function runProximitySearchOrReuseSnapshot(
     // other callers, but this entry point has no use for it here).
     _lastAllPlaces = {};
     onUpdate(null, null, {});
-    return;
+    return { kind: 'answered' };
   }
 
   const { poiTypesKey } = searchScope(undonePoiTasks, nearbyRequests);
@@ -1316,8 +1330,7 @@ export async function runProximitySearchOrReuseSnapshot(
     // Balanced and GPS have both failed. Fall back once, without starting
     // either provider again or trusting a snapshot at a guessed position.
     const fallback = await positionAfterFailure(error);
-    await runProximitySearch(uid, tasks, onUpdate, fallback);
-    return;
+    return runProximitySearch(uid, tasks, onUpdate, fallback);
   }
 
   const snapshot = loadProximitySnapshot(uid);
@@ -1345,11 +1358,11 @@ export async function runProximitySearchOrReuseSnapshot(
       }
       offlineSearchUid = null;
       processProximityTick(uid, tasks, undonePoiTasks, uniquePoiTypes, poiTypesKey, coords, results, true, onUpdate);
-      return;
+      return { kind: 'answered' };
     }
   }
 
-  await runProximitySearch(uid, tasks, onUpdate, coords);
+  return runProximitySearch(uid, tasks, onUpdate, coords);
 }
 
 /**

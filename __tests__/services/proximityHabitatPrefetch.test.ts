@@ -291,13 +291,13 @@ describe('KAN-342: source-aware identity + source/coverageStatus threading', () 
     expect(getLastPoiSearchState().firstPlaces).toBe(true);
     mockCloudflarePoiAllProxy.mockClear();
     await walk(0);
-    expect(update).toHaveBeenLastCalledWith('atm', expect.objectContaining({ placeId: 'google:g' }), expect.anything());
+    expect(update).toHaveBeenLastCalledWith('atm', expect.objectContaining({ placeId: 'google:g' }), expect.anything(), false);
     expect(getLastPoiSearchState().firstPlaces).toBe(true);
     await walk(0.002);
     expect(update.mock.calls.at(-1)[0]).toBeNull();
     expect(update.mock.calls.at(-1)[2].atm[0].distanceMeters).toBeCloseTo(200, 0);
     await walk(0.005);
-    expect(update).toHaveBeenLastCalledWith(null, null, {});
+    expect(update).toHaveBeenLastCalledWith(null, null, {}, false);
     expect(getLastPoiSearchState().firstPlaces).toBe(false);
     expect(mockRecordLiveResult).not.toHaveBeenCalled();
     expect(mockCloudflarePoiAllProxy).not.toHaveBeenCalled();

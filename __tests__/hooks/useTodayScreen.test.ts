@@ -24,6 +24,7 @@ const mockGetTotalPoints         = jest.fn();
 const mockSetTaskDone            = jest.fn();
 const mockRunProximitySearch     = jest.fn();
 const mockTakeReconnectCheck = jest.fn();
+let mockSearchSettled: () => Promise<unknown> = () => Promise.resolve();
 const mockStartTracking          = jest.fn();
 const mockStopTracking           = jest.fn();
 const mockGetTaughtPlaces = jest.fn().mockResolvedValue([]);
@@ -172,7 +173,7 @@ jest.mock('../../src/services/geolocation', () => ({
 
 jest.mock('../../src/services/proximity', () => ({
   takeReconnectCheck: (uid: string) => mockTakeReconnectCheck(uid),
-  proximitySearchSettled: jest.fn().mockResolvedValue(undefined),
+  proximitySearchSettled: () => mockSearchSettled(),
   runProximitySearch:            (...args: unknown[]) => mockRunProximitySearch(...args),
   // The automatic paths (mount, foreground) go through the snapshot-reusing
   // wrapper since the KAN-285 follow-up; the mock predated it and omitting it
@@ -212,6 +213,8 @@ import { AppState } from 'react-native';
 import { act, renderHook } from '@testing-library/react-native';
 import { askToBrush, tellBrushedFromNotification, tellTaskListChanged } from '../../src/services/brushSignal';
 import { useTodayScreen } from '../../src/hooks/useTodayScreen';
+import { getLastSearchCoords } from '../../src/services/proximity';
+import { getDistanceMeters } from '../../src/services/maps';
 import { readSharedTask } from '../../src/services/sharedTasks';
 import { tellListsChanged } from '../../src/services/taskMutationSignal';
 import { onWatchChange, syncTasksToWatch } from '../../src/services/wearSync';
@@ -909,28 +912,146 @@ describe('useTodayScreen — the phone\'s location goes off and comes back (KAN-
   });
 });
 
-describe('useTodayScreen — nearbyReady (KAN-281 follow-up)', () => {
-  it('is false while a first proximity search is in flight, true once it resolves', async () => {
+describe('useTodayScreen — what the searches have answered (KAN-720)', () => {
+  const CAFE_TASK = { ...POI_TASK, id: 'cafe-task', poi: 'cafe' };
+  type Update = (type: null, place: null, places: object, answered?: boolean) => void;
+  /** Each search waits until the test ends it. Like the real one, a second at the same time is refused. */
+  const searches: { tasks: { id: string }[]; update: Update; end: (outcome?: unknown) => void; fail: (err: Error) => void }[] = [];
+
+  beforeEach(() => {
+    searches.length = 0;
     mockGetTasksForDate.mockResolvedValue([POI_TASK]);
-    let resolveSearch: (() => void) | undefined;
-    mockRunProximitySearch.mockReturnValue(new Promise<void>(resolve => { resolveSearch = resolve; }));
-
-    const { result } = renderHook(() => useTodayScreen(UID));
-    await act(async () => {});
-
-    expect(result.current.nearbyReady).toBe(false);
-
-    const onUpdate = mockRunProximitySearch.mock.calls[0][2];
-    await act(async () => { onUpdate(null, null, {}); resolveSearch?.(); });
-
-    expect(result.current.nearbyReady).toBe(true);
+    let running: Promise<unknown> | null = null;
+    mockSearchSettled = () => (running ?? Promise.resolve()).catch(() => {});
+    mockRunProximitySearch.mockImplementation((_uid, tasks, update) => {
+      if (running) { return Promise.resolve({ kind: 'busy' }); }
+      running = new Promise((end, fail) => { searches.push({ tasks, update, end, fail }); }).finally(() => { running = null; });
+      return running;
+    });
+  });
+  afterEach(() => {
+    mockSearchSettled = () => Promise.resolve();
+    mockRunProximitySearch.mockReset().mockResolvedValue(undefined);
   });
 
-  it('is true immediately when there are no POI tasks (nothing to wait for)', async () => {
-    const { result } = renderHook(() => useTodayScreen(UID));
+  const open = async () => {
+    const view = renderHook(() => useTodayScreen(UID));
     await act(async () => {});
+    return view;
+  };
+  const answer = (n: number) => act(async () => { searches[n].update(null, null, {}); searches[n].end({ kind: 'answered' }); });
+  const addCafe = async (view: Awaited<ReturnType<typeof open>>) => {
+    mockGetTasksForDate.mockResolvedValue([POI_TASK, CAFE_TASK]);
+    await act(async () => { await view.result.current.refresh(); });
+  };
 
-    expect(result.current.nearbyReady).toBe(true);
+  it('is looking, with the task unanswered, until the first search ends', async () => {
+    const view = await open();
+    expect(view.result.current.looking).toBe(true);
+    expect([...view.result.current.unansweredIds]).toEqual([POI_TASK.id]);
+
+    await answer(0);
+    expect(view.result.current.looking).toBe(false);
+    expect(view.result.current.noAnswer).toBe(false);
+    expect(view.result.current.unansweredIds.size).toBe(0);
+  });
+
+  it('has nothing to look for without tasks that have a place', async () => {
+    mockGetTasksForDate.mockResolvedValue([]);
+    const view = await open();
+    expect(view.result.current.looking).toBe(false);
+    expect(view.result.current.unansweredIds.size).toBe(0);
+  });
+
+  it('keeps what it knows when a task is added: only the new one waits', async () => {
+    const view = await open();
+    await answer(0);
+    await addCafe(view);
+    expect(view.result.current.looking).toBe(true);
+    expect([...view.result.current.unansweredIds]).toEqual(['cafe-task']);
+    await answer(searches.length - 1);
+    expect(view.result.current.unansweredIds.size).toBe(0);
+  });
+
+  it('looks again for a task added while a search was running', async () => {
+    const view = await open();
+    await addCafe(view);
+    // Refused: the first is still running, without the café.
+    expect(searches).toHaveLength(1);
+    await answer(0);
+
+    expect(view.result.current.looking).toBe(true);
+    expect([...view.result.current.unansweredIds]).toEqual(['cafe-task']);
+    expect(searches).toHaveLength(2);
+    expect(searches[1].tasks.map(task => task.id)).toEqual([POI_TASK.id, 'cafe-task']);
+    await answer(1);
+    expect(view.result.current.unansweredIds.size).toBe(0);
+    expect(view.result.current.looking).toBe(false);
+    expect(searches).toHaveLength(2);
+  });
+
+  it('looks again for a task put back after its answer was dropped in the same round', async () => {
+    const view = await open();
+    const setTasks = async (tasks: unknown[]) => {
+      mockGetTasksForDate.mockResolvedValue(tasks);
+      await act(async () => { await view.result.current.refresh(); });
+    };
+    await setTasks([CAFE_TASK]);
+    await answer(0);
+    expect(searches[1].tasks.map(task => task.id)).toEqual(['cafe-task']);
+
+    await setTasks([POI_TASK, CAFE_TASK]);
+    await answer(1);
+    expect(searches).toHaveLength(3);
+    expect(searches[2].tasks.map(task => task.id)).toEqual([POI_TASK.id, 'cafe-task']);
+
+    await answer(2);
+    expect(view.result.current.unansweredIds.size).toBe(0);
+    expect(view.result.current.looking).toBe(false);
+    expect(searches).toHaveLength(3);
+  });
+
+  it('ends without an answer when online search fails, and answers nothing', async () => {
+    const view = await open();
+    await act(async () => { searches[0].end({ kind: 'noAnswer', at: { lat: 1, lng: 1 } }); });
+    expect(view.result.current.looking).toBe(false);
+    expect(view.result.current.noAnswer).toBe(true);
+    expect(view.result.current.unansweredIds.size).toBe(1);
+    expect(searches).toHaveLength(1);
+  });
+
+  it('ends without an answer when the search throws', async () => {
+    const view = await open();
+    await act(async () => { searches[0].fail(new Error('no position')); });
+    expect(view.result.current.looking).toBe(false);
+    expect(view.result.current.noAnswer).toBe(true);
+    expect(view.result.current.unansweredIds.size).toBe(1);
+  });
+
+  it('does not take the places the phone holds offline for an answer', async () => {
+    const view = await open();
+    await act(async () => {
+      searches[0].update(null, null, {}, false);
+      searches[0].end({ kind: 'noAnswer', at: { lat: 1, lng: 1 } });
+    });
+    expect(view.result.current.noAnswer).toBe(true);
+    expect(view.result.current.unansweredIds.size).toBe(1);
+  });
+
+  it('keeps earlier answers when a later search fails on the same spot, and drops them further away', async () => {
+    (getLastSearchCoords as jest.Mock).mockReturnValue({ lat: 1, lng: 1 });
+    (getDistanceMeters as jest.Mock).mockReturnValue(20);
+    const view = await open();
+    await answer(0);
+    await act(async () => { void view.result.current.refreshProximity(); });
+    await act(async () => { searches[1].end({ kind: 'noAnswer', at: { lat: 1, lng: 1 } }); });
+    expect(view.result.current.unansweredIds.size).toBe(0);
+
+    (getDistanceMeters as jest.Mock).mockReturnValue(900);
+    await act(async () => { void view.result.current.refreshProximity(); });
+    await act(async () => { searches[2].end({ kind: 'noAnswer', at: { lat: 2, lng: 2 } }); });
+    expect(view.result.current.unansweredIds.size).toBe(1);
+    (getLastSearchCoords as jest.Mock).mockReturnValue(null);
   });
 });
 

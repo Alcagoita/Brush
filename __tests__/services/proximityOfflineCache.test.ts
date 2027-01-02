@@ -281,6 +281,7 @@ describe('offline branch answers from the habitat cache', () => {
       'atm',
       expect.objectContaining({ placeId: 'hp_cached_1', name: 'Cached ATM' }),
       expect.objectContaining({ atm: [expect.objectContaining({ placeId: 'hp_cached_1' })] }),
+      false,
     );
     expect(mockDisplayNotification).toHaveBeenCalledTimes(1);
   });
@@ -346,13 +347,14 @@ describe('offline branch answers from the habitat cache', () => {
 
       const onUpdate = jest.fn();
 
-      await expect(runProximitySearch('uid-1', [makeTask()], onUpdate)).resolves.toBeUndefined();
+      await expect(runProximitySearch('uid-1', [makeTask()], onUpdate)).resolves.toEqual({ kind: 'noAnswer', at: expect.anything() });
       await flushAsync();
 
       expect(onUpdate).toHaveBeenCalledWith(
         'atm',
         expect.objectContaining({ placeId: 'hp_cached_1' }),
         expect.anything(),
+        false,
       );
     });
 
@@ -366,7 +368,7 @@ describe('offline branch answers from the habitat cache', () => {
       mockQueryHabitatCache.mockReturnValue({ atm: [cachedPlace()] });
 
       const onUpdate = jest.fn();
-      await expect(runProximitySearch('uid-1', [makeTask()], onUpdate)).resolves.toBeUndefined();
+      await expect(runProximitySearch('uid-1', [makeTask()], onUpdate)).resolves.toEqual({ kind: 'noAnswer', at: expect.anything() });
       await flushAsync();
 
       expect(mockQueryHabitatCache).toHaveBeenCalledWith(0, 0, ['atm'], 400);
@@ -374,6 +376,7 @@ describe('offline branch answers from the habitat cache', () => {
         'atm',
         expect.objectContaining({ placeId: 'hp_cached_1' }),
         expect.anything(),
+        false,
       );
     });
 
@@ -407,6 +410,7 @@ describe('offline branch answers from the habitat cache', () => {
       'atm',
       expect.objectContaining({ placeId: 'hp_cached_1' }),
       expect.anything(),
+      false,
     );
     expect(mockSearchOsmPlacesStrict).not.toHaveBeenCalled();
   });
@@ -437,7 +441,7 @@ describe('offline branch answers from the habitat cache', () => {
     const onUpdate = jest.fn();
     await runProximitySearch('uid-1', [makeTask()], onUpdate);
 
-    expect(onUpdate).toHaveBeenCalledWith(null, null, {});
+    expect(onUpdate).toHaveBeenCalledWith(null, null, {}, false);
     expect(mockDisplayNotification).not.toHaveBeenCalled();
   });
 
@@ -891,7 +895,7 @@ describe('place context tap (KAN-242) — feeds the header ContextChip, mall-fir
     const onUpdate = jest.fn();
     await runProximitySearch('uid-1', [makeTask()], onUpdate);
 
-    expect(onUpdate).toHaveBeenCalledWith(null, null, {});
+    expect(onUpdate).toHaveBeenCalledWith(null, null, {}, false);
     expect(tap).toHaveBeenCalledWith({ kind: 'centre', venueId: 'colombo', name: 'Centro Comercial Colombo' });
     mockUpdateCentreContext.mockReturnValue(null);
   });
@@ -922,7 +926,7 @@ describe('inside a shopping centre: no alerts (KAN-515)', () => {
     await runProximitySearch('uid-1', [makeTask()], onUpdate);
     await flushAsync();
 
-    expect(onUpdate).toHaveBeenCalledWith('atm', expect.anything(), expect.anything());
+    expect(onUpdate).toHaveBeenCalledWith('atm', expect.anything(), expect.anything(), false);
     expect(mockDisplayNotification).not.toHaveBeenCalled();
   });
 
