@@ -49,8 +49,22 @@ describe('submitted searches', () => {
     expect(request).toHaveBeenCalledTimes(1);
   });
 
+  it('leaves the postal code out, and one street with two codes is one result', async () => {
+    const street = { ...row, class: 'highway', type: 'residential', display_place: 'Rua Augusta' };
+    request.mockResolvedValueOnce(Response.json([
+      { ...street, display_address: 'Baixa, Lisbon, 1100-050, Portugal', address: { postcode: '1100-050' } },
+      { ...street, place_id: '2', display_address: 'Baixa, Lisbon, 1100-150, Portugal', address: { postcode: '1100-150' } },
+      { ...street, place_id: '3', display_address: '10, Downing Street, London, SW1A 2AA, United Kingdom', address: { postcode: 'SW1A 2AA' } },
+      { ...street, place_id: '4', display_address: 'Faro, Portugal' },
+    ]));
+    const found = await (await object().search({ ...town, kind: 'address' })).json<{ results: { address: string }[] }>();
+    expect(found.results.map(r => r.address)).toEqual([
+      'Baixa, Lisbon, Portugal', '10, Downing Street, London, United Kingdom', 'Faro, Portugal',
+    ]);
+  });
+
   it('caps at five and caches in memory without persisting the text', async () => {
-    request.mockResolvedValueOnce(Response.json(Array.from({ length: 7 }, (_, i) => ({ ...row, place_id: String(i) }))));
+    request.mockResolvedValueOnce(Response.json(Array.from({ length: 7 }, (_, i) => ({ ...row, place_id: String(i), display_place: `Faro ${i}` }))));
     const search = object();
     const q = { ...town, kind: 'address' } as const;
     expect((await (await search.search(q)).json<{ results: unknown[] }>()).results).toHaveLength(5);

@@ -52,9 +52,12 @@ function matches(raw: unknown, kind: Query['kind']): Match[] | null {
       || !validPoint(Number(row.lat), Number(row.lon))) return null;
     if (kind === 'destination' && (row.class !== 'place' || !['city', 'town'].includes(row.type))) continue;
     const name = row.display_place;
-    const address = typeof row.display_address === 'string' ? row.display_address : '';
+    // The postal code is the street segment's, not the user's door, so it only misleads.
+    const postcode = row.address?.postcode;
+    const address = typeof row.display_address === 'string'
+      ? row.display_address.split(', ').filter((part: string) => part !== postcode).join(', ') : '';
     const placeId = 'locationiq:' + row.place_id;
-    if (results.some(m => m.placeId === placeId || (kind === 'destination' && m.name === name && m.address === address))) continue;
+    if (results.some(m => m.placeId === placeId || (m.name === name && m.address === address))) continue;
     results.push({ placeId, name, address, lat: Number(row.lat), lng: Number(row.lon) });
     if (results.length === 5) break;
   }
